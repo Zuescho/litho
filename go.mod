@@ -8,6 +8,7 @@ require (
 	github.com/antchfx/xpath v1.3.9
 	github.com/dop251/goja v0.0.0-20261124141918-d9d211bc2d23
 	github.com/go-text/typesetting v0.3.5
+	github.com/gomarkdown/markdown v0.0.0-20261105214116-27ca101938a9
 	golang.org/x/image v0.23.0
 	golang.org/x/net v0.63.0
 	golang.org/x/text v0.45.0
