@@ -109,7 +109,7 @@ func TestFixFontEmbed_ZeroByteTextShow(t *testing.T) {
 			t.Run(tc.name+"/"+string(profile), func(t *testing.T) {
 				t.Parallel()
 				data := emptyShowPDF(tc.op, tc.fontDict)
-				provider := func(_ context.Context, req FontRequest) ([]byte, error) {
+				provider := func(_ context.Context, req models.FontRequest) ([]byte, error) {
 					switch req.BaseFont {
 					case "Times-Roman":
 						return ttSerif, nil
@@ -167,7 +167,7 @@ func TestFixFontEmbed_ZeroByteTextShowRefusalAndInline(t *testing.T) {
 	t.Run("missing font reports refusal", func(t *testing.T) {
 		t.Parallel()
 		data := emptyShowPDF("[-1112]TJ", trueTypeFont("MissingFont", 667, 667))
-		provider := func(_ context.Context, req FontRequest) ([]byte, error) {
+		provider := func(_ context.Context, req models.FontRequest) ([]byte, error) {
 			if req.BaseFont == "Times-Roman" {
 				return fontbuild.TrueType{
 					PostScriptName: "TestSerif", Family: "Test Serif", Subfamily: "Regular", NotdefAdvance: 500,
@@ -196,7 +196,7 @@ func TestFixFontEmbed_ZeroByteTextShowRefusalAndInline(t *testing.T) {
 			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
 		)
 		doc, alloc := newTestDoc(t, data)
-		report, err := RemediatePDFA(ctx, doc, alloc, models.PDFA2b, Options{PreserveContent: true, Fonts: oneProgram(func(context.Context, FontRequest) ([]byte, error) {
+		report, err := RemediatePDFA(ctx, doc, alloc, models.PDFA2b, Options{PreserveContent: true, Fonts: oneProgram(func(context.Context, models.FontRequest) ([]byte, error) {
 			return sansProgram(0, 667, 667), nil
 		})})
 		if err != nil {
@@ -241,7 +241,7 @@ func TestFixFontEmbed_ZeroByteInvisibleExempt(t *testing.T) {
 	if embed, _, _ := embeddingFindings(t, doc, models.PDFA2b); embed != 1 {
 		t.Fatalf("precondition: %d embedding findings, want 1 (F1 only)", embed)
 	}
-	report, err := RemediatePDFA(ctx, doc, alloc, models.PDFA2b, Options{PreserveContent: true, Fonts: oneProgram(func(_ context.Context, req FontRequest) ([]byte, error) {
+	report, err := RemediatePDFA(ctx, doc, alloc, models.PDFA2b, Options{PreserveContent: true, Fonts: oneProgram(func(_ context.Context, req models.FontRequest) ([]byte, error) {
 		if req.BaseFont == "Helvetica" {
 			return sansProgram(0, 667, 667), nil
 		}
@@ -268,7 +268,7 @@ func TestFixFontEmbed_ZeroByteComposite(t *testing.T) {
 		PostScriptName: "TestMincho", Family: "Test Mincho", Subfamily: "Regular",
 		Glyphs: []fontbuild.Glyph{{Name: "uni3042", Unicode: 0x3042, Advance: 1000}}, NotdefAdvance: 1000,
 	}.Build()
-	provider := oneProgram(func(context.Context, FontRequest) ([]byte, error) { return program, nil })
+	provider := oneProgram(func(context.Context, models.FontRequest) ([]byte, error) { return program, nil })
 
 	build := func(encoding, ordering string) []byte {
 		stream := "BT /F1 12 Tf [-1112]TJ ET"

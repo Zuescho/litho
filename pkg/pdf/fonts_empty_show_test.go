@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
+	"github.com/gotenberg/litho/pkg/models"
+	"github.com/gotenberg/litho/pkg/plugins"
 )
 
 // TestFontEmbedKerningOnlyTJ remediates testdata/remediate/kerning_only_tj.pdf,
@@ -31,7 +33,7 @@ func TestFontEmbedKerningOnlyTJ(t *testing.T) {
 			{Name: "o", Unicode: 'o', Advance: 500},
 		},
 	}.Build()
-	provider := FontProviderFunc(func(_ context.Context, req FontRequest) ([]byte, error) {
+	provider := plugins.FontProviderFunc(func(_ context.Context, req models.FontRequest) ([]byte, error) {
 		switch req.BaseFont {
 		case "Times-Roman":
 			return serif, nil
