@@ -24,18 +24,29 @@ type Collector struct {
 	seen     map[string]bool
 }
 
+// Drawing is a picture whose warnings a Collector reads: an SVG
+// [Document], or a picture of another vector format drawn the same way.
+type Drawing interface {
+	// Warnings returns every warning the drawing recorded so far, in the
+	// order it met them.
+	Warnings() []typeset.Warning
+}
+
 // collected is one drawing a Collector reads: its label, and how many of
 // its warnings were taken.
 type collected struct {
-	d     *Document
+	d     Drawing
 	label string
 	taken int
 }
 
 // Add records the drawing d, whose warnings are reported with label
-// before their message.
-func (c *Collector) Add(d *Document, label string) {
+// before their message. A nil d is not recorded.
+func (c *Collector) Add(d Drawing, label string) {
 	if c == nil || d == nil {
+		return
+	}
+	if doc, ok := d.(*Document); ok && doc == nil {
 		return
 	}
 	c.mu.Lock()
@@ -98,7 +109,7 @@ func WithCollector(ctx context.Context) (context.Context, *Collector) {
 
 // Collect adds the drawing d to the Collector ctx carries, with label
 // before each of its warnings, and does nothing when ctx carries none.
-func Collect(ctx context.Context, d *Document, label string) {
+func Collect(ctx context.Context, d Drawing, label string) {
 	c, _ := ctx.Value(collectorKey{}).(*Collector) // a type assertion, nil when absent
 	c.Add(d, label)
 }
