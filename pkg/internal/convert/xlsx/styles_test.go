@@ -190,9 +190,9 @@ func TestRead_Borders(t *testing.T) {
 	}
 }
 
-// TestRead_Alignment checks the alignment as LibreOffice imports it: a
-// rotated or stacked cell without a horizontal alignment aligns left when
-// turned up to 89 degrees and right past them, stacked included.
+// TestRead_Alignment checks the alignment as Excel prints it: a rotated
+// cell without a horizontal alignment aligns left when turned up to 89
+// degrees and right past them; a stacked one keeps the general alignment.
 func TestRead_Alignment(t *testing.T) {
 	t.Parallel()
 	doc := styledBook(t, "", "", "", "", "",
@@ -205,7 +205,7 @@ func TestRead_Alignment(t *testing.T) {
 		{Horizontal: sheet.HCenter, Vertical: sheet.VMiddle, Wrap: true, Indent: 2 * 3 * 5.52},
 		{Horizontal: sheet.HLeft, Rotation: 45},
 		{Horizontal: sheet.HRight, Rotation: -45},
-		{Horizontal: sheet.HRight, Stacked: true, Vertical: sheet.VJustify, Wrap: true, Shrink: true, RightToLeft: true},
+		{Stacked: true, Vertical: sheet.VJustify, Wrap: true, Shrink: true, RightToLeft: true},
 		{Horizontal: sheet.HDistributed, Vertical: sheet.VDistributed, Wrap: true},
 	} {
 		if got := styleOf(t, doc, i).Align; got != want {

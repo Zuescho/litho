@@ -704,8 +704,8 @@ func (r *reader) borderLine(e *ooxml.Element) sheet.Border {
 // LibreOffice imports it, with its indent level: centerContinuous
 // centres in the cell alone, a rotated cell without a horizontal
 // alignment aligns left when turned counter-clockwise or by 180 degrees
-// and right otherwise, and a vertically justified or distributed cell
-// wraps. An indent level is three spaces of the Normal font, which the
+// and right otherwise, stacked text keeps the general alignment, which
+// centres it, and a vertically justified or distributed cell wraps. An indent level is three spaces of the Normal font, which the
 // caller resolves.
 func alignment(e *ooxml.Element) (a sheet.Alignment, indent int) {
 	if e == nil {
@@ -721,7 +721,7 @@ func alignment(e *ooxml.Element) (a sheet.Alignment, indent int) {
 		a.Stacked = true
 	}
 	h, hasH := e.Attr("horizontal")
-	if !hasH && rot != 0 {
+	if !hasH && rot != 0 && rot != 255 {
 		if rot < 90 || rot == 180 {
 			h = "left"
 		} else {

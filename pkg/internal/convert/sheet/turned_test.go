@@ -123,3 +123,31 @@ func TestTurnedLines(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_ExcelStackedText locks Excel's stacked text: characters a
+// printed line apart, centred in the cell under the general alignment, as
+// a centred line is.
+func TestConvert_ExcelStackedText(t *testing.T) {
+	stacked := &Style{Align: Alignment{Stacked: true, Vertical: VTop}}
+	centred := &Style{Align: Alignment{Horizontal: HCenter}}
+	sh := &Sheet{Name: "S", Rows: []Row{
+		{Index: 0, Height: 60, CustomHeight: true, Cells: []Cell{textCell(0, "XY", stacked)}},
+		{Index: 1, Cells: []Cell{textCell(0, "X", centred)}},
+	}}
+	pg := convert(t, excelDoc(sh), office.Options{}).Pages[0]
+	var xs, ys []float64
+	for _, r := range runs(pg) {
+		if r.text == "X" || r.text == "Y" {
+			xs, ys = append(xs, r.x), append(ys, r.y)
+		}
+	}
+	if len(ys) != 3 {
+		t.Fatalf("runs %v, want X, Y and X:\n%s", ys, dump(pg))
+	}
+	if !near(ys[0]-ys[1], 14.52, 0.01) {
+		t.Errorf("stacked characters %.2f apart, want 14.52", ys[0]-ys[1])
+	}
+	if !near(xs[0], xs[2], 0.01) {
+		t.Errorf("stacked X at %.2f, centred X at %.2f", xs[0], xs[2])
+	}
+}

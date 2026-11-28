@@ -524,6 +524,11 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		// Excel keeps the top and bottom insets whole at any print scale.
 		padTop, padBottom = padTop/z, padBottom/z
 	}
+	if b.doc.ExcelRules && st.Align.Stacked {
+		// Excel sets stacked characters a printed line apart, as it sets
+		// wrapped lines.
+		pitch = b.excelLine(f)
+	}
 	if b.doc.ExcelRules && !rotated && !st.Align.Stacked {
 		if d.wrap {
 			pitch = b.excelLine(f)
