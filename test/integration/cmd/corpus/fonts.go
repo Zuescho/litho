@@ -46,6 +46,9 @@ type fontRelease struct {
 	files []fontDownload
 	// archive, when set, is fetched and unpacked by unpack instead.
 	archive *fontArchive
+	// packages are Microsoft self-extracting packages, each kept whole and
+	// its listed members installed beside it.
+	packages []fontPackage
 	// plainAgent sends Go's default User-Agent in place of
 	// [fetchUserAgent]: the release's host needs no client name.
 	plainAgent bool
@@ -59,10 +62,26 @@ type fontArchive struct {
 	kind string
 }
 
+// fontPackage is a self-extracting program holding a Microsoft cabinet
+// ([extractCabinet]), fetched whole: the package is installed as it is, and
+// each member it lists is taken out of the cabinet and checked against its
+// pin.
+type fontPackage struct {
+	fontDownload
+	members []fontMember
+}
+
+// fontMember is one file of a package's cabinet, installed by its name in
+// the cabinet.
+type fontMember struct {
+	name, shaPin string
+}
+
 // fontReleases lists the font releases versions.env pins (see the comments
 // there for what each draws): the faces the litho/text builder converts
-// with, the WeasyPrint test font, and the variable families a converter
-// fixture installs by name (installedFonts in its options.json). The
+// with, the WeasyPrint test font, the variable families a converter
+// fixture installs by name (installedFonts in its options.json), and the
+// core fonts the formats Microsoft Office judges convert with. The
 // converter features draw with the Gotenberg image's fonts otherwise (see
 // [fetchImageFonts]).
 func fontReleases(pins map[string]string) ([]fontRelease, error) {
@@ -130,11 +149,44 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 		cjk,
 		otc,
 		weasy,
-	}, variable)
+	}, variable, []fontRelease{coreFontsRelease(pin)})
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("not pinned: %s", strings.Join(missing, ", "))
 	}
 	return out, nil
+}
+
+// coreFontsDir is the directory of the faces of Microsoft's TrueType core
+// fonts for the Web that the formats Microsoft Office judges are converted
+// with ([officeFontDirs]): Courier New and Webdings.
+const coreFontsDir = "corefonts"
+
+// coreFontsRelease is [coreFontsDir]: the packages courie32.exe and
+// webdin32.exe from the corefonts project's downloads, kept whole, with the
+// faces of their cabinets and the licence webdin32.exe holds. pin reads a
+// pin and records the missing ones.
+func coreFontsRelease(pin func(string) string) fontRelease {
+	base := pin("COREFONTS_URL")
+	r := fontRelease{dir: coreFontsDir, stamp: base, plainAgent: true}
+	for _, p := range []fontPackage{
+		{fontDownload{base + "courie32.exe", "COREFONTS_COURIER_SHA256", "courie32.exe"}, []fontMember{
+			{"cour.ttf", "COREFONTS_COUR_SHA256"},
+			{"courbd.ttf", "COREFONTS_COURBD_SHA256"},
+			{"courbi.ttf", "COREFONTS_COURBI_SHA256"},
+			{"couri.ttf", "COREFONTS_COURI_SHA256"},
+		}},
+		{fontDownload{base + "webdin32.exe", "COREFONTS_WEBDINGS_SHA256", "webdin32.exe"}, []fontMember{
+			{"Webdings.TTF", "COREFONTS_WEBDINGS_TTF_SHA256"},
+			{"Licen.TXT", "COREFONTS_LICENSE_SHA256"},
+		}},
+	} {
+		r.stamp += " " + pin(p.shaPin)
+		for _, m := range p.members {
+			r.stamp += " " + m.name + " " + pin(m.shaPin)
+		}
+		r.packages = append(r.packages, p)
+	}
+	return r
 }
 
 // pinnedFiles is a release of whole files, each hash-checked, fetched with
@@ -204,6 +256,11 @@ func installFontRelease(ctx context.Context, client *http.Client, pins map[strin
 		}
 		files[f.name] = data
 	}
+	for _, p := range r.packages {
+		if err := unpackPackage(ctx, client, pins, p, files); err != nil {
+			return fmt.Errorf("%s: %w", r.dir, err)
+		}
+	}
 	if a := r.archive; a != nil {
 		data, err := fetchVerified(ctx, client, a.url, a.sha256, a.shaPin)
 		if err != nil {
@@ -251,7 +308,9 @@ func installFontRelease(ctx context.Context, client *http.Client, pins map[strin
 }
 
 // plainAgentTransport sends each request without the User-Agent its caller
-// set, so the client sends Go's default, Go-http-client/1.1.
+// set, so the client sends Go's default, Go-http-client/1.1, and without
+// the Referer the client sets on a redirect: SourceForge answers a
+// redirected request that carries one with its download page, not the file.
 type plainAgentTransport struct {
 	base http.RoundTripper
 }
@@ -259,6 +318,7 @@ type plainAgentTransport struct {
 func (t plainAgentTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	req = req.Clone(req.Context())
 	req.Header.Del("User-Agent")
+	req.Header.Del("Referer")
 	return t.base.RoundTrip(req)
 }
 
@@ -283,6 +343,32 @@ func fetchVerified(ctx context.Context, client *http.Client, u, want, key string
 		return nil, fmt.Errorf("%w: %s hashes to %s, %s pins %s", errHashMismatch, path.Base(u), got, key, want)
 	}
 	return data, nil
+}
+
+// unpackPackage fetches a package, checked against its pin, and adds it to
+// files with the members of its cabinet, each checked against its own.
+func unpackPackage(ctx context.Context, client *http.Client, pins map[string]string, p fontPackage, files map[string][]byte) error {
+	data, err := fetchVerified(ctx, client, p.url, pins[p.shaPin], p.shaPin)
+	if err != nil {
+		return err
+	}
+	members, err := extractCabinet(data)
+	if err != nil {
+		return fmt.Errorf("%s: %w", p.name, err)
+	}
+	files[p.name] = data
+	for _, m := range p.members {
+		b, ok := members[m.name]
+		if !ok {
+			return fmt.Errorf("%s holds no %s", p.name, m.name)
+		}
+		sum := sha256.Sum256(b)
+		if got, want := hex.EncodeToString(sum[:]), pins[m.shaPin]; got != want {
+			return fmt.Errorf("%w: %s of %s hashes to %s, %s pins %s", errHashMismatch, m.name, p.name, got, m.shaPin, want)
+		}
+		files[m.name] = b
+	}
+	return nil
 }
 
 // unpackFonts adds to files, by base name, the archive's faces and licence.

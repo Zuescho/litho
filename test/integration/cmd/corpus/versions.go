@@ -91,6 +91,18 @@ var localToolPins = map[string]bool{
 	"SOURCE_SANS_3_SHA256":         true,
 	"SOURCE_SANS_3_LICENSE_SHA256": true,
 
+	// The core fonts the formats Microsoft Office judges convert with,
+	// fetched by `corpus fetch` on the host.
+	"COREFONTS_URL":                 true,
+	"COREFONTS_COURIER_SHA256":      true,
+	"COREFONTS_COUR_SHA256":         true,
+	"COREFONTS_COURBD_SHA256":       true,
+	"COREFONTS_COURBI_SHA256":       true,
+	"COREFONTS_COURI_SHA256":        true,
+	"COREFONTS_WEBDINGS_SHA256":     true,
+	"COREFONTS_WEBDINGS_TTF_SHA256": true,
+	"COREFONTS_LICENSE_SHA256":      true,
+
 	// The converter oracles: the web-platform-tests commit `make corpus-fetch CORPUS=wpt`
 	// downloads, the WeasyPrint release `make corpus-update CORPUS=weasyprint`
 	// extracts, and the Gotenberg image `make corpus-references` converts
