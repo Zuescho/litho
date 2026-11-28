@@ -284,25 +284,45 @@ func (d *document) parseTableProps(e *ooxml.Element) *tableProps {
 	return t
 }
 
-// parseLook reads a w:tblLook, from its attributes or its hexadecimal
-// val (17.4.56).
+// parseLook reads a w:tblLook (17.4.56): from its attributes, or from its
+// hexadecimal val only where it carries none of them, as Word reads it
+// (MS-OI29500, note c on 17.4.55).
 func parseLook(c *ooxml.Element) *tableLook {
 	l := &tableLook{}
-	if v, err := strconv.ParseUint(attrOr(c, "val"), 16, 16); err == nil {
-		l.firstRow, l.lastRow = v&0x20 != 0, v&0x40 != 0
-		l.firstCol, l.lastCol = v&0x80 != 0, v&0x100 != 0
-		l.noHBand, l.noVBand = v&0x200 != 0, v&0x400 != 0
-	}
-	for _, f := range []struct {
+	fields := []struct {
 		name string
 		dst  *bool
-	}{{"firstRow", &l.firstRow}, {"lastRow", &l.lastRow}, {"firstColumn", &l.firstCol}, {"lastColumn", &l.lastCol}, {"noHBand", &l.noHBand}, {"noVBand", &l.noVBand}} {
+	}{{"firstRow", &l.firstRow}, {"lastRow", &l.lastRow}, {"firstColumn", &l.firstCol}, {"lastColumn", &l.lastCol}, {"noHBand", &l.noHBand}, {"noVBand", &l.noVBand}}
+	named := false
+	for _, f := range fields {
 		if v, ok := c.Attr(f.name); ok {
 			*f.dst = ooxml.OnOff(v, true)
+			named = true
 		}
+	}
+	if named {
+		return l
+	}
+	if v, err := strconv.ParseUint(attrOr(c, "val"), 16, 16); err == nil {
+		*l = lookBits(v)
 	}
 	return l
 }
+
+// lookBits returns the options of a tblLook bitmask (ISO/IEC 29500-4,
+// 14.4.12).
+func lookBits(v uint64) tableLook {
+	return tableLook{
+		firstRow: v&0x20 != 0, lastRow: v&0x40 != 0,
+		firstCol: v&0x80 != 0, lastCol: v&0x100 != 0,
+		noHBand: v&0x200 != 0, noVBand: v&0x400 != 0,
+	}
+}
+
+// wordLook is the tblLook of a table that states none: Word reads it as
+// 0x04A0, a header row, a first column and banded rows (MS-OI29500, note
+// a on 17.4.55), where the clause says 0x0000.
+var wordLook = lookBits(0x04A0)
 
 // cellProps are the cell properties the converter reads (17.4.70).
 type cellProps struct {
@@ -501,9 +521,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	styleShading := tp.shading
 	tp = tp.merge(direct)
 	tp.shading = cellsShading(&tp, direct, styleShading)
-	look := tableLook{}
-	if tp.look != nil {
-		look = *tp.look
+	look := wordLook
+	if direct.look != nil {
+		look = *direct.look
 	}
 	var grid []float64
 	for _, g := range t.Child(w, "tblGrid").Kids() {
@@ -676,7 +696,10 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		}
 		tbl.Children = append(tbl.Children, &layout.Node{Kind: layout.Element, Style: d.share(&cs)})
 	}
-	rowBand, colBand := 1, 1
+	// Word bands no rows or columns where no band size is stated: it
+	// reads an absent tblStyleRowBandSize or tblStyleColBandSize as 0 and
+	// bands nothing at 0 (MS-OI29500, notes on 17.7.6.5 and 17.7.6.7).
+	rowBand, colBand := 0, 0
 	if tp.rowBand != nil {
 		rowBand = *tp.rowBand
 	}
@@ -709,6 +732,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		if b := min(row.props.gridBefore, ncols); b > 0 {
 			rn.Children = append(rn.Children, d.skippedCells(b))
 		}
+		rowTypes := rowCondTypes(look, rowBand, colBand, ri, nrows, row.cells, ncols)
 		for ci, c := range row.cells {
 			if c.col >= ncols {
 				break
@@ -720,57 +744,22 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 					continue
 				}
 			}
-			// The conditional formats of the cell, from the weakest
-			// (17.7.6).
-			bodyRow := ri
-			if look.firstRow {
-				bodyRow--
-			}
-			types := []string{"wholeTable"}
-			if !look.noVBand {
-				vc := c.col
-				if look.firstCol {
-					vc--
-				}
-				if vc >= 0 {
-					types = append(types, []string{"band1Vert", "band2Vert"}[(vc/colBand)%2])
-				}
-			}
-			if !look.noHBand && bodyRow >= 0 {
-				types = append(types, []string{"band1Horz", "band2Horz"}[(bodyRow/rowBand)%2])
-			}
-			first, last := ri == 0, ri == nrows-1
-			firstCol, lastCol := c.col == 0, c.col+span >= ncols
-			if look.firstCol && firstCol {
-				types = append(types, "firstCol")
-			}
-			if look.lastCol && lastCol {
-				types = append(types, "lastCol")
-			}
-			if look.firstRow && first {
-				types = append(types, "firstRow")
-			}
-			if look.lastRow && last {
-				types = append(types, "lastRow")
-			}
-			for _, corner := range []struct {
-				name string
-				on   bool
-			}{{"nwCell", first && firstCol}, {"neCell", first && lastCol}, {"swCell", last && firstCol}, {"seCell", last && lastCol}} {
-				if corner.on {
-					types = append(types, corner.name)
-				}
-			}
+			regions := condRegions(look, rowBand, colBand, condPlace{ri, nrows, c.col, span, ncols})
 			cp := styleCell
 			cc := &cond{ppr: stylePara, rpr: styleRun}
 			tblBorders := tp.borders
 			shading := tp.shading
-			for _, typ := range types {
-				cf := conds[typ]
+			for _, r := range regions {
+				cf := conds[r.typ]
 				if cf == nil {
 					continue
 				}
-				cp = cp.merge(cf.tc)
+				if cf.tc != nil {
+					own := *cf.tc
+					own.borders = regionBorders(cf.tc.borders, r)
+					own.vAlign, own.margins, own.noWrap = nil, nil, nil
+					cp = cp.merge(&own)
+				}
 				cc.ppr = cc.ppr.merge(cf.ppr)
 				cc.rpr = cc.rpr.merge(cf.rpr)
 				if cf.tbl != nil {
@@ -780,8 +769,14 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 					}
 				}
 			}
+			for _, typ := range rowTypes {
+				if cf := conds[typ]; cf != nil && cf.tc != nil {
+					cp = cp.merge(&cellProps{vAlign: cf.tc.vAlign, margins: cf.tc.margins, noWrap: cf.tc.noWrap})
+				}
+			}
 			cp = cp.merge(&c.props)
-			cv := d.cellOf(cp, cellMar, tblBorders, shading, cellPlace{first, last, firstCol, lastCol, spaced})
+			first, last := ri == 0, ri == nrows-1
+			cv := d.cellOf(cp, cellMar, tblBorders, shading, cellPlace{first, last, c.col == 0, c.col+span >= ncols, spaced})
 			cst := &cv
 			if ci == 0 && row.props.gridBefore > 0 {
 				cst.Border[css.Left] = css.Border{}
