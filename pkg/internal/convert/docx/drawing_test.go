@@ -90,15 +90,27 @@ func TestDrawings(t *testing.T) {
 
 func TestDrawings_UnsupportedPicture(t *testing.T) {
 	t.Parallel()
-	emf := make([]byte, 64)
-	emf[0] = 1
-	copy(emf[40:], " EMF")
 	body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="1" name="p"/>` + graphic("") + `</wp:inline></w:drawing></w:r></w:p>`
-	b := build(t, body, map[string]string{"word/media/a.png": string(emf)})
+	b := build(t, body, map[string]string{"word/media/a.png": "VCLMTF0000 a StarView metafile"})
 	if len(find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced })) != 0 {
-		t.Error("an EMF picture was drawn")
+		t.Error("a picture of an unknown format was drawn")
 	}
 	if len(b.d.warnings) == 0 || b.d.warnings[0].Code != warn.PictureFormatUnsupported {
+		t.Errorf("warnings %+v", b.d.warnings)
+	}
+}
+
+// TestDrawings_MetafilePicture checks that an EMF picture, the preview of
+// an embedded object or a clip-art picture, draws as a vector picture.
+func TestDrawings_MetafilePicture(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="1" name="p"/>` + graphic("") + `</wp:inline></w:drawing></w:r></w:p>`
+	b := build(t, body, map[string]string{"word/media/a.png": oneInchEMF})
+	pics := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced })
+	if len(pics) != 1 || pics[0].Picture == nil || pics[0].Picture.Vector == nil {
+		t.Fatalf("pictures %+v, want one vector picture", pics)
+	}
+	if len(b.d.warnings) != 0 {
 		t.Errorf("warnings %+v", b.d.warnings)
 	}
 }
@@ -1071,3 +1083,8 @@ func TestVectorShape_LineOfNoHeight(t *testing.T) {
 		}
 	}
 }
+
+// oneInchEMF is an EMF whose frame is an inch square and that fills a
+// rectangle with the default white brush and strokes it in black.
+const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x63\x00\x00\x00\x63\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xec\x09\x00\x00\xec\x09\x00\x00\x20\x45\x4d\x46\x00\x00\x01\x00\x6c\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" +
+	"\x64\x00\x00\x00\x64\x00\x00\x00\x1a\x00\x00\x00\x1a\x00\x00\x00\x2b\x00\x00\x00\x18\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00\x5a\x00\x00\x00\x5a\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x14\x00\x00\x00"

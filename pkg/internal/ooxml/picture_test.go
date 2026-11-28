@@ -34,11 +34,16 @@ func TestDecodePicture(t *testing.T) {
 	if pic.Width != 72 || pic.Height != 36 || pic.Source == nil {
 		t.Errorf("picture = %v x %v", pic.Width, pic.Height)
 	}
-	emf := make([]byte, 64)
-	emf[0] = 1
-	copy(emf[40:], " EMF")
-	if _, err := DecodePicture(context.Background(), emf, nil, "p"); !errors.Is(err, ErrUnsupportedPicture) {
-		t.Errorf("EMF = %v", err)
+	emfPic, err := DecodePicture(context.Background(), []byte(oneInchEMF), nil, "p")
+	if err != nil || emfPic.Vector == nil || emfPic.Width != 72 || emfPic.Height != 72 {
+		t.Errorf("EMF = %+v, %v; want a vector picture of 72 by 72", emfPic, err)
+	}
+	cut := []byte(oneInchEMF)[:64]
+	if _, err := DecodePicture(context.Background(), cut, nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
+		t.Errorf("a cut EMF = %v, want a decoding error", err)
+	}
+	if _, err := DecodePicture(context.Background(), []byte("\x00\x01 not a picture"), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) {
+		t.Errorf("unknown = %v", err)
 	}
 	svgPic, err := DecodePicture(context.Background(), []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20"/></svg>`), nil, "p")
 	if err != nil || svgPic.Vector == nil || svgPic.Width != 30 {
@@ -68,3 +73,8 @@ func TestCropped(t *testing.T) {
 		t.Errorf("image rect = %+v", img.Rect)
 	}
 }
+
+// oneInchEMF is an EMF whose frame is an inch square and that fills a
+// rectangle with the default white brush and strokes it in black.
+const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x63\x00\x00\x00\x63\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xec\x09\x00\x00\xec\x09\x00\x00\x20\x45\x4d\x46\x00\x00\x01\x00\x6c\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" +
+	"\x64\x00\x00\x00\x64\x00\x00\x00\x1a\x00\x00\x00\x1a\x00\x00\x00\x2b\x00\x00\x00\x18\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00\x5a\x00\x00\x00\x5a\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x14\x00\x00\x00"

@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/metafile"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -59,11 +60,11 @@ func PictureFormat(data []byte) string {
 // size (96 pixels an inch for a raster picture, as Word and LibreOffice
 // size one without a resolution). JPEG pictures keep their bytes, other
 // raster pictures are encoded as they decode and keep no decoded pixels,
-// SVG draws as vectors with fonts, its drawing added to the conversion's
-// collector of SVG warnings (see svg.Collect) under the part name name.
-// EMF and WMF fail with [ErrUnsupportedPicture], as does any other
-// format; a raster picture past the conversion's Limits.MaxImagePixels
-// fails too. The decoded pixels are charged to the conversion's memory
+// SVG and EMF draw as vectors with fonts, their drawing added to the
+// conversion's collector of picture warnings (see svg.Collect) under the
+// part name name. WMF fails with [ErrUnsupportedPicture], as does any
+// other format; a raster picture past the conversion's
+// Limits.MaxImagePixels fails too. The decoded pixels are charged to the conversion's memory
 // budget before they are decoded, and a refused charge fails with the
 // budget's error.
 func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name string) (*layout.Picture, error) {
@@ -75,7 +76,14 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		}
 		svg.Collect(ctx, doc, svg.PictureLabel(name))
 		return vectorPicture(doc), nil
-	case "emf", "wmf", "":
+	case "emf":
+		mf, err := metafile.Parse(ctx, data, metafile.Options{Fonts: fonts})
+		if err != nil {
+			return nil, fmt.Errorf("drawing the %s picture: %w", metafile.Format(data), err)
+		}
+		svg.Collect(ctx, mf, metafile.Label(data, name))
+		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw}, nil
+	case "wmf", "":
 		if f == "" {
 			f = "unknown"
 		}
