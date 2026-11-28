@@ -186,11 +186,13 @@ var (
 	fixtureFonts     *text.Fonts
 )
 
-// pinnedFonts returns an index of the pinned fixture fonts, skipping the
-// test when they are not fetched.
+// pinnedFonts returns an index of the Gotenberg image's fonts, the fixture
+// fonts every converter cell reads, skipping the test when they are not
+// fetched. It holds neither Courier New nor Webdings, which the fixture
+// fonts' corefonts directory adds for the formats Office judges.
 func pinnedFonts(t testing.TB) *text.Fonts {
 	t.Helper()
-	dir := filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts")
+	dir := filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts", "gotenberg")
 	fixtureFontsOnce.Do(func() {
 		if _, err := os.Stat(dir); err != nil {
 			return
