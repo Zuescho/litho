@@ -264,11 +264,11 @@ func (c *bfc) officeOnly(y, h float64) bool {
 	return n > 0
 }
 
-// writerOver reports a float of css.WordAnchor.Writer whose exclusion
-// the band [y, y+h) a line takes overlaps.
-func (c *bfc) writerOver(y, h float64) bool {
+// officeOver reports an exclusion of css.Office.WordAnchor, or an area
+// of [PageBox.Exclusions], that the band [y, y+h) a line takes overlaps.
+func (c *bfc) officeOver(y, h float64) bool {
 	for _, f := range c.floats {
-		if f.writer && f.overlaps(f.wordBand(y, h)) {
+		if f.word && f.overlaps(f.wordBand(y, h)) {
 			return true
 		}
 	}

@@ -670,21 +670,29 @@ func (s *inlineState) nextPiece(y, h, from float64) bool {
 	return r > l+eps && l >= from-eps
 }
 
-// belowWriter returns where an empty line of height h at top goes: below
-// the frames of css.WordAnchor.Writer that leave it no room, as Writer
-// moves the empty line of a paragraph below a frame no text wraps beside.
+// belowOffice returns where an empty line of height h at top goes: below
+// the exclusions of css.Office.WordAnchor and the areas of
+// [PageBox.Exclusions] that leave it no room, as Writer moves the empty
+// line of a paragraph below a frame no text wraps beside and Word below
+// a drawing.
 //
 // # Corpus evidence
 //
+//   - libreoffice/docx layout/tdf124600.docx: Word prints the body's
+//     text 209 points down, below a header's text boxes that take the
+//     whole width from 99.75 to 172.25 points, and a text box anchored in
+//     the body's empty first paragraph 76.25 points under its place at
+//     the margin: the empty paragraph's line moved below the header's
+//     boxes, the drawing kept at its offset.
 //   - libreoffice/odt: odfexport/shapes-hyperlink.odt prints the empty
 //     paragraph that a shape of none wrap overlaps below the shape, and
 //     the paragraph after it lower by as much.
 //   - probe, odt: through gotenberg/gotenberg:9.4.1, of five empty
 //     paragraphs after one that anchors a frame of none wrap 1 cm below
 //     its top, the second to the fifth print below the frame.
-func (s *inlineState) belowWriter(top, h float64) float64 {
+func (s *inlineState) belowOffice(top, h float64) float64 {
 	for range len(s.bc.floats) + 1 {
-		if l, r := s.band(top, h); r-l > eps || !s.bc.writerOver(top, h) {
+		if l, r := s.band(top, h); r-l > eps || !s.bc.officeOver(top, h) {
 			break
 		}
 		next := s.bc.lineBelow(top, h)
@@ -1004,7 +1012,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 					l.changed = s.root
 				}
 				s.officeLine(l)
-				top = s.belowWriter(top, l.h)
+				top = s.belowOffice(top, l.h)
 				top = s.position(top, l.h-l.slack, forced)
 				s.cutSlack(l, top)
 				if p.forced && e.clampOverflows(top, l.h) {

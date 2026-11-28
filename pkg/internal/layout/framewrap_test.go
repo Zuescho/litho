@@ -130,3 +130,16 @@ func TestFrameWrap_PageExclusions(t *testing.T) {
 		}
 	}
 }
+
+// TestFrameWrap_EmptyLineBelowExclusion moves an empty line that an area
+// of PageBox.Exclusions leaves no room below the area, as a line of text
+// goes, so the paragraphs after it start that much lower.
+func TestFrameWrap_EmptyLineBelowExclusion(t *testing.T) {
+	pb := page(100, 100)
+	pb.Margin = [4]float64{px(10), 0, 0, 0}
+	pb.Exclusions = &[]PageExclusion{{X: 0, Y: px(10), Width: px(100), Height: px(20), Wrap: css.FrameWrapBoth}}
+	res := run(t, doc(el(sty(), br(sty())), wpara("b")), pb)
+	if got, want := linePlaces(res, 1), "b@0,48 "; got != want {
+		t.Errorf("lines %s, want %s", got, want)
+	}
+}
