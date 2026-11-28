@@ -655,10 +655,15 @@ func ownOffset(b *box) (float64, float64) {
 		}
 	}
 	dx, dy := 0.0, 0.0
-	// With both left and right set, the containing block's direction
-	// picks the one that wins: right in a right-to-left one (CSS 2.1,
-	// 9.4.3).
-	rightWins := b.st.Right.Kind != css.Auto && cb != nil && cb.st.Direction == css.RTL && cb.st.WritingMode == css.HorizontalTB
+	// With both insets of an axis set, the end one is ignored (CSS
+	// Position 3, 3.1; CSS 2.1, 9.4.3): bottom in the block axis, and in
+	// the inline axis right in a right-to-left containing block. A turned
+	// flow is laid out with its block start on top and its line-left,
+	// the inline start of a left-to-right line, on the left
+	// ([engine.turnedStyle]), so the same rule holds in a vertical writing
+	// mode: there the physical top and bottom insets are the ones this
+	// frame calls left and right.
+	rightWins := b.st.Right.Kind != css.Auto && cb != nil && cb.st.Direction == css.RTL
 	switch {
 	case b.st.Left.Kind != css.Auto && !rightWins:
 		dx = resolve(b.st.Left, cbw)

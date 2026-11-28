@@ -211,6 +211,30 @@ func TestRelative_OverConstrainedInsets(t *testing.T) {
 		____`)
 }
 
+// TestRelative_OverConstrainedInsetsInAVerticalFlow locks CSS Position 3,
+// 3.1 in a vertical-rl flow: with top and bottom both set, the inline-end
+// one is ignored, bottom in a left-to-right containing block and top in a
+// right-to-left one, whose inline start is at the bottom of the page.
+// Both a box at the top moved down and a box at the bottom moved up land
+// 1px from their start.
+func TestRelative_OverConstrainedInsetsInAVerticalFlow(t *testing.T) {
+	vrl := func(s *css.Style) { s.WritingMode = css.VerticalRL }
+	both := func(s *css.Style) {
+		s.Position = css.Relative
+		s.Top, s.Bottom = css.Pts(px(1)), css.Pts(px(1))
+	}
+	for name, dir := range map[string]func(*css.Style){"ltr": func(*css.Style) {}, "rtl": rtl} {
+		t.Run(name, func(t *testing.T) {
+			root := el(sty(vrl), el(sty(vrl, dir), el(sty(width(1), height(2), bg(red), both))))
+			assertPixels(t, runWith(t, root, Options{Page: page(4, 4), BrowserRules: true}), 1, `
+				____
+				___R
+				___R
+				____`)
+		})
+	}
+}
+
 func TestInlineBlock_ShrinkAndBaseline(t *testing.T) {
 	ib := el(sty(display(css.InlineBlock), padding(0, 1)), txt(sty(), "ab"))
 	rb := boxes(t, doc(el(sty(), txt(sty(), "x "), ib)), page(100, 100))
