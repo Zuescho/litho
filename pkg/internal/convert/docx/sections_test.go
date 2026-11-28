@@ -2,6 +2,7 @@ package docx
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -222,6 +223,74 @@ func TestHeaders_FloatingTableArea(t *testing.T) {
 	pg = b.d.newPages(b.secs)
 	if box := pg.box(layout.PageInfo{Name: b.secs[0].name}); box.Exclusions != nil {
 		t.Errorf("exclusions %+v for a table of vertAnchor text, want none", box.Exclusions)
+	}
+}
+
+// TestHeaders_WrappingDrawingArea places a header's drawings that wrap the
+// text at their offsets out of the header's flow, which they do not grow:
+// from the page, from their paragraph (above it too), and, keeping off
+// the drawings before them, below one they would overlap. Each is an area
+// the body's text keeps clear of, its extent grown by its distances.
+func TestHeaders_WrappingDrawingArea(t *testing.T) {
+	t.Parallel()
+	drawing := func(overlap, posH, posV string, cx, cy int) string {
+		return `<w:r><w:drawing><wp:anchor behindDoc="1" distT="0" distB="0" distL="114300" distR="114300" allowOverlap="` + overlap + `">` + posH + posV +
+			`<wp:extent cx="` + strconv.Itoa(cx) + `" cy="` + strconv.Itoa(cy) + `"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="2" name="s"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
+	}
+	fromPage := func(x, y int) (string, string) {
+		return `<wp:positionH relativeFrom="page"><wp:posOffset>` + strconv.Itoa(x) + `</wp:posOffset></wp:positionH>`,
+			`<wp:positionV relativeFrom="page"><wp:posOffset>` + strconv.Itoa(y) + `</wp:posOffset></wp:positionV>`
+	}
+	h1, v1 := fromPage(914400, 1270000)
+	h2, v2 := fromPage(914400, 1143000)
+	cases := []struct {
+		name, header string
+		want         []layout.PageExclusion
+	}{
+		{
+			// A text box's insets are part of its box.
+			name:   "from the page",
+			header: `<w:p>` + drawing("1", h1, v1, 2540000, 635000) + `</w:p>`,
+			want:   []layout.PageExclusion{{X: 72 - 9, Y: 100, Width: 200 + 18, Height: 50, Wrap: css.FrameWrapBoth}},
+		},
+		{
+			// The paragraph is the header's first, 36 points down.
+			name:   "from its paragraph, above it",
+			header: `<w:p>` + drawing("1", `<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH>`, `<wp:positionV relativeFrom="paragraph"><wp:posOffset>-228600</wp:posOffset></wp:positionV>`, 2540000, 635000) + `</w:p>`,
+			want:   []layout.PageExclusion{{X: 72 - 9, Y: 18, Width: 200 + 18, Height: 50, Wrap: css.FrameWrapBoth}},
+		},
+		{
+			// The second, 10 points higher than the first and as wide as
+			// the page leaves no room right of it, goes below it.
+			name:   "keeping off another",
+			header: `<w:p>` + drawing("0", h1, v1, 5080000, 635000) + drawing("0", h2, v2, 5080000, 254000) + `</w:p>`,
+			want: []layout.PageExclusion{
+				{X: 72 - 9, Y: 100, Width: 400 + 18, Height: 50, Wrap: css.FrameWrapBoth},
+				{X: 72 - 9, Y: 150, Width: 400 + 18, Height: 20, Wrap: css.FrameWrapBoth},
+			},
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			header := map[string]string{"word/header1.xml": `<w:hdr ` + nsDecl + `>` + c.header + `</w:hdr>`}
+			body := `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>`
+			b := build(t, body, header)
+			pg := b.d.newPages(b.secs)
+			box := pg.box(layout.PageInfo{Name: b.secs[0].name})
+			if box.Margin[css.Top] != 72 {
+				t.Errorf("top margin %v, want 72: the drawings do not grow the header", box.Margin[css.Top])
+			}
+			if box.Exclusions == nil || len(*box.Exclusions) != len(c.want) {
+				t.Fatalf("exclusions %v, want %d", box.Exclusions, len(c.want))
+			}
+			for i, want := range c.want {
+				if got := (*box.Exclusions)[i]; math.Abs(got.X-want.X) > 0.01 || math.Abs(got.Y-want.Y) > 0.01 || math.Abs(got.Width-want.Width) > 0.01 || math.Abs(got.Height-want.Height) > 0.01 || got.Wrap != want.Wrap {
+					t.Errorf("exclusion %d %+v, want %+v", i, got, want)
+				}
+			}
+		})
 	}
 }
 

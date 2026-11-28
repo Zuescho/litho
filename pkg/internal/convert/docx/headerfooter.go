@@ -20,6 +20,13 @@ const maxSubLayoutPages = 4
 // on, in points: taller than any header.
 const measureSide = 14400
 
+// measureLift is how far down its page a header or footer is measured,
+// in points: room above it for its drawings positioned above their
+// paragraphs, which [layout.Result.Extents] would cut at the page's top.
+// A drawing more than measureLift above its paragraph lies off its page:
+// Word's largest page side is 22 inches (17.6.13 pgSz).
+const measureLift = 1584
+
 // pages holds the page setup the layout asks for: the sections by page
 // name and the first page of each, once the layout placed them.
 type pages struct {
@@ -50,11 +57,11 @@ func (d *document) newPages(secs []*section) *pages {
 		for _, kind := range []string{"default", "first", "even"} {
 			probe := &fieldValues{page: 1, pages: 1, format: "decimal"}
 			if part := s.headers[kind]; part != "" {
-				s.headerH[kind], s.areas[kind] = p.measure(s, part, probe)
+				s.headerH[kind], s.areas[kind] = p.measure(s, part, probe, false)
 			}
 			if part := s.footers[kind]; part != "" {
 				var areas []layout.PageExclusion
-				s.footerH[kind], areas = p.measure(s, part, probe)
+				s.footerH[kind], areas = p.measure(s, part, probe, true)
 				s.areas[kind] = append(s.areas[kind], areas...)
 			}
 		}
@@ -111,20 +118,26 @@ func (p *pages) content(sec *section, part string, v *fieldValues) (*layout.Node
 }
 
 // measure returns the height of a header or footer part laid out at the
-// width of section s's text, and the areas its floating tables take on a
-// page of s, grown by the room the text keeps from them
-// ([document.placeBandTable]).
-func (p *pages) measure(s *section, part string, v *fieldValues) (float64, []layout.PageExclusion) {
+// width of section s's text, a footer when foot is set, and the areas its
+// floating tables and its drawings that wrap take on a page of s, grown
+// by the room the text keeps from them ([document.placeBandTable],
+// [bandArea]).
+func (p *pages) measure(s *section, part string, v *fieldValues, foot bool) (float64, []layout.PageExclusion) {
 	n, anchors := p.content(s, part, v)
 	n.ID = "\x00measure"
 	for i, a := range anchors {
 		if a.area {
 			a.n.ID = "\x00area" + strconv.Itoa(i)
 		}
+		if a.inPart {
+			a.resolve(s)
+		}
 	}
 	areaW := max(s.width-s.margin[css.Left]-s.margin[css.Right]-s.gutter, minPageArea)
 	n.Style.Width = css.Pts(areaW)
-	res, err := layout.Layout(p.d.ctx, wrap(p.d.blockStyle(), n), p.d.fonts, layout.Options{
+	root := p.d.blockStyle()
+	root.Padding[css.Top] = css.Pts(measureLift)
+	res, err := layout.Layout(p.d.ctx, wrap(root, n), p.d.fonts, layout.Options{
 		Page:     layout.PageBox{Width: areaW, Height: measureSide},
 		Lang:     p.d.lang(),
 		MaxPages: maxSubLayoutPages,
@@ -134,25 +147,127 @@ func (p *pages) measure(s *section, part string, v *fieldValues) (float64, []lay
 		p.d.stop(err)
 		return 0, nil
 	}
+	h := 0.0
+	if r, ok := res.Extents[n.ID]; ok {
+		h = r.Height
+	}
+	// The part's top-left corner on the page, as [pages.margins] sets it.
+	x0, y0 := s.margin[css.Left]+s.gutter, max(0, s.header)
+	if foot {
+		y0 = max(0, s.height-s.footer-h)
+	}
+	for _, a := range anchors {
+		if !a.inPart {
+			a.resolve(s)
+		}
+	}
+	clearBand(anchors, s.width)
 	var areas []layout.PageExclusion
 	for _, a := range anchors {
-		r, ok := res.Extents[a.n.ID]
-		if !a.area || !ok {
+		if r, ok := res.Extents[a.n.ID]; ok && a.area {
+			areas = append(areas, bandArea(a, r, x0, y0))
+		}
+	}
+	return h, areas
+}
+
+// clearBand moves each drawing of a header or footer that wraps the text
+// and keeps off the other drawings (20.4.2.3 allowOverlap off),
+// positioned from the page, off the drawings of the part before it that
+// it overlaps, as Word moves one: right of each one it meets, or, where
+// it would pass the page's right edge, width, below it at its own left
+// offset. Sizes are the drawings' extents (20.4.2.7).
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx layout/tdf124600.docx: of two header text boxes
+//     of allowOverlap 0, 453 and 454 points wide, at 99.75 and 92.6
+//     points from the page's top, Word prints the second 156.5 points
+//     down, under the first, which ends at 156.
+func clearBand(anchors []pendingAnchor, width float64) {
+	placed := func(a pendingAnchor) bool {
+		return a.area && a.page && !a.inPart && a.p.h > 0 && a.st.Left.Kind == css.Points && a.st.Top.Kind == css.Points
+	}
+	for i, a := range anchors {
+		if !placed(a) || !a.p.noOverlap {
 			continue
 		}
-		a.resolve(s)
-		g := a.st.WrapGap
-		areas = append(areas, layout.PageExclusion{
-			X: a.st.Left.Value - g[css.Left], Y: a.st.Top.Value - g[css.Top],
-			Width:  r.Width + g[css.Left] + g[css.Right],
-			Height: r.Height + g[css.Top] + g[css.Bottom],
-			Wrap:   a.st.FrameWrap,
-		})
+		x, y, x0 := a.st.Left.Value, a.st.Top.Value, a.st.Left.Value
+		for range i + 1 {
+			moved := false
+			for _, b := range anchors[:i] {
+				if !placed(b) {
+					continue
+				}
+				bx, by := b.st.Left.Value, b.st.Top.Value
+				if x < bx+b.p.w && x+a.p.w > bx && y < by+b.p.h && y+a.p.h > by {
+					if bx+b.p.w+a.p.w <= width {
+						x = bx + b.p.w
+					} else {
+						x, y = x0, by+b.p.h
+					}
+					moved = true
+				}
+			}
+			if !moved {
+				break
+			}
+		}
+		a.st.Left, a.st.Top = css.Pts(x), css.Pts(y)
 	}
-	if r, ok := res.Extents[n.ID]; ok {
-		return r.Height, areas
+}
+
+// bandArea returns the area of the page the box of a, a floating table
+// or a drawing that wraps of a header or footer, takes, r its extent in
+// its part's layout and x0, y0 the part's top-left corner on the page:
+// its border box, at its offsets from the page or, positioned from its
+// paragraph, where its part's layout put it, grown by the room the text
+// keeps from it. The body's text keeps clear of it as of a drawing of
+// the body: Word wraps the body's lines around a header's or footer's
+// drawing by its wrapping and distances (ECMA-376 Part 1, 20.4.2.3), and
+// lays the header's own text out over it unwrapped.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx layout/tdf124600.docx: Word prints a header's text
+//     box of wrapSquare at 99.75 points from the page's top, the body's
+//     first paragraph, 99.25 points down, moved below it.
+//   - poi/docx document/zero-length.docx: Word prints a header's picture
+//     of wrapSquare 32.75 points above its paragraph, out of the page's
+//     top margin, at 23.95 points, the header not grown by it.
+//   - poi/docx integration/stress017.docx: Word prints a header's text
+//     box of wrapTopAndBottom 7.2 points under its paragraph's top beside
+//     the paragraph's inline logo, which stays on the paragraph's first
+//     line.
+//   - probe, docx: Word prints a header's text box of wrapSquare 100
+//     points from the page and 60 tall over the whole text width, the
+//     body's first line above it, its second at its bottom.
+func bandArea(a pendingAnchor, r typeset.Rect, x0, y0 float64) layout.PageExclusion {
+	g, pd := a.st.WrapGap, a.st.Padding
+	// The extent holds the box's content and borders: its padding, a
+	// text box's insets, is the box's too.
+	pad := func(side css.Side) float64 {
+		if pd[side].Kind == css.Points {
+			return max(pd[side].Value, 0)
+		}
+		return 0
 	}
-	return 0, areas
+	x, y := a.st.Left.Value, a.st.Top.Value
+	if a.inPart {
+		x, y = x0+r.X-pad(css.Left), y0+r.Y-measureLift-pad(css.Top)
+	}
+	w, h := r.Width+pad(css.Left)+pad(css.Right), r.Height+pad(css.Top)+pad(css.Bottom)
+	if a.p.w > 0 && a.p.h > 0 {
+		// A drawing takes its extent (20.4.2.7), whatever its text
+		// overflows.
+		w, h = a.p.w, a.p.h
+	}
+	return layout.PageExclusion{
+		X: x - g[css.Left], Y: y - g[css.Top],
+		Width:  w + g[css.Left] + g[css.Right],
+		Height: h + g[css.Top] + g[css.Bottom],
+		Wrap:   a.st.FrameWrap,
+	}
 }
 
 // wrap returns a root block holding n.
@@ -381,9 +496,15 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		geo := *s
 		geo.height = pb.Height
 		for _, a := range anchors {
+			a.resolve(&geo)
+		}
+		clearBand(anchors, geo.width)
+		for _, a := range anchors {
 			// The part is the drawing's containing block: its offsets
 			// from the page become offsets from the part's corner.
-			a.resolve(&geo)
+			if a.inPart {
+				continue
+			}
 			a.st.Left = css.Pts(a.st.Left.Value - pb.Margin[css.Left])
 			a.st.Top = css.Pts(a.st.Top.Value - n.Style.Top.Value)
 		}

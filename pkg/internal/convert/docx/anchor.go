@@ -71,9 +71,14 @@ type pendingAnchor struct {
 	kids []*layout.Node
 	// word sets the offsets of a float of css.Office.WordAnchor.
 	word bool
-	// area makes the box, a floating table of a header or footer, an
-	// area the body keeps clear of ([document.placeBandTable]).
+	// area makes the box, a floating table or a drawing that wraps of a
+	// header or footer, an area the body keeps clear of
+	// ([document.placeBandTable], [bandArea]).
 	area bool
+	// inPart marks an area positioned from its paragraph in its header
+	// or footer, which the part's layout places: not resolved from the
+	// page.
+	inPart bool
 }
 
 // anchor places the anchored drawing n by its wp:anchor k (20.4.2.3).
@@ -162,6 +167,14 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 		return
 	}
 	pageH := fromPageH(p.relH) && d.pageAnchors()
+	// A drawing of a header or footer that wraps the text sits at its
+	// offsets out of its part's flow, which it neither grows nor wraps,
+	// and the body's text keeps clear of it on the page ([bandArea]).
+	band := d.inMargin && d.nested == 0 && wordWraps(p.wrap)
+	wrap := p.wrap
+	if band {
+		wrap = "wrapNone"
+	}
 	if !p.behind && p.z > 0 {
 		// The drawings in front of the text stack in the order of their
 		// relative heights, floats among them, as Word and Writer layer
@@ -171,7 +184,7 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 			st.Position = css.Relative
 		}
 	}
-	switch p.wrap {
+	switch wrap {
 	case "wrapSquare", "wrapTight", "wrapThrough":
 		st.Float = css.FloatLeft
 		if p.alignH == "right" || p.alignH == "outside" {
@@ -218,6 +231,9 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 		// An absolutely positioned box is blockified (CSS 2.1, 9.7).
 		st.Position = css.Absolute
 		setFrameWrap(st, p.wrap, p.wrapText)
+		if band {
+			st.FrameWrap = wordFrameWrap(p)
+		}
 		setWrapGap(st, p.dist)
 		if st.Display == css.Inline || st.Display == css.InlineBlock {
 			st.Display = css.Block
@@ -235,12 +251,15 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 			d.pending = append(d.pending, pendingAnchor{n: n, st: st, p: p, page: true, kids: kids})
 			return
 		}
-		if fromPageV(p.relV) && d.inMargin && d.nested == 0 {
+		if (fromPageV(p.relV) || band && p.simple) && d.inMargin && d.nested == 0 {
 			// A drawing of a header or footer positioned from the page
 			// is placed when its header or footer is, on its page.
-			d.marginAnchors = append(d.marginAnchors, pendingAnchor{n: n, st: st, p: p, page: true})
+			d.marginAnchors = append(d.marginAnchors, pendingAnchor{n: n, st: st, p: p, page: true, area: band})
 			sink.positioned = true
 			return
+		}
+		if band {
+			d.marginAnchors = append(d.marginAnchors, pendingAnchor{n: n, st: st, p: p, area: true, inPart: true})
 		}
 		st.Left, st.Top = css.Pts(p.posH), css.Pts(p.posV)
 		if p.relV == "paragraph" {
@@ -316,18 +335,7 @@ func (d *document) placeWord(p placement, n *layout.Node) {
 	st.Margin = [4]css.Dimension{css.Pts(0), css.Pts(0), css.Pts(0), css.Pts(0)}
 	st.WordAnchor = css.WordAnchor{Set: true}
 	setWrapGap(st, p.dist)
-	switch {
-	case p.wrap == "wrapTopAndBottom":
-		st.FrameWrap = css.FrameWrapNone
-	case p.wrapText == "left":
-		st.FrameWrap = css.FrameWrapLeft
-	case p.wrapText == "right":
-		st.FrameWrap = css.FrameWrapRight
-	case p.wrapText == "largest":
-		st.FrameWrap = css.FrameWrapLargest
-	default:
-		st.FrameWrap = css.FrameWrapBoth
-	}
+	st.FrameWrap = wordFrameWrap(p)
 	if p.wrap == "wrapTight" || p.wrap == "wrapThrough" {
 		st.WrapPolygon = p.poly
 	}
@@ -340,6 +348,24 @@ func (d *document) placeWord(p placement, n *layout.Node) {
 	if p.relV == "paragraph" {
 		d.fromPara = append(d.fromPara, n)
 	}
+}
+
+// wordFrameWrap returns the sides of a drawing of placement p that wraps
+// the text Word fills (20.4.3.7 ST_WrapText): both for bothSides, the
+// one named for left and right, the one with more room for largest, none
+// for wrapTopAndBottom.
+func wordFrameWrap(p placement) css.FrameWrap {
+	switch {
+	case p.wrap == "wrapTopAndBottom":
+		return css.FrameWrapNone
+	case p.wrapText == "left":
+		return css.FrameWrapLeft
+	case p.wrapText == "right":
+		return css.FrameWrapRight
+	case p.wrapText == "largest":
+		return css.FrameWrapLargest
+	}
+	return css.FrameWrapBoth
 }
 
 // maxPolygonPoints bounds the points read from a wrap polygon.
