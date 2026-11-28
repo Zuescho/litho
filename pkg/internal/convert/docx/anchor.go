@@ -248,8 +248,9 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 		}
 		// Word keeps a drawing positioned from its paragraph on the page
 		// its paragraph is on, where its offsets put it, cut by the
-		// page's edges.
-		st.PageClamp = d.pageAnchors()
+		// page's edges: one of a header or footer too, which a part near
+		// the page's bottom would push past its page.
+		st.PageClamp = d.pageAnchors() || d.inMargin && d.nested == 0
 		st.PageCut = true
 		if fromPageV(p.relV) {
 			d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing positioned from the page in a note, text box or table is positioned from its paragraph")

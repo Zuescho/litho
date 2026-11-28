@@ -225,6 +225,48 @@ func TestHeaders_FloatingTableArea(t *testing.T) {
 	}
 }
 
+// TestHeadersFooters_DrawingPastThePage prints a footer's drawing placed
+// above its paragraph that reaches past the page's bottom edge, a colour
+// band, on the page, cut by its edge, not pushed off it.
+func TestHeadersFooters_DrawingPastThePage(t *testing.T) {
+	t.Parallel()
+	footer := map[string]string{"word/footer1.xml": `<w:ftr ` + nsDecl + `><w:p><w:r><w:drawing><wp:anchor behindDoc="0" distT="0" distB="0" distL="0" distR="0">` +
+		`<wp:positionH relativeFrom="column"><wp:posOffset>-914400</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>-635000</wp:posOffset></wp:positionV>` +
+		`<wp:extent cx="7772400" cy="1524000"/><wp:wrapNone/><wp:docPr id="2" name="s"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r></w:p></w:ftr>`}
+	body := `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:footerReference w:type="default" r:id="rIdfooter1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>`
+	doc := convertBytes(t, docx(t, body, footer), office.Options{})
+	var band *typeset.Path
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if v.Fill != nil && v.Fill.Color == (typeset.Color{G: 1, A: 1}) {
+					band = v
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(doc.Pages[0].Content)
+	if band == nil {
+		t.Fatal("the footer's band is not on the page")
+	}
+	// The footer's paragraph starts 36 points above the bottom, less its
+	// line: the band 50 points higher, 120 tall, past the page's 792.
+	top := math.Inf(1)
+	for _, op := range band.Ops {
+		if op.Kind == typeset.MoveTo || op.Kind == typeset.LineTo {
+			top = min(top, op.P[0].Y)
+		}
+	}
+	if top < 650 || top > 700 {
+		t.Errorf("band top %v, want about 690 less the footer's line", top)
+	}
+}
+
 func TestSections_ColumnBreaks(t *testing.T) {
 	t.Parallel()
 	body := func(cols string) string {
