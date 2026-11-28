@@ -643,3 +643,32 @@ func TestSections_ContinuousSideMargins(t *testing.T) {
 		t.Errorf("first section inset %v", b.secs[0].inset)
 	}
 }
+
+// TestSections_NextColumn locks a nextColumn section: in the columns of
+// the section before it, it goes on from the next column; after a section
+// of other columns, or of one column, it starts a new section.
+func TestSections_NextColumn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, first, second string
+		sections            int
+	}{
+		{"same columns", `<w:cols w:num="4" w:space="288"/>`, `<w:type w:val="nextColumn"/><w:cols w:num="4" w:space="288"/>`, 1},
+		{"other columns", `<w:cols w:num="4" w:space="288"/>`, `<w:type w:val="nextColumn"/><w:cols w:num="3" w:space="288"/>`, 2},
+		{"one column", ``, `<w:type w:val="nextColumn"/>`, 2},
+	} {
+		body := `<w:p><w:pPr><w:sectPr>` + tc.first + `</w:sectPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>` +
+			`<w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p><w:sectPr>` + tc.second + `</w:sectPr>`
+		b := build(t, body, nil)
+		if len(b.root.Children) != tc.sections {
+			t.Fatalf("%s: %d sections, want %d", tc.name, len(b.root.Children), tc.sections)
+		}
+		if tc.sections != 1 {
+			continue
+		}
+		ps := role(b.root.Children[0], "P")
+		if len(ps) != 3 || ps[1].Style.BreakBefore != css.Column || ps[2].Style.BreakBefore == css.Column {
+			t.Errorf("%s: paragraphs %d, breaks %v", tc.name, len(ps), ps[1].Style.BreakBefore)
+		}
+	}
+}

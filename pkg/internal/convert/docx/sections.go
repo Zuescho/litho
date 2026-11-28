@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -325,6 +326,24 @@ func samePage(a, b *section) bool {
 	return a.width == b.width && a.height == b.height
 }
 
+// continuesColumns reports whether the section s, after the section prev,
+// starts in the next column of prev's page (17.18.77 ST_SectionMark
+// nextColumn) rather than on a new page: where prev has several columns,
+// and s the same page and the same columns. Word then lays s on as one
+// flow with prev, from the next column; the setup of prev rules the
+// page.
+//
+// # Corpus evidence
+//
+//   - litho/docx sections-columns: a nextColumn section of four columns
+//     after a section of four columns whose text ends in the second
+//     column starts at the top of the third, on the same page.
+func continuesColumns(prev, s *section) bool {
+	return prev != nil && s.breakType == "nextColumn" && prev.cols > 1 &&
+		samePage(prev, s) && s.cols == prev.cols && s.colSpace == prev.colSpace && s.colSep == prev.colSep &&
+		slices.Equal(s.colTracks, prev.colTracks) && s.margin == prev.margin && s.gutter == prev.gutter
+}
+
 // sideInset returns how far inside the text area of the pages of owner
 // the text area of the section s, which continues on them, lies on the
 // left and on the right: Word lays a continuous section's text out
@@ -458,7 +477,11 @@ func (d *document) body(root *ooxml.Element) []*section {
 	var secs []*section
 	var cur []blockNode
 	var prev *section
+	// closed counts the sectPr read, a section continuing its
+	// predecessor's columns included.
+	closed := 0
 	closeSection := func(sp *ooxml.Element) {
+		closed++
 		s := d.parseSection(sp, prev)
 		s.applyOptions(d.opts)
 		s.index = len(secs)
@@ -477,6 +500,16 @@ func (d *document) body(root *ooxml.Element) []*section {
 			n.Style = d.share(&st)
 		}
 		d.columnBreaks = nil
+		if continuesColumns(prev, s) && len(s.blocks) > 0 {
+			// The section continues in the next column of its page.
+			n := s.blocks[0].node
+			st := *n.Style
+			st.BreakBefore = css.Column
+			n.Style = d.share(&st)
+			prev.blocks = append(prev.blocks, s.blocks...)
+			prev.pending = append(prev.pending, s.pending...)
+			return
+		}
 		secs = append(secs, s)
 		prev = s
 	}
@@ -499,10 +532,10 @@ func (d *document) body(root *ooxml.Element) []*section {
 		sects = append(sects, body.Child(w, "sectPr"))
 		next := func() {
 			d.linePitch, d.page, d.columned = 0, nil, false
-			if len(secs) < len(grids) {
-				d.linePitch = grids[len(secs)]
-				d.page = d.pageOf(sects[len(secs)])
-				d.columned = columned(sects[len(secs)])
+			if closed < len(grids) {
+				d.linePitch = grids[closed]
+				d.page = d.pageOf(sects[closed])
+				d.columned = columned(sects[closed])
 			}
 		}
 		next()
@@ -521,7 +554,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 			// An empty paragraph that only carries a section break is not
 			// laid out, as LibreOffice imports it, unless it starts the
 			// document: its section then takes a page of its own.
-			if sp == nil || !emptyParagraph(e) || len(secs) == 0 && len(cur) == 0 {
+			if sp == nil || !emptyParagraph(e) || closed == 0 && len(cur) == 0 {
 				d.blocksInto(st, nil, &ooxml.Element{Children: []*ooxml.Element{e}}, 0, &cur)
 			}
 			if sp != nil {
