@@ -522,7 +522,11 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		pic = r.colorChange(r.recolor(pic, blip), blip)
 		if pic != nil {
 			l := leaf{x: x, y: y, w: bw, h: bh, rot: ref.Rotation, flipH: ref.FlipH, flipV: ref.FlipV, pic: pic, crop: ref.Crop, fx: r.effectList(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"))}
-			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"), ooxml.ParseShapeStyle(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), r.theme))
+			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), ooxml.ParseShapeStyle(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), r.theme))
+			if l.scene != nil && l.scene.Top != nil {
+				r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel over a picture is not drawn")
+				l.scene.Top = nil
+			}
 			*out = append(*out, l)
 		}
 	case "sp", "cxnSp":
@@ -541,7 +545,7 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		}
 		l := leaf{x: x, y: y, w: bw, h: bh, geom: g, style: ooxml.ParseShapeStyle(spPr, obj.Child(nsXDR, "style"), r.theme), fx: r.effectList(spPr, obj.Child(nsXDR, "style"))}
 		l.text = r.shapeTextOf(obj.Child(nsXDR, "txBody"), obj.Child(nsXDR, "style"))
-		l.scene = r.scene3D(spPr, l.style)
+		l.scene = r.scene3D(spPr, obj.Child(nsXDR, "style"), l.style)
 		if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
 			l.rot, l.flipH, l.flipV = ooxml.Transform2D(xfrm)
 		}
@@ -693,7 +697,11 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			frags = append(frags, sol.Under...)
 			if m, ok := l.matrix(box); ok && len(content) > 0 {
 				if l.scene != nil {
-					frags = append(frags, onFront(l.scene, content, box, l.rot, l.flipH, l.flipV, m, &outlines, late)...)
+					// A bevel's bands paint over the fills and under the lines.
+					fills, lines := splitLines(content)
+					face := onFront(l.scene, fills, box, l.rot, l.flipH, l.flipV, m, &outlines, late)
+					frags = append(frags, shape.OverFace(face, l.bevel(box), l.style.Translucent())...)
+					frags = append(frags, onFront(l.scene, lines, box, l.rot, l.flipH, l.flipV, m, &outlines, late)...)
 				} else {
 					frags = append(frags, &typeset.Group{Transform: m, Content: content})
 				}

@@ -343,7 +343,7 @@ func (r *reader) autoShape(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	}
 	s.Line = r.shapeLine(fc, chain, style)
 	turn := s.Rotation
-	r.effects(fc, chain, s)
+	r.effects(fc, chain, style, s)
 	r.effectList(chain, style, fc, s)
 	fixGradient(s, chain, turn)
 	if el.Local == "sp" {
@@ -433,21 +433,32 @@ func splitText(s *slides.Shape, tx *ooxml.Element) *slides.Shape {
 }
 
 // effects reads the 3-D scene and shape (20.1.4.1.26 scene3d, 20.1.5.12
-// sp3d) of the first shape of chain that sets them: a parallel or
-// perspective camera becomes s's scene, which maps or projects the shape
-// and lights it, its extrusion drawn in the extrusion colour
-// ([ooxml.ExtrusionColor]); a camera 20.1.10.47 does not list is reported
-// and the shape prints flat, and so is a bevel. fc resolves the extrusion
-// colour.
+// sp3d) of the first shape of chain that sets them, else of the theme's
+// effect style the shape's style references (20.1.4.2.7 effectRef,
+// 20.1.4.1.11 effectStyle, which holds them as a shape's properties do):
+// a parallel or perspective camera becomes s's scene, which maps or
+// projects the shape and lights it, its top bevel drawn as lit bands, its
+// extrusion in the extrusion colour ([ooxml.ExtrusionColor]); a camera
+// 20.1.10.47 does not list is reported and the shape prints flat, and a
+// bottom bevel is reported. fc resolves the extrusion colour.
 //
 // # Corpus evidence
 //
 //   - libreoffice/pptx: oox/camera-rotation-revolution-nonwps's text box of camera
 //     revolution 90 degrees prints turned a quarter anticlockwise, its
 //     rectangle of 305 degrees turned 55 degrees clockwise.
-func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, s *slides.Shape) {
+func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, style *ooxml.Element, s *slides.Shape) {
+	props := make([]*ooxml.Element, 0, len(chain)+1)
 	for _, el := range chain {
-		sc, ok := ooxml.ParseScene3D(spPr(el))
+		props = append(props, spPr(el))
+	}
+	if ref := style.Child(ooxml.NSA, "effectRef"); ref != nil {
+		if idx, ok := intAttr(ref, "idx"); ok && idx >= 1 && idx <= len(fc.sc.theme.effects) {
+			props = append(props, fc.sc.theme.effects[idx-1])
+		}
+	}
+	for _, pr := range props {
+		sc, ok := ooxml.ParseScene3D(pr)
 		if !ok {
 			continue
 		}
@@ -455,8 +466,8 @@ func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, s *slides.Shape) {
 			r.warn(warn.ContentUnsupported, warn.Approximated, "an unknown 3-D camera is not drawn: the shape prints flat")
 			return
 		}
-		if sc.Bevel {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel is not drawn")
+		if sc.BottomBevel {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bottom bevel is not drawn")
 		}
 		scene := sc.Scene
 		fill := s.Fill.Color

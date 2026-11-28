@@ -17,9 +17,9 @@ type Scene3D struct {
 	// Extrusion is the extrusion colour element (sp3d extrusionClr), nil
 	// when the file gives none: a reader resolves it with its colours.
 	Extrusion *Element
-	// Bevel reports a top or bottom bevel (sp3d bevelT, bevelB), which is
-	// not drawn.
-	Bevel bool
+	// BottomBevel reports a bottom bevel (sp3d bevelB), which is not
+	// drawn; the top bevel is the scene's.
+	BottomBevel bool
 }
 
 // maxSceneDepth bounds an extrusion's depth and a shape's distance
@@ -60,9 +60,51 @@ func ParseScene3D(pr *Element) (Scene3D, bool) {
 		s.Z = sceneLength(attrOr(sp, "z"))
 		s.Material = attrOr(sp, "prstMaterial")
 		out.Extrusion = sp.Child(NSA, "extrusionClr")
-		out.Bevel = sp.Child(NSA, "bevelT") != nil || sp.Child(NSA, "bevelB") != nil
+		s.Top = parseBevel(sp.Child(NSA, "bevelT"))
+		out.BottomBevel = sp.Child(NSA, "bevelB") != nil
 	}
 	return out, true
+}
+
+// defaultBevel is the width and height of a bevel that gives neither, in
+// points: 76200 EMU (ECMA-376 Part 1, 20.1.5.2 bevelT w and h).
+const defaultBevel = 6
+
+// parseBevel returns the bevel b gives (20.1.5.1 bevelB, 20.1.5.2 bevelT:
+// w and h in EMU, 6 points each by default, prst a 20.1.10.9
+// ST_BevelPresetType, circle by default), nil for none or one of no
+// width.
+func parseBevel(b *Element) *shape.Bevel {
+	if b == nil {
+		return nil
+	}
+	out := &shape.Bevel{Preset: attrOr(b, "prst"), Width: defaultBevel, Height: defaultBevel}
+	if v, ok := b.Attr("w"); ok {
+		out.Width = sceneLength(v)
+	}
+	if v, ok := b.Attr("h"); ok {
+		out.Height = sceneLength(v)
+	}
+	if out.Width <= 0 || out.Height < 0 {
+		return nil
+	}
+	return out
+}
+
+// ParseStyledScene3D reads the 3-D scene and shape of a drawing whose
+// properties are spPr ([ParseScene3D]), else of the theme's effect style
+// its style references (20.1.4.2.7 effectRef, idx 1 or more into
+// 20.1.4.1.12 effectStyleLst: an effect style holds a scene3d and an sp3d
+// as a shape's properties do); false when neither holds one.
+func ParseStyledScene3D(spPr, style *Element, theme *Theme) (Scene3D, bool) {
+	if sc, ok := ParseScene3D(spPr); ok {
+		return sc, true
+	}
+	idx, ok := Int(attrOr(style.Child(NSA, "effectRef"), "idx"))
+	if !ok || theme == nil || idx < 1 || idx > len(theme.EffectStyles) {
+		return Scene3D{}, false
+	}
+	return ParseScene3D(theme.EffectStyles[idx-1])
 }
 
 // sceneRot returns the angles of a rot element (20.1.5.11: lat, lon and
@@ -134,6 +176,41 @@ func (s ShapeStyle) Lit(shade func(typeset.Color) typeset.Color) ShapeStyle {
 	s.Fill, s.PatternBg, s.Line = css3(s.Fill), css3(s.PatternBg), css3(s.Line)
 	s.Gradient, s.LineGradient = grad(s.Gradient), grad(s.LineGradient)
 	return s
+}
+
+// BevelColor returns the colour a bevel of a shape of style s lights: its
+// fill colour, or the mean of its gradient's stops; false for no fill, a
+// pattern or a picture.
+func (s ShapeStyle) BevelColor() (typeset.Color, bool) {
+	switch {
+	case s.Fill != nil:
+		return typeset.Color{R: s.Fill.R, G: s.Fill.G, B: s.Fill.B, A: s.Fill.A}, s.Fill.A > 0
+	case s.Gradient != nil && len(s.Gradient.Stops) > 0:
+		var c typeset.Color
+		for _, st := range s.Gradient.Stops {
+			c.R, c.G, c.B, c.A = c.R+st.Color.R, c.G+st.Color.G, c.B+st.Color.B, c.A+st.Color.A
+		}
+		n := float64(len(s.Gradient.Stops))
+		c = typeset.Color{R: c.R / n, G: c.G / n, B: c.B / n, A: c.A / n}
+		return c, c.A > 0
+	}
+	return typeset.Color{}, false
+}
+
+// Translucent reports whether s's fill lets what lies beneath it show: a
+// colour or a gradient stop of alpha under 1.
+func (s ShapeStyle) Translucent() bool {
+	if s.Fill != nil && s.Fill.A < 1 {
+		return true
+	}
+	if s.Gradient != nil {
+		for _, st := range s.Gradient.Stops {
+			if st.Color.A < 1 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // SideColor returns the colour of the sides of a shape of style s

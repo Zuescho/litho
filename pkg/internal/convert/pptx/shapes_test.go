@@ -701,3 +701,27 @@ func TestShapes_LinkedPictureLeavesItsShape(t *testing.T) {
 		t.Errorf("a linked picture without a style prints %d shapes, want none", n)
 	}
 }
+
+// TestShapes_ThemeBevel checks that a shape without a 3-D scene of its own
+// takes the scene and bevel of the theme's effect style its style
+// references, as an Office 2007 theme's third effect style bevels every
+// shape that uses it, and that its own scene wins over the style's.
+func TestShapes_ThemeBevel(t *testing.T) {
+	t.Parallel()
+	theme := strings.Replace(testTheme, `<a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>`,
+		`<a:effectStyle><a:effectLst/><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT w="63500" h="25400"/></a:sp3d></a:effectStyle></a:effectStyleLst>`, 1)
+	style := `<p:style><a:lnRef idx="0"/><a:fillRef idx="0"/><a:effectRef idx="3"/><a:fontRef idx="minor"/></p:style>`
+	fill := `<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`
+	own := fill + `<a:scene3d><a:camera prst="isometricRightUp"/><a:lightRig rig="harsh" dir="t"/></a:scene3d>`
+	doc, _ := readDeck(t, testDeck{
+		slides: []testSlide{{tree: sp("A", fill, style) + sp("B", own, style)}},
+		parts:  map[string]string{"ppt/theme/theme1.xml": theme},
+	})
+	a, b := doc.Slides[0].Shapes[0], doc.Slides[0].Shapes[1]
+	if a.Scene == nil || a.Scene.Top == nil || a.Scene.Top.Width != 5 || a.Scene.Top.Height != 2 {
+		t.Errorf("scene %+v: want the effect style's 5 by 2 point bevel", a.Scene)
+	}
+	if b.Scene == nil || b.Scene.Camera != "isometricRightUp" || b.Scene.Top != nil {
+		t.Errorf("scene %+v: want the shape's own camera and no bevel", b.Scene)
+	}
+}

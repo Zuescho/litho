@@ -1,0 +1,149 @@
+package shape
+
+import (
+	"math"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
+
+// bandAt returns the colour the bands paint at pt, the last band whose
+// subpath holds it, false for none.
+func bandAt(frags []typeset.Fragment, pt typeset.Point) (typeset.Color, bool) {
+	var c typeset.Color
+	found := false
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Path:
+				var poly []typeset.Point
+				for _, op := range v.Ops {
+					switch op.Kind {
+					case typeset.MoveTo, typeset.LineTo:
+						poly = append(poly, op.P[0])
+					case typeset.ClosePath:
+						if contains(poly, pt) {
+							c, found = v.Fill.Color, true
+						}
+						poly = poly[:0]
+					case typeset.CurveTo:
+					}
+				}
+			}
+		}
+	}
+	walk(frags)
+	return c, found
+}
+
+// TestScene_BevelLightsAsPowerPointPrints checks the shades of a bevel's
+// bands seen square on against PowerPoint's print of them, within 16
+// levels a channel (the light rig's model departs most on the bottom
+// side, which faces away from its lights): a third and two thirds of the way across the band of
+// each side of a rectangle, for a quarter circle, a chamfer and a profile
+// that falls back toward the face.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: effects-3d prints its rectangles of 139 by 220 points in
+//     5B9BD5 with bevels 15 points wide and high under threePt: the
+//     colours below, read on its bitmap.
+func TestScene_BevelLightsAsPowerPointPrints(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 100, Y: 100, Width: 139, Height: 220}
+	fill := typeset.Color{R: 0x5B / 255.0, G: 0x9B / 255.0, B: 0xD5 / 255.0, A: 1}
+	// Each side's outward direction, then the colour at a third of the
+	// band in and at two thirds.
+	sides := [4][2]float64{{1, 0}, {-1, 0}, {0, -1}, {0, 1}}
+	for _, tc := range []struct {
+		preset string
+		want   [4][2][3]float64
+	}{
+		{"circle", [4][2][3]float64{{{51, 90, 124}, {83, 143, 197}}, {{81, 138, 189}, {102, 170, 231}}, {{109, 178, 242}, {145, 215, 255}}, {{63, 97, 128}, {95, 151, 202}}}},
+		{"angle", [4][2][3]float64{{{54, 94, 129}, {54, 94, 129}}, {{78, 133, 183}, {78, 133, 183}}, {{102, 171, 235}, {102, 171, 235}}, {{57, 89, 119}, {57, 89, 119}}}},
+		{"relaxedInset", [4][2][3]float64{{{51, 89, 121}, {77, 131, 180}}, {{80, 137, 189}, {60, 103, 142}}, {{114, 185, 247}, {68, 105, 138}}, {{55, 86, 115}, {101, 171, 235}}}},
+	} {
+		t.Run(tc.preset, func(t *testing.T) {
+			t.Parallel()
+			s := Scene{Camera: "orthographicFront", Top: &Bevel{Preset: tc.preset, Width: 15, Height: 15}}
+			bands := s.Bevel(Paths(nil, box), box, 0, false, false, fill)
+			cx, cy := box.X+box.Width/2, box.Y+box.Height/2
+			for i, side := range sides {
+				for j, u := range [2]float64{0.3, 0.7} {
+					// The point u of the band in from the middle of the side.
+					pt := typeset.Point{
+						X: cx + side[0]*(box.Width/2-u*15),
+						Y: cy + side[1]*(box.Height/2-u*15),
+					}
+					c, ok := bandAt(bands, pt)
+					if !ok {
+						t.Fatalf("side %v: no band at %v", side, pt)
+					}
+					got := [3]float64{level(c.R), level(c.G), level(c.B)}
+					for k := range got {
+						if math.Abs(got[k]-tc.want[i][j][k]) > 16 {
+							t.Errorf("side %v at %v: %v, want %v within 16 levels", side, u, got, tc.want[i][j])
+							break
+						}
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestScene_BevelSetsTheWallsBack checks that a top bevel's edge lies its
+// height behind the face for a quarter circle and a chamfer, and that the
+// walls of an extrusion start there.
+func TestScene_BevelSetsTheWallsBack(t *testing.T) {
+	t.Parallel()
+	for _, preset := range []string{"circle", "angle"} {
+		if got := (&Bevel{Preset: preset, Width: 6, Height: 4}).Depth(); math.Abs(got-4) > 0.05 {
+			t.Errorf("%s: edge %v behind the face, want 4", preset, got)
+		}
+	}
+	box := typeset.Rect{Width: 100, Height: 50}
+	flat := Scene{Camera: "isometricOffAxis1Right", Depth: 20, Side: typeset.Color{A: 1}}
+	bevelled := flat
+	bevelled.Top = &Bevel{Width: 6, Height: 10}
+	a := solidBox(box, flat.Map(box, 0, false, false), flat.Solid(Paths(nil, box), box, 0, false, false, typeset.Color{A: 1}))
+	b := solidBox(box, flat.Map(box, 0, false, false), bevelled.Solid(Paths(nil, box), box, 0, false, false, typeset.Color{A: 1}))
+	if b[0] >= a[0]-1 {
+		t.Errorf("walls reach x %v with a bevel, %v without: want them set back, further left", b[0], a[0])
+	}
+}
+
+// TestScene_BevelBoundsItsBands checks that a bevel on an outline of many
+// edges draws at most [MaxBevelQuads] quadrilaterals, and that a bevel
+// wider than half the shape is narrowed to it.
+func TestScene_BevelBoundsItsBands(t *testing.T) {
+	t.Parallel()
+	const n = 4 * MaxSolidEdges
+	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 100, Y: 50}}}}
+	for i := 1; i < n; i++ {
+		a := 2 * math.Pi * float64(i) / n
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50 + 50*math.Cos(a), Y: 50 + 50*math.Sin(a)}}})
+	}
+	ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+	box := typeset.Rect{Width: 100, Height: 100}
+	s := Scene{Camera: "orthographicFront", Top: &Bevel{Width: 1000, Height: 6}}
+	quads := 0
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Path:
+				quads += len(v.Ops) / 5
+			}
+		}
+	}
+	walk(s.Bevel([]Path{{Ops: ops, Fill: true}}, box, 0, false, false, typeset.Black))
+	if quads == 0 || quads > MaxBevelQuads {
+		t.Errorf("%d quadrilaterals, want between 1 and %d", quads, MaxBevelQuads)
+	}
+}

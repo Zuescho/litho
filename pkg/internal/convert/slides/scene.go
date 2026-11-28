@@ -163,6 +163,64 @@ func solid(s *Shape, paths []shape.Path, box typeset.Rect) shape.Solid {
 	return s.Scene.Solid(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(back))
 }
 
+// bevel returns the bands of s's top bevel, fitted to box, in page
+// coordinates ([shape.Scene.Bevel]): the colour of its fill lit by the
+// slopes of the bevel's profile, a gradient's stops taken as their mean.
+// nil without a top bevel; a picture or pattern fill prints its bevel
+// flat, with a warning. What the bands hold is charged to the budget as
+// the walls of an extrusion are.
+func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typeset.Fragment {
+	if s.Scene == nil || s.Scene.Top == nil {
+		return nil
+	}
+	var c css.Color
+	switch s.Fill.Kind {
+	case FillSolid:
+		c = s.Fill.Color
+	case FillGradient:
+		if s.Fill.Gradient == nil || len(s.Fill.Gradient.Stops) == 0 {
+			return nil
+		}
+		for _, st := range s.Fill.Gradient.Stops {
+			c.R, c.G, c.B, c.A = c.R+st.Color.R, c.G+st.Color.G, c.B+st.Color.B, c.A+st.Color.A
+		}
+		n := float64(len(s.Fill.Gradient.Stops))
+		c = css.Color{R: c.R / n, G: c.G / n, B: c.B / n, A: c.A / n}
+	case FillNone:
+		return nil
+	case FillPicture, FillPattern:
+		b.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel over a picture or pattern fill is not drawn")
+		return nil
+	}
+	if !(c.A > 0) {
+		return nil
+	}
+	bands := s.Scene.Bevel(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(c))
+	cost := typeset.ContentCost(bands)
+	if err := b.mem.Charge(cost, "3-D bevel"); err != nil {
+		// The refusal stops the conversion, which reports it.
+		return nil
+	}
+	b.warped += cost
+	return bands
+}
+
+// translucent reports whether the fill f lets what lies beneath it show:
+// a colour or a gradient stop of alpha under 1.
+func translucent(f *Fill) bool {
+	if f.Color.A < 1 && f.Kind == FillSolid {
+		return true
+	}
+	if f.Kind == FillGradient && f.Gradient != nil {
+		for _, st := range f.Gradient.Stops {
+			if st.Color.A < 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // maxSolidGlyphs caps the glyphs of a text body whose outlines are
 // extruded. Anti-DoS guard, not spec-mandated: a slide's body of a few
 // hundred characters stays far under it, and the walls of the glyphs

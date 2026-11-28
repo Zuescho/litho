@@ -49,6 +49,9 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 			b.warn(warn.PictureMissing, warn.Omitted, "picture "+quote(s.Name)+" has nothing to draw")
 			return nil
 		}
+		if s.Scene != nil && s.Scene.Top != nil {
+			b.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel over a picture or pattern fill is not drawn")
+		}
 		fig := &typeset.StructElem{Role: "Figure", Alt: s.Alt}
 		frags := b.picture(s.Picture, box)
 		if s.Formula {
@@ -256,14 +259,20 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	sm := shapeMatrix(s, box)
 	paths := shape.Paths(s.Geometry, box)
 	sol := b.charged(solid(s, paths, box))
+	bands := b.bevel(s, paths, box)
 	front := lit(s, box)
 	if s.Scene.Wireframe() {
 		paths = nil
 	}
 	frags, paths, inner := b.effects(front, paths, box, m, txt)
 	b.hatchTurn = s.Rotation
-	if len(inner) > 0 {
-		// An inner shadow paints over every fill and under every line.
+	// The effects drawn under the shape stay outside a bevel's knockout
+	// group ([shape.OverFace]).
+	under := len(frags)
+	var lines []typeset.Fragment
+	if len(inner) > 0 || len(bands) > 0 {
+		// An inner shadow, then a bevel's bands, paint over every fill and
+		// under every line.
 		for _, p := range paths {
 			if p.Fill {
 				frags = append(frags, b.fill(&front.Fill, box, p.Ops, p.Mode)...)
@@ -272,7 +281,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		frags = append(frags, inner...)
 		for _, p := range paths {
 			if p.Stroke {
-				frags = append(frags, b.stroke(&front.Line, p.Ops)...)
+				lines = append(lines, b.stroke(&front.Line, p.Ops)...)
 			}
 		}
 	} else {
@@ -285,8 +294,19 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			}
 		}
 	}
+	if len(bands) == 0 {
+		frags, lines = append(frags, lines...), nil
+	}
+	var out []typeset.Fragment
+	if len(bands) > 0 {
+		out = b.onFront(s.Scene, frags[:under], box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+		face := b.onFront(s.Scene, frags[under:], box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+		out = append(out, shape.OverFace(face, bands, translucent(&front.Fill))...)
+		out = append(out, b.onFront(s.Scene, lines, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))...)
+	} else {
+		out = b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+	}
 	b.hatchTurn = 0
-	out := b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	if len(sol.Under) > 0 {
 		out = slices.Concat(sol.Under, out)
 	}

@@ -17,23 +17,25 @@ import (
 )
 
 // scene3D returns the 3-D scene of a drawing whose shape properties are
-// spPr (ECMA-376 Part 1, 20.1.4.1.26 scene3d, 20.1.5.12 sp3d), nil for
-// none or for a front camera that neither turns nor extrudes the drawing.
+// spPr and whose style is style (ECMA-376 Part 1, 20.1.4.1.26 scene3d,
+// 20.1.5.12 sp3d, else the theme's effect style the style references:
+// [ooxml.ParseStyledScene3D]), nil for none or for a front camera that
+// neither turns, extrudes nor bevels the drawing.
 // A camera 20.1.10.47 does not list and a bevel are reported and drawn
 // flat.
-func (d *document) scene3D(spPr *ooxml.Element) *shape.Scene {
-	sc, ok := ooxml.ParseScene3D(spPr)
+func (d *document) scene3D(spPr, style *ooxml.Element) *shape.Scene {
+	sc, ok := ooxml.ParseStyledScene3D(spPr, style, d.theme)
 	if !ok {
 		return nil
 	}
-	if sc.Bevel {
-		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D bevel is drawn flat")
+	if sc.BottomBevel {
+		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D bottom bevel is not drawn")
 	}
 	if !sc.Scene.Drawn() {
 		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's unknown 3-D camera is not drawn: the drawing prints flat")
 		return nil
 	}
-	if sc.Scene.Parallel() && sc.Scene.Depth <= 0 && sc.Scene.Map(typeset.Rect{Width: 1, Height: 1}, 0, false, false) == typeset.Identity {
+	if sc.Scene.Parallel() && sc.Scene.Depth <= 0 && sc.Scene.Top == nil && sc.Scene.Map(typeset.Rect{Width: 1, Height: 1}, 0, false, false) == typeset.Identity {
 		return nil
 	}
 	scene := sc.Scene
@@ -73,6 +75,18 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 	n.Picture.Vector = func(_ context.Context, r typeset.Rect) []typeset.Fragment {
 		lit := ss.Lit(func(c typeset.Color) typeset.Color { return sc.Shade(c, r, rot, flipH, flipV) })
 		frontFrags := lit.Paint(g, r)
+		if bands := d.bevel(sc, ss, g, r, rot, flipH, flipV); len(bands) > 0 {
+			// A bevel's bands paint over the fill and under the line, in the
+			// box's coordinates through the inverse of a parallel camera's
+			// map, which the box's transform undoes.
+			placed := bands
+			if !sc.Perspective() {
+				if inv, ok := invert(sc.Map(r, rot, flipH, flipV)); ok {
+					placed = []typeset.Fragment{&typeset.Group{Transform: inv, Content: bands}}
+				}
+			}
+			frontFrags = bevelled(frontFrags, placed, ss.Translucent())
+		}
 		if !hasSide {
 			return d.onFront(sc, frontFrags, r, rot, flipH, flipV)
 		}
@@ -97,6 +111,34 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 		return out
 	}
 	return n
+}
+
+// bevelled returns content, a shape's painted front, with bands painted
+// over its fills and under its first stroked path ([shape.OverFace]).
+func bevelled(content, bands []typeset.Fragment, translucent bool) []typeset.Fragment {
+	i := len(content)
+	for k, c := range content {
+		if p, ok := c.(*typeset.Path); ok && p.Stroke != nil {
+			i = k
+			break
+		}
+	}
+	return append(shape.OverFace(content[:i:i], bands, translucent), content[i:]...)
+}
+
+// bevel returns the bands of the top bevel of a drawing of geometry g
+// and style ss in the scene sc, fitted to r ([shape.Scene.Bevel]), in the
+// colour [ooxml.ShapeStyle.BevelColor] gives; nil without a top bevel or
+// that colour.
+func (d *document) bevel(sc *shape.Scene, ss ooxml.ShapeStyle, g *shape.Geometry, r typeset.Rect, rot float64, flipH, flipV bool) []typeset.Fragment {
+	if sc.Top == nil {
+		return nil
+	}
+	c, ok := ss.BevelColor()
+	if !ok {
+		return nil
+	}
+	return sc.Bevel(shape.Paths(g, r), r, rot, flipH, flipV, c)
 }
 
 // onFront returns frags, the front of a drawing fitted to r, turned

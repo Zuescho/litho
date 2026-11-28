@@ -71,7 +71,8 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		return Solid{}
 	}
 	l := s.lighting(&p)
-	z0, z1 := s.Z, s.Z-s.Depth
+	z0 := s.Z - s.Top.Depth()
+	z1 := z0 - s.Depth
 	toViewer := l.toViewer
 	if p.v.legacy {
 		toViewer = transposed(p.v.m).apply(toViewer)

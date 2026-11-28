@@ -217,8 +217,15 @@ func (d *document) canvasTree(s *story, g *ooxml.Element, st *css.Style, c canva
 			}
 			g := ooxml.ParseGeometry(spPr)
 			d.checkGeometry(g)
-			v := vectorShape(st, g, ooxml.ParseShapeStyle(spPr, k.Child(ooxml.NSA, "style"), d.theme), bw, bh)
-			setTransform(v.Style, rot, fh, fv)
+			ss := ooxml.ParseShapeStyle(spPr, k.Child(ooxml.NSA, "style"), d.theme)
+			var v *layout.Node
+			if sc := d.scene3D(spPr, k.Child(ooxml.NSA, "style")); sc != nil {
+				v = d.solidShape(st, g, ss, sc, spPr, bw, bh, rot, fh, fv)
+				setSceneTransform(v.Style, sc, bw, bh, rot, fh, fv)
+			} else {
+				v = vectorShape(st, g, ss, bw, bh)
+				setTransform(v.Style, rot, fh, fv)
+			}
 			n.Children = append(n.Children, absolute(v, x, y))
 			if body := k.Child(ooxml.NSA, "txSp").Child(ooxml.NSA, "txBody"); body != nil && body.Find(ooxml.NSA, "t") != nil {
 				t := d.drawingText(body, k.Child(ooxml.NSA, "style").Child(ooxml.NSA, "fontRef"), bw, bh, min(c.scale[0], c.scale[1]))

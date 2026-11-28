@@ -400,7 +400,7 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 	ps.VerticalAlign = css.VerticalAlign{}
 	ps.LineHeight = css.Dimension{Kind: css.Normal}
 	ps.MinLineHeight = 0
-	if sc := d.scene3D(ref.Props); sc != nil {
+	if sc := d.scene3D(ref.Props, nil); sc != nil {
 		setSceneTransform(ps, sc, w, h, ref.Rotation, ref.FlipH, ref.FlipV)
 		if sc.Perspective() {
 			pic = d.projectedPicture(pic, sc, ref.Rotation, ref.FlipH, ref.FlipV)
@@ -581,7 +581,7 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 	if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
 		rot, fh, fv = ooxml.Transform2D(xfrm)
 	}
-	sc := d.scene3D(spPr)
+	sc := d.scene3D(spPr, sp.Child(ooxml.NSWPS, "style"))
 	if sc != nil {
 		n := d.solidShape(st, g, ss, sc, spPr, w, h, rot, fh, fv)
 		n.Picture = d.withEffects(n.Picture, fx)

@@ -156,3 +156,34 @@ func edgeHeight(ops []typeset.PathOp, left bool) float64 {
 	}
 	return math.Abs(pts[1].Y - pts[0].Y)
 }
+
+// TestShape_BevelPaintsBetweenFillAndLine checks that a top bevel's lit
+// bands paint over a shape's fill and under its line.
+func TestShape_BevelPaintsBetweenFillAndLine(t *testing.T) {
+	t.Parallel()
+	s := box(100, 100, 200, 100)
+	s.Text = nil
+	s.Fill = Fill{Kind: FillSolid, Color: css.Color{R: 0x5B / 255.0, G: 0x9B / 255.0, B: 0xD5 / 255.0, A: 1}}
+	s.Line = Line{Width: 2, Color: css.Color{R: 1, A: 1}}
+	s.Scene = &shape.Scene{Camera: "orthographicFront", Top: &shape.Bevel{Width: 10, Height: 10}}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var ps []placedPath
+	paths(pg.Content, typeset.Identity, &ps)
+	fill, line, bands := -1, -1, 0
+	for i, p := range ps {
+		switch {
+		case p.p.Stroke != nil:
+			line = i
+		case fill < 0:
+			fill = i
+		default:
+			if line >= 0 {
+				t.Error("a band paints over the line")
+			}
+			bands++
+		}
+	}
+	if fill < 0 || line < 0 || bands < 4 {
+		t.Fatalf("fill %d, line %d, %d bands: want the fill, the bands of four sides, then the line", fill, line, bands)
+	}
+}

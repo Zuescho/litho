@@ -17,8 +17,9 @@ import (
 //
 // A parallel camera maps the shape's plane by an affine map
 // ([Scene.Map]); a perspective camera projects it from a viewpoint
-// ([Scene.Project]). Bevels and contours are not drawn; every material
-// but the wireframe is lit as warmMatte.
+// ([Scene.Project]). A top bevel is drawn as lit bands inside the
+// outline ([Scene.Bevel]); a bottom bevel and contours are not drawn;
+// every material but the wireframe is lit as warmMatte.
 type Scene struct {
 	// Camera names the preset camera (20.1.5.5 camera prst, 20.1.10.47
 	// ST_PresetCameraType).
@@ -46,6 +47,10 @@ type Scene struct {
 	// Material names the surface material (sp3d prstMaterial, 20.1.10.50
 	// ST_PresetMaterialType), "" for warmMatte.
 	Material string
+	// Top is the bevel of the shape's top face (20.1.5.2 bevelT), nil for
+	// none. Its edge lies [Bevel.Depth] behind the face, and the walls of
+	// the extrusion run back from there.
+	Top *Bevel
 	// Side is the colour of the extrusion's walls (sp3d extrusionClr, or
 	// what stands for it), which the reader resolves.
 	Side typeset.Color

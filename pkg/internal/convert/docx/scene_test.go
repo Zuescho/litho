@@ -103,3 +103,40 @@ func TestDrawing_PerspectiveProjectsTheDrawing(t *testing.T) {
 		t.Errorf("front %+v, want its top edge narrower than its bottom", front.Ops)
 	}
 }
+
+// TestDrawing_BevelPaintsBetweenFillAndLine checks that a shape whose
+// only 3-D property is a top bevel keeps its scene, untransformed, and
+// draws its lit bands over its fill and under its line.
+//
+// # Corpus evidence
+//
+//   - litho/docx: shapes-effects-3d prints its rounded rectangle bevelled
+//     12 points wide and 4 high with lit bands inside its edge.
+func TestDrawing_BevelPaintsBetweenFillAndLine(t *testing.T) {
+	t.Parallel()
+	shp := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="2" name="s"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="5B9BD5"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill><a:prstDash val="dash"/></a:ln>` +
+		`<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT w="152400" h="50800"/></a:sp3d></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	b := build(t, shp, nil)
+	drawn := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced })
+	if len(drawn) != 1 || drawn[0].Picture.Vector == nil {
+		t.Fatalf("%d drawings, want one vector shape", len(drawn))
+	}
+	frags := drawn[0].Picture.Vector(context.Background(), typeset.Rect{Width: 100, Height: 50})
+	var order []string
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Group:
+			order = append(order, "bands")
+		case *typeset.Path:
+			if v.Stroke != nil {
+				order = append(order, "line")
+			} else {
+				order = append(order, "fill")
+			}
+		}
+	}
+	if len(order) != 3 || order[0] != "fill" || order[1] != "bands" || order[2] != "line" {
+		t.Errorf("paint order %v, want the fill, the bands, then the line", order)
+	}
+}

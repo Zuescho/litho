@@ -134,3 +134,48 @@ func TestRead_PerspectiveProjectsShapeAndText(t *testing.T) {
 		t.Errorf("%d invisible runs and %d glyph paths, want one of each", hidden, outlines)
 	}
 }
+
+// TestRead_BevelPaintsBetweenFillAndLine checks that a shape's top bevel
+// draws its lit bands over the shape's fill and under its line.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Bevel-O12-XL-OartEffects
+//     prints six rectangles bevelled by six presets, their bands lit
+//     inside their edges.
+func TestRead_BevelPaintsBetweenFillAndLine(t *testing.T) {
+	t.Parallel()
+	files := workbookFiles([]testSheet{{
+		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+	}},
+		minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+			`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+			`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="5B9BD5"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln>` +
+			`<a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d><a:bevelT/></a:sp3d></xdr:spPr></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+	doc, _ := readBytes(t, zipFiles(t, files))
+	frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+	var order []string
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Path:
+				switch {
+				case v.Stroke != nil:
+					order = append(order, "line")
+				case len(order) == 0:
+					order = append(order, "fill")
+				case order[len(order)-1] != "bands":
+					order = append(order, "bands")
+				}
+			}
+		}
+	}
+	walk(frags)
+	if len(order) != 3 || order[0] != "fill" || order[1] != "bands" || order[2] != "line" {
+		t.Errorf("paint order %v, want the fill, the bands, then the line", order)
+	}
+}
