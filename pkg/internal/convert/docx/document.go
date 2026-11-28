@@ -73,10 +73,12 @@ type document struct {
 	ctx context.Context
 	// shades holds the tiles of the pattern shadings the layout loads.
 	shades shadeTiles
-	pkg    *ooxml.Package
-	main   string
-	fonts  *text.Fonts
-	opts   office.Options
+	// outlines reads the glyph outlines of warped text.
+	outlines text.Outlines
+	pkg      *ooxml.Package
+	main     string
+	fonts    *text.Fonts
+	opts     office.Options
 	// symbols maps what the symbol runs draw back to their codes.
 	symbols *office.SymbolCodes
 	// captions maps the drawing of a picture to the caption a paragraph

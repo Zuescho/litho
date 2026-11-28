@@ -530,6 +530,13 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 			d.warn(warn.ContentUnsupported, warn.Omitted, "the text of a text box whose insets leave it no height is left out, as Word prints it")
 			content = nil
 		}
+		if warp := ooxml.ParseTextWarp(bodyPr); warp != nil && content != nil && attrOr(tb, "id") == "" && bodyVert(attrOr(bodyPr, "vert")) == "" {
+			if n := d.warpedBox(s, sp, bodyPr, content, warp, st, ss, w, h, insets, alt, depth); n != nil {
+				d.boxText = boxText
+				n.Picture = d.withEffects(n.Picture, fx)
+				return n
+			}
+		}
 		n := d.textBox(s, content, w, h, ss, insets, alt, depth)
 		if bodyPr.Child(ooxml.NSA, "spAutoFit") != nil {
 			fitToText(n)
