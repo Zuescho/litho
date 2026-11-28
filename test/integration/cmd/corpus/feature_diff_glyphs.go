@@ -44,14 +44,25 @@ func (c coverage) covers(r rune) bool {
 	return found && i < len(c)
 }
 
-// coverageOf folds the characters of a cmap into ranges.
+// coverageOf folds the characters of a cmap into ranges. A symbol-encoded
+// cmap (platform 3, encoding 0) maps the codes U+F020 to U+F0FF, which
+// Windows also reads at U+0020 to U+00FF (OpenType, "Recommendations",
+// non-standard symbol fonts): Office draws a symbol font's space at U+0020.
+// The cmap's iterator lists the first range alone, its lookup both, so the
+// second is read by lookup.
 func coverageOf(cmap font.Cmap) coverage {
 	var runes []rune
 	for it := cmap.Iter(); it.Next(); {
 		r, _ := it.Char()
 		runes = append(runes, r)
 	}
+	for r := rune(0x20); r <= 0xff; r++ {
+		if _, ok := cmap.Lookup(r); ok {
+			runes = append(runes, r)
+		}
+	}
 	slices.Sort(runes)
+	runes = slices.Compact(runes)
 	var c coverage
 	for _, r := range runes {
 		if n := len(c); n > 0 && r <= c[n-1].hi+1 {
