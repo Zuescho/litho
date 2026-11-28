@@ -1282,6 +1282,13 @@ func (p *painter) collect(b *box, blocks, floats, layers *[]*box) {
 			// A flex or grid item paints as an inline block does, with
 			// its container's content (CSS Flexbox 1, 4.3; CSS Grid 1,
 			// 6.3).
+		case k.turner():
+			// The turner of an orthogonal flow is a device of the layout
+			// whose transform turns the flow, not a stacking context CSS
+			// knows: its flow paints with the in-flow content around it,
+			// under the positioned boxes of the stacking context, as one
+			// unit, the way a float does (CSS 2.1, Appendix E, step 5).
+			*floats = append(*floats, k)
 		case k.layered():
 			*layers = append(*layers, k)
 		case k.float != css.FloatNone && k.mc == nil:

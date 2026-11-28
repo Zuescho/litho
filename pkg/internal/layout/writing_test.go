@@ -411,3 +411,25 @@ func TestWritingMode_CanvasStandsUpright(t *testing.T) {
 		})
 	}
 }
+
+// TestWritingMode_TurnedFlowPaintsUnderPositionedBoxes paints the content
+// of an orthogonal flow with the in-flow content around it, under an
+// absolutely positioned box of z-index auto that comes before it in tree
+// order (CSS 2.1, Appendix E: positioned descendants paint after the
+// in-flow blocks): the turn that lays the flow onto the page makes no
+// stacking context.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium of gotenberg/gotenberg:9.10.3 paints an
+//     absolute green box over a following in-flow vertical-rl table and
+//     over the child of a following vertical-rl div.
+func TestWritingMode_TurnedFlowPaintsUnderPositionedBoxes(t *testing.T) {
+	t.Parallel()
+	vrl := func(s *css.Style) { s.WritingMode = css.VerticalRL }
+	abs := func(s *css.Style) { s.Position = css.Absolute }
+	root := doc(el(sty(abs, width(2), height(2), bg(lime))), el(sty(vrl, width(2), height(2)), el(sty(width(2), height(2), bg(red)))))
+	assertPixels(t, runWith(t, root, Options{Page: page(2, 2), BrowserRules: true}), 1, `
+		GG
+		GG`)
+}
