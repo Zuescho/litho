@@ -455,6 +455,36 @@ func TestRender_DataTable(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeDataTableUnderPlot locks where Office sets a data table
+// whose category axis crosses the plot's middle: under the plot area,
+// clear of the column below the axis; LibreOffice hangs it from the axis.
+func TestRender_OfficeDataTableUnderPlot(t *testing.T) {
+	for _, office := range []bool{false, true} {
+		c := barChart(-1.5, 2)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}
+		c.Axes[0].Labels = LabelNextTo
+		c.DataTable = &DataTable{Outline: true, Style: TextStyle{Size: 8, Color: typeset.Black}, Line: &Stroke{Color: blue, Width: 1}}
+		if office {
+			c.Rules = OfficeRules
+		}
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		low := 0.0
+		for _, p := range paths(frags, red) {
+			b := bounds(p)
+			low = math.Max(low, b.Y+b.Height)
+		}
+		top := math.Inf(1)
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if p, ok := fr.(*typeset.Path); ok && p.Stroke != nil && near(p.Stroke.Color, blue) {
+				top = math.Min(top, bounds(p).Y)
+			}
+		})
+		if under := top >= low-1e-6; under != office {
+			t.Errorf("office %v: table top %.2f, lowest column end %.2f: under the plot %v", office, top, low, under)
+		}
+	}
+}
+
 func TestRender_CustomLabelFields(t *testing.T) {
 	c := barChart(1.5, 2)
 	c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}

@@ -33,8 +33,18 @@ const tableKeyMargin = 100 * mm100
 // layoutDataTable lays the chart's data table out under the category
 // dimension d, as chart2's DataTableView does: cells padded by 0.18 of the
 // font size across and 0.30 down, the first column as wide as the longest
-// series name and its key, the others the categories' width. It returns
-// nil when the chart has no table or d is not a horizontal category axis.
+// series name and its key, the others the categories' width. LibreOffice
+// hangs the table from the category axis line; Office sets it under the
+// plot area, where an axis that crosses the plot's middle leaves it
+// clear of the bars below the axis. It returns nil when the chart has no
+// table or d is not a horizontal category axis.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: p04-pptx-data-tables, columns and lines of values -4 to
+//     5 whose category axis crosses the plot at 0, in frames 2 to 3.3 in
+//     high: PowerPoint sets each table's top at the plot area's bottom,
+//     under the lowest negative column, and draws the axis line at 0.
 func (rd *renderer) layoutDataTable(d *dim) *dataTable {
 	dt := rd.c.DataTable
 	if dt == nil || !d.category || d.vertical || d.n == 0 {
@@ -43,6 +53,9 @@ func (rd *renderer) layoutDataTable(d *dim) *dataTable {
 	st := dt.Style
 	size := textStyle(st).Size
 	t := &dataTable{top: d.lineAt}
+	if rd.office() {
+		t.top = math.Max(t.top, d.inner.Y+d.inner.Height)
+	}
 	t.rowH = float64(size*chartLineHeight) + float64(2*titleVPad*size)
 	t.symH = size * 0.6
 	t.symW = t.symH
