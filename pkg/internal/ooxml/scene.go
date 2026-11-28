@@ -43,6 +43,12 @@ func ParseScene3D(pr *Element) (Scene3D, bool) {
 			s.Camera = v
 		}
 		s.Lat, s.Lon, s.Rev, s.HasRot = sceneRot(cam.Child(NSA, "rot"))
+		if v, ok := cam.Attr("fov"); ok {
+			// ST_FOVAngle, 60000ths of a degree within [0, 180] (20.1.10.30).
+			if n, ok := Int(v); ok && n >= 0 && n <= 10800000 {
+				s.FOV, s.HasFOV = float64(n)/60000, true
+			}
+		}
 	}
 	if rig := scene.Child(NSA, "lightRig"); rig != nil {
 		s.Rig = attrOr(rig, "rig")

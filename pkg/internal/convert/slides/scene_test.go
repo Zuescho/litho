@@ -1,6 +1,9 @@
 package slides
 
 import (
+	"cmp"
+	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -74,4 +77,82 @@ func TestShape_TextSceneExtrudesGlyphs(t *testing.T) {
 	if r := find(t, pg, "Hello"); r.y < 100 || r.y > 160 {
 		t.Errorf("text baseline at %v, want it near the box's top", r.y)
 	}
+}
+
+// TestShape_PerspectiveProjectsFrontAndText checks that a shape under a
+// perspective camera is drawn projected: its front a path whose side
+// nearer the viewpoint prints taller than the other, the walls of its extrusion before
+// it, and its text as glyph outlines over the same text set invisible.
+func TestShape_PerspectiveProjectsFrontAndText(t *testing.T) {
+	t.Parallel()
+	s := box(100, 100, 200, 100, para("T", arial(20)))
+	s.Fill = Fill{Kind: FillSolid, Color: css.Color{G: 1, A: 1}}
+	s.Scene = &shape.Scene{Camera: "perspectiveContrastingLeftFacing", Depth: 40, Side: colorOf(red)}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var ps []placedPath
+	paths(pg.Content, typeset.Identity, &ps)
+	var front *placedPath
+	walls := 0
+	for i, p := range ps {
+		switch c := p.p.Fill.Color; {
+		case c.G > 0.5 && c.R < 0.5:
+			front = &ps[i]
+		case c.R > 0.5 && c.G < 0.5:
+			if front != nil {
+				t.Error("a wall paints over the front")
+			}
+			walls++
+		}
+	}
+	if front == nil || walls == 0 {
+		t.Fatalf("front %v, %d walls: want both", front, walls)
+	}
+	if front.m != typeset.Identity {
+		t.Errorf("front under %+v, want it projected on the page", front.m)
+	}
+	// The camera turns the front's right side toward the viewpoint: it
+	// prints taller than the left.
+	left, right := edgeHeight(front.p.Ops, true), edgeHeight(front.p.Ops, false)
+	if right <= left+1 {
+		t.Errorf("left side %v tall, right %v, want the near right side taller", left, right)
+	}
+	var visible, hidden int
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				if v.Invisible {
+					hidden++
+				} else {
+					visible++
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(pg.Content)
+	if hidden != 1 || visible != 0 {
+		t.Errorf("%d invisible and %d visible runs, want the text once, invisible over its outlines", hidden, visible)
+	}
+}
+
+// edgeHeight returns how far apart in y the two leftmost corners of the
+// quadrilateral ops lie, or the two rightmost when left is false.
+func edgeHeight(ops []typeset.PathOp, left bool) float64 {
+	var pts []typeset.Point
+	for _, op := range ops {
+		if op.Kind != typeset.ClosePath {
+			pts = append(pts, op.P[0])
+		}
+	}
+	slices.SortFunc(pts, func(a, b typeset.Point) int { return cmp.Compare(a.X, b.X) })
+	if len(pts) < 4 {
+		return 0
+	}
+	if !left {
+		pts = pts[len(pts)-2:]
+	}
+	return math.Abs(pts[1].Y - pts[0].Y)
 }

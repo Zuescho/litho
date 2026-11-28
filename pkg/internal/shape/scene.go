@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -14,9 +15,10 @@ import (
 // viewer, its centre at the origin; its extrusion runs from that plane
 // Depth points back.
 //
-// Only parallel cameras are modelled: [Scene.Parallel] says whether the
-// camera is one. Bevels and contours are not drawn; every material but
-// the wireframe is lit as warmMatte.
+// A parallel camera maps the shape's plane by an affine map
+// ([Scene.Map]); a perspective camera projects it from a viewpoint
+// ([Scene.Project]). Bevels and contours are not drawn; every material
+// but the wireframe is lit as warmMatte.
 type Scene struct {
 	// Camera names the preset camera (20.1.5.5 camera prst, 20.1.10.47
 	// ST_PresetCameraType).
@@ -37,6 +39,10 @@ type Scene struct {
 	// Depth is the extrusion's depth in points (sp3d extrusionH), 0 for a
 	// flat shape; Z is the shape's distance toward the viewer (sp3d z).
 	Depth, Z float64
+	// FOV is the camera's field of view in degrees (20.1.5.5 camera fov),
+	// read when HasFOV is set: it moves a perspective camera's viewpoint.
+	FOV    float64
+	HasFOV bool
 	// Material names the surface material (sp3d prstMaterial, 20.1.10.50
 	// ST_PresetMaterialType), "" for warmMatte.
 	Material string
@@ -53,16 +59,40 @@ type camera struct {
 	lat, lon, rev   float64
 	skew, skewAngle float64
 	legacy          bool
-	perspective     bool
+	// dist is a perspective camera's distance from the shape's plane to
+	// its viewpoint in points, 0 for a parallel camera. origin places the
+	// viewpoint's foot in the shape's box, a share of its width and height
+	// from its centre, and eye shifts it from there in points.
+	dist        float64
+	origin, eye [2]float64
 }
+
+// The viewpoints of the perspective cameras, in points: LibreOffice's
+// table gives them in hundredths of a millimetre, 38451 for the modern
+// presets, 18981 for the two heroic extreme ones, and 25000 for the legacy
+// presets, whose viewpoint it shifts 3472 from a corner or an edge.
+const (
+	eyeDistance       = 38451 * 72.0 / 2540
+	heroicEyeDistance = 18981 * 72.0 / 2540
+	legacyEyeDistance = 25000 * 72.0 / 2540
+	legacyEyeShift    = 3472 * 72.0 / 2540
+	// fovEyeScale is the distance in points of the viewpoint of a camera
+	// whose field of view is a right angle; a field of view f puts it at
+	// fovEyeScale / tan(f / 2), LibreOffice's 15976 hundredths of a
+	// millimetre.
+	fovEyeScale = 15976 * 72.0 / 2540
+)
 
 // cameras holds the preset cameras of 20.1.10.47 ST_PresetCameraType.
 // ECMA-376 names the presets but gives no angles: they are the angles
 // LibreOffice's import of scene3d reads them as
 // (oox/source/drawingml/scene3dhelper.cxx), checked on PowerPoint's
-// prints of the four presets below. Oblique cameras slant a point
-// by a share of its depth; legacy cameras turn the shape in its plane
-// before the camera turns it, the others after the projection.
+// prints of the presets below. Oblique cameras slant a point by a share
+// of its depth; perspective cameras project it from their viewpoint,
+// which LibreOffice's table places in hundredths of a millimetre, a
+// distance that does not grow with the shape; legacy cameras turn the
+// shape in its plane before the camera turns it, the others after the
+// projection.
 //
 // # Corpus evidence
 //
@@ -77,6 +107,20 @@ type camera struct {
 //   - libreoffice/pptx: oox/Scene3d_legacyObliqueBottomRight covers 98.7 %
 //     of PowerPoint's at a slant of half the depth toward the bottom
 //     right.
+//   - libreoffice/pptx: oox/Scene3d_perspectiveContrastingLeft's snipped
+//     rectangle of 113 by 227 points extruded 144 points covers 99.7 % of
+//     PowerPoint's from a viewpoint 1090 points away, and
+//     oox/Scene3d_shape_rotation's L of 227 by 113 points extruded 72
+//     points 99.3 %, its own turn applied after the projection (94.4 %
+//     before it).
+//   - libreoffice/pptx: oox/Scene3d_cropped_image's arrow under a field of
+//     view of 120 degrees covers 98.2 % of PowerPoint's from a viewpoint
+//     260 points away, as 15976 / tan(60 degrees) hundredths of a
+//     millimetre put it.
+//   - libreoffice/pptx: oox/Scene3d_legacyPerspectiveTopRight's plaque
+//     prints its front unscaled and the back of its 288-point extrusion's
+//     top right corner at (376.9, 88.5), where a viewpoint 708.7 points
+//     away, shifted 98.4 points right and up from the corner, puts it.
 var cameras = map[string]camera{
 	"isometricBottomDown":     {lat: 35.4, lon: 314.7, rev: 299.8},
 	"isometricBottomUp":       {lat: 35.4, lon: 45.3, rev: 60.2},
@@ -109,15 +153,15 @@ var cameras = map[string]camera{
 	"legacyObliqueTopLeft":     {skew: 0.5, skewAngle: -45, legacy: true},
 	"legacyObliqueTopRight":    {skew: 0.5, skewAngle: -135, legacy: true},
 
-	"legacyPerspectiveBottom":      {legacy: true, perspective: true},
-	"legacyPerspectiveBottomLeft":  {legacy: true, perspective: true},
-	"legacyPerspectiveBottomRight": {legacy: true, perspective: true},
-	"legacyPerspectiveFront":       {legacy: true, perspective: true},
-	"legacyPerspectiveLeft":        {legacy: true, perspective: true},
-	"legacyPerspectiveRight":       {legacy: true, perspective: true},
-	"legacyPerspectiveTop":         {legacy: true, perspective: true},
-	"legacyPerspectiveTopLeft":     {legacy: true, perspective: true},
-	"legacyPerspectiveTopRight":    {legacy: true, perspective: true},
+	"legacyPerspectiveBottom":      {legacy: true, dist: legacyEyeDistance, origin: [2]float64{0, 0.5}, eye: [2]float64{0, legacyEyeShift}},
+	"legacyPerspectiveBottomLeft":  {legacy: true, dist: legacyEyeDistance, origin: [2]float64{-0.5, 0.5}, eye: [2]float64{-legacyEyeShift, legacyEyeShift}},
+	"legacyPerspectiveBottomRight": {legacy: true, dist: legacyEyeDistance, origin: [2]float64{0.5, 0.5}, eye: [2]float64{legacyEyeShift, legacyEyeShift}},
+	"legacyPerspectiveFront":       {legacy: true, dist: legacyEyeDistance},
+	"legacyPerspectiveLeft":        {legacy: true, dist: legacyEyeDistance, origin: [2]float64{-0.5, 0}, eye: [2]float64{-legacyEyeShift, 0}},
+	"legacyPerspectiveRight":       {legacy: true, dist: legacyEyeDistance, origin: [2]float64{0.5, 0}, eye: [2]float64{legacyEyeShift, 0}},
+	"legacyPerspectiveTop":         {legacy: true, dist: legacyEyeDistance, origin: [2]float64{0, -0.5}, eye: [2]float64{0, -legacyEyeShift}},
+	"legacyPerspectiveTopLeft":     {legacy: true, dist: legacyEyeDistance, origin: [2]float64{-0.5, -0.5}, eye: [2]float64{-legacyEyeShift, -legacyEyeShift}},
+	"legacyPerspectiveTopRight":    {legacy: true, dist: legacyEyeDistance, origin: [2]float64{0.5, -0.5}, eye: [2]float64{legacyEyeShift, -legacyEyeShift}},
 
 	"obliqueBottom":      {skew: 0.3, skewAngle: 90},
 	"obliqueBottomLeft":  {skew: 0.3, skewAngle: 45},
@@ -130,21 +174,21 @@ var cameras = map[string]camera{
 
 	"orthographicFront": {},
 
-	"perspectiveAbove":                    {perspective: true},
-	"perspectiveAboveLeftFacing":          {perspective: true},
-	"perspectiveAboveRightFacing":         {perspective: true},
-	"perspectiveBelow":                    {perspective: true},
-	"perspectiveContrastingLeftFacing":    {perspective: true},
-	"perspectiveContrastingRightFacing":   {perspective: true},
-	"perspectiveFront":                    {perspective: true},
-	"perspectiveHeroicExtremeLeftFacing":  {perspective: true},
-	"perspectiveHeroicExtremeRightFacing": {perspective: true},
-	"perspectiveHeroicLeftFacing":         {perspective: true},
-	"perspectiveHeroicRightFacing":        {perspective: true},
-	"perspectiveLeft":                     {perspective: true},
-	"perspectiveRelaxed":                  {perspective: true},
-	"perspectiveRelaxedModerately":        {perspective: true},
-	"perspectiveRight":                    {perspective: true},
+	"perspectiveAbove":                    {lat: 340, dist: eyeDistance},
+	"perspectiveAboveLeftFacing":          {lat: 39.3, lon: 14.3, rev: 341.1, dist: eyeDistance},
+	"perspectiveAboveRightFacing":         {lat: 39.3, lon: 345.7, rev: 18.9, dist: eyeDistance},
+	"perspectiveBelow":                    {lat: 20, dist: eyeDistance},
+	"perspectiveContrastingLeftFacing":    {lat: 10.4, lon: 43.9, rev: 356.4, dist: eyeDistance},
+	"perspectiveContrastingRightFacing":   {lat: 10.4, lon: 316.1, rev: 3.6, dist: eyeDistance},
+	"perspectiveFront":                    {dist: eyeDistance},
+	"perspectiveHeroicExtremeLeftFacing":  {lat: 8.1, lon: 34.5, rev: 357.1, dist: heroicEyeDistance},
+	"perspectiveHeroicExtremeRightFacing": {lat: 8.1, lon: 325.5, rev: 2.9, dist: heroicEyeDistance},
+	"perspectiveHeroicLeftFacing":         {lat: 349, lon: 14.3, rev: 2.6, dist: eyeDistance},
+	"perspectiveHeroicRightFacing":        {lat: 349, lon: 345.7, rev: 357.4, dist: eyeDistance},
+	"perspectiveLeft":                     {lon: 20, dist: eyeDistance},
+	"perspectiveRelaxed":                  {lat: 309.6, dist: eyeDistance},
+	"perspectiveRelaxedModerately":        {lat: 324.8, dist: eyeDistance},
+	"perspectiveRight":                    {lon: 340, dist: eyeDistance},
 }
 
 // Parallel reports whether s's camera is a parallel one, which maps the
@@ -156,7 +200,23 @@ func (s *Scene) Parallel() bool {
 		return false
 	}
 	c, ok := cameras[s.Camera]
-	return ok && !c.perspective
+	return ok && c.dist == 0
+}
+
+// Perspective reports whether s's camera is a perspective one, which
+// projects the shape from a viewpoint ([Scene.Project]).
+func (s *Scene) Perspective() bool {
+	if s == nil {
+		return false
+	}
+	c, ok := cameras[s.Camera]
+	return ok && c.dist > 0
+}
+
+// Drawn reports whether s's camera is one 20.1.10.47 lists, parallel or
+// perspective: the scene draws the shape through it.
+func (s *Scene) Drawn() bool {
+	return s.Parallel() || s.Perspective()
 }
 
 // mat3 is a 3-by-3 matrix, rows first.
@@ -208,6 +268,11 @@ type view struct {
 	m      mat3
 	k      [2]float64
 	legacy bool
+	// dist is a perspective camera's distance from the plane z = 0 to its
+	// viewpoint, 0 for a parallel camera; eye is the viewpoint's foot in
+	// the viewer's space, from the shape's centre.
+	dist float64
+	eye  [2]float64
 }
 
 // view returns the view of s's camera. PowerPoint turns a shape by its
@@ -229,7 +294,12 @@ func (s *Scene) view() view {
 	if s.HasRot {
 		lat, lon, rev = s.Lat, s.Lon, s.Rev
 	}
-	v := view{m: rotZ(-rev).mul(rotX(-lat)).mul(rotY(-lon)), legacy: c.legacy}
+	v := view{m: rotZ(-rev).mul(rotX(-lat)).mul(rotY(-lon)), legacy: c.legacy, dist: c.dist}
+	if c.dist > 0 && s.HasFOV && numeric.Finite(s.FOV) {
+		// LibreOffice keeps the field of view within [0.5, 179.5] degrees.
+		sn, cs := detmath.SincosDegrees(min(179.5, max(0.5, s.FOV)) / 2)
+		v.dist = fovEyeScale * cs / sn
+	}
 	if c.skew != 0 {
 		sn, cs := detmath.SincosDegrees(c.skewAngle)
 		v.k = [2]float64{float64(c.skew * cs), float64(-c.skew * sn)}
@@ -252,6 +322,9 @@ type projector struct {
 // xfrm), which PowerPoint applies before the camera's turns.
 func (s *Scene) projector(box typeset.Rect, rot float64, flipH, flipV bool) projector {
 	p := projector{cx: box.X + float64(box.Width/2), cy: box.Y + float64(box.Height/2), v: s.view()}
+	if c := cameras[s.Camera]; c.dist > 0 {
+		p.v.eye = [2]float64{float64(c.origin[0]*box.Width) + c.eye[0], float64(c.origin[1]*box.Height) + c.eye[1]}
+	}
 	fx, fy := 1.0, 1.0
 	if flipH {
 		fx = -1
@@ -281,20 +354,45 @@ func (p *projector) local(x, y float64) (float64, float64) {
 }
 
 // place returns where the point (x, y, z) of the shape's space lands on
-// the page, and its depth toward the viewer.
+// the page, and its depth toward the viewer. A perspective camera draws
+// the point where the line from its viewpoint through it meets the plane
+// z = 0; a point nearer the viewpoint than [minEyeShare] of its distance
+// is drawn as if it lay there.
 func (p *projector) place(x, y, z float64) (px, py, depth float64) {
 	w := p.v.m.apply([3]float64{x, y, z})
 	u, v := w[0]+float64(p.v.k[0]*w[2]), w[1]+float64(p.v.k[1]*w[2])
+	if d := p.v.dist; d > 0 {
+		f := d / max(d-w[2], float64(d*minEyeShare))
+		u, v = p.v.eye[0]+float64((u-p.v.eye[0])*f), p.v.eye[1]+float64((v-p.v.eye[1])*f)
+	}
 	return p.cx + float64(p.post[0][0]*u) + float64(p.post[0][1]*v), p.cy + float64(p.post[1][0]*u) + float64(p.post[1][1]*v), w[2]
 }
+
+// eyeInShape returns a perspective camera's viewpoint in the shape's
+// space, false for a parallel camera.
+func (p *projector) eyeInShape() ([3]float64, bool) {
+	if p.v.dist <= 0 {
+		return [3]float64{}, false
+	}
+	return transposed(p.v.m).apply([3]float64{p.v.eye[0], p.v.eye[1], p.v.dist}), true
+}
+
+// minEyeShare is the share of a perspective camera's distance a point of
+// a shape keeps from its viewpoint: nearer, it is drawn at that distance,
+// so no point is drawn more than 16 times its size or behind the
+// viewpoint. [Scene.Project] refuses a shape whose box comes nearer.
+const minEyeShare = 1.0 / 16
 
 // Map returns the affine map that draws the plane of a shape fitted to
 // box, turned clockwise by rot degrees and mirrored by flipH and flipV,
 // as s's parallel camera shows it on the page: what the shape's fill,
-// line, picture and text are drawn under, in the box's coordinates. The
-// identity for a scene that is not parallel.
+// line, picture and text are drawn under, in the box's coordinates. Under
+// a perspective camera it is the affine map that agrees with the
+// projection at the box's centre, which places what follows the shape
+// (its links, its shadow) and the text [Scene.Project] keeps invisible.
+// The identity for a scene that is neither.
 func (s *Scene) Map(box typeset.Rect, rot float64, flipH, flipV bool) typeset.Matrix {
-	if !s.Parallel() {
+	if !s.Drawn() {
 		return typeset.Identity
 	}
 	p := s.projector(box, rot, flipH, flipV)

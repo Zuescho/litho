@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"errors"
 	"fmt"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -17,6 +18,41 @@ func shapeMatrix(s *Shape, box typeset.Rect) typeset.Matrix {
 		return s.Scene.Map(box, s.Rotation, s.FlipH, s.FlipV)
 	}
 	return skewedAboutCentre(box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+}
+
+// flatMatrix returns the transform that draws s's content fitted to box
+// flat on its parent, its 3-D scene left out: its turn, shear and flips
+// about box's centre.
+func flatMatrix(s *Shape, box typeset.Rect) typeset.Matrix {
+	return skewedAboutCentre(box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+}
+
+// onFront returns frags, drawn in the coordinates of a shape fitted to
+// box, turned clockwise by rot degrees and mirrored by flipH and flipV,
+// as the camera of sc shows them on the shape's front: under m for a
+// parallel camera or none, projected for a perspective one, its text as
+// projected glyph outlines over invisible text. A shape that reaches its
+// camera's viewpoint is drawn under flat, with a warning; what a
+// projection writes is charged to the budget as warped text is.
+func (b *builder) onFront(sc *shape.Scene, frags []typeset.Fragment, box typeset.Rect, rot float64, flipH, flipV bool, m, flat typeset.Matrix) []typeset.Fragment {
+	if !sc.Perspective() || len(frags) == 0 {
+		return group(m, frags)
+	}
+	out, err := sc.Project(frags, box, rot, flipH, flipV, b.outlines.Run)
+	switch {
+	case errors.Is(err, shape.ErrNearViewpoint):
+		b.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D shape reaches its perspective camera's viewpoint: it prints flat")
+		return group(flat, frags)
+	case errors.Is(err, shape.ErrProjectionCapped):
+		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a 3-D projection writes more than %d path operations; the rest is left out", shape.MaxProjectedOps))
+	}
+	cost := typeset.ContentCost(out)
+	if err := b.mem.Charge(cost, "3-D projection"); err != nil {
+		// The refusal stops the conversion, which reports it.
+		return nil
+	}
+	b.warped += cost
+	return out
 }
 
 // textMatrix returns the transform that draws s's text fitted to box:
@@ -47,6 +83,25 @@ func textMatrix(s *Shape, box, block typeset.Rect) typeset.Matrix {
 		return s.Scene.Map(box, rot, false, false)
 	}
 	return skewedAboutCentre(box, rot, s.SkewX, false, false)
+}
+
+// textOnFront returns the fragments of txt, the text of s fitted to box,
+// as textMatrix maps them, tm, or as the perspective camera that maps
+// them projects them ([builder.onFront]).
+func (b *builder) textOnFront(s *Shape, txt *textResult, box typeset.Rect, tm typeset.Matrix) []typeset.Fragment {
+	rot := s.Rotation
+	if s.FlipV {
+		rot += 180
+	}
+	flat := skewedAboutCentre(box, rot, s.SkewX, false, false)
+	if s.Text != nil && s.Text.Scene != nil {
+		at := box
+		if txt.block.Width > 0 && txt.block.Height > 0 {
+			at = txt.block
+		}
+		return b.onFront(s.Text.Scene, txt.frags, at, rot, false, false, tm, flat)
+	}
+	return b.onFront(s.Scene, txt.frags, box, rot, false, false, tm, flat)
 }
 
 // lit returns s with its fill and line in the colours its 3-D scene's

@@ -483,7 +483,8 @@ func TestShapes_Scene3D(t *testing.T) {
 		{"a front camera's revolution", fill + scene("orthographicFront", `<a:rot lat="0" lon="0" rev="5400000"/>`), "orthographicFront", 0x00FF00},
 		{"an isometric camera, sides in the line's colour", fill + line + scene("isometricRightUp", "") + `<a:sp3d extrusionH="12700"/>`, "isometricRightUp", 0x0000FF},
 		{"an extrusion colour", fill + line + scene("obliqueTopLeft", "") + `<a:sp3d extrusionH="12700"><a:extrusionClr><a:srgbClr val="FF0000"/></a:extrusionClr></a:sp3d>`, "obliqueTopLeft", 0xFF0000},
-		{"a perspective camera prints flat", fill + scene("perspectiveFront", ""), "", 0},
+		{"a perspective camera's field of view", fill + `<a:scene3d><a:camera prst="perspectiveFront" fov="7200000"/><a:lightRig rig="harsh" dir="t"/></a:scene3d>`, "perspectiveFront", 0x00FF00},
+		{"an unknown camera prints flat", fill + scene("nonesuch", ""), "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -503,6 +504,9 @@ func TestShapes_Scene3D(t *testing.T) {
 			}
 			if side := s.Scene.Side; !sameColor(css.Color{R: side.R, G: side.G, B: side.B, A: side.A}, rgb(tc.side)) {
 				t.Errorf("side colour %+v, want %06X", side, tc.side)
+			}
+			if tc.camera == "perspectiveFront" && (!s.Scene.HasFOV || s.Scene.FOV != 120) {
+				t.Errorf("field of view %v, want 120 degrees", s.Scene.FOV)
 			}
 		})
 	}

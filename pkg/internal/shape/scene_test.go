@@ -186,8 +186,11 @@ func TestScene_SolidHidesAndOrders(t *testing.T) {
 	if sol := wire.Solid(paths, box, 0, false, false, side); len(sol.Under) != 0 || len(sol.Edges) == 0 {
 		t.Errorf("wireframe: %d faces, %d edge ops; want edges alone", len(sol.Under), len(sol.Edges))
 	}
-	if sol := (&Scene{Camera: "perspectiveFront", Depth: 20}).Solid(paths, box, 0, false, false, side); len(sol.Under)+len(sol.Over) != 0 {
-		t.Error("a perspective camera extrudes")
+	if sol := (&Scene{Camera: "perspectiveFront", Depth: 20, Side: side}).Solid(paths, box, 0, false, false, side); len(sol.Under)+len(sol.Over) != 0 {
+		t.Errorf("perspectiveFront: %d walls, want none: its viewpoint faces the front's centre", len(sol.Under)+len(sol.Over))
+	}
+	if sol := (&Scene{Camera: "legacyPerspectiveLeft", Depth: 20, Side: side}).Solid(paths, box, 0, false, false, side); len(sol.Under) != 1 {
+		t.Errorf("legacyPerspectiveLeft: %d walls, want the left one, which its viewpoint sees", len(sol.Under))
 	}
 }
 

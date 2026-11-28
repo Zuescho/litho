@@ -433,11 +433,12 @@ func splitText(s *slides.Shape, tx *ooxml.Element) *slides.Shape {
 }
 
 // effects reads the 3-D scene and shape (20.1.4.1.26 scene3d, 20.1.5.12
-// sp3d) of the first shape of chain that sets them: a parallel camera
-// becomes s's scene, which maps the shape and lights it, its extrusion
-// drawn in the extrusion colour ([ooxml.ExtrusionColor]); a perspective
-// camera is reported and the shape prints flat, and so is a bevel. fc
-// resolves the extrusion colour.
+// sp3d) of the first shape of chain that sets them: a parallel or
+// perspective camera becomes s's scene, which maps or projects the shape
+// and lights it, its extrusion drawn in the extrusion colour
+// ([ooxml.ExtrusionColor]); a camera 20.1.10.47 does not list is reported
+// and the shape prints flat, and so is a bevel. fc resolves the extrusion
+// colour.
 //
 // # Corpus evidence
 //
@@ -450,8 +451,8 @@ func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, s *slides.Shape) {
 		if !ok {
 			continue
 		}
-		if !sc.Scene.Parallel() {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D perspective camera is not drawn: the shape prints flat")
+		if !sc.Scene.Drawn() {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "an unknown 3-D camera is not drawn: the shape prints flat")
 			return
 		}
 		if sc.Bevel {

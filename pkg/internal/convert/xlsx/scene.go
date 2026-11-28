@@ -1,8 +1,12 @@
 package xlsx
 
 import (
+	"errors"
+	"fmt"
+
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -10,15 +14,15 @@ import (
 // scene3D returns the 3-D scene of a drawing whose shape properties are
 // spPr and whose style is style (ECMA-376 Part 1, 20.1.4.1.26 scene3d,
 // 20.1.5.12 sp3d), nil for none, the colour of its extrusion's walls
-// resolved from style. A perspective camera and a bevel are reported and
-// drawn flat.
+// resolved from style. A camera 20.1.10.47 does not list and a bevel are
+// reported and drawn flat.
 func (r *reader) scene3D(spPr *ooxml.Element, style ooxml.ShapeStyle) *shape.Scene {
 	sc, ok := ooxml.ParseScene3D(spPr)
 	if !ok {
 		return nil
 	}
-	if !sc.Scene.Parallel() {
-		r.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D perspective camera is not drawn: the drawing prints flat")
+	if !sc.Scene.Drawn() {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's unknown 3-D camera is not drawn: the drawing prints flat")
 		return nil
 	}
 	if sc.Bevel {
@@ -37,8 +41,8 @@ func (r *reader) textScene3D(body *ooxml.Element) *shape.Scene {
 	if !ok {
 		return nil
 	}
-	if !sc.Scene.Parallel() {
-		r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D perspective camera is not drawn: the text prints flat")
+	if !sc.Scene.Drawn() {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a text's unknown 3-D camera is not drawn: the text prints flat")
 		return nil
 	}
 	if sc.Scene.Depth > 0 || sc.Bevel {
@@ -56,6 +60,34 @@ func (l *leaf) matrix(box typeset.Rect) (typeset.Matrix, bool) {
 		return l.scene.Map(box, l.rot, l.flipH, l.flipV), true
 	}
 	return transform(box, l.rot, l.flipH, l.flipV)
+}
+
+// onFront returns content, drawn in the coordinates of a shape fitted to
+// box and turned clockwise by rot degrees and mirrored by flipH and
+// flipV, as the camera of sc shows it on the shape's front: under the map
+// m, or projected by a perspective camera, its text as projected glyph
+// outlines over invisible text, read with ol. A shape that reaches its
+// camera's viewpoint is drawn flat, turned and mirrored, with a warning
+// added to late.
+func onFront(sc *shape.Scene, content []typeset.Fragment, box typeset.Rect, rot float64, flipH, flipV bool, m typeset.Matrix, ol *text.Outlines, late *lateWarnings) []typeset.Fragment {
+	if len(content) == 0 {
+		return nil
+	}
+	if !sc.Perspective() {
+		return []typeset.Fragment{&typeset.Group{Transform: m, Content: content}}
+	}
+	out, err := sc.Project(content, box, rot, flipH, flipV, ol.Run)
+	switch {
+	case errors.Is(err, shape.ErrNearViewpoint):
+		late.add(warn.ContentUnsupported, warn.Approximated, "a 3-D shape reaches its perspective camera's viewpoint: it prints flat")
+		if flat, ok := transform(box, rot, flipH, flipV); ok {
+			return []typeset.Fragment{&typeset.Group{Transform: flat, Content: content}}
+		}
+		return content
+	case errors.Is(err, shape.ErrProjectionCapped):
+		late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("a 3-D projection writes more than %d path operations; the rest is left out", shape.MaxProjectedOps))
+	}
+	return out
 }
 
 // lit returns the leaf's style in the colours its 3-D scene's rig lights

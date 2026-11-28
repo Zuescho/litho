@@ -149,6 +149,10 @@ func (s *Scene) lighting(p *projector) lighting {
 	// The viewer looks along the direction that projects to a point: the
 	// z axis of the view, slanted against an oblique camera's slant.
 	look := unit3([3]float64{-p.v.k[0], -p.v.k[1], 1})
+	if p.v.dist > 0 {
+		// A perspective camera looks from its viewpoint, toward the centre.
+		look = unit3([3]float64{p.v.eye[0], p.v.eye[1], p.v.dist})
+	}
 	if p.v.legacy {
 		l.space = p.v.m
 		l.toViewer = look
@@ -198,10 +202,10 @@ func (l *lighting) shade(c typeset.Color, n [3]float64) typeset.Color {
 
 // Shade returns the colour c of the front of a shape fitted to box,
 // turned by rot degrees and mirrored by flipH and flipV, as s lights it:
-// the colour its fill, line and picture show. c itself for a scene that
-// is not parallel.
+// the colour its fill, line and picture show. c itself for a scene whose
+// camera 20.1.10.47 does not list.
 func (s *Scene) Shade(c typeset.Color, box typeset.Rect, rot float64, flipH, flipV bool) typeset.Color {
-	if !s.Parallel() {
+	if !s.Drawn() {
 		return c
 	}
 	p := s.projector(box, rot, flipH, flipV)

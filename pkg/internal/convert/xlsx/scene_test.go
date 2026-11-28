@@ -74,3 +74,63 @@ func TestRead_SceneTurnsShapeAndText(t *testing.T) {
 		t.Errorf("fragments %+v: want the shape unturned and its text turned", frags)
 	}
 }
+
+// TestRead_PerspectiveProjectsShapeAndText checks that a shape under a
+// perspective camera is drawn projected, under no transform, and that the
+// text of a body under one is drawn as glyph outlines over the same text
+// set invisible.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects
+//     prints its WordArt text under perspectiveRight, perspectiveAbove,
+//     perspectiveRelaxed and the two contrasting cameras narrowing toward
+//     its far side.
+func TestRead_PerspectiveProjectsShapeAndText(t *testing.T) {
+	t.Parallel()
+	sp := func(spPr, bodyPr string) string {
+		return `<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+			`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>` + spPr + `</xdr:spPr>` +
+			`<xdr:txBody>` + bodyPr + `<a:p><a:r><a:rPr sz="2000"/><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor>`
+	}
+	scene := `<a:scene3d><a:camera prst="perspectiveRight"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>`
+	files := workbookFiles([]testSheet{{
+		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+	}},
+		minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+			sp(scene, `<a:bodyPr/>`) + sp("", `<a:bodyPr>`+scene+`</a:bodyPr>`) + `</xdr:wsDr>`})
+	doc, _ := readBytes(t, zipFiles(t, files))
+	ds := doc.Sheets[0].Drawings
+	if len(ds) != 2 {
+		t.Fatalf("%d drawings, want 2", len(ds))
+	}
+	frags := ds[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+	front, ok := frags[0].(*typeset.Path)
+	if !ok || front.Fill == nil {
+		t.Fatalf("first fragment %T, want the front projected on the page", frags[0])
+	}
+	frags = ds[1].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+	var hidden, outlines int
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				if v.Invisible {
+					hidden++
+				}
+			case *typeset.Path:
+				if v.Fill != nil && v.Fill.Color.G < 0.5 {
+					outlines++
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(frags)
+	if hidden != 1 || outlines != 1 {
+		t.Errorf("%d invisible runs and %d glyph paths, want one of each", hidden, outlines)
+	}
+}

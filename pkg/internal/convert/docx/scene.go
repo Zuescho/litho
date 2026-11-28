@@ -2,12 +2,16 @@ package docx
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -15,7 +19,8 @@ import (
 // scene3D returns the 3-D scene of a drawing whose shape properties are
 // spPr (ECMA-376 Part 1, 20.1.4.1.26 scene3d, 20.1.5.12 sp3d), nil for
 // none or for a front camera that neither turns nor extrudes the drawing.
-// A perspective camera and a bevel are reported and drawn flat.
+// A camera 20.1.10.47 does not list and a bevel are reported and drawn
+// flat.
 func (d *document) scene3D(spPr *ooxml.Element) *shape.Scene {
 	sc, ok := ooxml.ParseScene3D(spPr)
 	if !ok {
@@ -24,11 +29,11 @@ func (d *document) scene3D(spPr *ooxml.Element) *shape.Scene {
 	if sc.Bevel {
 		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D bevel is drawn flat")
 	}
-	if !sc.Scene.Parallel() {
-		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D perspective camera is not drawn: the drawing prints flat")
+	if !sc.Scene.Drawn() {
+		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's unknown 3-D camera is not drawn: the drawing prints flat")
 		return nil
 	}
-	if sc.Scene.Depth <= 0 && sc.Scene.Map(typeset.Rect{Width: 1, Height: 1}, 0, false, false) == typeset.Identity {
+	if sc.Scene.Parallel() && sc.Scene.Depth <= 0 && sc.Scene.Map(typeset.Rect{Width: 1, Height: 1}, 0, false, false) == typeset.Identity {
 		return nil
 	}
 	scene := sc.Scene
@@ -38,8 +43,12 @@ func (d *document) scene3D(spPr *ooxml.Element) *shape.Scene {
 // setSceneTransform sets on st, the style of a drawing's box of w by h
 // points, the transform its 3-D scene's camera maps the drawing by,
 // turned by rot degrees and mirrored by flipH and flipV, about the box's
-// centre.
+// centre. A perspective camera sets none: the drawing's picture projects
+// itself ([document.onFront]).
 func setSceneTransform(st *css.Style, sc *shape.Scene, w, h, rot float64, flipH, flipV bool) {
+	if sc.Perspective() {
+		return
+	}
 	m := sc.Map(typeset.Rect{X: -w / 2, Y: -h / 2, Width: w, Height: h}, rot, flipH, flipV)
 	st.Transform = append(st.Transform, css.TransformFunc{Kind: css.TransformMatrix, V: [6]float64{m.A, m.B, m.C, m.D, m.E, m.F}})
 }
@@ -65,9 +74,14 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 		lit := ss.Lit(func(c typeset.Color) typeset.Color { return sc.Shade(c, r, rot, flipH, flipV) })
 		frontFrags := lit.Paint(g, r)
 		if !hasSide {
-			return frontFrags
+			return d.onFront(sc, frontFrags, r, rot, flipH, flipV)
 		}
 		sol := walled.Solid(shape.Paths(g, r), r, rot, flipH, flipV, back)
+		if sc.Perspective() {
+			// The box is not transformed: the walls and the front are drawn
+			// in its coordinates as the camera projects them.
+			return slices.Concat(sol.Under, d.onFront(sc, frontFrags, r, rot, flipH, flipV), sol.Over)
+		}
 		inv, ok := invert(sc.Map(r, rot, flipH, flipV))
 		if !ok {
 			return frontFrags
@@ -83,6 +97,49 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 		return out
 	}
 	return n
+}
+
+// onFront returns frags, the front of a drawing fitted to r, turned
+// clockwise by rot degrees and mirrored by flipH and flipV, as the
+// perspective camera of sc projects it, its text as projected glyph
+// outlines over invisible text; frags themselves under any other camera,
+// whose map the drawing's box transform applies. A drawing that reaches
+// its camera's viewpoint is drawn flat, turned and mirrored, with a
+// warning.
+func (d *document) onFront(sc *shape.Scene, frags []typeset.Fragment, r typeset.Rect, rot float64, flipH, flipV bool) []typeset.Fragment {
+	if !sc.Perspective() || len(frags) == 0 {
+		return frags
+	}
+	var ol text.Outlines
+	out, err := sc.Project(frags, r, rot, flipH, flipV, ol.Run)
+	switch {
+	case errors.Is(err, shape.ErrNearViewpoint):
+		d.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D drawing reaches its perspective camera's viewpoint: it prints flat")
+		// A front camera that does not turn maps the plane by the
+		// drawing's own turn and flips alone.
+		flat := (&shape.Scene{Camera: "orthographicFront"}).Map(r, rot, flipH, flipV)
+		return []typeset.Fragment{&typeset.Group{Transform: flat, Content: frags}}
+	case errors.Is(err, shape.ErrProjectionCapped):
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a 3-D projection writes more than %d path operations; the rest is left out", shape.MaxProjectedOps))
+	}
+	return out
+}
+
+// projectedPicture returns pic, a picture of a drawing turned by rot
+// degrees and mirrored by flipH and flipV, drawn as the perspective
+// camera of sc projects it ([document.onFront]).
+func (d *document) projectedPicture(pic *layout.Picture, sc *shape.Scene, rot float64, flipH, flipV bool) *layout.Picture {
+	out := &layout.Picture{Width: pic.Width, Height: pic.Height, NoNaturalWidth: pic.NoNaturalWidth, NoNaturalHeight: pic.NoNaturalHeight, NoRatio: pic.NoRatio}
+	out.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+		var content []typeset.Fragment
+		if pic.Vector != nil {
+			content = pic.Vector(ctx, r)
+		} else if pic.Source != nil {
+			content = []typeset.Fragment{&typeset.Image{Rect: r, Source: pic.Source}}
+		}
+		return d.onFront(sc, content, r, rot, flipH, flipV)
+	}
+	return out
 }
 
 // invert returns the inverse of m, false when m is singular.

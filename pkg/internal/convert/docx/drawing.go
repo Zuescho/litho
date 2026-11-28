@@ -402,6 +402,9 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 	ps.MinLineHeight = 0
 	if sc := d.scene3D(ref.Props); sc != nil {
 		setSceneTransform(ps, sc, w, h, ref.Rotation, ref.FlipH, ref.FlipV)
+		if sc.Perspective() {
+			pic = d.projectedPicture(pic, sc, ref.Rotation, ref.FlipH, ref.FlipV)
+		}
 	} else {
 		setTransform(ps, ref.Rotation, ref.FlipH, ref.FlipV)
 	}

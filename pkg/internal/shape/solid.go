@@ -52,16 +52,17 @@ type loop struct {
 
 // Solid returns the faces of the extrusion of the filled outlines of
 // paths, a shape fitted to box, turned clockwise by rot degrees and
-// mirrored by flipH and flipV, as s's parallel camera shows them: one wall
+// mirrored by flipH and flipV, as s's camera shows them: one wall
 // for each edge of the outlines, between the front at depth Z and the back
 // Depth points behind it, in the scene's Side colour, and the back
 // face in back, each lit by s's rig as it faces. A wall that faces away is
 // left out: the solid hides it. The rest are painted far to near, which
 // draws a convex outline's solid exactly and a concave one's as a
-// painter's approximation. The zero Solid for a scene that is not parallel
-// or has no depth.
+// painter's approximation. Under a perspective camera a wall faces the
+// viewer when its viewpoint lies on its outer side. The zero Solid for a
+// scene whose camera 20.1.10.47 does not list, or that has no depth.
 func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool, back typeset.Color) Solid {
-	if !s.Parallel() || !numeric.Positive(s.Depth) || !numeric.Finite(s.Depth) {
+	if !s.Drawn() || !numeric.Positive(s.Depth) || !numeric.Finite(s.Depth) {
 		return Solid{}
 	}
 	p := s.projector(box, rot, flipH, flipV)
@@ -75,8 +76,17 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 	if p.v.legacy {
 		toViewer = transposed(p.v.m).apply(toViewer)
 	}
+	eye, persp := p.eyeInShape()
+	if persp && !p.clear(box, z0, z1) {
+		// The shape reaches the viewpoint: [Scene.Project] refuses its
+		// front, which is drawn flat, and the walls are left out with it.
+		return Solid{}
+	}
 	var out Solid
 	out.FrontAway = toViewer[2] < 0
+	if persp {
+		out.FrontAway = eye[2] < z0
+	}
 	project := func(pt typeset.Point, z float64) (typeset.Point, float64) {
 		x, y, d := p.place(pt.X, pt.Y, z)
 		return typeset.Point{X: x, Y: y}, d
@@ -99,10 +109,14 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		n := len(lp.pts)
 		for i := range n {
 			nrm := normals[i]
-			if nrm == ([3]float64{}) || dot(nrm, toViewer) <= 0 {
+			a, b := lp.pts[i], lp.pts[(i+1)%n]
+			look := toViewer
+			if persp {
+				look = [3]float64{eye[0] - float64((a.X+b.X)/2), eye[1] - float64((a.Y+b.Y)/2), eye[2] - float64((z0+z1)/2)}
+			}
+			if nrm == ([3]float64{}) || dot(nrm, look) <= 0 {
 				continue
 			}
-			a, b := lp.pts[i], lp.pts[(i+1)%n]
 			a0, d0 := project(a, z0)
 			b0, d1 := project(b, z0)
 			b1, d2 := project(b, z1)

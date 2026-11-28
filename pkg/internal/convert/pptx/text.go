@@ -250,18 +250,18 @@ func (r *reader) textBody(c *shapeCtx, sc []*ooxml.Element, p placeholder, ref *
 
 // textScene sets body's 3-D scene from the first text body properties of
 // bodies that give one (21.1.2.1.1 bodyPr scene3d and sp3d): a parallel
-// camera turns the text and its depth extrudes the glyphs, their walls in
-// the extrusion colour, else the colour of the body's first run, resolved
-// in sc; a perspective camera and a bevel are reported, and the text
-// prints flat or unbevelled.
+// or perspective camera turns or projects the text and its depth
+// extrudes the glyphs, their walls in the extrusion colour, else the
+// colour of the body's first run, resolved in sc; an unknown camera and
+// a bevel are reported, and the text prints flat or unbevelled.
 func (r *reader) textScene(body *slides.TextBody, bodies chain, sc scope) {
 	for _, pr := range bodies {
 		s3, ok := ooxml.ParseScene3D(pr)
 		if !ok {
 			continue
 		}
-		if !s3.Scene.Parallel() {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D perspective camera is not drawn: the text prints flat")
+		if !s3.Scene.Drawn() {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's unknown 3-D camera is not drawn: the text prints flat")
 			return
 		}
 		if s3.Bevel {

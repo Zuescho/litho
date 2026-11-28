@@ -16,6 +16,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -650,6 +651,8 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 		// place in the paint order.
 		clip := typeset.Rect{X: rect.X - grow, Y: rect.Y - grow, Width: float64(rect.Width + 2*grow), Height: float64(rect.Height + 2*grow)}
 		var drawn, frags []typeset.Fragment
+		// outlines reads the glyphs of text a perspective camera projects.
+		var outlines text.Outlines
 		flush := func() {
 			if len(frags) > 0 {
 				drawn = append(drawn, &typeset.Group{Clip: ooxml.RectPath(clip), Content: frags})
@@ -661,8 +664,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 				flush()
 			}
 			outer, box := l.outer(rect), l.box(rect)
-			var content, upright []typeset.Fragment
-			var own *typeset.Group
+			var content, upright, own []typeset.Fragment
 			if l.pic != nil {
 				pic := ooxml.Cropped(l.pic, l.crop)
 				if pic.Vector != nil {
@@ -681,7 +683,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					upright = l.text.draw(ctx, fonts, outer)
 				case l.text != nil && l.text.scene != nil:
 					if txt := l.text.draw(ctx, fonts, shape.TextRect(l.geom, box)); len(txt) > 0 {
-						own = &typeset.Group{Transform: l.text.scene.Map(box, l.rot, false, false), Content: txt}
+						own = onFront(l.text.scene, txt, box, l.rot, false, false, l.text.scene.Map(box, l.rot, false, false), &outlines, late)
 					}
 				case l.text != nil:
 					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box))...)
@@ -690,13 +692,15 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			sol := l.solid(box)
 			frags = append(frags, sol.Under...)
 			if m, ok := l.matrix(box); ok && len(content) > 0 {
-				frags = append(frags, &typeset.Group{Transform: m, Content: content})
+				if l.scene != nil {
+					frags = append(frags, onFront(l.scene, content, box, l.rot, l.flipH, l.flipV, m, &outlines, late)...)
+				} else {
+					frags = append(frags, &typeset.Group{Transform: m, Content: content})
+				}
 			} else {
 				frags = append(frags, content...)
 			}
-			if own != nil {
-				frags = append(frags, own)
-			}
+			frags = append(frags, own...)
 			frags = append(frags, sol.Over...)
 			frags = append(frags, upright...)
 			if l.whole() {

@@ -1,11 +1,13 @@
 package docx
 
 import (
+	"context"
 	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestDrawing_SceneTurnsTheDrawing checks that a picture and a shape in a
@@ -44,5 +46,60 @@ func TestDrawing_SceneTurnsTheDrawing(t *testing.T) {
 	}
 	if tr := drawn[2].Style.Transform; len(tr) != 0 {
 		t.Errorf("front camera transform %+v, want none", tr)
+	}
+}
+
+// TestDrawing_PerspectiveProjectsTheDrawing checks that a shape and a
+// picture under a perspective camera keep their boxes untransformed and
+// draw themselves projected: the shape's walls before its front, the
+// picture as pieces of one image.
+func TestDrawing_PerspectiveProjectsTheDrawing(t *testing.T) {
+	t.Parallel()
+	scene := `<a:scene3d><a:camera prst="perspectiveRelaxedModerately"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>`
+	pic := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="1" name="p"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">` +
+		`<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="p"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIda"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>` +
+		`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"/>` + scene + `</pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	shp := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="2" name="s"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm><a:prstGeom prst="rect"/><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>` + scene + `<a:sp3d extrusionH="254000"/></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
+	b := build(t, pic+shp, map[string]string{"word/media/a.png": pngData(t, 4, 2)})
+	drawn := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced })
+	if len(drawn) != 2 {
+		t.Fatalf("%d drawings, want 2", len(drawn))
+	}
+	r := typeset.Rect{Width: 100, Height: 50}
+	for i, n := range drawn {
+		if len(n.Style.Transform) != 0 || n.Picture.Vector == nil {
+			t.Fatalf("drawing %d transform %+v, want none and a picture that projects itself", i, n.Style.Transform)
+		}
+	}
+	frags := drawn[0].Picture.Vector(context.Background(), r)
+	if len(frags) != 1 {
+		t.Fatalf("picture %d fragments, want one mesh", len(frags))
+	}
+	if g, ok := frags[0].(*typeset.Group); !ok || len(g.Content) < 2 {
+		t.Errorf("picture %+v, want a mesh of pieces", frags[0])
+	}
+	frags = drawn[1].Picture.Vector(context.Background(), r)
+	if len(frags) < 2 {
+		t.Fatalf("shape %d fragments, want walls and the front", len(frags))
+	}
+	front, ok := frags[len(frags)-1].(*typeset.Path)
+	if !ok || front.Fill == nil || front.Fill.Color.R < 0.5 {
+		t.Fatalf("last fragment %T, want the red front over the walls", frags[len(frags)-1])
+	}
+	// perspectiveRelaxedModerately tilts the top away: the front's top
+	// edge prints narrower than its bottom one.
+	var top, bottom []float64
+	for _, op := range front.Ops {
+		if op.Kind != typeset.ClosePath {
+			if op.P[0].Y < 25 {
+				top = append(top, op.P[0].X)
+			} else {
+				bottom = append(bottom, op.P[0].X)
+			}
+		}
+	}
+	if len(top) != 2 || len(bottom) != 2 || math.Abs(top[1]-top[0]) >= math.Abs(bottom[1]-bottom[0]) {
+		t.Errorf("front %+v, want its top edge narrower than its bottom", front.Ops)
 	}
 }

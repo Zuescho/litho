@@ -67,7 +67,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 		ops := rectOps(box)
 		frags = append(b.fill(&s.Fill, box, ops, shape.FillNorm), frags...)
 		frags = append(frags, b.stroke(&s.Line, ops)...)
-		out = group(sm, b.contentEffects(s, frags, m))
+		out = b.onFront(s.Scene, b.contentEffects(s, frags, m), box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	case KindChart:
 		if s.Chart == nil {
 			return nil
@@ -286,7 +286,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		}
 	}
 	b.hatchTurn = 0
-	out := group(sm, frags)
+	out := b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	if len(sol.Under) > 0 {
 		out = slices.Concat(sol.Under, out)
 	}
@@ -295,7 +295,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 		tm := textMatrix(s, box, txt.block)
 		ts := b.charged(b.textSolid(s, txt, box))
 		out = append(out, ts.Under...)
-		out = append(out, group(tm, txt.frags)...)
+		out = append(out, b.textOnFront(s, txt, box, tm)...)
 		out = append(out, ts.Over...)
 		for _, l := range txt.links {
 			l.Rect = transformRect(then(tm, m), l.Rect)
