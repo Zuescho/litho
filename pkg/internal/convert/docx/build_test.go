@@ -126,3 +126,29 @@ func TestRuns_LeftToRightInRightToLeftParagraphs(t *testing.T) {
 		t.Errorf("runs not found: %v", want)
 	}
 }
+
+// TestBlocks_StrayBreaks locks the breaks written outside a run: each
+// opens the paragraph after it, between paragraphs, at a cell's start or
+// among a paragraph's runs.
+func TestBlocks_StrayBreaks(t *testing.T) {
+	t.Parallel()
+	breaks := func(n *layout.Node) int {
+		return len(find(n, func(k *layout.Node) bool { return k.Kind == layout.LineBreak }))
+	}
+	b := build(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:br w:type="textWrapping"/>`+
+		`<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:br/><w:br/><w:p><w:br/><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`, nil)
+	if got := breaks(role(b.root, "TD")[0]); got != 4 {
+		t.Errorf("the cell's paragraph opens with %d breaks, want 4", got)
+	}
+	// A page break before an empty paragraph leaves its line on the first
+	// page: the next paragraph starts the new one.
+	b = build(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:br w:type="page"/><w:p/><w:p><w:r><w:t>c</w:t></w:r></w:p>`, nil)
+	ps := role(b.root, "P")
+	if len(ps) != 3 || ps[1].Style.BreakBefore == css.Page || ps[2].Style.BreakBefore != css.Page {
+		t.Errorf("%d paragraphs, the empty one breaking %v, the next %v", len(ps), ps[1].Style.BreakBefore, ps[2].Style.BreakBefore)
+	}
+	b = build(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:br w:type="page"/><w:p><w:r><w:t>c</w:t></w:r></w:p>`, nil)
+	if ps := role(b.root, "P"); len(ps) != 2 || ps[1].Style.BreakBefore != css.Page || breaks(ps[1]) != 0 {
+		t.Errorf("a page break before a paragraph of text: %d paragraphs", len(ps))
+	}
+}

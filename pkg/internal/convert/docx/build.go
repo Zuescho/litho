@@ -33,6 +33,9 @@ type story struct {
 	// one, as LibreOffice imports it; breakColumn says it was a column
 	// break.
 	breakNext, breakColumn bool
+	// stray holds the breaks met outside a run since the last paragraph,
+	// which the next paragraph opens with ([withLeadingBreaks]).
+	stray []*ooxml.Element
 	// note is the note a footnoteRef or endnoteRef run inside a note body
 	// numbers, "" outside one.
 	note string
@@ -137,14 +140,56 @@ func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth in
 				d.comments.end(attrOr(e, "id"), nil)
 			}
 		case "br":
-			// A break outside a run, which the schema does not allow and
-			// LibreOffice reads: a page or column break moves the next
-			// paragraph.
-			if t := attrOr(e, "type"); t == "page" || t == "column" {
-				s.breakNext, s.breakColumn = true, t == "column"
+			// A break outside a run, which the schema does not allow: the
+			// next paragraph opens with it ([withLeadingBreaks]).
+			if len(s.stray) < maxStrayBreaks {
+				s.stray = append(s.stray, e)
 			}
 		}
 	}
+}
+
+// maxStrayBreaks caps the breaks outside a run one paragraph takes in.
+// Anti-DoS guard, not spec-mandated: such breaks are a producer's slip,
+// a few in a row.
+const maxStrayBreaks = 64
+
+// withLeadingBreaks returns a copy of the paragraph p that opens with the
+// breaks brs, met outside any run before it, in a run of their own after
+// its properties, and whose own breaks outside a run stand in runs of
+// their own where they are. The schema allows w:br only in a run
+// (17.3.3.1); Word reads one between paragraphs, or between a cell's
+// start and its first paragraph, as a break of the paragraph that
+// follows, and one among a paragraph's runs as a break there: a text
+// wrapping break moves the text after it a line down, and a page break
+// before an empty paragraph leaves that paragraph's line on the page it
+// ends.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlimport/tdf108714.docx: a page break between
+//     a paragraph and an empty one, then a paragraph of text, prints the
+//     text at the top of the next page; a text wrapping break between a
+//     paragraph and a table, two at the start of its cell and one before
+//     its paragraph's run print the cell's text four lines (67.9 points)
+//     below where a paragraph after the first would start.
+func withLeadingBreaks(p *ooxml.Element, brs []*ooxml.Element) *ooxml.Element {
+	kids := make([]*ooxml.Element, 0, len(p.Children)+1)
+	at := 0
+	if len(p.Children) > 0 && p.Children[0].Is(w, "pPr") {
+		kids = append(kids, p.Children[0])
+		at = 1
+	}
+	if len(brs) > 0 {
+		kids = append(kids, &ooxml.Element{Space: w, Local: "r", Children: brs})
+	}
+	for _, c := range p.Children[at:] {
+		if c.Is(w, "br") {
+			c = &ooxml.Element{Space: w, Local: "r", Children: []*ooxml.Element{c}}
+		}
+		kids = append(kids, c)
+	}
+	return &ooxml.Element{Space: p.Space, Local: p.Local, Attrs: p.Attrs, Children: kids}
 }
 
 // addBlock appends the block b to out: a paragraph of a text frame of the
@@ -437,6 +482,10 @@ func (d *document) resolvePara(direct *paraProps, c *cond) resolvedPara {
 //   - libreoffice/docx layout/fdo48718-1.docx: the paragraph of a logo
 //     positioned in front of the text keeps its empty line.
 func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []blockNode {
+	if len(s.stray) > 0 || p.Child(w, "br") != nil {
+		p = withLeadingBreaks(p, s.stray)
+		s.stray = nil
+	}
 	direct := d.parseParaProps(p.Child(w, "pPr"))
 	rp := d.resolvePara(direct, c)
 	pp := rp.pp
