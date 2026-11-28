@@ -63,6 +63,10 @@ type player struct {
 	// pxPerMM is the reference device's resolution, the device units of a
 	// millimetre, across and down ([MS-EMF] 2.2.9).
 	pxPerMM pt
+	// wmf marks a WMF, whose logical units map to its frame through the
+	// window alone; ref is that frame.
+	wmf bool
+	ref box
 
 	// path is the path a BEGINPATH record opened, in device units; inPath
 	// is set until its ENDPATH.
@@ -115,12 +119,16 @@ func (p *player) unsupported(what string) {
 
 // pageToDevice returns the transform from page space to device space
 // ([MS-EMF] 3.1.1.1.1): the window maps onto the viewport, by the
-// extents the mapping mode fixes or the records set.
+// extents the mapping mode fixes or the records set. A WMF maps its
+// window onto its frame instead, the viewport being the device's own.
 func (p *player) pageToDevice() typeset.Matrix {
 	d := p.dc
 	var sx, sy float64
 	org := d.vpOrg
 	switch {
+	case p.wmf:
+		org = pt{X: p.ref.x0, Y: p.ref.y0}
+		sx, sy = p.ref.w()/d.winExt.X, p.ref.h()/d.winExt.Y
 	case d.mapMode == mmText:
 		sx, sy = 1, 1
 	case d.mapMode >= mmLoMetric && d.mapMode <= mmTwips:

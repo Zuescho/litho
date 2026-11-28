@@ -1,8 +1,12 @@
-// Package metafile draws Windows enhanced metafiles, the EMF pictures
-// ([MS-EMF]) Office and LibreOffice documents hold, as vector fragments of
-// package typeset: paths stay paths and text stays text, shaped in the
-// conversion's fonts. The records play on a model of the device context
-// ([MS-EMF] 3.1).
+// Package metafile draws Windows metafiles, the EMF ([MS-EMF]) and WMF
+// ([MS-WMF]) pictures Office and LibreOffice documents hold, as vector
+// fragments of package typeset: paths stay paths and text stays text,
+// shaped in the conversion's fonts.
+//
+// One device-context model ([MS-EMF] 3.1, [MS-WMF] 3.1.5) serves both
+// formats: the 32-bit records of an EMF and the 16-bit records of a WMF
+// are two readers over it. A WMF that carries an EMF in its comment
+// records ([MS-WMF] 2.3.6.2) draws that EMF, as LibreOffice and Word do.
 //
 // The records drawn are the ones Office pictures use: the header and its
 // frame, the mapping modes, window, viewport and world transforms, pens,

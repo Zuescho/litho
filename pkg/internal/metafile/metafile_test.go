@@ -336,3 +336,46 @@ func TestParse_SaveDepthCap(t *testing.T) {
 		t.Errorf("warnings = %v", pic.Warnings())
 	}
 }
+
+// TestParse_WMF checks a placeable WMF: its box and units an inch size it,
+// its records draw in its logical units with the 16-bit parameters in
+// their reversed order ([MS-WMF] 2.3.2.3, 2.3.3.17).
+func TestParse_WMF(t *testing.T) {
+	w := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	w.add(metaCreateBrushIndirect, uint16(bsSolid), uint32(0x00FF00), uint16(0))
+	w.add(metaSelectObject, uint16(0))
+	w.add(metaRectangle, int16(600), int16(800), int16(100), int16(200))
+	w.add(metaCreateFontIndirect, int16(-200), int16(0), int16(0), int16(0), int16(700), []byte{0, 0, 0, 0, 0, 0, 0, 0}, []byte("Ahem\x00\x00"))
+	w.add(metaSelectObject, uint16(1))
+	w.add(metaSetBkMode, uint16(bkTransparent))
+	w.add(metaTextOut, int16(2), []byte("AB"), int16(400), int16(100))
+	pic := parseOK(t, w.bytes())
+	if !near(pic.Width, 72) || !near(pic.Height, 36) {
+		t.Errorf("size = %v by %v, want 72 by 36", pic.Width, pic.Height)
+	}
+	ps := paths(pic.frags)
+	if len(ps) != 1 || !nearBox(bounds(ps[0]), box{200, 100, 800, 600}) || ps[0].Fill.Color != (typeset.Color{G: 1, A: 1}) {
+		t.Errorf("paths = %v, want a green rectangle at (200, 100, 800, 600)", ps)
+	}
+	ts := texts(pic.frags)
+	if len(ts) != 1 || !near(ts[0].Size, 200) || !near(ts[0].Origin.X, 100) || !near(ts[0].Origin.Y, 400+160) {
+		t.Errorf("texts = %+v, want one run of 200 with its baseline at (100, 560)", ts)
+	}
+}
+
+// TestParse_WMFCarriesEMF checks that a WMF whose comment records carry an
+// EMF draws that EMF ([MS-WMF] 2.3.6.2).
+func TestParse_WMFCarriesEMF(t *testing.T) {
+	e := newEMF(100, 100)
+	e.add(emrRectangle, int32(5), int32(5), int32(25), int32(25))
+	emf := e.bytes()
+	head := le(uint32(wmfcComment), uint32(1), uint32(0x10000), uint16(0), uint32(0), uint32(1), uint32(len(emf)), uint32(0), uint32(len(emf)))
+	w := &wmfBuilder{bbox: [4]int16{0, 0, 10, 10}, inch: 1440}
+	w.add(metaEscape, uint16(15), uint16(len(head)+len(emf)), head, emf)
+	w.add(metaEllipse, int16(10), int16(10), int16(0), int16(0))
+	pic := parseOK(t, w.bytes())
+	ps := paths(pic.frags)
+	if len(ps) != 1 || !nearBox(bounds(ps[0]), box{5, 5, 25, 25}) {
+		t.Errorf("paths = %v, want the EMF's rectangle alone", ps)
+	}
+}

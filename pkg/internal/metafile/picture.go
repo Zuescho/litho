@@ -11,15 +11,15 @@ import (
 // draw it. It is safe for concurrent use once [Parse] returns it.
 type Picture struct {
 	// Width and Height are the picture's natural size in points: an EMF's
-	// frame.
+	// frame, a placeable WMF's box at its units an inch.
 	Width, Height float64
 	frame         box
 	frags         []typeset.Fragment
 	warns         []typeset.Warning
 }
 
-// Parse plays the EMF data into a [Picture]. It fails with an error
-// wrapping [ErrUnknownFormat] for data of another format, one
+// Parse plays the EMF or WMF data into a [Picture]. It fails with an
+// error wrapping [ErrUnknownFormat] for data of neither format, one
 // wrapping [ErrMalformed] for a header that does not read, and with the
 // context's error or the conversion's budget refusal when either ends it.
 // A record that does not read ends the picture there, with a warning.
@@ -33,6 +33,8 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Picture, error) {
 	switch {
 	case isEMF(data):
 		frame, w, h, err = p.playEMF(data)
+	case isWMF(data):
+		frame, w, h, err = p.playWMF(data)
 	default:
 		return nil, ErrUnknownFormat
 	}
@@ -73,10 +75,14 @@ func (pic *Picture) Draw(_ context.Context, r typeset.Rect) []typeset.Fragment {
 	}}
 }
 
-// Format names the metafile format of data, "EMF", "" for another.
+// Format names the metafile format of data, "EMF" or "WMF", "" for
+// neither.
 func Format(data []byte) string {
-	if isEMF(data) {
+	switch {
+	case isEMF(data):
 		return "EMF"
+	case isWMF(data):
+		return "WMF"
 	}
 	return ""
 }

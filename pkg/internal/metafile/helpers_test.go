@@ -215,3 +215,30 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
 func nearBox(a, b box) bool {
 	return near(a.x0, b.x0) && near(a.y0, b.y0) && near(a.x1, b.x1) && near(a.y1, b.y1)
 }
+
+// wmfBuilder writes a placeable WMF.
+type wmfBuilder struct {
+	recs [][]byte
+	bbox [4]int16
+	inch uint16
+}
+
+// add appends a record of function fn with 16-bit parameters.
+func (w *wmfBuilder) add(fn uint16, params ...any) *wmfBuilder {
+	b := le(params...)
+	if len(b)%2 != 0 {
+		b = append(b, 0)
+	}
+	w.recs = append(w.recs, append(le(uint32(3+len(b)/2), fn), b...))
+	return w
+}
+
+// bytes returns the file.
+func (w *wmfBuilder) bytes() []byte {
+	out := le(uint32(placeableKey), uint16(0), w.bbox[0], w.bbox[1], w.bbox[2], w.bbox[3], w.inch, uint32(0), uint16(0))
+	out = append(out, le(uint16(1), uint16(9), uint16(0x300), uint32(0), uint16(8), uint32(0), uint16(0))...)
+	for _, r := range w.recs {
+		out = append(out, r...)
+	}
+	return append(out, le(uint32(3), uint16(0))...)
+}

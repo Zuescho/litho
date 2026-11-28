@@ -15,6 +15,7 @@ import (
 // the fuzz targets.
 var corpusPictures = []string{
 	"images-formats/word/media/image7.emf",
+	"images-formats/word/media/image8.wmf",
 	"ole-objects/word/media/image1.emf",
 }
 
@@ -65,6 +66,20 @@ func FuzzParseEMF(f *testing.F) {
 	e.add(emrStretchDIBits, int32(0), int32(0), int32(0), int32(0), int32(10), int32(20), int32(0), int32(0), int32(2), int32(2),
 		uint32(80), uint32(len(bmi)), uint32(80+len(bmi)), uint32(len(bits)), uint32(0), uint32(ropSrcCopy), int32(40), int32(30), bmi, bits)
 	seeds(f, isEMF, e.bytes())
+	f.Fuzz(func(t *testing.T, data []byte) {
+		fuzzParse(t, data)
+	})
+}
+
+func FuzzParseWMF(f *testing.F) {
+	w := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	w.add(metaCreateBrushIndirect, uint16(bsHatched), uint32(0x00FF00), uint16(5)).add(metaSelectObject, uint16(0))
+	w.add(metaRoundRect, int16(50), int16(50), int16(600), int16(800), int16(100), int16(200))
+	w.add(metaCreateFontIndirect, int16(-200), int16(0), int16(0), int16(0), int16(700), []byte{0, 0, 0, 0, 0, 0, 0, 0}, []byte("Ahem\x00\x00"))
+	w.add(metaSelectObject, uint16(1))
+	w.add(metaExtTextOut, int16(400), int16(100), int16(2), uint16(0), []byte("AB"), int16(100), int16(100))
+	w.add(metaPolyPolygon, uint16(2), uint16(3), uint16(3), int16(0), int16(0), int16(10), int16(0), int16(10), int16(10), int16(20), int16(20), int16(30), int16(20), int16(30), int16(30))
+	seeds(f, isWMF, w.bytes())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		fuzzParse(t, data)
 	})
