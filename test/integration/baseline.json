@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-28T16:26:05Z",
+  "captured_at": "2026-11-28T20:08:37Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -11499,7 +11499,7 @@
               "text_f1": 1
             },
             "ooxmlimport/tdf101626.docx": {
-              "layout": 0.9566,
+              "layout": 0.9598,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37191,8 +37191,8 @@
     "libreoffice/pptx": {
       "features": {
         "diff": {
-          "matched": 247,
-          "mismatched": 22,
+          "matched": 250,
+          "mismatched": 19,
           "skipped": 42,
           "metrics": {
             "convert_error": 0,
@@ -37746,7 +37746,7 @@
               "text_f1": 1
             },
             "oox/tdf149538_upright.pptx": {
-              "layout": 0.8706,
+              "layout": 0.9463,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37754,7 +37754,7 @@
               "text_f1": 1
             },
             "oox/tdf149551_TextRot.pptx": {
-              "layout": 0.7296,
+              "layout": 0.9339,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37762,7 +37762,7 @@
               "text_f1": 1
             },
             "oox/tdf149551_vert270AndTextRot.pptx": {
-              "layout": 0.7279,
+              "layout": 0.9753,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37770,15 +37770,15 @@
               "text_f1": 1
             },
             "oox/tdf149551_vert_and_padding.pptx": {
-              "layout": 0.8733,
+              "layout": 0.9219,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "oox/tdf151008_eaVertAnchor.pptx": {
-              "layout": 0.692,
+              "layout": 0.9497,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -38042,7 +38042,7 @@
               "text_f1": 1
             },
             "sd/bnc584721_4.pptx": {
-              "layout": 0.9483,
+              "layout": 0.9597,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54564,7 +54564,7 @@
               "text_f1": 1
             },
             "breaks-symbols": {
-              "layout": 0.9494,
+              "layout": 0.9498,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75027,7 +75027,7 @@
               "text_f1": 1
             },
             "placeholder-inheritance": {
-              "layout": 0.9838,
+              "layout": 0.984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79002,7 +79002,7 @@
               "text_f1": 1
             },
             "fonts": {
-              "layout": 0.9341,
+              "layout": 0.938,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79034,7 +79034,7 @@
               "text_f1": 1
             },
             "headers_footers_codes": {
-              "layout": 0.9009,
+              "layout": 0.9159,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -83865,8 +83865,8 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 182,
-          "mismatched": 17,
+          "matched": 183,
+          "mismatched": 16,
           "skipped": 50,
           "metrics": {
             "convert_error": 0,
@@ -83964,7 +83964,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/clrSchemeMapping-theme_color-w-bg2-background2-light1.docx": {
-              "layout": 0.4205,
+              "layout": 0.9661,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84804,7 +84804,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/sdsd.docx": {
-              "layout": 0.8527,
+              "layout": 0.9649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84812,7 +84812,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/sym_sym.docx": {
-              "layout": 0.4749,
+              "layout": 0.9936,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84828,7 +84828,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/text_sym.docx": {
-              "layout": 0.2458,
+              "layout": 0.9933,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84972,7 +84972,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-complex.docx": {
-              "layout": 0.9633,
+              "layout": 0.9634,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84980,7 +84980,7 @@
               "text_f1": 0.9572
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple.docx": {
-              "layout": 0.9575,
+              "layout": 0.9597,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -100355,8 +100355,8 @@
     "poi/docx": {
       "features": {
         "diff": {
-          "matched": 94,
-          "mismatched": 9,
+          "matched": 95,
+          "mismatched": 8,
           "skipped": 15,
           "metrics": {
             "convert_error": 0,
@@ -100678,7 +100678,7 @@
               "text_f1": 1
             },
             "document/Numbering.docx": {
-              "layout": 0.92,
+              "layout": 0.9246,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -100862,7 +100862,7 @@
               "text_f1": 0.9502
             },
             "document/capitalized.docx": {
-              "layout": 0.4362,
+              "layout": 0.9805,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -119824,8 +119824,8 @@
     "wpt": {
       "features": {
         "reftest": {
-          "matched": 5985,
-          "mismatched": 509,
+          "matched": 6006,
+          "mismatched": 488,
           "skipped": 0,
           "metrics": {
             "convert_error": 0
@@ -125318,9 +125318,9 @@
             "css/css-writing-modes/available-size-018.html": "pass",
             "css/css-writing-modes/available-size-019.html": "fail",
             "css/css-writing-modes/available-size-020.html": "fail",
-            "css/css-writing-modes/background-position-vrl-018.xht": "fail",
-            "css/css-writing-modes/background-position-vrl-020.xht": "fail",
-            "css/css-writing-modes/background-position-vrl-022.xht": "fail",
+            "css/css-writing-modes/background-position-vrl-018.xht": "pass",
+            "css/css-writing-modes/background-position-vrl-020.xht": "pass",
+            "css/css-writing-modes/background-position-vrl-022.xht": "pass",
             "css/css-writing-modes/baseline-inline-non-replaced-002.xht": "pass",
             "css/css-writing-modes/baseline-inline-non-replaced-003.xht": "pass",
             "css/css-writing-modes/baseline-inline-non-replaced-004.xht": "pass",
@@ -125382,19 +125382,19 @@
             "css/css-writing-modes/border-conflict-element-vlr-005.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vlr-007.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vlr-009.xht": "pass",
-            "css/css-writing-modes/border-conflict-element-vlr-011.xht": "fail",
+            "css/css-writing-modes/border-conflict-element-vlr-011.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vlr-013.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vrl-002.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vrl-004.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vrl-006.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vrl-008.xht": "pass",
-            "css/css-writing-modes/border-conflict-element-vrl-010.xht": "fail",
+            "css/css-writing-modes/border-conflict-element-vrl-010.xht": "pass",
             "css/css-writing-modes/border-conflict-element-vrl-012.xht": "pass",
             "css/css-writing-modes/border-slice-001.html": "pass",
-            "css/css-writing-modes/border-spacing-vlr-003.xht": "fail",
-            "css/css-writing-modes/border-spacing-vlr-005.xht": "fail",
-            "css/css-writing-modes/border-spacing-vrl-002.xht": "fail",
-            "css/css-writing-modes/border-spacing-vrl-004.xht": "fail",
+            "css/css-writing-modes/border-spacing-vlr-003.xht": "pass",
+            "css/css-writing-modes/border-spacing-vlr-005.xht": "pass",
+            "css/css-writing-modes/border-spacing-vrl-002.xht": "pass",
+            "css/css-writing-modes/border-spacing-vrl-004.xht": "pass",
             "css/css-writing-modes/border-vlr-007.xht": "pass",
             "css/css-writing-modes/border-vrl-006.xht": "pass",
             "css/css-writing-modes/box-offsets-rel-pos-vlr-003.xht": "pass",
@@ -125572,10 +125572,10 @@
             "css/css-writing-modes/margin-vrl-002.xht": "pass",
             "css/css-writing-modes/mongolian-span-001.html": "pass",
             "css/css-writing-modes/nested-orthogonal-001.html": "pass",
-            "css/css-writing-modes/normal-flow-overconstrained-vlr-003.xht": "fail",
-            "css/css-writing-modes/normal-flow-overconstrained-vlr-005.xht": "fail",
-            "css/css-writing-modes/normal-flow-overconstrained-vrl-002.xht": "fail",
-            "css/css-writing-modes/normal-flow-overconstrained-vrl-004.xht": "fail",
+            "css/css-writing-modes/normal-flow-overconstrained-vlr-003.xht": "pass",
+            "css/css-writing-modes/normal-flow-overconstrained-vlr-005.xht": "pass",
+            "css/css-writing-modes/normal-flow-overconstrained-vrl-002.xht": "pass",
+            "css/css-writing-modes/normal-flow-overconstrained-vrl-004.xht": "pass",
             "css/css-writing-modes/ortho-htb-alongside-vrl-floats-002.xht": "fail",
             "css/css-writing-modes/ortho-htb-alongside-vrl-floats-006.xht": "fail",
             "css/css-writing-modes/ortho-htb-alongside-vrl-floats-010.xht": "fail",
@@ -125586,14 +125586,14 @@
             "css/css-writing-modes/outline-inline-block-vrl-006.html": "pass",
             "css/css-writing-modes/outline-inline-vlr-006.html": "pass",
             "css/css-writing-modes/outline-inline-vrl-006.html": "pass",
-            "css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vlr-005.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vrl-004.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vlr-009.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vrl-008.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht": "fail",
-            "css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht": "fail",
+            "css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vlr-005.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-ltr-left-right-vrl-004.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vlr-003.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-ltr-top-bottom-vrl-002.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vlr-009.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-rtl-left-right-vrl-008.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vlr-007.xht": "pass",
+            "css/css-writing-modes/overconstrained-rel-pos-rtl-top-bottom-vrl-006.xht": "pass",
             "css/css-writing-modes/padding-vlr-005.xht": "pass",
             "css/css-writing-modes/padding-vrl-004.xht": "pass",
             "css/css-writing-modes/percent-margin-vlr-003.xht": "pass",
