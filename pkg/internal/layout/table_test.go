@@ -753,3 +753,34 @@ func TestTable_PartsDrawTheirOutlines(t *testing.T) {
 		})
 	}
 }
+
+// TestTable_CollapseTieByDirection locks CSS 2.1, 17.6.2.1, rule 5: of two
+// cell borders that tie on width and style, the one of the cell further to
+// the left wins in a left-to-right table and the one further to the right
+// in a right-to-left one: in both, the first cell, whose green border
+// shows on the grid line between the two over the second cell's red one.
+func TestTable_CollapseTieByDirection(t *testing.T) {
+	inner := func(s css.Side, c css.Color) []func(*css.Style) {
+		return mods(border(2, css.Solid, black), width(2), height(2), func(st *css.Style) { st.Border[s].Color = c })
+	}
+	tests := []struct {
+		name          string
+		dir           func(*css.Style)
+		first, second []func(*css.Style)
+	}{
+		{"ltr", func(*css.Style) {}, inner(css.Right, lime), inner(css.Left, red)},
+		{"rtl", rtl, inner(css.Left, lime), inner(css.Right, red)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := doc(table(mods(collapse, tt.dir), tr(nil, td(tt.first, ""), td(tt.second, ""))))
+			assertPixels(t, run(t, root, page(10, 6)), 1, `
+				KKKKKKKKKK
+				KKKKKKKKKK
+				KK__GG__KK
+				KK__GG__KK
+				KKKKGGKKKK
+				KKKKGGKKKK`)
+		})
+	}
+}

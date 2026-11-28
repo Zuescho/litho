@@ -1033,7 +1033,19 @@ func (td *tableData) hEdge(above, below, c int) cborder {
 
 // vEdge resolves the collapsed border, in the row of index row, of the
 // grid line before column i, the column count for the last line (CSS
-// 2.1, 17.6.2.1).
+// 2.1, 17.6.2.1). Of two borders that tie on width, style and origin, the
+// one of the cell further to the left wins in a left-to-right table and
+// the one further to the right in a right-to-left one (rule 5): the
+// resolver keeps the first it is given, so the right side goes first
+// there. A turned table's grid lies in its flow's frame, whose left is
+// the line-left, so the rule holds in a vertical writing mode too.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium of gotenberg/gotenberg:9.10.3 resolves the
+//     tie between two 20px solid cell borders of a right-to-left
+//     collapsed table for the cell on the right, in horizontal-tb, and
+//     for the cell at the inline start in vertical-rl and vertical-lr.
 func (td *tableData) vEdge(row, i int) cborder {
 	cl, cr := td.cellAt(row, i-1), td.cellAt(row, i)
 	if cl != nil && cl == cr {
@@ -1041,11 +1053,13 @@ func (td *tableData) vEdge(row, i int) cborder {
 	}
 	var r resolver
 	rb, g := td.rows[row].box, td.rows[row].group
-	if i == 0 {
-		r.add(td.table.st.Border[css.Left], originTable)
-		r.add(g.st.Border[css.Left], originRowGroup)
-		r.add(rb.st.Border[css.Left], originRow)
-	} else {
+	before := func() {
+		if i == 0 {
+			r.add(td.table.st.Border[css.Left], originTable)
+			r.add(g.st.Border[css.Left], originRowGroup)
+			r.add(rb.st.Border[css.Left], originRow)
+			return
+		}
 		if cl != nil && cl.cell.col+cl.cell.colSpan == i {
 			r.add(cl.st.Border[css.Right], originCell)
 		}
@@ -1056,11 +1070,13 @@ func (td *tableData) vEdge(row, i int) cborder {
 			r.add(col.group.st.Border[css.Right], originColGroup)
 		}
 	}
-	if i == td.nCols {
-		r.add(td.table.st.Border[css.Right], originTable)
-		r.add(g.st.Border[css.Right], originRowGroup)
-		r.add(rb.st.Border[css.Right], originRow)
-	} else {
+	after := func() {
+		if i == td.nCols {
+			r.add(td.table.st.Border[css.Right], originTable)
+			r.add(g.st.Border[css.Right], originRowGroup)
+			r.add(rb.st.Border[css.Right], originRow)
+			return
+		}
 		if cr != nil && cr.cell.col == i {
 			r.add(cr.st.Border[css.Left], originCell)
 		}
@@ -1070,6 +1086,13 @@ func (td *tableData) vEdge(row, i int) cborder {
 		if col := td.cols[i]; col.group != nil && td.firstCol(i) {
 			r.add(col.group.st.Border[css.Left], originColGroup)
 		}
+	}
+	if td.table.st.Direction == css.RTL {
+		after()
+		before()
+	} else {
+		before()
+		after()
 	}
 	return r.result()
 }
