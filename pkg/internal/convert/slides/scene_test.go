@@ -1,0 +1,38 @@
+package slides
+
+import (
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
+
+// TestShape_SceneMapsAndLights checks that a shape in a 3-D scene is
+// drawn through its camera, its front in the colour its rig lights it
+// with, its text turned with it and kept as text.
+func TestShape_SceneMapsAndLights(t *testing.T) {
+	t.Parallel()
+	s := box(100, 100, 200, 100, para("T", arial(20)))
+	s.Fill = Fill{Kind: FillSolid, Color: css.Color{R: 197.0 / 255, G: 224.0 / 255, B: 180.0 / 255, A: 1}}
+	s.Scene = &shape.Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var ps []placedPath
+	paths(pg.Content, typeset.Identity, &ps)
+	if len(ps) != 1 {
+		t.Fatalf("%d paths, want the front", len(ps))
+	}
+	front := ps[0]
+	if c := front.p.Fill.Color; !near(c.G*255, 187, 2) {
+		t.Errorf("front colour %+v, want C5E0B4 lit by harsh light to A5BB96", c)
+	}
+	// isometricOffAxis1Right turns the shape's right side away: the front
+	// is narrower than the box and its top edge slants.
+	if b := front.bounds(); b.Width >= 200 || b.Height <= 100 {
+		t.Errorf("front bounds %+v, want the box turned", b)
+	}
+	if r := find(t, pg, "T"); r.x <= 100 || r.x >= 300 {
+		t.Errorf("text at %v, want it on the turned front", r.x)
+	}
+}

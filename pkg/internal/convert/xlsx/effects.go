@@ -155,7 +155,7 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 		if len(frags) == 0 {
 			continue
 		}
-		if m, ok := transform(box, l.rot, l.flipH, l.flipV); ok {
+		if m, ok := l.matrix(box); ok {
 			out = append(out, &typeset.Group{Transform: m, Content: frags})
 		} else {
 			out = append(out, frags...)

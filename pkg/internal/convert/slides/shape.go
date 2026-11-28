@@ -37,7 +37,7 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 		// The refusal stops the conversion, which reports it.
 		return nil
 	}
-	sm := skewedAboutCentre(s.Box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+	sm := shapeMatrix(s, s.Box)
 	var out []typeset.Fragment
 	box := s.Box
 	switch s.Kind {
@@ -238,7 +238,9 @@ func (b *builder) link(s *Shape, m typeset.Matrix, box typeset.Rect, parent *typ
 }
 
 // geometry returns the fragments of the geometry shape s: its paths
-// filled and stroked, then its text, turned about its box's centre.
+// filled and stroked, then its text, turned about its box's centre. A
+// shape with a 3-D scene is drawn through its camera, its front lit by
+// the scene's rig.
 func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructElem) []typeset.Fragment {
 	box := s.Box
 	var txt *textResult
@@ -249,43 +251,38 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	if !shape.Known(s.Geometry) {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "the geometry "+quote(s.Geometry.Preset)+" is drawn as its bounding rectangle")
 	}
-	sm := skewedAboutCentre(box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+	sm := shapeMatrix(s, box)
 	paths := shape.Paths(s.Geometry, box)
-	frags, paths, inner := b.effects(s, paths, box, m, txt)
+	front := lit(s, box)
+	frags, paths, inner := b.effects(front, paths, box, m, txt)
 	b.hatchTurn = s.Rotation
 	if len(inner) > 0 {
 		// An inner shadow paints over every fill and under every line.
 		for _, p := range paths {
 			if p.Fill {
-				frags = append(frags, b.fill(&s.Fill, box, p.Ops, p.Mode)...)
+				frags = append(frags, b.fill(&front.Fill, box, p.Ops, p.Mode)...)
 			}
 		}
 		frags = append(frags, inner...)
 		for _, p := range paths {
 			if p.Stroke {
-				frags = append(frags, b.stroke(&s.Line, p.Ops)...)
+				frags = append(frags, b.stroke(&front.Line, p.Ops)...)
 			}
 		}
 	} else {
 		for _, p := range paths {
 			if p.Fill {
-				frags = append(frags, b.fill(&s.Fill, box, p.Ops, p.Mode)...)
+				frags = append(frags, b.fill(&front.Fill, box, p.Ops, p.Mode)...)
 			}
 			if p.Stroke {
-				frags = append(frags, b.stroke(&s.Line, p.Ops)...)
+				frags = append(frags, b.stroke(&front.Line, p.Ops)...)
 			}
 		}
 	}
 	b.hatchTurn = 0
 	out := group(sm, frags)
 	if txt != nil {
-		// Impress turns a shape's text with the shape but never mirrors
-		// it: a vertical flip turns it half a turn.
-		rot := s.Rotation
-		if s.FlipV {
-			rot += 180
-		}
-		tm := skewedAboutCentre(box, rot, s.SkewX, false, false)
+		tm := textMatrix(s, box, txt.block)
 		out = append(out, group(tm, txt.frags)...)
 		for _, l := range txt.links {
 			l.Rect = transformRect(then(tm, m), l.Rect)

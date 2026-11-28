@@ -156,6 +156,10 @@ var scaleLevels = [...]fit{
 type textResult struct {
 	// box is the shape's box, grown to the text when the body asks.
 	box typeset.Rect
+	// block is the box of the laid-out lines, in slide coordinates before
+	// the shape's turn: what the text's own 3-D scene turns about; the
+	// zero Rect for vertical text, which turns about box.
+	block typeset.Rect
 	// frags, links and structure are the laid-out text, in slide
 	// coordinates before the shape's turn.
 	frags     []typeset.Fragment
@@ -321,6 +325,9 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			// overflows starts at the rectangle's top instead.
 			dy = max(dy, 0)
 		}
+	}
+	if !vertical {
+		res.block = typeset.Rect{X: inner.X + dx, Y: inner.Y + dy, Width: lw, Height: h}
 	}
 	var m typeset.Matrix
 	switch body.Vertical {

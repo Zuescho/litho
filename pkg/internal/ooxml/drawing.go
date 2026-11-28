@@ -34,6 +34,9 @@ type PictureRef struct {
 	// Bright and Contrast are the blip's luminance effect (20.1.8.42 lum
 	// bright, contrast) as fractions in [-1, 1], 0 for none.
 	Bright, Contrast float64
+	// Props are the picture's shape properties (an spPr child), nil for
+	// none: its 3-D scene among them ([ParseScene3D]).
+	Props *Element
 }
 
 // NSADec is the namespace of the decorative flag Office writes in the
@@ -93,6 +96,12 @@ func ParsePicture(e *Element) PictureRef {
 				// ST_Percentage in thousandths of a percent.
 				r.Crop[side] = max(-10, min(0.99, float64(v)/100000))
 			}
+		}
+	}
+	for _, k := range e.Kids() {
+		if k.Local == "spPr" {
+			r.Props = k
+			break
 		}
 	}
 	if xfrm := e.Find(NSA, "xfrm"); xfrm != nil {

@@ -276,7 +276,7 @@ func (b *builder) effects(s *Shape, paths []shape.Path, box typeset.Rect, m type
 		return nil, paths, nil
 	}
 	s = turnedShadow(s)
-	sm := skewedAboutCentre(box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+	sm := shapeMatrix(s, box)
 	toSlide := then(sm, m)
 	var own, fills []typeset.Fragment
 	for _, p := range paths {
@@ -292,11 +292,7 @@ func (b *builder) effects(s *Shape, paths []shape.Path, box typeset.Rect, m type
 	inner := b.innerShadow(s, fills, toSlide)
 	var text []typeset.Fragment
 	if txt != nil {
-		rot := s.Rotation
-		if s.FlipV {
-			rot += 180
-		}
-		text = group(then(skewedAboutCentre(box, rot, s.SkewX, false, false), invertOr(sm)), txt.frags)
+		text = group(then(textMatrix(s, box, txt.block), invertOr(sm)), txt.frags)
 	}
 	under, drawn := b.paintEffects(s, own, text, toSlide, b.doc.Effects == EffectsImpress && effectsTwice(s))
 	if drawn != nil {
@@ -342,7 +338,7 @@ func (b *builder) contentEffects(s *Shape, frags []typeset.Fragment, m typeset.M
 		}
 		t.SoftEdge, t.Blur, t.FillOverlay = 0, nil, nil
 	}
-	sm := skewedAboutCentre(s.Box, s.Rotation, s.SkewX, s.FlipH, s.FlipV)
+	sm := shapeMatrix(s, s.Box)
 	under, drawn := b.paintEffects(&t, withoutText(frags, 0), nil, then(sm, m), false)
 	if drawn != nil {
 		adopt(drawn, figureOf(frags, 0))

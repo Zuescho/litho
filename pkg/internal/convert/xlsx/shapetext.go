@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -39,6 +40,9 @@ type shapeText struct {
 	// upright keeps the text horizontal when the shape turns (bodyPr
 	// upright).
 	upright bool
+	// scene is the text's own 3-D scene (bodyPr scene3d), nil for none or
+	// a camera that is not parallel.
+	scene *shape.Scene
 }
 
 // shapePara is one paragraph of a shape's text with its alignment, "l",
@@ -70,6 +74,7 @@ func (r *reader) shapeTextOf(tb, style *ooxml.Element) *shapeText {
 	}
 	st.wrap = attr(body, "wrap") != "none"
 	st.upright = boolAttr(body, "upright")
+	st.scene = r.textScene3D(body)
 	base := text.Style{Families: r.themeFont("+mn-lt"), Size: shapeTextSize, Color: typeset.Color{A: 1}}
 	if fr := style.Child(ooxml.NSA, "fontRef"); fr != nil {
 		if c, ok := ooxml.SchemeColor(fr, r.theme); ok {

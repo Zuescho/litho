@@ -17,8 +17,7 @@ import (
 // effectList returns the effects of a shape or a picture whose properties
 // are spPr and whose style reference is style (ECMA-376 Part 1, 20.1.8.26
 // effectLst, 20.1.4.2.7 effectRef), nil for none, and warns of the
-// members litho does not draw and of a 3-D scene or shape, which it draws
-// flat.
+// members litho does not draw.
 func (d *document) effectList(spPr, style *ooxml.Element) *css.OfficeEffects {
 	l := ooxml.ParseEffectList(spPr, style, d.theme)
 	for _, n := range l.Undrawn {
@@ -30,34 +29,10 @@ func (d *document) effectList(spPr, style *ooxml.Element) *css.OfficeEffects {
 			l.Effects.Preset = nil
 		}
 	}
-	if threeD(spPr) {
-		d.warn(warn.ContentUnsupported, warn.Approximated, "a drawing's 3-D bevel, extrusion or camera is drawn flat")
-	}
 	if l.Effects == (css.OfficeEffects{}) {
 		return nil
 	}
 	return &l.Effects
-}
-
-// threeD reports a 3-D scene with a camera other than the flat front one,
-// or a 3-D shape with a bevel or a depth (20.1.5.8 scene3d, 20.1.5.12
-// sp3d).
-func threeD(spPr *ooxml.Element) bool {
-	if cam := spPr.Child(ooxml.NSA, "scene3d").Child(ooxml.NSA, "camera"); cam != nil {
-		if p, _ := cam.Attr("prst"); p != "orthographicFront" || cam.Child(ooxml.NSA, "rot") != nil {
-			return true
-		}
-	}
-	sp3d := spPr.Child(ooxml.NSA, "sp3d")
-	if sp3d == nil {
-		return false
-	}
-	for _, name := range []string{"extrusionH", "contourW"} {
-		if v, ok := sp3d.Attr(name); ok && v != "0" {
-			return true
-		}
-	}
-	return sp3d.Child(ooxml.NSA, "bevelT") != nil || sp3d.Child(ooxml.NSA, "bevelB") != nil
 }
 
 // withEffects returns the picture pic with the effects fx drawn around

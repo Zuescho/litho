@@ -400,7 +400,11 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 	ps.VerticalAlign = css.VerticalAlign{}
 	ps.LineHeight = css.Dimension{Kind: css.Normal}
 	ps.MinLineHeight = 0
-	setTransform(ps, ref.Rotation, ref.FlipH, ref.FlipV)
+	if sc := d.scene3D(ref.Props); sc != nil {
+		setSceneTransform(ps, sc, w, h, ref.Rotation, ref.FlipH, ref.FlipV)
+	} else {
+		setTransform(ps, ref.Rotation, ref.FlipH, ref.FlipV)
+	}
 	n := &layout.Node{Kind: layout.Replaced, Style: ps, Picture: pic, Role: "Figure", Alt: alt}
 	if ref.Decorative {
 		n.Role, n.Alt = "", ""
@@ -562,12 +566,21 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 	}
 	g := ooxml.ParseGeometry(spPr)
 	d.checkGeometry(g)
+	var rot float64
+	var fh, fv bool
+	if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
+		rot, fh, fv = ooxml.Transform2D(xfrm)
+	}
+	sc := d.scene3D(spPr)
+	if sc != nil {
+		n := litShape(st, g, ss, sc, w, h, rot, fh, fv)
+		n.Picture = d.withEffects(n.Picture, fx)
+		setSceneTransform(n.Style, sc, w, h, rot, fh, fv)
+		return n
+	}
 	n := vectorShape(st, g, ss, w, h)
 	n.Picture = d.withEffects(n.Picture, fx)
-	if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
-		rot, fh, fv := ooxml.Transform2D(xfrm)
-		setTransform(n.Style, rot, fh, fv)
-	}
+	setTransform(n.Style, rot, fh, fv)
 	return n
 }
 

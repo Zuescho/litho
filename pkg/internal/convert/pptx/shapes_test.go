@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"image"
 	"image/color"
 	"image/png"
@@ -463,25 +464,39 @@ func TestShapes_Jumps(t *testing.T) {
 	}
 }
 
-func TestShapes_CameraTurn(t *testing.T) {
+// TestShapes_Scene3D checks that a parallel camera becomes the shape's
+// scene, the shape keeping its own turn for the camera to compose; a
+// perspective camera leaves the shape flat with a warning.
+func TestShapes_Scene3D(t *testing.T) {
 	t.Parallel()
 	scene := func(prst, rot string) string {
-		return `<a:scene3d><a:camera prst="` + prst + `">` + rot + `</a:camera><a:lightRig rig="threePt" dir="t"/></a:scene3d>`
+		return `<a:scene3d><a:camera prst="` + prst + `">` + rot + `</a:camera><a:lightRig rig="harsh" dir="t"/></a:scene3d>`
 	}
+	fill := `<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`
+	line := `<a:ln w="12700"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln>`
 	for _, tc := range []struct {
-		name, spPr string
-		want       float64
+		name, spPr, camera string
 	}{
-		{"a front camera's revolution turns the shape back", scene("orthographicFront", `<a:rot lat="0" lon="0" rev="5400000"/>`), 0},
-		{"a front camera without a rotation", scene("orthographicFront", ""), 90},
-		{"a tilted camera is drawn flat", scene("orthographicFront", `<a:rot lat="1200000" lon="0" rev="5400000"/>`), 90},
-		{"an isometric camera is drawn flat", scene("isometricRightUp", ""), 90},
+		{"a front camera's revolution", fill + scene("orthographicFront", `<a:rot lat="0" lon="0" rev="5400000"/>`), "orthographicFront"},
+		{"an isometric camera", fill + line + scene("isometricRightUp", "") + `<a:sp3d extrusionH="12700"/>`, "isometricRightUp"},
+		{"an oblique camera", fill + line + scene("obliqueTopLeft", "") + `<a:sp3d extrusionH="12700"><a:extrusionClr><a:srgbClr val="FF0000"/></a:extrusionClr></a:sp3d>`, "obliqueTopLeft"},
+		{"a perspective camera prints flat", fill + scene("perspectiveFront", ""), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := oneSlide(t, sp("S", tc.spPr, ""))
-			if got := s.Shapes[0].Rotation; got != tc.want {
-				t.Errorf("rotation %v, want %v", got, tc.want)
+			doc, warnings := readDeck(t, testDeck{slides: []testSlide{{tree: sp("S", tc.spPr, "")}}})
+			s := doc.Slides[0].Shapes[0]
+			if s.Rotation != 90 {
+				t.Errorf("rotation %v, want the shape's own 90", s.Rotation)
+			}
+			if tc.camera == "" {
+				if s.Scene != nil || !hasWarning(warnings, warn.ContentUnsupported) {
+					t.Errorf("scene %+v, warnings %v: want none, and a warning", s.Scene, warnings)
+				}
+				return
+			}
+			if s.Scene == nil || s.Scene.Camera != tc.camera || s.Scene.Rig != "harsh" {
+				t.Fatalf("scene %+v, want camera %s under harsh", s.Scene, tc.camera)
 			}
 		})
 	}

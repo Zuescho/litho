@@ -244,7 +244,32 @@ func (r *reader) textBody(c *shapeCtx, sc []*ooxml.Element, p placeholder, ref *
 		body.WarpFit = ooxml.OnOff(v, false)
 	}
 	body.Paragraphs = r.paragraphs(tb, ts)
+	body.Scene = r.textScene(bodies)
 	return body
+}
+
+// textScene returns the 3-D scene of the first text body properties of
+// bodies that give one (21.1.2.1.1 bodyPr scene3d and sp3d), nil for none:
+// a parallel camera turns the text; a perspective camera, an extrusion
+// and a bevel of the text are reported, and the text prints flat or
+// unextruded.
+func (r *reader) textScene(bodies chain) *shape.Scene {
+	for _, pr := range bodies {
+		sc, ok := ooxml.ParseScene3D(pr)
+		if !ok {
+			continue
+		}
+		if !sc.Scene.Parallel() {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D perspective camera is not drawn: the text prints flat")
+			return nil
+		}
+		if sc.Scene.Depth > 0 || sc.Bevel {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D extrusion or bevel is not drawn")
+		}
+		scene := sc.Scene
+		return &scene
+	}
+	return nil
 }
 
 // warpSetsOneLine reports whether the text warp w (ECMA-376 Part 1,

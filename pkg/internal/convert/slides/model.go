@@ -166,6 +166,11 @@ type Shape struct {
 	// the top edge moving right for a positive angle, before Rotation
 	// (ODF 1.3 Part 3, 19.228 draw:transform skewX); 0 for none.
 	SkewX float64
+	// Scene is the shape's 3-D scene, nil for none (ECMA-376 Part 1,
+	// 20.1.4.1.26 scene3d, 20.1.5.12 sp3d): its parallel camera maps the
+	// shape, Rotation and the flips included, and its rig lights the
+	// front. The reader sets it only for a parallel camera.
+	Scene *shape.Scene
 	// Shadow is the shape's shadow, nil for none; Glow its glow, nil for
 	// none; SoftEdge the radius in points over which its edge fades to
 	// transparent, 0 for a hard edge (ECMA-376 Part 1, 20.1.8.45 outerShdw,
@@ -511,6 +516,10 @@ type TextBody struct {
 	// centre of its text rectangle, inside the shape (21.1.2.1.1 bodyPr
 	// rot); 0 for none.
 	Rotation float64
+	// Scene is the text's own 3-D scene, nil for none (21.1.2.1.1 bodyPr
+	// scene3d): its parallel camera maps the text alone, the shape staying
+	// as it is. The reader sets it only for a parallel camera.
+	Scene *shape.Scene
 	// ShrinkGroup, when not 0, ties the body to every other body of the
 	// slide with the same value: an AutofitShrink body of the group takes
 	// the smallest scale any of them needs, as Impress fits the text of a

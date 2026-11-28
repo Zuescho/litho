@@ -432,14 +432,11 @@ func splitText(s *slides.Shape, tx *ooxml.Element) *slides.Shape {
 	return g
 }
 
-// effects reports the effects a printout leaves out (20.1.8.26 effectLst,
-// 20.1.4.1.26 scene3d, 20.1.5.12 sp3d) of the first shape of chain that
-// sets them, and turns s by its scene's camera when Impress draws the
-// scene flat: a front camera (20.1.10.47 ST_PresetCameraType
-// orthographicFront, legacyObliqueFront) not tilted about the x and y
-// axes (20.1.5.11 rot lat and lon 0) turns the shape by its revolution
-// against the shape's own rotation; any other camera Impress extrudes
-// in 3D, which prints flat here.
+// effects reads the 3-D scene and shape (20.1.4.1.26 scene3d, 20.1.5.12
+// sp3d) of the first shape of chain that sets them: a parallel camera
+// becomes s's scene, which maps the shape and lights it; a perspective
+// camera is reported and the shape prints flat, and so are an extrusion
+// and a bevel.
 //
 // # Corpus evidence
 //
@@ -448,20 +445,19 @@ func splitText(s *slides.Shape, tx *ooxml.Element) *slides.Shape {
 //     rectangle of 305 degrees turned 55 degrees clockwise.
 func (r *reader) effects(chain []*ooxml.Element, s *slides.Shape) {
 	for _, el := range chain {
-		pr := spPr(el)
-		scene := pr.Child(ooxml.NSA, "scene3d")
-		if scene == nil && pr.Child(ooxml.NSA, "sp3d") == nil {
+		sc, ok := ooxml.ParseScene3D(spPr(el))
+		if !ok {
 			continue
 		}
-		if rev, ok := flatCamera(scene); ok {
-			if rev != 0 {
-				s.Rotation = math.Mod(s.Rotation-rev+720, 360)
-			}
-			if pr.Child(ooxml.NSA, "sp3d") == nil {
-				return
-			}
+		if !sc.Scene.Parallel() {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D perspective camera is not drawn: the shape prints flat")
+			return
 		}
-		r.warn(warn.ContentUnsupported, warn.Approximated, "3D shape properties are not drawn: shapes print flat")
+		if sc.Bevel || sc.Scene.Depth > 0 {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D extrusion or bevel is not drawn")
+		}
+		scene := sc.Scene
+		s.Scene = &scene
 		return
 	}
 }
@@ -497,28 +493,6 @@ func fixGradient(s *slides.Shape, chain []*ooxml.Element, turn float64) {
 		g.Angle = math.Mod(g.Angle+d+720, 360)
 		s.Fill.Gradient = &g
 	}
-}
-
-// flatCamera returns the revolution in degrees of a scene's front camera
-// that Impress draws flat, false for a scene it extrudes.
-func flatCamera(scene *ooxml.Element) (float64, bool) {
-	cam := scene.Child(ooxml.NSA, "camera")
-	switch attr(cam, "prst") {
-	case "orthographicFront", "legacyObliqueFront":
-	default:
-		return 0, false
-	}
-	rot := cam.Child(ooxml.NSA, "rot")
-	if rot == nil {
-		return 0, true
-	}
-	lat, _ := intAttr(rot, "lat")
-	lon, _ := intAttr(rot, "lon")
-	if lat%21600000 != 0 || lon%21600000 != 0 {
-		return 0, false
-	}
-	rev, _ := intAttr(rot, "rev")
-	return float64(rev) / 60000, true
 }
 
 // group reads a p:grpSp (19.3.1.22): its box and child space, and its

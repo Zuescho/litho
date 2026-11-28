@@ -294,6 +294,9 @@ type leaf struct {
 	anchored bool
 	// fx are the leaf's effects, nil for none.
 	fx *css.OfficeEffects
+	// scene is the leaf's 3-D scene, nil for none or a camera that is not
+	// parallel.
+	scene *shape.Scene
 }
 
 // outer returns the box the leaf fills in the anchor's box rect.
@@ -517,7 +520,9 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		blip := obj.Child(nsXDR, "blipFill").Child(ooxml.NSA, "blip")
 		pic = r.colorChange(r.recolor(pic, blip), blip)
 		if pic != nil {
-			*out = append(*out, leaf{x: x, y: y, w: bw, h: bh, rot: ref.Rotation, flipH: ref.FlipH, flipV: ref.FlipV, pic: pic, crop: ref.Crop, fx: r.effectList(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"))})
+			l := leaf{x: x, y: y, w: bw, h: bh, rot: ref.Rotation, flipH: ref.FlipH, flipV: ref.FlipV, pic: pic, crop: ref.Crop, fx: r.effectList(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"))}
+			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"))
+			*out = append(*out, l)
 		}
 	case "sp", "cxnSp":
 		spPr := obj.Child(nsXDR, "spPr")
@@ -535,6 +540,7 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		}
 		l := leaf{x: x, y: y, w: bw, h: bh, geom: g, style: ooxml.ParseShapeStyle(spPr, obj.Child(nsXDR, "style"), r.theme), fx: r.effectList(spPr, obj.Child(nsXDR, "style"))}
 		l.text = r.shapeTextOf(obj.Child(nsXDR, "txBody"), obj.Child(nsXDR, "style"))
+		l.scene = r.scene3D(spPr)
 		if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
 			l.rot, l.flipH, l.flipV = ooxml.Transform2D(xfrm)
 		}
@@ -613,7 +619,7 @@ func emuAttr(e *ooxml.Element, local string) float64 {
 // outline. The picture's natural size is
 // the anchor's when the anchor gives one, else the lone picture's.
 func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
-	if len(leaves) == 1 && leaves[0].pic != nil && leaves[0].rot == 0 && !leaves[0].flipH && !leaves[0].flipV && leaves[0].fx == nil {
+	if len(leaves) == 1 && leaves[0].pic != nil && leaves[0].rot == 0 && !leaves[0].flipH && !leaves[0].flipV && leaves[0].fx == nil && leaves[0].scene == nil {
 		pic := ooxml.Cropped(leaves[0].pic, leaves[0].crop)
 		if d.To == nil && (d.Width <= 0 || d.Height <= 0) {
 			d.Width, d.Height = pic.Width, pic.Height
@@ -656,6 +662,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			}
 			outer, box := l.outer(rect), l.box(rect)
 			var content, upright []typeset.Fragment
+			var own *typeset.Group
 			if l.pic != nil {
 				pic := ooxml.Cropped(l.pic, l.crop)
 				if pic.Vector != nil {
@@ -664,21 +671,29 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					content = []typeset.Fragment{&typeset.Image{Rect: box, Source: pic.Source}}
 				}
 			} else {
-				content = opaque(l.style.Paint(l.geom, box))
+				content = opaque(l.lit(box).Paint(l.geom, box))
 				// The text sits in the geometry's text rectangle (ECMA-376
 				// Part 1, 20.1.9.22 rect), as LibreOffice lays it out; text
-				// kept upright in a turned shape keeps the outer box.
+				// kept upright in a turned shape keeps the outer box, and
+				// text in a 3-D scene of its own is drawn through it.
 				switch {
 				case l.text != nil && l.text.upright:
 					upright = l.text.draw(ctx, fonts, outer)
+				case l.text != nil && l.text.scene != nil:
+					if txt := l.text.draw(ctx, fonts, shape.TextRect(l.geom, box)); len(txt) > 0 {
+						own = &typeset.Group{Transform: l.text.scene.Map(box, l.rot, false, false), Content: txt}
+					}
 				case l.text != nil:
 					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box))...)
 				}
 			}
-			if m, ok := transform(box, l.rot, l.flipH, l.flipV); ok && len(content) > 0 {
+			if m, ok := l.matrix(box); ok && len(content) > 0 {
 				frags = append(frags, &typeset.Group{Transform: m, Content: content})
 			} else {
 				frags = append(frags, content...)
+			}
+			if own != nil {
+				frags = append(frags, own)
 			}
 			frags = append(frags, upright...)
 			if l.whole() {
@@ -712,7 +727,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 //     turned 77 degrees at its own size, its anchor holding the box a
 //     quarter turn swaps.
 func (l *leaf) whole() bool {
-	return math.Mod(l.rot, 360) != 0
+	return math.Mod(l.rot, 360) != 0 || l.scene != nil || (l.text != nil && l.text.scene != nil)
 }
 
 // quarterTurn reports a rotation of 45 to 135 or 225 to 315 degrees, for
