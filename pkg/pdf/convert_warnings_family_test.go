@@ -32,7 +32,7 @@ func TestConvertWarnings_Families(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	wmf := base64.StdEncoding.EncodeToString([]byte("\xd7\xcd\xc6\x9a0000000000000000"))
+	svm := base64.StdEncoding.EncodeToString([]byte("VCLMTF0000000000000000"))
 	frame := func(image string) string {
 		return `<text:p><draw:frame text:anchor-type="as-char" svg:width="1cm" svg:height="1cm">` + image + `</draw:frame></text:p>`
 	}
@@ -55,7 +55,7 @@ func TestConvertWarnings_Families(t *testing.T) {
 		{"resources", html(`<img src="`+server.URL+`/a.png" alt=a>`, WithHTTPClient(server.Client())), models.WarningResourceHTTPStatus, "410"},
 		{"resources", html(`<img src="gone.png" alt=a>`), models.WarningResourceFailed, "gone.png"},
 		{"pictures", html(`<img src="bad.png" alt=a>`), models.WarningPictureUnreadable, "bad.png"},
-		{"pictures", odt(frame(`<draw:image><office:binary-data>` + wmf + `</office:binary-data></draw:image>`)), models.WarningPictureFormatUnsupported, "WMF"},
+		{"pictures", odt(frame(`<draw:image><office:binary-data>` + svm + `</office:binary-data></draw:image>`)), models.WarningPictureFormatUnsupported, "SVM"},
 		{"pictures", odt(frame(`<draw:image xlink:href="Pictures/gone.png" xmlns:xlink="http://www.w3.org/1999/xlink"/>`)), models.WarningPictureMissing, "Pictures/gone.png"},
 		{"pictures", odt(frame(`<draw:image><office:binary-data>!!!</office:binary-data></draw:image>`)), models.WarningPictureUnreadable, "base64"},
 		{"charts", func() *Conversion { return FromODS(strings.NewReader(chartODS), fonts) }, models.WarningChartNoCache, "no values"},

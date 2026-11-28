@@ -405,26 +405,24 @@ func TestRead_Drawings(t *testing.T) {
 	}
 }
 
-// TestRead_MetafileWarnings locks the warning code of each metafile
-// format, which is not drawn, its frame keeping its place.
-func TestRead_MetafileWarnings(t *testing.T) {
-	emf := make([]byte, 48)
-	copy(emf[40:], " EMF")
+// TestRead_Metafiles locks what each metafile format draws: EMF and WMF
+// as vector pictures, SVM not at all, with a warning, its frame keeping
+// its place.
+func TestRead_Metafiles(t *testing.T) {
 	frame := func(name string) string {
 		return `<draw:frame svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/` + name + `"/></draw:frame>`
 	}
 	content := `<office:document-content ` + nsDecl + `><office:body><office:spreadsheet><table:table table:name="S"><table:shapes>` +
 		frame("a.wmf") + frame("b.emf") + frame("c.svm") + `</table:shapes></table:table></office:spreadsheet></office:body></office:document-content>`
 	data := zipOf(t, "mimetype", "application/vnd.oasis.opendocument.spreadsheet", "content.xml", content,
-		"Pictures/a.wmf", "\xd7\xcd\xc6\x9a0000", "Pictures/b.emf", string(emf), "Pictures/c.svm", "VCLMTF0000")
+		"Pictures/a.wmf", oneInchWMF, "Pictures/b.emf", oneInchEMF, "Pictures/c.svm", "VCLMTF0000")
 	doc, w := read(t, data)
-	if ds := doc.Sheets[0].Drawings; len(ds) != 3 || ds[0].Picture != nil || !near(ds[0].Width, 72) {
-		t.Errorf("drawings %+v, want three frames of no picture", ds)
+	ds := doc.Sheets[0].Drawings
+	if len(ds) != 3 || ds[0].Picture == nil || ds[0].Picture.Vector == nil || ds[1].Picture == nil || ds[1].Picture.Vector == nil || ds[2].Picture != nil || !near(ds[2].Width, 72) {
+		t.Fatalf("drawings %+v, want a WMF and an EMF drawn and an empty SVM frame", ds)
 	}
-	for _, format := range []string{"WMF", "EMF", "SVM"} {
-		if !hasWarningAbout(w, warn.PictureFormatUnsupported, format) {
-			t.Errorf("no %s warning about %s in %+v", warn.PictureFormatUnsupported, format, w)
-		}
+	if !hasWarningAbout(w, warn.PictureFormatUnsupported, "SVM") || len(w) != 1 {
+		t.Errorf("warnings %+v, want one about SVM", w)
 	}
 }
 
@@ -867,3 +865,12 @@ func TestRead_FontSubstitute(t *testing.T) {
 		}
 	}
 }
+
+// oneInchEMF is an EMF whose frame is an inch square and that fills a
+// rectangle with the default white brush and strokes it in black.
+const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x63\x00\x00\x00\x63\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xec\x09\x00\x00\xec\x09\x00\x00\x20\x45\x4d\x46\x00\x00\x01\x00\x6c\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" +
+	"\x64\x00\x00\x00\x64\x00\x00\x00\x1a\x00\x00\x00\x1a\x00\x00\x00\x2b\x00\x00\x00\x18\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00\x5a\x00\x00\x00\x5a\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x14\x00\x00\x00"
+
+// oneInchWMF is a placeable WMF of an inch square at 1440 units an inch
+// holding one rectangle.
+const oneInchWMF = "\xd7\xcd\xc6\x9a\x00\x00\x00\x00\x00\x00\xa0\x05\xa0\x05\xa0\x05\x00\x00\x00\x00\x00\x00\x01\x00\x09\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x1b\x04\xe8\x03\xe8\x03\x64\x00\x64\x00\x03\x00\x00\x00\x00\x00"

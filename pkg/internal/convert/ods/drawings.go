@@ -19,8 +19,10 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/metafile"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/svg"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -251,8 +253,8 @@ func (r *reader) picture(img *odf.Element) *layout.Picture {
 	return res.pic
 }
 
-// decodePicture reads and decodes one picture: PNG, JPEG, GIF, BMP, TIFF
-// or SVG; the Windows and StarView metafiles are not drawn.
+// decodePicture reads and decodes one picture: PNG, JPEG, GIF, BMP, TIFF,
+// SVG, EMF or WMF; the StarView metafile is not drawn.
 func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 	data, err := r.pkg.PictureBytes(r.ctx, img)
 	switch {
@@ -265,16 +267,20 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 		r.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("a picture is not read: %v", err))
 		return nil
 	}
-	if name := vectorFormat(data); name != "" {
-		msg := fmt.Sprintf("%s pictures are not drawn", name)
-		switch name {
-		case "WMF":
-			r.warn("picture-wmf", warn.PictureFormatUnsupported, warn.Omitted, msg)
-		case "EMF":
-			r.warn("picture-emf", warn.PictureFormatUnsupported, warn.Omitted, msg)
-		case "SVM":
-			r.warn("picture-svm", warn.PictureFormatUnsupported, warn.Omitted, msg)
+	if name := metafile.Format(data); name != "" {
+		mf, err := metafile.Parse(r.ctx, data, metafile.Options{Fonts: r.fonts, Fallback: text.FallbackLibreOffice})
+		if err != nil {
+			if r.stop(err) {
+				return nil
+			}
+			r.warn("picture-"+strings.ToLower(name), warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a %s picture is not drawn: %v", name, err))
+			return nil
 		}
+		svg.Collect(r.ctx, mf, metafile.Label(data, img.A(odf.NSXLink, "href")))
+		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw}
+	}
+	if vectorFormat(data) == "SVM" {
+		r.warn("picture-svm", warn.PictureFormatUnsupported, warn.Omitted, "SVM pictures are not drawn")
 		return nil
 	}
 	if isSVG(data) {
@@ -351,15 +357,15 @@ const (
 	svgDefaultHeight = 150 * css.Pt
 )
 
-// vectorFormat names the Windows and StarView metafiles: WMF (placeable
-// or not), EMF and SVM; "" for anything else.
+// minMetafileSide is the smallest side a metafile picture takes, in
+// points: the layout refuses a picture without a positive size.
+const minMetafileSide = 1e-3
+
+// vectorFormat names the StarView metafile, which is not drawn: "SVM", ""
+// for anything else. The Windows metafiles, EMF and WMF, are drawn by
+// package metafile.
 func vectorFormat(d []byte) string {
-	switch {
-	case bytes.HasPrefix(d, []byte{0xd7, 0xcd, 0xc6, 0x9a}), bytes.HasPrefix(d, []byte{0x01, 0x00, 0x09, 0x00}):
-		return "WMF"
-	case len(d) > 44 && bytes.Equal(d[40:44], []byte(" EMF")):
-		return "EMF"
-	case bytes.HasPrefix(d, []byte("VCLMTF")):
+	if bytes.HasPrefix(d, []byte("VCLMTF")) {
 		return "SVM"
 	}
 	return ""

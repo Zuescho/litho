@@ -22,9 +22,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/metafile"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/svg"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -104,6 +106,18 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		}
 		data = d
 	}
+	if name := metafile.Format(data); name != "" {
+		mf, err := metafile.Parse(b.ctx, data, metafile.Options{Fonts: b.fonts, Fallback: text.FallbackLibreOffice})
+		if err != nil {
+			if b.stop(err) {
+				return nil
+			}
+			b.warn("picture-"+strings.ToLower(name), warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a %s picture is not drawn: %v", name, err))
+			return nil
+		}
+		svg.Collect(b.ctx, mf, metafile.Label(data, href))
+		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw}
+	}
 	if name := vectorFormat(data); name != "" {
 		b.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
 		return nil
@@ -179,15 +193,15 @@ func dctModel(m color.Model) bool {
 	return m == color.GrayModel || m == color.YCbCrModel || m == color.CMYKModel
 }
 
-// vectorFormat names the Windows and StarView metafiles, which are not
-// drawn: WMF (placeable or not), EMF and SVM; "" for anything else.
+// minMetafileSide is the smallest side a metafile picture takes, in
+// points: the layout refuses a picture without a positive size.
+const minMetafileSide = 1e-3
+
+// vectorFormat names the StarView metafile, which is not drawn: "SVM", ""
+// for anything else. The Windows metafiles, EMF and WMF, are drawn by
+// package metafile.
 func vectorFormat(d []byte) string {
-	switch {
-	case bytes.HasPrefix(d, []byte{0xd7, 0xcd, 0xc6, 0x9a}), bytes.HasPrefix(d, []byte{0x01, 0x00, 0x09, 0x00}):
-		return "WMF"
-	case len(d) > 44 && bytes.Equal(d[40:44], []byte(" EMF")):
-		return "EMF"
-	case bytes.HasPrefix(d, []byte("VCLMTF")):
+	if bytes.HasPrefix(d, []byte("VCLMTF")) {
 		return "SVM"
 	}
 	return ""
