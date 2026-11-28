@@ -200,3 +200,43 @@ func TestFootnote_LinksBetweenCallAndBody(t *testing.T) {
 		t.Errorf("the body's link sits at y %v, want the footnote area, at %v or below", y, px(4))
 	}
 }
+
+// TestFootnote_Split breaks a body too tall for the room its call's page
+// leaves when the page's separator lets it (FootnoteRule.Split): its first
+// lines end that page's area, the rest opens the next page's, and no line
+// shows twice.
+func TestFootnote_Split(t *testing.T) {
+	t.Parallel()
+	red2 := sty(font(2), fg(red))
+	root := doc(el(red2, txt(red2, "X"), call("X", "XX XX XX")), el(red2, txt(red2, "X")))
+	res := run(t, root, PageBox{Width: px(6), Height: px(6), FootnoteRule: &FootnoteRule{Split: true}})
+	var rows string
+	for i := range res.Pages {
+		rows += "\n" + strings.Join(grid(render(t, res, i+1)), "\n")
+	}
+	want := normalize(`
+		RRRR__
+		RRRR__
+		BBBB__
+		BBBB__
+		BBBB__
+		BBBB__
+		RR____
+		RR____
+		______
+		______
+		BBBB__
+		BBBB__`)
+	if rows[1:] != want {
+		t.Errorf("pixels:\n%s\nwant:\n%s", rows[1:], want)
+	}
+	var all strings.Builder
+	for i := range res.Pages {
+		for _, r := range texts(res, i+1) {
+			all.WriteString(r.text + " ")
+		}
+	}
+	if got := strings.Count(all.String(), "XX"); got != 3 {
+		t.Errorf("text %q holds %d XX, want the body's three lines", all.String(), got)
+	}
+}

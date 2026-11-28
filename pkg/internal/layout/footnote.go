@@ -2,6 +2,7 @@ package layout
 
 import (
 	"maps"
+	"math"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -29,6 +30,15 @@ type footPage struct {
 	nh    float64
 	end   float64
 	endBy *box
+	// split is the call of the last body the area holds when the page
+	// shows only its first lines, down to cut in the area's layout, the
+	// rest continuing on the next page ([FootnoteRule.Split]); cont is
+	// the call of the first body when the page shows its lines from
+	// contOff down its body, its first lines on the page before.
+	split   *box
+	cut     float64
+	cont    *box
+	contOff float64
 }
 
 // pendingNote is a footnote whose body waits for a later page than from.
@@ -51,6 +61,9 @@ type footState struct {
 	areas map[int]*box
 	links map[int][]pendingLink
 	ndisp map[int]placedArea
+	// contTop is the top of the body a page's area continues, by page,
+	// in the area's painted layout.
+	contTop map[int]float64
 	// calls are every footnote call, in tree order.
 	calls []*box
 	// deferred maps a call in columns to the page that refused its body:
@@ -202,15 +215,97 @@ func (e *engine) placeNote(p int, call *box, bottom float64, later bool) (ok, ro
 	if mh, ok := specMax(st.MaxHeight, ah); ok && a.h > mh+eps && !first {
 		return false, false
 	}
-	h := areaHeight(e.layoutArea(p, calls, st)) + e.ruleRoom(p)
+	h := e.shownH(fp, e.layoutArea(p, calls, st)) + e.ruleRoom(p)
 	used := max(bottom-e.pageTop(p), 0)
 	if used+h+fp.nh > ah+eps && !(first && used <= eps) && !f.forcing {
+		if !later && e.splitNote(p, call, calls, ah-used-fp.nh-e.ruleRoom(p)) {
+			return true, false
+		}
 		return false, true
 	}
 	fp.calls, fp.h = calls, h
 	e.foot.where[call] = p
 	e.geom.recut(p)
 	return true, false
+}
+
+// shownH returns the height of the footnote area a of the page whose area
+// fp is shows: the margin box, less what an earlier page showed of its
+// first body, cut where the page stops showing its last.
+func (e *engine) shownH(fp *footPage, a *box) float64 {
+	h := areaHeight(a)
+	if fp.split != nil {
+		h = fp.cut
+	}
+	if fp.cont != nil {
+		h -= fp.contOff
+	}
+	return max(h, 0)
+}
+
+// splitNote places on page p the first lines of the body of call, laid
+// out last among the bodies calls, that fit in the room the page leaves
+// its footnote area, and the rest of it first on the next page, when the
+// page's separator lets a body break ([FootnoteRule.Split]). It reports
+// whether a line of the body fit.
+//
+// # Corpus evidence
+//
+//   - litho/docx footnotes: Word prints the first lines of a long
+//     footnote at the bottom of its call's page and its last five lines
+//     first on the next page, above the notes that page calls.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a paragraph whose
+//     first line ends an A4 page and calls a footnote of thirteen lines
+//     prints that line and the note's first three on the page, the rest
+//     of the paragraph and the note's other ten lines on the next.
+func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
+	r := e.box(p).FootnoteRule
+	fp := e.footAt(p)
+	if r == nil || !r.Split || fp.split != nil || call.note || p+1 > e.maxPages {
+		return false
+	}
+	a := e.layoutArea(p, calls, e.areaStyle(p))
+	top := call.fnBody.y
+	if fp.cont == call {
+		top += fp.contOff
+	}
+	cut := 0.0
+	var walk func(b *box, depth int)
+	walk = func(b *box, depth int) {
+		if depth > maxTreeDepth {
+			return
+		}
+		for _, l := range b.lines {
+			if bot := l.y + l.h; bot > top+eps && bot-fp.shift() <= room+eps {
+				cut = max(cut, bot)
+			}
+		}
+		for _, k := range b.kids {
+			walk(k, depth+1)
+		}
+	}
+	walk(call.fnBody, 0)
+	if cut <= 0 || areaHeight(a) <= cut+eps {
+		return false
+	}
+	fp.calls, fp.split, fp.cut = calls, call, cut
+	fp.h = e.shownH(fp, a) + e.ruleRoom(p)
+	e.foot.where[call] = p
+	next := e.footAt(p + 1)
+	next.calls = append([]*box{call}, next.calls...)
+	next.cont, next.contOff = call, cut-call.fnBody.y
+	next.h = e.shownH(next, e.layoutArea(p+1, next.calls, e.areaStyle(p+1))) + e.ruleRoom(p+1)
+	e.geom.recut(p)
+	return true
+}
+
+// shift returns how far the area of the page fp is moves up: the height
+// an earlier page showed of the body the page continues, else 0.
+func (fp *footPage) shift() float64 {
+	if fp.cont != nil {
+		return fp.contOff
+	}
+	return 0
 }
 
 // specMax returns a max-height of points, a percentage of ref or a calc()
@@ -253,11 +348,25 @@ func (e *engine) unplace(call *box) {
 	if fp.endBy == call {
 		fp.endBy, fp.end = nil, 0
 	}
+	if fp.split == call {
+		fp.split, fp.cut = nil, 0
+		next := e.footAt(p + 1)
+		next.calls = slices.DeleteFunc(next.calls, func(c *box) bool { return c == call })
+		next.cont, next.contOff = nil, 0
+		e.refoot(p + 1)
+	}
+	e.refoot(p)
+	e.geom.recut(p)
+}
+
+// refoot measures again the footnote area of page p, which holds the
+// bodies of its calls.
+func (e *engine) refoot(p int) {
+	fp := e.footAt(p)
 	fp.h = 0
 	if len(fp.calls) > 0 {
-		fp.h = areaHeight(e.layoutArea(p, fp.calls, e.areaStyle(p))) + e.ruleRoom(p)
+		fp.h = e.shownH(fp, e.layoutArea(p, fp.calls, e.areaStyle(p))) + e.ruleRoom(p)
 	}
-	e.geom.recut(p)
 }
 
 // flushNotes places the bodies waiting for a page on page p, whose flow so
@@ -427,13 +536,16 @@ func (e *engine) paintNotes() {
 	if f == nil {
 		return
 	}
-	f.disp, f.areas, f.links = map[int]*ditem{}, map[int]*box{}, map[int][]pendingLink{}
+	f.disp, f.areas, f.links, f.contTop = map[int]*ditem{}, map[int]*box{}, map[int][]pendingLink{}, map[int]float64{}
 	e.paintNoteAreas()
 	for p, fp := range f.pages {
 		if len(fp.calls) == 0 || e.err != nil {
 			continue
 		}
 		area := e.layoutArea(p, fp.calls, e.areaStyle(p))
+		if fp.cont != nil && fp.cont.fnBody != nil {
+			f.contTop[p] = fp.cont.fnBody.y
+		}
 		pt := &painter{e: e, top: &ditem{group: true}, mono: -1}
 		pt.frames = []*frame{{container: pt.top, root: area}}
 		pt.context(area)
@@ -446,7 +558,8 @@ func (e *engine) paintNotes() {
 // footnote separator and its spaces, as [engine.assembleNotes] places it.
 func (e *engine) areaOrigin(k int, pb PageBox) float64 {
 	_, ah := areaOf(pb)
-	top := ah - e.foot.pages[k].h
+	fp := &e.foot.pages[k]
+	top := ah - fp.h - fp.shift()
 	if r := pb.FootnoteRule; r != nil {
 		top += r.SpaceAbove + r.Thickness + r.SpaceBelow
 	}
@@ -538,21 +651,61 @@ func (e *engine) assembleNotes(pg *typeset.Page, k int, pb PageBox, used map[*ty
 	if d == nil {
 		return
 	}
+	fp := &f.pages[k]
+	lo, hi := math.Inf(-1), math.Inf(1)
+	if fp.cont != nil {
+		lo = f.contTop[k] + fp.contOff
+	}
+	if fp.split != nil {
+		hi = fp.cut
+	}
+	if fp.split != nil || fp.cont != nil {
+		// A body that breaks shows on each page the lines that page
+		// holds of it, and writes no other.
+		d = shownBetween(d, lo, hi)
+	}
 	frags := e.flatten(d, 1, false)
 	for _, fr := range frags {
 		markTree(fr, used)
 	}
 	_, ah := areaOf(pb)
-	top := pb.Margin[css.Top] + ah - f.pages[k].h
+	top := pb.Margin[css.Top] + ah - fp.h
 	e.paintFootnoteRule(pg, pb, top)
 	if r := pb.FootnoteRule; r != nil {
 		top += r.SpaceAbove + r.Thickness + r.SpaceBelow
 	}
-	pg.Content = append(pg.Content, &typeset.Group{
-		Transform: typeset.Matrix{A: 1, D: 1, E: pb.Margin[css.Left], F: top},
+	g := &typeset.Group{
+		Transform: typeset.Matrix{A: 1, D: 1, E: pb.Margin[css.Left], F: top - fp.shift()},
 		Opacity:   1,
 		Content:   frags,
-	})
+	}
+	if fp.split != nil || fp.cont != nil {
+		w := e.areaW(k)
+		y0, y1 := max(lo, -ah), min(hi, 2*ah)
+		g.Clip = &typeset.Path{Ops: rectOps(typeset.Rect{X: -w, Y: y0, Width: float64(3 * w), Height: max(y1-y0, 0)})}
+	}
+	pg.Content = append(pg.Content, g)
+}
+
+// shownBetween returns the display list d without the leaves whose middle
+// lies outside the flow positions lo to hi: a line of a body that breaks
+// between two lines goes to one page, though its glyphs reach past it.
+func shownBetween(d *ditem, lo, hi float64) *ditem {
+	if !d.group {
+		if mid := (d.y0 + d.y1) / 2; mid >= lo && mid < hi {
+			return d
+		}
+		return nil
+	}
+	kids := make([]*ditem, 0, len(d.kids))
+	for _, k := range d.kids {
+		if k = shownBetween(k, lo, hi); k != nil {
+			kids = append(kids, k)
+		}
+	}
+	c := *d
+	c.kids = kids
+	return &c
 }
 
 // inPages runs f with the flow positions top and bottom of the column

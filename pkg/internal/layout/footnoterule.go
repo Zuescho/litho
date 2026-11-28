@@ -39,6 +39,12 @@ type FootnoteRule struct {
 	// SpaceAbove and SpaceBelow are the room in points left above and
 	// below the rule, finite and at least 0.
 	SpaceAbove, SpaceBelow float64
+	// Split lets a footnote body too tall for the room its call's page
+	// leaves break between two of its lines, as Word and Writer break a
+	// long note: the lines that fit end the page's area, under the call's
+	// line, the rest opening the next page's area. Without it the body
+	// moves whole to a later page (CSS GCPM 3, 3.8).
+	Split bool
 }
 
 // hairline is the stroke width in points of a [FootnoteRule] of Thickness

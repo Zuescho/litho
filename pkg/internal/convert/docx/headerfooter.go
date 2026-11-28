@@ -395,6 +395,9 @@ func footnoteRule(width float64) *layout.FootnoteRule {
 		Line:       css.Solid,
 		SpaceAbove: footnoteRuleSpaceAbove,
 		SpaceBelow: footnoteRuleSpaceBelow,
+		// Word breaks a footnote too long for its call's page and
+		// continues it on the next.
+		Split: true,
 	}
 }
 

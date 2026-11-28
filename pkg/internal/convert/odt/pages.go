@@ -783,6 +783,9 @@ func footnoteRule(pp odf.Props) *layout.FootnoteRule {
 	r := &layout.FootnoteRule{
 		Width: defaultSepWidth, Thickness: defaultSepThickness, Color: css.Color{A: 1},
 		Align: css.AlignLeft, Line: css.Solid, SpaceAbove: defaultSepSpace, SpaceBelow: defaultSepSpace,
+		// Writer breaks a footnote too long for its call's page and
+		// continues it on the next.
+		Split: true,
 	}
 	sep := pp.Child("style:footnote-sep")
 	if sep == nil {
