@@ -70,11 +70,13 @@ type document struct {
 	stated string
 	// ctx is the conversion's context: a document lives for the one
 	// [Convert] call that makes it.
-	ctx   context.Context
-	pkg   *ooxml.Package
-	main  string
-	fonts *text.Fonts
-	opts  office.Options
+	ctx context.Context
+	// shades holds the tiles of the pattern shadings the layout loads.
+	shades shadeTiles
+	pkg    *ooxml.Package
+	main   string
+	fonts  *text.Fonts
+	opts   office.Options
 	// symbols maps what the symbol runs draw back to their codes.
 	symbols *office.SymbolCodes
 	// captions maps the drawing of a picture to the caption a paragraph

@@ -326,11 +326,14 @@ var wordLook = lookBits(0x04A0)
 
 // cellProps are the cell properties the converter reads (17.4.70).
 type cellProps struct {
-	width    *widthSpec
-	span     int
-	vMerge   *string
-	borders  map[string]*borderSpec
-	shading  *css.Color
+	width   *widthSpec
+	span    int
+	vMerge  *string
+	borders map[string]*borderSpec
+	shading *css.Color
+	// pattern is the URL of the tile of a pattern shading, "" for a
+	// shading of one colour ([document.shadePattern]).
+	pattern  string
 	margins  map[string]float64
 	vAlign   *string
 	noWrap   *bool
@@ -354,7 +357,7 @@ func (c cellProps) merge(o *cellProps) cellProps {
 	}
 	c.borders = mergeBorders(c.borders, o.borders)
 	if o.shading != nil {
-		c.shading = o.shading
+		c.shading, c.pattern = o.shading, o.pattern
 	}
 	if len(o.margins) > 0 {
 		m := map[string]float64{}
@@ -397,7 +400,16 @@ func (d *document) parseCellProps(e *ooxml.Element) *cellProps {
 		case "tcBorders":
 			c.borders = d.parseBorders(x)
 		case "shd":
-			if col, ok := d.shadingColor(x); ok {
+			col, ok := d.shadingColor(x)
+			if p := d.shadePattern(x); p != "" {
+				// A pattern paints its tile whatever its colours: auto
+				// ones are black on white.
+				c.pattern = p
+				if !ok {
+					col, ok = css.Color{R: 1, G: 1, B: 1, A: 1}, true
+				}
+			}
+			if ok {
 				c.shading = &col
 			}
 		case "tcMar":
@@ -1158,6 +1170,12 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 	}
 	if cp.shading != nil {
 		st.BackgroundColor = *cp.shading
+		if cp.pattern != "" {
+			setShadePattern(st, cp.pattern)
+		}
+	}
+	if u := diagonalsURL(cp.borders["tl2br"], cp.borders["tr2bl"]); u != "" {
+		setDiagonals(st, u)
 	}
 	st.VerticalAlign = css.VerticalAlign{Kind: css.AlignTop}
 	if cp.vAlign != nil {

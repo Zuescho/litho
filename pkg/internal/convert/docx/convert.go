@@ -120,6 +120,7 @@ func (d *document) convert() (*typeset.Document, error) {
 			FitFirstPage:  single,
 			FittedLimit:   fittedLimit,
 			Lang:          d.lang(),
+			Image:         d.loadShade,
 			MaxPages:      d.opts.MaxPages,
 			Logger:        d.opts.Logger,
 		})
