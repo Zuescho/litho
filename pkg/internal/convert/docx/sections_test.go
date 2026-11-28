@@ -202,7 +202,7 @@ func TestHeaders_FloatingTableArea(t *testing.T) {
 			`<w:tblGrid><w:gridCol w:w="2880"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:hRule="exact" w:val="720"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2880" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:ftr>`}
 	}
 	body := `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:footerReference w:type="default" r:id="rIdfooter1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>`
-	b := build(t, body, footer(`w:vertAnchor="page"`))
+	b := build(t, body, styled(footer(`w:vertAnchor="page"`)))
 	pg := b.d.newPages(b.secs)
 	for i := range 2 {
 		box := pg.box(layout.PageInfo{Name: b.secs[0].name, Index: i})
@@ -219,7 +219,7 @@ func TestHeaders_FloatingTableArea(t *testing.T) {
 			t.Errorf("page %d: exclusion %+v, want %+v", i, got, want)
 		}
 	}
-	b = build(t, body, footer(""))
+	b = build(t, body, styled(footer("")))
 	pg = b.d.newPages(b.secs)
 	if box := pg.box(layout.PageInfo{Name: b.secs[0].name}); box.Exclusions != nil {
 		t.Errorf("exclusions %+v for a table of vertAnchor text, want none", box.Exclusions)

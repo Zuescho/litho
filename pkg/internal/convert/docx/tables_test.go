@@ -113,7 +113,7 @@ func TestTables_LegacyIndent(t *testing.T) {
 		{"thin border", `<w:tblInd w:w="0" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="4"/></w:tblBorders>`, ``, css.Pts(-defaultCellMargin - 0.25)},
 		{"border wider than twice the cell margin", `<w:tblInd w:w="0" w:type="dxa"/><w:tblBorders><w:left w:val="single" w:sz="255"/></w:tblBorders>`, ``, css.Pts(-31.875)},
 	} {
-		b := build(t, table(tc.tblPr, tc.rowPr), nil)
+		b := build(t, table(tc.tblPr, tc.rowPr), styled(nil))
 		if m := role(b.root, "Table")[0].Style.Margin[css.Left]; m != tc.want {
 			t.Errorf("%s: table margin %v, want %v", tc.name, m, tc.want)
 		}
@@ -217,7 +217,7 @@ func TestTables_BorderWidths(t *testing.T) {
 		}
 		body := `<w:tbl><w:tblPr>` + tc.cellSpacingXML + `<w:tblBorders>` + sides.String() + `</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>` +
 			`<w:tr><w:tc><w:p/></w:tc><w:tc><w:p/></w:tc></w:tr></w:tbl>`
-		b := build(t, body, nil)
+		b := build(t, body, styled(nil))
 		td := role(b.root, "TD")
 		if len(td) != 2 {
 			t.Fatalf("%s: %d cells", tc.border, len(td))
@@ -282,7 +282,7 @@ func TestTables_Floating(t *testing.T) {
 		{"at the page's corner", `<w:tblpPr w:vertAnchor="page" w:horzAnchor="page" w:tblpYSpec="top"/>`, 2000, css.WordAnchor{X: -77.4, Y: -72, FromPage: true}},
 		{"at the margin's bottom", `<w:tblpPr w:tblpXSpec="center" w:tblpYSpec="bottom"/>`, 2000, css.WordAnchor{X: 184, Y: 648, AlignY: 1, FromPage: true}},
 	} {
-		b := build(t, table(tc.tblpPr, tc.width)+`<w:p/>`, nil)
+		b := build(t, table(tc.tblpPr, tc.width)+`<w:p/>`, styled(nil))
 		b.secs[0].pending[0].resolve(b.secs[0])
 		st := role(b.root, "Table")[0].Style
 		got := st.WordAnchor
@@ -291,13 +291,13 @@ func TestTables_Floating(t *testing.T) {
 			t.Errorf("%s: float %v at %+v, want %+v", tc.name, st.Float, got, tc.want)
 		}
 	}
-	b := build(t, table(`<w:tblpPr w:leftFromText="180" w:rightFromText="180" w:tblpY="400"/>`, 2000)+`<w:p/>`, nil)
+	b := build(t, table(`<w:tblpPr w:leftFromText="180" w:rightFromText="180" w:tblpY="400"/>`, 2000)+`<w:p/>`, styled(nil))
 	b.secs[0].pending[0].resolve(b.secs[0])
 	if gap := role(b.root, "Table")[0].Style.WrapGap; gap != [4]float64{0, 9, 0, 9} {
 		t.Errorf("wrap gap %v, want 9 points on both sides", gap)
 	}
 	// A table no paragraph follows is placed all the same.
-	b = build(t, `<w:p/>`+table(`<w:tblpPr w:vertAnchor="page" w:tblpY="10261"/>`, 2000), nil)
+	b = build(t, `<w:p/>`+table(`<w:tblpPr w:vertAnchor="page" w:tblpY="10261"/>`, 2000), styled(nil))
 	if len(b.secs[0].pending) != 1 {
 		t.Fatalf("table ending the body: %d tables placed, want 1", len(b.secs[0].pending))
 	}
@@ -307,7 +307,7 @@ func TestTables_Floating(t *testing.T) {
 	}
 	// A table nested in a cell is a float of the cell.
 	nested := `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>` + table(`<w:tblpPr w:tblpXSpec="right"/>`, 2000) + `<w:p/></w:tc></w:tr></w:tbl>`
-	b = build(t, nested, nil)
+	b = build(t, nested, styled(nil))
 	if inner := role(b.root, "Table")[1].Style; inner.WordAnchor.Set || inner.Float != css.FloatRight {
 		t.Errorf("nested table: float %v, anchor %+v; want a right float", inner.Float, inner.WordAnchor)
 	}
@@ -863,6 +863,27 @@ func TestTables_GridFromCells(t *testing.T) {
 		}
 		if !ok {
 			t.Errorf("%s: columns %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// TestTables_UnstyledMargins locks the cell margins of a table that sets
+// none: Word's Normal Table margins where the document has a styles part,
+// half a point where it has none.
+func TestTables_UnstyledMargins(t *testing.T) {
+	t.Parallel()
+	body := `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+	for _, tc := range []struct {
+		name  string
+		extra map[string]string
+		want  css.Dimension
+	}{
+		{"no styles part", nil, css.Pts(unstyledCellMargin)},
+		{"styles part", styled(nil), css.Pts(defaultCellMargin)},
+	} {
+		b := build(t, body, tc.extra)
+		if got := role(b.root, "TD")[0].Style.Padding; got[css.Left] != tc.want || got[css.Right] != tc.want {
+			t.Errorf("%s: padding %v, want %v", tc.name, got, tc.want)
 		}
 	}
 }

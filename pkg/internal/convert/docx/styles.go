@@ -72,6 +72,8 @@ type styleSheet struct {
 	// defaultPara, defaultChar and defaultTable are the default styles of
 	// each type (17.7.4.17, the default attribute).
 	defaultPara, defaultChar, defaultTable string
+	// absent reports a document without a styles part.
+	absent bool
 }
 
 // parseStyles reads the styles part's root, w:styles; nil yields the
@@ -116,6 +118,7 @@ func (d *document) parseStyles(root *ooxml.Element) *styleSheet {
 		s.defPara.lineRule = new("auto")
 	}
 	if root == nil {
+		s.absent = true
 		d.setCharUnit(s.defRun.size)
 		return s
 	}

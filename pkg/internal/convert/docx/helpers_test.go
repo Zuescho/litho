@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -340,6 +341,14 @@ func runWith(t testing.TB, n *layout.Node, s string) *layout.Node {
 	}
 	t.Fatalf("no run with %q", s)
 	return nil
+}
+
+// styled returns extra with an empty styles part added, unless it holds
+// one: a document whose tables take Word's Normal Table cell margins.
+func styled(extra map[string]string) map[string]string {
+	out := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `/>`}
+	maps.Copy(out, extra)
+	return out
 }
 
 // stylesPart returns a styles part with the given style definitions after

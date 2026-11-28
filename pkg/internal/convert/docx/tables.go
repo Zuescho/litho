@@ -21,6 +21,20 @@ const maxGridColumns = 1000
 // none, 108 twips (Word's Normal Table style, ECMA-376 Part 1, 17.4.42).
 const defaultCellMargin = 5.4
 
+// unstyledCellMargin is the left and right cell margin of a table that
+// sets none in a document without a styles part, which has no Normal
+// Table style to give it one: half a point, as Word prints it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlimport/tdf108714.docx and poi/docx
+//     document/Bug66263-table.docx, without a styles part: Word prints a
+//     table's first cell text 0.5 points right of the margin the body's
+//     text starts at, not 5.4 points in; the second cell's text of the
+//     latter, a table sized by its content, starts a point after the
+//     first cell's text ends.
+const unstyledCellMargin = 0.5
+
 // widthSpec is a table measure (17.18.87 ST_TblWidth): points for dxa, a
 // fraction for pct, or auto.
 type widthSpec struct {
@@ -627,7 +641,11 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			tableSt.Width = css.Pts(tp.width.v)
 		}
 	}
-	cellMar := map[string]float64{"left": defaultCellMargin, "right": defaultCellMargin, "top": 0, "bottom": 0}
+	side := defaultCellMargin
+	if d.styles.absent {
+		side = unstyledCellMargin
+	}
+	cellMar := map[string]float64{"left": side, "right": side, "top": 0, "bottom": 0}
 	maps.Copy(cellMar, tp.cellMar)
 	indent := 0.0
 	if tp.ind != nil {
