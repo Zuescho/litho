@@ -366,3 +366,48 @@ func TestWritingMode_TwoToneBordersLitFromThePage(t *testing.T) {
 		})
 	}
 }
+
+// TestWritingMode_CanvasStandsUpright paints the canvas of a document whose
+// principal writing mode is vertical on the paper as it stands (CSS
+// Backgrounds 3, 2.11.2 and 3.6 to 3.9): the root's image is positioned in
+// the root's box, which a vertical-rl root of width 2px puts on the right
+// of the page and a vertical-lr one on the left (CSS Writing Modes 4,
+// 3.1), and repeat-y repeats it down the paper; the colour covers the
+// whole canvas. A horizontal page is unmoved.
+func TestWritingMode_CanvasStandsUpright(t *testing.T) {
+	t.Parallel()
+	repeatY := func(s *css.Style) {
+		s.BackgroundImage = "i.png"
+		s.BackgroundRepeat = [2]css.Repeat{css.RepeatNoRepeat, css.RepeatRepeat}
+	}
+	corner := func(s *css.Style) {
+		s.BackgroundImage = "i.png"
+		s.BackgroundRepeat = [2]css.Repeat{css.RepeatNoRepeat, css.RepeatNoRepeat}
+		s.BackgroundPosition = [2]css.Dimension{{Kind: css.Percent, Value: 1}, {Kind: css.Percent, Value: 1}}
+	}
+	tests := []struct {
+		name string
+		wm   css.WritingMode
+		mods []func(*css.Style)
+		want string
+	}{
+		{"horizontal-tb repeated", css.HorizontalTB, []func(*css.Style){width(2), repeatY}, "RB____\nRB____\nRB____"},
+		{"vertical-rl repeated", css.VerticalRL, []func(*css.Style){width(2), repeatY}, "____RB\n____RB\n____RB"},
+		{"vertical-lr repeated", css.VerticalLR, []func(*css.Style){width(2), repeatY}, "RB____\nRB____\nRB____"},
+		{"horizontal-tb positioned", css.HorizontalTB, []func(*css.Style){width(3), height(3), bg(lime), corner}, "GGGGGG\nGGGGGG\nGRBGGG"},
+		{"vertical-rl positioned", css.VerticalRL, []func(*css.Style){width(3), bg(lime), corner}, "GGGGGG\nGGGGGG\nGGGGRB"},
+		{"vertical-lr positioned", css.VerticalLR, []func(*css.Style){width(3), bg(lime), corner}, "GGGGGG\nGGGGGG\nGRBGGG"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			flow := func(s *css.Style) { s.WritingMode = tt.wm }
+			root := el(sty(append([]func(*css.Style){flow}, tt.mods...)...), el(sty(flow)))
+			res, err := Layout(context.Background(), root, ahem(t), Options{Page: page(6, 3), BrowserRules: true, Image: imageLoader()})
+			if err != nil {
+				t.Fatal(err)
+			}
+			assertPixels(t, res, 1, tt.want)
+		})
+	}
+}

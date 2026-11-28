@@ -698,26 +698,55 @@ func markUsed(f typeset.Fragment, used map[*typeset.StructElem]bool) {
 // painted for the root alone (CSS Backgrounds 3, 2.11.2), the root's
 // slice of the flow on the page moved as its content is. A fixed image is
 // positioned in the viewport, on paper the page area.
+//
+// On a page a vertical writing mode turns, the canvas stands upright on
+// the paper: the background's positioning area, size, position and
+// repetition are physical (CSS Backgrounds 3, 3.6 to 3.9), and the root's
+// box sits where CSS Writing Modes 4, 3.1 puts a vertical flow, its block
+// start on the paper's right in vertical-rl and left in vertical-lr. So the
+// canvas is painted in the paper's frame, turned back about the page
+// area's centre, and the page's turn sets it upright, as [engine.uprightLayer]
+// stands a box's image. Chromium's print can depart from this on a root
+// narrower than the page; the clause is kept.
 func (e *engine) paintCanvas(pg *typeset.Page, canvas, rb *box, pb PageBox, k int) {
 	if canvas == nil {
 		return
 	}
 	w, h := areaOf(pb)
 	whole := typeset.Rect{X: pb.Margin[css.Left], Y: pb.Margin[css.Top], Width: w, Height: h}
-	e.paintPageLayers(pg, canvas.st, whole, func(l *css.BackgroundLayer) typeset.Rect {
-		if rb == nil || !rb.laidOut || rb.borderW() <= 0 || rb.borderH() <= 0 || l.Attachment == css.AttachFixed {
-			return whole
-		}
-		r := typeset.Rect{X: pb.Margin[css.Left] + rb.x, Y: pb.Margin[css.Top] - e.pageTop(k) + e.noteShift(k) + e.pageAlignShift(k) + rb.y, Width: rb.borderW(), Height: rb.borderH()}
-		switch l.Origin {
-		case css.BorderEdge, css.TextEdge:
-		case css.PaddingEdge:
-			r, _ = insetRect(r, [4][2]float64{}, rb.bd)
-		case css.ContentEdge:
-			r, _ = insetRect(r, [4][2]float64{}, addSides(rb.bd, rb.pd))
-		}
-		return r
+	upright := func(r typeset.Rect) typeset.Rect { return r }
+	cx, cy := whole.X+float64(whole.Width/2), whole.Y+float64(whole.Height/2)
+	turned := e.turn != css.HorizontalTB
+	if turned {
+		upright = func(r typeset.Rect) typeset.Rect { return uprightRect(e.turn, cx, cy, r) }
+	}
+	mark := len(pg.Content)
+	e.paintPageLayers(pg, canvas.st, upright(whole), func(l *css.BackgroundLayer) typeset.Rect {
+		return upright(e.canvasArea(l, rb, pb, whole, k))
 	})
+	if turned && len(pg.Content) > mark {
+		content := slices.Clone(pg.Content[mark:])
+		pg.Content = append(pg.Content[:mark], &typeset.Group{Transform: uprightTurn(e.turn, cx, cy), Opacity: 1, Content: content})
+	}
+}
+
+// canvasArea returns the rectangle of page k, in the flow's frame, that
+// positions the canvas layer l: the background origin box of the root rb
+// as the page shows the root's slice, or whole, the page area, for a
+// fixed layer or a root without a box.
+func (e *engine) canvasArea(l *css.BackgroundLayer, rb *box, pb PageBox, whole typeset.Rect, k int) typeset.Rect {
+	if rb == nil || !rb.laidOut || rb.borderW() <= 0 || rb.borderH() <= 0 || l.Attachment == css.AttachFixed {
+		return whole
+	}
+	r := typeset.Rect{X: pb.Margin[css.Left] + rb.x, Y: pb.Margin[css.Top] - e.pageTop(k) + e.noteShift(k) + e.pageAlignShift(k) + rb.y, Width: rb.borderW(), Height: rb.borderH()}
+	switch l.Origin {
+	case css.BorderEdge, css.TextEdge:
+	case css.PaddingEdge:
+		r, _ = insetRect(r, [4][2]float64{}, rb.bd)
+	case css.ContentEdge:
+		r, _ = insetRect(r, [4][2]float64{}, addSides(rb.bd, rb.pd))
+	}
+	return r
 }
 
 // paintPageLayers paints the background of st over the rectangle whole
