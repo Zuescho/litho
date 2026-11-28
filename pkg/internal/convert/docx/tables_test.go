@@ -887,3 +887,30 @@ func TestTables_UnstyledMargins(t *testing.T) {
 		}
 	}
 }
+
+// TestTables_DeletedCellEnd locks a cell's last paragraph whose mark a
+// tracked move or deletion removes: it keeps its line, spaced as a
+// paragraph outside the table, where the cell's other paragraphs take the
+// table style's spacing.
+func TestTables_DeletedCellEnd(t *testing.T) {
+	t.Parallel()
+	styles := `<w:styles ` + nsDecl + `><w:docDefaults><w:pPrDefault><w:pPr><w:spacing w:after="160"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+		`<w:style w:type="table" w:styleId="Grid"><w:pPr><w:spacing w:after="0"/></w:pPr></w:style></w:styles>`
+	cell := func(mark string) string {
+		return `<w:tc><w:p><w:pPr><w:rPr>` + mark + `</w:rPr></w:pPr><w:moveFrom w:id="1"><w:r><w:t>gone</w:t></w:r></w:moveFrom></w:p></w:tc>`
+	}
+	body := `<w:tbl><w:tblPr><w:tblStyle w:val="Grid"/></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid><w:tr>` +
+		cell(`<w:moveFrom w:id="2"/>`) + cell(``) + `</w:tr></w:tbl>`
+	b := build(t, body, map[string]string{"word/styles.xml": styles})
+	tds := role(b.root, "TD")
+	if len(tds) != 2 {
+		t.Fatalf("%d cells", len(tds))
+	}
+	after := func(td *layout.Node) css.Dimension { return role(td, "P")[0].Style.Margin[css.Bottom] }
+	if got := after(tds[0]); got != css.Pts(8) {
+		t.Errorf("deleted cell end: space after %v, want 8 pt", got)
+	}
+	if got := after(tds[1]); got != css.Pts(0) {
+		t.Errorf("kept cell end: space after %v, want 0", got)
+	}
+}

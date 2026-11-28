@@ -111,13 +111,17 @@ func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth in
 	if d.opts.DerivedAltText {
 		d.markCaptions(kids)
 	}
-	for _, e := range kids {
+	for i, e := range kids {
 		if e.Space != w || d.ctx.Err() != nil {
 			continue
 		}
 		switch e.Local {
 		case "p":
-			for _, b := range d.paragraph(s, c, e, depth) {
+			pc := c
+			if c != nil && endsDeleted(kids, i) {
+				pc = nil
+			}
+			for _, b := range d.paragraph(s, pc, e, depth) {
 				d.addBlock(out, b)
 			}
 		case "tbl":
@@ -147,6 +151,22 @@ func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth in
 			}
 		}
 	}
+}
+
+// endsDeleted reports a paragraph kids[i] of a cell whose mark a tracked
+// deletion removes and that no paragraph follows in the cell, so it has
+// none to join ([mergeDeleted]): Word prints it without the table style's
+// properties, as a paragraph outside the table.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/TC-table-DnD-move.docx: the rows of a
+//     table of Table Grid (no space after, single lines) whose cells'
+//     text and marks were moved away print 23 points tall, an empty line
+//     of the document's defaults (8 points after, lines 1.08 times their
+//     height) and the border, where the rows the text moved to are 14.
+func endsDeleted(kids []*ooxml.Element, i int) bool {
+	return markDeleted(kids[i]) && !slices.ContainsFunc(kids[i+1:], func(k *ooxml.Element) bool { return k.Is(w, "p") })
 }
 
 // maxStrayBreaks caps the breaks outside a run one paragraph takes in.
