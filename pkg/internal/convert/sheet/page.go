@@ -231,7 +231,11 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 		if gr := u.st.Fill.Gradient; gr != nil && !draft {
 			b.fills = append(b.fills, gradientPaths(u.x, u.y, u.w, u.h, gr)...)
 		} else if c := u.st.Fill.Color; c.A > 0 && !draft {
-			b.fills = append(b.fills, &typeset.Path{Ops: rectOps(u.x, u.y, u.w, u.h), Fill: &typeset.Fill{Color: colorOf(c)}})
+			ops := rectOps(u.x, u.y, u.w, u.h)
+			if s := b.shear(u); s != 0 {
+				ops = parallelogramOps(u, s)
+			}
+			b.fills = append(b.fills, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: colorOf(c)}})
 		}
 		b.drawDataBar(u)
 		b.drawIcon(u)

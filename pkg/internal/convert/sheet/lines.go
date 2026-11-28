@@ -90,6 +90,10 @@ func (bs *borders) add(k edgeKey, b Border, x1, y1, x2, y2 float64) {
 func (b *pageBuilder) unitBorders(bs *borders, rg *region, u *unit) {
 	g := b.g
 	st := u.st
+	if s := b.shear(u); s != 0 && !u.merged {
+		b.shearedBorders(bs, u, s)
+		return
+	}
 	for c := u.c; c <= u.lastC; c++ {
 		if g.colHidden(c) {
 			continue

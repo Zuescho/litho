@@ -376,6 +376,9 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		return nil, 0, 0
 	}
 	st := u.st
+	if b.doc.ExcelRules && st.Align.Rotation != 0 && !st.Align.Stacked {
+		return b.excelTurned(rg, u, &d, d.font)
+	}
 	g := b.g
 	pad := d.padding
 	indent := min(max(st.Align.Indent, 0), maxSide)
