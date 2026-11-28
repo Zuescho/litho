@@ -674,6 +674,21 @@ func (p *painter) segment(t *box, b cborder, r typeset.Rect, horizontal bool) {
 		}
 		return a, z
 	}
+	if b.lines.Kind != css.LinesNone {
+		// The bands lie across the run, from its top or its left.
+		from, to, cols, n := lineBands(b.lines, col)
+		for i := range n {
+			_, rest := split(from[i])
+			band, _ := split(to[i])
+			if horizontal {
+				band.Y, band.Height = rest.Y, band.Y+band.Height-rest.Y
+			} else {
+				band.X, band.Width = rest.X, band.X+band.Width-rest.X
+			}
+			fill(band, cols[i])
+		}
+		return
+	}
 	switch b.style {
 	case css.Double:
 		a, _ := split(1.0 / 3)

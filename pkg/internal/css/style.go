@@ -1,6 +1,9 @@
 package css
 
-import "math/bits"
+import (
+	"math"
+	"math/bits"
+)
 
 // This file is the contract between the CSS cascade and the layout engine:
 // every field of [Style] is a computed value (CSS 2.1, 6.1.2) in the units
@@ -339,8 +342,138 @@ type Border struct {
 	Style BorderStyle
 	// Dash, when not DashAuto, is the pattern a dashed or dotted border
 	// draws in place of the one the layout picks for its Style.
-	Dash  BorderDash
+	Dash BorderDash
+	// Lines, when its Kind is not LinesNone, is the bands a word
+	// processor's border of several lines or of 3-D shades draws in place
+	// of the rule its Style picks.
+	Lines BorderLines
 	Color Color
+}
+
+// BorderLines is a word processor's border of several lines, or of three
+// shaded bands (ECMA-376 Part 1, 17.18.2 ST_Border): its kind and the
+// width its sz gives, in eighths of a point. ST_Border names the lines
+// and leaves their widths to the application; [BorderLines.Bands] gives
+// the widths Word prints.
+type BorderLines struct {
+	Kind    LinesKind
+	Eighths uint8
+}
+
+// LinesKind is the kind of a [BorderLines]: Word's compound and 3-D
+// border styles (ECMA-376 Part 1, 17.18.2 ST_Border).
+type LinesKind uint8
+
+// The kinds of [BorderLines]: double, triple, the thin and thick lines
+// with a small, medium or large gap, threeDEmboss and threeDEngrave.
+const (
+	LinesNone LinesKind = iota
+	LinesDouble
+	LinesTriple
+	LinesThinThickSmall
+	LinesThickThinSmall
+	LinesThinThickThinSmall
+	LinesThinThickMedium
+	LinesThickThinMedium
+	LinesThinThickThinMedium
+	LinesThinThickLarge
+	LinesThickThinLarge
+	LinesThinThickThinLarge
+	LinesEmboss
+	LinesEngrave
+)
+
+// Bands returns the widths of the bands of l in points, from the top of a
+// horizontal side and from the left of a vertical one, whichever side of
+// the box it is; n of them, at most five. The bands at even indexes are
+// lines and those at odd ones gaps, but for a 3-D border (shaded), whose
+// three bands are all drawn: light, middle and dark from the top or left
+// for threeDEmboss, dark, middle and light for threeDEngrave. They sum to
+// the width the border takes.
+//
+// Word draws, of w the sz width: a double line as two lines of w a gap
+// of w apart, a triple one as three; the thick line of a thin-thick or
+// thin-thick-thin border w wide, with thin lines and gaps of 0.75 points
+// for a small gap, of half of w down to a quarter point, at least 0.25,
+// for a medium gap, and a 0.75-point thin line, a gap of w and a thick line
+// of 1.5 points for a large gap; a 3-D line w wide between two bands of
+// 0.75 points, 1.5 from 3 points up. The thick line of a thin-thick
+// border lies on the top or the left of the thin one on every side of the
+// box, that of a thick-thin border on the bottom or the right.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-borders-shading: Word prints paragraph borders of
+//     1.5 points, thin-thick small gaps of a 1.5 line above or left of a
+//     0.75 gap and a 0.75 line on all four sides, thick-thin ones the
+//     thin line above or left, thin-thick medium gaps of 1.5, 0.75 and
+//     0.75, large gaps of 1.5, 1.5 and 0.75.
+//   - libreoffice/docx ooxmlexport/all_gaps_word.docx: Word prints table
+//     top borders of thick-thin medium gaps of a thin line and a gap of
+//     0.25 up to w of 0.75, then 0.75, 1, 1.5, 2.25 and 3 for w of 1.5,
+//     2.25, 3, 4.5 and 6, above the thick line; large gaps of a 0.75 thin
+//     line, a gap of w and a 1.5 thick line; 3-D lines between bands of
+//     0.75 up to w of 2.25 and 1.5 from 3.
+//   - litho/docx para-borders-shading: at 1.5 points, a triple border of
+//     3 points draws five bands of 3, a thin-thick-thin small gap 0.75,
+//     0.75, 1.5, 0.75 and 0.75.
+//   - libreoffice/docx ooxmlexport/fdo67013.docx: a thick-thin small gap
+//     of 3 points draws 0.75, 0.75 and 3.
+//   - probe, docx: paragraph borders of 0.75, 2.25 and 4.5 points print
+//     thin-thick-thin small gaps of w + 3, medium gaps of thin lines and
+//     gaps of 0.25, 1 and 2.25, large gaps of 0.75, w, 1.5, w, 0.75,
+//     thick-thin medium and large gaps as the thin-thick ones, and 3-D
+//     emboss bands of 0.75, 0.75 and 1.5; threeDEmboss and threeDEngrave
+//     of sz 24 print three bands of 1.5, 3 and 1.5 points.
+func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
+	w := float64(l.Eighths) / 8
+	half := max(math.Floor(float64(l.Eighths)/4)/4, 0.25)
+	bd := 0.75
+	if w >= 3 {
+		bd = 1.5
+	}
+	set := func(b ...float64) {
+		n = copy(bands[:], b)
+	}
+	switch l.Kind {
+	case LinesDouble:
+		set(w, w, w)
+	case LinesTriple:
+		set(w, w, w, w, w)
+	case LinesThinThickSmall:
+		set(w, 0.75, 0.75)
+	case LinesThickThinSmall:
+		set(0.75, 0.75, w)
+	case LinesThinThickThinSmall:
+		set(0.75, 0.75, w, 0.75, 0.75)
+	case LinesThinThickMedium:
+		set(w, half, half)
+	case LinesThickThinMedium:
+		set(half, half, w)
+	case LinesThinThickThinMedium:
+		set(half, half, w, half, half)
+	case LinesThinThickLarge:
+		set(1.5, w, 0.75)
+	case LinesThickThinLarge:
+		set(0.75, w, 1.5)
+	case LinesThinThickThinLarge:
+		set(0.75, w, 1.5, w, 0.75)
+	case LinesEmboss, LinesEngrave:
+		set(bd, w, bd)
+		shaded = true
+	case LinesNone:
+	}
+	return bands, n, shaded
+}
+
+// Width returns the width the border of l takes, its bands summed.
+func (l BorderLines) Width() float64 {
+	b, n, _ := l.Bands()
+	sum := 0.0
+	for _, v := range b[:n] {
+		sum += v
+	}
+	return sum
 }
 
 // BorderDash is the dash pattern of a word processor's dashed or dotted

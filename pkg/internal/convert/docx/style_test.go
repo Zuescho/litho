@@ -365,7 +365,7 @@ func TestParagraphBorders_GroupByValue(t *testing.T) {
 }
 
 // TestParagraphBorders_CompoundWidths checks the room borders of several
-// lines take, as Word draws them (see compoundWidth).
+// lines take, as Word draws them (see css.BorderLines.Bands).
 func TestParagraphBorders_CompoundWidths(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

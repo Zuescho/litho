@@ -1549,6 +1549,9 @@ func equalBorder(a, b *Border) bool {
 	if a.Dash != b.Dash {
 		return false
 	}
+	if !equalBorderLines(&a.Lines, &b.Lines) {
+		return false
+	}
 	if !equalColor(&a.Color, &b.Color) {
 		return false
 	}
@@ -1560,6 +1563,7 @@ func hashBorder(h uint64, x *Border) uint64 {
 	h = mix(h, math.Float64bits(x.Width))
 	h = mix(h, uint64(x.Style))
 	h = mix(h, uint64(x.Dash))
+	h = hashBorderLines(h, &x.Lines)
 	h = hashColor(h, &x.Color)
 	return h
 }
@@ -2451,6 +2455,24 @@ func equalMaskClip(a, b *MaskClip) bool {
 func hashMaskClip(h uint64, x *MaskClip) uint64 {
 	h = mix(h, uint64(x.Box))
 	h = mixBool(h, x.None)
+	return h
+}
+
+// equalBorderLines reports whether a and b hold equal values, field by field.
+func equalBorderLines(a, b *BorderLines) bool {
+	if a.Kind != b.Kind {
+		return false
+	}
+	if a.Eighths != b.Eighths {
+		return false
+	}
+	return true
+}
+
+// hashBorderLines folds every field of x into h.
+func hashBorderLines(h uint64, x *BorderLines) uint64 {
+	h = mix(h, uint64(x.Kind))
+	h = mix(h, uint64(x.Eighths))
 	return h
 }
 

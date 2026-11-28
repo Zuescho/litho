@@ -798,7 +798,9 @@ func (p *painter) border(b *box, st *css.Style, r typeset.Rect, radii [4][2]floa
 	// The ring of the solid and double styles also passes over a side of
 	// no width, which paints nothing at the corners it shares, and takes
 	// sides of one style and colour whatever their widths: its inner edge
-	// is inset by each side's own.
+	// is inset by each side's own. A border of lines (css.Border.Lines)
+	// lays its bands in page order, the same on no two opposite sides of
+	// most of them: it draws side by side.
 	uniform, ringed := true, true
 	for s := range 4 {
 		if !visible[s] && bd[s] == 0 {
@@ -814,7 +816,7 @@ func (p *painter) border(b *box, st *css.Style, r typeset.Rect, radii [4][2]floa
 			uniform = false
 		}
 	}
-	if ringed && (st.Border[ref].Style == css.Solid || st.Border[ref].Style == css.Double) {
+	if ringed && st.Border[ref].Lines.Kind == css.LinesNone && (st.Border[ref].Style == css.Solid || st.Border[ref].Style == css.Double) {
 		// One colour all round needs no cut at the corners: the sides
 		// meet without the seam two clipped trapezoids leave on their
 		// shared diagonal, as Chromium fills them.
@@ -847,8 +849,10 @@ func (p *painter) border(b *box, st *css.Style, r typeset.Rect, radii [4][2]floa
 			continue
 		}
 		g := &ditem{group: true, fx: &groupFx{opacity: 1, clip: &typeset.Path{Ops: sideClip(s, r, inner), Fill: &typeset.Fill{}}}}
-		if bs := st.Border[s].Style; bs == css.Dashed || bs == css.Dotted {
-			// A stroke along the side stays inside it: no clip.
+		if bs := st.Border[s].Style; bs == css.Dashed || bs == css.Dotted || st.Border[s].Lines.Kind != css.LinesNone {
+			// A stroke along the side stays inside it, and so do the
+			// bands of a border of lines, which meet at the corners on
+			// their own: no clip.
 			g = &ditem{group: true}
 		}
 		p.side(g, s, st.Border[s], quirkShades(b, st, s), p.e.litSide(b, s), r, radii, inner, iradii, bd)
@@ -1257,6 +1261,10 @@ func (p *painter) side(g *ditem, s css.Side, bdr css.Border, current, topLeft bo
 	dark, light := shades(c, p.blink())
 	if current && p.blink() {
 		dark, light = currentShades(c.A)
+	}
+	if bdr.Lines.Kind != css.LinesNone {
+		linesSide(g, s, bdr, c, r, bd)
+		return
 	}
 	switch bdr.Style {
 	case css.Double:
