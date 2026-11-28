@@ -27,6 +27,7 @@ func TestAutoScale_LibreOfficeRanges(t *testing.T) {
 		{"fixed bounds", 1, 4, true, true, 10, &Axis{Min: 0, Max: 10, MajorUnit: nan, MinorUnit: nan}, 0, 10, 1},
 		{"fixed unit", 1, 4, true, true, 10, &Axis{Min: nan, Max: nan, MajorUnit: 2, MinorUnit: nan}, 0, 6, 2},
 		{"percent", 0, 1, true, false, 10, nil, 0, 1, 0.1},
+		{"across zero on a short axis", -4, 5, true, true, 1, nil, -10, 10, 10},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

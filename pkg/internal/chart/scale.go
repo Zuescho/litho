@@ -116,6 +116,12 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 		}
 	}
 	srcMin, srcMax := lo, hi
+	if autoMin && autoMax && srcMin < 0 && srcMax > 0 {
+		// An automatic axis across zero ends on a tick each side of it:
+		// one interval cannot hold it, and a cap of one would only widen
+		// the unit until the search gives up.
+		opt.maxCount = max(opt.maxCount, 2)
+	}
 	swap := srcMin < 0 && srcMax <= 0
 	if swap {
 		srcMin, srcMax = -srcMax, -srcMin
