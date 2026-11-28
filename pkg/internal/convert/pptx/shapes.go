@@ -343,7 +343,7 @@ func (r *reader) autoShape(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	}
 	s.Line = r.shapeLine(fc, chain, style)
 	turn := s.Rotation
-	r.effects(chain, s)
+	r.effects(fc, chain, s)
 	r.effectList(chain, style, fc, s)
 	fixGradient(s, chain, turn)
 	if el.Local == "sp" {
@@ -434,16 +434,17 @@ func splitText(s *slides.Shape, tx *ooxml.Element) *slides.Shape {
 
 // effects reads the 3-D scene and shape (20.1.4.1.26 scene3d, 20.1.5.12
 // sp3d) of the first shape of chain that sets them: a parallel camera
-// becomes s's scene, which maps the shape and lights it; a perspective
-// camera is reported and the shape prints flat, and so are an extrusion
-// and a bevel.
+// becomes s's scene, which maps the shape and lights it, its extrusion
+// drawn in the extrusion colour ([ooxml.ExtrusionColor]); a perspective
+// camera is reported and the shape prints flat, and so is a bevel. fc
+// resolves the extrusion colour.
 //
 // # Corpus evidence
 //
 //   - libreoffice/pptx: oox/camera-rotation-revolution-nonwps's text box of camera
 //     revolution 90 degrees prints turned a quarter anticlockwise, its
 //     rectangle of 305 degrees turned 55 degrees clockwise.
-func (r *reader) effects(chain []*ooxml.Element, s *slides.Shape) {
+func (r *reader) effects(fc *fillCtx, chain []*ooxml.Element, s *slides.Shape) {
 	for _, el := range chain {
 		sc, ok := ooxml.ParseScene3D(spPr(el))
 		if !ok {
@@ -453,10 +454,17 @@ func (r *reader) effects(chain []*ooxml.Element, s *slides.Shape) {
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D perspective camera is not drawn: the shape prints flat")
 			return
 		}
-		if sc.Bevel || sc.Scene.Depth > 0 {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D extrusion or bevel is not drawn")
+		if sc.Bevel {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel is not drawn")
 		}
 		scene := sc.Scene
+		fill := s.Fill.Color
+		if s.Fill.Kind == slides.FillGradient && s.Fill.Gradient != nil && len(s.Fill.Gradient.Stops) > 0 {
+			fill = s.Fill.Gradient.Stops[0].Color
+		}
+		ext, hasExt := fc.sc.color(sc.Extrusion, fc.ph)
+		side := ooxml.ExtrusionColor(ext, s.Line.Color, fill, hasExt, s.Line.Width > 0 && s.Line.Color.A > 0)
+		scene.Side = typeset.Color{R: side.R, G: side.G, B: side.B, A: side.A}
 		s.Scene = &scene
 		return
 	}

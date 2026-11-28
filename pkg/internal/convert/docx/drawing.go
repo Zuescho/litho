@@ -573,7 +573,7 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 	}
 	sc := d.scene3D(spPr)
 	if sc != nil {
-		n := litShape(st, g, ss, sc, w, h, rot, fh, fv)
+		n := d.solidShape(st, g, ss, sc, spPr, w, h, rot, fh, fv)
 		n.Picture = d.withEffects(n.Picture, fx)
 		setSceneTransform(n.Style, sc, w, h, rot, fh, fv)
 		return n

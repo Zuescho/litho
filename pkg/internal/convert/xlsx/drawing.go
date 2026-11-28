@@ -521,7 +521,7 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		pic = r.colorChange(r.recolor(pic, blip), blip)
 		if pic != nil {
 			l := leaf{x: x, y: y, w: bw, h: bh, rot: ref.Rotation, flipH: ref.FlipH, flipV: ref.FlipV, pic: pic, crop: ref.Crop, fx: r.effectList(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"))}
-			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"))
+			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"), ooxml.ParseShapeStyle(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), r.theme))
 			*out = append(*out, l)
 		}
 	case "sp", "cxnSp":
@@ -540,7 +540,7 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		}
 		l := leaf{x: x, y: y, w: bw, h: bh, geom: g, style: ooxml.ParseShapeStyle(spPr, obj.Child(nsXDR, "style"), r.theme), fx: r.effectList(spPr, obj.Child(nsXDR, "style"))}
 		l.text = r.shapeTextOf(obj.Child(nsXDR, "txBody"), obj.Child(nsXDR, "style"))
-		l.scene = r.scene3D(spPr)
+		l.scene = r.scene3D(spPr, l.style)
 		if xfrm := spPr.Child(ooxml.NSA, "xfrm"); xfrm != nil {
 			l.rot, l.flipH, l.flipV = ooxml.Transform2D(xfrm)
 		}
@@ -687,6 +687,8 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box))...)
 				}
 			}
+			sol := l.solid(box)
+			frags = append(frags, sol.Under...)
 			if m, ok := l.matrix(box); ok && len(content) > 0 {
 				frags = append(frags, &typeset.Group{Transform: m, Content: content})
 			} else {
@@ -695,6 +697,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			if own != nil {
 				frags = append(frags, own)
 			}
+			frags = append(frags, sol.Over...)
 			frags = append(frags, upright...)
 			if l.whole() {
 				drawn, frags = append(drawn, frags...), nil

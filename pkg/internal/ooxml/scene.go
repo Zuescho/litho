@@ -14,6 +14,9 @@ import (
 type Scene3D struct {
 	// Scene is the scene to draw the shape in.
 	Scene shape.Scene
+	// Extrusion is the extrusion colour element (sp3d extrusionClr), nil
+	// when the file gives none: a reader resolves it with its colours.
+	Extrusion *Element
 	// Bevel reports a top or bottom bevel (sp3d bevelT, bevelB), which is
 	// not drawn.
 	Bevel bool
@@ -50,6 +53,7 @@ func ParseScene3D(pr *Element) (Scene3D, bool) {
 		s.Depth = sceneLength(attrOr(sp, "extrusionH"))
 		s.Z = sceneLength(attrOr(sp, "z"))
 		s.Material = attrOr(sp, "prstMaterial")
+		out.Extrusion = sp.Child(NSA, "extrusionClr")
 		out.Bevel = sp.Child(NSA, "bevelT") != nil || sp.Child(NSA, "bevelB") != nil
 	}
 	return out, true
@@ -78,6 +82,26 @@ func sceneLength(v string) float64 {
 	return max(-maxSceneDepth, min(pt, maxSceneDepth))
 }
 
+// ExtrusionColor returns the colour of an extrusion's sides: the
+// extrusion colour when the file gives one, else the shape's line colour
+// when it is stroked, else its fill colour.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: oox/Scene3d_lightRig_default's frame, stroked in
+//     accent2 and filled in pale green with no extrusion colour, prints
+//     its sides in accent2; oox/Scene3d_isometricRightUp's home plate,
+//     not stroked, prints its sides in its fill colour.
+func ExtrusionColor(extrusion, line, fill css.Color, hasExtrusion, stroked bool) css.Color {
+	switch {
+	case hasExtrusion:
+		return extrusion
+	case stroked:
+		return line
+	}
+	return fill
+}
+
 // Lit returns s with each colour of its fill and line passed through
 // shade: the colours a 3-D scene's rig lights the shape's front with
 // ([shape.Scene.Shade]). A picture fill keeps its colours.
@@ -104,4 +128,26 @@ func (s ShapeStyle) Lit(shade func(typeset.Color) typeset.Color) ShapeStyle {
 	s.Fill, s.PatternBg, s.Line = css3(s.Fill), css3(s.PatternBg), css3(s.Line)
 	s.Gradient, s.LineGradient = grad(s.Gradient), grad(s.LineGradient)
 	return s
+}
+
+// SideColor returns the colour of the sides of a shape of style s
+// extruded with the extrusion colour element ext, nil for none
+// ([ExtrusionColor]), its scheme colours resolved through theme; false
+// when none paints.
+func (s ShapeStyle) SideColor(ext *Element, theme *Theme) (typeset.Color, bool) {
+	e, hasExt := DrawingColor(ext, themeResolver(theme, nil))
+	var line, fill css.Color
+	stroked := s.Line != nil && s.LineWidth > 0
+	if stroked {
+		line = *s.Line
+	}
+	switch {
+	case s.Fill != nil:
+		fill = *s.Fill
+	case s.Gradient != nil && len(s.Gradient.Stops) > 0:
+		c := s.Gradient.Stops[0].Color
+		fill = css.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	}
+	c := ExtrusionColor(e, line, fill, hasExt, stroked)
+	return typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}, c.A > 0
 }

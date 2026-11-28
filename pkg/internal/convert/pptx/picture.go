@@ -80,7 +80,7 @@ func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	style := styleRefs(chain)
 	s.Line = r.shapeLine(fc, chain, style)
 	s.Geometry = r.geometryOf(chain)
-	r.effects(chain, s)
+	r.effects(fc, chain, s)
 	r.effectList(chain, style, fc, s)
 	if pic == nil {
 		// A picture that does not load leaves the shape: its fill, its

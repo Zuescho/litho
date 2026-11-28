@@ -4,7 +4,6 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
-	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -41,6 +40,9 @@ type Scene struct {
 	// Material names the surface material (sp3d prstMaterial, 20.1.10.50
 	// ST_PresetMaterialType), "" for warmMatte.
 	Material string
+	// Side is the colour of the extrusion's walls (sp3d extrusionClr, or
+	// what stands for it), which the reader resolves.
+	Side typeset.Color
 }
 
 // camera is a preset camera: the rotation it turns a shape by, in
@@ -155,17 +157,6 @@ func (s *Scene) Parallel() bool {
 	}
 	c, ok := cameras[s.Camera]
 	return ok && !c.perspective
-}
-
-// Flat reports whether s draws its shape as it is: a front camera that
-// does not tilt the shape, with no depth. Its camera may still turn the
-// shape in its plane, and its light rig light it.
-func (s *Scene) Flat() bool {
-	if !s.Parallel() || numeric.Positive(s.Depth) {
-		return false
-	}
-	v := s.view()
-	return v.m[2][2] == 1 && v.k == [2]float64{}
 }
 
 // mat3 is a 3-by-3 matrix, rows first.

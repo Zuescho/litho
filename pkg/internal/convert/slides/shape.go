@@ -3,6 +3,7 @@ package slides
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -240,7 +241,8 @@ func (b *builder) link(s *Shape, m typeset.Matrix, box typeset.Rect, parent *typ
 // geometry returns the fragments of the geometry shape s: its paths
 // filled and stroked, then its text, turned about its box's centre. A
 // shape with a 3-D scene is drawn through its camera, its front lit by
-// the scene's rig.
+// the scene's rig, the walls of its extrusion behind it; under a
+// wireframe material only the edges of its faces are stroked.
 func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructElem) []typeset.Fragment {
 	box := s.Box
 	var txt *textResult
@@ -253,7 +255,11 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	}
 	sm := shapeMatrix(s, box)
 	paths := shape.Paths(s.Geometry, box)
+	sol := b.charged(solid(s, paths, box))
 	front := lit(s, box)
+	if s.Scene.Wireframe() {
+		paths = nil
+	}
 	frags, paths, inner := b.effects(front, paths, box, m, txt)
 	b.hatchTurn = s.Rotation
 	if len(inner) > 0 {
@@ -281,15 +287,23 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	}
 	b.hatchTurn = 0
 	out := group(sm, frags)
+	if len(sol.Under) > 0 {
+		out = slices.Concat(sol.Under, out)
+	}
+	out = append(out, b.stroke(&s.Line, sol.Edges)...)
 	if txt != nil {
 		tm := textMatrix(s, box, txt.block)
+		ts := b.charged(b.textSolid(s, txt, box))
+		out = append(out, ts.Under...)
 		out = append(out, group(tm, txt.frags)...)
+		out = append(out, ts.Over...)
 		for _, l := range txt.links {
 			l.Rect = transformRect(then(tm, m), l.Rect)
 			b.links = append(b.links, l)
 		}
 		parent.Kids = append(parent.Kids, txt.structure...)
 	}
+	out = append(out, sol.Over...)
 	b.link(s, then(sm, m), box, parent)
 	return out
 }

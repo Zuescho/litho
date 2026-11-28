@@ -244,32 +244,40 @@ func (r *reader) textBody(c *shapeCtx, sc []*ooxml.Element, p placeholder, ref *
 		body.WarpFit = ooxml.OnOff(v, false)
 	}
 	body.Paragraphs = r.paragraphs(tb, ts)
-	body.Scene = r.textScene(bodies)
+	r.textScene(body, bodies, c.sc)
 	return body
 }
 
-// textScene returns the 3-D scene of the first text body properties of
-// bodies that give one (21.1.2.1.1 bodyPr scene3d and sp3d), nil for none:
-// a parallel camera turns the text; a perspective camera, an extrusion
-// and a bevel of the text are reported, and the text prints flat or
-// unextruded.
-func (r *reader) textScene(bodies chain) *shape.Scene {
+// textScene sets body's 3-D scene from the first text body properties of
+// bodies that give one (21.1.2.1.1 bodyPr scene3d and sp3d): a parallel
+// camera turns the text and its depth extrudes the glyphs, their walls in
+// the extrusion colour, else the colour of the body's first run, resolved
+// in sc; a perspective camera and a bevel are reported, and the text
+// prints flat or unbevelled.
+func (r *reader) textScene(body *slides.TextBody, bodies chain, sc scope) {
 	for _, pr := range bodies {
-		sc, ok := ooxml.ParseScene3D(pr)
+		s3, ok := ooxml.ParseScene3D(pr)
 		if !ok {
 			continue
 		}
-		if !sc.Scene.Parallel() {
+		if !s3.Scene.Parallel() {
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D perspective camera is not drawn: the text prints flat")
-			return nil
+			return
 		}
-		if sc.Scene.Depth > 0 || sc.Bevel {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D extrusion or bevel is not drawn")
+		if s3.Bevel {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D bevel is not drawn")
 		}
-		scene := sc.Scene
-		return &scene
+		scene := s3.Scene
+		body.Scene = &scene
+		side, ok := sc.color(s3.Extrusion, nil)
+		for _, p := range body.Paragraphs {
+			if !ok && len(p.Runs) > 0 {
+				side, ok = p.Runs[0].Style.Color, true
+			}
+		}
+		scene.Side = typeset.Color{R: side.R, G: side.G, B: side.B, A: side.A}
+		return
 	}
-	return nil
 }
 
 // warpSetsOneLine reports whether the text warp w (ECMA-376 Part 1,

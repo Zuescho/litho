@@ -17,8 +17,8 @@
 // plain fill and line values: solid, gradient, picture and pattern fills,
 // dashes in line widths ([PresetDash]) and arrowheads at a line's ends.
 // A [Scene] draws a shape in a DrawingML 3-D scene of a parallel camera:
-// the affine map of its plane and the colours its light rig lights it
-// with.
+// the affine map of its plane, the colours its light rig lights it with,
+// and the walls of its extrusion ([Scene.Solid]).
 // The presentation, text and spreadsheet converters share it for every
 // shape they draw.
 //

@@ -7,6 +7,78 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
+// emu returns a length in EMU in points.
+func emu(v float64) float64 { return v / 12700 }
+
+// opsBox returns the bounding box of the points of ops.
+func opsBox(ops []typeset.PathOp, b [4]float64) [4]float64 {
+	for _, op := range ops {
+		if op.Kind == typeset.ClosePath {
+			continue
+		}
+		p := op.P[0]
+		b = [4]float64{min(b[0], p.X), max(b[1], p.X), min(b[2], p.Y), max(b[3], p.Y)}
+	}
+	return b
+}
+
+// solidBox returns the bounding box of the front of box mapped by m and
+// of every face of sol.
+func solidBox(box typeset.Rect, m typeset.Matrix, sol Solid) [4]float64 {
+	b := [4]float64{math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)}
+	for _, p := range [4][2]float64{{box.X, box.Y}, {box.X + box.Width, box.Y}, {box.X, box.Y + box.Height}, {box.X + box.Width, box.Y + box.Height}} {
+		x, y := m.A*p[0]+m.C*p[1]+m.E, m.B*p[0]+m.D*p[1]+m.F
+		b = [4]float64{min(b[0], x), max(b[1], x), min(b[2], y), max(b[3], y)}
+	}
+	for _, f := range append(sol.Under, sol.Over...) {
+		b = opsBox(f.(*typeset.Path).Ops, b)
+	}
+	return b
+}
+
+// TestScene_PlacesAsPowerPointPrints checks where a parallel camera puts
+// a shape and its extrusion against the bounds of PowerPoint's bitmap of
+// it, which reach a pixel at 100 pixels an inch (0.72 point) past the
+// shape on each side.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: oox/Scene3d_lightRig_default prints its frame
+//     extruded 72 points under isometricOffAxis1Right over x 13.68 to
+//     199.08 and y 59.76 to 373.32.
+//   - libreoffice/pptx: oox/Scene3d_lightRig_modernCamera prints its arrow
+//     extruded 36 points under orthographicFront turned by longitude 300
+//     over x 95.76 to 383.4, y 23.03 to 111.25 with its 1-point line.
+//   - libreoffice/pptx: oox/Scene3d_material_wireframe prints the back of
+//     its rectangle extruded 144 points under obliqueTopLeft 30.5 points
+//     up and left of its front.
+func TestScene_PlacesAsPowerPointPrints(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		scene Scene
+		box   typeset.Rect
+		want  [4]float64
+	}{
+		{"isometricOffAxis1Right", Scene{Camera: "isometricOffAxis1Right", Depth: 72}, typeset.Rect{X: emu(473048), Y: emu(1079725), Width: emu(2160000), Height: emu(3600000)}, [4]float64{13.68, 199.08, 59.76, 373.32}},
+		{"orthographicFront turned by longitude 300", Scene{Camera: "orthographicFront", HasRot: true, Lon: 300, Depth: 36}, typeset.Rect{X: 0, Y: emu(315305), Width: emu(6480000), Height: emu(1080000)}, [4]float64{95.76, 383.4, 23.03 + 1, 111.25 - 1}},
+		{"obliqueTopLeft", Scene{Camera: "obliqueTopLeft", Depth: 144}, typeset.Rect{X: emu(2382683), Y: emu(1439725), Width: emu(4320000), Height: emu(2880000)}, [4]float64{emu(2382683) - 30.5, emu(2382683 + 4320000), emu(1439725) - 30.5, emu(1439725 + 2880000)}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			paths := Paths(nil, tc.box)
+			sol := tc.scene.Solid(paths, tc.box, 0, false, false, typeset.Color{A: 1})
+			got := solidBox(tc.box, tc.scene.Map(tc.box, 0, false, false), sol)
+			for i := range got {
+				if math.Abs(got[i]-tc.want[i]) > 1.5 {
+					t.Errorf("bounds %v, want %v within 1.5 points", got, tc.want)
+					break
+				}
+			}
+		})
+	}
+}
+
 // TestScene_MapTurnsAsPowerPoint checks the senses and the order of a
 // camera's turns and of the shape's own: a revolution turns the shape
 // anticlockwise, and under an oblique camera the shape's turn applies
@@ -89,6 +161,51 @@ func TestScene_LightsAsPowerPointPrints(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestScene_SolidHidesAndOrders checks that an extrusion keeps the walls
+// that face the viewer, and that a shape turned away draws its walls and
+// back over its front.
+func TestScene_SolidHidesAndOrders(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 10, Y: 10, Width: 100, Height: 50}
+	paths := Paths(nil, box)
+	side := typeset.Color{R: 1, A: 1}
+	iso := Scene{Camera: "isometricOffAxis1Right", Depth: 20, Side: side}
+	sol := iso.Solid(paths, box, 0, false, false, side)
+	if len(sol.Under) != 2 || len(sol.Over) != 0 || sol.FrontAway {
+		t.Errorf("isometricOffAxis1Right: %d walls under, %d over, away %v; want the left and top walls under", len(sol.Under), len(sol.Over), sol.FrontAway)
+	}
+	back := Scene{Camera: "orthographicFront", HasRot: true, Lon: 225, Depth: 20, Side: side}
+	sol = back.Solid(paths, box, 0, false, false, side)
+	if !sol.FrontAway || len(sol.Under) != 0 || len(sol.Over) != 2 {
+		t.Errorf("longitude 225: %d under, %d over, away %v; want one wall and the back over the front", len(sol.Under), len(sol.Over), sol.FrontAway)
+	}
+	wire := Scene{Camera: "obliqueTopLeft", Depth: 20, Material: "legacyWireframe"}
+	if sol := wire.Solid(paths, box, 0, false, false, side); len(sol.Under) != 0 || len(sol.Edges) == 0 {
+		t.Errorf("wireframe: %d faces, %d edge ops; want edges alone", len(sol.Under), len(sol.Edges))
+	}
+	if sol := (&Scene{Camera: "perspectiveFront", Depth: 20}).Solid(paths, box, 0, false, false, side); len(sol.Under)+len(sol.Over) != 0 {
+		t.Error("a perspective camera extrudes")
+	}
+}
+
+// TestScene_SolidBoundsItsEdges checks that an outline of more edges than
+// [MaxSolidEdges] builds at most that many walls.
+func TestScene_SolidBoundsItsEdges(t *testing.T) {
+	t.Parallel()
+	const n = 3 * MaxSolidEdges
+	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 50, Y: 0}}}}
+	for i := 1; i < n; i++ {
+		a := 2 * math.Pi * float64(i) / n
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50 + 50*math.Cos(a), Y: 50 + 50*math.Sin(a)}}})
+	}
+	ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+	box := typeset.Rect{Width: 100, Height: 100}
+	sol := (&Scene{Camera: "obliqueTopLeft", Depth: 10, Side: typeset.Color{A: 1}}).Solid([]Path{{Ops: ops, Fill: true}}, box, 0, false, false, typeset.Color{A: 1})
+	if len(sol.Under) > MaxSolidEdges || len(sol.Under) == 0 {
+		t.Errorf("%d walls, want between 1 and %d", len(sol.Under), MaxSolidEdges)
 	}
 }
 

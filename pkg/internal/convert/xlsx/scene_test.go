@@ -9,8 +9,8 @@ import (
 
 // TestRead_SceneTurnsShapeAndText checks that a shape in a 3-D scene of a
 // parallel camera (ECMA-376 Part 1, 20.1.4.1.26 scene3d) is drawn whole
-// through the camera's map, and that the scene of a text body turns its
-// text alone.
+// through the camera's map, the walls of its extrusion under it, and that
+// the scene of a text body turns its text alone.
 //
 // # Corpus evidence
 //
@@ -54,8 +54,8 @@ func TestRead_SceneTurnsShapeAndText(t *testing.T) {
 			turned = f
 		}
 	}
-	if walls != 0 || turned == nil || turned.Transform.B == 0 {
-		t.Errorf("fragments %+v: want the front turned", frags)
+	if walls != 2 || turned == nil || turned.Transform.B == 0 {
+		t.Errorf("fragments %+v: want two walls, then the front turned", frags)
 	}
 	frags = ds[1].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
 	var fill *typeset.Path

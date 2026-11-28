@@ -105,8 +105,9 @@ type builder struct {
 	effectPixels effect.Page
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
-	// warped is what the warped text of the slide being built holds,
-	// charged to the budget until its page is handed over.
+	// warped is what the warped text and the extruded walls of the slide
+	// being built hold, charged to the budget until its page is handed
+	// over.
 	warped int64
 }
 

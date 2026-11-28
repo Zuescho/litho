@@ -465,8 +465,10 @@ func TestShapes_Jumps(t *testing.T) {
 }
 
 // TestShapes_Scene3D checks that a parallel camera becomes the shape's
-// scene, the shape keeping its own turn for the camera to compose; a
-// perspective camera leaves the shape flat with a warning.
+// scene, the shape keeping its own turn for the camera to compose, and
+// that its extrusion's walls take the extrusion colour, else the line's,
+// else the fill's; a perspective camera leaves the shape flat with a
+// warning.
 func TestShapes_Scene3D(t *testing.T) {
 	t.Parallel()
 	scene := func(prst, rot string) string {
@@ -476,11 +478,12 @@ func TestShapes_Scene3D(t *testing.T) {
 	line := `<a:ln w="12700"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln>`
 	for _, tc := range []struct {
 		name, spPr, camera string
+		side               uint32
 	}{
-		{"a front camera's revolution", fill + scene("orthographicFront", `<a:rot lat="0" lon="0" rev="5400000"/>`), "orthographicFront"},
-		{"an isometric camera", fill + line + scene("isometricRightUp", "") + `<a:sp3d extrusionH="12700"/>`, "isometricRightUp"},
-		{"an oblique camera", fill + line + scene("obliqueTopLeft", "") + `<a:sp3d extrusionH="12700"><a:extrusionClr><a:srgbClr val="FF0000"/></a:extrusionClr></a:sp3d>`, "obliqueTopLeft"},
-		{"a perspective camera prints flat", fill + scene("perspectiveFront", ""), ""},
+		{"a front camera's revolution", fill + scene("orthographicFront", `<a:rot lat="0" lon="0" rev="5400000"/>`), "orthographicFront", 0x00FF00},
+		{"an isometric camera, sides in the line's colour", fill + line + scene("isometricRightUp", "") + `<a:sp3d extrusionH="12700"/>`, "isometricRightUp", 0x0000FF},
+		{"an extrusion colour", fill + line + scene("obliqueTopLeft", "") + `<a:sp3d extrusionH="12700"><a:extrusionClr><a:srgbClr val="FF0000"/></a:extrusionClr></a:sp3d>`, "obliqueTopLeft", 0xFF0000},
+		{"a perspective camera prints flat", fill + scene("perspectiveFront", ""), "", 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -497,6 +500,9 @@ func TestShapes_Scene3D(t *testing.T) {
 			}
 			if s.Scene == nil || s.Scene.Camera != tc.camera || s.Scene.Rig != "harsh" {
 				t.Fatalf("scene %+v, want camera %s under harsh", s.Scene, tc.camera)
+			}
+			if side := s.Scene.Side; !sameColor(css.Color{R: side.R, G: side.G, B: side.B, A: side.A}, rgb(tc.side)) {
+				t.Errorf("side colour %+v, want %06X", side, tc.side)
 			}
 		})
 	}
