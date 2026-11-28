@@ -35,8 +35,10 @@ func (r *reader) scene3D(spPr, styleEl *ooxml.Element, style ooxml.ShapeStyle) *
 }
 
 // textScene3D returns the 3-D scene a shape's text body properties give
-// its text (bodyPr scene3d and sp3d), nil for none: its camera turns the
-// text, which is not extruded.
+// its text (bodyPr scene3d and sp3d), nil for none: its camera turns or
+// projects the text, and its depth extrudes the glyphs, their walls in
+// the extrusion colour, else in the colour of the text's first run
+// ([textWalls]). A bevel on text is reported and not drawn.
 func (r *reader) textScene3D(body *ooxml.Element) *shape.Scene {
 	sc, ok := ooxml.ParseScene3D(body)
 	if !ok {
@@ -46,11 +48,14 @@ func (r *reader) textScene3D(body *ooxml.Element) *shape.Scene {
 		r.warn(warn.ContentUnsupported, warn.Approximated, "a text's unknown 3-D camera is not drawn: the text prints flat")
 		return nil
 	}
-	if sc.Scene.Depth > 0 || sc.Scene.Top != nil || sc.BottomBevel {
-		r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D extrusion or bevel is not drawn")
+	if sc.Scene.Top != nil || sc.BottomBevel {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D bevel is not drawn")
 	}
 	scene := sc.Scene
 	scene.Top = nil
+	if c, ok := (ooxml.ShapeStyle{}).SideColor(sc.Extrusion, r.theme); ok {
+		scene.Side = c
+	}
 	return &scene
 }
 
@@ -90,6 +95,68 @@ func onFront(sc *shape.Scene, content []typeset.Fragment, box typeset.Rect, rot 
 		late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("a 3-D projection writes more than %d path operations; the rest is left out", shape.MaxProjectedOps))
 	}
 	return out
+}
+
+// maxSolidGlyphs caps the glyphs of a text body whose outlines are
+// extruded. Anti-DoS guard, not spec-mandated: a drawing's WordArt of a
+// few hundred characters stays far under it, and the walls of the glyphs
+// past it are left out, the text itself drawn.
+const maxSolidGlyphs = 2000
+
+// textWalls returns the extrusion of the glyphs of txt, a text drawn in
+// box and turned by rot degrees, by its 3-D scene sc: the walls of each
+// glyph's outline, read with ol, lit by the scene's rig, in the scene's
+// Side colour, else the colour of the text's first run; the glyphs
+// themselves stay text ([onFront]). The zero Solid without a depth. Past
+// [maxSolidGlyphs] glyphs the rest have no walls, with a warning added to
+// late.
+//
+// The walls are the ones a slide's extruded text body draws
+// (slides.builder.textSolid), the body's scene being the same element
+// (ECMA-376 Part 1, 21.1.2.1.1 bodyPr scene3d and sp3d).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: v2FxTestFiles/presentation/Text_withExtrusion_100chars
+//     prints its glyphs' walls under them in PowerPoint; no Excel print
+//     of the corpora extrudes a drawing's text.
+func textWalls(sc *shape.Scene, txt []typeset.Fragment, box typeset.Rect, rot float64, ol *text.Outlines, late *lateWarnings) shape.Solid {
+	if sc == nil || sc.Depth <= 0 {
+		return shape.Solid{}
+	}
+	ops, all := ol.Fragments(nil, txt, maxSolidGlyphs)
+	if !all {
+		late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("the 3-D extrusion of more than %d glyphs of a text is not drawn", maxSolidGlyphs))
+	}
+	if len(ops) == 0 {
+		return shape.Solid{}
+	}
+	walled := *sc
+	if !(walled.Side.A > 0) {
+		walled.Side = firstRunColor(txt)
+	}
+	if !(walled.Side.A > 0) {
+		return shape.Solid{}
+	}
+	return walled.Solid([]shape.Path{{Ops: ops, Fill: true}}, box, rot, false, false, walled.Side)
+}
+
+// firstRunColor returns the colour of the first text run of frags that
+// paints one, the zero colour for none.
+func firstRunColor(frags []typeset.Fragment) typeset.Color {
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Text:
+			if v.Color.A > 0 {
+				return v.Color
+			}
+		case *typeset.Group:
+			if c := firstRunColor(v.Content); c.A > 0 {
+				return c
+			}
+		}
+	}
+	return typeset.Color{}
 }
 
 // splitLines returns frags, a shape's painted outline, cut before its

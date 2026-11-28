@@ -39,3 +39,22 @@ func TestOutlines_DrawsARunsGlyphsAtTheirPositions(t *testing.T) {
 		t.Error("a glyph out of range or of a face that does not parse drew an outline")
 	}
 }
+
+func TestOutlines_FragmentsMapsGroupsAndStopsAtItsLimit(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	lines, _ := layout(t, f, "AB", style(), 1000, Preserve)
+	run := lines[0].Runs[0]
+	var o Outlines
+	plain := o.Run(nil, run)
+	moved := []typeset.Fragment{&typeset.Group{Transform: typeset.Matrix{A: 1, D: 1, E: 100}, Content: []typeset.Fragment{run}}}
+	got, all := o.Fragments(nil, moved, 2)
+	if !all || len(got) != len(plain) {
+		t.Fatalf("%d ops, all %v: want the run's %d", len(got), all, len(plain))
+	}
+	if d := got[0].P[0].X - plain[0].P[0].X; math.Abs(d-100) > 1e-9 {
+		t.Errorf("first point moved by %v, want the group's 100", d)
+	}
+	if got, all := o.Fragments(nil, moved, 1); all || len(got) != 0 {
+		t.Errorf("%d ops, all %v past a limit of one glyph: want none and false", len(got), all)
+	}
+}

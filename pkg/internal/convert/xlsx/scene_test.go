@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestRead_SceneTurnsShapeAndText checks that a shape in a 3-D scene of a
@@ -177,5 +178,51 @@ func TestRead_BevelPaintsBetweenFillAndLine(t *testing.T) {
 	walk(frags)
 	if len(order) != 3 || order[0] != "fill" || order[1] != "bands" || order[2] != "line" {
 		t.Errorf("paint order %v, want the fill, the bands, then the line", order)
+	}
+}
+
+// TestRead_TextSceneExtrudesGlyphs checks that the depth of a text body's
+// scene extrudes its glyphs: walls in the extrusion colour under the text,
+// which stays text.
+func TestRead_TextSceneExtrudesGlyphs(t *testing.T) {
+	t.Parallel()
+	files := workbookFiles([]testSheet{{
+		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+	}},
+		minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+			`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+			`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+			`<xdr:txBody><a:bodyPr><a:scene3d><a:camera prst="isometricOffAxis1Right"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d extrusionH="127000"><a:extrusionClr><a:srgbClr val="FF0000"/></a:extrusionClr></a:sp3d></a:bodyPr>` +
+			`<a:p><a:r><a:rPr sz="4000"/><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+	doc, warnings := readBytes(t, zipFiles(t, files))
+	for _, w := range warnings {
+		if w.Code == warn.ContentUnsupported {
+			t.Errorf("warning %q: the extrusion is drawn", w.Message)
+		}
+	}
+	frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+	walls, text := 0, false
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Text:
+				text = true
+			case *typeset.Path:
+				if v.Fill != nil && v.Fill.Color.R > 0.3 && v.Fill.Color.G < 0.1 {
+					if text {
+						t.Error("a wall paints over the text")
+					}
+					walls++
+				}
+			}
+		}
+	}
+	walk(frags)
+	if walls == 0 || !text {
+		t.Errorf("%d walls, text %v: want red walls under the text", walls, text)
 	}
 }

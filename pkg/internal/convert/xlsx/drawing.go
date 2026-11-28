@@ -687,7 +687,10 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 					upright = l.text.draw(ctx, fonts, outer)
 				case l.text != nil && l.text.scene != nil:
 					if txt := l.text.draw(ctx, fonts, shape.TextRect(l.geom, box)); len(txt) > 0 {
-						own = onFront(l.text.scene, txt, box, l.rot, false, false, l.text.scene.Map(box, l.rot, false, false), &outlines, late)
+						walls := textWalls(l.text.scene, txt, box, l.rot, &outlines, late)
+						own = append(own, walls.Under...)
+						own = append(own, onFront(l.text.scene, txt, box, l.rot, false, false, l.text.scene.Map(box, l.rot, false, false), &outlines, late)...)
+						own = append(own, walls.Over...)
 					}
 				case l.text != nil:
 					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box))...)

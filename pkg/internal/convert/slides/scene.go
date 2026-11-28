@@ -236,33 +236,10 @@ func (b *builder) textSolid(s *Shape, txt *textResult, box typeset.Rect) shape.S
 	if body == nil || body.Scene == nil || body.Scene.Depth <= 0 || body.Scene.Side.A <= 0 || txt == nil {
 		return shape.Solid{}
 	}
-	var ops []typeset.PathOp
-	glyphs := 0
-	var walk func(frags []typeset.Fragment, m typeset.Matrix)
-	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
-		for _, f := range frags {
-			switch f := f.(type) {
-			case *typeset.Group:
-				t := f.Transform
-				if t == (typeset.Matrix{}) {
-					t = typeset.Identity
-				}
-				walk(f.Content, then(t, m))
-			case *typeset.Text:
-				if glyphs += len(f.Glyphs); glyphs > maxSolidGlyphs {
-					b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the 3-D extrusion of more than %d glyphs of a text is not drawn", maxSolidGlyphs))
-					return
-				}
-				for _, op := range b.outlines.Run(nil, f) {
-					for i := range op.P {
-						op.P[i].X, op.P[i].Y = apply(m, op.P[i].X, op.P[i].Y)
-					}
-					ops = append(ops, op)
-				}
-			}
-		}
+	ops, all := b.outlines.Fragments(nil, txt.frags, maxSolidGlyphs)
+	if !all {
+		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the 3-D extrusion of more than %d glyphs of a text is not drawn", maxSolidGlyphs))
 	}
-	walk(txt.frags, typeset.Identity)
 	if len(ops) == 0 {
 		return shape.Solid{}
 	}
