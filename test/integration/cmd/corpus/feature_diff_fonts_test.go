@@ -45,7 +45,7 @@ func TestFaceCovered(t *testing.T) {
 		"Times-Roman":              true,
 		"SymbolMT":                 true,
 		"Wingdings-Regular":        true,
-		"Webdings":                 true,
+		"Webdings":                 false,
 		"LiberationSans-Bold":      true,
 		"DejaVuSansMono":           true,
 		"Carlito-Italic":           true,
@@ -61,6 +61,25 @@ func TestFaceCovered(t *testing.T) {
 		if got := faceCovered(name, nil, fixture); got != want {
 			t.Errorf("faceCovered(%q) = %v, want %v", name, got, want)
 		}
+	}
+	// With the core fonts, as the formats Microsoft Office judges convert,
+	// Webdings and Courier New are drawn from their own faces, the styles
+	// they hold alone.
+	core := testFixtureFaces()
+	core.byFamily["webdings"] = map[string]coverage{"": {{' ', 0xFF}, {0xF020, 0xF0FF}}}
+	core.byFamily["couriernew"] = map[string]coverage{"": {{' ', '~'}}, "bold": {{' ', '~'}}}
+	for name, want := range map[string]bool{
+		"Webdings":            true,
+		"CourierNewPSMT":      true,
+		"CourierNewPS-BoldMT": true,
+		"Wingdings-Regular":   true,
+	} {
+		if got := faceCovered(name, nil, core); got != want {
+			t.Errorf("with the core fonts, faceCovered(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if !faceCovered("Webdings", []rune{0xF045}, core) || faceCovered("Webdings", []rune{0xF045}, fixture) {
+		t.Error("a Webdings code is drawn from Webdings alone")
 	}
 	for _, tc := range []struct {
 		name  string

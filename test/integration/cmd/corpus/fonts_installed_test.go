@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/test/integration/fixture"
 )
 
 func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
@@ -37,16 +39,36 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 		t.Errorf("missing directory: %v", err)
 	}
 
-	got, err := withInstalledFonts([]string{"image"}, []string{"a", "b"})
+	got, err := sourceFontDirs([]string{"image"}, fixture.FormatODT, []string{"a", "b"})
 	want := []string{"image", filepath.Join(fixtureFontsRoot(), "a"), filepath.Join(fixtureFontsRoot(), "b")}
 	if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("withInstalledFonts = %v, %v; want %v", got, err, want)
+		t.Errorf("sourceFontDirs = %v, %v; want %v", got, err, want)
 	}
-	if got, err := withInstalledFonts(nil, []string{"a"}); got != nil || err != nil {
+	if got, err := sourceFontDirs(nil, fixture.FormatDOCX, []string{"a"}); got != nil || err != nil {
 		t.Errorf("system fonts: %v, %v; want nil", got, err)
 	}
-	if _, err := withInstalledFonts([]string{"image"}, []string{"missing"}); !errors.Is(err, errFontsMissing) {
+	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatODT, []string{"missing"}); !errors.Is(err, errFontsMissing) {
 		t.Errorf("missing directory: %v", err)
+	}
+
+	// The formats Microsoft Office judges take the core fonts before their
+	// own; the others never do.
+	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatXLSX, nil); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "--corpus=fonts/"+coreFontsDir) {
+		t.Errorf("no core fonts: %v, want the command that fetches them", err)
+	}
+	writeFiles(t, fonts, map[string]string{coreFontsDir + "/cour.ttf": "courier"})
+	core := filepath.Join(fixtureFontsRoot(), coreFontsDir)
+	for _, format := range []fixture.Format{fixture.FormatDOCX, fixture.FormatXLSX, fixture.FormatPPTX} {
+		got, err := sourceFontDirs([]string{"image"}, format, []string{"a"})
+		want := []string{"image", core, filepath.Join(fixtureFontsRoot(), "a")}
+		if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
+			t.Errorf("%s: %v, %v; want %v", format, got, err, want)
+		}
+	}
+	for _, format := range []fixture.Format{fixture.FormatODT, fixture.FormatODS, fixture.FormatODP, fixture.FormatCSV, fixture.FormatHTML, fixture.FormatMarkdown, ""} {
+		if got, err := sourceFontDirs([]string{"image"}, format, nil); err != nil || strings.Join(got, ",") != "image" {
+			t.Errorf("%q: %v, %v; want the image's fonts alone", format, got, err)
+		}
 	}
 }
 

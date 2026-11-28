@@ -192,7 +192,11 @@ func (f *robustnessFeature) Run(ctx context.Context, srcPath, fixtureID string) 
 	// A source whose options do not load names no installed fonts: the
 	// conversion reports why it does not load.
 	if ref, err := fixture.LoadReference(srcPath); err == nil {
-		if fonts, err = withInstalledFonts(fonts, ref.InstalledFonts); err != nil {
+		var format fixture.Format
+		if office, err := fixture.LoadOffice(srcPath); err == nil {
+			format = office.Format
+		}
+		if fonts, err = sourceFontDirs(fonts, format, ref.InstalledFonts); err != nil {
 			return nil, err
 		}
 	}

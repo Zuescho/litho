@@ -366,10 +366,16 @@ func (f *diffFeature) LoadGoldens(dir string) error {
 	if err != nil {
 		return err
 	}
-	var fixture *fixtureFaces
+	var faces *fixtureFaces
 	var qpdf string
 	if checkFonts {
-		if fixture, err = indexFixtureFaces(context.Background(), fonts); err != nil {
+		// A Microsoft corpus's sources are of the formats converted with the
+		// core fonts too ([sourceFontDirs]).
+		withCore, err := sourceFontDirs(fonts, fixture.FormatDOCX, nil)
+		if err != nil {
+			return err
+		}
+		if faces, err = indexFixtureFaces(context.Background(), withCore); err != nil {
 			return fmt.Errorf("index the fixture fonts: %w", err)
 		}
 		if qpdf, err = exec.LookPath("qpdf"); err != nil {
@@ -395,7 +401,7 @@ func (f *diffFeature) LoadGoldens(dir string) error {
 			f.referenceForm(g, ref)
 		}
 		if checkFonts {
-			missing, err := referenceMissingFaces(context.Background(), qpdf, ref, fixture)
+			missing, err := referenceMissingFaces(context.Background(), qpdf, ref, faces)
 			if err != nil {
 				fmt.Fprintf(os.Stderr, "diff: reading the fonts of reference %s: %v; scored as it is\n", id, err)
 			} else {

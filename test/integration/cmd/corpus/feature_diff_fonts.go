@@ -111,7 +111,10 @@ type standIn struct {
 // Sans, Serif and Mono for Arial, Times New Roman and Courier New, and for
 // Helvetica, Times and Courier, the standard 14 fonts whose metrics those
 // three share. These are the substitutions of the Gotenberg image's
-// fontconfig (conf.d/30-metric-aliases.conf).
+// fontconfig (conf.d/30-metric-aliases.conf). A family the fixture fonts
+// hold takes none: the formats Microsoft Office judges are converted with
+// Courier New itself ([coreFontsDir]), the others with Liberation Mono for
+// it, as their references draw it.
 var standIns = map[string]standIn{
 	"calibri":       {"carlito", fourStyles},
 	"cambria":       {"caladea", fourStyles},
@@ -125,10 +128,13 @@ var standIns = map[string]standIn{
 
 // symbolFaces are the symbol fonts the converters recode into OpenSymbol,
 // as LibreOffice does (the families pkg/internal/symbolfont's tables name):
-// a glyph of theirs is drawn from OpenSymbol, a fixture font.
+// a glyph of theirs is drawn from OpenSymbol, a fixture font. Webdings is
+// not one: OpenSymbol holds none of the codes LibreOffice recodes it into,
+// and the formats Microsoft Office judges draw it from its own face
+// ([coreFontsDir]).
 var symbolFaces = []string{
 	"dingbats", "itczapfdingbats", "monotypesorts", "mtextra", "standardsymbols", "standardsymbolsl",
-	"starbats", "starmath", "symbol", "webdings", "wingdings", "wingdings2", "wingdings3", "zapfdingbats",
+	"starbats", "starmath", "symbol", "wingdings", "wingdings2", "wingdings3", "zapfdingbats",
 }
 
 // embeddedSourceFont is the prefix Word gives a font the document embeds in

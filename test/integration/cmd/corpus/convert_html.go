@@ -121,8 +121,8 @@ func conversion(src []byte, s htmlSettings) (*pdf.Conversion, error) {
 // sourceSettings reads a converter corpus source, a source directory or an
 // Office document, and returns its document's bytes with the settings the
 // diff and targets cells convert it at: the options its options.json names,
-// and the font directories fonts, followed by the fixture font directories
-// its installedFonts names when fonts is not nil (see [withInstalledFonts]).
+// and the font directories fonts, followed by those its format and its
+// installedFonts add when fonts is not nil (see [sourceFontDirs]).
 // office reads it as an Office source.
 func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSettings, error) {
 	if office {
@@ -134,7 +134,7 @@ func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSe
 		if err != nil {
 			return nil, htmlSettings{}, fmt.Errorf("read: %w", err)
 		}
-		if fonts, err = withInstalledFonts(fonts, source.Options.InstalledFonts); err != nil {
+		if fonts, err = sourceFontDirs(fonts, source.Format, source.Options.InstalledFonts); err != nil {
 			return nil, htmlSettings{}, err
 		}
 		return src, htmlSettings{FontDirs: fonts, Format: source.Format, Office: source, ExpectedText: source.ExpectedText}, nil
@@ -151,7 +151,7 @@ func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSe
 	if err != nil {
 		return nil, htmlSettings{}, fmt.Errorf("read: %w", err)
 	}
-	if fonts, err = withInstalledFonts(fonts, source.Options.InstalledFonts); err != nil {
+	if fonts, err = sourceFontDirs(fonts, source.Format, source.Options.InstalledFonts); err != nil {
 		return nil, htmlSettings{}, err
 	}
 	width, height := source.Paper()
@@ -213,14 +213,24 @@ func fixtureFontDirs(root, target string, extra ...string) ([]string, error) {
 	return dirs, nil
 }
 
-// withInstalledFonts returns fonts followed by the fixture font directories
-// names lists ([fixture.Options.InstalledFonts]), in a new slice: the
-// directories every fixture is converted with, then the source's own. A nil
-// fonts converts with the system's fonts (corpus system-fonts) and is
-// returned as it is. It fails, naming the command that fetches it, when a
-// directory is missing.
-func withInstalledFonts(fonts, names []string) ([]string, error) {
-	if fonts == nil || len(names) == 0 {
+// sourceFontDirs returns, in a new slice, the font directories a source of
+// format is converted with: fonts, the directories every fixture is
+// converted with; then [coreFontsDir] when Microsoft Office judges the
+// format ([judgedByMicrosoft]); then the fixture font directories installed
+// lists ([fixture.Options.InstalledFonts]), the source's own. A nil fonts
+// converts with the system's fonts (corpus system-fonts) and is returned as
+// it is. It fails, naming the command that fetches it, when a directory is
+// missing.
+func sourceFontDirs(fonts []string, format fixture.Format, installed []string) ([]string, error) {
+	if fonts == nil {
+		return nil, nil
+	}
+	var names []string
+	if judgedByMicrosoft(format) {
+		names = append(names, coreFontsDir)
+	}
+	names = append(names, installed...)
+	if len(names) == 0 {
 		return fonts, nil
 	}
 	root := fixtureFontsRoot()
@@ -231,6 +241,16 @@ func withInstalledFonts(fonts, names []string) ([]string, error) {
 		}
 	}
 	return slices.Concat(fonts, dirs), nil
+}
+
+// judgedByMicrosoft reports whether Microsoft Office prints the references
+// of a format: DOCX, XLSX and PPTX (see "The application a conversion is
+// judged against" in test/integration/README.md). Those are converted with
+// the faces Office has and the Gotenberg image lacks, [coreFontsDir]; the
+// others are judged by engines of the image, which draw with its fonts
+// alone.
+func judgedByMicrosoft(format fixture.Format) bool {
+	return format == fixture.FormatDOCX || format == fixture.FormatXLSX || format == fixture.FormatPPTX
 }
 
 // maxConvertedPages bounds the pages a converter feature renders of one
