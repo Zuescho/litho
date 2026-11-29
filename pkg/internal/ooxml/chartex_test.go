@@ -287,6 +287,17 @@ func TestChartExFromElement_BoxWhisker(t *testing.T) {
 	}
 }
 
+// TestChartExFromElement_BoxWhiskerNoVisibility shows the inner points, the
+// mean's marker and the outliers of a box series that states no
+// cx:visibility, as Excel prints them.
+func TestChartExFromElement_BoxWhiskerNoVisibility(t *testing.T) {
+	region := `<cx:series layoutId="boxWhisker"><cx:dataId val="0"/><cx:layoutPr><cx:statistics quartileMethod="exclusive"/></cx:layoutPr></cx:series>`
+	c := readChartEx(t, chartExXML(cxData("0", "Sheet1!$B$2:$B$4", []string{"a", "a", "b"}, "4", "5", "7"), `<cx:plotArea><cx:plotAreaRegion>`+region+`</cx:plotAreaRegion>`+cxAxes+`</cx:plotArea>`), nil)
+	if b := c.Groups[0].Series[0].Box; b == nil || !b.Inner || !b.Mean || !b.Outliers || b.MeanLine {
+		t.Errorf("box %+v, want the inner points, the mean's marker and the outliers", b)
+	}
+}
+
 func TestChartExFromElement_Funnel(t *testing.T) {
 	region := `<cx:series layoutId="funnel"><cx:dataId val="0"/></cx:series>`
 	c := readChartEx(t, chartExXML(cxData("0", "", []string{"a", "b"}, "4", "2"), `<cx:plotArea><cx:plotAreaRegion>`+region+`</cx:plotAreaRegion><cx:axis id="0"><cx:catScaling gapWidth="0.06"/><cx:tickLabels/></cx:axis></cx:plotArea>`), nil)

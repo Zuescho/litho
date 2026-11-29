@@ -889,8 +889,15 @@ func (x *chartExReader) percentAxis(e *Element) *chart.Axis {
 // s: its quartile method (MS-ODRAWXML, 2.24.3.85 CT_Statistics, inclusive
 // when absent) and what its cx:visibility shows (2.24.3.83
 // CT_SeriesElementVisibilities: the mean's marker and the outliers when
-// absent, as Excel shows them); its box outline and lines from the chart
-// style's data point, and its markers from the style's marker layout.
+// an attribute is absent, and the inner points too when the element is,
+// as Excel shows them); its box outline and lines from the chart style's
+// data point, and its markers from the style's marker layout.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/box-whisker-gapwidth.xlsx's second chart,
+//     whose series states no cx:visibility, prints its inner points 3, 4,
+//     5 and 6 in Excel.
 func (x *chartExReader) boxWhisker(e *Element, s *chart.Series) {
 	lp := cxChild(e, "layoutPr")
 	vis := cxChild(lp, "visibility")
@@ -906,7 +913,7 @@ func (x *chartExReader) boxWhisker(e *Element, s *chart.Series) {
 		Mean:      shown("meanMarker", true),
 		MeanLine:  shown("meanLine", false),
 		Outliers:  shown("outliers", true),
-		Inner:     shown("nonoutliers", false),
+		Inner:     shown("nonoutliers", vis == nil),
 	}
 	auto := toCSS(x.c.AutoColor(s.Index, 1))
 	b.Line, s.Border = x.boxLine(auto)
