@@ -306,8 +306,12 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		}
 	}
 	if b.doc.ExcelRules && d.res.Hash {
-		d.text = b.excelHashes(d.font, room)
-		if st.Align.Horizontal == HGeneral {
+		var whole bool
+		d.text, whole = b.excelHashes(d.font, room)
+		if !whole {
+			// Not one "#" fits: Excel starts it at the cell's left.
+			d.hAlign = HLeft
+		} else if st.Align.Horizontal == HGeneral {
 			d.hAlign = HCenter
 		}
 	} else if d.res.Fill != 0 && !d.wrap {
@@ -339,28 +343,43 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 }
 
 // excelHashes returns the "#" Excel fills a cell with for a value that
-// does not fit its room: as many as the room holds at their advance on
-// Excel's printer ([measurer.printedWidth]), one at least.
+// does not fit its room, in the font f: as many as the room holds at the
+// advance of "#" at the size Excel's printer sets f in, unrounded, one at
+// least; and whether one fits. Excel then sets them at the advance rounded
+// to a printer pixel, which may run past the room.
 //
 // # Corpus evidence
 //
-//   - libreoffice/xlsx: sc/tdf165503.xlsx fills 53.4 points of room with
-//     nine "#" of 46 printer pixels, under the general alignment centred
-//     between the cell's insets as its centred text is, 0.42 points right
-//     of the middle; poi/xlsx 59106.xlsx sets its centred "#" and its
-//     centred dates 0.44 and 0.43 points right of it.
-//   - litho/xlsx: real_dashboard fills 25.92 points of room right of an
-//     icon with four, centred between the insets over the icon;
-//     column_widths prints one "#" for 205 in a column of 0.5 characters,
-//     2.4 points, narrower than one.
-//   - openxmlsdk/xlsx: O14ISOStrict/Excel/filter_type.xlsx fills 63 points
-//     with eleven, centred.
-func (b *pageBuilder) excelHashes(f font, room float64) string {
-	n := 1
-	if fw := b.m.printedWidth(f, "#"); fw > 0 && room > fw {
-		n = int(min(room/fw, maxCellText)) // fits int: at most maxCellText
+//   - libreoffice/xlsx: sc/tdf165503.xlsx fills 53.4 points of room of
+//     Calibri 11 with nine "#" (5.498 points each at 11.04 points, set 46
+//     printer pixels apart), under the general alignment centred between
+//     the cell's insets as its centred text is, 0.42 points right of the
+//     middle; poi/xlsx 59106.xlsx sets its centred "#" and its centred
+//     dates 0.44 and 0.43 points right of it.
+//   - poi/xlsx: 58747.xlsx fills 60.6 points with eleven, 60.72 wide;
+//     libreoffice/xlsx: sc/pivottable_1s_difference.xlsx 76.68 with
+//     thirteen; openxmlsdk/xlsx: O14ISOStrict/Excel/filter_type.xlsx 63
+//     with eleven.
+//   - litho/xlsx: real_dashboard fills 26.86 points right of an icon with
+//     four; column_widths prints one "#" for 205 in a column of 0.5
+//     characters, 2.4 points, from the column's left edge.
+func (b *pageBuilder) excelHashes(f font, room float64) (string, bool) {
+	fw, ok := b.m.printedAdvance(f, '#')
+	if !ok {
+		// The face draws no "#": the face the text falls back to does.
+		g := f
+		g.size = math.Round(g.size/excelPixel) * excelPixel
+		fw = b.m.width(g, "#")
 	}
-	return strings.Repeat("#", n)
+	if fw <= 0 || room < fw {
+		return "#", false
+	}
+	n := int(min(room/fw, maxCellText)) // fits int: at most maxCellText
+	if len(b.m.hashes) < n {
+		// One run of "#" serves every cell, sliced to its count.
+		b.m.hashes = strings.Repeat("#", n)
+	}
+	return b.m.hashes[:n], true
 }
 
 // measured returns d's text with each blank written as the character

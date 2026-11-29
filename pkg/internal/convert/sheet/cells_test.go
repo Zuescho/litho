@@ -552,15 +552,17 @@ func TestConvert_ExcelValueFits(t *testing.T) {
 }
 
 // TestConvert_ExcelHashes locks the "#" Excel fills a cell with for a
-// value it cannot fit: as many as the room holds at their printed advance,
-// one at least, centred between the cell's insets under the general
-// alignment and set by the stated one otherwise.
+// value it cannot fit: as many as the room holds at the advance of "#" at
+// the printer's size, unrounded (eleven in 60.6 points of 64.44, where
+// eleven printed advances take 60.72), one at least, centred between the
+// cell's insets under the general alignment and set by the stated one
+// otherwise.
 func TestConvert_ExcelHashes(t *testing.T) {
 	date := &Style{Format: "mm/dd/yyyy"}
 	left := &Style{Format: "mm/dd/yyyy", Align: Alignment{Horizontal: HLeft}}
-	sh := &Sheet{Name: "S", DefaultColumnWidth: 57.24, Columns: []Column{{First: 2, Last: 2, Width: 2.4}}, Rows: []Row{
+	sh := &Sheet{Name: "S", DefaultColumnWidth: 57.24, Columns: []Column{{First: 2, Last: 2, Width: 2.4}, {First: 4, Last: 4, Width: 64.44}}, Rows: []Row{
 		{Index: 0, Cells: []Cell{textCell(0, "x", nil)}},
-		{Index: 1, Cells: []Cell{numCell(0, 44199, date), numCell(2, 205, &Style{Format: "0"})}},
+		{Index: 1, Cells: []Cell{numCell(0, 44199, date), numCell(2, 205, &Style{Format: "0"}), numCell(4, 123456789.123, &Style{Format: "0.000"})}},
 		{Index: 2, Cells: []Cell{numCell(0, 44199, left)}},
 	}}
 	doc := excelDoc(sh)
@@ -575,14 +577,14 @@ func TestConvert_ExcelHashes(t *testing.T) {
 			hashes = append(hashes, r)
 		}
 	}
-	if len(hashes) != 3 || hashes[0].text != "#########" || hashes[1].text != "#" || hashes[2].text != "#########" {
-		t.Fatalf("hash runs %v, want nine, one and nine", hashes)
+	if len(hashes) != 4 || hashes[0].text != "#########" || hashes[1].text != "#" || hashes[2].text != "###########" || hashes[3].text != "#########" {
+		t.Fatalf("hash runs %v, want nine, one, eleven and nine", hashes)
 	}
 	right := doc.Default.Padding[css.Right]
 	if got, want := hashes[0].x-x0, inset+(57.24-inset-right-w)/2; !near(got, want, 0.05) {
 		t.Errorf("general signs start %.2f into the cell, want %.2f", got, want)
 	}
-	if got := hashes[2].x - x0; !near(got, inset, 0.05) {
+	if got := hashes[3].x - x0; !near(got, inset, 0.05) {
 		t.Errorf("left-aligned signs start %.2f into the cell, want the inset %.2f", got, inset)
 	}
 }
