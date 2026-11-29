@@ -34,6 +34,15 @@ type textCtx struct {
 
 // textBody reads the paragraphs and lists of container, a draw:text-box
 // or a shape (ODF 1.3, Part 3, 10.4.3 and 10.3).
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf148966-withflag.odp spaces its 44-point lines
+//     52.78 points apart, 1.2 times their size, as the draw:text-style-name
+//     of its shape asks with style:font-independent-line-spacing.
+//   - probe, odp: independent-lines.odp: the same spacing named by the text
+//     style of a frame spaces its lines 1.2 times their size; named by its
+//     paragraphs' own style it changes nothing.
 func (r *reader) textBody(container *odf.Element, ss *shapeStyle, pc *pageCtx) *slides.TextBody {
 	tb := &slides.TextBody{}
 	if container == nil {
@@ -43,9 +52,11 @@ func (r *reader) textBody(container *odf.Element, ss *shapeStyle, pc *pageCtx) *
 	r.blocks(container, tc, listCtx{}, &tb.Paragraphs, 0)
 	// Impress spaces an OpenDocument text by its faces' metrics unless the
 	// style asks for font-independent lines (ODF 1.3, Part 3, 20.330), and
-	// stacks its paragraphs by the larger of their spacings.
+	// stacks its paragraphs by the larger of their spacings. The shape's
+	// text style sets the spacing for the whole text, as no paragraph's
+	// own style does.
 	tb.FontLineSpacing = true
-	for _, l := range ss.text {
+	for _, l := range slices.Concat(ss.text, ss.shapeText) {
 		if v, ok := l.para.Lookup("style:font-independent-line-spacing"); ok {
 			tb.FontLineSpacing = v != "true"
 		}

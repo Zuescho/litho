@@ -451,3 +451,27 @@ func TestRead_ListItemIndents(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_TextStyleSpacesTheText checks that font-independent line
+// spacing named by a shape's draw:text-style-name holds for its text, and
+// named by a paragraph's own style does not.
+func TestRead_TextStyleSpacesTheText(t *testing.T) {
+	for _, tc := range []struct {
+		name, frame, para string
+		fontLines         bool
+	}{
+		{"text style", ` draw:text-style-name="PF"`, ``, false},
+		{"paragraph style", ``, ` text:style-name="PF"`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := flat{
+				auto: `<style:style style:name="PF" style:family="paragraph"><style:paragraph-properties style:font-independent-line-spacing="true"/></style:style>`,
+				body: page(`<draw:frame` + tc.frame + ` svg:width="10cm" svg:height="2cm"><draw:text-box><text:p` + tc.para + `>One</text:p></draw:text-box></draw:frame>`),
+			}
+			doc, _ := read(t, f.bytes())
+			if got := doc.Slides[0].Shapes[0].Text.FontLineSpacing; got != tc.fontLines {
+				t.Errorf("font line spacing %v, want %v", got, tc.fontLines)
+			}
+		})
+	}
+}

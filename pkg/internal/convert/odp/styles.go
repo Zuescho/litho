@@ -155,7 +155,10 @@ type shapeStyle struct {
 	class   string
 	graphic odf.Props
 	// text are the layers every paragraph inherits: the shape's style.
-	text []layer
+	// shapeText are those of its draw:text-style-name, which set only the
+	// attributes of the shape's text as a whole.
+	shapeText []layer
+	text      []layer
 	// outline holds, for an outline placeholder whose style descends from
 	// a master's outline1 presentation style, the layers of each level
 	// (ODF 1.3, Part 3, 16.2 and 19.393: the outline levels are the
@@ -172,7 +175,9 @@ const maxOutlineLevels = 9
 // graphic family, or its presentation:style-name in the presentation
 // family (ODF 1.3, Part 3, 19.219 and 19.426). Its draw:text-style-name
 // (19.227) styles no paragraph: Impress prints a shape's text with the
-// shape's style and each paragraph's own, whatever that style says.
+// shape's style and each paragraph's own, whatever that style says, and
+// reads from it only what holds for the text as a whole, its
+// font-independent line spacing.
 //
 // # Corpus evidence
 //
@@ -205,6 +210,7 @@ func (r *reader) shapeStyle(el *odf.Element, pc *pageCtx) *shapeStyle {
 		ss.graphic = ss.graphic.Over(l.graphic)
 	}
 	ss.text = ls
+	ss.shapeText = r.textLayers(pc.scope, odf.FamilyParagraph, el.A(odf.NSDraw, "text-style-name"))
 	if family != odf.FamilyPresentation {
 		return ss
 	}
