@@ -8,9 +8,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
-	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
-	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxSubLayoutPages caps the pages of a header or footer laid out on its
@@ -31,10 +29,9 @@ const measureLift = 1584
 // pages holds the page setup the layout asks for: the sections by page
 // name and the first page of each, once the layout placed them.
 type pages struct {
-	d       *document
-	secs    []*section
-	byName  map[string]*section
-	hfParts map[string]*ooxml.Element
+	d      *document
+	secs   []*section
+	byName map[string]*section
 	// height is the height of a single page, 0 until its content is laid
 	// out: the page is then [office.MaxPageSide] tall and trimmed, or
 	// [office.Options.FittedPageLimit] tall once tall is set.
@@ -48,12 +45,43 @@ type pages struct {
 	// notices holds the footnote continuation notice laid out at each
 	// text width of the sections, none when the document has none.
 	notices map[float64]*layout.FootnoteNotice
+	// grown holds, by 0-based page index, the heights of the header and
+	// footer of the pages whose running heads (STYLEREF) made them taller
+	// than measured, which their page boxes take; seen collects them as
+	// the pages are painted, for the next layout ([document.convert]).
+	grown, seen map[int][2]float64
+}
+
+// maxRunningHeadPasses caps the layouts the running heads of a document
+// add: a page whose header grows with the heading it shows is laid out
+// again on a page box that holds it, which may move the headings. Anti-DoS
+// guard, not spec-mandated: one more layout settles a header that grows
+// on some pages, a second one the pages it moved.
+const maxRunningHeadPasses = 2
+
+// heightSlack is how much taller than measured a header or footer may lay
+// out, in points, before its page box grows: rounding of the layout, not
+// a line.
+const heightSlack = 0.01
+
+// relayout reports whether the running heads of the pages just painted
+// need page boxes other than those they were laid out on, and takes them
+// for the next layout.
+func (p *pages) relayout() bool {
+	same := len(p.seen) == len(p.grown)
+	for k, v := range p.seen {
+		if p.grown[k] != v {
+			same = false
+		}
+	}
+	p.grown, p.seen = p.seen, nil
+	return !same
 }
 
 // newPages measures the headers and footers of every section and returns
 // the page setup.
 func (d *document) newPages(secs []*section) *pages {
-	p := &pages{d: d, secs: secs, byName: map[string]*section{}, hfParts: map[string]*ooxml.Element{}, firstPage: map[string]int{}}
+	p := &pages{d: d, secs: secs, byName: map[string]*section{}, firstPage: map[string]int{}}
 	for _, s := range secs {
 		if _, ok := p.byName[s.name]; !ok {
 			p.byName[s.name] = s
@@ -121,23 +149,6 @@ func (p *pages) notice(width float64) *layout.FootnoteNotice {
 	return &layout.FootnoteNotice{Height: r.Height, Content: artifacts(res.Pages[0].Content)}
 }
 
-// root returns the parsed root of a header or footer part, nil when it
-// does not parse.
-func (p *pages) root(part string) *ooxml.Element {
-	if r, ok := p.hfParts[part]; ok {
-		return r
-	}
-	r, err := p.d.part(part)
-	if err != nil {
-		if !p.d.stop(err) {
-			p.d.warn(warn.PartMalformed, warn.Omitted, "a header or footer does not parse and is left out")
-		}
-		r = nil
-	}
-	p.hfParts[part] = r
-	return r
-}
-
 // content builds the blocks of a header or footer part with the page
 // fields v, and returns the drawings in it positioned from the page,
 // which the caller places once it knows where the part sits.
@@ -149,7 +160,7 @@ func (p *pages) root(part string) *ooxml.Element {
 //     the header's paragraph.
 //   - libreoffice/docx ooxmlimport/n779627b: layout rises from 0 to 0.37.
 func (p *pages) content(sec *section, part string, v *fieldValues) (*layout.Node, []pendingAnchor) {
-	r := p.root(part)
+	r := p.d.hfRoot(part)
 	st := p.d.blockStyle()
 	// A flow root keeps its paragraphs' margins inside it, as the header
 	// and footer areas of Writer do.
@@ -395,6 +406,9 @@ func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox
 	case p.d.settings.evenAndOdd && index%2 == 1:
 		kind = "even"
 	}
+	if g, ok := p.grown[index]; ok {
+		hh, fh = max(hh, g[0]), max(fh, g[1])
+	}
 	var areas *[]layout.PageExclusion
 	if a, ok := s.areas[kind]; ok && len(a) > 0 {
 		areas = &a
@@ -468,8 +482,12 @@ func footnoteRule(width float64, notice *layout.FootnoteNotice) *layout.Footnote
 	}
 }
 
-// place records where each section starts (Placed).
+// place records where each section starts, and where the paragraphs
+// STYLEREF fields show landed (Placed).
 func (p *pages) place(anchors map[string]typeset.Dest) {
+	if p.d.refs != nil {
+		p.d.refs.anchors = anchors
+	}
 	for _, s := range p.secs {
 		if d, ok := anchors[s.id]; ok {
 			s.start = d.Page
@@ -552,8 +570,14 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		if part == "" {
 			return
 		}
-		v := &fieldValues{page: number, pages: total, format: pageFormat(s.pageFormat)}
+		v := &fieldValues{page: number, pages: total, format: pageFormat(s.pageFormat), sheet: info.Index + 1}
 		n, anchors := p.content(s, part, v)
+		if p.d.refs != nil {
+			n.ID = "\x00head"
+			if fromBottom {
+				n.ID = "\x00foot"
+			}
+		}
 		n.Style.Position = css.Absolute
 		n.Style.Left = css.Pts(pb.Margin[css.Left])
 		n.Style.Width = css.Pts(areaW)
@@ -580,8 +604,12 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		}
 		root.Children = append(root.Children, n)
 	}
-	place(s, s.headers[kind], s.header, false, s.headerH[kind])
-	place(foot, foot.footers[footKind], foot.footer, true, foot.footerH[footKind])
+	headH, footH := s.headerH[kind], foot.footerH[footKind]
+	if g, ok := p.grown[info.Index]; ok {
+		headH, footH = max(headH, g[0]), max(footH, g[1])
+	}
+	place(s, s.headers[kind], s.header, false, headH)
+	place(foot, foot.footers[footKind], foot.footer, true, footH)
 	if len(root.Children) == 0 {
 		return nil
 	}
@@ -597,7 +625,32 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		p.d.stop(err)
 		return nil
 	}
+	if p.d.refs != nil {
+		p.noteGrown(info.Index, res, [2]float64{s.headerH[kind], foot.footerH[footKind]})
+	}
 	return artifacts(res.Pages[0].Content)
+}
+
+// noteGrown records the heights of the header and footer of page index
+// laid out in res where they pass measured, the heights they were
+// measured at: their running heads (STYLEREF) show another heading than
+// the one measured. Word grows the page's margin to hold its header and
+// footer (17.10.1), as [pages.sectionBox] does for the measured ones.
+func (p *pages) noteGrown(index int, res *layout.Result, measured [2]float64) {
+	var g [2]float64
+	grew := false
+	for side, id := range [2]string{"\x00head", "\x00foot"} {
+		if r, ok := res.Extents[id]; ok && r.Height > measured[side]+heightSlack {
+			g[side], grew = r.Height, true
+		}
+	}
+	if !grew {
+		return
+	}
+	if p.seen == nil {
+		p.seen = map[int][2]float64{}
+	}
+	p.seen[index] = g
 }
 
 // singleParts returns what the margins of a single page show: the

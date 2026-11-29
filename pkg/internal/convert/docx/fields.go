@@ -125,6 +125,12 @@ func (d *document) startResult(s *story, f *field, st *css.Style, sink *inlineSi
 		d.equation(q, st, st, sink)
 		return
 	}
+	if t, ok := d.bodyStyleRef(s, instr, f.locked); ok {
+		f.computed = true
+		t.Style = st
+		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{t}})
+		return
+	}
 	if v, ok := d.computeField(s, instr, f.locked); ok {
 		f.computed = true
 		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: v}}})
@@ -143,14 +149,19 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 	if hiddenField(instr) {
 		return
 	}
-	if v, ok := d.computeField(s, instr, fieldLocked(e)); ok {
+	t, isRef := d.bodyStyleRef(s, instr, fieldLocked(e))
+	if v, ok := d.computeField(s, instr, fieldLocked(e)); ok || isRef {
 		st := inlineStyle(ps)
 		props := rp.run
 		if r := e.Find(w, "rPr"); r != nil {
 			props = props.merge(d.parseRunProps(r))
 		}
 		d.applyRun(st, props, lineMult)
-		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: v}}})
+		if !isRef {
+			t = &layout.Node{Kind: layout.Text, Text: v}
+		}
+		t.Style = st
+		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{t}})
 		return
 	}
 	if href := fieldLink(instr, sink); href != "" {
@@ -185,6 +196,12 @@ func (d *document) computeField(s *story, instr string, locked bool) (string, bo
 	v := s.fields
 	n := v.page
 	switch strings.ToUpper(words[0]) {
+	case "STYLEREF":
+		ref, ok := parseStyleRef(instr)
+		if !ok || d.refs == nil || v.sheet == 0 {
+			return "", false
+		}
+		return d.refs.onPage(ref, v.sheet)
 	case "PAGE":
 	case "NUMPAGES":
 		n = v.pages

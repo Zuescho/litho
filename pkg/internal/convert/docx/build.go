@@ -48,10 +48,11 @@ type story struct {
 
 // fieldValues are the page fields of one page (17.16.5: PAGE and
 // NUMPAGES): the page's number, the page count, and the section's page
-// number format.
+// number format. sheet is the page's 1-based place in the document, which
+// STYLEREF searches from (17.16.5.59), 0 while a header is measured.
 type fieldValues struct {
-	page, pages int
-	format      string
+	page, pages, sheet int
+	format             string
 }
 
 // cond is what a table style's conditional formatting adds to the
@@ -588,6 +589,9 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		s.breakNext, s.breakColumn = false, false
 		if i == 0 && rp.num != nil {
 			d.number(n, pst, rp, st)
+		}
+		if i == 0 {
+			d.recordStyleRef(s, n, rp.styleID)
 		}
 		kids := seg.nodes
 		if !hasLine(kids) {

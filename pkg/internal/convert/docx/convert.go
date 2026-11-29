@@ -77,7 +77,11 @@ func (d *document) convert() (*typeset.Document, error) {
 		return nil, fmt.Errorf("%w: the main part is not a w:document", office.ErrMalformed)
 	}
 	d.background = d.pageBackground(root.Child(w, "background"))
+	d.scanStyleRefs()
 	secs := d.body(root)
+	if d.refs != nil {
+		d.refs.resolveBody()
+	}
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -151,6 +155,16 @@ func (d *document) convert() (*typeset.Document, error) {
 	}
 	if d.err != nil {
 		return nil, d.err
+	}
+	for pass := 0; d.refs != nil && !single && pass < maxRunningHeadPasses && pg.relayout(); pass++ {
+		// A running head made a header or footer taller than measured:
+		// its page is laid out again on a box that holds it.
+		if res, err = lay(); err != nil {
+			return nil, err
+		}
+		if d.err != nil {
+			return nil, d.err
+		}
 	}
 	if single && len(res.Pages) > 1 && fittedLimit > office.MaxPageSide {
 		// The content passes 14,400 points: it is laid out again on the

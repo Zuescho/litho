@@ -70,10 +70,15 @@ func outline(headings []heading, anchors map[string]typeset.Dest) []typeset.Outl
 //
 //   - litho/docx numbering-headings: Word titles the bookmark of a heading
 //     numbered "1.1" followed by a tab "1.1 Section heading 1.1".
-func headingTitle(n *layout.Node) string {
+func headingTitle(n *layout.Node) string { return nodeTitle(n, true) }
+
+// nodeTitle returns the text n's subtree draws, whitespace collapsed, at
+// most [maxOutlineTitleRunes] characters, its marker's label first when
+// label is set.
+func nodeTitle(n *layout.Node, label bool) string {
 	var b strings.Builder
 	stack := []*layout.Node{n}
-	if n.Marker != nil {
+	if label && n.Marker != nil {
 		stack = append(stack, &layout.Node{Kind: layout.LineBreak}, n.Marker)
 	}
 	for len(stack) > 0 && b.Len() < 4*maxOutlineTitleRunes {

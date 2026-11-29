@@ -129,6 +129,12 @@ type document struct {
 	// construct is otherwise left out with a warning ([document.stop]).
 	err      error
 	headings []heading
+	// refs resolves the STYLEREF fields, nil when no field names a style
+	// ([document.scanStyleRefs]).
+	refs *styleRefs
+	// hfRoots holds the parsed headers and footers by part name, nil for
+	// a part that does not parse ([document.hfRoot]).
+	hfRoots map[string]*ooxml.Element
 	// nextID numbers the anchors the converter makes up.
 	nextID int
 	// pictures caches decoded pictures by part name.
