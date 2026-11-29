@@ -934,3 +934,25 @@ func TestRead_HeaderFill(t *testing.T) {
 		t.Errorf("tile %v by %v, want the 2 by 1 pixels at 96 to the inch times 2540/1440", f.Width, f.Height)
 	}
 }
+
+// TestRead_PrintContent marks a cell style whose print-content is false
+// as unprinted: Calc prints neither its text nor its number.
+//
+// # Corpus evidence
+//
+//   - probe, ods: a text and a number in cells of style:print-content
+//     false print nothing in the pinned LibreOffice; the cells beside
+//     them print.
+func TestRead_PrintContent(t *testing.T) {
+	f := flat{
+		auto: `<style:style style:name="hide" style:family="table-cell"><style:table-cell-properties style:print-content="false"/></style:style>` +
+			`<style:style style:name="show" style:family="table-cell"><style:table-cell-properties style:print-content="true"/></style:style>`,
+		body: `<table:table table:name="S"><table:table-row><table:table-cell table:style-name="hide" office:value-type="float" office:value="1"/>` +
+			`<table:table-cell table:style-name="show" office:value-type="float" office:value="2"/></table:table-row></table:table>`,
+	}
+	doc, _ := read(t, f.bytes())
+	cells := doc.Sheets[0].Rows[0].Cells
+	if len(cells) != 2 || cells[0].Style == nil || !cells[0].Style.Unprinted || cells[1].Style == nil || cells[1].Style.Unprinted {
+		t.Errorf("cells %+v", cells)
+	}
+}

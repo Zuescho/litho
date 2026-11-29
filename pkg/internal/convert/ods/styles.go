@@ -84,6 +84,7 @@ func (r *reader) resolve(scope odf.Scope, name string) sheet.Style {
 	}
 	st.Align = alignment(cp, pp)
 	st.Align.Wrap = r.wraps(scope, name)
+	st.Unprinted = cp.Get("style:print-content") == "false"
 	dsName := r.styles.Inherited(scope, odf.FamilyCell, name, func(s *odf.Style) (string, bool) {
 		return s.El.Lookup(odf.NSStyle, "data-style-name")
 	})

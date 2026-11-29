@@ -215,7 +215,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	st := u.st
 	d := display{font: resolveFont(st.Font, b.doc.Default.Font), hAlign: st.Align.Horizontal, padding: b.padding(st)}
 	d.font.excel = b.doc.ExcelRules
-	if c.Value.Kind == Number && b.g.sh.HideZeros && c.Value.Number == 0 {
+	if (c.Value.Kind == Number && b.g.sh.HideZeros && c.Value.Number == 0) || st.Unprinted {
 		return display{}, false
 	}
 	d.value = c.Value.Kind == Number || c.Value.Kind == Bool || c.Value.Kind == Error

@@ -447,6 +447,9 @@ type Style struct {
 	// are the General format. An ODF data style is written as the code it
 	// means.
 	Format string
+	// Unprinted leaves the cell's content out of the print (ODF 1.3 Part
+	// 3, the style:print-content cell property false).
+	Unprinted bool
 }
 
 // Font is a cell or run font (ECMA-376 Part 1, 18.8.22; ODF 1.3 Part 3,
