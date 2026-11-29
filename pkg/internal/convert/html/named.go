@@ -139,6 +139,16 @@ func (s *pageSetup) box(info layout.PageInfo) layout.PageBox { return s.entry(in
 // named and blank pages, which only the layout discovers (CSS Page 3, 4.1
 // and 4.2.3), and the page-margin boxes (CSS Page 3, 5).
 func (p *prepared) setupPages(ctx context.Context, r *css.Resolver) {
+	if r.TurnsPages() {
+		// The turn of each page is read from its page style once the
+		// layout reports its pages (CSS Page 3, 7.3).
+		p.layout.Paginated = func(infos []layout.PageInfo) {
+			p.turns = p.turns[:0]
+			for _, info := range infos {
+				p.turns = append(p.turns, p.pages.entry(info).style.Turn)
+			}
+		}
+	}
 	if r.HasNamedPages() {
 		p.layout.PageFor = func(info layout.PageInfo) layout.PageBox { return p.setup.layoutBox(p.pages.box(info)) }
 		// :nth() counts in the page groups the layout tracks (CSS GCPM 3,
@@ -163,7 +173,11 @@ func (p *prepared) setupPages(ctx context.Context, r *css.Resolver) {
 			}
 			p.b.targets.anchors = a
 		}
+		turns := p.layout.Paginated
 		p.layout.Paginated = func(infos []layout.PageInfo) {
+			if turns != nil {
+				turns(infos)
+			}
 			t := &p.b.targets
 			t.infos, t.pageNums = infos, nil
 		}

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -252,4 +253,76 @@ func rectPath(r typeset.Rect) []typeset.PathOp {
 		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: r.X, Y: r.Y + r.Height}}},
 		{Kind: typeset.ClosePath},
 	}
+}
+
+// turnOf returns the page-orientation of page k of the layout, upright
+// when no @page rule turns a page.
+func (p *prepared) turnOf(k int) css.PageTurn {
+	if k < 0 || k >= len(p.turns) {
+		return css.TurnUpright
+	}
+	return p.turns[k]
+}
+
+// turned returns the page pg turned on its sheet as t asks (CSS Page 3,
+// 7.3): a quarter turn anticlockwise or clockwise, the sheet's sides
+// swapped, its content, links, trim and bleed boxes turned with it, as
+// Chromium prints a turned page, its content turned in place rather than
+// the page given a /Rotate.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 prints a 400 by 300 pixel page of
+//     page-orientation rotate-left on a 224.88 by 300 point sheet of
+//     rotation 0, its text reading upward from the bottom left, and one of
+//     rotate-right reading downward from the top right; upright prints as
+//     the page is laid out.
+func turned(pg *typeset.Page, t css.PageTurn) *typeset.Page {
+	if t == css.TurnUpright {
+		return pg
+	}
+	w, h := pg.Width, pg.Height
+	out := *pg
+	out.Width, out.Height = h, w
+	out.Content = []typeset.Fragment{&typeset.Group{Transform: turnMatrix(t, w, h), Opacity: 1, Content: pg.Content}}
+	out.Links = make([]typeset.Link, len(pg.Links))
+	for i, l := range pg.Links {
+		l.Rect = turnRect(t, w, h, l.Rect)
+		out.Links[i] = l
+	}
+	for _, b := range []**typeset.Rect{&out.TrimBox, &out.BleedBox} {
+		if *b != nil {
+			r := turnRect(t, w, h, **b)
+			*b = &r
+		}
+	}
+	return &out
+}
+
+// turnMatrix maps a w by h page onto its sheet turned by t: anticlockwise,
+// (x, y) to (y, w - x); clockwise, to (h - y, x).
+func turnMatrix(t css.PageTurn, w, h float64) typeset.Matrix {
+	switch t {
+	case css.TurnLeft:
+		return typeset.Matrix{B: -1, C: 1, F: w}
+	case css.TurnRight:
+		return typeset.Matrix{B: 1, C: -1, E: h}
+	case css.TurnUpright:
+	}
+	return typeset.Identity
+}
+
+// turnPoint returns the point x, y of a w by h page on its sheet turned
+// by t.
+func turnPoint(t css.PageTurn, w, h, x, y float64) (float64, float64) {
+	m := turnMatrix(t, w, h)
+	return float64(m.A*x) + float64(m.C*y) + m.E, float64(m.B*x) + float64(m.D*y) + m.F
+}
+
+// turnRect returns the rectangle r of a w by h page on its sheet turned by
+// t.
+func turnRect(t css.PageTurn, w, h float64, r typeset.Rect) typeset.Rect {
+	x0, y0 := turnPoint(t, w, h, r.X, r.Y)
+	x1, y1 := turnPoint(t, w, h, r.X+r.Width, r.Y+r.Height)
+	return typeset.Rect{X: min(x0, x1), Y: min(y0, y1), Width: math.Abs(x1 - x0), Height: math.Abs(y1 - y0)}
 }

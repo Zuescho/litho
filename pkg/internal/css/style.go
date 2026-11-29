@@ -2174,6 +2174,9 @@ type PageStyle struct {
 	Bleed Dimension
 	// Marks are the page marks drawn outside the trim (CSS Page 3, 7.1).
 	Marks Marks
+	// Turn is the page-orientation descriptor (CSS Page 3, 7.3): how the
+	// page is turned on its sheet once laid out.
+	Turn PageTurn
 	// AreaWidth and AreaHeight are the width and height of the page
 	// context, Auto or Points: a length sizes the page area, and the page
 	// box grows or shrinks around it with its margins, over the size

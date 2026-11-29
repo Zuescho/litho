@@ -251,6 +251,9 @@ type prepared struct {
 	// infos are the pages the layout laid out, in order, once it called
 	// layout.Options.MarginContent for them.
 	infos []layout.PageInfo
+	// turns are the page-orientation of each page the layout laid out,
+	// in order, nil when no @page rule turns a page.
+	turns []css.PageTurn
 	// bands are the bands of the options, in order, bandBoxes the styles
 	// of the page-margin boxes they take, top then bottom, and room the
 	// second layout of RoomContent.
@@ -599,6 +602,7 @@ func (p *prepared) assemble(res *layout.Result) (*typeset.Document, error) {
 		k := d.Page - 1
 		d.Page = at[k]
 		d.X, d.Y = places[k].point(d.X, d.Y)
+		d.X, d.Y = turnPoint(p.turnOf(k), places[k].w, places[k].h, d.X, d.Y)
 		return d, true
 	}
 	doc := &typeset.Document{
@@ -608,7 +612,7 @@ func (p *prepared) assemble(res *layout.Result) (*typeset.Document, error) {
 	}
 	culled := false
 	for _, k := range keep {
-		pg := places[k].page(res.Pages[k])
+		pg := turned(places[k].page(res.Pages[k]), p.turnOf(k))
 		links := pg.Links[:0:0]
 		for _, l := range pg.Links {
 			if l.Dest != nil {

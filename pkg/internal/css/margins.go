@@ -186,8 +186,21 @@ func pageDescriptor(name string) bool {
 	case "size", "margin", "margin-top", "margin-right", "margin-bottom", "margin-left",
 		"background", "background-color", "background-image", "background-repeat",
 		"background-position", "background-size", "background-origin", "background-clip",
-		"background-attachment", "bleed", "marks", "width", "height":
+		"background-attachment", "bleed", "marks", "width", "height", "page-orientation":
 		return true
+	}
+	return false
+}
+
+// TurnsPages reports whether an @page rule turns its pages with a
+// page-orientation other than upright (CSS Page 3, 7.3).
+func (r *Resolver) TurnsPages() bool {
+	for i := range r.pages {
+		for _, d := range r.pages[i].rule.decls {
+			if d.turn != nil && *d.turn != TurnUpright {
+				return true
+			}
+		}
 	}
 	return false
 }

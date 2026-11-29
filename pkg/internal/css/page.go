@@ -85,6 +85,8 @@ type pageDecl struct {
 	marks *Marks
 	// areaW and areaH are the width and height of the page context.
 	areaW, areaH *Dimension
+	// turn is the page-orientation descriptor (CSS Page 3, 7.3).
+	turn *PageTurn
 }
 
 // parsePageSelectors parses a page selector list (CSS Page 3, 4.1); an
@@ -366,6 +368,13 @@ func pageDecls(block []token, c *declCtx) []pageDecl {
 				pd.areaW, pd.areaH = nil, &d
 			}
 			out = append(out, pd)
+		case "page-orientation":
+			t, ok := pageTurns[keywordOf(significant(it.value))]
+			if !ok {
+				c.warn(warn.CSSInvalid, warn.Approximated, "invalid value for @page %s was ignored", name)
+				return true
+			}
+			out = append(out, pageDecl{important: it.important, turn: &t})
 		case "bleed", "marks":
 			d, ok := pageMarkDecl(name, significant(it.value))
 			if !ok {
@@ -478,6 +487,9 @@ func (r *Resolver) Page(ctx context.Context, sel PageSelector) (PageStyle, error
 		if c.d.marks != nil {
 			ps.Marks = *c.d.marks
 		}
+		if c.d.turn != nil {
+			ps.Turn = *c.d.turn
+		}
 		for _, e := range c.d.background {
 			if ps.Background == nil {
 				bg := *initialStyle
@@ -512,4 +524,33 @@ func pageBackground(st *Style, e entry, lc lenCtx) {
 	if v != nil {
 		def.compute(&styler{parent: initialStyle, lc: lc}, st, v)
 	}
+}
+
+// PageTurn is the page-orientation descriptor (CSS Page 3, 7.3): how a
+// page laid out on its page box is turned on the sheet once laid out.
+type PageTurn uint8
+
+// The page turns.
+const (
+	// TurnUpright leaves the page as it is laid out.
+	TurnUpright PageTurn = iota
+	// TurnLeft turns the page a quarter turn anticlockwise: its top edge
+	// lies along the sheet's left edge.
+	TurnLeft
+	// TurnRight turns the page a quarter turn clockwise: its top edge lies
+	// along the sheet's right edge.
+	TurnRight
+)
+
+// pageTurns maps the keywords of page-orientation to their turns.
+var pageTurns = map[string]PageTurn{"upright": TurnUpright, "rotate-left": TurnLeft, "rotate-right": TurnRight}
+
+// keywordOf returns the lowercased identifier v holds alone, "" for any
+// other value.
+func keywordOf(v []token) string {
+	k, ok := keyword(v)
+	if !ok {
+		return ""
+	}
+	return k
 }

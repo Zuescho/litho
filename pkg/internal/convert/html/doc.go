@@ -100,7 +100,10 @@
 // grows the sheet past the page box, the page background paints over it,
 // crop and cross marks draw in it where WeasyPrint draws them, and the
 // page records its trim and bleed boxes (CSS Page 3, 7); Chromium ignores
-// bleed and marks.
+// bleed and marks. A page-orientation of rotate-left or rotate-right turns
+// the laid out page a quarter turn on its sheet, the sheet's sides swapped,
+// its content, links and destinations turned with it, as Chromium prints
+// it (CSS Page 3, 7.3).
 //
 // The sixteen page-margin boxes of the @page rules (@top-left-corner to
 // @left-top) draw their content in the page margins, sized and aligned as
