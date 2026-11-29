@@ -135,6 +135,11 @@ type builder struct {
 	// header or a footer wraps around the frames anchored in it
 	// ([builder.place]).
 	formerWrap bool
+	// spaceMax spaces two paragraphs by the larger of their margins, not
+	// their sum, under settings.xml's AddParaTableSpacing false
+	// ([builder.spacing]); noTopAtStart drops the top margin of the
+	// block that starts a page, under AddParaTableSpacingAtStart false.
+	spaceMax, noTopAtStart bool
 	// noLineGap leaves each face's line gap out of the lines, as Writer
 	// does when the settings leave its external leading out
 	// ([externalLeading]).
@@ -351,25 +356,46 @@ func (b *builder) commonStyle(name string) string {
 // spacing applies Writer's vertical spacing to the sibling blocks kids:
 // the space between two paragraphs is the bottom margin of the first plus
 // the top margin of the second, not the larger of them as CSS collapses
-// margins (Writer's default for its own documents, the ParaSpaceMax
-// compatibility option off), none of it when contextual spacing is on
-// for two paragraphs of one style (ODF 1.3, Part 3, 20.315); and two
-// paragraphs of the same borders and padding that join their borders
-// draw one box (20.318, style:join-border). The bottom margin moves onto
-// the next sibling's top, where CSS cannot collapse it.
+// margins (Writer's default, the AddParaTableSpacing option on), or the
+// larger of them under that option off ([builder.spaceMax]); none of it
+// when contextual spacing is on for two paragraphs of one style (ODF 1.3,
+// Part 3, 20.315); and two paragraphs of the same borders and padding
+// that join their borders draw one box (20.318, style:join-border). The
+// space moves onto the next sibling's top, where CSS cannot collapse it.
+// A section is spaced by its edge paragraphs: the space between a
+// paragraph and the section after it is the space between that paragraph
+// and the section's first paragraph, and it lands on that paragraph's top
+// ([spacingEdge]); contextual spacing does not reach across the section's
+// edge.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/tdf133507_contextualSpacingSection.odt,
+//     under AddParaTableSpacing false, prints one 2 cm space between the
+//     last paragraph of a section and the paragraph after it, both of 2 cm
+//     margins above and below, contextual spacing on and one style.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, paragraphs of 1 cm
+//     above and 0.5 cm below print 1.5 cm apart, 1 cm apart under
+//     AddParaTableSpacing false; paragraphs of one style, 1.5 cm above and
+//     below with contextual spacing, print 3 cm apart (1.5 cm under the
+//     option off) across the start and the end of a section, and with no
+//     space between them inside it.
 func (b *builder) spacing(kids []*layout.Node) {
 	for i := 1; i < len(kids); i++ {
 		prev, cur := kids[i-1], kids[i]
 		if !inFlowBlock(prev) || !inFlowBlock(cur) {
 			continue
 		}
-		pb, ct := prev.Style.Margin[css.Bottom], cur.Style.Margin[css.Top]
+		pe, pcross := spacingEdge(prev, css.Bottom)
+		ce, ccross := spacingEdge(cur, css.Top)
+		pb, ct := pe.Style.Margin[css.Bottom], ce.Style.Margin[css.Top]
 		if pb.Kind != css.Points || ct.Kind != css.Points {
 			continue
 		}
-		pm, pok := b.meta[prev]
-		cm, cok := b.meta[cur]
-		same := pok && cok && pm.style == cm.style
+		pm, pok := b.meta[pe]
+		cm, cok := b.meta[ce]
+		within := pok && cok && !pcross && !ccross
+		same := within && pm.style == cm.style
 		bottom, top := pb.Value, ct.Value
 		if same && pm.contextual {
 			bottom = 0
@@ -377,21 +403,65 @@ func (b *builder) spacing(kids []*layout.Node) {
 		if same && cm.contextual {
 			top = 0
 		}
-		if forced(cur.Style.BreakBefore) || forced(prev.Style.BreakAfter) {
+		if forced(cur.Style.BreakBefore) || forced(prev.Style.BreakAfter) || forced(ce.Style.BreakBefore) || forced(pe.Style.BreakAfter) {
 			// The bottom margin ends the page before a forced break;
 			// Writer keeps the top margin of the paragraph that starts the
-			// next.
+			// next, unless the settings drop the space at a page's top.
 			bottom = 0
+			if b.noTopAtStart {
+				top = 0
+			}
 		}
-		ps, cs := *prev.Style, *cur.Style
-		if pok && cok && pm.join && cm.join && joinable(&ps, &cs) {
+		space := top + bottom
+		if b.spaceMax {
+			space = max(top, bottom)
+		}
+		ps, cs := *pe.Style, *ce.Style
+		if within && pm.join && cm.join && joinable(&ps, &cs) {
 			ps.Border[css.Bottom], cs.Border[css.Top] = css.Border{}, css.Border{}
 			ps.Padding[css.Bottom], cs.Padding[css.Top] = css.Pts(0), css.Pts(0)
 		}
 		ps.Margin[css.Bottom] = css.Pts(0)
-		cs.Margin[css.Top] = css.Pts(top + bottom)
-		prev.Style, cur.Style = b.share(&ps), b.share(&cs)
+		cs.Margin[css.Top] = css.Pts(space)
+		pe.Style, ce.Style = b.share(&ps), b.share(&cs)
 	}
+}
+
+// spacingEdge returns the block of n whose margin on side, css.Top or
+// css.Bottom, Writer's spacing reads: n itself, or, when n is a section,
+// or a list group a section holds, that ends on side with no margin,
+// border or padding of its own, its first or last in-flow block, the same
+// way down. crossed reports a section crossed on the way.
+func spacingEdge(n *layout.Node, side css.Side) (edge *layout.Node, crossed bool) {
+	for depth := 0; depth < odf.MaxDepth; depth++ {
+		st := n.Style
+		if n.Kind != layout.Element || n.Role != "Sect" && n.Role != "L" || st.Columns.Count > 1 ||
+			!noLength(st.Margin[side]) || !noLength(st.Padding[side]) || st.Border[side].Width > 0 {
+			return n, crossed
+		}
+		var next *layout.Node
+		for k := range n.Children {
+			c := n.Children[k]
+			if side == css.Bottom {
+				c = n.Children[len(n.Children)-1-k]
+			}
+			if inFlowBlock(c) {
+				next = c
+				break
+			}
+		}
+		if next == nil {
+			return n, crossed
+		}
+		crossed = crossed || n.Role == "Sect"
+		n = next
+	}
+	return n, crossed
+}
+
+// noLength reports a vertical margin or padding of no length.
+func noLength(d css.Dimension) bool {
+	return d.Value == 0 && d.Fraction == 0 && (d.Kind == css.Points || d.Kind == css.Auto)
 }
 
 // forced reports a forced page or column break.

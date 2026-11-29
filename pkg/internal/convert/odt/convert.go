@@ -70,6 +70,8 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		tabOverMargin: configBool(pkg.Settings, "TabOverMargin", false),
 		formerWrap:    configBool(pkg.Settings, "UseFormerTextWrapping", false),
 		noLineGap:     !externalLeading(pkg.Settings),
+		spaceMax:      !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
+		noTopAtStart:  !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
 		absoluteAlign: odf.AbsoluteStartEnd(pkg),
 	}
 	b.styles.SetDefaultGraphicColours(odf.LegacyShapeColours(pkg))
@@ -286,6 +288,37 @@ func configBool(settings *odf.Element, name string, def bool) bool {
 	return def
 }
 
+// dropTopAtStart drops the top margin of the first in-flow block of
+// kids, a page group's blocks, which starts a page: Writer leaves the
+// space above the block that starts a page out under the settings'
+// AddParaTableSpacingAtStart false, on the first page and after a forced
+// break alike; an unforced break truncates it under either setting.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/tdf133507_contextualSpacingSection.odt
+//     and odfimport/ooo77837-1.odt state AddParaTableSpacingAtStart false
+//     and print their first line at the top of the page area, under a
+//     paragraph margin of 2 cm and a heading's.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a paragraph of 1 cm
+//     above prints 1 cm low on the first page and after a page break, and
+//     at the top under AddParaTableSpacingAtStart false; on a page an
+//     unforced break starts, at the top under either.
+func (b *builder) dropTopAtStart(kids []*layout.Node) {
+	for _, k := range kids {
+		if !inFlowBlock(k) {
+			continue
+		}
+		e, _ := spacingEdge(k, css.Top)
+		if e.Style.Margin[css.Top].Kind == css.Points && e.Style.Margin[css.Top].Value != 0 {
+			st := *e.Style
+			st.Margin[css.Top] = css.Pts(0)
+			e.Style = b.share(&st)
+		}
+		return
+	}
+}
+
 // configSettings is the name of the configuration item set of
 // settings.xml that holds a document's compatibility options.
 const configSettings = "ooo:configuration-settings"
@@ -415,6 +448,9 @@ func (b *builder) document(body *odf.Element) (*layout.Node, layout.PageBox) {
 	flush()
 	for _, g := range root.Children {
 		b.spacing(g.Children)
+		if b.noTopAtStart {
+			b.dropTopAtStart(g.Children)
+		}
 		g.Children = b.wrapLists(g.Children, 0)
 	}
 	if en := b.endnotes(); en != nil {

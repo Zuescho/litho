@@ -61,3 +61,69 @@ func TestConvert_ExternalLeading(t *testing.T) {
 		})
 	}
 }
+
+// TestConvert_SpacingOptions spaces paragraphs by the larger of their
+// margins under AddParaTableSpacing false, drops the space above the
+// paragraph that starts a page under AddParaTableSpacingAtStart false,
+// and spaces a section by its edge paragraphs, contextual spacing stopping
+// at its edges.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, paragraphs of 1 cm
+//     above and 0.5 cm below print 1.5 cm apart, 1 cm under
+//     AddParaTableSpacing false; under AddParaTableSpacingAtStart false
+//     the first paragraph and the one after a page break print at the top
+//     of the page area; paragraphs of contextual spacing print their
+//     margins across a section's edges.
+func TestConvert_SpacingOptions(t *testing.T) {
+	auto := `<style:style style:name="M" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.5cm" fo:margin-bottom="0.25cm"/></style:style>` +
+		`<style:style style:name="K" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.5cm" fo:margin-bottom="0.25cm" style:contextual-spacing="true"/></style:style>` +
+		`<style:style style:name="F" style:family="paragraph"><style:paragraph-properties fo:margin-top="0.5cm" fo:break-before="page"/></style:style>` +
+		`<style:style style:name="S" style:family="section"><style:section-properties/></style:style>`
+	cm := 72 / 2.54
+	line := 13.79
+	leading := configItem("AddExternalLeading", true)
+	sum, larger := leading+configItem("AddParaTableSpacing", true), leading+configItem("AddParaTableSpacing", false)
+	noStart := leading + configItem("AddParaTableSpacingAtStart", false)
+	section := `<text:p text:style-name="K">a</text:p><text:section text:style-name="S" text:name="S1"><text:p text:style-name="K">b</text:p>` +
+		`<text:p text:style-name="K">c</text:p></text:section><text:p text:style-name="K">d</text:p>`
+	cases := []struct {
+		name, body string
+		items      string
+		gaps       []float64
+	}{
+		{"margins add up", `<text:p text:style-name="M">a</text:p><text:p text:style-name="M">b</text:p>`, sum, []float64{line + 0.75*cm}},
+		{"larger margin", `<text:p text:style-name="M">a</text:p><text:p text:style-name="M">b</text:p>`, larger, []float64{line + 0.5*cm}},
+		{"section edges add up", section, sum, []float64{line + 0.75*cm, line, line + 0.75*cm}},
+		{"section edges, larger margin", section, larger, []float64{line + 0.5*cm, line, line + 0.5*cm}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := convertDoc(t, withSettings(doc{contentAuto: auto, body: tc.body}.flat(), &tc.items), office.Options{})
+			ls := lines(res.Pages[0])
+			if len(ls) != len(tc.gaps)+1 {
+				t.Fatalf("lines = %+v, want %d", ls, len(tc.gaps)+1)
+			}
+			for i, g := range tc.gaps {
+				if !near(ls[i+1].y-ls[i].y, g, 0.3) {
+					t.Errorf("gap %d = %.2f, want %.2f (lines %+v)", i, ls[i+1].y-ls[i].y, g, ls)
+				}
+			}
+		})
+	}
+	t.Run("no space at a page's start", func(t *testing.T) {
+		body := `<text:p text:style-name="M">a</text:p><text:p text:style-name="F">b</text:p>`
+		kept := convertDoc(t, withSettings(doc{contentAuto: auto, body: body}.flat(), &leading), office.Options{})
+		dropped := convertDoc(t, withSettings(doc{contentAuto: auto, body: body}.flat(), &noStart), office.Options{})
+		if len(kept.Pages) != 2 || len(dropped.Pages) != 2 {
+			t.Fatalf("pages %d and %d, want 2", len(kept.Pages), len(dropped.Pages))
+		}
+		for p := range 2 {
+			k, d := lines(kept.Pages[p]), lines(dropped.Pages[p])
+			if !near(k[0].y-d[0].y, 0.5*cm, 0.05) {
+				t.Errorf("page %d: first line at %.2f, %.2f with the option off, want 0.5 cm higher", p+1, k[0].y, d[0].y)
+			}
+		}
+	})
+}
