@@ -129,3 +129,27 @@ func TestDiagramCompositeRatioPlacesAnUnplacedKid(t *testing.T) {
 		t.Errorf("boxes\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestDiagramCompositeRatioSizesItsKids states that a composite of any
+// aspect ratio lays its kids out in the largest box of that ratio in the
+// middle of its own (21.4.7.49 ar), as funnel1's 1.25: a kid 0.7 of the
+// box wide and tall is 0.7 of 500 wide in a 1000 by 400 box, 0.7 of 320
+// tall in a 400 by 1000 one, centred in the height it leaves free.
+func TestDiagramCompositeRatioSizesItsKids(t *testing.T) {
+	layout := `<dgm:alg type="composite"><dgm:param type="ar" val="1.25"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="node" refType="w" fact="0.7"/><dgm:constr type="h" for="ch" forName="node" refType="h" fact="0.7"/>` +
+		`<dgm:constr type="t" for="ch" forName="node"/><dgm:constr type="l" for="ch" forName="node"/></dgm:constrLst>` + nodeList("ellipse", "")
+	for _, c := range []struct {
+		w, h int64
+		want string
+	}{
+		{1000, 400, "node ellipse 250,60 350x280"},
+		{400, 1000, "node ellipse 0,388 280x224"},
+	} {
+		d := ParseDiagram(mustParse(t, diagramData("a")), mustParse(t, diagramLayout(layout)), nil, nil)
+		d.keepPlace = true
+		if got := boxes(d.LayOut(c.w, c.h, nil)); got[len(got)-1] != c.want {
+			t.Errorf("%dx%d: boxes %q, want %s", c.w, c.h, got, c.want)
+		}
+	}
+}

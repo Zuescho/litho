@@ -164,6 +164,11 @@ func (lp layoutProps) get(name, prop string) (int64, bool) {
 //     which no constraint places, in a composite of ar 1: Office's page
 //     lays the cycle out in the 320-point square in the middle of the 480
 //     by 320 frame.
+//   - libreoffice/pptx: sd/tdf125551's funnel1, a composite of ar 1.25 in
+//     a 352.4 by 226.2 point frame, saves its seven shapes in a 282.8-point
+//     wide box: laid out in that box, every shape lands within 0.1 point of
+//     PowerPoint's drawing, where the whole frame's width drew the funnel
+//     and its circles a quarter too wide.
 func (e *engine) composite(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint) {
 	run := &compositeRun{e: e, a: a, s: s, cons: cons, keys: map[string]bool{}}
 	// A bound (lte) met at one size and not at the next makes the far edges
@@ -223,27 +228,28 @@ func (r *compositeRun) lay(place bool) {
 	a, s, cons := r.a, r.s, r.cons
 	r.right, r.bottom = 0, 0
 	props := layoutProps{}
-	var xOff int64
+	var xOff, yOff int64
 	vmin, vmax := int64(math.MaxInt32), int64(0)
-	if a.Ratio != 1 {
-		props.set("", "w", s.W)
-		props.set("", "h", s.H)
-		props.set("", "l", 0)
-		props.set("", "t", 0)
-		props.set("", "r", s.W)
-		props.set("", "b", s.H)
-	} else {
-		w := min(s.W, s.H)
-		props.set("", "w", w)
-		props.set("", "h", s.H)
-		if w < s.W {
-			xOff = (s.W - w) / 2
+	ratio := a.Ratio > 0 && numeric.Finite(a.Ratio)
+	bw, bh := s.W, s.H
+	if ratio {
+		// The box the kids are laid out in is the largest of the
+		// composite's aspect ratio, width over height, in the middle of
+		// its box (21.4.7.49 ar).
+		if float64(s.W) > float64(float64(s.H)*a.Ratio) {
+			bw = trunc(float64(s.H) * a.Ratio)
+			xOff = (s.W - bw) / 2
+		} else {
+			bh = trunc(float64(s.W) / a.Ratio)
+			yOff = (s.H - bh) / 2
 		}
-		props.set("", "l", xOff)
-		props.set("", "t", 0)
-		props.set("", "r", s.W-xOff)
-		props.set("", "b", s.H)
 	}
+	props.set("", "w", bw)
+	props.set("", "h", bh)
+	props.set("", "l", xOff)
+	props.set("", "t", yOff)
+	props.set("", "r", s.W-xOff)
+	props.set("", "b", s.H-yOff)
 	// The user-defined variables the nodes above set for their descendants
 	// are lengths the kids' constraints refer to (21.4.7.21 userA to
 	// userZ).
@@ -375,12 +381,14 @@ func (r *compositeRun) lay(place bool) {
 				}
 			}
 			x += xOff
+			y += yOff
 			w = min(w, s.W-x)
 			h = min(h, s.H-y)
-		} else if a.Ratio == 1 {
+		} else if ratio {
 			// A kid no constraint places takes the composite's box, which
 			// its aspect ratio narrows (21.4.7.49 ar).
-			x, w = xOff, s.W-2*xOff
+			x, w = xOff, bw
+			y, h = yOff, bh
 		}
 		boxes[i] = box{x, y, w, h}
 		for _, prop := range sortedKeys(props[k.Name]) {
@@ -391,8 +399,8 @@ func (r *compositeRun) lay(place bool) {
 				users[i][prop] = props[k.Name][prop]
 			}
 		}
-		vmin = min(vmin, y)
-		vmax = max(vmax, y+h)
+		vmin = min(vmin, y-yOff)
+		vmax = max(vmax, y-yOff+h)
 	}
 	if !place {
 		return
