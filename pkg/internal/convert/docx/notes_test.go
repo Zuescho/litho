@@ -241,3 +241,42 @@ func TestSymbol_StandIn(t *testing.T) {
 		t.Errorf("stand-in advances %.3f, want Webdings's %.3f", w, adv*stand.Size)
 	}
 }
+
+// TestNotes_ContinuationNotice ends the footnote area of a page whose
+// footnote continues on the next with the continuationNotice footnote
+// (17.11.6), and prints it on no other page.
+func TestNotes_ContinuationNotice(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("The quick brown fox jumps over the lazy dog while the committee reviews the figures. ", 40)
+	notes := `<w:footnotes ` + nsDecl + `><w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:separator/></w:r></w:p></w:footnote>` +
+		`<w:footnote w:type="continuationNotice" w:id="0"><w:p><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>(continued)</w:t></w:r></w:p></w:footnote>` +
+		`<w:footnote w:id="1"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> ` + long + `</w:t></w:r></w:p></w:footnote></w:footnotes>`
+	var body strings.Builder
+	for range 30 {
+		body.WriteString(`<w:p><w:r><w:t>Body line.</w:t></w:r></w:p>`)
+	}
+	body.WriteString(`<w:p><w:r><w:t>Call</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p>`)
+	for range 10 {
+		body.WriteString(`<w:p><w:r><w:t>More.</w:t></w:r></w:p>`)
+	}
+	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/footnotes.xml": notes}), office.Options{})
+	if len(doc.Pages) < 2 {
+		t.Fatalf("%d pages, want the footnote to continue", len(doc.Pages))
+	}
+	// The call's page ends its area with the notice; the page where the
+	// footnote ends shows none.
+	for i, pg := range doc.Pages {
+		text := pageText(pg)
+		got := strings.Count(text, "(continued)")
+		want := 0
+		if strings.Contains(text, "Call") {
+			want = 1
+		}
+		if i == len(doc.Pages)-1 {
+			want = 0
+		}
+		if got != want {
+			t.Errorf("page %d shows the notice %d times, want %d", i+1, got, want)
+		}
+	}
+}

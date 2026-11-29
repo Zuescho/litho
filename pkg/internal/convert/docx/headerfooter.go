@@ -3,6 +3,7 @@ package docx
 import (
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -44,6 +45,9 @@ type pages struct {
 	// firstPage holds, by page name, the index of the first page the
 	// layout asked a box of that name for: the section's first page.
 	firstPage map[string]int
+	// notices holds the footnote continuation notice laid out at each
+	// text width of the sections, none when the document has none.
+	notices map[float64]*layout.FootnoteNotice
 }
 
 // newPages measures the headers and footers of every section and returns
@@ -65,8 +69,56 @@ func (d *document) newPages(secs []*section) *pages {
 				s.areas[kind] = append(s.areas[kind], areas...)
 			}
 		}
+		if d.footNotice != nil && p.notices[s.contentWidth()] == nil {
+			if p.notices == nil {
+				p.notices = map[float64]*layout.FootnoteNotice{}
+			}
+			p.notices[s.contentWidth()] = p.notice(s.contentWidth())
+		}
 	}
 	return p
+}
+
+// notice lays out the footnote continuation notice of the document
+// (ECMA-376 Part 1, 17.11.6 continuationNotice) at width points, nil when
+// it shows no text: Word prints it under the last line a page shows of a
+// footnote that continues on the next page.
+//
+// # Corpus evidence
+//
+//   - litho/docx footnotes: Word prints "(continued on next page)", the
+//     right-aligned paragraph of the continuationNotice footnote, one
+//     footnote line below the last line page 1 shows of a long footnote,
+//     the footnote's lines one line higher than without it.
+func (p *pages) notice(width float64) *layout.FootnoteNotice {
+	d := p.d
+	ns := &story{part: d.footnotesPart}
+	d.nested++
+	content := d.finish(d.blocks(ns, nil, d.footNotice, 1), false)
+	d.nested--
+	if !showsText(content, 0) {
+		return nil
+	}
+	st := d.blockStyle()
+	st.Display = css.FlowRoot
+	st.Width = css.Pts(width)
+	n := &layout.Node{Kind: layout.Element, Style: st, ID: "\x00notice", Children: content}
+	res, err := layout.Layout(d.ctx, wrap(d.blockStyle(), n), d.fonts, layout.Options{
+		Page:     layout.PageBox{Width: width, Height: measureSide},
+		Lang:     d.lang(),
+		Image:    d.loadShade,
+		MaxPages: maxSubLayoutPages,
+	})
+	if err != nil || len(res.Pages) == 0 {
+		// A notice that does not lay out prints nothing.
+		d.stop(err)
+		return nil
+	}
+	r, ok := res.Extents[n.ID]
+	if !ok || !(r.Height > 0) {
+		return nil
+	}
+	return &layout.FootnoteNotice{Height: r.Height, Content: artifacts(res.Pages[0].Content)}
 }
 
 // root returns the parsed root of a header or footer part, nil when it
@@ -368,7 +420,7 @@ func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox
 		AlignContent:  s.align,
 		SpreadContent: s.spread,
 		Background:    p.d.background,
-		FootnoteRule:  footnoteRule(s.contentWidth()),
+		FootnoteRule:  footnoteRule(s.contentWidth(), p.notices[s.contentWidth()]),
 		Exclusions:    areas,
 	}
 }
@@ -385,9 +437,22 @@ const (
 	footnoteRuleSpaceBelow = 4.95
 )
 
+// showsText reports whether the nodes hold text other than white space.
+func showsText(nodes []*layout.Node, depth int) bool {
+	if depth > maxNesting {
+		return false
+	}
+	for _, n := range nodes {
+		if n.Kind == layout.Text && strings.TrimSpace(n.Text) != "" || showsText(n.Children, depth+1) {
+			return true
+		}
+	}
+	return false
+}
+
 // footnoteRule returns the footnote separator of a page whose text area
-// is width points wide.
-func footnoteRule(width float64) *layout.FootnoteRule {
+// is width points wide, ending a footnote that continues with notice.
+func footnoteRule(width float64, notice *layout.FootnoteNotice) *layout.FootnoteRule {
 	return &layout.FootnoteRule{
 		Width:      min(1, footnoteRuleLength/max(width, minPageArea)),
 		Thickness:  footnoteRuleThickness,
@@ -398,7 +463,8 @@ func footnoteRule(width float64) *layout.FootnoteRule {
 		SpaceBelow: footnoteRuleSpaceBelow,
 		// Word breaks a footnote too long for its call's page and
 		// continues it on the next.
-		Split: true,
+		Split:  true,
+		Notice: notice,
 	}
 }
 

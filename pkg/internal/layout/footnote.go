@@ -6,6 +6,7 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -39,6 +40,9 @@ type footPage struct {
 	cut     float64
 	cont    *box
 	contOff float64
+	// notice is the height of the notice that ends the area of a page
+	// whose last body continues ([FootnoteRule.Notice]), 0 for none.
+	notice float64
 }
 
 // pendingNote is a footnote whose body waits for a later page than from.
@@ -235,7 +239,7 @@ func (e *engine) placeNote(p int, call *box, bottom float64, later bool) (ok, ro
 func (e *engine) shownH(fp *footPage, a *box) float64 {
 	h := areaHeight(a)
 	if fp.split != nil {
-		h = fp.cut
+		h = fp.cut + fp.notice
 	}
 	if fp.cont != nil {
 		h -= fp.contOff
@@ -264,6 +268,10 @@ func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
 	if r == nil || !r.Split || fp.split != nil || call.note || p+1 > e.maxPages {
 		return false
 	}
+	notice := 0.0
+	if n := r.Notice; n != nil && numeric.Finite(n.Height) {
+		notice = max(n.Height, 0)
+	}
 	a := e.layoutArea(p, calls, e.areaStyle(p))
 	top := call.fnBody.y
 	if fp.cont == call {
@@ -276,7 +284,7 @@ func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
 			return
 		}
 		for _, l := range b.lines {
-			if bot := l.y + l.h; bot > top+eps && bot-fp.shift() <= room+eps {
+			if bot := l.y + l.h; bot > top+eps && bot-fp.shift()+notice <= room+eps {
 				cut = max(cut, bot)
 			}
 		}
@@ -288,7 +296,7 @@ func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
 	if cut <= 0 || areaHeight(a) <= cut+eps {
 		return false
 	}
-	fp.calls, fp.split, fp.cut = calls, call, cut
+	fp.calls, fp.split, fp.cut, fp.notice = calls, call, cut, notice
 	fp.h = e.shownH(fp, a) + e.ruleRoom(p)
 	e.foot.where[call] = p
 	next := e.footAt(p + 1)
@@ -349,7 +357,7 @@ func (e *engine) unplace(call *box) {
 		fp.endBy, fp.end = nil, 0
 	}
 	if fp.split == call {
-		fp.split, fp.cut = nil, 0
+		fp.split, fp.cut, fp.notice = nil, 0, 0
 		next := e.footAt(p + 1)
 		next.calls = slices.DeleteFunc(next.calls, func(c *box) bool { return c == call })
 		next.cont, next.contOff = nil, 0
@@ -685,6 +693,13 @@ func (e *engine) assembleNotes(pg *typeset.Page, k int, pb PageBox, used map[*ty
 		g.Clip = &typeset.Path{Ops: rectOps(typeset.Rect{X: -w, Y: y0, Width: float64(3 * w), Height: max(y1-y0, 0)})}
 	}
 	pg.Content = append(pg.Content, g)
+	if r := pb.FootnoteRule; fp.split != nil && r != nil && r.Notice != nil && len(r.Notice.Content) > 0 {
+		pg.Content = append(pg.Content, &typeset.Group{
+			Transform: typeset.Matrix{A: 1, D: 1, E: pb.Margin[css.Left], F: top - fp.shift() + fp.cut},
+			Opacity:   1,
+			Content:   slices.Clone(r.Notice.Content),
+		})
+	}
 }
 
 // shownBetween returns the display list d without the leaves whose middle

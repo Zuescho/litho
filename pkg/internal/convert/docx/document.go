@@ -95,7 +95,10 @@ type document struct {
 	// leaves them out (office.Options.Comments).
 	comments  *comments
 	footnotes map[string]*ooxml.Element
-	endnotes  map[string]*ooxml.Element
+	// footNotice is the footnote of type continuationNotice, nil for none
+	// (17.11.6).
+	footNotice *ooxml.Element
+	endnotes   map[string]*ooxml.Element
 	// footnotesPart and endnotesPart name the parts the notes come from,
 	// whose relationships their hyperlinks and pictures resolve against.
 	footnotesPart, endnotesPart string
@@ -382,6 +385,9 @@ func (d *document) readNotes(name, kind string) (map[string]*ooxml.Element, erro
 			continue
 		}
 		if t := attrOr(n, "type"); t != "" && t != "normal" {
+			if t == "continuationNotice" && kind == "footnote" && d.footNotice == nil {
+				d.footNotice = n
+			}
 			continue
 		}
 		notes[attrOr(n, "id")] = n

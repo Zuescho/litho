@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // call returns a footnote call drawing label in red whose body is a block
@@ -238,5 +239,37 @@ func TestFootnote_Split(t *testing.T) {
 	}
 	if got := strings.Count(all.String(), "XX"); got != 3 {
 		t.Errorf("text %q holds %d XX, want the body's three lines", all.String(), got)
+	}
+}
+
+// TestFootnote_SplitNotice ends the area of a page whose last body
+// continues on the next with the separator's notice (FootnoteRule.Notice),
+// which takes its height from that body's lines on the page.
+func TestFootnote_SplitNotice(t *testing.T) {
+	t.Parallel()
+	red2 := sty(font(2), fg(red))
+	root := doc(el(red2, txt(red2, "X"), call("X", "XX XX XX")), el(red2, txt(red2, "X")))
+	lime := &typeset.Path{Ops: rectOps(typeset.Rect{Width: px(2), Height: px(2)}), Fill: &typeset.Fill{Color: typeset.Color{G: 1, A: 1}}}
+	rule := &FootnoteRule{Split: true, Notice: &FootnoteNotice{Height: px(2), Content: []typeset.Fragment{lime}}}
+	res := run(t, root, PageBox{Width: px(6), Height: px(6), FootnoteRule: rule})
+	var rows string
+	for i := range res.Pages {
+		rows += "\n" + strings.Join(grid(render(t, res, i+1)), "\n")
+	}
+	want := normalize(`
+		RRRR__
+		RRRR__
+		BBBB__
+		BBBB__
+		GG____
+		GG____
+		RR____
+		RR____
+		BBBB__
+		BBBB__
+		BBBB__
+		BBBB__`)
+	if rows[1:] != want {
+		t.Errorf("pixels:\n%s\nwant:\n%s", rows[1:], want)
 	}
 }

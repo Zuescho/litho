@@ -45,6 +45,22 @@ type FootnoteRule struct {
 	// line, the rest opening the next page's area. Without it the body
 	// moves whole to a later page (CSS GCPM 3, 3.8).
 	Split bool
+	// Notice, when not nil, ends the footnote area of a page whose last
+	// body continues on the next page under Split: drawn below the last
+	// line the page shows of that body, it takes its height from the
+	// room the body's lines have, as Word prints the continuation notice
+	// of a footnote (ECMA-376 Part 1, 17.11.6 continuationNotice).
+	Notice *FootnoteNotice
+}
+
+// FootnoteNotice is content a converter laid out to end a footnote area
+// ([FootnoteRule.Notice]): Content is drawn with its origin at the area's
+// left edge, Height points below the last line shown; Height is finite
+// and at least 0. Its fragments are shared by every page that draws it
+// and must not be changed once laid out.
+type FootnoteNotice struct {
+	Height  float64
+	Content []typeset.Fragment
 }
 
 // hairline is the stroke width in points of a [FootnoteRule] of Thickness
