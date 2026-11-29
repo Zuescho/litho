@@ -466,18 +466,31 @@ func (p *chartReader) readView3D(ch *Element) {
 }
 
 // readDataTable reads c:dTable (ECMA-376 Part 1, 21.2.2.54): its borders,
-// keys, text and lines; a fill colours the text's background, as
-// LibreOffice draws it.
+// keys, text and lines. A table that states no outline or keys draws
+// them, and one that states no line draws dataTableLine, as Office prints
+// them.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint draws the outline and the series' keys of
+//     data tables stating showHorzBorder and showVertBorder alone, as it
+//     draws those of tables stating all four, and strokes the borders of
+//     tables without a c:spPr 0.5 pt wide in #898989.
+//   - libreoffice/xlsx: chart2/ChartDataTable.xlsx states no showOutline
+//     or showKeys; Excel draws the outline and the keys.
 func (p *chartReader) readDataTable(e *Element) {
 	f := p.frame(e.Child(NSChart, "spPr"), chart.Frame{})
 	t := &chart.DataTable{
 		HBorder: boolVal(e, "showHorzBorder", false),
 		VBorder: boolVal(e, "showVertBorder", false),
-		Outline: boolVal(e, "showOutline", false),
-		Keys:    boolVal(e, "showKeys", false),
+		Outline: boolVal(e, "showOutline", true),
+		Keys:    boolVal(e, "showKeys", true),
 		Style:   p.textStyle(p.textProps(e.Child(NSChart, "txPr")), 10, false, 1),
 		Fill:    f.Fill,
 		Line:    f.Border,
+	}
+	if t.Line == nil {
+		t.Line = &chart.Stroke{Color: dataTableLine, Width: 0.5}
 	}
 	if t.Fill != nil && t.Fill.None {
 		t.Fill = nil
@@ -487,6 +500,10 @@ func (p *chartReader) readDataTable(e *Element) {
 	}
 	p.c.DataTable = t
 }
+
+// dataTableLine is the colour of the borders of a data table that states
+// no line (readDataTable).
+var dataTableLine = typeset.Color{R: 0x89 / 255.0, G: 0x89 / 255.0, B: 0x89 / 255.0, A: 1}
 
 // categoryPositions decides whether each category axis puts its
 // categories between its ticks, as oox's AxisConverter does: from the
