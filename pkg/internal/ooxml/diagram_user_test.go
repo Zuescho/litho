@@ -169,3 +169,31 @@ func TestDiagramSnakeOverhang(t *testing.T) {
 		t.Errorf("pitch %v, want %v (1.03 h and 0.1 h)", pitch, want)
 	}
 }
+
+// targetRow is target3's first row: a circle twice a user-defined
+// variable the composite sets for itself wide, as tall as wide, in the
+// middle of the box's height, and a bar from the circle's centre, past a
+// spacer that lays no shape out, to the box's right edge.
+const targetRow = `<dgm:alg type="composite"/><dgm:shape/><dgm:constrLst>` +
+	`<dgm:constr type="userA" refType="w" fact="0.3"/>` +
+	`<dgm:constr type="w" for="ch" forName="circle" refType="userA" fact="2"/>` +
+	`<dgm:constr type="h" for="ch" forName="circle" refType="w" refFor="ch" refForName="circle" op="equ"/>` +
+	`<dgm:constr type="l" for="ch" forName="circle"/><dgm:constr type="ctrY" for="ch" forName="circle" refType="h" fact="0.5"/>` +
+	`<dgm:constr type="l" for="ch" forName="space" refType="ctrX" refFor="ch" refForName="circle"/><dgm:constr type="w" for="ch" forName="space"/>` +
+	`<dgm:constr type="l" for="ch" forName="bar" refType="r" refFor="ch" refForName="space"/><dgm:constr type="r" for="ch" forName="bar" refType="w"/>` +
+	`<dgm:constr type="h" for="ch" forName="bar" refType="h" refFor="ch" refForName="circle"/><dgm:constr type="t" for="ch" forName="bar"/></dgm:constrLst>` +
+	`<dgm:layoutNode name="circle"><dgm:shape type="ellipse"/></dgm:layoutNode><dgm:layoutNode name="space"><dgm:alg type="sp"/><dgm:shape/></dgm:layoutNode>` +
+	`<dgm:layoutNode name="bar"><dgm:shape type="rect"/></dgm:layoutNode>`
+
+// TestDiagramCompositeSetsItsOwnUserVariable states a user-defined
+// variable a composite sets for itself (21.4.7.21 userA refType w): a
+// length its kids refer to, here 0.3 of the 1000-wide box: a circle 600
+// wide.
+func TestDiagramCompositeSetsItsOwnUserVariable(t *testing.T) {
+	d := ParseDiagram(mustParse(t, withPresNames(diagramData("a"), 1, "circle", "space", "bar")), mustParse(t, diagramLayout(targetRow)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(boxes(d.LayOut(1000, 1000, nil)), "; ")
+	if want := "circle ellipse 0,300 600x600"; !strings.Contains(got, want) {
+		t.Errorf("boxes %q, want %q among them", got, want)
+	}
+}

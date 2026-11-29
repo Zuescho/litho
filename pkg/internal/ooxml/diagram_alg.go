@@ -169,6 +169,9 @@ func (lp layoutProps) get(name, prop string) (int64, bool) {
 //     wide box: laid out in that box, every shape lands within 0.1 point of
 //     PowerPoint's drawing, where the whole frame's width drew the funnel
 //     and its circles a quarter too wide.
+//   - libreoffice/pptx: sd/bnc862510_5's target3 sets userA to 0.3 of its
+//     own width and sizes its circle 2 userA wide; unresolved, the
+//     variable drew every shape of the diagram with no height.
 func (e *engine) composite(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint) {
 	run := &compositeRun{e: e, a: a, s: s, cons: cons, keys: map[string]bool{}}
 	// A bound (lte) met at one size and not at the next makes the far edges
@@ -257,6 +260,17 @@ func (r *compositeRun) lay(place bool) {
 	for _, name := range sortedKeys(vars) {
 		props.set("", name, vars[name])
 	}
+	// So are those the composite sets for itself, a factor of its own
+	// width or height (21.4.7.21 userA refType w).
+	own, _ := r.e.own(a.Node, s.pt)
+	for _, c := range own {
+		if !strings.HasPrefix(c.Type, "user") || c.ForName != "" || c.RefForName != "" || (c.For != "" && c.For != "self" && c.For != "none") || !geometric[c.RefType] || !numeric.Finite(c.Factor) {
+			continue
+		}
+		if v, ok := props.get("", c.RefType); ok {
+			props.set("", c.Type, trunc(float64(v)*c.Factor))
+		}
+	}
 	for _, c := range cons {
 		r.apply(c, props)
 	}
@@ -264,7 +278,6 @@ func (r *compositeRun) lay(place bool) {
 	boxes := make([]box, len(s.Kids))
 	users := make([]map[string]int64, len(s.Kids))
 	var bounds []DiagramConstraint
-	own, _ := r.e.own(a.Node, s.pt)
 	// The composite's own lte and gte constraints bound the lengths the
 	// equalities set (21.4.7.10 ST_BoolOperator), a kid's that lays out
 	// no shape of its own included: what refers to it reads the bound.
