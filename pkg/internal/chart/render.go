@@ -98,7 +98,7 @@ func render(ctx context.Context, fonts *text.Fonts, c *Chart, r typeset.Rect, sh
 	rd.render(r)
 	var border *typeset.Path
 	if rd.borderOnTop() {
-		border = paintPath(rectPath(r).Ops, nil, rd.c.Area.Border)
+		border = paintPath(rd.areaPath(r).Ops, nil, rd.c.Area.Border)
 	}
 	if len(rd.out) == 0 && border == nil {
 		return nil
@@ -137,7 +137,7 @@ func (rd *renderer) render(r typeset.Rect) {
 	if rd.borderOnTop() {
 		area.Border = nil
 	}
-	rd.frame(r, area)
+	rd.paint(rd.areaPath(r).Ops, area.Fill, area.Border)
 	if rd.ctx.Err() != nil {
 		return
 	}
@@ -345,6 +345,47 @@ const noticeNarrowing = 0.9757
 // spec-mandated: ECMA-376's ST_LineWidth allows at most 20116800 EMU,
 // 1584 points.
 const maxStrokeWidth = 1584
+
+// officeCornerRadius is the radius of the rounded corners of an Office
+// chart area, at the centre of its border, in points.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: chart-labels-axes slide 3 rounds its chart area's
+//     2.25-point border by 10 points at its centre line.
+//   - litho/xlsx: charts_axes_legends rounds its sixth chart's border by
+//     6.6 points on a page printed at about 65 %: 10 points.
+const officeCornerRadius = 10
+
+// areaPath returns the outline of the chart area r, its corners rounded
+// by [officeCornerRadius] when the chart asks for it, at most half its
+// shorter side.
+func (rd *renderer) areaPath(r typeset.Rect) *typeset.Path {
+	if !rd.c.RoundedCorners {
+		return rectPath(r)
+	}
+	return roundedRectPath(r, math.Min(officeCornerRadius, math.Min(r.Width, r.Height)/2))
+}
+
+// roundedRectPath returns the outline of r with its corners rounded by
+// quarter circles of radius rad.
+func roundedRectPath(r typeset.Rect, rad float64) *typeset.Path {
+	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
+	k := float64(rad * (1 - kappa))
+	pt := func(x, y float64) typeset.Point { return typeset.Point{X: x, Y: y} }
+	return &typeset.Path{Ops: []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{pt(x0+rad, y0)}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{pt(x1-rad, y0)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(x1-k, y0), pt(x1, y0+k), pt(x1, y0+rad)}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{pt(x1, y1-rad)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(x1, y1-k), pt(x1-k, y1), pt(x1-rad, y1)}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{pt(x0+rad, y1)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(x0+k, y1), pt(x0, y1-k), pt(x0, y1-rad)}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{pt(x0, y0+rad)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(x0, y0+k), pt(x0+k, y0), pt(x0+rad, y0)}},
+		{Kind: typeset.ClosePath},
+	}}
+}
 
 // rectPath returns the outline of r.
 func rectPath(r typeset.Rect) *typeset.Path {

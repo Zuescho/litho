@@ -37,6 +37,9 @@ type Chart struct {
 	// Area is the chart area's fill and border, PlotArea the plot area's
 	// (the wall of a two-dimensional chart).
 	Area, PlotArea Frame
+	// RoundedCorners rounds the corners of the chart area's fill and
+	// border (ECMA-376 Part 1, 21.2.2.156 roundedCorners).
+	RoundedCorners bool
 	// View3D, when set, draws the groups marked [Group.ThreeD] in three
 	// dimensions, seen as it says; nil draws every group flat.
 	View3D *View3D

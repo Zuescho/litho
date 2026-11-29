@@ -1023,3 +1023,23 @@ func TestChartFromElement_Blanks(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_RoundedCorners reads c:roundedCorners (21.2.2.156),
+// square when absent.
+func TestChartFromElement_RoundedCorners(t *testing.T) {
+	plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", "", "1", "2") + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	for _, tc := range []struct {
+		style   string
+		mso2007 bool
+		want    bool
+	}{
+		{`<c:roundedCorners val="1"/>`, false, true},
+		{`<c:roundedCorners val="0"/>`, false, false},
+		{``, false, false},
+		{``, true, false},
+	} {
+		if c := readChart(t, chartXML(tc.style, "", plot), tc.mso2007); c.RoundedCorners != tc.want {
+			t.Errorf("%q, Office 2007 %v: rounded %v", tc.style, tc.mso2007, c.RoundedCorners)
+		}
+	}
+}

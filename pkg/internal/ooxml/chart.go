@@ -343,6 +343,10 @@ func (p *chartReader) read(root *Element) {
 	// (21.2.2.143).
 	c.VisibleOnly = boolVal(ch, "plotVisOnly", false)
 	c.Blanks = p.blanks(ch)
+	// A chart space that says nothing keeps its corners square: Office
+	// writes the element whenever it saves a chart, and no reference
+	// shows a chart without it rounded.
+	c.RoundedCorners = boolVal(root, "roundedCorners", false)
 	c.Pivot = root.Child(NSChart, "pivotSource") != nil
 	c.Area = p.frame(root.Child(NSChart, "spPr"), p.autoFrame(true))
 	accents := []string{"accent1", "accent2", "accent3", "accent4", "accent5", "accent6"}

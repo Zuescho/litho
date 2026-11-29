@@ -753,3 +753,34 @@ func TestRender_OfficeBorderOnTop(t *testing.T) {
 		})
 	}
 }
+
+// TestRender_RoundedCorners rounds the chart area's fill and border by
+// officeCornerRadius at its corners when the chart asks for it, and draws
+// them square otherwise.
+func TestRender_RoundedCorners(t *testing.T) {
+	for _, rounded := range []bool{false, true} {
+		c := barChart(1, 2)
+		c.Rules, c.RoundedCorners = OfficeRules, rounded
+		c.Area = Frame{Fill: &Paint{Color: blue}, Border: &Stroke{Color: red, Width: 1}}
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		var fill *typeset.Path
+		for _, p := range paths(frags, blue) {
+			fill = p
+		}
+		if fill == nil {
+			t.Fatal("no chart area fill")
+		}
+		curves := 0
+		for _, op := range fill.Ops {
+			if op.Kind == typeset.CurveTo {
+				curves++
+			}
+		}
+		if want := map[bool]int{false: 0, true: 4}[rounded]; curves != want {
+			t.Errorf("rounded %v: %d curves, want %d", rounded, curves, want)
+		}
+		if b := bounds(fill); rounded && (fill.Ops[0].P[0].X != b.X+officeCornerRadius || b.Width != chartRect.Width) {
+			t.Errorf("rounded area starts at %v of %+v", fill.Ops[0].P[0], b)
+		}
+	}
+}
