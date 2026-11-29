@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-29T09:01:23Z",
+  "captured_at": "2026-11-29T14:52:43Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9336,8 +9336,8 @@
     "libreoffice/docx": {
       "features": {
         "diff": {
-          "matched": 266,
-          "mismatched": 17,
+          "matched": 272,
+          "mismatched": 11,
           "skipped": 58,
           "metrics": {
             "convert_error": 0,
@@ -9507,12 +9507,12 @@
               "text_f1": 1
             },
             "layout/tdf124600.docx": {
-              "layout": 0.4653,
+              "layout": 0.4766,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9189
+              "text_f1": 1
             },
             "layout/tdf125300.docx": {
               "layout": 0.9763,
@@ -9539,7 +9539,7 @@
               "text_f1": 1
             },
             "layout/tdf128198-1.docx": {
-              "layout": 0.8236,
+              "layout": 0.9545,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9747,12 +9747,12 @@
               "text_f1": 1
             },
             "ooxmlexport/FDO74215.docx": {
-              "layout": 0.9609,
+              "layout": 0.9623,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.996
+              "text_f1": 1
             },
             "ooxmlexport/FDO74774.docx": {
               "layout": 0.926,
@@ -9915,7 +9915,7 @@
               "text_f1": 1
             },
             "ooxmlexport/TCTagMisMatch.docx": {
-              "layout": 0.688,
+              "layout": 0.9866,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10059,11 +10059,11 @@
               "text_f1": 1
             },
             "ooxmlexport/all_gaps_word.docx": {
-              "layout": 0.709,
+              "layout": 0.9118,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "ooxmlexport/alphabeticalIndex_AutoColumn.docx": {
@@ -10291,7 +10291,7 @@
               "text_f1": 1
             },
             "ooxmlexport/date_field_in_shape.docx": {
-              "layout": 0.9238,
+              "layout": 0.9182,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10371,7 +10371,7 @@
               "text_f1": 1
             },
             "ooxmlexport/dml-groupshape-capitalization.docx": {
-              "layout": 0.9873,
+              "layout": 0.9968,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10435,11 +10435,11 @@
               "text_f1": 1
             },
             "ooxmlexport/dml-shape-fillbitmapcrop.docx": {
-              "layout": 0.8942,
+              "layout": 0.99,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "ooxmlexport/dml-shape-fillpattern.docx": {
@@ -10483,7 +10483,7 @@
               "text_f1": 1
             },
             "ooxmlexport/dml-textshape.docx": {
-              "layout": 0.9638,
+              "layout": 0.9779,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10491,7 +10491,7 @@
               "text_f1": 1
             },
             "ooxmlexport/dml-textshapeB.docx": {
-              "layout": 0.9523,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10683,7 +10683,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo59273.docx": {
-              "layout": 0.6593,
+              "layout": 0.9531,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10827,11 +10827,11 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo68607.docx": {
-              "layout": 0.9417,
+              "layout": 0.944,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 0.625,
               "text_f1": 0.9866
             },
             "ooxmlexport/fdo68787.docx": {
@@ -10947,7 +10947,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo73215.docx": {
-              "layout": 0.806,
+              "layout": 0.8287,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11123,12 +11123,12 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo76979.docx": {
-              "layout": 0,
+              "layout": 0.7956,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.8889
+              "strict": 1,
+              "text_f1": 0.9143
             },
             "ooxmlexport/fdo77117.docx": {
               "layout": 0.6031,
@@ -11259,11 +11259,11 @@
               "text_f1": 1
             },
             "ooxmlimport/dml-groupshape-paraadjust.docx": {
-              "layout": 0.9912,
+              "layout": 0.9978,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "ooxmlimport/fdo43641.docx": {
@@ -11299,7 +11299,7 @@
               "text_f1": 1
             },
             "ooxmlimport/floating-table-section-columns.docx": {
-              "layout": 0.8954,
+              "layout": 0.899,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11307,7 +11307,7 @@
               "text_f1": 1
             },
             "ooxmlimport/groupshape-child-rotation.docx": {
-              "layout": 0.9453,
+              "layout": 0.9836,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11491,11 +11491,11 @@
               "text_f1": 1
             },
             "ooxmlimport/tdf100830.docx": {
-              "layout": 0,
+              "layout": 0.8921,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "ooxmlimport/tdf101626.docx": {
@@ -11547,12 +11547,12 @@
               "text_f1": 1
             },
             "ooxmlimport/tdf106606.docx": {
-              "layout": 0.7403,
+              "layout": 0.9549,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8
+              "text_f1": 1
             },
             "ooxmlimport/tdf107784.docx": {
               "layout": 0.9531,
@@ -23994,8 +23994,8 @@
     "libreoffice/ods": {
       "features": {
         "diff": {
-          "matched": 242,
-          "mismatched": 14,
+          "matched": 244,
+          "mismatched": 12,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
@@ -24013,7 +24013,7 @@
               "text_f1": 1
             },
             "chart2/PivotChartRoundTrip.ods": {
-              "layout": 0.5261,
+              "layout": 0.5774,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -24117,12 +24117,12 @@
               "text_f1": 1
             },
             "chart2/moving-type.ods": {
-              "layout": 0.7092,
+              "layout": 0.9515,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8438
+              "text_f1": 1
             },
             "chart2/multilevelcat.ods": {
               "layout": 0.9319,
@@ -24189,7 +24189,7 @@
               "text_f1": 1
             },
             "chart2/tdf107097.ods": {
-              "layout": 0.8348,
+              "layout": 0.9093,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -24285,12 +24285,12 @@
               "text_f1": 0.8214
             },
             "chart2/tdf146463.ods": {
-              "layout": 0.9366,
+              "layout": 0.9874,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8108
+              "text_f1": 1
             },
             "chart2/tdf148142.ods": {
               "layout": 0.892,
@@ -25471,12 +25471,12 @@
               "text_f1": 0.9524
             },
             "sc/tdf121612.ods": {
-              "layout": 0.9889,
+              "layout": 0.9928,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8889,
-              "text_f1": 0.9424
+              "strict": 1,
+              "text_f1": 0.9758
             },
             "sc/tdf121716_EvenHeaderFooter.ods": {
               "layout": 0.996,
@@ -31478,12 +31478,12 @@
     "libreoffice/odt": {
       "features": {
         "diff": {
-          "matched": 173,
-          "mismatched": 22,
+          "matched": 179,
+          "mismatched": 16,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
-            "pages_equal": 192,
+            "pages_equal": 193,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -31545,12 +31545,12 @@
               "text_f1": 1
             },
             "layout/abi11870-2.odt": {
-              "layout": 0.5059,
-              "link_recall": 0.7105,
-              "outline_recall": 0.4595,
-              "pages": 0.9737,
-              "strict": 0.1053,
-              "text_f1": 0.4638
+              "layout": 0.6404,
+              "link_recall": 0.8684,
+              "outline_recall": 0.7568,
+              "pages": 1,
+              "strict": 0.1081,
+              "text_f1": 0.8084
             },
             "layout/btlr-cell.odt": {
               "layout": 0.8257,
@@ -31657,7 +31657,7 @@
               "text_f1": 1
             },
             "layout/footer-fly-table.fodt": {
-              "layout": 0.6304,
+              "layout": 0.9865,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31673,7 +31673,7 @@
               "text_f1": 1
             },
             "layout/footnote-in-2-column-section.fodt": {
-              "layout": 0.9874,
+              "layout": 0.9945,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31745,7 +31745,7 @@
               "text_f1": 1
             },
             "layout/redline_footnotes.odt": {
-              "layout": 0.7434,
+              "layout": 0.9965,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31801,12 +31801,12 @@
               "text_f1": 1
             },
             "layout/tdf116501.odt": {
-              "layout": 0.1887,
+              "layout": 0.1712,
               "link_recall": 1,
               "outline_recall": 0.8333,
               "pages": 0.6667,
               "strict": 0,
-              "text_f1": 0.6589
+              "text_f1": 0.6642
             },
             "layout/tdf116830.odt": {
               "layout": 0.8697,
@@ -32033,7 +32033,7 @@
               "text_f1": 1
             },
             "odfexport/charborder.odt": {
-              "layout": 0.7375,
+              "layout": 0.9907,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32113,7 +32113,7 @@
               "text_f1": 1
             },
             "odfexport/footnote-collect-at-end-of-section.fodt": {
-              "layout": 0.54,
+              "layout": 0.9946,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32313,7 +32313,7 @@
               "text_f1": 0.7
             },
             "odfexport/ruby-position.odt": {
-              "layout": 0.7212,
+              "layout": 0.6677,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32441,20 +32441,20 @@
               "text_f1": 1
             },
             "odfexport/tdf101856.odt": {
-              "layout": 0.8714,
+              "layout": 0.9176,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8657
+              "text_f1": 0.9091
             },
             "odfexport/tdf101856_overlapped.odt": {
-              "layout": 0.6779,
+              "layout": 0.9973,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.7333
+              "text_f1": 1
             },
             "odfexport/tdf103567.odt": {
               "layout": 0.7219,
@@ -32617,7 +32617,7 @@
               "text_f1": 1
             },
             "odfexport/tdf143793_noBodyWrapping.odt": {
-              "layout": 0.8043,
+              "layout": 0.8056,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32713,7 +32713,7 @@
               "text_f1": 1
             },
             "odfimport/borders_ooo33.odt": {
-              "layout": 0.8518,
+              "layout": 0.9008,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32794,7 +32794,7 @@
               "text_f1": 1
             },
             "odfimport/fdo53210.odt": {
-              "layout": 0.4594,
+              "layout": 0.9607,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32812,7 +32812,7 @@
             "odfimport/fdo56272.odt": {
               "layout": 0.0648,
               "link_recall": 1,
-              "outline_recall": 0.5,
+              "outline_recall": 1,
               "pages": 1,
               "strict": 1,
               "text_f1": 0.8
@@ -37191,8 +37191,8 @@
     "libreoffice/pptx": {
       "features": {
         "diff": {
-          "matched": 264,
-          "mismatched": 5,
+          "matched": 266,
+          "mismatched": 3,
           "skipped": 42,
           "metrics": {
             "convert_error": 0,
@@ -37242,12 +37242,12 @@
               "text_f1": 1
             },
             "chart2/percentage-number-formats.pptx": {
-              "layout": 0.9865,
+              "layout": 0.9927,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9074
+              "text_f1": 0.8929
             },
             "chart2/sparse-chart.pptx": {
               "layout": 0.9456,
@@ -37290,7 +37290,7 @@
               "text_f1": 0.6364
             },
             "chart2/tdf115107-2.pptx": {
-              "layout": 0.982,
+              "layout": 0.9837,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37306,12 +37306,12 @@
               "text_f1": 1
             },
             "chart2/tdf116163.pptx": {
-              "layout": 0.915,
+              "layout": 0.9116,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.6
+              "text_f1": 1
             },
             "chart2/tdf121205.pptx": {
               "layout": 0.9758,
@@ -37322,15 +37322,15 @@
               "text_f1": 1
             },
             "chart2/tdf122765.pptx": {
-              "layout": 0.8262,
+              "layout": 0.9334,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.961
+              "text_f1": 0.8919
             },
             "chart2/tdf125444.pptx": {
-              "layout": 0.9628,
+              "layout": 0.972,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37386,7 +37386,7 @@
               "text_f1": 1
             },
             "chart2/tdf137691_dataTable.pptx": {
-              "layout": 0.8521,
+              "layout": 0.8745,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37506,7 +37506,7 @@
               "text_f1": 1
             },
             "oox/Scene3d_material_highlight.pptx": {
-              "layout": 0.8886,
+              "layout": 0.9312,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37914,7 +37914,7 @@
               "text_f1": 1
             },
             "sd-data/n762695.pptx": {
-              "layout": 0.8811,
+              "layout": 0.922,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37922,7 +37922,7 @@
               "text_f1": 1
             },
             "sd-data/n819614.pptx": {
-              "layout": 0.6592,
+              "layout": 0.9223,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -38050,7 +38050,7 @@
               "text_f1": 1
             },
             "sd/bnc862510_5.pptx": {
-              "layout": 0.9285,
+              "layout": 0.9286,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -38586,7 +38586,7 @@
               "text_f1": 1
             },
             "sd/smartart-composite-infer-right.pptx": {
-              "layout": 0.9795,
+              "layout": 0.9797,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46015,8 +46015,8 @@
     "libreoffice/xlsx": {
       "features": {
         "diff": {
-          "matched": 215,
-          "mismatched": 13,
+          "matched": 218,
+          "mismatched": 10,
           "skipped": 24,
           "metrics": {
             "convert_error": 0,
@@ -46026,7 +46026,7 @@
           },
           "scores": {
             "chart2/ChartDataTable.xlsx": {
-              "layout": 0.6013,
+              "layout": 0.7562,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46170,12 +46170,12 @@
               "text_f1": 1
             },
             "chart2/bubble_chart_simple.xlsx": {
-              "layout": 0.7074,
+              "layout": 0.9618,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.5385
+              "text_f1": 1
             },
             "chart2/chart-area-style-background.xlsx": {
               "layout": 0.9788,
@@ -47122,12 +47122,12 @@
               "text_f1": 1
             },
             "sc/preserve_space.xlsx": {
-              "layout": 0.8531,
+              "layout": 0.9248,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.5714
+              "text_f1": 1
             },
             "sc/queryTableExport.xlsx": {
               "layout": 0.9803,
@@ -47162,7 +47162,7 @@
               "text_f1": 1
             },
             "sc/shape-macro-ext-ref.xlsx": {
-              "layout": 0.9629,
+              "layout": 0.9677,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54521,12 +54521,12 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 158,
-          "mismatched": 5,
+          "matched": 160,
+          "mismatched": 4,
           "skipped": 26,
           "metrics": {
             "convert_error": 0,
-            "pages_equal": 163,
+            "pages_equal": 164,
             "reference_fonts_missing": 26,
             "reference_undrawn": 0
           },
@@ -54548,12 +54548,12 @@
               "text_f1": 1
             },
             "altchunks": {
-              "layout": 0.1152,
+              "layout": 0.3583,
               "link_recall": 0,
-              "outline_recall": 0.6667,
+              "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.7238
+              "text_f1": 0.9106
             },
             "bibliography-citations": {
               "layout": 0.9621,
@@ -54604,12 +54604,12 @@
               "text_f1": 0.9877
             },
             "charts-scatter-bubble-radar": {
-              "layout": 0.8498,
+              "layout": 0.9185,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6667,
-              "text_f1": 0.9385
+              "strict": 1,
+              "text_f1": 0.9425
             },
             "charts-stock-combo": {
               "layout": 0.9396,
@@ -54764,12 +54764,12 @@
               "text_f1": 1
             },
             "endnotes": {
-              "layout": 0.7618,
-              "link_recall": 0.7143,
+              "layout": 0.9488,
+              "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6667,
-              "text_f1": 0.8605
+              "strict": 1,
+              "text_f1": 1
             },
             "fields-date-doc-info": {
               "layout": 0.9638,
@@ -54828,12 +54828,12 @@
               "text_f1": 0.9675
             },
             "footnotes-formats-sections": {
-              "layout": 0.896,
+              "layout": 0.8981,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9478
+              "text_f1": 0.987
             },
             "form-fields-legacy": {
               "layout": 0.9543,
@@ -54923,6 +54923,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "metafile-pictures": {
+              "layout": 0.9532,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "minimal": {
               "layout": 0.9478,
               "link_recall": 1,
@@ -54956,7 +54964,7 @@
               "text_f1": 0.9963
             },
             "numbering-suffix-alignment": {
-              "layout": 0.9652,
+              "layout": 0.9688,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55604,7 +55612,7 @@
               "text_f1": 1
             },
             "shapes-effects-3d": {
-              "layout": 0.9241,
+              "layout": 0.9286,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55644,7 +55652,7 @@
               "text_f1": 1
             },
             "shapes-vml": {
-              "layout": 0.8482,
+              "layout": 0.8492,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55660,12 +55668,12 @@
               "text_f1": 0.8571
             },
             "sink-newsletter": {
-              "layout": 0.9136,
+              "layout": 0.9159,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.9916
+              "text_f1": 1
             },
             "sink-report": {
               "layout": 0.9462,
@@ -55716,11 +55724,11 @@
               "text_f1": 1
             },
             "tables-borders": {
-              "layout": 0.8457,
+              "layout": 0.8968,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 1
             },
             "tables-cell-margins-alignment": {
@@ -55839,7 +55847,7 @@
           "score_tolerance": 0.02
         },
         "robustness": {
-          "matched": 244,
+          "matched": 245,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -55948,6 +55956,7 @@
             "intl-ruby": "pass",
             "intl-scripts": "pass",
             "intl-vertical-text": "pass",
+            "metafile-pictures": "pass",
             "minimal": "pass",
             "numbering-bullets": "pass",
             "numbering-formats": "pass",
@@ -71471,8 +71480,8 @@
     "litho/odt": {
       "features": {
         "diff": {
-          "matched": 83,
-          "mismatched": 2,
+          "matched": 84,
+          "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
@@ -71514,7 +71523,7 @@
               "text_f1": 0.9732
             },
             "comments": {
-              "layout": 0.9465,
+              "layout": 0.9593,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -71522,7 +71531,7 @@
               "text_f1": 1
             },
             "comments-annotations": {
-              "layout": 0.9465,
+              "layout": 0.9593,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -71595,20 +71604,20 @@
               "text_f1": 0.8523
             },
             "ja-ruby": {
-              "layout": 0.8089,
+              "layout": 0.9772,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.629
+              "strict": 1,
+              "text_f1": 0.9024
             },
             "ja-vertical": {
-              "layout": 0,
+              "layout": 0.946,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.7619
+              "strict": 1,
+              "text_f1": 0.011
             },
             "ko-line-break": {
               "layout": 0.9833,
@@ -72115,7 +72124,7 @@
               "text_f1": 1
             },
             "tracked-changes-bars": {
-              "layout": 0.9545,
+              "layout": 0.9633,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72123,7 +72132,7 @@
               "text_f1": 1
             },
             "tracked-changes-bars-ref": {
-              "layout": 0.9549,
+              "layout": 0.9637,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -74349,8 +74358,8 @@
     "litho/pptx": {
       "features": {
         "diff": {
-          "matched": 121,
-          "mismatched": 5,
+          "matched": 122,
+          "mismatched": 4,
           "skipped": 14,
           "metrics": {
             "convert_error": 0,
@@ -74464,7 +74473,7 @@
               "text_f1": 1
             },
             "chart-pie": {
-              "layout": 0.7151,
+              "layout": 0.7871,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -74480,12 +74489,12 @@
               "text_f1": 1
             },
             "chart-scatter-bubble": {
-              "layout": 0.5424,
+              "layout": 0.649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.5,
-              "text_f1": 0.9673
+              "text_f1": 0.9676
             },
             "chart-stock": {
               "layout": 0.9579,
@@ -74568,7 +74577,7 @@
               "text_f1": 1
             },
             "deck-quarterly-report": {
-              "layout": 0.9349,
+              "layout": 0.9493,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -74576,11 +74585,11 @@
               "text_f1": 0.9959
             },
             "effects-3d": {
-              "layout": 0.8901,
+              "layout": 0.9142,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.3333,
+              "strict": 0.6667,
               "text_f1": 0.9915
             },
             "effects-glow-softedge-reflection": {
@@ -78764,8 +78773,8 @@
     "litho/xlsx": {
       "features": {
         "diff": {
-          "matched": 154,
-          "mismatched": 3,
+          "matched": 155,
+          "mismatched": 2,
           "skipped": 11,
           "metrics": {
             "convert_error": 0,
@@ -78887,12 +78896,12 @@
               "text_f1": 0.9685
             },
             "charts_combo_secondary": {
-              "layout": 0.8184,
+              "layout": 0.95,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.9753
+              "strict": 1,
+              "text_f1": 0.9814
             },
             "charts_labels_trend_errors": {
               "layout": 0.8458,
@@ -78927,12 +78936,12 @@
               "text_f1": 0.9662
             },
             "charts_scatter_bubble": {
-              "layout": 0.7118,
+              "layout": 0.8364,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9862
+              "text_f1": 1
             },
             "charts_untitled": {
               "layout": 0.8906,
@@ -83894,8 +83903,8 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 185,
-          "mismatched": 14,
+          "matched": 189,
+          "mismatched": 10,
           "skipped": 50,
           "metrics": {
             "convert_error": 0,
@@ -84529,11 +84538,11 @@
               "text_f1": 1
             },
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment035.docx": {
-              "layout": 0.9149,
+              "layout": 0.9609,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6667,
+              "strict": 1,
               "text_f1": 0.9989
             },
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment036.docx": {
@@ -84577,7 +84586,7 @@
               "text_f1": 1
             },
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment042.docx": {
-              "layout": 0.4286,
+              "layout": 0.9571,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85001,12 +85010,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-complex.docx": {
-              "layout": 0.9634,
+              "layout": 0.9758,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9572
+              "text_f1": 0.9811
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple.docx": {
               "layout": 0.9597,
@@ -85081,7 +85090,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/complexDocx/complex_tables.docx": {
-              "layout": 0.9667,
+              "layout": 0.9736,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85137,12 +85146,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/coverpage3.docx": {
-              "layout": 0.8174,
+              "layout": 0.8991,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.6702
+              "text_f1": 0.6538
             },
             "v2FxTestFiles/wordprocessing/cover_page/covwepage4.docx": {
               "layout": 0.9729,
@@ -85193,11 +85202,11 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footer_header/footer_header-odd.docx": {
-              "layout": 0,
+              "layout": 0.9398,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footer_header/footer_header.docx": {
@@ -85241,20 +85250,20 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footnote_endnote/endnote.docx": {
-              "layout": 0.9425,
+              "layout": 0.9431,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9841
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footnote_endnote/endnote_at_end_of_section_and_restart_for_each_section.docx": {
-              "layout": 0.9192,
+              "layout": 0.92,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9831
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footnote_endnote/footnote.docx": {
               "layout": 0.9633,
@@ -85289,11 +85298,11 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/format/format-font2.docx": {
-              "layout": 0.7537,
+              "layout": 0.8205,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 0.3617
             },
             "v2FxTestFiles/wordprocessing/format/format-paragrapsimple.docx": {
@@ -85345,7 +85354,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/hyperlink/hyperlink-in_shapes.docx": {
-              "layout": 0.8203,
+              "layout": 0.9584,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85393,12 +85402,12 @@
               "text_f1": 0.9998
             },
             "v2FxTestFiles/wordprocessing/mixed_features/webappdis.docx": {
-              "layout": 0.626,
+              "layout": 0.9654,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.2,
-              "text_f1": 0.9471
+              "strict": 1,
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/numbering/numbering-list.docx": {
               "layout": 0.9563,
@@ -85409,11 +85418,11 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/numbering/numbering-newformat.docx": {
-              "layout": 0.4715,
+              "layout": 0.9596,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/numbering/numbering-simple.docx": {
@@ -90804,7 +90813,7 @@
           },
           "scores": {
             "O14ISOStrict/Graphics/2D_Area-O12-PPT-Charts.pptx": {
-              "layout": 0.7331,
+              "layout": 0.9443,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -90820,7 +90829,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Graphics/5.9.3.7_unfinished_.pptx": {
-              "layout": 0.7426,
+              "layout": 0.7533,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -90876,7 +90885,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Graphics/anchorModified.pptx": {
-              "layout": 0.9245,
+              "layout": 0.9248,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91500,7 +91509,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/AutoShapes_3D_Bevel_Circle_.pptx": {
-              "layout": 0.9601,
+              "layout": 0.9645,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91508,7 +91517,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/AutoShapes_3D_Bevel_Circle_Shadow_Offset_Diagonal_.pptx": {
-              "layout": 0.9521,
+              "layout": 0.9553,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91516,7 +91525,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/AutoShapes_3D_Bevel_Circle_Soft_Edges_5_Point_.pptx": {
-              "layout": 0.962,
+              "layout": 0.9661,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91524,7 +91533,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/AutoShapes_3D_Bevel_Riblet_Reflection_full_.pptx": {
-              "layout": 0.9436,
+              "layout": 0.946,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91748,7 +91757,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/O12_templates/CycleDiagram_TP10174326.potx": {
-              "layout": 0.751,
+              "layout": 0.8565,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91796,7 +91805,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/SmartArt_OrgChart1_3D.pptx": {
-              "layout": 0.9409,
+              "layout": 0.9287,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91804,7 +91813,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/SmartArt_OrgChart1_3D_Animation_Fly_In_as_one_object_.pptx": {
-              "layout": 0.9335,
+              "layout": 0.9291,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -91812,7 +91821,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/SmartArt_OrgChart1_3D_Animation_Fly_In_by_level_one_by_one_.pptx": {
-              "layout": 0.9344,
+              "layout": 0.9301,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -100827,11 +100836,11 @@
               "text_f1": 1
             },
             "document/bib-chernigovka.netdo.ru_download_docs_17459.docx": {
-              "layout": 0.906,
+              "layout": 0.975,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.0667,
+              "strict": 1,
               "text_f1": 0.9674
             },
             "document/bookmarks.docx": {
@@ -100995,7 +101004,7 @@
               "text_f1": 1
             },
             "document/form_footnotes.docx": {
-              "layout": 0.433,
+              "layout": 0.4339,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 0.6667,
@@ -101107,7 +101116,7 @@
               "text_f1": 1
             },
             "integration/stress003.docx": {
-              "layout": 0.7608,
+              "layout": 0.7604,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101115,7 +101124,7 @@
               "text_f1": 0.8978
             },
             "integration/stress006.docx": {
-              "layout": 0.9504,
+              "layout": 0.9541,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -113427,8 +113436,8 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 153,
-          "mismatched": 6,
+          "matched": 154,
+          "mismatched": 5,
           "skipped": 26,
           "metrics": {
             "convert_error": 0,
@@ -114430,12 +114439,12 @@
               "text_f1": 1
             },
             "spreadsheet/64450.xlsx": {
-              "layout": 0.8481,
+              "layout": 0.8698,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.7523
+              "text_f1": 1
             },
             "spreadsheet/64508.xlsx": {
               "layout": 0.9625,
