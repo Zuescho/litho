@@ -987,6 +987,24 @@ const maxLevel = 8
 // DrawingML stops at 32,767 (21.1.2.4.1 buAutoNum startAt).
 const maxNumber = 32767
 
+// impressSizesClosingBreak reports whether the empty line a closing line
+// break leaves is as tall as the break's own run makes it, under
+// Impress's rules, which give the empty line the attributes of the break
+// before it; PowerPoint's size it by the paragraph's end mark.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf169524.odp's first paragraph, 24 points, ends
+//     in a break in a 14-point span: its empty line is 15.64 points tall,
+//     a 14-point line.
+//   - probe, odp: outline-levels.odp's fifth slide: a 24-point line closed
+//     by a break in a 12-point span leaves a 12-point empty line whether an
+//     empty 12-point span follows or not; a break in the 24-point run
+//     followed by an empty 12-point span leaves a 24-point one.
+func (b *builder) impressSizesClosingBreak() bool {
+	return b.doc != nil && b.doc.Fallback == text.FallbackLibreOffice
+}
+
 // impressScalesAscent reports whether a single-spaced line whose spacing
 // a fit scales below 1 takes Impress's ascent, four fifths of its scaled
 // height at most, as the proportional spacing under 100% takes it
@@ -1659,10 +1677,15 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	}
 	if last := runs[len(runs)-1]; last.Break {
 		// A line break that ends the paragraph keeps the empty line after
-		// it, as tall as the paragraph's end mark makes it.
+		// it, as tall as the paragraph's end mark makes it, or under
+		// Impress's rules as the break itself.
 		if k := len(node.Children) - 1; k > 0 && hasText(runs) {
 			node.Children = node.Children[:k]
-			empty := b.lines(p, b.textStyle(&p.Style, f.font), emptyFit, body.FontLineSpacing, nil, nil)
+			mark := &p.Style
+			if b.impressSizesClosingBreak() {
+				mark = &last.Style
+			}
+			empty := b.lines(p, b.textStyle(mark, f.font), emptyFit, body.FontLineSpacing, nil, nil)
 			st.Padding[css.Bottom] = css.Pts(st.Padding[css.Bottom].Value + empty.height)
 		} else {
 			node.Children = append(node.Children, &layout.Node{Kind: layout.Text, Style: st, Text: "\u200b"})

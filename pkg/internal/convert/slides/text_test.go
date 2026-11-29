@@ -500,3 +500,34 @@ func TestText_ImpressFitAscent(t *testing.T) {
 		})
 	}
 }
+
+// TestText_ImpressClosingBreak checks the empty line a closing break
+// leaves under Impress's rules: as tall as the break's run, 12 points
+// after a 24-point line, the next paragraph's baseline 40.2 points below
+// (outline-levels.odp printed by Impress); PowerPoint's rules take the
+// end mark's 24 points.
+func TestText_ImpressClosingBreak(t *testing.T) {
+	ls := func(size float64) RunStyle {
+		return RunStyle{Families: []string{"Liberation Sans"}, Size: size, Color: css.Color{A: 1}}
+	}
+	for _, tc := range []struct {
+		name     string
+		fallback text.Fallback
+		pitch    float64
+	}{
+		{"impress", text.FallbackLibreOffice, 40.2},
+		{"powerpoint", text.FallbackFontconfig, 53.6},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Paragraph{Runs: []Run{{Text: "Big", Style: ls(24)}, {Break: true, Style: ls(12)}}, Style: ls(24)}
+			sh := box(28.35, 28.35, 340, 340, p, para("Next", ls(24)))
+			sh.Text.FontLineSpacing, sh.Text.MaxParagraphSpacing = true, true
+			doc := deck(&Slide{Shapes: []*Shape{sh}})
+			doc.Fallback = tc.fallback
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			if got := find(t, pg, "Next").y - find(t, pg, "Big").y; !near(got, tc.pitch, 0.1) {
+				t.Errorf("next paragraph %.2f below, want %.2f", got, tc.pitch)
+			}
+		})
+	}
+}
