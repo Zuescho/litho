@@ -1,12 +1,14 @@
 package pptx
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -177,5 +179,37 @@ func TestDiagramTextSizedByTheSlideText(t *testing.T) {
 	sa, sb := a.Paragraphs[0].Runs[0].Style.Size, b.Paragraphs[0].Runs[0].Style.Size
 	if sa != sb || sa >= 65 || sa < 5 || sa != float64(int(sa)) {
 		t.Errorf("sizes %v and %v, want one whole size under 65", sa, sb)
+	}
+}
+
+// TestDiagramCameraTurnsTheDrawing checks that a diagram whose document
+// point states a parallel camera turns its laid-out shapes as one plane
+// about the frame's centre, each taking the camera, the background flat.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 under isometricOffAxis1Right prints its row of tiles
+//     turned, the first lowest.
+func TestDiagramCameraTurnsTheDrawing(t *testing.T) {
+	t.Parallel()
+	pr, err := ooxml.Parse(context.Background(), []byte(`<dgm:spPr xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:scene3d><a:camera prst="isometricOffAxis1Right"/><a:lightRig rig="threePt" dir="t"/></a:scene3d></dgm:spPr>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &ooxml.Diagram{Points: []*ooxml.DiagramPoint{{Type: "doc", SpPr: pr}}}
+	bg := &slides.Shape{Box: typeset.Rect{Width: 400, Height: 200}}
+	left := &slides.Shape{Name: "node", Box: typeset.Rect{X: 20, Y: 80, Width: 60, Height: 40}}
+	right := &slides.Shape{Name: "node", Box: typeset.Rect{X: 320, Y: 80, Width: 60, Height: 40}}
+	s := &slides.Shape{Box: typeset.Rect{Width: 400, Height: 200}, Kids: []*slides.Shape{bg, left, right}}
+	(&reader{}).diagramCamera(d, s)
+	if bg.Scene != nil || bg.Box.X != 0 || bg.Box.Y != 0 {
+		t.Error("the background moved or took the camera")
+	}
+	if left.Scene == nil || left.Scene.Camera != "isometricOffAxis1Right" {
+		t.Fatal("a node did not take the diagram's camera")
+	}
+	if !(left.Box.Y > right.Box.Y+1) {
+		t.Errorf("left node at y %.1f, right at %.1f: want the row turned, the first lower", left.Box.Y, right.Box.Y)
 	}
 }

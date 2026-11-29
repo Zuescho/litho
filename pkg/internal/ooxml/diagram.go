@@ -124,6 +124,9 @@ type DiagramConnection struct {
 // fillRef, 20.1.4.2.8 effectRef, 20.1.4.1.17 fontRef), nil for none.
 type DiagramStyle struct {
 	Line, Fill, Effect, Font *Element
+	// Scene and Shape3D are the label's 3-D scene and shape (21.4.4.8
+	// styleLbl scene3d and sp3d, 20.1.4.1.26, 20.1.5.12), nil for none.
+	Scene, Shape3D *Element
 }
 
 // DiagramColors is the colour definition of one style label (21.4.4.3
@@ -559,6 +562,12 @@ func (d *Diagram) parseStyles(sd *Element) {
 		}
 		if r := style.Child(NSA, "fontRef"); r != nil {
 			st.Font = r
+		}
+		if r := lbl.Child(NSDgm, "scene3d"); r != nil {
+			st.Scene = r
+		}
+		if r := lbl.Child(NSDgm, "sp3d"); r != nil {
+			st.Shape3D = r
 		}
 		d.Styles[name] = st
 	}

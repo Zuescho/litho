@@ -27,6 +27,7 @@ func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
 		if ln := s.LineSpPr.Child(NSA, "ln"); ln != nil {
 			pr.Children = append(pr.Children, ln)
 		}
+		pr.Children = append(pr.Children, s.threeD()...)
 	}
 	sp.Children = append(sp.Children, pr)
 	style := &Element{Space: space, Local: "style"}
@@ -48,6 +49,41 @@ func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
 		sp.Children = append(sp.Children, tb)
 	}
 	return sp
+}
+
+// threeD returns the 3-D scene and shape the shape takes as DrawingML
+// shape properties (20.1.4.1.26 scene3d, 20.1.5.12 sp3d): its data
+// point's own, else its style label's when the label gives the shape a
+// depth, a bevel or a camera other than the front one (21.4.4.8
+// styleLbl); nil for none. A label's front camera over a flat shape
+// changes nothing PowerPoint prints, and is left out.
+func (s *DiagramShape) threeD() []*Element {
+	scene, sp := s.FillSpPr.Child(NSA, "scene3d"), s.FillSpPr.Child(NSA, "sp3d")
+	if scene != nil || sp != nil {
+		var out []*Element
+		for _, e := range []*Element{scene, sp} {
+			if e != nil {
+				out = append(out, e)
+			}
+		}
+		return out
+	}
+	if s.Style.Scene == nil && s.Style.Shape3D == nil {
+		return nil
+	}
+	cam := attrOr(s.Style.Scene.Child(NSA, "camera"), "prst")
+	shaped := s.Style.Shape3D != nil && (len(s.Style.Shape3D.Attrs) > 0 || len(s.Style.Shape3D.Kids()) > 0)
+	if !shaped && (cam == "" || cam == "orthographicFront") {
+		return nil
+	}
+	var out []*Element
+	if s.Style.Scene != nil {
+		out = append(out, &Element{Space: NSA, Local: "scene3d", Attrs: s.Style.Scene.Attrs, Children: s.Style.Scene.Children})
+	}
+	if s.Style.Shape3D != nil {
+		out = append(out, &Element{Space: NSA, Local: "sp3d", Attrs: s.Style.Shape3D.Attrs, Children: s.Style.Shape3D.Children})
+	}
+	return out
 }
 
 // avLst returns the adjust values of the shape's layout shape as the

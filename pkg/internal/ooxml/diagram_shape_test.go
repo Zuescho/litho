@@ -53,3 +53,43 @@ func TestDiagramColourByStyleIndex(t *testing.T) {
 		t.Errorf("fills %q, want %q", got, want)
 	}
 }
+
+// TestDiagramShapeTakesItsThreeD states that a laid-out shape takes its
+// data point's 3-D scene and shape, else its style label's when the label
+// gives it a bevel, a depth or a camera other than the front one; a
+// label's front camera over a flat shape is left out.
+func TestDiagramShapeTakesItsThreeD(t *testing.T) {
+	scene := func(cam string) *Element {
+		return mustParse(t, `<dgm:scene3d xmlns:dgm="`+NSDgm+`" xmlns:a="`+NSA+`"><a:camera prst="`+cam+`"/><a:lightRig rig="threePt" dir="t"/></dgm:scene3d>`)
+	}
+	flat := mustParse(t, `<dgm:sp3d xmlns:dgm="`+NSDgm+`"/>`)
+	bevel := mustParse(t, `<dgm:sp3d xmlns:dgm="`+NSDgm+`" xmlns:a="`+NSA+`"><a:bevelT w="63500" h="25400"/></dgm:sp3d>`)
+	point := mustParse(t, `<dgm:spPr xmlns:dgm="`+NSDgm+`" xmlns:a="`+NSA+`"><a:sp3d><a:bevelT prst="cross"/></a:sp3d></dgm:spPr>`)
+	for _, tc := range []struct {
+		name  string
+		s     DiagramShape
+		want  int
+		bevel string
+	}{
+		{"front label over a flat shape", DiagramShape{Style: DiagramStyle{Scene: scene("orthographicFront"), Shape3D: flat}}, 0, ""},
+		{"label bevel", DiagramShape{Style: DiagramStyle{Scene: scene("orthographicFront"), Shape3D: bevel}}, 2, "circle"},
+		{"label camera", DiagramShape{Style: DiagramStyle{Scene: scene("isometricOffAxis1Right"), Shape3D: flat}}, 2, ""},
+		{"point over label", DiagramShape{FillSpPr: point, Style: DiagramStyle{Scene: scene("orthographicFront"), Shape3D: bevel}}, 1, "cross"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pr := tc.s.Element(NSDgm, "rect", true).Child(NSDgm, "spPr")
+			var n int
+			for _, k := range pr.Kids() {
+				if k.Is(NSA, "scene3d") || k.Is(NSA, "sp3d") {
+					n++
+				}
+			}
+			if n != tc.want {
+				t.Fatalf("%d 3-D elements, want %d", n, tc.want)
+			}
+			if b := pr.Child(NSA, "sp3d").Child(NSA, "bevelT"); tc.bevel != "" && (b == nil || (tc.bevel == "cross") != (attrOr(b, "prst") == "cross")) {
+				t.Errorf("bevel %v, want %s", b, tc.bevel)
+			}
+		})
+	}
+}

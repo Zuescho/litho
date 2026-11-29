@@ -110,11 +110,65 @@ func (r *reader) diagram(c *shapeCtx, data *ooxml.Element, s *slides.Shape, dept
 		}
 		r.shrinkGroups(s.Kids, roots[0])
 		fitAgain(s.Kids)
+		r.diagramCamera(d, s)
 	}
 	if len(s.Kids) == 0 {
 		return nil, nil
 	}
 	return s, nil
+}
+
+// diagramCamera turns the shapes a diagram laid out, the background
+// aside, by the parallel camera its document point states (21.4.3.7 pt
+// type doc, its spPr's 20.1.4.1.26 scene3d) as one plane about the
+// frame's centre: each shape's centre moves as the camera maps the
+// frame's plane, and the shape takes the camera, which turns it about
+// its own centre, where its own scene has a front camera or none. A
+// perspective camera is not drawn, with a warning.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7, whose document point states isometricOffAxis1Right,
+//     prints its five tiles as one turned row, the first lowest.
+func (r *reader) diagramCamera(d *ooxml.Diagram, s *slides.Shape) {
+	var pr *ooxml.Element
+	for _, p := range d.Points {
+		if p.Type == "doc" {
+			pr = p.SpPr
+			break
+		}
+	}
+	sc, ok := ooxml.ParseScene3D(pr)
+	if !ok || sc.Scene.Camera == "orthographicFront" && !sc.Scene.HasRot {
+		return
+	}
+	if !sc.Scene.Parallel() {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a SmartArt diagram's own 3-D camera is not drawn: the diagram prints flat")
+		return
+	}
+	frame := typeset.Rect{Width: s.Box.Width, Height: s.Box.Height}
+	cam := sc.Scene
+	cam.Depth, cam.Z, cam.Top, cam.Material = 0, 0, nil, ""
+	m := cam.Map(frame, 0, false, false)
+	for i, k := range s.Kids {
+		if i == 0 && k.Name == "" {
+			// The background stays flat.
+			continue
+		}
+		cx, cy := k.Box.X+float64(k.Box.Width/2), k.Box.Y+float64(k.Box.Height/2)
+		nx := float64(m.A*cx) + float64(m.C*cy) + m.E
+		ny := float64(m.B*cx) + float64(m.D*cy) + m.F
+		k.Box.X += nx - cx
+		k.Box.Y += ny - cy
+		if k.Scene == nil {
+			c := cam
+			k.Scene = &c
+		} else if k.Scene.Camera == "orthographicFront" && !k.Scene.HasRot {
+			k.Scene.Camera = cam.Camera
+			k.Scene.Lat, k.Scene.Lon, k.Scene.Rev, k.Scene.HasRot = cam.Lat, cam.Lon, cam.Rev, cam.HasRot
+		}
+	}
 }
 
 // diagramTextFits reports whether the text of a laid out shape fits it,
@@ -296,6 +350,7 @@ func (r *reader) diagramShape(c *shapeCtx, ds *ooxml.DiagramShape, preset string
 		s.Geometry = r.geometryOf(chain)
 		s.Fill = r.shapeFill(fc, chain, style)
 		s.Line = r.shapeLine(fc, chain, style)
+		r.effects(fc, chain, style, s)
 	}
 	s.Text = r.textBody(c, chain, placeholder{}, style.Child(ooxml.NSA, "fontRef"))
 	if s.Text != nil && empty(s.Text) {
