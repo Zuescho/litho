@@ -206,7 +206,17 @@ type Text struct {
 	// own text matrix; Skew does not apply, and HScale narrows each glyph
 	// along its own width alone, X and Y placing it unscaled, as a
 	// combined run of CSS text-combine-upright asks (9.1).
+	//
+	// The glyphs of an upright run that is not Combined are a piece of a
+	// column and are written in the vertical writing mode of their font
+	// (ISO 32000-1, 9.7.4.3), each at its vertical origin, so a reader
+	// reads the column down as one line of text.
 	Upright bool
+	// Combined marks an Upright run of CSS text-combine-upright: its
+	// glyphs stand side by side across the column as one upright
+	// character (CSS Writing Modes 4, 9.1) and are written in the
+	// horizontal writing mode, read across as one word.
+	Combined bool
 	// Mirror reflects each glyph across the x axis of the run's space
 	// through its origin, y to -y: the run belongs to a vertical-lr line
 	// laid out across the content of a group the page reflects across its

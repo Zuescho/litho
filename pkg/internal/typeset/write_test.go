@@ -637,28 +637,79 @@ func TestWriteInvisibleText(t *testing.T) {
 }
 
 // TestWriteUprightRun turns each glyph of an upright run a quarter turn
-// counter-clockwise about its origin, by a text matrix of its own (ISO
-// 32000-1, 9.4.2): a glyph of a vertical line set upright (CSS Writing
-// Modes 4, 5.1) reaches up and left of its origin.
+// counter-clockwise about its origin (ISO 32000-1, 9.4.2): a glyph of a
+// vertical line set upright (CSS Writing Modes 4, 5.1) reaches up and left
+// of its origin. The run is a piece of a column, written in the vertical
+// writing mode of its font (9.7.4.3): one Type 0 font over the same
+// descendant with the Identity-V encoding, one text matrix at the first
+// glyph's vertical origin, the next glyph where the default advance of one
+// em leaves the pen; a combined run of the same glyphs is written in the
+// horizontal mode, a text matrix a glyph, and paints the same ink.
 func TestWriteUprightRun(t *testing.T) {
 	t.Parallel()
-	txt := run(t, sans, 40, typeset.Point{X: 100, Y: 100}, "HH")
-	txt.Glyphs[1].X, txt.Glyphs[1].Y = 40, 0
-	txt.Upright = true
-	page := &typeset.Page{Width: 200, Height: 200, Content: []typeset.Fragment{txt}}
-	out := write(t, &typeset.Document{Pages: []*typeset.Page{page}})
-	content := inflated(t, out)
-	for _, tm := range []string{"0 -40 -40 0 100 100 Tm", "0 -40 -40 0 140 100 Tm"} {
-		if !bytes.Contains(content, []byte(tm)) {
-			t.Errorf("content lacks %q:\n%s", tm, content)
-		}
+	column := func(combined bool) ([]byte, []byte) {
+		txt := run(t, sans, 40, typeset.Point{X: 100, Y: 100}, "HH")
+		txt.Glyphs[1].X, txt.Glyphs[1].Y = 40, 0
+		txt.Upright, txt.Combined = true, combined
+		page := &typeset.Page{Width: 200, Height: 200, Content: []typeset.Fragment{txt}}
+		out := write(t, &typeset.Document{Pages: []*typeset.Page{page}})
+		return out, inflated(t, out)
 	}
-	img := render(t, open(t, out), 1)
+	out, content := column(false)
+	// The vertical origin: 0.88 em above the horizontal one, 100 - 35.2,
+	// and half the glyph's width, 0.5 em, across it, 100 - 10.
+	if !bytes.Contains(content, []byte("0 -40 -40 0 64.8 90 Tm")) || bytes.Count(content, []byte(" Tm")) != 1 {
+		t.Errorf("content does not set the column once at its vertical origin:\n%s", content)
+	}
+	if !bytes.Contains(out, []byte("/Identity-V")) || !bytes.Contains(out, []byte("/Identity-H")) {
+		t.Error("the face is not written in both writing modes")
+	}
+	combinedOut, combinedContent := column(true)
+	if bytes.Contains(combinedOut, []byte("/Identity-V")) || bytes.Count(combinedContent, []byte(" Tm")) != 2 {
+		t.Errorf("combined run not written a glyph a matrix in the horizontal mode:\n%s", combinedContent)
+	}
+	img, combinedImg := render(t, open(t, out), 1), render(t, open(t, combinedOut), 1)
 	if n := inkIn(img, 60, 60, 100, 100); n == 0 {
 		t.Error("no ink up and left of the first glyph's origin")
 	}
 	if n := inkIn(img, 0, 101, 200, 200); n != 0 {
 		t.Errorf("%d pixels of ink below the origins", n)
+	}
+	for y := 0; y < 200; y++ {
+		for x := 0; x < 200; x++ {
+			if dark(img.At(x, y)) != dark(combinedImg.At(x, y)) {
+				t.Fatalf("the column's ink differs from the glyphs set one by one at (%d, %d)", x, y)
+			}
+		}
+	}
+}
+
+// TestWriteColumnReadsAsLine writes a column of upright glyphs as a page
+// turned a quarter turn lays it out (CSS Writing Modes 4, 7.3) and reads
+// it back as one line, the glyphs in order: a glyph off the default
+// advance takes a TJ adjustment, one across the column's axis a text
+// matrix of its own.
+func TestWriteColumnReadsAsLine(t *testing.T) {
+	t.Parallel()
+	txt := run(t, sans, 20, typeset.Point{X: 10, Y: 100}, "ABCD")
+	// The glyphs are 0.5, 0.55, 0.6 and 0.65 em wide: each is set half its
+	// width across from the column's axis, as a shaper centres it.
+	for i := range txt.Glyphs {
+		txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i*20), 5+float64(i)/2
+	}
+	txt.Glyphs[2].X++
+	txt.Glyphs[3].X++
+	txt.Glyphs[3].Y++
+	txt.Upright = true
+	turned := &typeset.Group{Transform: typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: 200, F: 0}, Content: []typeset.Fragment{txt}}
+	out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 200, Height: 200, Content: []typeset.Fragment{turned}}}})
+	content := inflated(t, out)
+	if !bytes.Contains(content, []byte("> 50 <")) || bytes.Count(content, []byte(" Tm")) != 2 {
+		t.Errorf("content does not move the third glyph down by 1 point and set the fourth apart:\n%s", content)
+	}
+	text, err := open(t, out).ExtractText(context.Background(), 1)
+	if err != nil || strings.TrimSpace(text) != "ABCD" {
+		t.Errorf("ExtractText = %q, %v, want the column as one line", text, err)
 	}
 }
 

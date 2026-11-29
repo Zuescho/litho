@@ -223,10 +223,11 @@ type shapedItem struct {
 	stroke, skew float64
 	object       bool
 	// upright reports glyphs set upright in a vertical line
-	// ([Style.Orientation]); squeeze, in (0, 1), the scale that narrows
-	// the glyphs of a combined run, 0 for none.
-	upright bool
-	squeeze float64
+	// ([Style.Orientation]), combined those of a combined run among them;
+	// squeeze, in (0, 1), the scale that narrows the glyphs of a combined
+	// run, 0 for none.
+	upright, combined bool
+	squeeze           float64
 	// fullQuotes reports a face that draws “ one em wide, read when the
 	// item holds a CJK punctuation: its fullwidth punctuation takes a
 	// quotation mark next to it as fullwidth, whatever face draws the mark
@@ -952,7 +953,7 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 // their advance. The run's glyph slice is allocated at its length: the
 // run lives as long as the page that draws it.
 func (p *Paragraph) glyphRun(sp *Span, it *shapedItem, start, end, hangFrom int) float64 {
-	t := &typeset.Text{Face: it.face, Size: it.style.Size, Color: it.style.Color, Origin: typeset.Point{X: sp.X}, Stroke: it.stroke, Skew: it.skew, Palette: it.palette, Plain: it.plain, Upright: it.upright}
+	t := &typeset.Text{Face: it.face, Size: it.style.Size, Color: it.style.Color, Origin: typeset.Point{X: sp.X}, Stroke: it.stroke, Skew: it.skew, Palette: it.palette, Plain: it.plain, Upright: it.upright, Combined: it.combined}
 	hs := it.style.scale()
 	if hs != 1 {
 		t.HScale = hs

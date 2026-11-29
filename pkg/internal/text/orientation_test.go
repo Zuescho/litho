@@ -97,7 +97,9 @@ func TestSplitByOrientation(t *testing.T) {
 // TestShape_CombineUpright sets a run of text-combine-upright as one
 // upright character an em high (CSS Writing Modes 4, 9.1): its digits
 // side by side across the line, within the em, with no break between
-// them, the run advancing one em along the line whatever its length.
+// them, the run advancing one em along the line whatever its length; the
+// span is marked Combined, so the writer sets it across, not down the
+// column, where an upright run of the same text is not.
 func TestShape_CombineUpright(t *testing.T) {
 	t.Parallel()
 	data, err := os.ReadFile(fixtureNotoSansJP)
@@ -112,8 +114,8 @@ func TestShape_CombineUpright(t *testing.T) {
 	for _, s := range []string{"12", "2026"} {
 		p := shape(t, f, []ParagraphRun{{Text: s, Style: st}}, ParagraphOptions{})
 		l := p.Line(0, p.Len(), false)
-		if math.Abs(l.Width-20) > 1e-6 || len(l.Spans) != 1 || !l.Spans[0].Text.Upright {
-			t.Errorf("%s: line of %v in %d spans, want one upright span of 20", s, l.Width, len(l.Spans))
+		if math.Abs(l.Width-20) > 1e-6 || len(l.Spans) != 1 || !l.Spans[0].Text.Upright || !l.Spans[0].Text.Combined {
+			t.Errorf("%s: line of %v in %d spans, want one upright combined span of 20", s, l.Width, len(l.Spans))
 			continue
 		}
 		for i := 1; i < p.Len(); i++ {
@@ -122,6 +124,12 @@ func TestShape_CombineUpright(t *testing.T) {
 			}
 		}
 		g := l.Spans[0].Text.Glyphs
+		up := st
+		up.Orientation = OrientUpright
+		u := shape(t, f, []ParagraphRun{{Text: s, Style: up}}, ParagraphOptions{}).Line(0, p.Len(), false)
+		if len(u.Spans) == 0 || !u.Spans[0].Text.Upright || u.Spans[0].Text.Combined {
+			t.Errorf("%s: an upright run is not an uncombined upright span", s)
+		}
 		// Across the line the first glyph sits nearer the far side of
 		// the central baseline, and the glyphs span at most the em.
 		if first, last := g[0].Y, g[len(g)-1].Y; first <= last || first-last > 20 {

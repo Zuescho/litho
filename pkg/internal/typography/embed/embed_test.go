@@ -104,7 +104,7 @@ func written(t *testing.T, s *Subset, logger *slog.Logger) (*writer.ObjAllocator
 	t.Helper()
 	alloc := writer.NewObjAllocator(0)
 	ref := alloc.Alloc(ast.PdfNull{})
-	s.Write(t.Context(), alloc, nil, logger, ref)
+	s.Write(t.Context(), alloc, nil, logger, ref, ast.PdfIndirectRef{})
 	font, ok := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)
 	if !ok {
 		t.Fatalf("no Type0 font at %d: %v", ref.ObjectNum, alloc.Pending()[ref.ObjectNum])
@@ -234,6 +234,49 @@ func TestSubsetTrueTypeCodesPerGlyphAndText(t *testing.T) {
 	}
 	if !strings.Contains(cmap, "3 beginbfchar\n") {
 		t.Errorf("ToUnicode does not hold three entries:\n%s", cmap)
+	}
+}
+
+// TestSubsetWritesTheVerticalMode checks that a second reference asked of
+// Write gets a Type 0 font of the vertical writing mode (ISO 32000-1,
+// 9.7.4.3, 9.7.5.2) over the descendant and ToUnicode CMap of the
+// horizontal one, for TrueType and CFF programs alike: the program is
+// embedded once, and the descendant states no vertical metrics, so DW2's
+// default applies.
+func TestSubsetWritesTheVerticalMode(t *testing.T) {
+	t.Parallel()
+	for name, program := range map[string][]byte{"TrueType": testTrueType(), "CFF": testOpenTypeCFF(t)} {
+		s := mustLoad(t, program).NewSubset()
+		s.Code(2, "B")
+		alloc := writer.NewObjAllocator(0)
+		ref, vref := alloc.Alloc(ast.PdfNull{}), alloc.Alloc(ast.PdfNull{})
+		s.Write(t.Context(), alloc, nil, nil, ref, vref)
+		h, okH := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)
+		v, okV := alloc.Pending()[vref.ObjectNum].(ast.PdfDict)
+		if !okH || !okV {
+			t.Fatalf("%s: fonts not written: %v, %v", name, alloc.Pending()[ref.ObjectNum], alloc.Pending()[vref.ObjectNum])
+		}
+		if h["Encoding"] != ast.PdfName("Identity-H") || v["Encoding"] != ast.PdfName("Identity-V") {
+			t.Errorf("%s: encodings %v and %v, want Identity-H and Identity-V", name, h["Encoding"], v["Encoding"])
+		}
+		for _, key := range []ast.PdfName{"DescendantFonts", "ToUnicode", "BaseFont", "Subtype"} {
+			if !reflect.DeepEqual(h[key], v[key]) {
+				t.Errorf("%s: %s %v and %v, want one", name, key, h[key], v[key])
+			}
+		}
+		kids, _ := v["DescendantFonts"].(ast.PdfArray)
+		if desc := pendingDict(t, alloc, kids[0]); desc["DW2"] != nil || desc["W2"] != nil {
+			t.Errorf("%s: descendant states vertical metrics: %v", name, desc)
+		}
+		programs := 0
+		for _, obj := range alloc.Pending() {
+			if st, ok := obj.(ast.PdfStream); ok && (st.Dict["Length1"] != nil || st.Dict["Subtype"] == ast.PdfName("CIDFontType0C")) {
+				programs++
+			}
+		}
+		if programs != 1 {
+			t.Errorf("%s: %d font programs written, want 1", name, programs)
+		}
 	}
 }
 

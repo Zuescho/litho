@@ -162,7 +162,7 @@ func (p *Paragraph) combine(it *shapedItem, em float64) {
 	if n := len(it.glyphs); n > 0 {
 		it.glyphs[n-1].advance = em
 	}
-	it.upright = true
+	it.upright, it.combined = true, true
 	for i := it.start; i < it.end && i < len(p.adv); i++ {
 		p.adv[i] = 0
 		if i > it.start {

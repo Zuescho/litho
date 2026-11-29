@@ -86,11 +86,20 @@ func identitySystemInfo() ast.PdfDict {
 // writeType0 writes, at ref, the Type0 font named name over the descendant
 // cidFontRef, with the Identity-H encoding and the ToUnicode CMap cmapRef.
 func writeType0(alloc *writer.ObjAllocator, ref ast.PdfIndirectRef, name string, cidFontRef, cmapRef ast.PdfIndirectRef) {
+	writeType0Encoded(alloc, ref, name, "Identity-H", cidFontRef, cmapRef)
+}
+
+// writeType0Encoded writes, at ref, the Type0 font named name over the
+// descendant cidFontRef with the predefined CMap encoding, Identity-H or
+// Identity-V, and the ToUnicode CMap cmapRef. Both encodings map each
+// 2-byte code to the CID of the same value (ISO 32000-1, 9.7.5.2, Table
+// 118); Identity-V selects the vertical writing mode, WMode 1 (9.7.4.3).
+func writeType0Encoded(alloc *writer.ObjAllocator, ref ast.PdfIndirectRef, name, encoding string, cidFontRef, cmapRef ast.PdfIndirectRef) {
 	alloc.AllocAt(ref.ObjectNum, ast.PdfDict{
 		"Type":            ast.PdfName("Font"),
 		"Subtype":         ast.PdfName("Type0"),
 		"BaseFont":        ast.PdfName(name),
-		"Encoding":        ast.PdfName("Identity-H"),
+		"Encoding":        ast.PdfName(encoding),
 		"DescendantFonts": ast.PdfArray{cidFontRef},
 		"ToUnicode":       cmapRef,
 	})

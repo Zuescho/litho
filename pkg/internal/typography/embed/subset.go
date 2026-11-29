@@ -133,10 +133,20 @@ func subsetTag(keep []uint16) string {
 // text of each code. A subset that fails leaves the program whole, which
 // logger reports at Debug: the output is then larger, never wrong.
 //
+// vertical, when it is not the zero reference, is a second object the
+// caller allocated: Write writes there a Type0 font over the same
+// descendant and ToUnicode CMap with the Identity-V encoding, which draws
+// the same codes in the vertical writing mode (ISO 32000-1, 9.7.4.3). The
+// program is embedded once for both. The descendant states no vertical
+// metrics: every glyph takes the default DW2, [880 -1000], a vertical
+// origin half its width across and 0.88 em above its horizontal origin
+// and an advance of one em down, and a content stream that places a glyph
+// elsewhere moves it there.
+//
 // d compresses the program and the CIDToGIDMap; a nil d gives Write one
 // of its own. A nil logger discards. Write reads s and leaves it unchanged,
 // so calling it twice writes the same objects twice.
-func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, logger *slog.Logger, ref ast.PdfIndirectRef) {
+func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, logger *slog.Logger, ref, vertical ast.PdfIndirectRef) {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
@@ -176,7 +186,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 		} else {
 			logger.Debug("text font: subsetting the CFF program failed, embedding it whole", "err", err)
 		}
-		f.writeCFF(alloc, d, name, program, widths, toUnicode, ref)
+		f.writeCFF(alloc, d, name, program, widths, toUnicode, ref, vertical)
 		return
 	}
 
@@ -205,14 +215,15 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 			toUnicode[cid] = e.text
 		}
 	}
-	f.writeTrueType(alloc, d, name, program, cidToGID, widths, toUnicode, ref)
+	f.writeTrueType(alloc, d, name, program, cidToGID, widths, toUnicode, ref, vertical)
 }
 
 // writeTrueType writes the objects of a CIDFontType2 font named name over
-// program, a TrueType program, and the Type0 font at ref. Codes are the CIDs
-// cidToGID maps to the program's glyphs, so the /W array and the ToUnicode
-// CMap are keyed by code.
-func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, cidToGID []uint16, widths map[uint16]uint16, toUnicode map[uint16]string, ref ast.PdfIndirectRef) {
+// program, a TrueType program, and the Type0 font at ref, and at vertical,
+// unless it is zero, its vertical twin. Codes are the CIDs cidToGID maps to
+// the program's glyphs, so the /W array and the ToUnicode CMap are keyed by
+// code.
+func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, cidToGID []uint16, widths map[uint16]uint16, toUnicode map[uint16]string, ref, vertical ast.PdfIndirectRef) {
 	fontFileRef := alloc.Alloc(flateStream(d, ast.PdfDict{"Length1": ast.PdfInt(len(program))}, program))
 	upe, _ := f.scaler()
 	descriptorRef := f.writeDescriptor(alloc, name, "FontFile2", fontFileRef)
@@ -234,13 +245,16 @@ func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, nam
 	})
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))
 	writeType0(alloc, ref, name, cidFontRef, cmapRef)
+	if vertical.ObjectNum != 0 {
+		writeType0Encoded(alloc, vertical, name, "Identity-V", cidFontRef, cmapRef)
+	}
 }
 
 // writeCFF writes the objects of a CIDFontType0 font named name over
-// program, the CFF table of f, and the Type0 font at ref. widths and
-// toUnicode are keyed by code: the CIDs of the charset, or the glyph IDs of
-// a name-keyed program.
-func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, widths map[uint16]uint16, toUnicode map[uint16]string, ref ast.PdfIndirectRef) {
+// program, the CFF table of f, and the Type0 font at ref, and at vertical,
+// unless it is zero, its vertical twin. widths and toUnicode are keyed by
+// code: the CIDs of the charset, or the glyph IDs of a name-keyed program.
+func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, widths map[uint16]uint16, toUnicode map[uint16]string, ref, vertical ast.PdfIndirectRef) {
 	fontFileRef := alloc.Alloc(flateStream(d, ast.PdfDict{"Subtype": ast.PdfName("CIDFontType0C")}, program))
 	upe, _ := f.scaler()
 	descriptorRef := f.writeDescriptor(alloc, name, "FontFile3", fontFileRef)
@@ -254,4 +268,7 @@ func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name str
 	})
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))
 	writeType0(alloc, ref, name, cidFontRef, cmapRef)
+	if vertical.ObjectNum != 0 {
+		writeType0Encoded(alloc, vertical, name, "Identity-V", cidFontRef, cmapRef)
+	}
 }

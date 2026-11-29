@@ -157,7 +157,11 @@ holds every page until the end.
 - Fonts embed through `embed`: Type0 over CIDFontType2 or CIDFontType0C,
   Identity-H, a ToUnicode CMap that maps every code drawn: a cluster's
   `Glyph.Text` spread over its glyphs, and the font's cmap for a glyph the
-  cluster leaves without a character.
+  cluster leaves without a character. A face that draws a column of
+  upright glyphs (`Text.Upright`, not `Combined`) gets a second Type0 font
+  over the same descendant and CMap with Identity-V, the vertical writing
+  mode: the column is one `Tm` at its first glyph's vertical origin and
+  one `TJ`, so a reader reads it down as a line.
 - Images: `image.Image` writes as Flate RGB or Gray with an SMask for
   alpha; `JPEG` writes as DCTDecode untouched.
 - Links become Link annotations with a URI action or an XYZ destination.

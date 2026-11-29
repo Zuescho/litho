@@ -18,7 +18,11 @@ type fontEntry struct {
 	font   *embed.Font
 	subset *embed.Subset
 	ref    ast.PdfIndirectRef
-	color  *colorFace
+	// vref is the object of the Type 0 font that draws the subset's codes
+	// in the vertical writing mode, allocated when a page first writes a
+	// column of upright glyphs; zero for a face no column uses.
+	vref  ast.PdfIndirectRef
+	color *colorFace
 	// unitsPerEm is the program's, 1000 when it leaves it unset, as embed
 	// writes it.
 	unitsPerEm float64
@@ -79,6 +83,16 @@ func (w *docWriter) type0Ref(fe *fontEntry) ast.PdfIndirectRef {
 		fe.ref = w.alloc.Alloc(ast.PdfNull{})
 	}
 	return fe.ref
+}
+
+// verticalRef returns the object of fe's Type 0 font of the vertical
+// writing mode, allocating it on first use: a document without a column of
+// upright glyphs writes none.
+func (w *docWriter) verticalRef(fe *fontEntry) ast.PdfIndirectRef {
+	if fe.vref.ObjectNum == 0 {
+		fe.vref = w.alloc.Alloc(ast.PdfNull{})
+	}
+	return fe.vref
 }
 
 // font returns the entry of face, loading its program on first use. Two

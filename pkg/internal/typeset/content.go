@@ -393,6 +393,10 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	if t.Mirror {
 		mirror = -1
 	}
+	// A column of upright glyphs is written in the vertical writing mode
+	// of its font, unless a horizontal scale narrows its glyphs, which
+	// scales the position vector too (9.4.4).
+	column := t.Upright && !t.Combined && hs == 1
 	tj := tjWriter{buf: &p.buf}
 	var started bool
 	var penX, baseline float64
@@ -425,7 +429,11 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 				return fmt.Errorf("%w: glyph %d not in face %q", ErrInvalidFont, g.GID, t.Face.Key)
 			}
 			advance = a
-			name = p.fontName(p.w.type0Ref(fe))
+			if column {
+				name = p.fontName(p.w.verticalRef(fe))
+			} else {
+				name = p.fontName(p.w.type0Ref(fe))
+			}
 		}
 		if name != curFont || glyphMode != curMode {
 			tj.end()
@@ -448,7 +456,28 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			writeActualText(&p.buf, spans[0].text)
 		}
 		x, y := t.Origin.X+float64(g.X*hs), t.Origin.Y+g.Y
-		if t.Upright {
+		inColumn := column && !colour
+		if inColumn {
+			// The glyph's vertical origin, the text position of the
+			// vertical writing mode (9.7.4.3): the default position vector
+			// of DW2 sets it half the glyph's width across and 0.88 em
+			// above its horizontal origin, which X and Y place, in the
+			// glyph's space turned as below. The pen moves down the column
+			// by the default advance of one em; a glyph elsewhere along
+			// the column takes a TJ adjustment, which in this mode moves
+			// the next glyph down by adj/1000 of the text space unit
+			// (9.4.3), and one across it a text matrix of its own.
+			x = t.Origin.X + g.X
+			ox, oy := float64(x-float64(size*columnOriginY)), float64(y-float64(size*mirror*advance/2))
+			if !started || round(oy) != round(baseline) {
+				tj.end()
+				fmt.Fprintf(&p.buf, "0 %s %s 0 %s %s Tm\n", num(-size*mirror), num(-size), num(ox+p.off.X), num(oy+p.off.Y))
+				started, penX, baseline = true, ox, oy
+			} else if adj := round((ox - penX) / size * 1000); adj != 0 {
+				tj.number(adj)
+				penX += float64(adj / 1000 * size)
+			}
+		} else if t.Upright {
 			// The glyph's space turned a quarter turn counter-clockwise:
 			// its x axis points up the page and its y axis left (9.4.2).
 			// The horizontal scaling, which applies in text space before
@@ -457,7 +486,9 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			x = t.Origin.X + g.X
 			tj.end()
 			fmt.Fprintf(&p.buf, "0 %s %s 0 %s %s Tm\n", num(-size*mirror), num(-size), num(x+p.off.X), num(y+p.off.Y))
-			started, penX, baseline = true, x, y
+			// A colour glyph of a column leaves the pen at its own
+			// origin: the next glyph of the column sets its matrix.
+			started, penX, baseline = !column, x, y
 		} else if !started || round(y) != round(baseline) {
 			tj.end()
 			fmt.Fprintf(&p.buf, "%s 0 %s %s %s %s Tm\n", num(size), num(size*t.Skew), num(-size*mirror), num(x+p.off.X), num(y+p.off.Y))
@@ -475,7 +506,11 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 		} else {
 			tj.code(fe.subset.Code(g.GID, gt.texts[i]), 2)
 		}
-		penX += float64(advance * size * hs)
+		if inColumn {
+			penX += size
+		} else {
+			penX += float64(advance * size * hs)
+		}
 		if len(spans) > 0 && spans[0].end == i+1 {
 			tj.end()
 			p.buf.WriteString("EMC\n")
@@ -495,6 +530,12 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	p.buf.WriteString("ET\n")
 	return nil
 }
+
+// columnOriginY is the default distance, in ems, from a glyph's horizontal
+// origin up to its vertical origin, the second number of the default DW2
+// array of a CIDFont, [880 -1000] (ISO 32000-1, 9.7.4.3), which the
+// fonts litho writes keep.
+const columnOriginY = 0.88
 
 // tjWriter writes TJ arrays of hex strings and adjustments, closing an
 // array at [maxTJElements] and a string at [maxStringGlyphs].
