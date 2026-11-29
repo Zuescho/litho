@@ -100,6 +100,141 @@ func TestAltChunk_ReadsItsBytesAsAnHTMLDocument(t *testing.T) {
 	}
 }
 
+// TestAltChunk_WordprocessingML imports a chunk that is a
+// WordprocessingML document in place: its paragraphs and table flow
+// between the paragraphs around it, and the document's package is its
+// own again after it (see wordChunk).
+func TestAltChunk_WordprocessingML(t *testing.T) {
+	t.Parallel()
+	inner := pkgFiles(`<w:p><w:r><w:t>Chunk text</w:t></w:r></w:p><w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>cell</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`, nil)
+	body := `<w:p><w:r><w:t>Before.</w:t></w:r></w:p><w:altChunk r:id="rIdD"/><w:p><w:r><w:t>After.</w:t></w:r></w:p>`
+	files := pkgFiles(body, map[string]string{"word/chunk.docx": string(zipFiles(t, inner))})
+	files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.docx"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range d.body(d.root) {
+		root.Children = append(root.Children, d.sectionNode(s, nil))
+	}
+	got := textOf(root)
+	if i, j, k := strings.Index(got, "Before."), strings.Index(got, "Chunk text"), strings.Index(got, "After."); i < 0 || j < i || k < j || !strings.Contains(got, "cell") {
+		t.Errorf("text %q, want the chunk's text and cell between Before. and After.", got)
+	}
+	if len(role(root, "Table")) != 1 {
+		t.Errorf("%d tables, want the chunk's", len(role(root, "Table")))
+	}
+	if d.pkg != pkg {
+		t.Errorf("the document's package is not restored after the chunk")
+	}
+	for _, w := range d.warnings {
+		if strings.Contains(w.Message, "altChunk") {
+			t.Errorf("warning %q", w.Message)
+		}
+	}
+}
+
+// TestAltChunk_ResolvesInItsOwnPackage checks that what a WordprocessingML
+// chunk's blocks name resolves against the chunk's package, where the
+// document's uses the same ids for other things: its picture, its link
+// and its numbered list (see wordChunk).
+func TestAltChunk_ResolvesInItsOwnPackage(t *testing.T) {
+	t.Parallel()
+	numbering := func(format, text string) string {
+		return `<w:numbering ` + nsDecl + `><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="` + format + `"/><w:lvlText w:val="` + text + `"/>` +
+			`<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+	}
+	blocks := func(word string) string {
+		return `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="127000" cy="127000"/><wp:docPr id="1" name="p"/>` + graphic("") + `</wp:inline></w:drawing></w:r></w:p>` +
+			`<w:p><w:hyperlink r:id="rIdlink"><w:r><w:t>` + word + `</w:t></w:r></w:hyperlink></w:p>` +
+			`<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>` + word + ` item</w:t></w:r></w:p>`
+	}
+	inner := pkgFiles(blocks("inner"), map[string]string{"word/media/a.png": pngData(t, 4, 8), "word/numbering.xml": numbering("upperLetter", "%1)")})
+	inner["word/_rels/document.xml.rels"] = strings.Replace(inner["word/_rels/document.xml.rels"], "https://example.com/", "https://chunk.example/", 1)
+	files := pkgFiles(blocks("outer")+`<w:altChunk r:id="rIdD"/>`, map[string]string{
+		"word/chunk.docx": string(zipFiles(t, inner)), "word/media/a.png": pngData(t, 40, 20), "word/numbering.xml": numbering("decimal", "%1."),
+	})
+	files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.docx"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range d.body(d.root) {
+		root.Children = append(root.Children, d.sectionNode(s, nil))
+	}
+	pics := find(root, func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Picture != nil })
+	if len(pics) != 2 {
+		t.Fatalf("%d pictures, want the document's and the chunk's", len(pics))
+	}
+	if o, c := pics[0].Picture, pics[1].Picture; o.Width <= o.Height || c.Width >= c.Height {
+		t.Errorf("pictures %v by %v and %v by %v, want the document's wide and the chunk's tall", o.Width, o.Height, c.Width, c.Height)
+	}
+	var hrefs []string
+	for _, n := range find(root, func(n *layout.Node) bool { return strings.HasPrefix(n.Href, "https://") }) {
+		hrefs = append(hrefs, n.Href)
+	}
+	if got, want := strings.Join(hrefs, " "), "https://example.com/ https://chunk.example/"; got != want {
+		t.Errorf("links %q, want %q", got, want)
+	}
+	var labels []string
+	for _, n := range role(root, "LI") {
+		labels = append(labels, strings.TrimSpace(textOf(n.Marker)))
+	}
+	if got, want := strings.Join(labels, " "), "1. A)"; got != want {
+		t.Errorf("labels %q, want %q", got, want)
+	}
+}
+
+// TestAltChunk_Capped imports at most maxWordChunks WordprocessingML
+// chunks, those a chunk nests included, and warns of the rest.
+func TestAltChunk_Capped(t *testing.T) {
+	t.Parallel()
+	nested := zipFiles(t, pkgFiles(`<w:p><w:r><w:t>deep</w:t></w:r></w:p>`, nil))
+	innerFiles := pkgFiles(`<w:p><w:r><w:t>chunk</w:t></w:r></w:p><w:altChunk r:id="rIdN"/>`, map[string]string{"word/nested.docx": string(nested)})
+	innerFiles["word/_rels/document.xml.rels"] = strings.Replace(innerFiles["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdN" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="nested.docx"/></Relationships>`, 1)
+	body := strings.Repeat(`<w:altChunk r:id="rIdD"/>`, maxWordChunks)
+	files := pkgFiles(body, map[string]string{"word/chunk.docx": string(zipFiles(t, innerFiles))})
+	files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.docx"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range d.body(d.root) {
+		root.Children = append(root.Children, d.sectionNode(s, nil))
+	}
+	got := textOf(root)
+	// Each chunk and the one it nests count: half the chunks named fit.
+	if n, m := strings.Count(got, "chunk"), strings.Count(got, "deep"); n != maxWordChunks/2 || m != maxWordChunks/2 {
+		t.Errorf("%d chunks and %d nested ones imported, want %d of each", n, m, maxWordChunks/2)
+	}
+	warned := false
+	for _, w := range d.warnings {
+		warned = warned || strings.Contains(w.Message, "chunks past")
+	}
+	if !warned {
+		t.Errorf("no warning of the chunks left out")
+	}
+}
+
 // TestChunkKind locks the kinds a chunk is named by: its content type,
 // else its extension.
 func TestChunkKind(t *testing.T) {

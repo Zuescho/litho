@@ -75,6 +75,9 @@ type document struct {
 	shades shadeTiles
 	// bound holds the custom XML data stores content controls bind to.
 	bound bindings
+	// wordChunks counts the WordprocessingML chunks imported
+	// ([maxWordChunks]).
+	wordChunks int
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
 	pkg      *ooxml.Package
