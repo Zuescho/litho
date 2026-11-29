@@ -447,7 +447,13 @@ func (p *painter) clipPath(b *box) *typeset.Path {
 		}
 		return &typeset.Path{Ops: rectOps(c), Fill: &typeset.Fill{}}
 	}
-	if cx, cy := b.st.ClipsX(), b.st.ClipsY(); cx != cy {
+	cx, cy := b.st.ClipsX(), b.st.ClipsY()
+	if b.clipOpen && !cx && !cy {
+		// An exact row's cell of css.Office.ExactOpenSides clips
+		// vertically alone.
+		cy = true
+	}
+	if cx != cy {
 		pr, _ := insetRect(r, [4][2]float64{}, b.bd)
 		// The open axis reaches past everything the layout placed: a
 		// PDF clip is a bounded path.

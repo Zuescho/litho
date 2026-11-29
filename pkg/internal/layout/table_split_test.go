@@ -337,6 +337,31 @@ func TestTable_ExactHeightRow(t *testing.T) {
 		____`, wpLetters)
 }
 
+// TestTable_ExactHeightOpenSides draws the text of a cell of an exact row
+// of css.Office.ExactOpenSides past the cell's sides, cut at its bottom
+// alone, where a row without it cuts the text at the cell's sides too.
+func TestTable_ExactHeightOpenSides(t *testing.T) {
+	for _, open := range []bool{false, true} {
+		cell := td(mods(fg(red), valign(css.AlignTop), width(px(2))), "aa")
+		cell.Children = append(cell.Children, br(sty()), txt(sty(fg(red)), "aa"))
+		exact := func(s *css.Style) { s.Height, s.ExactHeight, s.ExactOpenSides = css.Pts(px(3)), true, open }
+		root := doc(deep(table(mods(collapse, func(s *css.Style) { s.TableLayout = css.TableFixed; s.Width = css.Pts(px(2)) }), tr(mods(exact), cell)), font(2)))
+		want := `
+		RR__
+		RR__
+		RR__
+		____`
+		if open {
+			want = `
+		RRRR
+		RRRR
+		RRRR
+		____`
+		}
+		assertPages(t, run(t, root, page(4, 4)), 4, want, wpLetters)
+	}
+}
+
 func TestTables_PageEdgeCutsABlankHeight(t *testing.T) {
 	// CSS Fragmentation 3, 4.1: in a row that starts its page and is
 	// taller than it, a block of specified height whose lines lie above

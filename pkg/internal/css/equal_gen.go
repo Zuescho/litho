@@ -2336,6 +2336,9 @@ func equalOffice(a, b *Office) bool {
 	if a.ExactHeight != b.ExactHeight {
 		return false
 	}
+	if a.ExactOpenSides != b.ExactOpenSides {
+		return false
+	}
 	if a.WriterLines != b.WriterLines {
 		return false
 	}
@@ -2404,6 +2407,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.PageCut)
 	h = mix(h, math.Float64bits(x.PageTop))
 	h = mixBool(h, x.ExactHeight)
+	h = mixBool(h, x.ExactOpenSides)
 	h = mixBool(h, x.WriterLines)
 	h = mixBool(h, x.WriterIndents)
 	h = mixBool(h, x.TabOverMargin)

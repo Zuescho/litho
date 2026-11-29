@@ -108,8 +108,15 @@ func setPageTop(st *css.Style, y float64) {
 
 // setExactHeight makes the table row st exactly as tall as its Height
 // when exact, a trHeight of hRule exact (ECMA-376 Part 1, 17.4.81), its
-// cells' content past it clipped as Writer prints it
-// ([css.Office.ExactHeight]).
+// cells' content past its top and bottom clipped and the content past
+// its cells' sides drawn ([css.Office.ExactHeight],
+// [css.Office.ExactOpenSides]).
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/fdo59273.docx: Word prints the "D" of
+//     a cell 1 twip wide, in a row of an exact height, right of the cell.
 func setExactHeight(st *css.Style, exact bool) {
 	st.ExactHeight = exact && st.Height.Kind == css.Points
+	st.ExactOpenSides = st.ExactHeight
 }

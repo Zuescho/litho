@@ -853,6 +853,7 @@ func (e *engine) layoutTableOnce(t *box, cb cblock, y float64) {
 		c.y = top.y
 		c.h = max(h-vEdges(c), 0)
 		c.clipExact = td.exactCell(c)
+		c.clipOpen = c.clipExact && td.rows[cd.row].box.st.ExactOpenSides
 	}
 	e.placeGroups(td)
 	top := t.contentY()

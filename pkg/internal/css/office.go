@@ -273,6 +273,10 @@ type Office struct {
 	// and is clipped at their bottom when they all are exact. It applies
 	// to a table row whose Height is in points alone.
 	ExactHeight bool
+	// ExactOpenSides makes the cells of a row of ExactHeight clip their
+	// content at its top and bottom alone, their text running past their
+	// sides, as Word prints a row of an exact height.
+	ExactOpenSides bool
 	// WriterLines sizes the line boxes of a block container under
 	// [LineRuleMultiple] as Writer sizes the lines of a paragraph, where
 	// the container's font is otherwise a strut every line is at least as

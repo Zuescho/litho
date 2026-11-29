@@ -172,9 +172,11 @@ type box struct {
 	// clipExact reports a table cell whose rows are all of an exact
 	// height: it clips its content to its padding box
 	// (css.Office.ExactHeight).
-	clipExact bool
-	st        *css.Style
-	kind      boxKind
+	// clipOpen marks one of a row of css.Office.ExactOpenSides: it clips
+	// at its top and bottom alone.
+	clipExact, clipOpen bool
+	st                  *css.Style
+	kind                boxKind
 	// ortho reports the root of an orthogonal flow, a box of a vertical
 	// writing mode whose one child, an anonymous block, holds its
 	// content turned (writing.go).
