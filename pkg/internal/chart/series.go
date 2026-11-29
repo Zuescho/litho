@@ -587,6 +587,9 @@ func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 			}
 			raw := sv.raw[i][j]
 			m := rd.markerOf(g, s, j)
+			if rd.office() && lb.Placement == LabelAuto {
+				lb.Placement = officeLineLabels
+			}
 			labels = append(labels, func() { rd.pointLabel(g, s, j, raw, lb, p, m.Size) })
 		}
 	}

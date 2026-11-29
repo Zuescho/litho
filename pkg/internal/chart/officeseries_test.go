@@ -333,3 +333,40 @@ func TestRender_OfficePieLabelWrap(t *testing.T) {
 		t.Errorf("stated width: lines %q, want one line", got)
 	}
 }
+
+// TestRender_OfficeLineLabels holds an Office line chart's data label
+// that states no position right of its point, where LibreOffice's rule
+// sets it above.
+func TestRender_OfficeLineLabels(t *testing.T) {
+	label := func(rules Rules, lb Labels) (*typeset.Text, typeset.Point, []typeset.Fragment) {
+		s := &Series{Name: "S", Values: Data{Values: nums(1, 3), Cached: true}, Border: &Stroke{Color: red, Width: 1}}
+		lb.ShowValue, lb.Style = true, TextStyle{Size: 10, Color: typeset.Black}
+		s.Points = []Point{{Index: 0, Labels: lb, HasLabels: true}}
+		c := &Chart{Rules: rules, Axes: plainAxes(), Groups: []*Group{{Kind: Line, XAxis: 0, YAxis: 1, Series: []*Series{s}}}}
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		var got *typeset.Text
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && got == nil && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "1" {
+				got = tx
+			}
+		})
+		if got == nil {
+			t.Fatalf("rules %v: no label", rules)
+		}
+		var first typeset.Point
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if p, ok := fr.(*typeset.Path); ok && p.Stroke != nil && p.Stroke.Color == red && len(p.Ops) > 1 {
+				first = p.Ops[0].P[0]
+			}
+		})
+		return got, first, frags
+	}
+	office, pt, _ := label(OfficeRules, Labels{})
+	if office.Origin.X <= pt.X || math.Abs(office.Origin.Y-pt.Y) > 10 {
+		t.Errorf("Office label at (%.2f, %.2f) beside a point at (%.2f, %.2f), want right of it on its height", office.Origin.X, office.Origin.Y, pt.X, pt.Y)
+	}
+	calc, pt, _ := label(LibreOfficeRules, Labels{})
+	if calc.Origin.Y >= pt.Y-5 {
+		t.Errorf("LibreOffice label at y %.2f over a point at y %.2f, want above it", calc.Origin.Y, pt.Y)
+	}
+}

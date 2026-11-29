@@ -717,6 +717,19 @@ const (
 //     stated width takes the share's place ([Labels.Width]).
 const officeLabelShare = 0.2
 
+// officeLineLabels documents where Office sets the data label of a line
+// chart's point that states no position: right of the point, where
+// LibreOffice sets it above (ECMA-376 Part 1, 21.2.2.48 dLblPos leaves
+// the default to the application).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/deleted_data_labels.xlsx prints the label
+//     "1" of its first line's first point right of the marker;
+//     sc/tdf134553.xlsx sets its labels, before their manual layouts move
+//     them, centred on their points' heights right of them.
+const officeLineLabels = LabelRight
+
 // officeLeaderGap, officeLeaderStub and officeLeaderWidth draw the leader
 // line of a pie's data label: it ends officeLeaderGap points from the
 // label's text after a level stub of officeLeaderStub points, a black
