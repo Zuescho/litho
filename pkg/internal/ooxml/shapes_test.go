@@ -26,6 +26,25 @@ func TestParseShapeStyle_Line(t *testing.T) {
 	}
 }
 
+// TestParseShapeStyle_CompoundLine checks that a shape's compound line
+// (ECMA-376 Part 1, 20.1.2.2.24 ln cmpd) is read and painted as its
+// bands, the two of a double line filled where a single line strokes.
+func TestParseShapeStyle_CompoundLine(t *testing.T) {
+	s := ParseShapeStyle(spPrOf(t, `<a:ln w="76200" cmpd="dbl"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
+	if s.Compound != shape.CompoundDouble {
+		t.Fatalf("compound %v, want dbl", s.Compound)
+	}
+	got := s.Paint(nil, typeset.Rect{Width: 100, Height: 50})
+	if len(got) != 2 {
+		t.Fatalf("%d fragments, want the two bands", len(got))
+	}
+	for _, f := range got {
+		if p, ok := f.(*typeset.Path); !ok || p.Fill == nil || p.Stroke != nil {
+			t.Errorf("fragment %+v, want a filled band", f)
+		}
+	}
+}
+
 // TestParseShapeStyle_ThemeLine locks ECMA-376 Part 1, 20.1.4.2.19 lnRef:
 // each line property the shape's spPr leaves unset comes from the theme
 // line style the reference's idx names, its fill painted with phClr

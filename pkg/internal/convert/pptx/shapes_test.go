@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 	"image"
 	"image/color"
@@ -89,6 +90,11 @@ func TestShapes_FillsAndLines(t *testing.T) {
 		{"a thin line with an arrowhead strokes a point wide", `<a:ln w="3175"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:tailEnd type="arrow"/></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
 			if s.Line.Width != 1 {
 				t.Errorf("width %v, want 1", s.Line.Width)
+			}
+		}},
+		{"a compound line", `<a:ln w="152400" cmpd="thickThin"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
+			if s.Line.Width != 12 || s.Line.Compound != shape.CompoundThickThin {
+				t.Errorf("line %+v, want 12 pt thickThin", s.Line)
 			}
 		}},
 		{"a thin line without an arrowhead keeps its width", `<a:ln w="3175"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {

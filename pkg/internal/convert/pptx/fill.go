@@ -466,6 +466,13 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 		// pixel wide; the width left is the dashes' unit.
 		l.Width, l.Hairline = defaultLineWidth/3, true
 	}
+	for _, s := range srcs {
+		if v, ok := s.ln.Attr("cmpd"); ok {
+			// ECMA-376 Part 1, 20.1.2.2.24 ln cmpd, 20.1.10.15.
+			l.Compound = shape.ParseCompound(v)
+			break
+		}
+	}
 	unit := max(l.Width, 0.25)
 	for _, s := range srcs {
 		if d := s.ln.Child(ooxml.NSA, "prstDash"); d != nil {

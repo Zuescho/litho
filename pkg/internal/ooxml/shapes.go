@@ -30,6 +30,9 @@ type ShapeStyle struct {
 	LineGradient *Gradient
 	// LineWidth is the outline width in points.
 	LineWidth float64
+	// Compound is the line's compound kind (20.1.2.2.24 ln cmpd), single
+	// unless the shape or its theme line says.
+	Compound shape.Compound
 	// Dash is the preset dash (20.1.10.48 ST_PresetLineDashVal), "" for a
 	// solid line.
 	Dash string
@@ -126,6 +129,12 @@ func ParseShapeStyle(spPr, style *Element, theme *Theme) ShapeStyle {
 	for _, l := range lns {
 		if v, ok := EMU(attrOr(l, "w")); ok && v >= 0 {
 			s.LineWidth = v
+			break
+		}
+	}
+	for _, l := range lns {
+		if v := attrOr(l, "cmpd"); v != "" {
+			s.Compound = shape.ParseCompound(v)
 			break
 		}
 	}
@@ -473,7 +482,7 @@ func (s ShapeStyle) Paint(g *shape.Geometry, r typeset.Rect) []typeset.Fragment 
 			dash, lc := s.dash()
 			l := shape.Line{
 				Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join,
-				Dash: dash, Head: s.Head, Tail: s.Tail,
+				Dash: dash, Head: s.Head, Tail: s.Tail, Compound: s.Compound,
 			}
 			if g := s.LineGradient; g != nil {
 				if frags := shape.GradientStroke(p.Ops, l, shape.Paint{Kind: shape.PaintGradient, Stops: g.Stops, Angle: g.Angle, Radial: g.Radial}, r); frags != nil {
@@ -495,7 +504,7 @@ func (s ShapeStyle) PaintOps(ops []typeset.PathOp, r typeset.Rect) []typeset.Fra
 	if s.Line != nil && s.LineWidth > 0 {
 		c := typeset.Color{R: s.Line.R, G: s.Line.G, B: s.Line.B, A: s.Line.A}
 		dash, lc := s.dash()
-		out = append(out, shape.Stroke(ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash})...)
+		out = append(out, shape.Stroke(ops, shape.Line{Width: s.LineWidth, Color: c, Cap: lc, Join: s.Join, Dash: dash, Compound: s.Compound})...)
 	}
 	return out
 }

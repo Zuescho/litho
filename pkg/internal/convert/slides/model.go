@@ -446,6 +446,9 @@ type Line struct {
 	Join Join
 	// Head and Tail are the arrowheads at the line's start and end.
 	Head, Tail Arrow
+	// Compound draws a solid line as parallel bands (ECMA-376 Part 1,
+	// 20.1.10.15 ST_CompoundLine), single by default.
+	Compound shape.Compound
 }
 
 // Cap is a line cap (ECMA-376 Part 1, 20.1.10.31 ST_LineCap).
