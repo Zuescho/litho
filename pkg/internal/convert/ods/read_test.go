@@ -913,3 +913,24 @@ func TestRead_EmbeddedPDF(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_HeaderFill reads the background of a header's box: its colour
+// and its picture, tiled at the picture's size times Calc's twip scale,
+// 96 pixels to the inch for a picture that states no resolution.
+func TestRead_HeaderFill(t *testing.T) {
+	pic := base64.StdEncoding.EncodeToString(tinyPNG(t))
+	doc, _ := read(t, flat{
+		auto: `<style:page-layout style:name="pl"><style:page-layout-properties/><style:header-style><style:header-footer-properties fo:min-height="0.75cm" fo:margin-bottom="0.25cm" fo:background-color="#ff0000">` +
+			`<style:background-image><office:binary-data>` + pic + `</office:binary-data></style:background-image></style:header-footer-properties></style:header-style></style:page-layout>` +
+			`<style:style style:name="ta1" style:family="table" style:master-page-name="M"/>`,
+		master: `<style:master-page style:name="M" style:page-layout-name="pl"><style:header><text:p>H</text:p></style:header></style:master-page>`,
+		body:   `<table:table table:name="A" table:style-name="ta1"><table:table-row><table:table-cell office:value-type="string"><text:p>a</text:p></table:table-cell></table:table-row></table:table>`,
+	}.bytes())
+	f := doc.Sheets[0].HeaderFooter.HeaderFill
+	if f == nil || f.Picture == nil || f.Color != (typeset.Color{R: 1, A: 1}) || f.Repeat != sheet.BandTile {
+		t.Fatalf("header fill %+v, want red under a tiled picture", f)
+	}
+	if !near(f.Width, 2*0.75*2540/1440) || !near(f.Height, 0.75*2540/1440) {
+		t.Errorf("tile %v by %v, want the 2 by 1 pixels at 96 to the inch times 2540/1440", f.Width, f.Height)
+	}
+}

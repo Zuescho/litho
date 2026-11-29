@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"strconv"
@@ -210,14 +211,15 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 	root.Width = css.Pts(width)
 	root.Height = css.Pts(height)
 	tree := &layout.Node{Kind: layout.Element, Style: root}
-	place := func(parts [3][]Span, top float64, fromBottom bool, minH float64) {
+	var fills []typeset.Fragment
+	place := func(parts [3][]Span, top float64, fromBottom bool, minH float64, fill *BandFill) {
 		var nodes []*layout.Node
 		for _, bl := range partBlocks(parts) {
 			if n := b.partNode(bl.spans, f, bl.align, hf.Font); n != nil {
 				nodes = append(nodes, n)
 			}
 		}
-		if len(nodes) == 0 {
+		if len(nodes) == 0 && fill == nil {
 			return
 		}
 		h := 0.0
@@ -231,6 +233,7 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 		if fromBottom {
 			y = height - top - h
 		}
+		fills = append(fills, bandFill(b.ctx, fill, typeset.Rect{X: left, Y: y, Width: areaW, Height: h})...)
 		excel := p.sp.g.doc.ExcelRules
 		for i, n := range nodes {
 			box := b.style()
@@ -250,9 +253,10 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 			tree.Children = append(tree.Children, &layout.Node{Kind: layout.Element, Style: box, Children: []*layout.Node{n}})
 		}
 	}
-	place(m.Header, max(ps.HeaderTop, 0)/z, false, max(hf.HeaderMinHeight, 0))
-	place(m.Footer, max(ps.FooterBottom, 0)/z, true, max(hf.FooterMinHeight, 0))
-	pics := b.headerPictures(m.Header, left, areaW, max(ps.HeaderTop, 0)/z, false, height)
+	place(m.Header, max(ps.HeaderTop, 0)/z, false, max(hf.HeaderMinHeight, 0), hf.HeaderFill)
+	place(m.Footer, max(ps.FooterBottom, 0)/z, true, max(hf.FooterMinHeight, 0), hf.FooterFill)
+	pics := fills
+	pics = append(pics, b.headerPictures(m.Header, left, areaW, max(ps.HeaderTop, 0)/z, false, height)...)
 	pics = append(pics, b.headerPictures(m.Footer, left, areaW, max(ps.FooterBottom, 0)/z, true, height)...)
 	if len(tree.Children) == 0 {
 		if len(pics) == 0 {
@@ -273,6 +277,55 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 	frags := artifacts(append(pics, res.Pages[0].Content...))
 	return zoomed(frags, z, pageW, pageH)
 }
+
+// bandFill returns the fragments that paint fill over the box r of a
+// header or a footer, the picture clipped to it; none for a nil fill or
+// an empty box.
+func bandFill(ctx context.Context, fill *BandFill, r typeset.Rect) []typeset.Fragment {
+	if fill == nil || !numeric.Positive(r.Width) || !numeric.Positive(r.Height) {
+		return nil
+	}
+	var out []typeset.Fragment
+	if fill.Color.A > 0 {
+		out = append(out, &typeset.Path{Ops: rectOps(r.X, r.Y, r.Width, r.Height), Fill: &typeset.Fill{Color: fill.Color}})
+	}
+	pic, w, h := fill.Picture, fill.Width, fill.Height
+	if pic == nil || !numeric.PositiveFinite(w) || !numeric.PositiveFinite(h) {
+		return out
+	}
+	var tiles []typeset.Rect
+	switch fill.Repeat {
+	case BandStretch:
+		tiles = append(tiles, r)
+	case BandOnce:
+		tiles = append(tiles, typeset.Rect{X: r.X + float64((r.Width-w)*fill.Position[0]), Y: r.Y + float64((r.Height-h)*fill.Position[1]), Width: w, Height: h})
+	case BandTile:
+		if math.Ceil(r.Width/w)*math.Ceil(r.Height/h) > maxBandTiles {
+			return out
+		}
+		for y := r.Y; y < r.Y+r.Height; y += h {
+			for x := r.X; x < r.X+r.Width; x += w {
+				tiles = append(tiles, typeset.Rect{X: x, Y: y, Width: w, Height: h})
+			}
+		}
+	}
+	g := &typeset.Group{Transform: typeset.Identity, Opacity: 1, Clip: &typeset.Path{Ops: rectOps(r.X, r.Y, r.Width, r.Height), Fill: &typeset.Fill{}}}
+	for _, t := range tiles {
+		switch {
+		case pic.Vector != nil:
+			g.Content = append(g.Content, pic.Vector(ctx, t)...)
+		case pic.Source != nil:
+			g.Content = append(g.Content, &typeset.Image{Rect: t, Source: pic.Source})
+		}
+	}
+	return append(out, g)
+}
+
+// maxBandTiles caps the copies of a header's or a footer's background
+// picture. Anti-DoS guard, not spec-mandated: a one-pixel picture tiled
+// over the header of an A3 page takes some 30,000 copies, a logo a
+// handful.
+const maxBandTiles = 1 << 15
 
 // zoomed returns the header and footer fragments frags, laid out on the
 // page divided by z, drawn at z on the page pageW by pageH.

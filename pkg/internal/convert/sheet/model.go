@@ -758,6 +758,12 @@ type HeaderFooter struct {
 	// footer; LibreOffice's HeaderBodyDistance).
 	GrowHeader, GrowFooter       bool
 	HeaderSpacing, FooterSpacing float64
+	// HeaderFill and FooterFill, when not nil, paint the box of the header
+	// and of the footer under their text: the area between the side
+	// margins, as tall as the header's or the footer's height without its
+	// spacing (ODF 1.3, Part 3, 17.5 style:header-footer-properties,
+	// fo:background-color and style:background-image).
+	HeaderFill, FooterFill *BandFill
 	// Font is the font of the header and footer text a span's Font leaves
 	// unnamed; a zero Font takes Calc's header default, Liberation Sans
 	// 10 points.
@@ -768,6 +774,35 @@ type HeaderFooter struct {
 	// it says, and an OpenDocument sheet leaves it unset.
 	ScaleWithDoc bool
 }
+
+// BandFill is the background of a header's or a footer's box: a colour,
+// then a picture over it.
+type BandFill struct {
+	// Color is the background colour, none when its alpha is 0.
+	Color typeset.Color
+	// Picture, when not nil, is drawn over the colour as Repeat says,
+	// Width by Height points a copy.
+	Picture       *layout.Picture
+	Width, Height float64
+	// Repeat is how the picture covers the box: tiled from its top-left
+	// corner, stretched over it, or drawn once at Position.
+	Repeat BandRepeat
+	// Position is where a picture drawn once sits, as fractions of the
+	// room the box leaves it across and down: 0 left or top, 0.5 centred,
+	// 1 right or bottom.
+	Position [2]float64
+}
+
+// BandRepeat is how a [BandFill]'s picture covers its box (ODF 1.3, Part
+// 3, 20.353 style:repeat).
+type BandRepeat uint8
+
+// The band repeats.
+const (
+	BandTile BandRepeat = iota
+	BandStretch
+	BandOnce
+)
 
 // Margins is one header and one footer, each three parts.
 type Margins struct {

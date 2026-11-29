@@ -4,10 +4,13 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -159,6 +162,7 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 		pg.Margin[css.Top] += g.room
 		hf.HeaderMinHeight = g.room - g.spacing
 		hf.GrowHeader, hf.HeaderSpacing = g.dynamic, g.spacing
+		hf.HeaderFill = r.bandFill(pl.Header)
 		hf.Odd.Header = r.regions(mp.Header)
 		if shown(mp.HeaderLeft) {
 			hf.DifferentOddEven = true
@@ -172,6 +176,7 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 		pg.Margin[css.Bottom] += g.room
 		hf.FooterMinHeight = g.room - g.spacing
 		hf.GrowFooter, hf.FooterSpacing = g.dynamic, g.spacing
+		hf.FooterFill = r.bandFill(pl.Footer)
 		hf.Odd.Footer = r.regions(mp.Footer)
 		if shown(mp.FooterLeft) {
 			hf.DifferentOddEven = true
@@ -180,8 +185,8 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 			hf.DifferentFirst = true
 		}
 	}
-	if pl.Header.Has("fo:border") || pl.Footer.Has("fo:border") || pl.Header.Has("fo:background-color") || pl.Footer.Has("fo:background-color") {
-		r.warn("header-footer-box", warn.PageSetupUnsupported, warn.Approximated, "the borders and backgrounds of headers and footers are not drawn")
+	if pl.Header.Has("fo:border") || pl.Footer.Has("fo:border") {
+		r.warn("header-footer-box", warn.PageSetupUnsupported, warn.Approximated, "the borders of headers and footers are not drawn")
 	}
 	hf.Even, hf.First = hf.Odd, hf.Odd
 	if hf.DifferentOddEven {
@@ -201,6 +206,76 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 		}
 	}
 	return pageResult{page: pg, hf: hf, hideZeros: hideZeros}
+}
+
+// calcTwipScale is how much larger than its own size Calc draws a picture
+// it tiles behind a header or a footer: it reads the picture's size, kept
+// in hundredths of a millimetre, as twips, 2540/1440 times the length.
+const calcTwipScale = 2540.0 / 1440
+
+// bandFill returns the background of a header's or a footer's box whose
+// header-footer-properties are p (ODF 1.3, Part 3, 17.5): its
+// fo:background-color and the picture of its style:background-image
+// (17.3), tiled from the box's top-left corner unless style:repeat says
+// stretch or no-repeat, a copy as large as Calc draws it
+// ([calcTwipScale]): the picture's pixels at the resolution it states,
+// else 96 pixels to the inch. nil for none.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/header-image.ods tiles a 64-pixel PNG of 90
+//     pixels to the inch behind its header in copies 90.3 points wide,
+//     from the header's top-left corner, clipped to the 0.5 cm the
+//     header's height leaves past its spacing.
+func (r *reader) bandFill(p odf.Props) *sheet.BandFill {
+	fill := &sheet.BandFill{Position: [2]float64{0.5, 0.5}}
+	if c, ok := color(p.Get("fo:background-color")); ok {
+		fill.Color = typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	}
+	if img := p.Child("style:background-image"); img != nil && (img.A(odf.NSXLink, "href") != "" || img.Child(odf.NSOffice, "binary-data") != nil) {
+		if pic := r.picture(img); pic != nil {
+			w, h := pic.Width, pic.Height
+			if pic.Source != nil {
+				w, h = r.pictureSize(img, pic)
+			}
+			fill.Picture, fill.Width, fill.Height = pic, w*calcTwipScale, h*calcTwipScale
+			switch img.A(odf.NSStyle, "repeat") {
+			case "stretch":
+				fill.Repeat = sheet.BandStretch
+			case "no-repeat":
+				fill.Repeat = sheet.BandOnce
+				pos := img.A(odf.NSStyle, "position")
+				for i, kw := range [][2]string{{"left", "right"}, {"top", "bottom"}} {
+					switch {
+					case strings.Contains(pos, kw[0]):
+						fill.Position[i] = 0
+					case strings.Contains(pos, kw[1]):
+						fill.Position[i] = 1
+					}
+				}
+			}
+		}
+	}
+	if fill.Color.A == 0 && fill.Picture == nil {
+		return nil
+	}
+	return fill
+}
+
+// pictureSize returns the size of the raster picture pic of the element
+// img, in points: its pixels at the resolution its file states, else at
+// 96 pixels to the inch.
+func (r *reader) pictureSize(img *odf.Element, pic *layout.Picture) (float64, float64) {
+	w, h := pic.Width, pic.Height
+	data, err := r.pkg.PictureBytes(r.ctx, img)
+	if err != nil {
+		return w, h
+	}
+	if x, y, ok := office.Density(data); ok {
+		// pic.Width and Height are the pixels at 96 to the inch.
+		w, h = float64(w*96/x), float64(h*96/y)
+	}
+	return w, h
 }
 
 // hfGeometry is the room a shown header or footer takes from the page
