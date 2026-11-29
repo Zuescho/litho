@@ -143,3 +143,39 @@ func TestFrameWrap_EmptyLineBelowExclusion(t *testing.T) {
 		t.Errorf("lines %s, want %s", got, want)
 	}
 }
+
+// TestFrameWrap_PushedLine sets a line that an area of PageBox.Exclusions
+// leaves no room below the area, and then, under Word's rules, below an
+// area that cuts its start edge too, with its paragraph's space before;
+// beside one that cuts its end alone it stays, and under CSS's rules it
+// goes beside either.
+func TestFrameWrap_PushedLine(t *testing.T) {
+	word := func(s *css.Style) { s.WordRules = 15 }
+	before := func(s *css.Style) { s.Margin[css.Top] = css.Pts(px(5)) }
+	for _, tc := range []struct {
+		name string
+		x    float64
+		mods []func(*css.Style)
+		want string
+	}{
+		{"start cut", 0, []func(*css.Style){word}, "a@0,18 b@0,53 "},
+		{"end cut", 60, []func(*css.Style){word}, "a@0,18 b@0,38 "},
+		{"space before", 60, []func(*css.Style){word, before}, "a@0,18 b@0,43 "},
+		{"css rules", 0, nil, "a@0,18 b@40,38 "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pb := page(100, 100)
+			pb.Margin = [4]float64{px(10), 0, 0, 0}
+			pb.Exclusions = &[]PageExclusion{
+				{X: 0, Y: px(20), Width: px(100), Height: px(10), Wrap: css.FrameWrapBoth},
+				{X: px(tc.x), Y: px(30), Width: px(40), Height: px(15), Wrap: css.FrameWrapBoth},
+			}
+			a := el(sty(tc.mods[:min(len(tc.mods), 1)]...), txt(sty(), "a"))
+			b := el(sty(tc.mods...), txt(sty(), "b"))
+			res := run(t, doc(a, b), pb)
+			if got := linePlaces(res, 1); got != tc.want {
+				t.Errorf("lines %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

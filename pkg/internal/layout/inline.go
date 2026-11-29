@@ -611,6 +611,10 @@ type inlineState struct {
 	segTop, segFrom, segBot float64
 	// unfit counts the lines whose content overflows their band.
 	unfit int
+	// pushed reports that the last line fitLine fitted, under Word's
+	// rules, moved down past an Office exclusion that left it no room
+	// ([inlineState.pushedOn]).
+	pushed bool
 	// fl is the first formatted line while it is built, nil otherwise:
 	// its boxes hang from its copies (firstline.go).
 	fl *firstLine
@@ -700,17 +704,60 @@ func (s *inlineState) nextPiece(y, h, from float64) bool {
 //     paragraphs after one that anchors a frame of none wrap 1 cm below
 //     its top, the second to the fifth print below the frame.
 func (s *inlineState) belowOffice(top, h float64) float64 {
-	for range len(s.bc.floats) + 1 {
-		if l, r := s.band(top, h); r-l > eps || !s.bc.officeOver(top, h) {
+	moved, spaced := false, false
+	for range 2*len(s.bc.floats) + 2 {
+		if s.bc.officeOver(top, h) {
+			if l, r := s.band(top, h); r-l <= eps || s.pushedOn(moved) && s.startCut(l, r) {
+				if next := s.bc.lineBelow(top, h); !math.IsInf(next, 1) {
+					top, moved = next, true
+					continue
+				}
+			}
+		}
+		if spaced || !s.pushedOn(moved) || s.root.m[css.Top] <= eps {
 			break
 		}
-		next := s.bc.lineBelow(top, h)
-		if math.IsInf(next, 1) {
-			break
-		}
-		top = next
+		// The paragraph's space before follows the exclusion.
+		top += s.root.m[css.Top]
+		spaced = true
 	}
 	return top
+}
+
+// pushedOn reports whether a line that an Office exclusion leaving it no
+// room moved down, moved set, goes on below an Office exclusion it then
+// meets at its start edge ([inlineState.startCut]), rather than beside
+// it: under Word's rules (css.Style.WordRules) it does, and keeps its
+// paragraph's space before below the exclusion when it is the
+// paragraph's first line. Beside an exclusion that cuts its end side
+// alone it stays.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a header's text box over the whole text width, 100 to
+//     160 points from the page's top, pushes the body's second line to
+//     160, where a box of wrapSquare at the left margin anchored in the
+//     line's own paragraph, 165.4 to 186.4, overlaps it: Word sets the
+//     line below the box, at 186.6, with 279 points free beside it; an
+//     empty paragraph the header's box pushes goes below its own box the
+//     same way, and the first line of a paragraph of 12 points space
+//     before that the box pushes starts at 172.
+//   - libreoffice/docx layout/tdf124600.docx: the empty anchor line the
+//     header's boxes push keeps its 6 points space before below them,
+//     and stays beside the paragraph's own box of wrapSquare 245 points
+//     right of the margin.
+func (s *inlineState) pushedOn(moved bool) bool {
+	return moved && s.root.st.WordRules > 0
+}
+
+// startCut reports whether the band l to r of a line is cut at its start
+// edge, the left one in a left-to-right container, by what lies beside
+// it.
+func (s *inlineState) startCut(l, r float64) bool {
+	if s.root.st.Direction == css.RTL {
+		return r < s.cb.x+s.cb.w-eps
+	}
+	return l > s.cb.x+eps
 }
 
 // placeWordFloats places the floats of css.Office.WordAnchor of p, top
@@ -1136,6 +1183,12 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 			}
 			fitTop := top
 			top, end, left, right, l := s.fitRubyLine(lp, lw, pos, lineIndent, top, lineStrut, room, under)
+			if before := b.m[css.Top]; len(s.lines) == 0 && s.pushedOn(s.pushed) && before > eps {
+				// The paragraph's space before follows the exclusion that
+				// pushed its first line.
+				top, end, left, right, l = s.fitRubyLine(lp, lw, pos, lineIndent, top+before, lineStrut, room, under)
+				s.pushed = true
+			}
 			floatsBefore := len(bc.floats)
 			for range len(lp.floats) {
 				if !s.placeFloatsBeside(lp, pos, end, l, top) {
@@ -1379,6 +1432,7 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 	var left, right float64
 	var l *lineBox
 	var fits bool
+	s.pushed = false
 	tries := len(bc.floats) + 1 + bc.shapeTries()
 	if bc.hasBoth() {
 		// Each float of css.FrameWrapBoth adds a piece to try.
@@ -1408,6 +1462,9 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 				// below the line.
 				fits = false
 			}
+			if fits && s.pushedOn(s.pushed) && bc.officeOver(top, h) && s.startCut(left, right) {
+				fits = false
+			}
 			if fits || !bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
 				break
 			}
@@ -1429,6 +1486,9 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 			next := bc.lineBelow(top, h)
 			if math.IsInf(next, 1) {
 				break
+			}
+			if right-left <= eps && bc.officeOver(top, h) {
+				s.pushed = true
 			}
 			top = next
 		}
