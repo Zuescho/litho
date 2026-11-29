@@ -158,6 +158,9 @@ func runText(e *ooxml.Element) string {
 // [formfield.Attach] turns into the field once laid out.
 func (d *document) inlineControl(s *story, rp resolvedPara, ps *css.Style, lineMult float64, e *ooxml.Element, sink *inlineSink, depth int) {
 	content := e.Child(w, "sdtContent")
+	if bound := d.boundContent(e.Child(w, "sdtPr"), content); bound != nil {
+		content = bound
+	}
 	var f typeset.Field
 	ok := d.fieldsOn()
 	if ok {

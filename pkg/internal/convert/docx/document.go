@@ -73,6 +73,8 @@ type document struct {
 	ctx context.Context
 	// shades holds the tiles of the pattern shadings the layout loads.
 	shades shadeTiles
+	// bound holds the custom XML data stores content controls bind to.
+	bound bindings
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
 	pkg      *ooxml.Package
