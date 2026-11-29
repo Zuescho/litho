@@ -206,6 +206,11 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	}
 	d.value = c.Value.Kind == Number || c.Value.Kind == Bool || c.Value.Kind == Error
 	avail := u.w - d.padding[css.Left] - d.padding[css.Right] - st.Align.Indent
+	// Under Excel's rules a value fits right of its icon.
+	room := avail
+	if b.doc.ExcelRules && d.value {
+		room -= b.iconRoom(u, d.padding[css.Left])
+	}
 	if len(c.Runs) > 0 && c.Value.Kind != Number {
 		d.runs = c.Runs
 		var sb strings.Builder
@@ -227,7 +232,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 			measure = func(s string) float64 { return b.m.printedWidth(d.font, s) }
 		}
 		if d.value && !st.Align.Shrink {
-			d.res = f.Fit(v, avail, measure)
+			d.res = f.Fit(v, room, measure)
 		} else {
 			d.res = f.Apply(v)
 		}
@@ -295,8 +300,8 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		// The fill is measured between two bars, so that a fill of
 		// spaces, which the measure leaves out at a line's end, counts.
 		fw := (b.m.width(d.font, "|"+strings.Repeat(string(d.res.Fill), 20)+"|") - b.m.width(d.font, "||")) / 20
-		if fw > 0 && avail-tw > fw {
-			n := min(int((avail-tw)/fw), maxCellText)
+		if fw > 0 && room-tw > fw {
+			n := min(int((room-tw)/fw), maxCellText)
 			at := min(max(d.res.FillAt, 0), len(d.text))
 			d.text = d.text[:at] + strings.Repeat(string(d.res.Fill), n) + d.text[at:]
 		}

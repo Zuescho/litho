@@ -1264,6 +1264,29 @@ func (b *pageBuilder) drawIcon(u *unit) {
 	b.fills = append(b.fills, placeIcon(ic, u.x+iconInsetX, u.y+u.h-iconInsetY-s, s))
 }
 
+// iconRoom returns how much of the width of u's cell, past its left inset
+// left, the icon of an icon set's rule takes from its value under Excel's
+// rules: the value fits, or fills with "#", right of the icon ([drawIcon]).
+// It is 0 for a cell that draws no icon.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: real_dashboard fills a 41.88 point cell of Calibri 11
+//     holding 10.5% (27.6 points on Excel's printer) beside an arrow with
+//     four "#", 22.08 points, where the cell less its insets holds 27.6.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/NoExtDataB1.xlsx prints
+//     the General 10002.5 beside an icon in a 52.08 point column of Arial
+//     10 as 10003, six digits' room, where the column less its insets
+//     holds eight.
+func (b *pageBuilder) iconRoom(u *unit, left float64) float64 {
+	ic, _ := b.g.iconAt(u.r, u.c, u.cell)
+	if ic == nil {
+		return 0
+	}
+	s := min(resolveFont(u.st.Font, b.g.doc.Default.Font).size*excelIconScale, u.h)
+	return max(excelIconInsetX+s-left, 0)
+}
+
 // The icon Excel draws for an icon set's rule: a side of 1.08 times the
 // cell's font size, at most the row's height, 1.7 points right of the
 // cell's left edge (past its grid line) and 0.2 points above its bottom.

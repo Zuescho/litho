@@ -516,12 +516,17 @@ func source(t testing.TB, img image.Image) *typeset.ImageSource {
 // TestConvert_ExcelValueFits locks when a value fits its cell under
 // Excel's rules: measured as Excel's printer sets it, the size and each
 // character's advance rounded to printer pixels, between the cell's
-// insets. A date of 53.76 printed points
+// insets, right of an icon set's icon. A date of 53.76 printed points
 // fills a 57.24 point column with "#" and shows in a 58.8 point one,
 // though its 53.29 points at the font's own advances fit both; a General
-// number keeps the digits of 47 printer pixels that fit.
+// number keeps the digits of 47 printer pixels that fit; a value beside
+// an icon fits right of it.
 func TestConvert_ExcelValueFits(t *testing.T) {
 	date := &Style{Format: "mm/dd/yyyy"}
+	pct := &Style{Format: "0.0%"}
+	icons := []Conditional{{Ranges: []Range{{}}, Rules: []Rule{{
+		Kind: RuleIconSet, Icons: "3Arrows", Values: []Value{num(0), num(0.2), num(0.5)},
+	}}}}
 	tests := []struct {
 		name  string
 		cell  Cell
@@ -532,6 +537,8 @@ func TestConvert_ExcelValueFits(t *testing.T) {
 		{"date too wide", numCell(0, 44199, date), 57.24, nil, "#########"},
 		{"date that fits", numCell(0, 44199, date), 58.8, nil, "01/03/2021"},
 		{"General narrowed by printed digits", numCell(0, 0.785398163, nil), 59.64, nil, "0.7853982"},
+		{"percent beside no icon", numCell(0, 0.105, pct), 41.88, nil, "10.5%"},
+		{"percent beside an icon", numCell(0, 0.105, pct), 41.88, icons, "####"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
