@@ -58,11 +58,14 @@ type reader struct {
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool
-	fonts         *text.Fonts
-	styles        *odf.Styles
-	draw          *odf.DrawStyles
-	data          *odf.DataStyles
-	builtin       *odf.Styles
+	// inFontwork marks the text of a Fontwork shape being read: Impress
+	// substitutes its missing faces by their declared generic family.
+	inFontwork bool
+	fonts      *text.Fonts
+	styles     *odf.Styles
+	draw       *odf.DrawStyles
+	data       *odf.DataStyles
+	builtin    *odf.Styles
 	// builtinPres holds the built-in presentation styles, nil until a
 	// placeholder needs them.
 	builtinPres *odf.Styles

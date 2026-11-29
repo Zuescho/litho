@@ -1,6 +1,7 @@
 package odp
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -48,5 +49,35 @@ func TestFontwork_KeepsTheShapesAreaAndLine(t *testing.T) {
 	}
 	if s.Fill.Kind != slides.FillNone || s.Line.Color.A != 0 {
 		t.Error("the Fontwork shape keeps its own fill or line")
+	}
+}
+
+// TestFontwork_SubstitutesByTheDeclaredGenericFamily states that Impress
+// draws a Fontwork text in a face no font serves by the generic family its
+// declaration names, where an ordinary text takes Impress's sans serif
+// face whatever the declaration says.
+//
+// # Corpus evidence
+//
+//   - probe, odp: through gotenberg/gotenberg:9.10.3, "Ab" and "Abcdefg"
+//     in Arial Black declared roman print in a serif face when the custom
+//     shape is a Fontwork (draw:text-path true) and in Noto Sans when it
+//     is not (fw-rect-two, fw-rect-two-plain).
+func TestFontwork_SubstitutesByTheDeclaredGenericFamily(t *testing.T) {
+	families := func(textPath string) []string {
+		s := firstShape(t, flat{
+			fonts: `<style:font-face style:name="AB" svg:font-family="'Arial Black'" style:font-family-generic="roman"/>`,
+			auto:  `<style:style style:name="T1" style:family="text"><style:text-properties style:font-name="AB"/></style:style>`,
+			body: `<draw:page draw:name="p" draw:master-page-name="Default"><draw:custom-shape svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><text:p><text:span text:style-name="T1">Ab</text:span></text:p>` +
+				`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="` + textPath + `" draw:text-path-mode="shape" draw:type="non-primitive" ` +
+				`draw:enhanced-path="M 0 0 L 21600 0 N M 0 21600 L 21600 21600 N"/></draw:custom-shape></draw:page>`,
+		})
+		return s.Text.Paragraphs[0].Runs[0].Style.Families
+	}
+	if got := families("true"); !slices.Contains(got, "Noto Serif") {
+		t.Errorf("Fontwork families %q, want Noto Serif among them", got)
+	}
+	if got := families("false"); slices.Contains(got, "Noto Serif") {
+		t.Errorf("plain text families %q, want no serif substitute", got)
 	}
 }

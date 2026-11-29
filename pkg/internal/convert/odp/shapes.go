@@ -448,7 +448,9 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.Geometry = captionGeometry(el, s.Box)
 	}
 	if hasParagraphs(el) {
+		r.inFontwork = el.Name.Local == "custom-shape" && isFontwork(el.Child(odf.NSDraw, "enhanced-geometry"))
 		s.Text = r.textBody(el, ss, pc)
+		r.inFontwork = false
 		r.textBodyProps(s.Text, ss.graphic, false)
 		if el.Name.Local == "custom-shape" {
 			r.fontwork(el.Child(odf.NSDraw, "enhanced-geometry"), s)
@@ -477,10 +479,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 //     in the shape's 0.1 cm amber line; sd/tdf100348_FontworkGradientGlow
 //     shows its square black to mahogany gradient through them.
 func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
-	if eg == nil || eg.A(odf.NSDraw, "text-path") != "true" || s.Geometry == nil || s.Geometry.Custom == nil {
-		return
-	}
-	if eg.A(odf.NSDraw, "text-path-mode") == "normal" {
+	if !isFontwork(eg) || s.Geometry == nil || s.Geometry.Custom == nil {
 		return
 	}
 	s.Text.Warp = &shape.TextWarp{Custom: s.Geometry.Custom}
@@ -502,6 +501,13 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	}
 	s.Fill, s.Line = slides.Fill{}, slides.Line{}
 	s.Geometry = &shape.Geometry{Custom: &shape.Custom{}}
+}
+
+// isFontwork reports an enhanced geometry whose text follows its paths
+// (ODF 1.3 Part 3, 19.224 draw:text-path true, a draw:text-path-mode other
+// than normal).
+func isFontwork(eg *odf.Element) bool {
+	return eg != nil && eg.A(odf.NSDraw, "text-path") == "true" && eg.A(odf.NSDraw, "text-path-mode") != "normal"
 }
 
 // captionGeometry returns the outline of a draw:caption (ODF 1.3, Part 3,

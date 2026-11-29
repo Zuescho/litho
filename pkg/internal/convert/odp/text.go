@@ -262,7 +262,10 @@ type runState struct {
 	latin, asian, complex string
 	// latinFixed marks a Western family of fixed pitch (ODF 1.3, Part 3,
 	// 19.511 style:font-pitch).
-	latinFixed    bool
+	latinFixed bool
+	// latinGeneric is the CSS generic family the Western face's
+	// declaration names, read for the text of a Fontwork shape alone.
+	latinGeneric  string
 	lang, country string
 	// scripts are the size, weight, posture and language of Asian and
 	// complex text, which a style sets apart from the Western text's.
@@ -369,6 +372,10 @@ func (r *reader) applyText(rs *runState, p odf.Props) {
 			*f.dst = v
 			if f.dst == &rs.latin {
 				rs.latinFixed = r.fixedPitch(p.Get(f.name), p.Get("style:font-pitch"))
+				rs.latinGeneric = ""
+				if ff, ok := r.styles.Fonts[p.Get(f.name)]; ok && r.inFontwork {
+					rs.latinGeneric = odf.GenericFamily(ff.Generic)
+				}
 			}
 		}
 	}
@@ -512,9 +519,9 @@ func (rs runState) final(bg css.Color) slides.RunStyle {
 	sub := ""
 	if rs.latin != "" {
 		// Impress reads no style:font-family-generic for the face it
-		// substitutes. The slides end every list with their fallback
-		// face, so that one is not listed twice.
-		sub = text.LibreOfficeSubstitute(rs.latin, rs.latinFixed, "")
+		// substitutes but in a Fontwork shape. The slides end every list
+		// with their fallback face, so that one is not listed twice.
+		sub = text.LibreOfficeSubstitute(rs.latin, rs.latinFixed, rs.latinGeneric)
 		if sub == slides.FallbackFamily {
 			sub = ""
 		}
