@@ -83,6 +83,9 @@ type display struct {
 	shrink  bool
 	textW   float64
 	padding [4]float64
+	// blanks are the "_x" blanks of text Excel sets as wide as x
+	// ([numfmt.Blank]).
+	blanks []numfmt.Blank
 }
 
 // format returns the format of the code, General for a code numfmt
@@ -237,6 +240,9 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 			d.res = f.Apply(v)
 		}
 		d.text = d.res.Text
+		if b.doc.ExcelRules {
+			d.blanks = d.res.Blanks
+		}
 		if !d.res.Numeric && d.value && c.Value.Kind == Number {
 			// A number in a text section aligns as text.
 			d.value = false
@@ -249,7 +255,10 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	d.shrink = st.Align.Shrink && !d.wrap && st.Align.Horizontal != HFill
 	// Every line break starts a line, wrapped or not: a carriage return
 	// alone too, as Calc's edit engine reads one.
-	d.text = normalizeBreaks(d.text)
+	if t := normalizeBreaks(d.text); t != d.text {
+		// The blanks' bytes moved with the text.
+		d.text, d.blanks = t, nil
+	}
 	if len(d.runs) > 0 {
 		runs := make([]Run, len(d.runs))
 		for i, r := range d.runs {
@@ -261,7 +270,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		// Stacked text sets one character a line, centred (ODF
 		// style:direction ttb; ECMA-376 Part 1, 18.8.1 textRotation 255),
 		// each in its run's font.
-		d.text = stack(d.text)
+		d.text, d.blanks = stack(d.text), nil
 		d.runs = stackRuns(d.runs)
 		d.wrap = false
 		if d.hAlign == HGeneral {
@@ -270,7 +279,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	}
 	if utf8.RuneCountInString(d.text) > maxCellText {
 		d.text = string([]rune(d.text)[:maxCellText])
-		d.runs = nil
+		d.runs, d.blanks = nil, nil
 	}
 	if b.doc.ExcelRules && !d.value && !d.wrap && utf8.RuneCountInString(d.text) > excelShownText {
 		d.text, d.runs = cutText(d.text, d.runs, excelShownText)
@@ -301,14 +310,16 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	} else if d.res.Fill != 0 && !d.wrap {
 		// Repeat the "*x" character to fill the cell, as Calc does
 		// (ScDrawStringsVars::RepeatToFill).
-		tw := b.m.width(d.font, d.text)
+		tw := b.m.width(d.font, d.measured())
 		// The fill is measured between two bars, so that a fill of
 		// spaces, which the measure leaves out at a line's end, counts.
 		fw := (b.m.width(d.font, "|"+strings.Repeat(string(d.res.Fill), 20)+"|") - b.m.width(d.font, "||")) / 20
 		if fw > 0 && room-tw > fw {
 			n := min(int((room-tw)/fw), maxCellText)
 			at := min(max(d.res.FillAt, 0), len(d.text))
-			d.text = d.text[:at] + strings.Repeat(string(d.res.Fill), n) + d.text[at:]
+			fill := strings.Repeat(string(d.res.Fill), n)
+			d.text = d.text[:at] + fill + d.text[at:]
+			d.blanks = shiftBlanks(d.blanks, at, len(fill))
 		}
 	}
 	d.textW = b.textWidth(&d)
@@ -317,7 +328,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		n := int(avail / (d.textW + 0.01))
 		if n > 1 {
 			d.text = strings.Repeat(d.text, min(n, maxCellText/max(len(d.text), 1)))
-			d.runs = nil
+			d.runs, d.blanks = nil, nil
 			d.textW = b.textWidth(&d)
 		}
 	}
@@ -349,11 +360,34 @@ func (b *pageBuilder) excelHashes(f font, room float64) string {
 	return strings.Repeat("#", n)
 }
 
+// measured returns d's text with each blank written as the character
+// whose width it takes ([numfmt.Result.Measured]).
+func (d *display) measured() string {
+	return numfmt.Result{Text: d.text, Blanks: d.blanks}.Measured()
+}
+
+// shiftBlanks returns the blanks of a text into whose byte at n bytes were
+// inserted.
+func shiftBlanks(blanks []numfmt.Blank, at, n int) []numfmt.Blank {
+	if len(blanks) == 0 {
+		return nil
+	}
+	out := make([]numfmt.Blank, len(blanks))
+	for i, bl := range blanks {
+		if bl.Start >= at {
+			bl.Start += n
+			bl.End += n
+		}
+		out[i] = bl
+	}
+	return out
+}
+
 // textWidth returns the width of d's text on one line.
 func (b *pageBuilder) textWidth(d *display) float64 {
 	if len(d.runs) == 0 {
 		w := 0.0
-		for line := range strings.SplitSeq(d.text, "\n") {
+		for line := range strings.SplitSeq(d.measured(), "\n") {
 			w = max(w, b.m.width(d.font, line))
 		}
 		return w
@@ -784,6 +818,10 @@ func (b *pageBuilder) paragraph(d *display, f font, lineH float64, align css.Tex
 		text = b.calcTabs(st, d)
 	}
 	n := &layout.Node{Kind: layout.Element, Style: st}
+	if len(d.runs) == 0 && len(d.blanks) > 0 && text == d.text {
+		n.Children = b.blankedText(st, f, d)
+		return n
+	}
 	if len(d.runs) == 0 {
 		tn := &layout.Node{Kind: layout.Text, Style: st, Text: text}
 		office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
@@ -811,6 +849,39 @@ func (b *pageBuilder) paragraph(d *display, f font, lineH float64, align css.Tex
 		n.Children = append(n.Children, &layout.Node{Kind: layout.Element, Style: rs, Children: []*layout.Node{tn}})
 	}
 	return n
+}
+
+// blankedText returns the nodes that draw d's text in the paragraph style
+// st and the font f, each of its blanks an empty box as wide as the
+// character it stands for, as Excel leaves the room of a "_x" of the
+// number format (ECMA-376 Part 1, 18.8.31 numFmts).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/filter_type.xlsx ends its
+//     positive values under [$$-409]#,##0.00_);\([$$-409]#,##0.00\) the
+//     3.36 points of ")" left of where its negative ones end.
+func (b *pageBuilder) blankedText(st *css.Style, f font, d *display) []*layout.Node {
+	var out []*layout.Node
+	textNode := func(s string) {
+		if s == "" {
+			return
+		}
+		tn := &layout.Node{Kind: layout.Text, Style: st, Text: s}
+		office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
+		out = append(out, tn)
+	}
+	at := 0
+	for _, bl := range d.blanks {
+		if bl.Start < at || bl.End > len(d.text) || bl.Start > bl.End {
+			break
+		}
+		textNode(d.text[at:bl.Start])
+		out = append(out, &layout.Node{Kind: layout.Element, Style: b.blankStyle(b.m.width(f, string(bl.Of)))})
+		at = bl.End
+	}
+	textNode(d.text[at:])
+	return out
 }
 
 // calcTabs sets the tabs of d's paragraph style st as Calc draws them and

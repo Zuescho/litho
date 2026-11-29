@@ -587,6 +587,29 @@ func TestConvert_ExcelHashes(t *testing.T) {
 	}
 }
 
+// TestConvert_ExcelBlanks locks the "_x" blanks of a number format under
+// Excel's rules: a positive value of #,##0.00_);(#,##0.00) ends as far
+// left of the negative one's end as ")" is wide, and its text holds no
+// character for the blank.
+func TestConvert_ExcelBlanks(t *testing.T) {
+	acct := &Style{Format: "#,##0.00_);(#,##0.00)"}
+	sh := &Sheet{Name: "S", DefaultColumnWidth: 80, Rows: []Row{
+		{Index: 0, Cells: []Cell{numCell(0, 1234.5, acct)}},
+		{Index: 1, Cells: []Cell{numCell(0, -1234.5, acct)}},
+	}}
+	pg := convert(t, excelDoc(sh), office.Options{})
+	if got := strings.Join(texts(pg.Pages[0]), "|"); got != "1,234.50|(1,234.50)" {
+		t.Fatalf("texts %q, want 1,234.50 and (1,234.50)", got)
+	}
+	m := newMeasurer(context.Background(), fixtureFonts, "")
+	f := font{families: []string{"Carlito"}, size: 11}
+	pos, neg := find(t, pg.Pages[0], "1,234.50"), find(t, pg.Pages[0], "(1,234.50)")
+	gap := (neg.x + m.width(f, "(1,234.50)")) - (pos.x + m.width(f, "1,234.50"))
+	if want := m.width(f, ")"); !near(gap, want, 0.02) {
+		t.Errorf("the positive value ends %.2f left of the negative one, want the width of ) %.2f", gap, want)
+	}
+}
+
 func excelDoc(sh *Sheet) *Document {
 	doc := newDoc(sh)
 	doc.ExcelRules = true

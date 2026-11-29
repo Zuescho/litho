@@ -1,6 +1,7 @@
 package numfmt
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -524,5 +525,57 @@ func TestApply_GeneralPercent(t *testing.T) {
 		if got := f.WithLocale(tt.loc).Apply(Value{Kind: Number, Number: tt.v}).Text; got != tt.want {
 			t.Errorf("%q %v: %q, want %q", tt.loc, tt.v, got, tt.want)
 		}
+	}
+}
+
+// TestApply_ExcelBlanks locks the "_x" blanks of a code under Excel's
+// rules: the spaces Calc writes, recorded with the character whose width
+// Excel leaves, in every kind of section; Calc records none. Fit measures
+// a blank at that character's width.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/filter_type.xlsx ends
+//     $2,838,512.36 under [$$-409]#,##0.00_);\([$$-409]#,##0.00\) 3.36
+//     points, the width of ")", left of where Excel ends the negative
+//     values' ")", and fills a 72.72 point room with "#" for
+//     $19,561,960.04, 73.68 points with the ")".
+func TestApply_ExcelBlanks(t *testing.T) {
+	for _, tc := range []struct {
+		code     string
+		v        Value
+		text     string
+		measured string
+	}{
+		{"#,##0.00_);(#,##0.00)", Value{Kind: Number, Number: 1234.5}, "1,234.50 ", "1,234.50)"},
+		{"#,##0.00_);(#,##0.00)", Value{Kind: Number, Number: -1234.5}, "(1,234.50)", "(1,234.50)"},
+		{`_("$"* #,##0_)`, Value{Kind: Number, Number: 12}, ` $12 `, `($12)`},
+		{"0_W0", Value{Kind: Number, Number: 7}, "0   7", "0W7"},
+		{"0 ?_)/?", Value{Kind: Number, Number: 1.5}, "0 1 /2", "0 1)/2"},
+		{"yyyy_-mm", Value{Kind: Number, Number: 45000}, "2023 03", "2023-03"},
+		{"@_)", Value{Kind: Text, Text: "a"}, "a ", "a)"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := f.Excel().Apply(tc.v)
+		if r.Text != tc.text || r.Measured() != tc.measured {
+			t.Errorf("%s of %v: %q measured as %q, want %q and %q", tc.code, tc.v, r.Text, r.Measured(), tc.text, tc.measured)
+		}
+		if c := f.Apply(tc.v); len(c.Blanks) != 0 {
+			t.Errorf("%s of %v by Calc: blanks %v, want none", tc.code, tc.v, c.Blanks)
+		}
+	}
+	f, err := Parse("0_)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	width := func(s string) float64 { return float64(len(s) + 2*strings.Count(s, ")")) }
+	if r := f.Excel().Fit(Value{Kind: Number, Number: 12}, 4, width); !r.Hash {
+		t.Errorf("12 with a blank of ) in 4: %q, want a cell of #", r.Text)
+	}
+	if r := f.Fit(Value{Kind: Number, Number: 12}, 4, width); r.Hash {
+		t.Error("12 with a blank of one space in 4 by Calc: a cell of #, want it shown")
 	}
 }

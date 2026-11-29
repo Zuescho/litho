@@ -55,6 +55,48 @@ type Result struct {
 	Numeric bool
 	// Hash reports a value [Format.Fit] replaced by "###".
 	Hash bool
+	// Blanks are, under [Format.Excel], the spaces of Text a "_x" of the
+	// code wrote, which Excel sets as wide as the character x.
+	Blanks []Blank
+}
+
+// Blank is a run of spaces Text holds for a "_x" of the code: Excel leaves
+// a blank as wide as the character Of there (ECMA-376 Part 1, 18.8.31
+// numFmts: "_" skips the width of the next character), where Calc writes
+// the spaces.
+type Blank struct {
+	// Start and End are the run's bytes in Text, End exclusive.
+	Start, End int
+	Of         rune
+}
+
+// Measured returns Text with each of its blanks written as the character
+// whose width it takes: the text a measure of the cell's width reads.
+func (r Result) Measured() string {
+	if len(r.Blanks) == 0 {
+		return r.Text
+	}
+	var b strings.Builder
+	at := 0
+	for _, bl := range r.Blanks {
+		if bl.Start < at || bl.End > len(r.Text) || bl.Start > bl.End {
+			return r.Text
+		}
+		b.WriteString(r.Text[at:bl.Start])
+		b.WriteRune(bl.Of)
+		at = bl.End
+	}
+	b.WriteString(r.Text[at:])
+	return b.String()
+}
+
+// writeLit writes the literal t, recording a "_x" blank under Excel's
+// rules.
+func (r *Result) writeLit(b *strings.Builder, t token, excel bool) {
+	if excel && t.blank != 0 {
+		r.Blanks = append(r.Blanks, Blank{Start: b.Len(), End: b.Len() + len(t.text), Of: t.blank})
+	}
+	b.WriteString(t.text)
 }
 
 // Format is a parsed number format code. A Format is immutable and safe
@@ -350,7 +392,7 @@ func (s *section) text(t string) Result {
 		case tFill:
 			r.setFill(tk, b.Len())
 		case tLit:
-			b.WriteString(tk.text)
+			r.writeLit(&b, tk, s.excel)
 		case tPercent:
 			b.WriteByte('%')
 		case tDigit, tDot, tComma, tExp, tSlash, tDate, tAMPM, tAP, tSecFrac:

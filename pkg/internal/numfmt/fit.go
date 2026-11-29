@@ -31,8 +31,13 @@ func (f *Format) Fit(v Value, width float64, measure func(string) float64) Resul
 	x := v.Number
 	general := v.Kind == Number && f.standard && numeric.Finite(x)
 	// Excel narrows a General number by its characters, the text that
-	// fits by its width included ([Format.excelGeneral]).
-	if (!general || !f.excel) && measure(r.Text) <= width {
+	// fits by its width included ([Format.excelGeneral]), and measures a
+	// "_x" blank at the width of x ([Result.Measured]).
+	shown := r.Text
+	if f.excel {
+		shown = r.Measured()
+	}
+	if (!general || !f.excel) && measure(shown) <= width {
 		return r
 	}
 	if !general {
@@ -130,7 +135,7 @@ func digitCount(w, digit float64) int {
 // hash returns r showing "###", or under Excel's rules a cell filled
 // with "#".
 func (f *Format) hash(r Result) Result {
-	r.Text, r.Fill, r.FillAt, r.Hash = hashText, 0, 0, true
+	r.Text, r.Fill, r.FillAt, r.Hash, r.Blanks = hashText, 0, 0, true, nil
 	if f.excel {
 		r.Text, r.Fill = "", '#'
 	}

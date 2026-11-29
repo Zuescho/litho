@@ -298,7 +298,7 @@ func (s *section) date(x float64, first bool) Result {
 	for _, t := range s.toks {
 		switch t.kind {
 		case tLit:
-			b.WriteString(t.text)
+			r.writeLit(&b, t, s.excel)
 		case tFill:
 			r.setFill(t, b.Len())
 		case tAMPM:

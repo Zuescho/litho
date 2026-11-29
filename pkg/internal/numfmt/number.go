@@ -329,7 +329,7 @@ func (s *section) writeDecimals(b *strings.Builder, r *Result, dp string, m mant
 func (s *section) writeOther(b *strings.Builder, r *Result, t token) {
 	switch t.kind {
 	case tLit:
-		b.WriteString(t.text)
+		r.writeLit(b, t, s.excel)
 	case tPercent:
 		b.WriteByte('%')
 	case tComma:
@@ -477,7 +477,13 @@ scan:
 	} else {
 		ns := strconv.FormatInt(num, 10)
 		var nb strings.Builder
+		from := len(r.Blanks)
 		s.writeInt(&nb, &r, ns, numFrom, slash, nil, false)
+		// The numerator's blanks sit after what b already holds.
+		for i := from; i < len(r.Blanks); i++ {
+			r.Blanks[i].Start += b.Len()
+			r.Blanks[i].End += b.Len()
+		}
 		b.WriteString(nb.String())
 		b.WriteByte('/')
 		ds := strconv.FormatInt(den, 10)

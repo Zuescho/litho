@@ -71,6 +71,9 @@ type token struct {
 	// count of a fraction of a second.
 	key dateKey
 	n   int
+	// blank is the character a "_x" literal of spaces stands for, 0 for
+	// any other literal.
+	blank rune
 }
 
 // condOp is a comparison of a section condition.
@@ -237,7 +240,7 @@ func scanSection(src string) (*section, error) {
 		return s, nil
 	}
 	lit := func(t string) {
-		if n := len(s.toks); n > 0 && s.toks[n-1].kind == tLit {
+		if n := len(s.toks); n > 0 && s.toks[n-1].kind == tLit && s.toks[n-1].blank == 0 {
 			s.toks[n-1].text += t
 			return
 		}
@@ -264,7 +267,7 @@ func scanSection(src string) (*section, error) {
 			case '\\':
 				lit(string(r))
 			case '_':
-				lit(blanks(r))
+				s.toks = append(s.toks, token{kind: tLit, text: blanks(r), blank: r})
 			default:
 				s.toks = append(s.toks, token{kind: tFill, text: string(r)})
 			}

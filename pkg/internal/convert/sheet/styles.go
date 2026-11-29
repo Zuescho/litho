@@ -23,6 +23,8 @@ type cellStyles struct {
 	clip  map[clipKey]*css.Style
 	inner map[innerKey]*css.Style
 	para  map[paraKey]*css.Style
+	// blank holds the box of a number format's blank by its width.
+	blank map[float64]*css.Style
 }
 
 // clipKey is what a cell's clipping box depends on: its left edge in its
@@ -86,6 +88,17 @@ func shared[K comparable](m *map[K]*css.Style, k K, mk func() *css.Style) *css.S
 		(*m)[k] = st
 	}
 	return st
+}
+
+// blankStyle returns the style of the empty box of a number format's
+// blank w points wide.
+func (b *pageBuilder) blankStyle(w float64) *css.Style {
+	return shared(&b.styles.blank, w, func() *css.Style {
+		st := b.style()
+		st.Display = css.InlineBlock
+		st.Width = css.Pts(w)
+		return st
+	})
 }
 
 // clipStyle returns the style of a cell's clipping box.
