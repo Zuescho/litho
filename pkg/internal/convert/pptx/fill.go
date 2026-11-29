@@ -43,6 +43,17 @@ func (fc *fillCtx) colorChoice(e *ooxml.Element) (css.Color, bool) {
 	return ooxml.DrawingColorChoice(e, fc.sc.resolver(fc.ph))
 }
 
+// heldColor resolves the colour choice e holds, its first child that is
+// one, as [fillCtx.colorChoice] does.
+func (fc *fillCtx) heldColor(e *ooxml.Element) (css.Color, bool) {
+	for _, k := range e.Kids() {
+		if c, ok := fc.colorChoice(k); ok {
+			return c, true
+		}
+	}
+	return css.Color{}, false
+}
+
 // fillOf returns the fill among e's children (an spPr, a bgPr, a tcPr, a
 // grpSpPr...), false when e holds none.
 func (r *reader) fillOf(fc *fillCtx, e *ooxml.Element) (slides.Fill, bool) {
@@ -78,7 +89,8 @@ func (r *reader) fillChoice(fc *fillCtx, k *ooxml.Element) (slides.Fill, bool) {
 		return slides.Fill{Kind: slides.FillGradient, Gradient: g}, true
 	case "blipFill":
 		ref := ooxml.ParsePicture(&ooxml.Element{Space: ooxml.NSPic, Local: "pic", Children: []*ooxml.Element{k}})
-		pic := blipEffects(r.ctx, r.pictureOf(fc.part, ref), k.Child(ooxml.NSA, "blip"), fc.colorChoice)
+		blip := k.Child(ooxml.NSA, "blip")
+		pic := blipEffects(r.ctx, ooxml.BlipColors(r.ctx, r.pictureOf(fc.part, ref), blip, fc.heldColor), blip, fc.colorChoice)
 		if pic == nil {
 			return slides.Fill{}, true
 		}

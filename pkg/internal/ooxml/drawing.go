@@ -37,6 +37,9 @@ type PictureRef struct {
 	// Props are the picture's shape properties (an spPr child), nil for
 	// none: its 3-D scene among them ([ParseScene3D]).
 	Props *Element
+	// Blip is the picture's blip (20.1.8.13), nil for none: its colour
+	// changes among its effects ([BlipColors]).
+	Blip *Element
 }
 
 // NSADec is the namespace of the decorative flag Office writes in the
@@ -77,6 +80,7 @@ func ParsePicture(e *Element) PictureRef {
 		fill = e.Find(NSA, "blipFill")
 	}
 	if blip := fill.Child(NSA, "blip"); blip != nil {
+		r.Blip = blip
 		r.Embed, _ = blip.AttrNS(NSR, "embed")
 		r.Link, _ = blip.AttrNS(NSR, "link")
 		if svg := blip.Find(NSASVG, "svgBlip"); svg != nil {

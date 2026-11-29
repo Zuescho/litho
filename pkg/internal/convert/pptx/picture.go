@@ -76,7 +76,8 @@ func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	}
 	ref := ooxml.ParsePicture(asPicture(el))
 	fc := &fillCtx{sc: c.sc, part: c.part, group: c.group}
-	pic := blipEffects(r.ctx, r.pictureOf(c.part, ref), kid(el, "blipFill").Child(ooxml.NSA, "blip"), fc.colorChoice)
+	blip := kid(el, "blipFill").Child(ooxml.NSA, "blip")
+	pic := blipEffects(r.ctx, ooxml.BlipColors(r.ctx, r.pictureOf(c.part, ref), blip, fc.heldColor), blip, fc.colorChoice)
 	style := styleRefs(chain)
 	s.Line = r.shapeLine(fc, chain, style)
 	s.Geometry = r.geometryOf(chain)
