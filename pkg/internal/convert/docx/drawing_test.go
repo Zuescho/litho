@@ -1118,3 +1118,22 @@ func TestDrawing_WrapBreaksNoWord(t *testing.T) {
 		t.Errorf("words %q, want %q", got, want)
 	}
 }
+
+// TestDrawings_EffectExtentWraps keeps the text clear of a wrapped
+// drawing's effect extent beyond its distance from the text (20.4.2.6
+// effectExtent, 20.4.2.3 distB).
+func TestDrawings_EffectExtentWraps(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:drawing><wp:anchor behindDoc="0" distT="0" distB="12700" distL="0" distR="0">` +
+		`<wp:positionH relativeFrom="column"><wp:posOffset>0</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+		`<wp:extent cx="1270000" cy="635000"/><wp:effectExtent l="0" t="0" r="0" b="254000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="2" name="q"/>` + graphic("") +
+		`</wp:anchor></w:drawing></w:r><w:r><w:t>text</w:t></w:r></w:p>`
+	b := build(t, body, map[string]string{"word/media/a.png": pngData(t, 4, 2)})
+	pics := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced })
+	if len(pics) != 1 {
+		t.Fatalf("%d pictures", len(pics))
+	}
+	if g := pics[0].Style.WrapGap; g != [4]float64{0, 0, 21, 0} {
+		t.Errorf("wrap gap %v, want 21 points below: 1 of distance past 20 of extent", g)
+	}
+}

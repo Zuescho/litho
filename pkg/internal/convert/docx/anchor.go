@@ -32,6 +32,9 @@ type placement struct {
 	relH, relV       string
 	// dist is the distance kept from the text, top, right, bottom, left.
 	dist [4]float64
+	// extent is the effect extent added to each side, in the same order
+	// (20.4.2.6 effectExtent).
+	extent [4]float64
 	// w and h are the drawing's size in points.
 	w, h float64
 	// z orders the drawings in front of the text (20.4.2.3
@@ -99,6 +102,13 @@ func (d *document) anchor(k *ooxml.Element, n *layout.Node, w, h float64, sink *
 	}
 	p.noOverlap = hasAttr(k, "allowOverlap") && !ooxml.OnOff(attrOr(k, "allowOverlap"), true)
 	p.dist = [4]float64{dist("distT"), dist("distR"), dist("distB"), dist("distL")}
+	if e := k.Child(ooxml.NSWP, "effectExtent"); e != nil {
+		for i, name := range [4]string{"t", "r", "b", "l"} {
+			if v, ok := ooxml.EMU(attrOr(e, name)); ok {
+				p.extent[i] = max(-maxEffectExtent, min(v, maxEffectExtent))
+			}
+		}
+	}
 	if hasAttr(k, "simplePos") && ooxml.OnOff(attrOr(k, "simplePos"), true) {
 		if sp := k.Child(ooxml.NSWP, "simplePos"); sp != nil {
 			p.simple = true
@@ -234,7 +244,7 @@ func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 		if band {
 			st.FrameWrap = wordFrameWrap(p)
 		}
-		setWrapGap(st, p.dist)
+		setWrapGap(st, p.wrapGap())
 		if st.Display == css.Inline || st.Display == css.InlineBlock {
 			st.Display = css.Block
 		}
@@ -299,6 +309,25 @@ func wordWraps(wrap string) bool {
 	return false
 }
 
+// wrapGap returns the room the text keeps from a drawing of placement p
+// on each side, top, right, bottom, left: its distance from the text
+// (20.4.2.3 distT, distR, distB, distL) past its effect extent (20.4.2.6
+// effectExtent), which Word counts in the drawing's wrap.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a header's text box of wrapSquare 100 to 160 points
+//     from the page's top, over the whole text width, with an effect
+//     extent of 20 points at its bottom, pushes the body's second line
+//     to 180 points, where the box alone ends at 160.
+func (p placement) wrapGap() [4]float64 {
+	var g [4]float64
+	for i := range g {
+		g[i] = max(0, p.dist[i]+p.extent[i])
+	}
+	return g
+}
+
 // placeWord lays the anchored drawing n of the body out by its placement
 // p as Word places a drawing that wraps the text: a float of
 // css.Office.WordAnchor at the offsets its positions give (20.4.2.10,
@@ -334,7 +363,7 @@ func (d *document) placeWord(p placement, n *layout.Node) {
 	st.Float = css.FloatLeft
 	st.Margin = [4]css.Dimension{css.Pts(0), css.Pts(0), css.Pts(0), css.Pts(0)}
 	st.WordAnchor = css.WordAnchor{Set: true}
-	setWrapGap(st, p.dist)
+	setWrapGap(st, p.wrapGap())
 	st.FrameWrap = wordFrameWrap(p)
 	if p.wrap == "wrapTight" || p.wrap == "wrapThrough" {
 		st.WrapPolygon = p.poly
