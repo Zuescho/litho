@@ -155,6 +155,22 @@ type FontFace struct {
 	Generic string
 	// Pitch is style:font-pitch: fixed or variable.
 	Pitch string
+	// Embedded are the font programs the declaration embeds in the
+	// document, in order (ODF 1.3, Part 3, 16.23 svg:font-face-src).
+	Embedded []EmbeddedFont
+}
+
+// EmbeddedFont is one svg:font-face-uri of a style:font-face (ODF 1.3,
+// Part 3, 16.23): the element whose xlink:href names the program's
+// package entry, or whose office:binary-data child holds it in a flat
+// document ([Package.FontBytes]); its format, svg:font-face-format's
+// svg:string, "" when it states none; and the face's style, which
+// LibreOffice writes as loext:font-weight and loext:font-style on the
+// element, else the declaration's svg:font-weight and svg:font-style.
+type EmbeddedFont struct {
+	URI          *Element
+	Format       string
+	Bold, Italic bool
 }
 
 // ListLevel is one level of a list style (ODF 1.3, Part 3, 16.31 to
@@ -324,7 +340,43 @@ func (s *Styles) addFont(ff *Element) {
 	if fam == "" {
 		fam = name
 	}
-	s.Fonts[name] = FontFace{Name: name, Family: fam, Generic: ff.A(NSStyle, "font-family-generic"), Pitch: ff.A(NSStyle, "font-pitch")}
+	face := FontFace{Name: name, Family: fam, Generic: ff.A(NSStyle, "font-family-generic"), Pitch: ff.A(NSStyle, "font-pitch")}
+	for _, src := range ff.All(NSSVG, "font-face-src") {
+		for _, uri := range src.All(NSSVG, "font-face-uri") {
+			if len(face.Embedded) >= MaxEmbeddedFonts {
+				break
+			}
+			weight, style := uri.A(NSLOExt, "font-weight"), uri.A(NSLOExt, "font-style")
+			if weight == "" {
+				weight = ff.A(NSSVG, "font-weight")
+			}
+			if style == "" {
+				style = ff.A(NSSVG, "font-style")
+			}
+			face.Embedded = append(face.Embedded, EmbeddedFont{
+				URI:    uri,
+				Format: uri.Child(NSSVG, "font-face-format").A(NSSVG, "string"),
+				Bold:   boldWeight(weight),
+				Italic: style == "italic" || style == "oblique",
+			})
+		}
+	}
+	s.Fonts[name] = face
+}
+
+// MaxEmbeddedFonts caps the programs one style:font-face embeds. Anti-DoS
+// guard, not spec-mandated: a family embeds a face for each of its four
+// styles, and LibreOffice writes one entry a style.
+const MaxEmbeddedFonts = 16
+
+// boldWeight reports an svg:font-weight (ODF 1.3, Part 3, 19.539) of a
+// bold face: bold, or a weight of 600 and over.
+func boldWeight(v string) bool {
+	if v == "bold" || v == "bolder" {
+		return true
+	}
+	n, err := intconv.Atoi32(strings.TrimSpace(v))
+	return err == nil && n >= 600
 }
 
 // addSection records the styles of an office:styles or

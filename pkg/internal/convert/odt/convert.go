@@ -78,6 +78,11 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		absoluteAlign:     odf.AbsoluteStartEnd(pkg),
 	}
 	b.styles.SetDefaultGraphicColours(odf.LegacyShapeColours(pkg))
+	fonts = b.loadEmbeddedFonts(fonts)
+	b.fonts = fonts
+	if b.err != nil {
+		return nil, b.err
+	}
 	marks, err := resolveChanges(ctx, body, opts.TrackedChanges, b.rowTracked, b.warn)
 	if err != nil {
 		return nil, err

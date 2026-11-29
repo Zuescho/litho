@@ -23,6 +23,21 @@ var ErrExternalPicture = errors.New("odf: the picture is linked outside the pack
 // errors of [Package.ReadFile], and office.ErrMalformed for base64 that
 // does not decode or a draw:image with neither.
 func (p *Package) PictureBytes(ctx context.Context, img *Element) ([]byte, error) {
+	return p.embeddedBytes(ctx, img, "picture")
+}
+
+// FontBytes returns the font program an svg:font-face-uri embeds (ODF
+// 1.3, Part 3, 16.23): the package entry its xlink:href names, else its
+// office:binary-data child in base64, which a flat document uses. It
+// fails as [Package.PictureBytes] does, [ErrExternalPicture] for an href
+// with a scheme.
+func (p *Package) FontBytes(ctx context.Context, uri *Element) ([]byte, error) {
+	return p.embeddedBytes(ctx, uri, "font")
+}
+
+// embeddedBytes returns the bytes el holds, a picture or a font, what,
+// by its xlink:href or its office:binary-data child.
+func (p *Package) embeddedBytes(ctx context.Context, img *Element, what string) ([]byte, error) {
 	if href := img.A(NSXLink, "href"); href != "" {
 		if strings.Contains(href, "://") || strings.HasPrefix(href, "data:") {
 			return nil, ErrExternalPicture
@@ -34,11 +49,11 @@ func (p *Package) PictureBytes(ctx context.Context, img *Element) ([]byte, error
 	}
 	bin := img.Child(NSOffice, "binary-data")
 	if bin == nil {
-		return nil, fmt.Errorf("%w: a picture with neither an href nor binary data", office.ErrMalformed)
+		return nil, fmt.Errorf("%w: a %s with neither an href nor binary data", office.ErrMalformed, what)
 	}
 	data, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(bin.TextContent()), ""))
 	if err != nil {
-		return nil, fmt.Errorf("%w: a picture's binary data does not decode: %w", office.ErrMalformed, err)
+		return nil, fmt.Errorf("%w: a %s's binary data does not decode: %w", office.ErrMalformed, what, err)
 	}
 	return data, nil
 }

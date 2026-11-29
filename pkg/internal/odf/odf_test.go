@@ -257,3 +257,34 @@ func TestOpen_StreamsTheContent(t *testing.T) {
 		})
 	}
 }
+
+// TestStyles_EmbeddedFonts reads the font programs a font declaration
+// embeds (ODF 1.3, Part 3, 16.23 svg:font-face-src): each
+// svg:font-face-uri with its format and the style LibreOffice writes on
+// it, and the bytes of its package entry.
+func TestStyles_EmbeddedFonts(t *testing.T) {
+	uri := func(href, weight, style string) string {
+		return `<svg:font-face-uri xlink:href="` + href + `" xlink:type="simple" loext:font-style="` + style + `" loext:font-weight="` + weight + `"><svg:font-face-format svg:string="truetype"/></svg:font-face-uri>`
+	}
+	content := `<office:document-content ` + ns + ` xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0"><office:font-face-decls><style:font-face style:name="E" svg:font-family="'Embed'"><svg:font-face-src>` +
+		uri("Fonts/a.ttf", "normal", "normal") + uri("Fonts/b.ttf", "700", "italic") +
+		`</svg:font-face-src></style:font-face></office:font-face-decls><office:body><office:text/></office:body></office:document-content>`
+	p, err := Open(context.Background(), zipOf(t, "mimetype", MimeText, "content.xml", content, "Fonts/a.ttf", "AAAA", "Fonts/b.ttf", "BBBB"), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ff := NewStyles(p).Fonts["E"]
+	if len(ff.Embedded) != 2 {
+		t.Fatalf("embedded %+v, want two", ff.Embedded)
+	}
+	for i, want := range []EmbeddedFont{{Format: "truetype"}, {Format: "truetype", Bold: true, Italic: true}} {
+		got := ff.Embedded[i]
+		if got.Format != want.Format || got.Bold != want.Bold || got.Italic != want.Italic {
+			t.Errorf("face %d: %+v, want %+v", i, got, want)
+		}
+		data, err := p.FontBytes(context.Background(), got.URI)
+		if err != nil || string(data) != []string{"AAAA", "BBBB"}[i] {
+			t.Errorf("face %d: program %q, %v", i, data, err)
+		}
+	}
+}
