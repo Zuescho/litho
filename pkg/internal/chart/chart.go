@@ -830,7 +830,10 @@ type Axis struct {
 	// SourceLinked reports labels in the format of the source data
 	// (ECMA-376 Part 1, 21.2.2.121 numFmt, sourceLinked): the format
 	// [Chart.FormatResolver] gives the first series' values, else their
-	// cache's. Format is then empty.
+	// cache's, when Format is empty. An OpenDocument reader keeps in
+	// Format the format the file saved (ODF 1.3, Part 3, 20.20
+	// chart:link-data-style-to-source), which its converter may replace
+	// by the one the source cells give.
 	SourceLinked bool
 	// Labels says where the tick labels go.
 	Labels LabelPosition

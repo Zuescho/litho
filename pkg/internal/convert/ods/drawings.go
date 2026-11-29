@@ -184,7 +184,85 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 	c.Cells = func(ref string) []chart.Value { return r.liveValues(ref, visible) }
 	c.OmitHidden = visible
 	c.Locale = r.locale
+	r.linked = append(r.linked, linkedChart{chart: c, visible: visible})
 	return c
+}
+
+// linkedChart is a chart whose linked value axes wait for the sheets
+// ([reader.linkAxisFormats]), visible its chart:include-hidden-cells
+// false.
+type linkedChart struct {
+	chart   *chart.Chart
+	visible bool
+}
+
+// linkAxisFormats sets the format of each value axis of c linked to its
+// source's (ODF 1.3, Part 3, 20.20 chart:link-data-style-to-source) as
+// Calc formats it from the cells: the format most of the axis's series
+// hold, a series' the format of its first value cell, a series none of
+// whose values shows, its cells all hidden under visible, holding
+// General; General wins a tie with another format, and of two others the
+// first series' wins.
+//
+// # Corpus evidence
+//
+//   - probe, ods: chart2/tdf146463.ods, fourteen series a row in currency
+//     cells, with 1, 2, 3, 4 and 7 rows left visible by the filter prints
+//     its value axis in General (43.5, 500); with 8, 9, 10, 12, 13 and 14
+//     in its currency format (600.00 €).
+func (r *reader) linkAxisFormats(c *chart.Chart, visible bool) {
+	for i, a := range c.Axes {
+		if a == nil || !a.SourceLinked || a.Kind != chart.ValueAxis {
+			continue
+		}
+		counts := map[string]int{}
+		var order []string
+		for _, g := range c.Groups {
+			if g.YAxis != i {
+				continue
+			}
+			for _, s := range g.Series {
+				if s.Values.Ref == "" {
+					continue
+				}
+				code, ok := r.seriesFormat(s.Values.Ref, visible)
+				if !ok {
+					continue
+				}
+				if counts[code] == 0 {
+					order = append(order, code)
+				}
+				counts[code]++
+			}
+		}
+		if len(order) == 0 {
+			continue
+		}
+		best := order[0]
+		for _, code := range order[1:] {
+			if counts[code] > counts[best] || counts[code] == counts[best] && code == "" {
+				best = code
+			}
+		}
+		if best == "" {
+			best = "General"
+		}
+		a.Format = best
+	}
+}
+
+// seriesFormat returns the format of the first cell of the range ref, ""
+// for General, or "" when visible leaves none of its values in view;
+// false when ref names no cells of the document.
+func (r *reader) seriesFormat(ref string, visible bool) (string, bool) {
+	sh, rg, ok := r.cellRange(ref)
+	if !ok {
+		return "", false
+	}
+	if visible && len(sheet.ChartVisibleValues(sh, rg)) == 0 {
+		return "", true
+	}
+	return sheet.ChartFormat(sh, &r.doc.Default, rg), true
 }
 
 // liveValues returns the values of the cells the cell range address ref

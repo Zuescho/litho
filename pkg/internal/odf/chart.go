@@ -698,6 +698,7 @@ func (r *chartReader) axis(ax *Element) *chart.Axis {
 	if ds := r.styles[name].A(NSStyle, "data-style-name"); ds != "" {
 		a.Format = r.numberFormat(ds)
 	}
+	a.SourceLinked = r.boolProp(name, "link-data-style-to-source", false)
 	for _, g := range ax.All(NSChart, "grid") {
 		gName := g.A(NSChart, "style-name")
 		line := r.lineOf(gName, &chart.Stroke{Color: typeset.Color{R: 0xb3 / 255.0, G: 0xb3 / 255.0, B: 0xb3 / 255.0, A: 1}})

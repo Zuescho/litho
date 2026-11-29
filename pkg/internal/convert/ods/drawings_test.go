@@ -1,8 +1,10 @@
 package ods
 
 import (
+	"fmt"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 )
 
@@ -27,5 +29,43 @@ func TestLiveValues(t *testing.T) {
 	}
 	if v := r.liveValues("S.A1:S.B3", true); v != nil {
 		t.Errorf("a range of rows and columns read %v, want nil", v)
+	}
+}
+
+// TestLinkAxisFormats formats a value axis linked to its source in the
+// format most of its series' first cells hold, a series whose rows are
+// all hidden holding General, General winning a tie.
+func TestLinkAxisFormats(t *testing.T) {
+	money := &sheet.Style{Format: `#,##0.00 "€"`}
+	row := func(i int, hidden bool) sheet.Row {
+		return sheet.Row{Index: i, Hidden: hidden, Cells: []sheet.Cell{{Column: 0, Style: money, Value: sheet.Value{Kind: sheet.Number, Number: 1}}}}
+	}
+	for _, tt := range []struct {
+		hidden []bool
+		want   string
+	}{
+		{[]bool{false, false, true}, `#,##0.00 "€"`},
+		{[]bool{false, true, true}, "General"},
+		{[]bool{false, true}, "General"},
+		{[]bool{false, false}, `#,##0.00 "€"`},
+	} {
+		sh := &sheet.Sheet{Name: "S"}
+		g := &chart.Group{YAxis: 1}
+		for i, h := range tt.hidden {
+			sh.Rows = append(sh.Rows, row(i, h))
+			g.Series = append(g.Series, &chart.Series{Values: chart.Data{Ref: fmt.Sprintf("S.A%d:S.A%d", i+1, i+1)}})
+		}
+		c := &chart.Chart{Groups: []*chart.Group{g}, Axes: []*chart.Axis{
+			{Kind: chart.CategoryAxis, SourceLinked: true},
+			{Kind: chart.ValueAxis, SourceLinked: true, Format: "saved"},
+		}}
+		r := &reader{doc: &sheet.Document{Sheets: []*sheet.Sheet{sh}}}
+		r.linkAxisFormats(c, true)
+		if got := c.Axes[1].Format; got != tt.want {
+			t.Errorf("hidden %v: format %q, want %q", tt.hidden, got, tt.want)
+		}
+		if c.Axes[0].Format != "" {
+			t.Errorf("hidden %v: the category axis took %q", tt.hidden, c.Axes[0].Format)
+		}
 	}
 }

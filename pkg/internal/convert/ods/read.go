@@ -111,6 +111,10 @@ type reader struct {
 	// first.
 	mathSetter *formula.Setter
 
+	// linked are the charts whose value axes take their source cells'
+	// format ([reader.linkAxisFormats]), set once every sheet is read.
+	linked []linkedChart
+
 	warned   map[string]bool
 	warnings []typeset.Warning
 	err      error
@@ -215,6 +219,9 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 		if r.err != nil {
 			return nil
 		}
+	}
+	for _, l := range r.linked {
+		r.linkAxisFormats(l.chart, l.visible)
 	}
 	hidePrintless(r.doc.Sheets, noPrint)
 	r.linkNames()
