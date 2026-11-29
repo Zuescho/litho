@@ -138,6 +138,45 @@ func inlineEdges(b *box) (float64, float64) {
 	return l, r
 }
 
+// inlineClones reports an inline box whose fragments on each line take
+// their own margins, borders, padding, radii and backgrounds:
+// box-decoration-break clone (CSS Fragmentation 3, 5.4) on a left-to-right
+// box. A right-to-left box breaks as under slice.
+func inlineClones(b *box) bool {
+	return b.kind == kindInline && b.st.BoxDecorationBreak == css.DecorationClone && b.st.Direction != css.RTL
+}
+
+// clonedAt returns the inline boxes of p that clone their decorations and
+// that a line break at pos splits, opened before it and closed after it,
+// outermost first: the line before the break ends with their end edges,
+// the line after it starts with their start edges (CSS Fragmentation 3,
+// 5.4).
+func (p *ifcPara) clonedAt(pos int) []*box {
+	if !p.cloned || pos <= 0 || pos >= p.n {
+		return nil
+	}
+	var out []*box
+	for _, o := range p.opens {
+		if o.pos >= pos {
+			break
+		}
+		if c, ok := p.closePos[o.box]; ok && c > pos && inlineClones(o.box) {
+			out = append(out, o.box)
+		}
+	}
+	return out
+}
+
+// clonedStart returns the width the start edges of the boxes a line
+// break at pos splits take ([ifcPara.clonedAt]).
+func (p *ifcPara) clonedStart(pos int) float64 {
+	w := 0.0
+	for _, b := range p.clonedAt(pos) {
+		w += b.m[css.Left] + b.bd[css.Left] + b.pd[css.Left]
+	}
+	return w
+}
+
 // edgeSides reports whether the fragment of inline box b that
 // holds its logical start (start) or end (end) draws its left or right
 // edge: a left-to-right box draws its left edge on its first fragment, a
@@ -470,6 +509,12 @@ func (e *engine) breakLine(p *ifcPara, w []float64, start int, x0, avail float64
 func (e *engine) breakLineIn(p *ifcPara, w []float64, start int, x0, avail float64, root *box, org float64) (int, bool) {
 	n := p.p.Len()
 	x := x0
+	if p.cloned {
+		// A line starts with the start edges of the boxes the break before
+		// it splits. Their end edges at a break take no room in the line
+		// before it: Chromium lets them overflow the line.
+		x += p.clonedStart(start)
+	}
 	last, over := -1, -1
 	office := root != nil && officeTabs(root.st)
 	// hung is the advance the annotations of ruby columns took from the
@@ -2033,6 +2078,14 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		}
 		x += hyMark.width
 	}
+	if vis == nil && p.cloned {
+		// The boxes the break before the line splits start it with their
+		// start edges, outermost first (CSS Fragmentation 3, 5.4).
+		for _, b := range p.clonedAt(start) {
+			s.edge(b, true, &x, widen)
+			s.vboxOf(b)
+		}
+	}
 	for i, sp := range pl.Spans {
 		info := p.infos[sp.Run]
 		cur = i
@@ -2109,6 +2162,14 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 			s.closeEdges(p, sp.End, false, closed, &x, widen)
 		}
 	}
+	if vis == nil && p.cloned {
+		// The boxes the break after the line splits end it with their end
+		// edges, innermost first.
+		ends := p.clonedAt(end)
+		for i := len(ends) - 1; i >= 0; i-- {
+			s.edge(ends[i], false, &x, widen)
+		}
+	}
 	if vis == nil && end > start && !l.hangLeft {
 		for _, o := range p.openAt[end] {
 			if p.trailsAt(o, end) && o.st.Direction != css.RTL {
@@ -2154,6 +2215,9 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		g := ext[k]
 		f := &inlineFrag{box: k.b, x0: g.x0, x1: g.x1}
 		f.left, f.right = edgeSides(k.b, p.opensIn(k.b, start, end), p.closesIn(k.b, start, end))
+		if vis == nil && inlineClones(k.b) {
+			f.left, f.right = true, true
+		}
 		if vis != nil {
 			// The edges go to the outer fragments (CSS Writing Modes 3,
 			// 2.4.5).

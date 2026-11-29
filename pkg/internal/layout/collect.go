@@ -88,6 +88,9 @@ type ifcPara struct {
 	// after it, nil for none: at a soft wrap after a collapsible space
 	// such a box opens on the line the wrap ends ([ifcPara.trailsAt]).
 	trails map[*box]bool
+	// cloned reports an inline box that clones its decorations at line
+	// breaks ([inlineClones]).
+	cloned bool
 }
 
 // trailsAt reports whether inline box b, opening at pos, opens on the line
@@ -122,6 +125,7 @@ func (p *ifcPara) index() {
 	for _, o := range p.opens {
 		p.openAt[o.pos] = append(p.openAt[o.pos], o.box)
 		p.openPos[o.box] = o.pos
+		p.cloned = p.cloned || inlineClones(o.box)
 	}
 	for _, c := range p.closes {
 		p.closeAt[c.pos] = append(p.closeAt[c.pos], c.box)
