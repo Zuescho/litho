@@ -520,10 +520,11 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		return nil
 	}
 	res, err := layout.Layout(p.d.ctx, wrap(p.d.blockStyle(), root), p.d.fonts, layout.Options{
-		Page:     layout.PageBox{Width: pb.Width, Height: pb.Height},
-		Lang:     p.d.lang(),
-		Image:    p.d.loadShade,
-		MaxPages: maxSubLayoutPages,
+		Page:      layout.PageBox{Width: pb.Width, Height: pb.Height},
+		Lang:      p.d.lang(),
+		Image:     p.d.loadShade,
+		CellMarks: true,
+		MaxPages:  maxSubLayoutPages,
 	})
 	if err != nil || len(res.Pages) == 0 {
 		// A header or footer that does not lay out prints nothing.

@@ -69,6 +69,9 @@ type engine struct {
 	// hyphens caches the mark a hyphenated line ends with, by the style
 	// and language of its soft hyphen.
 	hyphens map[spaceKey]*hyphenMark
+	// paraMarks caches the space Word writes for a paragraph mark, by style
+	// and language ([engine.markSpace]).
+	paraMarks map[spaceKey]*typeset.Text
 	// emMarks caches the emphasis mark of the text of a style and language.
 	emMarks map[spaceKey]*emphasisMark
 	// balance is the block whose lines text-wrap: balance narrows, while

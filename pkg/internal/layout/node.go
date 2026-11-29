@@ -380,6 +380,15 @@ type Options struct {
 	// blinkLineHeight); off, the faces' fractional metrics and the
 	// computed line-height apply, as WeasyPrint uses them.
 	PixelFontMetrics bool
+	// CellMarks writes a space glyph after the last line of each
+	// paragraph and each forced line break of a block container laid out
+	// by Word's rules (css.Style.WordRules) inside a table cell, as Word
+	// writes its paragraph marks and break characters: the space hangs
+	// past the line and moves no glyph, and keeps the line's last word
+	// apart from the next cell's for a reader that copies the text. Off,
+	// no such space is written, as a layout whose glyphs a converter warps
+	// or measures wants.
+	CellMarks bool
 	// BrowserRules applies the rendering rules of the browser engine the
 	// HTML converter follows, Blink, where CSS leaves the drawing to the
 	// user agent: the shades of the groove, ridge, inset and outset borders

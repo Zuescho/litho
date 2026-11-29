@@ -122,6 +122,7 @@ func (d *document) convert() (*typeset.Document, error) {
 			Lang:          d.lang(),
 			Image:         d.loadShade,
 			MaxPages:      d.opts.MaxPages,
+			CellMarks:     true,
 			Logger:        d.opts.Logger,
 		})
 	}

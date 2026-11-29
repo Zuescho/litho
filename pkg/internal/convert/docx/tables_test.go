@@ -614,7 +614,8 @@ func textPlaces(doc *typeset.Document) map[string][2]float64 {
 					for _, g := range v.Glyphs {
 						b.WriteString(g.Text)
 					}
-					at[b.String()] = [2]float64{float64(p), dx + v.Origin.X}
+					// A cell paragraph's run ends with its mark's space.
+					at[strings.TrimSuffix(b.String(), " ")] = [2]float64{float64(p), dx + v.Origin.X}
 				case *typeset.Group:
 					walk(v.Content, dx+v.Transform.E)
 				}

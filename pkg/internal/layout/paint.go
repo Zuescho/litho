@@ -1727,6 +1727,7 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 		}
 	}
 	paintFrags(before[0])
+	mark := p.e.markItem(l)
 	for i, it := range l.items {
 		if i > 0 {
 			paintFrags(before[i])
@@ -1743,7 +1744,15 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 			p.context(it.atomic)
 			p.mono = saved
 		} else if it.text != nil && !it.box.hidden {
-			p.text(it, l, page)
+			switch {
+			case it != mark:
+				p.text(it, l, page)
+			case p.e.markJoins(it):
+				p.text(markedItem(it, p.e.markSpace(it.box)), l, page)
+			default:
+				p.text(it, l, page)
+				p.wordMark(it, l, page)
+			}
 		}
 		p.dx -= ox
 		p.dy -= oy
