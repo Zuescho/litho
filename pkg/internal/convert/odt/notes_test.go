@@ -9,7 +9,8 @@ import (
 
 // TestSectionCollectsNotes locks that a section whose properties hold a
 // notes configuration sets its footnotes after its text, not at the foot
-// of the page (see [builder.sectionNotes]).
+// of the page (see [builder.sectionNotes]), under a separator drawn as
+// the page's.
 func TestSectionCollectsNotes(t *testing.T) {
 	auto := `<style:style style:name="S1" style:family="section"><style:section-properties><text:notes-configuration text:note-class="footnote"/></style:section-properties></style:style>`
 	note := `<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>NOTE</text:p></text:note-body></text:note>`
@@ -26,6 +27,15 @@ func TestSectionCollectsNotes(t *testing.T) {
 		}
 		if got := y["NOTE"] < y["After"]; got != collect {
 			t.Errorf("collected %v: NOTE at %.2f, After at %.2f", collect, y["NOTE"], y["After"])
+		}
+		// Either separator is filled and its outline stroked at a
+		// hairline, as Writer draws it (see [footnoteRule]).
+		hairline := false
+		for _, p := range paths(pg) {
+			hairline = hairline || p.Stroke != nil && p.Stroke.Width == 0.1
+		}
+		if !hairline {
+			t.Errorf("collected %v: no separator stroked at a hairline", collect)
 		}
 	}
 }
