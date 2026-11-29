@@ -154,8 +154,7 @@ type shapeStyle struct {
 	scope   odf.Scope
 	class   string
 	graphic odf.Props
-	// text are the layers every paragraph inherits: the shape's style,
-	// then its draw:text-style-name.
+	// text are the layers every paragraph inherits: the shape's style.
 	text []layer
 	// outline holds, for an outline placeholder whose style descends from
 	// a master's outline1 presentation style, the layers of each level
@@ -171,8 +170,17 @@ const maxOutlineLevels = 9
 
 // shapeStyle resolves the styles of a shape: its draw:style-name in the
 // graphic family, or its presentation:style-name in the presentation
-// family (ODF 1.3, Part 3, 19.219 and 19.426), with its
-// draw:text-style-name (19.227) for the text.
+// family (ODF 1.3, Part 3, 19.219 and 19.426). Its draw:text-style-name
+// (19.227) styles no paragraph: Impress prints a shape's text with the
+// shape's style and each paragraph's own, whatever that style says.
+//
+// # Corpus evidence
+//
+//   - probe, odp: text-style-name.odp and outline-levels.odp, a text
+//     frame, a custom shape, a title and an outline placeholder naming a
+//     paragraph style of 12 points, end-aligned, 1 cm below and 2 cm in:
+//     Impress prints their paragraphs as it prints them without it, at
+//     every outline level.
 func (r *reader) shapeStyle(el *odf.Element, pc *pageCtx) *shapeStyle {
 	ss := &shapeStyle{scope: pc.scope, class: el.A(odf.NSPresentation, "class")}
 	family, name := odf.FamilyGraphic, el.A(odf.NSDraw, "style-name")
@@ -196,8 +204,7 @@ func (r *reader) shapeStyle(el *odf.Element, pc *pageCtx) *shapeStyle {
 	for _, l := range ls {
 		ss.graphic = ss.graphic.Over(l.graphic)
 	}
-	textStyle := r.textLayers(pc.scope, odf.FamilyParagraph, el.A(odf.NSDraw, "text-style-name"))
-	ss.text = append(append([]layer{}, ls...), textStyle...)
+	ss.text = ls
 	if family != odf.FamilyPresentation {
 		return ss
 	}
@@ -223,7 +230,7 @@ func (r *reader) shapeStyle(el *odf.Element, pc *pageCtx) *shapeStyle {
 			for _, s := range chain[i+1:] {
 				lvl = append(lvl, layerOf(s))
 			}
-			ss.outline[lv] = append(lvl, textStyle...)
+			ss.outline[lv] = lvl
 		}
 		break
 	}

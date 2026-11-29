@@ -401,3 +401,29 @@ func TestRead_LinkColour(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_TextStyleNameStylesNothing checks that a shape's
+// draw:text-style-name reaches none of its paragraphs, an outline
+// placeholder's levels included, as Impress prints them.
+func TestRead_TextStyleNameStylesNothing(t *testing.T) {
+	f := flat{
+		styles: presStyles,
+		auto: `<style:style style:name="pr1" style:family="presentation" style:parent-style-name="Default-outline1"/>` +
+			`<style:style style:name="P9" style:family="paragraph"><style:paragraph-properties fo:text-align="end" fo:margin-bottom="1cm" fo:margin-left="2cm"/><style:text-properties fo:font-size="12pt"/></style:style>`,
+		body: page(`<draw:frame presentation:style-name="pr1" draw:text-style-name="P9" presentation:class="outline" svg:width="10cm" svg:height="8cm"><draw:text-box>` +
+			`<text:p>One</text:p><text:list><text:list-item><text:list><text:list-item><text:p>Two</text:p></text:list-item></text:list></text:list-item></text:list>` +
+			`</draw:text-box></draw:frame>` +
+			`<draw:frame draw:text-style-name="P9" svg:width="10cm" svg:height="2cm"><draw:text-box><text:p>Three</text:p></draw:text-box></draw:frame>`),
+	}
+	doc, _ := read(t, f.bytes())
+	var ps []slides.Paragraph
+	for _, s := range doc.Slides[0].Shapes {
+		ps = append(ps, s.Text.Paragraphs...)
+	}
+	for i, want := range []float64{32, 28, 18} {
+		p := ps[i]
+		if !near(p.Style.Size, want) || p.Align == css.AlignEnd || p.SpaceAfter != 0 || p.MarginLeft >= cm(2) {
+			t.Errorf("paragraph %d = size %v align %v after %v margin %v, want size %v and nothing of P9", i, p.Style.Size, p.Align, p.SpaceAfter, p.MarginLeft, want)
+		}
+	}
+}
