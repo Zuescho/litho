@@ -277,6 +277,77 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: clip, Fill: &typeset.Fill{Rule: FillRule}}, Opacity: 1, Content: bands}}
 }
 
+// bevelProbe is the grey a bevel over a picture or a pattern is lit in to
+// read the rig's ratio of each band to the front: the middle of the scale,
+// where neither the light nor the shade clips.
+var bevelProbe = typeset.Color{R: 0.5, G: 0.5, B: 0.5, A: 1}
+
+// BevelOverlay returns the bands of the top bevel of the filled outlines
+// of paths, as [Scene.Bevel] lays them out, for a face that is a picture
+// or a pattern: each band a light or dark overlay of the ratio the rig
+// lights the band in to the light of the front, so that the face stays one
+// image and each band shows it lit as the band is. A band darker than the
+// front multiplies what lies under it by the ratio (ISO 32000-1, 11.3.5,
+// Table 136 Multiply); a lighter one divides it by one less the ratio's
+// complement (ColorDodge), which multiplies it by the ratio short of white.
+// Painted over the face and under its line. nil without a top bevel.
+func (s *Scene) BevelOverlay(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool) []typeset.Fragment {
+	bands := s.Bevel(paths, box, rot, flipH, flipV, bevelProbe)
+	if len(bands) == 0 {
+		return nil
+	}
+	front := s.Shade(bevelProbe, box, rot, flipH, flipV)
+	if !(front.R > 0) || !(front.G > 0) || !(front.B > 0) {
+		return nil
+	}
+	return overlayBands(bands, front, 0)
+}
+
+// overlayBands turns the lit band paths of frags into overlays of their
+// ratio to front, keeping the groups that clip them.
+func overlayBands(frags []typeset.Fragment, front typeset.Color, depth int) []typeset.Fragment {
+	if depth > maxOverlayDepth {
+		return nil
+	}
+	out := make([]typeset.Fragment, 0, len(frags))
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Group:
+			g := *v
+			g.Content = overlayBands(v.Content, front, depth+1)
+			out = append(out, &g)
+		case *typeset.Path:
+			if v.Fill == nil {
+				continue
+			}
+			c := v.Fill.Color
+			r := [3]float64{c.R / front.R, c.G / front.G, c.B / front.B}
+			blend := typeset.BlendMultiply
+			var k [3]float64
+			if r[0]+r[1]+r[2] > 3 {
+				blend = typeset.BlendColorDodge
+				for i := range 3 {
+					k[i] = max(0, 1-1/max(r[i], 1))
+				}
+			} else {
+				for i := range 3 {
+					k[i] = min(r[i], 1)
+				}
+			}
+			p := *v
+			fill := *v.Fill
+			fill.Color = typeset.Color{R: k[0], G: k[1], B: k[2], A: 1}
+			p.Fill = &fill
+			out = append(out, &typeset.Group{Opacity: 1, Blend: blend, Content: []typeset.Fragment{&p}})
+		}
+	}
+	return out
+}
+
+// maxOverlayDepth caps the groups [overlayBands] walks into. Recursion
+// guard, not spec-mandated: a bevel's bands are one clip group deep.
+const maxOverlayDepth = 4
+
 // OverFace returns the bands of a bevel painted over face, the fills of
 // the shape's front: face then bands, or, when the fill is translucent,
 // both as one knockout group (ISO 32000-1, 11.4.6), so that a band

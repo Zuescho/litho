@@ -147,3 +147,61 @@ func TestScene_BevelBoundsItsBands(t *testing.T) {
 		t.Errorf("%d quadrilaterals, want between 1 and %d", quads, MaxBevelQuads)
 	}
 }
+
+// TestScene_BevelOverlayKeepsTheRigsRatio checks that the overlays of a
+// bevel over a picture turn the front's light into each band's: a band
+// darker than the front multiplies by its ratio to the front, a lighter
+// one dodges by one less the inverse of that ratio, both in the order and
+// at the places of the bevel's bands.
+func TestScene_BevelOverlayKeepsTheRigsRatio(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 100, Y: 100, Width: 139, Height: 220}
+	s := Scene{Camera: "orthographicFront", Top: &Bevel{Preset: "circle", Width: 15, Height: 15}}
+	var lit, over []*typeset.Path
+	var blends []typeset.BlendMode
+	var walk func(frags []typeset.Fragment, out *[]*typeset.Path, blend typeset.BlendMode)
+	walk = func(frags []typeset.Fragment, out *[]*typeset.Path, blend typeset.BlendMode) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				b := blend
+				if v.Blend != typeset.BlendNormal {
+					b = v.Blend
+				}
+				walk(v.Content, out, b)
+			case *typeset.Path:
+				*out = append(*out, v)
+				if out == &over {
+					blends = append(blends, blend)
+				}
+			}
+		}
+	}
+	walk(s.Bevel(Paths(nil, box), box, 0, false, false, bevelProbe), &lit, typeset.BlendNormal)
+	walk(s.BevelOverlay(Paths(nil, box), box, 0, false, false), &over, typeset.BlendNormal)
+	if len(lit) == 0 || len(lit) != len(over) {
+		t.Fatalf("%d bands, %d overlays", len(lit), len(over))
+	}
+	front := s.Shade(bevelProbe, box, 0, false, false)
+	darks, lights := 0, 0
+	for i, b := range lit {
+		k, want := over[i].Fill.Color, b.Fill.Color
+		var got float64
+		switch blends[i] {
+		case typeset.BlendMultiply:
+			darks++
+			got = float64(front.R * k.R)
+		case typeset.BlendColorDodge:
+			lights++
+			got = min(1, front.R/(1-k.R))
+		default:
+			t.Fatalf("overlay %d blends by %v", i, blends[i])
+		}
+		if math.Abs(got-want.R) > 1e-9 && want.R <= 1 {
+			t.Errorf("overlay %d turns the front's %v into %v, want the band's %v", i, front.R, got, want.R)
+		}
+	}
+	if darks == 0 || lights == 0 {
+		t.Errorf("%d dark and %d light overlays, want both", darks, lights)
+	}
+}

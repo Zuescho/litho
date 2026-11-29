@@ -49,9 +49,6 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 			b.warn(warn.PictureMissing, warn.Omitted, "picture "+quote(s.Name)+" has nothing to draw")
 			return nil
 		}
-		if s.Scene != nil && s.Scene.Top != nil {
-			b.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel over a picture or pattern fill is not drawn")
-		}
 		fig := &typeset.StructElem{Role: "Figure", Alt: s.Alt}
 		frags := b.picture(s.Picture, box)
 		if s.Formula {
@@ -66,9 +63,16 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 		if len(frags) > 0 {
 			parent.Kids = append(parent.Kids, fig)
 		}
-		// The picture's own fill paints under it and its line over it.
+		// The picture's own fill paints under it and its line over it, the
+		// light of its bevel between the two.
 		ops := rectOps(box)
 		frags = append(b.fill(&s.Fill, box, ops, shape.FillNorm), frags...)
+		if bands := b.pictureBevel(s, box); len(bands) > 0 {
+			out = b.onFront(s.Scene, b.contentEffects(s, frags, m), box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+			out = append(out, bands...)
+			out = append(out, b.onFront(s.Scene, b.stroke(&s.Line, ops), box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))...)
+			break
+		}
 		frags = append(frags, b.stroke(&s.Line, ops)...)
 		out = b.onFront(s.Scene, b.contentEffects(s, frags, m), box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	case KindChart:

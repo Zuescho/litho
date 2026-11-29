@@ -165,10 +165,10 @@ func solid(s *Shape, paths []shape.Path, box typeset.Rect) shape.Solid {
 
 // bevel returns the bands of s's top bevel, fitted to box, in page
 // coordinates ([shape.Scene.Bevel]): the colour of its fill lit by the
-// slopes of the bevel's profile, a gradient's stops taken as their mean.
-// nil without a top bevel; a picture or pattern fill prints its bevel
-// flat, with a warning. What the bands hold is charged to the budget as
-// the walls of an extrusion are.
+// slopes of the bevel's profile, a gradient's stops taken as their mean, a
+// picture or pattern fill seen through overlays of the bands' light
+// ([shape.Scene.BevelOverlay]). nil without a top bevel. What the bands
+// hold is charged to the budget as the walls of an extrusion are.
 func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typeset.Fragment {
 	if s.Scene == nil || s.Scene.Top == nil {
 		return nil
@@ -189,13 +189,18 @@ func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typese
 	case FillNone:
 		return nil
 	case FillPicture, FillPattern:
-		b.warn(warn.ContentUnsupported, warn.Approximated, "a 3-D bevel over a picture or pattern fill is not drawn")
-		return nil
+		return b.chargedBands(s.Scene.BevelOverlay(paths, box, s.Rotation, s.FlipH, s.FlipV))
 	}
 	if !(c.A > 0) {
 		return nil
 	}
-	bands := s.Scene.Bevel(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(c))
+	return b.chargedBands(s.Scene.Bevel(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(c)))
+}
+
+// chargedBands returns the bands of a bevel once what they hold is
+// charged to the budget, as the walls of an extrusion are; nil when the
+// budget refuses them.
+func (b *builder) chargedBands(bands []typeset.Fragment) []typeset.Fragment {
 	cost := typeset.ContentCost(bands)
 	if err := b.mem.Charge(cost, "3-D bevel"); err != nil {
 		// The refusal stops the conversion, which reports it.
@@ -203,6 +208,29 @@ func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typese
 	}
 	b.warped += cost
 	return bands
+}
+
+// pictureBevel returns the light of the top bevel of the picture s,
+// fitted to box, over the picture: overlays of each band's light
+// ([shape.Scene.BevelOverlay]) on the picture's outline, its geometry's
+// or its box's. nil without a top bevel.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/PowerPoint/Photo_Album3's photographs
+//     carry PowerPoint's picture style bevel (circle, 2 by 1.5 points)
+//     under a 7-point white frame, which covers the bands; PowerPoint
+//     lights the frame's outer edge instead (left side 234 and 249 of 255
+//     over 1.4 points), which litho leaves flat.
+func (b *builder) pictureBevel(s *Shape, box typeset.Rect) []typeset.Fragment {
+	if s.Scene == nil || s.Scene.Top == nil {
+		return nil
+	}
+	g := s.Geometry
+	if g == nil {
+		g = &shape.Geometry{Preset: "rect"}
+	}
+	return b.chargedBands(s.Scene.BevelOverlay(shape.Paths(g, box), box, s.Rotation, s.FlipH, s.FlipV))
 }
 
 // translucent reports whether the fill f lets what lies beneath it show:

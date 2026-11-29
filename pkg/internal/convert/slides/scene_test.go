@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -185,5 +186,46 @@ func TestShape_BevelPaintsBetweenFillAndLine(t *testing.T) {
 	}
 	if fill < 0 || line < 0 || bands < 4 {
 		t.Fatalf("fill %d, line %d, %d bands: want the fill, the bands of four sides, then the line", fill, line, bands)
+	}
+}
+
+// TestShape_PictureBevelOverlaysTheLight checks that a picture's top
+// bevel paints over the picture as overlays of each band's light, the
+// picture kept whole under them, and under the picture's line.
+func TestShape_PictureBevelOverlaysTheLight(t *testing.T) {
+	t.Parallel()
+	pic := &Shape{Kind: KindPicture, Box: typeset.Rect{X: 100, Y: 100, Width: 200, Height: 100}, Picture: tinyPicture(t)}
+	pic.Line = Line{Width: 2, Color: css.Color{R: 1, A: 1}}
+	pic.Scene = &shape.Scene{Camera: "orthographicFront", Top: &shape.Bevel{Width: 10, Height: 10}}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{pic}}), office.Options{}).Pages[0]
+	var order []string
+	var walk func(frags []typeset.Fragment, blend typeset.BlendMode)
+	walk = func(frags []typeset.Fragment, blend typeset.BlendMode) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				b := blend
+				if v.Blend != typeset.BlendNormal {
+					b = v.Blend
+				}
+				walk(v.Content, b)
+			case *typeset.Image:
+				order = append(order, "image")
+			case *typeset.Path:
+				switch {
+				case v.Stroke != nil:
+					order = append(order, "line")
+				case blend == typeset.BlendMultiply:
+					order = append(order, "dark")
+				case blend == typeset.BlendColorDodge:
+					order = append(order, "light")
+				}
+			}
+		}
+	}
+	walk(pg.Content, typeset.BlendNormal)
+	got := strings.Join(slices.Compact(order), " ")
+	if !strings.HasPrefix(got, "image ") || !strings.HasSuffix(got, " line") || !strings.Contains(got, "dark") || !strings.Contains(got, "light") {
+		t.Errorf("paint order %q, want the image, light and dark overlays, then the line", got)
 	}
 }
