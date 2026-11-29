@@ -2,6 +2,7 @@ package odt
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -78,5 +79,47 @@ func TestChapterText(t *testing.T) {
 	}
 	if got := chapterText(heading{text: "Plain"}, "number-and-name"); got != "Plain" {
 		t.Errorf("unnumbered heading = %q", got)
+	}
+}
+
+// callPattern matches a note's number before its body's text, which
+// names the note.
+var callPattern = regexp.MustCompile(`[0-9]body[0-9]`)
+
+// TestNotes_RestartNumbering numbers footnotes again on each page under
+// text:start-numbering-at page, whatever their saved citations say, and
+// from each heading of outline level 1 under chapter when the document
+// saved none (ODF 1.3, Part 3, 19.796), as Writer prints them.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer prints these documents so.
+func TestNotes_RestartNumbering(t *testing.T) {
+	note := func(i int, saved bool) string {
+		cit := `<text:note-citation/>`
+		if saved {
+			cit = fmt.Sprintf(`<text:note-citation>%d</text:note-citation>`, i)
+		}
+		return fmt.Sprintf(`<text:note text:note-class="footnote">%s<text:note-body><text:p>body%d</text:p></text:note-body></text:note>`, cit, i)
+	}
+	contentAuto := `<style:style style:name="Brk" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>`
+	styles := `<style:style style:name="H1" style:family="paragraph" style:default-outline-level="1"/>`
+	for _, tc := range []struct {
+		mode  string
+		saved bool
+		want  string
+	}{
+		{"page", true, "1body1|2body2|1body3|2body4|1body5"},
+		{"chapter", false, "1body1|2body2|3body3|1body4|2body5"},
+	} {
+		body := `<text:h text:style-name="H1" text:outline-level="1">One</text:h><text:p>a` + note(1, tc.saved) + `</text:p><text:p>b` + note(2, tc.saved) + `</text:p>` +
+			`<text:p text:style-name="Brk">c` + note(3, tc.saved) + `</text:p><text:h text:style-name="H1" text:outline-level="1">Two</text:h><text:p>d` + note(4, tc.saved) + `</text:p>` +
+			`<text:p text:style-name="Brk">e` + note(5, tc.saved) + `</text:p>`
+		cfg := `<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="` + tc.mode + `"/>`
+		res := convertDoc(t, doc{styles: styles + cfg, contentAuto: contentAuto, body: body}.pack(t), office.Options{})
+		got := callPattern.FindAllString(strings.Join(strings.Fields(docText(res)), ""), -1)
+		if strings.Join(got, "|") != tc.want {
+			t.Errorf("%s: notes %q, want %q", tc.mode, strings.Join(got, "|"), tc.want)
+		}
 	}
 }

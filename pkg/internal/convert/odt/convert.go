@@ -162,6 +162,16 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			return nil, b.err
 		}
 	}
+	for pass := 0; pass < maxNotePasses && b.renumberNotes(res.Anchors); pass++ {
+		// A footnote numbered on each page takes its page's number: the
+		// document is laid out again with it.
+		if res, err = lay(); err != nil {
+			return nil, err
+		}
+		if b.err != nil {
+			return nil, b.err
+		}
+	}
 	// A table of contents is numbered from where the headings landed,
 	// then laid out again until the numbers settle.
 	for pass := 1; pass < maxIndexPasses && len(b.tocs) > 0 && b.updateTOCs(res); pass++ {

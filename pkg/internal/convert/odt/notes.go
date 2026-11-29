@@ -7,13 +7,21 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // noteState is the notes of the document: the numbers given and the
 // endnote bodies, laid out after the text.
 type noteState struct {
 	counts map[string]int
-	ends   []*layout.Node
+	// perPage are the footnotes numbered on each page, in document order
+	// ([builder.renumberNotes]).
+	perPage []*pageNote
+	// inChapter counts the footnotes since the last heading of outline
+	// level 1, a chapter's start (ODF 1.3, Part 3, 19.796
+	// text:start-numbering-at chapter).
+	inChapter int
+	ends      []*layout.Node
 	// sections are the notes collected at the end of the sections being
 	// built, innermost last ([builder.sectionNotes]).
 	sections []*sectionNotes
@@ -57,10 +65,31 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	}
 	cfg := b.styles.Notes[class]
 	b.notes.counts[class]++
+	count := b.notes.counts[class]
+	restart := ""
+	if class == "footnote" {
+		b.notes.inChapter++
+		restart = cfg.A(odf.NSText, "start-numbering-at")
+		if restart == "chapter" {
+			count = b.notes.inChapter
+		}
+	}
 	cit := c.Child(odf.NSText, "note-citation")
 	label := cit.A(odf.NSText, "label")
-	if label == "" {
+	if label == "" && restart != "page" {
+		// The number the document saved stands, unless the count restarts
+		// on each page, which this layout's pages decide; a saved number
+		// of a count restarted at each chapter is Writer's, and one the
+		// document lacks counts from the chapter's start.
 		label = strings.TrimSpace(cit.TextContent())
+	}
+	var pn *pageNote
+	if label == "" && restart == "page" {
+		start, _ := intconv.Atoi(cfg.A(odf.NSText, "start-value"))
+		pn = &pageNote{prefix: cfg.A(odf.NSStyle, "num-prefix"), suffix: cfg.A(odf.NSStyle, "num-suffix"), format: cfg.A(odf.NSStyle, "num-format"), start: max(-intconv.MaxCountStart, min(start, intconv.MaxCountStart))}
+		if pn.format == "" {
+			pn.format = "1"
+		}
 	}
 	if label == "" {
 		// An absent or unreadable text:start-value counts from 0, Atoi's
@@ -76,7 +105,7 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 				format = "i"
 			}
 		}
-		label = cfg.A(odf.NSStyle, "num-prefix") + formatNumber(b.notes.counts[class]+start, format) + cfg.A(odf.NSStyle, "num-suffix")
+		label = cfg.A(odf.NSStyle, "num-prefix") + formatNumber(count+start, format) + cfg.A(odf.NSStyle, "num-suffix")
 	}
 	at := t
 	at.under, at.through, at.over = decoLine{}, decoLine{}, decoLine{}
@@ -117,10 +146,17 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	restore()
 	b.hf = saved
 	prefix := b.run(label, bt)
+	if pn != nil {
+		pn.texts = append(textNodes(call), textNodes(prefix)...)
+		b.notes.perPage = append(b.notes.perPage, pn)
+	}
 	// The call links to its note's number and the number back to the
 	// call, as Writer exports a note.
 	callID, noteID := b.newID("call"), b.newID("note")
 	call.ID, call.Href = callID, "#"+noteID
+	if pn != nil {
+		pn.call = callID
+	}
 	prefix.ID, prefix.Href = noteID, "#"+callID
 	// Each link is a Link element, as ISO 14289-1, 7.18.1 asks of every
 	// link annotation (ISO 32000-1, 14.8.4.4.2).
@@ -286,4 +322,67 @@ func (b *builder) pageRule() *layout.FootnoteRule {
 		return g.box.FootnoteRule
 	}
 	return footnoteRule(odf.Props{})
+}
+
+// pageNote is a footnote numbered on each page (ODF 1.3, Part 3, 19.796
+// text:start-numbering-at page): its call's ID, the text nodes that draw
+// its number, and the configuration's prefix, suffix, format and start.
+type pageNote struct {
+	call, prefix, suffix, format string
+	texts                        []*layout.Node
+	start                        int
+}
+
+// maxNotePasses caps the layouts that renumber the footnotes numbered on
+// each page. Anti-DoS guard, not spec-mandated: a number set once its
+// page is known moves a call to another page rarely; a second layout
+// settles it.
+const maxNotePasses = 2
+
+// renumberNotes numbers the footnotes numbered on each page from where
+// their calls landed, anchors the layout's: the notes whose calls share a
+// page count from the start value on that page, in document order. It
+// reports whether a number changed, which calls for another layout.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer numbers the footnotes of three pages under
+//     text:start-numbering-at page 1 and 2, 1 and 2, then 1, and under
+//     chapter 1, 2 and 3 then 1 and 2 after a heading of outline level 1,
+//     whatever their saved citations say.
+func (b *builder) renumberNotes(anchors map[string]typeset.Dest) bool {
+	if b.notes == nil {
+		return false
+	}
+	changed := false
+	page, k := -1, 0
+	for _, pn := range b.notes.perPage {
+		dest, ok := anchors[pn.call]
+		if !ok {
+			continue
+		}
+		if dest.Page != page {
+			page, k = dest.Page, 0
+		}
+		k++
+		label := pn.prefix + formatNumber(k+pn.start, pn.format) + pn.suffix
+		for _, t := range pn.texts {
+			if t.Text != label {
+				t.Text, changed = label, true
+			}
+		}
+	}
+	return changed
+}
+
+// textNodes returns the text nodes of the tree n.
+func textNodes(n *layout.Node) []*layout.Node {
+	if n.Kind == layout.Text {
+		return []*layout.Node{n}
+	}
+	var out []*layout.Node
+	for _, k := range n.Children {
+		out = append(out, textNodes(k)...)
+	}
+	return out
 }
