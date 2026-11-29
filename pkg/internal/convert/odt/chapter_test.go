@@ -118,9 +118,9 @@ func TestChapterText(t *testing.T) {
 var callPattern = regexp.MustCompile(`[0-9]body[0-9]`)
 
 // TestNotes_RestartNumbering numbers footnotes again on each page under
-// text:start-numbering-at page, whatever their saved citations say, and
-// from each heading of outline level 1 under chapter when the document
-// saved none (ODF 1.3, Part 3, 19.796), as Writer prints them.
+// text:start-numbering-at page and from each heading of outline level 1
+// under chapter, whatever their saved citations say (ODF 1.3, Part 3,
+// 19.796), as Writer prints them.
 //
 // # Corpus evidence
 //
@@ -142,6 +142,7 @@ func TestNotes_RestartNumbering(t *testing.T) {
 	}{
 		{"page", true, "1body1|2body2|1body3|2body4|1body5"},
 		{"chapter", false, "1body1|2body2|3body3|1body4|2body5"},
+		{"chapter", true, "1body1|2body2|3body3|1body4|2body5"},
 	} {
 		body := `<text:h text:style-name="H1" text:outline-level="1">One</text:h><text:p>a` + note(1, tc.saved) + `</text:p><text:p>b` + note(2, tc.saved) + `</text:p>` +
 			`<text:p text:style-name="Brk">c` + note(3, tc.saved) + `</text:p><text:h text:style-name="H1" text:outline-level="1">Two</text:h><text:p>d` + note(4, tc.saved) + `</text:p>` +
@@ -162,7 +163,7 @@ func TestNotes_RestartNumbering(t *testing.T) {
 // odfexport/footnote-collect-at-end-of-section.fodt).
 func TestNotes_SectionRestart(t *testing.T) {
 	note := func(i int) string {
-		return fmt.Sprintf(`<text:note text:note-class="footnote"><text:note-citation/><text:note-body><text:p>body%d</text:p></text:note-body></text:note>`, i)
+		return fmt.Sprintf(`<text:note text:note-class="footnote"><text:note-citation>%d</text:note-citation><text:note-body><text:p>body%d</text:p></text:note-body></text:note>`, i, i)
 	}
 	sect := `<style:style style:name="S" style:family="section"><style:section-properties><text:notes-configuration text:note-class="footnote" text:start-value="1"/></style:section-properties></style:style>`
 	cfg := `<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="chapter"/>`

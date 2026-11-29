@@ -79,11 +79,11 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	}
 	cit := c.Child(odf.NSText, "note-citation")
 	label := cit.A(odf.NSText, "label")
-	if label == "" && restart != "page" {
+	if label == "" && restart != "page" && restart != "chapter" {
 		// The number the document saved stands, unless the count restarts
-		// on each page, which this layout's pages decide; a saved number
-		// of a count restarted at each chapter is Writer's, and one the
-		// document lacks counts from the chapter's start.
+		// on each page, which this layout's pages decide, or at each
+		// chapter, which Writer counts again from the chapter's start
+		// whatever the document saved ([builder.renumberNotes]).
 		label = strings.TrimSpace(cit.TextContent())
 	}
 	var pn *pageNote
