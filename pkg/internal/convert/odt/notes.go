@@ -21,7 +21,10 @@ type noteState struct {
 	// level 1, a chapter's start (ODF 1.3, Part 3, 19.796
 	// text:start-numbering-at chapter).
 	inChapter int
-	ends      []*layout.Node
+	// chapterBase is added to inChapter in the chapter's numbers: a
+	// section that restarts its footnotes sets it ([builder.sectionNotes]).
+	chapterBase int
+	ends        []*layout.Node
 	// sections are the notes collected at the end of the sections being
 	// built, innermost last ([builder.sectionNotes]).
 	sections []*sectionNotes
@@ -71,7 +74,7 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 		b.notes.inChapter++
 		restart = cfg.A(odf.NSText, "start-numbering-at")
 		if restart == "chapter" {
-			count = b.notes.inChapter
+			count = b.notes.inChapter + b.notes.chapterBase
 		}
 	}
 	cit := c.Child(odf.NSText, "note-citation")
@@ -257,12 +260,16 @@ func (b *builder) sectionNotes(name string) func() []*layout.Node {
 		return nil
 	}
 	classes := map[string]bool{}
+	restart, from := false, 0
 	for _, pr := range st.El.All(odf.NSStyle, "section-properties") {
 		for _, cfg := range pr.All(odf.NSText, "notes-configuration") {
 			if c := cfg.A(odf.NSText, "note-class"); c == "endnote" {
 				classes[c] = true
 			} else {
 				classes["footnote"] = true
+				if v, err := intconv.Atoi(cfg.A(odf.NSText, "start-value")); err == nil {
+					restart, from = true, max(-intconv.MaxCountStart, min(v, intconv.MaxCountStart))
+				}
 			}
 		}
 	}
@@ -271,6 +278,14 @@ func (b *builder) sectionNotes(name string) func() []*layout.Node {
 	}
 	if b.notes == nil {
 		b.notes = &noteState{counts: map[string]int{}}
+	}
+	if restart {
+		// A section that restarts its footnotes numbers its first one with
+		// its text:start-value, counted from 1 where the document's count
+		// starts from 0: Writer's chapter count starts again there.
+		main, _ := intconv.Atoi(b.styles.Notes["footnote"].A(odf.NSText, "start-value"))
+		b.notes.inChapter = 0
+		b.notes.chapterBase = from - 1 - max(-intconv.MaxCountStart, min(main, intconv.MaxCountStart))
 	}
 	sn := &sectionNotes{classes: classes}
 	b.notes.sections = append(b.notes.sections, sn)

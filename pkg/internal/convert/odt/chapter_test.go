@@ -154,3 +154,23 @@ func TestNotes_RestartNumbering(t *testing.T) {
 		}
 	}
 }
+
+// TestNotes_SectionRestart numbers the footnotes of a section whose own
+// text:notes-configuration states a start value from it, under chapter
+// numbering: LibreOffice prints two sections that collect their notes
+// with 1 and 2 each (libreoffice/odt
+// odfexport/footnote-collect-at-end-of-section.fodt).
+func TestNotes_SectionRestart(t *testing.T) {
+	note := func(i int) string {
+		return fmt.Sprintf(`<text:note text:note-class="footnote"><text:note-citation/><text:note-body><text:p>body%d</text:p></text:note-body></text:note>`, i)
+	}
+	sect := `<style:style style:name="S" style:family="section"><style:section-properties><text:notes-configuration text:note-class="footnote" text:start-value="1"/></style:section-properties></style:style>`
+	cfg := `<text:notes-configuration text:note-class="footnote" style:num-format="1" text:start-value="0" text:footnotes-position="page" text:start-numbering-at="chapter"/>`
+	body := `<text:section text:style-name="S" text:name="A"><text:p>a` + note(1) + note(2) + `</text:p></text:section>` +
+		`<text:section text:style-name="S" text:name="B"><text:p>b` + note(3) + note(4) + `</text:p></text:section>`
+	res := convertDoc(t, doc{styles: cfg, contentAuto: sect, body: body}.pack(t), office.Options{})
+	got := callPattern.FindAllString(strings.Join(strings.Fields(docText(res)), ""), -1)
+	if want := "1body1|2body2|1body3|2body4"; strings.Join(got, "|") != want {
+		t.Errorf("notes %q, want %q", strings.Join(got, "|"), want)
+	}
+}

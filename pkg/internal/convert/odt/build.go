@@ -820,7 +820,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 			}
 			h := heading{node: n, level: level, text: headingTitle(n)}
 			if level == 1 && b.notes != nil {
-				b.notes.inChapter = 0
+				b.notes.inChapter, b.notes.chapterBase = 0, 0
 			}
 			// A heading that is a list header takes no number and leaves
 			// the outline counters as they are (ODF 1.3, Part 3, 5.1.2
