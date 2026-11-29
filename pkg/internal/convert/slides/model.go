@@ -579,6 +579,10 @@ type TextBody struct {
 	// geometry, with the shape's area and line (ODF 1.3 Part 3, 19.224).
 	WarpFill *Fill
 	WarpLine *Line
+	// ShapeGlyphs marks glyphs that are the shape: their outlines are
+	// what the shape's shadow and glow are cast from, as Impress casts
+	// them from a Fontwork text drawn as its shape's geometry.
+	ShapeGlyphs bool
 }
 
 // Anchor is the vertical placement of a text body (ECMA-376 Part 1,

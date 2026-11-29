@@ -484,6 +484,7 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	}
 	s.Text.Warp = &shape.TextWarp{Custom: s.Geometry.Custom}
 	s.Text.WarpFit = true
+	s.Text.ShapeGlyphs = true
 	if s.Fill.Kind == slides.FillSolid {
 		for i := range s.Text.Paragraphs {
 			p := &s.Text.Paragraphs[i]

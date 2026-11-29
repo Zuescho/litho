@@ -395,7 +395,11 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide t
 	if !ok {
 		return nil, nil
 	}
-	sil := silhouetteOf(own, toSlide)
+	cast := own
+	if s.Text != nil && s.Text.ShapeGlyphs {
+		cast = append(append([]typeset.Fragment(nil), own...), text...)
+	}
+	sil := silhouetteOf(cast, toSlide)
 	if sil == nil {
 		if s.Shadow != nil && s.Shadow.Opacity > 0 && len(text) > 0 && !numeric.Positive(s.Shadow.Blur) && !s.Shadow.ShapeOnly {
 			return group(back, b.hardShadow(b.ctx, s.Shadow, nil, text, toSlide, typeset.Rect{})), nil
@@ -408,7 +412,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide t
 	sw, sh := b.slideSize()
 	shadowSil := sil
 	if b.doc.Effects == EffectsPowerPoint && sil.filled {
-		if ss := silhouetteLined(own, toSlide, officefx.PowerPoint.ShadowLine); ss != nil {
+		if ss := silhouetteLined(cast, toSlide, officefx.PowerPoint.ShadowLine); ss != nil {
 			shadowSil = ss
 		}
 	}

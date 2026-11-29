@@ -81,3 +81,23 @@ func TestFontwork_SubstitutesByTheDeclaredGenericFamily(t *testing.T) {
 		t.Errorf("plain text families %q, want no serif substitute", got)
 	}
 }
+
+// TestFontwork_GlyphsCastTheShapesEffects states that the glyphs of a
+// Fontwork text are the shape its shadow and glow are cast from.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp sd/tdf100348_FontworkGradientGlow.odp: Impress
+//     prints the 0.176 cm orange-red glow of the shape around each warped
+//     glyph of "Test Test Test".
+func TestFontwork_GlyphsCastTheShapesEffects(t *testing.T) {
+	s := firstShape(t, flat{
+		auto: `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="solid" draw:fill-color="#000000" loext:glow-radius="0.2cm" loext:glow-color="#ff4500"/></style:style>`,
+		body: `<draw:page draw:name="p" draw:master-page-name="Default"><draw:custom-shape draw:style-name="gr1" svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><text:p>Test</text:p>` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="true" draw:text-path-mode="shape" draw:type="fontwork-wave" ` +
+			`draw:enhanced-path="M 0 0 L 21600 0 N M 0 21600 L 21600 21600 N"/></draw:custom-shape></draw:page>`,
+	})
+	if s.Glow == nil || !s.Text.ShapeGlyphs {
+		t.Errorf("glow %+v, shape glyphs %v: want the glow cast from the glyphs", s.Glow, s.Text.ShapeGlyphs)
+	}
+}

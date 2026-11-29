@@ -96,3 +96,26 @@ func TestWarpText_PaintsTheShapesFillAndLine(t *testing.T) {
 		t.Errorf("%d clipped fills, %d red strokes; want both", clips, strokes)
 	}
 }
+
+// TestWarpText_ShapeGlyphsCastTheGlow checks that the glyphs of a warped
+// text marked as the shape cast its glow, as Impress glows a Fontwork
+// text, and that other warped text casts none from a shape that draws
+// nothing.
+func TestWarpText_ShapeGlyphsCastTheGlow(t *testing.T) {
+	for _, glyphs := range []bool{true, false} {
+		b := box(40, 40, 300, 100, para("Fontwork", arial(24)))
+		b.Text.Warp = &shape.TextWarp{Preset: "textWave1"}
+		b.Text.ShapeGlyphs = glyphs
+		b.Glow = &Glow{Color: css.Color{R: 1, A: 1}, Opacity: 1, Radius: 5}
+		ps, _ := effectPage(t, EffectsImpress, b)
+		bitmaps := 0
+		for _, p := range ps {
+			if p.img != nil {
+				bitmaps++
+			}
+		}
+		if (bitmaps > 0) != glyphs {
+			t.Errorf("shape glyphs %v: %d glow bitmaps", glyphs, bitmaps)
+		}
+	}
+}
