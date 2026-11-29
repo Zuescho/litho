@@ -152,6 +152,10 @@ type builder struct {
 	// does when the settings leave its external leading out
 	// ([externalLeading]).
 	noLineGap bool
+	// cellSlackOut leaves the room a proportional spacing adds under a
+	// cell's last line out of the cell, as Writer does in a document that
+	// states its settings ([layout.Options.CellSlackOut]).
+	cellSlackOut bool
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool

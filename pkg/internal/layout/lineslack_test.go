@@ -89,3 +89,30 @@ func TestLayout_TrailingSlack(t *testing.T) {
 		})
 	}
 }
+
+// TestTableCell_WriterLeavesOutTrailingSlack sizes a cell whose last line
+// is a Writer paragraph's at a proportional spacing without the room the
+// spacing adds under that line under Options.CellSlackOut, and keeps it
+// otherwise and for a paragraph laid out by CSS's rules.
+func TestTableCell_WriterLeavesOutTrailingSlack(t *testing.T) {
+	cellH := func(writer, out bool, lines string) float64 {
+		m := func(s *css.Style) {
+			s.LineRule = css.LineRuleMultiple
+			s.LineHeight = css.Dimension{Kind: css.Number, Value: 2}
+			s.WriterLines = writer
+		}
+		c := part(css.TableCell, nil, el(sty(m, width(4)), txt(sty(m), lines)))
+		c.ID = "c"
+		res := runWith(t, doc(table(nil, tr(nil, c))), Options{Page: page(40, 100), CellSlackOut: out})
+		return res.Extents["c"].Height
+	}
+	one, two := cellH(true, true, "a"), cellH(true, true, "a a a a")
+	css1, css2 := cellH(false, true, "a"), cellH(false, true, "a a a a")
+	kept := cellH(true, false, "a")
+	// A line at twice its text's height: a Writer cell of one line is
+	// that text's height, one of several lines its last line's half
+	// less than CSS's.
+	if !near(one, css1/2) || !near(two, css2-css1/2) || css2 <= css1 || !near(kept, css1) {
+		t.Errorf("Writer cells %v and %v (%v without the option), CSS cells %v and %v", one, two, kept, css1, css2)
+	}
+}

@@ -70,6 +70,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		tabOverMargin: configBool(pkg.Settings, "TabOverMargin", false),
 		formerWrap:    configBool(pkg.Settings, "UseFormerTextWrapping", false),
 		noLineGap:     !externalLeading(pkg.Settings),
+		cellSlackOut:  configSet(pkg.Settings) != nil,
 		spaceMax:      !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
 		noTopAtStart:  !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
 		// A set of options that leaves IgnoreFirstLineIndentInNumbering out
@@ -128,6 +129,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Fallback:      text.FallbackLibreOffice,
 			Image:         b.loadPicture,
 			NoLineGap:     b.noLineGap,
+			CellSlackOut:  b.cellSlackOut,
 			MaxPages:      opts.MaxPages,
 			Logger:        opts.Logger,
 		})

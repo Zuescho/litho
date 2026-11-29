@@ -395,6 +395,11 @@ type Options struct {
 	// (see [css.Office.WriterLines]). Off, a face's line gap counts above
 	// its ascent.
 	NoLineGap bool
+	// CellSlackOut sizes a table cell whose last line is a Writer
+	// paragraph's ([css.Office.WriterLines]) without the room a
+	// proportional line spacing adds under that line, as Writer sizes the
+	// cells of a document that states its settings. Off, the room counts.
+	CellSlackOut bool
 	// BrowserRules applies the rendering rules of the browser engine the
 	// HTML converter follows, Blink, where CSS leaves the drawing to the
 	// user agent: the shades of the groove, ridge, inset and outset borders

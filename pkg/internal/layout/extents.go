@@ -50,18 +50,29 @@ func (e *engine) extents(rb *box, n int) (map[string]typeset.Rect, map[string]fl
 }
 
 // trailingSlack returns the slack of the last line box in flow inside b
-// when nothing follows it in b's content box: the line's bottom is the
-// content box's, through last children whose bottom border edge is their
-// parent's content bottom and who have no bottom border or padding.
+// when nothing follows it in b's content box ([trailingLine]).
 func trailingSlack(b *box) float64 {
+	l, _ := trailingLine(b)
+	if l == nil {
+		return 0
+	}
+	return min(l.slack, l.h)
+}
+
+// trailingLine returns the last line box in flow inside b and the block
+// container holding it when nothing follows the line in b's content box:
+// the line's bottom is the content box's, through last children whose
+// bottom border edge is their parent's content bottom and who have no
+// bottom border or padding; nil otherwise.
+func trailingLine(b *box) (*lineBox, *box) {
 	for b != nil {
 		bottom := b.contentY() + b.h
 		if len(b.lines) > 0 {
 			l := b.lines[len(b.lines)-1]
 			if math.Abs(l.y+l.h-bottom) > slackEps {
-				return 0
+				return nil, nil
 			}
-			return min(l.slack, l.h)
+			return l, b
 		}
 		var last *box
 		for _, k := range slices.Backward(b.kids) {
@@ -73,11 +84,11 @@ func trailingSlack(b *box) float64 {
 		}
 		if last == nil || last.kind != kindBlock || last.mc != nil || last.flex != nil || last.grid != nil ||
 			last.bd[css.Bottom] > 0 || last.pd[css.Bottom] > 0 || math.Abs(last.y+last.borderH()-bottom) > slackEps {
-			return 0
+			return nil, nil
 		}
 		b = last
 	}
-	return 0
+	return nil, nil
 }
 
 // slackEps is how far apart, in points, a line's bottom and its box's

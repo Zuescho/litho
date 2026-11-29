@@ -30,3 +30,29 @@ func TestConvert_HeaderLeavesOutItsLastLineSlack(t *testing.T) {
 		t.Errorf("body baseline %.2f below the header's last at 150 %%, want %.2f (%.2f at 100 %%)", got, want, single)
 	}
 }
+
+// TestConvert_CellLeavesOutItsLastLineSlack sizes a table cell of one
+// paragraph at 150 % spacing as one at 100 % in a document that states
+// its settings, as Writer does: the text after the table lies as far
+// below the cell's line. A document without settings counts the room.
+func TestConvert_CellLeavesOutItsLastLineSlack(t *testing.T) {
+	after := func(lh string, settings *string) float64 {
+		t.Helper()
+		styles := `<style:style style:name="LH" style:family="paragraph"><style:paragraph-properties fo:line-height="` + lh + `"/></style:style>`
+		body := `<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name="LH">Cell</text:p></table:table-cell></table:table-row></table:table><text:p>After</text:p>`
+		res := convertDoc(t, withSettings(doc{styles: styles, body: body}.flat(), settings), office.Options{})
+		ls := lines(res.Pages[0])
+		if len(ls) != 2 {
+			t.Fatalf("lines %+v", ls)
+		}
+		return ls[1].y - ls[0].y
+	}
+	set := configItem("AddExternalLeading", true)
+	if single, wide := after("100%", &set), after("150%", &set); !near(wide, single, 0.3) {
+		t.Errorf("text after the cell %.2f below it at 150 %%, %.2f at 100 %%", wide, single)
+	}
+	// A document that states no settings counts the room.
+	if single, wide := after("100%", nil), after("150%", nil); wide < single+3 {
+		t.Errorf("without settings, text after the cell %.2f below it at 150 %%, %.2f at 100 %%", wide, single)
+	}
+}

@@ -980,6 +980,9 @@ func (e *engine) layoutCell(td *tableData, c *box, cbw, fixedH float64) {
 	end += mc.strut.sum()
 	mc.commitEnd(end)
 	end = max(end, own.bottom(), c.contentY())
+	if sl := writerCellSlack(c, end); sl > 0 && e.opts.CellSlackOut {
+		end = max(end-sl, own.bottom(), c.contentY())
+	}
 	h := end - c.contentY()
 	cd.contentEnd = end
 	cd.alignH = h + vEdges(c)
@@ -1000,6 +1003,38 @@ func (e *engine) layoutCell(td *tableData, c *box, cbw, fixedH float64) {
 		// content edge for baseline (CSS 2.1, 17.5.3).
 		cd.base, cd.hasBase, cd.synthBase = end-c.y, true, true
 	}
+}
+
+// writerCellSlack returns the room a proportional line spacing adds under
+// the last line of the cell c, whose content ends at end, when that line
+// is a Writer paragraph's ([css.Office.WriterLines]) and ends the cell:
+// under [Options.CellSlackOut] Writer sizes a cell without it, the room
+// hanging into the cell's padding.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a one-cell table
+//     of a 12 pt paragraph at 150 % or 200 % is as tall as at 100 %, one
+//     of two such paragraphs a line at that spacing and a line at 100 %,
+//     at the top and in the middle alike.
+//   - libreoffice/odt layout/footer-fly-table.fodt: the empty 11 pt
+//     paragraphs at 150 % of a form's cells make rows of 18 pt.
+//   - probe, odt: a document with no settings at all counts the room:
+//     its cell at 150 % is a line and a half tall; the settings items
+//     AddParaLineSpacingToTableCells, UseFormerLineSpacing,
+//     AddParaSpacingToTableCells, PropLineSpacingShrinksFirstLine,
+//     AddParaTableSpacing and UseFormerTextWrapping set true change
+//     nothing.
+func writerCellSlack(c *box, end float64) float64 {
+	// c.h is not yet the content's height: measure against end.
+	saved := c.h
+	c.h = end - c.contentY()
+	l, p := trailingLine(c)
+	c.h = saved
+	if l == nil || !p.st.WriterLines {
+		return 0
+	}
+	return min(l.slack, l.h)
 }
 
 // inFlowContent reports a box c holding a block-level box in its flow,
