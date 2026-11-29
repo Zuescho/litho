@@ -858,7 +858,8 @@ func TestChartDerivedAltText(t *testing.T) {
 
 // TestTextBox_FitToText checks that a text box marked to resize to its
 // text, in DrawingML (spAutoFit) or VML (mso-fit-shape-to-text), keeps no
-// minimum height from its extent, and that an unmarked one keeps it.
+// height from its extent, and that an unmarked one keeps its extent and
+// cuts the text that overflows it (see keepExtent).
 func TestTextBox_FitToText(t *testing.T) {
 	t.Parallel()
 	dml := func(bodyPr string) string {
@@ -871,19 +872,26 @@ func TestTextBox_FitToText(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, body string
-		min        float64
+		fitted     bool
 	}{
-		{"drawingml fitted", dml(`<wps:bodyPr><a:spAutoFit/></wps:bodyPr>`), 0},
-		{"drawingml", dml(`<wps:bodyPr/>`), 100},
-		{"vml fitted", vml(`mso-fit-shape-to-text:t`), 0},
-		{"vml", vml(``), 100},
+		{"drawingml fitted", dml(`<wps:bodyPr><a:spAutoFit/></wps:bodyPr>`), true},
+		{"drawingml", dml(`<wps:bodyPr/>`), false},
+		{"vml fitted", vml(`mso-fit-shape-to-text:t`), true},
+		{"vml", vml(``), false},
 	} {
 		figs := role(build(t, tc.body, nil).root, "Figure")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
 		}
-		if got := figs[0].Style.MinHeight; got != css.Pts(tc.min) {
-			t.Errorf("%s: minimum height %v, want %v", tc.name, got, tc.min)
+		st := figs[0].Style
+		if st.MinHeight != css.Pts(0) {
+			t.Errorf("%s: minimum height %v, want 0", tc.name, st.MinHeight)
+		}
+		if tc.fitted && (st.Height.Kind == css.Points || st.Overflow != css.OverflowVisible) {
+			t.Errorf("%s: height %v, overflow %v, want auto and visible", tc.name, st.Height, st.Overflow)
+		}
+		if !tc.fitted && (st.Height != css.Pts(100) || st.Overflow != css.OverflowHidden) {
+			t.Errorf("%s: height %v, overflow %v, want 100 points and hidden", tc.name, st.Height, st.Overflow)
 		}
 	}
 }
@@ -1088,3 +1096,4 @@ func TestVectorShape_LineOfNoHeight(t *testing.T) {
 // rectangle with the default white brush and strokes it in black.
 const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x63\x00\x00\x00\x63\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xec\x09\x00\x00\xec\x09\x00\x00\x20\x45\x4d\x46\x00\x00\x01\x00\x6c\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" +
 	"\x64\x00\x00\x00\x64\x00\x00\x00\x1a\x00\x00\x00\x1a\x00\x00\x00\x2b\x00\x00\x00\x18\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00\x5a\x00\x00\x00\x5a\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x14\x00\x00\x00"
+

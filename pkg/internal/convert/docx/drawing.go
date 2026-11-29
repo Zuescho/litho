@@ -543,6 +543,8 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		n := d.textBox(s, content, w, h, ss, insets, alt, depth)
 		if bodyPr.Child(ooxml.NSA, "spAutoFit") != nil {
 			fitToText(n)
+		} else if attrOr(tb, "id") == "" {
+			keepExtent(n, h)
 		}
 		d.boxText = boxText
 		id := attrOr(tb, "id")
@@ -866,6 +868,9 @@ func (d *document) shapeTextBox(n *layout.Node, g *shape.Geometry, ss ooxml.Shap
 		kids = []*layout.Node{{Kind: layout.Element, Style: area, Children: []*layout.Node{{Kind: layout.Element, Style: d.blockStyle(), Children: kids}}}}
 	}
 	if !rect && shape.Known(g) {
+		// The shape drawn behind the text is not cut at the box's edges,
+		// where its outline lies: its text is not cut either.
+		bs.Overflow = css.OverflowVisible
 		bs.BackgroundColor = css.Transparent
 		for i := range bs.Border {
 			bs.Border[i] = css.Border{}
@@ -946,6 +951,28 @@ func (d *document) anchorVertical(n *layout.Node, dir, anchor string, h float64)
 //     points marked mso-fit-shape-to-text prints one line tall.
 func fitToText(n *layout.Node) {
 	n.Style.MinHeight = css.Pts(0)
+}
+
+// keepExtent keeps the text box n, built by [document.textBox], at the h
+// points the file gives it and cuts the text that overflows it there: a
+// box that does not resize to its text (ECMA-376 Part 1, 21.1.2.1.2
+// noAutofit, the default; VML without mso-fit-shape-to-text) neither
+// grows with its text nor wraps the text around it by more than its
+// extent, as Word prints it.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx O15Conformance/WD/CommentExTest/.../Comment042.docx:
+//     Word prints two text boxes of 56.25 points, holding a dozen lines
+//     and stating vertOverflow overflow, at that height, their text cut
+//     at their bottom border.
+//   - libreoffice/docx layout/tdf124600.docx: Word prints a text box of
+//     21 points, whose one line and space after it take 32.6, 21 points
+//     tall.
+func keepExtent(n *layout.Node, h float64) {
+	n.Style.MinHeight = css.Pts(0)
+	n.Style.Height = css.Pts(max(h, 0))
+	n.Style.Overflow = css.OverflowHidden
 }
 
 // textBox builds a text box of w by h points: an inline block holding the
