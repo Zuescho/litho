@@ -513,6 +513,37 @@ func source(t testing.TB, img image.Image) *typeset.ImageSource {
 // excelDoc returns a document of sh under Excel's rules: Carlito 11 as the
 // Default font, Excel's insets of 8 printer pixels at the top and 1 at the
 // bottom, a standard row of 121 printer pixels.
+// TestConvert_ExcelValueFits locks when a value fits its cell under
+// Excel's rules: measured as Excel's printer sets it, the size and each
+// character's advance rounded to printer pixels, between the cell's
+// insets. A date of 53.76 printed points
+// fills a 57.24 point column with "#" and shows in a 58.8 point one,
+// though its 53.29 points at the font's own advances fit both; a General
+// number keeps the digits of 47 printer pixels that fit.
+func TestConvert_ExcelValueFits(t *testing.T) {
+	date := &Style{Format: "mm/dd/yyyy"}
+	tests := []struct {
+		name  string
+		cell  Cell
+		width float64
+		cond  []Conditional
+		want  string
+	}{
+		{"date too wide", numCell(0, 44199, date), 57.24, nil, "#########"},
+		{"date that fits", numCell(0, 44199, date), 58.8, nil, "01/03/2021"},
+		{"General narrowed by printed digits", numCell(0, 0.785398163, nil), 59.64, nil, "0.7853982"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			sh := &Sheet{Name: "S", DefaultColumnWidth: tt.width, Rows: []Row{{Index: 0, Cells: []Cell{tt.cell}}}, Conditional: tt.cond}
+			got := strings.Join(texts(convert(t, excelDoc(sh), office.Options{}).Pages[0]), "|")
+			if got != tt.want {
+				t.Errorf("texts %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func excelDoc(sh *Sheet) *Document {
 	doc := newDoc(sh)
 	doc.ExcelRules = true

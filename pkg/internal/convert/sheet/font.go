@@ -5,6 +5,8 @@ import (
 	"math"
 	"strings"
 
+	gofont "github.com/go-text/typesetting/font"
+
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -288,6 +290,11 @@ type measurer struct {
 	// keys holds the key of each font measured ([font.key]), so a cell
 	// does not write its font's key again.
 	keys map[fontID]string
+	// prints holds the print table of each font ([measurer.printTable]).
+	prints map[string]*printTable
+	// hashes is the longest run of "#" a cell was filled with
+	// ([pageBuilder.excelHashes]).
+	hashes string
 }
 
 // measureKey is a text and the key of its font.
@@ -313,7 +320,7 @@ type fontID struct {
 const maxMeasureCache = 1 << 16
 
 func newMeasurer(ctx context.Context, fonts *text.Fonts, lang string) *measurer {
-	return &measurer{ctx: ctx, fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}}
+	return &measurer{ctx: ctx, fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
 }
 
 // key returns f.key(), written once for each font.
@@ -371,6 +378,169 @@ func (m *measurer) width(f font, s string) float64 {
 		m.cache[k] = w
 	}
 	return w
+}
+
+// printedWidth returns the advance of s set in f on one line as Excel
+// measures it on the printer it lays a printed sheet out for: the size
+// rounded to whole printer pixels, each character's advance at that size
+// rounded to a pixel. Excel decides by it whether a value fits its cell
+// (ECMA-376 Part 1, 18.3.1.13 col leaves the measure to the application).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf165503.xlsx fills a 57.24 point column of
+//     Calibri 11 with "#" for 01/03/2021, 53.76 points on the printer
+//     (eight digits of 47 pixels, two slashes of 36), 53.29 at the font's
+//     own advances, against 53.4 points between the cell's insets; the
+//     "#" are set 46 pixels apart.
+//   - poi/xlsx: 59106.xlsx fills a 57.24 point column for 02/29/2016 and
+//     prints 03/09/2016 in a 58.8 point one.
+//   - poi/xlsx: 48539.xlsx prints the General 0.785398163 as 0.7853982 in
+//     a 59.64 point column of Calibri 11: nine digits of 47 pixels fit, ten
+//     at the font's own 5.58 points would.
+//   - libreoffice/xlsx: sc/orderOfCNumFmtElements.xlsx prints 103994.5272
+//     as 103994.527 in a 59.16 point column of Arial 10: ten digits of 46
+//     pixels, nine at the font's own 5.56 points.
+func (m *measurer) printedWidth(f font, s string) float64 {
+	if s == "" {
+		return 0
+	}
+	t := m.printTable(f)
+	if w, ok := t.width(s); ok {
+		return w
+	}
+	ts := f.textStyle(m.lang, m.fallback)
+	ts.Size = t.size
+	w := 0.0
+	if p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: ts}}, text.ParagraphOptions{}); err == nil {
+		for i := range p.Len() {
+			w += float64(math.Round(p.Advance(i)/excelPixel) * excelPixel)
+		}
+	}
+	return w
+}
+
+// printedAdvance returns the advance of r in f at the size Excel's
+// printer sets f in, unrounded, false when the face of f has no glyph
+// for it.
+func (m *measurer) printedAdvance(f font, r rune) (float64, bool) {
+	return m.printTable(f).advance(r)
+}
+
+// printTable returns the advances Excel's printer sets the characters of
+// f at, read once from the face of f.
+func (m *measurer) printTable(f font) *printTable {
+	k := m.key(f)
+	if t, ok := m.prints[k]; ok {
+		return t
+	}
+	ts := f.textStyle(m.lang, m.fallback)
+	t := &printTable{size: math.Round(ts.Size/excelPixel) * excelPixel}
+	if fc := m.fonts.Match(ts); fc != nil {
+		if gf := fc.GlyphFace(); gf != nil && gf.Upem() > 0 {
+			t.face, t.scale = gf, t.size/float64(gf.Upem())
+		}
+	}
+	for r := rune(0); r < printASCII; r++ {
+		t.ascii[r] = t.read(r)
+	}
+	if len(m.prints) < maxPrintTables {
+		m.prints[k] = t
+	}
+	return t
+}
+
+// printASCII is how many runes from U+0000 a print table holds in an
+// array; the others it reads on demand into a bounded map.
+const printASCII = 128
+
+// maxPrintTables caps the print tables a conversion keeps, one a font
+// and size of its value cells, and maxPrintRunes the runes past ASCII a
+// table keeps. Anti-DoS guards, not spec-mandated: a book uses a few
+// fonts for its values, and a value's characters are digits, signs,
+// separators and the letters of month names; a rune past the bound is
+// measured by shaping.
+const (
+	maxPrintTables = 256
+	maxPrintRunes  = 1024
+)
+
+// printTable holds the advances of the characters of one font at the size
+// Excel's printer sets it in: what Excel's measure of a value sums, each
+// rounded to a printer pixel, with no kerning or ligature. A table belongs
+// to one conversion.
+type printTable struct {
+	size  float64
+	face  *gofont.Face
+	scale float64
+	// ascii holds the advances of the runes below printASCII, negative
+	// for a rune the face has no glyph for.
+	ascii [printASCII]float64
+	// more holds the advances of the runes past ASCII read so far.
+	more map[rune]float64
+}
+
+// read returns the advance of r at the table's size, -1 when the face has
+// no glyph for it.
+func (t *printTable) read(r rune) float64 {
+	if t.face == nil {
+		return -1
+	}
+	gid, ok := t.face.NominalGlyph(r)
+	if !ok {
+		return -1
+	}
+	return float64(float64(t.face.HorizontalAdvance(gid)) * t.scale)
+}
+
+// advance returns the unrounded advance of r, false when the face has no
+// glyph for it or r shapes with its neighbours (simplePrintRune).
+func (t *printTable) advance(r rune) (float64, bool) {
+	if r >= 0 && r < printASCII {
+		a := t.ascii[r]
+		return a, a >= 0
+	}
+	if !simplePrintRune(r) {
+		return 0, false
+	}
+	if a, ok := t.more[r]; ok {
+		return a, a >= 0
+	}
+	if len(t.more) >= maxPrintRunes {
+		return 0, false
+	}
+	if t.more == nil {
+		t.more = map[rune]float64{}
+	}
+	a := t.read(r)
+	t.more[r] = a
+	return a, a >= 0
+}
+
+// width returns the printed width of s, each advance rounded to a
+// printer pixel, false when a character needs shaping.
+func (t *printTable) width(s string) (float64, bool) {
+	px := 0.0
+	for _, r := range s {
+		if r < 0x20 && r != '\t' {
+			// A control character draws nothing.
+			continue
+		}
+		a, ok := t.advance(r)
+		if !ok {
+			return 0, false
+		}
+		px += math.Round(a / excelPixel)
+	}
+	return float64(px * excelPixel), true
+}
+
+// simplePrintRune reports a rune past ASCII that a face sets alone, with
+// its own advance: Latin, Greek and Cyrillic letters and the general
+// punctuation, currency and letter-like symbols a number format writes.
+// Other scripts may join or reorder and are shaped.
+func simplePrintRune(r rune) bool {
+	return r < 0x0300 || (r >= 0x0370 && r < 0x0483) || (r >= 0x2000 && r < 0x2190)
 }
 
 // runsWidth returns the widest line of the runs.

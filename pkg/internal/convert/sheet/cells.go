@@ -223,6 +223,9 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 			v.Number = roundPlaces(v.Number, b.doc.GeneralDecimals)
 		}
 		measure := func(s string) float64 { return b.m.width(d.font, s) }
+		if b.doc.ExcelRules {
+			measure = func(s string) float64 { return b.m.printedWidth(d.font, s) }
+		}
 		if d.value && !st.Align.Shrink {
 			d.res = f.Fit(v, avail, measure)
 		} else {
