@@ -344,6 +344,37 @@ func TestHeaders_WrappingDrawingArea(t *testing.T) {
 	}
 }
 
+// TestHeaders_TextFrame places a header's text frame positioned from the
+// margins at its offsets out of the header's flow, an area the body's text
+// keeps clear of, its paragraphs turned by their text direction (see
+// bandFrame).
+func TestHeaders_TextFrame(t *testing.T) {
+	t.Parallel()
+	frame := `<w:p><w:pPr><w:framePr w:w="851" w:h="1701" w:hRule="exact" w:wrap="around" w:hAnchor="margin" w:x="7939" w:y="3403"/><w:textDirection w:val="btLr"/></w:pPr><w:r><w:t>Frame</w:t></w:r></w:p>`
+	header := map[string]string{"word/header1.xml": `<w:hdr ` + nsDecl + `>` + frame + `<w:p><w:r><w:t>Title</w:t></w:r></w:p></w:hdr>`}
+	body := `<w:p><w:r><w:t>x</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:bottom="1440" w:left="1440" w:right="1440" w:header="720" w:footer="720"/></w:sectPr>`
+	b := build(t, body, header)
+	pg := b.d.newPages(b.secs)
+	box := pg.box(layout.PageInfo{Name: b.secs[0].name})
+	if box.Margin[css.Top] != 72 {
+		t.Errorf("top margin %v, want 72: the frame does not grow the header", box.Margin[css.Top])
+	}
+	want := layout.PageExclusion{X: 72 + 396.95, Y: 72 + 170.15, Width: 42.55, Height: 85.05, Wrap: css.FrameWrapBoth}
+	if box.Exclusions == nil || len(*box.Exclusions) != 1 {
+		t.Fatalf("exclusions %v, want one", box.Exclusions)
+	}
+	if got := (*box.Exclusions)[0]; math.Abs(got.X-want.X) > 0.01 || math.Abs(got.Y-want.Y) > 0.01 || math.Abs(got.Width-want.Width) > 0.01 || math.Abs(got.Height-want.Height) > 0.01 || got.Wrap != want.Wrap {
+		t.Errorf("exclusion %+v, want %+v", got, want)
+	}
+	n, _ := pg.content(b.secs[0], b.secs[0].headers["default"], &fieldValues{})
+	turned := find(n, func(k *layout.Node) bool {
+		return k.Style != nil && k.Style.Position == css.Absolute && k.Style.WritingMode == css.SidewaysLR
+	})
+	if len(turned) != 1 || textOf(turned[0]) != "Frame" {
+		t.Errorf("%d turned frames positioned out of the flow, want the one holding Frame", len(turned))
+	}
+}
+
 // TestHeadersFooters_DrawingPastThePage prints a footer's drawing placed
 // above its paragraph that reaches past the page's bottom edge, a colour
 // band, on the page, cut by its edge, not pushed off it.

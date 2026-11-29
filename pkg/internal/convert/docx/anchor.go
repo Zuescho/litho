@@ -871,7 +871,7 @@ func (d *document) frame(n *layout.Node, st *css.Style, pp paraProps) {
 //     Word prints a frame of hAnchor text, xAlign left and yAlign inline
 //     where its paragraph stands, the next paragraph below it.
 func (d *document) framePlaced(f *ooxml.Element) bool {
-	if f == nil || !d.pageAnchors() || d.inCell > 0 || hasAttr(f, "dropCap") && attrOr(f, "dropCap") != "none" {
+	if f == nil || !d.pageAnchors() && !d.bandFrame(f) || d.inCell > 0 || hasAttr(f, "dropCap") && attrOr(f, "dropCap") != "none" {
 		return false
 	}
 	switch attrOr(f, "wrap") {
@@ -890,6 +890,22 @@ func (d *document) framePlaced(f *ooxml.Element) bool {
 		}
 	}
 	return false
+}
+
+// bandFrame reports a text frame of properties f in a header or footer,
+// outside its tables and text boxes, that Word places from the page or
+// its margins (17.3.1.11 vAnchor page or margin, the default), out of
+// the part's flow ([document.placeFrame]).
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/fdo76979.docx: Word prints a header's
+//     frame of x 7939 from the margin and y 3403, 851 by 1701 twips of
+//     exact height, its text reading bottom to top (textDirection btLr),
+//     at 510 points across and 303 down, in the right margin, not in the
+//     header's flow.
+func (d *document) bandFrame(f *ooxml.Element) bool {
+	return d.inMargin && d.nested == 0 && d.inCell == 0 && attrOr(f, "vAnchor") != "text"
 }
 
 // sameFrame reports two frame properties that make one frame: the same
@@ -949,7 +965,7 @@ type frameGroup struct {
 //     the margins; one of yAlign bottom naming no vAnchor ends at the
 //     bottom margin; one of xAlign right naming no hAnchor ends at the
 //     right margin.
-func (d *document) placeFrame(f *ooxml.Element) *layout.Node {
+func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 	twips := func(name string) float64 {
 		v, _ := ooxml.Twips(attrOr(f, name))
 		return v
@@ -1001,6 +1017,27 @@ func (d *document) placeFrame(f *ooxml.Element) *layout.Node {
 		}
 	}
 	n := &layout.Node{Kind: layout.Element, Style: st}
+	if p.h > 0 {
+		// The paragraphs of a frame of an exact height turn as their
+		// text direction says, their lines running along that height. A
+		// frame whose height grows with its text keeps them level: its
+		// turned lines would have no length to break at.
+		d.warnTextDirection(dir)
+		setWritingMode(st, textDirection(dir))
+	} else if textDirection(dir) != "" {
+		d.warn(warn.ContentUnsupported, warn.Approximated, "the turned text of a text frame without an exact height is laid out level")
+	}
+	if d.bandFrame(f) {
+		// A frame of a header or footer sits at its offsets out of the
+		// part's flow, which it neither grows nor wraps, and the body's
+		// text keeps clear of it on the page as of a drawing of the part
+		// ([bandArea]).
+		st.Position = css.Absolute
+		st.FrameWrap = wordFrameWrap(p)
+		setWrapGap(st, p.dist)
+		d.marginAnchors = append(d.marginAnchors, pendingAnchor{n: n, st: st, p: p, page: true, area: true})
+		return n
+	}
 	d.placeWord(p, n)
 	if p.w == 0 {
 		switch p.alignH {

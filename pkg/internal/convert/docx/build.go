@@ -78,8 +78,10 @@ type paraInfo struct {
 	// which [document.finish] measures from above its space before.
 	fromPara []*layout.Node
 	// frame is the properties of the text frame of the body the paragraph
-	// belongs to, nil for none ([document.placeFrame]).
-	frame *ooxml.Element
+	// belongs to, nil for none ([document.placeFrame]), and textDir the
+	// paragraph's text direction (17.3.1.41).
+	frame   *ooxml.Element
+	textDir string
 }
 
 // blockNode is a block-level node with the paragraph data the post-pass
@@ -242,7 +244,7 @@ func (d *document) addBlock(out *[]blockNode, b blockNode) {
 			return
 		}
 	}
-	*out = append(*out, blockNode{node: d.placeFrame(b.info.frame), frame: &frameGroup{pr: b.info.frame, members: []blockNode{b}}})
+	*out = append(*out, blockNode{node: d.placeFrame(b.info.frame, b.info.textDir), frame: &frameGroup{pr: b.info.frame, members: []blockNode{b}}})
 }
 
 // addTable appends the table b, built from tbl, to out: a table whose
@@ -625,7 +627,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		info.before, info.after = spacingOf(pp)
 		info.autoBefore, info.autoAfter, info.list = boolOf(pp.beforeAuto), boolOf(pp.afterAuto), rp.num
 		if d.framePlaced(pp.framePr) {
-			info.frame = pp.framePr
+			info.frame, info.textDir = pp.framePr, pp.textDir
 		}
 		info.fromPara = holding(seg.nodes, fromPara)
 		if hardBreak {

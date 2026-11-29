@@ -550,6 +550,9 @@ type paraProps struct {
 	outline     *int
 	numID, ilvl *int
 	framePr     *ooxml.Element
+	// textDir is 17.3.1.41 textDirection, which a text frame's
+	// paragraphs turn by ([document.placeFrame]); "" for none.
+	textDir string
 	// mark holds the run properties of the paragraph mark (17.3.1.29),
 	// which also style a list label.
 	mark *runProps
@@ -633,6 +636,9 @@ func (p paraProps) merge(o *paraProps) paraProps {
 	}
 	if o.framePr != nil {
 		p.framePr = o.framePr
+	}
+	if o.textDir != "" {
+		p.textDir = o.textDir
 	}
 	if o.mark != nil {
 		m := runProps{}
@@ -751,6 +757,8 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			}
 		case "framePr":
 			p.framePr = c
+		case "textDirection":
+			p.textDir = attrOr(c, "val")
 		case "rPr":
 			p.mark = d.parseRunProps(c)
 		}
