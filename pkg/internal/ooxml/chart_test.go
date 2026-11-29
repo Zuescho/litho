@@ -975,3 +975,28 @@ func TestChartFromElement_PictureFill(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_EmptiedTitles leaves out a chart title whose rich
+// text runs hold no character, keeps such an axis title blank, and keeps
+// the placeholder of an axis title stating no text.
+func TestChartFromElement_EmptiedTitles(t *testing.T) {
+	empty := `<c:title><c:tx><c:rich><a:bodyPr/><a:p><a:r><a:t></a:t></a:r></a:p></c:rich></c:tx></c:title>`
+	vals := strings.Replace(axes, `<c:title><c:tx><c:rich><a:bodyPr rot="-5400000"/><a:p><a:r><a:rPr sz="1200" b="0"/><a:t>Amount</a:t></a:r></a:p></c:rich></c:tx></c:title>`, empty, 1)
+	cats := strings.Replace(vals, `<c:crossAx val="2"/>`, `<c:title/><c:crossAx val="2"/>`, 1)
+	c := readChart(t, chartXML("", empty+`<c:autoTitleDeleted val="0"/>`, `<c:barChart><c:barDir val="col"/>`+ser(0, "A", "", "1")+`<c:axId val="1"/><c:axId val="2"/></c:barChart>`+cats), false)
+	if c.Title != nil {
+		t.Errorf("chart title %+v, want none", c.Title)
+	}
+	if len(c.Axes) != 2 || c.Axes[1].Title == nil || !c.Axes[1].Title.Blank || c.Axes[1].Title.Text != "" || c.Axes[0].Title == nil || c.Axes[0].Title.Text != "Axis Title" || c.Axes[0].Title.Blank {
+		t.Errorf("axes %+v, want the value axis's title blank and the category axis's placeholder", c.Axes)
+	}
+}
+
+// TestChartFromElement_SeriesNameRef keeps the range a series takes its
+// name from.
+func TestChartFromElement_SeriesNameRef(t *testing.T) {
+	c := readChart(t, chartXML("", "", `<c:barChart><c:barDir val="col"/>`+ser(0, "A", "", "1")+`</c:barChart>`), false)
+	if s := c.Groups[0].Series[0]; s.NameRef != "Sheet1!$B$1" || s.Name != "A" {
+		t.Errorf("series name %q from %q", s.Name, s.NameRef)
+	}
+}

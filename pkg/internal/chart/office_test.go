@@ -858,3 +858,30 @@ func TestPowerPointDatesCrowded(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_BlankAxisTitleKeepsItsRoom holds a blank axis title to the
+// room of a titled axis's line, drawing no text in it.
+func TestRender_BlankAxisTitleKeepsItsRoom(t *testing.T) {
+	plot := func(title *Title) (typeset.Rect, []string) {
+		c := officeChart(1, 2)
+		c.Axes[0].Title = title
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		ps := paths(frags, blue)
+		if len(ps) != 1 {
+			t.Fatalf("%d plot area paths", len(ps))
+		}
+		return bounds(ps[0]), texts(frags)
+	}
+	st := TextStyle{Size: 10, Color: typeset.Black}
+	titled, _ := plot(&Title{Text: "X", Style: st})
+	blank, words := plot(&Title{Blank: true, Style: st})
+	bare, _ := plot(nil)
+	if math.Abs(blank.Height-titled.Height) > 1e-6 || math.Abs(blank.Height-bare.Height) < 1 {
+		t.Errorf("plot area %.2f high with a blank title, %.2f titled, %.2f untitled", blank.Height, titled.Height, bare.Height)
+	}
+	for _, w := range words {
+		if w == "X" {
+			t.Errorf("a blank title drew %q", w)
+		}
+	}
+}

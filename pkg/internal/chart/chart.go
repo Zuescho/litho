@@ -666,6 +666,9 @@ type Title struct {
 	// none: the placeholder "Chart Title" or "Axis Title", or the name of
 	// a chart's only series. Only [AltText] reads it.
 	Auto bool
+	// Blank marks an axis title whose text the author emptied: it keeps
+	// the room of one line of its style and draws nothing there.
+	Blank bool
 }
 
 // DataTable is the table of the series' values a chart draws under its

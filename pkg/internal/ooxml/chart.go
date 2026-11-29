@@ -959,6 +959,36 @@ func (p *chartReader) families(name string) []string {
 	return []string{name}
 }
 
+// emptyRich reports tx, a title's text, holding rich text whose runs hold
+// no character: a title the author emptied, which Office prints as
+// nothing, where a title stating no text shows its placeholder. An
+// emptied axis title keeps the room of its line; an emptied chart title
+// takes none.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/64450.xlsx's chart title and two axis titles
+//     are each one a:r of an empty a:t; Excel prints none of them, and
+//     ends its plot area 20 pt over the chart's bottom edge where litho's
+//     plot area without the category axis title's room ended 20 pt lower.
+func emptyRich(tx *Element) bool {
+	rich := tx.Child(NSChart, "rich")
+	if rich == nil || richText(tx) != "" {
+		return false
+	}
+	for _, para := range rich.Kids() {
+		if !para.Is(NSA, "p") {
+			continue
+		}
+		for _, r := range para.Kids() {
+			if r.Is(NSA, "r") || r.Is(NSA, "fld") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // richText returns the text of a c:tx holding c:rich (its paragraphs'
 // runs, a paragraph each line) or a string reference's cache.
 func richText(tx *Element) string {
@@ -1008,6 +1038,9 @@ func (p *chartReader) readTitle(ch *Element) {
 	t := ch.Child(NSChart, "title")
 	deleted := boolVal(ch, "autoTitleDeleted", !p.mso2007)
 	if t == nil && deleted {
+		return
+	}
+	if emptyRich(t.Child(NSChart, "tx")) {
 		return
 	}
 	text := richText(t.Child(NSChart, "tx"))
@@ -1217,6 +1250,10 @@ func (p *chartReader) axis(e *Element, kind chart.AxisKind) *chart.Axis {
 		// 21.1.2.1.1 bodyPr rot).
 		upright := own.hasRotation && own.rotation == 0
 		a.Title = &chart.Title{Text: text, Style: p.textStyle(own, 10, true, 1), Frame: p.frame(t.Child(NSChart, "spPr"), chart.Frame{}), Upright: upright, Auto: auto}
+		if emptyRich(t.Child(NSChart, "tx")) {
+			// An emptied axis title keeps its room (emptyRich).
+			a.Title.Text, a.Title.Auto, a.Title.Blank = "", false, true
+		}
 	}
 	p.displayUnits(e.Child(NSChart, "dispUnits"), a)
 	a.BetweenCategories = childVal(e, "crossBetween") != "midCat"

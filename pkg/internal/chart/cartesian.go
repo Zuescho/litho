@@ -1437,6 +1437,11 @@ func (rd *renderer) titleBlock(d *dim) *block {
 			maxW = rd.page.Height * officeSideTitleWrap
 		}
 	}
+	if d.ax.Title.Blank {
+		// A letter measures the one line the title keeps; nothing draws
+		// it (axisTitle).
+		return rd.measure("X", st, maxW)
+	}
 	return rd.measure(d.ax.Title.Text, st, maxW)
 }
 
@@ -1486,7 +1491,7 @@ func (rd *renderer) reserveTitles(avail typeset.Rect, dims ...*dim) typeset.Rect
 // labels, as LibreOffice's changePositionOfAxisTitle places it.
 func (rd *renderer) axisTitle(d *dim, ext typeset.Rect) {
 	b := rd.titleBlock(d)
-	if b == nil {
+	if b == nil || d.ax.Title.Blank {
 		return
 	}
 	w, h := b.rotated()
