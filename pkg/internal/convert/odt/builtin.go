@@ -16,16 +16,40 @@ type builtinStyle struct {
 // heading or a note without a style of its own takes (sw/source/core/
 // doc/DocumentStylePoolManager.cxx): "Heading" in Liberation Sans 14pt
 // with its spacing and keep-with-next, the headings of levels 1 to 3 in
-// bold at 18, 16 and 14pt, and the note styles at 10pt with a hanging
-// indent of 0.6 cm, and the title of a table of contents at 16pt bold.
+// bold at 18, 16 and 14pt with spacing of their own, and the note styles
+// at 10pt with a hanging indent of 0.6 cm, and the title of a table of
+// contents at 16pt bold. A built-in style whose parent the document
+// defines lies over that parent's properties.
+//
+// # Corpus evidence
+//
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 spaces
+//     headings of levels 1, 2 and 3 that no style of the document
+//     defines 12 and 6, 10 and 6, 7 and 6 points above and below, also
+//     when the document defines "Heading" with a 5 mm space below.
+//   - libreoffice/odt layout/ToC-in-linked-frame-on-first-page-style.fodt:
+//     its level 1 headings take the keep-with-next of the document's
+//     "Heading", 17 a page.
 var builtins = map[string]builtinStyle{
 	"Heading": {
 		para: [][2]string{{"fo:margin-top", "0.423cm"}, {"fo:margin-bottom", "0.212cm"}, {"fo:keep-with-next", "always"}},
 		text: [][2]string{{"style:font-name", "Liberation Sans"}, {"fo:font-family", "'Liberation Sans'"}, {"fo:font-size", "14pt"}},
 	},
-	"Heading_20_1":        {parent: "Heading", text: [][2]string{{"fo:font-size", "18pt"}, {"fo:font-weight", "bold"}}},
-	"Heading_20_2":        {parent: "Heading", text: [][2]string{{"fo:font-size", "16pt"}, {"fo:font-weight", "bold"}}},
-	"Heading_20_3":        {parent: "Heading", text: [][2]string{{"fo:font-size", "14pt"}, {"fo:font-weight", "bold"}}},
+	"Heading_20_1": {
+		parent: "Heading",
+		para:   [][2]string{{"fo:margin-top", "0.423cm"}, {"fo:margin-bottom", "0.212cm"}},
+		text:   [][2]string{{"fo:font-size", "18pt"}, {"fo:font-weight", "bold"}},
+	},
+	"Heading_20_2": {
+		parent: "Heading",
+		para:   [][2]string{{"fo:margin-top", "0.353cm"}, {"fo:margin-bottom", "0.212cm"}},
+		text:   [][2]string{{"fo:font-size", "16pt"}, {"fo:font-weight", "bold"}},
+	},
+	"Heading_20_3": {
+		parent: "Heading",
+		para:   [][2]string{{"fo:margin-top", "0.247cm"}, {"fo:margin-bottom", "0.212cm"}},
+		text:   [][2]string{{"fo:font-size", "14pt"}, {"fo:font-weight", "bold"}},
+	},
 	"Contents_20_Heading": {parent: "Heading", text: [][2]string{{"fo:font-size", "16pt"}, {"fo:font-weight", "bold"}}},
 	"Footnote": {
 		para: [][2]string{{"fo:margin-left", "0.5985cm"}, {"fo:text-indent", "-0.5985cm"}},
@@ -49,18 +73,23 @@ func (b *builder) builtinLayers(name, kind string) []odf.Props {
 		return nil
 	}
 	var chain []builtinStyle
+	var out []odf.Props
 	for range maxBuiltinChain {
 		bs, ok := builtins[name]
 		if !ok {
 			break
 		}
 		chain = append([]builtinStyle{bs}, chain...)
-		if bs.parent == "" || b.styles.Style(b.scope, odf.FamilyParagraph, bs.parent) != nil {
+		if bs.parent != "" && b.styles.Style(b.scope, odf.FamilyParagraph, bs.parent) != nil {
+			// The document's own parent lies under the built-in style.
+			out = b.styles.Layers(b.scope, odf.FamilyParagraph, bs.parent, kind)
+			break
+		}
+		if bs.parent == "" {
 			break
 		}
 		name = bs.parent
 	}
-	var out []odf.Props
 	for _, bs := range chain {
 		attrs := bs.text
 		if kind == odf.ParagraphProps {
