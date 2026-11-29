@@ -33,8 +33,8 @@ func TestTables(t *testing.T) {
 		t.Fatalf("%d tables", len(tables))
 	}
 	tbl := tables[0]
-	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableFixed ||
-		st.Width != css.Pts(300) || st.Margin[css.Left] != css.Pts(7.2) {
+	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableAuto ||
+		st.Width != (css.Dimension{Kind: css.Auto}) || st.Margin[css.Left] != css.Pts(7.2) {
 		t.Errorf("table style display %v collapse %v layout %v width %v margin %v", st.Display, st.BorderCollapse, st.TableLayout, st.Width, st.Margin[css.Left])
 	}
 	cols := find(tbl, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.TableColumn })
@@ -832,7 +832,8 @@ func TestTables_FloatingInACell(t *testing.T) {
 // TestTables_SizedByContent locks that a table none of whose cells
 // states a width, absent or auto, takes its columns' widths from its content, its grid
 // unread, as wide as its content or as its tblW in points; a cell width
-// or a fixed layout keeps the grid.
+// makes the grid its columns' preferred widths, and a fixed layout keeps
+// it.
 func TestTables_SizedByContent(t *testing.T) {
 	t.Parallel()
 	table := func(tblPr, tcPr string) string {
@@ -848,8 +849,8 @@ func TestTables_SizedByContent(t *testing.T) {
 		{"no widths", ``, ``, css.TableAuto, css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}},
 		{"a table width", `<w:tblW w:w="7200" w:type="dxa"/>`, ``, css.TableAuto, css.Pts(360), css.Dimension{Kind: css.Auto}},
 		{"an auto cell width", ``, `<w:tcW w:w="0" w:type="auto"/>`, css.TableAuto, css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}},
-		{"a cell width", ``, `<w:tcW w:w="2400" w:type="dxa"/>`, css.TableFixed, css.Pts(240), css.Pts(120)},
-		{"a nil cell width", ``, `<w:tcW w:w="0" w:type="nil"/>`, css.TableFixed, css.Pts(240), css.Pts(120)},
+		{"a cell width", ``, `<w:tcW w:w="2400" w:type="dxa"/>`, css.TableAuto, css.Dimension{Kind: css.Auto}, css.Pts(120)},
+		{"a nil cell width", ``, `<w:tcW w:w="0" w:type="nil"/>`, css.TableAuto, css.Dimension{Kind: css.Auto}, css.Pts(120)},
 		{"a fixed layout", `<w:tblLayout w:type="fixed"/>`, ``, css.TableFixed, css.Pts(240), css.Pts(120)},
 	} {
 		b := build(t, table(tc.tblPr, tc.tcPr), nil)
@@ -946,5 +947,58 @@ func TestTables_DeletedCellEnd(t *testing.T) {
 	}
 	if got := after(tds[1]); got != css.Pts(0) {
 		t.Errorf("kept cell end: space after %v, want 0", got)
+	}
+}
+
+// TestTables_AutofitFitsText lays an autofit table of no preferred width
+// out on its grid as preferred widths: a grid wider than the text shrinks
+// to the margins widened by the cell margins, a column grows to its
+// longest word, and a table of a stated width or a fixed layout keeps its
+// grid (17.4.53 tblLayout, 17.4.63 tblW).
+func TestTables_AutofitFitsText(t *testing.T) {
+	t.Parallel()
+	cell := func(w int, s string) string {
+		return `<w:tc><w:tcPr><w:tcW w:w="` + strconv.Itoa(w) + `" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>` + s + `</w:t></w:r></w:p></w:tc>`
+	}
+	table := func(tblPr string, w int, texts ...string) string {
+		grid, row := "", ""
+		for _, s := range texts {
+			grid += `<w:gridCol w:w="` + strconv.Itoa(w) + `"/>`
+			row += cell(w, s)
+		}
+		return `<w:tbl><w:tblPr>` + tblPr + `</w:tblPr><w:tblGrid>` + grid + `</w:tblGrid><w:tr>` + row + `</w:tr></w:tbl><w:p/>`
+	}
+	body := table(``, 1800, "A", "B", "C", "D", "E", "F", "G") +
+		table(`<w:tblW w:w="12600" w:type="dxa"/>`, 1800, "H", "I", "J", "K", "L", "M", "N") +
+		table(`<w:tblLayout w:type="fixed"/>`, 1800, "O", "P", "Q", "R", "S", "T", "U") +
+		table(``, 300, "Wwwwwwwwwwww", "Z") +
+		`<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:bottom="1440" w:right="1440"/></w:sectPr>`
+	styles := stylesPart(`<w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>`)
+	doc := convertBytes(t, docx(t, body, map[string]string{"word/styles.xml": styles}), office.Options{})
+	at := map[string][]glyphPlace{}
+	for _, g := range glyphPlaces(placedTexts(doc.Pages[0].Content, 0)) {
+		at[g.text] = append(at[g.text], g)
+	}
+	x := func(s string) float64 {
+		if len(at[s]) == 0 {
+			t.Fatalf("no glyph %q", s)
+		}
+		return at[s][0].x
+	}
+	// Glyphs are placed from the left margin: the text is 468 points
+	// wide, the shrunk table 478.8, seven columns of 68.4.
+	if step := (x("G") - x("A")) / 6; math.Abs(step-68.4) > 0.5 {
+		t.Errorf("autofit columns %.2f apart, want 68.4", step)
+	}
+	for _, s := range [][2]string{{"H", "N"}, {"O", "U"}} {
+		if step := (x(s[1]) - x(s[0])) / 6; math.Abs(step-90) > 0.01 {
+			t.Errorf("columns %s to %s %.2f apart, want their grid's 90", s[0], s[1], step)
+		}
+	}
+	// The 15-point column grows to its word: the next cell's text starts
+	// past the word's last letter.
+	ws := at["w"]
+	if x("Z") <= ws[len(ws)-1].x {
+		t.Errorf("next cell at %.2f, the word's last letter at %.2f", x("Z"), ws[len(ws)-1].x)
 	}
 }

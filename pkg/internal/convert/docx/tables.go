@@ -638,6 +638,11 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.Width = css.Dimension{Kind: css.Percent, Value: tp.width.v}
 	}
 	sized := contentSized(&tp, cells)
+	fitted := !sized && fitsText(&tp)
+	if fitted {
+		tableSt.TableLayout = css.TableAuto
+		tableSt.Width = css.Dimension{Kind: css.Auto}
+	}
 	if sized {
 		tableSt.TableLayout = css.TableAuto
 		tableSt.Width = css.Dimension{Kind: css.Auto}
@@ -682,6 +687,12 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		// table's edge at its indent from the cell's text whatever the
 		// mode (see [tableIndent]).
 		indent -= outdent
+		if fitted {
+			// The room such a table fits extends past the right margin by
+			// the last cell's right margin, as the text of the first cell
+			// starts at the left one.
+			tableSt.Margin[css.Right] = css.Pts(-cellMar["right"])
+		}
 	}
 	tableSt.Margin[css.Left] = css.Pts(indent)
 	// Only the table's own alignment (17.4.28) places it: Word prints a
@@ -1005,6 +1016,28 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 		}
 	}
 	return true
+}
+
+// fitsText reports whether the table of properties tp, which states its
+// columns' widths, is laid out as Word fits an autofit table (17.4.53
+// tblLayout autofit) of no preferred width (17.4.63 tblW absent, auto or
+// 0): its grid's widths are the columns' preferred widths, a column
+// grows to hold its longest word, and a grid wider than the room shrinks
+// to it, as CSS's automatic table layout does a table of auto width and
+// columns of stated widths (CSS 2.1, 17.5.2.2).
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints seven autofit columns of 1800 twips, 630
+//     points, 68.5 points each between margins 468 points apart, the
+//     table from the left margin less its cell margin to the right one
+//     plus its cell margin; with a tblW of 12600, or a fixed layout, at
+//     90 points each, past the right margin.
+//   - probe, docx: Word prints two autofit columns of 300 twips holding
+//     "Unbreakable" and "words here" 68.2 and 38 points wide, the long
+//     word on one line, "words" and "here" on two.
+func fitsText(tp *tableProps) bool {
+	return !boolOf(tp.layoutFixed) && (tp.width == nil || tp.width.kind == "auto" || tp.width.v <= 0)
 }
 
 // cellsShading returns the shading that fills the cells of the table of
