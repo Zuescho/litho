@@ -140,6 +140,36 @@ func readBytes(t testing.TB, data []byte) (*sheet.Document, []typeset.Warning) {
 	return doc, warnings
 }
 
+// printedTexts converts a workbook with the test fonts and returns the
+// text of each text fragment of its pages, in painting order.
+func printedTexts(t testing.TB, data []byte) []string {
+	t.Helper()
+	out, err := Convert(context.Background(), bytes.NewReader(data), testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	var texts []string
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Text:
+				var b strings.Builder
+				for _, g := range v.Glyphs {
+					b.WriteString(g.Text)
+				}
+				texts = append(texts, b.String())
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	for _, pg := range out.Pages {
+		walk(pg.Content)
+	}
+	return texts
+}
+
 // cellAt returns the cell at row and col of sh, false when absent.
 func cellAt(sh *sheet.Sheet, row, col int) (sheet.Cell, bool) {
 	for _, r := range sh.Rows {

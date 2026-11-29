@@ -120,6 +120,23 @@ func (w *sheetReader) arrayMember(row, col int) bool {
 // cells past it show their cached results.
 const maxCachedFormulas = 1_000_000
 
+// hidesZeros reports a sheet view that leaves the cells holding the
+// number zero blank (ECMA-376 Part 1, 18.3.1.87 sheetView showZeros,
+// true by default: "when false, cells with zero value appear blank").
+// Excel prints the sheet as its view shows it. The value is the cell's:
+// a formula whose result is zero is blank whatever its number format
+// shows for zero, and a chart drawn from the cells keeps the zero, since
+// it reads the values and not the cells' text.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: panes_and_views, sheet 3, showZeros="0", prints the 39
+//     zeros of column D blank.
+func hidesZeros(v *ooxml.Element) bool {
+	s, ok := v.Attr("showZeros")
+	return ok && !ooxml.OnOff(s, true)
+}
+
 // read reads the worksheet root.
 func (w *sheetReader) read(root *ooxml.Element) error {
 	r, sh := w.r, w.sh
@@ -130,6 +147,7 @@ func (w *sheetReader) read(root *ooxml.Element) error {
 	}
 	if v := root.Child(nsMain, "sheetViews").Child(nsMain, "sheetView"); v != nil {
 		sh.RightToLeft = boolAttr(v, "rightToLeft")
+		sh.HideZeros = hidesZeros(v)
 	}
 	if f := root.Child(nsMain, "sheetFormatPr"); f != nil {
 		w.formatPr(f)

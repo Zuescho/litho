@@ -85,8 +85,8 @@ type Sheet struct {
 	RightToLeft bool
 	// HideZeros leaves a cell whose value is the number zero blank when
 	// the sheet is printed, as the reader finds the file asks for (ODF
-	// style:print on the page layout without zero-values; a workbook's
-	// showZeros view setting when LibreOffice honours it in print).
+	// style:print on the page layout without zero-values; ECMA-376 Part 1,
+	// 18.3.1.87 sheetView showZeros false).
 	HideZeros bool
 	// DefaultColumnWidth is the width of a column no Column covers, and
 	// DefaultRowHeight the height of a row no Row lists or whose Height is

@@ -133,14 +133,43 @@ func TestRead_CellValues(t *testing.T) {
 	if c, ok := cellAt(sh, 0, 2); !ok || c.Formula != "SUM(A1)" {
 		t.Errorf("column 2 = %+v (%v), want the formula", c, ok)
 	}
-	if !sh.RightToLeft || sh.HideZeros {
-		t.Errorf("right to left %v, hide zeros %v: want right to left, zeros printed", sh.RightToLeft, sh.HideZeros)
+	if !sh.RightToLeft || !sh.HideZeros {
+		t.Errorf("right to left %v, hide zeros %v: want right to left, zeros blank", sh.RightToLeft, sh.HideZeros)
 	}
 	if len(sh.Merges) != 1 || sh.Merges[0] != (sheet.Range{FirstRow: 2, FirstColumn: 0, LastRow: 3, LastColumn: 2}) {
 		t.Errorf("merges %+v", sh.Merges)
 	}
 	if len(sh.Conditional) != 1 || len(sh.Conditional[0].Rules) != 1 {
 		t.Errorf("conditional formats %+v", sh.Conditional)
+	}
+}
+
+// TestConvert_ShowZerosOff prints the cells holding zero blank under a
+// view of showZeros 0: a constant, a formula's cached result and a zero
+// whose format shows text for zero; the text "0" and other numbers
+// print, and a view that does not say so prints every zero.
+func TestConvert_ShowZerosOff(t *testing.T) {
+	t.Parallel()
+	styles := `<numFmts count="1"><numFmt numFmtId="164" formatCode="0;-0;&quot;none&quot;"/></numFmts>` +
+		`<fonts><font><sz val="11"/><name val="Test Sans"/></font></fonts>` +
+		`<fills><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>` +
+		`<borders><border><left/><right/><top/><bottom/><diagonal/></border></borders>` +
+		`<cellStyleXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>` +
+		`<cellXfs><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs>`
+	cells := `<sheetData><row r="1"><c r="A1"><v>0</v></c><c r="B1"><f>A1*2</f><v>0</v></c>` +
+		`<c r="C1" s="1"><v>0</v></c><c r="D1" t="inlineStr"><is><t>0</t></is></c><c r="E1"><v>7</v></c><c r="F1" s="1"><v>-3</v></c></row></sheetData>`
+	for _, tc := range []struct {
+		view string
+		want []string
+	}{
+		{`<sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews>`, []string{"0", "7", "-3"}},
+		{`<sheetViews><sheetView showZeros="false" workbookViewId="0"/></sheetViews>`, []string{"0", "7", "-3"}},
+		{`<sheetViews><sheetView workbookViewId="0"/></sheetViews>`, []string{"0", "0", "none", "0", "7", "-3"}},
+	} {
+		got := printedTexts(t, zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: tc.view + cells}}, styles, "", "", nil)))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: prints %q, want %q", tc.view, got, tc.want)
+		}
 	}
 }
 
