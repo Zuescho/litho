@@ -157,3 +157,92 @@ func TestRuby(t *testing.T) {
 		}
 	}
 }
+
+// TestRuby_ProportionalSpacing checks that a ruby annotation grows its
+// line in a paragraph of proportional spacing as Writer spaces it: the
+// line moves down by the annotation and the spacing adds its share of
+// the annotation below the line, so that the paragraph after it moves
+// down by twice the annotation at 200%; a second annotated line of the
+// paragraph takes the room the first line's spacing leaves.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a one-line
+//     paragraph at 200% after a 2 point margin prints its 6 point
+//     annotation 2 points under the line before, its 12 point base 8.69
+//     points lower, and the next paragraph 2 × (17.38 + 8.69) points
+//     below the base's top.
+func TestRuby_ProportionalSpacing(t *testing.T) {
+	// DejaVu Sans has no line gap: the lines are their glyphs' ascent
+	// and descent alone.
+	auto := `<style:style style:name="B" style:family="paragraph"><style:paragraph-properties fo:line-height="200%"/>` +
+		`<style:text-properties style:font-name="DejaVu Sans"/></style:style>`
+	base := func(ruby, next string) (float64, float64) {
+		body := `<text:p>a</text:p><text:p text:style-name="B">b` + ruby + `c</text:p><text:p>` + next + `</text:p>`
+		var b, n float64
+		for _, r := range runs(convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0]) {
+			switch {
+			case strings.HasPrefix(r.text, "b"):
+				b = r.y
+			case r.text == next:
+				n = r.y
+			}
+		}
+		return b, n
+	}
+	plainC, plainD := base("xx", "d")
+	rubyC, rubyD := base(`<text:ruby><text:ruby-base>xx</text:ruby-base><text:ruby-text>yyyy</text:ruby-text></text:ruby>`, "d")
+	grow := rubyC - plainC
+	if grow < 5 {
+		t.Fatalf("the annotated line moved %.2f points down, want its annotation's line", grow)
+	}
+	if got := rubyD - plainD; !near(got, 2*grow, 0.05) {
+		t.Errorf("the next paragraph moved %.2f points down, want twice the annotation, %.2f", got, 2*grow)
+	}
+}
+
+// TestRuby_TaggedAndVertical checks that a ruby is tagged Ruby, its base
+// RB and its annotation RT (ISO 32005, Table 5), that an annotation wider
+// than its base widens it, the text after the ruby moving by the
+// difference, and that on a tb-rl page the annotation stands on the right
+// of its base, the line's other characters centred on the line it grows.
+//
+// # Corpus evidence
+//
+//   - litho/odt: ja-ruby prints, through gotenberg/gotenberg:9.10.3,
+//     "平等" 3 points after the text before it under "びょうどう", 6
+//     points wider, and "で" where the annotation ends.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, "人間" under
+//     "にんげん" on a tb-rl page has its annotation on its right, the kana
+//     of its line 4.35 points right of the base.
+func TestRuby_TaggedAndVertical(t *testing.T) {
+	body := `<text:p>a<text:ruby><text:ruby-base>x</text:ruby-base><text:ruby-text>yyyyyy</text:ruby-text></text:ruby>b</text:p>`
+	out := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+	if r := roles(out.Structure); !strings.Contains(r, "Ruby,RB") || !strings.Contains(r, "RT") {
+		t.Errorf("roles %s, want a Ruby holding RB and RT", r)
+	}
+	pos := map[string]run{}
+	for _, r := range runs(out.Pages[0]) {
+		pos[r.text] = r
+	}
+	// "yyyyyy" at 6 points and "x" at 12 are 18 and 6 points wide in
+	// Liberation Serif: the base sits in the middle of an 18 point column.
+	if a, x, b := pos["a"], pos["x"], pos["b"]; !near(x.x-a.x, 5.33+6, 0.1) || !near(b.x-x.x, 6+6, 0.1) {
+		t.Errorf("a at %.2f, x at %.2f, b at %.2f: want x 6 points into the 18 point column after a", a.x, x.x, b.x)
+	}
+	pl := `<style:page-layout style:name="pv"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" ` +
+		`fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm" style:writing-mode="tb-rl"/></style:page-layout>`
+	v := doc{autoStyles: pl, masters: `<style:master-page style:name="Standard" style:page-layout-name="pv"/>`,
+		body: `<text:p>§<text:ruby><text:ruby-base>×</text:ruby-base><text:ruby-text>yy</text:ruby-text></text:ruby>±</text:p>`}
+	gs := pageGlyphs(convertDoc(t, v.pack(t), office.Options{}).Pages[0])
+	at := map[string]pageGlyph{}
+	for _, g := range gs {
+		at[g.text] = g
+	}
+	if at["y"].x <= at["×"].x+6 {
+		t.Errorf("annotation at x %.2f, base at %.2f: want it on the base's right", at["y"].x, at["×"].x)
+	}
+	if at["§"].x <= at["×"].x+1 {
+		t.Errorf("§ at x %.2f, base at %.2f: want the line's text centred right of the base", at["§"].x, at["×"].x)
+	}
+}

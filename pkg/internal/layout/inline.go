@@ -1124,8 +1124,12 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 				lineIndent = indent
 			}
 			if first {
-				// The top padding is room behind a top border too.
+				// The top padding is room behind a top border too. Writer
+				// gives an annotation no room above its paragraph.
 				room = top - y + b.pd[css.Top]
+				if b.st.WriterLines {
+					room = 0
+				}
 			}
 			fitTop := top
 			top, end, left, right, l := s.fitRubyLine(lp, lw, pos, lineIndent, top, lineStrut, room, under)

@@ -135,8 +135,16 @@ func (s *inlineState) writerVertical() bool {
 //     sideways run (a - d) / 2 off it, a and d the run's ascent, line gap
 //     included, and descent, within 0.07 points; a line of Latin alone
 //     sits on its ascent as a horizontal line turned.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, the kana of a
+//     tb-rl line holding a ruby are centred on the line its annotation
+//     grows, 4.35 points right of the ruby's base, centred on its own.
 func (s *inlineState) writerCentre(l *lineBox) {
 	above, below, _ := s.naturalExtent(l)
+	// The annotations of the line's rubies count in it: its runs are
+	// centred on the line they grow, their bases on their own lines.
+	over, under, _ := writerAnnotations(l)
+	above += over
+	below += under
 	mid := float64((above - below) / 2)
 	for _, it := range l.items {
 		if it.text == nil || it.atomic != nil {
@@ -165,7 +173,7 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	m := s.e.faceMetrics(st, s.root.lang)
 	above, below = m.Ascent+max(m.LineGap, 0), m.Descent
 	textAbove, textBelow := above, below
-	runs, atomics := lineContent(l)
+	runs, atomics := lineContent(l, st.WriterLines)
 	switch {
 	case st.WordRules > 0:
 		if runs || atomics && st.WordRules < wordPictureStrut {
@@ -199,6 +207,13 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			textBelow = max(textBelow, down+shift)
 		case it.atomic == nil:
 			continue
+		case st.WriterLines && it.atomic.ruby != nil:
+			// A ruby column counts its base's line, which is text: the
+			// room of its annotations is added over and under the line
+			// once it is spaced ([inlineState.writerRubyRoom]).
+			up, down = it.atomic.ruby.baseAbove, it.atomic.ruby.baseBelow
+			textAbove = max(textAbove, up-shift)
+			textBelow = max(textBelow, down+shift)
 		}
 		above = max(above, up-shift)
 		below = max(below, down+shift)
@@ -371,7 +386,7 @@ func writerStrut(runs, atomics bool) (strut, textStrut bool) {
 //     picture of each paper document sits 3 points higher than the
 //     descent would put it, which keeps the last line on the first page.
 func (s *inlineState) picturesDescent(l *lineBox, below float64) float64 {
-	runs, atomics := lineContent(l)
+	runs, atomics := lineContent(l, false)
 	if runs || !atomics {
 		return below
 	}
@@ -404,7 +419,7 @@ const wordPictureStrut = 15
 // down by the descent of the container's font, so their bottoms sit at
 // it, as Word places the pictures of such a line from mode 15.
 func (s *inlineState) dropPictures(l *lineBox) {
-	runs, atomics := lineContent(l)
+	runs, atomics := lineContent(l, false)
 	if runs || !atomics {
 		return
 	}
@@ -416,10 +431,14 @@ func (s *inlineState) dropPictures(l *lineBox) {
 	}
 }
 
-// lineContent reports whether l holds a glyph run and an atomic inline.
-func lineContent(l *lineBox) (runs, atomics bool) {
+// lineContent reports whether l holds a glyph run and an atomic inline;
+// under writer, Writer's rules, a ruby column is text, not an atomic
+// inline.
+func lineContent(l *lineBox, writer bool) (runs, atomics bool) {
 	for _, it := range l.items {
 		switch {
+		case writer && it.atomic != nil && it.atomic.ruby != nil:
+			runs = true
 		case it.atomic != nil:
 			atomics = true
 		case it.text != nil && len(it.text.Glyphs) > 0:

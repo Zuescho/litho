@@ -206,7 +206,14 @@ func firstRune(nodes []*Node) rune {
 // a ruby out: its annotation's em box sits on the em box of the base's
 // first available font, split as the font's typographic ascender and
 // descender split it, and counts in the line's height for that em box
-// alone.
+// alone. A ruby of [css.Office.WriterLines] sets the annotation's line box
+// on the base's, as Writer does.
+//
+// # Corpus evidence
+//
+//   - litho/odt: ja-ruby prints, through gotenberg/gotenberg:9.10.3, the
+//     6 point annotations' descent on the 12 point bases' ascent, 15.65
+//     points above their baseline in Noto Sans CJK JP.
 func (e *engine) layoutRuby(a *box, lcb cblock) {
 	a.laidOut = true
 	resolveEdges(a, lcb.w)
@@ -265,14 +272,22 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 		// The ruby's ruby-position places its annotations, whatever an
 		// annotation sets, as Chromium reads it (CSS Ruby 1, 4.1 lets
 		// it apply to the annotation).
+		over, under := am.EmAscent, am.EmDescent
+		if r.container.st.WriterLines {
+			// Writer sets the annotation's line on the base's line: its
+			// line box against the base's, ascent and descent.
+			emTop, emBottom = top, bottom
+			al := ann.lines[0]
+			over, under = abl-al.y, al.y+al.h-abl
+		}
 		if r.container.st.RubyPosition == css.RubyUnder {
-			want := max(emBottom, inBottom) + am.EmAscent
+			want := max(emBottom, inBottom) + over
 			ann.shift(0, want-abl)
-			underBottom = want + am.EmDescent
+			underBottom = want + under
 		} else {
-			want := min(emTop, inTop) - am.EmDescent
+			want := min(emTop, inTop) - under
 			ann.shift(0, want-abl)
-			overTop = want - am.EmAscent
+			overTop = want - over
 		}
 	}
 	r.over, r.under = !math.IsInf(overTop, 1), !math.IsInf(underBottom, -1)
@@ -562,7 +577,8 @@ func (p *painter) annotations(l *lineBox, page int) {
 // a ruby takes its line's half-leading, then the room above the next
 // line's content and annotations, and the next line moves down by the
 // rest; a border takes nothing. litho counts the room within one block:
-// the last line of the block before it gives none.
+// the last line of the block before it gives none. A line of
+// [css.Office.WriterLines] grows as [inlineState.writerRubyRoom] says.
 //
 // # Corpus evidence
 //
@@ -579,6 +595,9 @@ func (p *painter) annotations(l *lineBox, page int) {
 //     block of 24px lines under a 10px annotation by 8px less its top
 //     padding, with a top border of 2px as without one.
 func (s *inlineState) rubyRoom(l *lineBox, room, under float64) float64 {
+	if s.root.st.WriterLines && !s.root.rubyLine {
+		return s.writerRubyRoom(l, room)
+	}
 	grow := s.rubyGrowth(l, room, under)
 	if grow <= eps {
 		return 0
@@ -596,12 +615,77 @@ func (s *inlineState) rubyRoom(l *lineBox, room, under float64) float64 {
 	return grow
 }
 
+// writerRubyRoom grows the line l of Writer's rules for its ruby
+// annotations, and returns by how much it grows above: the annotations
+// over it take the room a proportional spacing leaves under the line
+// before it in the paragraph, room, and the line grows by the rest; the
+// annotations under it grow it; and a proportional spacing adds its share
+// of that growth below the line, which is room for the next line's
+// annotations ([css.LineRuleMultiple]).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a one-line
+//     paragraph at 200% whose 12 point line holds a 6 point annotation
+//     takes 17.38 + 8.69 points and twice as much again below it; a
+//     heading's margin above it gives the annotation no room.
+//   - litho/odt: ja-ruby sets the second line of a paragraph at 200%,
+//     whose annotation takes the room the first line's spacing leaves,
+//     43.5 points below the first, and the line after it 34.8 points
+//     below; a line of a 20 point base under its annotation, or over
+//     one, adds 37.65 points below.
+func (s *inlineState) writerRubyRoom(l *lineBox, room float64) float64 {
+	over, below, under := writerAnnotations(l)
+	l.annOver, l.annUnder = 0, 0
+	grow := max(over-max(room, 0), 0)
+	extra := 0.0
+	if st := s.root.st; st.LineRule == css.LineRuleMultiple && st.LineHeight.Kind == css.Number && st.LineHeight.Value > 1 {
+		extra = float64((clamp(st.LineHeight.Value) - 1) * (grow + under))
+	}
+	l.h += grow + below + extra
+	l.slack += extra
+	l.endRoom = l.slack
+	if grow <= eps {
+		return 0
+	}
+	l.baseline += grow
+	for _, it := range l.items {
+		it.baseline += grow
+	}
+	for _, f := range l.frags {
+		f.top += grow
+		f.bottom += grow
+		f.base += grow
+	}
+	return grow
+}
+
+// writerAnnotations returns how far the ruby annotations of the line l
+// of Writer's rules reach above its top and below its content, the room
+// a proportional spacing adds left out, measured against the line
+// Writer's spacing made of the bases' lines ([inlineState.officeLine]),
+// not against the line the CSS rules made first; and how far the
+// annotations under the bases reach below them.
+func writerAnnotations(l *lineBox) (over, below, under float64) {
+	for _, it := range l.items {
+		if a := it.atomic; a != nil && a.ruby != nil {
+			over = max(over, it.ascent-it.baseline)
+			below = max(below, it.baseline+it.descent-(l.h-l.slack))
+			under = max(under, it.descent-a.ruby.baseBelow)
+		}
+	}
+	return over, below, under
+}
+
 // rubyGrowth returns how much rubyRoom grows the line l, given room and
 // under.
 func (s *inlineState) rubyGrowth(l *lineBox, room, under float64) float64 {
 	if s.root.rubyLine {
 		// A ruby nested in a base: the column holding it makes the room.
 		return 0
+	}
+	if s.root.st.WriterLines {
+		return max(l.annOver-max(room, 0), 0)
 	}
 	return max(l.annOver-max(room, 0), 0) + max(under-l.startRoom, 0)
 }
