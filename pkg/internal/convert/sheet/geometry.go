@@ -38,6 +38,11 @@ func (g *grid) rowY(r int) float64 {
 //   - litho/xlsx: rtl_sheet prints column A of both its sheets at the
 //     right margin, columns B and C to its left, within a point of where
 //     litho puts them; the header's centre stays centred.
+//   - probe, xlsx: x22-rtl-sheet-print, printed by Excel: the bands of
+//     columns from the right, the row headings right of every page, a
+//     rectangle anchored in B3 to C6 and one 10 pixels into E10 mirrored
+//     with their columns, the left and right sections of the header and
+//     footer where a left-to-right sheet prints them.
 //   - litho/ods: rtl-sheet prints its four columns from the right margin,
 //     column A rightmost, numbers right-aligned in their cells, and
 //     "סעיף א." with its period at the left.
