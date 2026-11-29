@@ -889,6 +889,13 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 		if g.Kind == Bubble {
 			for k, p := range pts {
 				v, ok := sizes.number(idx[k])
+				fill := rd.fillOf(g, s, idx[k])
+				if ok && v < 0 && g.NegativeBubbles {
+					v = -v
+					if s.Invert != nil {
+						fill = s.Invert
+					}
+				}
 				if !ok || v <= 0 || maxSize <= 0 {
 					continue
 				}
@@ -897,7 +904,7 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 					r = rmax * v / maxSize
 				}
 				radii[k] = r
-				rd.paint(ellipse(p.X, p.Y, r, r), rd.fillOf(g, s, idx[k]), rd.borderOf(g, s, idx[k]))
+				rd.paint(ellipse(p.X, p.Y, r, r), fill, rd.borderOf(g, s, idx[k]))
 			}
 		} else {
 			if st := rd.borderOf(g, s, -1).compose(); st != nil {

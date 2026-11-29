@@ -88,6 +88,7 @@ func (p *chartReader) group(e *Element) *chart.Group {
 	if k := e.Child(NSChart, "sizeRepresents"); k != nil && attrOr(k, "val") == "w" {
 		g.BubbleWidth = true
 	}
+	g.NegativeBubbles = g.Kind == chart.Bubble && boolVal(e, "showNegBubbles", false)
 	var ids []string
 	for _, k := range e.Kids() {
 		if k.Is(NSChart, "axId") {
@@ -380,6 +381,14 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers)
 	}
 	if g.Kind == chart.Bar && boolVal(e, "invertIfNegative", unstatedInvert) {
+		s.Invert = p.invertFill(e)
+	}
+	if g.Kind == chart.Bubble && g.NegativeBubbles {
+		// Office fills a bubble of negative size white whether or not the
+		// series inverts its negative points.
+		//
+		// litho/pptx: chart-scatter-bubble's bubble of -8, whose series
+		// states invertIfNegative 0, prints white in PowerPoint.
 		s.Invert = p.invertFill(e)
 	}
 	s.Smooth = boolVal(e, "smooth", g.Kind == chart.Line && !p.mso2007)

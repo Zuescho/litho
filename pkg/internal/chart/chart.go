@@ -309,6 +309,11 @@ type Group struct {
 	// BubbleWidth sizes a bubble's diameter, not its area, in proportion to
 	// its size (ECMA-376 Part 1, 21.2.2.164 sizeRepresents w).
 	BubbleWidth bool
+	// NegativeBubbles draws the bubbles of negative size, as large as
+	// their size without its sign and filled with their series' Invert
+	// (ECMA-376 Part 1, 21.2.2.185 showNegBubbles). Without it they are
+	// left out.
+	NegativeBubbles bool
 	// Filled draws a radar group's polygons filled (21.2.3.37
 	// ST_RadarStyle filled).
 	Filled bool
@@ -437,7 +442,8 @@ type Series struct {
 	Border *Stroke
 	// Invert, when set, fills the bars whose value is negative in place of
 	// Fill, outlined in black when the series has no outline (ECMA-376
-	// Part 1, 21.2.2.86 invertIfNegative; officeInvertBorder).
+	// Part 1, 21.2.2.86 invertIfNegative; officeInvertBorder), and the
+	// bubbles of negative size a group draws ([Group.NegativeBubbles]).
 	Invert *Paint
 	// Marker is the symbol drawn at each point of a line, scatter or radar
 	// series.

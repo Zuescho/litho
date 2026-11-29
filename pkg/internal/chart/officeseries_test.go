@@ -88,6 +88,26 @@ func TestRender_OfficeBubbleSizes(t *testing.T) {
 	}
 }
 
+// TestRender_NegativeBubbles leaves a bubble of negative size out, or,
+// when the group shows negative bubbles, draws it as large as its size
+// without the sign, filled with the series' Invert.
+func TestRender_NegativeBubbles(t *testing.T) {
+	c := bubbleChart(OfficeRules, 4, -4)
+	if ps := paths(Render(context.Background(), ahem(t), c, chartRect), red); len(ps) != 1 {
+		t.Fatalf("%d red bubbles without showNegBubbles, want 1", len(ps))
+	}
+	c.Groups[0].NegativeBubbles = true
+	c.Groups[0].Series[0].Invert = &Paint{Color: blue}
+	frags := Render(context.Background(), ahem(t), c, chartRect)
+	pos, neg := paths(frags, red), paths(frags, blue)
+	if len(pos) != 1 || len(neg) != 1 {
+		t.Fatalf("%d red and %d blue bubbles, want one each", len(pos), len(neg))
+	}
+	if a, b := bounds(pos[0]).Width, bounds(neg[0]).Width; math.Abs(a-b) > 1e-6 {
+		t.Errorf("bubbles of 4 and -4 are %.2f and %.2f pt across, want equal", a, b)
+	}
+}
+
 // TestRender_OfficeBubbleSizeLabels holds a bubble's size label to the
 // right of the bubble under OfficeRules, when the file states no
 // position.

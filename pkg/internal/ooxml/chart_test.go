@@ -843,6 +843,21 @@ func TestChartFromElement_BubbleWidthAndSizeLabels(t *testing.T) {
 	}
 }
 
+// TestChartFromElement_NegativeBubbles reads showNegBubbles into the group
+// and gives its series the white fill of negative bubbles; without it the
+// series inverts nothing.
+func TestChartFromElement_NegativeBubbles(t *testing.T) {
+	c := readChart(t, bubbleXML, false)
+	if g := c.Groups[0]; g.NegativeBubbles || g.Series[0].Invert != nil {
+		t.Errorf("without showNegBubbles: negative %v, invert %+v, want neither", g.NegativeBubbles, g.Series[0].Invert)
+	}
+	c = readChart(t, strings.Replace(bubbleXML, `<c:bubbleScale val="300"/>`, `<c:bubbleScale val="300"/><c:showNegBubbles val="1"/>`, 1), false)
+	g := c.Groups[0]
+	if !g.NegativeBubbles || g.Series[0].Invert == nil || g.Series[0].Invert.Color != (typeset.Color{R: 1, G: 1, B: 1, A: 1}) {
+		t.Errorf("showNegBubbles: negative %v, invert %+v, want white", g.NegativeBubbles, g.Series[0].Invert)
+	}
+}
+
 func TestChartFromElement_InvertIfNegative(t *testing.T) {
 	inv := `<c:invertIfNegative val="1"/>`
 	ext := inv + `<c:extLst><c:ext uri="{6F2FDCE9-48DA-4B69-8628-5D25D57E0C4C}" xmlns:c14="http://schemas.microsoft.com/office/drawing/2007/8/2/chart">` +
