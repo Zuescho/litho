@@ -709,8 +709,74 @@ func (e *engine) decide(a *DiagramAtom, p *DiagramPoint) bool {
 		return compareInts(a.Op, e.nodeCount(a, p), toInt32(a.Val))
 	case "maxDepth":
 		return compareInts(a.Op, e.maxDepth(p.PresAssocID, 0), toInt32(a.Val))
+	case "pos", "revPos", "posEven", "posOdd":
+		pos, n := e.position(a, p)
+		if pos == 0 {
+			return true
+		}
+		switch a.Func {
+		case "revPos":
+			pos = n - pos + 1
+		case "posEven":
+			return compareInts(a.Op, 1-pos%2, toInt32(a.Val))
+		case "posOdd":
+			return compareInts(a.Op, pos%2, toInt32(a.Val))
+		}
+		return compareInts(a.Op, pos, toInt32(a.Val))
 	}
 	return true
+}
+
+// position returns the place of a presentation point's data point among
+// its siblings of the if's point type, from 1, and their count
+// (21.4.7.33 ST_FunctionType pos, revPos: "the position of the current
+// node in the list of nodes on the axis", self axis); 0 when the point
+// has no parent.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pyramid1's lower levels narrow their text to 0.65 of
+//     the level under an if of func pos equ 1; Office prints "B" to "D"
+//     centred in the levels either way.
+func (e *engine) position(a *DiagramAtom, p *DiagramPoint) (int, int) {
+	id := p.PresAssocID
+	parent := e.navigate("parOf", id, false)
+	if parent == "" {
+		return 0, 0
+	}
+	type sib struct {
+		ord int
+		id  string
+	}
+	var sibs []sib
+	for _, c := range e.d.Connections {
+		if c.Type != "parOf" || c.Src != parent {
+			continue
+		}
+		typ := "node"
+		if dp := e.d.byID[c.Dest]; dp != nil {
+			typ = dp.Type
+		}
+		switch a.Iter.PtType {
+		case "", "all":
+		case "nonAsst":
+			if typ == "asst" {
+				continue
+			}
+		default:
+			if typ != a.Iter.PtType {
+				continue
+			}
+		}
+		sibs = append(sibs, sib{c.SrcOrd, c.Dest})
+	}
+	sort.SliceStable(sibs, func(i, j int) bool { return sibs[i].ord < sibs[j].ord })
+	for i, s := range sibs {
+		if s.id == id {
+			return i + 1, len(sibs)
+		}
+	}
+	return 0, len(sibs)
 }
 
 // dir returns the diagram direction a point lays out in (21.4.2.33 dir):
