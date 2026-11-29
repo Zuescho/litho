@@ -551,6 +551,42 @@ func TestConvert_ExcelValueFits(t *testing.T) {
 	}
 }
 
+// TestConvert_ExcelHashes locks the "#" Excel fills a cell with for a
+// value it cannot fit: as many as the room holds at their printed advance,
+// one at least, centred between the cell's insets under the general
+// alignment and set by the stated one otherwise.
+func TestConvert_ExcelHashes(t *testing.T) {
+	date := &Style{Format: "mm/dd/yyyy"}
+	left := &Style{Format: "mm/dd/yyyy", Align: Alignment{Horizontal: HLeft}}
+	sh := &Sheet{Name: "S", DefaultColumnWidth: 57.24, Columns: []Column{{First: 2, Last: 2, Width: 2.4}}, Rows: []Row{
+		{Index: 0, Cells: []Cell{textCell(0, "x", nil)}},
+		{Index: 1, Cells: []Cell{numCell(0, 44199, date), numCell(2, 205, &Style{Format: "0"})}},
+		{Index: 2, Cells: []Cell{numCell(0, 44199, left)}},
+	}}
+	doc := excelDoc(sh)
+	inset := doc.Default.Padding[css.Left]
+	pg := convert(t, doc, office.Options{}).Pages[0]
+	x0 := find(t, pg, "x").x - inset
+	m := newMeasurer(context.Background(), fixtureFonts, "")
+	w := m.width(font{families: []string{"Carlito"}, size: 11}, "#########")
+	var hashes []run
+	for _, r := range runs(pg) {
+		if strings.Trim(r.text, "#") == "" {
+			hashes = append(hashes, r)
+		}
+	}
+	if len(hashes) != 3 || hashes[0].text != "#########" || hashes[1].text != "#" || hashes[2].text != "#########" {
+		t.Fatalf("hash runs %v, want nine, one and nine", hashes)
+	}
+	right := doc.Default.Padding[css.Right]
+	if got, want := hashes[0].x-x0, inset+(57.24-inset-right-w)/2; !near(got, want, 0.05) {
+		t.Errorf("general signs start %.2f into the cell, want %.2f", got, want)
+	}
+	if got := hashes[2].x - x0; !near(got, inset, 0.05) {
+		t.Errorf("left-aligned signs start %.2f into the cell, want the inset %.2f", got, inset)
+	}
+}
+
 func excelDoc(sh *Sheet) *Document {
 	doc := newDoc(sh)
 	doc.ExcelRules = true
