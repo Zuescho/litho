@@ -987,6 +987,25 @@ const maxLevel = 8
 // DrawingML stops at 32,767 (21.1.2.4.1 buAutoNum startAt).
 const maxNumber = 32767
 
+// impressScalesAscent reports whether a single-spaced line whose spacing
+// a fit scales below 1 takes Impress's ascent, four fifths of its scaled
+// height at most, as the proportional spacing under 100% takes it
+// (ImpEditEngine::CreateLines, SvxInterLineSpaceRule::Prop): under
+// Impress's rules. PowerPoint's keeps the glyphs' ascent within the
+// scaled line.
+//
+// # Corpus evidence
+//
+//   - probe, odp: fit-levels.odp, 6 to 30 lines of 24-point Liberation
+//     Sans 0.3 cm apart in a 20 by 8 cm shrinking frame, title, outline
+//     and text box alike: at the scalings 100/90, 85/90, 85/80, 70/80 and
+//     25/80 the first baseline stands 19.30, 16.08, 14.30, 12.15 and 4.29
+//     points below the frame's top, 0.8 times the scaled line height in
+//     each, where the glyphs' ascent would set it 2.4 to 3 points lower.
+func (b *builder) impressScalesAscent() bool {
+	return b.doc != nil && b.doc.Fallback == text.FallbackLibreOffice
+}
+
 // lineBox is how the lines of a paragraph are spaced: each line's height
 // and its baseline's distance below the line's top.
 type lineBox struct {
@@ -1031,6 +1050,9 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 		if sf < 1 {
 			lb.height = float64(n * sf)
 			lb.ascent = min(a, n*sf)
+			if b.impressScalesAscent() {
+				lb.ascent = min(a, n*sf*0.8)
+			}
 		}
 	case prop < 1:
 		lb.height = float64(n * prop * sf)

@@ -2,6 +2,7 @@ package slides
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -460,5 +461,42 @@ func TestText_BodyRotation(t *testing.T) {
 	wx, wy := 200-(flat.y-150), 150+(flat.x-200)
 	if !near(turned.x, wx, 0.01) || !near(turned.y, wy, 0.01) {
 		t.Errorf("turned line at %.2f,%.2f, want %.2f,%.2f (flat at %.2f,%.2f)", turned.x, turned.y, wx, wy, flat.x, flat.y)
+	}
+}
+
+// TestText_ImpressFitAscent checks where Impress sets the first line of
+// text it shrinks to fit: ten paragraphs of 24-point Liberation Sans 0.3
+// cm apart in a frame 20 by 8 cm fit at 70% of their size and 80% of
+// their spacing, the first baseline 0.8 times the scaled line height
+// below the frame's top (fit-levels.odp printed by Impress: 12.15
+// points), where PowerPoint's rules keep the glyphs' ascent.
+func TestText_ImpressFitAscent(t *testing.T) {
+	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 24, Color: css.Color{A: 1}}
+	for _, tc := range []struct {
+		name     string
+		fallback text.Fallback
+		below    float64
+	}{
+		{"impress", text.FallbackLibreOffice, 12.15},
+		{"powerpoint", text.FallbackFontconfig, 15.19},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var paras []Paragraph
+			for i := range 10 {
+				p := para(fmt.Sprintf("Line%d", i), ls)
+				p.SpaceAfter = 8.504
+				paras = append(paras, p)
+			}
+			sh := box(56.69, 56.69, 566.93, 226.77, paras...)
+			sh.Text.FontLineSpacing, sh.Text.MaxParagraphSpacing = true, true
+			sh.Text.Autofit = AutofitShrink
+			doc := deck(&Slide{Shapes: []*Shape{sh}})
+			doc.Fallback = tc.fallback
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			r := find(t, pg, "Line0")
+			if !near(r.size, 17, 0.01) || !near(r.y-56.69, tc.below, 0.1) {
+				t.Errorf("first line at %.2f points, %.2f below the top, want 17 points %.2f below", r.size, r.y-56.69, tc.below)
+			}
+		})
 	}
 }
