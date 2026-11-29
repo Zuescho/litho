@@ -73,6 +73,11 @@ type DiagramShape struct {
 	// the enclosing composite's constraints set on the shape, in EMU; nil
 	// for none.
 	user map[string]int64
+	// adjust, when set, replaces the adjust values of the layout shape for
+	// this shape alone; level is the pyramid level a pyra algorithm gives
+	// the composite, nil for none.
+	adjust []DiagramAdjust
+	level  *pyraLevel
 }
 
 // DiagramParagraph is one paragraph of a layout shape's text: a source

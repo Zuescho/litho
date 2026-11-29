@@ -67,11 +67,15 @@ func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
 //     default would give 14.3).
 func (s *DiagramShape) avLst(preset string) *Element {
 	av := newA("avLst", nil)
-	if s.tmpl == nil || len(s.tmpl.adjust) == 0 {
+	adjust := s.adjust
+	if adjust == nil && s.tmpl != nil {
+		adjust = s.tmpl.adjust
+	}
+	if len(adjust) == 0 {
 		return av
 	}
 	names, angles := shape.AdjustGuides(preset)
-	for _, a := range s.tmpl.adjust {
+	for _, a := range adjust {
 		if a.Idx < 1 || a.Idx > len(names) {
 			continue
 		}

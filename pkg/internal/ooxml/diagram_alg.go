@@ -109,7 +109,7 @@ func (e *engine) layoutShape(a *DiagramAtom, s *DiagramShape, cons []DiagramCons
 	case "lin":
 		e.linear(a, s, cons, rules)
 	case "pyra":
-		pyramid(s)
+		pyramid(a, s)
 	case "snake":
 		e.snake(a, s, cons)
 	case "sp":
@@ -297,6 +297,11 @@ func (r *compositeRun) lay(place bool) {
 			holdToBound(c, props)
 		}
 		bounds = bounds[:0]
+		if s.level != nil && k.Name == s.level.name {
+			// The pyra algorithm sizes its level node: the level takes the
+			// composite's box, which the kids after it refer to.
+			props[k.Name] = map[string]int64{"l": 0, "t": 0, "w": s.W, "h": s.H}
+		}
 		w, h := s.W, s.H
 		var x, y int64
 		if p, ok := props[k.Name]; ok {
@@ -389,6 +394,12 @@ func (r *compositeRun) lay(place bool) {
 		k.W, k.H, k.X, k.Y = boxes[i].w, boxes[i].h, boxes[i].x, boxes[i].y
 		k.user = users[i]
 		customSize(k)
+		if lv := s.level; lv != nil && k.Name == lv.name {
+			k.Rot = lv.rot
+			if ss := min(k.W, k.H); ss > 0 {
+				k.adjust = []DiagramAdjust{{Idx: 1, Val: float64(lv.inset) / float64(ss)}}
+			}
+		}
 	}
 	ph, _ := props.get("", "h")
 	if vmin < 0 || vmin > vmax || vmax > ph {
@@ -1490,25 +1501,62 @@ func dropEmptyGroupsBut(kids []*DiagramShape, keep map[string]bool) []*DiagramSh
 	return out
 }
 
-// pyramid stacks the kids as a pyramid's levels (21.4.2.1 pyra), each
-// wider than the one above.
-func pyramid(s *DiagramShape) {
-	if len(s.Kids) == 0 || s.W == 0 || s.H == 0 {
+// pyraLevel is what a pyra algorithm hands the composite of one level:
+// the name of the layout node that draws the level (pyraLvlNode), the
+// inset of the level's top corners from its bottom ones, and its turn.
+type pyraLevel struct {
+	name  string
+	inset int64
+	rot   int64
+}
+
+// pyramid lays the kids out as the levels of one triangle that fills the
+// box (21.4.2.1 pyra; 21.4.7.49 pyraLvlNode, linDir): n levels H/n tall,
+// the first at the top, each as wide as the triangle at its foot, so a
+// trapezoid whose top corners stand W/(2n) in from its bottom ones
+// continues the slopes of the level above; the top level is a triangle.
+// Under linDir fromT the triangle stands on its apex: the levels turn
+// half a turn, the widest at the top. The composite of each level gives
+// its pyraLvlNode kid the level's whole box, whatever its own constraints
+// say (see [compositeRun.lay]).
+//
+// Accent text beside the levels (pyraAcctPos, pyraAcctRatio,
+// pyraAcctBkgdNode, pyraAcctTxNode) is not laid out by this rule: the
+// accent nodes keep the boxes their composite's constraints give.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pyramid1 with two, three and four levels in a 640 by
+//     426.7 point frame: Office prints one triangle, apex at the frame's top
+//     centre, base the frame's width along its bottom, the levels split at
+//     H/n (270.3; 198.9 and 341.1; 163.3, 270.0 and 376.7 from the page
+//     top, the frame at 56.7), the first data point at the top.
+//   - libreoffice/pptx: sd/smartart-pyramid-1child's one level prints as a
+//     triangle filling the same frame (base 162 to 798, apex at 480, 58).
+func pyramid(a *DiagramAtom, s *DiagramShape) {
+	if len(s.Kids) == 0 || s.W <= 0 || s.H <= 0 {
 		return
 	}
 	n := int64(len(s.Kids))
-	const ratio = 0.32
-	w, h := s.W/n, s.H/n
-	x := trunc(ratio * float64(w) * float64(n-1))
-	y := trunc(ratio * float64(h))
-	for _, k := range s.Kids {
-		k.X, k.Y = x, y
-		if n > 1 {
-			x -= h / (n - 1)
+	name := param(a, "pyraLvlNode", "")
+	inverted := param(a, "linDir", "fromB") == "fromT"
+	inset := s.W / (2 * n)
+	for i, k := range s.Kids {
+		row := int64(i)
+		// The width at the level's foot: its own row counted from the apex.
+		foot := row + 1
+		if inverted {
+			foot = n - row
 		}
-		w += h
-		k.W, k.H = w, h
-		y += h
+		w := trunc(float64(s.W) * float64(foot) / float64(n))
+		y0 := trunc(float64(s.H) * float64(row) / float64(n))
+		y1 := trunc(float64(s.H) * float64(row+1) / float64(n))
+		k.X, k.Y, k.W, k.H = (s.W-w)/2, y0, w, y1-y0
+		lv := &pyraLevel{name: name, inset: inset}
+		if inverted {
+			lv.rot = 180 * perDegree
+		}
+		k.level = lv
 	}
 }
 
