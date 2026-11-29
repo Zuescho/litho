@@ -35,6 +35,11 @@
 //   - Gradients: linearGradient and radialGradient with gradientUnits,
 //     gradientTransform, fx and fy, the href chain and stops (13.2), on
 //     fills and strokes; a gradient stroke fills the stroke's outline.
+//   - Patterns: pattern on fills and strokes, as a PDF tiling pattern,
+//     with patternUnits, patternContentUnits, patternTransform, x, y,
+//     width, height, viewBox, preserveAspectRatio and the href chain of
+//     attributes and content (SVG 2, 14.3); a pattern of no tile paints
+//     the fallback.
 //   - Clipping: clip-path naming a clipPath of shapes and text, with
 //     clipPathUnits, clip-rule, the clip-path of each child intersecting
 //     it and the clip-path of the clipPath intersecting the union (14.3).
@@ -77,14 +82,14 @@
 //
 // # Not supported
 //
-// Patterns are not drawn, with a warning: a pattern paints its
-// fallback. A filter holding feTurbulence, feConvolveMatrix,
-// feDisplacementMap, feDiffuseLighting, feSpecularLighting or feImage,
-// and a filter of CSS filter functions, are not drawn either, with a
-// warning: the content is drawn unfiltered. BackgroundImage,
-// BackgroundAlpha, FillPaint and StrokePaint read as transparent black.
-// The lighter operator of feComposite composites as over. A mask that
-// names no mask element is not applied. A gradient spreadMethod of reflect or repeat is drawn as pad, and a
+// A pattern text fill is drawn in the fallback colour, with a warning.
+// A filter holding feTurbulence, feConvolveMatrix, feDisplacementMap,
+// feDiffuseLighting, feSpecularLighting or feImage, and a filter of CSS
+// filter functions, are not drawn, with a warning: the content is drawn
+// unfiltered. BackgroundImage, BackgroundAlpha, FillPaint and StrokePaint
+// read as transparent black. The lighter operator of feComposite
+// composites as over. A mask that names no mask element is not applied.
+// A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a
 // warning. textPath, textLength, rotate, animation, scripting and
 // external style sheets are not supported, nor foreignObject when the

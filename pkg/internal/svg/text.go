@@ -377,7 +377,7 @@ func (r *renderer) drawPiece(p *piece, s sink) {
 	stroke, strokeSh := r.strokeOf(st, box)
 	var outline *typeset.Fill
 	if strokeSh != nil {
-		outline = withAlpha(&typeset.Fill{Shading: strokeSh}, s.alpha)
+		outline = withAlpha(strokeSh, s.alpha)
 		if outline == nil {
 			stroke = nil
 		}
@@ -420,7 +420,7 @@ func (r *renderer) strokeRun(t *typeset.Text, stroke *typeset.Stroke, outline *t
 	}
 	if outline != nil {
 		if o := strokeOutline(ops, stroke); len(o) > 0 {
-			r.emit(s, &typeset.Path{Ops: o, Fill: outline})
+			r.emitPaint(s, &typeset.Path{Ops: o, Fill: outline})
 		}
 		return
 	}

@@ -215,7 +215,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 	fill = withAlpha(fill, s.alpha)
 	var outline *typeset.Fill
 	if strokeSh != nil {
-		outline = withAlpha(&typeset.Fill{Shading: strokeSh}, s.alpha)
+		outline = withAlpha(strokeSh, s.alpha)
 	} else {
 		stroke = strokeAlpha(stroke, s.alpha)
 	}
@@ -242,20 +242,20 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 	}
 	paintFill := func() {
 		if fill != nil && len(ops) > 0 {
-			r.emit(ps, &typeset.Path{Ops: ops, Fill: fill})
+			r.emitPaint(ps, &typeset.Path{Ops: ops, Fill: fill})
 		}
 	}
 	paintStroke := func() {
 		switch {
 		case strokeSh != nil:
 			if o := strokeOutline(ops, stroke); outline != nil && len(o) > 0 {
-				r.emit(ps, &typeset.Path{Ops: o, Fill: outline})
+				r.emitPaint(ps, &typeset.Path{Ops: o, Fill: outline})
 			}
 		case stroke != nil && len(ops) > 0:
 			r.emit(ps, &typeset.Path{Ops: ops, Stroke: stroke})
 		}
 		if len(caps) > 0 && (strokeSh == nil || outline != nil) {
-			r.emit(ps, &typeset.Path{Ops: caps, Fill: capFill()})
+			r.emitPaint(ps, &typeset.Path{Ops: caps, Fill: capFill()})
 		}
 	}
 	if st.markersAt == 0 {
@@ -268,11 +268,11 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 			markers()
 		}
 		paintFill()
-	case strokeSh == nil && len(ops) > 0 && st.markersAt != 1:
+	case strokeSh == nil && len(ops) > 0 && st.markersAt != 1 && (fill == nil || fill.Tiling == nil || fill.Color.A >= 1):
 		// One path fills, then strokes (ISO 32000-1, 8.5.3.1).
 		r.emit(ps, &typeset.Path{Ops: ops, Fill: fill, Stroke: stroke})
 		if len(caps) > 0 {
-			r.emit(ps, &typeset.Path{Ops: caps, Fill: capFill()})
+			r.emitPaint(ps, &typeset.Path{Ops: caps, Fill: capFill()})
 		}
 	default:
 		paintFill()
@@ -307,10 +307,16 @@ func (r *renderer) inHostSpace(ops []typeset.PathOp, fill, outline *typeset.Fill
 	}
 	r.hostUsed = true
 	moved := func(f *typeset.Fill) *typeset.Fill {
-		if f == nil || f.Shading == nil {
+		if f == nil || f.Shading == nil && f.Tiling == nil {
 			return f
 		}
 		c := *f
+		if c.Tiling != nil {
+			t := *c.Tiling
+			t.Transform = mul(m, t.Transform)
+			c.Tiling = &t
+			return &c
+		}
 		sh := *c.Shading
 		sh.Transform = mul(m, sh.Transform)
 		c.Shading = &sh
@@ -359,6 +365,15 @@ func withAlpha(f *typeset.Fill, a float64) *typeset.Fill {
 		return f
 	}
 	c := *f
+	if c.Tiling != nil {
+		// The alpha of a pattern fill's colour is the opacity the pattern
+		// paints at ([renderer.emitPaint]).
+		c.Color.A *= a
+		if c.Color.A <= 0 {
+			return nil
+		}
+		return &c
+	}
 	if c.Shading == nil {
 		c.Color.A *= a
 		if c.Color.A <= 0 {
@@ -393,10 +408,11 @@ func strokeAlpha(s *typeset.Stroke, a float64) *typeset.Stroke {
 }
 
 // strokeOf returns the stroke of a shape styled st (SVG 1.1, 11.4), nil
-// when it has none: no stroke paint, or a zero width. A gradient stroke
-// also returns the gradient's shading, its stops' alpha multiplied by
-// stroke-opacity, and the stroke's colour is then meaningless.
-func (r *renderer) strokeOf(st *style, box bbox) (*typeset.Stroke, *typeset.Shading) {
+// when it has none: no stroke paint, or a zero width. A gradient or a
+// pattern stroke also returns the fill that paints the stroke's outline,
+// its alpha multiplied by stroke-opacity, and the stroke's colour is then
+// meaningless.
+func (r *renderer) strokeOf(st *style, box bbox) (*typeset.Stroke, *typeset.Fill) {
 	if st.stroke.kind == paintNone || st.strokeOpacity <= 0 {
 		return nil, nil
 	}
@@ -404,24 +420,35 @@ func (r *renderer) strokeOf(st *style, box bbox) (*typeset.Stroke, *typeset.Shad
 	if !numeric.Positive(w) {
 		return nil, nil
 	}
-	var sh *typeset.Shading
+	var sh *typeset.Fill
 	c := typeset.Black
 	p := st.stroke
 	if p.kind == paintURL {
-		g, fb, ok := r.shading(p, st, box)
-		switch {
-		case ok && g == nil:
-			return nil, nil
-		case ok:
-			f := withAlpha(&typeset.Fill{Shading: g}, st.strokeOpacity)
+		if f, ok := r.patternFill(p, st, box); ok {
 			if f == nil {
+				if p.fallback == nil {
+					return nil, nil
+				}
+				p = *p.fallback
+			} else if sh = withAlpha(f, st.strokeOpacity); sh == nil {
 				return nil, nil
 			}
-			sh = f.Shading
-		case fb == nil:
-			return nil, nil
-		default:
-			p = *fb
+		} else {
+			g, fb, ok := r.shading(p, st, box)
+			switch {
+			case ok && g == nil:
+				return nil, nil
+			case ok:
+				f := withAlpha(&typeset.Fill{Shading: g}, st.strokeOpacity)
+				if f == nil {
+					return nil, nil
+				}
+				sh = f
+			case fb == nil:
+				return nil, nil
+			default:
+				p = *fb
+			}
 		}
 	}
 	if sh == nil {

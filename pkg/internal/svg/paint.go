@@ -26,6 +26,13 @@ func (r *renderer) fillOf(st *style, box bbox) *typeset.Fill {
 	}
 	p := st.fill
 	if p.kind == paintURL {
+		if f, ok := r.patternFill(p, st, box); ok {
+			if f == nil {
+				return r.fallbackFill(p, st)
+			}
+			f.Rule = st.fillRule
+			return withAlpha(f, st.fillOpacity)
+		}
 		sh, fb, ok := r.shading(p, st, box)
 		if ok {
 			if sh == nil {
@@ -40,6 +47,24 @@ func (r *renderer) fillOf(st *style, box bbox) *typeset.Fill {
 		p = *fb
 	}
 	c, ok := r.colorOf(p, st)
+	if !ok {
+		return nil
+	}
+	c.A *= st.fillOpacity
+	if c.A <= 0 {
+		return nil
+	}
+	return &typeset.Fill{Color: c, Rule: st.fillRule}
+}
+
+// fallbackFill returns the fill of the fallback of the paint server
+// reference p, for a pattern that paints nothing: none without one (SVG
+// 2, 13.2; Chromium paints the fallback of a pattern of no tile).
+func (r *renderer) fallbackFill(p paint, st *style) *typeset.Fill {
+	if p.fallback == nil {
+		return nil
+	}
+	c, ok := r.colorOf(*p.fallback, st)
 	if !ok {
 		return nil
 	}
@@ -69,6 +94,13 @@ func (r *renderer) colorOf(p paint, st *style) (typeset.Color, bool) {
 func (r *renderer) flatPaint(p paint, st *style, box bbox, what string) (typeset.Color, bool) {
 	if p.kind != paintURL {
 		return r.colorOf(p, st)
+	}
+	if el := r.d.ids[p.url]; el != nil && el.Data == "pattern" {
+		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a pattern %s is drawn in its fallback colour", what))
+		if p.fallback == nil {
+			return typeset.Color{}, false
+		}
+		return r.colorOf(*p.fallback, st)
 	}
 	sh, fb, ok := r.shading(p, st, box)
 	if ok {
@@ -125,9 +157,6 @@ type gradient struct {
 func (r *renderer) resolveGradient(id string) (*gradient, bool) {
 	el := r.d.ids[id]
 	if el == nil || el.Data != "linearGradient" && el.Data != "radialGradient" {
-		if el != nil && el.Data == "pattern" {
-			r.d.warn(warn.ContentUnsupported, warn.Approximated, "patterns are not drawn; their fallback colour is")
-		}
 		return nil, false
 	}
 	g := &gradient{el: el, radial: el.Data == "radialGradient", attrs: map[string]string{}}

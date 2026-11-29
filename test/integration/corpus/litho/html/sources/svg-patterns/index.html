@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SVG patterns</title>
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  p { margin: 0 0 8px; font-size: 13px; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<h1>Patterns in SVG</h1>
+
+<h2>A bar chart with hatched bars</h2>
+<p>Each series is told apart by its hatching as well as its colour, so the chart reads in black and white.</p>
+<svg width="640" height="220" viewBox="0 0 640 220">
+  <title>Sales of three products over four quarters, each product hatched differently</title>
+  <defs>
+    <pattern id="diagonal" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#a8dadc"/>
+      <rect width="3" height="8" fill="#1d3557"/>
+    </pattern>
+    <pattern id="cross" width="10" height="10" patternUnits="userSpaceOnUse">
+      <rect width="10" height="10" fill="#ffe8d6"/>
+      <path d="M0 5 H10 M5 0 V10" stroke="#9c6644" stroke-width="1.5"/>
+    </pattern>
+    <pattern id="dots" width="8" height="8" patternUnits="userSpaceOnUse">
+      <rect width="8" height="8" fill="#e9f5db"/>
+      <circle cx="4" cy="4" r="2" fill="#386641"/>
+    </pattern>
+  </defs>
+  <g stroke="#333" stroke-width="1">
+    <line x1="40" y1="190" x2="620" y2="190"/>
+    <line x1="40" y1="10" x2="40" y2="190"/>
+  </g>
+  <g stroke="#333" stroke-width="1">
+    <rect x="60" y="110" width="30" height="80" fill="url(#diagonal)"/>
+    <rect x="95" y="70" width="30" height="120" fill="url(#cross)"/>
+    <rect x="130" y="130" width="30" height="60" fill="url(#dots)"/>
+    <rect x="200" y="90" width="30" height="100" fill="url(#diagonal)"/>
+    <rect x="235" y="60" width="30" height="130" fill="url(#cross)"/>
+    <rect x="270" y="110" width="30" height="80" fill="url(#dots)"/>
+    <rect x="340" y="50" width="30" height="140" fill="url(#diagonal)"/>
+    <rect x="375" y="80" width="30" height="110" fill="url(#cross)"/>
+    <rect x="410" y="100" width="30" height="90" fill="url(#dots)"/>
+    <rect x="480" y="30" width="30" height="160" fill="url(#diagonal)"/>
+    <rect x="515" y="100" width="30" height="90" fill="url(#cross)"/>
+    <rect x="550" y="70" width="30" height="120" fill="url(#dots)"/>
+  </g>
+</svg>
+
+<h2>A map with shaded regions</h2>
+<p>Regions are filled by patterns in their bounding boxes and in user space, one through another's href, and an outline is stroked with a pattern.</p>
+<svg width="640" height="220" viewBox="0 0 640 220">
+  <title>Three regions of a map, shaded by patterns, inside a patterned border</title>
+  <defs>
+    <pattern id="grid" width="0.1" height="0.1" patternContentUnits="objectBoundingBox">
+      <rect width="0.05" height="0.05" fill="#bc4749"/>
+    </pattern>
+    <pattern id="waves" width="24" height="12" patternUnits="userSpaceOnUse" viewBox="0 0 24 12">
+      <rect width="24" height="12" fill="#caf0f8"/>
+      <path d="M0 6 Q6 0 12 6 T24 6" fill="none" stroke="#0077b6" stroke-width="1.5"/>
+    </pattern>
+    <pattern id="waves-faint" href="#waves" patternTransform="scale(1.5)"/>
+    <pattern id="border" width="12" height="12" patternUnits="userSpaceOnUse">
+      <rect width="6" height="6" fill="#6a4c93"/>
+      <rect x="6" y="6" width="6" height="6" fill="#6a4c93"/>
+    </pattern>
+  </defs>
+  <rect x="8" y="8" width="624" height="204" fill="none" stroke="url(#border)" stroke-width="10"/>
+  <path d="M40 40 L220 30 L260 120 L180 190 L50 160 Z" fill="url(#waves)" stroke="#023e8a"/>
+  <path d="M260 120 L220 30 L420 40 L440 150 Z" fill="url(#grid)" stroke="#333"/>
+  <path d="M440 150 L420 40 L600 50 L590 190 L300 190 L260 120 Z" fill="url(#waves-faint)" stroke="#023e8a"/>
+</svg>
+</body>
+</html>

@@ -84,6 +84,8 @@ type renderer struct {
 	// markerCount the marker instances drawn.
 	marking     map[*html.Node]bool
 	markerCount int
+	// patterning holds the patterns whose content is being drawn.
+	patterning map[*html.Node]bool
 	// filterPixels counts the pixels of the filtered elements drawn.
 	filterPixels effect.Page
 	// host maps the root's user space to the host coordinate space, the
@@ -553,6 +555,13 @@ func transformLeaf(f typeset.Fragment, m typeset.Matrix) (typeset.Fragment, bool
 			sh := *fl.Shading
 			sh.Transform = mul(m, sh.Transform)
 			fl.Shading = &sh
+			p.Fill = &fl
+		}
+		if v.Fill != nil && v.Fill.Tiling != nil {
+			fl := *v.Fill
+			t := *fl.Tiling
+			t.Transform = mul(m, t.Transform)
+			fl.Tiling = &t
 			p.Fill = &fl
 		}
 		p.Ops = transformOps(v.Ops, m)
