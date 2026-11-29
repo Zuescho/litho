@@ -761,7 +761,8 @@ const officeBubbleShare = 0.25
 // officeBubbleRoom widens the data range of d, an axis of an Office bubble
 // chart, at each end by officeBubbleMargin of its extent from zero, the
 // room Office's automatic scale gives the bubbles, whatever their sizes
-// and the plot area's.
+// and the plot area's. The widened range takes no further interval from
+// the border rule.
 //
 // # Corpus evidence
 //
@@ -775,7 +776,8 @@ const officeBubbleShare = 0.25
 //     print their axis from -5 to 20 by 5: a margin above 0.1296.
 //   - litho/pptx: chart-scatter-bubble's bubbles at x from 1 to 5.5 and
 //     y from 5 to 30 print their axes from 0 to 7 and from 0 to 35: a
-//     margin from 0.0909 to 0.1667.
+//     margin from 0.0909 to 0.1667, where the border rule would take the
+//     widened 34.05 to 40.
 //   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's bubbles at x 1
 //     and y 0, 2 and 4 print their axes from 0 to 1.2 by 0.2 and from -1
 //     to 5 by 1.

@@ -573,10 +573,13 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 	}
 	if g0.Kind == Bubble && rd.office() {
 		// Office's bubble axes start at zero and make room for the
-		// bubbles (officeBubbleRoom).
+		// bubbles (officeBubbleRoom), the room in place of the interval
+		// the border rule adds.
 		x.zero = true
+		x.border = false
 		officeBubbleRoom(x)
 		for _, y := range ys {
+			y.border = false
 			officeBubbleRoom(y)
 		}
 	}
