@@ -96,3 +96,25 @@ func TestTableDraw_HeaderOnTwoPages(t *testing.T) {
 		____
 		____`)
 }
+
+// TestTableDraw_WordCollapsedLines draws the horizontal collapsed borders
+// of a table laid out by Word's rules from the top edge of each grid
+// line's widest border, the line's top edge the bottom of the row above
+// (see tableData.wordLines), where CSS centres each border on the line.
+func TestTableDraw_WordCollapsedLines(t *testing.T) {
+	thin := mods(width(2), height(2), side(css.Top, 2, css.Solid, red), side(css.Bottom, 2, css.Solid, red))
+	thick := mods(width(2), height(2), side(css.Top, 4, css.Solid, blue), side(css.Bottom, 4, css.Solid, blue))
+	word := func(s *css.Style) { s.WordRules = 15 }
+	root := doc(table(mods(collapse, word), tr(nil, td(thin, ""), td(thick, ""))))
+	assertPixels(t, run(t, root, page(4, 10)), 1, `
+		RRBB
+		RRBB
+		__BB
+		__BB
+		____
+		____
+		RRBB
+		RRBB
+		__BB
+		__BB`)
+}

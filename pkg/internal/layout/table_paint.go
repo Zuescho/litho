@@ -574,6 +574,11 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 					x1 -= hw
 				}
 				y := lineY(k)
+				if td.wordLines() {
+					// Word sets a line's borders from the top edge of its
+					// widest one ([tableData.wordLines]).
+					y += float64(b.w/2) - lineHalf(h[k])
+				}
 				if clone && cutLine(seq, k) {
 					// The page cut runs along the line: the cloned border
 					// lies on the piece's side of it.
@@ -609,6 +614,15 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 		}
 		p.mono = mono
 	}
+}
+
+// lineHalf returns half the widest of the collapsed borders of a grid line.
+func lineHalf(line []cborder) float64 {
+	h := 0.0
+	for _, b := range line {
+		h = max(h, b.w/2)
+	}
+	return h
 }
 
 // segmentLayer returns the positioned part that paints a collapsed border

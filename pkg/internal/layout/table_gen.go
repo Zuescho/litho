@@ -1128,8 +1128,32 @@ func (td *tableData) resolveBorders() {
 			h[css.Left] = max(h[css.Left], td.vl[r*(nc+1)+cd.col].w/2)
 			h[css.Right] = max(h[css.Right], td.vl[r*(nc+1)+cd.col+cd.colSpan].w/2)
 		}
+		if td.wordLines() {
+			// The line below starts at the bottom of the cells' content
+			// ([tableData.wordLines]).
+			h[css.Bottom] = td.halfAbove(cd.row + cd.rowSpan)
+		}
 		cd.half = h
 	}
+}
+
+// wordLines reports a table laid out by Word's rules (css.Style.WordRules)
+// in the collapsing model, which draws the horizontal borders of a grid
+// line apart from CSS (CSS 2.1, 17.6.2 centres each on the line): each
+// starts at the line's top edge, the top of its widest border, and runs
+// down from it, so the line's top edge is the bottom of the content of
+// the cells above it, whatever the width of their own bottom borders.
+//
+// # Corpus evidence
+//
+//   - probe, docx: two rows of five touching cells whose top and bottom
+//     borders are single 0.5, single 3, double 1.5, thickThinSmallGap 3
+//     and single 6 points: Word prints every top border, and every border
+//     between the rows and at the table's bottom, from one top edge, the
+//     bottom of the taller cell's text, the row's text on one baseline
+//     below the 6-point border.
+func (td *tableData) wordLines() bool {
+	return td.collapse && td.table.st.WordRules > 0
 }
 
 // tableHalves returns half of the table's outer collapsed borders, which
