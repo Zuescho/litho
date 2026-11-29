@@ -615,3 +615,22 @@ func TestFormat_SignedDates(t *testing.T) {
 		t.Error("SignedDates changed a format not under Excel's rules")
 	}
 }
+
+// TestFormat_ExcelLastDay locks the end of Excel's dates: December 31,
+// 9999 prints, the day after fills the cell with "#" under Excel's rules,
+// where Calc goes on counting.
+func TestFormat_ExcelLastDay(t *testing.T) {
+	f, err := Parse("mm/dd/yyyy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := f.Excel().Apply(Value{Kind: Number, Number: 2958465.5}); r.Text != "12/31/9999" {
+		t.Errorf("the last day: %q, want 12/31/9999", r.Text)
+	}
+	if r := f.Excel().Apply(Value{Kind: Number, Number: 2958466}); !r.Hash || r.Fill != '#' {
+		t.Errorf("the day after: %q, want a cell of #", r.Text)
+	}
+	if r := f.Apply(Value{Kind: Number, Number: 2958466}); r.Hash {
+		t.Error("the day after by Calc: a cell of #, want the date")
+	}
+}

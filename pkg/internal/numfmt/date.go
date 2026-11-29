@@ -15,6 +15,12 @@ import (
 // from which a reader counts the dates of a 1904 book.
 const epoch1904 = 1462
 
+// excelLastDay is the serial of December 31, 9999, the last day of the
+// 1900 date system's range (ECMA-376 Part 1, 18.17.4.1: its upper limit
+// is 2,958,465.9999884), and of the 1904 system's counted from Calc's
+// null date: Excel fills the cell of a later date with "#".
+const excelLastDay = 2958465
+
 // maxSerialDays bounds the serial numbers a date section formats, about
 // 27,000 years either side of the null date. Anti-DoS guard, not
 // spec-mandated: Calc's dates end in the year 32767.
@@ -237,6 +243,9 @@ func (s *section) date(x float64, first bool) Result {
 		// of its magnitude.
 		neg, x = first, float64(2*epoch1904)-x
 	} else if s.excel && !s.signed && x < 0 {
+		return Result{Numeric: true, Fill: '#', Hash: true}
+	}
+	if s.excel && hasDate && x >= excelLastDay+1 {
 		return Result{Numeric: true, Fill: '#', Hash: true}
 	}
 	if !hasDate && x < 0 {
