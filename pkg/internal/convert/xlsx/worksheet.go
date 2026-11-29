@@ -899,7 +899,10 @@ func uriScheme(s string) (string, bool) {
 // joinLines drops the line feeds and carriage returns of the text of a
 // cell that does not wrap (ECMA-376 Part 1, 18.8.1 alignment wrapText), a
 // pair escaped as _x000D_ and a line feed included: Excel prints such a
-// cell on one line and gives its line ends no room.
+// cell on one line and gives its line ends no room. In a cell of rich
+// runs, a run of line ends after the start of a text run leaves a gap,
+// written as an en space (U+2002), half an em where Excel's is 0.516 em
+// of Calibri; one that starts its text run leaves none.
 //
 // # Corpus evidence
 //
@@ -910,21 +913,63 @@ func uriScheme(s string) (string, bool) {
 //     one line, the carriage return and the line feed each a space taken
 //     back to no advance.
 //   - libreoffice/xlsx: sc/preserve_space.xlsx prints a run "123\n" and a
-//     run "456" with a gap of 5.6 points between them, at the end of a run,
-//     which this rule does not give.
+//     run "456" with a gap of 5.6 points between them.
+//   - probe, xlsx: unwrapped Calibri 11 cells holding "123", a line feed
+//     and "456" print no gap as plain text, regular or bold, nor where the
+//     feed starts a run; a gap of 5.68 points where it ends a run, bold or
+//     regular, or where both parts are one regular run.
 func joinLines(cell *sheet.Cell) {
-	if !strings.ContainsAny(cell.Value.Text, "\r\n") {
+	if !strings.ContainsAny(cell.Value.Text, "\r\n") && !runsHoldFeeds(cell.Runs) {
 		return
 	}
-	cell.Value.Text = dropFeeds(cell.Value.Text)
+	if len(cell.Runs) == 0 {
+		cell.Value.Text = dropFeeds(cell.Value.Text)
+		return
+	}
 	runs := cell.Runs[:0]
+	var text strings.Builder
 	for _, r := range cell.Runs {
-		r.Text = dropFeeds(r.Text)
+		r.Text = feedGaps(r.Text)
 		if r.Text != "" {
 			runs = append(runs, r)
+			text.WriteString(r.Text)
 		}
 	}
 	cell.Runs = runs
+	cell.Value.Text = text.String()
+}
+
+// runsHoldFeeds reports runs one of which holds a line end.
+func runsHoldFeeds(runs []sheet.Run) bool {
+	for _, r := range runs {
+		if strings.ContainsAny(r.Text, "\r\n") {
+			return true
+		}
+	}
+	return false
+}
+
+// feedGaps returns s, the text of a rich run, with each run of line ends
+// after its start written as an en space and one at its start dropped
+// (joinLines).
+func feedGaps(s string) string {
+	var b strings.Builder
+	feed := false
+	for _, r := range s {
+		if r == '\r' || r == '\n' {
+			feed = feed || b.Len() > 0
+			continue
+		}
+		if feed {
+			b.WriteRune('\u2002')
+			feed = false
+		}
+		b.WriteRune(r)
+	}
+	if feed {
+		b.WriteRune('\u2002')
+	}
+	return b.String()
 }
 
 // dropFeeds returns s without its line feeds and carriage returns.

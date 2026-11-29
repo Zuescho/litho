@@ -144,7 +144,17 @@ func TestRead_NoFonts(t *testing.T) {
 func TestJoinLines(t *testing.T) {
 	cell := sheet.Cell{Value: sheet.Value{Kind: sheet.Text, Text: "123\n456\r\n7"}, Runs: []sheet.Run{{Text: "123\n"}, {Text: "\n"}, {Text: "456\r\n7"}}}
 	joinLines(&cell)
-	if cell.Value.Text != "1234567" || len(cell.Runs) != 2 || cell.Runs[0].Text != "123" || cell.Runs[1].Text != "4567" {
+	if cell.Value.Text != "123\u2002456\u20027" || len(cell.Runs) != 2 || cell.Runs[0].Text != "123\u2002" || cell.Runs[1].Text != "456\u20027" {
 		t.Errorf("joined cell %+v", cell)
+	}
+	plain := sheet.Cell{Value: sheet.Value{Kind: sheet.Text, Text: "123\n456\r\n7"}}
+	joinLines(&plain)
+	if plain.Value.Text != "1234567" {
+		t.Errorf("joined plain cell %+v", plain)
+	}
+	start := sheet.Cell{Value: sheet.Value{Kind: sheet.Text, Text: "123\n456"}, Runs: []sheet.Run{{Text: "123"}, {Text: "\n456"}}}
+	joinLines(&start)
+	if start.Value.Text != "123456" {
+		t.Errorf("a feed starting a run left %q", start.Value.Text)
 	}
 }
