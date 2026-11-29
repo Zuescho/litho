@@ -229,3 +229,33 @@ func TestShape_PictureBevelOverlaysTheLight(t *testing.T) {
 		t.Errorf("paint order %q, want the image, light and dark overlays, then the line", got)
 	}
 }
+
+// TestShape_WireframeWithoutALineStrokesBlack checks that the wireframe
+// of a shape without a line is stroked in black, 0.75 point wide, and that
+// a shape's own line strokes its wireframe.
+func TestShape_WireframeWithoutALineStrokesBlack(t *testing.T) {
+	t.Parallel()
+	s := box(100, 100, 200, 100)
+	s.Text = nil
+	s.Fill = Fill{Kind: FillSolid, Color: red}
+	s.Scene = &shape.Scene{Camera: "isometricOffAxis1Right", Material: "legacyWireframe", Depth: 30, Side: colorOf(red)}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var ps []placedPath
+	paths(pg.Content, typeset.Identity, &ps)
+	strokes := 0
+	for _, p := range ps {
+		if st := p.p.Stroke; st != nil {
+			strokes++
+			if c := st.Color; c.R != 0 || c.G != 0 || c.B != 0 || st.Width != wireframeWidth {
+				t.Errorf("edges stroked %+v at %v, want black at %v", c, st.Width, wireframeWidth)
+			}
+		}
+	}
+	if strokes == 0 {
+		t.Error("no wireframe edge stroked")
+	}
+	s.Line = Line{Width: 2, Color: css.Color{B: 1, A: 1}}
+	if l := wireLine(s); l != &s.Line {
+		t.Errorf("wireframe line %+v, want the shape's own", l)
+	}
+}

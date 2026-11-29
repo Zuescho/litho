@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -314,7 +316,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	if len(sol.Under) > 0 {
 		out = slices.Concat(sol.Under, out)
 	}
-	out = append(out, b.stroke(&s.Line, sol.Edges)...)
+	out = append(out, b.stroke(wireLine(s), sol.Edges)...)
 	if txt != nil {
 		tm := textMatrix(s, box, txt.block)
 		ts := b.charged(b.textSolid(s, txt, box))
@@ -331,3 +333,23 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	b.link(s, then(sm, m), box, parent)
 	return out
 }
+
+// wireLine returns the line the edges of s's solid are stroked with: its
+// own, or, under a wireframe material, a black line of 0.75 point when it
+// has none, as PowerPoint draws the wireframe of a shape without a line.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: effects-3d's legacyWireframe ellipse, filled and without
+//     a line, prints its front, back and every wall edge as black lines one
+//     pixel wide in PowerPoint's 100 ppi bitmap.
+func wireLine(s *Shape) *Line {
+	if s.Line.Color.A > 0 && (s.Line.Hairline || numeric.PositiveFinite(s.Line.Width)) || !s.Scene.Wireframe() {
+		return &s.Line
+	}
+	return &Line{Width: wireframeWidth, Color: css.Color{A: 1}}
+}
+
+// wireframeWidth is the width in points of the edges PowerPoint strokes
+// for the wireframe of a shape without a line, its default line's.
+const wireframeWidth = 0.75
