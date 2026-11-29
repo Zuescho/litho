@@ -517,8 +517,9 @@ type borderSpec struct {
 	// space is the distance from the text to the border in points.
 	space float64
 	// val is the border's ST_Border value (17.18.2), which tells borders
-	// apart that draw in one CSS style.
-	val string
+	// apart that draw in one CSS style; auto marks a colour of auto.
+	val  string
+	auto bool
 }
 
 // tabSpec is one custom tab stop of a paragraph (ECMA-376 Part 1,
@@ -965,6 +966,8 @@ func (d *document) parseBorder(b *ooxml.Element) *borderSpec {
 	bs.Color = css.Color{A: 1}
 	if c := d.parseColor(b, "color"); !c.auto {
 		bs.Color = c.c
+	} else {
+		bs.auto = true
 	}
 	return bs
 }

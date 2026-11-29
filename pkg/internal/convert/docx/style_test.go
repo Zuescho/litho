@@ -780,3 +780,40 @@ func TestDefaults_ParagraphSpacing(t *testing.T) {
 		}
 	}
 }
+
+// TestBorders_SpacedAutoShades prints the inset and outset borders in auto
+// colour of a table of spaced cells in Word's light and dark shades: the
+// table's outset light on its top and left, its cells' the other way
+// round, an inset the opposite of an outset (see spacedShade).
+func TestBorders_SpacedAutoShades(t *testing.T) {
+	t.Parallel()
+	light, dark := spacedLight, spacedDark
+	for _, tc := range []struct {
+		val                        string
+		tableTop, cellTop, cellBot css.Color
+	}{
+		{"outset", light, dark, light},
+		{"inset", dark, light, dark},
+	} {
+		bdr := `w:val="` + tc.val + `" w:sz="6" w:space="0" w:color="auto"`
+		var sides strings.Builder
+		for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+			sides.WriteString(`<w:` + side + ` ` + bdr + `/>`)
+		}
+		body := `<w:tbl><w:tblPr><w:tblCellSpacing w:w="20" w:type="dxa"/><w:tblBorders>` + sides.String() + `</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>` +
+			`<w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`
+		b := build(t, body, styled(nil))
+		tables := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Table })
+		td := role(b.root, "TD")
+		if len(tables) != 1 || len(td) != 1 {
+			t.Fatalf("%s: %d tables, %d cells", tc.val, len(tables), len(td))
+		}
+		if got := tables[0].Style.Border[css.Top]; got.Style != css.Solid || got.Color != tc.tableTop {
+			t.Errorf("%s: table top %+v, want solid %+v", tc.val, got, tc.tableTop)
+		}
+		cs := td[0].Style
+		if cs.Border[css.Top].Color != tc.cellTop || cs.Border[css.Left].Color != tc.cellTop || cs.Border[css.Bottom].Color != tc.cellBot || cs.Border[css.Right].Color != tc.cellBot {
+			t.Errorf("%s: cell borders %+v, want %+v on top and left, %+v at the bottom and right", tc.val, cs.Border, tc.cellTop, tc.cellBot)
+		}
+	}
+}

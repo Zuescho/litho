@@ -234,7 +234,8 @@ func TestTables_BorderWidths(t *testing.T) {
 
 // TestTables_CellSpacing locks a table with cell spacing: separated
 // borders, twice the spacing between the cells, the table's outer
-// borders on the table box.
+// borders on the table box, an outset one in auto colour in Word's light
+// shade on the left.
 func TestTables_CellSpacing(t *testing.T) {
 	t.Parallel()
 	body := `<w:tbl><w:tblPr><w:tblCellSpacing w:w="72" w:type="dxa"/><w:tblBorders><w:top w:val="outset" w:sz="12"/><w:left w:val="outset" w:sz="12"/></w:tblBorders></w:tblPr>` +
@@ -244,7 +245,7 @@ func TestTables_CellSpacing(t *testing.T) {
 	if st.BorderCollapse != css.SeparateBorders || st.BorderSpacing != [2]float64{7.2, 7.2} {
 		t.Errorf("collapse %v spacing %v, want separate 7.2", st.BorderCollapse, st.BorderSpacing)
 	}
-	if st.Border[css.Top].Width != 1.5 || st.Border[css.Left].Style != css.Outset || st.Border[css.Right].Width != 0 {
+	if st.Border[css.Top].Width != 1.5 || st.Border[css.Left].Style != css.Solid || st.Border[css.Left].Color != spacedLight || st.Border[css.Right].Width != 0 {
 		t.Errorf("table borders %+v", st.Border)
 	}
 }

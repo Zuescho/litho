@@ -1117,10 +1117,52 @@ func (d *document) spaceCells(st *css.Style, spacing float64, tb map[string]*bor
 		name string
 	}{{css.Top, "top"}, {css.Right, "right"}, {css.Bottom, "bottom"}, {css.Left, "left"}} {
 		if b := tb[sn.name]; b != nil {
-			st.Border[sn.side] = b.Border
+			st.Border[sn.side] = spacedShade(b, sn.side, false)
 		}
 	}
 	strokeBorders(st)
+}
+
+// Shades of the 3-D borders of a table of spaced cells in auto colour.
+var (
+	spacedLight = css.Color{R: 1, G: 1, B: 0xE1 / 255.0, A: 1}
+	spacedDark  = css.Color{R: 0xA0 / 255.0, G: 0xA0 / 255.0, B: 0xA0 / 255.0, A: 1}
+)
+
+// spacedShade returns the border b on side of a table of spaced cells,
+// of the table itself or, when cell is set, of a cell: an inset or
+// outset border (17.18.2) in auto colour is a solid line in Word's light
+// or dark shade, the table's outset light on its top and left and dark
+// on its bottom and right, its inset the other way round, a cell's in
+// the shades of the opposite kind; any other border is b's own.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/TCTagMisMatch.docx: Word prints the
+//     auto outset borders of a table of spaced cells FFFFE1 on the
+//     table's top and left and A0A0A0 on its bottom, and its cell's
+//     A0A0A0 on top and left and FFFFE1 at the bottom.
+//   - libreoffice/docx ooxmlexport/all_gaps_word.docx: a cell's own
+//     outset top border, of 0.25 to 6 points, prints A0A0A0 under the
+//     table's FFFFE1; a cell's inset top border FFFFE1 under the table's
+//     inset A0A0A0.
+func spacedShade(b *borderSpec, side css.Side, cell bool) css.Border {
+	if b == nil {
+		return css.Border{}
+	}
+	out := b.Border
+	if !b.auto || out.Style != css.Inset && out.Style != css.Outset {
+		return out
+	}
+	light := (out.Style == css.Outset) != cell
+	if side == css.Bottom || side == css.Right {
+		light = !light
+	}
+	out.Style, out.Color = css.Solid, spacedDark
+	if light {
+		out.Color = spacedLight
+	}
+	return out
 }
 
 // cellPlace is where a cell sits in its table: on which of its edges,
@@ -1156,23 +1198,27 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 		}
 		st.Padding[side] = css.Pts(v)
 	}
-	pick := func(own, outer, inner string, edge bool) css.Border {
-		if b := cp.borders[own]; b != nil {
-			return b.Border
+	pick := func(side css.Side, own, outer, inner string, edge bool) css.Border {
+		b := cp.borders[own]
+		if b == nil {
+			name := inner
+			if edge {
+				name = outer
+			}
+			b = tb[name]
 		}
-		name := inner
-		if edge {
-			name = outer
+		if b == nil {
+			return css.Border{}
 		}
-		if b := tb[name]; b != nil {
-			return b.Border
+		if at.spaced {
+			return spacedShade(b, side, true)
 		}
-		return css.Border{}
+		return b.Border
 	}
-	st.Border[css.Top] = pick("top", "top", "insideH", at.first)
-	st.Border[css.Bottom] = pick("bottom", "bottom", "insideH", at.last)
-	st.Border[css.Left] = pick("left", "left", "insideV", at.firstCol)
-	st.Border[css.Right] = pick("right", "right", "insideV", at.lastCol)
+	st.Border[css.Top] = pick(css.Top, "top", "top", "insideH", at.first)
+	st.Border[css.Bottom] = pick(css.Bottom, "bottom", "bottom", "insideH", at.last)
+	st.Border[css.Left] = pick(css.Left, "left", "left", "insideV", at.firstCol)
+	st.Border[css.Right] = pick(css.Right, "right", "right", "insideV", at.lastCol)
 	if !at.spaced {
 		for side := range st.Border {
 			st.Border[side] = singleLine3D(st.Border[side])
