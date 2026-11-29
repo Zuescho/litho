@@ -927,7 +927,7 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 		if b.Style == css.BorderNone {
 			continue
 		}
-		st.Border[side] = b.Border
+		st.Border[side] = singleLine3D(b.Border)
 		strokeBorders(st)
 		st.Padding[side] = css.Pts(b.space)
 		if side == css.Left || side == css.Right {

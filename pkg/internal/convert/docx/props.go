@@ -968,3 +968,27 @@ func (d *document) parseBorder(b *ooxml.Element) *borderSpec {
 	}
 	return bs
 }
+
+// singleLine3D returns b with an inset or outset style as a single solid
+// line in its colour, as Word prints an inset or outset border (17.18.2)
+// of a paragraph, of a page and of the cells of a table whose cells
+// touch: the two shades of the 3-D look are drawn between spaced cells
+// alone.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-borders-shading: Word prints the inset and outset
+//     paragraph borders of sz 12 in 2F5496 as 1.5-point lines of 2F5496
+//     on every side.
+//   - litho/docx tables-borders: Word prints the inset and outset borders
+//     of sz 12 in 2F5496 of two tables of touching cells, outer and
+//     inside, as solid lines of 2F5496.
+//   - poi/docx document/bib-chernigovka.netdo.ru_download_docs_17459.docx:
+//     the outset borders of a table of spaced cells print in a light and
+//     a grey shade.
+func singleLine3D(b css.Border) css.Border {
+	if b.Style == css.Inset || b.Style == css.Outset {
+		b.Style = css.Solid
+	}
+	return b
+}

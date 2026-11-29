@@ -437,7 +437,7 @@ func (d *document) pageFrame(b *ooxml.Element, s *section) *layout.PageFrame {
 		if bs.Style == css.BorderNone {
 			continue
 		}
-		st.Border[side] = bs.Border
+		st.Border[side] = singleLine3D(bs.Border)
 		strokeBorders(st)
 		space[side] = bs.space
 		drawn = true

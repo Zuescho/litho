@@ -364,6 +364,42 @@ func TestParagraphBorders_GroupByValue(t *testing.T) {
 	}
 }
 
+// TestBorders_InsetOutsetSingleLine prints inset and outset borders of a
+// paragraph and of a table of touching cells as solid lines, and keeps
+// their 3-D style between spaced cells (see singleLine3D).
+func TestBorders_InsetOutsetSingleLine(t *testing.T) {
+	t.Parallel()
+	for _, val := range []string{"inset", "outset"} {
+		bdr := `w:val="` + val + `" w:sz="12" w:space="1" w:color="2F5496"`
+		ps := role(build(t, `<w:p><w:pPr><w:pBdr><w:top `+bdr+`/><w:left `+bdr+`/></w:pBdr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`, nil).root, "P")
+		if len(ps) != 1 || ps[0].Style.Border[css.Top].Style != css.Solid || ps[0].Style.Border[css.Left].Style != css.Solid {
+			t.Errorf("%s paragraph borders %+v, want solid", val, ps)
+		}
+		for _, spacing := range []string{``, `<w:tblCellSpacing w:w="72" w:type="dxa"/>`} {
+			var sides strings.Builder
+			for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
+				sides.WriteString(`<w:` + side + ` ` + bdr + `/>`)
+			}
+			body := `<w:tbl><w:tblPr>` + spacing + `<w:tblBorders>` + sides.String() + `</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>` +
+				`<w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`
+			td := role(build(t, body, styled(nil)).root, "TD")
+			if len(td) != 1 {
+				t.Fatalf("%d cells", len(td))
+			}
+			want := css.Solid
+			if spacing != "" {
+				want = css.Outset
+				if val == "inset" {
+					want = css.Inset
+				}
+			}
+			if got := td[0].Style.Border[css.Top].Style; got != want {
+				t.Errorf("%s cell border, spacing %q: style %v, want %v", val, spacing, got, want)
+			}
+		}
+	}
+}
+
 // TestParagraphBorders_CompoundWidths checks the room borders of several
 // lines take, as Word draws them (see css.BorderLines.Bands).
 func TestParagraphBorders_CompoundWidths(t *testing.T) {

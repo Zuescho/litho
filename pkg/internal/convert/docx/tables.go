@@ -1173,6 +1173,11 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 	st.Border[css.Bottom] = pick("bottom", "bottom", "insideH", at.last)
 	st.Border[css.Left] = pick("left", "left", "insideV", at.firstCol)
 	st.Border[css.Right] = pick("right", "right", "insideV", at.lastCol)
+	if !at.spaced {
+		for side := range st.Border {
+			st.Border[side] = singleLine3D(st.Border[side])
+		}
+	}
 	strokeBorders(st)
 	// Word measures a cell's left and right margins from the middle of
 	// its collapsed border (17.4.42 tblCellMar): the inner half of the
