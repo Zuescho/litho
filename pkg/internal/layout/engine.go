@@ -575,12 +575,12 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 
 // orientation returns how the text of st stands in its line: in
 // vertical-rl and vertical-lr, by text-combine-upright and
-// text-orientation (CSS Writing Modes 4, 9.1 and 5.1); in the sideways and horizontal writing modes, every character
-// as in a horizontal line. The Office converters draw vertical text
-// sideways, so the orientation applies under [Options.BrowserRules]
-// alone.
+// text-orientation (CSS Writing Modes 4, 9.1 and 5.1); in the sideways
+// and horizontal writing modes, every character as in a horizontal line.
+// An Office converter writes a vertical text that turns every character
+// sideways in a sideways writing mode.
 func (e *engine) orientation(st *css.Style) text.Orientation {
-	if !e.opts.BrowserRules || (st.WritingMode != css.VerticalRL && st.WritingMode != css.VerticalLR) {
+	if st.WritingMode != css.VerticalRL && st.WritingMode != css.VerticalLR {
 		return text.OrientNone
 	}
 	if st.TextCombineUpright == css.CombineAll {

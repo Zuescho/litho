@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"context"
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -8,19 +9,106 @@ import (
 )
 
 // principalMode returns the principal writing mode of the document whose
-// root is root, the one its pages are laid out in under
-// [Options.BrowserRules]: the root's writing mode, or, as CSS Writing
-// Modes 4, 8 asks of an HTML document, its body's, the first element
-// child of the root as [viewportBox] takes it. HorizontalTB without the
-// browser rules: the Office converters turn no page.
+// root is root, the one its pages are laid out in: the root's writing
+// mode, or, as CSS Writing Modes 4, 8 asks of an HTML document under
+// [Options.BrowserRules], its body's, the first element child of the
+// root as [viewportBox] takes it. An Office converter states the writing
+// mode of its pages on the root itself (ODF 1.3, Part 3, 20.404
+// style:writing-mode of a page layout).
 func principalMode(root *Node, opts Options) css.WritingMode {
-	if !opts.BrowserRules || root == nil || root.Kind != Element || root.Style == nil {
+	if root == nil || root.Kind != Element || root.Style == nil {
 		return css.HorizontalTB
+	}
+	if !opts.BrowserRules {
+		return root.Style.WritingMode
 	}
 	if body := principalChild(root); body != nil {
 		return body.Style.WritingMode
 	}
 	return root.Style.WritingMode
+}
+
+// SetWritingMode gives the tree under root the writing modes an Office
+// document states on its pages, frames and table cells, which their
+// content takes: the root and every node of a horizontal style below it
+// take wm, the writing mode of the pages (ODF 1.3, Part 3, 20.404
+// style:writing-mode of a page layout; ECMA-376 Part 1, 17.6.20
+// textDirection of a section), and the horizontal nodes inside a node of
+// a vertical mode take that node's mode, so that their text stands in
+// its lines as the mode says ([css.TextOrientation]). A node takes a copy
+// of its style, made once a style and mode; no style is written. A
+// horizontal wm leaves the root as it is. It stops early, leaving the
+// rest of the tree as it was, when ctx is done. The caller calls it on a
+// finished tree, before [ShareStyles].
+func SetWritingMode(ctx context.Context, root *Node, wm css.WritingMode) {
+	if root == nil {
+		return
+	}
+	type key struct {
+		st *css.Style
+		wm css.WritingMode
+	}
+	var done map[key]*css.Style
+	// set gives n the mode around it, mode, and returns the mode its
+	// content takes.
+	set := func(n *Node, mode css.WritingMode) css.WritingMode {
+		st := n.Style
+		switch {
+		case st == nil:
+		case st.WritingMode != css.HorizontalTB:
+			return st.WritingMode
+		case mode != css.HorizontalTB:
+			t, ok := done[key{st, mode}]
+			if !ok {
+				c := *st
+				c.WritingMode = mode
+				t = &c
+				if done == nil {
+					done = map[key]*css.Style{}
+				}
+				done[key{st, mode}] = t
+			}
+			n.Style = t
+		}
+		return mode
+	}
+	// The walk keeps one frame a level, so that it allocates as deep as
+	// the tree is, not as wide: a frame's next is the index of the next
+	// of its node's children, then its marker and its footnote body.
+	type frame struct {
+		n    *Node
+		wm   css.WritingMode
+		next int
+	}
+	stack := []frame{{root, set(root, wm), 0}}
+	for visited := 1; len(stack) > 0; {
+		f := &stack[len(stack)-1]
+		var k *Node
+		switch i := f.next; {
+		case i < len(f.n.Children):
+			k = f.n.Children[i]
+		case i == len(f.n.Children):
+			k = f.n.Marker
+		case i == len(f.n.Children)+1:
+			k = f.n.Footnote
+		default:
+			stack = stack[:len(stack)-1]
+			continue
+		}
+		f.next++
+		if k == nil {
+			continue
+		}
+		if visited++; visited%shareCheckEvery == 0 && ctx.Err() != nil {
+			return
+		}
+		if len(stack) > maxTreeDepth {
+			// A tree past the layout's depth bound is cut there by the
+			// layout as well.
+			continue
+		}
+		stack = append(stack, frame{k, set(k, f.wm), 0})
+	}
 }
 
 // principalChild returns the element of the document whose root is root

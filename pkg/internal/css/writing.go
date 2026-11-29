@@ -8,9 +8,9 @@ package css
 // flow (CSS Writing Modes 4, 7.3): the lines of a horizontal layout turned
 // a quarter turn, which sets the text sideways, as Word and Writer draw a
 // table cell or a frame of vertical text (ECMA-376 Part 1, 17.4.72
-// textDirection; ODF 1.3 Part 3, 20.394 style:writing-mode). Under the
-// browser rules, [TextOrientation] turns characters of vertical-rl and
-// vertical-lr back upright.
+// textDirection; ODF 1.3 Part 3, 20.394 style:writing-mode).
+// [TextOrientation] turns characters of vertical-rl and vertical-lr back
+// upright; the sideways modes keep every character sideways.
 type WritingMode uint8
 
 // The writing-mode values.
