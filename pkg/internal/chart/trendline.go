@@ -76,22 +76,98 @@ func trendCurve(t Trendline, xs, ys []float64) [][2]float64 {
 	return out
 }
 
+// trendFit is a least-squares fit of a trendline: the coefficients c[0]
+// + c[1] u + ... of the polynomial it fits in the space its kind
+// straightens the data into (ln y over x for an exponential, y over ln x
+// for a logarithm, ln y over ln x for a power), and the coefficient of
+// determination there.
+type trendFit struct {
+	c  []float64
+	r2 float64
+}
+
+// fit returns the least-squares fit of t's kind to xs and ys, false when
+// the data cannot define one or t is a moving average.
+func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
+	var px, py []float64
+	order, forced, c0 := 1, t.HasIntercept, t.Intercept
+	switch t.Kind {
+	case TrendLinear:
+		px, py = xs, ys
+	case TrendPolynomial:
+		px, py = xs, ys
+		order = min(max(t.Order, 2), maxPolynomialOrder)
+	case TrendExponential:
+		for i := range xs {
+			if ys[i] > 0 {
+				px, py = append(px, xs[i]), append(py, detmath.Log(ys[i]))
+			}
+		}
+		forced = t.HasIntercept && t.Intercept > 0
+		c0 = detmath.Log(math.Max(t.Intercept, math.SmallestNonzeroFloat64))
+	case TrendLogarithmic:
+		for i := range xs {
+			if xs[i] > 0 {
+				px, py = append(px, detmath.Log(xs[i])), append(py, ys[i])
+			}
+		}
+		forced = false
+	case TrendPower:
+		for i := range xs {
+			if xs[i] > 0 && ys[i] > 0 {
+				px, py = append(px, detmath.Log(xs[i])), append(py, detmath.Log(ys[i]))
+			}
+		}
+		forced = false
+	case TrendMovingAverage:
+		return trendFit{}, false
+	}
+	c := polyFit(px, py, order, forced, c0)
+	if c == nil {
+		return trendFit{}, false
+	}
+	return trendFit{c: c, r2: determination(c, px, py, forced)}, true
+}
+
+// determination returns the coefficient of determination of the
+// polynomial c over the points px and py: one less the residual sum of
+// squares over the total, taken about the mean, or about zero for a fit
+// whose constant is forced, as Excel's LINEST takes it.
+func determination(c, px, py []float64, forced bool) float64 {
+	mean := 0.0
+	if !forced {
+		for _, y := range py {
+			mean += y
+		}
+		mean /= float64(len(py))
+	}
+	res, tot := 0.0, 0.0
+	for i, x := range px {
+		f := 0.0
+		for _, v := range slices.Backward(c) {
+			f = float64(f*x) + v
+		}
+		res += float64((py[i] - f) * (py[i] - f))
+		tot += float64((py[i] - mean) * (py[i] - mean))
+	}
+	if !numeric.Positive(tot) {
+		return 1
+	}
+	return 1 - res/tot
+}
+
 // fitTrend returns the curve of a least-squares fit of t's kind to xs and
 // ys, nil when the data cannot define one.
 func fitTrend(t Trendline, xs, ys []float64) func(float64) float64 {
+	f, ok := fit(t, xs, ys)
+	if !ok {
+		return nil
+	}
+	c := f.c
 	switch t.Kind {
 	case TrendLinear:
-		c := polyFit(xs, ys, 1, t.HasIntercept, t.Intercept)
-		if c == nil {
-			return nil
-		}
 		return func(x float64) float64 { return c[0] + float64(c[1]*x) }
 	case TrendPolynomial:
-		order := min(max(t.Order, 2), maxPolynomialOrder)
-		c := polyFit(xs, ys, order, t.HasIntercept, t.Intercept)
-		if c == nil {
-			return nil
-		}
 		return func(x float64) float64 {
 			y := 0.0
 			for _, v := range slices.Backward(c) {
@@ -100,41 +176,10 @@ func fitTrend(t Trendline, xs, ys []float64) func(float64) float64 {
 			return y
 		}
 	case TrendExponential:
-		// ln y = ln a + b x over the positive values.
-		var px, py []float64
-		for i := range xs {
-			if ys[i] > 0 {
-				px, py = append(px, xs[i]), append(py, detmath.Log(ys[i]))
-			}
-		}
-		c := polyFit(px, py, 1, t.HasIntercept && t.Intercept > 0, detmath.Log(math.Max(t.Intercept, math.SmallestNonzeroFloat64)))
-		if c == nil {
-			return nil
-		}
 		return func(x float64) float64 { return detmath.Exp(c[0] + float64(c[1]*x)) }
 	case TrendLogarithmic:
-		var px, py []float64
-		for i := range xs {
-			if xs[i] > 0 {
-				px, py = append(px, detmath.Log(xs[i])), append(py, ys[i])
-			}
-		}
-		c := polyFit(px, py, 1, false, 0)
-		if c == nil {
-			return nil
-		}
 		return func(x float64) float64 { return c[0] + float64(c[1]*detmath.Log(x)) }
 	case TrendPower:
-		var px, py []float64
-		for i := range xs {
-			if xs[i] > 0 && ys[i] > 0 {
-				px, py = append(px, detmath.Log(xs[i])), append(py, detmath.Log(ys[i]))
-			}
-		}
-		c := polyFit(px, py, 1, false, 0)
-		if c == nil {
-			return nil
-		}
 		return func(x float64) float64 { return detmath.Exp(c[0]) * detmath.Pow(x, c[1]) }
 	case TrendMovingAverage:
 	}
@@ -263,6 +308,7 @@ func movingAverage(t Trendline, xs, ys []float64) [][2]float64 {
 func (rd *renderer) trendlines(g *Group, x, y *dim) {
 	xy := g.Kind == Scatter || g.Kind == Bubble
 	var paths []typeset.Fragment
+	var labels []func()
 	for _, s := range g.Series {
 		if len(s.Trendlines) == 0 {
 			continue
@@ -300,11 +346,21 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 			if len(pts) > 1 {
 				st.Join = typeset.RoundJoin
 				paths = append(paths, &typeset.Path{Ops: polyline(pts, false), Stroke: st})
+				if t.Equation || t.RSquared {
+					fx, fy := trendPoints(xs, ys)
+					if f, ok := fit(t, fx, fy); ok {
+						end := pts[len(pts)-1]
+						labels = append(labels, func() { rd.trendLabel(t, f, end) })
+					}
+				}
 			}
 		}
 	}
 	if len(paths) > 0 {
 		rd.out = append(rd.out, &typeset.Group{Clip: rectPath(x.inner), Content: paths})
+	}
+	for _, l := range labels {
+		l()
 	}
 }
 

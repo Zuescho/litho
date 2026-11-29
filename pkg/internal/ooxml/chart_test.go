@@ -352,7 +352,7 @@ func TestChartFromElement_Warnings(t *testing.T) {
 		msgs = append(msgs, w.Message)
 	}
 	got := strings.Join(msgs, "|")
-	for _, want := range []string{"equation", "lighting"} {
+	for _, want := range []string{"lighting"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("warnings %q lack %q", got, want)
 		}
@@ -731,8 +731,18 @@ func TestChartFromElement_Trendlines(t *testing.T) {
 	if b := got[1]; b.Kind != chart.TrendMovingAverage || b.Period != 4 || b.Order != 2 || b.Line != nil {
 		t.Errorf("second trendline = %+v", b)
 	}
-	if !hasWarning(c, warn.ContentUnsupported) {
-		t.Error("an equation shown is not reported")
+	if !got[0].Equation || got[0].RSquared || got[1].Equation {
+		t.Errorf("equation flags %v %v, %v: want the first's equation alone", got[0].Equation, got[0].RSquared, got[1].Equation)
+	}
+	if hasWarning(c, warn.ContentUnsupported) {
+		t.Error("an equation drawn is reported")
+	}
+	lbl := `<c:trendline><c:trendlineType val="linear"/><c:dispRSqr val="1"/><c:dispEq val="1"/><c:trendlineLbl><c:layout><c:manualLayout><c:x val="0.1"/><c:y val="-0.05"/></c:manualLayout></c:layout>` +
+		`<c:numFmt formatCode="0.00" sourceLinked="0"/><c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="1200"/></a:pPr><a:endParaRPr lang="en-US"/></a:p></c:txPr></c:trendlineLbl></c:trendline>`
+	c = readChart(t, chartXML("", "", `<c:lineChart>`+ser(0, "A", lbl, "1", "2")+`</c:lineChart>`), false)
+	l := c.Groups[0].Series[0].Trendlines[0]
+	if !l.Equation || !l.RSquared || l.Label.Format != "0.00" || l.Label.Style.Size != 12 || l.Label.Layout == nil || l.Label.Layout.X != 0.1 {
+		t.Errorf("trendline label %+v, want both lines in 12 pt, format 0.00, moved by its layout", l)
 	}
 }
 

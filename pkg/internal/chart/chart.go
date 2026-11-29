@@ -543,6 +543,23 @@ type Trendline struct {
 	Name string
 	// Line is the curve's line, nil for the series' colour.
 	Line *Stroke
+	// Equation and RSquared write the curve's equation and its coefficient
+	// of determination in a label at the curve's end (ECMA-376 Part 1,
+	// 21.2.2.49 dispEq, 21.2.2.48 dispRSqr). A moving average has
+	// neither.
+	Equation, RSquared bool
+	// Label is that label's text style and number format, "" for
+	// General, and the place the file moves it to (21.2.2.212
+	// trendlineLbl).
+	Label TrendLabel
+}
+
+// TrendLabel is how a trendline's equation label is written and placed.
+type TrendLabel struct {
+	Style  TextStyle
+	Format string
+	// Layout moves the label from where it goes by default, nil for none.
+	Layout *LabelLayout
 }
 
 // ErrorKind is how [ErrorBars] size a point's error (ECMA-376 Part 1,

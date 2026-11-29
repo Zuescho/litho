@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -138,6 +139,73 @@ func TestOneRow(t *testing.T) {
 	}
 }
 
+// TestTrendNumber writes a trendline label's General number at four
+// decimals at most, and a stated format as it says.
+func TestTrendNumber(t *testing.T) {
+	rd := &renderer{c: &Chart{Rules: OfficeRules}}
+	for _, tc := range []struct {
+		v      float64
+		format string
+		want   string
+	}{
+		{1.9927272727272725, "", "1.9927"},
+		{0.14000000000000057, "General", "0.14"},
+		{0.7531769810930875, "", "0.7532"},
+		{-0.00001, "", "-1E-05"},
+		{2e-15, "", "2E-15"},
+		{1.9927272727272725, "0.00", "1.99"},
+	} {
+		if got := rd.trendNumber(Trendline{Label: TrendLabel{Format: tc.format}}, tc.v); got != tc.want {
+			t.Errorf("trendNumber(%v, %q) = %q, want %q", tc.v, tc.format, got, tc.want)
+		}
+	}
+}
+
+// TestRender_TrendlineEquation writes a trendline's equation and R² as
+// Excel does, right of none of the curve: a linear fit's two terms, a
+// negative constant after a minus sign, a polynomial's exponents raised.
+func TestRender_TrendlineEquation(t *testing.T) {
+	scatter := func(ys []float64, tl Trendline) *Chart {
+		c := bubbleChart(OfficeRules, 1, 1, 1)
+		g := c.Groups[0]
+		g.Kind = Scatter
+		g.Series[0].Sizes = Data{}
+		g.Series[0].Values = Data{Values: nums(ys...), Cached: true}
+		tl.Label.Style = TextStyle{Size: 10, Color: typeset.Black}
+		g.Series[0].Trendlines = []Trendline{tl}
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		return c
+	}
+	text := func(c *Chart) string {
+		return strings.Join(texts(Render(context.Background(), ahem(t), c, chartRect)), "")
+	}
+	if got := text(scatter([]float64{3, 5, 7}, Trendline{Kind: TrendLinear, Equation: true, RSquared: true})); !strings.Contains(got, "y = 2x + 1") || !strings.Contains(got, "R² = 1") {
+		t.Errorf("linear label %q, want y = 2x + 1 and R² = 1", got)
+	}
+	if got := text(scatter([]float64{-1, 1, 3}, Trendline{Kind: TrendLinear, Equation: true})); !strings.Contains(got, "y = 2x - 3") || strings.Contains(got, "R²") {
+		t.Errorf("label %q, want y = 2x - 3 alone", got)
+	}
+	poly := scatter([]float64{1, 4, 9}, Trendline{Kind: TrendPolynomial, Order: 2, Equation: true})
+	frags := Render(context.Background(), ahem(t), poly, chartRect)
+	var base, sup *typeset.Text
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) > 0 {
+			switch {
+			case tx.Glyphs[0].Text == "x" || strings.HasPrefix(textOf(tx), "x"):
+				base = tx
+			case textOf(tx) == "2" && base != nil && sup == nil:
+				sup = tx
+			}
+		}
+	})
+	if got := strings.Join(texts(frags), ""); !strings.Contains(got, "y = x2") {
+		t.Errorf("polynomial label %q, want y = x2", got)
+	}
+	if sup == nil || base == nil || sup.Origin.Y >= base.Origin.Y {
+		t.Errorf("exponent %+v, want it raised over x", sup)
+	}
+}
+
 // TestRender_OfficeTrendRange widens an Office scatter chart's axes to its
 // trendline's forward extension: a trendline 3 forward of x = 3 takes the
 // x axis to 6.
@@ -152,4 +220,12 @@ func TestRender_OfficeTrendRange(t *testing.T) {
 	if got := texts(Render(context.Background(), ahem(t), c, chartRect)); !slices.Contains(got, "6") {
 		t.Errorf("labels %q, want the x axis to reach 6", got)
 	}
+}
+
+func textOf(tx *typeset.Text) string {
+	s := ""
+	for _, g := range tx.Glyphs {
+		s += g.Text
+	}
+	return s
 }

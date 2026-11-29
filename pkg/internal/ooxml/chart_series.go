@@ -194,7 +194,9 @@ const maxTrendlines = 16
 const maxErrorBars = 16
 
 // trendline reads a c:trendline (ECMA-376 Part 1, 21.2.2.211), false for
-// an unknown type. Its equation and R² label are not drawn.
+// an unknown type: its curve, and its equation and R² label (21.2.2.49
+// dispEq, 21.2.2.48 dispRSqr, 21.2.2.212 trendlineLbl), which a moving
+// average does not write.
 func (p *chartReader) trendline(e *Element) (chart.Trendline, bool) {
 	var t chart.Trendline
 	switch childVal(e, "trendlineType") {
@@ -234,8 +236,16 @@ func (p *chartReader) trendline(e *Element) (chart.Trendline, bool) {
 	if ln := e.Child(NSChart, "spPr").Child(NSA, "ln"); ln != nil {
 		t.Line = p.stroke(ln, nil)
 	}
-	if boolVal(e, "dispEq", false) || boolVal(e, "dispRSqr", false) {
-		p.warn(warn.ContentUnsupported, warn.Omitted, "a trendline's equation is not drawn")
+	if t.Kind != chart.TrendMovingAverage {
+		t.Equation, t.RSquared = boolVal(e, "dispEq", false), boolVal(e, "dispRSqr", false)
+	}
+	t.Label.Style = p.textStyle(textProps{}, 10, false, 1)
+	if lbl := e.Child(NSChart, "trendlineLbl"); lbl != nil {
+		if tp := lbl.Child(NSChart, "txPr"); tp != nil {
+			t.Label.Style = p.textStyle(p.textProps(tp), 10, false, 1)
+		}
+		t.Label.Format = attrOr(lbl.Child(NSChart, "numFmt"), "formatCode")
+		t.Label.Layout = labelLayout(lbl)
 	}
 	return t, true
 }
