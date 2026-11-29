@@ -133,3 +133,30 @@ func TestPageBackground_Inset(t *testing.T) {
 		________
 		________`)
 }
+
+// TestPageFrame_Shadow paints the outer shadow of the frame's style under
+// its border, outside its border box, as Word draws a page border's
+// shadow (ECMA-376 Part 1, 17.3.4).
+func TestPageFrame_Shadow(t *testing.T) {
+	bgSt := css.Initial()
+	bgSt.BackgroundColor = blue
+	f := frameOf(1, 1, red)
+	f.Inset = [4]float64{px(1), px(3), px(3), px(1)}
+	f.Style.BoxShadow = []css.Shadow{{X: px(1), Y: px(1), Color: css.Color{A: 1}}}
+	pb := PageBox{Width: px(10), Height: px(10), Margin: [4]float64{px(4), px(4), px(4), px(4)}, Background: bgSt, Frame: f}
+	res, err := Layout(context.Background(), doc(), ahem(t), Options{Page: pb})
+	if err != nil {
+		t.Fatalf("Layout: %v", err)
+	}
+	assertPixels(t, res, 1, `
+		BBBBBBBBBB
+		BRRRRRRBBB
+		BRBBBBRKBB
+		BRBBBBRKBB
+		BRBBBBRKBB
+		BRBBBBRKBB
+		BRRRRRRKBB
+		BBKKKKKKBB
+		BBBBBBBBBB
+		BBBBBBBBBB`)
+}

@@ -80,6 +80,29 @@ func TestSections_ArtPageBorders(t *testing.T) {
 	}
 }
 
+// TestSections_PageBorderShadow casts the page frame's shadow when its
+// right or bottom border asks for one (17.3.4 shadow), offset by those
+// borders' widths, and none otherwise.
+func TestSections_PageBorderShadow(t *testing.T) {
+	t.Parallel()
+	frame := func(attr string) *layout.PageFrame {
+		body := `<w:p/><w:sectPr><w:pgBorders w:offsetFrom="page"><w:top w:val="single" w:sz="4" w:space="24"` + attr + `/>` +
+			`<w:right w:val="dashed" w:sz="8" w:space="24"` + attr + `/><w:bottom w:val="single" w:sz="4" w:space="24"` + attr + `/></w:pgBorders></w:sectPr>`
+		b := build(t, body, nil)
+		return b.d.newPages(b.secs).box(layout.PageInfo{Name: b.secs[0].name}).Frame
+	}
+	f := frame(` w:shadow="1"`)
+	if f == nil || len(f.Style.BoxShadow) != 1 {
+		t.Fatalf("page frame %+v, want a shadow", f)
+	}
+	if sh := f.Style.BoxShadow[0]; sh.X != 1 || sh.Y != 0.5 || sh.Color != (css.Color{A: 1}) || sh.Blur != 0 {
+		t.Errorf("shadow %+v, want black, 1 right and 0.5 down", sh)
+	}
+	if f := frame(``); f == nil || len(f.Style.BoxShadow) != 0 {
+		t.Errorf("a frame without shadow casts %+v", f)
+	}
+}
+
 func TestSections_EmptySectionParagraphDropped(t *testing.T) {
 	t.Parallel()
 	const brk = `<w:p><w:pPr><w:sectPr/></w:pPr></w:p>`

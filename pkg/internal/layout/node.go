@@ -674,8 +674,8 @@ type PageFrame struct {
 	// in points, indexed by [css.Side]; finite, and leaving a positive
 	// box.
 	Inset [4]float64
-	// Style supplies the frame's borders: its Border fields and BorderRadius
-	// alone are read. Its padding, when any, is the room between the
+	// Style supplies the frame's borders: its Border fields, BorderRadius
+	// and the outer shadows of BoxShadow alone are read. Its padding, when any, is the room between the
 	// border and the content, which the converter folds into Inset or the
 	// margins; the engine draws the border where Inset puts it.
 	Style *css.Style

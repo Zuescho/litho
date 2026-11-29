@@ -400,10 +400,21 @@ func sideInset(owner, s *section) [2]float64 {
 
 // pageFrame reads a w:pgBorders (17.6.10) into a page frame: inset by
 // its space from the page edge (offsetFrom page) or outside the text
-// (offsetFrom text, the default).
+// (offsetFrom text, the default). A right or bottom border of w:shadow
+// (17.3.4) casts the frame's shadow: a black band as wide as the right
+// border outside it and one as tall as the bottom border below it, the
+// frame's border box moved by those widths.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/fdo64350.docx: Word prints the shadow
+//     of a red dashed 0.5-point page border with shadow on every side as a
+//     black 0.5-point band outside the right border, from the top
+//     border's inner edge, and one below the bottom border, from the left
+//     border's inner edge, meeting at the corner.
 func (d *document) pageFrame(b *ooxml.Element, s *section) *layout.PageFrame {
 	st := css.Initial()
-	drawn, art := false, false
+	drawn, art, shadow := false, false, false
 	var space [4]float64
 	for side, name := range map[css.Side]string{css.Top: "top", css.Right: "right", css.Bottom: "bottom", css.Left: "left"} {
 		e := b.Child(w, name)
@@ -430,6 +441,13 @@ func (d *document) pageFrame(b *ooxml.Element, s *section) *layout.PageFrame {
 		strokeBorders(st)
 		space[side] = bs.space
 		drawn = true
+		if side == css.Right || side == css.Bottom {
+			v, ok := e.Attr("shadow")
+			shadow = shadow || ok && ooxml.OnOff(v, true)
+		}
+	}
+	if shadow {
+		st.BoxShadow = []css.Shadow{{X: st.Border[css.Right].Width, Y: st.Border[css.Bottom].Width, Color: css.Color{A: 1}}}
 	}
 	if art {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an art page border is left out, as Word prints the document")
