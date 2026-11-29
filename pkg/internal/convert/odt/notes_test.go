@@ -29,3 +29,31 @@ func TestSectionCollectsNotes(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_HangingNoteNumberKeepsTheLinePitch sets a note's number in
+// its paragraph's hanging indent on a line of the paragraph's own height:
+// notes of 10 pt lie as far apart as paragraphs of their style.
+func TestConvert_HangingNoteNumberKeepsTheLinePitch(t *testing.T) {
+	styles := `<style:style style:name="Footnote" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.6cm" fo:text-indent="-0.6cm"/>` +
+		`<style:text-properties fo:font-size="10pt"/></style:style>`
+	note := func(n string) string {
+		return `<text:note text:id="n` + n + `" text:note-class="footnote"><text:note-citation>` + n + `</text:note-citation><text:note-body><text:p text:style-name="Footnote">note</text:p></text:note-body></text:note>`
+	}
+	body := `<text:p>A` + note("1") + note("2") + `</text:p><text:p text:style-name="Footnote">para</text:p><text:p text:style-name="Footnote">para</text:p>`
+	res := convertDoc(t, doc{styles: styles, body: body}.pack(t), office.Options{})
+	var notes, paras []float64
+	for _, l := range lines(res.Pages[0]) {
+		switch {
+		case strings.HasSuffix(l.text, "note"):
+			notes = append(notes, l.y)
+		case l.text == "para":
+			paras = append(paras, l.y)
+		}
+	}
+	if len(notes) != 2 || len(paras) != 2 {
+		t.Fatalf("notes at %v, paragraphs at %v", notes, paras)
+	}
+	if got, want := notes[1]-notes[0], paras[1]-paras[0]; !near(got, want, 0.01) {
+		t.Errorf("notes %.2f apart, paragraphs %.2f", got, want)
+	}
+}

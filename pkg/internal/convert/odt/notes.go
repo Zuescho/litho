@@ -38,7 +38,15 @@ const (
 // text, a superscript in the citation style the notes configuration
 // names, and its body, a footnote laid out at the bottom of the page the
 // citation lands on, or an endnote laid out after the text, as
-// text:notes-configuration's footnotes-position says.
+// text:notes-configuration's footnotes-position says. A number set in
+// a hanging first-line indent sits on a line of its paragraph's height.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfexport/footnote-collect-at-end-of-section.fodt:
+//     LibreOffice prints the 10 pt notes of a hanging indent 11.55 pt
+//     apart, as it prints 10 pt paragraphs; a number box of normal line
+//     height spaced them 11.72 pt.
 func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState, depth int) {
 	if b.notes == nil {
 		b.notes = &noteState{counts: map[string]int{}}
@@ -128,6 +136,9 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 		applyText(ps, bt, false)
 		ps.Display = css.InlineBlock
 		ps.MinWidth = css.Pts(-body[0].Style.TextIndent.Value)
+		// The number's line is one of the paragraph's: it takes the
+		// paragraph's line rule, not a box's normal line height.
+		ps.LineRule, ps.LineHeight, ps.WriterLines = body[0].Style.LineRule, body[0].Style.LineHeight, body[0].Style.WriterLines
 		prefix = b.node(&layout.Node{Kind: layout.Element, Style: ps, Children: []*layout.Node{prefix}})
 	}
 	if len(body) > 0 && body[0].Style.Display != css.Table {
