@@ -95,6 +95,10 @@ type Sheet struct {
 	// Columns are the column ranges with a width, a style or a hidden flag
 	// of their own, by rising First, without overlap.
 	Columns []Column
+	// ColumnStylesEnd is the index of the first row the columns' styles
+	// do not reach, 0 for none: Calc gives a column's default cell style
+	// to the rows the file writes alone.
+	ColumnStylesEnd int
 	// Rows are the rows holding cells or a height, a style or a hidden
 	// flag of their own, by rising Index.
 	Rows []Row

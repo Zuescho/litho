@@ -403,6 +403,27 @@ type tableState struct {
 	formIDs map[string]*odf.Element
 }
 
+// columnStylesEnd ends the columns' default cell styles of sh
+// (table:default-cell-style-name, ODF 1.3, Part 3, 19.615) after the
+// first n rows, those the file writes, as Calc applies them: a sheet that
+// writes no row takes none.
+//
+// # Corpus evidence
+//
+//   - probe, ods: a column of a bordered default style, three rows
+//     written and a shape further down, prints three bordered cells.
+//   - libreoffice/ods chart2/PivotChartRoundTrip.ods: the bordered
+//     columns of a pivot table's five rows print no borders below them.
+func columnStylesEnd(sh *sheet.Sheet, n int) {
+	if n > 0 {
+		sh.ColumnStylesEnd = n
+		return
+	}
+	for i := range sh.Columns {
+		sh.Columns[i].Style = nil
+	}
+}
+
 // pendingRows is n copies of row, without cells, from row.Index.
 type pendingRows struct {
 	row sheet.Row
@@ -441,6 +462,7 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 	}
 	r.columns(ts, el, false, false, 0)
 	r.rowsOf(ts, el, false, false, 0)
+	columnStylesEnd(sh, ts.row)
 	if ts.lastColumnWidth > 0 {
 		sh.DefaultColumnWidth = ts.lastColumnWidth
 	}

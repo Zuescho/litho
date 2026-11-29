@@ -328,7 +328,7 @@ func (g *grid) baseStyle(r, c int, cell *Cell) *Style {
 	if row := g.rows[r]; row != nil && row.Style != nil {
 		return row.Style
 	}
-	if col := g.column(c); col != nil && col.Style != nil {
+	if col := g.column(c); col != nil && col.Style != nil && (g.sh.ColumnStylesEnd == 0 || r < g.sh.ColumnStylesEnd) {
 		return col.Style
 	}
 	return &g.doc.Default
