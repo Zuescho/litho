@@ -191,6 +191,15 @@ type walker struct {
 	cur       *DiagramPoint
 	idx, step int
 	cnt       int
+	// ord is the instance of its name a layout node takes among the
+	// presentation points of the point iterated over: the iteration
+	// number of the innermost for-each along the children, which a
+	// for-each along the following siblings keeps.
+	ord int
+	// pos is the position among its siblings of the data point the walk
+	// stands at, and sibs how many points the for-each along them steps
+	// over: a transition follows the point unless it is the last.
+	pos, sibs int
 	// iterCur is the point the innermost for-each iterates over, the one
 	// idx counts the children of.
 	iterCur *DiagramPoint
@@ -457,13 +466,23 @@ func (w *walker) kids(a *DiagramAtom) {
 // atoms once per point: the most points any of its layout nodes presents
 // for a node, nonAsst or asst iteration, one for any other, as LibreOffice
 // counts them but for assistants, cut at cnt; a transition iteration after
-// the last sibling is skipped when hideLastTrans says so.
+// the last sibling is skipped when hideLastTrans says so. A for-each along
+// the children that steps over several points at a time runs once per
+// layout node instance, its points step times as many; one along the
+// following siblings stands at the point after the one the walk stands
+// at, the k-th for its k-th iteration, and its layout nodes take the
+// instance of their name the enclosing iteration takes.
 //
 // # Corpus evidence
 //
 //   - openxmlsdk/pptx: HierarchyDiagram_TP10174325's orgChart1 prints both
 //     of its assistants, either side of the line under the root, where an
 //     iteration of one point left the second out.
+//   - openxmlsdk/pptx: O12_templates/ProcessDiagram_TP10174324's hProcess4
+//     steps over its four phases two at a time, the second of each pair
+//     the following sibling: PowerPoint prints all four, alternately
+//     labelled below and above, where one iteration printed the first
+//     alone across the frame.
 func (w *walker) forEach(a *DiagramAtom) {
 	switch w.m {
 	case modeTemplate:
@@ -479,7 +498,8 @@ func (w *walker) forEach(a *DiagramAtom) {
 		}
 		return
 	}
-	if a.Iter.HideLastTrans && len(a.Iter.Axis) > 0 && a.Iter.Axis[0] == "followSib" && w.idx+w.step >= w.cnt {
+	followSib := len(a.Iter.Axis) > 0 && a.Iter.Axis[0] == "followSib"
+	if a.Iter.HideLastTrans && followSib && a.Iter.PtType != "node" && w.pos+1 >= w.sibs {
 		return
 	}
 	n := 1
@@ -488,25 +508,50 @@ func (w *walker) forEach(a *DiagramAtom) {
 		s.kids(a)
 		n = s.count
 	}
+	step := a.Iter.Step
+	if step > 1 && !followSib {
+		// A layout node instanced once an iteration counts the
+		// iterations; the points they step over are step times as many.
+		n = min(n, maxForEachPoints/step) * step
+	}
 	cnt := n
 	if a.Iter.Cnt != -1 {
 		cnt = min(n, a.Iter.Cnt)
 	}
 	oldIdx, oldStep, oldCnt, oldIter := w.idx, w.step, w.cnt, w.iterCur
-	step := a.Iter.Step
+	oldOrd, oldPos, oldSibs := w.ord, w.pos, w.sibs
 	w.step, w.cnt, w.iterCur = step, cnt, w.cur
+	if !followSib {
+		w.sibs = cnt
+	}
 	for w.idx = 0; w.idx < cnt && step > 0; w.idx += step {
+		switch {
+		case !followSib:
+			w.ord, w.pos = w.idx/step, w.idx
+		case a.Iter.PtType == "node":
+			// The k-th following sibling node, when there is one.
+			w.pos = oldPos + w.idx + 1
+			if w.pos >= w.sibs {
+				continue
+			}
+		}
 		w.kids(a)
 	}
 	w.idx, w.step, w.cnt, w.iterCur = oldIdx, oldStep, oldCnt, oldIter
+	w.ord, w.pos, w.sibs = oldOrd, oldPos, oldSibs
 }
 
+// maxForEachPoints caps the points a stepping for-each walks over.
+// Anti-DoS guard, not spec-mandated: a diagram's points are bounded far
+// below it, and the cap keeps step times the count in range.
+const maxForEachPoints = 1 << 20
+
 // childPoint returns the presentation point a layout node lays out at
-// the walk's position: the idx-th of its name when it is a child of the
+// the walk's position: the ord-th of its name when it is a child of the
 // current point, as LibreOffice picks it; outside a for-each over the
-// current point, where idx counts another point's children, the current
+// current point, where ord counts another point's children, the current
 // point's first child of its name (21.4.3.2 cxn presParOf) when the
-// idx-th is none; nil otherwise.
+// ord-th is none; nil otherwise.
 //
 // # Corpus evidence
 //
@@ -519,8 +564,8 @@ func (w *walker) childPoint(a *DiagramAtom) *DiagramPoint {
 		return nil
 	}
 	list := w.e.d.presNames[a.Name]
-	if w.idx >= 0 && w.idx < len(list) && w.e.children[[2]string{w.cur.ModelID, list[w.idx].ModelID}] {
-		return list[w.idx]
+	if w.ord >= 0 && w.ord < len(list) && w.e.children[[2]string{w.cur.ModelID, list[w.ord].ModelID}] {
+		return list[w.ord]
 	}
 	if w.iterCur != w.cur {
 		if kids := w.e.presKids()[w.cur.ModelID+"\x00"+a.Name]; len(kids) > 0 {

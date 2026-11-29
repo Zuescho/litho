@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -74,6 +75,50 @@ func TestDiagramLinearNodesByPointType(t *testing.T) {
 	want := []string{"background rect 0,0 1000x600",
 		"node ellipse 0,181 238x238", "node ellipse 191,181 238x238", "node ellipse 382,181 238x238", "node ellipse 573,181 238x238", "node ellipse 764,181 238x238"}
 	if strings.Join(got, "; ") != strings.Join(want, "; ") {
+		t.Errorf("boxes\n got %q\nwant %q", got, want)
+	}
+}
+
+// TestDiagramStepsOverPairs checks a for-each that steps over its points
+// two at a time and lays the following sibling out by a for-each along
+// the siblings (21.4.2.8 forEach step, axis followSib), as hProcess4
+// alternates its two composites: the four nodes print one after the
+// other, odd, even, odd, even, the transitions between them, the last
+// one left out.
+func TestDiagramStepsOverPairs(t *testing.T) {
+	var pts, cxns strings.Builder
+	pts.WriteString(`<dgm:pt modelId="0" type="doc"/><dgm:pt modelId="p0" type="pres"><dgm:prSet presAssocID="0" presName="root"/><dgm:spPr/></dgm:pt>`)
+	cxns.WriteString(`<dgm:cxn modelId="c0" type="presOf" srcId="0" destId="p0"/>`)
+	ord := 0
+	for i := range 4 {
+		name := [2]string{"odd", "even"}[i%2]
+		fmt.Fprintf(&pts, `<dgm:pt modelId="n%d"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:r><a:t>N%d</a:t></a:r></a:p></dgm:t></dgm:pt>`, i, i)
+		fmt.Fprintf(&pts, `<dgm:pt modelId="t%d" type="parTrans" cxnId="x%d"/><dgm:pt modelId="s%d" type="sibTrans" cxnId="x%d"><dgm:spPr/></dgm:pt>`, i, i, i, i)
+		fmt.Fprintf(&pts, `<dgm:pt modelId="pn%d" type="pres"><dgm:prSet presAssocID="n%d" presName="%s"/><dgm:spPr/></dgm:pt>`, i, i, name)
+		fmt.Fprintf(&cxns, `<dgm:cxn modelId="x%d" srcId="0" destId="n%d" srcOrd="%d" destOrd="0" parTransId="t%d" sibTransId="s%d"/>`, i, i, i, i, i)
+		fmt.Fprintf(&cxns, `<dgm:cxn modelId="o%d" type="presOf" srcId="n%d" destId="pn%d"/>`, i, i, i)
+		fmt.Fprintf(&cxns, `<dgm:cxn modelId="r%d" type="presParOf" srcId="p0" destId="pn%d" srcOrd="%d"/>`, i, i, ord)
+		ord++
+		if i < 3 {
+			fmt.Fprintf(&pts, `<dgm:pt modelId="ps%d" type="pres"><dgm:prSet presAssocID="s%d" presName="%sTrans"/><dgm:spPr/></dgm:pt>`, i, i, name)
+			fmt.Fprintf(&cxns, `<dgm:cxn modelId="q%d" type="presOf" srcId="s%d" destId="ps%d"/><dgm:cxn modelId="u%d" type="presParOf" srcId="p0" destId="ps%d" srcOrd="%d"/>`, i, i, i, i, i, ord)
+			ord++
+		}
+	}
+	data := `<dgm:dataModel ` + dgmNS + `><dgm:ptLst>` + pts.String() + `</dgm:ptLst><dgm:cxnLst>` + cxns.String() + `</dgm:cxnLst></dgm:dataModel>`
+	trans := func(name string) string {
+		return `<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="` + name + `"><dgm:shape type="ellipse"/></dgm:layoutNode></dgm:forEach>`
+	}
+	layout := `<dgm:alg type="lin"/><dgm:shape/><dgm:forEach axis="ch" ptType="node" step="2">` +
+		`<dgm:layoutNode name="odd"><dgm:shape type="rect"/></dgm:layoutNode>` + trans("oddTrans") +
+		`<dgm:forEach axis="followSib" ptType="node" cnt="1"><dgm:layoutNode name="even"><dgm:shape type="roundRect"/></dgm:layoutNode>` + trans("evenTrans") + `</dgm:forEach>` +
+		`</dgm:forEach>`
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(boxes(d.LayOut(700, 100, nil)), "; ")
+	want := "odd rect 0,0 100x100; oddTrans ellipse 100,0 100x100; even roundRect 200,0 100x100; evenTrans ellipse 300,0 100x100; " +
+		"odd rect 400,0 100x100; oddTrans ellipse 500,0 100x100; even roundRect 600,0 100x100"
+	if got != want {
 		t.Errorf("boxes\n got %q\nwant %q", got, want)
 	}
 }
