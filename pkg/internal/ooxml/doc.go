@@ -14,7 +14,9 @@
 // holding no copy of it, and caps one token's bytes, the elements and the
 // nesting of a part and of the package. XML is read with encoding/xml in strict mode: a
 // document type declaration is refused, so no DTD and no external entity
-// is ever read, and the only entities are the five XML predefines.
+// is ever read, and the only entities are the five XML predefines. A
+// package opened from a part of another ([Package.OpenPart]) counts its
+// bytes and elements against the caps of the package it came from.
 //
 // # Strict documents
 //

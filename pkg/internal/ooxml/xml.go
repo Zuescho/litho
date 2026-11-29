@@ -162,7 +162,7 @@ func (p *Package) ParseXML(ctx context.Context, name string, understood []string
 		return nil, err
 	}
 	defer rc.Close() //nolint:errcheck // a read-only zip entry has nothing to flush
-	root, err := parse(ctx, office.NewTokenReader(rc, office.MaxXMLTokenBytes), understood, &p.elements)
+	root, err := parse(ctx, office.NewTokenReader(rc, office.MaxXMLTokenBytes), understood, &p.spent.elements)
 	if err != nil {
 		return nil, fmt.Errorf("parsing %s: %w", name, err)
 	}

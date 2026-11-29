@@ -60,9 +60,15 @@ type Package struct {
 	defaults  map[string]string
 	overrides map[string]string
 	rels      map[string][]Relationship
-	// read counts the uncompressed bytes read, against
-	// office.MaxPackageBytes; elements counts the XML elements parsed, against
-	// [MaxElements].
+	// spent counts what the package's reads take, shared with the
+	// packages opened from its parts ([Package.OpenPart]).
+	spent *spent
+}
+
+// spent counts the uncompressed bytes a package and the packages nested
+// in its parts read, against office.MaxPackageBytes, and the XML elements
+// they parse, against [MaxElements].
+type spent struct {
 	read     int64
 	elements int
 }
@@ -88,6 +94,24 @@ type Relationship struct {
 // office.MaxPackageEntries. The content types are parsed under ctx and its
 // memory budget.
 func Open(ctx context.Context, data []byte) (*Package, error) {
+	return open(ctx, data, &spent{})
+}
+
+// OpenPart opens the package held in the part name of p, as [Open] opens
+// data: the bytes it inflates and the elements it parses, and those of
+// the packages opened from its own parts, count against p's
+// office.MaxPackageBytes and [MaxElements], reading the part included. It
+// fails as [Package.Read] fails on the part, then as [Open] fails.
+func (p *Package) OpenPart(ctx context.Context, name string) (*Package, error) {
+	data, err := p.Read(name)
+	if err != nil {
+		return nil, err
+	}
+	return open(ctx, data, p.spent)
+}
+
+// open is [Open] of data counting its reads in s.
+func open(ctx context.Context, data []byte, s *spent) (*Package, error) {
 	if bytes.HasPrefix(data, cfbSignature) {
 		return nil, fmt.Errorf("%w: a compound file, not a zip package", office.ErrEncrypted)
 	}
@@ -103,6 +127,7 @@ func Open(ctx context.Context, data []byte) (*Package, error) {
 		defaults:  map[string]string{},
 		overrides: map[string]string{},
 		rels:      map[string][]Relationship{},
+		spent:     s,
 	}
 	for _, f := range zr.File {
 		name := partKey(f.Name)
@@ -181,7 +206,7 @@ func (p *Package) open(name string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: opening part %s: %w", office.ErrMalformed, name, err)
 	}
-	return &partReader{rc: rc, p: p, name: name, limit: min(partCap, office.MaxPackageBytes-p.read)}, nil
+	return &partReader{rc: rc, p: p, name: name, limit: min(partCap, office.MaxPackageBytes-p.spent.read)}, nil
 }
 
 // partReader reads a part as it inflates, counting its bytes against the
@@ -204,7 +229,7 @@ func (r *partReader) Read(b []byte) (int, error) {
 	}
 	n, err := r.rc.Read(b)
 	r.n += int64(n)
-	r.p.read += int64(n)
+	r.p.spent.read += int64(n)
 	if r.n > r.limit {
 		return n, fmt.Errorf("%w: part %s exceeds the package's byte budget", limits.ErrInputTooLarge, r.name)
 	}
