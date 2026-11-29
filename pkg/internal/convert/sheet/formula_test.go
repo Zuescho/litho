@@ -99,6 +99,50 @@ func TestApplyFormulas(t *testing.T) {
 	}
 }
 
+// TestFormula_DateFunctions computes DAY, MONTH, YEAR and WEEKDAY of a
+// serial number under Calc's and Excel's rules: 45000 is Wednesday,
+// March 15, 2023 under both, 60 is Excel's February 29, 1900 and Calc's
+// February 28, and a negative number is #NUM! under Excel's rules alone.
+func TestFormula_DateFunctions(t *testing.T) {
+	num := func(n float64) Value { return Value{Kind: Number, Number: n} }
+	bad := Value{Kind: Error, Text: "#NUM!"}
+	tests := []struct {
+		formula     string
+		calc, excel Value
+	}{
+		{"DAY(C1)+MONTH(C1)*100+YEAR(C1)*10000", num(20230315), num(20230315)},
+		{"WEEKDAY(45000.75)", num(4), num(4)},
+		{"WEEKDAY(45000,2)", num(3), num(3)},
+		{"WEEKDAY(45000,3)", num(2), num(2)},
+		{"WEEKDAY(45000,11)", num(3), num(3)},
+		{"WEEKDAY(45000,12)", num(2), num(2)},
+		{"WEEKDAY(45000,16)", num(5), num(5)},
+		{"WEEKDAY(45000,17)", num(4), num(4)},
+		{"WEEKDAY(45000,9)", bad, bad},
+		{"MONTH(60)*100+DAY(60)", num(228), num(229)},
+		{"DAY(-1)", num(29), bad},
+	}
+	for _, excel := range []bool{false, true} {
+		doc := formulaDoc()
+		doc.ExcelRules = excel
+		e := newFormulaEval(t.Context(), doc)
+		// A date written as text is not computed: its cell keeps the
+		// result it stores.
+		if v, ok := e.evalAt(`MONTH("2003-01-01")`, 0, 5, 0, 0, 0); ok {
+			t.Errorf("excel %v: a date as text computes %+v", excel, v.v)
+		}
+		for _, tt := range tests {
+			want := tt.calc
+			if excel {
+				want = tt.excel
+			}
+			if v, ok := e.evalAt(tt.formula, 0, 5, 0, 0, 0); !ok || v.v != want {
+				t.Errorf("excel %v: %s = %+v (%v), want %+v", excel, tt.formula, v.v, ok, want)
+			}
+		}
+	}
+}
+
 func TestApplyFormulas_Cycle(t *testing.T) {
 	doc := formulaDoc("B6+1", "A6+1")
 	out := newBuilder(context.Background(), doc, nil, office.Options{}).formulasOf(t, doc)

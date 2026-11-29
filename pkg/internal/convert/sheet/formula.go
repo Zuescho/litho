@@ -1310,6 +1310,8 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 			return val(math.Mod(math.Floor(secs/60), 60))
 		}
 		return val(math.Mod(secs, 60))
+	case "DAY", "MONTH", "YEAR", "WEEKDAY":
+		return p.dateFunction(fn, args)
 	case "SWITCH":
 		// SWITCH(expression; value1; result1; ...; default): the result
 		// of the first value equal to the expression, else the default,
@@ -1364,4 +1366,69 @@ func (p *fparser) scalarFunction(fn string, args []fval) (fval, bool) {
 		return boolean(false)
 	}
 	return fval{}, false
+}
+
+// dateFunction computes DAY, MONTH, YEAR and WEEKDAY of a serial number
+// (ECMA-376 Part 1, 18.17.7, DAY, MONTH, WEEKDAY and YEAR; OpenFormula's
+// functions of the same names): its date, the time of day left out,
+// counted from Calc's null date or under Excel's rules from January 0,
+// 1900. WEEKDAY's second argument numbers the days from Sunday (1, the
+// default, and 17), from Monday (2 and 11, 3 from 0) or from Tuesday to
+// Saturday (12 to 16). Under Excel's rules a negative serial number, or
+// one past [maxSerialDay], is #NUM!, as is a type of weekday that names
+// none. A date given as text is not computed.
+func (p *fparser) dateFunction(fn string, args []fval) (fval, bool) {
+	if len(args) < 1 || len(args) > 2 || (len(args) == 2 && fn != "WEEKDAY") {
+		return fval{}, false
+	}
+	if scalar(args[0]).Kind == Text {
+		// A date written as text reads in the locale's date formats,
+		// which the evaluator does not parse: the cell keeps its result.
+		return fval{}, false
+	}
+	x, err := number(scalar(args[0]))
+	if err != nil {
+		return fval{v: *err}, true
+	}
+	excel := p.e.doc.ExcelRules
+	bad := fval{v: Value{Kind: Error, Text: "#NUM!"}}
+	if excel && (x < 0 || x >= maxSerialDay+1) {
+		return bad, true
+	}
+	y, m, d, wd, ok := numfmt.CalendarDay(x, excel)
+	if !ok {
+		return bad, true
+	}
+	var n int
+	switch fn {
+	case "DAY":
+		n = d
+	case "MONTH":
+		n = int(m)
+	case "YEAR":
+		n = y
+	default:
+		kind := 1.0
+		if len(args) == 2 {
+			k, err := number(scalar(args[1]))
+			if err != nil {
+				return fval{v: *err}, true
+			}
+			kind = math.Trunc(k)
+		}
+		first, from := time.Sunday, 1
+		switch kind {
+		case 1, 17:
+		case 2, 11:
+			first = time.Monday
+		case 3:
+			first, from = time.Monday, 0
+		case 12, 13, 14, 15, 16:
+			first = time.Weekday(kind - 10) // fits int: 2 to 6
+		default:
+			return bad, true
+		}
+		n = (int(wd)-int(first)+7)%7 + from
+	}
+	return fval{v: Value{Kind: Number, Number: float64(n)}}, true
 }

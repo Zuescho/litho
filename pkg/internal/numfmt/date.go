@@ -168,6 +168,19 @@ func calendarDay(days int64, excel bool) (int, time.Month, int, time.Weekday) {
 	return d.Year(), d.Month(), d.Day(), d.Weekday()
 }
 
+// CalendarDay returns the year, month, day and weekday of the serial
+// number x, its time of day left out: counted from Calc's null date, or
+// under Excel's rules from January 0, 1900, February 29, 1900 included
+// (ECMA-376 Part 1, 18.17.4.1). It returns false for a number that is
+// not finite or lies past the serial numbers a format writes.
+func CalendarDay(x float64, excel bool) (int, time.Month, int, time.Weekday, bool) {
+	if math.IsNaN(x) || math.Abs(x) > maxSerialDays {
+		return 0, 0, 0, 0, false
+	}
+	y, m, d, wd := calendarDay(int64(approxFloor(x)), excel) // fits int64: |x| is at most maxSerialDays, checked above
+	return y, m, d, wd, true
+}
+
 // approxFloor returns the floor of v rounded to 15 significant digits,
 // which absorbs the binary error of a decimal value (rtl::math::approxFloor).
 func approxFloor(v float64) float64 {

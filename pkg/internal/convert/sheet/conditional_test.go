@@ -572,14 +572,14 @@ func TestConvert_DataBarAlone(t *testing.T) {
 func TestConditional_UnevaluatedNamesWhy(t *testing.T) {
 	sh := column(numCell(0, 1, nil), Cell{Formula: "FOO(1)", Value: num(3)})
 	sh.Conditional = []Conditional{{Ranges: []Range{{LastRow: 1}}, Rules: []Rule{
-		{Kind: RuleExpression, Formula: "WEEKDAY(A1)=1"},
+		{Kind: RuleExpression, Formula: "EDATE(A1,1)>0"},
 		{Kind: RuleExpression, Formula: "A2>2"},
 		{Kind: RuleExpression, Formula: "HLOOKUP(A1,A1:A2,1)"},
 		{Kind: RuleIconSet, Icons: "9Unknown", Values: []Value{num(0)}},
 	}}}
 	g := newGrid(t.Context(), newDoc(sh), sh)
 	n, why := unevaluated(g)
-	if want := []string{"formulas calling HLOOKUP, WEEKDAY", "unknown icon sets"}; n != 3 || !slices.Equal(why, want) {
+	if want := []string{"formulas calling EDATE, HLOOKUP", "unknown icon sets"}; n != 3 || !slices.Equal(why, want) {
 		t.Errorf("%d rules not applied for %q, want 3 for %q", n, why, want)
 	}
 }
