@@ -49,3 +49,43 @@ func TestLineRuleMultiple_SlackAtPageEnd(t *testing.T) {
 		})
 	}
 }
+
+// TestLayout_TrailingSlack reports the room a proportional line spacing
+// adds under the glyphs of a box's last line when that line ends the
+// box, through its last paragraph: none under a CSS line height, nor
+// when padding lies under the line.
+func TestLayout_TrailingSlack(t *testing.T) {
+	tests := []struct {
+		name string
+		rule css.LineRule
+		pad  float64
+		want float64
+	}{
+		{"office", css.LineRuleMultiple, 0, 1},
+		{"css", css.LineRuleCSS, 0, 0},
+		{"padding under the line", css.LineRuleMultiple, 2, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := func(s *css.Style) {
+				s.LineRule = tt.rule
+				s.LineHeight = css.Dimension{Kind: css.Number, Value: 2}
+			}
+			p := func(s *css.Style) { s.Padding[css.Bottom] = css.Pts(tt.pad) }
+			b := el(sty(width(10)), el(sty(m), txt(sty(m), "a")), el(sty(m, p), txt(sty(m), "b")))
+			b.ID = "b"
+			res := run(t, doc(b), page(20, 100))
+			r := res.Extents["b"]
+			got := res.TrailingSlack["b"]
+			// The slack of a line at twice its text's height is that height:
+			// half of each line.
+			want := tt.want * r.Height / 4
+			if tt.pad > 0 || tt.rule == css.LineRuleCSS {
+				want = 0
+			}
+			if !near(got, want) {
+				t.Errorf("trailing slack %v, want %v (box %+v)", got, want, r)
+			}
+		})
+	}
+}

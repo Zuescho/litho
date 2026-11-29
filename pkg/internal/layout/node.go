@@ -735,6 +735,12 @@ type Result struct {
 	// its first box landed on, in that page's coordinates. Inline boxes
 	// are not listed.
 	Extents map[string]typeset.Rect
+	// TrailingSlack maps each ID of Extents whose content ends with a
+	// line box flush with the bottom of its content box to that line's
+	// slack: the room an Office proportional line spacing adds under the
+	// line's glyphs ([css.LineRuleMultiple]), in points. IDs whose last
+	// line has none are not listed; nil when none has.
+	TrailingSlack map[string]float64
 	// Containers maps every node whose style is a container for size
 	// queries ([css.Style.SizeContainer]) and whose first box is a laid
 	// out block-level, inline-block or replaced box to the width and

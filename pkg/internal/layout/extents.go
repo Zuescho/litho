@@ -1,6 +1,9 @@
 package layout
 
 import (
+	"math"
+	"slices"
+
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -8,9 +11,11 @@ import (
 // extents returns, for every node with an ID whose first box is a laid out
 // block-level, inline-block or replaced box landing on one of the n pages,
 // its border box less its padding on the page its top lands on, for
-// [Result.Extents].
-func (e *engine) extents(rb *box, n int) map[string]typeset.Rect {
+// [Result.Extents], and the slack of those whose content ends with a
+// line, for [Result.TrailingSlack].
+func (e *engine) extents(rb *box, n int) (map[string]typeset.Rect, map[string]float64) {
 	out := map[string]typeset.Rect{}
+	var slack map[string]float64
 	var walk func(*box)
 	walk = func(b *box) {
 		if b.id != "" && b.laidOut && b.kind != kindInline && b.kind != kindText && b.kind != kindBreak {
@@ -27,6 +32,12 @@ func (e *engine) extents(rb *box, n int) map[string]typeset.Rect {
 						r = turnRect(e.box(d.Page-1), e.turn, r)
 					}
 					out[b.id] = r
+					if sl := trailingSlack(b); sl > 0 {
+						if slack == nil {
+							slack = map[string]float64{}
+						}
+						slack[b.id] = sl
+					}
 				}
 			}
 		}
@@ -35,8 +46,44 @@ func (e *engine) extents(rb *box, n int) map[string]typeset.Rect {
 		}
 	}
 	walk(rb)
-	return out
+	return out, slack
 }
+
+// trailingSlack returns the slack of the last line box in flow inside b
+// when nothing follows it in b's content box: the line's bottom is the
+// content box's, through last children whose bottom border edge is their
+// parent's content bottom and who have no bottom border or padding.
+func trailingSlack(b *box) float64 {
+	for b != nil {
+		bottom := b.contentY() + b.h
+		if len(b.lines) > 0 {
+			l := b.lines[len(b.lines)-1]
+			if math.Abs(l.y+l.h-bottom) > slackEps {
+				return 0
+			}
+			return min(l.slack, l.h)
+		}
+		var last *box
+		for _, k := range slices.Backward(b.kids) {
+			if k.inline || k.float != css.FloatNone || k.abs || !k.laidOut {
+				continue
+			}
+			last = k
+			break
+		}
+		if last == nil || last.kind != kindBlock || last.mc != nil || last.flex != nil || last.grid != nil ||
+			last.bd[css.Bottom] > 0 || last.pd[css.Bottom] > 0 || math.Abs(last.y+last.borderH()-bottom) > slackEps {
+			return 0
+		}
+		b = last
+	}
+	return 0
+}
+
+// slackEps is how far apart, in points, a line's bottom and its box's
+// may lie for the line to end the box: the rounding of positions summed
+// down a tree of boxes.
+const slackEps = 1e-3
 
 // containers returns the content box size of the first laid out
 // block-level, inline-block or replaced box of every node that is a

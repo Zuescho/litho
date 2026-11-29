@@ -624,6 +624,18 @@ func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string) [
 }
 
 // measure returns the height the header or footer g's content takes.
+// Writer leaves out the room a proportional line spacing adds under the
+// last line: that line's glyphs end the header or footer, the room hangs
+// into the page's margin or the spacing.
+//
+// # Corpus evidence
+//
+//   - probe, odt: three-line headers and footers at 150 % and 200 %
+//     spacing, 12 pt Liberation Serif, are 55.2 and 69.0 pt tall where
+//     the lines take 62.1 and 82.8, the body starting and ending at that
+//     height; the last paragraph's 0.5 cm below it changes nothing.
+//   - libreoffice/odt layout/abi11870-2.odt: a page number at 150 % in a
+//     footer of 0.998 cm keeps the footer at that height.
 func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 	if f.b.fonts == nil {
 		return 0
@@ -643,7 +655,7 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 		return 0
 	}
 	if r, ok := res.Extents["odt-hf-measure"]; ok {
-		return r.Height
+		return max(r.Height-res.TrailingSlack["odt-hf-measure"], 0)
 	}
 	return 0
 }
