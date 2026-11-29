@@ -167,11 +167,10 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 
 // computeField returns the value of the date fields ([document.dateField])
 // and of the page fields in a header or footer, false for any other field
-// or outside one (17.16.5.43 PAGE and 17.16.5.38 NUMPAGES, with their \*
-// format switches, and 17.16.5.59 STYLEREF). The page fields take the
-// page number format of the section unless a switch says otherwise;
-// SECTIONPAGES keeps its cached result. A locked field keeps its cached
-// result.
+// or outside one (17.16.5.43 PAGE, 17.16.5.38 NUMPAGES and 17.16.5.53
+// SECTIONPAGES, with their \* format switches, and 17.16.5.59 STYLEREF).
+// The page fields take the page number format of the section unless a
+// switch says otherwise. A locked field keeps its cached result.
 func (d *document) computeField(s *story, instr string, locked bool) (string, bool) {
 	if locked {
 		return "", false
@@ -199,6 +198,8 @@ func (d *document) computeField(s *story, instr string, locked bool) (string, bo
 	case "PAGE":
 	case "NUMPAGES":
 		n = v.pages
+	case "SECTIONPAGES":
+		n = v.sectionPages
 	default:
 		return "", false
 	}

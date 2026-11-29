@@ -66,8 +66,9 @@
 // per page in the section's number format; STYLEREF in a header or footer
 // shows the paragraph of its style each page holds, a page whose header
 // grows with it laid out again; DATE, TIME and PRINTDATE show office.Options.PrintDate when it is
-// set and the field is not locked; every other field shows the result
-// Word last computed, SECTIONPAGES included.
+// set and the field is not locked; SECTIONPAGES in a header or footer
+// counts the pages of its section; every other field shows the result
+// Word last computed.
 // A section's line numbering (lnNumType) prints the numbers of the body's
 // lines left of the text, the lines of tables, text boxes, notes and
 // paragraphs that suppress them left out.

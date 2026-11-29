@@ -90,7 +90,7 @@ func (d *document) newPages(secs []*section) *pages {
 			p.byName[s.name] = s
 		}
 		for _, kind := range []string{"default", "first", "even"} {
-			probe := &fieldValues{page: 1, pages: 1, format: "decimal"}
+			probe := &fieldValues{page: 1, pages: 1, sectionPages: 1, format: "decimal"}
 			if part := s.headers[kind]; part != "" {
 				s.headerH[kind], s.areas[kind] = p.measure(s, part, probe, false)
 			}
@@ -540,6 +540,29 @@ func (p *pages) numbering(page, total int) (*section, int) {
 	return p.secs[owner], number
 }
 
+// sectionPages returns the count of the pages of the section that owns
+// page (1-based) in a document of total pages, as [pages.numbering]
+// assigns pages to sections: what SECTIONPAGES shows (17.16.5.53).
+func (p *pages) sectionPages(page, total int) int {
+	first, last := 1, total
+	for i, s := range p.secs {
+		st := s.start
+		if st == 0 {
+			st = total + 1
+		}
+		if s.breakType == "continuous" && i > 0 && s.name == p.secs[i-1].name {
+			st++
+		}
+		if st <= page {
+			first = st
+		} else {
+			last = min(last, st-1)
+			break
+		}
+	}
+	return max(last-first+1, 1)
+}
+
 // margins returns what the margins of a page show (MarginContent): its
 // section's header and footer for the page's kind (17.10.1: the first
 // page of a section with a title page takes the first header, even pages
@@ -551,6 +574,7 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		return nil
 	}
 	s, number := p.numbering(info.Index+1, total)
+	sectionPages := p.sectionPages(info.Index+1, total)
 	kind := "default"
 	switch {
 	case s.titlePage && info.Index+1 == max(s.start, 1):
@@ -561,7 +585,7 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 	foot, footKind := s, kind
 	if p.d.opts.SinglePage {
 		s, number, kind, foot, footKind = p.singleParts()
-		total = 1
+		total, sectionPages = 1, 1
 	}
 	pb := p.box(info)
 	if info.Height > 0 {
@@ -573,7 +597,7 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		if part == "" {
 			return
 		}
-		v := &fieldValues{page: number, pages: total, format: pageFormat(s.pageFormat), sheet: info.Index + 1}
+		v := &fieldValues{page: number, pages: total, sectionPages: sectionPages, format: pageFormat(s.pageFormat), sheet: info.Index + 1}
 		n, anchors := p.content(s, part, v)
 		if p.d.refs != nil {
 			n.ID = "\x00head"

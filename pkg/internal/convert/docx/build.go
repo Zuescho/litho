@@ -48,11 +48,13 @@ type story struct {
 
 // fieldValues are the page fields of one page (17.16.5: PAGE and
 // NUMPAGES): the page's number, the page count, and the section's page
-// number format. sheet is the page's 1-based place in the document, which
+// number format; sectionPages the pages of the page's section
+// (17.16.5.53 SECTIONPAGES). sheet is the page's 1-based place in the
+// document, which
 // STYLEREF searches from (17.16.5.59), 0 while a header is measured.
 type fieldValues struct {
-	page, pages, sheet int
-	format             string
+	page, pages, sheet, sectionPages int
+	format                           string
 }
 
 // cond is what a table style's conditional formatting adds to the
