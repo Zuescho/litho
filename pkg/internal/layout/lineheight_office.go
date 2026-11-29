@@ -52,8 +52,9 @@ func (s *inlineState) officeLine(l *lineBox) {
 		h = s.e.lineHeight(st, s.root.lang)
 		above, below, _ := s.naturalExtent(l)
 		if p := st.GridPitch; p > 0 {
-			// A line of a document grid holding a run or a picture
-			// taller than its paragraph's line grows by whole pitches.
+			// A line of a document grid takes the whole pitches its runs
+			// and its pictures need, or its paragraph mark's on an empty
+			// line.
 			if up, down := s.gridExtent(l); up+down > 0 {
 				h = max(h, float64(math.Ceil((up+down)/p-1e-6)*p))
 			}
@@ -289,15 +290,16 @@ func (s *inlineState) runEdges(b *box) (above, below float64) {
 }
 
 // gridExtent returns the extent of l above and below its baseline that
-// its runs set larger than its block container's font and its atomic
-// inlines take, each where its baseline shift puts it: what grows a line
-// of a document grid past its paragraph's line ([css.Office.GridPitch]).
-// A run is measured in the container's face at the run's size, the face
-// the paragraph's line is measured in: the run's own face may be a
-// stand-in of other metrics, a fallback face for its script among them,
-// whose height would grow lines Word lays out in the face the document
-// names. A run of the container's size or smaller counts for nothing,
-// and so does ruby, whose annotation Word sets in the grid line's room.
+// decides how many pitches a line of a document grid takes
+// ([css.Office.GridPitch]): that of its glyph runs and its atomic
+// inlines, each where its baseline shift puts it, as Word sizes a line by
+// what it holds; on a line holding none of them, that of its block
+// container's font, the paragraph mark's. A run is measured in the container's face at the
+// run's size, the face the paragraph's line is measured in: the run's own
+// face may be a stand-in of other metrics, a fallback face for its script
+// among them, whose height would grow lines Word lays out in the face the
+// document names. A run of spaces counts for nothing, and neither does
+// ruby, whose annotation Word sets in the grid line's room.
 //
 // # Corpus evidence
 //
@@ -307,6 +309,13 @@ func (s *inlineState) runEdges(b *box) (above, below float64) {
 //     15.6-point grid.
 //   - poi/docx: integration/stress019.docx prints 12-point ruby bases
 //     with 5-point annotations on lines of one 18-point pitch.
+//   - probe, docx: on a grid of 15.6 points, Word prints the lines of
+//     36-point text in a paragraph whose mark is 48 points three pitches
+//     apart, its last line too, and an empty paragraph of a 48-point mark
+//     four pitches tall.
+//   - openxmlsdk/docx: v2FxTestFiles/wordprocessing/cover_page/coverpage3.docx
+//     prints the 36-point lines of a cover text box whose paragraph marks
+//     are 48 points 46.8 points apart, three pitches of 15.6.
 func (s *inlineState) gridExtent(l *lineBox) (above, below float64) {
 	st := s.root.st
 	size := s.e.fontSize(st)
@@ -315,16 +324,22 @@ func (s *inlineState) gridExtent(l *lineBox) (above, below float64) {
 	}
 	m := s.e.faceMetrics(st, s.root.lang)
 	up, down := m.Ascent/size, m.Descent/size
+	held := false
 	for _, it := range l.items {
 		shift := it.baseline - l.baseline
 		switch {
 		case it.atomic != nil && it.atomic.ruby == nil:
 			above = max(above, it.ascent-shift)
 			below = max(below, it.descent+shift)
-		case it.atomic == nil && it.text != nil && it.text.Size > size+1e-6:
+			held = true
+		case it.atomic == nil && it.text != nil && !it.blank:
 			above = max(above, float64(up*it.text.Size)-shift)
 			below = max(below, float64(down*it.text.Size)+shift)
+			held = true
 		}
+	}
+	if !held {
+		above, below = m.Ascent, m.Descent
 	}
 	return above, below
 }

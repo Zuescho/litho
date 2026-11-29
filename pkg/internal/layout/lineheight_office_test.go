@@ -292,3 +292,30 @@ func TestWriterLines_LineHeight(t *testing.T) {
 		})
 	}
 }
+
+// TestWordRules_GridLinesFromRuns sizes the lines of a document grid by
+// the runs they hold, not by their container's font, the paragraph mark,
+// which sizes an empty line alone ([inlineState.gridExtent]).
+func TestWordRules_GridLinesFromRuns(t *testing.T) {
+	mark := sty(func(s *css.Style) {
+		s.FontSize = px(40)
+		s.WordRules = 15
+		s.LineRule, s.LineHeight, s.GridPitch = css.LineRuleCentred, css.Pts(px(12)), px(12)
+	})
+	text := inlineSty(func(s *css.Style) { s.FontSize = px(20) })
+	// 20px runs take two pitches, 24px; the empty line of a 40px mark four,
+	// 48px.
+	root := doc(el(mark, el(text, txt(text, "ab")), br(mark), el(text, txt(text, "cd"))), el(mark, br(mark)), el(mark, el(text, txt(text, "ef"))))
+	res := run(t, root, page(200, 200))
+	_, pos := lineTexts(res, 1)
+	want := []float64{18, 42, 114}
+	if len(pos) != 3 {
+		t.Fatalf("lines %v, want 3", pos)
+	}
+	for i, w := range want {
+		if !near(pos[i][1], w) {
+			t.Errorf("baselines %v, want %v", pos, want)
+			break
+		}
+	}
+}

@@ -1108,8 +1108,9 @@ func bulletPicture(lv *level, ms *css.Style) (float64, *layout.Node) {
 // line of the grid is the pitch, so a proportional spacing mult (not 0)
 // counts pitches (17.3.1.33 line, in 240ths of a line), and a line takes
 // the larger of that and the whole pitches its natural height needs, the
-// height of its tallest run or picture, which the layout measures
-// ([css.Office.GridPitch]). The glyphs are centred in the line.
+// height of its tallest run or picture, or of its paragraph mark on an
+// empty line, which the layout measures ([css.Office.GridPitch]). The
+// glyphs are centred in the line.
 //
 // # Corpus evidence
 //
@@ -1136,32 +1137,9 @@ func bulletPicture(lv *level, ms *css.Style) (float64, *layout.Node) {
 //     prints a 96-point inline picture on a grid of 15.6 points on a line
 //     the picture grows, the lines after it below it.
 func (d *document) snapLines(st *css.Style, pitch, mult float64) {
-	h := d.naturalLine(st)
-	if h <= 0 {
-		return
-	}
-	n := max(math.Ceil(h/pitch-1e-6), 1)
 	st.LineRule = css.LineRuleCentred
-	st.LineHeight = css.Pts(max(n, mult) * pitch)
+	st.LineHeight = css.Pts(max(1, mult) * pitch)
 	st.GridPitch = pitch
-}
-
-// naturalLine returns the height of a line of text in the style st, its
-// face's ascent and descent at its size, 0 when it cannot be shaped.
-func (d *document) naturalLine(st *css.Style) float64 {
-	if d.fonts == nil {
-		return 0
-	}
-	ts := text.Style{Families: text.BrowserFamilies(st.FontFamilies, ""), Weight: st.FontWeight, Italic: st.FontStyle != css.FontNormal, Size: st.FontSize}
-	p, _, err := d.fonts.Shape(d.ctx, []text.ParagraphRun{{Text: "X", Style: ts}}, text.ParagraphOptions{})
-	if err != nil || p.Len() == 0 {
-		return 0
-	}
-	h := 0.0
-	for _, sp := range p.Line(0, p.Len(), false).Spans {
-		h = max(h, sp.Ascent+sp.Descent)
-	}
-	return h
 }
 
 // nextTabStop returns the first tab stop of the paragraph style st past x,
