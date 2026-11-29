@@ -237,8 +237,12 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 			}
 			b.fills = append(b.fills, &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: colorOf(c)}})
 		}
-		b.drawDataBar(u)
-		b.drawIcon(u)
+		if !g.sh.Page.BlackAndWhite {
+			// A sheet printed in black and white draws no data bar and
+			// no icon ([grid.inBlack]).
+			b.drawDataBar(u)
+			b.drawIcon(u)
+		}
 		if u.cell != nil && u.cell.MarkedInvalid {
 			b.circles = append(b.circles, invalidCircle(u))
 		}

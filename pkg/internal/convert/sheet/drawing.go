@@ -92,6 +92,9 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 			default:
 				content = []typeset.Fragment{&typeset.Image{Rect: r, Source: pic.Source}}
 			}
+			if g.sh.Page.BlackAndWhite && d.Chart == nil && d.Picture != nil && d.Picture.Vector != nil {
+				content = inBlackAndWhite(content)
+			}
 			if fig != nil && adopt(content, fig) {
 				drawn = true
 			}
@@ -121,6 +124,48 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		}
 	}
 	return out, figs, links
+}
+
+// inBlackAndWhite returns copies of the fragments of a shape as a sheet
+// printed in black and white draws them ([PageSetup.BlackAndWhite]):
+// solid fills white, lines and text black, each keeping its opacity.
+// Gradients, patterns and pictures are kept.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x23-bw-and-justify prints an orange rectangle with a
+//     green outline and blue text, on a sheet of blackAndWhite 1, white
+//     with a black outline and black text.
+func inBlackAndWhite(frags []typeset.Fragment) []typeset.Fragment {
+	out := make([]typeset.Fragment, len(frags))
+	for i, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Text:
+			t := *v
+			t.Color = typeset.Color{A: v.Color.A}
+			out[i] = &t
+		case *typeset.Path:
+			p := *v
+			if v.Fill != nil && v.Fill.Shading == nil && v.Fill.Tiling == nil && v.Fill.Color.A > 0 {
+				fl := *v.Fill
+				fl.Color = typeset.Color{R: 1, G: 1, B: 1, A: v.Fill.Color.A}
+				p.Fill = &fl
+			}
+			if v.Stroke != nil {
+				st := *v.Stroke
+				st.Color = typeset.Color{A: v.Stroke.Color.A}
+				p.Stroke = &st
+			}
+			out[i] = &p
+		case *typeset.Group:
+			gr := *v
+			gr.Content = inBlackAndWhite(v.Content)
+			out[i] = &gr
+		default:
+			out[i] = f
+		}
+	}
+	return out
 }
 
 // shownText returns frags, drawn through m into a region that shows only

@@ -1047,3 +1047,49 @@ func TestConvert_CalcTabs(t *testing.T) {
 		t.Errorf("plain cell starts at %.2f, want %.2f, its tabs advancing nothing\n%s", plain.x, left, dump(pg))
 	}
 }
+
+// TestConvert_BlackAndWhite prints a sheet asked in black and white with
+// every text and border black and no fill: a cell's red fill, font and
+// border, a blue run of rich text, a [Red] number format, a red data bar;
+// a sheet that does not ask keeps the colours.
+func TestConvert_BlackAndWhite(t *testing.T) {
+	redC := css.Color{R: 1, A: 1}
+	thin := Border{Line: LineSolid, Width: 1, Color: redC}
+	st := &Style{Fill: Fill{Color: redC}, Font: Font{Color: redC}, Border: [4]Border{thin, thin, thin, thin}}
+	for _, bw := range []bool{false, true} {
+		page := a4()
+		page.BlackAndWhite = bw
+		sh := &Sheet{Name: "S", DefaultColumnWidth: 80, Page: page, Rows: []Row{{Index: 0, Cells: []Cell{
+			textCell(0, "red", st),
+			{Column: 1, Value: Value{Kind: Text, Text: "ab"}, Runs: []Run{{Text: "a"}, {Text: "b", Font: &Font{Color: css.Color{B: 1, A: 1}}}}},
+			numCell(2, -5, &Style{Format: "0;[Red]-0"}),
+			numCell(3, 5, nil),
+		}}}}
+		sh.Conditional = []Conditional{{Ranges: []Range{{FirstColumn: 3, LastColumn: 3}}, Rules: []Rule{{Kind: RuleDataBar, Bar: redC, BarSolid: true}}}}
+		coloured := 0
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Text:
+					if v.Color.R != v.Color.B || v.Color.G != v.Color.B {
+						coloured++
+					}
+				case *typeset.Path:
+					if v.Fill != nil && v.Fill.Color.A > 0 && (v.Fill.Color.R != v.Fill.Color.B || v.Fill.Color.G != v.Fill.Color.B) {
+						coloured++
+					}
+					if v.Stroke != nil && (v.Stroke.Color.R != v.Stroke.Color.B || v.Stroke.Color.G != v.Stroke.Color.B) {
+						coloured++
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(convert(t, newDoc(sh), office.Options{}).Pages[0].Content)
+		if (coloured == 0) != bw {
+			t.Errorf("black and white %v: %d coloured fragments", bw, coloured)
+		}
+	}
+}

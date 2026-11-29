@@ -258,7 +258,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 			// A number in a text section aligns as text.
 			d.value = false
 		}
-		if d.res.HasColor {
+		if d.res.HasColor && !b.g.sh.Page.BlackAndWhite {
 			d.font.color = d.res.Color
 		}
 	}
@@ -430,7 +430,7 @@ func (b *pageBuilder) textWidth(d *display) float64 {
 	}
 	runs := make([]text.ParagraphRun, 0, len(d.runs))
 	for _, r := range d.runs {
-		runs = append(runs, text.ParagraphRun{Text: r.Text, Style: overlay(d.font, r.Font).textStyle(b.m.lang, b.m.fallback)})
+		runs = append(runs, text.ParagraphRun{Text: r.Text, Style: b.runFont(d.font, r.Font).textStyle(b.m.lang, b.m.fallback)})
 	}
 	return b.m.runsWidth(runs)
 }
@@ -863,7 +863,7 @@ func (b *pageBuilder) paragraph(d *display, f font, lineH float64, align css.Tex
 	}
 	for _, r := range d.runs {
 		rs := b.style()
-		rf := overlay(f, r.Font)
+		rf := b.runFont(f, r.Font)
 		rf.apply(rs)
 		rs.Display = css.Inline
 		rs.WhiteSpace = st.WhiteSpace
@@ -1040,4 +1040,15 @@ func normalizeBreaks(s string) string {
 //     of reading order 2 run right to left.
 func (b *pageBuilder) cellRTL(st *Style, rg *region) bool {
 	return st.Align.RightToLeft || (rg.rtl && !b.doc.ExcelRules)
+}
+
+// runFont returns the font of a rich text run r over the cell's font f,
+// in black on a sheet printed in black and white
+// ([PageSetup.BlackAndWhite]).
+func (b *pageBuilder) runFont(f font, r *Font) font {
+	rf := overlay(f, r)
+	if b.g.sh.Page.BlackAndWhite {
+		rf.color = css.Color{A: 1}
+	}
+	return rf
 }

@@ -296,6 +296,8 @@ func TestRead_PageSetup(t *testing.T) {
 		{"past the codes", `<sheetData/><pageSetup paperSize="119"/>`, func(p sheet.PageSetup) bool { return math.Abs(p.Width-595.28) < 0.01 }},
 		{"draft", `<sheetData/><pageSetup draft="1"/>`, func(p sheet.PageSetup) bool { return p.Draft }},
 		{"not draft", `<sheetData/><pageSetup draft="0"/>`, func(p sheet.PageSetup) bool { return !p.Draft }},
+		{"black and white", `<sheetData/><pageSetup blackAndWhite="1"/>`, func(p sheet.PageSetup) bool { return p.BlackAndWhite }},
+		{"in colour", `<sheetData/><pageSetup/>`, func(p sheet.PageSetup) bool { return !p.BlackAndWhite }},
 		{"errors displayed", `<sheetData/><pageSetup errors="displayed"/>`, func(p sheet.PageSetup) bool { return p.Errors == sheet.ErrorsDisplayed }},
 		{"errors blank", `<sheetData/><pageSetup errors="blank"/>`, func(p sheet.PageSetup) bool { return p.Errors == sheet.ErrorsBlank }},
 		{"errors dash", `<sheetData/><pageSetup errors="dash"/>`, func(p sheet.PageSetup) bool { return p.Errors == sheet.ErrorsDash }},

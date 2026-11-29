@@ -707,6 +707,10 @@ type PageSetup struct {
 	// Draft prints the cells' values without their fills, borders and
 	// grid lines (ECMA-376 Part 1, 18.3.1.63 draft).
 	Draft bool
+	// BlackAndWhite prints the cells' text and borders in black, leaves
+	// their fills, data bars and icons out, and draws shapes white with
+	// black lines and text (ECMA-376 Part 1, 18.3.1.63 blackAndWhite).
+	BlackAndWhite bool
 	// PrintAreas are the ranges printed, in order, each starting on a new
 	// page; empty prints the used range: the cells with a value, a fill
 	// or a border, and the drawings.

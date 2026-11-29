@@ -368,7 +368,7 @@ func (b *pageBuilder) turnedLines(d *display, f font, room float64) []turnedLine
 		runs := sliceRuns(d.runs, from, from+len(s))
 		prs := make([]text.ParagraphRun, 0, len(runs))
 		for _, r := range runs {
-			prs = append(prs, text.ParagraphRun{Text: r.Text, Style: overlay(f, r.Font).textStyle(b.m.lang, b.m.fallback)})
+			prs = append(prs, text.ParagraphRun{Text: r.Text, Style: b.runFont(f, r.Font).textStyle(b.m.lang, b.m.fallback)})
 		}
 		return b.m.runsWidth(prs)
 	}

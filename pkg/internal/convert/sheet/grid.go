@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
@@ -42,6 +43,9 @@ type grid struct {
 	defH float64
 	// rows maps a row index to its Row.
 	rows map[int]*Row
+	// black holds the black and white copies of the styles the cells
+	// print in ([grid.inBlack]).
+	black map[*Style]*Style
 	// heights holds the height of every row the builder grew to fit its
 	// text, by index.
 	heights map[int]float64
@@ -316,8 +320,49 @@ func hasContent(c *Cell) bool {
 // cell's own, else its row's, else its column's, else the document
 // default, with the sheet's conditional formats applied over it.
 func (g *grid) style(r, c int, cell *Cell) *Style {
-	return g.condStyle(r, c, cell, g.baseStyle(r, c, cell))
+	st := g.condStyle(r, c, cell, g.baseStyle(r, c, cell))
+	if g.sh.Page.BlackAndWhite {
+		return g.inBlack(st)
+	}
+	return st
 }
+
+// inBlack returns st as a sheet printed in black and white draws it
+// ([PageSetup.BlackAndWhite]): its text and borders black, no fill. The
+// copies are kept by st, at most [maxBlackStyles] of them.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: print_quality_options prints its sheet of blackAndWhite
+//     1 with the blue fill and the red text of its first cell in black
+//     on white, its borders and grid lines black: not one coloured pixel.
+//   - probe, xlsx: x23-bw-and-justify, under blackAndWhite 1, prints red
+//     text on a yellow fill in black on white, a green run black, a red
+//     data bar and a 3-arrow icon set not at all.
+func (g *grid) inBlack(st *Style) *Style {
+	if b, ok := g.black[st]; ok {
+		return b
+	}
+	b := *st
+	b.Fill = Fill{}
+	b.Font.Color = css.Color{A: 1}
+	for i := range b.Border {
+		b.Border[i].Color = css.Color{A: 1}
+	}
+	b.Diagonal.Color = css.Color{A: 1}
+	if g.black == nil {
+		g.black = map[*Style]*Style{}
+	}
+	if len(g.black) < maxBlackStyles {
+		g.black[st] = &b
+	}
+	return &b
+}
+
+// maxBlackStyles caps the black and white copies of styles a grid keeps.
+// Anti-DoS guard, not spec-mandated: a workbook holds at most 64,000
+// cell formats, and a copy past the cap is made again when asked.
+const maxBlackStyles = 65536
 
 // baseStyle returns the style of the cell at (r, c) before conditional
 // formatting.

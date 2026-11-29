@@ -151,3 +151,20 @@ func TestConvert_ShapeTextOnThePagesItShows(t *testing.T) {
 		}
 	}
 }
+
+// TestInBlackAndWhite draws a shape's solid fill white and its line and
+// text black, keeping their opacity and the shape it was given.
+func TestInBlackAndWhite(t *testing.T) {
+	orange := typeset.Color{R: 1, G: 0.65, A: 0.5}
+	path := &typeset.Path{Fill: &typeset.Fill{Color: orange}, Stroke: &typeset.Stroke{Color: typeset.Color{G: 1, A: 1}, Width: 2}}
+	txt := &typeset.Text{Color: typeset.Color{B: 1, A: 1}}
+	out := inBlackAndWhite([]typeset.Fragment{&typeset.Group{Content: []typeset.Fragment{path, txt}}})
+	g := out[0].(*typeset.Group)
+	p, x := g.Content[0].(*typeset.Path), g.Content[1].(*typeset.Text)
+	if p.Fill.Color != (typeset.Color{R: 1, G: 1, B: 1, A: 0.5}) || p.Stroke.Color != (typeset.Color{A: 1}) || p.Stroke.Width != 2 || x.Color != (typeset.Color{A: 1}) {
+		t.Errorf("fill %+v, line %+v, text %+v", p.Fill.Color, p.Stroke, x.Color)
+	}
+	if path.Fill.Color != orange || txt.Color.B != 1 {
+		t.Error("the shape given was changed")
+	}
+}
