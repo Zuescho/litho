@@ -175,12 +175,47 @@ func (d *document) wordChunk(s *story, c *cond, name string, depth int, out *[]b
 		}
 	}
 	d.numbering = d.parseNumbering(numPart, numRoot)
+	if stylesPart := pkg.RelatedPart(d.ctx, main, ooxml.RelStyles); stylesPart != "" {
+		stylesRoot, err := d.part(stylesPart)
+		if err != nil && d.stop(err) {
+			return
+		}
+		d.chunkStyles(stylesRoot)
+	}
 	body := root.Child(w, "body")
 	if !root.Is(w, "document") || body == nil {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an imported chunk without a document body is left out")
 		return
 	}
 	d.blocksInto(&story{part: main, fields: s.fields, note: s.note}, c, body, depth+1, out)
+}
+
+// chunkStyles adds to the document's styles those of the styles part
+// root of a WordprocessingML chunk whose ids the document does not
+// define: a chunk's paragraphs and runs take the document's definition of
+// a style both define, and the chunk's own of one only the chunk defines,
+// as Word imports a chunk (17.17.2.1 altChunk), whether or not it asks to
+// keep its source formatting (17.17.2.3 matchSrc).
+//
+// # Corpus evidence
+//
+//   - probe, docx: a document whose Heading1 is blue 14 points imports a
+//     chunk whose Heading1 is red 20 points and which alone defines a
+//     green italic 16-point style: Word prints the chunk's heading blue
+//     at 14 points and its paragraph of the chunk's own style green,
+//     italic, at 16, with matchSrc as without.
+func (d *document) chunkStyles(root *ooxml.Element) {
+	if root == nil {
+		return
+	}
+	unit := d.charUnit
+	chunk := d.parseStyles(root)
+	d.charUnit = unit
+	for id, st := range chunk.byID {
+		if _, ok := d.styles.byID[id]; !ok {
+			d.styles.byID[id] = st
+		}
+	}
 }
 
 // chunkKind names the format of a chunk part by its content type, else

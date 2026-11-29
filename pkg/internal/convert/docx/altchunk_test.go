@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
@@ -251,5 +252,42 @@ func TestChunkKind(t *testing.T) {
 		if got := chunkKind(tc.ct, tc.name); got != tc.want {
 			t.Errorf("chunkKind(%q, %q) = %q, want %q", tc.ct, tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestAltChunk_OwnStyles imports a WordprocessingML chunk's styles that
+// the document does not define, and leaves the document's definition of
+// a style both define (see chunkStyles).
+func TestAltChunk_OwnStyles(t *testing.T) {
+	t.Parallel()
+	heading := func(size string) string {
+		return `<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:sz w:val="` + size + `"/></w:rPr></w:style>`
+	}
+	para := func(style, text string) string {
+		return `<w:p><w:pPr><w:pStyle w:val="` + style + `"/></w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	inner := pkgFiles(para("Heading1", "Shared")+para("ChunkOnly", "Own"), map[string]string{
+		"word/styles.xml": stylesPart(heading("40") + `<w:style w:type="paragraph" w:styleId="ChunkOnly"><w:name w:val="Chunk only"/><w:rPr><w:i/><w:sz w:val="32"/></w:rPr></w:style>`),
+	})
+	files := pkgFiles(`<w:altChunk r:id="rIdD"/>`, map[string]string{"word/styles.xml": stylesPart(heading("28")), "word/chunk.docx": string(zipFiles(t, inner))})
+	files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.docx"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range d.body(d.root) {
+		root.Children = append(root.Children, d.sectionNode(s, nil))
+	}
+	if st := runWith(t, root, "Shared").Style; st.FontSize != 14 {
+		t.Errorf("shared style at %v points, want the document's 14", st.FontSize)
+	}
+	if st := runWith(t, root, "Own").Style; st.FontSize != 16 || st.FontStyle != css.FontItalic {
+		t.Errorf("chunk's own style at %v points, style %v; want 16, italic", st.FontSize, st.FontStyle)
 	}
 }
