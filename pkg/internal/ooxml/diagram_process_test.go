@@ -105,6 +105,29 @@ func TestDiagramLinearHoldsOwnBound(t *testing.T) {
 	}
 }
 
+// TestDiagramLinearSpacerNodeStandsInLine states that a spacer layout
+// node named sibTrans, which the row's constraint sizes, takes its
+// length where it stands (21.4.2.6 constr forName sibTrans): after each
+// transition box, not as a gap between every two kids. Three nodes, two
+// boxes 0.2 of a node and two spacers -0.1 of one fill 3.2 nodes.
+func TestDiagramLinearSpacerNodeStandsInLine(t *testing.T) {
+	data := presData([]string{"a", "b", "c"}, [][]string{{"node"}}, [][]string{{"box"}, {"sibTrans"}})
+	layout := `<dgm:alg type="lin"/><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="node" refType="w"/>` +
+		`<dgm:constr type="w" for="ch" forName="box" refType="w" refFor="ch" refForName="node" fact="0.2"/>` +
+		`<dgm:constr type="w" for="ch" forName="sibTrans" refType="w" refFor="ch" refForName="node" fact="-0.1"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:shape type="rect"/></dgm:layoutNode>` +
+		`<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="box"><dgm:shape type="ellipse"/></dgm:layoutNode>` +
+		`<dgm:layoutNode name="sibTrans"><dgm:alg type="sp"/><dgm:shape/></dgm:layoutNode></dgm:forEach></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(drawn(d.LayOut(3200, 1000, nil)), "; ")
+	want := "node rect 0,0 1000x1000; box ellipse 1000,0 200x1000; node rect 1100,0 1000x1000; box ellipse 2100,0 200x1000; node rect 2200,0 1000x1000"
+	if got != want {
+		t.Errorf("shapes\n got %q\nwant %q", got, want)
+	}
+}
+
 // TestDiagramLinearLengthsByOtherNodes states hProcess7's transition
 // column (21.4.2.6 constr refFor ch and des, refForName): the row sets,
 // for its descendants, a connector 0.2 of a composite wide and as tall as

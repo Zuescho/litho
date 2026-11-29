@@ -716,6 +716,17 @@ func hierarchy(a *DiagramAtom, s *DiagramShape) {
 // their names give, scaled down to fit, with the spacing the sp, space or
 // sibTrans constraint gives; a kid centred across the direction; the
 // rules say which kids shrink. A child order "t" reverses the stacking.
+// A spacer node named as the kids' spacing stands in the line where it
+// is, once.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 lays a spacer hSp, a transition column and a spacer
+//     sibTrans between each two composites, sibTrans -0.08 of a
+//     composite, which sets the tiles 1.035 tile widths apart; Office's
+//     page, drawn under a 3-D camera, shows five tiles apart with a
+//     transition triangle at the edge between each two.
 func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint, rules []string) {
 	if len(s.Kids) == 0 || s.W == 0 || s.H == 0 {
 		return
@@ -737,6 +748,7 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 	count := float64(len(s.Kids))
 	connAngle := map[string]int64{"fromL": 0, "fromR": 180, "fromT": 270, "fromB": 90}[dir]
 	var spaceW, spaceH int64
+	spaceFrom := ""
 	// resolved holds the kids whose length along the layout a reference to
 	// another node gives; selfRatio the lengths a node above gives a kid
 	// from its own other length.
@@ -788,6 +800,7 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			if c.Type == "h" {
 				spaceH = trunc(float64(s.H) * c.Factor)
 			}
+			spaceFrom = c.ForName
 		}
 	}
 	own, _ := e.own(a.Node, s.pt)
@@ -921,7 +934,22 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 		keep := maps.Clone(fl.spacers)
 		stated := map[string]bool{}
 		for _, k := range s.Kids {
-			if !k.Group || len(k.Kids) > 0 || fl.spacers[k.Name] || spacing[k.Name] {
+			if !k.Group || len(k.Kids) > 0 || fl.spacers[k.Name] {
+				continue
+			}
+			if spacing[k.Name] {
+				// A spacer node of the name that spaces the kids stands in
+				// the line itself: it takes its length once, where it stands,
+				// and no gap opens between the other kids.
+				if v, ok := props.get(k.Name, along); ok && k.Name == spaceFrom {
+					props.set(k.Name, along, v)
+					keep[k.Name], stated[k.Name] = true, true
+					if horizontal {
+						spaceW = 0
+					} else {
+						spaceH = 0
+					}
+				}
 				continue
 			}
 			v, ok := spacerLength(cons, props, k.Name, along)
