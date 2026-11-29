@@ -137,3 +137,19 @@ func TestOneRow(t *testing.T) {
 		t.Error("entries 210 wide fit 209")
 	}
 }
+
+// TestRender_OfficeTrendRange widens an Office scatter chart's axes to its
+// trendline's forward extension: a trendline 3 forward of x = 3 takes the
+// x axis to 6.
+func TestRender_OfficeTrendRange(t *testing.T) {
+	c := bubbleChart(OfficeRules, 1, 1, 1)
+	g := c.Groups[0]
+	g.Kind = Scatter
+	g.Series[0].Sizes = Data{}
+	g.Series[0].Values = Data{Values: nums(3, 5, 7), Cached: true}
+	g.Series[0].Trendlines = []Trendline{{Kind: TrendLinear, Forward: 3}}
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	if got := texts(Render(context.Background(), ahem(t), c, chartRect)); !slices.Contains(got, "6") {
+		t.Errorf("labels %q, want the x axis to reach 6", got)
+	}
+}

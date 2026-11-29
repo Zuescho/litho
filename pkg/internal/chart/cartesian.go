@@ -509,6 +509,9 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 						x.lo, x.hi = math.Min(x.lo, xv), math.Max(x.hi, xv)
 					}
 				}
+				if rd.office() {
+					officeTrendRange(s, vals, cats, x, y)
+				}
 			} else {
 				x.n = min(max(x.n, vals.Len(), cats.Len()), MaxPoints)
 				if x.names == nil && cats.Len() > 0 {

@@ -308,6 +308,45 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 	}
 }
 
+// officeTrendRange widens the ranges of x and y, the axes of an Office
+// scatter or bubble series s of values vals and x values cats, to its
+// trendlines' curves: Office scales the axes over a trendline's forward
+// and backward extensions and the values the curve takes there.
+//
+// # Corpus evidence
+//
+//   - litho/docx: charts-trendlines-errorbars's x values of 1 to 8 with a
+//     linear trendline 2 forward run their axis from 0 to 12 in Word.
+//   - litho/xlsx: charts_labels_trend_errors's y values up to 19.9, whose
+//     trendline reaches 24.05 two forward, run their axis to 30 in Excel,
+//     the border rule's interval past 25; litho/pptx: chart-scatter-bubble's
+//     x values up to 8.8, a trendline 1 forward, run to 12 in PowerPoint.
+func officeTrendRange(s *Series, vals, cats Data, x, y *dim) {
+	if len(s.Trendlines) == 0 {
+		return
+	}
+	n := min(vals.Len(), MaxPoints)
+	xs, ys := make([]float64, n), make([]float64, n)
+	for j := range n {
+		xs[j], ys[j] = math.NaN(), math.NaN()
+		if v, ok := vals.number(j); ok {
+			ys[j] = v
+		}
+		if xv, ok := xValue(cats, j); ok {
+			xs[j] = xv
+		}
+	}
+	for _, t := range s.Trendlines {
+		if t.Kind == TrendMovingAverage {
+			continue
+		}
+		for _, p := range trendCurve(t, xs, ys) {
+			x.lo, x.hi = math.Min(x.lo, p[0]), math.Max(x.hi, p[0])
+			y.lo, y.hi = math.Min(y.lo, p[1]), math.Max(y.hi, p[1])
+		}
+	}
+}
+
 // trendStroke returns the line of trendline t of series s: its own, or a
 // line in the series' colour.
 func (rd *renderer) trendStroke(g *Group, s *Series, t Trendline) *Stroke {
