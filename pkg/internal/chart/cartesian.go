@@ -869,6 +869,12 @@ func (rd *renderer) placeLabels(d *dim) {
 				continue
 			}
 			_, h := b.rotated()
+			if rd.c.PowerPoint && rd.office() {
+				if t, c := rd.powerPointTruncate(items[i].text, room-rd.officeLabelGap(d, fontSize(st.Size)), func(t string) *block { return rd.measure(t, st, maxW) }); c != nil {
+					items[i].text, blocks[i] = t, c
+				}
+				continue
+			}
 			if t := truncateLabel(items[i].text, b.w, h-room); t != items[i].text {
 				items[i].text = t
 				blocks[i] = rd.measure(t, st, maxW)
@@ -1114,6 +1120,73 @@ func officeKeepsTurned(ls []tickLabel) bool {
 // between neighbouring turned labels that Office prints all of
 // (officeKeepsTurned).
 const officeTurnedPitch = 0.79
+
+// powerPointTruncate returns s, a turned label, cut to its longest start
+// that fits room points with an ellipsis after it, and its layout through
+// measure; c is nil when s fits whole. A label under a plot area the file
+// places loses its end so in PowerPoint, in the room from the label gap
+// (officeLabelGap) to the chart's bottom edge, where chart2 cuts by an
+// average character (truncateLabel).
+//
+// A label longer than maxLabelRunes, the most measure lays out, is cut to
+// that many runes, the ellipsis included, before the search. The search
+// bisects the start's length: at most 13 layouts a label (the whole
+// label, log2 of maxLabelRunes, and the last start when none fitted). A
+// turned label of one line is never shorter for a longer start, so
+// whether a start fits falls once from true to false and the bisection
+// finds the longest. A label that wraps in the measure's width may gain
+// a line for a shorter start, so there the test is not monotone: the
+// search returns a start that fits, not always the longest, or its first
+// rune when none it tries fits.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: chart2/tdf116163.pptx turns its five 18 pt Arial
+//     category labels by 90 degrees under a placed plot area 75.5 pt over
+//     the chart's bottom edge: PowerPoint prints "Aaaa", "Bbbb…", "Ccc",
+//     "Dddd…" and "Eeiie…", 42.0 to 61.0 pt long, and refuses "Ddddd…",
+//     71.0 pt: a room from 61.0 to 68.0 pt, which the label gap of 11.4
+//     pt leaves at 64.1.
+func (rd *renderer) powerPointTruncate(s string, room float64, measure func(string) *block) (string, *block) {
+	fits := func(b *block) bool {
+		if b == nil {
+			return true
+		}
+		_, h := b.rotated()
+		return h <= room
+	}
+	r := []rune(s)
+	if len(r) <= maxLabelRunes {
+		if fits(measure(s)) {
+			return s, nil
+		}
+	} else {
+		r = r[:maxLabelRunes-1]
+	}
+	if len(r) < 2 {
+		return s, nil
+	}
+	// lo fits or is the shortest start kept; hi is known not to fit, or
+	// is past the runes kept.
+	lo, hi := 1, len(r)
+	if len([]rune(s)) > len(r) {
+		hi = len(r) + 1
+	}
+	var best *block
+	for lo < hi-1 {
+		mid := lo + (hi-lo)/2
+		if c := measure(string(r[:mid]) + officeEllipsis); fits(c) {
+			lo, best = mid, c
+		} else {
+			hi = mid
+		}
+	}
+	t := string(r[:lo]) + officeEllipsis
+	if best == nil {
+		best = measure(t)
+	}
+	return t, best
+}
 
 // truncateLabel shortens s, w points wide, by excess points as chart2
 // does: as many characters of the average width as cover the excess, and
