@@ -1,9 +1,14 @@
 package ods
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"errors"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -874,3 +879,37 @@ const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00
 // oneInchWMF is a placeable WMF of an inch square at 1440 units an inch
 // holding one rectangle.
 const oneInchWMF = "\xd7\xcd\xc6\x9a\x00\x00\x00\x00\x00\x00\xa0\x05\xa0\x05\xa0\x05\x00\x00\x00\x00\x00\x00\x01\x00\x09\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x1b\x04\xe8\x03\xe8\x03\x64\x00\x64\x00\x03\x00\x00\x00\x00\x00"
+
+// TestRead_EmbeddedPDF checks that a frame's embedded PDF draws as its
+// page, and that one that does not read, encrypted, draws the replacement
+// picture after it, with a warning saying so.
+func TestRead_EmbeddedPDF(t *testing.T) {
+	var good bytes.Buffer
+	if err := typeset.Write(context.Background(), &typeset.Document{Pages: []*typeset.Page{{Width: 100, Height: 50}}}, &good, typeset.Options{}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	encrypted, err := os.ReadFile(filepath.Join("..", "..", "typeset", "testdata", "encrypted.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	png, err := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name  string
+		pdf   []byte
+		width int
+		warns int
+	}{{"readable", good.Bytes(), 100, 0}, {"encrypted", encrypted, 1, 1}} {
+		frame := `<draw:frame svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/a.pdf"/><draw:image xlink:href="Pictures/a.png"/></draw:frame>`
+		content := `<office:document-content ` + nsDecl + `><office:body><office:spreadsheet><table:table table:name="S"><table:shapes>` + frame + `</table:shapes></table:table></office:spreadsheet></office:body></office:document-content>`
+		data := zipOf(t, "mimetype", "application/vnd.oasis.opendocument.spreadsheet", "content.xml", content,
+			"Pictures/a.pdf", string(tc.pdf), "Pictures/a.png", string(png))
+		doc, w := read(t, data)
+		ds := doc.Sheets[0].Drawings
+		if len(ds) != 1 || ds[0].Picture == nil || ds[0].Picture.Source == nil || ds[0].Picture.Source.Width != tc.width || len(w) != tc.warns {
+			t.Errorf("%s: drawings %+v, warnings %+v; want a picture %d wide and %d warnings", tc.name, ds, w, tc.width, tc.warns)
+		}
+	}
+}

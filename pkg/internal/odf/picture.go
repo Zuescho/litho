@@ -1,6 +1,7 @@
 package odf
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"errors"
@@ -40,6 +41,13 @@ func (p *Package) PictureBytes(ctx context.Context, img *Element) ([]byte, error
 		return nil, fmt.Errorf("%w: a picture's binary data does not decode: %w", office.ErrMalformed, err)
 	}
 	return data, nil
+}
+
+// IsPDF reports whether data is a PDF file by its header (ISO 32000-1,
+// 7.5.2): LibreOffice stores a PDF a document embeds as a picture as the
+// file itself, a draw:image beside its bitmap replacement.
+func IsPDF(data []byte) bool {
+	return bytes.HasPrefix(data, []byte("%PDF-"))
 }
 
 // MediaType returns the manifest's media type of the entry or directory

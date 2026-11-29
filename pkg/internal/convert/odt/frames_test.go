@@ -1,7 +1,11 @@
 package odt
 
 import (
+	"bytes"
+	"context"
 	"encoding/base64"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -430,6 +434,74 @@ func TestPageFrameRelations(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("rel %q: no FRAME", tc.rel)
+		}
+	}
+}
+
+// TestEmbeddedPDFPage checks that a frame whose first picture is a PDF
+// file draws the file's first page, as LibreOffice prints it, rather than
+// the bitmap replacement after it.
+func TestEmbeddedPDFPage(t *testing.T) {
+	var pdf bytes.Buffer
+	if err := typeset.Write(context.Background(), &typeset.Document{Pages: []*typeset.Page{{Width: 100, Height: 50}}}, &pdf, typeset.Options{}); err != nil {
+		t.Fatalf("Write: %v", err)
+	}
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	body := `<text:p><draw:frame draw:name="F" text:anchor-type="as-char" svg:width="4cm" svg:height="2cm"><draw:image><office:binary-data>` + base64.StdEncoding.EncodeToString(pdf.Bytes()) + `</office:binary-data></draw:image>` +
+		`<draw:image><office:binary-data>` + png + `</office:binary-data></draw:image></draw:frame></text:p>`
+	var widths []int
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Image:
+				widths = append(widths, v.Source.Width)
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(convertDoc(t, doc{body: body}.pack(t), office.Options{}).Pages[0].Content)
+	if len(widths) != 1 || widths[0] != 100 {
+		t.Errorf("images of widths %v, want the PDF page of 100 points alone", widths)
+	}
+}
+
+// TestEmbeddedPDFFallsBack checks that a frame whose PDF does not draw,
+// encrypted or cut short, draws the replacement picture after it, as
+// LibreOffice shows it, and says so.
+func TestEmbeddedPDFFallsBack(t *testing.T) {
+	encrypted, err := os.ReadFile(filepath.Join("..", "..", "typeset", "testdata", "encrypted.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	for name, data := range map[string][]byte{"encrypted": encrypted, "truncated": encrypted[:40]} {
+		body := `<text:p><draw:frame draw:name="F" text:anchor-type="as-char" svg:width="4cm" svg:height="2cm"><draw:image><office:binary-data>` + base64.StdEncoding.EncodeToString(data) + `</office:binary-data></draw:image>` +
+			`<draw:image><office:binary-data>` + png + `</office:binary-data></draw:image></draw:frame></text:p>`
+		var widths []int
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Image:
+					widths = append(widths, v.Source.Width)
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		d := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+		walk(d.Pages[0].Content)
+		if len(widths) != 1 || widths[0] != 1 {
+			t.Errorf("%s: images of widths %v, want the replacement bitmap alone", name, widths)
+		}
+		said := false
+		for _, w := range d.Warnings {
+			said = said || strings.Contains(w.Message, "drawn as its frame's replacement picture")
+		}
+		if !said {
+			t.Errorf("%s: warnings %+v, want one saying the replacement is drawn", name, d.Warnings)
 		}
 	}
 }

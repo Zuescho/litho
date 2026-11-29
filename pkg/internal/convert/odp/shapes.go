@@ -237,6 +237,12 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 	s := &slides.Shape{Box: pl.box, Rotation: pl.rotation, FlipH: pl.flipH, FlipV: pl.flipV, SkewX: pl.skew}
 	s.Alt, s.Decorative = odf.Describe(el), odf.Decorative(ss.graphic)
 	media := false
+	var pdfErr error
+	defer func() {
+		if pdfErr != nil && s.Picture == nil {
+			r.warn("picture-pdf", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("an embedded PDF page is left out, its frame holding no replacement picture: the PDF does not read (%v)", pdfErr))
+		}
+	}()
 	for _, k := range el.Children {
 		switch {
 		case k.Is(odf.NSDraw, "text-box"):
@@ -256,7 +262,13 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 				return nil
 			}
 			if pic == nil {
+				if err := r.pdfFailure(k); err != nil && pdfErr == nil {
+					pdfErr = err
+				}
 				continue
+			}
+			if pdfErr != nil {
+				r.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
 			}
 			s.Kind = slides.KindPicture
 			s.Picture = r.cropped(odf.AdjustPicture(r.ctx, pic, ss.graphic), ss.graphic.Get("fo:clip"))

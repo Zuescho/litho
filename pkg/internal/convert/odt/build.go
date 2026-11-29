@@ -112,6 +112,9 @@ type builder struct {
 	lists *listState
 	notes *noteState
 	pics  map[string]picResult
+	// pdfErr is why the embedded PDF file decodePicture last met does not
+	// draw, which picture records with the picture.
+	pdfErr error
 	// formulas lays the document's formulas out, made at the first.
 	formulas *formula.Setter
 	// pageOrigin is the first page body's top-left corner on its page,

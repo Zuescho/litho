@@ -34,6 +34,9 @@ import (
 // picResult is one decoded picture or the reason it is not drawn.
 type picResult struct {
 	pic *layout.Picture
+	// pdfErr, set when pic is nil, is why an embedded PDF file does not
+	// draw: its frame then draws its replacement picture.
+	pdfErr error
 }
 
 // pictureURL is the URL the layout's image loader resolves for a
@@ -72,8 +75,19 @@ func (b *builder) picture(href string, bin *odf.Element) *layout.Picture {
 		return nil
 	}
 	pic := b.decodePicture(href, bin)
-	b.pics[key] = picResult{pic: pic}
+	b.pics[key] = picResult{pic: pic, pdfErr: b.pdfErr}
+	b.pdfErr = nil
 	return pic
+}
+
+// pdfFailure returns why the draw:image of href or bin, an embedded PDF
+// file, does not draw, nil for any other picture or one that draws.
+func (b *builder) pdfFailure(href string, bin *odf.Element) error {
+	key := href
+	if href == "" {
+		key = fmt.Sprintf("binary:%p", bin)
+	}
+	return b.pics[key].pdfErr
 }
 
 // decodePicture reads and decodes one picture.
@@ -105,6 +119,21 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 			return nil
 		}
 		data = d
+	}
+	if odf.IsPDF(data) {
+		// LibreOffice prints an embedded PDF's first page as the page
+		// itself, its text text, ahead of the frame's bitmap replacement.
+		src, err := typeset.PDFPageImage(b.ctx, data, 0)
+		if err != nil {
+			if b.stop(err) {
+				return nil
+			}
+			// The frame warns, drawing its replacement picture if it has
+			// one (see [builder.frame]).
+			b.pdfErr = err
+			return nil
+		}
+		return &layout.Picture{Width: float64(src.Width), Height: float64(src.Height), Source: src}
 	}
 	if name := metafile.Format(data); name != "" {
 		mf, err := metafile.Parse(b.ctx, data, metafile.Options{Fonts: b.fonts, Fallback: text.FallbackLibreOffice})
@@ -1275,12 +1304,20 @@ func undescribed(n *layout.Node, g frameGeom) *layout.Node {
 func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 	alt := odf.Describe(c)
 	var object *odf.Element
+	var pdfErr error
 	for _, k := range c.Children {
 		switch {
 		case k.Is(odf.NSDraw, "image"):
-			pic := b.picture(k.A(odf.NSXLink, "href"), k.Child(odf.NSOffice, "binary-data"))
+			href, bin := k.A(odf.NSXLink, "href"), k.Child(odf.NSOffice, "binary-data")
+			pic := b.picture(href, bin)
 			if pic == nil {
+				if err := b.pdfFailure(href, bin); err != nil && pdfErr == nil {
+					pdfErr = err
+				}
 				continue
+			}
+			if pdfErr != nil {
+				b.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
 			}
 			pic = odf.AdjustPicture(b.ctx, pic, g.props)
 			if alt == "" {
@@ -1322,6 +1359,9 @@ func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 		case k.Is(odf.NSDraw, "object-ole"):
 			b.warn("object", warn.ContentUnsupported, warn.Approximated, "embedded objects are drawn as their replacement picture")
 		}
+	}
+	if pdfErr != nil {
+		b.warn("picture-pdf", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("an embedded PDF page is left out, its frame holding no replacement picture: the PDF does not read (%v)", pdfErr))
 	}
 	st := b.frameBox(g)
 	st.Display = css.InlineBlock

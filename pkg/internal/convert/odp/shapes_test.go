@@ -1,9 +1,14 @@
 package odp
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -203,6 +208,17 @@ func TestRead_Frames(t *testing.T) {
 		})
 		if s.Kind != slides.KindPicture || s.Picture == nil || !s.FlipH {
 			t.Errorf("shape = %+v", s)
+		}
+	})
+	t.Run("embedded PDF over its bitmap", func(t *testing.T) {
+		var pdf bytes.Buffer
+		if err := typeset.Write(context.Background(), &typeset.Document{Pages: []*typeset.Page{{Width: 100, Height: 50}}}, &pdf, typeset.Options{}); err != nil {
+			t.Fatalf("Write: %v", err)
+		}
+		s := firstShape(t, flat{body: page(`<draw:frame svg:width="2cm" svg:height="1cm"><draw:image><office:binary-data>` + base64.StdEncoding.EncodeToString(pdf.Bytes()) + `</office:binary-data></draw:image>` +
+			`<draw:image><office:binary-data>` + png + `</office:binary-data></draw:image></draw:frame>`)})
+		if s.Kind != slides.KindPicture || s.Picture == nil || s.Picture.Source == nil || s.Picture.Source.Width != 100 {
+			t.Errorf("shape = %+v, want the PDF's page of 100 points, not the bitmap", s)
 		}
 	})
 	t.Run("picture text", func(t *testing.T) {
@@ -478,5 +494,32 @@ func TestRead_WarningCodesAreFixed(t *testing.T) {
 	want := []string{"content-unsupported: draw:unknown-shape is not drawn", "content-unsupported: draw:other-shape is not drawn", "content-unsupported: draw:applet is not drawn"}
 	if !slices.Equal(got, want) {
 		t.Errorf("warnings = %q, want %q", got, want)
+	}
+}
+
+// TestRead_EmbeddedPDFFallsBack checks that a frame whose PDF does not
+// draw, encrypted or cut short, draws the replacement picture after it, as
+// Impress shows it, and says so.
+func TestRead_EmbeddedPDFFallsBack(t *testing.T) {
+	encrypted, err := os.ReadFile(filepath.Join("..", "..", "typeset", "testdata", "encrypted.pdf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	png := "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+	for name, data := range map[string][]byte{"encrypted": encrypted, "truncated": encrypted[:40]} {
+		f := flat{body: page(`<draw:frame svg:width="2cm" svg:height="1cm"><draw:image><office:binary-data>` + base64.StdEncoding.EncodeToString(data) + `</office:binary-data></draw:image>` +
+			`<draw:image><office:binary-data>` + png + `</office:binary-data></draw:image></draw:frame>`)}
+		doc, w := read(t, f.bytes())
+		s := doc.Slides[0].Shapes[0]
+		if s.Kind != slides.KindPicture || s.Picture == nil || s.Picture.Source == nil || s.Picture.Source.Width != 1 {
+			t.Errorf("%s: shape = %+v, want the replacement bitmap", name, s)
+		}
+		said := false
+		for _, x := range w {
+			said = said || strings.Contains(x.Message, "drawn as its frame's replacement picture")
+		}
+		if !said {
+			t.Errorf("%s: warnings %+v, want one saying the replacement is drawn", name, w)
+		}
 	}
 }

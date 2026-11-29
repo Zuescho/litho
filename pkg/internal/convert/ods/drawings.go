@@ -35,6 +35,9 @@ const maxShapeGroupDepth = limits.MaxSourceGroupDepth
 // picResult is one decoded picture, nil when it is not drawn.
 type picResult struct {
 	pic *layout.Picture
+	// pdfErr, set when pic is nil, is why an embedded PDF file does not
+	// draw: its frame then draws its replacement picture.
+	pdfErr error
 }
 
 // drawing reads a shape of a table:shapes element (at nil: placed from
@@ -98,7 +101,7 @@ func (r *reader) drawing(ts *tableState, el *odf.Element, at *sheet.Anchor, dept
 		// A frame whose picture is not drawn, linked from outside the
 		// package or in a format litho does not read, keeps its place:
 		// Calc prints the pages it covers ([sheet.Drawing.Picture] nil).
-		d.Picture = r.picture(img)
+		d.Picture = r.framePicture(el)
 	}
 	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
 	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
@@ -249,8 +252,44 @@ func (r *reader) picture(img *odf.Element) *layout.Picture {
 		return res.pic
 	}
 	res := &picResult{pic: r.decodePicture(img)}
+	res.pdfErr, r.pdfErr = r.pdfErr, nil
 	r.pics[key] = res
 	return res.pic
+}
+
+// framePicture returns the picture of the first draw:image of the frame
+// el, or, when that one is an embedded PDF file that does not draw, of the
+// replacement picture after it, as Calc prints it; nil when none draws.
+func (r *reader) framePicture(el *odf.Element) *layout.Picture {
+	var pdfErr error
+	for _, k := range el.Children {
+		if !k.Is(odf.NSDraw, "image") {
+			continue
+		}
+		pic := r.picture(k)
+		if pic != nil {
+			if pdfErr != nil {
+				r.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
+			}
+			return pic
+		}
+		key := k.A(odf.NSXLink, "href")
+		if key == "" {
+			key = fmt.Sprintf("binary:%p", k)
+		}
+		res := r.pics[key]
+		if res == nil || res.pdfErr == nil {
+			// Any other picture that does not draw keeps the frame empty.
+			return nil
+		}
+		if pdfErr == nil {
+			pdfErr = res.pdfErr
+		}
+	}
+	if pdfErr != nil {
+		r.warn("picture-pdf", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("an embedded PDF page is left out, its frame holding no replacement picture: the PDF does not read (%v)", pdfErr))
+	}
+	return nil
 }
 
 // decodePicture reads and decodes one picture: PNG, JPEG, GIF, BMP, TIFF,
@@ -266,6 +305,21 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 	case err != nil:
 		r.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("a picture is not read: %v", err))
 		return nil
+	}
+	if odf.IsPDF(data) {
+		// Calc prints an embedded PDF's first page as the page itself, its
+		// text text, ahead of the frame's bitmap replacement.
+		src, err := typeset.PDFPageImage(r.ctx, data, 0)
+		if err != nil {
+			if r.stop(err) {
+				return nil
+			}
+			// The frame warns, drawing its replacement picture if it has
+			// one (see [reader.framePicture]).
+			r.pdfErr = err
+			return nil
+		}
+		return &layout.Picture{Width: float64(src.Width), Height: float64(src.Height), Source: src}
 	}
 	if name := metafile.Format(data); name != "" {
 		mf, err := metafile.Parse(r.ctx, data, metafile.Options{Fonts: r.fonts, Fallback: text.FallbackLibreOffice})

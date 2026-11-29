@@ -85,11 +85,14 @@ type reader struct {
 	data   *odf.DataStyles
 	draw   *odf.DrawStyles
 
-	doc      *sheet.Document
-	cellSty  map[string]*sheet.Style
-	condSty  map[string]*sheet.Style
-	pages    map[string]pageResult
-	pics     map[string]*picResult
+	doc     *sheet.Document
+	cellSty map[string]*sheet.Style
+	condSty map[string]*sheet.Style
+	pages   map[string]pageResult
+	pics    map[string]*picResult
+	// pdfErr is why the embedded PDF file decodePicture last met does not
+	// draw, which picture records with the picture.
+	pdfErr   error
 	cells    int
 	rows     int
 	merges   int

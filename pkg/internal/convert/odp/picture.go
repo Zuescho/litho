@@ -32,6 +32,9 @@ import (
 // picResult is one decoded picture, nil when it is not drawn.
 type picResult struct {
 	pic *layout.Picture
+	// pdfErr, set when pic is nil, is why an embedded PDF file does not
+	// draw: its frame then draws its replacement picture.
+	pdfErr error
 }
 
 // picture decodes the picture an element holds through xlink:href or
@@ -51,8 +54,22 @@ func (r *reader) picture(el *odf.Element) *layout.Picture {
 		return nil
 	}
 	res := &picResult{pic: r.decodePicture(el)}
+	res.pdfErr, r.pdfErr = r.pdfErr, nil
 	r.pics[key] = res
 	return res.pic
+}
+
+// pdfFailure returns why the picture of el, an embedded PDF file, does not
+// draw, nil for any other picture or one that draws.
+func (r *reader) pdfFailure(el *odf.Element) error {
+	key := el.A(odf.NSXLink, "href")
+	if key == "" {
+		key = fmt.Sprintf("binary:%p", el)
+	}
+	if res, ok := r.pics[key]; ok {
+		return res.pdfErr
+	}
+	return nil
 }
 
 // decodePicture reads and decodes one picture: PNG, JPEG, GIF, BMP, TIFF,
@@ -68,6 +85,21 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 	case err != nil:
 		r.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("a picture is not read: %v", err))
 		return nil
+	}
+	if odf.IsPDF(data) {
+		// LibreOffice prints an embedded PDF's first page as the page
+		// itself, its text text, ahead of the frame's bitmap replacement.
+		src, err := typeset.PDFPageImage(r.ctx, data, 0)
+		if err != nil {
+			if r.stop(err) {
+				return nil
+			}
+			// The frame warns, drawing its replacement picture if it has
+			// one (see [reader.frame]).
+			r.pdfErr = err
+			return nil
+		}
+		return &layout.Picture{Width: float64(src.Width), Height: float64(src.Height), Source: src}
 	}
 	if name := metafile.Format(data); name != "" {
 		mf, err := metafile.Parse(r.ctx, data, metafile.Options{Fonts: r.fonts, Fallback: text.FallbackLibreOffice})
