@@ -392,3 +392,30 @@ func clipMinY(c *typeset.Path, m typeset.Matrix, floor float64) float64 {
 	}
 	return max(floor, y0)
 }
+
+// TestText_LabelBox checks a bullet in a label box: it sits the label
+// width before the first line, which starts at the indent, left of the
+// wrapped lines when the indent is negative, as Impress lays out an
+// OpenDocument list item.
+func TestText_LabelBox(t *testing.T) {
+	p := Paragraph{Runs: []Run{{Text: "First words wrap onto a second line", Style: arial(20)}}, Style: arial(20)}
+	p.MarginLeft, p.Indent, p.LabelWidth = 90, -28, 28
+	p.Bullet = &Bullet{Kind: BulletChar, Char: "x", Families: []string{"Arial"}, Scale: 1}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 260, 200, p)}}), office.Options{}).Pages[0]
+	if r := find(t, pg, "x"); !near(r.x, 100+90-28-28, 0.05) {
+		t.Errorf("bullet at %.2f, want %.2f", r.x, 100+90-28-28.0)
+	}
+	if r := find(t, pg, "First"); !near(r.x, 100+90-28, 0.05) {
+		t.Errorf("first line at %.2f, want %.2f", r.x, 100+90-28.0)
+	}
+	var wrapped run
+	for _, r := range runs(pg) {
+		if r.y > find(t, pg, "First").y+1 {
+			wrapped = r
+			break
+		}
+	}
+	if !near(wrapped.x, 190, 0.05) {
+		t.Errorf("wrapped line %q at %.2f, want 190", wrapped.text, wrapped.x)
+	}
+}

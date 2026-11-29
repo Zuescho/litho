@@ -173,8 +173,9 @@ func TestRead_Lists(t *testing.T) {
 	}
 	for i, w := range wants {
 		p := ps[i]
-		if !near(p.MarginLeft, w.margin) || !near(p.Indent, w.indent) {
-			t.Errorf("%d: margin %v indent %v, want %v %v", i, p.MarginLeft, p.Indent, w.margin, w.indent)
+		// The label starts its label width before the first line.
+		if !near(p.MarginLeft, w.margin) || !near(p.Indent-p.LabelWidth, w.indent) {
+			t.Errorf("%d: margin %v label at %v, want %v %v", i, p.MarginLeft, p.Indent-p.LabelWidth, w.margin, w.indent)
 		}
 		switch {
 		case w.bullet == nil && p.Bullet != nil:
@@ -424,6 +425,29 @@ func TestRead_TextStyleNameStylesNothing(t *testing.T) {
 		p := ps[i]
 		if !near(p.Style.Size, want) || p.Align == css.AlignEnd || p.SpaceAfter != 0 || p.MarginLeft >= cm(2) {
 			t.Errorf("paragraph %d = size %v align %v after %v margin %v, want size %v and nothing of P9", i, p.Style.Size, p.Align, p.SpaceAfter, p.MarginLeft, want)
+		}
+	}
+}
+
+// TestRead_ListItemIndents checks that a list item's paragraph margin and
+// first-line offset add to its level's space before and label width, as
+// Impress prints sd/tdf169524.odp's second outline level: a 1.6 cm margin
+// and -1 cm offset under 0.6 cm and 1 cm wrap at 3.2 cm, start at 2.2 cm
+// and label in the 1 cm before.
+func TestRead_ListItemIndents(t *testing.T) {
+	f := flat{
+		auto: `<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:margin-left="1.6cm" fo:text-indent="-1cm"/></style:style>` +
+			`<text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="o"><style:list-level-properties text:space-before="0.6cm" text:min-label-width="1cm"/></text:list-level-style-bullet></text:list-style>`,
+		body: page(`<draw:frame svg:width="10cm" svg:height="8cm"><draw:text-box><text:list text:style-name="L1">` +
+			`<text:list-item><text:p text:style-name="P1">One</text:p></text:list-item><text:list-item><text:p>Two</text:p></text:list-item>` +
+			`</text:list></draw:text-box></draw:frame>`),
+	}
+	doc, _ := read(t, f.bytes())
+	ps := doc.Slides[0].Shapes[0].Text.Paragraphs
+	for i, want := range [][3]float64{{cm(3.2), cm(-1), cm(1)}, {cm(1.6), 0, cm(1)}} {
+		p := ps[i]
+		if !near(p.MarginLeft, want[0]) || !near(p.Indent, want[1]) || !near(p.LabelWidth, want[2]) || p.Bullet == nil {
+			t.Errorf("paragraph %d: margin %.2f indent %.2f label %.2f bullet %v, want %.2f", i, p.MarginLeft, p.Indent, p.LabelWidth, p.Bullet, want)
 		}
 	}
 }

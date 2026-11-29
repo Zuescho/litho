@@ -637,7 +637,7 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 		out.Indent = 0
 	}
 	if lc.inList && !lc.header {
-		out.MarginLeft, out.Indent = r.listIndents(lc.style, lv)
+		out.MarginLeft, out.Indent, out.LabelWidth = r.itemIndents(lc.style, lv, ps.marginL, ps.indent)
 		if lc.first {
 			out.Bullet = r.bullet(lc.style, lv, lc.item, lc.listStart)
 		}

@@ -655,6 +655,11 @@ type Paragraph struct {
 	// negative for a hanging indent where the bullet sits (21.1.2.2.7
 	// marL and indent).
 	MarginLeft, Indent float64
+	// LabelWidth, when positive, is the width of the box the bullet sits
+	// in, which ends where the first line starts, at Indent (ODF 1.3 Part
+	// 3, 19.880 text:min-label-width); 0 hangs the bullet at Indent, the
+	// first line starting at MarginLeft.
+	LabelWidth float64
 	// MarginRight is the indent from the right edge in points.
 	MarginRight float64
 	// Bullet is the paragraph's bullet or number, nil for none.

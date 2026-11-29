@@ -154,14 +154,22 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 	// In a start-aligned paragraph the bullet is a box of its own at the
 	// first line's indent when it hangs, else at the margin, its baseline
 	// on the line's less its raise; the first line's text starts at the
-	// indent, or past the bullet when the bullet reaches further.
+	// indent, or past the bullet when the bullet reaches further. A label
+	// box (LabelWidth) ends where the first line starts, the indent.
 	// Otherwise the bullet opens the first line, as wide as the hanging
-	// indent when it is wider.
+	// indent or the label box when it is wider.
 	st := node.Style
 	startAligned := st.TextAlign == css.AlignStart || st.TextAlign == css.AlignJustify ||
 		(st.TextAlign == css.AlignLeft && st.Direction != css.RTL) || (st.TextAlign == css.AlignRight && st.Direction == css.RTL)
+	lw := 0.0
+	if numeric.PositiveFinite(p.LabelWidth) {
+		lw = min(p.LabelWidth, maxCoordinate)
+	}
 	if startAligned {
-		bx := min(indent, 0)
+		bx, from := min(indent, 0), max(indent, 0)
+		if lw > 0 {
+			bx, from = indent-lw, indent
+		}
 		ms.Display = css.Block
 		ms.Position = css.Absolute
 		// Painted first in its paragraph, which stacks its own content, so
@@ -178,12 +186,16 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 			ms.Left = css.Pts(bx)
 		}
 		ms.Width = css.Pts(bw + 1)
-		st.TextIndent = css.Pts(max(max(indent, 0), bx+bw))
+		st.TextIndent = css.Pts(max(from, bx+bw))
 		node.Children = append([]*layout.Node{marker}, node.Children...)
 		return
 	}
 	ms.Display = css.InlineBlock
 	ms.Width = css.Pts(max(bw, -indent))
+	if lw > 0 {
+		st.TextIndent = css.Pts(indent - lw)
+		ms.Width = css.Pts(max(bw, lw))
+	}
 	ms.Position = css.Relative
 	ms.Top = css.Pts(-raise)
 	node.Children = append([]*layout.Node{marker}, node.Children...)

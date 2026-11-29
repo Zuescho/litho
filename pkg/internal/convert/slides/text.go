@@ -1559,10 +1559,15 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		return min(max(v, -maxCoordinate), maxCoordinate)
 	}
 	ml, indent, mr := sideLen(p.MarginLeft), sideLen(p.Indent), max(sideLen(p.MarginRight), 0)
-	// A first line that would start left of the box pushes the paragraph
-	// right until it starts at the box's edge (Outliner::ImpCalcBulletArea).
-	if ml+indent < 0 {
-		ml = -indent
+	// A first line, or the label box before it, that would start left of
+	// the box pushes the paragraph right until it starts at the box's edge
+	// (Outliner::ImpCalcBulletArea).
+	lead := indent
+	if p.Bullet != nil && numeric.PositiveFinite(p.LabelWidth) {
+		lead = indent - min(p.LabelWidth, maxCoordinate)
+	}
+	if ml+lead < 0 {
+		ml = -lead
 	}
 	ml = max(ml, 0)
 	start, end := css.Left, css.Right

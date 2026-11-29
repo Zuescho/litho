@@ -52,6 +52,34 @@ func (r *reader) listIndents(ls *odf.ListStyle, lv int) (float64, float64) {
 	return sb + mlw, -mlw
 }
 
+// itemIndents returns the left margin, first-line offset and label width
+// of a list item's paragraph at level lv of ls whose own style sets the
+// left margin ml and the first-line offset ind: Impress adds the level's
+// text:space-before and text:min-label-width to the paragraph's margin,
+// sets the first line ind from there and the label in the min-label-width
+// before it (ImpEditEngine::GetSpaceBeforeAndMinLabelWidth). A level in
+// the label-alignment mode keeps no indent at all, as [reader.listIndents]
+// says.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf169524.odp prints the labels of its second
+//     outline level 1.2 cm into its frame and their text 2.2 cm in, the
+//     level style's 1.6 cm margin and -1 cm offset plus the list's 0.6 cm
+//     space before and 1 cm label width.
+//   - probe, odp: outline-levels.odp prints the same level's wrapped lines
+//     3.2 cm in and a third level, 2.6 cm and -0.6 cm under 2 cm and
+//     0.6 cm, labelled at 4 cm with its wrapped lines at 5.2 cm; a list
+//     of 0.3 cm and 0.8 cm under a paragraph of 1 cm and -0.5 cm labels
+//     at 0.8 cm and wraps at 2.1 cm.
+func (r *reader) itemIndents(ls *odf.ListStyle, lv int, ml, ind float64) (float64, float64, float64) {
+	text, first := r.listIndents(ls, lv)
+	if text == 0 && first == 0 {
+		return 0, 0, 0
+	}
+	return float64(ml + text), ind, -first
+}
+
 // bullet returns the label of a paragraph opening a list item at level
 // lv of ls (ODF 1.3, Part 3, 16.33 text:list-level-style-bullet, 16.32
 // text:list-level-style-number, 16.34 text:list-level-style-image): nil

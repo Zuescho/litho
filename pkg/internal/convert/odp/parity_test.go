@@ -53,7 +53,7 @@ func TestParity_Pitch(t *testing.T) {
 					t.Errorf("slide %d: title %q", i+1, got)
 				}
 				p := list.Text.Paragraphs[0]
-				if p.Bullet == nil || !near(p.MarginLeft, cm(0.6)) || !near(p.Indent, -cm(0.6)) || p.Style.Size != 18 || p.Style.Families[0] != "Liberation Sans" || p.Style.Color != (css.Color{R: 1, G: 1, B: 1, A: 1}) {
+				if p.Bullet == nil || !near(p.MarginLeft, cm(0.6)) || p.Indent != 0 || !near(p.LabelWidth, cm(0.6)) || p.Style.Size != 18 || p.Style.Families[0] != "Liberation Sans" || p.Style.Color != (css.Color{R: 1, G: 1, B: 1, A: 1}) {
 					t.Errorf("slide %d: list paragraph %+v", i+1, p)
 				}
 			}
