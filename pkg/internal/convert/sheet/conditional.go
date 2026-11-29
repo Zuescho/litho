@@ -291,7 +291,7 @@ func unevaluated(g *grid) int {
 			}
 			if r.Kind == RuleExpression && g.cond != nil && len(c.Ranges) > 0 {
 				a := c.Ranges[0]
-				if _, ok := g.cond.formula(r.Formula, ci, a.FirstRow, a.FirstColumn); !ok {
+				if _, ok := g.cond.formula(r.Formula, r.Base, ci, a.FirstRow, a.FirstColumn); !ok {
 					n++
 				}
 			}
@@ -301,10 +301,11 @@ func unevaluated(g *grid) int {
 }
 
 // formula evaluates the formula of a rule of the conditional format ci at
-// the cell (r, c): its relative references move from the format's first
-// cell to the cell (ECMA-376 Part 1, 18.3.1.10: a formula is relative to
-// the top-left cell of the first range).
-func (cs *conditions) formula(f string, ci, r, c int) (fval, bool) {
+// the cell (r, c): its relative references move from the base cell, the
+// format's first cell when base is nil, to the cell (ECMA-376 Part 1,
+// 18.3.1.10: a formula is relative to the top-left cell of the first
+// range; ODF 1.3 Part 3, 19.587 calcext:base-cell-address).
+func (cs *conditions) formula(f string, base *Range, ci, r, c int) (fval, bool) {
 	if cs.sheet < 0 || ci < 0 || ci >= len(cs.doc.Sheets[cs.sheet].Conditional) {
 		return fval{}, false
 	}
@@ -312,20 +313,23 @@ func (cs *conditions) formula(f string, ci, r, c int) (fval, bool) {
 	if len(rgs) == 0 {
 		return fval{}, false
 	}
+	if base == nil {
+		base = &rgs[0]
+	}
 	if cs.eval == nil {
 		// Under Calc's rules a rule's formula reads NOW() and TODAY() at
 		// the print date, as the cells' formulas do.
 		cs.eval = newFormulaEval(cs.ctx, cs.doc)
 		cs.eval.now = cs.now
 	}
-	return cs.eval.evalAt(f, cs.sheet, r, c, r-rgs[0].FirstRow, c-rgs[0].FirstColumn)
+	return cs.eval.evalAt(f, cs.sheet, r, c, r-base.FirstRow, c-base.FirstColumn)
 }
 
 // expressionHolds evaluates an expression rule at the cell (r, c): it
 // holds for TRUE or a number other than 0 (ScConditionEntry::IsValid,
 // ScConditionMode::Direct).
 func (cs *conditions) expressionHolds(cr *condRule, r, c int) bool {
-	v, ok := cs.formula(cr.rule.Formula, cr.f.index, r, c)
+	v, ok := cs.formula(cr.rule.Formula, cr.rule.Base, cr.f.index, r, c)
 	if !ok {
 		return false
 	}
@@ -405,7 +409,7 @@ func (f *condFormat) statistics(g *grid) *condStats {
 	if g.cond != nil && len(f.ranges) > 0 {
 		cs, index, first := g.cond, f.index, f.ranges[0]
 		st.formula = func(src string) (float64, bool) {
-			v, ok := cs.formula(src, index, first.FirstRow, first.FirstColumn)
+			v, ok := cs.formula(src, nil, index, first.FirstRow, first.FirstColumn)
 			x := scalar(v)
 			return x.Number, ok && (x.Kind == Number || x.Kind == Bool)
 		}
@@ -486,7 +490,7 @@ func (cs *conditions) evaluate(g *grid, r, c int, cell *Cell) *condResult {
 			if rule.Kind == RuleCellIs && rule.Formula != "" {
 				// A comparison with a formula, "<TODAY()", compares with
 				// what the formula gives at the cell.
-				v, ok := cs.formula(rule.Formula, cr.f.index, r, c)
+				v, ok := cs.formula(rule.Formula, rule.Base, cr.f.index, r, c)
 				if !ok || v.rng != nil {
 					continue
 				}

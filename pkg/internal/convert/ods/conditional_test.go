@@ -37,7 +37,7 @@ func TestRead_ConditionalFormats(t *testing.T) {
 			`<calcext:condition calcext:value="bottom-elements(3)" calcext:base-cell-address="S.A1"/>` +
 			`<calcext:condition calcext:value="above-equal-average(" calcext:base-cell-address="S.A1"/>` +
 			`<calcext:condition calcext:value="unique" calcext:base-cell-address="S.A1"/>` +
-			`<calcext:condition calcext:value="formula-is(ISEVEN(ROW()))" calcext:base-cell-address="S.A1"/>` +
+			`<calcext:condition calcext:value="formula-is(ISEVEN([.B1]))" calcext:base-cell-address="S.A2"/>` +
 			`</calcext:conditional-format>` +
 			`<calcext:conditional-format calcext:target-range-address="S.A1:S.A4">` +
 			`<calcext:color-scale><calcext:color-scale-entry calcext:value="50" calcext:type="percentile" calcext:color="#ff0000"/><calcext:color-scale-entry calcext:value="[.A2]" calcext:type="number" calcext:color="#0000ff"/></calcext:color-scale>` +
@@ -91,6 +91,9 @@ func TestRead_ConditionalFormats(t *testing.T) {
 			t.Errorf("rule %d values %+v, want %+v", i, r.Values, w.values)
 		}
 	}
+	if r := rules[8]; r.Formula != "ISEVEN([.B1])" || r.Base == nil || *r.Base != (sheet.Range{FirstRow: 1, LastRow: 1}) {
+		t.Errorf("formula-is %q from %+v, want ISEVEN([.B1]) from A2", r.Formula, r.Base)
+	}
 	good := rules[0].Style
 	if good == nil || !good.Font.Bold || good.Font.Color != (css.Color{G: 0x66 / 255.0, A: 1}) || good.Fill.Color != (css.Color{R: 0xcc / 255.0, G: 1, B: 0xcc / 255.0, A: 1}) || good.Font.Size != 0 {
 		t.Errorf("Good %+v", good)
@@ -136,7 +139,8 @@ func TestRead_StyleMaps(t *testing.T) {
 	auto := `<style:style style:name="ce1" style:family="table-cell" style:parent-style-name="Default">` +
 		`<style:map style:condition="cell-content()=1" style:apply-style-name="grey" style:base-cell-address="S.A1"/>` +
 		`<style:map style:condition="cell-content-is-between(2,&quot;b&quot;)" style:apply-style-name="grey" style:base-cell-address="S.A1"/>` +
-		`<style:map style:condition="cell-content()!=x" style:apply-style-name="grey" style:base-cell-address="S.A1"/></style:style>`
+		`<style:map style:condition="cell-content()!=x" style:apply-style-name="grey" style:base-cell-address="S.A1"/>` +
+		`<style:map style:condition="is-true-formula(ISODD(ROW()+[.B2]))" style:apply-style-name="grey" style:base-cell-address="S.B2"/></style:style>`
 	body := func(extra string) string {
 		return `<table:table table:name="S"><table:table-column table:default-cell-style-name="ce1"/><table:table-column/>` +
 			`<table:table-row><table:table-cell office:value-type="float" office:value="1"/><table:table-cell table:style-name="ce1" office:value-type="float" office:value="1"/></table:table-row>` +
@@ -148,9 +152,12 @@ func TestRead_StyleMaps(t *testing.T) {
 		t.Fatalf("conditional formats %+v", cf)
 	}
 	rules := cf[0].Rules
-	if len(rules) != 3 || rules[0].Operator != "equal" || rules[0].Values[0].Number != 1 || rules[1].Operator != "between" || rules[1].Values[1].Text != "b" ||
+	if len(rules) != 4 || rules[0].Operator != "equal" || rules[0].Values[0].Number != 1 || rules[1].Operator != "between" || rules[1].Values[1].Text != "b" ||
 		rules[2].Formula != "x" || rules[0].Style == nil || rules[0].Style.Fill.Color.A == 0 {
 		t.Errorf("rules %+v", rules)
+	}
+	if r := rules[3]; r.Kind != sheet.RuleExpression || r.Formula != "ISODD(ROW()+[.B2])" || r.Base == nil || *r.Base != (sheet.Range{FirstRow: 1, LastRow: 1, FirstColumn: 1, LastColumn: 1}) {
+		t.Errorf("is-true-formula %+v, want ISODD(ROW()+[.B2]) from B2", r)
 	}
 	doc, _ = read(t, flat{styles: styles, auto: auto, body: body(`<calcext:conditional-formats/>`)}.bytes())
 	if cf := doc.Sheets[0].Conditional; len(cf) != 0 {

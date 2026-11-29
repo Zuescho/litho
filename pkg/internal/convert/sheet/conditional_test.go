@@ -62,6 +62,9 @@ func TestConditional_Rules(t *testing.T) {
 		{"an expression, relative", Rule{Kind: RuleExpression, Formula: "A1>1"}, []bool{false, true, true, true, false, true, true}},
 		{"an expression on the row", Rule{Kind: RuleExpression, Formula: "ISEVEN(ROW())"}, []bool{false, true, false, true, false, true, false}},
 		{"an expression the evaluator does not compute", Rule{Kind: RuleExpression, Formula: "VLOOKUP(A1,B1:B2,1)"}, []bool{false, false, false, false, false, false, false}},
+		// A formula written for the base cell A2 that reads A1 reads the
+		// cell above each cell.
+		{"an expression from its base cell", Rule{Kind: RuleExpression, Formula: "A1>1", Base: &Range{FirstRow: 1, LastRow: 1}}, []bool{false, false, true, true, true, false, true}},
 		// A formula operand is computed at each cell: B is empty, 0.
 		{"a formula operand, relative", Rule{Kind: RuleCellIs, Operator: "equal", Values: []Value{num(1)}, Formula: "B1"}, []bool{false, false, false, false, true, false, false}},
 	}

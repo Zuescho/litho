@@ -161,8 +161,15 @@ type Rule struct {
 	// relative to the format's first cell.
 	Values []Value
 	// Formula is the formula of a RuleExpression, or a non-constant
-	// operand, as the file writes it; the builder does not evaluate it.
+	// operand, as the file writes it, which the builder evaluates at each
+	// cell of the format where it can.
 	Formula string
+	// Base is the cell Formula is written for, its relative references
+	// moving with the cell evaluated (ODF 1.3 Part 3, 19.587
+	// calcext:base-cell-address; FirstRow and FirstColumn); nil for the
+	// top-left cell of the format's first range (ECMA-376 Part 1,
+	// 18.3.1.10).
+	Base *Range
 	// Style is the differential style the rule applies: the fields set
 	// (a non-zero Font.Color, Font.Bold, a Fill.Color, a Border side, a
 	// Format) override the cell's; nil for a rule without one.
@@ -245,7 +252,8 @@ const (
 	RuleCellIs RuleKind = iota
 	// RuleText tests the cell's text with Operator against Values[0].
 	RuleText
-	// RuleExpression holds when Formula is true: not evaluated, reported.
+	// RuleExpression holds when Formula is true at the cell: a number
+	// other than 0 or TRUE.
 	RuleExpression
 	// RuleColorScale paints the cell's fill from Scale by where its value
 	// sits between the thresholds.

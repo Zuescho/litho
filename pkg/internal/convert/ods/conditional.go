@@ -64,11 +64,13 @@ func (r *reader) condRule(sh *sheet.Sheet, e *odf.Element, ranges []sheet.Range)
 	switch {
 	case e.Is(nsCalcExt, "condition"):
 		rel := &relative{single: len(ranges) == 1 && ranges[0].FirstRow == ranges[0].LastRow && ranges[0].FirstColumn == ranges[0].LastColumn}
-		if base, ok := cellRef(e.A(nsCalcExt, "base-cell-address")); ok && rel.single && !base.whole {
+		base, based := cellRef(e.A(nsCalcExt, "base-cell-address"))
+		if based && rel.single && !base.whole {
 			rel.dr, rel.dc = ranges[0].FirstRow-base.row, ranges[0].FirstColumn-base.col
 		}
 		rule := r.condition(sh, e.A(nsCalcExt, "value"), ranges, rel)
 		rule.Style = r.condStyle(e.A(nsCalcExt, "apply-style-name"))
+		rule.Base = baseCell(rule, base, based)
 		return rule, true
 	case e.Is(nsCalcExt, "date-is"):
 		return sheet.Rule{Kind: sheet.RuleExpression, Formula: "date-is " + e.A(nsCalcExt, "date"), Style: r.condStyle(e.A(nsCalcExt, "style"))}, true
@@ -261,6 +263,10 @@ func (r *reader) condition(sh *sheet.Sheet, v string, ranges []sheet.Range, rel 
 		return sheet.Rule{Kind: kind}
 	}
 	switch name {
+	case "formula-is":
+		// A formula that holds where it gives TRUE or a number other
+		// than 0, written for the base cell (ScConditionMode::Direct).
+		return sheet.Rule{Kind: sheet.RuleExpression, Formula: args}
 	case "between", "not-between":
 		rule.Kind, rule.Operator = sheet.RuleCellIs, "between"
 		if name == "not-between" {
@@ -298,6 +304,23 @@ func (r *reader) condition(sh *sheet.Sheet, v string, ranges []sheet.Range, rel 
 		return rule
 	}
 	return sheet.Rule{Kind: sheet.RuleExpression, Formula: v}
+}
+
+// baseCell returns the cell the formula of rule is written for, base when
+// the file names one (ODF 1.3 Part 3, 19.587 calcext:base-cell-address,
+// and the style:base-cell-address of 16.3 style:map), nil for a rule
+// without a formula or a base that names no cell.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/tdf121963.ods tests WEEKDAY([.$B15]) over
+//     B16:M44 from the base cell B15; sc/tdf112780.ods's ISEVEN(ROW())
+//     covers A18:A25 and B6:M26 from the base cell A6.
+func baseCell(rule sheet.Rule, base ref, based bool) *sheet.Range {
+	if rule.Formula == "" || !based || base.whole {
+		return nil
+	}
+	return &sheet.Range{FirstRow: base.row, LastRow: base.row, FirstColumn: base.col, LastColumn: base.col}
 }
 
 // saturatedCount truncates v toward zero, saturated to the int64 range,
@@ -579,12 +602,18 @@ func (r *reader) mapRules(sh *sheet.Sheet, name string) []sheet.Rule {
 			rule = r.condition(sh, "between("+strings.TrimPrefix(cond, "cell-content-is-between("), nil, &relative{})
 		case strings.HasPrefix(cond, "cell-content-is-not-between("):
 			rule = r.condition(sh, "not-between("+strings.TrimPrefix(cond, "cell-content-is-not-between("), nil, &relative{})
+		case strings.HasPrefix(cond, "is-true-formula(") && strings.HasSuffix(cond, ")"):
+			// ODF 1.3 Part 3, 16.3 style:map, its condition is-true-formula: the
+			// formula holds for the cell.
+			rule = sheet.Rule{Kind: sheet.RuleExpression, Formula: cond[len("is-true-formula(") : len(cond)-1]}
 		default:
 			rule = sheet.Rule{Kind: sheet.RuleExpression, Formula: cond}
 		}
-		if rule.Kind != sheet.RuleCellIs {
+		if rule.Kind != sheet.RuleCellIs && !strings.HasPrefix(cond, "is-true-formula(") {
 			rule = sheet.Rule{Kind: sheet.RuleExpression, Formula: cond}
 		}
+		base, based := cellRef(m.A(odf.NSStyle, "base-cell-address"))
+		rule.Base = baseCell(rule, base, based)
 		rule.Style = r.condStyle(m.A(odf.NSStyle, "apply-style-name"))
 		out = append(out, rule)
 	}
