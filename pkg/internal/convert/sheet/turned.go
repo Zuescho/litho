@@ -330,7 +330,7 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 		tly := oy + float64(asc*detmath.Cos(theta))
 		ld := *d
 		ld.text, ld.runs, ld.wrap = l.text, l.runs, false
-		para := b.paragraph(&ld, f, lineH, css.AlignLeft, paraTurn{rotated: true, rtl: st.Align.RightToLeft || rg.rtl})
+		para := b.paragraph(&ld, f, lineH, css.AlignLeft, paraTurn{rotated: true, rtl: b.cellRTL(st, rg)})
 		inner := b.style()
 		inner.Position = css.Absolute
 		inner.Display = css.Block

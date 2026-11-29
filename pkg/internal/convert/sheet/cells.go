@@ -657,10 +657,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 			b.textBottom = max(b.textBottom, u.y+u.h+shift)
 		}
 	}
-	// A cell of a sheet whose columns run from the right takes the
-	// sheet's direction as its paragraph's base direction, as Calc's
-	// cells take the direction of the sheet above them ([grid.mirrored]).
-	para := b.paragraph(&d, f, pitch, align, paraTurn{rotated: rotated, rtl: st.Align.RightToLeft || rg.rtl})
+	para := b.paragraph(&d, f, pitch, align, paraTurn{rotated: rotated, rtl: b.cellRTL(st, rg)})
 	if b.doc.ExcelRules && d.wrap && !rotated && st.Align.Vertical == VTop {
 		b.keepShownLines(para, u.h-padTop-shift, pitch)
 	}
@@ -1026,4 +1023,21 @@ func normalizeBreaks(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// cellRTL reports a cell whose text runs right to left: one whose
+// alignment says so (ECMA-376 Part 1, 18.8.1 readingOrder 2; ODF
+// style:writing-mode rl-tb), and under Calc's rules any cell of a sheet
+// whose columns run from the right, as Calc's cells take the direction of
+// the sheet above them ([grid.mirrored]). Excel keeps a cell's text left
+// to right in such a sheet unless its own reading order turns it.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: rtl_sheet prints "Mixed: Excel 2016" left of its Arabic
+//     word and the number of "3.50 ر.س." left of its currency, as a left
+//     to right line sets them, in a right-to-left sheet; its Hebrew cells
+//     of reading order 2 run right to left.
+func (b *pageBuilder) cellRTL(st *Style, rg *region) bool {
+	return st.Align.RightToLeft || (rg.rtl && !b.doc.ExcelRules)
 }

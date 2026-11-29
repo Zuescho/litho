@@ -21,17 +21,23 @@ func (g *grid) rowY(r int) float64 {
 }
 
 // mirrored reports a sheet whose columns run from the right edge of its
-// pages, Calc's print of a right-to-left sheet (ODF 1.3 Part 3, 20.404
-// style:writing-mode rl-tb on the table): column A at the right edge of
-// the page's area, each cell's text, borders and fill moved with its
-// column, the drawings moved with the columns and not turned, the row
-// headings on the right, each cell's text set right to left (the
-// trailing period of a Hebrew cell at its left end, a percentage sign
-// at its number's left). A drawing whose painted box differs from its
-// anchors' box, a turned shape, is placed by its painted box mirrored.
+// pages, Calc's and Excel's print of a right-to-left sheet (ODF 1.3 Part
+// 3, 20.404 style:writing-mode rl-tb on the table; ECMA-376 Part 1,
+// 18.3.1.87 sheetView rightToLeft): column A at the right edge of the
+// page's area, each cell's text, borders and fill moved with its column,
+// the drawings moved with the columns and not turned, the row headings on
+// the right; under Calc's rules each cell's text is set right to left
+// (the trailing period of a Hebrew cell at its left end, a percentage
+// sign at its number's left), under Excel's as the cell's reading order
+// says ([pageBuilder.cellRTL]). A drawing whose painted box differs from
+// its anchors' box, a turned shape, is placed by its painted box
+// mirrored.
 //
 // # Corpus evidence
 //
+//   - litho/xlsx: rtl_sheet prints column A of both its sheets at the
+//     right margin, columns B and C to its left, within a point of where
+//     litho puts them; the header's centre stays centred.
 //   - litho/ods: rtl-sheet prints its four columns from the right margin,
 //     column A rightmost, numbers right-aligned in their cells, and
 //     "סעיף א." with its period at the left.
@@ -46,7 +52,7 @@ func (g *grid) rowY(r int) float64 {
 //     column C with the box it paints mirrored, within 4 points of where
 //     litho puts it.
 func (g *grid) mirrored() bool {
-	return g.sh.RightToLeft && !g.doc.ExcelRules
+	return g.sh.RightToLeft
 }
 
 // layoutColX returns the x of column c's left edge from the sheet's

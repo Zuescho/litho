@@ -303,7 +303,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 	var hidden [][]bool
 	vis = false
 	from = a.FirstRow
-	firstBandOnly := g.mirrored() && !g.holdsValue()
+	firstBandOnly := g.mirrored() && !g.doc.ExcelRules && !g.holdsValue()
 	var crossing [][]Range
 	if !g.doc.ExcelRules {
 		crossing = g.mergesCrossing(cols)

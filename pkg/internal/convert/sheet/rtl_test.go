@@ -10,11 +10,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
-// TestConvert_RightToLeftSheet locks Calc's print of a right-to-left
-// sheet (see [grid.mirrored], which holds the measurements): column A at
-// the area's right edge, the next columns to its left, each cell's text
-// aligned in its own cell as in a left-to-right sheet. Under Excel's
-// rules the sheet stays left to right.
+// TestConvert_RightToLeftSheet locks Calc's and Excel's print of a
+// right-to-left sheet (see [grid.mirrored], which holds the
+// measurements): column A at the area's right edge, the next columns to
+// its left, each cell's text aligned in its own cell as in a
+// left-to-right sheet.
 func TestConvert_RightToLeftSheet(t *testing.T) {
 	right := &Style{Align: Alignment{Horizontal: HRight}}
 	sheetOf := func() *Sheet {
@@ -33,24 +33,37 @@ func TestConvert_RightToLeftSheet(t *testing.T) {
 	doc := newDoc(sheetOf())
 	doc.ExcelRules = true
 	pg = convert(t, doc, office.Options{}).Pages[0]
-	if a, b := find(t, pg, "AAA"), find(t, pg, "BBB"); a.x > b.x {
-		t.Errorf("under Excel's rules AAA at %.2f right of BBB at %.2f", a.x, b.x)
+	if a, b := find(t, pg, "AAA"), find(t, pg, "BBB"); a.x < b.x {
+		t.Errorf("under Excel's rules AAA at %.2f left of BBB at %.2f", a.x, b.x)
 	}
 }
 
 // TestConvert_RightToLeftCellDirection locks that a cell of a
-// right-to-left sheet sets its text right to left (see [grid.mirrored]):
-// the period ending a Hebrew text is drawn at its left end.
+// right-to-left sheet sets its text right to left under Calc's rules (see
+// [grid.mirrored]): the period ending a Hebrew text is drawn at its left
+// end. Under Excel's rules the text runs left to right unless the cell's
+// own reading order turns it ([pageBuilder.cellRTL]).
 func TestConvert_RightToLeftCellDirection(t *testing.T) {
-	for _, rtl := range []bool{false, true} {
-		sh := &Sheet{Name: "S1", DefaultColumnWidth: 80, RightToLeft: rtl, Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "אב גד.", nil)}}}}
+	for _, tc := range []struct {
+		sheet, excel, cell, want bool
+	}{
+		{false, false, false, false},
+		{true, false, false, true},
+		{true, true, false, false},
+		{true, true, true, true},
+		{false, true, true, true},
+	} {
+		st := &Style{Align: Alignment{RightToLeft: tc.cell}}
+		sh := &Sheet{Name: "S1", DefaultColumnWidth: 80, RightToLeft: tc.sheet, Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "אב גד.", st)}}}}
+		doc := newDoc(sh)
+		doc.ExcelRules = tc.excel
 		var drawn strings.Builder
-		for _, r := range runs(convert(t, newDoc(sh), office.Options{}).Pages[0]) {
+		for _, r := range runs(convert(t, doc, office.Options{}).Pages[0]) {
 			drawn.WriteString(r.text)
 		}
 		// The runs' text is in drawing order, left to right.
-		if got := strings.HasPrefix(drawn.String(), "."); got != rtl {
-			t.Errorf("right to left %v: drawn %q", rtl, drawn.String())
+		if got := strings.HasPrefix(drawn.String(), "."); got != tc.want {
+			t.Errorf("sheet %v, Excel %v, cell %v: drawn %q", tc.sheet, tc.excel, tc.cell, drawn.String())
 		}
 	}
 }
@@ -58,12 +71,13 @@ func TestConvert_RightToLeftCellDirection(t *testing.T) {
 // TestPlan_RightToLeftSheetOfDrawings locks the pages Calc prints of a
 // right-to-left sheet that holds drawings and no value: those of its
 // first band of columns alone (see [grid.holdsValue]). A value on the
-// sheet, or a left-to-right sheet, prints the band further on too.
+// sheet, or a left-to-right sheet, prints the band further on too, and
+// so does Excel's print, which keeps every band.
 func TestPlan_RightToLeftSheetOfDrawings(t *testing.T) {
 	for _, tc := range []struct {
-		rtl, value bool
-		want       int
-	}{{true, false, 1}, {true, true, 2}, {false, false, 2}} {
+		rtl, value, excel bool
+		want              int
+	}{{true, false, false, 1}, {true, true, false, 2}, {false, false, false, 2}, {true, false, true, 2}} {
 		sh := &Sheet{Name: "S", Page: a4(), DefaultColumnWidth: 85, RightToLeft: tc.rtl}
 		for _, c := range []int{1, 6} {
 			sh.Drawings = append(sh.Drawings, Drawing{From: Anchor{Row: 2, Column: c}, Width: 40, Height: 20, Shape: true})
@@ -71,8 +85,10 @@ func TestPlan_RightToLeftSheetOfDrawings(t *testing.T) {
 		if tc.value {
 			sh.Rows = []Row{{Index: 0, Cells: []Cell{numCell(0, 1, nil)}}}
 		}
-		if n := len(convert(t, newDoc(sh), office.Options{}).Pages); n != tc.want {
-			t.Errorf("right to left %t, a value %t: %d pages, want %d", tc.rtl, tc.value, n, tc.want)
+		doc := newDoc(sh)
+		doc.ExcelRules = tc.excel
+		if n := len(convert(t, doc, office.Options{}).Pages); n != tc.want {
+			t.Errorf("right to left %t, a value %t, Excel %t: %d pages, want %d", tc.rtl, tc.value, tc.excel, n, tc.want)
 		}
 	}
 }
