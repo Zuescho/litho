@@ -737,6 +737,11 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 	count := float64(len(s.Kids))
 	connAngle := map[string]int64{"fromL": 0, "fromR": 180, "fromT": 270, "fromB": 90}[dir]
 	var spaceW, spaceH int64
+	// resolved holds the kids whose length along the layout a reference to
+	// another node gives; selfRatio the lengths a node above gives a kid
+	// from its own other length.
+	resolved := map[string]bool{}
+	var selfRatio []DiagramConstraint
 	along, across := "w", "h"
 	if vertical {
 		along, across = "h", "w"
@@ -760,10 +765,20 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			props.set(c.ForName, c.Type, trunc(float64(v)*c.Factor))
 			continue
 		}
-		if c.Type == "w" {
+		sib, bySibling := siblingLength(c, props, s)
+		switch {
+		case bySibling:
+			props.set(c.ForName, c.Type, sib)
+			if c.Type == along {
+				resolved[c.ForName] = true
+			}
+		case c.RefForName == c.ForName && c.For == "des" && c.RefType != c.Type && (c.RefType == "w" || c.RefType == "h") && numeric.Finite(c.Factor):
+			// A length a node above sets from the kid's own other length
+			// is a ratio, taken once the layout has sized the kid.
+			selfRatio = append(selfRatio, c)
+		case c.Type == "w":
 			props.set(c.ForName, "w", min(e.lengthOf(c, cons, fl, s.W), s.W))
-		}
-		if c.Type == "h" {
+		case c.Type == "h":
 			props.set(c.ForName, "h", min(e.lengthOf(c, cons, fl, s.H), s.H))
 		}
 		if c.ForName == "sp" || c.ForName == "space" || c.ForName == "sibTrans" {
@@ -780,6 +795,13 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 	// A length a point type's constraint sets from the kid's own other
 	// length is a ratio, taken once the layout has sized the kid.
 	ratios := map[string][]DiagramConstraint{}
+	for _, c := range selfRatio {
+		if v, ok := props.get(c.ForName, c.RefType); ok {
+			props.set(c.ForName, c.Type, trunc(float64(float64(v)*c.Factor)))
+			continue
+		}
+		ratios[c.ForName] = append(ratios[c.ForName], c)
+	}
 	for _, c := range typed {
 		if _, ok := props.get(c.ForName, c.Type); ok || !setsLength(c) {
 			continue
@@ -905,6 +927,9 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			v, ok := spacerLength(cons, props, k.Name, along)
 			if !ok {
 				v, ok = e.desLength(cons, k.Name, along)
+			}
+			if !ok && resolved[k.Name] {
+				v, ok = props.get(k.Name, along)
 			}
 			if ok {
 				props.set(k.Name, along, v)
@@ -1159,7 +1184,7 @@ func (e *engine) ownRatio(k *DiagramShape, props layoutProps, typed []DiagramCon
 	}
 	own, _ := e.own(k.atom, k.pt)
 	for _, c := range append(slices.Clone(typed), own...) {
-		self := c.For == "self" || c.For == "none" || c.For == "" || (c.For == "ch" && c.ForName == k.Name)
+		self := c.For == "self" || c.For == "none" || c.For == "" || ((c.For == "ch" || c.For == "des") && c.ForName == k.Name)
 		if !self || (c.ForName != "" && c.ForName != k.Name) || c.Type != to || c.RefType != from || (c.RefForName != "" && c.RefForName != k.Name) || !setsLength(c) || !numeric.Finite(c.Factor) {
 			continue
 		}
@@ -1169,6 +1194,59 @@ func (e *engine) ownRatio(k *DiagramShape, props layoutProps, typed []DiagramCon
 		return min(trunc(float64(float64(h)*c.Factor)), s.W), h
 	}
 	return w, h
+}
+
+// siblingLength returns the length a linear layout's width or height
+// constraint gives a kid by reference to another layout node it has
+// already sized (21.4.2.6 constr refFor ch or des, refForName): that
+// node's length times the factor. false when the constraint names no other
+// node or the layout has not sized it.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 sizes each transition's vProcSp as wide as its
+//     simulatedConn, 0.15 of a composite: Office's page shows the
+//     transition triangles a fraction of a tile wide near the tiles' foot,
+//     not as wide as the row.
+func siblingLength(c DiagramConstraint, props layoutProps, s *DiagramShape) (int64, bool) {
+	if (c.Type != "w" && c.Type != "h") || c.RefForName == "" || c.RefForName == c.ForName || (c.RefFor != "ch" && c.RefFor != "des") || !numeric.Finite(c.Factor) {
+		return 0, false
+	}
+	if c.RefType != "w" && c.RefType != "h" {
+		return 0, false
+	}
+	var v int64
+	ok := false
+	if c.For == "des" && c.RefFor == "ch" {
+		// A node above set the length for its descendants by one of its
+		// own children, laid out by then beside this layout or above it.
+		v, ok = laidOutLength(s, c.RefForName, c.RefType)
+	}
+	if !ok {
+		v, ok = props.get(c.RefForName, c.RefType)
+	}
+	if !ok {
+		return 0, false
+	}
+	return trunc(float64(float64(v) * c.Factor)), true
+}
+
+// laidOutLength returns the width or height of the shape of a name laid
+// out beside s or beside one of the shapes above it, the nearest first.
+func laidOutLength(s *DiagramShape, name, typ string) (int64, bool) {
+	for p, depth := s.parent, 0; p != nil && depth < maxDiagramDepth; p, depth = p.parent, depth+1 {
+		for _, k := range p.Kids {
+			if k.Name != name || k.W <= 0 || k.H <= 0 {
+				continue
+			}
+			if typ == "w" {
+				return k.W, true
+			}
+			return k.H, true
+		}
+	}
+	return 0, false
 }
 
 // ownBound returns a linear kid's width and height held to the bounds its

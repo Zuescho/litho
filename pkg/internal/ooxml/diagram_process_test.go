@@ -104,3 +104,34 @@ func TestDiagramLinearHoldsOwnBound(t *testing.T) {
 		t.Errorf("shapes\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestDiagramLinearLengthsByOtherNodes states hProcess7's transition
+// column (21.4.2.6 constr refFor ch and des, refForName): the row sets,
+// for its descendants, a connector 0.2 of a composite wide and as tall as
+// wide and a spacer half a composite tall; the column is as wide as the
+// connector. The composites, 2000 wide before the row scales, end 1000
+// wide; the column is 200 wide, its connector 200 square, half a
+// composite down.
+func TestDiagramLinearLengthsByOtherNodes(t *testing.T) {
+	data := presData([]string{"a", "b"}, [][]string{{"compositeNode", "tile"}}, [][]string{{"procSp", "vSp1", "conn"}})
+	layout := `<dgm:alg type="lin"><dgm:param type="nodeVertAlign" val="t"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="compositeNode" refType="w"/><dgm:constr type="h" for="ch" forName="compositeNode" refType="h"/>` +
+		`<dgm:constr type="w" for="des" forName="conn" refType="w" refFor="ch" refForName="compositeNode" fact="0.2"/>` +
+		`<dgm:constr type="h" for="des" forName="conn" refType="w" refFor="des" refForName="conn"/>` +
+		`<dgm:constr type="h" for="des" forName="vSp1" refType="w" refFor="ch" refForName="compositeNode" fact="0.5"/>` +
+		`<dgm:constr type="w" for="ch" forName="procSp" refType="w" refFor="des" refForName="conn" op="equ"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="compositeNode"><dgm:alg type="composite"/><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="tile" refType="w"/><dgm:constr type="h" for="ch" forName="tile" refType="w"/></dgm:constrLst>` +
+		`<dgm:layoutNode name="tile"><dgm:shape type="rect"/></dgm:layoutNode></dgm:layoutNode>` +
+		`<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="procSp"><dgm:alg type="lin"><dgm:param type="linDir" val="fromT"/></dgm:alg><dgm:shape/>` +
+		`<dgm:constrLst><dgm:constr type="w" for="ch" forName="conn" refType="w"/><dgm:constr type="w" for="ch" forName="vSp1" refType="w"/></dgm:constrLst>` +
+		`<dgm:layoutNode name="vSp1"><dgm:alg type="sp"/><dgm:shape/></dgm:layoutNode><dgm:layoutNode name="conn"><dgm:shape type="triangle"/></dgm:layoutNode>` +
+		`</dgm:layoutNode></dgm:forEach></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(drawn(d.LayOut(2200, 1000, nil)), "; ")
+	want := "tile rect 0,0 1000x1000; conn triangle 1000,500 200x200; tile rect 1200,0 1000x1000"
+	if got != want {
+		t.Errorf("shapes\n got %q\nwant %q", got, want)
+	}
+}
