@@ -2,6 +2,8 @@ package docx
 
 import (
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
 
@@ -22,7 +24,10 @@ const gradientTile = 192
 // for none or a white one. Its colour is w:color, else its theme colour
 // with tint and shade; a v:background gradient fill (Part 4, 14.1.2.5
 // fill type gradient) paints from its fill colour to color2 in Word's
-// tiles of [gradientTile]. A picture fill paints the colour alone.
+// tiles of [gradientTile]; a tile fill (type tile) repeats its picture at
+// the picture's own size, from its resolution or 96 pixels an inch, from
+// the page's top-left corner, over the colour. Another picture fill
+// paints the colour alone.
 //
 // Word prints the background whatever w:displayBackgroundShape says, which
 // governs the views only (17.15.1.31).
@@ -34,6 +39,11 @@ const gradientTile = 192
 //     without w:displayBackgroundShape.
 //   - libreoffice/docx ooxmlexport/fdo74357: Word prints even a #FFFFF8
 //     background; painted, layout rises from 0.02 to 0.96.
+//   - poi/docx document/bib-chernigovka.netdo.ru_download_docs_17459.docx:
+//     Word tiles a 128-pixel JPEG of 75 pixels an inch 122.88 points a
+//     side from the page's top-left corner, on every page.
+//   - litho/docx doc-background-picture: Word tiles a 16-pixel PNG that
+//     states no resolution 12 points a side.
 func (d *document) pageBackground(bg *ooxml.Element) *css.Style {
 	if bg == nil {
 		return nil
@@ -47,6 +57,9 @@ func (d *document) pageBackground(bg *ooxml.Element) *css.Style {
 	st.BackgroundColor = spec.c
 	if vb := bg.Child(ooxml.NSV, "background"); vb != nil {
 		fill := vb.Child(ooxml.NSV, "fill")
+		if attrOr(fill, "type") == "tile" {
+			d.tileBackground(st, fill)
+		}
 		if attrOr(fill, "type") == "gradient" || attrOr(fill, "type") == "gradientRadial" {
 			c1, ok1 := ooxml.VMLColor(attrOr(vb, "fillcolor"))
 			if !ok1 {
@@ -64,8 +77,66 @@ func (d *document) pageBackground(bg *ooxml.Element) *css.Style {
 			}
 		}
 	}
-	if st.BackgroundGradient == nil && st.BackgroundColor == white {
+	if st.BackgroundGradient == nil && st.BackgroundImage == "" && st.BackgroundColor == white {
 		return nil
 	}
 	return st
+}
+
+// backgroundScheme prefixes the URL of the picture a page background tiles
+// ([document.tileBackground]), which [document.loadShade] serves.
+const backgroundScheme = "word-bg:"
+
+// tileBackground sets the picture of the VML fill of type tile as the tiled
+// background image of the page background st, at the picture's own size
+// from the page's top-left corner, leaving st unchanged when the picture
+// cannot be read.
+func (d *document) tileBackground(st *css.Style, fill *ooxml.Element) {
+	id, _ := fill.AttrNS(ooxml.NSR, "id")
+	pic := d.loadPicture(d.main, id)
+	if pic == nil || pic.Width <= 0 || pic.Height <= 0 {
+		return
+	}
+	w, h := pic.Width, pic.Height
+	if xdpi, ydpi := d.pictureDPI(id); xdpi > 0 && ydpi > 0 {
+		// The picture's pixels at its own resolution: the layout's
+		// picture holds them at 96 an inch.
+		w, h = float64(w/css.Pt*72/xdpi), float64(h/css.Pt*72/ydpi)
+	}
+	u := backgroundScheme + id
+	d.shades.mu.Lock()
+	if d.shades.byURL == nil {
+		d.shades.byURL = map[string]*layout.Picture{}
+	}
+	d.shades.byURL[u] = pic
+	d.shades.mu.Unlock()
+	st.BackgroundImage = u
+	st.BackgroundRepeat = [2]css.Repeat{css.RepeatRepeat, css.RepeatRepeat}
+	st.BackgroundSize = css.BackgroundSize{Width: css.Pts(w), Height: css.Pts(h)}
+	st.BackgroundAttachment = css.AttachFixed
+}
+
+// pictureDPI returns the resolution the picture of relationship id of the
+// main part states, in pixels an inch, 0 and 0 when it states none or
+// cannot be read.
+func (d *document) pictureDPI(id string) (float64, float64) {
+	rel, ok := d.pkg.RelationshipByID(d.ctx, d.main, id)
+	if !ok || rel.External {
+		return 0, 0
+	}
+	data, err := d.pkg.Read(rel.Target)
+	if err != nil {
+		return 0, 0
+	}
+	var x, y float64
+	_, err = imagefile.Read(d.ctx, data, imagefile.Sniff(data), imagefile.Options{MaxPictures: 1}, func(p *imagefile.Picture) error {
+		x, y = p.XDPI, p.YDPI
+		return nil
+	})
+	if err != nil {
+		// The picture itself loaded ([document.loadPicture]): a file
+		// whose resolution cannot be read tiles at 96 pixels an inch.
+		return 0, 0
+	}
+	return x, y
 }

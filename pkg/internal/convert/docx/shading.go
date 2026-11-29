@@ -96,11 +96,20 @@ type shadeTiles struct {
 }
 
 // loadShade is the layout's image loader: the tile of a pattern
-// shading by the URL [document.shadePattern] gave it, and the diagonals
-// of a cell by the URL [diagonalsURL] gave them.
+// shading by the URL [document.shadePattern] gave it, the diagonals
+// of a cell by the URL [diagonalsURL] gave them, and the picture a page
+// background tiles by the URL [document.tileBackground] gave it.
 func (d *document) loadShade(ctx context.Context, u string) (*layout.Picture, error) {
 	if rest, ok := strings.CutPrefix(u, diagScheme); ok {
 		return diagonals(rest)
+	}
+	if strings.HasPrefix(u, backgroundScheme) {
+		d.shades.mu.Lock()
+		defer d.shades.mu.Unlock()
+		if pic := d.shades.byURL[u]; pic != nil {
+			return pic, nil
+		}
+		return nil, fmt.Errorf("the picture %s is not in the document", u)
 	}
 	rest, ok := strings.CutPrefix(u, shadeScheme)
 	if !ok {
