@@ -561,3 +561,19 @@ func TestConvert_DataBarAlone(t *testing.T) {
 		}
 	}
 }
+
+// TestConditional_EvaluationsAreBounded stops computing a conditional
+// format's formula once its evaluator has spent [maxFormulaCells], a
+// cost each evaluation and each range read add to.
+func TestConditional_EvaluationsAreBounded(t *testing.T) {
+	sh := column(numCell(0, 1, nil), numCell(0, 2, nil))
+	sh.Conditional = []Conditional{{Ranges: []Range{{LastRow: 1}}, Rules: []Rule{{Kind: RuleExpression, Formula: "ISEVEN(ROW())", Style: &Style{Fill: Fill{Color: green}}}}}}
+	g := newGrid(t.Context(), newDoc(sh), sh)
+	if g.style(1, 0, g.cell(1, 0)).Fill.Color != green {
+		t.Fatal("A2 not restyled")
+	}
+	g.cond.eval.reads = maxFormulaCells
+	if g.style(1, 0, g.cell(1, 0)).Fill.Color == green || !g.cond.eval.exhausted() {
+		t.Error("A2 restyled past the bound")
+	}
+}

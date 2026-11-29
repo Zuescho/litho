@@ -169,9 +169,27 @@ func (e *formulaEval) stored(g *grid, r, c int, cell *Cell) fval {
 }
 
 // evalAt evaluates the formula f as the cell (r, c) of sheet s reads it,
-// its relative references moved dr rows and dc columns.
+// its relative references moved dr rows and dc columns. Each call is
+// charged to the reads [maxFormulaCells] bounds, one and a read per
+// [formulaCharsPerRead] characters, since a conditional format evaluates
+// its formula once a cell of a range the file sizes; past the bound it
+// computes nothing.
 func (e *formulaEval) evalAt(f string, s, r, c, dr, dc int) (fval, bool) {
+	if e.reads += 1 + len(f)/formulaCharsPerRead; e.reads > maxFormulaCells {
+		return fval{}, false
+	}
 	return e.eval(f, s, r, c, dr, dc, 0)
+}
+
+// formulaCharsPerRead is how many characters of a formula evalAt is given
+// cost one read of [maxFormulaCells]: a cell read and the parse of a few
+// dozen characters take about as long.
+const formulaCharsPerRead = 32
+
+// exhausted reports an evaluator that has read [maxFormulaCells] cells,
+// past which its ranges read empty and evalAt computes nothing.
+func (e *formulaEval) exhausted() bool {
+	return e.reads > maxFormulaCells
 }
 
 // eval evaluates the formula f of the cell (r, c) of sheet s, its

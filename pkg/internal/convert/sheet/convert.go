@@ -269,6 +269,11 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			return nil, err
 		}
 	}
+	for _, sp := range plans {
+		if c := sp.g.cond; c != nil && c.eval != nil && c.eval.exhausted() {
+			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %s: conditional formats past %d formula steps are not applied", quote(sp.g.sh.Name), maxFormulaCells))
+		}
+	}
 	tables := links.tables
 	if len(pages) == 0 {
 		// A book that prints no cell prints the first page of its first
