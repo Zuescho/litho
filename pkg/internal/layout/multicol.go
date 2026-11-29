@@ -754,10 +754,11 @@ func (e *engine) layoutColumnSet(b *box, s *colSet, cb cblock, y, limit float64,
 			flow += inFlow[i]
 		}
 		lo := min(flow, total) / float64(ctx.n)
-		if b.mc.ws != nil {
+		if b.mc.ws != nil && b.st.WordRules > 0 {
 			// Columns of unequal widths: the content measured down the
 			// narrowest takes less height across them all, about its share
-			// of their widths, which the climb starts from.
+			// of their widths, which the climb starts from, as Word
+			// balances them to the least height that holds the content.
 			across := 0.0
 			for _, w := range b.mc.ws {
 				across += w

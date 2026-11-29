@@ -104,8 +104,8 @@ func TestColumnTracks(t *testing.T) {
 	}
 }
 
-// TestMulticol_TracksBalance balances columns of different widths to the
-// least height that holds the content: twelve words, one a line in the
+// TestMulticol_TracksBalance balances columns of different widths under
+// Word's rules to the least height that holds the content: twelve words, one a line in the
 // narrow column and four in the wide one, take three lines.
 //
 // # Corpus evidence
@@ -118,6 +118,7 @@ func TestMulticol_TracksBalance(t *testing.T) {
 	cols := func(s *css.Style) {
 		s.Columns.Tracks = []css.ColumnTrack{{Width: 1}, {Width: 3}}
 		s.Columns.Fill = css.FillBalance
+		s.WordRules = 15
 	}
 	root := doc(el(sty(cols), txt(sty(), "a a a a a a a a a a a a")))
 	res := run(t, root, page(100, 200))
