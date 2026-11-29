@@ -277,27 +277,81 @@ func evaluable(r *Rule) bool {
 }
 
 // unevaluated returns how many rules of the sheet of g the builder does
-// not evaluate: icon sets of an unknown set, rules with a formula operand, and expressions
-// whose formula the evaluator does not compute at the format's first
-// cell.
-func unevaluated(g *grid) int {
+// not evaluate, and why: the functions their formulas call that the
+// evaluator does not compute, then, sorted, the kinds of rule it leaves out
+// (icon sets of an unknown set, thresholds and operands given by
+// formulas, time periods without a print date, date conditions). An
+// expression counts when the evaluator does not compute it at the
+// format's first cell.
+func unevaluated(g *grid) (int, []string) {
 	n := 0
+	why := map[string]bool{}
+	failed := false
 	for ci, c := range g.sh.Conditional {
 		for i := range c.Rules {
 			r := &c.Rules[i]
-			if !evaluable(r) || (r.Kind == RuleTimePeriod && (g.cond == nil || !g.cond.dated)) {
+			if r.Kind == RuleTimePeriod && timePeriods[r.Operator] && (g.cond == nil || !g.cond.dated) {
 				n++
+				why["time periods without a print date"] = true
 				continue
 			}
-			if r.Kind == RuleExpression && g.cond != nil && len(c.Ranges) > 0 {
-				a := c.Ranges[0]
-				if _, ok := g.cond.formula(r.Formula, r.Base, ci, a.FirstRow, a.FirstColumn); !ok {
-					n++
-				}
+			if !evaluable(r) {
+				n++
+				why[unevaluableReason(r)] = true
+				continue
+			}
+			if r.Kind != RuleExpression || g.cond == nil || len(c.Ranges) == 0 {
+				continue
+			}
+			switch {
+			case r.Formula == "colorScale", r.Formula == "dataBar", r.Formula == "color-scale", r.Formula == "data-bar":
+				n++
+				why["thresholds given by formulas"] = true
+				continue
+			case strings.HasPrefix(r.Formula, "date-is "):
+				n++
+				why["date conditions"] = true
+				continue
+			}
+			a := c.Ranges[0]
+			if _, ok := g.cond.formula(r.Formula, r.Base, ci, a.FirstRow, a.FirstColumn); !ok {
+				n++
+				failed = true
 			}
 		}
 	}
-	return n
+	var out []string
+	if failed {
+		var fns []string
+		if g.cond != nil && g.cond.eval != nil {
+			for fn := range g.cond.eval.direct {
+				fns = append(fns, fn)
+			}
+		}
+		sort.Strings(fns)
+		if len(fns) > 0 {
+			out = append(out, "formulas calling "+strings.Join(fns, ", "))
+		} else {
+			out = append(out, "formulas the evaluator does not read")
+		}
+	}
+	kinds := make([]string, 0, len(why))
+	for k := range why {
+		kinds = append(kinds, k)
+	}
+	sort.Strings(kinds)
+	return n, append(out, kinds...)
+}
+
+// unevaluableReason names why [evaluable] refuses r.
+func unevaluableReason(r *Rule) string {
+	switch {
+	case r.Kind == RuleIconSet && r.Formula == "" && len(r.Values) > 0:
+		return "unknown icon sets"
+	case r.Formula != "", r.Kind == RuleIconSet, r.Kind == RuleColorScale, r.Kind == RuleDataBar:
+		return "thresholds and operands given by formulas"
+	}
+	return "rules of an unknown kind"
 }
 
 // formula evaluates the formula of a rule of the conditional format ci at

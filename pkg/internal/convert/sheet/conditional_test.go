@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -247,7 +248,7 @@ func TestConditional_TimePeriods(t *testing.T) {
 					t.Errorf("%s, dated %v: row %d restyled %v", tc.period, dated, i+1, got)
 				}
 			}
-			if n := unevaluated(g); n != 1-btoi(dated) {
+			if n, _ := unevaluated(g); n != 1-btoi(dated) {
 				t.Errorf("%s, dated %v: %d rules reported", tc.period, dated, n)
 			}
 		}
@@ -562,6 +563,24 @@ func TestConvert_DataBarAlone(t *testing.T) {
 		if want := map[bool]string{false: "0|1|4", true: ""}[only]; got != want {
 			t.Errorf("bar only %v: texts %q, want %q", only, got, want)
 		}
+	}
+}
+
+// TestConditional_UnevaluatedNamesWhy reports the rules the builder does
+// not evaluate with the functions their own formulas call, not those of
+// the cells they read, and the kinds of rule it leaves out.
+func TestConditional_UnevaluatedNamesWhy(t *testing.T) {
+	sh := column(numCell(0, 1, nil), Cell{Formula: "FOO(1)", Value: num(3)})
+	sh.Conditional = []Conditional{{Ranges: []Range{{LastRow: 1}}, Rules: []Rule{
+		{Kind: RuleExpression, Formula: "WEEKDAY(A1)=1"},
+		{Kind: RuleExpression, Formula: "A2>2"},
+		{Kind: RuleExpression, Formula: "HLOOKUP(A1,A1:A2,1)"},
+		{Kind: RuleIconSet, Icons: "9Unknown", Values: []Value{num(0)}},
+	}}}
+	g := newGrid(t.Context(), newDoc(sh), sh)
+	n, why := unevaluated(g)
+	if want := []string{"formulas calling HLOOKUP, WEEKDAY", "unknown icon sets"}; n != 3 || !slices.Equal(why, want) {
+		t.Errorf("%d rules not applied for %q, want 3 for %q", n, why, want)
 	}
 }
 

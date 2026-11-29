@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -501,8 +502,8 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 	if err := b.optimalHeights(g); err != nil {
 		return nil, err
 	}
-	if n := unevaluated(g); n > 0 {
-		b.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("sheet %s: %d conditional formatting rules (formulas, unknown icon sets) are not applied", quote(sh.Name), n))
+	if n, why := unevaluated(g); n > 0 {
+		b.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("sheet %s: %d conditional formatting rules are not applied (%s)", quote(sh.Name), n, strings.Join(why, ", ")))
 	}
 	if sh.RightToLeft && !g.mirrored() {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "a right-to-left sheet is laid out left to right")

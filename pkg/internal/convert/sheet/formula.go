@@ -94,8 +94,10 @@ type formulaEval struct {
 	// which every range reads empty.
 	steps int
 	err   error
-	// unsupported records the functions met that are not evaluated.
-	unsupported map[string]bool
+	// unsupported records the functions met that are not evaluated, and
+	// direct those of the formulas evalAt was given, not of the cells
+	// they read.
+	unsupported, direct map[string]bool
 	// now is the moment NOW() and TODAY() read under Calc's rules, the
 	// conversion's print date; zero leaves them unevaluated.
 	now time.Time
@@ -106,7 +108,7 @@ type formulaEval struct {
 // newFormulaEval returns an evaluator over doc, which the formulas of its
 // cells and of its conditional formats read.
 func newFormulaEval(ctx context.Context, doc *Document) *formulaEval {
-	e := &formulaEval{ctx: ctx, doc: doc, grids: make([]*grid, len(doc.Sheets)), state: map[[3]int]evalState{}, done: map[[3]int]fval{}, ok: map[[3]int]bool{}, unsupported: map[string]bool{}}
+	e := &formulaEval{ctx: ctx, doc: doc, grids: make([]*grid, len(doc.Sheets)), state: map[[3]int]evalState{}, done: map[[3]int]fval{}, ok: map[[3]int]bool{}, unsupported: map[string]bool{}, direct: map[string]bool{}}
 	for i, sh := range doc.Sheets {
 		if sh != nil {
 			e.grids[i] = newPlainGrid(doc, sh)
@@ -205,7 +207,7 @@ func (e *formulaEval) eval(f string, s, r, c, dr, dc, depth int) (fval, bool) {
 		f = strings.TrimPrefix(f, p)
 	}
 	f = strings.TrimPrefix(f, "=")
-	p := &fparser{e: e, src: f, sheet: s, row: r, col: c, dr: dr, dc: dc, depth: depth}
+	p := &fparser{e: e, src: f, sheet: s, row: r, col: c, dr: dr, dc: dc, depth: depth, given: depth == 0}
 	v, ok := p.comparison()
 	p.space()
 	if !ok || p.pos != len(p.src) {
@@ -223,6 +225,9 @@ type fparser struct {
 	row, col int
 	dr, dc   int
 	depth    int
+	// given marks the formula evalAt was given, not one of the cells it
+	// reads.
+	given bool
 }
 
 // space skips white space.
@@ -697,6 +702,9 @@ func (p *fparser) call(fn string) (fval, bool) {
 			return v, true
 		}
 		p.e.unsupported[fn] = true
+		if p.given {
+			p.e.direct[fn] = true
+		}
 		return fval{}, false
 	}
 	var nums []float64
