@@ -238,7 +238,7 @@ func (d *Diagram) LayOut(w, h int64, fit DiagramTextFit) *DiagramShape {
 	// layout stands.
 	caps := map[string]float64{}
 	first, found, used := d.layOut(w, h, fit, caps)
-	settled := found
+	settled, firstUsed := found, used
 	root := first
 	for i := 1; i < maxFontLayouts; i++ {
 		again := false
@@ -253,16 +253,95 @@ func (d *Diagram) LayOut(w, h int64, fit DiagramTextFit) *DiagramShape {
 		}
 		root, found, used = d.layOut(w, h, fit, caps)
 		if !holds(settled, found) {
-			return first
+			return d.largestHolding(w, h, fit, first, settled, firstUsed)
 		}
 	}
 	for _, key := range sortedKeys(used) {
 		if v, ok := found[key]; ok && v > 0 && v < used[key] {
-			return first
+			return d.largestHolding(w, h, fit, first, settled, firstUsed)
 		}
 	}
 	return root
 }
+
+// largestHolding returns the layout at the largest font size whose text
+// fits the shapes sized from it, found by halving, when the text of the
+// first layout settled under the size its shapes were sized at and
+// shapes sized from the size it settled at leave the text less room
+// again: shapes whose length grows with the size (a height of 0.82 of the
+// size read in millimetres) hold fewer lines of larger text, so the size
+// falls until the text takes fewer lines. The sizes that settled lower
+// fall together, each in proportion to the size its shapes were first
+// sized at, in whole points of the largest, and every other text keeps
+// the size it settled at in the first layout. first when no size holds
+// within [maxFontBisections] layouts.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/smartart-preserve's list1 sizes its parentText
+//     boxes 0.82 of the size tall, in millimetres: PowerPoint saves the
+//     text at 30 points on one line, in boxes 69.7 points tall; at 61
+//     points, the size the first layout's 148.8-point boxes hold on two
+//     lines, the boxes sized from it hold one line less.
+func (d *Diagram) largestHolding(w, h int64, fit DiagramTextFit, first *DiagramShape, settled, used map[string]float64) *DiagramShape {
+	var low []string
+	top := 0.0
+	for _, key := range sortedKeys(used) {
+		if v, ok := settled[key]; ok && v > 0 && v < used[key] {
+			low = append(low, key)
+			top = max(top, used[key])
+		}
+	}
+	if len(low) == 0 || top <= 1 {
+		return first
+	}
+	var best *DiagramShape
+	lo, hi := 1.0, math.Ceil(top)-1
+	for i := 0; i < maxFontBisections && lo <= hi; i++ {
+		n := math.Floor((lo + hi) / 2)
+		caps := map[string]float64{}
+		for _, key := range low {
+			caps[key] = max(1, math.Floor(float64(used[key]*n)/top))
+		}
+		root, found, laid := d.layOut(w, h, fit, caps)
+		ok := holds(settledBut(settled, caps), found)
+		for _, key := range sortedKeys(laid) {
+			want := laid[key]
+			if c, capped := caps[key]; capped {
+				want = min(want, c)
+			}
+			if v, set := found[key]; set && v > 0 && v < want {
+				ok = false
+			}
+		}
+		if ok {
+			best, lo = root, n+1
+		} else {
+			hi = n - 1
+		}
+	}
+	if best == nil {
+		return first
+	}
+	return best
+}
+
+// settledBut returns the sizes of settled but those of the keys of caps.
+func settledBut(settled, caps map[string]float64) map[string]float64 {
+	out := map[string]float64{}
+	for _, key := range sortedKeys(settled) {
+		if _, capped := caps[key]; !capped {
+			out[key] = settled[key]
+		}
+	}
+	return out
+}
+
+// maxFontBisections caps the layouts the search for a font size that
+// holds in its shapes runs. Anti-DoS guard, not spec-mandated: twelve
+// halvings reach a whole point from the largest size a DrawingML run
+// holds, 4000 points.
+const maxFontBisections = 12
 
 // holds reports whether the text of a later layout settled at no size
 // under the one the first layout set it at: shapes that follow a size

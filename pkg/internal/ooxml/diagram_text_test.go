@@ -2,6 +2,7 @@ package ooxml
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -360,5 +361,36 @@ func TestDiagramTextSizeOfAResolvedUserVariable(t *testing.T) {
 	// up to 36 points.
 	if node == nil || node.W != 3*914400 || node.FontSize != 36 || node.Autofit {
 		t.Fatalf("node %+v", node)
+	}
+}
+
+// TestDiagramTextSizeHoldsInBoxesItSizes states the size of text whose
+// box is a factor of the size (h refType primFontSz, read in
+// millimetres): the largest whole point at which the text fits the box
+// sized from that point. A box half the size tall holds one line of any
+// size and never two; 21 characters at half an em fit the 216-point width
+// on one line up to 20 points.
+func TestDiagramTextSizeHoldsInBoxesItSizes(t *testing.T) {
+	wrapFit := func(s *DiagramShape) bool {
+		w := float64(s.W-s.Insets[0]-s.Insets[2]) / 12700
+		h := float64(s.H-s.Insets[1]-s.Insets[3]) / 12700
+		chars := 0
+		for _, p := range s.Paragraphs {
+			for _, r := range p.Source.childrenOf(NSA, "r") {
+				chars += len(r.Child(NSA, "t").Text)
+			}
+		}
+		lines := math.Ceil(float64(chars) * 0.5 * s.FontSize / w)
+		return lines*1.2*s.FontSize <= h
+	}
+	root := `<dgm:alg type="lin"><dgm:param type="linDir" val="fromT"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="primFontSz" for="ch" forName="node" val="65"/>` +
+		`<dgm:constr type="h" for="ch" forName="node" refType="primFontSz" refFor="ch" refForName="node" fact="0.5"/></dgm:constrLst>` +
+		`<dgm:ruleLst><dgm:rule type="primFontSz" for="ch" forName="node" val="5"/></dgm:ruleLst>`
+	layout := root + `<dgm:forEach name="each" axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect"/>` + noMargins + `</dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, diagramData("abcdefghij klmnopqrst")), mustParse(t, diagramLayout(layout)), nil, nil)
+	n := d.LayOut(3*914400, 6*914400, wrapFit).Kids[1]
+	if n.FontSize != 20 || n.H != 360000 {
+		t.Errorf("size %v in a box %d tall, want 20 in 360000", n.FontSize, n.H)
 	}
 }
