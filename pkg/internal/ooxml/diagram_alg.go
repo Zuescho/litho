@@ -244,6 +244,13 @@ func (r *compositeRun) lay(place bool) {
 		props.set("", "r", s.W-xOff)
 		props.set("", "b", s.H)
 	}
+	// The user-defined variables the nodes above set for their descendants
+	// are lengths the kids' constraints refer to (21.4.7.21 userA to
+	// userZ).
+	vars := r.e.userVars(cons)
+	for _, name := range sortedKeys(vars) {
+		props.set("", name, vars[name])
+	}
 	for _, c := range cons {
 		r.apply(c, props)
 	}
@@ -890,7 +897,11 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			if !k.Group || len(k.Kids) > 0 || fl.spacers[k.Name] || spacing[k.Name] {
 				continue
 			}
-			if v, ok := spacerLength(cons, props, k.Name, along); ok {
+			v, ok := spacerLength(cons, props, k.Name, along)
+			if !ok {
+				v, ok = e.desLength(cons, k.Name, along)
+			}
+			if ok {
 				props.set(k.Name, along, v)
 				keep[k.Name], stated[k.Name] = true, true
 			}

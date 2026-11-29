@@ -171,6 +171,12 @@ type engine struct {
 	// hierLinks are the bent connectors of those hierarchies, drawn
 	// once the layout is done.
 	hierLinks []hierLink
+	// known holds the size of the first shape of each name an earlier
+	// layout of the diagram drew, for the lengths that refer to a shape
+	// laid out after them; pending reports such a length this layout could
+	// not resolve.
+	known   map[string][2]int64
+	pending bool
 }
 
 // walker is one walk of the layout definition: the current presentation
@@ -268,9 +274,37 @@ const maxFontLayouts = 3
 // and returns its group, the size the text of each font size key settled
 // at and the size the shapes sized from each key were sized at.
 func (d *Diagram) layOut(w, h int64, fit DiagramTextFit, caps map[string]float64) (*DiagramShape, map[string]float64, map[string]float64) {
+	root, found, used, e := d.layOutOnce(w, h, fit, caps, nil)
+	if e.pending {
+		// A length referred to a shape laid out after it: the layout runs
+		// again with the sizes the first one drew.
+		known := map[string][2]int64{}
+		shapeSizes(root, known, 0)
+		root, found, used, _ = d.layOutOnce(w, h, fit, caps, known)
+	}
+	return root, found, used
+}
+
+// shapeSizes records the size of the first drawn shape of each name
+// under s.
+func shapeSizes(s *DiagramShape, out map[string][2]int64, depth int) {
+	if depth >= maxDiagramDepth {
+		return
+	}
+	for _, k := range s.Kids {
+		if _, ok := out[k.Name]; !ok && !k.Group && k.W > 0 {
+			out[k.Name] = [2]int64{k.W, k.H}
+		}
+		shapeSizes(k, out, depth+1)
+	}
+}
+
+// layOutOnce runs one walk of the layout definition, with the sizes an
+// earlier walk drew when known is not nil.
+func (d *Diagram) layOutOnce(w, h int64, fit DiagramTextFit, caps map[string]float64, known map[string][2]int64) (*DiagramShape, map[string]float64, map[string]float64, *engine) {
 	rootPt := d.root()
 	root := &DiagramShape{Group: true, W: w, H: h}
-	e := &engine{d: d, presShp: map[*DiagramPoint]*DiagramShape{}, shpPres: map[*DiagramShape]*DiagramPoint{}, ptIndex: map[*DiagramPoint]int{}, tmpls: map[*DiagramAtom]*shapeTemplate{}, children: map[[2]string]bool{}, fontCaps: maps.Clone(caps), fontUsed: map[string]float64{}, lists: map[nodePoint]nodeLists{}, root: root, rootAtom: d.Layout, hierDone: map[*DiagramShape]bool{}}
+	e := &engine{d: d, presShp: map[*DiagramPoint]*DiagramShape{}, shpPres: map[*DiagramShape]*DiagramPoint{}, ptIndex: map[*DiagramPoint]int{}, tmpls: map[*DiagramAtom]*shapeTemplate{}, children: map[[2]string]bool{}, fontCaps: maps.Clone(caps), fontUsed: map[string]float64{}, lists: map[nodePoint]nodeLists{}, root: root, rootAtom: d.Layout, hierDone: map[*DiagramShape]bool{}, known: known}
 	for _, c := range d.Connections {
 		e.children[[2]string{c.Src, c.Dest}] = true
 	}
@@ -293,7 +327,7 @@ func (d *Diagram) layOut(w, h int64, fit DiagramTextFit, caps map[string]float64
 		bg := &DiagramShape{Name: "background", W: w, H: h, tmpl: &shapeTemplate{preset: "rect"}, FillSpPr: d.Background, LineSpPr: d.Whole}
 		root.Kids = append([]*DiagramShape{bg}, root.Kids...)
 	}
-	return root, found, e.fontUsed
+	return root, found, e.fontUsed, e
 }
 
 // fillOrLine reports an element holding a DrawingML fill or line.
@@ -666,14 +700,15 @@ func hasRuns(p *Element) bool {
 
 // parseConstraint appends a constraint a layout walk keeps: an equality
 // with a type, naming the layout node it is for unless it sets spacing
-// or margins or is for transitions.
+// or margins, is for transitions or sets a user-defined variable for the
+// descendants.
 func parseConstraint(c DiagramConstraint, out []DiagramConstraint) []DiagramConstraint {
 	required := true
 	switch c.Type {
 	case "sp", "lMarg", "rMarg", "tMarg", "bMarg":
 		required = false
 	}
-	if c.PtType == "sibTrans" {
+	if c.PtType == "sibTrans" || (c.For == "des" && strings.HasPrefix(c.Type, "user")) {
 		required = false
 	}
 	if required && c.ForName == "" {
