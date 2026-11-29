@@ -757,9 +757,6 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	if outline != nil {
 		st.TabStops = listTab(st.TabStops, outline, p.margin[css.Left])
 	}
-	if p.dropCap != nil {
-		b.warn("drop-cap", warn.ContentUnsupported, warn.Approximated, "drop caps are drawn as the paragraph's first letters in line")
-	}
 	n := b.node(&layout.Node{Kind: layout.Element, Role: "P", Lang: t.langTag()})
 	n.ID = b.paragraphID(el)
 	b.meta[n] = paraMeta{style: b.commonStyle(name), contextual: p.contextual, join: p.joinBorder}
@@ -771,6 +768,9 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	b.inline(el, t, &kids, ws, ctx.depth)
 	lastSpan := b.lastSpan
 	b.scriptRuns, b.lastSpan = outer, outerSpan
+	if p.dropCap != nil {
+		kids = b.dropCap(kids, runs, p.dropCap, strings.HasPrefix(p.writing, "rl"))
+	}
 	kids = b.splitScripts(kids, runs, strings.HasPrefix(p.writing, "rl"))
 	if b.comments != nil {
 		kids = b.wrapComments(kids, 0)

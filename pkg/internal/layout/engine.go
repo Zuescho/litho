@@ -96,6 +96,9 @@ type engine struct {
 	// the runs of one value share one palette.
 	palettes map[*css.FontPalette]*text.Palette
 	letters  map[*box]*css.Style
+	// dropLines holds the lines a Writer drop cap spans when its
+	// paragraph has fewer lines than it asks ([engine.fitDropCaps]).
+	dropLines map[*box]int
 
 	root    *typeset.StructElem
 	rootBox *box

@@ -18,13 +18,13 @@ func TestInitialLetter_Parse(t *testing.T) {
 		decl string
 		want InitialLetter
 	}{
-		{"initial-letter: 3", InitialLetter{3, 3}},
-		{"initial-letter: 3 2", InitialLetter{3, 2}},
-		{"initial-letter: 3 drop", InitialLetter{3, 3}},
-		{"initial-letter: drop 2.5", InitialLetter{2.5, 2}},
-		{"initial-letter: raise 3", InitialLetter{3, 1}},
-		{"initial-letter: 3 raise", InitialLetter{3, 1}},
-		{"initial-letter: 2.5", InitialLetter{2.5, 2}},
+		{"initial-letter: 3", InitialLetter{Size: 3, Sink: 3}},
+		{"initial-letter: 3 2", InitialLetter{Size: 3, Sink: 2}},
+		{"initial-letter: 3 drop", InitialLetter{Size: 3, Sink: 3}},
+		{"initial-letter: drop 2.5", InitialLetter{Size: 2.5, Sink: 2}},
+		{"initial-letter: raise 3", InitialLetter{Size: 3, Sink: 1}},
+		{"initial-letter: 3 raise", InitialLetter{Size: 3, Sink: 1}},
+		{"initial-letter: 2.5", InitialLetter{Size: 2.5, Sink: 2}},
 		{"initial-letter: normal", InitialLetter{}},
 		{"initial-letter: 0.5", InitialLetter{}},
 		{"initial-letter: 3 0", InitialLetter{}},

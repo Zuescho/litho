@@ -9,9 +9,20 @@ package css
 // it: CSS Inline 3, 4.3.1 lets a first-most inline box and an inside
 // ::marker take it too. initial-letter-align and initial-letter-wrap are
 // not read, as Chromium does not parse them.
+//
+// Writer marks a drop cap of LibreOffice Writer (ODF 1.3, Part 3, 17.6
+// style:drop-cap), which no CSS declaration sets: the letters' ink spans
+// Size lines, from the first line's top to the last one's baseline, and
+// their origin sits on the line's start edge.
 type InitialLetter struct {
 	Size float64
 	Sink int
+	// Writer sizes and places the letter as Writer draws a drop cap.
+	Writer bool
+	// Word, with Writer, fits the letters' whole ink in the lines, below
+	// the baseline too, as Writer fits a drop cap of a whole word; the
+	// letters then rise by their ink below the baseline.
+	Word bool
 }
 
 // initialLetterProps returns the initial-letter property, not inherited.

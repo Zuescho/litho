@@ -1812,6 +1812,12 @@ func equalInitialLetter(a, b *InitialLetter) bool {
 	if a.Sink != b.Sink {
 		return false
 	}
+	if a.Writer != b.Writer {
+		return false
+	}
+	if a.Word != b.Word {
+		return false
+	}
 	return true
 }
 
@@ -1819,6 +1825,8 @@ func equalInitialLetter(a, b *InitialLetter) bool {
 func hashInitialLetter(h uint64, x *InitialLetter) uint64 {
 	h = mix(h, math.Float64bits(x.Size))
 	h = mix(h, uint64(x.Sink))
+	h = mixBool(h, x.Writer)
+	h = mixBool(h, x.Word)
 	return h
 }
 

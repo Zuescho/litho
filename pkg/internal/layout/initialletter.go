@@ -60,6 +60,9 @@ import (
 //   - wpt: css-inline/initial-letter/initial-letter-block-position-margins
 //     and -margins-rtl.
 func (e *engine) layoutInitialLetter(f *box, cb cblock, bc *bfc, lineTop float64) int {
+	if f.st.InitialLetter.Writer {
+		return e.layoutDropCap(f, cb, bc, lineTop)
+	}
 	root := paragraphOf(f)
 	il := f.st.InitialLetter
 	lh := e.lineHeight(root.st, root.lang)
@@ -224,8 +227,15 @@ func (e *engine) sizeInitialLetter(f *box, capL float64) {
 	if ratio <= 0 || !numeric.PositiveFinite(capL) {
 		return
 	}
+	e.resizeLetter(f, orig, capL/ratio)
+}
+
+// resizeLetter gives the initial letter f the style orig at font size
+// size, at most [maxFontSize], with a line height of its font's ascent
+// and descent, and gives its text that style too.
+func (e *engine) resizeLetter(f *box, orig *css.Style, size float64) {
 	st := *orig
-	st.FontSize = min(capL/ratio, maxFontSize)
+	st.FontSize = min(size, maxFontSize)
 	m := e.faceMetrics(&st, f.lang)
 	st.LineHeight = css.Pts(m.Ascent + m.Descent)
 	if old, ok := e.letters[f]; ok && old.FontSize == st.FontSize {

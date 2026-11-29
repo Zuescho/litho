@@ -819,6 +819,12 @@ func (e *engine) layoutInline(b *box, cb cblock, bc *bfc, cursor float64, mc *ma
 	for pass := range maxFragmentationPasses {
 		e.clampRestore(clampSaved)
 		end = e.flowLines(b, d, cb, bc, cursor, mc, forced)
+		if e.err == nil && pass < maxFragmentationPasses-1 && e.fitDropCaps(b, d) {
+			bc.floats = bc.floats[:floats]
+			e.rollbackWarnings(warnings)
+			*mc = saved.clone()
+			continue
+		}
 		if !e.paginating() || e.err != nil || pass == maxFragmentationPasses-1 {
 			break
 		}
@@ -1200,6 +1206,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 			}
 			if lettered {
 				s.lowerLetter(letterBox, letterAt, s.rubyGrowth(l, room, under))
+				s.e.inlineDropCap(letterBox, letterAt, bc, top+l.baseline)
 			}
 			s.tail, s.moved = 0, false
 			if end == ln && isLastPara(d, p) {

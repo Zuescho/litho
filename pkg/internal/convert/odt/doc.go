@@ -84,8 +84,9 @@
 // # What is not
 //
 // WMF, EMF and SVM pictures, the tables of drawing shapes, other custom
-// shape geometries, drop caps and comments are not drawn, each with a
-// warning where the document holds one. Line numbers are drawn left or
+// shape geometries and comments are not drawn, each with a warning where
+// the document holds one. A drop cap in vertical text keeps its
+// letters in line, with a warning. Line numbers are drawn left or
 // right of the body's lines; the lines of text frames are not counted, nor
 // a separator printed between numbers. Ruby
 // annotations are drawn above or below their base, centred or from its
