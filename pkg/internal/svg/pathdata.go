@@ -14,6 +14,38 @@ import (
 // On an error it returns the path up to the last complete command, as SVG
 // 1.1, F.2 asks, and ok false. It stops at [maxPathSegments] operators.
 func parsePath(d string) (ops []typeset.PathOp, ok bool) {
+	return parsePathSegs(d, nil)
+}
+
+// segKind is what a segment of path data does: start a subpath, draw, or
+// close the subpath.
+type segKind uint8
+
+const (
+	segMove segKind = iota
+	segDraw
+	segClose
+)
+
+// pathSeg is one segment of path data, a command and its arguments: the
+// operators that draw it end at index end of the path's operators, and
+// begin where the segment before it ends. A drawing segment after a
+// closepath begins with the moveto that starts its subpath.
+type pathSeg struct {
+	end  int
+	kind segKind
+}
+
+// parsePathSegs parses path data as [parsePath] does and, when segs is not
+// nil, appends to it the segments the operators come from, which the
+// markers are placed by (SVG 2, 9.5.1 and 13.7.4): an arc drawn as several
+// cubics is one segment, and an arc whose ends coincide is omitted.
+func parsePathSegs(d string, segs *[]pathSeg) (ops []typeset.PathOp, ok bool) {
+	seg := func(k segKind) {
+		if segs != nil {
+			*segs = append(*segs, pathSeg{end: len(ops), kind: k})
+		}
+	}
 	sc := scanner{s: d}
 	var cur, start, ctrl typeset.Point
 	var prev byte // the previous command, uppercase, for S and T
@@ -62,6 +94,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, closed, prev = start, true, 'Z'
+			seg(segClose)
 			sc.skipSep()
 			// Z takes no arguments: a number right after it is an error
 			// unless a command intervenes.
@@ -79,6 +112,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, start, open, closed, prev = p, p, true, false, 'M'
+			seg(segMove)
 			// Coordinate pairs after a moveto are implicit linetos
 			// (SVG 1.1, 8.3.2).
 			if rel {
@@ -96,6 +130,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, prev = p, 'L'
+			seg(segDraw)
 		case 'H', 'V':
 			v, good := sc.number()
 			if !good || !ensure() {
@@ -111,6 +146,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, prev = p, upper
+			seg(segDraw)
 		case 'C', 'S':
 			var c1 typeset.Point
 			if upper == 'C' {
@@ -143,6 +179,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, ctrl, prev = end, c2, upper
+			seg(segDraw)
 		case 'Q', 'T':
 			var q typeset.Point
 			if upper == 'Q' {
@@ -167,6 +204,7 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			cur, ctrl, prev = end, q, upper
+			seg(segDraw)
 		case 'A':
 			rx, good := sc.number()
 			sc.skipSep()
@@ -183,12 +221,16 @@ func parsePath(d string) (ops []typeset.PathOp, ok bool) {
 				return ops, false
 			}
 			end := typeset.Point{X: p.X + base.X, Y: p.Y + base.Y}
-			for _, op := range arcToCubics(cur, rx, ry, rot, large, sweep, end) {
+			arc := arcToCubics(cur, rx, ry, rot, large, sweep, end)
+			for _, op := range arc {
 				if !add(op) {
 					return ops, false
 				}
 			}
 			cur, prev = end, 'A'
+			if len(arc) > 0 {
+				seg(segDraw)
+			}
 		default:
 			return ops, false
 		}

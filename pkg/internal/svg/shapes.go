@@ -172,12 +172,13 @@ func roundRect(x, y, w, h, rx, ry float64) []typeset.PathOp {
 }
 
 // shape draws a basic shape or a path, styled st: its fill, then its
-// stroke (SVG 1.1, 11.1), or the stroke first under a paint-order that
-// asks for it (SVG 2, 13.8). Opacity on a shape that paints only one of the
-// two folds into its colour, which is exact; with both it opens a group.
+// stroke (SVG 1.1, 11.1), then its markers (SVG 2, 13.7), or in the order
+// a paint-order asks for (SVG 2, 13.8). Opacity on a shape that paints
+// only one of the two and no marker folds into its colour, which is
+// exact; otherwise it opens a group, which the markers are drawn in too.
 // A gradient stroke fills the stroke's outline with the gradient, as the
 // typeset model strokes in one colour.
-func (r *renderer) shape(n *html.Node, st *style, s sink) {
+func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 	if !st.visible {
 		return
 	}
@@ -191,10 +192,12 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 		fill = r.fillOf(st, box)
 	}
 	stroke, strokeSh := r.strokeOf(st, box)
-	if fill == nil && stroke == nil {
+	marked := n.Data != "rect" && n.Data != "circle" && n.Data != "ellipse" &&
+		(st.markerStart != "" || st.markerMid != "" || st.markerEnd != "")
+	if fill == nil && stroke == nil && !marked {
 		return
 	}
-	if fill != nil && stroke != nil || st.clipPath != "" || st.grouped() {
+	if fill != nil && stroke != nil || marked || st.clipPath != "" || st.grouped() {
 		inner, done := r.open(s, n, st, &box)
 		defer done()
 		s = inner
@@ -204,6 +207,11 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 	if s.alpha <= 0 {
 		return
 	}
+	markers := func() {
+		if marked {
+			r.markers(n, st, s, ops, depth)
+		}
+	}
 	fill = withAlpha(fill, s.alpha)
 	var outline *typeset.Fill
 	if strokeSh != nil {
@@ -212,11 +220,13 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 		stroke = strokeAlpha(stroke, s.alpha)
 	}
 	if fill == nil && stroke == nil {
+		markers()
 		return
 	}
+	ps := s
 	if st.nonScalingStroke && stroke != nil {
 		var ok bool
-		if ops, fill, outline, s, ok = r.inHostSpace(ops, fill, outline, s); !ok {
+		if ops, fill, outline, ps, ok = r.inHostSpace(ops, fill, outline, s); !ok {
 			return
 		}
 	}
@@ -232,35 +242,47 @@ func (r *renderer) shape(n *html.Node, st *style, s sink) {
 	}
 	paintFill := func() {
 		if fill != nil && len(ops) > 0 {
-			r.emit(s, &typeset.Path{Ops: ops, Fill: fill})
+			r.emit(ps, &typeset.Path{Ops: ops, Fill: fill})
 		}
 	}
 	paintStroke := func() {
 		switch {
 		case strokeSh != nil:
 			if o := strokeOutline(ops, stroke); outline != nil && len(o) > 0 {
-				r.emit(s, &typeset.Path{Ops: o, Fill: outline})
+				r.emit(ps, &typeset.Path{Ops: o, Fill: outline})
 			}
 		case stroke != nil && len(ops) > 0:
-			r.emit(s, &typeset.Path{Ops: ops, Stroke: stroke})
+			r.emit(ps, &typeset.Path{Ops: ops, Stroke: stroke})
 		}
 		if len(caps) > 0 && (strokeSh == nil || outline != nil) {
-			r.emit(s, &typeset.Path{Ops: caps, Fill: capFill()})
+			r.emit(ps, &typeset.Path{Ops: caps, Fill: capFill()})
 		}
+	}
+	if st.markersAt == 0 {
+		markers()
 	}
 	switch {
 	case st.strokeFirst:
 		paintStroke()
+		if st.markersAt == 1 {
+			markers()
+		}
 		paintFill()
-	case strokeSh == nil && len(ops) > 0:
+	case strokeSh == nil && len(ops) > 0 && st.markersAt != 1:
 		// One path fills, then strokes (ISO 32000-1, 8.5.3.1).
-		r.emit(s, &typeset.Path{Ops: ops, Fill: fill, Stroke: stroke})
+		r.emit(ps, &typeset.Path{Ops: ops, Fill: fill, Stroke: stroke})
 		if len(caps) > 0 {
-			r.emit(s, &typeset.Path{Ops: caps, Fill: capFill()})
+			r.emit(ps, &typeset.Path{Ops: caps, Fill: capFill()})
 		}
 	default:
 		paintFill()
+		if st.markersAt == 1 {
+			markers()
+		}
 		paintStroke()
+	}
+	if st.markersAt == 2 {
+		markers()
 	}
 }
 

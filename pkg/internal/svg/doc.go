@@ -24,6 +24,14 @@
 //     Chromium has them), shape-rendering read as the hint it is and
 //     drawing nothing of its own (SVG 2, 13.10.1),
 //     opacity on groups, composited as one group, visibility and display.
+//   - Markers: marker-start, marker-mid, marker-end and the marker
+//     shorthand on paths, lines, polylines and polygons, at the vertices
+//     and in the directions SVG 2, 13.7.4 and 9.5.2 give, with
+//     markerUnits, markerWidth, markerHeight, refX and refY with their
+//     keywords, viewBox, preserveAspectRatio, orient auto,
+//     auto-start-reverse or an angle, and the clip of overflow; the
+//     content is styled from the marker's own ancestors and painted
+//     where paint-order puts the markers (SVG 2, 13.7 and 13.8).
 //   - Gradients: linearGradient and radialGradient with gradientUnits,
 //     gradientTransform, fx and fy, the href chain and stops (13.2), on
 //     fills and strokes; a gradient stroke fills the stroke's outline.
@@ -65,8 +73,7 @@
 //
 // # Not supported
 //
-// Patterns and markers are not drawn, with a warning: a pattern paints
-// its fallback. A filter holding feTurbulence, feConvolveMatrix,
+// Patterns are not drawn, with a warning: a pattern paints its fallback. A filter holding feTurbulence, feConvolveMatrix,
 // feDisplacementMap, feDiffuseLighting, feSpecularLighting or feImage,
 // and a filter of CSS filter functions, are not drawn either, with a
 // warning: the content is drawn unfiltered. BackgroundImage,

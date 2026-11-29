@@ -11,22 +11,22 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// markedSVG is an SVG picture whose path has a marker, which litho leaves
-// out with a warning.
-const markedSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><marker id="k"/><path d="M0 0L40 20" stroke="black" marker-end="url(#k)"/></svg>`
+// videoSVG is an SVG picture that holds a video element, which litho
+// leaves out with a warning.
+const videoSVG = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><video/><path d="M0 0L40 20" stroke="black"/></svg>`
 
-// markerWarning is the svg renderer's message for markedSVG.
-const markerWarning = "markers are not drawn"
+// videoWarning is the svg renderer's message for videoSVG.
+const videoWarning = "video is not drawn"
 
 // TestConvert_SVGPictureWarningsReachTheReport converts, for each family of
-// formats, a document holding markedSVG as a picture, and checks that the
+// formats, a document holding videoSVG as a picture, and checks that the
 // renderer's warning reaches the report once, named after the picture,
 // with its code and effect.
 func TestConvert_SVGPictureWarningsReachTheReport(t *testing.T) {
 	t.Parallel()
 
 	fonts := WithConvertFontDirs(convertFontDir(t))
-	embedded := base64.StdEncoding.EncodeToString([]byte(markedSVG))
+	embedded := base64.StdEncoding.EncodeToString([]byte(videoSVG))
 	image := `<draw:image><office:binary-data>` + embedded + `</office:binary-data></draw:image>`
 	frame := `<draw:frame svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1cm">` + image + `</draw:frame>`
 	for _, tc := range []struct {
@@ -34,10 +34,10 @@ func TestConvert_SVGPictureWarningsReachTheReport(t *testing.T) {
 		conv         func() *Conversion
 	}{
 		{"HTML image", "in the SVG image a.svg: ", func() *Conversion {
-			return FromHTML(strings.NewReader(`<img src="a.svg" alt=""><img src="a.svg" alt="">`), fonts, WithResources(fstest.MapFS{"a.svg": {Data: []byte(markedSVG)}}))
+			return FromHTML(strings.NewReader(`<img src="a.svg" alt=""><img src="a.svg" alt="">`), fonts, WithResources(fstest.MapFS{"a.svg": {Data: []byte(videoSVG)}}))
 		}},
 		{"HTML inline", "in an inline SVG: ", func() *Conversion {
-			return FromHTML(strings.NewReader(`<p>`+markedSVG+markedSVG), fonts)
+			return FromHTML(strings.NewReader(`<p>`+videoSVG+videoSVG), fonts)
 		}},
 		{"word processing, DOCX", "in the SVG picture word/media/a.svg: ", func() *Conversion {
 			return FromDOCX(bytes.NewReader(svgPictureDOCX(t)), fonts)
@@ -62,7 +62,7 @@ func TestConvert_SVGPictureWarningsReachTheReport(t *testing.T) {
 		}
 		n := 0
 		for _, w := range rep.Warnings {
-			if w.Message != tc.want+markerWarning {
+			if w.Message != tc.want+videoWarning {
 				continue
 			}
 			n++
@@ -71,12 +71,12 @@ func TestConvert_SVGPictureWarningsReachTheReport(t *testing.T) {
 			}
 		}
 		if n != 1 {
-			t.Errorf("%s: %d warnings %q, want 1, in %+v", tc.family, n, tc.want+markerWarning, rep.Warnings)
+			t.Errorf("%s: %d warnings %q, want 1, in %+v", tc.family, n, tc.want+videoWarning, rep.Warnings)
 		}
 	}
 }
 
-// svgPictureDOCX returns a DOCX of one paragraph holding markedSVG as an
+// svgPictureDOCX returns a DOCX of one paragraph holding videoSVG as an
 // inline picture, the part word/media/a.svg.
 func svgPictureDOCX(t *testing.T) []byte {
 	t.Helper()
@@ -93,6 +93,6 @@ func svgPictureDOCX(t *testing.T) []byte {
 			`<pic:nvPicPr><pic:cNvPr id="1" name="a.svg"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rIda"/></pic:blipFill>` +
 			`<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1270000" cy="635000"/></a:xfrm></pic:spPr></pic:pic></a:graphicData></a:graphic>` +
 			`</wp:inline></w:drawing></w:r></w:p></w:body></w:document>`,
-		"word/media/a.svg": markedSVG,
+		"word/media/a.svg": videoSVG,
 	})
 }

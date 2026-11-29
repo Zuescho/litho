@@ -57,12 +57,12 @@ func TestCollector_DeduplicatesAcrossDrawings(t *testing.T) {
 func TestCollect_ThroughTheContext(t *testing.T) {
 	t.Parallel()
 
-	d := parse(t, `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><marker id="k"/><path d="M0 0L5 5" marker-end="url(#k)" stroke="black"/></svg>`)
+	d := parse(t, `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><video/><path d="M0 0L5 5" stroke="black"/></svg>`)
 	Collect(context.Background(), d, "lost: ")
 	ctx, c := WithCollector(context.Background())
 	Collect(ctx, d, PictureLabel("media/a.svg"))
 	got := c.Take()
-	if len(got) != 1 || got[0].Message != "in the SVG picture media/a.svg: markers are not drawn" {
+	if len(got) != 1 || got[0].Message != "in the SVG picture media/a.svg: video is not drawn" {
 		t.Fatalf("got %+v", got)
 	}
 	var none *Collector

@@ -80,6 +80,10 @@ type renderer struct {
 	// a group drawn under a blend mode.
 	masking map[*html.Node]bool
 	blends  bool
+	// marking holds the marker elements whose content is being drawn,
+	// markerCount the marker instances drawn.
+	marking     map[*html.Node]bool
+	markerCount int
 	// filterPixels counts the pixels of the filtered elements drawn.
 	filterPixels effect.Page
 	// host maps the root's user space to the host coordinate space, the
@@ -197,7 +201,7 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 	if !st.displayed {
 		return
 	}
-	r.unsupportedProps(n, st)
+	r.unsupportedProps(st)
 	local := identity
 	if t, ok := attrOK(n, "transform"); ok {
 		if m, good := parseTransform(t); good {
@@ -224,7 +228,7 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 		r.children(n, st, inner, depth)
 		done()
 	case shapes[name]:
-		r.shape(n, st, s)
+		r.shape(n, st, s, depth)
 	case name == "text":
 		r.text(n, st, s)
 	case name == "image":
@@ -233,9 +237,9 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 }
 
 // unsupportedProps warns of the properties of st the renderer does not
-// draw: masks that name no mask element, plus-lighter, filters and
-// markers (SVG 1.1, 11.6, 14.4 and 15).
-func (r *renderer) unsupportedProps(n *html.Node, st *style) {
+// draw: masks that name no mask element, plus-lighter and filters that
+// name no filter element (SVG 1.1, 14.4 and 15).
+func (r *renderer) unsupportedProps(st *style) {
 	if st.maskBad {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a mask that is not a reference to a mask element of the drawing is not drawn; the content is drawn unmasked")
 	}
@@ -245,9 +249,6 @@ func (r *renderer) unsupportedProps(n *html.Node, st *style) {
 	}
 	if st.filterBad {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, "a filter that is not a reference to a filter element is not drawn; the content is drawn unfiltered")
-	}
-	if st.marker && (n.Data == "path" || n.Data == "line" || n.Data == "polyline" || n.Data == "polygon") {
-		r.d.warn(warn.ContentUnsupported, warn.Omitted, "markers are not drawn")
 	}
 }
 

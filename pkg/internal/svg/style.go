@@ -103,12 +103,15 @@ type style struct {
 	floodColor  paint
 	floodAlpha  float64
 	sRGBFilters bool
-	// marker records the property the renderer does not draw, for a
-	// warning.
-	marker bool
+	// markerStart, markerMid and markerEnd are the ids of the marker
+	// elements drawn at the vertices of a path, a line, a polyline or a
+	// polygon, "" for none; all three are inherited (SVG 2, 13.7.3).
+	markerStart, markerMid, markerEnd string
 	// strokeFirst records a paint-order that paints the stroke before the
-	// fill (SVG 2, 13.8), inherited.
+	// fill, markersAt the place, 0 to 2, of the markers in the order
+	// (SVG 2, 13.8); both inherited.
 	strokeFirst bool
+	markersAt   int8
 	// nonScalingStroke records vector-effect: non-scaling-stroke (SVG 2,
 	// 13.6), not inherited.
 	nonScalingStroke bool
@@ -132,6 +135,7 @@ func initialStyle(ctx Context) *style {
 		stopAlpha:     1,
 		floodColor:    paint{kind: paintColor, color: typeset.Black},
 		floodAlpha:    1,
+		markersAt:     2,
 		families:      ctx.Families,
 		lang:          ctx.Lang,
 		fontSize:      16,
@@ -398,9 +402,9 @@ func (st *style) apply(d declaration, parent *style) bool {
 		}
 		return true
 	case "paint-order":
-		first, ok := parsePaintOrder(v)
+		first, at, ok := parsePaintOrder(v)
 		if ok {
-			st.strokeFirst = first
+			st.strokeFirst, st.markersAt = first, at
 		}
 		return ok
 	case "shape-rendering":
@@ -431,8 +435,25 @@ func (st *style) apply(d declaration, parent *style) bool {
 		}
 		return true
 	case "marker", "marker-start", "marker-mid", "marker-end":
-		if !strings.EqualFold(v, "none") {
-			st.marker = true
+		// none or a reference to a marker element (SVG 2, 13.7.3); the
+		// shorthand sets the three longhands. A reference into another
+		// document draws nothing.
+		id := ""
+		if t := strings.TrimSpace(v); !strings.EqualFold(t, "none") {
+			if len(t) < 4 || !strings.EqualFold(t[:4], "url(") {
+				return false
+			}
+			id, _ = parseURLRef(t)
+		}
+		switch d.prop {
+		case "marker-start":
+			st.markerStart = id
+		case "marker-mid":
+			st.markerMid = id
+		case "marker-end":
+			st.markerEnd = id
+		default:
+			st.markerStart, st.markerMid, st.markerEnd = id, id, id
 		}
 		return true
 	case "overflow":
@@ -553,7 +574,15 @@ func (st *style) copyFrom(prop string, parent *style) {
 	case "overflow":
 		st.overflowOK = parent.overflowOK
 	case "paint-order":
-		st.strokeFirst = parent.strokeFirst
+		st.strokeFirst, st.markersAt = parent.strokeFirst, parent.markersAt
+	case "marker":
+		st.markerStart, st.markerMid, st.markerEnd = parent.markerStart, parent.markerMid, parent.markerEnd
+	case "marker-start":
+		st.markerStart = parent.markerStart
+	case "marker-mid":
+		st.markerMid = parent.markerMid
+	case "marker-end":
+		st.markerEnd = parent.markerEnd
 	case "vector-effect":
 		st.nonScalingStroke = parent.nonScalingStroke
 	}
@@ -589,8 +618,8 @@ var blendModes = map[string]typeset.BlendMode{
 // parsePaintOrder parses paint-order (SVG 2, 13.8): normal, or fill,
 // stroke and markers each at most once, the operations it leaves out
 // painted after the others in their normal order. It reports whether the
-// stroke is painted before the fill; markers are not drawn, so where they
-// fall changes nothing.
+// stroke is painted before the fill, and the place of the markers in the
+// whole order, 0 for first to 2 for last.
 //
 // # Corpus evidence
 //
@@ -599,23 +628,28 @@ var blendModes = map[string]typeset.BlendMode{
 //     yellow fill: paint-order stroke, "markers stroke fill" and an
 //     inherited stroke paint the stroke under the fill, "fill markers"
 //     over it; a gradient stroke too.
-func parsePaintOrder(v string) (strokeFirst, ok bool) {
+func parsePaintOrder(v string) (strokeFirst bool, markersAt int8, ok bool) {
 	f := strings.Fields(strings.ToLower(v))
 	if len(f) == 1 && f[0] == "normal" {
-		return false, true
+		return false, 2, true
 	}
 	if len(f) == 0 || len(f) > 3 {
-		return false, false
+		return false, 0, false
 	}
 	seen := map[string]bool{}
 	for _, k := range f {
 		if k != "fill" && k != "stroke" && k != "markers" || seen[k] {
-			return false, false
+			return false, 0, false
 		}
 		seen[k] = true
 	}
+	for _, k := range []string{"fill", "stroke", "markers"} {
+		if !seen[k] {
+			f = append(f, k)
+		}
+	}
 	fill, stroke := slices.Index(f, "fill"), slices.Index(f, "stroke")
-	return stroke >= 0 && (fill < 0 || stroke < fill), true
+	return stroke < fill, int8(slices.Index(f, "markers")), true //nolint:gosec // an index of a list of three
 }
 
 // typesetColor converts a CSS colour.
