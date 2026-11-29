@@ -531,3 +531,50 @@ func TestText_ImpressClosingBreak(t *testing.T) {
 		})
 	}
 }
+
+// TestText_EastAsianVerticalUpright checks that the runs of a body of
+// East Asian vertical text (ECMA-376 Part 1, 20.1.10.83 eaVert; ODF 1.3,
+// Part 3, 20.404 tb-rl) set the characters Unicode stands upright (§, ×)
+// upright in the turned lines, the Latin ones sideways, and that a body
+// whose text turns whole (vert) sets every character sideways.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: text-vertical prints in PowerPoint "日本語の縦書き"
+//     upright and "Latin text" and "123" sideways in its eaVert and
+//     mongolianVert boxes, and every character sideways in its vert box.
+//   - litho/odp: cjk-slides prints, through gotenberg/gotenberg:9.10.3,
+//     the Japanese of its tb-rl text box upright.
+func TestText_EastAsianVerticalUpright(t *testing.T) {
+	upright := func(mode css.WritingMode) map[string]bool {
+		sh := box(100, 100, 200, 200, para("A§B×", arial(20)))
+		sh.Text.Vertical = mode
+		got := map[string]bool{}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					for _, g := range v.Glyphs {
+						got[g.Text] = v.Upright
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0].Content)
+		return got
+	}
+	ea := upright(css.VerticalRL)
+	for s, want := range map[string]bool{"A": false, "§": true, "B": false, "×": true} {
+		if ea[s] != want {
+			t.Errorf("eaVert: %q upright %v, want %v", s, ea[s], want)
+		}
+	}
+	for s, up := range upright(css.SidewaysRL) {
+		if up {
+			t.Errorf("vert: %q upright, want every character sideways", s)
+		}
+	}
+}

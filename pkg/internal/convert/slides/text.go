@@ -1658,6 +1658,14 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		*budget -= utf8.RuneCountInString(s)
 		is := b.inline(st, &r.Style, f.font)
+		if body.Vertical == css.VerticalRL || body.Vertical == css.VerticalLR {
+			// The runs of East Asian vertical text set their East Asian
+			// characters upright in the lines the body turns (ECMA-376
+			// Part 1, 20.1.10.83 eaVert; ODF 1.3, Part 3, 20.404 tb-rl;
+			// [css.TextOrientation]); the paragraph's block stays
+			// horizontal, the lines being turned with the body.
+			is.WritingMode = body.Vertical
+		}
 		if k < len(boxes) && boxes[k] != nil {
 			fb := boxes[k]
 			node.Children = append(node.Children, formulaNode(r, is, fb))
