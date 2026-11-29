@@ -532,3 +532,32 @@ func TestConvert_ChartObjectDrawn(t *testing.T) {
 		t.Errorf("warnings %+v", out.Warnings)
 	}
 }
+
+// TestConvert_NoWordBrokenBesideAFrame moves a word too wide for the
+// room two frames of parallel wrap leave beside them below the frames,
+// whole, where the layout would break it in that room: Writer breaks no
+// word beside a frame. LibreOffice prints the same paragraphs, four lines
+// of "Title" at 18 points beside 1 cm gaps, below the frames (probe
+// through the pinned image).
+func TestConvert_NoWordBrokenBesideAFrame(t *testing.T) {
+	auto := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties style:wrap="parallel" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" fo:margin-left="0cm" fo:margin-right="0cm" fo:margin-top="0cm" fo:margin-bottom="0cm"/></style:style>` +
+		`<style:style style:name="B" style:family="paragraph"><style:text-properties fo:font-size="18pt"/></style:style>`
+	frame := func(name, x string) string {
+		return `<draw:frame draw:style-name="fr" draw:name="` + name + `" text:anchor-type="paragraph" svg:x="` + x + `" svg:y="0cm" svg:width="7cm" svg:height="3cm"><draw:text-box><text:p>frame</text:p></draw:text-box></draw:frame>`
+	}
+	body := `<text:p>` + frame("F", "1cm") + frame("G", "9cm") + `</text:p>` + strings.Repeat(`<text:p text:style-name="B">Title</text:p>`, 4)
+	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	n := 0
+	for _, r := range runs(res.Pages[0]) {
+		if r.size != 18 {
+			continue
+		}
+		if r.text != "Title" || r.y < 2/2.54*72+3/2.54*72 {
+			t.Errorf("run %q at y %.2f, want a whole word below the frames", r.text, r.y)
+		}
+		n++
+	}
+	if n != 4 {
+		t.Errorf("%d runs at 18 points, want 4", n)
+	}
+}

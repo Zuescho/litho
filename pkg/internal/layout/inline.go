@@ -1472,6 +1472,14 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 			if fits && s.pushedOn(s.pushed) && bc.officeOver(top, h) && s.startCut(left, right) {
 				fits = false
 			}
+			if fits && s.root.st.WriterLines && end < p.p.Len() && !p.allowed(end) && bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
+				// Writer breaks no word beside a frame: the word goes to
+				// the next piece of the line, or below the frame
+				// (libreoffice/odt layout/ToC-in-linked-frame-on-first-page-style.fodt:
+				// 18-point headings beside two frames that leave 1 cm
+				// gaps print below them).
+				fits = false
+			}
 			if fits || !bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
 				break
 			}
