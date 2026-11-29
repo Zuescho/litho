@@ -197,7 +197,7 @@ func (p *pages) lineNumberNodes(index int) []*layout.Node {
 		if m.right {
 			ns.TextAlign = css.AlignLeft
 		}
-		ns.Top = css.Pts(m.baseline - asc*rs.FontSize)
+		ns.Top = css.Pts(m.baseline - float64(asc*rs.FontSize))
 		out = append(out, &layout.Node{Kind: layout.Element, Style: d.share(&ns), Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: m.text}}})
 	}
 	return out

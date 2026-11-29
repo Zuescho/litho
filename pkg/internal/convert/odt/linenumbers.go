@@ -183,7 +183,7 @@ func (f *pageFlow) lineNumberNodes(index int) []*layout.Node {
 		st.WhiteSpace = css.Nowrap
 		st.LineHeight = css.Pts((asc + desc) * st.FontSize)
 		st.Left = css.Pts(m.left)
-		st.Top = css.Pts(m.baseline - asc*st.FontSize)
+		st.Top = css.Pts(m.baseline - float64(asc*st.FontSize))
 		out = append(out, &layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{b.run(m.text, t)}})
 	}
 	return out
