@@ -84,6 +84,29 @@ type section struct {
 	// paragraphs instead (vAlign both).
 	align  float64
 	spread bool
+	// mode is the writing mode of the section's text (17.6.20
+	// textDirection, [sectionWritingMode]).
+	mode css.WritingMode
+}
+
+// sectionWritingMode returns the writing mode a section's text direction
+// v (17.6.20 textDirection, 17.18.93 ST_TextDirection) lays its text out
+// in: tbRl and tbRlV, and their Strict names rl and rlV, set lines top to
+// bottom stacking right to left, East Asian characters upright and the
+// others sideways; every other value sets them horizontally.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-vertical-text prints in Word its tbRl section in
+//     columns from the page's right, Japanese upright and Latin sideways.
+//   - litho/docx: tables-text-direction-valign prints in Word the
+//     Chinese of its tbRlV cell upright.
+func sectionWritingMode(v string) css.WritingMode {
+	switch v {
+	case "tbRl", "tbRlV", "rl", "rlV":
+		return css.VerticalRL
+	}
+	return css.HorizontalTB
 }
 
 // readPage reads the page size and margins of the sectPr e (17.6.13
@@ -229,6 +252,9 @@ func (d *document) parseSection(e *ooxml.Element, prev *section) *section {
 	}
 	if b := e.Child(w, "bidi"); b != nil {
 		s.rtl = ooxml.Toggle(b)
+	}
+	if t := e.Child(w, "textDirection"); t != nil {
+		s.mode = sectionWritingMode(attrOr(t, "val"))
 	}
 	if p := e.Child(w, "pgNumType"); p != nil {
 		if v, ok := ooxml.Int(attrOr(p, "start")); ok {

@@ -14,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // Convert reads the DOCX package src holds and lays it out as a paged
@@ -105,6 +106,17 @@ func (d *document) convert() (*typeset.Document, error) {
 		// A document whose styles state no language takes the one most
 		// of its runs state (layout.StatedLang).
 		d.stated = layout.StatedLang(tree)
+	}
+	// The document is laid out in its first section's writing mode
+	// (17.6.20 textDirection), on pages turned a quarter turn when it is
+	// vertical, and the content of a turned table cell or text box in the
+	// cell's or the box's.
+	layout.SetWritingMode(d.ctx, tree, secs[0].mode)
+	for _, s := range secs[1:] {
+		if s.mode != secs[0].mode {
+			d.warn(warn.PageSetupUnsupported, warn.Approximated, "a section of another text direction than the first one's is laid out in the first one's")
+			break
+		}
 	}
 	// The tree is finished: its paragraphs and runs styled alike share
 	// one style.

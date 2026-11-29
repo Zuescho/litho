@@ -753,3 +753,61 @@ func TestSections_NextColumn(t *testing.T) {
 		}
 	}
 }
+
+// TestSections_VerticalTextDirection checks that a document whose first
+// section's text direction is tbRl (17.6.20 textDirection) is laid out in
+// vertical lines on its pages: the paragraph a column read top to bottom
+// from the page's right, the characters Unicode stands upright (§, ×)
+// upright and the Latin ones sideways; a later section of another
+// direction is laid out in the first one's, with a warning.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-vertical-text prints in Word its tbRl section in
+//     columns from the right of its landscape page, Japanese upright and
+//     Latin sideways, and its lrTb section after it horizontally.
+func TestSections_VerticalTextDirection(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:t>§A×</w:t></w:r></w:p><w:p><w:pPr><w:sectPr><w:textDirection w:val="tbRl"/></w:sectPr></w:pPr></w:p>` +
+		`<w:p><w:r><w:t>flat</w:t></w:r></w:p><w:sectPr><w:textDirection w:val="lrTb"/></w:sectPr>`
+	doc := convertBytes(t, docx(t, body, nil), office.Options{})
+	type glyph struct {
+		x, y    float64
+		upright bool
+	}
+	at := map[string]glyph{}
+	var walk func(frags []typeset.Fragment, m typeset.Matrix)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				for _, g := range v.Glyphs {
+					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
+					at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+				}
+			case *typeset.Group:
+				tm := v.Transform
+				walk(v.Content, typeset.Matrix{
+					A: m.A*tm.A + m.C*tm.B, B: m.B*tm.A + m.D*tm.B,
+					C: m.A*tm.C + m.C*tm.D, D: m.B*tm.C + m.D*tm.D,
+					E: m.A*tm.E + m.C*tm.F + m.E, F: m.B*tm.E + m.D*tm.F + m.F,
+				})
+			}
+		}
+	}
+	walk(doc.Pages[0].Content, typeset.Identity)
+	s, a, x := at["§"], at["A"], at["×"]
+	if !s.upright || a.upright || !x.upright {
+		t.Errorf("upright §, A, ×: %v %v %v, want true false true", s.upright, a.upright, x.upright)
+	}
+	if s.x < doc.Pages[0].Width/2 || !(s.y < a.y && a.y < x.y) {
+		t.Errorf("§ at (%.1f, %.1f), A at (%.1f, %.1f), × at (%.1f, %.1f): want one column on the right, top to bottom", s.x, s.y, a.x, a.y, x.x, x.y)
+	}
+	warned := false
+	for _, w := range doc.Warnings {
+		warned = warned || strings.Contains(w.Message, "text direction")
+	}
+	if !warned {
+		t.Errorf("warnings %v, want the horizontal section reported", doc.Warnings)
+	}
+}
