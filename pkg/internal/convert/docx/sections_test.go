@@ -157,15 +157,15 @@ func TestHeadersFooters_Fields(t *testing.T) {
 	if len(doc.Pages) != 4 {
 		t.Fatalf("%d pages: %q", len(doc.Pages), docText(doc))
 	}
-	// PAGE, NUMPAGES and SECTIONPAGES take the section's format,
-	// SECTIONPAGES counting the section's pages, the title page of the
+	// PAGE and NUMPAGES take the section's format, SECTIONPAGES counts
+	// the section's pages in Arabic numerals, the title page of the
 	// second section takes its first header and no footer: no section
 	// defines a first one.
 	want := [][]string{
 		{"Head", "body", "P1of4s2I"},
 		{"Head", "more", "P2of4s2II"},
 		{"First", "body"},
-		{"Head", "more", "PiiofivsiiII"},
+		{"Head", "more", "Piiofivs2II"},
 	}
 	if got := pageText(doc.Pages[2]); strings.Contains(got, "of") {
 		t.Errorf("title page %q shows the default footer", got)

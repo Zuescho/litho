@@ -169,8 +169,15 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 // and of the page fields in a header or footer, false for any other field
 // or outside one (17.16.5.43 PAGE, 17.16.5.38 NUMPAGES and 17.16.5.53
 // SECTIONPAGES, with their \* format switches, and 17.16.5.59 STYLEREF).
-// The page fields take the page number format of the section unless a
-// switch says otherwise. A locked field keeps its cached result.
+// PAGE and NUMPAGES take the page number format of the section,
+// SECTIONPAGES Arabic numerals, unless a switch says otherwise. A locked
+// field keeps its cached result.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints "p i of 2" and "p ii of 2" for PAGE and
+//     SECTIONPAGES in the footer of a lowerRoman section of two pages,
+//     "p 3 of 3" to "p 5 of 3" in the decimal section after it.
 func (d *document) computeField(s *story, instr string, locked bool) (string, bool) {
 	if locked {
 		return "", false
@@ -186,7 +193,7 @@ func (d *document) computeField(s *story, instr string, locked bool) (string, bo
 		return "", false
 	}
 	v := s.fields
-	n := v.page
+	n, format := v.page, v.format
 	switch strings.ToUpper(words[0]) {
 	case "STYLEREF":
 		ref, ok := parseStyleRef(instr)
@@ -199,11 +206,13 @@ func (d *document) computeField(s *story, instr string, locked bool) (string, bo
 	case "NUMPAGES":
 		n = v.pages
 	case "SECTIONPAGES":
-		n = v.sectionPages
+		// Word writes a section's page count in Arabic numerals whatever
+		// the section's page number format.
+		n, format = v.sectionPages, "decimal"
 	default:
 		return "", false
 	}
-	return fieldCase(fieldNumber(n, v.format, words), words), true
+	return fieldCase(fieldNumber(n, format, words), words), true
 }
 
 // fieldNumbers maps the numeric format switches of a field (ECMA-376
