@@ -1,7 +1,9 @@
 package chart
 
 import (
+	"cmp"
 	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -60,9 +62,11 @@ func sector(cx, cy, r0, r1, a0, a1 float64) []typeset.PathOp {
 
 // pieLabel is a data label of a sector, laid out before the pie is sized.
 type pieLabel struct {
-	b      *block
-	lb     Labels
-	mid    float64
+	b   *block
+	lb  Labels
+	mid float64
+	// half is half the sector's sweep, in radians.
+	half   float64
 	r0, r1 float64
 	cx, cy float64
 	// tilt squeezes the label's offset from the centre vertically on a
@@ -233,7 +237,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			if b == nil {
 				continue
 			}
-			l := pieLabel{b: b, lb: lb, mid: mid, r0: r0, r1: r1, cx: pcx, cy: pcy}
+			l := pieLabel{b: b, lb: lb, mid: mid, half: math.Abs(sweep) / 2, r0: r0, r1: r1, cx: pcx, cy: pcy}
 			if t != nil {
 				l.tilt = t.tilt
 			}
@@ -241,8 +245,88 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		}
 	}
 	rd.out = append(rd.out, tops...)
+	var out []pieLabel
 	for _, l := range labels {
+		if rd.powerPointOutside(l) {
+			out = append(out, l)
+			continue
+		}
 		rd.placePieLabel(l)
+	}
+	rd.powerPointOutsideLabels(out)
+}
+
+// powerPointOutside reports a best-fit label of a flat pie in a
+// presentation (powerPointBestFit) that PowerPoint sets outside its
+// sector: one whose box, centred where an inside label goes, leaves the
+// sector.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: chart2/tdf122765.pptx's best-fit labels of
+//     sectors of 1 to 3 per cent print outside the pie, those of 13 to 58
+//     per cent inside.
+func (rd *renderer) powerPointOutside(l pieLabel) bool {
+	if !rd.powerPointBestFit(l.lb) || l.r0 > 0 || l.tilt > 0 || l.half >= math.Pi/2 {
+		return false
+	}
+	w, h := l.b.rotated()
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	rm := l.r1 * 0.6
+	x, y := float64(rm*c), float64(rm*s)
+	for _, d := range [][2]float64{{-1, -1}, {-1, 1}, {1, -1}, {1, 1}} {
+		px, py := x+float64(d[0]*w/2), y+float64(d[1]*h/2)
+		if detmath.Hypot(px, py) > l.r1 {
+			return true
+		}
+		// The corner's angle from the sector's middle.
+		a := math.Abs(math.Remainder(detmath.Atan2(py, px)-l.mid, 2*math.Pi))
+		if a > l.half {
+			return true
+		}
+	}
+	return false
+}
+
+// powerPointOutsideLabels sets the labels ls of a pie outside its sectors
+// as PowerPoint sets best-fit labels that do not fit inside: each just
+// past its sector's edge on the side the sector's middle faces, the
+// labels of one side moved apart down the page where they overlap, a
+// leader line from the sector to each label its move takes away from it.
+func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
+	type placed struct {
+		l          pieLabel
+		lx, ly     float64
+		w, h       float64
+		px, py, ny float64
+	}
+	var sides [2][]placed
+	for _, l := range ls {
+		w, h := l.b.rotated()
+		c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+		d := l.r1 + labelSpacing
+		ex, ey := l.cx+float64(d*c), l.cy-float64(d*s)
+		p := placed{l: l, lx: ex + float64(c*w/2), ly: ey - float64(s*h/2), w: w, h: h, px: l.cx + float64(l.r1*c), py: l.cy - float64(l.r1*s)}
+		p.ny = p.ly
+		side := 0
+		if c < 0 {
+			side = 1
+		}
+		sides[side] = append(sides[side], p)
+	}
+	for _, ps := range sides {
+		slices.SortStableFunc(ps, func(a, b placed) int { return cmp.Compare(a.ly, b.ly) })
+		for i := 1; i < len(ps); i++ {
+			if top := ps[i-1].ly + float64((ps[i-1].h+ps[i].h)/2); ps[i].ly < top {
+				ps[i].ly = top
+			}
+		}
+		for _, p := range ps {
+			if p.l.lb.Leaders && p.ly != p.ny {
+				rd.officeLeader(p.px, p.py, p.lx, p.ly, p.w)
+			}
+			rd.labelFrame(p.l.b, p.l.lb, p.lx, p.ly)
+		}
 	}
 }
 

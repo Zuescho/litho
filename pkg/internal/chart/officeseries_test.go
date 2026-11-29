@@ -492,3 +492,48 @@ func TestLegend_OfficeBubbleKeysAsDisc(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_PowerPointBestFitOutside sets the best-fit labels of
+// PowerPoint's small sectors outside the pie, apart from one another,
+// and keeps a large sector's label inside.
+func TestRender_PowerPointBestFitOutside(t *testing.T) {
+	s := &Series{
+		Values:     Data{Values: nums(96, 2, 2), Cached: true},
+		Fill:       &Paint{Color: red},
+		Labels:     Labels{ShowCategory: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black}},
+		Categories: Data{Values: strs("Big", "Small", "Tiny"), Cached: true},
+	}
+	c := &Chart{Rules: OfficeRules, PowerPoint: true, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})
+	var pie typeset.Rect
+	for i, p := range paths(frags, red) {
+		if i == 0 {
+			pie = bounds(p)
+		} else {
+			pie = union(pie, bounds(p))
+		}
+	}
+	cx, cy, r := pie.X+pie.Width/2, pie.Y+pie.Height/2, pie.Width/2
+	at := map[string]typeset.Rect{}
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok {
+			n := ""
+			for _, g := range tx.Glyphs {
+				n += g.Text
+			}
+			at[n] = typeset.Rect{X: tx.Origin.X, Y: tx.Origin.Y}
+		}
+	})
+	dist := func(n string) float64 { return math.Hypot(at[n].X-cx, at[n].Y-cy) }
+	if d := dist("Big"); d > r {
+		t.Errorf("the large sector's label %.1f pt from the centre, want inside the %.1f pt pie", d, r)
+	}
+	for _, n := range []string{"Small", "Tiny"} {
+		if d := dist(n); d <= r {
+			t.Errorf("label %s %.1f pt from the centre, want outside the %.1f pt pie", n, d, r)
+		}
+	}
+	if math.Abs(at["Small"].Y-at["Tiny"].Y) < 10 {
+		t.Errorf("small labels at %.1f and %.1f, want them a line apart", at["Small"].Y, at["Tiny"].Y)
+	}
+}
