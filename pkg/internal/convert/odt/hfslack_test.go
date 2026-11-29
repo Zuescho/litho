@@ -85,3 +85,32 @@ func TestConvert_HeaderBorderAndPadding(t *testing.T) {
 		}
 	}
 }
+
+// headerBody returns the baseline of the body's first line under a
+// header of the properties props holding the paragraphs hdr.
+func headerBody(t *testing.T, props, hdr string) float64 {
+	t.Helper()
+	pl := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/>` +
+		`<style:header-style><style:header-footer-properties ` + props + `/></style:header-style></style:page-layout>`
+	styles := `<style:style style:name="S" style:family="paragraph"><style:text-properties fo:font-size="6pt"/></style:style>`
+	masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>` + hdr + `</style:header></style:master-page>`
+	res := convertDoc(t, doc{styles: styles, autoStyles: pl, masters: masters, body: `<text:p>Body</text:p>`}.pack(t), office.Options{})
+	for _, l := range lines(res.Pages[0]) {
+		if l.text == "Body" {
+			return l.y
+		}
+	}
+	t.Fatal("no body line")
+	return 0
+}
+
+// TestConvert_HeaderMinimumHeight gives a header that states no height
+// 0.5 cm with its spacing (see [hfMinHeight]): LibreOffice prints the
+// body's first line under a 6-point header line spaced 0.2 cm 82.05
+// points from the page's top, 0.5 cm under the top margin (probe through
+// the pinned image).
+func TestConvert_HeaderMinimumHeight(t *testing.T) {
+	if got := headerBody(t, `fo:margin-bottom="0.2cm"`, `<text:p text:style-name="S">small</text:p>`); !near(got, 82.05, 0.1) {
+		t.Errorf("body baseline %.2f, want 82.05", got)
+	}
+}

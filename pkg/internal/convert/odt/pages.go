@@ -663,8 +663,11 @@ func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) 
 	if col, ok := odf.ParseColor(props.Get("fo:background-color")); ok {
 		g.bg = cssColor(col)
 	}
-	minH, _ := odf.Length(props.Get("fo:min-height"))
+	minH, hasMin := odf.Length(props.Get("fo:min-height"))
 	fixed, hasFixed := odf.Length(props.Get("svg:height"))
+	if !hasMin && !hasFixed {
+		minH = hfMinHeight
+	}
 	// Writer's minimum and fixed heights include the spacing: the
 	// header's box is at least that tall with its spacing.
 	_, down := g.edges()
@@ -675,6 +678,18 @@ func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) 
 	}
 	return g
 }
+
+// hfMinHeight is the height, spacing included, of a header or footer
+// whose properties state no fo:min-height nor svg:height: Writer gives it
+// 0.5 cm at least.
+//
+// # Corpus evidence
+//
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 sets the body
+//     under a header of one 6-point line, its spacing 0.2 cm and no
+//     height stated, 0.5 cm under the top margin, and a footer's 6-point
+//     line 0.5 cm less its spacing above the bottom margin.
+const hfMinHeight = 0.5 / 2.54 * 72
 
 // maxSubLayoutPages bounds the pages a header or footer lays out on: one
 // is drawn.
