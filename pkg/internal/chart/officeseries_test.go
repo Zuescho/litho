@@ -276,6 +276,29 @@ func TestRender_OfficePieLayout(t *testing.T) {
 	}
 }
 
+// TestRender_Office3DPieLayout holds an unlabelled three-dimensional
+// Office pie to the room officePie3DRoom leaves it: as wide as the room
+// in a wide frame, its top and rim centred in the room's height.
+func TestRender_Office3DPieLayout(t *testing.T) {
+	c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, Depth: 100, RightAngle: true}, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{
+		{Values: Data{Values: nums(1), Cached: true}, Fill: &Paint{Color: red}},
+	}}}}
+	r := typeset.Rect{Width: 300, Height: 200}
+	frags := Render(context.Background(), ahem(t), c, r)
+	top, rim := paths(frags, red), paths(frags, shade(red, pieRim))
+	if len(top) != 1 || len(rim) != 1 {
+		t.Fatalf("got %d tops and %d rims, want 1 each", len(top), len(rim))
+	}
+	b := union(bounds(top[0]), bounds(rim[0]))
+	room := officePie3DRoom(typeset.Rect{X: officePad, Y: officeTopPad, Width: 300 - 2*officePad, Height: 200 - officeTopPad - officePad})
+	if math.Abs(b.Width-room.Width) > 0.05 {
+		t.Errorf("pie %.2f wide, want the room's %.2f", b.Width, room.Width)
+	}
+	if cy, want := b.Y+b.Height/2, room.Y+room.Height/2; math.Abs(cy-want) > 0.05 {
+		t.Errorf("pie's middle at %.2f, want the room's %.2f", cy, want)
+	}
+}
+
 // TestRender_OfficePieSeriesFill holds a varied Office pie's point without
 // a fill of its own to its series' fill, where LibreOffice's rule varies
 // it.

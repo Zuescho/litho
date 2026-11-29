@@ -90,11 +90,12 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // officeLayout reports a chart whose title, legend and plot area Office's
 // rules place: a two-dimensional cartesian chart under [OfficeRules]
 // whose file does not place its plot area, a three-dimensional one in the
-// turned view, whose plot area Office lays out as a flat one's, or a flat
-// pie or doughnut without data labels (officePie), or with labels in a
-// presentation (powerPointPie). Other labelled pies, three-dimensional
-// pies, radar charts and three-dimensional plots in the oblique view keep
-// LibreOffice's layout.
+// turned view, whose plot area Office lays out as a flat one's, a pie or
+// doughnut without data labels (officePie, officePie3DRoom: in Excel and
+// PowerPoint for a three-dimensional one), or a flat one with labels in a
+// presentation (powerPointPie). Other labelled pies, Word's
+// three-dimensional pies, radar charts and three-dimensional plots in the
+// oblique view keep LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -110,7 +111,10 @@ func (rd *renderer) officeLayout() bool {
 	}
 	g0 := c.Groups[0]
 	if g0.Kind == Pie || g0.Kind == Doughnut {
-		return rd.pieView(g0) == nil && (!rd.pieLabelled(g0) || c.PowerPoint)
+		if rd.pieView(g0) != nil {
+			return !c.Word && !rd.pieLabelled(g0)
+		}
+		return !rd.pieLabelled(g0) || c.PowerPoint
 	}
 	if g0.Kind == Radar {
 		return false
@@ -183,12 +187,46 @@ func (rd *renderer) powerPointPie(plot typeset.Rect) typeset.Rect {
 //     exploded", its series exploded 12%, is 64.75 pt in radius in Word
 //     where the square gives 72.53, 1.12 times as much.
 func officePie(plot typeset.Rect) typeset.Rect {
-	top := float64(officeMinLabelRoom / 2)
-	w := plot.Width - 2*officePieInset
-	h := plot.Height - top - officePieInset
-	d := math.Min(w, h)
-	return typeset.Rect{X: plot.X + float64((plot.Width-d)/2), Y: plot.Y + top + float64((h-d)/2), Width: d, Height: d}
+	room := officePieRoom(plot)
+	d := math.Min(room.Width, room.Height)
+	return typeset.Rect{X: room.X + float64((room.Width-d)/2), Y: room.Y + float64((room.Height-d)/2), Width: d, Height: d}
 }
+
+// officePieRoom returns the room a pie takes in the rectangle plot that
+// Office's layout leaves it (officePlot): plot less officeMinLabelRoom/2
+// at its top and officePieInset at its other sides. A flat pie is the
+// square centred in it (officePie).
+func officePieRoom(plot typeset.Rect) typeset.Rect {
+	top := float64(officeMinLabelRoom / 2)
+	return typeset.Rect{X: plot.X + officePieInset, Y: plot.Y + top, Width: plot.Width - 2*officePieInset, Height: plot.Height - top - officePieInset}
+}
+
+// officePie3DRoom returns the room a three-dimensional pie takes in plot:
+// officePieRoom's, scaled by officePie3DShare about its middle. The pie
+// is the ellipse on its rim as large as fits it, centred in it.
+func officePie3DRoom(plot typeset.Rect) typeset.Rect {
+	r := officePieRoom(plot)
+	w, h := float64(r.Width*officePie3DShare), float64(r.Height*officePie3DShare)
+	return typeset.Rect{X: r.X + float64((r.Width-w)/2), Y: r.Y + float64((r.Height-h)/2), Width: w, Height: h}
+}
+
+// officePie3DShare is the share of the room a three-dimensional pie takes
+// in Office, in width and in height (officePie3DRoom).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: 3D_Pie-O12-PPT-Charts.pptx's pie (rotX 30,
+//     perspective 30, an 18 pt title and a right legend) is 360.5 pt wide
+//     and 211.5 pt high in PowerPoint, 0.969 of its room's 372 pt, its
+//     middle 283.75 pt under the page's top.
+//   - litho/xlsx: charts_pie_doughnut's 3-D pie (rotX 30, perspective
+//     30, a title and a right legend), which its room's height bounds, is
+//     192.5 by 112.5 pt in Excel, 0.967 and 0.974 of the 199 by 115.5 pt
+//     the room gives it.
+//   - litho/docx: charts-pie-doughnut's 3-D pie, its series exploded 15
+//     per cent, is 220 by 130.5 pt in Word, 0.82 of the room this share
+//     fills: Word's three-dimensional pies keep LibreOffice's layout.
+const officePie3DShare = 0.968
 
 // officePieInset is the least distance from a flat pie to the sides and
 // bottom of the room Office's layout leaves it (officePie).
