@@ -360,7 +360,16 @@ func markerKind(name string) slides.ArrowKind {
 // (draw:auto-grow-width), whatever fo:wrap-option says, as Impress lays a
 // text frame out; a shape's text wraps unless fo:wrap-option is no-wrap.
 // A text frame grows with its text unless draw:auto-grow-height is
-// false, Impress's default for a frame.
+// false, Impress's default for a frame; text that shrinks to fit shrinks
+// only in a shape that does not grow.
+//
+// # Corpus evidence
+//
+//   - probe, odp: fit-outline.odp, ten and twenty lines of 24-point text
+//     in a 20 by 8 cm outline placeholder whose style states
+//     style:shrink-to-fit true and no draw:auto-grow-height: Impress grows
+//     the frame to the text and prints every line at 24 points; with
+//     draw:auto-grow-height false (fit-levels.odp) it shrinks them.
 func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 	if tb == nil {
 		return
@@ -394,12 +403,17 @@ func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 		tb.Wrap = p.Get("fo:wrap-option") != "no-wrap"
 	}
 	grow := p.Get("draw:auto-grow-height")
-	if grow == "true" || frame && grow == "" {
+	grows := grow == "true" || frame && grow == ""
+	if grows {
 		tb.Autofit = slides.AutofitGrow
 	}
+	// A shape that grows with its text never needs to shrink it: Impress
+	// grows it and prints the text at its size.
 	switch fit := p.Get("draw:fit-to-size"); {
 	case p.Get("style:shrink-to-fit") == "true", fit == "shrink-to-fit":
-		tb.Autofit = slides.AutofitShrink
+		if !grows {
+			tb.Autofit = slides.AutofitShrink
+		}
 	case fit == "true", fit == "all":
 		tb.Autofit = slides.AutofitStretch
 	}

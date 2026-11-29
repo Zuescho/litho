@@ -175,7 +175,9 @@ func TestRead_TextBodyProps(t *testing.T) {
 		{"clip", `loext:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Clip: true}},
 		{"stretched", `draw:fit-to-size="true" draw:textarea-horizontal-align="center"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitStretch, HorizontalAnchor: slides.HorizontalCenter}},
 		{"stretched in both directions", `draw:fit-to-size="all" draw:textarea-horizontal-align="right"`, "shape", slides.TextBody{Autofit: slides.AutofitStretch, HorizontalAnchor: slides.HorizontalEnd}},
-		{"shrinking wins", `draw:fit-to-size="true" style:shrink-to-fit="true" draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitShrink}},
+		{"shrinking wins", `draw:auto-grow-height="false" draw:fit-to-size="true" style:shrink-to-fit="true" draw:textarea-horizontal-align="justify"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitShrink}},
+		{"growing frame never shrinks", `style:shrink-to-fit="true"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow}},
+		{"growing shape never shrinks", `draw:auto-grow-height="true" draw:fit-to-size="shrink-to-fit"`, "shape", slides.TextBody{Autofit: slides.AutofitGrow}},
 		{"clip in the style namespace", `style:overflow-behavior="clip"`, "frame", slides.TextBody{Wrap: true, Autofit: slides.AutofitGrow, Clip: true}},
 	}
 	for _, tt := range tests {
