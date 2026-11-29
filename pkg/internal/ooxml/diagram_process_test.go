@@ -88,3 +88,19 @@ func TestDiagramNodeWithoutShapeIsAGroup(t *testing.T) {
 		t.Errorf("shapes\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestDiagramLinearHoldsOwnBound states that a linear kid's own lte
+// constraint between its height and its width bounds the box the row
+// gives it (21.4.2.6 constr op lte): composites 1000 wide and at most
+// half as tall.
+func TestDiagramLinearHoldsOwnBound(t *testing.T) {
+	data := presData([]string{"a", "b"}, [][]string{{"compositeNode", "tile"}}, nil)
+	layout := compositeRow(`<dgm:constr type="h" refType="w" op="lte" fact="0.5"/>`)
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(drawn(d.LayOut(2000, 1000, nil)), "; ")
+	want := "tile rect 0,0 500x500; tile rect 1000,0 500x500"
+	if got != want {
+		t.Errorf("shapes\n got %q\nwant %q", got, want)
+	}
+}

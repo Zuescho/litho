@@ -987,6 +987,7 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 		if !k.Group {
 			w, h = e.ownRatio(k, props, ratios[k.Name], w, h, s, horizontal)
 		}
+		w, h = e.ownBound(k, w, h)
 		k.W, k.H = w, h
 		// Each kid sits across the direction where nodeVertAlign or
 		// nodeHorzAlign puts it, in the middle by default.
@@ -1166,6 +1167,42 @@ func (e *engine) ownRatio(k *DiagramShape, props layoutProps, typed []DiagramCon
 			return w, min(trunc(float64(float64(w)*c.Factor)), s.H)
 		}
 		return min(trunc(float64(float64(h)*c.Factor)), s.W), h
+	}
+	return w, h
+}
+
+// ownBound returns a linear kid's width and height held to the bounds its
+// own layout node states between them (21.4.2.6 constr for self, op lte or
+// gte: a composite's h refType w lte 1.2): the length across the box is cut
+// to its factor of the other.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 composites are as tall as the row, 320 points, and at most
+//     1.2 times as tall as wide: Office's page shows tiles about as tall as
+//     wide, not strips the frame's height.
+func (e *engine) ownBound(k *DiagramShape, w, h int64) (int64, int64) {
+	if k.atom == nil {
+		return w, h
+	}
+	own, _ := e.own(k.atom, k.pt)
+	for _, c := range own {
+		if c.ForName != "" || c.RefForName != "" || (c.For != "" && c.For != "self" && c.For != "none") || (c.Op != "lte" && c.Op != "gte") || !numeric.Finite(c.Factor) {
+			continue
+		}
+		switch {
+		case c.Type == "h" && c.RefType == "w":
+			b := trunc(float64(float64(w) * c.Factor))
+			if c.Op == "lte" && h > b || c.Op == "gte" && h < b {
+				h = b
+			}
+		case c.Type == "w" && c.RefType == "h":
+			b := trunc(float64(float64(h) * c.Factor))
+			if c.Op == "lte" && w > b || c.Op == "gte" && w < b {
+				w = b
+			}
+		}
 	}
 	return w, h
 }
