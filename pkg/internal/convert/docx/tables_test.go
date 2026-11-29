@@ -564,6 +564,36 @@ func TestFrames_Placed(t *testing.T) {
 	}
 }
 
+// TestFrames_TextDirection checks that a paragraph's text direction
+// (17.3.1.41 textDirection) turns the text frame it starts, whose height
+// is then the length of its vertical lines, whatever its hRule; a
+// paragraph outside a frame keeps its lines horizontal.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx O14ISOStrict/Word/textDirection-Paragraph_Text_Flow_Direction-val-tbRl.docx:
+//     Word sets the text of a frame of w 2851 and h 3241, no hRule, of a
+//     tbRl paragraph in columns 162 points long from the frame's right,
+//     the Latin sideways and "着物" upright.
+func TestFrames_TextDirection(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:pPr><w:framePr w:w="2851" w:h="3241" w:wrap="around" w:vAnchor="text" w:hAnchor="page" w:x="1816" w:y="299"/>` +
+		`<w:textDirection w:val="tbRl"/></w:pPr><w:r><w:t>turned</w:t></w:r></w:p><w:p><w:pPr><w:textDirection w:val="tbRl"/></w:pPr><w:r><w:t>flat</w:t></w:r></w:p>`
+	b := build(t, body, nil)
+	frames := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.WordAnchor.Set })
+	if len(frames) != 1 {
+		t.Fatalf("%d frames, want 1", len(frames))
+	}
+	if st := frames[0].Style; st.WritingMode != css.VerticalRL || st.Height != css.Pts(162.05) {
+		t.Errorf("frame of writing mode %v and height %v, want vertical-rl and 162.05 points", st.WritingMode, st.Height)
+	}
+	for _, n := range find(b.root, func(n *layout.Node) bool { return n.Role == "P" && textOf(n) == "flat" }) {
+		if n.Style.WritingMode != css.HorizontalTB {
+			t.Errorf("a paragraph outside a frame of writing mode %v", n.Style.WritingMode)
+		}
+	}
+}
+
 // TestFrames_InsideOutside locks that a text frame aligned outside sits
 // at the right edge of an odd page and the left edge of an even one, and
 // one aligned inside the other way (17.18.107 ST_XAlign).

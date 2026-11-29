@@ -943,10 +943,17 @@ type frameGroup struct {
 // hSpace beside it and vSpace above and below; one of wrap notBeside
 // keeps it above and below. w sets its width, h its height, exact or at
 // least by hRule (17.18.37 ST_HeightRule); a frame without a width is as
-// wide as its text, at most its column.
+// wide as its text, at most its column. A frame that states a height
+// turns its paragraphs as their text direction dir says (17.3.1.41
+// textDirection), and that height is then the length of their lines,
+// whatever hRule says.
 //
 // # Corpus evidence
 //
+//   - openxmlsdk/docx O14ISOStrict/Word/textDirection-Paragraph_Text_Flow_Direction-val-tbRl.docx:
+//     Word sets the text of a frame of w 2851 and h 3241, no hRule, of a
+//     tbRl paragraph in columns 162 points long from the frame's right,
+//     the Latin sideways and "着物" upright.
 //   - libreoffice/docx ooxmlexport/fdo60957-2.docx: Word sets the text of
 //     three paragraphs of one frame of x 6345 and y 2225 from the page one
 //     under the other, the first line's text at 317.4 points across, its
@@ -1007,25 +1014,30 @@ func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 		st.Width = css.Pts(w)
 		p.w = w
 	}
+	turned := textDirection(dir) != ""
 	if ht := twips("h"); ht > 0 {
-		switch attrOr(f, "hRule") {
-		case "exact":
+		switch rule := attrOr(f, "hRule"); {
+		case rule == "exact":
 			st.Height = css.Pts(ht)
 			p.h = ht
-		case "atLeast", "auto":
+		case turned:
+			// The height of a frame of turned text is the length of
+			// its lines, whatever its rule.
+			st.Height = css.Pts(ht)
+		case rule == "atLeast" || rule == "auto":
 			st.MinHeight = css.Pts(ht)
 		}
 	}
 	n := &layout.Node{Kind: layout.Element, Style: st}
-	if p.h > 0 {
-		// The paragraphs of a frame of an exact height turn as their
+	if st.Height.Kind == css.Points {
+		// The paragraphs of a frame that states a height turn as their
 		// text direction says, their lines running along that height. A
-		// frame whose height grows with its text keeps them level: its
-		// turned lines would have no length to break at.
+		// frame that states none keeps them level: its turned lines
+		// would have no length to break at.
 		d.warnTextDirection(dir)
 		setWritingMode(st, textDirection(dir))
-	} else if textDirection(dir) != "" {
-		d.warn(warn.ContentUnsupported, warn.Approximated, "the turned text of a text frame without an exact height is laid out level")
+	} else if turned {
+		d.warn(warn.ContentUnsupported, warn.Approximated, "the turned text of a text frame without a height is laid out level")
 	}
 	if d.bandFrame(f) {
 		// A frame of a header or footer sits at its offsets out of the
