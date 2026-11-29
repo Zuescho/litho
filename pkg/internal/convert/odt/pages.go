@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"cmp"
 	"fmt"
 	"strconv"
 	"strings"
@@ -68,6 +69,34 @@ type pageFlow struct {
 	// tall lays a single page out past [office.MaxPageSide], once the
 	// content was found to pass it.
 	tall bool
+	// mode is the writing mode of the document's flow, its first page's
+	// ([pageWritingMode]).
+	mode css.WritingMode
+}
+
+// pageWritingMode returns the writing mode a page layout's
+// style:writing-mode, wm, lays its flow out in (ODF 1.3, Part 3, 20.404):
+// tb-rl and tb set lines top to bottom, stacking right to left; every
+// other value sets them horizontally.
+func pageWritingMode(wm string) css.WritingMode {
+	switch wm {
+	case "tb-rl", "tb":
+		return css.VerticalRL
+	}
+	return css.HorizontalTB
+}
+
+// writingMode returns the writing mode of the pages of the master page
+// mp ([pageWritingMode]).
+func (f *pageFlow) writingMode(mp *odf.MasterPage) css.WritingMode {
+	if mp == nil {
+		return css.HorizontalTB
+	}
+	pl := f.b.styles.PageLayouts[mp.PageLayout]
+	if pl == nil {
+		return css.HorizontalTB
+	}
+	return pageWritingMode(pl.Page.Get("style:writing-mode"))
 }
 
 // hfGeom is a header's or footer's placement on its page.
@@ -157,6 +186,9 @@ func (f *pageFlow) start(master string, restart int) *instance {
 		mp = f.defaultMaster()
 	}
 	inst := &instance{name: "odt-page-" + strconv.Itoa(len(f.instances)+1), master: mp, restart: restart}
+	if len(f.instances) == 0 {
+		f.mode = f.writingMode(mp)
+	}
 	f.instances = append(f.instances, inst)
 	f.byName[inst.name] = inst
 	return inst
@@ -370,11 +402,10 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	if va := pp.Get("style:vertical-align"); va != "" && va != "top" && va != "auto" {
 		f.b.warn("page-vertical-align", warn.PageSetupUnsupported, warn.Approximated, "a page's text is laid out from the top, not "+va)
 	}
-	if wm := pp.Get("style:writing-mode"); strings.HasPrefix(wm, "tb") {
-		// The layout engine turns a vertical flow a quarter turn, its
-		// glyphs sideways and unpaginated; a page of vertical text is laid
-		// out horizontally instead (ODF 1.3, Part 3, 20.394).
-		f.b.warn("page-writing-mode", warn.PageSetupUnsupported, warn.Approximated, "a page of vertical writing mode "+wm+" is laid out horizontally")
+	if wm := pp.Get("style:writing-mode"); pageWritingMode(wm) != f.mode && (strings.HasPrefix(wm, "tb") || f.mode.Vertical()) {
+		// The flow of the document is laid out in one writing mode, the
+		// first page's.
+		f.b.warn("page-writing-mode", warn.PageSetupUnsupported, warn.Approximated, "a page of writing mode "+cmp.Or(wm, "lr-tb")+" is laid out in the first page's")
 	}
 	g := &pageGeom{format: pp.Get("style:num-format"), mirrored: pl.PageUsage == "mirrored"}
 	switch pp.Get("draw:fill") {

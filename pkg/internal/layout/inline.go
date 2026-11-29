@@ -1986,7 +1986,15 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		case runText:
 			if sp.Text != nil && s.glyphs+len(sp.Text.Glyphs) <= maxGlyphsPerLine {
 				it.text = sp.Text
-				if d := e.uprightShift(ascent, descent, sp.EmAscent, sp.EmDescent); sp.Text.Upright && d != 0 {
+				d := e.uprightShift(ascent, descent, sp.EmAscent, sp.EmDescent)
+				if s.writerVertical() {
+					// Writer centres an upright run in its line as it
+					// centres a sideways one ([inlineState.writerCentre]):
+					// the middle of its face's ascent, line gap included,
+					// and descent.
+					d = centreUpright(ascent+max(gap, 0), descent, sp.EmAscent, sp.EmDescent)
+				}
+				if sp.Text.Upright && d != 0 {
 					it.text = shiftedRun(sp.Text, d)
 				}
 				s.glyphs += len(sp.Text.Glyphs)

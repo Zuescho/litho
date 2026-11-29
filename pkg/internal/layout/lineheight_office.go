@@ -106,6 +106,44 @@ func (s *inlineState) officeLine(l *lineBox) {
 		f.bottom += delta
 	}
 	l.h, l.baseline = h, base
+	if s.writerVertical() {
+		s.writerCentre(l)
+	}
+}
+
+// writerVertical reports a line laid out by Writer's rules
+// ([css.Office.WriterLines]) in a vertical writing mode whose text stands
+// upright ([engine.centralLine]).
+func (s *inlineState) writerVertical() bool {
+	return s.root.st.WriterLines && s.e.centralLine(s.root)
+}
+
+// writerCentre centres each glyph run of the vertical line l across it,
+// as Writer sets vertical text: the middle of the run's ascent, line gap
+// included, and descent on the middle of the line's natural height, the
+// room an "at least" or a proportional spacing adds left aside. The
+// upright glyphs of a run sit on the middle of their face's metrics
+// ([centreUpright]), so every run of the line is centred on one axis,
+// where a horizontal line aligns their baselines.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a tb-rl page of
+//     lines in Liberation Sans 12 and 24, Liberation Serif 12 and 20 and
+//     DejaVu Sans 20 beside Noto Sans CJK JP 12, 20 and 24 prints every
+//     upright glyph centred on the line's middle and the baseline of every
+//     sideways run (a - d) / 2 off it, a and d the run's ascent, line gap
+//     included, and descent, within 0.07 points; a line of Latin alone
+//     sits on its ascent as a horizontal line turned.
+func (s *inlineState) writerCentre(l *lineBox) {
+	above, below, _ := s.naturalExtent(l)
+	mid := float64((above - below) / 2)
+	for _, it := range l.items {
+		if it.text == nil || it.atomic != nil {
+			continue
+		}
+		it.baseline += float64((it.ascent+max(it.gap, 0)-it.descent)/2) - mid
+	}
 }
 
 // naturalExtent returns the extent of l above and below its baseline as

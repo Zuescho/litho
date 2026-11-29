@@ -461,6 +461,9 @@ func (b *builder) document(body *odf.Element) (*layout.Node, layout.PageBox) {
 	if en := b.endnotes(); en != nil {
 		group.Children = append(group.Children, en)
 	}
+	// The flow takes its first page's writing mode, and the content of a
+	// turned frame or table cell the frame's or the cell's.
+	layout.SetWritingMode(b.ctx, root, b.pages.mode)
 	g := b.pages.geom(b.pages.instances[0].master, false, true)
 	b.pageOrigin = [2]float64{g.box.Margin[css.Left], g.box.Margin[css.Top]}
 	return root, g.box

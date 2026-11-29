@@ -621,6 +621,15 @@ func (e *engine) uprightShift(ascent, descent, emAscent, emDescent float64) floa
 	if !e.opts.BrowserRules {
 		return 0
 	}
+	return centreUpright(ascent, descent, emAscent, emDescent)
+}
+
+// centreUpright returns how far the upright glyphs of a run move down
+// across their vertical line from the middle of the em box, where the
+// text layout centres them, to the middle of the face's ascent and
+// descent, ascent and descent; emAscent and emDescent are the em box's
+// split.
+func centreUpright(ascent, descent, emAscent, emDescent float64) float64 {
 	return float64((descent-ascent)/2) - float64((emDescent-emAscent)/2)
 }
 
