@@ -71,7 +71,11 @@
 //   - Transforms: the transform attribute grammar (7.6).
 //   - Text: text and tspan with x, y, dx, dy lists, text-anchor and the
 //     font properties, shaped with the text package (10); a stroke unlike
-//     the fill strokes the glyphs' outlines.
+//     the fill strokes the glyphs' outlines. textPath sets its glyphs
+//     along a path element, its transform applied, from startOffset,
+//     scaled by pathLength, anchored by text-anchor, each glyph's middle
+//     on the path and turned with it, those past its end left out (SVG
+//     2, 11.8); a textPath naming anything else draws nothing.
 //   - Styling: presentation attributes (6.4), the style attribute and
 //     style elements, matched by the css package's selector engine, with
 //     specificity, !important and inheritance (6); units px, pt, pc, mm,
@@ -91,11 +95,11 @@
 // composites as over. A mask that names no mask element is not applied.
 // A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a
-// warning. textPath, textLength, rotate, animation, scripting and
-// external style sheets are not supported, nor foreignObject when the
-// caller gives no [Options.Foreign]. Elements
-// written with a namespace prefix are SVG elements only when the prefix
-// is bound to the SVG namespace.
+// warning. textLength, rotate, the method, spacing, side and path of
+// textPath, animation, scripting and external style sheets are not
+// supported, nor foreignObject when the caller gives no
+// [Options.Foreign]. Elements written with a namespace prefix are SVG
+// elements only when the prefix is bound to the SVG namespace.
 //
 // # Limits
 //

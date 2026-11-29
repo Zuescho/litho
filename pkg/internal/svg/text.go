@@ -37,6 +37,8 @@ type textChar struct {
 	keep  bool
 	// pre marks a character under xml:space="preserve", never collapsed.
 	pre bool
+	// path is the path the character is set along, nil for none.
+	path *textPath
 }
 
 // textCtx collects the characters of one text element.
@@ -49,8 +51,8 @@ type textCtx struct {
 // those of its tspan and a descendants, white space handled as xml:space
 // asks (10.15), positioned by the x, y, dx and dy lists of the elements
 // they sit in (10.5), shaped run by run with the text package, and
-// anchored chunk by chunk by text-anchor (10.9.1). textPath, textLength
-// and rotate are not drawn.
+// anchored chunk by chunk by text-anchor (10.9.1), or set along the path
+// of a textPath (SVG 2, 11.8). textLength and rotate are not drawn.
 func (r *renderer) text(n *html.Node, st *style, s sink) {
 	if r.d.opts.Fonts == nil {
 		r.d.warn(warn.TextNotLaidOut, warn.Omitted, "text is not drawn: no fonts are available")
@@ -75,7 +77,7 @@ func (r *renderer) text(n *html.Node, st *style, s sink) {
 // element n styled st, and returns its pieces anchored.
 func (r *renderer) textPieces(n *html.Node, st *style) []*piece {
 	tc := &textCtx{}
-	r.collectText(n, st, nil, tc, attrNS(n, "xml", "space") == "preserve", 0)
+	r.collectText(n, st, nil, tc, attrNS(n, "xml", "space") == "preserve", 0, nil)
 	if tc.over {
 		r.d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("text past %d characters was left out", maxTextRunes))
 	}
@@ -95,6 +97,12 @@ func (r *renderer) textOutline(n *html.Node, st *style) []typeset.PathOp {
 	var out []typeset.PathOp
 	for _, p := range r.textPieces(n, st) {
 		if !p.st.visible {
+			continue
+		}
+		if p.path != nil {
+			for _, g := range pathGlyphs(p) {
+				out = append(out, transformOps(r.runOutline(g.run), g.m)...)
+			}
 			continue
 		}
 		for _, t := range p.runs {
@@ -117,14 +125,15 @@ func attrNS(n *html.Node, ns, key string) string {
 }
 
 // collectText appends the characters of the element n, styled st, under
-// the positioning chain chain.
-func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *textCtx, preserve bool, depth int) {
+// the positioning chain chain, set along path when it is not nil.
+func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *textCtx, preserve bool, depth int, path *textPath) {
 	if depth > maxDepth {
 		return
 	}
 	pc := &posCtx{}
 	for i, k := range [4]string{"x", "y", "dx", "dy"} {
-		if v, ok := attrOK(n, k); ok {
+		// A textPath has no positioning attributes (SVG 2, 11.8.1).
+		if v, ok := attrOK(n, k); ok && n.Data != "textPath" {
 			pc.lists[i], _ = parseLengthList(v, maxTextRunes)
 		}
 	}
@@ -150,16 +159,23 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				case '\t':
 					ch = ' '
 				}
-				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve})
+				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path})
 			}
 		case c.Type == html.ElementNode && c.Namespace == "svg" && (c.Data == "tspan" || c.Data == "a"):
 			cs := r.d.computeStyle(c, st)
 			if !cs.displayed {
 				continue
 			}
-			r.collectText(c, cs, chain, tc, preserve, depth+1)
-		case c.Type == html.ElementNode && c.Namespace == "svg" && c.Data == "textPath":
-			r.d.warn(warn.ContentUnsupported, warn.Omitted, "text on a path is not drawn")
+			r.collectText(c, cs, chain, tc, preserve, depth+1, path)
+		case c.Type == html.ElementNode && c.Namespace == "svg" && c.Data == "textPath" && path == nil:
+			cs := r.d.computeStyle(c, st)
+			if !cs.displayed {
+				continue
+			}
+			// A textPath that names no path draws nothing (SVG 2, 11.8.1).
+			if tp := r.resolveTextPath(c, cs); tp != nil {
+				r.collectText(c, cs, chain, tc, preserve, depth+1, tp)
+			}
 		}
 	}
 }
@@ -203,6 +219,10 @@ type piece struct {
 	width  float64
 	chunk  int
 	anchor anchor
+	// path is the path the piece is set along, nil for none: x is then
+	// its distance along the path from the path's start, and y its
+	// distance off the path.
+	path *textPath
 }
 
 // layoutText positions and shapes the kept characters and returns their
@@ -212,6 +232,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 	var cur *piece
 	x, y := 0.0, 0.0
 	chunk := 0
+	var path *textPath
 	flush := func() {
 		if cur == nil {
 			return
@@ -221,11 +242,38 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		pieces = append(pieces, cur)
 		cur = nil
 	}
+	// leave ends the run on path: the run is anchored at its start, and
+	// what follows continues where its text ends, the path's end at most.
+	leave := func() {
+		flush()
+		if path == nil {
+			return
+		}
+		switch path.anchor {
+		case anchorMiddle:
+			path.shift = -x / 2
+		case anchorEnd:
+			path.shift = -x
+		case anchorStart:
+		}
+		d := min(max(path.start+path.shift+x, 0), path.length)
+		if pt, _, ok := path.at(d); ok {
+			x, y = pt.X, pt.Y
+		}
+		path = nil
+	}
 	first := true
 	for i := range chars {
 		c := &chars[i]
 		if !c.keep {
 			continue
+		}
+		if c.path != path {
+			leave()
+			if c.path != nil {
+				path, x, y = c.path, 0, 0
+				chunk++
+			}
 		}
 		var v [4]float64
 		var has [4]bool
@@ -240,11 +288,16 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		for _, pc := range c.chain {
 			pc.n++
 		}
+		if path != nil {
+			// Along a path, x is a distance along it and y has no
+			// meaning (SVG 2, 11.8.3).
+			has[1] = false
+		}
 		moved := has[0] || has[1] || has[2] || has[3]
 		if moved || cur == nil || !sameText(cur.st, c.st) {
 			flush()
 		}
-		if has[0] || has[1] {
+		if (has[0] || has[1]) && path == nil {
 			if !first {
 				chunk++
 			}
@@ -259,11 +312,11 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		x += v[2]
 		y += v[3]
 		if cur == nil {
-			cur = &piece{st: c.st, x: x, y: y, chunk: chunk, anchor: c.st.anchor}
+			cur = &piece{st: c.st, x: x, y: y, chunk: chunk, anchor: c.st.anchor, path: path}
 		}
 		cur.text = append(cur.text, c.r)
 	}
-	flush()
+	leave()
 	r.anchor(pieces)
 	return pieces
 }
@@ -294,8 +347,13 @@ func samePaint(a, b paint) bool {
 // from its first piece's start to its last piece's end.
 func (r *renderer) anchor(pieces []*piece) {
 	for i := 0; i < len(pieces); {
+		if pieces[i].path != nil {
+			// A path anchors its own run.
+			i++
+			continue
+		}
 		j := i
-		for j < len(pieces) && pieces[j].chunk == pieces[i].chunk {
+		for j < len(pieces) && pieces[j].chunk == pieces[i].chunk && pieces[j].path == nil {
 			j++
 		}
 		a := pieces[i].anchor
@@ -391,9 +449,7 @@ func (r *renderer) drawPiece(p *piece, s sink) {
 	if !ok && stroke == nil {
 		return
 	}
-	for _, t := range p.runs {
-		c := *t
-		c.Origin = typeset.Point{X: p.x + t.Origin.X, Y: p.y + t.Origin.Y}
+	paint := func(c typeset.Text, s sink) {
 		c.Color = fill
 		if strokeW > 0 {
 			c.Stroke = min(max(c.Stroke, strokeW), c.Size)
@@ -407,6 +463,17 @@ func (r *renderer) drawPiece(p *piece, s sink) {
 		if ok && st.strokeFirst {
 			r.emit(s, &c)
 		}
+	}
+	if p.path != nil {
+		for _, g := range pathGlyphs(p) {
+			paint(*g.run, s.with(g.m))
+		}
+		return
+	}
+	for _, t := range p.runs {
+		c := *t
+		c.Origin = typeset.Point{X: p.x + t.Origin.X, Y: p.y + t.Origin.Y}
+		paint(c, s)
 	}
 }
 

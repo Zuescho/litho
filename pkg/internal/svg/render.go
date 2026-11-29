@@ -171,11 +171,10 @@ var shapes = map[string]bool{
 
 // unsupported names the elements left out with a warning, and why.
 var unsupported = map[string]string{
-	"textPath": "text on a path is not drawn",
-	"video":    "video is not drawn",
-	"audio":    "audio is not drawn",
-	"iframe":   "embedded documents are not drawn",
-	"canvas":   "canvas is not drawn",
+	"video":  "video is not drawn",
+	"audio":  "audio is not drawn",
+	"iframe": "embedded documents are not drawn",
+	"canvas": "canvas is not drawn",
 }
 
 // element draws the element n, a child of an element styled parent. Any
