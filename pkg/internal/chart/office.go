@@ -532,16 +532,10 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 }
 
 // officeIntervals returns the most major intervals Office's automatic
-// scale gives a value axis length points long whose labels are lineH
-// points high: as many labels as fit end to end along it, one interval
-// fewer, at least one and at most maxAutoTicks. Each label takes its
-// line height rounded as officeLabelLine rounds it, PowerPoint's rule
-// when powerPoint is set.
-//
-// The rounding is the one rule found that fits Excel's and PowerPoint's
-// choices together: a height in proportion to the size fits either
-// application alone, not both, and floor or ceiling rounding fit
-// neither.
+// scale gives a value axis length points long whose labels Office counts
+// h points high (officeLabelLine, powerPointLabelHeight): as many labels
+// as fit end to end along it, one interval fewer, at least one and at most
+// maxAutoTicks.
 //
 // # Corpus evidence
 //
@@ -552,14 +546,7 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 //     of a 10 pt label to (11.77, 12.22] pt and of a 14 pt one to more
 //     than 17.08 pt (five labels refused on 85.42 pt). Charts too short
 //     for two labels keep one interval.
-//   - probe, pptx: on 12 column charts with 10 pt labels, PowerPoint's
-//     choice follows the same count with a label of at most 12.13 pt (six
-//     labels on 72.8 pt), so a height of 1.2207 ems, Calibri's line,
-//     misses one chart there, and 1.20 ems misses Excel's 14 pt chart.
-//     The rounded height (12.0 pt at 10 pt, 17.25 pt at 14 pt) fits all
-//     92.
-func officeIntervals(length, lineH float64, powerPoint bool) int {
-	h := officeLabelLine(lineH, powerPoint)
+func officeIntervals(length, h float64) int {
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -567,11 +554,9 @@ func officeIntervals(length, lineH float64, powerPoint bool) int {
 }
 
 // officeLabelIntervals returns the intervals officeIntervals counts for a
-// value axis length points long whose labels are lineH points high,
-// without its cap of ten: at least one, at most maxIntervals. powerPoint
-// selects PowerPoint's rounding of the line (officeLabelLine).
-func officeLabelIntervals(length, lineH float64, powerPoint bool) int {
-	h := officeLabelLine(lineH, powerPoint)
+// value axis length points long whose labels Office counts h points high,
+// without its cap of ten: at least one, at most maxIntervals.
+func officeLabelIntervals(length, h float64) int {
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -637,7 +622,7 @@ const officeSpanCap = maxAutoTicks
 //     (three refused on 123.54 pt, where 40.5 pt lines give 3.05): not
 //     explained.
 func officeHorizontalIntervals(length, lineH float64, round bool) int {
-	h := officeLabelLine(lineH, false)
+	h := officeLabelLine(lineH)
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -652,37 +637,44 @@ func officeHorizontalIntervals(length, lineH float64, round bool) int {
 // across the chart, in label lines (officeHorizontalIntervals).
 const officeLabelPitch = 3
 
-// officeLabelLine returns the height Office's automatic scale counts a
-// label of line height lineH as: the line rounded to a whole pixel at 96
-// pixels an inch in Excel and Word, and at 120 pixels an inch in
-// PowerPoint (powerPoint) for a value axis up the chart. A PowerPoint
-// axis across the chart counts Excel's line (officeHorizontalIntervals).
-//
-// PowerPoint's labels are taller than Excel's rule makes them from 18 pt
-// on and no taller at 10 pt: a rounding at 96 pixels an inch, to the
-// nearest pixel or up, fits one size and not the other; at 100 pixels an
-// inch, the grid its gridlines are snapped to, rounding up misses the
-// 10 pt bound by 0.6 pt. The rounding at 120 pixels an inch fits every
-// chart measured.
+// officeLabelLine returns the height Excel's and Word's automatic scale
+// counts a label of line height lineH as: the line rounded to a whole
+// pixel at 96 pixels an inch. A height in proportion to the size, and
+// floor or ceiling rounding, miss Excel's charts.
+func officeLabelLine(lineH float64) float64 {
+	return math.Round(lineH*96/72) * 72 / 96
+}
+
+// powerPointLabelHeight returns the height PowerPoint's automatic scale
+// counts a label of a value axis up the chart as, for its font size in
+// points: 1.28 points a point less 0.79, whatever the face. PowerPoint's
+// count reads the size, not the face's line: Arial and Calibri labels of
+// one size fall in one window. No rounding of the line, at 96, 100 or 120
+// pixels an inch, to the nearest pixel, up or down, fits the 10, 11, 14
+// and 18 point charts together; 1.26 to 1.31 points a point with an
+// offset of -0.48 to -1.16 points does.
 //
 // # Corpus evidence
 //
-//   - probe, pptx: 18 column charts 3 in wide, axes 60 to 201 pt long,
-//     value labels in Arial 12, Arial 18 bold and Calibri 18: Calibri 18
-//     refuses four labels on 88.7 pt, so a label is more than 22.17 pt,
-//     where Calibri's line is 21.97 pt and rounds to 21.75 pt at 96 pixels
-//     an inch; Arial 12 refuses eleven labels on 150.7 pt, more than
-//     13.70 pt, where Arial's line of 13.80 pt rounds to 13.5 pt.
+//   - probe, pptx: 16 column charts 3 in wide, value labels in Calibri 14
+//     and 11: 14 pt refuses eleven labels on 186.33 pt and keeps them on
+//     189.21 pt, a label in (16.94, 17.20] pt; 11 pt refuses eleven on
+//     144.89 pt and keeps them on 147.81, (13.17, 13.44] pt. The line
+//     rounded at 120 pixels an inch, 16.8 pt at 14 pt, keeps eleven on
+//     186.33 pt.
+//   - probe, pptx: 18 column charts 1.4 to 3.3 in high: Calibri 18
+//     refuses four labels on 88.7 pt, more than 22.17 pt a label; Arial
+//     18 bold lies in (20.27, 22.40] pt, Arial 12 in (13.70, 16.32].
 //   - libreoffice/pptx: chart2/stacked-non-stacked-mix-y-axis.pptx keeps
 //     nine 18 pt Calibri labels on an axis whose gridlines span 202.32 pt,
 //     at most 22.48 pt a label.
 //   - probe, pptx: 10 pt Calibri keeps six labels on 72.8 pt, at most
-//     12.13 pt a label, under Calibri's line of 12.21 pt.
-func officeLabelLine(lineH float64, powerPoint bool) float64 {
-	if powerPoint {
-		return math.Round(lineH*120/72) * 72 / 120
-	}
-	return math.Round(lineH*96/72) * 72 / 96
+//     12.13 pt a label.
+//   - probe, pptx: PowerPoint prints a chart's text at its size rounded
+//     to 0.72 pt (14 pt at 13.68, 11 pt at 10.8, 12 pt at 12.24); the
+//     printed size's line misses the same windows.
+func powerPointLabelHeight(size float64) float64 {
+	return float64(1.28*size) - 0.79
 }
 
 // officeClampIntervals returns n intervals, at least one and at most
