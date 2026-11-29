@@ -1,11 +1,17 @@
 package odt
 
 import (
+	"context"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -14,9 +20,8 @@ import (
 // draw:fill): a colour, a gradient or a bitmap, made as transparent as
 // draw:opacity, the mean of a draw:opacity-name gradient's ends or
 // style:background-transparency say, in that order; w and h are the
-// box's size, 0 when unknown. A hatch is drawn as
-// the colour draw:fill-hatch-solid puts under it, none without, with a
-// warning. It reports whether the fill names one of those kinds.
+// box's size, 0 when unknown, or a hatch ([builder.hatchFill]). It
+// reports whether the fill names one of those kinds.
 //
 // # Corpus evidence
 //
@@ -56,17 +61,84 @@ func (b *builder) frameFill(st *css.Style, p odf.Props, w, h float64) bool {
 	case "bitmap":
 		b.fillImage(st, p)
 	case "hatch":
-		b.warn("frame-hatch", warn.ContentUnsupported, warn.Approximated, "a frame's hatch is drawn as the colour under it")
-		if p.Get("draw:fill-hatch-solid") == "true" {
-			if col, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
-				st.BackgroundColor = cssColor(col)
-				st.BackgroundColor.A *= alpha
-			}
-		}
+		b.hatchFill(st, p, alpha)
 	default:
 		return false
 	}
 	return true
+}
+
+// writerHatchScale is how much wider apart Writer draws the lines of a
+// hatch that fills a page or a frame than draw:distance says: it reads
+// the distance, kept in hundredths of a millimetre, as twips, 2540/1440
+// times the length.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/sw_hatch.odt fills its page with a hatch
+//     of draw:distance 0.203 cm whose lines print 10.15 points apart.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, page and frame
+//     hatches of 0.2, 0.5 and 1 cm print their lines 10, 25 and 50 points
+//     apart, single, double and triple alike.
+const writerHatchScale = 2540.0 / 1440
+
+// hatchURL returns the URL of the picture that draws the hatch name, a
+// draw:hatch of the document, over the area it fills ([builder.hatchPicture]).
+func hatchURL(name string, alpha float64) string {
+	return "hatch:" + strconv.FormatFloat(alpha, 'g', -1, 64) + ":" + name
+}
+
+// hatchFill sets the background of st to the hatch a draw:fill hatch names
+// (ODF 1.3, Part 3, 20.145 draw:fill-hatch-name, 16.42.5 draw:hatch): its
+// lines over the whole area, alpha opaque, over draw:fill-color when
+// draw:fill-hatch-solid is true (20.146).
+func (b *builder) hatchFill(st *css.Style, p odf.Props, alpha float64) {
+	if p.Get("draw:fill-hatch-solid") == "true" {
+		if col, ok := odf.ParseColor(p.Get("draw:fill-color")); ok {
+			st.BackgroundColor = cssColor(col)
+			st.BackgroundColor.A *= alpha
+		}
+	}
+	name := p.Get("draw:fill-hatch-name")
+	if b.draws().Hatches[name] == nil {
+		return
+	}
+	st.BackgroundImage = hatchURL(name, alpha)
+	st.BackgroundRepeat = [2]css.Repeat{css.RepeatNoRepeat, css.RepeatNoRepeat}
+	st.BackgroundSize = css.BackgroundSize{Kind: css.SizeExplicit, Width: css.Dimension{Kind: css.Percent, Value: 1}, Height: css.Dimension{Kind: css.Percent, Value: 1}}
+}
+
+// hatchPicture returns the vector picture of a [hatchURL], nil for any
+// other URL or a hatch the document lacks: the hatch's lines over the
+// rectangle it is drawn into, clipped to it, in Writer's spacing
+// ([writerHatchScale]).
+func (b *builder) hatchPicture(u string) *layout.Picture {
+	rest, ok := strings.CutPrefix(u, "hatch:")
+	if !ok {
+		return nil
+	}
+	a, name, ok := strings.Cut(rest, ":")
+	alpha, err := strconv.ParseFloat(a, 64)
+	h := b.draws().Hatches[name]
+	if !ok || err != nil || h == nil {
+		return nil
+	}
+	col := typeset.Color{R: float64(h.Color.R) / 255, G: float64(h.Color.G) / 255, B: float64(h.Color.B) / 255, A: clamp01(alpha)}
+	style := office.ParseHatchStyle(h.Style)
+	return &layout.Picture{
+		Width: 1, Height: 1, NoNaturalWidth: true, NoNaturalHeight: true, NoRatio: true,
+		Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+			lines := office.HatchLines(style, h.Distance*writerHatchScale, h.Rotation, r)
+			if lines == nil {
+				return nil
+			}
+			return []typeset.Fragment{&typeset.Group{
+				Transform: typeset.Identity, Opacity: 1,
+				Clip:    &typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{}},
+				Content: []typeset.Fragment{&typeset.Path{Ops: lines, Stroke: &typeset.Stroke{Color: col, Width: office.HatchLineWidth}}},
+			}}
+		},
+	}
 }
 
 // draws returns the document's drawing styles, indexed on first use.

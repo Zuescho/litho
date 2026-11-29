@@ -444,8 +444,9 @@ func usedWidth(bd css.Border) float64 {
 // page; else the
 // page layout's fo:background-color and style:background-image (ODF 1.3,
 // Part 3, 20.175 and 17.3), which Writer paints inside the margins. A
-// solid fill and a bitmap are painted; a gradient or a hatch paints the
-// fo:background-color the page layout keeps beside it.
+// solid fill, a bitmap and a hatch ([builder.hatchFill]) are painted; a
+// gradient paints the fo:background-color the page layout keeps beside
+// it.
 //
 // # Corpus evidence
 //
@@ -493,8 +494,10 @@ func (f *pageFlow) pageBackground(mp *odf.MasterPage, pp odf.Props, ps paraState
 		}
 	case "bitmap":
 		f.b.fillImage(st, fill)
-	case "gradient", "hatch":
+	case "gradient":
 		st.BackgroundColor = ps.background
+	case "hatch":
+		f.b.hatchFill(st, fill, 1)
 	}
 	if st.BackgroundColor.A == 0 && st.BackgroundImage == "" {
 		return nil, false

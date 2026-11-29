@@ -44,8 +44,11 @@ type picResult struct {
 func pictureURL(href string) string { return "odf:" + href }
 
 // loadPicture is the layout's image loader: a background picture of the
-// package by its [pictureURL].
+// package by its [pictureURL], or a hatch by its [hatchURL].
 func (b *builder) loadPicture(_ context.Context, u string) (*layout.Picture, error) {
+	if pic := b.hatchPicture(u); pic != nil {
+		return pic, nil
+	}
 	href, ok := strings.CutPrefix(u, "odf:")
 	if !ok {
 		return nil, fmt.Errorf("the picture %s is outside the package", u)
