@@ -153,8 +153,8 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 				a, b := officefx.WordRunReach(it.box.st.TextEffects, it.text.Size, it.descent)
 				up, down = up+a, down+b
 			}
-			if st.WriterLines {
-				a, b := s.writerEdges(it.box)
+			if st.WriterLines || wordBorderedLines(st) {
+				a, b := s.runEdges(it.box)
 				up, down = up+a, down+b
 			}
 			textAbove = max(textAbove, up-shift)
@@ -168,13 +168,43 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	return above, below, textAbove + textBelow
 }
 
-// writerEdges returns the padding and border widths above and below the
+// wordBorderedLines reports a block container laid out by Word's rules
+// whose lines are single spaced or wider, a proportional spacing of at
+// least 1 or none: the run borders of its lines grow them
+// ([inlineState.runEdges]). A line spaced closer or at an exact height is
+// left as its spacing makes it, the border reaching past it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx layout/hidden-para-separator.docx: Word prints a
+//     line of 0.9 lines holding runs of a 0.5-point border at the
+//     baseline the line has without them, the borders past its top.
+//   - openxmlsdk/docx O14ISOStrict/Word/rPr-bdr-Text_Border-val_dotDash_color_auto.docx:
+//     on lines of 1.15, a bordered run grown by its border raises layout
+//     from 0.792 to 0.898.
+func wordBorderedLines(st *css.Style) bool {
+	if st.WordRules == 0 {
+		return false
+	}
+	switch st.LineRule {
+	case css.LineRuleCSS:
+		return true
+	case css.LineRuleMultiple:
+		return st.LineHeight.Kind != css.Number || st.LineHeight.Value >= 1
+	case css.LineRuleExact, css.LineRuleCentred:
+	}
+	return false
+}
+
+// runEdges returns the padding and border widths above and below the
 // glyph runs of inline box b, b's and those of the inline boxes around it,
 // which grow a line under css.Office.WriterLines as Writer grows a line by
 // the spacing and the border of a character border (ODF 1.3, Part 3,
-// 20.183 fo:border and 20.240 fo:padding on text properties), where CSS
-// leaves an inline box's vertical edges out of the line's height (CSS 2.1,
-// 10.8.1).
+// 20.183 fo:border and 20.240 fo:padding on text properties), and in a
+// container laid out by Word's rules at single spacing or wider
+// ([wordBorderedLines]) as Word grows a line by a run border and its
+// space (ECMA-376 Part 1, 17.3.2.4 bdr), where CSS leaves an inline box's
+// vertical edges out of the line's height (CSS 2.1, 10.8.1).
 //
 // # Corpus evidence
 //
@@ -183,7 +213,12 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 //     cm + 1.05 pt) taller than its text, and a line holding a run of 0.4
 //     cm top and 0.3 cm bottom padding with a 1.05 point top and a 3 point
 //     bottom border with its run's border box from the line's top.
-func (s *inlineState) writerEdges(b *box) (above, below float64) {
+//   - probe, docx: Word prints a line holding a run of a 3-point border
+//     and a 4-point space 14 points taller than a plain Calibri 11 line,
+//     the border's outer edges on the line's top and bottom, on a line of
+//     its own and mid-paragraph alike; a 0.5-point border of no space
+//     grows its line by a point.
+func (s *inlineState) runEdges(b *box) (above, below float64) {
 	if b != nil && b.kind == kindText {
 		b = s.parentInline(b)
 	}

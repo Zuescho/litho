@@ -155,10 +155,12 @@ func TestLineRule_InlinePicture(t *testing.T) {
 // css.Style.WordRules, as Word sizes a WordprocessingML line: the
 // container's font counts only on an empty line and, from mode 15, on a
 // line of pictures alone, and the line's height rounds to a twentieth of
-// a point.
+// a point. A run's border and its space grow the line above and below.
 //
 // # Corpus evidence
 //
+//   - probe, docx: Word prints a line holding a run of a 3-point border
+//     and a 4-point space 14 points taller than a plain line of its font.
 //   - litho/docx paper-*: Word spaces table rows of Arial 10 point text in
 //     paragraphs whose mark is Calibri 11 points 12 points apart, the Arial
 //     line and the border, not the Calibri line; Times New Roman 12 point
@@ -172,6 +174,7 @@ func TestWordRules_LineHeight(t *testing.T) {
 		}
 	}
 	small := inlineSty(func(s *css.Style) { s.FontSize = px(10) })
+	boxed := inlineSty(func(s *css.Style) { s.FontSize = px(10) }, border(2, css.Solid, black), padding(3))
 	img := func() *Node {
 		return &Node{Kind: Replaced, Style: inlineSty(), Picture: pic(color.NRGBA{R: 255, A: 255}, 10, 10)}
 	}
@@ -183,6 +186,10 @@ func TestWordRules_LineHeight(t *testing.T) {
 	}{
 		{"single", nil, []*Node{el(small, txt(small, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{8, 18}},
 		{"multiple", []func(*css.Style){multiple(1.5)}, []*Node{el(small, txt(small, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{8, 23}},
+		{"run border", nil, []*Node{el(boxed, txt(boxed, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{13, 28}},
+		{"run border at 1.15 lines", []func(*css.Style){multiple(1.15)}, []*Node{el(boxed, txt(boxed, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{13, 31}},
+		// Below single spacing the border reaches past the line.
+		{"run border at 0.9 lines", []func(*css.Style){multiple(0.9)}, []*Node{el(boxed, txt(boxed, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{7.2, 16.2}},
 		{"empty line", nil, []*Node{nil, el(small, txt(small, "a"))}, [2]float64{28, 28}},
 		// A 10px picture alone on a line over a 20px mark: from mode 15
 		// the mark's line, 30px at 150%, the picture's bottom at its
