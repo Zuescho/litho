@@ -252,3 +252,29 @@ func TestParseShapeStyle_PatternPictureLineGradient(t *testing.T) {
 		t.Errorf("path rect %+v", rect.Gradient)
 	}
 }
+
+// TestParseShapeStyle_PictureFillRect draws a stretched picture fill into
+// its fill rectangle, past the shape's box where its insets are negative,
+// faded by its blip's alphaModFix (20.1.8.30 fillRect, 20.1.8.4).
+func TestParseShapeStyle_PictureFillRect(t *testing.T) {
+	ss := ParseShapeStyle(spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="70000"/></a:blip><a:stretch><a:fillRect l="-20000" t="-10000" r="-20000" b="-10000"/></a:stretch></a:blipFill>`), nil, nil)
+	ss.Blip.Picture = &typeset.ImageSource{}
+	frags := ss.Paint(&shape.Geometry{Preset: "ellipse"}, typeset.Rect{Width: 100, Height: 200})
+	if len(frags) != 1 {
+		t.Fatalf("%d fragments", len(frags))
+	}
+	g, ok := frags[0].(*typeset.Group)
+	if !ok || math.Abs(g.Opacity-0.7) > 1e-9 || len(g.Content) != 1 {
+		t.Fatalf("picture fill %+v, want one picture at opacity 0.7", frags[0])
+	}
+	img, ok := g.Content[0].(*typeset.Image)
+	want := typeset.Rect{X: -20, Y: -20, Width: 140, Height: 240}
+	if !ok || math.Abs(img.Rect.X-want.X) > 1e-9 || math.Abs(img.Rect.Y-want.Y) > 1e-9 || math.Abs(img.Rect.Width-want.Width) > 1e-9 || math.Abs(img.Rect.Height-want.Height) > 1e-9 {
+		t.Errorf("picture at %+v, want %+v", g.Content[0], want)
+	}
+	gone := ParseShapeStyle(spPrOf(t, `<a:blipFill><a:blip r:embed="rId6" xmlns:r="`+NSR+`"><a:alphaModFix amt="0"/></a:blip><a:stretch/></a:blipFill>`), nil, nil)
+	gone.Blip.Picture = &typeset.ImageSource{}
+	if frags := gone.Paint(nil, typeset.Rect{Width: 10, Height: 10}); len(frags) != 0 {
+		t.Errorf("a fully faded picture paints %d fragments", len(frags))
+	}
+}

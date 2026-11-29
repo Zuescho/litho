@@ -46,6 +46,14 @@ type Paint struct {
 	// repeat it from the box's corner at that size.
 	Picture               *typeset.ImageSource
 	TileWidth, TileHeight float64
+	// FillRect is the rectangle a stretched picture fills: its insets
+	// from the box's left, top, right and bottom edges as fractions of
+	// the box's width and height, a negative one past the box, cut off
+	// (20.1.8.30 fillRect). The zero value is the box.
+	FillRect [4]float64
+	// Opacity is a PaintPicture's constant alpha, from 0 to 1, as
+	// [typeset.Group] reads it: zero is replaced by 1.
+	Opacity float64
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
 	Pattern string
@@ -105,6 +113,7 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		}
 		return []typeset.Fragment{&typeset.Group{
 			Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: FillRule}},
+			Opacity: p.Opacity,
 			Content: pictureTiles(box, p),
 		}}
 	case PaintPattern:
@@ -277,7 +286,17 @@ func pictureTiles(box typeset.Rect, p Paint) []typeset.Fragment {
 		}
 		return out
 	}
-	return []typeset.Fragment{&typeset.Image{Rect: box, Source: p.Picture}}
+	r := box
+	if f := p.FillRect; f != [4]float64{} {
+		fw, fh := 1-f[0]-f[2], 1-f[1]-f[3]
+		if fw > 0 && fh > 0 {
+			r = typeset.Rect{
+				X: float64(box.X + float64(f[0]*box.Width)), Y: float64(box.Y + float64(f[1]*box.Height)),
+				Width: float64(fw * box.Width), Height: float64(fh * box.Height),
+			}
+		}
+	}
+	return []typeset.Fragment{&typeset.Image{Rect: r, Source: p.Picture}}
 }
 
 // moves reports whether adding step to the coordinate v changes it. Far

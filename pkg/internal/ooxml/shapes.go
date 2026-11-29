@@ -69,6 +69,12 @@ type BlipFill struct {
 	Picture *typeset.ImageSource
 	// Width and Height are the picture's natural size in points.
 	Width, Height float64
+	// FillRect is a stretched picture's fill rectangle, its insets from
+	// the shape's left, top, right and bottom edges as fractions
+	// (20.1.8.30 fillRect), and Fade how much its blip's alphaModFix
+	// (20.1.8.4) takes off its alpha, 0 when absent.
+	FillRect [4]float64
+	Fade     float64
 }
 
 // ParseShapeStyle reads a shape's properties spPr and its style reference
@@ -411,12 +417,30 @@ func gradientStops(g *Element, color func(*Element) (css.Color, bool)) *Gradient
 	return out
 }
 
+// maxFillRectInset bounds how far past a shape's box, in shares of its
+// size, a picture's fill rectangle reaches. Anti-DoS guard, not
+// spec-mandated (20.1.8.30 sets no bound): ten times the box keeps the
+// picture within reach of a renderer, and Office writes a few tenths.
+const maxFillRectInset = 10
+
 // parseBlipFill reads a shape's picture fill (20.1.8.14 blipFill): its
 // blip's embed, and its tile (20.1.8.58: sx, sy in thousandths of a
 // percent, 100% by default) or its stretch.
 func parseBlipFill(bf *Element) *BlipFill {
 	b := &BlipFill{ScaleX: 1, ScaleY: 1}
 	b.Embed, _ = bf.Child(NSA, "blip").AttrNS(NSR, "embed")
+	if a := bf.Child(NSA, "blip").Child(NSA, "alphaModFix"); a != nil {
+		if v, ok := Int(attrOr(a, "amt")); ok {
+			b.Fade = 1 - max(0, min(float64(v)/100000, 1))
+		}
+	}
+	if fr := bf.Child(NSA, "stretch").Child(NSA, "fillRect"); fr != nil {
+		for i, name := range [4]string{"l", "t", "r", "b"} {
+			if v, ok := Int(attrOr(fr, name)); ok {
+				b.FillRect[i] = max(-maxFillRectInset, min(0.99, float64(v)/100000))
+			}
+		}
+	}
 	if t := bf.Child(NSA, "tile"); t != nil {
 		b.Tile = true
 		if v, ok := Int(attrOr(t, "sx")); ok && v > 0 {
@@ -553,12 +577,14 @@ func OfficeDash(dash []float64, width float64, c typeset.LineCap) ([]float64, ty
 // paint returns the fill of a path of fill mode m.
 func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
 	if s.Blip != nil {
-		if s.Blip.Picture == nil {
+		if s.Blip.Picture == nil || s.Blip.Fade >= 1 {
 			return shape.Paint{}
 		}
-		p := shape.Paint{Kind: shape.PaintPicture, Picture: s.Blip.Picture}
+		p := shape.Paint{Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade}
 		if s.Blip.Tile {
 			p.TileWidth, p.TileHeight = s.Blip.Width*s.Blip.ScaleX, s.Blip.Height*s.Blip.ScaleY
+		} else {
+			p.FillRect = s.Blip.FillRect
 		}
 		return p
 	}
