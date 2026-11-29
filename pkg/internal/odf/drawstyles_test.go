@@ -19,6 +19,7 @@ func TestDrawStyles_Read(t *testing.T) {
 		`<loext:gradient-stop svg:offset="0" loext:color-value="#000000"/><loext:gradient-stop svg:offset="0.5" loext:color-value="#808080"/><loext:gradient-stop svg:offset="1" loext:color-value="#ffffff"/></draw:gradient>` +
 		`<draw:opacity draw:name="o" draw:start="80%" draw:end="20%"/>` +
 		`<draw:hatch draw:name="h" draw:style="triple" draw:color="#00ff00" draw:distance="1mm" draw:rotation="45deg"/>` +
+		`<draw:hatch draw:name="tenths" draw:style="single" draw:color="#00ff00" draw:distance="1mm" draw:rotation="3150"/>` +
 		`<draw:marker draw:name="m" svg:viewBox="0 0 20 30" svg:d="M0 0"/>` +
 		`<draw:stroke-dash draw:name="d" draw:style="round" draw:dots1="2" draw:dots1-length="150%" draw:dots2="1" draw:distance="50%"/>` +
 		`<draw:fill-image draw:name="f" xlink:href="Pictures/a.png"/>` +
@@ -37,6 +38,11 @@ func TestDrawStyles_Read(t *testing.T) {
 	}
 	if h := d.Hatches["h"]; h == nil || h.Style != "triple" || h.Color != (Color{G: 255}) || math.Abs(h.Distance-72/25.4) > 1e-9 || h.Rotation != 45 {
 		t.Errorf("hatch = %+v", h)
+	}
+	// A unitless rotation counts tenths of a degree, whatever the
+	// document's version.
+	if h := d.Hatches["tenths"]; h == nil || h.Rotation != 315 {
+		t.Errorf("hatch of a unitless rotation = %+v, want 315 degrees", h)
 	}
 	if m := d.Markers["m"]; m == nil || m.ViewBox != [4]float64{0, 0, 20, 30} {
 		t.Errorf("marker = %+v", m)

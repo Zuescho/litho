@@ -71,12 +71,22 @@ type GradientStop struct {
 }
 
 // Hatch is a draw:hatch (ODF 1.3, Part 3, 16.42.5).
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/sw_hatch.odt, ODF 1.3 written by
+//     LibreOfficeDev 7.0, prints its hatch of draw:rotation 3150 at -45
+//     degrees.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, an ODF 1.3 hatch of
+//     draw:rotation 300 and no meta:generator prints at 30 degrees.
 type Hatch struct {
 	// Style is draw:style: single, double or triple (19.218).
 	Style string
 	// Color is draw:color (19.122); Distance draw:distance in points
 	// (19.134); Rotation draw:rotation in degrees, counterclockwise
-	// (19.209).
+	// (19.209), read without a unit as tenths of a degree in every
+	// document, as LibreOffice reads it.
+
 	Color    Color
 	Distance float64
 	Rotation float64
@@ -160,7 +170,7 @@ func (d *DrawStyles) add(sec *Element) {
 				h := &Hatch{Style: el.A(NSDraw, "style")}
 				h.Color, _ = ParseColor(el.A(NSDraw, "color"))
 				h.Distance, _ = Length(el.A(NSDraw, "distance"))
-				h.Rotation, _ = ParseAngle(el.A(NSDraw, "rotation"), d.legacy)
+				h.Rotation, _ = ParseAngle(el.A(NSDraw, "rotation"), true)
 				d.Hatches[name] = h
 			}
 		case "fill-image":
@@ -298,8 +308,8 @@ const maxAngle = 1e9
 // number with deg, grad or rad, or a number without a unit in degrees, as
 // degrees in [0, 360), and whether it parsed. legacy reads a number
 // without a unit as tenths of a degree instead, as LibreOffice reads the
-// draw:angle of a gradient and the draw:rotation of a hatch of a document
-// [LegacyAngles] reports.
+// draw:angle of a gradient of a document [LegacyAngles] reports and the
+// draw:rotation of every hatch.
 func ParseAngle(s string, legacy bool) (float64, bool) {
 	s = strings.TrimSpace(s)
 	scale := 1.0
@@ -326,8 +336,8 @@ func ParseAngle(s string, legacy bool) (float64, bool) {
 	return v, true
 }
 
-// LegacyAngles reports a document whose unitless gradient and hatch
-// angles are tenths of a degree: one of ODF 1.0 or 1.1 (office:version
+// LegacyAngles reports a document whose unitless gradient angles are
+// tenths of a degree: one of ODF 1.0 or 1.1 (office:version
 // below 1.2), or of ODF 1.2 written by OpenOffice.org, Apache OpenOffice
 // or LibreOffice before 7.0, which wrote them so (LibreOffice's
 // tdf#89475 detection in xmloff's gradient import), a development build
