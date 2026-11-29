@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -82,6 +83,31 @@ func TestDiagramCentresTheDrawing(t *testing.T) {
 		}
 		if len(got) != len(want) || got[1] != want[1] || got[2] != want[2] {
 			t.Errorf("keepPlace %v: boxes %q, want %q", keep, got, want)
+		}
+	}
+}
+
+// TestDiagramHierarchyColumnSide states that a hierarchy whose top
+// container is a column (hierChild linDir fromT) sits on the side of its
+// box its chAlign names, before the drawing is centred.
+func TestDiagramHierarchyColumnSide(t *testing.T) {
+	for _, c := range []struct {
+		align string
+		want  string
+	}{{"l", "M 0,0 2000x1000"}, {"r", "M 12400,0 2000x1000"}, {"", "M 6200,0 2000x1000"}} {
+		param := ""
+		if c.align != "" {
+			param = `<dgm:param type="chAlign" val="` + c.align + `"/>`
+		}
+		layout := strings.Replace(hierLayout(`<dgm:alg type="hierRoot"/>`, `<dgm:alg type="hierChild"/>`, ""),
+			`<dgm:alg type="hierChild"/><dgm:shape/><dgm:constrLst>`,
+			`<dgm:alg type="hierChild"><dgm:param type="linDir" val="fromT"/>`+param+`</dgm:alg><dgm:shape/><dgm:constrLst>`, 1)
+		d := ParseDiagram(mustParse(t, hierData([]hierNode{{"M", -1, false}}, false)), mustParse(t, layout), nil, nil)
+		d.keepPlace = true
+		var got []string
+		compBoxes(d.LayOut(14400, 1000, nil), 0, 0, &got)
+		if len(got) != 1 || got[0] != c.want {
+			t.Errorf("chAlign %q: %q, want %q", c.align, got, c.want)
 		}
 	}
 }

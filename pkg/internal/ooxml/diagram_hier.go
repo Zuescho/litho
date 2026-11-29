@@ -339,6 +339,16 @@ func (e *engine) hierTree(a *DiagramAtom, s *DiagramShape, cons []DiagramConstra
 	f := min(1, t.w/bw, t.h/bh)
 	ox := float64((t.w - float64(bw*f)) / 2)
 	oy := float64((t.h - float64(bh*f)) / 2)
+	if a.Alg == "hierChild" {
+		// A column of trees sits on the side of its box its chAlign names
+		// (21.4.7.49 chAlign).
+		switch dir := param(a, "linDir", "fromL"); {
+		case (dir == "fromT" || dir == "fromB") && param(a, "chAlign", "") == "l":
+			ox = 0
+		case (dir == "fromT" || dir == "fromB") && param(a, "chAlign", "") == "r":
+			ox = float64(t.w - float64(bw*f))
+		}
+	}
 	abs := map[*DiagramShape]hierRect{}
 	for _, it := range sub.items {
 		abs[it.s] = hierRect{
