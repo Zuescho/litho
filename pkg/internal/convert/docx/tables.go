@@ -638,7 +638,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.Width = css.Dimension{Kind: css.Percent, Value: tp.width.v}
 	}
 	sized := contentSized(&tp, cells)
-	fitted := !sized && fitsText(&tp)
+	fitted := !sized && fitsText(&tp, cells)
 	if fitted {
 		tableSt.TableLayout = css.TableAuto
 		tableSt.Width = css.Dimension{Kind: css.Auto}
@@ -1019,12 +1019,15 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 }
 
 // fitsText reports whether the table of properties tp, which states its
-// columns' widths, is laid out as Word fits an autofit table (17.4.53
-// tblLayout autofit) of no preferred width (17.4.63 tblW absent, auto or
-// 0): its grid's widths are the columns' preferred widths, a column
-// grows to hold its longest word, and a grid wider than the room shrinks
-// to it, as CSS's automatic table layout does a table of auto width and
-// columns of stated widths (CSS 2.1, 17.5.2.2).
+// columns' widths and whose rows hold rows, is laid out as Word fits an
+// autofit table (17.4.53 tblLayout autofit) of no preferred width
+// (17.4.63 tblW absent, auto or 0): its grid's widths are the columns'
+// preferred widths, a column grows to hold its longest word, and a grid
+// wider than the room shrinks to it, as CSS's automatic table layout
+// does a table of auto width and columns of stated widths (CSS 2.1,
+// 17.5.2.2). A floating table (17.4.57 tblpPr) and a table holding a
+// cell that spans columns (17.4.17 gridSpan) keep their grid: how Word
+// fits them is not measured.
 //
 // # Corpus evidence
 //
@@ -1036,8 +1039,18 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 //   - probe, docx: Word prints two autofit columns of 300 twips holding
 //     "Unbreakable" and "words here" 68.2 and 38 points wide, the long
 //     word on one line, "words" and "here" on two.
-func fitsText(tp *tableProps) bool {
-	return !boolOf(tp.layoutFixed) && (tp.width == nil || tp.width.kind == "auto" || tp.width.v <= 0)
+func fitsText(tp *tableProps, rows [][]*cellRef) bool {
+	if boolOf(tp.layoutFixed) || tp.floating != nil || tp.width != nil && tp.width.kind != "auto" && tp.width.v > 0 {
+		return false
+	}
+	for _, r := range rows {
+		for _, c := range r {
+			if c.span > 1 {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // cellsShading returns the shading that fills the cells of the table of

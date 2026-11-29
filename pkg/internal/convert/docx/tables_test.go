@@ -33,8 +33,8 @@ func TestTables(t *testing.T) {
 		t.Fatalf("%d tables", len(tables))
 	}
 	tbl := tables[0]
-	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableAuto ||
-		st.Width != (css.Dimension{Kind: css.Auto}) || st.Margin[css.Left] != css.Pts(7.2) {
+	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableFixed ||
+		st.Width != css.Pts(300) || st.Margin[css.Left] != css.Pts(7.2) {
 		t.Errorf("table style display %v collapse %v layout %v width %v margin %v", st.Display, st.BorderCollapse, st.TableLayout, st.Width, st.Margin[css.Left])
 	}
 	cols := find(tbl, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.TableColumn })
