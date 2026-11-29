@@ -99,13 +99,11 @@ func (rd *renderer) pies(plot typeset.Rect) {
 	}
 	maxExpl = math.Max(0, math.Min(maxExpl, maxExplosion)) / 100
 	// Labels placed outside take room from the pie.
-	outside := false
+	outside := rd.pieOutside(g)
 	maxW, maxH := 0.0, 0.0
 	for _, s := range series {
 		for j := range rd.data(s.Values).Len() {
-			lb := rd.labelsAt(g, s, j)
-			if lb.Any() && lb.Placement == LabelOutsideEnd {
-				outside = true
+			if lb := rd.labelsAt(g, s, j); rd.labelOutside(lb) {
 				if b := rd.measure(rd.labelText(g, s, j, 0, lb, 0), lb.Style, 0); b != nil {
 					w, h := b.rotated()
 					maxW, maxH = math.Max(maxW, w), math.Max(maxH, h)
@@ -260,6 +258,50 @@ func (rd *renderer) pieSector(ops []typeset.PathOp, fill *Paint, border *Stroke)
 		}
 		rd.out = append(rd.out, p)
 	}
+}
+
+// pieOutside reports a pie or doughnut group g with a label that takes
+// room outside the pie (labelOutside).
+func (rd *renderer) pieOutside(g *Group) bool {
+	series := g.Series
+	if g.Kind == Pie && len(series) > 1 {
+		series = series[:1]
+	}
+	for _, s := range series {
+		for j := range rd.data(s.Values).Len() {
+			if rd.labelOutside(rd.labelsAt(g, s, j)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// labelOutside reports a pie's label lb that takes room outside the pie:
+// one placed outside its end, or at best fit in a presentation
+// (powerPointBestFit).
+func (rd *renderer) labelOutside(lb Labels) bool {
+	return lb.Any() && (lb.Placement == LabelOutsideEnd || rd.powerPointBestFit(lb))
+}
+
+// powerPointBestFit reports a label lb of a pie in a presentation placed
+// at best fit, which the file states or leaves to the default, and not
+// moved by hand: PowerPoint sizes the pie as for labels outside its end,
+// wherever the labels land. A label the file places takes no room.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pies of five sectors with percent labels in frames 3
+//     by 2, 3 by 3 and 4 by 2.4 in, untitled and with a title and a bottom
+//     legend: best-fit labels and the labels of a doughnut stating no
+//     position leave the pie 108.4, 174.0, 134.6, 62.6, 128.3 and 88.9 pt
+//     across, as outside-end labels do; centred labels leave it the 127.1
+//     to 202.1 pt of an unlabelled pie.
+//   - libreoffice/pptx: chart2/tdf125444.pptx's pie, whose best-fit labels
+//     the file places by manual layouts, prints as large as an unlabelled
+//     pie in its frame.
+func (rd *renderer) powerPointBestFit(lb Labels) bool {
+	return rd.c.PowerPoint && rd.office() && lb.Layout == nil && (lb.Placement == LabelBestFit || lb.Placement == LabelAuto)
 }
 
 // placePieLabel draws a sector's label: inside the sector, at the middle

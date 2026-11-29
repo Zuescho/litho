@@ -91,9 +91,10 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // rules place: a two-dimensional cartesian chart under [OfficeRules]
 // whose file does not place its plot area, a three-dimensional one in the
 // turned view, whose plot area Office lays out as a flat one's, or a flat
-// pie or doughnut without data labels (officePie). Labelled and
-// three-dimensional pies, radar charts and three-dimensional plots in the
-// oblique view keep LibreOffice's layout.
+// pie or doughnut without data labels (officePie), or with labels in a
+// presentation (powerPointPie). Other labelled pies, three-dimensional
+// pies, radar charts and three-dimensional plots in the oblique view keep
+// LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -109,7 +110,7 @@ func (rd *renderer) officeLayout() bool {
 	}
 	g0 := c.Groups[0]
 	if g0.Kind == Pie || g0.Kind == Doughnut {
-		return rd.pieView(g0) == nil && !rd.pieLabelled(g0)
+		return rd.pieView(g0) == nil && (!rd.pieLabelled(g0) || c.PowerPoint)
 	}
 	if g0.Kind == Radar {
 		return false
@@ -132,6 +133,28 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 		}
 	}
 	return false
+}
+
+// powerPointPie returns the rectangle a labelled flat pie or doughnut of a
+// presentation is drawn in, in the rectangle plot that Office's layout
+// leaves it (officePlot): plot itself when a label stands outside the pie
+// or at best fit (powerPointBestFit), the pie then shrinking for the
+// labels; else officePie's square.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pies of five sectors with 9 pt percent labels at best
+//     fit or outside their end, in frames 3 by 2, 3 by 3 and 4 by 2.4 in,
+//     untitled, with a title and a bottom legend, and with a right legend:
+//     PowerPoint's pies are 62.6 to 178.1 pt across, within 8 per cent of
+//     the pie labels outside their end leave in plot, where LibreOffice's
+//     layout made them up to 47 per cent smaller; centred labels leave the
+//     pie of an unlabelled one.
+func (rd *renderer) powerPointPie(plot typeset.Rect) typeset.Rect {
+	if rd.pieLabelled(rd.c.Groups[0]) && rd.pieOutside(rd.c.Groups[0]) {
+		return plot
+	}
+	return officePie(plot)
 }
 
 // officePie returns the square a flat, unlabelled pie or doughnut fills in

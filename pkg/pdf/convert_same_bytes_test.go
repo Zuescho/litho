@@ -40,7 +40,7 @@ var sameBytesCases = []struct {
 	{formatDOCX, "docx/parts/shapes-effects-3d", "5aab890eea303e46a1c5b178c5e112be447cf1391fd48ce341582536abd0cde2"},
 	{formatXLSX, "xlsx/parts/real_dashboard", "20e049aac93eb307ce79452f0bac25263d7f62ad159839b88fdb28dd8224aba6"},
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "9ae30e4565373e3daac6436e24e633c41f673adb400817cdf1526a14e928f5e1"},
-	{formatPPTX, "pptx/parts/chart-pie", "b74dd1bc765a2131f3b7c2007a419833e3fbca8f87fd1bc306b448836433a69b"},
+	{formatPPTX, "pptx/parts/chart-pie", "b5d21c920935722ba2b3b349d057a69a6b931669d0b6fc197590c3bfb4af4147"},
 	{formatPPTX, "pptx/parts/chart-3d", "4a2b66d70493ad793828f58025bd842acf46d5a5df87861d57bbd8721f8c9c36"},
 	{formatPPTX, "pptx/parts/fill-gradient", "4f01ef5be2392e205905d8e81dc561c1b58f803259b993820af33ba17d12d571"},
 	{formatPPTX, "pptx/parts/effects-glow-softedge-reflection", "4e6bf506ecb5b0aaf75b02fd2ff8d65a0ebed9cb4c55ac94f523335a61505b3e"},

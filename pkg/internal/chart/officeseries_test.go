@@ -231,6 +231,28 @@ func TestRender_OfficePieLayout(t *testing.T) {
 	if lo := box(pie(true, 0)); math.Abs(lo.Height-got.Height) < 1 {
 		t.Errorf("a labelled pie %.2f high, want LibreOffice's layout", lo.Height)
 	}
+	// In a presentation, best-fit labels shrink the pie in Office's plot
+	// rectangle as labels outside its end do (powerPointPie); centred
+	// ones leave it officePie's square.
+	labelled := func(at LabelPlacement) *Chart {
+		c := pie(true, 0)
+		c.PowerPoint = true
+		c.Groups[0].Series[0].Labels.Placement = at
+		return c
+	}
+	best, out := box(labelled(LabelBestFit)), box(labelled(LabelOutsideEnd))
+	if best.Height >= d-1 || math.Abs(best.Height-out.Height) > 0.05 {
+		t.Errorf("best-fit pie %.2f high, outside-end %.2f, want both alike under %.2f", best.Height, out.Height, d)
+	}
+	if ctr := box(labelled(LabelCenter)); math.Abs(ctr.Height-d) > 0.05 {
+		t.Errorf("centre-labelled pie %.2f high, want %.2f", ctr.Height, d)
+	}
+	// Best-fit labels the file places by hand take no room.
+	placed := labelled(LabelBestFit)
+	placed.Groups[0].Series[0].Labels.Layout = &LabelLayout{X: 0.1, Y: 0.1}
+	if p := box(placed); math.Abs(p.Height-d) > 0.05 {
+		t.Errorf("pie with placed best-fit labels %.2f high, want %.2f", p.Height, d)
+	}
 }
 
 // TestRender_OfficePieSeriesFill holds a varied Office pie's point without

@@ -149,8 +149,12 @@ func (rd *renderer) render(r typeset.Rect) {
 		}
 		switch {
 		case pie:
-			if !rd.ofPieDrawn(plot, officePie(plot)) {
-				rd.pies(officePie(plot))
+			sq := officePie(plot)
+			if c.PowerPoint {
+				sq = rd.powerPointPie(plot)
+			}
+			if !rd.ofPieDrawn(plot, sq) {
+				rd.pies(sq)
 			}
 		case hierarchical(c):
 			rd.hierarchy(plot)
