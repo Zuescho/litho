@@ -52,9 +52,9 @@ func (s *inlineState) officeLine(l *lineBox) {
 		h = s.e.lineHeight(st, s.root.lang)
 		above, below, _ := s.naturalExtent(l)
 		if p := st.GridPitch; p > 0 {
-			// A line of a document grid takes the whole pitches its runs
-			// and its pictures need, or its paragraph mark's on an empty
-			// line.
+			// A line of a document grid takes the whole pitches its runs,
+			// its pictures and its list label need, or its paragraph
+			// mark's on an empty line.
 			if up, down := s.gridExtent(l); up+down > 0 {
 				h = max(h, float64(math.Ceil((up+down)/p-1e-6)*p))
 			}
@@ -169,7 +169,8 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // pictures alone, as Word measures a line; before mode 15 such a line is
 // its pictures' height, which a proportional spacing does not scale. Under
 // css.Style.WordRules a run of spaces counts for nothing, so a line of
-// spaces alone is an empty line.
+// spaces alone is an empty line, and the outside label of a list item's
+// first line counts above the baseline ([inlineState.wordMarkerAbove]).
 // Under css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]).
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
@@ -191,6 +192,11 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 		}
 		if !textStrut {
 			textAbove, textBelow = 0, 0
+		}
+	}
+	if st.WordRules > 0 {
+		if a, ok := s.wordMarkerAbove(true); ok {
+			above, textAbove = max(above, a), max(textAbove, a)
 		}
 	}
 	for _, it := range l.items {
@@ -291,10 +297,11 @@ func (s *inlineState) runEdges(b *box) (above, below float64) {
 
 // gridExtent returns the extent of l above and below its baseline that
 // decides how many pitches a line of a document grid takes
-// ([css.Office.GridPitch]): that of its glyph runs and its atomic
-// inlines, each where its baseline shift puts it, as Word sizes a line by
-// what it holds; on a line holding none of them, that of its block
-// container's font, the paragraph mark's. A run is measured in the container's face at the
+// ([css.Office.GridPitch]): that of its glyph runs, its atomic inlines
+// and the list label it opens ([inlineState.wordMarkerAbove]), each where
+// its baseline shift puts it, as Word sizes a line by what it holds; on a
+// line holding none of them, that of its block container's font, the
+// paragraph mark's. A run is measured in the container's face at the
 // run's size, the face the paragraph's line is measured in: the run's own
 // face may be a stand-in of other metrics, a fallback face for its script
 // among them, whose height would grow lines Word lays out in the face the
@@ -340,6 +347,9 @@ func (s *inlineState) gridExtent(l *lineBox) (above, below float64) {
 	}
 	if !held {
 		above, below = m.Ascent, m.Descent
+	}
+	if a, ok := s.wordMarkerAbove(false); ok {
+		above = max(above, a)
 	}
 	return above, below
 }

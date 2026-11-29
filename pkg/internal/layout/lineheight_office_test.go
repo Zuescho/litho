@@ -293,6 +293,51 @@ func TestWriterLines_LineHeight(t *testing.T) {
 	}
 }
 
+// TestWordRules_ListLabel grows the first line of a list item under
+// css.Style.WordRules by its outside label's ascent and line gap above the
+// baseline, never below it ([inlineState.wordMarkerAbove]), on a document
+// grid by the whole pitches the label's ascent needs.
+func TestWordRules_ListLabel(t *testing.T) {
+	grid := func(s *css.Style) {
+		s.LineRule, s.LineHeight, s.GridPitch = css.LineRuleCentred, css.Pts(px(12)), px(12)
+	}
+	tests := []struct {
+		name      string
+		mods      []func(*css.Style)
+		label     float64
+		baselines [2]float64
+	}{
+		// The 10px text's line is 8 above and 2 below its baseline; a 30px
+		// label's ascent is 24.
+		{"smaller label", nil, 5, [2]float64{8, 18}},
+		{"larger label", nil, 30, [2]float64{24, 34}},
+		// 24 above and 2 below take three 12px pitches, the glyphs
+		// centred: 24 + (36 - 26) / 2.
+		{"grid", []func(*css.Style){grid}, 30, [2]float64{29, 45}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			item := sty(append([]func(*css.Style){display(css.ListItem), margin(0, 0, 0, 50), func(s *css.Style) {
+				s.ListStylePosition = css.Outside
+				s.FontSize = px(10)
+				s.WordRules = 15
+			}}, tt.mods...)...)
+			mst := sty(func(s *css.Style) { s.Display = css.Inline; s.FontSize = px(tt.label) })
+			li := el(item, txt(item, "ab"), br(item), txt(item, "cd"))
+			li.Marker = el(mst, txt(mst, "1."))
+			res := run(t, doc(li), page(200, 200))
+			_, pos := lineTexts(res, 1)
+			var got []float64
+			for _, p := range pos {
+				got = append(got, p[1])
+			}
+			if len(got) < 2 || !near(got[len(got)-2], tt.baselines[0]) || !near(got[len(got)-1], tt.baselines[1]) {
+				t.Errorf("baselines %v, want the item's %v", got, tt.baselines)
+			}
+		})
+	}
+}
+
 // TestWordRules_GridLinesFromRuns sizes the lines of a document grid by
 // the runs they hold, not by their container's font, the paragraph mark,
 // which sizes an empty line alone ([inlineState.gridExtent]).

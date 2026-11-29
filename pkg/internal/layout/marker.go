@@ -295,20 +295,76 @@ const maxSymbolAscent = 1 << 20
 //     moves down to the marker line's ascent, the room under it does not
 //     grow.
 func (s *inlineState) markerRoom() (float64, bool) {
-	e := s.e
-	if !e.opts.BrowserRules || len(s.lines) > 0 {
+	if !s.e.opts.BrowserRules {
 		return 0, false
+	}
+	if c := s.markedItem(); c != nil {
+		above, _ := s.e.markerLine(c)
+		return above, true
+	}
+	return 0, false
+}
+
+// markedItem returns the list item whose outside marker the line being
+// built carries: the item, when the line is the first of its inline
+// formatting context and the first formatted line of the item
+// ([opensItemLine]); nil otherwise.
+func (s *inlineState) markedItem() *box {
+	if len(s.lines) > 0 {
+		return nil
 	}
 	for c, depth := s.root, 0; c != nil && depth < maxTreeDepth; c, depth = c.parent, depth+1 {
 		if c.outside != nil {
-			above, _ := e.markerLine(c)
-			return above, true
+			return c
 		}
 		if !opensItemLine(c) {
 			break
 		}
 	}
-	return 0, false
+	return nil
+}
+
+// wordMarkerAbove returns the room above the baseline that the outside
+// list label of the line being built takes under Word's rules
+// (css.Style.WordRules): the ascent of the label's face at its size, its
+// line gap too when gap is set, or the height of a picture bullet, whose
+// bottom sits on the baseline. Word grows a list item's first line by its
+// label above the baseline only: the label's descent adds nothing below,
+// so a label larger than its item's text lowers the first line's baseline
+// and the lines after it keep their pitch. ok is false for a line that
+// carries no label.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints the first line of list items of 11-point
+//     Calibri text under decimal labels of 20, 26 and 36 points of Calibri
+//     and 26 points of Times New Roman with its baseline the label's
+//     ascent and line gap below the line's top (19.1, 24.8, 34.3 and 24.3
+//     points), and the second line 2.7 points below that baseline plus a
+//     line of the text, the text's descent, whatever the label.
+//   - probe, docx: a 6-point list item under a picture bullet 9 points
+//     tall prints its first baseline 9 points below the line's top.
+//   - openxmlsdk/docx: v2FxTestFiles/wordprocessing/numbering/numbering-newformat.docx
+//     prints items of 10.5-point text under 26-point labels on a grid of
+//     15.6 points on first lines of two pitches.
+func (s *inlineState) wordMarkerAbove(gap bool) (float64, bool) {
+	c := s.markedItem()
+	if c == nil {
+		return 0, false
+	}
+	if p := c.outside.picture; p != nil {
+		return p.Height, true
+	}
+	mst := c.outside.st
+	if mst == nil {
+		mst = c.st
+	}
+	mt := s.e.faceMetrics(mst, c.lang)
+	above := mt.Ascent
+	if gap {
+		above += max(mt.LineGap, 0)
+	}
+	return above, true
 }
 
 // opensItemLine reports whether the first line of the block container c
