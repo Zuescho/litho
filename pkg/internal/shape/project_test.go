@@ -127,6 +127,43 @@ func TestScene_ProjectKeepsTextAsText(t *testing.T) {
 	}
 }
 
+// TestScene_ProjectKeepsALongClipBeforeTheViewpoint checks that a clip
+// reaching far past the shape on one axis, as the layout bounds a run's
+// lines, projects to a band over the shape and not to a wedge folded at
+// the camera's viewpoint, which cut a tilted shape's text to its middle.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: a rectangle under perspectiveRelaxed holding the
+//     line "perspectiveRelaxed" printed "tive" alone.
+func TestScene_ProjectKeepsALongClipBeforeTheViewpoint(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 260, Y: 140, Width: 170, Height: 110}
+	s := Scene{Camera: "perspectiveRelaxed"}
+	band := []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 0, Y: -14400}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 155, Y: -14400}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 155, Y: 28800}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 0, Y: 28800}}},
+		{Kind: typeset.ClosePath},
+	}
+	dot := &typeset.Path{Ops: []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 1, Y: 1}}}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 2, Y: 1}}}, {Kind: typeset.ClosePath}}, Fill: &typeset.Fill{Color: typeset.Black}}
+	g := &typeset.Group{Transform: typeset.Matrix{A: 1, D: 1, E: 267, F: 186}, Opacity: 1, Clip: &typeset.Path{Ops: band, Fill: &typeset.Fill{}}, Content: []typeset.Fragment{dot}}
+	out, err := s.Project([]typeset.Fragment{g}, box, 0, false, false, nil)
+	if err != nil || len(out) != 1 {
+		t.Fatalf("%d fragments, %v; want the clipped group", len(out), err)
+	}
+	clip := out[0].(*typeset.Group).Clip
+	for _, op := range clip.Ops {
+		if op.Kind == typeset.ClosePath {
+			continue
+		}
+		if p := op.P[0]; math.Abs(p.X-345) > 600 || math.Abs(p.Y-195) > 600 {
+			t.Fatalf("clip point %+v lies far past the shape: the band folded at the viewpoint", p)
+		}
+	}
+}
+
 // TestScene_ProjectRefusesTheViewpoint checks that a shape reaching its
 // camera's viewpoint is refused, front and walls, so that it prints flat,
 // and that a projection stops at its cap.

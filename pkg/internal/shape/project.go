@@ -88,7 +88,8 @@ func (s *Scene) Project(frags []typeset.Fragment, box typeset.Rect, rot float64,
 	if !p.clear(box, s.Z, s.Z-max(0, s.Depth)) {
 		return nil, ErrNearViewpoint
 	}
-	pr := projection{p: &p, z: s.Z, glyphs: glyphs}
+	g := max(box.Width, box.Height)
+	pr := projection{p: &p, z: s.Z, glyphs: glyphs, reach: typeset.Rect{X: box.X - g, Y: box.Y - g, Width: float64(box.Width + float64(2*g)), Height: float64(box.Height + float64(2*g))}}
 	out := pr.frags(frags, typeset.Identity, 0)
 	if pr.capped {
 		return out, ErrProjectionCapped
@@ -120,6 +121,9 @@ type projection struct {
 	glyphs GlyphOutlines
 	ops    int
 	capped bool
+	// reach is the part of the shape's plane a clip is kept within: the
+	// box grown by its larger side on every side.
+	reach typeset.Rect
 }
 
 // maxProjectDepth bounds the nesting of groups a projection follows.
@@ -179,7 +183,7 @@ func (pr *projection) frags(frags []typeset.Fragment, m typeset.Matrix, depth in
 			g.Content = pr.frags(v.Content, inner, depth+1)
 			if v.Clip != nil {
 				c := *v.Clip
-				c.Ops = pr.ops2(v.Clip.Ops, inner)
+				c.Ops = pr.ops2(pr.reachable(v.Clip.Ops, inner), typeset.Identity)
 				c.Stroke = nil
 				g.Clip = &c
 			}
@@ -193,6 +197,26 @@ func (pr *projection) frags(frags []typeset.Fragment, m typeset.Matrix, depth in
 			if len(g.Content) > 0 {
 				out = append(out, &g)
 			}
+		}
+	}
+	return out
+}
+
+// reachable returns the clip ops, in coordinates m maps to the box's, in
+// the box's coordinates with each point brought within [projection.reach].
+// A clip that only bounds a run's lines on one axis (a band of the
+// layout, tens of thousands of points long) would otherwise reach past
+// the camera's viewpoint, where a projection folds it into a wedge that
+// cuts the text; within the reach it projects to a band again, and what
+// lies past the reach is not drawn whatever the clip.
+func (pr *projection) reachable(ops []typeset.PathOp, m typeset.Matrix) []typeset.PathOp {
+	r := pr.reach
+	out := make([]typeset.PathOp, len(ops))
+	for i, op := range ops {
+		out[i] = op
+		for k := range op.P {
+			x, y := applyMatrix(m, op.P[k].X, op.P[k].Y)
+			out[i].P[k] = typeset.Point{X: min(r.X+r.Width, max(r.X, x)), Y: min(r.Y+r.Height, max(r.Y, y))}
 		}
 	}
 	return out
