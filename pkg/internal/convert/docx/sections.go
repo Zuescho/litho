@@ -602,7 +602,12 @@ func (d *document) body(root *ooxml.Element) []*section {
 			// laid out, as LibreOffice imports it, unless it starts the
 			// document: its section then takes a page of its own.
 			if sp == nil || !emptyParagraph(e) || closed == 0 && len(cur) == 0 {
+				n := len(cur)
 				d.blocksInto(st, nil, &ooxml.Element{Children: []*ooxml.Element{e}}, 0, &cur)
+				if sp != nil && n > 0 && fieldCodesOnly(e) {
+					// Its field characters are read; its line is not.
+					cur = cur[:n]
+				}
 			}
 			if sp != nil {
 				closeSection(sp)
@@ -666,6 +671,42 @@ func (d *document) body(root *ooxml.Element) []*section {
 		}
 	}
 	return secs
+}
+
+// fieldCodesOnly reports a w:p whose runs hold the start of a field
+// alone, its begin and separate characters and its codes (17.16.18
+// fldChar, 17.16.23 instrText), and so nothing a page shows: a paragraph
+// that carries a section break holding such runs alone prints no line in
+// Word, as an empty one prints none. One where a field ends prints its
+// line.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/IndexFieldFlagF.docx: Word prints the
+//     entries of an INDEX field whose begin and separator sit in a
+//     paragraph of a continuous section break 25.3 points below the
+//     heading before it, as it prints those of an index whose break
+//     paragraph is empty, where a line of that paragraph would add 25.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bookmark/bookmark.docx:
+//     leaving out the line of a break paragraph that ends a TOC field
+//     lowers layout from 0.400 to 0.380.
+func fieldCodesOnly(p *ooxml.Element) bool {
+	runs := false
+	for _, c := range p.Children {
+		switch {
+		case c.Is(w, "pPr"), c.Is(w, "bookmarkStart"), c.Is(w, "bookmarkEnd"), c.Is(w, "proofErr"):
+		case c.Is(w, "r"):
+			for _, k := range c.Children {
+				if !k.Is(w, "rPr") && !k.Is(w, "fldChar") && !k.Is(w, "instrText") || k.Is(w, "fldChar") && attrOr(k, "fldCharType") == "end" {
+					return false
+				}
+			}
+			runs = true
+		default:
+			return false
+		}
+	}
+	return runs
 }
 
 // emptyParagraph reports a w:p without runs, fields or drawings.

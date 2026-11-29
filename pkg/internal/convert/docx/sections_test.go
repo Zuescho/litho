@@ -113,6 +113,13 @@ func TestSections_EmptySectionParagraphDropped(t *testing.T) {
 		paras int
 	}{
 		{"after text", a + brk + b, 2},
+		// A break paragraph holding a field's begin and code alone prints
+		// no line either; the field's result follows it.
+		{"field codes", a + `<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> INDEX </w:instrText></w:r>` +
+			`<w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` + b + `<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`, 3},
+		// One where a field ends keeps its line.
+		{"field end", a + `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` + b +
+			`<w:p><w:pPr><w:sectPr/></w:pPr><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>` + b, 5},
 		// LibreOffice gives the section that starts the document a page
 		// of its own, empty.
 		{"first", brk + a + b, 3},
