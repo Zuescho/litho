@@ -706,7 +706,16 @@ func (r *reader) borderLine(e *ooxml.Element) sheet.Border {
 // alignment aligns left when turned counter-clockwise or by 180 degrees
 // and right otherwise, stacked text keeps the general alignment, which
 // centres it, and a vertically justified or distributed cell wraps. An indent level is three spaces of the Normal font, which the
-// caller resolves.
+// caller resolves. justifyLastLine is not read: Excel prints a justified
+// or distributed cell alike with it and without it.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: alignment prints its distributed cells with and without
+//     justifyLastLine alike, their last lines spread.
+//   - probe, xlsx: x23-bw-and-justify prints justified, distributed and
+//     indented distributed text, and a line of one-letter words, alike
+//     with justifyLastLine 1 and without it.
 func alignment(e *ooxml.Element) (a sheet.Alignment, indent int) {
 	if e == nil {
 		return a, 0
