@@ -59,6 +59,10 @@
 //     user unit taken as a CSS pixel. linearRGB is held in eight bits a
 //     channel: a round trip from sRGB moves a colour by up to 6 levels.
 //     An element whose filter names no filter element is not drawn.
+//   - Foreign objects: foreignObject with x, y, width and height, its
+//     content laid out by [Options.Foreign] in its box, under its
+//     transform, opacity, clip, mask and filter, clipped to the box
+//     unless its overflow is visible (SVG 2, 5.9).
 //   - Transforms: the transform attribute grammar (7.6).
 //   - Text: text and tspan with x, y, dx, dy lists, text-anchor and the
 //     font properties, shaped with the text package (10); a stroke unlike
@@ -73,7 +77,8 @@
 //
 // # Not supported
 //
-// Patterns are not drawn, with a warning: a pattern paints its fallback. A filter holding feTurbulence, feConvolveMatrix,
+// Patterns are not drawn, with a warning: a pattern paints its
+// fallback. A filter holding feTurbulence, feConvolveMatrix,
 // feDisplacementMap, feDiffuseLighting, feSpecularLighting or feImage,
 // and a filter of CSS filter functions, are not drawn either, with a
 // warning: the content is drawn unfiltered. BackgroundImage,
@@ -81,8 +86,9 @@
 // The lighter operator of feComposite composites as over. A mask that
 // names no mask element is not applied. A gradient spreadMethod of reflect or repeat is drawn as pad, and a
 // gradient text fill in the gradient's middle colour, each with a
-// warning. textPath, textLength, rotate, foreignObject, animation,
-// scripting and external style sheets are not supported. Elements
+// warning. textPath, textLength, rotate, animation, scripting and
+// external style sheets are not supported, nor foreignObject when the
+// caller gives no [Options.Foreign]. Elements
 // written with a namespace prefix are SVG elements only when the prefix
 // is bound to the SVG namespace.
 //

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	dom "golang.org/x/net/html"
 
@@ -32,6 +33,13 @@ type svgState struct {
 	// are the svg elements of the document, read as the tree is built and
 	// again once every page is laid out.
 	images, inline svg.Collector
+	// foreign holds the warnings of the layouts of foreign objects, read
+	// once every page is laid out.
+	foreign warnSink
+	// foreignImage styles and builds the foreign objects of the SVG image
+	// doc, read from u, as a document of its own, nil when it cannot.
+	// prepareDoc sets it: it takes the conversion's options.
+	foreignImage func(ctx context.Context, doc *dom.Node, u string) *foreignSet
 }
 
 // svgCtxKey marks a context that is decoding an SVG picture.
@@ -45,13 +53,30 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 		return nil, errNestedSVG
 	}
 	ctx = context.WithValue(ctx, svgCtxKey{}, true)
-	doc, err := svg.Parse(ctx, data, svg.Options{
+	opts := svg.Options{
 		Fonts:    r.svg.fonts,
 		Fallback: text.FallbackChromium,
 		Image: func(ctx context.Context, href string) (*svg.Raster, error) {
-			return r.svgRaster(ctx, resolveRef(u, href))
+			// An SVG image's image elements load data: URLs alone (SVG 2,
+			// Conformance Criteria, secure static mode).
+			if !isDataURL(href) {
+				return nil, errSealed
+			}
+			return r.svgRaster(ctx, href)
 		},
-	})
+	}
+	if prepare := r.svg.foreignImage; prepare != nil {
+		// The foreign objects of an SVG image are laid out as Chromium
+		// prints them: styled by the image's own style sheets, the
+		// image a document of its own.
+		var once sync.Once
+		var set *foreignSet
+		opts.Foreign = func(ctx context.Context, n *dom.Node, w, h float64, room int) []typeset.Fragment {
+			once.Do(func() { set = prepare(ctx, documentOf(n), u) })
+			return set.layOut(ctx, n, w, h, room)
+		}
+	}
+	doc, err := svg.Parse(ctx, data, opts)
 	if err != nil {
 		return nil, pictureDataError{fmt.Errorf("parsing the SVG image: %w", err)}
 	}
@@ -121,18 +146,23 @@ const minPictureSide = 1e-3
 // inlineSVG builds the replaced node of an svg element of the document,
 // inline SVG (HTML Standard, 4.8.16), styled st: a vector picture drawn
 // from the element's own tree, inheriting the element's colour and font,
-// with the document's style elements applying to its content. Its width
-// and height attributes size it as presentational hints do (SVG 2, 8.2).
-func (b *builder) inlineSVG(ctx context.Context, n *dom.Node, st *css.Style) []*layout.Node {
+// with the document's style elements applying to its content and the
+// HTML content of its foreign objects laid out by the document's layout
+// (SVG 2, 5.9). Its width and height attributes size it as presentational
+// hints do (SVG 2, 8.2).
+func (b *builder) inlineSVG(ctx context.Context, n *dom.Node, st *css.Style, depth int) ([]*layout.Node, error) {
 	if st == nil || st.Display == css.DisplayNone {
-		return nil
+		return nil, nil
+	}
+	if err := b.foreignContent(ctx, n, depth); err != nil {
+		return nil, err
 	}
 	doc, err := svg.FromNode(ctx, n, b.svgOptions(n, st))
 	if err != nil {
 		if ctx.Err() == nil {
 			b.warnings = append(b.warnings, typeset.Warning{Code: warningCode(pictureDataError{err}), Effect: warn.Omitted, Message: fmt.Sprintf("an inline SVG was left out: %v", err)})
 		}
-		return nil
+		return nil, nil
 	}
 	b.res.svg.inline.Add(doc, "in an inline SVG: ")
 	b.warnings = append(b.warnings, b.res.svg.inline.Take()...)
@@ -165,7 +195,7 @@ func (b *builder) inlineSVG(ctx context.Context, n *dom.Node, st *css.Style) []*
 			node.Alt = svgDerivedAlt(n)
 		}
 	}
-	return []*layout.Node{node}
+	return []*layout.Node{node}, nil
 }
 
 // svgOptions returns the options the svg element n of the document,
@@ -180,7 +210,7 @@ func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
 			sheets = append(sheets, textContent(s))
 		}
 	}
-	return svg.Options{
+	opts := svg.Options{
 		Fonts:    b.res.svg.fonts,
 		Fallback: text.FallbackChromium,
 		Image: func(ctx context.Context, href string) (*svg.Raster, error) {
@@ -196,6 +226,10 @@ func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
 		},
 		Sheets: sheets,
 	}
+	if b.foreign != nil {
+		opts.Foreign = b.foreign.layOut
+	}
+	return opts
 }
 
 // svgShapes are the SVG shape elements an offset-path names by url():
@@ -428,6 +462,14 @@ func svgTitle(n *dom.Node) string {
 		}
 	}
 	return ""
+}
+
+// documentOf returns the root of the tree n belongs to.
+func documentOf(n *dom.Node) *dom.Node {
+	for n.Parent != nil {
+		n = n.Parent
+	}
+	return n
 }
 
 // within reports whether n lies in the subtree of root.

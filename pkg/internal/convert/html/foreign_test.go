@@ -1,0 +1,164 @@
+package html
+
+import (
+	"encoding/base64"
+	"io/fs"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
+)
+
+// colorOf returns the colour of the first text run of doc that holds s.
+func colorOf(t *testing.T, doc *typeset.Document, s string) typeset.Color {
+	t.Helper()
+	for _, tx := range texts(doc) {
+		var b strings.Builder
+		for _, g := range tx.Glyphs {
+			b.WriteString(g.Text)
+		}
+		if strings.Contains(b.String(), s) {
+			return tx.Color
+		}
+	}
+	t.Fatalf("no text run holds %q", s)
+	return typeset.Color{}
+}
+
+// The HTML content of a foreignObject in an inline SVG is laid out by the
+// document's layout in the object's box (SVG 2, 5.9): styled by the
+// document's cascade, the drawing's own style element included, and
+// making no outline entry of its headings.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 prints a Mermaid-style label centred in a
+//     table cell, text wrapped and clipped to its box, a box whose
+//     overflow is visible, scaled and turned boxes, and an SVG image's
+//     foreign objects in an img and a background, 1,837 of 110,149 and
+//     2,392 of 253,487 pixels apart from litho at 110 dpi.
+func TestForeignObject_LaidOutByTheDocument(t *testing.T) {
+	src := `<!doctype html><style>.lab { color: rgb(0, 0, 255) }</style>` +
+		`<svg width="300" height="100"><style>#d .inner { color: rgb(255, 0, 0) }</style><g id="d">` +
+		`<foreignObject x="10" y="10" width="200" height="60"><div xmlns="http://www.w3.org/1999/xhtml" class="lab">Bluelabel <span class="inner">Redword</span></div>` +
+		`<h2 xmlns="http://www.w3.org/1999/xhtml">Hiddenheading</h2></foreignObject></g></svg><h1>Shown</h1>`
+	doc := convertDoc(t, src, Options{OmitOutline: false})
+	got := docText(doc)
+	for _, w := range []string{"Bluelabel", "Redword", "Hiddenheading", "Shown"} {
+		if !strings.Contains(got, w) {
+			t.Errorf("text %q lacks %q", got, w)
+		}
+	}
+	if c := colorOf(t, doc, "Bluelabel"); c.B != 1 || c.R != 0 {
+		t.Errorf("the label is %+v, want the document's blue", c)
+	}
+	if c := colorOf(t, doc, "Redword"); c.R != 1 || c.B != 0 {
+		t.Errorf("the word is %+v, want the drawing's red", c)
+	}
+	if len(doc.Outline) != 1 || doc.Outline[0].Title != "Shown" {
+		t.Errorf("outline %+v, want the one heading outside the drawing", doc.Outline)
+	}
+	for _, w := range doc.Warnings {
+		if strings.Contains(w.Message, "foreign") {
+			t.Errorf("warning %+v", w)
+		}
+	}
+}
+
+// The foreign objects of an SVG image are laid out as Chromium prints
+// them, styled by the image's own style element.
+func TestForeignObject_InAnSVGImage(t *testing.T) {
+	img := `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="80"><style>div { color: rgb(255, 0, 0) }</style>` +
+		`<foreignObject width="200" height="80"><div xmlns="http://www.w3.org/1999/xhtml">Imagelabel</div></foreignObject></svg>`
+	fsys := fstest.MapFS{"a.svg": {Data: []byte(img)}}
+	for _, src := range []string{`<img src="a.svg" alt="">`, `<div style="width:200px;height:80px;background:url(a.svg)"></div>`} {
+		doc := convertDoc(t, `<!doctype html>`+src, Options{Resources: fsys})
+		if c := colorOf(t, doc, "Imagelabel"); c.R != 1 || c.G != 0 {
+			t.Errorf("%s: the label is %+v, want the image's red", src, c)
+		}
+	}
+}
+
+// Foreign objects nested through the inline drawings of their content stop
+// at maxForeignDepth, with a warning.
+func TestForeignObject_NestingIsBounded(t *testing.T) {
+	inner := `<p>Deepest</p>`
+	for range maxForeignDepth + 1 {
+		inner = `<svg width="100" height="100"><foreignObject width="100" height="100">` + inner + `</foreignObject></svg>`
+	}
+	doc := convertDoc(t, `<!doctype html>`+inner, Options{})
+	if !hasWarning(doc.Warnings, warn.LimitReached, "foreign objects nested deeper") {
+		t.Errorf("warnings %+v, want the nesting cap's", doc.Warnings)
+	}
+}
+
+// openLog is a file system that records every name opened.
+type openLog struct {
+	fsys   fstest.MapFS
+	mu     sync.Mutex
+	opened []string
+}
+
+func (o *openLog) Open(name string) (fs.File, error) {
+	o.mu.Lock()
+	o.opened = append(o.opened, name)
+	o.mu.Unlock()
+	return o.fsys.Open(name)
+}
+
+// countImages returns how many pictures doc paints.
+func countImages(doc *typeset.Document) int {
+	n := 0
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Image:
+				n++
+			}
+		}
+	}
+	for _, pg := range doc.Pages {
+		walk(pg.Content)
+	}
+	return n
+}
+
+// An SVG used as an image loads nothing from outside itself (SVG 2,
+// Conformance Criteria, secure static mode): its foreign objects' links,
+// imports, web fonts and pictures and its image elements read no file of
+// the resources, data: URLs aside, and the refusal is reported. An inline
+// SVG keeps the page's resources.
+func TestSVGImage_LoadsNothingFromOutside(t *testing.T) {
+	data := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes(t, 2, 2))
+	img := `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><style>@import url(i.css); @font-face { font-family: W; src: url(w.ttf) }</style>` +
+		`<foreignObject width="200" height="100"><div xmlns="http://www.w3.org/1999/xhtml"><link rel="stylesheet" href="s.css"/>` +
+		`<p style="font-family: W">Text</p><img src="p.png" width="10" height="10"/><img src="` + data + `" width="10" height="10"/></div></foreignObject>` +
+		`<image href="p.png" y="120" width="10" height="10"/><image href="` + data + `" x="20" y="120" width="10" height="10"/></svg>`
+	files := &openLog{fsys: fstest.MapFS{
+		"a.svg": {Data: []byte(img)}, "p.png": {Data: pngBytes(t, 2, 2)},
+		"i.css": {Data: []byte("p { color: red }")}, "s.css": {Data: []byte("p { color: red }")}, "w.ttf": {Data: []byte("x")},
+	}}
+	doc := convertDoc(t, `<!doctype html><img src="a.svg" alt="">`, Options{Resources: files})
+	for _, name := range files.opened {
+		if name != "a.svg" {
+			t.Errorf("the SVG image read %s", name)
+		}
+	}
+	if n := countImages(doc); n != 2 {
+		t.Errorf("%d pictures, want the two data: ones", n)
+	}
+	if !hasWarning(doc.Warnings, warn.ContentUnsupported, "loads nothing from outside itself") {
+		t.Errorf("warnings %+v", doc.Warnings)
+	}
+	inline := &openLog{fsys: fstest.MapFS{"p.png": {Data: pngBytes(t, 2, 2)}}}
+	doc = convertDoc(t, `<!doctype html><svg width="100" height="100"><image href="p.png" width="10" height="10"/></svg>`, Options{Resources: inline})
+	if len(inline.opened) != 1 || countImages(doc) != 1 {
+		t.Errorf("an inline SVG read %v and painted %d pictures", inline.opened, countImages(doc))
+	}
+}

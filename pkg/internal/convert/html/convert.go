@@ -22,6 +22,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // layoutFunc is the layout engine [Convert] calls.
@@ -321,6 +322,17 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		res = newResources(o.Resources)
 	}
 	res.svg.fonts = fonts
+	res.svg.foreignImage = func(ctx context.Context, doc *dom.Node, u string) *foreignSet {
+		io := svgImageOptions(o, res, u)
+		p, err := prepareDoc(ctx, doc, io, res.svg.fonts, newPrintSetup(io))
+		if err != nil {
+			if ctx.Err() == nil {
+				res.svg.foreign.add(typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf("the foreign objects of the SVG image %s were left out: %v", displayURL(u), err)})
+			}
+			return nil
+		}
+		return p.b.foreign
+	}
 	res.client = o.HTTPClient
 	res.stop = o.stop
 	if o.frame == nil {
@@ -472,6 +484,31 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 	// stand at the start of each page (CSS Page 3, 6.1).
 	b.gcpm.track = resolver.MarginCounters()
 	b.targets.use = bandTargetUse(resolver.TargetUse(), bands)
+	lopts := layout.Options{
+		Page:             page,
+		PageAt:           pageAt,
+		FitFirstPage:     setup.fitted > 0,
+		FittedLimit:      setup.fitted,
+		PixelFontMetrics: !o.FractionalFontMetrics,
+		BrowserRules:     true,
+		Mode:             o.mode,
+		FeatureValues:    resolver.FontFeatureValues,
+		PaletteValues:    resolver.FontPaletteValues,
+		Lang:             scan.lang,
+		Fallback:         text.FallbackChromium,
+		Image:            res.picture,
+		ClipSource:       b.clipSource,
+		FilterSource:     b.filterSource,
+		MaskSource:       b.maskSource,
+		MaxPages:         o.MaxPages,
+		Logger:           o.Logger,
+		// The cascade charged the styles it computed for as long as
+		// the document tree lives, which outlives the layout.
+		ChargedStyle:      computed.Charged,
+		MeasureContainers: computed.QueriesContainers(),
+		Principal:         principalStyle(computed, scan.root),
+	}
+	b.foreignOpts, b.foreignFonts = lopts, fonts
 	root, err := b.buildRoot(ctx, scan.root)
 	if err != nil {
 		return nil, err
@@ -491,31 +528,8 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 	}
 
 	p := &prepared{
-		root: root,
-		layout: layout.Options{
-			Page:             page,
-			PageAt:           pageAt,
-			FitFirstPage:     setup.fitted > 0,
-			FittedLimit:      setup.fitted,
-			PixelFontMetrics: !o.FractionalFontMetrics,
-			BrowserRules:     true,
-			Mode:             o.mode,
-			FeatureValues:    resolver.FontFeatureValues,
-			PaletteValues:    resolver.FontPaletteValues,
-			Lang:             scan.lang,
-			Fallback:         text.FallbackChromium,
-			Image:            res.picture,
-			ClipSource:       b.clipSource,
-			FilterSource:     b.filterSource,
-			MaskSource:       b.maskSource,
-			MaxPages:         o.MaxPages,
-			Logger:           o.Logger,
-			// The cascade charged the styles it computed for as long as
-			// the document tree lives, which outlives the layout.
-			ChargedStyle:      computed.Charged,
-			MeasureContainers: computed.QueriesContainers(),
-			Principal:         principalStyle(computed, scan.root),
-		},
+		root:      root,
+		layout:    lopts,
 		meta:      scan.meta,
 		headings:  b.headings,
 		o:         o,
@@ -627,6 +641,12 @@ func (p *prepared) assemble(res *layout.Result) (*typeset.Document, error) {
 		// size added joins what parsing found.
 		doc.Warnings = append(doc.Warnings, p.svg.images.Take()...)
 		doc.Warnings = append(doc.Warnings, p.svg.inline.Take()...)
+	}
+	if p.svg != nil {
+		for _, w := range p.svg.foreign.take() {
+			w.Message = displayURL(w.Message)
+			doc.Warnings = append(doc.Warnings, w)
+		}
 	}
 	if err := p.pages.err; err != nil {
 		return nil, err

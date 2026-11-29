@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="160" viewBox="0 0 480 160">
+  <style>.box { font-family: "DejaVu Sans", sans-serif; font-size: 13px; color: #1b4332; }</style>
+  <rect x="20" y="40" width="160" height="80" rx="10" fill="#d8f3dc" stroke="#2d6a4f"/>
+  <rect x="300" y="40" width="160" height="80" rx="10" fill="#d8f3dc" stroke="#2d6a4f"/>
+  <path d="M180 80 H296" stroke="#2d6a4f" stroke-width="2" fill="none"/>
+  <path d="M290 74 L300 80 L290 86 z" fill="#2d6a4f"/>
+  <switch>
+    <foreignObject x="20" y="40" width="160" height="80" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility"><div xmlns="http://www.w3.org/1999/xhtml" class="box" style="display: flex; align-items: center; justify-content: center; width: 160px; height: 80px; text-align: center">Collect the<br/>samples</div></foreignObject>
+    <text x="100" y="85" text-anchor="middle" font-size="13">Collect the samples</text>
+  </switch>
+  <switch>
+    <foreignObject x="300" y="40" width="160" height="80" requiredFeatures="http://www.w3.org/TR/SVG11/feature#Extensibility"><div xmlns="http://www.w3.org/1999/xhtml" class="box" style="display: flex; align-items: center; justify-content: center; width: 160px; height: 80px; text-align: center"><u>Analyse</u>&#160;them</div></foreignObject>
+    <text x="380" y="85" text-anchor="middle" font-size="13">Analyse them</text>
+  </switch>
+</svg>

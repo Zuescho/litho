@@ -111,6 +111,9 @@ func (r *resources) fetchAbsolute(ctx context.Context, p *url.URL) ([]byte, erro
 // fetchTyped is [resources.fetch] with the response's media type and
 // final URL, for a stylesheet or a picture that needs them.
 func (r *resources) fetchTyped(ctx context.Context, u string) (fetched, error) {
+	if r.sealedOut(u) {
+		return fetched{}, errSealed
+	}
 	if isNetworkURL(u) {
 		return r.fetchNetwork(ctx, u)
 	}

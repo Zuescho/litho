@@ -124,6 +124,10 @@ type resources struct {
 	// pdf14 writes pictures for PDF 1.4, which reads no ICC profile of a
 	// major version past 2 (ISO 32000-1, Table 67).
 	pdf14 bool
+	// sealed, when set, makes these the resources of an SVG image's own
+	// content, which loads data: URLs alone ([resources.sealedOut]); it is
+	// called on each load refused.
+	sealed func()
 }
 
 // resourceAccount counts and caches what a document and the documents of
@@ -156,7 +160,29 @@ func newResources(fsys fs.FS) *resources {
 // frames read within the bounds of the conversion, with SVG pictures and
 // formulas of their own.
 func (r *resources) forFrame() *resources {
-	return &resources{fsys: r.fsys, client: r.client, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14}
+	return &resources{fsys: r.fsys, client: r.client, resourceAccount: r.resourceAccount, stop: r.stop, pdf14: r.pdf14, sealed: r.sealed}
+}
+
+// errSealed refuses a load an SVG image's own content asks for: an SVG
+// document used as an image loads no external resource, only data: URLs
+// (SVG 2, Conformance Criteria, secure static mode).
+var errSealed = errors.New("an SVG image loads nothing from outside itself")
+
+// sealedOut reports a load of u that r, the resources of an SVG image's
+// own content, refuses: any URL but a data: one. It reports the refusal
+// to r.sealed, which warns once.
+func (r *resources) sealedOut(u string) bool {
+	if r.sealed == nil || isDataURL(u) {
+		return false
+	}
+	r.sealed()
+	return true
+}
+
+// isDataURL reports a data: URL (RFC 2397).
+func isDataURL(u string) bool {
+	u = strings.TrimLeft(u, "\t\n\f\r ")
+	return len(u) >= 5 && strings.EqualFold(u[:5], "data:")
 }
 
 // fetch returns the bytes u names: a data: URL's payload (RFC 2397), an
@@ -165,6 +191,9 @@ func (r *resources) forFrame() *resources {
 func (r *resources) fetch(ctx context.Context, u string) ([]byte, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
+	}
+	if r.sealedOut(u) {
+		return nil, errSealed
 	}
 	if len(u) >= 5 && strings.EqualFold(u[:5], "data:") {
 		return decodeDataURL(u)
@@ -274,6 +303,10 @@ func decodeDataURL(u string) ([]byte, error) {
 
 // picture returns the decoded picture u names, decoding it once per URL.
 func (r *resources) picture(ctx context.Context, u string) (*layout.Picture, error) {
+	if r.sealedOut(u) {
+		// Checked before the cache, which the page's own pictures share.
+		return nil, errSealed
+	}
 	r.mu.Lock()
 	if res, ok := r.pictures[u]; ok {
 		r.mu.Unlock()

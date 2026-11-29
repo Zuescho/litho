@@ -128,7 +128,7 @@ func TestSVG_InlineInheritsTheDocument(t *testing.T) {
 
 func TestSVG_NestedSVGImageRefused(t *testing.T) {
 	fsys := fstest.MapFS{
-		"a.svg": {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="a.svg" width="10" height="10"/><rect width="5" height="5" fill="red"/></svg>`)},
+		"a.svg": {Data: []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><image href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'/%3E" width="10" height="10"/><rect width="5" height="5" fill="red"/></svg>`)},
 	}
 	doc := svgPage(t, `<img src="a.svg">`, fsys)
 	if got := filled(doc, svgRed); len(got) != 1 {

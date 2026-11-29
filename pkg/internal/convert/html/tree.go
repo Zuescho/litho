@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/svg"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -101,9 +102,17 @@ var unsupported = map[atom.Atom]bool{
 // builder turns the styled DOM into the layout's content tree. It lives
 // for one [Convert] call.
 type builder struct {
-	computed *css.Computed
-	res      *resources
-	scan     *scan
+	// foreign holds the content of the foreign objects of the inline SVG
+	// drawings, nil for none; foreignDepth counts those whose content is
+	// being built; foreignOpts and foreignFonts are the document's layout
+	// options and fonts, which the content lays out with.
+	foreign      *foreignSet
+	foreignDepth int
+	foreignOpts  layout.Options
+	foreignFonts *text.Fonts
+	computed     *css.Computed
+	res          *resources
+	scan         *scan
 	// media is the medium a <source media> and a sizes attribute are
 	// evaluated against.
 	media css.Media
@@ -333,7 +342,7 @@ func (b *builder) element(ctx context.Context, n *dom.Node, parent *css.Style, d
 			if n.Data != "svg" {
 				return nil, nil
 			}
-			return b.inlineSVG(ctx, n, b.computed.Style(n)), nil
+			return b.inlineSVG(ctx, n, b.computed.Style(n), depth)
 		}
 		if n.Namespace == "math" && n.Data == "math" && b.res.formulas != nil {
 			return b.mathElement(ctx, n, b.computed.Style(n)), nil

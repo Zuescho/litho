@@ -76,6 +76,16 @@ type Options struct {
 	Sheets []string
 	// Logger receives diagnostics, nil for none.
 	Logger *slog.Logger
+	// Foreign lays out the content of the foreignObject element n in a
+	// box of w by h points (SVG 2, 5.9): it returns the fragments that
+	// paint it in points, the origin at the box's top left, whose group
+	// nesting is at most room, nil for nothing. The drawing places them
+	// under the element's transform and clips them to the box unless the
+	// element's overflow is visible. It is called while drawing, from
+	// any goroutine, with the context of the drawing. nil leaves every
+	// foreignObject out with a warning, and a switch then chooses the
+	// element after it.
+	Foreign func(ctx context.Context, n *html.Node, w, h float64, room int) []typeset.Fragment
 }
 
 // Size is the natural size of a drawing (CSS Images 3, 4.1), from the

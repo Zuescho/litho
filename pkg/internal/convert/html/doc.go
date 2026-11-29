@@ -227,9 +227,17 @@
 //     size its width, height and viewBox give it (CSS Images 3, 4.3), with
 //     object-fit and object-position. An inline <svg> inherits its colour
 //     and font from the document, and the document's <style> elements
-//     style its content. An image element inside an SVG image draws a
-//     raster picture; an SVG one is left out with a warning. The svg
-//     package's warnings join the document's.
+//     style its content; its own <style> elements style the document
+//     (SVG 2, 6.3). The HTML content of a foreignObject is laid out by
+//     the document's layout in the object's box (SVG 2, 5.9), styled by
+//     the document's cascade in an inline <svg> and by the image's own
+//     style sheets in an SVG image; its links are not kept and its
+//     headings make no outline entry. An SVG image loads nothing from
+//     outside itself (SVG 2, secure static mode): its image elements and
+//     the stylesheets, fonts and pictures its foreign objects name load
+//     from data: URLs alone, anything else left out with a warning. An
+//     image element inside an SVG image draws a raster picture; an SVG
+//     one is left out with a warning. The svg package's warnings join the document's.
 //   - srcset, sizes and <picture> with its <source media type srcset sizes>
 //     choose the picture as the HTML Standard's source selection does
 //     (4.8.4.3), at a device pixel ratio of 1: the first <source> whose

@@ -169,12 +169,11 @@ var shapes = map[string]bool{
 
 // unsupported names the elements left out with a warning, and why.
 var unsupported = map[string]string{
-	"foreignObject": "foreign objects are not drawn",
-	"textPath":      "text on a path is not drawn",
-	"video":         "video is not drawn",
-	"audio":         "audio is not drawn",
-	"iframe":        "embedded documents are not drawn",
-	"canvas":        "canvas is not drawn",
+	"textPath": "text on a path is not drawn",
+	"video":    "video is not drawn",
+	"audio":    "audio is not drawn",
+	"iframe":   "embedded documents are not drawn",
+	"canvas":   "canvas is not drawn",
 }
 
 // element draws the element n, a child of an element styled parent. Any
@@ -187,7 +186,11 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 		r.d.warn(warn.ContentUnsupported, warn.Omitted, msg)
 		return
 	}
-	if !containers[name] && !shapes[name] && name != "use" && name != "text" && name != "image" {
+	if name == "foreignObject" && r.d.opts.Foreign == nil {
+		r.d.warn(warn.ContentUnsupported, warn.Omitted, "foreign objects are not drawn")
+		return
+	}
+	if !containers[name] && !shapes[name] && name != "use" && name != "text" && name != "image" && name != "foreignObject" {
 		return
 	}
 	if depth > maxDepth {
@@ -217,7 +220,9 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 	case name == "switch":
 		inner, done := r.open(s, n, st, nil)
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			if c.Type == html.ElementNode && c.Namespace == "svg" && passes(c) {
+			// A foreign object that cannot be drawn fails, so that the
+			// fallback after it draws (SVG 2, 5.7.1 and 5.9).
+			if c.Type == html.ElementNode && c.Namespace == "svg" && passes(c) && (c.Data != "foreignObject" || r.d.opts.Foreign != nil) {
 				r.element(c, st, inner, depth+1)
 				break
 			}
@@ -233,6 +238,8 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 		r.text(n, st, s)
 	case name == "image":
 		r.image(n, st, s)
+	case name == "foreignObject":
+		r.foreign(n, st, s)
 	}
 }
 
