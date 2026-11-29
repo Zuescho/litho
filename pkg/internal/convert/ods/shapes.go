@@ -58,7 +58,7 @@ func shapeElement(el *odf.Element) bool {
 		return false
 	}
 	switch el.Name.Local {
-	case "custom-shape", "rect", "ellipse", "circle", "line", "polyline", "polygon", "path", "regular-polygon", "measure", "connector":
+	case "custom-shape", "rect", "ellipse", "circle", "line", "polyline", "polygon", "path", "regular-polygon", "measure", "connector", "caption":
 		return true
 	}
 	return false
@@ -581,6 +581,11 @@ func measureArt(el *odf.Element, s *shapeStroke, p odf.Props, dx, dy float64) (s
 // a rectangle, an ellipse, a polygon, polyline or path, in the box svg:x,
 // svg:y, svg:width and svg:height give, under its draw:transform, moved
 // by (dx, dy), filled with paint and hatch, nil for none.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods chart2/moving-type.ods: Calc prints a draw:caption
+//     beside the chart, its box, its callout line and its text.
 func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt, s *shapeStroke, dx, dy float64) (shapeArt, bool) {
 	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
 	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
@@ -605,6 +610,9 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 				g = &shape.Geometry{Preset: "roundRect", Adjust: []shape.Adjust{{Name: "adj", Value: math.Min(rad/side, 0.5) * adjustUnit}}}
 			}
 		}
+	case "caption":
+		// A callout: its box and the line to its caption point.
+		g = odf.CaptionGeometry(el, w, h)
 	case "ellipse", "circle":
 		if k := el.A(odf.NSDraw, "kind"); k != "" && k != "full" {
 			r.warn("approximated", warn.ContentUnsupported, warn.Approximated, "ellipse sections, cuts and arcs are drawn as whole ellipses")

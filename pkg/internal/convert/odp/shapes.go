@@ -445,7 +445,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	case "polygon", "path", "regular-polygon":
 		s.Geometry = r.outline(el)
 	case "caption":
-		s.Geometry = captionGeometry(el, s.Box)
+		s.Geometry = odf.CaptionGeometry(el, s.Box.Width, s.Box.Height)
 	}
 	if hasParagraphs(el) {
 		r.inFontwork = el.Name.Local == "custom-shape" && isFontwork(el.Child(odf.NSDraw, "enhanced-geometry"))
@@ -509,39 +509,6 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 // than normal).
 func isFontwork(eg *odf.Element) bool {
 	return eg != nil && eg.A(odf.NSDraw, "text-path") == "true" && eg.A(odf.NSDraw, "text-path-mode") != "normal"
-}
-
-// captionGeometry returns the outline of a draw:caption (ODF 1.3, Part 3,
-// 10.3.11): its rectangle, filled and stroked, and its callout line,
-// stroked, from the middle of the rectangle's side nearest the caption
-// point to that point, draw:caption-point-x and -y (19.120, 19.121),
-// which are relative to the shape's corner. The line is straight, a
-// caption's simplest kind; nil without a caption point.
-func captionGeometry(el *odf.Element, box typeset.Rect) *shape.Geometry {
-	px, okX := odf.Length(el.A(odf.NSDraw, "caption-point-x"))
-	py, okY := odf.Length(el.A(odf.NSDraw, "caption-point-y"))
-	if !okX || !okY || box.Width <= 0 || box.Height <= 0 {
-		return nil
-	}
-	w, h := box.Width, box.Height
-	// The side whose outward direction points most at the caption point.
-	dx, dy := (px-float64(w/2))/w, (py-float64(h/2))/h
-	sx, sy := w/2, 0.0
-	switch {
-	case math.Abs(dx) >= math.Abs(dy) && dx < 0:
-		sx, sy = 0, h/2
-	case math.Abs(dx) >= math.Abs(dy):
-		sx, sy = w, h/2
-	case dy > 0:
-		sx, sy = w/2, h
-	}
-	rect := odf.Points(fmt.Sprintf("0,0 %g,0 %g,%g 0,%g", w, w, h, h), typeset.Rect{Width: w, Height: h}, true)
-	line := odf.Points(fmt.Sprintf("%g,%g %g,%g", sx, sy, px, py), typeset.Rect{Width: w, Height: h}, false)
-	if rect == nil || line == nil {
-		return nil
-	}
-	rect.Paths = append(rect.Paths, line.Paths...)
-	return &shape.Geometry{Custom: rect}
 }
 
 // connectorPreset maps a connector's draw:type (ODF 1.3, Part 3, 19.229)

@@ -400,3 +400,21 @@ func TestRead_ShapeHatch(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_Caption draws a draw:caption as a shape of the sheet, its box
+// and its text, as Calc prints a callout.
+func TestRead_Caption(t *testing.T) {
+	f := flat{
+		body: `<table:table table:name="S"><table:shapes>` +
+			`<draw:caption svg:x="2cm" svg:y="1cm" svg:width="4cm" svg:height="1.5cm" draw:caption-point-x="-2cm" draw:caption-point-y="0.2cm"><text:p>Callout</text:p></draw:caption>` +
+			`</table:shapes><table:table-row><table:table-cell/></table:table-row></table:table>`,
+	}
+	doc, _ := read(t, f.bytes())
+	d := doc.Sheets[0].Drawings
+	if len(d) != 1 {
+		t.Fatalf("%d drawings, want 1", len(d))
+	}
+	if cm := 72 / 2.54; d[0].Width < 4*cm-1 {
+		t.Errorf("caption %.2f wide, want at least its box's %.2f", d[0].Width, 4*cm)
+	}
+}

@@ -377,7 +377,7 @@ func TestRead_Drawings(t *testing.T) {
 		`<style:style style:name="ro1" style:family="table-row"><style:table-row-properties style:row-height="0.25in"/></style:style>` +
 		`</office:automatic-styles><office:body><office:spreadsheet><table:table table:name="S">` +
 		`<table:shapes><draw:frame draw:name="logo" svg:x="1in" svg:y="2in" svg:width="1in" svg:height="0.5in"><draw:image xlink:href="Pictures/a.png"/><svg:title>Logo</svg:title><svg:desc>Company logo</svg:desc></draw:frame>` +
-		`<draw:caption svg:x="0in" svg:y="0in"/></table:shapes>` +
+		`<draw:page-thumbnail svg:x="0in" svg:y="0in"/></table:shapes>` +
 		`<table:table-column table:style-name="co1" table:number-columns-repeated="4"/>` +
 		`<table:table-row table:style-name="ro1"><table:table-cell/></table:table-row>` +
 		`<table:table-row table:style-name="ro1"><table:table-cell/><table:table-cell>` +
