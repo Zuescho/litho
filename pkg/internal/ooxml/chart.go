@@ -319,6 +319,9 @@ func toTypeset(c css.Color) typeset.Color {
 //     with a blank point in each series and no c:dispBlanksAs: Excel
 //     breaks the 2007 chart's lines at the blanks and draws the 2013
 //     chart's to zero.
+//   - probe, xlsx: x20-blank-cells, an Excel 16 file, prints its eight
+//     charts without the element as at zero; probe, pptx:
+//     p08-pptx-blank-points, a PowerPoint 16 file, the same.
 func (p *chartReader) blanks(ch *Element) chart.Blanks {
 	def := chart.BlanksZero
 	if p.mso2007 {

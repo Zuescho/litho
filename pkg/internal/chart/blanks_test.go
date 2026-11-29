@@ -56,9 +56,10 @@ func strokes(frags []typeset.Fragment, col typeset.Color) []int {
 // TestRender_BlankPoints draws a blank point of each kind of group as
 // the chart's [Chart.Blanks] and its application ask: a line stops at a
 // gap, joins over a span, drops to zero; a stacked line plots zero under
-// Office's rules and stops under LibreOffice's; a standard area leaves a
-// gap closed to the axis under Office's rules and drops to zero under
-// LibreOffice's; a scatter line stops at a gap.
+// Office's rules and stops under LibreOffice's; a standard area at a gap
+// leaves a gap closed to the axis under Office's rules and drops to zero
+// under LibreOffice's, and at a span drops to zero under Office's and
+// joins its points under LibreOffice's; a scatter line stops at a gap.
 func TestRender_BlankPoints(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -78,7 +79,7 @@ func TestRender_BlankPoints(t *testing.T) {
 		{"stacked line gap, LibreOffice", Line, Stacked, BlanksGap, LibreOfficeRules, []int{2, 2}, nil},
 		{"stacked line span, LibreOffice", Line, Stacked, BlanksSpan, LibreOfficeRules, []int{2, 2}, nil},
 		{"area gap, Office", Area, Clustered, BlanksGap, OfficeRules, nil, []int{4, 4}},
-		{"area span, Office", Area, Clustered, BlanksSpan, OfficeRules, nil, []int{4, 4}},
+		{"area span, Office", Area, Clustered, BlanksSpan, OfficeRules, nil, []int{10}},
 		{"area gap, LibreOffice", Area, Clustered, BlanksGap, LibreOfficeRules, nil, []int{10}},
 		{"area span, LibreOffice", Area, Clustered, BlanksSpan, LibreOfficeRules, nil, []int{8}},
 		{"area zero, Office", Area, Clustered, BlanksZero, OfficeRules, nil, []int{10}},

@@ -29,8 +29,8 @@ type stackedValues struct {
 //     stacked line leaves a gap where the chart asks for a span.
 //   - A standard area under LibreOffice's rules drops to zero at a gap,
 //     and under Office's leaves a gap closed down to the axis at the
-//     points on either side, where it is asked for a span too: a span
-//     joins lines only (21.2.3.10 ST_DispBlanksAs).
+//     points on either side; under Office's a span drops it to zero: a
+//     span joins lines only (21.2.3.10 ST_DispBlanksAs).
 //   - A bar draws nothing for a blank under a span, as under a gap, and
 //     a bubble nothing under any.
 //
@@ -40,6 +40,12 @@ type stackedValues struct {
 //     series over its blank April at the sum of the series below it;
 //     its standard area, at gap, drops to the axis straight down at
 //     March and up at May around the blank April.
+//   - probe, xlsx: x20-blank-cells printed by Excel: lines, scatter and
+//     radar lines stop at gap, drop to 0 at zero and join at span; a
+//     stacked line plots zero at all three, as a stacked area does; a
+//     standard area leaves a gap closed straight down at gap and slopes
+//     to zero at zero and at span; columns draw no bar and no label at
+//     gap and span, a label 0 at zero.
 //   - probe, xlsx: x20-blank-cells printed by the pinned LibreOffice: a
 //     standard area at gap slopes to zero as at zero, at span joins its
 //     points; a stacked area draws zero at gap, zero and span; a stacked
@@ -56,7 +62,7 @@ func (rd *renderer) blanks(g *Group) Blanks {
 		case !rd.office() && b == BlanksGap:
 			return BlanksZero
 		case rd.office() && b == BlanksSpan:
-			return BlanksGap
+			return BlanksZero
 		}
 	case Line, Radar:
 		switch {
