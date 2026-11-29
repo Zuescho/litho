@@ -319,7 +319,9 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		if !whole {
 			// Not one "#" fits: Excel starts it at the cell's left.
 			d.hAlign = HLeft
-		} else if st.Align.Horizontal == HGeneral {
+		} else {
+			// Excel centres the "#" whatever the cell's alignment
+			// (excelHashes).
 			d.hAlign = HCenter
 		}
 	} else if d.res.Fill != 0 && !d.wrap {
@@ -354,7 +356,8 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 // does not fit its room, in the font f: as many as the room holds at the
 // advance of "#" at the size Excel's printer sets f in, unrounded, one at
 // least; and whether one fits. Excel then sets them at the advance rounded
-// to a printer pixel, which may run past the room.
+// to a printer pixel, which may run past the room. The "#" stand
+// centred whatever the cell's horizontal alignment.
 //
 // # Corpus evidence
 //
@@ -371,6 +374,9 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 //   - litho/xlsx: real_dashboard fills 26.86 points right of an icon with
 //     four; column_widths prints one "#" for 205 in a column of 0.5
 //     characters, 2.4 points, from the column's left edge.
+//   - probe, xlsx: a date too wide for its column prints five "#" at the
+//     same place, 54.48 points from the page's edge, left-aligned,
+//     right-aligned and centred.
 func (b *pageBuilder) excelHashes(f font, room float64) (string, bool) {
 	fw, ok := b.m.printedAdvance(f, '#')
 	if !ok {
