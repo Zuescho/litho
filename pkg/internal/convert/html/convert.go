@@ -719,6 +719,12 @@ func scanDocument(ctx context.Context, doc *dom.Node, shadows *css.Shadows, docU
 			s.math = true
 		}
 		s.scripts += scriptsOf(n)
+		if n.Namespace == "svg" && n.Data == "style" {
+			// An SVG style element of an HTML document is a style sheet of
+			// the document (SVG 2, 6.3; CSSOM 1, 6.2), whose rules apply
+			// outside its drawing too.
+			s.sheets = append(s.sheets, n)
+		}
 		if n.Namespace != "" {
 			return true
 		}

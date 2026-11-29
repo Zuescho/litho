@@ -51,7 +51,7 @@ func (c *collector) stylesheets(ctx context.Context, user []string, elems []*dom
 			break
 		}
 		var s *css.Stylesheet
-		if n.DataAtom == atom.Style {
+		if n.DataAtom == atom.Style || n.Namespace == "svg" {
 			s = c.styleElement(ctx, n)
 		} else {
 			s = c.linkElement(ctx, n)
@@ -66,7 +66,7 @@ func (c *collector) stylesheets(ctx context.Context, user []string, elems []*dom
 				return sheets
 			}
 			var s *css.Stylesheet
-			if n.DataAtom == atom.Style {
+			if n.DataAtom == atom.Style || n.Namespace == "svg" {
 				s = c.styleElement(ctx, n)
 			} else {
 				s = c.linkElement(ctx, n)

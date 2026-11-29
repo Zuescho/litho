@@ -170,12 +170,13 @@ func (b *builder) inlineSVG(ctx context.Context, n *dom.Node, st *css.Style) []*
 
 // svgOptions returns the options the svg element n of the document,
 // styled st, draws with: the document's style elements apply to its
-// content, it inherits the element's colour, font and language, and its
+// content, those of other drawings among them, its own read by the
+// drawing, it inherits the element's colour, font and language, and its
 // text falls back as Chromium's does.
 func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
 	var sheets []string
 	for _, s := range b.scan.sheets {
-		if s.Namespace == "" && s.Data == "style" {
+		if s.Data == "style" && !within(s, n) {
 			sheets = append(sheets, textContent(s))
 		}
 	}
@@ -427,4 +428,14 @@ func svgTitle(n *dom.Node) string {
 		}
 	}
 	return ""
+}
+
+// within reports whether n lies in the subtree of root.
+func within(n, root *dom.Node) bool {
+	for p := n; p != nil; p = p.Parent {
+		if p == root {
+			return true
+		}
+	}
+	return false
 }
