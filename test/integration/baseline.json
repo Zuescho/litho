@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-29T18:51:36Z",
+  "captured_at": "2026-11-29T19:27:48Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9336,8 +9336,8 @@
     "libreoffice/docx": {
       "features": {
         "diff": {
-          "matched": 272,
-          "mismatched": 11,
+          "matched": 273,
+          "mismatched": 10,
           "skipped": 58,
           "metrics": {
             "convert_error": 0,
@@ -9507,7 +9507,7 @@
               "text_f1": 1
             },
             "layout/tdf124600.docx": {
-              "layout": 0.4766,
+              "layout": 0.9155,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9667,7 +9667,7 @@
               "text_f1": 1
             },
             "ooxmlexport/2_table_doc.docx": {
-              "layout": 0.9966,
+              "layout": 0.996,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9763,7 +9763,7 @@
               "text_f1": 0.9605
             },
             "ooxmlexport/FDO76248.docx": {
-              "layout": 0.9724,
+              "layout": 0.9722,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9939,7 +9939,7 @@
               "text_f1": 1
             },
             "ooxmlexport/TableWithAboveCaptions.docx": {
-              "layout": 0.9985,
+              "layout": 0.9979,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10059,7 +10059,7 @@
               "text_f1": 1
             },
             "ooxmlexport/all_gaps_word.docx": {
-              "layout": 0.9118,
+              "layout": 0.9232,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10219,11 +10219,11 @@
               "text_f1": 1
             },
             "ooxmlexport/conditionalstyles-tbllook.docx": {
-              "layout": 0.9613,
+              "layout": 0.9959,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "ooxmlexport/crop-pixel.docx": {
@@ -10739,7 +10739,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo65090.docx": {
-              "layout": 0.99,
+              "layout": 0.9899,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10811,7 +10811,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo67013.docx": {
-              "layout": 0.9329,
+              "layout": 0.9661,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11019,7 +11019,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo74357.docx": {
-              "layout": 0.9901,
+              "layout": 0.9848,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54628,7 +54628,7 @@
               "text_f1": 0.943
             },
             "comments": {
-              "layout": 0.9717,
+              "layout": 0.9715,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54636,7 +54636,7 @@
               "text_f1": 1
             },
             "comments-annotations": {
-              "layout": 0.9717,
+              "layout": 0.9715,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54796,7 +54796,7 @@
               "text_f1": 1
             },
             "fields-ref-bookmarks": {
-              "layout": 0.9712,
+              "layout": 0.9711,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54876,7 +54876,7 @@
               "text_f1": 1
             },
             "images-crop-transform": {
-              "layout": 0.8001,
+              "layout": 0.8018,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54884,7 +54884,7 @@
               "text_f1": 1
             },
             "images-formats": {
-              "layout": 0.9789,
+              "layout": 0.9827,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54908,11 +54908,11 @@
               "text_f1": 0.9762
             },
             "images-wrap": {
-              "layout": 0.977,
+              "layout": 0.9762,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 1,
+              "strict": 0.5,
               "text_f1": 1
             },
             "index-field": {
@@ -55492,12 +55492,12 @@
               "text_f1": 1
             },
             "para-tabs": {
-              "layout": 0.8271,
+              "layout": 0.8864,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8756
+              "text_f1": 0.8768
             },
             "run-highlight-shading": {
               "layout": 0.8563,
@@ -55540,7 +55540,7 @@
               "text_f1": 0.9706
             },
             "sections-columns": {
-              "layout": 0.873,
+              "layout": 0.8905,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55716,11 +55716,11 @@
               "text_f1": 1
             },
             "styles-table-conditional": {
-              "layout": 0.9253,
+              "layout": 0.9734,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 1
             },
             "tables-borders": {
@@ -55732,7 +55732,7 @@
               "text_f1": 1
             },
             "tables-cell-margins-alignment": {
-              "layout": 0.9696,
+              "layout": 0.966,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55740,12 +55740,12 @@
               "text_f1": 0.9848
             },
             "tables-diagonal-shading": {
-              "layout": 0.9072,
+              "layout": 0.9705,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.9697
+              "strict": 1,
+              "text_f1": 1
             },
             "tables-floating": {
               "layout": 0.9709,
@@ -55756,7 +55756,7 @@
               "text_f1": 1
             },
             "tables-header-rows-split": {
-              "layout": 0.9848,
+              "layout": 0.9853,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55780,7 +55780,7 @@
               "text_f1": 1
             },
             "tables-nested": {
-              "layout": 0.9575,
+              "layout": 0.9763,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55796,7 +55796,7 @@
               "text_f1": 1
             },
             "tables-widths-layout": {
-              "layout": 0.9545,
+              "layout": 0.956,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84074,7 +84074,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/insideH-Table_Inside_Horizontal_Edges_Border-val-thinThickThinSmallGap.docx.docx": {
-              "layout": 0.9895,
+              "layout": 0.9777,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84258,7 +84258,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/shd-Table_Shading-val-pct5.docx.docx": {
-              "layout": 0.9997,
+              "layout": 0.9996,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84290,7 +84290,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/top-Table_Top_Border-sz-255.docx": {
-              "layout": 0.7136,
+              "layout": 0.7057,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84794,7 +84794,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/conflicting_IDs.docx": {
-              "layout": 0.994,
+              "layout": 0.9934,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84818,7 +84818,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/miss_table-row_id.docx": {
-              "layout": 0.987,
+              "layout": 0.9862,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84834,7 +84834,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/partially_miss_table_row_ID.docx": {
-              "layout": 0.9914,
+              "layout": 0.9908,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84882,7 +84882,7 @@
               "text_f1": 0
             },
             "v2FxTestFiles/wordprocessing/O12_templates/BingoSheet_TP10220238.dotx": {
-              "layout": 0.9583,
+              "layout": 0.9483,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -84954,7 +84954,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/SDT/Sdt/sdtCell.docx": {
-              "layout": 0.993,
+              "layout": 0.9896,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85202,7 +85202,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footer_header/footer_header-fisrt.docx": {
-              "layout": 0.9356,
+              "layout": 0.9598,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -100572,7 +100572,7 @@
               "text_f1": 1
             },
             "document/Bug55142.docx": {
-              "layout": 0.9784,
+              "layout": 0.9782,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101012,12 +101012,12 @@
               "text_f1": 1
             },
             "document/form_footnotes.docx": {
-              "layout": 0.4339,
+              "layout": 0.5284,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 0.6667,
               "strict": 0,
-              "text_f1": 0.6354
+              "text_f1": 0.6411
             },
             "document/headerFooter.docx": {
               "layout": 0.9056,
