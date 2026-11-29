@@ -13,6 +13,7 @@ initial	max-lines	open: CSS Overflow 4 (editor's draft) gives <integer [1,inf]> 
 initial	outline-color	CSS UI 4 gives auto; Chromium 156 refuses outline-color: auto (CSS.supports false), and litho follows it
 initial	ruby-position	Chromium 156 parses over and under alone and computes the initial value to over; CSS Ruby 1, 4.1 gives alternate
 initial	text-autospace	CSS Text 4 gives normal; Chromium 156 computes no-autospace on a plain element, and litho's initial value is that
+unknown	-webkit-border-image	a legacy name Chromium 156 reads as a shorthand of border-image whose slice fills the middle whether the value says fill or not (CSS.supports true), that webref does not list
 unknown	-webkit-box-decoration-break	a legacy name Chromium 156 parses (CSS.supports true) that webref does not list as an alias of box-decoration-break
 unknown	-webkit-box-direction	a legacy name Chromium 156 parses (CSS.supports true) and lays out, normal or reverse, not inherited, the main axis direction of a display: -webkit-box container; webref lists the other -webkit-box- names from the Compatibility Standard and not this one
 unknown	-webkit-column-break-after	a legacy name Chromium 156 reads as break-after under keywords of its own (always as column, avoid as avoid-column), that webref does not list

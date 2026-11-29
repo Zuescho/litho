@@ -344,3 +344,39 @@ func quadToken(t token, widths bool) bool {
 	}
 	return false
 }
+
+// expandLegacyBorderImage expands -webkit-border-image or
+// -webkit-mask-box-image, the prefixed shorthands of border-image and
+// mask-border whose longhands starts at first: the standard grammar, the
+// slice filling the image's middle whether the value says fill or not, as
+// Chromium reads both. A slice the value leaves out is its initial one,
+// filled too.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 paints -webkit-border-image of a gradient
+//     sliced at 20 over the whole box, middle included, as border-image
+//     does with fill, and keeps the border widths when the value states
+//     image widths; -webkit-mask-box-image masks the middle too, and its
+//     -slice longhand alone leaves the middle out.
+func expandLegacyBorderImage(first propID) func(v []token, c *declCtx) ([]entry, bool) {
+	expand := expandBorderImage(first)
+	return func(v []token, c *declCtx) ([]entry, bool) {
+		out, ok := expand(v, c)
+		if !ok {
+			return nil, false
+		}
+		for i := range out {
+			if out[i].id != first+1 {
+				continue
+			}
+			s, ok := out[i].v.(sliceSpec)
+			if !ok {
+				s, _ = props[first+1].initial.(sliceSpec)
+			}
+			s.fill = true
+			out[i].v = s
+		}
+		return out, true
+	}
+}

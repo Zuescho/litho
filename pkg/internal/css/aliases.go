@@ -14,10 +14,11 @@ package css
 //   - font-stretch, which CSS Fonts 4, 2.3.1 makes an alias of font-width:
 //     Chromium parses no font-width, and litho keeps font-stretch as the
 //     property.
-//   - -webkit-mask-box-image and its five longhands, which the
-//     Compatibility Standard makes aliases of mask-border: Chromium parses
-//     no mask-border, and its -webkit-mask-box-image slices with fill when
-//     the value leaves fill out, where mask-border-slice does not.
+//   - -webkit-mask-box-image, which the Compatibility Standard makes an
+//     alias of mask-border: Chromium's slices with fill when the value
+//     leaves fill out, where mask-border's does not. It is a shorthand of
+//     its own (expandLegacyBorderImage); its five longhands are aliases
+//     of mask-border's, in [chromiumAliases].
 //
 // Two aliases keep the standard's reading where Chromium reads one form
 // otherwise: -webkit-border-radius with two values sets each corner's
@@ -95,8 +96,9 @@ var legacyAliases = map[string]string{
 // emphasis, shapes, clip-path, opacity, font-feature-settings,
 // hyphenate-character, writing-mode, text-orientation and user-select.
 // The prefixed names Chromium reads with values or effects of their own
-// (-webkit-box-*, -webkit-text-combine, -webkit-ruby-position,
-// -webkit-border-image, the origin components) are not in it.
+// (-webkit-box-*, -webkit-text-combine, -webkit-ruby-position, the
+// shorthands -webkit-border-image and -webkit-mask-box-image, the origin
+// components) are not in it.
 //
 // # Corpus evidence
 //
@@ -162,6 +164,11 @@ var chromiumAliases = map[string]string{
 	"-webkit-writing-mode":           "writing-mode",
 	"-webkit-text-orientation":       "text-orientation",
 	"-webkit-user-select":            "user-select",
+	"-webkit-mask-box-image-source":  "mask-border-source",
+	"-webkit-mask-box-image-slice":   "mask-border-slice",
+	"-webkit-mask-box-image-width":   "mask-border-width",
+	"-webkit-mask-box-image-outset":  "mask-border-outset",
+	"-webkit-mask-box-image-repeat":  "mask-border-repeat",
 }
 
 // propertyName returns the property a lowercased declared name stands

@@ -121,6 +121,11 @@ func (e *engine) newBox(n *Node, st *css.Style, kind boxKind, ctx genCtx) *box {
 	b := &box{node: n, st: st, kind: kind, first: true, last: true, lang: ctx.lang, elem: ctx.elem, link: ctx.link, depth: ctx.depth}
 	b.hidden = st.Visibility != css.Visible
 	b.seq = e.boxes
+	if st.MaskBorder.HasImage() {
+		// CSS Masking 1, 7 masks the element by the nine-slice of its mask
+		// border image, which litho does not draw.
+		e.warnOnce(warn.ContentUnsupported, warn.Omitted, "a mask border is not applied: the element is drawn unmasked by it", -1)
+	}
 	if n != nil && n.ID != "" {
 		b.id = n.ID
 	}

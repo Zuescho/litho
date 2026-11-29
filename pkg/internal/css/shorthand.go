@@ -214,15 +214,17 @@ func initShorthands() {
 				return []entry{{pWordBreak, pv}}, true
 			},
 		},
-		"border-image":      {longhands: ids(pBorderImageSource, 5), expand: expandBorderImage(pBorderImageSource)},
-		"mask-border":       {longhands: ids(pMaskBorderSource, 5), expand: expandBorderImage(pMaskBorderSource)},
-		"mask":              {longhands: ids(pMaskImage, 8), expand: expandMask},
-		"page-break-before": legacyBreak(pBreakBefore),
-		"page-break-after":  legacyBreak(pBreakAfter),
-		"page-break-inside": legacyBreakInside(),
-		"all":               {longhands: allLonghands(), expand: expandAll},
-		"font-variant":      {longhands: variantLonghands, expand: expandFontVariant},
-		"container":         {longhands: []propID{pContainerName, pContainerType}, expand: expandContainer},
+		"border-image":           {longhands: ids(pBorderImageSource, 5), expand: expandBorderImage(pBorderImageSource)},
+		"mask-border":            {longhands: ids(pMaskBorderSource, 5), expand: expandBorderImage(pMaskBorderSource)},
+		"-webkit-border-image":   {longhands: ids(pBorderImageSource, 5), expand: expandLegacyBorderImage(pBorderImageSource)},
+		"-webkit-mask-box-image": {longhands: ids(pMaskBorderSource, 5), expand: expandLegacyBorderImage(pMaskBorderSource)},
+		"mask":                   {longhands: ids(pMaskImage, 8), expand: expandMask},
+		"page-break-before":      legacyBreak(pBreakBefore),
+		"page-break-after":       legacyBreak(pBreakAfter),
+		"page-break-inside":      legacyBreakInside(),
+		"all":                    {longhands: allLonghands(), expand: expandAll},
+		"font-variant":           {longhands: variantLonghands, expand: expandFontVariant},
+		"container":              {longhands: []propID{pContainerName, pContainerType}, expand: expandContainer},
 	}
 	maps.Copy(shorthands, flexShorthands())
 	maps.Copy(shorthands, gridShorthands())
