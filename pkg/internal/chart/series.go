@@ -21,6 +21,62 @@ type stackedValues struct {
 	n   int
 }
 
+// blanks returns how group g draws a blank point: the chart's
+// [Chart.Blanks] as g's kind and its application read it.
+//
+//   - A stacked area plots a blank as zero whatever the chart says, and
+//     so does a stacked line under Office's rules; under LibreOffice's a
+//     stacked line leaves a gap where the chart asks for a span.
+//   - A standard area under LibreOffice's rules drops to zero at a gap,
+//     and under Office's leaves a gap closed down to the axis at the
+//     points on either side, where it is asked for a span too: a span
+//     joins lines only (21.2.3.10 ST_DispBlanksAs).
+//   - A bar draws nothing for a blank under a span, as under a gap, and
+//     a bubble nothing under any.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: charts_line_area's stacked line, at gap, joins its top
+//     series over its blank April at the sum of the series below it;
+//     its standard area, at gap, drops to the axis straight down at
+//     March and up at May around the blank April.
+//   - probe, xlsx: x20-blank-cells printed by the pinned LibreOffice: a
+//     standard area at gap slopes to zero as at zero, at span joins its
+//     points; a stacked area draws zero at gap, zero and span; a stacked
+//     line at span leaves the blank series' gap; columns at span draw no
+//     bar and no label, at zero a label 0.
+func (rd *renderer) blanks(g *Group) Blanks {
+	b := rd.c.Blanks
+	stacked := g.Grouping != Clustered
+	switch g.Kind {
+	case Area:
+		switch {
+		case stacked:
+			return BlanksZero
+		case !rd.office() && b == BlanksGap:
+			return BlanksZero
+		case rd.office() && b == BlanksSpan:
+			return BlanksGap
+		}
+	case Line, Radar:
+		switch {
+		case stacked && rd.office():
+			return BlanksZero
+		case stacked && b == BlanksSpan:
+			return BlanksGap
+		}
+	case Bar, Waterfall:
+		if b == BlanksSpan {
+			return BlanksGap
+		}
+	case Bubble:
+		// A bubble without a value draws nothing and joins nothing.
+		return BlanksSpan
+	case Scatter, Pie, Doughnut, BoxWhisker, Funnel, Treemap, Sunburst, Surface, Unsupported:
+	}
+	return b
+}
+
 // stack resolves the plotted values of a category group.
 func (rd *renderer) stack(g *Group) stackedValues {
 	var sv stackedValues
@@ -28,6 +84,10 @@ func (rd *renderer) stack(g *Group) stackedValues {
 		sv.n = max(sv.n, rd.data(s.Values).Len())
 	}
 	sv.n = min(sv.n, MaxPoints)
+	blank := math.NaN()
+	if rd.blanks(g) == BlanksZero {
+		blank = 0
+	}
 	for _, s := range g.Series {
 		vals := rd.data(s.Values)
 		raw := make([]float64, sv.n)
@@ -35,7 +95,7 @@ func (rd *renderer) stack(g *Group) stackedValues {
 			if v, ok := vals.number(j); ok {
 				raw[j] = v
 			} else {
-				raw[j] = math.NaN()
+				raw[j] = blank
 			}
 		}
 		sv.raw = append(sv.raw, raw)
@@ -542,9 +602,11 @@ func splineSlopes(v []float64) []float64 {
 }
 
 // lines draws a line group: each series a line through its points, split
-// at gaps, with a marker at each point.
+// at gaps unless the group spans them ([renderer.blanks]), with a marker
+// at each point.
 func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 	sv := rd.stack(g)
+	span := rd.blanks(g) == BlanksSpan
 	var labels []func()
 	for i, s := range g.Series {
 		var runs [][]typeset.Point
@@ -554,7 +616,7 @@ func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 		for j := 0; j < sv.n && j < x.n; j++ {
 			v := sv.hi[i][j]
 			if math.IsNaN(v) {
-				if len(cur) > 0 {
+				if len(cur) > 0 && !span {
 					runs = append(runs, cur)
 					cur = nil
 				}
@@ -691,41 +753,54 @@ func areaOrder(series []*Series, rules Rules) iter.Seq2[int, *Series] {
 }
 
 // areas draws an area group: each series filled between its line and the
-// series under it, or the category axis.
+// series under it, or the category axis. A blank point the group does
+// not plot as zero ([renderer.blanks]) splits the area into pieces
+// closed down to the axis at the points either side of it, or is left
+// out of the line when the group spans it; a piece of one point draws
+// nothing.
 func (rd *renderer) areas(g *Group, x, y *dim) []func() {
 	sv := rd.stack(g)
 	base := y.sc.clamp(x.crossValue())
+	span := rd.blanks(g) == BlanksSpan
 	var labels []func()
 	for i, s := range areaOrder(g.Series, rd.c.Rules) {
 		var top, bottom []typeset.Point
+		var pieces [][2]int
+		first := -1
 		for j := 0; j < sv.n && j < x.n; j++ {
-			v := sv.hi[i][j]
-			b := sv.lo[i][j]
-			if math.IsNaN(v) {
-				v = 0
-				if g.Grouping != Clustered && i > 0 {
-					v = sv.hi[i-1][j]
-					if math.IsNaN(v) {
-						v = 0
-					}
-				}
-			}
+			v, b := sv.hi[i][j], sv.lo[i][j]
 			if math.IsNaN(b) {
 				b = base
 			}
 			top = append(top, point(x, y, float64(j), y.sc.clamp(v)))
 			bottom = append(bottom, point(x, y, float64(j), y.sc.clamp(b)))
+			switch {
+			case math.IsNaN(v) && !span && first >= 0:
+				pieces = append(pieces, [2]int{first, j})
+				first = -1
+			case !math.IsNaN(v) && first < 0:
+				first = j
+			}
 		}
-		if len(top) < 2 {
-			// A single point draws no area.
-			continue
+		if first >= 0 {
+			pieces = append(pieces, [2]int{first, len(top)})
 		}
-		var pts []typeset.Point
-		pts = append(pts, top...)
-		for _, b := range slices.Backward(bottom) {
-			pts = append(pts, b)
+		for _, pc := range pieces {
+			var pts, under []typeset.Point
+			for j := pc[0]; j < pc[1]; j++ {
+				if !math.IsNaN(sv.hi[i][j]) {
+					pts = append(pts, top[j])
+					under = append(under, bottom[j])
+				}
+			}
+			if len(pts) < 2 {
+				continue
+			}
+			for _, b := range slices.Backward(under) {
+				pts = append(pts, b)
+			}
+			rd.paint(polygon(pts...), rd.fillOf(g, s, -1), rd.borderOf(g, s, -1))
 		}
-		rd.paint(polygon(pts...), rd.fillOf(g, s, -1), rd.borderOf(g, s, -1))
 		for j := 0; j < len(top); j++ {
 			lb := rd.labelsAt(g, s, j)
 			if !lb.Any() || math.IsNaN(sv.raw[i][j]) {
@@ -770,14 +845,28 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 		share = officeBubbleShare / 2
 	}
 	rmax := float64(math.Min(x.inner.Width, y.inner.Height)*share) * math.Min(scaleB, 300) / 100
+	blanks := rd.blanks(g)
 	for _, s := range g.Series {
 		cats, vals, sizes := rd.data(s.Categories), rd.data(s.Values), rd.data(s.Sizes)
 		var pts []typeset.Point
 		var idx []int
+		// breaks are the indexes into pts where a line starts again after
+		// a blank point.
+		var breaks []int
 		for j := range min(vals.Len(), MaxPoints) {
 			yv, ok := vals.number(j)
 			if !ok {
-				continue
+				switch blanks {
+				case BlanksZero:
+					yv = 0
+				case BlanksGap:
+					if len(pts) > 0 && (len(breaks) == 0 || breaks[len(breaks)-1] != len(pts)) {
+						breaks = append(breaks, len(pts))
+					}
+					continue
+				case BlanksSpan:
+					continue
+				}
 			}
 			xv, ok := xValue(cats, j)
 			if !ok {
@@ -801,10 +890,16 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 				rd.paint(ellipse(p.X, p.Y, r, r), rd.fillOf(g, s, idx[k]), rd.borderOf(g, s, idx[k]))
 			}
 		} else {
-			if st := rd.borderOf(g, s, -1).compose(); st != nil && len(pts) > 1 {
+			if st := rd.borderOf(g, s, -1).compose(); st != nil {
 				st.Join = typeset.RoundJoin
 				st.Cap = typeset.RoundCap
-				rd.out = append(rd.out, &typeset.Path{Ops: polyline(pts, s.Smooth), Stroke: st})
+				from := 0
+				for _, to := range append(breaks, len(pts)) {
+					if to-from > 1 {
+						rd.out = append(rd.out, &typeset.Path{Ops: polyline(pts[from:to], s.Smooth), Stroke: st})
+					}
+					from = to
+				}
 			}
 			for k, p := range pts {
 				rd.marker(rd.markerOf(g, s, idx[k]), p.X, p.Y)

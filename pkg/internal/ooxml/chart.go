@@ -306,6 +306,35 @@ func toTypeset(c css.Color) typeset.Color {
 	return typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 }
 
+// blanks reads how the chart element ch draws blank points (21.2.2.42
+// dispBlanksAs, whose val is zero by default). A chart without the
+// element plots a blank as zero, unless Office 2007 saved it: Office 2007
+// left out the gap it meant, as it left out other defaults
+// ([ChartOptions.MSO2007]).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/dispBlanksAs_2007.xlsx (AppVersion 12) and
+//     chart2/dispBlanksAs_2013.xlsx (15.0300) hold the same scatter chart
+//     with a blank point in each series and no c:dispBlanksAs: Excel
+//     breaks the 2007 chart's lines at the blanks and draws the 2013
+//     chart's to zero.
+func (p *chartReader) blanks(ch *Element) chart.Blanks {
+	def := chart.BlanksZero
+	if p.mso2007 {
+		def = chart.BlanksGap
+	}
+	switch childVal(ch, "dispBlanksAs") {
+	case "gap":
+		return chart.BlanksGap
+	case "zero":
+		return chart.BlanksZero
+	case "span":
+		return chart.BlanksSpan
+	}
+	return def
+}
+
 // read fills the chart from the chart space root.
 func (p *chartReader) read(root *Element) {
 	c := p.c
@@ -313,6 +342,7 @@ func (p *chartReader) read(root *Element) {
 	// An absent plotVisOnly sets nothing: hidden cells are plotted
 	// (21.2.2.143).
 	c.VisibleOnly = boolVal(ch, "plotVisOnly", false)
+	c.Blanks = p.blanks(ch)
 	c.Pivot = root.Child(NSChart, "pivotSource") != nil
 	c.Area = p.frame(root.Child(NSChart, "spPr"), p.autoFrame(true))
 	accents := []string{"accent1", "accent2", "accent3", "accent4", "accent5", "accent6"}

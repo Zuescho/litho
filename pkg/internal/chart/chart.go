@@ -65,6 +65,10 @@ type Chart struct {
 	// VisibleOnly reports a chart that plots the visible cells of its
 	// ranges alone (ECMA-376 Part 1, 21.2.2.143 plotVisOnly).
 	VisibleOnly bool
+	// Blanks says how the series draw a point their data leave blank; the
+	// reader resolves the file's default. Each kind of group reads it as
+	// its application does ([renderer.blanks]).
+	Blanks Blanks
 	// OmitHidden leaves out a series whose values range names cells that
 	// [Chart.Cells] gives none of, all of them hidden, as Calc leaves a
 	// series on hidden rows out of the plot and the legend.
@@ -246,6 +250,23 @@ const (
 	Stacked
 	// PercentStacked stacks the series and scales each category to 100%.
 	PercentStacked
+)
+
+// Blanks is how a chart draws a point whose data are blank (ECMA-376
+// Part 1, 21.2.2.42 dispBlanksAs and 21.2.3.10 ST_DispBlanksAs; ODF 1.3
+// Part 3, 20.67 chart:treat-empty-cells).
+type Blanks uint8
+
+// The ways to draw a blank point.
+const (
+	// BlanksGap leaves the point out: a line stops at it, no bar is drawn
+	// (gap, leave-gap).
+	BlanksGap Blanks = iota
+	// BlanksZero draws the point as the value 0 (zero, use-zero).
+	BlanksZero
+	// BlanksSpan joins the points on either side with the series' line
+	// (span, ignore).
+	BlanksSpan
 )
 
 // Group is one chart group of the plot area: series of one kind drawn

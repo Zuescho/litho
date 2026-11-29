@@ -326,6 +326,32 @@ func (r *chartReader) read(ch *Element) {
 	// includes the hidden ones (ODF 1.3, Part 3, 19.15
 	// chart:include-hidden-cells, false by default).
 	c.VisibleOnly = pa.A(NSChart, "include-hidden-cells") != "true"
+	c.Blanks = r.blanks(pa.A(NSChart, "style-name"), strings.TrimPrefix(ch.A(NSChart, "class"), "chart:"))
+}
+
+// blanks reads how the chart of the class draws blank points from the
+// chart properties of its plot area's style name (ODF 1.3 Part 3, 20.67
+// chart:treat-empty-cells): leave-gap, use-zero, or ignore, which joins
+// the points either side. A style that does not say leaves a gap, as
+// LibreOffice draws it, but in a scatter chart, whose lines LibreOffice
+// joins over the blanks.
+//
+// # Corpus evidence
+//
+//   - probe, ods: x20-blank-cells saved as ODS by the pinned LibreOffice,
+//     its charts' chart:treat-empty-cells taken out, prints its line,
+//     area, column and radar charts as at leave-gap and its scatter
+//     charts as at ignore; with the attribute kept, its scatter charts at
+//     leave-gap break their lines at the blanks.
+func (r *chartReader) blanks(name, class string) chart.Blanks {
+	v, ok := r.prop(name, "chart-properties", NSChart, "treat-empty-cells")
+	switch {
+	case v == "use-zero":
+		return chart.BlanksZero
+	case v == "ignore", !ok && class == "scatter":
+		return chart.BlanksSpan
+	}
+	return chart.BlanksGap
 }
 
 // placedPlot returns where the file places the plot area pa of the chart

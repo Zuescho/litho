@@ -1000,3 +1000,26 @@ func TestChartFromElement_SeriesNameRef(t *testing.T) {
 		t.Errorf("series name %q from %q", s.Name, s.NameRef)
 	}
 }
+
+// TestChartFromElement_Blanks reads c:dispBlanksAs (21.2.2.42), zero
+// when the element or its val is absent, a gap for a file Office 2007
+// saved.
+func TestChartFromElement_Blanks(t *testing.T) {
+	plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", "", "1", "2") + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	for _, tc := range []struct {
+		kids    string
+		mso2007 bool
+		want    chart.Blanks
+	}{
+		{"", false, chart.BlanksZero},
+		{"", true, chart.BlanksGap},
+		{`<c:dispBlanksAs/>`, false, chart.BlanksZero},
+		{`<c:dispBlanksAs val="gap"/>`, false, chart.BlanksGap},
+		{`<c:dispBlanksAs val="span"/>`, true, chart.BlanksSpan},
+		{`<c:dispBlanksAs val="zero"/>`, true, chart.BlanksZero},
+	} {
+		if c := readChart(t, chartXML("", tc.kids, plot), tc.mso2007); c.Blanks != tc.want {
+			t.Errorf("%q, Office 2007 %v: blanks %v, want %v", tc.kids, tc.mso2007, c.Blanks, tc.want)
+		}
+	}
+}

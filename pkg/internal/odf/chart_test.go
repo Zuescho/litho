@@ -478,3 +478,28 @@ func TestChartFromDocument_VisibleOnly(t *testing.T) {
 		t.Error("a chart that includes hidden cells plots the visible ones alone")
 	}
 }
+
+// TestChartFromDocument_Blanks reads chart:treat-empty-cells of the plot
+// area's style (ODF 1.3 Part 3, 20.67), a gap when unstated, a span in
+// a scatter chart that does not state it, as LibreOffice draws them.
+func TestChartFromDocument_Blanks(t *testing.T) {
+	for _, tc := range []struct {
+		class, value string
+		want         chart.Blanks
+	}{
+		{"line", "", chart.BlanksGap},
+		{"scatter", "", chart.BlanksSpan},
+		{"line", "leave-gap", chart.BlanksGap},
+		{"scatter", "leave-gap", chart.BlanksGap},
+		{"line", "use-zero", chart.BlanksZero},
+		{"area", "ignore", chart.BlanksSpan},
+	} {
+		styles := chartStyles
+		if tc.value != "" {
+			styles = strings.Replace(styles, `chart:stacked="true"`, `chart:stacked="true" chart:treat-empty-cells="`+tc.value+`"`, 1)
+		}
+		if c := readODFChart(t, chartContent(styles, tc.class, "", series)); c.Blanks != tc.want {
+			t.Errorf("%s %q: blanks %v, want %v", tc.class, tc.value, c.Blanks, tc.want)
+		}
+	}
+}
