@@ -450,6 +450,7 @@ func (r *compositeRun) lay(place bool) {
 	if !place {
 		return
 	}
+	s.named = namedBoxes(props, xOff, yOff)
 	for i, k := range s.Kids {
 		k.W, k.H, k.X, k.Y = boxes[i].w, boxes[i].h, boxes[i].x, boxes[i].y
 		k.user = users[i]
@@ -595,6 +596,9 @@ func edge(p map[string]int64, typ string) (int64, bool) {
 // (begSty, endSty; a bent connector draws nothing) and sizes it by its
 // layout node's constraints about its centre.
 func connAlg(a *DiagramAtom, s *DiagramShape) {
+	if s.sub == "conn" && curvedConn(a, s) {
+		return
+	}
 	if s.sub == "conn" {
 		typ := "rightArrow"
 		switch beg, end := param(a, "begSty", ""), param(a, "endSty", ""); {
@@ -636,6 +640,160 @@ func connAlg(a *DiagramAtom, s *DiagramShape) {
 	s.X += (s.W - w) / 2
 	s.Y += (s.H - h) / 2
 	s.W, s.H = w, h
+}
+
+// namedBoxes returns the box of every layout node name props holds, moved
+// by the offset of the box the kids are laid out in: its left and top
+// edges, or its centre, a length the constraints leave unstated taken as
+// 0, and the diameter a curved connector's constraint sets.
+func namedBoxes(props layoutProps, xOff, yOff int64) map[string]namedBox {
+	out := make(map[string]namedBox, len(props))
+	for name, p := range props {
+		if name == "" {
+			continue
+		}
+		var b namedBox
+		b.w, b.h = p["w"], p["h"]
+		if v, ok := p["l"]; ok {
+			b.x = v
+		} else if v, ok := p["ctrX"]; ok {
+			b.x = v - b.w/2
+		} else if v, ok := p["r"]; ok {
+			b.x = v - b.w
+		}
+		if v, ok := p["t"]; ok {
+			b.y = v
+		} else if v, ok := p["ctrY"]; ok {
+			b.y = v - b.h/2
+		} else if v, ok := p["b"]; ok {
+			b.y = v - b.h
+		}
+		b.x += xOff
+		b.y += yOff
+		b.diam, b.hasDiam = p["diam"]
+		out[name] = b
+	}
+	return out
+}
+
+// connPoint returns the point of b a connector's begPts or endPts names
+// (21.4.7.18 ST_ConnectorPoint): a corner, the middle of a side, or the
+// centre for any other.
+func connPoint(b namedBox, at string) (float64, float64) {
+	x0, y0 := float64(b.x), float64(b.y)
+	x1, y1 := float64(b.x+b.w), float64(b.y+b.h)
+	xm, ym := (x0+x1)/2, (y0+y1)/2
+	switch at {
+	case "tL":
+		return x0, y0
+	case "tR":
+		return x1, y0
+	case "bL":
+		return x0, y1
+	case "bR":
+		return x1, y1
+	case "tCtr":
+		return xm, y0
+	case "bCtr":
+		return xm, y1
+	case "midL":
+		return x0, ym
+	case "midR":
+		return x1, ym
+	}
+	return xm, ym
+}
+
+// curvedConn lays a connector routed as a curve (21.4.7.17
+// ST_ConnectorRouting curve, longCurve) between the points of two nodes
+// of its composite (srcNode, dstNode, begPts, endPts) out as an arc of
+// the circle of the diameter its constraint sets through both points: a
+// positive diameter puts the circle's centre on the right of the way
+// from the first point to the second, so the arc turns clockwise, a
+// negative one on its left; a long curve takes the circle's longer arc.
+// The arc is drawn as a circular arrow whose band, half the connector's
+// height thick, lies inside the circle and whose head, the connector's
+// height wide, ends on the second point. false, the connector left to the
+// straight arrow, without both nodes, a diameter or room for the circle.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: openxmlsdk/pptx CycleDiagram_TP10174326's cycle8 of
+//     five stages in a 720 by 270 point frame prints each arrow as a
+//     band from 111 to 124 points out from the pie's centre, on the
+//     wedges' circle of radius 124, its head reaching 130.
+func curvedConn(a *DiagramAtom, s *DiagramShape) bool {
+	rout := param(a, "connRout", "")
+	if (rout != "curve" && rout != "longCurve") || s.parent == nil || s.parent.named == nil {
+		return false
+	}
+	src, ok1 := s.parent.named[param(a, "srcNode", "")]
+	dst, ok2 := s.parent.named[param(a, "dstNode", "")]
+	own, ok3 := s.parent.named[s.Name]
+	if !ok1 || !ok2 || !ok3 || !own.hasDiam || own.diam == 0 || s.H <= 0 {
+		return false
+	}
+	px, py := connPoint(src, param(a, "begPts", "auto"))
+	qx, qy := connPoint(dst, param(a, "endPts", "auto"))
+	dx, dy := qx-px, qy-py
+	c := math.Sqrt(float64(dx*dx) + float64(dy*dy))
+	r := float64(math.Abs(float64(own.diam)) * 0.5)
+	if !(c > 0) || c/2 > r {
+		return false
+	}
+	side := 1.0
+	if own.diam < 0 {
+		side = -1
+	}
+	if rout == "longCurve" {
+		side = -side
+	}
+	off := math.Sqrt(max(0, float64(r*r)-float64(float64(c*c)/4))) * side
+	cx := float64((px+qx)/2) - float64(dy/c*off)
+	cy := float64((py+qy)/2) + float64(dx/c*off)
+	h := float64(s.H)
+	quarter := float64(h * 0.25)
+	half := r + quarter
+	ss := 2 * half
+	angP := detmath.Atan2(py-cy, px-cx) * 180 / math.Pi
+	angQ := detmath.Atan2(qy-cy, qx-cx) * 180 / math.Pi
+	// The head is as long along the band's middle as it is wide.
+	head := math.Min(90, h/(r-quarter)*180/math.Pi)
+	preset := "circularArrow"
+	st, en := angP, angQ-head
+	ang := head
+	if own.diam < 0 != (rout == "longCurve") {
+		preset = "leftCircularArrow"
+		st, en = angQ+head, angP
+		ang = -head
+	}
+	t := shapeTemplate{preset: preset}
+	if s.tmpl != nil {
+		t = *s.tmpl
+		t.preset = preset
+	}
+	s.tmpl = &t
+	s.sub = preset
+	s.X, s.Y = trunc(cx-half), trunc(cy-half)
+	s.W, s.H = trunc(ss), trunc(ss)
+	s.Rot = 0
+	s.adjust = []DiagramAdjust{
+		{Idx: 1, Val: h / 2 / ss},
+		{Idx: 2, Val: ang},
+		{Idx: 3, Val: normDegrees(en)},
+		{Idx: 4, Val: normDegrees(st)},
+		{Idx: 5, Val: h / 2 / ss},
+	}
+	return true
+}
+
+// normDegrees returns the angle a in [0, 360).
+func normDegrees(a float64) float64 {
+	a = math.Mod(a, 360)
+	if a < 0 {
+		a += 360
+	}
+	return a
 }
 
 // cycle places the kids on a circle (21.4.2.1 cycle): a quarter of the

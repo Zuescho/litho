@@ -2,6 +2,7 @@ package ooxml
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 )
@@ -151,5 +152,47 @@ func TestDiagramCompositeRatioSizesItsKids(t *testing.T) {
 		if got := boxes(d.LayOut(c.w, c.h, nil)); got[len(got)-1] != c.want {
 			t.Errorf("%dx%d: boxes %q, want %s", c.w, c.h, got, c.want)
 		}
+	}
+}
+
+// TestConnAlg_CurvesBetweenTwoNodes checks that a connector routed as a
+// curve between two nodes of its composite is a circular arrow on the
+// circle of its diameter through both points, its centre on the right of
+// the way between them for a positive diameter, and that one without a
+// diameter stays a straight arrow.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: openxmlsdk/pptx CycleDiagram_TP10174326's cycle8 in a
+//     720 by 270 point frame prints each arrow on the circle of its
+//     wedges, the head at the end.
+func TestConnAlg_CurvesBetweenTwoNodes(t *testing.T) {
+	t.Parallel()
+	const w = 1000000
+	parent := &DiagramShape{named: map[string]namedBox{
+		"a":   {x: 500000, y: 0},
+		"b":   {x: 1000000, y: 500000},
+		"arc": {diam: w, hasDiam: true},
+	}}
+	a := &DiagramAtom{Alg: "conn", Params: map[string]string{"connRout": "curve", "srcNode": "a", "dstNode": "b", "begPts": "tL", "endPts": "tL", "endSty": "arr"}}
+	s := &DiagramShape{Name: "arc", sub: "conn", H: 80000, parent: parent}
+	connAlg(a, s)
+	if s.Preset() != "circularArrow" {
+		t.Fatalf("preset %q, want circularArrow", s.Preset())
+	}
+	// The circle of diameter w through (0.5w, 0) and (w, 0.5w) whose centre
+	// lies right of the way from the first to the second is centred at
+	// (0.5w, 0.5w); the box reaches a quarter of the height past it.
+	half := int64(w/2 + 80000/4)
+	if s.X != w/2-half || s.Y != w/2-half || s.W != 2*half || s.H != 2*half {
+		t.Errorf("box %d %d %d %d, want the circle's, centred on (%d, %d)", s.X, s.Y, s.W, s.H, w/2, w/2)
+	}
+	if len(s.adjust) != 5 || math.Abs(s.adjust[3].Val-270) > 1e-6 {
+		t.Errorf("adjust %+v, want the arc to start at 270 degrees", s.adjust)
+	}
+	straight := &DiagramShape{Name: "other", sub: "conn", H: 80000, W: 200000, parent: parent}
+	connAlg(&DiagramAtom{Alg: "conn", Node: &DiagramAtom{}, Params: map[string]string{"connRout": "curve", "srcNode": "a", "dstNode": "b"}}, straight)
+	if straight.sub != "rightArrow" {
+		t.Errorf("a curve without a diameter is %q, want the straight arrow", straight.sub)
 	}
 }

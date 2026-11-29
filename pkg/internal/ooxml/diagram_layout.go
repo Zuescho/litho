@@ -82,6 +82,20 @@ type DiagramShape struct {
 	// between the nodes it joins; sink a shape whose z-order offset puts
 	// it under every shape of the diagram.
 	link, sink bool
+	// named holds the boxes a composite's constraints give the names of
+	// its layout nodes, those that lay no shape out included, in EMU
+	// relative to the composite's box, for the connectors among its kids
+	// to find their ends; nil for none.
+	named map[string]namedBox
+}
+
+// namedBox is the box a composite's constraints give one of its layout
+// nodes, and the diameter they set for a curved connector (21.4.7.21
+// ST_ConstraintType diam), when hasDiam.
+type namedBox struct {
+	x, y, w, h int64
+	diam       int64
+	hasDiam    bool
 }
 
 // DiagramParagraph is one paragraph of a layout shape's text: a source
