@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-29T08:18:21Z",
+  "captured_at": "2026-11-29T09:01:23Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -46015,8 +46015,8 @@
     "libreoffice/xlsx": {
       "features": {
         "diff": {
-          "matched": 213,
-          "mismatched": 15,
+          "matched": 215,
+          "mismatched": 13,
           "skipped": 24,
           "metrics": {
             "convert_error": 0,
@@ -46026,7 +46026,7 @@
           },
           "scores": {
             "chart2/ChartDataTable.xlsx": {
-              "layout": 0.5751,
+              "layout": 0.6013,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46034,7 +46034,7 @@
               "text_f1": 0.9211
             },
             "chart2/SimpleHistogram.xlsx": {
-              "layout": 0.8764,
+              "layout": 0.8796,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46042,7 +46042,7 @@
               "text_f1": 1
             },
             "chart2/add_series_secondary_axis.xlsx": {
-              "layout": 0.9689,
+              "layout": 0.9755,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46050,7 +46050,7 @@
               "text_f1": 1
             },
             "chart2/auto_marker_excel10.xlsx": {
-              "layout": 0.9348,
+              "layout": 0.9374,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46058,7 +46058,7 @@
               "text_f1": 0.9375
             },
             "chart2/autotitledel_2007.xlsx": {
-              "layout": 0.9367,
+              "layout": 0.9527,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46066,7 +46066,7 @@
               "text_f1": 1
             },
             "chart2/autotitledel_2013.xlsx": {
-              "layout": 0.9626,
+              "layout": 0.9693,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46074,7 +46074,7 @@
               "text_f1": 1
             },
             "chart2/axis-label-rotation.xlsx": {
-              "layout": 0.9488,
+              "layout": 0.9703,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46082,7 +46082,7 @@
               "text_f1": 1
             },
             "chart2/axis_character_properties.xlsx": {
-              "layout": 0.9509,
+              "layout": 0.9494,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46090,15 +46090,15 @@
               "text_f1": 1
             },
             "chart2/axis_title_default_rotation.xlsx": {
-              "layout": 0.8251,
+              "layout": 0.8366,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.5,
-              "text_f1": 0.7975
+              "text_f1": 0.8627
             },
             "chart2/axis_title_rotated.xlsx": {
-              "layout": 0.8773,
+              "layout": 0.8848,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46106,7 +46106,7 @@
               "text_f1": 0.98
             },
             "chart2/axis_title_rotation.xlsx": {
-              "layout": 0.9644,
+              "layout": 0.9686,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46114,7 +46114,7 @@
               "text_f1": 1
             },
             "chart2/barOfPieChart.xlsx": {
-              "layout": 0.8294,
+              "layout": 0.83,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46122,7 +46122,7 @@
               "text_f1": 1
             },
             "chart2/barOfPieChart2.xlsx": {
-              "layout": 0.8413,
+              "layout": 0.8404,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46130,7 +46130,7 @@
               "text_f1": 1
             },
             "chart2/bar_chart_simple.xlsx": {
-              "layout": 0.9543,
+              "layout": 0.9697,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46138,15 +46138,15 @@
               "text_f1": 1
             },
             "chart2/barchart_totalsrow.xlsx": {
-              "layout": 0.9244,
+              "layout": 0.9553,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 1
+              "text_f1": 0.9976
             },
             "chart2/bartest-stroke.xlsx": {
-              "layout": 0.9518,
+              "layout": 0.9534,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46154,7 +46154,7 @@
               "text_f1": 1
             },
             "chart2/box-whisker-gapwidth.xlsx": {
-              "layout": 0.8994,
+              "layout": 0.8974,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46162,7 +46162,7 @@
               "text_f1": 0.8214
             },
             "chart2/boxWhisker.xlsx": {
-              "layout": 0.9163,
+              "layout": 0.9296,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46170,7 +46170,7 @@
               "text_f1": 1
             },
             "chart2/bubble_chart_simple.xlsx": {
-              "layout": 0.7126,
+              "layout": 0.7074,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46178,7 +46178,7 @@
               "text_f1": 0.5385
             },
             "chart2/chart-area-style-background.xlsx": {
-              "layout": 0.9648,
+              "layout": 0.9788,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46186,7 +46186,7 @@
               "text_f1": 1
             },
             "chart2/chart-area-style-border.xlsx": {
-              "layout": 0.9636,
+              "layout": 0.9741,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46194,7 +46194,7 @@
               "text_f1": 1
             },
             "chart2/chart-auto-background.xlsx": {
-              "layout": 0.9679,
+              "layout": 0.9747,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46202,7 +46202,7 @@
               "text_f1": 1
             },
             "chart2/chart-hatch-fill.xlsx": {
-              "layout": 0.984,
+              "layout": 0.9884,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46210,7 +46210,7 @@
               "text_f1": 1
             },
             "chart2/chart-text-can-overlap.xlsx": {
-              "layout": 0.8083,
+              "layout": 0.8322,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46218,190 +46218,6 @@
               "text_f1": 0.507
             },
             "chart2/chart.xlsx": {
-              "layout": 0.952,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/chart_pie2007.xlsx": {
-              "layout": 0.9572,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/chart_title.xlsx": {
-              "layout": 0.9549,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/chart_with_name_range.xlsx": {
-              "layout": 0.9658,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/clusteredColumn.xlsx": {
-              "layout": 0.8911,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.9118
-            },
-            "chart2/color_funnel.xlsx": {
-              "layout": 0.8797,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/column-style.xlsx": {
-              "layout": 0.8684,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.9615
-            },
-            "chart2/custom_data_label.xlsx": {
-              "layout": 0.9461,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/data_label.xlsx": {
-              "layout": 0.8975,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/data_labels_fill_color.xlsx": {
-              "layout": 0.9708,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/deleted_data_labels.xlsx": {
-              "layout": 0.9521,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/deleted_legend_entry.xlsx": {
-              "layout": 0.9576,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/deleted_legend_entry2.xlsx": {
-              "layout": 0.9549,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.99
-            },
-            "chart2/dispBlanksAs_2007.xlsx": {
-              "layout": 0.913,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/dispBlanksAs_2013.xlsx": {
-              "layout": 0.7639,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.9048
-            },
-            "chart2/empty_chart.xlsx": {
-              "layout": 0.9925,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/external_str_ref.xlsx": {
-              "layout": 0.8023,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 0.5,
-              "text_f1": 1
-            },
-            "chart2/fdo54361-1.xlsx": {
-              "layout": 0.9536,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/fdo54361.xlsx": {
-              "layout": 0.9338,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/fdo70609.xlsx": {
-              "layout": 0.9232,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.9924
-            },
-            "chart2/fdo78080.xlsx": {
-              "layout": 0.8591,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 0.5,
-              "text_f1": 0.8636
-            },
-            "chart2/funnel1.xlsx": {
-              "layout": 0.8886,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 1
-            },
-            "chart2/gapWidth.xlsx": {
-              "layout": 0.9557,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 1,
-              "text_f1": 0.9951
-            },
-            "chart2/hidden_cells.xlsx": {
               "layout": 0.9595,
               "link_recall": 1,
               "outline_recall": 1,
@@ -46409,8 +46225,192 @@
               "strict": 1,
               "text_f1": 1
             },
+            "chart2/chart_pie2007.xlsx": {
+              "layout": 0.9718,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/chart_title.xlsx": {
+              "layout": 0.9756,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/chart_with_name_range.xlsx": {
+              "layout": 0.9686,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/clusteredColumn.xlsx": {
+              "layout": 0.914,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9444
+            },
+            "chart2/color_funnel.xlsx": {
+              "layout": 0.8971,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/column-style.xlsx": {
+              "layout": 0.8764,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9615
+            },
+            "chart2/custom_data_label.xlsx": {
+              "layout": 0.9936,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/data_label.xlsx": {
+              "layout": 0.9512,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/data_labels_fill_color.xlsx": {
+              "layout": 0.9769,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/deleted_data_labels.xlsx": {
+              "layout": 0.9542,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/deleted_legend_entry.xlsx": {
+              "layout": 0.9794,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/deleted_legend_entry2.xlsx": {
+              "layout": 0.9811,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.99
+            },
+            "chart2/dispBlanksAs_2007.xlsx": {
+              "layout": 0.9159,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/dispBlanksAs_2013.xlsx": {
+              "layout": 0.7854,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9048
+            },
+            "chart2/empty_chart.xlsx": {
+              "layout": 0.9982,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/external_str_ref.xlsx": {
+              "layout": 0.8068,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 0.5,
+              "text_f1": 1
+            },
+            "chart2/fdo54361-1.xlsx": {
+              "layout": 0.9749,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/fdo54361.xlsx": {
+              "layout": 0.9501,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/fdo70609.xlsx": {
+              "layout": 0.9345,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9924
+            },
+            "chart2/fdo78080.xlsx": {
+              "layout": 0.8717,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 0.5,
+              "text_f1": 0.8636
+            },
+            "chart2/funnel1.xlsx": {
+              "layout": 0.8847,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "chart2/gapWidth.xlsx": {
+              "layout": 0.9735,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9951
+            },
+            "chart2/hidden_cells.xlsx": {
+              "layout": 0.9773,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "chart2/incorrect_label_position.xlsx": {
-              "layout": 0.9774,
+              "layout": 0.9901,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46418,7 +46418,7 @@
               "text_f1": 1
             },
             "chart2/invertIfNeg_bar.xlsx": {
-              "layout": 0.9475,
+              "layout": 0.9669,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46426,7 +46426,7 @@
               "text_f1": 1
             },
             "chart2/invertIfNeg_bubble.xlsx": {
-              "layout": 0.8174,
+              "layout": 0.8101,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46434,7 +46434,7 @@
               "text_f1": 0.8
             },
             "chart2/legend_manual_layout.xlsx": {
-              "layout": 0.9547,
+              "layout": 0.9683,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46442,7 +46442,7 @@
               "text_f1": 1
             },
             "chart2/majorTickMark.xlsx": {
-              "layout": 0.9598,
+              "layout": 0.9734,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46450,7 +46450,7 @@
               "text_f1": 1
             },
             "chart2/markerColor.xlsx": {
-              "layout": 0.8905,
+              "layout": 0.9031,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46458,7 +46458,7 @@
               "text_f1": 0.9905
             },
             "chart2/minorTickMark.xlsx": {
-              "layout": 0.9443,
+              "layout": 0.968,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46466,7 +46466,7 @@
               "text_f1": 1
             },
             "chart2/no_marker.xlsx": {
-              "layout": 0.9561,
+              "layout": 0.9753,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46610,7 +46610,7 @@
               "text_f1": 1
             },
             "sc/bnc762542.xlsx": {
-              "layout": 0.6805,
+              "layout": 0.6982,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46634,7 +46634,7 @@
               "text_f1": 1
             },
             "sc/cell-borders.xlsx": {
-              "layout": 0.9609,
+              "layout": 0.9677,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46674,7 +46674,7 @@
               "text_f1": 1
             },
             "sc/chart_hyperlink.xlsx": {
-              "layout": 0.9679,
+              "layout": 0.9814,
               "link_recall": 0.6,
               "outline_recall": 1,
               "pages": 1,
@@ -46874,7 +46874,7 @@
               "text_f1": 1
             },
             "sc/fontSize.xlsx": {
-              "layout": 0.7648,
+              "layout": 0.8554,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46906,7 +46906,7 @@
               "text_f1": 0.999
             },
             "sc/groupShape.xlsx": {
-              "layout": 0.9867,
+              "layout": 0.9987,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46946,7 +46946,7 @@
               "text_f1": 1
             },
             "sc/image_hyperlink.xlsx": {
-              "layout": 0.9649,
+              "layout": 0.9926,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47018,7 +47018,7 @@
               "text_f1": 1
             },
             "sc/pivot_dark1.xlsx": {
-              "layout": 0.9706,
+              "layout": 0.9714,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47034,7 +47034,7 @@
               "text_f1": 1
             },
             "sc/pivottable_1s_difference.xlsx": {
-              "layout": 0.9546,
+              "layout": 0.9705,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47162,7 +47162,7 @@
               "text_f1": 1
             },
             "sc/shape-macro-ext-ref.xlsx": {
-              "layout": 0.96,
+              "layout": 0.9629,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47234,7 +47234,7 @@
               "text_f1": 1
             },
             "sc/tdf106197_import_upright.xlsx": {
-              "layout": 0.9461,
+              "layout": 0.987,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47266,7 +47266,7 @@
               "text_f1": 1
             },
             "sc/tdf112106.xlsx": {
-              "layout": 0.97,
+              "layout": 0.9753,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47362,7 +47362,7 @@
               "text_f1": 0.8889
             },
             "sc/tdf119565.xlsx": {
-              "layout": 0.9868,
+              "layout": 0.9872,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47474,7 +47474,7 @@
               "text_f1": 1
             },
             "sc/tdf130959.xlsx": {
-              "layout": 0.9984,
+              "layout": 0.9994,
               "link_recall": 0,
               "outline_recall": 1,
               "pages": 1,
@@ -47482,7 +47482,7 @@
               "text_f1": 1
             },
             "sc/tdf131380.xlsx": {
-              "layout": 0.9472,
+              "layout": 0.9552,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47522,7 +47522,7 @@
               "text_f1": 1
             },
             "sc/tdf134553.xlsx": {
-              "layout": 0.6403,
+              "layout": 0.9068,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47538,7 +47538,7 @@
               "text_f1": 1
             },
             "sc/tdf135828_Shape_Rect.xlsx": {
-              "layout": 0.9836,
+              "layout": 0.9969,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47554,7 +47554,7 @@
               "text_f1": 1
             },
             "sc/tdf137000_export_upright.xlsx": {
-              "layout": 0.9461,
+              "layout": 0.987,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47626,7 +47626,7 @@
               "text_f1": 1
             },
             "sc/tdf141644.xlsx": {
-              "layout": 0.9179,
+              "layout": 0.9149,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47634,7 +47634,7 @@
               "text_f1": 1
             },
             "sc/tdf142881.xlsx": {
-              "layout": 0.9342,
+              "layout": 0.955,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47714,7 +47714,7 @@
               "text_f1": 1
             },
             "sc/tdf147014.xlsx": {
-              "layout": 0.9839,
+              "layout": 1,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -47826,15 +47826,15 @@
               "text_f1": 1
             },
             "sc/tdf165503.xlsx": {
-              "layout": 0.5904,
+              "layout": 0.6682,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.3913
+              "text_f1": 0.5024
             },
             "sc/tdf165655.xlsx": {
-              "layout": 0.9413,
+              "layout": 0.9669,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -78791,7 +78791,7 @@
               "text_f1": 1
             },
             "cell_styles": {
-              "layout": 0.9571,
+              "layout": 0.959,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -78903,7 +78903,7 @@
               "text_f1": 0.9541
             },
             "charts_line_area": {
-              "layout": 0.8842,
+              "layout": 0.8841,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -78956,7 +78956,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9592
+              "text_f1": 1
             },
             "comments_at_end": {
               "layout": 0.962,
@@ -78975,12 +78975,12 @@
               "text_f1": 1
             },
             "dates_1904": {
-              "layout": 0.8573,
+              "layout": 0.9694,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.95
+              "text_f1": 1
             },
             "defined_names": {
               "layout": 0.967,
@@ -79039,7 +79039,7 @@
               "text_f1": 1
             },
             "formulas": {
-              "layout": 0.9678,
+              "layout": 0.9686,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79047,7 +79047,7 @@
               "text_f1": 0.9973
             },
             "groups_connectors": {
-              "layout": 0.9934,
+              "layout": 0.9937,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79159,11 +79159,11 @@
               "text_f1": 1
             },
             "numfmt_builtin": {
-              "layout": 0.8754,
+              "layout": 0.8794,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 0.9524
             },
             "options_hidden_sheets": {
@@ -79871,15 +79871,15 @@
               "text_f1": 1
             },
             "real_dashboard": {
-              "layout": 0.9426,
+              "layout": 0.9428,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.5,
-              "text_f1": 0.9931
+              "text_f1": 1
             },
             "real_financial_statement": {
-              "layout": 0.9401,
+              "layout": 0.958,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79887,7 +79887,7 @@
               "text_f1": 1
             },
             "real_invoice": {
-              "layout": 0.8816,
+              "layout": 0.8836,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79983,12 +79983,12 @@
               "text_f1": 1
             },
             "text_overflow": {
-              "layout": 0.9637,
+              "layout": 0.9639,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9934
+              "text_f1": 0.9983
             },
             "text_rotation": {
               "layout": 0.7741,
@@ -95856,8 +95856,8 @@
     "openxmlsdk/xlsx": {
       "features": {
         "diff": {
-          "matched": 44,
-          "mismatched": 5,
+          "matched": 46,
+          "mismatched": 3,
           "skipped": 5,
           "metrics": {
             "convert_error": 0,
@@ -95867,7 +95867,7 @@
           },
           "scores": {
             "O14ISOStrict/Excel/Contrast-O12-XL-PictureProperties.xlsx": {
-              "layout": 0.9964,
+              "layout": 0.9966,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95875,7 +95875,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/Recolor_Graphics_mode_-O12-XL-PictureProperties.xlsx": {
-              "layout": 0.9787,
+              "layout": 0.993,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95883,12 +95883,12 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/filter_type.xlsx": {
-              "layout": 0.9469,
+              "layout": 0.9666,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
-              "text_f1": 0.9741
+              "strict": 1,
+              "text_f1": 1
             },
             "O14ISOStrict/Excel/xl8galry.xlsx": {
               "layout": 0.8646,
@@ -95907,7 +95907,7 @@
               "text_f1": 0.1
             },
             "O14ISOStrict/Graphics/3D_Bar-O12-XL-Charts.xlsx": {
-              "layout": 0.5796,
+              "layout": 0.5612,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95915,7 +95915,7 @@
               "text_f1": 0.9092
             },
             "O14ISOStrict/Graphics/3D_Rotation_Parallel_-O12-XL-OartEffects.xlsx": {
-              "layout": 0.4811,
+              "layout": 0.4825,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 0.5,
@@ -95923,7 +95923,7 @@
               "text_f1": 0.5
             },
             "O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx": {
-              "layout": 0.7657,
+              "layout": 0.7879,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95931,7 +95931,7 @@
               "text_f1": 0.8714
             },
             "O14ISOStrict/Graphics/Bevel-O12-XL-OartEffects.xlsx": {
-              "layout": 0.9777,
+              "layout": 0.9745,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95939,7 +95939,7 @@
               "text_f1": 1
             },
             "O15Conformance/XL/WebExtension/Bing.xlsx": {
-              "layout": 0.4967,
+              "layout": 0.9984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -95947,7 +95947,7 @@
               "text_f1": 1
             },
             "O15Conformance/XL/WebExtension/Youtube.xlsx": {
-              "layout": 0.4967,
+              "layout": 0.9984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96051,7 +96051,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/NOV.xlsx": {
-              "layout": 0.847,
+              "layout": 0.8686,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96075,28 +96075,28 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/NoExtDataE7.xlsx": {
-              "layout": 0.7975,
+              "layout": 0.9705,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.0909,
+              "strict": 1,
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/NoExtDataE8.xlsx": {
-              "layout": 0.7853,
+              "layout": 0.9649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.0909,
+              "strict": 1,
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx": {
-              "layout": 0.784,
+              "layout": 0.7881,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.4118,
-              "text_f1": 0.9165
+              "text_f1": 0.9182
             },
             "v2FxTestFiles/spreadsheet/O12_templates/ProductCompetitiveAnalysis_TP10186503.xltx": {
               "layout": 0.7702,
@@ -96107,7 +96107,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/ProjectBaselineChangeReport_TP10193587.xltx": {
-              "layout": 0.877,
+              "layout": 0.8795,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96115,7 +96115,7 @@
               "text_f1": 0.9556
             },
             "v2FxTestFiles/spreadsheet/O12_templates/StatusReportforProjectSponsors_TP10204408.xltx": {
-              "layout": 0.8574,
+              "layout": 0.858,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96131,7 +96131,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/VendorScorecardReport_TP10194032.xltx": {
-              "layout": 0.9108,
+              "layout": 0.9103,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96147,7 +96147,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/Pivot2.xlsx": {
-              "layout": 0.9381,
+              "layout": 0.9391,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -96187,7 +96187,7 @@
               "text_f1": 0.988
             },
             "v2FxTestFiles/spreadsheet/RelationalPivotA2.xlsx": {
-              "layout": 0.8976,
+              "layout": 0.8984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -113486,23 +113486,23 @@
               "text_f1": 1
             },
             "spreadsheet/45540_classic_Footer.xlsx": {
-              "layout": 0.7551,
+              "layout": 0.7554,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8182,
+              "strict": 0.9091,
               "text_f1": 0.9079
             },
             "spreadsheet/45540_classic_Header.xlsx": {
-              "layout": 0.7536,
+              "layout": 0.7539,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8182,
+              "strict": 0.9091,
               "text_f1": 0.9079
             },
             "spreadsheet/45544.xlsx": {
-              "layout": 0.7137,
+              "layout": 0.7138,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -113518,7 +113518,7 @@
               "text_f1": 1
             },
             "spreadsheet/47504.xlsx": {
-              "layout": 0.6916,
+              "layout": 0.7571,
               "link_recall": 0,
               "outline_recall": 1,
               "pages": 1,
@@ -113526,11 +113526,11 @@
               "text_f1": 1
             },
             "spreadsheet/47668.xlsx": {
-              "layout": 0.9867,
+              "layout": 0.9934,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 1
             },
             "spreadsheet/47737.xlsx": {
@@ -113558,12 +113558,12 @@
               "text_f1": 1
             },
             "spreadsheet/48539.xlsx": {
-              "layout": 0.965,
+              "layout": 0.9654,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9928
+              "text_f1": 1
             },
             "spreadsheet/48703.xlsx": {
               "layout": 0.9608,
@@ -113766,11 +113766,11 @@
               "text_f1": 1
             },
             "spreadsheet/53568.xlsx": {
-              "layout": 0.9554,
+              "layout": 0.9973,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.3333,
+              "strict": 1,
               "text_f1": 1
             },
             "spreadsheet/53734.xlsx": {
@@ -113982,7 +113982,7 @@
               "text_f1": 1
             },
             "spreadsheet/56514.xlsx": {
-              "layout": 0.9547,
+              "layout": 0.9609,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114038,7 +114038,7 @@
               "text_f1": 1
             },
             "spreadsheet/56688_4.xlsx": {
-              "layout": 0.9338,
+              "layout": 0.9659,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114078,7 +114078,7 @@
               "text_f1": 1
             },
             "spreadsheet/56957.xlsx": {
-              "layout": 0.9654,
+              "layout": 0.9667,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114110,7 +114110,7 @@
               "text_f1": 1
             },
             "spreadsheet/57362.xlsx": {
-              "layout": 0.9763,
+              "layout": 0.9805,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114158,7 +114158,7 @@
               "text_f1": 1
             },
             "spreadsheet/57826.xlsx": {
-              "layout": 0.9206,
+              "layout": 0.9095,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114214,7 +114214,7 @@
               "text_f1": 1
             },
             "spreadsheet/58747.xlsx": {
-              "layout": 0.9763,
+              "layout": 0.9753,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114246,12 +114246,12 @@
               "text_f1": 1
             },
             "spreadsheet/59106.xlsx": {
-              "layout": 0.9379,
+              "layout": 0.9485,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9333
+              "text_f1": 1
             },
             "spreadsheet/59132.xlsx": {
               "layout": 0.9626,
@@ -114326,7 +114326,7 @@
               "text_f1": 1
             },
             "spreadsheet/60509.xlsx": {
-              "layout": 0.9597,
+              "layout": 0.9669,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114350,7 +114350,7 @@
               "text_f1": 1
             },
             "spreadsheet/61060-conditional-number-formatting.xlsx": {
-              "layout": 0.9599,
+              "layout": 0.9709,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114382,7 +114382,7 @@
               "text_f1": 1
             },
             "spreadsheet/61652.xlsx": {
-              "layout": 0.9889,
+              "layout": 0.9902,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114430,7 +114430,7 @@
               "text_f1": 1
             },
             "spreadsheet/64450.xlsx": {
-              "layout": 0.8466,
+              "layout": 0.8481,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114438,12 +114438,12 @@
               "text_f1": 0.7523
             },
             "spreadsheet/64508.xlsx": {
-              "layout": 0.9575,
+              "layout": 0.9625,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.6667
+              "text_f1": 0.8475
             },
             "spreadsheet/64667.xlsx": {
               "layout": 0.8347,
@@ -114526,7 +114526,7 @@
               "text_f1": 1
             },
             "spreadsheet/DataTableCities.xlsx": {
-              "layout": 0.9504,
+              "layout": 0.9619,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -114702,7 +114702,7 @@
               "text_f1": 1
             },
             "spreadsheet/SimpleScatterChart.xlsx": {
-              "layout": 0.9822,
+              "layout": 0.9892,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
