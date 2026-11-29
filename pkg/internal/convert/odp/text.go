@@ -609,10 +609,15 @@ func isDark(c css.Color) bool {
 
 // paragraph reads one text:p or text:h with the layers its shape, its
 // outline level and its paragraph style give it, its bullet when it
-// opens a list item, and its runs.
+// opens a list item, and its runs. An empty paragraph takes the style of
+// its last empty span, as Impress keeps an empty paragraph's attributes
+// in the empty spans it saves.
 //
 // # Corpus evidence
 //
+//   - libreoffice/odp: sd/tdf161430.odp's first slide leaves an empty
+//     paragraph of an empty 38-point span between its 38- and 28-point
+//     lines, 46.4 points tall, where its paragraph style sets 18 points.
 //   - libreoffice/odp: sd/tdf149311.odp prints the text of a list header
 //     1.2 cm inside its frame, the 0.3 cm space before and 0.9 cm label
 //     width of its level, with no bullet.
@@ -664,6 +669,9 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 		out.Runs[i].Href, out.Runs[i].Jump = r.linkTarget(out.Runs[i].Href)
 	}
 	out.Style = rs.final(tc.bg)
+	if len(out.Runs) == 0 && w.blank != nil {
+		out.Style = *w.blank
+	}
 	return out
 }
 
@@ -739,6 +747,10 @@ type runWriter struct {
 	// that it is a collapsed space, which the paragraph's end trims.
 	space, collapsed bool
 	full             bool
+	// blank is the style of the last span that wrote nothing, which an
+	// empty paragraph's line takes; blanks counts those spans.
+	blank  *slides.RunStyle
+	blanks int
 }
 
 // newRunWriter returns a writer at a paragraph's start, where white space
@@ -876,7 +888,13 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 				r.applyText(&sub, l.text)
 				sub.colored = sub.colored || l.text.Has("fo:color")
 			}
+			n, blanks := len(w.runs), w.blanks
 			r.inline(k, tc, sub, href, w, depth+1)
+			if len(w.runs) == n && w.blanks == blanks {
+				s := sub.final(tc.bg)
+				w.blank = &s
+				w.blanks++
+			}
 		case "a":
 			sub := rs
 			if !sub.colored {

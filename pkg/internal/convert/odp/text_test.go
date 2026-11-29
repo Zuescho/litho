@@ -475,3 +475,21 @@ func TestRead_TextStyleSpacesTheText(t *testing.T) {
 		})
 	}
 }
+
+// TestRead_EmptyParagraphTakesItsSpan checks that an empty paragraph whose
+// only span is empty takes that span's size, as Impress prints the empty
+// line of sd/tdf161430.odp.
+func TestRead_EmptyParagraphTakesItsSpan(t *testing.T) {
+	f := flat{
+		auto: `<style:style style:name="T1" style:family="text"><style:text-properties fo:font-size="38pt"/></style:style>`,
+		body: page(`<draw:frame svg:width="10cm" svg:height="4cm"><draw:text-box><text:p>One</text:p><text:p><text:span text:style-name="T1"/></text:p><text:p><text:span text:style-name="T1">x</text:span></text:p></draw:text-box></draw:frame>`),
+	}
+	doc, _ := read(t, f.bytes())
+	ps := doc.Slides[0].Shapes[0].Text.Paragraphs
+	if got := ps[1].Style.Size; got != 38 {
+		t.Errorf("empty paragraph at %v points, want 38", got)
+	}
+	if got := ps[0].Style.Size; got == 38 {
+		t.Errorf("first paragraph at %v points, want the frame's", got)
+	}
+}
