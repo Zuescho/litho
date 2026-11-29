@@ -721,11 +721,11 @@ func (rd *renderer) fitScale(d *dim) {
 		if b := rd.measure(d.tickText(ticks[0]), d.style(), 0); b != nil {
 			lineH := faceLineHeight(b.lines[0], b.style.Size)
 			if d.vertical {
-				opt.maxCount = officeIntervals(d.length()+rd.officeLabelExcess(d.other), lineH)
+				opt.maxCount = officeIntervals(d.length()+rd.officeLabelExcess(d.other), lineH, rd.c.PowerPoint)
 				if !d.trimEnds {
 					// Office caps the data's span, not the axis
 					// (officeSpanCap).
-					opt.maxCount = officeLabelIntervals(d.length()+rd.officeLabelExcess(d.other), lineH)
+					opt.maxCount = officeLabelIntervals(d.length()+rd.officeLabelExcess(d.other), lineH, rd.c.PowerPoint)
 					opt.spanCap = officeSpanCap
 				}
 			} else {

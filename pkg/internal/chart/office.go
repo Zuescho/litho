@@ -512,7 +512,8 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 // scale gives a value axis length points long whose labels are lineH
 // points high: as many labels as fit end to end along it, one interval
 // fewer, at least one and at most maxAutoTicks. Each label takes its
-// line height rounded to a whole pixel at 96 pixels an inch.
+// line height rounded as officeLabelLine rounds it, PowerPoint's rule
+// when powerPoint is set.
 //
 // The rounding is the one rule found that fits Excel's and PowerPoint's
 // choices together: a height in proportion to the size fits either
@@ -534,8 +535,8 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 //     misses one chart there, and 1.20 ems misses Excel's 14 pt chart.
 //     The rounded height (12.0 pt at 10 pt, 17.25 pt at 14 pt) fits all
 //     92.
-func officeIntervals(length, lineH float64) int {
-	h := officeLabelLine(lineH)
+func officeIntervals(length, lineH float64, powerPoint bool) int {
+	h := officeLabelLine(lineH, powerPoint)
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -544,9 +545,10 @@ func officeIntervals(length, lineH float64) int {
 
 // officeLabelIntervals returns the intervals officeIntervals counts for a
 // value axis length points long whose labels are lineH points high,
-// without its cap of ten: at least one, at most maxIntervals.
-func officeLabelIntervals(length, lineH float64) int {
-	h := officeLabelLine(lineH)
+// without its cap of ten: at least one, at most maxIntervals. powerPoint
+// selects PowerPoint's rounding of the line (officeLabelLine).
+func officeLabelIntervals(length, lineH float64, powerPoint bool) int {
+	h := officeLabelLine(lineH, powerPoint)
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -612,7 +614,7 @@ const officeSpanCap = maxAutoTicks
 //     (three refused on 123.54 pt, where 40.5 pt lines give 3.05): not
 //     explained.
 func officeHorizontalIntervals(length, lineH float64, round bool) int {
-	h := officeLabelLine(lineH)
+	h := officeLabelLine(lineH, false)
 	if !numeric.Positive(h) {
 		return maxAutoTicks
 	}
@@ -627,10 +629,36 @@ func officeHorizontalIntervals(length, lineH float64, round bool) int {
 // across the chart, in label lines (officeHorizontalIntervals).
 const officeLabelPitch = 3
 
-// officeLabelLine returns the line height lineH rounded to a whole pixel
-// at 96 pixels an inch, the height Office's automatic scale counts a label
-// as.
-func officeLabelLine(lineH float64) float64 {
+// officeLabelLine returns the height Office's automatic scale counts a
+// label of line height lineH as: the line rounded to a whole pixel at 96
+// pixels an inch in Excel and Word, and at 120 pixels an inch in
+// PowerPoint (powerPoint) for a value axis up the chart. A PowerPoint
+// axis across the chart counts Excel's line (officeHorizontalIntervals).
+//
+// PowerPoint's labels are taller than Excel's rule makes them from 18 pt
+// on and no taller at 10 pt: a rounding at 96 pixels an inch, to the
+// nearest pixel or up, fits one size and not the other; at 100 pixels an
+// inch, the grid its gridlines are snapped to, rounding up misses the
+// 10 pt bound by 0.6 pt. The rounding at 120 pixels an inch fits every
+// chart measured.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 18 column charts 3 in wide, axes 60 to 201 pt long,
+//     value labels in Arial 12, Arial 18 bold and Calibri 18: Calibri 18
+//     refuses four labels on 88.7 pt, so a label is more than 22.17 pt,
+//     where Calibri's line is 21.97 pt and rounds to 21.75 pt at 96 pixels
+//     an inch; Arial 12 refuses eleven labels on 150.7 pt, more than
+//     13.70 pt, where Arial's line of 13.80 pt rounds to 13.5 pt.
+//   - libreoffice/pptx: chart2/stacked-non-stacked-mix-y-axis.pptx keeps
+//     nine 18 pt Calibri labels on an axis whose gridlines span 202.32 pt,
+//     at most 22.48 pt a label.
+//   - probe, pptx: 10 pt Calibri keeps six labels on 72.8 pt, at most
+//     12.13 pt a label, under Calibri's line of 12.21 pt.
+func officeLabelLine(lineH float64, powerPoint bool) float64 {
+	if powerPoint {
+		return math.Round(lineH*120/72) * 72 / 120
+	}
 	return math.Round(lineH*96/72) * 72 / 96
 }
 

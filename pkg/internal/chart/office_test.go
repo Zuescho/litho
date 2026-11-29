@@ -125,8 +125,52 @@ func TestOfficeIntervals_ProbeCharts(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			n := officeIntervals(tt.length, calibriLine*tt.size)
+			n := officeIntervals(tt.length, calibriLine*tt.size, strings.HasPrefix(tt.name, "pptx"))
 			s := autoScale(nil, tt.lo, tt.hi, scaleOptions{zero: true, border: true, maxCount: n})
+			if math.Abs(s.min-tt.min) > 1e-9 || math.Abs(s.max-tt.max) > 1e-9 || math.Abs(s.major-tt.major) > 1e-9 {
+				t.Errorf("scale = [%v, %v] by %v, want [%v, %v] by %v", s.min, s.max, s.major, tt.min, tt.max, tt.major)
+			}
+		})
+	}
+}
+
+// TestOfficeIntervals_PowerPointFaces holds PowerPoint's count of a value
+// axis up the chart to its probe: column charts over 1.2, 4.4, 3.1 and
+// 2.0, labels of other faces and sizes than Calibri 10, the axis length
+// between the end labels, the scale PowerPoint printed.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 18 column charts 3 in wide and 1.4 to 3.3 in high,
+//     value labels in Arial 12, Arial 18 bold and Calibri 18.
+//   - libreoffice/pptx: chart2/stacked-non-stacked-mix-y-axis.pptx, its
+//     third chart, stacked columns to 7.3, labels of 18 pt Calibri.
+func TestOfficeIntervals_PowerPointFaces(t *testing.T) {
+	const arial, calibri = 1.1499, 1.2207
+	tests := []struct {
+		name            string
+		lo, hi          float64
+		length, lineH   float64
+		min, max, major float64
+	}{
+		{"Arial 12, 1.4 in", 1.2, 4.4, 64.1, arial * 12, 0, 6, 2},
+		{"Arial 12, 1.8 in", 1.2, 4.4, 93.0, arial * 12, 0, 5, 1},
+		{"Arial 12, 2.6 in", 1.2, 4.4, 150.7, arial * 12, 0, 5, 1},
+		{"Arial 12, 3.0 in", 1.2, 4.4, 179.5, arial * 12, 0, 5, 0.5},
+		{"Arial 18 bold, 1.4 in", 1.2, 4.4, 60.8, arial * 18, 0, 5, 5},
+		{"Arial 18 bold, 1.8 in", 1.2, 4.4, 89.6, arial * 18, 0, 6, 2},
+		{"Arial 18 bold, 2.2 in", 1.2, 4.4, 118.5, arial * 18, 0, 6, 2},
+		{"Arial 18 bold, 2.6 in", 1.2, 4.4, 147.3, arial * 18, 0, 5, 1},
+		{"Calibri 18, 1.8 in", 1.2, 4.4, 88.7, calibri * 18, 0, 5, 5},
+		{"Calibri 18, 2.2 in", 1.2, 4.4, 117.6, calibri * 18, 0, 6, 2},
+		{"Calibri 18, 2.6 in", 1.2, 4.4, 146.4, calibri * 18, 0, 5, 1},
+		{"Calibri 18, 3.3 in", 1.2, 4.4, 196.9, calibri * 18, 0, 5, 1},
+		{"stacked-non-stacked-mix-y-axis", 1, 7.3, 202.32, calibri * 18, 0, 8, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n := officeLabelIntervals(tt.length, tt.lineH, true)
+			s := autoScale(nil, tt.lo, tt.hi, scaleOptions{zero: true, border: true, maxCount: n, spanCap: officeSpanCap})
 			if math.Abs(s.min-tt.min) > 1e-9 || math.Abs(s.max-tt.max) > 1e-9 || math.Abs(s.major-tt.major) > 1e-9 {
 				t.Errorf("scale = [%v, %v] by %v, want [%v, %v] by %v", s.min, s.max, s.major, tt.min, tt.max, tt.major)
 			}
@@ -148,7 +192,7 @@ func TestOfficeIntervals_Bounds(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := officeIntervals(tt.length, tt.lineH); got != tt.want {
+			if got := officeIntervals(tt.length, tt.lineH, false); got != tt.want {
 				t.Errorf("officeIntervals(%v, %v) = %d, want %d", tt.length, tt.lineH, got, tt.want)
 			}
 		})
