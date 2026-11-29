@@ -181,7 +181,14 @@ func (d *document) styleKeys(id string) (name, lowID string) {
 }
 
 // recordStyleRef records n, the first block of a body paragraph of style
-// id, when a STYLEREF field names its style.
+// id or a run of character style id, when a STYLEREF field names its
+// style: Word shows the text of a run of a character style as it shows a
+// paragraph's.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints "strong word", a run of the character
+//     style Strong, for a header's STYLEREF "Strong" on every page.
 func (d *document) recordStyleRef(s *story, n *layout.Node, id string) {
 	r := d.refs
 	if r == nil || !d.inBody || s.part != d.main || d.nested != d.inCell || len(r.paras) >= maxStyleRefParas {
@@ -215,6 +222,10 @@ func (r styleRef) matches(p refPara) bool { return p.name == r.style || p.id == 
 //     the next one.
 //   - litho/docx headers-content: the second section's header shows the
 //     heading of its page, not the cached "Chapter title".
+//   - probe, docx: Word prints, over a page holding "Alpha" then "Beta",
+//     "Alpha" for STYLEREF and "Beta" for STYLEREF \l; a cover page with
+//     no heading takes the next page's first; a heading that wraps to
+//     two lines grows its page's header and moves the body down.
 func (r *styleRefs) onPage(ref styleRef, page int) (string, bool) {
 	if r.anchors == nil {
 		return "", false

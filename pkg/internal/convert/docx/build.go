@@ -1580,6 +1580,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	emit := func() {
 		flush()
 		if len(el.Children) > 0 {
+			if direct.style != "" {
+				d.recordStyleRef(s, el, direct.style)
+			}
 			sink.add(el)
 			el = &layout.Node{Kind: layout.Element, Style: st}
 		}

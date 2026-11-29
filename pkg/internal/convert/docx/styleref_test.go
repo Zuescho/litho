@@ -210,3 +210,26 @@ func TestStyleRef_Fixtures(t *testing.T) {
 		}
 	}
 }
+
+// TestStyleRef_CharacterStyle prints in a header's STYLEREF of a
+// character style the text of the body's run of that style.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints "strong word", a run of the character
+//     style Strong, for STYLEREF "Strong" in the header of every page.
+func TestStyleRef_CharacterStyle(t *testing.T) {
+	t.Parallel()
+	styles := `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
+		`<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style></w:styles>`
+	body := `<w:p><w:r><w:t xml:space="preserve">A </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Strong"/></w:rPr><w:t>strong word</w:t></w:r></w:p>` +
+		`<w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/></w:sectPr>`
+	extra := map[string]string{
+		"word/styles.xml":  styles,
+		"word/header1.xml": `<w:hdr ` + nsDecl + `><w:p>` + styleRefField(`STYLEREF "Strong"`) + `</w:p></w:hdr>`,
+	}
+	doc := convertBytes(t, docx(t, body, extra), office.Options{})
+	if got := artifactText(doc.Pages[0]); got != "strong word" {
+		t.Errorf("header %q, want %q", got, "strong word")
+	}
+}
