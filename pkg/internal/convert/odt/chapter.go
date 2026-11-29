@@ -61,35 +61,45 @@ func hasChapterField(root *odf.Element) bool {
 // Notes and anchored frames are left out: their pages are their call's
 // and their anchor's.
 func (b *builder) collectChapters(root *layout.Node) {
-	c := &chapters{}
+	c := &chapters{blocks: bodyBlocks(root)}
 	byNode := make(map[*layout.Node]int, len(b.headings))
 	for i, h := range b.headings {
 		byNode[h.node] = i
 	}
+	for i, k := range c.blocks {
+		if k.ID == "" {
+			k.ID = "\x00chap" + strconv.Itoa(i)
+		}
+		if j, ok := byNode[k]; ok {
+			c.heads = append(c.heads, chapterHead{heading: b.headings[j], at: i})
+		}
+	}
+	b.chapters = c
+}
+
+// bodyBlocks returns the paragraphs and headings of the body root in
+// document order, at most [maxChapterBlocks]: those of the text, its
+// lists and sections, not those of tables, notes and anchored frames.
+func bodyBlocks(root *layout.Node) []*layout.Node {
+	var out []*layout.Node
 	var walk func(n *layout.Node, depth int)
 	walk = func(n *layout.Node, depth int) {
-		if depth > odf.MaxDepth || len(c.blocks) >= maxChapterBlocks {
+		if depth > odf.MaxDepth || len(out) >= maxChapterBlocks {
 			return
 		}
 		for _, k := range n.Children {
-			if k.Kind != layout.Element || k.Footnote != nil || k.Style != nil && (k.Style.Float != css.FloatNone || k.Style.Position == css.Absolute) {
+			if k.Kind != layout.Element || k.Footnote != nil || k.Role == "Table" || k.Style != nil && (k.Style.Float != css.FloatNone || k.Style.Position == css.Absolute) {
 				continue
 			}
 			if k.Role == "P" || strings.HasPrefix(k.Role, "H") && len(k.Role) == 2 {
-				if k.ID == "" {
-					k.ID = "\x00chap" + strconv.Itoa(len(c.blocks))
-				}
-				if i, ok := byNode[k]; ok {
-					c.heads = append(c.heads, chapterHead{heading: b.headings[i], at: len(c.blocks)})
-				}
-				c.blocks = append(c.blocks, k)
+				out = append(out, k)
 				continue
 			}
 			walk(k, depth+1)
 		}
 	}
 	walk(root, 0)
-	b.chapters = c
+	return out
 }
 
 // placed is the layout's Placed: where the body's blocks landed.

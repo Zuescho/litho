@@ -772,12 +772,13 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 	if info.Height > 0 {
 		pageH = info.Height
 	}
-	if head.header == nil && foot.footer == nil {
+	numbers := f.lineNumberNodes(info.Index)
+	if head.header == nil && foot.footer == nil && len(numbers) == 0 {
 		return nil
 	}
 	root := baseStyle()
 	root.Display = css.Block
-	rn := &layout.Node{Kind: layout.Element, Style: root}
+	rn := &layout.Node{Kind: layout.Element, Style: root, Children: numbers}
 	for _, part := range []struct {
 		hg     *hfGeom
 		y      float64

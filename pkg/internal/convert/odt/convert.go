@@ -16,7 +16,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
-	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -92,12 +91,16 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	if opts.Comments == models.CommentsAnnotations {
 		b.readComments(body)
 	}
-	if lc := odf.Section(pkg.Styles, "styles").Child(odf.NSText, "linenumbering-configuration"); lc.A(odf.NSText, "number-lines") == "true" {
-		b.warn("line-numbering", warn.ContentUnsupported, warn.Omitted, "line numbers are not drawn")
-	}
+	b.lines = b.readLineNumbers(odf.Section(pkg.Styles, "styles").Child(odf.NSText, "linenumbering-configuration"))
 	root, first := b.document(body)
 	if hasChapterField(pkg.Styles) {
 		b.collectChapters(root)
+	}
+	var linesPlaced func([]layout.NumberedLine)
+	var counted map[*layout.Node]bool
+	if b.lines != nil {
+		b.countLines(root)
+		linesPlaced, counted = b.pages.linesPlaced, b.lines.counted
 	}
 	if root.Lang == "" {
 		// A document whose default style states no language takes the one
@@ -127,6 +130,8 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			PageFor:       b.pages.pageFor,
 			MarginContent: b.pages.marginContent,
 			Placed:        b.pages.placed,
+			CountLines:    counted,
+			LinesPlaced:   linesPlaced,
 			FitFirstPage:  b.single,
 			FittedLimit:   fittedLimit,
 			Lang:          root.Lang,

@@ -132,6 +132,8 @@ type builder struct {
 	// text:chapter fields of headers and footers, nil when none holds
 	// one.
 	chapters *chapters
+	// lines is the document's line numbering, nil when it numbers no line.
+	lines *lineNumbers
 	// tabsRelative is settings.xml's TabsRelativeToIndent: tab positions
 	// count from the paragraph's indent, Writer's default.
 	tabsRelative bool
@@ -786,6 +788,9 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	// paragraph opens an empty last line, as Writer draws it. Either
 	// line break takes the paragraph's style.
 	lineBreak := visible(kids[top:]) == 0 || kids[len(kids)-1].Kind == layout.LineBreak
+	if b.lines != nil {
+		b.noteParagraph(n, name, visible(kids[top:]) == 0)
+	}
 	for _, k := range kids {
 		if k.Style.Position == css.Absolute && k.Kind != layout.Text || lineBreak && st.Position == css.Absolute {
 			// A run-through frame anchored to the paragraph is placed from
