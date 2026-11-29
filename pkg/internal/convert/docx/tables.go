@@ -1135,10 +1135,12 @@ var (
 
 // spacedShade returns the border b on side of a table of spaced cells,
 // of the table itself or, when cell is set, of a cell: an inset or
-// outset border (17.18.2) in auto colour is a solid line in Word's light
-// or dark shade, the table's outset light on its top and left and dark
-// on its bottom and right, its inset the other way round, a cell's in
-// the shades of the opposite kind; any other border is b's own.
+// outset border (17.18.2) is a solid line in a light or a dark shade, the
+// table's outset light on its top and left and dark on its bottom and
+// right, its inset the other way round, a cell's in the shades of the
+// opposite kind; any other border is b's own. In auto colour the shades
+// are Word's own two; in a colour of its own the light shade is the colour
+// and the dark one each channel of it halved ([halfShade]).
 //
 // # Corpus evidence
 //
@@ -1150,23 +1152,41 @@ var (
 //     outset top border, of 0.25 to 6 points, prints A0A0A0 under the
 //     table's FFFFE1; a cell's inset top border FFFFE1 under the table's
 //     inset A0A0A0.
+//   - probe, docx: Word prints outset and inset borders of 1.5 points in
+//     2F5496, C00000, 000000 and FFFFFF between cells spaced 1.5 points
+//     apart in those colours and in 172A4B, 600000, 000000 and 7F7F7F.
 func spacedShade(b *borderSpec, side css.Side, cell bool) css.Border {
 	if b == nil {
 		return css.Border{}
 	}
 	out := b.Border
-	if !b.auto || out.Style != css.Inset && out.Style != css.Outset {
+	if out.Style != css.Inset && out.Style != css.Outset {
 		return out
 	}
 	light := (out.Style == css.Outset) != cell
 	if side == css.Bottom || side == css.Right {
 		light = !light
 	}
-	out.Style, out.Color = css.Solid, spacedDark
-	if light {
+	switch {
+	case b.auto && light:
 		out.Color = spacedLight
+	case b.auto:
+		out.Color = spacedDark
+	case !light:
+		out.Color = halfShade(out.Color)
 	}
+	out.Style = css.Solid
 	return out
+}
+
+// halfShade returns the colour c with each of its 8-bit channels halved,
+// rounded down: the dark shade of a 3-D border Word prints between spaced
+// cells.
+func halfShade(c css.Color) css.Color {
+	half := func(v float64) float64 {
+		return float64(math.Floor(math.Round(v*255)/2) / 255)
+	}
+	return css.Color{R: half(c.R), G: half(c.G), B: half(c.B), A: c.A}
 }
 
 // cellPlace is where a cell sits in its table: on which of its edges,

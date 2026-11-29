@@ -365,8 +365,9 @@ func TestParagraphBorders_GroupByValue(t *testing.T) {
 }
 
 // TestBorders_InsetOutsetSingleLine prints inset and outset borders of a
-// paragraph and of a table of touching cells as solid lines, and keeps
-// their 3-D style between spaced cells (see singleLine3D).
+// paragraph and of a table of touching cells as solid lines (see
+// singleLine3D), and between spaced cells as solid lines of two shades
+// (see spacedShade).
 func TestBorders_InsetOutsetSingleLine(t *testing.T) {
 	t.Parallel()
 	for _, val := range []string{"inset", "outset"} {
@@ -387,12 +388,6 @@ func TestBorders_InsetOutsetSingleLine(t *testing.T) {
 				t.Fatalf("%d cells", len(td))
 			}
 			want := css.Solid
-			if spacing != "" {
-				want = css.Outset
-				if val == "inset" {
-					want = css.Inset
-				}
-			}
 			if got := td[0].Style.Border[css.Top].Style; got != want {
 				t.Errorf("%s cell border, spacing %q: style %v, want %v", val, spacing, got, want)
 			}
@@ -781,21 +776,25 @@ func TestDefaults_ParagraphSpacing(t *testing.T) {
 	}
 }
 
-// TestBorders_SpacedAutoShades prints the inset and outset borders in auto
-// colour of a table of spaced cells in Word's light and dark shades: the
+// TestBorders_SpacedAutoShades prints the inset and outset borders of a
+// table of spaced cells in a light and a dark shade, Word's own two in
+// auto colour, the colour and its half in a colour of its own: the
 // table's outset light on its top and left, its cells' the other way
 // round, an inset the opposite of an outset (see spacedShade).
 func TestBorders_SpacedAutoShades(t *testing.T) {
 	t.Parallel()
 	light, dark := spacedLight, spacedDark
+	blue, navy := css.Color{R: 0x2F / 255.0, G: 0x54 / 255.0, B: 0x96 / 255.0, A: 1}, css.Color{R: 0x17 / 255.0, G: 0x2A / 255.0, B: 0x4B / 255.0, A: 1}
 	for _, tc := range []struct {
-		val                        string
+		val, color                 string
 		tableTop, cellTop, cellBot css.Color
 	}{
-		{"outset", light, dark, light},
-		{"inset", dark, light, dark},
+		{"outset", "auto", light, dark, light},
+		{"inset", "auto", dark, light, dark},
+		{"outset", "2F5496", blue, navy, blue},
+		{"inset", "2F5496", navy, blue, navy},
 	} {
-		bdr := `w:val="` + tc.val + `" w:sz="6" w:space="0" w:color="auto"`
+		bdr := `w:val="` + tc.val + `" w:sz="6" w:space="0" w:color="` + tc.color + `"`
 		var sides strings.Builder
 		for _, side := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
 			sides.WriteString(`<w:` + side + ` ` + bdr + `/>`)
