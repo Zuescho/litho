@@ -929,6 +929,14 @@ type Labels struct {
 	// Leaders draws a line from a pie sector to its label when the label
 	// stands away from it (21.2.2.177 showLeaderLines).
 	Leaders bool
+	// PointLeaders draws, under [OfficeRules], a line from a point of a
+	// line or scatter chart to its label when a manual layout moves the
+	// label away (MS-ODRAWXML, c15:showLeaderLines); LeaderLine is that
+	// line, nil for a thin black one, and LeaderArrow ends it with a
+	// triangle at the point (ECMA-376 Part 1, 20.1.2.2.15 headEnd).
+	PointLeaders bool
+	LeaderLine   *Stroke
+	LeaderArrow  bool
 	// Custom, when not empty, is the label's own text, which replaces the
 	// parts the flags choose (ECMA-376 Part 1, 21.2.2.47 dLbl's tx; ODF
 	// 1.3 Part 3, loext:data-label's text:p).

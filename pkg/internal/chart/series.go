@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -617,7 +618,57 @@ func (rd *renderer) pointLabel(g *Group, s *Series, j int, v float64, lb Labels,
 	case LabelAuto, LabelInsideEnd, LabelInsideBase, LabelOutsideEnd, LabelAbove, LabelBestFit:
 		cy -= d + float64(h/2)
 	}
+	if lay := lb.Layout; lay != nil && rd.office() {
+		cx, cy = rd.officeLabelPlace(lay, w, h, cx, cy)
+		if lb.PointLeaders {
+			rd.pointLeader(p, cx, cy, w, lb)
+		}
+	}
 	rd.labelFrame(b, lb, cx, cy)
+}
+
+// pointLeader draws the leader line from the point p to its data label
+// of width w centred at (lx, ly), as Office draws a line chart's: the
+// pie's path ([renderer.officeLeader]) in the labels' leader line, an
+// arrow head on the point when the line asks for one, as long and as wide
+// as officeArrowScale times the line's width.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf134553.xlsx moves its three line labels by
+//     manual layouts and draws each leader 1.5 pt wide in accent 2 from
+//     the point to a level stub ending 3.03 pt before the label's text,
+//     a triangle 6.0 pt long and 6.0 wide on the point.
+func (rd *renderer) pointLeader(p typeset.Point, lx, ly, w float64, lb Labels) {
+	st := lb.LeaderLine
+	if st == nil {
+		st = &Stroke{Color: typeset.Black, Width: officeLeaderWidth}
+	}
+	side := -1.0
+	if p.X > lx {
+		side = 1
+	}
+	end := lx + float64(side*(float64(w/2)+officeLeaderGap))
+	stub := end + float64(side*officeLeaderStub)
+	if (p.X-end)*side <= officeLeaderStub {
+		return
+	}
+	start := p
+	if lb.LeaderArrow {
+		dx, dy := stub-p.X, ly-p.Y
+		n := detmath.Hypot(dx, dy)
+		size := float64(officeArrowScale * math.Max(st.Width, officeLeaderWidth))
+		if n > size {
+			ux, uy := dx/n, dy/n
+			bx, by := p.X+float64(ux*size), p.Y+float64(uy*size)
+			half := size / 2
+			tri := polyline([]typeset.Point{p, {X: bx - float64(uy*half), Y: by + float64(ux*half)}, {X: bx + float64(uy*half), Y: by - float64(ux*half)}}, true)
+			rd.out = append(rd.out, &typeset.Path{Ops: tri, Fill: &typeset.Fill{Color: st.Color}})
+			start = typeset.Point{X: bx, Y: by}
+		}
+	}
+	ops := polyline([]typeset.Point{start, {X: stub, Y: ly}, {X: end, Y: ly}}, false)
+	rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st.compose()})
 }
 
 // areaOrder returns the series of an area group in the order they are

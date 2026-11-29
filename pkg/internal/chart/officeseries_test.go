@@ -336,8 +336,11 @@ func TestRender_OfficePieLabelWrap(t *testing.T) {
 
 // TestRender_OfficeLineLabels holds an Office line chart's data label
 // that states no position right of its point, where LibreOffice's rule
-// sets it above.
+// sets it above; a manual layout moves it by fractions of the chart, and
+// its c15 leader line runs from the point in the line it states, an arrow
+// head on the point.
 func TestRender_OfficeLineLabels(t *testing.T) {
+	blue := typeset.Color{B: 1, A: 1}
 	label := func(rules Rules, lb Labels) (*typeset.Text, typeset.Point, []typeset.Fragment) {
 		s := &Series{Name: "S", Values: Data{Values: nums(1, 3), Cached: true}, Border: &Stroke{Color: red, Width: 1}}
 		lb.ShowValue, lb.Style = true, TextStyle{Size: 10, Color: typeset.Black}
@@ -368,5 +371,24 @@ func TestRender_OfficeLineLabels(t *testing.T) {
 	calc, pt, _ := label(LibreOfficeRules, Labels{})
 	if calc.Origin.Y >= pt.Y-5 {
 		t.Errorf("LibreOffice label at y %.2f over a point at y %.2f, want above it", calc.Origin.Y, pt.Y)
+	}
+	lead := Labels{Layout: &LabelLayout{X: 0.1, Y: 0.1}, PointLeaders: true, LeaderLine: &Stroke{Color: blue, Width: 1.5}, LeaderArrow: true}
+	moved, _, frags := label(OfficeRules, lead)
+	if dx, dy := moved.Origin.X-office.Origin.X, moved.Origin.Y-office.Origin.Y; math.Abs(dx-0.1*chartRect.Width) > 0.01 || math.Abs(dy-0.1*chartRect.Height) > 0.01 {
+		t.Errorf("label moved by (%.2f, %.2f), want (%.2f, %.2f)", dx, dy, 0.1*chartRect.Width, 0.1*chartRect.Height)
+	}
+	lines, heads := 0, 0
+	walk(frags, 0, func(fr typeset.Fragment, _ int) {
+		if p, ok := fr.(*typeset.Path); ok {
+			if p.Stroke != nil && p.Stroke.Color == blue && p.Stroke.Width == 1.5 {
+				lines++
+			}
+			if p.Fill != nil && p.Fill.Color == blue {
+				heads++
+			}
+		}
+	})
+	if lines != 1 || heads != 1 {
+		t.Errorf("%d leader lines and %d arrow heads in the leader's line, want 1 and 1", lines, heads)
 	}
 }

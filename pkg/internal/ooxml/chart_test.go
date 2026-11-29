@@ -247,6 +247,21 @@ func TestChartFromElement_DataLabelsInherit(t *testing.T) {
 	}
 }
 
+// TestChartFromElement_PointLeaderLines reads the leader lines a line
+// chart's c:dLbls states in its c15 extension: shown, in their line, with
+// an arrow head where the line's headEnd asks for one, while the c:
+// element, which governs pies, says no.
+func TestChartFromElement_PointLeaderLines(t *testing.T) {
+	ext := `<c:extLst><c:ext uri="{CE6537A1-D6FC-4f65-9D91-7224C49458BB}" xmlns:c15="http://schemas.microsoft.com/office/drawing/2012/chart"><c15:showLeaderLines val="1"/>` +
+		`<c15:leaderLines><c:spPr><a:ln w="19050"><a:solidFill><a:srgbClr val="ED7D31"/></a:solidFill><a:headEnd type="triangle"/></a:ln></c:spPr></c15:leaderLines></c:ext></c:extLst>`
+	plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", `<c:dLbls><c:showVal val="1"/><c:showLeaderLines val="0"/>`+ext+`</c:dLbls>`, "1", "2") +
+		`<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	l := readChart(t, chartXML("", "", plot), false).Groups[0].Series[0].Labels
+	if l.Leaders || !l.PointLeaders || !l.LeaderArrow || l.LeaderLine == nil || math.Abs(l.LeaderLine.Width-1.5) > 1e-9 {
+		t.Errorf("labels = %+v, line %+v: want c15 leaders 1.5 pt wide with an arrow, no pie leaders", l, l.LeaderLine)
+	}
+}
+
 func TestChartFromElement_DataLabelLayout(t *testing.T) {
 	lay := func(idx, body string) string {
 		return `<c:dLbl><c:idx val="` + idx + `"/><c:layout><c:manualLayout>` + body + `</c:manualLayout></c:layout><c:showVal val="1"/></c:dLbl>`

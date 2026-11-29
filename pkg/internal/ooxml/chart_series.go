@@ -494,6 +494,7 @@ func (p *chartReader) labels(e *Element, inherit chart.Labels) chart.Labels {
 	if e.Child(NSChart, "showLeaderLines") != nil {
 		l.Leaders = boolVal(e, "showLeaderLines", false)
 	}
+	p.pointLeaders(e, &l)
 	if l.Style.Size == 0 {
 		l.Style = p.textStyle(textProps{}, 10, false, 1)
 	}
@@ -504,6 +505,28 @@ func (p *chartReader) labels(e *Element, inherit chart.Labels) chart.Labels {
 		l.Frame = p.frame(sp, chart.Frame{})
 	}
 	return l
+}
+
+// pointLeaders reads into l the leader lines a c:dLbls states in its
+// extension list for a chart other than a pie (MS-ODRAWXML,
+// c15:showLeaderLines and c15:leaderLines): whether they show, their line
+// and an arrow head at the point (ECMA-376 Part 1, 20.1.2.2.15 headEnd).
+func (p *chartReader) pointLeaders(e *Element, l *chart.Labels) {
+	for _, ext := range e.Child(NSChart, "extLst").Kids() {
+		for _, k := range ext.Kids() {
+			switch k.Local {
+			case "showLeaderLines":
+				v := attrOr(k, "val")
+				l.PointLeaders = v == "1" || v == "true"
+			case "leaderLines":
+				sp := k.Child(NSChart, "spPr")
+				l.LeaderLine = p.lineOf(sp, nil)
+				if t := attrOr(sp.Child(NSA, "ln").Child(NSA, "headEnd"), "type"); t != "" && t != "none" {
+					l.LeaderArrow = true
+				}
+			}
+		}
+	}
 }
 
 // labelFlags reads the label parts, position, separator and number format

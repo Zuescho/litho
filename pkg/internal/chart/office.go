@@ -730,6 +730,16 @@ const officeLabelShare = 0.2
 //     them, centred on their points' heights right of them.
 const officeLineLabels = LabelRight
 
+// officeArrowScale is the length and width of the arrow head Office ends
+// a data label's leader line with, as a multiple of the line's width
+// (ECMA-376 Part 1, 20.1.2.2.15 headEnd, its medium size).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf134553.xlsx draws a triangle 6.0 pt long and
+//     6.0 wide on a leader 1.5 pt wide.
+const officeArrowScale = 4.0
+
 // officeLeaderGap, officeLeaderStub and officeLeaderWidth draw the leader
 // line of a pie's data label: it ends officeLeaderGap points from the
 // label's text after a level stub of officeLeaderStub points, a black
