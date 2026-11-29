@@ -56,3 +56,32 @@ func TestConvert_CellLeavesOutItsLastLineSlack(t *testing.T) {
 		t.Errorf("without settings, text after the cell %.2f below it at 150 %%, %.2f at 100 %%", wide, single)
 	}
 }
+
+// TestConvert_HeaderBorderAndPadding draws a header's bottom border at
+// the foot of its box, the minimum height less the spacing, and lays its
+// text inside its padding, as Writer prints a header ruled off from the
+// body.
+func TestConvert_HeaderBorderAndPadding(t *testing.T) {
+	const cm = 72 / 2.54
+	pl := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/>` +
+		`<style:header-style><style:header-footer-properties fo:min-height="2cm" fo:margin-bottom="0.5cm" fo:padding-left="1cm" fo:border-bottom="1pt solid #000000"/></style:header-style></style:page-layout>`
+	masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>Head</text:p></style:header></style:master-page>`
+	res := convertDoc(t, doc{autoStyles: pl, masters: masters, body: `<text:p>Body</text:p>`}.pack(t), office.Options{})
+	pg := res.Pages[0]
+	rule := -1.0
+	for _, p := range paths(pg) {
+		if p.Stroke != nil && len(p.Ops) == 2 && p.Ops[0].P[0].Y == p.Ops[1].P[0].Y {
+			rule = p.Ops[0].P[0].Y
+		}
+	}
+	// The border is stroked along its middle, half a point above the
+	// box's foot at 2 + 1.5 cm.
+	if want := 3.5*cm - 0.5; !near(rule, want, 0.1) {
+		t.Errorf("header rule at %.2f, want %.2f", rule, want)
+	}
+	for _, r := range runs(pg) {
+		if r.text == "Head" && !near(r.x, 3*cm, 0.1) {
+			t.Errorf("header text at x %.2f, want %.2f inside the padding", r.x, 3*cm)
+		}
+	}
+}

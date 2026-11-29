@@ -76,6 +76,34 @@ type hfGeom struct {
 	// x and w are its box's left edge and width; h its height, at least
 	// its minimum; space the room between it and the body.
 	x, w, h, space float64
+	// border, pad and bg are its box's borders, padding and background
+	// colour (ODF 1.3, Part 3, 17.6 style:header-footer-properties): its
+	// content is laid out inside them.
+	border [4]css.Border
+	pad    [4]float64
+	bg     css.Color
+}
+
+// edges returns the room g's borders and padding take across and down.
+func (g *hfGeom) edges() (across, down float64) {
+	for _, sd := range [...]css.Side{css.Left, css.Right} {
+		across += usedWidth(g.border[sd]) + g.pad[sd]
+	}
+	for _, sd := range [...]css.Side{css.Top, css.Bottom} {
+		down += usedWidth(g.border[sd]) + g.pad[sd]
+	}
+	return across, down
+}
+
+// boxStyle returns the style of g's box: its borders stroked as Writer
+// strokes them, its padding and its background, content-box sized.
+func (g *hfGeom) boxStyle(st *css.Style) {
+	st.Border = g.border
+	strokeBorders(st)
+	for i, v := range g.pad {
+		st.Padding[i] = css.Pts(v)
+	}
+	st.BackgroundColor = g.bg
 }
 
 // pageGeom is the geometry of a master page in one variant (left or
@@ -578,7 +606,15 @@ func hfElement(def, leftEl, firstEl *odf.Element, left, first bool) *odf.Element
 // header-footer-properties are props, on a page whose area starts at x
 // and is w wide (ODF 1.3, Part 3, 17.5): its side margins narrow it, its
 // height is its content's, at least fo:min-height, or svg:height; its
-// spacing is fo:margin-bottom of a header and fo:margin-top of a footer.
+// spacing is fo:margin-bottom of a header and fo:margin-top of a footer;
+// its borders, padding and background colour wrap its content, the
+// height counting them.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfimport/fdo53210.odt: a header of 3.5 cm with a
+//     0.06 pt bottom border prints the rule at the foot of its box, 3.5
+//     cm less the 0.499 cm spacing below the top margin.
 func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) *hfGeom {
 	if el == nil {
 		return nil
@@ -590,11 +626,16 @@ func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) 
 	} else {
 		g.space = max(ps.margin[css.Top], 0)
 	}
+	g.border, g.pad = foldBox(g.border, g.pad, props)
+	if col, ok := odf.ParseColor(props.Get("fo:background-color")); ok {
+		g.bg = cssColor(col)
+	}
 	minH, _ := odf.Length(props.Get("fo:min-height"))
 	fixed, hasFixed := odf.Length(props.Get("svg:height"))
 	// Writer's minimum and fixed heights include the spacing: the
 	// header's box is at least that tall with its spacing.
-	content := f.measure(g, 0)
+	_, down := g.edges()
+	content := f.measure(g, 0) + down
 	g.h = max(content, minH-g.space)
 	if hasFixed && fixed > 0 {
 		g.h = max(fixed-g.space, 0)
@@ -643,7 +684,8 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 	nodes := f.hfNodes(g, 1, max(pages, 1), max(pages-1, 0), "1")
 	st := baseStyle()
 	st.Display = css.Block
-	st.Width = css.Pts(g.w)
+	across, _ := g.edges()
+	st.Width = css.Pts(max(g.w-across, 0))
 	box := &layout.Node{Kind: layout.Element, Style: st, ID: "odt-hf-measure", Children: nodes}
 	res, err := layout.Layout(f.b.ctx, wrap(box), f.b.fonts, layout.Options{
 		Page: layout.PageBox{Width: g.w + 2, Height: office.MaxPageSide}, MaxPages: maxSubLayoutPages,
@@ -720,7 +762,12 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		st.Display = css.Block
 		st.Position = css.Absolute
 		st.Left, st.Top = css.Pts(hg.x), css.Pts(y)
-		st.Width = css.Pts(hg.w)
+		across, down := hg.edges()
+		st.Width = css.Pts(max(hg.w-across, 0))
+		if across > 0 || down > 0 || hg.bg.A > 0 {
+			hg.boxStyle(st)
+			st.Height = css.Pts(max(hg.h-down, 0))
+		}
 		rn.Children = append(rn.Children, &layout.Node{Kind: layout.Element, Style: st, Children: f.hfNodes(hg, e.number, count, after, part.format)})
 	}
 	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, layout.Options{
