@@ -110,6 +110,7 @@ func (d *document) parseStyles(root *ooxml.Element) *styleSheet {
 	if root == nil || root.Child(w, "docDefaults").Child(w, "rPrDefault") == nil {
 		s.defRun.fonts = fontSpec{ascii: "Calibri", hAnsi: "Calibri"}
 		s.defRun.size = new(12.0)
+		s.defRun.sizeCs = new(12.0)
 		s.defRun.kern = new(unstatedKern)
 	}
 	if root == nil || root.Child(w, "docDefaults").Child(w, "pPrDefault") == nil {

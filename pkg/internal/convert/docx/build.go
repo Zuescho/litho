@@ -1512,7 +1512,12 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
 	var buf strings.Builder
-	// flushAs makes the text buffered so far a text node, set by mark.
+	// csSt is the style of the run's complex script text, made at its
+	// first ([document.complexStyle]); a run marked cs or rtl is complex
+	// script throughout.
+	var csSt *css.Style
+	forced := boolOf(props.cs) || boolOf(props.rtl)
+	// flushAs makes the text buffered so far text nodes, set by mark.
 	flushAs := func(mark func(tn *layout.Node)) {
 		if buf.Len() > 0 {
 			t := buf.String()
@@ -1522,9 +1527,43 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 				el.Lang = lang
 			}
 			t = strings.ToValidUTF8(t, "�")
-			tn := &layout.Node{Kind: layout.Text, Style: st, Text: t}
-			mark(tn)
-			el.Children = append(el.Children, tn)
+			spans := [][2]int{{0, len(t)}}
+			if !forced {
+				spans = complexSpans(t)
+			}
+			if len(spans) > 0 && csSt == nil {
+				csSt = d.complexStyle(ps, props, lineMult)
+			}
+			if len(spans) == 0 || csSt == st && props.langBidi == nil {
+				tn := &layout.Node{Kind: layout.Text, Style: st, Text: t}
+				mark(tn)
+				el.Children = append(el.Children, tn)
+				buf.Reset()
+				return
+			}
+			add := func(s string, cs bool) {
+				if s == "" {
+					return
+				}
+				tn := &layout.Node{Kind: layout.Text, Style: st, Text: s}
+				if cs {
+					tn.Style = csSt
+				}
+				mark(tn)
+				if cs && props.langBidi != nil && *props.langBidi != "" {
+					// Complex script text takes the run's bidi language
+					// (17.3.2.20 lang bidi).
+					tn = &layout.Node{Kind: layout.Element, Style: csSt, Lang: *props.langBidi, Children: []*layout.Node{tn}}
+				}
+				el.Children = append(el.Children, tn)
+			}
+			pos := 0
+			for _, sp := range spans {
+				add(t[pos:sp[0]], false)
+				add(t[sp[0]:sp[1]], true)
+				pos = sp[1]
+			}
+			add(t[pos:], false)
 			buf.Reset()
 		}
 	}

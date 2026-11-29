@@ -43,11 +43,17 @@ type runProps struct {
 	bold, italic, caps, smallCaps, strike, dstrike *bool
 	vanish, outline, shadow, emboss, imprint, rtl  *bool
 	size                                           *float64
-	color                                          *colorSpec
-	underline                                      *underlineSpec
-	highlight, shading                             *css.Color
-	noHighlight, noShading                         bool
-	spacing, scale, position                       *float64
+	// sizeCs, boldCs and italicCs are the size, bold and italic of
+	// complex script text (17.3.2.39 szCs, 17.3.2.2 bCs, 17.3.2.17
+	// iCs), and cs makes the run's text complex script whatever its
+	// characters (17.3.2.7 cs).
+	sizeCs                   *float64
+	boldCs, italicCs, cs     *bool
+	color                    *colorSpec
+	underline                *underlineSpec
+	highlight, shading       *css.Color
+	noHighlight, noShading   bool
+	spacing, scale, position *float64
 	// kern is the least font size in points that kerns (17.3.2.19), 0
 	// for none.
 	kern                                    *float64
@@ -97,13 +103,16 @@ func (r runProps) merge(o *runProps) runProps {
 		{&r.imprint, &o.imprint},
 		{&r.rtl, &o.rtl},
 		{&r.specVanish, &o.specVanish},
+		{&r.boldCs, &o.boldCs},
+		{&r.italicCs, &o.italicCs},
+		{&r.cs, &o.cs},
 	} {
 		if *p.src != nil {
 			*p.dst = *p.src
 		}
 	}
 	for _, p := range []struct{ dst, src **float64 }{
-		{&r.size, &o.size}, {&r.spacing, &o.spacing}, {&r.scale, &o.scale}, {&r.position, &o.position}, {&r.kern, &o.kern},
+		{&r.size, &o.size}, {&r.sizeCs, &o.sizeCs}, {&r.spacing, &o.spacing}, {&r.scale, &o.scale}, {&r.position, &o.position}, {&r.kern, &o.kern},
 	} {
 		if *p.src != nil {
 			*p.dst = *p.src
@@ -169,6 +178,12 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 			r.bold = new(ooxml.Toggle(c))
 		case "i":
 			r.italic = new(ooxml.Toggle(c))
+		case "bCs":
+			r.boldCs = new(ooxml.Toggle(c))
+		case "iCs":
+			r.italicCs = new(ooxml.Toggle(c))
+		case "cs":
+			r.cs = new(ooxml.Toggle(c))
 		case "caps":
 			r.caps = new(ooxml.Toggle(c))
 		case "smallCaps":
@@ -195,6 +210,10 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 			// ST_HpsMeasure, half-points (17.3.2.38).
 			if v, ok := ooxml.Measure(val, 0.5); ok && v > 0 {
 				r.size = new(min(v, maxFontSize))
+			}
+		case "szCs":
+			if v, ok := ooxml.Measure(val, 0.5); ok && v > 0 {
+				r.sizeCs = new(min(v, maxFontSize))
 			}
 		case "color":
 			r.color = d.parseColor(c, "val")
