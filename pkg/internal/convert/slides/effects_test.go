@@ -342,3 +342,62 @@ func TestShape_ShapeOnlyShadow(t *testing.T) {
 		})
 	}
 }
+
+// TestShape_TextCastsBlurredShadow checks that on PowerPoint's rules a
+// shape's blurred shadow is cast by its text too: a bitmap of the glyphs
+// under the shape, after the shape's own shadow, at the shape's radius;
+// a text box that paints nothing else casts the text's alone. Impress's
+// rules still leave it out, with a warning.
+func TestShape_TextCastsBlurredShadow(t *testing.T) {
+	shadow := func() *Shadow {
+		return &Shadow{Color: css.Color{A: 1}, Opacity: 0.5, OffsetX: 2, OffsetY: 2, Blur: 6, ScaleX: 1, ScaleY: 1}
+	}
+	t.Run("filled", func(t *testing.T) {
+		sh := box(100, 100, 300, 100, para("Shadowed", arial(40)))
+		sh.Fill, sh.Shadow = Fill{Kind: FillSolid, Color: red}, shadow()
+		ps, warns := effectPage(t, EffectsPowerPoint, sh)
+		if len(ps) < 3 || ps[0].img == nil || ps[1].img == nil || ps[2].path == nil {
+			t.Fatalf("%d fragments, want the shape's shadow, the text's, then the shape", len(ps))
+		}
+		if a, b := ps[0].bounds(), ps[1].bounds(); b.Width >= a.Width {
+			t.Errorf("text shadow %+v as wide as the shape's %+v, want the glyphs' reach", b, a)
+		}
+		if len(warns) != 0 {
+			t.Errorf("warnings %v, want none", warns)
+		}
+	})
+	t.Run("text alone", func(t *testing.T) {
+		sh := box(100, 100, 300, 100, para("Shadowed", arial(40)))
+		sh.Shadow = shadow()
+		ps, warns := effectPage(t, EffectsPowerPoint, sh)
+		if len(ps) == 0 || ps[0].img == nil {
+			t.Fatalf("%d fragments, want the text's shadow first", len(ps))
+		}
+		img := decoded(t, ps[0].img.Source)
+		peak := uint8(0)
+		for i := 3; i < len(img.Pix); i += 4 {
+			peak = max(peak, img.Pix[i])
+		}
+		// The stems of 40 pt glyphs, blurred by 2 pt, keep most of the
+		// shadow's half alpha and never pass it.
+		if peak < 80 || peak > 128 {
+			t.Errorf("text shadow peak alpha %d, want 80 to 128 of the shadow's 127", peak)
+		}
+		if len(warns) != 0 {
+			t.Errorf("warnings %v, want none", warns)
+		}
+	})
+	t.Run("impress", func(t *testing.T) {
+		sh := box(100, 100, 300, 100, para("Shadowed", arial(40)))
+		sh.Shadow = shadow()
+		ps, warns := effectPage(t, EffectsImpress, sh)
+		for _, p := range ps {
+			if p.img != nil {
+				t.Errorf("bitmap %+v on Impress's rules, want none", p.bounds())
+			}
+		}
+		if len(warns) != 1 {
+			t.Errorf("warnings %v, want the text shadow's", warns)
+		}
+	})
+}

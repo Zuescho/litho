@@ -400,16 +400,23 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide t
 		cast = append(append([]typeset.Fragment(nil), own...), text...)
 	}
 	sil := silhouetteOf(cast, toSlide)
+	sw, sh := b.slideSize()
 	if sil == nil {
 		if s.Shadow != nil && s.Shadow.Opacity > 0 && len(text) > 0 && !numeric.Positive(s.Shadow.Blur) && !s.Shadow.ShapeOnly {
 			return group(back, b.hardShadow(b.ctx, s.Shadow, nil, text, toSlide, typeset.Rect{})), nil
 		}
 		if s.Shadow != nil && s.Shadow.Blur > 0 && len(text) > 0 {
-			b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+			if b.doc.Effects == EffectsImpress || s.Shadow.ShapeOnly {
+				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+				return nil, nil
+			}
+			p := b.textEffectPlan(s, typeset.Rect{Width: sw, Height: sh})
+			if img := p.textShadow(b.ctx, text, toSlide, typeset.Rect{}); img != nil {
+				return group(back, []typeset.Fragment{img}), nil
+			}
 		}
 		return nil, nil
 	}
-	sw, sh := b.slideSize()
 	shadowSil := sil
 	if b.doc.Effects == EffectsPowerPoint && sil.filled {
 		if ss := silhouetteLined(cast, toSlide, officefx.PowerPoint.ShadowLine); ss != nil {
@@ -464,8 +471,14 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide t
 			if img := p.shadow(b.ctx); img != nil {
 				top = append(top, img)
 			}
-			if len(text) > 0 {
+			switch {
+			case len(text) == 0:
+			case p.impress:
 				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+			case !sh.ShapeOnly && (s.Text == nil || !s.Text.ShapeGlyphs):
+				if img := p.textShadow(b.ctx, text, toSlide, sil.bounds); img != nil {
+					top = append(top, img)
+				}
 			}
 		} else {
 			hard := own
@@ -1058,6 +1071,129 @@ func (p *effectPlan) shadowSigma() float64 {
 		return tentSigma(p.s.Shadow.Blur)
 	}
 	return p.s.Shadow.Blur / 3
+}
+
+// textEffectPlan returns the plan of the effects of s, a shape that paints
+// nothing but its text, on PowerPoint's rules over the slide area.
+func (b *builder) textEffectPlan(s *Shape, area typeset.Rect) *effectPlan {
+	return &effectPlan{
+		s: s, area: area, page: &b.effectPixels,
+		capped: func() {
+			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's effect bitmaps may hold are not drawn")
+		},
+		reduced: func() {
+			b.warn(warn.LimitReached, warn.Approximated, "effects past the pixels an effect bitmap may hold are drawn at a lower resolution")
+		},
+	}
+}
+
+// textShadow returns the blurred outer shadow the shape's text casts on
+// PowerPoint's rules (ECMA-376 Part 1, 20.1.8.45 outerShdw in the shape's
+// effect list): the glyphs as they paint, text the text in the
+// coordinates toSlide maps to the slide, drawn by [effect.Paint] through
+// the shadow's transform about bounds (the shape's silhouette; the text's
+// own reach when the shape paints nothing else), blurred by a Gaussian of
+// a third of the radius at the radius the shape states, whatever the
+// text's size, in the shadow's colour. It paints under the shape, so an
+// opaque fill hides the part behind it; nil when nothing is drawn. The
+// bitmap is an artifact and the text stays text.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: deck-pitch prints in PowerPoint each card's shadow,
+//     blurred 6 pt, 2 pt down at 20%, as two bitmaps under the card's
+//     fill: the card's, and its text's over the lines' box; the edge of
+//     the 60 pt "68%" rises from 10% to 90% over 5.3 pt, a Gaussian of
+//     2.06 pt (a third of 6 pt is 2; the run rule's (size/80)^(2/3) would
+//     give 1.65), and its 18 pt line reaches half the shadow's alpha.
+func (p *effectPlan) textShadow(ctx context.Context, text []typeset.Fragment, toSlide typeset.Matrix, bounds typeset.Rect) typeset.Fragment {
+	sh := p.s.Shadow
+	reach, ok := textReach(text, toSlide, 0)
+	if !ok {
+		return nil
+	}
+	if !numeric.Positive(bounds.Width) || !numeric.Positive(bounds.Height) {
+		bounds = reach
+	}
+	tr := shadowMatrix(sh, bounds)
+	box, ok := intersect(grow(transformRect(tr, reach), sh.Blur), grow(p.area, sh.Blur))
+	if !ok {
+		return nil
+	}
+	sigma := sh.Blur / 3
+	g, ok := p.grid(box, sigma, 0)
+	if !ok {
+		return nil
+	}
+	surfaces, err := effect.Paint(ctx, []effect.Content{{Fragments: text, Transform: then(toSlide, tr), Grid: g.Place(), W: g.W, H: g.H}})
+	if err != nil {
+		return nil
+	}
+	cov, err := effect.AlphaOf(ctx, surfaces[0])
+	surfaces[0].Release()
+	if err != nil {
+		return nil
+	}
+	defer cov.Release()
+	if err := officefx.BlurEdge(ctx, cov, effect.GaussianKernel(g.Span(sigma))); err != nil {
+		return nil
+	}
+	c := colorOf(sh.Color)
+	c.A = min(sh.Opacity, 1)
+	img, err := officefx.Tinted(ctx, cov, c)
+	if err != nil {
+		return nil
+	}
+	return imageOn(ctx, g, img)
+}
+
+// textReach returns the slide area the runs of text may paint, mapped by
+// m: each run's advances grown by its size across and from its ascent to
+// its descent, as no glyph of a face reaches further; false for no run.
+func textReach(frags []typeset.Fragment, m typeset.Matrix, depth int) (typeset.Rect, bool) {
+	var out typeset.Rect
+	found := false
+	add := func(r typeset.Rect) {
+		if !found {
+			out, found = r, true
+			return
+		}
+		x0, y0 := min(out.X, r.X), min(out.Y, r.Y)
+		x1, y1 := max(out.X+out.Width, r.X+r.Width), max(out.Y+out.Height, r.Y+r.Height)
+		out = typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+	}
+	for _, f := range frags {
+		switch f := f.(type) {
+		case *typeset.Text:
+			if len(f.Glyphs) == 0 || !numeric.PositiveFinite(f.Size) {
+				continue
+			}
+			x0, x1 := math.Inf(1), math.Inf(-1)
+			for _, g := range f.Glyphs {
+				x0, x1 = min(x0, g.X), max(x1, g.X)
+			}
+			hs := f.HScale
+			if hs == 0 {
+				hs = 1
+			}
+			r := typeset.Rect{
+				X: f.Origin.X + float64(x0*hs) - f.Size, Y: f.Origin.Y - float64(1.5*f.Size),
+				Width: float64((x1-x0)*hs) + 2*f.Size, Height: 2 * f.Size,
+			}
+			add(transformRect(m, r))
+		case *typeset.Group:
+			if depth < maxGroupDepth {
+				t := f.Transform
+				if t == (typeset.Matrix{}) {
+					t = typeset.Identity
+				}
+				if r, ok := textReach(f.Content, then(t, m), depth+1); ok {
+					add(r)
+				}
+			}
+		}
+	}
+	return out, found && numeric.Positive(out.Width) && numeric.Positive(out.Height)
 }
 
 // innerShadow returns the bitmap of the inner shadow of s over its fills
