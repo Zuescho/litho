@@ -145,9 +145,10 @@ func TestRead_CellValues(t *testing.T) {
 }
 
 // TestConvert_ShowZerosOff prints the cells holding zero blank under a
-// view of showZeros 0: a constant, a formula's cached result and a zero
-// whose format shows text for zero; the text "0" and other numbers
-// print, and a view that does not say so prints every zero.
+// view of showZeros 0: a constant and a formula's cached result; a zero
+// whose format writes zero by a section of its own prints that section,
+// the text "0" and other numbers print, and a view that does not say so
+// prints every zero.
 func TestConvert_ShowZerosOff(t *testing.T) {
 	t.Parallel()
 	styles := `<numFmts count="1"><numFmt numFmtId="164" formatCode="0;-0;&quot;none&quot;"/></numFmts>` +
@@ -162,8 +163,8 @@ func TestConvert_ShowZerosOff(t *testing.T) {
 		view string
 		want []string
 	}{
-		{`<sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews>`, []string{"0", "7", "-3"}},
-		{`<sheetViews><sheetView showZeros="false" workbookViewId="0"/></sheetViews>`, []string{"0", "7", "-3"}},
+		{`<sheetViews><sheetView showZeros="0" workbookViewId="0"/></sheetViews>`, []string{"none", "0", "7", "-3"}},
+		{`<sheetViews><sheetView showZeros="false" workbookViewId="0"/></sheetViews>`, []string{"none", "0", "7", "-3"}},
 		{`<sheetViews><sheetView workbookViewId="0"/></sheetViews>`, []string{"0", "0", "none", "0", "7", "-3"}},
 	} {
 		got := printedTexts(t, zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: tc.view + cells}}, styles, "", "", nil)))

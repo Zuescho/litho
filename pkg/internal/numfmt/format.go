@@ -205,6 +205,21 @@ func (f *Format) HangingBlanks() *Format {
 	return &g
 }
 
+// ZeroSection reports a format that writes zero by a section of its own:
+// a third section of a code whose sections state no condition (ECMA-376
+// Part 1, 18.8.31: positive;negative;zero;text).
+func (f *Format) ZeroSection() bool {
+	if len(f.sections) < 3 {
+		return false
+	}
+	for _, s := range f.sections[:3] {
+		if s.explicitCond {
+			return false
+		}
+	}
+	return true
+}
+
 // SignedDates returns f, a format of [Format.Excel], writing a negative
 // date or time as Excel does in a book of the 1904 date system (ECMA-376
 // Part 1, 18.2.28 date1904): a minus sign before the value of its

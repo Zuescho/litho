@@ -215,7 +215,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	st := u.st
 	d := display{font: resolveFont(st.Font, b.doc.Default.Font), hAlign: st.Align.Horizontal, padding: b.padding(st)}
 	d.font.excel = b.doc.ExcelRules
-	if (c.Value.Kind == Number && b.g.sh.HideZeros && c.Value.Number == 0) || st.Unprinted {
+	if (c.Value.Kind == Number && c.Value.Number == 0 && b.hidesZero(st)) || st.Unprinted {
 		return display{}, false
 	}
 	d.value = c.Value.Kind == Number || c.Value.Kind == Bool || c.Value.Kind == Error
@@ -1051,4 +1051,21 @@ func (b *pageBuilder) runFont(f font, r *Font) font {
 		rf.color = css.Color{A: 1}
 	}
 	return rf
+}
+
+// hidesZero reports a cell of style st whose zero value prints blank on
+// a sheet that hides zeros (Sheet.HideZeros): under Excel's rules every
+// zero but one its number format writes by a zero section of its own.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x21-show-zeros-off, under showZeros 0, Excel prints
+//     blank the constant 0, a formula's 0, -0 and 0 as a date, and prints
+//     "zero" for 0 in 0;-0;"zero" and "-" for 0 in an accounting format;
+//     0.001 in the format 0 prints 0.
+func (b *pageBuilder) hidesZero(st *Style) bool {
+	if !b.g.sh.HideZeros {
+		return false
+	}
+	return !b.doc.ExcelRules || !b.format(st.Format, st.Align.Wrap).ZeroSection()
 }

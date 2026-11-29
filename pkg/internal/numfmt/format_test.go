@@ -637,3 +637,19 @@ func TestFormat_ExcelLastDay(t *testing.T) {
 		t.Error("the day after by Calc: a cell of #, want the date")
 	}
 }
+
+// TestFormat_ZeroSection reports a code whose third section writes zero.
+func TestFormat_ZeroSection(t *testing.T) {
+	for code, want := range map[string]bool{
+		`0;-0;"zero"`: true, `_(* #,##0_);_(* \(#,##0\);_(* "-"_);_(@_)`: true, "0;-0": false, "General": false,
+		"yyyy-mm-dd": false, `[>100]0;[<0]-0;0.0`: false,
+	} {
+		f, err := Parse(code)
+		if err != nil {
+			t.Fatalf("%s: %v", code, err)
+		}
+		if got := f.ZeroSection(); got != want {
+			t.Errorf("%s: zero section %v, want %v", code, got, want)
+		}
+	}
+}

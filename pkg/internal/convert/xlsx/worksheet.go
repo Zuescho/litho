@@ -124,14 +124,17 @@ const maxCachedFormulas = 1_000_000
 // number zero blank (ECMA-376 Part 1, 18.3.1.87 sheetView showZeros,
 // true by default: "when false, cells with zero value appear blank").
 // Excel prints the sheet as its view shows it. The value is the cell's:
-// a formula whose result is zero is blank whatever its number format
-// shows for zero, and a chart drawn from the cells keeps the zero, since
-// it reads the values and not the cells' text.
+// a formula whose result is zero is blank too, unless its number format
+// writes zero by a section of its own ([pageBuilder.hidesZero]), and a
+// chart drawn from the cells keeps the zero, since it reads the values
+// and not the cells' text.
 //
 // # Corpus evidence
 //
 //   - litho/xlsx: panes_and_views, sheet 3, showZeros="0", prints the 39
 //     zeros of column D blank.
+//   - probe, xlsx: x21-show-zeros-off prints a formula's zero blank and
+//     keeps the zero bars and labels of a chart drawn from the cells.
 func hidesZeros(v *ooxml.Element) bool {
 	s, ok := v.Attr("showZeros")
 	return ok && !ooxml.OnOff(s, true)
