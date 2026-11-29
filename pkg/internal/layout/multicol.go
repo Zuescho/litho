@@ -887,9 +887,11 @@ func (e *engine) layoutMonolithicAbs(kids []*box, depth int, in bool) {
 // descendants that avoids a column break inside it (CSS Fragmentation 3,
 // 3.2), the absolutely positioned boxes of in-flow containing blocks
 // included, as [colCtx.consumed] counts them. in reports kids inside such
-// a containing block.
+// a containing block. Under [css.Style.WriterLines] a run of sibling
+// paragraphs each avoiding a break after it, and the one it keeps with,
+// counts whole as well ([writerKeepRun]).
 func tallestAvoid(kids []*box, depth int, in bool) float64 {
-	t := 0.0
+	t := writerKeepRun(kids)
 	for _, k := range kids {
 		if depth > maxTreeDepth {
 			break
@@ -902,6 +904,47 @@ func tallestAvoid(kids []*box, depth int, in bool) float64 {
 			continue
 		}
 		t = max(t, tallestAvoid(k.kids, depth+1, in || holdsAbs(k)))
+	}
+	return t
+}
+
+// writerKeepRun returns the tallest run among the sibling boxes kids of
+// Writer paragraphs ([css.Style.WriterLines]) that each keep with the
+// next (break-after: avoid, ODF 1.3, Part 3, 20.255 fo:keep-with-next),
+// the box they keep with included: their border boxes and the margins
+// between them. Writer balances a section's columns no shorter than such
+// a run, which it keeps in one column.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/bnc800714.fodt prints a paragraph holding
+//     a frame, kept with the next, and that next paragraph in the first of
+//     three balanced columns.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, six one-line
+//     paragraphs in three balanced columns print two lines a column; with
+//     the first two keeping with the next, three lines in the first
+//     column and three in the second; two paragraphs, the first keeping
+//     with the next, both in the first column.
+func writerKeepRun(kids []*box) float64 {
+	t, run := 0.0, 0.0
+	for i, k := range kids {
+		if !k.laidOut || k.abs || k.fixed || !k.st.WriterLines {
+			run = 0
+			continue
+		}
+		if run > 0 {
+			run += k.m[css.Top] + k.borderH()
+			t = max(t, run)
+		}
+		v := k.st.BreakAfter
+		if (v == css.BreakAvoid || v == css.BreakAvoidColumn) && i+1 < len(kids) {
+			if run == 0 {
+				run = k.borderH()
+			}
+			run += k.m[css.Bottom]
+			continue
+		}
+		run = 0
 	}
 	return t
 }

@@ -872,3 +872,37 @@ func TestMulticol_ClonedContainerKeepsItsEdgesInEachOuterColumn(t *testing.T) {
 		GGG_GGG
 		_______`)
 }
+
+// TestMulticol_BalancesOverWriterKeepRuns balances columns no shorter than
+// a run of Writer paragraphs that keep with the next, the paragraph they
+// keep with included, as Writer balances a section's columns; the same
+// blocks under CSS rules balance over the blocks alone.
+func TestMulticol_BalancesOverWriterKeepRuns(t *testing.T) {
+	t.Parallel()
+	writer := func(s *css.Style) { s.WriterLines = true }
+	keep := func(s *css.Style) { s.BreakAfter = css.BreakAvoid }
+	tests := []struct {
+		name string
+		kids []*Node
+		want float64
+	}{
+		{"a run of three", []*Node{el(sty(height(10), writer, keep)), el(sty(height(10), writer, keep)), el(sty(height(10), writer)),
+			el(sty(height(10), writer)), el(sty(height(10), writer)), el(sty(height(10), writer))}, 30},
+		{"no run", []*Node{el(sty(height(10), writer)), el(sty(height(10), writer)), el(sty(height(10), writer)),
+			el(sty(height(10), writer)), el(sty(height(10), writer)), el(sty(height(10), writer))}, 20},
+		{"css rules", []*Node{el(sty(height(10), keep)), el(sty(height(10), keep)), el(sty(height(10))),
+			el(sty(height(10))), el(sty(height(10))), el(sty(height(10)))}, 20},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mc := el(sty(columns(3, 0), func(s *css.Style) { s.Width = css.Pts(px(300)) }), tt.kids...)
+			b := kid(t, boxes(t, doc(mc), page(400, 300)), 0, 0)
+			if b.mc == nil || len(b.mc.sets) == 0 || len(b.mc.sets[0].rows) == 0 {
+				t.Fatal("no column row")
+			}
+			if h := b.mc.sets[0].rows[0].h; !near(h, px(tt.want)) {
+				t.Errorf("column height %v pt, want %v", h, px(tt.want))
+			}
+		})
+	}
+}
