@@ -35,6 +35,30 @@ func TestLive_ReadsCellsOverTheCache(t *testing.T) {
 	}
 }
 
+// TestLive_ReadsTextAsZeroInANumericRange locks that a cell of text read
+// where the cache holds a number is 0 under Office's rules, as Excel reads
+// it, and that text over a text cache, a number spelled as text, and any
+// text under LibreOffice's rules stay as they are.
+func TestLive_ReadsTextAsZeroInANumericRange(t *testing.T) {
+	cells := func(string) []Value { return []Value{Str("col1"), Str("2.5"), Str("name")} }
+	s := &Series{Values: Data{Ref: "S!$F$6:$F$8", Cached: true, Values: []Value{Num(0), Num(2.5), Str("name")}}}
+	c := &Chart{Rules: OfficeRules, Cells: cells, Groups: []*Group{{Kind: Bubble, Series: []*Series{s}}}}
+	got := live(c).Groups[0].Series[0].Values
+	if v, ok := got.number(0); !ok || v != 0 {
+		t.Errorf("text over a cached number = %v, %v, want 0", v, ok)
+	}
+	if v, ok := got.number(1); !ok || v != 2.5 {
+		t.Errorf("number spelled as text = %v, %v, want 2.5", v, ok)
+	}
+	if v := got.Values[2]; v.Kind != Text || v.Text != "name" {
+		t.Errorf("text over a cached text = %+v, want it kept", v)
+	}
+	c.Rules = LibreOfficeRules
+	if v := live(c).Groups[0].Series[0].Values.Values[0]; v.Kind != Text {
+		t.Errorf("under LibreOffice's rules text over a cached number = %+v, want it kept", v)
+	}
+}
+
 // TestLive_OmitsHiddenSeries leaves out, under [Chart.OmitHidden], a
 // series whose range the cells give no visible value of, and keeps it
 // otherwise.

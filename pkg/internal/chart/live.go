@@ -54,6 +54,39 @@ func live(c *Chart) *Chart {
 	return &cc
 }
 
+// textAsZero returns vals with each text that is not a number read as 0
+// where the cache holds a number at its place: Excel reads text in a
+// numeric range as 0, and caches it so; Calc does not, and charts under
+// LibreOffice's rules keep the text. It returns vals itself when no point
+// changes.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's first series
+//     takes its y value from a cell of text, cached as 0: Excel draws its
+//     bubble at 0, and its axis from -1.
+//   - libreoffice/ods: chart2/ser_labels.ods prints as Calc draws it only
+//     with its cells' text kept.
+func textAsZero(vals, cache []Value) []Value {
+	var out []Value
+	for i, v := range vals {
+		if i >= len(cache) || cache[i].Kind != Number || v.Kind != Text {
+			continue
+		}
+		if _, ok := (Data{Values: vals}).number(i); ok {
+			continue
+		}
+		if out == nil {
+			out = append([]Value(nil), vals...)
+		}
+		out[i] = Num(0)
+	}
+	if out == nil {
+		return vals
+	}
+	return out
+}
+
 // fromCells returns d with its values read from the cells its range
 // names, d itself when it names none or [Chart.Cells] does not read it.
 func (c *Chart) fromCells(d Data) Data {
@@ -66,6 +99,9 @@ func (c *Chart) fromCells(d Data) Data {
 	}
 	if len(vals) > MaxPoints {
 		vals = vals[:MaxPoints]
+	}
+	if c.Rules == OfficeRules {
+		vals = textAsZero(vals, d.Values)
 	}
 	d.Values, d.Cached = vals, true
 	if d.Format == "" && c.FormatResolver != nil {
