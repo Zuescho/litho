@@ -16,10 +16,6 @@ var ErrFontKey = errors.New("ooxml: font key is not a GUID")
 // obfuscated head of a font program.
 var ErrFontTooShort = errors.New("ooxml: embedded font too short")
 
-// ErrFontRestricted reports an embedded font whose OS/2 fsType forbids
-// embedding it.
-var ErrFontRestricted = errors.New("ooxml: the font's licence forbids embedding")
-
 // ErrFontCompressed reports an embedded Embedded OpenType font compressed
 // with MicroType Express, which litho does not decompress.
 var ErrFontCompressed = errors.New("ooxml: the embedded font is compressed with MicroType Express")

@@ -13,4 +13,8 @@ var (
 	// does not give, or one encrypted with a scheme the converter does not
 	// read.
 	ErrEncrypted = errors.New("encrypted document")
+	// ErrFontRestricted reports a font program a document embeds whose
+	// OS/2 fsType forbids embedding it in another document (OpenType,
+	// OS/2 table, fsType).
+	ErrFontRestricted = errors.New("the font's licence forbids embedding")
 )

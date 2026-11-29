@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -36,7 +37,7 @@ var embedStyles = []struct {
 //     MicroType Express compresses; PowerPoint's reference of the first
 //     draws its text with the embedded face, under the name "3".
 func (r *reader) loadEmbeddedFonts(root *ooxml.Element) {
-	var set ooxml.EmbeddedFonts
+	var set office.EmbeddedFonts
 	for _, ef := range root.Child(nsP, "embeddedFontLst").Kids() {
 		if !ef.Is(nsP, "embeddedFont") {
 			continue
@@ -65,7 +66,7 @@ func (r *reader) loadEmbeddedFonts(root *ooxml.Element) {
 
 // loadEmbeddedFace reads the font part e names and loads it into set as
 // family's face in the style bold and italic name.
-func (r *reader) loadEmbeddedFace(set *ooxml.EmbeddedFonts, e *ooxml.Element, family string, bold, italic bool) error {
+func (r *reader) loadEmbeddedFace(set *office.EmbeddedFonts, e *ooxml.Element, family string, bold, italic bool) error {
 	id, _ := e.AttrNS(ooxml.NSR, "id")
 	rel, ok := r.pkg.RelationshipByID(r.ctx, r.main, id)
 	if !ok || rel.External {

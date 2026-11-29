@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -37,7 +38,7 @@ func (d *document) loadEmbeddedFonts(fontPart string, root *ooxml.Element) {
 	if root == nil {
 		return
 	}
-	var set ooxml.EmbeddedFonts
+	var set office.EmbeddedFonts
 	for _, f := range root.Kids() {
 		if !f.Is(w, "font") {
 			continue
@@ -69,7 +70,7 @@ func (d *document) loadEmbeddedFonts(fontPart string, root *ooxml.Element) {
 
 // loadEmbeddedFace reads the font part the embedding element e names and
 // loads it into set as family's face in the style bold and italic name.
-func (d *document) loadEmbeddedFace(set *ooxml.EmbeddedFonts, fontPart string, e *ooxml.Element, family string, bold, italic bool) error {
+func (d *document) loadEmbeddedFace(set *office.EmbeddedFonts, fontPart string, e *ooxml.Element, family string, bold, italic bool) error {
 	id, _ := e.AttrNS(ooxml.NSR, "id")
 	rel, ok := d.pkg.RelationshipByID(d.ctx, fontPart, id)
 	if !ok || rel.External {
