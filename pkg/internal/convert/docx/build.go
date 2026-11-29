@@ -1519,9 +1519,8 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
 	var buf strings.Builder
-	// csSt is the style of the run's complex script text, made at its
-	// first ([document.complexStyle]); a run marked cs or rtl is complex
-	// script throughout.
+	// csSt is the style of the text of a run marked cs or rtl, complex
+	// script throughout, made at its first ([document.complexStyle]).
 	var csSt *css.Style
 	forced := boolOf(props.cs) || boolOf(props.rtl)
 	// flushAs makes the text buffered so far text nodes, set by mark.
@@ -1534,43 +1533,24 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 				el.Lang = lang
 			}
 			t = strings.ToValidUTF8(t, "�")
-			spans := [][2]int{{0, len(t)}}
-			if !forced {
-				spans = complexSpans(t)
-			}
-			if len(spans) > 0 && csSt == nil {
+			if forced && csSt == nil {
 				csSt = d.complexStyle(ps, props, lineMult)
 			}
-			if len(spans) == 0 || csSt == st && props.langBidi == nil {
+			if !forced || csSt == st && props.langBidi == nil {
 				tn := &layout.Node{Kind: layout.Text, Style: st, Text: t}
 				mark(tn)
 				el.Children = append(el.Children, tn)
 				buf.Reset()
 				return
 			}
-			add := func(s string, cs bool) {
-				if s == "" {
-					return
-				}
-				tn := &layout.Node{Kind: layout.Text, Style: st, Text: s}
-				if cs {
-					tn.Style = csSt
-				}
-				mark(tn)
-				if cs && props.langBidi != nil && *props.langBidi != "" {
-					// Complex script text takes the run's bidi language
-					// (17.3.2.20 lang bidi).
-					tn = &layout.Node{Kind: layout.Element, Style: csSt, Lang: *props.langBidi, Children: []*layout.Node{tn}}
-				}
-				el.Children = append(el.Children, tn)
+			tn := &layout.Node{Kind: layout.Text, Style: csSt, Text: t}
+			mark(tn)
+			if props.langBidi != nil && *props.langBidi != "" {
+				// Complex script text takes the run's bidi language
+				// (17.3.2.20 lang bidi).
+				tn = &layout.Node{Kind: layout.Element, Style: csSt, Lang: *props.langBidi, Children: []*layout.Node{tn}}
 			}
-			pos := 0
-			for _, sp := range spans {
-				add(t[pos:sp[0]], false)
-				add(t[sp[0]:sp[1]], true)
-				pos = sp[1]
-			}
-			add(t[pos:], false)
+			el.Children = append(el.Children, tn)
 			buf.Reset()
 		}
 	}
