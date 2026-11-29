@@ -88,28 +88,14 @@ func TestStyleRef_HeaderFollowsPage(t *testing.T) {
 	}
 }
 
-// TestStyleRef_Body prints a body STYLEREF as the nearest paragraph of the
-// style before it, else after it, "above" or "below" with \p, and keeps a
-// locked field's cached result.
+// TestStyleRef_Body keeps the cached result of a body STYLEREF, as Word
+// prints the fields of the body.
 func TestStyleRef_Body(t *testing.T) {
 	t.Parallel()
-	head := func(s string) string {
-		return `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>` + s + `</w:t></w:r></w:p>`
-	}
-	ref := func(label, instr string) string {
-		return `<w:p><w:r><w:t xml:space="preserve">` + label + `:</w:t></w:r>` + styleRefField(instr) + `</w:p>`
-	}
-	body := ref("A", `STYLEREF "heading 1"`) + head("One") + ref("B", `STYLEREF "Heading 1"`) + ref("C", `STYLEREF "Heading 1" \p`) +
-		head("Two") + `<w:p><w:r><w:fldChar w:fldCharType="begin" w:fldLock="1"/></w:r><w:r><w:instrText>STYLEREF "Heading 1"</w:instrText></w:r>` +
-		`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Locked</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:sectPr/>`
-	got := strings.NewReplacer(" ", "", "\n", "").Replace(docText(convertBytes(t, docx(t, body, map[string]string{"word/styles.xml": styleRefStyles}), office.Options{})))
-	for _, w := range []string{"A:One", "B:One", "C:above", "Locked"} {
-		if !strings.Contains(got, w) {
-			t.Errorf("text %q lacks %q", got, w)
-		}
-	}
-	if strings.Contains(got, "Cached") {
-		t.Errorf("text %q shows a cached result", got)
+	body := `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>One</w:t></w:r></w:p><w:p>` + styleRefField(`STYLEREF "Heading 1"`) + `</w:p><w:sectPr/>`
+	got := docText(convertBytes(t, docx(t, body, map[string]string{"word/styles.xml": styleRefStyles}), office.Options{}))
+	if !strings.Contains(got, "Cached") {
+		t.Errorf("text %q lacks the cached result", got)
 	}
 }
 

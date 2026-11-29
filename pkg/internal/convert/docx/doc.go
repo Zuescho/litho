@@ -63,9 +63,9 @@
 // even kinds, inherited across sections, draw in the margins, which grow
 // to hold a taller header or footer; a first or even one no section
 // defines is empty, as Word and LibreOffice show it. PAGE and NUMPAGES are computed
-// per page in the section's number format; STYLEREF shows the paragraph of
-// its style each page holds, a page whose header grows with it laid out
-// again; DATE, TIME and PRINTDATE show office.Options.PrintDate when it is
+// per page in the section's number format; STYLEREF in a header or footer
+// shows the paragraph of its style each page holds, a page whose header
+// grows with it laid out again; DATE, TIME and PRINTDATE show office.Options.PrintDate when it is
 // set and the field is not locked; every other field shows the result
 // Word last computed, SECTIONPAGES included, as LibreOffice does.
 // A section's line numbering (lnNumType) prints the numbers of the body's

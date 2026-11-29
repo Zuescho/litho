@@ -79,9 +79,6 @@ func (d *document) convert() (*typeset.Document, error) {
 	d.background = d.pageBackground(root.Child(w, "background"))
 	d.scanStyleRefs()
 	secs := d.body(root)
-	if d.refs != nil {
-		d.refs.resolveBody()
-	}
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
 	}

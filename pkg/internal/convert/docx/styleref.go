@@ -16,10 +16,9 @@ import (
 // the cap is not found and the field keeps its cached result.
 const maxStyleRefParas = 100_000
 
-// styleRefs resolves the STYLEREF fields of a document (ECMA-376 Part 1,
-// 17.16.5.59): the body paragraphs of the styles they name, where they
-// landed once the body is laid out, and the fields of the body waiting
-// for the paragraphs after them.
+// styleRefs resolves the STYLEREF fields of the headers and footers of a
+// document (ECMA-376 Part 1, 17.16.5.59): the body paragraphs of the
+// styles they name and where they landed once the body is laid out.
 type styleRefs struct {
 	// names holds the styles the fields name, lower-cased.
 	names map[string]bool
@@ -28,8 +27,6 @@ type styleRefs struct {
 	// anchors holds where each paragraph landed, by its node's ID, once
 	// the body is laid out ([pages.place]).
 	anchors map[string]typeset.Dest
-	// body holds the fields of the body, resolved once the body is read.
-	body []bodyRef
 }
 
 // refPara is a paragraph a STYLEREF field may show: its first block and
@@ -39,21 +36,13 @@ type refPara struct {
 	name, id string
 }
 
-// bodyRef is a STYLEREF field of the body: the text node its result
-// fills, what it asks and how many recorded paragraphs precede it.
-type bodyRef struct {
-	text   *layout.Node
-	ref    styleRef
-	before int
-}
-
 // styleRef is a STYLEREF instruction: the style it names, lower-cased,
 // and its switches (17.16.5.59): \l the last paragraph of the style on
 // the page, \n, \r and \w the paragraph's number instead of its text,
-// \t that number without its text, \p "above" or "below".
+// \t that number without its text.
 type styleRef struct {
-	style                         string
-	last, number, suppress, place bool
+	style                  string
+	last, number, suppress bool
 }
 
 // parseStyleRef reads a STYLEREF instruction, false for another field.
@@ -75,8 +64,6 @@ func parseStyleRef(instr string) (styleRef, bool) {
 			r.number = true
 		case strings.EqualFold(a, `\t`):
 			r.suppress = true
-		case strings.EqualFold(a, `\p`):
-			r.place = true
 		case strings.HasPrefix(a, `\`):
 		case r.style == "":
 			r.style = strings.ToLower(strings.TrimSpace(a))
@@ -85,12 +72,18 @@ func parseStyleRef(instr string) (styleRef, bool) {
 	return r, r.style != ""
 }
 
-// scanStyleRefs reads the styles the STYLEREF fields of the body and of
-// the headers and footers name, and sets d.refs when one does. The
-// headers and footers parsed are kept for the pages ([document.hfRoots]).
+// scanStyleRefs reads the styles the STYLEREF fields of the headers and
+// footers name, and sets d.refs when one does. The headers and footers
+// parsed are kept for the pages ([document.hfRoots]). A field of the body
+// keeps its cached result, as Word prints the body's fields.
+//
+// # Corpus evidence
+//
+//   - litho/docx fields-page: Word prints the cached 99 of a body PAGE
+//     field on page 1, and the cached results of its dirty and
+//     SECTIONPAGES fields.
 func (d *document) scanStyleRefs() {
 	names := map[string]bool{}
-	d.collectStyleRefs(d.root, names)
 	rels, err := d.pkg.Relationships(d.ctx, d.main)
 	if err != nil {
 		// A package whose main part's relationships do not read has no
@@ -207,59 +200,6 @@ func (d *document) recordStyleRef(s *story, n *layout.Node, id string) {
 // matches reports whether p is of the style ref names, by its name or
 // its ID.
 func (r styleRef) matches(p refPara) bool { return p.name == r.style || p.id == r.style }
-
-// bodyStyleRef starts the result of a STYLEREF field of the body: a text
-// node the paragraph of its style nearest before it fills once the body
-// is read, else the nearest after it (17.16.5.59), as Word searches from
-// the field to the document's start, then to its end. false keeps the
-// cached result: outside the body, or for a locked field.
-func (d *document) bodyStyleRef(s *story, instr string, locked bool) (*layout.Node, bool) {
-	r := d.refs
-	if r == nil || locked || s.fields != nil || !d.inBody || s.part != d.main {
-		return nil, false
-	}
-	ref, ok := parseStyleRef(instr)
-	if !ok {
-		return nil, false
-	}
-	t := &layout.Node{Kind: layout.Text}
-	r.body = append(r.body, bodyRef{text: t, ref: ref, before: len(r.paras)})
-	return t, true
-}
-
-// resolveBody fills the STYLEREF results of the body. A field no
-// paragraph answers shows nothing, as its cached result was dropped when
-// it was read.
-func (r *styleRefs) resolveBody() {
-	for _, b := range r.body {
-		var hit *refPara
-		above := true
-		for i := min(b.before, len(r.paras)) - 1; i >= 0; i-- {
-			if b.ref.matches(r.paras[i]) {
-				hit = &r.paras[i]
-				break
-			}
-		}
-		if hit == nil {
-			above = false
-			for i := b.before; i < len(r.paras); i++ {
-				if b.ref.matches(r.paras[i]) {
-					hit = &r.paras[i]
-					break
-				}
-			}
-		}
-		switch {
-		case hit == nil:
-		case b.ref.place && above:
-			b.text.Text = "above"
-		case b.ref.place:
-			b.text.Text = "below"
-		default:
-			b.text.Text = refText(hit.node, b.ref)
-		}
-	}
-}
 
 // onPage returns the text a STYLEREF field of a header or footer shows
 // on page (1-based), false for none: the first paragraph of the style on
