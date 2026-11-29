@@ -68,3 +68,46 @@ func TestRender_BoxWhisker(t *testing.T) {
 		t.Errorf("Render changed the chart's series")
 	}
 }
+
+// TestRender_BoxWhiskerLabels labels each mark of a box once, right of
+// it and centred on its value: the whiskers' ends right of their caps,
+// an inner point at a whisker's end by the end's label alone, and keeps
+// every label inside the chart's right edge.
+func TestRender_BoxWhiskerLabels(t *testing.T) {
+	c := &Chart{
+		Axes: plainAxes(),
+		Groups: []*Group{{Kind: BoxWhisker, GapWidth: 6, XAxis: 0, YAxis: 1, Series: []*Series{{
+			Values: Data{Values: nums(2, 5, 7, 8, 11, 13, 14, 17, 40), Cached: true},
+			Fill:   &Paint{Color: red},
+			Box:    &Box{Exclusive: true, Mean: true, Outliers: true, Inner: true, Line: &Stroke{Color: typeset.Black, Width: 0.75}},
+			Marker: Marker{Symbol: MarkerCircle, Size: 3},
+			Labels: Labels{ShowValue: true, Style: TextStyle{Size: 9, Color: typeset.Black}},
+		}}}},
+	}
+	frags := Render(context.Background(), ahem(t), c, chartRect)
+	count := map[string]int{}
+	right := 0.0
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok {
+			s := ""
+			for _, g := range tx.Glyphs {
+				s += g.Text
+			}
+			count[s]++
+			right = math.Max(right, tx.Origin.X)
+		}
+	})
+	// The quartiles 6 and 15.5, the median 11, the whiskers' ends 2 and
+	// 17, the mean 13, the outlier 40 and the inner points 5 to 14.
+	for _, want := range []string{"2", "5", "6", "7", "8", "14", "15.5", "17", "40"} {
+		if count[want] != 1 {
+			t.Errorf("label %q drawn %d times, want once", want, count[want])
+		}
+	}
+	if count["13"] != 2 || count["11"] != 2 {
+		t.Errorf("labels 13 and 11 drawn %d and %d times, want twice: a point and the mean or the median", count["13"], count["11"])
+	}
+	if edge := chartRect.X + chartRect.Width - boxLabelInset; right > edge {
+		t.Errorf("a label starts at %.2f, past the chart's edge less the inset %.2f", right, edge)
+	}
+}

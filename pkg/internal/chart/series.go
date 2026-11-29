@@ -218,8 +218,7 @@ func (rd *renderer) series(g *Group, x, y *dim) []func() {
 		rd.connectors(g, x, y)
 		return labels
 	case BoxWhisker:
-		rd.boxes(g, x, y)
-		return nil
+		return rd.boxes(g, x, y)
 	case Funnel:
 		return rd.funnel(g, x, y)
 	case Area:

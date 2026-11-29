@@ -196,18 +196,20 @@ func boxRange(g *Group) (float64, float64) {
 // to the high quartile for each series side by side, the median and
 // quartile lines across it, whiskers with caps to the farthest values
 // within the fences, the mean's cross, the outliers and inner points as
-// markers, and the line through the means.
-func (rd *renderer) boxes(g *Group, x, y *dim) {
+// markers, and the line through the means. It returns the drawing of the
+// data labels (boxLabels).
+func (rd *renderer) boxes(g *Group, x, y *dim) []func() {
+	var labels []func()
 	k := len(g.Series)
 	if k == 0 {
-		return
+		return nil
 	}
 	gap := math.Max(0, math.Min(g.GapWidth, 500)) / 100
 	catW := x.length() / float64(max(x.n, 1))
 	w := catW / float64((1+gap)*(float64(k)+float64(float64(k-1)*boxGapShare)))
 	for i, s := range g.Series {
 		if rd.ctx.Err() != nil {
-			return
+			return labels
 		}
 		b := s.Box
 		if b == nil {
@@ -266,9 +268,79 @@ func (rd *renderer) boxes(g *Group, x, y *dim) {
 					rd.marker(m, p.X, p.Y)
 				}
 			}
+			if lb := rd.labelsAt(g, s, j); lb.Any() && !x.vertical {
+				labels = append(labels, rd.boxLabels(g, s, j, lb, b, st, c, w, float64(m.Size), y))
+			}
 		}
 		if b.MeanLine && len(means) > 1 && b.Line != nil {
 			rd.add(&typeset.Path{Ops: polyline(means, false), Stroke: b.Line.compose()})
+		}
+	}
+	return labels
+}
+
+// boxLabelGap is the distance from the right end of a box's mark to its
+// value label's text, in points; boxLabelInset keeps the label's right
+// end that far inside the chart's right edge, where Office moves a label
+// that would pass it.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: Excel sets the labels of a box plot's points 0.34 pt
+//     right of the 3 pt markers, those of the whiskers' ends 0.34 pt right
+//     of the caps, the mean's 0.28 pt right of its 6 pt cross, all centred
+//     on their values; the quartiles' and the median's, right of a box
+//     reaching past the plot area, end 6.0 pt inside the chart's edge.
+//   - libreoffice/xlsx: chart2/box-whisker-gapwidth.xlsx's second chart,
+//     the same distances (0.14 to 0.3 pt), its quartile labels ending
+//     6.2 pt inside the chart's edge.
+const (
+	boxLabelGap   = 0.3
+	boxLabelInset = 6.0
+)
+
+// boxLabels returns the drawing of the value labels of the box of series
+// s at category j, its statistics st, centred at c across the categories
+// and w wide, its markers ms across: each label right of its mark and
+// centred on its value, as Excel sets them. The whiskers' ends are
+// labelled right of their caps, the quartiles and the median right of
+// the box, the mean right of its cross, the outliers and inner points
+// that b shows right of their markers, each value once: an inner point
+// at a whisker's end takes the end's label alone. A series labels at
+// most MaxPoints values and six marks a category.
+func (rd *renderer) boxLabels(g *Group, s *Series, j int, lb Labels, b *Box, st boxStats, c, w, ms float64, y *dim) func() {
+	return func() {
+		right := rd.page.X + rd.page.Width - boxLabelInset
+		label := func(v, edge float64) {
+			bl := rd.measure(rd.labelText(g, s, j, v, lb, math.NaN()), lb.Style, 0)
+			if bl == nil {
+				return
+			}
+			lw, _ := bl.rotated()
+			left := math.Min(edge+boxLabelGap, right-lw)
+			rd.labelFrame(bl, lb, left+float64(lw/2), y.valuePixel(y.sc.clamp(v)))
+		}
+		lw := float64(float64(boxCapShare*w) / 2)
+		label(st.high, c+lw)
+		label(st.low, c+lw)
+		for _, v := range []float64{st.q3, st.median, st.q1} {
+			label(v, c+float64(w/2))
+		}
+		if b.Mean {
+			label(st.mean, c+boxMeanSize/2)
+		}
+		if b.Outliers {
+			for _, v := range st.outliers {
+				label(v, c+float64(ms/2))
+			}
+		}
+		if b.Inner {
+			for i, v := range st.inner {
+				if v == st.low || v == st.high || i > 0 && v == st.inner[i-1] {
+					continue
+				}
+				label(v, c+float64(ms/2))
+			}
 		}
 	}
 }
