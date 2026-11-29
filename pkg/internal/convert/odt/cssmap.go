@@ -29,6 +29,21 @@ func baseStyle() *css.Style {
 	return &st
 }
 
+// writerAutospace is the space Writer puts between an ideograph and a
+// letter or digit of another script, in ems of the character before the
+// boundary, unless the paragraph's style:text-autospace is none (ODF 1.3,
+// Part 3, 20.402): the attribute's ideograph-alpha, Writer's default.
+//
+// # Corpus evidence
+//
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 prints
+//     "日本語abc日本語" and "日本語123日本語" in Noto Sans CJK JP at 10.5 and
+//     Liberation Serif at 12 points with 2.1 points after the ideographs
+//     and 2.4 after the letters and digits, 4.0 after ideographs at 20
+//     points, with and without the attribute ideograph-alpha; none under
+//     none, nor beside a space, an ideographic full stop or brackets.
+const writerAutospace = 0.2
+
 // baseValue is [baseStyle] as a value, for a style built on the stack and
 // then shared ([builder.share]).
 func baseValue() css.Style {
@@ -89,6 +104,10 @@ func (t textState) families() []string {
 // run carries and a paragraph does not: its decorations, background,
 // raise and shadow; a raised run is scaled as style:text-position asks.
 func applyText(st *css.Style, t textState, inline bool) {
+	if !t.noAutospace {
+		st.TextAutospace = css.AutospaceIdeographAlpha | css.AutospaceIdeographNumeric
+		st.TextAutospaceSize = writerAutospace
+	}
 	st.FontFamilies = t.families()
 	st.FontSize = t.size
 	if st.FontSize <= 0 {

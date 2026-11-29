@@ -760,6 +760,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	n := b.node(&layout.Node{Kind: layout.Element, Role: "P", Lang: t.langTag()})
 	n.ID = b.paragraphID(el)
 	b.meta[n] = paraMeta{style: b.commonStyle(name), contextual: p.contextual, join: p.joinBorder}
+	t.noAutospace = p.autospace == "none"
 	ws := &wsState{space: true}
 	var kids []*layout.Node
 	outer, outerBreak, outerSpan := b.scriptRuns, b.lineBreak, b.lastSpan

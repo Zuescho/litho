@@ -68,8 +68,12 @@ type textState struct {
 	relief    string
 	outline   bool
 	hidden    bool
-	lang      string
-	country   string
+	// noAutospace is a paragraph's style:text-autospace none: its runs
+	// take no space between ideographs and other letters or digits
+	// ([writerAutospace]).
+	noAutospace bool
+	lang        string
+	country     string
 	// scripts are the size, weight, posture and language of Asian and
 	// complex text, which a style sets apart from the Western text's.
 	scripts [2]scriptText
@@ -571,6 +575,8 @@ type paraState struct {
 	// lineBreak and punctWrap are style:line-break and
 	// style:punctuation-wrap, "" where no style sets them.
 	lineBreak, punctWrap string
+	// autospace is style:text-autospace, "" where no style sets it.
+	autospace string
 }
 
 // sideNames are the side suffixes of the fo:margin, fo:padding and
@@ -690,6 +696,9 @@ func foldPara(p paraState, layer odf.Props) paraState {
 	}
 	if v, ok := layer.Lookup("style:punctuation-wrap"); ok {
 		p.punctWrap = v
+	}
+	if v, ok := layer.Lookup("style:text-autospace"); ok {
+		p.autospace = v
 	}
 	if dc := layer.Child("style:drop-cap"); dc != nil {
 		p.dropCap = dc
