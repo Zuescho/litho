@@ -79,8 +79,9 @@ type DiagramShape struct {
 	adjust []DiagramAdjust
 	level  *pyraLevel
 	// link marks a connector's shape (21.4.2.23 shape type conn), drawn
-	// between the nodes it joins.
-	link bool
+	// between the nodes it joins; sink a shape whose z-order offset puts
+	// it under every shape of the diagram.
+	link, sink bool
 }
 
 // DiagramParagraph is one paragraph of a layout shape's text: a source
@@ -323,6 +324,7 @@ func (d *Diagram) layOutOnce(w, h int64, fit DiagramTextFit, caps map[string]flo
 		e.drawLinks()
 		found = e.sizeText(fit)
 		sortByZOrder(root, 0)
+		sinkShapes(root)
 		removeEmptyGroups(root, 0)
 		shareLines(root, 0)
 		if !d.keepPlace {
@@ -1023,7 +1025,9 @@ func (e *engine) maxDepth(id string, depth int) int {
 
 // sortByZOrder orders a shape's kids by their z-order offsets (21.4.2.23
 // zOrderOff): a kid moves above the next ones by a positive offset, as
-// LibreOffice does, and under the ones before it by a negative one.
+// LibreOffice does, and under the ones before it by a negative one. A kid
+// whose negative offset reaches past the first of its siblings is marked
+// to sink under every shape of the diagram ([sinkShapes]).
 //
 // # Corpus evidence
 //
@@ -1053,6 +1057,7 @@ func sortByZOrder(s *DiagramShape, depth int) {
 			}
 		case off < 0:
 			// A negative offset moves the kid under the ones before it.
+			k[i].sink = depth > 0 && off+i < 0
 			off = max(off, -i)
 			k[i].zorder += off
 			for j := range -off {
@@ -1063,6 +1068,44 @@ func sortByZOrder(s *DiagramShape, depth int) {
 	sort.SliceStable(k, func(a, b int) bool { return k[a].zorder < k[b].zorder })
 	for _, c := range k {
 		sortByZOrder(c, depth+1)
+	}
+}
+
+// sinkShapes moves the shapes [sortByZOrder] marked out of their groups to
+// the bottom of the diagram, in the order they had, their boxes made
+// relative to the diagram's: a zOrderOff that reaches past a shape's
+// siblings puts it under the shapes of the other groups too.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O12_templates/HorizLabHierChart_TP10220218's lanes
+//     (bgRect, zOrderOff -999), laid out after the tree in another group,
+//     print under its boxes.
+func sinkShapes(root *DiagramShape) {
+	var sunk []*DiagramShape
+	var walk func(s *DiagramShape, ox, oy int64, depth int)
+	walk = func(s *DiagramShape, ox, oy int64, depth int) {
+		if depth >= maxDiagramDepth {
+			return
+		}
+		kept := s.Kids[:0]
+		for _, k := range s.Kids {
+			x, y := ox+k.X, oy+k.Y
+			if k.sink {
+				k.sink = false
+				walk(k, x, y, depth+1)
+				k.X, k.Y = x, y
+				sunk = append(sunk, k)
+				continue
+			}
+			walk(k, x, y, depth+1)
+			kept = append(kept, k)
+		}
+		s.Kids = kept
+	}
+	walk(root, 0, 0, 0)
+	if len(sunk) > 0 {
+		root.Kids = append(sunk, root.Kids...)
 	}
 }
 

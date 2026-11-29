@@ -87,6 +87,26 @@ func TestDiagramCentresTheDrawing(t *testing.T) {
 	}
 }
 
+// TestDiagramSinkShapes states that a shape whose negative z-order offset
+// reaches past the first of its siblings moves under every shape of the
+// diagram, its box made relative to the diagram's.
+func TestDiagramSinkShapes(t *testing.T) {
+	lane := &DiagramShape{Name: "lane", X: 5, Y: 6, W: 10, H: 10, zoff: -999}
+	label := &DiagramShape{Name: "label", X: 1, Y: 1, W: 4, H: 4}
+	root := &DiagramShape{Group: true, Kids: []*DiagramShape{
+		{Name: "tree", Group: true, Kids: []*DiagramShape{{Name: "box", W: 3, H: 3}}},
+		{Name: "lanes", Group: true, X: 100, Y: 200, Kids: []*DiagramShape{label, lane}},
+	}}
+	sortByZOrder(root, 0)
+	sinkShapes(root)
+	if root.Kids[0] != lane || lane.X != 105 || lane.Y != 206 {
+		t.Fatalf("first kid %q at %d,%d, want the lane at 105,206", root.Kids[0].Name, root.Kids[0].X, root.Kids[0].Y)
+	}
+	if lanes := root.Kids[2]; len(lanes.Kids) != 1 || lanes.Kids[0] != label {
+		t.Errorf("the lanes group holds %d kids, want the label alone", len(lanes.Kids))
+	}
+}
+
 // TestDiagramHierarchyColumnSide states that a hierarchy whose top
 // container is a column (hierChild linDir fromT) sits on the side of its
 // box its chAlign names, before the drawing is centred.
