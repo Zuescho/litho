@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -14,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -38,6 +40,103 @@ const (
 // nsC is the DrawingML chart namespace (ECMA-376 Part 1, 21.2).
 const nsC = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 
+// nsCDR is the chart drawing namespace (ECMA-376 Part 1, 21.3): the
+// shapes a chart's drawing part places on the chart.
+const nsCDR = "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"
+
+// maxUserShapes caps the anchors of a chart's drawing part. Anti-DoS
+// guard, not spec-mandated: a chart carries a few callouts and arrows.
+const maxUserShapes = 256
+
+// userShapes returns the shapes the chart drawing part draws over the
+// chart of d (ECMA-376 Part 1, 21.3.2.18 userShapes), as one picture in
+// the chart's box, nil for none. A shape anchored by fractions of the
+// chart (21.3.2.21 relSizeAnchor) is read as a sheet drawing's, its
+// elements those of the spreadsheet drawing (21.3.2: the chart drawing's
+// sp, grpSp, pic, cxnSp mirror 20.5.2's); one of an absolute size
+// (21.3.2.1 absSizeAnchor) is left out and reported.
+func (w *sheetReader) userShapes(part string, d *sheet.Drawing) *layout.Picture {
+	r := w.r
+	root, err := r.pkg.ParseXML(r.ctx, part, append(understood, nsCDR))
+	if err != nil {
+		if !r.stop(err) {
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the shapes over chart %q do not parse: %v", d.Name, err))
+		}
+		return nil
+	}
+	var leaves []leaf
+	n := 0
+	for _, a := range root.Kids() {
+		if a.Space != nsCDR {
+			continue
+		}
+		if n++; n > maxUserShapes {
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("chart %q holds more than %d shapes: the rest are left out", d.Name, maxUserShapes))
+			break
+		}
+		if a.Local == "absSizeAnchor" {
+			r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a shape of absolute size over chart %q is left out", d.Name))
+			continue
+		}
+		if a.Local != "relSizeAnchor" {
+			continue
+		}
+		fx, fy := chartFraction(a.Child(nsCDR, "from"))
+		tx, ty := chartFraction(a.Child(nsCDR, "to"))
+		for _, obj := range a.Kids() {
+			if obj.Space != nsCDR {
+				continue
+			}
+			switch obj.Local {
+			case "sp", "grpSp", "pic", "cxnSp":
+				if o := asSheetDrawing(obj, 0); !hidden(o) {
+					w.leaves(part, o, fx, fy, tx-fx, ty-fy, 0, &leaves)
+				}
+			case "graphicFrame":
+				r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a chart or table drawn over chart %q is left out", d.Name))
+			}
+		}
+	}
+	if len(leaves) == 0 {
+		return nil
+	}
+	return r.composite(leaves, &sheet.Drawing{})
+}
+
+// chartFraction reads the x and y of a chart drawing's marker (ECMA-376
+// Part 1, 21.3.2.22 x, 21.3.2.24 y), fractions of the chart's width and
+// height, held to the chart.
+func chartFraction(m *ooxml.Element) (float64, float64) {
+	read := func(local string) float64 {
+		v, err := strconv.ParseFloat(strings.TrimSpace(textOf(m.Child(nsCDR, local))), 64)
+		if err != nil || !numeric.Finite(v) {
+			return 0
+		}
+		return math.Max(0, math.Min(v, 1))
+	}
+	return read("x"), read("y")
+}
+
+// asSheetDrawing returns a copy of the chart drawing element e with its
+// chart drawing elements in the spreadsheet drawing namespace, which
+// names the same elements, for the sheet's drawing reader. The parser
+// holds the tree to [ooxml.MaxDepth] levels, which bounds the copy.
+func asSheetDrawing(e *ooxml.Element, depth int) *ooxml.Element {
+	out := *e
+	if out.Space == nsCDR {
+		out.Space = nsXDR
+	}
+	if depth > ooxml.MaxDepth {
+		out.Children = nil
+		return &out
+	}
+	out.Children = make([]*ooxml.Element, len(e.Children))
+	for i, k := range e.Children {
+		out.Children[i] = asSheetDrawing(k, depth+1)
+	}
+	return &out
+}
+
 // maxDrawings caps the drawings of one sheet. Anti-DoS guard, not
 // spec-mandated: a dashboard holds a few dozen pictures and charts.
 const maxDrawings = 4096
@@ -46,18 +145,19 @@ const maxDrawings = 4096
 // [limits.MaxSourceGroupDepth], which says why.
 const maxGroupDepth = limits.MaxSourceGroupDepth
 
-// chartOf reads the chart part named part through the DrawingML chart
-// reader, nil with a warning when it does not parse. The chart's warnings
-// become the document's, and its series read the sheets' cells through
-// [reader.rangeValues] when their part holds no cache.
-func (r *reader) chartOf(part string) *chart.Chart {
-	c, err := ooxml.ParseChart(r.ctx, r.pkg, part, r.loadPicture)
+// chartShapes reads the chart part named part through the DrawingML chart
+// reader, nil with a warning when it does not parse, and returns the name
+// of the drawing part of the shapes drawn over it, "" for none. The
+// chart's warnings become the document's, and its series read the sheets'
+// cells through [reader.rangeValues] when their part holds no cache.
+func (r *reader) chartShapes(part string) (*chart.Chart, string) {
+	c, shapes, err := ooxml.ParseChartShapes(r.ctx, r.pkg, part, r.loadPicture)
 	if err != nil {
 		if r.stop(err) {
-			return nil
+			return nil, ""
 		}
 		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", part, err))
-		return nil
+		return nil, ""
 	}
 	for _, w := range c.Warnings {
 		r.warn(w.Code, w.Effect, w.Message)
@@ -67,7 +167,7 @@ func (r *reader) chartOf(part string) *chart.Chart {
 	c.Cells = func(ref string) []chart.Value { return r.cellValues(ref, visible) }
 	c.FormatResolver = r.rangeFormat
 	c.Locale = r.locale
-	return c
+	return c, shapes
 }
 
 // cellValues returns the values of the cells the formula ref names, as
@@ -339,6 +439,11 @@ func (l *leaf) outer(rect typeset.Rect) typeset.Rect {
 	return typeset.Rect{X: rect.X + float64(l.x*rect.Width), Y: rect.Y + float64(l.y*rect.Height), Width: float64(l.w * rect.Width), Height: float64(l.h * rect.Height)}
 }
 
+// fills reports a leaf that fills its anchor's box.
+func (l *leaf) fills() bool {
+	return l.x == 0 && l.y == 0 && l.w == 1 && l.h == 1
+}
+
 // box returns the leaf's own box in the anchor's box rect: its outer box,
 // turned a quarter for an anchored leaf turned a quarter.
 func (l *leaf) box(rect typeset.Rect) typeset.Rect {
@@ -371,7 +476,11 @@ func (w *sheetReader) content(part string, a *ooxml.Element, d *sheet.Drawing) b
 				if !ok || rel.External || !w.r.pkg.Has(rel.Target) {
 					return false
 				}
-				d.Chart = w.r.chartOf(rel.Target)
+				var shapes string
+				d.Chart, shapes = w.r.chartShapes(rel.Target)
+				if d.Chart != nil && shapes != "" {
+					d.Overlay = w.userShapes(shapes, d)
+				}
 				return true
 			case uriChartEx:
 				// An Office 2016 chart (MS-ODRAWXML, 2.24.3 cx:chart):
@@ -658,7 +767,7 @@ func emuAttr(e *ooxml.Element, local string) float64 {
 // outline. The picture's natural size is
 // the anchor's when the anchor gives one, else the lone picture's.
 func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
-	if len(leaves) == 1 && leaves[0].pic != nil && leaves[0].rot == 0 && !leaves[0].flipH && !leaves[0].flipV && leaves[0].fx == nil && leaves[0].scene == nil {
+	if len(leaves) == 1 && leaves[0].pic != nil && leaves[0].rot == 0 && !leaves[0].flipH && !leaves[0].flipV && leaves[0].fx == nil && leaves[0].scene == nil && leaves[0].fills() {
 		pic := ooxml.Cropped(leaves[0].pic, leaves[0].crop)
 		if d.To == nil && (d.Width <= 0 || d.Height <= 0) {
 			d.Width, d.Height = pic.Width, pic.Height

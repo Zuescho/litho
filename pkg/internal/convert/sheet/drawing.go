@@ -83,6 +83,9 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 				// Excel writes on a page only the chart's text that
 				// reaches the page ([chart.RenderPart]).
 				content = chart.RenderPart(b.ctx, b.fonts, d.Chart, r, typeset.Rect{X: rg.x0, Y: rg.y0, Width: rg.w, Height: rg.h})
+				if o := d.Overlay; o != nil && o.Vector != nil {
+					content = append(content, shownText(o.Vector(b.ctx, r), typeset.Identity, typeset.Rect{X: rg.x0, Y: rg.y0, Width: rg.w, Height: rg.h})...)
+				}
 			case pic.Vector != nil && d.Chart == nil:
 				// A shape's text cut by the page's edge is written on the
 				// pages it shows on, and only there ([shownText]).

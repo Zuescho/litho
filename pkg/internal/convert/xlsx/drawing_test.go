@@ -372,3 +372,88 @@ func TestRead_DrawingNotPrinted(t *testing.T) {
 		t.Errorf("%d drawings, want the two that print", len(ds))
 	}
 }
+
+// TestRead_ChartUserShapes draws the shapes a chart's drawing part
+// anchors by fractions of the chart over the chart, in its box, leaves
+// out a shape of absolute size with a warning, and stops at
+// maxUserShapes anchors.
+func TestRead_ChartUserShapes(t *testing.T) {
+	t.Parallel()
+	cdr := `xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
+	rel := func(x0, y0, x1, y1 string) string {
+		return `<cdr:relSizeAnchor><cdr:from><cdr:x>` + x0 + `</cdr:x><cdr:y>` + y0 + `</cdr:y></cdr:from><cdr:to><cdr:x>` + x1 + `</cdr:x><cdr:y>` + y1 + `</cdr:y></cdr:to>` +
+			`<cdr:sp macro="" textlink=""><cdr:nvSpPr><cdr:cNvPr id="2" name="Box"/><cdr:cNvSpPr/></cdr:nvSpPr><cdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="12700" cy="12700"/></a:xfrm>` +
+			`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></cdr:spPr></cdr:sp></cdr:relSizeAnchor>`
+	}
+	abs := `<cdr:absSizeAnchor><cdr:from><cdr:x>0</cdr:x><cdr:y>0</cdr:y></cdr:from><cdr:ext cx="12700" cy="12700"/><cdr:sp macro="" textlink=""><cdr:nvSpPr><cdr:cNvPr id="3" name="Abs"/><cdr:cNvSpPr/></cdr:nvSpPr>` +
+		`<cdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></cdr:spPr></cdr:sp></cdr:absSizeAnchor>`
+	read := func(shapes string) (*sheet.Drawing, []typeset.Warning) {
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}}, minimalStyles, "", "", map[string]string{
+			"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/>` +
+				`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="4" name="Chart 1"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr><xdr:xfrm/>` +
+				`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart r:id="rIdChart"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`,
+			"xl/drawings/_rels/drawing1.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+				`<Relationship Id="rIdChart" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>`,
+			"xl/charts/chart1.xml": `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"/>`,
+			"xl/charts/_rels/chart1.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+				`<Relationship Id="rIdU" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartUserShapes" Target="../drawings/drawing2.xml"/></Relationships>`,
+			"xl/drawings/drawing2.xml": `<c:userShapes ` + cdr + `>` + shapes + `</c:userShapes>`,
+		})
+		doc, warnings := readBytes(t, zipFiles(t, files))
+		return &doc.Sheets[0].Drawings[0], warnings
+	}
+	d, warnings := read(rel("0.5", "0.25", "0.75", "0.75") + abs)
+	if d.Chart == nil || d.Overlay == nil || d.Overlay.Vector == nil {
+		t.Fatalf("drawing %+v, want the chart and its shapes", d)
+	}
+	frags := d.Overlay.Vector(context.Background(), typeset.Rect{X: 10, Y: 20, Width: 200, Height: 100})
+	var box typeset.Rect
+	found := false
+	walkFragments(frags, func(f typeset.Fragment) {
+		if p, ok := f.(*typeset.Path); ok && p.Fill != nil && !found {
+			box, found = pathBounds(p), true
+		}
+	})
+	if want := (typeset.Rect{X: 110, Y: 45, Width: 50, Height: 50}); !found || math.Abs(box.X-want.X)+math.Abs(box.Y-want.Y)+math.Abs(box.Width-want.Width)+math.Abs(box.Height-want.Height) > 1e-6 {
+		t.Errorf("shape at %+v, want %+v: its fractions of the chart's box", box, want)
+	}
+	if !hasWarning(warnings, "absolute size") || hasWarning(warnings, "shapes drawn over a chart are not drawn") {
+		t.Errorf("warnings %v, want the absolute shape reported alone", warnings)
+	}
+	many := strings.Repeat(rel("0", "0", "0.1", "0.1"), maxUserShapes+1)
+	if _, warnings := read(many); !hasWarning(warnings, "more than") {
+		t.Errorf("warnings %v, want the cap reported", warnings)
+	}
+}
+
+// walkFragments calls f on each fragment of frags and of the groups among
+// them.
+func walkFragments(frags []typeset.Fragment, f func(typeset.Fragment)) {
+	for _, fr := range frags {
+		f(fr)
+		if g, ok := fr.(*typeset.Group); ok {
+			walkFragments(g.Content, f)
+		}
+	}
+}
+
+// pathBounds returns the box of the points of p's operations.
+func pathBounds(p *typeset.Path) typeset.Rect {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, op := range p.Ops {
+		n := 1
+		if op.Kind == typeset.CurveTo {
+			n = 3
+		}
+		if op.Kind == typeset.ClosePath {
+			n = 0
+		}
+		for _, pt := range op.P[:n] {
+			x0, y0, x1, y1 = math.Min(x0, pt.X), math.Min(y0, pt.Y), math.Max(x1, pt.X), math.Max(y1, pt.Y)
+		}
+	}
+	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+}

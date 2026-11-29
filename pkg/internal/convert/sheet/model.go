@@ -923,6 +923,10 @@ type Drawing struct {
 	Picture *layout.Picture
 	// Chart is a chart the chart package draws.
 	Chart *chart.Chart
+	// Overlay is drawn over Chart in the same box: the shapes the chart's
+	// drawing places on it (ECMA-376 Part 1, 21.3 chart drawing), nil for
+	// none.
+	Overlay *layout.Picture
 	// Name is the drawing's name, for warnings.
 	Name string
 	// Alt describes the drawing for a reader who cannot see it, as the

@@ -69,9 +69,24 @@ func hexColor(v uint32) css.Color {
 // of [Package.ParseXML]; a part whose root is not c:chartSpace fails with
 // office.ErrMalformed. ctx's error stops it.
 func ParseChart(ctx context.Context, pkg *Package, part string, pictures PictureLoader) (*chart.Chart, error) {
-	root, err := pkg.ParseXML(ctx, part, nil)
+	c, shapes, err := ParseChartShapes(ctx, pkg, part, pictures)
 	if err != nil {
 		return nil, err
+	}
+	if shapes != "" {
+		c.Warnings = append(c.Warnings, typeset.Warning{Code: warn.ContentUnsupported, Effect: warn.Omitted, Message: "the shapes drawn over a chart are not drawn"})
+	}
+	return c, nil
+}
+
+// ParseChartShapes reads the chart part as [ParseChart] does and returns
+// the name of the drawing part of the shapes drawn over it (ECMA-376 Part
+// 1, 21.2.2.208 userShapes; 21.3 the chart drawing), "" for none, for the
+// caller to draw: it reports nothing about them.
+func ParseChartShapes(ctx context.Context, pkg *Package, part string, pictures PictureLoader) (*chart.Chart, string, error) {
+	root, err := pkg.ParseXML(ctx, part, nil)
+	if err != nil {
+		return nil, "", err
 	}
 	theme := officeTheme
 	opts := ChartOptions{MSO2007: isMSO2007(ctx, pkg)}
@@ -91,16 +106,18 @@ func ParseChart(ctx context.Context, pkg *Package, part string, pictures Picture
 	}
 	c, err := ChartFromElement(root, theme, opts)
 	if err != nil {
-		return nil, fmt.Errorf("reading the chart %s: %w", part, err)
+		return nil, "", fmt.Errorf("reading the chart %s: %w", part, err)
 	}
+	shapes := ""
 	if rels, err := pkg.Relationships(ctx, part); err == nil {
 		for _, r := range rels {
-			if strings.HasSuffix(r.Type, "/chartUserShapes") {
-				c.Warnings = append(c.Warnings, typeset.Warning{Code: warn.ContentUnsupported, Effect: warn.Omitted, Message: "the shapes drawn over a chart are not drawn"})
+			if strings.HasSuffix(r.Type, "/chartUserShapes") && !r.External && pkg.Has(r.Target) {
+				shapes = r.Target
+				break
 			}
 		}
 	}
-	return c, nil
+	return c, shapes, nil
 }
 
 // relThemeOverride is the relationship type of a chart's theme override

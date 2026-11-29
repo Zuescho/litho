@@ -45,6 +45,25 @@ func TestConvert_SplitChartText(t *testing.T) {
 	}
 }
 
+// TestConvert_ChartOverlay draws a chart's overlay, the shapes its drawing
+// part places on it, over the chart in the chart's box.
+func TestConvert_ChartOverlay(t *testing.T) {
+	var got typeset.Rect
+	overlay := &layout.Picture{Width: 1, Height: 1, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+		got = r
+		return nil
+	}}
+	sh := &Sheet{Name: "S", Drawings: []Drawing{{
+		From: Anchor{}, Width: 300, Height: 200, Name: "Chart 1",
+		Chart:   &chart.Chart{Title: &chart.Title{Text: "Sales", Style: chart.TextStyle{Size: 14}}},
+		Overlay: overlay,
+	}}}
+	convert(t, excelDoc(sh), office.Options{})
+	if got.Width != 300 || got.Height != 200 {
+		t.Errorf("overlay drawn in %+v, want the chart's 300 by 200 box", got)
+	}
+}
+
 // TestConvert_LineDrawings locks that a shape of no height or no width, a
 // line along a row or a column, is drawn, and one of neither is not; a
 // picture of no width shows nothing and is not drawn.
