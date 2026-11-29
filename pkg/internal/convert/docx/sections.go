@@ -87,6 +87,11 @@ type section struct {
 	// mode is the writing mode of the section's text (17.6.20
 	// textDirection, [sectionWritingMode]).
 	mode css.WritingMode
+	// endnotes is the count of endnote bodies the document holds once the
+	// section is built, and noEndnote reports a section that prints none
+	// of its own (17.6, noEndnote): they follow the next section's.
+	endnotes  int
+	noEndnote bool
 }
 
 // sectionWritingMode returns the writing mode a section's text direction
@@ -581,7 +586,12 @@ func (d *document) body(root *ooxml.Element) []*section {
 			n.Style = d.share(&st)
 			prev.blocks = append(prev.blocks, s.blocks...)
 			prev.pending = append(prev.pending, s.pending...)
+			prev.endnotes, prev.noEndnote = len(d.endnoteBodies), s.noEndnote
 			return
+		}
+		s.endnotes = len(d.endnoteBodies)
+		if n := sp.Child(w, "noEndnote"); n != nil {
+			s.noEndnote = ooxml.Toggle(n)
 		}
 		secs = append(secs, s)
 		prev = s

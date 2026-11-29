@@ -53,6 +53,49 @@ func TestNotes(t *testing.T) {
 	}
 }
 
+// TestNotes_EndnotesAtSectionEnd prints a section's endnotes after its
+// text under pos sectEnd, those of a section of noEndnote with the next
+// section's, and every endnote at the document's end otherwise (see
+// endnotesAtSectionEnd).
+func TestNotes_EndnotesAtSectionEnd(t *testing.T) {
+	t.Parallel()
+	var en strings.Builder
+	en.WriteString(`<w:endnotes ` + nsDecl + `>`)
+	for i, word := range []string{"one", "two", "three"} {
+		en.WriteString(`<w:endnote w:id="` + string(rune('1'+i)) + `"><w:p><w:r><w:t>note ` + word + `</w:t></w:r></w:p></w:endnote>`)
+	}
+	en.WriteString(`</w:endnotes>`)
+	call := func(id string) string {
+		return `<w:r><w:t>text</w:t></w:r><w:r><w:endnoteReference w:id="` + id + `"/></w:r>`
+	}
+	body := `<w:p><w:pPr><w:sectPr/></w:pPr>` + call("1") + `</w:p><w:p><w:pPr><w:sectPr><w:noEndnote/></w:sectPr></w:pPr>` + call("2") + `</w:p>` +
+		`<w:p>` + call("3") + `</w:p><w:sectPr/>`
+	for _, tc := range []struct {
+		pos  string
+		want [3]string
+	}{
+		{"sectEnd", [3]string{"note one", "", "note two note three"}},
+		{"docEnd", [3]string{"", "", "note one note two note three"}},
+	} {
+		settings := `<w:settings ` + nsDecl + `><w:endnotePr><w:pos w:val="` + tc.pos + `"/></w:endnotePr></w:settings>`
+		doc := convertBytes(t, docx(t, body, map[string]string{"word/endnotes.xml": en.String(), "word/settings.xml": settings}), office.Options{})
+		if len(doc.Pages) != 3 {
+			t.Fatalf("%s: %d pages", tc.pos, len(doc.Pages))
+		}
+		for i, pg := range doc.Pages {
+			var notes []string
+			for _, f := range strings.Fields(pageText(pg)) {
+				if f == "one" || f == "two" || f == "three" {
+					notes = append(notes, "note "+f)
+				}
+			}
+			if got := strings.Join(notes, " "); got != tc.want[i] {
+				t.Errorf("%s: page %d notes %q, want %q", tc.pos, i+1, got, tc.want[i])
+			}
+		}
+	}
+}
+
 // TestNotes_NumberFormat numbers notes in the format of their section's
 // note properties, else the document's, from their numStart on, counted
 // again in a section that restarts them (see noteMark).

@@ -85,10 +85,17 @@ func (d *document) convert() (*typeset.Document, error) {
 		return nil, d.err
 	}
 	tree := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	sectEnd := d.endnotesAtSectionEnd()
+	from := 0
 	for i, s := range secs {
 		var extra []*layout.Node
-		if i == len(secs)-1 && len(d.endnoteBodies) > 0 {
-			extra = d.endnoteBlocks()
+		to := min(max(s.endnotes, from), len(d.endnoteBodies))
+		if i == len(secs)-1 {
+			to = len(d.endnoteBodies)
+		}
+		if to > from && (i == len(secs)-1 || sectEnd && !s.noEndnote) {
+			extra = d.endnoteBlocks(d.endnoteBodies[from:to])
+			from = to
 		}
 		tree.Children = append(tree.Children, d.sectionNode(s, extra))
 	}
@@ -222,14 +229,32 @@ func (d *document) share(st *css.Style) *css.Style {
 
 // endnoteBlocks returns the endnote bodies, laid out after the text under a
 // short rule, as LibreOffice prints a DOCX document's endnotes.
-func (d *document) endnoteBlocks() []*layout.Node {
+func (d *document) endnoteBlocks(bodies []*layout.Node) []*layout.Node {
 	rule := d.blockStyle()
 	rule.Width = css.Dimension{Kind: css.Percent, Value: 0.25}
 	rule.Border[css.Top] = css.Border{Width: 0.5, Style: css.Solid, Color: css.Color{A: 1}}
 	rule.Margin[css.Top], rule.Margin[css.Bottom] = css.Pts(12), css.Pts(6)
-	out := make([]*layout.Node, 0, 1+len(d.endnoteBodies))
+	out := make([]*layout.Node, 0, 1+len(bodies))
 	out = append(out, &layout.Node{Kind: layout.Element, Style: rule})
-	return append(out, d.endnoteBodies...)
+	return append(out, bodies...)
+}
+
+// endnotesAtSectionEnd reports a document whose endnotes print at the end
+// of each section (17.11.21 pos, sectEnd, in the document's endnote
+// properties): a section's endnotes follow its text, those of a section
+// that suppresses its own (noEndnote) the next section's, and those of the
+// last section the document's end. Any other placement prints every
+// endnote at the document's end.
+//
+// # Corpus evidence
+//
+//   - litho/docx endnotes: under sectEnd Word prints the first section's
+//     three endnotes on its page, after its text under the separator; the
+//     endnote of the second section, of noEndnote, with the third
+//     section's at the document's end.
+func (d *document) endnotesAtSectionEnd() bool {
+	v, _ := d.settings.endnotePr.Child(w, "pos").Attr("val")
+	return v == "sectEnd"
 }
 
 // lang returns the document's language: the default run language of its
