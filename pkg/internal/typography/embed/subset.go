@@ -39,6 +39,10 @@ type Subset struct {
 	// per glyph, in the order they were met.
 	texts     map[uint16]string
 	differing []glyphText
+	// vertical holds the vertical advance, in thousandths of an em, of
+	// each code whose advance down a column is not the default em
+	// ([Subset.VerticalAdvance]).
+	vertical map[uint16]int
 }
 
 // glyphText is a glyph and the text one drawing of it stands for.
@@ -91,6 +95,34 @@ func (s *Subset) Code(gid uint16, text string) uint16 {
 	c := uint16(len(s.entries)) //nolint:gosec // at most math.MaxUint16, bounded above
 	s.codes[key] = c
 	return c
+}
+
+// maxVerticalAdvance bounds a vertical advance VerticalAdvance records,
+// in ems. Anti-DoS guard, not spec-mandated: a glyph of a column is set a
+// few ems apart at most, and the bound keeps the thousandths written in an
+// int32 whatever a caller passes.
+const maxVerticalAdvance = 1000
+
+// VerticalAdvance records em, in ems, as the advance of code down a column
+// in the vertical writing mode, the first time a code is given one, and
+// returns the advance the code takes, rounded to the thousandths of an em
+// its W2 entry is written in (ISO 32000-1, 9.7.4.3): a code given another
+// advance before keeps that one, and the caller moves the glyph by the
+// difference. An advance of one em, the default, is not recorded. em is
+// held to [0, maxVerticalAdvance].
+func (s *Subset) VerticalAdvance(code uint16, em float64) float64 {
+	if v, ok := s.vertical[code]; ok {
+		return float64(v) / 1000
+	}
+	v := int(math.Round(min(max(em, 0), maxVerticalAdvance) * 1000))
+	if v == 1000 {
+		return 1
+	}
+	if s.vertical == nil {
+		s.vertical = make(map[uint16]int)
+	}
+	s.vertical[code] = v
+	return float64(v) / 1000
 }
 
 // hasDiffering reports whether a differing text is already noted for gid.
@@ -186,7 +218,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 		} else {
 			logger.Debug("text font: subsetting the CFF program failed, embedding it whole", "err", err)
 		}
-		f.writeCFF(alloc, d, name, program, widths, toUnicode, ref, vertical)
+		f.writeCFF(alloc, d, name, program, widths, toUnicode, s.vertical, ref, vertical)
 		return
 	}
 
@@ -215,7 +247,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 			toUnicode[cid] = e.text
 		}
 	}
-	f.writeTrueType(alloc, d, name, program, cidToGID, widths, toUnicode, ref, vertical)
+	f.writeTrueType(alloc, d, name, program, cidToGID, widths, toUnicode, s.vertical, ref, vertical)
 }
 
 // writeTrueType writes the objects of a CIDFontType2 font named name over
@@ -223,7 +255,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 // unless it is zero, its vertical twin. Codes are the CIDs cidToGID maps to
 // the program's glyphs, so the /W array and the ToUnicode CMap are keyed by
 // code.
-func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, cidToGID []uint16, widths map[uint16]uint16, toUnicode map[uint16]string, ref, vertical ast.PdfIndirectRef) {
+func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, cidToGID []uint16, widths map[uint16]uint16, toUnicode map[uint16]string, vadvances map[uint16]int, ref, vertical ast.PdfIndirectRef) {
 	fontFileRef := alloc.Alloc(flateStream(d, ast.PdfDict{"Length1": ast.PdfInt(len(program))}, program))
 	upe, _ := f.scaler()
 	descriptorRef := f.writeDescriptor(alloc, name, "FontFile2", fontFileRef)
@@ -234,7 +266,7 @@ func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, nam
 		binary.BigEndian.PutUint16(mapping[2*cid:], gid)
 	}
 	cidToGIDRef := alloc.Alloc(flateStream(d, ast.PdfDict{}, mapping))
-	cidFontRef := alloc.Alloc(ast.PdfDict{
+	cid := ast.PdfDict{
 		"Type":           ast.PdfName("Font"),
 		"Subtype":        ast.PdfName("CIDFontType2"),
 		"BaseFont":       ast.PdfName(name),
@@ -242,7 +274,11 @@ func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, nam
 		"FontDescriptor": descriptorRef,
 		"CIDToGIDMap":    cidToGIDRef,
 		"W":              cidWidthArray(widths, upe),
-	})
+	}
+	if vertical.ObjectNum != 0 && len(vadvances) > 0 {
+		cid["W2"] = cidVerticalArray(vadvances, widths, upe)
+	}
+	cidFontRef := alloc.Alloc(cid)
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))
 	writeType0(alloc, ref, name, cidFontRef, cmapRef)
 	if vertical.ObjectNum != 0 {
@@ -254,18 +290,22 @@ func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, nam
 // program, the CFF table of f, and the Type0 font at ref, and at vertical,
 // unless it is zero, its vertical twin. widths and toUnicode are keyed by
 // code: the CIDs of the charset, or the glyph IDs of a name-keyed program.
-func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, widths map[uint16]uint16, toUnicode map[uint16]string, ref, vertical ast.PdfIndirectRef) {
+func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name string, program []byte, widths map[uint16]uint16, toUnicode map[uint16]string, vadvances map[uint16]int, ref, vertical ast.PdfIndirectRef) {
 	fontFileRef := alloc.Alloc(flateStream(d, ast.PdfDict{"Subtype": ast.PdfName("CIDFontType0C")}, program))
 	upe, _ := f.scaler()
 	descriptorRef := f.writeDescriptor(alloc, name, "FontFile3", fontFileRef)
-	cidFontRef := alloc.Alloc(ast.PdfDict{
+	cid := ast.PdfDict{
 		"Type":           ast.PdfName("Font"),
 		"Subtype":        ast.PdfName("CIDFontType0"),
 		"BaseFont":       ast.PdfName(name),
 		"CIDSystemInfo":  identitySystemInfo(),
 		"FontDescriptor": descriptorRef,
 		"W":              cidWidthArray(widths, upe),
-	})
+	}
+	if vertical.ObjectNum != 0 && len(vadvances) > 0 {
+		cid["W2"] = cidVerticalArray(vadvances, widths, upe)
+	}
+	cidFontRef := alloc.Alloc(cid)
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))
 	writeType0(alloc, ref, name, cidFontRef, cmapRef)
 	if vertical.ObjectNum != 0 {

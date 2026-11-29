@@ -280,6 +280,50 @@ func TestSubsetWritesTheVerticalMode(t *testing.T) {
 	}
 }
 
+// TestSubsetVerticalAdvance checks that a code's first advance down a
+// column other than one em is kept, rounded to thousandths and held to its
+// bound, and written as a W2 entry with the default origin (ISO 32000-1,
+// 9.7.4.3) when the vertical mode is written, and only then.
+func TestSubsetVerticalAdvance(t *testing.T) {
+	t.Parallel()
+	s := mustLoad(t, testTrueType()).NewSubset()
+	b, a := s.Code(2, "B"), s.Code(1, "A")
+	if got := s.VerticalAdvance(b, 1.42049); got != 1.42 {
+		t.Errorf("first advance = %v, want 1.42", got)
+	}
+	if got := s.VerticalAdvance(b, 2); got != 1.42 {
+		t.Errorf("second advance = %v, want the first kept", got)
+	}
+	if got := s.VerticalAdvance(a, 1); got != 1 {
+		t.Errorf("an em = %v, want 1", got)
+	}
+	if got := s.VerticalAdvance(s.Code(3, "fi"), 1e9); got != maxVerticalAdvance {
+		t.Errorf("a huge advance = %v, want %d", got, maxVerticalAdvance)
+	}
+	for _, vertical := range []bool{false, true} {
+		alloc := writer.NewObjAllocator(0)
+		ref := alloc.Alloc(ast.PdfNull{})
+		var vref ast.PdfIndirectRef
+		if vertical {
+			vref = alloc.Alloc(ast.PdfNull{})
+		}
+		s.Write(t.Context(), alloc, nil, nil, ref, vref)
+		kids, _ := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)["DescendantFonts"].(ast.PdfArray)
+		w2, ok := pendingDict(t, alloc, kids[0])["W2"].(ast.PdfArray)
+		if !vertical {
+			if ok {
+				t.Errorf("W2 %v written without the vertical mode", w2)
+			}
+			continue
+		}
+		// B is 350 wide in the /W array, so its origin is 175 across.
+		want := ast.PdfArray{ast.PdfInt(int(b)), ast.PdfArray{ast.PdfInt(-1420), ast.PdfReal(175), ast.PdfInt(880)}}
+		if len(w2) != 4 || !reflect.DeepEqual(w2[:2], want) {
+			t.Errorf("W2 = %v, want %v first", w2, want)
+		}
+	}
+}
+
 // TestSubsetCFFKeepsTheFirstText pins the CFF rule: a glyph's code is fixed
 // by the charset, so its ToUnicode entry keeps the first text it was drawn
 // for, and a differing later text is reported at Debug.

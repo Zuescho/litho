@@ -141,6 +141,29 @@ func cidWidthArray(widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
 	return result
 }
 
+// cidVerticalArray emits the /W2 array of a CIDFont (ISO 32000-1,
+// 9.7.4.3), one "c [w1y vx vy]" run per code of vadvances, in code order:
+// the code's advance down the column, negative, in thousandths of an em,
+// and its vertical origin half its /W width across and 880 up, as the
+// default DW2 sets the others.
+func cidVerticalArray(vadvances map[uint16]int, widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
+	codes := make([]int, 0, len(vadvances))
+	for code := range vadvances {
+		codes = append(codes, int(code))
+	}
+	sort.Ints(codes)
+	result := make(ast.PdfArray, 0, len(codes)*2)
+	for _, code := range codes {
+		c := uint16(code) //nolint:gosec // code came from a uint16 map
+		w := int(float64(widths[c]) * 1000 / unitsPerEm)
+		result = append(result,
+			ast.PdfInt(code),
+			ast.PdfArray{ast.PdfInt(-vadvances[c]), ast.PdfReal(float64(w) / 2), ast.PdfInt(880)},
+		)
+	}
+	return result
+}
+
 // toUnicodeCMap generates the ToUnicode CMap stream mapping each 2-byte code
 // to the text it stands for (ISO 32000-1, 9.10.3), as PDF/A requires and
 // text extraction needs. Each entry is a bfchar whose destination is the

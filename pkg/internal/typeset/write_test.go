@@ -713,6 +713,32 @@ func TestWriteColumnReadsAsLine(t *testing.T) {
 	}
 }
 
+// TestWriteStackedColumn writes a column whose glyphs step down by more
+// than an em, as stacked letters are set: each code takes that advance in
+// a W2 entry of the descendant (ISO 32000-1, 9.7.4.3), so the column needs
+// no adjustment and reads back as one word with no gap in it.
+func TestWriteStackedColumn(t *testing.T) {
+	t.Parallel()
+	txt := run(t, sans, 20, typeset.Point{X: 10, Y: 100}, "ABAB")
+	for i := range txt.Glyphs {
+		txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i)*28.4, 5+float64(i%2)/2
+	}
+	txt.Upright = true
+	turned := &typeset.Group{Transform: typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: 200, F: 0}, Content: []typeset.Fragment{txt}}
+	out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 200, Height: 200, Content: []typeset.Fragment{turned}}}})
+	content := inflated(t, out)
+	if !bytes.Contains(content, []byte("[<00010002> <00010002>] TJ")) && !bytes.Contains(content, []byte("[<0001000200010002>] TJ")) {
+		t.Errorf("content adjusts the stacked column:\n%s", content)
+	}
+	if !bytes.Contains(out, []byte("/W2 [1 [-1420 250 880] 2 [-1420 275 880]]")) {
+		t.Errorf("no W2 entry of 1.42 em for each code")
+	}
+	text, err := open(t, out).ExtractText(context.Background(), 1)
+	if err != nil || strings.TrimSpace(text) != "ABAB" {
+		t.Errorf("ExtractText = %q, %v, want one word", text, err)
+	}
+}
+
 // TestWriteMirroredRun reflects the glyphs of a mirrored run across its
 // baseline: the y components of its text matrix are negated, so a glyph
 // reaches below its origin.

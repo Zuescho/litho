@@ -397,9 +397,17 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	// of its font, unless a horizontal scale narrows its glyphs, which
 	// scales the position vector too (9.4.4).
 	column := t.Upright && !t.Combined && hs == 1
+	// A column whose glyphs step down by other than an em, a stacked or a
+	// spaced one, gives its glyphs that advance in the font's vertical
+	// metrics (9.7.4.3, W2), so a reader measures no gap between them.
+	var step float64
+	if column {
+		step = columnStep(t.Glyphs, size)
+	}
 	tj := tjWriter{buf: &p.buf}
 	var started bool
 	var penX, baseline float64
+	vadvance := 1.0
 	curFont, curMode := "", 0
 	gt := clusterTexts(fe.font, t.Glyphs)
 	spans := gt.spans
@@ -468,6 +476,9 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			// the next glyph down by adj/1000 of the text space unit
 			// (9.4.3), and one across it a text matrix of its own.
 			x = t.Origin.X + g.X
+			if step != 0 {
+				vadvance = fe.subset.VerticalAdvance(fe.subset.Code(g.GID, gt.texts[i]), float64((size+step)/size))
+			}
 			ox, oy := float64(x-float64(size*columnOriginY)), float64(y-float64(size*mirror*advance/2))
 			if !started || round(oy) != round(baseline) {
 				tj.end()
@@ -507,7 +518,7 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			tj.code(fe.subset.Code(g.GID, gt.texts[i]), 2)
 		}
 		if inColumn {
-			penX += size
+			penX += float64(size * vadvance)
 		} else {
 			penX += float64(advance * size * hs)
 		}
@@ -531,10 +542,43 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 	return nil
 }
 
-// columnOriginY is the default distance, in ems, from a glyph's horizontal
-// origin up to its vertical origin, the second number of the default DW2
-// array of a CIDFont, [880 -1000] (ISO 32000-1, 9.7.4.3), which the
-// fonts litho writes keep.
+// columnStep returns how much more than size most glyphs of a column step
+// down from the glyph before them: the step of more than half the pairs,
+// found by a majority vote in one pass and counted in a second, 0 when no
+// step is.
+func columnStep(glyphs []Glyph, size float64) float64 {
+	pairs := len(glyphs) - 1
+	if pairs < 1 {
+		return 0
+	}
+	step := func(i int) float64 { return round(glyphs[i].X - glyphs[i-1].X - size) }
+	best, votes := 0.0, 0
+	for i := 1; i < len(glyphs); i++ {
+		switch d := step(i); {
+		case votes == 0:
+			best, votes = d, 1
+		case d == best:
+			votes++
+		default:
+			votes--
+		}
+	}
+	count := 0
+	for i := 1; i < len(glyphs); i++ {
+		if step(i) == best {
+			count++
+		}
+	}
+	if count*2 <= pairs {
+		return 0
+	}
+	return best
+}
+
+// columnOriginY is the distance, in ems, from a glyph's horizontal origin
+// up to its vertical origin, the second number of the default DW2 array
+// of a CIDFont, [880 -1000] (ISO 32000-1, 9.7.4.3), which the fonts litho
+// writes keep, and of every W2 entry they write.
 const columnOriginY = 0.88
 
 // tjWriter writes TJ arrays of hex strings and adjustments, closing an
