@@ -720,7 +720,10 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 			it.glyphs[k].xoff = st.toPoints(-g.YOffset)
 			it.glyphs[k].yoff = center + st.toPoints(-g.XOffset)
 			it.glyphs[k].advance = st.toPoints(-g.Advance)
-			if plainVertical {
+			switch {
+			case style.Stacked && style.Orientation != OrientCombine:
+				stacked(&it.glyphs[k], it.ascent, it.descent, float64(stackedGap*style.Size))
+			case plainVertical:
 				uprightWithoutVmtx(&it.glyphs[k], out.Face, g.GlyphID, it.ascent, it.descent, style.Size)
 			}
 			continue
@@ -1121,7 +1124,7 @@ func shapesTogether(a, b Style) bool {
 		a.Autospace == b.Autospace && a.AutospaceAlpha == b.AutospaceAlpha && a.AutospaceNumeric == b.AutospaceNumeric &&
 		a.NoSpacingTrim == b.NoSpacingTrim && a.Size == b.Size && a.Lang == b.Lang &&
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale &&
-		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji &&
+		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
 		a.NonNegativeAdvance == b.NonNegativeAdvance &&
 		a.Orientation == b.Orientation && a.Orientation != OrientCombine && sameShaping(a.Settings, b.Settings) &&
 		(a.OfficeEmoji || a.Settings.emoji() == b.Settings.emoji())
@@ -1207,6 +1210,30 @@ func uprightWithoutVmtx(g *shapedGlyph, face *gofont.Face, gid gofont.GID, ascen
 	}
 	g.xoff += a
 	g.advance = a + d
+}
+
+// stackedGap is the room, in ems, PowerPoint adds to a face's ascent and
+// descent for the cell of a stacked letter ([Style.Stacked]).
+const stackedGap = 0.2
+
+// stacked sets the upright glyph g in a cell of ascent plus descent plus
+// gap points along its vertical line, its horizontal origin gap and
+// ascent below the cell's top ([Style.Stacked]).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint for the web stacks the letters of
+//     wordArtVert text in cells of 1.418 to 1.426 sizes for Calibri at 18
+//     and 36 points, 1.3045 for Arial and 1.294 for Times New Roman at 18,
+//     about each face's win ascent and descent plus 0.2 em (1.4207, 1.317
+//     and 1.307), the first baseline 1.171 sizes below the top of the
+//     column for Calibri.
+//   - openxmlsdk/pptx
+//     O14ISOStrict/PowerPoint/vertOverflowEllipsis_bodyPrVertOverflow_VertOverflowEllipsis.pptx:
+//     Calibri 18 in cells 25.67 points apart.
+func stacked(g *shapedGlyph, ascent, descent, gap float64) {
+	g.xoff = float64(gap + ascent)
+	g.advance = float64(ascent + descent + gap)
 }
 
 // wholePixels returns v points rounded to whole CSS pixels, halves up, as

@@ -137,3 +137,37 @@ func TestShape_CombineUpright(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_Stacked sets each upright glyph of a run with a stacked gap in
+// a cell of its face's ascent and descent plus the gap, its baseline the
+// gap and the ascent below the cell's top, as PowerPoint stacks the
+// letters of wordArtVert text; without the gap the glyphs keep their
+// vertical metrics.
+func TestShape_Stacked(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(fixtureNotoSansJP)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	f := newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSansJP), data: data})
+	st := style()
+	st.Families = []string{"Noto Sans JP"}
+	st.Size = 20
+	st.Orientation = OrientUpright
+	plain := shape(t, f, []ParagraphRun{{Text: "AB", Style: st}}, ParagraphOptions{}).Line(0, 2, false)
+	st.Stacked = true
+	p := shape(t, f, []ParagraphRun{{Text: "AB", Style: st}}, ParagraphOptions{})
+	l := p.Line(0, 2, false)
+	m := f.Match(st).Metrics(st.Size)
+	cell := m.Ascent + m.Descent + 4
+	if len(l.Spans) != 1 || len(l.Spans[0].Text.Glyphs) != 2 {
+		t.Fatalf("line of %d spans, want one of two glyphs", len(l.Spans))
+	}
+	g := l.Spans[0].Text.Glyphs
+	if math.Abs(l.Width-2*cell) > 1e-6 || math.Abs(g[1].X-g[0].X-cell) > 1e-6 || math.Abs(g[0].X-(4+m.Ascent)) > 1e-6 {
+		t.Errorf("glyphs at %v and %v on a line of %v, want cells of %v from %v", g[0].X, g[1].X, l.Width, cell, 4+m.Ascent)
+	}
+	if math.Abs(plain.Width-l.Width) < 1 {
+		t.Errorf("the gap does not change the line: %v and %v", plain.Width, l.Width)
+	}
+}

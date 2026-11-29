@@ -578,3 +578,62 @@ func TestText_EastAsianVerticalUpright(t *testing.T) {
 		}
 	}
 }
+
+// TestText_Stacked stacks every character of a wordArtVert body upright
+// in cells of the face's ascent and descent plus 0.2 em (ECMA-376 Part 1,
+// 20.1.10.83 wordArtVert, wordArtVertRtl), a word that does not fit its
+// column starting the next one: the columns run from the left for
+// wordArtVert and from the right for wordArtVertRtl, a cell apart, and a
+// body that clips its overflow keeps only the columns that fit whole.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx
+//     O14ISOStrict/PowerPoint/vertOverflowEllipsis_bodyPrVertOverflow_VertOverflowEllipsis.pptx:
+//     PowerPoint prints "Text will overflow at some point in this shape"
+//     in Calibri 18 as six columns from the left, 25.6 points apart, four
+//     to six letters each, the seventh column cut at the box.
+func TestText_Stacked(t *testing.T) {
+	t.Parallel()
+	page := func(mode css.WritingMode, clip bool) *typeset.Page {
+		sh := box(100, 100, 200, 60, para("AB CD EF", arial(20)))
+		sh.Text.Vertical, sh.Text.Stacked, sh.Text.Clip = mode, true, clip
+		return convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+	}
+	// Liberation Sans, Arial's stand-in: 0.905 + 0.212 + 0.2 em at 20.
+	const cell = 26.34
+	for mode, sign := range map[css.WritingMode]float64{css.VerticalLR: 1, css.VerticalRL: -1} {
+		pg := page(mode, false)
+		// The runs are placed by their first glyph's origin, half its width
+		// left of the column's axis.
+		a, c, e := find(t, pg, "A"), find(t, pg, "C"), find(t, pg, "E")
+		if !near(c.x-a.x, sign*cell, 1) || !near(e.x-c.x, sign*cell, 1) || !near(a.y, c.y, 0.01) {
+			t.Errorf("%v: columns at %v, %v and %v, want %v apart", mode, a.x, c.x, e.x, sign*cell)
+		}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					if !v.Upright && strings.TrimSpace(v.Glyphs[0].Text) != "" {
+						t.Errorf("%v: %q not upright", mode, v.Glyphs[0].Text)
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(pg.Content)
+	}
+	// A box 60 points wide holds two columns whole, not a third.
+	sh := box(100, 100, 60, 60, para("AB CD EF GH", arial(20)))
+	sh.Text.Vertical, sh.Text.Stacked, sh.Text.Clip = css.VerticalLR, true, true
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+	var text strings.Builder
+	for _, r := range runs(pg) {
+		text.WriteString(r.text)
+	}
+	if got := strings.Join(strings.Fields(text.String()), ""); got != "ABCD" {
+		t.Errorf("clipped stacked text draws %q, want the two columns that fit", got)
+	}
+}

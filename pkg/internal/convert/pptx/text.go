@@ -350,8 +350,12 @@ func bodyProps(bc chain) *slides.TextBody {
 		b.Vertical = css.SidewaysRL
 	case "vert270":
 		b.Vertical = css.SidewaysLR
-	case "eaVert", "wordArtVert", "wordArtVertRtl":
+	case "eaVert":
 		b.Vertical = css.VerticalRL
+	case "wordArtVert":
+		b.Vertical, b.Stacked = css.VerticalLR, true
+	case "wordArtVertRtl":
+		b.Vertical, b.Stacked = css.VerticalRL, true
 	case "mongolianVert":
 		b.Vertical = css.VerticalLR
 	}

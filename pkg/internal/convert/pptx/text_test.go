@@ -221,6 +221,21 @@ func TestText_BodyProperties(t *testing.T) {
 				t.Errorf("autofit %+v", b)
 			}
 		}},
+		{"stacked from the left", `<a:bodyPr vert="wordArtVert"/>`, func(t *testing.T, b *slides.TextBody) {
+			if b.Vertical != css.VerticalLR || !b.Stacked {
+				t.Errorf("body %+v", b)
+			}
+		}},
+		{"stacked from the right", `<a:bodyPr vert="wordArtVertRtl"/>`, func(t *testing.T, b *slides.TextBody) {
+			if b.Vertical != css.VerticalRL || !b.Stacked {
+				t.Errorf("body %+v", b)
+			}
+		}},
+		{"East Asian vertical text, not stacked", `<a:bodyPr vert="eaVert"/>`, func(t *testing.T, b *slides.TextBody) {
+			if b.Vertical != css.VerticalRL || b.Stacked {
+				t.Errorf("body %+v", b)
+			}
+		}},
 		{"a clipped overflow", `<a:bodyPr vertOverflow="clip"/>`, func(t *testing.T, b *slides.TextBody) {
 			if !b.Clip {
 				t.Errorf("body %+v", b)

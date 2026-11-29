@@ -2369,6 +2369,9 @@ func equalOffice(a, b *Office) bool {
 	if a.NonNegativeAdvance != b.NonNegativeAdvance {
 		return false
 	}
+	if a.Stacked != b.Stacked {
+		return false
+	}
 	if a.ZigzagWave != b.ZigzagWave {
 		return false
 	}
@@ -2418,6 +2421,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.KeepInWord)
 	h = mixBool(h, x.ClusterAlone)
 	h = mixBool(h, x.NonNegativeAdvance)
+	h = mixBool(h, x.Stacked)
 	h = mixBool(h, x.ZigzagWave)
 	h = mixBool(h, x.BaselineAtBottom)
 	h = mixBool(h, x.WordSmallCaps)

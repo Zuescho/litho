@@ -232,9 +232,10 @@ func insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
 //     overflow behaviour is clip, leaves its second line out.
 func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect) *textResult {
 	res := &textResult{box: box}
+	b.stackedBelow = 0
 	inner := insetRect(shape.TextRect(g, box), body.Insets)
 	vertical := body.Vertical.Vertical()
-	if body.Vertical == css.VerticalLR {
+	if body.Vertical == css.VerticalLR && !body.Stacked {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
 	lw, lh := inner.Width, inner.Height
@@ -337,7 +338,17 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		// Turned a quarter turn counter-clockwise: the lines read bottom
 		// to top and stack left to right (21.1.10.83 vert270).
 		m = typeset.Matrix{A: 0, B: -1, C: 1, D: 0, E: inner.X + dy, F: inner.Y + inner.Height - dx}
-	case css.VerticalRL, css.VerticalLR, css.SidewaysRL:
+	case css.VerticalLR:
+		if body.Stacked {
+			// Reflected across the diagonal: the lines read top to bottom
+			// and stack left to right (wordArtVert), each run reflected
+			// back ([reflectRuns]).
+			m = typeset.Matrix{A: 0, B: 1, C: 1, D: 0, E: inner.X + dy, F: inner.Y + dx}
+			b.reflectRuns(lay.frags)
+			break
+		}
+		m = typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: inner.X + inner.Width - dy, F: inner.Y + dx}
+	case css.VerticalRL, css.SidewaysRL:
 		// Turned a quarter turn clockwise: the lines read top to bottom
 		// and stack right to left (vert, eaVert).
 		m = typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: inner.X + inner.Width - dy, F: inner.Y + dx}
@@ -355,11 +366,16 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			return res
 		}
 	}
-	if body.Clip && !vertical {
+	if body.Clip && (!vertical || body.Stacked) {
 		// A clipped body draws no line whose baseline falls outside its
 		// rectangle and cuts the others at it, as Impress prints a text
-		// whose overflow behaviour is clip.
-		frags = keepLines(frags, typeset.Identity, -dy, lh-dy)
+		// whose overflow behaviour is clip. PowerPoint draws the columns
+		// of stacked text that fit whole.
+		bottom := lh - dy
+		if body.Stacked {
+			bottom -= b.stackedBelow
+		}
+		frags = keepLines(frags, typeset.Identity, -dy, bottom)
 		r := shape.TextRect(g, box)
 		res.frags = []typeset.Fragment{&typeset.Group{
 			Transform: typeset.Identity, Opacity: 1,
@@ -1090,6 +1106,64 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 	return lb
 }
 
+// stackedGap is the room, in ems, PowerPoint adds to a face's ascent and
+// descent for the column a stacked letter stands in, as for its cell
+// ([css.Office.Stacked]).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint for the web stacks wordArtVert letters in
+//     cells of 1.418 to 1.426 sizes for Calibri at 18 and 36 points, 1.3045
+//     for Arial and 1.294 for Times New Roman at 18, about each face's win
+//     ascent and descent plus 0.2 em (1.4207, 1.317, 1.307), and sets the
+//     columns of single spaced Calibri 18 25.6 points apart.
+const stackedGap = 0.2
+
+// stackedLine returns the line box of a column of stacked text (21.1.10.83
+// wordArtVert): a cell of the face's ascent and descent plus [stackedGap]
+// ems across, times the paragraph's proportional spacing, the upright
+// glyphs' axis, the central baseline, in its middle. It notes, for the
+// clip of a body that cuts its overflow, how far the column runs past its
+// baseline.
+func (b *builder) stackedLine(p *Paragraph, ts text.Style, f fit) lineBox {
+	m, _ := b.faceAndMetrics(ts)
+	n := float64(m.Ascent + m.Descent + float64(stackedGap*ts.Size))
+	if prop := p.LineSpacing; numeric.PositiveFinite(prop) && prop != 1 {
+		n = float64(n * min(prop, maxLineSpacing))
+	}
+	n = max(float64(n*f.spacing), 0.01)
+	// The central baseline lies (descent - ascent) / 2 of the em box below
+	// the alphabetic one.
+	a := float64(n/2) - float64((m.EmDescent-m.EmAscent)/2)
+	b.stackedBelow = max(b.stackedBelow, n-a)
+	return lineBox{height: n, ascent: a, text: n}
+}
+
+// reflectRuns reflects back the runs of frags, laid out in lines that a
+// reflection across the diagonal turns into columns from the left: each
+// run is drawn reflected across its baseline ([typeset.Text.Mirror]), an
+// upright glyph moved across its line by its width so it stays centred
+// on the column's axis, a sideways one reflected about the baseline.
+func (b *builder) reflectRuns(frags []typeset.Fragment) {
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Group:
+			b.reflectRuns(v.Content)
+		case *typeset.Text:
+			glyphs := make([]typeset.Glyph, len(v.Glyphs))
+			for i, g := range v.Glyphs {
+				if v.Upright {
+					g.Y -= b.outlines.Advance(v, i)
+				} else {
+					g.Y = -g.Y
+				}
+				glyphs[i] = g
+			}
+			v.Glyphs, v.Mirror = glyphs, true
+		}
+	}
+}
+
 // drawnMetrics returns the line bounds of the faces that draw the runs
 // set at the size of ts at the font scale k: the largest ascent and the
 // largest descent among them, false when no such run draws a glyph. Impress measures a line by
@@ -1523,6 +1597,9 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		lf = emptyFit
 	}
 	lb := b.lines(p, bigTS, lf, body.FontLineSpacing, runs, big)
+	if body.Stacked {
+		lb = b.stackedLine(p, bigTS, lf)
+	}
 	boxes := b.formulaBoxes(runs, f.font)
 	for _, fb := range boxes {
 		// A line grows to hold its formulas: its ascent to the tallest
@@ -1665,6 +1742,10 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 			// [css.TextOrientation]); the paragraph's block stays
 			// horizontal, the lines being turned with the body.
 			is.WritingMode = body.Vertical
+			if body.Stacked {
+				is.TextOrientation = css.OrientUpright
+				is.Stacked = true
+			}
 		}
 		if k < len(boxes) && boxes[k] != nil {
 			fb := boxes[k]

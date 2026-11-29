@@ -105,6 +105,9 @@ type builder struct {
 	effectPixels effect.Page
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
+	// stackedBelow is how far the columns of the stacked body being laid
+	// out run past their baselines ([builder.stackedLine]).
+	stackedBelow float64
 	// warped is what the warped text and the extruded walls of the slide
 	// being built hold, charged to the budget until its page is handed
 	// over.

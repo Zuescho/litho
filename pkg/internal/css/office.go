@@ -370,6 +370,13 @@ type Office struct {
 	// that glyph does, never to its left. It applies to the characters of
 	// the inline box that sets it.
 	NonNegativeAdvance bool
+	// Stacked stacks the upright glyphs of the inline box that sets it as
+	// PowerPoint stacks the letters of wordArtVert text (ECMA-376 Part 1,
+	// 20.1.10.83): each glyph of a vertical line in a cell of its face's
+	// ascent and descent and a fifth of an em, where an upright glyph
+	// otherwise advances by its vertical metrics (see text.Style.Stacked).
+	// No CSS property sets it.
+	Stacked bool
 	// ZigzagWave draws a wavy underline as PowerPoint does: a filled strip
 	// as tall as a unit, the face's underline thickness on PowerPoint's
 	// grid of a hundredth of an inch, zigzagging down and up by that unit

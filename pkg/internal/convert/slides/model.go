@@ -551,6 +551,11 @@ type TextBody struct {
 	// "vert270", "eaVert"; ODF style:writing-mode tb-rl), as
 	// css.WritingMode names the modes.
 	Vertical css.WritingMode
+	// Stacked sets every character of a vertical body upright, one above
+	// the other in cells of the face's height ([stackedGap]), its lines
+	// columns from the right in [css.VerticalRL] and from the left in
+	// [css.VerticalLR] (21.1.10.83 wordArtVertRtl and wordArtVert).
+	Stacked bool
 	// RightToLeft is the body's base direction.
 	RightToLeft bool
 	// FontLineSpacing makes a line as tall as its faces' ascent plus

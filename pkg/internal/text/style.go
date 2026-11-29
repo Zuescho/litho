@@ -143,6 +143,12 @@ type Style struct {
 	// the next glyph then starts where this one does. [Fonts.Layout]
 	// ignores it.
 	NonNegativeAdvance bool
+	// Stacked sets each upright glyph of a vertical line in a cell of its
+	// face's ascent and descent plus [stackedGap] ems, its baseline the
+	// gap and the ascent below the cell's top, as PowerPoint stacks the
+	// letters of wordArtVert text. A combined run and a horizontal one
+	// ignore it, and so does [Fonts.Layout].
+	Stacked bool
 	// Orientation sets the run's characters upright or sideways in a
 	// vertical line (see [Orientation]); the zero value sets the run as
 	// horizontal text. [Fonts.Layout] ignores it.

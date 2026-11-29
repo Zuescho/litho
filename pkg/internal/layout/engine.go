@@ -567,6 +567,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		WordMetrics:        st.WordRules > 0,
 		OfficeEmoji:        st.OfficeEmoji,
 		NonNegativeAdvance: st.NonNegativeAdvance,
+		Stacked:            st.Stacked,
 		Orientation:        e.orientation(st),
 	}
 	ts.Settings = e.fontSettings(st, &ts)
