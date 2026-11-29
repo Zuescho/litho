@@ -78,3 +78,28 @@ func TestLineNumbers_Fixtures(t *testing.T) {
 		}
 	}
 }
+
+// TestLineNumbers_RightToLeft numbers a right-to-left section's lines
+// right of the text, and none of a section whose lnNumType states no
+// countBy.
+func TestLineNumbers_RightToLeft(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:t>one</w:t></w:r></w:p><w:p><w:pPr><w:sectPr><w:lnNumType w:restart="newSection"/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:bottom="1440" w:right="1440"/></w:sectPr></w:pPr></w:p>` +
+		`<w:p><w:r><w:t>two</w:t></w:r></w:p><w:sectPr><w:lnNumType w:countBy="1"/><w:bidi/><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:left="1440" w:bottom="1440" w:right="1440"/></w:sectPr>`
+	doc := convertBytes(t, docx(t, body, nil), office.Options{})
+	if len(doc.Pages) != 2 {
+		t.Fatalf("%d pages", len(doc.Pages))
+	}
+	if got := lineNumbers(doc.Pages[0], 72); len(got) != 0 {
+		t.Errorf("section without countBy numbers %q", got)
+	}
+	var right []string
+	for _, pt := range placedTexts(doc.Pages[1].Content, 0) {
+		if pt.text.Parent == nil && pt.text.Origin.X >= 540+lineNumberGap-0.01 {
+			right = append(right, glyphText(pt.text))
+		}
+	}
+	if strings.Join(right, ",") != "1" {
+		t.Errorf("numbers right of the text %q, want 1", right)
+	}
+}

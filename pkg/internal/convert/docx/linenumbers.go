@@ -44,36 +44,43 @@ type lineNumbering struct {
 	countBy, start int
 	distance       float64
 	restart        string
+	// right sets the numbers right of the text: the section reads right
+	// to left (17.6.1 bidi).
+	right bool
 }
 
 // parseLineNumbering returns the line numbering a section's properties
-// sp ask for, nil for none; columned reports a section of several
-// columns, whose numbers stand closer to the text. Word stores the
-// number the count starts at less one: a start of 0, the default, numbers
-// the first line 1.
+// sp ask for, nil for none, as for an lnNumType that states no countBy;
+// columned reports a section of several columns, whose numbers stand
+// closer to the text. Word stores the number the count starts at less
+// one: a start of 0, the default, numbers the first line 1. A section
+// that reads right to left (17.6.1 bidi) has its numbers right of the
+// text.
 //
 // # Corpus evidence
 //
 //   - litho/docx sections-line-numbering: a continuous section of start
 //     99 continues the count of the section before it, as restart
 //     continuous asks, whatever its start.
+//   - probe, docx: Word numbers the first line of a section of start 4
+//     5, numbers no line of an lnNumType without countBy, stands the
+//     numbers of three columns 8.9 points off the text like those of
+//     two, and those of a bidi section 18.5 points right of the text.
 func parseLineNumbering(sp *ooxml.Element, columned bool) *lineNumbering {
 	e := sp.Child(w, "lnNumType")
 	if e == nil {
 		return nil
 	}
-	n := &lineNumbering{countBy: 1, distance: lineNumberGap, restart: "newPage"}
+	n := &lineNumbering{distance: lineNumberGap, restart: "newPage", right: sp.Child(w, "bidi") != nil && ooxml.Toggle(sp.Child(w, "bidi"))}
 	if columned {
 		n.distance = lineNumberColumnsGap
 	}
-	if v, ok := e.Attr("countBy"); ok {
-		c, ok := ooxml.Int(v)
-		if !ok || c < 1 {
-			// A count of zero numbers no line.
-			return nil
-		}
-		n.countBy = min(c, maxLineCountBy)
+	c, ok := ooxml.Int(attrOr(e, "countBy"))
+	if !ok || c < 1 {
+		// A count absent or of zero numbers no line.
+		return nil
 	}
+	n.countBy = min(c, maxLineCountBy)
 	if v, ok := ooxml.Int(attrOr(e, "start")); ok && v > 0 {
 		n.start = min(v, maxLineStart)
 	}
@@ -118,10 +125,12 @@ func (d *document) countLines(s *story, pp paraProps, ns []blockNode) {
 }
 
 // lineMark is a line number to print: its text, the line's baseline and
-// the left edge it stands off, distance points, in page coordinates.
+// the left edge of its box, in page coordinates; right sets it
+// left-aligned right of the text.
 type lineMark struct {
-	text               string
-	baseline, left, at float64
+	text         string
+	baseline, at float64
+	right        bool
 }
 
 // linesPlaced numbers the lines the layout placed (LinesPlaced): a count
@@ -146,7 +155,11 @@ func (p *pages) linesPlaced(lines []layout.NumberedLine) {
 		cur, page = cfg, l.Page
 		n++
 		if n%cfg.countBy == 0 {
-			p.lineMarks[l.Page] = append(p.lineMarks[l.Page], lineMark{text: strconv.Itoa(n), baseline: l.Baseline, left: l.Left, at: l.Left - cfg.distance})
+			m := lineMark{text: strconv.Itoa(n), baseline: l.Baseline, at: l.Left - cfg.distance - lineNumberBox}
+			if cfg.right {
+				m.at, m.right = l.Right+cfg.distance, true
+			}
+			p.lineMarks[l.Page] = append(p.lineMarks[l.Page], m)
 		}
 	}
 }
@@ -180,7 +193,10 @@ func (p *pages) lineNumberNodes(index int) []*layout.Node {
 	out := make([]*layout.Node, 0, len(marks))
 	for _, m := range marks {
 		ns := st
-		ns.Left = css.Pts(m.at - lineNumberBox)
+		ns.Left = css.Pts(m.at)
+		if m.right {
+			ns.TextAlign = css.AlignLeft
+		}
 		ns.Top = css.Pts(m.baseline - asc*rs.FontSize)
 		out = append(out, &layout.Node{Kind: layout.Element, Style: d.share(&ns), Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: m.text}}})
 	}
