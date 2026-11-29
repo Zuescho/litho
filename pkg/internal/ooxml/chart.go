@@ -817,6 +817,10 @@ func (p *chartReader) stroke(ln *Element, def *chart.Stroke) *chart.Stroke {
 	if w, ok := EMU(attrOr(ln, "w")); ok && w >= 0 {
 		s.Width = w
 	}
+	if c := attrOr(ln, "cmpd"); c != "" && c != "sng" {
+		// 20.1.10.15 ST_CompoundLine: two or three parallel lines.
+		p.warn(warn.ContentUnsupported, warn.Approximated, "a compound line of a chart is drawn as one line of its whole width")
+	}
 	set := false
 	for _, e := range ln.Children {
 		if e.Space != NSA {

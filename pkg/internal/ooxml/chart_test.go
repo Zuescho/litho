@@ -1043,3 +1043,17 @@ func TestChartFromElement_RoundedCorners(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_CompoundLineWarned reports a compound line
+// (20.1.10.15 ST_CompoundLine), which the chart draws as one line.
+func TestChartFromElement_CompoundLineWarned(t *testing.T) {
+	plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", `<c:spPr><a:ln w="38100" cmpd="dbl"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr>`, "1", "2") +
+		`<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	c := readChart(t, chartXML("", "", plot), false)
+	if len(c.Warnings) != 1 || !strings.Contains(c.Warnings[0].Message, "compound line") {
+		t.Errorf("warnings %+v", c.Warnings)
+	}
+	if c := readChart(t, chartXML("", "", strings.Replace(plot, `cmpd="dbl"`, `cmpd="sng"`, 1)), false); len(c.Warnings) != 0 {
+		t.Errorf("a single line warns %+v", c.Warnings)
+	}
+}
