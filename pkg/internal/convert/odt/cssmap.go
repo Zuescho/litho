@@ -229,6 +229,25 @@ func (b *builder) faceMetrics(t textState) (ascent, descent float64) {
 	return ascent, descent
 }
 
+// escapedRoom returns the room a run of Writer's automatic escapement
+// (ODF 1.3, Part 3, 20.374, "super" and "sub") leaves within the line of
+// its full-size font: below a superscript, which rises until its ascent
+// meets the full-size ascent ([builder.raise]), and above a subscript,
+// the full-size ascent and descent less the run's own, (1 - its relative
+// size) of them. Writer sizes the line of an escaped run by the full-size
+// font, so a line of such runs alone is as tall as one of the font.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/footnote-collect-at-end-of-section.fodt
+//     prints a paragraph holding two 58% superscript note citations of a
+//     12-point Liberation Serif paragraph 13.8 points tall, its rule 2.86
+//     points under it.
+func (b *builder) escapedRoom(t textState) float64 {
+	asc, desc := b.faceMetrics(t)
+	return max(float64((asc+desc)*t.size)*(1-t.rel), 0)
+}
+
 // raise returns the baseline shift of a run in Writer's automatic
 // escapement (ODF 1.3, Part 3, 20.374, "super" and "sub"): a superscript
 // rises until its ascent meets the full-size ascent, a subscript drops

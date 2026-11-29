@@ -1034,6 +1034,15 @@ func (b *builder) runNode(s string, t textState, changed bool) *layout.Node {
 		// Writer's line does not grow for it, so its inline box takes no
 		// height.
 		sv.LineHeight = css.Pts(0)
+		// Writer measures the run as tall as its full-size font, ascent
+		// above the baseline and descent below: the room the smaller
+		// glyphs leave on their far side is padding, which a Writer line
+		// counts ([builder.escapedRoom]).
+		side := css.Bottom
+		if t.auto < 0 {
+			side = css.Top
+		}
+		sv.Padding[side] = css.Pts(b.escapedRoom(t))
 	}
 	st := b.share(&sv)
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Lang: t.langTag(), ChangeBar: changed})
