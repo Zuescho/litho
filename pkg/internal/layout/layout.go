@@ -804,8 +804,12 @@ func (e *engine) pageLayer(l *css.BackgroundLayer, area, whole typeset.Rect, ble
 		if pic == nil {
 			return nil
 		}
+		// A vector picture or a gradient draws its own fragments
+		// ([Picture.Vector], [Picture.Gradient]).
 		for _, t := range e.tiles(l, pic, area, whole, -1) {
-			g.Content = append(g.Content, &typeset.Image{Rect: t, Source: pic.Source})
+			if f := e.pictureFrag(pic, t, nil); f != nil {
+				g.Content = append(g.Content, f)
+			}
 		}
 	}
 	if len(g.Content) == 0 {
