@@ -1,14 +1,14 @@
-package odp
+package office
 
 import "encoding/binary"
 
-// maxDensityScan bounds the bytes [density] reads past a picture's
+// maxDensityScan bounds the bytes [Density] reads past a picture's
 // signature looking for its resolution: 64 KiB. Anti-DoS guard, not
 // spec-mandated: a PNG's pHYs comes before its image data and a JPEG's
 // JFIF segment first, both within a few hundred bytes of the start.
 const maxDensityScan = 64 << 10
 
-// The resolutions density accepts, in pixels per inch: a stated
+// The resolutions [Density] accepts, in pixels per inch: a stated
 // resolution outside them is a writer's mistake, and the picture takes
 // the default resolution.
 const (
@@ -16,14 +16,13 @@ const (
 	maxDensity = 10_000.0
 )
 
-// density returns the resolution a PNG or JPEG picture states, in pixels
+// Density returns the resolution a PNG or JPEG picture states, in pixels
 // per inch across and down, false for none: a PNG's pHYs chunk in pixels
 // per metre (PNG 1.2, 4.2.4.2, unit specifier 1), a JPEG's JFIF APP0
 // density in dots per inch or per centimetre (JFIF 1.02, units 1 and
-// 2). Impress sizes a picture by it, which places a crop given in
-// lengths (ODF 1.3, Part 3, 20.172 fo:clip); a picture without one
-// takes 96 pixels per inch.
-func density(data []byte) (float64, float64, bool) {
+// 2). LibreOffice sizes a picture by it; a picture without one takes 96
+// pixels per inch.
+func Density(data []byte) (float64, float64, bool) {
 	if len(data) > maxDensityScan {
 		data = data[:maxDensityScan]
 	}

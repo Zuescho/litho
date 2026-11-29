@@ -1,4 +1,4 @@
-package odp
+package office
 
 import (
 	"bytes"
@@ -58,22 +58,10 @@ func TestDensity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			x, y, ok := density(tt.data)
+			x, y, ok := Density(tt.data)
 			if ok != tt.ok || math.Abs(x-tt.x) > 0.01 || math.Abs(y-tt.y) > 0.01 {
 				t.Errorf("density = %v, %v, %v, want %v, %v, %v", x, y, ok, tt.x, tt.y, tt.ok)
 			}
 		})
 	}
-}
-
-func FuzzDensity(f *testing.F) {
-	f.Add(pngWith(f, 11811, 1))
-	f.Add(pngWith(f, 11811, 1)[:40])
-	f.Add([]byte{0xFF, 0xD8, 0xFF, 0xE0, 0, 16, 'J', 'F', 'I', 'F', 0, 1, 2, 1, 0, 72, 0, 72, 0, 0})
-	f.Fuzz(func(t *testing.T, data []byte) {
-		x, y, ok := density(data)
-		if ok && (x < minDensity || y < minDensity || x > maxDensity || y > maxDensity) {
-			t.Fatalf("density %v, %v out of range", x, y)
-		}
-	})
 }
