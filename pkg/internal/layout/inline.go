@@ -97,6 +97,9 @@ type lineItem struct {
 	rtl              bool
 	// tab reports a tab, whose glyph run, when any, is its leader.
 	tab bool
+	// blank reports a glyph run of spaces alone in a block container laid
+	// out by Word's rules, which grows no line ([lineSpaces]).
+	blank bool
 	// word, for a tab leader set by Word's rules, places the leader's
 	// glyphs once the line's place on the page is known; nil otherwise.
 	word *wordLeader
@@ -1988,6 +1991,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		case runAtomic:
 			it.atomic = info.box
 		case runText:
+			it.blank = s.root.st.WordRules > 0 && lineSpaces(p.p, sp.Start, sp.End)
 			if sp.Text != nil && s.glyphs+len(sp.Text.Glyphs) <= maxGlyphsPerLine {
 				it.text = sp.Text
 				d := e.uprightShift(ascent, descent, sp.EmAscent, sp.EmDescent)

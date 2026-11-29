@@ -5,6 +5,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
+	"github.com/gotenberg/litho/pkg/internal/text"
 )
 
 // exactAscent is the share of an exact or shrunk line height above the
@@ -165,7 +166,9 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // the glyphs'; under css.Style.WordRules
 // the strut counts only on an empty line and, from mode 15, on a line of
 // pictures alone, as Word measures a line; before mode 15 such a line is
-// its pictures' height, which a proportional spacing does not scale.
+// its pictures' height, which a proportional spacing does not scale. Under
+// css.Style.WordRules a run of spaces counts for nothing, so a line of
+// spaces alone is an empty line.
 // Under css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]).
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
@@ -193,6 +196,8 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 		shift := it.baseline - l.baseline
 		up, down := it.ascent, it.descent
 		switch {
+		case it.blank:
+			continue
 		case it.text != nil && it.atomic == nil:
 			up += max(it.gap, 0)
 			if st.WordRules > 0 {
@@ -441,9 +446,37 @@ func lineContent(l *lineBox, writer bool) (runs, atomics bool) {
 			runs = true
 		case it.atomic != nil:
 			atomics = true
-		case it.text != nil && len(it.text.Glyphs) > 0:
+		case it.text != nil && len(it.text.Glyphs) > 0 && !it.blank:
 			runs = true
 		}
 	}
 	return runs, atomics
+}
+
+// lineSpaces reports whether the characters start to end of paragraph p
+// are spaces (U+0020) alone, a run Word does not measure when it sizes a
+// line: spaces set larger than the text around them leave the line as
+// tall as the text, and a line of such spaces alone is as tall as its
+// paragraph mark.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints Calibri 11 lines holding three 24-point
+//     spaces between words or at their end 13.5 points apart, as plain
+//     lines, a paragraph of three 24-point spaces alone 13.3 points tall,
+//     and a line holding a 24-point letter 25.75 points below the line
+//     before it.
+//   - openxmlsdk/docx: v2FxTestFiles/wordprocessing/mixed_features/webappdis.docx
+//     prints lines holding 12-point runs of spaces among 10-point Arial
+//     text 11.5 points apart, the Arial line.
+func lineSpaces(p *text.Paragraph, start, end int) bool {
+	if p == nil || start >= end || end > p.Len() {
+		return false
+	}
+	for i := start; i < end; i++ {
+		if p.Rune(i) != ' ' {
+			return false
+		}
+	}
+	return true
 }

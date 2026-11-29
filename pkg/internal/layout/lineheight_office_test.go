@@ -175,6 +175,7 @@ func TestWordRules_LineHeight(t *testing.T) {
 	}
 	small := inlineSty(func(s *css.Style) { s.FontSize = px(10) })
 	boxed := inlineSty(func(s *css.Style) { s.FontSize = px(10) }, border(2, css.Solid, black), padding(3))
+	spaces := inlineSty(func(s *css.Style) { s.FontSize = px(40); s.WhiteSpace = css.PreWrap })
 	img := func() *Node {
 		return &Node{Kind: Replaced, Style: inlineSty(), Picture: pic(color.NRGBA{R: 255, A: 255}, 10, 10)}
 	}
@@ -196,6 +197,12 @@ func TestWordRules_LineHeight(t *testing.T) {
 		// descent; before, the picture alone.
 		{"picture", []func(*css.Style){multiple(1.5)}, []*Node{el(small, txt(small, "a")), nil, img(), nil, el(small, txt(small, "b"))}, [2]float64{8, 53}},
 		{"picture before 15", []func(*css.Style){multiple(1.5), func(s *css.Style) { s.WordRules = 14 }}, []*Node{el(small, txt(small, "a")), nil, img(), nil, el(small, txt(small, "b"))}, [2]float64{8, 33}},
+		// A run of 40px spaces grows neither the line it sits in nor, alone
+		// on its line, more than the mark's empty line.
+		{"spaces", nil, []*Node{el(small, txt(small, "ab")), el(spaces, txt(spaces, " ")), el(small, txt(small, "cd")), nil, el(small, txt(small, "ef"))}, [2]float64{8, 18}},
+		// The line of spaces is the 20px mark's: its baseline 16 down, the
+		// next line's 20 + 8.
+		{"spaces alone", nil, []*Node{el(spaces, txt(spaces, " ")), nil, el(small, txt(small, "ef"))}, [2]float64{16, 28}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
