@@ -406,7 +406,7 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 	for a := s.parent; a != nil && depth < maxDiagramDepth; a, depth = a.parent, depth+1 {
 		ac, ar := z.e.own(a.atom, a.pt)
 		for _, c := range ac {
-			if _, ok := a.user[c.RefType]; (c.Type == "w" || c.Type == "h") && strings.HasPrefix(c.RefType, "user") && (!ok || c.RefForName != "") {
+			if _, ok := a.user[c.RefType]; (c.Type == "w" || c.Type == "h") && strings.HasPrefix(c.RefType, "user") && (!ok && !setsOwnUser(ac, c.RefType) || c.RefForName != "") {
 				t.unresolved = true
 			}
 		}
@@ -483,6 +483,18 @@ func marginLength(c DiagramConstraint, holder *DiagramShape) (int64, bool) {
 		return 0, false
 	}
 	return trunc(float64(float64(v)*c.Factor) * 25.4 / 72), true
+}
+
+// setsOwnUser reports whether a composite's constraints set the
+// user-defined variable typ for the composite itself, from its own width
+// or height, which the layout resolves (see [compositeRun.lay]).
+func setsOwnUser(cons []DiagramConstraint, typ string) bool {
+	for _, c := range cons {
+		if c.Type == typ && c.ForName == "" && c.RefForName == "" && (c.For == "" || c.For == "self" || c.For == "none") && (c.RefType == "w" || c.RefType == "h") {
+			return true
+		}
+	}
+	return false
 }
 
 // sideRef is a margin set as a factor of another side's margin.

@@ -413,3 +413,19 @@ func TestDiagramTextSizeHoldsInBoxesItSizes(t *testing.T) {
 		t.Errorf("size %v in a box %d tall, want 20 in 360000", n.FontSize, n.H)
 	}
 }
+
+// TestDiagramTextSizeBesideAnOwnUserVariable states the size of text in
+// a composite whose kids refer to a user-defined variable the composite
+// sets for itself (21.4.7.21 userA refType w): the layout resolves it, so
+// the text takes the size its constraints give, as bnc862510_5's target3
+// bars, saved at 44 and 40 points, not the text algorithm's 18.
+func TestDiagramTextSizeBesideAnOwnUserVariable(t *testing.T) {
+	layout := strings.Replace(targetRow, `</dgm:constrLst>`, `<dgm:constr type="primFontSz" for="ch" op="equ" val="20"/></dgm:constrLst>`, 1)
+	layout = strings.Replace(layout, `<dgm:layoutNode name="bar"><dgm:shape type="rect"/>`, `<dgm:layoutNode name="bar"><dgm:alg type="tx"/><dgm:shape type="rect"/>`, 1)
+	d := ParseDiagram(mustParse(t, withPresNames(diagramData("abc"), 1, "circle", "space", "bar")), mustParse(t, diagramLayout(layout)), nil, nil)
+	for _, k := range d.LayOut(3*914400, 914400, charFit).Kids {
+		if k.Name == "bar" && k.FontSize != 20 {
+			t.Errorf("bar text at %v points, want 20", k.FontSize)
+		}
+	}
+}
