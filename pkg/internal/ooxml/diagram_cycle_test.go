@@ -84,6 +84,7 @@ func TestDiagramCycle(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := ParseDiagram(mustParse(t, diagramData(c.texts...)), mustParse(t, diagramLayout(c.layout)), nil, nil)
+			d.keepPlace = true
 			got := boxes(d.LayOut(c.w, c.h, nil))
 			if strings.Join(got, "; ") != strings.Join(c.want, "; ") {
 				t.Errorf("boxes\n got %q\nwant %q", got, c.want)

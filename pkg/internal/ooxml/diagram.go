@@ -72,6 +72,10 @@ type Diagram struct {
 	byID      map[string]*DiagramPoint
 	presNames map[string][]*DiagramPoint
 	presOf    map[string][]presItem
+	// keepPlace leaves the shapes where the algorithms put them, without
+	// the drawing centred in the frame ([centreDrawing]): the tests of one
+	// algorithm read its own placement.
+	keepPlace bool
 }
 
 // DiagramPoint is a point of the data model (21.4.3.4 pt): a node, a

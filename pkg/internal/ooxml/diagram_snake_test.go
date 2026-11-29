@@ -92,6 +92,7 @@ func TestDiagramSnake(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := ParseDiagram(mustParse(t, diagramData(c.texts...)), mustParse(t, diagramLayout(blockList(c.params))), nil, nil)
+			d.keepPlace = true
 			got := boxes(d.LayOut(c.w, c.h, nil))
 			if strings.Join(got, "; ") != strings.Join(c.want, "; ") {
 				t.Errorf("boxes\n got %q\nwant %q", got, c.want)
@@ -113,6 +114,7 @@ func TestDiagramSnakeSpacing(t *testing.T) {
 		`<dgm:constrLst><dgm:constr type="w" val="1"/><dgm:constr type="h" refType="w" fact="1.06"/></dgm:constrLst></dgm:layoutNode>` +
 		`<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="sibTrans"><dgm:alg type="sp"/><dgm:shape type="rect" hideGeom="1"/></dgm:layoutNode></dgm:forEach></dgm:forEach>`
 	d := ParseDiagram(mustParse(t, diagramData("a", "b", "c", "d", "e", "f")), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
 	// Three a row, two rows: 2.28 node widths tall fill 2280, so a node is
 	// 1000 by 1060, 80 apart across and 160 down; the 3160-wide block sits
 	// 420 from the left.

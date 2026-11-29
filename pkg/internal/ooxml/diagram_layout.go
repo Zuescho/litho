@@ -78,6 +78,9 @@ type DiagramShape struct {
 	// the composite, nil for none.
 	adjust []DiagramAdjust
 	level  *pyraLevel
+	// link marks a connector's shape (21.4.2.23 shape type conn), drawn
+	// between the nodes it joins.
+	link bool
 }
 
 // DiagramParagraph is one paragraph of a layout shape's text: a source
@@ -322,12 +325,66 @@ func (d *Diagram) layOutOnce(w, h int64, fit DiagramTextFit, caps map[string]flo
 		sortByZOrder(root, 0)
 		removeEmptyGroups(root, 0)
 		shareLines(root, 0)
+		if !d.keepPlace {
+			centreDrawing(root)
+		}
 	}
 	if fillOrLine(d.Background) || fillOrLine(d.Whole) {
 		bg := &DiagramShape{Name: "background", W: w, H: h, tmpl: &shapeTemplate{preset: "rect"}, FillSpPr: d.Background, LineSpPr: d.Whole}
 		root.Kids = append([]*DiagramShape{bg}, root.Kids...)
 	}
 	return root, found, e.fontUsed, e
+}
+
+// centreDrawing moves the laid out shapes so that the box around those
+// that draw, connectors aside, sits in the middle of the frame, on each axis where it
+// fits: Office centres the drawing whatever side its algorithms align it
+// to.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O12_templates/HorizLabHierChart_TP10220218's lanes
+//     and tree both start from the left of their boxes (lin horzAlign l,
+//     hierChild chAlign l); Office prints the lanes 38.9 points from either
+//     side of the 648-point frame, the tree the lanes' 14.3 points in.
+//   - libreoffice/pptx: sd/smartart-picture-strip's three strips stand
+//     the same 20.4 and 22.6 points from the frame's top and bottom when
+//     the overhang of their text boxes below each strip is counted.
+func centreDrawing(root *DiagramShape) {
+	x0, y0 := int64(math.MaxInt64), int64(math.MaxInt64)
+	x1, y1 := int64(math.MinInt64), int64(math.MinInt64)
+	var walk func(s *DiagramShape, ox, oy int64, depth int)
+	walk = func(s *DiagramShape, ox, oy int64, depth int) {
+		if depth >= maxDiagramDepth {
+			return
+		}
+		for _, k := range s.Kids {
+			x, y := ox+k.X, oy+k.Y
+			// A connector runs between the nodes it joins, and a shape of
+			// no geometry and no text draws nothing: the nodes bound the
+			// drawing.
+			if !k.Group && !k.link && (k.Preset() != "" || len(k.Paragraphs) > 0) && (k.W > 0 || k.H > 0) {
+				x0, y0 = min(x0, x), min(y0, y)
+				x1, y1 = max(x1, x+k.W), max(y1, y+k.H)
+			}
+			walk(k, x, y, depth+1)
+		}
+	}
+	walk(root, 0, 0, 0)
+	if x0 > x1 || y0 > y1 {
+		return
+	}
+	var dx, dy int64
+	if x0 >= 0 && x1 <= root.W {
+		dx = (root.W-(x1-x0))/2 - x0
+	}
+	if y0 >= 0 && y1 <= root.H {
+		dy = (root.H-(y1-y0))/2 - y0
+	}
+	for _, k := range root.Kids {
+		k.X += dx
+		k.Y += dy
+	}
 }
 
 // fillOrLine reports an element holding a DrawingML fill or line.
@@ -581,7 +638,7 @@ func (e *engine) copyShape(a *DiagramAtom) *DiagramShape {
 		e.tmpls[a] = t
 	}
 	e.shapes++
-	return &DiagramShape{tmpl: t, Group: a.Group, sub: a.ShapeType, DiagramRot: a.Rot, zoff: a.ZOrderOff}
+	return &DiagramShape{tmpl: t, Group: a.Group, sub: a.ShapeType, link: a.ShapeType == "conn", DiagramRot: a.Rot, zoff: a.ZOrderOff}
 }
 
 // setupShape fills a shape from the presentation point it lays out, as

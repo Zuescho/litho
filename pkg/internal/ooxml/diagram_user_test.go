@@ -48,6 +48,7 @@ func TestDiagramLinearTakesACompositesExtent(t *testing.T) {
 		`<dgm:constrLst><dgm:constr type="l" for="ch" forName="lvl"/><dgm:constr type="w" for="ch" forName="lvl" val="1"/></dgm:constrLst>` +
 		`<dgm:layoutNode name="lvl"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/></dgm:layoutNode></dgm:layoutNode></dgm:forEach>`
 	d := ParseDiagram(mustParse(t, pyramidData("a", "b")), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
 	var got []int64
 	var walk func(s *DiagramShape, x int64)
 	walk = func(s *DiagramShape, x int64) {
@@ -62,5 +63,25 @@ func TestDiagramLinearTakesACompositesExtent(t *testing.T) {
 	walk(d.LayOut(1000000, 100000, nil), 0)
 	if len(got) != 4 || got[0] != 0 || got[1] != 36000 || got[2] != 36000 || got[3] != 36000 {
 		t.Errorf("levels at x, width %v, want 0 36000 36000 36000: the composites side by side at their kids' width", got)
+	}
+}
+
+// TestDiagramCentresTheDrawing states that the box around the laid out
+// shapes is centred in the frame on each axis where it fits, whatever side
+// the algorithms put it on.
+func TestDiagramCentresTheDrawing(t *testing.T) {
+	layout := `<dgm:alg type="lin"><dgm:param type="horzAlign" val="l"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="node" refType="w" fact="0.1"/><dgm:constr type="h" for="ch" forName="node" refType="h" fact="0.5"/></dgm:constrLst>` + nodeList("rect", "")
+	for _, keep := range []bool{true, false} {
+		d := ParseDiagram(mustParse(t, diagramData("a", "b")), mustParse(t, diagramLayout(layout)), nil, nil)
+		d.keepPlace = keep
+		got := boxes(d.LayOut(1000, 400, nil))
+		want := []string{"background rect 0,0 1000x400", "node rect 400,100 100x200", "node rect 500,100 100x200"}
+		if keep {
+			want = []string{"background rect 0,0 1000x400", "node rect 0,100 100x200", "node rect 100,100 100x200"}
+		}
+		if len(got) != len(want) || got[1] != want[1] || got[2] != want[2] {
+			t.Errorf("keepPlace %v: boxes %q, want %q", keep, got, want)
+		}
 	}
 }

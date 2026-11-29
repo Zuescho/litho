@@ -135,6 +135,7 @@ func TestDiagramLayOut(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			d := ParseDiagram(mustParse(t, diagramData(c.texts...)), mustParse(t, diagramLayout(c.layout)), nil, nil)
+			d.keepPlace = true
 			got := boxes(d.LayOut(c.w, c.h, nil))
 			if strings.Join(got, "; ") != strings.Join(c.want, "; ") {
 				t.Errorf("boxes\n got %q\nwant %q", got, c.want)
@@ -399,6 +400,7 @@ func TestDiagramLinearAlignment(t *testing.T) {
 	} {
 		layout := `<dgm:alg type="lin">` + c.params + `</dgm:alg><dgm:shape/>` + cons + nodeList("rect", "")
 		d := ParseDiagram(mustParse(t, diagramData("a", "b")), mustParse(t, diagramLayout(layout)), nil, nil)
+		d.keepPlace = true
 		got := boxes(d.LayOut(400, 400, nil))[1:]
 		if strings.Join(got, "; ") != strings.Join(c.want, "; ") {
 			t.Errorf("%s: boxes %q, want %q", c.params, got, c.want)
@@ -514,6 +516,7 @@ func TestDiagramCompositeOffsets(t *testing.T) {
 		`<dgm:constr type="rOff" for="ch" forName="pict" refType="w" fact="-0.1"/><dgm:constr type="lOff" for="ch" forName="pict" refType="w" fact="0.05"/></dgm:constrLst>` +
 		`<dgm:layoutNode name="pict"><dgm:shape type="rect"/></dgm:layoutNode>`
 	d := ParseDiagram(mustParse(t, withPresNames(diagramData("a"), 1, "pict")), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
 	if got, want := boxes(d.LayOut(1000, 1000, nil))[1], "pict rect 50,0 350x1000"; got != want {
 		t.Errorf("box %q, want %q", got, want)
 	}
@@ -657,7 +660,9 @@ func TestDiagramLinearShareOfAShrinkingRow(t *testing.T) {
 		`<dgm:ruleLst><dgm:rule type="w" for="ch" forName="node" val="0"/></dgm:ruleLst>` + sp("padding1") +
 		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect"/></dgm:layoutNode>` +
 		`<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1">` + sp("space") + `</dgm:forEach></dgm:forEach>` + sp("padding2") + `</dgm:layoutNode>`)
-	root := ParseDiagram(mustParse(t, data), mustParse(t, layout), nil, nil).LayOut(10000, 5000, nil)
+	d := ParseDiagram(mustParse(t, data), mustParse(t, layout), nil, nil)
+	d.keepPlace = true
+	root := d.LayOut(10000, 5000, nil)
 	if root == nil {
 		t.Fatal("no layout")
 	}
@@ -717,6 +722,7 @@ func TestDiagramCompositeCustomSize(t *testing.T) {
 	data := withPresNames(diagramData("a"), 1, "pict", "text")
 	data = strings.Replace(data, `presName="pict"/>`, `presName="pict" custScaleX="50000" custScaleY="200000"/>`, 1)
 	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
 	got := boxes(d.LayOut(1000, 1000, nil))[1:]
 	if want := []string{"pict rect 100,300 200x400", "text rect 400,0 600x1000"}; strings.Join(got, "; ") != strings.Join(want, "; ") {
 		t.Errorf("boxes %q, want %q", got, want)
