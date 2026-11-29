@@ -434,7 +434,7 @@ func (pr *pivotRun) caption(f int, v Value) string {
 	case Text, Error:
 		s = v.Text
 	case Number, Bool:
-		s = pr.b.format(pr.src.formats[f]).Apply(numValue(v)).Text
+		s = pr.b.format(pr.src.formats[f], false).Apply(numValue(v)).Text
 	case Empty:
 	}
 	if s == "" {

@@ -92,8 +92,13 @@ type display struct {
 // refuses, with a warning once per code; under Excel's rules, its Excel
 // variant ([numfmt.Format.Excel]); formatting under the conversion's
 // locale, a section that names its own keeping it.
-func (b *builder) format(code string) *numfmt.Format {
-	if f, ok := b.formats[code]; ok {
+func (b *builder) format(code string, wraps bool) *numfmt.Format {
+	key := code
+	if wraps && b.doc.ExcelRules {
+		// A cell that wraps takes the variant whose ending blanks hang.
+		key = "\x00" + code
+	}
+	if f, ok := b.formats[key]; ok {
 		return f
 	}
 	f, err := numfmt.Parse(code)
@@ -106,10 +111,13 @@ func (b *builder) format(code string) *numfmt.Format {
 		if b.doc.Date1904 {
 			f = f.SignedDates()
 		}
+		if wraps {
+			f = f.HangingBlanks()
+		}
 	}
 	f = f.WithLocale(b.opts.Locale)
 	if len(b.formats) < maxFormats {
-		b.formats[code] = f
+		b.formats[key] = f
 	}
 	return f
 }
@@ -225,7 +233,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		}
 		d.text = sb.String()
 	} else {
-		f := b.format(st.Format)
+		f := b.format(st.Format, st.Align.Wrap)
 		v := numValue(c.Value)
 		if c.Value.Kind == Text && c.Value.Text == "" && len(c.Runs) > 0 {
 			v.Text = ""
@@ -243,7 +251,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 			d.res = f.Apply(v)
 		}
 		d.text = d.res.Text
-		if b.doc.ExcelRules {
+		if b.doc.ExcelRules && !st.Align.Wrap {
 			d.blanks = d.res.Blanks
 		}
 		if !d.res.Numeric && d.value && c.Value.Kind == Number {

@@ -578,6 +578,9 @@ func TestApply_ExcelBlanks(t *testing.T) {
 	if r := f.Fit(Value{Kind: Number, Number: 12}, 4, width); r.Hash {
 		t.Error("12 with a blank of one space in 4 by Calc: a cell of #, want it shown")
 	}
+	if r := f.Excel().HangingBlanks().Fit(Value{Kind: Number, Number: 12}, 2, width); r.Hash {
+		t.Error("12 with a hanging blank in 2: a cell of #, want it shown")
+	}
 }
 
 // TestFormat_SignedDates locks a negative date or time of a book of the

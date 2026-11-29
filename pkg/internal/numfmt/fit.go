@@ -34,7 +34,10 @@ func (f *Format) Fit(v Value, width float64, measure func(string) float64) Resul
 	// fits by its width included ([Format.excelGeneral]), and measures a
 	// "_x" blank at the width of x ([Result.Measured]).
 	shown := r.Text
-	if f.excel {
+	switch {
+	case f.excel && f.hanging:
+		shown = strings.TrimRight(r.Text, " ")
+	case f.excel:
 		shown = r.Measured()
 	}
 	if (!general || !f.excel) && measure(shown) <= width {

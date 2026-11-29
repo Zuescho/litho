@@ -592,7 +592,8 @@ func TestConvert_ExcelHashes(t *testing.T) {
 // TestConvert_ExcelBlanks locks the "_x" blanks of a number format under
 // Excel's rules: a positive value of #,##0.00_);(#,##0.00) ends as far
 // left of the negative one's end as ")" is wide, and its text holds no
-// character for the blank.
+// character for the blank; in a cell that wraps the blank hangs and
+// takes no room.
 func TestConvert_ExcelBlanks(t *testing.T) {
 	acct := &Style{Format: "#,##0.00_);(#,##0.00)"}
 	sh := &Sheet{Name: "S", DefaultColumnWidth: 80, Rows: []Row{
@@ -609,6 +610,18 @@ func TestConvert_ExcelBlanks(t *testing.T) {
 	gap := (neg.x + m.width(f, "(1,234.50)")) - (pos.x + m.width(f, "1,234.50"))
 	if want := m.width(f, ")"); !near(gap, want, 0.02) {
 		t.Errorf("the positive value ends %.2f left of the negative one, want the width of ) %.2f", gap, want)
+	}
+	wrap := &Style{Format: acct.Format, Align: Alignment{Wrap: true}}
+	sh = &Sheet{Name: "S", DefaultColumnWidth: 80, Rows: []Row{
+		{Index: 0, Cells: []Cell{numCell(0, 1234.5, wrap)}},
+		{Index: 1, Cells: []Cell{numCell(0, -1234.5, wrap)}},
+	}}
+	pg = convert(t, excelDoc(sh), office.Options{})
+	// The run keeps the blank's space, which hangs.
+	pos, neg = find(t, pg.Pages[0], "1,234.50 "), find(t, pg.Pages[0], "(1,234.50)")
+	// The hanging space leaves the box's slack, no blank.
+	if gap := (neg.x + m.width(f, "(1,234.50)")) - (pos.x + m.width(f, "1,234.50")); gap > slack+0.02 {
+		t.Errorf("in a cell that wraps the positive value ends %.2f left of the negative one, want at most %.2f", gap, slack)
 	}
 }
 

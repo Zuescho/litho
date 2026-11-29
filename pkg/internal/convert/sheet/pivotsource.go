@@ -251,5 +251,5 @@ func (b *builder) cellText(cell *Cell, st *Style) string {
 		}
 		return cell.Value.Text
 	}
-	return b.format(st.Format).Apply(numValue(cell.Value)).Text
+	return b.format(st.Format, false).Apply(numValue(cell.Value)).Text
 }

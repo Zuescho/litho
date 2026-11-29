@@ -109,6 +109,9 @@ type Format struct {
 	// excel reports a format that shows values as Excel does
 	// ([Format.Excel]).
 	excel bool
+	// hanging measures a value without its ending spaces and blanks
+	// ([Format.HangingBlanks]).
+	hanging bool
 	// boolean reports a code that writes TRUE and FALSE in quotes, which
 	// stands for the boolean format (svl zforscan.cxx,
 	// sBooleanEquivalent1 and sBooleanEquivalent2): [Format.WithLocale]
@@ -179,6 +182,26 @@ func (f *Format) Excel() *Format {
 		c.excel = true
 		g.sections[i] = &c
 	}
+	return &g
+}
+
+// HangingBlanks returns f, a format of [Format.Excel], measuring a value
+// as Excel does in a cell that wraps its text: the spaces and "_x" blanks
+// that end it hang past the cell and take no room ([Format.Fit]), the
+// blanks before it count as Calc's spaces. f is left unchanged.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf147955.xlsx ends its values of
+//     #,##0.00\ _€ in cells that wrap 1.52 points from the cell's
+//     right edge, its inset, leaving no room for the space and the blank
+//     of the euro sign.
+func (f *Format) HangingBlanks() *Format {
+	if f == nil || !f.excel || f.hanging {
+		return f
+	}
+	g := *f
+	g.hanging = true
 	return &g
 }
 
