@@ -180,6 +180,9 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if s.Layout != nil {
 		return nil, fmt.Errorf("%w: a source with a layout is written, not decoded", ErrInvalidImage)
 	}
+	if s.page != nil {
+		return nil, fmt.Errorf("%w: an embedded PDF page is written, not decoded", ErrInvalidImage)
+	}
 	model := color.NRGBAModel
 	switch {
 	case s.IsJPEG():
@@ -208,6 +211,9 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("decoding image: %w", err)
+	}
+	if s.page != nil {
+		return nil, fmt.Errorf("%w: an embedded PDF page is written, not decoded", ErrInvalidImage)
 	}
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return nil, err
@@ -312,12 +318,18 @@ func inflateInto(z io.Reader, dst []byte) error {
 
 // image returns the XObject of src, writing it on first use: a source
 // placed several times, on one page or many, is written once.
-func (w *docWriter) image(src *ImageSource) (ast.PdfIndirectRef, error) {
+func (w *docWriter) image(ctx context.Context, src *ImageSource) (ast.PdfIndirectRef, error) {
 	if ref, ok := w.images[src]; ok {
 		return ref, nil
 	}
 	var stream ast.PdfStream
 	switch {
+	case src.page != nil:
+		s, err := w.pageXObject(ctx, src)
+		if err != nil {
+			return ast.PdfIndirectRef{}, err
+		}
+		stream = s
 	case src.Layout != nil:
 		s, err := w.layoutXObject(src)
 		if err != nil {

@@ -354,7 +354,7 @@ func (w *docWriter) bitmapProc(ctx context.Context, c *colorFace, key bitmapKey,
 	if src == nil {
 		return nil
 	}
-	ref, err := w.image(src)
+	ref, err := w.image(ctx, src)
 	if err != nil {
 		return err
 	}

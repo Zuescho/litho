@@ -285,6 +285,9 @@ type ImageSource struct {
 	// stored is where a [PictureStore] keeps the bytes, nil when the
 	// fields above hold them.
 	stored *storedPicture
+	// page is the embedded PDF page a source of [PDFPageImage] draws, nil
+	// for a picture.
+	page *pdfPage
 }
 
 // Image places a picture on the page, scaled to fill Rect.

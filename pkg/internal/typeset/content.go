@@ -171,9 +171,9 @@ func (p *pageWriter) fragments(ctx context.Context, content []Fragment, opacity 
 		case *Image:
 			if k := p.fitScale(p.extent(f)); k != 1 {
 				c := scaledImage(f, p.off, k)
-				err = p.fitted(k, f.Parent, f.Order, func() error { return p.image(c, opacity) })
+				err = p.fitted(k, f.Parent, f.Order, func() error { return p.image(ctx, c, opacity) })
 			} else {
-				err = p.image(f, opacity)
+				err = p.image(ctx, f, opacity)
 			}
 		case *Path:
 			if k := p.fitScale(p.extent(f)); k != 1 {
@@ -583,14 +583,14 @@ func (p *pageWriter) fontName(ref ast.PdfIndirectRef) string {
 // image's first row maps to the top of the unit square, so under the
 // page's flip the matrix [w 0 0 -h x y+h] stands it upright with its top
 // edge at y.
-func (p *pageWriter) image(img *Image, opacity float64) error {
+func (p *pageWriter) image(ctx context.Context, img *Image, opacity float64) error {
 	r := img.Rect
 	if round(r.Width) == 0 || round(r.Height) == 0 {
 		// A degenerate rectangle paints nothing, and its singular matrix
 		// trips some viewers.
 		return nil
 	}
-	ref, err := p.w.image(img.Source)
+	ref, err := p.w.image(ctx, img.Source)
 	if err != nil {
 		return err
 	}

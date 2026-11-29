@@ -262,11 +262,17 @@ func (v *validator) image(img *Image) error {
 }
 
 // checkSource checks that src holds one picture, a JPEG whose header
-// matches its size or compressed samples, with pixels and within
-// [maxImagePixels].
+// matches its size or compressed samples, or an embedded PDF page, with
+// pixels and within [maxImagePixels].
 func checkSource(src *ImageSource) error {
 	if err := checkPixels(src.Width, src.Height); err != nil {
 		return err
+	}
+	if src.page != nil {
+		if src.Layout != nil || src.IsJPEG() || src.hasSamples() || src.Gray {
+			return fmt.Errorf("%w: source holds both a PDF page and a picture", ErrInvalidImage)
+		}
+		return nil
 	}
 	if src.Layout != nil {
 		if src.Gray {
