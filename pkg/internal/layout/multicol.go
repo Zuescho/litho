@@ -754,6 +754,18 @@ func (e *engine) layoutColumnSet(b *box, s *colSet, cb cblock, y, limit float64,
 			flow += inFlow[i]
 		}
 		lo := min(flow, total) / float64(ctx.n)
+		if b.mc.ws != nil {
+			// Columns of unequal widths: the content measured down the
+			// narrowest takes less height across them all, about its share
+			// of their widths, which the climb starts from.
+			across := 0.0
+			for _, w := range b.mc.ws {
+				across += w
+			}
+			if across > eps {
+				lo = float64(min(flow, total)*slices.Min(b.mc.ws)) / across
+			}
+		}
 		if t := tallestAvoid(s.kids, 0, false); t > lo {
 			// A box that avoids breaks inside it fits a column when the
 			// columns may be that tall: the content balances over columns

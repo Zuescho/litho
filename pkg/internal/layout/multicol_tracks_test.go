@@ -103,3 +103,32 @@ func TestColumnTracks(t *testing.T) {
 		})
 	}
 }
+
+// TestMulticol_TracksBalance balances columns of different widths to the
+// least height that holds the content: twelve words, one a line in the
+// narrow column and four in the wide one, take three lines.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word balances a paragraph in columns of 2 and 4.25
+//     inches before a continuous break 9 and 8 lines deep, the least
+//     height that holds it.
+func TestMulticol_TracksBalance(t *testing.T) {
+	t.Parallel()
+	cols := func(s *css.Style) {
+		s.Columns.Tracks = []css.ColumnTrack{{Width: 1}, {Width: 3}}
+		s.Columns.Fill = css.FillBalance
+	}
+	root := doc(el(sty(cols), txt(sty(), "a a a a a a a a a a a a")))
+	res := run(t, root, page(100, 200))
+	lines := texts(res, 1)
+	if len(lines) != 6 {
+		t.Fatalf("%d lines, want 3 in each column: %s", len(lines), linePlaces(res, 1))
+	}
+	for _, l := range lines {
+		if l.y/css.Pt > 30 {
+			t.Errorf("a line at %g, below the third: %s", l.y/css.Pt, linePlaces(res, 1))
+			break
+		}
+	}
+}
