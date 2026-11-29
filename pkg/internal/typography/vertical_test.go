@@ -2,6 +2,7 @@ package typography
 
 import (
 	"context"
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -122,6 +123,36 @@ func TestReconstructText_VerticalSingleColumn(t *testing.T) {
 	want := "日本語"
 	if got != want {
 		t.Errorf("vertical single column: got %q, want %q", got, want)
+	}
+}
+
+// TestReconstructText_ColumnPieces reads the Latin and the digits a
+// vertical line of East Asian text sets sideways (CSS Writing Modes 4,
+// 5.1) or combined across the column (9.1) on the column's line, and keeps
+// a sideways line beside the column, and the next column, apart.
+//
+// # Corpus evidence
+//
+//   - litho/odt ja-vertical: Writer's tb-rl columns set "1948", "UDHR" and
+//     "30" sideways, their baselines 4.35 points left of the column's axis
+//     at 12 points; litho/html ja-vertical sets "1948" combined, its
+//     baseline in the em below "（", and "UDHR" sideways.
+func TestReconstructText_ColumnPieces(t *testing.T) {
+	t.Parallel()
+	const down = -math.Pi / 2
+	elements := []models.TextElement{
+		{Text: "（", X: 502.17, Y: 785.2, Width: 12, FontSize: 12, Vertical: true},
+		{Text: "1948", X: 497.82, Y: 773.2, Width: 26.69, FontSize: 12, Angle: down},
+		{Text: "年", X: 502.17, Y: 746.5, Width: 12, FontSize: 12, Vertical: true},
+		{Text: "1", X: 496.9, Y: 725.4, Width: 4, FontSize: 12},
+		{Text: "2", X: 500.9, Y: 725.4, Width: 4, FontSize: 12},
+		{Text: "月", X: 502.17, Y: 722.5, Width: 12, FontSize: 12, Vertical: true},
+		{Text: "UDHR", X: 470, Y: 785.2, Width: 30, FontSize: 12, Angle: down},
+		{Text: "日", X: 440, Y: 785.2, Width: 12, FontSize: 12, Vertical: true},
+	}
+	got := ReconstructText(context.Background(), elements, nil)
+	if want := "（1948年12月\nUDHR\n日"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 

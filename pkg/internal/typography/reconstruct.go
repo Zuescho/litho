@@ -134,6 +134,10 @@ func reconstructText(ctx context.Context, elements []models.TextElement, fonts [
 			// A glyph set where the glyph before it ends, along a path
 			// both turn to, continues its line whatever its rotation.
 			runs.restart(i, el)
+		case inColumn(prev, el):
+			// A sideways or a combined piece of a column continues the
+			// column's line.
+			runs.restart(i, el)
 		case quarterTurnLine(runs.last, el) && quarterTurnLine(prev, el):
 			// A line turned a quarter round keeps the runs of an upright
 			// one, across the page X axis ([acrossLine]), so a subscript
@@ -2098,6 +2102,51 @@ func isOrthogonalRotation(angle float64) bool {
 	const threshold = math.Pi / 180 // 1 degree
 	a := math.Abs(angle)
 	return math.Abs(a-math.Pi/2) < threshold || math.Abs(a-3*math.Pi/2) < threshold
+}
+
+// inColumn reports whether a and b, glyphs read one after the other, are
+// a glyph of a vertical font (ISO 32000-1, 9.7.4.3) and a glyph of a
+// horizontal one that sit in one column, read down the page. A vertical
+// line of East Asian text sets its Latin letters and digits sideways,
+// turned a quarter turn clockwise (CSS Writing Modes 4, 5.1,
+// text-orientation: mixed), or a few of them upright side by side across
+// the column (9.1, text-combine-upright), and a reader reads them on the
+// column's line. The horizontal glyph sits in the column when it crosses
+// the column's axis, the vertical glyph's X: a turned glyph's em runs from
+// its baseline toward +X, and an upright one lies within the column's em
+// across, half an em of slack aside; and it starts within an em of where
+// the glyph before it ends along the column.
+func inColumn(a, b models.TextElement) bool {
+	v, h := a, b
+	if !v.Vertical {
+		v, h = b, a
+	}
+	if !v.Vertical || h.Vertical {
+		return false
+	}
+	size := math.Abs(h.FontSize)
+	em := max(size, math.Abs(v.FontSize))
+	switch {
+	case math.Abs(h.Angle+math.Pi/2) < math.Pi/180:
+		// Turned: it advances down the column, Y falling.
+		if v.X < h.X-float64(size/4) || v.X > h.X+size {
+			return false
+		}
+		return math.Abs(b.Y-float64(a.Y-a.Width)) <= em
+	case math.Abs(h.Angle) < math.Pi/180:
+		// Combined: across the column, within its em, its baseline in the
+		// em below the glyph before it, or above the one after it.
+		half := float64(math.Abs(v.FontSize) / 2)
+		if h.X < float64(v.X-float64(half*1.5)) || float64(h.X+h.Width) > float64(v.X+float64(half*1.5)) {
+			return false
+		}
+		if a.Vertical {
+			end := float64(a.Y - a.Width)
+			return b.Y <= end && b.Y >= end-em
+		}
+		return a.Y >= b.Y && a.Y <= b.Y+em
+	}
+	return false
 }
 
 // isRotated returns true when the text angle deviates significantly from
