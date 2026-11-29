@@ -1029,6 +1029,22 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	if st.TextIndent.Kind == css.Points && st.TextIndent.Value < 0 {
 		hang = -st.TextIndent.Value
 	}
+	labelW := func() float64 { return d.textWidth(label, ms) }
+	labelKids := func(shared *css.Style, text string) []*layout.Node {
+		return []*layout.Node{{Kind: layout.Text, Style: shared, Text: text}}
+	}
+	if lv.pic != nil {
+		pw, pk := bulletPicture(lv, ms)
+		labelW = func() float64 { return pw }
+		labelKids = func(shared *css.Style, text string) []*layout.Node {
+			suffix := strings.TrimPrefix(text, label)
+			out := []*layout.Node{pk}
+			if suffix != "" {
+				out = append(out, &layout.Node{Kind: layout.Text, Style: shared, Text: suffix})
+			}
+			return out
+		}
+	}
 	if hang > 0 && lv.suffix == "tab" {
 		// The marker box spans the hanging indent: the label aligned on the
 		// number position, the text at the indent on every line.
@@ -1041,12 +1057,12 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 			// next tab stop past its end, the paragraph's own or a default
 			// one counted from the margin, as LibreOffice sets it.
 			ml := st.Margin[css.Left].Value
-			if end := ml - hang + d.textWidth(label, ms); end > ml+0.01 {
+			if end := ml - hang + labelW(); end > ml+0.01 {
 				pst.TextIndent = css.Pts(nextTabStop(st, end) - ml)
 			}
 		}
 		shared := d.share(ms)
-		n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: []*layout.Node{{Kind: layout.Text, Style: shared, Text: label}}}
+		n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: labelKids(shared, label)}
 		return
 	}
 	suffix := "\t"
@@ -1058,7 +1074,33 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	}
 	pst.ListStylePosition = css.Inside
 	shared := d.share(ms)
-	n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: []*layout.Node{{Kind: layout.Text, Style: shared, Text: label + suffix}}}
+	n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: labelKids(shared, label+suffix)}
+}
+
+// bulletPicture returns the width and the node of the picture bullet of
+// level lv in a label of style ms: its picture, as tall as the label's
+// size less 2 points and as wide as its shape's proportions give, its
+// bottom on the baseline (17.9.10 lvlPicBulletId).
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlimport/tdf106606.docx: Word prints the picture
+//     bullet of a 234.75 by 281.25 point shape 7.5 by 9 points in an
+//     11-point list and 38.5 by 46 points in a 48-point one, its bottom on
+//     the baseline, at the number position.
+func bulletPicture(lv *level, ms *css.Style) (float64, *layout.Node) {
+	h := max(ms.FontSize-2, 1)
+	pw := h * lv.picRatio
+	ps := inlineStyle(ms)
+	ps.Display = css.Inline
+	ps.Width, ps.Height = css.Pts(pw), css.Pts(h)
+	ps.VerticalAlign = css.VerticalAlign{}
+	ps.LineHeight = css.Dimension{Kind: css.Normal}
+	// The picture's own size is the bullet's: a marker lays its content
+	// out at its intrinsic size.
+	pic := *lv.pic
+	pic.Width, pic.Height = pw, h
+	return pw, &layout.Node{Kind: layout.Replaced, Style: ps, Picture: &pic}
 }
 
 // snapLines lays the lines of the paragraph style st on a document grid

@@ -267,7 +267,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 			return nil, err
 		}
 	}
-	d.numbering = d.parseNumbering(numRoot)
+	d.numbering = d.parseNumbering(pkg.RelatedPart(ctx, main, ooxml.RelNumbering), numRoot)
 	var fontRoot *ooxml.Element
 	fontPart := pkg.RelatedPart(ctx, main, ooxml.RelFontTable)
 	if fontPart != "" {

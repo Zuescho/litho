@@ -168,3 +168,31 @@ func TestRuns_SymbolActualText(t *testing.T) {
 		t.Errorf("actual texts %q and %q, want \"•α\" and none", runs[0].ActualText, runs[1].ActualText)
 	}
 }
+
+// TestNumbering_PictureBullet labels the items of a level of a picture
+// bullet (17.9.10 lvlPicBulletId, 17.9.21 numPicBullet) with its picture,
+// as tall as the label's size less 2 points, as wide as its shape's
+// proportions give (see bulletPicture).
+func TestNumbering_PictureBullet(t *testing.T) {
+	t.Parallel()
+	numbering := `<w:numbering ` + nsDecl + `><w:numPicBullet w:numPicBulletId="0"><w:pict><v:shape style="width:20pt;height:40pt"><v:imagedata r:id="rIdpic"/></v:shape></w:pict></w:numPicBullet>` +
+		`<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="` + "" + `"/><w:lvlPicBulletId w:val="0"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum>` +
+		`<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+	rels := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdpic" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/a.png"/></Relationships>`
+	body := `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>item</w:t></w:r></w:p>`
+	b := build(t, body, map[string]string{"word/numbering.xml": numbering, "word/_rels/numbering.xml.rels": rels, "word/media/a.png": pngData(t, 4, 8)})
+	items := role(b.root, "LI")
+	if len(items) != 1 || items[0].Marker == nil {
+		t.Fatalf("%d items", len(items))
+	}
+	pics := find(items[0].Marker, func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Picture != nil })
+	if len(pics) != 1 {
+		t.Fatalf("the label holds %d pictures, want the bullet", len(pics))
+	}
+	if p := pics[0].Picture; math.Abs(p.Height-(items[0].Marker.Style.FontSize-2)) > 1e-9 || math.Abs(p.Width-p.Height/2) > 1e-9 {
+		t.Errorf("bullet %v by %v in a label of %v points, want its size less 2 tall, half as wide", p.Width, p.Height, items[0].Marker.Style.FontSize)
+	}
+	if strings.Contains(textOf(items[0].Marker), "") {
+		t.Errorf("the label draws its text %q too", textOf(items[0].Marker))
+	}
+}

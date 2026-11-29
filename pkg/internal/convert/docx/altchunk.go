@@ -168,12 +168,13 @@ func (d *document) wordChunk(s *story, c *cond, name string, depth int, out *[]b
 		return
 	}
 	var numRoot *ooxml.Element
-	if part := pkg.RelatedPart(d.ctx, main, ooxml.RelNumbering); part != "" {
-		if numRoot, err = d.part(part); err != nil && d.stop(err) {
+	numPart := pkg.RelatedPart(d.ctx, main, ooxml.RelNumbering)
+	if numPart != "" {
+		if numRoot, err = d.part(numPart); err != nil && d.stop(err) {
 			return
 		}
 	}
-	d.numbering = d.parseNumbering(numRoot)
+	d.numbering = d.parseNumbering(numPart, numRoot)
 	body := root.Child(w, "body")
 	if !root.Is(w, "document") || body == nil {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an imported chunk without a document body is left out")

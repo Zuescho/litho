@@ -6,6 +6,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -27,6 +28,17 @@ type level struct {
 	ppr     *paraProps
 	rpr     *runProps
 	set     bool
+	// pic is the picture of a picture bullet (17.9.10 lvlPicBulletId),
+	// nil for none, and picRatio its width over its height.
+	pic      *layout.Picture
+	picRatio float64
+}
+
+// picBullet is a picture bullet of the numbering part (17.9.21
+// numPicBullet): its picture and its width over its height.
+type picBullet struct {
+	pic   *layout.Picture
+	ratio float64
 }
 
 // abstractNum is a w:abstractNum (17.9.1): its levels and the style it
@@ -55,12 +67,14 @@ type numbering struct {
 	nums     map[int]*numInstance
 }
 
-// parseNumbering reads the numbering part's root, w:numbering.
-func (d *document) parseNumbering(root *ooxml.Element) *numbering {
+// parseNumbering reads the numbering part's root, w:numbering, of the
+// part named part.
+func (d *document) parseNumbering(part string, root *ooxml.Element) *numbering {
 	n := &numbering{abstract: map[string]*abstractNum{}, nums: map[int]*numInstance{}}
 	if root == nil {
 		return n
 	}
+	bullets := d.picBullets(part, root)
 	for _, e := range root.Kids() {
 		if !e.Is(w, "abstractNum") {
 			continue
@@ -76,6 +90,7 @@ func (d *document) parseNumbering(root *ooxml.Element) *numbering {
 				continue
 			}
 			a.levels[i] = d.parseLevel(l)
+			a.levels[i].withBullet(l, bullets)
 		}
 		if _, dup := n.abstract[a.id]; !dup {
 			n.abstract[a.id] = a
@@ -103,6 +118,7 @@ func (d *document) parseNumbering(root *ooxml.Element) *numbering {
 			}
 			if l := o.Child(w, "lvl"); l != nil {
 				lv := d.parseLevel(l)
+				lv.withBullet(l, bullets)
 				ni.overrides[i] = &lv
 			}
 		}
@@ -111,6 +127,53 @@ func (d *document) parseNumbering(root *ooxml.Element) *numbering {
 		}
 	}
 	return n
+}
+
+// maxPicBullets caps the picture bullets of a numbering part read.
+// Anti-DoS guard, not spec-mandated: a document's lists use a few.
+const maxPicBullets = 64
+
+// picBullets reads the picture bullets of the numbering part root, named
+// part (17.9.21 numPicBullet): each a VML picture whose style gives its
+// width and height, its picture resolved against the part's
+// relationships, by its numPicBulletId.
+func (d *document) picBullets(part string, root *ooxml.Element) map[string]picBullet {
+	out := map[string]picBullet{}
+	for _, e := range root.Kids() {
+		if !e.Is(w, "numPicBullet") || len(out) >= maxPicBullets {
+			continue
+		}
+		sh := e.Child(w, "pict").Child(ooxml.NSV, "shape")
+		img := sh.Child(ooxml.NSV, "imagedata")
+		id, ok := img.AttrNS(ooxml.NSR, "id")
+		if !ok {
+			continue
+		}
+		vs := ooxml.ParseVMLStyle(attrOr(sh, "style"))
+		pw, _ := vs.Length("width", pxPt)
+		ph, _ := vs.Length("height", pxPt)
+		pic := d.loadPicture(part, id)
+		if pic == nil {
+			continue
+		}
+		ratio := 1.0
+		switch {
+		case pw > 0 && ph > 0:
+			ratio = pw / ph
+		case pic.Width > 0 && pic.Height > 0:
+			ratio = pic.Width / pic.Height
+		}
+		out[attrOr(e, "numPicBulletId")] = picBullet{pic: pic, ratio: ratio}
+	}
+	return out
+}
+
+// withBullet gives the level of element l the picture bullet its
+// lvlPicBulletId names among bullets (17.9.10), when it names one.
+func (lv *level) withBullet(l *ooxml.Element, bullets map[string]picBullet) {
+	if b, ok := bullets[attrOr(l.Child(w, "lvlPicBulletId"), "val")]; ok && hasAttr(l.Child(w, "lvlPicBulletId"), "val") {
+		lv.pic, lv.picRatio = b.pic, b.ratio
+	}
 }
 
 // parseLevel reads a w:lvl element.
