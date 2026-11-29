@@ -40,7 +40,9 @@ func (d *document) vml(s *story, c *ooxml.Element, st *css.Style, sink *inlineSi
 		}
 		drawn = true
 		if vs["position"] == "absolute" {
-			d.place(vmlPlacement(k, vs, w, h), n, sink)
+			p := vmlPlacement(k, vs, w, h)
+			alignTurned(&p, n, vmlRotation(vs))
+			d.place(p, n, sink)
 		}
 		sink.add(n)
 	}
@@ -225,6 +227,36 @@ func vmlPlacement(k *ooxml.Element, vs ooxml.VMLStyle, w, h float64) placement {
 	return p
 }
 
+// alignTurned aligns the VML shape n of placement p, turned by rot
+// degrees, by its turned box: a shape turned by about a quarter (45 to
+// 135 degrees, or 225 to 315) is aligned as its height wide and its
+// width tall, its own box kept centred on the aligned one. An axis the
+// shape is positioned on by its offsets keeps them.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx
+//     v2FxTestFiles/wordprocessing/footer_header/footer_header-odd.docx:
+//     Word prints a header's group of 105.1 by 274.25 points, rotation
+//     90 and flipped both ways, aligned right and top on the page, as a
+//     274.25 by 105.1 point drawing in the page's top right corner.
+func alignTurned(p *placement, n *layout.Node, rot float64) {
+	a := math.Mod(math.Abs(rot), 180)
+	if a < 45 || a >= 135 || p.alignH == "" && p.alignV == "" {
+		return
+	}
+	w, h := p.w, p.h
+	st := n.Style
+	if p.alignH != "" {
+		p.w = h
+		st.Margin[css.Left] = css.Pts(float64((h - w) / 2))
+	}
+	if p.alignV != "" {
+		p.h = w
+		st.Margin[css.Top] = css.Pts(float64((w - h) / 2))
+	}
+}
+
 // vmlShape builds the VML shape k of w by h points: a group, a text box,
 // a picture, or a preset geometry drawn with the shape's fill and stroke;
 // a shape of another geometry is left out, with a warning, and keeps its
@@ -242,25 +274,39 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		return nil
 	}
 	if k.Local == "group" {
-		return d.vmlGroup(s, k, st, w, h, depth)
+		n := d.vmlGroup(s, k, st, w, h, depth)
+		setTransform(n.Style, vmlRotation(vs), strings.Contains(vs["flip"], "x"), strings.Contains(vs["flip"], "y"))
+		return n
 	}
 	ss := vmlShapeStyle(k, d.vmlTypeOf(k))
 	if tb := k.Child(ooxml.NSV, "textbox"); tb != nil {
 		if content := tb.Child(ooxml.NSW, "txbxContent"); content != nil {
 			n := d.textBox(s, content, w, h, ss, vmlInsets(attrOr(tb, "inset")), attrOr(k, "alt"), depth)
-			if ooxml.ParseVMLStyle(attrOr(tb, "style"))["mso-fit-shape-to-text"] == "t" {
-				fitToText(n)
-			} else {
+			tbs := ooxml.ParseVMLStyle(attrOr(tb, "style"))
+			fit := tbs["mso-fit-shape-to-text"] == "t"
+			rot := vmlRotation(vs)
+			if !fit {
 				keepExtent(n, h)
+			} else if rot != 0 || vmlFlow(tbs) == "" {
+				// A box of vertical text that fits its text keeps its
+				// height, along which its lines run.
+				fitToText(n)
 			}
-			if rot := vmlRotation(vs); rot != 0 {
+			if geom := d.vmlGeometry(k); geom != "" && geom != "rect" && (rot != 0 || vmlFlow(tbs) == "") {
+				// A text box of another shape draws it behind its text,
+				// laid out in the shape's text rectangle.
+				g := &shape.Geometry{Preset: geom}
+				if k.Local == "roundrect" {
+					g.Adjust = []shape.Adjust{{Name: "adj", Value: arcSize(k)}}
+				}
+				d.shapeTextBox(n, g, ss, nil, w, h, vmlAnchor(vs["v-text-anchor"]), fit)
+			}
+			if rot != 0 {
 				setTransform(n.Style, rot, false, false)
 			} else {
-				flow := vmlFlow(ooxml.ParseVMLStyle(attrOr(tb, "style")))
+				flow := vmlFlow(tbs)
 				d.turn(n, flow)
-				if ooxml.ParseVMLStyle(attrOr(tb, "style"))["mso-fit-shape-to-text"] != "t" {
-					d.anchorVertical(n, flow, vmlAnchor(vs["v-text-anchor"]), h)
-				}
+				d.anchorVertical(n, flow, vmlAnchor(vs["v-text-anchor"]), h)
 			}
 			return n
 		}

@@ -246,3 +246,48 @@ func TestVML_RelativeSize(t *testing.T) {
 		t.Errorf("header shape %d, want 306 by 162 points", len(shapes))
 	}
 }
+
+// TestVML_TurnedGroup turns a group by its rotation and flips, and aligns
+// a shape turned by a quarter by its turned box: a 100 by 200 point group
+// of rotation 90 aligned right on the page sits with its centre 100
+// points left of the page's right edge (see alignTurned).
+func TestVML_TurnedGroup(t *testing.T) {
+	t.Parallel()
+	group := `<w:p><w:r><w:pict><v:group style="position:absolute;margin-left:0;margin-top:0;width:100pt;height:200pt;rotation:90;flip:x y;mso-position-horizontal:right;mso-position-horizontal-relative:page;mso-position-vertical:top;mso-position-vertical-relative:page" coordsize="1000,2000">` +
+		`<v:rect style="position:absolute;left:0;top:0;width:1000;height:1000" fillcolor="red" stroked="f"/></v:group></w:pict></w:r></w:p>`
+	b := build(t, group, nil)
+	gs := find(b.root, func(n *layout.Node) bool {
+		return n.Style != nil && near(n.Style.Width, 100) && near(n.Style.Height, 200)
+	})
+	if len(gs) != 1 {
+		t.Fatalf("%d groups", len(gs))
+	}
+	st := gs[0].Style
+	if len(st.Transform) != 2 || st.Transform[0].Kind != css.TransformRotate || st.Transform[1].Kind != css.TransformScale || st.Transform[1].V[0] != -1 || st.Transform[1].V[1] != -1 {
+		t.Errorf("transform %+v, want a quarter turn and both flips", st.Transform)
+	}
+	if !near(st.Margin[css.Left], 50) || !near(st.Margin[css.Top], -50) {
+		t.Errorf("margins %v, %v, want 50 and -50: the turned box is 200 wide and 100 tall", st.Margin[css.Left], st.Margin[css.Top])
+	}
+}
+
+// TestVML_TextBoxShapes draws an oval text box's oval behind its text,
+// and keeps the height of a box of vertical text that fits its text,
+// along which its lines run.
+func TestVML_TextBoxShapes(t *testing.T) {
+	t.Parallel()
+	oval := `<w:p><w:r><w:pict><v:oval style="width:100pt;height:60pt" fillcolor="blue"><v:textbox><w:txbxContent><w:p><w:r><w:t>round</w:t></w:r></w:p></w:txbxContent></v:textbox></v:oval></w:pict></w:r></w:p>`
+	vertical := `<w:p><w:r><w:pict><v:rect style="width:40pt;height:300pt"><v:textbox style="layout-flow:vertical;mso-layout-flow-alt:bottom-to-top;mso-fit-shape-to-text:t"><w:txbxContent><w:p><w:r><w:t>date</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r></w:p>`
+	b := build(t, oval+vertical, nil)
+	figs := role(b.root, "Figure")
+	if len(figs) != 2 {
+		t.Fatalf("%d text boxes", len(figs))
+	}
+	shapes := find(figs[0], func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Picture != nil })
+	if len(shapes) != 1 {
+		t.Errorf("the oval text box draws %d shapes behind its text, want its oval", len(shapes))
+	}
+	if st := figs[1].Style; !near(st.Height, 300) || st.WritingMode != css.SidewaysLR {
+		t.Errorf("vertical fitted box height %v, writing mode %v, want 300 points, sideways", st.Height, st.WritingMode)
+	}
+}
