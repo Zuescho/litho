@@ -220,11 +220,22 @@ func (w *sheetReader) drawing(id string) error {
 		default:
 			continue
 		}
+		if !printsWithSheet(a) {
+			continue
+		}
 		if w.content(rel.Target, a, &d) {
 			w.sh.Drawings = append(w.sh.Drawings, d)
 		}
 	}
 	return nil
+}
+
+// printsWithSheet reports whether the drawing of the anchor a prints
+// (ECMA-376 Part 1, 20.5.2.3 clientData fPrintsWithSheet, true by
+// default).
+func printsWithSheet(a *ooxml.Element) bool {
+	v, ok := a.Child(nsXDR, "clientData").Attr("fPrintsWithSheet")
+	return !ok || ooxml.OnOff(v, true)
 }
 
 // drawingLink returns the external target of the hyperlink a drawing's

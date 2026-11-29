@@ -350,3 +350,25 @@ func TestRead_ShapeOutlineWhole(t *testing.T) {
 		t.Errorf("clip from %v to %v down, want 9 to 11: the line's 2 points", top, bottom)
 	}
 }
+
+// TestRead_DrawingNotPrinted leaves out a drawing whose client data says
+// it does not print with the sheet (ECMA-376 Part 1, 20.5.2.3
+// fPrintsWithSheet), and keeps one that says it does or says nothing.
+func TestRead_DrawingNotPrinted(t *testing.T) {
+	t.Parallel()
+	shape := func(name, client string) string {
+		return `<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="254000" cy="127000"/>` +
+			`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="` + name + `"/><xdr:cNvSpPr/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/>` +
+			`<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></xdr:spPr></xdr:sp>` + client + `</xdr:absoluteAnchor>`
+	}
+	drawing := `<xdr:wsDr ` + drawingNS + `>` + shape("Screen only", `<xdr:clientData fPrintsWithSheet="0"/>`) +
+		shape("Printed", `<xdr:clientData fPrintsWithSheet="1"/>`) + shape("Plain", `<xdr:clientData/>`) + `</xdr:wsDr>`
+	files := workbookFiles([]testSheet{{
+		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+	}}, minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": drawing})
+	doc, _ := readBytes(t, zipFiles(t, files))
+	if ds := doc.Sheets[0].Drawings; len(ds) != 2 {
+		t.Errorf("%d drawings, want the two that print", len(ds))
+	}
+}
