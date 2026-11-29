@@ -416,8 +416,9 @@ type markerBox struct {
 	elem    *typeset.StructElem
 	// st is the marker's style: the ::marker's, else the item's.
 	st *css.Style
-	// boxW, when positive, is the width of the marker box an Office list
-	// marker takes outside the item, its label aligned in it.
+	// boxW, when not 0, is the width of the marker box an Office list
+	// marker takes outside the item, its label aligned in it; a negative
+	// width starts the box past the item's content edge.
 	boxW float64
 	// symbol marks the bullet of disc, circle or square a list item draws
 	// for content: normal, which paints as a shape in sym rather than as

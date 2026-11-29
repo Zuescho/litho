@@ -72,7 +72,10 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		noLineGap:     !externalLeading(pkg.Settings),
 		spaceMax:      !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
 		noTopAtStart:  !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
-		absoluteAlign: odf.AbsoluteStartEnd(pkg),
+		// A set of options that leaves IgnoreFirstLineIndentInNumbering out
+		// ignores the indent; a document without options keeps it.
+		ignoreFirstIndent: configSet(pkg.Settings) != nil && setBool(configSet(pkg.Settings), "IgnoreFirstLineIndentInNumbering", true),
+		absoluteAlign:     odf.AbsoluteStartEnd(pkg),
 	}
 	b.styles.SetDefaultGraphicColours(odf.LegacyShapeColours(pkg))
 	marks, err := resolveChanges(ctx, body, opts.TrackedChanges, b.rowTracked, b.warn)

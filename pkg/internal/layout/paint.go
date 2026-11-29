@@ -2737,7 +2737,7 @@ func (e *engine) placeMarker(b *box) {
 		if rtl {
 			m.x = right + gap
 		}
-		if m.boxW > 0 {
+		if m.boxW != 0 {
 			m.x = markerX(b, m, m.picture.Width)
 		}
 		m.baseline, m.placed = baseline, true
@@ -2789,7 +2789,7 @@ func (e *engine) placeMarker(b *box) {
 	if rtl {
 		m.x = right
 	}
-	if m.boxW > 0 {
+	if m.boxW != 0 {
 		m.x = markerX(b, m, m.width)
 	}
 	m.baseline, m.placed = baseline, true

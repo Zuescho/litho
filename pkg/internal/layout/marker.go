@@ -116,22 +116,23 @@ func counter(t css.ListStyleType, n int) string {
 // marker node m asks for: its style's Width when a length, as an Office
 // converter sets it to the distance from the number position to the text
 // indent (ECMA-376 Part 1, 17.9.6 lvlText and 17.9.24 ind; ODF 1.3 Part
-// 3, 19.880 text:list-level-position-and-space-mode label-alignment). 0
-// lays the marker out as CSS does, its end edge on the item's content
-// edge.
+// 3, 19.880 text:list-level-position-and-space-mode label-alignment). A
+// negative width puts the number position that far past the item's
+// content edge, where a Writer label in label-width-and-position mode
+// starts when the paragraph's first-line indent passes the level's
+// minimum label width. 0 lays the marker out as CSS does, its end edge on
+// the item's content edge.
 func markerBoxWidth(m *Node) float64 {
 	if m == nil || m.Style == nil || m.Style.Width.Kind != css.Points {
 		return 0
 	}
-	if w := clamp(m.Style.Width.Value); w > 0 {
-		return w
-	}
-	return 0
+	return clamp(m.Style.Width.Value)
 }
 
 // markerX returns the left edge of the label w wide of the Office marker m
 // of list item b. Its box is m.boxW wide outside the item at its start
-// edge, ending on the content edge, and the label aligns on the box's
+// edge, ending on the content edge (starting past it for a negative
+// width), and the label aligns on the box's
 // start edge, the number position, by the marker's text-align, as
 // LibreOffice aligns a list label on it (and Word a lvlJc): start puts
 // the label's start there, end its end, centre its centre. A label wider

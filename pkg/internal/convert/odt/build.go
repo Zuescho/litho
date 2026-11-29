@@ -143,6 +143,11 @@ type builder struct {
 	// marks are the kinds of index the body holds marks of
 	// ([builder.indexMarks]), nil until read.
 	marks map[string]bool
+	// ignoreFirstIndent leaves a paragraph's first-line indent out of the
+	// label of a list level in label-width-and-position mode, under
+	// settings.xml's IgnoreFirstLineIndentInNumbering
+	// ([builder.labelWidthPosition]).
+	ignoreFirstIndent bool
 	// noLineGap leaves each face's line gap out of the lines, as Writer
 	// does when the settings leave its external leading out
 	// ([externalLeading]).

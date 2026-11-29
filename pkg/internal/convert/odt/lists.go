@@ -609,6 +609,9 @@ func (item *itemCtx) attach(b *builder, n *layout.Node, t textState) {
 		mlw, _ := odf.Length(lp.Get("text:min-label-width"))
 		st.ListStylePosition = css.Outside
 		mst.Width = css.Pts(max(mlw, 0))
+		if item.pic == nil && label != "" && align == css.AlignStart {
+			b.labelWidthPosition(&st, mst, lp, label, max(mlw, 0))
+		}
 	}
 	if item.pic != nil {
 		pst := baseStyle()
@@ -631,6 +634,52 @@ func (item *itemCtx) attach(b *builder, n *layout.Node, t textState) {
 		marker.Children = []*layout.Node{sym}
 	}
 	n.Marker = marker
+}
+
+// labelWidthPosition places the label of the first line of a list
+// paragraph of style st, whose level lp is in label-width-and-position mode
+// (ODF 1.3, Part 3, 19.880: text:space-before, text:min-label-width,
+// text:min-label-distance), as Writer places it: the label starts at the
+// paragraph's start margin plus the level's space before, plus the
+// paragraph's first-line indent unless the settings ignore it for
+// numbered paragraphs ([builder.ignoreFirstIndent]); the text starts
+// min-label-width past the label's start, or min-label-distance past its
+// end when the label is wider. The later lines start at the start margin
+// plus the space before and min-label-width, the content edge
+// [itemCtx.indent] sets. mst is the label's style, whose width sets the
+// label's start from the content edge.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/abi11870-2.odt prints the items of a list of
+//     0.635 cm space before and min-label-width in paragraphs of a 0.499
+//     cm first-line indent with labels at 117.3 points, the indent past
+//     the space before, and text at 135.3; headings of no space before
+//     with " 1." labels at the indent and their text 0.381 cm past the
+//     label.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, labels of a 1 cm
+//     space before and min-label-width and a 0.3 cm min-label-distance in
+//     paragraphs of indents 0, 0.5, -0.5 and 2 cm start at the indent past
+//     the space before and their text 1 cm past them, or 0.3 cm past a
+//     wider label; under IgnoreFirstLineIndentInNumbering, stated or left
+//     out of the options, the indent counts for neither.
+func (b *builder) labelWidthPosition(st, mst *css.Style, lp odf.Props, label string, mlw float64) {
+	mld, _ := odf.Length(lp.Get("text:min-label-distance"))
+	indent := 0.0
+	if st.TextIndent.Kind == css.Points && !b.ignoreFirstIndent {
+		indent = st.TextIndent.Value
+	}
+	w := b.textWidth(label, mst)
+	// The marker box ends on the content edge: as wide as the label
+	// starts before it, of a negative width when the label starts past
+	// it. A label that starts on the content edge takes a box of a
+	// millionth of a point, a box all the same.
+	box := mlw - indent
+	if box == 0 {
+		box = 1e-6
+	}
+	mst.Width = css.Pts(box)
+	st.TextIndent = css.Pts(indent - mlw + max(mlw, w+max(mld, 0)))
 }
 
 // xmlName returns the XML name space:local.

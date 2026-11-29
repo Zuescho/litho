@@ -156,3 +156,61 @@ func TestConvert_IndexWithoutMarks(t *testing.T) {
 		})
 	}
 }
+
+// TestConvert_LabelWidthAndPosition starts the label of a list level in
+// label-width-and-position mode at the paragraph's first-line indent past
+// the level's space before, and the text min-label-width past the label,
+// or min-label-distance past a wider label; under
+// IgnoreFirstLineIndentInNumbering the indent counts for neither.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, labels of a 1 cm
+//     space before and min-label-width and a 0.3 cm min-label-distance in
+//     paragraphs of a 0.5 cm and a 2 cm indent start 0.5 and 2 cm past the
+//     space before, their text 1 cm past them, or 0.3 cm past the label
+//     "Chapter 1."; under IgnoreFirstLineIndentInNumbering at the space
+//     before.
+func TestConvert_LabelWidthAndPosition(t *testing.T) {
+	cm := 72 / 2.54
+	lvl := func(name, prefix string) string {
+		return `<text:list-style style:name="` + name + `"><text:list-level-style-number text:level="1" style:num-prefix="` + prefix + `" style:num-suffix="." style:num-format="1">` +
+			`<style:list-level-properties text:space-before="1cm" text:min-label-width="1cm" text:min-label-distance="0.3cm"/></text:list-level-style-number></text:list-style>`
+	}
+	styles := lvl("N", "") + lvl("W", "Chapter ") +
+		`<style:style style:name="I" style:family="paragraph"><style:paragraph-properties fo:text-indent="0.5cm"/></style:style>` +
+		`<style:style style:name="K" style:family="paragraph"><style:paragraph-properties fo:text-indent="2cm"/></style:style>`
+	item := func(list, para string) string {
+		return `<text:list text:style-name="` + list + `"><text:list-item><text:p text:style-name="` + para + `">text</text:p></text:list-item></text:list>`
+	}
+	margin := 2 * cm
+	ignore := configItem("IgnoreFirstLineIndentInNumbering", true) + configItem("AddExternalLeading", true)
+	cases := []struct {
+		name, list, para string
+		items            *string
+		label            float64 // the label's start past the page margin
+		text             float64 // the text's start past the label's
+	}{
+		{"indent", "N", "I", nil, 1.5 * cm, 1 * cm},
+		{"indent past the label width", "N", "K", nil, 3 * cm, 1 * cm},
+		// "Chapter 1." is 49.93 points wide in Liberation Serif 12 pt.
+		{"wide label", "W", "I", nil, 1.5 * cm, 49.93 + 0.3*cm},
+		{"indent ignored", "N", "K", &ignore, 1 * cm, 1 * cm},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := convertDoc(t, withSettings(doc{styles: styles, body: item(tc.list, tc.para)}.flat(), tc.items), office.Options{})
+			rs := runs(res.Pages[0])
+			if len(rs) < 2 {
+				t.Fatalf("runs = %+v", rs)
+			}
+			label, body := rs[0], rs[len(rs)-1]
+			if !near(label.x-margin, tc.label, 0.2) {
+				t.Errorf("label %q at %.2f past the margin, want %.2f", label.text, label.x-margin, tc.label)
+			}
+			if !near(body.x-label.x, tc.text, 0.2) {
+				t.Errorf("text %.2f past the label, want %.2f", body.x-label.x, tc.text)
+			}
+		})
+	}
+}
