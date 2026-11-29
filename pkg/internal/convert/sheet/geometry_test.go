@@ -85,3 +85,25 @@ func TestCalcOrigin(t *testing.T) {
 		}
 	}
 }
+
+// TestGrid_UnlistedRowsHidden takes no room for the rows a sheet hidden by
+// default does not list (ECMA-376 Part 1, 18.3.1.81 zeroHeight), and the
+// default height for them otherwise.
+func TestGrid_UnlistedRowsHidden(t *testing.T) {
+	for _, hidden := range []bool{false, true} {
+		sh := &Sheet{Name: "S", DefaultRowHeight: 15, UnlistedRowsHidden: hidden, Rows: []Row{
+			{Index: 0, Height: 20, Cells: []Cell{numCell(0, 1, nil)}},
+			{Index: 3, Height: 20, Cells: []Cell{numCell(0, 2, nil)}},
+		}}
+		doc := newDoc(sh)
+		doc.ExcelRules = true
+		g := newGrid(t.Context(), doc, sh)
+		want := 50.0
+		if hidden {
+			want = 20
+		}
+		if got := g.rowY(3); math.Abs(got-want) > 1e-9 || g.rowHidden(1) != hidden || g.rowHidden(3) {
+			t.Errorf("hidden %v: row 4 at %v, want %v", hidden, got, want)
+		}
+	}
+}

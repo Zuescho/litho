@@ -271,6 +271,7 @@ const maxColumnChars = 255
 //     against 17).
 func (w *sheetReader) formatPr(f *ooxml.Element) {
 	r, sh := w.r, w.sh
+	sh.UnlistedRowsHidden = boolAttr(f, "zeroHeight")
 	if v, err := strconv.ParseFloat(attr(f, "defaultColWidth"), 64); err == nil && v > 0 {
 		sh.DefaultColumnWidth = r.columnWidth(v)
 	} else if base := intAttr(f, "baseColWidth", defaultBaseColumn); base > 0 {
@@ -420,7 +421,14 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 			row.Cells = append(row.Cells, cell)
 		}
 		if len(row.Cells) == 0 && row.Height == 0 && !row.Hidden && row.Style == nil {
-			continue
+			if !sh.UnlistedRowsHidden {
+				continue
+			}
+			// A sheet whose rows are hidden by default shows the rows it
+			// lists, empty ones too: they are kept, and charged as cells.
+			if err := limits.BudgetFrom(r.ctx).ChargeUnits(1, sheet.CellCost, "cells"); err != nil {
+				return err
+			}
 		}
 		sort.SliceStable(row.Cells, func(i, j int) bool { return row.Cells[i].Column < row.Cells[j].Column })
 		row.Cells = dedupCells(row.Cells)

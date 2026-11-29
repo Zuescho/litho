@@ -728,3 +728,30 @@ func TestRead_ArrayRangeStrings(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_ZeroHeight reads sheetFormatPr zeroHeight, rows hidden unless
+// listed (ECMA-376 Part 1, 18.3.1.81), and keeps the empty rows such a
+// sheet lists.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/FillWithoutColor.xlsx's second sheet, of
+//     zeroHeight 1, lists its empty first rows; Excel prints them.
+func TestRead_ZeroHeight(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		pr   string
+		want bool
+	}{{`<sheetFormatPr defaultRowHeight="15" zeroHeight="1"/>`, true}, {`<sheetFormatPr defaultRowHeight="15"/>`, false}} {
+		doc, _ := readBytes(t, oneSheet(t, tc.pr+`<sheetData><row r="1"/><row r="2"><c r="A2"><v>1</v></c></row></sheetData>`))
+		sh := doc.Sheets[0]
+		if got := sh.UnlistedRowsHidden; got != tc.want {
+			t.Errorf("%s: unlisted rows hidden %v", tc.pr, got)
+		}
+		// The empty row 1, listed, stays shown on a sheet hiding the rows
+		// it does not list.
+		if kept := len(sh.Rows) == 2 && sh.Rows[0].Index == 0; kept != tc.want {
+			t.Errorf("%s: rows %+v", tc.pr, sh.Rows)
+		}
+	}
+}

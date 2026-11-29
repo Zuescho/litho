@@ -36,7 +36,7 @@ func chartValues(sh *Sheet, rg Range, visible bool) []chart.Value {
 		if next < len(sh.Rows) && sh.Rows[next].Index == ri {
 			row = &sh.Rows[next]
 		}
-		if visible && row != nil && row.Hidden {
+		if visible && ((row != nil && row.Hidden) || (row == nil && sh.UnlistedRowsHidden)) {
 			continue
 		}
 		col := 0

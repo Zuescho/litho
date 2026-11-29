@@ -92,6 +92,9 @@ type Sheet struct {
 	// DefaultRowHeight the height of a row no Row lists or whose Height is
 	// 0; both positive.
 	DefaultColumnWidth, DefaultRowHeight float64
+	// UnlistedRowsHidden hides every row no Row lists (ECMA-376 Part 1,
+	// 18.3.1.81 sheetFormatPr zeroHeight: rows are hidden by default).
+	UnlistedRowsHidden bool
 	// Columns are the column ranges with a width, a style or a hidden flag
 	// of their own, by rising First, without overlap.
 	Columns []Column

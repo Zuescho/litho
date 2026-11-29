@@ -273,7 +273,7 @@ func (g *grid) layoutColWidth(c int) float64 {
 // rowHidden reports a row that does not print.
 func (g *grid) rowHidden(r int) bool {
 	row := g.rows[r]
-	return row != nil && row.Hidden
+	return (row != nil && row.Hidden) || (row == nil && g.sh.UnlistedRowsHidden)
 }
 
 // layoutRowHeight returns the height of row r Calc and Excel cut pages
@@ -281,7 +281,7 @@ func (g *grid) rowHidden(r int) bool {
 // custom height.
 func (g *grid) layoutRowHeight(r int) float64 {
 	row := g.rows[r]
-	if row != nil && row.Hidden {
+	if g.rowHidden(r) {
 		return 0
 	}
 	if h, ok := g.heights[r]; ok {
