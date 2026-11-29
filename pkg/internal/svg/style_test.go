@@ -82,3 +82,12 @@ func TestShapeRendering_KeepsTheStatedStroke(t *testing.T) {
 		t.Errorf("an unknown shape-rendering value was accepted")
 	}
 }
+
+// TestDraw_PaintInAnotherDocument holds that a fill naming a paint server
+// of another document paints its fallback, and nothing without one: the
+// drawing loads no other document, as Chromium paints it (SVG 2, 13.2).
+func TestDraw_PaintInAnotherDocument(t *testing.T) {
+	t.Parallel()
+	img := draw(t, `<svg width="100" height="100"><rect width="50" height="100" fill="url(other.svg#g) lime"/><rect x="50" width="50" height="100" fill="url(other.svg#g)"/></svg>`, 100, 100)
+	checkProbes(t, img, 40, []probe{{25, 50, lime}, {75, 50, white}})
+}
