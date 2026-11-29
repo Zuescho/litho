@@ -571,6 +571,15 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 	if xy && (math.IsInf(x.lo, 0) || math.IsInf(x.hi, 0)) {
 		x.lo, x.hi = 0, 0
 	}
+	if g0.Kind == Bubble && rd.office() {
+		// Office's bubble axes start at zero and make room for the
+		// bubbles (officeBubbleRoom).
+		x.zero = true
+		officeBubbleRoom(x)
+		for _, y := range ys {
+			officeBubbleRoom(y)
+		}
+	}
 	if timed {
 		if x.time = newTimeAxis(x.ax, xCats); x.time != nil {
 			// A source-linked axis takes its cells' format, as a value

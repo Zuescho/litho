@@ -769,3 +769,40 @@ func TestRender_OfficeLineKey(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeBubbleRoom holds the axes of Office's bubble charts to the
+// scales Excel printed: the data, zero included, widened at each end by
+// officeBubbleMargin of their extent, then the automatic scale.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: eight bubble charts of one or two bubbles, frames 8
+//     columns by 14 rows; Excel's x and y axes.
+//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's y axis.
+func TestOfficeBubbleRoom(t *testing.T) {
+	tests := []struct {
+		name            string
+		lo, hi          float64
+		min, max, major float64
+	}{
+		{"one bubble at 1", 1, 1, 0, 1.2, 0.2},
+		{"one bubble at 9", 9, 9, 0, 12, 2},
+		{"one bubble at 0.2", 0.2, 0.2, 0, 0.25, 0.05},
+		{"one bubble at 50", 50, 50, 0, 60, 10},
+		{"one bubble at 100", 100, 100, 0, 120, 20},
+		{"bubbles at 1 and 9", 1, 9, -2, 12, 2},
+		{"bubbles at 2 and 8", 2, 8, 0, 10, 1},
+		{"bubbles at 0.5 and 9.5", 0.5, 9.5, -2, 12, 2},
+		{"bubbles at 0 to 4", 0, 4, -1, 5, 1},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			d := &dim{lo: tt.lo, hi: tt.hi}
+			officeBubbleRoom(d)
+			s := autoScale(nil, d.lo, d.hi, scaleOptions{zero: true, border: true, maxCount: 10})
+			if math.Abs(s.min-tt.min) > 1e-9 || math.Abs(s.max-tt.max) > 1e-9 || math.Abs(s.major-tt.major) > 1e-9 {
+				t.Errorf("scale = [%v, %v] by %v, want [%v, %v] by %v", s.min, s.max, s.major, tt.min, tt.max, tt.major)
+			}
+		})
+	}
+}

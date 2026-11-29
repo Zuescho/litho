@@ -699,7 +699,48 @@ func (rd *renderer) officeSharesAxis(own, first *Axis) bool {
 //     86.63 pt height.
 //   - litho/pptx: chart-scatter-bubble's largest bubble is 97.2 pt across
 //     in PowerPoint, 0.250 of its plot area's 388.9 pt height.
+//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's largest bubble
+//     is 34.63 pt across in Excel, 0.251 of its plot area's 138.1 pt
+//     height.
+//   - probe, xlsx: one bubble in charts without a chart style, on axes
+//     fixed from 0 to 10, prints 0.2303 of the plot area's height and
+//     6.04 pt more, from 17.78 pt in a 50.97 pt high plot area to 44.55
+//     pt in a 167.2 pt one: not explained.
 const officeBubbleShare = 0.25
+
+// officeBubbleRoom widens the data range of d, an axis of an Office bubble
+// chart, at each end by officeBubbleMargin of its extent from zero, the
+// room Office's automatic scale gives the bubbles, whatever their sizes
+// and the plot area's.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: eight bubble charts of one or two bubbles, (1, 1),
+//     (9, 9), (0.2, 50), (100, 100), (1, 1) and (9, 9) of sizes 1 and 4
+//     either way, (2, 2) and (8, 8), (5, 0.5) and (5, 9.5), print the
+//     axes of litho's automatic scale over the data widened so by any
+//     margin from 0.1125 to 0.1425: from -2 to 12 by 2 for (1, 1) and
+//     (9, 9), from 0 to 10 by 1 for (2, 2) and (8, 8).
+//   - litho/xlsx: charts_scatter_bubble's bubbles at y from 2.1 to 16.2
+//     print their axis from -5 to 20 by 5: a margin above 0.1296.
+//   - litho/pptx: chart-scatter-bubble's bubbles at x from 1 to 5.5 and
+//     y from 5 to 30 print their axes from 0 to 7 and from 0 to 35: a
+//     margin from 0.0909 to 0.1667.
+//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's bubbles at x 1
+//     and y 0, 2 and 4 print their axes from 0 to 1.2 by 0.2 and from -1
+//     to 5 by 1.
+func officeBubbleRoom(d *dim) {
+	if d.lo > d.hi {
+		return
+	}
+	e := float64(officeBubbleMargin * (math.Max(d.hi, 0) - math.Min(d.lo, 0)))
+	d.lo, d.hi = d.lo-e, d.hi+e
+}
+
+// officeBubbleMargin is the share of an axis's extent Office adds at each
+// end of a bubble chart's data (officeBubbleRoom), inside the margins
+// measured.
+const officeBubbleMargin = 0.135
 
 // officeBubbleLabelGap is the distance from a bubble's edge to its data
 // label, which Office sets right of the bubble, centred on it, when the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -390,5 +391,20 @@ func TestRender_OfficeLineLabels(t *testing.T) {
 	})
 	if lines != 1 || heads != 1 {
 		t.Errorf("%d leader lines and %d arrow heads in the leader's line, want 1 and 1", lines, heads)
+	}
+}
+
+// TestRender_OfficeBubbleAxesFromZero holds both axes of an Office bubble
+// chart to start at zero with the bubbles' room at their ends
+// (officeBubbleRoom): bubbles at 9 run to 12 by 2 on each axis.
+func TestRender_OfficeBubbleAxesFromZero(t *testing.T) {
+	c := bubbleChart(OfficeRules, 1)
+	c.Groups[0].Series[0].Categories = Data{Values: nums(9), Cached: true}
+	c.Groups[0].Series[0].Values = Data{Values: nums(9), Cached: true}
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	r := typeset.Rect{Width: 412.8, Height: 203.28}
+	got := strings.Join(texts(Render(context.Background(), ahem(t), c, r)), " ")
+	if got != "0 2 4 6 8 10 12 0 2 4 6 8 10 12" {
+		t.Errorf("labels %q, want both axes from 0 to 12 by 2", got)
 	}
 }
