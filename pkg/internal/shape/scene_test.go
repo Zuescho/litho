@@ -120,6 +120,11 @@ func level(v float64) float64 { return math.Round(v * 255) }
 //
 // # Corpus evidence
 //
+//   - probe, pptx: rectangles of F4B183 extruded in 89C064 under
+//     legacyObliqueBottomRight turned by revolution 90, and by longitude
+//     10 and revolution 20, print the fronts and walls of the legacy
+//     cases; FFC000 rectangles under legacyPerspectiveTopRight turned 90
+//     degrees in their plane print the right wall BE8F01.
 //   - libreoffice/pptx: oox/Scene3d_lightRig_default prints under harsh
 //     light its frame's top wall of ED7D31 as BD6427, its left wall as
 //     FFBD4A, its front of C5E0B4 as A5BB96.
@@ -136,21 +141,29 @@ func TestScene_LightsAsPowerPointPrints(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		scene  Scene
+		turn   float64
 		normal [3]float64
 		color  [3]float64
 		want   [3]float64
 	}{
-		{"harsh, top wall", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, [3]float64{0, -1, 0}, [3]float64{237, 125, 49}, [3]float64{189, 100, 39}},
-		{"harsh, left wall", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, [3]float64{-1, 0, 0}, [3]float64{237, 125, 49}, [3]float64{255, 189, 74}},
-		{"harsh, front", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, [3]float64{0, 0, 1}, [3]float64{197, 224, 180}, [3]float64{165, 187, 150}},
-		{"twoPt, modern camera", Scene{Camera: "orthographicFront", HasRot: true, Lon: 300, Rig: "twoPt"}, [3]float64{0, 0, 1}, [3]float64{251, 229, 214}, [3]float64{247, 225, 211}},
-		{"twoPt, legacy camera", Scene{Camera: "legacyObliqueFront", HasRot: true, Lon: 300, Rig: "twoPt"}, [3]float64{0, 0, 1}, [3]float64{251, 229, 214}, [3]float64{94, 86, 80}},
-		{"threePt, top wall", Scene{Camera: "isometricRightUp", Rig: "threePt"}, [3]float64{0, -1, 0}, [3]float64{169, 209, 142}, [3]float64{126, 153, 104}},
-		{"threePt, front with its highlight", Scene{Camera: "isometricRightUp", Rig: "threePt"}, [3]float64{0, 0, 1}, [3]float64{169, 209, 142}, [3]float64{191, 233, 163}},
+		{"harsh, top wall", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, 0, [3]float64{0, -1, 0}, [3]float64{237, 125, 49}, [3]float64{189, 100, 39}},
+		{"harsh, left wall", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, 0, [3]float64{-1, 0, 0}, [3]float64{237, 125, 49}, [3]float64{255, 189, 74}},
+		{"harsh, front", Scene{Camera: "isometricOffAxis1Right", Rig: "harsh"}, 0, [3]float64{0, 0, 1}, [3]float64{197, 224, 180}, [3]float64{165, 187, 150}},
+		{"twoPt, modern camera", Scene{Camera: "orthographicFront", HasRot: true, Lon: 300, Rig: "twoPt"}, 0, [3]float64{0, 0, 1}, [3]float64{251, 229, 214}, [3]float64{247, 225, 211}},
+		{"twoPt, legacy camera", Scene{Camera: "legacyObliqueFront", HasRot: true, Lon: 300, Rig: "twoPt"}, 0, [3]float64{0, 0, 1}, [3]float64{251, 229, 214}, [3]float64{94, 86, 80}},
+		{"threePt, top wall", Scene{Camera: "isometricRightUp", Rig: "threePt"}, 0, [3]float64{0, -1, 0}, [3]float64{169, 209, 142}, [3]float64{126, 153, 104}},
+		{"legacy revolution, front", Scene{Camera: "legacyObliqueBottomRight", HasRot: true, Rev: 90}, 0, [3]float64{0, 0, 1}, [3]float64{244, 177, 131}, [3]float64{255, 192, 144}},
+		// PowerPoint prints this wall 8FC76C, 3 levels a channel below the
+		// model, which the case pins.
+		{"legacy revolution, bottom wall", Scene{Camera: "legacyObliqueBottomRight", HasRot: true, Rev: 90}, 0, [3]float64{0, 1, 0}, [3]float64{137, 192, 100}, [3]float64{146, 201, 110}},
+		{"legacy revolution, left wall", Scene{Camera: "legacyObliqueBottomRight", HasRot: true, Rev: 90}, 0, [3]float64{-1, 0, 0}, [3]float64{137, 192, 100}, [3]float64{81, 113, 59}},
+		{"legacy revolution and longitude, front", Scene{Camera: "legacyObliqueBottomRight", HasRot: true, Lon: 10, Rev: 20}, 0, [3]float64{0, 0, 1}, [3]float64{244, 177, 131}, [3]float64{255, 242, 192}},
+		{"legacy own turn, right wall", Scene{Camera: "legacyPerspectiveTopRight"}, 90, [3]float64{1, 0, 0}, [3]float64{255, 192, 0}, [3]float64{190, 143, 1}},
+		{"threePt, front with its highlight", Scene{Camera: "isometricRightUp", Rig: "threePt"}, 0, [3]float64{0, 0, 1}, [3]float64{169, 209, 142}, [3]float64{191, 233, 163}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			p := tc.scene.projector(box, 0, false, false)
+			p := tc.scene.projector(box, tc.turn, false, false)
 			l := tc.scene.lighting(&p)
 			c := l.shade(typeset.Color{R: tc.color[0] / 255, G: tc.color[1] / 255, B: tc.color[2] / 255, A: 1}, tc.normal)
 			got := [3]float64{level(c.R), level(c.G), level(c.B)}

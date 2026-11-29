@@ -117,10 +117,21 @@ type lighting struct {
 // lighting returns how s lights its shape seen through p. A modern
 // camera moves about a shape and its lights alike, which then light the
 // shape's faces as they face in its own space; a legacy camera turns the
-// shape under lights fixed to the viewer.
+// shape by its latitude and longitude under lights fixed to the viewer,
+// and its revolution and the shape's own turn carry the lights with the
+// shape.
 //
 // # Corpus evidence
 //
+//   - probe, pptx: six rectangles under legacyObliqueBottomRight turned
+//     by (latitude, longitude, revolution) (0,0,20), (0,0,90), (0,20,0),
+//     (20,0,0), (0,10,20) and (340,0,0) print every visible front and
+//     wall within 2 levels a channel with the revolution's lights turned
+//     along; with the lights fixed to the viewer (0,0,90) is 26 to 132
+//     levels off.
+//   - probe, pptx: rectangles under legacyPerspectiveTopRight turned 30
+//     and 90 degrees in their plane light the walls they turned to, as
+//     the unturned one lights its top and right walls.
 //   - libreoffice/pptx: oox/Scene3d_lightRig_modernCamera and
 //     Scene3d_lightRig_legacyCamera turn the same arrow alike under twoPt;
 //     the modern camera prints its front 0.98 of its colour, the legacy one
@@ -154,8 +165,17 @@ func (s *Scene) lighting(p *projector) lighting {
 		look = unit3([3]float64{p.v.eye[0], p.v.eye[1], p.v.dist})
 	}
 	if p.v.legacy {
-		l.space = p.v.m
-		l.toViewer = look
+		// The lights of a legacy camera turn with the shape in its plane:
+		// its revolution and its own turn move the shape and its lights
+		// alike, its latitude and longitude turn it under them.
+		// The view's slant stays on the page.
+		rev := cameras[s.Camera].rev
+		if s.HasRot {
+			rev = s.Rev
+		}
+		carry := rotZ(rev - p.turn)
+		l.space = carry.mul(p.v.m)
+		l.toViewer = carry.apply(look)
 		return l
 	}
 	l.toViewer = transposed(p.v.m).apply(look)

@@ -184,7 +184,7 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 	l := s.lighting(&p)
 	toViewer := l.toViewer
 	if p.v.legacy {
-		toViewer = transposed(p.v.m).apply(toViewer)
+		toViewer = transposed(l.space).apply(toViewer)
 	}
 	k := b.Height / w
 	// depth[i] is how far below the face the profile lies at the inset

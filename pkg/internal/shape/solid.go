@@ -75,7 +75,7 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 	z1 := z0 - s.Depth
 	toViewer := l.toViewer
 	if p.v.legacy {
-		toViewer = transposed(p.v.m).apply(toViewer)
+		toViewer = transposed(l.space).apply(toViewer)
 	}
 	eye, persp := p.eyeInShape()
 	if persp && !p.clear(box, z0, z1) {

@@ -320,6 +320,8 @@ type projector struct {
 	// camera; post turns the projection under the others.
 	pre, post [2][2]float64
 	v         view
+	// turn is the shape's own turn in its plane, clockwise in degrees.
+	turn float64
 }
 
 // projector returns the projector of s for a shape fitted to box, turned
@@ -344,6 +346,7 @@ func (s *Scene) projector(box typeset.Rect, rot float64, flipH, flipV bool) proj
 	turn := [2][2]float64{{cs, -sn}, {sn, cs}}
 	flip := [2][2]float64{{fx, 0}, {0, fy}}
 	p.pre, p.post = flip, turn
+	p.turn = rot
 	if p.v.legacy {
 		p.pre = [2][2]float64{{float64(cs * fx), float64(-sn * fy)}, {float64(sn * fx), float64(cs * fy)}}
 		p.post = [2][2]float64{{1, 0}, {0, 1}}
