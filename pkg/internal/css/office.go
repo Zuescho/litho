@@ -79,6 +79,28 @@ const (
 	TabLeaderMiddleDots
 )
 
+// AbsoluteTab is a tab that goes to a place of its own on the line, not to
+// the container's tab stops: Word's absolute position tab (ECMA-376 Part
+// 1, 17.3.3.23 ptab). Its place is the start edge, the middle or the end
+// edge of the box it is relative to, as Align says (left, centre, right,
+// in a left-to-right container): the content box of the block container
+// (the paragraph's indents), or, Margin set, its containing block (the
+// margins). The text after it, up to the next tab or the paragraph's
+// end, aligns on that place, and Leader fills the room it leaves. A tab
+// that starts past its place goes to that place on the next line.
+type AbsoluteTab struct {
+	// Set marks a tab character that is an absolute tab. The zero value
+	// is an ordinary tab.
+	Set bool
+	// Margin measures the place from the containing block of the block
+	// container, false from its content box.
+	Margin bool
+	// Align is TabLeft, TabCenter or TabRight.
+	Align TabAlign
+	// Leader fills the room the tab leaves.
+	Leader TabLeader
+}
+
 // LineRule selects how the line height of a block container sizes its
 // line boxes and places their baseline. The Office formats space lines
 // differently from CSS: [LineRuleCSS] is CSS's rule, the others are
@@ -320,6 +342,10 @@ type Office struct {
 	// TabOverMargin compatibility setting. It applies to the lines of a
 	// block container.
 	TabOverMargin bool
+	// AbsoluteTab makes the tab characters of the text that sets it
+	// absolute tabs. It applies to the tabs of a block container of
+	// [Style.TabStops].
+	AbsoluteTab AbsoluteTab
 	// HangPunctuation lets an ideographic comma or full stop, or their
 	// fullwidth forms, that ends a line and does not fit on it hang past
 	// the line's end, drawn but neither fitted nor aligned, as Writer

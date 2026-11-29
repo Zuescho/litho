@@ -889,17 +889,24 @@ func parseTab(t *ooxml.Element) (tabSpec, bool) {
 		// left one.
 		ts.stop.Align = css.TabLeft
 	}
-	switch attrOr(t, "leader") {
-	case "dot":
-		ts.stop.Leader = css.TabLeaderDots
-	case "hyphen":
-		ts.stop.Leader = css.TabLeaderHyphens
-	case "underscore", "heavy":
-		ts.stop.Leader = css.TabLeaderUnderscore
-	case "middleDot":
-		ts.stop.Leader = css.TabLeaderMiddleDots
-	}
+	ts.stop.Leader = tabLeader(attrOr(t, "leader"))
 	return ts, true
+}
+
+// tabLeader maps a tab's leader (17.18.84 ST_TabTlc, 17.18.72
+// ST_PTabLeader) to its fill.
+func tabLeader(val string) css.TabLeader {
+	switch val {
+	case "dot":
+		return css.TabLeaderDots
+	case "hyphen":
+		return css.TabLeaderHyphens
+	case "underscore", "heavy":
+		return css.TabLeaderUnderscore
+	case "middleDot":
+		return css.TabLeaderMiddleDots
+	}
+	return css.TabLeaderNone
 }
 
 // borderLines maps the compound and 3-D border styles of ST_Border

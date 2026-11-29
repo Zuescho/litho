@@ -2348,6 +2348,9 @@ func equalOffice(a, b *Office) bool {
 	if a.TabOverMargin != b.TabOverMargin {
 		return false
 	}
+	if !equalAbsoluteTab(&a.AbsoluteTab, &b.AbsoluteTab) {
+		return false
+	}
 	if a.HangPunctuation != b.HangPunctuation {
 		return false
 	}
@@ -2414,6 +2417,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.WriterLines)
 	h = mixBool(h, x.WriterIndents)
 	h = mixBool(h, x.TabOverMargin)
+	h = hashAbsoluteTab(h, &x.AbsoluteTab)
 	h = mixBool(h, x.HangPunctuation)
 	h = mixBool(h, x.KeepHangul)
 	h = mixBool(h, x.OfficeEmoji)
@@ -2607,5 +2611,31 @@ func equalWrapPoint(a, b *WrapPoint) bool {
 func hashWrapPoint(h uint64, x *WrapPoint) uint64 {
 	h = mix(h, math.Float64bits(x.X))
 	h = mix(h, math.Float64bits(x.Y))
+	return h
+}
+
+// equalAbsoluteTab reports whether a and b hold equal values, field by field.
+func equalAbsoluteTab(a, b *AbsoluteTab) bool {
+	if a.Set != b.Set {
+		return false
+	}
+	if a.Margin != b.Margin {
+		return false
+	}
+	if a.Align != b.Align {
+		return false
+	}
+	if a.Leader != b.Leader {
+		return false
+	}
+	return true
+}
+
+// hashAbsoluteTab folds every field of x into h.
+func hashAbsoluteTab(h uint64, x *AbsoluteTab) uint64 {
+	h = mixBool(h, x.Set)
+	h = mixBool(h, x.Margin)
+	h = mix(h, uint64(x.Align))
+	h = mix(h, uint64(x.Leader))
 	return h
 }

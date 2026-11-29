@@ -727,6 +727,34 @@ func holding(ns, set []*layout.Node) []*layout.Node {
 	return out
 }
 
+// absoluteTab returns the style of the absolute position tab c in a run
+// of style rs (17.3.3.23 ptab): a tab to the left edge, the middle or the
+// right edge of the margins or of the paragraph's indents, whatever the
+// paragraph's tab stops, with its leader.
+//
+// # Corpus evidence
+//
+//   - poi/docx: document/bug57031.docx prints "Page 1 of 14" after a right
+//     tab to the margin ending at the right margin, where the footer
+//     style's centre stop would put it in the middle.
+//   - libreoffice/docx: ooxmlexport/fdo67013.docx and openxmlsdk/docx
+//     footer_header/footer_header-fisrt.docx end their footers' text at
+//     the right margin the same way.
+//   - litho/docx para-tabs: a centre tab to the margin centres its text
+//     on 306 points with a dot leader to a right one, and a right tab to
+//     the indents ends its text at the right indent, 468 points.
+func (d *document) absoluteTab(rs *css.Style, c *ooxml.Element) *css.Style {
+	ts := *rs
+	ts.AbsoluteTab = css.AbsoluteTab{Set: true, Margin: attrOr(c, "relativeTo") != "indent", Leader: tabLeader(attrOr(c, "leader"))}
+	switch attrOr(c, "alignment") {
+	case "center":
+		ts.AbsoluteTab.Align = css.TabCenter
+	case "right":
+		ts.AbsoluteTab.Align = css.TabRight
+	}
+	return d.share(&ts)
+}
+
 // ltrRun lays a run without w:rtl in a right-to-left paragraph out as
 // left-to-right text, embedded: Word gives its weak and neutral
 // characters, the punctuation and digits at its ends among them, the
@@ -1585,8 +1613,11 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		switch {
 		case c.Is(w, "t"):
 			buf.WriteString(wordText(c))
-		case c.Is(w, "tab"), c.Is(w, "ptab"):
+		case c.Is(w, "tab"):
 			buf.WriteByte('\t')
+		case c.Is(w, "ptab"):
+			flush()
+			el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: d.absoluteTab(&rs, c), Text: "\t"})
 		case c.Is(w, "br"):
 			switch attrOr(c, "type") {
 			case "page", "column":

@@ -65,6 +65,33 @@ func (e *engine) nextStop(root *box, at float64) (css.TabStop, bool) {
 	return css.TabStop{Pos: (math.Floor(base/step+eps) + 1) * step}, true
 }
 
+// absoluteStop returns the stop an absolute tab abs of the block
+// container root goes to (ECMA-376 Part 1, 17.3.3.23 ptab): the start
+// edge, the middle or the end edge of root's content box, or of its
+// containing block under abs.Margin, measured from the start edge of
+// root's content box as tab stops are. The place may lie before that edge,
+// a negative Pos.
+func absoluteStop(root *box, abs css.AbsoluteTab) css.TabStop {
+	st, en := css.Left, css.Right
+	if root.st.Direction == css.RTL {
+		st, en = en, st
+	}
+	from, to := 0.0, root.w
+	if abs.Margin {
+		from -= root.m[st] + root.bd[st] + root.pd[st]
+		to += root.m[en] + root.bd[en] + root.pd[en]
+	}
+	pos := from
+	switch abs.Align {
+	case css.TabCenter:
+		pos = (from + to) / 2
+	case css.TabRight:
+		pos = to
+	case css.TabLeft, css.TabDecimal, css.TabBar:
+	}
+	return css.TabStop{Pos: pos, Align: abs.Align, Leader: abs.Leader}
+}
+
 // officeTab returns the width of the tab at character i of p, a paragraph
 // of the Office container root, when the tab starts at offset at from the start
 // edge of root's content box on a line that ends at lineEnd, and whether
@@ -78,7 +105,11 @@ func (e *engine) nextStop(root *box, at float64) (css.TabStop, bool) {
 // the line, as Writer cuts it at the right margin, unless root's
 // css.Office.TabOverMargin takes the tab to it.
 func (e *engine) officeTab(root *box, p *ifcPara, w []float64, i int, at, lineEnd float64) (float64, bool) {
+	abs := p.infos[p.p.RunOf(i)].box.st.AbsoluteTab
 	ts, ok := e.nextStop(root, at)
+	if abs.Set {
+		ts, ok = absoluteStop(root, abs), true
+	}
 	if !ok {
 		return 0, false
 	}
@@ -117,6 +148,18 @@ func (e *engine) officeTab(root *box, p *ifcPara, w []float64, i int, at, lineEn
 	case css.TabLeft, css.TabBar:
 	}
 	tw = max(tw, 0)
+	if abs.Set {
+		if at > ts.Pos+eps {
+			// A tab past its place goes to it on the next line.
+			return 0, true
+		}
+		if ts.Pos > lineEnd+eps {
+			// The place holds past a narrowed line's end: the text
+			// runs on to it.
+			p.tabs[i] = tabChoice{leader: ts.Leader, past: true}
+		}
+		return tw, false
+	}
 	if ts.Pos > lineEnd+eps {
 		if root.st.TabOverMargin {
 			p.tabs[i] = tabChoice{leader: ts.Leader, past: true}
