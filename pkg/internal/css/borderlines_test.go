@@ -41,3 +41,24 @@ func TestBorderLines_Bands(t *testing.T) {
 		}
 	}
 }
+
+// TestBorderLines_WriterBands lays Writer's borders out in the bands they
+// state, in twips from the outer edge.
+func TestBorderLines_WriterBands(t *testing.T) {
+	for _, tt := range []struct {
+		kind   LinesKind
+		shaded bool
+	}{{LinesWriterDouble, false}, {LinesWriterGroove, true}, {LinesWriterInset, true}} {
+		l := BorderLines{Kind: tt.kind, Twips: [3]uint8{15, 20, 1}}
+		b, n, shaded := l.Bands()
+		if n != 3 || b[0] != 0.75 || b[1] != 1 || b[2] != 0.05 || shaded != tt.shaded || !tt.kind.Writer() {
+			t.Errorf("%d: bands %v (%d), shaded %v", tt.kind, b, n, shaded)
+		}
+		if l.Width() != 1.8 {
+			t.Errorf("%d: width %v, want 1.8", tt.kind, l.Width())
+		}
+	}
+	if LinesEngrave.Writer() {
+		t.Error("threeDEngrave is a Writer kind")
+	}
+}

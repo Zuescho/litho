@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"math"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -716,6 +717,16 @@ func foldBox(border [4]css.Border, padding [4]float64, layer odf.Props) ([4]css.
 			border[i] = parseBorder(v)
 		}
 	}
+	all, hasAll := layer.Lookup("style:border-line-width")
+	for i, s := range sideNames {
+		v, ok := layer.Lookup("style:border-line-width-" + s)
+		if !ok {
+			v, ok = all, hasAll
+		}
+		if ok && border[i].Style == css.Double {
+			border[i] = doubleWidths(border[i], v)
+		}
+	}
 	if v, ok := layer.Lookup("fo:padding"); ok {
 		if pt, ok := odf.Length(v); ok && pt >= 0 {
 			padding = [4]float64{pt, pt, pt, pt}
@@ -771,6 +782,86 @@ func parseBorder(v string) css.Border {
 	}
 	if !widthSet && bd.Style != css.BorderNone {
 		bd.Width = borderWidths["medium"]
+	}
+	return writerShaded(bd)
+}
+
+// writerLines sets the bands of bd, a border of Writer's kind k, from
+// their widths in points, outer first: the widths rounded to whole twips,
+// as Writer stores them, the border's width their sum. A band wider than
+// [css.BorderLines] holds leaves bd as it is, drawn by its style.
+func writerLines(bd css.Border, k css.LinesKind, outer, gap, inner float64) css.Border {
+	l := css.BorderLines{Kind: k}
+	for i, v := range [3]float64{outer, gap, inner} {
+		tw := math.Round(max(v, 0) * 20)
+		if tw > math.MaxUint8 {
+			return bd
+		}
+		l.Twips[i] = uint8(tw) // fits uint8: checked above
+	}
+	bd.Lines = l
+	bd.Width = l.Width()
+	return bd
+}
+
+// doubleWidths sets the lines of bd, a double border, from v, a
+// style:border-line-width (ODF 1.3, Part 3, 20.252): the inner line's
+// width, the distance and the outer line's width.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, 1.5 pt double
+//     borders of widths "0.001cm 0.026cm 0.026cm", "0.05cm 0.05cm
+//     0.05cm" and "0.1cm 0.02cm 0.03cm" print an outer line of 0.75, 1.4
+//     and 0.85 pt and an inner one of 1 twip (stroked at 0.1 pt), 1.4 and
+//     2.85 pt on every side; one with no widths prints thirds.
+func doubleWidths(bd css.Border, v string) css.Border {
+	f := strings.Fields(v)
+	if len(f) != 3 {
+		return bd
+	}
+	var w [3]float64
+	for i, s := range f {
+		pt, ok := odf.Length(s)
+		if !ok {
+			return bd
+		}
+		w[i] = pt
+	}
+	return writerLines(bd, css.LinesWriterDouble, w[2], w[1], w[0])
+}
+
+// writerShaded sets the bands of bd, a groove, ridge, inset or outset
+// border of fo:border, as Writer draws them: a groove or a ridge in
+// three bands of a quarter, half and a quarter of its width; an inset or
+// an outset as a 0.75 pt dark line on its inner or outer side, a gap and
+// a line of the colour each half of what is left of the width less
+// 1.5 pt, its width that sum.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, grooves and ridges
+//     of 1, 3 and 6 pt print bands of 0.25, 0.5 and 0.25 points, 0.75,
+//     1.5 and 0.75, 1.5, 3 and 1.5 on every side, the dark one outside
+//     the groove; insets of 3 and 6 pt print a line of the colour of 0.75
+//     and 2.25 pt outside, as wide a gap and a dark 0.75 line, their text
+//     0.75 pt nearer the border than a groove's; outsets the dark line
+//     outside; an outset of 1 pt the dark line alone.
+//   - libreoffice/odt odfexport/charborder.odt: a 2.01 pt outset prints a
+//     dark 0.75 line, a gap of 0.25 and a 0.25 line.
+func writerShaded(bd css.Border) css.Border {
+	w := bd.Width
+	switch bd.Style { //nolint:exhaustive // the other styles keep their rule
+	case css.Groove:
+		return writerLines(bd, css.LinesWriterGroove, w/4, w/2, w/4)
+	case css.Ridge:
+		return writerLines(bd, css.LinesWriterRidge, w/4, w/2, w/4)
+	case css.Inset:
+		b := max((w-1.5)/2, 0)
+		return writerLines(bd, css.LinesWriterInset, b, b, 0.75)
+	case css.Outset:
+		b := max((w-1.5)/2, 0)
+		return writerLines(bd, css.LinesWriterOutset, 0.75, b, b)
 	}
 	return bd
 }

@@ -354,10 +354,12 @@ type Border struct {
 // shaded bands (ECMA-376 Part 1, 17.18.2 ST_Border): its kind and the
 // width its sz gives, in eighths of a point. ST_Border names the lines
 // and leaves their widths to the application; [BorderLines.Bands] gives
-// the widths Word prints.
+// the widths Word prints. Writer's kinds state their bands instead, in
+// Twips, from the box's outer edge in.
 type BorderLines struct {
 	Kind    LinesKind
 	Eighths uint8
+	Twips   [3]uint8
 }
 
 // LinesKind is the kind of a [BorderLines]: Word's compound and 3-D
@@ -381,15 +383,34 @@ const (
 	LinesThinThickThinLarge
 	LinesEmboss
 	LinesEngrave
+	// Writer's double line, groove, ridge, inset and outset borders
+	// (ODF 1.3, Part 3, 20.183 fo:border and 20.252
+	// style:border-line-width): three bands of [BorderLines.Twips] from
+	// the outer edge of the box on every side. A double line draws its
+	// first and last bands in the border's colour; a groove and a ridge
+	// draw three shades of it, dark to light and light to dark; an inset
+	// draws its first band in the colour and its last in its dark shade,
+	// an outset the other way round, the middle band a gap.
+	LinesWriterDouble
+	LinesWriterGroove
+	LinesWriterRidge
+	LinesWriterInset
+	LinesWriterOutset
 )
+
+// Writer reports a kind of Writer's, whose bands lie from the outer edge
+// of the box in on every side.
+func (k LinesKind) Writer() bool { return k >= LinesWriterDouble }
 
 // Bands returns the widths of the bands of l in points, from the top of a
 // horizontal side and from the left of a vertical one, whichever side of
-// the box it is; n of them, at most five. The bands at even indexes are
+// the box it is, or from the box's outer edge for a [LinesKind.Writer]
+// kind; n of them, at most five. The bands at even indexes are
 // lines and those at odd ones gaps, but for a 3-D border (shaded), whose
 // three bands are all drawn: light, middle and dark from the top or left
-// for threeDEmboss, dark, middle and light for threeDEngrave. They sum to
-// the width the border takes.
+// for threeDEmboss, dark, middle and light for threeDEngrave; Writer's
+// shaded kinds draw as [LinesWriterGroove] says. They sum to the width
+// the border takes.
 //
 // Word draws, of w the sz width: a double line as two lines of w a gap
 // of w apart, a triple one as three; the thick line of a thin-thick or
@@ -461,6 +482,9 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 	case LinesEmboss, LinesEngrave:
 		set(bd, w, bd)
 		shaded = true
+	case LinesWriterDouble, LinesWriterGroove, LinesWriterRidge, LinesWriterInset, LinesWriterOutset:
+		set(float64(l.Twips[0])/20, float64(l.Twips[1])/20, float64(l.Twips[2])/20)
+		shaded = l.Kind != LinesWriterDouble
 	case LinesNone:
 	}
 	return bands, n, shaded

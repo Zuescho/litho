@@ -2466,6 +2466,9 @@ func equalBorderLines(a, b *BorderLines) bool {
 	if a.Eighths != b.Eighths {
 		return false
 	}
+	if a.Twips != b.Twips {
+		return false
+	}
 	return true
 }
 
@@ -2473,6 +2476,9 @@ func equalBorderLines(a, b *BorderLines) bool {
 func hashBorderLines(h uint64, x *BorderLines) uint64 {
 	h = mix(h, uint64(x.Kind))
 	h = mix(h, uint64(x.Eighths))
+	for i1 := range x.Twips {
+		h = mix(h, uint64(x.Twips[i1]))
+	}
 	return h
 }
 

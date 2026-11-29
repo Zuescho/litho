@@ -70,3 +70,73 @@ func TestWordShades(t *testing.T) {
 		}
 	}
 }
+
+// TestWriterShades derives the shades of Writer's groove and ridge
+// borders, and the dark band of its insets and outsets, from their
+// colour as LibreOffice prints them, to 3 levels of 255.
+func TestWriterShades(t *testing.T) {
+	hex := func(v uint32) typeset.Color {
+		return typeset.Color{R: float64(v>>16) / 255, G: float64(v>>8&0xff) / 255, B: float64(v&0xff) / 255, A: 1}
+	}
+	tests := []struct{ c, dark, mid, light, half uint32 }{
+		{0x000000, 0x000000, 0x2A2A2A, 0x535353, 0x000000},
+		{0x808080, 0x2B2B2B, 0x565656, 0x838383, 0x404040},
+		{0xFF0000, 0x550000, 0xAB0000, 0xFF0606, 0x800000},
+		{0x6666FF, 0x0000BB, 0x1212FF, 0x6C6CFF, 0x0000B3},
+		{0x99FF66, 0x3EBB00, 0x61FF12, 0x9DFF6C, 0x3CB300},
+		{0xFFFFFF, 0xAAAAAA, 0xD5D5D5, 0xFFFFFF, 0x808080},
+		{0x003366, 0x003264, 0x005DBA, 0x0D86FF, 0x001A33},
+	}
+	for _, tt := range tests {
+		dark, mid, light, half := writerShades(hex(tt.c))
+		for i, pair := range [4]struct {
+			got  typeset.Color
+			want uint32
+		}{{dark, tt.dark}, {mid, tt.mid}, {light, tt.light}, {half, tt.half}} {
+			want := hex(pair.want)
+			if math.Abs(pair.got.R-want.R) > 3.0/255 || math.Abs(pair.got.G-want.G) > 3.0/255 || math.Abs(pair.got.B-want.B) > 3.0/255 {
+				t.Errorf("%06X shade %d = %+v, want %06X", tt.c, i, pair.got, pair.want)
+			}
+		}
+	}
+}
+
+// TestBorders_WriterLines draws Writer's double line from the box's outer
+// edge in on every side: the wide line outside, the thin one inside, on
+// the bottom and the right sides too.
+func TestBorders_WriterLines(t *testing.T) {
+	root := doc(el(sty(width(2), height(2), border(4, css.Double, red), func(s *css.Style) {
+		for i := range s.Border {
+			// A line of 2 pixels outside, a gap and a line of a pixel each.
+			s.Border[i].Lines = css.BorderLines{Kind: css.LinesWriterDouble, Twips: [3]uint8{30, 15, 15}}
+		}
+	})))
+	img := render(t, run(t, root, page(10, 10)), 1)
+	red := color.NRGBA{255, 0, 0, 255}
+	want := []bool{true, true, false, true, false, false, true, false, true, true}
+	for i, ink := range want {
+		if i == 4 || i == 5 {
+			continue
+		}
+		for _, p := range [][2]int{{4, i}, {i, 4}} {
+			if got := at(img, p[0], p[1]) == red; got != ink {
+				t.Errorf("pixel (%d, %d) inked %v, want %v", p[0], p[1], got, ink)
+			}
+		}
+	}
+}
+
+// TestBorders_WriterHairline draws a band of Writer's double line
+// thinner than the thinnest stroke at that stroke, centred on the band.
+func TestBorders_WriterHairline(t *testing.T) {
+	g := &ditem{group: true}
+	bdr := css.Border{Width: 0.8, Style: css.Double, Lines: css.BorderLines{Kind: css.LinesWriterDouble, Twips: [3]uint8{15, 0, 1}}}
+	linesSide(g, css.Top, bdr, typeset.Color{A: 1}, typeset.Rect{Width: 10, Height: 10}, [4]float64{0.8, 0.8, 0.8, 0.8})
+	if len(g.kids) != 2 {
+		t.Fatalf("%d bands", len(g.kids))
+	}
+	ops := g.kids[1].frag.(*typeset.Path).Ops
+	if y0, y1 := ops[0].P[0].Y, ops[2].P[0].Y; !near(y0, 0.725) || !near(y1, 0.825) {
+		t.Errorf("thin band from %v to %v, want 0.725 to 0.825", y0, y1)
+	}
+}

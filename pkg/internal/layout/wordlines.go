@@ -10,7 +10,8 @@ import (
 // This file draws a word processor's border of several lines or of 3-D
 // shades (css.Border.Lines): bands across the border's width, in the
 // order css.BorderLines.Bands gives from the top or the left of the page,
-// whichever side of the box they lie on.
+// whichever side of the box they lie on, or from the box's outer edge
+// for Writer's kinds.
 
 // hlsLevels is the scale of the hue, lightness and saturation Word works
 // its 3-D shades in, as Windows' colour dialog does: 0 to 240.
@@ -132,6 +133,32 @@ func fromHLS(h, l, s, a float64) typeset.Color {
 	return typeset.Color{R: channel(h + 1.0/3), G: channel(h), B: channel(h - 1.0/3), A: a}
 }
 
+// writerShades returns the dark, middle and light shades Writer draws a
+// groove or a ridge of colour c in, and the dark shade of an inset or an
+// outset: the hue and the saturation are c's; under a lightness of one
+// half the bands are 0, 42 and 83 levels of 255 lighter than c, from one
+// half 85 and 42 darker and 3 lighter; an inset's or an outset's dark
+// band is half as light.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, groove and ridge
+//     borders of 000000 print bands of 000000, 2A2A2A and 535353; 808080
+//     of 2B2B2B, 565656 and 838383; FF0000 of 550000, AB0000 and FF0606;
+//     6666FF of 0000BB, 1212FF and 6C6CFF; 99FF66 of 3EBB00, 61FF12 and
+//     9DFF6C; FFFFFF of AAAAAA, D5D5D5 and FFFFFF; 003366 of 003264,
+//     005DBA and 0D86FF; insets and outsets of those colours a dark band
+//     of half their lightness (6666FF: 0000B3).
+func writerShades(c typeset.Color) (dark, mid, light, half typeset.Color) {
+	h, l, s := toHLS(c)
+	d, m, li := l, l+42.0/255, l+83.0/255
+	if l >= 0.5 {
+		d, m, li = l-85.0/255, l-42.0/255, l+3.0/255
+	}
+	at := func(v float64) typeset.Color { return fromHLS(h, min(max(v, 0), 1), s, c.A) }
+	return at(d), at(m), at(li), at(l / 2)
+}
+
 // lineBands returns the bands of the border lines l of colour c that
 // paint, as fractions of the border's width from its start (its top or
 // its left) and their colours, in that order; n of them.
@@ -151,6 +178,19 @@ func lineBands(l css.BorderLines, c typeset.Color) (from, to [5]float64, cols [5
 			shades[0], shades[2] = shades[2], shades[0]
 		}
 	}
+	if l.Kind.Writer() {
+		dark, mid, light, half := writerShades(c)
+		switch l.Kind { //nolint:exhaustive // the other kinds draw in c
+		case css.LinesWriterGroove:
+			shades = [3]typeset.Color{dark, mid, light}
+		case css.LinesWriterRidge:
+			shades = [3]typeset.Color{light, mid, dark}
+		case css.LinesWriterInset:
+			shaded, shades = false, [3]typeset.Color{c, c, half}
+		case css.LinesWriterOutset:
+			shaded, shades = false, [3]typeset.Color{half, c, c}
+		}
+	}
 	at := 0.0
 	for i, v := range b[:k] {
 		start := at / total
@@ -159,7 +199,7 @@ func lineBands(l css.BorderLines, c typeset.Color) (from, to [5]float64, cols [5
 			continue
 		}
 		from[n], to[n], cols[n] = start, at/total, c
-		if shaded {
+		if shaded || l.Kind == css.LinesWriterInset || l.Kind == css.LinesWriterOutset {
 			cols[n] = shades[i]
 		}
 		n++
@@ -171,7 +211,8 @@ func lineBands(l css.BorderLines, c typeset.Color) (from, to [5]float64, cols [5
 // of colour c on the border box r, its sides bd points wide, into g,
 // unclipped: each band an axis-aligned rectangle along the side at its
 // share of the side's width, counted from the top or the left of the
-// page, so that a band lies where it does on every side of the box, its
+// page, so that a band lies where it does on every side of the box (from
+// the box's outer edge for Writer's kinds), its
 // ends reaching into the corners as far as the band's depth from the
 // outer edge goes into the other side, as Word draws them: the bands of
 // two sides meet at a corner as nested L shapes.
@@ -184,10 +225,16 @@ func linesSide(g *ditem, s css.Side, bdr css.Border, c typeset.Color, r typeset.
 	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
 	for i := range n {
 		// The band's depth from the side's outer edge: the bottom and
-		// the right sides count their bands from their inner edge.
+		// the right sides count Word's bands from their inner edge.
 		a, z := float64(from[i]*w), float64(to[i]*w)
-		if s == css.Bottom || s == css.Right {
+		if (s == css.Bottom || s == css.Right) && !bdr.Lines.Kind.Writer() {
 			a, z = float64((1-to[i])*w), float64((1-from[i])*w)
+		}
+		if d := css.MinBorderStroke - (z - a); bdr.Lines.Kind.Writer() && z > a && d > 0 {
+			// Writer strokes a line of a twip or two at its thinnest
+			// stroke, centred on the band.
+			half := float64(d / 2)
+			a, z = a-half, z+half
 		}
 		var band typeset.Rect
 		switch s {
