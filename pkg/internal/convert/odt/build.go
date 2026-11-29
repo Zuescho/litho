@@ -140,6 +140,9 @@ type builder struct {
 	// ([builder.spacing]); noTopAtStart drops the top margin of the
 	// block that starts a page, under AddParaTableSpacingAtStart false.
 	spaceMax, noTopAtStart bool
+	// marks are the kinds of index the body holds marks of
+	// ([builder.indexMarks]), nil until read.
+	marks map[string]bool
 	// noLineGap leaves each face's line gap out of the lines, as Writer
 	// does when the settings leave its external leading out
 	// ([externalLeading]).
@@ -459,6 +462,57 @@ func spacingEdge(n *layout.Node, side css.Side) (edge *layout.Node, crossed bool
 	return n, crossed
 }
 
+// markedIndex returns the index body of c, a text:alphabetical-index or
+// text:bibliography (ODF 1.3, Part 3, 8.8 and 8.9), as Writer prints it
+// once it updates the document's indexes: a document that holds no mark
+// of its kind (text:alphabetical-index-mark, -mark-start, a concordance
+// file, text:bibliography-mark) leaves the index its title alone. An
+// index whose document holds marks keeps the entries it saved.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/ooo77837-1.odt holds a bibliography and
+//     an alphabetical index of saved entries and no mark: LibreOffice
+//     prints their titles, "References" and "Main index", alone.
+//   - libreoffice/odt: odfimport/BibliographyEntryField.odt holds one
+//     bibliography mark and prints the saved entry.
+func (b *builder) markedIndex(c *odf.Element) *odf.Element {
+	body := c.Child(odf.NSText, "index-body")
+	if body == nil || b.indexMarks()[c.Name.Local] {
+		return body
+	}
+	title := &odf.Element{Name: body.Name, Attr: body.Attr}
+	title.Children = body.All(odf.NSText, "index-title")
+	return title
+}
+
+// indexMarks returns the kinds of index, by element name, the document's
+// body holds marks of, read once.
+func (b *builder) indexMarks() map[string]bool {
+	if b.marks != nil {
+		return b.marks
+	}
+	b.marks = map[string]bool{}
+	stack := []*odf.Element{odf.Section(b.pkg.Content, "body")}
+	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if cur == nil || cur.IsText() {
+			continue
+		}
+		if cur.Name.Space == odf.NSText {
+			switch cur.Name.Local {
+			case "alphabetical-index-mark", "alphabetical-index-mark-start", "alphabetical-index-auto-mark-file":
+				b.marks["alphabetical-index"] = true
+			case "bibliography-mark":
+				b.marks["bibliography"] = true
+			}
+		}
+		stack = append(stack, cur.Children...)
+	}
+	return b.marks
+}
+
 // noLength reports a vertical margin or padding of no length.
 func noLength(d css.Dimension) bool {
 	return d.Value == 0 && d.Fraction == 0 && (d.Kind == css.Points || d.Kind == css.Auto)
@@ -505,8 +559,9 @@ func (b *builder) block(c *odf.Element, ctx *blockCtx) []*layout.Node {
 			return b.section(c, *ctx)
 		case "table-of-content":
 			return b.tableOfContent(c, *ctx)
-		case "alphabetical-index", "illustration-index",
-			"table-index", "object-index", "user-index", "bibliography":
+		case "alphabetical-index", "bibliography":
+			return b.blocks(b.markedIndex(c), *ctx)
+		case "illustration-index", "table-index", "object-index", "user-index":
 			return b.blocks(c.Child(odf.NSText, "index-body"), *ctx)
 		case "index-title":
 			return b.blocks(c, *ctx)
