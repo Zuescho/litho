@@ -248,6 +248,10 @@ func (c *collector) walk(k *box) {
 	case k.kind == kindBreak:
 		c.cur.clear, c.cur.brk = k.st.Clear, k
 		c.breakPara()
+		// A forced line break ends the word before it: capitalize starts
+		// the word after it afresh (CSS Text 3, 2.1.1; UAX #29 breaks a
+		// word at a line feed).
+		c.prev = 0
 	case k.kind == kindInline:
 		start := c.cur.n
 		startPara := c.cur

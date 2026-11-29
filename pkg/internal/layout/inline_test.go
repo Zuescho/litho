@@ -86,6 +86,17 @@ func TestTextTransform_Cases(t *testing.T) {
 	}
 }
 
+// TestTextTransform_CapitalizeAfterBreak locks that capitalize titlecases
+// the first letter after a forced line break, which ends the word before
+// it (CSS Text 3, 2.1.1), as Chromium prints "After Break Word".
+func TestTextTransform_CapitalizeAfterBreak(t *testing.T) {
+	st := sty(func(s *css.Style) { s.TextTransform = css.Capitalize })
+	res := run(t, doc(el(st, txt(st, "before"), br(st), txt(st, "after break"))), page(400, 50))
+	if got, _ := lineTexts(res, 1); strings.Join(got, "|") != "Before|After Break" {
+		t.Errorf("lines %q, want Before|After Break", got)
+	}
+}
+
 func TestTextAlign_Offsets(t *testing.T) {
 	al := func(a css.TextAlign, d css.Direction) func(*css.Style) {
 		return func(s *css.Style) { s.TextAlign, s.Direction = a, d }
