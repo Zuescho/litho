@@ -59,7 +59,10 @@ func (w *sheetReader) conditionalFormats(root *ooxml.Element) {
 			if ns.rule == nsX14 && attr(e, "type") == "dataBar" && ext.used[attr(e, "id")] {
 				continue
 			}
-			rule, ops := w.cfRule(e, ranges, ext, ns)
+			rule, ops, paints := w.cfRule(e, ranges, ext, ns)
+			if !paints {
+				continue
+			}
 			for _, op := range ops {
 				op.rule = len(c.Rules)
 				refs = append(refs, op)
@@ -135,8 +138,17 @@ type pendingOperand struct {
 }
 
 // cfRule reads one rule against the ranges it applies to, with the
-// operands that refer to a cell.
-func (w *sheetReader) cfRule(e *ooxml.Element, ranges []sheet.Range, ext *dataBarExt, ns cfNames) (sheet.Rule, []pendingOperand) {
+// operands that refer to a cell; false for a colour scale, a data bar or
+// an icon set whose thresholds do not resolve over ranges that hold no
+// number, which paints nothing, as it paints numbers alone.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/NoExtDataB1.xlsx and
+//     O12_templates/VendorScorecardReport_TP10194032.xltx hold colour
+//     scales, data bars and icon sets whose percentile and min thresholds
+//     have no number to resolve over; Excel paints nothing there.
+func (w *sheetReader) cfRule(e *ooxml.Element, ranges []sheet.Range, ext *dataBarExt, ns cfNames) (sheet.Rule, []pendingOperand, bool) {
 	r := w.r
 	rule := sheet.Rule{Priority: max(intAttr(e, "priority", 0), 0), StopIfTrue: boolAttr(e, "stopIfTrue")}
 	if id, ok := ooxml.Int(attr(e, "dxfId")); ok {
@@ -233,6 +245,9 @@ func (w *sheetReader) cfRule(e *ooxml.Element, ranges []sheet.Range, ext *dataBa
 		}
 		vals, ok := w.cfvos(cs, ns.rule, "val", ranges)
 		if !ok || len(vals) != len(rule.Scale) {
+			if !numbered(w.sh, ranges) {
+				return rule, nil, false
+			}
 			rule.Kind, rule.Formula = sheet.RuleExpression, "colorScale"
 			break
 		}
@@ -253,6 +268,9 @@ func (w *sheetReader) cfRule(e *ooxml.Element, ranges []sheet.Range, ext *dataBa
 		}
 		vals, ok := w.cfvos(src, cfvoNS, valAttr, ranges)
 		if !ok || len(vals) != 2 {
+			if !numbered(w.sh, ranges) {
+				return rule, nil, false
+			}
 			rule.Kind, rule.Formula = sheet.RuleExpression, "dataBar"
 			break
 		}
@@ -261,18 +279,26 @@ func (w *sheetReader) cfRule(e *ooxml.Element, ranges []sheet.Range, ext *dataBa
 	case "iconSet":
 		rule.Kind = sheet.RuleIconSet
 		iconSet(&rule, w, e.Child(ns.rule, "iconSet"), ns, ranges)
+		if rule.Icons == "" && !numbered(w.sh, ranges) {
+			return rule, nil, false
+		}
 	default:
 		rule.Kind = sheet.RuleExpression
 		rule.Formula = typ
 		if len(formulas) > 0 {
 			rule.Formula = formulas[0]
 		}
-		return rule, nil
+		return rule, nil, true
 	}
 	for i := range refs {
 		refs[i].otherFormulas = hard
 	}
-	return rule, refs
+	return rule, refs, true
+}
+
+// numbered reports whether the ranges of sh hold a number.
+func numbered(sh *sheet.Sheet, ranges []sheet.Range) bool {
+	return len(sheet.RangeNumbers(sh, ranges)) > 0
 }
 
 // cellOperand reads an operand that refers to one cell: an absolute

@@ -239,3 +239,22 @@ func TestRead_IconSets(t *testing.T) {
 		t.Errorf("extended icon set %+v", x)
 	}
 }
+
+// TestRead_ScalesOverNoNumber leaves out a colour scale, a data bar and
+// an icon set whose thresholds need the numbers of a range that holds
+// none, as Office 2007 templates write them over empty tables: they
+// paint numbers alone, and nothing is reported.
+func TestRead_ScalesOverNoNumber(t *testing.T) {
+	t.Parallel()
+	ws := `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>a</t></is></c></row></sheetData>` +
+		`<conditionalFormatting sqref="A1:A9"><cfRule type="colorScale" priority="1"><formula>MAX(IF(ISBLANK($A$1:$A$9), "", $A$1:$A$9))</formula>` +
+		`<colorScale><cfvo type="min" val="0"/><cfvo type="percent" val="50"/><cfvo type="max" val="0"/><color rgb="FFF8696B"/><color rgb="FFFFEB84"/><color rgb="FF63BE7B"/></colorScale></cfRule>` +
+		`<cfRule type="dataBar" priority="2"><dataBar><cfvo type="min" val="0"/><cfvo type="max" val="0"/><color rgb="FF638EC6"/></dataBar></cfRule>` +
+		`<cfRule type="iconSet" priority="3"><iconSet><cfvo type="percentile" val="0"/><cfvo type="percentile" val="33"/><cfvo type="percentile" val="67"/></iconSet></cfRule>` +
+		`<cfRule type="top10" dxfId="0" priority="4" rank="10"/></conditionalFormatting>`
+	doc, _ := readBytes(t, oneSheet(t, ws))
+	cf := doc.Sheets[0].Conditional
+	if len(cf) != 1 || len(cf[0].Rules) != 1 || cf[0].Rules[0].Kind != sheet.RuleTop {
+		t.Errorf("conditional formats %+v, want the top 10 rule alone", cf)
+	}
+}

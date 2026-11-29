@@ -89,7 +89,7 @@ func (r *reader) condRule(sh *sheet.Sheet, e *odf.Element, ranges []sheet.Range)
 		}
 		vals, ok := thresholds(sh, entries, ranges)
 		if !ok || len(vals) != len(rule.Scale) {
-			return sheet.Rule{Kind: sheet.RuleExpression, Formula: "color-scale"}, true
+			return sheet.Rule{Kind: sheet.RuleExpression, Formula: "color-scale"}, numbered(sh, ranges)
 		}
 		rule.Values = vals
 		return rule, true
@@ -106,7 +106,7 @@ func (r *reader) condRule(sh *sheet.Sheet, e *odf.Element, ranges []sheet.Range)
 		}
 		vals, ok := thresholds(sh, entries, ranges)
 		if !ok || len(vals) != 2 {
-			return sheet.Rule{Kind: sheet.RuleExpression, Formula: "data-bar"}, true
+			return sheet.Rule{Kind: sheet.RuleExpression, Formula: "data-bar"}, numbered(sh, ranges)
 		}
 		rule.Values = vals
 		// The axis, the lengths in percent, the gradient and the
@@ -149,13 +149,21 @@ func (r *reader) condRule(sh *sheet.Sheet, e *odf.Element, ranges []sheet.Range)
 		}
 		vals, ok := thresholds(sh, entries, ranges)
 		if !ok {
-			return sheet.Rule{Kind: sheet.RuleIconSet}, true
+			return sheet.Rule{Kind: sheet.RuleIconSet}, numbered(sh, ranges)
 		}
 		rule.Values = vals
 		rule.IconsOnly = e.A(nsCalcExt, "show-value") == "false"
 		return rule, true
 	}
 	return sheet.Rule{}, false
+}
+
+// numbered reports whether the ranges of sh hold a number: a colour
+// scale, a data bar or an icon set whose thresholds do not resolve over
+// ranges holding none paints nothing, as it paints numbers alone, and is
+// left out without a word.
+func numbered(sh *sheet.Sheet, ranges []sheet.Range) bool {
+	return len(sheet.RangeNumbers(sh, ranges)) > 0
 }
 
 // minBarMaxLength is the shortest a data bar's longest bar is read: 0.1

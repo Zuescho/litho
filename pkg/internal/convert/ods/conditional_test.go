@@ -252,3 +252,22 @@ func TestRead_ComparisonWithCall(t *testing.T) {
 		t.Errorf("rule %+v, want lessThan TODAY()", r)
 	}
 }
+
+// TestRead_ScalesOverNoNumber leaves out without a warning a colour
+// scale, a data bar and an icon set whose thresholds need the numbers of
+// a range that holds none: they paint numbers alone.
+func TestRead_ScalesOverNoNumber(t *testing.T) {
+	f := flat{body: `<table:table table:name="S"><table:table-row><table:table-cell office:value-type="string"><text:p>a</text:p></table:table-cell></table:table-row>` +
+		`<calcext:conditional-formats><calcext:conditional-format calcext:target-range-address="S.A1:S.A4">` +
+		`<calcext:color-scale><calcext:color-scale-entry calcext:value="0" calcext:type="minimum" calcext:color="#ff0000"/><calcext:color-scale-entry calcext:value="0" calcext:type="maximum" calcext:color="#0000ff"/></calcext:color-scale>` +
+		`<calcext:data-bar calcext:positive-color="#00ff00"><calcext:formatting-entry calcext:value="0" calcext:type="minimum"/><calcext:formatting-entry calcext:value="0" calcext:type="maximum"/></calcext:data-bar>` +
+		`<calcext:icon-set calcext:icon-set-type="3Arrows"><calcext:formatting-entry calcext:value="0" calcext:type="percentile"/><calcext:formatting-entry calcext:value="33" calcext:type="percentile"/><calcext:formatting-entry calcext:value="67" calcext:type="percentile"/></calcext:icon-set>` +
+		`</calcext:conditional-format></calcext:conditional-formats></table:table>`}
+	doc, warnings := read(t, f.bytes())
+	if cf := doc.Sheets[0].Conditional; len(cf) != 0 {
+		t.Errorf("conditional formats %+v, want none", cf)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings %v", warnings)
+	}
+}
