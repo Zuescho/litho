@@ -674,7 +674,8 @@ type DataTable struct {
 	// series' legend key before its name.
 	HBorder, VBorder, Outline, Keys bool
 	Style                           TextStyle
-	// Fill is the background of each cell's text, nil for none.
+	// Fill is the background of each cell's text, nil for none; Office
+	// leaves it out under [OfficeRules].
 	Fill *Paint
 	// Line is the border lines' stroke, nil for none.
 	Line *Stroke

@@ -485,6 +485,22 @@ func TestRender_OfficeDataTableUnderPlot(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeDataTableLeavesOutItsFill fills the text of a data
+// table's cells under LibreOffice's rules and not under Office's.
+func TestRender_OfficeDataTableLeavesOutItsFill(t *testing.T) {
+	for _, office := range []bool{false, true} {
+		c := barChart(1.5, 2)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}
+		c.DataTable = &DataTable{Style: TextStyle{Size: 8, Color: typeset.Black}, Fill: &Paint{Color: blue}}
+		if office {
+			c.Rules = OfficeRules
+		}
+		if filled := len(paths(Render(context.Background(), ahem(t), c, chartRect), blue)) > 0; filled == office {
+			t.Errorf("office %v: cells filled %v", office, filled)
+		}
+	}
+}
+
 func TestRender_CustomLabelFields(t *testing.T) {
 	c := barChart(1.5, 2)
 	c.Groups[0].Series[0].Categories = Data{Values: strs("Q1", "Q2"), Cached: true}

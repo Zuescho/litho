@@ -88,7 +88,13 @@ func (t *dataTable) height() float64 {
 }
 
 // drawDataTable draws t under d: the category names, then the series'
-// names and values, with the borders chart2's DataTableView draws.
+// names and values, with the borders chart2's DataTableView draws. Under
+// [OfficeRules] the fill behind each cell's text is left out.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/ChartDataTable.xlsx fills its table
+//     #D9D9D9; Excel prints the cells white.
 func (rd *renderer) drawDataTable(d *dim, t *dataTable) {
 	dt := rd.c.DataTable
 	st := dt.Style
@@ -105,7 +111,7 @@ func (rd *renderer) drawDataTable(d *dim, t *dataTable) {
 		if al == alignLeft {
 			cx = x0 + indent + float64(titleHPad*b.style.Size) + float64(b.w/2)
 		}
-		if f := dt.Fill; f != nil && !f.None && f.Color.A > 0 {
+		if f := dt.Fill; f != nil && !f.None && f.Color.A > 0 && !rd.office() {
 			rd.add(paintPath(rectPath(typeset.Rect{X: cx - float64(b.w/2), Y: cy - float64(b.h/2), Width: b.w, Height: b.h}).Ops, f, nil))
 		}
 		rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)
