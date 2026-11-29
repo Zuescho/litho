@@ -1,1 +1,1 @@
-{ "singlePage": true, "reference_of": "single-page-vertical-twin" }
+{ "singlePage": true, "reference_of": "single-page-vertical-twin", "expectedText": "expected-text.txt" }
