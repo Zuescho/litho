@@ -158,3 +158,23 @@ func TestDiagramLinearLengthsByOtherNodes(t *testing.T) {
 		t.Errorf("shapes\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestDiagramLinearValueLengths states a linear layout's length of a
+// value (21.4.2.6 constr val): millimetres, a negative spacer overlapping
+// the kids it parts, scaled with them, as chevron2 sets its rows -14.88
+// millimetres apart. Three nodes of the column's height with two spacers
+// of -5 millimetres fill 3 heights less 360000 EMU.
+func TestDiagramLinearValueLengths(t *testing.T) {
+	data := presData([]string{"a", "b", "c"}, [][]string{{"node"}}, [][]string{{"sp"}})
+	layout := `<dgm:alg type="lin"><dgm:param type="linDir" val="fromT"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="h" for="ch" forName="node" refType="h"/><dgm:constr type="h" for="ch" forName="sp" val="-5"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:shape type="rect"/></dgm:layoutNode>` +
+		`<dgm:forEach axis="followSib" ptType="sibTrans" cnt="1"><dgm:layoutNode name="sp"><dgm:alg type="sp"/><dgm:shape/></dgm:layoutNode></dgm:forEach></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(drawn(d.LayOut(500000, 1000000, nil)), "; ")
+	want := "node rect 0,0 500000x378787; node rect 0,310606 500000x378787; node rect 0,621212 500000x378787"
+	if got != want {
+		t.Errorf("shapes\n got %q\nwant %q", got, want)
+	}
+}

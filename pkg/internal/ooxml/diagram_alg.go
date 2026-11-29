@@ -725,7 +725,7 @@ func hierarchy(a *DiagramAtom, s *DiagramShape) {
 // sibTrans constraint gives; a kid centred across the direction; the
 // rules say which kids shrink. A child order "t" reverses the stacking.
 // A spacer node named as the kids' spacing stands in the line where it
-// is, once.
+// is, once. A length of a value is in millimetres.
 //
 // # Corpus evidence
 //
@@ -735,6 +735,12 @@ func hierarchy(a *DiagramAtom, s *DiagramShape) {
 //     composite, which sets the tiles 1.035 tile widths apart; Office's
 //     page, drawn under a 3-D camera, shows five tiles apart with a
 //     transition triangle at the edge between each two.
+//   - libreoffice/pptx: sd/tdf125551's chevron2 parts its three rows by
+//     spacers of -14.88 millimetres, scaled with the rows to the 254.12
+//     point frame: laid out so, five of its six shapes land within 0.1
+//     point of PowerPoint's saved drawing (the sixth is moved by the
+//     user, prSet custLinFactNeighborY); with each spacer a share of the
+//     column the rows were half as tall.
 func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint, rules []string) {
 	if len(s.Kids) == 0 || s.W == 0 || s.H == 0 {
 		return
@@ -785,8 +791,16 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			props.set(c.ForName, c.Type, trunc(float64(v)*c.Factor))
 			continue
 		}
+		value := c.HasValue && c.RefType == "none" && !c.Unbounded && numeric.Finite(c.Value) && (c.Type == "w" || c.Type == "h")
 		sib, bySibling := siblingLength(c, props, s)
 		switch {
+		case value:
+			// A value is a length in millimetres (21.4.2.6 constr val), a
+			// negative one overlapping the kids it parts.
+			props.set(c.ForName, c.Type, trunc(float64(c.Value*36000)))
+			if c.Type == along {
+				resolved[c.ForName] = true
+			}
 		case bySibling:
 			props.set(c.ForName, c.Type, sib)
 			if c.Type == along {
@@ -802,11 +816,19 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			props.set(c.ForName, "h", min(e.lengthOf(c, cons, fl, s.H), s.H))
 		}
 		if c.ForName == "sp" || c.ForName == "space" || c.ForName == "sibTrans" {
-			if c.Type == "w" {
-				spaceW = trunc(float64(s.W) * c.Factor)
-			}
-			if c.Type == "h" {
-				spaceH = trunc(float64(s.H) * c.Factor)
+			if v, ok := props.get(c.ForName, c.Type); ok && value {
+				if c.Type == "w" {
+					spaceW = v
+				} else {
+					spaceH = v
+				}
+			} else {
+				if c.Type == "w" {
+					spaceW = trunc(float64(s.W) * c.Factor)
+				}
+				if c.Type == "h" {
+					spaceH = trunc(float64(s.H) * c.Factor)
+				}
 			}
 			spaceFrom = c.ForName
 		}
