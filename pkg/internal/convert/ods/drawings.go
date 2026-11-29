@@ -180,8 +180,39 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 		r.warn(chartWarning(w.Code), w.Code, w.Effect, w.Message)
 	}
 	c.Resolver = r.rangeValues
+	visible := c.VisibleOnly
+	c.Cells = func(ref string) []chart.Value { return r.liveValues(ref, visible) }
+	c.OmitHidden = visible
 	c.Locale = r.locale
 	return c
+}
+
+// liveValues returns the values of the cells the cell range address ref
+// names, as Calc draws a chart from its cells whatever the chart's table
+// caches, without the cells of hidden and filtered rows and columns when
+// visible is set (ODF 1.3, Part 3, 19.15 chart:include-hidden-cells
+// false); nil for an address [reader.rangeValues] does not read, or one
+// spanning rows and columns both.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/multilevelcat.ods and chart2/tdf136011.ods
+//     name their categories by two columns, A2:B7 and A2:B10: the chart's
+//     table caches them as the levels Calc draws.
+func (r *reader) liveValues(ref string, visible bool) []chart.Value {
+	sh, rg, ok := r.cellRange(ref)
+	if !ok || rg.LastRow > rg.FirstRow && rg.LastColumn > rg.FirstColumn {
+		// A range of rows and columns both holds categories of several
+		// levels, which the chart's table caches as their innermost level.
+		return nil
+	}
+	if visible {
+		if out := sheet.ChartVisibleValues(sh, rg); out != nil {
+			return out
+		}
+		return []chart.Value{}
+	}
+	return sheet.ChartValues(sh, rg)
 }
 
 // rangeValues returns the values of the cells the cell range address ref
@@ -190,30 +221,34 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 // sheet.ChartValues reads them; nil when the address does not parse or
 // names no sheet of the document.
 func (r *reader) rangeValues(ref string) []chart.Value {
+	sh, rg, ok := r.cellRange(ref)
+	if !ok {
+		return nil
+	}
+	return sheet.ChartValues(sh, rg)
+}
+
+// cellRange returns the sheet and the cells a cell range address names,
+// false when it does not parse or names no sheet of the document.
+func (r *reader) cellRange(ref string) (*sheet.Sheet, sheet.Range, bool) {
 	a, b, two := strings.Cut(ref, ":")
 	from, ok := cellRef(a)
 	if !ok || from.whole {
-		return nil
+		return nil, sheet.Range{}, false
 	}
 	to := from
 	if two {
 		if to, ok = cellRef(b); !ok || to.whole {
-			return nil
+			return nil, sheet.Range{}, false
 		}
 	}
 	name := tableName(a)
-	var sh *sheet.Sheet
-	for _, cand := range r.doc.Sheets {
-		if cand.Name == name {
-			sh = cand
-			break
+	for _, sh := range r.doc.Sheets {
+		if sh.Name == name {
+			return sh, sheet.Range{FirstRow: min(from.row, to.row), FirstColumn: min(from.col, to.col), LastRow: max(from.row, to.row), LastColumn: max(from.col, to.col)}, true
 		}
 	}
-	if sh == nil {
-		return nil
-	}
-	rg := sheet.Range{FirstRow: min(from.row, to.row), FirstColumn: min(from.col, to.col), LastRow: max(from.row, to.row), LastColumn: max(from.col, to.col)}
-	return sheet.ChartValues(sh, rg)
+	return nil, sheet.Range{}, false
 }
 
 // tableName returns the table a cell address names, quoted or not,

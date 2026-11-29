@@ -322,6 +322,10 @@ func (r *chartReader) read(ch *Element) {
 	}
 	r.plotArea(ch, pa)
 	c.PlotLayout = r.placedPlot(ch, pa)
+	// A chart plots the visible cells of its ranges unless its plot area
+	// includes the hidden ones (ODF 1.3, Part 3, 19.15
+	// chart:include-hidden-cells, false by default).
+	c.VisibleOnly = pa.A(NSChart, "include-hidden-cells") != "true"
 }
 
 // placedPlot returns where the file places the plot area pa of the chart

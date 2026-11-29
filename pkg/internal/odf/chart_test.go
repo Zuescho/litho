@@ -465,3 +465,16 @@ func TestChartFromDocument_PlacedTitle(t *testing.T) {
 		t.Errorf("subtitle without a position = %+v", c.Subtitle)
 	}
 }
+
+// TestChartFromDocument_VisibleOnly plots the visible cells of the ranges
+// alone unless the plot area includes the hidden ones (ODF 1.3, Part 3,
+// 19.15 chart:include-hidden-cells, false by default).
+func TestChartFromDocument_VisibleOnly(t *testing.T) {
+	if c := readODFChart(t, chartContent(chartStyles, "line", "", series)); !c.VisibleOnly {
+		t.Error("a chart that states nothing plots its hidden cells")
+	}
+	doc := strings.Replace(chartContent(chartStyles, "line", "", series), "<chart:plot-area ", `<chart:plot-area chart:include-hidden-cells="true" `, 1)
+	if c := readODFChart(t, doc); c.VisibleOnly {
+		t.Error("a chart that includes hidden cells plots the visible ones alone")
+	}
+}

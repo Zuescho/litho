@@ -65,6 +65,10 @@ type Chart struct {
 	// VisibleOnly reports a chart that plots the visible cells of its
 	// ranges alone (ECMA-376 Part 1, 21.2.2.143 plotVisOnly).
 	VisibleOnly bool
+	// OmitHidden leaves out a series whose values range names cells that
+	// [Chart.Cells] gives none of, all of them hidden, as Calc leaves a
+	// series on hidden rows out of the plot and the legend.
+	OmitHidden bool
 	// Pivot reports a chart drawn from a pivot table (ECMA-376 Part 1,
 	// 21.2.2.142 pivotSource), whose data are the table's, not the cells
 	// its ranges name.

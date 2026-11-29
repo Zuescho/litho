@@ -4,8 +4,9 @@ package chart
 // ranges name, through [Chart.Cells], in place of the file's caches: the
 // values, categories, bubble sizes and the custom errors of their error
 // bars. A range the cells do not give keeps its cache. A pivot chart
-// keeps its caches, its data being the pivot table's. It returns c itself
-// when it reads no cells, so c stays read-only.
+// keeps its caches, its data being the pivot table's. Under
+// [Chart.OmitHidden] a series whose values the cells give none of is left
+// out. It returns c itself when it reads no cells, so c stays read-only.
 //
 // A numeric point read where the cache held a string cache, which states
 // no number format, is written in the format of the range's first cell
@@ -19,6 +20,9 @@ package chart
 //   - libreoffice/xlsx: chart2/barchart_totalsrow.xlsx's first chart
 //     caches 9, 1, 3, 4 and 1; Excel draws the cells' 2, 1, 9, 1, 3, 4 and
 //     1.
+//   - libreoffice/ods: chart2/tdf146463.ods charts fourteen rows, a series
+//     a row, thirteen of them filtered out of view: Calc plots and lists
+//     the visible row's series alone.
 func live(c *Chart) *Chart {
 	if c.Cells == nil || c.Pivot {
 		return c
@@ -27,11 +31,14 @@ func live(c *Chart) *Chart {
 	cc.Groups = make([]*Group, len(c.Groups))
 	for i, g := range c.Groups {
 		gg := *g
-		gg.Series = make([]*Series, len(g.Series))
-		for j, s := range g.Series {
+		gg.Series = make([]*Series, 0, len(g.Series))
+		for _, s := range g.Series {
 			ss := *s
 			ss.Categories = c.fromCells(s.Categories)
 			ss.Values = c.fromCells(s.Values)
+			if c.OmitHidden && s.Values.Ref != "" && ss.Values.Cached && len(ss.Values.Values) == 0 {
+				continue
+			}
 			ss.Sizes = c.fromCells(s.Sizes)
 			if len(s.ErrorBars) > 0 {
 				ss.ErrorBars = make([]ErrorBars, len(s.ErrorBars))
@@ -40,7 +47,7 @@ func live(c *Chart) *Chart {
 					ss.ErrorBars[k] = e
 				}
 			}
-			gg.Series[j] = &ss
+			gg.Series = append(gg.Series, &ss)
 		}
 		cc.Groups[i] = &gg
 	}

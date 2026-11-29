@@ -35,6 +35,28 @@ func TestLive_ReadsCellsOverTheCache(t *testing.T) {
 	}
 }
 
+// TestLive_OmitsHiddenSeries leaves out, under [Chart.OmitHidden], a
+// series whose range the cells give no visible value of, and keeps it
+// otherwise.
+func TestLive_OmitsHiddenSeries(t *testing.T) {
+	cells := func(ref string) []Value {
+		if ref == "hidden" {
+			return []Value{}
+		}
+		return []Value{Num(1)}
+	}
+	shown := &Series{Values: Data{Ref: "shown", Cached: true, Values: []Value{Num(5)}}}
+	hidden := &Series{Values: Data{Ref: "hidden", Cached: true, Values: []Value{Num(6)}}}
+	c := &Chart{Cells: cells, OmitHidden: true, Groups: []*Group{{Kind: Line, Series: []*Series{hidden, shown}}}}
+	if got := live(c).Groups[0].Series; len(got) != 1 || got[0].Values.Ref != "shown" {
+		t.Errorf("series %+v, want the shown one alone", got)
+	}
+	c.OmitHidden = false
+	if got := live(c).Groups[0].Series; len(got) != 2 {
+		t.Errorf("%d series without OmitHidden, want 2", len(got))
+	}
+}
+
 // TestLabelsAt_SeriesDeletesGroupLabels locks that a series that deletes
 // its labels shows none of its group's, and one that sets none shows
 // them.
