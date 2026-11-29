@@ -649,6 +649,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		}
 		out = append(out, blockNode{node: n, info: info})
 	}
+	d.countLines(s, pp, out)
 	return out
 }
 

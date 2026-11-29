@@ -132,6 +132,16 @@ type document struct {
 	// refs resolves the STYLEREF fields, nil when no field names a style
 	// ([document.scanStyleRefs]).
 	refs *styleRefs
+	// lineSect is the section properties lineCfg was read from, once
+	// lineRead is set: the line numbering of the section being read, nil
+	// for none ([document.countLines]). numbered maps each numbered
+	// paragraph block to its section's numbering, counted holds them for
+	// the layout.
+	lineSect *ooxml.Element
+	lineCfg  *lineNumbering
+	lineRead bool
+	numbered map[*layout.Node]*lineNumbering
+	counted  map[*layout.Node]bool
 	// hfRoots holds the parsed headers and footers by part name, nil for
 	// a part that does not parse ([document.hfRoot]).
 	hfRoots map[string]*ooxml.Element

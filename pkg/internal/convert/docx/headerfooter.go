@@ -50,6 +50,9 @@ type pages struct {
 	// than measured, which their page boxes take; seen collects them as
 	// the pages are painted, for the next layout ([document.convert]).
 	grown, seen map[int][2]float64
+	// lineMarks holds the line numbers of each page by its 0-based index
+	// ([pages.linesPlaced]).
+	lineMarks map[int][]lineMark
 }
 
 // maxRunningHeadPasses caps the layouts the running heads of a document
@@ -610,6 +613,7 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 	}
 	place(s, s.headers[kind], s.header, false, headH)
 	place(foot, foot.footers[footKind], foot.footer, true, footH)
+	root.Children = append(root.Children, p.lineNumberNodes(info.Index)...)
 	if len(root.Children) == 0 {
 		return nil
 	}

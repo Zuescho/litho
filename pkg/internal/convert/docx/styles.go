@@ -284,6 +284,18 @@ func (s *styleSheet) charStyle(id string) runProps {
 	return r
 }
 
+// styleByName returns the ID of the style of type typ whose name is name,
+// compared without case, "" for none: the first in ID order.
+func (s *styleSheet) styleByName(name, typ string) string {
+	best := ""
+	for id, st := range s.byID {
+		if st.typ == typ && strings.EqualFold(st.name, name) && (best == "" || id < best) {
+			best = id
+		}
+	}
+	return best
+}
+
 // tableStyle returns the chain of table style id, the default table style
 // for an unknown id.
 func (s *styleSheet) tableStyle(id string) []*style {

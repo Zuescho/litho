@@ -134,11 +134,17 @@ func (d *document) convert() (*typeset.Document, error) {
 	layout.ShareStyles(d.ctx, tree, d.shared)
 	pg := d.newPages(secs)
 	first := pg.box(layout.PageInfo{Name: secs[0].name})
+	var linesPlaced func([]layout.NumberedLine)
+	if d.counted != nil {
+		linesPlaced = pg.linesPlaced
+	}
 	lay := func() (*layout.Result, error) {
 		return layout.Layout(d.ctx, tree, d.fonts, layout.Options{
 			Page:          first,
 			PageFor:       pg.box,
 			Placed:        pg.place,
+			CountLines:    d.counted,
+			LinesPlaced:   linesPlaced,
 			MarginContent: pg.margins,
 			FitFirstPage:  single,
 			FittedLimit:   fittedLimit,
