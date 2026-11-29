@@ -235,7 +235,14 @@ func (r *reader) cellProps(scope odf.Scope, name string) odf.Props {
 // tableCell reads one cell (ODF 1.3, Part 3, 9.1.4 and 9.1.5): its
 // template style under its own, its fill, its borders (fo:border and
 // its sides), its spans, and its text with its padding and vertical
-// alignment.
+// alignment. A cell's diagonals (style:diagonal-tl-br, -bl-tr) are not
+// read: Impress prints none.
+//
+// # Corpus evidence
+//
+//   - probe, odp: cells whose style states both diagonals, 0.1 cm and
+//     0.05 cm, in its table-cell or its graphic properties, print in
+//     LibreOffice 26.8 with their four sides and no diagonal.
 func (r *reader) tableCell(c *odf.Element, tmpl string, pc *pageCtx) slides.TableCell {
 	out := slides.TableCell{ColSpan: 1, RowSpan: 1}
 	if c == nil {
