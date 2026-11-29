@@ -1,12 +1,56 @@
 package docx
 
 import (
-	"strconv"
-
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 )
+
+// noteMark numbers the next footnote, when foot is set, or endnote, and
+// returns its mark: its number in the format of the note properties
+// (17.11.17 numFmt: decimal for footnotes, lowerRoman for endnotes by
+// default), from numStart (17.11.20) on, counted again from it in each
+// section under numRestart eachSect (17.11.19). The properties of the
+// call's section override the document's (17.11.12, 17.11.5).
+//
+// # Corpus evidence
+//
+//   - litho/docx endnotes: Word numbers the endnotes of a section of
+//     upperRoman I and II, the next of a section of decimal from 4 as 6,
+//     its count going on, and those of a section restarting each section
+//     in lowerLetter a and b.
+func (d *document) noteMark(foot bool) string {
+	name, format := "endnotePr", "lowerRoman"
+	doc := d.settings.endnotePr
+	if foot {
+		name, format, doc = "footnotePr", "decimal", d.settings.footnotePr
+	}
+	prop := func(local string) string {
+		if v, ok := d.noteSect.Child(w, name).Child(w, local).Attr("val"); ok {
+			return v
+		}
+		v, _ := doc.Child(w, local).Attr("val")
+		return v
+	}
+	if f := prop("numFmt"); f != "" {
+		format = f
+	}
+	start := 1
+	if v, ok := ooxml.Int(prop("numStart")); ok {
+		start = max(1, min(v, intconv.MaxCountStart))
+	}
+	count, sect := &d.endnoteNumber, &d.endSect
+	if foot {
+		count, sect = &d.footnoteNumber, &d.footSect
+	}
+	if prop("numRestart") == "eachSect" && *sect != d.noteSects {
+		*count = 0
+	}
+	*sect = d.noteSects
+	*count++
+	return formatNumber(*count+start-1, format)
+}
 
 // noteCall builds a footnote or endnote reference (17.11.14, 17.11.7): the
 // call with the note's number, and the note's body, laid out in the
@@ -25,13 +69,7 @@ func (d *document) noteCall(s *story, c *ooxml.Element, st *css.Style, sink *inl
 	}
 	mark := ""
 	if custom := hasAttr(c, "customMarkFollows") && ooxml.OnOff(attrOr(c, "customMarkFollows"), true); !custom {
-		if foot {
-			d.footnoteNumber++
-			mark = strconv.Itoa(d.footnoteNumber)
-		} else {
-			d.endnoteNumber++
-			mark = formatNumber(d.endnoteNumber, "lowerRoman")
-		}
+		mark = d.noteMark(foot)
 	}
 	callID, bodyID := d.newID("nc"), d.newID("n")
 	ns := &story{part: part, note: mark, noteID: bodyID, noteBack: "#" + callID}

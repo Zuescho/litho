@@ -60,6 +60,9 @@ type settings struct {
 	compat int
 	// math are the math settings (22.1.2.62 mathPr).
 	math omml.Settings
+	// footnotePr and endnotePr are the document-wide note properties
+	// (17.11.12, 17.11.5), nil for none.
+	footnotePr, endnotePr *ooxml.Element
 }
 
 // document is one conversion's state: the package, its resolved parts
@@ -141,7 +144,13 @@ type document struct {
 	// footnoteNumber and endnoteNumber count the footnotes and endnotes
 	// numbered so far.
 	footnoteNumber, endnoteNumber int
-	endnoteBodies                 []*layout.Node
+	// noteSect is the section properties of the section whose body is
+	// being built, nil outside the body, and noteSects its index;
+	// footSect and endSect the section the last footnote and endnote
+	// were numbered in ([document.noteMark]).
+	noteSect                     *ooxml.Element
+	noteSects, footSect, endSect int
+	endnoteBodies                []*layout.Node
 	// nodes counts the layout nodes built, against [maxNodes].
 	nodes int
 	// pending collects the drawings of the section being read whose
@@ -341,6 +350,7 @@ func (d *document) readSettings(root *ooxml.Element) {
 	if root == nil {
 		return
 	}
+	d.settings.footnotePr, d.settings.endnotePr = root.Child(w, "footnotePr"), root.Child(w, "endnotePr")
 	if v, ok := ooxml.Twips(attrOr(root.Child(w, "defaultTabStop"), "val")); ok && v > 0 {
 		d.settings.defaultTab = v
 	}

@@ -53,6 +53,31 @@ func TestNotes(t *testing.T) {
 	}
 }
 
+// TestNotes_NumberFormat numbers notes in the format of their section's
+// note properties, else the document's, from their numStart on, counted
+// again in a section that restarts them (see noteMark).
+func TestNotes_NumberFormat(t *testing.T) {
+	t.Parallel()
+	var en strings.Builder
+	en.WriteString(`<w:endnotes ` + nsDecl + `>`)
+	for i := 1; i <= 4; i++ {
+		en.WriteString(`<w:endnote w:id="` + string(rune('0'+i)) + `"><w:p><w:r><w:t>note</w:t></w:r></w:p></w:endnote>`)
+	}
+	en.WriteString(`</w:endnotes>`)
+	call := func(id string) string { return `<w:r><w:endnoteReference w:id="` + id + `"/></w:r>` }
+	settings := `<w:settings ` + nsDecl + `><w:endnotePr><w:numFmt w:val="upperRoman"/></w:endnotePr></w:settings>`
+	body := `<w:p><w:pPr><w:sectPr/></w:pPr>` + call("1") + `</w:p><w:p><w:pPr><w:sectPr><w:endnotePr><w:numFmt w:val="decimal"/><w:numStart w:val="4"/></w:endnotePr></w:sectPr></w:pPr>` + call("2") + `</w:p>` +
+		`<w:p>` + call("3") + call("4") + `</w:p><w:sectPr><w:endnotePr><w:numFmt w:val="lowerLetter"/><w:numRestart w:val="eachSect"/></w:endnotePr></w:sectPr>`
+	b := build(t, body, map[string]string{"word/endnotes.xml": en.String(), "word/settings.xml": settings})
+	var marks []string
+	for _, c := range find(b.root, func(n *layout.Node) bool { return n.Role == "Link" && strings.HasPrefix(n.Href, "#") }) {
+		marks = append(marks, textOf(c))
+	}
+	if got, want := strings.Join(marks, " "), "I 5 a b"; got != want {
+		t.Errorf("marks %q, want %q", got, want)
+	}
+}
+
 func TestFields(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ instr, want string }{

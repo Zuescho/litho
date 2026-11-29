@@ -578,11 +578,13 @@ func (d *document) body(root *ooxml.Element) []*section {
 		grids = append(grids, linePitch(body.Child(w, "sectPr")))
 		sects = append(sects, body.Child(w, "sectPr"))
 		next := func() {
-			d.linePitch, d.page, d.columned = 0, nil, false
+			d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
+			d.noteSects = closed
 			if closed < len(grids) {
 				d.linePitch = grids[closed]
 				d.page = d.pageOf(sects[closed])
 				d.columned = columned(sects[closed])
+				d.noteSect = sects[closed]
 			}
 		}
 		next()
@@ -617,7 +619,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 	}
 	closeSection(body.Child(w, "sectPr"))
 	d.inBody = false
-	d.linePitch, d.page, d.columned = 0, nil, false
+	d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
 	// Name the pages: a continuous break keeps the page when its size
 	// does not change; any other break starts a page, where the first
 	// paragraph keeps only the part of its space before that the last
