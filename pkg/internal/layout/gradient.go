@@ -193,13 +193,14 @@ func pieces(stops []gstop, g *css.Gradient) []gpiece {
 
 // colorStops returns the stops of g as a shading over [lo, hi] along its
 // line or ray, positions in points resolved against length, and lo and hi.
-// A repeating gradient is unrolled over [from, to], the part of the line
+// A repeating gradient is unrolled over [0, to], the part of the line
 // or ray its box shows; a plain one spans its stops and the shading
 // extends past them. ray clamps the span at 0, where a radial gradient
-// starts; turn spans [from, to] whatever the stops, the full turn of a
+// starts; turn spans [0, to] whatever the stops, the full turn of a
 // conic gradient. ok is false when the gradient paints a single colour,
 // solid, which is then returned.
-func (e *engine) colorStops(g *css.Gradient, length, from, to float64, ray, turn bool, y float64) (stops []typeset.ColorStop, lo, hi float64, solid typeset.Color, ok bool) {
+func (e *engine) colorStops(g *css.Gradient, length, to float64, ray, turn bool, y float64) (stops []typeset.ColorStop, lo, hi float64, solid typeset.Color, ok bool) {
+	from := 0.0
 	gs := fixStops(g, length)
 	ps := pieces(gs, g)
 	var first, last typeset.Color
@@ -366,6 +367,9 @@ func (e *engine) gradientFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, 
 	if !numeric.Positive(w) || !numeric.Positive(h) || len(g.Stops) == 0 {
 		return nil, false
 	}
+	if g.Points != nil {
+		return e.pointsFill(g, w, h, y)
+	}
 	switch g.Kind {
 	case css.RadialGradient:
 		return e.radialFill(g, w, h, y)
@@ -387,7 +391,7 @@ func (e *engine) gradientFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, 
 	}
 	dx, dy := detmath.Sin(theta), -detmath.Cos(theta)
 	length := math.Abs(w*dx) + math.Abs(h*dy)
-	stops, lo, hi, solid, ok := e.colorStops(g, length, 0, length, false, false, y)
+	stops, lo, hi, solid, ok := e.colorStops(g, length, length, false, false, y)
 	if !ok {
 		return flatFill(solid)
 	}
@@ -396,6 +400,53 @@ func (e *engine) gradientFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, 
 		Kind:  typeset.Axial,
 		From:  typeset.Point{X: sx + float64(dx*lo), Y: sy + float64(dy*lo)},
 		To:    typeset.Point{X: sx + float64(dx*hi), Y: sy + float64(dy*hi)},
+		Stops: stops,
+	}}, true
+}
+
+// pointsScale is the length a radial -webkit-gradient() lays its stops
+// along: the circles blend over offsets 0 to 1, and the one point colorStops
+// extends a span past each end stop is then a negligible step past the
+// end circle.
+const pointsScale = 1024
+
+// pointsFill returns the fill of a gradient placed by points of its w by h
+// box, a -webkit-gradient() as Chromium paints it: an axial shading from
+// From to To, or a radial one from the circle at From to the circle at To,
+// padded past both ends. Start and end points that meet paint the last
+// stop's colour.
+func (e *engine) pointsFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, bool) {
+	pt := g.Points
+	x0, y0 := resolve(pt.From[0], w), resolve(pt.From[1], h)
+	x1, y1 := resolve(pt.To[0], w), resolve(pt.To[1], h)
+	if g.Kind == css.RadialGradient {
+		stops, lo, hi, solid, ok := e.colorStops(g, pointsScale, pointsScale, true, false, y)
+		if !ok {
+			return flatFill(solid)
+		}
+		at := func(t float64) (typeset.Point, float64) {
+			t /= pointsScale
+			return typeset.Point{X: x0 + float64(t*(x1-x0)), Y: y0 + float64(t*(y1-y0))},
+				max(pt.FromRadius+float64(t*(pt.ToRadius-pt.FromRadius)), 0)
+		}
+		from, r0 := at(lo)
+		to, r1 := at(hi)
+		return &typeset.Fill{Shading: &typeset.Shading{Kind: typeset.Radial, From: from, FromRadius: r0, To: to, ToRadius: r1, Stops: stops}}, true
+	}
+	length := detmath.Hypot(x1-x0, y1-y0)
+	if !numeric.Positive(length) {
+		c, _ := colorOf(g.Stops[len(g.Stops)-1].Color)
+		return flatFill(c)
+	}
+	stops, lo, hi, solid, ok := e.colorStops(g, length, length, false, false, y)
+	if !ok {
+		return flatFill(solid)
+	}
+	ux, uy := (x1-x0)/length, (y1-y0)/length
+	return &typeset.Fill{Shading: &typeset.Shading{
+		Kind:  typeset.Axial,
+		From:  typeset.Point{X: x0 + float64(ux*lo), Y: y0 + float64(uy*lo)},
+		To:    typeset.Point{X: x0 + float64(ux*hi), Y: y0 + float64(uy*hi)},
 		Stops: stops,
 	}}, true
 }
@@ -478,7 +529,7 @@ func (e *engine) radialFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, bo
 	for _, c := range corners {
 		reach = max(reach, detmath.Hypot(c[0], c[1]/k))
 	}
-	stops, lo, hi, solid, ok := e.colorStops(g, rx, 0, reach, true, false, y)
+	stops, lo, hi, solid, ok := e.colorStops(g, rx, reach, true, false, y)
 	if !ok {
 		return flatFill(solid)
 	}
@@ -495,7 +546,7 @@ func (e *engine) radialFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, bo
 // centre, starting at its from angle, 0deg up and growing clockwise.
 // Positions are fractions of the turn, resolved here against 360.
 func (e *engine) conicFill(g *css.Gradient, w, h, y float64) (*typeset.Fill, bool) {
-	stops, _, _, solid, ok := e.colorStops(g, 360, 0, 360, false, true, y)
+	stops, _, _, solid, ok := e.colorStops(g, 360, 360, false, true, y)
 	if !ok {
 		return flatFill(solid)
 	}

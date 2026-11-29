@@ -164,20 +164,20 @@ func TestGradient_ColorStops(t *testing.T) {
 		},
 		{"radial before its centre", &css.Gradient{Stops: gstops(red, -3.0, blue, -1.0)}, typeset.Color{B: 1, A: 1}},
 	} {
-		_, _, _, solid, ok := e.colorStops(tc.g, px(10), 0, px(10), tc.name == "radial before its centre", false, 0)
+		_, _, _, solid, ok := e.colorStops(tc.g, px(10), px(10), tc.name == "radial before its centre", false, 0)
 		if ok || math.Abs(solid.R-tc.solid.R) > 1e-6 || math.Abs(solid.B-tc.solid.B) > 1e-6 || solid.A != tc.solid.A {
 			t.Errorf("%s: solid %v %v, want %v", tc.name, solid, ok, tc.solid)
 		}
 	}
 	// Too many periods fall back to the average colour, with a warning.
 	g := &css.Gradient{Repeating: true, Stops: gstops(red, 0.0, blue, 0.01)}
-	if _, _, _, _, ok := e.colorStops(g, 1000, 0, 1000, false, false, 0); ok || len(e.warnings) != 1 {
+	if _, _, _, _, ok := e.colorStops(g, 1000, 1000, false, false, 0); ok || len(e.warnings) != 1 {
 		t.Errorf("unrolled %v, warnings %v", ok, e.warnings)
 	}
 	// A hint and a change of alpha split their ramp; the stops stay in
 	// order within [0, 1].
 	g = &css.Gradient{Stops: gstops(red, 0.0, nil, 2.0, css.Color{B: 1, A: 0.5}, 10.0)}
-	stops, lo, hi, _, ok := e.colorStops(g, px(10), 0, px(10), false, false, 0)
+	stops, lo, hi, _, ok := e.colorStops(g, px(10), px(10), false, false, 0)
 	if !ok || len(stops) < gradientSplits || math.IsNaN(hi) || math.IsNaN(lo) || hi <= lo || stops[0].Offset != 0 || stops[len(stops)-1].Offset != 1 {
 		t.Fatalf("stops %v over [%v, %v]", stops, lo, hi)
 	}
@@ -219,4 +219,34 @@ func TestGradient_DiagonalCorner(t *testing.T) {
 	assertPixels(t, res, 1, `
 		RRRRBBBB
 		RRRRBBBB`)
+}
+
+// TestGradient_Points checks a gradient placed by points of its box, as
+// -webkit-gradient() writes it (css.GradientPoints): a linear one along
+// the line between its points, padded past them, and a radial one between
+// two circles.
+func TestGradient_Points(t *testing.T) {
+	t.Parallel()
+	half := css.Dimension{Kind: css.Percent, Value: 0.5}
+	quarter := css.Dimension{Kind: css.Percent, Value: 0.25}
+	g := &css.Gradient{
+		Points: &css.GradientPoints{From: [2]css.Dimension{css.Pts(px(1)), half}, To: [2]css.Dimension{css.Pts(px(5)), half}},
+		Stops:  gstops(red, quarter, blue, quarter),
+	}
+	res := run(t, doc(el(sty(width(6), height(1), grad(g)))), page(6, 1))
+	assertPixels(t, res, 1, `RRBBBB`)
+	full := css.Dimension{Kind: css.Percent, Value: 1}
+	g = &css.Gradient{
+		Kind:   css.RadialGradient,
+		Points: &css.GradientPoints{From: [2]css.Dimension{half, half}, To: [2]css.Dimension{half, half}, ToRadius: px(2)},
+		Stops:  gstops(red, full, blue, full),
+	}
+	res = run(t, doc(el(sty(width(6), height(6), grad(g)))), page(6, 6))
+	assertPixels(t, res, 1, `
+		BBBBBB
+		BBRRBB
+		BRRRRB
+		BRRRRB
+		BBRRBB
+		BBBBBB`)
 }

@@ -32,6 +32,9 @@ type gradientSpec struct {
 	space  colorSpace
 	hue    hueMethod
 	method bool
+	// points places a -webkit-gradient() by points of its box, nil for any
+	// other gradient.
+	points *GradientPoints
 }
 
 // stopSpec is a specified colour stop or transition hint.
@@ -82,6 +85,13 @@ func bgImageValue(t token, c *declCtx, prop string) (imageSpec, bool) {
 		return bgImageValue(chosen, c, prop)
 	}
 	if t.typ == tFunction {
+		if eqFold(t.value, "-webkit-gradient") {
+			g, ok := parseWebkitGradient(significant(t.children))
+			if !ok {
+				return imageSpec{}, false
+			}
+			return imageSpec{grad: g}, true
+		}
 		if f, ok := gradientFunctions[lower(t.value)]; ok {
 			parse := parseGradient
 			if f.legacy {
@@ -714,10 +724,10 @@ func parseStops(parts [][]token, conic bool) ([]stopSpec, bool) {
 func (g *gradientSpec) compute(lc lenCtx, color Color) *Gradient {
 	out := &Gradient{
 		Kind: g.kind, Repeating: g.repeating, Angle: g.angle, Corner: g.corner, Diagonal: g.diagonal,
-		Circle: g.circle, Size: g.size,
+		Circle: g.circle, Size: g.size, Points: g.points,
 		Stops: make([]GradientStop, len(g.stops)),
 	}
-	if g.kind != LinearGradient {
+	if g.kind != LinearGradient && g.points == nil {
 		out.Center = [2]Dimension{g.center[0].dim(lc, false), g.center[1].dim(lc, false)}
 	}
 	if g.size == RadialExplicit {

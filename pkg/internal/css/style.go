@@ -677,6 +677,10 @@ type Gradient struct {
 	Center [2]Dimension
 	// Stops holds at least one colour stop, hints only between two stops.
 	Stops []GradientStop
+	// Points, when set, places a gradient of the legacy -webkit-gradient()
+	// syntax by points of its box, in place of Angle, Corner, Center,
+	// Size and Radius.
+	Points *GradientPoints
 	// space and hue are the colour interpolation method (CSS Color 4,
 	// 13), and interpolated is set unless it is sRGB on stops with no
 	// missing component, where the colours interpolate as Color does. The
