@@ -197,3 +197,18 @@ func TestDiagramCompositeSetsItsOwnUserVariable(t *testing.T) {
 		t.Errorf("boxes %q, want %q among them", got, want)
 	}
 }
+
+// TestDiagramCompositeKeepsATiedKidRound states a composite kid whose
+// height its constraints set equal to its width: when the box cuts the
+// height, the width follows (target3's circles stay round), and what
+// refers to the kid, through a spacer that lays no shape out, reads the
+// box it takes. PowerPoint saves bnc862510_5's circle 160 points square in
+// a 160-point row, the bar from its centre.
+func TestDiagramCompositeKeepsATiedKidRound(t *testing.T) {
+	d := ParseDiagram(mustParse(t, withPresNames(diagramData("a"), 1, "circle", "space", "bar")), mustParse(t, diagramLayout(targetRow)), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(boxes(d.LayOut(1000, 300, nil)), "; ")
+	if want := "background rect 0,0 1000x300; circle ellipse 0,0 300x300; bar rect 150,0 850x300"; got != want {
+		t.Errorf("boxes\n got %q\nwant %q", got, want)
+	}
+}

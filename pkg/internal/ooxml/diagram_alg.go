@@ -172,6 +172,10 @@ func (lp layoutProps) get(name, prop string) (int64, bool) {
 //   - libreoffice/pptx: sd/bnc862510_5's target3 sets userA to 0.3 of its
 //     own width and sizes its circle 2 userA wide; unresolved, the
 //     variable drew every shape of the diagram with no height.
+//   - libreoffice/pptx: sd/bnc862510_5's circle, as tall as wide, 303.5
+//     points wide in a 160-point row: PowerPoint saves it 160 points
+//     square and its bar from its centre, 80 points in; with these rules
+//     the three shapes land on PowerPoint's drawing.
 func (e *engine) composite(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint) {
 	run := &compositeRun{e: e, a: a, s: s, cons: cons, keys: map[string]bool{}}
 	// A bound (lte) met at one size and not at the next makes the far edges
@@ -276,6 +280,10 @@ func (r *compositeRun) lay(place bool) {
 	}
 	type box struct{ x, y, w, h int64 }
 	boxes := make([]box, len(s.Kids))
+	kidNames := map[string]bool{}
+	for _, k := range s.Kids {
+		kidNames[k.Name] = true
+	}
 	users := make([]map[string]int64, len(s.Kids))
 	var bounds []DiagramConstraint
 	// The composite's own lte and gte constraints bound the lengths the
@@ -339,6 +347,30 @@ func (r *compositeRun) lay(place bool) {
 			}
 			if v, ok := p["h"]; ok {
 				h, rh = min(v, s.H), v
+			}
+			// A length set equal to the kid's other one follows it when the
+			// box cuts that one: a circle stays round.
+			// The kids after it refer to the length it takes, through the
+			// nodes that lay no shape out (a spacer) too.
+			tied := false
+			if f, ok := ownTie(cons, k.Name, "h", "w"); ok && h < rh && f > 0 {
+				w = min(w, trunc(float64(h)/f))
+				p["w"], rw, tied = w, w, true
+			}
+			if f, ok := ownTie(cons, k.Name, "w", "h"); ok && w < rw && f > 0 {
+				h = min(h, trunc(float64(float64(w)*f)))
+				p["h"], rh, tied = h, h, true
+			}
+			if tied {
+				delete(p, "ctrX")
+				delete(p, "ctrY")
+				delete(p, "r")
+				delete(p, "b")
+				for _, c := range cons {
+					if !kidNames[c.ForName] {
+						r.apply(c, props)
+					}
+				}
 			}
 			if v, ok := p["l"]; ok {
 				x = v
@@ -438,6 +470,19 @@ func (r *compositeRun) lay(place bool) {
 			k.Y += diff / 2
 		}
 	}
+}
+
+// ownTie returns the factor of a composite's equality that sets the
+// length typ of the kid name from its own length ref (21.4.2.6 constr op
+// equ, refFor ch, refForName the kid itself: circle1's h equal to its w);
+// false for none.
+func ownTie(cons []DiagramConstraint, name, typ, ref string) (float64, bool) {
+	for _, c := range cons {
+		if c.ForName == name && c.RefForName == name && c.Type == typ && c.RefType == ref && c.Op == "equ" && numeric.Finite(c.Factor) {
+			return c.Factor, true
+		}
+	}
+	return 0, false
 }
 
 // apply applies one constraint of a composite: a length that refers to a
