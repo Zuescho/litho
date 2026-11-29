@@ -1,0 +1,20 @@
+Cell text direction and vertical alignment
+btLr: bottom to top
+tbRl: top to bottom
+lrTb normal
+縦書き中文
+tbLrV
+lrTbV
+vAlign top
+vAlign center
+vAlign bottom
+vAlign both
+btLr centered
+btLr jc center
+noWrap keeps
+this text on
+one line even
+if long
+tcFitText
+squeezes text
+hideMark x y
