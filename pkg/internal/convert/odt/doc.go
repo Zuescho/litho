@@ -43,8 +43,8 @@
 //   - Notes: footnotes at the bottom of their page under the page
 //     layout's separator, endnotes on a page after the text, each
 //     citation and its note's number linked both ways.
-//   - Fields show the text the document saved, page numbers and counts
-//     in headers and footers excepted, and the date and time fields that
+//   - Fields show the text the document saved, page numbers, counts and
+//     chapters in headers and footers excepted, and the date and time fields that
 //     are not fixed, which show office.Options.PrintDate when it is set;
 //     tables of contents are rebuilt
 //     from the headings and the pages they land on, as Writer updates

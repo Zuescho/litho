@@ -1,0 +1,224 @@
+package odt
+
+import (
+	"strconv"
+	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
+
+// maxChapterBlocks caps the body paragraphs whose pages the running heads
+// of a document follow. Anti-DoS guard, not spec-mandated: a 500-page
+// report holds some 20,000 paragraphs; a page past the cap shows the
+// chapter its header or footer saved.
+const maxChapterBlocks = 200_000
+
+// chapters resolves the text:chapter fields of the headers and footers
+// (ODF 1.3, Part 3, 7.3.8): the body's paragraphs in document order, the
+// place of each heading among them, and where they landed once the body
+// is laid out.
+type chapters struct {
+	// blocks are the paragraphs and headings of the body, in document
+	// order, each with an ID.
+	blocks []*layout.Node
+	// heads are the headings, in document order, with their place in
+	// blocks.
+	heads []chapterHead
+	// anchors holds where each block landed, by its ID ([pageFlow.placed]).
+	anchors map[string]typeset.Dest
+}
+
+// chapterHead is a heading and its index in [chapters.blocks].
+type chapterHead struct {
+	heading
+	at int
+}
+
+// hasChapterField reports whether the styles of the document, its master
+// pages' headers and footers, hold a text:chapter field.
+func hasChapterField(root *odf.Element) bool {
+	if root == nil {
+		return false
+	}
+	stack := []*odf.Element{root}
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if e.Is(odf.NSText, "chapter") {
+			return true
+		}
+		stack = append(stack, e.Children...)
+	}
+	return false
+}
+
+// collectChapters records the paragraphs and headings of the body root in
+// document order, giving each an ID, for the running heads of its pages.
+// Notes and anchored frames are left out: their pages are their call's
+// and their anchor's.
+func (b *builder) collectChapters(root *layout.Node) {
+	c := &chapters{}
+	byNode := make(map[*layout.Node]int, len(b.headings))
+	for i, h := range b.headings {
+		byNode[h.node] = i
+	}
+	var walk func(n *layout.Node, depth int)
+	walk = func(n *layout.Node, depth int) {
+		if depth > odf.MaxDepth || len(c.blocks) >= maxChapterBlocks {
+			return
+		}
+		for _, k := range n.Children {
+			if k.Kind != layout.Element || k.Footnote != nil || k.Style != nil && (k.Style.Float != css.FloatNone || k.Style.Position == css.Absolute) {
+				continue
+			}
+			if k.Role == "P" || strings.HasPrefix(k.Role, "H") && len(k.Role) == 2 {
+				if k.ID == "" {
+					k.ID = "\x00chap" + strconv.Itoa(len(c.blocks))
+				}
+				if i, ok := byNode[k]; ok {
+					c.heads = append(c.heads, chapterHead{heading: b.headings[i], at: len(c.blocks)})
+				}
+				c.blocks = append(c.blocks, k)
+				continue
+			}
+			walk(k, depth+1)
+		}
+	}
+	walk(root, 0)
+	b.chapters = c
+}
+
+// placed is the layout's Placed: where the body's blocks landed.
+func (f *pageFlow) placed(anchors map[string]typeset.Dest) {
+	if f.b.chapters != nil {
+		f.b.chapters.anchors = anchors
+	}
+}
+
+// chapterField builds a text:chapter field (ODF 1.3, Part 3, 7.3.8) of a
+// header or footer laid out for a page: the heading of text:outline-level
+// or a higher level in effect at the page's first paragraph in a header,
+// at its last in a footer; in a header whose page starts before any such
+// heading, the first one on the page. Anywhere else, and while a header
+// is measured, the field shows the content the document saved.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer heads a page whose first paragraph follows
+//     "Beta" with "Beta" though "Gamma" starts lower on the page, and
+//     foots it with "Gamma"; a first page without a heading shows
+//     nothing; a page that starts with an empty paragraph before the
+//     document's first heading shows that heading; a level 2 field
+//     shows the level 1 heading after its last level 2 one.
+func (b *builder) chapterField(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState, depth int) {
+	ch := b.chapters
+	if b.hf == nil || b.hf.page == 0 || ch == nil || ch.anchors == nil {
+		b.inline(c, t, out, ws, depth)
+		return
+	}
+	level := 1
+	if v, err := intconv.Atoi(c.A(odf.NSText, "outline-level")); err == nil && v >= 1 {
+		level = min(v, odf.MaxListLevels)
+	}
+	h, ok := ch.at(b.hf.page, level, b.hf.footer)
+	if !ok {
+		ws.space = false
+		return
+	}
+	*out = append(*out, b.run(chapterText(h, c.A(odf.NSText, "display")), t))
+	ws.space = false
+}
+
+// at returns the heading of level or a higher level in effect on page
+// (1-based): at its first block, or with foot at its last; at the start of
+// a page before any such heading, the first one on the page.
+func (ch *chapters) at(page, level int, foot bool) (heading, bool) {
+	first, last := -1, -1
+	for i, n := range ch.blocks {
+		d, ok := ch.anchors[n.ID]
+		if !ok {
+			continue
+		}
+		if d.Page == page {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+		if d.Page > page {
+			break
+		}
+	}
+	if first < 0 {
+		return heading{}, false
+	}
+	upTo := first
+	if foot {
+		upTo = last
+	}
+	var hit *chapterHead
+	for i := range ch.heads {
+		h := &ch.heads[i]
+		if h.level > level {
+			continue
+		}
+		if h.at > upTo {
+			if hit == nil && !foot && h.at <= last {
+				hit = h
+			}
+			break
+		}
+		hit = h
+	}
+	if hit == nil {
+		return heading{}, false
+	}
+	return hit.heading, true
+}
+
+// chapterText returns what a text:chapter field shows of heading h for
+// text:display (ODF 1.3, Part 3, 19.814): its text, its number as drawn
+// with the outline level's prefix and suffix, both a space apart, or with
+// plain-number the numbers alone, the default number-and-name.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer prints "Ch 1.", "Ch 1. Alpha", "1" and "1
+//     Alpha" for a heading numbered "Ch 1." followed by a tab, "1.a)" and
+//     "1.a Alpha sub" for a level of two display levels, suffix ")".
+func chapterText(h heading, display string) string {
+	number := strings.TrimRight(h.label, "\t \n")
+	switch display {
+	case "name":
+		return h.text
+	case "number":
+		return number
+	case "plain-number":
+		return h.plain
+	case "plain-number-and-name":
+		number = h.plain
+	}
+	if number == "" {
+		return h.text
+	}
+	return number + " " + h.text
+}
+
+// plainOutlineNumber returns the number of the outline label lbl of a
+// heading at level without what follows it and without its level's
+// prefix and suffix (ODF 1.3, Part 3, 19.502 style:num-prefix, 19.503
+// style:num-suffix).
+func (b *builder) plainOutlineNumber(level int, lbl string) string {
+	s := strings.TrimRight(lbl, "\t \n")
+	os := b.styles.Outline
+	if os == nil || level < 1 || level > odf.MaxListLevels || os.Levels[level-1] == nil {
+		return s
+	}
+	el := os.Levels[level-1].El
+	s = strings.TrimPrefix(s, el.A(odf.NSStyle, "num-prefix"))
+	return strings.TrimSpace(strings.TrimSuffix(s, el.A(odf.NSStyle, "num-suffix")))
+}

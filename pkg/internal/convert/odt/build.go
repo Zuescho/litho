@@ -128,6 +128,10 @@ type builder struct {
 	// hf is the header or footer being built, nil in the body: its page
 	// number and count fields are computed.
 	hf *hfFields
+	// chapters follows the headings of the body's pages for the
+	// text:chapter fields of headers and footers, nil when none holds
+	// one.
+	chapters *chapters
 	// tabsRelative is settings.xml's TabsRelativeToIndent: tab positions
 	// count from the paragraph's indent, Writer's default.
 	tabsRelative bool
@@ -216,6 +220,11 @@ type hfFields struct {
 	number, count int
 	format        string
 	after         int
+	// page is the 1-based page the part is laid out for, 0 while it is
+	// measured, and footer reports a footer: what a text:chapter field
+	// shows ([builder.chapterField]).
+	page   int
+	footer bool
 }
 
 // heading is a text:h of the content tree, for the outline.
@@ -223,8 +232,9 @@ type heading struct {
 	node  *layout.Node
 	level int
 	// label is the outline number the heading draws first, text its
-	// text: what a table of contents entry shows.
-	label, text string
+	// text: what a table of contents entry shows. plain is the number
+	// without its level's prefix and suffix.
+	label, text, plain string
 }
 
 // warn records a warning once per construct: what is a fixed word that
@@ -820,6 +830,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 					}
 					n.Children = append(kids, n.Children...)
 					h.label = lbl
+					h.plain = b.plainOutlineNumber(level, lbl)
 				}
 			}
 			b.headings = append(b.headings, h)
@@ -1281,6 +1292,8 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 			b.ruby(c, t, out, ws, depth)
 		case "conditional-text":
 			b.inline(c, t, out, ws, depth)
+		case "chapter":
+			b.chapterField(c, t, out, ws, depth)
 		default:
 			// Every other field, text:date, text:author-name, text:title,
 			// text:chapter, variables, sequences, references and the

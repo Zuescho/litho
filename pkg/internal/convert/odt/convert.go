@@ -96,6 +96,9 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		b.warn("line-numbering", warn.ContentUnsupported, warn.Omitted, "line numbers are not drawn")
 	}
 	root, first := b.document(body)
+	if hasChapterField(pkg.Styles) {
+		b.collectChapters(root)
+	}
 	if root.Lang == "" {
 		// A document whose default style states no language takes the one
 		// most of its text states (layout.StatedLang), else the caller's.
@@ -123,6 +126,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Page:          first,
 			PageFor:       b.pages.pageFor,
 			MarginContent: b.pages.marginContent,
+			Placed:        b.pages.placed,
 			FitFirstPage:  b.single,
 			FittedLimit:   fittedLimit,
 			Lang:          root.Lang,
