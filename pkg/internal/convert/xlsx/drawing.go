@@ -204,11 +204,11 @@ func (w *sheetReader) drawing(id string) error {
 		var d sheet.Drawing
 		switch {
 		case a.Is(nsXDR, "twoCellAnchor"):
-			d.From = anchorOf(a.Child(nsXDR, "from"))
-			to := anchorOf(a.Child(nsXDR, "to"))
+			d.From = r.anchorOf(a.Child(nsXDR, "from"))
+			to := r.anchorOf(a.Child(nsXDR, "to"))
 			d.To = &to
 		case a.Is(nsXDR, "oneCellAnchor"):
-			d.From = anchorOf(a.Child(nsXDR, "from"))
+			d.From = r.anchorOf(a.Child(nsXDR, "from"))
 			d.Width, d.Height = extent(a.Child(nsXDR, "ext"))
 		case a.Is(nsXDR, "absoluteAnchor"):
 			d.Absolute = true
@@ -250,8 +250,23 @@ func (w *sheetReader) drawingLink(part string, nv *ooxml.Element) string {
 }
 
 // anchorOf reads a from or to marker (ECMA-376 Part 1, 20.5.2.15
-// CT_Marker): the cell and the offset into it, the offsets in EMU.
-func anchorOf(m *ooxml.Element) sheet.Anchor {
+// CT_Marker): the cell and the offset into it, as Excel prints it. Excel
+// counts an offset in screen pixels of 96 an inch (9,525 EMU) and prints
+// a pixel at the size its column or row prints a pixel ([reader.columnWidth],
+// [reader.rowHeight]), the offset truncated to a printer pixel: an offset
+// into a Calibri 11 column prints 1.074 times its EMU's points.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O15Conformance/XL/WebExtension/Bing.xlsx and
+//     Youtube.xlsx anchor a picture at 461,962 EMU into column D, 7 pixels
+//     into row 6, and end it 423,862 EMU into column K, 3 pixels into row
+//     34: Excel prints it 39 points into its column (48.5 pixels of 0.806
+//     points, truncated) and 5.04 into its row, 357.96 by 403.68 points,
+//     where the EMU read as points give 36.37, 5.25 and 358.2 by 403.56;
+//     the slice past the page break shows the picture's right edge only
+//     at Excel's place.
+func (r *reader) anchorOf(m *ooxml.Element) sheet.Anchor {
 	var a sheet.Anchor
 	if m == nil {
 		return a
@@ -260,8 +275,16 @@ func anchorOf(m *ooxml.Element) sheet.Anchor {
 	a.Row = max(0, min(childInt(m, "row"), maxRows-1))
 	a.DX, _ = ooxml.EMU(textOf(m.Child(nsXDR, "colOff")))
 	a.DY, _ = ooxml.EMU(textOf(m.Child(nsXDR, "rowOff")))
-	a.DX, a.DY = max(0, a.DX), max(0, a.DY)
+	a.DX, a.DY = printedOffset(max(0, a.DX), r.digitWidth/max(r.screenDigit, 1)), printedOffset(max(0, a.DY), r.standardPrinted*printerPixel/max(r.standardScreen, 1))
 	return a
+}
+
+// printedOffset returns an offset of v points into a cell as Excel prints
+// it: v in screen pixels times perPixel, the points a screen pixel of the
+// cell prints at, truncated to a printer pixel.
+func printedOffset(v, perPixel float64) float64 {
+	px := float64(v*screenPixelsPerPoint) * perPixel
+	return math.Floor(px/printerPixel+1e-6) * printerPixel
 }
 
 // childInt returns the integer text of m's child local, 0 for none.

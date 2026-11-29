@@ -6,9 +6,12 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -74,7 +77,7 @@ func TestRead_Drawings(t *testing.T) {
 	if len(ds) != 4 {
 		t.Fatalf("%d drawings, want 4: %+v", len(ds), ds)
 	}
-	if d := ds[0]; d.Picture == nil || d.Picture.Source == nil || d.Name != "Logo" || d.From != (sheet.Anchor{Row: 2, Column: 1, DX: 1, DY: 2}) || d.To == nil || *d.To != (sheet.Anchor{Row: 5, Column: 3}) {
+	if d := ds[0]; d.Picture == nil || d.Picture.Source == nil || d.Name != "Logo" || d.From.Row != 2 || d.From.Column != 1 || math.Abs(d.From.DX-0.96) > 1e-9 || math.Abs(d.From.DY-1.8) > 1e-9 || d.To == nil || *d.To != (sheet.Anchor{Row: 5, Column: 3}) {
 		t.Errorf("picture %+v", d)
 	}
 	if d := ds[1]; d.Chart == nil || d.Picture != nil || d.Width != 20 || d.Height != 10 || d.To != nil {
@@ -99,6 +102,45 @@ func TestRead_Drawings(t *testing.T) {
 	}
 	if hasWarning(warnings, "star5 shape is drawn as its bounding box") || !hasWarning(warnings, "the chart has no chart type the reader draws") {
 		t.Errorf("warnings %v", warnings)
+	}
+}
+
+// TestRead_AnchorOffsets checks an anchor's offsets as Excel prints them:
+// in screen pixels of 9,525 EMU, each the points its column or row prints
+// a pixel at, truncated to a printer pixel ([reader.anchorOf]). A Calibri
+// 11 book prints 48.5 pixels into a column 39 points in, 7 into a row 5.04.
+func TestRead_AnchorOffsets(t *testing.T) {
+	t.Parallel()
+	drawing := `<xdr:wsDr ` + drawingNS + `><xdr:twoCellAnchor><xdr:from><xdr:col>3</xdr:col><xdr:colOff>461962</xdr:colOff><xdr:row>5</xdr:row><xdr:rowOff>66675</xdr:rowOff></xdr:from>` +
+		`<xdr:to><xdr:col>10</xdr:col><xdr:colOff>423862</xdr:colOff><xdr:row>33</xdr:row><xdr:rowOff>28575</xdr:rowOff></xdr:to>` +
+		`<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="P"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill><xdr:spPr><a:prstGeom prst="rect"/></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor></xdr:wsDr>`
+	files := workbookFiles([]testSheet{{
+		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+	}}, strings.Replace(minimalStyles, "Test Sans", "Carlito", 1), "", "", map[string]string{
+		"xl/drawings/drawing1.xml": drawing,
+		"xl/drawings/_rels/drawing1.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rIdImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>`,
+		"xl/media/image1.png": pngBytes(t),
+	})
+	doc, _, err := load(context.Background(), bytes.NewReader(zipFiles(t, files)), pinnedFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := doc.Sheets[0].Drawings
+	if len(ds) != 1 || ds[0].To == nil {
+		t.Fatalf("drawings %+v", ds)
+	}
+	for _, c := range []struct {
+		name      string
+		got, want float64
+	}{
+		{"from x", ds[0].From.DX, 39}, {"from y", ds[0].From.DY, 5.04},
+		{"to x", ds[0].To.DX, 35.76}, {"to y", ds[0].To.DY, 2.16},
+	} {
+		if math.Abs(c.got-c.want) > 1e-6 {
+			t.Errorf("%s: %v points, want %v", c.name, c.got, c.want)
+		}
 	}
 }
 
