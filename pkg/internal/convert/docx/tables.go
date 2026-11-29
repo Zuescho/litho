@@ -22,11 +22,15 @@ const maxGridColumns = 1000
 const defaultCellMargin = 5.4
 
 // unstyledCellMargin is the left and right cell margin of a table that
-// sets none in a document without a styles part, which has no Normal
-// Table style to give it one: half a point, as Word prints it.
+// sets none in a document whose styles define no default table style, a
+// document without a styles part among them, which has no Normal Table
+// style to give it one: half a point, as Word prints it.
 //
 // # Corpus evidence
 //
+//   - probe, docx: a styles part holding docDefaults and Normal alone and
+//     a table of two 90-point columns stating no cell margins: Word prints
+//     the cells' text 0.53 and 0.58 points right of their edges.
 //   - libreoffice/docx ooxmlimport/tdf108714.docx and poi/docx
 //     document/Bug66263-table.docx, without a styles part: Word prints a
 //     table's first cell text 0.5 points right of the margin the body's
@@ -642,7 +646,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		}
 	}
 	side := defaultCellMargin
-	if d.styles.absent {
+	if d.styles.absent || d.styles.defaultTable == "" {
 		side = unstyledCellMargin
 	}
 	cellMar := map[string]float64{"left": side, "right": side, "top": 0, "bottom": 0}

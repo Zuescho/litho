@@ -900,8 +900,9 @@ func TestTables_GridFromCells(t *testing.T) {
 }
 
 // TestTables_UnstyledMargins locks the cell margins of a table that sets
-// none: Word's Normal Table margins where the document has a styles part,
-// half a point where it has none.
+// none: Word's Normal Table margins where the document's styles define a
+// default table style, half a point where they define none or the document
+// has no styles part.
 func TestTables_UnstyledMargins(t *testing.T) {
 	t.Parallel()
 	body := `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>a</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
@@ -912,6 +913,7 @@ func TestTables_UnstyledMargins(t *testing.T) {
 	}{
 		{"no styles part", nil, css.Pts(unstyledCellMargin)},
 		{"styles part", styled(nil), css.Pts(defaultCellMargin)},
+		{"no default table style", map[string]string{"word/styles.xml": stylesPart("")}, css.Pts(unstyledCellMargin)},
 	} {
 		b := build(t, body, tc.extra)
 		if got := role(b.root, "TD")[0].Style.Padding; got[css.Left] != tc.want || got[css.Right] != tc.want {

@@ -343,10 +343,11 @@ func runWith(t testing.TB, n *layout.Node, s string) *layout.Node {
 	return nil
 }
 
-// styled returns extra with an empty styles part added, unless it holds
-// one: a document whose tables take Word's Normal Table cell margins.
+// styled returns extra with a styles part holding a default table style
+// alone added, unless it holds one: a document whose tables take Word's
+// Normal Table cell margins.
 func styled(extra map[string]string) map[string]string {
-	out := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `/>`}
+	out := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `><w:style w:type="table" w:default="1" w:styleId="TableNormal"><w:name w:val="Normal Table"/></w:style></w:styles>`}
 	maps.Copy(out, extra)
 	return out
 }
