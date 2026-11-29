@@ -67,7 +67,7 @@
 // shows the paragraph of its style each page holds, a page whose header
 // grows with it laid out again; DATE, TIME and PRINTDATE show office.Options.PrintDate when it is
 // set and the field is not locked; every other field shows the result
-// Word last computed, SECTIONPAGES included, as LibreOffice does.
+// Word last computed, SECTIONPAGES included.
 // A section's line numbering (lnNumType) prints the numbers of the body's
 // lines left of the text, the lines of tables, text boxes, notes and
 // paragraphs that suppress them left out.

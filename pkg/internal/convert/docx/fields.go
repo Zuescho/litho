@@ -2,7 +2,10 @@ package docx
 
 import (
 	"slices"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -164,10 +167,11 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 
 // computeField returns the value of the date fields ([document.dateField])
 // and of the page fields in a header or footer, false for any other field
-// or outside one (17.16.5.43 PAGE and 17.16.5.38 NUMPAGES, with a \*
-// format switch). Both take the page number format of the section, as
-// LibreOffice shows them; SECTIONPAGES keeps its cached result, as
-// LibreOffice does. A locked field keeps its cached result.
+// or outside one (17.16.5.43 PAGE and 17.16.5.38 NUMPAGES, with their \*
+// format switches, and 17.16.5.59 STYLEREF). The page fields take the
+// page number format of the section unless a switch says otherwise;
+// SECTIONPAGES keeps its cached result. A locked field keeps its cached
+// result.
 func (d *document) computeField(s *story, instr string, locked bool) (string, bool) {
 	if locked {
 		return "", false
@@ -190,39 +194,109 @@ func (d *document) computeField(s *story, instr string, locked bool) (string, bo
 		if !ok || d.refs == nil || v.sheet == 0 {
 			return "", false
 		}
-		return d.refs.onPage(ref, v.sheet)
+		t, ok := d.refs.onPage(ref, v.sheet)
+		return fieldCase(t, words), ok
 	case "PAGE":
 	case "NUMPAGES":
 		n = v.pages
 	default:
 		return "", false
 	}
-	format := v.format
+	return fieldCase(fieldNumber(n, v.format, words), words), true
+}
+
+// fieldNumbers maps the numeric format switches of a field (ECMA-376
+// Part 1, 17.16.4.3), lower-cased, onto the number formats that write
+// them; the text forms CardText and OrdText write lower-cased. Roman and
+// alphabetic take the case of the switch's first letter.
+var fieldNumbers = map[string]string{ // a read-only spec table, ECMA-376 Part 1, 17.16.4.3.
+	"arabic": "decimal", "ordinal": "ordinal", "cardtext": "cardinalText", "ordtext": "ordinalText",
+	"arabicdash": "numberInDash", "hex": "hex", "circlenum": "decimalEnclosedCircle",
+	"hebrew1": "hebrew1", "hebrew2": "hebrew2", "arabicabjad": "arabicAbjad", "arabicalpha": "arabicAlpha",
+	"hindiletter1": "hindiVowels", "hindiletter2": "hindiConsonants", "thailetter": "thaiLetters",
+	"thaiarabic": "thaiNumbers", "hindiarabic": "hindiNumbers", "iroha": "iroha", "aiueo": "aiueo",
+	"ganada": "ganada", "chosung": "chosung",
+}
+
+// fieldNumber writes n as a field's last numeric format switch asks
+// (17.16.4.3 \*), else in format, the section's page number format,
+// else in decimal. ArabicDash writes "- n -".
+//
+// # Corpus evidence
+//
+//   - litho/docx fields-page: Word prints PAGE \* ArabicDash "- 1 -", \*
+//     CardText "one", \* Ordinal "1st" and NUMPAGES \* roman \* Upper
+//     "III".
+func fieldNumber(n int, format string, words []string) string {
 	for i := 1; i+1 < len(words); i++ {
 		if words[i] != `\*` {
 			continue
 		}
-		switch words[i+1] {
-		case "roman":
-			format = "lowerRoman"
-		case "ROMAN":
+		sw := words[i+1]
+		upper := sw != "" && sw[0] >= 'A' && sw[0] <= 'Z'
+		switch low := strings.ToLower(sw); {
+		case low == "roman" && upper:
 			format = "upperRoman"
-		case "alphabetic":
-			format = "lowerLetter"
-		case "ALPHABETIC":
+		case low == "roman":
+			format = "lowerRoman"
+		case low == "alphabetic" && upper:
 			format = "upperLetter"
-		case "Arabic", "arabic":
-			format = "decimal"
-		case "Ordinal", "ordinal":
-			format = "ordinal"
-		case "CardText", "cardtext":
-			format = "cardinalText"
+		case low == "alphabetic":
+			format = "lowerLetter"
+		default:
+			if f, ok := fieldNumbers[low]; ok {
+				format = f
+			}
 		}
 	}
 	if format == "" {
 		format = "decimal"
 	}
-	return formatNumber(n, format), true
+	s := formatNumber(n, format)
+	switch format {
+	case "numberInDash":
+		s = "- " + strconv.Itoa(n) + " -"
+	case "cardinalText", "ordinalText":
+		s = strings.ToLower(s)
+	}
+	return s
+}
+
+// fieldCase applies the case switches of a field to its result s (ECMA-376
+// Part 1, 17.16.4.3 \* Caps, FirstCap, Lower, Upper), the last one
+// winning.
+func fieldCase(s string, words []string) string {
+	for i := len(words) - 2; i >= 1; i-- {
+		if words[i] != `\*` {
+			continue
+		}
+		switch strings.ToLower(words[i+1]) {
+		case "upper":
+			return strings.ToUpper(s)
+		case "lower":
+			return strings.ToLower(s)
+		case "firstcap":
+			r, size := utf8.DecodeRuneInString(s)
+			return string(unicode.ToUpper(r)) + s[size:]
+		case "caps":
+			return capWords(s)
+		}
+	}
+	return s
+}
+
+// capWords returns s with the first letter of each word upper-cased.
+func capWords(s string) string {
+	var b strings.Builder
+	start := true
+	for _, r := range s {
+		if start && unicode.IsLetter(r) {
+			r = unicode.ToUpper(r)
+		}
+		start = unicode.IsSpace(r) || r == '-'
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 // hiddenField reports a field whose result prints nothing, whatever

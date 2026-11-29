@@ -1,7 +1,12 @@
 package docx
 
 import (
+	"bytes"
+	"context"
+	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 )
 
 func TestFields_ReferenceLinks(t *testing.T) {
@@ -46,5 +51,46 @@ func TestFields_HiddenResults(t *testing.T) {
 		field(`SET baz "qux"`, "qux") + field(`REF foo`, "bar") + `<w:r><w:t>C</w:t></w:r></w:p>`
 	if got := textOf(role(build(t, body, nil).root, "P")[0]); got != "ABbarC" {
 		t.Errorf("paragraph %q, want ABbarC", got)
+	}
+}
+
+// TestFieldFormat applies a field's numeric and case format switches
+// together (ECMA-376 Part 1, 17.16.4.3).
+func TestFieldFormat(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		instr string
+		n     int
+		want  string
+	}{
+		{`NUMPAGES \* roman \* Upper`, 3, "III"},
+		{`PAGE \* Roman`, 4, "IV"},
+		{`PAGE \* roman`, 4, "iv"},
+		{`PAGE \* CardText`, 21, "twenty-one"},
+		{`PAGE \* CardText \* Caps`, 21, "Twenty-One"},
+		{`PAGE \* OrdText \* FirstCap`, 2, "Second"},
+		{`PAGE \* Ordinal`, 3, "3rd"},
+		{`PAGE \* ArabicDash`, 7, "- 7 -"},
+		{`PAGE \* ALPHABETIC`, 28, "BB"},
+		{`PAGE \* alphabetic \* Upper`, 2, "B"},
+		{`PAGE \* MERGEFORMAT`, 5, "5"},
+	} {
+		words := strings.Fields(tc.instr)
+		if got := fieldCase(fieldNumber(tc.n, "decimal", words), words); got != tc.want {
+			t.Errorf("%s of %d = %q, want %q", tc.instr, tc.n, got, tc.want)
+		}
+	}
+}
+
+// TestFieldFormat_Fixture states the footer Word prints on the first page
+// of litho/docx fields-page.
+func TestFieldFormat_Fixture(t *testing.T) {
+	t.Parallel()
+	doc, err := Convert(context.Background(), bytes.NewReader(corpusPackage(t, "fields-page")), pinnedFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := artifactText(doc.Pages[0]), "Page 1 of 3 | section 1 | i | - 1 - | a | one | 1st | III"; !strings.Contains(got, want) {
+		t.Errorf("footer %q, want %q", got, want)
 	}
 }
