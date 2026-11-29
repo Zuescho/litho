@@ -99,7 +99,7 @@ func TestAppendPageContents_DanglingString(t *testing.T) {
 			alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx) + 1)
 			stampRef := alloc.Alloc(ast.NewStream(ast.PdfDict{}, []byte(stamp)))
 			contents := appendPageContents(ctx, doc, alloc, pages[0].Dict, newContentBrackets(alloc), stampRef)
-			after, err := collectContents(ctx, alloc, doc, ast.PdfDict{"Contents": contents})
+			after, err := writer.PageContents(ctx, alloc, doc, ast.PdfDict{"Contents": contents})
 			if err != nil {
 				t.Fatalf("collectContents: %v", err)
 			}

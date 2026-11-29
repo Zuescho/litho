@@ -46,7 +46,7 @@ func copyPageForOutput(ctx context.Context, copier *writer.Copier, alloc *writer
 	}
 
 	materialize := func(key ast.PdfName, val ast.PdfObject) error {
-		if statesEntry(pageDict, key) {
+		if writer.StatesEntry(pageDict, key) {
 			return nil
 		}
 		copied, err := copier.CopyObject(ctx, val)
@@ -85,7 +85,7 @@ func copyPageForOutput(ctx context.Context, copier *writer.Copier, alloc *writer
 			return ast.PdfIndirectRef{}, err
 		}
 	}
-	if page.Rotate != 0 && !statesEntry(pageDict, "Rotate") {
+	if page.Rotate != 0 && !writer.StatesEntry(pageDict, "Rotate") {
 		pageDict["Rotate"] = ast.PdfInt(page.Rotate)
 	}
 	if err := sizeCopiedPage(ctx, doc, page, pageDict, media); err != nil {
@@ -247,49 +247,15 @@ func materializeInheritedAttrs(ctx context.Context, alloc *writer.ObjAllocator, 
 	if res, needed := flatResources(ctx, alloc, doc, dict, page); needed {
 		dict["Resources"] = res
 	}
-	if page.MediaBox != nil && !statesEntry(dict, "MediaBox") {
+	if page.MediaBox != nil && !writer.StatesEntry(dict, "MediaBox") {
 		dict["MediaBox"] = page.MediaBox
 	}
-	if crop, ok := cropBoxToWrite(page); ok && !statesEntry(dict, "CropBox") {
+	if crop, ok := cropBoxToWrite(page); ok && !writer.StatesEntry(dict, "CropBox") {
 		dict["CropBox"] = crop
 	}
-	if page.Rotate != 0 && !statesEntry(dict, "Rotate") {
+	if page.Rotate != 0 && !writer.StatesEntry(dict, "Rotate") {
 		dict["Rotate"] = ast.PdfInt(page.Rotate)
 	}
-}
-
-// statesEntry reports whether dict states key: holds it with a value other
-// than null. ISO 32000-1, 7.3.7 makes a null dictionary value the same as an
-// absent entry, so a page whose inheritable attribute is null takes its
-// ancestor's (7.7.3.4).
-func statesEntry(dict ast.PdfDict, key ast.PdfName) bool {
-	v, ok := dict[key]
-	if !ok || v == nil {
-		return false
-	}
-	_, isNull := v.(ast.PdfNull)
-	return !isNull
-}
-
-// pageResourcesEntry returns the /Resources entry the content of page resolves
-// its names against, dict being the page's latest dictionary: dict's own when
-// it states one, else the one page inherits (see
-// [document.Page.InheritedResources]), nil when no node states one.
-//
-// ISO 32000-1, 7.7.3.4 hands a page stating none its nearest ancestor's, whole.
-// [document.Page.Resources] merges the ancestors' key by key instead, which lets
-// a page reach a resource the dictionary it inherits hides, so an edit that
-// writes a page's resources never starts from it. Any value other than null
-// ends the search, a reference to a missing object included, as veraPDF and
-// compliance read it (see compliance's pageObject.inheritedHolder).
-func pageResourcesEntry(dict ast.PdfDict, page *document.Page) ast.PdfObject {
-	if statesEntry(dict, "Resources") {
-		return dict["Resources"]
-	}
-	if page == nil {
-		return nil
-	}
-	return page.InheritedResources
 }
 
 // flatResources returns the /Resources a page has to state itself once it
@@ -298,7 +264,7 @@ func pageResourcesEntry(dict ast.PdfDict, page *document.Page) ast.PdfObject {
 // dictionary, read alloc-first; a nil alloc reads doc alone.
 //
 // The page reaches in the flat tree exactly what it reached before (see
-// [pageResourcesEntry]): one stating a dictionary keeps it, and one inheriting
+// [writer.PageResourcesEntry]): one stating a dictionary keeps it, and one inheriting
 // a dictionary gets that entry, whole. A page reaching none, because the
 // entry it states or inherits is not a dictionary, gets an empty dictionary: a
 // reader taking a reference to a missing object as null (ISO 32000-1, 7.3.10)
@@ -313,14 +279,14 @@ func pageResourcesEntry(dict ast.PdfDict, page *document.Page) ast.PdfObject {
 //     is missing or invalid" on the null page and on the page whose /Resources
 //     names a missing object.
 func flatResources(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, dict ast.PdfDict, page *document.Page) (ast.PdfObject, bool) {
-	entry := pageResourcesEntry(dict, page)
+	entry := writer.PageResourcesEntry(dict, page)
 	if entry == nil {
 		return nil, false
 	}
 	if res, err := resolveDictAllocFirst(ctx, alloc, doc, entry); err != nil || res == nil {
 		return ast.PdfDict{}, true
 	}
-	if statesEntry(dict, "Resources") {
+	if writer.StatesEntry(dict, "Resources") {
 		return nil, false
 	}
 	return entry, true

@@ -357,7 +357,7 @@ func (d *stampDispatcher) stampForm(ctx context.Context, page *document.Page, ba
 
 // pageResources returns the resources page reaches, read alloc-first, or nil.
 func (d *stampDispatcher) pageResources(ctx context.Context, page *document.Page, base ast.PdfDict) ast.PdfDict {
-	entry := pageResourcesEntry(base, page)
+	entry := writer.PageResourcesEntry(base, page)
 	if entry == nil {
 		return nil
 	}

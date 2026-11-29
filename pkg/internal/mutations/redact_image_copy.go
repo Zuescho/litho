@@ -61,7 +61,7 @@ func blankPrivateCopies(
 
 	baseDict := latestPageDict(alloc, page)
 	taken := make(map[ast.PdfName]bool)
-	if entry := pageResourcesEntry(baseDict, page); entry != nil {
+	if entry := writer.PageResourcesEntry(baseDict, page); entry != nil {
 		if res, err := resolveDictAllocFirst(ctx, alloc, doc, entry); err == nil && res != nil {
 			if xobjects, err := resolveDictAllocFirst(ctx, alloc, doc, res["XObject"]); err == nil {
 				for name := range xobjects {

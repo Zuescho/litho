@@ -103,9 +103,9 @@ func (p stampPlacement) rotatedBounds() [4]float64 {
 // follow the page as viewed, so a stamp reads the same way up on every page
 // whatever its /Rotate.
 func (p stampPlacement) matrix(page *document.Page, rotate int) [6]float64 {
-	box := normalizedBox(page.ViewedBox())
+	box := writer.NormalizedBox(page.ViewedBox())
 	llx, lly, urx, ury := box[0], box[1], box[2], box[3]
-	rotate = normalizedRotate(rotate)
+	rotate = writer.NormalizedRotate(rotate)
 	w, h := urx-llx, ury-lly
 	if rotate == 90 || rotate == 270 {
 		w, h = h, w
@@ -116,7 +116,7 @@ func (p stampPlacement) matrix(page *document.Page, rotate int) [6]float64 {
 	tx := float64(fx*w) - (b[0] + float64(fx*(b[2]-b[0]))) + p.dx
 	ty := float64(fy*h) - (b[1] + float64(fy*(b[3]-b[1]))) + p.dy
 
-	// The inverse of [viewedPageMatrix]: from the page as viewed, its
+	// The inverse of [writer.ViewedPageMatrix]: from the page as viewed, its
 	// lower-left corner at the origin, to user space.
 	var m [6]float64
 	switch rotate {

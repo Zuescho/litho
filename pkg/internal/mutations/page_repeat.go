@@ -178,7 +178,7 @@ func shareRepeatedPages(ctx context.Context, doc *document.Document, first, copi
 		}
 		// A page copy writes the resources the page inherits onto it (see
 		// [copyPageForOutput]), so they are walked as the page's own.
-		roots := []ast.PdfObject{source, pageResourcesEntry(source, page)}
+		roots := []ast.PdfObject{source, writer.PageResourcesEntry(source, page)}
 		if page.Ref.ObjectNum > 0 {
 			visit(page.Ref.ObjectNum, 0)
 			nodes[page.Ref.ObjectNum].owned = true

@@ -445,9 +445,9 @@ func mergeStampResources(
 	// reader that stops inheriting once a page defines /Resources, hide the
 	// inherited fonts and break the page's original content. Seed from what
 	// the page reaches, so the stamped page carries everything it needs and
-	// nothing it could not name before (see [pageResourcesEntry]).
+	// nothing it could not name before (see [writer.PageResourcesEntry]).
 	var current ast.PdfDict
-	if entry := pageResourcesEntry(baseDict, page); entry != nil {
+	if entry := writer.PageResourcesEntry(baseDict, page); entry != nil {
 		if d, err := resolveDictAllocFirst(ctx, alloc, doc, entry); err == nil && d != nil {
 			current = d
 		}

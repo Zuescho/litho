@@ -11,12 +11,13 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestStampPlacementMatrixPlacesTheBoxAsViewed pins that a placed stamp's box,
 // moved by [stampPlacement.matrix] and then shown as a viewer shows the page
-// ([viewedPageMatrix]), lands against its position: whatever the page's box
+// ([writer.ViewedPageMatrix]), lands against its position: whatever the page's box
 // origin and /Rotate, the stamp is placed on the page a viewer sees.
 func TestStampPlacementMatrixPlacesTheBoxAsViewed(t *testing.T) {
 	t.Parallel()
@@ -90,7 +91,7 @@ func TestStampPlacementMatrixPlacesTheBoxAsViewed(t *testing.T) {
 			page := &document.Page{MediaBox: tc.media, Rotate: tc.rotate}
 			m := tc.place.matrix(page, tc.rotate)
 			var view [6]float64
-			for i, v := range viewedPageMatrix(normalizedBox(page.ViewedBox()), tc.rotate) {
+			for i, v := range writer.ViewedPageMatrix(writer.NormalizedBox(page.ViewedBox()), tc.rotate) {
 				view[i] = float64(v.(ast.PdfReal))
 			}
 			rad := tc.place.rotation * math.Pi / 180
