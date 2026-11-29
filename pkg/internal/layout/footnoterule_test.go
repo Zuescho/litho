@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // ruleOf returns a footnote separator half the area wide, 1 px thick with
@@ -128,5 +129,47 @@ func TestFootnoteRule_Invalid(t *testing.T) {
 				t.Errorf("err %v, want ErrInvalidOptions", err)
 			}
 		})
+	}
+}
+
+// TestFootnoteRule_Outlined draws an outlined solid rule as its
+// rectangle filled and stroked at a hairline, the room it takes and the
+// note under it unchanged.
+func TestFootnoteRule_Outlined(t *testing.T) {
+	t.Parallel()
+	ink := func(outlined bool) (x0, y0, x1, y1, stroke, textY float64) {
+		r := ruleOf(lime, css.AlignLeft, css.Solid)
+		r.Outlined = outlined
+		red2 := sty(font(2), fg(red))
+		res := run(t, doc(el(red2, txt(red2, "X"), call("X", "XX"))), PageBox{Width: px(6), Height: px(8), FootnoteRule: r})
+		x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, fr := range res.Pages[0].Content {
+			switch v := fr.(type) {
+			case *typeset.Path:
+				if v.Fill == nil || v.Fill.Color.G != 1 || v.Fill.Color.R != 0 {
+					continue
+				}
+				if v.Stroke != nil {
+					stroke = v.Stroke.Width
+				}
+				for _, op := range v.Ops {
+					if op.Kind == typeset.MoveTo || op.Kind == typeset.LineTo {
+						p := op.P[0]
+						x0, y0, x1, y1 = min(x0, p.X), min(y0, p.Y), max(x1, p.X), max(y1, p.Y)
+					}
+				}
+			case *typeset.Text:
+				textY = max(textY, v.Origin.Y)
+			}
+		}
+		return x0, y0, x1, y1, stroke, textY
+	}
+	ax0, ay0, ax1, ay1, _, at := ink(false)
+	bx0, by0, bx1, by1, stroke, bt := ink(true)
+	if !near(bx0, ax0) || !near(by0, ay0) || !near(bx1, ax1) || !near(by1, ay1) || stroke != hairline {
+		t.Errorf("outlined rule (%v %v)-(%v %v) stroked %v, want (%v %v)-(%v %v) stroked %v", bx0, by0, bx1, by1, stroke, ax0, ay0, ax1, ay1, hairline)
+	}
+	if !near(at, bt) {
+		t.Errorf("the note's text moved from %v to %v", at, bt)
 	}
 }

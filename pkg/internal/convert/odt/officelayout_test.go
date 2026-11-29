@@ -230,7 +230,7 @@ func TestFootnoteRule(t *testing.T) {
 			}
 			got, want := *r, tc.want
 			if !near(got.Thickness, want.Thickness, 0.01) || !near(got.SpaceAbove, want.SpaceAbove, 0.01) || !near(got.SpaceBelow, want.SpaceBelow, 0.01) ||
-				!near(got.Width, want.Width, 1e-9) || got.Align != want.Align || got.Line != want.Line || !near(got.Color.R, want.Color.R, 0.01) || got.Color.A != want.Color.A {
+				!near(got.Width, want.Width, 1e-9) || got.Align != want.Align || got.Line != want.Line || !near(got.Color.R, want.Color.R, 0.01) || got.Color.A != want.Color.A || !got.Outlined {
 				t.Errorf("rule = %+v, want %+v", got, want)
 			}
 		})

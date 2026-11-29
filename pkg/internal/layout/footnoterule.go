@@ -51,6 +51,11 @@ type FootnoteRule struct {
 	// room the body's lines have, as Word prints the continuation notice
 	// of a footnote (ECMA-376 Part 1, 17.11.6 continuationNotice).
 	Notice *FootnoteNotice
+	// Outlined strokes a solid rule's outline at a hairline over its
+	// fill, as Writer draws its separator: the ink reaches half a
+	// hairline past the rule on every side, the room it takes unchanged,
+	// and a raster draws each edge at least a pixel wide.
+	Outlined bool
 }
 
 // FootnoteNotice is content a converter laid out to end a footnote area
@@ -145,11 +150,22 @@ func (e *engine) paintFootnoteRule(pg *typeset.Page, pb PageBox, top float64) {
 	if t <= 0 {
 		t = hairline
 	}
+	y := top + r.SpaceAbove
+	if r.Outlined && line == css.Solid && r.Thickness > 0 {
+		if tc, ok := colorOf(c); ok {
+			pg.Content = append(pg.Content, &typeset.Path{
+				Ops:    rectOps(typeset.Rect{X: x, Y: y, Width: w, Height: t}),
+				Fill:   &typeset.Fill{Color: tc},
+				Stroke: &typeset.Stroke{Color: tc, Width: hairline, Join: typeset.MiterJoin},
+			})
+		}
+		return
+	}
 	st := css.Initial()
 	st.Border[css.Top] = css.Border{Width: t, Style: line, Color: c}
 	fb := &box{st: st, kind: kindBlock}
 	p := &painter{e: e, top: &ditem{group: true}, mono: -1}
 	p.frames = []*frame{{container: p.top, root: fb}}
-	p.border(fb, st, typeset.Rect{X: x, Y: top + r.SpaceAbove, Width: w, Height: t}, [4][2]float64{}, [4]float64{css.Top: t}, [4]bool{css.Top: true})
+	p.border(fb, st, typeset.Rect{X: x, Y: y, Width: w, Height: t}, [4][2]float64{}, [4]float64{css.Top: t}, [4]bool{css.Top: true})
 	pg.Content = append(pg.Content, e.flatten(p.top, 0, true)...)
 }

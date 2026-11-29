@@ -793,7 +793,16 @@ var sepLines = map[string]css.BorderStyle{
 // style:adjustment its side, style:color, style:line-style, and
 // style:distance-before-sep and style:distance-after-sep the room above
 // and below it; Writer's defaults where the element or an attribute is
-// absent. A rule of no thickness is not drawn: its room stays.
+// absent. A rule of no thickness is not drawn: its room stays. Writer
+// fills the rule and strokes its outline at a hairline.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfexport/footnote-collect-at-end-of-section.fodt:
+//     LibreOffice writes each 0.5 pt separator as a rectangle filled and
+//     stroked (B*) at the page's 0.1 pt line width.
+//   - libreoffice/odt layout/redline_footnotes.odt: so drawn, the page's
+//     layout reads 0.997 where a filled rule alone read 0.743.
 func footnoteRule(pp odf.Props) *layout.FootnoteRule {
 	r := &layout.FootnoteRule{
 		Width: defaultSepWidth, Thickness: defaultSepThickness, Color: css.Color{A: 1},
@@ -801,6 +810,8 @@ func footnoteRule(pp odf.Props) *layout.FootnoteRule {
 		// Writer breaks a footnote too long for its call's page and
 		// continues it on the next.
 		Split: true,
+		// Writer fills its rule and strokes it at a hairline.
+		Outlined: true,
 	}
 	sep := pp.Child("style:footnote-sep")
 	if sep == nil {
