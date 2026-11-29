@@ -462,6 +462,15 @@ type Options struct {
 	// the named strings and running elements of a page (CSS GCPM 3, 2).
 	// Layout calls it once, from its own goroutine.
 	Placed func(anchors map[string]typeset.Dest)
+	// CountLines holds the blocks whose line boxes are numbered, and
+	// LinesPlaced, when not nil, receives each of their line boxes once
+	// the flow is laid out, after Placed and before the first
+	// MarginContent call, in tree order ([NumberedLine]): the lines a
+	// converter numbers in the margin, as Word's and Writer's line
+	// numbering does. Layout calls it once, from its own goroutine, and
+	// not at all for a turned flow.
+	CountLines  map[*Node]bool
+	LinesPlaced func(lines []NumberedLine)
 	// PositionChoices holds, for the anchored boxes of an earlier layout
 	// of the same tree, the position option each took ([Result]
 	// PositionChoices): the last successful position option, which a box

@@ -85,10 +85,14 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	if e.err != nil {
 		return nil, e.err
 	}
-	if opts.Placed != nil || opts.Paginated != nil {
+	numbered := opts.LinesPlaced != nil && len(opts.CountLines) > 0 && e.turn == css.HorizontalTB
+	if opts.Placed != nil || opts.Paginated != nil || numbered {
 		n := e.pageCount(rb, disp)
 		if opts.Placed != nil {
 			opts.Placed(e.anchors(rb, n))
+		}
+		if numbered {
+			opts.LinesPlaced(e.numberedLines(rb, n))
 		}
 		if opts.Paginated != nil {
 			infos := make([]PageInfo, n)
