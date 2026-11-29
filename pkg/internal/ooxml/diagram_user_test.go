@@ -1,6 +1,7 @@
 package ooxml
 
 import (
+	"math"
 	"strings"
 	"testing"
 )
@@ -129,5 +130,42 @@ func TestDiagramHierarchyColumnSide(t *testing.T) {
 		if len(got) != 1 || got[0] != c.want {
 			t.Errorf("chAlign %q: %q, want %q", c.align, got, c.want)
 		}
+	}
+}
+
+// TestDiagramSnakeOverhang states how a snake lays out composite nodes
+// whose kids reach past their box: the scale fits the nodes at the length
+// their kids reach to and the spacing the constraints give, and the nodes
+// then stand the spacing taken again from their scaled length apart,
+// counted from where their kids end.
+func TestDiagramSnakeOverhang(t *testing.T) {
+	layout := `<dgm:alg type="snake"><dgm:param type="off" val="ctr"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="comp" refType="w"/><dgm:constr type="h" for="ch" forName="comp" refType="h"/>` +
+		`<dgm:constr type="sp" refType="h" refFor="ch" refForName="comp" op="equ" fact="0.1"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="comp"><dgm:alg type="composite"><dgm:param type="ar" val="3"/></dgm:alg><dgm:shape/>` +
+		`<dgm:constrLst><dgm:constr type="t" for="ch" forName="lvl" refType="h" fact="0.13"/><dgm:constr type="h" for="ch" forName="lvl" refType="h" fact="0.9"/>` +
+		`<dgm:constr type="w" for="ch" forName="lvl" refType="w"/></dgm:constrLst>` +
+		`<dgm:layoutNode name="lvl"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/></dgm:layoutNode></dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, pyramidData("a", "b", "c")), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	var comps []*DiagramShape
+	for _, k := range d.LayOut(6096000, 5418000, nil).Kids {
+		if k.Name == "comp" {
+			comps = append(comps, k)
+		}
+	}
+	if len(comps) != 3 {
+		t.Fatalf("%d composites, want 3", len(comps))
+	}
+	h := float64(comps[0].H)
+	// Nodes of the frame's width and a third of it tall (ar 3), 1.03 of
+	// that to their kids' foot, and two gaps of 0.1 of the frame's height
+	// fill the frame at the scale sc.
+	sc := 5418000 / (3*1.03*2032000 + 2*541800)
+	if want := 2032000 * sc; math.Abs(h-want) > 2000 {
+		t.Errorf("node height %v, want %v", h, want)
+	}
+	if pitch, want := float64(comps[1].Y-comps[0].Y), 1.13*h; math.Abs(pitch-want) > 2000 {
+		t.Errorf("pitch %v, want %v (1.03 h and 0.1 h)", pitch, want)
 	}
 }

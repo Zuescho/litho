@@ -2,6 +2,7 @@ package ooxml
 
 import (
 	"math"
+	"slices"
 	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -22,6 +23,9 @@ type snakeGrid struct {
 	cw, ch float64
 	gap    float64
 	lineSp float64
+	// ew and eh are the shares of a node's width and height its kids
+	// reach to, 1 unless a composite node's kids stand past its box.
+	ew, eh float64
 }
 
 // snake lays the kids out in rows or columns (ECMA-376 Part 1, 21.4.2.1
@@ -114,7 +118,7 @@ func (e *engine) snake(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint
 		return
 	}
 	cols := param(a, "flowDir", "row") != "col"
-	g, sizes := e.snakeGrid(a, s, cons, nodes, cols)
+	g, sizes := e.snakeGrid(a, s, cons, nodes, cols, nil)
 	if g.cw <= 0 || g.ch <= 0 {
 		return
 	}
@@ -122,14 +126,16 @@ func (e *engine) snake(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint
 	// Along a line and across the lines, in the box's own axes.
 	along, across := float64(s.W), float64(s.H)
 	cAlong, cAcross := g.cw, g.ch
+	eAlong, eAcross := g.ew, g.eh
 	if !cols {
 		along, across = across, along
 		cAlong, cAcross = cAcross, cAlong
+		eAlong, eAcross = eAcross, eAlong
 	}
 	scaleFor := func(per int) float64 {
 		lines := (n + per - 1) / per
-		lineLen := float64(float64(per)*cAlong) + float64(float64(per-1)*g.gap)
-		block := float64(float64(lines)*cAcross) + float64(float64(lines-1)*g.lineSp)
+		lineLen := float64(float64(per)*float64(cAlong*eAlong)) + float64(float64(per-1)*g.gap)
+		block := float64(float64(lines)*float64(cAcross*eAcross)) + float64(float64(lines-1)*g.lineSp)
 		return min(1, along/lineLen, across/block)
 	}
 	per := n
@@ -154,6 +160,19 @@ func (e *engine) snake(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint
 	lines := (n + per - 1) / per
 	cA, cX := float64(cAlong*sc), float64(cAcross*sc)
 	gap, lineSp := float64(g.gap*sc), float64(g.lineSp*sc)
+	if g.ew != 1 || g.eh != 1 {
+		// The gaps refer to the nodes' lengths: Office takes them again
+		// from the lengths the scale gave, between the far edges the
+		// kids reach to.
+		seed := map[string][2]float64{}
+		for _, k := range nodes {
+			seed[k.Name] = [2]float64{float64(g.cw * sc), float64(g.ch * sc)}
+		}
+		g2, _ := e.snakeGrid(a, s, cons, nodes, cols, seed)
+		gap, lineSp = g2.gap, g2.lineSp
+		gap = float64(gap + float64(cA*(eAlong-1)))
+		lineSp = float64(lineSp + float64(cX*(eAcross-1)))
+	}
 	lineLen := func(k int) float64 { return float64(float64(k)*cA) + float64(float64(k-1)*gap) }
 	blockAlong := lineLen(per)
 	blockAcross := float64(float64(lines)*cX) + float64(float64(lines-1)*lineSp)
@@ -221,6 +240,46 @@ func (e *engine) snake(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint
 	}
 }
 
+// overhang returns the shares of a composite node's width and height its
+// kids reach to when it is cw by ch, at least 1 each: a kid its
+// constraints place past the node's far edge widens the room the node
+// takes in a snake (21.4.2.1 snake, composite).
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/smartart-picture-strip's PictureStrips nodes
+//     (composite ar 3) hold a text box from 0.13 to 1.03 of their height.
+//     Office prints three 117.7-point strips 133.2 points apart: the block
+//     of three 1.03-tall nodes and two gaps of 0.1 of the frame's height
+//     (the constraint's sp before the node's ar) fills the 427-point frame
+//     at a scale of 0.737, and the nodes stand 0.1 of their own scaled
+//     height apart below their text boxes.
+func (e *engine) overhang(k *DiagramShape, cons []DiagramConstraint, cw, ch float64) (float64, float64) {
+	if !k.Group || k.atom == nil || !(cw > 0) || !(ch > 0) {
+		return 1, 1
+	}
+	var alg *DiagramAtom
+	for _, a := range k.atom.Kids {
+		if a.Kind == AtomAlg && a.Alg == "composite" {
+			alg = a
+		}
+	}
+	if alg == nil {
+		return 1, 1
+	}
+	own, _ := e.own(k.atom, k.pt)
+	kc := slices.Clone(cons)
+	for _, c := range own {
+		kc = parseConstraint(c, kc)
+	}
+	w, h := k.W, k.H
+	defer func() { k.W, k.H = w, h }()
+	k.W, k.H = trunc(cw), trunc(ch)
+	run := &compositeRun{e: e, a: alg, s: k, cons: kc, keys: map[string]bool{}, scale: 1}
+	run.lay(false)
+	return max(1, run.right/float64(k.W)), max(1, run.bottom/float64(k.H))
+}
+
 // transition reports a shape that presents a transition point (21.4.7.51
 // ST_PtType sibTrans, parTrans).
 func (e *engine) transition(k *DiagramShape) bool {
@@ -236,7 +295,7 @@ func (e *engine) transition(k *DiagramShape) bool {
 // transitions leave along a line and the spacing between lines. A length
 // that refers to another resolves once that one has, in at most
 // maxSnakePasses passes.
-func (e *engine) snakeGrid(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint, nodes []*DiagramShape, cols bool) (snakeGrid, [][2]float64) {
+func (e *engine) snakeGrid(a *DiagramAtom, s *DiagramShape, cons []DiagramConstraint, nodes []*DiagramShape, cols bool, seed map[string][2]float64) (snakeGrid, [][2]float64) {
 	trans := snakeTransitionNames(a)
 	kinds := map[string]string{}
 	for _, k := range s.Kids {
@@ -250,6 +309,9 @@ func (e *engine) snakeGrid(a *DiagramAtom, s *DiagramShape, cons []DiagramConstr
 		kinds[name] = "sibTrans"
 	}
 	props := map[string]map[string]float64{"": {"w": float64(s.W), "h": float64(s.H)}}
+	for _, name := range sortedKeys(seed) {
+		props[name] = map[string]float64{"w": seed[name][0], "h": seed[name][1]}
+	}
 	set := func(name, prop string, v float64) bool {
 		m := props[name]
 		if m == nil {
@@ -308,12 +370,15 @@ func (e *engine) snakeGrid(a *DiagramAtom, s *DiagramShape, cons []DiagramConstr
 			break
 		}
 	}
-	var g snakeGrid
+	g := snakeGrid{ew: 1, eh: 1}
 	sizes := make([][2]float64, len(nodes))
 	for i, k := range nodes {
 		w, h := e.nodeLengths(k, props[k.Name], s)
 		sizes[i] = [2]float64{w, h}
 		g.cw, g.ch = max(g.cw, w), max(g.ch, h)
+	}
+	if seed == nil && len(nodes) > 0 {
+		g.ew, g.eh = e.overhang(nodes[0], cons, g.cw, g.ch)
 	}
 	// The transition's length along the line: a definition that sizes it
 	// by its width alone sets no gap down a column.
