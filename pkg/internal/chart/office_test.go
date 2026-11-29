@@ -839,3 +839,22 @@ func TestPowerPointTruncate(t *testing.T) {
 		}
 	}
 }
+
+// TestPowerPointDatesCrowded turns the labels of a date axis that
+// PowerPoint turns: five dates 38.1 pt wide turn on an axis 185 pt long,
+// 37.0 pt a date, and stay level on one 213.5 pt long, 42.7 pt a date,
+// whether the dates stand on the ticks or between them.
+func TestPowerPointDatesCrowded(t *testing.T) {
+	for _, tt := range []struct {
+		length float64
+		want   bool
+	}{{185, true}, {207.5, true}, {213.5, false}, {236.5, false}} {
+		d := &dim{n: 5, inner: typeset.Rect{Width: tt.length}}
+		for range 5 {
+			d.labels = append(d.labels, tickLabel{b: &block{w: 38.1, h: 12.2}})
+		}
+		if got := powerPointDatesCrowded(d); got != tt.want {
+			t.Errorf("axis %.1f pt: crowded %v, want %v", tt.length, got, tt.want)
+		}
+	}
+}

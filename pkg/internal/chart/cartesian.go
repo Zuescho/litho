@@ -934,6 +934,9 @@ func (rd *renderer) placeLabels(d *dim) {
 	// horizontal axis whose labels are not turned already (chart2's
 	// canAutoAdjustLabelPlacement and autoRotate45).
 	crowded := overlapping(d.labels) || d.time != nil && rd.officeLayout() && officeTimeCrowded(d.labels)
+	if rd.c.PowerPoint && rd.officeLayout() && d.ax != nil && d.ax.Kind == DateAxis && d.category {
+		crowded = powerPointDatesCrowded(d)
+	}
 	if d.category && !d.vertical && !breakable && !overlap && st.Rotation == 0 && crowded {
 		st.Rotation = 45
 		blocks = measure(st, 0)
@@ -1089,6 +1092,40 @@ const officeTurnedEdge = 1.7
 //     plot area's top, between 0.4366 and 0.4557, fits the same eleven
 //     charts, titled and untitled.
 const officeTurnedPlot = 1.0 / 3
+
+// powerPointDatesCrowded reports the unturned labels of d, a date axis
+// under a plot area, that PowerPoint turns: one wider than the axis's
+// length over its categories less powerPointDateGap, whether the dates
+// stand on the ticks or between them.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: five dates 38.1 pt wide under area and line charts
+//     2.2 to 4.4 in wide: on the ticks (crossBetween midCat) PowerPoint
+//     turns them where the axis over five is 37.0 pt and keeps them level
+//     at 42.7 pt, where the ticks lie 46.2 and 53.4 pt apart; between the
+//     ticks it turns them at 41.5 pt and keeps them at 47.3 pt. Five names
+//     41.3 pt wide on ticks 45.3 pt apart stay level: text categories keep
+//     chart2's test of overlapping boxes.
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/2D_Area-O12-PPT-Charts.pptx
+//     turns 68.6 pt dates on ticks 76.5 pt apart.
+func powerPointDatesCrowded(d *dim) bool {
+	if d.n < 1 {
+		return false
+	}
+	room := float64(d.length()/float64(d.n)) - powerPointDateGap
+	for _, l := range d.labels {
+		if l.b.w > room {
+			return true
+		}
+	}
+	return false
+}
+
+// powerPointDateGap is the least room, in points, PowerPoint keeps beside
+// a level date label in its share of the axis (powerPointDatesCrowded):
+// inside the measured bounds of 3.4 and 4.6.
+const powerPointDateGap = 4.0
 
 // officeEllipsis ends a label Office cuts short.
 const officeEllipsis = "\u2026"
