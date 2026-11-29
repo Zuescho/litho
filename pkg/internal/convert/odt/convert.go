@@ -69,6 +69,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		tabsRelative:  configBool(pkg.Settings, "TabsRelativeToIndent", true),
 		tabOverMargin: configBool(pkg.Settings, "TabOverMargin", false),
 		formerWrap:    configBool(pkg.Settings, "UseFormerTextWrapping", false),
+		noLineGap:     !externalLeading(pkg.Settings),
 		absoluteAlign: odf.AbsoluteStartEnd(pkg),
 	}
 	b.styles.SetDefaultGraphicColours(odf.LegacyShapeColours(pkg))
@@ -121,6 +122,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Lang:          root.Lang,
 			Fallback:      text.FallbackLibreOffice,
 			Image:         b.loadPicture,
+			NoLineGap:     b.noLineGap,
 			MaxPages:      opts.MaxPages,
 			Logger:        opts.Logger,
 		})
@@ -279,6 +281,65 @@ func configBool(settings *odf.Element, name string, def bool) bool {
 			if !c.IsText() {
 				stack = append(stack, c)
 			}
+		}
+	}
+	return def
+}
+
+// configSettings is the name of the configuration item set of
+// settings.xml that holds a document's compatibility options.
+const configSettings = "ooo:configuration-settings"
+
+// configSet returns the configuration item set of the compatibility
+// options of settings, nil when it has none.
+func configSet(settings *odf.Element) *odf.Element {
+	if settings == nil {
+		return nil
+	}
+	for _, s := range odf.Section(settings, "settings").All(configNS, "config-item-set") {
+		if s.A(configNS, "name") == configSettings {
+			return s
+		}
+	}
+	return nil
+}
+
+// externalLeading reports whether Writer adds each face's external
+// leading, its line gap, above the ascent of the lines of the document
+// whose settings are settings: when the document states no compatibility
+// options, or states AddExternalLeading true. A set of options that leaves
+// AddExternalLeading out reads it as false, as Writer reads the settings
+// of documents written before the option existed.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/ooo32780-1.odt, odfimport/ooo77837-1.odt
+//     and layout/tab-over-margin.odt state AddExternalLeading false and
+//     print their 12-point Liberation Serif lines 13.3 points apart, the
+//     face's ascent and descent, where documents that state it true print
+//     them 13.8 points apart.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a document whose
+//     options leave AddExternalLeading out or state it false prints
+//     Liberation Serif and Liberation Sans lines without the line gap, in
+//     a package and in flat XML alike; one that states it true, or has no
+//     settings, prints the gap. UnxForceZeroExtLeading changes nothing.
+func externalLeading(settings *odf.Element) bool {
+	set := configSet(settings)
+	if set == nil {
+		return true
+	}
+	return setBool(set, "AddExternalLeading", false)
+}
+
+// setBool returns the boolean configuration item name of the item set
+// set, def when set is nil or holds no such item.
+func setBool(set *odf.Element, name string, def bool) bool {
+	if set == nil {
+		return def
+	}
+	for _, c := range set.All(configNS, "config-item") {
+		if c.A(configNS, "name") == name {
+			return strings.TrimSpace(c.TextContent()) == "true"
 		}
 	}
 	return def

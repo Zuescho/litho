@@ -696,6 +696,9 @@ func (e *engine) faceMetrics(st *css.Style, lang string) text.Metrics {
 			m = roundMetrics(m)
 		}
 	}
+	if e.opts.NoLineGap {
+		m.LineGap = 0
+	}
 	e.metrics[key] = m
 	return m
 }

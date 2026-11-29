@@ -135,6 +135,10 @@ type builder struct {
 	// header or a footer wraps around the frames anchored in it
 	// ([builder.place]).
 	formerWrap bool
+	// noLineGap leaves each face's line gap out of the lines, as Writer
+	// does when the settings leave its external leading out
+	// ([externalLeading]).
+	noLineGap bool
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool

@@ -201,7 +201,8 @@ func (t textState) langTag() string {
 
 // faceMetrics returns the ascent with the line gap and the descent of the
 // face t selects, over its font size, as LibreOffice measures a font: the
-// external leading counts above the ascent. Liberation Serif's without
+// external leading counts above the ascent, unless the document's
+// settings leave it out ([externalLeading]). Liberation Serif's without
 // fonts or a face.
 func (b *builder) faceMetrics(t textState) (ascent, descent float64) {
 	const fallbackAscent, fallbackDescent = 0.933, 0.216
@@ -216,7 +217,11 @@ func (b *builder) faceMetrics(t textState) (ascent, descent float64) {
 	ascent, descent = fallbackAscent, fallbackDescent
 	if fc := b.fonts.Match(text.Style{Families: text.BrowserFamilies(t.families(), ""), Weight: max(t.weight, 100), Italic: t.italic, Size: size}); fc != nil {
 		m := fc.Metrics(size)
-		if a, d := (m.Ascent+m.LineGap)/size, m.Descent/size; a > 0 && a < 10 && d >= 0 && d < 10 {
+		gap := m.LineGap
+		if b.noLineGap {
+			gap = 0
+		}
+		if a, d := (m.Ascent+gap)/size, m.Descent/size; a > 0 && a < 10 && d >= 0 && d < 10 {
 			ascent, descent = a, d
 		}
 	}

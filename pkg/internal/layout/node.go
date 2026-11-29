@@ -389,6 +389,12 @@ type Options struct {
 	// no such space is written, as a layout whose glyphs a converter warps
 	// or measures wants.
 	CellMarks bool
+	// NoLineGap leaves the line gap of every face out of the line boxes:
+	// a line is as tall as its faces' ascents and descents, as Writer lays
+	// out a document whose settings leave the font's external leading out
+	// (see [css.Office.WriterLines]). Off, a face's line gap counts above
+	// its ascent.
+	NoLineGap bool
 	// BrowserRules applies the rendering rules of the browser engine the
 	// HTML converter follows, Blink, where CSS leaves the drawing to the
 	// user agent: the shades of the groove, ridge, inset and outset borders

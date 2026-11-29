@@ -1934,6 +1934,9 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 			if e.opts.PixelFontMetrics {
 				ascent, descent, gap = pixelMetrics(ascent, descent, gap)
 			}
+			if e.opts.NoLineGap {
+				gap = 0
+			}
 			it := &lineItem{
 				box: b, text: &t, x: x + hs.X, w: hs.Width, ascent: ascent, descent: descent, gap: gap,
 				ulPos: hs.UnderlinePosition, ulThick: hs.UnderlineThickness, stPos: hs.StrikeoutPosition, stThick: hs.StrikeoutThickness,
@@ -1961,6 +1964,9 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		ascent, descent, gap := sp.Ascent, sp.Descent, sp.LineGap
 		if s.e.opts.PixelFontMetrics {
 			ascent, descent, gap = pixelMetrics(ascent, descent, gap)
+		}
+		if s.e.opts.NoLineGap {
+			gap = 0
 		}
 		holds := hyMark != nil && sp.Start < end && end <= sp.End
 		if holds && sp.RTL {
