@@ -328,7 +328,7 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 		}
 	}
 	sameAs := map[int]sideRef{}
-	insets := func(cons []DiagramConstraint, depth int) {
+	insets := func(cons []DiagramConstraint, holder *DiagramShape, depth int) {
 		for _, c := range cons {
 			i, ok := marginSide[c.Type]
 			if !ok || t.hasInset[i] || t.stated[i] || !names(c.For, c.ForName, s, depth) {
@@ -338,7 +338,12 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 				t.insets[i], t.hasInset[i] = c.Factor, true
 				continue
 			}
-			if j, ok := marginSide[c.RefType]; ok && depth == 0 && (c.RefFor == "none" || c.RefFor == "self") && numeric.Finite(c.Factor) && c.Factor >= 0 {
+			if v, ok := marginLength(c, holder); ok {
+				s.Insets[i], s.Inset[i] = v, true
+				t.stated[i] = true
+				continue
+			}
+			if j, ok := marginSide[c.RefType]; ok && (depth == 0 && (c.RefFor == "none" || c.RefFor == "self") || c.RefForName == s.Name) && numeric.Finite(c.Factor) && c.Factor >= 0 {
 				// A margin that refers to another of the node's margins is
 				// that factor of it, once that one is read.
 				sameAs[i] = sideRef{j, c.Factor}
@@ -352,7 +357,7 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 			}
 		}
 	}
-	insets(cons, 0)
+	insets(cons, s, 0)
 	floors := func(rules []DiagramRule, depth int) {
 		for _, r := range rules {
 			if !names(r.For, r.ForName, s, depth) {
@@ -407,7 +412,7 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 		}
 		starts(ac, depth)
 		floors(ar, depth)
-		insets(ac, depth)
+		insets(ac, a, depth)
 		for _, c := range ac {
 			if c.Type != t.kind || !names(c.For, c.ForName, s, depth) || !boundBy(c) {
 				continue
@@ -420,8 +425,11 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 		}
 	}
 	for i, r := range sameAs {
-		if t.hasInset[r.side] {
+		switch {
+		case t.hasInset[r.side]:
 			t.insets[i], t.hasInset[i] = float64(t.insets[r.side]*r.factor), true
+		case s.Inset[r.side]:
+			s.Insets[i], s.Inset[i] = trunc(float64(s.Insets[r.side])*r.factor), true
 		}
 	}
 	for i := range t.insets {
@@ -430,6 +438,51 @@ func (z *sizer) spec(s *DiagramShape) *textSize {
 		}
 	}
 	return t
+}
+
+// marginLength returns the inset, in EMU, a margin constraint that refers
+// to a width or a height gives (21.4.7.21 ST_ConstraintType lMarg, tMarg,
+// rMarg, bMarg, refType w or h): its factor of the length of the layout
+// node holding the constraint, or of that node's kid refForName names,
+// the length read in millimetres and the margin taken in points, as the
+// insets PowerPoint saves show. false for another constraint or a length
+// the layout did not give.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: smartart-preserve's list1 states its parentText
+//     lMarg 0.075 of the 879.25-point row and rMarg equal to it:
+//     PowerPoint saves both insets at 295445 EMU, 23.26 points, the
+//     factor of the row's 310.2 millimetres; tdf125551's target2 states
+//     bMarg 2.2 and 1.8 of its 241.76 and 169.23-point boxes' heights,
+//     saved at 2382950 and 1364780 EMU (187.6 and 107.5 points), and its
+//     VerticalCurvedList lMarg 1.8 of a 38.05-point accent, saved at
+//     306879 EMU (24.16 points).
+func marginLength(c DiagramConstraint, holder *DiagramShape) (int64, bool) {
+	if (c.RefType != "w" && c.RefType != "h") || holder == nil || !numeric.Finite(c.Factor) || c.Factor < 0 {
+		return 0, false
+	}
+	ref := holder
+	if c.RefForName != "" {
+		ref = nil
+		for _, k := range holder.Kids {
+			if k.Name == c.RefForName && k.W > 0 && k.H > 0 {
+				ref = k
+				break
+			}
+		}
+		if ref == nil {
+			return 0, false
+		}
+	}
+	v := ref.W
+	if c.RefType == "h" {
+		v = ref.H
+	}
+	if v <= 0 {
+		return 0, false
+	}
+	return trunc(float64(float64(v)*c.Factor) * 25.4 / 72), true
 }
 
 // sideRef is a margin set as a factor of another side's margin.

@@ -364,6 +364,25 @@ func TestDiagramTextSizeOfAResolvedUserVariable(t *testing.T) {
 	}
 }
 
+// TestDiagramTextSizeMarginOfALength states a margin that refers to the
+// width of the layout node holding it (lMarg refType w): its factor of
+// that width read in millimetres, in points; a margin that refers to it
+// is equal.
+func TestDiagramTextSizeMarginOfALength(t *testing.T) {
+	root := `<dgm:constrLst><dgm:constr type="primFontSz" for="ch" forName="node" op="equ" val="20"/>` +
+		`<dgm:constr type="lMarg" for="des" forName="node" refType="w" fact="0.1"/>` +
+		`<dgm:constr type="rMarg" for="des" forName="node" refType="lMarg" refFor="des" refForName="node"/></dgm:constrLst>`
+	layout := `<dgm:alg type="lin"/><dgm:shape/>` + root +
+		`<dgm:forEach name="each" axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect"/>` +
+		`<dgm:constrLst><dgm:constr type="tMarg"/><dgm:constr type="bMarg"/></dgm:constrLst></dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, diagramData("a")), mustParse(t, diagramLayout(layout)), nil, nil)
+	n := d.LayOut(3*914400, 2*914400, charFit).Kids[1]
+	// 0.1 of 216 points is 21.6, read as 7.62 millimetres: 7.62 points.
+	if want := [4]int64{96774, 0, 96774, 0}; n.Insets != want {
+		t.Errorf("insets %v, want %v", n.Insets, want)
+	}
+}
+
 // TestDiagramTextSizeHoldsInBoxesItSizes states the size of text whose
 // box is a factor of the size (h refType primFontSz, read in
 // millimetres): the largest whole point at which the text fits the box
