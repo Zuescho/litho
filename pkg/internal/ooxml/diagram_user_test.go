@@ -36,3 +36,31 @@ func TestDiagramUserVariables(t *testing.T) {
 		t.Errorf("userD = %d from the earlier layout's sizes, want 300", v)
 	}
 }
+
+// TestDiagramLinearTakesACompositesExtent states that a linear layout
+// spaces a composite kid whose own constraints size its kids without
+// reference to its box by those kids' far edge, not by the length its own
+// constraints give the composite.
+func TestDiagramLinearTakesACompositesExtent(t *testing.T) {
+	layout := `<dgm:alg type="lin"><dgm:param type="horzAlign" val="l"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="comp" refType="w"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="comp"><dgm:alg type="composite"/><dgm:shape/>` +
+		`<dgm:constrLst><dgm:constr type="l" for="ch" forName="lvl"/><dgm:constr type="w" for="ch" forName="lvl" val="1"/></dgm:constrLst>` +
+		`<dgm:layoutNode name="lvl"><dgm:alg type="tx"/><dgm:shape type="rect"/><dgm:presOf axis="self"/></dgm:layoutNode></dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, pyramidData("a", "b")), mustParse(t, diagramLayout(layout)), nil, nil)
+	var got []int64
+	var walk func(s *DiagramShape, x int64)
+	walk = func(s *DiagramShape, x int64) {
+		x += s.X
+		if s.Name == "lvl" {
+			got = append(got, x, s.W)
+		}
+		for _, k := range s.Kids {
+			walk(k, x)
+		}
+	}
+	walk(d.LayOut(1000000, 100000, nil), 0)
+	if len(got) != 4 || got[0] != 0 || got[1] != 36000 || got[2] != 36000 || got[3] != 36000 {
+		t.Errorf("levels at x, width %v, want 0 36000 36000 36000: the composites side by side at their kids' width", got)
+	}
+}

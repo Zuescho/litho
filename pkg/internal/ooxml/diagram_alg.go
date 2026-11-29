@@ -352,13 +352,13 @@ func (r *compositeRun) lay(place bool) {
 				v := p[o]
 				switch o {
 				case "lOff":
-					x, w = x+v, w-v
+					x, w, rw = x+v, w-v, rw-v
 				case "rOff", "wOff":
-					w += v
+					w, rw = w+v, rw+v
 				case "tOff":
-					y, h = y+v, h-v
+					y, h, rh = y+v, h-v, rh-v
 				case "bOff", "hOff":
-					h += v
+					h, rh = h+v, rh+v
 				case "ctrXOff":
 					x += v
 				case "ctrYOff":
@@ -809,6 +809,11 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 		}
 		props.set(c.ForName, c.Type, min(e.lengthOf(c, cons, fl, side), side))
 	}
+	for _, k := range s.Kids {
+		if v, ok := e.compositeExtent(k, cons, horizontal); ok {
+			props.set(k.Name, along, v)
+		}
+	}
 	shrink := map[string]bool{}
 	for _, r := range rules {
 		shrink[r] = true
@@ -1004,6 +1009,55 @@ func (e *engine) linear(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrain
 			s.Kids[i], s.Kids[j] = s.Kids[j], s.Kids[i]
 		}
 	}
+}
+
+// compositeExtent returns the length along a line of a composite kid
+// whose own constraints size and place its kids without reference to its
+// own box (lengths in millimetres, user-defined variables): the far edge
+// of those kids, which Office lays the line out with in place of the
+// length the line's constraints give the composite (21.4.2.1 lin,
+// composite). false for any other kid.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O12_templates/HorizLabHierChart_TP10220218's
+//     bgShapesFlow gives each lane composite the whole frame's width;
+//     Office prints the lanes 1.2 userA wide (the composite's bgRect) and
+//     28.1 points apart (its spacer's hSp), 199.4 points from lane to lane.
+func (e *engine) compositeExtent(k *DiagramShape, cons []DiagramConstraint, horizontal bool) (int64, bool) {
+	if !k.Group || k.atom == nil || len(k.Kids) == 0 {
+		return 0, false
+	}
+	var alg *DiagramAtom
+	for _, a := range k.atom.Kids {
+		if a.Kind == AtomAlg && a.Alg == "composite" {
+			alg = a
+		}
+	}
+	if alg == nil || alg.Ratio == 1 {
+		return 0, false
+	}
+	own, _ := e.own(k.atom, k.pt)
+	kc := slices.Clone(cons)
+	for _, c := range own {
+		kc = parseConstraint(c, kc)
+	}
+	w, h := k.W, k.H
+	defer func() { k.W, k.H = w, h }()
+	var far [2]float64
+	for i, side := range [2]int64{1 << 20, 1 << 22} {
+		k.W, k.H = side, side
+		run := &compositeRun{e: e, a: alg, s: k, cons: kc, keys: map[string]bool{}, scale: 1}
+		run.lay(false)
+		far[i] = run.right
+		if !horizontal {
+			far[i] = run.bottom
+		}
+	}
+	if far[0] <= 0 || far[0] != far[1] {
+		return 0, false
+	}
+	return trunc(far[0]), true
 }
 
 // byPointType returns each width or height constraint of cons that a
