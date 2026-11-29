@@ -65,6 +65,37 @@ func TestChapter_HeaderFollowsPage(t *testing.T) {
 	}
 }
 
+// TestChapter_HeaderGrows lays a page whose chapter field shows a heading
+// of two lines, where the saved content holds one, on a page box whose
+// header holds them: LibreOffice prints the body of that page a line
+// lower and the first page's body where it was (probe through the
+// pinned image; see [maxRunningHeadPasses]).
+func TestChapter_HeaderGrows(t *testing.T) {
+	long := "A very long chapter title that runs over more than one line of the header, so that the header grows when the field resolves on this page, as wide as it is"
+	auto := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/>` +
+		`<style:header-style><style:header-footer-properties fo:min-height="0.1cm" fo:margin-bottom="0.3cm"/></style:header-style></style:page-layout>`
+	masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p><text:chapter text:display="name" text:outline-level="1">Short</text:chapter></text:p></style:header></style:master-page>`
+	contentAuto := `<style:style style:name="Brk" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style>`
+	body := `<text:h text:outline-level="1">Short</text:h><text:p>Body one.</text:p><text:h text:style-name="Brk" text:outline-level="1">` + long + `</text:h><text:p>Body two.</text:p>`
+	res := convertDoc(t, doc{autoStyles: auto, masters: masters, contentAuto: contentAuto, body: body}.pack(t), office.Options{})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	at := func(pg int, text string) float64 {
+		for _, l := range lines(res.Pages[pg]) {
+			if strings.HasPrefix(l.text, text) {
+				return l.y
+			}
+		}
+		t.Fatalf("page %d: no line %q", pg+1, text)
+		return 0
+	}
+	// LibreOffice: 128.90 and 131.60, 117.80 were the header not grown.
+	if one, two := at(0, "Body one."), at(1, "Body two."); !near(one, 128.9, 0.1) || !near(two, 131.6, 0.1) {
+		t.Errorf("bodies on baselines %.2f and %.2f, want 128.90 and 131.60", one, two)
+	}
+}
+
 // TestChapterText states what each text:display shows of a numbered
 // heading, as Writer prints it.
 func TestChapterText(t *testing.T) {

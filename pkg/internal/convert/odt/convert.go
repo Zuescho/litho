@@ -172,6 +172,16 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			return nil, b.err
 		}
 	}
+	for pass := 0; b.chapters != nil && !b.single && pass < maxRunningHeadPasses && b.pages.relayout(); pass++ {
+		// A chapter field made a header or footer taller than measured:
+		// its page is laid out again on a box that holds it.
+		if res, err = lay(); err != nil {
+			return nil, err
+		}
+		if b.err != nil {
+			return nil, b.err
+		}
+	}
 	// A table of contents is numbered from where the headings landed,
 	// then laid out again until the numbers settle.
 	for pass := 1; pass < maxIndexPasses && len(b.tocs) > 0 && b.updateTOCs(res); pass++ {

@@ -38,6 +38,20 @@ type chapterHead struct {
 	at int
 }
 
+// maxRunningHeadPasses caps the layouts the chapter fields of a document
+// add: a page whose header or footer grows with the chapter it shows is
+// laid out again on a page box that holds it, which may move the
+// headings. Anti-DoS guard, not spec-mandated: one more layout settles a
+// header that grows on some pages, a second one the pages it moved.
+//
+// # Corpus evidence
+//
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 grows the
+//     header of a page whose chapter field shows a heading of two lines,
+//     where the saved content holds one, by a line, and the body starts
+//     a line lower on that page alone.
+const maxRunningHeadPasses = 2
+
 // hasChapterField reports whether the styles of the document, its master
 // pages' headers and footers, hold a text:chapter field.
 func hasChapterField(root *odf.Element) bool {
