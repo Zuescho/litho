@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"golang.org/x/text/width"
 )
 
 // The fullwidth punctuation classes of CSS Text 4, 8.3 (text-spacing-trim).
@@ -297,7 +299,8 @@ func alternateWidths(st Style) bool {
 // letter or digit of another script, after the first of the two in
 // logical order (CSS Text 4, 8.2): ideographs are the Han, Hiragana,
 // Katakana and Bopomofo characters, letters those of the other scripts
-// and digits the decimal digits. Punctuation takes none. The run of the
+// and digits the decimal digits, neither East Asian wide nor fullwidth
+// (UAX #11). Punctuation takes none. The run of the
 // first character decides whether and how much.
 func (p *Paragraph) autospace() {
 	n := len(p.text)
@@ -341,6 +344,11 @@ func autospaced(a, b rune, st Style) bool {
 	other := b
 	if ib {
 		other = a
+	}
+	if k := width.LookupRune(other).Kind(); k == width.EastAsianWide || k == width.EastAsianFullwidth {
+		// A wide or fullwidth letter or digit, as the prolonged sound
+		// mark and the fullwidth forms, is set as an ideograph is.
+		return false
 	}
 	switch {
 	case unicode.IsDigit(other):

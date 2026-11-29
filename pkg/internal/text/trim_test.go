@@ -142,6 +142,26 @@ func TestShape_Autospace(t *testing.T) {
 	}
 }
 
+// TestAutospaced_WideLetters sets no autospace beside a wide or fullwidth
+// letter or digit, which is set as an ideograph is: the fullwidth digit
+// of 第１条 and the prolonged sound mark of グループ, which LibreOffice
+// prints without one (litho/odt ja-ruby), take none, while a Latin
+// letter and a digit do.
+func TestAutospaced_WideLetters(t *testing.T) {
+	st := Style{AutospaceAlpha: true, AutospaceNumeric: true}
+	for _, tt := range []struct {
+		a, b rune
+		want bool
+	}{
+		{'第', '１', false}, {'１', '条', false}, {'グ', 'ー', false}, {'ー', 'プ', false},
+		{'Ａ', '漢', false}, {'漢', 'A', true}, {'1', '漢', true},
+	} {
+		if got := autospaced(tt.a, tt.b, st); got != tt.want {
+			t.Errorf("autospaced(%q, %q) = %t, want %t", tt.a, tt.b, got, tt.want)
+		}
+	}
+}
+
 // TestShape_SeparatorsAsSpaces locks that under the Chromium fallback rule
 // U+2028 and U+2029 are drawn as the face's space and offer no line
 // break, though the face holds a glyph of its own for each and UAX #14
