@@ -3,9 +3,11 @@ package ods
 import (
 	"context"
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -338,5 +340,63 @@ func TestMeasureGuides(t *testing.T) {
 	}
 	if mainWidth != measureHairline || len(widths) != 2 || widths[0] != 0 || widths[1] != 0 {
 		t.Errorf("dimension line stroked at %v, guides at %v; want %v and 0", mainWidth, widths, measureHairline)
+	}
+}
+
+// TestRead_ShapeHatch draws a shape's hatch as 0.1-point lines
+// draw:distance apart through its box's top-left corner, clipped to the
+// shape, and paints the fill colour under them only for a solid hatch.
+//
+// # Corpus evidence
+//
+//   - probe, ods: through gotenberg/gotenberg:9.10.3, Calc draws the
+//     horizontal hatch of draw:distance 0.5 cm of two rectangles 0.25 cm
+//     apart in height 14.2 points apart from each one's top edge.
+func TestRead_ShapeHatch(t *testing.T) {
+	for _, solid := range []bool{false, true} {
+		f := flat{
+			styles: `<draw:hatch draw:name="H" draw:style="single" draw:color="#ff0000" draw:distance="0.5cm" draw:rotation="0"/>`,
+			auto: `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:fill="hatch" draw:fill-hatch-name="H" draw:fill-color="#ffff00" draw:fill-hatch-solid="` +
+				strconv.FormatBool(solid) + `" draw:stroke="none"/></style:style>`,
+			body: `<table:table table:name="S"><table:shapes><draw:rect draw:name="r" draw:style-name="gr1" svg:x="2cm" svg:y="3cm" svg:width="3cm" svg:height="3cm"/></table:shapes></table:table>`,
+		}
+		doc, _ := read(t, f.bytes())
+		ds := doc.Sheets[0].Drawings
+		if len(ds) != 1 || ds[0].Picture == nil || ds[0].Picture.Vector == nil {
+			t.Fatalf("drawings %+v", ds)
+		}
+		box := typeset.Rect{Width: ds[0].Width, Height: ds[0].Height}
+		var ys []float64
+		filled := false
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, fr := range fs {
+				switch v := fr.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Path:
+					if v.Fill != nil && v.Fill.Color.A > 0 {
+						filled = true
+					}
+					if v.Stroke != nil && v.Stroke.Width == office.HatchLineWidth {
+						for i := 0; i < len(v.Ops); i += 2 {
+							ys = append(ys, v.Ops[i].P[0].Y)
+						}
+					}
+				}
+			}
+		}
+		walk(ds[0].Picture.Vector(context.Background(), box))
+		if filled != solid {
+			t.Errorf("solid %v: filled %v", solid, filled)
+		}
+		if len(ys) < 6 {
+			t.Fatalf("solid %v: hatch lines at %v", solid, ys)
+		}
+		for i := 1; i < len(ys); i++ {
+			if !near(ys[i]-ys[i-1], 0.5*72/2.54) {
+				t.Fatalf("solid %v: lines at %v, want them 0.5 cm apart", solid, ys)
+			}
+		}
 	}
 }

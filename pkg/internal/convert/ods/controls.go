@@ -85,7 +85,7 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	if at != nil {
 		dx, dy = ts.colLeft(at.Column), ts.rowY
 	}
-	art, ok := r.geometryArt(el, &shape.Paint{Kind: shape.PaintSolid, Color: fill}, nil, dx, dy)
+	art, ok := r.geometryArt(el, &shape.Paint{Kind: shape.PaintSolid, Color: fill}, nil, nil, dx, dy)
 	if !ok {
 		return
 	}

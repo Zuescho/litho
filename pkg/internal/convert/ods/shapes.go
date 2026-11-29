@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -113,7 +114,7 @@ func (r *reader) shape(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 		return
 	}
 	p := r.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, el.A(odf.NSDraw, "style-name"), odf.GraphicProps)
-	paint := r.shapePaint(p)
+	paint, hatch := r.shapePaint(p), r.shapeHatch(p)
 	line := r.shapeLine(p)
 	// Calc writes the position of a shape anchored to a cell from the
 	// cell's corner.
@@ -132,7 +133,7 @@ func (r *reader) shape(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 			r.measureText(el, &art)
 		}
 	default:
-		art, ok = r.geometryArt(el, paint, line, dx, dy)
+		art, ok = r.geometryArt(el, paint, hatch, line, dx, dy)
 	}
 	if !ok {
 		return
@@ -227,7 +228,9 @@ const turnEpsilon = 1e-9
 // 20.118 draw:fill and the properties it selects), nil for none: a fill
 // no style sets is solid, as LibreOffice's item pool gives it. A gradient
 // is drawn linear or axial between its colours, the other kinds radial; a
-// hatch and a picture fill are drawn as the fill colour, with a warning.
+// picture fill is drawn as the fill colour, with a warning; a hatch paints
+// the fill colour under its lines when draw:fill-hatch-solid is true,
+// nothing else ([reader.shapeHatch] draws the lines).
 func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 	kind, ok := p.Lookup("draw:fill")
 	if !ok {
@@ -271,11 +274,61 @@ func (r *reader) shapePaint(p odf.Props) *shape.Paint {
 			pt.Stops = []typeset.ColorStop{{Offset: 0, Color: e}, {Offset: 1, Color: s}}
 		}
 		return pt
-	case "hatch", "bitmap":
-		r.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "hatched and picture fills of drawing shapes are drawn as their fill colour")
+	case "hatch":
+		// The lines are drawn over this ([reader.shapeHatch]).
+		if p.Get("draw:fill-hatch-solid") == "true" {
+			return solid()
+		}
+		return nil
+	case "bitmap":
+		r.warn("shape-fill", warn.ContentUnsupported, warn.Approximated, "picture fills of drawing shapes are drawn as their fill colour")
 		return solid()
 	}
 	return solid()
+}
+
+// hatchArt draws a hatch's lines over the area ops encloses within box,
+// nil for no hatch.
+type hatchArt func(ops []typeset.PathOp, box typeset.Rect) []typeset.Fragment
+
+// shapeHatch returns the hatch the graphic properties p fill a shape with
+// (ODF 1.3, Part 3, 20.145 draw:fill-hatch-name, 16.42.5 draw:hatch), nil
+// for another fill: its lines draw:distance apart through the top-left
+// corner of the shape's box, clipped to the shape, as Calc draws them, over
+// the colour [reader.shapePaint] paints under a solid hatch.
+//
+// # Corpus evidence
+//
+//   - probe, ods: through gotenberg/gotenberg:9.10.3, Calc draws a
+//     rectangle's horizontal hatch of draw:distance 0.5 cm in 0.1-point
+//     lines 14.2 points apart from the shape's top edge.
+func (r *reader) shapeHatch(p odf.Props) hatchArt {
+	if p.Get("draw:fill") != "hatch" {
+		return nil
+	}
+	h := r.drawStyles().Hatches[p.Get("draw:fill-hatch-name")]
+	if h == nil {
+		return nil
+	}
+	alpha := 1.0
+	if v, ok := odf.Percent(p.Get("draw:opacity")); ok {
+		alpha = math.Max(0, math.Min(1, v))
+	} else if v, ok := odf.Percent(p.Get("draw:transparency")); ok {
+		alpha = math.Max(0, math.Min(1, 1-v))
+	}
+	col := typeset.Color{R: float64(h.Color.R) / 255, G: float64(h.Color.G) / 255, B: float64(h.Color.B) / 255, A: alpha}
+	style := office.ParseHatchStyle(h.Style)
+	return func(ops []typeset.PathOp, box typeset.Rect) []typeset.Fragment {
+		lines := office.HatchLines(style, h.Distance, h.Rotation, box)
+		if lines == nil {
+			return nil
+		}
+		return []typeset.Fragment{&typeset.Group{
+			Transform: typeset.Identity, Opacity: 1,
+			Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{}},
+			Content: []typeset.Fragment{&typeset.Path{Ops: lines, Stroke: &typeset.Stroke{Color: col, Width: office.HatchLineWidth}}},
+		}}
+	}
 }
 
 // shapeStroke is a shape's line: a shape.Line, drawn as the thinnest
@@ -527,8 +580,8 @@ func measureArt(el *odf.Element, s *shapeStroke, p odf.Props, dx, dy float64) (s
 // geometryArt draws a shape of a box: a custom shape's enhanced geometry,
 // a rectangle, an ellipse, a polygon, polyline or path, in the box svg:x,
 // svg:y, svg:width and svg:height give, under its draw:transform, moved
-// by (dx, dy).
-func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, s *shapeStroke, dx, dy float64) (shapeArt, bool) {
+// by (dx, dy), filled with paint and hatch, nil for none.
+func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt, s *shapeStroke, dx, dy float64) (shapeArt, bool) {
 	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
 	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
 	w, okW := odf.Length(el.A(odf.NSSVG, "width"))
@@ -601,6 +654,9 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, s *shapeStroke
 					pt.Color = shape.Shade(pt.Color, path.Mode)
 				}
 				out = append(out, shape.Fill(path.Ops, box, pt)...)
+			}
+			if path.Fill && hatch != nil {
+				out = append(out, hatch(path.Ops, box)...)
 			}
 			if path.Stroke {
 				out = append(out, s.stroke(path.Ops)...)

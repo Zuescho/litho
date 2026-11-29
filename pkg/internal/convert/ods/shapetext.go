@@ -296,7 +296,7 @@ func (r *reader) textBox(ts *tableState, el, tb *odf.Element, at *sheet.Anchor) 
 	if st == nil {
 		return
 	}
-	paint, line := r.shapePaint(p), r.shapeLine(p)
+	paint, hatch, line := r.shapePaint(p), r.shapeHatch(p), r.shapeLine(p)
 	if v, _ := p.Lookup("draw:fill"); v == "" || v == "none" {
 		paint = nil
 	}
@@ -307,7 +307,7 @@ func (r *reader) textBox(ts *tableState, el, tb *odf.Element, at *sheet.Anchor) 
 	if at != nil {
 		dx, dy = ts.colLeft(at.Column), ts.rowY
 	}
-	art, ok := r.geometryArt(el, paint, line, dx, dy)
+	art, ok := r.geometryArt(el, paint, hatch, line, dx, dy)
 	if !ok {
 		return
 	}
