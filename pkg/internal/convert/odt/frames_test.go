@@ -505,3 +505,30 @@ func TestEmbeddedPDFFallsBack(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_ChartObjectDrawn draws a chart object from its chart
+// document and the table it holds, at its frame's size, in place of its
+// replacement picture, a StarView metafile litho does not draw, with no
+// warning; an object that is no chart still warns of its replacement.
+func TestConvert_ChartObjectDrawn(t *testing.T) {
+	object := `<text:p><draw:frame draw:name="Object1" text:anchor-type="as-char" svg:width="8cm" svg:height="5cm">` +
+		`<draw:object><office:document xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" office:mimetype="application/vnd.oasis.opendocument.chart"><office:body><office:chart>` +
+		`<chart:chart chart:class="chart:bar"><chart:title><text:p>Sales</text:p></chart:title><chart:legend chart:legend-position="end"/><chart:plot-area>` +
+		`<chart:axis chart:dimension="x" chart:name="primary-x"><chart:categories table:cell-range-address="local-table.A2:local-table.A3"/></chart:axis><chart:axis chart:dimension="y" chart:name="primary-y"/>` +
+		`<chart:series chart:values-cell-range-address="local-table.B2:local-table.B3" chart:label-cell-address="local-table.B1:local-table.B1"/></chart:plot-area>` +
+		`<table:table table:name="local-table"><table:table-header-rows><table:table-row><table:table-cell/><table:table-cell office:value-type="string"><text:p>North</text:p></table:table-cell></table:table-row></table:table-header-rows>` +
+		`<table:table-rows><table:table-row><table:table-cell office:value-type="string"><text:p>Q1</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="1"/></table:table-row>` +
+		`<table:table-row><table:table-cell office:value-type="string"><text:p>Q2</text:p></table:table-cell><table:table-cell office:value-type="float" office:value="2"/></table:table-row></table:table-rows></table:table>` +
+		`</chart:chart></office:chart></office:body></office:document></draw:object>` +
+		`<draw:image><office:binary-data>VkNMTVRGAQAxAAAA</office:binary-data></draw:image></draw:frame></text:p>`
+	out, err := Convert(context.Background(), bytes.NewReader(doc{body: object}.flat()), fixtureFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := docText(out); !strings.Contains(text, "Sales") || !strings.Contains(text, "North") || !strings.Contains(text, "Q2") {
+		t.Errorf("page text %q, want the chart's title, legend and categories", text)
+	}
+	if len(out.Warnings) != 0 {
+		t.Errorf("warnings %+v", out.Warnings)
+	}
+}

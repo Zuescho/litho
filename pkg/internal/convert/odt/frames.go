@@ -2,6 +2,7 @@ package odt
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/xml"
@@ -17,12 +18,14 @@ import (
 	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
 	_ "golang.org/x/image/tiff" // registers TIFF with image.Decode
 
+	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/metafile"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/svg"
@@ -1355,6 +1358,9 @@ func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 				}
 				return n
 			}
+			if n := b.chartFrame(k, g, alt); n != nil {
+				return n
+			}
 			// The replacement picture, a draw:image after the object, is
 			// tried next.
 			object = k
@@ -1369,6 +1375,63 @@ func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 	st := b.frameBox(g)
 	st.Display = css.InlineBlock
 	return b.node(&layout.Node{Kind: layout.Element, Style: st})
+}
+
+// chartFrame returns the box of the chart a draw:object embeds (ODF 1.3
+// Part 3, 10.4.6), drawn from the chart document and the table it holds,
+// as Writer prints it, at the frame's size; nil for an object that is no
+// chart, one that does not parse (reported) or a frame of no size, whose
+// replacement picture is tried next.
+//
+// # Corpus evidence
+//
+//   - litho/odt: charts-in-writer prints a bar chart and a pie drawn
+//     from their own tables, where their replacement pictures are
+//     StarView metafiles.
+func (b *builder) chartFrame(obj *odf.Element, g frameGeom, alt string) *layout.Node {
+	var c *chart.Chart
+	var err error
+	if inline := obj.Child(odf.NSOffice, "document"); inline != nil {
+		if inline.A(odf.NSOffice, "mimetype") != odf.MimeChart {
+			return nil
+		}
+		c, err = odf.ChartFromDocument(inline, inline)
+	} else {
+		dir := strings.TrimSuffix(strings.TrimPrefix(obj.A(odf.NSXLink, "href"), "./"), "/")
+		if dir == "" || strings.Contains(dir, "://") || (b.pkg.MediaType(dir+"/") != odf.MimeChart && b.pkg.MediaType(dir) != odf.MimeChart) {
+			return nil
+		}
+		c, err = odf.ParseChart(b.ctx, b.pkg, dir)
+	}
+	if err != nil {
+		if b.stop(err) {
+			return nil
+		}
+		b.warn("chart-malformed", warn.PartMalformed, warn.Omitted, "a chart does not parse and is drawn as its replacement picture: "+err.Error())
+		return nil
+	}
+	if !g.hasW || !g.hasH || !numeric.PositiveFinite(g.w) || !numeric.PositiveFinite(g.h) || b.fonts == nil {
+		return nil
+	}
+	for _, w := range c.Warnings {
+		b.warn("chart-"+w.Message, w.Code, w.Effect, w.Message)
+	}
+	st := b.frameBox(g)
+	st.Display = css.Inline
+	fonts := b.fonts
+	pic := &layout.Picture{Width: g.w, Height: g.h, NoRatio: true, Vector: func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+		return chart.Render(ctx, fonts, c, r)
+	}}
+	n := b.node(&layout.Node{Kind: layout.Replaced, Style: st, Picture: pic, Role: "Figure", Alt: alt})
+	switch {
+	case alt != "":
+	case b.derivedAlt:
+		// The node holds no text: its language is its description's.
+		n.Alt, n.Lang = chart.AltText(c), chart.AltTextLang(cmp.Or(b.paraText("Standard").langTag(), b.defaultLang))
+	case c.Title != nil:
+		n.Alt = strings.Join(strings.Fields(c.Title.Text), " ")
+	}
+	return n
 }
 
 // imageNode returns the replaced node of a picture in a frame: the

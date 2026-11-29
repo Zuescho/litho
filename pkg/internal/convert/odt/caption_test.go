@@ -59,11 +59,12 @@ func TestConvert_CaptionedPictures(t *testing.T) {
 	}
 }
 
-// TestConvert_ChartObjectDescribed holds the description the replacement
-// picture of a chart object takes under office.Options.DerivedAltText: the
-// sentence chart.AltText derives from the embedded chart, in an English
-// document stating no language of its own. Without the option, and for
-// an object that is no chart, it takes none.
+// TestConvert_ChartObjectDescribed holds the description a chart object
+// takes under office.Options.DerivedAltText: the sentence chart.AltText
+// derives from the embedded chart, in an English document stating no
+// language of its own. Without the option it takes the chart's title,
+// and an object that is no chart, drawn as its replacement picture,
+// takes none.
 func TestConvert_ChartObjectDescribed(t *testing.T) {
 	object := func(mime string) string {
 		return `<text:p><draw:frame draw:name="Object1" text:anchor-type="as-char" svg:width="8cm" svg:height="5cm">` +
@@ -83,7 +84,7 @@ func TestConvert_ChartObjectDescribed(t *testing.T) {
 		alt, lang  string
 	}{
 		{"chart", "application/vnd.oasis.opendocument.chart", true, "Sales. Clustered column chart, 1 series (North), 2 categories (Q1 and Q2)", ""},
-		{"option off", "application/vnd.oasis.opendocument.chart", false, "", ""},
+		{"option off", "application/vnd.oasis.opendocument.chart", false, "Sales", ""},
 		{"no chart", "application/vnd.oasis.opendocument.text", true, "", ""},
 	} {
 		b := newTestBuilder(t, doc{body: object(tc.mime), pictures: map[string][]byte{"Pictures/a.png": tinyPNG(t)}})
