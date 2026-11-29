@@ -347,10 +347,9 @@ func (r *reader) measureNormalFont() {
 	}
 	if digit > 0 {
 		r.digitWidth = max(printerPixels(digit), printerPixel)
-		// The screen draws the size at whole pixels of 0.75 points and
-		// the digit truncated to a pixel.
-		em := math.Round(f.Size / 0.75)
-		r.screenDigit = max(math.Floor(float64(digit/size*em)+1e-9), 1)
+		// The screen draws the digit at the size in pixels of 0.75
+		// points, rounded to a pixel.
+		r.screenDigit = max(math.Round(float64(digit/size*f.Size)/0.75), 1)
 	}
 	if sp := p.Advance(10); sp > 0 {
 		r.spaceWidth = printerPixels(sp)

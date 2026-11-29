@@ -647,6 +647,33 @@ func TestRead_ColumnScreenPixels(t *testing.T) {
 	}
 }
 
+// TestRead_ScreenDigit checks the screen digit a book's columns count in:
+// the Normal font's widest digit at its size in screen pixels, rounded,
+// so that a Calibri 10 book's default column of 8.43 characters is 64
+// pixels of 7 and prints 46.08 points wide (384 printer pixels), not 64
+// pixels of 6.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: 53568.xlsx, a Calibri 10 book, starts its column B 46.08
+//     points right of column A, and prints its pictures' offsets at 0.72
+//     points a screen pixel, a digit of 42 printer pixels over 7.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/NoExtDataE7.xlsx, Calibri
+//     10, ends its numbers 0.23 points from Excel's with digits of 7, 0.73
+//     with digits of 6.
+func TestRead_ScreenDigit(t *testing.T) {
+	t.Parallel()
+	styles := strings.Replace(strings.Replace(minimalStyles, "Test Sans", "Carlito", 1), `<sz val="11"/>`, `<sz val="10"/>`, 1)
+	data := zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: `<sheetData/>`}}, styles, "", "", nil))
+	doc, _, err := load(context.Background(), bytes.NewReader(data), pinnedFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := math.Round(doc.Sheets[0].DefaultColumnWidth / printerPixel); got != 384 {
+		t.Errorf("default column %v printer pixels, want 384", got)
+	}
+}
+
 // TestRead_ArrayRangeStrings checks a cell of an array formula's range
 // that stores a string constant read as #VALUE!, its anchor's cached
 // string and a formula string kept.
