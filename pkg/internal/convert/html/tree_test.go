@@ -527,12 +527,39 @@ func TestPrepare_LeavesEmbeddedContentOut(t *testing.T) {
 	t.Parallel()
 	p := prep(t, `<p id=x>a<iframe src="x.html">i</iframe><audio>v</audio><math><mi>m</mi></math>`+
 		`<object data="x.swf">fallback</object><canvas>canvas-fallback</canvas><audio>v2</audio><video>v3</video></p>`, Options{})
-	if got := treeText(byID(t, p.root, "x")); got != "amfallbackcanvas-fallback" {
+	if got := treeText(byID(t, p.root, "x")); got != "amfallback" {
 		t.Errorf("text %q", got)
 	}
-	want := []string{"content-unsupported", "content-unsupported"}
+	want := []string{"content-unsupported", "content-unsupported", "script-not-run"}
 	if got := codes(p.warnings); strings.Join(got, ",") != strings.Join(want, ",") {
-		t.Errorf("warnings %v, want two unsupported-element (audio once): an iframe's document is read when it is laid out", got)
+		t.Errorf("warnings %v, want two unsupported-element (audio once) and the blank canvas: an iframe's document is read when it is laid out", got)
+	}
+}
+
+// A canvas is a replaced box of the size its width and height attributes
+// give, 300 by 150 pixels by default, that paints nothing: no script draws
+// it, and its fallback content is not drawn, as Chromium, which runs
+// scripts, prints it (HTML Standard, 4.12.5).
+func TestPrepare_CanvasKeepsItsBox(t *testing.T) {
+	t.Parallel()
+	p := prep(t, `<p id=x><canvas id=a>fallback</canvas><canvas id=b width=120 height="40px"></canvas><canvas id=c width=-1 height=x></canvas><canvas id=d width=99999999></canvas></p>`, Options{})
+	if got := treeText(byID(t, p.root, "x")); got != "" {
+		t.Errorf("text %q, want no fallback", got)
+	}
+	for _, tt := range []struct {
+		id   string
+		w, h float64
+	}{{"a", 300, 150}, {"b", 120, 40}, {"c", 300, 150}, {"d", maxCanvasSide, 150}} {
+		n := byID(t, p.root, tt.id)
+		if n.Kind != layout.Replaced || n.Picture == nil || n.Picture.Width != tt.w*css.Pt || n.Picture.Height != tt.h*css.Pt || n.Picture.NoRatio {
+			t.Errorf("canvas %s: %+v, want a replaced box of %v by %v pixels", tt.id, n.Picture, tt.w, tt.h)
+		}
+		if n.Style.Width.Kind != css.Auto || n.Style.Height.Kind != css.Auto {
+			t.Errorf("canvas %s: width %+v height %+v, want no hint", tt.id, n.Style.Width, n.Style.Height)
+		}
+	}
+	if got := codes(p.warnings); len(got) != 1 || got[0] != "script-not-run" {
+		t.Errorf("warnings %v, want the blank canvas once", got)
 	}
 }
 

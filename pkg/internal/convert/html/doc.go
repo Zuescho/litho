@@ -267,11 +267,14 @@
 //     does, without a border of their own, between the frameset's gray
 //     borders (HTML Standard, 15.6).
 //   - <audio> is left out with a warning; an <object> of anything else
-//     and <canvas> draw their fallback content, and an <embed> of
-//     anything else is left out with a warning. A
-//     <video> is a replaced box
-//     showing its poster, sized by it, or 300 by 150 CSS pixels showing
-//     nothing without one; its frames and controls are not drawn.
+//     draws its fallback content, and an <embed> of anything else is left
+//     out with a warning. A <video> is a replaced box showing its poster,
+//     sized by it, or 300 by 150 CSS pixels showing nothing without one;
+//     its frames and controls are not drawn. A <canvas> is a replaced box
+//     of the size its width and height attributes give, 300 by 150 CSS
+//     pixels by default, its borders and background drawn and its bitmap
+//     blank, with a warning: no script draws it, and its fallback content
+//     is not drawn, as Chromium prints it.
 //   - Elements whose display is none, and their content, generate nothing.
 //
 // # Tagging

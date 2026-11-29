@@ -214,10 +214,13 @@ func HTMLHints(n *html.Node) []Declaration {
 			h.add("border-inline-width", "1px")
 			h.add("border-inline-style", "solid")
 		}
-	case "img", "object", "embed", "iframe", "video", "canvas", "input":
+	case "img", "object", "embed", "iframe", "video", "input":
+		// A canvas's width and height are its natural size, no hint
+		// (HTML Standard, 4.12.5 and 15.4.3): a CSS width alone scales its
+		// height by their ratio, as Chromium prints it.
 		h.dimension(n, "width", "width", false)
 		h.dimension(n, "height", "height", false)
-		if n.Data != "video" && n.Data != "canvas" {
+		if n.Data != "video" {
 			h.replacedAlign(n)
 		}
 		if n.Data == "iframe" && frameBorderless(n) {

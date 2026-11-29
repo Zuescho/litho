@@ -424,9 +424,7 @@ func (b *builder) styled(ctx context.Context, n *dom.Node, parent *css.Style, de
 			b.warnOnce(warn.ContentUnsupported, warn.Omitted, n.Data, "the content of <embed> is not drawn")
 			return nil, nil
 		case atom.Canvas:
-			// Without scripts a canvas shows its fallback content (HTML
-			// Standard, 4.12.5).
-			return b.children(ctx, n, parent, depth)
+			return b.canvas(n, st), nil
 		}
 	}
 	if st.ContentVisibility == css.VisibilityHidden {
@@ -804,6 +802,53 @@ func (b *builder) video(ctx context.Context, n *dom.Node, st *css.Style) []*layo
 		}
 	}
 	node := &layout.Node{Kind: layout.Replaced, Style: st, Picture: pic}
+	node.ID, _ = attr(n, "id")
+	return []*layout.Node{node}
+}
+
+// maxCanvasSide bounds the width and height attributes of a canvas, in
+// CSS pixels: Chromium's largest canvas side (Skia's 32,767 pixel
+// limit). Anti-DoS guard, not spec-mandated: a larger value would size a
+// box past any page; a real canvas is a few hundred pixels a side.
+const maxCanvasSide = 32_767
+
+// canvas builds the replaced box of a canvas element n styled st (HTML
+// Standard, 4.12.5): a picture of the size its width and height attributes
+// give, 300 by 150 by default, that paints nothing, since the script that
+// would draw it does not run, under its borders and background, with a
+// warning. Its fallback content is not drawn: Chromium runs scripts, so a
+// canvas there represents its bitmap, not its fallback, and prints the
+// empty box.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 prints a canvas inside a line as a 300 by
+//     150 box with its border and background on the baseline, one of
+//     width 120 and height 40 at that size, and scaled to 240 by 80 by a
+//     CSS width, and none of their fallback text.
+func (b *builder) canvas(n *dom.Node, st *css.Style) []*layout.Node {
+	if st == nil || st.Display == css.DisplayNone {
+		return nil
+	}
+	side := func(key string, def int) float64 {
+		v, ok := attr(n, key)
+		if !ok {
+			return float64(def)
+		}
+		i, ok := parseInteger(v)
+		if !ok || i < 0 {
+			return float64(def)
+		}
+		return float64(min(i, maxCanvasSide))
+	}
+	w, h := side("width", 300), side("height", 150)
+	b.warnOnce(warn.ScriptNotRun, warn.Omitted, "canvas", "a canvas is printed blank: litho runs no script to draw it")
+	pic := &layout.Picture{
+		Width: max(w*css.Pt, minPictureSide), Height: max(h*css.Pt, minPictureSide),
+		Vector:  func(context.Context, typeset.Rect) []typeset.Fragment { return nil },
+		NoRatio: w <= 0 || h <= 0,
+	}
+	node := &layout.Node{Kind: layout.Replaced, Style: st, Picture: pic, Decorative: true}
 	node.ID, _ = attr(n, "id")
 	return []*layout.Node{node}
 }
