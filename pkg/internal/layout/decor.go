@@ -973,7 +973,8 @@ func blinkDashStroke(bs css.BorderStyle, c typeset.Color, w, l float64, closed b
 }
 
 // officeDash returns the stroke of a dashed or dotted line of width w in
-// the pattern d ([css.BorderDash]), nil for css.DashAuto.
+// the pattern d ([css.BorderDash]), nil for css.DashAuto. Writer's
+// patterns keep their lengths in points; Word's scale with w.
 //
 // # Corpus evidence
 //
@@ -993,7 +994,10 @@ func officeDash(d css.BorderDash, c typeset.Color, w float64) *typeset.Stroke {
 	}
 	dash := make([]float64, len(pat))
 	for i, v := range pat {
-		dash[i] = v * w
+		dash[i] = v
+		if !d.Absolute() {
+			dash[i] = v * w
+		}
 	}
 	return &typeset.Stroke{Color: c, Width: w, Dash: dash}
 }
@@ -1307,6 +1311,16 @@ func (p *painter) side(g *ditem, s css.Side, bdr css.Border, current, topLeft bo
 			a, z = typeset.Point{X: r.X + float64(w/2), Y: r.Y + r.Height}, typeset.Point{X: r.X + float64(w/2), Y: r.Y}
 		}
 		if stroke := officeDash(bdr.Dash, c, w); stroke != nil {
+			if bdr.Dash.Absolute() {
+				// Writer strokes each side whole along its middle, from
+				// one outer corner to the other, clockwise, the pattern
+				// starting at the first.
+				g.kids = append(g.kids, &ditem{frag: &typeset.Path{Ops: []typeset.PathOp{
+					{Kind: typeset.MoveTo, P: [3]typeset.Point{a}},
+					{Kind: typeset.LineTo, P: [3]typeset.Point{z}},
+				}, Stroke: stroke}})
+				return
+			}
 			officeDashedSide(g, s, a, z, w, stroke)
 			return
 		}

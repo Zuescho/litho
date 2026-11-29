@@ -478,12 +478,14 @@ func (l BorderLines) Width() float64 {
 
 // BorderDash is the dash pattern of a word processor's dashed or dotted
 // border ([Border.Dash]): dashes and gaps in multiples of the border's
-// width, stroked from the start of each side with butt caps, never
-// stretched to fit the side.
+// width, or in points for Writer's ([BorderDash.Absolute]), stroked from
+// the start of each side with butt caps, never stretched to fit the side.
 type BorderDash uint8
 
 // The border dash patterns: Word's dotted, dashed, dashSmallGap, dotDash
-// and dotDotDash borders (ECMA-376 Part 1, 17.18.2 ST_Border).
+// and dotDotDash borders (ECMA-376 Part 1, 17.18.2 ST_Border), and
+// Writer's dotted, dashed, fine-dashed, dash-dot and dash-dot-dot borders
+// (ODF 1.3, Part 3, 20.183 fo:border and LibreOffice's extensions).
 const (
 	// DashAuto draws the pattern the layout picks for the style.
 	DashAuto BorderDash = iota
@@ -499,12 +501,43 @@ const (
 	// DashWordDotDotDash is a dash three widths long, then two dots, each
 	// a width apart.
 	DashWordDotDotDash
+	// DashWriterDotted is dots half a point long a point apart.
+	DashWriterDotted
+	// DashWriterDashed is dashes 8 points long 2.5 points apart.
+	DashWriterDashed
+	// DashWriterFineDashed is dashes 3 points long a point apart.
+	DashWriterFineDashed
+	// DashWriterDashDot is a dash 8 points long, then a dash of 2.5, each
+	// 2.5 points apart.
+	DashWriterDashDot
+	// DashWriterDashDotDot is a dash 8 points long, then two of 2.5, each
+	// 2.5 points apart.
+	DashWriterDashDotDot
 )
 
 // Pattern returns the lengths of the dashes and gaps of d in turn, in
-// multiples of the border's width; nil for DashAuto.
+// multiples of the border's width, or in points when d is
+// [BorderDash.Absolute]; nil for DashAuto.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.4.1 and 9.10.3, Writer
+//     strokes character and paragraph borders of 0.5 to 4 points with the
+//     dash arrays [8 2.5] (dashed), [3 1] (fine-dashed), [0.5 1] (dotted),
+//     [8 2.5 2.5 2.5] (dash-dot) and [8 2.5 2.5 2.5 2.5 2.5]
+//     (dash-dot-dot), whatever the width.
 func (d BorderDash) Pattern() []float64 {
 	switch d {
+	case DashWriterDotted:
+		return []float64{0.5, 1}
+	case DashWriterDashed:
+		return []float64{8, 2.5}
+	case DashWriterFineDashed:
+		return []float64{3, 1}
+	case DashWriterDashDot:
+		return []float64{8, 2.5, 2.5, 2.5}
+	case DashWriterDashDotDot:
+		return []float64{8, 2.5, 2.5, 2.5, 2.5, 2.5}
 	case DashWordDotted:
 		return []float64{1, 1}
 	case DashWordDashed:
@@ -518,6 +551,12 @@ func (d BorderDash) Pattern() []float64 {
 	case DashAuto:
 	}
 	return nil
+}
+
+// Absolute reports a pattern of lengths in points, Writer's, whose dashes
+// keep their lengths whatever the border's width.
+func (d BorderDash) Absolute() bool {
+	return d >= DashWriterDotted && d <= DashWriterDashDotDot
 }
 
 // Radius is one corner's border-radius: the horizontal and vertical radii,

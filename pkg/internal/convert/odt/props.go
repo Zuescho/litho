@@ -741,6 +741,13 @@ var borderStyles = map[string]css.BorderStyle{
 	"double-thin": css.Double,
 }
 
+// writerDashes are the dash patterns Writer strokes the dotted and dashed
+// styles of fo:border with ([css.BorderDash]), absolute lengths in points.
+var writerDashes = map[string]css.BorderDash{
+	"dotted": css.DashWriterDotted, "dashed": css.DashWriterDashed, "fine-dashed": css.DashWriterFineDashed,
+	"dash-dot": css.DashWriterDashDot, "dash-dot-dot": css.DashWriterDashDotDot,
+}
+
 // borderWidths are the width keywords of fo:border (XSL 1.0, 7.8.20):
 // thin, medium and thick as CSS draws them, in points.
 var borderWidths = map[string]float64{"thin": 0.75, "medium": 2.25, "thick": 3.75}
@@ -757,7 +764,7 @@ func parseBorder(v string) css.Border {
 		} else if w, ok := borderWidths[f]; ok {
 			bd.Width, widthSet = w, true
 		} else if s, ok := borderStyles[f]; ok {
-			bd.Style = s
+			bd.Style, bd.Dash = s, writerDashes[f]
 		} else if c, ok := odf.ParseColor(f); ok {
 			bd.Color = cssColor(c)
 		}

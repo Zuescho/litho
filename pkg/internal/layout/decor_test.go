@@ -438,3 +438,45 @@ func TestBorders_OfficeDash(t *testing.T) {
 		})
 	}
 }
+
+// TestBorders_WriterDash strokes a side of a Writer dash pattern whole,
+// from one outer corner to the other along its middle, in the pattern's
+// lengths in points whatever the width, and a collapsed table border in
+// them too.
+func TestBorders_WriterDash(t *testing.T) {
+	side := func(d css.BorderDash) func(*css.Style) {
+		return func(s *css.Style) {
+			s.Border[css.Top] = css.Border{Width: 2, Style: css.Dashed, Dash: d, Color: css.Color{A: 1}}
+		}
+	}
+	tests := []struct {
+		name string
+		node *Node
+		want []float64
+		ends bool
+	}{
+		{"dashed", el(sty(side(css.DashWriterDashed), height(4))), []float64{8, 2.5}, true},
+		{"dash-dot-dot", el(sty(side(css.DashWriterDashDotDot), height(4))), []float64{8, 2.5, 2.5, 2.5, 2.5, 2.5}, true},
+		{"collapsed", table(mods(collapse), tr(nil, td(mods(side(css.DashWriterFineDashed), width(20), height(4)), ""))), []float64{3, 1}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var got []*typeset.Path
+			for _, p := range strokes(run(t, doc(tt.node), page(px(100), px(20))), 1) {
+				if p.Stroke.Dash != nil {
+					got = append(got, p)
+				}
+			}
+			if len(got) != 1 {
+				t.Fatalf("%d dashed strokes, want 1", len(got))
+			}
+			if d := got[0].Stroke.Dash; !slices.Equal(d, tt.want) {
+				t.Errorf("dash %v, want %v", d, tt.want)
+			}
+			// The block spans the page area, 56.25 points wide.
+			if ops := got[0].Ops; tt.ends && (len(ops) != 2 || ops[0].P[0].X != 0 || ops[1].P[0].X != 56.25 || ops[0].P[0].Y != 1) {
+				t.Errorf("side %+v, want the whole top edge's middle", ops)
+			}
+		})
+	}
+}
