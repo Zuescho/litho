@@ -69,17 +69,16 @@ var rigs = map[string]rig{
 
 // material is how a preset material takes light: the share of a light's
 // colour a face reflects (diffusion), the strength of its highlights and
-// their Phong exponent.
+// their Phong exponent, and whether a face darkens as it turns its edge to
+// the viewer (darkEdge).
 type material struct {
 	diffusion, specularity, power float64
+	darkEdge                      bool
 }
 
 // warmMatte is the default material (20.1.10.50 ST_PresetMaterialType
 // warmMatte), as LibreOffice reads it (oox/source/drawingml/
-// scene3dhelper.cxx), checked on PowerPoint's prints; every material is
-// lit as it. LibreOffice's table dims a dkEdge face and a legacy metal to
-// 0.7 of its light, which PowerPoint's prints do not show on a front, and
-// gives the others stronger highlights, not measured.
+// scene3dhelper.cxx), checked on PowerPoint's prints.
 //
 // # Corpus evidence
 //
@@ -88,9 +87,43 @@ type material struct {
 //     walls none; a front camera's flat rectangle in
 //     oox/camera-rotation-revolution-nonwps takes 0.02: a Phong
 //     highlight of strength 0.3 and exponent 8 gives each within 0.01.
-//   - libreoffice/pptx: sd/bnc862510_5's dkEdge box and sd-data/n819614's
-//     dkEdge nodes print their fronts in their fill colour, not 0.7 of it.
 var warmMatte = material{diffusion: 1, specularity: 0.3, power: 8}
+
+// materials holds the preset materials of 20.1.10.50 ST_PresetMaterialType
+// that PowerPoint lights otherwise than warmMatte, as its prints show them.
+// ECMA-376 names the materials and gives no figures. matte has no
+// highlight; plastic and metal take LibreOffice's highlights (strength 0.6
+// and 1, exponent 12); softEdge a highlight of 1.3 at exponent 35; dkEdge
+// LibreOffice's highlight (1, 35) and darkens a face by n(2 - n), n the
+// cosine between its normal and the view, so a front seen square on keeps
+// its colour; legacyMetal reflects 0.68 of the light and no highlight.
+// The others (flat, clear, powder, softmetal and the legacy ones) are lit
+// as warmMatte: flat's walls are not measured to a rule (its left wall
+// prints near its own colour where warmMatte lights it 0.59). The top
+// walls of metal and softEdge take a grey that no light of the rig
+// reaches, which is not drawn.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: eight 5B9BD5 rectangles extruded 30 points under
+//     isometricOffAxis1Right and threePt print front, top and left walls
+//     matte 5EA1DD 42729D 345A7C, plastic 61A4E0 42729D 8CB2D4, softEdge
+//     5EA1DD and 7E9EBB, dkEdge 5C9DD9 223C52 556F85, legacyMetal 41709A
+//     2C4C68 2D4C6C, metal 65A5E1 6E91B3 FDFFFF; each table entry gives
+//     its front within 4 levels a channel and its walls within 7, but
+//     metal's left wall (C9EFFF, 52 levels in red), legacyMetal's (up to
+//     24) and the grey top walls of metal and softEdge (up to 44).
+//   - libreoffice/pptx: sd/bnc862510_5's dkEdge box and sd-data/n819614's
+//     dkEdge nodes print their fronts, seen square on, in their fill
+//     colour.
+var materials = map[string]material{
+	"matte":       {diffusion: 1},
+	"plastic":     {diffusion: 1, specularity: 0.6, power: 12},
+	"metal":       {diffusion: 1, specularity: 1, power: 12},
+	"softEdge":    {diffusion: 1, specularity: 1.3, power: 35},
+	"dkEdge":      {diffusion: 1, specularity: 1, power: 35, darkEdge: true},
+	"legacyMetal": {diffusion: 0.68},
+}
 
 // rigDirs turns a rig about the viewer's axis by its direction
 // (20.1.10.48 ST_LightRigDirection), in degrees clockwise on the page.
@@ -149,7 +182,11 @@ func (s *Scene) lighting(p *projector) lighting {
 	if s.HasRigRot {
 		turn = rotY(s.RigLon).mul(rotX(s.RigLat)).mul(rotZ(s.RigRev))
 	}
-	l := lighting{r: r, mat: warmMatte, space: mat3{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}
+	mat, ok := materials[s.Material]
+	if !ok {
+		mat = warmMatte
+	}
+	l := lighting{r: r, mat: mat, space: mat3{{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}}
 	for _, li := range r.lights {
 		// Office's rig space names the axes the other way round: a light
 		// travelling along (x, y, z) there travels along (-y, -x, z) in the
@@ -213,9 +250,14 @@ func (l *lighting) shade(c typeset.Color, n [3]float64) typeset.Color {
 			}
 		}
 	}
+	k := l.mat.diffusion
+	if l.mat.darkEdge {
+		nv := max(0, dot(n, l.toViewer))
+		k = float64(k * nv * (2 - nv))
+	}
 	ch := [3]float64{c.R, c.G, c.B}
 	for i := range 3 {
-		ch[i] = min(1, max(0, float64(float64(l.mat.diffusion*diff[i])*ch[i])+spec[i]))
+		ch[i] = min(1, max(0, float64(float64(k*diff[i])*ch[i])+spec[i]))
 	}
 	return typeset.Color{R: ch[0], G: ch[1], B: ch[2], A: c.A}
 }

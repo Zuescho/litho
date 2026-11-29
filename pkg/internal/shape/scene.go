@@ -19,7 +19,7 @@ import (
 // ([Scene.Map]); a perspective camera projects it from a viewpoint
 // ([Scene.Project]). A top bevel is drawn as lit bands inside the
 // outline ([Scene.Bevel]); a bottom bevel and contours are not drawn;
-// every material but the wireframe is lit as warmMatte.
+// the preset materials take the light PowerPoint gives them ([materials]).
 type Scene struct {
 	// Camera names the preset camera (20.1.5.5 camera prst, 20.1.10.47
 	// ST_PresetCameraType).

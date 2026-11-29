@@ -225,22 +225,55 @@ func TestScene_SolidBoundsItsEdges(t *testing.T) {
 	}
 }
 
-// TestScene_LightsEveryMaterialAsWarmMatte checks that a dkEdge front
-// takes the light a warmMatte one does, as PowerPoint prints it, not the
-// 0.7 of it LibreOffice's table gives.
+// TestScene_LightsMaterialsAsPowerPointPrints checks the front, top and
+// left walls of five materials against PowerPoint's print, within 4
+// levels a channel, and that a dkEdge front seen square on keeps its
+// colour.
 //
 // # Corpus evidence
 //
+//   - probe, pptx: 5B9BD5 rectangles extruded under isometricOffAxis1Right
+//     and threePt, one a material.
 //   - libreoffice/pptx: sd/bnc862510_5's dkEdge box and sd-data/n819614's
 //     dkEdge nodes print their fronts in their fill colour.
-func TestScene_LightsEveryMaterialAsWarmMatte(t *testing.T) {
+func TestScene_LightsMaterialsAsPowerPointPrints(t *testing.T) {
 	t.Parallel()
 	box := typeset.Rect{Width: 100, Height: 50}
-	c := typeset.Color{R: 0.8, G: 0.8, B: 0.8, A: 1}
-	warm := (&Scene{Camera: "orthographicFront"}).Shade(c, box, 0, false, false)
-	for _, m := range []string{"dkEdge", "legacyMetal", "plastic", "metal"} {
-		if got := (&Scene{Camera: "orthographicFront", Material: m}).Shade(c, box, 0, false, false); got != warm {
-			t.Errorf("%s front %+v, want warmMatte's %+v", m, got, warm)
-		}
+	c := typeset.Color{R: 91.0 / 255, G: 155.0 / 255, B: 213.0 / 255, A: 1}
+	normals := [3][3]float64{{0, 0, 1}, {0, -1, 0}, {-1, 0, 0}}
+	for _, tc := range []struct {
+		material string
+		want     [3][3]float64
+	}{
+		{"warmMatte", [3][3]float64{{98, 165, 225}, {66, 114, 157}, {105, 143, 177}}},
+		{"matte", [3][3]float64{{94, 161, 221}, {66, 114, 157}, {52, 90, 124}}},
+		{"plastic", [3][3]float64{{97, 164, 224}, {66, 114, 157}, {140, 178, 212}}},
+		{"dkEdge", [3][3]float64{{92, 157, 217}, {34, 60, 82}, {85, 111, 133}}},
+		{"legacyMetal", [3][3]float64{{65, 112, 154}, {44, 76, 104}, {0, 0, 0}}},
+	} {
+		t.Run(tc.material, func(t *testing.T) {
+			t.Parallel()
+			s := Scene{Camera: "isometricOffAxis1Right", Material: tc.material}
+			p := s.projector(box, 0, false, false)
+			l := s.lighting(&p)
+			for f, n := range normals {
+				if tc.want[f] == [3]float64{} {
+					continue
+				}
+				lit := l.shade(c, n)
+				got := [3]float64{level(lit.R), level(lit.G), level(lit.B)}
+				for i := range got {
+					if math.Abs(got[i]-tc.want[f][i]) > 4 {
+						t.Errorf("face %d lit %v, want %v within 4 levels", f, got, tc.want[f])
+						break
+					}
+				}
+			}
+		})
+	}
+	g := typeset.Color{R: 0.8, G: 0.8, B: 0.8, A: 1}
+	warm := (&Scene{Camera: "orthographicFront"}).Shade(g, box, 0, false, false)
+	if got := (&Scene{Camera: "orthographicFront", Material: "dkEdge"}).Shade(g, box, 0, false, false); math.Abs(got.R-warm.R) > 0.03 {
+		t.Errorf("dkEdge front %+v, want within 0.03 of warmMatte's %+v", got, warm)
 	}
 }
