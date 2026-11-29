@@ -639,12 +639,20 @@ func hfElement(def, leftEl, firstEl *odf.Element, left, first bool) *odf.Element
 // header-footer-properties are props, on a page whose area starts at x
 // and is w wide (ODF 1.3, Part 3, 17.5): its side margins narrow it, its
 // height is its content's, at least fo:min-height, or svg:height; its
-// spacing is fo:margin-bottom of a header and fo:margin-top of a footer;
+// spacing is fo:margin-bottom of a header and fo:margin-top of a footer,
+// which under style:dynamic-spacing (20.304) the content grows into, the
+// header and its spacing then as tall as the content or the minimum;
 // its borders, padding and background colour wrap its content, the
 // height counting them.
 //
 // # Corpus evidence
 //
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 sets the body
+//     under a header of style:dynamic-spacing, one line of 6 or 12
+//     points and a spacing of 0.2, 0.5 or 1 cm, 0.5 cm under the top
+//     margin, 0.3 cm with fo:min-height 0.3 cm, and right under four
+//     lines of 12 points, where without it the spacing counts below the
+//     lines.
 //   - libreoffice/odt odfimport/fdo53210.odt: a header of 3.5 cm with a
 //     0.06 pt bottom border prints the rule at the foot of its box, 3.5
 //     cm less the 0.499 cm spacing below the top margin.
@@ -673,6 +681,11 @@ func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) 
 	_, down := g.edges()
 	content := f.measure(g, 0) + down
 	g.h = max(content, minH-g.space)
+	if props.Get("style:dynamic-spacing") == "true" {
+		// The content grows into the spacing: the header and its
+		// spacing are its content's height, at least the minimum.
+		g.space = max(max(minH, content)-g.h, 0)
+	}
 	if hasFixed && fixed > 0 {
 		g.h = max(fixed-g.space, 0)
 	}

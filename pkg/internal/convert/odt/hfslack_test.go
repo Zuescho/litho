@@ -114,3 +114,27 @@ func TestConvert_HeaderMinimumHeight(t *testing.T) {
 		t.Errorf("body baseline %.2f, want 82.05", got)
 	}
 }
+
+// TestConvert_HeaderDynamicSpacing lets a header's content grow into its
+// spacing under style:dynamic-spacing: LibreOffice prints the body under
+// four 12-point lines of a header spaced 0.5 cm 123.10 points from the
+// page's top, and 137.25 without the attribute; under a 6-point line
+// spaced 1 cm, 82.05 points from the top, 103.15 without it (probe
+// through the pinned image).
+func TestConvert_HeaderDynamicSpacing(t *testing.T) {
+	four := `<text:p>1</text:p><text:p>2</text:p><text:p>3</text:p><text:p>4</text:p>`
+	small := `<text:p text:style-name="S">small</text:p>`
+	for _, tt := range []struct {
+		props, hdr string
+		want       float64
+	}{
+		{`fo:margin-bottom="0.5cm" style:dynamic-spacing="true"`, four, 123.10},
+		{`fo:margin-bottom="0.5cm"`, four, 137.25},
+		{`fo:margin-bottom="1cm" style:dynamic-spacing="true"`, small, 82.05},
+		{`fo:margin-bottom="1cm"`, small, 103.15},
+	} {
+		if got := headerBody(t, tt.props, tt.hdr); !near(got, tt.want, 0.1) {
+			t.Errorf("%s: body baseline %.2f, want %.2f", tt.props, got, tt.want)
+		}
+	}
+}
