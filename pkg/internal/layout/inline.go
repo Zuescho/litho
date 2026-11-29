@@ -1394,9 +1394,11 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 					end = ov
 				}
 			}
-			if fits && end < p.p.Len() && !p.allowed(end) && s.nextPiece(top, h, right) {
+			if fits && end < p.p.Len() && !p.allowed(end) && (s.nextPiece(top, h, right) || s.seg && math.Abs(top-s.segTop) <= eps && bc.wordCut(top, h)) {
 				// Word breaks no word in a piece of a line cut by a float
-				// of css.FrameWrapBoth: the word goes to the next piece.
+				// of css.FrameWrapBoth: the word goes to the next piece,
+				// or, past the last piece of a line a Word drawing cuts,
+				// below the line.
 				fits = false
 			}
 			if fits || !bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {

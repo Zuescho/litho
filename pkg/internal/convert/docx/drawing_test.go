@@ -1097,3 +1097,24 @@ func TestVectorShape_LineOfNoHeight(t *testing.T) {
 const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x63\x00\x00\x00\x63\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\xec\x09\x00\x00\xec\x09\x00\x00\x20\x45\x4d\x46\x00\x00\x01\x00\x6c\x00\x00\x00\x02\x00\x00\x00\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00" +
 	"\x64\x00\x00\x00\x64\x00\x00\x00\x1a\x00\x00\x00\x1a\x00\x00\x00\x2b\x00\x00\x00\x18\x00\x00\x00\x0a\x00\x00\x00\x0a\x00\x00\x00\x5a\x00\x00\x00\x5a\x00\x00\x00\x0e\x00\x00\x00\x14\x00\x00\x00\x00\x00\x00\x00\x10\x00\x00\x00\x14\x00\x00\x00"
 
+// TestDrawing_WrapBreaksNoWord sets a word that fits neither side of a
+// square-wrapped drawing below it whole: the narrow room right of the
+// drawing takes no piece of a word, as Word prints it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx layout/tdf124600.docx: Word breaks no word beside
+//     a text box ending 17 points from the right margin.
+func TestDrawing_WrapBreaksNoWord(t *testing.T) {
+	t.Parallel()
+	box := `<w:r><w:drawing><wp:anchor distT="45720" distB="45720" distL="114300" distR="114300" simplePos="0" relativeHeight="1" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>` +
+		`<wp:positionH relativeFrom="column"><wp:posOffset>3120390</wp:posOffset></wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+		`<wp:extent cx="2360930" cy="266700"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="2" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:bodyPr/></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
+	words := "nonumy eirmod tempor invidunt utut labore dolore magna aliquyam erat, sedsed diam nonumy eirmod tempor invidunt"
+	body := `<w:p>` + box + `<w:r><w:t>` + words + `</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1985" w:right="1134" w:bottom="680" w:left="1701"/></w:sectPr>`
+	got := strings.Fields(docText(convertBytes(t, docx(t, body, nil), office.Options{})))
+	if want := strings.Fields(words); !slices.Equal(got, want) {
+		t.Errorf("words %q, want %q", got, want)
+	}
+}

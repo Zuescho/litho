@@ -152,6 +152,18 @@ func (c *bfc) bandFrom(y, h, left, right, from float64) (float64, float64) {
 	return c.bandFor(y, h, left, right, from, true)
 }
 
+// wordCut reports whether a float of css.FrameWrapBoth of a Word drawing
+// (css.Office.WordAnchor, not Writer's) or a Word header area cuts the
+// band [y, y+h).
+func (c *bfc) wordCut(y, h float64) bool {
+	for _, f := range c.floats {
+		if f.wrap == css.FrameWrapBoth && f.word && !f.writer && f.overlaps(f.wordBand(y, h)) {
+			return true
+		}
+	}
+	return false
+}
+
 // hasBoth reports whether a float of css.FrameWrapBoth is among c's.
 func (c *bfc) hasBoth() bool {
 	for _, f := range c.floats {
