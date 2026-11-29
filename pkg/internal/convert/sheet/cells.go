@@ -103,6 +103,9 @@ func (b *builder) format(code string) *numfmt.Format {
 	}
 	if b.doc.ExcelRules {
 		f = f.Excel()
+		if b.doc.Date1904 {
+			f = f.SignedDates()
+		}
 	}
 	f = f.WithLocale(b.opts.Locale)
 	if len(b.formats) < maxFormats {

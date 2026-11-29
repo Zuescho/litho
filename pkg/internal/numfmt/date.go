@@ -10,6 +10,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
+// epoch1904 is the serial of January 1, 1904, day 0 of the 1904 date
+// system (ECMA-376 Part 1, 18.17.4.1), counted from Calc's null date,
+// from which a reader counts the dates of a 1904 book.
+const epoch1904 = 1462
+
 // maxSerialDays bounds the serial numbers a date section formats, about
 // 27,000 years either side of the null date. Anti-DoS guard, not
 // spec-mandated: Calc's dates end in the year 32767.
@@ -225,10 +230,15 @@ func (s *section) date(x float64, first bool) Result {
 		case tLit, tDigit, tDot, tComma, tPercent, tExp, tSlash, tAt, tFill, tGeneral:
 		}
 	}
-	if s.excel && x < 0 {
+	neg := false
+	if s.signed && hasDate && x < epoch1904 {
+		// A date before the 1904 system's day 0 is a negative serial of
+		// that system, which Excel writes as the minus sign and the date
+		// of its magnitude.
+		neg, x = first, float64(2*epoch1904)-x
+	} else if s.excel && !s.signed && x < 0 {
 		return Result{Numeric: true, Fill: '#', Hash: true}
 	}
-	neg := false
 	if !hasDate && x < 0 {
 		neg = first
 		x = -x
@@ -269,7 +279,7 @@ func (s *section) date(x float64, first bool) Result {
 		days, total = int64(d), int64(t)
 		sub = t - float64(total)
 	}
-	if neg && total == 0 && sub == 0 {
+	if neg && total == 0 && sub == 0 && (!s.signed || !hasDate) {
 		neg = false
 	}
 	year, month, mday, weekday := calendarDay(days, s.excel)

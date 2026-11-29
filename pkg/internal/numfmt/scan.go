@@ -111,6 +111,9 @@ type section struct {
 	system byte
 	// excel formats values as Excel shows them ([Format.Excel]).
 	excel bool
+	// signed writes a negative date or time signed under excel
+	// ([Format.SignedDates]).
+	signed bool
 }
 
 // decimal returns the decimal separator the section writes.

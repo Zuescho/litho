@@ -182,6 +182,30 @@ func (f *Format) Excel() *Format {
 	return &g
 }
 
+// SignedDates returns f, a format of [Format.Excel], writing a negative
+// date or time as Excel does in a book of the 1904 date system (ECMA-376
+// Part 1, 18.2.28 date1904): a minus sign before the value of its
+// magnitude, where the 1900 system fills the cell with "#". f is left
+// unchanged.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: dates_1904, a book of the 1904 system, prints -1 in
+//     yyyy-mm-dd hh:mm as -1904-01-02 00:00 and -0.25 in [h]:mm as -6:00.
+func (f *Format) SignedDates() *Format {
+	if f == nil || !f.excel {
+		return f
+	}
+	g := *f
+	g.sections = make([]*section, len(f.sections))
+	for i, s := range f.sections {
+		c := *s
+		c.signed = true
+		g.sections[i] = &c
+	}
+	return &g
+}
+
 // defaultConditions gives the sections the conditions LibreOffice
 // implies (svl/source/numbers/zformat.cxx, the SvNumberformat
 // constructor): the first section > 0 and the second < 0 when a later

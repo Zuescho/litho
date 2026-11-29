@@ -579,3 +579,39 @@ func TestApply_ExcelBlanks(t *testing.T) {
 		t.Error("12 with a blank of one space in 4 by Calc: a cell of #, want it shown")
 	}
 }
+
+// TestFormat_SignedDates locks a negative date or time of a book of the
+// 1904 date system under Excel's rules: a date before the system's day 0,
+// a serial a reader counts from Calc's null date, is the minus sign and
+// the date of its magnitude; a negative time is signed; the 1900 system
+// fills the cell with "#".
+func TestFormat_SignedDates(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"yyyy-mm-dd hh:mm", 1461, "-1904-01-02 00:00"},
+		{"yyyy-mm-dd hh:mm", 1461.75, "-1904-01-01 06:00"},
+		{"yyyy-mm-dd hh:mm", 1462, "1904-01-01 00:00"},
+		{"[h]:mm", -0.25, "-6:00"},
+		{"h:mm", -0.25, "-6:00"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		v := Value{Kind: Number, Number: tc.v}
+		if r := f.Excel().SignedDates().Apply(v); r.Text != tc.want || r.Hash {
+			t.Errorf("%s of %v: %q, want %q", tc.code, tc.v, r.Text, tc.want)
+		}
+		if tc.v < 0 {
+			if r := f.Excel().Apply(v); !r.Hash {
+				t.Errorf("%s of %v in the 1900 system: %q, want a cell of #", tc.code, tc.v, r.Text)
+			}
+		}
+	}
+	if f, _ := Parse("0"); f.SignedDates() != f {
+		t.Error("SignedDates changed a format not under Excel's rules")
+	}
+}

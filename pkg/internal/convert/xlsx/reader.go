@@ -195,6 +195,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if err := r.workbook(main, root, doc, opts); err != nil {
 		return nil, nil, err
 	}
+	doc.Date1904 = r.date1904
 	r.keepCachedResults(doc)
 	r.resolveOperands(doc)
 	r.resolvePivots(doc)

@@ -32,6 +32,12 @@ type Document struct {
 	// Excel's terms; the flag covers what the builder decides. The XLSX
 	// reader sets it; the OpenDocument and CSV readers leave it false.
 	ExcelRules bool
+	// Date1904, under ExcelRules, marks a book of the 1904 date system
+	// (ECMA-376 Part 1, 18.2.28 date1904), whose negative dates and times
+	// Excel prints signed ([numfmt.Format.SignedDates]) where it fills the
+	// cell with "#" in the 1900 system. The reader counts the dates of
+	// such a book from Calc's null date, as every other book's.
+	Date1904 bool
 	// StandardRowHeight is, under ExcelRules, the height Excel gives a row
 	// of the Default font, in points: the pitch of a wrapped cell's lines
 	// in that font, and the row in which the baseline of bottom-aligned
