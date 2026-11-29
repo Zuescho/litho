@@ -165,6 +165,9 @@ func (e *engine) officeTab(root *box, p *ifcPara, w []float64, i int, at, lineEn
 			p.tabs[i] = tabChoice{leader: ts.Leader, past: true}
 			return tw, false
 		}
+		if root.st.WriterLines {
+			return writerClampedTab(ts.Align, at, lineEnd, seg), false
+		}
 		return max(min(tw, lineEnd-at), 0), false
 	}
 	word := 0.0
@@ -422,4 +425,27 @@ func (p *painter) barRules(l *lineBox, page int) {
 		r := typeset.Rect{X: l.x + x - css.Pt/2 + p.dx, Y: l.y + p.dy, Width: css.Pt, Height: l.h}
 		p.emit(l.barOwner, true, &typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{Color: l.barColor}}, l.y, l.y+l.h, page)
 	}
+}
+
+// writerClampedTab returns the width of a tab starting at the position
+// at, whose stop of alignment align lies past the line's end, lineEnd,
+// in a Writer paragraph: Writer ends the text a right, centred or decimal stop
+// aligns, seg wide, at the line's end; a left stop fills the rest of the
+// line.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt layout/ToC-in-linked-frame-on-first-page-style.fodt:
+//     the contents entries of a frame 6 cm wide inside its padding, whose
+//     right tab stop lies at 17 cm, print their page numbers ending at the
+//     frame's text edge, on the entry's line.
+//   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 ends "12.5"
+//     after a right, a centred and a decimal tab stop at 16 cm, past a
+//     paragraph ending at 11 cm, at the paragraph's end.
+func writerClampedTab(align css.TabAlign, at, lineEnd, seg float64) float64 {
+	tw := lineEnd - at
+	if align != css.TabLeft && align != css.TabBar {
+		tw -= seg
+	}
+	return max(tw, 0)
 }

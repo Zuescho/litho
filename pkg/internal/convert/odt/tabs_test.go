@@ -46,3 +46,35 @@ func TestConvert_HangingTabToTheIndent(t *testing.T) {
 		t.Fatal("X not drawn")
 	}
 }
+
+// TestConvert_StopPastTheLineEnd ends the text after a right, a centred
+// and a decimal tab stop that lies past the paragraph's end at that end,
+// on the tab's line, as LibreOffice prints the same paragraphs (probe
+// through the pinned image: "12.5" after a stop at 16 cm of a paragraph
+// ending at 11 cm ends at 396.95 points, the page's margin 56.8).
+func TestConvert_StopPastTheLineEnd(t *testing.T) {
+	var auto, body string
+	for _, kind := range []string{`right"`, `center"`, `char" style:char="."`} {
+		name := "S" + kind[:1]
+		auto += `<style:style style:name="` + name + `" style:family="paragraph"><style:paragraph-properties fo:margin-right="5cm"><style:tab-stops><style:tab-stop style:position="16cm" style:type="` + kind + ` style:leader-style="dotted" style:leader-text="."/></style:tab-stops></style:paragraph-properties></style:style>`
+		body += `<text:p text:style-name="` + name + `">Title<text:tab/>12.5</text:p>`
+	}
+	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	ls := lines(res.Pages[0])
+	if len(ls) != 3 {
+		t.Fatalf("%d lines, want 3: %v", len(ls), ls)
+	}
+	end := (21 - 2 - 5) / 2.54 * 72
+	n := 0
+	for _, r := range runs(res.Pages[0]) {
+		if r.text == "12.5" {
+			n++
+			if w := 21.0; !near(r.x+w, end, 0.2) {
+				t.Errorf("12.5 ends at %.2f, want %.2f", r.x+w, end)
+			}
+		}
+	}
+	if n != 3 {
+		t.Errorf("12.5 drawn %d times, want 3", n)
+	}
+}
