@@ -166,6 +166,9 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 			} {
 				borders = append(borders, b.stroke(&cell.Borders[side], ops)...)
 			}
+			// PowerPoint strokes the diagonals after the sides.
+			borders = append(borders, b.stroke(&cell.Diagonals[0], lineOps(x0, y0, x1, y1))...)
+			borders = append(borders, b.stroke(&cell.Diagonals[1], lineOps(x0, y1, x1, y0))...)
 		}
 		for c := len(row.Cells); c < len(cols); c++ {
 			if !spanned[r*len(cols)+c] {

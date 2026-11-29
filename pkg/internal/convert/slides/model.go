@@ -906,6 +906,11 @@ type TableCell struct {
 	// [css.Side], a zero Width for none.
 	Fill    Fill
 	Borders [4]Line
+	// Diagonals stroke the cell's diagonals, from its top left to its
+	// bottom right and from its bottom left to its top right, a zero
+	// Width for none (ECMA-376 Part 1, lnTlToBr and lnBlToTr of 21.1.3.17
+	// tcPr).
+	Diagonals [2]Line
 	// ColSpan and RowSpan are the cells the cell spans, 1 for its own
 	// alone; Covered marks a cell another cell's span covers.
 	ColSpan, RowSpan int

@@ -401,6 +401,25 @@ func (r *reader) cell(c *shapeCtx, tc *ooxml.Element, ts *tableStyle, i, j int) 
 			}
 		}
 	}
+	// ECMA-376 Part 1, lnTlToBr and lnBlToTr of 21.1.3.17 tcPr; a table
+	// style's cell borders (tcBdr) name them tl2br and tr2bl.
+	for k, own := range [2]string{"lnTlToBr", "lnBlToTr"} {
+		if ln := pr.Child(ooxml.NSA, own); ln != nil {
+			cell.Diagonals[k] = r.lineOf([]lineSource{{ln, fc}})
+			continue
+		}
+		for _, p := range parts {
+			b := p.el.Child(ooxml.NSA, "tcStyle").Child(ooxml.NSA, "tcBdr").Child(ooxml.NSA, [2]string{"tl2br", "tr2bl"}[k])
+			if b == nil {
+				continue
+			}
+			if ln := b.Child(ooxml.NSA, "ln"); ln != nil {
+				cell.Diagonals[k] = r.lineOf([]lineSource{{ln, fc}})
+			} else if ref := b.Child(ooxml.NSA, "lnRef"); ref != nil {
+				cell.Diagonals[k] = r.lineRef(fc, ref)
+			}
+		}
+	}
 	if tb := tc.Child(ooxml.NSA, "txBody"); tb != nil {
 		m := c.layer.masterOf()
 		tstyles := &textStyles{extra: cellTextLevel(parts), master: m.other, def: r.defaultText, sc: c.sc, part: c.part, owners: map[*ooxml.Element]string{m.other: m.part}}

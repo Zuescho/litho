@@ -312,7 +312,7 @@ func TestShapes_Table(t *testing.T) {
 			`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/table"><a:tbl>` + tblPr + `<a:tblGrid><a:gridCol w="127000"/><a:gridCol w="127000"/></a:tblGrid>` +
 			`<a:tr h="127000">` + cell("A", `gridSpan="2"`, `marL="0" anchor="ctr"/>`) + cell("", `hMerge="1"`, `/>`) + `</a:tr>` +
 			`<a:tr h="127000">` + cell("C", "", `><a:lnL w="25400"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:lnL><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></a:tcPr>`) + cell("D", "", "/>") + `</a:tr>` +
-			`<a:tr h="127000">` + cell("E", "", "/>") + cell("F", "", "/>") + `</a:tr>` +
+			`<a:tr h="127000">` + cell("E", "", `><a:lnTlToBr w="19050"><a:solidFill><a:srgbClr val="C00000"/></a:solidFill></a:lnTlToBr><a:lnBlToTr w="12700"><a:solidFill><a:srgbClr val="00B050"/></a:solidFill></a:lnBlToTr></a:tcPr>`) + cell("F", "", "/>") + `</a:tr>` +
 			`</a:tbl></a:graphicData></a:graphic></p:graphicFrame>`
 	}
 	// A table without a:tblPr (21.1.3.15 makes it optional) prints, its
@@ -339,6 +339,12 @@ func TestShapes_Table(t *testing.T) {
 	}
 	if !sameColor(d.Fill.Color, rgb(0xD0D8E7)) || !sameColor(e.Fill.Color, rgb(0xE9ECF3)) {
 		t.Errorf("bands %+v %+v", d.Fill, e.Fill)
+	}
+	if dg := e.Diagonals; dg[0].Width != 1.5 || !sameColor(dg[0].Color, rgb(0xC00000)) || dg[1].Width != 1 || !sameColor(dg[1].Color, rgb(0x00B050)) {
+		t.Errorf("diagonals %+v, want 1.5 pt C00000 down and 1 pt 00B050 up", dg)
+	}
+	if d.Diagonals[0].Width != 0 || d.Diagonals[1].Width != 0 {
+		t.Errorf("diagonals %+v of a cell stating none", d.Diagonals)
 	}
 	if d.Borders[0].Width != 1 || !sameColor(d.Borders[0].Color, rgb(0xFFFFFF)) {
 		t.Errorf("inside border %+v", d.Borders[0])

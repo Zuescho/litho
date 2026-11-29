@@ -2,6 +2,7 @@ package slides
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -224,6 +225,42 @@ func TestShape_TableGrows(t *testing.T) {
 	// "one two three four" wraps to two 24-point lines.
 	if !near(z.y, 48+20, 0.3) || !near(z.x, 100, 0.3) {
 		t.Errorf("z at %.2f, %.2f", z.x, z.y)
+	}
+}
+
+// TestShape_TableDiagonals checks that a cell's diagonals stroke from
+// corner to corner after its sides.
+func TestShape_TableDiagonals(t *testing.T) {
+	tbl := &Shape{Kind: KindTable, Box: typeset.Rect{X: 10, Y: 20, Width: 100, Height: 40}, Table: &Table{
+		ColumnWidths: []float64{100},
+		Rows: []TableRow{{Height: 40, Cells: []TableCell{{
+			Borders:   [4]Line{css.Top: {Width: 1, Color: red}},
+			Diagonals: [2]Line{{Width: 2, Color: red}, {Width: 3, Color: red}},
+		}}}},
+	}}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{tbl}}), office.Options{})
+	var ps []placedPath
+	paths(pg.Pages[0].Content, typeset.Identity, &ps)
+	var widths []float64
+	var down, up typeset.Rect
+	for _, p := range ps {
+		if p.p.Stroke == nil {
+			continue
+		}
+		widths = append(widths, p.p.Stroke.Width)
+		switch p.p.Stroke.Width {
+		case 2:
+			down = p.bounds()
+		case 3:
+			up = p.bounds()
+		}
+	}
+	if !slices.Equal(widths, []float64{1, 2, 3}) {
+		t.Fatalf("stroke widths %v, want the top side, then the two diagonals", widths)
+	}
+	cellBox := typeset.Rect{X: 10, Y: 20, Width: 100, Height: 40}
+	if !rectNear(down, cellBox, 0.01) || !rectNear(up, cellBox, 0.01) {
+		t.Errorf("diagonals over %+v and %+v, want the cell %+v", down, up, cellBox)
 	}
 }
 
