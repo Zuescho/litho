@@ -144,6 +144,7 @@ func (rd *renderer) render(r typeset.Rect) {
 	pie := len(c.Groups) > 0 && (c.Groups[0].Kind == Pie || c.Groups[0].Kind == Doughnut)
 	if rd.officeLayout() {
 		plot := rd.officePlot(r)
+		rd.officeRect = plot
 		if rd.ctx.Err() != nil || !above(plot.Width, 1) || !above(plot.Height, 1) {
 			return
 		}

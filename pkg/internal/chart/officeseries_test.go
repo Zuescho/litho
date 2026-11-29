@@ -56,10 +56,11 @@ func bubbleChart(rules Rules, sizes ...float64) *Chart {
 	}
 }
 
-// TestRender_OfficeBubbleSizes holds the largest bubble of an Office chart
-// to a quarter of the plot area's smaller side across, the others by the
-// square root of their sizes, or by their sizes under sizeRepresents w;
-// LibreOffice's largest is twice as wide.
+// TestRender_OfficeBubbleSizes holds the largest bubble of an untitled
+// Office chart without a legend to 0.2307 of the chart's smaller side less
+// 2.4 pt across, whatever its plot area, the others by the square root of
+// their sizes, or by their sizes under sizeRepresents w; LibreOffice's
+// largest is half the plot area's smaller side.
 func TestRender_OfficeBubbleSizes(t *testing.T) {
 	widths := func(c *Chart) []float64 {
 		var out []float64
@@ -74,8 +75,8 @@ func TestRender_OfficeBubbleSizes(t *testing.T) {
 	if len(office) != 2 || len(lo) != 2 {
 		t.Fatalf("got %d and %d bubbles, want 2 each", len(office), len(lo))
 	}
-	if r := office[1] / lo[1]; math.Abs(r-0.5) > 0.01 {
-		t.Errorf("Office's largest bubble is %.3f of LibreOffice's, want 0.5", r)
+	if want := 0.2307*math.Min(float64(chartRect.Width), float64(chartRect.Height)) - 2.4; math.Abs(office[1]-want) > 0.01 {
+		t.Errorf("Office's largest bubble is %.2f pt across, want %.2f", office[1], want)
 	}
 	if r := office[0] / office[1]; math.Abs(r-0.5) > 0.01 {
 		t.Errorf("a bubble of a quarter the size is %.3f as wide, want 0.5", r)

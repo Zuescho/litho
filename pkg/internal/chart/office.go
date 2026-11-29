@@ -700,11 +700,55 @@ func (rd *renderer) officeSharesAxis(own, first *Axis) bool {
 	return rd.office() && own.Deleted && first != nil && first.Kind == ValueAxis && !first.Deleted
 }
 
+// officeBubbleDiameter returns the diameter Office gives the largest
+// bubble of a chart its layout places, at a bubble scale of 100: 0.2307
+// of the smaller side of the chart, less the rooms of its title and its
+// legend, and 2.4 points less, whatever the plot area its axis labels
+// leave; 0 when Office's layout does not place the chart. The room left
+// is the rectangle officePlot returns with the pads it takes back at each
+// edge.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: one bubble of size 1 on axes fixed from 0 to 10, in
+//     frames 4 columns wide and 6, 10, 14, 18 and 24 rows high, 8 and 12
+//     columns wide and 10 rows high, prints 17.78, 31.16, 44.56, 45.28,
+//     45.28, 31.16 and 31.16 pt across, within 0.01 pt of the rule on the
+//     frames' 87.44, 145.48, 203.54 and 206.66 pt sides; plot areas
+//     166.67 pt wide and 168.88 and 226.9 pt high hold bubbles of 44.56
+//     and 45.28 pt. A 14 pt title takes 26.06 pt, a bottom legend in 9 pt
+//     22.81 pt and both 48.9 pt (25.15, 25.90 and 19.88 pt bubbles). The
+//     same charts with the chart style of Excel 2013 (c14 style 102, 9 pt
+//     text, translucent bubbles without a line) print the same untitled
+//     bubbles.
+//   - litho/xlsx: charts_scatter_bubble's largest bubble is 21.85 pt
+//     across in Excel, litho's by the rule 21.78 pt;
+//     libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's 34.63 pt,
+//     litho's 34.53 pt; litho/pptx: chart-scatter-bubble's 84.22 pt in
+//     PowerPoint, litho's 83.82 pt. Each is also about a quarter of its
+//     plot area's smaller side, which the probe's frames refute.
+func (rd *renderer) officeBubbleDiameter() float64 {
+	room := rd.officeRect
+	if !above(room.Width, 1) || !above(room.Height, 1) {
+		return 0
+	}
+	side := math.Min(room.Width+2*officePad, room.Height+officeTopPad+officePad)
+	return math.Max(0, float64(officeBubbleSlope*side)-officeBubbleLess)
+}
+
+// officeBubbleSlope and officeBubbleLess give the largest bubble's
+// diameter from the chart's smaller side (officeBubbleDiameter).
+const (
+	officeBubbleSlope = 0.2307
+	officeBubbleLess  = 2.4
+)
+
 // officeBubbleShare is the diameter of the largest bubble of an Office
-// bubble chart at a bubble scale of 100, in the plot area's smaller side;
-// a bubble's area, or its width under sizeRepresents w, is in proportion
-// to its size. LibreOffice gives the largest bubble that share as its
-// radius.
+// bubble chart whose file places its plot area, at a bubble scale of 100,
+// in the plot area's smaller side; a bubble's area, or its width under
+// sizeRepresents w, is in proportion to its size. A chart Office's layout
+// places takes officeBubbleDiameter instead. LibreOffice gives the
+// largest bubble that share as its radius.
 //
 // # Corpus evidence
 //
@@ -712,15 +756,6 @@ func (rd *renderer) officeSharesAxis(own, first *Axis) bool {
 //     8.92 to 21.85 pt across in Excel, the diameter over the square root
 //     of the size 6.31 for each, the largest 0.252 of the plot area's
 //     86.63 pt height.
-//   - litho/pptx: chart-scatter-bubble's largest bubble is 97.2 pt across
-//     in PowerPoint, 0.250 of its plot area's 388.9 pt height.
-//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx's largest bubble
-//     is 34.63 pt across in Excel, 0.251 of its plot area's 138.1 pt
-//     height.
-//   - probe, xlsx: one bubble in charts without a chart style, on axes
-//     fixed from 0 to 10, prints 0.2303 of the plot area's height and
-//     6.04 pt more, from 17.78 pt in a 50.97 pt high plot area to 44.55
-//     pt in a 167.2 pt one: not explained.
 const officeBubbleShare = 0.25
 
 // officeBubbleRoom widens the data range of d, an axis of an Office bubble

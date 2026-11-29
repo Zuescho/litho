@@ -845,12 +845,16 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 	}
 	// The largest bubble's radius is a quarter of the plot area's smaller
 	// side (LibreOffice's BubbleChart), its diameter under Office's rules
-	// (officeBubbleShare).
+	// (officeBubbleShare), or what Office's layout of the chart gives it
+	// (officeBubbleDiameter).
 	share := 0.25
 	if rd.office() {
 		share = officeBubbleShare / 2
 	}
 	rmax := float64(math.Min(x.inner.Width, y.inner.Height)*share) * math.Min(scaleB, 300) / 100
+	if d := rd.officeBubbleDiameter(); d > 0 {
+		rmax = d / 2 * math.Min(scaleB, 300) / 100
+	}
 	blanks := rd.blanks(g)
 	for _, s := range g.Series {
 		cats, vals, sizes := rd.data(s.Categories), rd.data(s.Values), rd.data(s.Sizes)

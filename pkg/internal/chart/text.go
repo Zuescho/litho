@@ -274,7 +274,11 @@ type renderer struct {
 	c     *Chart
 	// page is the chart's rectangle.
 	page typeset.Rect
-	out  []typeset.Fragment
+	// officeRect is the rectangle Office's layout leaves the plot area and
+	// its axis labels, once the title and the legend take theirs
+	// (officePlot); zero when Office's layout does not place the chart.
+	officeRect typeset.Rect
+	out        []typeset.Fragment
 	// fixed is the plot area's rectangle without its axis labels when the
 	// file fixes it, nil when the layout finds it.
 	fixed *typeset.Rect
