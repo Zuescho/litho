@@ -1982,6 +1982,7 @@ func (p *painter) text(it *lineItem, l *lineBox, page int) {
 			p.emit(it.box, true, &c, top, bottom, page)
 		}
 	}
+	p.textOverEffects(it, l, page)
 	p.emphasisMarks(it, l, page)
 	p.textDecorations(it, l, page, css.LineThrough, nil)
 }

@@ -53,19 +53,59 @@ func (p *painter) textEffects(it *lineItem, l *lineBox, page int) {
 		pixels = p.e.opts.EffectPixels
 	}
 	frags, notes, err := officefx.Under(p.e.ctx, src, fx, pixels)
+	if !p.effectNotes(notes, err, y) {
+		return
+	}
+	top, bottom := y-it.ascent, y+it.descent
+	for _, fr := range frags {
+		p.emit(it.box, true, fr, top, bottom, page)
+	}
+}
+
+// effectNotes reports what drawing a run's effects at y met: it fails
+// the layout on an error that stops it and warns on another, returning
+// false for both, and warns on the pixels the notes say were left out or
+// coarsened.
+func (p *painter) effectNotes(notes officefx.Notes, err error, y float64) bool {
 	switch {
 	case err != nil && limits.Stops(err):
 		p.e.fail(fmt.Errorf("drawing text effects: %w", err))
-		return
+		return false
 	case err != nil:
 		p.e.warnOnce(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("text effects are not drawn: %v", err), y)
-		return
+		return false
 	}
 	if notes.Skipped {
 		p.e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("text effects past %d pixels are not drawn", effect.MaxPagePixels), y)
 	}
 	if notes.Reduced {
 		p.e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("text effects past %d pixels a bitmap are drawn at a lower resolution", effect.MaxPixels), y)
+	}
+	return true
+}
+
+// textOverEffects paints the Office text effects of item it of line l
+// that lie over its glyphs (css.Office.TextEffects): the bitmaps
+// [officefx.Over] draws on PowerPoint's rules, artifacts, the glyphs
+// staying text under them.
+func (p *painter) textOverEffects(it *lineItem, l *lineBox, page int) {
+	fx := it.box.st.TextEffects
+	t := it.text
+	if fx == nil || fx.InnerShadow == nil || !officefx.FromGlyphs(fx) || t.Face == nil || len(t.Glyphs) == 0 {
+		return
+	}
+	y := l.y + it.baseline
+	glyphs := *t
+	glyphs.Origin = typeset.Point{X: l.x + t.Origin.X + p.dx, Y: l.y + t.Origin.Y + p.dy}
+	glyphs.Parent = nil
+	src := &officefx.Source{Color: t.Color, Text: true, Size: t.Size, Glyphs: &glyphs}
+	pixels := &p.effectPixels
+	if p.e.opts.EffectPixels != nil {
+		pixels = p.e.opts.EffectPixels
+	}
+	frags, notes, err := officefx.Over(p.e.ctx, src, fx, pixels)
+	if !p.effectNotes(notes, err, y) {
+		return
 	}
 	top, bottom := y-it.ascent, y+it.descent
 	for _, fr := range frags {

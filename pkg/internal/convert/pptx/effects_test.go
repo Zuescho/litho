@@ -211,11 +211,16 @@ func TestEffects_TextEffects(t *testing.T) {
 				t.Errorf("effects %+v, want none", fx)
 			}
 		}, ""},
-		{"an inner shadow warns", `<a:effectLst><a:innerShdw blurRad="63500"><a:srgbClr val="000000"/></a:innerShdw></a:effectLst>`, func(t *testing.T, fx *css.OfficeEffects) {
+		{"an inner shadow", `<a:effectLst><a:innerShdw blurRad="63500" dist="50800" dir="13500000"><a:srgbClr val="000000"/></a:innerShdw></a:effectLst>`, func(t *testing.T, fx *css.OfficeEffects) {
+			if fx == nil || fx.InnerShadow == nil || !nearly(fx.InnerShadow.Blur, 5) || !nearly(fx.InnerShadow.Dist, 4) || !nearly(fx.InnerShadow.Dir, 225) {
+				t.Errorf("effects %+v, want the inner shadow blurred 5 pt, 4 pt toward 225 degrees", fx)
+			}
+		}, ""},
+		{"a soft edge warns", `<a:effectLst><a:softEdge rad="12700"/></a:effectLst>`, func(t *testing.T, fx *css.OfficeEffects) {
 			if fx != nil {
 				t.Errorf("effects %+v, want none", fx)
 			}
-		}, "innerShdw effect of text"},
+		}, "softEdge effect of text"},
 		{"an effect container warns", `<a:effectDag><a:cont><a:glow rad="25400"><a:srgbClr val="FF0000"/></a:glow></a:cont></a:effectDag>`, func(t *testing.T, fx *css.OfficeEffects) {
 			if fx != nil {
 				t.Errorf("effects %+v, want none", fx)

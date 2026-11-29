@@ -24,6 +24,9 @@ import (
 //     outer shadow, a glow and a reflection as bitmaps marked as
 //     artifacts under the text, which stays text.
 func glyphEffects(ctx context.Context, t *typeset.Text, fx *css.OfficeEffects, pixels *effect.Page) ([]typeset.Fragment, Notes, error) {
+	if fx.Reflection == nil && fx.Shadow == nil && fx.Glow == nil {
+		return nil, Notes{}, nil
+	}
 	glyphs := *t
 	glyphs.Color = typeset.Color{A: 1}
 	glyphs.Parent = nil
@@ -88,6 +91,24 @@ func glyphEffects(ctx context.Context, t *typeset.Text, fx *css.OfficeEffects, p
 //   - litho/pptx: text-fill-effects prints a 40 point run's shadow 3
 //     points toward 45 degrees 1.29 points down, the rule 1.35.
 const pptShadowSize = 80
+
+// pptInnerShadowSize is the font size, in points, at which PowerPoint
+// draws the inner shadow of a run of text at the distance and blur it
+// states: see [pptScale].
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: Text_withShadow_100chars prints in PowerPoint its
+//     two 32 point lines of Calibri bold with an inner shadow blurred
+//     5 pt, 4 pt toward 225 degrees, at 50% black, as bitmaps over the
+//     glyphs whose alpha sums to 270,110 and 175,895 at 100 pixels an
+//     inch; the rule gives 304,539 and 200,018 (rms 8.8 and 8.7 levels
+//     after the best shift), the shadow's 80 points 489,810 and 323,681
+//     (rms 16.7 and 13.0).
+//   - litho/pptx: text-fill-effects prints its 40 point run of the same
+//     inner shadow at 128,568; the rule gives 131,571 (rms 7.3), the
+//     shadow's 80 points 227,640 (rms 10.7).
+const pptInnerShadowSize = 195
 
 // pptGlowSize is the font size, in points, at which PowerPoint draws the
 // glow of a run of text at the radius it states: see [pptScale].
@@ -446,4 +467,64 @@ func glyphReflection(ctx context.Context, t *typeset.Text, rf *css.OfficeReflect
 // outlines, [Source.Paths]: PowerPoint's do.
 func FromGlyphs(fx *css.OfficeEffects) bool {
 	return fx != nil && fx.Rules == css.OfficePowerPoint
+}
+
+// Over returns the bitmaps of fx painted over a run's glyphs on
+// PowerPoint's rules: the inner shadow (ECMA-376 Part 1, 20.1.8.40
+// innerShdw), an artifact with a nil parent, the glyphs staying text
+// under it. It returns none for other rules, for a source without
+// glyphs, and the notes and errors of [Under].
+func Over(ctx context.Context, src *Source, fx *css.OfficeEffects, pixels *effect.Page) ([]typeset.Fragment, Notes, error) {
+	if !FromGlyphs(fx) || src.Glyphs == nil || fx.InnerShadow == nil {
+		return nil, Notes{}, nil
+	}
+	glyphs := *src.Glyphs
+	glyphs.Color = typeset.Color{A: 1}
+	glyphs.Parent = nil
+	ink, ok, err := inkBounds(ctx, &glyphs)
+	if err != nil || !ok {
+		return nil, Notes{}, err
+	}
+	scaled := *fx.InnerShadow
+	k := pptScale(glyphs.Size, pptInnerShadowSize)
+	scaled.Dist, scaled.Blur = float64(k*radius(scaled.Dist)), float64(k*radius(scaled.Blur))
+	f, notes, err := glyphInner(ctx, &glyphs, &scaled, ink, pixels)
+	if err != nil || f == nil {
+		return nil, notes, err
+	}
+	return []typeset.Fragment{f}, notes, nil
+}
+
+// glyphInner returns the inner shadow sh of the glyphs t, opaque black,
+// whose ink is ink, as PowerPoint draws a shape's ([InnerMask]): what
+// lies outside the glyphs moved against the shadow's offsets, blurred,
+// kept where the glyphs paint, in its colour.
+func glyphInner(ctx context.Context, t *typeset.Text, sh *css.OfficeShadow, ink typeset.Rect, pixels *effect.Page) (typeset.Fragment, Notes, error) {
+	c, ok := opaqueEnough(sh.Color)
+	if !ok {
+		return nil, Notes{}, nil
+	}
+	dx, dy := offset(sh.Dist, sh.Dir)
+	blurRad := radius(sh.Blur)
+	margin := float64(detmath.Hypot(dx, dy)) + blurRad
+	g, notes, ok := take(Grow(ink, margin), blurRad/3, 0, pixels)
+	if !ok {
+		return nil, notes, nil
+	}
+	cov, err := glyphCoverage(ctx, g, t, typeset.Identity)
+	if err != nil {
+		return nil, Notes{}, err
+	}
+	mask, err := InnerMask(ctx, g, cov, dx, dy, blurRad)
+	cov.Release()
+	if err != nil {
+		return nil, Notes{}, err
+	}
+	defer mask.Release()
+	img, err := Tinted(ctx, mask, c)
+	if err != nil {
+		return nil, Notes{}, err
+	}
+	f, err := g.Image(ctx, img)
+	return f, notes, err
 }

@@ -257,7 +257,8 @@ func alignment(e *ooxml.Element) (ax, ay float64) {
 // 20.1.8.26 effectLst), sc resolving the colours: the outer shadow, the
 // glow and the reflection, as [reader.effectList] reads a shape's, their
 // scales and skews about the point of the glyphs' ink their alignment
-// names, drawn by PowerPoint's rules. The other effects of a run, and an
+// names, and the inner shadow (20.1.8.40 innerShdw), drawn over the
+// glyphs, all by PowerPoint's rules. The other effects of a run, and an
 // effect container (20.1.8.25 effectDag), print nothing, with a warning.
 // It returns nil for a list of none.
 func (r *reader) textEffects(lst *ooxml.Element, sc scope) *css.OfficeEffects {
@@ -299,11 +300,16 @@ func (r *reader) textEffects(lst *ooxml.Element, sc scope) *css.OfficeEffects {
 				EndAlpha: effectPercent(e, "endA", 0), EndPos: effectPercent(e, "endPos", 1),
 				FadeDir: fadeDir(e),
 			}
+		case "innerShdw":
+			if c := color(e); c.A > 0 {
+				g := effectGeometry(e)
+				fx.InnerShadow = &css.OfficeShadow{Color: c, Blur: g.blur, Dist: g.dist, Dir: g.dir}
+			}
 		default:
 			r.warn(warn.ContentUnsupported, warn.Approximated, "the "+e.Local+" effect of text is not drawn")
 		}
 	}
-	if fx.Shadow == nil && fx.Glow == nil && fx.Reflection == nil {
+	if fx.Shadow == nil && fx.Glow == nil && fx.Reflection == nil && fx.InnerShadow == nil {
 		return nil
 	}
 	return fx

@@ -4,6 +4,7 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -416,6 +417,72 @@ func TestText_RunEffects(t *testing.T) {
 		}
 		if glow.X > r.x-2.5 || glow.X < r.x-4.9 || glow.Y > r.y-28-5 {
 			t.Errorf("glow over %+v, want it 5.8 pt around the glyphs from %.1f, %.1f", glow, r.x, r.y)
+		}
+	}
+}
+
+// TestText_RunInnerShadow checks that a run's inner shadow is one bitmap
+// with no structure parent painted over the run's glyphs, which stay text
+// with their parent, dark only where the glyphs paint, at most the
+// shadow's alpha; and that Impress's rules draw none.
+func TestText_RunInnerShadow(t *testing.T) {
+	st := arial(40)
+	st.Effects = &css.OfficeEffects{InnerShadow: &css.OfficeShadow{Color: css.Color{A: 0.5}, Blur: 5, Dist: 4, Dir: 225}}
+	for _, rules := range []EffectRules{EffectsPowerPoint, EffectsImpress} {
+		d := deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 200, para("Inner", st))}})
+		d.Effects = rules
+		out := convert(t, d, office.Options{})
+		var order []string
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch f := f.(type) {
+				case *typeset.Text:
+					if f.Parent == nil {
+						t.Error("the run's glyphs lost their structure parent")
+					}
+					order = append(order, "text")
+				case *typeset.Image:
+					if f.Parent != nil {
+						t.Errorf("inner shadow parent %+v, want none", f.Parent)
+					}
+					order = append(order, "image")
+				case *typeset.Group:
+					walk(f.Content)
+				}
+			}
+		}
+		walk(out.Pages[0].Content)
+		want := []string{"text", "image"}
+		if rules == EffectsImpress {
+			want = []string{"text"}
+		}
+		if !slices.Equal(order, want) {
+			t.Fatalf("%v rules paint %v, want %v", rules, order, want)
+		}
+		if rules == EffectsImpress {
+			continue
+		}
+		var ps []placed
+		flatten(out.Pages[0].Content, typeset.Identity, 1, &ps)
+		for _, p := range ps {
+			if p.img == nil {
+				continue
+			}
+			img := decoded(t, p.img.Source)
+			peak, clear := uint8(0), 0
+			for i := 3; i < len(img.Pix); i += 4 {
+				peak = max(peak, img.Pix[i])
+				if img.Pix[i] == 0 {
+					clear++
+				}
+			}
+			if peak == 0 || peak > 128 {
+				t.Errorf("inner shadow peak alpha %d, want up to the shadow's 127", peak)
+			}
+			if clear < len(img.Pix)/8 {
+				t.Errorf("inner shadow covers %d of %d pixels, want it clear outside the glyphs", len(img.Pix)/4-clear, len(img.Pix)/4)
+			}
 		}
 	}
 }
