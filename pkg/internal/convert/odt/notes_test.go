@@ -67,3 +67,16 @@ func TestConvert_HangingNoteNumberKeepsTheLinePitch(t *testing.T) {
 		t.Errorf("notes %.2f apart, paragraphs %.2f", got, want)
 	}
 }
+
+// TestConvert_HiddenBookmarkHidesItsText prints nothing of the text a
+// hidden bookmark of no condition spans, the bookmarks around it
+// printing theirs.
+func TestConvert_HiddenBookmarkHidesItsText(t *testing.T) {
+	lo := `xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" `
+	body := `<text:p>A<text:bookmark-start text:name="out"/>B<text:bookmark-start ` + lo + `text:name="in" loext:hidden="true" loext:condition=""/>C<text:span>D</text:span><text:bookmark-end text:name="in"/>E<text:bookmark-end text:name="out"/>F` +
+		`<text:bookmark-start ` + lo + `text:name="cond" loext:hidden="true" loext:condition="x EQ 1"/>G<text:bookmark-end text:name="cond"/></text:p>`
+	res := convertDoc(t, doc{body: body}.pack(t), office.Options{})
+	if got := pageText(res.Pages[0]); got != "ABEFG" {
+		t.Errorf("text %q, want %q", got, "ABEFG")
+	}
+}

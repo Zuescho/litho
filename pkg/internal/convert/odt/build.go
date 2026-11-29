@@ -37,6 +37,9 @@ const nodeCheckEvery = 4096
 
 // builder turns the body of a text document into a layout tree.
 type builder struct {
+	// hiddenMarks holds the names of the hidden bookmarks open at the
+	// text being built ([builder.hiddenMark]): their text prints nothing.
+	hiddenMarks map[string]bool
 	// comments holds the comments of the body, nil when the conversion
 	// leaves them out (office.Options.Comments).
 	comments *comments
@@ -583,7 +586,13 @@ func (b *builder) block(c *odf.Element, ctx *blockCtx) []*layout.Node {
 			b.changeMark(c)
 			return nil
 		case "change", "bookmark", "bookmark-start", "bookmark-end":
-			// Change marks and bookmarks between paragraphs carry no text.
+			// Change marks and bookmarks between paragraphs carry no
+			// text; a hidden bookmark may open or close there.
+			if c.Name.Local == "bookmark-end" {
+				delete(b.hiddenMarks, c.A(odf.NSText, "name"))
+			} else {
+				b.hiddenMark(c)
+			}
 			return nil
 		}
 	case odf.NSTable:
@@ -1166,7 +1175,7 @@ func (b *builder) inline(el *odf.Element, t textState, out *[]*layout.Node, ws *
 	depth++
 	for _, c := range el.Children {
 		if c.IsText() {
-			if t.hidden {
+			if t.hidden || len(b.hiddenMarks) > 0 {
 				continue
 			}
 			if s := ws.collapse(c.Text); s != "" {
@@ -1176,6 +1185,27 @@ func (b *builder) inline(el *odf.Element, t textState, out *[]*layout.Node, ws *
 		}
 		b.inlineElement(c, t, out, ws, depth)
 	}
+}
+
+// hiddenMark opens the bookmark c when LibreOffice hides it, its
+// loext:hidden true and its loext:condition empty: the text up to its
+// bookmark-end prints nothing. A condition is not evaluated: the text it
+// would hide prints.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfexport/tdf101856_overlapped.odt: LibreOffice
+//     prints "Inner bookmark()" for a hidden bookmark around " hidden
+//     text by inner bookmark ", inside a bookmark that is not hidden.
+func (b *builder) hiddenMark(c *odf.Element) {
+	name := c.A(odf.NSText, "name")
+	if !c.Is(odf.NSText, "bookmark-start") || name == "" || c.A(odf.NSLOExt, "hidden") != "true" || c.A(odf.NSLOExt, "condition") != "" {
+		return
+	}
+	if b.hiddenMarks == nil {
+		b.hiddenMarks = map[string]bool{}
+	}
+	b.hiddenMarks[name] = true
 }
 
 // inlineElement appends one inline element.
@@ -1192,12 +1222,12 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 			if v, err := intconv.Atoi(c.A(odf.NSText, "c")); err == nil && v > 1 {
 				count = min(v, maxSpaces)
 			}
-			if !t.hidden {
+			if !t.hidden && len(b.hiddenMarks) == 0 {
 				*out = append(*out, b.run(strings.Repeat(" ", count), t))
 			}
 			ws.space = false
 		case "tab":
-			if !t.hidden {
+			if !t.hidden && len(b.hiddenMarks) == 0 {
 				*out = append(*out, b.run("\t", t))
 			}
 			ws.space = false
@@ -1214,7 +1244,10 @@ func (b *builder) inlineElement(c *odf.Element, t textState, out *[]*layout.Node
 			if name := c.A(odf.NSText, "name"); name != "" {
 				*out = append(*out, b.anchor(name))
 			}
-		case "bookmark-end", "reference-mark-end", "soft-page-break", "toc-mark", "toc-mark-start",
+			b.hiddenMark(c)
+		case "bookmark-end":
+			delete(b.hiddenMarks, c.A(odf.NSText, "name"))
+		case "reference-mark-end", "soft-page-break", "toc-mark", "toc-mark-start",
 			"toc-mark-end", "alphabetical-index-mark", "alphabetical-index-mark-start",
 			"alphabetical-index-mark-end", "user-index-mark", "user-index-mark-start",
 			"user-index-mark-end", "change":
