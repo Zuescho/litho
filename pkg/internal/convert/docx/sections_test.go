@@ -164,6 +164,26 @@ func glyphText(tx *typeset.Text) string {
 	return b.String()
 }
 
+// TestHeaders_OddIsDefault prints a header reference of type odd, which
+// ST_HdrFtr does not name, as the default header, and a default one over
+// it when the section names both.
+func TestHeaders_OddIsDefault(t *testing.T) {
+	t.Parallel()
+	hdr := func(text string) string {
+		return `<w:hdr ` + nsDecl + `><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:hdr>`
+	}
+	extra := map[string]string{"word/header1.xml": hdr("Odd"), "word/header2.xml": hdr("Plain")}
+	for _, tt := range []struct{ refs, want string }{
+		{`<w:headerReference w:type="odd" r:id="rIdheader1"/>`, "Odd"},
+		{`<w:headerReference w:type="odd" r:id="rIdheader1"/><w:headerReference w:type="default" r:id="rIdheader2"/>`, "Plain"},
+	} {
+		doc := convertBytes(t, docx(t, `<w:p><w:r><w:t>body</w:t></w:r></w:p><w:sectPr>`+tt.refs+`</w:sectPr>`, extra), office.Options{})
+		if got := pageText(doc.Pages[0]); !strings.Contains(got, tt.want) {
+			t.Errorf("page %q, want the header %q", got, tt.want)
+		}
+	}
+}
+
 func TestHeaders_GrowTheMargin(t *testing.T) {
 	t.Parallel()
 	var lines strings.Builder

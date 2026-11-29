@@ -265,12 +265,41 @@ func (d *document) parseSection(e *ooxml.Element, prev *section) *section {
 			continue
 		}
 		typ := attrOr(c, "type")
-		if typ == "" {
+		switch typ {
+		case "":
+			typ = "default"
+		case "odd":
+			// ST_HdrFtr names no odd type (17.18.36): Word prints a
+			// reference of type odd, which old Apache POI versions wrote,
+			// as the default one, unless the section names a default one.
+			if namesDefault(e, c.Local) {
+				continue
+			}
 			typ = "default"
 		}
 		refs[typ] = rel.Target
 	}
 	return s
+}
+
+// namesDefault reports whether the section properties e hold a header or
+// footer reference, by its element name local, of type default or of no
+// type.
+//
+// # Corpus evidence
+//
+//   - poi/docx document/60293.docx: Word prints the header a reference of
+//     type odd names on page 3 of a section of even and odd headers and a
+//     title page, which names no default header.
+func namesDefault(e *ooxml.Element, local string) bool {
+	for _, c := range e.Kids() {
+		if c.Is(w, local) {
+			if t := attrOr(c, "type"); t == "" || t == "default" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // placeGutter moves the section's gutter into the margin it widens: the
