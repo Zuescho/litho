@@ -1645,7 +1645,7 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 				}
 				groupMoves = y+sumH(u.lo, end+1)+footNeed(u) > pb+eps
 			}
-			if !fits && single && !forced && canBreak && !groupMoves && !td.avoidsSplit(u.lo) && split(u, false) {
+			if !fits && single && !forced && canBreak && !groupMoves && !td.avoidsSplit(u.lo) && !td.leastMoves(u.lo, y, pb) && split(u, false) {
 				continue
 			}
 			brk := forced || canBreak && !fits || groupMoves
@@ -1722,6 +1722,27 @@ func (td *tableData) clonesHead() bool {
 // one taller than a page breaks inside anyway, its rows too.
 func (td *tableData) avoidsSplit(r int) bool {
 	return avoidsInside(td.rows[r].box)
+}
+
+// leastMoves reports a row r of td laid out by Word's rules
+// (css.Style.WordRules) whose least height, its stated height, does not
+// fit the room from its top y to the page's end pb: Word moves such a row
+// to the next page whole rather than split it, where it splits a row of
+// a smaller least height, or of none, that holds more lines than fit
+// (ECMA-376 Part 1, 17.4.81 trHeight, hRule atLeast).
+//
+// # Corpus evidence
+//
+//   - probe, docx: a row of four 11-point lines and a least height of 45
+//     points moves whole where 42.5 points (three lines) or 15.6 (one
+//     line) are left; one of a least height of 15 points, or of none,
+//     splits after the two lines that fit.
+func (td *tableData) leastMoves(r int, y, pb float64) bool {
+	st := td.rows[r].box.st
+	if td.table.st.WordRules == 0 || st.Height.Kind != css.Points || st.ExactHeight {
+		return false
+	}
+	return y+st.Height.Value > pb+eps
 }
 
 // edgeHalf returns half the widest collapsed border below row above of td

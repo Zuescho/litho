@@ -431,3 +431,28 @@ func TestTables_RowAfterOthersCutsABlankHeight(t *testing.T) {
 		____
 		____`, nil)
 }
+
+func TestTableSplit_WordLeastHeight(t *testing.T) {
+	// Under Word's rules a row whose least height does not fit the 20
+	// pixels left moves whole; one of a smaller least height, or of
+	// none, or under CSS's rules splits after the two lines that fit.
+	for _, tc := range []struct {
+		least float64
+		word  bool
+		moves bool
+	}{{40, true, true}, {15, true, false}, {0, true, false}, {40, false, false}} {
+		row := tr(nil, td(mods(width(10)), "a b c d"))
+		if tc.least > 0 {
+			row.Style.Height = css.Pts(px(tc.least))
+		}
+		tbl := table(nil, row)
+		if tc.word {
+			tbl.Style.WordRules = 15
+		}
+		root := doc(el(sty(height(30))), deep(tbl, font(10)))
+		tm := tableOf(t, root, page(20, 50))
+		if got := pxOf(tm.rows[0].box.y); (got == 50) != tc.moves || tm.cells[0].cell.split == tc.moves {
+			t.Errorf("least %v, word %v: row at %v, split %v, want moved %v", tc.least, tc.word, got, tm.cells[0].cell.split, tc.moves)
+		}
+	}
+}
