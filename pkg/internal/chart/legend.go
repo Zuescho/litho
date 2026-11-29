@@ -20,7 +20,8 @@ type legendEntry struct {
 	// does.
 	lineKey, markerKey bool
 	// circleKey draws the key as a filled circle, as the legend of a kind
-	// the renderer does not draw has (chart2's UnsupportedChart).
+	// the renderer does not draw has (chart2's UnsupportedChart), and an
+	// Office bubble series'.
 	circleKey bool
 	marker    Marker
 }
@@ -140,9 +141,12 @@ func (rd *renderer) legendEntries(st TextStyle, maxW float64) []legendEntry {
 //     chart-3d's, PowerPoint: each series keys as a square of the legend's
 //     key size, 4.94 and 6.48 pt, filled with the line's colour and
 //     outlined with the line, 2.25 pt wide.
+//   - libreoffice/xlsx: chart2/bubble_chart_simple.xlsx, Excel, and
+//     litho/pptx chart-scatter-bubble, PowerPoint: each bubble series
+//     keys as a disc of its fill, 4.94 and 7.2 pt across.
 func (rd *renderer) entry(g *Group, s *Series, j int, name string, st TextStyle, maxW float64) legendEntry {
 	e := legendEntry{label: rd.measure(name, st, maxW), fill: rd.fillOf(g, s, j), border: rd.borderOf(g, s, j)}
-	if g.Kind == Unsupported {
+	if g.Kind == Unsupported || g.Kind == Bubble && rd.office() {
 		e.circleKey, e.border = true, nil
 		return e
 	}

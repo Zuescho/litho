@@ -408,3 +408,21 @@ func TestRender_OfficeBubbleAxesFromZero(t *testing.T) {
 		t.Errorf("labels %q, want both axes from 0 to 12 by 2", got)
 	}
 }
+
+// TestLegend_OfficeBubbleKeysAsDisc keys an Office bubble series as a disc
+// of its fill, where LibreOffice's keys as a box.
+func TestLegend_OfficeBubbleKeysAsDisc(t *testing.T) {
+	for _, rules := range []Rules{OfficeRules, LibreOfficeRules} {
+		c := bubbleChart(rules, 1)
+		c.Groups[0].Series[0].Name = "A"
+		c.Legend = &Legend{Position: LegendBottom}
+		rd := &renderer{ctx: context.Background(), c: c}
+		es := rd.legendEntries(TextStyle{Size: 10}, 0)
+		if len(es) != 1 {
+			t.Fatalf("%d entries, want 1", len(es))
+		}
+		if disc := es[0].circleKey && es[0].fill != nil && es[0].fill.Color == red; disc != (rules == OfficeRules) {
+			t.Errorf("rules %v: entry %+v, want a disc key %v", rules, es[0], rules == OfficeRules)
+		}
+	}
+}
