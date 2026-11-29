@@ -279,6 +279,9 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		return n
 	}
 	ss := vmlShapeStyle(k, d.vmlTypeOf(k))
+	if ls := attrOr((vmlInherit{k, d.vmlTypeOf(k)}).child("stroke"), "linestyle"); ls != "" && ls != "single" && ss.Line != nil {
+		d.warn(warn.ContentUnsupported, warn.Approximated, "a VML line of several strokes is drawn as one")
+	}
 	if tb := k.Child(ooxml.NSV, "textbox"); tb != nil {
 		if content := tb.Child(ooxml.NSW, "txbxContent"); content != nil {
 			n := d.textBox(s, content, w, h, ss, vmlInsets(attrOr(tb, "inset")), attrOr(k, "alt"), depth)
@@ -565,9 +568,106 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 		}
 		if stroke == nil || vmlOn(stroke, "on") {
 			ss.Line = &c
+			vmlStroke(&ss, stroke)
 		}
 	}
 	return ss
+}
+
+// vmlDashes maps the named dash styles of a v:stroke (ECMA-376 Part 4,
+// 19.1.2.21 dashstyle, ST_StrokeDashStyle) onto the DrawingML preset
+// dashes Word draws them as (Part 1, 20.1.10.48 ST_PresetLineDashVal).
+var vmlDashes = map[string]string{ // a read-only spec table, ECMA-376 Part 4, 19.1.2.21.
+	"shortdash": "sysDash", "shortdot": "sysDot", "shortdashdot": "sysDashDot", "shortdashdotdot": "sysDashDotDot",
+	"dot": "dot", "dash": "dash", "longdash": "lgDash", "dashdot": "dashDot", "longdashdot": "lgDashDot", "longdashdotdot": "lgDashDotDot",
+}
+
+// maxVMLDashes caps the lengths of a custom VML dash. Anti-DoS guard, not
+// spec-mandated: a dash pattern holds a few lengths.
+const maxVMLDashes = 32
+
+// vmlStroke sets on ss the dashes, arrowheads, caps and joins a v:stroke
+// states (ECMA-376 Part 4, 19.1.2.21 dashstyle, startarrow, endarrow and
+// their widths and lengths, endcap, joinstyle), drawn as the DrawingML
+// line properties they stand for: a custom dash style lists its dash and
+// space lengths in line widths. A compound line style is drawn single,
+// warned of by the caller.
+func vmlStroke(ss *ooxml.ShapeStyle, stroke *ooxml.Element) {
+	if stroke == nil {
+		return
+	}
+	if v := strings.ToLower(attrOr(stroke, "dashstyle")); v != "" && v != "solid" {
+		if p, ok := vmlDashes[v]; ok {
+			ss.Dash = p
+		} else if lens := strings.Fields(v); len(lens) <= maxVMLDashes {
+			var out []float64
+			for _, l := range lens {
+				f, ok := ooxml.Measure(l, 1)
+				if !ok || f < 0 {
+					out = nil
+					break
+				}
+				out = append(out, f)
+			}
+			if len(out) > 0 && len(out)%2 == 1 {
+				out = append(out, out...)
+			}
+			ss.CustDash = out
+		}
+	}
+	ss.Head = vmlArrow(attrOr(stroke, "startarrow"), attrOr(stroke, "startarrowwidth"), attrOr(stroke, "startarrowlength"))
+	ss.Tail = vmlArrow(attrOr(stroke, "endarrow"), attrOr(stroke, "endarrowwidth"), attrOr(stroke, "endarrowlength"))
+	switch attrOr(stroke, "endcap") {
+	case "round":
+		ss.Cap = typeset.RoundCap
+	case "square":
+		ss.Cap = typeset.SquareCap
+	case "flat":
+		ss.Cap = typeset.ButtCap
+	}
+	switch attrOr(stroke, "joinstyle") {
+	case "round":
+		ss.Join = typeset.RoundJoin
+	case "bevel":
+		ss.Join = typeset.BevelJoin
+	case "miter":
+		ss.Join = typeset.MiterJoin
+	}
+}
+
+// vmlArrow returns the arrowhead of a v:stroke's startarrow or endarrow
+// (ECMA-376 Part 4, 19.1.2.21, ST_StrokeArrowType: block, classic, oval,
+// diamond, open) and its width and length (ST_StrokeArrowWidth narrow,
+// medium, wide; ST_StrokeArrowLength short, medium, long), as the
+// DrawingML line end it stands for (Part 1, 20.1.10.33 triangle, stealth,
+// oval, diamond, arrow).
+func vmlArrow(kind, width, length string) shape.Arrowhead {
+	var a shape.Arrowhead
+	switch kind {
+	case "block":
+		a.Kind = shape.ArrowTriangle
+	case "classic":
+		a.Kind = shape.ArrowStealth
+	case "oval":
+		a.Kind = shape.ArrowOval
+	case "diamond":
+		a.Kind = shape.ArrowDiamond
+	case "open":
+		a.Kind = shape.ArrowOpen
+	default:
+		return a
+	}
+	size := func(v, small, large string) shape.ArrowSize {
+		switch v {
+		case small:
+			return shape.ArrowSmall
+		case large:
+			return shape.ArrowLarge
+		}
+		return shape.ArrowMedium
+	}
+	a.Width, a.Length = size(width, "narrow", "wide"), size(length, "short", "long")
+	return a
 }
 
 // vmlInherit reads a VML shape's attributes and children, its shape

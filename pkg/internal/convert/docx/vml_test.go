@@ -1,12 +1,14 @@
 package docx
 
 import (
+	"fmt"
 	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -289,5 +291,41 @@ func TestVML_TextBoxShapes(t *testing.T) {
 	}
 	if st := figs[1].Style; !near(st.Height, 300) || st.WritingMode != css.SidewaysLR {
 		t.Errorf("vertical fitted box height %v, writing mode %v, want 300 points, sideways", st.Height, st.WritingMode)
+	}
+}
+
+// TestVMLStroke reads a v:stroke's dash style, named or custom, its
+// arrowheads and their sizes, its cap and join (ECMA-376 Part 4,
+// 19.1.2.21) as the DrawingML line properties they stand for.
+func TestVMLStroke(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, xml  string
+		dash       string
+		cust       []float64
+		head, tail shape.Arrowhead
+		cap        typeset.LineCap
+		join       typeset.LineJoin
+	}{
+		{name: "plain", xml: `<v:stroke/>`},
+		{name: "solid", xml: `<v:stroke dashstyle="solid"/>`},
+		{name: "named", xml: `<v:stroke dashstyle="longDashDot"/>`, dash: "lgDashDot"},
+		{name: "short", xml: `<v:stroke dashstyle="shortdot"/>`, dash: "sysDot"},
+		{name: "custom", xml: `<v:stroke dashstyle="3 1"/>`, cust: []float64{3, 1}},
+		{name: "odd custom", xml: `<v:stroke dashstyle="2"/>`, cust: []float64{2, 2}},
+		{name: "arrows", xml: `<v:stroke startarrow="oval" endarrow="block" endarrowwidth="narrow" endarrowlength="long"/>`,
+			head: shape.Arrowhead{Kind: shape.ArrowOval}, tail: shape.Arrowhead{Kind: shape.ArrowTriangle, Width: shape.ArrowSmall, Length: shape.ArrowLarge}},
+		{name: "classic open", xml: `<v:stroke startarrow="classic" startarrowwidth="wide" endarrow="open"/>`,
+			head: shape.Arrowhead{Kind: shape.ArrowStealth, Width: shape.ArrowLarge}, tail: shape.Arrowhead{Kind: shape.ArrowOpen}},
+		{name: "cap join", xml: `<v:stroke endcap="round" joinstyle="bevel"/>`, cap: typeset.RoundCap, join: typeset.BevelJoin},
+	} {
+		root, err := ooxml.Parse(t.Context(), []byte(`<w:pict `+nsDecl+`><v:line>`+tc.xml+`</v:line></w:pict>`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ss := vmlShapeStyle(root.Kids()[0], nil)
+		if ss.Dash != tc.dash || fmt.Sprint(ss.CustDash) != fmt.Sprint(tc.cust) || ss.Head != tc.head || ss.Tail != tc.tail || ss.Cap != tc.cap || ss.Join != tc.join {
+			t.Errorf("%s: dash %q %v head %+v tail %+v cap %v join %v", tc.name, ss.Dash, ss.CustDash, ss.Head, ss.Tail, ss.Cap, ss.Join)
+		}
 	}
 }
