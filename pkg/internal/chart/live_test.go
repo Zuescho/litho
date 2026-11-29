@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"strings"
 	"testing"
 )
 
@@ -56,6 +57,33 @@ func TestLive_ReadsTextAsZeroInANumericRange(t *testing.T) {
 	c.Rules = LibreOfficeRules
 	if v := live(c).Groups[0].Series[0].Values.Values[0]; v.Kind != Text {
 		t.Errorf("under LibreOffice's rules text over a cached number = %+v, want it kept", v)
+	}
+}
+
+// TestLive_NamesSeriesFromCells names a series from the cells its name's
+// range gives, and keeps its name when the cells give none.
+func TestLive_NamesSeriesFromCells(t *testing.T) {
+	cells := func(ref string) []Value {
+		if ref == "S!$A$1" {
+			return []Value{Str("uno")}
+		}
+		return nil
+	}
+	named := &Series{Name: "Series1", Unnamed: true, NameRef: "S!$A$1"}
+	kept := &Series{Name: "B", NameRef: "S!$B$1"}
+	c := &Chart{Cells: cells, Groups: []*Group{{Kind: Line, Series: []*Series{named, kept}}}}
+	got := live(c).Groups[0].Series
+	if got[0].Name != "uno" || got[0].Unnamed || got[1].Name != "B" {
+		t.Errorf("names %q (unnamed %v) and %q, want uno and B", got[0].Name, got[0].Unnamed, got[1].Name)
+	}
+	// A range of many long cells gives a name cut at maxLabelRunes.
+	long := make([]Value, MaxPoints)
+	for i := range long {
+		long[i] = Str(strings.Repeat("w", 1000))
+	}
+	c.Cells = func(string) []Value { return long }
+	if n := len([]rune(live(c).Groups[0].Series[0].Name)); n != maxLabelRunes {
+		t.Errorf("name of %d runes, want %d", n, maxLabelRunes)
 	}
 }
 

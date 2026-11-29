@@ -391,6 +391,10 @@ type Series struct {
 	Index int
 	// Name is the series' name, as the legend shows it.
 	Name string
+	// NameRef is the range the series' name comes from, as written, ""
+	// for a name the file states itself; [Chart.Cells] reads it ahead of
+	// Name.
+	NameRef string
 	// Unnamed marks a Name the reader gives a series its file does not
 	// name, as the application names it ("Series1", "Column B"); only
 	// [AltText] reads it.

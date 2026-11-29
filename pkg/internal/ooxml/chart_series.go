@@ -341,6 +341,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 	}
 	s.Index = max(0, min(order, chart.MaxSeries*8))
 	s.Name = richText(e.Child(NSChart, "tx"))
+	s.NameRef = textOf(e.Child(NSChart, "tx").Child(NSChart, "strRef").Child(NSChart, "f"))
 	switch g.Kind {
 	case chart.Scatter, chart.Bubble:
 		s.Categories = p.data(e.Child(NSChart, "xVal"), "x values")

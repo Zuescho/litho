@@ -1,5 +1,10 @@
 package chart
 
+import (
+	"strings"
+	"unicode/utf8"
+)
+
 // live returns c with the data of its series read from the cells their
 // ranges name, through [Chart.Cells], in place of the file's caches: the
 // values, categories, bubble sizes and the custom errors of their error
@@ -34,6 +39,9 @@ func live(c *Chart) *Chart {
 		gg.Series = make([]*Series, 0, len(g.Series))
 		for _, s := range g.Series {
 			ss := *s
+			if name, ok := c.nameFromCells(s.NameRef); ok {
+				ss.Name, ss.Unnamed = name, false
+			}
 			ss.Categories = c.fromCells(s.Categories)
 			ss.Values = c.fromCells(s.Values)
 			if c.OmitHidden && s.Values.Ref != "" && ss.Values.Cached && len(ss.Values.Values) == 0 {
@@ -52,6 +60,46 @@ func live(c *Chart) *Chart {
 		cc.Groups[i] = &gg
 	}
 	return &cc
+}
+
+// nameFromCells returns the text of the cells ref names, parted by
+// spaces, and whether the cells give one: a series name drawn from its
+// book's cells, as Excel draws it when the file caches none. The name
+// stops at maxLabelRunes, the most a chart lays out of one text.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/64450.xlsx names its eight series by
+//     c:strRef ranges A1 to H1 with no cache; Excel's legend lists the
+//     cells' "uno" to "ocho".
+func (c *Chart) nameFromCells(ref string) (string, bool) {
+	if ref == "" {
+		return "", false
+	}
+	vals := c.Cells(ref)
+	if len(vals) == 0 {
+		return "", false
+	}
+	d := Data{Values: vals[:min(len(vals), MaxPoints)]}
+	var b strings.Builder
+	n := 0
+	for i := 0; i < d.Len() && n < maxLabelRunes; i++ {
+		t := d.label(i, c.Locale)
+		if t == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteByte(' ')
+			n++
+		}
+		b.WriteString(t)
+		n += utf8.RuneCountInString(t)
+	}
+	name := b.String()
+	if n > maxLabelRunes {
+		name = string([]rune(name)[:maxLabelRunes])
+	}
+	return name, true
 }
 
 // textAsZero returns vals with each text that is not a number read as 0
