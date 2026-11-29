@@ -205,3 +205,56 @@ func TestScene_BevelOverlayKeepsTheRigsRatio(t *testing.T) {
 		t.Errorf("%d dark and %d light overlays, want both", darks, lights)
 	}
 }
+
+// TestScene_BevelRaisesTheLine checks that a bevel starts at its line's
+// outer edge and lights the line's width in the line's colour, the rest
+// in the front's; that a front of no colour shows the line's bands
+// alone; and that a turned camera hands back the face's outline the
+// front is clipped to, which a front seen square on does not need.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: a 5B9BD5 rectangle with a 6-point circle bevel and a
+//     4.5-point 1F3864 line prints the line's colour shaded by the slope
+//     from its outer edge, the face's colour only past it; an unfilled
+//     rectangle's line under the default bevel prints lit.
+func TestScene_BevelRaisesTheLine(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 100, Y: 100, Width: 200, Height: 100}
+	fill := typeset.Color{R: 0x5B / 255.0, G: 0x9B / 255.0, B: 0xD5 / 255.0, A: 1}
+	line := Rim{Width: 4.5, Color: typeset.Color{R: 0x1F / 255.0, G: 0x38 / 255.0, B: 0x64 / 255.0, A: 1}}
+	s := Scene{Camera: "orthographicFront", Top: &Bevel{Width: 6, Height: 6}}
+	bands, face := s.BevelRim(Paths(nil, box), box, 0, false, false, fill, line)
+	if face != nil {
+		t.Error("a front seen square on hands back a face outline")
+	}
+	dark := func(c typeset.Color) bool { return c.B < 0.6 }
+	// The bands reach half the line's width past the outline, no further.
+	if _, ok := bandAt(bands, typeset.Point{X: 101, Y: 97}); ok {
+		t.Error("a band reaches past the line's outer edge at a corner")
+	}
+	if _, ok := bandAt(bands, typeset.Point{X: 101, Y: 98}); !ok {
+		t.Error("no band at the line's outer edge by a corner")
+	}
+	// Outside the outline, within the line's outer half: a band in the line's colour.
+	if c, ok := bandAt(bands, typeset.Point{X: 200, Y: 98.5}); !ok || !dark(c) {
+		t.Errorf("at the line's outer half: %+v %v, want a band lit in the line's colour", c, ok)
+	}
+	if c, ok := bandAt(bands, typeset.Point{X: 200, Y: 102.6}); !ok || dark(c) {
+		t.Errorf("past the line: %+v %v, want a band lit in the front's colour", c, ok)
+	}
+	none, _ := s.BevelRim(Paths(nil, box), box, 0, false, false, typeset.Color{}, line)
+	if _, ok := bandAt(none, typeset.Point{X: 200, Y: 99}); !ok {
+		t.Error("an unfilled front draws no band on its line")
+	}
+	if _, ok := bandAt(none, typeset.Point{X: 200, Y: 103}); ok {
+		t.Error("an unfilled front draws a band past its line")
+	}
+	turned := Scene{Camera: "isometricRightUp", Top: &Bevel{Width: 12, Height: 12}, Depth: 40}
+	if _, face := turned.BevelRim(Paths(nil, box), box, 0, false, false, fill, Rim{}); len(face) == 0 {
+		t.Error("a turned camera hands back no face outline")
+	}
+	if !s.Covers(line) || s.Covers(Rim{Width: 8}) {
+		t.Error("a 6-point bevel covers a 4.5-point line and not an 8-point one")
+	}
+}

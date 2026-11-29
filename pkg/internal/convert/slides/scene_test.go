@@ -159,7 +159,8 @@ func edgeHeight(ops []typeset.PathOp, left bool) float64 {
 }
 
 // TestShape_BevelPaintsBetweenFillAndLine checks that a top bevel's lit
-// bands paint over a shape's fill and under its line.
+// bands paint over a shape's fill and under its dashed line, and that a
+// solid line the bevel covers is drawn by the bands alone.
 func TestShape_BevelPaintsBetweenFillAndLine(t *testing.T) {
 	t.Parallel()
 	s := box(100, 100, 200, 100)
@@ -168,6 +169,15 @@ func TestShape_BevelPaintsBetweenFillAndLine(t *testing.T) {
 	s.Line = Line{Width: 2, Color: css.Color{R: 1, A: 1}}
 	s.Scene = &shape.Scene{Camera: "orthographicFront", Top: &shape.Bevel{Width: 10, Height: 10}}
 	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var solid []placedPath
+	paths(pg.Content, typeset.Identity, &solid)
+	for _, p := range solid {
+		if p.p.Stroke != nil {
+			t.Fatal("a solid line the bevel covers is stroked over the bands")
+		}
+	}
+	s.Line.Dash = []float64{4, 2}
+	pg = convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
 	var ps []placedPath
 	paths(pg.Content, typeset.Identity, &ps)
 	fill, line, bands := -1, -1, 0

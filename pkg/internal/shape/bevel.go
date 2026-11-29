@@ -158,18 +158,66 @@ func (b *Bevel) Depth() float64 {
 // a top bevel, under a wireframe material, or for a scene whose camera
 // 20.1.10.47 does not list.
 func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool, c typeset.Color) []typeset.Fragment {
+	bands, _ := s.BevelRim(paths, box, rot, flipH, flipV, c, Rim{})
+	return bands
+}
+
+// Rim is the solid line of a bevelled shape: its width in points and its
+// colour, which the bevel lights as it lights the front. The zero Rim is
+// no line.
+type Rim struct {
+	Width float64
+	Color typeset.Color
+}
+
+// Covers reports whether a bevel of s's top covers the whole width of r,
+// so that the line is drawn by the bands alone and its own stroke is left
+// out.
+func (s *Scene) Covers(r Rim) bool {
+	return s != nil && s.Top != nil && r.Width > 0 && s.Top.Width >= r.Width
+}
+
+// BevelRim returns the bands of [Scene.Bevel] for a shape whose line r
+// the bevel also raises: the profile starts at the line's outer edge, half
+// its width outside the outline, and the bands within the line's width
+// are lit in its colour; a front of no colour (c's alpha 0) shows the
+// line's bands alone. It also returns, under a camera that does not see
+// the front square on, the outline of the face the bands rise to, in page
+// coordinates: the front's fill and line are clipped to it, since the
+// outline itself lies in the face's plane past the bands that slope down
+// from it. nil for a front seen square on.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 5B9BD5 rectangles with a circle bevel of 6 by 6 points
+//     and lines of 0.75, 2 and 4.5 points in 1F3864 print the line's
+//     colour shaded by the slope from its outer edge inward (213B68 to
+//     5E79A8 across the 4.5-point line) and the face 4.8 to 6 points in
+//     from the line's outer edge; an unfilled rectangle's 4.5-point line
+//     under the default bevel prints lit, lighter on its top and left.
+//   - probe, pptx: rectangles with a 12-point circle bevel and a 40-point
+//     extrusion under isometricRightUp, perspectiveRelaxed and
+//     obliqueTopLeft print no part of the front past the bands' outer
+//     edge.
+func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool, c typeset.Color, r Rim) ([]typeset.Fragment, []typeset.PathOp) {
 	b := s.Top
 	if !s.Drawn() || s.Wireframe() || b == nil || !numeric.PositiveFinite(b.Width) || !numeric.Finite(b.Height) || b.Height < 0 {
-		return nil
+		return nil, nil
+	}
+	if !(r.Width > 0) || !numeric.Finite(r.Width) || !(r.Color.A > 0) {
+		r = Rim{}
+	}
+	if !(c.A > 0) && r.Width == 0 {
+		return nil, nil
 	}
 	w := min(b.Width, float64(min(box.Width, box.Height)/2))
 	if !numeric.Positive(w) {
-		return nil
+		return nil, nil
 	}
 	p := s.projector(box, rot, flipH, flipV)
 	eye, persp := p.eyeInShape()
 	if persp && !p.clear(box, s.Z, s.Z-b.Depth()) {
-		return nil
+		return nil, nil
 	}
 	loops := outlineLoops(paths, &p)
 	edges := 0
@@ -177,7 +225,7 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		edges += len(lp.pts)
 	}
 	if edges == 0 {
-		return nil
+		return nil, nil
 	}
 	steps := min(maxBevelSteps, max(minBevelSteps, int(math.Ceil(w/bevelStep)))) // fits int: at most maxBevelSteps
 	steps = max(1, min(steps, MaxBevelQuads/edges))
@@ -198,15 +246,21 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		ops   []typeset.PathOp
 		color typeset.Color
 	}
+	// reach is the inset the bands paint to: the face, or the line's inner
+	// edge on a front of no colour.
+	reach := steps
+	if !(c.A > 0) {
+		reach = max(1, int(math.Ceil(min(float64(steps), float64(r.Width*float64(steps))/w)))) // fits int: at most steps
+	}
 	var quads []quad
-	var clip []typeset.PathOp
+	var clip, faceOps []typeset.PathOp
 	for li := range loops {
 		lp := &loops[li]
 		normals := edgeNormals(lp, outward(loops, li))
 		n := len(lp.pts)
 		insets := make([][]typeset.Point, steps+1)
 		for i := range insets {
-			insets[i] = inset(lp.pts, normals, float64(w*float64(i))/float64(steps))
+			insets[i] = inset(lp.pts, normals, float64(w*float64(i))/float64(steps)-float64(r.Width/2))
 		}
 		at := func(i, j int) typeset.Point {
 			q := insets[i][j%n]
@@ -221,7 +275,19 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 			clip = append(clip, typeset.PathOp{Kind: kind, P: [3]typeset.Point{at(0, j)}})
 		}
 		clip = append(clip, typeset.PathOp{Kind: typeset.ClosePath})
-		for i := range steps {
+		for j := range n {
+			kind := typeset.LineTo
+			if j == 0 {
+				kind = typeset.MoveTo
+			}
+			faceOps = append(faceOps, typeset.PathOp{Kind: kind, P: [3]typeset.Point{at(steps, j)}})
+		}
+		faceOps = append(faceOps, typeset.PathOp{Kind: typeset.ClosePath})
+		for i := range reach {
+			col := c
+			if float64(w*(float64(i)+0.5))/float64(steps) < r.Width {
+				col = r.Color
+			}
 			slope := float64(k * bevelSlope(b.Preset, (float64(i)+0.5)/float64(steps)))
 			sn := slope / math.Sqrt(float64(1+float64(slope*slope)))
 			cs := 1 / math.Sqrt(float64(1+float64(slope*slope)))
@@ -245,11 +311,11 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 					ops: []typeset.PathOp{
 						{Kind: typeset.MoveTo, P: [3]typeset.Point{at(i, j)}},
 						{Kind: typeset.LineTo, P: [3]typeset.Point{at(i, j+1)}},
-						{Kind: typeset.LineTo, P: [3]typeset.Point{at(steps, j+1)}},
-						{Kind: typeset.LineTo, P: [3]typeset.Point{at(steps, j)}},
+						{Kind: typeset.LineTo, P: [3]typeset.Point{at(reach, j+1)}},
+						{Kind: typeset.LineTo, P: [3]typeset.Point{at(reach, j)}},
 						{Kind: typeset.ClosePath},
 					},
-					color: l.shade(c, face),
+					color: l.shade(col, face),
 				})
 			}
 		}
@@ -265,16 +331,16 @@ func (s *Scene) Bevel(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		bands = append(bands, last)
 	}
 	if len(bands) == 0 {
-		return nil
+		return nil, nil
 	}
 	if persp || math.Abs(toViewer[2]) < 1-1e-9 {
 		// The face rises off the outline's plane toward a turned camera,
 		// and its bands may print past the outline's edge.
-		return bands
+		return bands, faceOps
 	}
 	// Seen square on, the bands lie within the outline: the clip cuts the
 	// insets that cross where the outline is narrower than the bevel.
-	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: clip, Fill: &typeset.Fill{Rule: FillRule}}, Opacity: 1, Content: bands}}
+	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: clip, Fill: &typeset.Fill{Rule: FillRule}}, Opacity: 1, Content: bands}}, nil
 }
 
 // bevelProbe is the grey a bevel over a picture or a pattern is lit in to
@@ -384,7 +450,9 @@ func inset(pts []typeset.Point, normals [][3]float64, d float64) []typeset.Point
 		mx, my := a[0]+b[0], a[1]+b[1]
 		den := 1 + float64(a[0]*b[0]) + float64(a[1]*b[1])
 		f := d / max(den, 1e-9)
-		if l := detmath.Hypot(mx, my); l > 0 && float64(f*l) > maxMiter*d {
+		// d is negative for an outline grown outward: the mitre is bounded
+		// by its length either way.
+		if l := detmath.Hypot(mx, my); l > 0 && math.Abs(float64(f*l)) > float64(maxMiter*math.Abs(d)) {
 			f = maxMiter * d / l
 		}
 		out[i] = typeset.Point{X: pts[i].X - float64(f*mx), Y: pts[i].Y - float64(f*my)}

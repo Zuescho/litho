@@ -265,7 +265,7 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	sm := shapeMatrix(s, box)
 	paths := shape.Paths(s.Geometry, box)
 	sol := b.charged(solid(s, paths, box))
-	bands := b.bevel(s, paths, box)
+	bands, faceClip, rim := b.bevel(s, paths, box)
 	front := lit(s, box)
 	if s.Scene.Wireframe() {
 		paths = nil
@@ -307,8 +307,20 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	if len(bands) > 0 {
 		out = b.onFront(s.Scene, frags[:under], box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 		face := b.onFront(s.Scene, frags[under:], box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+		edge := b.onFront(s.Scene, lines, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
+		if rim.Width > 0 {
+			// The bands raise the line: what of it they do not cover lies
+			// under them, in the face.
+			if !s.Scene.Covers(rim) {
+				face = append(face, edge...)
+			}
+			edge = nil
+		}
+		if len(faceClip) > 0 {
+			face = []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: faceClip, Fill: &typeset.Fill{Rule: shape.FillRule}}, Opacity: 1, Content: face}}
+		}
 		out = append(out, shape.OverFace(face, bands, translucent(&front.Fill))...)
-		out = append(out, b.onFront(s.Scene, lines, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))...)
+		out = append(out, edge...)
 	} else {
 		out = b.onFront(s.Scene, frags, box, s.Rotation, s.FlipH, s.FlipV, sm, flatMatrix(s, box))
 	}

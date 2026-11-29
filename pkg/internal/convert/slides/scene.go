@@ -164,22 +164,27 @@ func solid(s *Shape, paths []shape.Path, box typeset.Rect) shape.Solid {
 }
 
 // bevel returns the bands of s's top bevel, fitted to box, in page
-// coordinates ([shape.Scene.Bevel]): the colour of its fill lit by the
+// coordinates ([shape.Scene.BevelRim]): the colour of its fill lit by the
 // slopes of the bevel's profile, a gradient's stops taken as their mean, a
 // picture or pattern fill seen through overlays of the bands' light
-// ([shape.Scene.BevelOverlay]). nil without a top bevel. What the bands
-// hold is charged to the budget as the walls of an extrusion are.
-func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typeset.Fragment {
+// ([shape.Scene.BevelOverlay]). A solid line of one colour is raised by
+// the bevel with the fill (rim reports it, and whether the bands cover it
+// whole); a dashed line is drawn over the bands. faceClip is the outline
+// of the face the bands rise to, under a camera that does not see the
+// front square on. nil without a top bevel. What the bands hold is charged
+// to the budget as the walls of an extrusion are.
+func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) (bands []typeset.Fragment, faceClip []typeset.PathOp, rim shape.Rim) {
 	if s.Scene == nil || s.Scene.Top == nil {
-		return nil
+		return nil, nil, shape.Rim{}
 	}
+	rim = lineRim(s, paths)
 	var c css.Color
 	switch s.Fill.Kind {
 	case FillSolid:
 		c = s.Fill.Color
 	case FillGradient:
 		if s.Fill.Gradient == nil || len(s.Fill.Gradient.Stops) == 0 {
-			return nil
+			return nil, nil, shape.Rim{}
 		}
 		for _, st := range s.Fill.Gradient.Stops {
 			c.R, c.G, c.B, c.A = c.R+st.Color.R, c.G+st.Color.G, c.B+st.Color.B, c.A+st.Color.A
@@ -187,14 +192,33 @@ func (b *builder) bevel(s *Shape, paths []shape.Path, box typeset.Rect) []typese
 		n := float64(len(s.Fill.Gradient.Stops))
 		c = css.Color{R: c.R / n, G: c.G / n, B: c.B / n, A: c.A / n}
 	case FillNone:
-		return nil
 	case FillPicture, FillPattern:
-		return b.chargedBands(s.Scene.BevelOverlay(paths, box, s.Rotation, s.FlipH, s.FlipV))
+		return b.chargedBands(s.Scene.BevelOverlay(paths, box, s.Rotation, s.FlipH, s.FlipV)), nil, shape.Rim{}
 	}
-	if !(c.A > 0) {
-		return nil
+	if !(c.A > 0) && rim.Width == 0 {
+		return nil, nil, shape.Rim{}
 	}
-	return b.chargedBands(s.Scene.Bevel(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(c)))
+	bands, faceClip = s.Scene.BevelRim(paths, box, s.Rotation, s.FlipH, s.FlipV, colorOf(c), rim)
+	if len(bands) == 0 {
+		return nil, nil, shape.Rim{}
+	}
+	return b.chargedBands(bands), faceClip, rim
+}
+
+// lineRim returns the line of s a bevel raises: a solid line of one
+// colour and some width on a stroked path, the zero Rim for none, a
+// hairline or a dashed line.
+func lineRim(s *Shape, paths []shape.Path) shape.Rim {
+	l := &s.Line
+	if l.Hairline || len(l.Dash) > 0 || !(l.Width > 0) || !(l.Color.A > 0) {
+		return shape.Rim{}
+	}
+	for _, p := range paths {
+		if p.Stroke {
+			return shape.Rim{Width: l.Width, Color: colorOf(l.Color)}
+		}
+	}
+	return shape.Rim{}
 }
 
 // chargedBands returns the bands of a bevel once what they hold is
