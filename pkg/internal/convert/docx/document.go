@@ -166,7 +166,10 @@ type document struct {
 	// were numbered in ([document.noteMark]).
 	noteSect                     *ooxml.Element
 	noteSects, footSect, endSect int
-	endnoteBodies                []*layout.Node
+	// pageNotes are the footnotes numbered on each page, in document
+	// order ([document.renumberNotes]).
+	pageNotes     []*pageNote
+	endnoteBodies []*layout.Node
 	// nodes counts the layout nodes built, against [maxNodes].
 	nodes int
 	// pending collects the drawings of the section being read whose

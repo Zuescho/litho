@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"cmp"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -345,6 +347,51 @@ func TestNotes_ContinuationNotice(t *testing.T) {
 		}
 		if got != want {
 			t.Errorf("page %d shows the notice %d times, want %d", i+1, got, want)
+		}
+	}
+}
+
+// TestNotes_EachPage numbers the footnotes of a section restarting on
+// each page from its start on every page their calls land on (ECMA-376
+// Part 1, 17.11.19 numRestart eachPage), in the call and before the
+// note's text.
+func TestNotes_EachPage(t *testing.T) {
+	t.Parallel()
+	var notes strings.Builder
+	notes.WriteString(`<w:footnotes ` + nsDecl + `>`)
+	var body strings.Builder
+	for i := 1; i <= 5; i++ {
+		id := strconv.Itoa(i)
+		notes.WriteString(`<w:footnote w:id="` + id + `"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve">body` + id + `</w:t></w:r></w:p></w:footnote>`)
+		brk := ""
+		if i == 3 || i == 5 {
+			brk = `<w:r><w:br w:type="page"/></w:r>`
+		}
+		body.WriteString(`<w:p>` + brk + `<w:r><w:t>call</w:t></w:r><w:r><w:footnoteReference w:id="` + id + `"/></w:r></w:p>`)
+	}
+	notes.WriteString(`</w:footnotes>`)
+	body.WriteString(`<w:sectPr><w:footnotePr><w:numFmt w:val="lowerLetter"/><w:numRestart w:val="eachPage"/></w:footnotePr></w:sectPr>`)
+	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/footnotes.xml": notes.String()}), office.Options{})
+	got := regexp.MustCompile(`[a-z]body[0-9]|call[a-z]`).FindAllString(strings.Join(strings.Fields(docText(doc)), ""), -1)
+	want := "calla|callb|abody1|bbody2|calla|callb|abody3|bbody4|calla|abody5"
+	if strings.Join(got, "|") != want {
+		t.Errorf("numbers %q, want %q", strings.Join(got, "|"), want)
+	}
+}
+
+// TestNotes_EachPageFixture states the chicago numbers Word prints for the
+// notes of the section of litho/docx footnotes-formats-sections that
+// restarts on each page.
+func TestNotes_EachPageFixture(t *testing.T) {
+	t.Parallel()
+	doc, err := Convert(t.Context(), bytes.NewReader(corpusPackage(t, "footnotes-formats-sections")), pinnedFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(strings.Fields(docText(doc)), "")
+	for _, w := range []string{"*Note4.", "†Note5.", "‡Note6."} {
+		if !strings.Contains(got, w) {
+			t.Errorf("text lacks %q", w)
 		}
 	}
 }

@@ -44,6 +44,10 @@ type story struct {
 	// run was met.
 	noteID, noteBack string
 	noteRef          bool
+	// noteTexts collects the text nodes of the note's number its
+	// footnoteRef runs draw, which a footnote numbered per page rewrites
+	// ([document.renumberNotes]).
+	noteTexts []*layout.Node
 }
 
 // fieldValues are the page fields of one page (17.16.5: PAGE and
@@ -1686,7 +1690,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 				d.applyRun(&raised, props.merge(&runProps{vertAlign: new("superscript")}), lineMult)
 				ns = d.share(&raised)
 			}
-			ref := &layout.Node{Kind: layout.Element, Style: ns, Children: []*layout.Node{{Kind: layout.Text, Style: ns, Text: s.note}}}
+			num := &layout.Node{Kind: layout.Text, Style: ns, Text: s.note}
+			s.noteTexts = append(s.noteTexts, num)
+			ref := &layout.Node{Kind: layout.Element, Style: ns, Children: []*layout.Node{num}}
 			if s.noteID != "" && !s.noteRef {
 				// The note's number links back to its call, as LibreOffice
 				// exports a note.
