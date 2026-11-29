@@ -648,6 +648,9 @@ func (w *walker) layoutNode(a *DiagramAtom) {
 	} else {
 		t := &walker{e: w.e, m: modeTemplate, cur: p, depth: w.depth}
 		t.kids(a)
+		if t.tmpl == nil {
+			t.tmpl = w.e.groupShape(a)
+		}
 		if s := t.tmpl; s != nil {
 			w.e.setupShape(a, s, p, w.idx)
 			s.Name = a.Name
@@ -686,6 +689,29 @@ func (e *engine) copyShape(a *DiagramAtom) *DiagramShape {
 	}
 	e.shapes++
 	return &DiagramShape{tmpl: t, Group: a.Group, sub: a.ShapeType, link: a.ShapeType == "conn", DiagramRot: a.Rot, zoff: a.ZOrderOff}
+}
+
+// groupShape returns a new shape for a layout node that states no shape:
+// a group that draws nothing, whose box its algorithm lays its kids out
+// in (21.4.2.19 layoutNode: the shape element is optional; 21.4.2.23
+// shape: a shape of no type draws no geometry). Without it the node's
+// kids would be laid out by the algorithm of the node above.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 states no shape for its compositeNode: Office's page shows
+//     five tiles in a row, a transition triangle between each two; the
+//     composites' kids laid out by the row printed fifteen strips the
+//     frame's height.
+func (e *engine) groupShape(a *DiagramAtom) *DiagramShape {
+	t, ok := e.tmpls[a]
+	if !ok {
+		t = &shapeTemplate{}
+		e.tmpls[a] = t
+	}
+	e.shapes++
+	return &DiagramShape{tmpl: t, Group: true}
 }
 
 // setupShape fills a shape from the presentation point it lays out, as

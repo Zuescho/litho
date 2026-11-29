@@ -1,0 +1,90 @@
+package ooxml
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+// presData returns a data model of the nodes texts under the document
+// point, each presented by the layout node names nodeTree gives (a name,
+// then the names of its kids under it), and each transition but the last
+// by the names transTree gives, in the order of the list: the points a
+// row of composites and transition boxes lays out.
+func presData(texts []string, nodeTree, transTree [][]string) string {
+	var pts, cxns strings.Builder
+	pts.WriteString(`<dgm:pt modelId="0" type="doc"/><dgm:pt modelId="p0" type="pres"><dgm:prSet presAssocID="0" presName="root"/><dgm:spPr/></dgm:pt>`)
+	cxns.WriteString(`<dgm:cxn modelId="c0" type="presOf" srcId="0" destId="p0"/>`)
+	ord, id := 0, 0
+	pres := func(assoc string, tree [][]string) {
+		for _, branch := range tree {
+			id++
+			top := fmt.Sprintf("q%d", id)
+			fmt.Fprintf(&pts, `<dgm:pt modelId="%s" type="pres"><dgm:prSet presAssocID="%s" presName="%s"/><dgm:spPr/></dgm:pt>`, top, assoc, branch[0])
+			fmt.Fprintf(&cxns, `<dgm:cxn modelId="e%d" type="presParOf" srcId="p0" destId="%s" srcOrd="%d"/>`, id, top, ord)
+			ord++
+			for j, name := range branch[1:] {
+				id++
+				fmt.Fprintf(&pts, `<dgm:pt modelId="q%d" type="pres"><dgm:prSet presAssocID="%s" presName="%s"/><dgm:spPr/></dgm:pt>`, id, assoc, name)
+				fmt.Fprintf(&cxns, `<dgm:cxn modelId="e%d" type="presParOf" srcId="%s" destId="q%d" srcOrd="%d"/>`, id, top, id, j)
+			}
+		}
+	}
+	for i, t := range texts {
+		fmt.Fprintf(&pts, `<dgm:pt modelId="n%d"><dgm:prSet/><dgm:spPr/><dgm:t><a:bodyPr/><a:p><a:r><a:t>%s</a:t></a:r></a:p></dgm:t></dgm:pt>`, i, t)
+		fmt.Fprintf(&pts, `<dgm:pt modelId="t%d" type="parTrans" cxnId="x%d"/><dgm:pt modelId="s%d" type="sibTrans" cxnId="x%d"><dgm:spPr/></dgm:pt>`, i, i, i, i)
+		fmt.Fprintf(&cxns, `<dgm:cxn modelId="x%d" srcId="0" destId="n%d" srcOrd="%d" destOrd="0" parTransId="t%d" sibTransId="s%d"/>`, i, i, i, i, i)
+		pres(fmt.Sprintf("n%d", i), nodeTree)
+		if i < len(texts)-1 {
+			pres(fmt.Sprintf("s%d", i), transTree)
+		}
+	}
+	return `<dgm:dataModel ` + dgmNS + `><dgm:ptLst>` + pts.String() + `</dgm:ptLst><dgm:cxnLst>` + cxns.String() + `</dgm:cxnLst></dgm:dataModel>`
+}
+
+// drawn lists the shapes under s that are not groups as "name preset
+// x,y wxh", their boxes in the root's coordinates.
+func drawn(s *DiagramShape) []string {
+	var out []string
+	var walk func(s *DiagramShape, x, y int64, depth int)
+	walk = func(s *DiagramShape, x, y int64, depth int) {
+		for _, k := range s.Kids {
+			kx, ky := x+k.X, y+k.Y
+			if !k.Group && k.Name != "background" {
+				out = append(out, fmt.Sprintf("%s %s %d,%d %dx%d", k.Name, k.Preset(), kx, ky, k.W, k.H))
+			}
+			if depth < 8 {
+				walk(k, kx, ky, depth+1)
+			}
+		}
+	}
+	walk(s, 0, 0, 0)
+	return out
+}
+
+// compositeRow is a row of composites from the left, top aligned, each
+// as wide as the row before it scales, holding a tile half its width and
+// its full height; bound, when not "", is the composite's own constraint
+// on its height.
+func compositeRow(bound string) string {
+	return `<dgm:alg type="lin"><dgm:param type="nodeVertAlign" val="t"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
+		`<dgm:constr type="w" for="ch" forName="compositeNode" refType="w"/><dgm:constr type="h" for="ch" forName="compositeNode" refType="h"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="compositeNode"><dgm:alg type="composite"/><dgm:constrLst>` + bound +
+		`<dgm:constr type="w" for="ch" forName="tile" refType="w" fact="0.5"/><dgm:constr type="h" for="ch" forName="tile" refType="h"/></dgm:constrLst>` +
+		`<dgm:layoutNode name="tile"><dgm:shape type="rect"/></dgm:layoutNode></dgm:layoutNode></dgm:forEach>`
+}
+
+// TestDiagramNodeWithoutShapeIsAGroup states that a layout node that
+// states no shape lays its kids out in its own box (21.4.2.19
+// layoutNode): each tile half its composite's width, not a share of the
+// row.
+func TestDiagramNodeWithoutShapeIsAGroup(t *testing.T) {
+	data := presData([]string{"a", "b"}, [][]string{{"compositeNode", "tile"}}, nil)
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(compositeRow(""))), nil, nil)
+	d.keepPlace = true
+	got := strings.Join(drawn(d.LayOut(2000, 1000, nil)), "; ")
+	want := "tile rect 0,0 500x1000; tile rect 1000,0 500x1000"
+	if got != want {
+		t.Errorf("shapes\n got %q\nwant %q", got, want)
+	}
+}
