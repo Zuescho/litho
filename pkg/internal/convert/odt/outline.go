@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -71,7 +72,13 @@ func outline(headings []heading, anchors map[string]typeset.Dest, dest func(type
 }
 
 // headingTitle returns the text a heading draws, white space collapsed,
-// at most [maxOutlineTitleRunes] characters.
+// at most [maxOutlineTitleRunes] characters, the frames and drawings
+// anchored in it left out as Writer leaves them out of its outline.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt odfimport/fdo56272.odt: a heading "a" holding a
+//     dimension line labelled 13,09mm is the outline entry "1 a".
 func headingTitle(n *layout.Node) string {
 	var b strings.Builder
 	stack := []*layout.Node{n}
@@ -86,6 +93,11 @@ func headingTitle(n *layout.Node) string {
 		case layout.Replaced:
 			b.WriteString(cur.Alt)
 		case layout.Element:
+			if st := cur.Style; st != nil && (st.Float != css.FloatNone || st.Position == css.Absolute || st.Position == css.Fixed) {
+				// A frame or a drawing anchored in the heading is no part
+				// of its text.
+				continue
+			}
 			for _, v := range slices.Backward(cur.Children) {
 				stack = append(stack, v)
 			}
