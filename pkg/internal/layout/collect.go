@@ -91,6 +91,11 @@ type ifcPara struct {
 	// cloned reports an inline box that clones its decorations at line
 	// breaks ([inlineClones]).
 	cloned bool
+	// cont lists the inline boxes that clone their decorations and that a
+	// forced break before the paragraph split, outermost first: open at
+	// its start. tail lists those the forced break that ends it splits,
+	// open at its end.
+	cont, tail []*box
 }
 
 // trailsAt reports whether inline box b, opening at pos, opens on the line
@@ -122,6 +127,7 @@ func (p *ifcPara) trailsAt(b *box, pos int) bool {
 func (p *ifcPara) index() {
 	p.openAt, p.closeAt = map[int][]*box{}, map[int][]*box{}
 	p.openPos, p.closePos = map[*box]int{}, map[*box]int{}
+	p.cloned = len(p.cont) > 0 || len(p.tail) > 0
 	for _, o := range p.opens {
 		p.openAt[o.pos] = append(p.openAt[o.pos], o.box)
 		p.openPos[o.box] = o.pos
@@ -166,6 +172,8 @@ type collector struct {
 	// firstOnly stops the walk at the first forced break, done once it
 	// is met: the first line's paragraph is all a first line needs.
 	firstOnly, done bool
+	// open lists the inline boxes being walked, outermost first.
+	open []*box
 	// collapsed is where a text of white space alone last collapsed
 	// away, with the count of the paragraph's opens before it, for
 	// [ifcPara.trails].
@@ -257,9 +265,11 @@ func (c *collector) walk(k *box) {
 		startPara := c.cur
 		c.cur.opens = append(c.cur.opens, posBox{pos: c.cur.n, box: k})
 		c.openBidi(k)
+		c.open = append(c.open, k)
 		for _, kid := range k.kids {
 			c.walk(kid)
 		}
+		c.open = c.open[:len(c.open)-1]
 		if c.done {
 			return
 		}
@@ -371,9 +381,16 @@ func (c *collector) stickyImage(b *box) bool {
 // breakPara ends the current paragraph at a forced break.
 func (c *collector) breakPara() {
 	c.cur.forced = true
+	var split []*box
+	for _, b := range c.open {
+		if inlineClones(b) {
+			split = append(split, b)
+		}
+	}
+	c.cur.tail = split
 	c.d.paras = append(c.d.paras, c.cur)
 	c.done = c.firstOnly
-	c.cur = &ifcPara{browser: c.e.opts.BrowserRules}
+	c.cur = &ifcPara{browser: c.e.opts.BrowserRules, cont: split}
 	c.reopenBidi()
 	c.space = true
 }

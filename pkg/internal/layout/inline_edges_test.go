@@ -106,3 +106,53 @@ func TestInlineEdges_ClonedAtLineBreaks(t *testing.T) {
 		})
 	}
 }
+
+// A box that clones its decorations takes its cloned edges in its
+// container's min-content width: the line before a soft wrap inside it
+// ends with its end edges, the line after starts with its start edges,
+// the space that hangs at the wrap left out but not the edges around it
+// (CSS Fragmentation 3, 5.4; CSS Sizing 3, 5.1); a forced break inside it
+// splits it alike, an empty fragment before the break keeping both edges.
+//
+// # Corpus evidence
+//
+//   - wpt: css/css-sizing/clone-intrinsic-size, which Chromium 156 prints
+//     identical to its reference.
+func TestInlineEdges_ClonedInMinContent(t *testing.T) {
+	sp := func() *css.Style {
+		return inlineSty(func(s *css.Style) {
+			s.BoxDecorationBreak = css.DecorationClone
+			s.Border[css.Left] = css.Border{Width: px(1), Style: css.Solid, Color: red}
+			s.Border[css.Right] = css.Border{Width: px(2), Style: css.Solid, Color: red}
+		})
+	}
+	minContent := func(s *css.Style) { s.Width = css.Dimension{Kind: css.MinContent} }
+	tests := []struct {
+		name string
+		kids func() []*Node
+		want float64
+	}{
+		// "aa" 20 plus edges 3, then the second box's start edge 1 and
+		// end edge 2 around its hanging space.
+		{"soft wrap", func() []*Node {
+			a, b := sp(), sp()
+			return []*Node{el(a, txt(a, "aa")), el(b, txt(b, " aa"))}
+		}, 26},
+		{"forced break", func() []*Node {
+			a, b := sp(), sp()
+			return []*Node{el(a, txt(a, "aa")), el(b, &Node{Kind: LineBreak, Style: b}, txt(b, "aa"))}
+		}, 26},
+		{"inside one box", func() []*Node {
+			a := sp()
+			return []*Node{el(a, txt(a, "aaa aaa"))}
+		}, 33},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			rb := boxes(t, doc(el(sty(minContent), tt.kids()...)), page(100, 100))
+			if got := kid(t, rb, 0, 0).w / css.Pt; !near(got, tt.want) {
+				t.Errorf("min-content width %v px, want %v", got, tt.want)
+			}
+		})
+	}
+}

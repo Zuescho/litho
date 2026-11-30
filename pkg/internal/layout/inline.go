@@ -150,21 +150,60 @@ func inlineClones(b *box) bool {
 // that a line break at pos splits, opened before it and closed after it,
 // outermost first: the line before the break ends with their end edges,
 // the line after it starts with their start edges (CSS Fragmentation 3,
-// 5.4).
+// 5.4). A forced break splits them too: the boxes open across the break
+// before the paragraph open before its start, those open across the one
+// that ends it close after its end.
 func (p *ifcPara) clonedAt(pos int) []*box {
-	if !p.cloned || pos <= 0 || pos >= p.n {
+	if !p.cloned || pos < 0 || pos > p.n {
 		return nil
 	}
 	var out []*box
+	closes := func(b *box) int {
+		if c, ok := p.closePos[b]; ok {
+			return c
+		}
+		return p.n + 1
+	}
+	for _, b := range p.cont {
+		if closes(b) > pos {
+			out = append(out, b)
+		}
+	}
 	for _, o := range p.opens {
 		if o.pos >= pos {
 			break
 		}
-		if c, ok := p.closePos[o.box]; ok && c > pos && inlineClones(o.box) {
+		if closes(o.box) > pos && inlineClones(o.box) {
 			out = append(out, o.box)
 		}
 	}
+	if pos == p.n {
+		// A box the ending break splits and that opens at the end holds
+		// an empty fragment: it ends the line too.
+		for _, b := range p.tail {
+			if o, ok := p.openPos[b]; ok && o == pos {
+				out = append(out, b)
+			}
+		}
+	}
 	return out
+}
+
+// clonedEdges returns the width of the start edges the boxes a break at
+// pos splits open the line after it with, and of the end edges they close
+// the line before it with ([ifcPara.clonedAt]); at the end of a paragraph
+// a forced break ends, a box opening there adds its start edge to the
+// line before too.
+func (p *ifcPara) clonedEdges(pos int) (float64, float64) {
+	start, end := 0.0, 0.0
+	for _, k := range p.clonedAt(pos) {
+		l, r := inlineEdges(k)
+		start, end = start+l, end+r
+		if o, ok := p.openPos[k]; ok && o == pos && pos == p.n {
+			end += l
+		}
+	}
+	return start, end
 }
 
 // clonedStart returns the width the start edges of the boxes a line
@@ -2186,6 +2225,15 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		// The boxes the break after the line splits end it with their end
 		// edges, innermost first.
 		ends := p.clonedAt(end)
+		for _, b := range ends {
+			if o, ok := p.openPos[b]; ok && o == end && end == p.n && !opened[b] {
+				// A box the ending forced break splits as it opens holds
+				// an empty fragment of both its edges.
+				opened[b] = true
+				s.edge(b, true, &x, widen)
+				s.vboxOf(b)
+			}
+		}
 		for i := len(ends) - 1; i >= 0; i-- {
 			s.edge(ends[i], false, &x, widen)
 		}
@@ -3000,6 +3048,9 @@ func (e *engine) inlineIntrinsic(b *box) (float64, float64) {
 		if indents(b.st, pi == 0 && !afterBlock(b), pi > 0 && d.paras[pi-1].forced) {
 			x = indent
 		}
+		// The boxes forced breaks split open and close the paragraph's
+		// lines with their cloned edges.
+		x += mp.clonedStart(0)
 		trail, hung := 0.0, 0.0
 		for i := range mp.p.Len() {
 			wi := maxW[i]
@@ -3015,19 +3066,26 @@ func (e *engine) inlineIntrinsic(b *box) (float64, float64) {
 			}
 			x += wi
 			if mp.hangs(i) {
-				trail += wi
+				trail += mp.hungWidth(i, wi)
 			} else {
 				trail = 0
 			}
 		}
-		hi = max(hi, x-trail+floats)
-		seg := 0.0
+		_, endEdges := mp.clonedEdges(mp.n)
+		hi = max(hi, x-trail+endEdges+floats)
+		seg := p.clonedStart(0)
 		trail, hung = 0, 0
 		anywhere := false
 		for i := range n {
 			if i > 0 && (p.allowed(i) || anywhere && p.p.GraphemeStart(i)) {
-				lo = max(lo, seg-trail)
-				seg, trail, hung = 0, 0, 0
+				// A box that clones its decorations closes the line before
+				// a break inside it with its end edges and opens the line
+				// after it with its start edges (CSS Fragmentation 3,
+				// 5.4), in min-content sizing as in layout, after the
+				// spaces that hang there.
+				start, end := p.clonedEdges(i)
+				lo = max(lo, seg-trail+end)
+				seg, trail, hung = start, 0, 0
 			}
 			st := p.styleAt(i)
 			anywhere = (st.OverflowWrap == css.Anywhere || st.LineBreak == css.LineBreakAnywhere) && wraps(st.WhiteSpace)
@@ -3044,14 +3102,27 @@ func (e *engine) inlineIntrinsic(b *box) (float64, float64) {
 			}
 			seg += wi
 			if p.hangs(i) {
-				trail += wi
+				trail += p.hungWidth(i, wi)
 			} else {
 				trail = 0
 			}
 		}
-		lo = max(lo, seg-trail)
+		_, endEdges = p.clonedEdges(p.n)
+		lo = max(lo, seg-trail+endEdges)
 	}
 	return lo, max(hi, lo)
+}
+
+// hungWidth returns the part of w, the width character i of p takes on a
+// line, that hangs when the character does: all of it, but in a paragraph
+// of boxes that clone their decorations, the character's advance alone,
+// the edges of the boxes opening or closing at it staying on the line
+// (CSS Text 3, 4.1.3 hangs the spaces, not the box edges).
+func (p *ifcPara) hungWidth(i int, w float64) float64 {
+	if !p.cloned {
+		return w
+	}
+	return min(w, p.p.Advance(i))
 }
 
 // firstSegment returns the width of the characters of p before its first
