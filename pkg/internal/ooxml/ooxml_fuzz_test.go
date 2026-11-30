@@ -29,6 +29,9 @@ func FuzzOpen(f *testing.F) {
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(`<a xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:AlternateContent><mc:Choice Requires="mc"><b/></mc:Choice></mc:AlternateContent></a>`))
 	f.Add([]byte(`<a><b>`))
+	// Text split by comments and processing instructions, and whitespace
+	// before a first child.
+	f.Add([]byte("<a>\n <b>x<!--c-->y<?p?>z</b>t<!---->u<c v=\"w\"/></a>"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		root, err := Parse(context.Background(), data, []string{NSMC})
 		if err == nil && root == nil {

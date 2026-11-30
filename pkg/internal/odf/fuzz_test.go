@@ -23,6 +23,7 @@ func FuzzParseXML(f *testing.F) {
 	f.Add([]byte(minimalContent))
 	f.Add([]byte(minimalContent[:40]))
 	f.Add([]byte(`<!DOCTYPE a><a xmlns:b="u"><b:c d="e">t&amp;</b:c></a>`))
+	f.Add([]byte(`<a>x<!--c-->y<?p?>z<b/>t<!---->u</a>`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		el, err := ParseXML(context.Background(), data)
 		if err != nil {

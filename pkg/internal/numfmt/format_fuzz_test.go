@@ -11,6 +11,8 @@ func FuzzParse(f *testing.F) {
 	f.Add(`[h]:mm:ss.00 AM/PM`, 1.5)
 	f.Add(`# ??/??`, -3.3)
 	f.Add(`"unclosed`, 0.0)
+	f.Add(`?/?`, 1e20)
+	f.Add(`# ?/1000000000000000000`, 3e18)
 	f.Fuzz(func(t *testing.T, code string, v float64) {
 		fm, err := Parse(code)
 		if err != nil {
