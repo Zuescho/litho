@@ -108,8 +108,10 @@ type Options struct {
 	// what the file leaves to the system: the General format, the built-in
 	// formats, separators, names and the system formats, and how a CSV
 	// file's numbers and dates read. A format or a data style that names
-	// its own locale keeps it. "" formats under en-US. Other documents
-	// ignore it.
+	// its own locale keeps it. "" formats under en-US. In a text document
+	// or a presentation that states no language, the date and time fields
+	// and the table values that name no language of their own format in
+	// it ([FieldLocale]).
 	Locale models.Locale
 	// Handouts, when positive, prints a presentation as handout pages in
 	// place of its slide pages, that many slides a page: 1, 2, 3, 4, 6 or

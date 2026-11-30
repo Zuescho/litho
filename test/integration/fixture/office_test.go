@@ -400,7 +400,7 @@ func TestSinglePage_TextDocumentsTakeItAsLithosOwn(t *testing.T) {
 
 // TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt holds the
 // locale key: a tag of the Locale constants' shape is read, any other
-// refused; a sheet source converts with pdf.WithLocale; LibreOffice's
+// refused; an Office or CSV source converts with pdf.WithLocale; LibreOffice's
 // references are built under it, so it counts as litho's own only where
 // Microsoft's judge.
 func TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt(t *testing.T) {
@@ -425,6 +425,9 @@ func TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt(t *testing.T) 
 		FormatCSV:  nil,
 		FormatXLSX: {LocaleName},
 		FormatODT:  nil,
+		FormatODP:  nil,
+		FormatDOCX: {LocaleName},
+		FormatPPTX: {LocaleName},
 	} {
 		o := &Office{Format: format, Options: office}
 		if got := o.LithoOptions(); !slices.Equal(got, want) {
@@ -433,6 +436,13 @@ func TestLocale_ConvertsWithTheOptionAndBuildsTheReferenceUnderIt(t *testing.T) 
 	}
 	if opts := (&Office{Format: FormatCSV, Options: office}).options(); len(opts.sheet) != 1 {
 		t.Errorf("csv sheet options %d, want the locale", len(opts.sheet))
+	}
+	plain := (&Office{Format: FormatODT}).options()
+	if opts := (&Office{Format: FormatODT, Options: office}).options(); len(opts.word) != len(plain.word)+1 {
+		t.Errorf("odt options %d, want the %d of the defaults and the locale", len(opts.word), len(plain.word))
+	}
+	if opts := (&Office{Format: FormatODP, Options: office}).options(); len(opts.slides) != 1 {
+		t.Errorf("odp options %d, want the locale", len(opts.slides))
 	}
 	dir := t.TempDir()
 	write(t, dir, "s.ods", "x")

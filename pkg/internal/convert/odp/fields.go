@@ -1,7 +1,9 @@
 package odp
 
 import (
+	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // fieldCode returns the format code a date or time field of data style
@@ -11,6 +13,13 @@ import (
 // presentation to style:data-style-name; LibreOffice matches the style
 // against the formats it writes for its fields). A style that matches
 // none of them prints as itself.
+//
+// loc, when set, is the locale of a field in text that states no
+// language ([office.FieldLocale]): a matched format takes that locale's
+// code of the same format, and a field without a data style the
+// locale's short date or default time, as Impress prints them under a
+// locale; "" keeps the en-US codes below, and a field without a data
+// style the slides' default.
 //
 // The formats, under the pinned image's locale, en-US: the numeric date
 // of automatic order its short date (two-digit year), of fixed order
@@ -26,20 +35,30 @@ import (
 //     "d. MMMM yyyy" November 12, 2026, "NNNN, d. MMMM yyyy" Thursday,
 //     November 12, 2026, HH:MM:SS AM/PM of either order 09:37:29 AM,
 //     HH:MM 09:37 and HH:MM AM/PM 09:37 AM.
-func (r *reader) fieldCode(scope odf.Scope, name string) string {
+func (r *reader) fieldCode(scope odf.Scope, name string, time bool, loc models.Locale) string {
 	el := r.data.Element(scope, name)
 	if el == nil {
-		return r.data.Code(scope, name)
+		if code := r.data.Code(scope, name); code != "" || loc == "" {
+			return code
+		}
+		if time {
+			return numfmt.Code(loc, numfmt.CodeTime)
+		}
+		return numfmt.Code(loc, numfmt.CodeDateShort)
 	}
-	if code, ok := impressFormat(el); ok {
+	if code, index, ok := impressFormat(el); ok {
+		if loc != "" {
+			return numfmt.Code(loc, index)
+		}
 		return code
 	}
 	return r.data.Code(scope, name)
 }
 
 // impressFormat returns the format code of the Impress field format the
-// date or time style el matches ([reader.fieldCode]).
-func impressFormat(el *odf.Element) (string, bool) {
+// date or time style el matches ([reader.fieldCode]) under en-US, and
+// the numfmt code of that format in any locale.
+func impressFormat(el *odf.Element) (string, int, bool) {
 	var weekday, day, month, year, hours, minutes, seconds, ampm, other bool
 	var dayLong, monthLong, monthText, yearLong, weekdayLong bool
 	for _, c := range el.Children {
@@ -70,39 +89,43 @@ func impressFormat(el *odf.Element) (string, bool) {
 		}
 	}
 	if other {
-		return "", false
+		return "", 0, false
 	}
 	switch el.Name.Local {
 	case "date-style":
 		if hours || minutes || seconds || !day || !month || !year || !yearLong {
-			return "", false
+			return "", 0, false
 		}
 		switch {
 		case weekday && weekdayLong && monthText && monthLong:
-			return "dddd, mmmm d, yyyy", true
+			return "dddd, mmmm d, yyyy", numfmt.CodeDateNNNNDMMMMYYYY, true
 		case weekday:
-			return "", false
+			return "", 0, false
 		case monthText && monthLong:
-			return "mmmm d, yyyy", true
+			return "mmmm d, yyyy", numfmt.CodeDateDMMMMYYYY, true
 		case monthText:
-			return "mmm d, yyyy", true
+			return "mmm d, yyyy", numfmt.CodeDateDMMMYYYY, true
 		case dayLong && monthLong && el.A(odf.NSNumber, "automatic-order") == "true":
-			return "mm/dd/yy", true
+			return "mm/dd/yy", numfmt.CodeDateShort, true
 		case dayLong && monthLong:
-			return "mm/dd/yyyy", true
+			return "mm/dd/yyyy", numfmt.CodeDateDDMMYYYY, true
 		}
 	case "time-style":
 		if !hours || !minutes {
-			return "", false
+			return "", 0, false
 		}
-		code := "hh:mm"
+		code, index := "hh:mm", numfmt.CodeTimeHHMM
 		if seconds {
-			code += ":ss"
+			code, index = code+":ss", numfmt.CodeTimeHHMMSS
 		}
 		if ampm {
 			code += " AM/PM"
+			index = numfmt.CodeTimeHHMMAMPM
+			if seconds {
+				index = numfmt.CodeTimeHHMMSSAMPM
+			}
 		}
-		return code, true
+		return code, index, true
 	}
-	return "", false
+	return "", 0, false
 }

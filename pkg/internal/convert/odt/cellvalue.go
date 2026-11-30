@@ -7,8 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // This file shows the values of table cells as Writer does
@@ -95,20 +97,28 @@ func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	default:
 		return "", false
 	}
-	return b.formatValue(b.cellDataStyle(c.A(odf.NSTable, "style-name")), v)
+	return b.formatValue(b.cellDataStyle(c.A(odf.NSTable, "style-name")), v, office.FieldLocale(b.locale, b.textLang))
 }
 
 // formatValue returns v in the data style name, false when name is ""
-// or names no style the converter formats.
-func (b *builder) formatValue(name string, v numfmt.Value) (string, bool) {
+// or names no style the converter formats. A style that names no
+// language formats in loc, en-US for "" ([office.FieldLocale]).
+func (b *builder) formatValue(name string, v numfmt.Value, loc models.Locale) (string, bool) {
 	if name == "" {
 		return "", false
 	}
 	if b.data == nil {
 		b.data = odf.NewDataStyles(b.pkg)
 	}
-	code := b.data.Code(b.scope, name)
-	el := b.data.Element(b.scope, name)
+	data := b.data
+	if loc != "" {
+		if b.localData == nil {
+			b.localData = b.data.WithLocale(loc)
+		}
+		data = b.localData
+	}
+	code := data.Code(b.scope, name)
+	el := data.Element(b.scope, name)
 	if el != nil && el.Is(odf.NSNumber, "date-style") && el.A(odf.NSNumber, "format-source") == "language" {
 		if c, ok := languageDates[el.A(odf.NSNumber, "language")]; ok {
 			code = c
@@ -128,6 +138,8 @@ func (b *builder) formatValue(name string, v numfmt.Value) (string, bool) {
 		}
 		if lang != "" {
 			f = f.WithLocale(numfmt.LocaleOf(lang))
+		} else if loc != "" {
+			f = f.WithLocale(loc)
 		}
 	}
 	return f.Apply(v).Text, true

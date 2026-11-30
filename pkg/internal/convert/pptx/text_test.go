@@ -1,17 +1,21 @@
 package pptx
 
 import (
+	"bytes"
+	"context"
 	"math"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // rgb returns the opaque colour of 0xRRGGBB.
@@ -568,6 +572,36 @@ func TestFieldOf_UnknownTypeKeepsItsText(t *testing.T) {
 	} {
 		if got := fieldOf(typ); got != want {
 			t.Errorf("fieldOf(%q) = %v, want %v", typ, got, want)
+		}
+	}
+}
+
+// TestText_DateFieldLocale locks the language a date field takes from the
+// conversion's locale: a run that states none prints as a run of the
+// locale's language, a run that states one keeps it.
+func TestText_DateFieldLocale(t *testing.T) {
+	tree := phShape("Box", "", -1, 0, 0, 9144000, 914400, `<a:bodyPr/><a:lstStyle/>`+
+		`<a:p><a:fld id="{1}" type="datetime1"><a:t>1/1/2026</a:t></a:fld></a:p>`+
+		`<a:p><a:fld id="{2}" type="datetime1"><a:rPr lang="en-US"/><a:t>1/1/2026</a:t></a:fld></a:p>`)
+	for _, tc := range []struct {
+		loc        models.Locale
+		plain, set string
+	}{
+		{"", "MM/DD/YYYY", "MM/DD/YYYY"},
+		{models.LocaleDeDE, "DD.MM.YYYY", "MM/DD/YYYY"},
+		{models.LocaleFrFR, "DD/MM/YYYY", "MM/DD/YYYY"},
+		{models.LocaleJaJP, "MM/DD/YYYY", "MM/DD/YYYY"},
+	} {
+		doc, _, _, err := load(context.Background(), bytes.NewReader(zipFiles(t, deckFiles(testDeck{slides: []testSlide{{tree: tree}}}))), testFonts(t), office.Options{Locale: tc.loc})
+		if err != nil {
+			t.Fatal(err)
+		}
+		body := shapeNamed(doc.Slides[0].Shapes, "Box").Text
+		if got := body.Paragraphs[0].Runs[0].Format; got != tc.plain {
+			t.Errorf("%q: a run of no language prints %q, want %q", tc.loc, got, tc.plain)
+		}
+		if got := body.Paragraphs[1].Runs[0].Format; got != tc.set {
+			t.Errorf("%q: an en-US run prints %q, want %q", tc.loc, got, tc.set)
 		}
 	}
 }

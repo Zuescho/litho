@@ -1,10 +1,12 @@
 package odp
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -13,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // The caps of one presentation.
@@ -104,6 +107,17 @@ type reader struct {
 	pageCount int
 	// formulas lays the presentation's formulas out, made at the first.
 	formulas *formula.Setter
+	// locale is office.Options.Locale, and docLang the language the
+	// presentation states, "" for none: a date or time field of text that
+	// states no language formats in the locale ([office.FieldLocale]).
+	locale  models.Locale
+	docLang string
+}
+
+// fieldLocale returns the locale the date or time field of a run of
+// style st formats in, "" for the formats of en-US.
+func (r *reader) fieldLocale(st slides.RunStyle) models.Locale {
+	return office.FieldLocale(r.locale, cmp.Or(st.Lang, r.docLang))
 }
 
 // nameShapes maps the draw:name of every drawing shape el holds, groups
@@ -211,6 +225,7 @@ func (r *reader) document(body *odf.Element) *slides.Document {
 		// text of every shape takes unless its own style says otherwise.
 		doc.Meta.Lang = odf.Lang(r.styles.Default(odf.FamilyGraphic, odf.TextProps))
 	}
+	r.docLang = doc.Meta.Lang
 	var pages []*odf.Element
 	for _, el := range body.Children {
 		switch {

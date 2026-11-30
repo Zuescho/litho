@@ -253,9 +253,10 @@
 //   - A conversion of an Office package takes [OfficeOption]:
 //     [WithOfficePassword], [WithComments], [WithFormFields].
 //   - [FromDOCX] and [FromODT] take [WordProcessingOption]:
-//     [WithTrackedChanges], [WithUpdatedIndexes].
-//   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet],
-//     [WithLocale].
+//     [WithTrackedChanges], [WithUpdatedIndexes], [WithBlankPages].
+//   - A conversion of an Office package or a CSV file takes
+//     [LocaleOption]: [WithLocale].
+//   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet].
 //   - [FromXLSX] and [FromODS] take [SpreadsheetOption]: [WithSheets],
 //     [WithSheetNumbers], [WithHiddenSheets], [WithFormulaRecalculation].
 //   - [FromCSV] takes [CSVOption]: [WithCSVSeparators],

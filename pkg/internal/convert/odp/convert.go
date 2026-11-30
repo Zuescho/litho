@@ -112,6 +112,7 @@ func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, opts offi
 	r := newReader(ctx, pkg, fonts)
 	r.annotate = opts.Comments == models.CommentsAnnotations
 	r.formFields = opts.FormFields
+	r.locale = opts.Locale
 	doc := r.document(body)
 	if opts.Handouts > 0 && r.err == nil {
 		r.handoutMaster(doc)

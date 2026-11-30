@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 )
@@ -45,29 +46,37 @@ var durationRE = regexp.MustCompile(`^(-)?P(?:(\d{1,9})Y)?(?:(\d{1,9})M)?(?:(\d{
 //     that are not fixed on the moment of the conversion, a date adjusted
 //     by P1D a day later, and a fixed one as saved; a text:print-date or
 //     text:creation-date shows the document's metadata, not that moment.
-func (b *builder) dateField(c *odf.Element) (string, bool) {
+func (b *builder) dateField(c *odf.Element, lang string) (string, bool) {
 	if b.date.IsZero() || c.A(odf.NSText, "fixed") == "true" {
 		return "", false
 	}
 	t := b.date
+	loc := office.FieldLocale(b.locale, lang)
 	code := defaultDateCode
+	if loc != "" {
+		code = numfmt.Code(loc, numfmt.CodeDateShort)
+	}
 	adjust := c.A(odf.NSText, "date-adjust")
 	if c.Name.Local == "time" {
 		code, adjust = defaultTimeCode, c.A(odf.NSText, "time-adjust")
+		if loc != "" {
+			code = numfmt.Code(loc, numfmt.CodeTimeHHMMSS)
+		}
 	}
 	if adjust != "" {
 		t = adjusted(t, adjust)
 	}
 	v := numfmt.Value{Kind: numfmt.Number, Number: serial(t)}
-	if s, ok := b.formatValue(c.A(odf.NSStyle, "data-style-name"), v); ok {
+	if s, ok := b.formatValue(c.A(odf.NSStyle, "data-style-name"), v, loc); ok {
 		return s, true
 	}
 	f, err := numfmt.Parse(code)
 	if err != nil {
-		// The default codes are constants that parse.
+		// The default codes are constants that parse, and so are the
+		// locales' codes, which numfmt's tests parse.
 		return "", false
 	}
-	return f.Apply(v).Text, true
+	return f.WithLocale(loc).Apply(v).Text, true
 }
 
 // adjusted returns t shifted by the XML Schema duration d, t itself for

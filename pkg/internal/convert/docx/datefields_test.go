@@ -24,11 +24,11 @@ func TestFormatPicture(t *testing.T) {
 		{"'Day' d", "Day 4"},
 		{"d 'unterminated", "4 unterminated"},
 	} {
-		if got := formatPicture(at, tc.picture); got != tc.want {
+		if got := formatPicture(at, tc.picture, nil); got != tc.want {
 			t.Errorf("formatPicture(%q) = %q, want %q", tc.picture, got, tc.want)
 		}
 	}
-	if got := formatPicture(time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC), "h:mm AM/PM"); got != "12:05 AM" {
+	if got := formatPicture(time.Date(2026, 1, 1, 0, 5, 0, 0, time.UTC), "h:mm AM/PM", nil); got != "12:05 AM" {
 		t.Errorf("midnight = %q, want 12:05 AM", got)
 	}
 }

@@ -351,6 +351,8 @@ type LocaleInfo struct {
 	// Partitive their other cases, nil when the same.
 	Months              [12][2]string
 	Genitive, Partitive *[12][2]string
+	// Days are the abbreviated and full day names, from Sunday.
+	Days [7][2]string
 	// Acceptance are the date acceptance patterns ("D.M.", "M/D").
 	Acceptance []string
 	// Order is the order of day, month and year in the locale's short
@@ -372,7 +374,7 @@ func Info(loc models.Locale) (LocaleInfo, bool) {
 	return LocaleInfo{
 		Decimal: d.decimal, DecimalAlt: d.decimalAlt, Group: d.group, Indian: d.indian, Currency: d.currency,
 		AM: d.am, PM: d.pm, True: d.trueWord, False: d.falseWord, DateSep: d.dateSep, TimeSep: d.timeSep, Time100Sep: d.time100Sep,
-		Months: *d.months, Genitive: d.genitive, Partitive: d.partitive,
+		Months: *d.months, Genitive: d.genitive, Partitive: d.partitive, Days: *d.days,
 		Acceptance: d.acceptance, Order: dateOrder(d.codes[CodeDateDDMMYYYY]),
 		LongOrder: d.longOrder, LongDaySep: d.longDaySep,
 	}, true

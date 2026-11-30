@@ -93,6 +93,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	b.updateIndexes = opts.UpdateIndexes
 	b.single = opts.SinglePage
 	b.derivedAlt, b.defaultLang = opts.DerivedAltText, opts.DefaultLang
+	b.locale, b.textLang = opts.Locale, b.foldText(newTextState(pkg.Flat), b.styles.Default(odf.FamilyParagraph, odf.TextProps), percentIgnored).langTag()
 	b.pages = newPageFlow(b, opts)
 	switch opts.Comments {
 	case models.CommentsAnnotations:

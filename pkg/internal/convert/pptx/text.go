@@ -1,6 +1,7 @@
 package pptx
 
 import (
+	"cmp"
 	"encoding/xml"
 	"fmt"
 	"math"
@@ -9,6 +10,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -510,7 +512,7 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			run.Style = r.runStyle(runChain(pr, pc), ts.sc)
 			if k.Local == "fld" {
 				run.Field = fieldOf(attr(k, "type"))
-				run.Format = dateFormat(attr(k, "type"), run.Style.Lang)
+				run.Format = dateFormat(attr(k, "type"), cmp.Or(run.Style.Lang, string(office.FieldLocale(r.locale, cmp.Or(run.Style.Lang, r.docLang)))))
 			}
 			if h := pr.Child(ooxml.NSA, "hlinkClick"); h != nil {
 				run.Href, run.Jump = r.href(ts.part, h), r.jump(ts.part, h)
@@ -678,7 +680,17 @@ var dayFirstFormats = map[string]string{
 }
 
 // dateFormat returns the format code a date or time field of type typ
-// prints in for the run's language lang, "" for another field.
+// prints in for the run's language lang, "" for another field. A run that
+// states no language takes the conversion's locale as its language, as
+// PowerPoint takes its editing language and Impress the locale; the
+// slides then print the names of the locale ([slides.Run.Format]).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: gotenberg/gotenberg:9.10.3 posted locale de-DE prints
+//     the fields of text-fields, its lang attributes taken away, as a
+//     de-DE run: 30.11.2026, Montag, 30. November 2026; fr-FR 30/11/2026,
+//     lundi 30 novembre 2026; without the field 11/30/2026.
 func dateFormat(typ, lang string) string {
 	code, ok := usDateFormats[typ]
 	if !ok {

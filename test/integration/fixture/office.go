@@ -128,13 +128,12 @@ type OfficeOptions struct {
 	// option but draws nothing: the source keeps its reference
 	// ([CommentsName]).
 	Comments string `json:"comments,omitempty"`
-	// Locale is the locale a spreadsheet or CSV source is formatted
-	// under, a BCP 47 tag of the models Locale constants
-	// (pdf.WithLocale). Default none, en-US. LibreOffice's references
-	// are built under it: the conversion posts the tag as the route's
-	// locale field. Office for the web takes no locale, so in a format
-	// Microsoft's references judge the key counts as litho's own
-	// ([Office.LithoOptions]).
+	// Locale is the locale an Office or CSV source is formatted under, a
+	// BCP 47 tag of the models Locale constants (pdf.WithLocale). Default
+	// none, en-US. LibreOffice's references are built under it: the
+	// conversion posts the tag as the route's locale field. Office for the
+	// web takes no locale, so in a format Microsoft's references judge the
+	// key counts as litho's own ([Office.LithoOptions]).
 	Locale string `json:"locale,omitempty"`
 	// ExpectedText names a text file of the source directory holding the
 	// text of the pages in reading order, written from the source, for a
@@ -165,8 +164,8 @@ var OfficeLithoOptionNames = []string{"trackedChanges", "sheets", "sheetNumbers"
 // engine prints on one page, so [Office.LithoOptions] names it there.
 const SinglePageName = "singlePage"
 
-// LocaleName is the key of an Office options file that formats a
-// spreadsheet or CSV source under a locale ([OfficeOptions.Locale]): the
+// LocaleName is the key of an Office options file that formats an
+// Office or CSV source under a locale ([OfficeOptions.Locale]): the
 // reference builder posts it as the LibreOffice route's field of the same
 // name. Office for the web takes none, so it is not among
 // [OfficeOptionNames].
@@ -671,8 +670,16 @@ func (o *Office) options() officeOptions {
 		}
 	case FormatText, FormatHTML, FormatMarkdown, FormatImage:
 	}
-	if o.Options.Locale != "" && isSheets(o.Format) {
-		opts.sheet = append(opts.sheet, pdf.WithLocale(models.Locale(o.Options.Locale)))
+	if o.Options.Locale != "" {
+		loc := pdf.WithLocale(models.Locale(o.Options.Locale))
+		switch {
+		case isSheets(o.Format):
+			opts.sheet = append(opts.sheet, loc)
+		case isText(o.Format):
+			opts.word = append(opts.word, loc)
+		case o.Format == FormatPPTX || o.Format == FormatODP:
+			opts.slides = append(opts.slides, loc)
+		}
 	}
 	if o.Options.DerivedAltText {
 		opts.common = append(opts.common, pdf.WithDerivedAltText(true))
@@ -748,7 +755,7 @@ func (o *Office) LithoOptions() []string {
 	if len(o.Options.InstalledFonts) > 0 && !judgedByLibreOffice(o.Format) {
 		keys = append(keys, InstalledFontsName)
 	}
-	if o.Options.Locale != "" && isSheets(o.Format) && !judgedByLibreOffice(o.Format) {
+	if o.Options.Locale != "" && localized(o.Format) && !judgedByLibreOffice(o.Format) {
 		keys = append(keys, LocaleName)
 	}
 	return keys
@@ -765,6 +772,12 @@ func isPresentation(f Format) bool {
 // others.
 func judgedByLibreOffice(f Format) bool {
 	return f == FormatODT || f == FormatODS || f == FormatCSV || f == FormatODP
+}
+
+// localized reports whether a format takes a locale (pdf.WithLocale): the
+// Office and CSV formats litho reads.
+func localized(f Format) bool {
+	return isSheets(f) || isText(f) || f == FormatPPTX || f == FormatODP
 }
 
 // isText reports whether a format is a text document's, which

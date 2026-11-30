@@ -154,6 +154,14 @@ type SheetOption interface {
 	CSVOption
 }
 
+// LocaleOption is an option of the sources whose values print in a
+// locale: [FromDOCX], [FromODT], [FromXLSX], [FromODS], [FromCSV],
+// [FromPPTX] and [FromODP] take it.
+type LocaleOption interface {
+	OfficeOption
+	CSVOption
+}
+
 // PresentationOption tunes a conversion [FromPPTX] or [FromODP] makes.
 // Every [ConvertOption] and every [OfficeOption] is one too.
 type PresentationOption interface {
@@ -202,6 +210,7 @@ type (
 	spreadsheetOption    func(*convertConfig)
 	csvOption            func(*convertConfig)
 	presentationOption   func(*convertConfig)
+	localeOption         func(*convertConfig)
 )
 
 func (f convertOption) applyConvert(c *convertConfig) { f(c) }
@@ -254,6 +263,12 @@ func (csvOption) csvOption()                      {}
 
 func (f presentationOption) applyConvert(c *convertConfig) { f(c) }
 func (presentationOption) presentationOption()             {}
+
+func (f localeOption) applyConvert(c *convertConfig) { f(c) }
+func (localeOption) wordProcessingOption()           {}
+func (localeOption) spreadsheetOption()              {}
+func (localeOption) csvOption()                      {}
+func (localeOption) presentationOption()             {}
 
 // WithPaper lays every page out on paper, whatever the source names: the
 // paper replaces the size and the orientation of an HTML document's @page
@@ -1186,18 +1201,49 @@ func WithOnePagePerSheet(one bool) SheetOption {
 	return sheetOption(func(c *convertConfig) { c.onePagePerSheet = one })
 }
 
-// WithLocale formats the values of an XLSX, ODS or CSV source under
-// locale, one of the models Locale constants, each a locale LibreOffice
-// ships: what the file leaves to the system its spreadsheet runs on. It
-// decides the General format, the decimal and thousands separators and
-// the digit grouping, month and day names, AM and PM, the boolean words,
-// the system long date and time ([$-F800], [$-F400]), every built-in
-// format an XLSX file names by number, what an ODS data style that names
-// no language leaves open (the order of an automatic date, the decimal
-// places of a currency, the default form of a number), and how the
-// numbers, currency amounts, booleans, dates and times of a CSV source
-// read under type detection and the formats they take. The values print
-// as LibreOffice Calc prints them under that locale.
+// WithLocale formats the values of an Office source under locale, one of
+// the models Locale constants, each a locale LibreOffice ships: what the
+// file leaves to the system it is printed on. The values print as
+// LibreOffice prints them under that locale, and in a PPTX source as
+// PowerPoint prints a run of that language.
+//
+// In an XLSX, ODS or CSV source it decides the General format, the
+// decimal and thousands separators and the digit grouping, month and day
+// names, AM and PM, the boolean words, the system long date and time
+// ([$-F800], [$-F400]), every built-in format an XLSX file names by
+// number, what an ODS data style that names no language leaves open (the
+// order of an automatic date, the decimal places of a currency, the
+// default form of a number), and how the numbers, currency amounts,
+// booleans, dates and times of a CSV source read under type detection and
+// the formats they take.
+//
+// In a DOCX, ODT, PPTX or ODP source that states no language of its own,
+// it is the language of the date and time fields:
+//
+//   - DOCX: a DATE field without a \@ picture prints the locale's short
+//     date, a TIME field hours, minutes and seconds on a 24-hour clock, and
+//     a picture's day and month names and AM and PM are the locale's.
+//   - ODT: a text:date or text:time without a data style prints the
+//     locale's short date or its hours, minutes and seconds; a data style
+//     that names no language, of a field or of a table cell's value, takes
+//     the locale's names, separators and the order of an automatic date.
+//   - PPTX: a date or time field (datetime1 to datetime13) prints as in a
+//     run of the locale's language, with its names.
+//   - ODP: a date or time field takes Impress's format of the same kind in
+//     the locale, with its names, and one without a data style the
+//     locale's short date or default time.
+//
+// It changes only fields that print the conversion date ([WithDate]):
+// without it they print the result the file saved. A document whose
+// styles state a language, a run or a data style that names its own, and
+// a field's own format keep theirs. A locale of an Asian or a
+// right-to-left or Indic script (zh, ja, ko, ar, he, hi, th and the like)
+// changes nothing in a text document or a presentation, as LibreOffice
+// gives it to their text of those scripts alone. Page numbers and page
+// counts, which print in the section's numbering, the paper of a source
+// that names none ([WithDefaultPaper]) and the text's declared language
+// ([WithDefaultLanguage]) do not follow it. Number fields and formulas of
+// a text document are not computed again, so they keep their saved text.
 //
 // It never overrides what the file states: a format code's own locale
 // tag ([$-407]), an ODS data style's language and country, a currency
@@ -1207,16 +1253,15 @@ func WithOnePagePerSheet(one bool) SheetOption {
 // Calendars other than the Gregorian one, such as fa-IR's Persian
 // calendar, era years such as ja-JP's, and a locale's native digits are
 // not followed: dates print in the Gregorian calendar with Western
-// digits. Excel's own print of an
-// XLSX source under a locale other than en-US is not followed: it was
-// not measured.
+// digits. Excel's own print of an XLSX source under a locale other than
+// en-US is not followed: it was not measured.
 //
 // The default is [models.LocaleEnUS]; the zero Locale means it too, and
 // without the option no conversion writes another byte. A value that is
 // not one of the constants fails the conversion with
 // [ErrInvalidConvertOptions].
-func WithLocale(locale models.Locale) SheetOption {
-	return sheetOption(func(c *convertConfig) { c.locale = locale })
+func WithLocale(locale models.Locale) LocaleOption {
+	return localeOption(func(c *convertConfig) { c.locale = locale })
 }
 
 // WithSheets prints the sheets of an XLSX or ODS source that names lists,
