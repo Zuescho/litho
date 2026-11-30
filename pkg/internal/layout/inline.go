@@ -787,12 +787,23 @@ func (s *inlineState) nextPiece(y, h, from float64) bool {
 //   - probe, odt: through gotenberg/gotenberg:9.4.1, of five empty
 //     paragraphs after one that anchors a frame of none wrap 1 cm below
 //     its top, the second to the fifth print below the frame.
-func (s *inlineState) belowOffice(top, h float64) float64 {
+//
+// The exclusions of its paragraph p's own floats are those of s.bc from
+// index own on: when the line, pushed down, goes on below one of them
+// that starts in it, the floats follow the line's first push
+// ([inlineState.followPush]).
+func (s *inlineState) belowOffice(p *ifcPara, own int, top, h float64) float64 {
 	moved, spaced := false, false
+	pushTop, below := top, false
 	for range 2*len(s.bc.floats) + 2 {
 		if s.bc.officeOver(top, h) {
 			if l, r := s.band(top, h); r-l <= eps || s.pushedOn(moved) && s.pushedBelow(top, h, l, r) {
 				if next := s.bc.lineBelow(top, h); !math.IsInf(next, 1) {
+					if moved {
+						below = below || s.ownStartsIn(own, top, h)
+					} else {
+						pushTop = next
+					}
 					top, moved = next, true
 					continue
 				}
@@ -805,7 +816,66 @@ func (s *inlineState) belowOffice(top, h float64) float64 {
 		top += s.root.m[css.Top]
 		spaced = true
 	}
+	if below {
+		s.followPush(p, own, pushTop)
+	}
 	return top
+}
+
+// ownStartsIn reports an exclusion of a Word float of s.bc, of index own
+// or later, that starts below the top of the band [y, y+h) a line takes
+// and overlaps it.
+func (s *inlineState) ownStartsIn(own int, y, h float64) bool {
+	for _, f := range s.bc.floats[min(own, len(s.bc.floats)):] {
+		if f.word && f.y0 > y+eps && f.overlaps(f.wordBand(y, h)) {
+			return true
+		}
+	}
+	return false
+}
+
+// followPush moves the Word floats anchored in the empty paragraph p,
+// their exclusions those of s.bc from index own on, to the place their
+// offsets give from top, where an exclusion pushed the paragraph's line
+// first, when the line went on below one of them: Word draws them from
+// the pushed paragraph, and the lines after it wrap them there. A float
+// placed from the page, frozen by an earlier pass, or whose page the
+// push leaves stays.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a header's text box pushes an empty paragraph from 72
+//     to 132, beside a box anchored in it 70 points down, 288 points
+//     right of the margin, at 142 to 163: Word sets the empty line below
+//     the box's first place, the next paragraph's baseline at 186.80, and
+//     draws the box at 202, its text at 216.33, the next lines short
+//     beside it.
+//   - libreoffice/docx layout/tdf124600.docx: the pushed empty line at
+//     178 stays beside its own box, which starts above it at 176, drawn
+//     at its place from the paragraph's first top.
+func (s *inlineState) followPush(p *ifcPara, own int, top float64) {
+	e := s.e
+	for _, f := range p.floats {
+		b := f.box
+		a := b.st.WordAnchor
+		if !a.Set || a.FromPage || a.Writer || !b.laidOut || e.pageOf(top+eps) != e.pageOf(b.anchorTop+eps) {
+			continue
+		}
+		if _, frozen := e.frozen[b.node]; frozen {
+			continue
+		}
+		dy := top - b.anchorTop
+		for i := min(own, len(s.bc.floats)); i < len(s.bc.floats); i++ {
+			r := &s.bc.floats[i]
+			if !r.word || r.border != [4]float64{b.x, b.y, b.x + b.borderW(), b.y + b.borderH()} {
+				continue
+			}
+			b.shift(0, dy)
+			b.anchorTop = top
+			*r = wordRect(b)
+			break
+		}
+	}
 }
 
 // pushedOn reports whether a line that an Office exclusion leaving it no
@@ -1157,6 +1227,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 		}
 		if p.p == nil || p.p.Len() == 0 {
 			s.recordEmptyAnchors(p, 0, 0, &lineBox{x: cb.x, y: pendingTop(y, mc, first)})
+			own := len(bc.floats)
 			s.placeFloats(p, 0, math.MaxInt, pendingTop(y, mc, first), mc, first)
 			s.staticRest(p, y, mc, first)
 			if p.forced || p.sizeless {
@@ -1184,7 +1255,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 					l.changed = s.root
 				}
 				s.officeLine(l)
-				top = s.belowOffice(top, l.h)
+				top = s.belowOffice(p, own, top, l.h)
 				top = s.position(top, l.h-l.slack, forced)
 				s.cutSlack(l, top)
 				if p.forced && e.clampOverflows(top, l.h) {

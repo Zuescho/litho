@@ -219,3 +219,36 @@ func TestFrameWrap_PushedLine(t *testing.T) {
 		})
 	}
 }
+
+// TestFrameWrap_PushedEmptyLineFloat moves a Word float anchored in an
+// empty paragraph to its offset from where an area of PageBox.Exclusions
+// pushed the paragraph's line, when the line then goes below the float's
+// first place, before Word 2013's compatibility mode: pushed from 20 to
+// 30, the line goes below the float at 33 to 43, which moves to 43. In
+// mode 15 the line
+// stays beside the float, which stays; one that starts above the pushed
+// line keeps the line beside it and stays too.
+func TestFrameWrap_PushedEmptyLineFloat(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		mode int
+		y    float64
+		want string
+	}{
+		{"below", 14, 13, "X@60,51 a@0,18 b@0,61 "},
+		{"mode 15", 15, 13, "X@60,41 a@0,18 b@0,48 "},
+		{"starting above", 14, 7, "X@60,35 a@0,18 b@0,48 "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			word := func(s *css.Style) { s.WordRules = tc.mode }
+			pb := page(100, 100)
+			pb.Margin = [4]float64{px(10), 0, 0, 0}
+			pb.Exclusions = &[]PageExclusion{{X: 0, Y: px(20), Width: px(100), Height: px(10), Wrap: css.FrameWrapBoth}}
+			empty := el(sty(word), wordFloat(css.FrameWrapBoth, 60, tc.y, 40, 10), br(sty()))
+			res := run(t, doc(el(sty(word), txt(sty(), "a")), empty, el(sty(word), txt(sty(), "b"))), pb)
+			if got := linePlaces(res, 1); got != tc.want {
+				t.Errorf("lines %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
