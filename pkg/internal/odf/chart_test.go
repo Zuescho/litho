@@ -281,6 +281,31 @@ func TestChartFromDocument_LinkedAxisFormat(t *testing.T) {
 	}
 }
 
+// TestChartFromDocument_RightAngled3D reads a three-dimensional plot area
+// with right-angled axes as a view turned by its view plane normal: rotX
+// 10 and rotY 25 for LibreOffice's default scene, its wall on the back and
+// side walls and its floor; one seen in perspective is drawn flat.
+func TestChartFromDocument_RightAngled3D(t *testing.T) {
+	st := chartStyles + `<style:style style:name="p3" style:family="chart"><style:chart-properties chart:three-dimensional="true" chart:right-angled-axes="true"/></style:style>` +
+		`<style:style style:name="fl" style:family="chart"><style:graphic-properties draw:fill-color="#cccccc"/></style:style>`
+	read := func(st string) *chart.Chart {
+		content := chartContent(st, "bar", "", series+`<chart:floor chart:style-name="fl"/>`)
+		content = strings.Replace(content, `<chart:plot-area chart:style-name="pa">`,
+			`<chart:plot-area chart:style-name="p3" xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0" dr3d:vpn="(0.416199821709347 0.173649045905254 0.892537795986984)">`, 1)
+		return readODFChart(t, content)
+	}
+	c := read(st)
+	if v := c.View3D; v == nil || math.Abs(v.RotX-10) > 0.01 || math.Abs(v.RotY-25) > 0.01 || !v.RightAngle {
+		t.Fatalf("view = %+v, want rotX 10, rotY 25, right-angled", c.View3D)
+	}
+	if c.Floor.Fill == nil || !c.Groups[0].ThreeD {
+		t.Errorf("floor %+v, group 3-D %v", c.Floor, c.Groups[0].ThreeD)
+	}
+	if c := read(strings.Replace(st, `chart:right-angled-axes="true"`, `chart:right-angled-axes="false"`, 1)); c.View3D != nil {
+		t.Errorf("a perspective scene has view %+v, want none", c.View3D)
+	}
+}
+
 // TestChartFromDocument_DateAxis reads an x axis whose data style is a
 // date style as a date axis, unless its type says text.
 func TestChartFromDocument_DateAxis(t *testing.T) {

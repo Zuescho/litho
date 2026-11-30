@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -471,9 +472,6 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 	pName := pa.A(NSChart, "style-name")
 	class := strings.TrimPrefix(ch.A(NSChart, "class"), "chart:")
 	threeD := r.boolProp(pName, "three-dimensional", false)
-	if threeD {
-		r.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart is drawn flat")
-	}
 	// The axes first: the groups name them.
 	axisIndex := map[string]int{}
 	for _, ax := range pa.All(NSChart, "axis") {
@@ -595,6 +593,68 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 		}
 		c.Axes[xAxis].BetweenCategories = shifted
 	}
+	if threeD {
+		r.view3D(pa, pName)
+	}
+}
+
+// view3D reads the scene of a three-dimensional plot area pa whose axes
+// stand at right angles (chart:right-angled-axes, ODF 1.3 Part 3,
+// 20.15): the angles its view plane normal turns the plot by (dr3d:vpn,
+// 19.143, rotX its rise and rotY its turn about the vertical, as
+// LibreOffice's ThreeDHelper reads them back), and its floor and wall
+// (11.6, 11.7). A plot area seen otherwise, or whose groups are not bars,
+// lines or areas, is drawn flat with a warning.
+func (r *chartReader) view3D(pa *Element, pName string) {
+	c := r.c
+	ok := r.boolProp(pName, "right-angled-axes", false)
+	for _, g := range c.Groups {
+		ok = ok && (g.Kind == chart.Bar || g.Kind == chart.Line || g.Kind == chart.Area)
+	}
+	vx, vy, vz, vok := triple(pa.A(NSDr3d, "vpn"))
+	if !ok || !vok || len(c.Groups) == 0 {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart is drawn flat")
+		return
+	}
+	rotY := detmath.Atan2(vx, vz) * 180 / math.Pi
+	if rotY < 0 {
+		rotY += 360
+	}
+	c.View3D = &chart.View3D{
+		RotX:       math.Max(-90, math.Min(detmath.Asin(math.Max(-1, math.Min(vy, 1)))*180/math.Pi, 90)),
+		RotY:       rotY,
+		Depth:      100,
+		RightAngle: true,
+	}
+	if w := pa.Child(NSChart, "wall"); w != nil {
+		name := w.A(NSChart, "style-name")
+		wall := chart.Frame{Fill: noneToNil(r.fill(name, nil)), Border: r.lineOf(name, nil)}
+		c.BackWall, c.SideWall = wall, wall
+	}
+	c.PlotArea = chart.Frame{}
+	if f := pa.Child(NSChart, "floor"); f != nil {
+		name := f.A(NSChart, "style-name")
+		c.Floor = chart.Frame{Fill: noneToNil(r.fill(name, nil)), Border: r.lineOf(name, nil)}
+	}
+	r.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart's faces are shaded flat, without its lighting")
+}
+
+// triple reads a vector "(x y z)" (ODF 1.3 Part 3, 19.143 dr3d:vpn),
+// false when it holds anything else or a value that is not finite.
+func triple(v string) (x, y, z float64, ok bool) {
+	f := strings.Fields(strings.Trim(strings.TrimSpace(v), "()"))
+	if len(f) != 3 {
+		return 0, 0, 0, false
+	}
+	var out [3]float64
+	for i, s := range f {
+		n, err := strconv.ParseFloat(s, 64)
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
+			return 0, 0, 0, false
+		}
+		out[i] = n
+	}
+	return out[0], out[1], out[2], true
 }
 
 // group returns a new group for the chart class (ODF 1.3 Part 3, 19.12
