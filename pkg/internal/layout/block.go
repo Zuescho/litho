@@ -1469,7 +1469,6 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 		return c
 	}
 	var prev *box
-	var prevSnap snapshot
 	// placed are the in-flow children laid out so far that a break between
 	// boxes looks at, prev last.
 	var placed []*box
@@ -1480,12 +1479,25 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 	// to the next page would only break the run higher, so the break stays
 	// where it falls, as Writer ignores a keep-with-next chain that fills
 	// its page.
-	chainFromTop := func() bool {
+	// snaps holds the snapshot taken before each box of the run at the
+	// end of placed whose boxes avoid a break after the one before,
+	// placed[snapFrom] first: what moveBefore can lay out again.
+	var snaps []snapshot
+	snapFrom := 0
+	// chainStart returns the index in placed of the first box of the run
+	// of siblings ending at prev on prev's page, each avoiding a break
+	// after the one before.
+	chainStart := func() int {
 		i := len(placed) - 1
 		p := e.pageOf(prev.y)
 		for i > 0 && avoidsBetween(placed[i-1], placed[i]) && e.pageOf(placed[i-1].y) == p {
 			i--
 		}
+		return i
+	}
+	chainFromTop := func() bool {
+		i := chainStart()
+		p := e.pageOf(prev.y)
 		if i == len(placed)-1 {
 			return false
 		}
@@ -1499,6 +1511,21 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 		}
 		last := placed[i-1]
 		return e.pageOf(last.y+last.borderH()-1e-3) < p
+	}
+	// moveBefore moves the break before k to before prev, laying prev
+	// and k out again from the next page. Under Word's rules the whole
+	// run of siblings kept with the next that ends at prev goes with
+	// them when it fits a page with k ([engine.wordKeepChain]).
+	moveBefore := func(k *box) float64 {
+		from := len(placed) - 1
+		if j := chainStart(); j < from && j >= snapFrom && e.wordKeepChain(placed[j:], k) {
+			from = j
+		}
+		cursor := e.layoutBlock(placed[from], cbFor(e.pageOf(placed[from].y)+1), bc, restore(snaps[from-snapFrom]), mc, breakPush)
+		for _, c := range placed[from+1:] {
+			cursor = e.layoutBlock(c, cbFor(e.pageOf(cursor)), bc, cursor, mc, breakNone)
+		}
+		return e.layoutBlock(k, cbFor(e.pageOf(cursor)), bc, cursor, mc, breakNone)
 	}
 	// filled reports an in-flow child with a border box before the one
 	// being laid out.
@@ -1610,8 +1637,7 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 				// before prev, which goes to the next page with it (CSS
 				// Fragmentation 3, 4.4, rule 1 before rule 2).
 				if e.relayout(k.y) {
-					cursor = e.layoutBlock(prev, cbFor(e.pageOf(prev.y)+1), bc, restore(prevSnap), mc, breakPush)
-					cursor = e.layoutBlock(k, cbFor(e.pageOf(cursor)), bc, cursor, mc, breakNone)
+					cursor = moveBefore(k)
 				}
 			case avoidsInside(k) && e.straddles(k) && !e.atPageTop(k.y) && (k.borderH() <= e.areaH(e.pageOf(k.y)+1) || filled || e.followsOnPage(b, k.y)):
 				// The break before k violates no rule, the one inside it
@@ -1639,8 +1665,7 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 				// separates prev from what follows it in k, as the break
 				// before k would (CSS Fragmentation 3, 3.1 and 4.4).
 				if e.relayout(k.y) {
-					cursor = e.layoutBlock(prev, cbFor(e.pageOf(prev.y)+1), bc, restore(prevSnap), mc, breakPush)
-					cursor = e.layoutBlock(k, cbFor(e.pageOf(cursor)), bc, cursor, mc, breakNone)
+					cursor = moveBefore(k)
 				}
 			case !e.atPageTop(k.y) && e.pageOf(firstContent(k)) > e.pageOf(k.y) && hasContent(k):
 				// k's content starts on a later page than its top: only its
@@ -1662,8 +1687,13 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 			// An anonymous block of collapsed white space alone is no
 			// sibling a break between boxes looks at.
 			reached = e.pinToColumn(k, reached)
-			prev, prevSnap = k, snap
+			prev = k
 			placed = append(placed, k)
+			if n := len(placed); n > 1 && avoidsBetween(placed[n-2], k) {
+				snaps = append(snaps, snap)
+			} else {
+				snaps, snapFrom = append(snaps[:0], snap), n-1
+			}
 		} else if f := lastFloat(k); f != nil && e.floatBreaks(f, f.st.BreakAfter) {
 			// Floats among that white space are the boxes before the next
 			// one.
@@ -1783,6 +1813,21 @@ func lastFloat(b *box) *box {
 // its side.
 func (e *engine) floatBreakAfter(f *box) float64 {
 	return e.nextPage(f.y - f.m[css.Top] + f.marginH() - eps)
+}
+
+// wordKeepChain reports whether the run of siblings chain, each kept with
+// the next, moves to the next page whole with k, the box that ends it,
+// rather than its last box alone: under Word's rules (css.Style.WordRules)
+// it does when the run and k fit a page: keepNext (ECMA-376 Part 1,
+// 17.3.1.15) keeps each paragraph on the page of the next, which holds
+// through the run. A run longer than a page breaks where it falls.
+func (e *engine) wordKeepChain(chain []*box, k *box) bool {
+	if k.st.WordRules == 0 || len(chain) < 2 {
+		return false
+	}
+	first, last := chain[0], chain[len(chain)-1]
+	h := last.y + last.borderH() - first.y + k.borderH()
+	return h <= e.areaH(e.pageOf(first.y))
 }
 
 // avoidsInside reports a box that avoids page or column breaks inside it,
