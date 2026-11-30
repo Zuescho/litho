@@ -370,7 +370,7 @@ func (p *player) wmfRecord(fn uint16, r *rec) {
 		p.arc(b, s, e, kind)
 	case metaSetPixel:
 		c, q := r.u32(0), wmfPoint(r, 4)
-		if r.bad {
+		if r.bad || !p.charge(pixelPoints) {
 			return
 		}
 		a := apply(p.matrix(), q)

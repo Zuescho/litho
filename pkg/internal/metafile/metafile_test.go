@@ -410,3 +410,32 @@ func TestParse_WMFObjectTable(t *testing.T) {
 		t.Errorf("a full table's records played in %v", d)
 	}
 }
+
+// TestParse_SetPixelsCountAgainstThePoints counts the squares set pixels
+// fill and the rectangles of excluding clips against [maxPoints], as
+// every other path's points: a picture of a million of either keeps what
+// the cap allows, with a warning.
+func TestParse_SetPixelsCountAgainstThePoints(t *testing.T) {
+	pixels := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	clips := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	for i := range maxRecords - 10 {
+		pixels.add(metaSetPixel, uint32(0x0000FF), int16(i%700), int16(i%1400))
+		clips.add(metaExcludeClipRect, int16(i%700), int16(i%1400), int16(i%700+1), int16(i%1400+1))
+	}
+	for name, w := range map[string]*wmfBuilder{"pixels": pixels, "clips": clips} {
+		pic, err := Parse(context.Background(), w.bytes(), Options{Fonts: ahem(t)})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if n := len(paths(pic.frags)); n > maxPoints/pixelPoints {
+			t.Errorf("%s: %d paths, want at most %d", name, n, maxPoints/pixelPoints)
+		}
+		found := false
+		for _, w := range pic.Warnings() {
+			found = found || strings.Contains(w.Message, "points were left out")
+		}
+		if !found {
+			t.Errorf("%s: warnings %+v, want the point cap's", name, pic.Warnings())
+		}
+	}
+}

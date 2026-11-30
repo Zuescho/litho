@@ -393,6 +393,9 @@ func (p *player) emfRecord(typ uint32, r *rec) {
 		}
 	case emrSetPixelV:
 		q, c := pointL(r, 8), r.u32(16)
+		if !p.charge(pixelPoints) {
+			return
+		}
 		m := p.matrix()
 		a := apply(m, q)
 		p.paint(&typeset.Path{Ops: rectOps(box{a.X, a.Y, a.X + 1, a.Y + 1}), Fill: &typeset.Fill{Color: colorRef(c)}})

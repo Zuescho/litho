@@ -18,6 +18,10 @@ import (
 // thousand, so a picture past a million is drawn up to it with a warning.
 const maxRecords = 1_000_000
 
+// pixelPoints is the points a set pixel, or a rectangle of a clip,
+// counts against [maxPoints]: the ops of the square it fills.
+const pixelPoints = 5
+
 // maxObjects caps the object table. Anti-DoS guard, not spec-mandated: an
 // EMF header states its table in 16 bits ([MS-EMF] 2.2.9) and a WMF
 // header too ([MS-WMF] 2.3.2.2), so no real picture needs more.
@@ -765,6 +769,9 @@ func (p *player) setClip(rects []box, mode uint32) {
 		}
 		if p.dc.clip.path == nil && p.dc.clip.rect != nil {
 			all := append([]box{*p.dc.clip.rect}, rects...)
+			if !p.charge(pixelPoints * len(all)) {
+				return
+			}
 			p.dc.clip = &clip{path: &typeset.Path{Ops: rectsOps(all), Fill: &typeset.Fill{Rule: typeset.NonZero}}}
 			return
 		}
@@ -785,6 +792,11 @@ func rectsOps(rects []box) []typeset.PathOp {
 // intersectClip narrows the clip to the union of rects, or, when exclude
 // is set, to what lies outside it.
 func (p *player) intersectClip(rects []box, exclude bool) {
+	// A clip path is kept with every fragment it clips: its corners count
+	// as a path's do.
+	if (exclude || len(rects) != 1) && !p.charge(pixelPoints*(len(rects)+1)) {
+		return
+	}
 	old := p.dc.clip
 	next := &clip{}
 	if old != nil {
