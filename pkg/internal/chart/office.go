@@ -834,6 +834,32 @@ const (
 	officeBubbleLess  = 2.4
 )
 
+// officeBubbleScale returns the factor Office gives the largest bubble's
+// diameter at a bubble scale of s, a share of 100 % from 0 to 3
+// (ECMA-376 Part 1, 21.2.2.21 bubbleScale): s (1 + k) / (s + k), with k
+// officeBubbleKnee, 1 at 100 %. The diameter does not grow in proportion
+// to the scale: it is 0.13 of the full size at 10 % and 2.05 times it at
+// 300 %.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a bubble of size 4 beside one of size 1, at scales 10,
+//     25, 50, 75, 100, 150, 200, 250 and 300, in frames 8 columns by 10
+//     and by 20 rows: the largest bubble is 3.94, 9.42, 17.62, 24.81,
+//     31.16, 41.91, 50.64, 57.88 and 63.97 pt across in the short frames
+//     and 8.15, 19.54, 36.54, 51.44, 64.64, 86.92, 105.03, 120.04 and
+//     132.67 pt in the tall ones, the same shares of the size at 100 in
+//     both, within 0.3 % of the rule; the bubble of size 1 is half the
+//     other at every scale.
+func officeBubbleScale(s float64) float64 {
+	return float64(s*(1+officeBubbleKnee)) / (s + officeBubbleKnee)
+}
+
+// officeBubbleKnee is the bubble scale, as a share of 100 %, at which
+// Office's largest bubble reaches half the size it reaches without bound
+// (officeBubbleScale): 10/3.
+const officeBubbleKnee = 10.0 / 3
+
 // officeBubbleShare is the diameter of the largest bubble of an Office
 // bubble chart whose file places its plot area, at a bubble scale of 100,
 // in the plot area's smaller side; a bubble's area, or its width under

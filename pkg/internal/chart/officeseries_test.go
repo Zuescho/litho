@@ -88,6 +88,35 @@ func TestRender_OfficeBubbleSizes(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeBubbleScale holds Office's largest bubble at a bubble
+// scale to the probe's share of its size at 100: 0.5655 at 50, 2.053 at
+// 300; LibreOffice's grows in proportion to the scale.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: the size-4 bubble 17.62 and 63.97 pt across at scales
+//     50 and 300 against 31.16 at 100.
+func TestRender_OfficeBubbleScale(t *testing.T) {
+	largest := func(rules Rules, scale float64) float64 {
+		c := bubbleChart(rules, 1, 4)
+		c.Groups[0].BubbleScale = scale
+		w := 0.0
+		for _, p := range paths(Render(context.Background(), ahem(t), c, chartRect), red) {
+			w = math.Max(w, bounds(p).Width)
+		}
+		return w
+	}
+	full := largest(OfficeRules, 100)
+	for _, tt := range []struct{ scale, want float64 }{{50, 17.62 / 31.16}, {300, 63.97 / 31.16}} {
+		if r := largest(OfficeRules, tt.scale) / full; math.Abs(r-tt.want) > 0.003 {
+			t.Errorf("Office at %v: %.4f of the size at 100, want %.4f", tt.scale, r, tt.want)
+		}
+	}
+	if r := largest(LibreOfficeRules, 50) / largest(LibreOfficeRules, 100); math.Abs(r-0.5) > 1e-6 {
+		t.Errorf("LibreOffice at 50: %.4f of the size at 100, want 0.5", r)
+	}
+}
+
 // TestRender_NegativeBubbles leaves a bubble of negative size out, or,
 // when the group shows negative bubbles, draws it as large as its size
 // without the sign, filled with the series' Invert.

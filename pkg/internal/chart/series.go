@@ -850,9 +850,13 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 	if rd.office() {
 		share = officeBubbleShare / 2
 	}
-	rmax := float64(math.Min(x.inner.Width, y.inner.Height)*share) * math.Min(scaleB, 300) / 100
+	scaleB = math.Min(scaleB, 300) / 100
+	if rd.office() {
+		scaleB = officeBubbleScale(scaleB)
+	}
+	rmax := float64(math.Min(x.inner.Width, y.inner.Height)*share) * scaleB
 	if d := rd.officeBubbleDiameter(); d > 0 {
-		rmax = d / 2 * math.Min(scaleB, 300) / 100
+		rmax = d / 2 * scaleB
 	}
 	blanks := rd.blanks(g)
 	for _, s := range g.Series {
