@@ -55,6 +55,9 @@ func runGoldens(ctx context.Context, args []string) int {
 // disagrees with the pins: deleting goldens is the operator's call, since a
 // re-provision can take an hour. The disagreement is reported with the
 // command that re-provisions, and run, baseline and check refuse to score it.
+// Its image is still built when none of this tree's tag exists, since the
+// targets, flatten and redact-render cells run it; a build that fails then
+// is a warning, the goldens being there.
 //
 // The host puts the corpus's PDFs in the testdata first, so the image only
 // derives goldens: a corpus that declares a fetch and builds no references (a
@@ -92,6 +95,15 @@ func goldensCorpus(ctx context.Context, m *Manifest, pins *resolvedPins) error {
 			forced = filepath.Join(testdataRoot, "pdfs") + " and " + filepath.Join(testdataRoot, "goldens")
 		}
 		fmt.Printf("%s: already provisioned (delete %s to force regeneration)\n", m.Name, forced)
+		// The targets, flatten and redact-render cells run the image of
+		// this tree, which a tree provisioned before its Dockerfile or pins
+		// changed, or provisioned elsewhere, lacks: build it here, the step
+		// that builds it, rather than leave those cells pointing at a step
+		// that would skip the corpus. Without Docker the goldens still
+		// score, so a failure is a warning.
+		if _, err := ensureCorpusImage(m.Name, corpusRoot(), pins, hostDocker); err != nil {
+			fmt.Printf("warning: %s: corpus image: %v\n", m.Name, err)
+		}
 		check := checkCorpusVersions(m, m.TestdataRoot(), featuresFromGoldens(m), pins)
 		for _, line := range check.Warnings {
 			fmt.Printf("warning: %s\n", line)
@@ -117,28 +129,9 @@ func goldensCorpus(ctx context.Context, m *Manifest, pins *resolvedPins) error {
 		}
 	}
 
-	dockerCtx := corpusRoot()
-	if dockerCtx == "" || !hasDockerfile(dockerCtx) {
-		return fmt.Errorf("docker context not found at %q", dockerCtx)
-	}
-	tag, err := corpusImageTag(dockerCtx, pins.buildArgs())
+	image, err := ensureCorpusImage(m.Name, corpusRoot(), pins, hostDocker)
 	if err != nil {
-		return fmt.Errorf("name the corpus image: %w", err)
-	}
-	image := corpusImageRepository + ":" + tag
-
-	// The tag is the content the image is built from: an image of that tag
-	// is this tree's, built already.
-	if exec.Command("docker", "image", "inspect", image).Run() == nil { //nolint:gosec // image is named by the corpus directory's content
-		fmt.Printf("%s: corpus image %s already built\n", m.Name, image)
-	} else {
-		fmt.Printf("%s: building corpus image (%s)...\n", m.Name, image)
-		build := exec.Command("docker", dockerBuildArgs(image, dockerCtx, pins)...) //nolint:gosec // build context is the fixed corpus directory, pins are validated by parsePins
-		build.Stdout = os.Stdout
-		build.Stderr = os.Stderr
-		if err := build.Run(); err != nil {
-			return fmt.Errorf("docker build: %w", err)
-		}
+		return err
 	}
 
 	// The image runs this CLI's provision subcommand, cross-compiled on the
@@ -171,6 +164,54 @@ func goldensCorpus(ctx context.Context, m *Manifest, pins *resolvedPins) error {
 	}
 	fmt.Printf("%s: provisioned.\n", m.Name)
 	return nil
+}
+
+// imageDocker runs the two docker commands [ensureCorpusImage] needs: exists
+// reports whether an image of the name is there, build runs docker build
+// with the arguments given. [hostDocker] runs the host's docker; a test
+// hands in its own.
+type imageDocker struct {
+	exists func(image string) bool
+	build  func(args []string) error
+}
+
+// hostDocker runs the docker on the host's PATH, the build's output on the
+// command's own.
+var hostDocker = imageDocker{
+	exists: func(image string) bool {
+		return exec.Command("docker", "image", "inspect", image).Run() == nil //nolint:gosec // image is named by the corpus directory's content
+	},
+	build: func(args []string) error {
+		build := exec.Command("docker", args...) //nolint:gosec // build context is the fixed corpus directory, pins are validated by parsePins
+		build.Stdout = os.Stdout
+		build.Stderr = os.Stderr
+		return build.Run()
+	},
+}
+
+// ensureCorpusImage returns the corpus image of the build context dockerCtx
+// at pins ([corpusImageTag]), building it with d when no image of its tag
+// exists; corpus names the corpus the lines it prints are about. The tag is
+// the content the image is built from, so an image of that tag is this
+// tree's, built already.
+func ensureCorpusImage(corpus, dockerCtx string, pins *resolvedPins, d imageDocker) (string, error) {
+	if dockerCtx == "" || !hasDockerfile(dockerCtx) {
+		return "", fmt.Errorf("docker context not found at %q", dockerCtx)
+	}
+	tag, err := corpusImageTag(dockerCtx, pins.buildArgs())
+	if err != nil {
+		return "", fmt.Errorf("name the corpus image: %w", err)
+	}
+	image := corpusImageRepository + ":" + tag
+	if d.exists(image) {
+		fmt.Printf("%s: corpus image %s already built\n", corpus, image)
+		return image, nil
+	}
+	fmt.Printf("%s: building corpus image (%s)...\n", corpus, image)
+	if err := d.build(dockerBuildArgs(image, dockerCtx, pins)); err != nil {
+		return "", fmt.Errorf("docker build: %w", err)
+	}
+	return image, nil
 }
 
 // dockerBuildArgs returns the `docker build` argument list for the corpus
@@ -418,7 +459,7 @@ func renderWithPoppler(ctx context.Context, dir string, jobs []popplerJob) (stri
 	}
 	inspect := exec.CommandContext(ctx, docker, "image", "inspect", "--format", "{{.Id}}", image) //nolint:gosec // docker from LookPath, fixed arguments
 	if err := inspect.Run(); err != nil {
-		return "", fmt.Errorf("%w: image %s not built (make corpus-goldens): %w", errPopplerUnavailable, image, err)
+		return "", fmt.Errorf("%w: image %s not built (make corpus-prepare): %w", errPopplerUnavailable, image, err)
 	}
 	var list strings.Builder
 	for _, j := range jobs {

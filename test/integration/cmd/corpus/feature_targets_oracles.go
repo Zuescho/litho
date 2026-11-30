@@ -345,7 +345,7 @@ func validateWithPdfcpu(ctx context.Context, dir string, files []string) (map[st
 	}
 	inspect := exec.CommandContext(ctx, docker, "image", "inspect", "--format", "{{.Id}}", image) //nolint:gosec // docker from LookPath, fixed arguments
 	if err := inspect.Run(); err != nil {
-		return nil, "", fmt.Errorf("%w: image %s not built (make corpus-goldens): %w", errPdfcpuUnavailable, image, err)
+		return nil, "", fmt.Errorf("%w: image %s not built (make corpus-prepare): %w", errPdfcpuUnavailable, image, err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "pdfcpu-files.txt"), []byte(strings.Join(files, "\n")+"\n"), 0o600); err != nil {
 		return nil, "", fmt.Errorf("write pdfcpu files: %w", err)
