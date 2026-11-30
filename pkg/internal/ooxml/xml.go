@@ -185,19 +185,36 @@ const elementsPerCharge = 4096
 // carries and which could name external entities.
 var errDocType = errors.New("a document type declaration")
 
+// parseFrame is an element the parser has opened and not closed. Its
+// character data is its first token's string, and once a second token
+// comes, comments or processing instructions between them, gathered in
+// more until the element ends, so a text split into many tokens is copied
+// once, not once a token.
+type parseFrame struct {
+	el    *Element
+	ns    map[string]string
+	raw   xml.Name
+	text  string
+	more  []byte
+	split bool
+}
+
+// blank reports whether f holds only whitespace.
+func (f *parseFrame) blank() bool {
+	if f.split {
+		return len(bytes.TrimSpace(f.more)) == 0
+	}
+	return strings.TrimSpace(f.text) == ""
+}
+
 // parse is [Parse] over in, with the package's element count.
 func parse(ctx context.Context, in *office.TokenReader, understood []string, count *int) (*Element, error) {
 	dec := xml.NewDecoder(in)
 	dec.Strict = true
 	dec.CharsetReader = charsetReader
 	mem := limits.BudgetFrom(ctx)
-	type frame struct {
-		el  *Element
-		ns  map[string]string
-		raw xml.Name
-	}
 	doc := &Element{}
-	stack := []frame{{el: doc, ns: map[string]string{"xml": "http://www.w3.org/XML/1998/namespace"}}}
+	stack := []parseFrame{{el: doc, ns: map[string]string{"xml": "http://www.w3.org/XML/1998/namespace"}}}
 	for {
 		tok, err := dec.RawToken()
 		if errors.Is(err, io.EOF) {
@@ -227,7 +244,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			if len(stack) > MaxDepth {
 				return nil, fmt.Errorf("%w: XML nested deeper than %d", limits.ErrInputTooLarge, MaxDepth)
 			}
-			parent := stack[len(stack)-1]
+			parent := &stack[len(stack)-1]
 			ns := parent.ns
 			copied := false
 			for _, a := range t.Attr {
@@ -260,11 +277,11 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				}
 				el.Attrs = append(el.Attrs, xml.Attr{Name: xml.Name{Local: requiresURIs}, Value: strings.Join(uris, " ")})
 			}
-			if len(parent.el.Children) == 0 && strings.TrimSpace(parent.el.Text) == "" {
-				parent.el.Text = ""
+			if len(parent.el.Children) == 0 && parent.blank() {
+				*parent = parseFrame{el: parent.el, ns: parent.ns, raw: parent.raw}
 			}
 			parent.el.Children = append(parent.el.Children, el)
-			stack = append(stack, frame{el: el, ns: ns, raw: t.Name})
+			stack = append(stack, parseFrame{el: el, ns: ns, raw: t.Name})
 		case xml.EndElement:
 			if len(stack) <= 1 {
 				return nil, fmt.Errorf("%w: unbalanced end element", office.ErrMalformed)
@@ -274,6 +291,10 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				return nil, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, t.Name.Space, t.Name.Local, top.raw.Space, top.raw.Local)
 			}
 			el := top.el
+			el.Text = top.text
+			if top.split {
+				el.Text = string(top.more)
+			}
 			stack = stack[:len(stack)-1]
 			if el.Is(NSMC, "AlternateContent") {
 				parent := stack[len(stack)-1].el
@@ -281,11 +302,19 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				parent.Children = append(parent.Children, chooseAlternate(el, understood)...)
 			}
 		case xml.CharData:
-			cur := stack[len(stack)-1].el
-			if len(cur.Children) > 0 && len(bytes.TrimSpace(t)) == 0 {
+			cur := &stack[len(stack)-1]
+			if len(cur.el.Children) > 0 && len(bytes.TrimSpace(t)) == 0 {
 				continue
 			}
-			cur.Text += string(t)
+			switch {
+			case cur.split:
+				cur.more = append(cur.more, t...)
+			case cur.text == "":
+				cur.text = string(t)
+			default:
+				cur.more = append(append(make([]byte, 0, 2*(len(cur.text)+len(t))), cur.text...), t...)
+				cur.text, cur.split = "", true
+			}
 		case xml.Directive:
 			if bytes.HasPrefix(bytes.TrimSpace(t), []byte("DOCTYPE")) {
 				return nil, fmt.Errorf("%w: %w", office.ErrMalformed, errDocType)

@@ -188,7 +188,20 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 		stack []*Element
 		root  *Element
 		count int
+		// A text node's character data is its first token's string, and
+		// once a second token comes, comments or processing instructions
+		// between them, gathered in more until an element starts or ends,
+		// so a text split into many tokens is copied once, not once a
+		// token.
+		more  []byte
+		split *Element
 	)
+	gather := func() {
+		if split != nil {
+			split.Text = string(more)
+			split, more = nil, more[:0]
+		}
+	}
 	for {
 		tok, err := d.Token()
 		if errors.Is(err, io.EOF) {
@@ -215,6 +228,7 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
+			gather()
 			if len(stack) >= MaxDepth {
 				return nil, fmt.Errorf("%w: %w past %d levels", limits.ErrInputTooLarge, errTooDeep, MaxDepth)
 			}
@@ -230,6 +244,7 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 			}
 			stack = append(stack, el)
 		case xml.EndElement:
+			gather()
 			if len(stack) > 0 {
 				stack = stack[:len(stack)-1]
 			}
@@ -239,7 +254,10 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 			}
 			p := stack[len(stack)-1]
 			if n := len(p.Children); n > 0 && p.Children[n-1].IsText() {
-				p.Children[n-1].Text += string(t)
+				if last := p.Children[n-1]; split != last {
+					split, more = last, append(more[:0], last.Text...)
+				}
+				more = append(more, t...)
 				continue
 			}
 			p.Children = append(p.Children, &Element{Text: string(t)})

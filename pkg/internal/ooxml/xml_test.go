@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -75,6 +76,31 @@ func TestParse_Text(t *testing.T) {
 	}
 	if root.Text != "" || len(root.Children) != 2 || root.Children[0].Text != "  a & b " || root.Children[1].Text != " " {
 		t.Errorf("text = %q, %+v", root.Text, root.Children)
+	}
+}
+
+// TestParse_TextSplitIntoManyTokensCopiedOnce pins the gathering of an
+// element's character data: 60,000 pieces of text between comments make
+// one text of 120,000 bytes, copied a few times, where joining each piece
+// to the text so far copies about 3.6 GB.
+func TestParse_TextSplitIntoManyTokensCopiedOnce(t *testing.T) {
+	const pieces = 60_000
+	doc := "<p><t>" + strings.Repeat("ab<!---->", pieces) + "</t><t>c<?x?>d</t></p>"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	root, err := Parse(context.Background(), []byte(doc), nil)
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := root.Children[0].Text; got != strings.Repeat("ab", pieces) {
+		t.Errorf("text of %d bytes, want %d", len(got), 2*pieces)
+	}
+	if got := root.Children[1].Text; got != "cd" {
+		t.Errorf("text = %q, want %q", got, "cd")
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 64<<20 {
+		t.Errorf("the parse allocated %d bytes, want at most 64 MiB", alloc)
 	}
 }
 

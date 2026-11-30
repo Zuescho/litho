@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"math/rand/v2"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -120,6 +121,28 @@ func TestParseXML_NoEntityExpansion(t *testing.T) {
 	}
 	if got := el.TextContent(); got != "x & y" {
 		t.Errorf("text = %q", got)
+	}
+}
+
+// TestParseXML_TextSplitIntoManyTokensCopiedOnce pins the gathering of a
+// text node's character data: 60,000 pieces of text between comments make
+// one text of 120,000 bytes, copied a few times, where joining each piece
+// to the text so far copies about 3.6 GB.
+func TestParseXML_TextSplitIntoManyTokensCopiedOnce(t *testing.T) {
+	const pieces = 60_000
+	src := "<a>" + strings.Repeat("ab<!---->", pieces) + "<b/>c<?x?>d</a>"
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	el, err := ParseXML(context.Background(), []byte(src))
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := el.TextContent(), strings.Repeat("ab", pieces)+"cd"; got != want {
+		t.Errorf("text of %d bytes, want %d", len(got), len(want))
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 64<<20 {
+		t.Errorf("the parse allocated %d bytes, want at most 64 MiB", alloc)
 	}
 }
 
