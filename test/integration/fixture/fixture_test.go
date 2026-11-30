@@ -186,10 +186,10 @@ func TestOptionNames_AreTheJSONNamesOfOptions(t *testing.T) {
 	}
 	// The route's fields, then litho's own options, then the key that
 	// borrows a reference, the one that installs fixture fonts, the one
-	// that names the expected text and the one that derives descriptions:
-	// the last four are no fields of the route's.
+	// that names the expected text, the one that derives descriptions and
+	// the dead-end mark: the last five are no fields of the route's.
 	want := append(slices.Clone(OptionNames), LithoOptionNames...)
-	if want = append(want, ReferenceOfName, InstalledFontsName, ExpectedTextName, DerivedAltTextName); !slices.Equal(tags, want) {
+	if want = append(want, ReferenceOfName, InstalledFontsName, ExpectedTextName, DerivedAltTextName, DeadEndName); !slices.Equal(tags, want) {
 		t.Errorf("json names %v, want %v", tags, want)
 	}
 }

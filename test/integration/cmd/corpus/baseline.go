@@ -147,6 +147,9 @@ var costMetrics = map[string]bool{
 	// back. pages_equal, the diff cell's count of fixtures with Chromium's
 	// page count, stays gated as good-when-higher.
 	metricConvertError: true,
+	// The diff cell counts the fixtures marked a dead end whose scores
+	// clear the bars: a stale mark.
+	metricDeadEndPasses: true,
 
 	// The targets cell counts the (fixture, target) cells whose conversion
 	// report disagrees with litho's validator, whose oracles disagree with
@@ -223,6 +226,9 @@ var uncomparedMetrics = map[string]bool{
 	// The diff fixtures left unscored because litho's renderer cannot draw
 	// a page of their reference: an inventory of renderer findings.
 	metricReferenceUndrawn: true,
+	// The diff fixtures left unscored because their options mark them a
+	// dead end: an inventory of judgements kept beside the fixtures.
+	metricDeadEnd: true,
 }
 
 // defaultBaselinePath returns the canonical baseline location. The

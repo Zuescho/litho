@@ -567,8 +567,8 @@ func TestImportedOptions_NamesListedFixturesAlone(t *testing.T) {
 
 // TestCommittedImportedOptionsLoad pins that each options directory of a
 // committed list corpus names a listed fixture and loads as the options of
-// an imported document: an options file naming the expected text alone and
-// that text.
+// an imported document: an options file naming an expected text, with that
+// text, or a dead end, or both.
 func TestCommittedImportedOptionsLoad(t *testing.T) {
 	t.Parallel()
 
@@ -607,8 +607,8 @@ func TestCommittedImportedOptionsLoad(t *testing.T) {
 				t.Errorf("%s %s: %v", m.Name, id, err)
 				continue
 			}
-			if o.ExpectedText == "" {
-				t.Errorf("%s %s: no expected text", m.Name, id)
+			if o.ExpectedText == "" && o.Options.DeadEnd == nil {
+				t.Errorf("%s %s: neither an expected text nor a dead end", m.Name, id)
 			}
 		}
 	}

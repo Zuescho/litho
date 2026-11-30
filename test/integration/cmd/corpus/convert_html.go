@@ -57,6 +57,10 @@ type htmlSettings struct {
 	// feature scores litho's text against in place of the reference's; ""
 	// scores against the reference.
 	ExpectedText string
+	// DeadEnd is no conversion setting either: the dead-end mark the
+	// source's options carry (fixture.DeadEnd), which the diff feature
+	// leaves the source unscored by; nil scores it.
+	DeadEnd *fixture.DeadEnd
 }
 
 // htmlConverter converts an HTML source to a PDF. It is [convertHTML]
@@ -137,7 +141,7 @@ func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSe
 		if fonts, err = sourceFontDirs(fonts, source.Format, source.Options.InstalledFonts); err != nil {
 			return nil, htmlSettings{}, err
 		}
-		return src, htmlSettings{FontDirs: fonts, Format: source.Format, Office: source, ExpectedText: source.ExpectedText}, nil
+		return src, htmlSettings{FontDirs: fonts, Format: source.Format, Office: source, ExpectedText: source.ExpectedText, DeadEnd: source.Options.DeadEnd}, nil
 	}
 	dir := srcPath
 	if info, err := os.Stat(srcPath); err == nil && !info.IsDir() {
@@ -171,6 +175,7 @@ func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSe
 		MarkdownTemplate:  source.MarkdownTemplate,
 		Print:             source.PrintOptions(),
 		ExpectedText:      source.ExpectedText,
+		DeadEnd:           source.Options.DeadEnd,
 	}, nil
 }
 

@@ -167,10 +167,11 @@ func TestOfficeOptionNames_MatchTheJSONNames(t *testing.T) {
 	}
 	// The route's fields, then litho's own options, then the key that
 	// borrows a reference, the one that installs fixture fonts, the one
-	// that derives descriptions, the one that writes comments and the
-	// locale: the last five are no fields of the pinned route's.
+	// that derives descriptions, the one that writes comments, the locale,
+	// the expected text and the dead-end mark: the last seven are no fields
+	// of the pinned route's.
 	want := append(slices.Clone(OfficeOptionNames), OfficeLithoOptionNames...)
-	if want = append(want, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName); !slices.Equal(tags, want) {
+	if want = append(want, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName, DeadEndName); !slices.Equal(tags, want) {
 		t.Errorf("json names %v, want %v", tags, want)
 	}
 }
@@ -531,5 +532,63 @@ func TestLoadImportedOffice_ReadsTheExpectedTextAlone(t *testing.T) {
 	}
 	if _, err := LoadImportedOffice(docs, opts); err == nil {
 		t.Error("a source directory loaded as an imported document")
+	}
+}
+
+// TestDeadEnd_ReadByEveryKindOfOptions pins the dead-end mark: an HTML, an
+// Office and an imported document's options take it, with a kind of
+// [DeadEndKinds] and a note of one line; any other kind, a missing or
+// multi-line note and an unknown key inside the mark fail the load. An
+// imported document's options may hold the mark alone.
+func TestDeadEnd_ReadByEveryKindOfOptions(t *testing.T) {
+	t.Parallel()
+
+	const mark = `{"deadEnd": {"kind": "reference", "note": "LibreOffice prints one tile, off the page"}}`
+	o, err := ParseOfficeOptions([]byte(mark))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.DeadEnd == nil || o.DeadEnd.Kind != "reference" || o.DeadEnd.Note != "LibreOffice prints one tile, off the page" {
+		t.Errorf("office: %+v", o.DeadEnd)
+	}
+	h, err := ParseOptions([]byte(mark))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.DeadEnd == nil || h.DeadEnd.Kind != "reference" {
+		t.Errorf("html: %+v", h.DeadEnd)
+	}
+	for _, kind := range DeadEndKinds {
+		if _, err := ParseOfficeOptions([]byte(`{"deadEnd": {"kind": "` + kind + `", "note": "n"}}`)); err != nil {
+			t.Errorf("kind %s: %v", kind, err)
+		}
+	}
+	for name, data := range map[string]string{
+		"unknown kind":  `{"deadEnd": {"kind": "hard", "note": "n"}}`,
+		"no kind":       `{"deadEnd": {"note": "n"}}`,
+		"no note":       `{"deadEnd": {"kind": "rig"}}`,
+		"blank note":    `{"deadEnd": {"kind": "rig", "note": "  "}}`,
+		"two lines":     `{"deadEnd": {"kind": "rig", "note": "a\nb"}}`,
+		"unknown field": `{"deadEnd": {"kind": "rig", "note": "n", "cell": "x"}}`,
+	} {
+		if _, err := ParseOfficeOptions([]byte(data)); err == nil {
+			t.Errorf("office %s: parsed", name)
+		}
+		if _, err := ParseOptions([]byte(data)); err == nil {
+			t.Errorf("html %s: parsed", name)
+		}
+	}
+
+	docs := t.TempDir()
+	write(t, docs, "tdf1.odp", "pk")
+	doc := filepath.Join(docs, "tdf1.odp")
+	opts := t.TempDir()
+	write(t, opts, OptionsFile, mark)
+	imported, err := LoadImportedOffice(doc, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if imported.Options.DeadEnd == nil || imported.ExpectedText != "" || optionCount(imported) != optionCount(&Office{Format: FormatODP}) {
+		t.Errorf("imported: mark %+v, expected text %q, %d options", imported.Options.DeadEnd, imported.ExpectedText, optionCount(imported))
 	}
 }

@@ -556,3 +556,51 @@ func TestSourceSums_LeaveAnOfficeExpectedTextOut(t *testing.T) {
 		t.Error("a source that names an expected text owns no reference")
 	}
 }
+
+// TestSourceSums_LeaveTheDeadEndOut pins that marking a source a dead end
+// moves no digest a reference records and asks for no twin: an HTML or an
+// Office source given the mark alone keeps the digests it had without
+// it and owns its reference, and an options file with another key still
+// counts that key.
+func TestSourceSums_LeaveTheDeadEndOut(t *testing.T) {
+	t.Parallel()
+
+	const mark = `"deadEnd": {"kind": "reference", "note": "the reference prints one tile"}`
+	for engine, sources := range map[string]map[string]map[string]string{
+		engineChromium: {
+			"plain":       {"index.html": "<p>Text</p>"},
+			"marked":      {"index.html": "<p>Text</p>", "options.json": "{" + mark + "}"},
+			"other":       {"index.html": "<p>Text</p>", "options.json": `{"scale": 0.5}`},
+			"otherMarked": {"index.html": "<p>Text</p>", "options.json": `{"scale": 0.5, ` + mark + "}"},
+		},
+		engineLibreOffice: {
+			"plain":       {"deck.fodp": "<x/>"},
+			"marked":      {"deck.fodp": "<x/>", "options.json": "{" + mark + "}"},
+			"other":       {"deck.fodp": "<x/>", "options.json": `{"nativePages": "1"}`},
+			"otherMarked": {"deck.fodp": "<x/>", "options.json": `{"nativePages": "1", ` + mark + "}"},
+		},
+	} {
+		fx := planSources(t, sources)
+		sums := map[string][2]string{}
+		for _, f := range fx {
+			src, opt, err := sourceSums(engine, f.PDFPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sums[f.ID] = [2]string{src, opt}
+		}
+		if sums["marked"] != sums["plain"] || sums["plain"][1] != "" {
+			t.Errorf("%s: the mark moved the digests: %v against %v", engine, sums["marked"], sums["plain"])
+		}
+		if sums["otherMarked"][0] != sums["other"][0] || sums["otherMarked"][1] == "" {
+			t.Errorf("%s: an options file with another key: %v against %v", engine, sums["otherMarked"], sums["other"])
+		}
+		p, err := planReferences(fx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if p.ownsNoReference("marked") {
+			t.Errorf("%s: a marked source owns no reference", engine)
+		}
+	}
+}

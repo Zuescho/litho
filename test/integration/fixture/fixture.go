@@ -180,6 +180,9 @@ type Options struct {
 	// It is litho's own option, but it draws nothing, so the reference of
 	// the source as written stands for it ([DerivedAltTextName]).
 	DerivedAltText bool `json:"derivedAltText,omitempty"`
+	// DeadEnd marks a source whose diff scores say nothing litho can act
+	// on ([DeadEnd]). Default none.
+	DeadEnd *DeadEnd `json:"deadEnd,omitempty"`
 }
 
 // BandOptions are one band of [Options.Bands].
@@ -357,7 +360,7 @@ func Load(dir string) (*Source, error) {
 func ParseOptions(data []byte) (Options, error) {
 	var o Options
 	names := append(slices.Clone(OptionNames), LithoOptionNames...)
-	if err := decodeStrict(data, append(names, ReferenceOfName, InstalledFontsName, ExpectedTextName, DerivedAltTextName), &o); err != nil {
+	if err := decodeStrict(data, append(names, ReferenceOfName, InstalledFontsName, ExpectedTextName, DerivedAltTextName, DeadEndName), &o); err != nil {
 		return Options{}, err
 	}
 	return o, o.validate()
@@ -456,7 +459,61 @@ func (o Options) validate() error {
 	if o.ReferenceOf != strings.TrimSpace(o.ReferenceOf) || strings.Contains(o.ReferenceOf, "\x00") {
 		return fmt.Errorf("%s %q: want a fixture ID", ReferenceOfName, o.ReferenceOf)
 	}
+	if err := o.DeadEnd.validate(); err != nil {
+		return err
+	}
 	return validateInstalledFonts(o.InstalledFonts)
+}
+
+// DeadEnd marks a source whose diff scores say nothing litho can act on:
+// its reference, or the source itself, is such that no converter faithful
+// to the application's page could clear the bars, or the difference it
+// scores is one no reader of the page sees. The diff feature then leaves
+// the source unscored, its scores kept and its reason printed, so a
+// failing list holds what litho gets wrong alone; a marked source whose
+// scores clear the bars fails until the mark goes. The key is no route
+// field and no litho option: no reference depends on it.
+type DeadEnd struct {
+	// Kind is why the scores say nothing, one of [DeadEndKinds]:
+	//
+	//   - reference: the reference engine prints the page wrong, against
+	//     what the application shows;
+	//   - web: a behaviour of the web print, or a rule of litho's, the
+	//     project does not copy (a dead link, a description printed as
+	//     text);
+	//   - invisible: a difference no reader of the page sees;
+	//   - rig: an artefact of how the rig reads or draws the two PDFs;
+	//   - font: a face no fixture font supplies, which the face check of
+	//     the references cannot see;
+	//   - malformed: a source the application refuses, or one whose parts
+	//     contradict each other;
+	//   - other: anything else, said in the note.
+	Kind string `json:"kind"`
+	// Note says in a line what the reference or the document does.
+	Note string `json:"note"`
+}
+
+// DeadEndName is the key of an options file, HTML or Office, imported
+// Office documents included, that marks a source a dead end ([DeadEnd]).
+// The rig alone reads it: a reference is built and checked without it.
+const DeadEndName = "deadEnd"
+
+// DeadEndKinds are the kinds a [DeadEnd] may name.
+var DeadEndKinds = []string{"reference", "web", "invisible", "rig", "font", "malformed", "other"}
+
+// validate checks that d names a kind of [DeadEndKinds] and a note of one
+// line; a nil d marks nothing.
+func (d *DeadEnd) validate() error {
+	if d == nil {
+		return nil
+	}
+	if !slices.Contains(DeadEndKinds, d.Kind) {
+		return fmt.Errorf("%s kind %q: want one of %s", DeadEndName, d.Kind, strings.Join(DeadEndKinds, ", "))
+	}
+	if strings.TrimSpace(d.Note) == "" || strings.ContainsAny(d.Note, "\r\n") {
+		return fmt.Errorf("%s note %q: want a line saying what the reference or the document does", DeadEndName, d.Note)
+	}
+	return nil
 }
 
 // ExpectedTextName is the key of an options file that names the text file

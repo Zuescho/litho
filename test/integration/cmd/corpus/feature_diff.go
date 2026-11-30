@@ -36,6 +36,16 @@ const diffDPI = renderDPI
 // not gated: each is a finding about the renderer.
 const metricReferenceUndrawn = "reference_undrawn"
 
+// metricDeadEnd counts the diff fixtures left unscored because their
+// options mark them a dead end (fixture.DeadEnd). An inventory, not gated:
+// each is a judgement recorded beside the fixture.
+const metricDeadEnd = "dead_end"
+
+// metricDeadEndPasses counts the fixtures marked a dead end whose scores
+// clear the bars: the mark is stale, and the fixture fails until it goes.
+// A cost metric.
+const metricDeadEndPasses = "dead_end_passes"
+
 // The layout score's tolerance of position (see [layoutScore]), in pixels
 // at 72 dpi. A page is halved to one pixel per two points, blurred with a box
 // of layoutBlur half-pixels each way, cut into bands of layoutBand
@@ -510,7 +520,7 @@ func (f *diffFeature) golden(id string) *diffGolden {
 }
 
 // CountsSkippedMetrics counts the metrics of the fixtures the cell leaves
-// unscored, reference_fonts_missing and reference_undrawn.
+// unscored, reference_fonts_missing, reference_undrawn and dead_end.
 func (f *diffFeature) CountsSkippedMetrics() {}
 
 // diffOutput is Run's output.
@@ -535,6 +545,9 @@ type diffOutput struct {
 	// ExpectedText reports a text score against the source's expected
 	// text, not the reference's: its page results carry no text score.
 	ExpectedText bool `json:"expected_text,omitempty"`
+	// DeadEnd is the dead-end mark the source's options carry: the
+	// fixture is left unscored, unless its scores clear the bars.
+	DeadEnd *fixture.DeadEnd `json:"dead_end,omitempty"`
 }
 
 // diffPageResult is the comparison of one page.
@@ -607,7 +620,7 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 		if lctx.Err() != nil {
 			return nil, lctx.Err()
 		}
-		return json.Marshal(diffOutput{Outcome: outcomeError, Reason: err.Error(), GoldenPages: g.text.NumPages, Scores: zeroDiffScores()})
+		return json.Marshal(diffOutput{Outcome: outcomeError, Reason: err.Error(), GoldenPages: g.text.NumPages, Scores: zeroDiffScores(), DeadEnd: settings.DeadEnd})
 	}
 	f.mu.RLock()
 	borrowed := f.borrowed[fixtureID]
@@ -632,7 +645,7 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 	if ctx.Err() != nil {
 		return nil, ctx.Err()
 	}
-	out.ReferenceOf, out.MissingFonts = borrowed, g.missingFonts
+	out.ReferenceOf, out.MissingFonts, out.DeadEnd = borrowed, g.missingFonts, settings.DeadEnd
 	sum := sha256.Sum256(data)
 	out.PDFSHA256 = hex.EncodeToString(sum[:])
 	f.scoreForm(ctx, g, data, &out)
@@ -641,7 +654,8 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 
 // readImportedOptions reads into s the options the corpus keeps for the
 // imported document srcPath of the fixture id ([Manifest.ImportedOptions]):
-// its expected text. A fixture without them keeps s as it is.
+// its expected text and its dead-end mark. A fixture without them keeps s
+// as it is.
 func (f *diffFeature) readImportedOptions(srcPath, id string, s *htmlSettings) error {
 	f.mu.RLock()
 	m := f.m
@@ -657,7 +671,7 @@ func (f *diffFeature) readImportedOptions(srcPath, id string, s *htmlSettings) e
 	if err != nil {
 		return fmt.Errorf("read: %w", err)
 	}
-	s.Office, s.ExpectedText = source, source.ExpectedText
+	s.Office, s.ExpectedText, s.DeadEnd = source, source.ExpectedText, source.Options.DeadEnd
 	return nil
 }
 
@@ -1246,7 +1260,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 	if err := json.Unmarshal(output, &got); err != nil {
 		return Verdict{
 			FixtureID: fixtureID, Outcome: outcomeError, Reason: fmt.Sprintf("decode output: %v", err),
-			Scores: zeroDiffScores(), Metrics: map[string]int{metricConvertError: 1, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0},
+			Scores: zeroDiffScores(), Metrics: map[string]int{metricConvertError: 1, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0},
 		}
 	}
 	if got.Scores == nil {
@@ -1265,7 +1279,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		}
 		return Verdict{
 			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: reason, Scores: got.Scores,
-			Metrics:   map[string]int{metricReferenceFontsMissing: 1, metricReferenceUndrawn: 0},
+			Metrics:   map[string]int{metricReferenceFontsMissing: 1, metricReferenceUndrawn: 0, metricDeadEnd: 0},
 			PDFSHA256: got.PDFSHA256,
 		}
 	}
@@ -1275,7 +1289,17 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		// conversion.
 		return Verdict{
 			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: "unscored: " + got.Undrawn, Scores: got.Scores,
-			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 1},
+			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 1, metricDeadEnd: 0},
+			PDFSHA256: got.PDFSHA256,
+		}
+	}
+	if d := got.DeadEnd; d != nil && got.Outcome != outcomePass {
+		// Unscored as well, its scores kept: the fixture's options record
+		// why no faithful conversion could clear the bars, or why the
+		// difference they score is no fault of litho's.
+		return Verdict{
+			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: fmt.Sprintf("unscored (dead end, %s): %s", d.Kind, d.Note), Scores: got.Scores,
+			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 1},
 			PDFSHA256: got.PDFSHA256,
 		}
 	}
@@ -1284,15 +1308,20 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		Outcome:   got.Outcome,
 		Reason:    got.Reason,
 		Scores:    got.Scores,
-		Metrics:   map[string]int{metricConvertError: 0, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0},
+		Metrics:   map[string]int{metricConvertError: 0, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0},
 		PDFSHA256: got.PDFSHA256,
 	}
 	s := got.Scores
 	v.Score = (s[scorePages] + s[scoreText] + s[scoreLinks] + s[scoreLayout]) / 4
-	switch got.Outcome {
-	case outcomePass:
+	switch {
+	case got.Outcome == outcomePass && got.DeadEnd != nil:
+		// A mark that no longer holds fails the fixture, so it cannot
+		// stay on a document litho now converts right.
+		v.Outcome, v.Metrics[metricDeadEndPasses] = outcomeFail, 1
+		v.Reason = fmt.Sprintf("passes: drop its %s (%s): %s", fixture.DeadEndName, got.DeadEnd.Kind, got.DeadEnd.Note)
+	case got.Outcome == outcomePass:
 		v.Match = true
-	case outcomeFail:
+	case got.Outcome == outcomeFail:
 	default:
 		v.Outcome = outcomeError
 		v.Metrics[metricConvertError] = 1

@@ -122,6 +122,10 @@ type OfficeOptions struct {
 	// [Options.ExpectedText]). It is no route field and no litho option:
 	// no reference depends on it. Default none.
 	ExpectedText string `json:"expectedText,omitempty"`
+	// DeadEnd marks a source whose diff scores say nothing litho can act
+	// on ([DeadEnd]). It is no route field and no litho option: no
+	// reference depends on it. Default none.
+	DeadEnd *DeadEnd `json:"deadEnd,omitempty"`
 }
 
 // OfficeOptionNames are the keys of an Office options file, the JSON names
@@ -271,10 +275,10 @@ func LoadOffice(path string) (*Office, error) {
 // LoadImportedOffice reads a document of an imported corpus, one a corpus
 // fetches and never commits, with the options the corpus keeps for it in
 // the directory dir: an options file and the expected text file it names,
-// and nothing else. Such options name the expected text alone
-// ([ImportedOptionNames]): the document is converted at the defaults, as
-// its reference engine prints it, so no option may change what litho
-// prints.
+// and nothing else. Such options name the expected text and the dead-end
+// mark alone ([ImportedOptionNames]): the document is converted at the
+// defaults, as its reference engine prints it, so no option may change what
+// litho prints.
 func LoadImportedOffice(path, dir string) (*Office, error) {
 	o, err := LoadOffice(path)
 	if err != nil {
@@ -310,7 +314,7 @@ func LoadImportedOffice(path, dir string) (*Office, error) {
 
 // ImportedOptionNames are the keys the options of an imported document may
 // name ([LoadImportedOffice]).
-var ImportedOptionNames = []string{ExpectedTextName}
+var ImportedOptionNames = []string{ExpectedTextName, DeadEndName}
 
 // readOfficeOptions reads the Office options file at path.
 func readOfficeOptions(path string) (OfficeOptions, error) {
@@ -344,7 +348,7 @@ func readExpectedText(dir, name string) (string, error) {
 func ParseOfficeOptions(data []byte) (OfficeOptions, error) {
 	var o OfficeOptions
 	names := append(slices.Clone(OfficeOptionNames), OfficeLithoOptionNames...)
-	if err := decodeStrict(data, append(names, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName), &o); err != nil {
+	if err := decodeStrict(data, append(names, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName, DeadEndName), &o); err != nil {
 		return OfficeOptions{}, err
 	}
 	return o, o.validate()
@@ -387,6 +391,9 @@ func (o OfficeOptions) validate() error {
 	if name := o.ExpectedText; name != "" && (name != filepath.Base(name) || strings.ContainsAny(name, `/\`) || name == "." || name == ".." ||
 		name == OptionsFile || officeFormats[strings.ToLower(filepath.Ext(name))] != "") {
 		return fmt.Errorf("%s %q: want a text file of the source directory", ExpectedTextName, name)
+	}
+	if err := o.DeadEnd.validate(); err != nil {
+		return err
 	}
 	return validateInstalledFonts(o.InstalledFonts)
 }
