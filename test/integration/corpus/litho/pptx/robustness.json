@@ -19,6 +19,11 @@
     "result": "ErrConvertInputTooLarge",
     "why": "Every XML part inflates to 120 MiB, under the cap on one part: together they pass what one package may inflate to."
   },
+  "hostile-effect-blurs": {
+    "result": "pdf",
+    "require": ["Hostile marker text"],
+    "why": "300 shapes casting shadows of blur 2^31 - 1 EMU under themselves and their text and inside their glyphs: a blur that wide is drawn by three boxes, a few operations a pixel, and the surfaces that find the glyphs' ink count against the page's pixels."
+  },
   "hostile-fuzz-1": {
     "result": "any",
     "why": "The main part with bytes flipped, deleted and repeated from a fixed seed: any end but a crash or a panic."

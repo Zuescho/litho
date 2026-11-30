@@ -82,6 +82,8 @@ const (
 	// bindingStoreNodes empty elements, the node they select last.
 	bindingControls   = 512
 	bindingStoreNodes = 100_000
+	// blurShapes shapes each cast a shadow of the widest blur.
+	blurShapes = 300
 )
 
 var reSectPr = regexp.MustCompile(`<w:sectPr>`)
@@ -467,6 +469,18 @@ func pptxHostile() []hostileDoc {
 				repeatBlocks(paraFlood, func(i int) string {
 					return fmt.Sprintf(`<a:p %s><a:r><a:rPr lang="en-US" sz="4000"/><a:t>paragraph %d</a:t></a:r></a:p>`, nsA, i)
 				}) + `</p:txBody></p:sp>`
+		})},
+		{"effect-blurs", withBodyContent("pptx", func() string {
+			// Shadows of the widest blur ST_PositiveCoordinate allows,
+			// under the shapes and their text and inside the glyphs.
+			shadow := `<a:effectLst ` + nsA + `><a:outerShdw blurRad="` + maxInt32 + `" dist="` + maxInt32 + `" dir="2700000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>`
+			inner := `<a:effectLst ` + nsA + `><a:innerShdw blurRad="` + maxInt32 + `" dist="` + maxInt32 + `" dir="5400000"><a:srgbClr val="FF0000"/></a:innerShdw></a:effectLst>`
+			return shapeText(0, 0, 0, 2000000, 500000, hostileMarker) + repeatBlocks(blurShapes, func(i int) string {
+				return fmt.Sprintf(`<p:sp><p:nvSpPr><p:cNvPr id="%d" name="b%d"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>`+
+					`<p:spPr><a:xfrm %s><a:off x="%d" y="%d"/><a:ext cx="2000000" cy="1000000"/></a:xfrm><a:prstGeom prst="rect" %s><a:avLst/></a:prstGeom><a:noFill %s/>%s</p:spPr>`+
+					`<p:txBody><a:bodyPr %s/><a:lstStyle %s/><a:p %s><a:r><a:rPr lang="en-US" sz="4000" %s>%s</a:rPr><a:t>shadow text</a:t></a:r></a:p></p:txBody></p:sp>`,
+					5000+i, i, nsA, (i%10)*800000, (i/10)*200000, nsA, nsA, shadow, nsA, nsA, nsA, nsA, inner)
+			})
 		})},
 		{"table-huge", withBodyContent("pptx", func() string {
 			const n = 200
