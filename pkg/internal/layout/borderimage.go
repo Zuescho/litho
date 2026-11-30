@@ -44,37 +44,13 @@ func (p *painter) borderImage(b *box, st *css.Style, r typeset.Rect, bd [4]float
 	} else {
 		strip = nil
 	}
-	// CSS Backgrounds 3, 6.5: the border image area is the border box
-	// grown by the outsets, a number multiplying the border width.
-	var out [4]float64
-	for s := range 4 {
-		if !draw[s] {
-			continue
-		}
-		o := bi.Outset[s]
-		switch o.Kind { //nolint:exhaustive // the outset is a number or a length
-		case css.Number:
-			out[s] = clamp(o.Value) * bd[s]
-		case css.Points:
-			out[s] = clamp(o.Value)
-		}
-		out[s] = max(out[s], 0)
-	}
-	area := typeset.Rect{
-		X: r.X - out[css.Left], Y: r.Y - out[css.Top],
-		Width:  r.Width + out[css.Left] + out[css.Right],
-		Height: r.Height + out[css.Top] + out[css.Bottom],
-	}
-	if !numeric.PositiveFinite(area.Width) || !numeric.PositiveFinite(area.Height) {
-		return true
-	}
-	src, ok := p.nineSource(bi, area, r.Y)
+	src, pieces, area, ok := p.ninePlan(bi, r, bd, draw)
 	if !ok {
 		return false
 	}
-	slices := sliceSizes(bi, src)
-	widths := imageWidths(bi, src, slices, bd, draw, area)
-	pieces := ninePieces(bi, src, slices, widths, area)
+	if len(pieces) == 0 {
+		return true
+	}
 	g := &ditem{group: true}
 	tiles := 0
 	// The picture is decoded once for the nine pieces, on the first cut,
@@ -126,6 +102,43 @@ cut:
 	c := p.holder(b, false)
 	c.kids = append(c.kids, g)
 	return true
+}
+
+// ninePlan returns the image of bi, its nine pieces and the border image
+// area over the border box r whose used border widths are bd, the sides
+// in draw: the border box grown by the outsets, a number multiplying the
+// border width (CSS Backgrounds 3, 6.5). It reports false when the image
+// failed to load, and no pieces for an empty area.
+func (p *painter) ninePlan(bi *css.BorderImage, r typeset.Rect, bd [4]float64, draw [4]bool) (nineSource, []ninePiece, typeset.Rect, bool) {
+	var out [4]float64
+	for s := range 4 {
+		if !draw[s] {
+			continue
+		}
+		o := bi.Outset[s]
+		switch o.Kind { //nolint:exhaustive // the outset is a number or a length
+		case css.Number:
+			out[s] = clamp(o.Value) * bd[s]
+		case css.Points:
+			out[s] = clamp(o.Value)
+		}
+		out[s] = max(out[s], 0)
+	}
+	area := typeset.Rect{
+		X: r.X - out[css.Left], Y: r.Y - out[css.Top],
+		Width:  r.Width + out[css.Left] + out[css.Right],
+		Height: r.Height + out[css.Top] + out[css.Bottom],
+	}
+	if !numeric.PositiveFinite(area.Width) || !numeric.PositiveFinite(area.Height) {
+		return nineSource{}, nil, area, true
+	}
+	src, ok := p.nineSource(bi, area, r.Y)
+	if !ok {
+		return nineSource{}, nil, area, false
+	}
+	slices := sliceSizes(bi, src)
+	widths := imageWidths(bi, src, slices, bd, draw, area)
+	return src, ninePieces(bi, src, slices, widths, area), area, true
 }
 
 // imageStrip places one fragment of an inline box on the strip of all its
@@ -415,12 +428,36 @@ func (pc ninePiece) tiles() []typeset.Rect {
 }
 
 // nineTile returns the display item drawing the piece's image part into
-// the tile t, clipped to the tile and the piece's region: the whole
-// image scaled so the part lands on the tile.
+// the tile t, clipped to the tile and the piece's region ([nineFrag]).
 func (p *painter) nineTile(src nineSource, pc ninePiece, t typeset.Rect) *ditem {
-	clip, ok := intersect(t, pc.dst)
+	f, clip, ok := p.e.nineFrag(src, pc, t)
 	if !ok {
 		return nil
+	}
+	page := -1
+	if p.mono >= 0 {
+		page = p.mono
+	}
+	if clip == t {
+		if _, cut := f.(*typeset.Image); cut && pc.crop != nil {
+			return &ditem{frag: f, y0: t.Y, y1: t.Y + t.Height, page: page}
+		}
+	}
+	return &ditem{
+		group: true,
+		fx:    &groupFx{opacity: 1, clip: &typeset.Path{Ops: rectOps(clip), Fill: &typeset.Fill{}}},
+		kids:  []*ditem{{frag: f, y0: clip.Y, y1: clip.Y + clip.Height, page: page}},
+	}
+}
+
+// nineFrag returns the fragment drawing the piece's image part into the
+// tile t and the rectangle it is clipped to, the tile and the piece's
+// region: the whole image scaled so the part lands on the tile; false
+// for a tile outside the region or an image that draws nothing.
+func (e *engine) nineFrag(src nineSource, pc ninePiece, t typeset.Rect) (typeset.Fragment, typeset.Rect, bool) {
+	clip, ok := intersect(t, pc.dst)
+	if !ok {
+		return nil, typeset.Rect{}, false
 	}
 	kx, ky := t.Width/pc.src.Width, t.Height/pc.src.Height
 	img := typeset.Rect{X: t.X - float64(pc.src.X*kx), Y: t.Y - float64(pc.src.Y*ky), Width: src.w * kx, Height: src.h * ky}
@@ -428,39 +465,26 @@ func (p *painter) nineTile(src nineSource, pc ninePiece, t typeset.Rect) *ditem 
 	// scaled: the image is cut after it is sized (CSS Backgrounds 3,
 	// 6.2), so a vector one keeps its own aspect ratio inside it.
 	natural := typeset.Rect{Width: src.w, Height: src.h}
-	page := -1
-	if p.mono >= 0 {
-		page = p.mono
-	}
 	var inner typeset.Fragment
 	switch {
 	case pc.crop != nil:
 		// The cut-out part fills the tile: no neighbouring pixel bleeds
 		// into it, as Blink draws each piece from its own sub-image.
-		f := &typeset.Image{Rect: t, Source: pc.crop}
-		if clip == t {
-			return &ditem{frag: f, y0: t.Y, y1: t.Y + t.Height, page: page}
-		}
-		inner = f
+		return &typeset.Image{Rect: t, Source: pc.crop}, clip, true
 	case src.pic != nil && src.pic.Vector == nil:
 		inner = &typeset.Image{Rect: img, Source: src.pic.Source}
 	case src.pic != nil:
-		inner = p.e.pictureFrag(src.pic, natural, nil)
+		inner = e.pictureFrag(src.pic, natural, nil)
 	case src.fill != nil:
 		inner = &typeset.Path{Ops: rectOps(natural), Fill: src.fill}
 	}
 	if inner == nil {
-		return nil
+		return nil, typeset.Rect{}, false
 	}
-	f := inner
-	if _, raster := inner.(*typeset.Image); !raster {
-		f = &typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: kx, D: ky, E: img.X, F: img.Y}, Content: []typeset.Fragment{inner}}
+	if _, raster := inner.(*typeset.Image); raster {
+		return inner, clip, true
 	}
-	return &ditem{
-		group: true,
-		fx:    &groupFx{opacity: 1, clip: &typeset.Path{Ops: rectOps(clip), Fill: &typeset.Fill{}}},
-		kids:  []*ditem{{frag: f, y0: clip.Y, y1: clip.Y + clip.Height, page: page}},
-	}
+	return &typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: kx, D: ky, E: img.X, F: img.Y}, Content: []typeset.Fragment{inner}}, clip, true
 }
 
 // cropKey identifies a part of a raster image cut out by [cropSource].

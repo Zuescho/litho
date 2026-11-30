@@ -17,6 +17,22 @@ const (
 	ImageSpace
 )
 
+// MaskBorderMode is mask-border-mode (CSS Masking 1, 7.7): how the mask
+// border image masks. The zero value is the initial one.
+type MaskBorderMode uint8
+
+// The mask-border-mode values.
+const (
+	// MaskBorderAlpha masks by the image's alpha.
+	MaskBorderAlpha MaskBorderMode = iota
+	// MaskBorderLuminance masks by the image's luminance times its alpha.
+	MaskBorderLuminance
+)
+
+// maskBorderModes are the mask-border-mode keywords. Immutable lookup
+// table.
+var maskBorderModes = map[string]MaskBorderMode{"alpha": MaskBorderAlpha, "luminance": MaskBorderLuminance}
+
 // BorderImage is a computed border-image (CSS Backgrounds 3, 6) or
 // mask-border (CSS Masking 1, 7): an image drawn over the border area,
 // cut in nine pieces.
@@ -44,6 +60,9 @@ type BorderImage struct {
 	// Repeat holds the horizontal then the vertical tiling of the edge and
 	// middle pieces (CSS Backgrounds 3, 6.6).
 	Repeat [2]ImageRepeat
+	// Mode is the mask-border-mode of a mask border; a border image
+	// leaves it alpha.
+	Mode MaskBorderMode
 }
 
 // HasImage reports whether the border image names an image.
@@ -327,6 +346,37 @@ func expandBorderImage(first propID) func(v []token, c *declCtx) ([]entry, bool)
 		}
 		return out, true
 	}
+}
+
+// expandMaskBorder expands the mask-border shorthand (CSS Masking 1,
+// 7.8): the border-image grammar of its first five longhands, with
+// mask-border-mode's keyword anywhere among its parts, each part left out
+// reset to its initial value.
+func expandMaskBorder(v []token, c *declCtx) ([]entry, bool) {
+	mode := entry{pMaskBorderMode, wideInitial}
+	rest := make([]token, 0, len(v))
+	for _, t := range v {
+		if m, ok := maskBorderModes[lower(t.value)]; ok && t.typ == tIdent {
+			if mode.v != wideInitial {
+				return nil, false
+			}
+			mode.v = m
+			continue
+		}
+		rest = append(rest, t)
+	}
+	if len(rest) == 0 && mode.v != wideInitial {
+		out := []entry{mode}
+		for id := pMaskBorderSource; id < pMaskBorderMode; id++ {
+			out = append(out, entry{id, wideInitial})
+		}
+		return out, true
+	}
+	out, ok := expandBorderImage(pMaskBorderSource)(rest, c)
+	if !ok {
+		return nil, false
+	}
+	return append(out, mode), true
 }
 
 // quadToken reports whether t can be one value of border-image-width

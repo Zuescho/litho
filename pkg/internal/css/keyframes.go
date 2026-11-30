@@ -321,7 +321,7 @@ var discreteAnimation = func() [numProps]bool {
 		pListStyleImage, pBorderCollapse, pCaptionSide, pEmptyCells, pTableLayout, pBreakBefore,
 		pBreakAfter, pBreakInside, pObjectFit, pContent, pQuotes, pFlexDirection, pFlexWrap,
 		pJustifyContent, pAlignContent, pAlignItems, pAlignSelf, pPage, pBorderImageSource,
-		pBorderImageRepeat, pMaskBorderSource, pMaskBorderRepeat, pBgAttachment, pGridTemplateAreas,
+		pBorderImageRepeat, pMaskBorderSource, pMaskBorderRepeat, pMaskBorderMode, pBgAttachment, pGridTemplateAreas,
 		pGridAutoFlow, pGridRowStart, pGridRowEnd, pGridColumnStart, pGridColumnEnd, pJustifyItems,
 		pJustifySelf, pBlockEllipsis, pContinue, pTextJustify, pTextAutospace, pFontSynthesisWeight,
 		pFontSynthesisStyle, pTextSpacingTrim, pStringSet, pFootnoteDisplay, pFootnotePolicy, pBookmarkLabel, pBookmarkState,

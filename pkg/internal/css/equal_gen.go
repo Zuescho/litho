@@ -1615,6 +1615,9 @@ func equalBorderImage(a, b *BorderImage) bool {
 	if a.Repeat != b.Repeat {
 		return false
 	}
+	if a.Mode != b.Mode {
+		return false
+	}
 	return true
 }
 
@@ -1635,6 +1638,7 @@ func hashBorderImage(h uint64, x *BorderImage) uint64 {
 	for i1 := range x.Repeat {
 		h = mix(h, uint64(x.Repeat[i1]))
 	}
+	h = mix(h, uint64(x.Mode))
 	return h
 }
 

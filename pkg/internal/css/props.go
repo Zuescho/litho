@@ -139,6 +139,7 @@ const (
 	pMaskBorderWidth
 	pMaskBorderOutset
 	pMaskBorderRepeat
+	pMaskBorderMode
 	pBgAttachment
 	pGridTemplateRows
 	pGridTemplateColumns
@@ -1070,6 +1071,7 @@ func init() {
 	for i, def := range borderImageProps("mask-border", func(s *Style) *BorderImage { return &s.MaskBorder }, true) {
 		props[pMaskBorderSource+propID(i)] = def
 	}
+	props[pMaskBorderMode] = enumProp("mask-border-mode", false, func(s *Style) *MaskBorderMode { return &s.MaskBorder.Mode }, maskBorderModes)
 	for id, def := range gridProps() {
 		props[id] = def
 	}

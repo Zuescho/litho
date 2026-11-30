@@ -215,7 +215,7 @@ func initShorthands() {
 			},
 		},
 		"border-image":           {longhands: ids(pBorderImageSource, 5), expand: expandBorderImage(pBorderImageSource)},
-		"mask-border":            {longhands: ids(pMaskBorderSource, 5), expand: expandBorderImage(pMaskBorderSource)},
+		"mask-border":            {longhands: ids(pMaskBorderSource, 6), expand: expandMaskBorder},
 		"-webkit-border-image":   {longhands: ids(pBorderImageSource, 5), expand: expandLegacyBorderImage(pBorderImageSource)},
 		"-webkit-mask-box-image": {longhands: ids(pMaskBorderSource, 5), expand: expandLegacyBorderImage(pMaskBorderSource)},
 		"mask":                   {longhands: ids(pMaskImage, 8), expand: expandMask},

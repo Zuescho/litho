@@ -21,7 +21,8 @@ type maskLayer struct {
 }
 
 // maskOf returns the soft mask of b's mask in flow coordinates, nil for
-// none (CSS Masking 1, 6). Each layer is laid out as a background image
+// none (CSS Masking 1, 6), its mask border a layer above the others that
+// adds to them ([painter.maskBorderOf]). Each layer is laid out as a background image
 // is, over its origin box and clipped to its clip box. Layers that all
 // mask by alpha and add up are one alpha mask: their source-over
 // composite is the mask the layers add to. Otherwise each layer becomes
@@ -55,10 +56,14 @@ type maskLayer struct {
 //     fetch fails and it prints the element unmasked.
 func (p *painter) maskOf(b *box) *typeset.SoftMask {
 	layers := b.st.MaskLayers()
-	if len(layers) == 0 {
+	border, bordered := p.maskBorderOf(b)
+	if len(layers) == 0 && !bordered {
 		return nil
 	}
-	drawn := make([]maskLayer, 0, len(layers))
+	drawn := make([]maskLayer, 0, len(layers)+1)
+	if bordered {
+		drawn = append(drawn, border)
+	}
 	for _, l := range layers {
 		ml := p.maskLayer(b, l)
 		if ml.unread {

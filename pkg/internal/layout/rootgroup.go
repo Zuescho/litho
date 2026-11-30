@@ -27,7 +27,7 @@ func rootGroup(rb *box) bool {
 		return false
 	}
 	st := rb.st
-	return st.Opacity < 1 || !st.ClipPath.None() || len(st.Mask.Images) > 0 || len(st.Filter) > 0
+	return st.Opacity < 1 || !st.ClipPath.None() || len(st.Mask.Images) > 0 || rb.maskBordered() || len(st.Filter) > 0
 }
 
 // rootGroupOf returns the root group of page k: content, the canvas and

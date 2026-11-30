@@ -99,7 +99,33 @@ func TestBorderImage_MaskBorder(t *testing.T) {
 	if m.Source != "a.png" || !m.Fill || m.Slice[0] != pct(0.2) || m.Width[0].Kind != Auto || s.BorderImage.HasImage() {
 		t.Errorf("mask-border = %+v", m)
 	}
-	if s = styleOf(t, ""); s.MaskBorder.Slice[0] != num(0) || s.MaskBorder.Width[0].Kind != Auto {
+	if s = styleOf(t, ""); s.MaskBorder.Slice[0] != num(0) || s.MaskBorder.Width[0].Kind != Auto || s.MaskBorder.Mode != MaskBorderAlpha {
 		t.Errorf("initial mask-border = %+v", s.MaskBorder)
+	}
+}
+
+// mask-border-mode is a longhand of mask-border, its keyword anywhere
+// among the shorthand's parts and reset by it when left out (CSS Masking
+// 1, 7.7 and 7.8); -webkit-mask-box-image, which has no mode, leaves it.
+func TestBorderImage_MaskBorderMode(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		decl string
+		want MaskBorderMode
+		src  string
+	}{
+		{"mask-border-mode: luminance", MaskBorderLuminance, ""},
+		{"mask-border: luminance url(a.png) 10 round", MaskBorderLuminance, "a.png"},
+		{"mask-border: url(a.png) 10 / 2px luminance", MaskBorderLuminance, "a.png"},
+		{"mask-border: luminance", MaskBorderLuminance, ""},
+		{"mask-border-mode: luminance; mask-border: url(a.png) 10", MaskBorderAlpha, "a.png"},
+		{"mask-border-mode: luminance; -webkit-mask-box-image: url(a.png) 10", MaskBorderLuminance, "a.png"},
+		{"mask-border: url(a.png) alpha luminance", MaskBorderAlpha, ""},
+	}
+	for _, tt := range tests {
+		m := styleOf(t, tt.decl).MaskBorder
+		if m.Mode != tt.want || m.Source != tt.src {
+			t.Errorf("%s: mode %v, source %q; want %v, %q", tt.decl, m.Mode, m.Source, tt.want, tt.src)
+		}
 	}
 }
