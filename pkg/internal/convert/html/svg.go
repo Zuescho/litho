@@ -204,10 +204,17 @@ func (b *builder) inlineSVG(ctx context.Context, n *dom.Node, st *css.Style, dep
 // drawing, it inherits the element's colour, font and language, and its
 // text falls back as Chromium's does.
 func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
-	var sheets []string
-	for _, s := range b.scan.sheets {
-		if s.Data == "style" && !within(s, n) {
-			sheets = append(sheets, textContent(s))
+	if b.svgSheets == nil {
+		// Parsed once: every drawing of the document takes the same
+		// sheets, but for its own, which it leaves to itself.
+		b.svgSheets = []*svg.StyleSheet{}
+		for _, s := range b.scan.sheets {
+			if s.Data != "style" {
+				continue
+			}
+			if sh := svg.ParseStyleSheet(textContent(s), s); sh.Len() > 0 {
+				b.svgSheets = append(b.svgSheets, sh)
+			}
 		}
 	}
 	opts := svg.Options{
@@ -224,7 +231,7 @@ func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
 			Italic:   st.FontStyle != css.FontNormal,
 			Lang:     b.langOf(n),
 		},
-		Sheets: sheets,
+		Sheets: b.svgSheets,
 	}
 	if b.foreign != nil {
 		opts.Foreign = b.foreign.layOut
@@ -470,14 +477,4 @@ func documentOf(n *dom.Node) *dom.Node {
 		n = n.Parent
 	}
 	return n
-}
-
-// within reports whether n lies in the subtree of root.
-func within(n, root *dom.Node) bool {
-	for p := n; p != nil; p = p.Parent {
-		if p == root {
-			return true
-		}
-	}
-	return false
 }

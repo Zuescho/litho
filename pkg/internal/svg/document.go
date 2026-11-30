@@ -70,10 +70,12 @@ type Options struct {
 	Image func(ctx context.Context, href string) (*Raster, error)
 	// Context is the inherited state of the embedding document.
 	Context Context
-	// Sheets are style sheet texts that apply to the drawing before its
-	// own style elements: the style sheets of the HTML document an inline
-	// SVG sits in.
-	Sheets []string
+	// Sheets are style sheets that apply to the drawing before its own
+	// style elements: the style sheets of the HTML document an inline SVG
+	// sits in, parsed once for all its drawings by [ParseStyleSheet]. A
+	// sheet read from a style element inside the drawing's tree is left
+	// out: the drawing reads its own.
+	Sheets []*StyleSheet
 	// Logger receives diagnostics, nil for none.
 	Logger *slog.Logger
 	// Foreign lays out the content of the foreignObject element n in a
@@ -104,10 +106,17 @@ type Size struct {
 // Document is a parsed SVG drawing, ready to be drawn at any size. It is
 // safe for concurrent use.
 type Document struct {
-	root  *html.Node
-	opts  Options
-	ids   map[string]*html.Node
+	root *html.Node
+	opts Options
+	ids  map[string]*html.Node
+	// rules holds the rules of the drawing's own style elements, which
+	// apply after the outer rules of [Options.Sheets]; outer counts
+	// those, and own holds the style elements of the drawing's tree,
+	// whose sheets the outer rules leave out, nil for none. Both hold at
+	// most [maxStyleRules] rules together.
 	rules []rule
+	outer int
+	own   map[*html.Node]bool
 	size  Size
 	// viewBox is the root's viewBox, ok false for none.
 	viewBox viewBox
@@ -251,7 +260,7 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 		decls: map[*html.Node][]declaration{}, domStyle: map[*html.Node]*style{},
 		cache: map[[2]float64][]typeset.Fragment{}, warned: map[string]bool{},
 	}
-	sheets := append([]string(nil), opts.Sheets...)
+	var sheets []string
 	count := 0
 	var walk func(n *html.Node, depth int)
 	walk = func(n *html.Node, depth int) {
@@ -284,8 +293,20 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 	if count > maxElements {
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the drawing holds more than %d elements; the rest were left out", maxElements))
 	}
+	if len(opts.Sheets) > 0 {
+		if own := stylesWithin(root); len(own) > 0 {
+			d.own = own
+		}
+	}
+	d.eachOuter(func(rs []rule) { d.outer += len(rs) })
+	room := maxStyleRules - d.outer
 	for _, s := range sheets {
-		d.rules = append(d.rules, parseSheet(s, maxStyleRules-len(d.rules))...)
+		if room <= 0 {
+			break
+		}
+		rs := parseSheet(s, room)
+		d.rules = append(d.rules, rs...)
+		room -= len(rs)
 	}
 	d.matcher = newMatcherState()
 	d.size, d.viewBox, d.par, d.disabled = rootGeometry(root)

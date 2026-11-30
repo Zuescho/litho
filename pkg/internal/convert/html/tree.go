@@ -113,6 +113,10 @@ type builder struct {
 	computed     *css.Computed
 	res          *resources
 	scan         *scan
+	// svgSheets holds the style elements of the document parsed for the
+	// inline SVG drawings, once for all of them, in document order; nil
+	// until the first drawing.
+	svgSheets []*svg.StyleSheet
 	// media is the medium a <source media> and a sizes attribute are
 	// evaluated against.
 	media css.Media

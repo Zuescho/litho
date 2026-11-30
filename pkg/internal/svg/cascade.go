@@ -46,17 +46,21 @@ func (d *Document) declsOf(n *html.Node) []declaration {
 		}
 	}
 	order := 0
-	for i := range d.rules {
-		r := &d.rules[i]
-		spec, ok := d.matcher.m.Match(r.sel, n)
-		if !ok {
-			continue
-		}
-		for _, dc := range r.decls {
-			all = append(all, ranked{d: dc, level: 1, spec: spec, order: order})
-			order++
+	match := func(rs []rule) {
+		for i := range rs {
+			r := &rs[i]
+			spec, ok := d.matcher.m.Match(r.sel, n)
+			if !ok {
+				continue
+			}
+			for _, dc := range r.decls {
+				all = append(all, ranked{d: dc, level: 1, spec: spec, order: order})
+				order++
+			}
 		}
 	}
+	d.eachOuter(match)
+	match(d.rules)
 	if s, ok := attrOK(n, "style"); ok {
 		for _, dc := range parseDeclarations(s) {
 			all = append(all, ranked{d: dc, level: 2, order: order})

@@ -22,6 +22,25 @@ type declaration struct {
 	important bool
 }
 
+// StyleSheet is a parsed style sheet whose rules apply to drawings through
+// [Options.Sheets]. It is immutable, and safe to share between drawings
+// and goroutines.
+type StyleSheet struct {
+	rules []rule
+	// from is the style element the sheet was read from, which a drawing
+	// holding it reads as its own.
+	from *html.Node
+}
+
+// ParseStyleSheet parses the style sheet src of the style element from,
+// at most the rules one drawing keeps.
+func ParseStyleSheet(src string, from *html.Node) *StyleSheet {
+	return &StyleSheet{rules: parseSheet(src, maxStyleRules), from: from}
+}
+
+// Len returns the number of rules of the sheet.
+func (s *StyleSheet) Len() int { return len(s.rules) }
+
 // parseSheet splits a style sheet into its style rules (CSS Syntax 3,
 // 5.3.3), at most limit of them. At-rules are dropped with their blocks:
 // @media, @import and @font-face style nothing an SVG drawing needs here.
@@ -199,4 +218,49 @@ func styleText(n *html.Node) string {
 		}
 	}
 	return b.String()
+}
+
+// stylesWithin returns the style elements of root's tree, of any
+// namespace, the content of its foreign objects included, as far as
+// [maxDepth] and [maxElements] reach.
+func stylesWithin(root *html.Node) map[*html.Node]bool {
+	type item struct {
+		n     *html.Node
+		depth int
+	}
+	out := map[*html.Node]bool{}
+	stack := []item{{root, 0}}
+	for count := 0; len(stack) > 0 && count <= maxElements; count++ {
+		it := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if it.n.Type == html.ElementNode && it.n.Data == "style" {
+			out[it.n] = true
+		}
+		if it.depth >= maxDepth {
+			continue
+		}
+		for c := it.n.FirstChild; c != nil; c = c.NextSibling {
+			if c.Type == html.ElementNode {
+				stack = append(stack, item{c, it.depth + 1})
+			}
+		}
+	}
+	return out
+}
+
+// eachOuter calls f with the rules of each sheet of [Options.Sheets] that
+// applies to the drawing, in order, as far as [maxStyleRules] reaches.
+func (d *Document) eachOuter(f func([]rule)) {
+	room := maxStyleRules
+	for _, sh := range d.opts.Sheets {
+		if room <= 0 {
+			return
+		}
+		if sh == nil || d.own[sh.from] {
+			continue
+		}
+		rs := sh.rules[:min(len(sh.rules), room)]
+		f(rs)
+		room -= len(rs)
+	}
 }
