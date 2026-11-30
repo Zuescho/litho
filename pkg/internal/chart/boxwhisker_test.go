@@ -69,6 +69,24 @@ func TestRender_BoxWhisker(t *testing.T) {
 	}
 }
 
+// TestRender_BoxWhiskerInnerPoints marks each inner value of a box once
+// and leaves the values at the whiskers' ends to their caps.
+func TestRender_BoxWhiskerInnerPoints(t *testing.T) {
+	ink := typeset.Color{R: 0.2, G: 0.6, B: 0.2, A: 1}
+	c := &Chart{
+		Axes: plainAxes(),
+		Groups: []*Group{{Kind: BoxWhisker, GapWidth: 6, XAxis: 0, YAxis: 1, Series: []*Series{{
+			Values: Data{Values: nums(3, 2, 6, 5, 6, 7, 3, 5, 4), Cached: true},
+			Fill:   &Paint{Color: red},
+			Box:    &Box{Exclusive: true, Inner: true, Line: &Stroke{Color: typeset.Black, Width: 0.75}},
+			Marker: Marker{Symbol: MarkerCircle, Size: 3, Fill: &Paint{Color: ink}},
+		}}}},
+	}
+	if got := len(paths(Render(context.Background(), ahem(t), c, chartRect), ink)); got != 4 {
+		t.Errorf("%d inner markers, want 4: 3, 4, 5 and 6 once each", got)
+	}
+}
+
 // TestRender_BoxWhiskerLabels labels each mark of a box once, right of
 // it and centred on its value: the whiskers' ends right of their caps,
 // an inner point at a whisker's end by the end's label alone, and keeps

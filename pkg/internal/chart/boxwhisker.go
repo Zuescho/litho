@@ -263,7 +263,10 @@ func (rd *renderer) boxes(g *Group, x, y *dim) []func() {
 				}
 			}
 			if b.Inner {
-				for _, o := range st.inner {
+				for i, o := range st.inner {
+					if innerAtEnd(st, i) {
+						continue
+					}
 					p := at(o)
 					rd.marker(m, p.X, p.Y)
 				}
@@ -336,13 +339,28 @@ func (rd *renderer) boxLabels(g *Group, s *Series, j int, lb Labels, b *Box, st 
 		}
 		if b.Inner {
 			for i, v := range st.inner {
-				if v == st.low || v == st.high || i > 0 && v == st.inner[i-1] {
+				if innerAtEnd(st, i) {
 					continue
 				}
 				label(v, c+float64(ms/2))
 			}
 		}
 	}
+}
+
+// innerAtEnd reports the inner point i of st that Excel neither marks nor
+// labels: one at a whisker's end, which the cap stands for, or one whose
+// value the point before it in st.inner, sorted, already shows.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: libreoffice/xlsx chart2/box-whisker-gapwidth.xlsx's
+//     second chart without its labels, values 2, 3, 3, 4, 5, 5, 6, 6 and
+//     7: Excel marks 3, 4, 5 and 6 once each, the whiskers ending at 2 and
+//     7 unmarked.
+func innerAtEnd(st boxStats, i int) bool {
+	v := st.inner[i]
+	return v == st.low || v == st.high || i > 0 && v == st.inner[i-1]
 }
 
 // rect returns the rectangle between positions a and b across a category
