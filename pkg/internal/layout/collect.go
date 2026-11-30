@@ -96,6 +96,10 @@ type ifcPara struct {
 	// its start. tail lists those the forced break that ends it splits,
 	// open at its end.
 	cont, tail []*box
+	// wrapAt holds the positions after a kept space where a space of a
+	// white-space that wraps collapsed away, nil for none
+	// ([ifcPara.allowed]).
+	wrapAt map[int]bool
 }
 
 // trailsAt reports whether inline box b, opening at pos, opens on the line
@@ -477,6 +481,15 @@ func (c *collector) text(k *box) {
 				if !c.space {
 					buf.WriteRune(' ')
 					c.space = true
+				} else if wraps(ws) && c.cur.n+buf.Len() > 0 {
+					// The space collapses into the one before it, which
+					// may not wrap: the wrap it allows stays (CSS Text 3,
+					// 4.1.1, line breaking opportunities are determined
+					// before white space collapses).
+					if c.cur.wrapAt == nil {
+						c.cur.wrapAt = map[int]bool{}
+					}
+					c.cur.wrapAt[c.cur.n+utf8.RuneCountInString(buf.String())] = true
 				}
 			case unicode.IsControl(r):
 				buf.WriteRune(visibleControl(r))

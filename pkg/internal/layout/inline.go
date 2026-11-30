@@ -318,7 +318,7 @@ func (p *ifcPara) allowed(i int) bool {
 		return false
 	}
 	before, after := p.wsAt(i-1), p.wsAt(i)
-	if !wraps(before) && !wraps(after) || p.leaderGlue(i) {
+	if !wraps(before) && !wraps(after) && !p.wrapAt[i] || p.leaderGlue(i) {
 		return false
 	}
 	if p.leaderAt(i) {

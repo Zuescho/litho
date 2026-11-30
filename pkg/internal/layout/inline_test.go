@@ -794,3 +794,20 @@ func TestLetterSpacing_PercentOfFontSize(t *testing.T) {
 		t.Errorf("third glyph at %v, unspaced %v", small.Glyphs[2].X, p)
 	}
 }
+
+// A line may wrap after a space of a nowrap box when a space of a
+// wrapping white-space follows it and collapses away: wrap opportunities
+// are found before white space collapses (CSS Text 3, 4.1.1 and 5.1).
+//
+// # Corpus evidence
+//
+//   - wpt: css/CSS2/text/white-space-007, which Chromium 156 prints
+//     identical to its reference.
+func TestInline_WrapAtACollapsedSpace(t *testing.T) {
+	nowrap := inlineSty(func(s *css.Style) { s.WhiteSpace = css.Nowrap })
+	root := doc(el(sty(width(35), bg(red)), el(nowrap, txt(nowrap, "X ")), txt(sty(), " "), el(nowrap, txt(nowrap, "X ")), txt(sty(), " "), el(nowrap, txt(nowrap, "X "))))
+	rb := boxes(t, root, page(10, 10))
+	if h := kid(t, rb, 0, 0).h / css.Pt; !near(h, 20) {
+		t.Errorf("height %v px, want two lines of 10", h)
+	}
+}
