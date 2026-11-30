@@ -179,6 +179,24 @@ func TestNotes_SectionRestart(t *testing.T) {
 	}
 }
 
+// TestChapter_HeaderGrowsNoPastThePage lays a page whose chapter field
+// shows a heading taller than the page: the grown header leaves the body
+// its least area, and the page converts.
+func TestChapter_HeaderGrowsNoPastThePage(t *testing.T) {
+	auto := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="2cm"/>` +
+		`<style:header-style><style:header-footer-properties fo:min-height="0cm" style:dynamic-spacing="true"/></style:header-style></style:page-layout>`
+	masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>` +
+		strings.Repeat(`<text:chapter text:display="name" text:outline-level="1">c</text:chapter>`, 40) + `</text:p></style:header></style:master-page>`
+	var body strings.Builder
+	for i := range 30 {
+		fmt.Fprintf(&body, `<text:h text:outline-level="1">Heading %d %s</text:h>`, i, strings.Repeat("long ", 30))
+	}
+	res := convertDoc(t, doc{autoStyles: auto, masters: masters, body: body.String()}.pack(t), office.Options{})
+	if len(res.Pages) == 0 {
+		t.Fatal("no page")
+	}
+}
+
 // chapterAtByScan is what [chapters.at] answers, by a scan of every block
 // and heading.
 func chapterAtByScan(ch *chapters, page, level int, foot bool) (heading, bool) {

@@ -284,6 +284,12 @@ func (f *pageFlow) pageFor(info layout.PageInfo) layout.PageBox {
 		if g.footer != nil {
 			box.Margin[css.Bottom] += max(h[1]-g.footer.h, 0)
 		}
+		// A header grown past the page keeps the body its least area, as
+		// the page's own geometry does ([pageFlow.buildGeom]).
+		if top, bottom := box.Margin[css.Top], box.Margin[css.Bottom]; top+bottom > box.Height-minPageArea {
+			box.Margin[css.Bottom] = max(box.Height-minPageArea-top, 0)
+			box.Margin[css.Top] = min(top, box.Height-minPageArea)
+		}
 	}
 	for len(f.entries) <= info.Index {
 		f.entries = append(f.entries, pageEntry{})
