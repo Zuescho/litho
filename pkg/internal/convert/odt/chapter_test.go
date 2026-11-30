@@ -5,8 +5,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestChapter_HeaderFollowsPage prints a header's text:chapter as the
@@ -173,5 +176,115 @@ func TestNotes_SectionRestart(t *testing.T) {
 	got := callPattern.FindAllString(strings.Join(strings.Fields(docText(res)), ""), -1)
 	if want := "1body1|2body2|1body3|2body4"; strings.Join(got, "|") != want {
 		t.Errorf("notes %q, want %q", strings.Join(got, "|"), want)
+	}
+}
+
+// chapterAtByScan is what [chapters.at] answers, by a scan of every block
+// and heading.
+func chapterAtByScan(ch *chapters, page, level int, foot bool) (heading, bool) {
+	first, last := -1, -1
+	for i, n := range ch.blocks {
+		d, ok := ch.anchors[n.ID]
+		if !ok {
+			continue
+		}
+		if d.Page == page {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+		if d.Page > page {
+			break
+		}
+	}
+	if first < 0 {
+		return heading{}, false
+	}
+	upTo := first
+	if foot {
+		upTo = last
+	}
+	var hit *chapterHead
+	for i := range ch.heads {
+		h := &ch.heads[i]
+		if h.level > level {
+			continue
+		}
+		if h.at > upTo {
+			if hit == nil && !foot && h.at <= last {
+				hit = h
+			}
+			break
+		}
+		hit = h
+	}
+	if hit == nil {
+		return heading{}, false
+	}
+	return hit.heading, true
+}
+
+// TestChapter_AtByIndex answers a chapter field from an index of the
+// blocks by page and the headings by level as a scan of them does, blocks
+// without a page and pages out of order included, and answers every page
+// of a long document without a scan a field.
+func TestChapter_AtByIndex(t *testing.T) {
+	t.Parallel()
+	build := func(n int, page func(i int) int, level func(i int) int) *chapters {
+		ch := &chapters{}
+		anchors := map[string]typeset.Dest{}
+		for i := range n {
+			b := &layout.Node{ID: fmt.Sprintf("b%d", i)}
+			ch.blocks = append(ch.blocks, b)
+			if p := page(i); p > 0 {
+				anchors[b.ID] = typeset.Dest{Page: p}
+			}
+			if l := level(i); l > 0 {
+				ch.heads = append(ch.heads, chapterHead{heading: heading{node: b, level: l, text: b.ID}, at: i})
+			}
+		}
+		ch.setAnchors(anchors)
+		return ch
+	}
+	small := build(400, func(i int) int {
+		switch {
+		case i%37 == 0:
+			return 0
+		case i%53 == 0:
+			return 2
+		}
+		return 1 + i/9
+	}, func(i int) int {
+		if i%5 == 0 {
+			return 1 + i%3
+		}
+		return 0
+	})
+	for page := 0; page <= 50; page++ {
+		for level := 1; level <= 4; level++ {
+			for _, foot := range []bool{false, true} {
+				got, ok := small.at(page, level, foot)
+				want, wantOK := chapterAtByScan(small, page, level, foot)
+				if ok != wantOK || got.text != want.text {
+					t.Errorf("page %d level %d foot %v: %q %v, want %q %v", page, level, foot, got.text, ok, want.text, wantOK)
+				}
+			}
+		}
+	}
+	large := build(maxChapterBlocks, func(i int) int { return 1 + i/20 }, func(i int) int {
+		if i%50 == 0 {
+			return 1
+		}
+		return 0
+	})
+	start := time.Now()
+	for page := 1; page <= maxChapterBlocks/20; page++ {
+		if _, ok := large.at(page, 1, page%2 == 0); !ok {
+			t.Fatalf("page %d shows no chapter", page)
+		}
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("%d pages answered in %v", maxChapterBlocks/20, d)
 	}
 }

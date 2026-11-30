@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"sort"
 	"strconv"
 	"strings"
 
@@ -28,8 +29,66 @@ type chapters struct {
 	// heads are the headings, in document order, with their place in
 	// blocks.
 	heads []chapterHead
-	// anchors holds where each block landed, by its ID ([pageFlow.placed]).
+	// anchors holds where each block landed, by its ID ([pageFlow.placed]);
+	// index holds the blocks by page and the headings by level, built from
+	// anchors when a field first asks.
 	anchors map[string]typeset.Dest
+	index   *chapterIndex
+}
+
+// chapterIndex is the blocks of a layout by page and the headings by
+// level, for the lookups of [chapters.at]: each field of each page asks,
+// so that a scan of the blocks a field costs the product of the fields,
+// the pages and the blocks.
+type chapterIndex struct {
+	// reached[i] is the greatest page the blocks up to i landed on;
+	// onPage holds the blocks of each page, in document order.
+	reached []int
+	onPage  map[int][]int
+	// upTo holds, for each outline level, the indexes in [chapters.heads]
+	// of the headings of that level or a higher one, built when a field
+	// first asks.
+	upTo map[int][]int
+}
+
+// setAnchors records where the body's blocks landed in a layout.
+func (ch *chapters) setAnchors(anchors map[string]typeset.Dest) {
+	ch.anchors, ch.index = anchors, nil
+}
+
+// indexed returns the index of the blocks and headings, building it from
+// the anchors.
+func (ch *chapters) indexed() *chapterIndex {
+	if ch.index != nil {
+		return ch.index
+	}
+	x := &chapterIndex{reached: make([]int, len(ch.blocks)), onPage: map[int][]int{}, upTo: map[int][]int{}}
+	top := 0
+	for i, n := range ch.blocks {
+		if d, ok := ch.anchors[n.ID]; ok {
+			top = max(top, d.Page)
+			x.onPage[d.Page] = append(x.onPage[d.Page], i)
+		}
+		x.reached[i] = top
+	}
+	ch.index = x
+	return x
+}
+
+// levelHeads returns the indexes in [chapters.heads] of the headings of
+// level or a higher level, in document order.
+func (ch *chapters) levelHeads(x *chapterIndex, level int) []int {
+	if hs, ok := x.upTo[level]; ok {
+		return hs
+	}
+	hs := []int{}
+	for i := range ch.heads {
+		if ch.heads[i].level <= level {
+			hs = append(hs, i)
+		}
+	}
+	x.upTo[level] = hs
+	return hs
 }
 
 // chapterHead is a heading and its index in [chapters.blocks].
@@ -119,7 +178,7 @@ func bodyBlocks(root *layout.Node) []*layout.Node {
 // placed is the layout's Placed: where the body's blocks landed.
 func (f *pageFlow) placed(anchors map[string]typeset.Dest) {
 	if f.b.chapters != nil {
-		f.b.chapters.anchors = anchors
+		f.b.chapters.setAnchors(anchors)
 	}
 }
 
@@ -161,47 +220,29 @@ func (b *builder) chapterField(c *odf.Element, t textState, out *[]*layout.Node,
 // (1-based): at its first block, or with foot at its last; at the start of
 // a page before any such heading, the first one on the page.
 func (ch *chapters) at(page, level int, foot bool) (heading, bool) {
-	first, last := -1, -1
-	for i, n := range ch.blocks {
-		d, ok := ch.anchors[n.ID]
-		if !ok {
-			continue
-		}
-		if d.Page == page {
-			if first < 0 {
-				first = i
-			}
-			last = i
-		}
-		if d.Page > page {
-			break
-		}
-	}
-	if first < 0 {
+	x := ch.indexed()
+	// The blocks of the page before the first block past it, in document
+	// order.
+	stop := sort.Search(len(x.reached), func(i int) bool { return x.reached[i] > page })
+	on := x.onPage[page]
+	on = on[:sort.Search(len(on), func(i int) bool { return on[i] >= stop })]
+	if len(on) == 0 {
 		return heading{}, false
 	}
+	first, last := on[0], on[len(on)-1]
 	upTo := first
 	if foot {
 		upTo = last
 	}
-	var hit *chapterHead
-	for i := range ch.heads {
-		h := &ch.heads[i]
-		if h.level > level {
-			continue
-		}
-		if h.at > upTo {
-			if hit == nil && !foot && h.at <= last {
-				hit = h
-			}
-			break
-		}
-		hit = h
+	hs := ch.levelHeads(x, level)
+	k := sort.Search(len(hs), func(k int) bool { return ch.heads[hs[k]].at > upTo })
+	switch {
+	case k > 0:
+		return ch.heads[hs[k-1]].heading, true
+	case !foot && k < len(hs) && ch.heads[hs[k]].at <= last:
+		return ch.heads[hs[k]].heading, true
 	}
-	if hit == nil {
-		return heading{}, false
-	}
-	return hit.heading, true
+	return heading{}, false
 }
 
 // chapterText returns what a text:chapter field shows of heading h for
