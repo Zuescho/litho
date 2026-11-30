@@ -1,12 +1,14 @@
 package html
 
 import (
+	"context"
 	"encoding/base64"
 	"io/fs"
 	"strings"
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -160,5 +162,29 @@ func TestSVGImage_LoadsNothingFromOutside(t *testing.T) {
 	doc = convertDoc(t, `<!doctype html><svg width="100" height="100"><image href="p.png" width="10" height="10"/></svg>`, Options{Resources: inline})
 	if len(inline.opened) != 1 || countImages(doc) != 1 {
 		t.Errorf("an inline SVG read %v and painted %d pictures", inline.opened, countImages(doc))
+	}
+}
+
+// TestForeignObject_NestedAtAnotherSizeEnds converts a foreign object
+// whose content holds an inline drawing at a size of its own, with a
+// foreign object of its own: the inner layout runs inside the outer one,
+// where one lock for every object waited on itself.
+func TestForeignObject_NestedAtAnotherSizeEnds(t *testing.T) {
+	src := `<!doctype html><svg width="200" height="200"><foreignObject width="200" height="200">` +
+		`<svg style="width:40px;height:40px"><foreignObject width="10" height="10"><p>Inner</p></foreignObject></svg>` +
+		`</foreignObject></svg>`
+	fonts := testFonts(t)
+	done := make(chan error, 1)
+	go func() {
+		_, err := Convert(context.Background(), strings.NewReader(src), fonts, Options{})
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Errorf("Convert: %v", err)
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatal("the conversion did not end in 20 s")
 	}
 }

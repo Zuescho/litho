@@ -30,11 +30,14 @@ const foreignPageHeight = 14400
 // foreignSet is the foreign objects of the inline SVG drawings of one
 // document (SVG 2, 5.9): the content of each, built from the document's
 // cascade as the tree is built, and laid out at the size a drawing gives
-// it. Its mutex makes it safe for the drawings to call from any goroutine.
+// it. Its per-object mutexes make it safe for the drawings to call from
+// any goroutine.
 type foreignSet struct {
 	// roots holds the layout root of each foreignObject element's
-	// content, complete before any layout starts.
+	// content, and locks the mutex its layouts take, both complete before
+	// any layout starts.
 	roots map[*dom.Node]*layout.Node
+	locks map[*dom.Node]*sync.Mutex
 
 	// opts is what the content lays out with, taken from the document's
 	// own options, and fonts its fonts; sink receives the warnings of the
@@ -42,8 +45,6 @@ type foreignSet struct {
 	opts  layout.Options
 	fonts *text.Fonts
 	sink  *warnSink
-
-	mu sync.Mutex
 }
 
 // warnSink holds warnings, each message once. Its mutex makes it safe
@@ -127,6 +128,7 @@ func (b *builder) foreignObject(ctx context.Context, n *dom.Node, depth int) err
 		return err
 	}
 	b.foreign.roots[n] = &layout.Node{Kind: layout.Element, Style: foreignStyle(st), Children: kids}
+	b.foreign.locks[n] = &sync.Mutex{}
 	return nil
 }
 
@@ -147,6 +149,7 @@ func foreignStyle(st *css.Style) *css.Style {
 func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *foreignSet {
 	return &foreignSet{
 		roots: map[*dom.Node]*layout.Node{},
+		locks: map[*dom.Node]*sync.Mutex{},
 		opts: layout.Options{
 			Lang: opts.Lang, Fallback: opts.Fallback, Mode: opts.Mode,
 			Image: opts.Image, MaxPages: maxSubLayoutPages,
@@ -173,9 +176,12 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room
 	if root == nil {
 		return nil
 	}
-	// The layouts share the content's nodes: one at a time.
-	f.mu.Lock()
-	defer f.mu.Unlock()
+	// The layouts of one object share its content's nodes: one at a time.
+	// The lock is the object's own, since its layout draws the inline
+	// drawings of its content, whose foreign objects lay out within it.
+	mu := f.locks[n]
+	mu.Lock()
+	defer mu.Unlock()
 	box := *root
 	st := *root.Style
 	st.Width, st.Height = css.Pts(w), css.Pts(h)
