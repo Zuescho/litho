@@ -1,4 +1,9 @@
 {
+  "hostile-binding-visits": {
+    "result": "pdf",
+    "require": ["Hostile marker text"],
+    "why": "512 content controls bound to the last node of a store of 100,000 elements: the bindings stop once they visited 4 million nodes, the controls past that keep their cached text."
+  },
   "hostile-deep-content-controls": {
     "result": "ErrConvertInputTooLarge",
     "why": "5,000 nested content controls, past the nesting depth a part may have."
@@ -79,6 +84,11 @@
     "result": "ErrConvertMalformed",
     "why": "The package relationship names a main part the package lacks."
   },
+  "hostile-note-references": {
+    "result": "pdf",
+    "require": ["Hostile marker text"],
+    "why": "5,000 references to one footnote of 2,000 words: the note is built for its first 16 references and the others are left out with a warning, not laid out 5,000 times."
+  },
   "hostile-numbering-cycle": {
     "result": "pdf",
     "why": "A numbering definition linked to a numbering style whose paragraph properties name it back, levels starting at 2^31 - 1, a negative start override, a missing abstract definition and levels out of range."
@@ -113,6 +123,12 @@
   "hostile-style-cycle": {
     "result": "pdf",
     "why": "Paragraph styles based on each other, a style based on itself, a character style linked in a loop, a table style based on itself and two styles with one ID."
+  },
+  "hostile-styleref-flood": {
+    "result": "pdf",
+    "max_seconds": 20,
+    "require": ["Hostile marker text"],
+    "why": "A header of 40 STYLEREF fields over 30,000 headings, about 1,700 pages: each field of each page looks its heading up by page, not by a scan of every heading."
   },
   "hostile-xml-billion-laughs": {
     "result": "ErrConvertMalformed",

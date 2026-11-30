@@ -68,6 +68,24 @@ func repeatBlocks(n int, f func(i int) string) string {
 
 const wNS = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
 
+// Sizes of the documents that multiply one part's work by another's: past
+// what a real document holds, short of the caps that refuse them.
+const (
+	// styleRefFields STYLEREF fields of a header look up each page's
+	// heading among styleRefParas headings.
+	styleRefFields = 40
+	styleRefParas  = 30_000
+	// noteReferences references name one note of noteWords words.
+	noteReferences = 5_000
+	noteWords      = 2_000
+	// bindingControls content controls bind to a store of
+	// bindingStoreNodes empty elements, the node they select last.
+	bindingControls   = 512
+	bindingStoreNodes = 100_000
+)
+
+var reSectPr = regexp.MustCompile(`<w:sectPr>`)
+
 // docxHostile returns the hostile documents only WordprocessingML has.
 func docxHostile() []hostileDoc {
 	const main = "word/document.xml"
@@ -146,6 +164,38 @@ func docxHostile() []hostileDoc {
 			return `<w:p>` + strings.Repeat(begin, structureNesting) + strings.Repeat(end, structureNesting) + `</w:p>` +
 				`<w:p>` + strings.Repeat(begin, 1000) + `</w:p>` +
 				`<w:p>` + strings.Repeat(`<w:r><w:fldChar w:fldCharType="end"/></w:r>`, 1000) + `</w:p>`
+		})},
+		{"styleref-flood", edited(func(parts map[string][]byte) error {
+			field := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> STYLEREF "Heading 1" </w:instrText></w:r>` +
+				`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+			const header = "word/header1.xml"
+			parts[header] = []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ` + wNS + `><w:p>` + strings.Repeat(field, styleRefFields) + `</w:p></w:hdr>`)
+			id := addRel(parts, main, relHeader, relTarget(main, header), false)
+			addOverride(parts, header, ctHeader)
+			if err := replaceAll(parts, main, reSectPr, `<w:sectPr><w:headerReference w:type="default" r:id="`+id+`"/>`); err != nil {
+				return err
+			}
+			return setBody(parts, "docx", para("", hostileMarker)+repeatBlocks(styleRefParas, func(i int) string {
+				return para(`<w:pStyle w:val="Heading1"/>`, fmt.Sprintf("Heading %d", i))
+			}))
+		})},
+		{"note-references", edited(func(parts map[string][]byte) error {
+			const notes = "word/footnotes.xml"
+			parts[notes] = []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:footnotes ` + wNS + `><w:footnote w:id="1"><w:p><w:r><w:t>` +
+				strings.Repeat("note ", noteWords) + `</w:t></w:r></w:p></w:footnote></w:footnotes>`)
+			ensurePart(parts, main, relFootnotes, notes, ctFootnotes, parts[notes])
+			return setBody(parts, "docx", para("", hostileMarker)+`<w:p>`+strings.Repeat(`<w:r><w:t>x</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r>`, noteReferences)+`</w:p>`)
+		})},
+		{"binding-visits", edited(func(parts map[string][]byte) error {
+			const store, props = "customXml/item1.xml", "customXml/itemProps1.xml"
+			const item = "{11111111-2222-3333-4444-555555555555}"
+			parts[store] = []byte(`<r xmlns="urn:hostile">` + strings.Repeat(`<e/>`, bindingStoreNodes) + `<v>bound</v></r>`)
+			parts[props] = []byte(`<ds:datastoreItem ds:itemID="` + item + `" xmlns:ds="http://schemas.openxmlformats.org/officeDocument/2006/customXml"/>`)
+			addRel(parts, store, relCustomXMLProps, relTarget(store, props), false)
+			addRel(parts, main, relCustomXML, relTarget(main, store), false)
+			control := `<w:p><w:sdt><w:sdtPr><w:text/><w:dataBinding w:prefixMappings="xmlns:ns0='urn:hostile'" w:xpath="/ns0:r[1]/ns0:v[1]" w:storeItemID="` + item + `"/></w:sdtPr>` +
+				`<w:sdtContent><w:r><w:t>cached</w:t></w:r></w:sdtContent></w:sdt></w:p>`
+			return setBody(parts, "docx", para("", hostileMarker)+strings.Repeat(control, bindingControls))
 		})},
 		{"section-flood", withBodyContent("docx", func() string {
 			return repeatBlocks(sectionFlood, func(i int) string {

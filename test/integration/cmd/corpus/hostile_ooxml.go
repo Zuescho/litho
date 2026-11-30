@@ -16,9 +16,17 @@ const (
 	relDrawing   = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing"
 	relWorksheet = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
 	relSlide     = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide"
+	relHeader    = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header"
+	relFootnotes = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes"
+	// relCustomXML and relCustomXMLProps link a document to a custom XML
+	// data store and the store to its properties (ECMA-376 Part 1, 22.5).
+	relCustomXML      = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml"
+	relCustomXMLProps = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps"
 
 	ctDrawing   = "application/vnd.openxmlformats-officedocument.drawing+xml"
 	ctNumbering = "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"
+	ctHeader    = "application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"
+	ctFootnotes = "application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml"
 	ctWStyles   = "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"
 	ctXStyles   = "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"
 
