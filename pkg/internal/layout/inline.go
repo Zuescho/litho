@@ -3065,7 +3065,10 @@ func (e *engine) inlineIntrinsic(b *box) (float64, float64) {
 				}
 			}
 			x += wi
-			if mp.hangs(i) {
+			// Preserved spaces that hang at the end of a pre-wrap line
+			// count in its max-content width (CSS Text 3, 4.1.3: they
+			// hang for fitting, and the box is sized to hold them).
+			if mp.hangs(i) && mp.wsAt(i) != css.PreWrap {
 				trail += mp.hungWidth(i, wi)
 			} else {
 				trail = 0

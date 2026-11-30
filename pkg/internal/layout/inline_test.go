@@ -811,3 +811,21 @@ func TestInline_WrapAtACollapsedSpace(t *testing.T) {
 		t.Errorf("height %v px, want two lines of 10", h)
 	}
 }
+
+// The preserved spaces at the end of a pre-wrap line count in its
+// max-content width, as those at its start do (CSS Text 3, 4.1.3).
+//
+// # Corpus evidence
+//
+//   - wpt: css/css-text/white-space/white-space-intrinsic-size-017, which
+//     Chromium 156 prints as its reference.
+func TestInline_PreWrapTrailingSpacesInMaxContent(t *testing.T) {
+	pre := func(s *css.Style) { s.WhiteSpace = css.PreWrap; s.Float = css.FloatLeft }
+	root := doc(el(sty(width(100)), el(sty(pre), txt(sty(pre), "A   ")), el(sty(pre, func(s *css.Style) { s.Clear = css.ClearLeft }), txt(sty(pre), "   Z"))))
+	rb := boxes(t, root, page(100, 100))
+	for i := range 2 {
+		if w := kid(t, rb, 0, 0, i).w / css.Pt; !near(w, 40) {
+			t.Errorf("float %d: width %v px, want 40", i, w)
+		}
+	}
+}
