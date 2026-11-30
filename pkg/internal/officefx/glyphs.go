@@ -30,9 +30,9 @@ func glyphEffects(ctx context.Context, t *typeset.Text, fx *css.OfficeEffects, p
 	glyphs := *t
 	glyphs.Color = typeset.Color{A: 1}
 	glyphs.Parent = nil
-	ink, ok, err := inkBounds(ctx, &glyphs)
+	ink, skipped, ok, err := inkBounds(ctx, &glyphs, pixels)
 	if err != nil || !ok {
-		return nil, Notes{}, err
+		return nil, Notes{Skipped: skipped}, err
 	}
 	var out []typeset.Fragment
 	var notes Notes
@@ -192,11 +192,14 @@ func glyphMatrix(b typeset.Rect, align css.RectAlign, sx, sy, kx, ky, dist, dir 
 const inkScale = 3
 
 // inkBounds returns the bounds of what t paints, to a third of a point,
-// false when it paints nothing.
-func inkBounds(ctx context.Context, t *typeset.Text) (typeset.Rect, bool, error) {
+// false when it paints nothing. The surface it paints them on counts
+// against the pixels of the page's effects, as the effects' own do: a
+// page of many runs would paint each at no cost to the cap. When it would
+// pass them, inkBounds reports false and skipped.
+func inkBounds(ctx context.Context, t *typeset.Text, pixels *effect.Page) (ink typeset.Rect, skipped, ok bool, err error) {
 	size := t.Size
 	if !numeric.PositiveFinite(size) || len(t.Glyphs) == 0 {
-		return typeset.Rect{}, false, nil
+		return typeset.Rect{}, false, false, nil
 	}
 	x0, x1 := math.Inf(1), math.Inf(-1)
 	for _, g := range t.Glyphs {
@@ -210,12 +213,15 @@ func inkBounds(ctx context.Context, t *typeset.Text) (typeset.Rect, bool, error)
 	// face reaches that far past its origin.
 	box := typeset.Rect{X: t.Origin.X + float64(x0*hs) - 2*size, Y: t.Origin.Y - float64(3*size), Width: float64((x1-x0)*hs) + float64(4*size), Height: 5 * size}
 	if !usable(box) || math.Ceil(box.Width*inkScale)*math.Ceil(box.Height*inkScale) > effect.MaxPixels {
-		return typeset.Rect{}, false, nil
+		return typeset.Rect{}, false, false, nil
 	}
 	w, h := int(math.Ceil(box.Width*inkScale)), int(math.Ceil(box.Height*inkScale)) // fits int: their product is at most effect.MaxPixels, checked above
+	if !pixels.Take(effect.Resolution{W: w, H: h}) {
+		return typeset.Rect{}, true, false, nil
+	}
 	surfaces, err := effect.Paint(ctx, []effect.Content{{Fragments: []typeset.Fragment{t}, Grid: effect.Grid{X: box.X, Y: box.Y, Scale: inkScale}, W: w, H: h}})
 	if err != nil {
-		return typeset.Rect{}, false, err
+		return typeset.Rect{}, false, false, err
 	}
 	s := surfaces[0]
 	defer s.Release()
@@ -228,12 +234,12 @@ func inkBounds(ctx context.Context, t *typeset.Text) (typeset.Rect, bool, error)
 		}
 	}
 	if px1 < 0 {
-		return typeset.Rect{}, false, nil
+		return typeset.Rect{}, false, false, nil
 	}
 	return typeset.Rect{
 		X: box.X + float64(px0)/inkScale, Y: box.Y + float64(py0)/inkScale,
 		Width: float64(px1-px0+1) / inkScale, Height: float64(py1-py0+1) / inkScale,
-	}, true, nil
+	}, false, true, nil
 }
 
 // glyphCoverage returns the coverage of t moved by tr on g: the alpha of
@@ -481,9 +487,9 @@ func Over(ctx context.Context, src *Source, fx *css.OfficeEffects, pixels *effec
 	glyphs := *src.Glyphs
 	glyphs.Color = typeset.Color{A: 1}
 	glyphs.Parent = nil
-	ink, ok, err := inkBounds(ctx, &glyphs)
+	ink, skipped, ok, err := inkBounds(ctx, &glyphs, pixels)
 	if err != nil || !ok {
-		return nil, Notes{}, err
+		return nil, Notes{Skipped: skipped}, err
 	}
 	scaled := *fx.InnerShadow
 	k := pptScale(glyphs.Size, pptInnerShadowSize)

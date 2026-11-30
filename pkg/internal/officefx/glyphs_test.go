@@ -7,8 +7,10 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // blockRun returns a run of one glyph of size points whose outline is a
@@ -129,5 +131,28 @@ func TestGlyphEffects_PowerPointShadowBlursByTheSize(t *testing.T) {
 		if math.Abs(r.Width-want) > 1 {
 			t.Errorf("%v points: shadow %.2f points wide, want %.2f", size, r.Width, want)
 		}
+	}
+}
+
+// TestGlyphEffects_InkCountsAgainstThePage counts the surface a run's ink
+// is found on against the pixels of the page's effects: on a page whose
+// effects took every pixel, the run's shadow and inner shadow are left
+// out as skipped, without a surface painted to find their ink.
+func TestGlyphEffects_InkCountsAgainstThePage(t *testing.T) {
+	sh := &css.OfficeShadow{Color: css.Color{A: 0.4}, Blur: 8, SX: 1, SY: 1}
+	var px effect.Page
+	if !px.Take(effect.Resolution{W: 8192, H: effect.MaxPagePixels / 8192}) {
+		t.Fatal("the page did not take its pixels")
+	}
+	// A budget of a byte refuses any surface painted.
+	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1})
+	defer done()
+	frags, notes, err := glyphEffects(ctx, blockRun(30), &css.OfficeEffects{Shadow: sh}, &px)
+	if err != nil || len(frags) != 0 || !notes.Skipped {
+		t.Errorf("shadow: %d fragments, notes %+v, error %v, want none skipped", len(frags), notes, err)
+	}
+	frags, notes, err = Over(ctx, &Source{Glyphs: blockRun(30)}, &css.OfficeEffects{Rules: css.OfficePowerPoint, InnerShadow: sh}, &px)
+	if err != nil || len(frags) != 0 || !notes.Skipped {
+		t.Errorf("inner shadow: %d fragments, notes %+v, error %v, want none skipped", len(frags), notes, err)
 	}
 }
