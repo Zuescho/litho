@@ -301,7 +301,7 @@ func blur(ctx context.Context, s *effect.Surface, sigma float64) error {
 	if sigma <= 0 {
 		return nil
 	}
-	k := effect.GaussianKernel(float64(sigma * s.Grid.Scale))
+	k := Gaussian(float64(sigma * s.Grid.Scale))
 	return effect.Blur(ctx, s, k, k, effect.EdgeNone)
 }
 

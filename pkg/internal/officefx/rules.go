@@ -150,7 +150,7 @@ func (r *Rules) GlowSize(rad float64) (sigma, morph float64) {
 // the bitmap's edge repeating the edge's.
 func (r *Rules) GrownBlur(ctx context.Context, g Grid, cov *effect.Surface, rad float64) (*effect.Surface, error) {
 	sigma, morph := r.GlowSize(rad)
-	return r.Grown(ctx, cov, g.Whole(morph), effect.GaussianKernel(g.Span(sigma)))
+	return r.Grown(ctx, cov, g.Whole(morph), Gaussian(g.Span(sigma)))
 }
 
 // Grown returns a copy of the coverage cov grown by n pixels as a glow
@@ -213,7 +213,7 @@ func (r *Rules) SoftFade(ctx context.Context, g Grid, cov *effect.Surface, rad f
 		err = effect.ErodeDisc(ctx, fade, float64(n))
 	}
 	if err == nil {
-		err = BlurEdge(ctx, fade, effect.GaussianKernel(g.Span(sigma)))
+		err = BlurEdge(ctx, fade, Gaussian(g.Span(sigma)))
 	}
 	if err != nil {
 		fade.Release()

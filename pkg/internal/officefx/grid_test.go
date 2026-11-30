@@ -1,8 +1,11 @@
 package officefx
 
 import (
+	"context"
 	"math"
+	"slices"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -44,5 +47,32 @@ func TestPlanGrid_LastBitsTakeTheSamePixels(t *testing.T) {
 		if !ok || g.W != 415 {
 			t.Errorf("PlanGrid of a side of %v points = %d pixels, %v, want 415", w, g.W, ok)
 		}
+	}
+}
+
+// TestGaussian_WideBlursTakeBoxes weighs a blur reaching up to
+// [maxGaussianReach] pixels as the Gaussian itself, and a wider one as
+// three boxes, which blur a surface of millions of pixels at a few
+// operations a pixel: the Gaussian's 2,049 weights a pixel took seconds.
+func TestGaussian_WideBlursTakeBoxes(t *testing.T) {
+	for _, sigma := range []float64{0.5, 5, 33, float64(maxGaussianReach) / 3} {
+		if got, want := Gaussian(sigma), effect.GaussianKernel(sigma); !slices.Equal(got.W, want.W) {
+			t.Errorf("sigma %v: %v, want the Gaussian %v", sigma, got.W, want.W)
+		}
+	}
+	s, err := effect.New(context.Background(), effect.Coverage, 2048, 2048, effect.Grid{Scale: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Release()
+	for i := range s.Pix {
+		s.Pix[i] = uint8(i * 7)
+	}
+	start := time.Now()
+	if err := BlurEdge(context.Background(), s, Gaussian(1000)); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("a blur of deviation 1,000 pixels over 2048 by 2048 took %v", d)
 	}
 }

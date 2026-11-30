@@ -101,6 +101,28 @@ func (g Grid) Coverage(ctx context.Context, paths []effect.Path, tr typeset.Matr
 	return cov, nil
 }
 
+// maxGaussianReach is the reach, three deviations, in pixels, of the
+// widest Gaussian [Gaussian] weighs pixel by pixel. Anti-DoS guard, not
+// spec-mandated: a Gaussian costs its weights a pixel, and 513 of them
+// over a surface of 16 million pixels already take seconds. Office draws
+// its blurs at 5 pixels a deviation down to a pixel a point, so a blur of
+// a radius up to 256 points, past what its dialogs offer, stays under it.
+const maxGaussianReach = 256
+
+// Gaussian returns the kernel of a Gaussian of standard deviation sigma
+// pixels, the blur of Microsoft Office's shadows, glows and soft edges
+// ([effect.GaussianKernel]). One that reaches past [maxGaussianReach]
+// takes three boxes of its width instead ([effect.BoxKernel], width
+// sigma 3 sqrt(2 pi) / 4, as Filter Effects 1, 9.14 allows), which cost a
+// few operations a pixel whatever their width.
+func Gaussian(sigma float64) effect.Kernel {
+	if !(3*sigma > maxGaussianReach) {
+		return effect.GaussianKernel(sigma)
+	}
+	width := min(math.Floor(float64(sigma*3*math.Sqrt(2*math.Pi)/4)+0.5), effect.MaxKernelRadius)
+	return effect.BoxKernel(int(width), 3) // fits int: at most MaxKernelRadius
+}
+
 // BlurEdge blurs s in place by k along both axes, the pixels past the
 // bitmap's edge repeating the edge's: a mask its caller clipped to the
 // page keeps its coverage at the cut.

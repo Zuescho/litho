@@ -1065,7 +1065,7 @@ func (p *effectPlan) shadowMask(ctx context.Context, g officefx.Grid, tr typeset
 			}
 		}
 	}
-	k := effect.GaussianKernel(g.Span(p.s.Shadow.Blur / 3))
+	k := officefx.Gaussian(g.Span(p.s.Shadow.Blur / 3))
 	if p.impress {
 		k = effect.TentKernel(g.Span(p.s.Shadow.Blur))
 	}
@@ -1147,7 +1147,7 @@ func (p *effectPlan) textShadow(ctx context.Context, text []typeset.Fragment, to
 		return nil
 	}
 	defer cov.Release()
-	if err := officefx.BlurEdge(ctx, cov, effect.GaussianKernel(g.Span(sigma))); err != nil {
+	if err := officefx.BlurEdge(ctx, cov, officefx.Gaussian(g.Span(sigma))); err != nil {
 		return nil
 	}
 	c := colorOf(sh.Color)
@@ -1319,7 +1319,7 @@ func (p *effectPlan) reflection(ctx context.Context, content []typeset.Fragment,
 	}
 	s := surfaces[0]
 	defer s.Release()
-	if err := officefx.BlurEdge(ctx, s, effect.GaussianKernel(g.Span(blurRad/3))); err != nil {
+	if err := officefx.BlurEdge(ctx, s, officefx.Gaussian(g.Span(blurRad/3))); err != nil {
 		return nil
 	}
 	x0, y0, x1, y1 := fadeLine(copied, rf)

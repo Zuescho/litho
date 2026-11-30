@@ -33,7 +33,7 @@ func InnerMask(ctx context.Context, g Grid, cov *effect.Surface, dx, dy, blurRad
 		// The complement: full where the silhouette is not.
 		func() error { return effect.Composite(ctx, out, full, effect.Out) },
 		func() error { return effect.Offset(ctx, out, -g.Span(dx), -g.Span(dy)) },
-		func() error { return BlurEdge(ctx, out, effect.GaussianKernel(g.Span(blurRad/3))) },
+		func() error { return BlurEdge(ctx, out, Gaussian(g.Span(blurRad/3))) },
 		// What the silhouette covers of the moved complement.
 		func() error { return effect.Composite(ctx, out, cov, effect.In) },
 	}
@@ -50,7 +50,7 @@ func InnerMask(ctx context.Context, g Grid, cov *effect.Surface, dx, dy, blurRad
 // of rad points, in place (ECMA-376 Part 1, 20.1.8.15 blur), the pixels
 // past the bitmap's edge transparent.
 func BlurContent(ctx context.Context, g Grid, c *effect.Surface, rad float64) error {
-	k := effect.GaussianKernel(g.Span(rad / 3))
+	k := Gaussian(g.Span(rad / 3))
 	return effect.Blur(ctx, c, k, k, effect.EdgeNone)
 }
 

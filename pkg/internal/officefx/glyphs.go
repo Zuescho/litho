@@ -272,7 +272,7 @@ func glyphShadow(ctx context.Context, t *typeset.Text, sh *css.OfficeShadow, ink
 		return nil, Notes{}, err
 	}
 	defer cov.Release()
-	if err := BlurEdge(ctx, cov, effect.GaussianKernel(g.Span(blurRad/3))); err != nil {
+	if err := BlurEdge(ctx, cov, Gaussian(g.Span(blurRad/3))); err != nil {
 		return nil, Notes{}, err
 	}
 	img, err := Tinted(ctx, cov, c)
@@ -444,7 +444,7 @@ func glyphReflection(ctx context.Context, t *typeset.Text, rf *css.OfficeReflect
 	}
 	s := surfaces[0]
 	defer s.Release()
-	if err := BlurEdge(ctx, s, effect.GaussianKernel(g.Span(blurRad/3))); err != nil {
+	if err := BlurEdge(ctx, s, Gaussian(g.Span(blurRad/3))); err != nil {
 		return nil, Notes{}, err
 	}
 	x0, y0, x1, y1 := FadeLine(fade, rf)
