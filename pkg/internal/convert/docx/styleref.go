@@ -1,6 +1,9 @@
 package docx
 
 import (
+	"cmp"
+	"slices"
+	"sort"
 	"strings"
 	"unicode"
 
@@ -25,8 +28,78 @@ type styleRefs struct {
 	// paras are the body paragraphs of those styles, in document order.
 	paras []refPara
 	// anchors holds where each paragraph landed, by its node's ID, once
-	// the body is laid out ([pages.place]).
+	// the body is laid out ([pages.place]); index holds the paragraphs of
+	// each style by the pages they landed on, built from anchors when a
+	// field first asks.
 	anchors map[string]typeset.Dest
+	index   map[string]*refIndex
+}
+
+// setAnchors records where the body's paragraphs landed in a layout.
+func (r *styleRefs) setAnchors(anchors map[string]typeset.Dest) {
+	r.anchors, r.index = anchors, nil
+}
+
+// refIndex is the paragraphs of one style that landed, by page, for the
+// lookups of [styleRefs.onPage]: each field of each page asks, so that a
+// scan of every paragraph a field costs the product of the fields, the
+// pages and the paragraphs.
+type refIndex struct {
+	// byPage holds the paragraphs' pages and their indexes in
+	// [styleRefs.paras], ordered by page then index; lastBefore[i] is the
+	// greatest index among byPage[:i+1], firstAfter[i] the least among
+	// byPage[i:].
+	byPage                 []refAt
+	lastBefore, firstAfter []int
+	// first and last hold the first and the last paragraph on each page.
+	first, last map[int]int
+}
+
+// refAt is a paragraph's page and its index in [styleRefs.paras].
+type refAt struct{ page, i int }
+
+// indexOf returns the index of the paragraphs of the style style.
+func (r *styleRefs) indexOf(style string) *refIndex {
+	if x, ok := r.index[style]; ok {
+		return x
+	}
+	ref := styleRef{style: style}
+	x := &refIndex{first: map[int]int{}, last: map[int]int{}}
+	for i := range r.paras {
+		p := &r.paras[i]
+		if !ref.matches(*p) {
+			continue
+		}
+		dest, ok := r.anchors[p.node.ID]
+		if !ok {
+			continue
+		}
+		x.byPage = append(x.byPage, refAt{page: dest.Page, i: i})
+		if _, ok := x.first[dest.Page]; !ok {
+			x.first[dest.Page] = i
+		}
+		x.last[dest.Page] = i
+	}
+	slices.SortStableFunc(x.byPage, func(a, b refAt) int { return cmp.Compare(a.page, b.page) })
+	n := len(x.byPage)
+	x.lastBefore, x.firstAfter = make([]int, n), make([]int, n)
+	for k := range n {
+		x.lastBefore[k] = x.byPage[k].i
+		if k > 0 {
+			x.lastBefore[k] = max(x.lastBefore[k], x.lastBefore[k-1])
+		}
+	}
+	for k := n - 1; k >= 0; k-- {
+		x.firstAfter[k] = x.byPage[k].i
+		if k < n-1 {
+			x.firstAfter[k] = min(x.firstAfter[k], x.firstAfter[k+1])
+		}
+	}
+	if r.index == nil {
+		r.index = map[string]*refIndex{}
+	}
+	r.index[style] = x
+	return x
 }
 
 // refPara is a paragraph a STYLEREF field may show: its first block and
@@ -282,42 +355,31 @@ func (r *styleRefs) onPage(ref styleRef, page int) (string, bool) {
 	if r.anchors == nil {
 		return "", false
 	}
-	var before, on, after *refPara
-	for i := range r.paras {
-		p := &r.paras[i]
-		if !ref.matches(*p) {
-			continue
-		}
-		dest, ok := r.anchors[p.node.ID]
-		if !ok {
-			continue
-		}
+	x := r.indexOf(ref.style)
+	hit, ok := x.first[page]
+	if ref.last {
+		hit, ok = x.last[page]
+	}
+	if !ok {
+		// The last paragraph before the page, else the first after it.
+		k := sort.Search(len(x.byPage), func(k int) bool { return x.byPage[k].page >= page })
+		j := sort.Search(len(x.byPage), func(j int) bool { return x.byPage[j].page > page })
 		switch {
-		case dest.Page < page:
-			before = p
-		case dest.Page == page:
-			if on == nil || ref.last {
-				on = p
-			}
-		case after == nil:
-			after = p
+		case k > 0:
+			hit, ok = x.lastBefore[k-1], true
+		case j < len(x.byPage):
+			hit, ok = x.firstAfter[j], true
 		}
 	}
-	hit := on
-	if hit == nil {
-		hit = before
-	}
-	if hit == nil {
-		hit = after
-	}
-	if hit == nil {
+	if !ok {
 		return "", false
 	}
-	if ref.number || len(hit.more) == 0 {
-		return refText(hit.node, ref), true
+	p := &r.paras[hit]
+	if ref.number || len(p.more) == 0 {
+		return refText(p.node, ref), true
 	}
 	var b strings.Builder
-	for _, m := range append([]*layout.Node{hit.node}, hit.more...) {
+	for _, m := range append([]*layout.Node{p.node}, p.more...) {
 		drawnText(&b, m)
 	}
 	return strings.Join(strings.Fields(b.String()), " "), true

@@ -489,7 +489,7 @@ func footnoteRule(width float64, notice *layout.FootnoteNotice) *layout.Footnote
 // STYLEREF fields show landed (Placed).
 func (p *pages) place(anchors map[string]typeset.Dest) {
 	if p.d.refs != nil {
-		p.d.refs.anchors = anchors
+		p.d.refs.setAnchors(anchors)
 	}
 	for _, s := range p.secs {
 		if d, ok := anchors[s.id]; ok {

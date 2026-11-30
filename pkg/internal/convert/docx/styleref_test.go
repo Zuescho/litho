@@ -6,10 +6,13 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -266,5 +269,61 @@ func TestStyleRef_CharacterStyleStretch(t *testing.T) {
 				t.Errorf("header %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestStyleRef_OnPageAtScale answers a field on every page of a long
+// document from an index of its paragraphs: the first paragraph of the
+// style on the page, the last with \l, else the last before the page,
+// else the first after it, each lookup without a scan of every paragraph.
+func TestStyleRef_OnPageAtScale(t *testing.T) {
+	t.Parallel()
+	const paras, pages = maxStyleRefParas, 10_000
+	r := &styleRefs{}
+	anchors := map[string]typeset.Dest{}
+	for i := range paras {
+		id := "p" + strconv.Itoa(i)
+		name := "heading 1"
+		if i%3 == 0 {
+			name = "other"
+		}
+		r.paras = append(r.paras, refPara{node: &layout.Node{ID: id, Children: []*layout.Node{{Kind: layout.Text, Text: id}}}, name: name, id: name})
+		// Pages 1 to 9 hold no paragraph; the others hold ten each.
+		anchors[id] = typeset.Dest{Page: 10 + i/10}
+	}
+	r.setAnchors(anchors)
+	start := time.Now()
+	for page := 1; page <= pages; page++ {
+		first, ok := r.onPage(styleRef{style: "heading 1"}, page)
+		last, okLast := r.onPage(styleRef{style: "heading 1", last: true}, page)
+		if !ok || !okLast {
+			t.Fatalf("page %d: no paragraph", page)
+		}
+		if page < 10 && (first != "p1" || last != "p1") {
+			t.Errorf("page %d: %q and %q, want the first after it, p1", page, first, last)
+		}
+		if page >= 10 && page < 10+paras/10 {
+			base := (page - 10) * 10
+			wantFirst, wantLast := base, base+9
+			if wantFirst%3 == 0 {
+				wantFirst++
+			}
+			if wantLast%3 == 0 {
+				wantLast--
+			}
+			if first != "p"+strconv.Itoa(wantFirst) || last != "p"+strconv.Itoa(wantLast) {
+				t.Errorf("page %d: %q and %q, want p%d and p%d", page, first, last, wantFirst, wantLast)
+			}
+		}
+	}
+	lastHeading := paras - 1
+	for lastHeading%3 == 0 {
+		lastHeading--
+	}
+	if got, _ := r.onPage(styleRef{style: "heading 1"}, 10+paras/10); got != "p"+strconv.Itoa(lastHeading) {
+		t.Errorf("past the last page: %q, want the last before it", got)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("%d pages answered in %v", pages, d)
 	}
 }
