@@ -1200,7 +1200,7 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 	for r, row := range td.rows {
 		st := row.box.st
 		if h, ok := specHeight(row.box, st.Height, cblock{}); ok {
-			rowH[r] = h
+			rowH[r] = h + td.leastBorders(r)
 			fixed[r] = true
 		}
 		if td.exactRow(r) {
@@ -1747,7 +1747,29 @@ func (td *tableData) leastMoves(r int, y, pb float64) bool {
 	if td.table.st.WordRules == 0 || st.Height.Kind != css.Points || st.ExactHeight {
 		return false
 	}
-	return y+st.Height.Value > pb+eps
+	return y+st.Height.Value+td.leastBorders(r) > pb+eps
+}
+
+// leastBorders returns what the least height of row r of td grows by
+// from the borders above and below it: Word measures a row's least
+// height between its borders, under Word's rules in the collapsing model
+// ([tableData.wordLines]), where CSS measures it across them, from the
+// middle of the grid line above to the middle of the one below (CSS 2.1,
+// 17.6.2). An exact row keeps its height.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rows of a 900-twip least height under 2.25-point
+//     outer and 0.75-point inside borders, in compatibility modes 15 and
+//     11: Word prints 45.00 points between each row's borders, the rows'
+//     text 45.75 apart.
+//   - poi/docx document/form_footnotes.docx: the 903-twip row H prints
+//     45.24 points between its borders.
+func (td *tableData) leastBorders(r int) float64 {
+	if !td.wordLines() || td.rows[r].box.st.ExactHeight {
+		return 0
+	}
+	return td.halfAbove(r) + td.halfBelow(r)
 }
 
 // breakRoom returns how far the border a table laid out by Word's rules

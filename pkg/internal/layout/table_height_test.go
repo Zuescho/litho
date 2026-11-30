@@ -209,3 +209,38 @@ func TestTable_CellChildPercentHeight(t *testing.T) {
 		})
 	}
 }
+
+// TestTable_WordLeastHeightBetweenBorders measures a row's least height
+// between its borders under Word's rules in the collapsing model: rows
+// of a least height of 20 under 6-pixel outer and 2-pixel inside borders
+// are 20 plus half of each border tall, 24 for the first and last and 22
+// between them; an exact row keeps its 20, and CSS's rules measure the
+// least height across the borders.
+func TestTable_WordLeastHeightBetweenBorders(t *testing.T) {
+	word := func(s *css.Style) { s.WordRules = 15 }
+	exact := func(s *css.Style) { s.ExactHeight = true }
+	tbl := func(rules bool, last func(*css.Style)) *Node {
+		row := func(r ...func(*css.Style)) *Node {
+			return tr(mods(append([]func(*css.Style){height(20)}, r...)...), td(mods(width(10), side(css.Top, 2, css.Solid, black), side(css.Bottom, 2, css.Solid, black)), ""))
+		}
+		m := mods(collapse, side(css.Top, 6, css.Solid, black), side(css.Bottom, 6, css.Solid, black))
+		if rules {
+			m = append(m, word)
+		}
+		return doc(table(m, row(), row(), row(last)))
+	}
+	nop := func(*css.Style) {}
+	for _, tc := range []struct {
+		name string
+		root *Node
+		want string
+	}{
+		{"word", tbl(true, nop), "[24 22 24]"},
+		{"word exact", tbl(true, exact), "[24 22 20]"},
+		{"css", tbl(false, nop), "[20 20 20]"},
+	} {
+		if got := fmt.Sprint(rowHeightsOf(t, tc.root)); got != tc.want {
+			t.Errorf("%s: rows %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
