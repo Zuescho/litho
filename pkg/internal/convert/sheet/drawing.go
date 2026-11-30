@@ -49,10 +49,10 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 			continue
 		}
 		if d.Field != nil && b.opts.FormFields {
-			frags, form, ok, shown := b.fieldOf(d, rc, regs)
+			frags, elems, ok, shown := b.fieldOf(d, rc, regs)
 			if ok {
 				out = append(out, frags...)
-				figs = append(figs, form)
+				figs = append(figs, elems...)
 				continue
 			}
 			if shown {

@@ -11,13 +11,15 @@ import (
 // fieldOf makes the drawing d, a form control of box rc on the sheet, the
 // form field of the page when one of regs holds it whole and it is not
 // laid out from the right: what stays on the page under its widget, in
-// the coordinates of the page's cells, and the Form element that holds
-// both. The field waits in b.fields until the page places it. It returns
+// the coordinates of the page's cells, and the elements of the control:
+// the Form element of its widget, which holds the widget alone (ISO
+// 14289-1, 7.18.4), after a P element of what stays on the page, its
+// caption, when anything does. The field waits in b.fields until the page places it. It returns
 // false, drawing nothing, for a control no region holds whole, one
 // Field.Widget refuses, or one past [typeset.MaxFieldsPerPage] on the
 // page or [typeset.MaxFields] in the book, each past the caps with a
 // warning; shown reports a control a region shows part of.
-func (b *pageBuilder) fieldOf(d *Drawing, rc typeset.Rect, regs []*region) (frags []typeset.Fragment, form *typeset.StructElem, ok, shown bool) {
+func (b *pageBuilder) fieldOf(d *Drawing, rc typeset.Rect, regs []*region) (frags []typeset.Fragment, elems []*typeset.StructElem, ok, shown bool) {
 	g := b.g
 	for _, rg := range regs {
 		x := rg.x0 + rc.X - g.layoutColX(rg.cols.first)
@@ -38,12 +40,15 @@ func (b *pageBuilder) fieldOf(d *Drawing, rc typeset.Rect, regs []*region) (frag
 		if !ok || !numeric.PositiveFinite(wr.Width) || !numeric.PositiveFinite(wr.Height) {
 			return nil, nil, false, true
 		}
-		form = &typeset.StructElem{Role: "Form"}
+		form := &typeset.StructElem{Role: "Form"}
 		var page []typeset.Fragment
 		if d.Field.Page != nil {
 			page = d.Field.Page(b.ctx, box)
-			adopt(page, form)
+			if p := (&typeset.StructElem{Role: "P"}); adopt(page, p) {
+				elems = append(elems, p)
+			}
 		}
+		elems = append(elems, form)
 		f := d.Field.Field
 		f.Rect, f.Parent = wr, form
 		f.Appearance = on
@@ -52,7 +57,7 @@ func (b *pageBuilder) fieldOf(d *Drawing, rc typeset.Rect, regs []*region) (frag
 		}
 		b.fields = append(b.fields, f)
 		b.fieldCount++
-		return page, form, true, true
+		return page, elems, true, true
 	}
 	return nil, nil, false, shown
 }

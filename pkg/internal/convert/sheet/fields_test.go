@@ -83,3 +83,45 @@ func TestFields_CappedPerPage(t *testing.T) {
 		t.Error("no warning past the cap")
 	}
 }
+
+// TestFields_CaptionOutsideTheForm holds that what a control leaves on
+// the page belongs to a P element apart from the Form element of its
+// widget, which holds the widget alone (ISO 14289-1, 7.18.4).
+func TestFields_CaptionOutsideTheForm(t *testing.T) {
+	sh := &Sheet{Name: "S", DefaultColumnWidth: 50, DefaultRowHeight: 20, Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "a", nil)}}}}
+	sh.Page = a4()
+	d := fieldDrawing(10, 20, 100, 30)
+	d.Field.Page = func(_ context.Context, box typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Path{Ops: rectOps(box.X, box.Y, 5, 5), Fill: &typeset.Fill{Color: typeset.Black}}}
+	}
+	sh.Drawings = []Drawing{d}
+	out := convert(t, newDoc(sh), office.Options{FormFields: true})
+	form := out.Pages[0].Fields[0].Parent
+	var caption *typeset.StructElem
+	var find func(e *typeset.StructElem)
+	find = func(e *typeset.StructElem) {
+		for _, k := range e.Kids {
+			if k.Role == "P" && caption == nil {
+				caption = k
+			}
+			find(k)
+		}
+	}
+	find(out.Structure)
+	used := false
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Path:
+				used = used || v.Parent == form
+			}
+		}
+	}
+	walk(out.Pages[0].Content)
+	if used || caption == nil || len(form.Kids) != 0 {
+		t.Errorf("page content under the Form element %t, caption element %v, form kids %d", used, caption, len(form.Kids))
+	}
+}
