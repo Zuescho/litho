@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Mask borders</title>
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  p { margin: 0 0 8px; font-size: 13px; }
+  .row { display: flex; gap: 24px; margin-bottom: 16px; }
+  .ticket { width: 220px; height: 110px; padding: 18px; box-sizing: border-box; background: #1d3557; color: white; font-size: 14px; }
+  .stretch { -webkit-mask-box-image: url(frame.png) 15 / 15px stretch; }
+  .round { -webkit-mask-box-image: url(frame.png) 15 / 20px round; }
+  .space { -webkit-mask-box-image: url(frame.png) 15 / 15px / 6px repeat; background: #e76f51; }
+  .bordered { border: 12px solid #2a9d8f; -webkit-mask-box-image: url(frame.png) 15; }
+  .fade { -webkit-mask-box-image: linear-gradient(black, transparent) 30%; background: #457b9d; }
+  .longhands { -webkit-mask-box-image-source: url(frame.png); -webkit-mask-box-image-slice: 15; -webkit-mask-box-image-width: 15px; background: #e63946; }
+  .layers { -webkit-mask-box-image: url(frame.png) 15 / 15px; -webkit-mask-image: linear-gradient(to right, black, transparent); background: #6a4c93; }
+</style>
+</head>
+<body>
+<h1>Tickets cut by a mask border</h1>
+<p>Each card is masked by the nine pieces of one picture: notched corners, notches in the middle of each edge, and a translucent middle.</p>
+
+<h2>Stretched, rounded and repeated edges</h2>
+<div class="row">
+  <div class="ticket stretch">Admit one. Stretched edges.</div>
+  <div class="ticket round">Admit two. Rounded edges, 20 pixels wide.</div>
+  <div class="ticket space">Admit three. Repeated edges past the box.</div>
+</div>
+
+<h2>A border, a gradient and the longhands</h2>
+<div class="row">
+  <div class="ticket bordered">A green border under the mask.</div>
+  <div class="ticket fade">A gradient sliced at 30%.</div>
+  <div class="ticket longhands">The longhands leave the middle out.</div>
+</div>
+
+<h2>Beside a mask image</h2>
+<div class="row">
+  <div class="ticket layers">The border and a fading mask image add up.</div>
+</div>
+</body>
+</html>
