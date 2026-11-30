@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -8,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // noteMark numbers the next footnote, when foot is set, or endnote, and
@@ -109,6 +111,13 @@ func (d *document) renumberNotes(anchors map[string]typeset.Dest) bool {
 	return changed
 }
 
+// maxNoteBuilds caps the references to one note, each of which builds
+// and lays out the note's body again. Anti-DoS guard, not spec-mandated:
+// Word gives each reference a note of its own (ECMA-376 Part 1, 17.11.14),
+// so a note referenced more often than this repeats its body to multiply
+// the text the document lays out.
+const maxNoteBuilds = 16
+
 // noteCall builds a footnote or endnote reference (17.11.14, 17.11.7): the
 // call with the note's number, and the note's body, laid out in the
 // footnote area of the call's page for a footnote, at the end of the
@@ -124,6 +133,14 @@ func (d *document) noteCall(s *story, c *ooxml.Element, st *css.Style, sink *inl
 	if body == nil || s.note != "" {
 		return
 	}
+	if d.noteBuilds[body] >= maxNoteBuilds {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("references past the %dth to one note were left out", maxNoteBuilds))
+		return
+	}
+	if d.noteBuilds == nil {
+		d.noteBuilds = map[*ooxml.Element]int{}
+	}
+	d.noteBuilds[body]++
 	mark := ""
 	var pn *pageNote
 	if custom := hasAttr(c, "customMarkFollows") && ooxml.OnOff(attrOr(c, "customMarkFollows"), true); !custom {

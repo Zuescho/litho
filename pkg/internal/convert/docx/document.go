@@ -171,7 +171,10 @@ type document struct {
 	noteSects, footSect, endSect int
 	// pageNotes are the footnotes numbered on each page, in document
 	// order ([document.renumberNotes]).
-	pageNotes     []*pageNote
+	pageNotes []*pageNote
+	// noteBuilds counts the times each note's body was built, one a
+	// reference to it.
+	noteBuilds    map[*ooxml.Element]int
 	endnoteBodies []*layout.Node
 	// nodes counts the layout nodes built, against [maxNodes].
 	nodes int
