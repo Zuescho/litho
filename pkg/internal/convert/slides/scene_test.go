@@ -9,8 +9,10 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestShape_SceneMapsLightsAndExtrudes checks that a shape in a 3-D scene
@@ -386,6 +388,34 @@ func TestShape_SphereLitAsImpressLightsIt(t *testing.T) {
 	walk(pg.Content)
 	if images != 1 || clips == 0 {
 		t.Errorf("%d pictures, %d clips: want the lit picture clipped to the outline", images, clips)
+	}
+}
+
+// TestShape_SpheresTakeTheSlidesEffectPixels draws spheres against the
+// slide's effect pixels (effect.MaxPagePixels), each pixel of which every
+// light lights: a sphere whose picture the slide's pixels still hold is a
+// lit picture, one past them a flat disc in its colour, with a warning,
+// where a slide of 200 spheres 2,000 points wide was lit pixel by pixel
+// for minutes.
+func TestShape_SpheresTakeTheSlidesEffectPixels(t *testing.T) {
+	t.Parallel()
+	gray := css.Color{R: 0.8, G: 0.8, B: 0.8, A: 1}
+	sp := &Sphere{Color: css.Color{R: 0.5, A: 1}, Ambient: gray, Specular: gray, Shininess: 15,
+		Lights: []SceneLight{{Dir: [3]float64{0, 0, 1}, Color: gray, Specular: true}}}
+	s := &Shape{Kind: KindSphere, Sphere: sp}
+	box := typeset.Rect{Width: 200, Height: 200}
+	b := &builder{ctx: t.Context(), warned: map[string]bool{}}
+	lit := b.sphere(s, box)
+	if g, ok := lit[0].(*typeset.Group); !ok || len(g.Content) != 1 {
+		t.Fatalf("a sphere on an empty slide drew %+v, want a lit picture", lit)
+	}
+	b.effectPixels.Take(effect.Resolution{W: 8192, H: 8150})
+	flat := b.sphere(s, box)
+	if p, ok := flat[0].(*typeset.Path); !ok || p.Fill == nil || p.Fill.Color.R != 0.5 {
+		t.Errorf("a sphere past the slide's pixels drew %+v, want a disc in its colour", flat)
+	}
+	if len(b.warnings) != 1 || b.warnings[0].Code != warn.LimitReached {
+		t.Errorf("warnings %+v, want the flat disc reported", b.warnings)
 	}
 }
 

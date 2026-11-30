@@ -26,7 +26,9 @@ const sphereScale = 150.0 / 72
 // the cosine to the half-way vector raised to the shininess, each channel
 // cut at full. A pixel outside the outline takes the colour of the edge
 // beside it, so the clip's antialiased edge shows the face's colour. The
-// picture is charged to the budget while it is drawn.
+// picture is charged to the budget while it is drawn, and its pixels to
+// the slide's effect pixels ([effect.MaxPagePixels]): past them the
+// sphere is its disc in its colour, with a warning.
 //
 // # Corpus evidence
 //
@@ -42,6 +44,18 @@ func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 	}
 	w := effect.PixelSide(float64(box.Width * sphereScale))
 	h := effect.PixelSide(float64(box.Height * sphereScale))
+	clip := shape.Paths(&shape.Geometry{Preset: "ellipse"}, box)
+	var ops []typeset.PathOp
+	for _, p := range clip {
+		ops = append(ops, p.Ops...)
+	}
+	if !b.effectPixels.Take(effect.Resolution{W: w, H: h}) {
+		// Each pixel is lit by every light: a slide's spheres together
+		// take no more pixels than its effects may, past which a sphere
+		// is its disc in its colour.
+		b.warn(warn.LimitReached, warn.Approximated, "a 3-D sphere past the slide's effect pixels is drawn as a flat disc")
+		return []typeset.Fragment{&typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: colorOf(sp.Color)}}}
+	}
 	surf, err := effect.New(b.ctx, effect.RGBA, w, h, effect.Grid{X: box.X, Y: box.Y, Scale: sphereScale})
 	if err != nil {
 		b.warn(warn.LimitReached, warn.Omitted, "a 3-D sphere is too large to draw")
@@ -63,11 +77,6 @@ func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 		return nil
 	}
 	img.Rect = box
-	clip := shape.Paths(&shape.Geometry{Preset: "ellipse"}, box)
-	var ops []typeset.PathOp
-	for _, p := range clip {
-		ops = append(ops, p.Ops...)
-	}
 	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: typeset.NonZero}}, Opacity: 1, Content: []typeset.Fragment{img}}}
 }
 
