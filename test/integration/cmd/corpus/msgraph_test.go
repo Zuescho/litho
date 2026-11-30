@@ -199,3 +199,51 @@ func TestMSGraphConvert_AsksForASourceThatNamesAnExpectedText(t *testing.T) {
 		}
 	}
 }
+
+// TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries checks that a
+// workbook whose folders are entries marked deflated with no byte in them,
+// which a flate reader refuses, still gets its Letter page setup, the
+// folders copied empty.
+func TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries(t *testing.T) {
+	t.Parallel()
+
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	if _, err := zw.CreateRaw(&zip.FileHeader{Name: "xl", Method: zip.Deflate}); err != nil {
+		t.Fatal(err)
+	}
+	w, err := zw.Create("xl/worksheets/sheet1.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(`<worksheet><sheetData/></worksheet>`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	out, err := letterPaper(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := map[string]string{}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		data, err := io.ReadAll(rc)
+		rc.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		parts[f.Name] = string(data)
+	}
+	if parts["xl"] != "" || parts["xl/worksheets/sheet1.xml"] != `<worksheet><sheetData/><pageSetup paperSize="1"/></worksheet>` {
+		t.Errorf("parts %q", parts)
+	}
+}

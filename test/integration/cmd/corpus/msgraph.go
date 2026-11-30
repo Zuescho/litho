@@ -486,6 +486,15 @@ func withLetterPageSetup(sheet []byte) ([]byte, error) {
 }
 
 // rewriteParts copies a zip package, passing each entry through edit.
+//
+// An entry that stores no byte is copied empty: some packages hold a
+// folder's name as an entry marked deflated with nothing in it, which a
+// flate reader refuses as cut short and Office opens.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx sc/tdf124525.xlsx: _rels, docProps, xl, xl/_rels,
+//     xl/theme and xl/worksheets are deflated entries of no byte.
 func rewriteParts(data []byte, edit func(name string, part []byte) ([]byte, error)) ([]byte, error) {
 	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
 	if err != nil {
@@ -494,14 +503,17 @@ func rewriteParts(data []byte, edit func(name string, part []byte) ([]byte, erro
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for _, f := range zr.File {
-		rc, err := f.Open()
-		if err != nil {
-			return nil, fmt.Errorf("opening %s: %w", f.Name, err)
-		}
-		part, err := io.ReadAll(io.LimitReader(rc, msGraphMaxUpload*16))
-		rc.Close()
-		if err != nil {
-			return nil, fmt.Errorf("reading %s: %w", f.Name, err)
+		var part []byte
+		if f.CompressedSize64 > 0 {
+			rc, err := f.Open()
+			if err != nil {
+				return nil, fmt.Errorf("opening %s: %w", f.Name, err)
+			}
+			part, err = io.ReadAll(io.LimitReader(rc, msGraphMaxUpload*16))
+			rc.Close()
+			if err != nil {
+				return nil, fmt.Errorf("reading %s: %w", f.Name, err)
+			}
 		}
 		if part, err = edit(f.Name, part); err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Name, err)
