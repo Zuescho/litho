@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Missing pictures</title>
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; margin: 24px; color: #222; font-size: 14px; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  p { margin: 0 0 10px; }
+  img { border: 1px solid #c1121f; }
+  .card { width: 300px; border: 1px solid #ccc; padding: 8px; margin-bottom: 10px; }
+  .card img { float: left; margin-right: 8px; }
+  .logo { display: block; width: 160px; height: 60px; background: #f1faee; }
+</style>
+</head>
+<body>
+<h1>Pictures that do not load</h1>
+<p>Each picture below names a file the page does not ship. A picture with a size keeps its box; one with alternative text shows the text in its frame.</p>
+
+<h2>Sized pictures without text</h2>
+<p>A product photo <img src="photos/product.jpg" width="120" height="80"> and a thumbnail <img src="photos/thumb.png" width="40" height="40"> in a line of text.</p>
+
+<h2>Pictures with alternative text</h2>
+<p>Signed by <img src="signature.png" width="140" height="50" alt="the director's signature">, on behalf of the board.</p>
+<p>Status: <img src="icons/ok.svg" alt="approved"> and <img src="icons/flag.svg" alt="flagged for review" style="padding: 2px 4px; background: #ffe8d6">.</p>
+<img class="logo" src="logo.png" alt="Company logo">
+
+<h2>In a card</h2>
+<div class="card"><img src="avatars/ada.png" width="48" height="48" alt="Avatar">Ada Lovelace wrote the first program for the Analytical Engine.</div>
+<div class="card"><img src="avatars/alan.png" width="48" height="48">Alan Turing described a universal machine.</div>
+</body>
+</html>
