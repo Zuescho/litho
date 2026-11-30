@@ -287,6 +287,18 @@ func (c *bfc) officeOver(y, h float64) bool {
 	return false
 }
 
+// officeStartsIn reports an exclusion of css.Office.WordAnchor, or an
+// area of [PageBox.Exclusions], that starts below the top of the band
+// [y, y+h) a line takes and overlaps it.
+func (c *bfc) officeStartsIn(y, h float64) bool {
+	for _, f := range c.floats {
+		if f.word && f.y0 > y+eps && f.overlaps(f.wordBand(y, h)) {
+			return true
+		}
+	}
+	return false
+}
+
 // lineBelow returns where a line that does not fit in the band [y, y+h)
 // tries next: [shapeStep] lower while a float with shape-outside overlaps
 // the band, else the lowest bottom of the floats overlapping it, +Inf

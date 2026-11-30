@@ -752,7 +752,7 @@ func (s *inlineState) belowOffice(top, h float64) float64 {
 	moved, spaced := false, false
 	for range 2*len(s.bc.floats) + 2 {
 		if s.bc.officeOver(top, h) {
-			if l, r := s.band(top, h); r-l <= eps || s.pushedOn(moved) && s.startCut(l, r) {
+			if l, r := s.band(top, h); r-l <= eps || s.pushedOn(moved) && s.pushedBelow(top, h, l, r) {
 				if next := s.bc.lineBelow(top, h); !math.IsInf(next, 1) {
 					top, moved = next, true
 					continue
@@ -793,6 +793,26 @@ func (s *inlineState) belowOffice(top, h float64) float64 {
 //     right of the margin.
 func (s *inlineState) pushedOn(moved bool) bool {
 	return moved && s.root.st.WordRules > 0
+}
+
+// pushedBelow reports whether a pushed line at top of height h, in the
+// band l to r beside the Office exclusions it meets, goes on below them
+// ([inlineState.pushedOn]): when they cut its start edge, or when one
+// starts below its top, whichever edge it cuts. Beside an exclusion that
+// covers its top and cuts its end side alone it stays.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a header's text box pushes a body line to 160, where a
+//     box of wrapSquare 288 points right of the margin, 165.4 to 186.4,
+//     anchored in the line's paragraph, cuts its end: Word sets the line
+//     below the box (baseline 197.08); an empty paragraph pushed to 132
+//     goes below its own box at 142 to 163 on the right the same way, the
+//     next paragraph's baseline at 186.80.
+//   - libreoffice/docx layout/tdf124600.docx: the pushed empty line at
+//     178 stays beside its own box, which starts above it at 176.
+func (s *inlineState) pushedBelow(top, h, l, r float64) bool {
+	return s.startCut(l, r) || s.bc.officeStartsIn(top, h)
 }
 
 // startCut reports whether the band l to r of a line is cut at its start
@@ -1514,7 +1534,7 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 				// below the line.
 				fits = false
 			}
-			if fits && s.pushedOn(s.pushed) && bc.officeOver(top, h) && s.startCut(left, right) {
+			if fits && s.pushedOn(s.pushed) && bc.officeOver(top, h) && s.pushedBelow(top, h, left, right) {
 				fits = false
 			}
 			if fits && s.root.st.WriterLines && end < p.p.Len() && !p.allowed(end) && bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
