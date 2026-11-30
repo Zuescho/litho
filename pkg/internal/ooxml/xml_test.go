@@ -10,6 +10,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestParse_AlternateContent(t *testing.T) {
@@ -101,6 +102,37 @@ func TestParse_TextSplitIntoManyTokensCopiedOnce(t *testing.T) {
 	}
 	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 64<<20 {
 		t.Errorf("the parse allocated %d bytes, want at most 64 MiB", alloc)
+	}
+}
+
+// TestParse_ChargesLongTexts pins the charge of the text a tree keeps:
+// a few elements holding 6 MiB of text and attribute values are refused
+// under a budget of 4 MiB, which their element count alone would not
+// reach, and the same text in elements that average less than their own
+// charge is not charged on top of them.
+func TestParse_ChargesLongTexts(t *testing.T) {
+	long := strings.Repeat("ab ", 1<<20)
+	for _, tc := range []struct {
+		name string
+		doc  string
+		want error
+	}{
+		{"text", "<p><t>" + long + "</t><t>" + long + "</t></p>", limits.ErrMemoryBudget},
+		{"text split by comments", "<p><t>" + strings.Repeat(long[:1<<10]+"<!---->", 6<<10) + "</t></p>", limits.ErrMemoryBudget},
+		{"attributes", `<p><t v="` + long + `"/><t v="` + long + `"/></p>`, limits.ErrMemoryBudget},
+		{"short texts", "<p>" + strings.Repeat("<t>"+long[:200]+"</t>", 4000) + "</p>", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 4 << 20})
+			defer done()
+			if _, err := Parse(ctx, []byte(tc.doc), nil); !errors.Is(err, tc.want) {
+				t.Fatalf("Parse = %v, want %v", err, tc.want)
+			}
+			if tc.want == nil && mem.Held() != 0 {
+				t.Errorf("%d bytes held for texts under the elements' share", mem.Held())
+			}
+		})
 	}
 }
 

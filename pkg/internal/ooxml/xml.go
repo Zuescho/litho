@@ -185,18 +185,32 @@ const elementsPerCharge = 4096
 // carries and which could name external entities.
 var errDocType = errors.New("a document type declaration")
 
+// openTextStep is how many bytes of an element's character data the
+// parser gathers before it counts them, while the element is still open.
+const openTextStep = 1 << 20
+
 // parseFrame is an element the parser has opened and not closed. Its
 // character data is its first token's string, and once a second token
 // comes, comments or processing instructions between them, gathered in
 // more until the element ends, so a text split into many tokens is copied
-// once, not once a token.
+// once, not once a token. counted is how much of it the parse's
+// [office.TextCharge] has counted.
 type parseFrame struct {
-	el    *Element
-	ns    map[string]string
-	raw   xml.Name
-	text  string
-	more  []byte
-	split bool
+	el      *Element
+	ns      map[string]string
+	raw     xml.Name
+	text    string
+	more    []byte
+	split   bool
+	counted int
+}
+
+// size returns the bytes of character data f holds.
+func (f *parseFrame) size() int {
+	if f.split {
+		return len(f.more)
+	}
+	return len(f.text)
 }
 
 // blank reports whether f holds only whitespace.
@@ -213,6 +227,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 	dec.Strict = true
 	dec.CharsetReader = charsetReader
 	mem := limits.BudgetFrom(ctx)
+	strs := office.NewTextCharge(mem)
 	doc := &Element{}
 	stack := []parseFrame{{el: doc, ns: map[string]string{"xml": "http://www.w3.org/XML/1998/namespace"}}}
 	for {
@@ -230,6 +245,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 		switch t := tok.(type) {
 		case xml.StartElement:
 			*count++
+			strs.Element()
 			if *count > MaxElements {
 				return nil, fmt.Errorf("%w: more than %d XML elements", limits.ErrInputTooLarge, MaxElements)
 			}
@@ -268,6 +284,9 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				}
 				a.Name.Space = resolvePrefix(ns, a.Name.Space, false)
 				el.Attrs = append(el.Attrs, a)
+				if err := strs.Add(len(a.Value)); err != nil {
+					return nil, err
+				}
 			}
 			if el.Is(NSMC, "Choice") {
 				// Requires lists prefixes in the scope of the Choice.
@@ -291,6 +310,9 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				return nil, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, t.Name.Space, t.Name.Local, top.raw.Space, top.raw.Local)
 			}
 			el := top.el
+			if err := strs.Add(top.size() - top.counted); err != nil {
+				return nil, err
+			}
 			el.Text = top.text
 			if top.split {
 				el.Text = string(top.more)
@@ -315,6 +337,12 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 				cur.more = append(append(make([]byte, 0, 2*(len(cur.text)+len(t))), cur.text...), t...)
 				cur.text, cur.split = "", true
 			}
+			if n := cur.size() - cur.counted; n >= openTextStep {
+				if err := strs.Add(n); err != nil {
+					return nil, err
+				}
+				cur.counted = cur.size()
+			}
 		case xml.Directive:
 			if bytes.HasPrefix(bytes.TrimSpace(t), []byte("DOCTYPE")) {
 				return nil, fmt.Errorf("%w: %w", office.ErrMalformed, errDocType)
@@ -323,6 +351,9 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 	}
 	if len(stack) != 1 {
 		return nil, fmt.Errorf("%w: unclosed element", office.ErrMalformed)
+	}
+	if err := strs.Settle(); err != nil {
+		return nil, err
 	}
 	if len(doc.Children) > 0 {
 		return doc.Children[0], nil

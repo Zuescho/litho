@@ -146,6 +146,23 @@ func TestParseXML_TextSplitIntoManyTokensCopiedOnce(t *testing.T) {
 	}
 }
 
+// TestParseXML_ChargesLongTexts pins the charge of the text a tree keeps:
+// a few nodes holding 6 MiB of text and attribute values are refused under
+// a budget of 4 MiB, which their node count alone would not reach.
+func TestParseXML_ChargesLongTexts(t *testing.T) {
+	long := strings.Repeat("ab ", 1<<20)
+	for name, src := range map[string]string{
+		"text":       "<a><b>" + long + "</b><b>" + long + "</b></a>",
+		"attributes": `<a><b v="` + long + `"/><b v="` + long + `"/></a>`,
+	} {
+		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 4 << 20})
+		if _, err := ParseXML(ctx, []byte(src)); !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: ParseXML = %v, want the budget's refusal", name, err)
+		}
+		done()
+	}
+}
+
 func TestParseXML_ChargesEveryNode(t *testing.T) {
 	for _, n := range []int{1, xmlChargeEvery - 1, xmlChargeEvery, xmlChargeEvery + 7} {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})

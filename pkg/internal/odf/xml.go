@@ -184,6 +184,7 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 	d.Strict = true
 	d.CharsetReader = charsetReader
 	mem := limits.BudgetFrom(ctx)
+	strs := office.NewTextCharge(mem)
 	var (
 		stack []*Element
 		root  *Element
@@ -215,6 +216,7 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 		}
 		in.Mark()
 		count++
+		strs.Element()
 		if count > MaxElements {
 			return nil, fmt.Errorf("%w: more than %d XML nodes", limits.ErrInputTooLarge, MaxElements)
 		}
@@ -233,6 +235,11 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 				return nil, fmt.Errorf("%w: %w past %d levels", limits.ErrInputTooLarge, errTooDeep, MaxDepth)
 			}
 			el := &Element{Name: t.Name, Attr: t.Attr}
+			for _, a := range t.Attr {
+				if err := strs.Add(len(a.Value)); err != nil {
+					return nil, err
+				}
+			}
 			if len(stack) == 0 {
 				if root != nil {
 					return nil, fmt.Errorf("%w: parsing XML: a second root element", office.ErrMalformed)
@@ -252,6 +259,9 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 			if len(stack) == 0 {
 				continue
 			}
+			if err := strs.Add(len(t)); err != nil {
+				return nil, err
+			}
 			p := stack[len(stack)-1]
 			if n := len(p.Children); n > 0 && p.Children[n-1].IsText() {
 				if last := p.Children[n-1]; split != last {
@@ -269,6 +279,9 @@ func parseXML(ctx context.Context, in *office.TokenReader) (*Element, error) {
 	// The nodes read since the last charge, fewer than xmlChargeEvery,
 	// are the whole tree of a small part.
 	if err := mem.ChargeUnits(int64(count%xmlChargeEvery), limits.XMLElementCost, "XML trees"); err != nil {
+		return nil, err
+	}
+	if err := strs.Settle(); err != nil {
 		return nil, err
 	}
 	return root, nil
