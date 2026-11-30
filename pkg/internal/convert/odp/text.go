@@ -751,6 +751,19 @@ type runWriter struct {
 	// empty paragraph's line takes; blanks counts those spans.
 	blank  *slides.RunStyle
 	blanks int
+	// merged gathers the text of the runs merged into the last one while
+	// merging is set, so a paragraph of many spans alike copies its text
+	// once, not once a span; settle writes it to the run.
+	merged  []byte
+	merging bool
+}
+
+// settle writes the text merged into the last run to it.
+func (w *runWriter) settle() {
+	if w.merging {
+		w.runs[len(w.runs)-1].Text = string(w.merged)
+		w.merged, w.merging = w.merged[:0], false
+	}
 }
 
 // newRunWriter returns a writer at a paragraph's start, where white space
@@ -767,10 +780,14 @@ func (w *runWriter) add(run slides.Run) {
 		last := &w.runs[n-1]
 		if last.Field == slides.FieldNone && !last.Break && last.Href == run.Href && sameStyle(last.Style, run.Style) &&
 			sameStyle(w.scripts[n-1][0], w.cur[0]) && sameStyle(w.scripts[n-1][1], w.cur[1]) {
-			last.Text += run.Text
+			if !w.merging {
+				w.merged, w.merging = append(w.merged[:0], last.Text...), true
+			}
+			w.merged = append(w.merged, run.Text...)
 			return
 		}
 	}
+	w.settle()
 	if len(w.runs) >= maxRuns {
 		w.r.warn("too-many-runs", warn.LimitReached, warn.Omitted, fmt.Sprintf("runs past %d in a paragraph are not read", maxRuns))
 		w.full = true
@@ -815,8 +832,10 @@ func (w *runWriter) lineBreak(st slides.RunStyle, href string) {
 	w.space, w.collapsed = true, false
 }
 
-// trim removes a collapsed space ending the runs written.
+// trim removes a collapsed space ending the runs written, the text merged
+// into the last one written to it first.
 func (w *runWriter) trim() {
+	w.settle()
 	if !w.collapsed {
 		return
 	}

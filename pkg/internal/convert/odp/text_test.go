@@ -1,7 +1,9 @@
 package odp
 
 import (
+	"runtime"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -491,5 +493,28 @@ func TestRead_EmptyParagraphTakesItsSpan(t *testing.T) {
 	}
 	if got := ps[0].Style.Size; got == 38 {
 		t.Errorf("first paragraph at %v points, want the frame's", got)
+	}
+}
+
+// TestRead_SpansAlikeMergedOnce pins the merging of a paragraph's spans
+// that draw alike: 100,000 one-letter spans make one run, its text copied
+// a few times, where joining each span to the run so far copies about 5
+// GB. The read allocates about 120 MB for the tree of 300,000 nodes.
+func TestRead_SpansAlikeMergedOnce(t *testing.T) {
+	const spans = 100_000
+	f := flat{body: page(`<draw:frame svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="10cm"><draw:text-box><text:p>` +
+		strings.Repeat(`<text:span>a</text:span>`, spans) + ` <text:span>b </text:span></text:p></draw:text-box></draw:frame>`)}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	sh := firstShape(t, f)
+	runtime.ReadMemStats(&after)
+	if len(sh.Text.Paragraphs) != 1 || len(sh.Text.Paragraphs[0].Runs) != 1 {
+		t.Fatalf("read %+v, want one paragraph of one run", sh.Text.Paragraphs)
+	}
+	if got, want := sh.Text.Paragraphs[0].Runs[0].Text, strings.Repeat("a", spans)+" b"; got != want {
+		t.Errorf("run of %d bytes, want %d", len(got), len(want))
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 1<<30 {
+		t.Errorf("the read allocated %d bytes, want at most 1 GiB", alloc)
 	}
 }
