@@ -258,10 +258,16 @@ const (
 
 // costReportDocx returns the report of n sections as a WordprocessingML
 // document: styled headings, bulleted lists and bordered tables.
-func costReportDocx(n int) ([]byte, error) {
+func costReportDocx(n int, toc bool) ([]byte, error) {
 	var body strings.Builder
 	esc := html.EscapeString
 	body.WriteString(`<w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>Quarterly report</w:t></w:r></w:p>`)
+	if toc {
+		// A table of contents whose stored result lists nothing: an
+		// update builds every entry and numbers it from the layout.
+		body.WriteString(`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \o "1-3" \h \z \u </w:instrText></w:r>` +
+			`<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>Update the table of contents.</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`)
+	}
 	widths := []int{1300, 1900, 1300, 1300, 1200, 1500}
 	for _, s := range costReport(n) {
 		fmt.Fprintf(&body, `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>%s</w:t></w:r></w:p>`, esc(s.title))
@@ -361,10 +367,15 @@ func odfPackage(mimetype, content, styles string) ([]byte, error) {
 
 // costReportODT returns the report of n sections as an OpenDocument text:
 // headings of outline level 1, bulleted lists and bordered tables.
-func costReportODT(n int) ([]byte, error) {
+func costReportODT(n int, toc bool) ([]byte, error) {
 	esc := html.EscapeString
 	var body strings.Builder
 	body.WriteString(`<text:p text:style-name="Title">Quarterly report</text:p>`)
+	if toc {
+		// A table of contents whose stored body lists nothing: an update
+		// builds every entry and numbers it from the layout.
+		body.WriteString(`<text:table-of-content text:name="Contents"><text:table-of-content-source text:outline-level="3"/><text:index-body/></text:table-of-content>`)
+	}
 	for i, s := range costReport(n) {
 		fmt.Fprintf(&body, `<text:h text:style-name="Heading_20_1" text:outline-level="1">%s</text:h>`, esc(s.title))
 		for _, p := range s.paras {

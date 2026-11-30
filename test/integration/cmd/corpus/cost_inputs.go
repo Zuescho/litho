@@ -66,6 +66,18 @@ func costWriteFile(file string, data func() ([]byte, error)) func(dir string) er
 	}
 }
 
+// costWithOptions returns a write that writes data() as file and the
+// Office options beside it, as options.json.
+func costWithOptions(file, options string, data func() ([]byte, error)) func(dir string) error {
+	doc := costWriteFile(file, data)
+	return func(dir string) error {
+		if err := doc(dir); err != nil {
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, "options.json"), []byte(options+"\n"), 0o644) //nolint:gosec // testdata is world-readable
+	}
+}
+
 // costBytes adapts a generator that cannot fail.
 func costBytes(b func() []byte) func() ([]byte, error) {
 	return func() ([]byte, error) { return b(), nil }
@@ -104,13 +116,23 @@ func costGenerated() []costInput {
 	}
 	for i, size := range costSizeNames {
 		n := costReportSections[i]
-		add("docx-report-"+size, "index.docx", fmt.Sprintf("DOCX report, %d sections with tables and lists", n), func() ([]byte, error) { return costReportDocx(n) })
+		add("docx-report-"+size, "index.docx", fmt.Sprintf("DOCX report, %d sections with tables and lists", n), func() ([]byte, error) { return costReportDocx(n, false) })
 	}
+	// A large report with a table of contents, converted with its indexes
+	// updated (pdf.WithUpdatedIndexes).
+	in = append(in, costInput{
+		name: "docx-toc-l", file: "index.docx", kind: fmt.Sprintf("DOCX report, %d sections, its table of contents updated", costReportSections[2]),
+		write: costWithOptions("index.docx", `{"updateIndexes": true}`, func() ([]byte, error) { return costReportDocx(costReportSections[2], true) }),
+	})
 	add("docx-2000pages", "index.docx", "DOCX of 2,000 one-paragraph pages", func() ([]byte, error) { return stressDocx(stressDocxPages) })
 	for i, size := range costSizeNames {
 		n := costReportSections[i]
-		add("odt-report-"+size, "index.odt", fmt.Sprintf("ODT report, %d sections with tables and lists", n), func() ([]byte, error) { return costReportODT(n) })
+		add("odt-report-"+size, "index.odt", fmt.Sprintf("ODT report, %d sections with tables and lists", n), func() ([]byte, error) { return costReportODT(n, false) })
 	}
+	in = append(in, costInput{
+		name: "odt-toc-l", file: "index.odt", kind: fmt.Sprintf("ODT report, %d sections, its table of contents updated", costReportSections[2]),
+		write: costWithOptions("index.odt", `{"updateIndexes": true}`, func() ([]byte, error) { return costReportODT(costReportSections[2], true) }),
+	})
 	for i, size := range costSizeNames {
 		sheets, rows := costSalesSheets[i], costSalesRows[i]
 		kind := fmt.Sprintf("workbook, %d sheets of %d rows of 8 cells", sheets, rows)
