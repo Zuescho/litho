@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SVG links</title>
+<style>
+  body { font-family: "DejaVu Sans", sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 22px; margin: 0 0 12px; }
+  h2 { font-size: 16px; margin: 20px 0 6px; }
+  p { margin: 0 0 8px; font-size: 13px; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<h1>Links in drawings</h1>
+
+<h2>A diagram whose nodes link elsewhere</h2>
+<p>Each node's label is HTML in a foreign object, and its link leads to a page or to a section below.</p>
+<svg id="flow" width="640" height="120" viewBox="0 0 640 120">
+  <title>Three linked steps joined by edges</title>
+  <style>
+    #flow .node rect { fill: #ececff; stroke: #9370db; stroke-width: 1px; }
+    #flow .edge { fill: none; stroke: #333; stroke-width: 1.5px; }
+    #flow a { color: #1d3557; }
+  </style>
+  <path class="edge" d="M150 50 H250"/>
+  <path class="edge" d="M390 50 H490"/>
+  <g class="node" transform="translate(80 50)">
+    <rect x="-70" y="-25" width="140" height="50" rx="5"/>
+    <foreignObject x="-70" y="-25" width="140" height="50"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; text-align: center; width: 140px; height: 50px; vertical-align: middle; font-size: 14px"><a href="https://example.com/request">Request</a></div></foreignObject>
+  </g>
+  <g class="node" transform="translate(320 50) scale(1.2)">
+    <rect x="-58" y="-21" width="116" height="42" rx="5"/>
+    <foreignObject x="-58" y="-21" width="116" height="42"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; text-align: center; width: 116px; height: 42px; vertical-align: middle; font-size: 12px"><a href="#notes">Validate</a></div></foreignObject>
+  </g>
+  <g class="node" transform="translate(560 50)">
+    <rect x="-70" y="-25" width="140" height="50" rx="5"/>
+    <foreignObject x="-70" y="-25" width="140" height="50"><div xmlns="http://www.w3.org/1999/xhtml" style="display: table-cell; text-align: center; width: 140px; height: 50px; vertical-align: middle; font-size: 14px"><a href="https://example.com/respond">Respond</a></div></foreignObject>
+  </g>
+</svg>
+
+<h2>Shapes and text that are links</h2>
+<p>The links of the drawing itself: a shape, a turned shape, a word inside a line of text and a stroked line.</p>
+<svg width="640" height="140" viewBox="0 0 640 140" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <title>A linked square, a linked turned square, a sentence with a linked word and a linked line</title>
+  <a href="https://example.com/square"><title>The square</title><rect x="20" y="20" width="80" height="80" fill="#2a9d8f"/></a>
+  <g transform="translate(200 60) rotate(30)"><a xlink:href="https://example.com/turned"><rect x="-35" y="-35" width="70" height="70" fill="#e76f51"/></a></g>
+  <text x="300" y="50" font-size="18" fill="#264653">Read the <a href="https://example.com/guide" fill="#e63946">guide</a> first.</text>
+  <a href="#notes"><line x1="300" y1="100" x2="600" y2="100" stroke="#264653" stroke-width="8"/></a>
+</svg>
+
+<h2 id="notes">Notes</h2>
+<p>The links inside the drawings above lead to example.com and to this section.</p>
+</body>
+</html>
