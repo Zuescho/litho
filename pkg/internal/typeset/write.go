@@ -647,6 +647,8 @@ func (w *docWriter) page(ctx context.Context, page *Page, links []Link) error {
 		w.st.addPage()
 	}
 	pw := newPageWriter(w, i, page)
+	pw.pageBuf = true
+	defer pw.releaseContent()
 	if err := pw.content(ctx, page.Content); err != nil {
 		return err
 	}

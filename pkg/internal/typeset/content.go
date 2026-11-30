@@ -60,6 +60,10 @@ type pageWriter struct {
 	width  float64
 	height float64
 	buf    bytes.Buffer
+	// bufCharged is what the budget holds for buf past
+	// pageContentAllowance, for a page's own stream (pageBuf set).
+	bufCharged int64
+	pageBuf    bool
 
 	fonts     []ast.PdfIndirectRef
 	fontNames map[ast.PdfIndirectRef]string
@@ -130,6 +134,16 @@ func newPageWriter(w *docWriter, index int, page *Page) *pageWriter {
 // step counts one fragment, glyph or path operator and checks ctx every
 // [ctxCheckInterval] of them.
 func (p *pageWriter) step(ctx context.Context) error {
+	if p.pageBuf {
+		// The buffer doubles as it grows: what it holds next is charged
+		// before the growth takes it.
+		if n := max(int64(p.buf.Cap()), 2*int64(p.buf.Len())) - pageContentAllowance - p.bufCharged; n > 0 {
+			if err := p.w.mem.Charge(n, "the content of the page being written"); err != nil {
+				return fmt.Errorf("writing page %d: %w", p.index+1, err)
+			}
+			p.bufCharged += n
+		}
+	}
 	p.steps++
 	if p.steps%ctxCheckInterval == 0 {
 		if err := ctx.Err(); err != nil {
@@ -137,6 +151,20 @@ func (p *pageWriter) step(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// pageContentAllowance is how much of the buffer a page's content stream
+// grows in, as it is written, goes uncharged: 8 MiB, past the stream of
+// any page of text or drawings a document lays out. Past it each byte
+// costs one, so a page whose fills multiply into a stream of hundreds of
+// megabytes is refused as it is written.
+const pageContentAllowance = 8 << 20
+
+// releaseContent gives back what the budget holds for the page's content
+// buffer once the stream is compressed.
+func (p *pageWriter) releaseContent() {
+	p.w.mem.Release(p.bufCharged)
+	p.bufCharged = 0
 }
 
 // content writes the page's content stream: the flip to the model's

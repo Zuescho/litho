@@ -93,3 +93,38 @@ func TestWrite_ChargesEachPageWritten(t *testing.T) {
 		t.Errorf("a page written holds %d bytes of the budget, want at least 1 KiB", per)
 	}
 }
+
+// TestWrite_ChargesAPagesContentPastItsAllowance writes a page of 400,000
+// small filled squares, a content stream of about 30 MB, under a budget of
+// 16 MiB: the buffer the stream grows in is charged past its 8 MiB
+// allowance as it is written, so the write is refused; a page of a few
+// thousand squares writes and gives the charge back.
+func TestWrite_ChargesAPagesContentPastItsAllowance(t *testing.T) {
+	page := func(n int) *typeset.Page {
+		p := &typeset.Page{Width: 600, Height: 800}
+		for i := range n {
+			x, y := float64(i%600), float64(i/600%800)
+			p.Content = append(p.Content, &typeset.Path{Ops: []typeset.PathOp{
+				{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: y}}},
+				{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + 0.5, Y: y}}},
+				{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + 0.5, Y: y + 0.5}}},
+				{Kind: typeset.ClosePath},
+			}, Fill: &typeset.Fill{Color: typeset.Color{R: float64(i%7) / 7, A: 1}}})
+		}
+		return p
+	}
+	for _, tc := range []struct {
+		squares int
+		refused bool
+	}{{400_000, true}, {4_000, false}} {
+		ctx, budget, cancel := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 16 << 20})
+		err := typeset.Write(ctx, &typeset.Document{Pages: []*typeset.Page{page(tc.squares)}}, io.Discard, typeset.Options{})
+		if refused := err != nil; refused != tc.refused {
+			t.Errorf("%d squares: %v, want refused %v", tc.squares, err, tc.refused)
+		}
+		if !tc.refused && budget.Held() != 0 {
+			t.Errorf("%d squares: %d bytes held once written, want none", tc.squares, budget.Held())
+		}
+		cancel()
+	}
+}
