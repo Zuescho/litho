@@ -123,6 +123,16 @@ func WithFlattenOverprintSimulation() FlattenOption {
 //   - Text transparent content drawn over it left visible, now drawn above it
 //     untinted.
 //
+// # Tiling patterns
+//
+// A path painted with a coloured tiling pattern under a constant alpha and the
+// Normal blend mode stays vector where what lies under it is one opaque colour
+// or the paper, on a page composited in sRGB. It is painted with an opaque
+// copy of the pattern in the blended colours (ISO 32000-2, 11.3.3), so its
+// cells keep the period a viewer draws the page's other patterns at. A
+// pattern whose cell paints an image or a CMYK colour, an uncoloured pattern
+// and a pattern over any other backdrop are composited with their region.
+//
 // # Colour spaces
 //
 // A page composites in one of three spaces:
