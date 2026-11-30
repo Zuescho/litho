@@ -1,7 +1,9 @@
 package docx
 
 import (
+	"strings"
 	"testing"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -150,5 +152,27 @@ func TestBlocks_StrayBreaks(t *testing.T) {
 	b = build(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:br w:type="page"/><w:p><w:r><w:t>c</w:t></w:r></w:p>`, nil)
 	if ps := role(b.root, "P"); len(ps) != 2 || ps[1].Style.BreakBefore != css.Page || breaks(ps[1]) != 0 {
 		t.Errorf("a page break before a paragraph of text: %d paragraphs", len(ps))
+	}
+}
+
+// TestRunPieces_OnePieceSharesItsString holds the text of a run of one
+// piece: the string the part's tree holds, not a copy, so a document of
+// long runs holds its text once; a run of several pieces joins them.
+func TestRunPieces_OnePieceSharesItsString(t *testing.T) {
+	text := strings.Repeat("word ", 1000)
+	var b runPieces
+	b.add(text)
+	if got := b.String(); unsafe.StringData(got) != unsafe.StringData(text) {
+		t.Error("one piece was copied")
+	}
+	b.addByte('\t')
+	b.add("x")
+	b.addRune('‑')
+	if got, want := b.String(), text+"\tx‑"; got != want || b.Len() != len(want) {
+		t.Errorf("pieces joined into %d bytes, want %d", len(got), len(want))
+	}
+	b.Reset()
+	if b.Len() != 0 || b.String() != "" {
+		t.Errorf("reset holds %q", b.String())
 	}
 }

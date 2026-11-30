@@ -1558,7 +1558,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		lang = *props.lang
 	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
-	var buf strings.Builder
+	var buf runPieces
 	// csSt is the style of the text of a run marked cs or rtl, complex
 	// script throughout, made at its first ([document.complexStyle]).
 	var csSt *css.Style
@@ -1640,9 +1640,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		}
 		switch {
 		case c.Is(w, "t"):
-			buf.WriteString(wordText(c))
+			buf.add(wordText(c))
 		case c.Is(w, "tab"):
-			buf.WriteByte('\t')
+			buf.addByte('\t')
 		case c.Is(w, "ptab"):
 			flush()
 			el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: d.absoluteTab(&rs, c), Text: "\t"})
@@ -1670,7 +1670,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 			}
 			recodes := symbolfont.Recodes(font)
 			if font == "" {
-				buf.WriteString(symbol(c))
+				buf.add(symbol(c))
 				break
 			}
 			if recodes && !office.SymbolDrawn(code, font, d.fonts, symbolfont.RuleWord) {
@@ -1691,7 +1691,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 						st = d.share(&own)
 					}
 				}
-				buf.WriteString(stand)
+				buf.add(stand)
 				flushAs(func(tn *layout.Node) { office.SymbolStandIn(tn, code, font, d.symbols) })
 				st = runStyle
 				break
@@ -1707,13 +1707,13 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 			own.FontFamilies = append([]string{font}, st.FontFamilies...)
 			runStyle := st
 			st = d.share(&own)
-			buf.WriteString(code)
+			buf.add(code)
 			flush()
 			st = runStyle
 		case c.Is(w, "noBreakHyphen"):
-			buf.WriteRune('\u2011')
+			buf.addRune('\u2011')
 		case c.Is(w, "softHyphen"):
-			buf.WriteRune('\u00ad')
+			buf.addRune('\u00ad')
 		case c.Is(w, "footnoteReference"), c.Is(w, "endnoteReference"):
 			emit()
 			d.noteCall(s, c, st, sink)
@@ -1841,6 +1841,62 @@ func symCode(c *ooxml.Element) (code, font string) {
 		return "", ""
 	}
 	return string(rune(v)), attrOr(c, "font") //nolint:gosec // at most 21 bits, parsed above
+}
+
+// runPieces gathers the text of a run's pieces. A piece alone is kept as
+// the string it is, which a text element shares with the part's tree;
+// only a second piece copies them into one, so a run's text is not held
+// twice, once in the tree and once in the layout's text node.
+type runPieces struct {
+	one  string
+	more strings.Builder
+}
+
+// add appends s.
+func (t *runPieces) add(s string) {
+	if t.one == "" && t.more.Len() == 0 {
+		t.one = s
+		return
+	}
+	t.spill()
+	t.more.WriteString(s)
+}
+
+// addByte appends c.
+func (t *runPieces) addByte(c byte) {
+	t.spill()
+	t.more.WriteByte(c) //nolint:errcheck,gosec // a strings.Builder never fails
+}
+
+// addRune appends r.
+func (t *runPieces) addRune(r rune) {
+	t.spill()
+	t.more.WriteRune(r) //nolint:errcheck,gosec // a strings.Builder never fails
+}
+
+// spill moves a piece held alone into the builder.
+func (t *runPieces) spill() {
+	if t.one != "" {
+		t.more.WriteString(t.one)
+		t.one = ""
+	}
+}
+
+// Len returns the bytes gathered.
+func (t *runPieces) Len() int { return len(t.one) + t.more.Len() }
+
+// String returns the text gathered.
+func (t *runPieces) String() string {
+	if t.one != "" {
+		return t.one
+	}
+	return t.more.String()
+}
+
+// Reset empties t.
+func (t *runPieces) Reset() {
+	t.one = ""
+	t.more.Reset()
 }
 
 // wordText returns the text of a w:t element t as Word reads it: without
