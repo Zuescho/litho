@@ -261,7 +261,7 @@
 //   - [FromCSV] takes [CSVOption]: [WithCSVSeparators],
 //     [WithCSVTypeDetection].
 //   - [FromPPTX] and [FromODP] take [PresentationOption]:
-//     [WithHiddenSlides], [WithNotesPages], [WithHandouts].
+//     [WithHiddenSlides], [WithNotes], [WithHandouts].
 //   - [FromImage] takes [ImageOption]: the [ConvertOption] values, and no
 //     option of its own.
 //

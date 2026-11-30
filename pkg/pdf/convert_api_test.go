@@ -67,7 +67,10 @@ func TestConvert_ValidatesEveryOption(t *testing.T) {
 		"quote as CSV separator":    FromCSV(src(), fonts, WithCSVSeparators('"')),
 		"line feed as separator":    FromCSV(src(), fonts, WithCSVSeparators('\n')),
 		"handouts per page":         FromPPTX(src(), fonts, WithHandouts(5)),
-		"handouts with notes":       FromODP(src(), fonts, WithHandouts(2), WithNotesPages(true)),
+		"handouts with notes":       FromODP(src(), fonts, WithHandouts(2), WithNotes(models.NotesAfterSlides)),
+		"handouts with notes only":  FromPPTX(src(), fonts, WithHandouts(2), WithNotes(models.NotesOnly)),
+		"notes view":                FromODP(src(), fonts, WithNotes(models.Notes(3))),
+		"negative notes view":       FromPPTX(src(), fonts, WithNotes(models.Notes(-1))),
 	} {
 		var out bytes.Buffer
 		rep, err := c.WriteTo(context.Background(), &out)

@@ -7,6 +7,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestLoad_FailsADeckItsPagesCannotPrint checks that a deck whose printed
@@ -27,8 +28,8 @@ func TestLoad_FailsADeckItsPagesCannotPrint(t *testing.T) {
 		{"three printed on three pages", office.Options{MaxPages: 3}, false},
 		{"three printed on two pages", office.Options{MaxPages: 2}, true},
 		{"hidden slides printed", office.Options{MaxPages: 4, HiddenSlides: true}, true},
-		{"notes pages", office.Options{MaxPages: 5, NotesPages: true}, true},
-		{"notes pages that fit", office.Options{MaxPages: 6, NotesPages: true}, false},
+		{"notes pages", office.Options{MaxPages: 5, Notes: models.NotesAfterSlides}, true},
+		{"notes pages that fit", office.Options{MaxPages: 6, Notes: models.NotesAfterSlides}, false},
 		{"handouts of two", office.Options{MaxPages: 2, Handouts: 2}, false},
 	} {
 		_, _, _, err := load(t.Context(), bytes.NewReader(deck), testFonts(t), tc.opts)

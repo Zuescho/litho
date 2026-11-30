@@ -31,8 +31,10 @@ func TestParseOfficeOptions_RefusesWhatTheRouteRefuses(t *testing.T) {
 		name, json, want string
 	}{
 		{"empty object", `{}`, ""},
-		{"every field", `{"password": "foo", "landscape": true, "nativePages": "2-3", "nativeBookmarks": false, "paperWidth": 4, "paperHeight": 6, "singlePage": true, "exportHiddenSlides": true, "exportNotesPages": true}`, ""},
+		{"every field", `{"password": "foo", "landscape": true, "nativePages": "2-3", "nativeBookmarks": false, "paperWidth": 4, "paperHeight": 6, "singlePage": true, "exportHiddenSlides": true, "notes": "afterSlides"}`, ""},
 		{"former hidden slides name", `{"hiddenSlides": true}`, "unknown field"},
+		{"route notes field", `{"exportNotesPages": true}`, "unknown field"},
+		{"unknown notes view", `{"notes": "margin"}`, "want hidden, afterSlides or only"},
 		{"former single page name", `{"singlePageSheets": true}`, "unknown field"},
 		{"unknown field", `{"paperSize": "A4"}`, "unknown field"},
 		{"another case", `{"Landscape": true}`, "unknown field"},
@@ -165,12 +167,13 @@ func TestOfficeOptionNames_MatchTheJSONNames(t *testing.T) {
 		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
 		tags = append(tags, name)
 	}
-	// The route's fields, then litho's own options, then the key that
-	// borrows a reference, the one that installs fixture fonts, the one
+	// The route's fields, the notes view the route spells in two fields,
+	// then litho's own options, then the key that borrows a reference, the one that installs fixture fonts, the one
 	// that derives descriptions, the one that writes comments, the locale,
 	// the expected text and the dead-end mark: the last seven are no fields
 	// of the pinned route's.
-	want := append(slices.Clone(OfficeOptionNames), OfficeLithoOptionNames...)
+	want := append(slices.Clone(OfficeOptionNames), NotesName)
+	want = append(want, OfficeLithoOptionNames...)
 	if want = append(want, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName, DeadEndName); !slices.Equal(tags, want) {
 		t.Errorf("json names %v, want %v", tags, want)
 	}
@@ -185,9 +188,10 @@ func TestOfficeConversion_MapsThePresentationFields(t *testing.T) {
 	}{
 		{"defaults", `{}`, 1},
 		{"hidden slides", `{"exportHiddenSlides": true}`, 2},
-		{"notes pages", `{"exportNotesPages": true}`, 2},
-		{"both", `{"exportHiddenSlides": true, "exportNotesPages": true}`, 3},
-		{"both off", `{"exportHiddenSlides": false, "exportNotesPages": false}`, 1},
+		{"notes pages", `{"notes": "afterSlides"}`, 2},
+		{"both", `{"exportHiddenSlides": true, "notes": "afterSlides"}`, 3},
+		{"both off", `{"exportHiddenSlides": false, "notes": "hidden"}`, 1},
+		{"notes only", `{"notes": "only"}`, 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -214,7 +218,7 @@ func TestOfficeConversion_MapsThePresentationFields(t *testing.T) {
 func TestOfficeConversion_TakesEveryField(t *testing.T) {
 	t.Parallel()
 
-	opts, err := ParseOfficeOptions([]byte(`{"password": "foo", "landscape": true, "nativePages": "2-3", "nativeBookmarks": false, "paperWidth": 4, "paperHeight": 6, "singlePage": true, "exportHiddenSlides": true, "exportNotesPages": true}`))
+	opts, err := ParseOfficeOptions([]byte(`{"password": "foo", "landscape": true, "nativePages": "2-3", "nativeBookmarks": false, "paperWidth": 4, "paperHeight": 6, "singlePage": true, "exportHiddenSlides": true, "notes": "afterSlides"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -615,5 +619,28 @@ func TestExportFormFields_EveryOfficeFormat(t *testing.T) {
 	}
 	if !slices.Contains(OfficeOptionNames, "exportNotesInMargin") {
 		t.Error("exportNotesInMargin is no route field")
+	}
+}
+
+// TestNotesFields pins the route fields each notes view posts: the route
+// prints the notes pages alone only with both fields set.
+//
+// # Corpus evidence
+//
+//   - probe, odp: gotenberg/gotenberg:9.10.3 posted exportOnlyNotesPages
+//     alone prints the slides, as without it; beside exportNotesPages it
+//     prints the notes pages alone.
+func TestNotesFields(t *testing.T) {
+	t.Parallel()
+	for view, want := range map[string]int{"": 0, "hidden": 0, "afterSlides": 1, "only": 2} {
+		got := NotesFields(view)
+		if len(got) != want {
+			t.Errorf("%q: %v, want %d fields", view, got, want)
+		}
+		for _, f := range got {
+			if f[1] != "true" || (f[0] != "exportNotesPages" && f[0] != "exportOnlyNotesPages") {
+				t.Errorf("%q: field %v", view, f)
+			}
+		}
 	}
 }

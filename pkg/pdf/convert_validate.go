@@ -194,10 +194,13 @@ func (o *convertConfig) validateOffice() error {
 			}
 		}
 	}
+	if o.notes < models.NotesHidden || o.notes > models.NotesOnly {
+		return fmt.Errorf("%w: notes view %d", ErrInvalidConvertOptions, o.notes)
+	}
 	switch o.handouts {
 	case 0:
 	case 1, 2, 3, 4, 6, 9:
-		if o.notesPages {
+		if o.notes != models.NotesHidden {
 			return fmt.Errorf("%w: handouts and notes pages exclude each other", ErrInvalidConvertOptions)
 		}
 	default:

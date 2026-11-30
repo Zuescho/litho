@@ -6,6 +6,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestText_HorizontalAnchor checks that a block of lines anchored at the
@@ -206,7 +207,7 @@ func TestNotes_HasNotes(t *testing.T) {
 	doc := deck(&Slide{HasNotes: true}, &Slide{})
 	doc.NotesWidth, doc.NotesHeight = 540, 720
 	doc.NotesSlideBox = typeset.Rect{X: 90, Y: 54, Width: 360, Height: 270}
-	out := convert(t, doc, office.Options{NotesPages: true})
+	out := convert(t, doc, office.Options{Notes: models.NotesAfterSlides})
 	frame := func(pg *typeset.Page) typeset.Rect {
 		for _, f := range pg.Content {
 			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil && len(p.Ops) > 2 {
@@ -230,7 +231,7 @@ func TestNotes_HasNotes(t *testing.T) {
 func TestNotes_Fill(t *testing.T) {
 	green := css.Color{G: 0.6, A: 1}
 	s := &Slide{Notes: []Paragraph{para("note", arial(12))}, NotesFill: Fill{Kind: FillSolid, Color: green}, NotesLine: Line{Width: 1, Color: green}}
-	pg := convert(t, deck(s), office.Options{NotesPages: true}).Pages[1]
+	pg := convert(t, deck(s), office.Options{Notes: models.NotesAfterSlides}).Pages[1]
 	var filled, stroked bool
 	for _, f := range pg.Content {
 		if p, ok := f.(*typeset.Path); ok {

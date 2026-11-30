@@ -133,14 +133,14 @@ func (b *builder) warn(code warn.Code, effect warn.Effect, msg string) {
 // Convert lays doc out as Impress prints a presentation, with the fonts of
 // the index fonts, and returns the paged document: one page per slide at
 // the slide size, hidden slides left out unless office.Options.HiddenSlides
-// asks for them, a notes page per slide after the slides when
-// office.Options.NotesPages asks, or handout pages in place of the slide
-// pages when office.Options.Handouts asks, the slides' names as the
+// asks for them, a notes page per slide after the slides or in place of
+// them as office.Options.Notes asks, or handout pages in place of the
+// slide pages when office.Options.Handouts asks, the slides' names as the
 // outline unless OmitOutline, the date and time fields showing PrintDate.
 // PageWidth and PageHeight, when set, are the page size, the slide scaled
 // to fit it and centred; Landscape turns a portrait page. It returns ctx's
 // error when ctx ends first, typeset.ErrInvalidOptions for options out of
-// range, Handouts other than 0, 1, 2, 3, 4, 6 or 9 or beside NotesPages,
+// range, Handouts other than 0, 1, 2, 3, 4, 6 or 9 or beside notes pages,
 // or a nil fonts or doc, text.ErrNoFonts for an index without faces, and
 // limits.ErrTooManyPages past the page cap. The output depends on doc,
 // fonts' index and opts alone.
@@ -151,7 +151,9 @@ func (b *builder) warn(code warn.Code, effect warn.Effect, msg string) {
 // page of another size than the slide shows the slide scaled down to fit,
 // never up, centred. The outline holds an entry per slide written, titled
 // with the slide's name, and the same entries again after them when notes
-// pages print, as Impress writes them. A notes page is the notes paper of
+// pages print after the slides, as Impress writes them. Notes pages
+// printed alone take the slides' place: the outline entry of a slide and a
+// link to it lead to its notes page. A notes page is the notes paper of
 // the options, or its own size without one, with the notes page drawn at
 // its top-left corner: a slide with notes in the
 // notes master's boxes with its shapes, any other in Impress's default
@@ -253,8 +255,8 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		}
 	}
 	per := opts.Handouts
-	if per != 0 && (!validHandouts(per) || opts.NotesPages) {
-		return nil, fmt.Errorf("%w: %d slides a handout page, notes pages %t: 1, 2, 3, 4, 6 or 9, without notes pages", typeset.ErrInvalidOptions, per, opts.NotesPages)
+	if per != 0 && (!validHandouts(per) || opts.Notes != models.NotesHidden) {
+		return nil, fmt.Errorf("%w: %d slides a handout page, notes view %d: 1, 2, 3, 4, 6 or 9, without notes pages", typeset.ErrInvalidOptions, per, opts.Notes)
 	}
 	// pageOf is the page a printed slide shows on: its own, or the
 	// handout page that holds it.
@@ -278,7 +280,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 	switch {
 	case per > 0:
 		pages = (len(shown) + per - 1) / per
-	case opts.NotesPages:
+	case opts.Notes == models.NotesAfterSlides:
 		pages *= 2
 	}
 	if pages > limit {
@@ -349,6 +351,9 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		return b.handOver(out, pg)
 	}
 	switch {
+	case opts.Notes == models.NotesOnly:
+		// The notes pages take the slides' place, as Impress exports
+		// notes pages alone.
 	case per > 0:
 		for i := 0; i < len(shown); i += per {
 			if err := ctx.Err(); err != nil {
@@ -371,7 +376,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			}
 		}
 	}
-	if opts.NotesPages {
+	if opts.Notes != models.NotesHidden {
 		for _, s := range shown {
 			if err := ctx.Err(); err != nil {
 				return nil, err
@@ -401,7 +406,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 			dests[i] = typeset.Dest{Page: pageOf(i), Elem: sects[s]}
 		}
 		out.Outline = outline(doc.Slides, shown, dests)
-		if opts.NotesPages {
+		if opts.Notes == models.NotesAfterSlides {
 			// Impress writes the bookmarks again for the notes pages, each
 			// leading to its slide's page.
 			out.Outline = append(out.Outline, out.Outline...)

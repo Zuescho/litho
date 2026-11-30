@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -317,7 +318,7 @@ func (g *msGraph) convert(ctx context.Context, _ string, j referenceJob) (int, [
 		if err != nil {
 			return 0, nil, err
 		}
-		for _, k := range fixture.OfficeOptionNames {
+		for _, k := range append(slices.Clone(fixture.OfficeOptionNames), fixture.NotesName) {
 			if _, ok := opts[k]; ok {
 				return 0, []byte("Microsoft Graph converts with no options, and the source sets " + k), nil
 			}

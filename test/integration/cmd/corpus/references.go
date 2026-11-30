@@ -605,6 +605,9 @@ func (g *gotenberg) convert(ctx context.Context, engine string, j referenceJob) 
 				}
 			}
 		}
+		if raw, ok := opts[fixture.NotesName]; ok {
+			fields = append(fields, fixture.NotesFields(formValue(raw))...)
+		}
 		if j.locale != "" {
 			fields = append(fields, [2]string{fixture.LocaleName, j.locale})
 		}

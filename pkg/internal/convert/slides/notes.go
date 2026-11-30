@@ -5,6 +5,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // a4Width and a4Height are ISO 216 A4 in points: the paper of a notes or
@@ -62,10 +63,15 @@ const (
 // as Impress prints an OpenDocument one; on the paper of the options, it
 // is scaled down to fit, never up, and centred, as a slide is. The first
 // slide of a document whose file gave it no notes takes the page's size
-// instead.
+// instead. The slide's links are left out, unless the notes pages print
+// alone: they then sit on the slide's picture.
 //
 // # Corpus evidence
 //
+//   - probe, odp: gotenberg/gotenberg:9.10.3 with exportNotesPages writes
+//     no link on a notes page; with exportOnlyNotesPages beside it, a
+//     slide's link to another slide sits on the slide's picture and leads
+//     to that slide's notes page.
 //   - litho/pptx: deck-training and notes-pages (notes size 540 by 720)
 //     print every notes page, with notes or without, 540 by 720 in the
 //     pinned LibreOffice.
@@ -118,10 +124,19 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	if master {
 		frame = area
 	}
-	content, _, sect := b.slideContent(s, n, sw, sh)
+	content, links, sect := b.slideContent(s, n, sw, sh)
 	pg := &typeset.Page{Width: pw, Height: ph}
+	place := typeset.Matrix{A: k, D: k, E: img.X, F: img.Y}
+	if b.opts.Notes == models.NotesOnly {
+		// With no slide page to carry them, the slide's links stay on the
+		// slide's picture, as Impress exports notes pages alone.
+		for _, l := range links {
+			l.Rect = transformRect(place, l.Rect)
+			pg.Links = append(pg.Links, l)
+		}
+	}
 	pg.Content = append(pg.Content, &typeset.Group{
-		Transform: typeset.Matrix{A: k, D: k, E: img.X, F: img.Y}, Opacity: 1,
+		Transform: place, Opacity: 1,
 		Clip:    &typeset.Path{Ops: rectOps(typeset.Rect{Width: sw, Height: sh}), Fill: &typeset.Fill{}},
 		Content: content,
 	})

@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestConvert_Pages(t *testing.T) {
@@ -31,8 +32,10 @@ func TestConvert_Pages(t *testing.T) {
 	}{
 		{"shown", office.Options{}, 2, [][2]float64{{960, 540}, {960, 540}}, []string{"A", "A (2)"}},
 		{"hidden", office.Options{HiddenSlides: true}, 3, nil, []string{"A", "B", "A (2)"}},
-		{"notes", office.Options{NotesPages: true}, 4, [][2]float64{{960, 540}, {960, 540}, {595.276, 841.89}, {595.276, 841.89}}, []string{"A", "A (2)", "A", "A (2)"}},
-		{"notes on the default paper", office.Options{NotesPages: true, DefaultPageWidth: 612, DefaultPageHeight: 792}, 4, [][2]float64{{960, 540}, {960, 540}, {612, 792}, {612, 792}}, nil},
+		{"notes", office.Options{Notes: models.NotesAfterSlides}, 4, [][2]float64{{960, 540}, {960, 540}, {595.276, 841.89}, {595.276, 841.89}}, []string{"A", "A (2)", "A", "A (2)"}},
+		{"notes on the default paper", office.Options{Notes: models.NotesAfterSlides, DefaultPageWidth: 612, DefaultPageHeight: 792}, 4, [][2]float64{{960, 540}, {960, 540}, {612, 792}, {612, 792}}, nil},
+		{"notes only", office.Options{Notes: models.NotesOnly}, 2, [][2]float64{{595.276, 841.89}, {595.276, 841.89}}, []string{"A", "A (2)"}},
+		{"notes only, hidden slides", office.Options{Notes: models.NotesOnly, HiddenSlides: true}, 3, [][2]float64{{595.276, 841.89}, {595.276, 841.89}, {595.276, 841.89}}, []string{"A", "B", "A (2)"}},
 		{"paper", office.Options{PageWidth: 595, PageHeight: 842, Landscape: true}, 2, [][2]float64{{842, 595}, {842, 595}}, nil},
 		{"no outline", office.Options{OmitOutline: true}, 2, nil, []string{}},
 	} {
@@ -55,7 +58,7 @@ func TestConvert_Pages(t *testing.T) {
 					t.Fatalf("outline %q, want %q", got, tc.outline)
 				}
 				per := len(got)
-				if tc.opts.NotesPages {
+				if tc.opts.Notes == models.NotesAfterSlides {
 					per /= 2
 				}
 				for i := range got {
@@ -146,7 +149,7 @@ func TestConvert_PaperFit(t *testing.T) {
 // 60.19 on Letter, the default paper of the measurement).
 func TestConvert_NotesPage(t *testing.T) {
 	doc := &Document{Width: 960, Height: 540, Slides: []*Slide{{Name: "S", Shapes: []*Shape{box(0, 0, 400, 100, para("Slide", arial(40)))}, Notes: []Paragraph{para("Note", arial(20))}}}}
-	pg := convert(t, doc, office.Options{NotesPages: true, DefaultPageWidth: 612, DefaultPageHeight: 792}).Pages[1]
+	pg := convert(t, doc, office.Options{Notes: models.NotesAfterSlides, DefaultPageWidth: 612, DefaultPageHeight: 792}).Pages[1]
 	s := find(t, pg, "Slide")
 	k := 527.98 / 960
 	if !near(s.x, 42.01, 0.1) || !near(s.y, 60.19+40*k, 0.2) || !near(s.size, 40*k, 0.05) {
@@ -296,7 +299,7 @@ func TestConvert_NotesMaster(t *testing.T) {
 // h, none for 0.
 func testNotesMaster(t *testing.T, doc *Document, w, h float64) {
 	t.Helper()
-	pages := convert(t, doc, office.Options{NotesPages: true, NotesPaperWidth: w, NotesPaperHeight: h}).Pages
+	pages := convert(t, doc, office.Options{Notes: models.NotesAfterSlides, NotesPaperWidth: w, NotesPaperHeight: h}).Pages
 	first := struct{ x, y, scale float64 }{30, 720 * 0.076, 0.5}
 	pw, ph := 540.0, 720.0
 	if w > 0 {
@@ -359,6 +362,50 @@ func TestConvert_ShapeLinksAreTagged(t *testing.T) {
 	}
 	if d := links[1].Dest; d == nil || d.Page != 2 || d.Elem != out.Structure.Kids[1] {
 		t.Errorf("jump %+v", d)
+	}
+}
+
+// TestConvert_NotesOnlyLinks locks the links of notes pages printed
+// alone: a slide's jump sits on the slide's picture and leads to the
+// notes page of its target, naming that page's Sect; notes pages printed
+// after the slides carry none.
+//
+// # Corpus evidence
+//
+//   - probe, odp: gotenberg/gotenberg:9.10.3 with exportNotesPages and
+//     exportOnlyNotesPages writes the jump of slide 4 on its notes page,
+//     inside the slide's picture, leading to the notes page of slide 1;
+//     with exportNotesPages alone, no notes page carries a link.
+func TestConvert_NotesOnlyLinks(t *testing.T) {
+	jump := box(10, 200, 300, 100, para("jump", arial(20)))
+	jump.Jump = 2
+	doc := deck(&Slide{Shapes: []*Shape{jump}, Notes: []Paragraph{para("note", arial(12))}}, &Slide{Shapes: []*Shape{box(0, 0, 100, 100, para("two", arial(20)))}})
+	out := convert(t, doc, office.Options{Notes: models.NotesOnly})
+	if len(out.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(out.Pages))
+	}
+	links := out.Pages[0].Links
+	if len(links) != 1 {
+		t.Fatalf("%d links, want 1", len(links))
+	}
+	l := links[0]
+	if d := l.Dest; d == nil || d.Page != 2 || d.Elem != out.Structure.Kids[1] {
+		t.Errorf("jump %+v", d)
+	}
+	// The slide's picture fills the default notes layout's upper box.
+	pg := out.Pages[0]
+	if l.Rect.Y < pg.Height*notesSlideY || l.Rect.Y+l.Rect.Height > pg.Height*(notesSlideY+notesSlideH) || l.Rect.Width >= 300 {
+		t.Errorf("link at %+v, want inside the slide's picture", l.Rect)
+	}
+	if l.Parent == nil || !slices.Contains(out.Structure.Kids[0].Kids, l.Parent) {
+		t.Errorf("link hangs from %+v", l.Parent)
+	}
+	after := convert(t, doc, office.Options{Notes: models.NotesAfterSlides})
+	if n := len(after.Pages[2].Links); n != 0 {
+		t.Errorf("notes page after the slides holds %d links, want 0", n)
+	}
+	if d := after.Pages[0].Links[0].Dest; d == nil || d.Page != 2 {
+		t.Errorf("slide jump %+v, want page 2", d)
 	}
 }
 

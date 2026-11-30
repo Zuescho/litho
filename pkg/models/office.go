@@ -65,3 +65,20 @@ const (
 	// the formula of another.
 	RecalculateAlways
 )
+
+// Notes is which pages a PPTX or ODP source prints: its slides, its notes
+// pages, or both. A notes page shows a slide in its box and the slide's
+// speaker notes below it.
+type Notes int
+
+const (
+	// NotesHidden prints the slides alone, as a show prints. It is the zero
+	// value and the default.
+	NotesHidden Notes = iota
+	// NotesAfterSlides prints the slides, then one notes page per slide
+	// printed, in the same order.
+	NotesAfterSlides
+	// NotesOnly prints one notes page per slide that would print, in show
+	// order, and no slide page.
+	NotesOnly
+)

@@ -79,7 +79,7 @@ type convertConfig struct {
 	csvKeepText     bool
 	locale          models.Locale
 	hiddenSlides    bool
-	notesPages      bool
+	notes           models.Notes
 	handouts        int
 
 	// spool is typeset.Options.Spool and the hold of the conversion's
@@ -1251,15 +1251,39 @@ func WithHiddenSlides(include bool) PresentationOption {
 	return presentationOption(func(c *convertConfig) { c.hiddenSlides = include })
 }
 
-// WithNotesPages writes, after the slides of a PPTX or ODP source, one
-// notes page per slide written: the slide drawn in its box and the slide's
-// notes below it. A PPTX notes page is the notes size the presentation
-// names; an ODP notes page prints on the default paper ([WithDefaultPaper],
-// A4 without it), the notes page at its top-left corner, whatever size the
+// WithNotes sets which pages a PPTX or ODP source writes: its slides, its
+// notes pages, or both. A notes page shows a slide drawn in its box and the
+// slide's speaker notes below it; a slide without notes gets a notes page
+// too, its box empty. [models.NotesHidden], the default, writes the slides
+// alone. [models.NotesAfterSlides] writes the slides, then one notes page
+// per slide written, in the same order. [models.NotesOnly] writes the notes
+// pages alone, one per slide that would be written, as LibreOffice exports
+// notes pages only. Any other value fails the conversion with
+// [ErrInvalidConvertOptions].
+//
+// The notes pages follow the slides' rules: a slide [WithHiddenSlides]
+// leaves out has no notes page, and slide numbers count as they do on the
+// slides. A PPTX notes page is the notes size the presentation names; an
+// ODP notes page prints on the default paper ([WithDefaultPaper], A4
+// without it), the notes page at its top-left corner, whatever size the
 // presentation gives it. With [WithPaper] the notes page is scaled down to
-// fit the paper and centred. false, the default, writes the slides alone.
-func WithNotesPages(notes bool) PresentationOption {
-	return presentationOption(func(c *convertConfig) { c.notesPages = notes })
+// fit the paper and centred.
+//
+//   - Outline: with [models.NotesAfterSlides] the entries of the slides
+//     come twice, both times leading to the slide pages, as LibreOffice
+//     writes them; with [models.NotesOnly] each entry leads to its slide's
+//     notes page.
+//   - Links: a link to a slide leads to the slide's page, and, with
+//     [models.NotesOnly], to its notes page.
+//   - Structure: each notes page is a Sect holding the slide's content and
+//     its notes.
+//   - Pages: [models.NotesAfterSlides] doubles the pages a deck writes,
+//     and the page cap of [models.Limits] counts them.
+//
+// [WithHandouts] beside a value other than [models.NotesHidden] fails the
+// conversion with [ErrInvalidConvertOptions].
+func WithNotes(view models.Notes) PresentationOption {
+	return presentationOption(func(c *convertConfig) { c.notes = view })
 }
 
 // WithHandouts writes a PPTX or ODP source as handout pages in place of
@@ -1267,7 +1291,8 @@ func WithNotesPages(notes bool) PresentationOption {
 // order row by row, with the header, footer, date and page number of the
 // presentation's handout master. slidesPerPage is 1, 2, 3, 4, 6 or 9; 0,
 // the default, writes the slides, one a page. Any other value, or
-// [WithNotesPages] beside it, fails the conversion with
+// [WithNotes] other than [models.NotesHidden] beside it, fails the
+// conversion with
 // [ErrInvalidConvertOptions].
 //
 // The page is the handout page of the presentation: the page of an ODP

@@ -257,12 +257,14 @@ func TestConvert_SlidesFitThePaper(t *testing.T) {
 	checkSizes(t, "slides on Letter", sizes, 2, letterW, letterH)
 	_, sizes = convertSizes(t, formatODP, testODP("19.05cm", "25.4cm"), WithOrientation(models.OrientationLandscape))
 	checkSizes(t, "portrait slides turned", sizes, 2, 720, 540)
-	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotesPages(true)))
+	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotes(models.NotesAfterSlides)))
 	checkSizes(t, "notes", sizes[2:], 2, a4W, a4H)
-	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotesPages(true), WithDefaultPaper(models.PaperLetter)))
+	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotes(models.NotesAfterSlides), WithDefaultPaper(models.PaperLetter)))
 	checkSizes(t, "notes on the default paper", sizes[2:], 2, letterW, letterH)
-	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotesPages(true), WithPaper(models.PaperA4)))
+	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotes(models.NotesAfterSlides), WithPaper(models.PaperA4)))
 	checkSizes(t, "notes on A4", sizes, 4, a4W, a4H)
+	_, sizes = conversionSizes(t, FromODP(strings.NewReader(wide), fonts, WithNotes(models.NotesOnly)))
+	checkSizes(t, "notes only", sizes, 2, a4W, a4H)
 }
 
 // TestConvert_PPTXNotesPagesTakeTheNotesSize checks rule 5 for PPTX: a
@@ -278,7 +280,7 @@ func TestConvert_PPTXNotesPagesTakeTheNotesSize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, sizes := conversionSizes(t, FromPPTX(bytes.NewReader(data), WithConvertFontDirs(convertFontDir(t)), WithNotesPages(true)))
+	_, sizes := conversionSizes(t, FromPPTX(bytes.NewReader(data), WithConvertFontDirs(convertFontDir(t)), WithNotes(models.NotesAfterSlides)))
 	if len(sizes) != 6 {
 		t.Fatalf("%d pages, want 3 slides and 3 notes pages", len(sizes))
 	}

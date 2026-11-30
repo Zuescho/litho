@@ -408,8 +408,9 @@ func FromCSV(src io.Reader, opts ...CSVOption) *Conversion {
 // its text laid out in its box with the insets, anchor, wrapping, columns
 // and autofit the file asks for, bullets and numbering, and the slide
 // number, date and footer fields. Hidden slides are left out unless
-// [WithHiddenSlides] asks for them; [WithNotesPages] adds a notes page per
-// slide, and [WithHandouts] prints handout pages in place of the slides.
+// [WithHiddenSlides] asks for them; [WithNotes] adds a notes page per
+// slide or prints the notes pages alone, and [WithHandouts] prints handout
+// pages in place of the slides.
 // Transitions, animations, narration and comments are not printed. Macros
 // never run. A construct that is not drawn is reported in
 // [models.ConvertReport.Warnings].
@@ -894,7 +895,7 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		CSVKeepText:       o.csvKeepText,
 		Locale:            o.locale,
 		HiddenSlides:      o.hiddenSlides,
-		NotesPages:        o.notesPages,
+		Notes:             o.notes,
 		Handouts:          o.handouts,
 		DefaultLang:       o.defaultLang,
 		DerivedAltText:    o.derivedAltText,

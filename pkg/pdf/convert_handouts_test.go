@@ -144,7 +144,7 @@ func TestConvert_PPTXHandouts(t *testing.T) {
 	fonts := WithConvertFontDirs(convertFontDir(t))
 	_, sizes := conversionSizes(t, FromPPTX(bytes.NewReader(data), fonts, WithHandouts(2)))
 	checkSizes(t, "handouts", sizes, 2, 540, 720)
-	_, err = FromPPTX(bytes.NewReader(data), fonts, WithHandouts(3), WithNotesPages(true)).WriteTo(context.Background(), &bytes.Buffer{})
+	_, err = FromPPTX(bytes.NewReader(data), fonts, WithHandouts(3), WithNotes(models.NotesAfterSlides)).WriteTo(context.Background(), &bytes.Buffer{})
 	if !errors.Is(err, ErrInvalidConvertOptions) {
 		t.Errorf("handouts with notes pages: %v, want ErrInvalidConvertOptions", err)
 	}

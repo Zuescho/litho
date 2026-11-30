@@ -48,9 +48,6 @@ type OfficeOptions struct {
 	// ExportHiddenSlides prints the slides a presentation hides too.
 	// Default false: a hidden slide is left out.
 	ExportHiddenSlides bool `json:"exportHiddenSlides,omitempty"`
-	// ExportNotesPages prints, after the slides, one notes page per slide
-	// printed. Default false.
-	ExportNotesPages bool `json:"exportNotesPages,omitempty"`
 	// ExportFormFields writes the form controls of an Office source as
 	// interactive form fields. The route's default is true, so every
 	// LibreOffice reference of a document with controls holds its fields;
@@ -69,6 +66,12 @@ type OfficeOptions struct {
 	// ExportNotesInMargin prints the comments of a text document in the
 	// margin, pdf.WithComments with models.CommentsMargin. Default false.
 	ExportNotesInMargin bool `json:"exportNotesInMargin,omitempty"`
+	// Notes is which pages a presentation prints: "hidden", the default,
+	// the slides alone, "afterSlides" the slides then one notes page per
+	// slide printed, "only" the notes pages alone (pdf.WithNotes). The
+	// reference builder posts it as the route's exportNotesPages field,
+	// with exportOnlyNotesPages for "only" ([NotesName]).
+	Notes string `json:"notes,omitempty"`
 	// TrackedChanges is how a text document prints the changes it tracks:
 	// "accepted", the default, "rejected" or "marked". litho's own option.
 	TrackedChanges string `json:"trackedChanges,omitempty"`
@@ -141,7 +144,7 @@ type OfficeOptions struct {
 
 // OfficeOptionNames are the keys of an Office options file, the JSON names
 // of [OfficeOptions].
-var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportNotesPages", "exportFormFields", "updateIndexes", "exportNotesInMargin"}
+var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportFormFields", "updateIndexes", "exportNotesInMargin"}
 
 // OfficeLithoOptionNames are the keys of an Office options file that are
 // litho's own options: no reference engine has such a field and none
@@ -162,6 +165,26 @@ const SinglePageName = "singlePage"
 // name. Office for the web takes none, so it is not among
 // [OfficeOptionNames].
 const LocaleName = "locale"
+
+// NotesName is the key of an Office options file that prints the notes
+// pages of a presentation ([OfficeOptions.Notes]): the route has two
+// fields for it, which [NotesFields] names, so it is not among
+// [OfficeOptionNames].
+const NotesName = "notes"
+
+// NotesFields returns the LibreOffice route's form fields that print what
+// the notes value view asks: exportNotesPages for "afterSlides", and
+// exportOnlyNotesPages beside it for "only", which the route ignores
+// alone. "hidden" and "" need none.
+func NotesFields(view string) [][2]string {
+	switch view {
+	case "afterSlides":
+		return [][2]string{{"exportNotesPages", "true"}}
+	case "only":
+		return [][2]string{{"exportNotesPages", "true"}, {"exportOnlyNotesPages", "true"}}
+	}
+	return nil
+}
 
 // ReferenceOfName is the key of an Office options file that borrows another
 // fixture's reference (see [OfficeOptions.ReferenceOf]): it is no route
@@ -359,7 +382,7 @@ func readExpectedText(dir, name string) (string, error) {
 func ParseOfficeOptions(data []byte) (OfficeOptions, error) {
 	var o OfficeOptions
 	names := append(slices.Clone(OfficeOptionNames), OfficeLithoOptionNames...)
-	if err := decodeStrict(data, append(names, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName, DeadEndName), &o); err != nil {
+	if err := decodeStrict(data, append(names, NotesName, ReferenceOfName, InstalledFontsName, DerivedAltTextName, CommentsName, LocaleName, ExpectedTextName, DeadEndName), &o); err != nil {
 		return OfficeOptions{}, err
 	}
 	return o, o.validate()
@@ -387,6 +410,9 @@ func (o OfficeOptions) validate() error {
 	}
 	if o.Locale != "" && !localePattern.MatchString(o.Locale) {
 		return fmt.Errorf("%s %q: want a BCP 47 tag of the models Locale constants", LocaleName, o.Locale)
+	}
+	if _, ok := notesViews[o.Notes]; !ok {
+		return fmt.Errorf("%s %q: want hidden, afterSlides or only", NotesName, o.Notes)
 	}
 	if _, ok := commentsViews[o.Comments]; !ok {
 		return fmt.Errorf("%s %q: want hidden or annotations", CommentsName, o.Comments)
@@ -428,6 +454,14 @@ var commentsViews = map[string]models.Comments{
 	"":            models.CommentsHidden,
 	"hidden":      models.CommentsHidden,
 	"annotations": models.CommentsAnnotations,
+}
+
+// notesViews maps the notes values to litho's views.
+var notesViews = map[string]models.Notes{
+	"":            models.NotesHidden,
+	"hidden":      models.NotesHidden,
+	"afterSlides": models.NotesAfterSlides,
+	"only":        models.NotesOnly,
 }
 
 // recalculationModes maps the recalculation values to litho's modes.
@@ -561,8 +595,8 @@ func (o *Office) options() officeOptions {
 		if o.Options.ExportHiddenSlides {
 			opts.slides = append(opts.slides, pdf.WithHiddenSlides(true))
 		}
-		if o.Options.ExportNotesPages {
-			opts.slides = append(opts.slides, pdf.WithNotesPages(true))
+		if view := notesViews[o.Options.Notes]; view != models.NotesHidden {
+			opts.slides = append(opts.slides, pdf.WithNotes(view))
 		}
 	}
 	if o.formFields() && !isText(o.Format) {

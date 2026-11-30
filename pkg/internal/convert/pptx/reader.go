@@ -59,8 +59,8 @@ const (
 var understood = append([]string{nsP, ooxml.NSA, ooxml.NSR, ooxml.NSPic, ooxml.NSChart, nsA14, nsP14}, chartExChoices...)
 
 // printableSlides returns the most slides the conversion's pages can
-// print: one a page, two pages a slide with notes pages, a handout's
-// count a page. Reading stops with limits.ErrTooManyPages past it, so a
+// print: one a page, two pages a slide with notes pages after the slides,
+// a handout's count a page. Reading stops with limits.ErrTooManyPages past it, so a
 // deck too long for its pages fails before its slides are all laid out,
 // and no slide is ever dropped.
 func printableSlides(opts office.Options) int {
@@ -71,7 +71,7 @@ func printableSlides(opts office.Options) int {
 	switch {
 	case opts.Handouts > 0:
 		return min(limit, math.MaxInt/opts.Handouts) * opts.Handouts
-	case opts.NotesPages:
+	case opts.Notes == models.NotesAfterSlides:
 		return limit / 2
 	}
 	return limit

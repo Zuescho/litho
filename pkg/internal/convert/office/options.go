@@ -119,10 +119,11 @@ type Options struct {
 	// too; off, the default, they are left out, as Impress prints a show.
 	// Other documents ignore it.
 	HiddenSlides bool
-	// NotesPages prints, after the slides of a presentation, one notes
-	// page per printed slide: the slide at the top and its notes below, on
-	// the notes page size. Other documents ignore it.
-	NotesPages bool
+	// Notes is which pages a presentation prints: its slides alone, the
+	// default, its slides then one notes page per printed slide, or the
+	// notes pages alone. A notes page shows the slide at the top and its
+	// notes below, on the notes page size. Other documents ignore it.
+	Notes models.Notes
 	// FormFields writes the form controls of a text document as
 	// interactive form fields, which a reader fills in; off, the default,
 	// they print as they show. Other documents ignore it.
@@ -212,6 +213,9 @@ func (o Options) Validate() error {
 	}
 	if o.Comments < models.CommentsHidden || o.Comments > models.CommentsMargin {
 		return fmt.Errorf("%w: comments view %d", typeset.ErrInvalidOptions, o.Comments)
+	}
+	if o.Notes < models.NotesHidden || o.Notes > models.NotesOnly {
+		return fmt.Errorf("%w: notes view %d", typeset.ErrInvalidOptions, o.Notes)
 	}
 	if o.Recalculation < models.RecalculateAsNeeded || o.Recalculation > models.RecalculateAlways {
 		return fmt.Errorf("%w: recalculation mode %d", typeset.ErrInvalidOptions, o.Recalculation)
