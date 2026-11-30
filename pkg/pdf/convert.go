@@ -873,6 +873,7 @@ func convertOffice(ctx context.Context, src io.Reader, kind convertKind, fonts *
 		TrackedChanges:    o.trackedChanges,
 		Comments:          o.comments,
 		FormFields:        o.formFields,
+		UpdateIndexes:     o.updateIndexes,
 		HiddenSheets:      o.hiddenSheets,
 		Recalculation:     o.recalculation,
 		CSVKeepText:       o.csvKeepText,

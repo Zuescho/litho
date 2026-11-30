@@ -199,6 +199,10 @@ type builder struct {
 	// formFields is office.Options FormFields, and controls the form
 	// controls made fields ([builder.fieldControl]).
 	formFields bool
+	// updateIndexes is office.Options UpdateIndexes: the indexes are
+	// rebuilt from the document, as Writer's update of every index
+	// rebuilds them, rather than printed as stored.
+	updateIndexes bool
 	// single is office.Options SinglePage: the document lays out on one
 	// page as tall as its content (see [pageFlow.singleBox]).
 	single bool
@@ -584,6 +588,9 @@ func (b *builder) block(c *odf.Element, ctx *blockCtx) []*layout.Node {
 		case "table-of-content":
 			return b.tableOfContent(c, *ctx)
 		case "alphabetical-index", "bibliography":
+			if !b.updateIndexes {
+				return b.blocks(c.Child(odf.NSText, "index-body"), *ctx)
+			}
 			return b.blocks(b.markedIndex(c), *ctx)
 		case "illustration-index", "table-index", "object-index", "user-index":
 			return b.blocks(c.Child(odf.NSText, "index-body"), *ctx)

@@ -58,7 +58,9 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 	for _, k := range n.Children {
 		tocRole(k, "TOCI")
 	}
-	b.tocs = append(b.tocs, &toc{node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
+	if b.updateIndexes {
+		b.tocs = append(b.tocs, &toc{node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
+	}
 	sect := baseStyle()
 	sect.Display = css.Block
 	return []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: sect, Role: "Sect", Children: []*layout.Node{n}})}

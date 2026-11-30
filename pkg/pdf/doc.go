@@ -241,7 +241,8 @@
 //   - A conversion of an Office package takes [OfficeOption]:
 //     [WithOfficePassword].
 //   - [FromDOCX] and [FromODT] take [WordProcessingOption]:
-//     [WithTrackedChanges], [WithComments], [WithFormFields].
+//     [WithTrackedChanges], [WithComments], [WithFormFields],
+//     [WithUpdatedIndexes].
 //   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet],
 //     [WithLocale].
 //   - [FromXLSX] and [FromODS] take [SpreadsheetOption]: [WithSheets],

@@ -126,6 +126,11 @@ type Options struct {
 	// interactive form fields, which a reader fills in; off, the default,
 	// they print as they show. Other documents ignore it.
 	FormFields bool
+	// UpdateIndexes rebuilds the tables of contents and the other indexes
+	// of a text document from the document before printing, as the
+	// application's update of every index does; off, the default, each
+	// index prints as the file stores it. Other documents ignore it.
+	UpdateIndexes bool
 	// MaxInputBytes caps the source read, 0 for the converter's default.
 	MaxInputBytes int64
 	// MaxPages caps the pages laid out, 0 for the layout engine's default.

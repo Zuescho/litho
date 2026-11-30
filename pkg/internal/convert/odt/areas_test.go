@@ -392,7 +392,7 @@ func TestConvert_TableOfContentsRegenerated(t *testing.T) {
 		`<text:index-body><text:p>stale<text:tab/>9</text:p></text:index-body></text:table-of-content>` +
 		`<text:h text:outline-level="1">One</text:h><text:h text:outline-level="2">Deep</text:h><text:p text:style-name="PB">x</text:p><text:h text:outline-level="1">Two</text:h>`
 	auto := `<style:style style:name="PB" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>`
-	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{UpdateIndexes: true})
 	ls := lines(res.Pages[0])
 	// The engine fills the right-aligned tab with its dot leader, as
 	// LibreOffice draws it, so a run of dots stands for the leader.
@@ -408,6 +408,11 @@ func TestConvert_TableOfContentsRegenerated(t *testing.T) {
 	// entries as TOCI.
 	if r := roles(res.Structure); !strings.Contains(r, "Sect,TOC,Caption,TOCI,") || strings.Contains(r, "TOC,P") {
 		t.Errorf("structure %s", r)
+	}
+	// Without the update the table prints the entry the file stores.
+	stored := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	if got := strings.Join(strings.Fields(lines(stored.Pages[0])[0].text), ""); got != "stale9" {
+		t.Errorf("stored table starts %q, want stale9", got)
 	}
 }
 
@@ -427,7 +432,7 @@ func TestConvert_IndentedEntryEndsAtTheMargin(t *testing.T) {
 		`<text:index-body/></text:table-of-content>` +
 		`<text:h text:outline-level="1">One</text:h><text:h text:outline-level="2">Deep</text:h>`
 	auto := `<style:style style:name="C2" style:family="paragraph"><style:paragraph-properties fo:margin-left="3cm"/></style:style>`
-	pg := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0]
+	pg := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{UpdateIndexes: true}).Pages[0]
 	leader := regexp.MustCompile(`\.{2,}`)
 	var got []string
 	for _, l := range lines(pg)[:3] {

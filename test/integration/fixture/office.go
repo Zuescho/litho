@@ -58,6 +58,13 @@ type OfficeOptions struct {
 	// prints it: an ODT source, which LibreOffice prints, with its fields,
 	// a DOCX source, which Word prints, without.
 	ExportFormFields *bool `json:"exportFormFields,omitempty"`
+	// UpdateIndexes rebuilds the tables of contents and indexes of a text
+	// document before printing. The route's default is true, so every
+	// LibreOffice reference prints its indexes rebuilt; Word for the web
+	// prints what the file stores. Left out, a source converts as its
+	// reference engine prints it: an ODT source rebuilt, a DOCX source as
+	// stored.
+	UpdateIndexes *bool `json:"updateIndexes,omitempty"`
 	// TrackedChanges is how a text document prints the changes it tracks:
 	// "accepted", the default, "rejected" or "marked". litho's own option.
 	TrackedChanges string `json:"trackedChanges,omitempty"`
@@ -130,7 +137,7 @@ type OfficeOptions struct {
 
 // OfficeOptionNames are the keys of an Office options file, the JSON names
 // of [OfficeOptions].
-var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportNotesPages", "exportFormFields"}
+var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportNotesPages", "exportFormFields", "updateIndexes"}
 
 // OfficeLithoOptionNames are the keys of an Office options file that are
 // litho's own options: no reference engine has such a field and none
@@ -445,7 +452,7 @@ var ReferencePaper = models.Paper{Width: ReferencePaperWidth, Height: ReferenceP
 // Conversion returns the conversion of src, the source's document, at the
 // litho options of the source's fields, then extra: the outline switch
 // always, the form fields of a text document as [OfficeOptions.ExportFormFields]
-// says, the references' paper as the default paper of a text document or
+// says, its indexes rebuilt as [OfficeOptions.UpdateIndexes] says, the references' paper as the default paper of a text document or
 // a spreadsheet (a presentation sizes its own slides), and the landscape
 // switch, the page ranges, the password, the paper size, in points, the
 // single page sheets or single page, the hidden slides and the notes pages
@@ -559,6 +566,9 @@ func (o *Office) options() officeOptions {
 		if o.formFields() {
 			opts.word = append(opts.word, pdf.WithFormFields(true))
 		}
+		if o.updateIndexes() {
+			opts.word = append(opts.word, pdf.WithUpdatedIndexes(true))
+		}
 		if onePage {
 			opts.word = append(opts.word, pdf.WithSinglePage(true))
 		}
@@ -629,6 +639,16 @@ func (o *Office) options() officeOptions {
 func (o *Office) formFields() bool {
 	if o.Options.ExportFormFields != nil {
 		return *o.Options.ExportFormFields
+	}
+	return o.Format == FormatODT
+}
+
+// updateIndexes reports whether a text document converts with its
+// indexes rebuilt: as its options say, else as its reference engine
+// prints it (see [OfficeOptions.UpdateIndexes]).
+func (o *Office) updateIndexes() bool {
+	if o.Options.UpdateIndexes != nil {
+		return *o.Options.UpdateIndexes
 	}
 	return o.Format == FormatODT
 }

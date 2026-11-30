@@ -66,6 +66,7 @@ type convertConfig struct {
 	trackedChanges  models.TrackedChanges
 	comments        models.Comments
 	formFields      bool
+	updateIndexes   bool
 	onePagePerSheet bool
 	sheets          []string
 	sheetsSet       bool
@@ -1004,6 +1005,56 @@ func WithComments(view models.Comments) WordProcessingOption {
 // the text they show.
 func WithFormFields(fields bool) WordProcessingOption {
 	return wordProcessingOption(func(c *convertConfig) { c.formFields = fields })
+}
+
+// WithUpdatedIndexes rebuilds every table of contents and index of a DOCX
+// or ODT source from the document before printing it, as Word and
+// LibreOffice do when asked to update all indexes. false, the default,
+// prints each index as the file stores it: the entries and page numbers
+// the application last wrote, which may name headings since renamed,
+// removed or moved.
+//
+// An updated index takes its entries from the document and its page
+// numbers from where the conversion lays the entries' sources out, each
+// number in the page number format of the page it names. The entries take
+// the paragraph styles the index names for each level, with their indents
+// and tab stops, and lose any formatting added to the stored entries by
+// hand. The paragraphs around the index, its title and the page outline
+// are unchanged.
+//
+// In a DOCX source, a TOC field (ECMA-376 Part 1, 17.16.5.68) of the body,
+// inside a content control or not, is rebuilt by its switches: \o from the
+// paragraphs whose style sets an outline level in its range, \u from those
+// whose own properties set one, \t from the paragraphs of the styles it
+// names at the levels it gives, \f and \l from TC fields, \c and \a from
+// the captions a SEQ field of its identifier numbers, \b from the part of
+// the document a bookmark marks; \h links each entry to its source, \n
+// leaves the page numbers of its levels out, \p separates entry and page
+// number by its character, \w and \x keep the tabs and line breaks of an
+// entry's text. Each entry takes the style "TOC 1" to "TOC 9" of its
+// level, "Table of Figures" for captions. \s and \d, a chapter number
+// before the page number, are not supported, and \z, which only Web
+// layout view reads, changes nothing printed.
+//
+// In an ODT source, a text:table-of-content (ODF 1.3, Part 3, 8.3) is
+// rebuilt from its source: the headings of its outline levels, the index
+// marks, and the paragraphs of its additional styles, each by the entry
+// template of its level; a text:illustration-index and a text:table-index
+// (8.4, 8.5) from the captions their sequence numbers. An alphabetical
+// index or a bibliography prints its title alone when the document holds
+// no mark of its kind, as LibreOffice prints it; one whose document holds
+// marks, and the object and user-defined indexes, print as stored.
+//
+// The entries a document gets are capped at [models.Limits]-independent
+// 10,000 a document; the entries past the cap are left out and the
+// conversion reports a warning. Page numbers that move the headings they
+// count, as a longer index pushes the text down, are settled by laying
+// the document out again, at most three times in all: with an index, the
+// conversion takes up to three times the layout time of the same
+// document without the option, and its memory peak does not grow. A
+// document that holds no index converts the same under both values.
+func WithUpdatedIndexes(update bool) WordProcessingOption {
+	return wordProcessingOption(func(c *convertConfig) { c.updateIndexes = update })
 }
 
 // WithOnePagePerSheet lays each sheet of an XLSX, ODS or CSV source out on

@@ -130,8 +130,9 @@ func TestConvert_SpacingOptions(t *testing.T) {
 
 // TestConvert_IndexWithoutMarks prints an alphabetical index or a
 // bibliography of a document that holds no mark of its kind as its title
-// alone, as Writer updates it, and keeps the entries an index of marks
-// saved.
+// alone when the indexes are updated, as Writer updates it, and keeps the
+// entries an index of marks saved; without the update each prints as
+// stored.
 func TestConvert_IndexWithoutMarks(t *testing.T) {
 	index := `<text:alphabetical-index text:name="I"><text:alphabetical-index-source/><text:index-body>` +
 		`<text:index-title text:name="I_Head"><text:p>Main index</text:p></text:index-title>` +
@@ -141,15 +142,17 @@ func TestConvert_IndexWithoutMarks(t *testing.T) {
 		`<text:p>ABC: Author, Title</text:p></text:index-body></text:bibliography>`
 	cases := []struct {
 		name, body, want string
+		update           bool
 	}{
-		{"no marks", `<text:p>Text</text:p>` + index + biblio, "Text\nMain index\nReferences"},
+		{"no marks", `<text:p>Text</text:p>` + index + biblio, "Text\nMain index\nReferences", true},
+		{"no marks, stored", `<text:p>Text</text:p>` + index + biblio, "Text\nMain index\nEntry one, 3\nReferences\nABC: Author, Title", false},
 		{"marks", `<text:p>Text<text:alphabetical-index-mark text:string-value="Entry one"/>` +
 			`<text:bibliography-mark text:identifier="ABC" text:bibliography-type="book">[ABC]</text:bibliography-mark></text:p>` + index + biblio,
-			"Text[ABC]\nMain index\nEntry one, 3\nReferences\nABC: Author, Title"},
+			"Text[ABC]\nMain index\nEntry one, 3\nReferences\nABC: Author, Title", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			res := convertDoc(t, doc{body: tc.body}.pack(t), office.Options{})
+			res := convertDoc(t, doc{body: tc.body}.pack(t), office.Options{UpdateIndexes: tc.update})
 			if got := pageText(res.Pages[0]); got != tc.want {
 				t.Errorf("text = %q, want %q", got, tc.want)
 			}

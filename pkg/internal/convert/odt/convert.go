@@ -90,6 +90,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	b.changeMarks = marks
 	b.date = opts.PrintDate
 	b.formFields = opts.FormFields
+	b.updateIndexes = opts.UpdateIndexes
 	b.single = opts.SinglePage
 	b.derivedAlt, b.defaultLang = opts.DerivedAltText, opts.DefaultLang
 	b.pages = newPageFlow(b, opts)
