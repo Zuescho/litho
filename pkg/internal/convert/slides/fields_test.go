@@ -103,8 +103,8 @@ func TestText_ParagraphFields(t *testing.T) {
 		p := Paragraph{Runs: []Run{{Text: "Base ", Style: a20}, {Text: "Up", Style: up}, {Text: " Down", Style: down}}, Style: a20}
 		pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 100, p)}}), office.Options{}).Pages[0]
 		base, u, d := find(t, pg, "Base"), find(t, pg, "Up"), find(t, pg, "Down")
-		if !near(base.y-u.y, 10, 0.3) || !near(u.size, 20*scriptScale, 0.01) {
-			t.Errorf("superscript %v up at %v, want 10 at %v", base.y-u.y, u.size, 20*scriptScale)
+		if !near(base.y-u.y, 10, 0.3) || !near(u.size, 20*powerPointScriptScale, 0.01) {
+			t.Errorf("superscript %v up at %v, want 10 at %v", base.y-u.y, u.size, 20*powerPointScriptScale)
 		}
 		if !near(d.y-base.y, 5, 0.3) || d.size != 20 {
 			t.Errorf("lowered run %v down at %v, want 5 at 20", d.y-base.y, d.size)

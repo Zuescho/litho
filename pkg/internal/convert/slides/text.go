@@ -97,6 +97,28 @@ const (
 	subDrop     = 0.25
 )
 
+// powerPointScriptScale is the size of a superscript or a subscript under
+// PowerPoint's rules, two thirds of the text's.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/n828390_3's "®" of baseline -25000 after 20
+//     point text advances 6.75 points, Calibri's 0.506 em at 13.33
+//     points.
+//   - litho/pptx: text-character-format's "2" of E=mc² and H₂O at 16
+//     points advance 5.37 points, Calibri's 0.507 em at 10.6 points.
+const powerPointScriptScale = 2.0 / 3
+
+// scriptScale returns the size of a superscript or a subscript over the
+// text's, by the judging engine's rule: PowerPoint's two thirds, else
+// Impress's [scriptScale].
+func (b *builder) scriptScale() float64 {
+	if powerPointLinesOutside(b.doc) {
+		return powerPointScriptScale
+	}
+	return scriptScale
+}
+
 // maxRise caps a run's shift as a fraction of its size. Anti-DoS guard,
 // not spec-mandated: PowerPoint and Impress offer shifts of up to 100% of
 // the size, a run so shifted standing a line above or below its own.
@@ -1564,14 +1586,14 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 	}
 	switch rs.Script {
 	case Superscript:
-		st.FontSize = size * scriptScale
+		st.FontSize = size * b.scriptScale()
 		up := size * superRise
 		if b.autoScript {
 			up = scriptShift(size, b.faceMetrics(b.textStyle(rs, k)), false)
 		}
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(up)}
 	case Subscript:
-		st.FontSize = size * scriptScale
+		st.FontSize = size * b.scriptScale()
 		down := size * subDrop
 		if b.autoScript {
 			down = scriptShift(size, b.faceMetrics(b.textStyle(rs, k)), true)
