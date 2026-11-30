@@ -17,7 +17,9 @@ import (
 // clrFrom colour in the clrTo colour, its alpha included, a pixel
 // matching by its red, green and blue alone unless useA asks for its
 // alpha too; a colour replacement (20.1.8.18 clrRepl) paints every pixel
-// in its colour, the pixel's alpha kept. color resolves the colour a
+// in its colour, the pixel's alpha kept; a tint (20.1.8.60 tint) moves
+// each pixel's hue amt of the way toward hue, the short way round the
+// circle, its saturation and lightness kept. color resolves the colour a
 // container element holds. It returns pic itself when the blip asks for
 // neither, pic is a vector, or pic does not decode, or the budget
 // refuses the bitmap, which stops the conversion.
@@ -28,7 +30,9 @@ import (
 //     of a red, a green and a blue band under a clrChange from DC2828 to
 //     DC2828 at alpha 0 with the red band gone, the slide showing
 //     through; its picture under a clrRepl of C00000 as the picture's
-//     shape, every opaque pixel C00000.
+//     shape, every opaque pixel C00000; its picture under a tint of hue
+//     60 degrees and amt 60% with its blue sky green and its green grass
+//     olive, each hue 60% of the way to yellow.
 //   - openxmlsdk/xlsx O15Conformance/XL/WebExtension/Bing.xlsx and
 //     Youtube.xlsx: the fallback picture of a web extension, a logo on
 //     black under a clrChange from black to black of alpha 0, prints on
@@ -63,6 +67,20 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 					return put
 				}
 				return c
+			})
+		case "tint":
+			hue, okH := Int(attrOr(k, "hue"))
+			amt, okA := Int(attrOr(k, "amt"))
+			if !okH || !okA || amt == 0 {
+				continue
+			}
+			to := math.Mod(float64(hue)/21600000, 1)
+			if to < 0 {
+				to++
+			}
+			share := max(-1, min(float64(amt)/100000, 1))
+			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
+				return tinted(c, to, share)
 			})
 		case "clrRepl":
 			to, ok := color(k)
@@ -104,4 +122,25 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 		return pic
 	}
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+}
+
+// tinted returns c with its hue moved the share of the way toward the hue
+// to, in turns, the short way round, its saturation, lightness and alpha
+// kept ([BlipColors]). A grey has no hue and stays.
+func tinted(c imgcolor.NRGBA, to, share float64) imgcolor.NRGBA {
+	h, s, l := toHSL(css.Color{R: float64(c.R) / 255, G: float64(c.G) / 255, B: float64(c.B) / 255, A: 1})
+	if s == 0 {
+		return c
+	}
+	d := to - h
+	switch {
+	case d > 0.5:
+		d--
+	case d < -0.5:
+		d++
+	}
+	h = math.Mod(h+float64(d*share)+1, 1)
+	o := fromHSL(h, s, l, 1)
+	level := func(v float64) uint8 { return uint8(math.Round(max(0, min(v, 1)) * 255)) } // at most 255: v is held to [0, 1]
+	return imgcolor.NRGBA{R: level(o.R), G: level(o.G), B: level(o.B), A: c.A}
 }

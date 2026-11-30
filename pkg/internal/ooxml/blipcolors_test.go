@@ -11,11 +11,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
-// TestBlipColors checks a blip's colour change and colour replacement:
-// the red pixel of a clrChange's clrFrom takes its transparent clrTo,
-// the others keep their colour; a clrRepl paints every pixel in its
-// colour, each keeping its alpha; and a blip asking for neither returns
-// the picture itself.
+// TestBlipColors checks a blip's colour change, colour replacement and
+// tint: the red pixel of a clrChange's clrFrom takes its transparent
+// clrTo, the others keep their colour; a clrRepl paints every pixel in
+// its colour, each keeping its alpha; a tint moves each hue toward its
+// own; and a blip asking for none returns the picture itself.
 func TestBlipColors(t *testing.T) {
 	ctx := context.Background()
 	img := image.NewNRGBA(image.Rect(0, 0, 3, 1))
@@ -57,6 +57,13 @@ func TestBlipColors(t *testing.T) {
 	want := []color.NRGBA{{R: 0xC0, A: 255}, {R: 0xC0, A: 255}, {R: 0xC0, A: 128}}
 	if got := pixels(repl); got[0] != want[0] || got[1] != want[1] || got[2].R != 0xC0 || got[2].A != 128 {
 		t.Errorf("colour replacement %v, want %v", got, want)
+	}
+	// A tint of 60% toward yellow moves green (120 degrees) to 84 degrees
+	// and blue (240) to 132, the short way, keeping their saturation and
+	// lightness.
+	tint := BlipColors(ctx, pic, blipOf(`<a:tint hue="3600000" amt="60000"/>`), held)
+	if got := pixels(tint); got[1] != (color.NRGBA{R: 0x99, G: 0xFF, A: 255}) || got[2] != (color.NRGBA{R: 0x00, G: 0xFF, B: 0x33, A: 128}) {
+		t.Errorf("tint %v, want 99FF00 and 00FF33 at half alpha", got)
 	}
 	if got := BlipColors(ctx, pic, blipOf(`<a:grayscl/>`), held); got != pic {
 		t.Errorf("a blip without colour changes gave %p, want the picture itself", got)
