@@ -107,3 +107,22 @@ func TestGrid_UnlistedRowsHidden(t *testing.T) {
 		}
 	}
 }
+
+// TestGrid_ColumnSumsReachTheColumnsRead holds the column sums a sheet's
+// grid keeps to the columns it reads: a sheet whose cells end at column D
+// keeps five, not the 16,385 of every column a sheet may have, which a
+// workbook of 20,000 small sheets held as 2.6 GB. The colAt search still
+// sees every column.
+func TestGrid_ColumnSumsReachTheColumnsRead(t *testing.T) {
+	g := newPlainGrid(&Document{}, &Sheet{})
+	x := g.colX(4)
+	if len(g.colPrefix) > 5 {
+		t.Errorf("reading column 4 keeps %d sums, want 5 at most", len(g.colPrefix))
+	}
+	if again := g.colX(4); again != x {
+		t.Errorf("colX(4) = %v, then %v", x, again)
+	}
+	if got := g.colAt(g.layoutColX(maxColumns) + 1); got != maxColumns-1 {
+		t.Errorf("colAt past the last column = %d, want %d", got, maxColumns-1)
+	}
+}

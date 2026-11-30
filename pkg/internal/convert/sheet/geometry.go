@@ -83,17 +83,11 @@ func (g *grid) layoutRowY(r int) float64 {
 }
 
 // colSum returns the running sum of width over the columns before c,
-// filling *prefix for every column on first use.
+// extending *prefix up to c: a sheet holds the sums of the columns it
+// reaches, not of the 16,384 a sheet may have, so a workbook of many
+// small sheets holds a few sums each.
 func colSum(prefix *[]float64, width func(int) float64, c int) float64 {
-	c = min(max(c, 0), maxColumns)
-	if *prefix == nil {
-		p := make([]float64, maxColumns+1)
-		for i := range maxColumns {
-			p[i+1] = p[i] + width(i)
-		}
-		*prefix = p
-	}
-	return (*prefix)[c]
+	return rowSum(prefix, width, min(max(c, 0), maxColumns))
 }
 
 // rowSum returns the running sum of height over the rows before r,
@@ -121,7 +115,7 @@ func rowSum(prefix *[]float64, height func(int) float64, r int) float64 {
 // colAt returns the column whose span holds x, from the sheet's origin in
 // layout coordinates ([grid.layoutColX]).
 func (g *grid) colAt(x float64) int {
-	g.layoutColX(0)
+	g.layoutColX(maxColumns)
 	p := g.layoutColPrefix
 	if g.doc.ExcelRules {
 		p = g.colPrefix
