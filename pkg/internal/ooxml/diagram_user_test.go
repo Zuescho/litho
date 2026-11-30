@@ -2,8 +2,10 @@ package ooxml
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestDiagramUserVariables states the user-defined variables a layout
@@ -43,6 +45,34 @@ func TestDiagramUserVariables(t *testing.T) {
 // spaces a composite kid whose own constraints size its kids without
 // reference to its box by those kids' far edge, not by the length its own
 // constraints give the composite.
+// TestDiagramUserVariablesAtTheCaps resolves the user variables of a
+// layout node holding the most constraints a definition may, each
+// referring to another that names a shape, among the most shapes a drawing
+// may hold: the constraint and the shape a reference names are found once,
+// so the node costs its constraints and the drawing's shapes, not their
+// product. Finding them for each reference took 0.84 s a node, and a
+// for-each repeats a node for each of up to 10,000 points.
+func TestDiagramUserVariablesAtTheCaps(t *testing.T) {
+	root := &DiagramShape{Group: true}
+	for i := range maxDiagramShapes {
+		root.Kids = append(root.Kids, &DiagramShape{Name: "s" + strconv.Itoa(i), W: 10})
+	}
+	cons := make([]DiagramConstraint, maxDiagramAtoms)
+	for i := range cons {
+		cons[i] = DiagramConstraint{Type: "userA", For: "des", RefFor: "des", RefType: "userB", Factor: 2}
+	}
+	cons[0] = DiagramConstraint{Type: "userB", For: "des", RefFor: "des", RefType: "w", RefForName: "s19999", Factor: 1}
+	e := &engine{root: root}
+	start := time.Now()
+	vars := e.userVars(cons)
+	if took := time.Since(start); took > time.Second/4 {
+		t.Errorf("the user variables took %v to resolve, want under a quarter of a second", took)
+	}
+	if vars["userA"] != 20 || vars["userB"] != 10 {
+		t.Errorf("vars = %v, want userA 20 and userB 10", vars)
+	}
+}
+
 func TestDiagramLinearTakesACompositesExtent(t *testing.T) {
 	layout := `<dgm:alg type="lin"><dgm:param type="horzAlign" val="l"/></dgm:alg><dgm:shape/><dgm:constrLst>` +
 		`<dgm:constr type="w" for="ch" forName="comp" refType="w"/></dgm:constrLst>` +

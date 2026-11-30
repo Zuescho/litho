@@ -24,11 +24,12 @@ const maxUserChain = 4
 //     boxes 142.6 wide) and the lanes 28.1 apart, sp less 0.2 userA.
 func (e *engine) userVars(cons []DiagramConstraint) map[string]int64 {
 	var out map[string]int64
+	r := desRefs{e: e, cons: cons}
 	for _, c := range cons {
 		if !strings.HasPrefix(c.Type, "user") || c.For != "des" || c.ForName != "" {
 			continue
 		}
-		if v, ok := e.desValue(cons, c, 0); ok {
+		if v, ok := r.value(c, 0); ok {
 			if out == nil {
 				out = map[string]int64{}
 			}
@@ -38,10 +39,33 @@ func (e *engine) userVars(cons []DiagramConstraint) map[string]int64 {
 	return out
 }
 
+// desRefs resolves the constraints a layout node sets for its
+// descendants against each other and the shapes laid out so far. It finds
+// the constraint a type refers to and the shape a name refers to once a
+// resolution, so the constraints of one node cost their count and the
+// shapes of the drawing, not their product. It lives for one resolution,
+// during which the shapes laid out do not change.
+type desRefs struct {
+	e    *engine
+	cons []DiagramConstraint
+	// last maps a type to the index of the last constraint for the
+	// descendants that sets it as a length; shapes a name to the first
+	// drawn shape of it, nil for none. Both are filled on first use.
+	last   map[string]int
+	shapes map[string]*DiagramShape
+}
+
 // desValue returns the value of a constraint a layout node sets for its
 // descendants: its factor of a length of the shape it names, or of
 // another such constraint of the type it refers to.
-func (e *engine) desValue(cons []DiagramConstraint, c DiagramConstraint, depth int) (int64, bool) {
+func (e *engine) desValue(cons []DiagramConstraint, c DiagramConstraint) (int64, bool) {
+	r := desRefs{e: e, cons: cons}
+	return r.value(c, 0)
+}
+
+// value is [engine.desValue] at depth constraints down a chain.
+func (r *desRefs) value(c DiagramConstraint, depth int) (int64, bool) {
+	e := r.e
 	if depth >= maxUserChain || c.RefFor != "des" {
 		return 0, false
 	}
@@ -51,7 +75,7 @@ func (e *engine) desValue(cons []DiagramConstraint, c DiagramConstraint, depth i
 			return 0, false
 		}
 		var size [2]int64
-		if s := findShape(e.root, c.RefForName, 0); s != nil {
+		if s := r.shape(c.RefForName); s != nil {
 			size = [2]int64{s.W, s.H}
 		} else if k, ok := e.known[c.RefForName]; ok {
 			size = k
@@ -67,17 +91,36 @@ func (e *engine) desValue(cons []DiagramConstraint, c DiagramConstraint, depth i
 	case "none", "":
 		return 0, false
 	}
-	for i := len(cons) - 1; i >= 0; i-- {
-		r := cons[i]
-		if r.Type == c.RefType && r.For == "des" && r.ForName == "" && r.Op != "lte" && r.Op != "gte" {
-			v, ok := e.desValue(cons, r, depth+1)
-			if !ok {
-				return 0, false
+	if r.last == nil {
+		r.last = map[string]int{}
+		for i, d := range r.cons {
+			if d.For == "des" && d.ForName == "" && d.Op != "lte" && d.Op != "gte" {
+				r.last[d.Type] = i
 			}
-			return trunc(float64(v) * c.Factor), true
 		}
 	}
-	return 0, false
+	i, ok := r.last[c.RefType]
+	if !ok {
+		return 0, false
+	}
+	v, ok := r.value(r.cons[i], depth+1)
+	if !ok {
+		return 0, false
+	}
+	return trunc(float64(v) * c.Factor), true
+}
+
+// shape returns the first drawn shape of a name, nil for none.
+func (r *desRefs) shape(name string) *DiagramShape {
+	if s, ok := r.shapes[name]; ok {
+		return s
+	}
+	if r.shapes == nil {
+		r.shapes = map[string]*DiagramShape{}
+	}
+	s := findShape(r.e.root, name, 0)
+	r.shapes[name] = s
+	return s
 }
 
 // desLength returns the length along a layout a constraint for the
@@ -87,7 +130,7 @@ func (e *engine) desLength(cons []DiagramConstraint, name, along string) (int64,
 	for i := len(cons) - 1; i >= 0; i-- {
 		c := cons[i]
 		if c.For == "des" && c.ForName == name && c.Type == along && c.RefFor == "des" && c.RefForName != "" && setsLength(c) {
-			return e.desValue(cons, c, 0)
+			return e.desValue(cons, c)
 		}
 	}
 	return 0, false
