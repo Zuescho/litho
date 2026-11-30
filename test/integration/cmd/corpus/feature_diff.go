@@ -932,7 +932,7 @@ func scoreDiff(g *diffGolden, doc diffLithoDoc, draw func(page int) (image.Image
 		scoreOutline: outlineRecall(g.outline, doc.outline, outlineByPage),
 	}
 	s := out.Scores
-	if s[scorePages] == 1 && s[scoreText] >= diffTextBar && s[scoreLinks] == 1 && s[scoreLayout] >= diffLayoutBar && s[scoreOutline] == 1 {
+	if diffClearsBars(s) {
 		out.Outcome = outcomePass
 	} else {
 		out.Outcome = outcomeFail
@@ -940,6 +940,13 @@ func scoreDiff(g *diffGolden, doc diffLithoDoc, draw func(page int) (image.Image
 			len(pages), g.text.NumPages, sizeDetail, s[scoreText], s[scoreLinks], s[scoreLayout], s[scoreStrict], s[scoreOutline])
 	}
 	return out
+}
+
+// diffClearsBars reports whether the scores s of a fixture clear every bar
+// of the cell: its page count and sizes, its text, its links, its layout and
+// its outline.
+func diffClearsBars(s map[string]float64) bool {
+	return s[scorePages] == 1 && s[scoreText] >= diffTextBar && s[scoreLinks] == 1 && s[scoreLayout] >= diffLayoutBar && s[scoreOutline] == 1
 }
 
 // outlineRecall is the share of the reference's outline items, matched by

@@ -49,6 +49,11 @@ type baselineFeature struct {
 	// check forgives each one.
 	Scores         map[string]map[string]float64 `json:"scores,omitempty"`
 	ScoreTolerance float64                       `json:"score_tolerance,omitempty"`
+	// Unscored maps each fixture a cell that records scores left unscored
+	// to the reason it gave: a face no fixture font draws, a reference page
+	// that does not draw, a dead end. The check compares nothing in it;
+	// corpus failing prints it beside the failures.
+	Unscored map[string]string `json:"unscored,omitempty"`
 }
 
 const baselineCurrentVersion = 1
@@ -403,7 +408,8 @@ func baselineFromScoreboard(board *Scoreboard) *Baseline {
 }
 
 // recordPerFixture copies the per-fixture outcomes and scores of a cell whose
-// feature records them into bf. A skipped verdict records nothing.
+// feature records them into bf. A skipped verdict records no outcome and no
+// score; in a cell that records scores, its reason.
 func recordPerFixture(bf *baselineFeature, fr *FeatureReport) {
 	if fr.RecordsOutcomes {
 		bf.Outcomes = make(map[string]string, len(fr.Verdicts))
@@ -423,6 +429,12 @@ func recordPerFixture(bf *baselineFeature, fr *FeatureReport) {
 		bf.Scores = make(map[string]map[string]float64, len(fr.Verdicts))
 		for _, v := range fr.Verdicts {
 			if v.Skipped {
+				if v.Reason != "" {
+					if bf.Unscored == nil {
+						bf.Unscored = make(map[string]string)
+					}
+					bf.Unscored[v.FixtureID] = v.Reason
+				}
 				continue
 			}
 			scores := make(map[string]float64, len(v.Scores))

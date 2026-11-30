@@ -48,6 +48,8 @@ func dispatch(ctx context.Context, cmd string, args []string) int {
 		return runCheck(ctx, args)
 	case "baseline":
 		return runBaseline(ctx, args)
+	case "failing":
+		return runFailing(args)
 	case "update":
 		return runUpdate(ctx, args)
 	case "versions":
@@ -98,6 +100,7 @@ func printUsage(w io.Writer) {
 	fmt.Fprintln(w, "  run           Score litho across the (corpus, feature) matrix")
 	fmt.Fprintln(w, "  check         Score, and fail if any cell regressed against the baseline")
 	fmt.Fprintln(w, "  baseline      Score, and write the scores to the baseline file")
+	fmt.Fprintln(w, "  failing       Print, from the baseline file, each corpus's failing diff fixtures with their scores and its unscored ones with their reasons (--baseline=FILE)")
 	fmt.Fprintln(w, "  update        Rewrite one corpus's committed lists from its source at its pin (--checkout=DIR)")
 	fmt.Fprintln(w, "  versions      Print the pinned tool and source versions (--build-args: as docker build arguments)")
 	fmt.Fprintln(w, "  tools         Compare the local verapdf, node, java, qpdf, pdfsig, fontTools and Pillow with the pins")
