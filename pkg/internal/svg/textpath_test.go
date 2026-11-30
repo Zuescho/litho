@@ -85,3 +85,17 @@ func TestDraw_TextPath(t *testing.T) {
 		})
 	}
 }
+
+// TestDraw_TextPathOfNoFiniteOffset draws text on paths whose length or
+// start offset leaves a float's range: the text starts at the path's start
+// or is left out, and the drawing writes, its clip paths included.
+func TestDraw_TextPathOfNoFiniteOffset(t *testing.T) {
+	t.Parallel()
+	for _, src := range []string{
+		`<svg width="100" height="100"><path id="p" d="M10 50 H90" pathLength="5e-324"/><clipPath id="c"><text font-family="Ahem" font-size="10"><textPath href="#p" startOffset="0">X</textPath></text></clipPath><rect width="100" height="100" fill="blue" clip-path="url(#c)"/></svg>`,
+		`<svg width="100" height="100"><path id="p" d="M10 50 H90" pathLength="5e-324"/><text font-family="Ahem" font-size="10" fill="blue"><textPath href="#p" startOffset="1">X</textPath></text></svg>`,
+		`<svg width="100" height="100"><path id="p" d="M0 0 L1e308 1e308 L-1e308 -1e308"/><clipPath id="c"><text font-family="Ahem" font-size="10"><textPath href="#p">X</textPath></text></clipPath><rect width="100" height="100" fill="blue" clip-path="url(#c)"/></svg>`,
+	} {
+		drawDoc(t, parse(t, src), 100, 100)
+	}
+}

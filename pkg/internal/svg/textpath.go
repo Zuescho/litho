@@ -60,7 +60,7 @@ func (r *renderer) resolveTextPath(n *html.Node, st *style) *textPath {
 	}
 	tp := &textPath{anchor: st.anchor}
 	tp.flatten(ops)
-	if !numeric.Positive(tp.length) {
+	if !numeric.PositiveFinite(tp.length) {
 		return nil
 	}
 	if v, ok := attrOK(n, "startOffset"); ok {
@@ -74,6 +74,12 @@ func (r *renderer) resolveTextPath(n *html.Node, st *style) *textPath {
 				}
 			}
 		}
+	}
+	if !numeric.Finite(tp.start) {
+		// An offset past a float's range, or a pathLength so small that
+		// it scales none, sets the text from the path's start, as an
+		// invalid startOffset does (SVG 2, 11.8.1).
+		tp.start = 0
 	}
 	return tp
 }
@@ -121,7 +127,7 @@ func (tp *textPath) flatten(ops []typeset.PathOp) {
 // at returns the point at distance d along the path and the direction of
 // the path there, in radians; false off the path's ends.
 func (tp *textPath) at(d float64) (typeset.Point, float64, bool) {
-	if d < 0 || d > tp.length || len(tp.segs) == 0 {
+	if !(d >= 0 && d <= tp.length) || len(tp.segs) == 0 {
 		return typeset.Point{}, 0, false
 	}
 	i := sort.Search(len(tp.segs), func(i int) bool { return tp.segs[i].at+tp.segs[i].len >= d })
