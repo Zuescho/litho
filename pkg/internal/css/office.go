@@ -79,6 +79,25 @@ const (
 	TabLeaderMiddleDots
 )
 
+// RunAlign is how the glyph runs of different sizes on one line of a
+// block container of [Style.WordRules] lie against its tallest run, as
+// Word aligns them (ECMA-376 Part 1, 17.3.1.39 textAlignment): on its
+// baseline, their tops at its top, or their middles on its middle. The
+// line keeps its height and its tallest run its baseline.
+type RunAlign uint8
+
+// The alignments of [RunAlign].
+const (
+	// RunAlignBaseline sets every run on the line's baseline.
+	RunAlignBaseline RunAlign = iota
+	// RunAlignTop raises each run by the difference of its ascent from
+	// the tallest run's.
+	RunAlignTop
+	// RunAlignCenter raises each run by half the difference of its
+	// ascent less its descent from the tallest run's.
+	RunAlignCenter
+)
+
 // AbsoluteTab is a tab that goes to a place of its own on the line, not to
 // the container's tab stops: Word's absolute position tab (ECMA-376 Part
 // 1, 17.3.3.23 ptab). Its place is the start edge, the middle or the end
@@ -352,6 +371,11 @@ type Office struct {
 	// TabOverMargin compatibility setting. It applies to the lines of a
 	// block container.
 	TabOverMargin bool
+	// RunAlign aligns the glyph runs of each line of the block container
+	// that sets it against the line's tallest run, under
+	// [Style.WordRules] and a line rule other than [LineRuleExact] (see
+	// [RunAlign]). No CSS property sets it.
+	RunAlign RunAlign
 	// AbsoluteTab makes the tab characters of the text that sets it
 	// absolute tabs. It applies to the tabs of a block container of
 	// [Style.TabStops].

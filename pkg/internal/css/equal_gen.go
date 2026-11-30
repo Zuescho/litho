@@ -2365,6 +2365,9 @@ func equalOffice(a, b *Office) bool {
 	if a.TabOverMargin != b.TabOverMargin {
 		return false
 	}
+	if a.RunAlign != b.RunAlign {
+		return false
+	}
 	if !equalAbsoluteTab(&a.AbsoluteTab, &b.AbsoluteTab) {
 		return false
 	}
@@ -2437,6 +2440,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.WriterLines)
 	h = mixBool(h, x.WriterIndents)
 	h = mixBool(h, x.TabOverMargin)
+	h = mix(h, uint64(x.RunAlign))
 	h = hashAbsoluteTab(h, &x.AbsoluteTab)
 	h = mixBool(h, x.HangPunctuation)
 	h = mixBool(h, x.KeepHangul)

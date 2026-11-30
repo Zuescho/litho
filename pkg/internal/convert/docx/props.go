@@ -569,6 +569,8 @@ type paraProps struct {
 	outline     *int
 	numID, ilvl *int
 	framePr     *ooxml.Element
+	// textAlign is 17.3.1.39 textAlignment, nil for none.
+	textAlign *string
 	// textDir is 17.3.1.41 textDirection, which a text frame's
 	// paragraphs turn by ([document.placeFrame]); "" for none.
 	textDir string
@@ -614,7 +616,7 @@ func (p paraProps) merge(o *paraProps) paraProps {
 			*f.dst = *f.src
 		}
 	}
-	for _, f := range []struct{ dst, src **string }{{&p.jc, &o.jc}, {&p.lineRule, &o.lineRule}} {
+	for _, f := range []struct{ dst, src **string }{{&p.jc, &o.jc}, {&p.lineRule, &o.lineRule}, {&p.textAlign, &o.textAlign}} {
 		if *f.src != nil {
 			*f.dst = *f.src
 		}
@@ -778,6 +780,8 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			p.framePr = c
 		case "textDirection":
 			p.textDir = attrOr(c, "val")
+		case "textAlignment":
+			p.textAlign = new(val)
 		case "rPr":
 			p.mark = d.parseRunProps(c)
 		}

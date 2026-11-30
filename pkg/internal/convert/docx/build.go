@@ -889,6 +889,7 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	// keep their proportional line height, for the empty lines sized from
 	// them.
 	st.LineRule = rule
+	st.RunAlign = runAlign(pp.textAlign)
 	if rule == css.LineRuleMultiple {
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: lineMult}
 	}
@@ -1929,3 +1930,29 @@ func wordText(t *ooxml.Element) string {
 
 // xmlNS is the namespace of the xml prefix (Namespaces in XML 1.0, 3).
 const xmlNS = "http://www.w3.org/XML/1998/namespace"
+
+// runAlign returns how the runs of a paragraph of textAlignment val lie on
+// their lines (ECMA-376 Part 1, 17.3.1.39; css.Office.RunAlign): top and
+// center as they say, auto, baseline and any other value on the baseline.
+// Word lowers the smaller runs of a bottom-aligned line by an amount no
+// metric of the face explains: they stay on the baseline.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Calibri runs of 11, 20 and 32 points on one line: Word
+//     keeps the 32-point run's baseline and the line's pitch under every
+//     value, raises the 11-point run 20.03 points under top and 7.25
+//     under center, and lowers it 2.75 under bottom; auto prints as
+//     baseline.
+func runAlign(val *string) css.RunAlign {
+	if val == nil {
+		return css.RunAlignBaseline
+	}
+	switch *val {
+	case "top":
+		return css.RunAlignTop
+	case "center":
+		return css.RunAlignCenter
+	}
+	return css.RunAlignBaseline
+}

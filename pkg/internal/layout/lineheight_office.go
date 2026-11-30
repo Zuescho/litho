@@ -111,6 +111,49 @@ func (s *inlineState) officeLine(l *lineBox) {
 	if s.writerVertical() {
 		s.writerCentre(l)
 	}
+	s.wordRunAlign(l)
+}
+
+// wordRunAlign moves the glyph runs on the baseline of the line l of a
+// block container of css.Office.RunAlign top or center against the run of
+// the greatest ascent among them, as Word aligns the runs of a paragraph
+// of textAlignment top or center (ECMA-376 Part 1, 17.3.1.39): each run
+// rises by the difference of its ascent from that run's, or by half the
+// difference of its ascent less its descent. The line keeps its height
+// and that run its baseline. A run shifted off the baseline, a
+// superscript, stays where it is, and so does a line of an exact height.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Calibri runs of 11, 20 and 32 points on one line: Word
+//     raises the 11-point run 20.03 points under top (21 points of
+//     Calibri's ascent of 0.952 em) and 7.25 under center (0.342 em,
+//     half of 0.952 less the descent of 0.269), the 20-point run 11.53
+//     and 4.00; the 32-point run and the line's pitch stay.
+func (s *inlineState) wordRunAlign(l *lineBox) {
+	st := s.root.st
+	if st.RunAlign == css.RunAlignBaseline || st.WordRules == 0 || st.LineRule == css.LineRuleExact {
+		return
+	}
+	var tall *lineItem
+	for _, it := range l.items {
+		if it.text != nil && it.atomic == nil && math.Abs(it.baseline-l.baseline) <= eps && (tall == nil || it.ascent > tall.ascent) {
+			tall = it
+		}
+	}
+	if tall == nil {
+		return
+	}
+	for _, it := range l.items {
+		if it.text == nil || it.atomic != nil || math.Abs(it.baseline-l.baseline) > eps {
+			continue
+		}
+		d := tall.ascent - it.ascent
+		if st.RunAlign == css.RunAlignCenter {
+			d = float64((tall.ascent - tall.descent - (it.ascent - it.descent)) / 2)
+		}
+		it.baseline -= max(d, 0)
+	}
 }
 
 // writerVertical reports a line laid out by Writer's rules

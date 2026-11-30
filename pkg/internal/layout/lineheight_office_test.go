@@ -364,3 +364,43 @@ func TestWordRules_GridLinesFromRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestWordRules_RunAlign aligns a 10px run beside a 20px one on a line of
+// Word's rules (css.Office.RunAlign), Ahem's ascent 0.8 em and descent
+// 0.2: on the baseline, raised 8px under top, the tops level, and 3px
+// under center, the middles of ascent and descent level; the 20px run
+// keeps its baseline and the line its height. A line of an exact height
+// keeps them on the baseline.
+func TestWordRules_RunAlign(t *testing.T) {
+	small := inlineSty(func(s *css.Style) { s.FontSize = px(10) })
+	big := inlineSty(func(s *css.Style) { s.FontSize = px(20) })
+	exact := func(s *css.Style) { s.LineRule = css.LineRuleExact; s.LineHeight = css.Pts(px(30)) }
+	for _, tc := range []struct {
+		name  string
+		align css.RunAlign
+		mods  []func(*css.Style)
+		small float64
+	}{
+		{"baseline", css.RunAlignBaseline, nil, 16},
+		{"top", css.RunAlignTop, nil, 8},
+		{"center", css.RunAlignCenter, nil, 13},
+		{"exact", css.RunAlignTop, []func(*css.Style){exact}, 24},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := sty(append([]func(*css.Style){func(s *css.Style) { s.FontSize = px(10); s.WordRules = 15; s.RunAlign = tc.align }}, tc.mods...)...)
+			res := run(t, doc(el(st, el(big, txt(big, "B")), el(small, txt(small, "s")))), page(100, 200))
+			var b, s float64
+			for _, p := range texts(res, 1) {
+				switch p.text {
+				case "B":
+					b = pxOf(p.y)
+				case "s":
+					s = pxOf(p.y)
+				}
+			}
+			if b != max(16, tc.small) || s != tc.small {
+				t.Errorf("baselines B %v s %v, want B %v s %v", b, s, max(16, tc.small), tc.small)
+			}
+		})
+	}
+}

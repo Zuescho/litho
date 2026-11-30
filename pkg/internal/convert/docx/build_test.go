@@ -176,3 +176,25 @@ func TestRunPieces_OnePieceSharesItsString(t *testing.T) {
 		t.Errorf("reset holds %q", b.String())
 	}
 }
+
+// TestParagraph_TextAlignment reads a paragraph's textAlignment (17.3.1.39)
+// into css.Office.RunAlign, from its style too: top and center as they
+// say, auto, baseline and bottom on the baseline.
+func TestParagraph_TextAlignment(t *testing.T) {
+	t.Parallel()
+	styles := stylesPart(`<w:style w:type="paragraph" w:styleId="Top"><w:pPr><w:textAlignment w:val="top"/></w:pPr></w:style>`)
+	para := func(ppr string) string { return `<w:p><w:pPr>` + ppr + `</w:pPr><w:r><w:t>x</w:t></w:r></w:p>` }
+	body := para(`<w:textAlignment w:val="top"/>`) + para(`<w:textAlignment w:val="center"/>`) + para(`<w:textAlignment w:val="bottom"/>`) +
+		para(`<w:textAlignment w:val="auto"/>`) + para(`<w:pStyle w:val="Top"/>`) + para(`<w:pStyle w:val="Top"/><w:textAlignment w:val="baseline"/>`)
+	b := build(t, body, map[string]string{"word/styles.xml": styles})
+	want := []css.RunAlign{css.RunAlignTop, css.RunAlignCenter, css.RunAlignBaseline, css.RunAlignBaseline, css.RunAlignTop, css.RunAlignBaseline}
+	ps := role(b.root, "P")
+	if len(ps) != len(want) {
+		t.Fatalf("%d paragraphs", len(ps))
+	}
+	for i, p := range ps {
+		if p.Style.RunAlign != want[i] {
+			t.Errorf("paragraph %d: %v, want %v", i, p.Style.RunAlign, want[i])
+		}
+	}
+}
