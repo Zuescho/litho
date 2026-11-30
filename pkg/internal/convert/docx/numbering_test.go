@@ -143,6 +143,52 @@ func TestNumbering_LabelWiderThanHangPushesTheText(t *testing.T) {
 	}
 }
 
+// TestNumbering_EmptyLabelKeepsItsTab sets the text of an item whose level
+// has an empty lvlText and a tab suffix at the indent, as Word prints it:
+// the marker spans the hanging indent and draws nothing, not even the
+// level's picture bullet. A suffix of nothing, or no hanging indent,
+// leaves no marker.
+func TestNumbering_EmptyLabelKeepsItsTab(t *testing.T) {
+	t.Parallel()
+	const ind = `<w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr>`
+	for _, tc := range []struct {
+		name, lvl string
+		marker    bool
+	}{
+		{"tab", `<w:numFmt w:val="bullet"/><w:lvlText w:val=""/>` + ind, true},
+		{"picture", `<w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:lvlPicBulletId w:val="0"/>` + ind, true},
+		{"nothing", `<w:numFmt w:val="bullet"/><w:lvlText w:val=""/><w:suff w:val="nothing"/>` + ind, false},
+		{"no hanging indent", `<w:numFmt w:val="decimal"/><w:lvlText w:val=""/>`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			numbering := `<w:numbering ` + nsDecl + `><w:numPicBullet w:numPicBulletId="0"><w:pict><v:shape style="width:20pt;height:40pt"><v:imagedata r:id="rIdpic"/></v:shape></w:pict></w:numPicBullet>` +
+				`<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0">` + tc.lvl + `</w:lvl></w:abstractNum>` +
+				`<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+			rels := `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdpic" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/a.png"/></Relationships>`
+			body := `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Item</w:t></w:r></w:p>`
+			b := build(t, body, map[string]string{"word/numbering.xml": numbering, "word/_rels/numbering.xml.rels": rels, "word/media/a.png": pngData(t, 4, 8)})
+			items := find(b.root, func(n *layout.Node) bool { return n.Marker != nil })
+			if !tc.marker {
+				if len(items) != 0 {
+					t.Fatalf("%d labelled items, want none", len(items))
+				}
+				return
+			}
+			if len(items) != 1 {
+				t.Fatalf("%d labelled items, want 1", len(items))
+			}
+			m := items[0].Marker
+			if m.Style.Width.Value != 18 || items[0].Style.ListStylePosition != css.Outside {
+				t.Errorf("marker %v wide, position %v; want the 18-point hanging indent outside", m.Style.Width.Value, items[0].Style.ListStylePosition)
+			}
+			if textOf(m) != "" || len(find(m, func(n *layout.Node) bool { return n.Picture != nil })) != 0 {
+				t.Errorf("the empty label draws %q or a picture", textOf(m))
+			}
+		})
+	}
+}
+
 func TestNumbering_SoftHyphenBulletPrints(t *testing.T) {
 	t.Parallel()
 	numbering := `<w:numbering ` + nsDecl + `><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/><w:lvlText w:val="` + "\u00ad" + `"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`

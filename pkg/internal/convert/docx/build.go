@@ -1022,17 +1022,31 @@ func sortStops(s []css.TabStop) {
 // by a tab sits in a marker box as wide as the hanging indent, aligned on
 // the number position by its lvlJc, the text at the indent; any other
 // label opens the first line, followed by its suffix, as LibreOffice
-// draws a label followed by a space.
+// draws a label followed by a space. An empty label followed by a tab
+// over a hanging indent keeps its marker box, so the text still starts at
+// the indent; it draws no picture bullet. Without a hanging indent an
+// empty label takes no room.
 //
 // # Corpus evidence
 //
 //   - libreoffice/docx: ooxmlimport/tdf101626.docx, a U+00AD bullet, prints "-".
+//   - probe, docx: items of an empty lvlText, a tab suffix and a hanging
+//     indent of 18 points from 108 print their text at 108 at 6, 11, 20
+//     and 36 points; of a picture bullet and an empty lvlText, no bullet
+//     and the text at 108.
+//   - libreoffice/docx ooxmlexport/decimal-numbering-no-leveltext.docx:
+//     an empty lvlText of no indent prints its item's text at the
+//     paragraph's start.
 //
 // pst is the style n takes, st the paragraph's: number writes pst.
 func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *css.Style) {
 	label, ordinal := rp.num.next(rp.ilvl)
 	lv := rp.num.levelOf(rp.ilvl)
-	if label == "" {
+	hang := 0.0
+	if st.TextIndent.Kind == css.Points && st.TextIndent.Value < 0 {
+		hang = -st.TextIndent.Value
+	}
+	if label == "" && (lv.suffix != "tab" || hang <= 0) {
 		return
 	}
 	// A soft hyphen in a label prints as a hyphen, as LibreOffice draws a
@@ -1064,15 +1078,11 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	default:
 		ms.TextAlign = css.AlignStart
 	}
-	hang := 0.0
-	if st.TextIndent.Kind == css.Points && st.TextIndent.Value < 0 {
-		hang = -st.TextIndent.Value
-	}
 	labelW := func() float64 { return d.textWidth(label, ms) }
 	labelKids := func(shared *css.Style, text string) []*layout.Node {
 		return []*layout.Node{{Kind: layout.Text, Style: shared, Text: text}}
 	}
-	if lv.pic != nil {
+	if lv.pic != nil && label != "" {
 		pw, pk := bulletPicture(lv, ms)
 		labelW = func() float64 { return pw }
 		labelKids = func(shared *css.Style, text string) []*layout.Node {
