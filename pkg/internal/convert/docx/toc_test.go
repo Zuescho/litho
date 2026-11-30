@@ -309,3 +309,19 @@ func TestConvert_UpdatedTOCWithinABookmark(t *testing.T) {
 		t.Errorf("entries %q", got)
 	}
 }
+
+// TestConvert_UpdatedTOCIgnoresTheBodysEnd builds the entries of a table
+// whose body ends with a page break, or with a field left open, as
+// entries of their own: the break and the field belong to the end of the
+// body.
+func TestConvert_UpdatedTOCIgnoresTheBodysEnd(t *testing.T) {
+	for name, end := range map[string]string{
+		"break": `<w:p><w:r><w:t>Last</w:t></w:r><w:r><w:br w:type="page"/></w:r></w:p>`,
+		"field": `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> PAGE </w:instrText></w:r></w:p>`,
+	} {
+		doc := convertBytes(t, docx(t, staleTOC(`TOC \o "1-3"`)+tocBody()+end, map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true})
+		if got := entries(doc.Pages[0]); got != "One.1|Two.2" {
+			t.Errorf("%s: entries %q", name, got)
+		}
+	}
+}

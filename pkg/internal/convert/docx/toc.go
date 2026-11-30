@@ -1060,6 +1060,10 @@ func (d *document) fillTOCs(secs []*section) {
 	d.inBody, d.refs = true, nil
 	for _, f := range t.fields {
 		d.linePitch, d.page, d.columned, d.noteSect, d.noteSects = f.at.linePitch, f.at.page, f.at.columned, f.at.noteSect, f.at.noteSects
+		// The entries take nothing of where the body's story ended: no
+		// break deferred to the next paragraph, no field left open.
+		st := *f.s
+		f.s.breakNext, f.s.breakColumn, f.s.stray, f.s.open = false, false, nil, nil
 		var blocks []blockNode
 		for _, it := range d.items(f) {
 			if t.entries >= maxIndexEntries {
@@ -1086,6 +1090,7 @@ func (d *document) fillTOCs(secs []*section) {
 			}
 			f.built = append(f.built, e)
 		}
+		*f.s = st
 		splice(secs, f.ph, blocks)
 	}
 	d.linePitch, d.page, d.columned, d.noteSect, d.noteSects = saved.linePitch, saved.page, saved.columned, saved.noteSect, saved.noteSects
