@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "invisible",
+    "note": "Two charts cross a page edge: Excel writes each whole chart on both pages, its axis labels past the print area under a clip no reader sees, and its links to a place in the workbook as URIs of Excel for the web"
+  }
+}
