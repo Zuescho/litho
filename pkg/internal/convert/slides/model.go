@@ -215,6 +215,8 @@ type Shape struct {
 	Chart *chart.Chart
 	// Table is the table of a KindTable shape.
 	Table *Table
+	// Sphere is the lit sphere of a KindSphere shape.
+	Sphere *Sphere
 	// Kids are the shapes of a KindGroup, in stacking order, with boxes in the
 	// group's child coordinate space, which Child maps onto Box
 	// (20.1.7.6 chOff and chExt); a zero Child is Box itself.
@@ -348,7 +350,36 @@ const (
 	KindTable
 	// KindGroup is a group of shapes.
 	KindGroup
+	// KindSphere is a sphere of a 3-D scene, lit by the scene's lights.
+	KindSphere
 )
+
+// Sphere is a sphere of an Impress 3-D scene (ODF 1.3 Part 3, 10.5.5
+// dr3d:sphere, in a 10.5.1 dr3d:scene), seen square on: its outline is
+// the ellipse inscribed in its shape's box, and each point of its face is
+// lit by the scene's lights as its normal faces them.
+type Sphere struct {
+	// Color is the sphere's material colour, its fill.
+	Color css.Color
+	// Ambient lights every point alike (10.5.1 dr3d:ambient-color).
+	Ambient css.Color
+	// Lights are the scene's enabled lights (10.5.2 dr3d:light).
+	Lights []SceneLight
+	// Specular and Shininess are the colour and Phong exponent of the
+	// highlights of the lights that make them (dr3d:specular-color,
+	// dr3d:specular-intensity).
+	Specular  css.Color
+	Shininess float64
+}
+
+// SceneLight is one light of a 3-D scene: the direction toward it in
+// the viewer's space (x right, y up, z toward the viewer), a unit
+// vector, its colour, and whether it makes a highlight.
+type SceneLight struct {
+	Dir      [3]float64
+	Color    css.Color
+	Specular bool
+}
 
 // Fill is how an area is painted (ECMA-376 Part 1, 20.1.8 the fill
 // properties; ODF 1.3 Part 3, 20.182 draw:fill).

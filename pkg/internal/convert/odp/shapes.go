@@ -76,8 +76,9 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 	case el.Name.Space == odf.NSAnim, el.Is(odf.NSPresentation, "animations"):
 		r.warn("animations", warn.ContentUnsupported, warn.Approximated, "animations are not played: every shape prints in its final place")
 		return nil
+	case el.Is(odf.NSDr3d, "scene"):
 	case el.Name.Space == odf.NSDr3d:
-		r.warn("3d-scene", warn.ContentUnsupported, warn.Omitted, "3D scenes are not drawn")
+		r.warn("3d-scene", warn.ContentUnsupported, warn.Omitted, "3D scenes other than one sphere are not drawn")
 		return nil
 	case el.Is(odf.NSOffice, "annotation"), el.Is(odf.NSOfficeOOO, "annotation"):
 		r.warn("comments", warn.ContentUnsupported, warn.Omitted, "comments are not printed")
@@ -111,6 +112,11 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		s = r.group(el, pc, depth)
 	case "custom-shape", "rect", "ellipse", "circle", "line", "connector", "polygon", "polyline", "path", "regular-polygon", "caption", "measure":
 		s = r.drawShape(el, pc)
+	case "scene":
+		var ok bool
+		if s, ok = r.scene(el, pc); !ok {
+			r.warn("3d-scene", warn.ContentUnsupported, warn.Omitted, "3D scenes other than one sphere are not drawn")
+		}
 	default:
 		r.warn("shape-"+el.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("draw:%s is not drawn", el.Name.Local))
 	}

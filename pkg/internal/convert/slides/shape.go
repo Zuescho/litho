@@ -90,6 +90,8 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 		out = group(sm, frags)
 	case KindTable:
 		out = group(sm, b.contentEffects(s, b.table(s, parent), m))
+	case KindSphere:
+		out = group(sm, b.sphere(s, box))
 	case KindGroup:
 		if depth >= maxGroupDepth {
 			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("groups nest deeper than %d levels; the deeper ones are left out", maxGroupDepth))

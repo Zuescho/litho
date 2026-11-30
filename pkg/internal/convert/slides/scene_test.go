@@ -348,3 +348,43 @@ func hasWarning(doc *typeset.Document, part string) bool {
 	}
 	return false
 }
+
+// TestShape_SphereLitAsImpressLightsIt checks that a sphere is drawn as a
+// picture clipped to its outline, lit as Impress lights the sphere of
+// libreoffice/odp sd/tdf169675_3d_object_anim.odp: its left edge in the
+// ambient light alone, its centre lit and highlighted.
+func TestShape_SphereLitAsImpressLightsIt(t *testing.T) {
+	t.Parallel()
+	c := css.Color{R: 0x72 / 255.0, G: 0x9F / 255.0, B: 0xCF / 255.0, A: 1}
+	gray := func(v float64) css.Color { return css.Color{R: v, G: v, B: v, A: 1} }
+	sp := &Sphere{Color: c, Ambient: gray(0.4), Specular: gray(1), Shininess: 15,
+		Lights: []SceneLight{{Dir: [3]float64{0.57735026918963, 0.57735026918963, 0.57735026918963}, Color: gray(0.8), Specular: true}}}
+	near := func(got float64, want uint8) bool { return math.Abs(got*255-float64(want)) <= 3 }
+	if e := sp.lit(-0.999, 0); !near(e.R, 0x2E) || !near(e.G, 0x40) || !near(e.B, 0x54) {
+		t.Errorf("left edge %+v, want 2E4054", e)
+	}
+	if m := sp.lit(0, 0); !near(m.R, 0x8E) || !near(m.G, 0xB4) || !near(m.B, 0xDB) {
+		t.Errorf("centre %+v, want 8EB4DB", m)
+	}
+	s := &Shape{Kind: KindSphere, Box: typeset.Rect{X: 100, Y: 100, Width: 80, Height: 80}, Sphere: sp}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	var images, clips int
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Image:
+				images++
+			case *typeset.Group:
+				if v.Clip != nil {
+					clips++
+				}
+				walk(v.Content)
+			}
+		}
+	}
+	walk(pg.Content)
+	if images != 1 || clips == 0 {
+		t.Errorf("%d pictures, %d clips: want the lit picture clipped to the outline", images, clips)
+	}
+}
