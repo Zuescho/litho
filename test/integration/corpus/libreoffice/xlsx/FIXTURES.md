@@ -68,8 +68,10 @@ Recorded while LibreOffice built this corpus's references, until 2026-11-11: the
 
 ## Expected text
 
-One reference holds no text where the page shows it. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `expectedText` and the file `expected-text.txt` it names: the page's text in reading order, written from the source's runs and read against the reference drawn at 72 dpi. `corpus update` rewrites the lists alone and leaves the directory, and a directory that names no listed fixture fails the corpus's load. The `diff` cell scores litho's text against the file and reads the reference for the pages, layout, links and outline alone; the reference is the one built without the file (`FEATURES.md`, "Expected text").
+Two references hold no text where the page shows it. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `expectedText` and the file `expected-text.txt` it names: the page's text in reading order, written from the source's runs and read against the reference drawn at 72 dpi. `corpus update` rewrites the lists alone and leaves the directory, and a directory that names no listed fixture fails the corpus's load. The `diff` cell scores litho's text against the file and reads the reference for the pages, layout, links and outline alone; the reference is the one built without the file (`FEATURES.md`, "Expected text").
 
-| Fixture             | What the reference does                                                       |
-| ------------------- | ----------------------------------------------------------------------------- |
-| `sc/tdf142881.xlsx` | Draws the text of four shapes turned 45, 135, 225 and 315 degrees as outlines |
+| Fixture                              | What the reference does                                                                                                                 |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `chart2/chart-text-can-overlap.xlsx` | Draws the chart's turned category labels as outlines; the chart crosses the page edge, so its title and third label print on both pages |
+| `sc/tdf142881.xlsx`                  | Draws the text of four shapes turned 45, 135, 225 and 315 degrees as outlines                                                           |
+

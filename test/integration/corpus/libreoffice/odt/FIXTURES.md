@@ -47,9 +47,11 @@ Each reference handed to the cell as litho's conversion scores 1 on pages, links
 
 ## Expected text
 
-Two references hold text PDF.js reads apart from the page. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `expectedText` and the file `expected-text.txt` it names: the page's text in reading order, written from the source's runs and read against the reference drawn at 72 dpi. `corpus update` rewrites the lists alone and leaves the directory, and a directory that names no listed fixture fails the corpus's load. The `diff` cell scores litho's text against the file and reads the reference for the pages, layout, links and outline alone; the reference is the one built without the file (`FEATURES.md`, "Expected text").
+Three references hold text PDF.js reads apart from the page. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `expectedText` and the file `expected-text.txt` it names: the page's text in reading order, written from the source's runs and read against the reference drawn at 72 dpi. `corpus update` rewrites the lists alone and leaves the directory, and a directory that names no listed fixture fails the corpus's load. The `diff` cell scores litho's text against the file and reads the reference for the pages, layout, links and outline alone; the reference is the one built without the file (`FEATURES.md`, "Expected text").
 
-| Fixture                         | What PDF.js reads of the reference                                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `layout/drop_complex_word.fodt` | `লিব্রে অলিস` for the Bengali word `লিব্রেঅফিস`, its drop cap apart and a glyph mapped to `ল`; poppler reads the word right |
-| `layout/drop_vertical.fodt`     | `L i b r e o f f i c e`: a vertical frame one letter a line                                                                 |
+| Fixture                          | What PDF.js reads of the reference                                                                                          |
+| -------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `layout/changed_table_rows.fodt` | U+0005 for the `g` and zero width joiner of an inserted row's first cell; litho and poppler read `g` and the joiner         |
+| `layout/drop_complex_word.fodt`  | `লিব্রে অলিস` for the Bengali word `লিব্রেঅফিস`, its drop cap apart and a glyph mapped to `ল`; poppler reads the word right |
+| `layout/drop_vertical.fodt`      | `L i b r e o f f i c e`: a vertical frame one letter a line                                                                 |
+
