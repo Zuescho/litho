@@ -1,6 +1,8 @@
 package text
 
 import (
+	"unicode"
+
 	"github.com/go-text/typesetting/language"
 	"github.com/go-text/typesetting/shaping"
 )
@@ -178,6 +180,37 @@ func (st *layoutState) primaryDrawsAsText(idx int, r rune) bool {
 // in holds the one face [layoutState.resolveSeq] picks for it. Without
 // such a sequence the split is go-text's alone.
 func (st *layoutState) splitByFace(in shaping.Input, idx int, seqs []emojiSeq) []shaping.Input {
+	return connectorsWithSuffix(st.splitByFaces(in, idx, seqs))
+}
+
+// connectorsWithSuffix gives a narrow no-break space that ends a piece
+// to the piece after it when that piece starts with a Mongolian
+// character in a face that holds the space ([MongolianSuffixConnector]):
+// a space selects no face of its own and takes the face before it, where
+// the suffix's letter takes its form from the connector shaped beside it.
+func connectorsWithSuffix(in []shaping.Input) []shaping.Input {
+	out := in[:0]
+	for i := range in {
+		x := in[i]
+		if i+1 < len(in) {
+			next := &in[i+1]
+			if x.RunEnd > x.RunStart && x.RunEnd == next.RunStart && next.RunStart < next.RunEnd &&
+				x.Text[x.RunEnd-1] == MongolianSuffixConnector && unicode.Is(unicode.Mongolian, next.Text[next.RunStart]) && next.Face != nil {
+				if _, ok := next.Face.NominalGlyph(MongolianSuffixConnector); ok {
+					x.RunEnd--
+					next.RunStart--
+				}
+			}
+		}
+		if x.RunEnd > x.RunStart {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// splitByFaces is [layoutState.splitByFace] before the connectors move.
+func (st *layoutState) splitByFaces(in shaping.Input, idx int, seqs []emojiSeq) []shaping.Input {
 	var out []shaping.Input
 	add := func(x shaping.Input) {
 		if n := len(out); n > 0 && out[n-1].Face == x.Face && out[n-1].RunEnd == x.RunStart {

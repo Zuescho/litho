@@ -151,6 +151,8 @@ func charScriptClass(r rune) charClass {
 //     punctuation mark or symbol, takes the script of the character before
 //     it; at the paragraph's start, the script of the first character
 //     that has one; in a paragraph of weak characters alone, Western.
+//   - A narrow no-break space before a Mongolian letter, the suffix
+//     connector of Mongolian, takes the complex script with the letter.
 //   - A character that is not Asian takes the complex script where it
 //     runs right to left (an odd embedding level, UAX #9), and where it
 //     sits in a left-to-right run nested in right-to-left text that holds
@@ -174,11 +176,17 @@ func charScriptClass(r rune) charClass {
 //     theirs.
 //   - probe, ods and odp: the same paragraphs print alike in a cell and in
 //     a text box, a right-to-left sheet's cells running left to right.
+//   - libreoffice/odp sd/Tdf112594.fodp: "11", a narrow no-break space
+//     and U+1824 print the space in Noto Sans Mongolian with the letter,
+//     the letter in the form it takes after the connector.
 func Scripts(ctx context.Context, txt []rune, rtl bool) ([]Script, error) {
 	classes := make([]charClass, len(txt))
 	plain := !rtl
 	for i, r := range txt {
 		c := charScriptClass(r)
+		if r == text.MongolianSuffixConnector && i+1 < len(txt) && unicode.Is(unicode.Mongolian, txt[i+1]) {
+			c = classComplex
+		}
 		classes[i] = c
 		if c == classAsian || c == classComplex {
 			plain = false

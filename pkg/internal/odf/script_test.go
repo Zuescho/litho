@@ -59,6 +59,8 @@ func TestScripts(t *testing.T) {
 		{"abc שלום 123 def", false, "WWWWCCCCCCCCWWWW"},
 		{"abc (عربي) abc", false, "WWWWWCCCCWWWWW"},
 		{"٣٤٥ abc", false, "CCCCWWW"},
+		{"11\u202fᠤ", false, "WWCC"},
+		{"11\u202f12", false, "WWWWW"},
 		{"“漢字”", true, "CAAC"},
 		{"★漢字", true, "CAA"},
 		{"€ 100", true, "CCCCC"},

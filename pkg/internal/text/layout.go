@@ -945,7 +945,31 @@ func (st *layoutState) split(ctx context.Context, in shaping.Input, faces shapin
 		items = append(items, st.kit.seg.Split(piece, faces)...)
 		start = piece.RunEnd
 	}
+	joinSuffixConnectors(items)
 	return items, nil
+}
+
+// MongolianSuffixConnector is the narrow no-break space, which joins a
+// Mongolian suffix to its stem and selects the suffix's first letter's
+// form (The Unicode Standard 17.0, 13.5): it belongs to the Mongolian
+// text after it, though its script is Common (Scripts.txt; its script
+// extensions, ScriptExtensions.txt, name Mongolian).
+const MongolianSuffixConnector = '\u202F'
+
+// joinSuffixConnectors moves a narrow no-break space that ends an item
+// into the Mongolian item after it ([MongolianSuffixConnector]), which the
+// segmenter, keeping a Common character with the text before it, puts
+// apart: shaped with the suffix, it takes the face of the suffix and the
+// suffix's letter the form that follows the connector.
+func joinSuffixConnectors(items []shaping.Input) {
+	for i := 0; i+1 < len(items); i++ {
+		a, b := &items[i], &items[i+1]
+		if a.RunEnd-a.RunStart < 2 || b.Script != language.Mongolian || a.RunEnd != b.RunStart || a.Text[a.RunEnd-1] != MongolianSuffixConnector {
+			continue
+		}
+		a.RunEnd--
+		b.RunStart--
+	}
 }
 
 // paragraph lays out one paragraph, or one piece of it [layoutState.wrapPieces]
