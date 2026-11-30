@@ -419,3 +419,51 @@ func TestShape_LeadingSpaceTakesItsRunsFace(t *testing.T) {
 		t.Errorf("width %v, want %v: the space after the Ahem run is drawn in DejaVu Sans", got, a+rest)
 	}
 }
+
+// TestShapedItemSpan pins the glyphs a line's run visits: exactly those of
+// its characters when the clusters run one way, found by bisection, so
+// the lines of a run of n glyphs cost n log n and not n times the lines;
+// every glyph when a font leaves the clusters in no order.
+func TestShapedItemSpan(t *testing.T) {
+	item := func(clusters ...int) *shapedItem {
+		it := &shapedItem{}
+		for _, c := range clusters {
+			it.glyphs = append(it.glyphs, shapedGlyph{packed: packGlyph(1, c, 1)})
+		}
+		return it
+	}
+	for _, tc := range []struct {
+		name       string
+		it         *shapedItem
+		start, end int
+		lo, hi     int
+	}{
+		{"rising", item(0, 1, 1, 2, 3, 5), 1, 3, 1, 4},
+		{"rising, past the end", item(0, 1, 2), 3, 9, 3, 3},
+		{"falling", item(5, 3, 2, 1, 1, 0), 1, 3, 2, 5},
+		{"falling, before the start", item(2, 1, 0), 3, 9, 0, 0},
+		{"no order", item(0, 2, 1, 3), 1, 2, 0, 4},
+		{"none", item(), 0, 1, 0, 0},
+	} {
+		if lo, hi := tc.it.span(tc.start, tc.end); lo != tc.lo || hi != tc.hi {
+			t.Errorf("%s: span(%d, %d) = [%d, %d), want [%d, %d)", tc.name, tc.start, tc.end, lo, hi, tc.lo, tc.hi)
+		}
+	}
+}
+
+// TestLineTrimmed_LinesOfALongRun lays a right-to-left and a left-to-right
+// run of 2,000 words out a word a line: every line draws its own word, in
+// visual order.
+func TestLineTrimmed_LinesOfALongRun(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	for word, want := range map[string]string{"ab ": "ab", "\u05d0\u05d1 ": "\u05d1\u05d0"} {
+		text := strings.Repeat(word, 2000)
+		p := shape(t, f, []ParagraphRun{{Text: text, Style: style()}}, ParagraphOptions{})
+		n := len([]rune(word))
+		for i := 0; i < len([]rune(text)); i += n {
+			if got := strings.TrimSpace(spanText(p.LineTrimmed(i, i+n, i+n-1))); got != want {
+				t.Fatalf("line at %d draws %q, want %q", i, got, want)
+			}
+		}
+	}
+}

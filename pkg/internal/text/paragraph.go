@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -233,6 +234,60 @@ type shapedItem struct {
 	// quotation mark next to it as fullwidth, whatever face draws the mark
 	// (trimAdjacent).
 	fullQuotes bool
+	// order is the order the glyphs' clusters run in, found on the first
+	// [shapedItem.span].
+	order clusterOrder
+}
+
+// clusterOrder is the order the clusters of a shaped item's glyphs run
+// in: HarfBuzz keeps them rising in a left-to-right run and falling in a
+// right-to-left one, but a font's reordering may leave them in none.
+type clusterOrder uint8
+
+const (
+	orderUnknown clusterOrder = iota
+	orderRising
+	orderFalling
+	orderNone
+)
+
+// span returns the indices [lo, hi) of the glyphs of it that hold every
+// glyph whose cluster lies in [start, end): exactly those when the
+// clusters run one way, found by bisection, so a line of a long run costs
+// its own glyphs and not the run's; all the glyphs otherwise.
+func (it *shapedItem) span(start, end int) (lo, hi int) {
+	n := len(it.glyphs)
+	if it.order == orderUnknown {
+		it.order = orderOf(it.glyphs)
+	}
+	switch it.order {
+	case orderRising:
+		lo = sort.Search(n, func(k int) bool { return it.glyphs[k].cluster() >= start })
+		hi = sort.Search(n, func(k int) bool { return it.glyphs[k].cluster() >= end })
+	case orderFalling:
+		lo = sort.Search(n, func(k int) bool { return it.glyphs[k].cluster() < end })
+		hi = sort.Search(n, func(k int) bool { return it.glyphs[k].cluster() < start })
+	case orderUnknown, orderNone:
+		return 0, n
+	}
+	return lo, max(lo, hi)
+}
+
+// orderOf returns the order the clusters of gs run in.
+func orderOf(gs []shapedGlyph) clusterOrder {
+	rising, falling := true, true
+	for k := 1; k < len(gs); k++ {
+		a, b := gs[k-1].cluster(), gs[k].cluster()
+		rising = rising && a <= b
+		falling = falling && a >= b
+	}
+	switch {
+	case rising:
+		return orderRising
+	case falling:
+		return orderFalling
+	}
+	return orderNone
 }
 
 // shapedGlyph is one glyph of a [shapedItem], in points. A paragraph
@@ -968,8 +1023,9 @@ func (p *Paragraph) glyphRun(sp *Span, it *shapedItem, start, end, hangFrom int)
 	}
 	// first and last bound the glyphs of the range, which the second pass
 	// alone visits.
+	lo, hi := it.span(start, end)
 	drawn, first, last := 0, len(it.glyphs), -1
-	for k := range it.glyphs {
+	for k := lo; k < hi; k++ {
 		if c := it.glyphs[k].cluster(); c >= start && c < end {
 			first, last = min(first, k), k
 			if !p.control(c) {
