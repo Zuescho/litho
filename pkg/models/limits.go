@@ -167,9 +167,13 @@ type Limits struct {
 	// its compressed samples, and a JPEG written as it is its file. So the
 	// default holds a text source at the default MaxConvertInputBytes, and
 	// refuses an HTML source of more than about 6 MiB of plain paragraphs
-	// and a workbook of more than about 600,000 cells. The Go heap peaks at
-	// about twice the account, since the garbage collector frees what is
-	// released a while later: size a host for twice the budget per
-	// concurrent conversion. Default 1 GiB, at most 64 GiB.
+	// and a workbook of more than about 600,000 cells. The Go heap a
+	// conversion adds peaks at about twice the budget, a refused conversion
+	// included, since the garbage collector frees what is released a while
+	// later, and to about three times it on a page whose painted outlines
+	// multiply, beside the source as it is read, up to three times its
+	// size while the buffer that holds it grows: size a host for three
+	// times the budget and three times MaxConvertInputBytes per concurrent
+	// conversion. Default 1 GiB, at most 64 GiB.
 	MaxConvertMemoryBytes int64 `json:"maxConvertMemoryBytes"`
 }

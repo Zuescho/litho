@@ -171,8 +171,9 @@ const DefaultMaxConvertPages = 10_000
 //
 // 1 GiB holds every Office, HTML and text document of the corpora many
 // times over, and a plain text source at the default input cap. The Go heap
-// peaks at about twice what the account holds, so the default keeps one
-// conversion near 2 GiB.
+// a conversion adds peaks at about twice the budget, a refused one
+// included, and to about three times it, beside up to three times the source
+// as it is read.
 //
 // # Corpus evidence
 //
@@ -187,6 +188,14 @@ const DefaultMaxConvertPages = 10_000
 //     time, peak at 310 MiB of account and 570 MiB of Go heap.
 //   - All Office, HTML and text corpora: none of the 2,965 documents is
 //     refused.
+//   - probe, docx: 150 paragraphs of 1 MiB of text each, a 575 KB
+//     package, are refused with the process 1.6 times the budget over its
+//     start; 150 bordered inline boxes nested over 20,000 lines of HTML,
+//     1.4 times; a report of 48,000 paragraphs, 1.4 times.
+//   - probe, pptx: twenty text boxes of 1,000 words filled with a
+//     pattern, refused under 256 MiB while their page is written, hold
+//     2.35 times the budget of live heap, and the process peaks at 3.2
+//     times it over its start.
 const DefaultMaxConvertMemoryBytes = 1 << 30
 
 // MaxConvertPictures caps the distinct pictures one conversion decodes:

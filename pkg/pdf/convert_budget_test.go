@@ -10,10 +10,15 @@ import (
 	"image/png"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"regexp"
+	"runtime"
+	"runtime/metrics"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -247,6 +252,12 @@ func budgetDocx(t *testing.T, n int) string {
 	for i := range n {
 		fmt.Fprintf(&body, `<w:p><w:r><w:t>Paragraph %d of words</w:t></w:r></w:p>`, i)
 	}
+	return docxOfBody(t, body.String())
+}
+
+// docxOfBody returns a DOCX package whose body is body.
+func docxOfBody(t *testing.T, body string) string {
+	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
 	for _, part := range []struct{ name, data string }{
@@ -255,7 +266,7 @@ func budgetDocx(t *testing.T, n int) string {
 			`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`},
 		{"_rels/.rels", `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
 			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`},
-		{"word/document.xml", `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body.String() + `</w:body></w:document>`},
+		{"word/document.xml", `<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body + `</w:body></w:document>`},
 	} {
 		w, err := zw.Create(part.name)
 		if err != nil {
@@ -269,4 +280,81 @@ func budgetDocx(t *testing.T, n int) string {
 		t.Fatal(err)
 	}
 	return buf.String()
+}
+
+// TestConvert_RefusedPeakWithinTwiceTheBudget holds the bound
+// [models.Limits.MaxConvertMemoryBytes] states for a refused conversion:
+// the heap it adds peaks within twice the budget, beside the source as it
+// is read. A conversion holds what its budget accounts and the garbage
+// the collector has not taken yet, which a collection every time the heap
+// doubles keeps under the live heap. The documents hold what a few kilobytes
+// can ask for: 64 MiB of text in 64 elements, which the XML tree charges
+// as it reads it, and 40 bordered inline boxes cut on each of 4,000 lines,
+// whose display list the painter charges as it paints it.
+func TestConvert_RefusedPeakWithinTwiceTheBudget(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector holds memory of its own beside the heap")
+	}
+	dir := convertFontDir(t)
+	const budget = 32 << 20
+	r := rand.New(rand.NewPCG(1, 2))
+	var long strings.Builder
+	for range 64 {
+		long.WriteString("<w:p><w:r><w:t>")
+		for range 1 << 19 {
+			if r.IntN(500) == 0 {
+				long.WriteString("b ")
+			} else {
+				long.WriteString("a ")
+			}
+		}
+		long.WriteString("</w:t></w:r></w:p>")
+	}
+	spans := "<p>" + strings.Repeat(`<span style="border:1px solid">`, 40) + strings.Repeat("word<br>", 4000) + strings.Repeat("</span>", 40) + "</p>"
+	for name, tc := range map[string]struct {
+		format testFormat
+		src    string
+	}{
+		"docx of long texts":   {formatDOCX, docxOfBody(t, long.String())},
+		"html of nested boxes": {formatHTML, spans},
+	} {
+		long.Reset()
+		runtime.GC()
+		sample := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+		metrics.Read(sample)
+		before := sample[0].Value.Uint64()
+		var peak atomic.Uint64
+		done := make(chan struct{})
+		sampled := make(chan struct{})
+		go func() {
+			defer close(sampled)
+			s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
+			tick := time.NewTicker(time.Millisecond / 2)
+			defer tick.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-tick.C:
+					metrics.Read(s)
+					if v := s[0].Value.Uint64(); v > peak.Load() {
+						peak.Store(v)
+					}
+				}
+			}
+		}()
+		opts := []ConvertOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: budget})}
+		_, err := fromFormat(tc.format, strings.NewReader(tc.src), opts...).WriteTo(context.Background(), io.Discard)
+		close(done)
+		<-sampled
+		if !errors.Is(err, ErrConvertInputTooLarge) {
+			t.Fatalf("%s: %v, want ErrConvertInputTooLarge", name, err)
+		}
+		bound := uint64(2*budget + 3*len(tc.src) + 16<<20)
+		grown := peak.Load() - min(before, peak.Load())
+		t.Logf("%s: the heap grew %d MiB under a budget of %d MiB", name, grown>>20, budget>>20)
+		if grown > bound {
+			t.Errorf("%s: the heap grew %d MiB under a budget of %d MiB, past %d MiB", name, grown>>20, budget>>20, bound>>20)
+		}
+	}
 }

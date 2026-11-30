@@ -22,8 +22,11 @@ import (
 // The account is an estimate, not a measure of the heap: each site charges
 // a cost per unit it documents (a byte of source, a decoded pixel, a box
 // and its computed style), and the garbage collector holds memory a while
-// after it is released. A process converting one document peaks at about
-// twice what the account holds at its peak.
+// after it is released. The heap a conversion adds peaks at about twice
+// the limit, a refused conversion included, and to about three times it,
+// beside the source as it is read, which holds up to three times its size
+// while its buffer grows. TestConvert_RefusedPeakWithinTwiceTheBudget in
+// pkg/pdf holds twice on the documents it measures.
 //
 // A Budget is safe for the goroutines of one conversion. The nil *Budget
 // is unlimited: its charges always succeed, so code that runs without a
