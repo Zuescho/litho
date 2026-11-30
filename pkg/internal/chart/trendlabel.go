@@ -143,10 +143,23 @@ const trendSupScale = 0.65
 //     12 pt, 8.8 pt left and 12 pt under in PowerPoint.
 const trendLabelInset = 0.75
 
+// trendLabelTop is the least distance in points from the top of the plot
+// area to the top of a trendline's label Office places itself: a label
+// centred on a trendline that ends near the top is moved down to it.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: the labels of exponential, power and cubic trendlines
+//     ending 16.2, 10.2 and 18.5 pt under the top gridline, 22.8 pt high,
+//     start 9.4, 9.1 and 8.7 pt under it in Excel; a logarithmic one
+//     ending 23.5 pt under it is centred on its end, 1.0 pt lower.
+const trendLabelTop = 9.0
+
 // trendLabel draws the equation and R² label of trendline t for its fit
 // f at the end of its curve, end on the page: the equation over the R²
-// line, each centred on the label's middle, moved by the label's layout.
-func (rd *renderer) trendLabel(t Trendline, f trendFit, end typeset.Point) {
+// line, each centred on the label's middle, kept trendLabelTop under the
+// top of plot, the plot area, and moved by the label's layout.
+func (rd *renderer) trendLabel(t Trendline, f trendFit, end typeset.Point, plot typeset.Rect) {
 	st := t.Label.Style
 	var lines [][]trendRun
 	if t.Equation {
@@ -194,7 +207,7 @@ func (rd *renderer) trendLabel(t Trendline, f trendFit, end typeset.Point) {
 	}
 	size := fontSize(st.Size)
 	cx := end.X - float64(trendLabelInset*size) - float64(w/2)
-	cy := end.Y
+	cy := math.Max(end.Y, plot.Y+trendLabelTop+float64(h/2))
 	if lay := t.Label.Layout; lay != nil {
 		cx, cy = rd.officeLabelPlace(lay, w, h, cx, cy)
 	}

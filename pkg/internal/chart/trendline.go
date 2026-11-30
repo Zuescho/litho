@@ -374,7 +374,7 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 					fx, fy := trendPoints(xs, ys)
 					if f, ok := fit(t, fx, fy); ok {
 						end := pts[len(pts)-1]
-						labels = append(labels, func() { rd.trendLabel(t, f, end) })
+						labels = append(labels, func() { rd.trendLabel(t, f, end, y.inner) })
 					}
 				}
 			}

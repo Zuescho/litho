@@ -244,6 +244,29 @@ func TestFit_Determination(t *testing.T) {
 	}
 }
 
+// TestRender_TrendLabelUnderThePlotTop keeps the label of a trendline that
+// ends at the plot area's top trendLabelTop under it.
+func TestRender_TrendLabelUnderThePlotTop(t *testing.T) {
+	c := bubbleChart(OfficeRules, 1, 1, 1)
+	g := c.Groups[0]
+	g.Kind = Scatter
+	g.Series[0].Sizes = Data{}
+	g.Series[0].Values = Data{Values: nums(1, 2, 3), Cached: true}
+	c.Axes[1].Max = 3
+	c.PlotArea = Frame{Fill: &Paint{Color: blue}}
+	g.Series[0].Trendlines = []Trendline{{Kind: TrendLinear, Equation: true, Label: TrendLabel{Style: TextStyle{Size: 10, Color: typeset.Black}}}}
+	plot, frags := plotBounds(t, c, chartRect)
+	top := math.Inf(1)
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok && strings.HasPrefix(textOf(tx), "y") {
+			top = math.Min(top, tx.Origin.Y-8)
+		}
+	})
+	if math.Abs(top-(plot.Y+trendLabelTop)) > 0.5 {
+		t.Errorf("label top %.2f, want %.2f under the plot's top %.2f", top, plot.Y+trendLabelTop, plot.Y)
+	}
+}
+
 // TestRender_OfficeTrendRange widens an Office scatter chart's axes to its
 // trendline's forward extension: a trendline 3 forward of x = 3 takes the
 // x axis to 6.
