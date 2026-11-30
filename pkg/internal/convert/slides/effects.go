@@ -294,7 +294,7 @@ func (b *builder) effects(s *Shape, paths []shape.Path, box typeset.Rect, m type
 	if txt != nil {
 		text = group(then(textMatrix(s, box, txt.block), invertOr(sm)), txt.frags)
 	}
-	under, drawn := b.paintEffects(s, own, text, toSlide, b.doc.Effects == EffectsImpress && effectsTwice(s))
+	under, drawn := b.paintEffects(s, own, text, box, toSlide, b.doc.Effects == EffectsImpress && effectsTwice(s))
 	if drawn != nil {
 		return append(append(under, drawn...), inner...), nil, nil
 	}
@@ -339,7 +339,7 @@ func (b *builder) contentEffects(s *Shape, frags []typeset.Fragment, m typeset.M
 		t.SoftEdge, t.Blur, t.FillOverlay = 0, nil, nil
 	}
 	sm := shapeMatrix(s, s.Box)
-	under, drawn := b.paintEffects(&t, withoutText(frags, 0), nil, then(sm, m), false)
+	under, drawn := b.paintEffects(&t, withoutText(frags, 0), nil, s.Box, then(sm, m), false)
 	if drawn != nil {
 		adopt(drawn, figureOf(frags, 0))
 		return append(under, drawn...)
@@ -388,9 +388,9 @@ func withoutText(frags []typeset.Fragment, depth int) []typeset.Fragment {
 
 // paintEffects returns, in the coordinates of own, what paints under it
 // for the effects of s, own being what s paints and text its text, both
-// mapped to the slide by toSlide; and, when a soft edge drew own as a
-// bitmap, that bitmap to paint instead of own.
-func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide typeset.Matrix, twice bool) ([]typeset.Fragment, []typeset.Fragment) {
+// mapped to the slide by toSlide, box the shape's box there; and, when a
+// soft edge drew own as a bitmap, that bitmap to paint instead of own.
+func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box typeset.Rect, toSlide typeset.Matrix, twice bool) ([]typeset.Fragment, []typeset.Fragment) {
 	back, ok := invert(toSlide)
 	if !ok {
 		return nil, nil
@@ -405,17 +405,29 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, toSlide t
 		if s.Shadow != nil && s.Shadow.Opacity > 0 && len(text) > 0 && !numeric.Positive(s.Shadow.Blur) && !s.Shadow.ShapeOnly {
 			return group(back, b.hardShadow(b.ctx, s.Shadow, nil, text, toSlide, typeset.Rect{})), nil
 		}
-		if s.Shadow != nil && s.Shadow.Blur > 0 && len(text) > 0 {
-			if b.doc.Effects == EffectsImpress || s.Shadow.ShapeOnly {
-				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
-				return nil, nil
-			}
-			p := b.textEffectPlan(s, typeset.Rect{Width: sw, Height: sh})
-			if img := p.textShadow(b.ctx, text, toSlide, typeset.Rect{}); img != nil {
-				return group(back, []typeset.Fragment{img}), nil
+		if len(text) == 0 {
+			return nil, nil
+		}
+		var top []typeset.Fragment
+		p := b.textEffectPlan(s, typeset.Rect{Width: sw, Height: sh})
+		if s.Reflection != nil && b.doc.Effects == EffectsPowerPoint {
+			// PowerPoint reflects the text of a shape that paints nothing
+			// else, mirrored about the shape's box.
+			if r := transformRect(toSlide, box); numeric.Positive(r.Width) && numeric.Positive(r.Height) {
+				p.sil = &silhouette{bounds: r}
+				if img := p.reflection(b.ctx, text, toSlide); img != nil {
+					top = append(top, img)
+				}
 			}
 		}
-		return nil, nil
+		if s.Shadow != nil && s.Shadow.Blur > 0 {
+			if b.doc.Effects == EffectsImpress || s.Shadow.ShapeOnly {
+				b.warn(warn.ContentUnsupported, warn.Approximated, "the shadow of the text of "+quote(s.Name)+" is not drawn")
+			} else if img := p.textShadow(b.ctx, text, toSlide, typeset.Rect{}); img != nil {
+				top = append(top, img)
+			}
+		}
+		return group(back, top), nil
 	}
 	shadowSil := sil
 	if b.doc.Effects == EffectsPowerPoint && sil.filled {

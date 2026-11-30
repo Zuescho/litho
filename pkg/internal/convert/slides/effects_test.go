@@ -401,3 +401,23 @@ func TestShape_TextCastsBlurredShadow(t *testing.T) {
 		}
 	})
 }
+
+// TestShape_TextReflection checks that on PowerPoint's rules a shape that
+// paints nothing but its text reflects the text about the shape's box: a
+// bitmap below the box, mirrored about its bottom edge.
+func TestShape_TextReflection(t *testing.T) {
+	sh := box(100, 100, 300, 100, para("Reflected", arial(40)))
+	// Mirrored about the bottom: the reader folds the alignment into the
+	// offset, the box's height.
+	sh.Reflection = &Reflection{ScaleX: 1, ScaleY: -1, OffsetY: 100, StartOpacity: 0.5, EndPos: 0.55, FadeDir: 90}
+	ps, warns := effectPage(t, EffectsPowerPoint, sh)
+	if len(ps) == 0 || ps[0].img == nil {
+		t.Fatalf("%d fragments, want the text's reflection first", len(ps))
+	}
+	if r := ps[0].bounds(); r.Y < 199 {
+		t.Errorf("reflection over %+v, want it below the box's bottom at 200", r)
+	}
+	if len(warns) != 0 {
+		t.Errorf("warnings %v, want none", warns)
+	}
+}
