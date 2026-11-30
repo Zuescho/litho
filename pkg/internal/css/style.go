@@ -488,7 +488,8 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 		set(bd, w, bd)
 		shaded = true
 	case LinesWave:
-		set(waveBand)
+		_, h := l.waveTile()
+		set(h)
 	case LinesDoubleWave:
 		set(doubleWaveBand, 0, doubleWaveBand)
 	case LinesWriterDouble, LinesWriterGroove, LinesWriterRidge, LinesWriterInset, LinesWriterOutset:
@@ -499,12 +500,14 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 	return bands, n, shaded
 }
 
-// Wave reports a kind drawn as zigzag lines, and the length of one
-// zigzag along the side, in points.
+// Wave reports lines drawn as zigzags, and the length of one zigzag
+// along the side, in points.
 //
-// Word draws a wave border as a zigzag 3 points high of a 6-point period
-// and a doubleWave border as two such zigzags 5.25 points high in all,
-// whatever their sz, the text spaced from the zigzags' outer edge.
+// Word draws a wave border as a zigzag 3 points high of a 6-point period,
+// but at sz 12, where it draws one 3.75 points high of a 7.5-point
+// period, and a doubleWave border as two zigzags of a 6-point period
+// 5.25 points high in all, whatever their sz, the text spaced from the
+// zigzags' outer edge.
 //
 // # Corpus evidence
 //
@@ -514,20 +517,37 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 //     room plus their space.
 //   - litho/docx para-borders-shading: wave and doubleWave borders of sz
 //     24 print zigzags 0.4 points thick, 3 and 5.25 points high.
-func (k LinesKind) Wave() (bool, float64) {
-	if k == LinesWave || k == LinesDoubleWave {
+func (l BorderLines) Wave() (bool, float64) {
+	if l.Kind == LinesWave {
+		period, _ := l.waveTile()
+		return true, period
+	}
+	if l.Kind == LinesDoubleWave {
 		return true, wavePeriod
 	}
 	return false, 0
 }
 
+// waveTile returns the period and the height, in points, of the zigzag
+// of a wave border of l's sz ([BorderLines.Wave]).
+func (l BorderLines) waveTile() (period, height float64) {
+	if l.Eighths == wideWaveEighths {
+		return wideWavePeriod, wideWaveBand
+	}
+	return wavePeriod, waveBand
+}
+
 // waveBand, doubleWaveBand and wavePeriod are the height of Word's wave
-// zigzag, of each zigzag of a doubleWave border, and their period
-// ([LinesKind.Wave]).
+// zigzag, of each zigzag of a doubleWave border, and their period;
+// wideWaveBand and wideWavePeriod those of a wave border of sz
+// wideWaveEighths ([BorderLines.Wave]).
 const (
-	waveBand       = 3.0
-	doubleWaveBand = 2.625
-	wavePeriod     = 6.0
+	waveBand        = 3.0
+	doubleWaveBand  = 2.625
+	wavePeriod      = 6.0
+	wideWaveEighths = 12
+	wideWaveBand    = 3.75
+	wideWavePeriod  = 7.5
 )
 
 // Width returns the width the border of l takes, its bands summed.

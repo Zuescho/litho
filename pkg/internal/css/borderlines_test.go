@@ -62,3 +62,25 @@ func TestBorderLines_WriterBands(t *testing.T) {
 		t.Error("threeDEngrave is a Writer kind")
 	}
 }
+
+// TestBorderLines_WaveTile sizes Word's wave zigzag by the border's sz: 3
+// points high of a 6-point period at sz 6 and 24, 3.75 of 7.5 at sz 12;
+// doubleWave 5.25 points high of a 6-point period at every sz.
+func TestBorderLines_WaveTile(t *testing.T) {
+	for _, tc := range []struct {
+		kind          LinesKind
+		eighths       uint8
+		width, period float64
+	}{
+		{LinesWave, 6, 3, 6},
+		{LinesWave, 12, 3.75, 7.5},
+		{LinesWave, 24, 3, 6},
+		{LinesDoubleWave, 12, 5.25, 6},
+	} {
+		l := BorderLines{Kind: tc.kind, Eighths: tc.eighths}
+		wave, period := l.Wave()
+		if w := l.Width(); !wave || w != tc.width || period != tc.period {
+			t.Errorf("kind %v sz %d: wave %v width %v period %v, want %v and %v", tc.kind, tc.eighths, wave, w, period, tc.width, tc.period)
+		}
+	}
+}

@@ -166,7 +166,7 @@ func TestWaveSide(t *testing.T) {
 			t.Errorf("right side zigzag at x %v, want within its band", x)
 		}
 	}
-	if wave, period := css.LinesDoubleWave.Wave(); !wave || period != 6 {
+	if wave, period := (css.BorderLines{Kind: css.LinesDoubleWave}).Wave(); !wave || period != 6 {
 		t.Errorf("doubleWave draws a wave %v of period %v", wave, period)
 	}
 }

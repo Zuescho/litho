@@ -224,7 +224,7 @@ func linesSide(g *ditem, s css.Side, bdr css.Border, c typeset.Color, r typeset.
 	}
 	from, to, cols, n := lineBands(bdr.Lines, c)
 	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
-	if wave, period := bdr.Lines.Kind.Wave(); wave {
+	if wave, period := bdr.Lines.Wave(); wave {
 		for i := range n {
 			a, z := float64(from[i]*w), float64(to[i]*w)
 			if s == css.Bottom || s == css.Right {
