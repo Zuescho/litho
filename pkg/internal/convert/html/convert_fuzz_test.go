@@ -20,6 +20,8 @@ func FuzzConvert(f *testing.F) {
 <ol reversed start=3><li>x<li value=9>y</ol><table><tr><td colspan=2>c</table><input value=v></body>`
 	f.Add([]byte(valid))
 	f.Add([]byte(valid[:len(valid)/2]))
+	f.Add([]byte(`<style>p{color:red}</style><svg width="200" height="200"><style>rect{fill:blue}</style><foreignObject width="200" height="200">` +
+		`<svg style="width:40px;height:40px"><foreignObject width="10" height="10"><p>x</p></foreignObject></svg></foreignObject><rect width="5" height="5"/></svg>`))
 	f.Add([]byte("\xff\xfe<\x00p\x00>\x00"))
 	f.Add([]byte(`<html dir=rtl><style>@page{margin:1cm}@page :first{size:200pt 100pt}@page :left{margin-left:3cm}` +
 		`@page :right{size:landscape}h1{break-before:right}p{break-after:left}</style><h1>a</h1><p>b<p>c<h1>d</h1>`))

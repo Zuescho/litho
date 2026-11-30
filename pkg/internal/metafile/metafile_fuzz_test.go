@@ -65,7 +65,13 @@ func FuzzParseEMF(f *testing.F) {
 	bits := make([]byte, 16)
 	e.add(emrStretchDIBits, int32(0), int32(0), int32(0), int32(0), int32(10), int32(20), int32(0), int32(0), int32(2), int32(2),
 		uint32(80), uint32(len(bmi)), uint32(80+len(bmi)), uint32(len(bits)), uint32(0), uint32(ropSrcCopy), int32(40), int32(30), bmi, bits)
-	seeds(f, isEMF, e.bytes())
+	// Objects freed and made again, set pixels and excluding clips.
+	o := newEMF(200, 100)
+	o.add(emrCreateBrushIndirect, uint32(1), uint32(0), uint32(0x0000FF), uint32(0)).add(emrDeleteObject, uint32(1))
+	o.add(emrCreateBrushIndirect, uint32(1), uint32(0), uint32(0x00FF00), uint32(0)).add(emrSelectObject, uint32(1))
+	o.add(emrSetPixelV, int32(5), int32(5), uint32(0xFF0000)).add(emrExcludeClipRect, int32(1), int32(1), int32(9), int32(9))
+	o.add(emrRectangle, int32(0), int32(0), int32(50), int32(50))
+	seeds(f, isEMF, e.bytes(), o.bytes())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		fuzzParse(t, data)
 	})
@@ -79,7 +85,13 @@ func FuzzParseWMF(f *testing.F) {
 	w.add(metaSelectObject, uint16(1))
 	w.add(metaExtTextOut, int16(400), int16(100), int16(2), uint16(0), []byte("AB"), int16(100), int16(100))
 	w.add(metaPolyPolygon, uint16(2), uint16(3), uint16(3), int16(0), int16(0), int16(10), int16(0), int16(10), int16(10), int16(20), int16(20), int16(30), int16(20), int16(30), int16(30))
-	seeds(f, isWMF, w.bytes())
+	// Objects freed and made again, set pixels and excluding clips.
+	o := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	o.add(metaCreateBrushIndirect, uint16(bsSolid), uint32(0x0000FF), uint16(0)).add(metaCreatePalette, uint16(0x300), uint16(0))
+	o.add(metaDeleteObject, uint16(0)).add(metaCreateBrushIndirect, uint16(bsSolid), uint32(0x00FF00), uint16(0)).add(metaSelectObject, uint16(0))
+	o.add(metaSetPixel, uint32(0xFF0000), int16(5), int16(5)).add(metaExcludeClipRect, int16(9), int16(9), int16(1), int16(1))
+	o.add(metaRectangle, int16(600), int16(800), int16(100), int16(200))
+	seeds(f, isWMF, w.bytes(), o.bytes())
 	f.Fuzz(func(t *testing.T, data []byte) {
 		fuzzParse(t, data)
 	})

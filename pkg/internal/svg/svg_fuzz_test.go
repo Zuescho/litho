@@ -14,6 +14,9 @@ import (
 func FuzzParse(f *testing.F) {
 	f.Add([]byte(`<svg width="100" height="100" viewBox="0 0 10 10"><style>.a{fill:red}</style><defs><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1"/></linearGradient><clipPath id="c"><circle r="5"/></clipPath></defs><g opacity=".5" transform="rotate(10)"><rect class="a" width="5" height="5" rx="1" clip-path="url(#c)"/><use href="#g"/><path d="M0 0A5 5 0 1 1 9 9z" fill="url(#g)" stroke="blue" stroke-dasharray="1 2"/><text x="1 2" y="3">Hi<tspan dx="1">there</tspan></text></g></svg>`))
 	f.Add([]byte(`<svg width="10" height="1`))
+	f.Add([]byte(`<svg width="100" height="100"><defs><marker id="m" markerWidth="4" markerHeight="4" orient="1e307rad"><foreignObject width="4" height="4"/></marker>` +
+		`<path id="p" d="M0 0H90" pathLength="5e-324"/><pattern id="t" width="1e-7" height="1e-7" patternUnits="userSpaceOnUse"><rect width="1" height="1"/></pattern></defs>` +
+		`<path d="M0 0L5 5L9 0" stroke="black" marker-mid="url(#m)" fill="url(#t)"/><clipPath id="c"><text><textPath href="#p">X</textPath></text></clipPath><rect width="9" height="9" clip-path="url(#c)"/></svg>`))
 	f.Add([]byte(`<svg><use id="a" href="#b"/><use id="b" href="#a"/><symbol id="s" viewBox="0 0 0 0"/><use href="#s"/></svg>`))
 	f.Add([]byte(`<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:linearGradient id="g"><s:stop/><s:stop offset="1" stop-color="red"/></s:linearGradient><s:clipPath id="h"><s:rect width="5" height="9"/></s:clipPath><s:clipPath id="c"><s:text x="1" y="8" font-family="Ahem" font-size="8">X</s:text><s:rect width="9" height="3" clip-rule="evenodd" clip-path="url(#h)"/></s:clipPath><s:rect width="9" height="9" opacity=".5" stroke="url(#g)" clip-path="url(#c)"/><s:text y="9" stroke="blue">Y</s:text></s:svg>`))
 	fonts := ahem(f)
