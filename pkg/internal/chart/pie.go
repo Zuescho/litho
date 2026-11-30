@@ -142,7 +142,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 	if g.Kind == Doughnut {
 		hole = float64(r * math.Max(minHoleSize, math.Min(holeSize(g), maxHoleSize)) / 100)
 	}
-	first := g.FirstSliceAngle
+	first := turnAngle(g.FirstSliceAngle)
 	dir := -1.0
 	if g.CounterClockwise {
 		dir = 1
@@ -644,4 +644,20 @@ func holeSize(g *Group) float64 {
 		return g.HoleSize
 	}
 	return 50
+}
+
+// turnAngle returns the angle a degrees as a pie turns by it: a itself
+// within a turn either way, reduced by whole turns past one, and 0 for a
+// non-finite one. ECMA-376 Part 1, 21.2.2.68 firstSliceAng holds 0 to 360
+// degrees and ODF 1.3, 19.12 chart:angle-offset any angle. Reducing keeps
+// the sector angles far below 2^53 radians, past which the rim's loop over
+// turns cannot step.
+func turnAngle(a float64) float64 {
+	switch {
+	case math.IsNaN(a) || math.IsInf(a, 0):
+		return 0
+	case math.Abs(a) > 360:
+		return math.Mod(a, 360)
+	}
+	return a
 }

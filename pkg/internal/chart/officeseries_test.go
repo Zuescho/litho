@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -568,5 +569,32 @@ func TestRender_PowerPointBestFitOutside(t *testing.T) {
 	}
 	if math.Abs(at["Small"].Y-at["Tiny"].Y) < 10 {
 		t.Errorf("small labels at %.1f and %.1f, want them a line apart", at["Small"].Y, at["Tiny"].Y)
+	}
+}
+
+// TestRender_PieOfAHugeFirstSliceAngleEnds draws a 3-D pie whose first
+// slice angle is far past a turn, or not finite, as the pie of that angle
+// reduced, where the rim's loop over turns never ended.
+func TestRender_PieOfAHugeFirstSliceAngleEnds(t *testing.T) {
+	pie := func(first float64) []typeset.Fragment {
+		c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, Depth: 100, RightAngle: true}, Groups: []*Group{{Kind: Pie, ThreeD: true, FirstSliceAngle: first, XAxis: -1, YAxis: -1, Series: []*Series{
+			{Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: red}},
+		}}}}
+		done := make(chan []typeset.Fragment, 1)
+		fonts := ahem(t)
+		go func() { done <- Render(context.Background(), fonts, c, typeset.Rect{Width: 300, Height: 200}) }()
+		select {
+		case frags := <-done:
+			return frags
+		case <-time.After(20 * time.Second):
+			t.Fatalf("first slice angle %g: the pie did not end in 20 s", first)
+			return nil
+		}
+	}
+	want := len(paths(pie(40), shade(red, pieRim)))
+	for _, first := range []float64{1e20, -1e300, 360*1e15 + 40, math.Inf(1), math.NaN()} {
+		if got := len(paths(pie(first), shade(red, pieRim))); got == 0 || got > want+2 {
+			t.Errorf("first slice angle %g: %d rims, want about %d", first, got, want)
+		}
 	}
 }
