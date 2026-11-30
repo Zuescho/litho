@@ -64,9 +64,12 @@ type Line struct {
 	// and at the end of the last one (20.1.8.38 headEnd, 20.1.8.57
 	// tailEnd).
 	Head, Tail Arrowhead
-	// Compound draws a solid line as parallel bands (20.1.2.2.24 ln
-	// cmpd); a dashed line is drawn single.
-	Compound Compound
+	// Compound draws a line as parallel bands (20.1.2.2.24 ln cmpd): a
+	// solid line's bands filled, a dashed one's each dashed when
+	// DashBands is set, as PowerPoint prints them, else the dashed line
+	// single, as Word prints it.
+	Compound  Compound
+	DashBands bool
 }
 
 // presetDashes are the dash and gap lengths of the preset dashes of
@@ -128,8 +131,8 @@ func arrowFactor(s ArrowSize, open bool) float64 {
 // long by the same factors; the triangle, stealth and open arrow have
 // their tip at the line's end, the diamond and the oval their centre, and
 // the line stops just short of the arrowhead's base, notch or centre. A closed subpath has no
-// arrowheads. A zero width strokes nothing. A solid compound line is its
-// bands filled ([CompoundBands]), with flat ends.
+// arrowheads. A zero width strokes nothing. A compound line is its bands
+// ([CompoundBands]), with flat ends.
 //
 // Stroke takes no context: it copies ops and reads them in passes linear in
 // their length, and makes at most two arrowheads.
@@ -155,7 +158,7 @@ func Stroke(ops []typeset.PathOp, l Line) []typeset.Fragment {
 			shortenEnd(line, back)
 		}
 	}
-	if l.Compound != CompoundSingle && len(l.Dash) == 0 {
+	if l.Compound != CompoundSingle && (len(l.Dash) == 0 || l.DashBands) {
 		if bands := CompoundBands(line, l); bands != nil {
 			return append(bands, heads...)
 		}

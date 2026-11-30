@@ -87,13 +87,19 @@ const compoundSteps = 24
 // of a stroke ([typeset.MiterJoin] at PDF's default 10, halved).
 const compoundMiter = 5
 
-// CompoundBands returns the fills that draw the line l along ops as the
-// bands of its compound line ([Compound.Bands]): each band the strip
+// CompoundBands returns what draws the line l along ops as the bands of
+// its compound line ([Compound.Bands]): a solid line's band the strip
 // between two offsets of the path, flattened, with mitred corners and
 // flat ends, filled in l's colour by the even-odd rule, so a closed
-// subpath's band is a ring. It returns nil for a single line, a line of
-// no width, or an outline past [maxCompoundPoints], which the caller
-// strokes single.
+// subpath's band is a ring; a dashed line's band its middle offset
+// stroked at the band's width with l's dash, flat caps and mitred joins.
+// It returns nil for a single line, a line of no width, or an outline
+// past [maxCompoundPoints], which the caller strokes single.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: a dashed dbl rectangle prints in PowerPoint as two
+//     dashed bands, a third of the width each, their dashes side by side.
 func CompoundBands(ops []typeset.PathOp, l Line) []typeset.Fragment {
 	bands := l.Compound.Bands()
 	if bands == nil || !numeric.PositiveFinite(l.Width) {
@@ -105,7 +111,19 @@ func CompoundBands(ops []typeset.PathOp, l Line) []typeset.Fragment {
 	}
 	out := make([]typeset.Fragment, 0, len(bands))
 	for _, b := range bands {
-		lo, hi := b[0]*l.Width, b[1]*l.Width
+		lo, hi := float64(b[0]*l.Width), float64(b[1]*l.Width)
+		if len(l.Dash) > 0 {
+			var mid []typeset.PathOp
+			for _, s := range subs {
+				mid = appendOffset(mid, s, float64((lo+hi)/2), l.Width)
+			}
+			if len(mid) > 0 {
+				out = append(out, &typeset.Path{Ops: mid, Stroke: &typeset.Stroke{
+					Color: l.Color, Width: hi - lo, Cap: typeset.ButtCap, Join: typeset.MiterJoin, Dash: l.Dash,
+				}})
+			}
+			continue
+		}
 		var strip []typeset.PathOp
 		for _, s := range subs {
 			strip = appendStrip(strip, s, lo, hi, l.Width)
@@ -115,6 +133,29 @@ func CompoundBands(ops []typeset.PathOp, l Line) []typeset.Fragment {
 		}
 	}
 	return out
+}
+
+// appendOffset appends to ops the polyline s moved d to the left of its
+// direction, closed when s is.
+func appendOffset(ops []typeset.PathOp, s polyline, d, width float64) []typeset.PathOp {
+	if len(s.pts) < 2 {
+		return ops
+	}
+	pts, ok := offsetPolyline(s, d, width)
+	if !ok {
+		return ops
+	}
+	for i, p := range pts {
+		k := typeset.LineTo
+		if i == 0 {
+			k = typeset.MoveTo
+		}
+		ops = append(ops, typeset.PathOp{Kind: k, P: [3]typeset.Point{p}})
+	}
+	if s.closed {
+		ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+	}
+	return ops
 }
 
 // polyline is a flattened subpath: its points, and whether it closes.

@@ -82,7 +82,7 @@ func TestStroke_CompoundBands(t *testing.T) {
 // TestStroke_CompoundPastCapIsSingle checks that a compound line whose
 // outline flattens past maxCompoundPoints is stroked single, and that a
 // dashed compound line is stroked single and dashed, as Word prints a
-// dotted double line.
+// dotted double line, or as its bands dashed, as PowerPoint prints it.
 func TestStroke_CompoundPastCapIsSingle(t *testing.T) {
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{}}}}
 	for i := range maxCompoundPoints/compoundSteps + 1 {
@@ -100,6 +100,15 @@ func TestStroke_CompoundPastCapIsSingle(t *testing.T) {
 	frags = Stroke(short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}})
 	if len(frags) != 1 || frags[0].(*typeset.Path).Stroke == nil || len(frags[0].(*typeset.Path).Stroke.Dash) != 2 {
 		t.Errorf("dashed compound line %+v, want one dashed stroke", frags)
+	}
+	frags = Stroke(short, Line{Width: 3, Color: typeset.Color{A: 1}, Compound: CompoundDouble, Dash: []float64{3, 9}, DashBands: true})
+	if len(frags) != 2 {
+		t.Fatalf("%d fragments, want the two bands dashed", len(frags))
+	}
+	for _, f := range frags {
+		if st := f.(*typeset.Path).Stroke; st == nil || st.Width != 1 || len(st.Dash) != 2 {
+			t.Errorf("band %+v, want a dashed stroke a third of the width", f)
+		}
 	}
 }
 
