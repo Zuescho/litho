@@ -1,11 +1,14 @@
 package layout
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // The tests of this file cover rows split across pages (CSS Fragmentation
@@ -454,5 +457,31 @@ func TestTableSplit_WordLeastHeight(t *testing.T) {
 		if got := pxOf(tm.rows[0].box.y); (got == 50) != tc.moves || tm.cells[0].cell.split == tc.moves {
 			t.Errorf("least %v, word %v: row at %v, split %v, want moved %v", tc.least, tc.word, got, tm.cells[0].cell.split, tc.moves)
 		}
+	}
+}
+
+// TestTableSplit_WordBreakBordersHostile lays out a table of 3,000 rows
+// of Word's rules breaking on every page under repeated borders of no
+// width and of 4 pixels: one page holds two rows, then one; borders far
+// taller than the page end the layout at the page cap rather than run
+// on.
+func TestTableSplit_WordBreakBordersHostile(t *testing.T) {
+	table3000 := func(w float64) *Node {
+		line := css.Border{Width: px(w), Style: css.Solid, Color: blue}
+		cell := mods(width(2), height(4), side(css.Top, 2, css.Solid, red), side(css.Bottom, 2, css.Solid, red),
+			func(s *css.Style) { s.BreakBorders = [2]css.Border{line, line} })
+		rows := make([]*Node, 3000)
+		for i := range rows {
+			rows[i] = tr(nil, td(cell, ""))
+		}
+		return doc(table(mods(collapse, func(s *css.Style) { s.WordRules = 15 }), rows...))
+	}
+	for _, tc := range []struct{ w, pages float64 }{{0, 1501}, {4, 3000}} {
+		if res := run(t, table3000(tc.w), page(2, 12)); float64(len(res.Pages)) != tc.pages {
+			t.Errorf("width %v: %d pages, want %v", tc.w, len(res.Pages), tc.pages)
+		}
+	}
+	if _, err := Layout(context.Background(), table3000(1e6), ahem(t), Options{Page: page(2, 12)}); !errors.Is(err, limits.ErrTooManyPages) {
+		t.Errorf("enormous borders: error %v, want limits.ErrTooManyPages", err)
 	}
 }
