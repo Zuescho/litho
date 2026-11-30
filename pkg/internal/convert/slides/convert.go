@@ -52,11 +52,14 @@ const maxGroupDepth = limits.MaxSourceGroupDepth
 
 // builder holds what one conversion shares.
 type builder struct {
-	ctx   context.Context
-	mem   *limits.Budget
-	doc   *Document
-	fonts *text.Fonts
-	opts  office.Options
+	// fieldCount counts the form fields of the pages, against
+	// typeset.MaxFields.
+	fieldCount int
+	ctx        context.Context
+	mem        *limits.Budget
+	doc        *Document
+	fonts      *text.Fonts
+	opts       office.Options
 	// symbols maps what the symbol runs draw back to their codes.
 	symbols  *office.SymbolCodes
 	lang     string
@@ -564,7 +567,43 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		}
 	}
 	pg.Comments = b.commentMarks(s, m, sect)
+	pg.Fields = b.fields(s, m, sect)
 	return pg, sect
+}
+
+// fields returns the form fields of the slide s on its page, placed by
+// m, each widget's Form element under sect. At most
+// [typeset.MaxFieldsPerPage] a page and [typeset.MaxFields] a document,
+// with a warning past them; a field of no size is left out.
+func (b *builder) fields(s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
+	var out []typeset.Field
+	for _, sf := range s.Fields {
+		if len(out) >= typeset.MaxFieldsPerPage || b.fieldCount >= typeset.MaxFields {
+			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a slide holds more than %d form fields or the presentation more than %d; the rest are left out", typeset.MaxFieldsPerPage, typeset.MaxFields))
+			break
+		}
+		r := transformRect(m, sf.Box)
+		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
+			continue
+		}
+		on, off := sf.Face(b.ctx, sf.Box)
+		wrap := func(frags []typeset.Fragment) []typeset.Fragment {
+			if len(frags) == 0 || m == typeset.Identity {
+				return frags
+			}
+			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
+		}
+		form := &typeset.StructElem{Role: "Form"}
+		sect.Kids = append(sect.Kids, form)
+		f := sf.Field
+		f.Rect, f.Parent, f.Appearance = r, form, wrap(on)
+		if f.Kind == typeset.FieldCheckBox || f.Kind == typeset.FieldRadio {
+			f.OffAppearance = wrap(off)
+		}
+		out = append(out, f)
+		b.fieldCount++
+	}
+	return out
 }
 
 // commentMarks returns the comment marks of the slide s on its page,

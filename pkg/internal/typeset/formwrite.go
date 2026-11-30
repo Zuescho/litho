@@ -105,7 +105,7 @@ func (fs *formState) fieldName(f *Field) (string, *radioGroup) {
 	}
 	name := base
 	if u, ok := fs.names[base]; ok {
-		// The fields of a document are at most maxFields, so the loop
+		// The fields of a document are at most MaxFields, so the loop
 		// ends within that many tries past the suffixes already taken.
 		if u.next < 2 {
 			u.next = 2
@@ -135,8 +135,8 @@ func (w *docWriter) fields(ctx context.Context, page int, height float64, fields
 		return nil, nil
 	}
 	fs := &w.form
-	if fs.count+len(fields) > maxFields {
-		return nil, fmt.Errorf("%w: more than %d form fields", ErrLimitExceeded, maxFields)
+	if fs.count+len(fields) > MaxFields {
+		return nil, fmt.Errorf("%w: more than %d form fields", ErrLimitExceeded, MaxFields)
 	}
 	refs := make(ast.PdfArray, 0, len(fields))
 	for i := range fields {

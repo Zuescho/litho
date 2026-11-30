@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"context"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -56,5 +57,24 @@ func TestCommentMarks_CappedPerPage(t *testing.T) {
 	}
 	if !warned {
 		t.Error("no warning past the cap")
+	}
+}
+
+// TestFields_OnTheSlidesPage places a slide's form fields on its page:
+// each widget at its control's box, scaled and centred with the slide on
+// a paper it is fitted to, its appearance drawn by the control's face,
+// its Form element under the slide's Sect.
+func TestFields_OnTheSlidesPage(t *testing.T) {
+	face := func(_ context.Context, box typeset.Rect) ([]typeset.Fragment, []typeset.Fragment) {
+		return []typeset.Fragment{&typeset.Path{Ops: rectOps(box), Fill: &typeset.Fill{Color: typeset.Black}}}, nil
+	}
+	s := &Slide{Fields: []FormField{{Box: typeset.Rect{X: 100, Y: 50, Width: 200, Height: 20}, Field: typeset.Field{Kind: typeset.FieldText, Name: "T"}, Face: face}}}
+	out := convert(t, deck(s), office.Options{PageWidth: 360, PageHeight: 270})
+	fs := out.Pages[0].Fields
+	if len(fs) != 1 || fs[0].Rect != (typeset.Rect{X: 50, Y: 25, Width: 100, Height: 10}) || len(fs[0].Appearance) != 1 {
+		t.Fatalf("fields %+v", fs)
+	}
+	if p := fs[0].Parent; p == nil || p.Role != "Form" || out.Structure.Kids[0].Kids[len(out.Structure.Kids[0].Kids)-1] != p {
+		t.Errorf("field's element %+v is no Form of the slide's Sect", p)
 	}
 }

@@ -82,6 +82,20 @@ type shapeArt struct {
 	// text is the text the shape shows ([sheet.Drawing.Text]), "" for
 	// none.
 	text string
+	// field, when not nil, makes the art of a form control a form field
+	// ([sheet.Drawing.Field]); its functions draw in the box of logic.
+	field *ctrlField
+}
+
+// ctrlField is the form field of a control's art: the field, and what
+// stays on the page and what the widget draws, in the control's unturned
+// box (0, 0, w, h) of its logicBox.
+type ctrlField struct {
+	f typeset.Field
+	// page draws what stays on the page, nil for nothing.
+	page func(ctx context.Context, box typeset.Rect) []typeset.Fragment
+	// widget returns the widget's rectangle, its on and its off drawing.
+	widget func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment)
 }
 
 // logicBox is a shape's unturned box: its corner (x, y) on the sheet, its
@@ -191,6 +205,18 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 		m := typeset.Matrix{A: sx, D: sy, E: rect.X - float64(b.X*sx), F: rect.Y - float64(b.Y*sy)}
 		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: draw(ctx)}}
 	}
+	// local maps the control's unturned box into the box rect the drawing
+	// is drawn in ([fieldOf]).
+	local := func(rect typeset.Rect) typeset.Matrix {
+		lb := art.logic
+		sx, sy := rect.Width/b.Width, rect.Height/b.Height
+		m := lb.lin
+		m.E, m.F = lb.x, lb.y
+		return mul(typeset.Matrix{A: sx, D: sy, E: rect.X - float64(b.X*sx), F: rect.Y - float64(b.Y*sy)}, m)
+	}
+	if draw == nil {
+		pic = nil
+	}
 	d := sheet.Drawing{Name: el.A(odf.NSDraw, "name"), Alt: odf.Describe(el), Decorative: r.decorative(el), Shape: !art.picture, Text: art.text, Picture: pic, Width: b.Width, Height: b.Height, Unbounded: true}
 	end, resize := cellRef(el.A(odf.NSTable, "end-cell-address"))
 	switch {
@@ -207,16 +233,53 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 		d.To = &sheet.Anchor{Row: end.row, Column: end.col, DX: max(ex, 0), DY: max(ey, 0)}
 		d.Width, d.Height = lb.w, lb.h
 		d.Painted = &typeset.Rect{X: b.X - lb.x, Y: b.Y - lb.y, Width: b.Width, Height: b.Height}
-		pic.Width, pic.Height = lb.w, lb.h
-		pic.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
-			m := mul(translation(rect.X, rect.Y), mul(lb.lin, typeset.Matrix{A: rect.Width / lb.w, D: rect.Height / lb.h}))
-			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: lb.local(ctx, typeset.Rect{Width: lb.w, Height: lb.h})}}
+		resized := func(rect typeset.Rect) typeset.Matrix {
+			return mul(translation(rect.X, rect.Y), mul(lb.lin, typeset.Matrix{A: rect.Width / lb.w, D: rect.Height / lb.h}))
+		}
+		local = resized
+		if pic != nil {
+			pic.Width, pic.Height = lb.w, lb.h
+			pic.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+				return []typeset.Fragment{&typeset.Group{Transform: resized(rect), Opacity: 1, Content: lb.local(ctx, typeset.Rect{Width: lb.w, Height: lb.h})}}
+			}
 		}
 	default:
 		d.From = sheet.Anchor{Row: at.Row, Column: at.Column, DX: b.X - ts.colLeft(at.Column), DY: b.Y - ts.rowY}
 	}
+	if art.field != nil && art.logic != nil {
+		d.Field = drawingField(art.field, art.logic, local)
+	}
 	r.drawings++
 	ts.sh.Drawings = append(ts.sh.Drawings, d)
+}
+
+// drawingField returns the sheet field of the control field cf of
+// unturned box lb, local mapping that box into the box its drawing is
+// drawn in: a control turned or sheared by its transform is no field.
+func drawingField(cf *ctrlField, lb *logicBox, local func(typeset.Rect) typeset.Matrix) *sheet.DrawingField {
+	in := typeset.Rect{Width: lb.w, Height: lb.h}
+	df := &sheet.DrawingField{Field: cf.f}
+	if cf.page != nil {
+		df.Page = func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
+			return []typeset.Fragment{&typeset.Group{Transform: local(box), Opacity: 1, Content: cf.page(ctx, in)}}
+		}
+	}
+	df.Widget = func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment, bool) {
+		m := local(box)
+		if m.B != 0 || m.C != 0 || !(m.A > 0) || !(m.D > 0) {
+			return typeset.Rect{}, nil, nil, false
+		}
+		r, on, off := cf.widget(ctx, in)
+		wrap := func(frags []typeset.Fragment) []typeset.Fragment {
+			if len(frags) == 0 {
+				return nil
+			}
+			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
+		}
+		x, y := apply(m, r.X, r.Y)
+		return typeset.Rect{X: x, Y: y, Width: r.Width * m.A, Height: r.Height * m.D}, wrap(on), wrap(off), true
+	}
+	return df
 }
 
 // turnEpsilon is the slack under which a transform's shear or a text's

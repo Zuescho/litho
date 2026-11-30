@@ -134,3 +134,67 @@ func TestRead_FormControls(t *testing.T) {
 		t.Errorf("label %+v", lb)
 	}
 }
+
+// TestRead_FormControlsAsFields reads, when the conversion writes form
+// fields, a check box as a field whose widget is its square and draws its
+// mark, the page keeping its frame, square and label, and a text field as
+// a field whose widget is its frame and draws its frame and value, the
+// page under it drawing nothing. A push button stays a drawing.
+func TestRead_FormControlsAsFields(t *testing.T) {
+	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts")})
+	if err != nil || fonts.Len() == 0 {
+		t.Skip("fixture fonts not fetched (make corpus-fetch CORPUS=fonts)")
+	}
+	const formNS = `xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"`
+	f := flat{
+		body: `<table:table table:name="S"><office:forms ` + formNS + `><form:form form:name="Form">` +
+			`<form:button form:name="B" form:id="c1" form:label="Push Button"/>` +
+			`<form:checkbox form:name="C" form:id="c2" form:label="Check Box" form:current-state="checked"/>` +
+			`<form:text form:name="T" form:id="c3" form:current-value="Ada"/>` +
+			`</form:form></office:forms>` +
+			`<table:shapes>` +
+			`<draw:control svg:x="1in" svg:y="1in" svg:width="60pt" svg:height="20pt" draw:control="c1"/>` +
+			`<draw:control svg:x="1in" svg:y="2in" svg:width="120pt" svg:height="40pt" draw:control="c2"/>` +
+			`<draw:control svg:x="1in" svg:y="3in" svg:width="120pt" svg:height="20pt" draw:control="c3"/>` +
+			`</table:shapes><table:table-row><table:table-cell/></table:table-row></table:table>`,
+	}
+	doc, _, err := Read(context.Background(), f.bytes(), fonts, office.Options{FormFields: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := doc.Sheets[0].Drawings
+	if len(ds) != 3 || ds[0].Field != nil || ds[1].Field == nil || ds[2].Field == nil || ds[2].Picture != nil {
+		t.Fatalf("drawings %+v", ds)
+	}
+	box := typeset.Rect{Width: 120, Height: 40}
+	wr, on, off, ok := ds[1].Field.Widget(context.Background(), box)
+	if !ok || !near(wr.X, checkLine) || !near(wr.Width, checkSide) || !near(wr.Y, 20-checkSide/2) || len(on) == 0 || len(off) != 0 {
+		t.Errorf("check box widget %+v, on %d, off %d", wr, len(on), len(off))
+	}
+	if f := ds[1].Field.Field; f.Kind != typeset.FieldCheckBox || !f.Checked || f.Name != "C" {
+		t.Errorf("check box field %+v", f)
+	}
+	if page := ds[1].Field.Page(context.Background(), box); strings.Contains(textsOf(page), "✘") || !strings.Contains(textsOf(page), "Check Box") {
+		t.Errorf("check box page %q, want the label without the mark", textsOf(page))
+	}
+	wr, on, _, ok = ds[2].Field.Widget(context.Background(), typeset.Rect{Width: 120, Height: 20})
+	if !ok || wr != (typeset.Rect{Width: 120, Height: 20}) || textsOf(on) != "Ada" || ds[2].Field.Page != nil {
+		t.Errorf("text field widget %+v draws %q", wr, textsOf(on))
+	}
+}
+
+// textsOf returns the text the fragments draw, in order.
+func textsOf(frags []typeset.Fragment) string {
+	var b strings.Builder
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Group:
+			b.WriteString(textsOf(v.Content))
+		case *typeset.Text:
+			for _, g := range v.Glyphs {
+				b.WriteString(g.Text)
+			}
+		}
+	}
+	return b.String()
+}

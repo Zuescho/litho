@@ -3,6 +3,7 @@ package sheet
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"strings"
 	"unicode/utf8"
@@ -12,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // chartPicture returns the picture that draws the chart of d into its
@@ -45,6 +47,17 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		// width; a picture of either shows nothing.
 		if rc.Width < 0 || rc.Height < 0 || rc.Width+rc.Height <= 0 || (!d.Shape && (rc.Width <= 0 || rc.Height <= 0)) {
 			continue
+		}
+		if d.Field != nil && b.opts.FormFields {
+			frags, form, ok, shown := b.fieldOf(d, rc, regs)
+			if ok {
+				out = append(out, frags...)
+				figs = append(figs, form)
+				continue
+			}
+			if shown {
+				b.warn(warn.FormFieldOmitted, warn.Omitted, fmt.Sprintf("a form control of sheet %s that a page cuts or that is turned prints without its field", quote(g.sh.Name)))
+			}
 		}
 		pic := d.Picture
 		if pic == nil && d.Chart != nil {

@@ -3,6 +3,7 @@ package ods
 import (
 	"context"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -60,7 +61,11 @@ var (
 // is its anchor cell, nil for a control of the sheet. A control of another
 // kind, or naming no element of the sheet's office:forms, prints nothing,
 // with a warning; one that does not print (form:printable false) prints
-// nothing.
+// nothing. When the conversion writes form fields (office.Options
+// FormFields), a check box's mark moves into its field's widget, and a
+// control of another kind a field takes ([formfield.ODFField]) becomes a
+// field whose widget draws what LibreOffice prints of it
+// ([formfield.ODFFace]), the page under it unchanged.
 func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	if at != nil && (ts.rowHidden || ts.colHidden(at.Column)) {
 		return
@@ -69,6 +74,12 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 		ts.formIDs = odf.FormIndex(ts.forms)
 	}
 	fe := ts.formIDs[el.A(odf.NSDraw, "control")]
+	if fe != nil && fe.Name.Local != "button" && fe.Name.Local != "checkbox" && r.formFields {
+		if fe.A(odf.NSForm, "printable") != "false" {
+			r.fieldControl(ts, el, fe, at)
+		}
+		return
+	}
 	if fe == nil || (fe.Name.Local != "button" && fe.Name.Local != "checkbox") {
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls other than push buttons and check boxes are not drawn")
 		return
@@ -92,17 +103,28 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	label := fe.A(odf.NSForm, "label")
 	checked := !button && odf.CheckedBox(fe)
 	fonts, frameLocal := r.fonts, art.logic.local
-	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
+	// square returns the box of a check box's square in the frame box.
+	square := func(box typeset.Rect) typeset.Rect {
+		return typeset.Rect{X: box.X + checkLine, Y: box.Y + float64((box.Height-checkSide)/2), Width: checkSide, Height: checkSide}
+	}
+	// cross returns the mark of a checked box in its square sq.
+	cross := func(ctx context.Context, sq typeset.Rect) []typeset.Fragment {
+		mark, ok := oneLine(ctx, fonts, "\u2718", "OpenSymbol", checkSide)
+		if !ok {
+			return nil
+		}
+		return placeLine(mark, sq.X+checkMarkX, sq.Y+checkSide-checkMarkY)
+	}
+	face := func(ctx context.Context, box typeset.Rect, withMark bool) []typeset.Fragment {
 		out := frameLocal(ctx, box)
 		textLeft := box.X
 		if !button {
-			y := box.Y + float64((box.Height-checkSide)/2)
-			x := box.X + checkLine
-			out = append(out, &typeset.Path{Ops: rectPath(x, y, checkSide, checkSide), Stroke: &typeset.Stroke{Color: typeset.Black, Width: checkLine}})
-			if mark, ok := oneLine(ctx, fonts, "\u2718", "OpenSymbol", checkSide); checked && ok {
-				out = append(out, placeLine(mark, x+checkMarkX, y+checkSide-checkMarkY)...)
+			sq := square(box)
+			out = append(out, &typeset.Path{Ops: rectPath(sq.X, sq.Y, checkSide, checkSide), Stroke: &typeset.Stroke{Color: typeset.Black, Width: checkLine}})
+			if checked && withMark {
+				out = append(out, cross(ctx, sq)...)
 			}
-			textLeft = x + checkSide + checkGap
+			textLeft = sq.X + checkSide + checkGap
 		}
 		l, ok := oneLine(ctx, fonts, label, controlFamily, controlSize)
 		if !ok {
@@ -118,6 +140,7 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 		clip := &typeset.Path{Ops: rectPath(textLeft, box.Y, box.X+box.Width-textLeft, box.Height)}
 		return append(out, &typeset.Group{Opacity: 1, Clip: clip, Content: placeLine(l, x, base)})
 	}
+	local := func(ctx context.Context, box typeset.Rect) []typeset.Fragment { return face(ctx, box, true) }
 	nb := *art.logic
 	nb.local = local
 	m := nb.lin
@@ -126,6 +149,59 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	art.text = label
 	art.draw = func(ctx context.Context) []typeset.Fragment {
 		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: local(ctx, typeset.Rect{Width: nb.w, Height: nb.h})}}
+	}
+	if !button && r.formFields {
+		if f, ok := formfield.ODFField(fe, r.fields); ok {
+			r.fields++
+			art.field = &ctrlField{
+				f:    f,
+				page: func(ctx context.Context, box typeset.Rect) []typeset.Fragment { return face(ctx, box, false) },
+				widget: func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
+					sq := square(box)
+					return sq, cross(ctx, sq), nil
+				},
+			}
+		}
+	}
+	r.place(ts, el, at, art)
+}
+
+// fieldControl adds the draw:control el, which draws the form element fe
+// of a kind Calc's drawing of [reader.control] does not cover, as a form
+// field alone: its widget draws what LibreOffice prints of the control
+// ([formfield.ODFFace]) and the page under it nothing, as it prints
+// nothing of such a control without fields. A kind no field takes prints
+// nothing, with a warning.
+func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anchor) {
+	f, ok := formfield.ODFField(fe, r.fields)
+	if !ok {
+		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls other than push buttons and check boxes are not drawn")
+		return
+	}
+	dx, dy := 0.0, 0.0
+	if at != nil {
+		dx, dy = ts.colLeft(at.Column), ts.rowY
+	}
+	art, okArt := r.geometryArt(el, nil, nil, nil, dx, dy)
+	if !okArt || art.logic == nil {
+		return
+	}
+	r.fields++
+	fonts := r.fonts
+	off := f
+	off.Checked = !f.Checked
+	art.draw = nil
+	art.text = f.Value
+	art.field = &ctrlField{
+		f: f,
+		widget: func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
+			shown := formfield.ODFFace(ctx, fonts, fe, &f, box)
+			other := formfield.ODFFace(ctx, fonts, fe, &off, box)
+			if f.Checked {
+				return box, shown, other
+			}
+			return box, other, shown
+		},
 	}
 	r.place(ts, el, at, art)
 }

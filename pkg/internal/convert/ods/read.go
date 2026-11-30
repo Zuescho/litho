@@ -111,6 +111,10 @@ type reader struct {
 	// typeset.MaxComments.
 	annotate bool
 	comments int
+	// formFields makes the sheets' form controls fields (office.Options
+	// FormFields); fields counts the controls made fields.
+	formFields bool
+	fields     int
 
 	// mathSetter lays the document's formula objects out, made at the
 	// first.

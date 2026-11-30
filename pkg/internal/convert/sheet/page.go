@@ -41,8 +41,10 @@ type pageBuilder struct {
 	// styles holds the styles the page's cells share.
 	styles cellStyles
 	// marks are the comment marks of the page's notes, in the coordinates
-	// of its cells ([pageBuilder.commentMarks]).
-	marks []typeset.CommentMark
+	// of its cells ([pageBuilder.commentMarks]); fields its form fields
+	// alike ([pageBuilder.fieldOf]).
+	marks  []typeset.CommentMark
+	fields []typeset.Field
 }
 
 // style returns the base style of a node.

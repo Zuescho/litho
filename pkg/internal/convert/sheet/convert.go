@@ -50,6 +50,9 @@ type builder struct {
 	formats  map[string]*numfmt.Format
 	warnings []typeset.Warning
 	warned   map[string]bool
+	// fieldCount counts the form fields of the book's pages, against
+	// typeset.MaxFields.
+	fieldCount int
 	// base is the bottom baseline without a standard row and ascent the
 	// Default font's ascent, once baseSet ([builder.bottomBaseline]).
 	base, ascent float64
@@ -624,6 +627,7 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 		pg.Links = append(pg.Links, l)
 	}
 	pg.Comments = placeMarks(pb.marks, z, ox, oy, sp.g.mirrored())
+	pg.Fields = placeFields(pb.fields, z, ox, oy)
 	return pg, st, nil
 }
 

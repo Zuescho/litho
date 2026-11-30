@@ -1,6 +1,8 @@
 package sheet
 
 import (
+	"context"
+
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -978,6 +980,27 @@ type Drawing struct {
 	// a shape its anchors size unturned and its transform turns. The
 	// print range reaches the painted box, not the anchors'.
 	Painted *typeset.Rect
+	// Field, when not nil, is the interactive form field the drawing, a
+	// form control, becomes when the conversion writes them (office.Options
+	// FormFields); without, Picture draws it whole.
+	Field *DrawingField
+}
+
+// DrawingField is the form field of a drawing: what the field holds and
+// how its drawing splits between the page and the field's widget. Both
+// functions take the box Picture draws in and work in its coordinates.
+type DrawingField struct {
+	// Field is the field's kind, name, value and flags; its Rect,
+	// appearances and Parent are set when the page is built.
+	Field typeset.Field
+	// Page draws what stays on the page under the widget, nil for
+	// nothing.
+	Page func(ctx context.Context, box typeset.Rect) []typeset.Fragment
+	// Widget returns the widget's rectangle and what it draws on and,
+	// for a check box or a radio button, off; false when the control
+	// cannot be a field there (turned, or of no size), which prints it
+	// whole through Picture.
+	Widget func(ctx context.Context, box typeset.Rect) (rect typeset.Rect, on, off []typeset.Fragment, ok bool)
 }
 
 // Anchor is a cell with an offset from its top-left corner.

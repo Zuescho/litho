@@ -43,3 +43,31 @@ func TestPageComments_AtTheirPoint(t *testing.T) {
 		t.Error("comments read without the option")
 	}
 }
+
+// TestFormControls_FieldsOfTheirPage reads, when the conversion writes
+// form fields, a page's draw:control as a field at its frame whose face
+// draws what LibreOffice prints of it; one that does not print is none.
+// Without the option no control is read.
+func TestFormControls_FieldsOfTheirPage(t *testing.T) {
+	t.Parallel()
+	const formNS = `xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"`
+	f := flat{body: page(`<office:forms ` + formNS + `><form:form><form:text form:name="T" form:id="c1" form:current-value="Ada"/>` +
+		`<form:text form:name="N" form:id="c2" form:printable="false"/></form:form></office:forms>` +
+		`<draw:control svg:x="1cm" svg:y="2cm" svg:width="4cm" svg:height="1cm" draw:control="c1"/>` +
+		`<draw:control svg:x="1cm" svg:y="4cm" svg:width="4cm" svg:height="1cm" draw:control="c2"/>`)}
+	doc, _, err := readDocument(context.Background(), f.bytes(), nil, office.Options{FormFields: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fs := doc.Slides[0].Fields
+	if len(fs) != 1 || !nearRect(fs[0].Box, rect(1, 2, 4, 1)) || fs[0].Field.Kind != typeset.FieldText || fs[0].Field.Value != "Ada" {
+		t.Fatalf("fields %+v", fs)
+	}
+	if on, _ := fs[0].Face(context.Background(), fs[0].Box); len(on) == 0 {
+		t.Error("the field's face draws nothing")
+	}
+	doc, _ = read(t, f.bytes())
+	if len(doc.Slides[0].Fields) != 0 {
+		t.Error("fields read without the option")
+	}
+}

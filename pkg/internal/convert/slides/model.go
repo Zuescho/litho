@@ -151,6 +151,22 @@ type Slide struct {
 	// annotations, in the order the file lists them; nil when the
 	// conversion writes none.
 	Comments []Comment
+	// Fields are the form controls of the slide that its page writes as
+	// interactive form fields, over its shapes; nil when the conversion
+	// writes none.
+	Fields []FormField
+}
+
+// FormField is a form control of a slide made a form field.
+type FormField struct {
+	// Box is the control's frame in slide points.
+	Box typeset.Rect
+	// Field is the field's kind, name, value and flags; its Rect,
+	// appearances and Parent are set when the page is built.
+	Field typeset.Field
+	// Face returns what the widget draws in box, on and, for a check box
+	// or a radio button, off.
+	Face func(ctx context.Context, box typeset.Rect) (on, off []typeset.Fragment)
 }
 
 // Comment is a comment on a slide (ECMA-376 Part 1, 19.4 comments;

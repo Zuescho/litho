@@ -113,17 +113,17 @@ const MaxFieldText = 16 << 10
 // list a reader scrolls holds tens of items.
 const maxFieldOptions = 8191
 
-// maxFieldsPerPage bounds the fields of one page. Anti-DoS guard, not
+// MaxFieldsPerPage bounds the fields of one page. Anti-DoS guard, not
 // spec-mandated: each field writes a widget, one or two appearance
 // streams and an entry in the page's /Annots, which Annex C.2 bounds at
 // 8191 elements with the links.
-const maxFieldsPerPage = 4096
+const MaxFieldsPerPage = 4096
 
-// maxFields bounds the fields of a document, which /AcroForm /Fields lists
+// MaxFields bounds the fields of a document, which /AcroForm /Fields lists
 // at the end. Anti-DoS guard, not spec-mandated: the list is held until
 // the file is written, a reference a field, and a long form holds a few
 // thousand fields.
-const maxFields = 100_000
+const MaxFields = 100_000
 
 // onState returns the name of the on state of f.
 func (f *Field) onState() string {

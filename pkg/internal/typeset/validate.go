@@ -113,8 +113,8 @@ func (v *validator) page(ctx context.Context, p *Page, links []Link) error {
 			return fmt.Errorf("link %d: %w", i, err)
 		}
 	}
-	if len(p.Fields) > maxFieldsPerPage {
-		return fmt.Errorf("%w: %d form fields on the page, at most %d", ErrLimitExceeded, len(p.Fields), maxFieldsPerPage)
+	if len(p.Fields) > MaxFieldsPerPage {
+		return fmt.Errorf("%w: %d form fields on the page, at most %d", ErrLimitExceeded, len(p.Fields), MaxFieldsPerPage)
 	}
 	for i := range p.Fields {
 		if err := v.field(ctx, &p.Fields[i]); err != nil {

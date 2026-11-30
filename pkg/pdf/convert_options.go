@@ -961,7 +961,7 @@ func WithComments(view models.Comments) OfficeOption {
 	return officeOption(func(c *convertConfig) { c.comments = view })
 }
 
-// WithFormFields writes the form controls of a DOCX or ODT source as
+// WithFormFields writes the form controls of an Office source as
 // interactive form fields (ISO 32000-1, 12.7), which a reader fills in a
 // PDF viewer. false, the default, prints each control as it shows, with
 // nothing to fill in.
@@ -975,7 +975,8 @@ func WithComments(view models.Comments) OfficeOption {
 // Part 3, 13) becomes a field: a text, text area, formatted, date, time or
 // number field a text field, a check box a check box, the radio buttons
 // of one name one radio button group, a list box a list box, a drop-down
-// list box or a combo box a combo box.
+// list box or a combo box a combo box. In an ODS or ODP source, a
+// draw:control of a sheet or a page becomes a field of the same kinds.
 //
 // A field holds the value its control shows, the items of a list, and its
 // control's state: checked, read-only (a locked or disabled control),
@@ -997,6 +998,19 @@ func WithComments(view models.Comments) OfficeOption {
 // field's appearance, which every viewer draws and prints, in the same
 // place, the frame and a list's highlight staying on the page, so a
 // viewer that does not fill forms shows the same page.
+//
+// A sheet of an ODS source prints its push buttons and check boxes as
+// Calc prints them, and nothing of its other controls; with the option a
+// check box's mark moves into its field, whose widget is the box's
+// square, and each other control a field takes becomes a field whose
+// appearance draws the control as LibreOffice prints it without fields,
+// its frame and value, over a page that draws nothing there. A page of
+// an ODP source prints none of its controls; with the option each one a
+// field takes becomes a field drawn alike. A control a page cuts, one
+// turned, or one of a sheet laid out from the right prints as without
+// the option, with a [models.WarningFormFieldOmitted] where that leaves
+// it undrawn. A page writes at most 4,096 fields and a document 100,000,
+// the rest left out with a warning.
 //
 // A control a field does not take prints as it shows: a DOCX content
 // control around paragraphs or table rows, a picture, building block,
