@@ -1,7 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
+	"image"
+	"image/color"
+	"image/png"
 	"math/rand/v2"
 	"regexp"
 	"sort"
@@ -88,9 +92,17 @@ const (
 	// splitTextPieces pieces of text, each after a comment, make one run's
 	// text.
 	splitTextPieces = 1_000_000
+	// tintedSide is the side of the picture tintedPlacements pictures
+	// place under a tint, the last under tintedChanges tints.
+	tintedSide, tintedPlacements, tintedChanges = 4000, 20, 50
+	// bevelWords words of a text box take a bevel of the widest width.
+	bevelWords = 1000
 )
 
 var reSectPr = regexp.MustCompile(`<w:sectPr>`)
+
+// reBlip finds the empty a:blip elements of a slide's pictures.
+var reBlip = regexp.MustCompile(`<a:blip [^>]*/>`)
 
 // docxHostile returns the hostile documents only WordprocessingML has.
 func docxHostile() []hostileDoc {
@@ -513,6 +525,48 @@ func pptxHostile() []hostileDoc {
 				`<p:sp><p:nvSpPr><p:cNvPr id="5000" name="g"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm ` + nsA + `><a:off x="100000" y="1000000"/><a:ext cx="3000000" cy="2000000"/></a:xfrm>` +
 				`<a:custGeom ` + nsA + `><a:avLst/><a:gdLst>` + guides + `</a:gdLst><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst>` + path + `</a:pathLst></a:custGeom>` +
 				`<a:solidFill ` + nsA + `><a:srgbClr val="FF0000"/></a:solidFill><a:ln ` + nsA + ` w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></p:spPr></p:sp>`
+		})},
+		{"blip-tints", edited(func(parts map[string][]byte) error {
+			// One picture of 16 million pixels placed again and again
+			// under the same tint, and once under fifty: it is recoloured
+			// once for the same changes, and under eight at most.
+			img := image.NewPaletted(image.Rect(0, 0, tintedSide, tintedSide), color.Palette{color.NRGBA{R: 200, G: 60, B: 30, A: 255}})
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, img); err != nil {
+				return err
+			}
+			pics := []picture{{name: "ppt/media/tinted.png", data: buf.Bytes()}}
+			for range tintedPlacements {
+				pics = append(pics, picture{name: "ppt/media/tinted.png"})
+			}
+			if err := addPictures(parts, "pptx", pics); err != nil {
+				return err
+			}
+			slide := string(parts[mainPart("pptx")])
+			blips := reBlip.FindAllStringIndex(slide, -1)
+			var out strings.Builder
+			last := 0
+			for i, b := range blips {
+				tints := 1
+				if i == len(blips)-1 {
+					tints = tintedChanges
+				}
+				out.WriteString(slide[last : b[1]-2])
+				out.WriteString(">" + strings.Repeat(`<a:tint hue="3600000" amt="60000"/>`, tints) + "</a:blip>")
+				last = b[1]
+			}
+			out.WriteString(slide[last:])
+			parts[mainPart("pptx")] = []byte(out.String())
+			return nil
+		})},
+		{"text-bevel-wide", withBodyContent("pptx", func() string {
+			// A bevel of the widest width ST_PositiveCoordinate32 allows on
+			// every glyph of a text of a thousand words.
+			return shapeText(0, 100000, 100000, 2000000, 500000, hostileMarker) +
+				`<p:sp><p:nvSpPr><p:cNvPr id="5001" name="b"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm ` + nsA + `><a:off x="0" y="0"/><a:ext cx="9000000" cy="6000000"/></a:xfrm>` +
+				`<a:prstGeom ` + nsA + ` prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr ` + nsA + ` wrap="square"><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>` +
+				`<a:sp3d><a:bevelT w="` + maxInt32 + `" h="` + maxInt32 + `"/></a:sp3d></a:bodyPr><a:lstStyle ` + nsA + `/><a:p ` + nsA + `><a:r><a:rPr lang="en-US" sz="2400"/><a:t>` +
+				strings.Repeat("word ", bevelWords) + `</a:t></a:r></a:p></p:txBody></p:sp>`
 		})},
 		{"table-huge", withBodyContent("pptx", func() string {
 			const n = 200

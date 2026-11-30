@@ -3,6 +3,11 @@
     "result": "pdf",
     "why": "20,000 paragraphs in a shrink-on-overflow text box whose font scale is 1000%."
   },
+  "hostile-blip-tints": {
+    "result": "pdf",
+    "max_seconds": 20,
+    "why": "A picture of 16 million pixels placed 21 times under a tint, the last under fifty: it is recoloured once for the same changes and under eight changes at most, not once a placement and a tint."
+  },
   "hostile-deep-groups": {
     "result": "ErrConvertInputTooLarge",
     "why": "5,000 nested groups, each halving its children, past the nesting depth a part may have."
@@ -125,6 +130,11 @@
   "hostile-table-huge": {
     "result": "pdf",
     "why": "A table of 200 by 200 cells whose first spans 2^31 - 1 columns and rows."
+  },
+  "hostile-text-bevel-wide": {
+    "result": "ErrConvertInputTooLarge",
+    "max_rss_mib": 2048,
+    "why": "A bevel 2^31 - 1 EMU wide on each glyph of a thousand words: each glyph's bands are charged as they are made, so the budget refuses them with the process near 1.3 GiB, not after 6 GiB of bands."
   },
   "hostile-xml-billion-laughs": {
     "result": "pdf",
