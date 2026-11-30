@@ -2,8 +2,6 @@ package css
 
 import (
 	"maps"
-
-	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // shorthandDef defines a shorthand: the longhands it sets and how it
@@ -354,6 +352,13 @@ func parseRadii(v []token) ([4]length, [4]length, bool) {
 
 // systemFonts are the system font keywords of the font shorthand (CSS
 // Fonts 4, 2.8).
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 prints a paragraph of each of the six in
+//     Liberation Sans at 12 points, its standard sans-serif at the medium
+//     size, upright and of normal weight, a later font-weight: bold
+//     applying over caption.
 var systemFonts = map[string]bool{
 	"caption": true, "icon": true, "menu": true, "message-box": true, "small-caption": true, "status-bar": true,
 }
@@ -361,7 +366,7 @@ var systemFonts = map[string]bool{
 // expandFont expands the font shorthand (CSS Fonts 4, 2.8): up to four of
 // style, variant, weight and stretch keyword (normal matching any), the
 // size, an optional slash and line height, then the
-// families. A system font keyword resets every longhand with a warning.
+// families. A system font keyword sets the system font ([systemFonts]).
 func expandFont(v []token, c *declCtx) ([]entry, bool) {
 	out := []entry{
 		{pFontStyle, wideInitial},
@@ -389,7 +394,16 @@ func expandFont(v []token, c *declCtx) ([]entry, bool) {
 		{pFontVariantEmoji, wideInitial},
 	}
 	if k, ok := keyword(v); ok && systemFonts[k] {
-		c.warn(warn.CSSUnsupported, warn.Approximated, "font: the system font %s is not supported and computes to the initial font", k)
+		// A system font sets the longhands to the font of the system's
+		// widgets (CSS Fonts 4, 2.8). Chromium on Linux draws all six as
+		// its standard sans-serif face at the medium size, upright and of
+		// normal weight; litho takes them so.
+		size, sok := parseFontSize([]token{{typ: tIdent, value: "medium"}}, c)
+		fam, fok := parseFontFamily([]token{{typ: tIdent, value: "sans-serif"}}, c)
+		if !sok || !fok {
+			return nil, false
+		}
+		out[3].v, out[5].v = size, fam
 		return out, true
 	}
 	i := 0
