@@ -43,6 +43,16 @@ const (
 	// of the frame document probe shows: under the 32 MiB a resource may
 	// weigh, over the input cap.
 	stressFrameTextBytes = 24 << 20
+	// stressBorderedSpans bordered inline boxes nest around
+	// stressBorderedLines lines, each box cut on every line.
+	stressBorderedSpans, stressBorderedLines = 150, 20_000
+	// stressDoublingCells cells of a column each join the one above to
+	// itself: 2^stressDoublingCells characters by the last.
+	stressDoublingCells = 40
+	// stressAlikeSpans one-letter spans in one style make a paragraph.
+	stressAlikeSpans = 400_000
+	// stressSheets sheets of one cell make a workbook.
+	stressSheets = 20_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -90,6 +100,10 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-svg-foreign-nested", "index.html", writeStressPage(stressSVGForeignNested)},
 		stressDoc{"html-svg-foreign-markers", "index.html", writeStressPage(stressSVGForeignMarkers)},
 		stressDoc{"html-svg-styles", "index.html", writeStressPage(stressSVGStyles)},
+		stressDoc{"html-bordered-spans", "index.html", writeStressPage(stressBorderedSpanPage)},
+		stressDoc{"ods-formula-doubling", "index.ods", writeStressFile("index.ods", stressFormulaDoubling)},
+		stressDoc{"ods-many-sheets", "index.ods", writeStressFile("index.ods", stressManySheets)},
+		stressDoc{"odp-spans-alike", "index.odp", writeStressFile("index.odp", stressSpansAlike)},
 	)
 	docs = append(docs, stressDoc{fmt.Sprintf("docx-%dpages", stressDocxPages), "index.docx", func(dir string) error {
 		data, err := stressDocx(stressDocxPages)
@@ -458,6 +472,67 @@ func writeStressPage(page func() string) func(dir string) error {
 	return func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, "index.html"), []byte(page()), 0o644) //nolint:gosec // testdata is world-readable
 	}
+}
+
+// writeStressFile returns a writer of the file name of dir holding what
+// content returns.
+func writeStressFile(name string, content func() string) func(dir string) error {
+	return func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, name), []byte(content()), 0o644) //nolint:gosec // testdata is world-readable
+	}
+}
+
+// stressBorderedSpanPage returns a paragraph of stressBorderedLines lines
+// inside stressBorderedSpans nested bordered inline boxes: each box is cut
+// into a fragment a line, three million border fragments in all.
+func stressBorderedSpanPage() string {
+	return `<!doctype html><p>Nested bordered boxes.</p><p>` + strings.Repeat(`<span style="border:1px solid">`, stressBorderedSpans) +
+		strings.Repeat("word<br>", stressBorderedLines) + strings.Repeat(`</span>`, stressBorderedSpans) + "</p>\n"
+}
+
+// stressODFNS declares the namespaces of the flat OpenDocument probes.
+const stressODFNS = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ` +
+	`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ` +
+	`xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" ` +
+	`xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`
+
+// stressFlatODS returns a flat spreadsheet document of the tables body.
+func stressFlatODS(body string) string {
+	return `<?xml version="1.0" encoding="UTF-8"?><office:document ` + stressODFNS + ` office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">` +
+		`<office:body><office:spreadsheet>` + body + `</office:spreadsheet></office:body></office:document>`
+}
+
+// stressFormulaDoubling returns a sheet whose column A starts with "ab"
+// and holds below it stressDoublingCells formulas, each joining the cell
+// above to itself.
+func stressFormulaDoubling() string {
+	var b strings.Builder
+	b.WriteString(`<table:table table:name="S"><table:table-row><table:table-cell table:formula="of:=&quot;ab&quot;" office:value-type="string" office:string-value="ab"><text:p>ab</text:p></table:table-cell></table:table-row>`)
+	for i := 2; i <= stressDoublingCells; i++ {
+		fmt.Fprintf(&b, `<table:table-row><table:table-cell table:formula="of:=[.A%d]&amp;[.A%d]" office:value-type="string" office:string-value="x"><text:p>x</text:p></table:table-cell></table:table-row>`, i-1, i-1)
+	}
+	b.WriteString(`</table:table>`)
+	return stressFlatODS(b.String())
+}
+
+// stressManySheets returns a workbook of stressSheets sheets of one cell.
+func stressManySheets() string {
+	var b strings.Builder
+	for i := range stressSheets {
+		fmt.Fprintf(&b, `<table:table table:name="S%d"><table:table-row><table:table-cell office:value-type="float" office:value="%d"><text:p>%d</text:p></table:table-cell></table:table-row></table:table>`, i, i, i)
+	}
+	return stressFlatODS(b.String())
+}
+
+// stressSpansAlike returns a slide whose one paragraph is stressAlikeSpans
+// one-letter spans in one style.
+func stressSpansAlike() string {
+	return `<?xml version="1.0" encoding="UTF-8"?><office:document ` + stressODFNS + ` office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">` +
+		`<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout></office:automatic-styles>` +
+		`<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1"/></office:master-styles>` +
+		`<office:body><office:presentation><draw:page draw:name="p1" draw:master-page-name="Default">` +
+		`<draw:frame svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="10cm"><draw:text-box><text:p>` + strings.Repeat(`<text:span>a</text:span>`, stressAlikeSpans) +
+		`</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document>`
 }
 
 // stressSVGForeignNested returns a page whose drawing's foreign object

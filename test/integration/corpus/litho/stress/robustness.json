@@ -112,5 +112,26 @@
     "max_rss_mib": 192,
     "max_seconds": 20,
     "why": "500 slides of a title and a paragraph on one master: each page leaves memory once written, so the account peaks near 9 MiB and the process near 70 MiB."
+  },
+  "html-bordered-spans": {
+    "result": "ErrConvertInputTooLarge",
+    "max_rss_mib": 2048,
+    "max_seconds": 20,
+    "why": "150 bordered inline boxes nested around 20,000 lines, three million border fragments: the painter charges the display list as it paints it and stops at the refusal, so the process peaks near 1.5 GiB, under twice the budget."
+  },
+  "ods-formula-doubling": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "why": "40 cells, each joining the cell above to itself: a text past what a cell holds is #VALUE!, where the doubling asks for 2^40 bytes."
+  },
+  "ods-many-sheets": {
+    "result": "pdf",
+    "max_rss_mib": 192,
+    "why": "20,000 sheets of one cell: a sheet keeps the column sums of the columns it reads, not of every column a sheet may have, about 100 MiB of process."
+  },
+  "odp-spans-alike": {
+    "result": "pdf",
+    "max_seconds": 3,
+    "why": "A paragraph of 400,000 one-letter spans in one style: they merge into one run whose text is copied once, not once a span, in about half a second."
   }
 }
