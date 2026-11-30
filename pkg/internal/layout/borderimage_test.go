@@ -48,7 +48,6 @@ func TestBorderImage_Widths(t *testing.T) {
 	area := typeset.Rect{Width: 10, Height: 6}
 	bd := [4]float64{1, 2, 1, 2}
 	all := [4]bool{true, true, true, true}
-	src := nineSource{w: 4, h: 4, natural: true}
 	slices := [4]float64{1, 1, 1, 1}
 	tests := []struct {
 		name  string
@@ -65,7 +64,7 @@ func TestBorderImage_Widths(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			bi := &css.BorderImage{Width: tt.width}
-			if got := imageWidths(bi, src, slices, bd, tt.draw, area); !reflect.DeepEqual(got, tt.want) {
+			if got := imageWidths(bi, slices, bd, tt.draw, area); !reflect.DeepEqual(got, tt.want) {
 				t.Errorf("got %v, want %v", got, tt.want)
 			}
 		})
@@ -148,6 +147,30 @@ func TestBorderImage_Draw(t *testing.T) {
 			assertPixels(t, res, 1, tt.want)
 		})
 	}
+}
+
+// A gradient border image of auto widths takes its slices' sizes, as
+// Chromium draws it ([imageWidths]): over a box without a border, its
+// edges are the slices of the gradient sized to the area.
+func TestBorderImage_GradientAutoWidths(t *testing.T) {
+	g := &css.Gradient{Angle: 180, Stops: []css.GradientStop{
+		{Color: red, Position: css.Dimension{Kind: css.Percent}},
+		{Color: red, Position: css.Dimension{Kind: css.Percent, Value: 0.5}},
+		{Color: blue, Position: css.Dimension{Kind: css.Percent, Value: 0.5}},
+		{Color: blue, Position: css.Dimension{Kind: css.Percent, Value: 1}},
+	}}
+	q := css.Dimension{Kind: css.Percent, Value: 0.25}
+	auto := css.Dimension{Kind: css.Auto}
+	root := doc(el(sty(width(4), height(4), margin(1), func(s *css.Style) {
+		s.BorderImage = css.BorderImage{Gradient: g, Slice: [4]css.Dimension{q, q, q, q}, Width: [4]css.Dimension{auto, auto, auto, auto}}
+	})))
+	assertPixels(t, run(t, root, page(6, 6)), 1, `
+		______
+		_RRRR_
+		_R__R_
+		_B__B_
+		_BBBB_
+		______`)
 }
 
 func TestBorderImage_Gradient(t *testing.T) {

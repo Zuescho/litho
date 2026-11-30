@@ -19,9 +19,6 @@ type nineSource struct {
 	pic  *Picture
 	fill *typeset.Fill
 	w, h float64
-	// natural reports an image with a natural size, whose slices give the
-	// auto widths (CSS Backgrounds 3, 6.4).
-	natural bool
 }
 
 // borderImage paints the border image of st over the border box r of b,
@@ -137,7 +134,7 @@ func (p *painter) ninePlan(bi *css.BorderImage, r typeset.Rect, bd [4]float64, d
 		return nineSource{}, nil, area, false
 	}
 	slices := sliceSizes(bi, src)
-	widths := imageWidths(bi, src, slices, bd, draw, area)
+	widths := imageWidths(bi, slices, bd, draw, area)
 	return src, ninePieces(bi, src, slices, widths, area), area, true
 }
 
@@ -206,9 +203,8 @@ func (p *painter) nineSource(bi *css.BorderImage, area typeset.Rect, y float64) 
 	if pic == nil {
 		return nineSource{}, false
 	}
-	natural := pic.Vector == nil || !pic.NoNaturalWidth && !pic.NoNaturalHeight
 	pic = naturalPicture(pic, area.Width, area.Height)
-	return nineSource{pic: pic, w: pic.Width, h: pic.Height, natural: natural}, true
+	return nineSource{pic: pic, w: pic.Width, h: pic.Height}, true
 }
 
 // sliceSizes returns the slice offsets of bi into the image src, top,
@@ -238,10 +234,22 @@ func sliceSizes(bi *css.BorderImage, src nineSource) [4]float64 {
 // imageWidths returns the border image widths of bi, top, right, bottom
 // and left (CSS Backgrounds 3, 6.4): a number multiplies the border
 // width, a percentage takes the area's width or height, auto the slice's
-// size, or the border width for an image without a natural size; widths
-// whose opposite pairs overlap are scaled down together. A side cut away
-// in draw has none.
-func imageWidths(bi *css.BorderImage, src nineSource, slices, bd [4]float64, draw [4]bool, area typeset.Rect) [4]float64 {
+// size; widths whose opposite pairs overlap are scaled down together. A
+// side cut away in draw has none.
+//
+// The clause gives auto the border width for an image without a natural
+// size, a gradient or a vector image without one; Chromium takes the
+// slice of the image sized to the area there too, on screen and in print,
+// and litho follows it.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 draws border-image of a gradient sliced
+//     at 30% with width auto, around a box without a border and one with
+//     a 5 pixel border, and -webkit-mask-box-image of a gradient sliced at
+//     30% (whose width is auto), with edges 30% of the box's height and
+//     width; a width of 1, times a border of 0, draws the middle alone.
+func imageWidths(bi *css.BorderImage, slices, bd [4]float64, draw [4]bool, area typeset.Rect) [4]float64 {
 	var w [4]float64
 	for s := range 4 {
 		if !draw[s] {
@@ -258,10 +266,7 @@ func imageWidths(bi *css.BorderImage, src nineSource, slices, bd [4]float64, dra
 		case css.Points, css.Percent, css.Calc:
 			w[s] = resolve(d, ref)
 		case css.Auto:
-			w[s] = bd[s]
-			if src.natural {
-				w[s] = slices[s]
-			}
+			w[s] = slices[s]
 		}
 		w[s] = max(w[s], 0)
 	}
