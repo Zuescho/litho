@@ -151,8 +151,9 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 // powerPointPie returns the rectangle a labelled flat pie or doughnut of a
 // presentation is drawn in, in the rectangle plot that Office's layout
 // leaves it (officePlot): plot itself when a label stands outside the pie
-// or at best fit (powerPointBestFit), the pie then shrinking for the
-// labels; else officePie's square.
+// or at best fit (powerPointBestFit), the pie then shrinking for labels
+// outside its end, or taking powerPointBestFitShare of officePie's square
+// when every such label is at best fit; else officePie's square.
 //
 // # Corpus evidence
 //

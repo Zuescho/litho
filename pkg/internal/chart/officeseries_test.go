@@ -281,9 +281,10 @@ func TestRender_OfficePieLayout(t *testing.T) {
 	if lo := box(pie(true, 0)); math.Abs(lo.Height-got.Height) < 1 {
 		t.Errorf("a labelled pie %.2f high, want LibreOffice's layout", lo.Height)
 	}
-	// In a presentation, best-fit labels shrink the pie in Office's plot
-	// rectangle as labels outside its end do (powerPointPie); centred
-	// ones leave it officePie's square.
+	// In a presentation, labels outside its end shrink the pie in Office's
+	// plot rectangle (powerPointPie), best-fit ones leave it
+	// powerPointBestFitShare of officePie's square, centred ones that
+	// square.
 	labelled := func(at LabelPlacement) *Chart {
 		c := pie(true, 0)
 		c.PowerPoint = true
@@ -291,8 +292,11 @@ func TestRender_OfficePieLayout(t *testing.T) {
 		return c
 	}
 	best, out := box(labelled(LabelBestFit)), box(labelled(LabelOutsideEnd))
-	if best.Height >= d-1 || math.Abs(best.Height-out.Height) > 0.05 {
-		t.Errorf("best-fit pie %.2f high, outside-end %.2f, want both alike under %.2f", best.Height, out.Height, d)
+	if math.Abs(best.Height-powerPointBestFitShare*d) > 0.05 {
+		t.Errorf("best-fit pie %.2f high, want %.2f", best.Height, powerPointBestFitShare*d)
+	}
+	if out.Height >= d-1 {
+		t.Errorf("outside-end pie %.2f high, want it under %.2f", out.Height, d)
 	}
 	if ctr := box(labelled(LabelCenter)); math.Abs(ctr.Height-d) > 0.05 {
 		t.Errorf("centre-labelled pie %.2f high, want %.2f", ctr.Height, d)

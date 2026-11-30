@@ -117,6 +117,11 @@ func (rd *renderer) pies(plot typeset.Rect) {
 	}
 	if outside && rd.fixed == nil {
 		r = math.Min((plot.Width-2*maxW)/2, (plot.Height-2*maxH)/2) - labelSpacing
+		if rd.powerPointBestFitPie(g) {
+			sq := officePie(plot)
+			cx, cy = sq.X+float64(sq.Width/2), sq.Y+float64(sq.Height/2)
+			r = float64(sq.Width*powerPointBestFitShare) / 2
+		}
 	}
 	t := rd.pieView(g)
 	if t != nil && rd.fixed == nil {
@@ -364,6 +369,50 @@ func (rd *renderer) pieOutside(g *Group) bool {
 // labelOutside reports a pie's label lb that takes room outside the pie:
 // one placed outside its end, or at best fit in a presentation
 // (powerPointBestFit).
+// powerPointBestFitPie reports a flat pie of a presentation whose labels
+// that may stand outside are all at best fit (powerPointBestFit), none
+// asked outside its end.
+func (rd *renderer) powerPointBestFitPie(g *Group) bool {
+	if !rd.c.PowerPoint || !rd.officeLayout() || rd.pieView(g) != nil {
+		return false
+	}
+	series := g.Series
+	if g.Kind == Pie && len(series) > 1 {
+		series = series[:1]
+	}
+	for _, s := range series {
+		for j := range rd.data(s.Values).Len() {
+			if lb := rd.labelsAt(g, s, j); lb.Any() && lb.Placement == LabelOutsideEnd {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// powerPointBestFitShare is the diameter of a flat pie of a presentation
+// whose labels stand at best fit, in the diameter of the unlabelled pie
+// of its frame (officePie), centred where that one is, whatever the
+// labels' size and which go outside.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: twelve two-sector pies in frames 3.0 in square, labels
+//     of name and percent in 18 and 10 pt Calibri at best fit, small
+//     sectors of 1 to 8 per cent: PowerPoint draws every pie 166.8 pt
+//     across, centred in the frame, where the unlabelled pie of the frame
+//     is 194 pt; the 3 per cent sectors at four angles keep that size.
+//   - probe, pptx: pies with 9 pt percent labels at best fit, in frames 3
+//     by 2, 3 by 3 and 4 by 2.4 in, untitled, titled over a bottom legend
+//     and beside a right legend, 64.1 to 178.1 pt high in PowerPoint: the
+//     share gives 65.9 to 178.0 pt, within 3 per cent, where the room
+//     labels outside their end would leave gave up to 9 per cent off.
+//   - libreoffice/pptx: chart2/tdf122765.pptx's pie, its labels at best
+//     fit, is 416.4 pt across in PowerPoint, centred 301.5 pt down the
+//     slide; the share gives 412 pt and the same centre, where the room
+//     outside labels leave gave 403.4 pt.
+const powerPointBestFitShare = 0.86
+
 func (rd *renderer) labelOutside(lb Labels) bool {
 	return lb.Any() && (lb.Placement == LabelOutsideEnd || rd.powerPointBestFit(lb))
 }
