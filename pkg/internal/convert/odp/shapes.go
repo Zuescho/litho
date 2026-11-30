@@ -467,7 +467,9 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 // shape's area and line, as LibreOffice paints Fontwork text: a solid
 // fill is their colour, a gradient, bitmap or hatch is fitted to the
 // shape's box and seen through them, and the line strokes their
-// outlines. A draw:text-path-mode of normal draws the text as it is.
+// outlines. Each line is centred in the text, whatever its paragraph's
+// alignment, as LibreOffice sets Fontwork. A draw:text-path-mode of
+// normal draws the text as it is.
 //
 // # Corpus evidence
 //
@@ -478,6 +480,9 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 //     shows its stretched spectrum bitmap through the letters, outlined
 //     in the shape's 0.1 cm amber line; sd/tdf100348_FontworkGradientGlow
 //     shows its square black to mahogany gradient through them.
+//   - probe, odp: that wave's two paragraphs set to "HHHH" and "HHHHHHHH"
+//     print the shorter line centred over the longer, under
+//     fo:text-align start and end alike.
 func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	if !isFontwork(eg) || s.Geometry == nil || s.Geometry.Custom == nil {
 		return
@@ -485,6 +490,9 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	s.Text.Warp = &shape.TextWarp{Custom: s.Geometry.Custom}
 	s.Text.WarpFit = true
 	s.Text.ShapeGlyphs = true
+	for i := range s.Text.Paragraphs {
+		s.Text.Paragraphs[i].Align = css.AlignCenter
+	}
 	if s.Fill.Kind == slides.FillSolid {
 		for i := range s.Text.Paragraphs {
 			p := &s.Text.Paragraphs[i]

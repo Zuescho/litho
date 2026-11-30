@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
+	"github.com/gotenberg/litho/pkg/internal/css"
 )
 
 func TestFontwork_WarpsTheTextAndDrawsNoGeometry(t *testing.T) {
@@ -99,5 +100,28 @@ func TestFontwork_GlyphsCastTheShapesEffects(t *testing.T) {
 	})
 	if s.Glow == nil || !s.Text.ShapeGlyphs {
 		t.Errorf("glow %+v, shape glyphs %v: want the glow cast from the glyphs", s.Glow, s.Text.ShapeGlyphs)
+	}
+}
+
+// TestFontwork_CentresEachLine states that a Fontwork text's lines are
+// centred whatever their paragraph's alignment.
+//
+// # Corpus evidence
+//
+//   - probe, odp: through gotenberg/gotenberg:9.10.3, the two paragraphs of
+//     sd/tdf100348_Fontwork2TextWarp.odp set to "HHHH" and "HHHHHHHH"
+//     print the shorter centred over the longer under fo:text-align start
+//     and end alike.
+func TestFontwork_CentresEachLine(t *testing.T) {
+	s := firstShape(t, flat{
+		auto: `<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="end"/></style:style>`,
+		body: `<draw:page draw:name="p" draw:master-page-name="Default"><draw:custom-shape svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><text:p text:style-name="P1">HHHH</text:p><text:p>HHHHHHHH</text:p>` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="true" draw:text-path-mode="shape" draw:type="fontwork-wave" ` +
+			`draw:enhanced-path="M 0 0 L 21600 0 N M 0 21600 L 21600 21600 N"/></draw:custom-shape></draw:page>`,
+	})
+	for i, p := range s.Text.Paragraphs {
+		if p.Align != css.AlignCenter {
+			t.Errorf("paragraph %d aligned %v, want centred", i, p.Align)
+		}
 	}
 }
