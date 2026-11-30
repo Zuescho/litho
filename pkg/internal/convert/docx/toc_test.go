@@ -298,3 +298,14 @@ func TestConvert_UpdatedTOCRelaysOutAShortDocument(t *testing.T) {
 		t.Errorf("entries %q", got)
 	}
 }
+
+// TestConvert_UpdatedTOCWithinABookmark lists under \b the paragraphs from
+// the one its bookmark starts in to the one its end, matched by id, is in.
+func TestConvert_UpdatedTOCWithinABookmark(t *testing.T) {
+	body := strings.Replace(tocBody(), `<w:r><w:t>Two</w:t></w:r>`, `<w:bookmarkStart w:id="50" w:name="part"/><w:r><w:t>Two</w:t></w:r>`, 1)
+	body = strings.Replace(body, `<w:r><w:t>Own level</w:t></w:r>`, `<w:r><w:t>Own level</w:t></w:r><w:bookmarkEnd w:id="50"/>`, 1)
+	doc := convertBytes(t, docx(t, staleTOC(`TOC \o "1-3" \u \b "part"`)+body, map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true})
+	if got := entries(doc.Pages[0]); got != "Two.2|Ownlevel.2" {
+		t.Errorf("entries %q", got)
+	}
+}

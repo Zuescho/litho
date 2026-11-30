@@ -55,8 +55,10 @@ type tocs struct {
 	sources []tocSource
 	order   int
 	// from and to are the first and last paragraph order each bookmark
-	// \b names spans.
+	// \b names spans, markIDs the ids of those whose end is still to
+	// come.
 	from, to map[string]int
+	markIDs  map[string]string
 	// closed holds the paragraphs a TOC field that ends in the body
 	// begins in.
 	closed map[*ooxml.Element]bool
@@ -676,11 +678,12 @@ func (d *document) recordTOCSource(s *story, n *layout.Node, rp resolvedPara, ow
 }
 
 // readMarks records where the bookmarks \b names start and end, in
-// paragraph order.
+// paragraph order: from the paragraph its start is in to the one its end,
+// matched by id (17.13.6.2), is in.
 func (d *document) readMarks(p *ooxml.Element) {
 	t := d.toc
 	if t.from == nil {
-		t.from, t.to = map[string]int{}, map[string]int{}
+		t.from, t.to, t.markIDs = map[string]int{}, map[string]int{}, map[string]string{}
 	}
 	var walk func(e *ooxml.Element, depth int)
 	walk = func(e *ooxml.Element, depth int) {
@@ -693,15 +696,14 @@ func (d *document) readMarks(p *ooxml.Element) {
 				if name := attrOr(k, "name"); t.marks[name] {
 					if _, ok := t.from[name]; !ok {
 						t.from[name] = t.order
+						t.to[name] = t.order
+						t.markIDs[attrOr(k, "id")] = name
 					}
-					// A bookmark ends where it starts until its end is met.
-					t.to[name] = max(t.to[name], t.order)
 				}
 			case k.Is(w, "bookmarkEnd"):
-				for name := range t.marks {
-					if _, ok := t.from[name]; ok {
-						t.to[name] = max(t.to[name], t.order)
-					}
+				if name, ok := t.markIDs[attrOr(k, "id")]; ok {
+					t.to[name] = t.order
+					delete(t.markIDs, attrOr(k, "id"))
 				}
 			default:
 				walk(k, depth+1)
