@@ -78,6 +78,7 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	e.aligned = rb
 	disp, links, canvas := e.paint(rb)
 	if e.fitFixed(rb, disp) {
+		e.dropDrawn()
 		disp, links, canvas = e.paint(rb)
 	}
 	e.paintNotes()

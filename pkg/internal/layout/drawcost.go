@@ -56,6 +56,31 @@ func displayCost(d *ditem) int64 {
 	return n
 }
 
+// emitChargeStep is how many bytes of display list items the painter
+// emits between two charges of the conversion's budget.
+const emitChargeStep = 64 << 10
+
+// chargeEmitted counts the display list item d the painter emitted,
+// charging the items counted once they reach [emitChargeStep]: a block of
+// many lines, each painting many fragments, is refused as it paints them
+// rather than once the list is done.
+func (e *engine) chargeEmitted(d *ditem) {
+	e.pending += itemCost(d)
+	if e.pending >= emitChargeStep {
+		n := e.pending
+		e.pending = 0
+		e.chargeDrawn(n)
+	}
+}
+
+// dropDrawn gives back what the engine charged for a display list it
+// paints again.
+func (e *engine) dropDrawn() {
+	e.mem.Release(e.drawn)
+	e.held -= e.drawn
+	e.drawn, e.pending = 0, 0
+}
+
 // chargeDrawn charges the conversion's budget n bytes of display list
 // items as the painter makes them: a box that paints many items, the tiles
 // of a repeated background, is refused as it paints them rather than once
@@ -72,6 +97,7 @@ func (e *engine) chargeDrawn(n int64) {
 // ([displayCost]): the items charged as they were painted and the rest.
 // The engine holds the charge until the layout drops it.
 func (e *engine) settleDrawn(d *ditem) {
+	e.pending = 0
 	total := displayCost(d)
 	if f := e.foot; f != nil {
 		for _, nd := range f.disp {

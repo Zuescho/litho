@@ -523,7 +523,9 @@ func (p *painter) emit(b *box, content bool, frag typeset.Fragment, y0, y1 float
 			v.Content = adopt(v.Content, nil, 0)
 		}
 	}
-	c.kids = append(c.kids, &ditem{frag: frag, y0: y0, y1: y1, page: page})
+	d := &ditem{frag: frag, y0: y0, y1: y1, page: page}
+	c.kids = append(c.kids, d)
+	p.e.chargeEmitted(d)
 }
 
 // holder returns the container a fragment of box b goes into: the group
@@ -1434,6 +1436,9 @@ func (p *painter) content(b *box) {
 	}
 	p.marker(b)
 	for i, l := range b.lines {
+		if p.e.err != nil {
+			return
+		}
 		var fl *firstLine
 		if i == 0 {
 			fl = p.e.firstLines[b]

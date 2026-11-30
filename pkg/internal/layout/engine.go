@@ -160,8 +160,9 @@ type engine struct {
 	mem  *limits.Budget
 	held int64
 	// drawn is the part of held charged for the display list
-	// (drawcost.go).
-	drawn int64
+	// (drawcost.go); pending what the painter emitted since its last
+	// charge.
+	drawn, pending int64
 	// shared holds the styles of the boxes the engine makes of its own
 	// and what it charged for the styles its boxes hold (share.go).
 	shared sharedStyles

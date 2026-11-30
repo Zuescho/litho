@@ -2,7 +2,9 @@ package layout
 
 import (
 	"context"
+	"errors"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -114,6 +116,49 @@ func TestDisplayCostCoversTheList(t *testing.T) {
 		runtime.KeepAlive(disp)
 		e.release()
 		done()
+	}
+}
+
+// TestPaint_ChargesAsItPaints pins the charge of the display list as the
+// painter emits it: a block of 2,000 lines, each cutting 40 nested
+// bordered inline boxes, paints 80,000 border fragments. Under a budget
+// that holds the layout and a tenth of its list, the painter is refused
+// once the list it holds passes the budget and stops at the next line,
+// rather than painting the whole list before the layout charges it.
+func TestPaint_ChargesAsItPaints(t *testing.T) {
+	fonts := ahem(t)
+	red := css.Color{R: 1, A: 1}
+	doc := func() *Node {
+		var n *Node = txt(inlineSty(), strings.Repeat("a ", 2000))
+		for range 40 {
+			n = el(inlineSty(border(1, css.Solid, red)), n)
+		}
+		root := el(sty(width(20)), n)
+		ShareStyles(context.Background(), root, nil)
+		return root
+	}
+	pb := page(400, 600)
+	lay := func(l models.Limits) (*engine, *ditem, int64) {
+		ctx, b, done := limits.WithBudget(context.Background(), l)
+		t.Cleanup(done)
+		e, rb, err := layoutFlow(ctx, doc(), fonts, Options{Page: pb}, pb, nil, nil, css.HorizontalTB)
+		if err != nil {
+			t.Fatal(err)
+		}
+		laid := b.Held()
+		disp, _, _ := e.paint(rb)
+		return e, disp, laid
+	}
+	e, disp, laid := lay(models.Limits{})
+	whole := displayCost(disp)
+	e.release()
+	e, disp, _ = lay(models.Limits{MaxConvertMemoryBytes: laid + whole/10})
+	defer e.release()
+	if !errors.Is(e.err, limits.ErrMemoryBudget) {
+		t.Fatalf("painting a list of %d bytes past a budget for %d: %v, want the budget's refusal", whole, whole/10, e.err)
+	}
+	if got := displayCost(disp); got > whole/5 {
+		t.Errorf("the refused painter holds a list of %d bytes, want at most a fifth of the whole %d", got, whole)
 	}
 }
 
