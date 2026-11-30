@@ -276,6 +276,9 @@ func (b *builder) effects(s *Shape, paths []shape.Path, box typeset.Rect, m type
 		return nil, paths, nil
 	}
 	s = turnedShadow(s)
+	if b.doc.Effects == EffectsPowerPoint {
+		s = translucentShadow(s)
+	}
 	sm := shapeMatrix(s, box)
 	toSlide := then(sm, m)
 	var own, fills []typeset.Fragment
@@ -560,6 +563,30 @@ func skewTan(deg float64) float64 {
 		return 0
 	}
 	return detmath.Tan(min(max(deg, -maxSkew), maxSkew) * math.Pi / 180)
+}
+
+// translucentShadow returns s with its outer shadow's opacity times the
+// alpha of its fill when s paints a translucent solid fill and no line, as
+// PowerPoint casts the shadow of a shape its fill lets the page show
+// through; s itself otherwise.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: a box of white at 50% alpha, no line, casting a black
+//     shadow at 60% blurred 6 points, prints the shadow D8D8D8 under the
+//     box and BABABA where it passes the box's edge: a shadow at 30%,
+//     where one at 60% prints B0B0B0 under the box.
+func translucentShadow(s *Shape) *Shape {
+	sh := s.Shadow
+	a := s.Fill.Color.A
+	if sh == nil || s.Fill.Kind != FillSolid || !(a < 1) || !(a >= 0) || s.Line.Color.A > 0 && (s.Line.Hairline || numeric.Positive(s.Line.Width)) {
+		return s
+	}
+	t := *sh
+	t.Opacity = float64(sh.Opacity * a)
+	c := *s
+	c.Shadow = &t
+	return &c
 }
 
 // turnedShadow returns s with its shadow's offsets turned clockwise by

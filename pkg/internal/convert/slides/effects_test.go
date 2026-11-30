@@ -150,6 +150,27 @@ func TestShape_BlurredShadow(t *testing.T) {
 	}
 }
 
+// TestShape_TranslucentFillShadow checks that under PowerPoint's rules a
+// shape of a translucent fill and no line casts its shadow at the
+// shadow's opacity times the fill's alpha, and under Impress's at the
+// shadow's own.
+func TestShape_TranslucentFillShadow(t *testing.T) {
+	box := typeset.Rect{X: 100, Y: 100, Width: 200, Height: 100}
+	for _, tc := range []struct {
+		rules EffectRules
+		want  uint8
+	}{{EffectsPowerPoint, 77}, {EffectsImpress, 153}} {
+		sh := &Shape{Box: box, Fill: Fill{Kind: FillSolid, Color: css.Color{R: 1, G: 1, B: 1, A: 0.5}}, Shadow: &Shadow{Color: css.Color{A: 1}, Opacity: 0.6, OffsetX: 4, OffsetY: 4, Blur: 6}}
+		ps, _ := effectPage(t, tc.rules, sh)
+		if len(ps) == 0 || ps[0].img == nil {
+			t.Fatalf("rules %v: %d fragments, want the shadow's bitmap first", tc.rules, len(ps))
+		}
+		if got := alphaAt(t, ps[0], 200, 150); abs(int(got)-int(tc.want)) > 3 {
+			t.Errorf("rules %v: shadow alpha %d, want %d", tc.rules, got, tc.want)
+		}
+	}
+}
+
 func abs(v int) int {
 	if v < 0 {
 		return -v
