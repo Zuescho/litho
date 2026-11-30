@@ -36,6 +36,9 @@ type Budget struct {
 	limit  int64
 	held   atomic.Int64
 	peak   atomic.Int64
+	// effectPixels counts the pixels of the surfaces the conversion's
+	// effects painted ([Budget.TakeEffectPixels]).
+	effectPixels atomic.Int64
 
 	mu     sync.Mutex
 	err    error
@@ -205,4 +208,28 @@ func (b *Budget) refuse(err error) error {
 	b.mu.Unlock()
 	b.cancel(err)
 	return err
+}
+
+// TakeEffectPixels accounts n more pixels of the surfaces the conversion's
+// effects paint and reports true, or reports false, accounting nothing,
+// when the conversion's surfaces together would pass limit or n is not
+// positive. It bounds the work of a document's effects as a whole, where a
+// page's bound holds one page: a refused effect falls back to what its
+// caller draws without the surface. A nil Budget takes every positive n.
+func (b *Budget) TakeEffectPixels(n, limit int64) bool {
+	if n <= 0 {
+		return false
+	}
+	if b == nil {
+		return true
+	}
+	for {
+		used := b.effectPixels.Load()
+		if n > limit-used {
+			return false
+		}
+		if b.effectPixels.CompareAndSwap(used, used+n) {
+			return true
+		}
+	}
 }

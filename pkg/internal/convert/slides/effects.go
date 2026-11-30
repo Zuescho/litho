@@ -442,7 +442,7 @@ func (b *builder) paintEffects(s *Shape, own, text []typeset.Fragment, box types
 		s: s, sil: sil, shadowSil: shadowSil, area: typeset.Rect{Width: sw, Height: sh},
 		impress: b.doc.Effects == EffectsImpress, twice: twice, page: &b.effectPixels,
 		capped: func() {
-			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's effect bitmaps may hold are not drawn")
+			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's or the document's effect bitmaps may hold are not drawn")
 		},
 		reduced: func() {
 			b.warn(warn.LimitReached, warn.Approximated, "effects past the pixels an effect bitmap may hold are drawn at a lower resolution")
@@ -1118,7 +1118,7 @@ func (b *builder) textEffectPlan(s *Shape, area typeset.Rect) *effectPlan {
 	return &effectPlan{
 		s: s, area: area, page: &b.effectPixels,
 		capped: func() {
-			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's effect bitmaps may hold are not drawn")
+			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's or the document's effect bitmaps may hold are not drawn")
 		},
 		reduced: func() {
 			b.warn(warn.LimitReached, warn.Approximated, "effects past the pixels an effect bitmap may hold are drawn at a lower resolution")
@@ -1274,7 +1274,7 @@ func (b *builder) innerShadow(s *Shape, fills []typeset.Fragment, toSlide typese
 	p := &effectPlan{
 		s: s, sil: sil, page: &b.effectPixels,
 		capped: func() {
-			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's effect bitmaps may hold are not drawn")
+			b.warn(warn.LimitReached, warn.Omitted, "effects past the pixels a slide's or the document's effect bitmaps may hold are not drawn")
 		},
 		reduced: func() {
 			b.warn(warn.LimitReached, warn.Approximated, "effects past the pixels an effect bitmap may hold are drawn at a lower resolution")

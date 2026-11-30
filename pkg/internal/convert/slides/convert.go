@@ -572,6 +572,7 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 func (b *builder) slideContent(s *Slide, n int, w, h float64) ([]typeset.Fragment, []typeset.Link, *typeset.StructElem) {
 	b.slide, b.number, b.shapes, b.links = s, n, 0, nil
 	b.effectPixels = effect.Page{}
+	b.effectPixels.Bind(b.ctx)
 	b.groupFit = b.groupFits(s.Shapes)
 	sect := &typeset.StructElem{Role: "Sect"}
 	var out []typeset.Fragment

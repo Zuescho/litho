@@ -57,6 +57,7 @@ func (d *document) withEffects(pic *layout.Picture, fx *css.OfficeEffects) *layo
 			return nil
 		}
 		src := &officefx.Source{Paths: silhouette(content, r, pic.Vector == nil), Bounds: r, Content: content}
+		d.effectPixels.Bind(ctx)
 		under, notes, err := officefx.Under(ctx, src, fx, &d.effectPixels)
 		d.effectFailed(notes, err)
 		if fx.Preset != nil {
@@ -100,7 +101,7 @@ func overFills(content []typeset.Fragment, f typeset.Fragment) []typeset.Fragmen
 // warning.
 func (d *document) effectFailed(notes officefx.Notes, err error) {
 	if notes.Skipped {
-		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("drawing effects past %d pixels are not drawn", effect.MaxPagePixels))
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("drawing effects past %s are not drawn", effect.Caps()))
 	}
 	if notes.Reduced {
 		d.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("drawing effects past %d pixels a bitmap are drawn at a lower resolution", effect.MaxPixels))

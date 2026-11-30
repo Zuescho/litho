@@ -135,7 +135,7 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 			frags = append(frags, copies...)
 		}
 		if notes.Skipped {
-			late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("drawing effects past %d pixels are not drawn", effect.MaxPagePixels))
+			late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("drawing effects past %s are not drawn", effect.Caps()))
 		}
 		if notes.Reduced {
 			late.add(warn.LimitReached, warn.Approximated, fmt.Sprintf("drawing effects past %d pixels a bitmap are drawn at a lower resolution", effect.MaxPixels))

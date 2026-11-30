@@ -782,6 +782,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 	fonts := r.fonts
 	fx := slices.ContainsFunc(leaves, func(l leaf) bool { return l.fx != nil })
 	pixels := &r.effectPixels
+	pixels.Bind(r.ctx)
 	late, _ := r.ctx.Value(lateKey{}).(*lateWarnings) // a type assertion, nil when absent
 	// An outline is centred on its geometry, and Excel prints its outer
 	// half past the anchor's box, a line's whole width along a row.

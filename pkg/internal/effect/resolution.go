@@ -1,8 +1,11 @@
 package effect
 
 import (
+	"context"
+	"fmt"
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
@@ -30,6 +33,29 @@ const MaxScale = 300.0 / 72
 // of effects at 300 pixels an inch, more than a page holds; past it an
 // effect falls back to its vector approximation, with a warning.
 const MaxPagePixels = 1 << 26
+
+// MaxDocumentPixels caps the pixels of every surface of one conversion's
+// effects together. Anti-DoS guard, not spec-mandated: a page's bound,
+// [MaxPagePixels], holds one page, and a deck of hundreds of slides of
+// blurs would take it on each, about two seconds of work a slide. 536,870,912
+// pixels are eight pages at the page's bound, about seventeen seconds, and
+// 29 times the effects of the document that paints the most among the
+// decks and Word documents measured; past it an effect falls back to its
+// vector approximation, with a warning.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx,
+//     libreoffice/odp, litho/docx: 66 of 1,112 documents paint effects,
+//     1.1 million pixels at the median, 7.6 million at the 90th
+//     percentile; deck-photo-album paints the most, 18.4 million, and
+//     hostile-effect-blurs reaches a page's bound in 2.1 seconds.
+const MaxDocumentPixels = 1 << 29
+
+// Caps names the bounds a refused [Page.Take] meets, for a warning.
+func Caps() string {
+	return fmt.Sprintf("%d pixels a page or %d a document", MaxPagePixels, MaxDocumentPixels)
+}
 
 // Resolution is the pixel grid [Plan] chooses for one effect: Scale
 // pixels a point, W by H pixels. Reduced reports that the surface cap
@@ -98,18 +124,33 @@ func PixelSide(v float64) int {
 }
 
 // Page counts the pixels of the surfaces one page's effects take, against
-// [MaxPagePixels]. Its zero value is an empty page. A Page is not safe
-// for concurrent use.
+// [MaxPagePixels], and, once bound to a conversion ([Page.Bind]), against
+// the conversion's [MaxDocumentPixels] too. Its zero value is an empty
+// page bound to none. A Page is not safe for concurrent use.
 type Page struct {
 	used int64
+	doc  *limits.Budget
+}
+
+// Bind counts the pixels p takes against the effects of the conversion
+// whose budget ctx carries ([limits.Budget.TakeEffectPixels]) as well. A
+// page already bound stays bound; a context of no budget binds nothing.
+func (p *Page) Bind(ctx context.Context) {
+	if p.doc == nil {
+		p.doc = limits.BudgetFrom(ctx)
+	}
 }
 
 // Take accounts the pixels of r and reports true, or reports false
-// without accounting them when they would pass [MaxPagePixels]: the
-// caller then draws the effect's vector approximation and warns.
+// without accounting them when they would pass [MaxPagePixels] or the
+// conversion's [MaxDocumentPixels]: the caller then draws the effect's
+// vector approximation and warns, naming [Caps].
 func (p *Page) Take(r Resolution) bool {
 	n := int64(r.W) * int64(r.H)
 	if n <= 0 || p.used+n > MaxPagePixels {
+		return false
+	}
+	if p.doc != nil && !p.doc.TakeEffectPixels(n, MaxDocumentPixels) {
 		return false
 	}
 	p.used += n

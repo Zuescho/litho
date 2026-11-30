@@ -259,8 +259,9 @@ func (p *painter) blurred(paths, cut []effect.Path, area typeset.Rect, blur floa
 	if !ok {
 		return nil
 	}
+	p.effectPixels.Bind(p.e.ctx)
 	if !p.effectPixels.Take(res) {
-		p.e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("blurred shadows past %d pixels a page are drawn sharp", effect.MaxPagePixels), y)
+		p.e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("blurred shadows past %s are drawn sharp", effect.Caps()), y)
 		return nil
 	}
 	if res.Reduced {

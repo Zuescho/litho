@@ -5,7 +5,9 @@ import (
 	"math"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // blurError draws a w by h point rectangle blurred by a Gaussian of
@@ -139,5 +141,43 @@ func TestPlan_LastBitsTakeTheSamePixels(t *testing.T) {
 		if r, ok := Plan(1, w, 70.8); !ok || r.W != 415 {
 			t.Errorf("Plan of a side of %v points = %d pixels, %v, want 415", w, r.W, ok)
 		}
+	}
+}
+
+// TestPage_BoundPagesShareTheDocumentsPixels checks that pages bound to a
+// conversion take its MaxDocumentPixels together, each within its own
+// MaxPagePixels, that a refused take accounts nothing on either, and that
+// an unbound page counts its own pixels alone.
+func TestPage_BoundPagesShareTheDocumentsPixels(t *testing.T) {
+	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	full := Resolution{W: 8192, H: MaxPagePixels / 8192}
+	for i := range MaxDocumentPixels / MaxPagePixels {
+		var pg Page
+		pg.Bind(ctx)
+		if !pg.Take(full) {
+			t.Fatalf("page %d refused a page's pixels within the document's", i+1)
+		}
+		if pg.Take(Resolution{W: 1, H: 1}) {
+			t.Fatalf("page %d took a pixel past its own", i+1)
+		}
+	}
+	var last Page
+	last.Bind(ctx)
+	if last.Take(Resolution{W: 1, H: 1}) {
+		t.Error("a page took a pixel past the document's")
+	}
+	if last.used != 0 {
+		t.Errorf("the refused take accounted %d pixels", last.used)
+	}
+	var free Page
+	if !free.Take(full) {
+		t.Error("an unbound page refused a page's pixels")
+	}
+	free.Bind(context.Background())
+	var again Page
+	again.Bind(context.Background())
+	if !again.Take(full) {
+		t.Error("a page bound to a context of no budget refused a page's pixels")
 	}
 }

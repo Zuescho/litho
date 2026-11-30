@@ -55,6 +55,7 @@ func (p *painter) textEffects(it *lineItem, l *lineBox, page int) {
 		src.Bounds = typeset.Rect{X: x0, Y: oy - t.Size, Width: max(x1-x0, 0), Height: t.Size}
 	}
 	pixels := &p.effectPixels
+	pixels.Bind(p.e.ctx)
 	if p.e.opts.EffectPixels != nil {
 		pixels = p.e.opts.EffectPixels
 	}
@@ -82,7 +83,7 @@ func (p *painter) effectNotes(notes officefx.Notes, err error, y float64) bool {
 		return false
 	}
 	if notes.Skipped {
-		p.e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("text effects past %d pixels are not drawn", effect.MaxPagePixels), y)
+		p.e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("text effects past %s are not drawn", effect.Caps()), y)
 	}
 	if notes.Reduced {
 		p.e.warnOnce(warn.LimitReached, warn.Approximated, fmt.Sprintf("text effects past %d pixels a bitmap are drawn at a lower resolution", effect.MaxPixels), y)
@@ -106,6 +107,7 @@ func (p *painter) textOverEffects(it *lineItem, l *lineBox, page int) {
 	glyphs.Parent = nil
 	src := &officefx.Source{Color: t.Color, Text: true, Size: t.Size, Glyphs: &glyphs}
 	pixels := &p.effectPixels
+	pixels.Bind(p.e.ctx)
 	if p.e.opts.EffectPixels != nil {
 		pixels = p.e.opts.EffectPixels
 	}

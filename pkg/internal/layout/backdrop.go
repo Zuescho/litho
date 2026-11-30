@@ -376,10 +376,11 @@ func (e *engine) backdropImage(bd *backdropFx, page int) (*typeset.Image, error)
 	pixels := e.filterPixels[page]
 	if pixels == nil {
 		pixels = &effect.Page{}
+		pixels.Bind(e.ctx)
 		e.filterPixels[page] = pixels
 	}
 	if !pixels.Take(res) {
-		return nil, fmt.Errorf("%w: past %d pixels of filters", errFilterUnsupported, effect.MaxPagePixels)
+		return nil, fmt.Errorf("%w: past %s of filters", errFilterUnsupported, effect.Caps())
 	}
 	grid := effect.Grid{X: x0, Y: y0, Scale: res.Scale}
 	ss, err := effect.Paint(e.ctx, []effect.Content{{Fragments: inner, Transform: inv, Grid: grid, W: res.W, H: res.H}})

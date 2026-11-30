@@ -689,6 +689,7 @@ func (r *renderer) filtered(n *html.Node, st *style, id string, box *bbox, conte
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
 		return content
 	}
+	r.filterPixels.Bind(r.ctx)
 	img, err := g.draw(r.ctx, content, &r.filterPixels)
 	if err != nil {
 		r.d.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a filter is not drawn: %v; the content is drawn unfiltered", err))
@@ -716,7 +717,7 @@ func (g *filterGraph) draw(ctx context.Context, content []typeset.Fragment, pixe
 		k, res.W, res.H = n, max(w, 1), max(h, 1)
 	}
 	if !pixels.Take(res) {
-		return nil, fmt.Errorf("filters past %d pixels", effect.MaxPagePixels)
+		return nil, fmt.Errorf("filters past %s", effect.Caps())
 	}
 	grid := effect.Grid{X: g.x, Y: g.y, Scale: k}
 	ss, err := effect.Paint(ctx, []effect.Content{{Fragments: content, Transform: identity, Grid: grid, W: res.W, H: res.H}})

@@ -1,17 +1,22 @@
 package slides
 
 import (
+	"context"
 	"image"
 	"image/color"
 	"math"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // placed is a path or an image of a page in page coordinates, with the
@@ -440,5 +445,49 @@ func TestShape_TextReflection(t *testing.T) {
 	}
 	if len(warns) != 0 {
 		t.Errorf("warnings %v, want none", warns)
+	}
+}
+
+// TestShape_DeckTakesTheDocumentsEffectPixels checks that the slides of a
+// deck count their effects against the conversion's effect pixels
+// (effect.MaxDocumentPixels), not each slide's alone: once a conversion
+// has taken them all, a later slide's blurred shadow is left out with a
+// warning, where a fresh conversion draws it.
+func TestShape_DeckTakesTheDocumentsEffectPixels(t *testing.T) {
+	box := typeset.Rect{X: 100, Y: 100, Width: 200, Height: 100}
+	sh := func() *Shape {
+		return &Shape{Box: box, Fill: Fill{Kind: FillSolid, Color: red}, Shadow: &Shadow{Color: css.Color{B: 1, A: 1}, Opacity: 0.5, OffsetX: 10, OffsetY: 20, Blur: 8}}
+	}
+	for _, spent := range []bool{false, true} {
+		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{})
+		if spent {
+			// The slides of the conversion before took every effect pixel
+			// it may paint, each slide within a page's.
+			for range effect.MaxDocumentPixels / effect.MaxPagePixels {
+				var pg effect.Page
+				pg.Bind(ctx)
+				if !pg.Take(effect.Resolution{W: 8192, H: effect.MaxPagePixels / 8192}) {
+					t.Fatal("a page within the document's pixels was refused")
+				}
+			}
+		}
+		d := deck(&Slide{Shapes: []*Shape{sh()}}, &Slide{Shapes: []*Shape{sh()}})
+		d.Effects = EffectsImpress
+		doc, err := Convert(ctx, d, pinnedFonts(t), office.Options{})
+		done()
+		if err != nil {
+			t.Fatalf("Convert: %v", err)
+		}
+		for i, pg := range doc.Pages {
+			var ps []placed
+			flatten(pg.Content, typeset.Identity, 1, &ps)
+			if drawn := len(ps) > 0 && ps[0].img != nil; drawn == spent {
+				t.Errorf("spent %v: slide %d draws its shadow %v", spent, i+1, drawn)
+			}
+		}
+		warned := slices.ContainsFunc(doc.Warnings, func(w typeset.Warning) bool { return strings.Contains(w.Message, "document's effect bitmaps") })
+		if warned != spent {
+			t.Errorf("spent %v: warnings %v", spent, doc.Warnings)
+		}
 	}
 }

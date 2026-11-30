@@ -146,3 +146,28 @@ func TestPixelCost(t *testing.T) {
 		}
 	}
 }
+
+// TestBudget_TakeEffectPixels checks that a budget's effect pixels take
+// what fits under the limit, refuse what would pass it without accounting
+// it, refuse a count that is not positive, and that a nil budget takes any
+// positive count.
+func TestBudget_TakeEffectPixels(t *testing.T) {
+	_, b, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if !b.TakeEffectPixels(60, 100) || !b.TakeEffectPixels(40, 100) {
+		t.Fatal("pixels within the limit refused")
+	}
+	if b.TakeEffectPixels(1, 100) {
+		t.Error("a pixel past the limit taken")
+	}
+	if b.TakeEffectPixels(0, 100) || b.TakeEffectPixels(-5, 100) {
+		t.Error("a count of no pixel taken")
+	}
+	if !b.TakeEffectPixels(50, 150) {
+		t.Error("a refusal accounted its pixels")
+	}
+	var none *limits.Budget
+	if !none.TakeEffectPixels(1<<40, 1) {
+		t.Error("the nil budget refused")
+	}
+}
