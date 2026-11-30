@@ -307,6 +307,7 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 		e.paintFrame(pg, pb)
 		var paper map[typeset.Fragment]bool
 		info := e.infoOf(k)
+		pg.Blank = info.Blank
 		info.Width, info.Height = pb.Width, pb.Height
 		if e.turn != css.HorizontalTB {
 			// The page-margin content is laid out on the paper, whose

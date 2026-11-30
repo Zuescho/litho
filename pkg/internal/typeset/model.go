@@ -81,6 +81,10 @@ type Page struct {
 	// C.2, up to [FittedPageLimit] of the file's version. Any other page
 	// keeps each side within 14,400 points.
 	Fitted bool
+	// Blank marks a page a forced break to a left or a right page left
+	// empty (CSS Page 3, 4.2.3): a conversion that leaves such pages out
+	// drops it. It changes nothing a writer writes.
+	Blank bool
 }
 
 // Fragment is something painted on a page: a [Text] run, an [Image], a

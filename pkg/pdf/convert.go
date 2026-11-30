@@ -648,7 +648,14 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	case kindHTML, kindMarkdown:
 		doc, err = convertHTML(ctx, src, c.kind, fonts, &o, version, budget.MaxConvertInputBytes, budget.MaxConvertPages)
 	case kindDOCX, kindODT, kindXLSX, kindODS, kindCSV, kindPPTX, kindODP:
-		doc, err = convertOffice(ctx, src, c.kind, fonts, &o, version, budget.MaxConvertInputBytes, budget.MaxConvertPages, stream)
+		var sink typeset.PageSink = stream
+		if o.skipsBlankPages(c.kind) {
+			// The blank pages are known once every page is laid out: the
+			// pages come back whole, and the stream holds them until the
+			// selection that leaves the blank ones out resolves.
+			sink = nil
+		}
+		doc, err = convertOffice(ctx, src, c.kind, fonts, &o, version, budget.MaxConvertInputBytes, budget.MaxConvertPages, sink)
 	case kindText:
 		// The text converter holds a piece of its source at a time, which
 		// it charges itself.
@@ -664,6 +671,9 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	}
 	if err := mem.Err(); err != nil {
 		return nil, err
+	}
+	if o.skipsBlankPages(c.kind) {
+		selectWrittenPages(stream, &o, doc.Pages)
 	}
 	// A converter that does not hand its pages over as it makes them
 	// returns them: they go to the stream now.
@@ -949,6 +959,48 @@ func convertImage(ctx context.Context, src io.Reader, fonts *text.Fonts, o *conv
 		return nil, fmt.Errorf("converting image: %w", err)
 	}
 	return doc, nil
+}
+
+// skipsBlankPages reports whether a conversion of kind leaves its blank
+// pages out ([WithBlankPages]): a DOCX or ODT source asked to.
+func (o *convertConfig) skipsBlankPages(kind convertKind) bool {
+	return o.skipBlankPages && (kind == kindDOCX || kind == kindODT)
+}
+
+// selectWrittenPages makes stream leave out the blank pages of pages
+// ([typeset.Page.Blank]) and write, of the others, those o's page range
+// specification names, resolved against the pages left: the selection
+// [selectPages] makes, counted after the blank pages go. It replaces that
+// selection, and is made before the first page is handed over. A document
+// of blank pages alone keeps them.
+func selectWrittenPages(stream *typeset.Stream, o *convertConfig, pages []*typeset.Page) {
+	kept := make([]int, 0, len(pages))
+	for i, p := range pages {
+		if !p.Blank {
+			kept = append(kept, i+1)
+		}
+	}
+	if len(kept) == len(pages) || len(kept) == 0 {
+		return
+	}
+	spec := o.pageRanges
+	stream.Select(func(count int) ([]int, error) {
+		if count != len(pages) {
+			return nil, fmt.Errorf("selecting pages: %d pages for %d laid out", count, len(pages))
+		}
+		if spec == "" {
+			return kept, nil
+		}
+		picked, err := ParsePageRanges(spec, len(kept))
+		if err != nil {
+			return nil, fmt.Errorf("selecting pages: %w: %w", ErrInvalidConvertOptions, err)
+		}
+		out := make([]int, len(picked))
+		for i, n := range picked {
+			out[i] = kept[n-1]
+		}
+		return out, nil
+	})
 }
 
 // selectPages makes stream write the pages that o's page range

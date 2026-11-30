@@ -98,6 +98,12 @@ type OfficeOptions struct {
 	// Date is the date of the conversion, in RFC 3339, which date and time
 	// fields show. Default none. litho's own option.
 	Date string `json:"date,omitempty"`
+	// BlankPages writes the blank pages a text document inserts so that a
+	// section starts on an odd or an even page (pdf.WithBlankPages).
+	// Default true. litho's own option: Word prints them, and the
+	// LibreOffice route leaves them out whatever its skipEmptyPages field
+	// says.
+	BlankPages *bool `json:"blankPages,omitempty"`
 	// ReferenceOf names another fixture of the same corpus, by its ID,
 	// whose reference stands for this source's: the diff cell scores this
 	// source's conversion against that fixture's goldens, and no reference
@@ -151,7 +157,7 @@ var OfficeOptionNames = []string{"password", "landscape", "nativePages", "native
 // receives them. A source that sets one is judged against the reference of
 // the fixture its reference_of names, a document that is in itself what the
 // option makes of this one.
-var OfficeLithoOptionNames = []string{"trackedChanges", "sheets", "sheetNumbers", "hiddenSheets", "recalculation", "csvSeparators", "csvTypeDetection", "handouts", "date"}
+var OfficeLithoOptionNames = []string{"trackedChanges", "sheets", "sheetNumbers", "hiddenSheets", "recalculation", "csvSeparators", "csvTypeDetection", "handouts", "date", "blankPages"}
 
 // SinglePageName is the key of an Office options file that asks for a
 // single page ([OfficeOptions.SinglePage]): a route field for a
@@ -677,6 +683,10 @@ func (o *Office) options() officeOptions {
 			opts.common = append(opts.common, pdf.WithDate(t))
 			opts.litho = append(opts.litho, "date")
 		}
+	}
+	if o.Options.BlankPages != nil && !*o.Options.BlankPages && isText(o.Format) {
+		opts.word = append(opts.word, pdf.WithBlankPages(false))
+		opts.litho = append(opts.litho, "blankPages")
 	}
 	return opts
 }
