@@ -326,10 +326,11 @@ func TestTurnedBounds(t *testing.T) {
 
 // TestEffects_RunPaint checks how a run's properties paint its glyphs,
 // read into its style: no fill under a line, none without one, a linear
-// gradient and its angle, a path gradient from the run's centre, a line
-// at its width rounded to whole pixels at 100 an inch in its colour, a
-// dashed one with its dashes scaled to that width, and none for a solid
-// fill.
+// gradient and its angle, a path gradient from the run's centre, a
+// preset pattern in its colours, a line at its width rounded to whole
+// pixels at 100 an inch in its colour, a dashed one with its dashes
+// scaled to that width, a picture fill with a warning, and none for a
+// solid fill.
 func TestEffects_RunPaint(t *testing.T) {
 	t.Parallel()
 	run := func(rPr string) string {
@@ -370,6 +371,16 @@ func TestEffects_RunPaint(t *testing.T) {
 				t.Errorf("outline %+v, want round dots 2.88 points apart", p.Outline)
 			}
 		}, ""},
+		{"pattern", `<a:pattFill prst="dkUpDiag"><a:fgClr><a:srgbClr val="1F4E79"/></a:fgClr><a:bgClr><a:srgbClr val="FFFFFF"/></a:bgClr></a:pattFill>`, func(t *testing.T, p *css.OfficeTextPaint) {
+			if p == nil || p.Pattern != "dkUpDiag" || p.PatternBackground.R != 1 || p.PatternColor.R > 0.2 {
+				t.Errorf("paint %+v, want the dkUpDiag pattern in 1F4E79 over white", p)
+			}
+		}, ""},
+		{"picture", `<a:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></a:blipFill>`, func(t *testing.T, p *css.OfficeTextPaint) {
+			if p != nil {
+				t.Errorf("paint %+v, want none", p)
+			}
+		}, "picture filling text"},
 		{"no fill alone is none", `<a:noFill/>`, func(t *testing.T, p *css.OfficeTextPaint) {
 			if p != nil {
 				t.Errorf("paint %+v, want none", p)

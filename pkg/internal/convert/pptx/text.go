@@ -881,10 +881,12 @@ func (r *reader) underlineApart(c chain, sc scope, s *slides.RunStyle) {
 // filled in one colour, along c (21.1.2.3.9 rPr): unfilled (20.1.8.44
 // noFill) under a line, a gradient (20.1.8.33 gradFill) along its linear
 // angle (20.1.8.41 lin) or from the run's centre for a path gradient
-// (20.1.8.46 path), and the run's line (20.1.2.2.24 ln) in its colour, a
-// gradient line in its first stop's, at its width rounded to whole pixels
-// at 100 an inch, one at least, dashed as the line is. It returns nil for
-// a run of a solid fill or of no fill, and no line.
+// (20.1.8.46 path), a preset pattern (20.1.8.47 pattFill), and the run's
+// line (20.1.2.2.24 ln) in its colour, a gradient line in its first
+// stop's, at its width rounded to whole pixels at 100 an inch, one at
+// least, dashed as the line is. It returns nil for a run of a solid fill
+// or of no fill, and no line. A picture fill (20.1.8.14 blipFill) is
+// drawn in the run's colour, with a warning.
 //
 // # Corpus evidence
 //
@@ -906,6 +908,13 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 		// Text of no fill and no line prints nothing, no text either: its
 		// transparent colour paints it so (see [reader.runStyle]).
 		p.NoFill = true
+	case fill.Local == "pattFill":
+		if f, ok := r.fillChoice(&fillCtx{sc: sc}, fill); ok && f.Kind == slides.FillPattern {
+			p.Pattern, p.PatternColor, p.PatternBackground = f.Pattern, f.Color, f.Background
+			set = true
+		}
+	case fill.Local == "blipFill":
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a picture filling text is drawn in the text's colour")
 	case fill.Local == "gradFill":
 		if g := r.gradient(&fillCtx{sc: sc}, fill); g != nil {
 			p.Angle, p.Radial = g.Angle, g.Radial

@@ -144,10 +144,11 @@ func (p *painter) runOutlines(it *lineItem, l *lineBox, what string) ([]typeset.
 // textPaint paints the run c of item it of line l as its
 // css.Office.TextPaint says, and reports whether it painted the run: the
 // glyphs' text invisible (typeset.Text.Invisible, text rendering mode 3)
-// when they are unfilled or filled with a gradient, so the text is
-// extracted and tagged once while its outlines show it, then the gradient
-// filling their outlines over their ink's box, then the outlines stroked,
-// dashed when the outline says so, all artifacts. It paints nothing and reports false for a run without
+// when they are unfilled or filled with a gradient or a pattern, so the
+// text is extracted and tagged once while its outlines show it, then the
+// gradient or the pattern filling their outlines over their ink's box,
+// then the outlines stroked, dashed when the outline says so, all
+// artifacts. It paints nothing and reports false for a run without
 // one, which the caller paints.
 //
 // # Corpus evidence
@@ -176,7 +177,7 @@ func (p *painter) textPaint(it *lineItem, l *lineBox, page int, c *typeset.Text,
 	if alpha <= 0 {
 		alpha = 1
 	}
-	hidden := tp.NoFill || len(tp.Gradient) >= 2
+	hidden := tp.NoFill || len(tp.Gradient) >= 2 || tp.Pattern != ""
 	if hidden {
 		c.Invisible, c.Stroke, c.Outline = true, 0, nil
 		p.emit(it.box, true, c, top, bottom, page)
@@ -197,6 +198,18 @@ func (p *painter) textPaint(it *lineItem, l *lineBox, page int, c *typeset.Text,
 		box := typeset.Rect{X: x0, Y: y0, Width: max(x1-x0, 0), Height: max(y1-y0, 0)}
 		for _, f := range drawshape.Fill(ops, box, drawshape.Paint{Kind: drawshape.PaintGradient, Stops: stops, Angle: tp.Angle, Radial: tp.Radial}) {
 			p.emit(it.box, true, artifact(f), top, bottom, page)
+		}
+	} else if tp.Pattern != "" {
+		fg, okF := colorOf(tp.PatternColor)
+		bg, okB := colorOf(tp.PatternBackground)
+		if okF && okB {
+			fg.A *= alpha
+			bg.A *= alpha
+			_, y0, _, y1 := opsBounds(ops)
+			box := typeset.Rect{X: x0, Y: y0, Width: max(x1-x0, 0), Height: max(y1-y0, 0)}
+			for _, f := range drawshape.Fill(ops, box, drawshape.Paint{Kind: drawshape.PaintPattern, Pattern: tp.Pattern, Color: fg, Background: bg}) {
+				p.emit(it.box, true, artifact(f), top, bottom, page)
+			}
 		}
 	}
 	if o := tp.Outline; o != nil && numeric.PositiveFinite(o.Width) {

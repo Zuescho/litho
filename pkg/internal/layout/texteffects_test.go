@@ -83,9 +83,10 @@ func TestTextPaint_KeepsTheTextUnderItsOutline(t *testing.T) {
 	}
 }
 
-// TestTextPaint_DashedOutline checks that a dashed outline strokes a
-// run's glyphs with its dashes; a dash array of zeros strokes solid.
-func TestTextPaint_DashedOutline(t *testing.T) {
+// TestTextPaint_PatternAndDashedOutline checks that a pattern fills a
+// run's glyphs over the text kept invisible, and that a dashed outline
+// strokes them with its dashes; a dash array of zeros strokes solid.
+func TestTextPaint_PatternAndDashedOutline(t *testing.T) {
 	for _, c := range []struct {
 		dash, want []float64
 	}{
@@ -94,7 +95,7 @@ func TestTextPaint_DashedOutline(t *testing.T) {
 	} {
 		st := sty(func(s *css.Style) {
 			s.TextPaint = &css.OfficeTextPaint{
-				NoFill:  true,
+				Pattern: "dkUpDiag", PatternColor: css.Color{B: 1, A: 1}, PatternBackground: css.Color{R: 1, G: 1, B: 1, A: 1},
 				Outline: &css.OfficeOutline{Color: css.Color{A: 1}, Width: 2, Dash: c.dash},
 			}
 		})
@@ -122,8 +123,8 @@ func TestTextPaint_DashedOutline(t *testing.T) {
 			}
 		}
 		walk(res.Pages[0].Content)
-		if text == nil || !text.Invisible || patterned {
-			t.Errorf("dash %v: text %+v, patterned %v: want invisible text", c.dash, text, patterned)
+		if text == nil || !text.Invisible || !patterned {
+			t.Errorf("dash %v: text %+v, patterned %v: want invisible text under a pattern", c.dash, text, patterned)
 		}
 		if stroke == nil || !slices.Equal(stroke.Stroke.Dash, c.want) {
 			t.Errorf("dash %v: outline %+v, want dashes %v", c.dash, stroke, c.want)
