@@ -149,6 +149,11 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Logger:        opts.Logger,
 		})
 	}
+	// A layout the indexes drop gives back what its pages held.
+	hold := office.NewLayoutHold(ctx)
+	if len(b.tocs) > 0 {
+		lay = hold.Wrap(lay)
+	}
 	res, err := lay()
 	if err != nil {
 		return nil, err
@@ -194,6 +199,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		if b.err != nil {
 			return nil, b.err
 		}
+		hold.Drop()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}

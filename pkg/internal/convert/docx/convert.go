@@ -155,6 +155,12 @@ func (d *document) convert() (*typeset.Document, error) {
 			Logger:        d.opts.Logger,
 		})
 	}
+	// A layout the tables of contents drop gives back what its pages
+	// held.
+	hold := office.NewLayoutHold(d.ctx)
+	if d.toc != nil {
+		lay = hold.Wrap(lay)
+	}
 	res, err := lay()
 	if err != nil {
 		return nil, err
@@ -185,6 +191,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	// A table of contents is numbered from where the headings landed,
 	// then laid out again until the numbers settle.
 	for pass := 1; d.toc != nil && pass < maxIndexPasses && d.updateTOCPages(pg, res); pass++ {
+		hold.Drop()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}

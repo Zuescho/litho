@@ -1,14 +1,18 @@
 package docx
 
 import (
+	"bytes"
+	"context"
 	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // tocStyles are heading and "toc n" styles, and two styles a \t switch
@@ -272,5 +276,25 @@ func TestConvert_UpdatedTOCCapsTheFields(t *testing.T) {
 	}
 	if n := strings.Count(text, "H49"); n != maxTOCFields+1 {
 		t.Errorf("H49 printed %d times, want %d", n, maxTOCFields+1)
+	}
+}
+
+// TestConvert_UpdatedTOCRelaysOutAShortDocument lays out again a short
+// document whose stored page number is wrong, its entry's dot leader
+// drawing more glyphs than its text: the layout dropped gives back what
+// its pages held, and no more.
+func TestConvert_UpdatedTOCRelaysOutAShortDocument(t *testing.T) {
+	body := staleTOC(`TOC \o "1-1"`) + `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:bookmarkStart w:id="1" w:name="_Toc1"/><w:r><w:t>One</w:t></w:r><w:bookmarkEnd w:id="1"/></w:p>`
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 256 << 20})
+	defer done()
+	doc, err := Convert(ctx, bytes.NewReader(docx(t, body, map[string]string{"word/styles.xml": tocStyles})), testFonts(t), office.Options{UpdateIndexes: true})
+	if err != nil {
+		t.Fatalf("Convert: %v", err)
+	}
+	if mem.Held() < 0 {
+		t.Errorf("the budget holds %d bytes", mem.Held())
+	}
+	if got := entries(doc.Pages[0]); got != "One.1" {
+		t.Errorf("entries %q", got)
 	}
 }
