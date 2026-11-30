@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -228,6 +229,30 @@ func TestRead_RunsAndMerges(t *testing.T) {
 	}
 	if cellAt(sh, 0, 2) == nil || cellAt(sh, 0, 3) == nil || cellAt(sh, 0, 1) != nil {
 		t.Errorf("repeated cells = %+v", sh.Rows)
+	}
+}
+
+// TestRead_SpansAlikeMergedOnce pins the runs of a cell of many spans
+// alike: 30,000 one-letter spans in one font and one in bold make two
+// runs, the cell's text copied a few times, where joining each span to the
+// run so far copies about 450 MB.
+func TestRead_SpansAlikeMergedOnce(t *testing.T) {
+	const spans = 30_000
+	f := flat{
+		auto: `<style:style style:name="T1" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>`,
+		body: table("S", `<table:table-row><table:table-cell office:value-type="string"><text:p>`+
+			strings.Repeat(`<text:span>a</text:span>`, spans)+`<text:span text:style-name="T1">b</text:span></text:p></table:table-cell></table:table-row>`),
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	doc, _ := read(t, f.bytes())
+	runtime.ReadMemStats(&after)
+	c := cellAt(doc.Sheets[0], 0, 0)
+	if c == nil || len(c.Runs) != 2 || c.Runs[0].Text != strings.Repeat("a", spans) || c.Runs[1].Text != "b" {
+		t.Fatalf("runs = %+v", c)
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 200<<20 {
+		t.Errorf("the read allocated %d bytes, want at most 200 MiB", alloc)
 	}
 }
 

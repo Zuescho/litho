@@ -317,14 +317,17 @@ type cellText struct {
 	href string
 }
 
-// textBuilder collects a cell's text and runs.
+// textBuilder collects a cell's text and runs. A run's text is the stretch
+// of b from its start to the next run's, cut once the cell is read, so a
+// cell of many spans alike copies its text once, not once a span.
 type textBuilder struct {
-	r     *reader
-	b     strings.Builder
-	runs  []sheet.Run
-	href  string
-	space bool
-	base  sheet.Font
+	r      *reader
+	b      strings.Builder
+	runs   []sheet.Run
+	starts []int
+	href   string
+	space  bool
+	base   sheet.Font
 	// link is set inside a text:a, whose text takes [linkColor].
 	link bool
 }
@@ -367,7 +370,15 @@ func (r *reader) cellText(el *odf.Element, st *sheet.Style) cellText {
 		tb.space = true
 		tb.inline(p, nil, 0)
 	}
-	return cellText{text: tb.b.String(), runs: tb.runs, href: tb.href}
+	text := tb.b.String()
+	for i := range tb.runs {
+		end := len(text)
+		if i+1 < len(tb.starts) {
+			end = tb.starts[i+1]
+		}
+		tb.runs[i].Text = text[tb.starts[i]:end]
+	}
+	return cellText{text: text, runs: tb.runs, href: tb.href}
 }
 
 // add appends s in the font f (nil for the cell's), merging it into the
@@ -385,16 +396,13 @@ func (tb *textBuilder) add(s string, f *sheet.Font) {
 		lf.Color, lf.Underline = linkColor, sheet.Single
 		f = &lf
 	}
+	start := tb.b.Len()
 	tb.b.WriteString(s)
-	if n := len(tb.runs); n > 0 && sameFont(tb.runs[n-1].Font, f) {
-		tb.runs[n-1].Text += s
+	if n := len(tb.runs); n > 0 && sameFont(tb.runs[n-1].Font, f) || n >= maxCellRuns {
 		return
 	}
-	if len(tb.runs) >= maxCellRuns {
-		tb.runs[len(tb.runs)-1].Text += s
-		return
-	}
-	tb.runs = append(tb.runs, sheet.Run{Text: s, Font: f})
+	tb.runs = append(tb.runs, sheet.Run{Font: f})
+	tb.starts = append(tb.starts, start)
 }
 
 // sameFont reports two run fonts that draw alike.
