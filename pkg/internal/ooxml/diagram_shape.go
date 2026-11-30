@@ -5,6 +5,7 @@ import (
 	"math"
 	"strconv"
 
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 )
 
@@ -285,7 +286,7 @@ func sizedRun(run *Element, pt float64) *Element {
 		*nr = *rpr
 		nr.Attrs = append([]xml.Attr(nil), rpr.Attrs...)
 	}
-	nr.Attrs = withAttrSet(nr.Attrs, "sz", strconv.Itoa(int(math.Round(pt*100))))
+	nr.Attrs = withAttrSet(nr.Attrs, "sz", strconv.Itoa(numeric.ClampInt(math.Round(pt*100), 0, maxDiagramFontSize*100)))
 	out.Children = append(out.Children, nr)
 	for _, k := range run.Children {
 		if k != rpr {

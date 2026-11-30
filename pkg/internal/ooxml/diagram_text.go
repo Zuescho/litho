@@ -810,7 +810,7 @@ func (z *sizer) setFixed(t *textSize) {
 func (z *sizer) insets(t *textSize, pt float64) {
 	for i, f := range t.insets {
 		if t.hasInset[i] {
-			t.s.Insets[i] = int64(math.Round(float64(f*pt) * 12700))
+			t.s.Insets[i] = trunc(math.Round(float64(f*pt) * 12700))
 			t.s.Inset[i] = true
 		}
 	}

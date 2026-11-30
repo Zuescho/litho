@@ -123,6 +123,21 @@ func TestDiagramTextSizeInsets(t *testing.T) {
 	}
 }
 
+// TestDiagramTextSizeInsetsOfAHugeFactor states the inset of a margin
+// factor past any length: held at 2^53 EMU, the same on every machine,
+// where its product narrowed to int64 read the platform's overflow.
+func TestDiagramTextSizeInsetsOfAHugeFactor(t *testing.T) {
+	tied := `<dgm:constrLst><dgm:constr type="primFontSz" for="ch" forName="node" op="equ" val="20"/></dgm:constrLst>`
+	node := `<dgm:constrLst><dgm:constr type="lMarg" refType="primFontSz" fact="1e300"/></dgm:constrLst>`
+	layout := `<dgm:alg type="lin"/><dgm:shape/>` + tied +
+		`<dgm:forEach name="each" axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:alg type="tx"/><dgm:shape type="rect"/>` + node + `</dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, diagramData("a")), mustParse(t, diagramLayout(layout)), nil, nil)
+	n := d.LayOut(3*914400, 2*914400, charFit).Kids[1]
+	if n.Insets[0] != 1<<53 {
+		t.Errorf("left inset %d, want %d", n.Insets[0], int64(1<<53))
+	}
+}
+
 // TestDiagramTextSizeSecondary states a secondary size that follows the
 // primary one it refers to, and a size bounded by a factor of another's.
 func TestDiagramTextSizeSecondary(t *testing.T) {

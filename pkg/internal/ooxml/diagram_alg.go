@@ -2045,7 +2045,7 @@ func (e *engine) textAlg(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrai
 			}
 		}
 		if c.Type == "primFontSz" {
-			fontSize = c.Value
+			fontSize = min(c.Value, maxDiagramFontSize)
 		}
 	}
 	if len(s.Paragraphs) == 0 {
