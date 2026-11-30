@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -1068,6 +1069,11 @@ func (d *document) fillTOCs(secs []*section) {
 				it.target.ID = d.newID("toc")
 			}
 			p, showsPage := d.entryParagraph(f, it)
+			// The entries' markup is held as the document's is.
+			if err := limits.BudgetFrom(d.ctx).ChargeUnits(countElements(p), limits.XMLElementCost, "XML trees"); err != nil {
+				d.stop(err)
+				break
+			}
 			n := len(blocks)
 			for _, b := range d.paragraph(f.s, nil, p, 1) {
 				d.addBlock(&blocks, b)
@@ -1083,6 +1089,20 @@ func (d *document) fillTOCs(secs []*section) {
 	d.linePitch, d.page, d.columned, d.noteSect, d.noteSects = saved.linePitch, saved.page, saved.columned, saved.noteSect, saved.noteSects
 	d.inBody, d.refs = inBody, refs
 	t.filling = false
+}
+
+// countElements returns the elements of e's tree, a text's bytes counted
+// as elements of [limits.XMLElementCost] bytes each.
+func countElements(e *ooxml.Element) int64 {
+	n := int64(0)
+	stack := []*ooxml.Element{e}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		n += 1 + int64(len(cur.Text))/limits.XMLElementCost
+		stack = append(stack, cur.Children...)
+	}
+	return n
 }
 
 // splice replaces the block ph among the blocks of secs by blocks.

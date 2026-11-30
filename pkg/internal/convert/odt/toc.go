@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -32,6 +33,11 @@ const maxIndexEntries = 10_000
 // document holds a table of contents and an index of figures or two, and
 // each rebuilt index reads every source paragraph on every pass.
 const maxUpdatedIndexes = 32
+
+// entryCost is what an entry's markup holds, in bytes, as the budget
+// counts it: a paragraph, its link, its spans and their text, a few XML
+// elements.
+const entryCost = 8 * limits.XMLElementCost
 
 // Kinds of updated index.
 const (
@@ -335,6 +341,14 @@ func (b *builder) updateTOCs(res *layout.Result) bool {
 		kids, sig := b.tocBody(t, pages, &budget)
 		if sig == t.sig {
 			continue
+		}
+		if t.sig == "" {
+			// The entries' markup is held as the document's is, once: a
+			// later pass replaces it.
+			if err := limits.BudgetFrom(b.ctx).ChargeUnits(int64(len(kids)), entryCost, "XML trees"); err != nil {
+				b.stop(err)
+				return false
+			}
 		}
 		t.sig = sig
 		t.node.Children = kids
