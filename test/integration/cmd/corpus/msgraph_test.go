@@ -203,7 +203,8 @@ func TestMSGraphConvert_AsksForASourceThatNamesAnExpectedText(t *testing.T) {
 // TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries checks that a
 // workbook whose folders are entries marked deflated with no byte in them,
 // which a flate reader refuses, still gets its Letter page setup, the
-// folders copied empty.
+// folders copied as stored: Excel refuses a workbook whose folder entries
+// hold an empty deflate stream.
 func TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries(t *testing.T) {
 	t.Parallel()
 
@@ -232,6 +233,12 @@ func TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries(t *testing.T) {
 	}
 	parts := map[string]string{}
 	for _, f := range zr.File {
+		if f.Name == "xl" {
+			if f.CompressedSize64 != 0 || f.UncompressedSize64 != 0 {
+				t.Errorf("xl stores %d bytes for %d, want none", f.CompressedSize64, f.UncompressedSize64)
+			}
+			continue
+		}
 		rc, err := f.Open()
 		if err != nil {
 			t.Fatal(err)
@@ -243,7 +250,7 @@ func TestLetterPaper_ReadsAPackageWithEmptyDeflatedEntries(t *testing.T) {
 		}
 		parts[f.Name] = string(data)
 	}
-	if parts["xl"] != "" || parts["xl/worksheets/sheet1.xml"] != `<worksheet><sheetData/><pageSetup paperSize="1"/></worksheet>` {
+	if _, ok := parts["xl"]; ok || len(zr.File) != 2 || parts["xl/worksheets/sheet1.xml"] != `<worksheet><sheetData/><pageSetup paperSize="1"/></worksheet>` {
 		t.Errorf("parts %q", parts)
 	}
 }
