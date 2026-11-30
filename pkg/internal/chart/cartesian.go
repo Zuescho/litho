@@ -615,6 +615,15 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 			}
 		}
 	}
+	if !rd.office() && x.ax != nil && x.ax.Kind == DateAxis {
+		code := x.format
+		if x.ax.SourceLinked {
+			code = ""
+		}
+		if names := calcPeriodNames(xCats, code, c.Locale); names != nil {
+			x.names = names
+		}
+	}
 	if !xy {
 		for len(x.names) < x.n {
 			x.names = append(x.names, formatGeneral(float64(len(x.names)+1)))

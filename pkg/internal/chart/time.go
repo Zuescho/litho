@@ -6,6 +6,8 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/numfmt"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // timeAxis lays a date axis out as Office lays it out in time: one slot a
@@ -357,4 +359,60 @@ func officeTimeReserve(d *dim) float64 {
 	}
 	line := b.h / float64(max(1, len(b.lines)))
 	return d.pixel(last/n) + float64(line*math.Abs(detmath.Sin(r)))
+}
+
+// calcPeriodNames returns the labels LibreOffice gives a date axis over the
+// dates cats, nil when it labels them otherwise: when every date falls on
+// the first's day of the month, Calc counts the axis in months (in years
+// when every date also falls in the first's month) and labels each
+// category with the first day of its period, in code, the axis's own
+// format, or, for an axis linked to its source (code ""), in the date
+// format of the language with the full year (chart2's
+// DiagramHelper::getDateNumberFormat, NF_DATE_SYS_DDMMYYYY; en-US's
+// MM/DD/YYYY when loc names no known language). Dates on different days
+// keep their own labels.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/tdf146066.ods's line over 2022-01-15,
+//     2022-02-15 and 2022-03-15, its axis formatted YYYY-MM-DD and linked
+//     to its source, is labelled 01/01/2022, 02/01/2022 and 03/01/2022 by
+//     Calc; sc/copy-merged-number-formats.ods's axis of its own format
+//     MMM, YY keeps Oct, 13, Nov, 13 and Dec, 13.
+func calcPeriodNames(cats Data, code string, loc models.Locale) []string {
+	n := min(cats.Len(), MaxPoints)
+	if n == 0 {
+		return nil
+	}
+	dates := make([]time.Time, 0, n)
+	for i := range n {
+		v, ok := cats.number(i)
+		if !ok || v < 1 || v > maxSerialDay {
+			return nil
+		}
+		dates = append(dates, serialDate(math.Floor(v)))
+	}
+	years := true
+	for _, d := range dates {
+		if d.Day() != dates[0].Day() {
+			return nil
+		}
+		years = years && d.Month() == dates[0].Month()
+	}
+	if code == "" {
+		code = numfmt.Code(loc, numfmt.CodeDateDDMMYYYY)
+	}
+	if code == "" {
+		code = numfmt.Code("en-US", numfmt.CodeDateDDMMYYYY)
+	}
+	epoch := serialDate(0)
+	names := make([]string, 0, n)
+	for _, d := range dates {
+		start := time.Date(d.Year(), d.Month(), 1, 0, 0, 0, 0, time.UTC)
+		if years {
+			start = time.Date(d.Year(), time.January, 1, 0, 0, 0, 0, time.UTC)
+		}
+		names = append(names, formatLabel(code, math.Round(start.Sub(epoch).Hours()/24), loc))
+	}
+	return names
 }

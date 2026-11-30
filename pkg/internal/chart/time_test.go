@@ -3,6 +3,7 @@ package chart
 import (
 	"context"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -125,5 +126,32 @@ func TestRender_OfficeTimeReserve(t *testing.T) {
 	last := line.Ops[2].P[0].X
 	if want := width - officePad - officeRightRoom - 10*math.Sin(math.Pi/4); math.Abs(last-want) > 0.01 {
 		t.Errorf("last point at %v, want %v", last, want)
+	}
+}
+
+// TestCalcPeriodNames labels monthly dates of a Calc date axis with their
+// months' first days and yearly ones with their years', in the language's
+// full-year date or the axis's own format, and keeps the labels of dates on
+// different days.
+func TestCalcPeriodNames(t *testing.T) {
+	tests := []struct {
+		name  string
+		cats  []float64
+		code  string
+		want  []string
+		other bool
+	}{
+		{"months", []float64{44576, 44607, 44635}, "", []string{"01/01/2022", "02/01/2022", "03/01/2022"}, false},
+		{"own format", []float64{44576, 44607}, "MMM, YY", []string{"Jan, 22", "Feb, 22"}, false},
+		{"years", []float64{44576, 44941}, "", []string{"01/01/2022", "01/01/2023"}, false},
+		{"days", []float64{44576, 44577}, "", nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := calcPeriodNames(Data{Values: nums(tt.cats...), Cached: true}, tt.code, "en-US")
+			if tt.other && got != nil || !tt.other && !slices.Equal(got, tt.want) {
+				t.Errorf("names = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

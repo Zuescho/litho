@@ -723,6 +723,14 @@ func (r *chartReader) axis(ax *Element) *chart.Axis {
 	// chart:link-data-style-to-source).
 	if ds := r.styles[name].A(NSStyle, "data-style-name"); ds != "" {
 		a.Format = r.numberFormat(ds)
+		// An x axis of dates is a date axis, unless its type says text
+		// (chartooo:axis-type, LibreOffice's extension of ODF 1.3 Part 3,
+		// 19.12 chart:axis; a date style is 16.29.11 number:date-style).
+		if el := r.formats.Element(ScopeContent, ds); dimension == "x" && el != nil && el.Name.Local == "date-style" {
+			if t := ax.A(NSChartOOO, "axis-type"); t == "auto" || t == "date" {
+				a.Kind = chart.DateAxis
+			}
+		}
 	}
 	a.SourceLinked = r.boolProp(name, "link-data-style-to-source", false)
 	for _, g := range ax.All(NSChart, "grid") {

@@ -281,6 +281,23 @@ func TestChartFromDocument_LinkedAxisFormat(t *testing.T) {
 	}
 }
 
+// TestChartFromDocument_DateAxis reads an x axis whose data style is a
+// date style as a date axis, unless its type says text.
+func TestChartFromDocument_DateAxis(t *testing.T) {
+	st := chartStyles + `<number:date-style style:name="D"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/></number:date-style>` +
+		`<style:style style:name="dx" style:family="chart" style:data-style-name="D"><style:chart-properties chart:link-data-style-to-source="true"/></style:style>`
+	for _, tt := range []struct {
+		typ  string
+		want chart.AxisKind
+	}{{"auto", chart.DateAxis}, {"date", chart.DateAxis}, {"text", chart.CategoryAxis}} {
+		axis := `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="dx" xmlns:chartooo="http://openoffice.org/2010/chart" chartooo:axis-type="` + tt.typ + `"/>`
+		c := readODFChart(t, chartContent(st, "line", "", axis+series))
+		if len(c.Axes) == 0 || c.Axes[0].Kind != tt.want {
+			t.Errorf("axis-type %s: kind %v, want %v", tt.typ, c.Axes[0].Kind, tt.want)
+		}
+	}
+}
+
 func TestChartFromDocument_AxisLabelBreaks(t *testing.T) {
 	st := chartStyles + `<style:style style:name="b1" style:family="chart"><style:chart-properties text:line-break="true"/></style:style>` +
 		`<style:style style:name="b2" style:family="chart"><style:chart-properties text:line-break="false" chart:text-overlap="true"/></style:style>`
