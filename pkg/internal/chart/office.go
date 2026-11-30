@@ -89,16 +89,26 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 
 // officeLayout reports a chart whose title, legend and plot area Office's
 // rules place: a two-dimensional cartesian chart under [OfficeRules]
-// whose file does not place its plot area, a three-dimensional one in the
-// turned view, whose plot area Office lays out as a flat one's, a pie or
-// doughnut without data labels (officePie, officePie3DRoom: in Excel and
-// PowerPoint for a three-dimensional one), or a flat one with labels in a
-// presentation (powerPointPie). Other labelled pies, Word's
-// three-dimensional pies, radar charts and three-dimensional plots in the
-// oblique view keep LibreOffice's layout.
+// whose file does not place its plot area, a three-dimensional one, whose
+// plot area Office lays out as a flat one's (its oblique view's front
+// plane and depth fitted in that room), a pie or doughnut without data
+// labels (officePie, officePie3DRoom: in Excel and PowerPoint for a
+// three-dimensional one), or a flat one with labels in a presentation
+// (powerPointPie). Other labelled pies, Word's three-dimensional pies and
+// radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
 //
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3D_Bar-O12-XL-Charts.xlsx's
+//     oblique bars (rotX 15, rotY 20, right-angled axes): Excel's front
+//     plane runs from 141.5 to 300.1 pt down the page and starts 26.3 pt
+//     right of the chart's edge; LibreOffice's distances put it at 132.6
+//     to 304.4 pt and 19.9 pt, Office's at 138.9 to 301.8 pt and 20.9
+//     pt; its axis labels lie 3.3 pt on average from Excel's, 12.3 pt
+//     under LibreOffice's distances. libreoffice/pptx chart2/bnc864396.pptx,
+//     litho/pptx chart-3d, litho/xlsx charts_bar_column and litho/docx
+//     charts-bar-column move closer by the same measure (4.6 to 2.8, 8.5
+//     to 8.2, 1.4 to 1.3 and 4.7 to 4.7 pt).
 //   - openxmlsdk/pptx: v2FxTestFiles/presentation/Chart_3D_Column_.pptx,
 //     turned view: PowerPoint's plot area stands 31.7 pt from the chart's
 //     left edge, 15.8 pt from its top and 39.9 pt from its bottom, the
@@ -119,8 +129,7 @@ func (rd *renderer) officeLayout() bool {
 	if g0.Kind == Radar {
 		return false
 	}
-	p := rd.threeD(g0)
-	return p == nil || p.turned
+	return true
 }
 
 // pieLabelled reports a pie or doughnut group g that labels a point.

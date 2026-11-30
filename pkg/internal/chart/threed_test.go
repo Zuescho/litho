@@ -174,6 +174,25 @@ func TestRender_Office3DValueAxisEnd(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeObliqueTakesOfficeRoom lays an oblique 3-D plot out in
+// the room Office gives a flat one: the back wall's top lies where the
+// flat chart's plot area starts.
+func TestRender_OfficeObliqueTakesOfficeRoom(t *testing.T) {
+	r := typeset.Rect{Width: 361.2, Height: 300}
+	flat, _ := plotBounds(t, officeChart(4, 2, 3, 4), r)
+	c := column3D()
+	c.Rules = OfficeRules
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	c.BackWall = Frame{Fill: &Paint{Color: green}}
+	walls := paths(Render(context.Background(), ahem(t), c, r), green)
+	if len(walls) == 0 {
+		t.Fatal("no back wall")
+	}
+	if top := bounds(walls[0]).Y; math.Abs(top-flat.Y) > 0.5 {
+		t.Errorf("back wall top = %.2f, want the flat plot area's %.2f", top, flat.Y)
+	}
+}
+
 // TestTrimScale_DropsTheIntervalNoValueReaches pins which end interval a
 // trimmed scale loses: the one past the first multiple of the major unit
 // the data reach, at an automatic end that is not zero.
