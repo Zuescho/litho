@@ -3,6 +3,7 @@ package typeset
 import (
 	"context"
 	"fmt"
+	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
@@ -101,6 +102,28 @@ func (p *pageWriter) tilingPattern(ctx context.Context, t *Tiling, m Matrix) (as
 		return ast.PdfIndirectRef{}, fmt.Errorf("writing page %d: %w", p.index+1, err)
 	}
 	return p.w.alloc.Alloc(stream), nil
+}
+
+// MaxTilingCells caps the cells one fill with a tiling pattern asks a
+// viewer to paint: its area over a cell's. Anti-DoS guard, not
+// spec-mandated: ISO 32000-1, 8.7.3.1 puts no bound on how often a pattern
+// repeats, and viewers paint the cells one at a time, so a pattern whose
+// step is valid but tiny asks one page for 10^12 cells and more. A
+// page-sized box tiled with a 1 by 1 point picture asks for half a
+// million. A producer past it paints what its format paints without the
+// pattern, with a warning.
+const MaxTilingCells = 1 << 22
+
+// TilingCells returns the cells a fill of a w by h area, in the space the
+// pattern's Transform maps the cells to, asks a viewer for: +Inf when
+// the cells or the transform have no area.
+func TilingCells(t *Tiling, w, h float64) float64 {
+	m := t.Transform
+	cell := math.Abs(float64(float64(m.A*m.D)-float64(m.B*m.C))) * float64(t.XStep*t.YStep)
+	if !(cell > 0) {
+		return math.Inf(1)
+	}
+	return math.Abs(float64(w*h)) / cell
 }
 
 // minTilingStep is the least step a tiling pattern writes, the smallest

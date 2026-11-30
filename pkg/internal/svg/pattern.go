@@ -82,8 +82,10 @@ func hasElementChild(n *html.Node) bool {
 // and preserveAspectRatio, from the tile's top left; the tiles placed by
 // patternTransform. It reports false when p names no pattern element. A
 // tile of no area, or a bounding box of none for objectBoundingBox units,
-// paints nothing, and so does a pattern without content or one reached
-// again from its own content: the fill is nil.
+// paints nothing, and so does a pattern without content, one reached
+// again from its own content, or one whose tiles over the shape's box pass
+// [typeset.MaxTilingCells]: the fill is nil, and the shape paints the
+// reference's fallback.
 func (r *renderer) patternFill(p paint, st *style, box bbox) (*typeset.Fill, bool) {
 	ps := r.resolvePattern(p.url)
 	if ps == nil {
@@ -155,6 +157,11 @@ func (r *renderer) patternFill(p paint, st *style, box bbox) (*typeset.Fill, boo
 	if !invertible(tm) {
 		return nil, true
 	}
+	t := &typeset.Tiling{Width: w, Height: h, XStep: w, YStep: h, Transform: tm}
+	if hasBox && !(typeset.TilingCells(t, bw, bh) <= typeset.MaxTilingCells) {
+		r.d.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("a pattern repeated more than %d times over its shape paints its fallback colour", typeset.MaxTilingCells))
+		return nil, true
+	}
 	if r.patterning == nil {
 		r.patterning = map[*html.Node]bool{}
 	}
@@ -171,7 +178,8 @@ func (r *renderer) patternFill(p paint, st *style, box bbox) (*typeset.Fill, boo
 	}
 	// The alpha of Color, which a tiling does not paint with, carries the
 	// opacity the pattern paints at ([withAlpha], [renderer.emitPaint]).
-	return &typeset.Fill{Color: typeset.Black, Tiling: &typeset.Tiling{Content: c.out, Width: w, Height: h, XStep: w, YStep: h, Transform: tm}}, true
+	t.Content = c.out
+	return &typeset.Fill{Color: typeset.Black, Tiling: t}, true
 }
 
 // emitPaint adds the path p to the sink. A path a translucent pattern

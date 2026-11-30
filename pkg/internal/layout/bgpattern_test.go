@@ -7,6 +7,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // tiledPaths returns the paths of res's first page filled with a tiling
@@ -113,5 +114,31 @@ func TestBackgroundRepeat_GradientsStayTiles(t *testing.T) {
 		if tiled, others := tiledPaths(run(t, root, page(10, 8))); len(tiled) != 0 || others != tt.paths {
 			t.Errorf("%s: %d paths filled with a pattern and %d others, want %d plain paths", name, len(tiled), others, tt.paths)
 		}
+	}
+}
+
+// TestBackgroundRepeat_TilesPastTheCellCapDrawOnce locks a background image
+// repeated more often than typeset.MaxTilingCells, five million times over
+// a box of 10 by 8 px: it is drawn once, with a warning, as a layer of
+// tiles past maxBackgroundTiles is.
+func TestBackgroundRepeat_TilesPastTheCellCapDrawOnce(t *testing.T) {
+	t.Parallel()
+	root := doc(el(sty(width(10), height(8), func(s *css.Style) {
+		s.BackgroundImage = "i.png"
+		s.BackgroundSize = css.BackgroundSize{Width: css.Pts(px(0.004)), Height: css.Pts(px(0.004))}
+	})))
+	res, err := Layout(context.Background(), root, ahem(t), Options{Page: page(10, 8), Image: imageLoader()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tiled, _ := tiledPaths(res); len(tiled) != 0 {
+		t.Errorf("%d paths filled with a pattern of %v cells, want none", len(tiled), 5e6)
+	}
+	found := false
+	for _, w := range res.Warnings {
+		found = found || w.Code == warn.LimitReached
+	}
+	if !found {
+		t.Errorf("warnings %+v, want the background drawn once reported", res.Warnings)
 	}
 }

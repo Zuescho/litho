@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"image/color"
+	"math"
 	"regexp"
 	"strconv"
 	"testing"
@@ -190,6 +191,31 @@ func TestWriteTiling_StepsBySomethingAtAnySize(t *testing.T) {
 	for _, m := range steps {
 		if v, err := strconv.ParseFloat(string(m[1]), 64); err != nil || v <= 0 {
 			t.Errorf("step %s, want a positive number", m[1])
+		}
+	}
+}
+
+// TestTilingCells counts the cells a fill asks a viewer for: its area over
+// a cell's in the space the pattern's transform maps the cells to, and
+// +Inf for cells or a transform of no area.
+func TestTilingCells(t *testing.T) {
+	cell := func(step float64, m typeset.Matrix) *typeset.Tiling {
+		return &typeset.Tiling{XStep: step, YStep: step, Transform: m}
+	}
+	for _, tc := range []struct {
+		name string
+		t    *typeset.Tiling
+		w, h float64
+		want float64
+	}{
+		{"unit cells", cell(1, typeset.Identity), 10, 20, 200},
+		{"scaled", cell(1, typeset.Matrix{A: 2, D: 5}), 10, 20, 20},
+		{"tiny", cell(1e-6, typeset.Identity), 100, 100, 1e16},
+		{"no step", cell(0, typeset.Identity), 1, 1, math.Inf(1)},
+		{"flat transform", cell(1, typeset.Matrix{A: 1}), 1, 1, math.Inf(1)},
+	} {
+		if got := typeset.TilingCells(tc.t, tc.w, tc.h); math.Abs(got-tc.want) > 1e-9*tc.want && got != tc.want {
+			t.Errorf("%s: %v cells, want %v", tc.name, got, tc.want)
 		}
 	}
 }

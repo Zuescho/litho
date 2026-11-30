@@ -62,6 +62,29 @@ func TestDraw_Patterns(t *testing.T) {
 	}
 }
 
+// TestPatterns_TooManyCellsPaintTheFallback holds a pattern whose tiles
+// over its shape pass typeset.MaxTilingCells, a valid but tiny tile that
+// would ask a viewer for 10^16 cells: the shape paints the reference's
+// fallback colour, or nothing without one, with a warning.
+func TestPatterns_TooManyCellsPaintTheFallback(t *testing.T) {
+	t.Parallel()
+	tiny := `<pattern id="p" width="0.000001" height="0.000001" patternUnits="userSpaceOnUse"><rect width="0.0000005" height="0.0000005" fill="red"/></pattern>`
+	for _, tt := range []struct {
+		name, fill string
+		want       [3]uint8
+	}{{"fallback", "url(#p) lime", lime}, {"none", "url(#p)", white}} {
+		d := parse(t, `<svg width="100" height="100">`+tiny+`<rect width="100" height="100" fill="`+tt.fill+`"/></svg>`)
+		checkProbes(t, drawDoc(t, d, 100, 100), 40, []probe{{50, 50, tt.want}})
+		found := false
+		for _, w := range d.Warnings() {
+			found = found || w.Code == warn.LimitReached
+		}
+		if !found {
+			t.Errorf("%s: warnings %+v, want the pattern's cells reported", tt.name, d.Warnings())
+		}
+	}
+}
+
 // TestPatterns_Bounded holds that patterns painted with patterns stop at
 // maxPatternChain with a warning, that a pattern reached again from its
 // own content paints nothing there, and that a pattern text fill, which

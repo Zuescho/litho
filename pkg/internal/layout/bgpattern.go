@@ -42,8 +42,9 @@ func axisTiles(rep css.Repeat, start, size, areaStart, areaSize, clipStart, clip
 // filled with a tiling pattern whose cell is one tile: the path covers the
 // tiles' span within clip, and the pattern places a cell where each tile
 // lies. It returns nil for a layer of one tile or none, which paints its
-// tile as it is, and for a gradient, which paints its tiles one by one
-// ([engine.gradientTiles]).
+// tile as it is, for a gradient, which paints its tiles one by one
+// ([engine.gradientTiles]), and for tiles past [typeset.MaxTilingCells],
+// which [engine.tiles] draws once with a warning.
 //
 // A tiling pattern is exact: PDF repeats the cell at the steps the tiles
 // are at (ISO 32000-1, 8.7.3.1), space's gaps included (CSS Backgrounds 3,
@@ -91,17 +92,15 @@ func (e *engine) patternTiles(l *css.BackgroundLayer, pic *Picture, area, clip t
 	if !(span.Width > 0 && span.Height > 0) {
 		return nil
 	}
-	cell := typeset.Rect{Width: w, Height: h}
-	content := e.pictureFrag(pic, cell, nil)
+	t := &typeset.Tiling{Width: w, Height: h, XStep: ax.step, YStep: ay.step, Transform: typeset.Matrix{A: 1, D: 1, E: ax.first, F: ay.first}}
+	if !(typeset.TilingCells(t, span.Width, span.Height) <= typeset.MaxTilingCells) {
+		// The tiles one by one, which draw it once past their own cap.
+		return nil
+	}
+	content := e.pictureFrag(pic, typeset.Rect{Width: w, Height: h}, nil)
 	if content == nil {
 		return nil
 	}
-	return &typeset.Path{Ops: rectOps(span), Fill: &typeset.Fill{Tiling: &typeset.Tiling{
-		Content:   []typeset.Fragment{content},
-		Width:     w,
-		Height:    h,
-		XStep:     ax.step,
-		YStep:     ay.step,
-		Transform: typeset.Matrix{A: 1, D: 1, E: ax.first, F: ay.first},
-	}}}
+	t.Content = []typeset.Fragment{content}
+	return &typeset.Path{Ops: rectOps(span), Fill: &typeset.Fill{Tiling: t}}
 }
