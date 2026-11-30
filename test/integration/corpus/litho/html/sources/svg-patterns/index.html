@@ -15,7 +15,7 @@
 <h1>Patterns in SVG</h1>
 
 <h2>A bar chart with hatched bars</h2>
-<p>Each series is told apart by its hatching as well as its colour, so the chart reads in black and white.</p>
+<p>Each series is told apart by its hatching as well as its colour, so the chart reads in black and white. The last quarter is a forecast, shaded by a translucent hatching behind its bars.</p>
 <svg width="640" height="220" viewBox="0 0 640 220">
   <title>Sales of three products over four quarters, each product hatched differently</title>
   <defs>
@@ -31,7 +31,12 @@
       <rect width="8" height="8" fill="#e9f5db"/>
       <circle cx="4" cy="4" r="2" fill="#386641"/>
     </pattern>
+    <pattern id="forecast" width="7.5" height="7.5" patternUnits="userSpaceOnUse">
+      <rect width="7.5" height="3" fill="#457b9d"/>
+    </pattern>
   </defs>
+  <rect x="40" y="10" width="580" height="180" fill="#f4f1de"/>
+  <rect x="465" y="12" width="152" height="176" fill="url(#forecast)" fill-opacity="0.4"/>
   <g stroke="#333" stroke-width="1">
     <line x1="40" y1="190" x2="620" y2="190"/>
     <line x1="40" y1="10" x2="40" y2="190"/>
