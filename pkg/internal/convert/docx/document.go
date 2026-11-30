@@ -58,6 +58,9 @@ type settings struct {
 	// (MS-DOCX, 2.3.4 compatibilityMode): 15 for Word 2013 and later, 0
 	// when unset, which reads as an earlier version.
 	compat int
+	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
+	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
+	balanceSpaces bool
 	// math are the math settings (22.1.2.62 mathPr).
 	math omml.Settings
 	// footnotePr and endnotePr are the document-wide note properties
@@ -387,7 +390,11 @@ func (d *document) readSettings(root *ooxml.Element) {
 		d.settings.langEastAsia = attrOr(t, "eastAsia")
 		d.settings.langBidi = attrOr(t, "bidi")
 	}
-	for _, c := range root.Child(w, "compat").Kids() {
+	compat := root.Child(w, "compat")
+	if b, fe := compat.Child(w, "balanceSingleByteDoubleByteWidth"), compat.Child(w, "useFELayout"); b != nil && fe != nil {
+		d.settings.balanceSpaces = ooxml.Toggle(b) && ooxml.Toggle(fe)
+	}
+	for _, c := range compat.Kids() {
 		if c.Is(w, "compatSetting") && attrOr(c, "name") == "compatibilityMode" {
 			if v, ok := ooxml.Int(attrOr(c, "val")); ok {
 				d.settings.compat = v

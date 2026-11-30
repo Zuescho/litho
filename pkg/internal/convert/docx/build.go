@@ -1560,6 +1560,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	// csSt is the style of the text of a run marked cs or rtl, complex
 	// script throughout, made at its first ([document.complexStyle]).
 	var csSt *css.Style
+	// spaced is the style of the runs of spaces Word balances
+	// ([document.balancedSpaces]), made at the first.
+	var spaced *css.Style
 	forced := boolOf(props.cs) || boolOf(props.rtl)
 	// flushAs makes the text buffered so far text nodes, set by mark.
 	flushAs := func(mark func(tn *layout.Node)) {
@@ -1575,6 +1578,19 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 				csSt = d.complexStyle(ps, props, lineMult)
 			}
 			if !forced || csSt == st && props.langBidi == nil {
+				if extra, ok := d.balancedSpaces(props, st); ok && strings.Contains(t, "  ") {
+					if spaced == nil {
+						sp := *st
+						sp.WordSpacing = css.Pts(extra)
+						spaced = d.share(&sp)
+					}
+					for _, tn := range d.balancedText(t, st, spaced) {
+						mark(tn)
+						el.Children = append(el.Children, tn)
+					}
+					buf.Reset()
+					return
+				}
 				tn := &layout.Node{Kind: layout.Text, Style: st, Text: t}
 				mark(tn)
 				el.Children = append(el.Children, tn)
