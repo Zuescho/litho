@@ -1,7 +1,9 @@
 package docx
 
 import (
+	"cmp"
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -710,30 +712,80 @@ func (d *document) vmlTypeOf(k *ooxml.Element) *ooxml.Element {
 }
 
 // vmlGradient returns the linear gradient of a v:fill of type gradient
-// (Part 4, 14.1.2.5 type, color2, angle) whose first colour is c: from
-// color2 to c along the direction angle plus 90 degrees, clockwise from
-// the positive x axis; white for a missing color2. nil for another type.
+// (Part 4, 14.1.2.5 type, color2, colors, angle) whose first colour is c:
+// from color2 to c along the direction angle plus 90 degrees, clockwise
+// from the positive x axis; white for a missing color2. A colors list
+// replaces both ends: each of its stops at its position from c's end, 0,
+// to color2's, 1, in c's opacity. nil for another type.
 //
 // # Corpus evidence
 //
 //   - litho/docx shapes-wordart: Word fills the Classic WordArt of fill
 //     colour #4472C4, color2 #ED7D31 and angle -90 from #ED7D31 at its
 //     left edge to #4472C4 at its right.
+//   - libreoffice/docx ooxmlexport/fdo78300.docx: Word fills the WordArt
+//     of angle -90 and colors "0 #a603ab;13763f #0819fb;22938f
+//     #1a8d48;34079f yellow;47841f #ee3f17;57672f #e81766;1 #a603ab" with
+//     the stops from its right edge to its left: purple, pink and orange
+//     over "Homer", yellow over "was", green, blue and purple over
+//     "sleeping".
 func vmlGradient(fill *ooxml.Element, c css.Color) *ooxml.Gradient {
 	if attrOr(fill, "type") != "gradient" {
 		return nil
-	}
-	c2 := css.Color{R: 1, G: 1, B: 1, A: c.A}
-	if v, ok := ooxml.VMLColor(attrOr(fill, "color2")); ok {
-		c2 = v
-		c2.A = c.A
 	}
 	angle, _ := ooxml.Measure(strings.TrimSuffix(attrOr(fill, "angle"), "fd"), 1)
 	if strings.HasSuffix(attrOr(fill, "angle"), "fd") {
 		angle /= 65536
 	}
 	tc := func(c css.Color) typeset.Color { return typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A} }
+	if stops := vmlColors(attrOr(fill, "colors"), c.A); len(stops) >= 2 {
+		return &ooxml.Gradient{Stops: stops, Angle: angle + 90}
+	}
+	c2 := css.Color{R: 1, G: 1, B: 1, A: c.A}
+	if v, ok := ooxml.VMLColor(attrOr(fill, "color2")); ok {
+		c2 = v
+		c2.A = c.A
+	}
 	return &ooxml.Gradient{Stops: []typeset.ColorStop{{Offset: 0, Color: tc(c2)}, {Offset: 1, Color: tc(c)}}, Angle: angle + 90}
+}
+
+// maxVMLColors caps the stops of a VML gradient's colors list. Anti-DoS
+// guard, not spec-mandated: Word's preset gradients state at most ten.
+const maxVMLColors = 256
+
+// vmlColors reads the colors list of a v:fill (Part 4, 14.1.2.5 colors:
+// stops separated by semicolons, each a position, a fraction or a count
+// of 65536ths, then a colour) as the stops of [vmlGradient]: each at one
+// less its position, in the order of their offsets, in opacity alpha. An
+// entry that does not read is left out; nil when fewer than two read.
+func vmlColors(list string, alpha float64) []typeset.ColorStop {
+	if strings.TrimSpace(list) == "" {
+		return nil
+	}
+	var stops []typeset.ColorStop
+	for entry := range strings.SplitSeq(list, ";") {
+		if len(stops) >= maxVMLColors {
+			break
+		}
+		pos, col, ok := strings.Cut(strings.TrimSpace(entry), " ")
+		if !ok {
+			continue
+		}
+		at, okP := ooxml.VMLFraction(pos)
+		c, okC := ooxml.VMLColor(strings.TrimSpace(col))
+		if !okP || !okC {
+			continue
+		}
+		stops = append(stops, typeset.ColorStop{Offset: 1 - at, Color: typeset.Color{R: c.R, G: c.G, B: c.B, A: alpha}})
+	}
+	if len(stops) < 2 {
+		return nil
+	}
+	// The list runs from c's end; reversed, stops that share a position
+	// keep their order along the gradient.
+	slices.Reverse(stops)
+	slices.SortStableFunc(stops, func(a, b typeset.ColorStop) int { return cmp.Compare(a.Offset, b.Offset) })
+	return stops
 }
 
 // vmlOn reads a VML boolean attribute (Part 4, 14.1.2.19 ST_TrueFalse: t,

@@ -3,6 +3,7 @@ package docx
 import (
 	"fmt"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -326,6 +327,37 @@ func TestVMLStroke(t *testing.T) {
 		ss := vmlShapeStyle(root.Kids()[0], nil)
 		if ss.Dash != tc.dash || fmt.Sprint(ss.CustDash) != fmt.Sprint(tc.cust) || ss.Head != tc.head || ss.Tail != tc.tail || ss.Cap != tc.cap || ss.Join != tc.join {
 			t.Errorf("%s: dash %q %v head %+v tail %+v cap %v join %v", tc.name, ss.Dash, ss.CustDash, ss.Head, ss.Tail, ss.Cap, ss.Join)
+		}
+	}
+}
+
+// TestVMLGradient_Colors checks that a VML gradient's colors list replaces
+// its two ends, each stop at one less its position, stops that share a
+// position kept in their order along the gradient, entries that do not
+// read left out, and that a list of fewer than two stops leaves the ends.
+func TestVMLGradient_Colors(t *testing.T) {
+	t.Parallel()
+	purple := typeset.Color{R: 0x94 / 255.0, B: 0xed / 255.0, A: 0.5}
+	for _, tc := range []struct {
+		name, attrs string
+		want        []typeset.ColorStop
+	}{
+		{"ends", `color2="red"`, []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: purple}}},
+		{"list", `colors="0 #0000ff;32768f yellow;1 red"`, []typeset.ColorStop{
+			{Offset: 0, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 0.5, Color: typeset.Color{R: 1, G: 1, A: 0.5}}, {Offset: 1, Color: typeset.Color{B: 1, A: 0.5}},
+		}},
+		{"hard edge", `colors="0 red;.5 red;.5 #0000ff;1 #0000ff"`, []typeset.ColorStop{
+			{Offset: 0, Color: typeset.Color{B: 1, A: 0.5}}, {Offset: 0.5, Color: typeset.Color{B: 1, A: 0.5}}, {Offset: 0.5, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: typeset.Color{R: 1, A: 0.5}},
+		}},
+		{"unreadable entries", `color2="red" colors="x red;0 nocolor;1"`, []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: purple}}},
+	} {
+		root, err := ooxml.Parse(t.Context(), []byte(`<w:pict `+nsDecl+`><v:fill type="gradient" `+tc.attrs+`/></w:pict>`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g := vmlGradient(root.Kids()[0], css.Color{R: 0x94 / 255.0, B: 0xed / 255.0, A: 0.5})
+		if g == nil || !slices.Equal(g.Stops, tc.want) {
+			t.Errorf("%s: %+v, want %+v", tc.name, g, tc.want)
 		}
 	}
 }
