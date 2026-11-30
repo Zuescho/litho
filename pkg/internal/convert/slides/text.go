@@ -1515,6 +1515,26 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 			// rounded tenth of a single line would set them 4.5 pt deep.
 			st.TextDecorationThickness = css.Pts(st.FontSize / 25)
 		}
+		if rs.UnderlineColor.A > 0 {
+			st.TextDecorationColor = rs.UnderlineColor
+		}
+		if w := rs.UnderlineWidth; numeric.PositiveFinite(w) {
+			// PowerPoint strokes the underline's line around its fill:
+			// the underline grows by the line's width, and shows the
+			// line's colour once the line covers the fill.
+			base := st.FontSize / singleUnderline
+			switch {
+			case rs.UnderlineHeavy:
+				base = st.FontSize / 10
+			case rs.UnderlineStyle == css.DecorationDouble:
+				base = st.FontSize / 25
+			}
+			w = min(w, maxFontSize)
+			st.TextDecorationThickness = css.Pts(base + w)
+			if rs.UnderlineLineColor.A > 0 && w >= base {
+				st.TextDecorationColor = rs.UnderlineLineColor
+			}
+		}
 	}
 	if rs.Strike {
 		st.TextDecoration |= css.LineThrough
@@ -2104,3 +2124,15 @@ func formulaNode(r *Run, is *css.Style, box *formula.Box) *layout.Node {
 	}
 	return node
 }
+
+// singleUnderline is the font size over the thickness of the fill of a
+// single underline that PowerPoint strokes a line around (ECMA-376 Part
+// 1, 21.1.2.3 uLn).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 32 point runs underlined single print a 2.2 point
+//     line; with a 3 point uLn, a 5 point line in the uLn's colour over
+//     a uFill; heavy with a 1 point uLn, 4.3 points, the uFill's colour
+//     inside a band of the uLn's on either edge.
+const singleUnderline = 15

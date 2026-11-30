@@ -487,6 +487,30 @@ func TestText_UnderlineAndStrikeStyles(t *testing.T) {
 	}
 }
 
+// TestText_UnderlineApart reads an underline's own fill and line
+// (ECMA-376 Part 1, 21.1.2.3.9 rPr uFill and uLn): uFill's colour, uLn's
+// width and colour, and uFillTx and uLnTx leave all three to the text.
+func TestText_UnderlineApart(t *testing.T) {
+	t.Parallel()
+	blue, green := `<a:solidFill><a:srgbClr val="0070C0"/></a:solidFill>`, `<a:solidFill><a:srgbClr val="00B050"/></a:solidFill>`
+	doc, _ := readDeck(t, testDeck{slides: []testSlide{{
+		tree: textBox("TB", 0, 0, 1, 1, `<a:bodyPr/><a:p>`+
+			`<a:r><a:rPr u="sng"><a:uFill>`+blue+`</a:uFill></a:rPr><a:t>a</a:t></a:r>`+
+			`<a:r><a:rPr u="sng"><a:uLn w="38100">`+green+`</a:uLn><a:uFill>`+blue+`</a:uFill></a:rPr><a:t>b</a:t></a:r>`+
+			`<a:r><a:rPr u="sng"><a:uLnTx/><a:uFillTx/></a:rPr><a:t>c</a:t></a:r></a:p>`),
+	}}})
+	runs := doc.Slides[0].Shapes[0].Text.Paragraphs[0].Runs
+	for i, want := range []struct {
+		fill, line css.Color
+		width      float64
+	}{{rgb(0x0070C0), css.Color{}, 0}, {rgb(0x0070C0), rgb(0x00B050), 3}, {css.Color{}, css.Color{}, 0}} {
+		s := runs[i].Style
+		if !sameColor(s.UnderlineColor, want.fill) || s.UnderlineColor.A != want.fill.A || !sameColor(s.UnderlineLineColor, want.line) || s.UnderlineLineColor.A != want.line.A || s.UnderlineWidth != want.width {
+			t.Errorf("run %d underline fill %+v line %+v at %v, want %+v, %+v at %v", i, s.UnderlineColor, s.UnderlineLineColor, s.UnderlineWidth, want.fill, want.line, want.width)
+		}
+	}
+}
+
 // TestOuterShadow_RotWithShape reads outerShdw rotWithShape (ECMA-376
 // Part 1, 20.1.8.45), true when absent by the schema's default.
 func TestOuterShadow_RotWithShape(t *testing.T) {

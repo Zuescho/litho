@@ -813,8 +813,15 @@ type RunStyle struct {
 	Underline      bool
 	UnderlineStyle css.DecorationStyle
 	UnderlineHeavy bool
-	Strike         bool
-	DoubleStrike   bool
+	// UnderlineColor fills the underline apart from the text, a zero
+	// alpha for the text's colour (ECMA-376 Part 1, 21.1.2.3 uFill);
+	// UnderlineWidth and UnderlineLineColor are the line drawn around it,
+	// 0 and a zero alpha for none (uLn).
+	UnderlineColor     css.Color
+	UnderlineWidth     float64
+	UnderlineLineColor css.Color
+	Strike             bool
+	DoubleStrike       bool
 	// Color is the text colour, black when zero.
 	Color css.Color
 	// Highlight paints the run's text box behind its glyphs, the zero

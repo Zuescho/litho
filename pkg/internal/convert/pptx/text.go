@@ -840,6 +840,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	} else if col, ok := sc.resolver(nil)("tx1"); ok {
 		s.Color = col
 	}
+	r.underlineApart(c, sc, &s)
 	if h := c.child("highlight"); h != nil {
 		if col, ok := sc.color(h, nil); ok {
 			s.Highlight = col
@@ -853,6 +854,27 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	}
 	s.Paint = r.runPaint(c, sc)
 	return s
+}
+
+// underlineApart reads the underline's own fill and line along c
+// (ECMA-376 Part 1, 21.1.2.3.9 rPr): uFill, a fill whose colour fills the
+// underline, and uLn, a line PowerPoint strokes around it, its width and
+// its fill's colour; uFillTx and uLnTx, the text's own, leave them to the
+// text.
+func (r *reader) underlineApart(c chain, sc scope, s *slides.RunStyle) {
+	if f := c.first("uFill", "uFillTx"); f != nil && f.Local == "uFill" {
+		if col, ok := sc.color(f.Child(ooxml.NSA, "solidFill"), nil); ok {
+			s.UnderlineColor = col
+		}
+	}
+	if l := c.first("uLn", "uLnTx"); l != nil && l.Local == "uLn" {
+		if w := emuAttr(l, "w"); numeric.PositiveFinite(w) {
+			s.UnderlineWidth = w
+		}
+		if col, ok := sc.color(l.Child(ooxml.NSA, "solidFill"), nil); ok {
+			s.UnderlineLineColor = col
+		}
+	}
 }
 
 // runPaint reads how a run's properties paint its glyphs otherwise than
