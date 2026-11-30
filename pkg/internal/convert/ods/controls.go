@@ -197,10 +197,13 @@ func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anc
 		widget: func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
 			shown := formfield.ODFFace(ctx, fonts, fe, &f, box)
 			other := formfield.ODFFace(ctx, fonts, fe, &off, box)
+			// The widget holds the frame's outer half too.
+			const half = formfield.ODFFrameWidth / 2
+			wr := typeset.Rect{X: box.X - half, Y: box.Y - half, Width: box.Width + formfield.ODFFrameWidth, Height: box.Height + formfield.ODFFrameWidth}
 			if f.Checked {
-				return box, shown, other
+				return wr, shown, other
 			}
-			return box, other, shown
+			return wr, other, shown
 		},
 	}
 	r.place(ts, el, at, art)

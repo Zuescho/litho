@@ -582,7 +582,8 @@ func (b *builder) fields(s *Slide, m typeset.Matrix, sect *typeset.StructElem) [
 			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a slide holds more than %d form fields or the presentation more than %d; the rest are left out", typeset.MaxFieldsPerPage, typeset.MaxFields))
 			break
 		}
-		r := transformRect(m, sf.Box)
+		o := max(sf.Outset, 0)
+		r := transformRect(m, typeset.Rect{X: sf.Box.X - o, Y: sf.Box.Y - o, Width: sf.Box.Width + 2*o, Height: sf.Box.Height + 2*o})
 		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
 			continue
 		}

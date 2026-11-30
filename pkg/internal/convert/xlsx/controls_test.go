@@ -1,9 +1,14 @@
 package xlsx
 
 import (
+	"bytes"
+	"context"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -87,6 +92,63 @@ func TestClientAnchor(t *testing.T) {
 	for _, bad := range []string{"", "1,2,3", "a,b,c,d,e,f,g,h", "1,2,3,4,5,6,7,8,9"} {
 		if _, _, ok := clientAnchor(bad); ok {
 			t.Errorf("clientAnchor(%q) reads", bad)
+		}
+	}
+}
+
+// TestControls_Fields reads, when the conversion writes form fields, a
+// check box as a check box field whose widget is its square, the option
+// buttons from one marked FirstButton as one radio group named by their
+// captions, a drop-down as a combo box and a list as a list box of the
+// cells of their range, named as Excel names them; a button and a label
+// are no field. Without the option no control is a field.
+func TestControls_Fields(t *testing.T) {
+	t.Parallel()
+	shape := func(kind, caption, extra string, row int) string {
+		tb := ""
+		if caption != "" {
+			tb = `<v:textbox><div><font face="Test Sans" size="160">` + caption + `</font></div></v:textbox>`
+		}
+		return `<v:shape>` + tb + `<x:ClientData ObjectType="` + kind + `"><x:Anchor>1, 0, ` + strconv.Itoa(row) + `, 0, 3, 0, ` + strconv.Itoa(row+1) + `, 0</x:Anchor>` + extra + `</x:ClientData></v:shape>`
+	}
+	vml := shape("Checkbox", "Agree", `<x:Checked>1</x:Checked>`, 3) +
+		shape("Radio", "Red", `<x:FirstButton/>`, 5) + shape("Radio", "Blue", `<x:Checked>1</x:Checked>`, 6) +
+		shape("Drop", "", `<x:FmlaRange>$A$1:$A$2</x:FmlaRange><x:Sel>2</x:Sel>`, 8) +
+		shape("List", "", `<x:FmlaRange>$A$1:$A$2</x:FmlaRange><x:Sel>1</x:Sel>`, 10) +
+		shape("Button", "Go", ``, 12)
+	data := controlWorkbook(t, vml)
+	doc, _, err := load(context.Background(), bytes.NewReader(data), testFonts(t), office.Options{FormFields: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := doc.Sheets[0].Drawings
+	if len(ds) != 6 || ds[5].Field != nil {
+		t.Fatalf("%d drawings, the button a field: %v", len(ds), len(ds) == 6 && ds[5].Field != nil)
+	}
+	f := ds[0].Field.Field
+	if f.Kind != typeset.FieldCheckBox || f.Name != "Agree" || !f.Checked {
+		t.Errorf("check box field %+v", f)
+	}
+	box := typeset.Rect{Width: 100, Height: 20}
+	wr, on, off, ok := ds[0].Field.Widget(context.Background(), box)
+	if !ok || wr.Width != markSide+markLine || len(on) != 2 || len(off) != 1 {
+		t.Errorf("check box widget %+v, on %d, off %d", wr, len(on), len(off))
+	}
+	red, blue := ds[1].Field.Field, ds[2].Field.Field
+	if red.Kind != typeset.FieldRadio || red.Name != blue.Name || red.OnState != "Red" || blue.OnState != "Blue" || red.Checked || !blue.Checked {
+		t.Errorf("radio fields %+v and %+v", red, blue)
+	}
+	drop, list := ds[3].Field.Field, ds[4].Field.Field
+	if drop.Kind != typeset.FieldCombo || drop.Name != "Drop Down 4" || drop.Value != "Green" || !slices.Equal(drop.Options, []string{"Red", "Green"}) {
+		t.Errorf("drop-down field %+v", drop)
+	}
+	if list.Kind != typeset.FieldList || list.Name != "List Box 5" || list.Value != "Red" {
+		t.Errorf("list field %+v", list)
+	}
+	plain, _ := readBytes(t, data)
+	for _, d := range plain.Sheets[0].Drawings {
+		if d.Field != nil {
+			t.Error("a field without the option")
 		}
 	}
 }

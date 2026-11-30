@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strconv"
@@ -128,6 +129,9 @@ func (w *sheetReader) controls(id string) error {
 		return err
 	}
 	n := 0
+	// group names the option buttons of one group: those from a button
+	// marked FirstButton to the next.
+	group := ""
 	for _, sp := range root.Kids() {
 		cd := sp.Child(nsExcelVML, "ClientData")
 		if !sp.Is(ooxml.NSV, "shape") || cd == nil {
@@ -153,6 +157,12 @@ func (w *sheetReader) controls(id string) error {
 		c := w.control(kind, sp, cd)
 		d := sheet.Drawing{From: from, To: &to, Shape: true, Name: c.caption, Alt: c.caption}
 		d.Picture = c.picture(r.fonts)
+		if r.formFields {
+			if kind == ctrlRadio && (group == "" || cd.Child(nsExcelVML, "FirstButton") != nil) {
+				group = fmt.Sprintf("Option Buttons %d", n)
+			}
+			d.Field = w.controlField(c, cd, n, group)
+		}
 		w.sh.Drawings = append(w.sh.Drawings, d)
 	}
 	return nil
@@ -270,6 +280,12 @@ func (w *sheetReader) listItem(ref, sel string) string {
 	if row > rg.LastRow {
 		return ""
 	}
+	return w.cellText(row, col)
+}
+
+// cellText returns the text the cell at row and col of the sheet holds,
+// a number in its shortest form, "" for none.
+func (w *sheetReader) cellText(row, col int) string {
 	c, ok := w.cellAt(row, col)
 	if !ok {
 		return ""
@@ -315,23 +331,7 @@ func (c *control) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect)
 	cy := box.Y + float64(box.Height/2)
 	switch c.kind {
 	case ctrlCheckbox, ctrlRadio:
-		m := typeset.Rect{X: box.X + markInset, Y: cy - markSide/2, Width: markSide, Height: markSide}
-		if c.kind == ctrlCheckbox {
-			out = append(out, markFace(rectOps(m)))
-			if c.checked {
-				out = append(out, &typeset.Path{Ops: []typeset.PathOp{
-					moveOp(m.X+float64(m.Width*0.3), m.Y+float64(m.Height*0.52)),
-					lineOp(m.X+float64(m.Width*0.45), m.Y+float64(m.Height*0.68)),
-					lineOp(m.X+float64(m.Width*0.72), m.Y+float64(m.Height*0.32)),
-				}, Stroke: &typeset.Stroke{Color: ctrlMark, Width: markLine}})
-			}
-		} else {
-			out = append(out, markFace(ellipseOps(m)))
-			if c.checked {
-				in := typeset.Rect{X: m.X + float64(m.Width*0.25), Y: m.Y + float64(m.Height*0.25), Width: m.Width / 2, Height: m.Height / 2}
-				out = append(out, filled(ellipseOps(in), ctrlBlack))
-			}
-		}
+		out = append(out, c.mark(c.markBox(box), c.checked)...)
 		out = append(out, c.text(ctx, fonts, box.X+captionInset, cy, 0, false)...)
 	case ctrlButton:
 		out = append(out, &typeset.Path{Ops: roundRectOps(box, 2.5), Fill: &typeset.Fill{Color: ctrlWhite}, Stroke: &typeset.Stroke{Color: ctrlBorder, Width: controlLine}})
@@ -354,6 +354,34 @@ func (c *control) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect)
 		out = append(out, c.bar(box)...)
 	}
 	return []typeset.Fragment{&typeset.Group{Clip: ooxml.RectPath(box), Content: out}}
+}
+
+// markBox returns the box of a check box's square or an option button's
+// circle in the control's box.
+func (c *control) markBox(box typeset.Rect) typeset.Rect {
+	return typeset.Rect{X: box.X + markInset, Y: box.Y + float64(box.Height/2) - markSide/2, Width: markSide, Height: markSide}
+}
+
+// mark paints a check box's square or an option button's circle in m,
+// with its check mark or its dot when checked.
+func (c *control) mark(m typeset.Rect, checked bool) []typeset.Fragment {
+	if c.kind == ctrlCheckbox {
+		out := []typeset.Fragment{markFace(rectOps(m))}
+		if checked {
+			out = append(out, &typeset.Path{Ops: []typeset.PathOp{
+				moveOp(m.X+float64(m.Width*0.3), m.Y+float64(m.Height*0.52)),
+				lineOp(m.X+float64(m.Width*0.45), m.Y+float64(m.Height*0.68)),
+				lineOp(m.X+float64(m.Width*0.72), m.Y+float64(m.Height*0.32)),
+			}, Stroke: &typeset.Stroke{Color: ctrlMark, Width: markLine}})
+		}
+		return out
+	}
+	out := []typeset.Fragment{markFace(ellipseOps(m))}
+	if checked {
+		in := typeset.Rect{X: m.X + float64(m.Width*0.25), Y: m.Y + float64(m.Height*0.25), Width: m.Width / 2, Height: m.Height / 2}
+		out = append(out, filled(ellipseOps(in), ctrlBlack))
+	}
+	return out
 }
 
 // bar paints a spinner or a scroll bar: arrows at its two ends, along x
@@ -555,4 +583,87 @@ func stroked(ops []typeset.PathOp, c typeset.Color) *typeset.Path {
 
 func filled(ops []typeset.PathOp, c typeset.Color) *typeset.Path {
 	return &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: c}}
+}
+
+// maxListItems bounds the items a list or a drop-down's field lists from
+// its range. Anti-DoS guard, not spec-mandated: the range is the file's
+// to choose, and a list a reader scrolls holds tens of items.
+const maxListItems = 1024
+
+// excelNames are the names Excel gives a control of each kind a field
+// takes, before its number on the sheet.
+var excelNames = map[controlKind]string{ctrlCheckbox: "Check Box", ctrlRadio: "Option Button", ctrlDrop: "Drop Down", ctrlList: "List Box"} // a read-only table of Excel's control names.
+
+// controlField returns the form field the control c of client data cd,
+// the n-th control of the sheet, becomes when the conversion writes
+// fields, nil for a kind no field takes (a button, a label, a group box,
+// a spinner, a scroll bar). A check box or an option button is a check
+// box or a radio button whose widget is its square or circle and draws
+// it with its mark, the caption staying on the page; the option buttons
+// of group are one radio group, each named in it by its caption. A
+// drop-down is a combo box and a list a list box, of the cells of their
+// range (14.4.2.33 FmlaRange), whose widget is the control's box and
+// draws the control. A field is named by its caption, else as Excel
+// names the control.
+func (w *sheetReader) controlField(c *control, cd *ooxml.Element, n int, group string) *sheet.DrawingField {
+	name := cmp.Or(c.caption, fmt.Sprintf("%s %d", excelNames[c.kind], n))
+	if c.kind == ctrlDrop {
+		// A drop-down's caption is its selected item.
+		name = fmt.Sprintf("%s %d", excelNames[c.kind], n)
+	}
+	fonts := w.r.fonts
+	switch c.kind {
+	case ctrlCheckbox, ctrlRadio:
+		f := typeset.Field{Kind: typeset.FieldCheckBox, Name: name, Checked: c.checked}
+		if c.kind == ctrlRadio {
+			f.Kind, f.Name, f.OnState = typeset.FieldRadio, group, cmp.Or(c.caption, fmt.Sprintf("Choice_%d", n))
+		}
+		return &sheet.DrawingField{
+			Field: f,
+			Page: func(ctx context.Context, box typeset.Rect) []typeset.Fragment {
+				return []typeset.Fragment{&typeset.Group{Clip: ooxml.RectPath(box), Content: c.text(ctx, fonts, box.X+captionInset, box.Y+float64(box.Height/2), 0, false)}}
+			},
+			Widget: func(_ context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment, bool) {
+				// The widget holds the outline's outer half too.
+				m := c.markBox(box)
+				const half = markLine / 2
+				return typeset.Rect{X: m.X - half, Y: m.Y - half, Width: m.Width + markLine, Height: m.Height + markLine}, c.mark(m, true), c.mark(m, false), true
+			},
+		}
+	case ctrlDrop, ctrlList:
+		items := w.listItems(clientText(cd, "FmlaRange"))
+		f := typeset.Field{Kind: typeset.FieldCombo, Name: name, Options: items, Value: c.caption}
+		if c.kind == ctrlList {
+			f.Kind, f.Value = typeset.FieldList, ""
+			if i, err := intconv.Atoi32(clientText(cd, "Sel")); err == nil && i >= 1 && i <= len(items) {
+				f.Value = items[i-1]
+			}
+		}
+		return &sheet.DrawingField{
+			Field: f,
+			Widget: func(ctx context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment, bool) {
+				// The widget holds the frame's outer half too.
+				const half = controlLine / 2
+				return typeset.Rect{X: box.X - half, Y: box.Y - half, Width: box.Width + controlLine, Height: box.Height + controlLine}, c.draw(ctx, fonts, box), nil, true
+			},
+		}
+	case ctrlButton, ctrlLabel, ctrlGroup, ctrlSpin, ctrlScroll:
+	}
+	return nil
+}
+
+// listItems returns the text of the cells of the range ref of the sheet,
+// row by row, at most [maxListItems].
+func (w *sheetReader) listItems(ref string) []string {
+	rg, ok := rangeRef(ref)
+	if !ok {
+		return nil
+	}
+	var out []string
+	for row := rg.FirstRow; row <= rg.LastRow && len(out) < maxListItems; row++ {
+		for col := rg.FirstColumn; col <= rg.LastColumn && len(out) < maxListItems; col++ {
+			out = append(out, w.cellText(row, col))
+		}
+	}
+	return out
 }

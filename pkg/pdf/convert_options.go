@@ -976,7 +976,14 @@ func WithComments(view models.Comments) OfficeOption {
 // number field a text field, a check box a check box, the radio buttons
 // of one name one radio button group, a list box a list box, a drop-down
 // list box or a combo box a combo box. In an ODS or ODP source, a
-// draw:control of a sheet or a page becomes a field of the same kinds.
+// draw:control of a sheet or a page becomes a field of the same kinds. In
+// an XLSX source, a form control of a sheet's legacy drawing (ECMA-376
+// Part 4, 14.4) becomes a field: a check box a check box, the option
+// buttons from one that starts a group to the next one radio button
+// group, a drop-down a combo box and a list a list box of the cells of
+// their range; its name is its caption, else Excel's ("Drop Down 4"). A
+// PPTX source's controls are ActiveX controls, which PowerPoint prints as
+// their picture: the option leaves a presentation unchanged.
 //
 // A field holds the value its control shows, the items of a list, and its
 // control's state: checked, read-only (a locked or disabled control),
@@ -998,6 +1005,10 @@ func WithComments(view models.Comments) OfficeOption {
 // field's appearance, which every viewer draws and prints, in the same
 // place, the frame and a list's highlight staying on the page, so a
 // viewer that does not fill forms shows the same page.
+//
+// An XLSX check box or option button keeps its caption on the page, its
+// field's widget being its square or circle; a drop-down's or a list's
+// widget is the whole control.
 //
 // A sheet of an ODS source prints its push buttons and check boxes as
 // Calc prints them, and nothing of its other controls; with the option a
@@ -1035,13 +1046,14 @@ func WithComments(view models.Comments) OfficeOption {
 // without them: the Helvetica of the default resources draws in no
 // content stream.
 //
-// Not supported: push buttons, signature fields, actions, scripts and
-// calculations (a legacy field's macros, a date field's format), a
-// field's border and background, which stay on the page, a list box's
-// highlight, which does not follow a selection a reader changes, an ODT
-// check box's or radio button's form:label, which LibreOffice draws under
-// an empty clip, and export values: the items of a list are written by
-// the text they show.
+// Not supported: push buttons, an XLSX sheet's labels, group boxes,
+// spinners, scroll bars and ActiveX controls, signature fields, actions,
+// scripts and calculations (a legacy field's macros, a date field's
+// format), a list box's highlight, which does not follow a selection a
+// reader changes, an ODT check box's or radio button's form:label, which
+// LibreOffice draws under an empty clip, and export values: the items of
+// a list are written by the text they show. The border and background of
+// a DOCX or ODT field stay on the page.
 func WithFormFields(fields bool) OfficeOption {
 	return officeOption(func(c *convertConfig) { c.formFields = fields })
 }

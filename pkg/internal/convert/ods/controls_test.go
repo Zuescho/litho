@@ -139,7 +139,8 @@ func TestRead_FormControls(t *testing.T) {
 // fields, a check box as a field whose widget is its square and draws its
 // mark, the page keeping its frame, square and label, and a text field as
 // a field whose widget is its frame and draws its frame and value, the
-// page under it drawing nothing. A push button stays a drawing.
+// page under it drawing nothing, the widget holding the outer half of the
+// frame's line. A push button stays a drawing.
 func TestRead_FormControlsAsFields(t *testing.T) {
 	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts")})
 	if err != nil || fonts.Len() == 0 {
@@ -178,7 +179,7 @@ func TestRead_FormControlsAsFields(t *testing.T) {
 		t.Errorf("check box page %q, want the label without the mark", textsOf(page))
 	}
 	wr, on, _, ok = ds[2].Field.Widget(context.Background(), typeset.Rect{Width: 120, Height: 20})
-	if !ok || wr != (typeset.Rect{Width: 120, Height: 20}) || textsOf(on) != "Ada" || ds[2].Field.Page != nil {
+	if !ok || !near(wr.X, -0.1) || !near(wr.Width, 120.2) || !near(wr.Height, 20.2) || textsOf(on) != "Ada" || ds[2].Field.Page != nil {
 		t.Errorf("text field widget %+v draws %q", wr, textsOf(on))
 	}
 }

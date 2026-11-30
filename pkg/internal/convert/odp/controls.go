@@ -42,8 +42,9 @@ func (r *reader) formControl(el *odf.Element) {
 	off := f
 	off.Checked = !f.Checked
 	r.pageFields = append(r.pageFields, slides.FormField{
-		Box:   typeset.Rect{X: x, Y: y, Width: w, Height: h},
-		Field: f,
+		Box:    typeset.Rect{X: x, Y: y, Width: w, Height: h},
+		Outset: formfield.ODFFrameWidth / 2,
+		Field:  f,
 		Face: func(ctx context.Context, box typeset.Rect) ([]typeset.Fragment, []typeset.Fragment) {
 			shown := formfield.ODFFace(ctx, fonts, fe, &f, box)
 			other := formfield.ODFFace(ctx, fonts, fe, &off, box)

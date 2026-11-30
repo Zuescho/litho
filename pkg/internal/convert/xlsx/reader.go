@@ -135,7 +135,10 @@ type reader struct {
 	// (office.Options Comments); comments counts those read, against
 	// typeset.MaxComments; persons maps the people of the threaded
 	// comments, by id, to their names, read at the first thread.
-	annotate     bool
+	annotate bool
+	// formFields makes the sheets' form controls fields (office.Options
+	// FormFields).
+	formFields   bool
 	comments     int
 	persons      map[string]string
 	workbookPart string
@@ -171,6 +174,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	r := &reader{ctx: ctx, pkg: pkg, fonts: fonts, recalculation: opts.Recalculation, locale: opts.Locale, warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, caches: map[string]*pivotCache{}}
 	r.paperW, r.paperH = opts.DefaultPage(paperSizes[1].points())
 	r.annotate = opts.Comments == models.CommentsAnnotations
+	r.formFields = opts.FormFields
 	r.workbookPart = main
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {

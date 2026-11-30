@@ -159,8 +159,10 @@ type Slide struct {
 
 // FormField is a form control of a slide made a form field.
 type FormField struct {
-	// Box is the control's frame in slide points.
-	Box typeset.Rect
+	// Box is the control's frame in slide points; the widget reaches
+	// Outset past each of its edges, for a frame's line drawn on them.
+	Box    typeset.Rect
+	Outset float64
 	// Field is the field's kind, name, value and flags; its Rect,
 	// appearances and Parent are set when the page is built.
 	Field typeset.Field
