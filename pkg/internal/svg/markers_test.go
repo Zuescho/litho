@@ -69,10 +69,12 @@ func TestMarkers_Orient(t *testing.T) {
 		{"100grad", false, math.Pi / 2, true},
 		{"45deg", false, math.Pi / 4, true},
 		{"bad", false, 0, false},
+		{"1e307rad", false, 0, false},
+		{"1e306turn", false, 0, false},
 	}
 	for _, tt := range tests {
 		got, ok := markerOrient(tt.v, 1, tt.start)
-		if ok != tt.ok || math.Abs(got-tt.want) > 1e-9 {
+		if ok != tt.ok || !(math.Abs(got-tt.want) <= 1e-9) {
 			t.Errorf("orient %q: %v %v, want %v %v", tt.v, got, ok, tt.want, tt.ok)
 		}
 	}

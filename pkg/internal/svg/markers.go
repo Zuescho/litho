@@ -407,5 +407,11 @@ func markerOrient(v string, auto float64, start bool) (float64, bool) {
 	if err != nil || !numeric.Finite(f) {
 		return 0, false
 	}
-	return math.Mod(f*unit, 360) * math.Pi / 180, true
+	// A finite angle can pass the range of a float once in degrees: it
+	// turns the marker by no angle, as an invalid one does.
+	deg := math.Mod(f*unit, 360)
+	if !numeric.Finite(deg) {
+		return 0, false
+	}
+	return deg * math.Pi / 180, true
 }
