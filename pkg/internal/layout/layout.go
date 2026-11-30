@@ -56,10 +56,13 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	var seeds []wrapSeed
 	defer func() { e.release() }()
 	for pass := 0; ; pass++ {
+		// A pass keeps nothing of the one before it but the wraps it
+		// found: its boxes are dropped, and their charge given back,
+		// before the next pass builds its own.
+		e.release()
+		e = nil
 		var err error
-		prev := e
 		e, rb, err = layoutFlow(ctx, root, fonts, opts, first, seeds, chains, turn)
-		prev.release()
 		if err != nil {
 			return nil, err
 		}

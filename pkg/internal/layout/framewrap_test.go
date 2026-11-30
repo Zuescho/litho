@@ -1,10 +1,13 @@
 package layout
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // wrapFrame returns a page-anchored box of w by h px at left, top px of
@@ -57,6 +60,38 @@ func TestFrameWrap(t *testing.T) {
 				t.Errorf("lines %s, want %s", got, tt.want)
 			}
 		})
+	}
+}
+
+// TestFrameWrap_PassesHoldOneLayoutAtOnce pins the memory of a layout of
+// several passes: a flow of 2,000 paragraphs that wraps around a frame
+// takes two passes, and holds no more at its peak than the same flow laid
+// out once, since a pass drops the boxes of the one before it before it
+// builds its own.
+func TestFrameWrap_PassesHoldOneLayoutAtOnce(t *testing.T) {
+	fonts := ahem(t)
+	peak := func(mode css.FrameWrap) int64 {
+		var kids []*Node
+		for i := range 2000 {
+			st := sty()
+			var frame []*Node
+			if i == 3 {
+				frame = append(frame, wrapFrame(mode, 0, 15, 50, 20))
+			}
+			kids = append(kids, el(st, append([]*Node{txt(st, "a b c")}, frame...)...))
+		}
+		root := doc(kids...)
+		ShareStyles(context.Background(), root, nil)
+		ctx, b, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		if _, err := Layout(ctx, root, fonts, Options{Page: page(100, 100)}); err != nil {
+			t.Fatal(err)
+		}
+		return b.Peak()
+	}
+	once, wrapped := peak(css.FrameWrapThrough), peak(css.FrameWrapRight)
+	if wrapped > once*5/4 {
+		t.Errorf("the wrapped flow peaks at %d bytes, past 5/4 of the %d of one layout", wrapped, once)
 	}
 }
 
