@@ -79,8 +79,8 @@ func trendCurve(t Trendline, xs, ys []float64) [][2]float64 {
 // trendFit is a least-squares fit of a trendline: the coefficients c[0]
 // + c[1] u + ... of the polynomial it fits in the space its kind
 // straightens the data into (ln y over x for an exponential, y over ln x
-// for a logarithm, ln y over ln x for a power), and the coefficient of
-// determination there.
+// for a logarithm, ln y over ln x for a power), and its coefficient of
+// determination (determination).
 type trendFit struct {
 	c  []float64
 	r2 float64
@@ -89,7 +89,7 @@ type trendFit struct {
 // fit returns the least-squares fit of t's kind to xs and ys, false when
 // the data cannot define one or t is a moving average.
 func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
-	var px, py []float64
+	var px, py, ox, oy []float64
 	order, forced, c0 := 1, t.HasIntercept, t.Intercept
 	switch t.Kind {
 	case TrendLinear:
@@ -101,6 +101,7 @@ func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
 		for i := range xs {
 			if ys[i] > 0 {
 				px, py = append(px, xs[i]), append(py, detmath.Log(ys[i]))
+				ox, oy = append(ox, xs[i]), append(oy, ys[i])
 			}
 		}
 		forced = t.HasIntercept && t.Intercept > 0
@@ -109,6 +110,7 @@ func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
 		for i := range xs {
 			if xs[i] > 0 {
 				px, py = append(px, detmath.Log(xs[i])), append(py, ys[i])
+				ox, oy = append(ox, xs[i]), append(oy, ys[i])
 			}
 		}
 		forced = false
@@ -116,6 +118,7 @@ func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
 		for i := range xs {
 			if xs[i] > 0 && ys[i] > 0 {
 				px, py = append(px, detmath.Log(xs[i])), append(py, detmath.Log(ys[i]))
+				ox, oy = append(ox, xs[i]), append(oy, ys[i])
 			}
 		}
 		forced = false
@@ -126,34 +129,50 @@ func fit(t Trendline, xs, ys []float64) (trendFit, bool) {
 	if c == nil {
 		return trendFit{}, false
 	}
-	return trendFit{c: c, r2: determination(c, px, py, forced)}, true
+	if ox == nil {
+		ox, oy = px, py
+	}
+	return trendFit{c: c, r2: determination(trendFunc(t.Kind, c), ox, oy)}, true
 }
 
-// determination returns the coefficient of determination of the
-// polynomial c over the points px and py: one less the residual sum of
-// squares over the total, taken about the mean, or about zero for a fit
-// whose constant is forced, as Excel's LINEST takes it.
-func determination(c, px, py []float64, forced bool) float64 {
-	mean := 0.0
-	if !forced {
-		for _, y := range py {
-			mean += y
-		}
-		mean /= float64(len(py))
+// determination returns the coefficient of determination Office writes
+// for the curve f through the points xs and ys: the square of the
+// correlation of the values and the curve's values at them, taken in the
+// values' own space whatever the kind straightens them into, and for a
+// fit whose constant is forced too. It is one less the residual sum of
+// squares over the total for a fit of a free polynomial.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: Excel writes R² = 0.9954 for an exponential fit whose
+//     straightened R² is 0.9876, 0.9964 for a power fit (0.9966), and
+//     0.9953 for a line forced through 5 whose residuals over the values'
+//     sum of squares about zero give 0.7737: the squared correlation of
+//     the values and the curve's, on each.
+func determination(f func(float64) float64, xs, ys []float64) float64 {
+	n := float64(len(xs))
+	if n == 0 || f == nil {
+		return math.NaN()
 	}
-	res, tot := 0.0, 0.0
-	for i, x := range px {
-		f := 0.0
-		for _, v := range slices.Backward(c) {
-			f = float64(f*x) + v
-		}
-		res += float64((py[i] - f) * (py[i] - f))
-		tot += float64((py[i] - mean) * (py[i] - mean))
+	fs := make([]float64, len(xs))
+	my, mf := 0.0, 0.0
+	for i, x := range xs {
+		fs[i] = f(x)
+		my += ys[i]
+		mf += fs[i]
 	}
-	if !numeric.Positive(tot) {
+	my, mf = my/n, mf/n
+	sxy, sxx, syy := 0.0, 0.0, 0.0
+	for i := range xs {
+		dy, df := ys[i]-my, fs[i]-mf
+		sxy += float64(dy * df)
+		syy += float64(dy * dy)
+		sxx += float64(df * df)
+	}
+	if !numeric.Positive(syy) || !numeric.Positive(sxx) {
 		return 1
 	}
-	return 1 - res/tot
+	return float64(sxy*sxy) / float64(sxx*syy)
 }
 
 // fitTrend returns the curve of a least-squares fit of t's kind to xs and
@@ -163,8 +182,13 @@ func fitTrend(t Trendline, xs, ys []float64) func(float64) float64 {
 	if !ok {
 		return nil
 	}
-	c := f.c
-	switch t.Kind {
+	return trendFunc(t.Kind, f.c)
+}
+
+// trendFunc returns the curve of kind whose coefficients in the space the
+// kind straightens the data into are c, nil for a moving average.
+func trendFunc(kind TrendKind, c []float64) func(float64) float64 {
+	switch kind {
 	case TrendLinear:
 		return func(x float64) float64 { return c[0] + float64(c[1]*x) }
 	case TrendPolynomial:

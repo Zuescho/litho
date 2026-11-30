@@ -206,6 +206,44 @@ func TestRender_TrendlineEquation(t *testing.T) {
 	}
 }
 
+// TestFit_Determination holds R² to Excel's on the probe's points: the
+// squared correlation of the values and the curve's, for fits Excel
+// straightens and for a line forced through a constant.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x 1 to 8, Excel's labels R² = 0.9954, 0.9964 and
+//     0.9953.
+func TestFit_Determination(t *testing.T) {
+	xs := []float64{1, 2, 3, 4, 5, 6, 7, 8}
+	noise := []float64{0.3, -0.2, 0.4, -0.5, 0.1, 0.35, -0.3, 0.2}
+	gen := func(f func(x, e float64) float64) []float64 {
+		var out []float64
+		for i, x := range xs {
+			out = append(out, math.Round(f(x, noise[i])*1000)/1000)
+		}
+		return out
+	}
+	tests := []struct {
+		name string
+		t    Trendline
+		ys   []float64
+		want float64
+	}{
+		{"exponential", Trendline{Kind: TrendExponential}, gen(func(x, e float64) float64 { return 1.5*math.Exp(0.3*x) + e }), 0.9954},
+		{"power", Trendline{Kind: TrendPower}, gen(func(x, e float64) float64 { return 3*math.Sqrt(x) + e/3 }), 0.9964},
+		{"forced", Trendline{Kind: TrendLinear, HasIntercept: true, Intercept: 5}, gen(func(x, e float64) float64 { return 2*x - 3 + e }), 0.9953},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, ok := fit(tt.t, xs, tt.ys)
+			if !ok || math.Abs(f.r2-tt.want) > 0.00005 {
+				t.Errorf("R² = %.5f, want %.4f", f.r2, tt.want)
+			}
+		})
+	}
+}
+
 // TestRender_OfficeTrendRange widens an Office scatter chart's axes to its
 // trendline's forward extension: a trendline 3 forward of x = 3 takes the
 // x axis to 6.
