@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice prints the lower half of a circle picture whose contour polygon reaches past its view box"
+  }
+}

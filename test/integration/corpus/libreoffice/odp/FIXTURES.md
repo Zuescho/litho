@@ -65,3 +65,13 @@ Five references hold no text, or read it apart, where the slide shows it. Each k
 | `sd/tdf100348_FontworkGradientGlow.odp` | Draws the Fontwork as outlines with a gradient and a glow                                                           |
 | `sd/tdf124781.odp`                      | Writes each run in a text object of its own, which PDF.js reads one a line: `H / 2 / O` for H₂O, `25 / th` for 25th |
 
+## Dead ends
+
+Four fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                        | Kind      | What the reference or the document does, and the evidence                                                                                                                                                         |
+| ------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sd/extfile_field.odp`         | rig       | Four file-name fields store `Untitled1`; the reference prints the path the route saves the upload at, `/tmp/<UUID>/<UUID>.odp`, which no other conversion has (text 0, layout 0)                                  |
+| `sd/linked_ole.odp`            | other     | The object links `../ole_icon.odp`, outside the upload, and the package lacks the `ObjectReplacements/Object 1` picture it names: the reference draws LibreOffice's generic object icon, litho nothing (layout 0) |
+| `sd/repeatBitmapMode.odp`      | reference | LibreOffice's PDF draws one tile of the tiled slide background, mostly off the slide, where Impress tiles it over the slide, as litho does (layout 0.500)                                                         |
+| `sd/slide-tile-background.odp` | reference | As `sd/repeatBitmapMode.odp` (layout 0)                                                                                                                                                                           |

@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "malformed",
+    "note": "The body ends with two section properties of contradicting page sizes"
+  }
+}

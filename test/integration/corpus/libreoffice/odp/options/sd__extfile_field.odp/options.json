@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "rig",
+    "note": "Its file-name fields print the path Gotenberg's route saves the upload at, a temporary folder named by a UUID, which no other conversion knows"
+  }
+}

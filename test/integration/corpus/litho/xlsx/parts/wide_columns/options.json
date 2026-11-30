@@ -1,0 +1,1 @@
+{"deadEnd": {"kind": "invisible", "note": "Excel writes 48 x in a 255-character column, the last cut at its edge, where litho writes 47; the pages draw alike"}}

@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice's PDF draws one tile of the tiled slide background, mostly off the slide, where Impress tiles it over the slide"
+  }
+}

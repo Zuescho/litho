@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "web",
+    "note": "Calc recomputes CELL() over an external file at a C: path the converting machine lacks and prints #REF!, where litho prints the results the file stores"
+  }
+}

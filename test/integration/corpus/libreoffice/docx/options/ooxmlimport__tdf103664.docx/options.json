@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "invisible",
+    "note": "Word's PDF reads a Wingdings check mark (w:sym) as U+2713 and litho's draws the same glyph with no text; the pages draw alike"
+  }
+}

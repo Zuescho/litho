@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "other",
+    "note": "A bubble series with sizes and no x or y values: Excel draws no bubble, and only the scales of the empty axes differ"
+  }
+}

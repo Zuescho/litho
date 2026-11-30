@@ -42,3 +42,13 @@ Two references hold part of the text, or read it in broken tokens, where the sli
 | --------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | `pptx` `slideshow/smartart-rotated-text.pptx` | Draws the text of turned SmartArt nodes and of a turned text box as outlines                  |
 | `pptx` `slideshow/smartart-simple.pptx`       | Spaces the slide's text box out of its words, so a word reads as several tokens (`cont ains`) |
+
+## Dead ends
+
+Three fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `<format>/options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                                | Kind      | What the reference or the document does, and the evidence                                                                                                 |
+| -------------------------------------- | --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `docx` `document/MultipleBodyBug.docx` | malformed | Three `w:body` elements in the document part, which holds one: Word prints all three, litho the first (text 0.5, layout 0.196)                            |
+| `pptx` `slideshow/51187.pptx`          | web       | PowerPoint for the web prints a picture's description, `SRS_Globe_lr2`, as text on the slide; litho keeps it in the structure tree (text 0, layout 0.973) |
+| `xlsx` `spreadsheet/47504.xlsx`        | web       | Excel for the web writes a picture's link to `Sheet1!A1` as a URI that leads nowhere; litho writes no dead link (links 0; text 1, layout 0.757)           |

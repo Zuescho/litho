@@ -55,3 +55,13 @@ Three references hold text PDF.js reads apart from the page. Each keeps, under `
 | `layout/drop_complex_word.fodt`  | `লিব্রে অলিস` for the Bengali word `লিব্রেঅফিস`, its drop cap apart and a glyph mapped to `ল`; poppler reads the word right |
 | `layout/drop_vertical.fodt`      | `L i b r e o f f i c e`: a vertical frame one letter a line                                                                 |
 
+## Dead ends
+
+Four fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                                | Kind      | What the reference or the document does, and the evidence                                                                                                                                                                                |
+| -------------------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `odfexport/tdf103567.odt`              | reference | The reference draws the lower half of a circle picture whose contour polygon reaches past its view box; litho draws the circle whole (layout 0.722)                                                                                      |
+| `odfexport/tdf118502.odt`              | reference | The reference prints the PostScript header of the EPS picture, `Creator:cairo 1.14.8`, in a framed box; litho draws the picture, a plot (text 0, layout 0)                                                                               |
+| `odfimport/background-image-link.fodt` | malformed | Two `office:text` bodies, the reference printing both and litho the first; the paragraph background at `http://192.0.2.1:12345/background.png`, a documentation address, prints as LibreOffice's blue placeholder (text 0.625, layout 0) |
+| `odfimport/draw-object-link.fodt`      | other     | The object links `http://192.0.2.1:12345/probe`, a documentation address nothing answers: the reference draws LibreOffice's placeholder for an object it cannot load, litho nothing (text 0, layout 0)                                   |

@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "rig",
+    "note": "Word fills a 0.25-point arrowed line as a polygon where litho strokes it, a pixel's width on a near-empty page"
+  }
+}

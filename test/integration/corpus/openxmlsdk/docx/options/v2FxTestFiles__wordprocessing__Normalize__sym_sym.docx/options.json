@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "invisible",
+    "note": "Word's PDF reads Webdings symbols (w:sym) as their Private Use codes and litho's draws the same glyphs with other text; the pages draw alike"
+  }
+}

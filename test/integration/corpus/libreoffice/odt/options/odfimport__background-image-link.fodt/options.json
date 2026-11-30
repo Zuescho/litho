@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "malformed",
+    "note": "The document holds two office:text bodies, and a paragraph background at 192.0.2.1, a documentation address LibreOffice cannot fetch and draws as its placeholder"
+  }
+}

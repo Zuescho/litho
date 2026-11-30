@@ -244,3 +244,11 @@ The margin sets, in inches, are the same in every corpus: `none`, every side and
 | `w:basedOn` cycle, encrypted and signed packages, VBA        | A style cycle makes LibreOffice refuse the file, so it belongs with the hostile documents. Encryption needs a CFB container, signatures XML-DSig, VBA a `.docm`: none is a part tree |
 | OLE objects as `oleObject*.bin`, `w:subDoc`, mail merge data | A `.bin` is a CFB file; the OLE fixture embeds DOCX and XLSX packages instead. Subdocuments and `w:mailMerge` need external files and prompt on open                                 |
 | ChartEx region maps, ink (`aink`), 3D models (`am3d`)        | Region maps need cached geography data from Bing; ink and 3D models need binary payloads Word generates. Word references would be needed to make them meaningful                     |
+
+## Dead ends
+
+One fixture fails `diff` for a reason no converter faithful to the application's page can act on. Its `options.json`, beside its parts, names `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture             | Kind | What the reference or the document does, and the evidence                                                                                   |
+| ------------------- | ---- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `images-svg-linked` | web  | Word for the web prints the PNG fallback of each SVG picture, a gradient square, where Word shows the SVG, which litho draws (layout 0.703) |

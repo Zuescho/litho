@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "web",
+    "note": "Excel for the web rewrites the workbook's links to URIs of its own, which litho does not copy"
+  }
+}

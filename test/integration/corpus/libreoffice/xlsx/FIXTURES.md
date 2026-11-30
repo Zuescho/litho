@@ -75,3 +75,12 @@ Two references hold no text where the page shows it. Each keeps, under `options/
 | `chart2/chart-text-can-overlap.xlsx` | Draws the chart's turned category labels as outlines; the chart crosses the page edge, so its title and third label print on both pages |
 | `sc/tdf142881.xlsx`                  | Draws the text of four shapes turned 45, 135, 225 and 315 degrees as outlines                                                           |
 
+## Dead ends
+
+Three fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                          | Kind  | What the reference or the document does, and the evidence                                                                                                                                                                                                                        |
+| -------------------------------- | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `chart2/invertIfNeg_bubble.xlsx` | other | The bubble series states sizes and no x or y values: Excel draws no bubble and scales the empty axes from -0.2 to 1.4, litho from 0 to 1; only the axis labels differ (text 0.757, layout 0.869)                                                                                 |
+| `sc/tdf124525.xlsx`              | rig   | The rig gives each sheet that names no paper a Letter page setup before the upload; the folders of this package are deflated entries of no byte, which the rewrite failed on, so Office printed the reference on the account's A4 (pages 0). A reference built again gets Letter |
+| `sc/tdf130959.xlsx`              | web   | Excel for the web rewrites the workbook's links to URIs of its own (links 0; text 1, layout 0.999)                                                                                                                                                                               |

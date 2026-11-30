@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "reference",
+    "note": "LibreOffice prints the PostScript header of the EPS picture (Creator:cairo 1.14.8) as text in a frame, in place of the picture"
+  }
+}

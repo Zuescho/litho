@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "font",
+    "note": "VML WordArt in Arial Black, which the reference writes as outlines, so the face check never reads the face; no fixture font draws it"
+  }
+}

@@ -75,3 +75,15 @@ Four references hold no text, or part of it, where the page shows text: Office f
 | `ooxmlexport/fdo76249.docx`                | Draws the locked canvas, its two words included, as a picture                                                |
 | `ooxmlexport/TextEffects_TextFill.docx`    | Holds `TextFill:` and `GradientFill`; draws `SolidFill` as outlines. `NoFill` prints nothing and is left out |
 | `ooxmlexport/TextEffects_TextOutline.docx` | Holds `NoLine`; draws the gradient and solid outlined runs as paths                                          |
+
+## Dead ends
+
+Five fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                      | Kind      | What the reference or the document does, and the evidence                                                                                                                    |
+| ---------------------------- | --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ooxmlexport/dkvert.docx`    | rig       | Both sides fill the shape with Word's dark vertical pattern, with the same paths, colours and pitch; the rig's renderer draws Word's tiling pattern otherwise (layout 0.657) |
+| `ooxmlexport/fdo77117.docx`  | rig       | Word fills a 0.25-point arrowed line as a polygon where litho strokes it, a pixel's width on a near-empty page (layout 0.603)                                                |
+| `ooxmlimport/WordArt.docx`   | font      | VML WordArt in Arial Black, which the reference writes as outlines, so the face check never reads the face; litho draws the same arch in a fallback face (layout 0)          |
+| `ooxmlimport/tdf103664.docx` | invisible | A Wingdings check mark (`w:sym`): Word's text reads `✓`, litho draws the same glyph with no text (text 0, layout 0.868)                                                      |
+| `ooxmlimport/tdf108849.docx` | malformed | The body ends with two `w:sectPr` of contradicting page sizes after a paragraph's own (pages 0.5)                                                                            |

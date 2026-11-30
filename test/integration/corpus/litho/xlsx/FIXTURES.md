@@ -200,3 +200,11 @@ Every picture of a fixture is described (`descr`), so that a fixture fails no PD
 | Filled map geography                                   | The Bing geography cache is a binary blob Excel downloads; `chartex_region_map` prints the fallback                              |
 | Macro-enabled (`.xlsm`) and binary (`.xlsb`) workbooks | Out of scope                                                                                                                     |
 | Templates (`.xltx`)                                    | `corpus build` zips every tree as `.xlsx`                                                                                        |
+
+## Dead ends
+
+One fixture fails `diff` for a reason no converter faithful to the application's page can act on. Its `options.json`, beside its parts, names `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture        | Kind      | What the reference or the document does, and the evidence                                                                                       |
+| -------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `wide_columns` | invisible | Excel writes 48 `x` in a 255-character column, the last cut at its edge, where litho writes 47; the pages draw alike (text 0.652, layout 0.952) |

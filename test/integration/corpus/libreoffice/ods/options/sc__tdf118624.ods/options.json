@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "other",
+    "note": "RAND() takes a new value at every load"
+  }
+}

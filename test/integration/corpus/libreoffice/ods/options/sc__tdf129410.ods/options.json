@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "web",
+    "note": "The reference's outline entry leads to a blank page, which litho gives no destination"
+  }
+}

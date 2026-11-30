@@ -34,3 +34,12 @@ Thirteen references hold no text, or part of it, or read it one letter a token, 
 | `pptx` `v2FxTestFiles/presentation/Text_withExtrusion_100chars*.pptx` (3)                                 | Draws the extruded title and bullets as outlines                                                                |
 | `pptx` `v2FxTestFiles/asSources/presentation/Text_withExtrusion_200chars*.pptx` (3)                       | As above                                                                                                        |
 | `pptx` `v2FxTestFiles/presentation/Text_withEffects_100chars*.pptx` (3), `Text_withEffects_200chars.pptx` | Holds the title; draws the bullets, in capitals (`cap="all"`) with a reflection, as a picture                   |
+
+## Dead ends
+
+Two fixtures fail `diff` for a reason no converter faithful to the application's page can act on. Each keeps, under `<format>/options/<fixture ID with / written __>/`, an `options.json` naming `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture                                                       | Kind      | What the reference or the document does, and the evidence                                                                                 |
+| ------------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `docx` `v2FxTestFiles/wordprocessing/Normalize/sym_sym.docx`  | invisible | Webdings symbols (`w:sym`): Word's text holds their Private Use codes, litho draws the same glyphs with other text (text 0, layout 0.994) |
+| `docx` `v2FxTestFiles/wordprocessing/Normalize/text_sym.docx` | invisible | As `sym_sym.docx` (text 0, layout 0.993)                                                                                                  |
