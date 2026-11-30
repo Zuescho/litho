@@ -3,6 +3,7 @@ package docx
 import (
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -224,6 +225,36 @@ func tableBorderWidth(val string, w float64) float64 {
 		return 4 * w
 	}
 	return 0
+}
+
+// fixedTextRoom is the least room a column of a fixed-layout table keeps
+// for its text between its cell margins ([fixedFloor]).
+const fixedTextRoom = 1.05
+
+// fixedFloor widens each column of grid, a fixed-layout table's
+// (17.4.53 tblLayout), that holds a cell of its own in rows and is
+// narrower than the cell margins of its sides, margins, to those margins
+// and [fixedTextRoom], as Word prints it: its text then breaks between its
+// letters. A column only spanning cells cover keeps its width.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a fixed table of columns of 1, 200 and 2400 twips and
+//     cell margins of 5.4 points prints its first two columns 11.88 and
+//     11.82 points wide, one letter a line, the third at its width.
+//   - libreoffice/docx layout/tdf134685.docx: fixed tables whose grid
+//     holds columns of 20, 28 and 133 twips under spanning cells print
+//     at their grid.
+func fixedFloor(grid []float64, rows [][]*cellRef, margins float64) []bool {
+	widened := make([]bool, len(grid))
+	for _, r := range rows {
+		for _, c := range r {
+			if c.span == 1 && c.col < len(grid) && grid[c.col] < margins+fixedTextRoom {
+				grid[c.col], widened[c.col] = margins+fixedTextRoom, true
+			}
+		}
+	}
+	return widened
 }
 
 // parseMargins reads a tblCellMar or tcMar element into points by side
@@ -629,6 +660,16 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	if spaced {
 		d.spaceCells(tableSt, *tp.cellSpacing, tp.borders)
 	}
+	side := defaultCellMargin
+	if d.styles.absent || d.styles.defaultTable == "" {
+		side = unstyledCellMargin
+	}
+	cellMar := map[string]float64{"left": side, "right": side, "top": 0, "bottom": 0}
+	maps.Copy(cellMar, tp.cellMar)
+	var widened []bool
+	if boolOf(tp.layoutFixed) {
+		widened = fixedFloor(grid, cells, cellMar["left"]+cellMar["right"])
+	}
 	width := 0.0
 	for _, g := range grid {
 		width += g
@@ -650,12 +691,6 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			tableSt.Width = css.Pts(tp.width.v)
 		}
 	}
-	side := defaultCellMargin
-	if d.styles.absent || d.styles.defaultTable == "" {
-		side = unstyledCellMargin
-	}
-	cellMar := map[string]float64{"left": side, "right": side, "top": 0, "bottom": 0}
-	maps.Copy(cellMar, tp.cellMar)
 	indent := 0.0
 	if tp.ind != nil {
 		indent = *tp.ind
@@ -833,7 +868,10 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 				bg := cst.BackgroundColor
 				d.under = &bg
 			}
+			narrow := d.narrow
+			d.narrow = c.col < len(widened) && slices.Contains(widened[c.col:min(c.col+span, len(widened))], true)
 			bs := d.blocks(s, cc, c.xml, depth+1)
+			d.narrow = narrow
 			d.under = under
 			if n := len(bs); n >= 2 && endsWithTableMark(c.xml) && bs[n-2].node.Role == "Table" && bs[n-1].node.Role == "P" && bs[n-1].node.ID == "" {
 				bs = bs[:n-1]

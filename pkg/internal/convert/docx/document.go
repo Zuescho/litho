@@ -199,6 +199,10 @@ type document struct {
 	// inCell counts the table cells being built, whose paragraphs'
 	// frame properties are ignored.
 	inCell int
+	// narrow is set while the cells of a fixed table's column widened
+	// to its cell margins are built ([fixedFloor]): their text breaks
+	// between its letters, a letter alone on a line.
+	narrow bool
 	// inFloating counts the floating tables (17.4.58) being built, whose
 	// page breaks are dropped ([document.run]).
 	inFloating int

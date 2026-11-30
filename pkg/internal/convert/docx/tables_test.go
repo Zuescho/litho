@@ -1002,3 +1002,42 @@ func TestTables_AutofitFitsText(t *testing.T) {
 		t.Errorf("next cell at %.2f, the word's last letter at %.2f", x("Z"), ws[len(ws)-1].x)
 	}
 }
+
+// TestTables_FixedColumnsKeepTheirMargins widens a fixed table's column
+// narrower than its cell margins to them and a point's room, its text
+// breaking between letters, and leaves a wider column at its width (see
+// fixedFloor).
+func TestTables_FixedColumnsKeepTheirMargins(t *testing.T) {
+	t.Parallel()
+	cell := func(w, text string) string {
+		return `<w:tc><w:tcPr><w:tcW w:w="` + w + `" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:tc>`
+	}
+	body := `<w:tbl><w:tblPr><w:tblW w:w="2601" w:type="dxa"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1"/><w:gridCol w:w="2600"/></w:tblGrid>` +
+		`<w:tr>` + cell("1", "narrow") + cell("2600", "wide") + `</w:tr></w:tbl>`
+	b := build(t, body, styled(nil))
+	tables := role(b.root, "Table")
+	if len(tables) != 1 {
+		t.Fatalf("%d tables", len(tables))
+	}
+	if got, want := tables[0].Style.Width.Value, 10.8+fixedTextRoom+130; math.Abs(got-want) > 1e-9 {
+		t.Errorf("table %.2f wide, want %.2f", got, want)
+	}
+	for _, n := range find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+		if want := n.Text == "narrow"; n.Style.ClusterAlone != want {
+			t.Errorf("%q breaks between letters %v, want %v", n.Text, n.Style.ClusterAlone, want)
+		}
+	}
+}
+
+// TestTables_FixedFloorSkipsSpannedColumns leaves a narrow column of a
+// fixed table that only spanning cells cover at its width (see
+// fixedFloor).
+func TestTables_FixedFloorSkipsSpannedColumns(t *testing.T) {
+	t.Parallel()
+	grid := []float64{1, 100, 1}
+	rows := [][]*cellRef{{{col: 0, span: 2}, {col: 2, span: 1}}}
+	widened := fixedFloor(grid, rows, 10.8)
+	if grid[0] != 1 || widened[0] || math.Abs(grid[2]-(10.8+fixedTextRoom)) > 1e-9 || !widened[2] {
+		t.Errorf("grid %v widened %v, want the spanned column kept and the last widened", grid, widened)
+	}
+}

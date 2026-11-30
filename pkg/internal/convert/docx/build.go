@@ -1550,6 +1550,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	d.applyRun(&rs, props, lineMult)
 	ltrRun(&rs, props)
 	runBorder(&rs, props.border)
+	rs.ClusterAlone = d.narrow
 	st := d.share(&rs)
 	var lang string
 	if props.lang != nil {
