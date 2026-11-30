@@ -10,6 +10,10 @@ import (
 	"testing/fstest"
 	"time"
 
+	dom "golang.org/x/net/html"
+
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -186,5 +190,39 @@ func TestForeignObject_NestedAtAnotherSizeEnds(t *testing.T) {
 		}
 	case <-time.After(20 * time.Second):
 		t.Fatal("the conversion did not end in 20 s")
+	}
+}
+
+// TestForeignObject_LaidOutOnceASize lays a foreign object out once at a
+// size however often a drawing asks for it there, and at no more than
+// [maxForeignSizes] sizes, so that a marker or a use repeating one object
+// cannot multiply its layouts.
+func TestForeignObject_LaidOutOnceASize(t *testing.T) {
+	sink := &warnSink{}
+	f := newForeignSet(layout.Options{}, testFonts(t), sink)
+	n := &dom.Node{Type: dom.ElementNode, Data: "foreignObject"}
+	f.roots[n] = &layout.Node{Kind: layout.Element, Style: foreignStyle(css.Initial()), Children: []*layout.Node{{Kind: layout.Text, Style: css.Initial(), Text: "Label"}}}
+	f.locks[n] = &sync.Mutex{}
+	f.laid[n] = map[[2]float64]foreignLayout{}
+	first := f.layOut(t.Context(), n, 100, 50, 10)
+	if len(first) == 0 {
+		t.Fatal("the object painted nothing")
+	}
+	for range 100 {
+		again := f.layOut(t.Context(), n, 100, 50, 10)
+		if len(again) == 0 || again[0] != first[0] {
+			t.Fatal("the object was laid out again at the same size")
+		}
+	}
+	for i := 1; i < maxForeignSizes; i++ {
+		if len(f.layOut(t.Context(), n, 100+float64(i), 50, 10)) == 0 {
+			t.Fatalf("size %d painted nothing", i+1)
+		}
+	}
+	if got := f.layOut(t.Context(), n, 300, 50, 10); got != nil {
+		t.Error("the object was laid out at a size past the cap")
+	}
+	if !hasWarning(sink.take(), warn.LimitReached, "more than") {
+		t.Error("no warning names the sizes left out")
 	}
 }

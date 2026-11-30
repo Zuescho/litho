@@ -27,6 +27,13 @@ const maxForeignDepth = 4
 // box stays on the one page. The box itself keeps its height.
 const foreignPageHeight = 14400
 
+// maxForeignSizes bounds the sizes one foreign object is laid out at.
+// Anti-DoS guard, not spec-mandated: a drawing paints an object once at
+// its size, and every marker instance, use and pattern cell that repeats
+// it at that size takes the layout already made, so a drawing that asks
+// for more sizes than this repeats one object to multiply its layouts.
+const maxForeignSizes = 16
+
 // foreignSet is the foreign objects of the inline SVG drawings of one
 // document (SVG 2, 5.9): the content of each, built from the document's
 // cascade as the tree is built, and laid out at the size a drawing gives
@@ -38,6 +45,9 @@ type foreignSet struct {
 	// any layout starts.
 	roots map[*dom.Node]*layout.Node
 	locks map[*dom.Node]*sync.Mutex
+	// laid holds the layouts of each object by size, written under the
+	// object's lock.
+	laid map[*dom.Node]map[[2]float64]foreignLayout
 
 	// opts is what the content lays out with, taken from the document's
 	// own options, and fonts its fonts; sink receives the warnings of the
@@ -129,6 +139,7 @@ func (b *builder) foreignObject(ctx context.Context, n *dom.Node, depth int) err
 	}
 	b.foreign.roots[n] = &layout.Node{Kind: layout.Element, Style: foreignStyle(st), Children: kids}
 	b.foreign.locks[n] = &sync.Mutex{}
+	b.foreign.laid[n] = map[[2]float64]foreignLayout{}
 	return nil
 }
 
@@ -150,6 +161,7 @@ func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *fore
 	return &foreignSet{
 		roots: map[*dom.Node]*layout.Node{},
 		locks: map[*dom.Node]*sync.Mutex{},
+		laid:  map[*dom.Node]map[[2]float64]foreignLayout{},
 		opts: layout.Options{
 			Lang: opts.Lang, Fallback: opts.Fallback, Mode: opts.Mode,
 			Image: opts.Image, MaxPages: maxSubLayoutPages,
@@ -182,6 +194,40 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room
 	mu := f.locks[n]
 	mu.Lock()
 	defer mu.Unlock()
+	laid := f.laid[n]
+	key := [2]float64{w, h}
+	l, ok := laid[key]
+	if !ok {
+		if len(laid) >= maxForeignSizes {
+			f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: fmt.Sprintf("a foreign object drawn at more than %d sizes was left out at the others", maxForeignSizes)})
+			return nil
+		}
+		l = f.lay(ctx, root, w, h)
+		if ctx.Err() != nil {
+			return nil
+		}
+		laid[key] = l
+	}
+	if l.content == nil {
+		return nil
+	}
+	if l.depth > room {
+		f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: "the content of a foreign object nested in too many groups was left out"})
+		return nil
+	}
+	return l.content
+}
+
+// foreignLayout is a foreign object's content laid out at one size: what
+// it paints, nil for nothing, and its group nesting.
+type foreignLayout struct {
+	content []typeset.Fragment
+	depth   int
+}
+
+// lay lays root out in a box of w by h points. The caller holds the
+// object's lock.
+func (f *foreignSet) lay(ctx context.Context, root *layout.Node, w, h float64) foreignLayout {
 	box := *root
 	st := *root.Style
 	st.Width, st.Height = css.Pts(w), css.Pts(h)
@@ -194,20 +240,16 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room
 		if ctx.Err() == nil {
 			f.sink.add(typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf("the content of a foreign object was left out: %v", err)})
 		}
-		return nil
+		return foreignLayout{}
 	}
 	for _, w := range res.Warnings {
 		f.sink.add(w)
 	}
 	if len(res.Pages) == 0 {
-		return nil
+		return foreignLayout{}
 	}
 	content := res.Pages[0].Content
-	if depthOf(content) > room {
-		f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: "the content of a foreign object nested in too many groups was left out"})
-		return nil
-	}
-	return content
+	return foreignLayout{content: content, depth: depthOf(content)}
 }
 
 // depthOf returns the group nesting of frags.
