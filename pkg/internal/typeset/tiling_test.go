@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"image/color"
+	"regexp"
+	"strconv"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -164,5 +166,30 @@ func TestWriteTiling_CellSaysNoTransparencyState(t *testing.T) {
 	img := render(t, open(t, out), 1)
 	if want := (color.NRGBA{R: 0, G: 51, B: 0}); !near(img, 50, 50, want, 3) {
 		t.Errorf("pixel (50, 50) = %v, want the green multiplied over the purple, %v", img.At(50, 50), want)
+	}
+}
+
+// TestWriteTiling_StepsBySomethingAtAnySize writes a pattern whose cell is
+// smaller than the precision of its steps: its steps stay non-zero (ISO
+// 32000-1, 8.7.3.3, Table 75).
+func TestWriteTiling_StepsBySomethingAtAnySize(t *testing.T) {
+	t.Parallel()
+	tiny := &typeset.Path{Ops: rect(0, 0, 100, 100), Fill: &typeset.Fill{Tiling: &typeset.Tiling{
+		Content: []typeset.Fragment{&typeset.Path{Ops: rect(0, 0, 5e-8, 5e-8), Fill: &typeset.Fill{Color: red}}},
+		Width:   1e-7, Height: 1e-7, XStep: 1e-7, YStep: 1e-7,
+	}}}
+	doc := &typeset.Document{Pages: []*typeset.Page{{Width: 200, Height: 200, Content: []typeset.Fragment{tiny}}}}
+	if err := doc.Validate(t.Context()); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	out := write(t, doc)
+	steps := regexp.MustCompile(`/[XY]Step ([-+0-9.eE]+)`).FindAllSubmatch(out, -1)
+	if len(steps) != 2 {
+		t.Fatalf("%d steps written, want 2", len(steps))
+	}
+	for _, m := range steps {
+		if v, err := strconv.ParseFloat(string(m[1]), 64); err != nil || v <= 0 {
+			t.Errorf("step %s, want a positive number", m[1])
+		}
 	}
 }

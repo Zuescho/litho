@@ -92,8 +92,8 @@ func (p *pageWriter) tilingPattern(ctx context.Context, t *Tiling, m Matrix) (as
 		"PaintType":   ast.PdfInt(1),
 		"TilingType":  ast.PdfInt(1),
 		"BBox":        ast.PdfArray{ast.PdfInt(0), ast.PdfInt(0), fine(t.Width), fine(t.Height)},
-		"XStep":       fine(t.XStep),
-		"YStep":       fine(t.YStep),
+		"XStep":       fine(max(t.XStep, minTilingStep)),
+		"YStep":       fine(max(t.YStep, minTilingStep)),
 		"Matrix":      ast.PdfArray{fine(m.A), fine(m.B), fine(m.C), fine(m.D), fine(m.E), fine(m.F)},
 		"Resources":   cw.resources(),
 	}, data)
@@ -102,3 +102,9 @@ func (p *pageWriter) tilingPattern(ctx context.Context, t *Tiling, m Matrix) (as
 	}
 	return p.w.alloc.Alloc(stream), nil
 }
+
+// minTilingStep is the least step a tiling pattern writes, the smallest
+// value [fine] keeps from 0: ISO 32000-1, 8.7.3.3, Table 75 wants XStep
+// and YStep non-zero, and a cell smaller than that, which no viewer shows,
+// steps by it.
+const minTilingStep = 1 / finePrecision
