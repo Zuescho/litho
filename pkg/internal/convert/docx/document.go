@@ -134,6 +134,10 @@ type document struct {
 	// construct is otherwise left out with a warning ([document.stop]).
 	err      error
 	headings []heading
+	// toc rebuilds the tables of contents of the body, nil unless
+	// office.Options.UpdateIndexes is on and the body holds one
+	// ([document.scanTOCs]).
+	toc *tocs
 	// refs resolves the STYLEREF fields, nil when no field names a style
 	// ([document.scanStyleRefs]).
 	refs *styleRefs

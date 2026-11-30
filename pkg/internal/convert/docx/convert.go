@@ -78,6 +78,9 @@ func (d *document) convert() (*typeset.Document, error) {
 	}
 	d.background = d.pageBackground(root.Child(w, "background"))
 	d.scanStyleRefs()
+	if d.opts.UpdateIndexes {
+		d.scanTOCs(root.Child(w, "body"))
+	}
 	secs := d.body(root)
 	if err := d.ctx.Err(); err != nil {
 		return nil, err
@@ -172,6 +175,16 @@ func (d *document) convert() (*typeset.Document, error) {
 	for pass := 0; d.refs != nil && !single && pass < maxRunningHeadPasses && pg.relayout(); pass++ {
 		// A running head made a header or footer taller than measured:
 		// its page is laid out again on a box that holds it.
+		if res, err = lay(); err != nil {
+			return nil, err
+		}
+		if d.err != nil {
+			return nil, d.err
+		}
+	}
+	// A table of contents is numbered from where the headings landed,
+	// then laid out again until the numbers settle.
+	for pass := 1; d.toc != nil && pass < maxIndexPasses && d.updateTOCPages(pg, res); pass++ {
 		if res, err = lay(); err != nil {
 			return nil, err
 		}

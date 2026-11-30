@@ -130,10 +130,18 @@ func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth in
 			if c != nil && endsDeleted(kids, i) {
 				pc = nil
 			}
+			if d.tocHere(s) && d.tocBlock(s, pc, e, depth, out) {
+				continue
+			}
 			for _, b := range d.paragraph(s, pc, e, depth) {
 				d.addBlock(out, b)
 			}
 		case "tbl":
+			if d.tocHere(s) && d.toc.open != nil {
+				// A table inside a table of contents' stored result goes
+				// with it.
+				continue
+			}
 			n := d.table(s, e, depth+1)
 			if n != nil {
 				d.addTable(out, blockNode{node: n}, e)
@@ -544,6 +552,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 	d.revisions.bound(p, st, sink, false)
 	segs := sink.finish()
 	var out []blockNode
+	tocRecorded := false
 	breaksOnly := true
 	for _, seg := range segs {
 		if len(seg.nodes) > 0 || seg.id != "" {
@@ -598,6 +607,11 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		}
 		if i == 0 {
 			d.recordStyleRef(s, n, rp.styleID)
+		}
+		if d.toc != nil && !tocRecorded {
+			// A table of contents points at the first piece built.
+			d.recordTOCSource(s, n, rp, direct, p)
+			tocRecorded = true
 		}
 		kids := seg.nodes
 		if !hasLine(kids) {

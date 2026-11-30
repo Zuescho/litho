@@ -654,6 +654,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 		}
 	}
 	closeSection(body.Child(w, "sectPr"))
+	d.fillTOCs(secs)
 	d.inBody = false
 	d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
 	// Name the pages: a continuous break keeps the page when its size
