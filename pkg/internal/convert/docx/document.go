@@ -77,6 +77,8 @@ type document struct {
 	// ctx is the conversion's context: a document lives for the one
 	// [Convert] call that makes it.
 	ctx context.Context
+	// recolored remembers the pictures their blips recoloured.
+	recolored ooxml.BlipMemo
 	// shades holds the tiles of the pattern shadings the layout loads.
 	shades shadeTiles
 	// bound holds the custom XML data stores content controls bind to.

@@ -68,7 +68,9 @@ type reader struct {
 	ctx            context.Context
 	pkg            *ooxml.Package
 	fonts          *text.Fonts
-	theme          *ooxml.Theme
+	// recolored remembers the pictures their blips recoloured.
+	recolored ooxml.BlipMemo
+	theme     *ooxml.Theme
 	// styles is the stylesheet, strings the shared string table.
 	styles  *styleSheet
 	strings []richText

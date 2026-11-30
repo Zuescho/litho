@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -49,11 +50,11 @@ func TestBlipColors(t *testing.T) {
 		}
 		return out
 	}
-	change := BlipColors(ctx, pic, blipOf(`<a:clrChange><a:clrFrom><a:srgbClr val="DC2828"/></a:clrFrom><a:clrTo><a:srgbClr val="DC2828"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>`), held)
+	change := BlipColors(ctx, nil, pic, blipOf(`<a:clrChange><a:clrFrom><a:srgbClr val="DC2828"/></a:clrFrom><a:clrTo><a:srgbClr val="DC2828"><a:alpha val="0"/></a:srgbClr></a:clrTo></a:clrChange>`), held)
 	if got := pixels(change); got[0].A != 0 || got[1] != (color.NRGBA{G: 255, A: 255}) || got[2].A != 128 {
 		t.Errorf("colour change %v, want the red pixel transparent, the others kept", got)
 	}
-	repl := BlipColors(ctx, pic, blipOf(`<a:clrRepl><a:srgbClr val="C00000"/></a:clrRepl>`), held)
+	repl := BlipColors(ctx, nil, pic, blipOf(`<a:clrRepl><a:srgbClr val="C00000"/></a:clrRepl>`), held)
 	want := []color.NRGBA{{R: 0xC0, A: 255}, {R: 0xC0, A: 255}, {R: 0xC0, A: 128}}
 	if got := pixels(repl); got[0] != want[0] || got[1] != want[1] || got[2].R != 0xC0 || got[2].A != 128 {
 		t.Errorf("colour replacement %v, want %v", got, want)
@@ -61,11 +62,26 @@ func TestBlipColors(t *testing.T) {
 	// A tint of 60% toward yellow moves green (120 degrees) to 84 degrees
 	// and blue (240) to 132, the short way, keeping their saturation and
 	// lightness.
-	tint := BlipColors(ctx, pic, blipOf(`<a:tint hue="3600000" amt="60000"/>`), held)
+	tint := BlipColors(ctx, nil, pic, blipOf(`<a:tint hue="3600000" amt="60000"/>`), held)
 	if got := pixels(tint); got[1] != (color.NRGBA{R: 0x99, G: 0xFF, A: 255}) || got[2] != (color.NRGBA{R: 0x00, G: 0xFF, B: 0x33, A: 128}) {
 		t.Errorf("tint %v, want 99FF00 and 00FF33 at half alpha", got)
 	}
-	if got := BlipColors(ctx, pic, blipOf(`<a:grayscl/>`), held); got != pic {
+	if got := BlipColors(ctx, nil, pic, blipOf(`<a:grayscl/>`), held); got != pic {
 		t.Errorf("a blip without colour changes gave %p, want the picture itself", got)
+	}
+	// Past maxBlipColorChanges the changes are left out: the ninth
+	// replacement does not paint.
+	nine := strings.Repeat(`<a:clrRepl><a:srgbClr val="C00000"/></a:clrRepl>`, maxBlipColorChanges) + `<a:clrRepl><a:srgbClr val="0000FF"/></a:clrRepl>`
+	if got := pixels(BlipColors(ctx, nil, pic, blipOf(nine), held)); got[0] != want[0] {
+		t.Errorf("nine replacements %v, want the eighth's %v", got[0], want[0])
+	}
+	// A picture placed again under the same changes takes the picture the
+	// memo holds, recoloured once.
+	var memo BlipMemo
+	first := BlipColors(ctx, &memo, pic, blipOf(`<a:tint hue="3600000" amt="60000"/>`), held)
+	again := BlipColors(ctx, &memo, pic, blipOf(`<a:tint hue="3600000" amt="60000"/>`), held)
+	other := BlipColors(ctx, &memo, pic, blipOf(`<a:tint hue="7200000" amt="60000"/>`), held)
+	if again.Source != first.Source || other.Source == first.Source {
+		t.Errorf("sources %p, %p and %p: want the same changes to share one, other changes their own", first.Source, again.Source, other.Source)
 	}
 }

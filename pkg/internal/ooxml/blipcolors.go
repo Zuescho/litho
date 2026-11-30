@@ -2,9 +2,12 @@ package ooxml
 
 import (
 	"context"
+	"fmt"
 	"image"
 	imgcolor "image/color"
 	"math"
+	"strings"
+	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -22,7 +25,10 @@ import (
 // circle, its saturation and lightness kept. color resolves the colour a
 // container element holds. It returns pic itself when the blip asks for
 // neither, pic is a vector, or pic does not decode, or the budget
-// refuses the bitmap, which stops the conversion.
+// refuses the bitmap, which stops the conversion. Past
+// maxBlipColorChanges changes the rest are left out; a picture memo has
+// recoloured under the same changes before is not recoloured again, and
+// the conversion's end leaves the rest uncoloured.
 //
 // # Corpus evidence
 //
@@ -37,17 +43,18 @@ import (
 //     Youtube.xlsx: the fallback picture of a web extension, a logo on
 //     black under a clrChange from black to black of alpha 0, prints on
 //     the sheet's white.
-func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color func(*Element) (css.Color, bool)) *layout.Picture {
+func BlipColors(ctx context.Context, memo *BlipMemo, pic *layout.Picture, blip *Element, color func(*Element) (css.Color, bool)) *layout.Picture {
 	if pic == nil || pic.Source == nil || blip == nil {
 		return pic
 	}
+	var changes strings.Builder
 	level := func(v float64) uint8 { return uint8(math.Round(max(0, min(v, 1)) * 255)) } // at most 255: v is held to [0, 1]
 	toNRGBA := func(c css.Color) imgcolor.NRGBA {
 		return imgcolor.NRGBA{R: level(c.R), G: level(c.G), B: level(c.B), A: level(c.A)}
 	}
 	var steps []func(imgcolor.NRGBA) imgcolor.NRGBA
 	for _, k := range blip.Kids() {
-		if k.Space != NSA {
+		if k.Space != NSA || len(steps) >= maxBlipColorChanges {
 			continue
 		}
 		switch k.Local {
@@ -62,6 +69,7 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 			}
 			want, put := toNRGBA(from), toNRGBA(to)
 			useA := OnOff(attrOr(k, "useA"), false)
+			fmt.Fprintf(&changes, "c%v%v%v;", want, put, useA)
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				if c.R == want.R && c.G == want.G && c.B == want.B && (!useA || c.A == want.A) {
 					return put
@@ -79,6 +87,7 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 				to++
 			}
 			share := max(-1, min(float64(amt)/100000, 1))
+			fmt.Fprintf(&changes, "t%v,%v;", to, share)
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				return tinted(c, to, share)
 			})
@@ -88,6 +97,7 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 				continue
 			}
 			put := toNRGBA(to)
+			fmt.Fprintf(&changes, "r%v;", put)
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				return imgcolor.NRGBA{R: put.R, G: put.G, B: put.B, A: c.A}
 			})
@@ -95,6 +105,10 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 	}
 	if len(steps) == 0 {
 		return pic
+	}
+	key := blipKey{src: pic.Source, changes: changes.String()}
+	if enc := memo.get(key); enc != nil {
+		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 	}
 	src, err := pic.Source.Decode(ctx)
 	if err != nil {
@@ -108,6 +122,10 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
+		if ctx.Err() != nil {
+			typeset.ReleaseImage(ctx, src)
+			return pic
+		}
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA)
 			for _, step := range steps {
@@ -121,7 +139,55 @@ func BlipColors(ctx context.Context, pic *layout.Picture, blip *Element, color f
 	if err != nil {
 		return pic
 	}
+	memo.put(key, enc)
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+}
+
+// maxBlipColorChanges caps the colour changes of one blip [BlipColors]
+// applies: 8. Anti-DoS guard, not spec-mandated: ECMA-376 Part 1,
+// 20.1.8.13 blip lists its effects without a bound, each is a pass over
+// every pixel of a picture of up to 100 million, and Office's dialogs set
+// one recolouring a picture.
+const maxBlipColorChanges = 8
+
+// BlipMemo remembers the pictures [BlipColors] recoloured in one
+// conversion, by their source and their changes, so that a picture a
+// document places many times under the same changes is recoloured once.
+// The nil *BlipMemo remembers nothing. A BlipMemo is safe for concurrent
+// use and lives as long as the conversion.
+type BlipMemo struct {
+	mu   sync.Mutex
+	done map[blipKey]*typeset.ImageSource
+}
+
+// blipKey names a recoloured picture: its source and its changes, written
+// out.
+type blipKey struct {
+	src     *typeset.ImageSource
+	changes string
+}
+
+// get returns the recoloured source of key, nil when m has none.
+func (m *BlipMemo) get(key blipKey) *typeset.ImageSource {
+	if m == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.done[key]
+}
+
+// put remembers enc as the recoloured source of key.
+func (m *BlipMemo) put(key blipKey, enc *typeset.ImageSource) {
+	if m == nil {
+		return
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.done == nil {
+		m.done = map[blipKey]*typeset.ImageSource{}
+	}
+	m.done[key] = enc
 }
 
 // tinted returns c with its hue moved the share of the way toward the hue
