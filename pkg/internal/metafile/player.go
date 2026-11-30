@@ -1,6 +1,7 @@
 package metafile
 
 import (
+	"container/heap"
 	"context"
 	"fmt"
 	"math"
@@ -59,6 +60,9 @@ type player struct {
 	dc    *dc
 	saved []*dc
 	objs  []object
+	// free holds the indexes of the table's slots freed or skipped, the
+	// lowest first; an index whose slot was filled since is stale.
+	free freeSlots
 
 	// pxPerMM is the reference device's resolution, the device units of a
 	// millimetre, across and down ([MS-EMF] 2.2.9).
@@ -870,10 +874,27 @@ func (p *player) put(i uint32, o object) {
 		return
 	}
 	for uint32(len(p.objs)) <= i { //nolint:gosec // the table holds at most maxObjects entries
+		if n := uint32(len(p.objs)); n < i { //nolint:gosec // the table holds at most maxObjects entries
+			heap.Push(&p.free, n)
+		}
 		p.objs = append(p.objs, object{})
 	}
 	o.used = true
 	p.objs[i] = o
+}
+
+// freeSlots is a min-heap of table indexes ([container/heap]).
+type freeSlots []uint32
+
+func (h freeSlots) Len() int           { return len(h) }
+func (h freeSlots) Less(i, j int) bool { return h[i] < h[j] }
+func (h freeSlots) Swap(i, j int)      { h[i], h[j] = h[j], h[i] }
+func (h *freeSlots) Push(x any)        { *h = append(*h, x.(uint32)) } //nolint:forcetypeassert // heap.Push passes what [player] pushes, a uint32
+func (h *freeSlots) Pop() any {
+	old := *h
+	x := old[len(old)-1]
+	*h = old[:len(old)-1]
+	return x
 }
 
 // selectObject selects the table or stock object i into the context.
@@ -906,6 +927,9 @@ func (p *player) selectObject(i uint32) {
 // deleteObject frees the table entry i.
 func (p *player) deleteObject(i uint32) {
 	if e := p.object(i); e != nil {
+		if e.used {
+			heap.Push(&p.free, i)
+		}
 		*e = object{}
 	}
 }

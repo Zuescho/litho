@@ -2,6 +2,7 @@ package metafile
 
 import (
 	"bytes"
+	"container/heap"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -490,10 +491,12 @@ func (p *player) wmfRecord(fn uint16, r *rec) {
 }
 
 // add stores o in the lowest free slot of the table, as a WMF's object
-// records do ([MS-WMF] 3.1.4.1).
+// records do ([MS-WMF] 3.1.4.1). The free slots come from a heap, so that
+// a full table of [maxObjects] costs no scan a record.
 func (p *player) add(o object) {
-	for i := range p.objs {
-		if !p.objs[i].used {
+	for p.free.Len() > 0 {
+		i := heap.Pop(&p.free).(uint32)                 //nolint:forcetypeassert // the heap holds uint32 indexes alone
+		if i < uint32(len(p.objs)) && !p.objs[i].used { //nolint:gosec // the table holds at most maxObjects entries
 			o.used = true
 			p.objs[i] = o
 			return

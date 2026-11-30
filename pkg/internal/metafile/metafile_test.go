@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -377,5 +378,35 @@ func TestParse_WMFCarriesEMF(t *testing.T) {
 	ps := paths(pic.frags)
 	if len(ps) != 1 || !nearBox(bounds(ps[0]), box{5, 5, 25, 25}) {
 		t.Errorf("paths = %v, want the EMF's rectangle alone", ps)
+	}
+}
+
+// TestParse_WMFObjectTable fills the lowest free slot of the object table
+// ([MS-WMF] 3.1.4.1), a freed one first, and plays a full table's records
+// at a constant cost each: a table of [maxObjects] filled, then many more
+// objects, ends quickly.
+func TestParse_WMFObjectTable(t *testing.T) {
+	w := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	for _, c := range []uint32{0x0000FF, 0x0000FF, 0x0000FF} {
+		w.add(metaCreateBrushIndirect, uint16(bsSolid), c, uint16(0))
+	}
+	w.add(metaDeleteObject, uint16(1))
+	w.add(metaCreateBrushIndirect, uint16(bsSolid), uint32(0x00FF00), uint16(0))
+	w.add(metaSelectObject, uint16(1))
+	w.add(metaRectangle, int16(600), int16(800), int16(100), int16(200))
+	pic := parseOK(t, w.bytes())
+	if ps := paths(pic.frags); len(ps) != 1 || ps[0].Fill.Color != (typeset.Color{G: 1, A: 1}) {
+		t.Errorf("paths = %v, want one green rectangle in the freed slot", ps)
+	}
+
+	full := &wmfBuilder{bbox: [4]int16{0, 0, 1440, 720}, inch: 1440}
+	for range maxRecords - 10 {
+		full.add(metaCreatePalette, uint16(0x300), uint16(0))
+	}
+	data := full.bytes()
+	start := time.Now()
+	parseOK(t, data)
+	if d := time.Since(start); d > 10*time.Second {
+		t.Errorf("a full table's records played in %v", d)
 	}
 }
