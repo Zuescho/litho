@@ -380,6 +380,16 @@ func (b *builder) textBevel(s *Shape, txt *textResult, box typeset.Rect) (bands 
 						continue
 					}
 					run, face := sc.GlyphBevel([]shape.Path{{Ops: ops, Fill: true}}, block, rot, f.Color)
+					// Each glyph's bands are charged as they are made: a
+					// wide bevel lays many bands on each of thousands of
+					// glyphs.
+					if len(run) == 0 {
+						continue
+					}
+					if run = b.chargedBands(run); run == nil {
+						// The refusal stops the conversion, which reports it.
+						return
+					}
 					bands = append(bands, run...)
 					faceClip = append(faceClip, face...)
 				}
@@ -394,10 +404,10 @@ func (b *builder) textBevel(s *Shape, txt *textResult, box typeset.Rect) (bands 
 	if shaded {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "the 3-D bevel of text filled with a gradient is not drawn")
 	}
-	if len(bands) == 0 {
+	if len(bands) == 0 || b.mem.Err() != nil {
 		return nil, nil
 	}
-	return b.chargedBands(bands), faceClip
+	return bands, faceClip
 }
 
 // shadingPath reports whether f is a path filled with a shading.

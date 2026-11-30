@@ -2,7 +2,9 @@ package slides
 
 import (
 	"cmp"
+	"errors"
 	"math"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -10,6 +12,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -388,6 +391,27 @@ func TestShape_SphereLitAsImpressLightsIt(t *testing.T) {
 	walk(pg.Content)
 	if images != 1 || clips == 0 {
 		t.Errorf("%d pictures, %d clips: want the lit picture clipped to the outline", images, clips)
+	}
+}
+
+// TestShape_TextBevelChargedGlyphByGlyph lays a bevel 2^31 - 1 EMU wide
+// on 1,500 glyphs under a budget of 16 MiB: each glyph's bands are charged
+// as they are made, so the refusal comes once the bands held pass the
+// budget, with a few times the budget allocated, where every glyph's bands
+// were made before any was charged.
+func TestShape_TextBevelChargedGlyphByGlyph(t *testing.T) {
+	st := arial(10)
+	s := box(0, 0, 700, 500, para(strings.Repeat("Bevel ", 300), st))
+	s.Text.Scene = &shape.Scene{Camera: "orthographicFront", Rig: "threePt", Top: &shape.Bevel{Width: 1e9, Height: 1e9}}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := peakOf(t, deck(&Slide{Shapes: []*Shape{s}}), 16<<20)
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, limits.ErrMemoryBudget) {
+		t.Fatalf("error %v, want the budget's refusal", err)
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > 512<<20 {
+		t.Errorf("the refused bevel allocated %d MiB, want under 512", alloc>>20)
 	}
 }
 
