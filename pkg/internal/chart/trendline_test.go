@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -71,6 +72,35 @@ func TestTrendCurve_MovingAverage(t *testing.T) {
 		got := trendCurve(Trendline{Kind: TrendMovingAverage, Period: 3, Moving: tt.m}, xs, ys)
 		if !slices.EqualFunc(got, tt.want, func(a, b [2]float64) bool { return math.Abs(a[0]-b[0]) < 1e-9 && math.Abs(a[1]-b[1]) < 1e-9 }) {
 			t.Errorf("moving type %d: %v, want %v", tt.m, got, tt.want)
+		}
+	}
+}
+
+// TestTrendCurve_MovingAverageOfALongPeriod averages a long series over a
+// long period by sliding sums, in time linear in the points: summing each
+// window anew costs the square of the points.
+func TestTrendCurve_MovingAverageOfALongPeriod(t *testing.T) {
+	const n, period = 32_000, 16_000
+	xs, ys := make([]float64, n), make([]float64, n)
+	for i := range n {
+		xs[i], ys[i] = float64(i), float64(2*i)
+	}
+	start := time.Now()
+	var got [][2]float64
+	for range 50 {
+		got = movingAverage(Trendline{Kind: TrendMovingAverage, Period: period, Moving: MovingPrior}, xs, ys)
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("50 averages in %v", d)
+	}
+	if len(got) != n-period+1 {
+		t.Fatalf("%d points, want %d", len(got), n-period+1)
+	}
+	for _, k := range []int{0, len(got) / 2, len(got) - 1} {
+		i := k + period - 1
+		want := float64(2*i) - float64(period-1)
+		if got[k][0] != float64(i) || math.Abs(got[k][1]-want) > 1e-6 {
+			t.Errorf("point %d: %v, want (%d, %v)", k, got[k], i, want)
 		}
 	}
 }

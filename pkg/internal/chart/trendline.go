@@ -290,6 +290,12 @@ func solve(a [][]float64) ([]float64, bool) {
 	return x, true
 }
 
+// maxWindowSums caps the additions a moving average makes window by
+// window, the way chart2 sums each window. Anti-DoS guard, not
+// spec-mandated: a monthly series averaged over a year adds a few
+// thousand; past the cap the sums slide, which rounds a little apart.
+const maxWindowSums = 1 << 20
+
 // movingAverage returns the points of a moving average of xs and ys, as
 // chart2's MovingAverageRegressionCurveCalculator places them: each
 // window of Period points ending at a point, at that point's x (prior),
@@ -301,13 +307,31 @@ func movingAverage(t Trendline, xs, ys []float64) [][2]float64 {
 		return nil
 	}
 	var avgX, avgY []float64
-	for i := p - 1; i < len(xs); i++ {
+	if windows := len(xs) - p + 1; windows > maxWindowSums/p {
+		// Past the cap each window's sum slides from the last one's: a
+		// long series of a long period would add every window anew, the
+		// square of the points.
 		sx, sy := 0.0, 0.0
-		for j := range p {
-			sx += xs[i-j]
-			sy += ys[i-j]
+		for i := range xs {
+			sx += xs[i]
+			sy += ys[i]
+			if i >= p {
+				sx -= xs[i-p]
+				sy -= ys[i-p]
+			}
+			if i >= p-1 {
+				avgX, avgY = append(avgX, sx/float64(p)), append(avgY, sy/float64(p))
+			}
 		}
-		avgX, avgY = append(avgX, sx/float64(p)), append(avgY, sy/float64(p))
+	} else {
+		for i := p - 1; i < len(xs); i++ {
+			sx, sy := 0.0, 0.0
+			for j := range p {
+				sx += xs[i-j]
+				sy += ys[i-j]
+			}
+			avgX, avgY = append(avgX, sx/float64(p)), append(avgY, sy/float64(p))
+		}
 	}
 	var px []float64
 	switch t.Moving {
