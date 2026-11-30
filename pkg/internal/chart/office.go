@@ -610,6 +610,32 @@ func officeLabelIntervals(length, h float64) int {
 	return int(math.Max(1, math.Min(math.Floor(length/h)-1, maxIntervals)))
 }
 
+// officeCountLength returns the length Office counts the labels of d, a
+// value axis up the chart, on: the plot area's length with the room the
+// category labels take past one line given back (officeLabelExcess), or,
+// for an oblique three-dimensional plot, the height of its projected box,
+// the front plane and the rise of its depth, not the front plane the axis
+// is drawn along.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
+//     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
+//     0 to 30 by 10 on a front plane 51.5 pt high, the count of four
+//     intervals the border rule's 0 to 40 takes before the end no value
+//     reaches is dropped (trimScale), which the front plane's count of
+//     three refuses; 0 to 30 by 10 again on 79.4 pt, refusing seven
+//     intervals of 5; by 5 from 107.7 pt. Depth percentages of 50 to 200
+//     and gap depths of 0 to 500 at 2.4 in keep 0 to 30 by 5.
+//   - probe, xlsx: Excel's right-angled columns and bars in frames 8 to
+//     20 rows high keep their counts under the rule.
+func (rd *renderer) officeCountLength(d *dim) float64 {
+	if d.box > 0 {
+		return d.box
+	}
+	return d.length() + rd.officeLabelExcess(d.other)
+}
+
 // officeSpanCap is the most units Office's automatic unit gives the data's
 // extent on a two-dimensional value axis up the chart, a twentieth of the
 // extent added at each end the border rule may extend: ten. The axis,

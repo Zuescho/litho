@@ -193,6 +193,23 @@ func TestRender_OfficeObliqueTakesOfficeRoom(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeObliqueCountsItsBox counts the value axis of an Office
+// oblique 3-D plot on its projected box, the front plane and the rise of
+// its depth: 0 to 30 by 10 over 12 to 30 in a short frame, where the front
+// plane's count gives 0 to 40 by 20.
+func TestRender_OfficeObliqueCountsItsBox(t *testing.T) {
+	c := column3D()
+	c.Rules, c.PowerPoint = OfficeRules, true
+	c.Groups[0].Series = c.Groups[0].Series[:1]
+	c.Groups[0].Series[0].Values = Data{Values: nums(12, 25, 18, 30), Cached: true}
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	c.Axes[1].Style = TextStyle{Size: 10}
+	got := " " + strings.Join(texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 216, Height: 100.8})), " ") + " "
+	if !strings.Contains(got, " 10 ") || strings.Contains(got, " 40 ") {
+		t.Errorf("labels = %q, want 0 to 30 by 10", got)
+	}
+}
+
 // TestTrimScale_DropsTheIntervalNoValueReaches pins which end interval a
 // trimmed scale loses: the one past the first multiple of the major unit
 // the data reach, at an automatic end that is not zero.

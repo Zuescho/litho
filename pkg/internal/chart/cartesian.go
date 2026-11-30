@@ -53,6 +53,10 @@ type dim struct {
 	loc models.Locale
 	// other is the crossing dimension.
 	other *dim
+	// box is the length along d of the room an oblique three-dimensional
+	// plot's projected box fills, its front plane and the rise or run of
+	// its depth, 0 for any other plot (officeCountLength).
+	box float64
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -298,6 +302,12 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		}
 		for _, d := range all {
 			d.inner = front
+			if pj != nil && !pj.turned {
+				d.box = inner.Width
+				if d.vertical {
+					d.box = inner.Height
+				}
+			}
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -766,11 +776,12 @@ func (rd *renderer) fitScale(d *dim) {
 				if rd.c.PowerPoint {
 					h = powerPointLabelHeight(float64(b.style.Size))
 				}
-				opt.maxCount = officeIntervals(d.length()+rd.officeLabelExcess(d.other), h)
+				length := rd.officeCountLength(d)
+				opt.maxCount = officeIntervals(length, h)
 				if !d.trimEnds {
 					// Office caps the data's span, not the axis
 					// (officeSpanCap).
-					opt.maxCount = officeLabelIntervals(d.length()+rd.officeLabelExcess(d.other), h)
+					opt.maxCount = officeLabelIntervals(length, h)
 					opt.spanCap = officeSpanCap
 				}
 			case rd.c.PowerPoint && d.autoLength > 0:
