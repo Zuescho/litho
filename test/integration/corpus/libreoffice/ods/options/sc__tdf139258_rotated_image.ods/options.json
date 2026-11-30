@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "other",
+    "note": "LibreOffice prints a turned 2 by 1 picture as a smoothed 1328 by 753 bitmap of its own at 312 pixels an inch, where it writes every unturned picture as its samples and no picture with /Interpolate; litho writes the two samples turned"
+  }
+}
