@@ -6,25 +6,40 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/text"
 )
 
-// averageWidths holds the average character width, in ems, of the faces
-// Word balances spaces against ([document.balancedSpaces]): their OS/2
-// xAvgCharWidth over the em. A substitute face stores its own average,
-// which may differ even where its advances match, so the faces Word ships
-// are listed by name.
+// averageWidths holds the average character width, in ems, of Microsoft
+// faces litho draws with a substitute, as their files store it: Word
+// balances spaces against a face's OS/2 xAvgCharWidth over its em
+// ([document.balancedSpaces]), and a substitute stores its own, even
+// where its advances match (Liberation Serif stores 1124 of 2048 for
+// Times New Roman's 821). The older faces store the average of the OS/2
+// tables of versions 0 to 2, the lowercase letters and the space
+// weighted by their frequency in English; Calibri and the faces of its
+// time the average of all their glyphs.
 //
 // # Corpus evidence
 //
 //   - probe, docx: under balanceSingleByteDoubleByteWidth and useFELayout,
 //     each space of a run of two or more prints 0.40 em wide in Times New
 //     Roman (821 of 2048), 0.44 em in Arial (904), 0.52 em in Calibri and
-//     0.60 em in Courier New (1229), at 8, 10, 16 and 24 points.
+//     0.60 em in Courier New (1229), at 8, 10, 16 and 24 points: each the
+//     face's xAvgCharWidth.
 var averageWidths = map[string]float64{
-	"times new roman": 821.0 / 2048,
-	"arial":           904.0 / 2048,
-	"calibri":         1067.0 / 2048,
-	"courier new":     1229.0 / 2048,
+	"times new roman":      821.0 / 2048,
+	"arial":                904.0 / 2048,
+	"arial narrow":         741.0 / 2048,
+	"arial black":          1131.0 / 2048,
+	"calibri":              1067.0 / 2048,
+	"courier new":          1229.0 / 2048,
+	"comic sans ms":        959.0 / 2048,
+	"georgia":              901.0 / 2048,
+	"impact":               838.0 / 2048,
+	"microsoft sans serif": 901.0 / 2048,
+	"tahoma":               910.0 / 2048,
+	"trebuchet ms":         929.0 / 2048,
+	"verdana":              1041.0 / 2048,
 }
 
 // halfWidth is the average character width, in ems, of an East Asian face
@@ -42,8 +57,11 @@ var eastAsianFaces = map[string]bool{
 }
 
 // averageWidth returns the average character width, in ems, of the face
-// named face, and false for a face of no known average.
-func averageWidth(face string) (float64, bool) {
+// named face: a Microsoft face's of [averageWidths], half the em for an
+// East Asian face, else the OS/2 xAvgCharWidth of the face litho draws
+// the name with when that face is the one named, and false for a face of
+// no known average, one litho substitutes.
+func (d *document) averageWidth(face string) (float64, bool) {
 	name := strings.ToLower(strings.TrimSpace(face))
 	if w, ok := averageWidths[name]; ok {
 		return w, true
@@ -55,6 +73,17 @@ func averageWidth(face string) (float64, bool) {
 		if r >= 0x2E80 {
 			return halfWidth, true
 		}
+	}
+	if d.fonts == nil || name == "" {
+		return 0, false
+	}
+	const size = 100
+	fc := d.fonts.Match(text.Style{Families: []string{strings.TrimSpace(face)}, Size: size})
+	if fc == nil || !strings.EqualFold(fc.Family(), strings.TrimSpace(face)) {
+		return 0, false
+	}
+	if w := fc.Metrics(size).AvgCharWidth / size; w > 0 {
+		return w, true
 	}
 	return 0, false
 }
@@ -83,7 +112,7 @@ func (d *document) balancedSpaces(props runProps, st *css.Style) (float64, bool)
 	if strings.TrimSpace(face) == "" {
 		face = props.fonts.ascii
 	}
-	avg, ok := averageWidth(face)
+	avg, ok := d.averageWidth(face)
 	if !ok {
 		return 0, false
 	}

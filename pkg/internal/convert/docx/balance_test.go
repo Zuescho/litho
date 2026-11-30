@@ -27,8 +27,10 @@ func TestSplitSpaceRuns(t *testing.T) {
 // TestRuns_BalancedSpaces sets each space of a run of two or more as wide
 // as the average character of the run's East Asian face, or of its Latin
 // face when it names none, under balanceSingleByteDoubleByteWidth with
-// useFELayout; a lone space keeps its width, and without useFELayout no
-// space widens (see document.balancedSpaces).
+// useFELayout: a Microsoft face's stored xAvgCharWidth, or that of a face
+// litho has under the name; a lone space keeps its width, and without
+// useFELayout, or in a face litho substitutes, no space widens (see
+// document.balancedSpaces).
 func TestRuns_BalancedSpaces(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -38,6 +40,9 @@ func TestRuns_BalancedSpaces(t *testing.T) {
 		{"latin face", `<w:balanceSingleByteDoubleByteWidth/><w:useFELayout/>`, `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>`, 821.0 / 2048},
 		{"east asian face", `<w:balanceSingleByteDoubleByteWidth/><w:useFELayout/>`, `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="SimSun"/>`, 0.5},
 		{"no east asian layout", `<w:balanceSingleByteDoubleByteWidth/>`, `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>`, 0},
+		{"microsoft face", `<w:balanceSingleByteDoubleByteWidth/><w:useFELayout/>`, `<w:rFonts w:ascii="Verdana" w:hAnsi="Verdana"/>`, 1041.0 / 2048},
+		{"face of its own name", `<w:balanceSingleByteDoubleByteWidth/><w:useFELayout/>`, `<w:rFonts w:ascii="Test Sans" w:hAnsi="Test Sans"/>`, 0.5},
+		{"substituted face", `<w:balanceSingleByteDoubleByteWidth/><w:useFELayout/>`, `<w:rFonts w:ascii="Cambria" w:hAnsi="Cambria"/>`, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
