@@ -184,6 +184,9 @@ type flattener struct {
 	// patterns maps a pattern to its copy that paints no transparency, nil
 	// for one that needs none.
 	patterns map[patternKey]ast.PdfObject
+	// tinted maps a tiling pattern, alpha and backdrop to the pattern's
+	// opaque copy a [Tint] paints with.
+	tinted map[tintKey]ast.PdfObject
 	// images maps an image's object number to its copy without an /SMask
 	// that masks nothing, nil for one that needs none.
 	images map[int]ast.PdfObject
@@ -277,6 +280,7 @@ func Document(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 		overprint: opts.Overprint,
 		ungrouped: make(map[int]ast.PdfObject),
 		patterns:  make(map[patternKey]ast.PdfObject),
+		tinted:    make(map[tintKey]ast.PdfObject),
 		images:    make(map[int]ast.PdfObject),
 		pool:      &surface.Pool{},
 	}
@@ -328,7 +332,7 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 	if err != nil {
 		return pr, false, unreadable(ctx, fmt.Errorf("parsing page content: %w", err))
 	}
-	a, err := Analyze(ctx, f.doc, pg, ops)
+	a, err := analyzePage(ctx, f.doc, pg, ops, nil, f.blendsInRGB(ctx, pg))
 	if err != nil {
 		return pr, false, err
 	}
@@ -432,6 +436,10 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 			return pr, false, err
 		}
 	}
+	tints, err := f.tint(ctx, a, removed, edit)
+	if err != nil {
+		return pr, false, err
+	}
 	pr.Removed = len(removed)
 	pr.Overprinted = len(overprinted)
 	for u := range removed {
@@ -466,6 +474,15 @@ func (f *flattener) page(ctx context.Context, pg *document.Page) (PageReport, bo
 	patternsChanged, err := f.neutralPatterns(ctx, resources, a.TextPatterns)
 	if err != nil {
 		return pr, false, err
+	}
+	if len(tints) > 0 {
+		patterns, err := document.ResolveDict(ctx, f.doc, resources["Pattern"])
+		if err != nil {
+			return pr, false, err
+		}
+		patterns = maps.Clone(patterns)
+		maps.Copy(patterns, tints)
+		resources["Pattern"] = patterns
 	}
 	statesChanged = statesChanged || patternsChanged || f.plainImages(ctx, xobjects)
 	dict := mutations.LatestPageDict(f.alloc, pg)

@@ -81,6 +81,12 @@ type Unit struct {
 	// transparency but is no seed: it starts no region, but an image that
 	// holds it cannot have it drawn again over it.
 	translucent bool
+	// tint is set on a path painting with a translucent tiling pattern
+	// alone, which [Analysis.tints] may keep as vector content.
+	tint *tintPaint
+	// solid is the colour of a path that fills one rectangle, in RGB, nil
+	// for any other unit.
+	solid *[3]float64
 }
 
 // Region is a part of the page composited into one image.
@@ -113,6 +119,10 @@ type position struct {
 	clipped bool
 	// exact reports that the clipping region is the box clip itself.
 	exact bool
+	// boxed reports that the clipping region is its box, every clip that
+	// narrowed it a rectangle along the axes, drawn by re or by lines
+	// ([pathShape]).
+	boxed bool
 	// insertable reports that an image may be drawn here: outside a text
 	// object and with no path under construction (8.2, Figure 9).
 	insertable bool
@@ -135,6 +145,9 @@ type Analysis struct {
 	TextEdits map[int]TextEdit
 	// TextPatterns names the patterns text paints with.
 	TextPatterns map[string]bool
+	// Tints lists the translucent tiling pattern paintings kept as vector
+	// content, in order: a flattening that blends in RGB alone finds them.
+	Tints []Tint
 	// Hidden lists the transparent units, other than text, that paint
 	// nothing on the page: no clip and crop box leave them area. Removing
 	// them changes nothing a viewer shows.
@@ -147,7 +160,7 @@ type Analysis struct {
 // clipFrame is the part of the clipping state the graphics state stack
 // carries that the machine does not.
 type clipFrame struct {
-	exact bool
+	exact, boxed bool
 }
 
 // walker holds the state of one walk over a page's operations.
@@ -172,6 +185,7 @@ type walker struct {
 
 	pathStart, pathOps int
 	pathRect, clipping bool
+	shape              pathShape
 
 	inText              bool
 	textStart           int
@@ -184,7 +198,7 @@ type walker struct {
 
 // Analyze reads ops, the content of page, into units and regions.
 func Analyze(ctx context.Context, doc *document.Document, page *document.Page, ops []content.Operation) (*Analysis, error) {
-	return analyzeSeeded(ctx, doc, page, ops, nil)
+	return analyzePage(ctx, doc, page, ops, nil, false)
 }
 
 // analyzeSeeded is [Analyze]. With seeds not nil, the regions grow from the units
@@ -195,6 +209,14 @@ func Analyze(ctx context.Context, doc *document.Document, page *document.Page, o
 // [Redaction]). A seed whose box is empty paints nothing a viewer shows and
 // is listed in [Analysis.Hidden].
 func analyzeSeeded(ctx context.Context, doc *document.Document, page *document.Page, ops []content.Operation, seeds map[int]bool) (*Analysis, error) {
+	return analyzePage(ctx, doc, page, ops, seeds, false)
+}
+
+// analyzePage is [analyzeSeeded]; with tint set and no seeds, it also keeps as
+// vector content the translucent tiling pattern paintings over one colour
+// ([Analysis.tints]), which only a page that blends in RGB composites as
+// [Tint] says.
+func analyzePage(ctx context.Context, doc *document.Document, page *document.Page, ops []content.Operation, seeds map[int]bool, tint bool) (*Analysis, error) {
 	box := page.ViewedBox()
 	crop := rectOf(document.Float(box[0]), document.Float(box[1]), document.Float(box[2]), document.Float(box[3]))
 	w := &walker{
@@ -204,7 +226,7 @@ func analyzeSeeded(ctx context.Context, doc *document.Document, page *document.P
 		m:       graphics.NewMachine([4]float64{crop.MinX, crop.MinY, crop.MaxX, crop.MaxY}),
 		crop:    crop,
 		res:     page.DrawResources,
-		frames:  []clipFrame{{exact: true}},
+		frames:  []clipFrame{{exact: true, boxed: true}},
 		textFor: make(map[int]int),
 
 		textEdits: make(map[int]TextEdit),
@@ -247,6 +269,9 @@ func analyzeSeeded(ctx context.Context, doc *document.Document, page *document.P
 		return a, nil
 	}
 	a.TextEdits, a.TextPatterns = w.textEdits, w.textPatterns
+	if tint {
+		a.tints(ctx, w)
+	}
 	for i, u := range a.Units {
 		if u.blended && !u.Transparent && a.drawnUnder(i) {
 			a.Units[i].Transparent = true
@@ -272,6 +297,7 @@ func (w *walker) position() position {
 		clip:       rectOf(st.ClippingPath.MinX, st.ClippingPath.MinY, st.ClippingPath.MaxX, st.ClippingPath.MaxY).Intersect(w.crop),
 		clipped:    st.ClipApplied,
 		exact:      w.frames[len(w.frames)-1].exact,
+		boxed:      w.frames[len(w.frames)-1].boxed,
 		insertable: !w.inText && w.pathOps == 0,
 		marked:     len(w.m.MarkedContent),
 	}
@@ -309,10 +335,12 @@ func (w *walker) step(i int, op content.Operation) {
 	case "m", "l", "c", "v", "y", "h", "re":
 		if w.pathOps == 0 {
 			w.pathStart, w.pathRect = i, op.Operator == "re"
+			w.shape = pathShape{points: w.shape.points[:0]}
 		} else {
 			w.pathRect = false
 		}
 		w.pathOps++
+		w.shape.add(op, ctm)
 	case "W", "W*":
 		w.clipping = true
 	}
@@ -377,7 +405,7 @@ func (w *walker) step(i int, op content.Operation) {
 				reach = strokeReach(st, ctm)
 			}
 			r := pathBox(pb.MinX, pb.MinY, pb.MaxX, pb.MaxY, reach)
-			w.units = append(w.units, Unit{
+			u := Unit{
 				Kind:        KindPath,
 				First:       w.pathStart,
 				Last:        i,
@@ -385,7 +413,14 @@ func (w *walker) step(i int, op content.Operation) {
 				Transparent: w.scan.painting(w.ctx, st, p, w.res, 0, nil),
 				Clips:       w.clipping,
 				Overprint:   overprints(st, p),
-			})
+				tint:        tintPaintOf(st, p),
+			}
+			if p == paintFill && w.shape.isRect() {
+				if c, ok := solidRGB(st.Fill); ok {
+					u.solid = &c
+				}
+			}
+			w.units = append(w.units, u)
 		}
 		w.endPath(ctm)
 	}
@@ -399,6 +434,7 @@ func (w *walker) endPath(ctm geom.Matrix) {
 		axis := (ctm[1] == 0 && ctm[2] == 0) || (ctm[0] == 0 && ctm[3] == 0)
 		f := &w.frames[len(w.frames)-1]
 		f.exact = f.exact && w.pathOps == 1 && w.pathRect && axis
+		f.boxed = f.boxed && w.shape.isRect()
 	}
 	w.pathOps, w.pathRect, w.clipping = 0, false, false
 }
@@ -410,6 +446,7 @@ func (w *walker) endText(i int) {
 	w.inText = false
 	if w.textClip {
 		w.frames[len(w.frames)-1].exact = false
+		w.frames[len(w.frames)-1].boxed = false
 	}
 	for _, op := range w.shows {
 		w.textFor[op] = len(w.units)
