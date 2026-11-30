@@ -310,9 +310,13 @@ func markLevel(c *odf.Element) int {
 	return 1
 }
 
-// sourcePage returns the page number the source node landed on, in the
-// number format of its page, "" for one that landed nowhere.
+// sourcePage returns the page number the source node landed on in the
+// layout res, in the number format of its page, "" for one that landed
+// nowhere or before any layout, res nil.
 func (b *builder) sourcePage(res *layout.Result, n *layout.Node) string {
+	if res == nil {
+		return ""
+	}
 	d, ok := res.Anchors[n.ID]
 	if !ok || d.Page < 1 || d.Page > len(b.pages.entries) {
 		return ""
@@ -326,7 +330,7 @@ func (b *builder) sourcePage(res *layout.Result, n *layout.Node) string {
 }
 
 // updateTOCs rebuilds every updated index from its sources and the pages
-// the layout res put them on, as Writer's index update does (ODF 1.3,
+// the layout res put them on, or with blank page numbers for res nil, as Writer's index update does (ODF 1.3,
 // Part 3, 8.3 to 8.6): the title of its title template, then one
 // paragraph per entry, laid out by the entry template of its level. It
 // reports whether any index changed.

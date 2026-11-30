@@ -153,6 +153,12 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	hold := office.NewLayoutHold(ctx)
 	if len(b.tocs) > 0 {
 		lay = hold.Wrap(lay)
+		// The indexes hold their entries from the first layout on, their
+		// page numbers blank: the entries move the text after them once,
+		// and the layout that numbers them moves it no more.
+		if b.updateTOCs(nil); b.err != nil {
+			return nil, b.err
+		}
 	}
 	res, err := lay()
 	if err != nil {
