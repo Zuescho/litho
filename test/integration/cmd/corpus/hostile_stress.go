@@ -86,6 +86,11 @@ func stressDocs() []stressDoc {
 		stressDoc{fmt.Sprintf("html-frames-%d", stressFrames), "index.html", writeStressFrameFlood},
 		stressDoc{"html-frames-documents", "index.html", writeStressFrameDocuments},
 	)
+	docs = append(docs,
+		stressDoc{"html-svg-foreign-nested", "index.html", writeStressPage(stressSVGForeignNested)},
+		stressDoc{"html-svg-foreign-markers", "index.html", writeStressPage(stressSVGForeignMarkers)},
+		stressDoc{"html-svg-styles", "index.html", writeStressPage(stressSVGStyles)},
+	)
 	docs = append(docs, stressDoc{fmt.Sprintf("docx-%dpages", stressDocxPages), "index.docx", func(dir string) error {
 		data, err := stressDocx(stressDocxPages)
 		if err != nil {
@@ -445,4 +450,40 @@ func writeStressFrameFlood(dir string) error {
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, "page.html"), stressHTML(1<<20), 0o644) //nolint:gosec // testdata is world-readable
+}
+
+// writeStressPage returns a writer of what page returns, alone in its
+// directory.
+func writeStressPage(page func() string) func(dir string) error {
+	return func(dir string) error {
+		return os.WriteFile(filepath.Join(dir, "index.html"), []byte(page()), 0o644) //nolint:gosec // testdata is world-readable
+	}
+}
+
+// stressSVGForeignNested returns a page whose drawing's foreign object
+// holds a drawing at a size of its own with a foreign object of its own:
+// the inner layout runs inside the outer one.
+func stressSVGForeignNested() string {
+	return `<!doctype html><p>A drawing in a drawing.</p><svg width="200" height="200"><foreignObject width="200" height="200">` +
+		`<svg style="width:40px;height:40px"><foreignObject width="10" height="10"><p>inner</p></foreignObject></svg></foreignObject></svg>` + "\n"
+}
+
+// stressSVGForeignMarkers returns a page whose path places a marker
+// holding a foreign object of 300 words at 20,000 vertices.
+func stressSVGForeignMarkers() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><p>Markers of HTML.</p><svg width="400" height="400"><defs><marker id="m" markerWidth="10" markerHeight="10">` +
+		`<foreignObject width="10" height="10"><div>` + strings.Repeat("word ", 300) + `</div></foreignObject></marker></defs><path d="M0 0`)
+	for i := range 20_000 {
+		fmt.Fprintf(&b, " L%d 0", i%400)
+	}
+	b.WriteString(`" stroke="black" marker-mid="url(#m)"/></svg>` + "\n")
+	return b.String()
+}
+
+// stressSVGStyles returns a page of 700 inline drawings, each with a style
+// element of 20,000 bytes that styles every drawing.
+func stressSVGStyles() string {
+	one := `<svg width="10" height="10"><style>rect { fill: red } /*` + strings.Repeat("x", 20_000) + `*/</style><rect width="5" height="5"/></svg>`
+	return `<!doctype html><p>Drawings sharing their styles.</p>` + strings.Repeat(one, 700) + "\n"
 }

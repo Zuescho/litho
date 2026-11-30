@@ -87,6 +87,21 @@
     "require": ["Frames of files.", "After the frames."],
     "why": "Frames, an object and an embed of files that are no HTML document: a text file of 24 MiB on one line, read once, shown in a text document cut to its first 256 KiB with a warning; a PNG of 100,000 by 100,000 pixels, refused by the picture limits with a warning wherever it is named, the object then showing its fallback; an SVG drawing that names itself, drawn once without its self-references. The paragraphs around them convert."
   },
+  "html-svg-foreign-nested": {
+    "result": "pdf",
+    "require": ["A drawing in a drawing."],
+    "why": "A drawing's foreign object holding a drawing at a size of its own with a foreign object of its own: the inner layout runs inside the outer one, each under its own object's lock."
+  },
+  "html-svg-foreign-markers": {
+    "result": "pdf",
+    "require": ["Markers of HTML."],
+    "why": "A marker holding a foreign object of 300 words at 20,000 vertices: the object is laid out once at its size, and what its content paints counts against the drawing's fragment cap; about 130 MiB."
+  },
+  "html-svg-styles": {
+    "result": "pdf",
+    "require": ["Drawings sharing their styles."],
+    "why": "700 inline drawings, each with a style element of 20,000 bytes that styles them all: the document's sheets are parsed once for every drawing; about 160 MiB."
+  },
   "docx-2000pages": {
     "result": "pdf",
     "max_seconds": 20,
