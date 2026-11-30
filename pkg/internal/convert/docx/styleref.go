@@ -34,6 +34,13 @@ type styleRefs struct {
 type refPara struct {
 	node     *layout.Node
 	name, id string
+	// more are the runs of the same character style that follow node in
+	// its paragraph with no other run between, which Word shows with it;
+	// sink and seq place a run: its paragraph's sink and its rank among
+	// the runs of the document ([document.recordRunRef]).
+	more []*layout.Node
+	sink *inlineSink
+	seq  int
 }
 
 // styleRef is a STYLEREF instruction: the style it names, lower-cased,
@@ -204,6 +211,51 @@ func (d *document) recordStyleRef(s *story, n *layout.Node, id string) {
 	r.paras = append(r.paras, refPara{node: n, name: name, id: lowID})
 }
 
+// recordRunRef records the run n of the character style id, of the
+// paragraph collected in sink, for the STYLEREF fields that name the
+// style. A run that follows one of the same style in the same paragraph,
+// with no other run between, joins it: Word shows the text of the whole
+// stretch of the style (17.16.5.59).
+//
+// # Corpus evidence
+//
+//   - probe, docx: over "Alpha " and a red "Beta", two adjacent runs of
+//     the character style Strong, Word's header STYLEREF Strong shows
+//     "Alpha Beta"; over "Delta", an Emph run and "Zeta" it shows "Delta";
+//     over "Eta", a plain space and "Theta", "Eta"; over "Iota" ending its
+//     paragraph and a next paragraph starting with a Strong run, "Iota".
+func (d *document) recordRunRef(s *story, n *layout.Node, id string, sink *inlineSink) {
+	r := d.refs
+	if r == nil {
+		return
+	}
+	name, lowID := d.styleKeys(id)
+	if k := len(r.paras) - 1; k >= 0 {
+		if last := &r.paras[k]; last.sink == sink && sink != nil && last.name == name && last.id == lowID && d.runSeq-last.seq <= 1 {
+			if len(last.more) < maxStyleRefParas {
+				last.more = append(last.more, n)
+			}
+			last.seq = d.runSeq
+			return
+		}
+	}
+	before := len(r.paras)
+	d.recordStyleRef(s, n, id)
+	if len(r.paras) > before {
+		r.paras[before].sink, r.paras[before].seq = sink, d.runSeq
+	}
+}
+
+// drawnText writes the text the run n draws, its spaces kept, to b.
+func drawnText(b *strings.Builder, n *layout.Node) {
+	if n.Kind == layout.Text {
+		b.WriteString(n.Text)
+	}
+	for _, k := range n.Children {
+		drawnText(b, k)
+	}
+}
+
 // matches reports whether p is of the style ref names, by its name or
 // its ID.
 func (r styleRef) matches(p refPara) bool { return p.name == r.style || p.id == r.style }
@@ -261,7 +313,14 @@ func (r *styleRefs) onPage(ref styleRef, page int) (string, bool) {
 	if hit == nil {
 		return "", false
 	}
-	return refText(hit.node, ref), true
+	if ref.number || len(hit.more) == 0 {
+		return refText(hit.node, ref), true
+	}
+	var b strings.Builder
+	for _, m := range append([]*layout.Node{hit.node}, hit.more...) {
+		drawnText(&b, m)
+	}
+	return strings.Join(strings.Fields(b.String()), " "), true
 }
 
 // refText returns what a STYLEREF field shows of paragraph n: its text,

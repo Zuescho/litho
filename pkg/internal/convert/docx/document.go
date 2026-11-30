@@ -203,6 +203,9 @@ type document struct {
 	// to its cell margins are built ([fixedFloor]): their text breaks
 	// between its letters, a letter alone on a line.
 	narrow bool
+	// runSeq counts the runs built, which places a run among them
+	// ([document.recordRunRef]).
+	runSeq int
 	// inFloating counts the floating tables (17.4.58) being built, whose
 	// page breaks are dropped ([document.run]).
 	inFloating int

@@ -1529,6 +1529,7 @@ func (d *document) hyperlink(s *story, e *ooxml.Element) string {
 // note references and drawings, in the run's style.
 func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float64, r *ooxml.Element, sink *inlineSink, depth int) {
 	d.nodes++
+	d.runSeq++
 	if d.nodes > maxNodes {
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document builds more than %d nodes; the rest is left out", maxNodes))
 		return
@@ -1616,7 +1617,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		flush()
 		if len(el.Children) > 0 {
 			if direct.style != "" {
-				d.recordStyleRef(s, el, direct.style)
+				d.recordRunRef(s, el, direct.style, sink)
 			}
 			sink.add(el)
 			el = &layout.Node{Kind: layout.Element, Style: st}

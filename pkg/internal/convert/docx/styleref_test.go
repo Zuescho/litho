@@ -233,3 +233,38 @@ func TestStyleRef_CharacterStyle(t *testing.T) {
 		t.Errorf("header %q, want %q", got, "strong word")
 	}
 }
+
+// TestStyleRef_CharacterStyleStretch prints in a header's STYLEREF of a
+// character style the adjacent runs of that style as one text, up to a
+// run of another style or a plain run (see document.recordRunRef).
+func TestStyleRef_CharacterStyleStretch(t *testing.T) {
+	t.Parallel()
+	styles := `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
+		`<w:style w:type="character" w:styleId="Strong"><w:name w:val="Strong"/><w:rPr><w:b/></w:rPr></w:style>` +
+		`<w:style w:type="character" w:styleId="Emph"><w:name w:val="Emph"/><w:rPr><w:i/></w:rPr></w:style></w:styles>`
+	run := func(style, text string) string {
+		rpr := ``
+		if style != "" {
+			rpr = `<w:rPr><w:rStyle w:val="` + style + `"/></w:rPr>`
+		}
+		return `<w:r>` + rpr + `<w:t xml:space="preserve">` + text + `</w:t></w:r>`
+	}
+	for _, tc := range []struct{ name, para, want string }{
+		{"adjacent", run("", "A ") + run("Strong", "Alpha ") + run("Strong", "Beta") + run("", " c ") + run("Strong", "Gamma"), "Alpha Beta"},
+		{"other style", run("Strong", "Delta") + run("Emph", "Epsilon") + run("Strong", "Zeta"), "Delta"},
+		{"plain space", run("Strong", "Eta") + run("", " ") + run("Strong", "Theta"), "Eta"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := `<w:p>` + tc.para + `</w:p><w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/></w:sectPr>`
+			extra := map[string]string{
+				"word/styles.xml":  styles,
+				"word/header1.xml": `<w:hdr ` + nsDecl + `><w:p>` + styleRefField(`STYLEREF "Strong"`) + `</w:p></w:hdr>`,
+			}
+			doc := convertBytes(t, docx(t, body, extra), office.Options{})
+			if got := artifactText(doc.Pages[0]); got != tc.want {
+				t.Errorf("header %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
