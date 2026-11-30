@@ -147,7 +147,7 @@ func (p *painter) runOutlines(it *lineItem, l *lineBox, what string) ([]typeset.
 // when they are unfilled or filled with a gradient, so the text is
 // extracted and tagged once while its outlines show it, then the gradient
 // filling their outlines over their ink's box, then the outlines stroked,
-// both artifacts. It paints nothing and reports false for a run without
+// dashed when the outline says so, all artifacts. It paints nothing and reports false for a run without
 // one, which the caller paints.
 //
 // # Corpus evidence
@@ -202,10 +202,39 @@ func (p *painter) textPaint(it *lineItem, l *lineBox, page int, c *typeset.Text,
 	if o := tp.Outline; o != nil && numeric.PositiveFinite(o.Width) {
 		if col, ok := colorOf(o.Color); ok && col.A*alpha > 0 {
 			col.A *= alpha
-			p.emit(it.box, true, &typeset.Path{Ops: ops, Stroke: &typeset.Stroke{Color: col, Width: min(o.Width, c.Size), Join: typeset.RoundJoin}}, top, bottom, page)
+			st := &typeset.Stroke{Color: col, Width: min(o.Width, c.Size), Join: typeset.RoundJoin}
+			if dashable(o.Dash) {
+				st.Dash = o.Dash
+				if o.RoundCap {
+					st.Cap = typeset.RoundCap
+				}
+			}
+			p.emit(it.box, true, &typeset.Path{Ops: ops, Stroke: st}, top, bottom, page)
 		}
 	}
 	return true
+}
+
+// maxOutlineDash caps the entries of a text outline's dash array. Anti-DoS
+// guard, not spec-mandated: a preset dash has at most six, and a longer
+// array is drawn solid.
+const maxOutlineDash = 64
+
+// dashable reports whether dash is a dash array a stroke can take: at most
+// [maxOutlineDash] finite lengths, none negative, not all zero (ISO
+// 32000-1, 8.4.3.6).
+func dashable(dash []float64) bool {
+	if len(dash) == 0 || len(dash) > maxOutlineDash {
+		return false
+	}
+	sum := 0.0
+	for _, d := range dash {
+		if !numeric.Finite(d) || d < 0 {
+			return false
+		}
+		sum += d
+	}
+	return sum > 0
 }
 
 // artifact returns f with no structure parent.

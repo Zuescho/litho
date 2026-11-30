@@ -882,9 +882,9 @@ func (r *reader) underlineApart(c chain, sc scope, s *slides.RunStyle) {
 // noFill) under a line, a gradient (20.1.8.33 gradFill) along its linear
 // angle (20.1.8.41 lin), and the run's line (20.1.2.2.24 ln) in its
 // colour, a gradient line in its first stop's, at its width rounded to
-// whole pixels at 100 an inch, one at least. It returns nil for a run of
-// a solid fill or of no fill, and no line. A path gradient is drawn
-// linear, top to bottom, and a dashed line solid, each with a warning.
+// whole pixels at 100 an inch, one at least, dashed as the line is. It
+// returns nil for a run of a solid fill or of no fill, and no line. A
+// path gradient is drawn linear, top to bottom, with a warning.
 //
 // # Corpus evidence
 //
@@ -930,9 +930,12 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 		}
 	}
 	if l := r.lineOf(srcs); l.Color.A > 0 && !l.Hairline && numeric.PositiveFinite(l.Width) {
-		p.Outline, set = &css.OfficeOutline{Color: l.Color, Width: max(math.Round(l.Width/runLinePixel), 1) * runLinePixel}, true
-		if l.Dash != nil {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a dashed line around text is drawn solid")
+		w := max(math.Round(l.Width/runLinePixel), 1) * runLinePixel
+		p.Outline, set = &css.OfficeOutline{Color: l.Color, Width: w, RoundCap: l.Cap == slides.CapRound}, true
+		// The dash was resolved at the line's own width; the stroke is
+		// drawn at w.
+		for _, d := range l.Dash {
+			p.Outline.Dash = append(p.Outline.Dash, float64(d*w)/l.Width)
 		}
 	}
 	if !set {

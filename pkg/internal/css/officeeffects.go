@@ -122,8 +122,8 @@ type RectAlign struct {
 // OfficeTextPaint paints the glyphs of a run otherwise than filled in
 // the run's colour: unfilled, filled with a linear gradient, outlined
 // (MS-DOCX, 2.6.1 w14:textFill and w14:textOutline; ECMA-376 Part 1,
-// 17.3.2.23 outline). The glyphs stay text, drawn invisible under the
-// paint.
+// 17.3.2.23 outline, 21.1.2.3.9 rPr). The glyphs stay text, drawn
+// invisible under the paint.
 type OfficeTextPaint struct {
 	// NoFill leaves the glyphs unfilled.
 	NoFill bool
@@ -141,8 +141,13 @@ type OfficeStop struct {
 	Color Color
 }
 
-// OfficeOutline is a stroke of Width points in Color.
+// OfficeOutline is a stroke of Width points in Color, dashed by Dash,
+// dash then gap in points, repeated; nil for a solid stroke. RoundCap
+// rounds the ends of its dashes, which draws a dash of no length as a
+// dot.
 type OfficeOutline struct {
-	Color Color
-	Width float64
+	Color    Color
+	Width    float64
+	Dash     []float64
+	RoundCap bool
 }

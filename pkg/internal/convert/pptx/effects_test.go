@@ -326,10 +326,10 @@ func TestTurnedBounds(t *testing.T) {
 
 // TestEffects_RunPaint checks how a run's properties paint its glyphs,
 // read into its style: no fill under a line, none without one, a linear
-// gradient and its angle, a path
-// gradient drawn top to bottom with a warning, a line at its width
-// rounded to whole pixels at 100 an inch in its colour, a dashed one with
-// a warning, and none for a solid fill.
+// gradient and its angle, a path gradient drawn top to bottom with a
+// warning, a line at its width rounded to whole pixels at 100 an inch in
+// its colour, a dashed one with its dashes scaled to that width, and none
+// for a solid fill.
 func TestEffects_RunPaint(t *testing.T) {
 	t.Parallel()
 	run := func(rPr string) string {
@@ -357,10 +357,19 @@ func TestEffects_RunPaint(t *testing.T) {
 			}
 		}, ""},
 		{"dashed line", `<a:ln w="28575"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:prstDash val="dash"/></a:ln>` + red, func(t *testing.T, p *css.OfficeTextPaint) {
-			if p == nil || p.Outline == nil || !nearly(p.Outline.Width, 2.16) {
-				t.Errorf("paint %+v, want a line 2.16 points wide", p)
+			// dash is 4 widths on and 3 off at the line's 2.25 points, drawn
+			// at 2.16.
+			if p == nil || p.Outline == nil || !nearly(p.Outline.Width, 2.16) || len(p.Outline.Dash) != 2 || !nearly(p.Outline.Dash[0], 8.64) || !nearly(p.Outline.Dash[1], 6.48) {
+				t.Errorf("paint %+v, want a line 2.16 points wide dashed 8.64 and 6.48", p.Outline)
 			}
-		}, "dashed line around text"},
+		}, ""},
+		{"dotted line of round caps", `<a:ln w="22225" cap="rnd"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:prstDash val="sysDot"/></a:ln>` + red, func(t *testing.T, p *css.OfficeTextPaint) {
+			// sysDot under a round cap: dots of no length, a width apart
+			// and a width more, at the 1.44 points the line is drawn at.
+			if p == nil || p.Outline == nil || !p.Outline.RoundCap || len(p.Outline.Dash) != 2 || !nearly(p.Outline.Dash[0], 0) || !nearly(p.Outline.Dash[1], 2.88) {
+				t.Errorf("outline %+v, want round dots 2.88 points apart", p.Outline)
+			}
+		}, ""},
 		{"no fill alone is none", `<a:noFill/>`, func(t *testing.T, p *css.OfficeTextPaint) {
 			if p != nil {
 				t.Errorf("paint %+v, want none", p)

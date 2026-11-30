@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -79,6 +80,54 @@ func TestTextPaint_KeepsTheTextUnderItsOutline(t *testing.T) {
 	}
 	if stroke == nil || stroke.Parent != nil || stroke.Stroke.Color.R != 1 || stroke.Stroke.Width != 0.75 {
 		t.Errorf("outline %+v, want a red 0.75 point artifact stroke", stroke)
+	}
+}
+
+// TestTextPaint_DashedOutline checks that a dashed outline strokes a
+// run's glyphs with its dashes; a dash array of zeros strokes solid.
+func TestTextPaint_DashedOutline(t *testing.T) {
+	for _, c := range []struct {
+		dash, want []float64
+	}{
+		{[]float64{8, 6}, []float64{8, 6}},
+		{[]float64{0, 0}, nil},
+	} {
+		st := sty(func(s *css.Style) {
+			s.TextPaint = &css.OfficeTextPaint{
+				NoFill:  true,
+				Outline: &css.OfficeOutline{Color: css.Color{A: 1}, Width: 2, Dash: c.dash},
+			}
+		})
+		res := run(t, doc(el(st, txt(st, "ab"))), page(200, 100))
+		var text *typeset.Text
+		var stroke *typeset.Path
+		patterned := false
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Text:
+					text = v
+				case *typeset.Path:
+					switch {
+					case v.Stroke != nil && v.Stroke.Color.B == 1:
+						// The pattern's blue lines.
+						patterned = true
+					case v.Stroke != nil:
+						stroke = v
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(res.Pages[0].Content)
+		if text == nil || !text.Invisible || patterned {
+			t.Errorf("dash %v: text %+v, patterned %v: want invisible text", c.dash, text, patterned)
+		}
+		if stroke == nil || !slices.Equal(stroke.Stroke.Dash, c.want) {
+			t.Errorf("dash %v: outline %+v, want dashes %v", c.dash, stroke, c.want)
+		}
 	}
 }
 
