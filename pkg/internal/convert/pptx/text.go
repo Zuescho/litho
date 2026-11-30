@@ -690,7 +690,9 @@ func dateFormat(typ, lang string) string {
 	}
 	code = dayFirstFormats[typ]
 	if strings.HasPrefix(l, "de") {
-		code = strings.ReplaceAll(code, "/", ".")
+		// The date's slashes become full stops; AM/PM keeps its own.
+		code = strings.ReplaceAll(strings.ReplaceAll(code, "AM/PM", "AM\x00PM"), "/", ".")
+		code = strings.ReplaceAll(code, "AM\x00PM", "AM/PM")
 	}
 	return code
 }

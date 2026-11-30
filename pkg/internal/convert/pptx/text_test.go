@@ -354,6 +354,8 @@ func TestText_DateFieldFormats(t *testing.T) {
 		{"datetime11", "en-GB", "07:17:36"},
 		{"datetime12", "en-IN", "7:17 AM"},
 		{"datetime1", "de-DE", "12.11.2026"},
+		{"datetime8", "de-DE", "12.11.2026 7:17 AM"},
+		{"datetime12", "de", "7:17 AM"},
 		{"slidenum", "en-US", ""},
 	}
 	for _, c := range cases {
