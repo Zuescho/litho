@@ -880,11 +880,11 @@ func (r *reader) underlineApart(c chain, sc scope, s *slides.RunStyle) {
 // runPaint reads how a run's properties paint its glyphs otherwise than
 // filled in one colour, along c (21.1.2.3.9 rPr): unfilled (20.1.8.44
 // noFill) under a line, a gradient (20.1.8.33 gradFill) along its linear
-// angle (20.1.8.41 lin), and the run's line (20.1.2.2.24 ln) in its
-// colour, a gradient line in its first stop's, at its width rounded to
-// whole pixels at 100 an inch, one at least, dashed as the line is. It
-// returns nil for a run of a solid fill or of no fill, and no line. A
-// path gradient is drawn linear, top to bottom, with a warning.
+// angle (20.1.8.41 lin) or from the run's centre for a path gradient
+// (20.1.8.46 path), and the run's line (20.1.2.2.24 ln) in its colour, a
+// gradient line in its first stop's, at its width rounded to whole pixels
+// at 100 an inch, one at least, dashed as the line is. It returns nil for
+// a run of a solid fill or of no fill, and no line.
 //
 // # Corpus evidence
 //
@@ -908,11 +908,7 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 		p.NoFill = true
 	case fill.Local == "gradFill":
 		if g := r.gradient(&fillCtx{sc: sc}, fill); g != nil {
-			p.Angle = g.Angle
-			if g.Radial {
-				p.Angle = 90
-				r.warn(warn.ContentUnsupported, warn.Approximated, "a path gradient filling text is drawn linear, top to bottom")
-			}
+			p.Angle, p.Radial = g.Angle, g.Radial
 			stops := g.Blend
 			if stops == nil {
 				stops = g.Stops

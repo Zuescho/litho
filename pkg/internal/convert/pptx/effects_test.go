@@ -326,10 +326,10 @@ func TestTurnedBounds(t *testing.T) {
 
 // TestEffects_RunPaint checks how a run's properties paint its glyphs,
 // read into its style: no fill under a line, none without one, a linear
-// gradient and its angle, a path gradient drawn top to bottom with a
-// warning, a line at its width rounded to whole pixels at 100 an inch in
-// its colour, a dashed one with its dashes scaled to that width, and none
-// for a solid fill.
+// gradient and its angle, a path gradient from the run's centre, a line
+// at its width rounded to whole pixels at 100 an inch in its colour, a
+// dashed one with its dashes scaled to that width, and none for a solid
+// fill.
 func TestEffects_RunPaint(t *testing.T) {
 	t.Parallel()
 	run := func(rPr string) string {
@@ -391,10 +391,10 @@ func TestEffects_RunPaint(t *testing.T) {
 			}
 		}, ""},
 		{"path gradient", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FFFFFF"/></a:gs><a:gs pos="100000"><a:srgbClr val="C00000"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, func(t *testing.T, p *css.OfficeTextPaint) {
-			if p == nil || len(p.Gradient) < 3 || p.Angle != 90 {
-				t.Errorf("paint %+v, want a gradient top to bottom", p)
+			if p == nil || len(p.Gradient) < 2 || !p.Radial || p.Gradient[0].Color.G != 1 {
+				t.Errorf("paint %+v, want a gradient from white at the centre", p)
 			}
-		}, "path gradient"},
+		}, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

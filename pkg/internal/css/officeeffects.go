@@ -120,17 +120,19 @@ type RectAlign struct {
 }
 
 // OfficeTextPaint paints the glyphs of a run otherwise than filled in
-// the run's colour: unfilled, filled with a linear gradient, outlined
-// (MS-DOCX, 2.6.1 w14:textFill and w14:textOutline; ECMA-376 Part 1,
-// 17.3.2.23 outline, 21.1.2.3.9 rPr). The glyphs stay text, drawn
+// the run's colour: unfilled, filled with a gradient, outlined (MS-DOCX, 2.6.1 w14:textFill and w14:textOutline; ECMA-376
+// Part 1, 17.3.2.23 outline, 21.1.2.3.9 rPr). The glyphs stay text, drawn
 // invisible under the paint.
 type OfficeTextPaint struct {
 	// NoFill leaves the glyphs unfilled.
 	NoFill bool
 	// Gradient, two stops or more in increasing Pos, fills the glyphs
-	// along Angle degrees, clockwise from the x axis, over the run's box.
+	// along Angle degrees, clockwise from the x axis, over the run's box,
+	// or, when Radial is set, from the box's centre, stop 0, to its
+	// corners.
 	Gradient []OfficeStop
 	Angle    float64
+	Radial   bool
 	// Outline strokes the glyphs' outlines, nil for none.
 	Outline *OfficeOutline
 }

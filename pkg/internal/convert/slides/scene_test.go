@@ -388,3 +388,24 @@ func TestShape_SphereLitAsImpressLightsIt(t *testing.T) {
 		t.Errorf("%d pictures, %d clips: want the lit picture clipped to the outline", images, clips)
 	}
 }
+
+// TestText_RadialPaintOnWarpedText checks that a path gradient filling a
+// warped body's run is drawn linear with a warning, and an unwarped one
+// radial without.
+func TestText_RadialPaintOnWarpedText(t *testing.T) {
+	t.Parallel()
+	st := arial(40)
+	st.Paint = &css.OfficeTextPaint{Gradient: []css.OfficeStop{{Pos: 0, Color: css.Color{R: 1, G: 1, B: 1, A: 1}}, {Pos: 1, Color: css.Color{R: 0.75, A: 1}}}, Radial: true}
+	for _, warped := range []bool{false, true} {
+		s := box(50, 50, 400, 120, para("Radial", st))
+		if warped {
+			s.Text.Warp = &shape.TextWarp{Preset: "textArchUp"}
+		}
+		d := deck(&Slide{Shapes: []*Shape{s}})
+		d.Effects = EffectsPowerPoint
+		res := convert(t, d, office.Options{})
+		if got := hasWarning(res, "warped text is drawn linear"); got != warped {
+			t.Errorf("warped %v: warning %v, want %v", warped, got, warped)
+		}
+	}
+}

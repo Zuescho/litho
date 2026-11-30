@@ -89,6 +89,8 @@ type builder struct {
 	// autoScript moves the scripts of the body being laid out
 	// automatically, as an OpenDocument text's.
 	autoScript bool
+	// warpedBody is set while a body warped to a shape is laid out.
+	warpedBody bool
 	// recode maps the characters the bullets of the body being laid out
 	// draw to the text they stand for and the advance they read at, when
 	// either differs from what is drawn.

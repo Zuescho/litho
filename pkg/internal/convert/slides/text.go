@@ -876,6 +876,7 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	// OpenDocument text, spaced by its faces, moves its scripts
 	// automatically.
 	b.autoScript = body.FontLineSpacing
+	b.warpedBody = body.Warp != nil
 	b.recode = map[string]recoded{}
 	tree := &layout.Node{Kind: layout.Element, Style: root, ID: "slides-body"}
 	nums := numbers(paras)

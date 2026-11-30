@@ -1,6 +1,9 @@
 package slides
 
-import "github.com/gotenberg/litho/pkg/internal/css"
+import (
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/warn"
+)
 
 // textEffects returns the effects of a run of style rs for the layout to
 // draw under its glyphs, by PowerPoint's rules (css.Office.TextEffects):
@@ -37,9 +40,20 @@ func (b *builder) textEffects(rs *RunStyle) *css.OfficeEffects {
 //   - openxmlsdk/pptx: presentation/Text_withEffects_100chars prints in
 //     PowerPoint its title, filled near white, inside its orange line;
 //     litho drew it white on white under its glow.
+//   - libreoffice/pptx: oox/tdf139618_ImportWordArtGradient's warped
+//     "Happy Birthday" under a path gradient scores layout 0.841 drawn
+//     linear and 0.809 with its circles at the unwarped runs.
 func (b *builder) textPaint(rs *RunStyle) *css.OfficeTextPaint {
 	if rs.Paint == nil || b.doc.Effects != EffectsPowerPoint {
 		return nil
+	}
+	if rs.Paint.Radial && b.warpedBody {
+		// A warp bends the glyphs and not the shading under them: a path
+		// gradient, centred on the unwarped run, misses the warped one.
+		b.warn(warn.ContentUnsupported, warn.Approximated, "a path gradient filling warped text is drawn linear, top to bottom")
+		p := *rs.Paint
+		p.Radial, p.Angle = false, 90
+		return &p
 	}
 	return rs.Paint
 }
