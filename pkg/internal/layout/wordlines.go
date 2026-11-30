@@ -223,6 +223,16 @@ func linesSide(g *ditem, s css.Side, bdr css.Border, c typeset.Color, r typeset.
 	}
 	from, to, cols, n := lineBands(bdr.Lines, c)
 	x0, y0, x1, y1 := r.X, r.Y, r.X+r.Width, r.Y+r.Height
+	if wave, period := bdr.Lines.Kind.Wave(); wave {
+		for i := range n {
+			a, z := float64(from[i]*w), float64(to[i]*w)
+			if s == css.Bottom || s == css.Right {
+				a, z = float64((1-to[i])*w), float64((1-from[i])*w)
+			}
+			g.kids = append(g.kids, &ditem{frag: waveSide(s, r, a, z, period, cols[i])})
+		}
+		return
+	}
 	for i := range n {
 		// The band's depth from the side's outer edge: the bottom and
 		// the right sides count Word's bands from their inner edge.
@@ -255,4 +265,59 @@ func linesSide(g *ditem, s css.Side, bdr css.Border, c typeset.Color, r typeset.
 			g.kids = append(g.kids, &ditem{frag: &typeset.Path{Ops: rectOps(band), Fill: &typeset.Fill{Color: cols[i]}}})
 		}
 	}
+}
+
+// waveStroke is the width of the line of Word's wave borders.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-borders-shading: Word's zigzags cross a vertical
+//     line of a 600 dpi render in runs of 0.6 to 0.7 points at their
+//     slope of about 45 degrees.
+const waveStroke = 0.4
+
+// maxWaveTeeth caps the zigzags drawn along one side of a wave border.
+// Anti-DoS guard, not spec-mandated: a side of the largest page,
+// 14,400 points, takes 4,800 teeth of 3 points.
+const maxWaveTeeth = 8192
+
+// waveSide returns the zigzag of colour c along the side s of the border
+// box r, between the depths a and z from the side's outer edge: teeth of
+// half the period from the side's start to its end, the stroke inside
+// the band.
+func waveSide(s css.Side, r typeset.Rect, a, z, period float64, c typeset.Color) *typeset.Path {
+	half := waveStroke / 2
+	lo, hi := a+half, max(z-half, a+half)
+	length := r.Width
+	if s == css.Left || s == css.Right {
+		length = r.Height
+	}
+	step := period / 2
+	teeth := min(int(math.Ceil(length/step)), maxWaveTeeth) // fits int: at most maxWaveTeeth
+	if teeth > 0 {
+		step = length / float64(teeth)
+	}
+	at := func(along, depth float64) typeset.Point {
+		switch s {
+		case css.Top:
+			return typeset.Point{X: r.X + along, Y: r.Y + depth}
+		case css.Bottom:
+			return typeset.Point{X: r.X + along, Y: r.Y + r.Height - depth}
+		case css.Left:
+			return typeset.Point{X: r.X + depth, Y: r.Y + along}
+		case css.Right:
+			return typeset.Point{X: r.X + r.Width - depth, Y: r.Y + along}
+		}
+		return typeset.Point{}
+	}
+	ops := make([]typeset.PathOp, 0, teeth+1)
+	ops = append(ops, typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{at(0, hi)}})
+	for i := 1; i <= teeth; i++ {
+		d := hi
+		if i%2 == 1 {
+			d = lo
+		}
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{at(float64(float64(i)*step), d)}})
+	}
+	return &typeset.Path{Ops: ops, Stroke: &typeset.Stroke{Color: c, Width: waveStroke, Join: typeset.MiterJoin}}
 }

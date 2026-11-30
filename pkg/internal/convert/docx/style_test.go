@@ -417,6 +417,10 @@ func TestParagraphBorders_CompoundWidths(t *testing.T) {
 		{"thinThickThinLargeGap", 18, 7.5},
 		{"threeDEmboss", 6, 2.25},
 		{"threeDEngrave", 36, 7.5},
+		{"wave", 6, 3},
+		{"wave", 24, 3},
+		{"doubleWave", 6, 5.25},
+		{"doubleWave", 24, 5.25},
 	} {
 		body := `<w:p><w:pPr><w:pBdr><w:top w:val="` + tc.val + `" w:sz="` + strconv.Itoa(tc.sz) + `" w:space="1"/></w:pBdr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
 		ps := role(build(t, body, nil).root, "P")
@@ -813,6 +817,30 @@ func TestBorders_SpacedAutoShades(t *testing.T) {
 		cs := td[0].Style
 		if cs.Border[css.Top].Color != tc.cellTop || cs.Border[css.Left].Color != tc.cellTop || cs.Border[css.Bottom].Color != tc.cellBot || cs.Border[css.Right].Color != tc.cellBot {
 			t.Errorf("%s: cell borders %+v, want %+v on top and left, %+v at the bottom and right", tc.val, cs.Border, tc.cellTop, tc.cellBot)
+		}
+	}
+}
+
+// TestParagraphBorders_WaveGroupsBySize keeps paragraphs of doubleWave
+// borders of different sz apart, though their zigzags take the same room:
+// each keeps its own box (see parseBorder).
+func TestParagraphBorders_WaveGroupsBySize(t *testing.T) {
+	t.Parallel()
+	p := func(sz string) string {
+		b := `w:val="doubleWave" w:sz="` + sz + `" w:space="1"`
+		return `<w:p><w:pPr><w:pBdr><w:top ` + b + `/><w:bottom ` + b + `/></w:pBdr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
+	}
+	ps := role(build(t, p("6")+p("6")+p("24"), nil).root, "P")
+	if len(ps) != 3 {
+		t.Fatalf("%d paragraphs", len(ps))
+	}
+	for i, want := range []struct{ top, bottom bool }{{true, false}, {false, true}, {true, true}} {
+		st := ps[i].Style
+		if got := st.Border[css.Top].Width > 0; got != want.top {
+			t.Errorf("paragraph %d top border %v, want %v", i, got, want.top)
+		}
+		if got := st.Border[css.Bottom].Width > 0; got != want.bottom {
+			t.Errorf("paragraph %d bottom border %v, want %v", i, got, want.bottom)
 		}
 	}
 }

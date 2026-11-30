@@ -140,3 +140,33 @@ func TestBorders_WriterHairline(t *testing.T) {
 		t.Errorf("thin band from %v to %v, want 0.725 to 0.825", y0, y1)
 	}
 }
+
+// TestWaveSide draws a wave border's side as a zigzag stroked inside its
+// band, teeth of half the period from the side's start to its end, and
+// each zigzag of a doubleWave border in its own band.
+func TestWaveSide(t *testing.T) {
+	r := typeset.Rect{X: 10, Y: 20, Width: 60, Height: 30}
+	p := waveSide(css.Top, r, 0, 3, 6, typeset.Color{A: 1})
+	if p.Stroke == nil || p.Fill != nil || len(p.Ops) != 21 {
+		t.Fatalf("path of %d ops, stroke %v, fill %v; want 20 stroked teeth", len(p.Ops), p.Stroke, p.Fill)
+	}
+	for i, op := range p.Ops {
+		pt := op.P[0]
+		want := 3 - waveStroke/2
+		if i%2 == 1 {
+			want = waveStroke / 2
+		}
+		if math.Abs(pt.X-(10+3*float64(i))) > 1e-9 || math.Abs(pt.Y-(20+want)) > 1e-9 {
+			t.Errorf("op %d at %+v", i, pt)
+		}
+	}
+	b := waveSide(css.Right, r, 2.625, 5.25, 6, typeset.Color{A: 1})
+	for _, op := range b.Ops {
+		if x := op.P[0].X; x > 70-2.625+1e-9 || x < 70-5.25-1e-9 {
+			t.Errorf("right side zigzag at x %v, want within its band", x)
+		}
+	}
+	if wave, period := css.LinesDoubleWave.Wave(); !wave || period != 6 {
+		t.Errorf("doubleWave draws a wave %v of period %v", wave, period)
+	}
+}

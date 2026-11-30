@@ -965,9 +965,17 @@ func (d *document) parseBorder(b *ooxml.Element) *borderSpec {
 		bs.Style = css.Double
 		bs.Lines = css.BorderLines{Kind: borderLines[val], Eighths: uint8(sz)} // fits uint8: at most maxBorderEighths
 		bs.Width = bs.Lines.Width()
-	case "doubleWave":
-		bs.Style = css.Double
-		bs.Width = max(bs.Width*3, 1.5)
+	case "wave", "doubleWave":
+		// The sz stays in the lines so that paragraphs of borders of
+		// other sizes keep their own boxes, though the zigzags are as
+		// wide at every sz.
+		bs.Style = css.Solid
+		kind := css.LinesWave
+		if val == "doubleWave" {
+			bs.Style, kind = css.Double, css.LinesDoubleWave
+		}
+		bs.Lines = css.BorderLines{Kind: kind, Eighths: uint8(sz)} // fits uint8: at most maxBorderEighths
+		bs.Width = bs.Lines.Width()
 	case "dotted":
 		bs.Style, bs.Dash = css.Dotted, css.DashWordDotted
 	case "dashed":

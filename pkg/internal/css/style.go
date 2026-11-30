@@ -383,6 +383,11 @@ const (
 	LinesThinThickThinLarge
 	LinesEmboss
 	LinesEngrave
+	// Word's wave and doubleWave borders: one or two zigzag lines across
+	// the bands [BorderLines.Bands] gives, drawn as [BorderLines.Wave]
+	// says.
+	LinesWave
+	LinesDoubleWave
 	// Writer's double line, groove, ridge, inset and outset borders
 	// (ODF 1.3, Part 3, 20.183 fo:border and 20.252
 	// style:border-line-width): three bands of [BorderLines.Twips] from
@@ -482,6 +487,10 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 	case LinesEmboss, LinesEngrave:
 		set(bd, w, bd)
 		shaded = true
+	case LinesWave:
+		set(waveBand)
+	case LinesDoubleWave:
+		set(doubleWaveBand, 0, doubleWaveBand)
 	case LinesWriterDouble, LinesWriterGroove, LinesWriterRidge, LinesWriterInset, LinesWriterOutset:
 		set(float64(l.Twips[0])/20, float64(l.Twips[1])/20, float64(l.Twips[2])/20)
 		shaded = l.Kind != LinesWriterDouble
@@ -489,6 +498,37 @@ func (l BorderLines) Bands() (bands [5]float64, n int, shaded bool) {
 	}
 	return bands, n, shaded
 }
+
+// Wave reports a kind drawn as zigzag lines, and the length of one
+// zigzag along the side, in points.
+//
+// Word draws a wave border as a zigzag 3 points high of a 6-point period
+// and a doubleWave border as two such zigzags 5.25 points high in all,
+// whatever their sz, the text spaced from the zigzags' outer edge.
+//
+// # Corpus evidence
+//
+//   - probe, docx: wave borders of sz 6 and 24 print a 3-point tile of a
+//     6-point period, of sz 12 one of 3.75 points and 7.5; doubleWave
+//     borders a 5.25-point tile at sz 6, 12 and 24; paragraphs take that
+//     room plus their space.
+//   - litho/docx para-borders-shading: wave and doubleWave borders of sz
+//     24 print zigzags 0.4 points thick, 3 and 5.25 points high.
+func (k LinesKind) Wave() (bool, float64) {
+	if k == LinesWave || k == LinesDoubleWave {
+		return true, wavePeriod
+	}
+	return false, 0
+}
+
+// waveBand, doubleWaveBand and wavePeriod are the height of Word's wave
+// zigzag, of each zigzag of a doubleWave border, and their period
+// ([LinesKind.Wave]).
+const (
+	waveBand       = 3.0
+	doubleWaveBand = 2.625
+	wavePeriod     = 6.0
+)
 
 // Width returns the width the border of l takes, its bands summed.
 func (l BorderLines) Width() float64 {

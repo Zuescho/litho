@@ -777,7 +777,7 @@ func (p *painter) border(b *box, st *css.Style, r typeset.Rect, radii [4][2]floa
 	if st.StrokeBorders && radii == ([4][2]float64{}) {
 		shown = false
 		for s := range 4 {
-			if visible[s] && st.Border[s].Style == css.Solid {
+			if visible[s] && st.Border[s].Style == css.Solid && st.Border[s].Lines.Kind == css.LinesNone {
 				c, _ := colorOf(st.Border[s].Color)
 				p.emit(b, false, strokedSide(css.Side(s), r, bd[s], c), r.Y, r.Y+r.Height, -1)
 				visible[s] = false
