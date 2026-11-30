@@ -292,6 +292,14 @@ func (c *WarpCurve) Turning() float64 {
 	return t
 }
 
+// KnownTextWarp reports whether name is a preset text warp of
+// 20.1.10.76 ST_TextShapeType that warps text: one the table holds, not
+// textNoShape.
+func KnownTextWarp(name string) bool {
+	_, ok := textWarpTable[name]
+	return ok && name != "textNoShape"
+}
+
 // warpDefinition returns the geometry of w and whether its guides read
 // the height for the shorter side: a preset's do.
 func warpDefinition(w *TextWarp) (*Custom, bool) {

@@ -125,3 +125,34 @@ func TestFontwork_CentresEachLine(t *testing.T) {
 		}
 	}
 }
+
+// TestFontwork_TypeAloneWarpsToItsPreset states that a Fontwork shape
+// that gives its type and no path warps its text to the DrawingML preset
+// of that type, and draws no geometry nor a warning.
+//
+// # Corpus evidence
+//
+//   - probe, odp: sd/tdf100348_Fontwork2TextWarp.odp without its
+//     draw:enhanced-path, equations and modifiers prints its two lines on
+//     Impress's default wave, as textWave1 bends them at its default
+//     adjustments.
+func TestFontwork_TypeAloneWarpsToItsPreset(t *testing.T) {
+	doc, warnings := read(t, flat{
+		body: `<draw:page draw:name="p" draw:master-page-name="Default"><draw:custom-shape svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><text:p>Wave</text:p>` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="true" draw:text-path-mode="shape" draw:type="fontwork-wave"/></draw:custom-shape></draw:page>`,
+	}.bytes())
+	s := doc.Slides[0].Shapes[0]
+	if s.Text == nil || s.Text.Warp == nil || s.Text.Warp.Preset != "textWave1" {
+		t.Fatalf("text %+v, want the textWave1 warp", s.Text)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings %v, want none", warnings)
+	}
+	s = firstShape(t, flat{
+		body: `<draw:page draw:name="p" draw:master-page-name="Default"><draw:custom-shape svg:x="1cm" svg:y="1cm" svg:width="6cm" svg:height="3cm"><text:p>Arch</text:p>` +
+			`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-path="true" draw:text-path-mode="shape" draw:type="fontwork-arch-up-curve"/></draw:custom-shape></draw:page>`,
+	})
+	if s.Text == nil || s.Text.Warp == nil || s.Text.Warp.Preset != "textArchUp" {
+		t.Errorf("text %+v, want the textArchUp warp", s.Text)
+	}
+}

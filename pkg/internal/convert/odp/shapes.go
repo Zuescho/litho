@@ -467,9 +467,13 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 // shape's area and line, as LibreOffice paints Fontwork text: a solid
 // fill is their colour, a gradient, bitmap or hatch is fitted to the
 // shape's box and seen through them, and the line strokes their
-// outlines. Each line is centred in the text, whatever its paragraph's
-// alignment, as LibreOffice sets Fontwork. A draw:text-path-mode of
-// normal draws the text as it is.
+// outlines. A Fontwork shape that gives its draw:type and no
+// draw:enhanced-path follows the DrawingML text warp its type names
+// ([odf.ParseGeometry], [fontworkPreset]: fontwork-wave as textWave1,
+// fontwork-arch-up-curve as textArchUp) at its default adjustments; draw:modifiers, in
+// LibreOffice's own units, is not read. Each line is centred in the
+// text, whatever its paragraph's alignment, as LibreOffice sets Fontwork.
+// A draw:text-path-mode of normal draws the text as it is.
 //
 // # Corpus evidence
 //
@@ -484,10 +488,17 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 //     print the shorter line centred over the longer, under
 //     fo:text-align start and end alike.
 func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
-	if !isFontwork(eg) || s.Geometry == nil || s.Geometry.Custom == nil {
+	if !isFontwork(eg) || s.Geometry == nil {
 		return
 	}
-	s.Text.Warp = &shape.TextWarp{Custom: s.Geometry.Custom}
+	switch {
+	case s.Geometry.Custom != nil:
+		s.Text.Warp = &shape.TextWarp{Custom: s.Geometry.Custom}
+	case shape.KnownTextWarp(fontworkPreset(s.Geometry.Preset)):
+		s.Text.Warp = &shape.TextWarp{Preset: fontworkPreset(s.Geometry.Preset)}
+	default:
+		return
+	}
 	s.Text.WarpFit = true
 	s.Text.ShapeGlyphs = true
 	for i := range s.Text.Paragraphs {
@@ -510,6 +521,26 @@ func (r *reader) fontwork(eg *odf.Element, s *slides.Shape) {
 	}
 	s.Fill, s.Line = slides.Fill{}, slides.Line{}
 	s.Geometry = &shape.Geometry{Custom: &shape.Custom{}}
+}
+
+// fontworkPreset returns the DrawingML text warp (ECMA-376 Part 1,
+// 20.1.10.76 ST_TextShapeType) that a Fontwork type's preset stands for:
+// the name itself, or for the types whose curve and plain forms
+// LibreOffice names apart, the warp Microsoft Office names for them.
+func fontworkPreset(name string) string {
+	switch name {
+	case "textPlainText":
+		return "textPlain"
+	case "textArchUpCurve":
+		return "textArchUp"
+	case "textArchDownCurve":
+		return "textArchDown"
+	case "textCircleCurve":
+		return "textCircle"
+	case "textButtonCurve":
+		return "textButton"
+	}
+	return name
 }
 
 // isFontwork reports an enhanced geometry whose text follows its paths
@@ -553,6 +584,11 @@ func (r *reader) enhancedGeometry(eg *odf.Element) *shape.Geometry {
 		// A freeform of no LibreOffice type fills its open subpaths as if
 		// closed.
 		g.Custom.OpenUnfilled = false
+	}
+	if g != nil && g.Custom == nil && isFontwork(eg) && shape.KnownTextWarp(fontworkPreset(g.Preset)) {
+		// A Fontwork shape that gives its type alone warps its text to the
+		// preset ([reader.fontwork]) and draws no geometry.
+		return g
 	}
 	if g != nil && !shape.Known(g) {
 		r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, "the shape type "+strconv.Quote(g.Preset)+" is drawn as its bounding box")
