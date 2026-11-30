@@ -4,9 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
-	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
@@ -81,7 +80,7 @@ func (d *document) readComments() {
 			continue
 		}
 		c := &typeset.Comment{Author: d.commentText(attrOr(e, "author"))}
-		c.Date, c.Zoned = commentDate(attrOr(e, "date"))
+		c.Date, c.Zoned = office.CommentDate(attrOr(e, "date"))
 		var paras []string
 		last := ""
 		d.commentParas(e, &paras, &last, 0)
@@ -212,36 +211,14 @@ func commentRuns(e *ooxml.Element, sb *strings.Builder, depth int) {
 	}
 }
 
-// commentText returns s cut to [typeset.MaxCommentText] bytes at a
-// character boundary, with a warning when it cuts, and valid UTF-8.
+// commentText returns s as a comment holds it ([office.CommentText]),
+// with a warning when it cuts.
 func (d *document) commentText(s string) string {
-	s = strings.ToValidUTF8(s, "�")
-	if len(s) <= typeset.MaxCommentText {
-		return s
+	s, cut := office.CommentText(s)
+	if cut {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a comment holds more than %d bytes of text; the rest is left out", typeset.MaxCommentText))
 	}
-	d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a comment holds more than %d bytes of text; the rest is left out", typeset.MaxCommentText))
-	cut := typeset.MaxCommentText
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
-}
-
-// commentDate reads a comment's w:date, an xsd:dateTime (ECMA-376 Part 1,
-// 17.13.4.2; 22.9.2.1 ST_DateTime): with its offset from UTC when it
-// states one, else as its clock reads. A date that does not parse is
-// none.
-func commentDate(v string) (time.Time, bool) {
-	if v == "" {
-		return time.Time{}, false
-	}
-	if t, err := time.Parse(time.RFC3339, v); err == nil {
-		return t, true
-	}
-	if t, err := time.Parse("2006-01-02T15:04:05", v); err == nil {
-		return t, false
-	}
-	return time.Time{}, false
+	return s
 }
 
 // start opens the range of comment id (17.13.4.4 commentRangeStart) in

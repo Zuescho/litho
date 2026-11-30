@@ -4,11 +4,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"time"
-	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -95,10 +93,10 @@ func (b *builder) readComments(body *odf.Element) {
 			}
 			c := &typeset.Comment{
 				Author:   b.commentText(e.Child(odf.NSDC, "creator").TextContent()),
-				Text:     b.commentText(annotationText(e)),
+				Text:     b.commentText(odf.AnnotationText(e)),
 				Resolved: e.A(odf.NSLOExt, "resolved") == "true",
 			}
-			c.Date, c.Zoned = commentDate(strings.TrimSpace(e.Child(odf.NSDC, "date").TextContent()))
+			c.Date, c.Zoned = office.CommentDate(e.Child(odf.NSDC, "date").TextContent())
 			ce := &commentEntry{c: c, el: e}
 			cs.byElem[e] = ce
 			order = append(order, ce)
@@ -174,89 +172,14 @@ func (b *builder) readComments(body *odf.Element) {
 	}
 }
 
-// annotationText returns the text of an office:annotation's paragraphs,
-// one a line, its lists' paragraphs included: a text:s as its spaces, a
-// text:tab as a tab and a text:line-break as a line feed (ODF 1.3, Part 3,
-// 6.1).
-func annotationText(e *odf.Element) string {
-	var paras []string
-	var walk func(*odf.Element, int)
-	walk = func(el *odf.Element, depth int) {
-		if depth > odf.MaxDepth {
-			return
-		}
-		for _, k := range el.Children {
-			switch {
-			case k.Is(odf.NSText, "p"), k.Is(odf.NSText, "h"):
-				var sb strings.Builder
-				annotationRun(k, &sb, depth+1)
-				paras = append(paras, sb.String())
-			case k.Is(odf.NSText, "list"), k.Is(odf.NSText, "list-item"), k.Is(odf.NSText, "list-header"):
-				walk(k, depth+1)
-			}
-		}
-	}
-	walk(e, 0)
-	return strings.Join(paras, "\n")
-}
-
-// annotationRun writes the inline content of el to sb.
-func annotationRun(el *odf.Element, sb *strings.Builder, depth int) {
-	if depth > odf.MaxDepth {
-		return
-	}
-	for _, k := range el.Children {
-		switch {
-		case k.IsText():
-			sb.WriteString(k.Text)
-		case k.Is(odf.NSText, "s"):
-			n := 1
-			if v, err := intconv.Atoi(k.A(odf.NSText, "c")); err == nil && v > 1 {
-				n = min(v, maxSpaces)
-			}
-			sb.WriteString(strings.Repeat(" ", n))
-		case k.Is(odf.NSText, "tab"):
-			sb.WriteByte('\t')
-		case k.Is(odf.NSText, "line-break"):
-			sb.WriteByte('\n')
-		case k.Name.Space == odf.NSText:
-			annotationRun(k, sb, depth+1)
-		}
-	}
-}
-
-// commentText returns s cut to [typeset.MaxCommentText] bytes at a
-// character boundary, with a warning when it cuts, and valid UTF-8.
+// commentText returns s as a comment holds it ([office.CommentText]),
+// with a warning when it cuts.
 func (b *builder) commentText(s string) string {
-	s = strings.ToValidUTF8(s, "�")
-	if len(s) <= typeset.MaxCommentText {
-		return s
+	s, cut := office.CommentText(s)
+	if cut {
+		b.warn("comment-text-limit", warn.LimitReached, warn.Omitted, fmt.Sprintf("a comment holds more than %d bytes of text; the rest is left out", typeset.MaxCommentText))
 	}
-	b.warn("comment-text-limit", warn.LimitReached, warn.Omitted, fmt.Sprintf("a comment holds more than %d bytes of text; the rest is left out", typeset.MaxCommentText))
-	cut := typeset.MaxCommentText
-	for cut > 0 && !utf8.RuneStart(s[cut]) {
-		cut--
-	}
-	return s[:cut]
-}
-
-// commentDate reads a comment's dc:date, an xsd:dateTime (ODF 1.3, Part
-// 3, 14.1; 19.21 of the metadata elements): with its offset from UTC
-// when it states one, else as its clock reads. A date that does not parse
-// is none.
-func commentDate(v string) (time.Time, bool) {
-	if v == "" {
-		return time.Time{}, false
-	}
-	if t, err := time.Parse(time.RFC3339Nano, v); err == nil {
-		return t, true
-	}
-	for _, layout := range []string{"2006-01-02T15:04:05.999999999", "2006-01-02"} {
-		if t, err := time.Parse(layout, v); err == nil {
-			return t, false
-		}
-	}
-	return time.Time{}, false
+	return s
 }
 
 // commentMark appends to out the marker of the office:annotation or
