@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "invisible",
+    "note": "Word sets the third label 0.36 point narrower than its face's advances, its text 0.48 point past it where litho's is 0.07 past: a gap no reader sees, which only Word's extraction reads as a word break"
+  }
+}
