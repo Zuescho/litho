@@ -121,8 +121,8 @@ func (v *validator) page(ctx context.Context, p *Page, links []Link) error {
 			return fmt.Errorf("form field %d: %w", i, err)
 		}
 	}
-	if len(p.Comments) > maxCommentMarksPerPage {
-		return fmt.Errorf("%w: %d comments on the page, at most %d", ErrLimitExceeded, len(p.Comments), maxCommentMarksPerPage)
+	if len(p.Comments) > MaxCommentMarksPerPage {
+		return fmt.Errorf("%w: %d comments on the page, at most %d", ErrLimitExceeded, len(p.Comments), MaxCommentMarksPerPage)
 	}
 	for i, m := range p.Comments {
 		if err := v.comment(m); err != nil {

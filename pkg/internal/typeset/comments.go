@@ -58,6 +58,13 @@ type CommentMark struct {
 // of UTF-8, and a comment holds a few sentences.
 const MaxCommentText = 16 << 10
 
+// MaxComments bounds the comments a converter reads from one document,
+// replies included. Anti-DoS guard, not spec-mandated: each comment
+// becomes an annotation, a structure element and its text held until the
+// file is written, and a reviewed document holds tens of comments, a
+// heavily reviewed one hundreds.
+const MaxComments = 10_000
+
 // MaxCommentReplies bounds the replies of one [Comment]. Anti-DoS guard,
 // not spec-mandated: each reply is an annotation on its comment's first
 // page, whose /Annots Annex C.2 bounds at 8191 entries, and a thread
@@ -69,11 +76,11 @@ const MaxCommentReplies = 1000
 // the page is written, and a page holds a few hundred lines.
 const maxCommentLines = 1000
 
-// maxCommentMarksPerPage bounds the [Page.Comments] of one page. Anti-DoS
+// MaxCommentMarksPerPage bounds the [Page.Comments] of one page. Anti-DoS
 // guard, not spec-mandated: each mark writes an annotation in the page's
 // /Annots, which Annex C.2 bounds at 8191 entries with the links and the
 // widgets.
-const maxCommentMarksPerPage = 2048
+const MaxCommentMarksPerPage = 2048
 
 // commentCost is what one comment annotation held until the end of the
 // file costs the conversion's budget, past the bytes of its text: its

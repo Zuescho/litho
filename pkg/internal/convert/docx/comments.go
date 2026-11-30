@@ -14,12 +14,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// maxComments bounds the comments of a document. Anti-DoS guard, not
-// spec-mandated: each comment becomes an annotation, a structure element
-// and its text held until the file is written, and a reviewed document
-// holds tens of comments, a heavily reviewed one hundreds.
-const maxComments = 10_000
-
 // commentCheck is how many comments are read between two checks of the
 // context.
 const commentCheck = 256
@@ -78,8 +72,8 @@ func (d *document) readComments() {
 		if !e.Is(w, "comment") {
 			continue
 		}
-		if len(order) >= maxComments {
-			d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document holds more than %d comments; the rest are left out", maxComments))
+		if len(order) >= typeset.MaxComments {
+			d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document holds more than %d comments; the rest are left out", typeset.MaxComments))
 			break
 		}
 		id := attrOr(e, "id")
