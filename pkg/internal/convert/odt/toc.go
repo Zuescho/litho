@@ -2,6 +2,7 @@ package odt
 
 import (
 	"encoding/xml"
+	"fmt"
 	"strconv"
 	"strings"
 
@@ -9,30 +10,85 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// maxIndexPasses bounds the layouts a document with a table of contents
+// maxIndexPasses bounds the layouts a document with an updated index
 // takes: 3. Anti-DoS guard, not spec-mandated: the second layout numbers
 // the entries, a third one settles a table that moved its own headings
 // to other pages, and a table that keeps moving them is left as the last
 // pass drew it.
 const maxIndexPasses = 3
 
-// toc is a table of contents of the body, regenerated from the
-// document's headings before printing, as Writer does when asked to
-// update its indexes.
+// maxIndexEntries caps the entries the updated indexes of a document hold,
+// all indexes together, and the paragraphs recorded as their sources.
+// Anti-DoS guard, not spec-mandated: a long book's table of contents of
+// three levels holds a few thousand entries, and every entry is a
+// paragraph the layout sets once more.
+const maxIndexEntries = 10_000
+
+// Kinds of updated index.
+const (
+	indexContents = iota // text:table-of-content
+	indexCaptions        // text:illustration-index, text:table-index
+)
+
+// toc is an index of the body, a table of contents or a caption index,
+// regenerated from the document before printing, as Writer does when
+// asked to update its indexes.
 type toc struct {
+	kind int
 	node *layout.Node
-	src  *odf.Element
-	ctx  blockCtx
+	// src is the index's source element (ODF 1.3, Part 3, 8.3.2, 8.4.2,
+	// 8.5.2): what it takes entries from, and their templates.
+	src *odf.Element
+	ctx blockCtx
+	// seq is the sequence a caption index lists and format how an entry
+	// shows its caption (text:caption-sequence-format).
+	seq, format string
 	// sig is the entries the node holds, to tell a pass that changed
 	// nothing.
 	sig string
 }
 
+// indexSource is a paragraph an updated index may take an entry from, in
+// document order: a heading, a paragraph holding index marks or a caption,
+// a paragraph of a style an index names.
+type indexSource struct {
+	node *layout.Node
+	// style is the paragraph's common style name.
+	style string
+	// heading is the paragraph's index in builder headings, -1 for none.
+	heading int
+	marks   []tocMark
+	caps    []caption
+}
+
+// tocMark is a table of contents mark (ODF 1.3, Part 3, 8.1.3 to 8.1.5):
+// the entry's text and outline level.
+type tocMark struct {
+	text  string
+	level int
+}
+
+// caption is a sequence field of a paragraph (7.4.13): its name, the
+// paragraph's text before it, its value and the text after it.
+type caption struct {
+	name, before, value, after string
+}
+
+// indexNeeds is what the body's updated indexes take entries from,
+// beyond the headings: the paragraph styles the tables of contents name
+// and the sequences the caption indexes list; any reports a body that
+// holds an index the update rebuilds.
+type indexNeeds struct {
+	styles, seqs map[string]bool
+	any          bool
+}
+
 // tableOfContent builds a text:table-of-content (ODF 1.3, Part 3, 8.3):
 // its saved index body, which [builder.updateTOCs] replaces once the
-// headings' pages are known.
+// headings' pages are known when the indexes are updated.
 //
 // The TOC element sits in a Sect of its own: an index is a section of the
 // document, named and protected as a text:section is (8.3.1). The Sect
@@ -59,11 +115,33 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 		tocRole(k, "TOCI")
 	}
 	if b.updateIndexes {
-		b.tocs = append(b.tocs, &toc{node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
+		b.tocs = append(b.tocs, &toc{kind: indexContents, node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
 	}
 	sect := baseStyle()
 	sect.Display = css.Block
 	return []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: sect, Role: "Sect", Children: []*layout.Node{n}})}
+}
+
+// captionIndex builds a text:illustration-index or text:table-index (ODF
+// 1.3, Part 3, 8.4 and 8.5): its saved index body, which
+// [builder.updateTOCs] replaces from the captions its sequence numbers
+// when the indexes are updated. Without the update, or for an index of
+// objects rather than captions (text:use-caption false), it prints as
+// stored.
+func (b *builder) captionIndex(c *odf.Element, ctx blockCtx) []*layout.Node {
+	src := c.Child(odf.NSText, c.Name.Local+"-source")
+	if !b.updateIndexes || src == nil || src.A(odf.NSText, "use-caption") == "false" || src.A(odf.NSText, "caption-sequence-name") == "" {
+		return b.blocks(c.Child(odf.NSText, "index-body"), ctx)
+	}
+	st := baseStyle()
+	st.Display = css.Block
+	n := b.node(&layout.Node{Kind: layout.Element, Style: st})
+	n.Children = b.blocks(c.Child(odf.NSText, "index-body"), ctx)
+	b.tocs = append(b.tocs, &toc{
+		kind: indexCaptions, node: n, src: src, ctx: ctx,
+		seq: src.A(odf.NSText, "caption-sequence-name"), format: src.A(odf.NSText, "caption-sequence-format"),
+	})
+	return []*layout.Node{n}
 }
 
 // tocRole tags n, a paragraph of a table of contents, as role: an entry
@@ -76,36 +154,179 @@ func tocRole(n *layout.Node, role string) {
 	}
 }
 
-// headingPages returns the page number each heading landed on, in the
-// number format of its page, "" for one that landed nowhere.
-func (b *builder) headingPages(res *layout.Result) []string {
-	out := make([]string, len(b.headings))
-	for i, h := range b.headings {
-		d, ok := res.Anchors[h.node.ID]
-		if !ok || d.Page < 1 || d.Page > len(b.pages.entries) {
+// needs returns what the body's indexes take entries from beyond the
+// headings, read once from their sources: the styles of the tables of
+// contents that use additional styles (text:use-index-source-styles,
+// 8.3.2) and the sequences of the caption indexes.
+func (b *builder) needs() indexNeeds {
+	if b.indexNeeds != nil {
+		return *b.indexNeeds
+	}
+	nd := indexNeeds{styles: map[string]bool{}, seqs: map[string]bool{}}
+	b.indexNeeds = &nd
+	stack := []*odf.Element{odf.Section(b.pkg.Content, "body")}
+	for steps := 0; len(stack) > 0 && steps < odf.MaxElements; steps++ {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if cur == nil || cur.IsText() {
 			continue
 		}
-		e := b.pages.entries[d.Page-1]
-		format := "1"
-		if e.geom != nil {
-			format = e.geom.format
+		if cur.Name.Space == odf.NSText {
+			switch cur.Name.Local {
+			case "table-of-content-source":
+				nd.any = true
+				if cur.A(odf.NSText, "use-index-source-styles") == "true" {
+					for _, ss := range cur.All(odf.NSText, "index-source-styles") {
+						for _, s := range ss.All(odf.NSText, "index-source-style") {
+							nd.styles[s.A(odf.NSText, "style-name")] = true
+						}
+					}
+				}
+				continue
+			case "illustration-index-source", "table-index-source":
+				if name := cur.A(odf.NSText, "caption-sequence-name"); name != "" {
+					nd.seqs[name], nd.any = true, true
+				}
+				continue
+			}
 		}
-		out[i] = formatNumber(e.number, format)
+		stack = append(stack, cur.Children...)
 	}
-	return out
+	return nd
 }
 
-// updateTOCs rebuilds every table of contents from the headings and the
-// pages the layout res put them on, as Writer's index update does (ODF
-// 1.3, Part 3, 8.3.2 and 8.6): the title of its title template, then one
-// paragraph per heading of an outline level the source takes, laid out
-// by the entry template of its level. It reports whether any table
-// changed.
+// recordSource records the paragraph n, built from el of style name, as a
+// source of the updated indexes when it is one: a heading (heading, the
+// index in builder headings, else -1), a paragraph holding table of
+// contents marks or a caption of a sequence an index lists, or a
+// paragraph of a style a table of contents names. It gives n an ID to
+// link to. Past [maxIndexEntries] sources the rest are left out.
+func (b *builder) recordSource(n *layout.Node, el *odf.Element, name string, heading int) {
+	if !b.updateIndexes {
+		return
+	}
+	nd := b.needs()
+	if !nd.any {
+		// A document without an index records nothing: it converts as
+		// without the update.
+		return
+	}
+	src := indexSource{node: n, style: b.commonStyle(name), heading: heading}
+	scanSource(el, nd, &src)
+	if heading < 0 && len(src.marks) == 0 && len(src.caps) == 0 && !nd.styles[src.style] {
+		return
+	}
+	if len(b.sources) >= maxIndexEntries {
+		b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes take entries from %d paragraphs; the rest are left out", maxIndexEntries))
+		return
+	}
+	if n.ID == "" {
+		n.ID = b.newID("ix")
+	}
+	b.sources = append(b.sources, src)
+}
+
+// scanSource reads the table of contents marks and the captions of the
+// paragraph el into src: a text:toc-mark's string value, the text between
+// a text:toc-mark-start and its end in the paragraph, and each
+// text:sequence of a name nd lists with the text around it.
+func scanSource(el *odf.Element, nd indexNeeds, src *indexSource) {
+	var text strings.Builder
+	// open holds the marks of a range being read, by index in src.marks,
+	// and ids their text:id.
+	var open []int
+	var ids []string
+	var walk func(e *odf.Element, depth int)
+	walk = func(e *odf.Element, depth int) {
+		for _, c := range e.Children {
+			if c.IsText() {
+				text.WriteString(c.Text)
+				for _, i := range open {
+					src.marks[i].text += c.Text
+				}
+				continue
+			}
+			if c.Name.Space == odf.NSText {
+				switch c.Name.Local {
+				case "toc-mark":
+					src.marks = append(src.marks, tocMark{text: c.A(odf.NSText, "string-value"), level: markLevel(c)})
+					continue
+				case "toc-mark-start":
+					src.marks = append(src.marks, tocMark{level: markLevel(c)})
+					open = append(open, len(src.marks)-1)
+					ids = append(ids, c.A(odf.NSText, "id"))
+					continue
+				case "toc-mark-end":
+					for i, id := range ids {
+						if id == c.A(odf.NSText, "id") {
+							open = append(open[:i], open[i+1:]...)
+							ids = append(ids[:i], ids[i+1:]...)
+							break
+						}
+					}
+					continue
+				case "sequence":
+					if nd.seqs[c.A(odf.NSText, "name")] {
+						src.caps = append(src.caps, caption{name: c.A(odf.NSText, "name"), before: text.String(), value: c.TextContent()})
+					}
+				case "note", "tracked-changes":
+					continue
+				}
+			}
+			if depth < odf.MaxDepth {
+				walk(c, depth+1)
+			}
+		}
+	}
+	walk(el, 0)
+	whole := text.String()
+	for i := range src.caps {
+		c := &src.caps[i]
+		c.after = whole[min(len(c.before)+len(c.value), len(whole)):]
+	}
+	for i := range src.marks {
+		src.marks[i].text = strings.TrimSpace(src.marks[i].text)
+	}
+}
+
+// markLevel returns the outline level of a table of contents mark, 1
+// when it states none (ODF 1.3, Part 3, 19.844.4).
+func markLevel(c *odf.Element) int {
+	if lv, err := intconv.Atoi(c.A(odf.NSText, "outline-level")); err == nil && lv > 0 {
+		return min(lv, odf.MaxListLevels)
+	}
+	return 1
+}
+
+// sourcePage returns the page number the source node landed on, in the
+// number format of its page, "" for one that landed nowhere.
+func (b *builder) sourcePage(res *layout.Result, n *layout.Node) string {
+	d, ok := res.Anchors[n.ID]
+	if !ok || d.Page < 1 || d.Page > len(b.pages.entries) {
+		return ""
+	}
+	e := b.pages.entries[d.Page-1]
+	format := "1"
+	if e.geom != nil {
+		format = e.geom.format
+	}
+	return formatNumber(e.number, format)
+}
+
+// updateTOCs rebuilds every updated index from its sources and the pages
+// the layout res put them on, as Writer's index update does (ODF 1.3,
+// Part 3, 8.3 to 8.6): the title of its title template, then one
+// paragraph per entry, laid out by the entry template of its level. It
+// reports whether any index changed.
 func (b *builder) updateTOCs(res *layout.Result) bool {
-	pages := b.headingPages(res)
+	pages := make([]string, len(b.sources))
+	for i, s := range b.sources {
+		pages[i] = b.sourcePage(res, s.node)
+	}
 	changed := false
+	budget := maxIndexEntries
 	for _, t := range b.tocs {
-		kids, sig := b.tocBody(t, pages)
+		kids, sig := b.tocBody(t, pages, &budget)
 		if sig == t.sig {
 			continue
 		}
@@ -116,17 +337,102 @@ func (b *builder) updateTOCs(res *layout.Result) bool {
 	return changed
 }
 
-// tocBody returns the paragraphs of the table t and their signature.
-func (b *builder) tocBody(t *toc, pages []string) ([]*layout.Node, string) {
+// entry is one entry of an updated index: its level, the chapter number
+// and text it shows, its page, and the node it links to.
+type entry struct {
+	level             int
+	label, text, page string
+	target            *layout.Node
+}
+
+// entries returns the entries of the index t from the sources, whose
+// pages are pages, at most budget of them, which it lowers.
+func (b *builder) entries(t *toc, pages []string, budget *int) []entry {
+	var out []entry
+	add := func(e entry) bool {
+		if *budget <= 0 {
+			b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes hold more than %d entries; the rest are left out", maxIndexEntries))
+			return false
+		}
+		*budget--
+		out = append(out, e)
+		return true
+	}
+	if t.kind == indexCaptions {
+		for i, s := range b.sources {
+			for _, c := range s.caps {
+				if c.name != t.seq {
+					continue
+				}
+				// caption-sequence-format (19.725): the whole caption, its
+				// category and number, or the text after them.
+				text := strings.TrimSpace(c.before + c.value + c.after)
+				switch t.format {
+				case "category-and-value":
+					text = strings.TrimSpace(c.before + c.value)
+				case "caption":
+					text = strings.TrimSpace(strings.TrimLeft(c.after, " :.-\u2013\u2014\t"))
+				}
+				if !add(entry{level: 1, text: text, page: pages[i], target: s.node}) {
+					return out
+				}
+			}
+		}
+		return out
+	}
 	maxLevel := odf.MaxListLevels
 	if lv, err := intconv.Atoi(t.src.A(odf.NSText, "outline-level")); err == nil && lv > 0 {
 		maxLevel = lv
 	}
+	useOutline := t.src.A(odf.NSText, "use-outline-level") != "false"
+	useMarks := t.src.A(odf.NSText, "use-index-marks") != "false"
+	styles := map[string]int{}
+	if t.src.A(odf.NSText, "use-index-source-styles") == "true" {
+		for _, ss := range t.src.All(odf.NSText, "index-source-styles") {
+			lv, err := intconv.Atoi(ss.A(odf.NSText, "outline-level"))
+			if err != nil || lv < 1 || lv > maxLevel {
+				continue
+			}
+			for _, s := range ss.All(odf.NSText, "index-source-style") {
+				styles[s.A(odf.NSText, "style-name")] = lv
+			}
+		}
+	}
+	for i, s := range b.sources {
+		switch {
+		case s.heading >= 0 && useOutline:
+			h := b.headings[s.heading]
+			if h.level <= maxLevel && !add(entry{level: h.level, label: h.label, text: h.text, page: pages[i], target: s.node}) {
+				return out
+			}
+		case s.heading < 0 && styles[s.style] > 0:
+			if !add(entry{level: styles[s.style], text: headingTitle(s.node), page: pages[i], target: s.node}) {
+				return out
+			}
+		}
+		if !useMarks {
+			continue
+		}
+		for _, m := range s.marks {
+			if m.level <= maxLevel && !add(entry{level: m.level, text: m.text, page: pages[i], target: s.node}) {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+// tocBody returns the paragraphs of the index t and their signature, the
+// pages of the sources being pages, its entries counted against budget.
+func (b *builder) tocBody(t *toc, pages []string, budget *int) ([]*layout.Node, string) {
 	var sig strings.Builder
 	var paras []*odf.Element
-	// Without a title template Writer titles the table "Table of
-	// Contents" in its "Contents Heading" style.
-	title, titleStyle := "Table of Contents", "Contents_20_Heading"
+	title, titleStyle := "", ""
+	if t.kind == indexContents {
+		// Without a title template Writer titles the table "Table of
+		// Contents" in its "Contents Heading" style.
+		title, titleStyle = "Table of Contents", "Contents_20_Heading"
+	}
 	if tt := t.src.Child(odf.NSText, "index-title-template"); tt != nil {
 		title, titleStyle = strings.TrimSpace(tt.TextContent()), tt.A(odf.NSText, "style-name")
 	}
@@ -135,24 +441,30 @@ func (b *builder) tocBody(t *toc, pages []string) ([]*layout.Node, string) {
 		sig.WriteString(title)
 	}
 	templates := map[int]*odf.Element{}
-	for _, tm := range t.src.All(odf.NSText, "table-of-content-entry-template") {
-		if lv, err := intconv.Atoi(tm.A(odf.NSText, "outline-level")); err == nil {
-			templates[lv] = tm
+	defStyle := "Contents_20_"
+	switch t.kind {
+	case indexContents:
+		for _, tm := range t.src.All(odf.NSText, "table-of-content-entry-template") {
+			if lv, err := intconv.Atoi(tm.A(odf.NSText, "outline-level")); err == nil {
+				templates[lv] = tm
+			}
+		}
+	case indexCaptions:
+		kind := strings.TrimSuffix(t.src.Name.Local, "-source")
+		templates[1] = t.src.Child(odf.NSText, kind+"-entry-template")
+		defStyle = "Illustration_20_Index_20_"
+		if kind == "table-index" {
+			defStyle = "Table_20_index_20_"
 		}
 	}
-	useOutline := t.src.A(odf.NSText, "use-outline-level") != "false"
-	for i, h := range b.headings {
-		if !useOutline || h.level > maxLevel {
-			continue
-		}
-		tm := templates[h.level]
-		style := "Contents_20_" + strconv.Itoa(h.level)
+	for _, e := range b.entries(t, pages, budget) {
+		tm := templates[e.level]
+		style := defStyle + strconv.Itoa(e.level)
 		if tm != nil && tm.A(odf.NSText, "style-name") != "" {
 			style = tm.A(odf.NSText, "style-name")
 		}
-		kids := b.tocEntry(tm, h, pages[i])
-		paras = append(paras, para(style, kids...))
-		sig.WriteString("\x00" + h.label + h.text + "\x01" + pages[i])
+		paras = append(paras, para(style, b.tocEntry(tm, e)...))
+		sig.WriteString("\x00" + e.label + e.text + "\x01" + e.page)
 	}
 	ctx := t.ctx
 	out := make([]*layout.Node, 0, len(paras))
@@ -162,7 +474,9 @@ func (b *builder) tocBody(t *toc, pages []string) ([]*layout.Node, string) {
 			role = "Caption"
 		}
 		for _, k := range b.block(p, &ctx) {
-			tocRole(k, role)
+			if t.kind == indexContents {
+				tocRole(k, role)
+			}
 			out = append(out, k)
 		}
 	}
@@ -180,12 +494,12 @@ func para(style string, kids ...*odf.Element) *odf.Element {
 	return p
 }
 
-// tocEntry returns the content of the entry of heading h on page from the
-// entry template tm (ODF 1.3, Part 3, 8.6.4 to 8.6.10): the chapter
-// number, the text, the tab stop, the page number and the literal spans,
-// linked to the heading between the link start and end; nil tm takes
-// Writer's default, chapter, text, a right tab with dots, page.
-func (b *builder) tocEntry(tm *odf.Element, h heading, page string) []*odf.Element {
+// tocEntry returns the content of the entry e from the entry template tm
+// (ODF 1.3, Part 3, 8.6.4 to 8.6.10): the chapter number, the text, the
+// tab stop, the page number and the literal spans, linked to the entry's
+// source between the link start and end; nil tm takes Writer's default,
+// chapter, text, a right tab with dots, page.
+func (b *builder) tocEntry(tm *odf.Element, e entry) []*odf.Element {
 	parts := []*odf.Element{
 		{Name: xmlName(odf.NSText, "index-entry-link-start")},
 		{Name: xmlName(odf.NSText, "index-entry-chapter")},
@@ -199,11 +513,11 @@ func (b *builder) tocEntry(tm *odf.Element, h heading, page string) []*odf.Eleme
 	}
 	var out []*odf.Element
 	var link *odf.Element
-	add := func(e *odf.Element) {
+	add := func(el *odf.Element) {
 		if link != nil {
-			link.Children = append(link.Children, e)
+			link.Children = append(link.Children, el)
 		} else {
-			out = append(out, e)
+			out = append(out, el)
 		}
 	}
 	span := func(style, s string) *odf.Element {
@@ -224,7 +538,7 @@ func (b *builder) tocEntry(tm *odf.Element, h heading, page string) []*odf.Eleme
 		style := p.A(odf.NSText, "style-name")
 		switch p.Name.Local {
 		case "index-entry-link-start":
-			link = &odf.Element{Name: xmlName(odf.NSText, "a"), Attr: []xml.Attr{xmlAttr(odf.NSXLink, "href", "#"+h.node.ID)}}
+			link = &odf.Element{Name: xmlName(odf.NSText, "a"), Attr: []xml.Attr{xmlAttr(odf.NSXLink, "href", "#"+e.target.ID)}}
 			if style != "" {
 				link.Attr = append(link.Attr, xmlAttr(odf.NSText, "style-name", style))
 			}
@@ -232,11 +546,11 @@ func (b *builder) tocEntry(tm *odf.Element, h heading, page string) []*odf.Eleme
 		case "index-entry-link-end":
 			link = nil
 		case "index-entry-chapter":
-			el = span(style, strings.TrimRight(h.label, "\t"))
+			el = span(style, strings.TrimRight(e.label, "\t"))
 		case "index-entry-text":
-			el = span(style, h.text)
+			el = span(style, e.text)
 		case "index-entry-page-number":
-			el = span(style, page)
+			el = span(style, e.page)
 		case "index-entry-span":
 			el = span(style, p.TextContent())
 		case "index-entry-tab-stop":

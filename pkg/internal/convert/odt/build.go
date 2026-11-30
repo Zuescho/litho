@@ -179,6 +179,11 @@ type builder struct {
 	// tocs are the tables of contents, regenerated once the layout
 	// placed the headings.
 	tocs []*toc
+	// sources are the paragraphs the updated indexes take entries from,
+	// in document order ([builder.recordSource]), and indexNeeds what
+	// they take beyond the headings, nil until read.
+	sources    []indexSource
+	indexNeeds *indexNeeds
 	// lineBreak is the line breaking rule of the paragraph being built,
 	// which its runs take ([lineBreak]).
 	lineBreak css.LineBreak
@@ -592,7 +597,9 @@ func (b *builder) block(c *odf.Element, ctx *blockCtx) []*layout.Node {
 				return b.blocks(c.Child(odf.NSText, "index-body"), *ctx)
 			}
 			return b.blocks(b.markedIndex(c), *ctx)
-		case "illustration-index", "table-index", "object-index", "user-index":
+		case "illustration-index", "table-index":
+			return b.captionIndex(c, *ctx)
+		case "object-index", "user-index":
 			return b.blocks(c.Child(odf.NSText, "index-body"), *ctx)
 		case "index-title":
 			return b.blocks(c, *ctx)
@@ -850,7 +857,10 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 				}
 			}
 			b.headings = append(b.headings, h)
+			b.recordSource(n, el, name, len(b.headings)-1)
 		}
+	} else {
+		b.recordSource(n, el, name, -1)
 	}
 	if ctx.item != nil {
 		ctx.item.attach(b, n, t)

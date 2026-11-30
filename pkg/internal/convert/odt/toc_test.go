@@ -1,0 +1,173 @@
+package odt
+
+import (
+	"bytes"
+	"fmt"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
+)
+
+// tocLines returns the first n lines of a page, their spaces dropped and
+// a dot leader written as one dot.
+func tocLines(t *testing.T, pg *typeset.Page, n int) string {
+	t.Helper()
+	leader := regexp.MustCompile(`\.{2,}`)
+	ls := lines(pg)
+	if len(ls) < n {
+		n = len(ls)
+	}
+	got := make([]string, 0, n)
+	for _, l := range ls[:n] {
+		got = append(got, leader.ReplaceAllString(strings.Join(strings.Fields(l.text), ""), "."))
+	}
+	return strings.Join(got, "|")
+}
+
+// tocSource returns a table of contents of outline levels 1 to 3 whose
+// source holds attrs and extra, storing a stale entry.
+func tocSource(attrs, extra string) string {
+	tmpl := func(level string) string {
+		return `<text:table-of-content-entry-template text:outline-level="` + level + `"><text:index-entry-link-start/><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/><text:index-entry-link-end/></text:table-of-content-entry-template>`
+	}
+	return `<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="3" ` + attrs + `>` +
+		`<text:index-title-template>Contents</text:index-title-template>` + tmpl("1") + tmpl("2") + tmpl("3") + extra +
+		`</text:table-of-content-source><text:index-body><text:p>stale<text:tab/>9</text:p></text:index-body></text:table-of-content>`
+}
+
+// TestConvert_UpdatedTOCTakesMarksAndStyles takes the entries of an
+// updated table of contents from the headings, the table of contents
+// marks unless the source turns them off, and the paragraphs of its
+// additional styles, in document order, as LibreOffice's update does.
+//
+// # Corpus evidence
+//
+//   - probe, odt: gotenberg/gotenberg:9.10.3 with updateIndexes prints a
+//     text:toc-mark of level 2 as an entry at level 2 on its page, a
+//     paragraph of an index-source-style at that style's level, leaves
+//     marks out under use-index-marks false and a level 4 heading out of
+//     a table of outline level 3.
+func TestConvert_UpdatedTOCTakesMarksAndStyles(t *testing.T) {
+	styles := `<style:style style:name="MyTitle" style:family="paragraph"/>`
+	auto := `<style:style style:name="PB" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>`
+	body := `<text:h text:outline-level="1">One</text:h>` +
+		`<text:p text:style-name="MyTitle">Styled</text:p>` +
+		`<text:p>Mark <text:toc-mark text:string-value="Point mark" text:outline-level="2"/>here, ` +
+		`<text:toc-mark-start text:id="m1"/>range mark<text:toc-mark-end text:id="m1"/>.</text:p>` +
+		`<text:h text:outline-level="4">Four</text:h>` +
+		`<text:p text:style-name="PB">x</text:p><text:h text:outline-level="2">Two</text:h>`
+	extra := `<text:index-source-styles text:outline-level="2"><text:index-source-style text:style-name="MyTitle"/></text:index-source-styles>`
+	cases := []struct {
+		name, toc, want string
+	}{
+		{"marks", tocSource("", ""), "Contents|One.1|Pointmark.1|rangemark.1|Two.2"},
+		{"no marks", tocSource(`text:use-index-marks="false"`, ""), "Contents|One.1|Two.2|One"},
+		{"styles", tocSource(`text:use-index-source-styles="true"`, extra), "Contents|One.1|Styled.1|Pointmark.1|rangemark.1|Two.2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := convertDoc(t, doc{styles: styles, contentAuto: auto, body: tc.toc + body}.pack(t), office.Options{UpdateIndexes: true})
+			if got := tocLines(t, res.Pages[0], strings.Count(tc.want, "|")+1); got != tc.want {
+				t.Errorf("table = %q, want %q", got, tc.want)
+			}
+			stored := convertDoc(t, doc{styles: styles, contentAuto: auto, body: tc.toc + body}.pack(t), office.Options{})
+			if got := tocLines(t, stored.Pages[0], 1); got != "stale9" {
+				t.Errorf("stored table = %q", got)
+			}
+		})
+	}
+}
+
+// TestConvert_UpdatedCaptionIndexes rebuilds an illustration index and a
+// table index from the captions their sequences number, by the caption
+// format each names, linked to the captions.
+//
+// # Corpus evidence
+//
+//   - probe, odt: gotenberg/gotenberg:9.10.3 with updateIndexes prints
+//     "Illustration 1: First picture" and "Illustration 2: Second
+//     picture" with their pages for an illustration index of format text
+//     whose stored entry was stale, and an empty table index's entry.
+func TestConvert_UpdatedCaptionIndexes(t *testing.T) {
+	index := func(kind, seq, format string) string {
+		return `<text:` + kind + ` text:name="` + kind + `"><text:` + kind + `-source text:caption-sequence-name="` + seq + `" text:caption-sequence-format="` + format + `">` +
+			`<text:index-title-template>` + seq + `s</text:index-title-template>` +
+			`<text:` + kind + `-entry-template><text:index-entry-link-start/><text:index-entry-text/><text:index-entry-tab-stop style:type="right" style:leader-char="."/><text:index-entry-page-number/><text:index-entry-link-end/></text:` + kind + `-entry-template>` +
+			`</text:` + kind + `-source><text:index-body><text:p>stale<text:tab/>7</text:p></text:index-body></text:` + kind + `>`
+	}
+	auto := `<style:style style:name="PB" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>`
+	captions := `<text:p>Illustration <text:sequence text:name="Illustration" text:formula="ooow:Illustration+1" style:num-format="1">1</text:sequence>: First</text:p>` +
+		`<text:p text:style-name="PB">Table <text:sequence text:name="Table" text:formula="ooow:Table+1" style:num-format="1">1</text:sequence>: Prices</text:p>`
+	cases := []struct {
+		format, want string
+	}{
+		{"text", "Illustrations|Illustration1:First.1|Tables|Table1:Prices.2"},
+		{"category-and-value", "Illustrations|Illustration1.1|Tables|Table1.2"},
+		{"caption", "Illustrations|First.1|Tables|Prices.2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.format, func(t *testing.T) {
+			body := index("illustration-index", "Illustration", tc.format) + index("table-index", "Table", tc.format) + captions
+			res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{UpdateIndexes: true})
+			if got := tocLines(t, res.Pages[0], 4); got != tc.want {
+				t.Errorf("indexes = %q, want %q", got, tc.want)
+			}
+			if n := len(res.Pages[0].Links); n != 2 {
+				t.Errorf("%d links, want one an entry", n)
+			}
+			stored := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+			if got := tocLines(t, stored.Pages[0], 2); got != "stale7|stale7" {
+				t.Errorf("stored indexes = %q", got)
+			}
+		})
+	}
+}
+
+// TestConvert_NoIndexSameUnderUpdate converts a document that holds no
+// index to the same pages with and without the update.
+func TestConvert_NoIndexSameUnderUpdate(t *testing.T) {
+	body := `<text:h text:outline-level="1">One</text:h><text:p>Mark <text:toc-mark text:string-value="M"/>here.</text:p>` +
+		`<text:p>Illustration <text:sequence text:name="Illustration">1</text:sequence>: First</text:p>`
+	data := doc{body: body}.pack(t)
+	a, b := convertDoc(t, data, office.Options{}), convertDoc(t, data, office.Options{UpdateIndexes: true})
+	if pageText(a.Pages[0]) != pageText(b.Pages[0]) || len(a.Pages[0].Links) != len(b.Pages[0].Links) {
+		t.Errorf("pages differ: %q, %q", pageText(a.Pages[0]), pageText(b.Pages[0]))
+	}
+}
+
+// TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
+// maxIndexEntries out of the updated indexes of a document of a hundred
+// thousand headings, with a warning.
+func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
+	if testing.Short() {
+		t.Skip("lays out a long document")
+	}
+	var body bytes.Buffer
+	body.WriteString(`<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="1"/><text:index-body/></text:table-of-content>`)
+	for i := range 100_000 {
+		fmt.Fprintf(&body, `<text:h text:outline-level="1">H%d</text:h>`, i)
+	}
+	res := convertDoc(t, doc{body: body.String()}.pack(t), office.Options{UpdateIndexes: true, MaxPages: 100_000})
+	found := false
+	for _, w := range res.Warnings {
+		found = found || w.Code == warn.LimitReached
+	}
+	if !found {
+		t.Error("no warning of the cap")
+	}
+	entries := 0
+	for _, pg := range res.Pages {
+		for _, l := range lines(pg) {
+			if strings.Contains(l.text, "..") {
+				entries++
+			}
+		}
+	}
+	if entries != maxIndexEntries {
+		t.Errorf("%d entries, want %d", entries, maxIndexEntries)
+	}
+}
