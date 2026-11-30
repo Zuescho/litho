@@ -80,6 +80,75 @@ func TestShape_TextSceneExtrudesGlyphs(t *testing.T) {
 	}
 }
 
+// TestShape_TextBevelLightsGlyphEdges checks that a text's own top bevel
+// paints lit bands over its glyphs, lighter and darker than the glyphs'
+// colour, the glyphs staying text in the colour the rig lights a front
+// with; and that the bands of gradient text, and past the glyph cap, are
+// left out with a warning.
+func TestShape_TextBevelLightsGlyphEdges(t *testing.T) {
+	t.Parallel()
+	blue := css.Color{R: 0x5B / 255.0, G: 0x9B / 255.0, B: 0xD5 / 255.0, A: 1}
+	st := arial(60)
+	st.Color = blue
+	s := box(50, 50, 600, 120, para("Bevel", st))
+	s.Text.Scene = &shape.Scene{Camera: "orthographicFront", Rig: "threePt", Top: &shape.Bevel{Width: 3, Height: 3}}
+	res := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{})
+	pg := res.Pages[0]
+	var ps []placedPath
+	paths(pg.Content, typeset.Identity, &ps)
+	var lighter, darker int
+	for _, p := range ps {
+		if p.p.Fill == nil {
+			continue
+		}
+		switch c := p.p.Fill.Color; {
+		case c.B > blue.B+0.02:
+			lighter++
+		case c.B < blue.B-0.02:
+			darker++
+		}
+	}
+	if lighter == 0 || darker == 0 {
+		t.Fatalf("%d lighter and %d darker bands, want both", lighter, darker)
+	}
+	var run *typeset.Text
+	var walk func(frags []typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				run = v
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(pg.Content)
+	if run == nil || run.Invisible {
+		t.Fatal("the bevelled text is not kept as visible text")
+	}
+	if run.Color == colorOf(blue) {
+		t.Error("the glyphs keep the unlit colour, want the rig's light on the face")
+	}
+	if hasWarning(res, "3-D bevel") {
+		t.Errorf("warnings %v, want none", res.Warnings)
+	}
+	grad := arial(60)
+	grad.Paint = &css.OfficeTextPaint{Gradient: []css.OfficeStop{{Pos: 0, Color: blue}, {Pos: 1, Color: css.Color{R: 1, A: 1}}}, Angle: 90}
+	s = box(50, 50, 600, 120, para("Bevel", grad))
+	s.Text.Scene = &shape.Scene{Camera: "orthographicFront", Rig: "threePt", Top: &shape.Bevel{Width: 3, Height: 3}}
+	if res = convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}); !hasWarning(res, "filled with a gradient") {
+		t.Errorf("warnings %v, want the bevel of gradient text reported", res.Warnings)
+	}
+	long := strings.Repeat("W", maxSolidGlyphs+1)
+	s = box(50, 50, 600, 120, para(long, arial(4)))
+	s.Text.Scene = &shape.Scene{Camera: "orthographicFront", Top: &shape.Bevel{Width: 1, Height: 1}}
+	res = convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{})
+	if !hasWarning(res, "3-D bevel of more than") {
+		t.Errorf("warnings %v, want the glyph cap reported", res.Warnings)
+	}
+}
+
 // TestShape_PerspectiveProjectsFrontAndText checks that a shape under a
 // perspective camera is drawn projected: its front a path whose side
 // nearer the viewpoint prints taller than the other, the walls of its extrusion before
@@ -268,4 +337,14 @@ func TestShape_WireframeWithoutALineStrokesBlack(t *testing.T) {
 	if l := wireLine(s); l != &s.Line {
 		t.Errorf("wireframe line %+v, want the shape's own", l)
 	}
+}
+
+// hasWarning reports whether a warning of doc's says part.
+func hasWarning(doc *typeset.Document, part string) bool {
+	for _, w := range doc.Warnings {
+		if strings.Contains(w.Message, part) {
+			return true
+		}
+	}
+	return false
 }

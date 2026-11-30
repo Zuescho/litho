@@ -258,3 +258,48 @@ func TestScene_BevelRaisesTheLine(t *testing.T) {
 		t.Error("a 6-point bevel covers a 4.5-point line and not an 8-point one")
 	}
 }
+
+// rectOps returns the closed outline of the rectangle x, y, w, h.
+func rectOps(x, y, w, h float64) []typeset.PathOp {
+	return []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: y}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + w, Y: y}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + w, Y: y + h}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x, Y: y + h}}},
+		{Kind: typeset.ClosePath},
+	}
+}
+
+// TestScene_GlyphBevelMeetsInTheStroke checks that a glyph's bevel wider
+// than half its stroke insets each point no further than the stroke's
+// middle, where an unlimited inset crosses over past the far side, and a
+// wide outline keeps the whole bevel; and that the face the bands rise to
+// clips the glyph under a turned camera alone.
+func TestScene_GlyphBevelMeetsInTheStroke(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{Width: 100, Height: 100}
+	s := Scene{Camera: "orthographicFront", Top: &Bevel{Width: 3, Height: 3}}
+	p := s.projector(box, 0, false, false)
+	thin := outlineLoops([]Path{{Ops: rectOps(10, 0, 4, 100), Fill: true}}, &p)
+	normals := [][][3]float64{edgeNormals(&thin[0], outward(thin, 0))}
+	for i, lim := range insetLimits(thin, normals, 3)[0] {
+		if math.Abs(lim-2) > 1e-6 {
+			t.Errorf("point %d of a 4-point stroke insets to %v, want its middle at 2", i, lim)
+		}
+	}
+	wide := outlineLoops([]Path{{Ops: rectOps(0, 0, 50, 50), Fill: true}}, &p)
+	normals = [][][3]float64{edgeNormals(&wide[0], outward(wide, 0))}
+	for i, lim := range insetLimits(wide, normals, 3)[0] {
+		if lim != 3 {
+			t.Errorf("point %d of a 50-point square insets to %v, want the whole bevel", i, lim)
+		}
+	}
+	glyph := []Path{{Ops: rectOps(10, 0, 4, 100), Fill: true}}
+	if bands, face := s.GlyphBevel(glyph, box, 0, typeset.Color{B: 1, A: 1}); len(bands) == 0 || face != nil {
+		t.Errorf("square on: %d bands, face %v, want bands and no face clip", len(bands), face)
+	}
+	turned := Scene{Camera: "isometricOffAxis2Left", Top: &Bevel{Width: 3, Height: 3}}
+	if bands, face := turned.GlyphBevel(glyph, box, 0, typeset.Color{B: 1, A: 1}); len(bands) == 0 || len(face) == 0 {
+		t.Errorf("turned: %d bands, %d face operations, want both", len(bands), len(face))
+	}
+}

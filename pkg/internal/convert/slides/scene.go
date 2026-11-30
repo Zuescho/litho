@@ -306,6 +306,110 @@ func (b *builder) textSolid(s *Shape, txt *textResult, box typeset.Rect) shape.S
 	return body.Scene.Solid([]shape.Path{{Ops: ops, Fill: true}}, block, rot, false, false, body.Scene.Side)
 }
 
+// textBevel returns the top bevel of the glyphs of txt, the text of s, by
+// its text's own 3-D scene ([shape.Scene.GlyphBevel]): the outlines of
+// each run's glyphs inset step by step, each band lit by the slope of
+// the bevel's profile in the run's colour, painted over the glyphs, which
+// stay text; the glyphs' face is lit as a bevelled shape's front is, so
+// txt's runs take the colour the rig lights them in. faceClip holds the
+// outlines of the faces the bands rise to under a camera that does not
+// see the text square on, which the glyphs are clipped to. A run of no
+// colour, an invisible run and the glyphs past [maxSolidGlyphs] are left
+// unbevelled, a run painted with a gradient and the glyphs past the cap
+// with a warning. nil without a text bevel. What the
+// bands hold is charged to the budget as a shape's bevel is.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 60-point bold Calibri in 5B9BD5 under a 3 by 3 point
+//     circle bevel and the threePt rig prints each glyph's edges lit
+//     toward the top left and a dark rim toward the bottom right, the
+//     face of a 7-point stem 64A7EB where a flat front of 5B9BD5 prints
+//     6DA6E2.
+//   - openxmlsdk/pptx: v2FxTestFiles/presentation/Text_withEffects_100chars
+//     and _200chars print their gradient text under a metal relaxedInset
+//     bevel 10 points wide, wider than half its strokes, with soft light;
+//     overlays of the bands' light over the gradient printed it far
+//     brighter (layout 0.88 to 0.77) and slowed the PDF/A conversions of
+//     the 200-character deck past the rig's time limit.
+func (b *builder) textBevel(s *Shape, txt *textResult, box typeset.Rect) (bands []typeset.Fragment, faceClip []typeset.PathOp) {
+	body := s.Text
+	if body == nil || body.Scene == nil || body.Scene.Top == nil || txt == nil {
+		return nil, nil
+	}
+	block := txt.block
+	if block.Width <= 0 || block.Height <= 0 {
+		block = box
+	}
+	rot := s.Rotation
+	if s.FlipV {
+		rot += 180
+	}
+	sc := body.Scene
+	glyphs := 0
+	capped, shaded := false, false
+	var walk func(frags []typeset.Fragment, m typeset.Matrix, depth int)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix, depth int) {
+		if depth > maxBevelDepth {
+			return
+		}
+		for i, f := range frags {
+			switch f := f.(type) {
+			case *typeset.Group:
+				t := f.Transform
+				if t == (typeset.Matrix{}) {
+					t = typeset.Identity
+				}
+				walk(f.Content, then(t, m), depth+1)
+			case *typeset.Text:
+				// A run painted with a gradient is invisible text followed by
+				// the shading that fills its outlines ([css.OfficeTextPaint]).
+				if f.Invisible && i+1 < len(frags) && shadingPath(frags[i+1]) {
+					shaded = true
+				}
+				if f.Invisible || !(f.Color.A > 0) || capped {
+					continue
+				}
+				if glyphs += len(f.Glyphs); glyphs > maxSolidGlyphs {
+					capped = true
+					continue
+				}
+				for g := range f.Glyphs {
+					ops := mapOps(b.outlines.Glyph(nil, f, g), m)
+					if len(ops) == 0 {
+						continue
+					}
+					run, face := sc.GlyphBevel([]shape.Path{{Ops: ops, Fill: true}}, block, rot, f.Color)
+					bands = append(bands, run...)
+					faceClip = append(faceClip, face...)
+				}
+				f.Color = sc.Shade(f.Color, block, rot, false, false)
+			}
+		}
+	}
+	walk(txt.frags, typeset.Identity, 0)
+	if capped {
+		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the 3-D bevel of more than %d glyphs of a text is not drawn", maxSolidGlyphs))
+	}
+	if shaded {
+		b.warn(warn.ContentUnsupported, warn.Approximated, "the 3-D bevel of text filled with a gradient is not drawn")
+	}
+	if len(bands) == 0 {
+		return nil, nil
+	}
+	return b.chargedBands(bands), faceClip
+}
+
+// shadingPath reports whether f is a path filled with a shading.
+func shadingPath(f typeset.Fragment) bool {
+	p, ok := f.(*typeset.Path)
+	return ok && p.Fill != nil && p.Fill.Shading != nil
+}
+
+// maxBevelDepth caps the groups [builder.textBevel] walks into. Recursion
+// guard, not spec-mandated: a laid-out text body nests a few groups.
+const maxBevelDepth = 16
+
 // charged returns sol after charging what its faces hold to the budget
 // until the slide's page is handed over, as warped text is: an
 // extrusion multiplies the path operations of an outline. The zero Solid

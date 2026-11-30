@@ -250,10 +250,11 @@ func (r *reader) textBody(c *shapeCtx, sc []*ooxml.Element, p placeholder, ref *
 
 // textScene sets body's 3-D scene from the first text body properties of
 // bodies that give one (21.1.2.1.1 bodyPr scene3d and sp3d): a parallel
-// or perspective camera turns or projects the text and its depth
-// extrudes the glyphs, their walls in the extrusion colour, else the
-// colour of the body's first run, resolved in sc; an unknown camera and
-// a bevel are reported, and the text prints flat or unbevelled.
+// or perspective camera turns or projects the text, its top bevel
+// raises the glyphs' edges (20.1.5.2 bevelT) and its depth extrudes the
+// glyphs, their walls in the extrusion colour, else the colour of the
+// body's first run, resolved in sc; an unknown camera and a bottom bevel
+// are reported, and the text prints flat or without it.
 func (r *reader) textScene(body *slides.TextBody, bodies chain, sc scope) {
 	for _, pr := range bodies {
 		s3, ok := ooxml.ParseScene3D(pr)
@@ -264,11 +265,10 @@ func (r *reader) textScene(body *slides.TextBody, bodies chain, sc scope) {
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's unknown 3-D camera is not drawn: the text prints flat")
 			return
 		}
-		if s3.Scene.Top != nil || s3.BottomBevel {
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D bevel is not drawn")
+		if s3.BottomBevel {
+			r.warn(warn.ContentUnsupported, warn.Approximated, "a text's 3-D bottom bevel is not drawn")
 		}
 		scene := s3.Scene
-		scene.Top = nil
 		body.Scene = &scene
 		side, ok := sc.color(s3.Extrusion, nil)
 		for _, p := range body.Paragraphs {

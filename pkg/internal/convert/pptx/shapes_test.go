@@ -743,3 +743,25 @@ func TestShapes_ThemeBevel(t *testing.T) {
 		t.Errorf("scene %+v: want the shape's own camera and no bevel", b.Scene)
 	}
 }
+
+// TestShapes_TextBevelKept checks that a text body's top bevel reaches the
+// text's 3-D scene with no warning, and that a bottom bevel, which is not
+// drawn, is reported.
+func TestShapes_TextBevelKept(t *testing.T) {
+	t.Parallel()
+	text := func(sp3d string) string {
+		return `<p:txBody><a:bodyPr><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d><a:sp3d>` + sp3d + `</a:sp3d></a:bodyPr><a:p><a:r><a:t>Bevel</a:t></a:r></a:p></p:txBody>`
+	}
+	doc, warnings := readDeck(t, testDeck{slides: []testSlide{{tree: sp("A", "", text(`<a:bevelT w="38100" h="38100"/>`))}}})
+	s := doc.Slides[0].Shapes[0]
+	if s.Text == nil || s.Text.Scene == nil || s.Text.Scene.Top == nil || s.Text.Scene.Top.Width != 3 {
+		t.Fatalf("text scene %+v: want the 3-point top bevel", s.Text)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings %v, want none", warnings)
+	}
+	_, warnings = readDeck(t, testDeck{slides: []testSlide{{tree: sp("A", "", text(`<a:bevelB/>`))}}})
+	if len(warnings) != 1 || !strings.Contains(warnings[0].Message, "bottom bevel") {
+		t.Errorf("warnings %v, want the bottom bevel reported", warnings)
+	}
+}

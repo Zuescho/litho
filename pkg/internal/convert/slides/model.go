@@ -539,9 +539,10 @@ type TextBody struct {
 	// rot); 0 for none.
 	Rotation float64
 	// Scene is the text's own 3-D scene, nil for none (21.1.2.1.1 bodyPr
-	// scene3d): its parallel camera maps the text alone, the shape staying
-	// as it is, and its depth extrudes the glyphs into walls of the
-	// scene's Side colour. The reader sets it only for a parallel camera.
+	// scene3d, sp3d): its parallel camera maps the text alone, the shape
+	// staying as it is, its top bevel raises the edges of the glyphs, and
+	// its depth extrudes the glyphs into walls of the scene's Side colour.
+	// The reader sets it only for a parallel camera.
 	Scene *shape.Scene
 	// ShrinkGroup, when not 0, ties the body to every other body of the
 	// slide with the same value: an AutofitShrink body of the group takes

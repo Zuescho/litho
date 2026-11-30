@@ -332,8 +332,14 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	if txt != nil {
 		tm := textMatrix(s, box, txt.block)
 		ts := b.charged(b.textSolid(s, txt, box))
+		tb, faceClip := b.textBevel(s, txt, box)
 		out = append(out, ts.Under...)
-		out = append(out, b.textOnFront(s, txt, box, tm)...)
+		glyphs := b.textOnFront(s, txt, box, tm)
+		if len(faceClip) > 0 {
+			glyphs = []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: faceClip, Fill: &typeset.Fill{Rule: typeset.NonZero}}, Opacity: 1, Content: glyphs}}
+		}
+		out = append(out, glyphs...)
+		out = append(out, tb...)
 		out = append(out, ts.Over...)
 		for _, l := range txt.links {
 			l.Rect = transformRect(then(tm, m), l.Rect)

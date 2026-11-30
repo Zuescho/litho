@@ -2,6 +2,7 @@ package shape
 
 import (
 	"math"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -200,24 +201,68 @@ func (s *Scene) Covers(r Rim) bool {
 //     obliqueTopLeft print no part of the front past the bands' outer
 //     edge.
 func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool, c typeset.Color, r Rim) ([]typeset.Fragment, []typeset.PathOp) {
+	bands, edge, face, turned := s.bevelBands(paths, box, rot, flipH, flipV, c, r, false)
+	if len(bands) == 0 {
+		return nil, nil
+	}
+	if turned {
+		// The face rises off the outline's plane toward a turned camera,
+		// and its bands may print past the outline's edge.
+		return bands, face
+	}
+	// Seen square on, the bands lie within the outline: the clip cuts the
+	// insets that cross where the outline is narrower than the bevel.
+	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: edge, Fill: &typeset.Fill{Rule: FillRule}}, Opacity: 1, Content: bands}}, nil
+}
+
+// GlyphBevel returns the bands of the top bevel of glyph outlines, as
+// [Scene.BevelRim] lays them out for a front of colour c and no line,
+// clipped to the outlines at the bevel's edge and at its face together
+// (nonzero winding, as glyph outlines fill): a glyph's stroke is often
+// narrower than twice the bevel, and the insets that cross there would
+// otherwise print past the glyph under a turned camera. face is the
+// outline of the faces the bands rise to under a camera that does not
+// see the glyphs square on, which the glyphs are clipped to; nil seen
+// square on.
+func (s *Scene) GlyphBevel(paths []Path, box typeset.Rect, rot float64, c typeset.Color) (bands []typeset.Fragment, face []typeset.PathOp) {
+	bands, edge, face, turned := s.bevelBands(paths, box, rot, false, false, c, Rim{}, true)
+	if len(bands) == 0 {
+		return nil, nil
+	}
+	clip := edge
+	if turned {
+		clip = append(slices.Clip(edge), face...)
+	} else {
+		face = nil
+	}
+	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: clip, Fill: &typeset.Fill{Rule: typeset.NonZero}}, Opacity: 1, Content: bands}}, face
+}
+
+// bevelBands lays out the bands of [Scene.BevelRim]: the lit bands, the
+// outline at the bevel's edge (clip) and at its face, in page coordinates, and
+// whether the camera sees the front other than square on. For glyphs, each
+// point of the outline is inset no further than halfway to the outline
+// across from it ([insetLimits]), so that a stroke narrower than twice
+// the bevel meets itself in its middle instead of crossing over.
+func (s *Scene) bevelBands(paths []Path, box typeset.Rect, rot float64, flipH, flipV bool, c typeset.Color, r Rim, glyphs bool) (bands []typeset.Fragment, clip, faceOps []typeset.PathOp, turned bool) {
 	b := s.Top
 	if !s.Drawn() || s.Wireframe() || b == nil || !numeric.PositiveFinite(b.Width) || !numeric.Finite(b.Height) || b.Height < 0 {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	if !(r.Width > 0) || !numeric.Finite(r.Width) || !(r.Color.A > 0) {
 		r = Rim{}
 	}
 	if !(c.A > 0) && r.Width == 0 {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	w := min(b.Width, float64(min(box.Width, box.Height)/2))
 	if !numeric.Positive(w) {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	p := s.projector(box, rot, flipH, flipV)
 	eye, persp := p.eyeInShape()
 	if persp && !p.clear(box, s.Z, s.Z-b.Depth()) {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	loops := outlineLoops(paths, &p)
 	edges := 0
@@ -225,7 +270,7 @@ func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, fli
 		edges += len(lp.pts)
 	}
 	if edges == 0 {
-		return nil, nil
+		return nil, nil, nil, false
 	}
 	steps := min(maxBevelSteps, max(minBevelSteps, int(math.Ceil(w/bevelStep)))) // fits int: at most maxBevelSteps
 	steps = max(1, min(steps, MaxBevelQuads/edges))
@@ -253,14 +298,25 @@ func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, fli
 		reach = max(1, int(math.Ceil(min(float64(steps), float64(r.Width*float64(steps))/w)))) // fits int: at most steps
 	}
 	var quads []quad
-	var clip, faceOps []typeset.PathOp
+	allNormals := make([][][3]float64, len(loops))
+	for li := range loops {
+		allNormals[li] = edgeNormals(&loops[li], outward(loops, li))
+	}
+	var limits [][]float64
+	if glyphs {
+		limits = insetLimits(loops, allNormals, w)
+	}
 	for li := range loops {
 		lp := &loops[li]
-		normals := edgeNormals(lp, outward(loops, li))
+		normals := allNormals[li]
+		var lim []float64
+		if limits != nil {
+			lim = limits[li]
+		}
 		n := len(lp.pts)
 		insets := make([][]typeset.Point, steps+1)
 		for i := range insets {
-			insets[i] = inset(lp.pts, normals, float64(w*float64(i))/float64(steps)-float64(r.Width/2))
+			insets[i] = inset(lp.pts, normals, float64(w*float64(i))/float64(steps)-float64(r.Width/2), lim)
 		}
 		at := func(i, j int) typeset.Point {
 			q := insets[i][j%n]
@@ -320,7 +376,6 @@ func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, fli
 			}
 		}
 	}
-	var bands []typeset.Fragment
 	var last *typeset.Path
 	for _, q := range quads {
 		if last != nil && last.Fill.Color == q.color {
@@ -330,17 +385,7 @@ func (s *Scene) BevelRim(paths []Path, box typeset.Rect, rot float64, flipH, fli
 		last = &typeset.Path{Ops: q.ops, Fill: &typeset.Fill{Color: q.color, Rule: typeset.NonZero}}
 		bands = append(bands, last)
 	}
-	if len(bands) == 0 {
-		return nil, nil
-	}
-	if persp || math.Abs(toViewer[2]) < 1-1e-9 {
-		// The face rises off the outline's plane toward a turned camera,
-		// and its bands may print past the outline's edge.
-		return bands, faceOps
-	}
-	// Seen square on, the bands lie within the outline: the clip cuts the
-	// insets that cross where the outline is narrower than the bevel.
-	return []typeset.Fragment{&typeset.Group{Clip: &typeset.Path{Ops: clip, Fill: &typeset.Fill{Rule: FillRule}}, Opacity: 1, Content: bands}}, nil
+	return bands, clip, faceOps, persp || math.Abs(toViewer[2]) < 1-1e-9
 }
 
 // bevelProbe is the grey a bevel over a picture or a pattern is lit in to
@@ -435,27 +480,109 @@ func OverFace(face, bands []typeset.Fragment, translucent bool) []typeset.Fragme
 // inset returns the points of the closed polygon pts moved d points
 // inward, each corner along the bisector of its two edges by the mitre
 // that keeps both edges d away, at most [maxMiter] times d; normals holds
-// the outward normal of each edge, from point i to point i+1.
-func inset(pts []typeset.Point, normals [][3]float64, d float64) []typeset.Point {
+// the outward normal of each edge, from point i to point i+1. lim, when
+// not nil, holds the furthest inset of each point: a point moves by the
+// lesser of d and its own.
+func inset(pts []typeset.Point, normals [][3]float64, d float64, lim []float64) []typeset.Point {
 	n := len(pts)
 	out := make([]typeset.Point, n)
 	for i := range n {
-		a, b := normals[(i+n-1)%n], normals[i]
-		if a == ([3]float64{}) {
-			a = b
+		mx, my, den := miter(normals, i)
+		di := d
+		if lim != nil {
+			di = min(d, lim[i])
 		}
-		if b == ([3]float64{}) {
-			b = a
-		}
-		mx, my := a[0]+b[0], a[1]+b[1]
-		den := 1 + float64(a[0]*b[0]) + float64(a[1]*b[1])
-		f := d / max(den, 1e-9)
-		// d is negative for an outline grown outward: the mitre is bounded
+		f := di / max(den, 1e-9)
+		// di is negative for an outline grown outward: the mitre is bounded
 		// by its length either way.
-		if l := detmath.Hypot(mx, my); l > 0 && math.Abs(float64(f*l)) > float64(maxMiter*math.Abs(d)) {
-			f = maxMiter * d / l
+		if l := detmath.Hypot(mx, my); l > 0 && math.Abs(float64(f*l)) > float64(maxMiter*math.Abs(di)) {
+			f = maxMiter * di / l
 		}
 		out[i] = typeset.Point{X: pts[i].X - float64(f*mx), Y: pts[i].Y - float64(f*my)}
 	}
 	return out
+}
+
+// miter returns the bisector of the outward normals of the two edges that
+// meet at point i of a closed polygon, their sum, and one plus their dot
+// product, which [inset] divides an inset by to keep both edges at it.
+func miter(normals [][3]float64, i int) (mx, my, den float64) {
+	n := len(normals)
+	a, b := normals[(i+n-1)%n], normals[i]
+	if a == ([3]float64{}) {
+		a = b
+	}
+	if b == ([3]float64{}) {
+		b = a
+	}
+	return a[0] + b[0], a[1] + b[1], 1 + float64(a[0]*b[0]) + float64(a[1]*b[1])
+}
+
+// maxLimitPoints caps the points of the outlines [insetLimits] measures,
+// each against every edge. Anti-DoS guard, not spec-mandated: a glyph's
+// outline cuts into a few hundred points at [solidCurveSteps] chords a
+// curve, and the points of a larger outline are inset unlimited.
+const maxLimitPoints = 2048
+
+// insetLimits returns, for each point of loops, the inset at which it
+// stands halfway along its inset direction to the first edge it meets of
+// loops but its own two, at most w: two points across a stroke meet in its
+// middle. normals holds each loop's outward edge normals. nil past
+// [maxLimitPoints] points.
+func insetLimits(loops []loop, normals [][][3]float64, w float64) [][]float64 {
+	total := 0
+	for _, lp := range loops {
+		total += len(lp.pts)
+	}
+	if total > maxLimitPoints {
+		return nil
+	}
+	out := make([][]float64, len(loops))
+	for li, lp := range loops {
+		out[li] = make([]float64, len(lp.pts))
+		n := len(lp.pts)
+		for i, p := range lp.pts {
+			mx, my, den := miter(normals[li], i)
+			l := detmath.Hypot(mx, my)
+			lim := w
+			if l > 0 {
+				// The point moves k points for each point of inset, its mitre
+				// at most maxMiter.
+				k := min(l/max(den, 1e-9), maxMiter)
+				ux, uy := -mx/l, -my/l
+				hit := float64(2 * k * w)
+				for lj, other := range loops {
+					m := len(other.pts)
+					for j := range m {
+						if lj == li && (j == i || j == (i+n-1)%n) {
+							continue
+						}
+						if t, ok := rayHits(p, ux, uy, other.pts[j], other.pts[(j+1)%m]); ok && t < hit {
+							hit = t
+						}
+					}
+				}
+				lim = min(w, hit/float64(2*k))
+			}
+			out[li][i] = lim
+		}
+	}
+	return out
+}
+
+// rayHits returns how far along the ray from p in the unit direction
+// (ux, uy) it crosses the segment a to b, and whether it does.
+func rayHits(p typeset.Point, ux, uy float64, a, b typeset.Point) (float64, bool) {
+	ex, ey := b.X-a.X, b.Y-a.Y
+	den := float64(ux*ey) - float64(uy*ex)
+	if math.Abs(den) < 1e-12 {
+		return 0, false
+	}
+	qx, qy := a.X-p.X, a.Y-p.Y
+	t := (float64(qx*ey) - float64(qy*ex)) / den
+	u := (float64(qx*uy) - float64(qy*ux)) / den
+	if t <= 1e-9 || u < 0 || u > 1 {
+		return 0, false
+	}
+	return t, true
 }
