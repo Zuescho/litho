@@ -425,14 +425,25 @@ scan:
 		fr = x - ip
 	}
 	var num, den int64
-	if fixedDen != "" {
+	// big holds the digits of a numerator past the integers a float holds
+	// exactly, written as the float's: a value of no integer part and no
+	// fraction it can show, which an int64 may not hold.
+	var big string
+	switch {
+	case fixedDen != "":
 		d, err := strconv.ParseInt(fixedDen, 10, 64)
 		if err != nil || d <= 0 {
 			d = 1
 		}
 		den = d
-		num = int64(math.Floor(float64(fr*float64(d)) + 0.5))
-	} else {
+		if n := math.Floor(float64(fr*float64(d)) + 0.5); n < maxExactInteger {
+			num = int64(n) // fits int64: under 2^53, checked above
+		} else {
+			num, big = 1, strconv.FormatFloat(n, 'f', 0, 64)
+		}
+	case fr >= maxExactInteger:
+		num, den, big = 1, 1, strconv.FormatFloat(fr, 'f', 0, 64)
+	default:
 		maxDen := int64(1)
 		for range min(len(denPlaces), maxDenominatorDigits) {
 			maxDen *= 10
@@ -476,6 +487,9 @@ scan:
 		b.WriteString(strings.Repeat(" ", width))
 	} else {
 		ns := strconv.FormatInt(num, 10)
+		if big != "" {
+			ns = big
+		}
 		var nb strings.Builder
 		from := len(r.Blanks)
 		s.writeInt(&nb, &r, ns, numFrom, slash, nil, false)
@@ -504,6 +518,10 @@ scan:
 	r.Text = b.String()
 	return r
 }
+
+// maxExactInteger is 2^53, past which a float holds no fraction and not
+// every integer: a fraction's numerator from there is the float's digits.
+const maxExactInteger = 1 << 53
 
 // approximate returns the fraction closest to x in [0, 1] whose
 // denominator is at most maxDen, by the convergents and semiconvergents
