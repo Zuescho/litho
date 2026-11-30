@@ -1068,3 +1068,48 @@ func TestTables_FloatingFitsFromWord2013(t *testing.T) {
 		}
 	}
 }
+
+// breakTable is a table of three rows: plain, one whose tblPrEx states
+// borders, one whose cell states its own top border.
+func breakTable(t *testing.T) map[string]*layout.Node {
+	t.Helper()
+	ex := `<w:tblPrEx><w:tblBorders><w:top w:val="single" w:sz="18"/><w:bottom w:val="single" w:sz="18"/><w:insideH w:val="single" w:sz="6"/></w:tblBorders></w:tblPrEx>`
+	tc := func(text, pr string) string {
+		return `<w:tc><w:tcPr>` + pr + `</w:tcPr><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:tc>`
+	}
+	body := `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="12"/><w:bottom w:val="single" w:sz="6"/><w:insideH w:val="single" w:sz="4"/></w:tblBorders></w:tblPr>` +
+		`<w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>` +
+		`<w:tr>` + tc("plain", "") + `</w:tr>` +
+		`<w:tr>` + ex + tc("excepted", "") + `</w:tr>` +
+		`<w:tr>` + tc("own", `<w:tcBorders><w:top w:val="double" w:sz="4"/></w:tcBorders>`) + `</w:tr>` +
+		`</w:tbl>`
+	b := build(t, body, nil)
+	byText := map[string]*layout.Node{}
+	for _, c := range role(b.root, "TD") {
+		byText[textOf(c)] = c
+	}
+	for _, k := range []string{"plain", "excepted", "own"} {
+		if byText[k] == nil {
+			t.Fatalf("no cell %q", k)
+		}
+	}
+	return byText
+}
+
+// TestTables_RowExceptionBorders reads a row's tblPrEx borders in place
+// of the table's for its cells (17.4.61): the middle row's cells take its
+// 0.75-point insideH above and below where the others take the table's
+// 0.5-point one.
+func TestTables_RowExceptionBorders(t *testing.T) {
+	t.Parallel()
+	byText := breakTable(t)
+	for _, tc := range []struct {
+		text        string
+		top, bottom float64
+	}{{"plain", 1.5, 0.5}, {"excepted", 0.75, 0.75}, {"own", 1.5, 0.75}} {
+		st := byText[tc.text].Style
+		if st.Border[css.Top].Width != tc.top || st.Border[css.Bottom].Width != tc.bottom {
+			t.Errorf("%s: borders %v %v, want %v %v", tc.text, st.Border[css.Top].Width, st.Border[css.Bottom].Width, tc.top, tc.bottom)
+		}
+	}
+}

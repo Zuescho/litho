@@ -478,6 +478,8 @@ func (d *document) parseCellProps(e *ooxml.Element) *cellProps {
 
 // rowProps are the row properties the converter reads (17.4.82).
 type rowProps struct {
+	// borders are the row's table borders, its tblPrEx tblBorders.
+	borders    map[string]*borderSpec
 	height     *float64
 	hRule      string
 	cantSplit  *bool
@@ -604,6 +606,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	placed := make([]rowRef, 0, len(rows))
 	for _, r := range rows {
 		rp := parseRowProps(r.Child(w, "trPr"))
+		if ex := r.Child(w, "tblPrEx").Child(w, "tblBorders"); ex != nil {
+			rp.borders = d.parseBorders(ex)
+		}
 		col := rp.gridBefore
 		var cells []*cellRef
 		for _, tc := range rowCells(r, depth) {
@@ -849,6 +854,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 					}
 				}
 			}
+			// A row's table property exceptions override the table's
+			// borders for its cells (ECMA-376 Part 1, 17.4.61 tblPrEx).
+			tblBorders = mergeBorders(tblBorders, row.props.borders)
 			for _, typ := range rowTypes {
 				if cf := conds[typ]; cf != nil && cf.tc != nil {
 					cp = cp.merge(&cellProps{vAlign: cf.tc.vAlign, margins: cf.tc.margins, noWrap: cf.tc.noWrap})
