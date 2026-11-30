@@ -1474,6 +1474,9 @@ func (p *painter) replaced(b *box) {
 	if img == nil {
 		return
 	}
+	if b.turn == css.HorizontalTB {
+		p.vectorLinks(b, r, box)
+	}
 	img = ordered(img, p.orderOf(b), 0)
 	page := p.e.monoPage(box.Y, box.Height)
 	if r == box {

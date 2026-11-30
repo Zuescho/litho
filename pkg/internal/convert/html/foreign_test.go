@@ -74,6 +74,51 @@ func TestForeignObject_LaidOutByTheDocument(t *testing.T) {
 	}
 }
 
+// The links of an inline SVG are the document's: an a element of the
+// drawing and a link inside a foreign object each make a link, a fragment
+// resolved against the document's IDs, with no warning; an SVG image's
+// make none.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 writes links for an inline SVG's a
+//     elements around shapes and text and for links inside its foreign
+//     objects, "#target" among them, within 0.4 point of litho's; for an
+//     img of an SVG holding both, it writes none.
+func TestForeignObject_LinksAreTheDocuments(t *testing.T) {
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100">` +
+		`<foreignObject x="10" y="10" width="200" height="30"><div xmlns="http://www.w3.org/1999/xhtml"><a href="#t">Inner</a> <a href="https://example.com/fo">Outer</a></div></foreignObject>` +
+		`<a href="sub/page.html"><rect x="10" y="50" width="40" height="40"/></a></svg>`
+	doc := convertDoc(t, `<!doctype html>`+svg+`<p id="t">Target</p>`, Options{BaseURL: "https://example.com/dir/"})
+	var uris []string
+	dests := 0
+	for _, p := range doc.Pages {
+		for _, l := range p.Links {
+			if l.Dest != nil {
+				dests++
+			} else {
+				uris = append(uris, l.URI)
+			}
+			if l.Parent == nil || l.Parent.Role != "Link" {
+				t.Errorf("link %+v not tagged in a Link element", l)
+			}
+		}
+	}
+	if dests != 1 || strings.Join(uris, " ") != "https://example.com/fo https://example.com/dir/sub/page.html" {
+		t.Errorf("links to %v and %d destinations, want the foreign object's, the a element's and one destination", uris, dests)
+	}
+	for _, w := range doc.Warnings {
+		t.Errorf("warning %+v", w)
+	}
+	fsys := fstest.MapFS{"a.svg": {Data: []byte(svg)}}
+	img := convertDoc(t, `<!doctype html><img src="a.svg" alt="">`, Options{Resources: fsys})
+	for _, p := range img.Pages {
+		if len(p.Links) > 0 {
+			t.Errorf("an SVG image links %+v, want none", p.Links)
+		}
+	}
+}
+
 // The foreign objects of an SVG image are laid out as Chromium prints
 // them, styled by the image's own style element.
 func TestForeignObject_InAnSVGImage(t *testing.T) {
@@ -204,22 +249,22 @@ func TestForeignObject_LaidOutOnceASize(t *testing.T) {
 	f.roots[n] = &layout.Node{Kind: layout.Element, Style: foreignStyle(css.Initial()), Children: []*layout.Node{{Kind: layout.Text, Style: css.Initial(), Text: "Label"}}}
 	f.locks[n] = &sync.Mutex{}
 	f.laid[n] = map[[2]float64]foreignLayout{}
-	first := f.layOut(t.Context(), n, 100, 50, 10)
+	first, _ := f.layOut(t.Context(), n, 100, 50, 10)
 	if len(first) == 0 {
 		t.Fatal("the object painted nothing")
 	}
 	for range 100 {
-		again := f.layOut(t.Context(), n, 100, 50, 10)
+		again, _ := f.layOut(t.Context(), n, 100, 50, 10)
 		if len(again) == 0 || again[0] != first[0] {
 			t.Fatal("the object was laid out again at the same size")
 		}
 	}
 	for i := 1; i < maxForeignSizes; i++ {
-		if len(f.layOut(t.Context(), n, 100+float64(i), 50, 10)) == 0 {
+		if got, _ := f.layOut(t.Context(), n, 100+float64(i), 50, 10); len(got) == 0 {
 			t.Fatalf("size %d painted nothing", i+1)
 		}
 	}
-	if got := f.layOut(t.Context(), n, 300, 50, 10); got != nil {
+	if got, _ := f.layOut(t.Context(), n, 300, 50, 10); got != nil {
 		t.Error("the object was laid out at a size past the cap")
 	}
 	if !hasWarning(sink.take(), warn.LimitReached, "more than") {

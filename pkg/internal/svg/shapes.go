@@ -187,6 +187,7 @@ func (r *renderer) shape(n *html.Node, st *style, s sink, depth int) {
 		return
 	}
 	box := opsBBox(ops)
+	r.mark(s, strokeBBox(r, st, box), nil)
 	var fill *typeset.Fill
 	if n.Data != "line" {
 		fill = r.fillOf(st, box)
@@ -493,4 +494,26 @@ func (r *renderer) strokeOf(st *style, box bbox) (*typeset.Stroke, *typeset.Fill
 		}
 	}
 	return s, sh
+}
+
+// strokeBBox returns box, the bounding box of a shape styled st, grown by
+// half its stroke's width on every side when it is stroked: the box a
+// link around the shape covers.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 links an a element around a horizontal
+//     line 100 user units long under a stroke 10 wide over 110 by 10, the
+//     butt caps notwithstanding, and one around an unstroked rectangle
+//     over the rectangle alone.
+func strokeBBox(r *renderer, st *style, box bbox) bbox {
+	if st.stroke.kind == paintNone || !box.ok {
+		return box
+	}
+	w := st.strokeWidth.resolve(r.lc(st), axisDiag)
+	if !numeric.Positive(w) {
+		return box
+	}
+	h := float64(w / 2)
+	return bbox{x0: box.x0 - h, y0: box.y0 - h, x1: box.x1 + h, y1: box.y1 + h, ok: true}
 }

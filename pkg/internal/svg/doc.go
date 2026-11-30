@@ -68,6 +68,14 @@
 //     content laid out by [Options.Foreign] in its box, under its
 //     transform, opacity, clip, mask and filter, clipped to the box
 //     unless its overflow is visible (SVG 2, 5.9).
+//   - Links: an a element, its href or xlink:href resolved by
+//     [Options.Link], covers the bounding box of what it draws, a stroke
+//     grown by half its width, text by its faces' extent, through the
+//     transforms to the root; the links of a foreign object's content
+//     follow its box, cut by its clip ([Document.Links], SVG 2, 5.4). An
+//     a element inside a text element links its own characters; those of
+//     markers, patterns and masks link nothing. A link under a clip path
+//     or a mask keeps its whole box.
 //   - Transforms: the transform attribute grammar (7.6).
 //   - Text: text and tspan with x, y, dx, dy lists, text-anchor and the
 //     font properties, shaped with the text package (10); a stroke unlike

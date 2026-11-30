@@ -24,6 +24,7 @@ func (r *renderer) foreign(n *html.Node, st *style, s sink) {
 		return
 	}
 	box := bbox{x0: x, y0: y, x1: x + w, y1: y + h, ok: true}
+	r.mark(s, box, nil)
 	inner, done := r.open(s, n, st, &box)
 	defer done()
 	if inner.alpha <= 0 {
@@ -41,7 +42,8 @@ func (r *renderer) foreign(n *html.Node, st *style, s sink) {
 		r.d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a foreign object under opacity, clipping, masks and blending nested deeper than %d levels was left out", maxGroupNesting-1))
 		return
 	}
-	frags := r.d.opts.Foreign(r.ctx, n, w*ptPerPx, h*ptPerPx, room)
+	frags, links := r.d.opts.Foreign(r.ctx, n, w*ptPerPx, h*ptPerPx, room)
+	r.foreignLinks(inner, links, x, y, w, h, clip != nil)
 	if len(frags) == 0 {
 		return
 	}

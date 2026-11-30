@@ -152,3 +152,68 @@ func TestPicture_DecorativeIsAnArtifact(t *testing.T) {
 		}
 	}
 }
+
+// The links of a vector picture land on the page where the picture is
+// drawn, cut to the box's content box, each tagged in a Link element of
+// its own under the box's element (ISO 14289-1, 7.18.5); a link to a
+// fragment resolves against the document's IDs.
+func TestVector_LinksArePlacedAndTagged(t *testing.T) {
+	pic := vec(4, 2, func(p *Picture) {
+		p.Links = func(_ context.Context, r typeset.Rect) []typeset.Link {
+			return []typeset.Link{
+				{Rect: typeset.Rect{X: r.X + px(1), Y: r.Y, Width: px(10), Height: px(1)}, URI: "https://example.com/a", Contents: "a"},
+				{Rect: typeset.Rect{X: r.X, Y: r.Y + px(1), Width: px(1), Height: px(1)}, URI: "#t"},
+				{Rect: typeset.Rect{X: r.X + px(20), Y: r.Y, Width: px(1), Height: px(1)}, URI: "https://example.com/out"},
+			}
+		}
+	})
+	fig := &Node{Kind: Replaced, Style: sty(func(s *css.Style) { s.Display = css.Block }, margin(1)), Picture: pic, Role: "Figure", Alt: "chart"}
+	target := el(sty(), &Node{Kind: Text, Style: sty(), Text: "x"})
+	target.ID = "t"
+	res := run(t, doc(fig, target), page(20, 20))
+	links := res.Pages[0].Links
+	if len(links) != 2 {
+		t.Fatalf("%d links, want 2: %+v", len(links), links)
+	}
+	a, frag := links[0], links[1]
+	if a.URI != "https://example.com/a" || !near(a.Rect.X, px(2)) || !near(a.Rect.Width, px(3)) || a.Contents != "a" {
+		t.Errorf("link %+v, want example.com/a cut to the content box at x 2 px, 3 px wide", a)
+	}
+	if frag.Dest == nil || frag.URI != "" {
+		t.Errorf("link %+v, want a destination in the document", frag)
+	}
+	for _, l := range links {
+		if l.Parent == nil || l.Parent.Role != "Link" {
+			t.Fatalf("link %+v not tagged in a Link element", l)
+		}
+	}
+	var figure *typeset.StructElem
+	var walk func(*typeset.StructElem)
+	walk = func(e *typeset.StructElem) {
+		if e.Role == "Figure" {
+			figure = e
+		}
+		for _, k := range e.Kids {
+			walk(k)
+		}
+	}
+	walk(res.Structure)
+	if figure == nil || len(figure.Kids) != 2 || figure.Kids[0] != a.Parent || figure.Kids[1] != frag.Parent {
+		t.Errorf("Figure %+v, want the two Link elements as its kids", figure)
+	}
+}
+
+// OuterFragments keeps a link to a fragment for the layout around: its
+// URI holds the fragment, no ID is looked up, and nothing is warned.
+func TestLayout_OuterFragmentsKeepTheFragment(t *testing.T) {
+	a := el(sty(), &Node{Kind: Text, Style: sty(), Text: "x"})
+	a.Href, a.Role = "#elsewhere", "Link"
+	res := runWith(t, doc(a), Options{Page: page(20, 20), OuterFragments: true})
+	links := res.Pages[0].Links
+	if len(links) != 1 || links[0].URI != "#elsewhere" || links[0].Dest != nil {
+		t.Errorf("links %+v, want one to #elsewhere", links)
+	}
+	if len(res.Warnings) != 0 {
+		t.Errorf("warnings %v, want none", res.Warnings)
+	}
+}

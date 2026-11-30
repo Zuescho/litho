@@ -47,6 +47,7 @@ func (r *renderer) image(n *html.Node, st *style, s sink) {
 	}
 	par := parseAspect(attrOf(n, "preserveAspectRatio"))
 	rect := fitRect(pic.Width, pic.Height, par, x, y, w, h)
+	r.mark(s, bbox{x0: x, y0: y, x1: x + w, y1: y + h, ok: true}, nil)
 	inner, done := r.open(s, n, st, nil)
 	defer done()
 	if inner.alpha < 1 {

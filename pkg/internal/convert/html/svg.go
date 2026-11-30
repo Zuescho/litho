@@ -71,7 +71,7 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 		// image a document of its own.
 		var once sync.Once
 		var set *foreignSet
-		opts.Foreign = func(ctx context.Context, n *dom.Node, w, h float64, room int) []typeset.Fragment {
+		opts.Foreign = func(ctx context.Context, n *dom.Node, w, h float64, room int) ([]typeset.Fragment, []typeset.Link) {
 			once.Do(func() { set = prepare(ctx, documentOf(n), u) })
 			return set.layOut(ctx, n, w, h, room)
 		}
@@ -128,12 +128,13 @@ func vectorPicture(doc *svg.Document) *layout.Picture {
 	pic := &layout.Picture{
 		Width: max(w, minPictureSide), Height: max(h, minPictureSide),
 		Vector:         doc.Draw,
+		Links:          doc.Links,
 		NoNaturalWidth: !s.HasWidth, NoNaturalHeight: !s.HasHeight,
 		NoRatio: s.Ratio <= 0,
 	}
 	if s.HasWidth && s.HasHeight && (s.Width <= 0 || s.Height <= 0) {
 		// A drawing of zero size keeps its box and paints nothing.
-		pic.Vector = func(context.Context, typeset.Rect) []typeset.Fragment { return nil }
+		pic.Vector, pic.Links = func(context.Context, typeset.Rect) []typeset.Fragment { return nil }, nil
 	}
 	return pic
 }
@@ -232,6 +233,10 @@ func (b *builder) svgOptions(n *dom.Node, st *css.Style) svg.Options {
 			Lang:     b.langOf(n),
 		},
 		Sheets: b.svgSheets,
+		// The links of an inline SVG are the document's (SVG 2, 5.4); an
+		// SVG image's are not: an image is not interactive (HTML
+		// Standard, 4.8.4.3).
+		Link: b.linkTarget,
 	}
 	if b.foreign != nil {
 		opts.Foreign = b.foreign.layOut

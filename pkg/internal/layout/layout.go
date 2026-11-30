@@ -995,6 +995,9 @@ func (e *engine) resolveLink(pl pendingLink) (typeset.Link, bool) {
 		d.Elem = pl.lk.toElem
 		return typeset.Link{Dest: &d, Parent: pl.lk.elem, Contents: pl.lk.describe()}, true
 	}
+	if strings.HasPrefix(href, "#") && e.opts.OuterFragments {
+		return typeset.Link{URI: href, Parent: pl.lk.elem, Contents: pl.lk.describe()}, true
+	}
 	if id, ok := strings.CutPrefix(href, "#"); ok {
 		var d typeset.Dest
 		found := false

@@ -94,6 +94,10 @@ type renderer struct {
 	// on the viewport's size.
 	host     typeset.Matrix
 	hostUsed bool
+	// links are the link regions of the rendering in the order their
+	// elements are drawn, opened the regions of the a elements being
+	// drawn.
+	links, opened []*region
 }
 
 func newRenderer(ctx context.Context, d *Document, vw, vh float64, host typeset.Matrix) *renderer {
@@ -227,6 +231,17 @@ func (r *renderer) element(n *html.Node, parent *style, s sink, depth int) {
 				r.element(c, st, inner, depth+1)
 				break
 			}
+		}
+		done()
+	case name == "a":
+		inner, done := r.open(s, n, st, nil)
+		g := r.anchorOf(n)
+		if g != nil {
+			r.opened = append(r.opened, g)
+		}
+		r.children(n, st, inner, depth)
+		if g != nil {
+			r.opened = r.opened[:len(r.opened)-1]
 		}
 		done()
 	case containers[name]:

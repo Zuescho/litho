@@ -12,12 +12,16 @@ import (
 )
 
 // foreignStub lays a foreign object out as a red square twice the box's
-// width and height, from its top left, and records the room it was given.
-type foreignStub struct{ rooms []int }
+// width and height, from its top left, with its links, and records the
+// room it was given.
+type foreignStub struct {
+	rooms []int
+	links []typeset.Link
+}
 
-func (f *foreignStub) layOut(_ context.Context, _ *html.Node, w, h float64, room int) []typeset.Fragment {
+func (f *foreignStub) layOut(_ context.Context, _ *html.Node, w, h float64, room int) ([]typeset.Fragment, []typeset.Link) {
 	f.rooms = append(f.rooms, room)
-	return []typeset.Fragment{&typeset.Path{Ops: rectOps(0, 0, 2*w, 2*h), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}}
+	return []typeset.Fragment{&typeset.Path{Ops: rectOps(0, 0, 2*w, 2*h), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}}, f.links
 }
 
 // parseForeign parses src with the stub laying out its foreign objects.
@@ -99,12 +103,12 @@ func TestDraw_ForeignObjectWithoutLayout(t *testing.T) {
 // whose layout paints many fragments stop at the cap with a warning.
 func TestDraw_ForeignObjectCountsItsContent(t *testing.T) {
 	t.Parallel()
-	many := func(_ context.Context, _ *html.Node, w, h float64, _ int) []typeset.Fragment {
+	many := func(_ context.Context, _ *html.Node, w, h float64, _ int) ([]typeset.Fragment, []typeset.Link) {
 		out := make([]typeset.Fragment, 1000)
 		for i := range out {
 			out[i] = &typeset.Path{Ops: rectOps(0, 0, w, h), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}
 		}
-		return out
+		return out, nil
 	}
 	src := `<svg width="100" height="100"><defs><marker id="m" markerWidth="4" markerHeight="4"><foreignObject width="4" height="4"/></marker></defs>` +
 		`<path d="M0 0` + strings.Repeat(" l 0.1 0", 1000) + `" stroke="black" marker-mid="url(#m)"/></svg>`

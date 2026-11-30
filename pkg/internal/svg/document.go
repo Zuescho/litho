@@ -87,7 +87,16 @@ type Options struct {
 	// any goroutine, with the context of the drawing. nil leaves every
 	// foreignObject out with a warning, and a switch then chooses the
 	// element after it.
-	Foreign func(ctx context.Context, n *html.Node, w, h float64, room int) []typeset.Fragment
+	// Its links are regions in the same points, their URI resolved, a
+	// link to a fragment written "#name"; the drawing keeps them under the
+	// same transform and clip when Link is set, and drops them otherwise.
+	Foreign func(ctx context.Context, n *html.Node, w, h float64, room int) ([]typeset.Fragment, []typeset.Link)
+	// Link resolves the href of an a element as the document that shows
+	// the drawing resolves its links, "" for none: the a element then
+	// covers the bounding box of what it draws with a link to that target
+	// ([Document.Links]). nil keeps no link: an a element draws as a
+	// group.
+	Link func(href string) string
 }
 
 // Size is the natural size of a drawing (CSS Images 3, 4.1), from the
@@ -133,7 +142,7 @@ type Document struct {
 	decls    map[*html.Node][]declaration
 	domStyle map[*html.Node]*style
 	matcher  *matcherState
-	cache    map[[2]float64][]typeset.Fragment
+	cache    map[[2]float64]rendering
 	warns    []typeset.Warning
 	warned   map[string]bool
 }
@@ -258,7 +267,7 @@ func newDocument(ctx context.Context, root *html.Node, opts Options, image bool)
 	d := &Document{
 		root: root, opts: opts, ids: map[string]*html.Node{}, images: map[string]*Raster{},
 		decls: map[*html.Node][]declaration{}, domStyle: map[*html.Node]*style{},
-		cache: map[[2]float64][]typeset.Fragment{}, warned: map[string]bool{},
+		cache: map[[2]float64]rendering{}, warned: map[string]bool{},
 	}
 	var sheets []string
 	count := 0
@@ -375,24 +384,9 @@ const ptPerPx = 0.75
 // copies one before changing it. An empty viewport, or one whose content
 // cannot be drawn, yields nil.
 func (d *Document) Draw(ctx context.Context, r typeset.Rect) []typeset.Fragment {
-	if d.disabled || !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
+	rd, m, w, h, ok := d.placed(ctx, r)
+	if !ok || len(rd.content) == 0 && d.background.A <= 0 {
 		return nil
-	}
-	w, h := r.Width/ptPerPx, r.Height/ptPerPx
-	content, err := d.render(ctx, w, h)
-	if err != nil || len(content) == 0 && d.background.A <= 0 {
-		return nil
-	}
-	// The root's transform turns about the centre of its viewport, the
-	// initial transform-origin of an element with a CSS layout box (CSS
-	// Transforms 1, 6).
-	m := mul(translate(w/2, h/2), mul(d.transform, translate(-w/2, -h/2)))
-	if d.viewBox.ok {
-		vbm, ok := viewBoxTransform(d.viewBox, d.par, w, h)
-		if !ok {
-			return nil
-		}
-		m = mul(m, vbm)
 	}
 	// The clip and the background are in the group's coordinates, the
 	// root's user space: the viewport maps back through the inverse.
@@ -400,6 +394,7 @@ func (d *Document) Draw(ctx context.Context, r typeset.Rect) []typeset.Fragment 
 	if !ok {
 		return nil
 	}
+	content := rd.content
 	clip := transformOps(rectOps(0, 0, w, h), inv)
 	if d.background.A > 0 {
 		content = append([]typeset.Fragment{&typeset.Path{Ops: clip, Fill: &typeset.Fill{Color: d.background}}}, content...)
@@ -412,15 +407,74 @@ func (d *Document) Draw(ctx context.Context, r typeset.Rect) []typeset.Fragment 
 	}}
 }
 
+// Links returns the links of the drawing placed in the viewport r as
+// [Document.Draw] places it, in the same coordinates: one for each a
+// element whose href [Options.Link] resolves, over the bounding box of
+// what it draws, and one for each link of a foreign object's content,
+// over its region, each through the transforms around it and cut to r.
+// A region under a rotation or a skew is the box around its turned
+// corners. Nothing is kept without [Options.Link], nor inside markers,
+// patterns and masks. A link's Parent is nil.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 writes a link for an a element around a
+//     rectangle, a circle, a text and a rotated square, each over the
+//     box of what it draws (the rotated square's 45 degrees give a box
+//     1.41 times its side), and for links inside foreign objects under
+//     translate, scale and rotate, over the box of their turned corners;
+//     a link a foreign object's hidden overflow cuts away gets none.
+func (d *Document) Links(ctx context.Context, r typeset.Rect) []typeset.Link {
+	rd, m, w, h, ok := d.placed(ctx, r)
+	if !ok || len(rd.links) == 0 || !numeric.Positive(w) || !numeric.Positive(h) {
+		return nil
+	}
+	return placeLinks(rd.links, mul(mul(translate(r.X, r.Y), scale(ptPerPx, ptPerPx)), m), r)
+}
+
+// placed returns the rendering of the drawing for the viewport r, the
+// transform from the root's user space to the viewport's CSS pixels, and
+// the viewport's size in CSS pixels; false when r is empty or the drawing
+// draws nothing there.
+func (d *Document) placed(ctx context.Context, r typeset.Rect) (rendering, typeset.Matrix, float64, float64, bool) {
+	if d.disabled || !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
+		return rendering{}, identity, 0, 0, false
+	}
+	w, h := r.Width/ptPerPx, r.Height/ptPerPx
+	rd, err := d.render(ctx, w, h)
+	if err != nil {
+		return rendering{}, identity, 0, 0, false
+	}
+	// The root's transform turns about the centre of its viewport, the
+	// initial transform-origin of an element with a CSS layout box (CSS
+	// Transforms 1, 6).
+	m := mul(translate(w/2, h/2), mul(d.transform, translate(-w/2, -h/2)))
+	if d.viewBox.ok {
+		vbm, ok := viewBoxTransform(d.viewBox, d.par, w, h)
+		if !ok {
+			return rendering{}, identity, 0, 0, false
+		}
+		m = mul(m, vbm)
+	}
+	return rd, m, w, h, true
+}
+
 // MaxGroupDepth is the deepest group nesting [Document.Draw] returns, its
 // outer group included: a caller nesting the drawing under its own groups
 // keeps the total within the typeset model's bound.
 const MaxGroupDepth = maxGroupNesting + 2
 
-// render returns the drawing's content for a viewport of w by h CSS
+// rendering is what the drawing draws for one viewport size, in user
+// units: its content and the regions of its links.
+type rendering struct {
+	content []typeset.Fragment
+	links   []*region
+}
+
+// render returns the drawing's rendering for a viewport of w by h CSS
 // pixels, in user units, from the cache when the content does not depend
 // on the viewport's size.
-func (d *Document) render(ctx context.Context, w, h float64) ([]typeset.Fragment, error) {
+func (d *Document) render(ctx context.Context, w, h float64) (rendering, error) {
 	key, shared := [2]float64{w, h}, [2]float64{-1, -1}
 	vb := d.viewBox
 	d.mu.Lock()
@@ -441,9 +495,9 @@ func (d *Document) render(ctx context.Context, w, h float64) ([]typeset.Fragment
 		}
 	}
 	r := newRenderer(ctx, d, vw, vh, host)
-	content := r.root()
+	rd := rendering{content: r.root(), links: r.links}
 	if err := ctx.Err(); err != nil {
-		return nil, err
+		return rendering{}, err
 	}
 	if vb.ok && !r.hostUsed {
 		// The user space does not depend on the viewport's size, and no
@@ -452,10 +506,10 @@ func (d *Document) render(ctx context.Context, w, h float64) ([]typeset.Fragment
 	}
 	d.mu.Lock()
 	if len(d.cache) < maxDrawCache {
-		d.cache[key] = content
+		d.cache[key] = rd
 	}
 	d.mu.Unlock()
-	return content, nil
+	return rd, nil
 }
 
 // warn records a warning once per effect and message.

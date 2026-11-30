@@ -168,7 +168,7 @@ func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *fore
 			PixelFontMetrics: opts.PixelFontMetrics, BrowserRules: opts.BrowserRules,
 			FeatureValues: opts.FeatureValues, PaletteValues: opts.PaletteValues,
 			ClipSource: opts.ClipSource, FilterSource: opts.FilterSource, MaskSource: opts.MaskSource,
-			Logger: opts.Logger,
+			Logger: opts.Logger, OuterFragments: true,
 		},
 		fonts: fonts,
 		sink:  sink,
@@ -177,16 +177,17 @@ func newForeignSet(opts layout.Options, fonts *text.Fonts, sink *warnSink) *fore
 
 // layOut lays the content of the foreignObject element n out in a box of
 // w by h points, the containing block of its content (SVG 2, 5.9), and
-// returns what it paints in points from the box's top left, nil when it
-// nests more than room groups or does not lay out. A layout that fails
-// draws nothing, with a warning.
-func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room int) []typeset.Fragment {
+// returns what it paints and its links in points from the box's top left,
+// nil when it nests more than room groups or does not lay out. A link to
+// a fragment keeps it, for the document around the drawing to resolve. A
+// layout that fails draws nothing, with a warning.
+func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room int) ([]typeset.Fragment, []typeset.Link) {
 	if f == nil {
-		return nil
+		return nil, nil
 	}
 	root := f.roots[n]
 	if root == nil {
-		return nil
+		return nil, nil
 	}
 	// The layouts of one object share its content's nodes: one at a time.
 	// The lock is the object's own, since its layout draws the inline
@@ -200,29 +201,30 @@ func (f *foreignSet) layOut(ctx context.Context, n *dom.Node, w, h float64, room
 	if !ok {
 		if len(laid) >= maxForeignSizes {
 			f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: fmt.Sprintf("a foreign object drawn at more than %d sizes was left out at the others", maxForeignSizes)})
-			return nil
+			return nil, nil
 		}
 		l = f.lay(ctx, root, w, h)
 		if ctx.Err() != nil {
-			return nil
+			return nil, nil
 		}
 		laid[key] = l
 	}
 	if l.content == nil {
-		return nil
+		return nil, nil
 	}
 	if l.depth > room {
 		f.sink.add(typeset.Warning{Code: warn.LimitReached, Effect: warn.Omitted, Message: "the content of a foreign object nested in too many groups was left out"})
-		return nil
+		return nil, nil
 	}
-	return l.content
+	return l.content, l.links
 }
 
 // foreignLayout is a foreign object's content laid out at one size: what
-// it paints, nil for nothing, and its group nesting.
+// it paints, nil for nothing, its group nesting and its links.
 type foreignLayout struct {
 	content []typeset.Fragment
 	depth   int
+	links   []typeset.Link
 }
 
 // lay lays root out in a box of w by h points. The caller holds the
@@ -249,7 +251,7 @@ func (f *foreignSet) lay(ctx context.Context, root *layout.Node, w, h float64) f
 		return foreignLayout{}
 	}
 	content := res.Pages[0].Content
-	return foreignLayout{content: content, depth: depthOf(content)}
+	return foreignLayout{content: content, depth: depthOf(content), links: res.Pages[0].Links}
 }
 
 // depthOf returns the group nesting of frags.

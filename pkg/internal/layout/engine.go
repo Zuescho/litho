@@ -229,6 +229,10 @@ type engine struct {
 	// ([painter.embedded]), so that a frame left out under too many groups
 	// is named as one ([engine.fitLeaf]); nil for none.
 	frameLeaves map[typeset.Fragment]bool
+	// vectorLinks holds the Link elements made for the links of each
+	// vector picture's box, so that a second paint tags its links in the
+	// same elements ([painter.vectorLinks]); nil for none.
+	vectorLinks map[*box][]*typeset.StructElem
 }
 
 // charge charges the conversion's budget n bytes for what, failing the

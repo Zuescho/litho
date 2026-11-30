@@ -234,8 +234,11 @@
 //     (SVG 2, 6.3). The HTML content of a foreignObject is laid out by
 //     the document's layout in the object's box (SVG 2, 5.9), styled by
 //     the document's cascade in an inline <svg> and by the image's own
-//     style sheets in an SVG image; its links are not kept and its
-//     headings make no outline entry. An SVG image loads nothing from
+//     style sheets in an SVG image; its headings make no outline entry.
+//     The links of an inline <svg>, its a elements and those of its
+//     foreign objects, are links of the document over the boxes of what
+//     they draw (SVG 2, 5.4), tagged in Link elements under its Figure;
+//     an SVG image keeps none. An SVG image loads nothing from
 //     outside itself (SVG 2, secure static mode): its image elements and
 //     the stylesheets, fonts and pictures its foreign objects name load
 //     from data: URLs alone, anything else left out with a warning. An

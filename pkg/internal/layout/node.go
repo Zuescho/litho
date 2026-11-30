@@ -88,6 +88,14 @@ type Picture struct {
 	// object-fit and object-position do not apply. A nil result paints
 	// nothing.
 	Embed func(ctx context.Context, w, h float64) *Embedded
+	// Links, when set beside Vector, returns the links of the vector
+	// picture drawn into r, in the same coordinates: their regions, an
+	// external URI or a fragment ("#name") the document's IDs resolve,
+	// and their descriptions; Parent is ignored. The engine keeps the
+	// part of each region inside the box's content box and tags each in
+	// a Link element of its own under the box's element (ISO 14289-1,
+	// 7.18.5). It is called as Vector is.
+	Links func(ctx context.Context, r typeset.Rect) []typeset.Link
 	// view, when set, is the part of the picture an object-view-box makes
 	// its whole: Width and Height are then the part's size.
 	view *viewBox
@@ -456,6 +464,12 @@ type Options struct {
 	// internal link resolves against when no box of this one has its ID:
 	// the anchors of the document, for its page-margin content.
 	Targets map[string]typeset.Dest
+	// OuterFragments keeps every link to a fragment ("#name") for the
+	// layout that places this one's content: the region's URI holds the
+	// fragment, unresolved and unwarned. The content of an SVG foreign
+	// object is laid out so, its links leading into the document around
+	// it.
+	OuterFragments bool
 	// Placed, when not nil, receives what [Result.Anchors] will hold,
 	// once the flow is laid out and before the first MarginContent call,
 	// so that page-margin content can follow where anchored nodes landed:

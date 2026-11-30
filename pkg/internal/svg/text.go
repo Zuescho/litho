@@ -39,12 +39,17 @@ type textChar struct {
 	pre bool
 	// path is the path the character is set along, nil for none.
 	path *textPath
+	// link is the region of the a element the character sits in, nil
+	// for none.
+	link *region
 }
 
 // textCtx collects the characters of one text element.
 type textCtx struct {
 	chars []textChar
 	over  bool
+	// link is the region of the a element being collected, nil for none.
+	link *region
 }
 
 // text draws a text element styled st (SVG 1.1, 10): its characters and
@@ -159,14 +164,21 @@ func (r *renderer) collectText(n *html.Node, st *style, chain []*posCtx, tc *tex
 				case '\t':
 					ch = ' '
 				}
-				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path})
+				tc.chars = append(tc.chars, textChar{r: ch, st: st, chain: chain, keep: true, pre: preserve, path: path, link: tc.link})
 			}
 		case c.Type == html.ElementNode && c.Namespace == "svg" && (c.Data == "tspan" || c.Data == "a"):
 			cs := r.d.computeStyle(c, st)
 			if !cs.displayed {
 				continue
 			}
+			outer := tc.link
+			if c.Data == "a" {
+				if g := r.anchorOf(c); g != nil {
+					tc.link = g
+				}
+			}
 			r.collectText(c, cs, chain, tc, preserve, depth+1, path)
+			tc.link = outer
 		case c.Type == html.ElementNode && c.Namespace == "svg" && c.Data == "textPath" && path == nil:
 			cs := r.d.computeStyle(c, st)
 			if !cs.displayed {
@@ -223,6 +235,11 @@ type piece struct {
 	// its distance along the path from the path's start, and y its
 	// distance off the path.
 	path *textPath
+	// ascent and descent are the largest extent of its faces above and
+	// below the baseline; link is the region of the a element it sits
+	// in, nil for none.
+	ascent, descent float64
+	link            *region
 }
 
 // layoutText positions and shapes the kept characters and returns their
@@ -294,7 +311,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 			has[1] = false
 		}
 		moved := has[0] || has[1] || has[2] || has[3]
-		if moved || cur == nil || !sameText(cur.st, c.st) {
+		if moved || cur == nil || !sameText(cur.st, c.st) || cur.link != c.link {
 			flush()
 		}
 		if (has[0] || has[1]) && path == nil {
@@ -312,7 +329,7 @@ func (r *renderer) layoutText(chars []textChar) []*piece {
 		x += v[2]
 		y += v[3]
 		if cur == nil {
-			cur = &piece{st: c.st, x: x, y: y, chunk: chunk, anchor: c.st.anchor, path: path}
+			cur = &piece{st: c.st, x: x, y: y, chunk: chunk, anchor: c.st.anchor, path: path, link: c.link}
 		}
 		cur.text = append(cur.text, c.r)
 	}
@@ -405,6 +422,7 @@ func (r *renderer) shapePiece(p *piece) {
 	}
 	line := para.Line(0, para.Len(), false)
 	for _, sp := range line.Spans {
+		p.ascent, p.descent = max(p.ascent, sp.Ascent), max(p.descent, sp.Descent)
 		if sp.Text != nil {
 			t := *sp.Text
 			p.runs = append(p.runs, &t)
@@ -466,10 +484,13 @@ func (r *renderer) drawPiece(p *piece, s sink) {
 	}
 	if p.path != nil {
 		for _, g := range pathGlyphs(p) {
-			paint(*g.run, s.with(g.m))
+			gs := s.with(g.m)
+			r.mark(gs, bbox{x0: g.run.Origin.X, y0: -p.ascent, x1: -g.run.Origin.X, y1: p.descent, ok: true}, p.link)
+			paint(*g.run, gs)
 		}
 		return
 	}
+	r.mark(s, bbox{x0: p.x, y0: p.y - p.ascent, x1: p.x + p.width, y1: p.y + p.descent, ok: true}, p.link)
 	for _, t := range p.runs {
 		c := *t
 		c.Origin = typeset.Point{X: p.x + t.Origin.X, Y: p.y + t.Origin.Y}

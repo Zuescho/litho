@@ -211,3 +211,47 @@ func objectPicture(st *css.Style, pic *Picture, w, h float64) *Picture {
 	}
 	return naturalPicture(pic, w, h)
 }
+
+// vectorLinks adds the links of the vector picture of the replaced box b,
+// drawn into r, each cut to the box's content box content, as the picture is
+// clipped to it: a region outside shows nothing to follow. Each is tagged
+// in a Link element of its own under the box's element, the picture's
+// content staying there (ISO 14289-1, 7.18.5: a link annotation is
+// nested in a Link element); a box of no element, or painted again as an
+// artifact, keeps its links untagged or none.
+func (p *painter) vectorLinks(b *box, r, content typeset.Rect) {
+	if b.picture.Links == nil || p.artifact {
+		return
+	}
+	links := b.picture.Links(p.e.ctx, r)
+	if len(links) == 0 {
+		return
+	}
+	var elems []*typeset.StructElem
+	if b.elem != nil {
+		if p.e.vectorLinks == nil {
+			p.e.vectorLinks = map[*box][]*typeset.StructElem{}
+		}
+		elems = p.e.vectorLinks[b]
+		for len(elems) < len(links) {
+			el := &typeset.StructElem{Role: "Link"}
+			b.elem.Kids = append(b.elem.Kids, el)
+			elems = append(elems, el)
+		}
+		p.e.vectorLinks[b] = elems
+	}
+	for i, l := range links {
+		cut, ok := intersect(l.Rect, content)
+		if !ok || l.URI == "" {
+			continue
+		}
+		lk := &link{href: l.URI}
+		if elems != nil {
+			lk.elem = elems[i]
+		}
+		if l.Contents != "" {
+			lk.contents, lk.described = l.Contents, true
+		}
+		p.links = append(p.links, pendingLink{lk: lk, rect: cut})
+	}
+}
