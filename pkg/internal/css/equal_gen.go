@@ -1710,6 +1710,9 @@ func equalShadow(a, b *Shadow) bool {
 	if a.Inset != b.Inset {
 		return false
 	}
+	if a.Painted != b.Painted {
+		return false
+	}
 	if a.current != b.current {
 		return false
 	}
@@ -1724,6 +1727,7 @@ func hashShadow(h uint64, x *Shadow) uint64 {
 	h = mix(h, math.Float64bits(x.Spread))
 	h = hashColor(h, &x.Color)
 	h = mixBool(h, x.Inset)
+	h = mixBool(h, x.Painted)
 	h = mixBool(h, x.current)
 	return h
 }

@@ -440,7 +440,8 @@ var (
 // shadow is a copy in #C0C0C0 three quarters of a point right and down;
 // an emboss a grey copy a point right and down under a black one a point
 // left and up; an imprint the reverse. The offsets do not follow the
-// font size.
+// font size. The copies are painted glyph outlines, so the run reads
+// once: Word marks them as artifacts.
 //
 // # Corpus evidence
 //
@@ -457,11 +458,11 @@ func legacyShadows(r runProps) []css.Shadow {
 	black := css.Color{A: 1}
 	switch {
 	case boolOf(r.emboss):
-		return []css.Shadow{{X: -1, Y: -1, Color: black}, {X: 1, Y: 1, Color: legacyReliefGrey}}
+		return []css.Shadow{{X: -1, Y: -1, Color: black, Painted: true}, {X: 1, Y: 1, Color: legacyReliefGrey, Painted: true}}
 	case boolOf(r.imprint):
-		return []css.Shadow{{X: -1, Y: -1, Color: legacyReliefGrey}, {X: 1, Y: 1, Color: black}}
+		return []css.Shadow{{X: -1, Y: -1, Color: legacyReliefGrey, Painted: true}, {X: 1, Y: 1, Color: black, Painted: true}}
 	case boolOf(r.shadow):
-		return []css.Shadow{{X: 0.75, Y: 0.75, Color: legacyShadowGrey}}
+		return []css.Shadow{{X: 0.75, Y: 0.75, Color: legacyShadowGrey, Painted: true}}
 	}
 	return nil
 }

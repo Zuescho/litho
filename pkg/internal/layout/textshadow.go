@@ -48,10 +48,56 @@ func (p *painter) textShadows(it *lineItem, l *lineBox, page int) {
 		if hollow {
 			c.Color.A = 0
 		}
+		copied := typeset.Fragment(&c)
+		if sh.Painted {
+			if f := p.paintedTextShadow(it, l, ds, &c, hollow); f != nil {
+				copied = f
+			}
+		}
 		p.textDecorations(it, l, page, css.Underline|css.Overline, ds)
-		p.emit(it.box, true, &c, top, bottom, page)
+		p.emit(it.box, true, copied, top, bottom, page)
 		p.textDecorations(it, l, page, css.LineThrough, ds)
 	}
+}
+
+// paintedTextShadow returns the copy c of item it of line l, moved by the
+// shadow ds, as its glyph outlines painted as c paints its glyphs, an
+// artifact: filled unless hollow, stroked by c's outline pen or its
+// emboldening stroke. A shadow copy is no content of the document's text
+// (ISO 32000-1, 14.8.2.2), so the run reads once. It returns nil for a run
+// whose face has no outlines, whose copy stays text.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/format/format-font2: a
+//     paragraph of emboss read three times over, once for the run and once
+//     for each of its two copies.
+func (p *painter) paintedTextShadow(it *lineItem, l *lineBox, ds *decoShadow, c *typeset.Text, hollow bool) typeset.Fragment {
+	ops, _, _ := p.runOutlines(it, l, "shadows")
+	if len(ops) == 0 {
+		return nil
+	}
+	for i := range ops {
+		for j := range ops[i].P {
+			ops[i].P[j].X += ds.x
+			ops[i].P[j].Y += ds.y
+		}
+	}
+	path := &typeset.Path{Ops: ops}
+	if !hollow {
+		path.Fill = &typeset.Fill{Color: ds.color, Rule: typeset.NonZero}
+	}
+	switch {
+	case c.Outline != nil:
+		pen := *c.Outline
+		path.Stroke = &pen
+	case c.Stroke > 0:
+		path.Stroke = &typeset.Stroke{Color: ds.color, Width: c.Stroke, Join: typeset.RoundJoin}
+	}
+	if path.Fill == nil && path.Stroke == nil {
+		return nil
+	}
+	return path
 }
 
 // blurredTextShadow paints the text shadow ds of blur radius blur of item

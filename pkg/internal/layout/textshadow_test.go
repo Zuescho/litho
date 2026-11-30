@@ -78,3 +78,52 @@ func TestTextShadow_BlurredIsABitmapUnderInvisibleText(t *testing.T) {
 		t.Errorf("past the glyph, inside its shadow: %v, want a blurred blue", c)
 	}
 }
+
+// TestTextShadow_PaintedCopyHoldsNoText pins that a shadow marked Painted
+// copies the run as its glyph outlines, an artifact, moved by its offsets,
+// so the run's text is written once; an unmarked one copies the text.
+func TestTextShadow_PaintedCopyHoldsNoText(t *testing.T) {
+	for _, painted := range []bool{false, true} {
+		st := sty(func(s *css.Style) {
+			s.TextShadow = []css.Shadow{{X: px(2), Y: px(3), Color: css.Color{B: 1, A: 1}, Painted: painted}}
+		})
+		res := run(t, doc(el(st, txt(st, "a"))), page(100, 100))
+		var runs []*typeset.Text
+		var paths []*typeset.Path
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch v := f.(type) {
+				case *typeset.Text:
+					runs = append(runs, v)
+				case *typeset.Path:
+					paths = append(paths, v)
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(res.Pages[0].Content)
+		if !painted {
+			if len(runs) != 2 || len(paths) != 0 {
+				t.Errorf("unpainted: %d runs and %d paths, want the copy and the run as text", len(runs), len(paths))
+			}
+			continue
+		}
+		if len(runs) != 1 || len(paths) != 1 {
+			t.Fatalf("painted: %d runs and %d paths, want the run as text and its copy as a path", len(runs), len(paths))
+		}
+		p := paths[0]
+		if p.Parent != nil || p.Fill == nil || p.Fill.Color.B != 1 {
+			t.Errorf("the copy %+v: want a blue fill, an artifact", p)
+		}
+		x0, y0, _, _ := opsBounds(p.Ops)
+		if x0 < runs[0].Origin.X+px(2)-1 || y0 < runs[0].Origin.Y-runs[0].Size {
+			t.Errorf("the copy starts at %v,%v, the run at %v: want it moved right and down", x0, y0, runs[0].Origin)
+		}
+		img := render(t, res, 1)
+		if c := at(img, 11, 11); c.B < 200 || c.R > 100 {
+			t.Errorf("inside the copy: %v, want blue", c)
+		}
+	}
+}

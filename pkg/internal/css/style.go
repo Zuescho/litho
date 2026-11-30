@@ -793,6 +793,10 @@ type Shadow struct {
 	// Inset casts the shadow inside the padding box instead of outside
 	// the border box.
 	Inset bool
+	// Painted draws a text shadow's copy as the outlines of the run's
+	// glyphs, paint that holds no text, so a reader reads the run once.
+	// The copy is text otherwise, as a browser prints it.
+	Painted bool
 	// current records a colour given as currentColor, resolved again by
 	// an element that inherits the shadow explicitly (CSS Color 4, 4.4).
 	current bool

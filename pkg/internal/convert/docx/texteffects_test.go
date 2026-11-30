@@ -280,9 +280,9 @@ func TestLegacyShadows(t *testing.T) {
 		r    runProps
 		want []css.Shadow
 	}{
-		{"shadow", runProps{shadow: &on}, []css.Shadow{{X: 0.75, Y: 0.75, Color: legacyShadowGrey}}},
-		{"emboss", runProps{emboss: &on}, []css.Shadow{{X: -1, Y: -1, Color: css.Color{A: 1}}, {X: 1, Y: 1, Color: legacyReliefGrey}}},
-		{"imprint", runProps{imprint: &on}, []css.Shadow{{X: -1, Y: -1, Color: legacyReliefGrey}, {X: 1, Y: 1, Color: css.Color{A: 1}}}},
+		{"shadow", runProps{shadow: &on}, []css.Shadow{{X: 0.75, Y: 0.75, Color: legacyShadowGrey, Painted: true}}},
+		{"emboss", runProps{emboss: &on}, []css.Shadow{{X: -1, Y: -1, Color: css.Color{A: 1}, Painted: true}, {X: 1, Y: 1, Color: legacyReliefGrey, Painted: true}}},
+		{"imprint", runProps{imprint: &on}, []css.Shadow{{X: -1, Y: -1, Color: legacyReliefGrey, Painted: true}, {X: 1, Y: 1, Color: css.Color{A: 1}, Painted: true}}},
 		{"none", runProps{}, nil},
 	} {
 		if got := legacyShadows(tc.r); !slices.Equal(got, tc.want) {
