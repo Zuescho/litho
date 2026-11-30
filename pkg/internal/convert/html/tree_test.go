@@ -210,6 +210,28 @@ func TestPrepare_ImageWithoutPictureKeepsItsBox(t *testing.T) {
 	}
 }
 
+// TestPrepare_AltTextIsFramedByTheImage locks that an <img> that draws no
+// picture shows its alt text in an element of its own style ([altImage]):
+// its border frames the text, its width and height stay on the element,
+// which an inline display does not apply, and its text takes the img's
+// font.
+func TestPrepare_AltTextIsFramedByTheImage(t *testing.T) {
+	t.Parallel()
+	p := prep(t, `<p style="font-size:10px"><img id=a src="missing.png" width=100 height=50 alt="gone" style="border:1px solid red;font-size:20px">`+
+		`<img id=b src="missing.png" alt="block" style="display:block;width:100px;height:40px"></p>`, Options{Resources: fstest.MapFS{}})
+	a := byID(t, p.root, "a")
+	if a.Kind != layout.Element || treeText(a) != "gone" || a.Style.Border[css.Top].Width != 0.75 {
+		t.Fatalf("a: kind %v, text %q, border %+v; want an element holding the alt text in the img's border", a.Kind, treeText(a), a.Style.Border[css.Top])
+	}
+	if len(a.Children) != 1 || a.Children[0].Style.FontSize != 15 {
+		t.Errorf("a: the alt text is not set in the img's 20px font")
+	}
+	b := byID(t, p.root, "b")
+	if b.Kind != layout.Element || b.Style.Display != css.Block || b.Style.Height.Value != 30 {
+		t.Errorf("b: kind %v, display %v, height %+v; want a block 40px tall", b.Kind, b.Style.Display, b.Style.Height)
+	}
+}
+
 // TestPrepare_FailedImageKeepsItsSizeOnlyWhenFullySized locks the size of
 // an <img> whose source fails to load and that has no alt text to show
 // ([emptyImage]): its style's width and height hold when both are given,

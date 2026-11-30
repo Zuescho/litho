@@ -392,7 +392,7 @@ func (b *builder) styled(ctx context.Context, n *dom.Node, parent *css.Style, de
 		case atom.Wbr:
 			return []*layout.Node{{Kind: layout.Text, Style: parent, Text: "\u200b"}}, nil
 		case atom.Img:
-			return b.image(ctx, n, st, parent), nil
+			return b.image(ctx, n, st), nil
 		case atom.Video:
 			return b.video(ctx, n, st), nil
 		case atom.Iframe:
@@ -408,7 +408,7 @@ func (b *builder) styled(ctx context.Context, n *dom.Node, parent *css.Style, de
 			if inputType(n) == "image" {
 				// An image button shows its picture, or its alternative
 				// text, as an img does (HTML Standard, 4.10.5.1.20).
-				return b.image(ctx, n, st, parent), nil
+				return b.image(ctx, n, st), nil
 			}
 			return b.control(n, st), nil
 		case atom.Select, atom.Textarea:
@@ -688,9 +688,9 @@ func (b *builder) linkTarget(href string) string {
 
 // image builds the nodes of an <img> styled st: a replaced node with the
 // picture [builder.imageSource] selects, or, when the picture cannot be
-// drawn, its alt text with a warning, or an empty replaced box when the
-// alt text is empty or absent (see [emptyImage]).
-func (b *builder) image(ctx context.Context, n *dom.Node, st, parent *css.Style) []*layout.Node {
+// drawn, its alt text with a warning ([altImage]), or an empty replaced
+// box when the alt text is empty or absent (see [emptyImage]).
+func (b *builder) image(ctx context.Context, n *dom.Node, st *css.Style) []*layout.Node {
 	alt, hasAlt := attr(n, "alt")
 	src, density := b.imageSource(n)
 	fallback := func(failed bool) []*layout.Node {
@@ -699,7 +699,7 @@ func (b *builder) image(ctx context.Context, n *dom.Node, st, parent *css.Style)
 			out[0].Quirks = b.stickyImage()
 			return out
 		}
-		return []*layout.Node{{Kind: layout.Text, Style: parent, Text: alt}}
+		return altImage(n, st, alt)
 	}
 	if strings.Trim(src, "\t\n\f\r ") == "" {
 		return fallback(false)
@@ -901,6 +901,35 @@ func (b *builder) replacedByContent(ctx context.Context, n *dom.Node, st *css.St
 		node.Role, node.Alt = "Figure", c.Alt
 	}
 	return node
+}
+
+// altImage returns the box of an <img> styled st that draws no picture and
+// shows its alt text alt instead: a non-replaced element of the img's own
+// style holding the text (HTML Standard, 15.4.1: an img that represents
+// text is a non-replaced phrasing element), so its borders, padding and
+// background frame the text, and an inline one takes the size of its
+// text, its width and height not applying (CSS 2.1, 10.3.1 and 10.6.1),
+// while a block keeps them.
+//
+// Chromium's broken-image icon, drawn before the text, is not drawn and
+// takes no room, as for an image without alt text ([emptyImage]).
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 frames the alt text of an inline <img>
+//     whose source fails to load, or which an SVG image's foreign object
+//     refuses, with the img's 1 pixel red border around its icon and its
+//     text, whatever width and height its attributes or its style give
+//     it, a long alt text unwrapped; under display: block, width 100px and
+//     height 40px, a 100 by 40 box holding the icon and the text at its
+//     top left.
+func altImage(n *dom.Node, st *css.Style, alt string) []*layout.Node {
+	node := &layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: alt}}}
+	node.ID, _ = attr(n, "id")
+	if lang, ok := attr(n, "lang"); ok {
+		node.Lang = strings.TrimSpace(lang)
+	}
+	return []*layout.Node{node}
 }
 
 // emptyImage returns the box of an <img> styled st that draws no picture
