@@ -906,16 +906,14 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 	return wordProcessingOption(func(c *convertConfig) { c.trackedChanges = view })
 }
 
-// WithComments sets how the comments of a DOCX or ODT source are written:
+// WithComments sets how the comments of an Office source are written:
 // [models.CommentsHidden], the default, leaves them out;
 // [models.CommentsAnnotations] writes them as annotations (ISO 32000-1,
 // 12.5.6). Any other value fails the conversion with
 // [ErrInvalidConvertOptions].
 //
 // Under [models.CommentsAnnotations], a comment is a Text annotation (ISO
-// 32000-1, 12.5.6.4): over the lines of the text it covers, one on each
-// page that text reaches, or at its point for a comment on a point or on
-// an empty range. Each carries the comment's author, its date as the
+// 32000-1, 12.5.6.4). Each carries the comment's author, its date as the
 // source records it, and its text as plain text, a line a paragraph. A
 // reply is a Text annotation in reply to its comment, on the comment's
 // first page, and a resolved thread carries the Completed state of the
@@ -924,17 +922,36 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // state. A comment without text and reply is left out. The annotations
 // draw nothing: every page shows what it shows without them, in a viewer
 // and in print, and a viewer lists them and opens one where the pointer
-// rests on its text. In a tagged PDF each annotation belongs to an Annot
-// structure element that holds the text it covers, and every PDF/A and
-// PDF/UA profile accepts them.
+// rests on its place. In a tagged PDF each annotation belongs to an Annot
+// structure element, and every PDF/A and PDF/UA profile accepts them.
 //
-// The comments of the body, its tables, footnotes and text boxes are
-// written. Not written: comments in headers and footers, the formatting
-// and pictures of a comment's text, and a comment no text of the
-// document anchors. A document that holds no comment converts the same
-// under both values.
-func WithComments(view models.Comments) WordProcessingOption {
-	return wordProcessingOption(func(c *convertConfig) { c.comments = view })
+// Where a comment sits:
+//
+//   - DOCX and ODT: over the lines of the text it covers, one annotation
+//     on each page that text reaches, or at its point for a comment on a
+//     point or on an empty range. Its Annot element holds the text it
+//     covers. The comments of the body, its tables, footnotes and text
+//     boxes are written; not written: comments in headers and footers,
+//     and a comment no text of the document anchors.
+//   - XLSX and ODS: a cell's note (a comment of an XLSX sheet, an
+//     office:annotation of an ODS cell) at the top right corner of its
+//     cell, on the page that prints the cell, as LibreOffice exports the
+//     notes of a sheet; a note of a hidden row or column, or of a sheet
+//     that does not print, is left out. An XLSX note's text is the one
+//     the file stores, the author's name Excel writes into it included,
+//     and has no date. An Excel threaded comment is written with its
+//     author, date, replies and resolved state in place of the note Excel
+//     keeps for older versions. A sheet that prints its notes at its end
+//     or as displayed prints them as before.
+//
+// Not written: the formatting and pictures of a comment's text. A
+// document that holds no comment converts the same under both values.
+// Each annotation costs about a kilobyte of the output and holds its text
+// in memory until the file is written. A document writes at most 10,000
+// comments, replies included, and a page of a sheet at most 2,048: the
+// rest are left out with a warning.
+func WithComments(view models.Comments) OfficeOption {
+	return officeOption(func(c *convertConfig) { c.comments = view })
 }
 
 // WithFormFields writes the form controls of a DOCX or ODT source as
@@ -1004,8 +1021,8 @@ func WithComments(view models.Comments) WordProcessingOption {
 // check box's or radio button's form:label, which LibreOffice draws under
 // an empty clip, and export values: the items of a list are written by
 // the text they show.
-func WithFormFields(fields bool) WordProcessingOption {
-	return wordProcessingOption(func(c *convertConfig) { c.formFields = fields })
+func WithFormFields(fields bool) OfficeOption {
+	return officeOption(func(c *convertConfig) { c.formFields = fields })
 }
 
 // WithUpdatedIndexes rebuilds every table of contents and index of a DOCX

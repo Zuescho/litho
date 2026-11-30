@@ -75,8 +75,9 @@ type Options struct {
 	// TrackedChanges is how a text document prints the changes it tracks.
 	// Other documents ignore it.
 	TrackedChanges models.TrackedChanges
-	// Comments is how a text document writes the comments of its text.
-	// Other documents ignore it.
+	// Comments is how a document writes its comments: those of a text
+	// document's text, the notes of a spreadsheet's cells, the comments of
+	// a presentation's slides.
 	Comments models.Comments
 	// Sheets, when not nil, are the names of the sheets of a spreadsheet
 	// that print, matched exactly, in book order, hidden ones included; a

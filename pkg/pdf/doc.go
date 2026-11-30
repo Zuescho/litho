@@ -239,10 +239,9 @@
 //     [SinglePageOption]: [WithSinglePage].
 //   - [FromMarkdown] takes [MarkdownOption]: [WithMarkdownTemplate].
 //   - A conversion of an Office package takes [OfficeOption]:
-//     [WithOfficePassword].
+//     [WithOfficePassword], [WithComments], [WithFormFields].
 //   - [FromDOCX] and [FromODT] take [WordProcessingOption]:
-//     [WithTrackedChanges], [WithComments], [WithFormFields],
-//     [WithUpdatedIndexes].
+//     [WithTrackedChanges], [WithUpdatedIndexes].
 //   - A conversion of sheets takes [SheetOption]: [WithOnePagePerSheet],
 //     [WithLocale].
 //   - [FromXLSX] and [FromODS] take [SpreadsheetOption]: [WithSheets],

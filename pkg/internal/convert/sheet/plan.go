@@ -97,6 +97,9 @@ type sheetPlan struct {
 	// band layoutPages cut, kept or not.
 	first     *pagePlan
 	firstRows *band
+	// commentIdx indexes the sheet's notes that carry a comment, by row
+	// then column, made at the first page that asks ([sheetPlan.commented]).
+	commentIdx []int
 }
 
 // docArea returns the room for cells on a page at zoom percent, in sheet

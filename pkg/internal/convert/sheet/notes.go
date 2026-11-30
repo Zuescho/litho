@@ -43,6 +43,10 @@ type Note struct {
 	// Shown marks a note the sheet shows beside its cell (ECMA-376 Part 4,
 	// 14.4.2.97 x:Visible; ODF office:display).
 	Shown bool
+	// Comment is the note as its annotation writes it, with its author,
+	// date and thread, nil when the conversion writes no annotation
+	// ([pageBuilder.commentMarks]).
+	Comment *typeset.Comment
 }
 
 // MaxNotes bounds the notes of one sheet. Anti-DoS guard, not

@@ -86,3 +86,37 @@ func TestConvert_CommentsRemediate(t *testing.T) {
 		t.Errorf("remediated output: %d annotations, %v", len(annots), err)
 	}
 }
+
+// commentsODS is a flat ODS whose cell A1 holds a note.
+func commentsODS() string {
+	return `<?xml version="1.0" encoding="UTF-8"?><office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
+		`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" ` +
+		`xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">` +
+		`<office:body><office:spreadsheet><table:table table:name="S"><table:table-row><table:table-cell office:value-type="string">` +
+		`<office:annotation><dc:creator>Ada</dc:creator><dc:date>2026-03-01T10:30:00</dc:date><text:p>Check this.</text:p></office:annotation>` +
+		`<text:p>Revenue</text:p></table:table-cell></table:table-row></table:table></office:spreadsheet></office:body></office:document>`
+}
+
+// TestConvert_SheetCommentsRemediate checks that WithComments writes the
+// note of a sheet's cell as a Text annotation, and that the file
+// remediates to PDF/A-2b and PDF/UA-1 with nothing left.
+func TestConvert_SheetCommentsRemediate(t *testing.T) {
+	t.Parallel()
+	c := FromODS(strings.NewReader(commentsODS()), WithConvertFontDirs(convertFontDir(t)), WithComments(models.CommentsAnnotations), WithDefaultLanguage("en"))
+	out, report, err := convertAndRemediate(context.Background(), c, "1.7", models.PDFA2b, models.PDFUA1, "en", "Notes")
+	if err != nil {
+		t.Fatalf("remediating: %v", err)
+	}
+	for _, v := range report.ResidualViolations() {
+		t.Errorf("residual: %s %s: %s", v.Specification, v.Clause, v.Description)
+	}
+	r, err := Open(context.Background(), bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	annots, err := r.ExtractAnnotations(context.Background(), 1)
+	if err != nil || len(annots) != 1 || annots[0].Subtype != "Text" || annots[0].Contents != "Check this." {
+		t.Errorf("remediated output: annotations %+v, %v", annots, err)
+	}
+}

@@ -623,6 +623,7 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 		l.Rect = typeset.Rect{X: float64(l.Rect.X*z) + ox, Y: float64(l.Rect.Y*z) + oy, Width: l.Rect.Width * z, Height: l.Rect.Height * z}
 		pg.Links = append(pg.Links, l)
 	}
+	pg.Comments = placeMarks(pb.marks, z, ox, oy, sp.g.mirrored())
 	return pg, st, nil
 }
 

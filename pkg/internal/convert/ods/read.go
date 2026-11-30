@@ -106,6 +106,11 @@ type reader struct {
 	// compute; off, under models.RecalculateNever, a cell shows the value
 	// the file stores.
 	keepFormulas bool
+	// annotate reads each note as the comment its annotation writes
+	// (office.Options Comments); comments counts those read, against
+	// typeset.MaxComments.
+	annotate bool
+	comments int
 
 	// mathSetter lays the document's formula objects out, made at the
 	// first.

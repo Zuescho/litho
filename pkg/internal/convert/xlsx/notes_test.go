@@ -1,11 +1,16 @@
 package xlsx
 
 import (
+	"bytes"
+	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // noteWorkbook returns a workbook of one sheet whose page setup prints its
@@ -100,5 +105,56 @@ func TestNotes_AsThePageSetupAsks(t *testing.T) {
 		if got := strings.Join(texts, ""); !strings.Contains(got, "Ada:") || !strings.Contains(got, "Shown.") {
 			t.Errorf("box draws %q", got)
 		}
+	}
+}
+
+// TestNotes_CommentsOfTheirAnnotations reads, when the conversion writes
+// them, a note as the comment of its annotation, its author from the
+// comments part's authors, and a threaded comment (MS-XLSX, 2.6.204) as
+// its thread: its person's displayName, its dT, its replies by parentId
+// and done as its resolved state, in place of the note Excel writes for
+// it. A sheet that prints no note reads them all the same; without the
+// option none is read.
+func TestNotes_CommentsOfTheirAnnotations(t *testing.T) {
+	t.Parallel()
+	sh := testSheet{
+		name: "S",
+		xml:  `<sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>a</t></is></c></row></sheetData>`,
+		rels: `<Relationship Id="rIdC" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments" Target="../comments1.xml"/>` +
+			`<Relationship Id="rIdT" Type="` + relThreadedComment + `" Target="../threadedComments/threadedComment1.xml"/>`,
+	}
+	files := workbookFiles([]testSheet{sh}, minimalStyles, "", "", map[string]string{
+		"xl/comments1.xml": `<comments ` + nsDecl + `><authors><author>Ada</author><author>tc={T1}</author></authors><commentList>` +
+			`<comment ref="A1" authorId="0"><text><t>Legacy.</t></text></comment>` +
+			`<comment ref="B2" authorId="1"><text><t>[Threaded comment] For older versions.</t></text></comment></commentList></comments>`,
+		"xl/threadedComments/threadedComment1.xml": `<ThreadedComments xmlns="` + nsThreaded + `">` +
+			`<threadedComment ref="B2" dT="2026-11-09T09:30:00.00" personId="{P1}" id="{T1}" done="1"><text>Question?</text></threadedComment>` +
+			`<threadedComment ref="B2" dT="2026-11-09T10:05:00.00" personId="{P2}" id="{T2}" parentId="{T1}"><text>Answer.</text></threadedComment></ThreadedComments>`,
+		"xl/persons/person.xml": `<personList xmlns="` + nsThreaded + `"><person displayName="Ada Lovelace" id="{P1}"/><person displayName="Alan Turing" id="{P2}"/></personList>`,
+	})
+	files["xl/_rels/workbook.xml.rels"] = strings.Replace(files["xl/_rels/workbook.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdP" Type="`+relPerson+`" Target="persons/person.xml"/></Relationships>`, 1)
+	data := zipFiles(t, files)
+	doc, _, err := load(context.Background(), bytes.NewReader(data), testFonts(t), office.Options{Comments: models.CommentsAnnotations})
+	if err != nil {
+		t.Fatal(err)
+	}
+	notes := doc.Sheets[0].Notes
+	if len(notes) != 2 {
+		t.Fatalf("%d notes", len(notes))
+	}
+	if c := notes[0].Comment; c == nil || c.Author != "Ada" || c.Text != "Legacy." || !c.Date.IsZero() {
+		t.Errorf("legacy note's comment %+v", c)
+	}
+	c := notes[1].Comment
+	if c == nil || c.Author != "Ada Lovelace" || c.Text != "Question?" || !c.Resolved || c.Zoned || !c.Date.Equal(time.Date(2026, 11, 9, 9, 30, 0, 0, time.UTC)) {
+		t.Fatalf("thread %+v", c)
+	}
+	if len(c.Replies) != 1 || c.Replies[0].Author != "Alan Turing" || c.Replies[0].Text != "Answer." || c.Replies[0].Resolved {
+		t.Errorf("replies %+v", c.Replies)
+	}
+	plain, _ := readBytes(t, data)
+	if len(plain.Sheets[0].Notes) != 0 {
+		t.Errorf("notes read without the option: %+v", plain.Sheets[0].Notes)
 	}
 }

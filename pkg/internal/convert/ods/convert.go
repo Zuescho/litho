@@ -82,6 +82,7 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 	r := newReader(ctx, pkg, fonts)
 	r.paperW, r.paperH = opts.DefaultPage(sheet.FallbackWidth, sheet.FallbackHeight)
 	r.keepFormulas = opts.Recalculation != models.RecalculateNever
+	r.annotate = opts.Comments == models.CommentsAnnotations
 	r.locale = opts.Locale
 	r.data = r.data.WithLocale(opts.Locale)
 	doc := r.document(body)

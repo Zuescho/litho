@@ -32,15 +32,15 @@ func cellComments(ps *ooxml.Element) sheet.PrintNotes {
 
 // notes reads the notes of the sheet from its comments part (ECMA-376
 // Part 1, 18.7.6 comments; 18.7.3 comment), when its page setup prints
-// them: each note's cell and its text, its runs' text joined as Excel
-// prints it, the author's name its application writes into the text
-// included. A threaded comment (MS-XLSX, 2.6.204) prints through the note
-// Excel writes for it, which holds the thread's text. The legacy drawing's
-// shape of the note says whether the sheet shows it (Part 4, 14.4.2.97
-// x:Visible).
+// them or the conversion writes them as annotations: each note's cell and
+// its text, its runs' text joined as Excel prints it, the author's name
+// its application writes into the text included. A threaded comment
+// (MS-XLSX, 2.6.204) prints through the note Excel writes for it, which
+// holds the thread's text. The legacy drawing's shape of the note says
+// whether the sheet shows it (Part 4, 14.4.2.97 x:Visible).
 func (w *sheetReader) notes(root *ooxml.Element) {
 	r := w.r
-	if w.sh.Page.Notes == sheet.NotesNone || !w.printed {
+	if !w.printed || (w.sh.Page.Notes == sheet.NotesNone && !r.annotate) {
 		return
 	}
 	part := r.pkg.RelatedPart(r.ctx, w.part, ooxml.RelComments)
@@ -55,6 +55,16 @@ func (w *sheetReader) notes(root *ooxml.Element) {
 		}
 		r.stop(err)
 		return
+	}
+	var authors []string
+	var threads map[[2]int]*typeset.Comment
+	if r.annotate {
+		for _, a := range croot.Child(nsMain, "authors").Kids() {
+			if a.Is(nsMain, "author") && len(authors) < sheet.MaxNotes {
+				authors = append(authors, a.Text)
+			}
+		}
+		threads = w.threads()
 	}
 	list := croot.Child(nsMain, "commentList")
 	for _, c := range list.Kids() {
@@ -81,7 +91,14 @@ func (w *sheetReader) notes(root *ooxml.Element) {
 		if cut {
 			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a note of sheet %q holds more than %d bytes; the rest is left out", w.sh.Name, sheet.MaxNoteText))
 		}
-		w.sh.Notes = append(w.sh.Notes, sheet.Note{Row: row, Column: col, Text: text})
+		n := sheet.Note{Row: row, Column: col, Text: text}
+		if r.annotate {
+			n.Comment = threads[[2]int{row, col}]
+			if n.Comment == nil {
+				n.Comment = r.noteComment(sb.String(), authorOf(authors, attr(c, "authorId")))
+			}
+		}
+		w.sh.Notes = append(w.sh.Notes, n)
 	}
 	if d := root.Child(nsMain, "legacyDrawing"); d != nil {
 		id, _ := d.AttrNS(ooxml.NSR, "id")

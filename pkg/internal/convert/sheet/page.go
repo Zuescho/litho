@@ -40,6 +40,9 @@ type pageBuilder struct {
 	cellKeys map[*layout.Node][2]int
 	// styles holds the styles the page's cells share.
 	styles cellStyles
+	// marks are the comment marks of the page's notes, in the coordinates
+	// of its cells ([pageBuilder.commentMarks]).
+	marks []typeset.CommentMark
 }
 
 // style returns the base style of a node.
@@ -157,12 +160,17 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 	frags = append(frags, drawn...)
 	links = append(links, drawnLinks...)
 	st := res.Structure
-	if len(figs) > 0 {
-		// The Figures read after the cells they lie over.
+	b.marks = b.commentMarks(regs[len(regs)-1])
+	if len(figs) > 0 || len(b.marks) > 0 {
+		// The Figures read after the cells they lie over, the notes'
+		// annotations after them.
 		if st == nil {
 			st = &typeset.StructElem{Role: "Document", Lang: b.lang}
 		}
 		st.Kids = append(st.Kids, figs...)
+		for _, m := range b.marks {
+			st.Kids = append(st.Kids, m.Parent)
+		}
 	}
 	return frags, links, st, nil
 }

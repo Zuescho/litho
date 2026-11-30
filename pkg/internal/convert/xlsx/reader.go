@@ -131,6 +131,14 @@ type reader struct {
 	// defined names, which a pivot cache's source may name.
 	tableAreas []tableArea
 	allNames   []definedName
+	// annotate reads each note as the comment its annotation writes
+	// (office.Options Comments); comments counts those read, against
+	// typeset.MaxComments; persons maps the people of the threaded
+	// comments, by id, to their names, read at the first thread.
+	annotate     bool
+	comments     int
+	persons      map[string]string
+	workbookPart string
 	// err is the first error that ends the conversion met where a
 	// construct is otherwise left out with a warning ([reader.stop]).
 	err error
@@ -162,6 +170,8 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	}
 	r := &reader{ctx: ctx, pkg: pkg, fonts: fonts, recalculation: opts.Recalculation, locale: opts.Locale, warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, caches: map[string]*pivotCache{}}
 	r.paperW, r.paperH = opts.DefaultPage(paperSizes[1].points())
+	r.annotate = opts.Comments == models.CommentsAnnotations
+	r.workbookPart = main
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {
 		return nil, nil, err
