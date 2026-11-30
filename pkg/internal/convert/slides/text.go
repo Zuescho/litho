@@ -1985,8 +1985,6 @@ func (b *builder) fieldText(r *Run) string {
 		return b.doc.Meta.Title
 	case FieldAuthor:
 		return b.doc.Meta.Author
-	case FieldFile:
-		return ""
 	case FieldNone:
 	}
 	return r.Text

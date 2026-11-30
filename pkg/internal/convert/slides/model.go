@@ -923,12 +923,10 @@ const (
 	FieldDate
 	FieldTime
 	// FieldSlideName is the slide's name; FieldTitle the document title;
-	// FieldAuthor the author; FieldFile the file name, which shows
-	// nothing.
+	// FieldAuthor the author.
 	FieldSlideName
 	FieldTitle
 	FieldAuthor
-	FieldFile
 )
 
 // Table is a table shape (ECMA-376 Part 1, 21.1.3.13 tbl; ODF 1.3 Part 3,

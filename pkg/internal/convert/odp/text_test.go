@@ -118,6 +118,12 @@ func TestRead_Runs(t *testing.T) {
 			"author", `<text:p>by <text:author-name text:fixed="false">Ann</text:author-name><text:author-name text:fixed="true">Bob</text:author-name></text:p>`,
 			[]slides.Run{{Text: "by Bob"}},
 		},
+		// A file-name field prints the name the file stores, as the
+		// Writer and Word converters print theirs.
+		{
+			"file name", `<text:p>in <text:file-name text:display="name">Untitled1</text:file-name></text:p>`,
+			[]slides.Run{{Text: "in Untitled1"}},
+		},
 		{"break trims", "<text:p>a <text:line-break/> b </text:p>", []slides.Run{{Text: "a"}, {Break: true}, {Text: "b"}}},
 	}
 	for _, tt := range tests {
