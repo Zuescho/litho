@@ -56,6 +56,11 @@
     "result": "any",
     "why": "The main part with bytes flipped, deleted and repeated from a fixed seed: any end but a crash or a panic."
   },
+  "hostile-guide-overflow": {
+    "result": "pdf",
+    "require": ["Hostile marker text"],
+    "why": "A custom geometry whose guides and constants pass any length, with products past the float range and arcs of those radii: guide values are bounded, so every point stays finite."
+  },
   "hostile-huge-slide-size": {
     "result": "pdf",
     "why": "A slide 2^31 - 1 EMU wide and 1 tall, shapes offset and sized at the int64 bounds, negative sizes and a rotation of 2^31 - 1."

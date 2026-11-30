@@ -115,6 +115,11 @@
     "result": "pdf",
     "why": "9,000 continuous sections, each switching the column count."
   },
+  "hostile-split-text": {
+    "result": "ErrConvertInputTooLarge",
+    "max_seconds": 10,
+    "why": "One run of 1,000,000 pieces of text, each after a comment: the parser gathers the text once, not once a piece, and the run is refused as more text than one layout holds."
+  },
   "hostile-strict-namespaces": {
     "result": "pdf",
     "require": ["Hostile marker text"],

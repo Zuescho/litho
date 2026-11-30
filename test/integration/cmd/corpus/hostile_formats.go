@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math/rand/v2"
 	"regexp"
 	"sort"
 	"strings"
@@ -84,6 +85,9 @@ const (
 	bindingStoreNodes = 100_000
 	// blurShapes shapes each cast a shadow of the widest blur.
 	blurShapes = 300
+	// splitTextPieces pieces of text, each after a comment, make one run's
+	// text.
+	splitTextPieces = 1_000_000
 )
 
 var reSectPr = regexp.MustCompile(`<w:sectPr>`)
@@ -198,6 +202,21 @@ func docxHostile() []hostileDoc {
 			control := `<w:p><w:sdt><w:sdtPr><w:text/><w:dataBinding w:prefixMappings="xmlns:ns0='urn:hostile'" w:xpath="/ns0:r[1]/ns0:v[1]" w:storeItemID="` + item + `"/></w:sdtPr>` +
 				`<w:sdtContent><w:r><w:t>cached</w:t></w:r></w:sdtContent></w:sdt></w:p>`
 			return setBody(parts, "docx", para("", hostileMarker)+strings.Repeat(control, bindingControls))
+		})},
+		{"split-text", withBodyContent("docx", func() string {
+			// Each piece is its own token of character data: the text is
+			// gathered once, not copied whole for each piece. A letter
+			// drawn from a fixed seed keeps the part under the inflate
+			// ratio.
+			r := rand.New(rand.NewPCG(11, 12)) //nolint:gosec // a fixed seed, for the same bytes each build
+			var b strings.Builder
+			b.WriteString(para("", hostileMarker) + `<w:p><w:r><w:t xml:space="preserve">`)
+			for range splitTextPieces {
+				b.WriteByte("ab"[r.IntN(2)])
+				b.WriteString("c<!---->")
+			}
+			b.WriteString(`</w:t></w:r></w:p>`)
+			return b.String()
 		})},
 		{"section-flood", withBodyContent("docx", func() string {
 			return repeatBlocks(sectionFlood, func(i int) string {
@@ -481,6 +500,19 @@ func pptxHostile() []hostileDoc {
 					`<p:txBody><a:bodyPr %s/><a:lstStyle %s/><a:p %s><a:r><a:rPr lang="en-US" sz="4000" %s>%s</a:rPr><a:t>shadow text</a:t></a:r></a:p></p:txBody></p:sp>`,
 					5000+i, i, nsA, (i%10)*800000, (i/10)*200000, nsA, nsA, shadow, nsA, nsA, nsA, nsA, inner)
 			})
+		})},
+		{"guide-overflow", withBodyContent("pptx", func() string {
+			// Guides and constants past any length, products of them past
+			// the float range, and arcs of those radii.
+			guides := `<a:gd name="z" fmla="*/ 1 1 0"/><a:gd name="q" fmla="sqrt -5"/><a:gd name="h" fmla="val 1e308"/><a:gd name="k" fmla="val 1e308"/><a:gd name="hh" fmla="*/ h k 1"/>` +
+				`<a:gd name="n" fmla="+/ hh 0 0"/><a:gd name="t" fmla="at2 0 0"/><a:gd name="m" fmla="mod h k 1"/><a:gd name="p" fmla="pin hh n z"/>`
+			path := `<a:path w="100" h="100"><a:moveTo><a:pt x="z" y="q"/></a:moveTo><a:arcTo wR="h" hR="hh" stAng="n" swAng="hh"/>` +
+				`<a:arcTo wR="1e9" hR="1e9" stAng="0" swAng="2147483647"/><a:lnTo><a:pt x="n" y="p"/></a:lnTo>` +
+				`<a:cubicBezTo><a:pt x="t" y="m"/><a:pt x="h" y="hh"/><a:pt x="z" y="z"/></a:cubicBezTo><a:close/></a:path>`
+			return shapeText(0, 100000, 100000, 2000000, 500000, hostileMarker) +
+				`<p:sp><p:nvSpPr><p:cNvPr id="5000" name="g"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm ` + nsA + `><a:off x="100000" y="1000000"/><a:ext cx="3000000" cy="2000000"/></a:xfrm>` +
+				`<a:custGeom ` + nsA + `><a:avLst/><a:gdLst>` + guides + `</a:gdLst><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst>` + path + `</a:pathLst></a:custGeom>` +
+				`<a:solidFill ` + nsA + `><a:srgbClr val="FF0000"/></a:solidFill><a:ln ` + nsA + ` w="12700"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></p:spPr></p:sp>`
 		})},
 		{"table-huge", withBodyContent("pptx", func() string {
 			const n = 200
