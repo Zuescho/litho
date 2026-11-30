@@ -16,14 +16,16 @@ import (
 // glow, each drawn from what the glyphs paint ([effect.Paint]) by the
 // rules of a shape's ([PowerPoint]), its scales and skews about the point
 // of the glyphs' ink that its alignment names. A shadow without a blur is
-// a copy of the glyphs in its colour. It returns the errors of [Under].
+// a copy of the glyphs in its colour: outlines, the glyphs' paths in the
+// page's coordinates, paint it, or the glyphs' text when nil. It returns
+// the errors of [Under].
 //
 // # Corpus evidence
 //
 //   - litho/pptx: text-fill-effects prints in PowerPoint its runs with an
 //     outer shadow, a glow and a reflection as bitmaps marked as
 //     artifacts under the text, which stays text.
-func glyphEffects(ctx context.Context, t *typeset.Text, fx *css.OfficeEffects, pixels *effect.Page) ([]typeset.Fragment, Notes, error) {
+func glyphEffects(ctx context.Context, t *typeset.Text, outlines []effect.Path, fx *css.OfficeEffects, pixels *effect.Page) ([]typeset.Fragment, Notes, error) {
 	if fx.Reflection == nil && fx.Shadow == nil && fx.Glow == nil {
 		return nil, Notes{}, nil
 	}
@@ -54,7 +56,7 @@ func glyphEffects(ctx context.Context, t *typeset.Text, fx *css.OfficeEffects, p
 		scaled := *sh
 		k := pptScale(t.Size, pptShadowSize)
 		scaled.Dist, scaled.Blur = float64(k*radius(sh.Dist)), float64(k*radius(sh.Blur))
-		if err := add(glyphShadow(ctx, &glyphs, &scaled, ink, pixels)); err != nil {
+		if err := add(glyphShadow(ctx, &glyphs, outlines, &scaled, ink, pixels)); err != nil {
 			return nil, Notes{}, err
 		}
 	}
@@ -256,8 +258,16 @@ func glyphCoverage(ctx context.Context, g Grid, t *typeset.Text, tr typeset.Matr
 // glyphShadow returns the shadow of the glyphs t, opaque black, as
 // PowerPoint draws a shape's ([PowerPoint]): a bitmap of the glyphs
 // mapped by the shadow about ink, blurred, in its colour; a copy of the
-// glyphs in its colour for a shadow without a blur.
-func glyphShadow(ctx context.Context, t *typeset.Text, sh *css.OfficeShadow, ink typeset.Rect, pixels *effect.Page) (typeset.Fragment, Notes, error) {
+// glyphs in its colour for a shadow without a blur, their outlines filled
+// when outlines holds them, so the copy holds no text and the run reads
+// once (ISO 32000-1, 14.8.2.2: the copy is no content of the document's
+// text), and the glyphs' text otherwise.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx sd/tdf111789.pptx: PowerPoint's page text holds a
+//     shadowed shape's text once.
+func glyphShadow(ctx context.Context, t *typeset.Text, outlines []effect.Path, sh *css.OfficeShadow, ink typeset.Rect, pixels *effect.Page) (typeset.Fragment, Notes, error) {
 	c, ok := opaqueEnough(sh.Color)
 	if !ok {
 		return nil, Notes{}, nil
@@ -265,8 +275,16 @@ func glyphShadow(ctx context.Context, t *typeset.Text, sh *css.OfficeShadow, ink
 	tr := glyphMatrix(ink, sh.Align, sh.SX, sh.SY, sh.KX, sh.KY, sh.Dist, sh.Dir)
 	blurRad := radius(sh.Blur)
 	if blurRad == 0 {
+		opaque := typeset.Color{R: c.R, G: c.G, B: c.B, A: 1}
+		if len(outlines) > 0 {
+			p := &typeset.Path{Ops: pathOps(outlines), Fill: &typeset.Fill{Color: opaque, Rule: typeset.NonZero}}
+			if t.Stroke > 0 {
+				p.Stroke = &typeset.Stroke{Color: opaque, Width: t.Stroke, Join: typeset.RoundJoin}
+			}
+			return &typeset.Group{Transform: tr, Opacity: c.A, Content: []typeset.Fragment{p}}, Notes{}, nil
+		}
 		cp := *t
-		cp.Color = typeset.Color{R: c.R, G: c.G, B: c.B, A: 1}
+		cp.Color = opaque
 		return &typeset.Group{Transform: tr, Opacity: c.A, Content: []typeset.Fragment{&cp}}, Notes{}, nil
 	}
 	g, notes, ok := take(Grow(MapRect(ink, tr), blurRad), blurRad/3, 0, pixels)

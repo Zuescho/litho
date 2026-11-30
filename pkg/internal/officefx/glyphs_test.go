@@ -31,7 +31,7 @@ func TestGlyphEffects_PowerPointReflectionMovesByTheSize(t *testing.T) {
 	refl := &css.OfficeReflection{StartAlpha: 0.5, EndPos: 1, FadeDir: 90, Dist: 8, Dir: 90, SX: 1, SY: -1, Align: css.RectAlign{Y: 1}}
 	for _, size := range []float64{12, 30, 72} {
 		var px effect.Page
-		frags, _, err := glyphEffects(context.Background(), blockRun(size), &css.OfficeEffects{Reflection: refl}, &px)
+		frags, _, err := glyphEffects(context.Background(), blockRun(size), nil, &css.OfficeEffects{Reflection: refl}, &px)
 		if err != nil || len(frags) != 1 {
 			t.Fatalf("%v points: %d fragments, error %v, want the reflection", size, len(frags), err)
 		}
@@ -63,7 +63,7 @@ func TestGlyphEffects_PowerPointReflectionScalesAboutTheBaseline(t *testing.T) {
 		refl := &css.OfficeReflection{StartAlpha: 0.5, EndPos: 1, FadeDir: 90, Dist: 8, Dir: tc.dir, SX: 1, SY: tc.sy, Align: css.RectAlign{Y: 1}}
 		size := 30.0
 		var px effect.Page
-		frags, _, err := glyphEffects(context.Background(), blockRun(size), &css.OfficeEffects{Reflection: refl}, &px)
+		frags, _, err := glyphEffects(context.Background(), blockRun(size), nil, &css.OfficeEffects{Reflection: refl}, &px)
 		if err != nil || len(frags) != 1 {
 			t.Fatalf("%s: %d fragments, error %v, want the reflection", tc.name, len(frags), err)
 		}
@@ -98,7 +98,7 @@ func TestGlyphEffects_PowerPointReflectionAlignsOnTheRunBox(t *testing.T) {
 	} {
 		refl := &css.OfficeReflection{StartAlpha: 0.5, EndPos: 1, FadeDir: 90, Dist: 8, Dir: 90, SX: 1, SY: -1, Align: css.RectAlign{Y: tc.align}}
 		var px effect.Page
-		frags, _, err := glyphEffects(context.Background(), blockRun(size), &css.OfficeEffects{Reflection: refl}, &px)
+		frags, _, err := glyphEffects(context.Background(), blockRun(size), nil, &css.OfficeEffects{Reflection: refl}, &px)
 		if err != nil || len(frags) != 1 {
 			t.Fatalf("%s: %d fragments, error %v, want the reflection", tc.name, len(frags), err)
 		}
@@ -122,7 +122,7 @@ func TestGlyphEffects_PowerPointShadowBlursByTheSize(t *testing.T) {
 	sh := &css.OfficeShadow{Color: css.Color{A: 0.4}, Blur: 8, SX: 1, SY: 1}
 	for _, size := range []float64{12, 80} {
 		var px effect.Page
-		frags, _, err := glyphEffects(context.Background(), blockRun(size), &css.OfficeEffects{Shadow: sh}, &px)
+		frags, _, err := glyphEffects(context.Background(), blockRun(size), nil, &css.OfficeEffects{Shadow: sh}, &px)
 		if err != nil || len(frags) != 1 {
 			t.Fatalf("%v points: %d fragments, error %v, want the shadow", size, len(frags), err)
 		}
@@ -147,12 +147,56 @@ func TestGlyphEffects_InkCountsAgainstThePage(t *testing.T) {
 	// A budget of a byte refuses any surface painted.
 	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1})
 	defer done()
-	frags, notes, err := glyphEffects(ctx, blockRun(30), &css.OfficeEffects{Shadow: sh}, &px)
+	frags, notes, err := glyphEffects(ctx, blockRun(30), nil, &css.OfficeEffects{Shadow: sh}, &px)
 	if err != nil || len(frags) != 0 || !notes.Skipped {
 		t.Errorf("shadow: %d fragments, notes %+v, error %v, want none skipped", len(frags), notes, err)
 	}
 	frags, notes, err = Over(ctx, &Source{Glyphs: blockRun(30)}, &css.OfficeEffects{Rules: css.OfficePowerPoint, InnerShadow: sh}, &px)
 	if err != nil || len(frags) != 0 || !notes.Skipped {
 		t.Errorf("inner shadow: %d fragments, notes %+v, error %v, want none skipped", len(frags), notes, err)
+	}
+}
+
+// TestGlyphEffects_SharpShadowPaintsTheOutlines checks that a run's shadow
+// without a blur on PowerPoint's rules copies the glyphs as their outlines
+// when it has them, a path holding no text, and as the glyphs' text
+// otherwise.
+func TestGlyphEffects_SharpShadowPaintsTheOutlines(t *testing.T) {
+	sh := &css.OfficeShadow{Color: css.Color{R: 1, A: 0.5}, Dist: 4, Dir: 45, SX: 1, SY: 1}
+	square := []effect.Path{{Ops: []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 10, Y: 90}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 28, Y: 90}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 28, Y: 100}}},
+		{Kind: typeset.ClosePath},
+	}}}
+	for _, tc := range []struct {
+		name     string
+		outlines []effect.Path
+		want     string
+	}{
+		{"outlines", square, "path"},
+		{"no outlines", nil, "text"},
+	} {
+		var px effect.Page
+		frags, _, err := glyphEffects(context.Background(), blockRun(30), tc.outlines, &css.OfficeEffects{Shadow: sh}, &px)
+		if err != nil || len(frags) != 1 {
+			t.Fatalf("%s: %d fragments, error %v, want the shadow", tc.name, len(frags), err)
+		}
+		g, ok := frags[0].(*typeset.Group)
+		if !ok || len(g.Content) != 1 || g.Opacity != 0.5 {
+			t.Fatalf("%s: %+v, want one copy at half opacity", tc.name, frags[0])
+		}
+		got := "other"
+		switch v := g.Content[0].(type) {
+		case *typeset.Path:
+			if v.Fill != nil && v.Fill.Color == (typeset.Color{R: 1, A: 1}) {
+				got = "path"
+			}
+		case *typeset.Text:
+			got = "text"
+		}
+		if got != tc.want {
+			t.Errorf("%s: the copy is %T, want a red %s", tc.name, g.Content[0], tc.want)
+		}
 	}
 }

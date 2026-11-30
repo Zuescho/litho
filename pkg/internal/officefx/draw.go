@@ -62,7 +62,8 @@ type Source struct {
 	Size float64
 	// Glyphs is the run of text, placed on the page in its colour, that
 	// PowerPoint's rules draw a run's effects from ([glyphEffects]); nil
-	// for a shape or a picture.
+	// for a shape or a picture. Paths then holds the glyphs' outlines, or
+	// nothing for a face without them.
 	Glyphs *typeset.Text
 }
 
@@ -87,7 +88,7 @@ func Under(ctx context.Context, src *Source, fx *css.OfficeEffects, pixels *effe
 		return nil, Notes{}, nil
 	}
 	if FromGlyphs(fx) && src.Glyphs != nil {
-		return glyphEffects(ctx, src.Glyphs, fx, pixels)
+		return glyphEffects(ctx, src.Glyphs, src.Paths, fx, pixels)
 	}
 	if len(src.Paths) == 0 {
 		return nil, Notes{}, nil

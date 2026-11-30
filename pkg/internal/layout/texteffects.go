@@ -39,6 +39,12 @@ func (p *painter) textEffects(it *lineItem, l *lineBox, page int) {
 		glyphs.Origin = typeset.Point{X: l.x + t.Origin.X + p.dx, Y: l.y + t.Origin.Y + p.dy}
 		glyphs.Parent = nil
 		src.Glyphs = &glyphs
+		if fx.Shadow != nil && !numeric.PositiveFinite(fx.Shadow.Blur) {
+			// A shadow without a blur copies the glyphs, as paint.
+			if ops, _, _ := p.runOutlines(it, l, "effects"); len(ops) > 0 {
+				src.Paths = []effect.Path{{Ops: ops}}
+			}
+		}
 	} else {
 		ops, x0, x1 := p.runOutlines(it, l, "effects")
 		if len(ops) == 0 {
