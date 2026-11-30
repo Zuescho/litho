@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
@@ -113,7 +114,7 @@ func TestConvertFormControlsOff(t *testing.T) {
 			t.Errorf("%q is not printed: %v", s, printed)
 		}
 	}
-	if r := printed["France"]; r.size != dropFontSize {
+	if r := printed["France"]; r.size != formfield.ODFDropSize {
 		t.Errorf("the drop-down list box prints at %v points", r.size)
 	}
 	on := convertDoc(t, controlsDoc(t), office.Options{FormFields: true})

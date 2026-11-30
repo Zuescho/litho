@@ -261,7 +261,7 @@ func TestConvert_PinnedFrames(t *testing.T) {
 // TestConvert_FormControls checks the frames Writer draws around form
 // controls whatever their fo:border: a 0.2 point black line around a text
 // field, none around a check box, whose mark draws its own square (see
-// controlFontSize and markScale).
+// formfield.ODFControlSize and formfield.ODFMarkScale).
 func TestConvert_FormControls(t *testing.T) {
 	auto := `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties fo:border="solid"/></style:style>` +
 		`<style:style style:name="gr2" style:family="graphic"><style:graphic-properties fo:border="groove"/></style:style>`

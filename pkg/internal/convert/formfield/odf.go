@@ -1,0 +1,390 @@
+package formfield
+
+import (
+	"context"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/text"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
+
+// The faces, sizes and places LibreOffice prints a form control's content
+// in, as it prints a document without its form fields (exportFormFields
+// false) and as the appearance of each field litho writes draws it: a
+// text, combo box or list box line in Liberation Sans at 8 points, a
+// drop-down list box's line in DejaVu Sans at 12 points, each [ODFControlPad]
+// from the frame's left edge, one line centred on the frame's height, a
+// list box's items [ODFListPitch] apart from its top.
+//
+// # Corpus evidence
+//
+//   - probe, odt: on gotenberg/gotenberg:9.4.1 with exportFormFields
+//     false, a 141.7 by 17.1 point text field prints its value in
+//     Liberation Sans 8 points 2.1 points right of its frame, its baseline
+//     5.8 points above the frame's bottom, the face's ascent and descent
+//     centred; a text area prints its value on one line, its line breaks
+//     left out, centred alike; a combo box, a date and a formatted field
+//     print alike; a drop-down list box prints its selected item in DejaVu
+//     Sans 12 points, 4.4 points above the bottom of a 17.1 point frame; a
+//     list box prints its items in Liberation Sans 8 points, the first
+//     baseline 7.3 points below its top and the next 9.3 points apart,
+//     each selected item white on a black bar; the frames are 0.2 point
+//     black lines.
+//   - libreoffice/odt: odfimport/dateFormFormats.odt: twelve date fields,
+//     each /DA (0 0 0 rg /He 8 Tf) when LibreOffice writes its fields.
+const (
+	ODFControlSize = 8
+	ODFDropSize    = 12
+	ODFControlPad  = 2.1
+	ODFListPitch   = 9.3
+	ODFFrameWidth  = 0.2
+)
+
+// The faces of [ODFControlSize] and [ODFDropSize], and the ascent plus
+// descent of each, as fractions of the em (hhea of Liberation Sans 2.1.5:
+// 0.905 and 0.212; of DejaVu Sans 2.37: 0.928 and 0.236).
+const (
+	ODFControlFamily = "Liberation Sans"
+	ODFDropFamily    = "DejaVu Sans"
+	ODFControlLine   = 1.117
+	ODFDropLine      = 1.164
+)
+
+// ODFMarkScale is the side of the square, or the diameter of the circle, a
+// check box or a radio button prints at the top-left corner of its frame,
+// as a fraction of the frame's shorter side.
+//
+// # Corpus evidence
+//
+//   - probe, odt: on gotenberg/gotenberg:9.4.1 with exportFormFields
+//     false, a 0.4 cm (11.3 point) check box prints a black square of 8.5
+//     points with a 0.6 point border at its frame's top-left corner, a
+//     cross 1.5 points inside it when checked, 0.6 point thick; a radio
+//     button prints a ring of 8.4 points, 0.6 point thick, and a dot of 6
+//     points when selected; the control's form:label is drawn under an
+//     empty clip, so nothing of it shows. A push button prints a grey (#c0c0c0) box
+//     with its label centred. A control in a page header, and one whose
+//     form:printable is false, print nothing.
+const ODFMarkScale = 0.75
+
+// ODFPrinted returns the PrintField attributes of the Form element of
+// the control el, f the field [ODFField] reads from it: the field's
+// own (Printed), pb for a push button or an image button
+// (form:button and form:image, ODF 1.3, Part 3, 13.5), and tv, the role of a value shown as
+// text, for a kind no field takes, which prints as its frame. A Form
+// element that holds content and no widget needs a role (ISO 14289-1,
+// 7.18.4), and these attributes are written only where the control
+// becomes no widget.
+//
+// # Corpus evidence
+//
+//   - litho/odt form-controls, converted by LibreOffice on
+//     gotenberg/gotenberg:9.4.1 with exportFormFields false and
+//     nativePdfua PDF/UA-1: each of the 21 printed controls is a Figure
+//     with a Layout BBox and Placement and neither Alt nor ActualText,
+//     which veraPDF refuses under ISO 14289-1, 7.3; no Form element, no
+//     PrintField attribute.
+func ODFPrinted(el *odf.Element, f *typeset.Field) typeset.PrintField {
+	pf := Printed(f)
+	switch el.Name.Local {
+	case "button", "image":
+		pf.Role, pf.Checked = typeset.PrintPushButton, typeset.CheckUnset
+	case "text", "textarea", "formatted-text", "date", "time", "number",
+		"combobox", "listbox", "checkbox", "radio":
+	default:
+		pf.Role, pf.Checked = typeset.PrintText, typeset.CheckUnset
+	}
+	return pf
+}
+
+// ODFField returns the field the form control el becomes, the n-th
+// control made a field, false for a kind no field takes: a push button, a
+// hidden, image, grid, file, password or fixed-text control.
+//
+// # Corpus evidence
+//
+//   - probe, odt: on gotenberg/gotenberg:9.4.1, LibreOffice exports a
+//     form:text, form:textarea, form:formatted-text and form:date as a
+//     text field, the text area multiline; a form:checkbox as a check
+//     box; the form:radio of one form:name as one radio button group with
+//     the Radio and NoToggleToOff flags; a form:listbox as a list box, a
+//     drop-down one as a combo box, a form:multiple one with MultiSelect;
+//     a form:combobox as an editable combo box; form:readonly as ReadOnly.
+//     The options are written by their labels. A second control of one
+//     name takes the suffix _2. A control with form:printable false is
+//     neither printed nor exported, a form:button is a push button, and a
+//     control in a page header is neither printed nor exported. The /TU
+//     of every field is its name, form:title set or not. The widget of a
+//     control sits about 2 points inside its frame.
+func ODFField(el *odf.Element, n int) (typeset.Field, bool) {
+	f := typeset.Field{
+		Name:        el.A(odf.NSForm, "name"),
+		Description: el.A(odf.NSForm, "title"),
+		FontSize:    ODFControlSize,
+		ReadOnly:    el.A(odf.NSForm, "readonly") == "true" || el.A(odf.NSForm, "disabled") == "true",
+		Required:    el.A(odf.NSForm, "input-required") == "true",
+	}
+	switch el.Name.Local {
+	case "text", "textarea", "formatted-text", "date", "time", "number":
+		f.Kind = typeset.FieldText
+		f.Value = ODFValue(el)
+		f.Multiline = el.Name.Local == "textarea"
+		if v, err := intconv.Atoi(el.A(odf.NSForm, "max-length")); err == nil && v > 0 && v <= typeset.MaxFieldText {
+			// form:max-length is a non-negative integer (ODF 1.3, Part 3,
+			// 19.243); a count past what a field holds is no limit.
+			f.MaxLen = v
+		}
+	case "combobox":
+		f.Kind, f.Editable = typeset.FieldCombo, true
+		f.Value = ODFValue(el)
+		for _, it := range el.All(odf.NSForm, "item") {
+			f.Options = append(f.Options, it.A(odf.NSForm, "label"))
+		}
+	case "listbox":
+		f.Kind = typeset.FieldList
+		if el.A(odf.NSForm, "dropdown") == "true" {
+			f.Kind = typeset.FieldCombo
+			f.FontSize = ODFDropSize
+		}
+		f.MultiSelect = f.Kind == typeset.FieldList && el.A(odf.NSForm, "multiple") == "true"
+		for i, o := range el.All(odf.NSForm, "option") {
+			label := o.A(odf.NSForm, "label")
+			f.Options = append(f.Options, label)
+			if ODFSelected(o) {
+				f.Selected = append(f.Selected, i)
+				if f.Value == "" {
+					f.Value = label
+				}
+			}
+		}
+		if !f.MultiSelect {
+			f.Selected = nil
+		}
+	case "checkbox":
+		f.Kind, f.Checked = typeset.FieldCheckBox, odf.CheckedBox(el)
+	case "radio":
+		f.Kind, f.Checked = typeset.FieldRadio, ODFSelected(el)
+		f.OnState = radioState(el, n)
+	default:
+		return f, false
+	}
+	return f, true
+}
+
+// ODFValue returns the value a text-like control shows: its
+// form:current-value, else its form:value; a date (form:date, ODF 1.3,
+// Part 3, 19.230) as LibreOffice's default short date of the en-US
+// locale, MM/DD/YY, unless the control's Text property says how it shows.
+func ODFValue(el *odf.Element) string {
+	if el.Name.Local == "date" {
+		for _, p := range el.Child(odf.NSForm, "properties").All(odf.NSForm, "property") {
+			if p.A(odf.NSForm, "property-name") == "Text" {
+				return p.A(odf.NSOffice, "string-value")
+			}
+		}
+	}
+	v, ok := el.Lookup(odf.NSForm, "current-value")
+	if !ok {
+		v = el.A(odf.NSForm, "value")
+	}
+	if el.Name.Local == "date" && v != "" {
+		for _, pattern := range []string{"2006-01-02", "20060102"} {
+			if t, err := time.Parse(pattern, v); err == nil {
+				return t.Format("01/02/06")
+			}
+		}
+	}
+	return v
+}
+
+// ODFSelected reports a form:option or form:radio that is selected:
+// form:current-selected, else form:selected (ODF 1.3, Part 3, 19.254 and
+// 19.267).
+func ODFSelected(el *odf.Element) bool {
+	if v, ok := el.Lookup(odf.NSForm, "current-selected"); ok {
+		return v == "true"
+	}
+	return el.A(odf.NSForm, "selected") == "true"
+}
+
+// radioState returns the on state of a radio button, which names it in
+// its group: its form:value, else its form:label, else its position among
+// the controls.
+func radioState(el *odf.Element, n int) string {
+	for _, v := range []string{el.A(odf.NSForm, "value"), el.A(odf.NSForm, "label")} {
+		if v != "" && v != "Off" {
+			return v
+		}
+	}
+	return "Choice_" + strconv.Itoa(n+1)
+}
+
+// ODFMark returns, for a check box or a radio button, the drawing of
+// its on state (on) or its off state in a rectangle, the control's frame:
+// a square with a cross, or a ring with a dot, of [ODFMarkScale] of the
+// frame's shorter side at its top-left corner.
+func ODFMark(kind typeset.FieldKind) func(on bool) func(r typeset.Rect) []typeset.Fragment {
+	const line = 0.6
+	return func(on bool) func(r typeset.Rect) []typeset.Fragment {
+		return func(r typeset.Rect) []typeset.Fragment {
+			s := float64(min(r.Width, r.Height) * ODFMarkScale)
+			x0, y0 := r.X, r.Y
+			black, white := typeset.Black, typeset.Color{R: 1, G: 1, B: 1, A: 1}
+			if kind == typeset.FieldRadio {
+				out := []typeset.Fragment{
+					&typeset.Path{Ops: ellipseOps(x0, y0, x0+s, y0+s), Fill: &typeset.Fill{Color: black}},
+					&typeset.Path{Ops: ellipseOps(x0+line, y0+line, x0+s-line, y0+s-line), Fill: &typeset.Fill{Color: white}},
+				}
+				if on {
+					d := float64(s * 0.15)
+					out = append(out, &typeset.Path{Ops: ellipseOps(x0+d, y0+d, x0+s-d, y0+s-d), Fill: &typeset.Fill{Color: black}})
+				}
+				return out
+			}
+			out := []typeset.Fragment{
+				&typeset.Path{Ops: rectOps(x0, y0, s, s), Fill: &typeset.Fill{Color: black}},
+				&typeset.Path{Ops: rectOps(x0+line, y0+line, s-2*line, s-2*line), Fill: &typeset.Fill{Color: white}},
+			}
+			if on {
+				in := 1.5
+				out = append(out, &typeset.Path{Ops: []typeset.PathOp{
+					{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0 + in, Y: y0 + in}}},
+					{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x0 + s - in, Y: y0 + s - in}}},
+					{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0 + s - in, Y: y0 + in}}},
+					{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x0 + in, Y: y0 + s - in}}},
+				}, Stroke: &typeset.Stroke{Color: black, Width: line}})
+			}
+			return out
+		}
+	}
+}
+
+// rectOps returns the path of the rectangle at (x, y) of size w by h.
+func rectOps(x, y, w, h float64) []typeset.PathOp {
+	return []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: y}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + w, Y: y}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + w, Y: y + h}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x, Y: y + h}}},
+		{Kind: typeset.ClosePath},
+	}
+}
+
+// ellipseOps returns the path of the ellipse inscribed in the rectangle from
+// (x0, y0) to (x1, y1), four Bézier arcs.
+func ellipseOps(x0, y0, x1, y1 float64) []typeset.PathOp {
+	const k = 0.5522847498 // the control distance of a quarter circle, per radius
+	cx, cy := float64((x0+x1)/2), float64((y0+y1)/2)
+	rx, ry := float64((x1-x0)/2), float64((y1-y0)/2)
+	pt := func(x, y float64) typeset.Point { return typeset.Point{X: x, Y: y} }
+	return []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{pt(cx+rx, cy)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(cx+rx, cy+float64(k*ry)), pt(cx+float64(k*rx), cy+ry), pt(cx, cy+ry)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(cx-float64(k*rx), cy+ry), pt(cx-rx, cy+float64(k*ry)), pt(cx-rx, cy)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(cx-rx, cy-float64(k*ry)), pt(cx-float64(k*rx), cy-ry), pt(cx, cy-ry)}},
+		{Kind: typeset.CurveTo, P: [3]typeset.Point{pt(cx+float64(k*rx), cy-ry), pt(cx+rx, cy-float64(k*ry)), pt(cx+rx, cy)}},
+		{Kind: typeset.ClosePath},
+	}
+}
+
+// buttonGrey is the face LibreOffice fills a push button with.
+var buttonGrey = typeset.Color{R: 0xc0 / 255.0, G: 0xc0 / 255.0, B: 0xc0 / 255.0, A: 1}
+
+// ODFFace returns what LibreOffice prints of the form control el in its
+// frame box, as it prints a document without its form fields, f the
+// field [ODFField] reads from el: a text, formatted, date, time or number
+// field or a combo box its value on one line in [ODFControlFamily] at
+// [ODFControlSize], [ODFControlPad] from the frame's left edge and
+// centred on its height, a text area alike with its line breaks left
+// out, a drop-down list box its value in [ODFDropFamily] at [ODFDropSize],
+// a list box its items [ODFListPitch] apart, each selected one white on a
+// black bar, each in a frame of [ODFFrameWidth]; a check box or a radio
+// button its mark ([ODFMark]) in the state f holds; a push button a grey
+// box with its label centred. A kind no field takes and that is no push
+// button prints its empty frame. What lies outside box is cut. fonts
+// lays the text out; with none, or a face that does not lay out, no text
+// is drawn.
+func ODFFace(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect) []typeset.Fragment {
+	var out []typeset.Fragment
+	frame := func() {
+		out = append(out, &typeset.Path{Ops: rectOps(box.X, box.Y, box.Width, box.Height), Stroke: &typeset.Stroke{Color: typeset.Black, Width: ODFFrameWidth}})
+	}
+	line := func(s, family string, size float64, center bool) {
+		l, ok := oneLine(ctx, fonts, s, family, size, typeset.Black)
+		if !ok {
+			return
+		}
+		x := box.X + ODFControlPad
+		if center {
+			x = box.X + float64((box.Width-l.Width)/2)
+		}
+		out = append(out, place(l, x, box.Y+float64((box.Height-l.Ascent-l.Descent)/2)+l.Ascent)...)
+	}
+	switch el.Name.Local {
+	case "text", "formatted-text", "date", "time", "number", "combobox":
+		frame()
+		line(ODFValue(el), ODFControlFamily, ODFControlSize, false)
+	case "textarea":
+		frame()
+		line(strings.ReplaceAll(ODFValue(el), "\n", ""), ODFControlFamily, ODFControlSize, false)
+	case "listbox":
+		frame()
+		if el.A(odf.NSForm, "dropdown") == "true" {
+			line(f.Value, ODFDropFamily, ODFDropSize, false)
+			break
+		}
+		for i, o := range el.All(odf.NSForm, "option") {
+			top := box.Y + float64(float64(i)*ODFListPitch)
+			if top >= box.Y+box.Height {
+				break
+			}
+			color := typeset.Black
+			if ODFSelected(o) {
+				out = append(out, &typeset.Path{Ops: rectOps(box.X, top, box.Width, ODFListPitch), Fill: &typeset.Fill{Color: typeset.Black}})
+				color = typeset.Color{R: 1, G: 1, B: 1, A: 1}
+			}
+			if l, ok := oneLine(ctx, fonts, o.A(odf.NSForm, "label"), ODFControlFamily, ODFControlSize, color); ok {
+				out = append(out, place(l, box.X+ODFControlPad, top+float64((ODFListPitch-l.Ascent-l.Descent)/2)+l.Ascent)...)
+			}
+		}
+	case "checkbox", "radio":
+		out = append(out, ODFMark(f.Kind)(f.Checked)(box)...)
+	case "button":
+		out = append(out, &typeset.Path{Ops: rectOps(box.X, box.Y, box.Width, box.Height), Fill: &typeset.Fill{Color: buttonGrey}})
+		line(el.A(odf.NSForm, "label"), ODFControlFamily, ODFControlSize, true)
+	default:
+		frame()
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return []typeset.Fragment{&typeset.Group{Opacity: 1, Clip: &typeset.Path{Ops: rectOps(box.X, box.Y, box.Width, box.Height)}, Content: out}}
+}
+
+// oneLine lays s out on one line in family at size and color; false
+// when s is empty or does not lay out.
+func oneLine(ctx context.Context, fonts *text.Fonts, s, family string, size float64, color typeset.Color) (text.Line, bool) {
+	if fonts == nil || s == "" {
+		return text.Line{}, false
+	}
+	ls, _, err := fonts.Layout(ctx, []text.Run{{Text: s, Style: text.Style{Families: []string{family}, Size: size, Weight: 400, Color: color}}}, 1<<16, text.Options{Whitespace: text.Preserve})
+	if err != nil || len(ls) == 0 {
+		return text.Line{}, false
+	}
+	return ls[0], true
+}
+
+// place returns the glyph runs of l, its baseline starting at (x, y).
+func place(l text.Line, x, y float64) []typeset.Fragment {
+	out := make([]typeset.Fragment, 0, len(l.Runs))
+	for _, run := range l.Runs {
+		t := *run
+		t.Origin = typeset.Point{X: x + run.Origin.X, Y: y}
+		out = append(out, &t)
+	}
+	return out
+}
