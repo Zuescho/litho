@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -33,8 +34,8 @@ func TestTables(t *testing.T) {
 		t.Fatalf("%d tables", len(tables))
 	}
 	tbl := tables[0]
-	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableFixed ||
-		st.Width != css.Pts(300) || st.Margin[css.Left] != css.Pts(7.2) {
+	if st := tbl.Style; st.Display != css.Table || st.BorderCollapse != css.CollapseBorders || st.TableLayout != css.TableAuto ||
+		st.Width.Kind != css.Auto || st.Margin[css.Left] != css.Pts(7.2) {
 		t.Errorf("table style display %v collapse %v layout %v width %v margin %v", st.Display, st.BorderCollapse, st.TableLayout, st.Width, st.Margin[css.Left])
 	}
 	cols := find(tbl, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.TableColumn })
@@ -1039,5 +1040,31 @@ func TestTables_FixedFloorSkipsSpannedColumns(t *testing.T) {
 	widened := fixedFloor(grid, rows, 10.8)
 	if grid[0] != 1 || widened[0] || math.Abs(grid[2]-(10.8+fixedTextRoom)) > 1e-9 || !widened[2] {
 		t.Errorf("grid %v widened %v, want the spanned column kept and the last widened", grid, widened)
+	}
+}
+
+// TestTables_FloatingFitsFromWord2013 fits a floating autofit table of no
+// width, and one with spanning cells, to the text from Word 2013's
+// compatibility mode, and keeps their grid before it (see fitsText).
+func TestTables_FloatingFitsFromWord2013(t *testing.T) {
+	t.Parallel()
+	floating := &tableProps{floating: &ooxml.Element{}}
+	spanned := [][]*cellRef{{{col: 0, span: 2}}}
+	for _, tc := range []struct {
+		name   string
+		tp     *tableProps
+		rows   [][]*cellRef
+		compat int
+		want   bool
+	}{
+		{"floating, 15", floating, nil, 15, true},
+		{"floating, 14", floating, nil, 14, false},
+		{"spanned, 15", &tableProps{}, spanned, 15, true},
+		{"spanned, 14", &tableProps{}, spanned, 14, false},
+		{"plain, 14", &tableProps{}, nil, 14, true},
+	} {
+		if got := fitsText(tc.tp, tc.rows, tc.compat); got != tc.want {
+			t.Errorf("%s: fits %v, want %v", tc.name, got, tc.want)
+		}
 	}
 }

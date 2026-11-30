@@ -679,7 +679,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.Width = css.Dimension{Kind: css.Percent, Value: tp.width.v}
 	}
 	sized := contentSized(&tp, cells)
-	fitted := !sized && fitsText(&tp, cells)
+	fitted := !sized && fitsText(&tp, cells, d.settings.compat)
 	if fitted {
 		tableSt.TableLayout = css.TableAuto
 		tableSt.Width = css.Dimension{Kind: css.Auto}
@@ -1063,9 +1063,10 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 // preferred widths, a column grows to hold its longest word, and a grid
 // wider than the room shrinks to it, as CSS's automatic table layout
 // does a table of auto width and columns of stated widths (CSS 2.1,
-// 17.5.2.2). A floating table (17.4.57 tblpPr) and a table holding a
-// cell that spans columns (17.4.17 gridSpan) keep their grid: how Word
-// fits them is not measured.
+// 17.5.2.2). From Word 2013's compatibility mode (compat 15), a table
+// holding a cell that spans columns (17.4.17 gridSpan) fits the same
+// way, a spanning cell wrapping within its columns, and so does a
+// floating table (17.4.57 tblpPr); before it both keep their grid.
 //
 // # Corpus evidence
 //
@@ -1077,18 +1078,35 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 //   - probe, docx: Word prints two autofit columns of 300 twips holding
 //     "Unbreakable" and "words here" 68.2 and 38 points wide, the long
 //     word on one line, "words" and "here" on two.
-func fitsText(tp *tableProps, rows [][]*cellRef) bool {
-	if boolOf(tp.layoutFixed) || tp.floating != nil || tp.width != nil && tp.width.kind != "auto" && tp.width.v > 0 {
+//   - probe, docx: in compat 15, seven 1800-twip columns under a title
+//     spanning them, and the same columns floating, print 66.8 points
+//     apart, the table from 72 to 540; three 300-twip floating columns
+//     widen the middle one to "Extraordinarily" as in the flow; a title
+//     longer than four 600-twip columns wraps inside them, 30 points
+//     each.
+//   - libreoffice/docx ooxmlexport/fdo68607.docx: in compat 14 a floating
+//     table of no width whose grid is the text width and both cell
+//     margins prints at its grid.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/complexDocx/complex_tables.docx:
+//     in an earlier mode, a table of auto width with spanning cells
+//     prints at its grid.
+func fitsText(tp *tableProps, rows [][]*cellRef, compat int) bool {
+	if compat < 15 && (tp.floating != nil || spans(rows)) {
 		return false
 	}
+	return !boolOf(tp.layoutFixed) && (tp.width == nil || tp.width.kind == "auto" || tp.width.v <= 0)
+}
+
+// spans reports a cell of rows that spans columns.
+func spans(rows [][]*cellRef) bool {
 	for _, r := range rows {
 		for _, c := range r {
 			if c.span > 1 {
-				return false
+				return true
 			}
 		}
 	}
-	return true
+	return false
 }
 
 // cellsShading returns the shading that fills the cells of the table of
