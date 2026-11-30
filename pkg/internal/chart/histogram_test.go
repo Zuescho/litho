@@ -150,3 +150,22 @@ func TestOfficeHistogram(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeHistogram_ValuesPastTheFloatRange counts values whose spread
+// passes the float range: Scott's rule's width or the range is infinite,
+// their quotient NaN, and one bin holds every value, where a bin count
+// narrowed from NaN left no bin to count into.
+func TestOfficeHistogram_ValuesPastTheFloatRange(t *testing.T) {
+	for _, vals := range [][]float64{{-1e200, 1e200}, {-1e308, 1e308}, {-1e308, 0, 1e308}} {
+		for _, b := range []Binning{{}, {Count: 5}, {ClosedLeft: true}} {
+			labels, counts := officeHistogram(vals, b)
+			total := 0.0
+			for _, c := range counts {
+				total += c
+			}
+			if len(labels) != len(counts) || total != float64(len(vals)) {
+				t.Errorf("%v %+v: %q %v, want every value in a bin", vals, b, labels, counts)
+			}
+		}
+	}
+}

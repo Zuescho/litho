@@ -125,7 +125,7 @@ func histogram(vals []float64, b Binning) ([]string, []float64) {
 	}
 	digits := 2
 	if w := bins[0].b - bins[0].a; w > 0 {
-		digits = max(1, 2-int(math.Floor(detmath.Log10(w))))
+		digits = labelDigits(w)
 	}
 	scale := detmath.Pow(10, float64(digits))
 	bound := func(v float64) string {
@@ -146,6 +146,18 @@ func histogram(vals []float64, b Binning) ([]string, []float64) {
 // a bin is a bar and a label, and a histogram of more bars than a page has
 // points is unreadable; it matches the points a series keeps.
 const maxBins = MaxPoints
+
+// labelDigits returns the decimals a histogram's bound labels keep for
+// bins of width w: two significant digits of the width, one at least. A
+// width past the float range keeps one.
+func labelDigits(w float64) int {
+	return max(1, 2-numeric.ClampInt(math.Floor(detmath.Log10(w)), -maxLabelExponent, maxLabelExponent))
+}
+
+// maxLabelExponent bounds the power of ten of a bin width [labelDigits]
+// reads: 400, past the float range's 308 and 324, so an infinite width
+// counts as the widest.
+const maxLabelExponent = 400
 
 // officeHistogram counts vals into bins as Office's histogram does: from
 // the underflow bound, else the least value, to the overflow bound, else
@@ -204,9 +216,10 @@ func officeHistogram(vals []float64, b Binning) ([]string, []float64) {
 	if !numeric.Positive(width) {
 		width = math.Max(end-start, 1)
 	}
-	count = math.Max(1, math.Min(count, maxBins))
-	k := int(count) // fits int: at most maxBins
-	digits := max(1, 2-int(math.Floor(detmath.Log10(width))))
+	// Values spread past the float range make an infinite range or
+	// width, and their quotient NaN: one bin holds them.
+	k := numeric.ClampInt(count, 1, maxBins)
+	digits := labelDigits(width)
 	scale := detmath.Pow(10, float64(digits))
 	bound := func(v float64) string {
 		return strconv.FormatFloat(math.Round(v*scale)/scale, 'f', -1, 64)
@@ -251,7 +264,7 @@ func officeHistogram(vals []float64, b Binning) ([]string, []float64) {
 			counts[len(counts)-1]++
 		default:
 			i := (v - start) / width
-			j := int(math.Floor(math.Max(0, math.Min(i, count)))) // fits int: at most maxBins
+			j := numeric.ClampInt(math.Floor(i), 0, k)
 			if !b.ClosedLeft && i == math.Floor(i) && j > 0 {
 				j--
 			}
