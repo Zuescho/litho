@@ -2,8 +2,10 @@ package docx
 
 import (
 	"context"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -289,5 +291,38 @@ func TestAltChunk_OwnStyles(t *testing.T) {
 	}
 	if st := runWith(t, root, "Own").Style; st.FontSize != 16 || st.FontStyle != css.FontItalic {
 		t.Errorf("chunk's own style at %v points, style %v; want 16, italic", st.FontSize, st.FontStyle)
+	}
+}
+
+// TestAltChunk_HeadingStylesFoundOnce finds the styles an HTML chunk's
+// headings take, the least id named "heading n" of the paragraph type,
+// in one pass over a document's styles however many headings ask.
+func TestAltChunk_HeadingStylesFoundOnce(t *testing.T) {
+	t.Parallel()
+	s := &styleSheet{byID: map[string]*style{
+		"H2b":  {id: "H2b", typ: "paragraph", name: "Heading 2"},
+		"H2a":  {id: "H2a", typ: "paragraph", name: "heading 2"},
+		"C2":   {id: "C2", typ: "character", name: "heading 2"},
+		"H7":   {id: "H7", typ: "paragraph", name: "heading 7"},
+		"H10":  {id: "H10", typ: "paragraph", name: "heading 10"},
+		"Head": {id: "Head", typ: "paragraph", name: "headings 1"},
+	}}
+	for i := range 500_000 {
+		id := "S" + strconv.Itoa(i)
+		s.byID[id] = &style{id: id, typ: "paragraph", name: id}
+	}
+	start := time.Now()
+	for range 20_000 {
+		if got := s.headingStyle(2); got != "H2a" {
+			t.Fatalf("heading 2 takes %q, want H2a", got)
+		}
+	}
+	if d := time.Since(start); d > 3*time.Second {
+		t.Errorf("20,000 headings found their style in %v", d)
+	}
+	for _, n := range []int{0, 1, 7, 10} {
+		if got := s.headingStyle(n); got != "" {
+			t.Errorf("heading %d takes %q, want none", n, got)
+		}
 	}
 }

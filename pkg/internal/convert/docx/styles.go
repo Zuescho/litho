@@ -74,6 +74,33 @@ type styleSheet struct {
 	defaultPara, defaultChar, defaultTable string
 	// absent reports a document without a styles part.
 	absent bool
+	// headings holds the paragraph style named "heading n" at n, for the
+	// headings of imported HTML, found once a set of styles; nil until
+	// asked, and again once styles are added.
+	headings []string
+}
+
+// headingStyle returns the id of the paragraph style named "heading n",
+// n 1 to 6, the least id of several, "" for none. One pass over the
+// styles finds all six: a chunk's every heading asking would cost the
+// headings times the styles.
+func (s *styleSheet) headingStyle(n int) string {
+	if s.headings == nil {
+		s.headings = make([]string, 7)
+		for id, st := range s.byID {
+			if st.typ != "paragraph" || len(st.name) != len("heading 1") || !strings.EqualFold(st.name[:len("heading ")], "heading ") {
+				continue
+			}
+			k := int(st.name[len(st.name)-1] - '0')
+			if k >= 1 && k <= 6 && (s.headings[k] == "" || id < s.headings[k]) {
+				s.headings[k] = id
+			}
+		}
+	}
+	if n < 1 || n > 6 {
+		return ""
+	}
+	return s.headings[n]
 }
 
 // parseStyles reads the styles part's root, w:styles; nil yields the

@@ -214,6 +214,7 @@ func (d *document) chunkStyles(root *ooxml.Element) {
 	for id, st := range chunk.byID {
 		if _, ok := d.styles.byID[id]; !ok {
 			d.styles.byID[id] = st
+			d.styles.headings = nil
 		}
 	}
 }
@@ -362,16 +363,10 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 // headingStyle returns the id of the document's paragraph style named
 // "heading n", the least id of several, "" for none.
 func (hb *htmlBody) headingStyle(n int) string {
-	want := "heading " + strconv.Itoa(n)
-	best := ""
 	if st := hb.d.styles; st != nil {
-		for id, s := range st.byID {
-			if strings.EqualFold(s.name, want) && s.typ == "paragraph" && (best == "" || id < best) {
-				best = id
-			}
-		}
+		return st.headingStyle(n)
 	}
-	return best
+	return ""
 }
 
 // walk converts the HTML node n.
