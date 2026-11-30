@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"context"
+	"strconv"
 	"testing"
 	"time"
 
@@ -234,5 +235,29 @@ func TestApplyFormulas_Volatile(t *testing.T) {
 		if v := out.Sheets[0].Rows[3].Cells[0].Value; v.Number != -1 {
 			t.Errorf("excel %v: NOW() = %+v, want the stored -1", doc.ExcelRules, v)
 		}
+	}
+}
+
+// TestFormula_ConcatenationPastACell evaluates a column of 20 cells, each
+// joining the one above to itself: past what a cell holds the text is
+// #VALUE!, where the doubling asks for twice the bytes a cell, 2^64 by
+// the 64th.
+func TestFormula_ConcatenationPastACell(t *testing.T) {
+	s := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{{Column: 0, Formula: `"ab"`, Value: Value{Kind: Text, Text: "ab"}}}}}}
+	for i := 1; i < 20; i++ {
+		s.Rows = append(s.Rows, Row{Index: i, Cells: []Cell{{Column: 0, Formula: "A" + strconv.Itoa(i) + "&A" + strconv.Itoa(i), Value: Value{Kind: Text, Text: "x"}}}})
+	}
+	doc := newDoc(s)
+	b := newBuilder(context.Background(), doc, nil, office.Options{})
+	out := b.formulasOf(t, doc)
+	rows := out.Sheets[0].Rows
+	if got := rows[13].Cells[0].Value; got.Kind != Text || len(got.Text) != 2<<13 {
+		t.Errorf("row 14: %v bytes of %v, want %d", len(got.Text), got.Kind, 2<<13)
+	}
+	if got := rows[14].Cells[0].Value; got.Kind != Error || got.Text != "#VALUE!" {
+		t.Errorf("row 15: %v %.20q, want #VALUE!", got.Kind, got.Text)
+	}
+	if got := rows[19].Cells[0].Value; got.Kind != Error {
+		t.Errorf("row 20: %v, want an error", got.Kind)
 	}
 }

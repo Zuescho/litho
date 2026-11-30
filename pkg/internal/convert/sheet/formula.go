@@ -288,7 +288,15 @@ func (p *fparser) concat() (fval, bool) {
 			a = fval{v: y}
 			continue
 		}
-		a = fval{v: Value{Kind: Text, Text: textOfValue(x) + textOfValue(y)}}
+		tx, ty := textOfValue(x), textOfValue(y)
+		if len(tx)+len(ty) > maxCellText {
+			// A text past what a cell holds is an error, as Excel
+			// answers it: a chain of cells each joining the one before
+			// to itself would otherwise double its text a cell.
+			a = fval{v: Value{Kind: Error, Text: errValue}}
+			continue
+		}
+		a = fval{v: Value{Kind: Text, Text: tx + ty}}
 	}
 	return a, true
 }
