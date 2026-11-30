@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-30T20:50:37Z",
+  "captured_at": "2026-11-30T21:04:41Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -46017,14 +46017,14 @@
     "libreoffice/xlsx": {
       "features": {
         "diff": {
-          "matched": 220,
+          "matched": 221,
           "mismatched": 4,
-          "skipped": 28,
+          "skipped": 27,
           "metrics": {
             "convert_error": 0,
-            "dead_end": 4,
+            "dead_end": 3,
             "dead_end_passes": 0,
-            "pages_equal": 224,
+            "pages_equal": 225,
             "reference_fonts_missing": 24,
             "reference_undrawn": 0
           },
@@ -47445,6 +47445,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "sc/tdf124525.xlsx": {
+              "layout": 0.9507,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "sc/tdf129985.xlsx": {
               "layout": 0.9689,
               "link_recall": 1,
@@ -47841,7 +47849,6 @@
             "sc/preserve-whitespace.xlsx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.457, strict 1.000, outline recall 1.000",
             "sc/tdf105272.xlsx": "unscored: the reference draws CenturyGothic, CenturyGothic-Bold, which no fixture font draws as it does",
             "sc/tdf120301_xmlSpaceParsing.xlsx": "unscored: the reference draws SegoeUI, which no fixture font draws as it does",
-            "sc/tdf124525.xlsx": "unscored (dead end, rig): Office printed the reference on A4: the Letter page setup the rig gives a sheet that names no paper failed on the package's empty folder entries",
             "sc/tdf130104_indent.xlsx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
             "sc/tdf130959.xlsx": "unscored (dead end, web): Excel for the web rewrites the workbook's links to URIs of its own, which litho does not copy",
             "sc/tdf137543.xlsx": "unscored: the reference draws Aptos-Narrow-Italic, which no fixture font draws as it does",
