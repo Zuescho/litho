@@ -332,7 +332,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 		// spaces, which the measure leaves out at a line's end, counts.
 		fw := (b.m.width(d.font, "|"+strings.Repeat(string(d.res.Fill), 20)+"|") - b.m.width(d.font, "||")) / 20
 		if fw > 0 && room-tw > fw {
-			n := min(int((room-tw)/fw), maxCellText)
+			n := int(math.Min((room-tw)/fw, maxCellText)) // fits int: at most maxCellText, clamped in float first
 			at := min(max(d.res.FillAt, 0), len(d.text))
 			fill := strings.Repeat(string(d.res.Fill), n)
 			d.text = d.text[:at] + fill + d.text[at:]
@@ -720,7 +720,7 @@ func (b *pageBuilder) keepShownLines(para *layout.Node, h, pitch float64) {
 	// hundredth of a point apart clamp nothing.
 	lines := min(math.Floor(max(h, 0)/max(pitch, 0.01)-1e-9), maxSide*100)
 	st := *para.Style
-	st.LineClamp.MaxLines = 1 + max(int(lines), 0) // fits int: at most maxSide*100
+	st.LineClamp.MaxLines = 1 + numeric.ClampInt(lines, 0, math.MaxInt-1)
 	para.Style = &st
 }
 

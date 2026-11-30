@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -109,8 +110,8 @@ func (e *engine) imageShape(f *box, so *css.ShapeOutside, m float64) *floatShape
 	if !(w > 0) || !(h > 0) {
 		return nil
 	}
-	rows := max(int(min(math.Ceil(h/css.Pt), maxShapeCells)), 1)               // fits int: at most maxShapeCells
-	cols := max(int(min(math.Ceil(w/css.Pt), maxShapeCells/float64(rows))), 1) // fits int: at most maxShapeCells
+	rows := numeric.ClampInt(math.Ceil(h/css.Pt), 1, maxShapeCells)
+	cols := numeric.ClampInt(math.Ceil(w/css.Pt), 1, maxShapeCells/rows)
 	var alpha func(x, y float64) float64
 	if g := so.Image.Gradient; g != nil {
 		fill, ok := e.gradientFill(g, w, h, f.y)
@@ -228,8 +229,8 @@ func pictureAlpha(pic *Picture, w, h float64) func(x, y float64) float64 {
 		return opaque
 	}
 	return func(x, y float64) float64 {
-		c := min(max(int(x/w*float64(src.Width)), 0), src.Width-1)   // fits int: clamped to the width
-		r := min(max(int(y/h*float64(src.Height)), 0), src.Height-1) // fits int: clamped to the height
+		c := numeric.ClampInt(x/w*float64(src.Width), 0, src.Width-1)
+		r := numeric.ClampInt(y/h*float64(src.Height), 0, src.Height-1)
 		return float64(a[r*src.Width+c]) / 255
 	}
 }
@@ -721,7 +722,7 @@ func capReach(a, b wrapPt, e, m float64, below bool) (float64, float64, bool) {
 func (s *floatShape) rowExtent(y0, y1 float64) (float64, float64, bool) {
 	lo, hi := math.Inf(1), math.Inf(-1)
 	m := s.margin
-	first := max(int(math.Floor((y0-m-s.rowTop)/s.rowH)), 0) // fits int: clamped to the row count below
+	first := numeric.ClampInt(math.Floor((y0-m-s.rowTop)/s.rowH), 0, math.MaxInt)
 	for i := first; i < len(s.rows); i++ {
 		top := s.rowTop + float64(float64(i)*s.rowH)
 		if top > y1+m {

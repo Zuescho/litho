@@ -94,7 +94,7 @@ const pixelSlack = 1.0 / 4096
 // down to it, so that a box whose sides differ in their last bits between
 // machines takes the same pixels on each. Plan rounds its sides so.
 func PixelSide(v float64) int {
-	return max(int(math.Ceil(v-pixelSlack)), 1) // fits int: at most 2^20 times MaxScale
+	return numeric.ClampInt(math.Ceil(v-pixelSlack), 1, math.MaxInt)
 }
 
 // Page counts the pixels of the surfaces one page's effects take, against

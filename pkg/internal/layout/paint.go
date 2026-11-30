@@ -2559,7 +2559,7 @@ func blinkWave(thick float64, under, through bool) wave {
 func (w wave) ops(origin, x0, x1, mid float64) []typeset.PathOp {
 	first := 0
 	if x0 > origin {
-		first = min(int((x0-origin)/w.length), maxWaveSegments) // fits int: capped
+		first = numeric.ClampInt((x0-origin)/w.length, 0, maxWaveSegments)
 	}
 	x := origin + float64(float64(first)*w.length)
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: mid}}}}
@@ -2614,7 +2614,7 @@ func zigzagOps(origin, x0, x1, top, u float64) []typeset.PathOp {
 	xs := []float64{x0}
 	k := 0
 	if x0 > origin {
-		k = min(int((x0-origin)/u), maxWaveSegments) // fits int: capped
+		k = numeric.ClampInt((x0-origin)/u, 0, maxWaveSegments)
 	}
 	for n := 0; n < maxWaveSegments; n, k = n+1, k+1 {
 		v := origin + float64(float64(k)*u)
@@ -2663,7 +2663,7 @@ func waveOps(origin, x0, x1, mid, thick float64) []typeset.PathOp {
 	}
 	first := 0
 	if x0 > origin {
-		first = min(int((x0-origin)/step), maxWaveSegments) // fits int: capped
+		first = numeric.ClampInt((x0-origin)/step, 0, maxWaveSegments)
 	}
 	ops := []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0, Y: y(x0, first)}}}}
 	for k, n := first+1, 0; n < maxWaveSegments; k, n = k+1, n+1 {

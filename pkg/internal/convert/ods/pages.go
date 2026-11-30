@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -348,7 +349,7 @@ func (r *reader) scale(pg *sheet.PageSetup, pp odf.Props) {
 		return min(n, maxScaleTo), true
 	}
 	if pc, ok := odf.Percent(pp.Get("style:scale-to")); ok && pc > 0 {
-		pg.Scale = max(minScale, min(maxScale, int(float64(pc*100)+0.5))) // fits int: odf.Percent caps pc at 10,000
+		pg.Scale = numeric.ClampInt(float64(pc*100)+0.5, minScale, maxScale)
 	}
 	x, okX := count("style:scale-to-X")
 	y, okY := count("style:scale-to-Y")

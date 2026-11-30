@@ -3,6 +3,7 @@ package chart
 import (
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -274,11 +275,11 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		entries = entries[:n]
 		cols, rows = 1, n
 	case side:
-		maxRows := max(int((rem.Height-2*yPad)/maxEntryH), 1)
+		maxRows := numeric.ClampInt((rem.Height-2*yPad)/maxEntryH, 1, math.MaxInt)
 		cols = (n + maxRows - 1) / maxRows
 		rows = (n + cols - 1) / cols
 	default:
-		maxCols := max(int((rem.Width-2*xPad)/maxEntryW), 1)
+		maxCols := numeric.ClampInt((rem.Width-2*xPad)/maxEntryW, 1, math.MaxInt)
 		if office && oneRow(entries, symPlus, xOff, rem.Width-2*xPad) {
 			maxCols = n
 		}

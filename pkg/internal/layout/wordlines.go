@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -293,7 +294,7 @@ func waveSide(s css.Side, r typeset.Rect, a, z, period float64, c typeset.Color)
 		length = r.Height
 	}
 	step := period / 2
-	teeth := min(int(math.Ceil(length/step)), maxWaveTeeth) // fits int: at most maxWaveTeeth
+	teeth := numeric.ClampInt(math.Ceil(length/step), math.MinInt, maxWaveTeeth)
 	if teeth > 0 {
 		step = length / float64(teeth)
 	}

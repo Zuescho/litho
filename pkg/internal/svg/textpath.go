@@ -108,7 +108,7 @@ func (tp *textPath) flatten(ops []typeset.PathOp) {
 		case typeset.CurveTo:
 			p0 := cur
 			poly := detmath.Hypot(op.P[0].X-p0.X, op.P[0].Y-p0.Y) + detmath.Hypot(op.P[1].X-op.P[0].X, op.P[1].Y-op.P[0].Y) + detmath.Hypot(op.P[2].X-op.P[1].X, op.P[2].Y-op.P[1].Y)
-			n := min(max(int(math.Ceil(poly/2)), 4), 32) // fits int: clamped to 4..32
+			n := numeric.ClampInt(math.Ceil(poly/2), 4, 32)
 			for i := 1; i <= n; i++ {
 				t := float64(i) / float64(n)
 				u := 1 - t

@@ -405,7 +405,7 @@ func tileSpans(rep css.ImageRepeat, start, size, n, k float64) []span {
 	if c > limit {
 		return nil
 	}
-	out := make([]span, 0, max(int(c), 0)) // fits int: at most limit, checked above
+	out := make([]span, 0, numeric.ClampInt(c, 0, math.MaxInt))
 	for i := 0.0; i < c; i++ {
 		out = append(out, span{first + float64(i*t), t})
 	}

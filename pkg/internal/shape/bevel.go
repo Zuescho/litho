@@ -272,7 +272,7 @@ func (s *Scene) bevelBands(paths []Path, box typeset.Rect, rot float64, flipH, f
 	if edges == 0 {
 		return nil, nil, nil, false
 	}
-	steps := min(maxBevelSteps, max(minBevelSteps, int(math.Ceil(w/bevelStep)))) // fits int: at most maxBevelSteps
+	steps := numeric.ClampInt(math.Ceil(w/bevelStep), minBevelSteps, maxBevelSteps)
 	steps = max(1, min(steps, MaxBevelQuads/edges))
 	l := s.lighting(&p)
 	toViewer := l.toViewer
@@ -295,7 +295,7 @@ func (s *Scene) bevelBands(paths []Path, box typeset.Rect, rot float64, flipH, f
 	// edge on a front of no colour.
 	reach := steps
 	if !(c.A > 0) {
-		reach = max(1, int(math.Ceil(min(float64(steps), float64(r.Width*float64(steps))/w)))) // fits int: at most steps
+		reach = numeric.ClampInt(math.Ceil(float64(r.Width*float64(steps))/w), 1, steps)
 	}
 	var quads []quad
 	allNormals := make([][][3]float64, len(loops))

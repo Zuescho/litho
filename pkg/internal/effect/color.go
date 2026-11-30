@@ -285,13 +285,13 @@ func (f TransferFunc) Table() LUT {
 			if n == 1 {
 				r = f.Values[0]
 			} else if n > 1 {
-				k := min(int(float64(c*float64(n-1))), n-2) // fits int: within [0, n-2]
+				k := numeric.ClampInt(float64(c*float64(n-1)), 0, n-2)
 				lo, hi := f.Values[k], f.Values[k+1]
 				r = lo + mul(float64(c-float64(k)/float64(n-1))*float64(n-1), hi-lo)
 			}
 		case TransferDiscrete:
 			if n > 0 {
-				r = f.Values[min(int(float64(c*float64(n))), n-1)] // fits int: within [0, n-1]
+				r = f.Values[numeric.ClampInt(float64(c*float64(n)), 0, n-1)]
 			}
 		case TransferLinear:
 			r = mul(f.Slope, c) + f.Intercept

@@ -598,7 +598,7 @@ func (wp *warper) mapEnvelope(ops []typeset.PathOp, m typeset.Matrix, lt *laneTe
 			u, _ := toUV(p)
 			lo, hi = min(lo, u), max(hi, u)
 		}
-		n := min(max(int(math.Ceil((hi-lo)/warpStep)), 1), maxWarpPieces)
+		n := numeric.ClampInt(math.Ceil((hi-lo)/warpStep), 1, maxWarpPieces)
 		for i := range n {
 			_, b, c, d := cubicPiece(p0, p1, p2, p3, float64(i)/float64(n), float64(i+1)/float64(n))
 			out = append(out, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{move(b), move(c), move(d)}})

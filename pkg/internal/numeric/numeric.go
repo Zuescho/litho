@@ -16,3 +16,20 @@ func PositiveFinite(v float64) bool { return v > 0 && !math.IsInf(v, 1) }
 
 // NonNegative reports whether v is zero or greater. It is false for NaN.
 func NonNegative(v float64) bool { return v >= 0 }
+
+// ClampInt returns v truncated toward zero as an int held to [lo, hi]: lo
+// for a v below lo, the negative infinity and NaN among them, hi for one
+// past hi, the positive infinity among them. It bounds the float before it
+// narrows it, since Go leaves the conversion of a NaN, an infinity or a
+// float past the int range to the platform: amd64 turns +Inf into the
+// most negative int, which a min taken after the conversion keeps. lo is
+// at most hi.
+func ClampInt(v float64, lo, hi int) int {
+	switch {
+	case !(v >= float64(lo)):
+		return lo
+	case v >= float64(hi):
+		return hi
+	}
+	return int(v) // fits int: within [lo, hi], checked above
+}

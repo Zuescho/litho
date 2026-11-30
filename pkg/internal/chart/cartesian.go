@@ -799,7 +799,7 @@ func (rd *renderer) fitScale(d *dim) {
 	}
 	if need > 0 || same > 0 {
 		if need > 0 {
-			opt.maxCount = max(2, int(d.length()/need))
+			opt.maxCount = numeric.ClampInt(d.length()/need, 2, math.MaxInt)
 		}
 		if same > 0 {
 			opt.maxCount = max(2, min(opt.maxCount, len(ticks)/(same+1)))

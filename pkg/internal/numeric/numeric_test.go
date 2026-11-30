@@ -37,3 +37,26 @@ func TestTests(t *testing.T) {
 		}
 	}
 }
+
+func TestClampInt(t *testing.T) {
+	for _, tc := range []struct {
+		v      float64
+		lo, hi int
+		want   int
+	}{
+		{2.7, 0, 10, 2},
+		{-2.7, -5, 10, -2},
+		{0.5, 1, 10, 1},
+		{10.5, 0, 10, 10},
+		{9.9, 0, 10, 9},
+		{math.Inf(1), 0, 10, 10},
+		{math.Inf(-1), 0, 10, 0},
+		{math.NaN(), 3, 10, 3},
+		{1e300, 0, math.MaxInt, math.MaxInt},
+		{-1e300, math.MinInt, 0, math.MinInt},
+	} {
+		if got := ClampInt(tc.v, tc.lo, tc.hi); got != tc.want {
+			t.Errorf("ClampInt(%v, %d, %d) = %d, want %d", tc.v, tc.lo, tc.hi, got, tc.want)
+		}
+	}
+}

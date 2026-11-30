@@ -398,7 +398,7 @@ func (pr *projection) image(v *typeset.Image, m typeset.Matrix) typeset.Fragment
 	n := 1
 	if strays > meshTolerance {
 		// The error of an affine piece falls with the square of its size.
-		n = min(maxImageMesh, int(math.Ceil(math.Sqrt(strays/meshTolerance)))) // fits int: at most maxImageMesh
+		n = int(math.Min(maxImageMesh, math.Ceil(math.Sqrt(strays/meshTolerance)))) // fits int: at most maxImageMesh, an infinite or NaN stray clamped in float first
 	}
 	edge := []typeset.PathOp{
 		{Kind: typeset.MoveTo, P: [3]typeset.Point{pr.at(m, corner(0, 0))}},

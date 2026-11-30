@@ -622,7 +622,7 @@ func positions(rep css.Repeat, start, size, areaStart, areaSize, clipStart, clip
 	if n > limit {
 		return make([]float64, maxBackgroundTiles+1)
 	}
-	out := make([]float64, 0, max(int(n), 0)) // fits int: at most limit, checked above
+	out := make([]float64, 0, numeric.ClampInt(n, 0, math.MaxInt))
 	for i := 0.0; i < n; i++ {
 		out = append(out, first+float64(i*size))
 	}

@@ -293,7 +293,7 @@ func (e *engine) filterImage(fs []css.Filter, frags []typeset.Fragment, box type
 func cssPixelGrid(res effect.Resolution, w, h float64) effect.Resolution {
 	n := max(math.Floor(float64(res.Scale*css.Pt)), 1)
 	k := n / css.Pt
-	out := effect.Resolution{Scale: k, W: max(int(math.Ceil(float64(w*k)-1e-9)), 1), H: max(int(math.Ceil(float64(h*k)-1e-9)), 1)} // fits int: w and h are within the cap of effect.Plan
+	out := effect.Resolution{Scale: k, W: numeric.ClampInt(math.Ceil(float64(w*k)-1e-9), 1, math.MaxInt), H: numeric.ClampInt(math.Ceil(float64(h*k)-1e-9), 1, math.MaxInt)}
 	if out.W > maxFilterSide || out.H > maxFilterSide || int64(out.W)*int64(out.H) > effect.MaxPixels {
 		return res
 	}
