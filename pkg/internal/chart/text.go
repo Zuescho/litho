@@ -282,6 +282,9 @@ type renderer struct {
 	// fixed is the plot area's rectangle without its axis labels when the
 	// file fixes it, nil when the layout finds it.
 	fixed *typeset.Rect
+	// autoPlot is the plot area's rectangle with its axis labels as the
+	// layout finds it, before a rectangle the file states replaces it.
+	autoPlot typeset.Rect
 	// points indexes each series' point overrides by point index.
 	points map[*Series]map[int]*Point
 	// shown, when not nil, is the part of the page that shows

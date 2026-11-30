@@ -630,8 +630,9 @@ const officeSpanCap = maxAutoTicks
 // long, whose labels are lineH points high: one interval for every
 // officeLabelPitch label lines along it, at least one and at most
 // maxAutoTicks. The labels' widths do not count. Excel drops the part of
-// an interval left at the end; PowerPoint, in a chart of a presentation,
-// rounds it to the nearest interval.
+// an interval left at the end; PowerPoint, in a three-dimensional chart of
+// a presentation, rounds it to the nearest interval, and counts a
+// two-dimensional one by powerPointHorizontalIntervals.
 //
 // # Corpus evidence
 //
@@ -669,6 +670,58 @@ func officeHorizontalIntervals(length, lineH float64, round bool) int {
 		return officeClampIntervals(math.Round(n))
 	}
 	return officeClampIntervals(math.Floor(n))
+}
+
+// powerPointHorizontalIntervals returns the most major intervals
+// PowerPoint's automatic scale gives a value axis drawn across a
+// two-dimensional chart: one interval for every powerPointDigitPitch
+// widths of a digit of its labels, digit points wide, along length, the
+// plot area's length under the chart's automatic layout before any axis
+// label takes room, rounded to the nearest whole number, at least one and
+// at most maxAutoTicks. The count reads neither the plot area's final
+// length, which the category labels beside it shorten, nor a plot area
+// the file places by hand (ECMA-376 Part 1, 21.2.2.95 manualLayout), nor
+// the labels' number format.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: 52 bar charts 2.4 in high over 1.2 to 4.4 and 3.16 to
+//     4.45, frames 2.0 to 4.0 in wide, value labels in Calibri 10 and 12,
+//     Arial 10 and 12 and Times New Roman 12: PowerPoint labels 0 to 5 by
+//     1 where the length holds 4.5 pitches (Calibri 10 from 3.2 in,
+//     Calibri 12 and Arial 10 from 3.6 in, Arial 12 at 4.0 in) and 0 to 6
+//     by 2 below it, on every chart. The windows bound the pitch to
+//     (8.69, 8.99] digits. A digit's width tells the faces apart where
+//     their line heights order them the other way: Arial 10, lines 11.5
+//     pt, refuses what Calibri 12, lines 14.6 pt, refuses, and keeps what
+//     it keeps.
+//   - probe, pptx: the same bars under five category names that wrap to
+//     two lines and take 35 to 90 pt from the plot area take the counts of
+//     one-letter categories frame by frame: 0 to 5 by 1 on a final axis of
+//     138.6 pt at 4.0 in, where one-letter categories leave 251.9 pt; the
+//     number formats General and #,##0 count alike.
+//   - libreoffice/pptx: chart2/tdf48041.pptx places its plot area 180.5 pt
+//     wide by hand in a frame 329.2 pt wide; PowerPoint labels its Arial 12
+//     axis 0 to 5 by 1, the count of the automatic plot area.
+func powerPointHorizontalIntervals(length, digit float64) int {
+	if !numeric.Positive(digit) {
+		return maxAutoTicks
+	}
+	return officeClampIntervals(math.Round(length / float64(powerPointDigitPitch*digit)))
+}
+
+// powerPointDigitPitch is the length of a major interval of a value axis
+// drawn across a PowerPoint chart, in widths of a digit of its labels
+// (powerPointHorizontalIntervals).
+const powerPointDigitPitch = 8.85
+
+// digitWidth returns the advance of the digit 0 in st, 0 when the text
+// stack cannot lay it out.
+func (rd *renderer) digitWidth(st TextStyle) float64 {
+	if b := rd.measure("0", st, 0); b != nil {
+		return b.w
+	}
+	return 0
 }
 
 // officeLabelPitch is the length of a major interval of a value axis drawn

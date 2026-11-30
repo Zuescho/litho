@@ -53,6 +53,10 @@ type dim struct {
 	loc models.Locale
 	// other is the crossing dimension.
 	other *dim
+	// autoLength is the length along d of the plot area the chart's
+	// automatic layout gives before any axis label takes room, 0 for a
+	// three-dimensional plot (powerPointHorizontalIntervals).
+	autoLength float64
 
 	// The geometry of the last layout pass.
 	inner  typeset.Rect
@@ -270,6 +274,18 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	avail = rd.reserveTitles(avail, all...)
 	inner := avail
 	pj := rd.threeD(g0)
+	if pj == nil {
+		auto := avail
+		if c.PlotLayout != nil {
+			auto = rd.reserveTitles(rd.autoPlot, all...)
+		}
+		for _, d := range all {
+			d.autoLength = auto.Width
+			if d.vertical {
+				d.autoLength = auto.Height
+			}
+		}
+	}
 	// fit lays the plot out in inner. A three-dimensional plot puts its
 	// axes, labels and series on its front plane: in the oblique view the
 	// rest of inner is taken by its depth; the turned view sizes its plot
@@ -735,7 +751,8 @@ func (rd *renderer) fitScale(d *dim) {
 	if d.officeScale {
 		if b := rd.measure(d.tickText(ticks[0]), d.style(), 0); b != nil {
 			lineH := faceLineHeight(b.lines[0], b.style.Size)
-			if d.vertical {
+			switch {
+			case d.vertical:
 				h := officeLabelLine(lineH)
 				if rd.c.PowerPoint {
 					h = powerPointLabelHeight(float64(b.style.Size))
@@ -747,7 +764,9 @@ func (rd *renderer) fitScale(d *dim) {
 					opt.maxCount = officeLabelIntervals(d.length()+rd.officeLabelExcess(d.other), h)
 					opt.spanCap = officeSpanCap
 				}
-			} else {
+			case rd.c.PowerPoint && d.autoLength > 0:
+				opt.maxCount = powerPointHorizontalIntervals(d.autoLength, rd.digitWidth(d.style()))
+			default:
 				opt.maxCount = officeHorizontalIntervals(d.length(), lineH, rd.c.PowerPoint)
 			}
 			if same > 0 {

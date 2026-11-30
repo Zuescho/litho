@@ -188,6 +188,7 @@ func (rd *renderer) render(r typeset.Rect) {
 		dx, dy = pieDistance, pieDistance
 	}
 	plot := typeset.Rect{X: rem.X + dx, Y: rem.Y + dy, Width: rem.Width - 2*dx, Height: rem.Height - 2*dy}
+	rd.autoPlot = plot
 	if l := c.PlotLayout; l != nil && l.Width > 0 && l.Height > 0 {
 		// A plot area the file places: its rectangle with the axis labels,
 		// or without them, as a pie's always is (oox's PlotAreaConverter,

@@ -387,6 +387,75 @@ func TestOfficeHorizontalIntervals_PowerPoint(t *testing.T) {
 	}
 }
 
+// TestPowerPointHorizontalIntervals holds PowerPoint's count of a value
+// axis across a two-dimensional chart to its probes: the automatic plot
+// area's length over 8.85 widths of a digit, rounded.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: bars over 3.16 to 4.45, the plot areas of frames 2.4 to
+//     4.0 in wide without labels, digits of Calibri 10 (5.068 pt), Calibri
+//     12 (6.082), Arial 10 (5.562), Arial 12 (6.674) and Times New Roman 12
+//     (6.0); PowerPoint's scales.
+func TestPowerPointHorizontalIntervals(t *testing.T) {
+	tests := []struct {
+		name          string
+		length, digit float64
+		wantMax       float64
+		wantStep      float64
+	}{
+		{"Calibri 10, 2.8 in", 188.6, 5.068, 6, 2},
+		{"Calibri 10, 3.2 in", 217.4, 5.068, 5, 1},
+		{"Calibri 12, 3.2 in", 217.4, 6.082, 6, 2},
+		{"Calibri 12, 3.6 in", 246.2, 6.082, 5, 1},
+		{"Arial 10, 3.2 in", 217.4, 5.562, 6, 2},
+		{"Arial 10, 3.6 in", 246.2, 5.562, 5, 1},
+		{"Arial 12, 2.4 in", 159.8, 6.674, 6, 2},
+		{"Arial 12, 3.6 in", 246.2, 6.674, 6, 2},
+		{"Arial 12, 4.0 in", 275.0, 6.674, 5, 1},
+		{"Times 12, 3.2 in", 217.4, 6.0, 6, 2},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			n := powerPointHorizontalIntervals(tt.length, tt.digit)
+			s := autoScale(nil, 3.16, 4.45, scaleOptions{zero: true, border: true, maxCount: n})
+			if s.min != 0 || s.max != tt.wantMax || math.Abs(s.major-tt.wantStep) > 1e-9 {
+				t.Errorf("scale = [%v, %v] by %v, want [0, %v] by %v", s.min, s.max, s.major, tt.wantMax, tt.wantStep)
+			}
+		})
+	}
+}
+
+// TestRender_PowerPointBarsCountTheAutomaticPlot holds a PowerPoint bar
+// chart's value axis to the count of its automatic plot area: category
+// labels that take room from the plot area and a plot area the file
+// places by hand leave it as it is.
+func TestRender_PowerPointBarsCountTheAutomaticPlot(t *testing.T) {
+	bars := func() *Chart {
+		c := officeChart(3.70, 4.04, 3.16, 4.45)
+		c.PowerPoint = true
+		c.Groups[0].Horizontal = true
+		c.Axes[1].Style = TextStyle{Size: 10}
+		return c
+	}
+	long := bars()
+	long.Groups[0].Series[0].Categories = Data{Values: strs("Free offers or discounts", "Physical prizes", "Experience incentives", "Points or credits")}
+	placed := bars()
+	placed.PlotLayout = &ManualLayout{X: 0.6, Y: 0.1, Width: 0.2, Height: 0.7, Inner: true}
+	for _, tt := range []struct {
+		name string
+		c    *Chart
+	}{{"long categories", long}, {"placed plot", placed}} {
+		t.Run(tt.name, func(t *testing.T) {
+			frags := Render(context.Background(), ahem(t), tt.c, typeset.Rect{Width: 520, Height: 200})
+			got := strings.Join(texts(frags), " ")
+			if !strings.Contains(got, "0 1 2 3 4 5") || strings.Contains(got, "0.5") || strings.Contains(got, "6") {
+				t.Errorf("labels = %q, want 0 to 5 by 1", got)
+			}
+		})
+	}
+}
+
 // officeChart returns barChart(values...) under OfficeRules with labelled
 // axes, its plot area filled blue.
 func officeChart(values ...float64) *Chart {
