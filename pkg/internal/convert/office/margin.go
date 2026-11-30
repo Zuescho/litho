@@ -73,6 +73,12 @@ const (
 	marginMarkSide       = 5.6
 )
 
+// marginMaxText bounds the bytes of a comment's text a box lays out.
+// Anti-DoS guard, not spec-mandated: a box shows a few lines of about 25
+// characters, and a page of 2,048 comments of 16 KiB each would lay out
+// 32 MiB of text that no box shows.
+const marginMaxText = 1024
+
 // marginDash is the dash pattern of the line from a comment to its box.
 var marginDash = []float64{2.8125, 1.6875}
 
@@ -342,7 +348,12 @@ func (m *MarginNotes) box(n *note, x, boxH float64) ([]typeset.Fragment, error) 
 	textRoom := typeset.Rect{X: x, Y: n.top, Width: marginTextWidth, Height: max(boxH-marginMetaRoom, 0)}
 	cut := false
 	y := n.top + marginFirstBaseline
-	for _, para := range strings.Split(n.c.Text, "\n") {
+	body := n.c.Text
+	if len(body) > marginMaxText {
+		cut = true
+		body = strings.ToValidUTF8(body[:marginMaxText], "")
+	}
+	for _, para := range strings.Split(body, "\n") {
 		lines, err := m.lines(para, m.face, float64(m.size*marginScale), marginTextWidth)
 		if err != nil {
 			return nil, err

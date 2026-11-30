@@ -134,3 +134,33 @@ func TestPageHeights_OnlyInTheMargin(t *testing.T) {
 		t.Errorf("point at (%v, %v)", x, y)
 	}
 }
+
+// TestMarginNotes_LongCommentCut reaches marginMaxText: a comment far
+// longer than its box lays out no more than the cap and marks the cut.
+func TestMarginNotes_LongCommentCut(t *testing.T) {
+	fonts := marginFonts(t)
+	span := &typeset.StructElem{Role: "Annot"}
+	c := &typeset.Comment{Text: strings.Repeat("word ", 4*typeset.MaxCommentText/5)}
+	pg := &typeset.Page{Width: 600, Height: 800, Comments: []typeset.CommentMark{{Comment: c, At: typeset.Rect{X: 10, Y: 10, Width: 5, Height: 5}, Parent: span}}}
+	if err := NewMarginNotes(context.Background(), fonts, "Liberation Serif", 12).Page(pg); err != nil {
+		t.Fatal(err)
+	}
+	var b strings.Builder
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Text:
+				for _, g := range v.Glyphs {
+					b.WriteString(g.Text)
+				}
+			}
+		}
+	}
+	walk(pg.Content)
+	if got := b.String(); len(got) > marginMaxText || !strings.HasSuffix(got, "...") {
+		t.Errorf("box text of %d bytes ending %q", len(got), got[max(0, len(got)-8):])
+	}
+}
