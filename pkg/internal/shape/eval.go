@@ -150,13 +150,28 @@ func (ev *evaluator) guide(i int) float64 {
 	} else {
 		gd = &ev.def.Guides[i-len(ev.def.Adjust)]
 	}
-	v := apply(gd.Op, ev.arg(gd.Args[0]), ev.arg(gd.Args[1]), ev.arg(gd.Args[2]))
+	v := guideValue(apply(gd.Op, ev.arg(gd.Args[0]), ev.arg(gd.Args[1]), ev.arg(gd.Args[2])))
 	ev.depth--
-	if !numeric.Finite(v) {
-		v = 0
-	}
 	ev.vals[i], ev.state[i] = v, guideDone
 	return v
+}
+
+// maxGuideValue bounds a guide's value and a constant operand: 10^100.
+// Anti-DoS guard, not spec-mandated: ECMA-376 Part 1, 20.1.10.16 bounds
+// a coordinate at 27,273,042,316,900 EMU, but the presets square lengths
+// in EMU in their guides (a height times itself), so a guide holds far
+// more; the
+// path arithmetic that places a point (an arc's centre, a mirrored
+// corner) adds and multiplies a few of them, which a value past 10^100
+// could carry to an infinite coordinate and fail the conversion.
+const maxGuideValue = 1e100
+
+// guideValue returns v held to [-maxGuideValue, maxGuideValue], 0 for NaN.
+func guideValue(v float64) float64 {
+	if math.IsNaN(v) {
+		return 0
+	}
+	return max(-maxGuideValue, min(v, maxGuideValue))
 }
 
 // fail records the first evaluation problem.
@@ -170,7 +185,7 @@ func (ev *evaluator) fail(msg string) {
 func (ev *evaluator) arg(a Arg) float64 {
 	switch a.Kind {
 	case ArgConst:
-		return a.Value
+		return guideValue(a.Value)
 	case ArgGuide:
 		return ev.guide(a.Ref)
 	case ArgBuiltin:

@@ -188,6 +188,31 @@ func TestPaths_CustomGuidesAndArc(t *testing.T) {
 	}
 }
 
+// TestPaths_GuidesPastAnyLength draws a custom geometry whose guides and
+// constants pass any length, a radius of 1e308 among them: every point
+// stays finite, where the arc's centre, a radius from the current point,
+// overflowed to an infinity the writer refuses.
+func TestPaths_GuidesPastAnyLength(t *testing.T) {
+	var d DrawingML
+	d.Guide("h", "val 1e308", false)
+	d.Guide("hh", "*/ h h 1", false)
+	d.Path(100, 100, FillNorm, true)
+	d.Command(CmdMove, "h", "0")
+	d.Command(CmdArc, "h", "h", "0", "hh")
+	d.Command(CmdArc, "1e308", "1e308", "cd2", "cd2")
+	d.Command(CmdLine, "-1e308", "h")
+	d.Command(CmdClose)
+	for _, p := range Paths(&Geometry{Custom: d.Custom()}, typeset.Rect{Width: 100, Height: 50}) {
+		for _, op := range p.Ops {
+			for _, q := range op.P {
+				if math.IsInf(q.X, 0) || math.IsNaN(q.X) || math.IsInf(q.Y, 0) || math.IsNaN(q.Y) {
+					t.Fatalf("operator %v at %v, want finite points", op.Kind, q)
+				}
+			}
+		}
+	}
+}
+
 // TestPaths_PathSpaceAndModes checks a path with its own coordinate space
 // and fill and stroke settings.
 func TestPaths_PathSpaceAndModes(t *testing.T) {
