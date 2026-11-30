@@ -784,3 +784,17 @@ func TestRender_RoundedCorners(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_CalcUprightLabelsBreakAtTheHeight breaks a category label
+// turned upright under LibreOffice's rules at two thirds of the chart's
+// height: "aaaa bbbb", 90 pt of Ahem, on one line in a chart 150 pt high.
+func TestRender_CalcUprightLabelsBreakAtTheHeight(t *testing.T) {
+	c := barChart(1, 2)
+	c.Groups[0].Series[0].Categories = Data{Values: strs("aaaa bbbb cccc", "dddd eeee ffff"), Cached: true}
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	c.Axes[0].Style = TextStyle{Size: 10, Rotation: 90}
+	got := strings.Join(texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 150})), "|")
+	if !strings.Contains(got, "aaaa bbbb |cccc|") {
+		t.Errorf("labels %q, want aaaa bbbb on one line, cccc on the next", got)
+	}
+}

@@ -788,6 +788,21 @@ func (rd *renderer) fitScale(d *dim) {
 	}
 }
 
+// calcUprightWrap is the share of the chart's height at which LibreOffice
+// breaks a category label turned by a quarter turn: the room it gives a
+// label standing upright under the axis is the chart's height, not the
+// distance between the ticks (chart2's VCartesianAxis::createTextShapes,
+// the label's maximum space at 90 and 270 degrees).
+//
+// # Corpus evidence
+//
+//   - probe, ods: libreoffice/ods chart2/tdf108021.ods's labels "Very
+//     long name1, Very long name1, Very long name1" turned upright in
+//     charts 141.7, 198.4, 255.1, 311.8 and 368.5 pt high break after
+//     76.5, 120.4 and 155.6 pt, 199.6 pt, then not at all (232.1 pt):
+//     limits that hold together from 0.640 to 0.700 of the height.
+const calcUprightWrap = 2.0 / 3
+
 // style returns the tick label style of d.
 func (d *dim) style() TextStyle {
 	if d.ax != nil {
@@ -860,6 +875,9 @@ func (rd *renderer) placeLabels(d *dim) {
 			if s := math.Abs(detmath.Sin(st.Rotation * math.Pi / 180)); s > 0.5 {
 				// A turned label breaks at a share of the chart's height.
 				maxW = rd.page.Height * 0.4 / s
+				if !rd.office() && math.Mod(math.Abs(st.Rotation), 180) == 90 {
+					maxW = float64(rd.page.Height * calcUprightWrap)
+				}
 			}
 		} else {
 			maxW = d.inner.Width * 0.3
