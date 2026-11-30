@@ -20,6 +20,12 @@ import (
 // entry is a paragraph the layout sets once more.
 const maxIndexEntries = 10_000
 
+// maxTOCFields caps the TOC fields of a document the update rebuilds; the
+// fields past it print their stored results. Anti-DoS guard, not
+// spec-mandated: a document holds a table of contents and a table of
+// figures or two, and each rebuilt table reads every source paragraph.
+const maxTOCFields = 32
+
 // maxIndexPasses bounds the layouts a document with an updated table of
 // contents takes: 3. Anti-DoS guard, not spec-mandated: the first layout
 // places the headings, the second sets the entries' page numbers, whose
@@ -480,7 +486,7 @@ func (d *document) tocBlock(s *story, c *cond, p *ooxml.Element, depth int, out 
 				t.depth++
 			}
 		case 'i':
-			if len(stack) > 0 && !stack[len(stack)-1].sep {
+			if len(stack) > 0 && !stack[len(stack)-1].sep && stack[len(stack)-1].instr.Len() < maxInstrBytes {
 				stack[len(stack)-1].instr.WriteString(e.text)
 			}
 		case 's':
@@ -503,7 +509,7 @@ func (d *document) tocBlock(s *story, c *cond, p *ooxml.Element, depth int, out 
 			}
 		}
 	}
-	if begin < 0 || !t.closed[p] {
+	if begin < 0 || !t.closed[p] || len(t.fields) >= maxTOCFields {
 		return false
 	}
 	f := &tocField{sw: parseTOC(instr), s: s, at: tocPlace{linePitch: d.linePitch, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}}
@@ -537,7 +543,7 @@ func (t *tocs) readStored(ev []fieldEvent) {
 		case 'b':
 			stack = append(stack, &readField{})
 		case 'i':
-			if len(stack) > 0 && !stack[len(stack)-1].sep {
+			if len(stack) > 0 && !stack[len(stack)-1].sep && stack[len(stack)-1].instr.Len() < maxInstrBytes {
 				stack[len(stack)-1].instr.WriteString(e.text)
 			}
 		case 's':
@@ -545,7 +551,7 @@ func (t *tocs) readStored(ev []fieldEvent) {
 				stack[len(stack)-1].sep = true
 			}
 		case 't':
-			if len(stack) > 0 && stack[len(stack)-1].sep {
+			if len(stack) > 0 && stack[len(stack)-1].sep && stack[len(stack)-1].result.Len() < maxInstrBytes {
 				stack[len(stack)-1].result.WriteString(e.text)
 			}
 		case 'e':

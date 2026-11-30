@@ -252,3 +252,25 @@ func TestConvert_NoTOCSameUnderUpdate(t *testing.T) {
 		t.Errorf("text %q, %q", docText(a), docText(b))
 	}
 }
+
+// TestConvert_UpdatedTOCCapsTheFields rebuilds at most maxTOCFields
+// tables of a document of many, the rest printing as stored, so that
+// a document of many tables over many headings costs no more than the
+// cap's worth of tables.
+func TestConvert_UpdatedTOCCapsTheFields(t *testing.T) {
+	var body strings.Builder
+	for range 2 * maxTOCFields {
+		body.WriteString(`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText> TOC \o "1-1" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>stored</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`)
+	}
+	for i := range 50 {
+		fmt.Fprintf(&body, `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>H%d</w:t></w:r></w:p>`, i)
+	}
+	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true, MaxPages: 10_000})
+	text := docText(doc)
+	if n := strings.Count(text, "stored"); n != maxTOCFields {
+		t.Errorf("%d tables print as stored, want %d", n, maxTOCFields)
+	}
+	if n := strings.Count(text, "H49"); n != maxTOCFields+1 {
+		t.Errorf("H49 printed %d times, want %d", n, maxTOCFields+1)
+	}
+}

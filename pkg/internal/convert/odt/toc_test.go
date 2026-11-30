@@ -171,3 +171,23 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 		t.Errorf("%d entries, want %d", entries, maxIndexEntries)
 	}
 }
+
+// TestConvert_UpdatedIndexesCapped rebuilds at most maxUpdatedIndexes
+// indexes of a document of many, the rest printing as stored.
+func TestConvert_UpdatedIndexesCapped(t *testing.T) {
+	var body strings.Builder
+	for range 2 * maxUpdatedIndexes {
+		body.WriteString(`<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="1"><text:index-title-template>C</text:index-title-template></text:table-of-content-source><text:index-body><text:p>stored</text:p></text:index-body></text:table-of-content>`)
+	}
+	for i := range 50 {
+		fmt.Fprintf(&body, `<text:h text:outline-level="1">H%d</text:h>`, i)
+	}
+	res := convertDoc(t, doc{body: body.String()}.pack(t), office.Options{UpdateIndexes: true, MaxPages: 10_000})
+	var text strings.Builder
+	for _, pg := range res.Pages {
+		text.WriteString(pageText(pg) + "\n")
+	}
+	if n := strings.Count(text.String(), "stored"); n != maxUpdatedIndexes {
+		t.Errorf("%d indexes print as stored, want %d", n, maxUpdatedIndexes)
+	}
+}

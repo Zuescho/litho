@@ -27,6 +27,12 @@ const maxIndexPasses = 3
 // paragraph the layout sets once more.
 const maxIndexEntries = 10_000
 
+// maxUpdatedIndexes caps the indexes of a document the update rebuilds;
+// those past it print as stored. Anti-DoS guard, not spec-mandated: a
+// document holds a table of contents and an index of figures or two, and
+// each rebuilt index reads every source paragraph on every pass.
+const maxUpdatedIndexes = 32
+
 // Kinds of updated index.
 const (
 	indexContents = iota // text:table-of-content
@@ -114,7 +120,7 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 	for _, k := range n.Children {
 		tocRole(k, "TOCI")
 	}
-	if b.updateIndexes {
+	if b.updateIndexes && len(b.tocs) < maxUpdatedIndexes {
 		b.tocs = append(b.tocs, &toc{kind: indexContents, node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
 	}
 	sect := baseStyle()
@@ -130,7 +136,7 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 // stored.
 func (b *builder) captionIndex(c *odf.Element, ctx blockCtx) []*layout.Node {
 	src := c.Child(odf.NSText, c.Name.Local+"-source")
-	if !b.updateIndexes || src == nil || src.A(odf.NSText, "use-caption") == "false" || src.A(odf.NSText, "caption-sequence-name") == "" {
+	if !b.updateIndexes || len(b.tocs) >= maxUpdatedIndexes || src == nil || src.A(odf.NSText, "use-caption") == "false" || src.A(odf.NSText, "caption-sequence-name") == "" {
 		return b.blocks(c.Child(odf.NSText, "index-body"), ctx)
 	}
 	st := baseStyle()
