@@ -39,6 +39,24 @@ func TestAutoScale_LibreOfficeRanges(t *testing.T) {
 	}
 }
 
+// TestAutoScale_SpanPastTheFloatRange holds an axis whose fixed bounds or
+// values span more than a float holds: fixed bounds give way to the
+// values' automatic ones, values to a span of their halves, and the scale
+// stays finite, where an infinite span placed every point at NaN and
+// failed the conversion.
+func TestAutoScale_SpanPastTheFloatRange(t *testing.T) {
+	nan := math.NaN()
+	wide := &Axis{Min: -1e308, Max: 1e308, MajorUnit: nan, MinorUnit: nan}
+	s := autoScale(wide, 1, 4, scaleOptions{zero: true, border: true, maxCount: 10})
+	if s.min != 0 || s.max != 4.5 || s.major != 0.5 {
+		t.Errorf("fixed bounds past the range: [%v, %v] by %v, want the automatic [0, 4.5] by 0.5", s.min, s.max, s.major)
+	}
+	s = autoScale(nil, -1e308, 1e308, scaleOptions{zero: true, border: true, maxCount: 10})
+	if span := s.max - s.min; !(span > 0) || math.IsInf(span, 0) || !(s.major > 0) || math.IsInf(s.major, 0) {
+		t.Errorf("values past the range: [%v, %v] by %v, want a finite scale", s.min, s.max, s.major)
+	}
+}
+
 func TestAutoScale_Logarithmic(t *testing.T) {
 	nan := math.NaN()
 	s := autoScale(&Axis{Log: 10, Min: nan, Max: nan, MajorUnit: nan, MinorUnit: nan}, 3, 4500, scaleOptions{zero: true, border: true, maxCount: 10})

@@ -94,11 +94,21 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 		return logScale(sc, lo, hi, fixMin, fixMax, fixMajor)
 	}
 	autoMin, autoMax := math.IsNaN(fixMin), math.IsNaN(fixMax)
+	dataLo, dataHi := lo, hi
 	if !autoMin {
 		lo = fixMin
 	}
 	if !autoMax {
 		hi = fixMax
+	}
+	if !numeric.Finite(hi - lo) {
+		// A span past the float range places every value at an infinite
+		// distance: fixed bounds that make one give way to the values',
+		// and values that make one to a span of their halves.
+		lo, hi, autoMin, autoMax = dataLo, dataHi, true, true
+		if !numeric.Finite(hi - lo) {
+			lo, hi = lo/2, hi/2
+		}
 	}
 	if opt.maxCount < 1 {
 		opt.maxCount = 1
