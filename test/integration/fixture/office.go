@@ -51,12 +51,13 @@ type OfficeOptions struct {
 	// ExportNotesPages prints, after the slides, one notes page per slide
 	// printed. Default false.
 	ExportNotesPages bool `json:"exportNotesPages,omitempty"`
-	// ExportFormFields writes the form controls of a text document as
+	// ExportFormFields writes the form controls of an Office source as
 	// interactive form fields. The route's default is true, so every
 	// LibreOffice reference of a document with controls holds its fields;
-	// Word prints none. Left out, a source converts as its reference engine
-	// prints it: an ODT source, which LibreOffice prints, with its fields,
-	// a DOCX source, which Word prints, without.
+	// Word prints none. Left out, a text document converts as its
+	// reference engine prints it: an ODT source, which LibreOffice prints,
+	// with its fields, a DOCX source, which Word prints, without; a
+	// spreadsheet or a presentation converts without.
 	ExportFormFields *bool `json:"exportFormFields,omitempty"`
 	// UpdateIndexes rebuilds the tables of contents and indexes of a text
 	// document before printing. The route's default is true, so every
@@ -65,6 +66,9 @@ type OfficeOptions struct {
 	// reference engine prints it: an ODT source rebuilt, a DOCX source as
 	// stored.
 	UpdateIndexes *bool `json:"updateIndexes,omitempty"`
+	// ExportNotesInMargin prints the comments of a text document in the
+	// margin, pdf.WithComments with models.CommentsMargin. Default false.
+	ExportNotesInMargin bool `json:"exportNotesInMargin,omitempty"`
 	// TrackedChanges is how a text document prints the changes it tracks:
 	// "accepted", the default, "rejected" or "marked". litho's own option.
 	TrackedChanges string `json:"trackedChanges,omitempty"`
@@ -110,9 +114,9 @@ type OfficeOptions struct {
 	// It is litho's own option but draws nothing: the source keeps its
 	// reference ([DerivedAltTextName]).
 	DerivedAltText bool `json:"derivedAltText,omitempty"`
-	// Comments is how a text document writes its comments:
-	// "hidden", the default, or "annotations", pdf.WithComments. It is
-	// litho's own option but draws nothing: the source keeps its reference
+	// Comments is how an Office source writes its comments: "hidden",
+	// the default, or "annotations", pdf.WithComments. It is litho's own
+	// option but draws nothing: the source keeps its reference
 	// ([CommentsName]).
 	Comments string `json:"comments,omitempty"`
 	// Locale is the locale a spreadsheet or CSV source is formatted
@@ -137,7 +141,7 @@ type OfficeOptions struct {
 
 // OfficeOptionNames are the keys of an Office options file, the JSON names
 // of [OfficeOptions].
-var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportNotesPages", "exportFormFields", "updateIndexes"}
+var OfficeOptionNames = []string{"password", "landscape", "nativePages", "nativeBookmarks", "paperWidth", "paperHeight", "singlePage", "exportHiddenSlides", "exportNotesPages", "exportFormFields", "updateIndexes", "exportNotesInMargin"}
 
 // OfficeLithoOptionNames are the keys of an Office options file that are
 // litho's own options: no reference engine has such a field and none
@@ -561,6 +565,13 @@ func (o *Office) options() officeOptions {
 			opts.slides = append(opts.slides, pdf.WithNotesPages(true))
 		}
 	}
+	if o.formFields() && !isText(o.Format) {
+		opts.office = append(opts.office, pdf.WithFormFields(true))
+	}
+	if view := commentsViews[o.Options.Comments]; view != models.CommentsHidden && isOffice(o.Format) && !isText(o.Format) {
+		// The comments draw nothing: the source keeps its reference.
+		opts.office = append(opts.office, pdf.WithComments(view))
+	}
 	switch o.Format {
 	case FormatDOCX, FormatODT:
 		if o.formFields() {
@@ -569,16 +580,19 @@ func (o *Office) options() officeOptions {
 		if o.updateIndexes() {
 			opts.word = append(opts.word, pdf.WithUpdatedIndexes(true))
 		}
+		if view := commentsViews[o.Options.Comments]; view != models.CommentsHidden {
+			// The comments draw nothing: the source keeps its reference.
+			opts.word = append(opts.word, pdf.WithComments(view))
+		}
+		if o.Options.ExportNotesInMargin {
+			opts.word = append(opts.word, pdf.WithComments(models.CommentsMargin))
+		}
 		if onePage {
 			opts.word = append(opts.word, pdf.WithSinglePage(true))
 		}
 		if view := trackedChangesViews[o.Options.TrackedChanges]; view != models.TrackedChangesAccepted {
 			opts.word = append(opts.word, pdf.WithTrackedChanges(view))
 			opts.litho = append(opts.litho, "trackedChanges")
-		}
-		if view := commentsViews[o.Options.Comments]; view != models.CommentsHidden {
-			// The comments draw nothing: the source keeps its reference.
-			opts.word = append(opts.word, pdf.WithComments(view))
 		}
 	case FormatXLSX, FormatODS:
 		if o.Options.Sheets != nil {
@@ -633,12 +647,12 @@ func (o *Office) options() officeOptions {
 	return opts
 }
 
-// formFields reports whether a text document converts with its form fields:
-// as its options say, else as its reference engine prints it (see
-// [OfficeOptions.ExportFormFields]).
+// formFields reports whether an Office source converts with its form
+// fields: as its options say, else, for a text document, as its reference
+// engine prints it (see [OfficeOptions.ExportFormFields]).
 func (o *Office) formFields() bool {
 	if o.Options.ExportFormFields != nil {
-		return *o.Options.ExportFormFields
+		return *o.Options.ExportFormFields && isOffice(o.Format)
 	}
 	return o.Format == FormatODT
 }
@@ -719,4 +733,10 @@ func isText(f Format) bool {
 // [pdf.WithOnePagePerSheet] lays out a page each.
 func isSheets(f Format) bool {
 	return f == FormatXLSX || f == FormatODS || f == FormatCSV
+}
+
+// isOffice reports whether a format is an Office package's, which
+// [pdf.OfficeOption] tunes.
+func isOffice(f Format) bool {
+	return isText(f) || f == FormatXLSX || f == FormatODS || f == FormatPPTX || f == FormatODP
 }

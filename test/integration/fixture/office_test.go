@@ -333,11 +333,10 @@ func TestDerivedAltText_ConvertsWithTheOptionAndKeepsTheReference(t *testing.T) 
 }
 
 // TestComments_ConvertsWithTheOptionAndKeepsTheReference holds the
-// comments key: a DOCX or ODT source that sets it to annotations converts
+// comments key: an Office source that sets it to annotations converts
 // with pdf.WithComments, and, since the comments draw nothing, counts as
 // setting no litho option: it keeps a reference of its own and needs no
-// twin. Another format ignores it, and a value other than hidden or
-// annotations is refused.
+// twin. A value other than hidden or annotations is refused.
 func TestComments_ConvertsWithTheOptionAndKeepsTheReference(t *testing.T) {
 	t.Parallel()
 
@@ -350,12 +349,9 @@ func TestComments_ConvertsWithTheOptionAndKeepsTheReference(t *testing.T) {
 		if got := o.LithoOptions(); len(got) != 0 {
 			t.Errorf("%s: LithoOptions = %v, want none", format, got)
 		}
-		want := len((&Office{Format: format}).options().word)
-		if format == FormatDOCX || format == FormatODT {
-			want++
-		}
-		if n := len(o.options().word); n != want {
-			t.Errorf("%s: %d word processing options, want %d", format, n, want)
+		plain, with := (&Office{Format: format}).options(), o.options()
+		if n, want := len(with.word)+len(with.office), len(plain.word)+len(plain.office)+1; n != want {
+			t.Errorf("%s: %d word processing and Office options, want %d", format, n, want)
 		}
 	}
 	for _, v := range []string{`"hidden"`, `""`} {
@@ -590,5 +586,34 @@ func TestDeadEnd_ReadByEveryKindOfOptions(t *testing.T) {
 	}
 	if imported.Options.DeadEnd == nil || imported.ExpectedText != "" || optionCount(imported) != optionCount(&Office{Format: FormatODP}) {
 		t.Errorf("imported: mark %+v, expected text %q, %d options", imported.Options.DeadEnd, imported.ExpectedText, optionCount(imported))
+	}
+}
+
+// TestExportFormFields_EveryOfficeFormat holds the exportFormFields and
+// exportNotesInMargin keys: a spreadsheet or a presentation that sets
+// exportFormFields converts with pdf.WithFormFields, and without the key
+// converts without it; a text document that sets exportNotesInMargin
+// converts with its comments in the margin. Both are route fields, which
+// no Microsoft reference takes.
+func TestExportFormFields_EveryOfficeFormat(t *testing.T) {
+	t.Parallel()
+	on, err := ParseOfficeOptions([]byte(`{"exportFormFields": true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, format := range []Format{FormatXLSX, FormatODS, FormatPPTX, FormatODP} {
+		if n := len((&Office{Format: format, Options: on}).options().office) - len((&Office{Format: format}).options().office); n != 1 {
+			t.Errorf("%s: %d options more with exportFormFields, want 1", format, n)
+		}
+	}
+	margin, err := ParseOfficeOptions([]byte(`{"exportNotesInMargin": true}`))
+	if err != nil || !margin.ExportNotesInMargin {
+		t.Fatalf("options %+v, %v", margin, err)
+	}
+	if n := len((&Office{Format: FormatODT, Options: margin}).options().word) - len((&Office{Format: FormatODT}).options().word); n != 1 {
+		t.Errorf("odt: %d options more with exportNotesInMargin, want 1", n)
+	}
+	if !slices.Contains(OfficeOptionNames, "exportNotesInMargin") {
+		t.Error("exportNotesInMargin is no route field")
 	}
 }
