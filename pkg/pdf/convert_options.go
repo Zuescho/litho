@@ -821,9 +821,10 @@ func WithFirstPageNumber(n int) HTMLOption {
 // aligned to the bottom of the page sits at the bottom of the single page,
 // one centred on the page at its middle, one at an offset from the top
 // stays at that offset. The fields litho computes, page numbers and counts
-// in headers and footers and the page numbers of an ODT table of
-// contents, show the single page's; a field that shows the result the
-// file stores, a DOCX table of contents among them, shows it still.
+// in headers and footers and the page numbers of an index
+// [WithUpdatedIndexes] rebuilds, show the single page's; a field that
+// shows the result the file stores, an index the option leaves as stored
+// among them, shows it still.
 // [WithTrackedChanges], [WithFormFields], [WithComments] and [WithOutline]
 // work as on the pages, every field, comment and outline entry on the one
 // page.
@@ -1015,12 +1016,12 @@ func WithFormFields(fields bool) WordProcessingOption {
 // removed or moved.
 //
 // An updated index takes its entries from the document and its page
-// numbers from where the conversion lays the entries' sources out, each
-// number in the page number format of the page it names. The entries take
-// the paragraph styles the index names for each level, with their indents
+// numbers from the pages the conversion lays their sources out on, each
+// number in the page number format of its page. The entries take the
+// paragraph styles the index names for each level, with their indents
 // and tab stops, and lose any formatting added to the stored entries by
-// hand. The paragraphs around the index, its title and the page outline
-// are unchanged.
+// hand. The text before and after the index, the headings and the PDF
+// outline are unchanged.
 //
 // In a DOCX source, a TOC field (ECMA-376 Part 1, 17.16.5.68) of the body,
 // inside a content control or not, is rebuilt by its switches: \o from the
@@ -1028,31 +1029,38 @@ func WithFormFields(fields bool) WordProcessingOption {
 // whose own properties set one, \t from the paragraphs of the styles it
 // names at the levels it gives, \f and \l from TC fields, \c and \a from
 // the captions a SEQ field of its identifier numbers, \b from the part of
-// the document a bookmark marks; \h links each entry to its source, \n
+// the document a bookmark marks. \h links each entry to its source, \n
 // leaves the page numbers of its levels out, \p separates entry and page
 // number by its character, \w and \x keep the tabs and line breaks of an
-// entry's text. Each entry takes the style "TOC 1" to "TOC 9" of its
-// level, "Table of Figures" for captions. \s and \d, a chapter number
-// before the page number, are not supported, and \z, which only Web
-// layout view reads, changes nothing printed.
+// entry's text. A field that names no source takes the heading levels.
+// An entry takes the style "toc 1" to "toc 9" of its level, "table of
+// figures" for captions, the list label of its heading and the character
+// formatting of the heading's runs, and its page number stands at a right
+// tab stop with a dot leader at the column's end unless its style sets
+// one. Not supported: \s and \d, a chapter number before the page number;
+// a TOC field inside a table, a text box, a header, a footer or a note,
+// which prints as stored. \z, which only Web layout view reads, changes
+// nothing printed. A field that does not end in the body prints as stored.
 //
 // In an ODT source, a text:table-of-content (ODF 1.3, Part 3, 8.3) is
-// rebuilt from its source: the headings of its outline levels, the index
-// marks, and the paragraphs of its additional styles, each by the entry
-// template of its level; a text:illustration-index and a text:table-index
-// (8.4, 8.5) from the captions their sequence numbers. An alphabetical
-// index or a bibliography prints its title alone when the document holds
-// no mark of its kind, as LibreOffice prints it; one whose document holds
-// marks, and the object and user-defined indexes, print as stored.
+// rebuilt from its source: the headings of its outline levels, the table
+// of contents marks unless text:use-index-marks is false, and the
+// paragraphs of its additional styles, each by the entry template of its
+// level; a text:illustration-index or text:table-index (8.4, 8.5) from the
+// captions its sequence numbers, in the caption format it names. An
+// alphabetical index or a bibliography prints its title alone when the
+// document holds no mark of its kind, as LibreOffice prints it, and as
+// stored otherwise. Object and user-defined indexes print as stored.
 //
-// The entries a document gets are capped at [models.Limits]-independent
-// 10,000 a document; the entries past the cap are left out and the
-// conversion reports a warning. Page numbers that move the headings they
-// count, as a longer index pushes the text down, are settled by laying
-// the document out again, at most three times in all: with an index, the
-// conversion takes up to three times the layout time of the same
-// document without the option, and its memory peak does not grow. A
-// document that holds no index converts the same under both values.
+// Not every index is rebuilt in a document of many: past 32 the indexes
+// print as stored, and past 10,000 entries in all the rest are left out,
+// which [models.ConvertReport.Warnings] reports. Rebuilt entries can move
+// the headings they number, as a longer table pushes the text down: the
+// conversion lays the document out again until the numbers settle, three
+// layouts at most. With an index to rebuild, a conversion takes up to
+// three times the layout time of the same document without the option,
+// and its memory peak grows by the entries alone. A document that holds
+// no index converts the same under both values.
 func WithUpdatedIndexes(update bool) WordProcessingOption {
 	return wordProcessingOption(func(c *convertConfig) { c.updateIndexes = update })
 }
