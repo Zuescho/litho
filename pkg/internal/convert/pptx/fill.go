@@ -1,10 +1,12 @@
 package pptx
 
 import (
+	"math"
 	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -41,6 +43,66 @@ func (fc *fillCtx) withPh(c css.Color) *fillCtx {
 // fc's colour.
 func (fc *fillCtx) colorChoice(e *ooxml.Element) (css.Color, bool) {
 	return ooxml.DrawingColorChoice(e, fc.sc.resolver(fc.ph))
+}
+
+// maxTileScale caps a tile's scale either way. Anti-DoS guard, not
+// spec-mandated: a picture a thousand times its size or smaller covers a
+// slide or vanishes, so a further scale draws the same.
+const maxTileScale = 1000
+
+// maxTileOffset caps a tile's offset either way, in points. Anti-DoS
+// guard, not spec-mandated: the largest slide is 4,032 points across
+// (19.7.55 ST_SlideSizeCoordinate), and an offset past it only shifts
+// the tiles by whole periods or out of sight.
+const maxTileOffset = 4032
+
+// tileRule reads how a picture fill's tiles are laid (ECMA-376 Part 1,
+// 20.1.8.58 tile): sx and sy, 1,000ths of a percent of the picture's
+// natural size, 100% when absent; tx and ty, EMU offsets; algn
+// (20.1.10.53 ST_RectAlignment, tl when absent). Its flip is not read:
+// PowerPoint prints every tile unmirrored whatever it says.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: an asymmetric picture tiled with flip none, x, y and
+//     xy prints in PowerPoint the same unmirrored tiles under each.
+func tileRule(t *ooxml.Element) *slides.TileRule {
+	rule := &slides.TileRule{ScaleX: 1, ScaleY: 1}
+	scale := func(name string) float64 {
+		v, ok := intAttr(t, name)
+		if !ok || v == 0 {
+			return 1
+		}
+		f := math.Abs(float64(v)) / 100000
+		return min(max(f, 1.0/maxTileScale), maxTileScale)
+	}
+	rule.ScaleX, rule.ScaleY = scale("sx"), scale("sy")
+	offset := func(name string) float64 {
+		v := emuAttr(t, name)
+		if !numeric.Finite(v) {
+			return 0
+		}
+		return min(max(v, -maxTileOffset), maxTileOffset)
+	}
+	rule.OffsetX, rule.OffsetY = offset("tx"), offset("ty")
+	algn := attr(t, "algn")
+	if algn == "" {
+		algn = "tl"
+	}
+	rule.AlignX, rule.AlignY = 0.5, 0.5
+	switch algn {
+	case "tl", "l", "bl":
+		rule.AlignX = 0
+	case "tr", "r", "br":
+		rule.AlignX = 1
+	}
+	switch algn {
+	case "tl", "t", "tr":
+		rule.AlignY = 0
+	case "bl", "b", "br":
+		rule.AlignY = 1
+	}
+	return rule
 }
 
 // heldColor resolves the colour choice e holds, its first child that is
@@ -94,12 +156,13 @@ func (r *reader) fillChoice(fc *fillCtx, k *ooxml.Element) (slides.Fill, bool) {
 		if pic == nil {
 			return slides.Fill{}, true
 		}
-		tile := k.Child(ooxml.NSA, "tile") != nil
+		t := k.Child(ooxml.NSA, "tile")
 		pic = ooxml.Cropped(pic, ref.Crop)
-		if !tile {
+		if t == nil {
 			pic = ooxml.Cropped(pic, fillRectCrop(k.Child(ooxml.NSA, "stretch").Child(ooxml.NSA, "fillRect")))
+			return slides.Fill{Kind: slides.FillPicture, Picture: pic}, true
 		}
-		return slides.Fill{Kind: slides.FillPicture, Picture: pic, Tile: tile}, true
+		return slides.Fill{Kind: slides.FillPicture, Picture: pic, Tile: true, TileRule: tileRule(t)}, true
 	case "pattFill":
 		// PowerPoint prints the preset's tile, not Impress's hatch.
 		f := slides.Fill{Kind: slides.FillPattern, Pattern: attr(k, "prst"), PatternTile: true, Color: css.Color{A: 1}, Background: css.Color{R: 1, G: 1, B: 1, A: 1}}

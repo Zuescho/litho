@@ -196,6 +196,12 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Errorf("fill %+v", f)
 			}
 		}},
+		{"picture fill tiled by a rule", `<a:blipFill><a:blip r:embed="rIdP"/><a:tile tx="12700" ty="-25400" sx="35000" sy="40000" flip="xy" algn="ctr"/></a:blipFill>`, "", func(t *testing.T, s *slides.Shape) {
+			r := s.Fill.TileRule
+			if !s.Fill.Tile || r == nil || !nearly(r.ScaleX, 0.35) || !nearly(r.ScaleY, 0.4) || r.OffsetX != 1 || r.OffsetY != -2 || r.AlignX != 0.5 || r.AlignY != 0.5 {
+				t.Errorf("tile rule %+v, want 35%% by 40%%, moved 1 pt right and 2 pt up, centred", r)
+			}
+		}},
 		{"picture fill tiled", `<a:blipFill><a:blip r:embed="rIdP"/><a:tile/></a:blipFill>`, "", func(t *testing.T, s *slides.Shape) {
 			if s.Fill.Kind != slides.FillPicture || s.Fill.Picture == nil || !s.Fill.Tile {
 				t.Errorf("fill %+v", s.Fill)

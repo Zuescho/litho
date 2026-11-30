@@ -163,8 +163,45 @@ func TestShape_Fills(t *testing.T) {
 	pic := tinyPicture(t)
 	pic.Width, pic.Height = 8, 8
 	tiles := b.fill(&Fill{Kind: FillPicture, Tile: true, Picture: pic}, box, ops, shape.FillNorm)
-	if g := tiles[0].(*typeset.Group); len(g.Content) != 25*13 {
-		t.Errorf("%d tiles", len(g.Content))
+	if g := tiles[0].(*typeset.Group); len(g.Content) != 1 {
+		t.Errorf("%d fragments, want one path filled by a tiling pattern", len(g.Content))
+	} else if p := g.Content[0].(*typeset.Path); p.Fill == nil || p.Fill.Tiling == nil || p.Fill.Tiling.Width != 8 || p.Fill.Tiling.XStep != 8 || len(p.Fill.Tiling.Content) != 1 {
+		t.Errorf("tiled fill %+v, want one 8-point cell of the picture", p.Fill)
+	}
+}
+
+// TestShape_TiledFillRule checks a tile rule: the cell scaled, placed by
+// the rule's alignment and offsets; and that a fill past maxTileCells is
+// stretched with a warning.
+func TestShape_TiledFillRule(t *testing.T) {
+	b := &builder{warned: map[string]bool{}}
+	box := typeset.Rect{X: 10, Y: 20, Width: 200, Height: 100}
+	ops := rectOps(box)
+	pic := tinyPicture(t)
+	pic.Width, pic.Height = 8, 8
+	tiling := func(rule *TileRule) *typeset.Tiling {
+		t.Helper()
+		frags := b.fill(&Fill{Kind: FillPicture, Tile: true, TileRule: rule, Picture: pic}, box, ops, shape.FillNorm)
+		p := frags[0].(*typeset.Group).Content[0].(*typeset.Path)
+		if p.Fill == nil || p.Fill.Tiling == nil {
+			t.Fatalf("fill %+v, want a tiling pattern", p.Fill)
+		}
+		return p.Fill.Tiling
+	}
+	tl := tiling(&TileRule{ScaleX: 0.5, ScaleY: 0.25, OffsetX: 3})
+	if tl.Width != 4 || tl.Height != 2 || len(tl.Content) != 1 || tl.Transform.E != 13 || tl.Transform.F != 20 {
+		t.Errorf("scaled %+v, want one 4 by 2 cell at (13, 20)", tl)
+	}
+	al := tiling(&TileRule{ScaleX: 1, ScaleY: 1, AlignX: 1, AlignY: 0.5})
+	if al.Width != 8 || al.Transform.E != 202 || al.Transform.F != 66 {
+		t.Errorf("aligned %+v, want the first tile at the right middle (202, 66)", al)
+	}
+	tiny := b.fill(&Fill{Kind: FillPicture, Tile: true, TileRule: &TileRule{ScaleX: 0.001, ScaleY: 0.001}, Picture: pic}, box, ops, shape.FillNorm)
+	if img, ok := tiny[0].(*typeset.Group).Content[0].(*typeset.Image); !ok || img.Rect != box {
+		t.Errorf("tiles past the cap %+v, want the picture stretched", tiny[0].(*typeset.Group).Content)
+	}
+	if len(b.warnings) != 1 {
+		t.Errorf("warnings %v, want the stretched tiles'", b.warnings)
 	}
 }
 

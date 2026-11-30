@@ -12,10 +12,12 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// maxTiles caps the copies of a tiled picture drawn over one area.
-// Anti-DoS guard, not spec-mandated: a slide tiled with a 16-point texture
-// takes about 2,000 copies.
-const maxTiles = 4096
+// maxTileCells caps the cells of a tiled picture fill over its area,
+// which a reader paints one by one. Anti-DoS guard, not spec-mandated: a
+// slide tiled with a 2-point texture, the smallest the corpora print,
+// takes about 120,000 cells; past the cap a cell is under a tenth of a
+// point, too small to show a texture, and the picture is stretched.
+const maxTileCells = 1 << 20
 
 // colorOf returns c as a composition colour.
 func colorOf(c css.Color) typeset.Color {
@@ -64,7 +66,7 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 		}
 		return out
 	case FillPicture:
-		content := b.pictureFill(f.Picture, f.Tile, box)
+		content := b.pictureFill(f.Picture, f, box)
 		if len(content) == 0 {
 			return nil
 		}
@@ -94,31 +96,56 @@ func centreRadial(frags []typeset.Fragment, box typeset.Rect, cx, cy float64) {
 	}
 }
 
-// pictureFill returns the fragments of the picture pic over box: stretched
-// to it, or repeated at its natural size from its top-left corner when
-// tile is set.
-func (b *builder) pictureFill(pic *layout.Picture, tile bool, box typeset.Rect) []typeset.Fragment {
+// pictureFill returns the fragments of the picture pic over box:
+// stretched to it, or, for a tiled fill, a tiling pattern of one cell
+// (ISO 32000-1, 8.7.3.1) the reader repeats over the box: the picture at
+// its natural size times the rule's scales, the first tile aligned in
+// the box and moved by the rule's offsets (ECMA-376 Part 1, 20.1.8.58
+// tile). A fill whose cells over the box pass [maxTileCells] is
+// stretched, with a warning.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O12_templates/FamilyTree_TP10107970.potx prints in
+//     PowerPoint its theme's tiled background, a 6-point texture under sx
+//     35% and sy 40%, as a tiling pattern of one 2.16-point cell.
+func (b *builder) pictureFill(pic *layout.Picture, f *Fill, box typeset.Rect) []typeset.Fragment {
 	if pic == nil || (pic.Source == nil && pic.Vector == nil) {
 		b.warn(warn.PictureMissing, warn.Omitted, "a picture fill has no picture and paints nothing")
 		return nil
 	}
-	if !tile || !numeric.Positive(pic.Width) || !numeric.Positive(pic.Height) {
+	if !f.Tile || !numeric.Positive(pic.Width) || !numeric.Positive(pic.Height) {
 		return b.picture(pic, box)
 	}
-	nx := math.Ceil(box.Width / pic.Width)
-	ny := math.Ceil(box.Height / pic.Height)
-	if nx*ny > maxTiles {
+	rule := TileRule{ScaleX: 1, ScaleY: 1}
+	if f.TileRule != nil {
+		rule = *f.TileRule
+	}
+	w, h := float64(pic.Width*rule.ScaleX), float64(pic.Height*rule.ScaleY)
+	if !numeric.PositiveFinite(w) || !numeric.PositiveFinite(h) || math.Ceil(box.Width/w)*math.Ceil(box.Height/h) > maxTileCells {
 		b.warn(warn.LimitReached, warn.Approximated, "a tiled picture fill needs too many copies and is stretched instead")
 		return b.picture(pic, box)
 	}
-	var out []typeset.Fragment
-	for j := 0.0; j < ny; j++ {
-		for i := 0.0; i < nx; i++ {
-			r := typeset.Rect{X: box.X + float64(i*pic.Width), Y: box.Y + float64(j*pic.Height), Width: pic.Width, Height: pic.Height}
-			out = append(out, b.picture(pic, r)...)
-		}
+	content := b.picture(pic, typeset.Rect{Width: w, Height: h})
+	if f := b.tiling(box, rule, w, h, content); f != nil {
+		return f
 	}
-	return out
+	return b.picture(pic, box)
+}
+
+// tiling returns the path filling box with a tiling pattern of one cell
+// of w by h drawn by content, its first tile placed by rule's alignment
+// and offsets; nil when the placement is not finite.
+func (b *builder) tiling(box typeset.Rect, rule TileRule, w, h float64, content []typeset.Fragment) []typeset.Fragment {
+	x := box.X + float64(rule.AlignX*(box.Width-w)) + rule.OffsetX
+	y := box.Y + float64(rule.AlignY*(box.Height-h)) + rule.OffsetY
+	if !numeric.Finite(x) || !numeric.Finite(y) {
+		return nil
+	}
+	return []typeset.Fragment{&typeset.Path{Ops: rectOps(box), Fill: &typeset.Fill{Tiling: &typeset.Tiling{
+		Content: content, Width: w, Height: h, XStep: w, YStep: h,
+		Transform: typeset.Matrix{A: 1, D: 1, E: x, F: y},
+	}}}}
 }
 
 // picture returns the fragments that paint pic into r.

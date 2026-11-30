@@ -364,8 +364,13 @@ type Fill struct {
 	// unless Tile is set.
 	Picture *layout.Picture
 	// Tile repeats a FillPicture at its natural size instead of
-	// stretching it.
+	// stretching it, from the area's top-left corner unless TileRule
+	// says otherwise.
 	Tile bool
+	// TileRule scales and places the tiles of a Tile fill
+	// (ECMA-376 Part 1, 20.1.8.58 tile); nil for natural-size tiles from
+	// the top-left corner.
+	TileRule *TileRule
 	// Background is the background colour of a FillPattern.
 	Background css.Color
 	// Pattern names a FillPattern's preset (20.1.10.51 ST_PresetPatternVal:
@@ -376,6 +381,19 @@ type Fill struct {
 	// background, as PowerPoint prints a PresentationML pattern; false
 	// draws the hatch Impress maps the preset to.
 	PatternTile bool
+}
+
+// TileRule is how a picture fill's tiles are laid (ECMA-376 Part 1,
+// 20.1.8.58 tile).
+type TileRule struct {
+	// ScaleX and ScaleY scale the picture's natural size, positive.
+	ScaleX, ScaleY float64
+	// AlignX and AlignY place the first tile in the area, fractions from
+	// its left and top edges: 0 aligns the tile's left or top edge with
+	// the area's, 1 its right or bottom edge, 0.5 its middle (algn).
+	AlignX, AlignY float64
+	// OffsetX and OffsetY move the tiles from there, in points (tx, ty).
+	OffsetX, OffsetY float64
 }
 
 // FillKind is the kind of a fill.

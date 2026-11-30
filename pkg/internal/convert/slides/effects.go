@@ -87,7 +87,7 @@ func silhouetteLined(frags []typeset.Fragment, m typeset.Matrix, share float64) 
 			switch f := f.(type) {
 			case *typeset.Path:
 				if f.Fill != nil {
-					if f.Fill.Shading != nil {
+					if f.Fill.Shading != nil || f.Fill.Tiling != nil {
 						s.flat = false
 					}
 					s.filled = true
