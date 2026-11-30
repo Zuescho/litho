@@ -836,22 +836,28 @@ func (s *inlineState) pushedOn(moved bool) bool {
 
 // pushedBelow reports whether a pushed line at top of height h, in the
 // band l to r beside the Office exclusions it meets, goes on below them
-// ([inlineState.pushedOn]): when they cut its start edge, or when one
-// starts below its top, whichever edge it cuts. Beside an exclusion that
-// covers its top and cuts its end side alone it stays.
+// ([inlineState.pushedOn]): when they cut its start edge, or, before
+// Word 2013's compatibility mode (MS-DOCX, 2.3.4 compatibilityMode 15),
+// when one starts below its top, whichever edge it cuts. Beside an
+// exclusion that covers its top and cuts its end side alone it stays, and
+// from mode 15 beside one starting below its top too.
 //
 // # Corpus evidence
 //
 //   - probe, docx: a header's text box pushes a body line to 160, where a
 //     box of wrapSquare 288 points right of the margin, 165.4 to 186.4,
 //     anchored in the line's paragraph, cuts its end: Word sets the line
-//     below the box (baseline 197.08); an empty paragraph pushed to 132
-//     goes below its own box at 142 to 163 on the right the same way, the
-//     next paragraph's baseline at 186.80.
+//     below the box (baseline 197.08) when the document states no
+//     compatibility mode or mode 14, beside it (170.55) in mode 15; an
+//     empty paragraph pushed to 132 goes below its own box at 142 to 163
+//     on the right the same way, no mode stated, the next paragraph's
+//     baseline at 186.80. The box moved to start at 154.4, above the
+//     line, Word keeps the line beside it (170.55) with no mode and in
+//     mode 15.
 //   - libreoffice/docx layout/tdf124600.docx: the pushed empty line at
 //     178 stays beside its own box, which starts above it at 176.
 func (s *inlineState) pushedBelow(top, h, l, r float64) bool {
-	return s.startCut(l, r) || s.bc.officeStartsIn(top, h)
+	return s.startCut(l, r) || s.root.st.WordRules < 15 && s.bc.officeStartsIn(top, h)
 }
 
 // startCut reports whether the band l to r of a line is cut at its start

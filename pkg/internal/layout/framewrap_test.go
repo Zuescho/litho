@@ -182,11 +182,13 @@ func TestFrameWrap_EmptyLineBelowExclusion(t *testing.T) {
 // TestFrameWrap_PushedLine sets a line that an area of PageBox.Exclusions
 // leaves no room below the area, and then, under Word's rules, below an
 // area that cuts its start edge too, with its paragraph's space before,
-// or one that starts below its top, whichever edge it cuts; beside one
-// that covers its top and cuts its end alone it stays, and under CSS's
-// rules it goes beside either.
+// or, before Word 2013's compatibility mode, one that starts below its
+// top, whichever edge it cuts; beside one that covers its top and cuts
+// its end alone it stays, as it does in mode 15 beside one starting
+// below its top, and under CSS's rules it goes beside either.
 func TestFrameWrap_PushedLine(t *testing.T) {
 	word := func(s *css.Style) { s.WordRules = 15 }
+	word14 := func(s *css.Style) { s.WordRules = 14 }
 	before := func(s *css.Style) { s.Margin[css.Top] = css.Pts(px(5)) }
 	for _, tc := range []struct {
 		name string
@@ -196,7 +198,8 @@ func TestFrameWrap_PushedLine(t *testing.T) {
 	}{
 		{"start cut", 0, 30, []func(*css.Style){word}, "a@0,18 b@0,53 "},
 		{"end cut", 60, 30, []func(*css.Style){word}, "a@0,18 b@0,38 "},
-		{"end cut starting in the line", 60, 33, []func(*css.Style){word}, "a@0,18 b@0,56 "},
+		{"end cut starting in the line", 60, 33, []func(*css.Style){word14}, "a@0,18 b@0,56 "},
+		{"end cut starting in the line, mode 15", 60, 33, []func(*css.Style){word}, "a@0,18 b@0,38 "},
 		{"space before", 60, 30, []func(*css.Style){word, before}, "a@0,18 b@0,43 "},
 		{"css rules", 0, 30, nil, "a@0,18 b@40,38 "},
 	} {
