@@ -2,6 +2,7 @@ package svg
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
@@ -90,5 +91,36 @@ func TestDraw_ForeignObjectWithoutLayout(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("warnings %+v", d.Warnings())
+	}
+}
+
+// TestDraw_ForeignObjectCountsItsContent counts what a foreign object's
+// content paints against [maxFragments]: markers repeating an object
+// whose layout paints many fragments stop at the cap with a warning.
+func TestDraw_ForeignObjectCountsItsContent(t *testing.T) {
+	t.Parallel()
+	many := func(_ context.Context, _ *html.Node, w, h float64, _ int) []typeset.Fragment {
+		out := make([]typeset.Fragment, 1000)
+		for i := range out {
+			out[i] = &typeset.Path{Ops: rectOps(0, 0, w, h), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}
+		}
+		return out
+	}
+	src := `<svg width="100" height="100"><defs><marker id="m" markerWidth="4" markerHeight="4"><foreignObject width="4" height="4"/></marker></defs>` +
+		`<path d="M0 0` + strings.Repeat(" l 0.1 0", 1000) + `" stroke="black" marker-mid="url(#m)"/></svg>`
+	d, err := Parse(context.Background(), []byte(src), Options{Fonts: ahem(t), Foreign: many})
+	if err != nil {
+		t.Fatal(err)
+	}
+	frags := d.Draw(context.Background(), typeset.Rect{Width: 75, Height: 75})
+	if n := leaves(frags, 10*maxFragments); n > maxFragments+10 {
+		t.Errorf("%d fragments drawn, want at most the cap %d", n, maxFragments)
+	}
+	found := false
+	for _, w := range d.Warnings() {
+		found = found || strings.Contains(w.Message, "fragments")
+	}
+	if !found {
+		t.Errorf("warnings %+v, want the fragment cap's", d.Warnings())
 	}
 }

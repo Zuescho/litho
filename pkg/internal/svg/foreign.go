@@ -46,17 +46,35 @@ func (r *renderer) foreign(n *html.Node, st *style, s sink) {
 		return
 	}
 	m := mul(mul(inner.pending, translate(x, y)), scale(1/ptPerPx, 1/ptPerPx))
-	r.emitGroup(inner, &typeset.Group{Transform: m, Clip: clip, Opacity: 1, Content: frags})
+	r.emitGroup(inner, &typeset.Group{Transform: m, Clip: clip, Opacity: 1, Content: frags}, 1+leaves(frags, maxFragments))
 }
 
 // emitGroup adds the group g, in the coordinates of the sink's container,
-// to the sink, counted as a fragment.
-func (r *renderer) emitGroup(s sink, g *typeset.Group) {
-	if r.frags >= maxFragments {
+// to the sink, counted as n fragments: the group and what it holds, which
+// each instance of a marker, use or pattern cell repeats.
+func (r *renderer) emitGroup(s sink, g *typeset.Group, n int) {
+	if r.frags+n > maxFragments {
+		r.d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the drawing produced more than %d fragments; the rest were left out", maxFragments))
 		r.full = true
 		return
 	}
-	r.frags++
+	r.frags += n
 	s.c.out = append(s.c.out, g)
 	s.c.last = nil
+}
+
+// leaves returns the fragments frags holds at every depth, counted up to
+// limit.
+func leaves(frags []typeset.Fragment, limit int) int {
+	n := 0
+	for _, f := range frags {
+		if n >= limit {
+			break
+		}
+		n++
+		if g, ok := f.(*typeset.Group); ok {
+			n += leaves(g.Content, limit-n)
+		}
+	}
+	return n
 }
