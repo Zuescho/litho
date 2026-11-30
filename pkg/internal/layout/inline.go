@@ -2588,10 +2588,11 @@ func (s *inlineState) vertical(l *lineBox) {
 		top, bottom = 0, 0
 	}
 	// Top and bottom aligned boxes settle against the line box (CSS 2.1,
-	// 10.8.1), growing it when taller.
+	// 10.8.1), growing it when taller; one inside another's aligned
+	// subtree is a subtree of its own, settled after it, in tree order.
 	aligned := make([]*box, 0, len(s.vboxes))
 	for k, v := range s.vboxes {
-		if v.aligned && !v.inAligned {
+		if v.aligned {
 			aligned = append(aligned, k)
 		}
 	}

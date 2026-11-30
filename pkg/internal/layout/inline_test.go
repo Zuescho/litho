@@ -829,3 +829,23 @@ func TestInline_PreWrapTrailingSpacesInMaxContent(t *testing.T) {
 		}
 	}
 }
+
+// A top-aligned box inside another top-aligned box's subtree is an
+// aligned subtree of its own: its top settles at the line box's top too
+// (CSS 2.1, 10.8.1), and the line grows to hold it.
+//
+// # Corpus evidence
+//
+//   - wpt: css/CSS2/selectors/first-line-pseudo-014 and -015, which
+//     Chromium 156 prints as their reference.
+func TestInline_NestedTopAlignedBoxes(t *testing.T) {
+	top := func(s *css.Style) { s.VerticalAlign = css.VerticalAlign{Kind: css.AlignTop} }
+	big := func(s *css.Style) { s.FontSize = px(2) }
+	outer := inlineSty(top, func(s *css.Style) { s.FontSize = px(1) })
+	inner := inlineSty(top, big)
+	root := doc(el(sty(), el(outer, txt(outer, "X"), el(inner, txt(inner, "X")), txt(outer, "X"))))
+	assertPixels(t, run(t, root, page(4, 3)), 1, `
+		KKKK
+		_KK_
+		____`)
+}
