@@ -1,0 +1,12 @@
+Tickets cut by a mask border
+Each card is masked by the nine pieces of one picture: notched corners, notches in the middle of each edge, and a translucent middle.
+Stretched, rounded and repeated edges
+Admit one. Stretched edges.
+Admit two. Rounded edges, 20 pixels wide.
+Admit three. Repeated edges past the box.
+A border, a gradient and the longhands
+A green border under the mask.
+A gradient sliced at 30%.
+The longhands leave the middle out.
+Beside a mask image
+The border and a fading mask image add up.
