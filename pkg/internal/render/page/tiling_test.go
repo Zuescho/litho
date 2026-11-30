@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"slices"
-	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -72,9 +70,8 @@ var patternPopplerFixtures = map[string]fixture{
 // latticeFixtures are drawn by litho alone: poppler 26.09.0 tiles a turned
 // lattice with periods rounded to whole pixels (11.5 pixels apart draw 12
 // apart) and a fractional step without scaling the cell (a 7.5 by 7.5 cell
-// leaves a seam every 8 pixels), where these tests pin the exact spacing,
-// the scaled cell of /TilingType 1 and the true-size cell of /TilingType 2
-// [renderer.tilingFill] draws.
+// leaves a seam every 8 pixels), where these tests pin the exact spacing and
+// the scaled cell [renderer.tilingFill] draws.
 var latticeFixtures = map[string]fixture{
 	"tiling_rotated": {
 		page:    "/Resources << /Pattern << /P 5 0 R >> >>",
@@ -83,12 +80,6 @@ var latticeFixtures = map[string]fixture{
 			"0 0 1 rg 0 0 5 10 re f")},
 	},
 	"tiling_fractional": {
-		page:    "/Resources << /Pattern << /P 5 0 R >> >>",
-		content: "/Pattern cs /P scn 0 0 100 100 re f",
-		objs: []string{tilePattern("/PaintType 1 /BBox [0 0 7.5 7.5] /XStep 7.5 /YStep 7.5 /Resources << >>",
-			"0 g 0 0 3 7.5 re f")},
-	},
-	"tiling_fractional_undistorted": {
 		page:    "/Resources << /Pattern << /P 5 0 R >> >>",
 		content: "/Pattern cs /P scn 0 0 100 100 re f",
 		objs: []string{stream("/PatternType 1 /TilingType 2 /PaintType 1 /BBox [0 0 7.5 7.5] /XStep 7.5 /YStep 7.5 /Resources << >>",
@@ -163,7 +154,7 @@ func TestTilingFractionalStep(t *testing.T) {
 	t.Parallel()
 	img, _ := draw(t, latticeFixtures["tiling_fractional"])
 	// A step of 7.5 pixels rounds to 8, the bar of 3 scaled to 3.2 (Table
-	// 75, /TilingType 1: constant spacing).
+	// 75, /TilingType 1 spacing for every type).
 	want := map[[2]int]rgb{}
 	for i := range 12 {
 		want[[2]int{8*i + 1, 50}] = black
@@ -312,6 +303,28 @@ func TestTilingFractionalOriginHasNoSeams(t *testing.T) {
 	expect(t, img, 8, want)
 }
 
+// TestTilingNoDistortionHasNoSeams pins that a /TilingType 2 pattern whose
+// cell fills its step, at a period that is no whole number of pixels, covers
+// the painted area: PowerPoint's PDF export fills a textured background with
+// such a pattern, an image scaled to the cell, and cells drawn at their true
+// size a pixel apart let the paper show as a grid over the slide.
+func TestTilingNoDistortionHasNoSeams(t *testing.T) {
+	t.Parallel()
+	img, _ := draw(t, fixture{
+		page:    "/Resources << /Pattern << /P 5 0 R >> >>",
+		content: "/Pattern cs /P scn 0 0 100 100 re f",
+		objs: []string{stream("/PatternType 1 /TilingType 2 /PaintType 1 /BBox [0 0 17 17] /XStep 17 /YStep 17 /Matrix [1.3776 0 0 1.3776 0.3 0.7] /Resources << >>",
+			"0 0 1 rg 0 0 17 17 re f")},
+	})
+	want := map[[2]int]rgb{}
+	for i := 2; i < 98; i++ {
+		want[[2]int{i, 50}] = blue
+		want[[2]int{50, i}] = blue
+		want[[2]int{i, i}] = blue
+	}
+	expect(t, img, 8, want)
+}
+
 // TestTilingCellStartsAtDefaultTransparency fills a purple square with a
 // green pattern under /BM /Multiply and /ca 0.5. ISO 32000-1, 11.6.7
 // encloses the pattern definition in an implicit transparency group whose
@@ -344,159 +357,6 @@ func TestTilingCellStartsAtDefaultTransparency(t *testing.T) {
 		expect(t, plain, 2, map[[2]int]rgb{{50, 50}: want})
 		if !bytes.Equal(plain.Pix, reset.Pix) {
 			t.Errorf("cell of %g: the written reset changes the drawing", cell)
-		}
-	}
-}
-
-// TestTilingNoDistortion pins /TilingType 2 (ISO 32000-1, 8.7.3.1, Table
-// 75: no distortion, the spacing varying by up to one device pixel): a step
-// of 7.5 pixels keeps its bar of 3 pixels, each cell at round(7.5 i), 7 or 8
-// pixels after the one before, where type 1 scales the bar to 3.2 on a
-// constant 8.
-func TestTilingNoDistortion(t *testing.T) {
-	t.Parallel()
-	img, report := draw(t, latticeFixtures["tiling_fractional_undistorted"])
-	if len(report.Unsupported) != 0 {
-		t.Errorf("report %v, want nothing left out", report.Unsupported)
-	}
-	want := map[[2]int]rgb{}
-	for i := range 13 {
-		x := int(math.Round(7.5 * float64(i)))
-		want[[2]int{x, 50}] = black
-		want[[2]int{x + 2, 50}] = black
-		want[[2]int{x + 3, 50}] = paper
-		want[[2]int{x + 6, 50}] = paper
-	}
-	expect(t, img, 0, want)
-}
-
-// undistorted returns f with its first object, a tiling pattern, of
-// /TilingType 2.
-func undistorted(f fixture) fixture {
-	f.objs = slices.Clone(f.objs)
-	f.objs[0] = strings.Replace(f.objs[0], "/TilingType 1", "/TilingType 2", 1)
-	return f
-}
-
-// TestTilingNoDistortionOnWholePixels pins that /TilingType 2 draws what
-// type 1 draws, byte for byte, where the steps are whole device pixels and
-// the origin lies on a pixel corner: no cell moves and none is scaled. The
-// cells of the overlapping pattern, a /BBox twice its step, composite over
-// one another in the order a tile draws them.
-func TestTilingNoDistortionOnWholePixels(t *testing.T) {
-	t.Parallel()
-	for name, f := range map[string]fixture{
-		"coloured": patternPopplerFixtures["tiling_coloured"],
-		"negative": patternPopplerFixtures["tiling_negative"],
-		"overlap": {
-			page:    "/Resources << /Pattern << /P 5 0 R >> >>",
-			content: "/Pattern cs /P scn 0 0 100 100 re f",
-			objs: []string{tilePattern("/PaintType 1 /BBox [0 0 20 20] /XStep 10 /YStep 10 /Resources << >>",
-				"1 0 0 rg 0 0 14 6 re f 0 0 1 rg 4 2 6 16 re f")},
-		},
-		"quarter turn": {
-			page:    "/Resources << /Pattern << /P 5 0 R >> >>",
-			content: "/Pattern cs /P scn 0 0 100 100 re f",
-			objs: []string{tilePattern("/PaintType 1 /BBox [0 0 12 6] /XStep 12 /YStep 9 /Matrix [0 1 -1 0 50 0] /Resources << >>",
-				"1 0 0 rg 0 0 8 6 re f 0 0 1 rg 8 0 6 6 re f")},
-		},
-		"uncoloured": patternPopplerFixtures["tiling_uncoloured"],
-	} {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			one, _ := draw(t, f)
-			two, report := draw(t, undistorted(f))
-			if len(report.Unsupported) != 0 {
-				t.Errorf("report %v, want nothing left out", report.Unsupported)
-			}
-			if !bytes.Equal(one.Pix, two.Pix) {
-				t.Error("type 2 draws apart from type 1 on whole pixels")
-			}
-		})
-	}
-}
-
-// TestTilingNoDistortionCaps attacks /TilingType 2: what its cell lattice
-// cannot draw within maxCellOverlap or maxLatticeOrigin draws as type 1,
-// byte for byte; a step of about a pixel lays a million cells over a page
-// from one drawing of the cell, under maxPatternCells; a cell larger than the page is drawn
-// in place; a singular matrix paints nothing.
-func TestTilingNoDistortionCaps(t *testing.T) {
-	t.Parallel()
-	page := "/Resources << /Pattern << /P 5 0 R >> >>"
-	fill := "/Pattern cs /P scn 0 0 100 100 re f"
-	asType1 := map[string]fixture{
-		"step under a pixel":   {page: page, content: fill, objs: []string{tilePattern("/PaintType 1 /BBox [0 0 0.75 0.75] /XStep 0.75 /YStep 0.75 /Resources << >>", "0 g 0 0 0.25 0.75 re f")}},
-		"overlap past the cap": {page: page, content: fill, objs: []string{tilePattern("/PaintType 1 /BBox [0 0 50 50] /XStep 5.5 /YStep 5.5 /Resources << >>", "0 g 0 0 1 1 re f")}},
-		"far origin":           {page: page, content: fill, objs: []string{tilePattern("/PaintType 1 /BBox [0 0 7.5 7.5] /XStep 7.5 /YStep 7.5 /Matrix [1 0 0 1 1000000000.25 0] /Resources << >>", "0 g 0 0 3 7.5 re f")}},
-	}
-	for name, f := range asType1 {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			one, _ := draw(t, f)
-			two, _ := draw(t, undistorted(f))
-			if !bytes.Equal(one.Pix, two.Pix) {
-				t.Error("type 2 past its caps draws apart from type 1")
-			}
-		})
-	}
-	t.Run("cells by the million", func(t *testing.T) {
-		t.Parallel()
-		f := undistorted(fixture{
-			page:    "/MediaBox [0 0 1200 1000] " + page,
-			content: "/Pattern cs /P scn 0 0 1200 1000 re f",
-			objs:    []string{tilePattern("/PaintType 1 /BBox [0 0 1.2 1] /XStep 1.2 /YStep 1 /Resources << >>", "0 g 0 0 0.6 1 re f")},
-		})
-		img, report := draw(t, f)
-		if len(report.Unsupported) != 0 {
-			t.Errorf("report %v, want nothing left out", report.Unsupported)
-		}
-		// Cell 5 sits at round(6) = 6, cell 7 at round(8.4) = 8: each
-		// paints the first 0.6 of its pixel, a 60 % grey.
-		grey := rgb{102, 102, 102}
-		expect(t, img, 2, map[[2]int]rgb{{6, 150}: grey, {8, 150}: grey, {7, 150}: grey, {1199, 999}: grey})
-	})
-	t.Run("cell larger than the page", func(t *testing.T) {
-		t.Parallel()
-		img, _ := draw(t, undistorted(fixture{
-			page: page, content: fill,
-			objs: []string{tilePattern("/PaintType 1 /BBox [0 0 300 300] /XStep 300 /YStep 300 /Matrix [1 0 0 1 10.4 0] /Resources << >>", "0 g 0 0 5 300 re f")},
-		}))
-		// The origin at 10.4 rounds to 10: the bar covers columns 10 to 14
-		// whole.
-		expect(t, img, 0, map[[2]int]rgb{{9, 50}: paper, {10, 50}: black, {14, 50}: black, {15, 50}: paper})
-	})
-	t.Run("singular matrix", func(t *testing.T) {
-		t.Parallel()
-		img, _ := draw(t, undistorted(fixture{
-			page: page, content: fill,
-			objs: []string{tilePattern("/PaintType 1 /BBox [0 0 10 10] /XStep 10 /YStep 10 /Matrix [1 2 2 4 0 0] /Resources << >>", "0 g 0 0 10 10 re f")},
-		}))
-		expect(t, img, 0, map[[2]int]rgb{{50, 50}: paper})
-	})
-}
-
-// TestCellPlacesBound pins the bound [renderer.cellSource] checks against
-// maxCellOverlap: on any line, no more than floor((extent + 1) / |step|) + 1
-// cells of extent pixels, laid at round(o + k step), cover a pixel.
-func TestCellPlacesBound(t *testing.T) {
-	t.Parallel()
-	r := &renderer{budget: 1 << 30, offscreen: &offscreen{}}
-	for _, step := range []float64{1, 1.2, 1.5, 1.9, 2.5, 7.5, -1, -3.3, -7.5} {
-		for extent := 1; extent <= 12; extent++ {
-			for _, o := range []float64{0, 0.5, -0.5, 0.25, 3.7, -12.49} {
-				per := int(math.Floor(float64(extent+1)/math.Abs(step))) + 1
-				places, release, err := r.places(-20, 60, o, step, -1, extent, per)
-				if err != nil {
-					t.Fatal(err)
-				}
-				for k := range 60 {
-					if n := len(places.line(k)); n > per {
-						t.Errorf("step %g extent %d origin %g: line %d under %d cells, bound %d", step, extent, o, k, n, per)
-					}
-				}
-				release()
-			}
 		}
 	}
 }
