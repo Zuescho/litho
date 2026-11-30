@@ -1238,14 +1238,18 @@ func Threshold(kind string, v float64, nums []float64) (float64, bool) {
 }
 
 // Percentile returns the p-th percentile of the sorted nums, interpolated
-// between the two closest ranks as Calc's PERCENTILE computes it.
+// between the two closest ranks as Calc's PERCENTILE computes it. A p
+// below 0, NaN among them, is the 0th, and one past 100 the 100th.
 func Percentile(nums []float64, p float64) float64 {
 	if len(nums) == 0 {
 		return 0
 	}
-	p = min(max(p, 0), 100) / 100
+	if !(p >= 0) {
+		p = 0
+	}
+	p = min(p, 100) / 100
 	pos := float64(p * float64(len(nums)-1))
-	i := int(math.Floor(pos))
+	i := numeric.ClampInt(math.Floor(pos), 0, len(nums)-1)
 	if i >= len(nums)-1 {
 		return nums[len(nums)-1]
 	}

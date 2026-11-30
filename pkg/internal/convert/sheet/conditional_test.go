@@ -599,3 +599,20 @@ func TestConditional_EvaluationsAreBounded(t *testing.T) {
 		t.Error("A2 restyled past the bound")
 	}
 }
+
+// TestPercentile_OutOfRange holds the percentile a colour scale or a data
+// bar reads from a cfvo val the file sets: a NaN, which the val's float
+// parse accepts, is the 0th percentile, where its index narrowed from NaN
+// read past the numbers on amd64 and gave NaN on arm64; past 100, the
+// 100th.
+func TestPercentile_OutOfRange(t *testing.T) {
+	t.Parallel()
+	nums := []float64{1, 2, 3}
+	for _, tc := range []struct {
+		p, want float64
+	}{{math.NaN(), 1}, {math.Inf(-1), 1}, {-5, 1}, {50, 2}, {math.Inf(1), 3}, {1e300, 3}} {
+		if got := Percentile(nums, tc.p); got != tc.want {
+			t.Errorf("Percentile(%v) = %v, want %v", tc.p, got, tc.want)
+		}
+	}
+}
