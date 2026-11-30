@@ -53,6 +53,9 @@ const (
 	stressAlikeSpans = 400_000
 	// stressSheets sheets of one cell make a workbook.
 	stressSheets = 20_000
+	// stressSpheres spheres, each 70 cm wide and lit by eight lights,
+	// share a slide.
+	stressSpheres = 200
 )
 
 // stressDoc is one document of the stress corpus.
@@ -104,6 +107,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"ods-formula-doubling", "index.ods", writeStressFile("index.ods", stressFormulaDoubling)},
 		stressDoc{"ods-many-sheets", "index.ods", writeStressFile("index.ods", stressManySheets)},
 		stressDoc{"odp-spans-alike", "index.odp", writeStressFile("index.odp", stressSpansAlike)},
+		stressDoc{"odp-spheres", "index.odp", writeStressFile("index.odp", stressSpheresSlide)},
 	)
 	docs = append(docs, stressDoc{fmt.Sprintf("docx-%dpages", stressDocxPages), "index.docx", func(dir string) error {
 		data, err := stressDocx(stressDocxPages)
@@ -533,6 +537,19 @@ func stressSpansAlike() string {
 		`<office:body><office:presentation><draw:page draw:name="p1" draw:master-page-name="Default">` +
 		`<draw:frame svg:x="1cm" svg:y="1cm" svg:width="20cm" svg:height="10cm"><draw:text-box><text:p>` + strings.Repeat(`<text:span>a</text:span>`, stressAlikeSpans) +
 		`</text:p></draw:text-box></draw:frame></draw:page></office:presentation></office:body></office:document>`
+}
+
+// stressSpheresSlide returns a slide of stressSpheres 3-D scenes, each a
+// sphere 70 cm wide lit by eight lights with highlights.
+func stressSpheresSlide() string {
+	light := `<dr3d:light dr3d:diffuse-color="#cccccc" dr3d:direction="(0.57 0.57 0.57)" dr3d:enabled="true" dr3d:specular="true"/>`
+	scene := `<dr3d:scene svg:x="0cm" svg:y="0cm" svg:width="70cm" svg:height="70cm" dr3d:vrp="(0 0 16885.7142857143)" dr3d:projection="perspective" dr3d:ambient-color="#666666">` +
+		strings.Repeat(light, 8) + `<dr3d:sphere/></dr3d:scene>`
+	return `<?xml version="1.0" encoding="UTF-8"?><office:document ` + stressODFNS + ` xmlns:dr3d="urn:oasis:names:tc:opendocument:xmlns:dr3d:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation">` +
+		`<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout></office:automatic-styles>` +
+		`<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1"/></office:master-styles>` +
+		`<office:body><office:presentation><draw:page draw:name="p1" draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="10cm" svg:height="2cm"><draw:text-box><text:p>Spheres.</text:p></draw:text-box></draw:frame>` +
+		strings.Repeat(scene, stressSpheres) + `</draw:page></office:presentation></office:body></office:document>`
 }
 
 // stressSVGForeignNested returns a page whose drawing's foreign object

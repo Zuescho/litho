@@ -133,5 +133,11 @@
     "result": "pdf",
     "max_seconds": 3,
     "why": "A paragraph of 400,000 one-letter spans in one style: they merge into one run whose text is copied once, not once a span, in about half a second."
+  },
+  "odp-spheres": {
+    "result": "pdf",
+    "max_seconds": 30,
+    "require": ["Spheres."],
+    "why": "200 spheres 70 cm wide, each lit by eight lights: the slide's spheres take its effect pixels and the rest are flat discs, with a warning, not 200 pictures of 17 million pixels lit pixel by pixel."
   }
 }
