@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // The PresentationML namespaces (ECMA-376 Part 1, 19; the Strict ones
@@ -154,6 +155,13 @@ type reader struct {
 	notesShapes                 []*slides.Shape
 	warnings                    []typeset.Warning
 	warned                      map[string]bool
+	// annotate reads the slides' comments as their annotations write them
+	// (office.Options Comments); comments counts those read, against
+	// typeset.MaxComments, and authors holds the comment authors by id,
+	// read at the first comment.
+	annotate bool
+	comments int
+	authors  map[string]string
 	// err is the first error that ends the conversion met where a
 	// construct is otherwise left out with a warning ([reader.stop]).
 	err error
@@ -202,6 +210,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		ctx: ctx, pkg: pkg, fonts: fonts, main: main,
 		layers: map[string]*layer{}, themes: map[string]*theme{},
 		pictures: map[string]*layout.Picture{}, warned: map[string]bool{}, owner: map[*ooxml.Element]string{},
+		annotate: opts.Comments == models.CommentsAnnotations,
 	}
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -65,7 +66,7 @@ func TestHandoutMaster(t *testing.T) {
 		{"no handouts", "", false, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			doc, _, err := readDocument(context.Background(), handoutDoc(tc.flags), nil, "", tc.handouts)
+			doc, _, err := readDocument(context.Background(), handoutDoc(tc.flags), nil, handoutOptions(tc.handouts))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -98,7 +99,7 @@ func FuzzHandoutMaster(f *testing.F) {
 	f.Add(full)
 	f.Add(full[:len(full)/2])
 	f.Fuzz(func(t *testing.T, data []byte) {
-		doc, _, err := readDocument(context.Background(), data, nil, "", true)
+		doc, _, err := readDocument(context.Background(), data, nil, handoutOptions(true))
 		if err != nil {
 			return
 		}
@@ -111,4 +112,13 @@ func FuzzHandoutMaster(f *testing.F) {
 			}
 		}
 	})
+}
+
+// handoutOptions returns the options of a conversion that prints handouts
+// when handouts is set.
+func handoutOptions(handouts bool) office.Options {
+	if handouts {
+		return office.Options{Handouts: 6}
+	}
+	return office.Options{}
 }

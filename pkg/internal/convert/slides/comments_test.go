@@ -1,0 +1,60 @@
+package slides
+
+import (
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
+)
+
+// TestCommentMarks_OnTheSlidesPage places a slide's comments on its page:
+// each at its marker's box, moved onto the slide when it lies past an
+// edge, scaled and centred with the slide on a paper it is fitted to, an
+// Annot element of the slide's Sect.
+func TestCommentMarks_OnTheSlidesPage(t *testing.T) {
+	a, b := &typeset.Comment{Text: "a"}, &typeset.Comment{Text: "b"}
+	s := &Slide{Comments: []Comment{
+		{At: typeset.Rect{X: 10, Y: 20, Width: 20, Height: 10}, Comment: a},
+		{At: typeset.Rect{X: 2000, Y: -5, Width: 20, Height: 10}, Comment: b},
+	}}
+	doc := deck(s)
+	doc.Width, doc.Height = 720, 540
+	out := convert(t, doc, office.Options{})
+	got := out.Pages[0].Comments
+	if len(got) != 2 || got[0].At != (typeset.Rect{X: 10, Y: 20, Width: 20, Height: 10}) || got[1].At != (typeset.Rect{X: 700, Y: 0, Width: 20, Height: 10}) {
+		t.Fatalf("marks %+v", got)
+	}
+	sect := out.Structure.Kids[0]
+	for _, m := range got {
+		if m.Parent == nil || m.Parent.Role != "Annot" || len(sect.Kids) == 0 || sect.Kids[len(sect.Kids)-1].Role != "Annot" {
+			t.Errorf("mark's element %+v is no Annot of the slide's Sect", m.Parent)
+		}
+	}
+	// On a paper half the slide's size the slide shrinks to half.
+	half := convert(t, doc, office.Options{PageWidth: 360, PageHeight: 270})
+	if m := half.Pages[0].Comments[0]; m.At != (typeset.Rect{X: 5, Y: 10, Width: 10, Height: 5}) {
+		t.Errorf("mark on a smaller paper %+v", m.At)
+	}
+}
+
+// TestCommentMarks_CappedPerPage reaches typeset.MaxCommentMarksPerPage:
+// a slide holding more comments writes that many annotations, and warns
+// of the rest.
+func TestCommentMarks_CappedPerPage(t *testing.T) {
+	s := &Slide{}
+	for range typeset.MaxCommentMarksPerPage + 1 {
+		s.Comments = append(s.Comments, Comment{At: typeset.Rect{Width: 10, Height: 10}, Comment: &typeset.Comment{Text: "c"}})
+	}
+	out := convert(t, deck(s), office.Options{})
+	if n := len(out.Pages[0].Comments); n != typeset.MaxCommentMarksPerPage {
+		t.Errorf("%d marks, want the cap", n)
+	}
+	warned := false
+	for _, w := range out.Warnings {
+		warned = warned || w.Code == warn.LimitReached
+	}
+	if !warned {
+		t.Error("no warning past the cap")
+	}
+}

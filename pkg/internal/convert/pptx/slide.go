@@ -61,6 +61,9 @@ func (r *reader) slide(n int, part string) (*slides.Slide, error) {
 		s.Name = fmt.Sprintf("Slide %d", n)
 	}
 	r.slideWarnings(part, root)
+	if r.annotate {
+		s.Comments = r.slideComments(part, root)
+	}
 	notes, has, err := r.notes(part)
 	if err != nil {
 		return nil, err
@@ -82,7 +85,7 @@ func (r *reader) slideWarnings(part string, root *ooxml.Element) {
 	// has no comments to warn of.
 	rels, _ := r.pkg.Relationships(r.ctx, part)
 	for _, rel := range rels {
-		if rel.Type == relComments || strings.HasSuffix(rel.Type, "/relationships/comments") {
+		if !r.annotate && (rel.Type == relComments || strings.HasSuffix(rel.Type, "/relationships/comments")) {
 			r.warn(warn.ContentUnsupported, warn.Omitted, "slide comments do not print")
 		}
 	}

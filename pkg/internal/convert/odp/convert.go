@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // notesPaper returns the paper an OpenDocument notes page prints on: the
@@ -61,7 +62,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	if err != nil {
 		return nil, err
 	}
-	doc, warnings, err := readDocument(ctx, data, fonts, opts.Password, opts.Handouts > 0)
+	doc, warnings, err := readDocument(ctx, data, fonts, opts)
 	if err != nil {
 		return nil, err
 	}
@@ -85,13 +86,14 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 // which may be nil, parses the text of SVG pictures; password opens an
 // encrypted package. It fails as [Convert] does.
 func Read(ctx context.Context, data []byte, fonts *text.Fonts, password string) (*slides.Document, []typeset.Warning, error) {
-	return readDocument(ctx, data, fonts, password, false)
+	return readDocument(ctx, data, fonts, office.Options{Password: password})
 }
 
-// readDocument reads data as [Read] does, and the handout master too when
-// handouts asks for it.
-func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, password string, handouts bool) (*slides.Document, []typeset.Warning, error) {
-	pkg, err := odf.Open(ctx, data, odf.Options{Password: password})
+// readDocument reads data as [Read] does, opened with opts.Password, the
+// handout master too when opts asks for handouts, and the comments of the
+// slides when it writes them.
+func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Options) (*slides.Document, []typeset.Warning, error) {
+	pkg, err := odf.Open(ctx, data, odf.Options{Password: opts.Password})
 	if err != nil {
 		return nil, nil, fmt.Errorf("opening the package: %w", err)
 	}
@@ -108,8 +110,9 @@ func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, password 
 		return nil, nil, err
 	}
 	r := newReader(ctx, pkg, fonts)
+	r.annotate = opts.Comments == models.CommentsAnnotations
 	doc := r.document(body)
-	if handouts && r.err == nil {
+	if opts.Handouts > 0 && r.err == nil {
 		r.handoutMaster(doc)
 	}
 	if r.err != nil {

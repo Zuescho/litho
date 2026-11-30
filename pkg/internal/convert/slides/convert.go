@@ -563,7 +563,35 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 			pg.Links = append(pg.Links, l)
 		}
 	}
+	pg.Comments = b.commentMarks(s, m, sect)
 	return pg, sect
+}
+
+// commentMarks returns the comment marks of the slide s on its page,
+// placed by m, each a point at its marker's box, moved onto the slide
+// when the file places it past an edge, which belongs to an Annot element
+// under sect. At most [typeset.MaxCommentMarksPerPage], with a warning
+// past them.
+func (b *builder) commentMarks(s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.CommentMark {
+	var out []typeset.CommentMark
+	sw, sh := b.slideSize()
+	for _, c := range s.Comments {
+		if len(out) >= typeset.MaxCommentMarksPerPage {
+			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a slide holds more than %d comments; the annotations of the rest are left out", typeset.MaxCommentMarksPerPage))
+			break
+		}
+		box := c.At
+		box.X = max(0, min(box.X, sw-box.Width))
+		box.Y = max(0, min(box.Y, sh-box.Height))
+		at := transformRect(m, box)
+		if c.Comment == nil || !numeric.PositiveFinite(at.Width) || !numeric.PositiveFinite(at.Height) || !numeric.Finite(at.X) || !numeric.Finite(at.Y) {
+			continue
+		}
+		annot := &typeset.StructElem{Role: "Annot"}
+		sect.Kids = append(sect.Kids, annot)
+		out = append(out, typeset.CommentMark{Comment: c.Comment, At: at, Parent: annot})
+	}
+	return out
 }
 
 // slideContent draws the slide s, numbered n, w by h, in slide

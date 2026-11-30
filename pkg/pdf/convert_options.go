@@ -943,13 +943,20 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 //     author, date, replies and resolved state in place of the note Excel
 //     keeps for older versions. A sheet that prints its notes at its end
 //     or as displayed prints them as before.
+//   - PPTX and ODP: a slide's comment at the place the file gives it on
+//     the slide's page, a box of the size of the marker LibreOffice draws,
+//     moved onto the slide when the file places it past an edge: a PPTX
+//     comment (with its thread, PowerPoint 2013's replies included) and a
+//     modern comment of PowerPoint 365 (placed from the shape it is
+//     anchored to, with its replies and resolved state), an ODP page's
+//     office:annotation. Handout and notes pages write no comment.
 //
 // Not written: the formatting and pictures of a comment's text. A
 // document that holds no comment converts the same under both values.
 // Each annotation costs about a kilobyte of the output and holds its text
 // in memory until the file is written. A document writes at most 10,000
-// comments, replies included, and a page of a sheet at most 2,048: the
-// rest are left out with a warning.
+// comments, replies included, and a page of a sheet or a slide at most
+// 2,048: the rest are left out with a warning.
 func WithComments(view models.Comments) OfficeOption {
 	return officeOption(func(c *convertConfig) { c.comments = view })
 }

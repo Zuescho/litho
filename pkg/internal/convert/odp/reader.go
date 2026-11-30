@@ -55,6 +55,11 @@ const (
 type reader struct {
 	ctx context.Context
 	pkg *odf.Package
+	// annotate reads the pages' comments as their annotations write them
+	// (office.Options Comments); comments counts those read, against
+	// typeset.MaxComments.
+	annotate bool
+	comments int
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool
@@ -438,6 +443,9 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 		s.Shapes = r.shapeList(mp.El.Children, &mc, 0)
 	}
 	s.Shapes = append(s.Shapes, r.shapeList(pg.Children, pc, 0)...)
+	if r.annotate {
+		s.Comments = r.pageComments(pg)
+	}
 	s.Title = r.title(pg, pc)
 	if notes := pg.Child(odf.NSPresentation, "notes"); notes != nil {
 		s.Notes, s.NotesFill, s.NotesLine = r.notes(notes, pc)

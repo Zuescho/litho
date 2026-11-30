@@ -147,6 +147,21 @@ type Slide struct {
 	// zero for none.
 	NotesFill Fill
 	NotesLine Line
+	// Comments are the comments of the slide that its page writes as
+	// annotations, in the order the file lists them; nil when the
+	// conversion writes none.
+	Comments []Comment
+}
+
+// Comment is a comment on a slide (ECMA-376 Part 1, 19.4 comments;
+// MS-PPTX CT_Comment of the modern comments; ODF 1.3 Part 3, 14.1 office:annotation
+// on a draw:page).
+type Comment struct {
+	// At is the box of the comment's marker in slide points: its top-left
+	// corner is where the file places the comment.
+	At typeset.Rect
+	// Comment is what the annotation writes: author, date, text, thread.
+	Comment *typeset.Comment
 }
 
 // Shape is one shape of a slide. Kind says which fields apply; Box,
