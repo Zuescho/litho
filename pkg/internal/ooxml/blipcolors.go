@@ -167,6 +167,20 @@ type blipKey struct {
 	changes string
 }
 
+// Changed returns the source m keeps for the picture src under the
+// changes a caller names by changes, nil when m keeps none. A converter
+// that changes pictures by rules of its own remembers them in the same
+// memo, its changes named apart from [BlipColors]' ([BlipMemo.Keep]).
+func (m *BlipMemo) Changed(src *typeset.ImageSource, changes string) *typeset.ImageSource {
+	return m.get(blipKey{src: src, changes: changes})
+}
+
+// Keep remembers enc as the picture src under the changes named by changes
+// ([BlipMemo.Changed]).
+func (m *BlipMemo) Keep(src *typeset.ImageSource, changes string, enc *typeset.ImageSource) {
+	m.put(blipKey{src: src, changes: changes}, enc)
+}
+
 // get returns the recoloured source of key, nil when m has none.
 func (m *BlipMemo) get(key blipKey) *typeset.ImageSource {
 	if m == nil {

@@ -38,7 +38,7 @@ func TestBlipEffects(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := blipEffects(context.Background(), pic, blip, fc.colorChoice)
+			got := blipEffects(context.Background(), nil, pic, blip, fc.colorChoice)
 			if got == pic {
 				t.Fatal("not redrawn")
 			}
@@ -49,8 +49,46 @@ func TestBlipEffects(t *testing.T) {
 		})
 	}
 	blip, _ := ooxml.Parse(context.Background(), []byte(`<a:blip xmlns:a="`+ooxml.NSA+`"/>`), nil)
-	if blipEffects(context.Background(), pic, blip, fc.colorChoice) != pic {
+	if blipEffects(context.Background(), nil, pic, blip, fc.colorChoice) != pic {
 		t.Error("a blip of no effect redraws its picture")
+	}
+}
+
+// TestBlipEffects_ChangedOnceAndStopped checks that a picture placed again
+// under the same effects takes the source the memo kept, one pass for
+// both, that other effects or another source take a pass of their own,
+// and that a pass stops, the picture left as it is, once its context
+// ends.
+func TestBlipEffects_ChangedOnceAndStopped(t *testing.T) {
+	t.Parallel()
+	im := image.NewNRGBA(image.Rect(0, 0, 4, 4))
+	pic := &layout.Picture{Width: 4, Height: 4, Source: source(t, im)}
+	other := &layout.Picture{Width: 4, Height: 4, Source: source(t, im)}
+	fc := &fillCtx{}
+	parse := func(effects string) *ooxml.Element {
+		blip, err := ooxml.Parse(context.Background(), []byte(`<a:blip xmlns:a="`+ooxml.NSA+`">`+effects+`</a:blip>`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return blip
+	}
+	grey, faded := parse(`<a:grayscl/><a:lum bright="10000"/>`), parse(`<a:alphaModFix amt="40000"/>`)
+	var memo ooxml.BlipMemo
+	first := blipEffects(context.Background(), &memo, pic, grey, fc.colorChoice)
+	again := blipEffects(context.Background(), &memo, pic, parse(`<a:grayscl/><a:lum bright="10000"/>`), fc.colorChoice)
+	if first == pic || again.Source != first.Source {
+		t.Errorf("the same picture under the same effects changed twice")
+	}
+	if got := blipEffects(context.Background(), &memo, pic, faded, fc.colorChoice); got.Source == first.Source {
+		t.Error("other effects took the first effects' source")
+	}
+	if got := blipEffects(context.Background(), &memo, other, grey, fc.colorChoice); got.Source == first.Source {
+		t.Error("another picture took the first picture's source")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if got := blipEffects(ctx, nil, pic, faded, fc.colorChoice); got != pic {
+		t.Error("a pass ran past its context's end")
 	}
 }
 

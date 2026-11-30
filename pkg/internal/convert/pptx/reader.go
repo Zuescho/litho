@@ -118,7 +118,8 @@ type reader struct {
 	ctx   context.Context
 	pkg   *ooxml.Package
 	fonts *text.Fonts
-	// recolored remembers the pictures their blips recoloured.
+	// recolored remembers the pictures their blips recoloured or
+	// their blips' effects changed.
 	recolored ooxml.BlipMemo
 	// main is the presentation part, defaultText its p:defaultTextStyle.
 	main        string

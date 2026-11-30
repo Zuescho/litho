@@ -2,6 +2,7 @@ package pptx
 
 import (
 	"context"
+	"fmt"
 	"image"
 	imgcolor "image/color"
 	"math"
@@ -25,6 +26,12 @@ import (
 // absent) then scales every pixel's alpha, as PowerPoint fades a picture
 // or a picture fill.
 //
+// The effects fold into one pass over the picture's pixels, however many
+// the blip lists: a later effect of a kind replaces the earlier one. memo
+// remembers the pictures changed so far, so a picture a deck places many
+// times under the same effects takes one pass; a nil memo remembers
+// nothing. The pass stops, pic returned, when ctx ends.
+//
 // # Corpus evidence
 //
 //   - libreoffice/pptx: sd/tdf112209's picture fill of grayscl prints grey;
@@ -35,7 +42,7 @@ import (
 //     0, 51 and 153 and as nothing.
 //   - libreoffice/pptx: sd/page_transparent_bitmap.pptx prints its slide
 //     background's brick tile, alphaModFix 51 per cent, pale.
-func blipEffects(ctx context.Context, pic *layout.Picture, blip *ooxml.Element, color func(*ooxml.Element) (css.Color, bool)) *layout.Picture {
+func blipEffects(ctx context.Context, memo *ooxml.BlipMemo, pic *layout.Picture, blip *ooxml.Element, color func(*ooxml.Element) (css.Color, bool)) *layout.Picture {
 	if pic == nil || pic.Source == nil || blip == nil {
 		return pic
 	}
@@ -77,6 +84,12 @@ func blipEffects(ctx context.Context, pic *layout.Picture, blip *ooxml.Element, 
 	if !grey && threshold < 0 && duo == nil && lum == 0 && con == 0 && alpha == 1 {
 		return pic
 	}
+	// The effects are named apart from the colour changes BlipColors keeps
+	// in the same memo.
+	key := fmt.Sprintf("effects %v %d %v %v %v %v", grey, threshold, lum, con, alpha, duo)
+	if enc := memo.Changed(pic.Source, key); enc != nil {
+		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+	}
 	src, err := pic.Source.Decode(ctx)
 	if err != nil {
 		return pic
@@ -100,6 +113,10 @@ func blipEffects(ctx context.Context, pic *layout.Picture, blip *ooxml.Element, 
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
+		if ctx.Err() != nil {
+			typeset.ReleaseImage(ctx, src)
+			return pic
+		}
 		for x := b.Min.X; x < b.Max.X; x++ {
 			c := imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA)
 			switch {
@@ -132,5 +149,6 @@ func blipEffects(ctx context.Context, pic *layout.Picture, blip *ooxml.Element, 
 	if err != nil {
 		return pic
 	}
+	memo.Keep(pic.Source, key, enc)
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 }
