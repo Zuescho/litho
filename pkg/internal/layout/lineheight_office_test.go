@@ -404,3 +404,25 @@ func TestWordRules_RunAlign(t *testing.T) {
 		})
 	}
 }
+
+// TestWordRules_RunAlignManyRuns aligns a paragraph of 5,000 runs of
+// sizes from 1 to 50 px under top and center: every glyph run stays on
+// its page.
+func TestWordRules_RunAlignManyRuns(t *testing.T) {
+	for _, align := range []css.RunAlign{css.RunAlignTop, css.RunAlignCenter} {
+		st := sty(func(s *css.Style) { s.FontSize = px(10); s.WordRules = 15; s.RunAlign = align })
+		kids := make([]*Node, 5000)
+		for i := range kids {
+			rs := inlineSty(func(s *css.Style) { s.FontSize = px(float64(1 + i%50)) })
+			kids[i] = el(rs, txt(rs, "x "))
+		}
+		res := run(t, doc(el(st, kids...)), page(400, 400))
+		for n := range res.Pages {
+			for _, p := range texts(res, n+1) {
+				if p.y < 0 || p.y > px(400) {
+					t.Fatalf("align %v: run %q at %v on page %d", align, p.text, p.y, n+1)
+				}
+			}
+		}
+	}
+}
