@@ -53,7 +53,7 @@ func TestConvert_ValidatesEveryOption(t *testing.T) {
 		"ODT single page, ranges":   FromODT(src(), fonts, WithPageRanges("1-2"), WithSinglePage(true)),
 		"empty Markdown template":   FromMarkdown(src(), fonts, WithMarkdownTemplate("")),
 		"tracked changes view":      FromDOCX(src(), fonts, WithTrackedChanges(models.TrackedChanges(3))),
-		"comments view":             FromODT(src(), fonts, WithComments(models.Comments(2))),
+		"comments view":             FromODT(src(), fonts, WithComments(models.Comments(3))),
 		"recalculation mode":        FromXLSX(src(), fonts, WithFormulaRecalculation(models.Recalculation(3))),
 		"one page with a paper":     FromXLSX(src(), fonts, WithOnePagePerSheet(true), WithPaper(models.PaperLetter)),
 		"one page with orientation": FromODS(src(), fonts, WithOnePagePerSheet(true), WithOrientation(models.OrientationLandscape)),

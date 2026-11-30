@@ -326,7 +326,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if d.loadEmbeddedFonts(fontPart, fontRoot); d.err != nil {
 		return nil, d.err
 	}
-	if opts.Comments == models.CommentsAnnotations {
+	if opts.Comments != models.CommentsHidden {
 		d.readComments()
 	}
 	d.footnotesPart = pkg.RelatedPart(ctx, main, ooxml.RelFootnotes)

@@ -25,8 +25,8 @@ const (
 	TrackedChangesMarked
 )
 
-// Comments is how the comments of a DOCX or ODT source are written
-// (ECMA-376 Part 1, 17.13.4; ODF 1.3 Part 3, 14.1).
+// Comments is how the comments of an Office source are written (ECMA-376
+// Part 1, 17.13.4; ODF 1.3 Part 3, 14.1).
 type Comments int
 
 const (
@@ -37,6 +37,12 @@ const (
 	// viewer lists and opens, over the text it covers; the pages print as
 	// they do without it.
 	CommentsAnnotations
+	// CommentsMargin prints the comments of a text document beside its
+	// pages, as LibreOffice Writer prints them in the margin: each page
+	// shrunk to make room for a column of comments, their text part of
+	// the page. A spreadsheet or a presentation, which LibreOffice prints
+	// unchanged under this setting, refuses it.
+	CommentsMargin
 )
 
 // Recalculation is when the formulas of an XLSX or ODS source are computed

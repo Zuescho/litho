@@ -909,7 +909,10 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // WithComments sets how the comments of an Office source are written:
 // [models.CommentsHidden], the default, leaves them out;
 // [models.CommentsAnnotations] writes them as annotations (ISO 32000-1,
-// 12.5.6). Any other value fails the conversion with
+// 12.5.6); [models.CommentsMargin] prints those of a DOCX or ODT source
+// beside its pages. Any other value, and [models.CommentsMargin] for a
+// spreadsheet or a presentation, which LibreOffice prints unchanged with
+// its comments in the margin, fails the conversion with
 // [ErrInvalidConvertOptions].
 //
 // Under [models.CommentsAnnotations], a comment is a Text annotation (ISO
@@ -951,8 +954,23 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 //     anchored to, with its replies and resolved state), an ODP page's
 //     office:annotation. Handout and notes pages write no comment.
 //
+// Under [models.CommentsMargin], each page prints as LibreOffice Writer
+// prints it with its comments in the margin: its content at three
+// quarters of its size, from the paper's left edge and centred on its
+// height, on paper of the same size, and right of it a column of boxes,
+// one a comment and one a reply, in its author's colour: the comment's
+// text, cut with "..." when it does not fit, then its author and date.
+// Each box stands as near the text it comments as the others leave it, a
+// dashed line in the author's colour leading to it from a mark under the
+// end of that text, which is shaded. A comment prints on the page where
+// its text starts; boxes that do not fit their page's height shrink, and
+// past a least height run off its bottom. The boxes are part of the page,
+// their text real text a reader selects and searches, tagged as a Note
+// beside the text it comments: no annotation is written. Links, form
+// fields and destinations move with the content they lead to or cover.
+//
 // Not written: the formatting and pictures of a comment's text. A
-// document that holds no comment converts the same under both values.
+// document that holds no comment converts the same under every value.
 // Each annotation costs about a kilobyte of the output and holds its text
 // in memory until the file is written. A document writes at most 10,000
 // comments, replies included, and a page of a sheet or a slide at most

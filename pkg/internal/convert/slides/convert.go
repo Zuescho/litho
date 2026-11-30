@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // The slide size of a document that gives none, Impress's 4:3 screen
@@ -229,6 +230,11 @@ func (b *builder) warn(code warn.Code, effect warn.Effect, msg string) {
 func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.Options) (*typeset.Document, error) {
 	if err := opts.Validate(); err != nil {
 		return nil, err
+	}
+	if opts.Comments == models.CommentsMargin {
+		// LibreOffice prints a presentation unchanged with its comments
+		// in the margin (see office.MarginNotes).
+		return nil, fmt.Errorf("%w: a presentation prints no comments in the margin", typeset.ErrInvalidOptions)
 	}
 	if doc == nil || fonts == nil {
 		return nil, fmt.Errorf("%w: no document or no font index", typeset.ErrInvalidOptions)

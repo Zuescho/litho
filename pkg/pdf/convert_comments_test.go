@@ -3,6 +3,7 @@ package pdf
 import (
 	"bytes"
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -118,5 +119,43 @@ func TestConvert_SheetCommentsRemediate(t *testing.T) {
 	annots, err := r.ExtractAnnotations(context.Background(), 1)
 	if err != nil || len(annots) != 1 || annots[0].Subtype != "Text" || annots[0].Contents != "Check this." {
 		t.Errorf("remediated output: annotations %+v, %v", annots, err)
+	}
+}
+
+// TestConvert_CommentsMarginRemediate checks that WithComments prints the
+// comments of an ODT source in the margin as text of the page, with no
+// annotation, and that the file remediates to PDF/A-2b and PDF/UA-1 with
+// nothing left; and that a spreadsheet refuses the margin.
+func TestConvert_CommentsMarginRemediate(t *testing.T) {
+	t.Parallel()
+	src := strings.Replace(commentsODT(), `office:version="1.3"`, `xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" office:version="1.3"`, 1)
+	c := FromODT(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithComments(models.CommentsMargin), WithDefaultLanguage("en"))
+	out, report, err := convertAndRemediate(context.Background(), c, "1.7", models.PDFA2b, models.PDFUA1, "en", "Comments")
+	if err != nil {
+		t.Fatalf("remediating: %v", err)
+	}
+	for _, v := range report.ResidualViolations() {
+		t.Errorf("residual: %s %s: %s", v.Specification, v.Clause, v.Description)
+	}
+	r, err := Open(context.Background(), bytes.NewReader(out), int64(len(out)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if annots, err := r.ExtractAnnotations(context.Background(), 1); err != nil || len(annots) != 0 {
+		t.Errorf("annotations %+v, %v: want none", annots, err)
+	}
+	txt, err := r.ExtractText(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"Is this right?", "Yes.", "Done.", "Ada", "Grace"} {
+		if !strings.Contains(txt, want) {
+			t.Errorf("page text lacks %q: %q", want, txt)
+		}
+	}
+	_, err = FromODS(strings.NewReader(commentsODS()), WithConvertFontDirs(convertFontDir(t)), WithComments(models.CommentsMargin)).WriteTo(context.Background(), &bytes.Buffer{})
+	if !errors.Is(err, ErrInvalidConvertOptions) {
+		t.Errorf("a spreadsheet in the margin: %v, want ErrInvalidConvertOptions", err)
 	}
 }

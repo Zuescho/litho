@@ -210,7 +210,7 @@ func (o Options) Validate() error {
 	if o.TrackedChanges < models.TrackedChangesAccepted || o.TrackedChanges > models.TrackedChangesMarked {
 		return fmt.Errorf("%w: tracked changes view %d", typeset.ErrInvalidOptions, o.TrackedChanges)
 	}
-	if o.Comments < models.CommentsHidden || o.Comments > models.CommentsAnnotations {
+	if o.Comments < models.CommentsHidden || o.Comments > models.CommentsMargin {
 		return fmt.Errorf("%w: comments view %d", typeset.ErrInvalidOptions, o.Comments)
 	}
 	if o.Recalculation < models.RecalculateAsNeeded || o.Recalculation > models.RecalculateAlways {

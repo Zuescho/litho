@@ -94,7 +94,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	b.single = opts.SinglePage
 	b.derivedAlt, b.defaultLang = opts.DerivedAltText, opts.DefaultLang
 	b.pages = newPageFlow(b, opts)
-	if opts.Comments == models.CommentsAnnotations {
+	if opts.Comments != models.CommentsHidden {
 		b.readComments(body)
 	}
 	b.lines = b.readLineNumbers(odf.Section(pkg.Styles, "styles").Child(odf.NSText, "linenumbering-configuration"))
@@ -586,8 +586,17 @@ func (b *builder) masterOf(c *odf.Element) (string, int, bool) {
 // caller selects pages afterwards. With a sink in the options, each page
 // goes to it once its links are resolved, and the document holds no page.
 func (b *builder) assemble(res *layout.Result, opts office.Options, lang string) (*typeset.Document, error) {
+	heights := office.PageHeights(res.Pages, opts.Comments)
 	dest := func(d typeset.Dest) (typeset.Dest, bool) {
-		return d, d.Page >= 1 && d.Page <= len(res.Pages)
+		ok := d.Page >= 1 && d.Page <= len(res.Pages)
+		if ok && heights != nil {
+			d.X, d.Y = office.MarginPoint(d.X, d.Y, heights[d.Page-1])
+		}
+		return d, ok
+	}
+	var notes *office.MarginNotes
+	if heights != nil {
+		notes = office.NewMarginNotes(b.ctx, b.fonts, marginFace, marginSize)
 	}
 	doc := &typeset.Document{Metadata: b.metadata(lang), Structure: res.Structure}
 	if err := b.attachControls(res); err != nil {
@@ -611,6 +620,11 @@ func (b *builder) assemble(res *layout.Result, opts office.Options, lang string)
 			links = append(links, l)
 		}
 		pg.Links = links
+		if notes != nil {
+			if err := notes.Page(pg); err != nil {
+				return nil, err
+			}
+		}
 		if sink == nil {
 			doc.Pages = append(doc.Pages, pg)
 			continue
@@ -628,8 +642,19 @@ func (b *builder) assemble(res *layout.Result, opts office.Options, lang string)
 	}
 	doc.Warnings = append(doc.Warnings, b.warnings...)
 	doc.Warnings = append(doc.Warnings, res.Warnings...)
+	if notes != nil {
+		doc.Warnings = append(doc.Warnings, notes.Warnings()...)
+	}
 	return doc, nil
 }
+
+// The face and size the text of a comment printed in the margin is set
+// in before the page's scale: the face of Writer's default paragraph
+// style, in which the probe's comments print (see office.MarginNotes).
+const (
+	marginFace = "Liberation Serif"
+	marginSize = 12
+)
 
 // metadata reads meta.xml's office:meta (ODF 1.3, Part 3, 4): the title,
 // the creator, the subject, else the description, the keywords, the

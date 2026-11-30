@@ -169,7 +169,7 @@ func (o *convertConfig) validateOffice() error {
 	if o.trackedChanges < models.TrackedChangesAccepted || o.trackedChanges > models.TrackedChangesMarked {
 		return fmt.Errorf("%w: tracked changes view %d", ErrInvalidConvertOptions, o.trackedChanges)
 	}
-	if o.comments < models.CommentsHidden || o.comments > models.CommentsAnnotations {
+	if o.comments < models.CommentsHidden || o.comments > models.CommentsMargin {
 		return fmt.Errorf("%w: comments view %d", ErrInvalidConvertOptions, o.comments)
 	}
 	if o.recalculation < models.RecalculateAsNeeded || o.recalculation > models.RecalculateAlways {

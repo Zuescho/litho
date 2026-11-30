@@ -333,8 +333,17 @@ func (d *document) sourceLang() string {
 // pages afterwards. With a sink in the options, each page goes to it
 // once its links are resolved, and the document holds no page.
 func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
+	heights := office.PageHeights(res.Pages, d.opts.Comments)
 	dest := func(dd typeset.Dest) (typeset.Dest, bool) {
-		return dd, dd.Page >= 1 && dd.Page <= len(res.Pages)
+		ok := dd.Page >= 1 && dd.Page <= len(res.Pages)
+		if ok && heights != nil {
+			dd.X, dd.Y = office.MarginPoint(dd.X, dd.Y, heights[dd.Page-1])
+		}
+		return dd, ok
+	}
+	var notes *office.MarginNotes
+	if heights != nil {
+		notes = office.NewMarginNotes(d.ctx, d.fonts, d.marginFace(), marginSize)
 	}
 	cp, err := d.pkg.CoreProperties(d.ctx)
 	if err != nil {
@@ -375,6 +384,11 @@ func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
 			links = append(links, l)
 		}
 		pg.Links = links
+		if notes != nil {
+			if err := notes.Page(pg); err != nil {
+				return nil, err
+			}
+		}
 		if sink == nil {
 			doc.Pages = append(doc.Pages, pg)
 			continue
@@ -397,5 +411,22 @@ func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
 		doc.Outline = outline(d.headings, anchors)
 	}
 	doc.Warnings = append(doc.Warnings, res.Warnings...)
+	if notes != nil {
+		doc.Warnings = append(doc.Warnings, notes.Warnings()...)
+	}
 	return doc, nil
+}
+
+// marginSize is the size of the text of a comment printed in the margin
+// before the page's scale: Word's Comment Text style.
+const marginSize = 10
+
+// marginFace returns the face of the text of a comment printed in the
+// margin: the document's default Latin face (17.7.5), Calibri when it
+// states none or names a theme font.
+func (d *document) marginFace() string {
+	if f := d.styles.defRun.fonts.ascii; f != "" {
+		return f
+	}
+	return "Calibri"
 }
