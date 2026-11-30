@@ -299,6 +299,16 @@ type Office struct {
 	// content at its top and bottom alone, their text running past their
 	// sides, as Word prints a row of an exact height.
 	ExactOpenSides bool
+	// BreakBorders are the top and bottom borders, index 0 and 1, a table
+	// cell takes where a page break between rows cuts its table: Word
+	// repeats a table's outer borders at the break, the bottom one under
+	// the last row of the page and the top one over the first row of the
+	// next, each with its room, the borders the cell would take as a cell
+	// of the table's last or first row (ECMA-376 Part 1, 17.4.38
+	// tblBorders, 17.4.66 tcBorders). It applies to a cell of a table in
+	// the collapsing border model under [Style.WordRules], where the zero
+	// value draws no border at the break.
+	BreakBorders [2]Border
 	// WriterLines sizes the line boxes of a block container under
 	// [LineRuleMultiple] as Writer sizes the lines of a paragraph, where
 	// the container's font is otherwise a strut every line is at least as

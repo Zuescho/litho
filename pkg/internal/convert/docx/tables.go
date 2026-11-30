@@ -1357,6 +1357,13 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 		for side := range st.Border {
 			st.Border[side] = singleLine3D(st.Border[side])
 		}
+		// Word repeats the table's outer borders where a page break falls
+		// between rows: the cell takes the borders of a first and a last
+		// row there.
+		st.BreakBorders = [2]css.Border{
+			singleLine3D(pick(css.Top, "top", "top", "insideH", true)),
+			singleLine3D(pick(css.Bottom, "bottom", "bottom", "insideH", true)),
+		}
 	}
 	strokeBorders(st)
 	// Word measures a cell's left and right margins from the middle of

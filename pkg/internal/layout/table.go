@@ -1469,6 +1469,9 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 			if footN > 0 {
 				return footH + td.halfBelow(nr-1)
 			}
+			if td.wordLines() && u.hi < nr {
+				return td.breakRoom(u.hi-1, false)
+			}
 			return td.halfBelow(u.hi - 1)
 		}
 		if footN > 0 {
@@ -1482,6 +1485,8 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 			return td.halfAbove(0) + headH
 		case head:
 			return vs + headH + vs
+		case td.collapse && td.wordLines() && u.lo > 0:
+			return td.breakRoom(u.lo, true)
 		case td.collapse:
 			return td.halfAbove(u.lo)
 		}
@@ -1743,6 +1748,61 @@ func (td *tableData) leastMoves(r int, y, pb float64) bool {
 		return false
 	}
 	return y+st.Height.Value > pb+eps
+}
+
+// breakRoom returns how far the border a table laid out by Word's rules
+// repeats at a page break between rows reaches past row r's own share of
+// the grid line ([tableData.wordLines], css.Office.BreakBorders): over
+// the row's top at the head of a page when top, under its bottom at the
+// foot of one otherwise. The border runs from the page's top edge, or
+// from the bottom of the row's content, at its whole width.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a table of 2.25-point outer and 0.75-point inside
+//     borders, in compatibility modes 15 and 11, crossing a page: Word
+//     prints the 2.25-point bottom border under the last row of the page
+//     and the top border from the next page's top edge, the first row's
+//     text 2.25 points below it.
+//   - poi/docx document/form_footnotes.docx: the 2.25-point borders of
+//     the rows' tblPrEx are drawn at 669.24 on page 1 and from 36.00 on
+//     page 2.
+func (td *tableData) breakRoom(r int, top bool) float64 {
+	w := 0.0
+	for c := range td.nCols {
+		w = max(w, td.breakEdge(r, c, top).w)
+	}
+	h := td.halfBelow(r)
+	if top {
+		h = td.halfAbove(r)
+	}
+	return max(w-h, 0)
+}
+
+// breakEdge returns the border of column c a table laid out by Word's
+// rules repeats at a page break between rows: over row r, the first of
+// the page, when top, under it, the last of the page, otherwise
+// (css.Office.BreakBorders of the cell there). A cell that spans rows
+// across the break repeats none.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/O12_templates/Framework_for_KPIs_TP10203699.dotx:
+//     a vertically merged cell with a 0.5-point top border that continues
+//     onto page 2 prints no border there, the row's text where it would
+//     be without one.
+func (td *tableData) breakEdge(r, c int, top bool) cborder {
+	cell := td.cellAt(r, c)
+	if cell == nil || top && cell.cell.row != r || !top && cell.cell.row+cell.cell.rowSpan-1 != r {
+		return cborder{}
+	}
+	var res resolver
+	if top {
+		res.add(cell.st.BreakBorders[0], originCell)
+	} else {
+		res.add(cell.st.BreakBorders[1], originCell)
+	}
+	return res.result()
 }
 
 // edgeHalf returns half the widest collapsed border below row above of td

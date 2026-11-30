@@ -475,6 +475,15 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 		}
 		h := make([][]cborder, n+1)
 		v := make([][]cborder, n)
+		// A page break between rows of a table of Word's rules opens the
+		// run with the border Word repeats over its first row and closes
+		// it with the one under its last ([tableData.breakRoom]).
+		var wordBreak [2]bool
+		if td.wordLines() {
+			first, last := seq[0], seq[n-1]
+			wordBreak[0] = first.r > 0 && first.dy == 0 && !first.piece
+			wordBreak[1] = last.r < nr-1 && last.dy == 0 && !last.piece
+		}
 		for k := 0; k <= n; k++ {
 			var above, below int
 			switch k {
@@ -490,6 +499,10 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 			h[k] = make([]cborder, nc)
 			for c := range nc {
 				switch {
+				case k == 0 && wordBreak[0]:
+					h[k][c] = td.breakEdge(below, c, true)
+				case k == n && wordBreak[1]:
+					h[k][c] = td.breakEdge(above, c, false)
 				case cutLine(seq, k) && !clone:
 				case k > 0 && k < n && seq[k].cutTop:
 					// A copy of the header over a piece of a split row: the
@@ -513,6 +526,19 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 				return td.top(seq[k]) + p.dy
 			}
 			return td.bottom(seq[n-1]) + p.dy
+		}
+		// mid returns the middle of the band grid line k paints: its
+		// position, but for a border repeated at a page break, which
+		// runs from the page's top edge or from the bottom of the
+		// content above it.
+		mid := func(k int) float64 {
+			switch {
+			case k == 0 && wordBreak[0]:
+				return lineY(0) - td.breakRoom(seq[0].r, true) + lineHalf(h[0])
+			case k == n && wordBreak[1]:
+				return lineY(n) - td.halfBelow(seq[n-1].r) + lineHalf(h[n])
+			}
+			return lineY(k)
 		}
 		// corner returns which border wins the crossing of line k and grid
 		// line i, 0 the vertical above, 1 the horizontal left, 2 the
@@ -573,7 +599,7 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 				} else {
 					x1 -= hw
 				}
-				y := lineY(k)
+				y := mid(k)
 				if td.wordLines() {
 					// Word sets a line's borders from the top edge of its
 					// widest one ([tableData.wordLines]).
@@ -597,7 +623,10 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 				if !b.visible() || td.segmentLayer(seq, k, i-1, k, i) != owner {
 					continue
 				}
-				y0, y1 := lineY(k), td.bottom(seq[k])+p.dy
+				y0, y1 := mid(k), td.bottom(seq[k])+p.dy
+				if k+1 == n {
+					y1 = mid(n)
+				}
 				if win, _, hh := corner(k, i); takes(win, 2) {
 					y0 -= hh
 				} else {

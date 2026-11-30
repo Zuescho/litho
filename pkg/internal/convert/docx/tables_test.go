@@ -1113,3 +1113,24 @@ func TestTables_RowExceptionBorders(t *testing.T) {
 		}
 	}
 }
+
+// TestTables_BreakBorders gives each cell the borders Word repeats where
+// a page break falls before or after its row (css.Office.BreakBorders):
+// those of a cell of the first and of the last row, its row's tblPrEx
+// borders over the table's, its own tcBorders first.
+func TestTables_BreakBorders(t *testing.T) {
+	t.Parallel()
+	byText := breakTable(t)
+	for _, tc := range []struct {
+		text        string
+		top, bottom float64
+	}{{"plain", 1.5, 0.75}, {"excepted", 2.25, 2.25}, {"own", 1.5, 0.75}} {
+		bb := byText[tc.text].Style.BreakBorders
+		if bb[0].Width != tc.top || bb[1].Width != tc.bottom {
+			t.Errorf("%s: borders at a break %v %v, want %v %v", tc.text, bb[0].Width, bb[1].Width, tc.top, tc.bottom)
+		}
+	}
+	if s := byText["own"].Style.BreakBorders[0].Style; s != css.Double {
+		t.Errorf("own top border at a break: %v, want double", s)
+	}
+}
