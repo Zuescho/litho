@@ -45,8 +45,8 @@ func TestPageComments_AtTheirPoint(t *testing.T) {
 }
 
 // TestFormControls_FieldsOfTheirPage reads, when the conversion writes
-// form fields, a page's draw:control as a field at its frame whose face
-// draws what LibreOffice prints of it; one that does not print is none.
+// form fields, a page's draw:control as a field whose page part and face
+// draw what LibreOffice prints of it; one that does not print is none.
 // Without the option no control is read.
 func TestFormControls_FieldsOfTheirPage(t *testing.T) {
 	t.Parallel()
@@ -63,8 +63,8 @@ func TestFormControls_FieldsOfTheirPage(t *testing.T) {
 	if len(fs) != 1 || !nearRect(fs[0].Box, rect(1, 2, 4, 1)) || fs[0].Field.Kind != typeset.FieldText || fs[0].Field.Value != "Ada" {
 		t.Fatalf("fields %+v", fs)
 	}
-	if on, _ := fs[0].Face(context.Background(), fs[0].Box); len(on) == 0 {
-		t.Error("the field's face draws nothing")
+	if wr, _, _ := fs[0].Face(context.Background(), fs[0].Box); wr.Width >= fs[0].Box.Width || len(fs[0].Page(context.Background(), fs[0].Box)) == 0 {
+		t.Errorf("widget %+v, or no frame on the page", wr)
 	}
 	doc, _ = read(t, f.bytes())
 	if len(doc.Slides[0].Fields) != 0 {

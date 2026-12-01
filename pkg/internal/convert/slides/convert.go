@@ -573,32 +573,44 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		}
 	}
 	pg.Comments = b.commentMarks(s, m, sect)
-	pg.Fields = b.fields(s, m, sect)
+	pg.Fields = b.fields(pg, s, m, sect)
 	return pg, sect
 }
 
 // fields returns the form fields of the slide s on its page, placed by
-// m, each widget's Form element under sect. At most
-// [typeset.MaxFieldsPerPage] a page and [typeset.MaxFields] a document,
-// with a warning past them; a field of no size is left out.
-func (b *builder) fields(s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
+// m, each widget's Form element under sect, and adds to pg what each
+// control prints on the page, under a P element before its Form element.
+// At most [typeset.MaxFieldsPerPage] a page and [typeset.MaxFields] a
+// document, with a warning past them: a control past them prints its page
+// part alone; a field of no size is left out.
+func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
 	var out []typeset.Field
-	for _, sf := range s.Fields {
-		if len(out) >= typeset.MaxFieldsPerPage || b.fieldCount >= typeset.MaxFields {
-			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a slide holds more than %d form fields or the presentation more than %d; the rest are left out", typeset.MaxFieldsPerPage, typeset.MaxFields))
-			break
+	wrap := func(frags []typeset.Fragment) []typeset.Fragment {
+		if len(frags) == 0 || m == typeset.Identity {
+			return frags
 		}
-		o := max(sf.Outset, 0)
-		r := transformRect(m, typeset.Rect{X: sf.Box.X - o, Y: sf.Box.Y - o, Width: sf.Box.Width + 2*o, Height: sf.Box.Height + 2*o})
-		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
+		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
+	}
+	for _, sf := range s.Fields {
+		if sf.Page != nil {
+			page := sf.Page(b.ctx, sf.Box)
+			p := &typeset.StructElem{Role: "P"}
+			if adopted(page, p) {
+				sect.Kids = append(sect.Kids, p)
+			}
+			pg.Content = append(pg.Content, wrap(page)...)
+		}
+		if sf.Face == nil {
 			continue
 		}
-		on, off := sf.Face(b.ctx, sf.Box)
-		wrap := func(frags []typeset.Fragment) []typeset.Fragment {
-			if len(frags) == 0 || m == typeset.Identity {
-				return frags
-			}
-			return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
+		if len(out) >= typeset.MaxFieldsPerPage || b.fieldCount >= typeset.MaxFields {
+			b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a slide holds more than %d form fields or the presentation more than %d; the rest are left out", typeset.MaxFieldsPerPage, typeset.MaxFields))
+			continue
+		}
+		wr, on, off := sf.Face(b.ctx, sf.Box)
+		r := transformRect(m, wr)
+		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
+			continue
 		}
 		form := &typeset.StructElem{Role: "Form"}
 		sect.Kids = append(sect.Kids, form)
@@ -611,6 +623,23 @@ func (b *builder) fields(s *Slide, m typeset.Matrix, sect *typeset.StructElem) [
 		b.fieldCount++
 	}
 	return out
+}
+
+// adopted makes parent the structure element of the text of frags and
+// reports whether any is; their paths stay artifacts.
+func adopted(frags []typeset.Fragment, parent *typeset.StructElem) bool {
+	found := false
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Text:
+			v.Parent, found = parent, true
+		case *typeset.Group:
+			if adopted(v.Content, parent) {
+				found = true
+			}
+		}
+	}
+	return found
 }
 
 // commentMarks returns the comment marks of the slide s on its page,

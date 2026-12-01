@@ -159,16 +159,18 @@ type Slide struct {
 
 // FormField is a form control of a slide made a form field.
 type FormField struct {
-	// Box is the control's frame in slide points; the widget reaches
-	// Outset past each of its edges, for a frame's line drawn on them.
-	Box    typeset.Rect
-	Outset float64
+	// Box is the control's frame in slide points.
+	Box typeset.Rect
 	// Field is the field's kind, name, value and flags; its Rect,
 	// appearances and Parent are set when the page is built.
 	Field typeset.Field
 	// Face returns what the widget draws in box, on and, for a check box
-	// or a radio button, off.
-	Face func(ctx context.Context, box typeset.Rect) (on, off []typeset.Fragment)
+	// or a radio button, off, and the widget's rectangle; nil for a
+	// control that becomes no field and only prints, a push button.
+	Face func(ctx context.Context, box typeset.Rect) (r typeset.Rect, on, off []typeset.Fragment)
+	// Page draws what the control prints on the page under its widget, in
+	// box; nil for nothing.
+	Page func(ctx context.Context, box typeset.Rect) []typeset.Fragment
 }
 
 // Comment is a comment on a slide (ECMA-376 Part 1, 19.4 comments;

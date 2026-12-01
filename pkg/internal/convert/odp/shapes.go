@@ -87,7 +87,7 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		return nil
 	case el.Is(odf.NSDraw, "control"):
 		if r.formFields && !pc.master {
-			r.formControl(el)
+			r.formControl(el, pc)
 			return nil
 		}
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls are not drawn")

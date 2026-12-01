@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -37,13 +38,14 @@ func TestRead_FormControls(t *testing.T) {
 	}
 	const formNS = `xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" xmlns:xml="http://www.w3.org/XML/1998/namespace"`
 	f := flat{
+		auto: `<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>`,
 		body: `<table:table table:name="S"><office:forms ` + formNS + `><form:form form:name="Form">` +
 			`<form:button form:name="B" form:id="c1" form:label="Push Button"/>` +
 			`<form:checkbox form:name="C" xml:id="c2" form:id="c2" form:label="Check Box" form:current-state="checked"/>` +
 			`<form:text form:name="T" form:id="c3"/>` +
 			`</form:form></office:forms>` +
 			`<table:shapes>` +
-			`<draw:control svg:x="1in" svg:y="1in" svg:width="60pt" svg:height="20pt" draw:control="c1"/>` +
+			`<draw:control draw:text-style-name="P1" svg:x="1in" svg:y="1in" svg:width="60pt" svg:height="20pt" draw:control="c1"/>` +
 			`<draw:control svg:x="1in" svg:y="2in" svg:width="120pt" svg:height="40pt" draw:control="c2"/>` +
 			`<draw:control svg:x="1in" svg:y="3in" svg:width="120pt" svg:height="40pt" draw:control="c3"/>` +
 			`</table:shapes><table:table-row><table:table-cell/></table:table-row></table:table>`,
@@ -138,9 +140,9 @@ func TestRead_FormControls(t *testing.T) {
 // TestRead_FormControlsAsFields reads, when the conversion writes form
 // fields, a check box as a field whose widget is its square and draws its
 // mark, the page keeping its frame, square and label, and a text field as
-// a field whose widget is its frame and draws its frame and value, the
-// page under it drawing nothing, the widget holding the outer half of the
-// frame's line. A push button stays a drawing.
+// a field whose widget lies formfield.LayerWidgetInset inside its frame
+// and draws its value, the page keeping the frame; as LibreOffice prints
+// them with fields. A push button stays a drawing, its label at the start.
 func TestRead_FormControlsAsFields(t *testing.T) {
 	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts")})
 	if err != nil || fonts.Len() == 0 {
@@ -164,7 +166,7 @@ func TestRead_FormControlsAsFields(t *testing.T) {
 		t.Fatal(err)
 	}
 	ds := doc.Sheets[0].Drawings
-	if len(ds) != 3 || ds[0].Field != nil || ds[1].Field == nil || ds[2].Field == nil || ds[2].Picture != nil {
+	if len(ds) != 3 || ds[0].Field != nil || ds[1].Field == nil || ds[2].Field == nil {
 		t.Fatalf("drawings %+v", ds)
 	}
 	box := typeset.Rect{Width: 120, Height: 40}
@@ -179,8 +181,15 @@ func TestRead_FormControlsAsFields(t *testing.T) {
 		t.Errorf("check box page %q, want the label without the mark", textsOf(page))
 	}
 	wr, on, _, ok = ds[2].Field.Widget(context.Background(), typeset.Rect{Width: 120, Height: 20})
-	if !ok || !near(wr.X, -0.1) || !near(wr.Width, 120.2) || !near(wr.Height, 20.2) || textsOf(on) != "Ada" || ds[2].Field.Page != nil {
+	in := formfield.LayerWidgetInset
+	if !ok || !near(wr.X, in) || !near(wr.Width, 120-2*in) || !near(wr.Height, 20-2*in) || textsOf(on) != "Ada" {
 		t.Errorf("text field widget %+v draws %q", wr, textsOf(on))
+	}
+	if page := ds[2].Field.Page(context.Background(), typeset.Rect{Width: 120, Height: 20}); textsOf(page) != "" || len(page) == 0 {
+		t.Errorf("text field page draws %q, want its frame alone", textsOf(page))
+	}
+	if page := ds[0].Picture.Vector(context.Background(), typeset.Rect{Width: 60, Height: 20}); textsOf(page) != "Push Button" {
+		t.Errorf("button draws %q", textsOf(page))
 	}
 }
 

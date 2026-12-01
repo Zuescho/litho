@@ -1029,17 +1029,18 @@ func WithComments(view models.Comments) OfficeOption {
 // widget is the whole control.
 //
 // A sheet of an ODS source prints its push buttons and check boxes as
-// Calc prints them, and nothing of its other controls; with the option a
-// check box's mark moves into its field, whose widget is the box's
-// square, and each other control a field takes becomes a field whose
-// appearance draws the control as LibreOffice prints it without fields,
-// its frame and value, over a page that draws nothing there. A page of
-// an ODP source prints none of its controls; with the option each one a
-// field takes becomes a field drawn alike. A control a page cuts, one
-// turned, or one of a sheet laid out from the right prints as without
-// the option, with a [models.WarningFormFieldOmitted] where that leaves
-// it undrawn. A page writes at most 4,096 fields and a document 100,000,
-// the rest left out with a warning.
+// Calc prints them, and nothing of its other controls; a page of an ODP
+// source prints none of its controls. With the option, each control of
+// either prints as LibreOffice prints it with its fields: on the page,
+// the frame of a text, list or combo control, a check box's square or a
+// radio button's circle with its label, a push button's grey box with its
+// label; in the field, the value of a text, list or combo control inside
+// its frame, the mark of a check box or a radio button on its square or
+// circle. A date field holds the date its control shows, where
+// LibreOffice writes it empty. A control a page cuts, one turned, or one
+// of a sheet laid out from the right prints whole, without its field,
+// with a [models.WarningFormFieldOmitted]. A page writes at most 4,096
+// fields and a document 100,000, the rest left out with a warning.
 //
 // A control a field does not take prints as it shows: a DOCX content
 // control around paragraphs or table rows, a picture, building block,

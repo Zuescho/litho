@@ -309,9 +309,17 @@ var buttonGrey = typeset.Color{R: 0xc0 / 255.0, G: 0xc0 / 255.0, B: 0xc0 / 255.0
 // lays the text out; with none, or a face that does not lay out, no text
 // is drawn.
 func ODFFace(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect) []typeset.Fragment {
+	return faceContent(ctx, fonts, el, f, box, true)
+}
+
+// faceContent returns [ODFFace]'s drawing of el, its frames left out
+// unless framed.
+func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect, framed bool) []typeset.Fragment {
 	var out []typeset.Fragment
 	frame := func() {
-		out = append(out, &typeset.Path{Ops: rectOps(box.X, box.Y, box.Width, box.Height), Stroke: &typeset.Stroke{Color: typeset.Black, Width: ODFFrameWidth}})
+		if framed {
+			out = append(out, &typeset.Path{Ops: rectOps(box.X, box.Y, box.Width, box.Height), Stroke: &typeset.Stroke{Color: typeset.Black, Width: ODFFrameWidth}})
+		}
 	}
 	line := func(s, family string, size float64, center bool) {
 		l, ok := oneLine(ctx, fonts, s, family, size, typeset.Black)
@@ -387,4 +395,118 @@ func place(l text.Line, x, y float64) []typeset.Fragment {
 		out = append(out, &t)
 	}
 	return out
+}
+
+// What LibreOffice prints of a form control of a sheet's or a slide's
+// drawing layer when it writes form fields, in points: the frame filled
+// white (a push button grey) and, for a text, list or combo control,
+// stroked LayerFrameWidth black; a check box's square or a radio button's
+// circle LayerMarkSide wide, stroked LayerMarkLine, LayerMarkLine from the
+// frame's left edge and centred on its height, and the control's label in
+// LayerLabelFamily at LayerLabelSize, LayerLabelGap right of the mark (a
+// push button's from the frame's left edge), aligned as the control's
+// text style aligns it, its line centred on the frame's height and cut at
+// the frame. The field's widget is the mark, whose checked state is
+// OpenSymbol's ✘ at LayerCrossX and LayerCrossY from the square's
+// bottom-left corner or a dot of LayerDotRadius in the circle, or, for a
+// text, list or combo control, the frame less LayerWidgetInset on every
+// side, whose value LibreOffice leaves to the reader to draw.
+//
+// # Corpus evidence
+//
+//   - probe, odp and ods: with exportFormFields (the route's default) a
+//     page prints a text field's 113.4 by 17 point frame as a white box
+//     stroked 0.1 black, its widget 1.985 inside it with an empty
+//     appearance; a check box as a white box and an 8.022 point square
+//     stroked 0.794 at 0.794 from its left edge, centred on its height, its
+//     widget the square, drawing the ✘ of OpenSymbol at 8.022 points from
+//     (0.85, 1.276) when on; a radio button as a circle of the same box
+//     and its form:label "Red" in DejaVu Sans 8 points from 11.991 points,
+//     baseline 11.25 below the frame's top, its widget the circle with a
+//     dot of radius 1.63 when on; a push button as a #c0c0c0 box and its
+//     label "Submit" from the frame's left edge.
+//   - libreoffice/ods: sc/move-cell-anchored-shapes.ods centres its push
+//     button's label: its draw:text-style-name aligns to the centre.
+const (
+	LayerFrameWidth  = 0.1
+	LayerMarkSide    = 8.022
+	LayerMarkLine    = 0.794
+	LayerLabelGap    = 3.175
+	LayerLabelFamily = "DejaVu Sans"
+	LayerLabelSize   = 8.0
+	LayerCrossX      = 0.85
+	LayerCrossY      = 1.276
+	LayerDotRadius   = 1.63
+	LayerWidgetInset = 1.985
+)
+
+// LayerMarkBox returns the box of a check box's square or a radio
+// button's circle in the frame box.
+func LayerMarkBox(box typeset.Rect) typeset.Rect {
+	return typeset.Rect{X: box.X + LayerMarkLine, Y: box.Y + float64((box.Height-LayerMarkSide)/2), Width: LayerMarkSide, Height: LayerMarkSide}
+}
+
+// LayerPage returns what LibreOffice prints on the page of the form
+// control el of a drawing layer, in its frame box, when it writes form
+// fields (see [LayerFrameWidth]); align is the fo:text-align of its
+// draw:text-style-name, "" for start. A push button, which becomes no
+// field, prints alike.
+func LayerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, align string, box typeset.Rect) []typeset.Fragment {
+	white := typeset.Color{R: 1, G: 1, B: 1, A: 1}
+	frame := rectOps(box.X, box.Y, box.Width, box.Height)
+	textLeft := box.X
+	var out []typeset.Fragment
+	switch el.Name.Local {
+	case "checkbox", "radio":
+		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: white}})
+		m := LayerMarkBox(box)
+		ops := rectOps(m.X, m.Y, m.Width, m.Height)
+		if el.Name.Local == "radio" {
+			ops = ellipseOps(m.X, m.Y, m.X+m.Width, m.Y+m.Height)
+		}
+		out = append(out, &typeset.Path{Ops: ops, Stroke: &typeset.Stroke{Color: typeset.Black, Width: LayerMarkLine}})
+		textLeft = m.X + m.Width + LayerLabelGap
+	case "button":
+		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: buttonGrey}})
+	default:
+		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: white}, Stroke: &typeset.Stroke{Color: typeset.Black, Width: LayerFrameWidth}})
+		return out
+	}
+	l, ok := oneLine(ctx, fonts, el.A(odf.NSForm, "label"), LayerLabelFamily, LayerLabelSize, typeset.Black)
+	if !ok {
+		return out
+	}
+	x := textLeft
+	switch align {
+	case "center":
+		x += float64((box.X + box.Width - textLeft - l.Width) / 2)
+	case "end", "right":
+		x = box.X + box.Width - l.Width
+	}
+	base := box.Y + float64((box.Height-l.Ascent-l.Descent)/2) + l.Ascent
+	clip := &typeset.Path{Ops: rectOps(textLeft, box.Y, box.X+box.Width-textLeft, box.Height)}
+	return append(out, &typeset.Group{Opacity: 1, Clip: clip, Content: place(l, x, base)})
+}
+
+// LayerWidget returns the widget of the field f of the form control el of
+// a drawing layer, in its frame box, and what it draws on and off (see
+// [LayerFrameWidth]): a text, list or combo control's value as LibreOffice
+// prints it without fields ([ODFFace]), less its frame.
+func LayerWidget(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
+	switch f.Kind {
+	case typeset.FieldCheckBox:
+		m := LayerMarkBox(box)
+		l, ok := oneLine(ctx, fonts, "✘", "OpenSymbol", LayerMarkSide, typeset.Black)
+		if !ok {
+			return m, nil, nil
+		}
+		return m, place(l, m.X+LayerCrossX, m.Y+LayerMarkSide-LayerCrossY), nil
+	case typeset.FieldRadio:
+		m := LayerMarkBox(box)
+		cx, cy := m.X+float64(m.Width/2), m.Y+float64(m.Height/2)
+		return m, []typeset.Fragment{&typeset.Path{Ops: ellipseOps(cx-LayerDotRadius, cy-LayerDotRadius, cx+LayerDotRadius, cy+LayerDotRadius), Fill: &typeset.Fill{Color: typeset.Black}}}, nil
+	case typeset.FieldText, typeset.FieldList, typeset.FieldCombo:
+	}
+	in := typeset.Rect{X: box.X + LayerWidgetInset, Y: box.Y + LayerWidgetInset, Width: max(box.Width-2*LayerWidgetInset, 1), Height: max(box.Height-2*LayerWidgetInset, 1)}
+	return in, faceContent(ctx, fonts, el, f, box, false), nil
 }
