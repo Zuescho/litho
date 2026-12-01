@@ -323,6 +323,12 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 			}
 			pg.Content = append(pg.Content, mc...)
 		}
+		if e.opts.MarginComments != nil {
+			for _, m := range e.opts.MarginComments(info) {
+				m.Parent = nil
+				pg.Comments = append(pg.Comments, m)
+			}
+		}
 		if e.opts.MarginLinks != nil {
 			for _, l := range e.opts.MarginLinks(info) {
 				if l.Parent != nil {

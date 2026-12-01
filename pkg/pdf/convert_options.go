@@ -960,14 +960,18 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // height, on paper of the same size, and right of it a column of boxes,
 // one a comment and one a reply, in its author's colour: the comment's
 // text, cut with "..." when it does not fit, then its author and date.
-// Each box stands as near the text it comments as the others leave it, a
-// dashed line in the author's colour leading to it from a mark under the
-// end of that text, which is shaded. A comment prints on the page where
-// its text starts; boxes that do not fit their page's height shrink, and
-// past a least height run off its bottom. The boxes are part of the page,
-// their text real text a reader selects and searches, tagged as a Note
-// beside the text it comments: no annotation is written. Links, form
-// fields and destinations move with the content they lead to or cover.
+// Each box stands as near the text it comments as the others leave it,
+// as Writer arranges them, a dashed line in the author's colour leading
+// to it from a mark under the end of that text, which is shaded; a reply
+// stands under its comment, a resolved comment says so. A comment prints
+// on the page where its text ends, one in a text box at the top of the
+// column, one in a header or a footer once, on the last page that shows
+// it; boxes that do not fit their page's height shrink, and past a least
+// height run off its bottom. The boxes are part of the page, their text
+// real text a reader selects and searches, tagged as a Note beside the
+// text it comments (a header's or a footer's as an artifact): no
+// annotation is written. Links, form fields and destinations move with
+// the content they lead to or cover.
 //
 // Not written: the formatting and pictures of a comment's text. A
 // document that holds no comment converts the same under every value.

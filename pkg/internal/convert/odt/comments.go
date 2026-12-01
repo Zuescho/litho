@@ -63,8 +63,10 @@ const (
 // paragraphs, one a line. A comment that LibreOffice marks as a reply
 // (loext:parent-name, naming another comment's office:name) joins the
 // thread of the first comment of its chain, in document order; one
-// marked loext:resolved is resolved.
-func (b *builder) readComments(body *odf.Element) {
+// marked loext:resolved is resolved. roots are where the comments are
+// read: the body, and the master pages when the comments of headers and
+// footers print too.
+func (b *builder) readComments(roots ...*odf.Element) {
 	cs := &comments{byElem: map[*odf.Element]*commentEntry{}, byName: map[string]*commentEntry{}, ended: map[string]bool{}, marks: map[*layout.Node]commentMark{}}
 	b.comments = cs
 	var order []*commentEntry
@@ -74,7 +76,12 @@ func (b *builder) readComments(body *odf.Element) {
 		e     *odf.Element
 		depth int
 	}
-	stack := []item{{body, 0}}
+	var stack []item
+	for _, r := range slices.Backward(roots) {
+		if r != nil {
+			stack = append(stack, item{r, 0})
+		}
+	}
 	for len(stack) > 0 {
 		it := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
@@ -188,10 +195,12 @@ func (b *builder) commentText(s string) string {
 // Part 3, 14.1 and 14.2). A marker is an empty inline element, as a
 // bookmark is, which [builder.wrapComments] takes out of the paragraph
 // it was made in. A comment in a header or a footer is left out with a
-// warning: it is laid out on every page apart from the body.
+// warning, as it is laid out on every page apart from the body, unless the
+// comments print in the margin, where Writer prints it once
+// (office.MarginNotes).
 func (b *builder) commentMark(c *odf.Element, out *[]*layout.Node) {
 	cs := b.comments
-	if b.hf != nil {
+	if b.hf != nil && !b.marginComments {
 		if c.Is(odf.NSOffice, "annotation") {
 			b.warn("header-comments", warn.ContentUnsupported, warn.Omitted, "comments in headers and footers are not written")
 		}
@@ -216,6 +225,9 @@ func (b *builder) commentMark(c *odf.Element, out *[]*layout.Node) {
 		kind = markStart
 	}
 	n := b.anchor("")
+	if b.textBoxes > 0 {
+		ce.c.InFrame = true
+	}
 	cs.marks[n] = commentMark{ce: ce, kind: kind}
 	*out = append(*out, n)
 }

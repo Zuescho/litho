@@ -1,8 +1,10 @@
 package office
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 
@@ -16,9 +18,13 @@ import (
 // (exportNotesInMargin), in points of the printed page: the page's
 // content scaled by marginScale from its left edge and centred on the
 // page's height, the comments in a column right of it, marginColumnGap
-// from the scaled page, each a box marginBoxWidth wide and
-// marginBoxHeight tall filled with its author's colour, marginBoxGap
-// below the one above when they would meet. In a box the comment's text
+// from the scaled page, from marginColumnTop below the scaled page's top,
+// each a box marginBoxWidth wide and marginBoxHeight tall filled with its
+// author's colour, which starts marginAnchorRise above the line it
+// comments, a comment in a text box at the column's top, and moves as
+// [placeNotes] says, marginBoxGap below the one above when they would
+// meet, a reply marginReplyGap under its comment. A resolved comment's box
+// is marginResolvedLine taller and says "Resolved" under its date. In a box the comment's text
 // sits from its top-left corner, its first baseline marginFirstBaseline
 // down, its lines wrapped at marginTextWidth and clipped marginMetaRoom
 // above the box's bottom, with "..." where text is cut; the author and the
@@ -52,6 +58,14 @@ import (
 //     with no line.
 //   - probe, ods and odp: exportNotesInMargin prints a sheet and a slide
 //     as without it.
+//   - litho/odt: comments-margin, as LibreOffice prints it, places its
+//     boxes as [placeNotes] does to 0.2 point, the comment of the text box
+//     at the column's top (107.8 on A4) whatever its line, the comment of
+//     the header once, on the last page, a range across a page break on
+//     the page where it ends, a reply 0.5 under its comment, a resolved
+//     comment's box 48.4 tall, its author and date 5 points higher and
+//     "Resolved" 1.3 above its bottom; the footnote's lone box starts 2.9
+//     above its line.
 const (
 	marginScale          = 0.75
 	marginColumnGap      = 1.3
@@ -71,6 +85,11 @@ const (
 	marginLineWidth      = 0.075
 	marginShade          = 0.25
 	marginMarkSide       = 5.6
+	marginAnchorRise     = 2.9
+	marginColumnTop      = 2.56
+	marginReplyGap       = 0.5
+	marginResolvedLine   = 6.75
+	marginResolvedRise   = 5
 )
 
 // marginMaxText bounds the bytes of a comment's text a box lays out.
@@ -121,10 +140,11 @@ type MarginNotes struct {
 	// before the scale.
 	face string
 	size float64
-	// authors numbers the authors in the order they first comment; shown
-	// marks the comments whose box a page printed.
+	// authors numbers the authors in the order they first comment; last
+	// holds the index of the last page each comment has a mark on, where
+	// its box prints ([MarginNotes.Prepare]).
 	authors map[string]int
-	shown   map[*typeset.Comment]bool
+	last    map[*typeset.Comment]int
 	// warnings are what the boxes left out.
 	warnings []typeset.Warning
 	warned   map[string]bool
@@ -133,7 +153,39 @@ type MarginNotes struct {
 // NewMarginNotes returns the printer of the comments of one conversion,
 // their text set in face at size before the page's scale.
 func NewMarginNotes(ctx context.Context, fonts *text.Fonts, face string, size float64) *MarginNotes {
-	return &MarginNotes{ctx: ctx, fonts: fonts, face: face, size: size, authors: map[string]int{}, shown: map[*typeset.Comment]bool{}, warned: map[string]bool{}}
+	return &MarginNotes{ctx: ctx, fonts: fonts, face: face, size: size, authors: map[string]int{}, last: map[*typeset.Comment]int{}, warned: map[string]bool{}}
+}
+
+// Prepare reads, before any page is rewritten, the pages of the document
+// as laid out: the last page each comment has a mark on, the page its box
+// prints on, as Writer anchors a comment at the end of the text it covers,
+// and the authors in the order they first comment, which their colours
+// follow.
+func (m *MarginNotes) Prepare(pages []*typeset.Page) {
+	for i, pg := range pages {
+		if pg == nil {
+			continue
+		}
+		marks := slices.Clone(pg.Comments)
+		// The authors number in reading order: by the top, then the left
+		// of the first box a mark covers.
+		slices.SortStableFunc(marks, func(a, b typeset.CommentMark) int {
+			ra, rb := markStart(a), markStart(b)
+			if c := cmp.Compare(ra.Y, rb.Y); c != 0 {
+				return c
+			}
+			return cmp.Compare(ra.X, rb.X)
+		})
+		for _, mk := range marks {
+			if mk.Comment != nil {
+				m.last[mk.Comment] = i
+				m.author(mk.Comment.Author)
+				for _, r := range mk.Comment.Replies {
+					m.author(r.Author)
+				}
+			}
+		}
+	}
 }
 
 // Warnings returns what the boxes left out, once each.
@@ -164,6 +216,15 @@ func PageHeights(pages []*typeset.Page, comments models.Comments) []float64 {
 	return out
 }
 
+// markStart returns the first box mk covers, its point for a comment on a
+// point.
+func markStart(mk typeset.CommentMark) typeset.Rect {
+	if len(mk.Lines) > 0 {
+		return mk.Lines[0]
+	}
+	return mk.At
+}
+
 // MarginPoint maps a point of a page as laid out to the page as printed
 // with its comments in the margin, for the destinations into it.
 func MarginPoint(x, y, pageHeight float64) (float64, float64) {
@@ -182,7 +243,9 @@ type note struct {
 	lines     []typeset.Rect
 	anchor    typeset.Point
 	hasAnchor bool
-	want, top float64
+	// want is the top the box takes when nothing is in its way, top the
+	// top it takes, height its height and gap the room above it.
+	want, top, height, gap float64
 }
 
 // Page rewrites pg, laid out with its comment marks, as Writer prints it
@@ -191,9 +254,10 @@ type note struct {
 // height, each comment a box of real text in the column right of it,
 // tagged as a Note under the structure element of the text it covers,
 // which becomes a Span; the marks are dropped, as no annotation is
-// written. A comment shows on the page of its mark's first line. It
-// fails with ctx's error or a text layout's.
-func (m *MarginNotes) Page(pg *typeset.Page) error {
+// written. A comment's box prints on the page index of its last mark
+// ([MarginNotes.Prepare]); its other pages shade its text. It fails with
+// ctx's error or a text layout's.
+func (m *MarginNotes) Page(index int, pg *typeset.Page) error {
 	h := pg.Height
 	dy := float64(h * (1 - marginScale) / 2)
 	scale := typeset.Matrix{A: marginScale, D: marginScale, F: dy}
@@ -232,38 +296,40 @@ func (m *MarginNotes) Page(pg *typeset.Page) error {
 			n.lines = append(n.lines, at(r))
 			last = r
 		}
-		if m.shown[mk.Comment] {
-			// A comment whose text runs on from an earlier page is shaded
-			// here; its box printed there.
+		if l, ok := m.last[mk.Comment]; ok && l != index {
+			// A comment whose text runs on to a later page is shaded
+			// here; its box prints there.
 			pg.Content = append(pg.Content, shading(n.lines, m.dark(n.author))...)
 			continue
 		}
-		m.shown[mk.Comment] = true
 		a := at(last)
 		if len(mk.Lines) == 0 {
 			n.anchor = typeset.Point{X: a.X, Y: a.Y + a.Height}
 		} else {
 			n.anchor = typeset.Point{X: a.X + a.Width, Y: a.Y + a.Height}
 		}
-		n.want = a.Y
+		n.want = a.Y - marginAnchorRise
+		if mk.Comment.InFrame {
+			n.want = math.Inf(-1)
+		}
+		n.height, n.gap = noteHeight(mk.Comment), marginBoxGap
 		notes = append(notes, n)
 		for _, r := range mk.Comment.Replies {
-			notes = append(notes, &note{c: r, author: r.Author, parent: mk.Parent, want: a.Y})
+			notes = append(notes, &note{c: r, author: r.Author, parent: mk.Parent, want: n.want, height: noteHeight(r), gap: marginReplyGap})
 		}
 	}
 	if len(notes) == 0 {
 		return nil
 	}
 	colX := float64(pg.Width*marginScale) + marginColumnGap
-	boxH := placeNotes(notes, h)
-	if boxH < marginBoxHeight {
+	if shrink := placeNotes(notes, h); shrink < 1 {
 		m.warn(warn.ContentUnsupported, warn.Approximated, "comments that do not fit their page's column print in smaller boxes")
 	}
 	for _, n := range notes {
 		if err := m.ctx.Err(); err != nil {
 			return err
 		}
-		frags, err := m.box(n, colX, boxH)
+		frags, err := m.box(n, colX, n.height)
 		if err != nil {
 			return err
 		}
@@ -272,12 +338,31 @@ func (m *MarginNotes) Page(pg *typeset.Page) error {
 	return nil
 }
 
-// placeNotes places the boxes of notes in a column of height h, each as
-// near the top of the text it comments as the others leave it, and
-// returns the height of the boxes: marginBoxHeight, less when they do not
-// fit, down to marginMinBoxHeight, past which the last run off the page.
-// A box that meets the one above moves that one up when it has room,
-// else moves down itself; a reply moves down under its comment.
+// noteHeight returns the height of the box of c: marginBoxHeight, and a
+// line of marginMetaSize more for a resolved comment, which says so.
+func noteHeight(c *typeset.Comment) float64 {
+	if c.Resolved {
+		return marginBoxHeight + marginResolvedLine
+	}
+	return marginBoxHeight
+}
+
+// maxMarginLoops bounds the passes [placeNotes] makes over a page's
+// boxes. Anti-DoS guard, not spec-mandated: Writer stops its own after as
+// many (SwPostItMgr, MAX_LOOP_COUNT 50), and a page's boxes settle in a
+// few.
+const maxMarginLoops = 50
+
+// placeNotes places the boxes of notes in the column of a page h tall as
+// Writer lays out its comments (SwPostItMgr::LayoutByPage), and returns
+// the factor their heights shrank by, 1 when they fit. The boxes keep the
+// order of their wanted tops, each starting there, at the column's top at
+// least; then, pass after pass until none moves, a box that the next one
+// meets moves up when the boxes above leave it room, by as much as that
+// room allows, and the next moves down by the rest; a box moves its gap
+// clear of the one above. Last, when the last box runs past the page's
+// bottom, every box moves up as far as the first allows. Boxes that do
+// not fit the column at all shrink alike, down to marginMinBoxHeight.
 func placeNotes(notes []*note, h float64) float64 {
 	slices.SortStableFunc(notes, func(a, b *note) int {
 		switch {
@@ -288,38 +373,60 @@ func placeNotes(notes []*note, h float64) float64 {
 		}
 		return 0
 	})
-	n := float64(len(notes))
-	boxH := marginBoxHeight
-	if need := float64(n*marginBoxHeight) + float64((n-1)*marginBoxGap); need > h {
-		boxH = max(marginMinBoxHeight, (h-float64((n-1)*marginBoxGap))/n)
-	}
+	top := float64(h*(1-marginScale)/2) + marginColumnTop
+	need := 0.0
 	for i, nt := range notes {
-		nt.top = max(nt.want, 0)
-		if i == 0 {
-			continue
+		need += nt.height
+		if i > 0 {
+			need += nt.gap
 		}
-		prev := notes[i-1]
-		over := prev.top + boxH + marginBoxGap - nt.top
-		if over <= 0 {
-			continue
-		}
-		room := prev.top
-		if i >= 2 {
-			room = prev.top - (notes[i-2].top + boxH + marginBoxGap)
-		}
-		if room >= over && nt.hasAnchor {
-			prev.top -= over
-			continue
-		}
-		nt.top += over
 	}
-	if last := notes[len(notes)-1]; last.top+boxH > h {
-		up := min(last.top+boxH-h, notes[0].top)
+	shrink := 1.0
+	if room := h - top; need > room && need > 0 {
+		gaps := need
 		for _, nt := range notes {
-			nt.top -= up
+			gaps -= nt.height
+		}
+		shrink = max(marginMinBoxHeight/marginBoxHeight, (room-gaps)/(need-gaps))
+		for _, nt := range notes {
+			nt.height = float64(nt.height * shrink)
 		}
 	}
-	return boxH
+	for _, nt := range notes {
+		nt.top = max(nt.want, top)
+	}
+	for range maxMarginLoops {
+		moved := false
+		used := top
+		for i := 0; i+1 < len(notes); i++ {
+			cur, next := notes[i], notes[i+1]
+			over := cur.top + cur.height + next.gap - next.top
+			if over > 0 {
+				moved = true
+				if room := cur.top - used; room > 0 {
+					if over > room {
+						cur.top -= room
+						next.top += over - room
+					} else {
+						cur.top -= over
+					}
+				} else {
+					next.top += over
+				}
+			}
+			used += cur.height + next.gap
+		}
+		if !moved {
+			break
+		}
+	}
+	if last := notes[len(notes)-1]; last.top+last.height > h {
+		up := min(last.top+last.height-h, notes[0].top-top)
+		for _, nt := range notes {
+			nt.top -= max(up, 0)
+		}
+	}
+	return shrink
 }
 
 // box returns the box of n at the column's x, boxH tall: its fill, its
@@ -345,7 +452,11 @@ func (m *MarginNotes) box(n *note, x, boxH float64) ([]typeset.Fragment, error) 
 	boxRect := typeset.Rect{X: x, Y: n.top, Width: marginBoxWidth, Height: boxH}
 	out = append(out, &typeset.Path{Ops: rectOps(boxRect), Fill: &typeset.Fill{Color: light}})
 	var txt []typeset.Fragment
-	textRoom := typeset.Rect{X: x, Y: n.top, Width: marginTextWidth, Height: max(boxH-marginMetaRoom, 0)}
+	metaRoom := marginMetaRoom
+	if n.c.Resolved {
+		metaRoom += marginResolvedLine
+	}
+	textRoom := typeset.Rect{X: x, Y: n.top, Width: marginTextWidth, Height: max(boxH-metaRoom, 0)}
 	cut := false
 	y := n.top + marginFirstBaseline
 	body := n.c.Text
@@ -398,12 +509,23 @@ func (m *MarginNotes) box(n *note, x, boxH float64) ([]typeset.Fragment, error) 
 		out = append(out, &typeset.Group{Opacity: 1, Clip: &typeset.Path{Ops: rectOps(clip)}, Content: place(ls[0], x+marginMetaInset, n.top+boxH-base)})
 		return nil
 	}
-	if err := meta(n.c.Author, marginAuthorBaseline); err != nil {
+	rise := 0.0
+	if n.c.Resolved {
+		rise = marginResolvedRise
+	}
+	if err := meta(n.c.Author, marginAuthorBaseline+rise); err != nil {
 		return nil, err
 	}
 	if !n.c.Date.IsZero() {
-		if err := meta(n.c.Date.Format("01/02/2006 15:04"), marginDateBaseline); err != nil {
+		if err := meta(n.c.Date.Format("01/02/2006 15:04"), marginDateBaseline+rise); err != nil {
 			return nil, err
+		}
+	}
+	if n.c.Resolved {
+		if ls, err := m.lines("Resolved", "Liberation Sans", marginMetaSize, marginTextWidth); err != nil {
+			return nil, err
+		} else if len(ls) > 0 {
+			out = append(out, place(ls[0], x, n.top+boxH-marginDateBaseline+marginResolvedLine-marginResolvedRise)...)
 		}
 	}
 	if elem != nil {

@@ -46,7 +46,7 @@ func TestMarginNotes_PageAsWriterPrintsIt(t *testing.T) {
 		Comments: []typeset.CommentMark{{Comment: c, Lines: []typeset.Rect{{X: 100, Y: 200, Width: 80, Height: 14}}, Parent: span}},
 	}
 	m := NewMarginNotes(context.Background(), fonts, "Liberation Serif", 12)
-	if err := m.Page(pg); err != nil {
+	if err := m.Page(0, pg); err != nil {
 		t.Fatal(err)
 	}
 	if len(pg.Comments) != 0 || span.Role != "Span" {
@@ -89,34 +89,57 @@ func TestMarginNotes_PageAsWriterPrintsIt(t *testing.T) {
 	if reply := strings.Join(strings.Fields(texts[span.Kids[1]]), " "); !strings.Contains(reply, "Done.") || !strings.Contains(reply, "Grace") {
 		t.Errorf("reply box reads %q", reply)
 	}
-	if len(boxes) != 1 || math.Abs(boxes[0].X-(450+marginColumnGap)) > 1e-9 || math.Abs(boxes[0].Width-marginBoxWidth) > 1e-9 || math.Abs(boxes[0].Height-marginBoxHeight) > 1e-9 || math.Abs(boxes[0].Y-250) > 1e-9 {
-		t.Errorf("Ada's box %+v, want it in the column at the commented line's top", boxes)
+	if len(boxes) != 1 || math.Abs(boxes[0].X-(450+marginColumnGap)) > 1e-9 || math.Abs(boxes[0].Width-marginBoxWidth) > 1e-9 || math.Abs(boxes[0].Height-marginBoxHeight) > 1e-9 || math.Abs(boxes[0].Y-(250-marginAnchorRise-marginBoxHeight-marginReplyGap)) > 1e-9 {
+		t.Errorf("Ada's box %+v, want it in the column, moved up from the commented line's top by its reply", boxes)
 	}
 }
 
-// TestPlaceNotes_AsWriterArrangesThem holds the arrangement of the boxes
-// of a page: each at the top of the text it comments; one that meets the
-// box above moves that box up when it has room, else moves down; boxes
-// that do not fit the page's height shrink, down to marginMinBoxHeight.
+// TestPlaceNotes_AsWriterArrangesThem replays the first page of
+// LibreOffice's print of litho/odt comments-margin: a comment in a text
+// box at the column's top, then four comments whose boxes meet, which
+// Writer arranges by moving a box up as far as the ones above leave room
+// and the next down by the rest, pass after pass, a footnote's comment
+// alone at its line; a reply sits marginReplyGap under its comment, a
+// resolved comment's box is a line taller. Boxes that do not fit their
+// page shrink, down to marginMinBoxHeight.
+//
+// # Corpus evidence
+//
+//   - litho/odt: comments-margin, page 1, LibreOffice's boxes start at
+//     108.05, 154.15, 200.3, 246.45, 292.55 and 682.9 points; page 2's at
+//     107.8, 153.9, 200.05, 242.2 (the reply), 288.3 (the resolved
+//     comment, 48.4 tall), 341.2 and 387.3.
 func TestPlaceNotes_AsWriterArrangesThem(t *testing.T) {
-	notes := []*note{{want: 100, hasAnchor: true}, {want: 110, hasAnchor: true}, {want: 120, hasAnchor: true}}
-	if h := placeNotes(notes, 800); h != marginBoxHeight {
-		t.Fatalf("box height %v", h)
+	const h = 841.89
+	plain := func(want float64) *note {
+		return &note{want: want, hasAnchor: true, height: marginBoxHeight, gap: marginBoxGap}
 	}
-	// The second moves the first up; the third finds no room above the
-	// second and moves down.
-	want := []float64{110 - marginBoxHeight - marginBoxGap, 110, 110 + marginBoxHeight + marginBoxGap}
+	notes := []*note{plain(math.Inf(-1)), plain(197.0 - marginAnchorRise), plain(212.7 - marginAnchorRise), plain(227.3 - marginAnchorRise), plain(287.5 - marginAnchorRise), plain(685.8 - marginAnchorRise)}
+	if f := placeNotes(notes, h); f != 1 {
+		t.Fatalf("boxes shrank by %v", f)
+	}
+	pitch := marginBoxHeight + marginBoxGap
+	top := h*(1-marginScale)/2 + marginColumnTop
+	want := []float64{top, top + pitch, top + 2*pitch, top + 3*pitch, top + 4*pitch, 685.8 - marginAnchorRise}
 	for i, n := range notes {
-		if math.Abs(n.top-want[i]) > 1e-9 {
+		if math.Abs(n.top-want[i]) > 1e-6 {
 			t.Errorf("box %d at %v, want %v", i, n.top, want[i])
 		}
 	}
+	parent := plain(300)
+	reply := &note{want: 300, height: marginBoxHeight, gap: marginReplyGap}
+	resolved := &note{want: 300, hasAnchor: true, height: noteHeight(&typeset.Comment{Resolved: true}), gap: marginBoxGap}
+	thread := []*note{parent, reply, resolved}
+	placeNotes(thread, h)
+	if math.Abs(reply.top-(parent.top+marginBoxHeight+marginReplyGap)) > 1e-6 || math.Abs(resolved.height-(marginBoxHeight+marginResolvedLine)) > 1e-9 {
+		t.Errorf("reply at %v under its comment at %v; resolved box %v tall", reply.top, parent.top, resolved.height)
+	}
 	many := make([]*note, 30)
 	for i := range many {
-		many[i] = &note{want: 10}
+		many[i] = plain(10)
 	}
-	if h := placeNotes(many, 400); h != marginMinBoxHeight {
-		t.Errorf("thirty boxes on 400 points %v tall, want the least height", h)
+	if f := placeNotes(many, 400); math.Abs(float64(f*marginBoxHeight)-marginMinBoxHeight) > 1e-9 {
+		t.Errorf("thirty boxes on 400 points shrank by %v, want to the least height", f)
 	}
 }
 
@@ -142,7 +165,7 @@ func TestMarginNotes_LongCommentCut(t *testing.T) {
 	span := &typeset.StructElem{Role: "Annot"}
 	c := &typeset.Comment{Text: strings.Repeat("word ", 4*typeset.MaxCommentText/5)}
 	pg := &typeset.Page{Width: 600, Height: 800, Comments: []typeset.CommentMark{{Comment: c, At: typeset.Rect{X: 10, Y: 10, Width: 5, Height: 5}, Parent: span}}}
-	if err := NewMarginNotes(context.Background(), fonts, "Liberation Serif", 12).Page(pg); err != nil {
+	if err := NewMarginNotes(context.Background(), fonts, "Liberation Serif", 12).Page(0, pg); err != nil {
 		t.Fatal(err)
 	}
 	var b strings.Builder

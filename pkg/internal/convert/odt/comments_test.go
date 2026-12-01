@@ -109,3 +109,53 @@ func TestComments_Annotations(t *testing.T) {
 		}
 	}
 }
+
+// TestComments_Margin holds what printing the comments in the margin
+// reads that annotations do not: the comment of the header, printed once
+// on the last page as Writer prints it, and a comment on the text of a
+// text box marked InFrame, whose box Writer places at the column's top.
+func TestComments_Margin(t *testing.T) {
+	t.Parallel()
+	d := commentDoc
+	d.body += `<text:p>Box: <draw:frame draw:name="B" text:anchor-type="as-char" svg:width="5cm" svg:height="1.2cm"><draw:text-box><text:p>` +
+		ann("b", "Ada", "In a box.", "") + `boxed` + annEnd("b") + `</text:p></draw:text-box></draw:frame></text:p>`
+	out := convertDoc(t, d.flat(), office.Options{Comments: models.CommentsMargin})
+	var texts []string
+	inFrame := false
+	for _, pg := range out.Pages {
+		for _, m := range pg.Comments {
+			t.Errorf("mark %q left on a page printed in the margin", m.Comment.Text)
+		}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					var b strings.Builder
+					for _, g := range v.Glyphs {
+						b.WriteString(g.Text)
+					}
+					texts = append(texts, b.String())
+				}
+			}
+		}
+		walk(pg.Content)
+	}
+	all := strings.Join(texts, " ")
+	if strings.Count(all, "Header.") != 1 || !strings.Contains(all, "In a box.") {
+		t.Errorf("the margin prints %q", all)
+	}
+	plain := convertDoc(t, d.flat(), office.Options{Comments: models.CommentsAnnotations})
+	for _, pg := range plain.Pages {
+		for _, m := range pg.Comments {
+			if inFrame = inFrame || m.Comment.Text == "In a box." && m.Comment.InFrame; m.Comment.Text == "Header." {
+				t.Error("a header comment written as an annotation")
+			}
+		}
+	}
+	if !inFrame {
+		t.Error("the text box's comment is not marked InFrame")
+	}
+}

@@ -50,12 +50,15 @@ type pageEntry struct {
 // pageFlow is the master pages of the body and the pages laid out on
 // them.
 type pageFlow struct {
-	b         *builder
-	opts      office.Options
-	instances []*instance
-	byName    map[string]*instance
-	entries   []pageEntry
-	geoms     map[string]*pageGeom
+	// hfComments are the comment marks of the header and footer the last
+	// marginContent call laid out, which marginComments hands over.
+	hfComments []typeset.CommentMark
+	b          *builder
+	opts       office.Options
+	instances  []*instance
+	byName     map[string]*instance
+	entries    []pageEntry
+	geoms      map[string]*pageGeom
 	// blanks marks the pages before which Writer inserts a blank page.
 	blanks map[int]bool
 	// building counts the geometries being built: a frame of a header
@@ -795,6 +798,7 @@ func wrap(n *layout.Node) *layout.Node {
 // marginContent is the layout's MarginContent: the header and footer of
 // the master page a page shows, its page fields resolved, as artifacts.
 func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Fragment {
+	f.hfComments = nil
 	if info.Index >= len(f.entries) {
 		return nil
 	}
@@ -867,7 +871,17 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 	if f.b.chapters != nil && !f.opts.SinglePage {
 		f.noteGrowth(info.Index, res, [2]*hfGeom{head.header, foot.footer})
 	}
+	f.hfComments = res.Pages[0].Comments
 	return artifacts(res.Pages[0].Content)
+}
+
+// marginComments is the layout's MarginComments when the comments print
+// in the margin: the comment marks of the header and footer the last
+// marginContent call laid out, for the same page.
+func (f *pageFlow) marginComments(layout.PageInfo) []typeset.CommentMark {
+	out := f.hfComments
+	f.hfComments = nil
+	return out
 }
 
 // hfPartIDs name the header's and the footer's boxes of a page's margin

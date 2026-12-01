@@ -85,6 +85,11 @@ type builder struct {
 	// boxed counts the table cells, text boxes and notes being built, in
 	// which a paragraph's frames keep floating.
 	boxed int
+	// textBoxes counts the text boxes the text being built lies in.
+	textBoxes int
+	// marginComments prints the comments in the margin, those of the
+	// headers and footers too.
+	marginComments bool
 	// topFrames holds the frames [builder.place] stands at the top of
 	// their paragraph, the paragraph's text below them
 	// ([builder.frameFirst]).

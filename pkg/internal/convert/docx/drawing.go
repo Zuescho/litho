@@ -1015,7 +1015,13 @@ func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss oo
 		under := d.under
 		d.under = nil
 		restore := d.comments.apart()
+		if d.comments != nil {
+			d.comments.boxed++
+		}
 		kids = d.finish(d.blocks(ts, nil, content, depth+1), false)
+		if d.comments != nil {
+			d.comments.boxed--
+		}
 		restore()
 		d.under = under
 		d.nested--

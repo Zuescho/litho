@@ -460,6 +460,12 @@ type Options struct {
 	// pagination artifact, and the link annotation over it is tagged in a
 	// Link element of its own (ISO 14289-1, 7.18.5).
 	MarginLinks func(page PageInfo) []typeset.Link
+	// MarginComments, when not nil, returns the comment marks of what
+	// MarginContent painted on a page, in page coordinates. Layout calls it
+	// right after MarginContent, for the same page, and adds the marks to
+	// the page, each without a structure element: page-margin content is
+	// a pagination artifact.
+	MarginComments func(page PageInfo) []typeset.CommentMark
 	// Targets, when not nil, holds the anchors of another layout that an
 	// internal link resolves against when no box of this one has its ID:
 	// the anchors of the document, for its page-margin content.

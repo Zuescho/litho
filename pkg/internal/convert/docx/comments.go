@@ -25,6 +25,8 @@ type comments struct {
 	// open lists the comments whose range is open, in the order they
 	// opened.
 	open []*commentEntry
+	// boxed counts the text boxes the text being built lies in.
+	boxed int
 }
 
 // commentEntry is one comment of comments.xml (ECMA-376 Part 1,
@@ -229,6 +231,7 @@ func (cs *comments) start(id string, sink *inlineSink) {
 		return
 	}
 	cs.open = append(cs.open, ce)
+	ce.c.InFrame = ce.c.InFrame || cs.boxed > 0
 	if sink != nil {
 		sink.openComment(ce)
 	}
@@ -257,6 +260,7 @@ func (cs *comments) reference(id string, ps *css.Style, sink *inlineSink) {
 		return
 	}
 	ce.placed = true
+	ce.c.InFrame = ce.c.InFrame || cs.boxed > 0
 	sink.add(&layout.Node{Kind: layout.Element, Style: inlineStyle(ps), Role: "Annot", Comment: ce.c})
 }
 

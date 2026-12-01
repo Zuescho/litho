@@ -28,6 +28,10 @@ type Comment struct {
 	Text string
 	// Resolved marks a comment its thread closed.
 	Resolved bool
+	// InFrame marks a comment on text of a text frame or a text box, which
+	// Writer, printing comments in the margin, places at the top of the
+	// column.
+	InFrame bool
 	// Replies are the replies of the comment's thread, in the order they
 	// were written. A reply has no reply of its own: a thread is one
 	// comment and its replies. At most [MaxCommentReplies].

@@ -344,6 +344,7 @@ func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
 	var notes *office.MarginNotes
 	if heights != nil {
 		notes = office.NewMarginNotes(d.ctx, d.fonts, d.marginFace(), marginSize)
+		notes.Prepare(res.Pages)
 	}
 	cp, err := d.pkg.CoreProperties(d.ctx)
 	if err != nil {
@@ -385,7 +386,7 @@ func (d *document) assemble(res *layout.Result) (*typeset.Document, error) {
 		}
 		pg.Links = links
 		if notes != nil {
-			if err := notes.Page(pg); err != nil {
+			if err := notes.Page(k, pg); err != nil {
 				return nil, err
 			}
 		}

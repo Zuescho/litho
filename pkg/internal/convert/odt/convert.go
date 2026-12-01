@@ -94,8 +94,13 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	b.single = opts.SinglePage
 	b.derivedAlt, b.defaultLang = opts.DerivedAltText, opts.DefaultLang
 	b.pages = newPageFlow(b, opts)
-	if opts.Comments != models.CommentsHidden {
+	switch opts.Comments {
+	case models.CommentsAnnotations:
 		b.readComments(body)
+	case models.CommentsMargin:
+		b.marginComments = true
+		b.readComments(body, odf.Section(pkg.Styles, "master-styles"))
+	case models.CommentsHidden:
 	}
 	b.lines = b.readLineNumbers(odf.Section(pkg.Styles, "styles").Child(odf.NSText, "linenumbering-configuration"))
 	root, first := b.document(body)
@@ -129,24 +134,29 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	if b.single {
 		fittedLimit = opts.FittedPageLimit()
 	}
+	var marginComments func(layout.PageInfo) []typeset.CommentMark
+	if b.marginComments {
+		marginComments = b.pages.marginComments
+	}
 	lay := func() (*layout.Result, error) {
 		b.pages.reset()
 		return layout.Layout(ctx, root, fonts, layout.Options{
-			Page:          first,
-			PageFor:       b.pages.pageFor,
-			MarginContent: b.pages.marginContent,
-			Placed:        b.pages.placed,
-			CountLines:    counted,
-			LinesPlaced:   linesPlaced,
-			FitFirstPage:  b.single,
-			FittedLimit:   fittedLimit,
-			Lang:          root.Lang,
-			Fallback:      text.FallbackLibreOffice,
-			Image:         b.loadPicture,
-			NoLineGap:     b.noLineGap,
-			CellSlackOut:  b.cellSlackOut,
-			MaxPages:      opts.MaxPages,
-			Logger:        opts.Logger,
+			Page:           first,
+			PageFor:        b.pages.pageFor,
+			MarginContent:  b.pages.marginContent,
+			MarginComments: marginComments,
+			Placed:         b.pages.placed,
+			CountLines:     counted,
+			LinesPlaced:    linesPlaced,
+			FitFirstPage:   b.single,
+			FittedLimit:    fittedLimit,
+			Lang:           root.Lang,
+			Fallback:       text.FallbackLibreOffice,
+			Image:          b.loadPicture,
+			NoLineGap:      b.noLineGap,
+			CellSlackOut:   b.cellSlackOut,
+			MaxPages:       opts.MaxPages,
+			Logger:         opts.Logger,
 		})
 	}
 	// A layout the indexes drop gives back what its pages held.
@@ -597,6 +607,7 @@ func (b *builder) assemble(res *layout.Result, opts office.Options, lang string)
 	var notes *office.MarginNotes
 	if heights != nil {
 		notes = office.NewMarginNotes(b.ctx, b.fonts, marginFace, marginSize)
+		notes.Prepare(res.Pages)
 	}
 	doc := &typeset.Document{Metadata: b.metadata(lang), Structure: res.Structure}
 	if err := b.attachControls(res); err != nil {
@@ -621,7 +632,7 @@ func (b *builder) assemble(res *layout.Result, opts office.Options, lang string)
 		}
 		pg.Links = links
 		if notes != nil {
-			if err := notes.Page(pg); err != nil {
+			if err := notes.Page(k, pg); err != nil {
 				return nil, err
 			}
 		}

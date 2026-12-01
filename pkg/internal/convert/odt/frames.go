@@ -1639,10 +1639,12 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	}
 	restore := b.comments.apart()
 	b.boxed++
+	b.textBoxes++
 	cell, inCell := b.cellStyle, b.inCell
 	b.cellStyle, b.inCell = "", false
 	n.Children = b.wrapLists(b.blocks(k, blockCtx{depth: depth + 1}), 0)
 	b.cellStyle, b.inCell = cell, inCell
+	b.textBoxes--
 	b.boxed--
 	restore()
 	return n
