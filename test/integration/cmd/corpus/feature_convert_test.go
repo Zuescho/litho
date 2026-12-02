@@ -449,6 +449,29 @@ func TestLinkRecall(t *testing.T) {
 // a LibreOffice reference's links into the folders Gotenberg's route saves
 // the upload in: litho's relative links, and its link to the first page for
 // the upload itself, match them; a Chromium or Microsoft reference keeps its
+// TestLinkRecall_CountsALinkWrittenInPiecesOnce checks that two reference
+// links of one target side by side on a line are one link to carry, and
+// that the same two links on different lines stay two.
+func TestLinkRecall_CountsALinkWrittenInPiecesOnce(t *testing.T) {
+	t.Parallel()
+
+	pages := []diffLithoPage{{links: []diffLink{{Page: 1, DestPage: 3}}}}
+	pieces := []diffLink{
+		{Page: 1, Rect: []float64{30, 402, 138, 420}, DestPage: 3},
+		{Page: 1, Rect: []float64{143, 406, 152, 420}, DestPage: 3},
+	}
+	if got := linkRecall(pieces, pages, false); got != 1 {
+		t.Errorf("recall of a link in two pieces = %v, want 1", got)
+	}
+	lines := []diffLink{
+		{Page: 1, Rect: []float64{30, 402, 138, 420}, DestPage: 3},
+		{Page: 1, Rect: []float64{30, 357, 160, 372}, DestPage: 3},
+	}
+	if got := linkRecall(lines, pages, false); got != 0.5 {
+		t.Errorf("recall of two links on two lines = %v, want 0.5", got)
+	}
+}
+
 // URIs as written.
 func TestLinkRecall_ReadsUploadLinksAsTheSourceStatesThem(t *testing.T) {
 	t.Parallel()

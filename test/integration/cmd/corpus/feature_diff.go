@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -1035,7 +1036,9 @@ func tokenF1(golden, got string) float64 {
 
 // linkRecall is the share of the golden's links, matched by page and target
 // as multisets, that litho's pages carry; 1 when the golden has none. A
-// golden link that leads nowhere (see [diffLink.dead]) is not one to carry.
+// golden link that leads nowhere (see [diffLink.dead]) is not one to carry,
+// and the pieces a reference writes one link in count once (see
+// [continuesLink]).
 // uploaded reads each golden link as the link its source states
 // ([statedLink]), for a reference LibreOffice wrote through Gotenberg's
 // route.
@@ -1047,6 +1050,7 @@ func linkRecall(golden []diffLink, pages []diffLithoPage, uploaded bool) float64
 		}
 	}
 	want, found := 0, 0
+	var counted []diffLink
 	for _, l := range golden {
 		if l.dead() {
 			continue
@@ -1054,6 +1058,10 @@ func linkRecall(golden []diffLink, pages []diffLithoPage, uploaded bool) float64
 		if uploaded {
 			l = statedLink(l)
 		}
+		if slices.ContainsFunc(counted, l.continuesLink) {
+			continue
+		}
+		counted = append(counted, l)
 		want++
 		if have[l.key()] > 0 {
 			have[l.key()]--
@@ -1064,6 +1072,27 @@ func linkRecall(golden []diffLink, pages []diffLithoPage, uploaded bool) float64
 		return 1
 	}
 	return float64(found) / float64(want)
+}
+
+// continuesLink reports whether l is a further piece of the link o: the
+// same page and target, on o's line, and no further from o than the line
+// is tall. A reference writes one link of the source in pieces where its
+// text changes face, a rectangle a piece, and a converter that writes one
+// rectangle over the whole text carries the link all the same.
+//
+// # Corpus evidence
+//
+//   - litho/pptx hyperlinks: the run "Jump to slide 3" is one link to slide
+//     3; PowerPoint for the web writes it as two annotations, "Jump to
+//     slide" and "3", 5.8 pt apart on one line.
+func (l diffLink) continuesLink(o diffLink) bool {
+	if l.key() != o.key() || len(l.Rect) != 4 || len(o.Rect) != 4 {
+		return false
+	}
+	height := min(l.Rect[3]-l.Rect[1], o.Rect[3]-o.Rect[1])
+	shared := min(l.Rect[3], o.Rect[3]) - max(l.Rect[1], o.Rect[1])
+	gap := max(l.Rect[0], o.Rect[0]) - min(l.Rect[2], o.Rect[2])
+	return height > 0 && shared > height/2 && gap <= height
 }
 
 // uploadLinkPattern matches the URI LibreOffice writes for a link that
