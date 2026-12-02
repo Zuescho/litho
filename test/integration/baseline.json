@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-11-30T21:04:41Z",
+  "captured_at": "2026-12-02T08:16:04Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -31528,7 +31528,7 @@
             },
             "layout/abi11870-2.odt": {
               "layout": 0.6404,
-              "link_recall": 0.8684,
+              "link_recall": 0.8667,
               "outline_recall": 0.7568,
               "pages": 1,
               "strict": 0.1081,
@@ -54532,14 +54532,14 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 160,
+          "matched": 161,
           "mismatched": 3,
           "skipped": 27,
           "metrics": {
             "convert_error": 0,
             "dead_end": 1,
             "dead_end_passes": 0,
-            "pages_equal": 163,
+            "pages_equal": 164,
             "reference_fonts_missing": 26,
             "reference_undrawn": 0
           },
@@ -54577,7 +54577,7 @@
               "text_f1": 1
             },
             "breaks-symbols": {
-              "layout": 0.9498,
+              "layout": 0.9499,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55808,6 +55808,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "toc-updated": {
+              "layout": 0.9184,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "tracked-changes": {
               "layout": 0.9671,
               "link_recall": 1,
@@ -55881,7 +55889,7 @@
           }
         },
         "robustness": {
-          "matched": 249,
+          "matched": 251,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -55901,6 +55909,7 @@
             "comments-annotations": "pass",
             "comments-kinds": "pass",
             "comments-kinds-annotations": "pass",
+            "comments-margin": "pass",
             "compat-mode-11": "pass",
             "compat-mode-12": "pass",
             "compat-mode-14": "pass",
@@ -56129,6 +56138,7 @@
             "tables-rtl": "pass",
             "tables-text-direction-valign": "pass",
             "tables-widths-layout": "pass",
+            "toc-updated": "pass",
             "tracked-changes": "pass",
             "tracked-changes-marked": "pass",
             "tracked-changes-marked-ref": "pass",
@@ -56137,31 +56147,31 @@
           }
         },
         "targets": {
-          "matched": 176,
+          "matched": 178,
           "mismatched": 24,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 418,
-            "pass_a1a": 199,
-            "pass_a1b": 199,
-            "pass_a2a": 198,
-            "pass_a2a+ua1": 176,
-            "pass_a2b": 199,
-            "pass_a2u": 199,
-            "pass_a3a": 198,
-            "pass_a3b": 199,
-            "pass_a3u": 199,
-            "pass_a4": 199,
-            "pass_a4+ua2": 177,
-            "pass_a4e": 199,
-            "pass_ua1": 177,
-            "pass_ua2": 177,
-            "pass_v1.4": 199,
-            "pass_v1.5": 199,
-            "pass_v1.6": 199,
-            "pass_v1.7": 199,
-            "pass_v2.0": 199,
+            "pass_a1a": 201,
+            "pass_a1b": 201,
+            "pass_a2a": 200,
+            "pass_a2a+ua1": 178,
+            "pass_a2b": 201,
+            "pass_a2u": 201,
+            "pass_a3a": 200,
+            "pass_a3b": 201,
+            "pass_a3u": 201,
+            "pass_a4": 201,
+            "pass_a4+ua2": 179,
+            "pass_a4e": 201,
+            "pass_ua1": 179,
+            "pass_ua2": 179,
+            "pass_v1.4": 201,
+            "pass_v1.5": 201,
+            "pass_v1.6": 201,
+            "pass_v1.7": 201,
+            "pass_v2.0": 201,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 19,
@@ -56488,6 +56498,27 @@
               "v2.0": 1
             },
             "comments-kinds-annotations": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "comments-margin": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -60247,6 +60278,27 @@
               "v2.0": 1
             },
             "tables-widths-layout": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "toc-updated": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -68092,14 +68144,14 @@
     "litho/odp": {
       "features": {
         "diff": {
-          "matched": 37,
+          "matched": 39,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "dead_end": 0,
             "dead_end_passes": 0,
-            "pages_equal": 37,
+            "pages_equal": 39,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -68110,6 +68162,23 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.6667,
+              "text_f1": 1
+            },
+            "comments-annotations": {
+              "layout": 0.9528,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "form-controls-fields": {
+              "field_recall": 0.9333,
+              "layout": 0.9631,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
               "text_f1": 1
             },
             "handouts-2": {
@@ -68404,31 +68473,31 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 37,
+          "matched": 39,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 133,
-            "pass_a1a": 37,
-            "pass_a1b": 37,
-            "pass_a2a": 37,
-            "pass_a2a+ua1": 37,
-            "pass_a2b": 37,
-            "pass_a2u": 37,
-            "pass_a3a": 37,
-            "pass_a3b": 37,
-            "pass_a3u": 37,
-            "pass_a4": 37,
-            "pass_a4+ua2": 37,
-            "pass_a4e": 37,
-            "pass_ua1": 37,
-            "pass_ua2": 37,
-            "pass_v1.4": 37,
-            "pass_v1.5": 37,
-            "pass_v1.6": 37,
-            "pass_v1.7": 37,
-            "pass_v2.0": 37,
+            "pass_a1a": 39,
+            "pass_a1b": 39,
+            "pass_a2a": 39,
+            "pass_a2a+ua1": 39,
+            "pass_a2b": 39,
+            "pass_a2u": 39,
+            "pass_a3a": 39,
+            "pass_a3b": 39,
+            "pass_a3u": 39,
+            "pass_a4": 39,
+            "pass_a4+ua2": 39,
+            "pass_a4e": 39,
+            "pass_ua1": 39,
+            "pass_ua2": 39,
+            "pass_v1.4": 39,
+            "pass_v1.5": 39,
+            "pass_v1.6": 39,
+            "pass_v1.7": 39,
+            "pass_v2.0": 39,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
@@ -68440,6 +68509,48 @@
           },
           "scores": {
             "cjk-slides": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "comments-annotations": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "form-controls-fields": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -69224,14 +69335,14 @@
     "litho/ods": {
       "features": {
         "diff": {
-          "matched": 85,
+          "matched": 87,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "dead_end": 0,
             "dead_end_passes": 0,
-            "pages_equal": 85,
+            "pages_equal": 87,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -69252,6 +69363,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "comments-annotations": {
+              "layout": 0.9976,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "fit-one-page": {
               "layout": 0.9984,
               "link_recall": 1,
@@ -69262,6 +69381,15 @@
             },
             "fit-one-page-paper": {
               "layout": 0.9982,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "form-controls-fields": {
+              "field_recall": 0.9375,
+              "layout": 0.9979,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -69920,36 +70048,36 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 85,
+          "matched": 87,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 228,
-            "pass_a1a": 85,
-            "pass_a1b": 85,
-            "pass_a2a": 85,
-            "pass_a2a+ua1": 85,
-            "pass_a2b": 85,
-            "pass_a2u": 85,
-            "pass_a3a": 85,
-            "pass_a3b": 85,
-            "pass_a3u": 85,
-            "pass_a4": 85,
-            "pass_a4+ua2": 85,
-            "pass_a4e": 85,
-            "pass_ua1": 85,
-            "pass_ua2": 85,
-            "pass_v1.4": 85,
-            "pass_v1.5": 85,
-            "pass_v1.6": 85,
-            "pass_v1.7": 85,
-            "pass_v2.0": 85,
+            "pass_a1a": 87,
+            "pass_a1b": 87,
+            "pass_a2a": 87,
+            "pass_a2a+ua1": 87,
+            "pass_a2b": 87,
+            "pass_a2u": 87,
+            "pass_a3a": 87,
+            "pass_a3b": 87,
+            "pass_a3u": 87,
+            "pass_a4": 87,
+            "pass_a4+ua2": 87,
+            "pass_a4e": 87,
+            "pass_ua1": 87,
+            "pass_ua2": 87,
+            "pass_v1.4": 87,
+            "pass_v1.5": 87,
+            "pass_v1.6": 87,
+            "pass_v1.7": 87,
+            "pass_v2.0": 87,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
             "report_disagrees": 0,
-            "ua_pass_stated": 3,
+            "ua_pass_stated": 5,
             "verapdf_disagrees": 0,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
@@ -69997,6 +70125,27 @@
               "v1.7": 1,
               "v2.0": 1
             },
+            "comments-annotations": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
             "fit-one-page": {
               "a1a": 1,
               "a1b": 1,
@@ -70019,6 +70168,27 @@
               "v2.0": 1
             },
             "fit-one-page-paper": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "form-controls-fields": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -71748,14 +71918,14 @@
     "litho/odt": {
       "features": {
         "diff": {
-          "matched": 87,
+          "matched": 90,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "dead_end": 0,
             "dead_end_passes": 0,
-            "pages_equal": 87,
+            "pages_equal": 90,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -71810,6 +71980,14 @@
             },
             "comments-annotations": {
               "layout": 0.9593,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "comments-margin": {
+              "layout": 0.9034,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72401,6 +72579,22 @@
               "strict": 1,
               "text_f1": 0.9806
             },
+            "toc-stale": {
+              "layout": 0.991,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.8955
+            },
+            "toc-stale-stored": {
+              "layout": 0.9909,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9
+            },
             "tracked-changes": {
               "layout": 0.981,
               "link_recall": 1,
@@ -72461,37 +72655,37 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 90,
-          "mismatched": 1,
+          "matched": 92,
+          "mismatched": 2,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
-            "oracle_targets": 171,
-            "pass_a1a": 91,
-            "pass_a1b": 91,
-            "pass_a2a": 91,
-            "pass_a2a+ua1": 90,
-            "pass_a2b": 91,
-            "pass_a2u": 91,
-            "pass_a3a": 91,
-            "pass_a3b": 91,
-            "pass_a3u": 91,
-            "pass_a4": 91,
-            "pass_a4+ua2": 90,
-            "pass_a4e": 91,
-            "pass_ua1": 90,
-            "pass_ua2": 90,
-            "pass_v1.4": 91,
-            "pass_v1.5": 91,
-            "pass_v1.6": 91,
-            "pass_v1.7": 91,
-            "pass_v2.0": 91,
+            "oracle_targets": 190,
+            "pass_a1a": 94,
+            "pass_a1b": 94,
+            "pass_a2a": 94,
+            "pass_a2a+ua1": 92,
+            "pass_a2b": 94,
+            "pass_a2u": 94,
+            "pass_a3a": 94,
+            "pass_a3b": 94,
+            "pass_a3u": 94,
+            "pass_a4": 94,
+            "pass_a4+ua2": 93,
+            "pass_a4e": 94,
+            "pass_ua1": 92,
+            "pass_ua2": 93,
+            "pass_v1.4": 94,
+            "pass_v1.5": 94,
+            "pass_v1.6": 94,
+            "pass_v1.7": 94,
+            "pass_v2.0": 94,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
             "report_disagrees": 0,
-            "ua_pass_stated": 4,
-            "verapdf_disagrees": 0,
+            "ua_pass_stated": 6,
+            "verapdf_disagrees": 2,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
           },
@@ -72623,6 +72817,27 @@
               "v2.0": 1
             },
             "comments-annotations": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "comments-margin": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -74260,6 +74475,48 @@
               "v1.7": 1,
               "v2.0": 1
             },
+            "toc-stale": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "toc-stale-stored": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 0,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 0,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
             "tracked-changes": {
               "a1a": 1,
               "a1b": 1,
@@ -74686,14 +74943,14 @@
     "litho/pptx": {
       "features": {
         "diff": {
-          "matched": 124,
+          "matched": 125,
           "mismatched": 2,
           "skipped": 14,
           "metrics": {
             "convert_error": 0,
             "dead_end": 0,
             "dead_end_passes": 0,
-            "pages_equal": 126,
+            "pages_equal": 127,
             "reference_fonts_missing": 14,
             "reference_undrawn": 0
           },
@@ -74866,6 +75123,14 @@
               "strict": 1,
               "text_f1": 0.9479
             },
+            "comments-annotations": {
+              "layout": 0.9383,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "comments-legacy": {
               "layout": 0.9383,
               "link_recall": 1,
@@ -74947,7 +75212,7 @@
               "text_f1": 1
             },
             "fill-pattern": {
-              "layout": 0.9259,
+              "layout": 0.9258,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75067,12 +75332,12 @@
               "text_f1": 1
             },
             "header-footer": {
-              "layout": 0.9339,
+              "layout": 0.9337,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 1
+              "text_f1": 0.9773
             },
             "hidden-slides": {
               "layout": 0.9298,
@@ -75083,7 +75348,7 @@
               "text_f1": 1
             },
             "hyperlinks": {
-              "layout": 0.9142,
+              "layout": 0.9145,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75235,7 +75500,7 @@
               "text_f1": 1
             },
             "paper-deck-b5jis": {
-              "layout": 0.9398,
+              "layout": 0.9308,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75403,7 +75668,7 @@
               "text_f1": 1
             },
             "sections-custom-shows": {
-              "layout": 0.9257,
+              "layout": 0.9231,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75627,12 +75892,12 @@
               "text_f1": 0.9863
             },
             "text-fields": {
-              "layout": 0.9166,
+              "layout": 0.9107,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9919
+              "text_f1": 0.9597
             },
             "text-fill-effects": {
               "layout": 0.8395,
@@ -75699,7 +75964,7 @@
               "text_f1": 1
             },
             "zoom": {
-              "layout": 0.9975,
+              "layout": 0.9976,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75726,7 +75991,7 @@
           }
         },
         "robustness": {
-          "matched": 194,
+          "matched": 195,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -75753,6 +76018,7 @@
             "chart-untitled": "pass",
             "chart-untitled-derived": "pass",
             "chartex": "pass",
+            "comments-annotations": "pass",
             "comments-legacy": "pass",
             "comments-modern": "pass",
             "connectors": "pass",
@@ -75927,31 +76193,31 @@
           }
         },
         "targets": {
-          "matched": 125,
+          "matched": 126,
           "mismatched": 20,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 361,
-            "pass_a1a": 145,
-            "pass_a1b": 145,
-            "pass_a2a": 145,
-            "pass_a2a+ua1": 125,
-            "pass_a2b": 145,
-            "pass_a2u": 145,
-            "pass_a3a": 145,
-            "pass_a3b": 145,
-            "pass_a3u": 145,
-            "pass_a4": 145,
-            "pass_a4+ua2": 125,
-            "pass_a4e": 145,
-            "pass_ua1": 125,
-            "pass_ua2": 125,
-            "pass_v1.4": 145,
-            "pass_v1.5": 145,
-            "pass_v1.6": 145,
-            "pass_v1.7": 145,
-            "pass_v2.0": 145,
+            "pass_a1a": 146,
+            "pass_a1b": 146,
+            "pass_a2a": 146,
+            "pass_a2a+ua1": 126,
+            "pass_a2b": 146,
+            "pass_a2u": 146,
+            "pass_a3a": 146,
+            "pass_a3b": 146,
+            "pass_a3u": 146,
+            "pass_a4": 146,
+            "pass_a4+ua2": 126,
+            "pass_a4e": 146,
+            "pass_ua1": 126,
+            "pass_ua2": 126,
+            "pass_v1.4": 146,
+            "pass_v1.5": 146,
+            "pass_v1.6": 146,
+            "pass_v1.7": 146,
+            "pass_v2.0": 146,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
@@ -76425,6 +76691,27 @@
               "v2.0": 1
             },
             "chartex": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "comments-annotations": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -79131,14 +79418,14 @@
     "litho/xlsx": {
       "features": {
         "diff": {
-          "matched": 155,
+          "matched": 156,
           "mismatched": 1,
           "skipped": 12,
           "metrics": {
             "convert_error": 0,
             "dead_end": 1,
             "dead_end_passes": 0,
-            "pages_equal": 156,
+            "pages_equal": 157,
             "reference_fonts_missing": 11,
             "reference_undrawn": 0
           },
@@ -79208,7 +79495,7 @@
               "text_f1": 1
             },
             "cf_rule_types": {
-              "layout": 0.9669,
+              "layout": 0.967,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79327,6 +79614,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "comments_annotations": {
+              "layout": 0.8802,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9674
+            },
             "comments_at_end": {
               "layout": 0.962,
               "link_recall": 1,
@@ -79432,7 +79727,7 @@
               "text_f1": 1
             },
             "headers_footers_codes": {
-              "layout": 0.9159,
+              "layout": 0.9155,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -80409,7 +80704,7 @@
           }
         },
         "robustness": {
-          "matched": 219,
+          "matched": 221,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -80438,6 +80733,7 @@
             "charts_untitled": "pass",
             "charts_untitled_derived": "pass",
             "column_widths": "pass",
+            "comments_annotations": "pass",
             "comments_as_displayed": "pass",
             "comments_at_end": "pass",
             "data_validation": "pass",
@@ -80451,6 +80747,7 @@
             "fit_to_page": "pass",
             "fonts": "pass",
             "form_controls": "pass",
+            "form_controls_fields": "pass",
             "formulas": "pass",
             "gridlines_headings": "pass",
             "groups_connectors": "pass",
@@ -80635,36 +80932,36 @@
           }
         },
         "targets": {
-          "matched": 170,
+          "matched": 172,
           "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 456,
-            "pass_a1a": 171,
-            "pass_a1b": 171,
-            "pass_a2a": 171,
-            "pass_a2a+ua1": 170,
-            "pass_a2b": 171,
-            "pass_a2u": 171,
-            "pass_a3a": 171,
-            "pass_a3b": 171,
-            "pass_a3u": 171,
-            "pass_a4": 171,
-            "pass_a4+ua2": 170,
-            "pass_a4e": 171,
-            "pass_ua1": 170,
-            "pass_ua2": 170,
-            "pass_v1.4": 171,
-            "pass_v1.5": 171,
-            "pass_v1.6": 171,
-            "pass_v1.7": 171,
-            "pass_v2.0": 171,
+            "pass_a1a": 173,
+            "pass_a1b": 173,
+            "pass_a2a": 173,
+            "pass_a2a+ua1": 172,
+            "pass_a2b": 173,
+            "pass_a2u": 173,
+            "pass_a3a": 173,
+            "pass_a3b": 173,
+            "pass_a3u": 173,
+            "pass_a4": 173,
+            "pass_a4+ua2": 172,
+            "pass_a4e": 173,
+            "pass_ua1": 172,
+            "pass_ua2": 172,
+            "pass_v1.4": 173,
+            "pass_v1.5": 173,
+            "pass_v1.6": 173,
+            "pass_v1.7": 173,
+            "pass_v2.0": 173,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
             "report_disagrees": 0,
-            "ua_pass_stated": 170,
+            "ua_pass_stated": 172,
             "verapdf_disagrees": 0,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
@@ -81195,6 +81492,27 @@
               "v1.7": 1,
               "v2.0": 1
             },
+            "comments_annotations": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
             "comments_as_displayed": {
               "a1a": 1,
               "a1b": 1,
@@ -81448,6 +81766,27 @@
               "v2.0": 1
             },
             "form_controls": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "form_controls_fields": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
