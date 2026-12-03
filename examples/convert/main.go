@@ -69,5 +69,12 @@ func run(ctx context.Context, args []string) error {
 	if omitted > 0 {
 		fmt.Printf("%d warning(s) left content of the source out of the PDF\n", omitted)
 	}
+	for _, f := range report.MissingFonts {
+		widths := "other widths"
+		if f.Compatible {
+			widths = "the same widths"
+		}
+		fmt.Printf("no face of %s: drawn in %s, %s\n", f.Family, f.Replacement, widths)
+	}
 	return nil
 }

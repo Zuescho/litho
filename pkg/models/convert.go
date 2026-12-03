@@ -25,7 +25,10 @@ type ConvertReport struct {
 // A family counts when the text set in it prints: body text, headers and
 // footers, notes, tables, text boxes and shapes, charts, SmartArt, form
 // field appearances, the text of a picture or a drawing the conversion
-// lays out. A face of the family draws it when the family is installed in
+// lays out. Text the conversion lays out and then leaves off the page
+// counts too: text hidden by CSS visibility, clipped by its box, or on a
+// page [github.com/gotenberg/litho/pkg/pdf.WithPageRanges] leaves out. A
+// face of the family draws it when the family is installed in
 // the font directories of the conversion
 // ([github.com/gotenberg/litho/pkg/pdf.WithConvertFontDirs], else the
 // system's), embedded in the document, or loaded by an @font-face rule of
