@@ -329,8 +329,8 @@ func (f *Fonts) overlay(set *FaceSet, plain bool) *Fonts {
 }
 
 // overlayWith returns an index over the index f shares with the document
-// faces set and the instances inst, nil for an index that serves no
-// conversion; it records into the [Substitutions] f records into.
+// faces set and the instances inst (nil when the index serves no
+// conversion), recording into the [Substitutions] f records into.
 func (f *Fonts) overlayWith(set *FaceSet, plain bool, inst *instanceStore) *Fonts {
 	base := f
 	if f.base != nil {
