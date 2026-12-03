@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-03T22:16:47Z",
+  "captured_at": "2026-12-03T22:39:32Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -72915,8 +72915,8 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 93,
-          "mismatched": 2,
+          "matched": 92,
+          "mismatched": 3,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
@@ -72924,7 +72924,7 @@
             "pass_a1a": 95,
             "pass_a1b": 95,
             "pass_a2a": 95,
-            "pass_a2a+ua1": 93,
+            "pass_a2a+ua1": 92,
             "pass_a2b": 95,
             "pass_a2u": 95,
             "pass_a3a": 95,
@@ -72933,7 +72933,7 @@
             "pass_a4": 95,
             "pass_a4+ua2": 94,
             "pass_a4e": 95,
-            "pass_ua1": 93,
+            "pass_ua1": 92,
             "pass_ua2": 94,
             "pass_v1.4": 95,
             "pass_v1.5": 95,
@@ -72945,7 +72945,7 @@
             "renderer_disagrees": 0,
             "report_disagrees": 0,
             "ua_pass_stated": 7,
-            "verapdf_disagrees": 2,
+            "verapdf_disagrees": 0,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
           },
@@ -74760,7 +74760,7 @@
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
-              "a2a+ua1": 1,
+              "a2a+ua1": 0,
               "a2b": 1,
               "a2u": 1,
               "a3a": 1,
@@ -74769,7 +74769,7 @@
               "a4": 1,
               "a4+ua2": 1,
               "a4e": 1,
-              "ua1": 1,
+              "ua1": 0,
               "ua2": 1,
               "v1.4": 1,
               "v1.5": 1,
