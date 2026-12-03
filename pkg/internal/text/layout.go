@@ -385,7 +385,10 @@ type styleState struct {
 	size    fixed.Int26_6
 	letter  fixed.Int26_6
 	word    fixed.Int26_6
-	lang    language.Language
+	// clone is set when primary is a metric-compatible family of missing,
+	// whose coverage stands for the missing family's.
+	clone bool
+	lang  language.Language
 }
 
 // resolveKey identifies one per-character face resolution.
@@ -441,7 +444,7 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 		}
 		key := matchKey{families: strings.Join(r.Style.Families, "\x00"), req: s.req, lang: r.Style.Lang}
 		if prev, ok := matched[key]; ok {
-			s.families, s.primary, s.refs, s.missing = prev.families, prev.primary, prev.refs, prev.missing
+			s.families, s.primary, s.refs, s.missing, s.clone = prev.families, prev.primary, prev.refs, prev.missing, prev.clone
 		} else {
 			lists := resolvedFamilies(r.Style)
 			s.families = lists.requested
@@ -456,6 +459,7 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 			s.primary = primary
 			if f.subs != nil {
 				s.missing = f.missingFamily(lists.source, &s.style, primary)
+				s.clone = s.missing != nil && isClone(primary, s.missing.key)
 			}
 			matched[key] = &s
 		}

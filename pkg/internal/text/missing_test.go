@@ -226,3 +226,19 @@ func TestSubstitutions_SpellingThatSortsFirst(t *testing.T) {
 		t.Error("nil List() must be nil")
 	}
 }
+
+func TestRecording_CloneLeavesItsFallbackOut(t *testing.T) {
+	t.Parallel()
+	f, subs := recordingFonts(t)
+	// Carlito, Calibri's clone, lacks Hebrew as Calibri's coverage does:
+	// the Hebrew face's characters say nothing of Calibri.
+	layoutRuns(t, f, run("AB אבגאבג", FallbackFontconfig, "Calibri"))
+	if got := subs.List(); len(got) != 1 || got[0] != (Substitution{Family: "Calibri", Replacement: "Carlito", Compatible: true}) {
+		t.Errorf("List() = %+v, want Calibri drawn by Carlito", got)
+	}
+	f, subs = recordingFonts(t)
+	layoutRuns(t, f, run("אבג", FallbackFontconfig, "Calibri"))
+	if got := subs.List(); len(got) != 0 {
+		t.Errorf("List() = %+v, want none: the clone drew nothing", got)
+	}
+}

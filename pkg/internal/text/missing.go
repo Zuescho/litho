@@ -281,15 +281,30 @@ func (s *Substitutions) List() []Substitution {
 	return out
 }
 
+// isClone reports whether fc is a face of a metric-compatible family of
+// the family of key.
+func isClone(fc *Face, key string) bool {
+	for _, alias := range metricAliases[key] {
+		if slices.Contains(fc.keys, alias) {
+			return true
+		}
+	}
+	return false
+}
+
 // noteMissing records the printed characters of in, an item of the run of
 // s, when s sets its text in a missing family: the family of the face that
-// draws in (see [Substitutions]).
+// draws in (see [Substitutions]). Where a metric-compatible family stands
+// in for the missing one, a character it lacks, which another face draws,
+// is not counted: the clone covers what its original covers, so the
+// original would have lacked it too, as a present family lacks a
+// character its fallback draws.
 func (st *layoutState) noteMissing(s *styleState, in *shaping.Input) {
 	if s.missing == nil || st.fonts.subs == nil {
 		return
 	}
 	fc := st.byFace[in.Face]
-	if fc == nil {
+	if fc == nil || s.clone && fc != s.primary {
 		return
 	}
 	if n := printed(in.Text[in.RunStart:in.RunEnd]); n > 0 {
