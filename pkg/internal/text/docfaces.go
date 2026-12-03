@@ -370,7 +370,7 @@ type familyRef struct {
 
 // familyRefs returns the families style asks for with the document
 // families of f in place, nil when f has no document face or style names
-// no document family. Installed families expand as [requestedFamilies]
+// no document family. Installed families expand as [buildRequested]
 // expands them; a document family is not expanded.
 func (f *Fonts) familyRefs(style Style) []familyRef {
 	if f.set == nil {

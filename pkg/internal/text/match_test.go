@@ -605,3 +605,10 @@ func TestMatch_GenericMath(t *testing.T) {
 		t.Errorf("BrowserFamilies(math) = %q", got)
 	}
 }
+
+// requestedFamilies returns the keys of the families style asks for, as
+// [resolvedFamilies] lists them. The list is shared: the caller reads it
+// and never writes it.
+func requestedFamilies(style Style) []string {
+	return resolvedFamilies(style).requested
+}

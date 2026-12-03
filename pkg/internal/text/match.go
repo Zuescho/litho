@@ -337,17 +337,10 @@ func (l *familyList) addGeneric(g generic, region string) {
 	}
 }
 
-// requestedFamilies returns the keys of the families style asks for, in
-// preference order: each concrete family followed by its metric-compatible
-// aliases, each generic family replaced by its preference list. An empty
-// list asks for sans-serif. The list is shared: the caller reads it and
-// never writes it.
-func requestedFamilies(style Style) []string {
-	return resolvedFamilies(style).requested
-}
-
-// buildRequested returns what [requestedFamilies] returns for families in
-// the CJK region region.
+// buildRequested returns the keys of the families a list asks for in the
+// CJK region region, in preference order: each concrete family followed by
+// its metric-compatible aliases, each generic family replaced by its
+// preference list. An empty list asks for sans-serif.
 func buildRequested(families []string, region string) []string {
 	var l familyList
 	if len(families) == 0 {
@@ -365,7 +358,7 @@ func buildRequested(families []string, region string) []string {
 }
 
 // familyLists are the family keys a list of families resolves to in one
-// language: the ones it asks for ([requestedFamilies]) and the ones
+// language: the ones it asks for ([buildRequested]) and the ones
 // [Fonts.Match] tries ([matchFamilies]), and the concrete families the
 // source names ([sourceFamilies]). All are read and never written, their
 // capacity their length, so an append copies them.
