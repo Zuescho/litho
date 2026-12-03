@@ -48,7 +48,8 @@ type ConvertReport struct {
 // list whose metric-compatible family draws its text, else its first
 // family. Generic families (serif, sans-serif, monospace, system-ui and
 // the others) are never reported, nor are families listed after one, nor
-// the system keywords -apple-system and BlinkMacSystemFont. In an Office or
+// the system keywords -apple-system and BlinkMacSystemFont, nor Latin
+// Modern Math, the face a browser asks for in place of math. In an Office or
 // OpenDocument source, a run is set in the one family it names for its
 // script, the families a converter tries after it being its stand-ins; a
 // text source is set in the first family

@@ -89,6 +89,9 @@ var systemKeywords = map[string]bool{
 // [BrowserFamilies] may have rewritten, as the source named them: without
 // the families [BrowserFamilies] inserts and the [systemKeywords], up to
 // the first generic family, past which no family of the list is reached.
+// [chromiumMathFamily], which [BrowserFamilies] puts in the place of the
+// math generic family, counts as that generic family: a list cannot tell
+// it from the family named by itself.
 func sourceFamilies(families []string) []sourceFamily {
 	var out []sourceFamily
 	for _, name := range withoutBrowserDefaults(families) {
@@ -96,6 +99,9 @@ func sourceFamilies(families []string) []sourceFamily {
 			break
 		}
 		key := familyKey(name)
+		if key == mathFamilyKey {
+			break
+		}
 		if key == "" || systemKeywords[key] {
 			continue
 		}
@@ -191,6 +197,9 @@ func (f *Fonts) missingFamily(src []sourceFamily, style *Style, primary *Face) *
 	}
 	return &src[0]
 }
+
+// mathFamilyKey is the key of [chromiumMathFamily].
+var mathFamilyKey = familyKey(chromiumMathFamily)
 
 // openSymbolKey is the key of OpenSymbol, the face converters draw a
 // symbol font's codes in when the font is missing.

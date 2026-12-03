@@ -86,6 +86,8 @@ func TestRecording_ChromiumReadsTheList(t *testing.T) {
 		{[]string{"-apple-system", "BlinkMacSystemFont", "system-ui"}, nil},
 		{[]string{"ui-sans-serif", "Foo"}, []Substitution{{Family: "Foo", Replacement: "Test Sans"}}},
 		{[]string{"serif", "Foo"}, nil},
+		{[]string{"math"}, nil},
+		{[]string{"Foo", "math"}, []Substitution{{Family: "Foo", Replacement: "Test Sans"}}},
 		{nil, nil},
 	} {
 		f, subs := recordingFonts(t)
