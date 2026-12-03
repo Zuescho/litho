@@ -321,13 +321,20 @@ func (f *Fonts) WithPlainGlyphs() *Fonts {
 // document faces are set, its instances those of f when f is itself an
 // overlay.
 func (f *Fonts) overlay(set *FaceSet, plain bool) *Fonts {
-	base := f
-	if f.base != nil {
-		base = f.base
-	}
 	inst := f.inst
 	if inst == nil {
 		inst = &instanceStore{}
+	}
+	return f.overlayWith(set, plain, inst)
+}
+
+// overlayWith returns an index over the index f shares with the document
+// faces set and the instances inst, nil for an index that serves no
+// conversion; it records into the [Substitutions] f records into.
+func (f *Fonts) overlayWith(set *FaceSet, plain bool, inst *instanceStore) *Fonts {
+	base := f
+	if f.base != nil {
+		base = f.base
 	}
 	return &Fonts{
 		logger:         base.logger,
@@ -340,6 +347,7 @@ func (f *Fonts) overlay(set *FaceSet, plain bool) *Fonts {
 		set:            set,
 		inst:           inst,
 		plain:          plain,
+		subs:           f.subs,
 	}
 }
 

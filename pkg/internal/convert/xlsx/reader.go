@@ -353,7 +353,8 @@ func (r *reader) measureNormalFont() {
 			r.standardPrinted, r.standardScreen = row[0], row[1]
 		}
 	}
-	p, _, err := r.fonts.Shape(r.ctx, []text.ParagraphRun{{Text: "0123456789 ", Style: style}}, text.ParagraphOptions{})
+	// The digits size the columns; they print nothing.
+	p, _, err := r.fonts.Unrecorded().Shape(r.ctx, []text.ParagraphRun{{Text: "0123456789 ", Style: style}}, text.ParagraphOptions{})
 	if err != nil || p.Len() != 11 {
 		return
 	}

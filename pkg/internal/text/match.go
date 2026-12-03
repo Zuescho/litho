@@ -366,10 +366,12 @@ func buildRequested(families []string, region string) []string {
 
 // familyLists are the family keys a list of families resolves to in one
 // language: the ones it asks for ([requestedFamilies]) and the ones
-// [Fonts.Match] tries ([matchFamilies]). Both are read and never written,
-// their capacity their length, so an append copies them.
+// [Fonts.Match] tries ([matchFamilies]), and the concrete families the
+// source names ([sourceFamilies]). All are read and never written, their
+// capacity their length, so an append copies them.
 type familyLists struct {
 	requested, match []string
+	source           []sourceFamily
 }
 
 // maxFamilyCache caps the family lists [resolvedFamilies] keeps. Memory
@@ -438,7 +440,7 @@ func resolvedFamilies(style Style) familyLists {
 	requested := slices.Clip(buildRequested(style.Families, region))
 	m := familyList{keys: requested}
 	m.addGeneric(genericSansSerif, region)
-	l := familyLists{requested: requested, match: slices.Clip(m.keys)}
+	l := familyLists{requested: requested, match: slices.Clip(m.keys), source: sourceFamilies(style.Families)}
 	if kept {
 		familyCache.mu.Lock()
 		if len(familyCache.m) >= maxFamilyCache {

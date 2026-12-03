@@ -625,6 +625,10 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	if err != nil {
 		return nil, fmt.Errorf("converting %s: indexing fonts: %w", name, err)
 	}
+	// The index of this conversion records the families its text names
+	// that no face draws, for the report.
+	var missing text.Substitutions
+	fonts = fonts.Recording(&missing)
 	if o.plainGlyphs {
 		fonts = fonts.WithPlainGlyphs()
 	}
@@ -678,11 +682,22 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 		return nil, fmt.Errorf("converting %s: writing the PDF: %w", name, err)
 	}
 
-	report := &models.ConvertReport{Pages: stream.Pages()}
+	report := &models.ConvertReport{Pages: stream.Pages(), MissingFonts: missingFonts(&missing)}
 	for _, w := range tail.Warnings {
 		report.Warnings = append(report.Warnings, models.ConvertWarning{Code: models.ConvertWarningCode(w.Code.String()), Effect: models.ConvertWarningEffect(w.Effect.String()), Message: w.Message, Page: w.Page})
 	}
 	return report, nil
+}
+
+// missingFonts returns the families s recorded, an empty list for none
+// (see [models.ConvertReport.MissingFonts]).
+func missingFonts(s *text.Substitutions) []models.MissingFont {
+	subs := s.List()
+	out := make([]models.MissingFont, len(subs))
+	for i, sub := range subs {
+		out[i] = models.MissingFont{Family: sub.Family, Replacement: sub.Replacement, Compatible: sub.Compatible}
+	}
+	return out
 }
 
 // resolveConvertVersion returns the version v names, 1.7 for "", or an

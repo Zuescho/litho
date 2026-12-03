@@ -9,6 +9,72 @@ type ConvertReport struct {
 	// Warnings lists what the conversion could not render as the source
 	// meant it, in the order met.
 	Warnings []ConvertWarning `json:"warnings"`
+	// MissingFonts lists the font families the source sets printed text in
+	// that no face of the family drew, each once, sorted by family name.
+	// It is never nil: a conversion that drew every family it names
+	// reports an empty list, which JSON writes as []. See [MissingFont]
+	// for what counts and what does not.
+	MissingFonts []MissingFont `json:"missingFonts"`
+}
+
+// MissingFont is a font family a source sets printed text in that no face
+// of the family drew: the text kept its place in the document but drew in
+// another family. Concurrent reads of a value are safe; a write needs
+// synchronization.
+//
+// A family counts when the text set in it prints: body text, headers and
+// footers, notes, tables, text boxes and shapes, charts, SmartArt, form
+// field appearances, the text of a picture or a drawing the conversion
+// lays out. A face of the family draws it when the family is installed in
+// the font directories of the conversion
+// ([github.com/gotenberg/litho/pkg/pdf.WithConvertFontDirs], else the
+// system's), embedded in the document, or loaded by an @font-face rule of
+// an HTML or Markdown source.
+//
+// Not missing: a family the document declares and no printed text uses; a
+// character a family that is present lacks, which another face draws (a
+// [ConvertWarning] reports a character no face draws); a family the source
+// embeds or loads itself. A CSS font-family list (HTML, Markdown, SVG)
+// reports nothing while one family of the list is available, since its
+// text draws in that family; otherwise it reports the first family of the
+// list whose metric-compatible family draws its text, else its first
+// family. Generic families (serif, sans-serif, monospace, system-ui and
+// the others) are never reported, nor are families listed after one, nor
+// the system keywords -apple-system and BlinkMacSystemFont. In an Office or
+// OpenDocument source, a run is set in the one family it names for its
+// script, the families a converter tries after it being its stand-ins; a
+// text source is set in the first family
+// [github.com/gotenberg/litho/pkg/pdf.WithFontFamilies] names. Text whose
+// source names no family is set in its format's default, Calibri for a
+// workbook and Liberation Serif for a text source among them, and reports
+// that family as any other. A symbol font (Symbol, Wingdings and their kin)
+// drawn through OpenSymbol is reported with OpenSymbol as its replacement.
+//
+// To make an entry go away, install the family, or name the directory
+// that holds it with
+// [github.com/gotenberg/litho/pkg/pdf.WithConvertFontDirs].
+//
+// A conversion reports at most 256 families, those whose names, compared
+// without regard to case or spaces, sort first, and keeps at most the
+// first 256 bytes of a name, cut on a character boundary.
+type MissingFont struct {
+	// Family is the family the source names, as it spells it.
+	Family string `json:"family"`
+	// Replacement is the family that drew most of the family's printed
+	// characters; between two that drew as many, the one whose name sorts
+	// first.
+	Replacement string `json:"replacement"`
+	// Compatible reports that Replacement is a metric-compatible family of
+	// Family, one made to have its advance widths: Carlito for Calibri,
+	// Caladea for Cambria, Liberation Sans or Arimo for Arial and
+	// Helvetica, Liberation Serif or Tinos for Times New Roman, Liberation
+	// Mono or Cousine for Courier New, Gelasio for Georgia, and the URW
+	// clones of the PostScript base fonts. Text set in it takes the room
+	// it took in Family, so lines and pages break where they did unless
+	// kerning or ligatures differ; the letter shapes differ. False means
+	// the replacement has widths of its own: text may run longer or
+	// shorter, and lines, pages and fitted text break elsewhere.
+	Compatible bool `json:"compatible"`
 }
 
 // ConvertWarning is one construct of the source a

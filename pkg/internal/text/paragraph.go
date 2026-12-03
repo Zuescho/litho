@@ -654,6 +654,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 				inputs = oriented
 			}
 			for _, in := range inputs {
+				st.noteMissing(&ss, &in)
 				if err := st.instanceInput(ctx, &in, &ss.style); err != nil {
 					return fmt.Errorf("shaping text: %w", err)
 				}

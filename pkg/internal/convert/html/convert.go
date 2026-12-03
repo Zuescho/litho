@@ -1001,6 +1001,8 @@ func fontUnits(ctx context.Context, fonts *text.Fonts, math bool) func(*css.Styl
 	if fonts == nil {
 		return nil
 	}
+	// The units measure a face; they print nothing.
+	fonts = fonts.Unrecorded()
 	return func(st *css.Style, lang string) css.FontUnits {
 		ts := text.Style{Families: text.BrowserFamilies(st.FontFamilies, lang), Weight: st.FontWeight, Italic: st.FontStyle != css.FontNormal, Size: fontUnitSize, Lang: lang, Fallback: text.FallbackChromium}
 		fc := fonts.Match(ts)

@@ -123,6 +123,9 @@ type Fonts struct {
 	// plain is set on an overlay [Fonts.WithPlainGlyphs] returned, and on
 	// the overlays made from it: the conversion draws no colour glyph.
 	plain bool
+	// subs records the families laid out that no face drew, nil when the
+	// index records none (see [Fonts.Recording]).
+	subs *Substitutions
 
 	// maxLoaded and maxLoadedBytes are [maxLoadedFaces] and
 	// [maxLoadedFaceBytes]; tests lower them.

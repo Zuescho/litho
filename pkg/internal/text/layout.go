@@ -378,6 +378,10 @@ type styleState struct {
 	// in place, nil when the style names no document family.
 	refs    []familyRef
 	primary *Face
+	// missing is the family the style sets its text in that no face
+	// draws, nil when its family draws or the index records none (see
+	// [Fonts.Recording]).
+	missing *sourceFamily
 	size    fixed.Int26_6
 	letter  fixed.Int26_6
 	word    fixed.Int26_6
@@ -437,9 +441,10 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 		}
 		key := matchKey{families: strings.Join(r.Style.Families, "\x00"), req: s.req, lang: r.Style.Lang}
 		if prev, ok := matched[key]; ok {
-			s.families, s.primary, s.refs = prev.families, prev.primary, prev.refs
+			s.families, s.primary, s.refs, s.missing = prev.families, prev.primary, prev.refs, prev.missing
 		} else {
-			s.families = requestedFamilies(r.Style)
+			lists := resolvedFamilies(r.Style)
+			s.families = lists.requested
 			if s.refs = f.familyRefs(r.Style); s.refs != nil {
 				s.families = indexKeys(s.refs)
 				selectRefs(s.refs, s.req)
@@ -449,6 +454,9 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 				return nil, err
 			}
 			s.primary = primary
+			if f.subs != nil {
+				s.missing = f.missingFamily(lists.source, &s.style, primary)
+			}
 			matched[key] = &s
 		}
 		st.styles[i] = s
@@ -1026,6 +1034,7 @@ func (st *layoutState) paragraph(ctx context.Context, para []rune, styleOf []int
 				inputs = st.spacesOwnFace(inputs, para, idx)
 			}
 			for _, in := range inputs {
+				st.noteMissing(&s, &in)
 				if err := st.instanceInput(ctx, &in, &s.style); err != nil {
 					return nil, fmt.Errorf("laying out text: %w", err)
 				}

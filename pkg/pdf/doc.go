@@ -41,6 +41,18 @@
 // signs it; [Pipeline.MergePipelines] runs several pipelines at once and
 // merges what they write.
 //
+// The [models.ConvertReport] of every conversion lists, beside its
+// warnings, the font families the source sets printed text in that no face
+// of the family drew ([models.ConvertReport.MissingFonts]): each family
+// once, the family that drew its text instead, and whether that family has
+// the missing one's advance widths, so lines break where they did. A source
+// set in families litho has no face for keeps its text and its layout
+// rules, in other letter shapes, and in other widths unless the
+// replacement is compatible. Install the family, or name its directory with
+// [WithConvertFontDirs], and its entry goes away. The list costs nothing to
+// a caller who ignores it: it records what the conversion already decides,
+// and no byte of the PDF depends on it.
+//
 // # Quick start
 //
 //	package main
