@@ -384,3 +384,41 @@ func TestTextDecoration_WavyIsBlinksWave(t *testing.T) {
 		t.Errorf("control distance %v, want 13.5px", got)
 	}
 }
+
+// TestTextDecoration_LineThroughIsBlinks pins where a line-through draws
+// with [Options.BrowserRules]: two thirds of the whole-pixel ascent below
+// the text top, less half the unrounded thickness, rounded to the pixel
+// and counted from the baseline.
+//
+// # Corpus evidence
+//
+//   - probe, html: gotenberg/gotenberg:9.10.3 Chromium draws 104
+//     line-throughs of Liberation Serif and DejaVu Sans at 9 to 60 px on
+//     the tops blinkLineThrough returns.
+func TestTextDecoration_LineThroughIsBlinks(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	for _, tc := range []struct {
+		size, top, thick float64 // px
+	}{
+		// Ahem's ascent is 0.8 em: 16 px at 20 px, 2/3 of it less 1 px is
+		// 9.67, 10 on the grid; at 25 px, 20 px less 1.25 is 12.08, 12.
+		{20, 10, 2},
+		{25, 12, 2},
+		// 13 px: the baseline at 10.4 px, an ascent of 10 px whole, 6.67
+		// less 0.65 is 6.02, 6: the line keeps Blink's distance above the
+		// baseline.
+		{13, 6.4, 1},
+	} {
+		st := sty(func(s *css.Style) {
+			s.FontSize = px(tc.size)
+			s.LineHeight = css.Dimension{Kind: css.Number, Value: 1}
+			s.TextDecoration = css.LineThrough
+			s.TextDecorationColor = lime
+		})
+		res := runWith(t, doc(el(st, txt(st, "a"))), Options{Page: page(200, 200), BrowserRules: true})
+		got := decoPaths(res, lime)
+		if len(got) != 1 || !near(got[0].Y, px(tc.top)) || !near(got[0].Height, px(tc.thick)) {
+			t.Errorf("%v px: line-through %+v, want %v px thick from %v px", tc.size, got, tc.thick, tc.top)
+		}
+	}
+}

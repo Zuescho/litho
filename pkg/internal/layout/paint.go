@@ -2227,7 +2227,34 @@ func (p *painter) flatDecoGeom(it *lineItem, l *lineBox, d deco, sh *decoShadow)
 		mid = roundPx(it.stPos*k) - float64(ft/2)
 	}
 	g.y[2] = top + float64(it.ascent*k) - mid - float64(thick/2)
+	if p.blink() {
+		g.y[2] = blinkLineThrough(it.baseline, float64(it.ascent*k), size, thick, auto)
+	}
 	return g, true
+}
+
+// blinkLineThrough returns the top of the line-through Blink draws on a
+// glyph run whose baseline lies at baseline, at the decorating box's
+// ascent and font size, thick thick, auto for a thickness of auto. CSS
+// Text Decoration 3, 2.1 leaves the position to the user agent: Blink
+// ignores the face's strikeout metrics and centres the line two thirds of
+// the ascent below the text top, the ascent in whole pixels, its own
+// thickness unrounded (a tenth of the font size for auto), and snaps the
+// line's top to the pixel grid.
+//
+// # Corpus evidence
+//
+//   - probe, html: gotenberg/gotenberg:9.10.3 Chromium draws the
+//     line-through of Liberation Serif and DejaVu Sans at 9 to 60 px, 104
+//     runs, at exactly this top; the faces' strikeout positions (420 and
+//     530 units of 2048) would put it 1 to 6 px lower.
+func blinkLineThrough(baseline, ascent, size, thick float64, auto bool) float64 {
+	a := roundPx(ascent)
+	resolved := thick
+	if auto {
+		resolved = size / 10
+	}
+	return baseline - a + roundPx(float64(2*a)/3-float64(resolved/2))
 }
 
 // decoRun returns the first and last indices in l's items of the runs
