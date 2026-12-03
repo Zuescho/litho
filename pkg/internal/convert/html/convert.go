@@ -323,6 +323,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		}
 	} else {
 		res = newResources(o.Resources)
+		res.read = min(max(o.ResourcesRead, 0), maxTotalResourceBytes)
 	}
 	res.svg.fonts = fonts
 	res.svg.foreignImage = func(ctx context.Context, doc *dom.Node, u string) *foreignSet {

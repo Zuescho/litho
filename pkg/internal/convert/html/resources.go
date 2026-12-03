@@ -242,6 +242,71 @@ func (r *resources) fetch(ctx context.Context, u string) ([]byte, error) {
 	return data, nil
 }
 
+// ResourcePath returns the path in [Options.Resources] that ref names, read
+// as a relative URL of a document at the root: the path a stylesheet or a
+// picture of that document with the same URL reads. It fails for a URL
+// that does not parse, an absolute URL, a data: URL, a root-relative path
+// and a path that leaves the root through "..". A query and a fragment
+// name no other file (RFC 3986, 3.3).
+func ResourcePath(ref string) (string, error) {
+	if isDataURL(ref) {
+		return "", errAbsoluteURL
+	}
+	u := resolveRef(documentURL, ref)
+	if u == "" {
+		return "", fmt.Errorf("the URL %q does not parse", ref)
+	}
+	p, err := url.Parse(u)
+	if err != nil {
+		return "", fmt.Errorf("the URL %q does not parse: %w", ref, err)
+	}
+	if p.Scheme != "" || p.Host != "" {
+		return "", errAbsoluteURL
+	}
+	rel, ok := strings.CutPrefix(p.Path, rootPrefix)
+	if !ok || rel == "" || !fs.ValidPath(rel) {
+		return "", errOutsideRoot
+	}
+	return rel, nil
+}
+
+// ReadResource reads the file at path, a path [ResourcePath] returned, from
+// fsys, ahead of a conversion that is given fsys as [Options.Resources]
+// and already read before bytes of it: the conversion's reads and this one
+// share [maxResourceBytes] a file and [maxTotalResourceBytes] in all, and
+// the caller passes what it read in [Options.ResourcesRead]. Past either
+// cap it fails with an error wrapping limits.ErrInputTooLarge. Its errors
+// leave path for the caller to name. It charges nothing to the
+// conversion's budget.
+func ReadResource(ctx context.Context, fsys fs.FS, path string, before int64) ([]byte, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if fsys == nil {
+		return nil, errNoResources
+	}
+	f, err := fsys.Open(path)
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		return nil, fmt.Errorf("%s: %w", pe.Op, pe.Err)
+	} else if err != nil {
+		return nil, err
+	}
+	defer f.Close() // read-only: a close error loses nothing
+	data, err := io.ReadAll(io.LimitReader(f, maxResourceBytes+1))
+	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
+		return nil, fmt.Errorf("%s: %w", pe.Op, pe.Err)
+	} else if err != nil {
+		return nil, fmt.Errorf("reading: %w", err)
+	}
+	if len(data) > maxResourceBytes {
+		return nil, fmt.Errorf("%w: %w", limits.ErrInputTooLarge, errTooLarge)
+	}
+	if before+int64(len(data)) > maxTotalResourceBytes {
+		return nil, fmt.Errorf("%w: %w", limits.ErrInputTooLarge, errBudget)
+	}
+	return data, nil
+}
+
 // admit counts n bytes the caller gave, a user stylesheet, as a resource
 // read: [errTooLarge] past [maxResourceBytes], [errBudget] past
 // [maxTotalResourceBytes], and charged to the conversion's budget, since

@@ -555,7 +555,8 @@ func WithTabWidth(columns int) TextOption {
 
 // WithResources gives an HTML or Markdown source the files its relative
 // URLs name: stylesheets, images and fonts, read from fsys with the URL
-// path as the file path, the document sitting at the root. Without it, and
+// path as the file path, the document sitting at the root, and the
+// Markdown files a template of [WithMarkdownTemplate] names. Without it, and
 // for every root-relative path or path that leaves the root, the reference
 // is left out and reported as a warning. data: URLs need no resources; http
 // and https URLs are fetched through [WithHTTPClient], file: URLs never.
@@ -882,11 +883,38 @@ const DefaultMarkdownTemplate = `<!doctype html><html><head><meta charset="utf-8
 
 // WithMarkdownTemplate sets the HTML document a Markdown source renders
 // into, as a template of html/template. {{ toHTML }} is replaced by the
-// HTML the source renders to, and {{ .Title }} by the text of its first
-// heading, empty without one. The result is laid out as [FromHTML] lays an
-// HTML document out, so the template carries the stylesheet, the fonts and
-// the page rules of the output. Without it the template is
+// HTML the source renders to, {{ toHTML "name.md" }} by the HTML the
+// Markdown file name.md of [WithResources] renders to, and {{ .Title }} by
+// the text of the first heading of the source, or, when the source holds
+// none, of the first file the template names that holds one, in the order
+// of the template; empty without one. The result is laid out as [FromHTML]
+// lays an HTML document out, so the template carries the stylesheet, the
+// fonts and the page rules of the output. Without it the template is
 // [DefaultMarkdownTemplate].
+//
+// A template whose every toHTML call names a file prints no source: give
+// it an empty one, such as strings.NewReader(""). The index.html of
+// Gotenberg's Markdown route, holding {{ toHTML "README.md" }}, converts
+// unchanged with the files it names in [WithResources].
+//
+// A file name is a string literal, read as a relative URL of a document at
+// the root of [WithResources], as a stylesheet's or a picture's is: a
+// root-relative path, a path that leaves the root, an absolute URL or a
+// name in a variable fails the conversion with [ErrInvalidConvertOptions]
+// before the source is read. Every file the template names is read, in a
+// branch that does not run too, never through [WithHTTPClient], each once:
+// a file that does not load fails the conversion with
+// [ErrConvertResourceUnavailable], whatever [WithRequiredResources] says.
+// The relative URLs inside a file resolve against the root, as the
+// template's do, not against the file's folder. A template names at most
+// 1024 files.
+//
+// [models.Limits.MaxConvertInputBytes] caps the source and the files read
+// together, and caps again the Markdown the calls insert, each file or the
+// source counted at every call that inserts it: a template that calls a
+// large file a thousand times fails with [ErrConvertInputTooLarge]. The
+// files count against the 256 MiB of resources of [WithResources] as a
+// picture does.
 //
 // A template that does not parse, or in which no toHTML call can be
 // reached, fails the conversion with [ErrInvalidConvertOptions]: the source
@@ -894,8 +922,8 @@ const DefaultMarkdownTemplate = `<!doctype html><html><head><meta charset="utf-8
 // .Title alone: a builtin function, another field, a range, a template that
 // calls itself or one that is not defined, or one that expands past 2^20
 // nodes fails the same way, as does an error while executing it. Each
-// toHTML call inserts the same HTML, so a second call prints the source
-// twice. A template longer than 1 MiB is refused, and one that renders past
+// toHTML call inserts the same HTML, so a second call prints the source or
+// the file twice. A template longer than 1 MiB is refused, and one that renders past
 // [models.Limits.MaxConvertInputBytes]'s ceiling fails with
 // [ErrConvertInputTooLarge].
 func WithMarkdownTemplate(tmpl string) MarkdownOption {

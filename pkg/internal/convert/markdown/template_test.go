@@ -3,6 +3,8 @@ package markdown
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -44,6 +46,23 @@ func TestParseTemplate_Check(t *testing.T) {
 		"recursion":             {`{{ define "r" }}{{ template "r" }}{{ end }}{{ template "r" }}{{ toHTML }}`, "calls itself"},
 		"undefined template":    {`{{ template "nope" }}{{ toHTML }}`, "not defined"},
 		"too long":              {strings.Repeat(" ", maxTemplateBytes) + "{{ toHTML }}", "longer than"},
+		"named file":            {`<body>{{ toHTML "README.md" }}</body>`, ""},
+		"named and source":      {`{{ toHTML }}{{ toHTML "a.md" }}`, ""},
+		"named in a folder":     {`{{ toHTML "docs/a b.md" }}`, ""},
+		"named twice":           {`{{ toHTML "a.md" }}{{ toHTML "./a.md" }}`, ""},
+		"named in a branch":     {`{{ if .Title }}{{ toHTML "a.md" }}{{ end }}`, ""},
+		"named in with":         {`{{ with $t := toHTML "a.md" }}{{ $t }}{{ end }}`, ""},
+		"leaves the root":       {`{{ toHTML "../a.md" }}`, "leaves the resources root"},
+		"root-relative":         {`{{ toHTML "/a.md" }}`, "leaves the resources root"},
+		"absolute URL":          {`{{ toHTML "https://example.com/a.md" }}`, "absolute URLs"},
+		"data URL":              {`{{ toHTML "data:,x" }}`, "absolute URLs"},
+		"empty name":            {`{{ toHTML " " }}`, "names no file"},
+		"bad escape":            {`{{ toHTML "100%.md" }}`, "does not parse"},
+		"name in a field":       {`{{ toHTML .Title }}`, "want a string literal"},
+		"name in a variable":    {`{{ $n := "a.md" }}{{ toHTML $n }}`, "want a string literal"},
+		"piped name":            {`{{ "a.md" | toHTML }}`, "piped"},
+		"two names":             {`{{ toHTML "a.md" "b.md" }}`, "2 arguments"},
+		"toHTML as argument":    {`{{ toHTML toHTML }}`, "want a string literal"},
 	} {
 		_, err := parseTemplate(tc.tmpl)
 		switch {
@@ -52,6 +71,56 @@ func TestParseTemplate_Check(t *testing.T) {
 		case tc.want != "" && (!errors.Is(err, typeset.ErrInvalidOptions) || !strings.Contains(err.Error(), tc.want)):
 			t.Errorf("%s: %v, want an invalid option naming %q", name, err, tc.want)
 		}
+	}
+}
+
+func TestParseTemplate_Files(t *testing.T) {
+	t.Parallel()
+	// The files are those an execution taking every branch meets, in that
+	// order, each once: a define nothing calls names none.
+	tmpl, err := parseTemplate(`{{ define "unused" }}{{ toHTML "u.md" }}{{ end }}` +
+		`{{ define "tail" }}{{ toHTML "c.md" }}{{ toHTML "b.md" }}{{ end }}` +
+		`{{ toHTML "b.md" }}{{ if .Title }}{{ toHTML "./docs/a.md" }}{{ else }}{{ toHTML "docs/../c.md" }}{{ end }}{{ template "tail" }}{{ toHTML "docs/a.md?v=2#top" }}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"b.md", "docs/a.md", "c.md"}; !slices.Equal(tmpl.files, want) {
+		t.Errorf("files %q, want %q", tmpl.files, want)
+	}
+	var b strings.Builder
+	for i := range maxTemplateFiles + 1 {
+		fmt.Fprintf(&b, `{{ toHTML "f%d.md" }}`, i)
+	}
+	if _, err := parseTemplate(b.String()); !errors.Is(err, typeset.ErrInvalidOptions) || !strings.Contains(err.Error(), "more than") {
+		t.Errorf("past the files cap: %v", err)
+	}
+}
+
+func TestRender_Files(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tmpl, err := parseTemplate(`{{ toHTML "a.md" }}|{{ toHTML }}|{{ toHTML "./a.md" }}|{{ toHTML "b.md" }}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := inserts{
+		source: part{html: "S", size: 10},
+		files:  map[string]part{"a.md": {html: "<p>A</p>", size: 20}, "b.md": {html: "B", size: 30}},
+		max:    80,
+	}
+	got, _, err := tmpl.render(ctx, in, "", 1<<20)
+	if err != nil || string(got) != "<p>A</p>|S|<p>A</p>|B" {
+		t.Errorf("%q, %v", got, err)
+	}
+	// A file counts at each call: 20 + 10 + 20 + 30 passes 79.
+	in.max = 79
+	if _, _, err := tmpl.render(ctx, in, "", 1<<20); !errors.Is(err, limits.ErrInputTooLarge) || !strings.Contains(err.Error(), "inserts more than 79") {
+		t.Errorf("past the Markdown cap: %v", err)
+	}
+	// The count starts again at each execution.
+	in.max = 80
+	if _, _, err := tmpl.render(ctx, in, "", 1<<20); err != nil {
+		t.Errorf("second execution: %v", err)
 	}
 }
 
@@ -83,7 +152,7 @@ func TestRender(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		got, _, err := tmpl.render(ctx, body, title, 1<<20)
+		got, _, err := tmpl.render(ctx, sourceOnly(body), title, 1<<20)
 		if err != nil || !strings.HasPrefix(string(got), tc.want) {
 			t.Errorf("%s: %q, %v; want %q", name, got, err, tc.want)
 		}
@@ -98,12 +167,12 @@ func TestRender_Fails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := tmpl.render(ctx, body, title, int64(len(body))+10); !errors.Is(err, limits.ErrInputTooLarge) {
+	if _, _, err := tmpl.render(ctx, sourceOnly(body), title, int64(len(body))+10); !errors.Is(err, limits.ErrInputTooLarge) {
 		t.Errorf("past the cap: %v", err)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, _, err := tmpl.render(cctx, body, title, 1<<20); !errors.Is(err, context.Canceled) {
+	if _, _, err := tmpl.render(cctx, sourceOnly(body), title, 1<<20); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled: %v", err)
 	}
 	// An escaping error is the caller's: a branch ends in another context.
@@ -111,7 +180,7 @@ func TestRender_Fails(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := bad.render(ctx, body, title, 1<<20); !errors.Is(err, typeset.ErrInvalidOptions) {
+	if _, _, err := bad.render(ctx, sourceOnly(body), title, 1<<20); !errors.Is(err, typeset.ErrInvalidOptions) {
 		t.Errorf("escaping error: %v", err)
 	}
 }
@@ -125,7 +194,7 @@ func TestRender_ChargesTheBudget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := tmpl.render(ctx, body, title, 1<<20); !errors.Is(err, limits.ErrMemoryBudget) {
+	if _, _, err := tmpl.render(ctx, sourceOnly(body), title, 1<<20); !errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("past the budget: %v", err)
 	}
 	if budget.Held() != 0 {
@@ -173,7 +242,7 @@ func FuzzTemplate(f *testing.F) {
 			}
 			return
 		}
-		_, _, err = tmpl.render(context.Background(), body, title, 1<<16)
+		_, _, err = tmpl.render(context.Background(), sourceOnly(body), title, 1<<16)
 		if err != nil && !errors.Is(err, typeset.ErrInvalidOptions) && !errors.Is(err, limits.ErrInputTooLarge) {
 			t.Fatalf("render: %v", err)
 		}

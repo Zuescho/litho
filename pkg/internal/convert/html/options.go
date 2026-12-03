@@ -162,6 +162,10 @@ type Options struct {
 	// root, as the file path. nil leaves every reference out with a
 	// warning.
 	Resources fs.FS
+	// ResourcesRead is what the caller already read of Resources for this
+	// conversion through [ReadResource], counted against the bytes a
+	// conversion reads in all.
+	ResourcesRead int64
 	// MaxInputBytes caps the source, [DefaultMaxInputBytes] when zero, at
 	// most [limits.MaxConvertInputBytesCeiling].
 	MaxInputBytes int64

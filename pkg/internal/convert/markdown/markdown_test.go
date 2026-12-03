@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 var (
@@ -56,7 +57,7 @@ func toHTML(t testing.TB, src []byte) []byte {
 		t.Fatal(err)
 	}
 	body, title := mustRender(t, src)
-	page, _, err := tmpl.render(context.Background(), body, title, 1<<30)
+	page, _, err := tmpl.render(context.Background(), sourceOnly(body), title, 1<<30)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,6 +164,133 @@ func TestConvert_Caps(t *testing.T) {
 	}
 	if _, err := Convert(ctx, strings.NewReader("x"), ahem(t), Options{HTML: html.Options{Scale: 9}}); !errors.Is(err, typeset.ErrInvalidOptions) {
 		t.Errorf("bad options: %v", err)
+	}
+}
+
+// pageText returns the text a document draws, its glyphs' text in order.
+func pageText(doc *typeset.Document) string {
+	var b strings.Builder
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch f := f.(type) {
+			case *typeset.Text:
+				for _, g := range f.Glyphs {
+					b.WriteString(g.Text)
+				}
+				b.WriteByte(' ')
+			case *typeset.Group:
+				walk(f.Content)
+			}
+		}
+	}
+	for _, p := range doc.Pages {
+		walk(p.Content)
+	}
+	return b.String()
+}
+
+// roles returns the roles of the structure tree under e, depth first.
+func roles(e *typeset.StructElem) []string {
+	if e == nil {
+		return nil
+	}
+	out := []string{e.Role}
+	for _, k := range e.Kids {
+		out = append(out, roles(k)...)
+	}
+	return out
+}
+
+func TestConvert_TablesAreTagged(t *testing.T) {
+	t.Parallel()
+	// GitHub's table: a header row, the delimiter row's alignments, an
+	// escaped pipe and inline content in the cells, a short body row.
+	src := "| Name | Mark \\| Note | Sum |\n|:--|:-:|--:|\n| **a** | [b](https://example.com) | `c` |\n| d |\n"
+	doc, err := Convert(context.Background(), strings.NewReader(src), ahem(t), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(roles(doc.Structure), " ")
+	want := "Document Table THead TR TH TH TH TBody TR TD Span TD Link TD Code TR TD TD TD"
+	if got != want {
+		t.Errorf("structure %q, want %q", got, want)
+	}
+	if text := pageText(doc); !strings.Contains(strings.ReplaceAll(text, " ", ""), "Mark|Note") {
+		t.Errorf("text %q: want the escaped pipe inside its cell", text)
+	}
+}
+
+func TestConvert_NamedFiles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fsys := fstest.MapFS{
+		"README.md":       {Data: []byte("# Readme\n\nAlpha.\n")},
+		"docs/changes.md": {Data: []byte("## Changes\n\nBravo.\n")},
+	}
+	// The index.html of Gotenberg's Markdown route: an empty source, every
+	// file named.
+	page := `<!doctype html><html><head><title>{{ .Title }}</title></head><body>{{ toHTML "README.md" }}<hr>{{ toHTML "docs/changes.md" }}</body></html>`
+	doc, err := Convert(ctx, strings.NewReader(""), ahem(t), Options{HTML: html.Options{Resources: fsys}, Template: page})
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := strings.ReplaceAll(pageText(doc), " ", "")
+	if a, b := strings.Index(text, "Alpha"), strings.Index(text, "Bravo"); a < 0 || b < a {
+		t.Errorf("text %q: want Alpha then Bravo", text)
+	}
+	if doc.Metadata.Title != "Readme" {
+		t.Errorf("title %q, want the first file's heading", doc.Metadata.Title)
+	}
+	// The source's heading titles the document before a file's does.
+	doc, err = Convert(ctx, strings.NewReader("# Cover\n"), ahem(t), Options{HTML: html.Options{Resources: fsys}, Template: `<title>{{ .Title }}</title>{{ toHTML }}{{ toHTML "README.md" }}`})
+	if err != nil || doc.Metadata.Title != "Cover" {
+		t.Errorf("title %q, %v", doc.Metadata.Title, err)
+	}
+	// A file named in no executed branch is still read and must exist.
+	for name, o := range map[string]Options{
+		"missing":      {HTML: html.Options{Resources: fsys}, Template: `{{ toHTML "README.md" }}{{ if false }}{{ toHTML "gone.md" }}{{ end }}`},
+		"no resources": {Template: `{{ toHTML "README.md" }}`},
+		"a directory":  {HTML: html.Options{Resources: fsys}, Template: `{{ toHTML "docs" }}`},
+	} {
+		if _, err := Convert(ctx, strings.NewReader(""), ahem(t), o); !errors.Is(err, html.ErrResourceUnavailable) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	// A path the template may not name fails before the source is read.
+	if _, err := Convert(ctx, failingReader{}, ahem(t), Options{HTML: html.Options{Resources: fsys}, Template: `{{ toHTML "../README.md" }}`}); !errors.Is(err, typeset.ErrInvalidOptions) {
+		t.Errorf("outside the root: %v", err)
+	}
+}
+
+func TestConvert_NamedFilesCaps(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	big := bytes.Repeat([]byte("word "), 13<<10) // 65 KiB
+	fsys := fstest.MapFS{"big.md": {Data: big}, "small.md": {Data: []byte("x\n")}}
+	// A thousand calls of one file insert 65 MB of Markdown: refused by the
+	// input cap at the call that passes it, long before the output cap.
+	hostile := strings.Repeat(`{{ toHTML "big.md" }}`, 1000)
+	if _, err := Convert(ctx, strings.NewReader(""), ahem(t), Options{HTML: html.Options{Resources: fsys}, Template: hostile}); !errors.Is(err, limits.ErrInputTooLarge) || !strings.Contains(err.Error(), "inserts more than") {
+		t.Errorf("a thousand calls: %v", err)
+	}
+	// The source and the files read share the input cap.
+	o := Options{HTML: html.Options{Resources: fsys, MaxInputBytes: int64(len(big)) + 4}, Template: `{{ toHTML }}{{ toHTML "big.md" }}`}
+	if _, err := Convert(ctx, strings.NewReader("12345"), ahem(t), o); !errors.Is(err, limits.ErrInputTooLarge) || !strings.Contains(err.Error(), "big.md") {
+		t.Errorf("source and file past the cap: %v", err)
+	}
+	// A bare call and a call of the file insert each once: at the cap.
+	if _, err := Convert(ctx, strings.NewReader("1234"), ahem(t), o); err != nil {
+		t.Errorf("at the cap: %v", err)
+	}
+	// What the files hold is charged to the budget.
+	bctx, budget, done := limits.WithBudget(ctx, models.Limits{MaxConvertMemoryBytes: 32 << 10})
+	defer done()
+	if _, err := Convert(bctx, strings.NewReader(""), ahem(t), Options{HTML: html.Options{Resources: fsys}, Template: `{{ toHTML "big.md" }}`}); !errors.Is(err, limits.ErrMemoryBudget) {
+		t.Errorf("past the budget: %v", err)
+	}
+	if budget.Held() != 0 {
+		t.Errorf("held %d after a refusal", budget.Held())
 	}
 }
 

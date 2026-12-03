@@ -740,6 +740,58 @@ func TestResources_CapBytes(t *testing.T) {
 	}
 }
 
+func TestResourcePath(t *testing.T) {
+	t.Parallel()
+	for ref, want := range map[string]string{
+		"a.md":             "a.md",
+		"./docs/a.md":      "docs/a.md",
+		"docs/../a.md":     "a.md",
+		"a.md?v=1#top":     "a.md",
+		"my notes.md":      "my notes.md",
+		"my%20notes.md":    "my notes.md",
+		"../a.md":          "",
+		"/a.md":            "",
+		"docs/../../a.md":  "",
+		"https://x.org/a":  "",
+		"//x.org/a.md":     "",
+		"data:,text":       "",
+		"file:///etc/x.md": "",
+		"100%.md":          "",
+	} {
+		got, err := ResourcePath(ref)
+		if got != want || (err == nil) != (want != "") {
+			t.Errorf("ResourcePath(%q) = %q, %v; want %q", ref, got, err, want)
+		}
+	}
+}
+
+func TestReadResource_Caps(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fsys := fstest.MapFS{"a.md": {Data: []byte("# A")}}
+	if data, err := ReadResource(ctx, fsys, "a.md", 0); err != nil || string(data) != "# A" {
+		t.Errorf("read %q, %v", data, err)
+	}
+	if _, err := ReadResource(ctx, zeroFS{}, "endless.md", 0); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("endless file: %v", err)
+	}
+	if _, err := ReadResource(ctx, fsys, "a.md", maxTotalResourceBytes-2); !errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("past the bytes read in all: %v", err)
+	}
+	if _, err := ReadResource(ctx, fsys, "b.md", 0); err == nil || errors.Is(err, limits.ErrInputTooLarge) {
+		t.Errorf("missing file: %v", err)
+	}
+	if _, err := ReadResource(ctx, nil, "a.md", 0); !errors.Is(err, errNoResources) {
+		t.Errorf("no resources: %v", err)
+	}
+	// What the caller read counts in the conversion's own reads.
+	sheet := fstest.MapFS{"s.css": {Data: []byte("p{color:red}")}}
+	doc := convertDoc(t, `<link rel=stylesheet href=s.css><p>x`, Options{Resources: sheet, ResourcesRead: maxTotalResourceBytes - 4})
+	if len(doc.Warnings) != 1 || doc.Warnings[0].Code != warn.LimitReached {
+		t.Errorf("warnings %+v, want the stylesheet past the bytes read in all", doc.Warnings)
+	}
+}
+
 func TestDecodeDataURL(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

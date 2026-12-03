@@ -873,7 +873,9 @@ var (
 	// ErrConvertResourceUnavailable is returned, wrapped in an error naming
 	// the resource and why it did not load, by a [Conversion] of an HTML
 	// or Markdown source under [WithRequiredResources] when a stylesheet,
-	// an @import, a picture or a font the source names does not load.
+	// an @import, a picture or a font the source names does not load, and
+	// by one of a Markdown source, under any option, when a Markdown file
+	// its template names does not load ([WithMarkdownTemplate]).
 	// [IsInvalidInput] reports it: the source names a resource the
 	// caller's resources and client do not deliver. Nothing is written.
 	ErrConvertResourceUnavailable = htmlconv.ErrResourceUnavailable

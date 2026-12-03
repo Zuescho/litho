@@ -3,6 +3,7 @@ package markdown
 import (
 	"context"
 	"errors"
+	"html/template"
 	"runtime"
 	"strings"
 	"testing"
@@ -22,6 +23,12 @@ func mustRender(t testing.TB, src []byte) ([]byte, string) {
 		t.Fatal(err)
 	}
 	return body, title
+}
+
+// sourceOnly returns the inserts of a template that calls toHTML on the
+// source alone, its HTML body, with room for any number of calls.
+func sourceOnly(body []byte) inserts {
+	return inserts{source: part{html: template.HTML(body), size: 1}, max: 1 << 30} //nolint:gosec // test input
 }
 
 // liveHeap returns the bytes the live objects hold, after a collection.

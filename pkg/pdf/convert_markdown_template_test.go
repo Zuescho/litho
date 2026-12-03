@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/markdown"
@@ -68,5 +69,52 @@ func TestConvert_MarkdownTemplate(t *testing.T) {
 		if !errors.Is(err, ErrInvalidConvertOptions) || !IsInvalidInput(err) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+func TestConvert_MarkdownTemplateNamesFiles(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	files := fstest.MapFS{
+		"README.md":    {Data: []byte("# Handbook\n\n| Step | Owner |\n|:-----|------:|\n| Draft | Ana |\n")},
+		"CHANGELOG.md": {Data: []byte("## Changes\n\nFirst release.\n")},
+	}
+	// The index.html Gotenberg's Markdown route takes, with an empty source.
+	page := `<!doctype html><html><head><meta charset="utf-8"><title>{{ .Title }}</title></head>` +
+		`<body>{{ toHTML "README.md" }}{{ toHTML "CHANGELOG.md" }}</body></html>`
+	convert := func(page string, fsys fstest.MapFS) ([]byte, error) {
+		var out bytes.Buffer
+		_, err := FromMarkdown(strings.NewReader(""), fonts, WithMarkdownTemplate(page), WithResources(fsys)).WriteTo(ctx, &out)
+		return out.Bytes(), err
+	}
+	data, err := convert(page, files)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	if meta, err := r.Metadata(ctx); err != nil || meta["Title"] != "Handbook" {
+		t.Errorf("metadata %v, %v", meta, err)
+	}
+	text, err := r.ExtractText(ctx, 1)
+	if err != nil || !strings.Contains(text, "Draft") || !strings.Contains(text, "First release.") {
+		t.Errorf("text %q, %v", text, err)
+	}
+
+	_, err = convert(page, fstest.MapFS{"README.md": files["README.md"]})
+	if !errors.Is(err, ErrConvertResourceUnavailable) || !IsInvalidInput(err) || !strings.Contains(err.Error(), "CHANGELOG.md") {
+		t.Errorf("missing file: %v", err)
+	}
+	_, err = convert(`{{ toHTML "../README.md" }}`, files)
+	if !errors.Is(err, ErrInvalidConvertOptions) || !IsInvalidInput(err) {
+		t.Errorf("outside the root: %v", err)
+	}
+	_, err = convert(strings.Repeat(`{{ toHTML "README.md" }}`, 1000), fstest.MapFS{"README.md": {Data: bytes.Repeat([]byte("word "), 4<<10)}})
+	if !errors.Is(err, ErrConvertInputTooLarge) || !IsInvalidInput(err) {
+		t.Errorf("a thousand calls: %v", err)
 	}
 }
