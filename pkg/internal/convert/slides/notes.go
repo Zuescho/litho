@@ -56,7 +56,10 @@ const (
 // notesPage draws the notes page of the slide s, numbered n: the slide
 // scaled into its box inside a hairline frame, its notes below. A slide
 // with notes takes the notes master's boxes and shapes when the document
-// gives them; otherwise the page takes Impress's default notes layout.
+// gives them, and so does a slide without notes of a presentation whose
+// notes master Impress lays every notes page out on
+// (Document.NotesMasterAlways); otherwise the page takes Impress's
+// default notes layout.
 // The page is the notes size the file gives (the default paper without
 // one), as Impress prints a PresentationML notes page; on the notes paper of the
 // options, the notes page is drawn at its top-left corner at that size,
@@ -68,6 +71,10 @@ const (
 //
 // # Corpus evidence
 //
+//   - litho/odp: notes-only's second slide, without notes, prints its
+//     notes page on the notes master's thumbnail box framed whole, as the
+//     two slides with notes do, alone or after the slides (probe, odp:
+//     the same deck with exportNotesPages alone).
 //   - probe, odp: gotenberg/gotenberg:9.10.3 with exportNotesPages writes
 //     no link on a notes page; with exportOnlyNotesPages beside it, a
 //     slide's link to another slide sits on the slide's picture and leads
@@ -109,10 +116,10 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 	// The notes page's own size, drawn on the page.
 	nw, nh := pw, ph
 	hasNotes := s.HasNotes || s.Notes != nil
-	if hasNotes || !b.firstSlide(s) {
+	master := (hasNotes || b.doc.NotesMasterAlways) && usable(b.doc.NotesSlideBox)
+	if hasNotes || master || !b.firstSlide(s) {
 		nw, nh = size()
 	}
-	master := hasNotes && usable(b.doc.NotesSlideBox)
 	sw, sh := b.slideSize()
 	area := typeset.Rect{Y: nh * notesSlideY, Width: nw, Height: nh * notesSlideH}
 	if master {
@@ -148,6 +155,12 @@ func (b *builder) notesPage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 		b.shapes, b.links = 0, nil
 		for _, sp := range b.doc.NotesShapes {
 			pg.Content = append(pg.Content, b.shape(sp, typeset.Identity, 0, sect)...)
+		}
+		if !hasNotes {
+			// A slide without notes shows the master's empty notes box.
+			for _, sp := range b.doc.NotesFrame {
+				pg.Content = append(pg.Content, b.shape(sp, typeset.Identity, 0, sect)...)
+			}
 		}
 		pg.Links = append(pg.Links, b.links...)
 	}

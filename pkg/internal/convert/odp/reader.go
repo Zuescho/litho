@@ -385,7 +385,7 @@ func (r *reader) notesMaster(doc *slides.Document, mp *odf.MasterPage) {
 		h, _ := odf.Length(el.A(odf.NSSVG, "height"))
 		return typeset.Rect{X: x, Y: y, Width: max(w, 0), Height: max(h, 0)}
 	}
-	var decorations []*odf.Element
+	var decorations, frame []*odf.Element
 	for _, el := range notes.Children {
 		class := el.A(odf.NSPresentation, "class")
 		switch {
@@ -393,12 +393,17 @@ func (r *reader) notesMaster(doc *slides.Document, mp *odf.MasterPage) {
 			doc.NotesSlideBox = box(el)
 		case el.Is(odf.NSDraw, "frame") && class == "notes":
 			doc.NotesTextBox = box(el)
+			frame = []*odf.Element{el}
 		case class == "" && !el.IsText():
 			decorations = append(decorations, el)
 		}
 	}
 	pc := &pageCtx{scope: odf.ScopeStyles, mp: mp, master: true}
 	doc.NotesShapes = r.shapeList(decorations, pc, 0)
+	// The notes box is a placeholder the master hides on its own: read it
+	// as a page reads its shapes.
+	doc.NotesFrame = r.shapeList(frame, &pageCtx{scope: odf.ScopeStyles, mp: mp}, 0)
+	doc.NotesMasterAlways = true
 }
 
 // defaultSlidePrefix starts the name Impress shows for a page the user did

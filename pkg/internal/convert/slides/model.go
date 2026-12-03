@@ -51,6 +51,15 @@ type Document struct {
 	// notes page: the slide number, date and footer placeholders when they
 	// show, and its decorations.
 	NotesShapes []*Shape
+	// NotesMasterAlways lays the notes page of a slide without notes out
+	// on the notes master's boxes and shapes too, as Impress prints an
+	// OpenDocument presentation; off, such a page takes Impress's default
+	// notes layout, as it prints a PresentationML one.
+	NotesMasterAlways bool
+	// NotesFrame is the notes master's notes box as a shape, which a
+	// notes page laid out on the master draws for a slide without notes,
+	// nil for none.
+	NotesFrame []*Shape
 	// HandoutWidth and HandoutHeight are the handout page size in points,
 	// both positive when the file gives one, else 0 for the notes page
 	// size: the notes size of a PresentationML presentation, which its

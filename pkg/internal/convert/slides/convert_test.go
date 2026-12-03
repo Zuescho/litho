@@ -295,6 +295,63 @@ func TestConvert_NotesMaster(t *testing.T) {
 	}
 }
 
+// TestConvert_NotesMasterAlways checks the notes page of a slide without
+// notes in a deck that lays every notes page out on its notes master, as
+// Impress prints an OpenDocument one: the slide in the master's slide box,
+// the master's empty notes box drawn, alone or after the slides.
+//
+// # Corpus evidence
+//
+//   - litho/odp: notes-only's second slide, without notes, prints its
+//     picture in the master's thumbnail box and the master's notes frame
+//     filled in the standard style, as do the same deck's notes pages
+//     after the slides (probe, odp).
+func TestConvert_NotesMasterAlways(t *testing.T) {
+	frame := box(54, 342, 432, 324)
+	frame.Fill = Fill{Kind: FillSolid, Color: css.Color{G: 0.5, A: 1}}
+	plain := &Slide{Name: "Plain", Shapes: []*Shape{box(0, 0, 960, 100, para("Plain", arial(40)))}}
+	doc := &Document{
+		Width: 960, Height: 540, NotesWidth: 540, NotesHeight: 720,
+		NotesSlideBox:     typeset.Rect{X: 90, Y: 54, Width: 360, Height: 270},
+		NotesTextBox:      typeset.Rect{X: 54, Y: 342, Width: 432, Height: 324},
+		NotesFrame:        []*Shape{frame},
+		NotesMasterAlways: true,
+		Slides:            []*Slide{plain},
+	}
+	for _, view := range []models.Notes{models.NotesOnly, models.NotesAfterSlides} {
+		pages := convert(t, doc, office.Options{Notes: view}).Pages
+		pg := pages[len(pages)-1]
+		if r := find(t, pg, "Plain"); !near(r.x, 90, 0.1) || !near(r.size, 40*0.375, 0.05) {
+			t.Errorf("view %d: slide at %.2f size %.2f, want the master's box", view, r.x, r.size)
+		}
+		if !hasFill(pg.Content, typeset.Color{G: 0.5, A: 1}) {
+			t.Errorf("view %d: the master's notes box is not drawn", view)
+		}
+	}
+	doc.NotesMasterAlways = false
+	pg := convert(t, doc, office.Options{Notes: models.NotesOnly}).Pages[0]
+	if hasFill(pg.Content, typeset.Color{G: 0.5, A: 1}) {
+		t.Error("the default layout draws the master's notes box")
+	}
+}
+
+// hasFill reports whether frags paint a path filled with c.
+func hasFill(frags []typeset.Fragment, c typeset.Color) bool {
+	for _, f := range frags {
+		switch f := f.(type) {
+		case *typeset.Path:
+			if f.Fill != nil && f.Fill.Color == c {
+				return true
+			}
+		case *typeset.Group:
+			if hasFill(f.Content, c) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // testNotesMaster checks the notes pages of doc on the notes paper w by
 // h, none for 0.
 func testNotesMaster(t *testing.T, doc *Document, w, h float64) {

@@ -242,3 +242,21 @@ func TestRead_NotesMaster(t *testing.T) {
 		t.Errorf("notes shapes = %+v, want the rectangle alone", doc.NotesShapes)
 	}
 }
+
+// TestRead_NotesMasterFrame checks that a notes master's notes box is read
+// as a shape, which a notes page of a slide without notes draws, and that
+// an OpenDocument deck lays every notes page out on its notes master.
+func TestRead_NotesMasterFrame(t *testing.T) {
+	master := `<style:master-page style:name="Default" style:page-layout-name="pm1"><presentation:notes>` +
+		`<draw:page-thumbnail presentation:class="page" svg:x="2cm" svg:y="2cm" svg:width="17cm" svg:height="12cm"/>` +
+		`<draw:frame presentation:class="notes" svg:x="2cm" svg:y="15cm" svg:width="17cm" svg:height="12cm"><draw:text-box/></draw:frame>` +
+		`</presentation:notes></style:master-page>`
+	auto := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="28cm" fo:page-height="15.75cm"/></style:page-layout>`
+	doc, _ := read(t, flat{master: master, auto: auto, body: `<draw:page draw:master-page-name="Default"/>`}.bytes())
+	if !doc.NotesMasterAlways || len(doc.NotesFrame) != 1 {
+		t.Fatalf("notes master always %v, notes frame %d shapes, want true and 1", doc.NotesMasterAlways, len(doc.NotesFrame))
+	}
+	if b := doc.NotesFrame[0].Box; b.Width < 481 || b.Width > 482 {
+		t.Errorf("notes frame box %+v, want 17 cm wide", b)
+	}
+}
