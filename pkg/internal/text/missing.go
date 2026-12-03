@@ -296,9 +296,10 @@ func isClone(fc *Face, key string) bool {
 // s, when s sets its text in a missing family: the family of the face that
 // draws in (see [Substitutions]). Where a metric-compatible family stands
 // in for the missing one, a character it lacks, which another face draws,
-// is not counted: the clone covers what its original covers, so the
-// original would have lacked it too, as a present family lacks a
-// character its fallback draws.
+// is not counted: it is taken for one the original lacks too, as a present
+// family lacks a character its fallback draws. A clone can cover less than
+// its original (Liberation Sans has no Arabic, Arial has), and such text
+// goes unrecorded.
 func (st *layoutState) noteMissing(s *styleState, in *shaping.Input) {
 	if s.missing == nil || st.fonts.subs == nil {
 		return

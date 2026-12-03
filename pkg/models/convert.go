@@ -37,10 +37,12 @@ type ConvertReport struct {
 // Not missing: a family the document declares and no printed text uses; a
 // character a family that is present lacks, which another face draws (a
 // [ConvertWarning] reports a character no face draws); a family the source
-// embeds or loads itself. A metric-compatible stand-in covers what its
-// original covers, so the characters it lacks, which another face draws,
-// count for neither: Korean set in Calibri, drawn in a Korean face where
-// Carlito stands in for Calibri, reports nothing. A CSS font-family list (HTML, Markdown, SVG)
+// embeds or loads itself. Where a metric-compatible family stands in, only
+// the characters it draws count: those it lacks, which another face draws,
+// are taken for characters the original lacks too, so Korean set in
+// Calibri, drawn in a Korean face where Carlito stands in, reports nothing.
+// A stand-in can cover less than its original, Liberation Sans has no
+// Arabic where Arial has, and such text goes unreported. A CSS font-family list (HTML, Markdown, SVG)
 // reports nothing while one family of the list is available, since its
 // text draws in that family; otherwise it reports the first family of the
 // list whose metric-compatible family draws its text, else its first
