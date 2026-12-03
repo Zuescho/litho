@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-03T18:58:06Z",
+  "captured_at": "2026-12-03T21:00:34Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -54543,7 +54543,7 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 161,
+          "matched": 165,
           "mismatched": 3,
           "skipped": 27,
           "metrics": {
@@ -54551,7 +54551,7 @@
             "dead_end": 1,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 9,
-            "pages_equal": 164,
+            "pages_equal": 168,
             "reference_fonts_missing": 26,
             "reference_undrawn": 0
           },
@@ -54582,6 +54582,22 @@
             },
             "bibliography-citations": {
               "layout": 0.9621,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "blank-pages-skipped": {
+              "layout": 0.9625,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "blank-pages-skipped-ref": {
+              "layout": 0.9625,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54934,6 +54950,22 @@
             },
             "index-field": {
               "layout": 0.9665,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "locale-date-fields": {
+              "layout": 0.9646,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "locale-date-fields-ref": {
+              "layout": 0.9646,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
