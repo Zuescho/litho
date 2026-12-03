@@ -624,6 +624,8 @@ func (g *gotenberg) convert(ctx context.Context, engine string, j referenceJob) 
 	route := "html"
 	if src.Format == fixture.FormatMarkdown {
 		route = "markdown"
+	}
+	if src.Format == fixture.FormatMarkdown && !src.MarkdownPage {
 		wrap, err := os.MkdirTemp("", "litho-markdown-")
 		if err != nil {
 			return 0, nil, err

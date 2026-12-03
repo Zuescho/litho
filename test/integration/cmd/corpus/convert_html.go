@@ -175,6 +175,10 @@ func sourceSettings(srcPath string, office bool, fonts []string) ([]byte, htmlSe
 	if err != nil {
 		return nil, htmlSettings{}, fmt.Errorf("read: %w", err)
 	}
+	if source.MarkdownPage {
+		// The page is the template; every file it prints it names.
+		src = nil
+	}
 	if fonts, err = sourceFontDirs(fonts, source.Format, source.Options.InstalledFonts); err != nil {
 		return nil, htmlSettings{}, err
 	}

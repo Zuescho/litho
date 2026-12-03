@@ -76,6 +76,38 @@ func TestLoad_DefaultsWithoutAnOptionsFile(t *testing.T) {
 	}
 }
 
+func TestLoad_MarkdownPage(t *testing.T) {
+	t.Parallel()
+
+	// An index.html beside a .md file is the Markdown route's page.
+	dir := t.TempDir()
+	page := `<body>{{ toHTML "README.MD" }}</body>`
+	write(t, dir, HTMLDocument, page)
+	write(t, dir, "README.MD", "# x")
+	s, err := Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Format != FormatMarkdown || !s.MarkdownPage || s.MarkdownTemplate != page || s.Document != filepath.Join(dir, HTMLDocument) {
+		t.Errorf("format %s, page %v, template %q, document %s", s.Format, s.MarkdownPage, s.MarkdownTemplate, s.Document)
+	}
+	if keys := s.LithoOptions(); len(keys) != 0 {
+		t.Errorf("litho options %q: the route takes the page as it is", keys)
+	}
+	write(t, dir, OptionsFile, `{"markdownTemplate": "README.MD"}`)
+	if _, err := Load(dir); err == nil || !strings.Contains(err.Error(), "is the template") {
+		t.Errorf("a template beside the page: %v", err)
+	}
+
+	// Without a .md file it stays an HTML page.
+	plain := t.TempDir()
+	write(t, plain, HTMLDocument, page)
+	write(t, plain, "notes.mdx", "x")
+	if s, err := Load(plain); err != nil || s.Format != FormatHTML || s.MarkdownPage || s.MarkdownTemplate != "" {
+		t.Errorf("no .md file: %+v, %v", s, err)
+	}
+}
+
 func TestLoad_ReadsTheOptionsAndTemplates(t *testing.T) {
 	t.Parallel()
 

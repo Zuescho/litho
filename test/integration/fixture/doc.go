@@ -1,7 +1,8 @@
 // Package fixture reads one source of a converter corpus that Gotenberg
 // converts too, and the optional options.json beside it that names the
 // route's form fields the source is converted with: an html corpus source,
-// index.html or index.md, for the Chromium route, and an Office corpus
+// index.html, index.md, or an index.html beside the .md files it names, for
+// the Chromium route, and an Office corpus
 // source, one document, for the LibreOffice route (litho/html's and
 // litho/docx's FIXTURES.md document the schema).
 //

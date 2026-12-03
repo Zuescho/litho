@@ -41,7 +41,8 @@ const OptionsFile = "options.json"
 // The documents a source directory holds, one of the two: an HTML page,
 // posted to the route's /forms/chromium/convert/html, or a Markdown page,
 // which corpus references wraps in [MarkdownWrapper] and posts to
-// /forms/chromium/convert/markdown.
+// /forms/chromium/convert/markdown. An index.html beside a .md file is the
+// page of the Markdown route itself (see [Source.MarkdownPage]).
 const (
 	HTMLDocument     = "index.html"
 	MarkdownDocument = "index.md"
@@ -265,6 +266,14 @@ type Source struct {
 	// Format is the format the document is converted from, FormatHTML or
 	// FormatMarkdown.
 	Format Format
+	// MarkdownPage is set when the document is an index.html beside at least
+	// one .md file, the two parts the Markdown route requires: the route
+	// takes the directory's files as they are, the index.html replacing each
+	// {{ toHTML "<file>" }} action by that file's HTML, and litho converts an
+	// empty Markdown source into the index.html as its template, the files of
+	// the directory its resources. Format is FormatMarkdown and
+	// MarkdownTemplate the index.html.
+	MarkdownPage bool
 	// Options are the options read from options.json, zero when there is
 	// none.
 	Options Options
@@ -294,6 +303,16 @@ func Load(dir string) (*Source, error) {
 	switch {
 	case isFile(filepath.Join(dir, HTMLDocument)):
 		s.Document, s.Format = filepath.Join(dir, HTMLDocument), FormatHTML
+		page, err := holdsMarkdown(dir)
+		if err != nil {
+			return nil, err
+		}
+		if page {
+			s.Format, s.MarkdownPage = FormatMarkdown, true
+			if s.MarkdownTemplate, err = readTemplate(dir, HTMLDocument); err != nil {
+				return nil, err
+			}
+		}
 	case isFile(filepath.Join(dir, MarkdownDocument)):
 		s.Document, s.Format = filepath.Join(dir, MarkdownDocument), FormatMarkdown
 	default:
@@ -342,8 +361,13 @@ func Load(dir string) (*Source, error) {
 		}
 		s.UserStylesheets = append(s.UserStylesheets, css)
 	}
-	if s.MarkdownTemplate, err = readTemplate(dir, opts.MarkdownTemplate); err != nil {
-		return nil, err
+	switch {
+	case s.MarkdownPage && opts.MarkdownTemplate != "":
+		return nil, fmt.Errorf("%s: markdownTemplate: the index.html beside the .md files is the template", dir)
+	case !s.MarkdownPage:
+		if s.MarkdownTemplate, err = readTemplate(dir, opts.MarkdownTemplate); err != nil {
+			return nil, err
+		}
 	}
 	if s.ExpectedText, err = readTemplate(dir, opts.ExpectedText); err != nil {
 		return nil, err
@@ -595,6 +619,21 @@ func readTemplate(dir, name string) (string, error) {
 		return "", fmt.Errorf("template %s exceeds %d bytes", name, maxTemplateBytes)
 	}
 	return string(data), nil
+}
+
+// holdsMarkdown reports a regular file of dir whose extension is .md in any
+// case, as the Markdown route matches the files it requires.
+func holdsMarkdown(dir string) (bool, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false, fmt.Errorf("reading %s: %w", dir, err)
+	}
+	for _, e := range entries {
+		if e.Type().IsRegular() && strings.EqualFold(filepath.Ext(e.Name()), ".md") {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func isFile(p string) bool {
