@@ -84,6 +84,26 @@ func convertHTML(ctx context.Context, src []byte, s htmlSettings) ([]byte, error
 	return buf.Bytes(), nil
 }
 
+// reportConverter converts a source to a PDF as [htmlConverter] does, and
+// returns the families its report lists as missing. It is
+// [convertReporting] outside tests.
+type reportConverter func(ctx context.Context, src []byte, s htmlSettings) ([]byte, []models.MissingFont, error)
+
+// convertReporting is [convertHTML] that also returns the families the
+// conversion's report lists as missing.
+func convertReporting(ctx context.Context, src []byte, s htmlSettings) ([]byte, []models.MissingFont, error) {
+	c, err := conversion(src, s)
+	if err != nil {
+		return nil, nil, err
+	}
+	var buf bytes.Buffer
+	rep, err := c.WriteTo(ctx, &buf)
+	if err != nil {
+		return nil, nil, err
+	}
+	return buf.Bytes(), rep.MissingFonts, nil
+}
+
 // conversion returns the conversion of src at s.
 func conversion(src []byte, s htmlSettings) (*pdf.Conversion, error) {
 	if s.Office != nil {

@@ -86,6 +86,15 @@ func unsupportedStub(context.Context, []byte, htmlSettings) ([]byte, error) {
 	return nil, fmt.Errorf("%w: %s", fixture.ErrUnsupportedFormat, fixture.FormatHTML)
 }
 
+// unreported returns c as a [reportConverter] whose conversions report no
+// missing font.
+func unreported(c htmlConverter) reportConverter {
+	return func(ctx context.Context, src []byte, s htmlSettings) ([]byte, []models.MissingFont, error) {
+		data, err := c(ctx, src, s)
+		return data, nil, err
+	}
+}
+
 // writeFiles writes name to content pairs under dir.
 func writeFiles(t *testing.T, dir string, files map[string]string) {
 	t.Helper()
@@ -697,7 +706,7 @@ func TestConverterFeatures_ReportErrorsWithoutTheConverter(t *testing.T) {
 	draw.resources = dir
 
 	diff := newDiffFeature()
-	diff.convert = unsupportedStub
+	diff.convert = unreported(unsupportedStub)
 	diff.goldens["x"] = &diffGolden{
 		text:  &pdfjsReference{NumPages: 1},
 		links: &diffLinkGolden{},

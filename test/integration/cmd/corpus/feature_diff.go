@@ -42,6 +42,13 @@ const metricReferenceUndrawn = "reference_undrawn"
 // each is a judgement recorded beside the fixture.
 const metricDeadEnd = "dead_end"
 
+// metricMissingFonts counts the diff fixtures whose conversion reports at
+// least one missing font family drawn in a family without its advance
+// widths ([models.MissingFont]), with the fixture fonts the corpus converts
+// with. An inventory, not gated: it says which documents need a face the
+// fixture fonts lack, not whether litho converts them right.
+const metricMissingFonts = "missing_fonts_incompatible"
+
 // metricDeadEndPasses counts the fixtures marked a dead end whose scores
 // clear the bars: the mark is stale, and the fixture fails until it goes.
 // A cost metric.
@@ -286,7 +293,7 @@ func flattenOutline(marks []models.Bookmark) []diffOutlineItem {
 // for a faithful conversion; layout is the number to read, strict the one
 // that says a page is right. A conversion error scores 0 everywhere.
 type diffFeature struct {
-	convert htmlConverter
+	convert reportConverter
 
 	mu        sync.RWMutex
 	goldens   map[string]*diffGolden
@@ -314,7 +321,7 @@ type diffFeature struct {
 }
 
 func newDiffFeature() *diffFeature {
-	f := &diffFeature{convert: convertHTML, goldens: make(map[string]*diffGolden)}
+	f := &diffFeature{convert: convertReporting, goldens: make(map[string]*diffGolden)}
 	if p, err := exec.LookPath("qpdf"); err == nil {
 		f.qpdf = p
 	}
@@ -549,6 +556,22 @@ type diffOutput struct {
 	// DeadEnd is the dead-end mark the source's options carry: the
 	// fixture is left unscored, unless its scores clear the bars.
 	DeadEnd *fixture.DeadEnd `json:"dead_end,omitempty"`
+	// ReplacedFonts are the families litho's conversion report lists as
+	// missing and drew in a family without their advance widths, with the
+	// fixture fonts the corpus converts with.
+	ReplacedFonts []string `json:"replaced_fonts,omitempty"`
+}
+
+// replacedFonts returns the families of missing whose replacement is not
+// metric-compatible, in the report's order.
+func replacedFonts(missing []models.MissingFont) []string {
+	var out []string
+	for _, m := range missing {
+		if !m.Compatible {
+			out = append(out, m.Family)
+		}
+	}
+	return out
 }
 
 // diffPageResult is the comparison of one page.
@@ -599,6 +622,7 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 		}
 	}()
 	var data []byte
+	var missing []models.MissingFont
 	if err == nil {
 		if settings.Office != nil && settings.Office.Options.Date == "" && settings.Format != fixture.FormatDOCX {
 			// An Office source that states no date converts at its
@@ -611,7 +635,7 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 				settings.Extra = append(settings.Extra, pdf.WithDate(day))
 			}
 		}
-		data, err = f.convert(lctx, src, settings)
+		data, missing, err = f.convert(lctx, src, settings)
 	}
 	var doc diffLithoDoc
 	if err == nil {
@@ -647,6 +671,7 @@ func (f *diffFeature) Run(ctx context.Context, srcPath, fixtureID string) ([]byt
 		return nil, ctx.Err()
 	}
 	out.ReferenceOf, out.MissingFonts, out.DeadEnd = borrowed, g.missingFonts, settings.DeadEnd
+	out.ReplacedFonts = replacedFonts(missing)
 	sum := sha256.Sum256(data)
 	out.PDFSHA256 = hex.EncodeToString(sum[:])
 	f.scoreForm(ctx, g, data, &out)
@@ -1296,11 +1321,15 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 	if err := json.Unmarshal(output, &got); err != nil {
 		return Verdict{
 			FixtureID: fixtureID, Outcome: outcomeError, Reason: fmt.Sprintf("decode output: %v", err),
-			Scores: zeroDiffScores(), Metrics: map[string]int{metricConvertError: 1, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0},
+			Scores: zeroDiffScores(), Metrics: map[string]int{metricConvertError: 1, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0, metricMissingFonts: 0},
 		}
 	}
 	if got.Scores == nil {
 		got.Scores = zeroDiffScores()
+	}
+	replaced := 0
+	if len(got.ReplacedFonts) > 0 {
+		replaced = 1
 	}
 	if got.ReferenceOf != "" && got.Reason != "" {
 		got.Reason = fmt.Sprintf("against the reference of %s: %s", got.ReferenceOf, got.Reason)
@@ -1315,7 +1344,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		}
 		return Verdict{
 			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: reason, Scores: got.Scores,
-			Metrics:   map[string]int{metricReferenceFontsMissing: 1, metricReferenceUndrawn: 0, metricDeadEnd: 0},
+			Metrics:   map[string]int{metricReferenceFontsMissing: 1, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricMissingFonts: replaced},
 			PDFSHA256: got.PDFSHA256,
 		}
 	}
@@ -1325,7 +1354,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		// conversion.
 		return Verdict{
 			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: "unscored: " + got.Undrawn, Scores: got.Scores,
-			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 1, metricDeadEnd: 0},
+			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 1, metricDeadEnd: 0, metricMissingFonts: replaced},
 			PDFSHA256: got.PDFSHA256,
 		}
 	}
@@ -1335,7 +1364,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		// difference they score is no fault of litho's.
 		return Verdict{
 			FixtureID: fixtureID, Skipped: true, Outcome: got.Outcome, Reason: fmt.Sprintf("unscored (dead end, %s): %s", d.Kind, d.Note), Scores: got.Scores,
-			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 1},
+			Metrics:   map[string]int{metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 1, metricMissingFonts: replaced},
 			PDFSHA256: got.PDFSHA256,
 		}
 	}
@@ -1344,7 +1373,7 @@ func (f *diffFeature) Compare(fixtureID string, output []byte) Verdict {
 		Outcome:   got.Outcome,
 		Reason:    got.Reason,
 		Scores:    got.Scores,
-		Metrics:   map[string]int{metricConvertError: 0, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0},
+		Metrics:   map[string]int{metricConvertError: 0, metricPagesEqual: 0, metricReferenceFontsMissing: 0, metricReferenceUndrawn: 0, metricDeadEnd: 0, metricDeadEndPasses: 0, metricMissingFonts: replaced},
 		PDFSHA256: got.PDFSHA256,
 	}
 	s := got.Scores

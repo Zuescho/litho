@@ -234,6 +234,10 @@ var uncomparedMetrics = map[string]bool{
 	// The diff fixtures left unscored because their options mark them a
 	// dead end: an inventory of judgements kept beside the fixtures.
 	metricDeadEnd: true,
+	// The diff fixtures whose conversion reports a missing font family
+	// without a metric-compatible replacement: an inventory of the faces
+	// the fixture fonts lack.
+	metricMissingFonts: true,
 }
 
 // defaultBaselinePath returns the canonical baseline location. The

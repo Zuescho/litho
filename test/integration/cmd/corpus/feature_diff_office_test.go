@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // officeCorpusFeature returns the diff feature of a provisioned Office
@@ -154,7 +156,9 @@ func TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				f.convert = func(context.Context, []byte, htmlSettings) ([]byte, error) { return ref, nil }
+				f.convert = func(context.Context, []byte, htmlSettings) ([]byte, []models.MissingFont, error) {
+					return ref, nil, nil
+				}
 				out, err := f.Run(t.Context(), fx.PDFPath, fx.ID)
 				if err != nil {
 					t.Fatal(err)
