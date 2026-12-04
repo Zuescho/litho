@@ -1,7 +1,10 @@
 package layout
 
 import (
+	"fmt"
+
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // commentLines records, for each comment whose Annot element (Node.Comment)
@@ -66,31 +69,45 @@ func (e *engine) commentRegion(res *Result, pl pendingLink, used map[*typeset.St
 	if p >= len(res.Pages) {
 		return
 	}
-	if rect, ok := e.pageRect(p, r); ok {
-		addComment(res.Pages[p], pl.lk, rect, used)
+	if rect, ok := e.pageRect(p, r); ok && !addComment(res.Pages[p], pl.lk, rect, used) {
+		e.warnCommentCap()
 	}
+}
+
+// warnCommentCap reports the comment marks a page leaves out past
+// [typeset.MaxCommentMarksPerPage], as the sheets and slides do.
+func (e *engine) warnCommentCap() {
+	e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("a page holds more than %d comments; the annotations of the rest are left out", typeset.MaxCommentMarksPerPage), -1)
 }
 
 // addComment places the comment of the region lk at rect on pg: a line of
 // the page's mark of the comment, made with the first line, or the point
 // of a mark of its own when lk is a point. A comment's element is kept in
-// the structure tree, used, even when it holds no content.
-func addComment(pg *typeset.Page, lk *link, rect typeset.Rect, used map[*typeset.StructElem]bool) {
+// the structure tree, used, even when it holds no content. It reports
+// false, placing nothing, when the region needs a mark of its own and pg
+// holds [typeset.MaxCommentMarksPerPage] marks already.
+func addComment(pg *typeset.Page, lk *link, rect typeset.Rect, used map[*typeset.StructElem]bool) bool {
 	if rect.Width <= 0 || rect.Height <= 0 {
-		return
+		return true
 	}
 	if lk.elem != nil {
 		used[lk.elem] = true
 	}
-	if lk.point {
-		pg.Comments = append(pg.Comments, typeset.CommentMark{Comment: lk.comment, At: rect, Parent: lk.elem})
-		return
-	}
-	for i := range pg.Comments {
-		if m := &pg.Comments[i]; m.Comment == lk.comment && m.Lines != nil {
-			m.Lines = append(m.Lines, rect)
-			return
+	if !lk.point {
+		for i := range pg.Comments {
+			if m := &pg.Comments[i]; m.Comment == lk.comment && m.Lines != nil {
+				m.Lines = append(m.Lines, rect)
+				return true
+			}
 		}
 	}
+	if len(pg.Comments) >= typeset.MaxCommentMarksPerPage {
+		return false
+	}
+	if lk.point {
+		pg.Comments = append(pg.Comments, typeset.CommentMark{Comment: lk.comment, At: rect, Parent: lk.elem})
+		return true
+	}
 	pg.Comments = append(pg.Comments, typeset.CommentMark{Comment: lk.comment, Lines: []typeset.Rect{rect}, Parent: lk.elem})
+	return true
 }

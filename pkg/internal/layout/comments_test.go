@@ -6,6 +6,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // commented returns an inline Annot element carrying c over kids.
@@ -54,6 +55,34 @@ func TestComments_LinesAndPoint(t *testing.T) {
 	}
 	if got := res.Pages[1].Comments; len(got) != 1 || got[0].Comment != over || len(got[0].Lines) != 1 {
 		t.Errorf("page 2 comments %+v, want the line of ff", got)
+	}
+}
+
+// TestComments_CappedPerPage reaches typeset.MaxCommentMarksPerPage: a
+// page over more comments writes that many marks and warns of the rest,
+// as the sheets and slides do, where the page would otherwise fail to be
+// written.
+func TestComments_CappedPerPage(t *testing.T) {
+	t.Parallel()
+	var kids []*Node
+	for range typeset.MaxCommentMarksPerPage + 5 {
+		kids = append(kids, commented(&typeset.Comment{Text: "c"}, txt(inlineSty(), "a ")))
+	}
+	res := run(t, doc(el(sty(), kids...)), page(2000, 4000))
+	if len(res.Pages) != 1 {
+		t.Fatalf("%d pages, want 1", len(res.Pages))
+	}
+	if n := len(res.Pages[0].Comments); n != typeset.MaxCommentMarksPerPage {
+		t.Errorf("%d marks, want the cap", n)
+	}
+	warned := 0
+	for _, w := range res.Warnings {
+		if w.Code == warn.LimitReached {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Errorf("%d warnings past the cap, want one", warned)
 	}
 }
 

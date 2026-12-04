@@ -326,6 +326,10 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 		}
 		if e.opts.MarginComments != nil {
 			for _, m := range e.opts.MarginComments(info) {
+				if len(pg.Comments) >= typeset.MaxCommentMarksPerPage {
+					e.warnCommentCap()
+					break
+				}
 				m.Parent = nil
 				pg.Comments = append(pg.Comments, m)
 			}
