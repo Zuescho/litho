@@ -10,9 +10,15 @@ import (
 )
 
 // ValidatePDFA audits the document against a specific PDF/A profile,
-// returning all compliance violations found as errors. Each error is a
+// returning the compliance violations found as errors. Each error is a
 // [Violation] value that can be type-asserted to access the structured
 // [Rule] and Context fields. An empty slice means the document passes.
+//
+// Every rule the document fails is listed, with its first violations in the
+// order the checks state them: no more than [maxRuleInstances] of a rule, and
+// no more than [maxKeptViolations] in all past the first of each rule. A
+// caller that reads the violations past those caps names what it reads with
+// [WithInstanceClass].
 //
 // Concurrent calls to ValidatePDFA and [ValidatePDFUA] on the same
 // [document.Document] are serialized through the document's validation
@@ -35,8 +41,8 @@ func ValidatePDFA(ctx context.Context, doc *document.Document, profile models.PD
 }
 
 // ValidatePDFUA audits the document against a specific PDF/UA profile,
-// returning all compliance violations found as errors. See [ValidatePDFA]
-// for the concurrency contract.
+// returning the compliance violations found as errors. See [ValidatePDFA]
+// for the violations it lists and the concurrency contract.
 func ValidatePDFUA(ctx context.Context, doc *document.Document, profile models.PDFUAProfile) ([]error, error) {
 	doc.Logger.Debug("compliance: starting PDF/UA validation", "profile", profile)
 
@@ -68,6 +74,15 @@ func runValidation(ctx context.Context, doc *document.Document, profile string, 
 // become errors. The caller must hold the document's validation run
 // mutex.
 func runValidationViolations(ctx context.Context, doc *document.Document, profile string, groups []checkGroup) ([]Violation, error) {
+	violations, _, err := runValidationCounted(ctx, doc, profile, groups)
+	return violations, err
+}
+
+// runValidationCounted is [runValidationViolations], which also returns how
+// many violations of each rule the run found: the violations it returns are
+// those [boundViolations] keeps. The caller must hold the document's
+// validation run mutex.
+func runValidationCounted(ctx context.Context, doc *document.Document, profile string, groups []checkGroup) ([]Violation, map[Rule]int, error) {
 	// Enable parser-level format checking, resolve all objects upfront so
 	// the checks run against a fully-parsed document graph, then disable
 	// compliance mode again so concurrent reads after the run return
@@ -93,16 +108,17 @@ func runValidationViolations(ctx context.Context, doc *document.Document, profil
 	ctx = document.OpenedObjectsOnly(ctx)
 	if doc.Rebuilt {
 		if err := doc.AugmentXRef(ctx); err != nil {
-			return nil, fmt.Errorf("compliance: augmenting the rebuilt cross-reference index: %w", err)
+			return nil, nil, fmt.Errorf("compliance: augmenting the rebuilt cross-reference index: %w", err)
 		}
 	}
+	ctx, tally := withRunTally(ctx)
 	doc.SetComplianceMode(true)
 	defer doc.SetComplianceMode(false)
 
 	catalog, err := resolveCatalog(ctx, doc)
 	if err != nil {
 		doc.Logger.Error("compliance: failed to get catalog", "error", err)
-		return nil, fmt.Errorf("compliance: failed to get catalog: %w", err)
+		return nil, nil, fmt.Errorf("compliance: failed to get catalog: %w", err)
 	}
 
 	sweep := newObjectSweep(doc, catalog, profile)
@@ -113,7 +129,7 @@ func runValidationViolations(ctx context.Context, doc *document.Document, profil
 	violations, err := runCheckGroups(ctx, doc, catalog, profile, groups)
 	if err != nil {
 		doc.Logger.Debug("compliance: check groups did not complete", "profile", profile, "error", err)
-		return nil, err
+		return nil, nil, err
 	}
 
 	// Systemic zero-Rule filter: dozens of per-part rule selectors
@@ -130,11 +146,13 @@ func runValidationViolations(ctx context.Context, doc *document.Document, profil
 		return true
 	})
 
+	violations, found := boundViolations(violations, tally, instanceClassFrom(ctx), doc.Logger)
+
 	doc.Logger.Debug("compliance: validation complete",
 		"profile", profile,
 		"violations", len(violations),
 	)
-	return violations, nil
+	return violations, found, nil
 }
 
 // Violation records a single rule violation with context about where it occurred.

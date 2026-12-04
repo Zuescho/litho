@@ -145,8 +145,8 @@ func TestExtGStateJudgingIsLinear(t *testing.T) {
 
 	const sets = 200_000
 	data := defaultSpacePDF("", "/ExtGState << /G0 << /TR /Identity >> >>", strings.Repeat("/G0 gs ", sets)+"0 0 10 10 re f")
-	if got := countRulePDFA(t, data, models.PDFA2b, "6.2.5", 1); got != sets {
-		t.Errorf("6.2.5 t1 fired %d times, want %d", got, sets)
+	if _, found := validateCounted(t, data, string(models.PDFA2b)); found[Rule_19005_2_6_2_5_t01] != sets {
+		t.Errorf("6.2.5 t1 fired %d times, want %d", found[Rule_19005_2_6_2_5_t01], sets)
 	}
 
 	drawn := collectDrawnResources(parseOps(t, strings.Repeat("/G0 gs ", sets)))

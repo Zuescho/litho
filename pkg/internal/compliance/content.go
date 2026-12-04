@@ -111,25 +111,25 @@ func checkPageContent(ctx context.Context, doc *document.Document, page *pageCtx
 		return nil
 	}
 
-	var results []Violation
+	results := newViolationSink(ctx)
 
 	for idx, op := range ops {
 		// Check context every ~100 operators.
 		if idx%100 == 0 && ctx.Err() != nil {
-			return results
+			return results.violations()
 		}
 
 		// Check for unknown operators.
 		if content.IsUndefined(op.Operator) {
-			results = append(results, failf(unknownOperatorRule(part),
-				"page %d: operator %q", pageNum, op.Operator)...)
+			results.addf(unknownOperatorRule(part),
+				"page %d: operator %q", pageNum, op.Operator)
 		}
 	}
 
-	results = append(results, checkQNesting(ctx, ops, part, pageNum)...)
-	results = append(results, checkInlineImageFilters(ops, part, pageNum)...)
+	results.add(checkQNesting(ctx, ops, part, pageNum)...)
+	results.add(checkInlineImageFilters(ops, part, pageNum)...)
 
-	return results
+	return results.violations()
 }
 
 // checkQNesting states the q/Q nesting limit, ISO 19005-1, 6.1.12 t8 and ISO

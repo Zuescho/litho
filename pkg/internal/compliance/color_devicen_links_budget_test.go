@@ -91,13 +91,18 @@ func TestDeviceNLinks_CostIsLinearInTheLinks(t *testing.T) {
 	var before, after runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()
-	missing := validateDeviceNLinks(t, data)
+	kept, found := validateCounted(t, data, string(models.PDFA2b))
 	elapsed := time.Since(start)
 	runtime.ReadMemStats(&after)
 
-	// cs and each f link to the colour space.
-	if want := fills + 1; len(missing) != want {
-		t.Errorf("6.2.4.4 t1 failures = %d, want %d: one per link", len(missing), want)
+	// cs and each f link to the colour space. The run keeps the first
+	// maxRuleInstances of them and counts the others.
+	if want := fills + 1; found[Rule_19005_2_6_2_4_4_t01] != want {
+		t.Errorf("6.2.4.4 t1 failures = %d, want %d: one per link", found[Rule_19005_2_6_2_4_4_t01], want)
+	}
+	missing := keptOf(kept, Rule_19005_2_6_2_4_4_t01)
+	if len(missing) != maxRuleInstances {
+		t.Errorf("6.2.4.4 t1 failures kept = %d, want %d", len(missing), maxRuleInstances)
 	}
 	for _, v := range missing {
 		if want := fmt.Sprintf(" and %d more ", colorants-maxMissingColorantsListed); !strings.Contains(v.Context, want) {

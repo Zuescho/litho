@@ -416,8 +416,7 @@ func validateISO32005(ctx context.Context, state *walkState, elem ast.PdfDict, t
 
 	if parentKey != "" {
 		if rule, forbidden := iso32005ForbiddenParents[selfKey][parentKey]; forbidden {
-			*state.results = append(*state.results,
-				failf(rule, "%s inside %s", typeName, parentKey)...)
+			state.results.addf(rule, "%s inside %s", typeName, parentKey)
 		}
 	}
 
@@ -453,12 +452,10 @@ func validateISO32005(ctx context.Context, state *walkState, elem ast.PdfDict, t
 			continue
 		}
 		if e.Kind == "noContent" {
-			*state.results = append(*state.results,
-				failf(e.Rule, "%s violates Table 5 inclusion for %s: %s", typeName, e.Child, iso32005ContentCarrier(ctx, state, elem))...)
+			state.results.addf(e.Rule, "%s violates Table 5 inclusion for %s: %s", typeName, e.Child, iso32005ContentCarrier(ctx, state, elem))
 			continue
 		}
-		*state.results = append(*state.results,
-			failf(e.Rule, "%s violates Table 5 inclusion for %s", typeName, e.Child)...)
+		state.results.addf(e.Rule, "%s violates Table 5 inclusion for %s", typeName, e.Child)
 	}
 }
 
@@ -531,8 +528,7 @@ func validateISO32005Root(ctx context.Context, state *walkState, structTreeRoot 
 	}
 	for _, e := range iso32005ParentRules["StructTreeRoot"] {
 		if e.Kind == "kidExactlyOne" && counts[e.Child] != 1 {
-			*state.results = append(*state.results,
-				failf(e.Rule, "StructTreeRoot contains %d %s elements, want exactly 1", counts[e.Child], e.Child)...)
+			state.results.addf(e.Rule, "StructTreeRoot contains %d %s elements, want exactly 1", counts[e.Child], e.Child)
 		}
 	}
 }

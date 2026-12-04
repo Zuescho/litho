@@ -19,27 +19,23 @@ func validateTableContainment(state *walkState, typeName ast.PdfName, parentType
 		default:
 			if parentType != "" {
 				// §7.2 t4: TR parent must be Table/THead/TBody/TFoot.
-				*state.results = append(*state.results,
-					failf(Rule_14289_1_7_2_t04, "TR inside %s", parentType)...)
+				state.results.addf(Rule_14289_1_7_2_t04, "TR inside %s", parentType)
 			}
 		}
 	case "THead":
 		// §7.2 t5: THead must be inside Table.
 		if parentType != "Table" && parentType != "" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t05, "THead inside %s", parentType)...)
+			state.results.addf(Rule_14289_1_7_2_t05, "THead inside %s", parentType)
 		}
 	case "TBody":
 		// §7.2 t6: TBody must be inside Table.
 		if parentType != "Table" && parentType != "" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t06, "TBody inside %s", parentType)...)
+			state.results.addf(Rule_14289_1_7_2_t06, "TBody inside %s", parentType)
 		}
 	case "TFoot":
 		// §7.2 t7: TFoot must be inside Table.
 		if parentType != "Table" && parentType != "" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t07, "TFoot inside %s", parentType)...)
+			state.results.addf(Rule_14289_1_7_2_t07, "TFoot inside %s", parentType)
 		}
 	case "TD", "TH":
 		// §7.2 t8 (TH) / t9 (TD): cell parent must be TR.
@@ -48,8 +44,7 @@ func validateTableContainment(state *walkState, typeName ast.PdfName, parentType
 			if typeName == "TH" {
 				rule = Rule_14289_1_7_2_t08
 			}
-			*state.results = append(*state.results,
-				failf(rule, "%s inside %s instead of TR", typeName, parentType)...)
+			state.results.addf(rule, "%s inside %s instead of TR", typeName, parentType)
 		}
 	}
 }
@@ -91,9 +86,8 @@ func validateTableColumnConsistency(ctx context.Context, state *walkState, table
 	// whole branch is scoped to PDF/UA-2.
 	if state.profile == "PDF/UA-2" {
 		if row, ok := rowSpanCrossingSection(ctx, state, tableElem, rows); ok {
-			*state.results = append(*state.results,
-				failf(Rule_14289_2_8_2_5_26_t02,
-					"Table row %d has a RowSpan reaching past the end of its section", row+1)...)
+			state.results.addf(Rule_14289_2_8_2_5_26_t02,
+				"Table row %d has a RowSpan reaching past the end of its section", row+1)
 			return false
 		}
 	}
@@ -135,9 +129,8 @@ func validateTableColumnConsistency(ctx context.Context, state *walkState, table
 		row = widerRow
 	}
 	rule := tableColumnRule(state.profile, wider)
-	*state.results = append(*state.results,
-		failf(rule, "Table row 1 has %d columns, row %d has %d columns",
-			n0, row+1, effectiveCols[row])...)
+	state.results.addf(rule, "Table row 1 has %d columns, row %d has %d columns",
+		n0, row+1, effectiveCols[row])
 	return false
 }
 
@@ -446,22 +439,19 @@ func validateTableChildren(state *walkState, typeName ast.PdfName, parentType as
 		case "TR", "THead", "TBody", "TFoot", "Caption":
 			// Valid Table children.
 		default:
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t03, "Table contains %s instead of TR/THead/TBody/TFoot/Caption", typeName)...)
+			state.results.addf(Rule_14289_1_7_2_t03, "Table contains %s instead of TR/THead/TBody/TFoot/Caption", typeName)
 		}
 	case "THead", "TBody", "TFoot":
 		// §7.2 t36 (THead) / t37 (TBody) / t38 (TFoot): may contain only TR.
 		if typeName != "TR" && typeName != "Caption" {
-			*state.results = append(*state.results,
-				failf(tableSectionChildRule(parentType), "%s contains %s instead of TR", parentType, typeName)...)
+			state.results.addf(tableSectionChildRule(parentType), "%s contains %s instead of TR", parentType, typeName)
 		}
 	case "TR":
 		switch typeName {
 		case "TH", "TD":
 			// Valid TR children.
 		default:
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t10, "TR contains %s instead of TH/TD", typeName)...)
+			state.results.addf(Rule_14289_1_7_2_t10, "TR contains %s instead of TH/TD", typeName)
 		}
 	}
 }
@@ -488,24 +478,19 @@ func validateTableSectionCounts(ctx context.Context, state *walkState, tableElem
 	}
 
 	if theadCount > 1 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t11, "Table has %d THead children (max 1)", theadCount)...)
+		state.results.addf(Rule_14289_1_7_2_t11, "Table has %d THead children (max 1)", theadCount)
 	}
 	if tfootCount > 1 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t12, "Table has %d TFoot children (max 1)", tfootCount)...)
+		state.results.addf(Rule_14289_1_7_2_t12, "Table has %d TFoot children (max 1)", tfootCount)
 	}
 	if tfootCount > 0 && tbodyCount == 0 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t13, "Table has TFoot but no TBody")...)
+		state.results.addf(Rule_14289_1_7_2_t13, "Table has TFoot but no TBody")
 	}
 	if theadCount > 0 && tbodyCount == 0 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t14, "Table has THead but no TBody")...)
+		state.results.addf(Rule_14289_1_7_2_t14, "Table has THead but no TBody")
 	}
 	if captionCount > 1 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t39, "Table has %d Caption children (max 1)", captionCount)...)
+		state.results.addf(Rule_14289_1_7_2_t39, "Table has %d Caption children (max 1)", captionCount)
 	}
 }
 
@@ -651,12 +636,10 @@ func validateTableCellIntersection(ctx context.Context, state *walkState, tableE
 	if state.profile == "PDF/UA-2" {
 		rule = Rule_14289_2_8_2_5_26_t01
 	}
-	*state.results = append(*state.results,
-		failf(rule, "table cell at row %d column %d intersects the cell at row %d column %d",
-			placed.row+1, placed.col+1, occupant.row+1, occupant.col+1)...)
-	*state.results = append(*state.results,
-		failf(rule, "table cell at row %d column %d is intersected by the cell at row %d column %d",
-			occupant.row+1, occupant.col+1, placed.row+1, placed.col+1)...)
+	state.results.addf(rule, "table cell at row %d column %d intersects the cell at row %d column %d",
+		placed.row+1, placed.col+1, occupant.row+1, occupant.col+1)
+	state.results.addf(rule, "table cell at row %d column %d is intersected by the cell at row %d column %d",
+		occupant.row+1, occupant.col+1, placed.row+1, placed.col+1)
 }
 
 // tableGridCell records one logical cell's placement in the table grid,
@@ -920,15 +903,13 @@ func validateTableHeaderDetermination(ctx context.Context, state *walkState, tab
 			if ua1 {
 				rule = Rule_14289_1_7_5_t02
 			}
-			*state.results = append(*state.results,
-				failf(rule, "TD references unknown header ID(s) %v", unknown)...)
+			state.results.addf(rule, "TD references unknown header ID(s) %v", unknown)
 		default:
 			rule := Rule_14289_2_8_2_5_26_t05
 			if ua1 {
 				rule = Rule_14289_1_7_5_t01
 			}
-			*state.results = append(*state.results,
-				fail(rule, "TD has no determinable header cells in a table containing TH")...)
+			state.results.add(fail(rule, "TD has no determinable header cells in a table containing TH")...)
 		}
 
 		// veraPDF's fallback stops at the first cell whose headers it cannot
@@ -969,9 +950,8 @@ func reportRowSpanOverrun(ctx context.Context, state *walkState, rows []ast.PdfD
 	if rule.Specification == "" {
 		return false
 	}
-	*state.results = append(*state.results,
-		failf(rule, "Table row %d has a RowSpan reaching past the last row of the table",
-			row+1)...)
+	state.results.addf(rule, "Table row %d has a RowSpan reaching past the last row of the table",
+		row+1)
 	return true
 }
 

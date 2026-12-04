@@ -35,7 +35,7 @@ func TestListContainmentStatedOncePerParent(t *testing.T) {
 	t.Run("two offending children of one LI report once", func(t *testing.T) {
 		t.Parallel()
 		var results []Violation
-		state := &walkState{results: &results, profile: "PDF/UA-1", ua1ParentSeq: 7}
+		state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1", ua1ParentSeq: 7}
 		for range 2 {
 			validateListContainment(ctx, state, ast.PdfDict{}, "Span", "LI")
 		}
@@ -47,7 +47,7 @@ func TestListContainmentStatedOncePerParent(t *testing.T) {
 	t.Run("two different LI elements each report", func(t *testing.T) {
 		t.Parallel()
 		var results []Violation
-		state := &walkState{results: &results, profile: "PDF/UA-1", ua1ParentSeq: 7}
+		state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1", ua1ParentSeq: 7}
 		validateListContainment(ctx, state, ast.PdfDict{}, "Span", "LI")
 		state.ua1ParentSeq = 8
 		validateListContainment(ctx, state, ast.PdfDict{}, "Span", "LI")
@@ -59,7 +59,7 @@ func TestListContainmentStatedOncePerParent(t *testing.T) {
 	t.Run("two offending children of one L report once", func(t *testing.T) {
 		t.Parallel()
 		var results []Violation
-		state := &walkState{results: &results, profile: "PDF/UA-1", ua1ParentSeq: 3}
+		state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1", ua1ParentSeq: 3}
 		for range 2 {
 			validateListContainment(ctx, state, ast.PdfDict{}, "P", "L")
 		}
@@ -72,7 +72,7 @@ func TestListContainmentStatedOncePerParent(t *testing.T) {
 		t.Parallel()
 		// Same parent sequence, different rules: both must still be stated.
 		var results []Violation
-		state := &walkState{results: &results, profile: "PDF/UA-1", ua1ParentSeq: 5}
+		state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1", ua1ParentSeq: 5}
 		validateListContainment(ctx, state, ast.PdfDict{}, "P", "L")
 		validateListContainment(ctx, state, ast.PdfDict{}, "Span", "LI")
 		if n := count(results, Rule_14289_1_7_2_t19); n != 1 {

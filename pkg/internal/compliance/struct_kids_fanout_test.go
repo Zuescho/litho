@@ -65,7 +65,7 @@ func structWalkState(ctx context.Context, doc *document.Document, root ast.PdfDi
 	return &walkState{
 		doc:            doc,
 		profile:        profile,
-		results:        results,
+		results:        sinkInto(results),
 		roleMap:        buildRoleMapIndex(ctx, doc, root),
 		classMap:       structClassMap(ctx, doc, root),
 		iso32005Parent: "StructTreeRoot",

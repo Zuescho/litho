@@ -54,6 +54,11 @@ type fixer struct {
 	safety  safety
 	matches func(v compliance.Violation) bool
 	apply   func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, opts Options, violations []compliance.Violation, profile string) ([]string, error)
+	// readsContext tells that apply reads the Context of the violations it
+	// is given, beyond their rule: the pages, objects or properties they
+	// name. Validation then keeps, past its cap of a rule's violations, one
+	// of each context this fixer matches (see [fixerClass]).
+	readsContext bool
 }
 
 // registry lists all fixers in priority order. Structural fixers run first,
@@ -73,12 +78,12 @@ var registry = []fixer{
 	// Structural: catalog, trailer, metadata.
 	{name: "trailer-id", safety: safetyStructural, matches: matchTrailerID, apply: fixTrailerID},
 	{name: "info-date", safety: safetyStructural, matches: matchInfoDate, apply: fixInfoDate},
-	{name: "xmp-metadata", safety: safetyStructural, matches: matchXMP, apply: fixXMP},
-	{name: "xmp-schema", safety: safetyStructural, matches: matchXMPSchema, apply: fixXMPSchema},
+	{name: "xmp-metadata", safety: safetyStructural, matches: matchXMP, apply: fixXMP, readsContext: true},
+	{name: "xmp-schema", safety: safetyStructural, matches: matchXMPSchema, apply: fixXMPSchema, readsContext: true},
 	// Runs after the XMP fixers so it splices into the packet they queued
 	// rather than the stale source one.
 	{name: "wtpdf-declaration", safety: safetyStructural, matches: matchWTPDFDeclaration, apply: fixWTPDFDeclaration},
-	{name: "output-intent", safety: safetyStructural, matches: matchOutputIntent, apply: fixOutputIntent},
+	{name: "output-intent", safety: safetyStructural, matches: matchOutputIntent, apply: fixOutputIntent, readsContext: true},
 	{name: "corrupt-icc", safety: safetyStructural, matches: matchCorruptICC, apply: fixCorruptICC},
 	{name: "output-intent-cleanup", safety: safetyStructural, matches: matchOutputIntentCleanup, apply: fixOutputIntentCleanup},
 	// auto-tag synthesizes a real structure tree first; the flat mark-info,
@@ -131,8 +136,8 @@ var registry = []fixer{
 	// Resource-level: non-content-altering edits to resource dictionaries.
 	{name: "graphics", safety: safetyResource, matches: matchGraphics, apply: fixGraphics},
 	{name: "transparency", safety: safetyResource, matches: matchTransparency, apply: fixTransparency},
-	{name: "group-cs", safety: safetyResource, matches: matchGroupCS, apply: fixGroupCS},
-	{name: "name-utf8", safety: safetyResource, matches: matchNameUTF8, apply: fixNameUTF8},
+	{name: "group-cs", safety: safetyResource, matches: matchGroupCS, apply: fixGroupCS, readsContext: true},
+	{name: "name-utf8", safety: safetyResource, matches: matchNameUTF8, apply: fixNameUTF8, readsContext: true},
 	{name: "cid-gidmap", safety: safetyResource, matches: matchCIDToGIDMap, apply: fixCIDToGIDMap},
 	{name: "font-keys", safety: safetyResource, matches: matchFontKeys, apply: fixFontKeys},
 	// A /ToUnicode rewrite changes what text a glyph carries, never what
@@ -199,8 +204,8 @@ var registry = []fixer{
 	// rewrites the images whose /Interpolate the images fixer respelled.
 	{name: "inline-filter", safety: safetyContent, matches: matchInlineImageFilter, apply: fixInlineImageFilters},
 	{name: "signature-strip", safety: safetyContent, matches: matchSignatureStrip, apply: fixSignatureStrip},
-	{name: "embedded-compliance", safety: safetyContent, matches: matchEmbeddedCompliance, apply: fixEmbeddedCompliance},
-	{name: "stream-file-keys", safety: safetyContent, matches: matchStreamFileKeys, apply: fixStreamFileKeys},
+	{name: "embedded-compliance", safety: safetyContent, matches: matchEmbeddedCompliance, apply: fixEmbeddedCompliance, readsContext: true},
+	{name: "stream-file-keys", safety: safetyContent, matches: matchStreamFileKeys, apply: fixStreamFileKeys, readsContext: true},
 	{name: "aggressive", safety: safetyContent, matches: matchAggressive, apply: fixAggressive},
 	{name: "aggressive-limits", safety: safetyContent, matches: matchAggressiveLimits, apply: fixAggressiveLimits},
 }

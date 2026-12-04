@@ -130,7 +130,7 @@ func checkPDFUA1FormRole(ctx context.Context, doc *document.Document, catalog as
 	if err != nil || treeRoot == nil {
 		return nil
 	}
-	var results []Violation
+	results := newViolationSink(ctx)
 	// veraPDF builds SEForm from the standard type the role map resolves to
 	// (GFSEFactory.createTypedStructElem), so a name mapped to Form is a Form and
 	// a Form the role map remaps is not. Measured against veraPDF with both.
@@ -143,10 +143,10 @@ func checkPDFUA1FormRole(ctx context.Context, doc *document.Document, catalog as
 		if formHasPrintFieldRole(ctx, typeState, elem) || formHasOneInteractiveChild(ctx, doc, elem) {
 			return
 		}
-		results = append(results, fail(Rule_14289_1_7_18_4_t02,
+		results.add(fail(Rule_14289_1_7_18_4_t02,
 			"Form element at "+path+" omits a Role attribute and does not have exactly one widget child")...)
 	})
-	return results
+	return results.violations()
 }
 
 // formHasPrintFieldRole reports whether a Form structure element carries a

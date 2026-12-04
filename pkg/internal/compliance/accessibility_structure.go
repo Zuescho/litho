@@ -109,7 +109,7 @@ func checkNamespaceRoleMapping(ctx context.Context, doc *document.Document, cata
 //
 // roleMap is the structure tree root's legacy /RoleMap.
 func checkRemappedStandardTypes(ctx context.Context, doc *document.Document, treeRoot ast.PdfDict, roleMap map[ast.PdfName]ast.PdfName) []Violation {
-	var results []Violation
+	results := newViolationSink(ctx)
 	memo := make(map[string]bool)
 	walkStructureElements(ctx, doc, treeRoot, func(elem ast.PdfDict, _ string) {
 		sType, _ := document.ResolveName(ctx, doc, elem["S"])
@@ -128,12 +128,12 @@ func checkRemappedStandardTypes(ctx context.Context, doc *document.Document, tre
 		}
 		if remapped {
 			uri, _ := t.uri(ctx, doc)
-			results = append(results, failf(Rule_14289_2_8_2_4_t04,
+			results.addf(Rule_14289_2_8_2_4_t04,
 				"standard type %s in namespace %q is remapped to a non-standard type",
-				sType, uri)...)
+				sType, uri)
 		}
 	})
-	return results
+	return results.violations()
 }
 
 // structTypeRef is one structure type as ISO 32000-2:2020, 14.8.6 names it: a
@@ -1111,7 +1111,7 @@ func checkPDFUA2NamespaceStructTypes(ctx context.Context, doc *document.Document
 	}
 	r := newNSRoleResolver(ctx, doc, treeRoot)
 
-	var results []Violation
+	results := newViolationSink(ctx)
 	walkStructureElements(ctx, doc, treeRoot, func(elem ast.PdfDict, _ string) {
 		stdType, stdNS, ok := r.elementStandardType(ctx, doc, elem)
 		if !ok {
@@ -1125,27 +1125,27 @@ func checkPDFUA2NamespaceStructTypes(ctx context.Context, doc *document.Document
 			// judged against the PDF 1.7 vocabulary per ISO 32000-1:2008, 14.8.4,
 			// so it is a standard Note too.
 			if stdNS == pdf1NamespaceURI || stdNS == "" {
-				results = append(results, failf(Rule_14289_2_8_2_5_14_t01,
-					"standard Note structure type is present (use FENote in the PDF 2.0 namespace)")...)
+				results.addf(Rule_14289_2_8_2_5_14_t01,
+					"standard Note structure type is present (use FENote in the PDF 2.0 namespace)")
 			}
 		case "Ruby":
 			if seq, complete := r.childStandardTypes(ctx, doc, elem); complete {
 				joined := strings.Join(seq, "&")
 				if joined != "RB&RT" && joined != "RB&RP&RT&RP" {
-					results = append(results, failf(Rule_14289_2_8_2_5_23_t01,
-						"Ruby element children are [%s], not RB,RT or RB,RP,RT,RP", joined)...)
+					results.addf(Rule_14289_2_8_2_5_23_t01,
+						"Ruby element children are [%s], not RB,RT or RB,RP,RT,RP", joined)
 				}
 			}
 		case "Warichu":
 			if seq, complete := r.childStandardTypes(ctx, doc, elem); complete {
 				if joined := strings.Join(seq, "&"); joined != "WP&WT&WP" {
-					results = append(results, failf(Rule_14289_2_8_2_5_24_t01,
-						"Warichu element children are [%s], not WP,WT,WP", joined)...)
+					results.addf(Rule_14289_2_8_2_5_24_t01,
+						"Warichu element children are [%s], not WP,WT,WP", joined)
 				}
 			}
 		}
 	})
-	return results
+	return results.violations()
 }
 
 // sortedIntKeys returns the keys of an int-keyed set in ascending order, so a

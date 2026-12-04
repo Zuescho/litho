@@ -2,6 +2,7 @@ package remediation
 
 import (
 	"context"
+	"encoding/binary"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -42,11 +43,49 @@ func wholeStreams(ctx context.Context) context.Context {
 	return content.WithWholeStreams(ctx)
 }
 
+// validationFor returns ctx for the validation a remediation run starts from:
+// it reads every content stream whole ([wholeStreams]), and it keeps, past
+// the cap validation sets on a rule's violations, those that [fixerClass]
+// tells the fixers would read.
+func validationFor(ctx context.Context) context.Context {
+	return compliance.WithInstanceClass(wholeStreams(ctx), fixerClass)
+}
+
+// fixerClass is the [compliance.InstanceClass] of a remediation: the fixers
+// of the registry v matches and, when one of them reads the context of its
+// violations, that context. A fixer runs when a violation it matches is
+// kept, and reads the rules of the violations it is given and, when it
+// readsContext, the pages, objects or properties they name: keeping the first
+// violation of each rule and class gives every fixer the same run and the
+// same targets the whole list gives it. A violation no fixer matches is a
+// residual, which needs none of its kind past the cap.
+//
+// # Corpus evidence
+//
+//   - govdocs/pdf thread_100_100171.pdf: validation against PDF/A-2b finds
+//     745162 violations of ISO 19005-2, 6.2.4.3 t4, which the output-intent
+//     fixer reads the device colour and the page of.
+func fixerClass(v compliance.Violation) string {
+	var class []byte
+	withContext := false
+	for i, f := range registry {
+		if !f.matches(v) {
+			continue
+		}
+		class = binary.AppendUvarint(class, uint64(i)) //nolint:gosec // G115: i indexes the registry, never negative
+		withContext = withContext || f.readsContext
+	}
+	if withContext {
+		class = append(append(class, 0xff), v.Context...)
+	}
+	return string(class)
+}
+
 // RemediatePDFA validates the document against the given PDF/A profile, applies
 // targeted fixes for remediable violations, and returns a report.
 func RemediatePDFA(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, profile models.PDFAProfile, opts Options) (*Report, error) {
 	ctx = wholeStreams(ctx)
-	violations, err := compliance.ValidatePDFA(ctx, doc, profile)
+	violations, err := compliance.ValidatePDFA(validationFor(ctx), doc, profile)
 	if err != nil {
 		return nil, fmt.Errorf("validating for remediation: %w", err)
 	}
@@ -57,7 +96,7 @@ func RemediatePDFA(ctx context.Context, doc *document.Document, alloc *writer.Ob
 // targeted fixes for remediable violations, and returns a report.
 func RemediatePDFUA(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, profile models.PDFUAProfile, opts Options) (*Report, error) {
 	ctx = wholeStreams(ctx)
-	violations, err := compliance.ValidatePDFUA(ctx, doc, profile)
+	violations, err := compliance.ValidatePDFUA(validationFor(ctx), doc, profile)
 	if err != nil {
 		return nil, fmt.Errorf("validating for remediation: %w", err)
 	}
@@ -74,7 +113,7 @@ func RemediatePDFUA(ctx context.Context, doc *document.Document, alloc *writer.O
 // required.
 func RemediateWTPDF(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, profile models.WTPDFProfile, opts Options) (*Report, error) {
 	ctx = wholeStreams(ctx)
-	violations, err := compliance.ValidateWTPDF(ctx, doc, profile)
+	violations, err := compliance.ValidateWTPDF(validationFor(ctx), doc, profile)
 	if err != nil {
 		return nil, fmt.Errorf("validating for remediation: %w", err)
 	}

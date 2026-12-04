@@ -34,11 +34,15 @@ Profile-to-group mappings live in `check.go`.
 
 `Violation` records a rule violation with context (page, object, font). Implements the `error` interface.
 
+## Violations kept
+
+A run lists every rule the document fails, with the first `maxRuleInstances` (100) violations of each in the order the checks state them, and no more than `maxKeptViolations` (10,000) in all past the first of each rule (`bound.go`). It counts the others: `runValidationCounted` returns how many of each rule it found. A check that states a rule once per element, operator, glyph or object collects them in a `violationSink`, which counts the violations past the cap without building their context; a check that states a rule a bounded number of times returns a slice. A caller that reads more of a violation than its rule names what it reads with `WithInstanceClass`, and the run keeps, past the cap, the first violation of each rule and class: remediation keeps one of each set of fixers it matches and, for a fixer that reads the context, each context.
+
 ## Adding a check
 
 1. Identify the veraPDF rule (specification, clause, test number).
 2. Add the XML profile to `profiles/` if missing, then run `go generate`.
-3. Implement the check in the relevant domain file.
+3. Implement the check in the relevant domain file. A rule stated once per element, operator, glyph or object goes through a `violationSink` (`addf`), so the violations past the cap are counted, not built.
 4. Wire it into the check group.
 5. Run `make corpus CORPUS=verapdf FEATURE=compliance` to verify.
 

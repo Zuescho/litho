@@ -124,7 +124,7 @@ func checkContentStreamResourcesOps(
 	resourceRule := missingResourceRule(part)
 	riRule := renderingIntentRule(part)
 
-	var results []Violation
+	results := newViolationSink(ctx)
 	var inheritedStated, undefinedStated bool
 	looked := make(map[string]bool)
 	// lookup states t2 or t3 for the first name of the stream that fails it.
@@ -142,12 +142,12 @@ func checkContentStreamResourcesOps(
 		case resourceNameInherited:
 			if !inheritedStated && inheritRule.Specification != "" {
 				inheritedStated = true
-				results = append(results, failf(inheritRule, "page %d: %s operator resolves %q only through inherited Resources/%s", pageNum, operator, string(name), string(category))...)
+				results.addf(inheritRule, "page %d: %s operator resolves %q only through inherited Resources/%s", pageNum, operator, string(name), string(category))
 			}
 		case resourceNameUndefined:
 			if !undefinedStated && resourceRule.Specification != "" {
 				undefinedStated = true
-				results = append(results, failf(resourceRule, "page %d: %s operator references %q %s Resources/%s", pageNum, operator, string(name), why, string(category))...)
+				results.addf(resourceRule, "page %d: %s operator references %q %s Resources/%s", pageNum, operator, string(name), why, string(category))
 			}
 		}
 	}
@@ -155,14 +155,14 @@ func checkContentStreamResourcesOps(
 	colour := NewColourState(colourOff)
 	for idx, op := range ops {
 		if idx%200 == 0 && ctx.Err() != nil {
-			return results
+			return results.violations()
 		}
 		colourOn := colour.On()
 		colour.Operator(op.Operator)
 
 		if op.Operator == "ri" && len(op.Operands) >= 1 && riRule.Specification != "" {
 			if riName, ok := op.Operands[0].(ast.PdfName); ok && !validRenderingIntents[string(riName)] {
-				results = append(results, failf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName))...)
+				results.addf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName))
 			}
 		}
 
@@ -171,7 +171,7 @@ func checkContentStreamResourcesOps(
 		// undefined operator answers once per use.
 		if content.IsUndefined(op.Operator) {
 			if reportUndefinedOps && undefinedRule.Specification != "" {
-				results = append(results, failf(undefinedRule, "page %d: undefined operator %q", pageNum, op.Operator)...)
+				results.addf(undefinedRule, "page %d: undefined operator %q", pageNum, op.Operator)
 			}
 			// No undefined operator carries a resource category, so nothing
 			// below applies to it.
@@ -232,10 +232,10 @@ func checkContentStreamResourcesOps(
 	}
 
 	if defaultUndefined != "" && !undefinedStated && resourceRule.Specification != "" {
-		results = append(results, failf(resourceRule, "page %d: %s resolves to a Default colour space that is no colour space", pageNum, defaultUndefined)...)
+		results.addf(resourceRule, "page %d: %s resolves to a Default colour space that is no colour space", pageNum, defaultUndefined)
 	}
 
-	return results
+	return results.violations()
 }
 
 // resourceNameStanding says where a name a content stream uses resolves.

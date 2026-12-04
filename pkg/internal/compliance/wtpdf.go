@@ -198,9 +198,10 @@ func checkWTPDFDeclaration(ctx context.Context, doc *document.Document, profile 
 }
 
 // ValidateWTPDF audits the document against a Well-Tagged PDF 1.0
-// conformance level, returning all compliance violations found as
+// conformance level, returning the compliance violations found as
 // errors. Each error is a [Violation] value. An empty slice means the
-// document passes. See [ValidatePDFA] for the concurrency contract.
+// document passes. See [ValidatePDFA] for the violations it lists and the
+// concurrency contract.
 //
 // WTPDF adopts the ISO 14289-2 requirements wholesale, so the run uses
 // the PDF/UA-2 checks and reports ISO_14289_2 clauses. The levels differ

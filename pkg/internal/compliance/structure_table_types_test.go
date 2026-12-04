@@ -62,7 +62,7 @@ func TestTableRegularity_ByStandardType(t *testing.T) {
 			t.Parallel()
 			doc, _ := objsDocPDF(t, "<< /Type /Catalog >>")
 			var results []Violation
-			state := &walkState{results: &results, profile: "PDF/UA-2", doc: doc, roleMap: tt.roleMap}
+			state := &walkState{results: sinkInto(&results), profile: "PDF/UA-2", doc: doc, roleMap: tt.roleMap}
 			validateTableColumnConsistency(context.Background(), state, tt.table)
 			if fired := hasRule(results, Rule_14289_2_8_2_5_26_t03); fired != tt.fires {
 				t.Errorf("8.2.5.26 t3 fired = %v, want %v (%v)", fired, tt.fires, results)

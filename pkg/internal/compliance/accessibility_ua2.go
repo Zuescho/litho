@@ -15,7 +15,7 @@ func checkPDFUA2FormStructure(ctx context.Context, doc *document.Document, catal
 		return nil
 	}
 
-	var results []Violation
+	results := newViolationSink(ctx)
 
 	// §8.10.1 t02: walk structure tree for Form elements with >1 widget OBJR.
 	// veraPDF scopes the rule to its SEForm object, built for an element whose
@@ -32,8 +32,8 @@ func checkPDFUA2FormStructure(ctx context.Context, doc *document.Document, catal
 			// Count OBJR children pointing to widget annotations.
 			widgetCount := countOBJRWidgets(ctx, doc, elem)
 			if widgetCount > 1 {
-				results = append(results, failf(Rule_14289_2_8_10_1_t02,
-					"Form structure element at %s contains %d widget annotations", path, widgetCount)...)
+				results.addf(Rule_14289_2_8_10_1_t02,
+					"Form structure element at %s contains %d widget annotations", path, widgetCount)
 			}
 		})
 	}
@@ -44,7 +44,7 @@ func checkPDFUA2FormStructure(ctx context.Context, doc *document.Document, catal
 	// ([judgedAnnotations]): a widget object two pages list fails once.
 	for _, pa := range judgedAnnotations(ctx, doc, collectPageObjects(ctx, doc, catalog)) {
 		if ctx.Err() != nil {
-			return results
+			return results.violations()
 		}
 		annot := pa.annot
 		subtype, _ := document.ResolveName(ctx, doc, annot["Subtype"])
@@ -77,11 +77,11 @@ func checkPDFUA2FormStructure(ctx context.Context, doc *document.Document, catal
 		if widgetHasContents(ctx, doc, annot) {
 			continue
 		}
-		results = append(results, fail(Rule_14289_2_8_10_2_3_t01,
+		results.add(fail(Rule_14289_2_8_10_2_3_t01,
 			"field Widget annotation has neither a Lbl structure element nor a /Contents entry")...)
 	}
 
-	return results
+	return results.violations()
 }
 
 // hasLabelKid reports whether a structure element has a kid whose standard type

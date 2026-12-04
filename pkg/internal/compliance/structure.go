@@ -282,11 +282,12 @@ func checkStructureGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		if profile == "PDF/UA-2" {
 			checkSingleDocumentRoot(ctx, doc, structTreeRoot, &results)
 			rootState := &walkState{
-				doc: doc, profile: profile, results: &results,
+				doc: doc, profile: profile, results: newViolationSink(ctx),
 				roleMap: buildRoleMapIndex(ctx, doc, structTreeRoot),
 				seen:    make(map[int]bool),
 			}
 			validateISO32005Root(ctx, rootState, structTreeRoot)
+			results = append(results, rootState.results.violations()...)
 		}
 	}
 
@@ -813,10 +814,11 @@ func walkStructureTree(ctx context.Context, doc *document.Document, structTreeRo
 		return
 	}
 
+	sink := newViolationSink(ctx)
 	state := &walkState{
 		doc:            doc,
 		profile:        profile,
-		results:        results,
+		results:        sink,
 		roleMap:        buildRoleMapIndex(ctx, doc, structTreeRoot),
 		classMap:       structClassMap(ctx, doc, structTreeRoot),
 		iso32005Parent: "StructTreeRoot",
@@ -832,7 +834,9 @@ func walkStructureTree(ctx context.Context, doc *document.Document, structTreeRo
 	// walkElement) and leaves Hn sequences unconstrained.
 	if profile == "PDF/UA-1" {
 		checkHeadingHierarchy(state)
-
+	}
+	*results = append(*results, sink.violations()...)
+	if profile == "PDF/UA-1" {
 		// §7.4.4 t2/t3: a document must be either strongly structured (H1-H6)
 		// or weakly structured (H), not both. The clause states the same
 		// requirement once per object, t2 against SEH and t3 against SEHn, so a
@@ -852,7 +856,9 @@ func walkStructureTree(ctx context.Context, doc *document.Document, structTreeRo
 type walkState struct {
 	doc     *document.Document
 	profile string
-	results *[]Violation
+	// results collects the walk's violations, which it states one per
+	// element (see [violationSink]).
+	results *violationSink
 
 	// headingLevels tracks all heading levels encountered in document order.
 	headingLevels []int
@@ -1016,9 +1022,8 @@ func validateCaptionKidPositions(ctx context.Context, state *walkState, elem ast
 	kidKeys, _ := iso32005Kids(ctx, state, elem)
 	for i := 1; i < len(kidKeys)-1; i++ {
 		if kidKeys[i] == "Caption" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_2_8_2_5_27_t01,
-					"Caption at position %d (not first or last) of %d kids", i+1, len(kidKeys))...)
+			state.results.addf(Rule_14289_2_8_2_5_27_t01,
+				"Caption at position %d (not first or last) of %d kids", i+1, len(kidKeys))
 			return
 		}
 	}
@@ -1056,8 +1061,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	// no /S), so only genuine structure elements are checked.
 	if IsPDFUA(state.profile) {
 		if _, hasP := elem["P"]; !hasP {
-			*state.results = append(*state.results,
-				failf(structParentPresenceRule(state.profile), "%s element lacks /P parent entry", typeName)...)
+			state.results.addf(structParentPresenceRule(state.profile), "%s element lacks /P parent entry", typeName)
 		}
 	}
 
@@ -1109,8 +1113,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	// [iso32005Kids] does.
 	if state.profile == "PDF/UA-2" && iso32005Key(ctx, state, elem, typeName) == "LI" {
 		if _, hasContent := iso32005Kids(ctx, state, elem); hasContent {
-			*state.results = append(*state.results,
-				failf(Rule_14289_2_8_2_5_25_t02, "LI element directly contains a content item")...)
+			state.results.addf(Rule_14289_2_8_2_5_25_t02, "LI element directly contains a content item")
 		}
 	}
 
@@ -1120,8 +1123,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	// reads NoteType as [feNoteType] does.
 	if state.profile == "PDF/UA-2" && iso32005Key(ctx, state, elem, typeName) == "FENote" {
 		if nt := feNoteType(ctx, state, elem); nt != "Footnote" && nt != "Endnote" && nt != "None" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_2_8_2_5_14_t04, "FENote NoteType %q is not Footnote/Endnote/None", nt)...)
+			state.results.addf(Rule_14289_2_8_2_5_14_t04, "FENote NoteType %q is not Footnote/Endnote/None", nt)
 		}
 	}
 
@@ -1136,8 +1138,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	// veraPDF.
 	if state.profile == "PDF/UA-2" && standsForMathML(ctx, state, elem, typeName) &&
 		!hasFormulaOrMathMLAncestor(ctx, state, elem) {
-		*state.results = append(*state.results,
-			failf(Rule_14289_2_8_2_5_29_t01, "MathML element %s has no Formula ancestor", typeName)...)
+		state.results.addf(Rule_14289_2_8_2_5_29_t01, "MathML element %s has no Formula ancestor", typeName)
 	}
 
 	// TOC/TOCI containment (§7.2 t26/t27) is PDF/UA-1 only. PDF/UA-2 imposes
@@ -1150,16 +1151,14 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 
 		// TOCI must be inside TOC.
 		if selfType == "TOCI" && parent != "TOC" && parent != "" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t26, "TOCI inside %s instead of TOC", parent)...)
+			state.results.addf(Rule_14289_1_7_2_t26, "TOCI inside %s instead of TOC", parent)
 		}
 
 		// TOC may contain only TOC, TOCI, and Caption. A kid with no standard
 		// type, or a Div, Part, or NonStruct kid, is not one of veraPDF's
 		// kidsStandardTypes entries.
 		if parent == "TOC" && ua1KidJudged(selfType) && selfType != "TOC" && selfType != "TOCI" && selfType != "Caption" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t27, "TOC contains %s instead of TOC/TOCI/Caption", selfType)...)
+			state.results.addf(Rule_14289_1_7_2_t27, "TOC contains %s instead of TOC/TOCI/Caption", selfType)
 		}
 	}
 
@@ -1170,8 +1169,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	// as its containsRef does. Measured against veraPDF.
 	if state.profile == "PDF/UA-2" && iso32005Key(ctx, state, elem, typeName) == "TOCI" {
 		if !structElemContainsRef(ctx, state.doc, elem, 0, make(map[int]bool)) {
-			*state.results = append(*state.results,
-				failf(Rule_14289_2_8_2_5_8_t01, "TOCI element has no /Ref entry")...)
+			state.results.addf(Rule_14289_2_8_2_5_8_t01, "TOCI element has no /Ref entry")
 		}
 	}
 
@@ -1187,8 +1185,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 		}
 		// PDF/UA-2 §8.2.5.12: H structure type is forbidden entirely.
 		if state.profile == "PDF/UA-2" {
-			*state.results = append(*state.results,
-				fail(Rule_14289_2_8_2_5_12_t01, "document uses H structure type")...)
+			state.results.add(fail(Rule_14289_2_8_2_5_12_t01, "document uses H structure type")...)
 		}
 	}
 	if hl := headingLevel(headingType); hl > 0 {
@@ -1213,8 +1210,7 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 		hasAlt := hasNonEmptyStringKey(ctx, state.doc, elem, "Alt")
 		hasAT := actualTextPresent(ctx, state.doc, elem)
 		if !hasAlt && !hasAT {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_7_t01, "Formula element without /Alt or /ActualText")...)
+			state.results.addf(Rule_14289_1_7_7_t01, "Formula element without /Alt or /ActualText")
 		}
 	}
 
@@ -1226,15 +1222,13 @@ func walkElement(ctx context.Context, state *walkState, elem ast.PdfDict, depth 
 	if standardType == "Note" && state.profile == "PDF/UA-1" {
 		idVal, ok := decodedStringKey(ctx, state.doc, elem, "ID")
 		if !ok || idVal == "" {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_9_t01, "Note element without /ID entry")...)
+			state.results.addf(Rule_14289_1_7_9_t01, "Note element without /ID entry")
 		} else {
 			if state.noteIDs == nil {
 				state.noteIDs = make(map[string]bool)
 			}
 			if state.noteIDs[idVal] {
-				*state.results = append(*state.results,
-					failf(Rule_14289_1_7_9_t02, "Note element has duplicate /ID %q", idVal)...)
+				state.results.addf(Rule_14289_1_7_9_t02, "Note element has duplicate /ID %q", idVal)
 			}
 			state.noteIDs[idVal] = true
 		}
@@ -1319,21 +1313,18 @@ func validateListContainment(_ context.Context, state *walkState, _ ast.PdfDict,
 	// however many of its children offend: see [walkState.listReported].
 	if parentType == "L" && ua1KidJudged(typeName) && typeName != "LI" && typeName != "Caption" && typeName != "L" {
 		if !listParentReported(state, 19) {
-			*state.results = append(*state.results,
-				failf(Rule_14289_1_7_2_t19, "L contains %s instead of L/LI/Caption", typeName)...)
+			state.results.addf(Rule_14289_1_7_2_t19, "L contains %s instead of L/LI/Caption", typeName)
 		}
 	}
 
 	// LI must be inside L.
 	if typeName == "LI" && parentType != "L" && parentType != "" {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t17, "LI inside %s instead of L", parentType)...)
+		state.results.addf(Rule_14289_1_7_2_t17, "LI inside %s instead of L", parentType)
 	}
 
 	// LBody must be inside LI.
 	if typeName == "LBody" && parentType != "LI" && parentType != "" {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_2_t18, "LBody inside %s instead of LI", parentType)...)
+		state.results.addf(Rule_14289_1_7_2_t18, "LBody inside %s instead of LI", parentType)
 	}
 
 	// LI must contain Lbl and/or LBody.
@@ -1345,8 +1336,7 @@ func validateListContainment(_ context.Context, state *walkState, _ ast.PdfDict,
 			// Stated once for the LI, however many of its children offend,
 			// as veraPDF states it.
 			if !listParentReported(state, 20) {
-				*state.results = append(*state.results,
-					failf(Rule_14289_1_7_2_t20, "LI contains %s instead of Lbl/LBody", typeName)...)
+				state.results.addf(Rule_14289_1_7_2_t20, "LI contains %s instead of Lbl/LBody", typeName)
 			}
 		}
 	}
@@ -1452,8 +1442,7 @@ func validateUA1CaptionKidPositions(ctx context.Context, state *walkState, elem 
 	kidKeys, _ := iso32005Kids(ctx, state, elem)
 	for i := 1; i < len(kidKeys); i++ {
 		if kidKeys[i] == "Caption" && (!lastAllowed || i < len(kidKeys)-1) {
-			*state.results = append(*state.results,
-				failf(rule, "Caption at position %d of the %d kids of %s", i+1, len(kidKeys), typeName)...)
+			state.results.addf(rule, "Caption at position %d of the %d kids of %s", i+1, len(kidKeys), typeName)
 			return
 		}
 	}
@@ -1478,8 +1467,7 @@ func validateOneHeadingKid(ctx context.Context, state *walkState, elem ast.PdfDi
 		}
 	}
 	if n > 1 {
-		*state.results = append(*state.results,
-			failf(Rule_14289_1_7_4_4_t01, "node contains %d H kids", n)...)
+		state.results.addf(Rule_14289_1_7_4_4_t01, "node contains %d H kids", n)
 	}
 }
 
@@ -1624,11 +1612,9 @@ func checkHeadingHierarchy(state *walkState) {
 	for _, level := range state.headingLevels {
 		if level > previous+1 {
 			if previous == 0 {
-				*state.results = append(*state.results,
-					failf(Rule_14289_1_7_4_2_t01, "first heading is H%d, not H1", level)...)
+				state.results.addf(Rule_14289_1_7_4_2_t01, "first heading is H%d, not H1", level)
 			} else {
-				*state.results = append(*state.results,
-					failf(Rule_14289_1_7_4_2_t01, "heading H%d follows H%d, skipping H%d", level, previous, previous+1)...)
+				state.results.addf(Rule_14289_1_7_4_2_t01, "heading H%d follows H%d, skipping H%d", level, previous, previous+1)
 			}
 		}
 		previous = level
@@ -1643,8 +1629,8 @@ func validateListNumbering(ctx context.Context, state *walkState, lElem ast.PdfD
 	}
 
 	if listNum := listNumbering(ctx, state, lElem); listNum == "None" {
-		*state.results = append(*state.results, failf(Rule_14289_2_8_2_5_25_t01,
-			"L element with Lbl children has ListNumbering=%q", listNum)...)
+		state.results.addf(Rule_14289_2_8_2_5_25_t01,
+			"L element with Lbl children has ListNumbering=%q", listNum)
 	}
 }
 
@@ -1921,7 +1907,7 @@ func structParentPresenceRule(profile string) Rule {
 // covers ActualText ALONE, so /Alt is out of scope there and firing the same
 // rule for it reported a violation veraPDF does not.
 func checkActualTextPUA(ctx context.Context, doc *document.Document, catalog ast.PdfDict, treeRoot ast.PdfDict, ruleActualText, ruleAlt Rule) []Violation {
-	var results []Violation
+	results := newViolationSink(ctx)
 
 	keyRule := func(key ast.PdfName) Rule {
 		if key == "Alt" {
@@ -1951,8 +1937,8 @@ func checkActualTextPUA(ctx context.Context, doc *document.Document, catalog ast
 			// the raw bytes as UTF-16BE would misread a UTF-8 BOM (0xEF 0xBB 0xBF)
 			// as U+EFBB, a PUA code point, and fire a false positive.
 			if containsPUARunes(document.DecodePdfString(atStr)) {
-				results = append(results, failf(keyRule(key),
-					"structure element %s contains PUA at %s", key, path)...)
+				results.addf(keyRule(key),
+					"structure element %s contains PUA at %s", key, path)
 			}
 		}
 	})
@@ -1961,7 +1947,7 @@ func checkActualTextPUA(ctx context.Context, doc *document.Document, catalog ast
 	pages := collectPages(ctx, doc, catalog)
 	for pageIdx, page := range pages {
 		if ctx.Err() != nil {
-			return results
+			return results.violations()
 		}
 		streamData, err := resolvePageContentBytes(ctx, doc, page)
 		if err != nil || len(streamData) == 0 {
@@ -1970,12 +1956,12 @@ func checkActualTextPUA(ctx context.Context, doc *document.Document, catalog ast
 		// Scan for /ActualText in BDC operands.
 		// BDC dict operands contain /ActualText as a key.
 		if containsPUAInContentStreamActualText(ctx, streamData) {
-			results = append(results, failf(ruleActualText,
-				"page %d: content stream ActualText contains PUA", pageIdx+1)...)
+			results.addf(ruleActualText,
+				"page %d: content stream ActualText contains PUA", pageIdx+1)
 		}
 	}
 
-	return results
+	return results.violations()
 }
 
 // containsPUARunes checks if a decoded string contains any Unicode PUA code
@@ -2215,14 +2201,14 @@ const pdf2NamespaceURI = "http://iso.org/pdf2/ssn"
 func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast.PdfDict, _ string, part int) []Violation {
 	rule := pdfaLangValidRule(part)
 
-	var results []Violation
+	results := newViolationSink(ctx)
 
 	// Check catalog /Lang. [pdfaLangTagInvalid] carries the grammar each part
 	// requires and judges the bytes the file wrote.
 	if langObj, ok := catalog["Lang"]; ok {
 		langStr, err := document.ResolveString(ctx, doc, langObj)
 		if err == nil && pdfaLangTagInvalid(langStr, part) {
-			results = append(results, Violation{
+			results.add(Violation{
 				Rule:    rule,
 				Context: fmt.Sprintf("catalog lang=%s", strings.TrimSpace(document.DecodePdfString(langStr))),
 			})
@@ -2243,7 +2229,7 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 				return
 			}
 			if pdfaLangTagInvalid(langStr, part) {
-				results = append(results, Violation{
+				results.add(Violation{
 					Rule:    rule,
 					Context: fmt.Sprintf("lang=%s, %s", strings.TrimSpace(document.DecodePdfString(langStr)), path),
 				})
@@ -2251,9 +2237,9 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 		})
 	}
 
-	results = append(results, pdfaMarkedContentLang(ctx, doc, catalog, part, rule)...)
+	results.add(pdfaMarkedContentLang(ctx, doc, catalog, part, rule)...)
 
-	return results
+	return results.violations()
 }
 
 // pdfaLangValidRule returns the Lang validity rule for PDF/A level 'a' profiles.

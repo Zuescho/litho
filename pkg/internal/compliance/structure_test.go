@@ -245,7 +245,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 	t.Run("empty headings", func(t *testing.T) {
 		t.Parallel()
 		var results []Violation
-		state := &walkState{results: &results, profile: "PDF/UA-1"}
+		state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1"}
 		checkHeadingHierarchy(state)
 		if len(results) != 0 {
 			t.Errorf("expected no violations for empty headings, got %d", len(results))
@@ -256,7 +256,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 		t.Parallel()
 		var results []Violation
 		state := &walkState{
-			results:       &results,
+			results:       sinkInto(&results),
 			profile:       "PDF/UA-1",
 			headingLevels: []int{1, 2, 3},
 		}
@@ -270,7 +270,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 		t.Parallel()
 		var results []Violation
 		state := &walkState{
-			results:       &results,
+			results:       sinkInto(&results),
 			profile:       "PDF/UA-1",
 			headingLevels: []int{1, 3},
 		}
@@ -284,7 +284,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 		t.Parallel()
 		var results []Violation
 		state := &walkState{
-			results:       &results,
+			results:       sinkInto(&results),
 			profile:       "PDF/UA-1",
 			headingLevels: []int{2},
 		}
@@ -298,7 +298,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 		t.Parallel()
 		var results []Violation
 		state := &walkState{
-			results:       &results,
+			results:       sinkInto(&results),
 			profile:       "PDF/UA-1",
 			headingLevels: []int{1, 2, 3, 2, 1},
 		}
@@ -312,7 +312,7 @@ func TestCheckHeadingHierarchy(t *testing.T) {
 		t.Parallel()
 		var results []Violation
 		state := &walkState{
-			results:       &results,
+			results:       sinkInto(&results),
 			profile:       "PDF/UA-1",
 			headingLevels: []int{1, 4, 6},
 		}
@@ -356,7 +356,7 @@ func TestValidateTableContainment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var results []Violation
-			state := &walkState{results: &results, profile: "PDF/UA-1"}
+			state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1"}
 			validateTableContainment(state, tc.typeName, tc.parentType)
 			gotFail := len(results) > 0
 			if gotFail != tc.wantFail {
@@ -397,7 +397,7 @@ func TestValidateTableChildren(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var results []Violation
-			state := &walkState{results: &results, profile: "PDF/UA-1"}
+			state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1"}
 			validateTableChildren(state, tc.typeName, tc.parentType)
 			gotFail := len(results) > 0
 			if gotFail != tc.wantFail {
@@ -436,7 +436,7 @@ func TestValidateListContainment(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			var results []Violation
-			state := &walkState{results: &results, profile: "PDF/UA-1"}
+			state := &walkState{results: sinkInto(&results), profile: "PDF/UA-1"}
 			elem := ast.PdfDict{"S": ast.PdfName(tc.typeName)}
 			validateListContainment(ctx, state, elem, tc.typeName, tc.parentType)
 			gotFail := len(results) > 0

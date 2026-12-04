@@ -87,7 +87,9 @@ func (p *pageCtx) parsedOps(ctx context.Context) []content.Operation {
 }
 
 // checkGroup is a function that validates a group of related rules against a
-// document. It returns all violations found (empty slice = pass).
+// document. It returns the violations found (empty slice = pass), of which a
+// check that states a rule once per element, operator or object keeps as many
+// as the run keeps ([violationSink]).
 type checkGroup func(ctx context.Context, vctx *validationCtx) []Violation
 
 var pdfaCheckGroups map[models.PDFAProfile][]checkGroup

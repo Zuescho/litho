@@ -18,14 +18,14 @@ func checkFigureAltText(ctx context.Context, doc *document.Document, catalog ast
 
 	roleMap := LoadRoleMap(ctx, doc, treeRoot)
 
-	var results []Violation
+	results := newViolationSink(ctx)
 	walkStructureElements(ctx, doc, treeRoot, func(elem ast.PdfDict, path string) {
 		if FigureNeedsAltText(ctx, doc, elem, roleMap, profile) {
-			results = append(results, Violation{Rule: rule, Context: path})
+			results.add(Violation{Rule: rule, Context: path})
 		}
 	})
 
-	return results
+	return results.violations()
 }
 
 // FigureNeedsAltText reports whether elem is a Figure structure element that

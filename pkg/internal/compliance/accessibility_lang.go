@@ -855,7 +855,7 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 	// undetermined.
 	textElems := structElemsShowingText(ctx, doc, catalog, treeRoot)
 
-	var results []Violation
+	results := newViolationSink(ctx)
 	walkStructureElementsWithLang(ctx, doc, treeRoot, hasStringKeyPresent(ctx, doc, treeRoot, "Lang"),
 		func(elem ast.PdfDict, path string, objNum int, ancestorLang bool) {
 			// A present-but-empty /Lang on a structure element is an invalid
@@ -863,7 +863,7 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 			// absent one. Report it and stop, so the element is not also counted
 			// toward the undeterminable-language path below.
 			if langPresentButEmpty(ctx, doc, elem) {
-				results = append(results, Violation{Rule: validRule, Context: fmt.Sprintf("empty /Lang, %s", path)})
+				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("empty /Lang, %s", path)})
 				return
 			}
 			elemLang := resolveNonEmptyLang(ctx, doc, elem)
@@ -871,7 +871,7 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 				// Validate format of this element's own /Lang. A malformed tag is
 				// still a present one, so it determines the language for veraPDF
 				// (Lang != null) and only the format rule fires.
-				results = append(results, Violation{Rule: validRule, Context: fmt.Sprintf("lang=%s, %s", elemLang, path)})
+				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("lang=%s, %s", elemLang, path)})
 				return
 			}
 			if ancestorLang || elemLang != "" {
@@ -886,13 +886,13 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 			// path), veraPDF reports the source-specific test (ISO 14289-1 §7.2
 			// t21/t22/t23) regardless of whether a sibling carries /Lang.
 			if _, ok := elem["ActualText"]; ok {
-				results = append(results, Violation{Rule: Rule_14289_1_7_2_t21, Context: path})
+				results.add(Violation{Rule: Rule_14289_1_7_2_t21, Context: path})
 			}
 			if _, ok := elem["Alt"]; ok {
-				results = append(results, Violation{Rule: Rule_14289_1_7_2_t22, Context: path})
+				results.add(Violation{Rule: Rule_14289_1_7_2_t22, Context: path})
 			}
 			if _, ok := elem["E"]; ok {
-				results = append(results, Violation{Rule: Rule_14289_1_7_2_t23, Context: path})
+				results.add(Violation{Rule: Rule_14289_1_7_2_t23, Context: path})
 			}
 
 			// Determinability is per element, never per document: veraPDF resolves
@@ -903,7 +903,7 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 			// /Lang covers fails once for each text item it owns.
 			if owned := textElems[objNum]; owned.shows && !owned.covered {
 				for range max(owned.uncovered, 1) {
-					results = append(results, Violation{Rule: langRule, Context: path})
+					results.add(Violation{Rule: langRule, Context: path})
 				}
 			}
 		})
@@ -915,10 +915,10 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 	// marked-content sequence, or inside one with no /MCID, draws §7.2 t34.
 	// Text in an MCID-bearing sequence belongs to its owning element, which the
 	// walk above already judges, so the scan treats that sequence as covered.
-	results = append(results, undeterminedTextViolations(langRule, "text outside the structure tree",
+	results.add(undeterminedTextViolations(langRule, "text outside the structure tree",
 		documentUndeterminedText(ctx, doc, catalog, true))...)
 
-	return results
+	return results.violations()
 }
 
 // undeterminedTextViolations states rule once per text item found counts, and
@@ -1510,7 +1510,7 @@ func validateStructureLangs(ctx context.Context, doc *document.Document, catalog
 		return nil
 	}
 
-	var results []Violation
+	results := newViolationSink(ctx)
 	walkStructureElements(ctx, doc, treeRoot, func(elem ast.PdfDict, path string) {
 		// An absent /Lang, or one that resolves to null or to no string, carries
 		// no tag to validate (langString).
@@ -1523,15 +1523,15 @@ func validateStructureLangs(ctx context.Context, doc *document.Document, catalog
 			// A present-but-empty /Lang is an invalid Language-Tag for PDF/UA
 			// (this walk runs only under PDF/UA via checkAccessibilityGroup).
 			// UA-1 §7.2 t29 / UA-2 §8.4.4 t2.
-			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("empty /Lang, %s", path)})
+			results.add(Violation{Rule: rule, Context: fmt.Sprintf("empty /Lang, %s", path)})
 			return
 		}
 		if !IsValidUALangTag(langStr) {
-			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("lang=%s, %s", trimmed, path)})
+			results.add(Violation{Rule: rule, Context: fmt.Sprintf("lang=%s, %s", trimmed, path)})
 		}
 	})
 
-	return results
+	return results.violations()
 }
 
 // structParentLangViolations reports rule once for each /Lang that invalid

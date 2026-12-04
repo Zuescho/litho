@@ -71,7 +71,7 @@ func TestValidateTableHeaderDetermination_ImplicitScope(t *testing.T) {
 		t.Helper()
 		doc, table := tableDoc(t, 4, tableObjs...)
 		var results []Violation
-		state := &walkState{doc: doc, results: &results, profile: profile}
+		state := &walkState{doc: doc, results: sinkInto(&results), profile: profile}
 		validateTableHeaderDetermination(context.Background(), state, table)
 		wantRule := Rule_14289_2_8_2_5_26_t05
 		if profile == "PDF/UA-1" {
@@ -167,7 +167,7 @@ func TestTableCellIntersection(t *testing.T) {
 		t.Helper()
 		doc, table := tableDoc(t, 4, objs...)
 		var results []Violation
-		state := &walkState{doc: doc, results: &results, profile: profile}
+		state := &walkState{doc: doc, results: sinkInto(&results), profile: profile}
 		validateTableCellIntersection(context.Background(), state, table)
 		want := Rule_14289_1_7_2_t15
 		if profile == "PDF/UA-2" {
@@ -219,7 +219,7 @@ func TestValidateTableColumnConsistency_RowSpanCrossesSection(t *testing.T) {
 	run := func(profile string) []Violation {
 		doc, table := tableDoc(t, 4, objs...)
 		var results []Violation
-		state := &walkState{doc: doc, results: &results, profile: profile}
+		state := &walkState{doc: doc, results: sinkInto(&results), profile: profile}
 		validateTableColumnConsistency(context.Background(), state, table)
 		return results
 	}
@@ -253,7 +253,7 @@ func TestValidateTableColumnConsistency_RowSpanInsideSection(t *testing.T) {
 	}
 	doc, table := tableDoc(t, 4, inSection...)
 	var results []Violation
-	state := &walkState{doc: doc, results: &results, profile: "PDF/UA-2"}
+	state := &walkState{doc: doc, results: sinkInto(&results), profile: "PDF/UA-2"}
 	validateTableColumnConsistency(context.Background(), state, table)
 	if hasRule(results, Rule_14289_2_8_2_5_26_t02) {
 		t.Errorf("span inside its section: got %v, want no t2", results)
@@ -289,7 +289,7 @@ func TestHeaderDetermination_ScopeFirst(t *testing.T) {
 	run := func(scope string) []Violation {
 		doc, table := tableDoc(t, 4, objs(scope)...)
 		var results []Violation
-		state := &walkState{doc: doc, results: &results, profile: "PDF/UA-2"}
+		state := &walkState{doc: doc, results: sinkInto(&results), profile: "PDF/UA-2"}
 		validateTableHeaderDetermination(context.Background(), state, table)
 		return results
 	}
@@ -371,7 +371,7 @@ func TestRowSpanOverrunSelectsRuleByColumn(t *testing.T) {
 			t.Fatalf("resolve Table element: %v", err)
 		}
 		var results []Violation
-		state := &walkState{doc: doc, profile: "PDF/UA-1", results: &results}
+		state := &walkState{doc: doc, profile: "PDF/UA-1", results: sinkInto(&results)}
 		validateTableColumnConsistency(ctx, state, tableElem)
 		return results
 	}

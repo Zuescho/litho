@@ -3,7 +3,6 @@ package compliance
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -200,11 +199,10 @@ func checkDeviceColorSpaces(ctx context.Context, doc *document.Document, pages [
 		return
 	}
 
-	// The failures are gathered first and appended at once: a page can fail a
+	// The failures are gathered first and stated at once: a page can fail a
 	// rule once per link, hundreds of thousands of times in a document, and
-	// growing the caller's slice one page at a time copied it again and again.
+	// the sink keeps as many of them as the run keeps.
 	var failures []repeatedViolation
-	total := 0
 	for i := range pages {
 		page := pages[i].dict
 
@@ -236,22 +234,21 @@ func checkDeviceColorSpaces(ctx context.Context, doc *document.Document, pages [
 			if n := counts[i].plain[f]; n > 0 {
 				context := fmt.Sprintf(deviceUseContext, i+1, family.name, family.defaultName, intentPhrase(family.intent))
 				failures = append(failures, repeatedViolation{n: n, violation: Violation{Rule: rule, Context: context}})
-				total += n
 			}
 			if n := counts[i].group[f]; n > 0 {
 				context := fmt.Sprintf("page %d: transparency group blending colour space is %s without %s", i+1, family.name, intentPhrase(family.intent))
 				failures = append(failures, repeatedViolation{n: n, violation: Violation{Rule: rule, Context: context}})
-				total += n
 			}
 		}
 	}
 
-	*results = slices.Grow(*results, total)
+	sink := newViolationSink(ctx)
 	for _, failure := range failures {
 		for range failure.n {
-			*results = append(*results, failure.violation)
+			sink.add(failure.violation)
 		}
 	}
+	*results = append(*results, sink.violations()...)
 }
 
 // repeatedViolation is a violation stated n times, the failures of n links to
