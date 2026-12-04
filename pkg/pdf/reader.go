@@ -315,6 +315,11 @@ func (r *Reader) ValidateWTPDF(ctx context.Context, profile models.WTPDFProfile)
 // number, and severity that [Reader.ValidatePDFA] stringifies away.
 // Every PDF/A violation is [models.SeverityFatal]: ISO 19005 conformance is
 // binary. Use [Reader.ValidatePDFA] for the flat error form.
+//
+// The list is the one [Reader.ValidatePDFA] describes. The last listed
+// violation of a rule that fails more often than the list holds says how
+// many more were found ([models.Violation.Omitted]), which the flat form
+// does not carry.
 func (r *Reader) ValidatePDFAReport(ctx context.Context, profile models.PDFAProfile) (_ []models.Violation, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFAReport", &err)
 	errs, err := compliance.ValidatePDFA(ctx, r.doc, profile)

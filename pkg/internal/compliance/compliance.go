@@ -169,6 +169,11 @@ type Violation struct {
 	// object reference, font name).
 	Context string
 
+	// Omitted counts the violations of the same rule the run found past the
+	// ones it lists. [boundViolations] sets it on the last listed violation
+	// of a rule it cut; it is 0 on every other.
+	Omitted int
+
 	// glyph names the glyph a glyph-level font rule failed for, so the font
 	// group can state that rule once per glyph; see [fontJudgements.glyphs].
 	// The group clears it before its violations leave it.
@@ -231,5 +236,6 @@ func (r Violation) Structured() models.Violation {
 		Description:   r.Rule.Description,
 		Context:       r.Context,
 		Severity:      sev,
+		Omitted:       r.Omitted,
 	}
 }

@@ -109,6 +109,13 @@ type Violation struct {
 	Context string `json:"context"`
 	// Severity grades the violation.
 	Severity Severity `json:"severity"`
+	// Omitted counts the violations of the same rule the validation found
+	// past the ones it lists. A validation lists at most 100 violations of
+	// a rule, and at most 10,000 in all past the first of each rule, and
+	// counts every one: Omitted is set on the last listed violation of a
+	// rule that fails more often, and is 0 on every other. Adding 1 plus
+	// Omitted over the violations of a rule gives how often it fails.
+	Omitted int `json:"omitted,omitempty"`
 }
 
 // Error implements the error interface with the same text as the flat

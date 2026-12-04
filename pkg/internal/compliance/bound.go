@@ -272,11 +272,13 @@ func (s *violationSink) violations() []Violation {
 // first of each, and, under classOf, the first of each rule and class past
 // those. A rule keeps its first violation always, so the set of failing rules
 // is the run's. It also returns how many violations of each rule the run
-// found, the ones the sinks dropped (tally) included, and logs at Debug each
-// rule it cut.
+// found, the ones the sinks dropped (tally) included, states on the last
+// kept violation of each rule it cut how many it left out
+// ([Violation.Omitted]), and logs at Debug each rule it cut.
 func boundViolations(violations []Violation, tally *runTally, classOf InstanceClass, logger *slog.Logger) ([]Violation, map[Rule]int) {
 	kept := make(map[Rule]int)
 	found := make(map[Rule]int)
+	last := make(map[Rule]int)
 	classes := classMemo{classOf: classOf}
 	var seen map[classSeen]bool
 	extra := 0
@@ -297,6 +299,7 @@ func boundViolations(violations []Violation, tally *runTally, classOf InstanceCl
 			continue
 		}
 		kept[v.Rule]++
+		last[v.Rule] = len(out)
 		out = append(out, v)
 	}
 	if len(out) < len(violations) {
@@ -307,6 +310,7 @@ func boundViolations(violations []Violation, tally *runTally, classOf InstanceCl
 	for rule := range found {
 		found[rule] += tally.droppedOf(rule)
 		if found[rule] > kept[rule] {
+			out[last[rule]].Omitted = found[rule] - kept[rule]
 			logger.Debug("compliance: violations of a rule past the cap",
 				"specification", rule.Specification, "clause", rule.Clause, "test", rule.TestNumber,
 				"found", found[rule], "kept", kept[rule])
