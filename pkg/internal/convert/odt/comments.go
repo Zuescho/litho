@@ -8,6 +8,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -16,6 +17,14 @@ import (
 // commentCheck is how many elements the scan for comments walks between
 // two checks of the context.
 const commentCheck = 1024
+
+// maxOpenComments bounds the comment ranges open at once whose content is
+// wrapped in an Annot element of each. Anti-DoS guard, not spec-mandated:
+// content under several ranges is nested once per range, so ranges that
+// all overlap would nest every piece of their text in each of them; a
+// passage is commented by a few reviewers at once. A range opening past
+// it is marked at its start, as a comment on a point.
+const maxOpenComments = 32
 
 // comments holds the comments of a document's body and the ranges open
 // while its paragraphs are built. It is nil when the conversion leaves the
@@ -239,7 +248,9 @@ func (b *builder) commentMark(c *odf.Element, out *[]*layout.Node) {
 // start marker to its end marker in document order, through the
 // paragraphs between them; content under several ranges sits in an Annot
 // element of each, nested in the order the ranges opened. A node that
-// holds markers is entered rather than wrapped.
+// holds markers is entered rather than wrapped. Each Annot element is
+// charged to the conversion's budget, a computed style of its own; past
+// [maxOpenComments] ranges open, a range opening is marked at its start.
 func (b *builder) wrapComments(kids []*layout.Node, depth int) []*layout.Node {
 	cs := b.comments
 	if cs == nil || depth > odf.MaxDepth {
@@ -247,13 +258,20 @@ func (b *builder) wrapComments(kids []*layout.Node, depth int) []*layout.Node {
 	}
 	var out, group []*layout.Node
 	var groupOpen []*commentEntry
+	mem := limits.BudgetFrom(b.ctx)
+	annot := func(c *typeset.Comment, kids []*layout.Node) *layout.Node {
+		if err := mem.Charge(limits.StyleCost, "comments"); err != nil {
+			b.stop(err)
+		}
+		return b.node(&layout.Node{Kind: layout.Element, Style: baseStyle(), Role: "Annot", Comment: c, Children: kids})
+	}
 	flush := func() {
 		if len(group) == 0 {
 			return
 		}
 		nodes := group
-		for i := len(groupOpen) - 1; i >= 0; i-- {
-			nodes = []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: baseStyle(), Role: "Annot", Comment: groupOpen[i].c, Children: nodes})}
+		for i := len(groupOpen) - 1; i >= 0 && b.err == nil; i-- {
+			nodes = []*layout.Node{annot(groupOpen[i].c, nodes)}
 		}
 		out = append(out, nodes...)
 		group, groupOpen = nil, nil
@@ -263,10 +281,16 @@ func (b *builder) wrapComments(kids []*layout.Node, depth int) []*layout.Node {
 			delete(cs.marks, n)
 			switch m.kind {
 			case markStart:
-				if !slices.Contains(cs.open, m.ce) {
-					flush()
-					cs.open = append(cs.open, m.ce)
+				if slices.Contains(cs.open, m.ce) {
+					break
 				}
+				flush()
+				if len(cs.open) >= maxOpenComments {
+					b.warn("comment-ranges-limit", warn.LimitReached, warn.Approximated, fmt.Sprintf("more than %d comment ranges overlap; the rest are marked at their start", maxOpenComments))
+					out = append(out, annot(m.ce.c, nil))
+					break
+				}
+				cs.open = append(cs.open, m.ce)
 			case markEnd:
 				if i := slices.Index(cs.open, m.ce); i >= 0 {
 					flush()
@@ -274,7 +298,7 @@ func (b *builder) wrapComments(kids []*layout.Node, depth int) []*layout.Node {
 				}
 			case markPoint:
 				flush()
-				out = append(out, b.node(&layout.Node{Kind: layout.Element, Style: baseStyle(), Role: "Annot", Comment: m.ce.c}))
+				out = append(out, annot(m.ce.c, nil))
 			}
 			continue
 		}

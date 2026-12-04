@@ -159,3 +159,38 @@ func TestComments_Margin(t *testing.T) {
 		t.Error("the text box's comment is not marked InFrame")
 	}
 }
+
+// TestComments_OverlappingRangesNestBounded writes every comment of a
+// paragraph whose ranges all overlap, each piece of text wrapped in at
+// most maxOpenComments of them: the ranges past the cap are marked at
+// their start, with a warning, so the wrapping stays linear in the text.
+func TestComments_OverlappingRangesNestBounded(t *testing.T) {
+	t.Parallel()
+	const n = 300
+	var body strings.Builder
+	body.WriteString("<text:p>")
+	for i := range n {
+		fmt.Fprintf(&body, `%s<text:span>w%d</text:span>`, ann(fmt.Sprint("c", i), "Ada", "Note.", ""), i)
+	}
+	for i := range n {
+		body.WriteString(annEnd(fmt.Sprint("c", i)))
+	}
+	body.WriteString("</text:p>")
+	d := convertDoc(t, doc{body: body.String()}.flat(), office.Options{Comments: models.CommentsAnnotations})
+	ranges, points := map[*typeset.Comment]bool{}, map[*typeset.Comment]bool{}
+	for _, pg := range d.Pages {
+		for _, m := range pg.Comments {
+			if m.Lines == nil {
+				points[m.Comment] = true
+			} else {
+				ranges[m.Comment] = true
+			}
+		}
+	}
+	if len(ranges) != maxOpenComments || len(points) != n-maxOpenComments {
+		t.Errorf("%d ranges and %d points, want %d and %d", len(ranges), len(points), maxOpenComments, n-maxOpenComments)
+	}
+	if !slices.ContainsFunc(d.Warnings, func(w typeset.Warning) bool { return w.Code == warn.LimitReached }) {
+		t.Errorf("warnings %+v", d.Warnings)
+	}
+}
