@@ -2,12 +2,15 @@ package odt
 
 import (
 	"bytes"
+	"encoding/xml"
 	"fmt"
 	"regexp"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -189,5 +192,36 @@ func TestConvert_UpdatedIndexesCapped(t *testing.T) {
 	}
 	if n := strings.Count(text.String(), "stored"); n != maxUpdatedIndexes {
 		t.Errorf("%d indexes print as stored, want %d", n, maxUpdatedIndexes)
+	}
+}
+
+// TestScanSource_ManyOpenRangesReadTheTextOnce reads the text of each of
+// many table of contents ranges of one paragraph, some closed and the
+// rest open to its end, without copying the paragraph's text into each
+// range as it is read.
+func TestScanSource_ManyOpenRangesReadTheTextOnce(t *testing.T) {
+	const n = 300
+	p := &odf.Element{Name: xmlName(odf.NSText, "p")}
+	for i := range n {
+		p.Children = append(p.Children, &odf.Element{Name: xmlName(odf.NSText, "toc-mark-start"), Attr: []xml.Attr{xmlAttr(odf.NSText, "id", fmt.Sprint(i))}})
+	}
+	for i := range n {
+		p.Children = append(p.Children, &odf.Element{Text: "ab"})
+		if i == 0 {
+			// The first range ends after its first text; the others stay
+			// open to the paragraph's end.
+			p.Children = append(p.Children, &odf.Element{Name: xmlName(odf.NSText, "toc-mark-end"), Attr: []xml.Attr{xmlAttr(odf.NSText, "id", "0")}})
+		}
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	var src indexSource
+	scanSource(p, indexNeeds{}, &src)
+	runtime.ReadMemStats(&after)
+	if len(src.marks) != n || src.marks[0].text != "ab" || src.marks[1].text != strings.Repeat("ab", n) {
+		t.Fatalf("%d marks, first %q", len(src.marks), src.marks[0].text)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
+		t.Errorf("reading the ranges allocated %d bytes", got)
 	}
 }

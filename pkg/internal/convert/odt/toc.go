@@ -235,40 +235,40 @@ func (b *builder) recordSource(n *layout.Node, el *odf.Element, name string, hea
 // scanSource reads the table of contents marks and the captions of the
 // paragraph el into src: a text:toc-mark's string value, the text between
 // a text:toc-mark-start and its end in the paragraph, and each
-// text:sequence of a name nd lists with the text around it.
+// text:sequence of a name nd lists with the text around it. A range's
+// text is read as the stretch of the paragraph's text between its start
+// and its end, the paragraph's end for one left open, so that a paragraph
+// of many open ranges reads its text once.
 func scanSource(el *odf.Element, nd indexNeeds, src *indexSource) {
 	var text strings.Builder
-	// open holds the marks of a range being read, by index in src.marks,
-	// and ids their text:id.
-	var open []int
-	var ids []string
+	// from and to are where the text of each mark of src.marks starts and
+	// ends in the paragraph's text, to -1 while its range is open; open
+	// holds the marks of a range being read by their text:id, in order.
+	var from, to []int
+	open := map[string][]int{}
 	var walk func(e *odf.Element, depth int)
 	walk = func(e *odf.Element, depth int) {
 		for _, c := range e.Children {
 			if c.IsText() {
 				text.WriteString(c.Text)
-				for _, i := range open {
-					src.marks[i].text += c.Text
-				}
 				continue
 			}
 			if c.Name.Space == odf.NSText {
 				switch c.Name.Local {
 				case "toc-mark":
 					src.marks = append(src.marks, tocMark{text: c.A(odf.NSText, "string-value"), level: markLevel(c)})
+					from, to = append(from, 0), append(to, 0)
 					continue
 				case "toc-mark-start":
+					id := c.A(odf.NSText, "id")
+					open[id] = append(open[id], len(src.marks))
 					src.marks = append(src.marks, tocMark{level: markLevel(c)})
-					open = append(open, len(src.marks)-1)
-					ids = append(ids, c.A(odf.NSText, "id"))
+					from, to = append(from, text.Len()), append(to, -1)
 					continue
 				case "toc-mark-end":
-					for i, id := range ids {
-						if id == c.A(odf.NSText, "id") {
-							open = append(open[:i], open[i+1:]...)
-							ids = append(ids[:i], ids[i+1:]...)
-							break
-						}
+					if ids := open[c.A(odf.NSText, "id")]; len(ids) > 0 {
+						to[ids[0]] = text.Len()
+						open[c.A(odf.NSText, "id")] = ids[1:]
 					}
 					continue
 				case "sequence":
@@ -291,6 +291,12 @@ func scanSource(el *odf.Element, nd indexNeeds, src *indexSource) {
 		c.after = whole[min(len(c.before)+len(c.value), len(whole)):]
 	}
 	for i := range src.marks {
+		if to[i] < 0 {
+			to[i] = len(whole)
+		}
+		if to[i] > from[i] {
+			src.marks[i].text = whole[from[i]:to[i]]
+		}
 		src.marks[i].text = strings.TrimSpace(src.marks[i].text)
 	}
 }
