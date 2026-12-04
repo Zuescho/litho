@@ -255,22 +255,20 @@ func (f *pageFlow) pageFor(info layout.PageInfo) layout.PageBox {
 		}
 	}
 	mp := f.masterAt(inst.master, offset)
-	number := 1
+	restart := 0
+	if offset == 0 {
+		restart = inst.restart
+	}
+	var prev *pageEntry
 	if info.Index > 0 && info.Index-1 < len(f.entries) {
-		number = f.entries[info.Index-1].number + 1
+		prev = &f.entries[info.Index-1]
 	}
-	if offset == 0 && inst.restart > 0 {
-		if info.Index > 0 && (inst.restart-number)%2 != 0 {
-			// Writer keeps odd numbers on right pages: a restart of the
-			// other parity than the page would have inserts a blank page,
-			// which the PDF leaves out and the page count counts.
-			f.blanks[info.Index] = true
-		} else {
-			delete(f.blanks, info.Index)
-		}
-		number = inst.restart
+	number, left, blank := f.pageSide(prev, f.pageUsage(mp), restart)
+	if blank {
+		f.blanks[info.Index] = true
+	} else {
+		delete(f.blanks, info.Index)
 	}
-	left := number%2 == 0
 	// A page is the first of its master page when the page before it
 	// shows another: the first page of an instance, or one that
 	// style:next-style-name moves to another master page.
@@ -300,6 +298,71 @@ func (f *pageFlow) pageFor(info layout.PageInfo) layout.PageBox {
 	f.entries[info.Index] = pageEntry{inst: inst, master: mp, number: number, box: box, geom: g, left: left, first: first}
 	f.entries = f.entries[:info.Index+1]
 	return box
+}
+
+// pageUsage returns the style:page-usage of a master page's layout (ODF
+// 1.3 Part 3, 19.505): all, left, right or mirrored; "" when it states
+// none.
+func (f *pageFlow) pageUsage(mp *odf.MasterPage) string {
+	if mp == nil {
+		return ""
+	}
+	if pl := f.b.styles.PageLayouts[mp.PageLayout]; pl != nil {
+		return pl.PageUsage
+	}
+	return ""
+}
+
+// pageSide returns the number of a page, whether it is a left page, and
+// whether Writer inserts a blank page before it, from the page before it
+// (nil for the first page), the page usage of its master page and the
+// number it restarts at (0 for none).
+//
+// Writer puts a page on the side its master page asks: right or left
+// for a layout of right or left pages only, else the side of the number
+// a restart states (odd numbers on right pages), else the side after the
+// page before it. A page that would fall on the other side takes a blank
+// page before it, which the page numbers and the page count include and
+// the PDF export leaves out. The first page is a right page; a restart
+// alone sets its side with no blank page. The side follows the pages,
+// not the numbers: a restart at an even number on a right-only master
+// page prints that number on a right page.
+//
+// # Corpus evidence
+//
+//   - probe, odt: chapters on a right-only master page after a title
+//     page print "Right 3 of 7" and "Right 5 of 7" in LibreOffice 26.8,
+//     a chapter longer than a page "Right 3" then "Right 5", a first page
+//     on a left-only master page "Left 2 of 2", left-only chapters after
+//     a title page "Left 2" and "Left 4".
+//   - probe, odt: a right-only master page restarting at 2 after a title
+//     page prints "Right 2 of 3"; a Standard page after it "Page 3", and
+//     the next right-only page "Right 4 of 5", with no blank page before
+//     it.
+//   - probe, odt: a first page restarting at 2 prints "Page 2 of 2".
+func (f *pageFlow) pageSide(prev *pageEntry, usage string, restart int) (number int, left, blank bool) {
+	number = 1
+	natural := false
+	if prev != nil {
+		number = prev.number + 1
+		natural = !prev.left
+	}
+	left = natural
+	sided := usage == "right" || usage == "left"
+	switch {
+	case sided:
+		left = usage == "left"
+	case restart > 0:
+		left = restart%2 == 0
+	}
+	blank = left != natural && (prev != nil || sided)
+	if blank {
+		number++
+	}
+	if restart > 0 {
+		number = restart
+	}
+	return number, left, blank
 }
 
 // singleParts returns the geometries a single page takes its header and
@@ -812,11 +875,16 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 	// page and numbers one page.
 	head, foot := g, g
 	pageH := e.box.Height
-	count := pages + len(f.blanks)
+	// A blank page counts when the page it precedes is printed: the
+	// layout may ask for a page it then leaves out, an empty last one.
+	count := pages
 	after := pages - 1 - info.Index
 	for i := range f.blanks {
-		if i > info.Index {
-			after++
+		if i < pages {
+			count++
+			if i > info.Index {
+				after++
+			}
 		}
 	}
 	if f.opts.SinglePage {
