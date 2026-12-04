@@ -18,8 +18,10 @@ import (
 //   - probe, odt: LibreOffice 26.8 (the pinned gotenberg/gotenberg:9.0.0
 //     image) prints an en-US text:date without a data style as
 //     11/11/26 and a text:time as 19:35:20.
+//   - probe, odt: gotenberg/gotenberg:9.10.3 prints the date without a
+//     data style 3/4/26 and 12/4/26: no leading zero.
 const (
-	defaultDateCode = "mm/dd/yy"
+	defaultDateCode = "m/d/yy"
 	defaultTimeCode = "hh:mm:ss"
 )
 

@@ -22,7 +22,8 @@ import (
 // style the slides' default.
 //
 // The formats, under the pinned image's locale, en-US: the numeric date
-// of automatic order its short date (two-digit year), of fixed order
+// of automatic order its short date (two-digit year, no leading zero:
+// 12/4/26), of fixed order
 // with a four-digit year; the date of an abbreviated month name, of a
 // full month name, and of the full day of the week too; the time of
 // hours and minutes, of seconds too, each with AM/PM or not, hours of two
@@ -106,7 +107,7 @@ func impressFormat(el *odf.Element) (string, int, bool) {
 		case monthText:
 			return "mmm d, yyyy", numfmt.CodeDateDMMMYYYY, true
 		case dayLong && monthLong && el.A(odf.NSNumber, "automatic-order") == "true":
-			return "mm/dd/yy", numfmt.CodeDateShort, true
+			return "m/d/yy", numfmt.CodeDateShort, true
 		case dayLong && monthLong:
 			return "mm/dd/yyyy", numfmt.CodeDateDDMMYYYY, true
 		}

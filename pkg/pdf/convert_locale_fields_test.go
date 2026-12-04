@@ -38,11 +38,11 @@ func TestConvert_LocaleFieldsODT(t *testing.T) {
 		loc  models.Locale
 		want string
 	}{
-		{"", "A 03/04/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
-		{models.LocaleEnUS, "A 03/04/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
+		{"", "A 3/4/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
+		{models.LocaleEnUS, "A 3/4/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
 		{models.LocaleDeDE, "A 04.03.26 B 15:07:09 C Mittwoch, 4. März 2026 D mercredi 4 mars 2026"},
 		{models.LocaleFrFR, "A 04/03/2026 B 15:07:09 C mercredi, 4. mars 2026 D mercredi 4 mars 2026"},
-		{models.LocaleJaJP, "A 03/04/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
+		{models.LocaleJaJP, "A 3/4/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"},
 	} {
 		got, _ := pagesText(t, FromODT(strings.NewReader(src), fonts, WithDate(localeDate), WithLocale(tc.loc)))
 		if strings.Join(got, " ") != tc.want {
@@ -52,7 +52,7 @@ func TestConvert_LocaleFieldsODT(t *testing.T) {
 	// A document whose default style states en-US keeps its formats.
 	stated := strings.Replace(src, `<office:automatic-styles>`, `<office:styles><style:default-style style:family="paragraph"><style:text-properties fo:language="en" fo:country="US"/></style:default-style></office:styles><office:automatic-styles>`, 1)
 	got, _ := pagesText(t, FromODT(strings.NewReader(stated), fonts, WithDate(localeDate), WithLocale(models.LocaleDeDE)))
-	if want := "A 03/04/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"; strings.Join(got, " ") != want {
+	if want := "A 3/4/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"; strings.Join(got, " ") != want {
 		t.Errorf("stated en-US: %q, want %q", got, want)
 	}
 	// A document whose default style states de-DE formats in German,

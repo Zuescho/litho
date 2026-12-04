@@ -17,7 +17,7 @@ func TestImpressFormat(t *testing.T) {
 	for _, tc := range []struct {
 		xml, want, de string
 	}{
-		{`<number:date-style ` + ns + ` number:automatic-order="true"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>`, "mm/dd/yy", "DD.MM.YY"},
+		{`<number:date-style ` + ns + ` number:automatic-order="true"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>`, "m/d/yy", "DD.MM.YY"},
 		{`<number:date-style ` + ns + `><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>`, "mm/dd/yyyy", "DD.MM.YYYY"},
 		{`<number:date-style ` + ns + `><number:day/><number:text>. </number:text><number:month number:textual="true"/><number:text> </number:text><number:year number:style="long"/></number:date-style>`, "mmm d, yyyy", "D. MMM YYYY"},
 		{`<number:date-style ` + ns + `><number:day/><number:month number:style="long" number:textual="true"/><number:year number:style="long"/></number:date-style>`, "mmmm d, yyyy", "D. MMMM YYYY"},
