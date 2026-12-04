@@ -83,11 +83,13 @@ func (d *document) convert() (*typeset.Document, error) {
 		d.scanTOCs(root.Child(w, "body"))
 	}
 	secs := d.body(root)
-	if err := d.ctx.Err(); err != nil {
-		return nil, err
-	}
+	// A refused charge records its refusal and cancels the context: the
+	// refusal names the cause.
 	if d.err != nil {
 		return nil, d.err
+	}
+	if err := d.ctx.Err(); err != nil {
+		return nil, err
 	}
 	tree := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
 	sectEnd := d.endnotesAtSectionEnd()
@@ -133,6 +135,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	// The tree is finished: its paragraphs and runs styled alike share
 	// one style.
 	layout.ShareStyles(d.ctx, tree, d.shared)
+	d.releaseTree()
 	pg := d.newPages(secs)
 	first := pg.box(layout.PageInfo{Name: secs[0].name})
 	var linesPlaced func([]layout.NumberedLine)
@@ -277,7 +280,15 @@ var errSharedStyleWritten = errors.New("a node's style was written after it was 
 // and a converter that changes a node's style after copies the shared
 // value, changes the copy and shares it again.
 func (d *document) share(st *css.Style) *css.Style {
-	return d.shared.ShareCopy(st)
+	if d.tree == nil {
+		return d.shared.ShareCopy(st)
+	}
+	held := d.shared.Len()
+	shared := d.shared.ShareCopy(st)
+	if d.shared.Len() > held {
+		d.holdShared()
+	}
+	return shared
 }
 
 // endnoteBlocks returns the endnote bodies, laid out after the text under a

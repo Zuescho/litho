@@ -132,7 +132,10 @@ type document struct {
 	warned       map[string]bool
 	// err is the first error that ends the conversion met where a
 	// construct is otherwise left out with a warning ([document.stop]).
-	err      error
+	err error
+	// tree charges the tree being built to the conversion's budget until
+	// its styles are shared, nil after ([treeHold]).
+	tree     *treeHold
 	headings []heading
 	// toc rebuilds the tables of contents of the body, nil unless
 	// office.Options.UpdateIndexes is on and the body holds one
@@ -279,7 +282,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	d := &document{
 		ctx: ctx, pkg: pkg, main: main, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(),
 		warned: map[string]bool{}, pictures: map[string]*layout.Picture{}, lineFactors: map[string][3]float64{}, vmlTypes: map[string]int{}, vmlTypeElems: map[string]*ooxml.Element{},
-		settings: settings{defaultTab: 36, math: omml.DefaultSettings()}, shared: css.NewStyles(),
+		settings: settings{defaultTab: 36, math: omml.DefaultSettings()}, shared: css.NewStyles(), tree: &treeHold{mem: limits.BudgetFrom(ctx)},
 		revisions: &revisions{view: opts.TrackedChanges, authors: map[string]int{}, marked: map[*ooxml.Element]bool{}, markEnd: map[*ooxml.Element]bool{}, markStart: map[*ooxml.Element]bool{}, moved: map[*ooxml.Element]bool{}},
 	}
 	if d.root, err = d.part(main); err != nil {
