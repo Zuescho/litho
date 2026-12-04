@@ -1084,6 +1084,18 @@ func (cs *computeState) element(n, parent *html.Node) {
 			// A ::placeholder exists on an input or a textarea alone.
 			continue
 		}
+		if (pe == PseudoFootnoteCall || pe == PseudoFootnoteMarker) && !st.Footnote {
+			// A ::footnote-call and a ::footnote-marker exist on a
+			// footnote element alone (CSS GCPM 3, 3.6 and 3.7): the user
+			// agent's rules for them would give every element of a
+			// distinct style two styles more.
+			continue
+		}
+		if (pe == PseudoNoteCall || pe == PseudoNoteMarker || pe == PseudoNoteCallback) && st.Note == "" {
+			// The pseudo-elements of position: note() exist on a note
+			// element alone.
+			continue
+		}
 		cs.elem++
 		pc := cs.match(n, x)
 		if len(pc) == 0 {

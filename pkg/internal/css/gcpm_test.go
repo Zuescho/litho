@@ -1,7 +1,10 @@
 package css
 
 import (
+	"context"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -155,5 +158,38 @@ func TestBookmarkProperties(t *testing.T) {
 	}
 	if p := c.of("c"); p.BookmarkLevel != 0 || p.BookmarkClosed {
 		t.Errorf("invalid values kept: %+v", p.BookmarkLevel)
+	}
+}
+
+// TestCompute_FootnotePseudosOnNotesAlone computes the pseudo-elements of
+// footnotes and notes on the elements that are footnotes or notes alone:
+// a run of spans each of its own colour holds one style a span, where the
+// user agent's rules for the four pseudo-elements gave each span four
+// styles more.
+func TestCompute_FootnotePseudosOnNotesAlone(t *testing.T) {
+	t.Parallel()
+	var b strings.Builder
+	b.WriteString(`<!DOCTYPE html><p><span id=f style="float: footnote">note</span><span id=n style="position: note(side)">n</span>`)
+	for i := range 1000 {
+		fmt.Fprintf(&b, `<span style="color: #%06x">w%d </span>`, i*7919%0xffffff, i)
+	}
+	root := parseHTML(t, b.String())
+	r := NewResolver(a4, []Sheet{{Sheet: HTMLUserAgent(), Origin: UserAgent}})
+	c, err := r.Compute(context.Background(), root, ComputeOptions{Hints: HTMLHints})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := c.table.Len(); n > 1100 {
+		t.Errorf("%d styles for 1,000 spans of a colour each", n)
+	}
+	f, n := byID(root, "f"), byID(root, "n")
+	if c.Pseudo(f, PseudoFootnoteCall) == nil || c.Pseudo(f, PseudoFootnoteMarker) == nil {
+		t.Error("the footnote has no ::footnote-call or ::footnote-marker")
+	}
+	if c.Pseudo(n, PseudoNoteCall) == nil || c.Pseudo(n, PseudoNoteMarker) == nil {
+		t.Error("the note has no ::note-call or ::note-marker")
+	}
+	if c.Pseudo(f.Parent, PseudoFootnoteCall) != nil || c.Pseudo(f.Parent, PseudoNoteCall) != nil {
+		t.Error("a paragraph has the pseudo-elements of a footnote or a note")
 	}
 }
