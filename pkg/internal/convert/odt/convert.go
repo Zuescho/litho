@@ -77,6 +77,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		ignoreFirstIndent: configSet(pkg.Settings) != nil && setBool(configSet(pkg.Settings), "IgnoreFirstLineIndentInNumbering", true),
 		absoluteAlign:     odf.AbsoluteStartEnd(pkg),
 	}
+	b.holdTree()
 	b.styles.SetDefaultGraphicColours(odf.LegacyShapeColours(pkg))
 	fonts = b.loadEmbeddedFonts(fonts)
 	b.fonts = fonts
@@ -131,6 +132,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	// The tree is finished: its paragraphs and spans styled alike share
 	// one style.
 	layout.ShareStyles(ctx, root, b.shared)
+	b.releaseTree()
 	fittedLimit := 0.0
 	if b.single {
 		fittedLimit = opts.FittedPageLimit()
@@ -289,7 +291,15 @@ var errSharedStyleWritten = errors.New("a node's style was written after it was 
 // and a converter that changes a node's style after copies the shared
 // value, changes the copy and shares it again.
 func (b *builder) share(st *css.Style) *css.Style {
-	return b.shared.ShareCopy(st)
+	if b.tree == nil {
+		return b.shared.ShareCopy(st)
+	}
+	held := b.shared.Len()
+	shared := b.shared.ShareCopy(st)
+	if b.shared.Len() > held {
+		b.holdShared(shared)
+	}
+	return shared
 }
 
 // textBody returns the office:text of office:body (ODF 1.3, Part 3,

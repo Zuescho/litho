@@ -123,6 +123,9 @@ type builder struct {
 	nextID   int
 	nodes    int
 	err      error
+	// tree charges the tree being built to the conversion's budget until
+	// its styles are shared, nil after ([treeHold]).
+	tree *treeHold
 
 	lists *listState
 	notes *noteState
@@ -299,6 +302,9 @@ func (b *builder) node(n *layout.Node) *layout.Node {
 	}
 	if b.nodes%nodeCheckEvery == 0 && b.err == nil {
 		b.err = b.ctx.Err()
+	}
+	if b.tree != nil {
+		b.holdNode(n)
 	}
 	return n
 }
