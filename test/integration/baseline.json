@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-04T09:34:39Z",
+  "captured_at": "2026-12-04T15:13:49Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -79642,18 +79642,20 @@
     "litho/stress": {
       "features": {
         "robustness": {
-          "matched": 31,
+          "matched": 35,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
             "csv-1000k": "pass",
             "csv-100k": "pass",
             "docx-2000pages": "pass",
+            "docx-paragraph-styles": "pass",
             "docx-toc-run-texts": "pass",
             "html-16mib": "pass",
             "html-1mib": "pass",
             "html-4mib": "pass",
             "html-bordered-spans": "pass",
+            "html-coloured-spans": "pass",
             "html-frames-10000": "pass",
             "html-frames-chain-200": "pass",
             "html-frames-documents": "pass",
@@ -79671,6 +79673,8 @@
             "ods-list-options": "pass",
             "ods-many-sheets": "pass",
             "odt-comment-ranges": "pass",
+            "odt-comments-one-point": "pass",
+            "odt-paragraph-styles": "pass",
             "odt-toc-ranges": "pass",
             "odt-toc-template": "pass",
             "pptx-500slides": "pass",
