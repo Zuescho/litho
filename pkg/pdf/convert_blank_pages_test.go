@@ -126,8 +126,9 @@ func TestConvert_BlankPages(t *testing.T) {
 	}
 }
 
-// TestConvert_BlankPagesODT locks WithBlankPages(false) on an ODT whose
-// chapters break to an odd page: the blank pages go.
+// TestConvert_BlankPagesODT locks WithBlankPages on an ODT whose
+// chapters break to an odd page: Writer breaks the page and inserts no
+// blank page, so both values write the same pages.
 func TestConvert_BlankPagesODT(t *testing.T) {
 	t.Parallel()
 	auto := `<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties fo:break-before="odd-page"/></style:style>`
@@ -137,13 +138,11 @@ func TestConvert_BlankPagesODT(t *testing.T) {
 	}
 	src := wordODT(auto, body)
 	fonts := WithConvertFontDirs(convertFontDir(t))
-	got, _ := pagesText(t, FromODT(strings.NewReader(src), fonts))
-	if want := "Title||Chapter one||Chapter two"; strings.Join(got, "|") != want {
-		t.Errorf("kept: pages %q, want %q", got, want)
-	}
-	got, _ = pagesText(t, FromODT(strings.NewReader(src), fonts, WithBlankPages(false)))
-	if want := "Title|Chapter one|Chapter two"; strings.Join(got, "|") != want {
-		t.Errorf("left out: pages %q, want %q", got, want)
+	for _, keep := range []bool{true, false} {
+		got, _ := pagesText(t, FromODT(strings.NewReader(src), fonts, WithBlankPages(keep)))
+		if want := "Title|Chapter one|Chapter two"; strings.Join(got, "|") != want {
+			t.Errorf("WithBlankPages(%v): pages %q, want %q", keep, got, want)
+		}
 	}
 }
 

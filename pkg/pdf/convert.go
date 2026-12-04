@@ -965,9 +965,10 @@ func convertImage(ctx context.Context, src io.Reader, fonts *text.Fonts, o *conv
 }
 
 // skipsBlankPages reports whether a conversion of kind leaves its blank
-// pages out ([WithBlankPages]): a DOCX or ODT source asked to.
+// pages out ([WithBlankPages]): a DOCX source asked to. An ODT source
+// writes no blank page.
 func (o *convertConfig) skipsBlankPages(kind convertKind) bool {
-	return o.skipBlankPages && (kind == kindDOCX || kind == kindODT)
+	return o.skipBlankPages && kind == kindDOCX
 }
 
 // selectWrittenPages makes stream leave out the blank pages of pages

@@ -71,6 +71,7 @@ func TestConvert_PageUsageInsertsBlankPages(t *testing.T) {
 		})
 	}
 }
+
 // TestConvert_HiddenRightPageCountsNoBlank locks the count of a document
 // whose hidden section names a master page of right pages only: the page
 // the layout asks for it is left out, and so is the blank page before it.
@@ -87,5 +88,25 @@ func TestConvert_HiddenRightPageCountsNoBlank(t *testing.T) {
 	}
 	if text := pageText(res.Pages[0]); !strings.Contains(text, "Standard 1 of 1") {
 		t.Errorf("page text %q lacks %q", text, "Standard 1 of 1")
+	}
+}
+
+// TestConvert_OddPageBreakInsertsNoBlankPage locks fo:break-before and
+// fo:break-after odd-page and even-page as Writer prints them: a page
+// break, with no blank page.
+func TestConvert_OddPageBreakInsertsNoBlankPage(t *testing.T) {
+	for _, brk := range []string{`fo:break-before="odd-page"`, `fo:break-before="even-page"`} {
+		d := sidedDoc(`<text:p>Title</text:p><text:p text:style-name="B">One</text:p><text:p text:style-name="B">Two</text:p>`)
+		d.contentAuto += `<style:style style:name="B" style:family="paragraph"><style:paragraph-properties ` + brk + `/></style:style>`
+		res := convertDoc(t, d.pack(t), office.Options{})
+		want := []string{"Standard 1 of 3", "Standard 2 of 3", "Standard 3 of 3"}
+		if len(res.Pages) != len(want) {
+			t.Fatalf("%s: %d pages, want %d", brk, len(res.Pages), len(want))
+		}
+		for i, w := range want {
+			if text := pageText(res.Pages[i]); !strings.Contains(text, w) || res.Pages[i].Blank {
+				t.Errorf("%s: page %d text %q lacks %q, or is blank", brk, i+1, text, w)
+			}
+		}
 	}
 }

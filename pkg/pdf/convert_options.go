@@ -1183,11 +1183,12 @@ func WithUpdatedIndexes(update bool) WordProcessingOption {
 	return wordProcessingOption(func(c *convertConfig) { c.updateIndexes = update })
 }
 
-// WithBlankPages sets whether a DOCX or ODT source writes the blank pages
-// the application inserts so that a section or a chapter starts on a
-// right-hand (odd) or a left-hand (even) page. true, the default, writes
-// them, as Word prints them. false leaves them out, as LibreOffice's PDF
-// export does by default ("skip empty pages"):
+// WithBlankPages sets whether a DOCX source writes the blank pages Word
+// inserts so that a section starts on a right-hand (odd) or a left-hand
+// (even) page: a section of type oddPage or evenPage (ECMA-376 Part 1,
+// 17.6.22) where the page before it already has that parity. true, the
+// default, writes them empty, as Word prints them. false leaves them
+// out, as LibreOffice's PDF export does by default ("skip empty pages"):
 //
 //   - Page numbers: the pages written keep their numbers, and a page count
 //     counts the pages left out, so a document may read "Page 3 of 7" on
@@ -1197,25 +1198,19 @@ func WithUpdatedIndexes(update bool) WordProcessingOption {
 //   - Outline and links: a blank page holds no heading and no target, so
 //     every entry and link keeps its target.
 //
-// What inserts a blank page:
-//
-//   - DOCX: a section that starts on an odd page or an even page
-//     (ECMA-376 Part 1, 17.6.22 type oddPage, evenPage) where the page
-//     before it already has that parity.
-//   - ODT: a paragraph that breaks to an even or an odd page (ODF 1.3 Part
-//     3, 20.191 fo:break-before even-page, odd-page). A page number that
-//     restarts at the parity the page would not have inserts a page Writer
-//     never writes, true or false: the pages count it, as they do in
-//     LibreOffice.
+// An ODT source writes the same pages under both values. Writer inserts
+// a blank page before a page whose master page lays out right or left
+// pages only (ODF 1.3 Part 3, 19.505 style:page-usage), and before a page
+// number that restarts on the other side; the pages count it and no
+// page is written for it, as LibreOffice's PDF export prints the
+// document. A paragraph that breaks to an even or an odd page (ODF 1.3
+// Part 3, 20.191 fo:break-before even-page, odd-page) breaks the page
+// and inserts none, as Writer prints it.
 //
 // Cost: with false the blank pages are known once the document is laid
-// out, so every page is held until the file is written, charged to the
-// conversion's budget, where by default each page leaves memory once
-// written.
-//
-// Not supported: a master page that lays out right or left pages only
-// inserts no blank page before it (ODF 1.3 Part 3, 19.505
-// style:page-usage).
+// out, so every page of a DOCX source is held until the file is written,
+// charged to the conversion's budget, where by default each page leaves
+// memory once written.
 func WithBlankPages(keep bool) WordProcessingOption {
 	return wordProcessingOption(func(c *convertConfig) { c.skipBlankPages = !keep })
 }

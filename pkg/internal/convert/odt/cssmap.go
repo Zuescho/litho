@@ -473,18 +473,24 @@ func lineBreak(p paraState) css.LineBreak {
 }
 
 // pageBreak maps fo:break-before and fo:break-after (ODF 1.3, Part 3,
-// 20.191 and 20.192): page breaks the page, column the column; even-page
-// and odd-page (ODF 1.3) break to a left or right page.
+// 20.191 and 20.192): page breaks the page, column the column. even-page
+// and odd-page break the page and insert no blank page, as Writer prints
+// them: a chapter starts on a right page through its master page's
+// style:page-usage or an odd page number ([pageFlow.pageSide]).
+//
+// # Corpus evidence
+//
+//   - probe, odt: headings of fo:break-before odd-page or even-page, in a
+//     common or an automatic style, and paragraphs of fo:break-after
+//     odd-page, each start a new page in LibreOffice 26.8, numbered on
+//     with no page left out ("Page 2 of 4" after a title page), with
+//     skipped empty pages or kept.
 func pageBreak(v string, cur css.Break) css.Break {
 	switch v {
-	case "page":
+	case "page", "even-page", "odd-page":
 		return css.Page
 	case "column":
 		return css.Column
-	case "even-page":
-		return css.LeftPage
-	case "odd-page":
-		return css.RightPage
 	}
 	return cur
 }
