@@ -503,7 +503,7 @@ func checkRoleMap(ctx context.Context, doc *document.Document, structTreeRoot as
 // It mirrors veraPDF 1.30.2 (GFPDStructElem.getcircularMappingExist). An
 // element is in a circular mapping when following the structure tree root's
 // /RoleMap from its type name, whatever namespace the element declares,
-// revisits a name ([legacyRoleMapCycle]): the chain does not stop on a
+// revisits a name ([roleMapChains.leadsToCycle]): the chain does not stop on a
 // standard type, so a Sect the map sends to Book and Book back to Sect is
 // circular, and so is an element whose chain only enters that cycle. Under
 // ISO 14289-2 an element is also in one when its namespace chain comes back
@@ -569,34 +569,13 @@ func checkCircularRoleMappings(ctx context.Context, doc *document.Document, stru
 	})
 }
 
-// legacyRoleMapCycle reports whether following the /RoleMap from name, one name
-// at a time, revisits a name. Every hop is taken, standard types included, as
-// veraPDF 1.30.2 reads a circular mapping (TaggedPDFRoleMapHelper
-// .circularMappingExist). Each hop either revisits a name or visits a new key
-// of mapping, so the walk ends within len(mapping)+1 hops.
-func legacyRoleMapCycle(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName) bool {
-	visited := map[ast.PdfName]bool{name: true}
-	cur, ok := mapping[name]
-	for range len(mapping) + 1 {
-		if !ok {
-			return false
-		}
-		if visited[cur] {
-			return true
-		}
-		visited[cur] = true
-		cur, ok = mapping[cur]
-	}
-	return false
-}
-
-// roleMapChains answers, for one legacy /RoleMap, [legacyRoleMapCycle] and
-// the standard type the map gives a name ([roleMapChains.standardType]) for
-// every structure type of a tree. Each answer holds for every name the walk
-// passed through on its way, so each name of the map is walked once whatever
-// the number of types asked about: a map whose chains run through thousands
-// of names is read in time linear in its size, where walking the chain anew
-// for each type would take its square.
+// roleMapChains answers, for one legacy /RoleMap, whether a name leads to a
+// cycle ([roleMapChains.leadsToCycle]) and the standard type the map gives it
+// ([roleMapChains.standardType]), for every structure type of a tree. Each
+// answer holds for every name the walk passed through on its way, so each
+// name of the map is walked once whatever the number of types asked about: a
+// map whose chains run through thousands of names is read in time linear in
+// its size, where walking the chain anew for each type would take its square.
 type roleMapChains struct {
 	mapping map[ast.PdfName]ast.PdfName
 	profile string
@@ -614,8 +593,10 @@ func newRoleMapChains(mapping map[ast.PdfName]ast.PdfName, profile string) *role
 	return &roleMapChains{mapping: mapping, profile: profile, cycle: map[ast.PdfName]bool{}, first: map[ast.PdfName]ast.PdfName{}}
 }
 
-// leadsToCycle reports what [legacyRoleMapCycle] reports for name: whether
-// following the map from name, one name at a time, revisits a name.
+// leadsToCycle reports whether following the /RoleMap from name, one name at
+// a time, revisits a name. Every hop is taken, standard types included, as
+// veraPDF 1.30.2 reads a circular mapping (TaggedPDFRoleMapHelper
+// .circularMappingExist).
 func (c *roleMapChains) leadsToCycle(name ast.PdfName) bool {
 	var path []ast.PdfName
 	onPath := map[ast.PdfName]bool{}

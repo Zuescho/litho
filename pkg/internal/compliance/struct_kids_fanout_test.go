@@ -101,7 +101,7 @@ func TestStructWalks_SharedKArrayFanOut(t *testing.T) {
 		}},
 		{"walkNSCheck", sharedKArrayObjs, func(ctx context.Context, doc *document.Document, root ast.PdfDict) {
 			var results []Violation
-			walkNSCheck(ctx, doc, root, defaultStandardNamespaceURI, nil, nil, &results, make(map[int]bool), 0)
+			walkNSCheck(ctx, doc, root, defaultStandardNamespaceURI, nil, newRoleMapChains(nil, "PDF/UA-2"), &results, make(map[int]bool), 0)
 		}},
 		{"significantChildren", sharedKArrayObjs, func(ctx context.Context, doc *document.Document, root ast.PdfDict) {
 			newNSRoleResolver(ctx, doc, root).significantChildren(ctx, doc, root, 0)

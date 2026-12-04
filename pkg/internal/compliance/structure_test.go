@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"maps"
 	"math/rand/v2"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestActualTextPUA_UTF8BOMNotPUA covers the PDF 2.0 UTF-8 text-string form: a
@@ -655,6 +657,27 @@ func walkStandardType(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName, pro
 	return "", false
 }
 
+// legacyRoleMapCycle walks the /RoleMap from name anew, one name at a time,
+// and reports whether it revisits a name: the answer
+// [roleMapChains.leadsToCycle] gives with the map's chains walked once. Each
+// hop either revisits a name or visits a new key of mapping, so the walk ends
+// within len(mapping)+1 hops.
+func legacyRoleMapCycle(mapping map[ast.PdfName]ast.PdfName, name ast.PdfName) bool {
+	visited := map[ast.PdfName]bool{name: true}
+	cur, ok := mapping[name]
+	for range len(mapping) + 1 {
+		if !ok {
+			return false
+		}
+		if visited[cur] {
+			return true
+		}
+		visited[cur] = true
+		cur, ok = mapping[cur]
+	}
+	return false
+}
+
 // TestRoleMapChains_AnswersEachNameOnce gives, over maps of every shape
 // (chains, cycles, self-maps, standard and private types), the answers of
 // walking each chain anew, and walks each name of a map once whatever the
@@ -702,5 +725,56 @@ func TestRoleMapChains_AnswersEachNameOnce(t *testing.T) {
 	}
 	if chains.walked > 2*(n+1) {
 		t.Errorf("the walks visited %d names for a map of %d", chains.walked, n)
+	}
+}
+
+// TestNamespaceRoleMapping_WalksTheLegacyMapOnce pins that ISO 14289-2, 8.2.4
+// t1 reads the legacy /RoleMap of a document once whatever the number of its
+// elements: 2,000 elements of a type whose /RoleMapNS loops through two
+// namespaces each ask whether the legacy map closes a cycle on that type
+// ([elementInCircularMapping]), and the map's chain of 20,000 names is walked
+// once, not once per element.
+func TestNamespaceRoleMapping_WalksTheLegacyMapOnce(t *testing.T) {
+	const elements, names = 2_000, 20_000
+	var rm strings.Builder
+	rm.WriteString("/A /N0")
+	for i := range names {
+		fmt.Fprintf(&rm, " /N%d /N%d", i, i+1)
+	}
+	var kids strings.Builder
+	for range elements {
+		kids.WriteString("<< /S /A /NS 6 0 R /P 4 0 R >> ")
+	}
+	doc, _ := objsDocPDF(t,
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 3 0 R >>",
+		"<< /Type /Pages /Kids [] /Count 0 >>",
+		"<< /Type /StructTreeRoot /K [4 0 R] /RoleMap << "+rm.String()+" >> /Namespaces [6 0 R 7 0 R] >>",
+		"<< /S /Document /NS 5 0 R /P 3 0 R /K ["+kids.String()+"] >>",
+		"<< /Type /Namespace /NS (http://iso.org/pdf2/ssn) >>",
+		"<< /Type /Namespace /NS (http://example.com/ns1) /RoleMapNS << /A [/A 7 0 R] >> >>",
+		"<< /Type /Namespace /NS (http://example.com/ns2) /RoleMapNS << /A [/A 6 0 R] >> >>",
+	)
+	ctx := context.Background()
+	root, err := document.ResolveDict(ctx, doc, ast.PdfIndirectRef{ObjectNum: 3})
+	if err != nil {
+		t.Fatalf("resolving the structure tree root: %v", err)
+	}
+	nsRoleMaps := map[string]ast.PdfDict{}
+	for _, num := range []int{6, 7} {
+		ns, _ := document.ResolveDict(ctx, doc, ast.PdfIndirectRef{ObjectNum: num})
+		uri, _ := document.ResolveString(ctx, doc, ns["NS"])
+		nsRoleMaps[string(uri)], _ = document.ResolveDict(ctx, doc, ns["RoleMapNS"])
+	}
+	chains := newRoleMapChains(LoadRoleMap(ctx, doc, root), string(models.PDFUA2))
+	var results []Violation
+	walkNSCheck(ctx, doc, root, defaultStandardNamespaceURI, nsRoleMaps, chains, &results, make(map[int]bool), 0)
+	if hasRule(results, Rule_14289_2_8_2_4_t01) {
+		t.Errorf("8.2.4 t1 reported for an element whose namespaces loop: %v", results[0])
+	}
+	if _, asked := chains.cycle["A"]; !asked {
+		t.Error("no element asked the legacy map's chains whether A closes a cycle")
+	}
+	if chains.walked > names+2 {
+		t.Errorf("the walks visited %d names for a map of %d", chains.walked, names+1)
 	}
 }

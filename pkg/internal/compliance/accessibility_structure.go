@@ -87,7 +87,7 @@ func checkNamespaceRoleMapping(ctx context.Context, doc *document.Document, cata
 		}
 	}
 
-	walkNSCheck(ctx, doc, treeRoot, defaultNSURI, nsByURI, classicRoleMap, &results, make(map[int]bool), 0)
+	walkNSCheck(ctx, doc, treeRoot, defaultNSURI, nsByURI, newRoleMapChains(classicRoleMap, profile), &results, make(map[int]bool), 0)
 	return results
 }
 
@@ -286,7 +286,7 @@ func reachesNoStandardType(ctx context.Context, doc *document.Document, t struct
 // getRoleMapToSameNamespaceTag), which follow the chain through /RoleMapNS
 // alone: a type in no namespace, or in the PDF 1.7 namespace without a
 // /RoleMapNS, has no equivalent here, since the legacy /RoleMap is read by
-// [legacyRoleMapCycle]. A chain that revisits a type without such an arrival,
+// [roleMapChains.leadsToCycle]. A chain that revisits a type without such an arrival,
 // or that ends, is neither. A chain longer than maxRoleMapNSDepth gets no
 // verdict, so the cap can hide a cycle but never invent one.
 func namespaceRoleLoop(ctx context.Context, doc *document.Document, t structTypeRef) (circular, sameNS bool) {
@@ -624,27 +624,28 @@ func roleMapNSChainOutcome(ctx context.Context, doc *document.Document, typeName
 // (GFSENonStandard), so a chain that loops leaves an element unmapped when the
 // loop is not the circular mapping t2 reads, such as one that stays within a
 // namespace, which is t3's.
-func nsChainLeavesUnmapped(ctx context.Context, doc *document.Document, outcome nsChainOutcome, elem ast.PdfDict, roleMap map[ast.PdfName]ast.PdfName) bool {
+func nsChainLeavesUnmapped(ctx context.Context, doc *document.Document, outcome nsChainOutcome, elem ast.PdfDict, chains *roleMapChains) bool {
 	switch outcome {
 	case nsChainUnmapped:
 		return true
 	case nsChainCircular:
-		return !elementInCircularMapping(ctx, doc, elem, roleMap)
+		return !elementInCircularMapping(ctx, doc, elem, chains)
 	case nsChainStandard, nsChainDepth:
 	}
 	return false
 }
 
 // elementInCircularMapping reports whether ISO 14289-2, 8.2.4 t2 reports elem:
-// its type name closes a cycle in the legacy /RoleMap ([legacyRoleMapCycle]) or
-// its namespace chain returns to the type it left a namespace from
-// ([namespaceRoleLoop]).
-func elementInCircularMapping(ctx context.Context, doc *document.Document, elem ast.PdfDict, roleMap map[ast.PdfName]ast.PdfName) bool {
+// its type name closes a cycle in the legacy /RoleMap
+// ([roleMapChains.leadsToCycle], the map's chains walked once for every
+// element) or its namespace chain returns to the type it left a namespace
+// from ([namespaceRoleLoop]).
+func elementInCircularMapping(ctx context.Context, doc *document.Document, elem ast.PdfDict, chains *roleMapChains) bool {
 	sType, _ := document.ResolveName(ctx, doc, elem["S"])
 	if sType == "" {
 		return false
 	}
-	if legacyRoleMapCycle(roleMap, sType) {
+	if chains.leadsToCycle(sType) {
 		return true
 	}
 	circular, _ := namespaceRoleLoop(ctx, doc, newStructTypeRef(ctx, doc, sType, elem["NS"]))
@@ -685,7 +686,7 @@ func roleMapChainReachesStandard(roleMap map[ast.PdfName]ast.PdfName, typeName a
 // walked: a crafted /K cycle would otherwise recurse forever, and stack
 // exhaustion is not recoverable in Go. The depth cap bounds inline-dict
 // nesting, which carries no object numbers for the visited set.
-func walkNSCheck(ctx context.Context, doc *document.Document, node ast.PdfDict, defaultNSURI string, nsRoleMaps map[string]ast.PdfDict, roleMap map[ast.PdfName]ast.PdfName, results *[]Violation, visited map[int]bool, depth int) {
+func walkNSCheck(ctx context.Context, doc *document.Document, node ast.PdfDict, defaultNSURI string, nsRoleMaps map[string]ast.PdfDict, chains *roleMapChains, results *[]Violation, visited map[int]bool, depth int) {
 	if ctx.Err() != nil || depth > maxStructTreeDepth {
 		return
 	}
@@ -726,8 +727,8 @@ func walkNSCheck(ctx context.Context, doc *document.Document, node ast.PdfDict, 
 			// veraPDF reads it ([nsChainLeavesUnmapped]). The standard-namespace
 			// branch below reads the same way.
 			outcome := roleMapNSChainOutcome(ctx, doc, sType, elemNSURI, nsRoleMaps)
-			if nsChainLeavesUnmapped(ctx, doc, outcome, node, roleMap) &&
-				!legacyRoleMapMaps(roleMap, sType, declaredNSURI, nsRoleMaps) {
+			if nsChainLeavesUnmapped(ctx, doc, outcome, node, chains) &&
+				!legacyRoleMapMaps(chains.mapping, sType, declaredNSURI, nsRoleMaps) {
 				*results = append(*results, failf(Rule_14289_2_8_2_4_t01,
 					"structure type %s in namespace %q is not mapped to a standard namespace",
 					sType, elemNSURI)...)
@@ -749,8 +750,8 @@ func walkNSCheck(ctx context.Context, doc *document.Document, node ast.PdfDict, 
 			// t01 fires when the type does not reach a standard type; an element
 			// t02 reports is excluded.
 			outcome := roleMapNSChainOutcome(ctx, doc, sType, elemNSURI, nsRoleMaps)
-			if nsChainLeavesUnmapped(ctx, doc, outcome, node, roleMap) &&
-				!legacyRoleMapMaps(roleMap, sType, declaredNSURI, nsRoleMaps) {
+			if nsChainLeavesUnmapped(ctx, doc, outcome, node, chains) &&
+				!legacyRoleMapMaps(chains.mapping, sType, declaredNSURI, nsRoleMaps) {
 				*results = append(*results, failf(Rule_14289_2_8_2_4_t01,
 					"structure type %s in standard namespace %q is not a standard type and is not role-mapped",
 					sType, elemNSURI)...)
@@ -777,16 +778,16 @@ func walkNSCheck(ctx context.Context, doc *document.Document, node ast.PdfDict, 
 			return
 		}
 		for _, kid := range arr {
-			walkNSCheckChild(ctx, doc, kid, defaultNSURI, nsRoleMaps, roleMap, results, visited, depth)
+			walkNSCheckChild(ctx, doc, kid, defaultNSURI, nsRoleMaps, chains, results, visited, depth)
 		}
 	} else {
-		walkNSCheckChild(ctx, doc, kObj, defaultNSURI, nsRoleMaps, roleMap, results, visited, depth)
+		walkNSCheckChild(ctx, doc, kObj, defaultNSURI, nsRoleMaps, chains, results, visited, depth)
 	}
 }
 
 // walkNSCheckChild resolves one /K child and recurses into it, skipping
 // references already walked.
-func walkNSCheckChild(ctx context.Context, doc *document.Document, kid ast.PdfObject, defaultNSURI string, nsRoleMaps map[string]ast.PdfDict, roleMap map[ast.PdfName]ast.PdfName, results *[]Violation, visited map[int]bool, depth int) {
+func walkNSCheckChild(ctx context.Context, doc *document.Document, kid ast.PdfObject, defaultNSURI string, nsRoleMaps map[string]ast.PdfDict, chains *roleMapChains, results *[]Violation, visited map[int]bool, depth int) {
 	if ref, ok := kid.(ast.PdfIndirectRef); ok {
 		if visited[ref.ObjectNum] {
 			return
@@ -797,7 +798,7 @@ func walkNSCheckChild(ctx context.Context, doc *document.Document, kid ast.PdfOb
 	if err != nil || d == nil {
 		return
 	}
-	walkNSCheck(ctx, doc, d, defaultNSURI, nsRoleMaps, roleMap, results, visited, depth+1)
+	walkNSCheck(ctx, doc, d, defaultNSURI, nsRoleMaps, chains, results, visited, depth+1)
 }
 
 // maxRoleMapNSDepth bounds the namespace role-map (/RoleMapNS) and legacy
