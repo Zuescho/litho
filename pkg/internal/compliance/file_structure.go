@@ -570,7 +570,7 @@ func checkPostEOFData(ctx context.Context, doc *document.Document, profile strin
 // /F, /FFilter, or /FDecodeParms. A stream in twice fails it twice; see
 // [cosReachedTwice].
 func checkStreamExternalKeys(ctx context.Context, doc *document.Document, profile string, twice map[int]bool) []Violation {
-	return reachedFindings(twice, sweptStructureFindings(ctx, doc, profile).externalKeys)
+	return reachedFindings(ctx, twice, sweptStructureFindings(ctx, doc, profile).externalKeys)
 }
 
 // streamExternalKeysAt returns the violations of [checkStreamExternalKeys] on
@@ -591,7 +591,7 @@ func streamExternalKeysAt(objNum int, stream ast.PdfStream, profile string) []Vi
 // checkStreamLZW validates §6.1.10: LZWDecode filter is not permitted. A
 // stream in twice fails it twice; see [cosReachedTwice].
 func checkStreamLZW(ctx context.Context, doc *document.Document, profile string, twice map[int]bool) []Violation {
-	return reachedFindings(twice, sweptStructureFindings(ctx, doc, profile).lzw)
+	return reachedFindings(ctx, twice, sweptStructureFindings(ctx, doc, profile).lzw)
 }
 
 // streamLZWAt returns the violations of [checkStreamLZW] on stream object
@@ -660,7 +660,7 @@ func checkNonStandardFilters(ctx context.Context, doc *document.Document, profil
 	if PDFAPart(profile) == 1 || streamFilterRule(profile).Specification == "" {
 		return nil
 	}
-	return reachedFindings(twice, sweptStructureFindings(ctx, doc, profile).nonStandardFilters)
+	return reachedFindings(ctx, twice, sweptStructureFindings(ctx, doc, profile).nonStandardFilters)
 }
 
 // nonStandardFiltersAt returns the violations of [checkNonStandardFilters] on

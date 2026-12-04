@@ -231,6 +231,30 @@ func (s *violationSink) drop(rule Rule) {
 	s.dropped[rule]++
 }
 
+// keptAndDropped returns the violations the sink kept and, per rule, how many
+// it dropped, without counting them into the run's tally: for a finding the
+// run reports later, as many times as it reaches it (see [reachedFindings]),
+// which counts them then with [countDropped].
+func (s *violationSink) keptAndDropped() ([]Violation, map[Rule]int) {
+	dropped := s.dropped
+	s.dropped = nil
+	return *s.out, dropped
+}
+
+// countDropped counts dropped, times over, into the tally of the validation
+// run ctx carries.
+func countDropped(ctx context.Context, dropped map[Rule]int, times int) {
+	tally, _ := ctx.Value(runTallyKey{}).(*runTally)
+	if tally == nil || len(dropped) == 0 {
+		return
+	}
+	scaled := make(map[Rule]int, len(dropped))
+	for rule, n := range dropped {
+		scaled[rule] = n * times
+	}
+	tally.add(scaled)
+}
+
 // violations returns the violations the sink kept, in the order they were
 // stated, and counts the ones it dropped into the run's tally. Call it once,
 // when the check is done.

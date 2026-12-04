@@ -167,7 +167,7 @@ func checkNumericLimits(ctx context.Context, doc *document.Document, profile str
 	// the walk appends violations, and Go randomises map iteration, so an
 	// unsorted walk reported the same findings in a different order on
 	// consecutive runs of the same binary.
-	results = append(results, reachedFindings(twice, sweptStructureFindings(ctx, doc, profile).numericLimits)...)
+	results = append(results, reachedFindings(ctx, twice, sweptStructureFindings(ctx, doc, profile).numericLimits)...)
 	if ctx.Err() != nil {
 		return results
 	}
@@ -182,7 +182,7 @@ func checkNumericLimits(ctx context.Context, doc *document.Document, profile str
 		if v.site.objNum != 0 {
 			overflow = countOverflows(doc.IntegerOverflows(v.site.objNum))
 		}
-		results = append(results, checkObjectNumericLimits(v.value, v.where+", read again", part, profile, overflow)...)
+		results = append(results, checkObjectNumericLimits(ctx, v.value, v.where+", read again", part, profile, overflow)...)
 	}
 
 	// The trailer dictionary is not an indirect object, so the walk above never
@@ -198,9 +198,9 @@ func checkNumericLimits(ctx context.Context, doc *document.Document, profile str
 	// (root/trailer[0]/Info[0]); see [trailerFormatViolations].
 	if !doc.TrailerSynthesized {
 		trailer := doc.TrailerAsWritten()
-		results = append(results, checkObjectNumericLimits(trailer, "trailer", part, profile, nil)...)
+		results = append(results, checkObjectNumericLimits(ctx, trailer, "trailer", part, profile, nil)...)
 		if info, ok := trailer["Info"].(ast.PdfDict); ok {
-			results = append(results, checkObjectNumericLimits(info, "trailer /Info", part, profile, nil)...)
+			results = append(results, checkObjectNumericLimits(ctx, info, "trailer /Info", part, profile, nil)...)
 		}
 	}
 
@@ -211,11 +211,16 @@ func checkNumericLimits(ctx context.Context, doc *document.Document, profile str
 // numericLimitsAt returns the violations of [checkNumericLimits] on object
 // objNum, which resolved to obj, for a profile of ISO 19005 part part: its
 // values against the implementation limits, and its /Filter names read again.
-func numericLimitsAt(ctx context.Context, doc *document.Document, objNum int, obj ast.PdfObject, part int, profile string) []Violation {
+// An object fails a limit once per value past it, so it keeps as many as the
+// run keeps ([violationSink]), and returns how many of each rule it dropped,
+// which [reachedFindings] counts as often as it reports the object.
+func numericLimitsAt(ctx context.Context, doc *document.Document, objNum int, obj ast.PdfObject, part int, profile string) ([]Violation, map[Rule]int) {
 	where := fmt.Sprintf("object %d", objNum)
 	overflow := countOverflows(doc.IntegerOverflows(objNum))
-	found := checkObjectNumericLimits(obj, where, part, profile, overflow)
-	return append(found, streamFilterLimits(ctx, doc, obj, where, profile)...)
+	found := newViolationSink(ctx)
+	objectNumericLimits(found, obj, where, part, profile, overflow)
+	kept, dropped := found.keptAndDropped()
+	return append(kept, streamFilterLimits(ctx, doc, obj, where, profile)...), dropped
 }
 
 // withoutZeroRule drops the violations carrying the zero Rule. PDF/A-4 drops
@@ -666,26 +671,30 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 }
 
 // checkObjectNumericLimits checks a single resolved object for numeric limit
-// violations. It handles nested dicts and arrays recursively. where names the
-// carrier for the violation context, since not every carrier is an indirect
-// object: the trailer dictionary has no object number of its own. overflow
-// counts the integer literals the object's parse read as reals (see
-// [checkNumberLimits]).
-func checkObjectNumericLimits(obj ast.PdfObject, where string, part int, profile string, overflow map[float64]int) []Violation {
-	var results []Violation
+// violations, see [objectNumericLimits], keeping as many of them as the run
+// keeps.
+func checkObjectNumericLimits(ctx context.Context, obj ast.PdfObject, where string, part int, profile string, overflow map[float64]int) []Violation {
+	found := newViolationSink(ctx)
+	objectNumericLimits(found, obj, where, part, profile, overflow)
+	return found.violations()
+}
 
+// objectNumericLimits states into found the numeric limit violations of a
+// single resolved object. It handles nested dicts and arrays recursively.
+// where names the carrier for the violation context, since not every carrier
+// is an indirect object: the trailer dictionary has no object number of its
+// own. overflow counts the integer literals the object's parse read as reals
+// (see [checkNumberLimits]).
+func objectNumericLimits(found *violationSink, obj ast.PdfObject, where string, part int, profile string, overflow map[float64]int) {
 	switch v := obj.(type) {
 	case ast.PdfInt:
 		val := int64(v)
 		if val > maxIntegerValue || val < minIntegerValue {
-			results = append(results, Violation{
-				Rule:    integerRangeRule(profile),
-				Context: fmt.Sprintf("%s: integer %d out of range", where, val),
-			})
+			found.addf(integerRangeRule(profile), "%s: integer %d out of range", where, val)
 		}
 
 	case ast.PdfReal:
-		results = append(results, checkNumberLimits(float64(v), part, profile, where, overflow)...)
+		found.add(checkNumberLimits(float64(v), part, profile, where, overflow)...)
 
 	case ast.PdfString:
 		maxStr := maxStringBytes1
@@ -693,10 +702,7 @@ func checkObjectNumericLimits(obj ast.PdfObject, where string, part int, profile
 			maxStr = maxStringBytes2
 		}
 		if len(v) > maxStr {
-			results = append(results, Violation{
-				Rule:    stringLengthRule(profile),
-				Context: fmt.Sprintf("%s: string length %d exceeds %d", where, len(v), maxStr),
-			})
+			found.addf(stringLengthRule(profile), "%s: string length %d exceeds %d", where, len(v), maxStr)
 		}
 
 	case ast.PdfName:
@@ -708,46 +714,35 @@ func checkObjectNumericLimits(obj ast.PdfObject, where string, part int, profile
 		// veraPDF 1.30 fails ISO 19005-1, 6.1.12 t4 and ISO 19005-2, 6.1.13
 		// t4 on it.
 		if len(v) > maxNameBytes {
-			results = append(results, Violation{
-				Rule:    nameLengthRule(profile),
-				Context: fmt.Sprintf("%s: name length %d exceeds %d", where, len(v), maxNameBytes),
-			})
+			found.addf(nameLengthRule(profile), "%s: name length %d exceeds %d", where, len(v), maxNameBytes)
 		}
 
 	case ast.PdfArray:
 		// PDF/A-1: array capacity limit.
 		if part == 1 && len(v) > maxArrayCap1 {
-			results = append(results, Violation{
-				Rule:    Rule_19005_1_6_1_12_t05,
-				Context: fmt.Sprintf("%s: array capacity %d exceeds %d", where, len(v), maxArrayCap1),
-			})
+			found.addf(Rule_19005_1_6_1_12_t05, "%s: array capacity %d exceeds %d", where, len(v), maxArrayCap1)
 		}
 		for _, elem := range v {
-			results = append(results, checkObjectNumericLimits(elem, where, part, profile, overflow)...)
+			objectNumericLimits(found, elem, where, part, profile, overflow)
 		}
 
 	case ast.PdfDict:
 		// PDF/A-1: dictionary capacity limit.
 		if part == 1 && len(v) > maxDictCap1 {
-			results = append(results, Violation{
-				Rule:    Rule_19005_1_6_1_12_t06,
-				Context: fmt.Sprintf("%s: dict capacity %d exceeds %d", where, len(v), maxDictCap1),
-			})
+			found.addf(Rule_19005_1_6_1_12_t06, "%s: dict capacity %d exceeds %d", where, len(v), maxDictCap1)
 		}
 		// Key order, because the recursion emits violations: a dictionary is a
 		// Go map, so an unsorted walk reported the same two out-of-range reals
 		// in a different order on consecutive runs.
 		for _, key := range slices.Sorted(maps.Keys(v)) {
-			results = append(results, checkObjectNumericLimits(key, where, part, profile, overflow)...)
-			results = append(results, checkObjectNumericLimits(v[key], where, part, profile, overflow)...)
+			objectNumericLimits(found, key, where, part, profile, overflow)
+			objectNumericLimits(found, v[key], where, part, profile, overflow)
 		}
 
 	case ast.PdfStream:
 		// Check the stream dictionary.
 		if v.Dict != nil {
-			results = append(results, checkObjectNumericLimits(v.Dict, where, part, profile, overflow)...)
+			objectNumericLimits(found, v.Dict, where, part, profile, overflow)
 		}
 	}
-
-	return results
 }

@@ -71,6 +71,9 @@ type structureFindings struct {
 type objectFindings struct {
 	objNum     int
 	violations []Violation
+	// dropped counts, per rule, the violations of the object a sink did
+	// not keep (see [violationSink.keptAndDropped]).
+	dropped map[Rule]int
 }
 
 // streamLength is the /Length an uncompressed stream declares, when
@@ -194,7 +197,9 @@ func (f *structureFindings) visit(ctx context.Context, doc *document.Document, o
 			}
 		}
 	}
-	add(&f.numericLimits, numericLimitsAt(ctx, doc, objNum, obj, f.part, f.profile))
+	if found, dropped := numericLimitsAt(ctx, doc, objNum, obj, f.part, f.profile); len(found) > 0 {
+		f.numericLimits = append(f.numericLimits, objectFindings{objNum: objNum, violations: found, dropped: dropped})
+	}
 	if found := type4FunctionLimitsAt(ctx, doc, objNum, obj, f.part, f.profile); len(found) > 0 {
 		if f.type4 == nil {
 			f.type4 = make(map[int][]Violation)
@@ -243,7 +248,7 @@ func sweptStructureFindings(ctx context.Context, doc *document.Document, profile
 
 // reachedFindings returns the violations of findings in order, each object's
 // stated twice when veraPDF reaches it twice; see [cosReachedTwice].
-func reachedFindings(twice map[int]bool, findings []objectFindings) []Violation {
+func reachedFindings(ctx context.Context, twice map[int]bool, findings []objectFindings) []Violation {
 	n := 0
 	for _, f := range findings {
 		n += len(f.violations)
@@ -251,6 +256,11 @@ func reachedFindings(twice map[int]bool, findings []objectFindings) []Violation 
 	results := make([]Violation, 0, n)
 	for _, f := range findings {
 		results = append(results, asReached(twice, f.objNum, f.violations)...)
+		times := 1
+		if twice[f.objNum] {
+			times = 2
+		}
+		countDropped(ctx, f.dropped, times)
 	}
 	return results
 }
