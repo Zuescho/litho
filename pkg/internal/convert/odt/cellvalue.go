@@ -47,14 +47,17 @@ const faultyFormula = "** Expression is faulty **"
 // cellValueText returns the text Writer shows for the table cell c in
 // place of its paragraphs' text, false when it shows the paragraphs: a
 // cell with an office:value-type whose cell style names a data style and
-// whose paragraphs hold no text shows its value in that format, and a
-// string cell its office:string-value. A cell whose paragraphs hold text
-// shows it, whatever its value. A table:formula naming the reference
-// <?>, which Writer writes for a cell a deleted row or column took away,
-// shows Writer's error text whatever value and text the cell keeps:
-// Writer computes the formula again on load and fails. A data style of no
-// language formats in the conversion's locale, whatever language the
-// text states, as Writer formats in its system locale.
+// whose content is one paragraph shows its value in that format, whatever
+// the paragraph's text, and a string cell its office:string-value. A
+// cell of two paragraphs or more shows them, and so does a cell of value
+// 0 in the standard (General) number format without a formula: Writer
+// leaves such a cell's text as it stands rather than show a 0. A
+// table:formula naming the reference <?>, which Writer writes for a cell
+// a deleted row or column took away, shows Writer's error text whatever
+// value and text the cell keeps: Writer computes the formula again on
+// load and fails. A data style of no language formats in the
+// conversion's locale, whatever language the text states, as Writer
+// formats in its system locale.
 //
 // # Corpus evidence
 //
@@ -70,7 +73,15 @@ const faultyFormula = "** Expression is faulty **"
 //     "USD") where the string cell's paragraph says "This text should not
 //     appear".
 //   - libreoffice/odt: odfexport/tdf131025_noZerosInTable.odt prints
-//     "Banana" in a cell of value 0.
+//     "Banana" in a cell of value 0 in its standard number format.
+//   - probe, odt: gotenberg/gotenberg:9.10.3 prints a cell of value
+//     1234.5 in a style of grouping and two decimals 1,234.50 whether its
+//     paragraph says "1234.5", "1.234,5", "1234.5 kg", "99" or "abc", a
+//     value of 7 whose paragraph says "1234.5" 7.00, a heading of text
+//     "h" 5.00 for a value of 5; a cell of two paragraphs keeps them, two
+//     empty ones printing nothing; value 0 prints 0.00 in that style, 0 in
+//     a style of no decimals, 0.0% in a percentage style, and the text
+//     "abc" in the standard format, which prints 1234.5 for that value.
 func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	if strings.Contains(c.A(odf.NSTable, "formula"), "<?>") {
 		return faultyFormula, true
@@ -79,7 +90,7 @@ func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	if vt == "string" {
 		return c.Lookup(odf.NSOffice, "string-value")
 	}
-	if strings.TrimSpace(c.TextContent()) != "" {
+	if !singleParagraph(c) {
 		return "", false
 	}
 	var v numfmt.Value
@@ -99,7 +110,44 @@ func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	default:
 		return "", false
 	}
-	return b.formatValue(b.cellDataStyle(c.A(odf.NSTable, "style-name")), v, office.FieldLocale(b.locale, ""))
+	style := b.cellDataStyle(c.A(odf.NSTable, "style-name"))
+	if v.Number == 0 && c.A(odf.NSTable, "formula") == "" && b.generalStyle(style) {
+		return "", false
+	}
+	return b.formatValue(style, v, office.FieldLocale(b.locale, ""))
+}
+
+// singleParagraph reports a table cell whose content is one text:p or
+// text:h, the one text node whose text Writer replaces by the cell's
+// value.
+func singleParagraph(c *odf.Element) bool {
+	n := 0
+	for _, k := range c.Children {
+		switch {
+		case k.IsText():
+			if strings.TrimSpace(k.Text) != "" {
+				return false
+			}
+		case k.Is(odf.NSText, "p") || k.Is(odf.NSText, "h"):
+			n++
+		default:
+			return false
+		}
+	}
+	return n == 1
+}
+
+// generalStyle reports a data style name that is a number style in the
+// standard format, General ([odf.DataStyles.Code]).
+func (b *builder) generalStyle(name string) bool {
+	if name == "" {
+		return false
+	}
+	if b.data == nil {
+		b.data = odf.NewDataStyles(b.pkg)
+	}
+	el := b.data.Element(b.scope, name)
+	return el != nil && el.Is(odf.NSNumber, "number-style") && b.data.Code(b.scope, name) == "General"
 }
 
 // formatValue returns v in the data style name, false when name is ""
