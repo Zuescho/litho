@@ -5,11 +5,14 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
@@ -323,5 +326,44 @@ func TestConvert_UpdatedTOCIgnoresTheBodysEnd(t *testing.T) {
 		if got := entries(doc.Pages[0]); got != "One.1|Two.2" {
 			t.Errorf("%s: entries %q", name, got)
 		}
+	}
+}
+
+// TestSourceRuns_CapsAnEntrysText copies at most four times
+// maxOutlineTitleRunes bytes of a heading's text, and as many runs, into
+// its entry: a heading of one run of many texts, or of one long text,
+// would otherwise be copied whole by every table rebuilt.
+func TestSourceRuns_CapsAnEntrysText(t *testing.T) {
+	limit := 4 * maxOutlineTitleRunes
+	text := func(s string) *ooxml.Element {
+		el := wEl("t", nil)
+		el.Text = s
+		return el
+	}
+	many := wEl("r", nil)
+	for range 20_000 {
+		many.Children = append(many.Children, text("ab"))
+	}
+	for name, p := range map[string]*ooxml.Element{
+		"many texts":  wEl("p", nil, many),
+		"long text":   wEl("p", nil, wEl("r", nil, text(strings.Repeat("é", 100_000)))),
+		"empty texts": wEl("p", nil, wEl("r", nil, slices.Repeat([]*ooxml.Element{text("")}, 20_000)...)),
+	} {
+		runs := (&document{}).sourceRuns(tocSource{p: p}, tocSwitches{})
+		size := 0
+		for _, r := range runs {
+			s := r.Child(w, "t").Text
+			if !utf8.ValidString(s) {
+				t.Errorf("%s: text cut inside a character", name)
+			}
+			size += len(s)
+		}
+		if len(runs) > limit || size > limit {
+			t.Errorf("%s: %d runs, %d bytes, want at most %d of each", name, len(runs), size, limit)
+		}
+	}
+	short := (&document{}).sourceRuns(tocSource{p: wEl("p", nil, wEl("r", nil, text("Heading")))}, tocSwitches{})
+	if len(short) != 1 || short[0].Child(w, "t").Text != "Heading" {
+		t.Errorf("a short heading's runs %v", short)
 	}
 }

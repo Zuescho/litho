@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -900,7 +901,9 @@ func label(n *layout.Node) string {
 // in its entry, field results included and field codes, deleted text,
 // notes and drawings left out; tabs and line breaks print as spaces
 // unless the switches keep them. Leading and trailing spaces are
-// dropped.
+// dropped. An entry holds at most four times [maxOutlineTitleRunes]
+// bytes of text and as many runs, a text cut at a character boundary,
+// since every table rebuilt copies it.
 //
 // # Corpus evidence
 //
@@ -910,7 +913,8 @@ func label(n *layout.Node) string {
 //     size and underline do not pass to the entry.
 func (d *document) sourceRuns(src tocSource, sw tocSwitches) []*ooxml.Element {
 	var out []*ooxml.Element
-	size := 0
+	size, limit := 0, 4*maxOutlineTitleRunes
+	full := func() bool { return size > limit || len(out) >= limit }
 	// instr counts the fields whose codes are being read.
 	var fields []bool
 	inCode := func() bool {
@@ -935,13 +939,16 @@ func (d *document) sourceRuns(src tocSource, sw tocSwitches) []*ooxml.Element {
 			return
 		}
 		for _, k := range e.Kids() {
-			if size > 4*maxOutlineTitleRunes {
+			if full() {
 				return
 			}
 			switch {
 			case k.Is(w, "r"):
 				rpr := k.Child(w, "rPr")
 				for _, c := range k.Kids() {
+					if full() {
+						return
+					}
 					switch {
 					case c.Is(w, "fldChar"):
 						switch attrOr(c, "fldCharType") {
@@ -961,7 +968,7 @@ func (d *document) sourceRuns(src tocSource, sw tocSwitches) []*ooxml.Element {
 					case inCode():
 					case c.Is(w, "t"):
 						t := wEl("t", []xml.Attr{{Name: xml.Name{Space: xmlNS, Local: "space"}, Value: "preserve"}})
-						t.Text = c.Text
+						t.Text = cutBytes(c.Text, limit-size)
 						size += len(c.Text)
 						add(rpr, t)
 					case c.Is(w, "tab") && sw.tabs, c.Is(w, "br") && sw.breaks:
@@ -984,6 +991,18 @@ func (d *document) sourceRuns(src tocSource, sw tocSwitches) []*ooxml.Element {
 	walk(src.p, 0)
 	trimRuns(out)
 	return out
+}
+
+// cutBytes returns s cut to at most n bytes at a character boundary.
+func cutBytes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	n = max(n, 0)
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // trimRuns drops the spaces that start the first text and end the last
