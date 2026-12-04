@@ -55,6 +55,17 @@ func TestConvert_LocaleFieldsODT(t *testing.T) {
 	if want := "A 03/04/26 B 15:07:09 C Wednesday, 4. March 2026 D mercredi 4 mars 2026"; strings.Join(got, " ") != want {
 		t.Errorf("stated en-US: %q, want %q", got, want)
 	}
+	// A document whose default style states de-DE formats in German,
+	// whatever the locale, and a span of fr-FR in French.
+	german := strings.Replace(stated, `fo:language="en" fo:country="US"`, `fo:language="de" fo:country="DE"`, 1)
+	german = strings.Replace(german, `<text:p>B <text:time/></text:p>`, `<text:p>B <text:span text:style-name="FR"><text:date/></text:span></text:p>`, 1)
+	german = strings.Replace(german, `</office:automatic-styles>`, `<style:style style:name="FR" style:family="text"><style:text-properties fo:language="fr" fo:country="FR"/></style:style></office:automatic-styles>`, 1)
+	for _, loc := range []models.Locale{"", models.LocaleFrFR} {
+		got, _ = pagesText(t, FromODT(strings.NewReader(german), fonts, WithDate(localeDate), WithLocale(loc)))
+		if want := "A 04.03.26 B 04/03/2026 C Mittwoch, 4. März 2026 D mercredi 4 mars 2026"; strings.Join(got, " ") != want {
+			t.Errorf("stated de-DE under %q: %q, want %q", loc, got, want)
+		}
+	}
 }
 
 // TestConvert_LocaleFieldsDOCX locks WithLocale on the DATE and TIME

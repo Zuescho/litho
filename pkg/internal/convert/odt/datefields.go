@@ -38,7 +38,8 @@ var durationRE = regexp.MustCompile(`^(-)?P(?:(\d{1,9})Y)?(?:(\d{1,9})M)?(?:(\d{
 // text:date-adjust or text:time-adjust, in its data style, or a default
 // one; false for a field text:fixed holds or without a conversion date,
 // which shows the content the document saved. Writer updates such a
-// field to the moment it prints the document.
+// field to the moment it prints the document, in the language of the
+// text it sits in ([office.TextLocale]).
 //
 // # Corpus evidence
 //
@@ -51,7 +52,7 @@ func (b *builder) dateField(c *odf.Element, lang string) (string, bool) {
 		return "", false
 	}
 	t := b.date
-	loc := office.FieldLocale(b.locale, lang)
+	loc := office.TextLocale(b.locale, lang)
 	code := defaultDateCode
 	if loc != "" {
 		code = numfmt.Code(loc, numfmt.CodeDateShort)
