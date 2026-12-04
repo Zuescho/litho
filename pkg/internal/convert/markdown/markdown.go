@@ -160,14 +160,83 @@ func renderFile(ctx context.Context, fsys fs.FS, path string, read, maxBytes, fi
 //     bytes of tree a byte (TestASTNodeCostCoversANode).
 const astNodeCost = 256
 
+// maxParseNesting is how deep the Markdown parser nests blocks, past which
+// it parses no block: gomarkdown's own maxNesting.
+const maxParseNesting = 64
+
+// freeNesting is how deep a line of Markdown nests in quotes and lists
+// before the copies the parser makes of it are charged ([parseCost]).
+// Memory guard, not spec-mandated: a document's quotes and lists nest a
+// few levels, which the source's own charge covers.
+const freeNesting = 4
+
+// parseCost returns what parsing src holds past the source while it runs,
+// as the budget counts it: the parser copies the content of a quote or a
+// list item into a buffer of its own for each block it nests in, every
+// level held at once, so a line nested d levels deep is copied d times,
+// [maxParseNesting] at most. The levels within [freeNesting] are not
+// counted. A line's depth is read from its start: each > marker, each
+// list marker and every two columns of indentation.
+//
+// # Corpus evidence
+//
+//   - probe, markdown: 4.5 MB of quotes nested one level more each line
+//     held 650 MiB of heap while gomarkdown parsed it, for two pages.
+func parseCost(src []byte) int64 {
+	cost := int64(0)
+	for len(src) > 0 {
+		line := src
+		if i := bytes.IndexByte(src, '\n'); i >= 0 {
+			line, src = src[:i+1], src[i+1:]
+		} else {
+			src = nil
+		}
+		depth, indent := 0, 0
+	prefix:
+		for i := 0; i < len(line) && depth < maxParseNesting; i++ {
+			switch c := line[i]; {
+			case c == ' ':
+				indent++
+			case c == '\t':
+				indent += 4
+			case c == '>', (c == '-' || c == '*' || c == '+') && i+1 < len(line) && (line[i+1] == ' ' || line[i+1] == '\t'):
+				depth++
+			case c >= '0' && c <= '9':
+				// An ordered list marker: digits, then . or ) and a space.
+				j := i
+				for j < len(line) && line[j] >= '0' && line[j] <= '9' {
+					j++
+				}
+				if j+1 >= len(line) || line[j] != '.' && line[j] != ')' || line[j+1] != ' ' && line[j+1] != '\t' {
+					break prefix
+				}
+				depth, i = depth+1, j
+			default:
+				break prefix
+			}
+		}
+		depth = min(depth+indent/2, maxParseNesting)
+		if depth > freeNesting {
+			cost += int64(len(line)) * int64(depth-freeNesting)
+		}
+	}
+	return cost
+}
+
 // render returns the HTML the Markdown src renders to, the renderer's
 // output at its defaults, and the text of its first heading. It charges
-// the conversion's budget the parsed tree while it renders it
+// the conversion's budget what the parser copies of deeply nested content
+// while it parses ([parseCost]), the parsed tree while it renders it
 // ([astNodeCost]), then the rendered body, which the caller releases once
 // it drops the body.
 func render(ctx context.Context, src []byte) (body []byte, title string, err error) {
-	doc := md.Parse(src, nil)
 	mem := limits.BudgetFrom(ctx)
+	copies := parseCost(src)
+	if err := mem.Charge(copies, "the Markdown parser's copies"); err != nil {
+		return nil, "", err
+	}
+	doc := md.Parse(src, nil)
+	mem.Release(copies)
 	nodes := int64(0)
 	ast.WalkFunc(doc, func(_ ast.Node, entering bool) ast.WalkStatus {
 		if entering {

@@ -98,3 +98,34 @@ func TestRender_ChargesTheTreeThenTheBody(t *testing.T) {
 		t.Errorf("render under a budget smaller than its tree = %v, want ErrMemoryBudget", err)
 	}
 }
+
+// TestParseCost_CoversTheParsersCopies charges what the parser copies of a
+// document nested past freeNesting, about what its buffers hold, and
+// nothing for quotes and lists a few levels deep; a document of quotes
+// nested sixty levels is refused under a budget its copies pass before it
+// is parsed.
+func TestParseCost_CoversTheParsersCopies(t *testing.T) {
+	honest := []byte("# Title\n\n> A quote\n> > nested\n\n- one\n  - two\n    - three\n\n1. first\n2. second\n\n    code\n\nText.\n")
+	if got := parseCost(honest); got != 0 {
+		t.Errorf("a document nested a few levels costs %d", got)
+	}
+	var deep strings.Builder
+	for i := 1; i <= 2000; i++ {
+		deep.WriteString(strings.Repeat(">", min(i, 60)) + " " + strings.Repeat("x", 100) + "\n")
+	}
+	src := []byte(deep.String())
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	md.Parse(src, nil)
+	runtime.ReadMemStats(&after)
+	allocated := int64(after.TotalAlloc - before.TotalAlloc)
+	if cost := parseCost(src); !raceEnabled && (cost < allocated/4 || cost > 2*allocated) {
+		t.Errorf("parseCost %d bytes, the parser allocates %d", cost, allocated)
+	}
+	ctx, mem, end := limits.WithBudget(context.Background(), limits.WithDefaults(models.Limits{MaxConvertMemoryBytes: 1 << 20}))
+	defer end()
+	if _, _, err := render(ctx, src); !errors.Is(err, limits.ErrMemoryBudget) || mem.Peak() > 1<<20 {
+		t.Errorf("render = %v, peak %d", err, mem.Peak())
+	}
+}
