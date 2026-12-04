@@ -52,7 +52,9 @@ const faultyFormula = "** Expression is faulty **"
 // shows it, whatever its value. A table:formula naming the reference
 // <?>, which Writer writes for a cell a deleted row or column took away,
 // shows Writer's error text whatever value and text the cell keeps:
-// Writer computes the formula again on load and fails.
+// Writer computes the formula again on load and fails. A data style of no
+// language formats in the conversion's locale, whatever language the
+// text states, as Writer formats in its system locale.
 //
 // # Corpus evidence
 //
@@ -97,7 +99,7 @@ func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	default:
 		return "", false
 	}
-	return b.formatValue(b.cellDataStyle(c.A(odf.NSTable, "style-name")), v, office.FieldLocale(b.locale, b.textLang))
+	return b.formatValue(b.cellDataStyle(c.A(odf.NSTable, "style-name")), v, office.FieldLocale(b.locale, ""))
 }
 
 // formatValue returns v in the data style name, false when name is ""
@@ -112,10 +114,13 @@ func (b *builder) formatValue(name string, v numfmt.Value, loc models.Locale) (s
 	}
 	data := b.data
 	if loc != "" {
-		if b.localData == nil {
-			b.localData = b.data.WithLocale(loc)
+		if b.localData[loc] == nil {
+			if b.localData == nil {
+				b.localData = map[models.Locale]*odf.DataStyles{}
+			}
+			b.localData[loc] = b.data.WithLocale(loc)
 		}
-		data = b.localData
+		data = b.localData[loc]
 	}
 	code := data.Code(b.scope, name)
 	el := data.Element(b.scope, name)

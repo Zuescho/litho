@@ -105,15 +105,14 @@ type builder struct {
 	frameNames map[string][4]int64
 	lastFrame  string
 	// data reads the data styles of table cells' values, built on first
-	// use ([builder.cellValueText]), and localData the same under a
-	// field locale ([builder.formatValue]).
-	data, localData *odf.DataStyles
-	// locale is office.Options.Locale, which the fields and table values
-	// of text that states no language format in ([office.FieldLocale]);
-	// textLang is the language the default paragraph style states, ""
-	// for none.
-	locale   models.Locale
-	textLang string
+	// use ([builder.cellValueText]), and localData the same under each
+	// locale a value formats in ([builder.formatValue]), one entry a
+	// locale numfmt knows.
+	data      *odf.DataStyles
+	localData map[models.Locale]*odf.DataStyles
+	// locale is office.Options.Locale, which table values format in, and
+	// the fields of text that states no language ([office.TextLocale]).
+	locale models.Locale
 	// drawStyles indexes the gradients, hatches and fill images, built on
 	// first use ([builder.fillImage]).
 	drawStyles *odf.DrawStyles
