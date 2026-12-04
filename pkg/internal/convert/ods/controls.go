@@ -3,6 +3,8 @@ package ods
 import (
 	"cmp"
 	"context"
+	"sort"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
@@ -65,9 +67,14 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 // prints on the page with the rest. A push button prints alike and becomes
 // no field; a kind no field takes and that is no push button prints
 // nothing, with a warning. Where the field cannot be (a turned control,
-// one a page cuts), the control prints whole.
+// one a page cuts), the control prints whole. A text field, a combo box
+// or a drop-down list box linked to a cell of its sheet shows that cell's
+// text ([reader.linkedValue]).
 func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anchor) {
 	f, ok := formfield.ODFField(fe, r.fields)
+	if ok {
+		r.linkedValue(ts, fe, &f)
+	}
 	if ok && formfield.Bound(&f) {
 		r.warn("form-field-limit", warn.LimitReached, warn.Omitted, formfield.CutMessage)
 	}
@@ -117,4 +124,133 @@ func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anc
 		}
 	}
 	r.place(ts, el, at, art)
+}
+
+// linkedValue sets the value of the field f of the form element fe, a
+// text-like field, a combo box or a drop-down list box, to the text of the
+// cell its form:linked-cell names on the sheet being read (ODF 1.3, Part
+// 3, 19.236), as Calc shows a control bound to a cell; a drop-down list
+// box selecting by its items (form:list-linkage-type selection, the
+// default, 19.239) shows the item whose label is that text, and none when
+// no item has it. A cell of another sheet, and a list box linked by
+// index, keep the value the form element states.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/shapes_foreground_background.fods prints its
+//     drop-down list box, linked to the empty cell E2, without a value,
+//     though its item 12 is form:current-selected.
+//   - probe, ods: gotenberg/gotenberg:9.10.3 prints a drop-down list box
+//     linked to a cell holding "Beta" as Beta, though its item Alpha is
+//     form:current-selected, one linked to an empty cell without a value,
+//     and a text field linked to a cell holding "Cell text" as Cell text
+//     over its form:current-value; with exportFormFields false and true.
+func (r *reader) linkedValue(ts *tableState, fe *odf.Element, f *typeset.Field) {
+	link, ok := fe.Lookup(odf.NSForm, "linked-cell")
+	if !ok || ts.table == nil {
+		return
+	}
+	dropdown := fe.Is(odf.NSForm, "listbox") && f.Kind == typeset.FieldCombo
+	switch {
+	case dropdown:
+		if lt := fe.A(odf.NSForm, "list-linkage-type"); lt != "" && lt != "selection" {
+			return
+		}
+	case f.Kind != typeset.FieldText && f.Kind != typeset.FieldCombo:
+		return
+	}
+	if name := linkTable(link); name != "" && name != ts.sh.Name {
+		return
+	}
+	at, ok := cellRef(link)
+	if !ok || at.whole {
+		return
+	}
+	v := ts.cellText(at.row, at.col)
+	if !dropdown {
+		f.Value = v
+		return
+	}
+	f.Value, f.Selected = "", nil
+	for _, o := range f.Options {
+		if o == v && v != "" {
+			f.Value = o
+			break
+		}
+	}
+}
+
+// linkTable returns the table name of a cell address (ODF 1.3, Part 3,
+// 9.2.1), unquoted, "" when it names none.
+func linkTable(s string) string {
+	s = strings.TrimPrefix(strings.TrimSpace(s), "$")
+	i := strings.LastIndexByte(s, '.')
+	if i <= 0 {
+		return ""
+	}
+	name := strings.TrimPrefix(s[:i], "$")
+	if len(name) >= 2 && name[0] == '\'' && name[len(name)-1] == '\'' {
+		name = strings.ReplaceAll(name[1:len(name)-1], "''", "'")
+	}
+	return name
+}
+
+// cellText returns the text of the cell at row and col of the table being
+// read: its paragraphs joined by line ends, "" for an empty cell or one
+// past the table. The table's rows, row groups and header rows included,
+// are indexed once, each row's repetition counted, up to [maxRows].
+func (ts *tableState) cellText(row, col int) string {
+	if ts.rowIndex == nil {
+		ts.rowIndex = []rowSpan{}
+		n := 0
+		var walk func(el *odf.Element, depth int)
+		walk = func(el *odf.Element, depth int) {
+			if depth > maxGroupDepth {
+				return
+			}
+			for _, c := range el.Children {
+				if n >= maxRows {
+					return
+				}
+				switch {
+				case c.Is(odf.NSTable, "table-row"):
+					ts.rowIndex = append(ts.rowIndex, rowSpan{start: n, el: c})
+					n += repeat(c, "number-rows-repeated", maxRows)
+				case c.Is(odf.NSTable, "table-rows"), c.Is(odf.NSTable, "table-header-rows"), c.Is(odf.NSTable, "table-row-group"):
+					walk(c, depth+1)
+				}
+			}
+		}
+		walk(ts.table, 0)
+	}
+	i := sort.Search(len(ts.rowIndex), func(i int) bool { return ts.rowIndex[i].start > row }) - 1
+	if i < 0 {
+		return ""
+	}
+	n := 0
+	for _, c := range ts.rowIndex[i].el.Children {
+		if !c.Is(odf.NSTable, "table-cell") && !c.Is(odf.NSTable, "covered-table-cell") {
+			continue
+		}
+		k := repeat(c, "number-columns-repeated", maxColumns)
+		if col < n+k {
+			var lines []string
+			for _, p := range c.All(odf.NSText, "p") {
+				lines = append(lines, p.TextContent())
+			}
+			return strings.Join(lines, "\n")
+		}
+		n += k
+		if n >= maxColumns {
+			break
+		}
+	}
+	return ""
+}
+
+// rowSpan is a table:table-row of a table and the index of its first
+// row.
+type rowSpan struct {
+	start int
+	el    *odf.Element
 }

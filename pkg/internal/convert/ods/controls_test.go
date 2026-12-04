@@ -146,7 +146,8 @@ func TestRead_FormControls(t *testing.T) {
 // TestRead_FormControlStyles locks a control drawn as its styles say,
 // with or without form fields: no stroke under fo:border none, a red one
 // under a red border, a yellow box under fo:background-color, its value
-// in the font and alignment of its text style.
+// in the font and alignment of its text style; and the value of a control
+// linked to a cell of its sheet, that cell's text.
 func TestRead_FormControlStyles(t *testing.T) {
 	fonts, err := text.NewFonts(context.Background(), nil, []string{filepath.Join("..", "..", "..", "..", "test", "integration", "testdata", "fonts")})
 	if err != nil || fonts.Len() == 0 {
@@ -229,6 +230,11 @@ func TestRead_FormControlStyles(t *testing.T) {
 		find(ds[3].Picture.Vector(context.Background(), box))
 		if styled == nil || styled.Size != 12 || styled.Color != (typeset.Color{B: 1, A: 1}) || styled.Origin.X < 20 {
 			t.Errorf("fields %v: styled value %+v, want 12 points, blue, centred", fields, styled)
+		}
+		for i, want := range map[int]string{4: "Beta", 5: "", 6: "Cell text"} {
+			if got := textsOf(ds[i].Picture.Vector(context.Background(), box)); got != want {
+				t.Errorf("fields %v: linked control %d draws %q, want %q", fields, i, got, want)
+			}
 		}
 	}
 }
