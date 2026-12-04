@@ -328,12 +328,14 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 }
 
 // TestText_DateFieldFormats locks the formats of the date and time
-// fields (ECMA-376 Part 1, 21.1.2.2.4 fld type).
+// fields (ECMA-376 Part 1, 21.1.2.2.4 fld type) in the language of their
+// run.
 //
 // # Corpus evidence
 //
 //   - litho/pptx: text-fields prints in PowerPoint on 2 December 2026 at
-//     7:08:28 the en-US strings below.
+//     7:08:28 the en-US strings below, and "02.12.2026" for the datetime1
+//     field of a de-DE run.
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint en-IN's
 //     datetime12 and datetime13 with an hour of one digit.
 func TestText_DateFieldFormats(t *testing.T) {
@@ -356,15 +358,21 @@ func TestText_DateFieldFormats(t *testing.T) {
 		{"datetime13", "en-US", "7:08:28 AM"},
 		{"datetime1", "en-GB", "02/12/2026"},
 		{"datetime2", "en-GB", "Wednesday 2 December 2026"},
+		{"datetime3", "en-GB", "2 December 2026"},
+		{"datetime5", "en-GB", "2 Dec 2026"},
 		{"datetime11", "en-GB", "07:08:28"},
 		{"datetime12", "en-IN", "7:08 AM"},
 		{"datetime1", "de-DE", "02.12.2026"},
-		{"datetime8", "de-DE", "02.12.2026 7:08 AM"},
-		{"datetime12", "de", "7:08 AM"},
+		{"datetime2", "de-DE", "Mittwoch, 2. Dezember 2026"},
+		{"datetime8", "de-DE", "02.12.2026 7:08 vorm."},
+		{"datetime12", "de", "7:08 vorm."},
+		{"datetime2", "fr-FR", "mercredi 2 décembre 2026"},
+		{"datetime1", "x-unknown", "12/2/2026"},
 		{"slidenum", "en-US", ""},
 	}
 	for _, c := range cases {
-		code := dateFormat(c.typ, c.lang)
+		loc := fieldLocale("", c.lang, "")
+		code := dateFormat(c.typ, loc)
 		if c.want == "" {
 			if code != "" {
 				t.Errorf("%s: code %q", c.typ, code)
@@ -375,8 +383,31 @@ func TestText_DateFieldFormats(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s %s: %v", c.typ, c.lang, err)
 		}
-		if got := f.Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text; got != c.want {
+		if got := f.WithLocale(loc).Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text; got != c.want {
 			t.Errorf("%s %s: %q prints %q, want %q", c.typ, c.lang, code, got, c.want)
+		}
+	}
+}
+
+// TestFieldLocale_DeckLanguage locks the language of a field whose run
+// states none: the deck's, else the conversion's locale; a run's own
+// language wins over both.
+func TestFieldLocale_DeckLanguage(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		loc           models.Locale
+		lang, docLang string
+		want          models.Locale
+	}{
+		{"", "", "", ""},
+		{"", "", "de-DE", models.LocaleDeDE},
+		{"", "fr-FR", "de-DE", models.LocaleFrFR},
+		{"", "en-US", "de-DE", ""},
+		{models.LocaleDeDE, "", "", models.LocaleDeDE},
+		{models.LocaleDeDE, "", "en-US", ""},
+	} {
+		if got := fieldLocale(tc.loc, tc.lang, tc.docLang); got != tc.want {
+			t.Errorf("fieldLocale(%q, %q, %q) = %q, want %q", tc.loc, tc.lang, tc.docLang, got, tc.want)
 		}
 	}
 }

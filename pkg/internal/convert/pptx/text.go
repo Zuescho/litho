@@ -15,11 +15,13 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/omml"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // The defaults of a text body (ECMA-376 Part 1, 21.1.2.1.1 bodyPr: insets
@@ -512,7 +514,10 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			run.Style = r.runStyle(runChain(pr, pc), ts.sc)
 			if k.Local == "fld" {
 				run.Field = fieldOf(attr(k, "type"))
-				run.Format = dateFormat(attr(k, "type"), cmp.Or(run.Style.Lang, string(office.FieldLocale(r.locale, cmp.Or(run.Style.Lang, r.docLang)))))
+				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
+					run.Locale = fieldLocale(r.locale, run.Style.Lang, r.docLang)
+					run.Format = dateFormat(attr(k, "type"), run.Locale)
+				}
 			}
 			if h := pr.Child(ooxml.NSA, "hlinkClick"); h != nil {
 				run.Href, run.Jump = r.href(ts.part, h), r.jump(ts.part, h)
@@ -657,58 +662,96 @@ var usDateFormats = map[string]string{
 	"datetime11": "HH:MM:SS", "datetime12": "H:MM AM/PM", "datetime13": "H:MM:SS AM/PM",
 }
 
-// dayFirstFormats are the codes of a field in a language that writes the
-// day first, as en-GB, de-DE and fr-FR print them; the names stay
-// English, the language's own the format codes cannot say. A 12-hour
-// clock's hour has no leading zero, as PowerPoint prints en-IN's.
+// languageFormat is what a date or time field prints in a language other
+// than en-US: the date of a numfmt code of the language, -1 for none, and
+// a time after it.
+type languageFormat struct {
+	date int
+	time string
+}
+
+// languageFormats are the formats of the date and time fields in a
+// language other than en-US, through the language's own locale data: the
+// numeric date with a four-digit year for datetime and datetime1, as
+// PowerPoint prints datetime1 in a de-DE run, the long date with the
+// day's name for datetime2, the day, month name and year for datetime3 to
+// datetime7, as Impress prints them in en-GB, and the times of the en-US
+// clock. A 12-hour clock's hour has no leading zero, as PowerPoint prints
+// en-IN's.
 //
 // # Corpus evidence
 //
+//   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
+//     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
 //     datetime11, datetime10, datetime12 and datetime13 as "19:07:11",
 //     "19:07", "7:07 PM" and "7:07:11 PM", and its datetime1 as
-//     "10-11-2026", where this table writes 10/11/2026.
+//     "10-11-2026", where en-IN's numeric date writes 10/11/2026.
 //   - probe, pptx: in Impress, a deck of the fourteen fields in en-GB,
-//     converted by the pinned image on 2026-11-08, prints "08/11/26",
-//     "08/11/2026", "Sunday 8 November 2026", "8 November 2026", "8 Nov
-//     2026" and "11:25:53"; in de-DE the dates with full stops
-//     ("08.11.2026").
-var dayFirstFormats = map[string]string{
-	"datetime": "DD/MM/YY", "datetime1": "DD/MM/YYYY", "datetimeFigureOut": "DD/MM/YYYY", "datetime2": "DDDD D MMMM YYYY",
-	"datetime3": "D MMMM YYYY", "datetime4": "D MMMM YYYY", "datetime5": "D MMM YYYY",
-	"datetime6": "D MMMM YYYY", "datetime7": "D MMM YYYY", "datetime8": "DD/MM/YYYY H:MM AM/PM",
-	"datetime9": "DD/MM/YYYY H:MM:SS AM/PM", "datetime10": "HH:MM", "datetime11": "HH:MM:SS",
-	"datetime12": "H:MM AM/PM", "datetime13": "H:MM:SS AM/PM",
+//     converted by the pinned image on 2026-11-08, prints "08/11/2026",
+//     "Sunday 8 November 2026", "8 November 2026", "8 Nov 2026" and
+//     "11:25:53".
+//   - probe, pptx: gotenberg/gotenberg:9.10.3 posted locale de-DE prints
+//     the fields of text-fields, its lang attributes taken away, as a
+//     de-DE run: 30.11.2026, "Montag, 30. November 2026"; fr-FR
+//     30/11/2026, "lundi 30 novembre 2026".
+//   - probe, pptx: gotenberg/gotenberg:9.10.3 prints datetime1 to
+//     datetime7 of runs of de-DE "04.12.2026", "Freitag, 4. Dezember
+//     2026", "4. Dezember 2026", "4. Dez 2026"; of fr-FR "vendredi 4
+//     décembre 2026", "4 déc. 2026"; of es-ES "viernes, 4 de diciembre de
+//     2026"; of ru-RU "4 декабря, 2026"; and the de-DE ones in runs that
+//     state no language in a deck whose master text styles state de-DE.
+var languageFormats = map[string]languageFormat{
+	"datetime": {numfmt.CodeDateDDMMYYYY, ""}, "datetime1": {numfmt.CodeDateDDMMYYYY, ""},
+	"datetimeFigureOut": {numfmt.CodeDateDDMMYYYY, ""},
+	"datetime2":         {numfmt.CodeDateNNNNDMMMMYYYY, ""}, "datetime3": {numfmt.CodeDateDMMMMYYYY, ""},
+	"datetime4": {numfmt.CodeDateDMMMMYYYY, ""}, "datetime5": {numfmt.CodeDateDMMMYYYY, ""},
+	"datetime6": {numfmt.CodeDateDMMMMYYYY, ""}, "datetime7": {numfmt.CodeDateDMMMYYYY, ""},
+	"datetime8": {numfmt.CodeDateDDMMYYYY, "H:MM AM/PM"}, "datetime9": {numfmt.CodeDateDDMMYYYY, "H:MM:SS AM/PM"},
+	"datetime10": {-1, "HH:MM"}, "datetime11": {-1, "HH:MM:SS"},
+	"datetime12": {-1, "H:MM AM/PM"}, "datetime13": {-1, "H:MM:SS AM/PM"},
 }
 
 // dateFormat returns the format code a date or time field of type typ
-// prints in for the run's language lang, "" for another field. A run that
-// states no language takes the conversion's locale as its language, as
-// PowerPoint takes its editing language and Impress the locale; the
-// slides then print the names of the locale ([slides.Run.Format]).
-//
-// # Corpus evidence
-//
-//   - probe, pptx: gotenberg/gotenberg:9.10.3 posted locale de-DE prints
-//     the fields of text-fields, its lang attributes taken away, as a
-//     de-DE run: 30.11.2026, Montag, 30. November 2026; fr-FR 30/11/2026,
-//     lundi 30 novembre 2026; without the field 11/30/2026.
-func dateFormat(typ, lang string) string {
-	code, ok := usDateFormats[typ]
+// prints in, in the locale loc of the language of its text, "" for en-US
+// ([fieldLocale]); "" for another field. The slides print the names and
+// the halves of the day of the same locale ([slides.Run.Locale]).
+func dateFormat(typ string, loc models.Locale) string {
+	if loc == "" {
+		return usDateFormats[typ]
+	}
+	f, ok := languageFormats[typ]
 	if !ok {
 		return ""
 	}
-	l := strings.ToLower(lang)
-	if l == "" || l == "en" || strings.HasPrefix(l, "en-us") {
-		return code
+	if f.date < 0 {
+		return f.time
 	}
-	code = dayFirstFormats[typ]
-	if strings.HasPrefix(l, "de") {
-		// The date's slashes become full stops; AM/PM keeps its own.
-		code = strings.ReplaceAll(strings.ReplaceAll(code, "AM/PM", "AM\x00PM"), "/", ".")
-		code = strings.ReplaceAll(code, "AM\x00PM", "AM/PM")
+	date := numfmt.Code(loc, f.date)
+	if date == "" {
+		return usDateFormats[typ]
 	}
-	return code
+	if f.time == "" {
+		return date
+	}
+	return date + " " + f.time
+}
+
+// fieldLocale returns the locale a date or time field of a run that states
+// the language lang, else of a deck that states docLang, prints in: that
+// language's locale, "" for en-US and for a language numfmt lacks; for
+// text that states none, the conversion's locale loc
+// ([office.TextLocale]). PowerPoint formats a field by its run's language,
+// as datetime1 of a de-DE run shows; the names of a language other than
+// en-US are its own, as Impress, Writer and LibreOffice's reading of a
+// Word field write them.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
+//     de-DE run "02.12.2026" among en-US runs printing "12/2/2026".
+func fieldLocale(loc models.Locale, lang, docLang string) models.Locale {
+	return office.TextLocale(loc, cmp.Or(lang, docLang))
 }
 
 // underline maps an ST_TextUnderlineType (ECMA-376 Part 1, 20.1.10.82)
