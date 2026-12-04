@@ -114,9 +114,9 @@ type builder struct {
 	// stackedBelow is how far the columns of the stacked body being laid
 	// out run past their baselines ([builder.stackedLine]).
 	stackedBelow float64
-	// warped is what the warped text and the extruded walls of the slide
-	// being built hold, charged to the budget until its page is handed
-	// over.
+	// warped is what the warped text, the extruded walls and the form
+	// controls of the slide being built hold, charged to the budget until
+	// its page is handed over.
 	warped int64
 }
 
@@ -587,7 +587,9 @@ func (b *builder) slidePage(s *Slide, n int) (*typeset.Page, *typeset.StructElem
 // control prints on the page, under a P element before its Form element.
 // At most [typeset.MaxFieldsPerPage] a page and [typeset.MaxFields] a
 // document, with a warning past them: a control past them prints its page
-// part alone; a field of no size is left out.
+// part alone; a field of no size is left out. What each control draws is
+// charged to the budget as it is drawn, until the page is handed over; a
+// refusal leaves the rest out and stops the conversion, which reports it.
 func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typeset.StructElem) []typeset.Field {
 	var out []typeset.Field
 	wrap := func(frags []typeset.Fragment) []typeset.Fragment {
@@ -596,9 +598,23 @@ func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typ
 		}
 		return []typeset.Fragment{&typeset.Group{Transform: m, Opacity: 1, Content: frags}}
 	}
+	charge := func(frags ...[]typeset.Fragment) bool {
+		cost := int64(0)
+		for _, f := range frags {
+			cost += typeset.ContentCost(f)
+		}
+		if err := b.mem.Charge(cost, "form controls"); err != nil {
+			return false
+		}
+		b.warped += cost
+		return true
+	}
 	for _, sf := range s.Fields {
 		if sf.Page != nil {
 			page := sf.Page(b.ctx, sf.Box)
+			if !charge(page) {
+				return out
+			}
 			p := &typeset.StructElem{Role: "P"}
 			if adopted(page, p) {
 				sect.Kids = append(sect.Kids, p)
@@ -613,6 +629,9 @@ func (b *builder) fields(pg *typeset.Page, s *Slide, m typeset.Matrix, sect *typ
 			continue
 		}
 		wr, on, off := sf.Face(b.ctx, sf.Box)
+		if !charge(on, off) {
+			return out
+		}
 		r := transformRect(m, wr)
 		if !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) || !numeric.Finite(r.X) || !numeric.Finite(r.Y) {
 			continue

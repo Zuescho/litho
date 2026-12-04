@@ -2,11 +2,14 @@ package slides
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestCommentMarks_OnTheSlidesPage places a slide's comments on its page:
@@ -76,5 +79,28 @@ func TestFields_OnTheSlidesPage(t *testing.T) {
 	}
 	if p := fs[0].Parent; p == nil || p.Role != "Form" || out.Structure.Kids[0].Kids[len(out.Structure.Kids[0].Kids)-1] != p {
 		t.Errorf("field's element %+v is no Form of the slide's Sect", p)
+	}
+}
+
+// TestFields_ChargedAsTheyAreDrawn charges what each form control of a
+// slide draws, on the page and in its widget, to the conversion's budget:
+// a slide of many controls is refused within it.
+func TestFields_ChargedAsTheyAreDrawn(t *testing.T) {
+	draw := func(box typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Path{Ops: rectOps(box), Fill: &typeset.Fill{Color: typeset.Black}}}
+	}
+	face := func(_ context.Context, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
+		return box, draw(box), draw(box)
+	}
+	page := func(_ context.Context, box typeset.Rect) []typeset.Fragment { return draw(box) }
+	s := &Slide{}
+	for i := range 20_000 {
+		s.Fields = append(s.Fields, FormField{Box: typeset.Rect{X: float64(i % 100), Y: 50, Width: 20, Height: 20}, Field: typeset.Field{Kind: typeset.FieldCheckBox, Name: "C"}, Face: face, Page: page})
+	}
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 4 << 20})
+	defer done()
+	_, err := Convert(ctx, deck(s), pinnedFonts(t), office.Options{FormFields: true})
+	if err == nil || !errors.Is(mem.Err(), limits.ErrMemoryBudget) {
+		t.Errorf("Convert: %v, budget %v, want the budget's refusal", err, mem.Err())
 	}
 }
