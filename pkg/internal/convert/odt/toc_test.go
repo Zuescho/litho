@@ -2,7 +2,9 @@ package odt
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"regexp"
 	"runtime"
@@ -11,9 +13,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // tocLines returns the first n lines of a page, their spaces dropped and
@@ -251,5 +255,35 @@ func TestEntryText_CapsAMarksOrCaptionsText(t *testing.T) {
 		if len(m.text) > maxEntryText {
 			t.Errorf("mark %d holds %d bytes", i, len(m.text))
 		}
+	}
+}
+
+// TestConvert_UpdatedTOCChargesItsEntries charges every entry an index
+// builds as it builds it, by the parts its template makes: a template of
+// many parts over many headings is refused within its budget, not built
+// whole first.
+func TestConvert_UpdatedTOCChargesItsEntries(t *testing.T) {
+	parts := strings.Repeat(`<text:index-entry-text/><text:index-entry-tab-stop style:type="right"/>`, 500)
+	toc := `<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="10">` +
+		`<text:table-of-content-entry-template text:outline-level="1">` + parts + `</text:table-of-content-entry-template>` +
+		`</text:table-of-content-source><text:index-body/></text:table-of-content>`
+	var body strings.Builder
+	body.WriteString(toc)
+	for i := range 100 {
+		fmt.Fprintf(&body, `<text:h text:outline-level="1">Heading %d</text:h>`, i)
+	}
+	data := doc{body: body.String()}.pack(t)
+	const budget = 32 << 20
+	ctx, _, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: budget})
+	defer done()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	_, err := Convert(ctx, bytes.NewReader(data), fixtureFonts(t), office.Options{UpdateIndexes: true})
+	runtime.ReadMemStats(&after)
+	if !errors.Is(err, limits.ErrMemoryBudget) {
+		t.Fatalf("Convert: %v, want the budget's refusal", err)
+	}
+	if got := after.TotalAlloc - before.TotalAlloc; got > 8*budget {
+		t.Errorf("allocated %d MiB before the refusal", got>>20)
 	}
 }

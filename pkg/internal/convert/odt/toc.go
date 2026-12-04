@@ -29,10 +29,29 @@ const maxIndexPasses = 3
 // each rebuilt index reads every source paragraph on every pass.
 const maxUpdatedIndexes = 32
 
-// entryCost is what an entry's markup holds, in bytes, as the budget
-// counts it: a paragraph, its link, its spans and their text, a few XML
-// elements.
-const entryCost = 8 * limits.XMLElementCost
+// paraCost returns what the paragraph p of an index holds once built, in
+// units of [limits.StyleCost]: every element of its markup becomes a node
+// of a computed style of its own, the paragraph's a second one for its
+// right tab, and its text is copied, a unit for each StyleCost bytes.
+// Each index rebuilt builds its entries anew, so an entry template of
+// many parts or of long spans costs that much for every entry.
+//
+// # Corpus evidence
+//
+//   - probe, odt: 10,000 caption index entries of the default template
+//     hold 257 MiB built, about 26 KiB an entry of five elements.
+func paraCost(p *odf.Element) int64 {
+	units, text := int64(1), int64(0)
+	stack := []*odf.Element{p}
+	for len(stack) > 0 {
+		cur := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		units++
+		text += int64(len(cur.Text))
+		stack = append(stack, cur.Children...)
+	}
+	return units + text/limits.StyleCost
+}
 
 // Kinds of updated index.
 const (
@@ -368,17 +387,15 @@ func (b *builder) updateTOCs(res *layout.Result) bool {
 	changed := false
 	budget := office.MaxIndexEntries
 	for _, t := range b.tocs {
-		kids, sig := b.tocBody(t, pages, &budget)
+		// The entries are charged as the first pass builds them; a later
+		// pass replaces them by as many.
+		kids, sig, err := b.tocBody(t, pages, &budget, t.sig == "")
+		if err != nil {
+			b.stop(err)
+			return false
+		}
 		if sig == t.sig {
 			continue
-		}
-		if t.sig == "" {
-			// The entries' markup is held as the document's is, once: a
-			// later pass replaces it.
-			if err := limits.BudgetFrom(b.ctx).ChargeUnits(int64(len(kids)), entryCost, "XML trees"); err != nil {
-				b.stop(err)
-				return false
-			}
 		}
 		t.sig = sig
 		t.node.Children = kids
@@ -474,7 +491,9 @@ func (b *builder) entries(t *toc, pages []string, budget *int) []entry {
 
 // tocBody returns the paragraphs of the index t and their signature, the
 // pages of the sources being pages, its entries counted against budget.
-func (b *builder) tocBody(t *toc, pages []string, budget *int) ([]*layout.Node, string) {
+// With charge set it charges each paragraph to the conversion's budget
+// before it builds it, and fails once the budget is spent.
+func (b *builder) tocBody(t *toc, pages []string, budget *int, charge bool) ([]*layout.Node, string, error) {
 	var sig strings.Builder
 	var paras []*odf.Element
 	title, titleStyle := "", ""
@@ -486,8 +505,20 @@ func (b *builder) tocBody(t *toc, pages []string, budget *int) ([]*layout.Node, 
 	if tt := t.src.Child(odf.NSText, "index-title-template"); tt != nil {
 		title, titleStyle = strings.TrimSpace(tt.TextContent()), tt.A(odf.NSText, "style-name")
 	}
+	mem := limits.BudgetFrom(b.ctx)
+	add := func(p *odf.Element) error {
+		if charge {
+			if err := mem.ChargeUnits(paraCost(p), limits.StyleCost, "index entries"); err != nil {
+				return err
+			}
+		}
+		paras = append(paras, p)
+		return nil
+	}
 	if title != "" {
-		paras = append(paras, para(titleStyle, &odf.Element{Text: title}))
+		if err := add(para(titleStyle, &odf.Element{Text: title})); err != nil {
+			return nil, "", err
+		}
 		sig.WriteString(title)
 	}
 	templates := map[int]*odf.Element{}
@@ -513,7 +544,9 @@ func (b *builder) tocBody(t *toc, pages []string, budget *int) ([]*layout.Node, 
 		if tm != nil && tm.A(odf.NSText, "style-name") != "" {
 			style = tm.A(odf.NSText, "style-name")
 		}
-		paras = append(paras, para(style, b.tocEntry(tm, e)...))
+		if err := add(para(style, b.tocEntry(tm, e)...)); err != nil {
+			return nil, "", err
+		}
 		sig.WriteString("\x00" + e.label + e.text + "\x01" + e.page)
 	}
 	ctx := t.ctx
@@ -532,7 +565,7 @@ func (b *builder) tocBody(t *toc, pages []string, budget *int) ([]*layout.Node, 
 	}
 	b.spacing(out)
 	b.rightTabs(out)
-	return out, sig.String()
+	return out, sig.String(), nil
 }
 
 // para returns a text:p of the style name holding kids.
