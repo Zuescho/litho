@@ -41,6 +41,7 @@ var (
 	errNoResources  = errors.New("no resources are given to read it from")
 	errAbsoluteURL  = errors.New("absolute URLs are not fetched")
 	errOutsideRoot  = errors.New("the path leaves the resources root")
+	errNotAFile     = errors.New("the path names no regular file")
 	errBadDataURL   = errors.New("malformed data: URL")
 	errTooLarge     = fmt.Errorf("the resource is larger than %d bytes", maxResourceBytes)
 	errBudget       = fmt.Errorf("the conversion already read %d bytes of resources", maxTotalResourceBytes)
@@ -65,7 +66,7 @@ func warningCode(err error) warn.Code {
 	}
 	var fault pictureDataError
 	switch {
-	case errors.Is(err, errNoResources), errors.Is(err, errAbsoluteURL), errors.Is(err, errOutsideRoot):
+	case errors.Is(err, errNoResources), errors.Is(err, errAbsoluteURL), errors.Is(err, errOutsideRoot), errors.Is(err, errNotAFile):
 		return warn.ResourceRefused
 	case errors.Is(err, errTooLarge), errors.Is(err, errBudget), errors.Is(err, errTooManyImgs),
 		errors.Is(err, errTooManyPx), errors.Is(err, svg.ErrTooLarge):
@@ -217,6 +218,9 @@ func (r *resources) fetch(ctx context.Context, u string) ([]byte, error) {
 	if r.read >= maxTotalResourceBytes {
 		return nil, errBudget
 	}
+	if err := regular(r.fsys, rel); err != nil {
+		return nil, fmt.Errorf("opening %s: %w", rel, err)
+	}
 	f, err := r.fsys.Open(rel)
 	if err != nil {
 		return nil, fmt.Errorf("opening %s: %w", rel, err)
@@ -285,6 +289,9 @@ func ReadResource(ctx context.Context, fsys fs.FS, path string, before int64) ([
 	if fsys == nil {
 		return nil, errNoResources
 	}
+	if err := regular(fsys, path); err != nil {
+		return nil, fmt.Errorf("open: %w", err)
+	}
 	f, err := fsys.Open(path)
 	if pe := (*fs.PathError)(nil); errors.As(err, &pe) {
 		return nil, fmt.Errorf("%s: %w", pe.Op, pe.Err)
@@ -305,6 +312,22 @@ func ReadResource(ctx context.Context, fsys fs.FS, path string, before int64) ([
 		return nil, fmt.Errorf("%w: %w", limits.ErrInputTooLarge, errBudget)
 	}
 	return data, nil
+}
+
+// regular fails with [errNotAFile] when path names a file of fsys that is
+// not a regular file: a directory, a named pipe whose opening would wait
+// for a writer past the conversion's deadline, a device. It stats the file
+// without opening it where fsys can ([fs.StatFS], as [os.DirFS] and
+// [os.Root.FS] can), and leaves any other error to the opening.
+func regular(fsys fs.FS, path string) error {
+	sf, ok := fsys.(fs.StatFS)
+	if !ok {
+		return nil
+	}
+	if st, err := sf.Stat(path); err == nil && !st.Mode().IsRegular() {
+		return errNotAFile
+	}
+	return nil
 }
 
 // admit counts n bytes the caller gave, a user stylesheet, as a resource

@@ -561,6 +561,12 @@ func WithTabWidth(columns int) TextOption {
 // is left out and reported as a warning. data: URLs need no resources; http
 // and https URLs are fetched through [WithHTTPClient], file: URLs never.
 //
+// Only regular files are read: where fsys can stat a file without opening
+// it ([fs.StatFS]), a path naming a directory, a named pipe or a device is
+// refused. fsys decides what its paths reach: an
+// [os.DirFS] follows symbolic links out of its directory, an [os.Root]'s
+// FS does not.
+//
 // A conversion reads at most 32 MiB a file and 256 MiB of files in all, and
 // decodes at most 4096 distinct images, each within
 // [models.Limits.MaxImagePixels]; a resource past a cap is left out with a
