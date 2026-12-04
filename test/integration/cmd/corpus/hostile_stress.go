@@ -69,6 +69,12 @@ const (
 	// stressTOCFields tables of contents list a heading of one run of
 	// stressHeadingTexts texts.
 	stressTOCFields, stressHeadingTexts = 32, 200_000
+	// stressStyledParagraphs paragraphs each take a style of their own.
+	stressStyledParagraphs = 100_000
+	// stressPointComments comments mark one point of one paragraph.
+	stressPointComments = 5000
+	// stressColouredSpans spans each take a colour of their own.
+	stressColouredSpans = 50_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -125,6 +131,16 @@ func stressDocs() []stressDoc {
 		stressDoc{"odt-toc-template", "index.odt", writeStressOptions("index.odt", `{"updateIndexes": true}`, stressTOCTemplateDoc)},
 		stressDoc{"odt-comment-ranges", "index.odt", writeStressOptions("index.odt", `{"exportNotesInMargin": true}`, stressCommentRangesDoc)},
 		stressDoc{"ods-list-options", "index.ods", writeStressOptions("index.ods", `{"exportFormFields": true}`, stressListOptionsDoc)},
+		stressDoc{"odt-paragraph-styles", "index.odt", writeStressFile("index.odt", stressParagraphStylesODT)},
+		stressDoc{"odt-comments-one-point", "index.odt", writeStressOptions("index.odt", `{"comments": "annotations"}`, stressPointCommentsDoc)},
+		stressDoc{"html-coloured-spans", "index.html", writeStressPage(stressColouredSpansPage)},
+		stressDoc{"docx-paragraph-styles", "index.docx", func(dir string) error {
+			data, err := stressParagraphStylesDocx()
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(dir, "index.docx"), data, 0o644) //nolint:gosec // testdata is world-readable
+		}},
 		stressDoc{"docx-toc-run-texts", "index.docx", func(dir string) error {
 			data, err := stressTOCRunTexts()
 			if err != nil {
@@ -614,6 +630,69 @@ func stressTOCRunTexts() ([]byte, error) {
 			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
 		"word/document.xml": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
 			`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body +
+			`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`),
+	})
+}
+
+// stressParagraphStylesODT returns a text of stressStyledParagraphs
+// paragraphs, each of an automatic style of its own.
+func stressParagraphStylesODT() string {
+	var styles, body strings.Builder
+	for i := range stressStyledParagraphs {
+		fmt.Fprintf(&styles, `<style:style style:name="P%d" style:family="paragraph"><style:text-properties fo:color="#%06x"/></style:style>`, i, i)
+		fmt.Fprintf(&body, `<text:p text:style-name="P%d">P%d.</text:p>`, i, i)
+	}
+	return strings.Replace(stressFlatODT(body.String()), `<office:body>`, `<office:automatic-styles>`+styles.String()+`</office:automatic-styles><office:body>`, 1)
+}
+
+// stressPointCommentsDoc returns a paragraph whose one point holds
+// stressPointComments comments, each a mark of its own on one page.
+func stressPointCommentsDoc() string {
+	var b strings.Builder
+	b.WriteString(`<text:p>Comments at one point. `)
+	for i := range stressPointComments {
+		fmt.Fprintf(&b, `<office:annotation><dc:creator>A</dc:creator><text:p>Note %d.</text:p></office:annotation>`, i)
+	}
+	b.WriteString(`end.</text:p>`)
+	return stressFlatODT(b.String())
+}
+
+// stressColouredSpansPage returns a paragraph of stressColouredSpans
+// spans, each of a colour of its own.
+func stressColouredSpansPage() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><p>Coloured spans.</p><p>`)
+	for i := range stressColouredSpans {
+		fmt.Fprintf(&b, `<span style="color:#%06x">w%d </span>`, i*7919%0xffffff, i)
+	}
+	b.WriteString("</p>\n")
+	return b.String()
+}
+
+// stressParagraphStylesDocx returns a WordprocessingML document of
+// stressStyledParagraphs paragraphs, each of a paragraph style of its own.
+func stressParagraphStylesDocx() ([]byte, error) {
+	var styles, body strings.Builder
+	for i := range stressStyledParagraphs {
+		fmt.Fprintf(&styles, `<w:style w:type="paragraph" w:styleId="P%d"><w:name w:val="P%d"/><w:pPr><w:ind w:left="%d"/></w:pPr><w:rPr><w:color w:val="%06X"/></w:rPr></w:style>`, i, i, i%997, i)
+		fmt.Fprintf(&body, `<w:p><w:pPr><w:pStyle w:val="P%d"/></w:pPr><w:r><w:t>Paragraph %d.</w:t></w:r></w:p>`, i, i)
+	}
+	const w = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
+	return zipPackage(map[string][]byte{
+		contentTypesPart: []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+			`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+			`<Default Extension="xml" ContentType="application/xml"/>` +
+			`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>` +
+			`<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/></Types>`),
+		"_rels/.rels": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
+		"word/_rels/document.xml.rels": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`),
+		"word/styles.xml": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ` + w + `>` + styles.String() + `</w:styles>`),
+		"word/document.xml": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ` + w + `><w:body>` + body.String() +
 			`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`),
 	})
 }

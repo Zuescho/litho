@@ -163,5 +163,25 @@
     "result": "pdf",
     "require": ["Tables of contents."],
     "why": "32 tables of contents updated over a heading of one run of 200,000 texts: each entry copies at most an entry's length of the heading, not the whole run for every table."
+  },
+  "odt-paragraph-styles": {
+    "result": "ErrConvertInputTooLarge",
+    "max_rss_mib": 1300,
+    "why": "100,000 paragraphs, each of an automatic style of its own: the tree's nodes and the styles its table adopts are charged as the builder makes them, so the budget refuses the document while its tree is built, not after the tree holds 1.35 times the budget."
+  },
+  "docx-paragraph-styles": {
+    "result": "ErrConvertInputTooLarge",
+    "max_rss_mib": 1500,
+    "why": "100,000 paragraphs, each of a paragraph style of its own: each style the tree shares is charged as it is adopted, so the budget refuses the document while its tree is built, not after the tree holds almost twice the budget."
+  },
+  "odt-comments-one-point": {
+    "result": "pdf",
+    "require": ["Comments at one point."],
+    "why": "5,000 comments at one point, written as annotations: the page keeps the 2,048 marks a page holds, with a warning, as sheets and slides do, instead of failing the conversion."
+  },
+  "html-coloured-spans": {
+    "result": "pdf",
+    "require": ["Coloured spans."],
+    "why": "50,000 spans, each of a colour of its own: an element that is no footnote or note computes no style for the footnote pseudo-elements, one style a span where five were computed, so the page converts within the default budget."
   }
 }
