@@ -332,34 +332,35 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 //
 // # Corpus evidence
 //
-//   - litho/pptx: text-fields prints in PowerPoint on 12 November 2026 at
-//     7:17:36 the en-US strings below.
+//   - litho/pptx: text-fields prints in PowerPoint on 2 December 2026 at
+//     7:08:28 the en-US strings below.
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint en-IN's
 //     datetime12 and datetime13 with an hour of one digit.
 func TestText_DateFieldFormats(t *testing.T) {
-	serial := float64(time.Date(2026, 11, 12, 7, 17, 36, 0, time.UTC).Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC))) / float64(24*time.Hour)
+	serial := float64(time.Date(2026, 12, 2, 7, 8, 28, 0, time.UTC).Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC))) / float64(24*time.Hour)
 	cases := []struct{ typ, lang, want string }{
-		{"datetime", "en-US", "11/12/2026"},
-		{"datetime1", "en-US", "11/12/2026"},
-		{"datetime2", "", "Thursday, November 12, 2026"},
-		{"datetime3", "en-US", "12 November 2026"},
-		{"datetime4", "en-US", "November 12, 2026"},
-		{"datetime5", "en-US", "12-Nov-26"},
-		{"datetime6", "en-US", "November 26"},
-		{"datetime7", "en-US", "Nov-26"},
-		{"datetime8", "en-US", "11/12/2026 7:17 AM"},
-		{"datetime9", "en-US", "11/12/2026 7:17:36 AM"},
-		{"datetime10", "en-US", "07:17"},
-		{"datetime11", "en-US", "07:17:36"},
-		{"datetime12", "en-US", "7:17 AM"},
-		{"datetime13", "en-US", "7:17:36 AM"},
-		{"datetime1", "en-GB", "12/11/2026"},
-		{"datetime2", "en-GB", "Thursday 12 November 2026"},
-		{"datetime11", "en-GB", "07:17:36"},
-		{"datetime12", "en-IN", "7:17 AM"},
-		{"datetime1", "de-DE", "12.11.2026"},
-		{"datetime8", "de-DE", "12.11.2026 7:17 AM"},
-		{"datetime12", "de", "7:17 AM"},
+		{"datetime", "en-US", "12/2/2026"},
+		{"datetime1", "en-US", "12/2/2026"},
+		{"datetimeFigureOut", "en-US", "12/2/2026"},
+		{"datetime2", "", "Wednesday, December 2, 2026"},
+		{"datetime3", "en-US", "2 December 2026"},
+		{"datetime4", "en-US", "December 2, 2026"},
+		{"datetime5", "en-US", "2-Dec-26"},
+		{"datetime6", "en-US", "December 26"},
+		{"datetime7", "en-US", "Dec-26"},
+		{"datetime8", "en-US", "12/2/2026 7:08 AM"},
+		{"datetime9", "en-US", "12/2/2026 7:08:28 AM"},
+		{"datetime10", "en-US", "07:08"},
+		{"datetime11", "en-US", "07:08:28"},
+		{"datetime12", "en-US", "7:08 AM"},
+		{"datetime13", "en-US", "7:08:28 AM"},
+		{"datetime1", "en-GB", "02/12/2026"},
+		{"datetime2", "en-GB", "Wednesday 2 December 2026"},
+		{"datetime11", "en-GB", "07:08:28"},
+		{"datetime12", "en-IN", "7:08 AM"},
+		{"datetime1", "de-DE", "02.12.2026"},
+		{"datetime8", "de-DE", "02.12.2026 7:08 AM"},
+		{"datetime12", "de", "7:08 AM"},
 		{"slidenum", "en-US", ""},
 	}
 	for _, c := range cases {
@@ -587,10 +588,10 @@ func TestText_DateFieldLocale(t *testing.T) {
 		loc        models.Locale
 		plain, set string
 	}{
-		{"", "MM/DD/YYYY", "MM/DD/YYYY"},
-		{models.LocaleDeDE, "DD.MM.YYYY", "MM/DD/YYYY"},
-		{models.LocaleFrFR, "DD/MM/YYYY", "MM/DD/YYYY"},
-		{models.LocaleJaJP, "MM/DD/YYYY", "MM/DD/YYYY"},
+		{"", "M/D/YYYY", "M/D/YYYY"},
+		{models.LocaleDeDE, "DD.MM.YYYY", "M/D/YYYY"},
+		{models.LocaleFrFR, "DD/MM/YYYY", "M/D/YYYY"},
+		{models.LocaleJaJP, "M/D/YYYY", "M/D/YYYY"},
 	} {
 		doc, _, _, err := load(context.Background(), bytes.NewReader(zipFiles(t, deckFiles(testDeck{slides: []testSlide{{tree: tree}}}))), testFonts(t), office.Options{Locale: tc.loc})
 		if err != nil {
