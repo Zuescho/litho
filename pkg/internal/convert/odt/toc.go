@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -20,13 +21,6 @@ import (
 // to other pages, and a table that keeps moving them is left as the last
 // pass drew it.
 const maxIndexPasses = 3
-
-// maxIndexEntries caps the entries the updated indexes of a document hold,
-// all indexes together, and the paragraphs recorded as their sources.
-// Anti-DoS guard, not spec-mandated: a long book's table of contents of
-// three levels holds a few thousand entries, and every entry is a
-// paragraph the layout sets once more.
-const maxIndexEntries = 10_000
 
 // maxUpdatedIndexes caps the indexes of a document the update rebuilds;
 // those past it print as stored. Anti-DoS guard, not spec-mandated: a
@@ -212,7 +206,7 @@ func (b *builder) needs() indexNeeds {
 // index in builder headings, else -1), a paragraph holding table of
 // contents marks or a caption of a sequence an index lists, or a
 // paragraph of a style a table of contents names. It gives n an ID to
-// link to. Past [maxIndexEntries] sources the rest are left out.
+// link to. Past [office.MaxIndexEntries] sources the rest are left out.
 func (b *builder) recordSource(n *layout.Node, el *odf.Element, name string, heading int) {
 	if !b.updateIndexes {
 		return
@@ -228,8 +222,8 @@ func (b *builder) recordSource(n *layout.Node, el *odf.Element, name string, hea
 	if heading < 0 && len(src.marks) == 0 && len(src.caps) == 0 && !nd.styles[src.style] {
 		return
 	}
-	if len(b.sources) >= maxIndexEntries {
-		b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes take entries from %d paragraphs; the rest are left out", maxIndexEntries))
+	if len(b.sources) >= office.MaxIndexEntries {
+		b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes take entries from %d paragraphs; the rest are left out", office.MaxIndexEntries))
 		return
 	}
 	if n.ID == "" {
@@ -340,7 +334,7 @@ func (b *builder) updateTOCs(res *layout.Result) bool {
 		pages[i] = b.sourcePage(res, s.node)
 	}
 	changed := false
-	budget := maxIndexEntries
+	budget := office.MaxIndexEntries
 	for _, t := range b.tocs {
 		kids, sig := b.tocBody(t, pages, &budget)
 		if sig == t.sig {
@@ -375,7 +369,7 @@ func (b *builder) entries(t *toc, pages []string, budget *int) []entry {
 	var out []entry
 	add := func(e entry) bool {
 		if *budget <= 0 {
-			b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes hold more than %d entries; the rest are left out", maxIndexEntries))
+			b.warn("index-entries", warn.LimitReached, warn.Omitted, fmt.Sprintf("the indexes hold more than %d entries; the rest are left out", office.MaxIndexEntries))
 			return false
 		}
 		*budget--

@@ -140,7 +140,7 @@ func TestConvert_NoIndexSameUnderUpdate(t *testing.T) {
 }
 
 // TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
-// maxIndexEntries out of the updated indexes of a document of a hundred
+// office.MaxIndexEntries out of the updated indexes of a document of a hundred
 // thousand headings, with a warning.
 func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
@@ -167,8 +167,8 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 			}
 		}
 	}
-	if entries != maxIndexEntries {
-		t.Errorf("%d entries, want %d", entries, maxIndexEntries)
+	if entries != office.MaxIndexEntries {
+		t.Errorf("%d entries, want %d", entries, office.MaxIndexEntries)
 	}
 }
 

@@ -7,6 +7,14 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
+// MaxIndexEntries caps the entries the updated tables of contents and
+// indexes of a text document hold, all of them together, and the
+// paragraphs recorded as their sources. Anti-DoS guard, not
+// spec-mandated: a long book's table of contents of three levels holds a
+// few thousand entries, and every entry is a paragraph the layout sets
+// once more.
+const MaxIndexEntries = 10_000
+
 // LayoutHold measures what a layout's result keeps charged to the
 // conversion's budget once the layout returns: the glyphs of its lines,
 // which the text stack charges ([limits.GlyphCost]) and the pages hold

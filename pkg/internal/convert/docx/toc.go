@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -13,13 +14,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
-
-// maxIndexEntries caps the entries the updated tables of contents of a
-// document hold, all tables together, and the paragraphs recorded as
-// their sources. Anti-DoS guard, not spec-mandated: a long book's table
-// of contents of three levels holds a few thousand entries, and every
-// entry is a paragraph the layout sets once more.
-const maxIndexEntries = 10_000
 
 // maxTOCFields caps the TOC fields of a document the update rebuilds; the
 // fields past it print their stored results. Anti-DoS guard, not
@@ -67,7 +61,7 @@ type tocs struct {
 	stored map[string]string
 	// filling is set while the entries are built, which are no sources.
 	filling bool
-	// entries counts the entries built, against [maxIndexEntries].
+	// entries counts the entries built, against [office.MaxIndexEntries].
 	entries int
 }
 
@@ -564,7 +558,7 @@ func (t *tocs) readStored(ev []fieldEvent) {
 			f := stack[len(stack)-1]
 			stack = stack[:len(stack)-1]
 			args := fieldArgs(f.instr.String())
-			if len(args) >= 2 && strings.EqualFold(args[0], "PAGEREF") && len(t.stored) < maxIndexEntries {
+			if len(args) >= 2 && strings.EqualFold(args[0], "PAGEREF") && len(t.stored) < office.MaxIndexEntries {
 				if t.stored == nil {
 					t.stored = map[string]string{}
 				}
@@ -670,8 +664,8 @@ func (d *document) recordTOCSource(s *story, n *layout.Node, rp resolvedPara, ow
 	if src.styleLevel == 0 && src.ownLevel == 0 && !t.styles[src.style] && !t.styles[src.id] && len(src.seqs) == 0 && len(src.tcs) == 0 {
 		return
 	}
-	if len(t.sources) >= maxIndexEntries {
-		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the tables of contents take entries from %d paragraphs; the rest are left out", maxIndexEntries))
+	if len(t.sources) >= office.MaxIndexEntries {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the tables of contents take entries from %d paragraphs; the rest are left out", office.MaxIndexEntries))
 		return
 	}
 	t.sources = append(t.sources, src)
@@ -1066,8 +1060,8 @@ func (d *document) fillTOCs(secs []*section) {
 		f.s.breakNext, f.s.breakColumn, f.s.stray, f.s.open = false, false, nil, nil
 		var blocks []blockNode
 		for _, it := range d.items(f) {
-			if t.entries >= maxIndexEntries {
-				d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the tables of contents hold more than %d entries; the rest are left out", maxIndexEntries))
+			if t.entries >= office.MaxIndexEntries {
+				d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the tables of contents hold more than %d entries; the rest are left out", office.MaxIndexEntries))
 				break
 			}
 			t.entries++

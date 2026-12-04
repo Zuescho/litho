@@ -215,7 +215,7 @@ func TestConvert_UpdatedTOCKeepsUnendedField(t *testing.T) {
 }
 
 // TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
-// maxIndexEntries out of a document of a hundred thousand headings, with
+// office.MaxIndexEntries out of a document of a hundred thousand headings, with
 // a warning.
 func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
@@ -242,8 +242,8 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 			}
 		}
 	}
-	if n != maxIndexEntries {
-		t.Errorf("%d entries, want %d", n, maxIndexEntries)
+	if n != office.MaxIndexEntries {
+		t.Errorf("%d entries, want %d", n, office.MaxIndexEntries)
 	}
 }
 
