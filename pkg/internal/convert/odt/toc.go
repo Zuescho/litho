@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -297,8 +298,33 @@ func scanSource(el *odf.Element, nd indexNeeds, src *indexSource) {
 		if to[i] > from[i] {
 			src.marks[i].text = whole[from[i]:to[i]]
 		}
-		src.marks[i].text = strings.TrimSpace(src.marks[i].text)
+		src.marks[i].text = entryText(src.marks[i].text)
 	}
+}
+
+// maxEntryText caps the bytes of text an index entry takes from a mark or
+// a caption. Anti-DoS guard, not spec-mandated: an entry is a line, and
+// every index rebuilt copies its text, where a mark's string value or a
+// caption's paragraph may be a whole document long. A heading's entry is
+// its outline title, cut at [maxOutlineTitleRunes].
+const maxEntryText = 4 * maxOutlineTitleRunes
+
+// entryText returns the text of parts joined, its leading and trailing
+// spaces dropped, cut to [maxEntryText] bytes at a character boundary
+// before it is copied.
+func entryText(parts ...string) string {
+	var b strings.Builder
+	for _, p := range parts {
+		if cut := maxEntryText - b.Len(); len(p) > cut {
+			for cut > 0 && !utf8.RuneStart(p[cut]) {
+				cut--
+			}
+			b.WriteString(p[:cut])
+			break
+		}
+		b.WriteString(p)
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // markLevel returns the outline level of a table of contents mark, 1
@@ -390,12 +416,12 @@ func (b *builder) entries(t *toc, pages []string, budget *int) []entry {
 				}
 				// caption-sequence-format (19.725): the whole caption, its
 				// category and number, or the text after them.
-				text := strings.TrimSpace(c.before + c.value + c.after)
+				text := entryText(c.before, c.value, c.after)
 				switch t.format {
 				case "category-and-value":
-					text = strings.TrimSpace(c.before + c.value)
+					text = entryText(c.before, c.value)
 				case "caption":
-					text = strings.TrimSpace(strings.TrimLeft(c.after, " :.-\u2013\u2014\t"))
+					text = entryText(strings.TrimLeft(c.after, " :.-\u2013\u2014\t"))
 				}
 				if !add(entry{level: 1, text: text, page: pages[i], target: s.node}) {
 					return out

@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/odf"
@@ -223,5 +224,32 @@ func TestScanSource_ManyOpenRangesReadTheTextOnce(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 1<<20 {
 		t.Errorf("reading the ranges allocated %d bytes", got)
+	}
+}
+
+// TestEntryText_CapsAMarksOrCaptionsText cuts the text an entry takes
+// from a mark or a caption at maxEntryText bytes, at a character
+// boundary, and keeps a short one whole.
+func TestEntryText_CapsAMarksOrCaptionsText(t *testing.T) {
+	if got := entryText(" Figure ", "1", ": a picture "); got != "Figure 1: a picture" {
+		t.Errorf("short text %q", got)
+	}
+	long := strings.Repeat("é", maxEntryText)
+	for _, parts := range [][]string{{long}, {"Figure ", "1", long}, {"x", long, long}} {
+		got := entryText(parts...)
+		if len(got) > maxEntryText || !utf8.ValidString(got) || len(got) < maxEntryText-2 {
+			t.Errorf("%d bytes, valid %v", len(got), utf8.ValidString(got))
+		}
+	}
+	var src indexSource
+	scanSource(&odf.Element{Name: xmlName(odf.NSText, "p"), Children: []*odf.Element{
+		{Name: xmlName(odf.NSText, "toc-mark"), Attr: []xml.Attr{xmlAttr(odf.NSText, "string-value", long)}},
+		{Name: xmlName(odf.NSText, "toc-mark-start"), Attr: []xml.Attr{xmlAttr(odf.NSText, "id", "r")}},
+		{Text: long},
+	}}, indexNeeds{}, &src)
+	for i, m := range src.marks {
+		if len(m.text) > maxEntryText {
+			t.Errorf("mark %d holds %d bytes", i, len(m.text))
+		}
 	}
 }
