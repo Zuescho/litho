@@ -4,6 +4,7 @@ import (
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -36,24 +37,36 @@ const maxAdjustDays = 3_660_000
 var durationRE = regexp.MustCompile(`^(-)?P(?:(\d{1,9})Y)?(?:(\d{1,9})M)?(?:(\d{1,9})D)?(?:T(?:(\d{1,9})H)?(?:(\d{1,9})M)?(?:(\d{1,9})(?:\.\d+)?S)?)?$`)
 
 // dateField returns what a text:date or text:time (ODF 1.3, Part 3, 7.3.2
-// and 7.3.3) shows on the conversion date: that date shifted by its
-// text:date-adjust or text:time-adjust, in its data style, or a default
-// one; false for a field text:fixed holds or without a conversion date,
-// which shows the content the document saved. Writer updates such a
-// field to the moment it prints the document, in the language of the
-// text it sits in ([office.TextLocale]).
+// and 7.3.3) shows, shifted by its text:date-adjust or text:time-adjust,
+// in its data style, or a default one, in the language of the text it
+// sits in ([office.TextLocale]): a field text:fixed holds shows the
+// moment its text:date-value or text:time-value states (19.873, 19.878),
+// whatever the conversion date; any other field, and a fixed one whose
+// value does not read as a date, shows the conversion date, the moment
+// Writer prints it. false without a conversion date for those, which
+// show the content the document saved.
 //
 // # Corpus evidence
 //
 //   - probe, odt: LibreOffice 26.8 prints a text:date and a text:time
 //     that are not fixed on the moment of the conversion, a date adjusted
-//     by P1D a day later, and a fixed one as saved; a text:print-date or
-//     text:creation-date shows the document's metadata, not that moment.
+//     by P1D a day later; a text:print-date or text:creation-date shows
+//     the document's metadata, not that moment.
+//   - probe, odt: gotenberg/gotenberg:9.10.3 prints fixed fields whose
+//     saved text is "X" from their values: a date of value 2026-03-04
+//     3/4/26 without a data style, "Wednesday, 4 March 2026" in a long
+//     one, 04.03.26 in a de-DE span, 3/5/26 adjusted by P1D; a time of
+//     value 2026-03-04T10:11:12 10:11:12, 10h11 in a style of hours and
+//     minutes; a fixed date without a value, and a time whose value is a
+//     duration, on the moment of the conversion.
 func (b *builder) dateField(c *odf.Element, lang string) (string, bool) {
-	if b.date.IsZero() || c.A(odf.NSText, "fixed") == "true" {
-		return "", false
+	t, ok := fixedValue(c)
+	if !ok {
+		if b.date.IsZero() {
+			return "", false
+		}
+		t = b.date
 	}
-	t := b.date
 	loc := office.TextLocale(b.locale, lang)
 	code := defaultDateCode
 	if loc != "" {
@@ -80,6 +93,29 @@ func (b *builder) dateField(c *odf.Element, lang string) (string, bool) {
 		return "", false
 	}
 	return f.WithLocale(loc).Apply(v).Text, true
+}
+
+// fixedValue returns the moment a text:date or text:time that text:fixed
+// holds states, its text:date-value or text:time-value read as an XML
+// Schema date or dateTime, its fraction and zone left out; false for a
+// field that is not fixed or whose value does not read so.
+func fixedValue(c *odf.Element) (time.Time, bool) {
+	if c.A(odf.NSText, "fixed") != "true" {
+		return time.Time{}, false
+	}
+	v := c.A(odf.NSText, c.Name.Local+"-value")
+	if i := strings.IndexAny(v, ".Z+"); i >= 0 {
+		v = v[:i]
+	}
+	if i := strings.LastIndexByte(v, '-'); i > len("2006-01-02") {
+		v = v[:i]
+	}
+	for _, layout := range []string{"2006-01-02T15:04:05", "2006-01-02T15:04", "2006-01-02"} {
+		if t, err := time.Parse(layout, v); err == nil {
+			return t, true
+		}
+	}
+	return time.Time{}, false
 }
 
 // adjusted returns t shifted by the XML Schema duration d, t itself for
