@@ -108,10 +108,10 @@ type Field struct {
 // of UTF-8, and no form control holds more text than a page shows.
 const MaxFieldText = 16 << 10
 
-// maxFieldOptions bounds the [Field.Options] of one field. Anti-DoS guard,
+// MaxFieldOptions bounds the [Field.Options] of one field. Anti-DoS guard,
 // not spec-mandated: Annex C.2 bounds an array at 8191 elements, and a
 // list a reader scrolls holds tens of items.
-const maxFieldOptions = 8191
+const MaxFieldOptions = 8191
 
 // MaxFieldsPerPage bounds the fields of one page. Anti-DoS guard, not
 // spec-mandated: each field writes a widget, one or two appearance
@@ -153,8 +153,8 @@ func (v *validator) field(ctx context.Context, f *Field) error {
 	if !finiteRect(f.Rect) || f.Rect.Width <= 0 || f.Rect.Height <= 0 || f.Rect.Width > maxPageSize || f.Rect.Height > maxPageSize {
 		return fmt.Errorf("%w: rectangle %v", ErrInvalidField, f.Rect)
 	}
-	if len(f.Options) > maxFieldOptions {
-		return fmt.Errorf("%w: %d options, at most %d", ErrLimitExceeded, len(f.Options), maxFieldOptions)
+	if len(f.Options) > MaxFieldOptions {
+		return fmt.Errorf("%w: %d options, at most %d", ErrLimitExceeded, len(f.Options), MaxFieldOptions)
 	}
 	texts := append([]string{f.Name, f.Description, f.Value, f.OnState}, f.Options...)
 	for _, s := range texts {

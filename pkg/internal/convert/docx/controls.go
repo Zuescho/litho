@@ -165,6 +165,9 @@ func (d *document) inlineControl(s *story, rp resolvedPara, ps *css.Style, lineM
 	ok := d.fieldsOn()
 	if ok {
 		f, ok = sdtField(e.Child(w, "sdtPr"), content)
+		if ok && formfield.Bound(&f) {
+			d.warn(warn.LimitReached, warn.Omitted, formfield.CutMessage)
+		}
 	}
 	if !ok {
 		d.inlines(s, rp, ps, lineMult, content, sink, depth+1)
@@ -333,6 +336,9 @@ func (d *document) legacyResult(fl *field, st *css.Style, sink *inlineSink) bool
 	f, ok := legacyField(fl.instr.String(), fl.ff)
 	if !ok {
 		return false
+	}
+	if formfield.Bound(&f) {
+		d.warn(warn.LimitReached, warn.Omitted, formfield.CutMessage)
 	}
 	on := d.fieldsOn()
 	ctl := &formfield.Control{ID: formfield.NodeID(len(d.form.controls)), Field: f}

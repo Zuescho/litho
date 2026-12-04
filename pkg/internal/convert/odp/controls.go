@@ -30,6 +30,9 @@ func (r *reader) formControl(el *odf.Element, pc *pageCtx) {
 		return
 	}
 	f, ok := formfield.ODFField(fe, r.fields)
+	if ok && formfield.Bound(&f) {
+		r.warn("form-field-limit", warn.LimitReached, warn.Omitted, formfield.CutMessage)
+	}
 	x, _ := odf.Length(el.A(odf.NSSVG, "x"))
 	y, _ := odf.Length(el.A(odf.NSSVG, "y"))
 	w, okW := odf.Length(el.A(odf.NSSVG, "width"))

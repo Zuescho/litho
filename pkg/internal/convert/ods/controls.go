@@ -152,6 +152,9 @@ func (r *reader) control(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 // cannot be (a turned control, one a page cuts), the control prints whole.
 func (r *reader) fieldControl(ts *tableState, el, fe *odf.Element, at *sheet.Anchor) {
 	f, ok := formfield.ODFField(fe, r.fields)
+	if ok && formfield.Bound(&f) {
+		r.warn("form-field-limit", warn.LimitReached, warn.Omitted, formfield.CutMessage)
+	}
 	button := fe.Name.Local == "button"
 	if !ok && !button {
 		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls other than push buttons and check boxes are not drawn")

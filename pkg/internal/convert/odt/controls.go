@@ -54,6 +54,9 @@ func (b *builder) formControl(c *odf.Element, g frameGeom) *layout.Node {
 		return n
 	}
 	f, ok := formfield.ODFField(el, len(b.controls))
+	if ok && formfield.Bound(&f) {
+		b.warn("form-field-limit", warn.LimitReached, warn.Omitted, formfield.CutMessage)
+	}
 	n.PrintField = formfield.ODFPrinted(el, &f)
 	var other func([]typeset.Fragment, typeset.Rect, *typeset.Measurer) []typeset.Fragment
 	switch el.Name.Local {

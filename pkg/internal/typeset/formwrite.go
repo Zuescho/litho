@@ -58,7 +58,7 @@ type formState struct {
 // values, and its place in the lists of the form. Memory guard, not
 // spec-mandated: a widget's dictionary holds a few hundred bytes, and
 // a field's name, value and options are bounded by [MaxFieldText] and
-// [maxFieldOptions] each.
+// [MaxFieldOptions] each.
 const widgetCost = 2 << 10
 
 // nameUse is the field a name was given to.

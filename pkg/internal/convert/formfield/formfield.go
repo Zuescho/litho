@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -80,6 +81,38 @@ func Clip(s string) string {
 		cut--
 	}
 	return s[:cut]
+}
+
+// Bound cuts the field f to what a PDF form field holds, and reports
+// whether it cut anything: at most [typeset.MaxFieldOptions] options, the
+// selections among those kept, and its name, description, value, on state
+// and each option as [Clip] cuts them. A list a reader scrolls past
+// thousands of items, or a name of a page's text, is cut rather than
+// failing the conversion, and the converter warns of it.
+func Bound(f *typeset.Field) bool {
+	cut := false
+	if len(f.Options) > typeset.MaxFieldOptions {
+		f.Options, cut = f.Options[:typeset.MaxFieldOptions], true
+		f.Selected = slices.DeleteFunc(f.Selected, func(i int) bool { return i >= typeset.MaxFieldOptions })
+	}
+	for _, s := range append([]*string{&f.Name, &f.Description, &f.Value, &f.OnState}, optionRefs(f.Options)...) {
+		if c := Clip(*s); c != *s {
+			*s, cut = c, true
+		}
+	}
+	return cut
+}
+
+// CutMessage is the warning a converter gives when [Bound] cuts a field.
+var CutMessage = fmt.Sprintf("a form field holds more than %d options or a text of more than %d bytes; the rest is left out", typeset.MaxFieldOptions, typeset.MaxFieldText)
+
+// optionRefs returns the addresses of the options.
+func optionRefs(options []string) []*string {
+	out := make([]*string, len(options))
+	for i := range options {
+		out[i] = &options[i]
+	}
+	return out
 }
 
 // idPrefix starts the IDs [NodeID] makes: a control character no XML

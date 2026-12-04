@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -162,6 +163,9 @@ func (w *sheetReader) controls(id string) error {
 				group = fmt.Sprintf("Option Buttons %d", n)
 			}
 			d.Field = w.controlField(c, cd, n, group)
+			if d.Field != nil && formfield.Bound(&d.Field.Field) {
+				r.warn(warn.LimitReached, warn.Omitted, formfield.CutMessage)
+			}
 		}
 		w.sh.Drawings = append(w.sh.Drawings, d)
 	}

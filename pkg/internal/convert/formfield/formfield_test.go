@@ -3,6 +3,7 @@ package formfield
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -119,5 +120,37 @@ func TestAttach_StopsOnCancel(t *testing.T) {
 	}
 	if err := locate(ctx, res.Pages, []*formElem{{elem: root.Kids[0], page: -1}}, nil); !errors.Is(err, context.Canceled) {
 		t.Errorf("locate on a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+// TestBound_CutsWhatAFieldHolds cuts a field's options at
+// typeset.MaxFieldOptions, its selections past them, and its texts at
+// typeset.MaxFieldText at a character boundary, and leaves a field within
+// them alone.
+func TestBound_CutsWhatAFieldHolds(t *testing.T) {
+	long := strings.Repeat("é", typeset.MaxFieldText)
+	f := typeset.Field{Kind: typeset.FieldList, Name: long, Description: long, Value: long, OnState: long, MultiSelect: true}
+	for i := range typeset.MaxFieldOptions + 10 {
+		f.Options = append(f.Options, long[:2*(i%8+1)])
+	}
+	f.Options[3] = long
+	f.Selected = []int{0, 3, typeset.MaxFieldOptions - 1, typeset.MaxFieldOptions, typeset.MaxFieldOptions + 5}
+	if !Bound(&f) {
+		t.Fatal("Bound cut nothing")
+	}
+	if len(f.Options) != typeset.MaxFieldOptions {
+		t.Errorf("%d options", len(f.Options))
+	}
+	if want := []int{0, 3, typeset.MaxFieldOptions - 1}; !slices.Equal(f.Selected, want) {
+		t.Errorf("selected %v, want %v", f.Selected, want)
+	}
+	for _, s := range []string{f.Name, f.Description, f.Value, f.OnState, f.Options[3]} {
+		if len(s) > typeset.MaxFieldText || !utf8.ValidString(s) {
+			t.Errorf("a text of %d bytes, valid %v", len(s), utf8.ValidString(s))
+		}
+	}
+	short := typeset.Field{Kind: typeset.FieldCombo, Name: "city", Value: "Paris", Options: []string{"Paris", "Rome"}}
+	if Bound(&short) || short.Name != "city" || len(short.Options) != 2 {
+		t.Errorf("a field within the caps changed: %+v", short)
 	}
 }

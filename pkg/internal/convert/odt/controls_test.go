@@ -3,8 +3,10 @@ package odt
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // controlsDoc holds a control of every kind the converter writes as a
@@ -242,5 +245,32 @@ func TestConvertFormControlsPrintField(t *testing.T) {
 	}
 	if !slices.Equal(have, want) {
 		t.Errorf("print fields = %+v\nwant %+v", have, want)
+	}
+}
+
+// TestConvertFormControlsCutToWhatAFieldHolds converts a list of more
+// options than a PDF field holds, and a control named by a page of text,
+// into fields cut to the caps, with a warning, rather than failing.
+func TestConvertFormControlsCutToWhatAFieldHolds(t *testing.T) {
+	t.Parallel()
+	var options strings.Builder
+	for i := range typeset.MaxFieldOptions + 100 {
+		fmt.Fprintf(&options, `<form:option form:label="o%d"/>`, i)
+	}
+	name := strings.Repeat("n", 3*typeset.MaxFieldText)
+	forms := `<office:forms xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"><form:form form:name="F">` +
+		`<form:listbox form:name="` + name + `" form:id="c1" form:size="3">` + options.String() + `</form:listbox>` +
+		`</form:form></office:forms>`
+	body := forms + `<text:p><draw:control text:anchor-type="as-char" svg:width="4cm" svg:height="1.6cm" draw:control="c1"/></text:p>`
+	d := convertDoc(t, doc{body: body}.pack(t), office.Options{FormFields: true})
+	if len(d.Pages[0].Fields) != 1 {
+		t.Fatalf("%d fields", len(d.Pages[0].Fields))
+	}
+	f := d.Pages[0].Fields[0]
+	if len(f.Options) != typeset.MaxFieldOptions || len(f.Name) != typeset.MaxFieldText {
+		t.Errorf("%d options, a name of %d bytes", len(f.Options), len(f.Name))
+	}
+	if !slices.ContainsFunc(d.Warnings, func(w typeset.Warning) bool { return w.Code == warn.LimitReached }) {
+		t.Errorf("warnings %+v", d.Warnings)
 	}
 }
