@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // commentCheck is how many comments are read between two checks of the
@@ -254,9 +255,11 @@ func (cs *comments) end(id string, sink *inlineSink) {
 // reference places comment id at its reference mark (17.13.4.5
 // commentReference) when no range of its own covers text: an empty Annot
 // element at the point, in the paragraph's style ps, as a bookmark sits.
-func (cs *comments) reference(id string, ps *css.Style, sink *inlineSink) {
+// A comment is placed once, unless again is set: a header's or a
+// footer's comment is placed each time its part is laid out, once a page.
+func (cs *comments) reference(id string, ps *css.Style, sink *inlineSink, again bool) {
 	ce := cs.byID[id]
-	if ce == nil || ce.reply || ce.placed || ce.covered || slices.Contains(cs.open, ce) {
+	if ce == nil || ce.reply || (ce.placed && !again) || ce.covered || slices.Contains(cs.open, ce) {
 		return
 	}
 	ce.placed = true
@@ -285,9 +288,12 @@ func (cs *comments) apart() func() {
 }
 
 // commentsHere reports whether the comments of story s are written: those
-// of the body, its tables, notes and text boxes. A header or a footer is
-// laid out on every page apart from the body, and its comments are left
-// out with a warning. Word offers no comment in a header or a footer, and
+// of the body, its tables, notes and text boxes, and with the comments in
+// the margin those of a header or a footer too, whose box prints once,
+// beside the last page that shows it, as Writer prints a header's comment
+// ([office.MarginNotes]). Otherwise a header or a footer is laid out on
+// every page apart from the body, and its comments are left out with a
+// warning. Word offers no comment in a header or a footer, and
 // LibreOffice opens no DOCX document that holds one.
 //
 // # Corpus evidence
@@ -295,8 +301,10 @@ func (cs *comments) apart() func() {
 //   - probe, docx: LibreOffice 26.8 of the pinned image refuses to load a
 //     document whose header, or whose footnote, holds a comment's range
 //     and reference; a comment in a text box it exports.
+//   - litho/odt: comments-margin prints the comment of its header once,
+//     on the last page, in LibreOffice.
 func (d *document) commentsHere(s *story) bool {
-	if s.fields == nil {
+	if s.fields == nil || d.opts.Comments == models.CommentsMargin {
 		return true
 	}
 	d.warn(warn.ContentUnsupported, warn.Omitted, "comments in headers and footers are not written")

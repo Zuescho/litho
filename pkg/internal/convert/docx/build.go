@@ -1735,7 +1735,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		case d.comments != nil && c.Is(w, "commentReference"):
 			if d.commentsHere(s) {
 				emit()
-				d.comments.reference(attrOr(c, "id"), ps, sink)
+				d.comments.reference(attrOr(c, "id"), ps, sink, s.fields != nil)
 			}
 		case c.Is(w, "footnoteRef"), c.Is(w, "endnoteRef"):
 			// The number opening a note's text is raised unless its style

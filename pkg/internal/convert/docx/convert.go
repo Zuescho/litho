@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // Convert reads the DOCX package src holds and lays it out as a paged
@@ -138,21 +139,26 @@ func (d *document) convert() (*typeset.Document, error) {
 	if d.counted != nil {
 		linesPlaced = pg.linesPlaced
 	}
+	var marginComments func(layout.PageInfo) []typeset.CommentMark
+	if d.opts.Comments == models.CommentsMargin {
+		marginComments = pg.marginComments
+	}
 	lay := func() (*layout.Result, error) {
 		return layout.Layout(d.ctx, tree, d.fonts, layout.Options{
-			Page:          first,
-			PageFor:       pg.box,
-			Placed:        pg.place,
-			CountLines:    d.counted,
-			LinesPlaced:   linesPlaced,
-			MarginContent: pg.margins,
-			FitFirstPage:  single,
-			FittedLimit:   fittedLimit,
-			Lang:          d.lang(),
-			Image:         d.loadShade,
-			MaxPages:      d.opts.MaxPages,
-			CellMarks:     true,
-			Logger:        d.opts.Logger,
+			Page:           first,
+			PageFor:        pg.box,
+			Placed:         pg.place,
+			CountLines:     d.counted,
+			LinesPlaced:    linesPlaced,
+			MarginContent:  pg.margins,
+			MarginComments: marginComments,
+			FitFirstPage:   single,
+			FittedLimit:    fittedLimit,
+			Lang:           d.lang(),
+			Image:          d.loadShade,
+			MaxPages:       d.opts.MaxPages,
+			CellMarks:      true,
+			Logger:         d.opts.Logger,
 		})
 	}
 	// A layout the tables of contents drop gives back what its pages

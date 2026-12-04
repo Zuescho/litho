@@ -53,6 +53,9 @@ type pages struct {
 	// lineMarks holds the line numbers of each page by its 0-based index
 	// ([pages.linesPlaced]).
 	lineMarks map[int][]lineMark
+	// hfComments are the comment marks of the header and footer the last
+	// margins call laid out, which marginComments hands over.
+	hfComments []typeset.CommentMark
 }
 
 // maxRunningHeadPasses caps the layouts the running heads of a document
@@ -177,7 +180,10 @@ func (p *pages) content(sec *section, part string, v *fieldValues) (*layout.Node
 	// part is laid out for.
 	page := p.d.page
 	p.d.inMargin, p.d.marginAnchors, p.d.page = true, nil, sec
+	// No comment range of the body reaches into the part.
+	restore := p.d.comments.apart()
 	n.Children = p.d.finish(p.d.blocks(s, nil, r, 1), false)
+	restore()
 	anchors := p.d.marginAnchors
 	p.d.inMargin, p.d.marginAnchors, p.d.page = false, nil, page
 	return n, anchors
@@ -570,6 +576,7 @@ func (p *pages) sectionPages(page, total int) int {
 // default; a first or even one the sections leave undefined is empty),
 // with the page fields of the page.
 func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
+	p.hfComments = nil
 	if info.Blank {
 		return nil
 	}
@@ -656,7 +663,17 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 	if p.d.refs != nil {
 		p.noteGrown(info.Index, res, [2]float64{s.headerH[kind], foot.footerH[footKind]})
 	}
+	p.hfComments = res.Pages[0].Comments
 	return artifacts(res.Pages[0].Content)
+}
+
+// marginComments is the layout's MarginComments when the comments print
+// in the margin: the comment marks of the header and footer the last
+// margins call laid out, for the same page.
+func (p *pages) marginComments(layout.PageInfo) []typeset.CommentMark {
+	out := p.hfComments
+	p.hfComments = nil
+	return out
 }
 
 // noteGrown records the heights of the header and footer of page index

@@ -193,6 +193,57 @@ func TestComments_HeaderLeftOut(t *testing.T) {
 	}
 }
 
+// TestComments_HeaderInMargin prints the comment of a header in the
+// margin once, beside the last page that shows the header, as Writer
+// prints a header's comment, for a range and for a lone reference.
+func TestComments_HeaderInMargin(t *testing.T) {
+	t.Parallel()
+	body := `<w:p>` + tr("Page one") + `</w:p><w:p><w:r><w:br w:type="page"/></w:r>` + tr("Page two") + `</w:p>` +
+		`<w:sectPr><w:headerReference w:type="default" r:id="rIdheader1"/></w:sectPr>`
+	extra := commentParts([][3]string{{"0", "Ada", "Ranged header."}, {"1", "Bob", "Lone header."}}, nil, nil)
+	extra["word/header1.xml"] = `<w:hdr ` + nsDecl + `><w:p>` + rs("0") + tr("Head") + re("0") + rf("0") + rf("1") + `</w:p></w:hdr>`
+	doc := convertBytes(t, docx(t, body, extra), office.Options{Comments: models.CommentsMargin})
+	if len(doc.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(doc.Pages))
+	}
+	for i, pg := range doc.Pages {
+		texts := strings.Join(fragmentTexts(pg.Content), " ")
+		want := 0
+		if i == 1 {
+			want = 1
+		}
+		for _, c := range []string{"Ranged header.", "Lone header."} {
+			if got := strings.Count(texts, c); got != want {
+				t.Errorf("page %d prints %q %d times, want %d: %q", i+1, c, got, want, texts)
+			}
+		}
+	}
+	for _, w := range doc.Warnings {
+		if w.Code == warn.ContentUnsupported && strings.Contains(w.Message, "headers and footers") {
+			t.Errorf("warning %+v", w)
+		}
+	}
+}
+
+// fragmentTexts returns the text of each text fragment of frags, groups
+// entered.
+func fragmentTexts(frags []typeset.Fragment) []string {
+	var out []string
+	for _, f := range frags {
+		switch v := f.(type) {
+		case *typeset.Group:
+			out = append(out, fragmentTexts(v.Content)...)
+		case *typeset.Text:
+			var b strings.Builder
+			for _, g := range v.Glyphs {
+				b.WriteString(g.Text)
+			}
+			out = append(out, b.String())
+		}
+	}
+	return out
+}
+
 // TestComments_TextBounded cuts a comment's text at typeset.MaxCommentText
 // bytes, on a character, with a warning.
 func TestComments_TextBounded(t *testing.T) {
