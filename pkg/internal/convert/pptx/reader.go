@@ -276,7 +276,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		rid, _ := id.AttrNS(ooxml.NSR, "id")
 		rel, ok := pkg.RelationshipByID(ctx, main, rid)
 		if !ok || rel.External || rel.Type != relSlide || !pkg.Has(rel.Target) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("slide %s is missing and left out", rid))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("slide %s is missing and left out", warn.Shown(rid)))
 			continue
 		}
 		s, err := r.slide(len(doc.Slides)+1, rel.Target)
@@ -285,7 +285,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		}
 		if err != nil {
 			if isMalformed(err) {
-				r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("slide %s does not parse and is left out: %v", rel.Target, err))
+				r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("slide %s does not parse and is left out: %v", warn.Shown(rel.Target), err))
 				continue
 			}
 			return nil, nil, nil, err

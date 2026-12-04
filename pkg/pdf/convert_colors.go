@@ -17,6 +17,7 @@ import (
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/mutations"
 	"github.com/gotenberg/litho/pkg/internal/semantics"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -426,7 +427,7 @@ func (w *Writer) ConvertColors(ctx context.Context, target ColorTarget, opts ...
 		if len(conflicts) > 0 && !o.replaceIntents {
 			restoreTrailer()
 			return nil, fmt.Errorf("%w: the %s intent %q; WithReplacedOutputIntents points it at the target profile",
-				ErrOutputIntentConflict, conflicts[0].Subtype, conflicts[0].Condition)
+				ErrOutputIntentConflict, warn.Shown(conflicts[0].Subtype), warn.Shown(conflicts[0].Condition))
 		}
 	}
 

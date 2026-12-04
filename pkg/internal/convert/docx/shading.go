@@ -14,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // shadeTile is the side in points of the tile Word prints a pattern
@@ -109,11 +110,11 @@ func (d *document) loadShade(ctx context.Context, u string) (*layout.Picture, er
 		if pic := d.shades.byURL[u]; pic != nil {
 			return pic, nil
 		}
-		return nil, fmt.Errorf("the picture %s is not in the document", u)
+		return nil, fmt.Errorf("the picture %s is not in the document", warn.Shown(u))
 	}
 	rest, ok := strings.CutPrefix(u, shadeScheme)
 	if !ok {
-		return nil, fmt.Errorf("the picture %s is not in the document", u)
+		return nil, fmt.Errorf("the picture %s is not in the document", warn.Shown(u))
 	}
 	d.shades.mu.Lock()
 	defer d.shades.mu.Unlock()
@@ -122,13 +123,13 @@ func (d *document) loadShade(ctx context.Context, u string) (*layout.Picture, er
 	}
 	parts := strings.Split(rest, "/")
 	if len(parts) != 3 {
-		return nil, fmt.Errorf("the shading %s is malformed", u)
+		return nil, fmt.Errorf("the shading %s is malformed", warn.Shown(u))
 	}
 	bits, ok := shadePatterns[parts[0]]
 	pat, okPat := ooxml.HexColor(parts[1])
 	fill, okFill := ooxml.HexColor(parts[2])
 	if !ok || !okPat || !okFill {
-		return nil, fmt.Errorf("the shading %s is malformed", u)
+		return nil, fmt.Errorf("the shading %s is malformed", warn.Shown(u))
 	}
 	img := image.NewNRGBA(image.Rect(0, 0, 8, 8))
 	on, off := nrgba(pat), nrgba(fill)
@@ -143,7 +144,7 @@ func (d *document) loadShade(ctx context.Context, u string) (*layout.Picture, er
 	}
 	src, err := typeset.EncodeImage(ctx, img)
 	if err != nil {
-		return nil, fmt.Errorf("drawing the shading %s: %w", u, err)
+		return nil, fmt.Errorf("drawing the shading %s: %w", warn.Shown(u), err)
 	}
 	pic := &layout.Picture{Source: src, Width: shadeTile, Height: shadeTile}
 	if d.shades.byURL == nil {
@@ -207,7 +208,7 @@ const maxDiagonalWidth = 64
 func diagonals(rest string) (*layout.Picture, error) {
 	parts := strings.Split(rest, ";")
 	if len(parts) != 2 {
-		return nil, fmt.Errorf("the diagonals %s are malformed", rest)
+		return nil, fmt.Errorf("the diagonals %s are malformed", warn.Shown(rest))
 	}
 	type line struct {
 		c typeset.Color
@@ -222,7 +223,7 @@ func diagonals(rest string) (*layout.Picture, error) {
 		c, okC := ooxml.HexColor(hex)
 		w, err := strconv.ParseFloat(width, 64)
 		if !ok || !okC || err != nil || !(w > 0) {
-			return nil, fmt.Errorf("the diagonals %s are malformed", rest)
+			return nil, fmt.Errorf("the diagonals %s are malformed", warn.Shown(rest))
 		}
 		lines[i] = &line{c: typeset.Color{R: c.R, G: c.G, B: c.B, A: 1}, w: min(w, maxDiagonalWidth)}
 	}

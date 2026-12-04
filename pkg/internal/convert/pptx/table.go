@@ -39,7 +39,7 @@ func (r *reader) readTableStyles() {
 	root, err := r.pkg.ParseXML(r.ctx, name, understood)
 	if err != nil {
 		if !r.stop(err) {
-			r.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the table styles %s do not parse: %v", name, err))
+			r.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the table styles %s do not parse: %v", warn.Shown(name), err))
 		}
 		return
 	}
@@ -83,7 +83,7 @@ func (r *reader) tableStyle(pr *ooxml.Element) *ooxml.Element {
 	}
 	s := builtinTableStyle(r.ctx, id)
 	if s == nil {
-		r.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("table style %s is not one litho knows: its tables print without it", id))
+		r.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("table style %s is not one litho knows: its tables print without it", warn.Shown(id)))
 		return nil
 	}
 	r.tableStyles[id] = s

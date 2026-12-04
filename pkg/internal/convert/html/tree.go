@@ -359,7 +359,7 @@ func (b *builder) element(ctx context.Context, n *dom.Node, parent *css.Style, d
 		return nil, nil
 	}
 	if unsupported[n.DataAtom] {
-		b.warnOnce(warn.ContentUnsupported, warn.Omitted, n.Data, fmt.Sprintf("the content of <%s> is not drawn", n.Data))
+		b.warnOnce(warn.ContentUnsupported, warn.Omitted, n.Data, fmt.Sprintf("the content of <%s> is not drawn", warn.Shown(n.Data)))
 		return nil, nil
 	}
 	return b.styled(ctx, n, parent, depth)
@@ -710,7 +710,7 @@ func (b *builder) image(ctx context.Context, n *dom.Node, st *css.Style) []*layo
 			return nil
 		}
 		b.warnings = append(b.warnings, typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf(
-			"the image %s was left out: %v", displayURL(strings.TrimSpace(src)), err)})
+			"the image %s was left out: %v", shownURL(strings.TrimSpace(src)), err)})
 		return fallback(true)
 	}
 	if density > 0 && density != 1 {
@@ -787,7 +787,7 @@ func (b *builder) video(ctx context.Context, n *dom.Node, st *css.Style) []*layo
 			return nil
 		case err != nil:
 			b.warnings = append(b.warnings, typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf(
-				"the poster %s of a video was left out: %v", displayURL(strings.TrimSpace(poster)), err)})
+				"the poster %s of a video was left out: %v", shownURL(strings.TrimSpace(poster)), err)})
 		default:
 			pic = p
 		}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // cfbSignature starts a compound file (MS-CFB, 2.2): an encrypted OOXML
@@ -139,7 +140,7 @@ func open(ctx context.Context, data []byte, s *spent) (*Package, error) {
 			// equivalent part names, and no reader recognises one that
 			// does. Zip readers pick the first entry or the last, so two
 			// readers would print two documents: the package is refused.
-			return nil, fmt.Errorf("%w: two zip entries name the part %s", office.ErrMalformed, f.Name)
+			return nil, fmt.Errorf("%w: two zip entries name the part %s", office.ErrMalformed, warn.Shown(f.Name))
 		}
 		p.entries[name] = f
 	}
@@ -196,11 +197,11 @@ func (p *Package) Read(name string) ([]byte, error) {
 func (p *Package) open(name string) (io.ReadCloser, error) {
 	f := p.entry(name)
 	if f == nil {
-		return nil, fmt.Errorf("%w: %s", ErrNoPart, name)
+		return nil, fmt.Errorf("%w: %s", ErrNoPart, warn.Shown(name))
 	}
 	partCap := office.InflateLimit(f.CompressedSize64, office.DefaultMaxEntryBytes)
 	if f.UncompressedSize64 > uint64(partCap) { //nolint:gosec // partCap is positive: at least the inflate floor
-		return nil, fmt.Errorf("%w: part %s is larger than %d bytes", limits.ErrInputTooLarge, name, partCap)
+		return nil, fmt.Errorf("%w: part %s is larger than %d bytes", limits.ErrInputTooLarge, warn.Shown(name), partCap)
 	}
 	rc, err := f.Open()
 	if err != nil {
@@ -222,7 +223,7 @@ type partReader struct {
 
 func (r *partReader) Read(b []byte) (int, error) {
 	if r.n > r.limit {
-		return 0, fmt.Errorf("%w: part %s exceeds the package's byte budget", limits.ErrInputTooLarge, r.name)
+		return 0, fmt.Errorf("%w: part %s exceeds the package's byte budget", limits.ErrInputTooLarge, warn.Shown(r.name))
 	}
 	if room := r.limit + 1 - r.n; int64(len(b)) > room {
 		b = b[:room]
@@ -231,7 +232,7 @@ func (r *partReader) Read(b []byte) (int, error) {
 	r.n += int64(n)
 	r.p.spent.read += int64(n)
 	if r.n > r.limit {
-		return n, fmt.Errorf("%w: part %s exceeds the package's byte budget", limits.ErrInputTooLarge, r.name)
+		return n, fmt.Errorf("%w: part %s exceeds the package's byte budget", limits.ErrInputTooLarge, warn.Shown(r.name))
 	}
 	if err != nil && !errors.Is(err, io.EOF) {
 		return n, fmt.Errorf("%w: reading part %s: %w", office.ErrMalformed, r.name, err)
@@ -385,7 +386,7 @@ func (p *Package) MainPart(ctx context.Context) (string, error) {
 	for _, r := range rels {
 		if r.Type == RelOfficeDocument && !r.External {
 			if !p.Has(r.Target) {
-				return "", fmt.Errorf("%w: main part %s missing", office.ErrMalformed, r.Target)
+				return "", fmt.Errorf("%w: main part %s missing", office.ErrMalformed, warn.Shown(r.Target))
 			}
 			return r.Target, nil
 		}

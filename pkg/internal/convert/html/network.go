@@ -173,11 +173,11 @@ func (r *resources) fetchNetwork(ctx context.Context, u string) (fetched, error)
 func (r *resources) request(ctx context.Context, u string) (fetched, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return fetched{}, fmt.Errorf("requesting %s: %w", u, err)
+		return fetched{}, fmt.Errorf("requesting %s: %w", shownURL(u), shownErr(err))
 	}
 	resp, err := r.client.Do(req)
 	if err != nil {
-		return fetched{}, fmt.Errorf("fetching: %w", err)
+		return fetched{}, fmt.Errorf("fetching: %w", shownErr(err))
 	}
 	defer resp.Body.Close() // read-only: a close error loses nothing
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
@@ -185,7 +185,7 @@ func (r *resources) request(ctx context.Context, u string) (fetched, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResourceBytes+1))
 	if err != nil {
-		return fetched{}, fmt.Errorf("reading the response of %s: %w", u, err)
+		return fetched{}, fmt.Errorf("reading the response of %s: %w", shownURL(u), shownErr(err))
 	}
 	if len(data) > maxResourceBytes {
 		return fetched{}, errTooLarge

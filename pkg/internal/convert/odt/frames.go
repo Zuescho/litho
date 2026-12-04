@@ -54,12 +54,12 @@ func (b *builder) loadPicture(_ context.Context, u string) (*layout.Picture, err
 	}
 	href, ok := strings.CutPrefix(u, "odf:")
 	if !ok {
-		return nil, fmt.Errorf("the picture %s is outside the package", u)
+		return nil, fmt.Errorf("the picture %s is outside the package", warn.Shown(u))
 	}
 	if pic := b.picture(href, nil); pic != nil {
 		return pic, nil
 	}
-	return nil, fmt.Errorf("the picture %s is not drawn", href)
+	return nil, fmt.Errorf("the picture %s is not drawn", warn.Shown(href))
 }
 
 // picture decodes the picture of a draw:image: the package entry href,
@@ -106,7 +106,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 			return nil
 		}
 		if b.pkg.Flat {
-			b.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("the picture %s is not in the document", href))
+			b.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("the picture %s is not in the document", warn.Shown(href)))
 			return nil
 		}
 		d, err := b.pkg.ReadFile(b.ctx, href)
@@ -114,7 +114,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 			if b.stop(err) {
 				return nil
 			}
-			b.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("the picture %s is not read: %v", href, err))
+			b.warn("missing-picture", warn.PictureMissing, warn.Omitted, fmt.Sprintf("the picture %s is not read: %v", warn.Shown(href), err))
 			return nil
 		}
 		data = d
@@ -1982,7 +1982,7 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 	}
 	src := shapeSVG(c, g)
 	if src == "" {
-		b.warnEach("shape-box", c.Name.Local, warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the shape %s is drawn as its empty box", c.Name.Local))
+		b.warnEach("shape-box", c.Name.Local, warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the shape %s is drawn as its empty box", warn.Shown(c.Name.Local)))
 		st := b.frameBox(g)
 		st.Display = css.InlineBlock
 		return b.node(&layout.Node{Kind: layout.Element, Style: st})

@@ -121,7 +121,7 @@ func (w *sheetReader) headerPictures(root *ooxml.Element) map[string]*sheet.Head
 	vml, err := r.pkg.ParseXML(r.ctx, rel.Target, understood)
 	if err != nil {
 		if !r.stop(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the header drawing of sheet %q does not parse: %v", w.sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the header drawing of sheet %q does not parse: %v", warn.Shown(w.sh.Name), err))
 		}
 		return nil
 	}

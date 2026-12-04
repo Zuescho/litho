@@ -124,7 +124,7 @@ func (w *sheetReader) controls(id string) error {
 	root, err := r.pkg.ParseXML(r.ctx, rel.Target, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the form controls of sheet %q do not parse: %v", w.sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the form controls of sheet %q do not parse: %v", warn.Shown(w.sh.Name), err))
 			return nil
 		}
 		return err
@@ -151,7 +151,7 @@ func (w *sheetReader) controls(id string) error {
 			continue
 		}
 		if n >= maxControls || len(w.sh.Drawings) >= maxDrawings {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d form controls: the rest are left out", w.sh.Name, maxControls))
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d form controls: the rest are left out", warn.Shown(w.sh.Name), maxControls))
 			break
 		}
 		n++

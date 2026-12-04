@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -223,7 +224,7 @@ func (o Options) Validate() error {
 		return fmt.Errorf("%w: recalculation mode %d", typeset.ErrInvalidOptions, o.Recalculation)
 	}
 	if o.Locale != "" && !numfmt.Known(o.Locale) {
-		return fmt.Errorf("%w: locale %q", typeset.ErrInvalidOptions, o.Locale)
+		return fmt.Errorf("%w: locale %q", typeset.ErrInvalidOptions, warn.Shown(string(o.Locale)))
 	}
 	if o.Sheets != nil && o.SheetNumbers != nil {
 		return fmt.Errorf("%w: sheet names and sheet numbers exclude each other", typeset.ErrInvalidOptions)

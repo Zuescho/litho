@@ -331,7 +331,7 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		p, err := prepareDoc(ctx, doc, io, res.svg.fonts, newPrintSetup(io))
 		if err != nil {
 			if ctx.Err() == nil {
-				res.svg.foreign.add(typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf("the foreign objects of the SVG image %s were left out: %v", displayURL(u), err)})
+				res.svg.foreign.add(typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf("the foreign objects of the SVG image %s were left out: %v", shownURL(u), err)})
 			}
 			return nil
 		}

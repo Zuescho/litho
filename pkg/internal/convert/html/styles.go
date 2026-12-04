@@ -164,7 +164,7 @@ func (c *collector) linkElement(ctx context.Context, n *dom.Node) *css.Styleshee
 		if ctx.Err() != nil || c.res.failLoad("stylesheet", resolveRef(c.base, href), err) {
 			return nil
 		}
-		c.warn(warningCode(err), warn.Approximated, fmt.Sprintf("the stylesheet %s was left out: %v", displayURL(strings.TrimSpace(href)), err))
+		c.warn(warningCode(err), warn.Approximated, fmt.Sprintf("the stylesheet %s was left out: %v", shownURL(strings.TrimSpace(href)), err))
 		return nil
 	}
 	media, _ := attr(n, "media")
@@ -206,7 +206,7 @@ func (c *collector) parse(ctx context.Context, body []byte, u, media, name strin
 			// The rules read before the cap still apply, as a browser
 			// applies a stylesheet cut short.
 			if name == "" {
-				name = "stylesheet " + displayURL(u)
+				name = "stylesheet " + shownURL(u)
 			}
 			c.warn(warn.LimitReached, warn.Approximated, fmt.Sprintf("the %s was cut short: %v", name, displayURL(err.Error())))
 			return s

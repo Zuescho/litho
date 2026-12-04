@@ -142,7 +142,7 @@ func (b *builder) resolveTargets() {
 		t := b.targets.byID[r.id]
 		if t == nil {
 			b.warnOnce(warn.LinkUnresolved, warn.Omitted, "target:"+r.id, fmt.Sprintf(
-				"a cross-reference names %q, which no element of the document carries: it generates nothing", "#"+r.id))
+				"a cross-reference names %q, which no element of the document carries: it generates nothing", warn.Shown("#"+r.id)))
 			r.node.Text = ""
 			continue
 		}
@@ -262,7 +262,7 @@ func (p *prepared) settleTargets(res *layout.Result) bool {
 		v, ok := p.pagedText(r.item, r.id, res.Anchors)
 		if !ok {
 			p.lateWarning(warn.LinkUnresolved, warn.Omitted, "target-page:"+r.id, fmt.Sprintf(
-				"a cross-reference reads the page of %q, which lands on no page: it generates nothing", "#"+r.id))
+				"a cross-reference reads the page of %q, which lands on no page: it generates nothing", warn.Shown("#"+r.id)))
 		}
 		if r.node.Text != v {
 			r.node.Text, changed = v, true

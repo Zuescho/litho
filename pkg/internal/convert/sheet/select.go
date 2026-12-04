@@ -5,6 +5,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // Printed returns, for each sheet of a book in book order, whether it
@@ -31,7 +32,7 @@ func Printed(names []string, hidden []bool, opts office.Options) ([]bool, error)
 				}
 			}
 			if !found {
-				return nil, fmt.Errorf("%w: the workbook has no sheet named %q", typeset.ErrInvalidOptions, want)
+				return nil, fmt.Errorf("%w: the workbook has no sheet named %q", typeset.ErrInvalidOptions, warn.Shown(want))
 			}
 		}
 	case opts.SheetNumbers != nil:

@@ -96,7 +96,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts Options
 	style := text.Style{Families: o.FontFamilies, Size: o.FontSize, Color: typeset.Black, Lang: o.DefaultLang}
 	face := fonts.Match(style)
 	if face == nil {
-		return nil, fmt.Errorf("matching %s: %w", strings.Join(o.FontFamilies, ", "), text.ErrNoFonts)
+		return nil, fmt.Errorf("matching %s: %w", warn.Shown(strings.Join(o.FontFamilies, ", ")), text.ErrNoFonts)
 	}
 	m := face.Metrics(o.FontSize)
 	l := &layouter{
@@ -466,7 +466,7 @@ func (l *layouter) reportMissing(missing []rune, page int) {
 		l.doc.Warnings = append(l.doc.Warnings, typeset.Warning{
 			Code:    warn.MissingGlyph,
 			Effect:  warn.Omitted,
-			Message: fmt.Sprintf("no font covers U+%04X; asked for %s, drawn as the .notdef glyph", r, strings.Join(l.opts.FontFamilies, ", ")),
+			Message: fmt.Sprintf("no font covers U+%04X; asked for %s, drawn as the .notdef glyph", r, warn.Shown(strings.Join(l.opts.FontFamilies, ", "))),
 			Page:    page,
 		})
 	}

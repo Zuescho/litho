@@ -8,6 +8,7 @@ import (
 	"golang.org/x/text/encoding/htmlindex"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // charsetReader decodes an XML document whose declaration names an
@@ -27,7 +28,7 @@ func charsetReader(label string, input io.Reader) (io.Reader, error) {
 	}
 	enc, err := htmlindex.Get(label)
 	if err != nil {
-		return nil, fmt.Errorf("%w: the XML encoding %q is not supported", office.ErrMalformed, label)
+		return nil, fmt.Errorf("%w: the XML encoding %q is not supported", office.ErrMalformed, warn.Shown(label))
 	}
 	return enc.NewDecoder().Reader(input), nil
 }

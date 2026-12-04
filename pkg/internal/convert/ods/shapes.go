@@ -684,7 +684,7 @@ func (r *reader) geometryArt(el *odf.Element, paint *shape.Paint, hatch hatchArt
 	case "polyline", "polygon", "path", "regular-polygon":
 		g = outline(el)
 		if g == nil {
-			r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", el.Name.Local))
+			r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", warn.Shown(el.Name.Local)))
 		}
 		if el.Name.Local == "polyline" {
 			paint = nil

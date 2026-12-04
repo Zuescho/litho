@@ -124,7 +124,7 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 			r.warn("3d-scene", warn.ContentUnsupported, warn.Omitted, "3D scenes other than one sphere are not drawn")
 		}
 	default:
-		r.warn("shape-"+el.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("draw:%s is not drawn", el.Name.Local))
+		r.warn("shape-"+el.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("draw:%s is not drawn", warn.Shown(el.Name.Local)))
 	}
 	if s == nil {
 		return nil
@@ -332,7 +332,7 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 			r.warn("media", warn.ContentUnsupported, warn.Approximated, "audio and video are drawn as their replacement picture")
 			media = true
 		case k.Is(odf.NSDraw, "applet"), k.Is(odf.NSDraw, "floating-frame"):
-			r.warn("frame-"+k.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("draw:%s is not drawn", k.Name.Local))
+			r.warn("frame-"+k.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("draw:%s is not drawn", warn.Shown(k.Name.Local)))
 		}
 	}
 	if media {
@@ -628,7 +628,7 @@ func (r *reader) outline(el *odf.Element) *shape.Geometry {
 		c = odf.RegularPolygon(n, el.A(odf.NSDraw, "concave") == "true", sharp)
 	}
 	if c == nil {
-		r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", el.Name.Local))
+		r.warn("custom-geometry", warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("the outline of draw:%s is drawn as its bounding box", warn.Shown(el.Name.Local)))
 		return nil
 	}
 	return &shape.Geometry{Custom: c}

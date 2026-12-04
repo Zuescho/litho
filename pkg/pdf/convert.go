@@ -23,6 +23,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -698,7 +699,7 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 
 	report := &models.ConvertReport{Pages: stream.Pages(), MissingFonts: missingFonts(&missing)}
 	for _, w := range tail.Warnings {
-		report.Warnings = append(report.Warnings, models.ConvertWarning{Code: models.ConvertWarningCode(w.Code.String()), Effect: models.ConvertWarningEffect(w.Effect.String()), Message: w.Message, Page: w.Page})
+		report.Warnings = append(report.Warnings, models.ConvertWarning{Code: models.ConvertWarningCode(w.Code.String()), Effect: models.ConvertWarningEffect(w.Effect.String()), Message: warn.Message(w.Message), Page: w.Page})
 	}
 	return report, nil
 }
@@ -725,7 +726,7 @@ func resolveConvertVersion(v string) (typeset.Version, error) {
 	case typeset.Version14, typeset.Version15, typeset.Version16, typeset.Version17, typeset.Version20:
 		return version, nil
 	}
-	return "", fmt.Errorf("%w: PDF version %q", ErrInvalidConvertOptions, v)
+	return "", fmt.Errorf("%w: PDF version %q", ErrInvalidConvertOptions, warn.Shown(v))
 }
 
 // turned returns the paper w by h turned as o's orientation asks.

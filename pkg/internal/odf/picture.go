@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // ErrExternalPicture reports a picture linked outside the package, which
@@ -43,7 +44,7 @@ func (p *Package) embeddedBytes(ctx context.Context, img *Element, what string) 
 			return nil, ErrExternalPicture
 		}
 		if p.Flat {
-			return nil, fmt.Errorf("%w: %s", errNoEntry, href)
+			return nil, fmt.Errorf("%w: %s", errNoEntry, warn.Shown(href))
 		}
 		return p.ReadFile(ctx, href)
 	}

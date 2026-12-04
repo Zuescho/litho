@@ -15,6 +15,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/offcrypto"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // The caps of one package beside office.MaxPackageEntries,
@@ -250,7 +251,7 @@ func (p *Package) parseEntry(ctx context.Context, name string, dst **Element, ne
 	el, err := p.ParseFile(ctx, name)
 	if errors.Is(err, errNoEntry) {
 		if need {
-			return fmt.Errorf("%w: the package has no %s", office.ErrMalformed, name)
+			return fmt.Errorf("%w: the package has no %s", office.ErrMalformed, warn.Shown(name))
 		}
 		return nil
 	}
@@ -343,17 +344,17 @@ func (p *Package) ReadFile(ctx context.Context, name string) ([]byte, error) {
 // with the manifest's parameters.
 func (p *Package) readEncrypted(ctx context.Context, name string, ed *EncryptionData) ([]byte, error) {
 	if p.password == "" {
-		return nil, fmt.Errorf("%w: the package entry %s is encrypted and no password was given", office.ErrEncrypted, name)
+		return nil, fmt.Errorf("%w: the package entry %s is encrypted and no password was given", office.ErrEncrypted, warn.Shown(name))
 	}
 	f := p.files[name]
 	if f == nil {
-		return nil, fmt.Errorf("%w: %s", errNoEntry, name)
+		return nil, fmt.Errorf("%w: %s", errNoEntry, warn.Shown(name))
 	}
 	if f.Method != zip.Store {
-		return nil, fmt.Errorf("%w: the encrypted package entry %s is compressed, not STORED", office.ErrMalformed, name)
+		return nil, fmt.Errorf("%w: the encrypted package entry %s is compressed, not STORED", office.ErrMalformed, warn.Shown(name))
 	}
 	if f.CompressedSize64 > office.DefaultMaxEntryBytes {
-		return nil, fmt.Errorf("%w: the package entry %s is past the caps", limits.ErrInputTooLarge, name)
+		return nil, fmt.Errorf("%w: the package entry %s is past the caps", limits.ErrInputTooLarge, warn.Shown(name))
 	}
 	p.mu.Lock()
 	if p.opened >= MaxDecryptedEntries {
@@ -377,7 +378,7 @@ func (p *Package) readEncrypted(ctx context.Context, name string, ed *Encryption
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if int64(len(data)) > min(int64(office.DefaultMaxEntryBytes), office.MaxPackageBytes-p.read) {
-		return nil, fmt.Errorf("%w: the package entry %s inflates past the caps", limits.ErrInputTooLarge, name)
+		return nil, fmt.Errorf("%w: the package entry %s inflates past the caps", limits.ErrInputTooLarge, warn.Shown(name))
 	}
 	p.read += int64(len(data))
 	return data, nil
@@ -405,7 +406,7 @@ func (p *Package) readRaw(name string) ([]byte, error) {
 func (p *Package) open(name string) (io.ReadCloser, error) {
 	f := p.files[name]
 	if f == nil {
-		return nil, fmt.Errorf("%w: %s", errNoEntry, name)
+		return nil, fmt.Errorf("%w: %s", errNoEntry, warn.Shown(name))
 	}
 	rc, err := f.Open()
 	if err != nil {
@@ -451,7 +452,7 @@ func (r *entryReader) Read(b []byte) (int, error) {
 
 // tooLarge is the error one byte past the entry's room.
 func (r *entryReader) tooLarge() error {
-	return fmt.Errorf("%w: the package entry %s inflates past the caps", limits.ErrInputTooLarge, r.name)
+	return fmt.Errorf("%w: the package entry %s inflates past the caps", limits.ErrInputTooLarge, warn.Shown(r.name))
 }
 
 func (r *entryReader) Close() error { return r.rc.Close() } // a read-only zip entry has nothing to flush

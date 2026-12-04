@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/html"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // DefaultTemplate is the template a Markdown document renders into when
@@ -285,7 +286,7 @@ func (c *templateChecker) node(n parse.Node) (int64, error) {
 		called, err := c.named(n.Name, n)
 		return add(add(s, called), 1), err
 	default:
-		return 0, fmt.Errorf("%w: %s at %s", errTemplateRefused, n, c.position(n))
+		return 0, fmt.Errorf("%w: %s at %s", errTemplateRefused, warn.Shown(n.String()), c.position(n))
 	}
 }
 
@@ -311,11 +312,11 @@ func (c *templateChecker) named(name string, at parse.Node) (int64, error) {
 		return s, nil
 	}
 	if c.visiting[name] {
-		return 0, fmt.Errorf("%w: template %q calls itself at %s", errTemplateRefused, name, c.position(at))
+		return 0, fmt.Errorf("%w: template %q calls itself at %s", errTemplateRefused, warn.Shown(name), c.position(at))
 	}
 	called := c.t.Lookup(name)
 	if called == nil || called.Tree == nil {
-		return 0, fmt.Errorf("%w: template %q at %s is not defined", errTemplateRefused, name, c.position(at))
+		return 0, fmt.Errorf("%w: template %q at %s is not defined", errTemplateRefused, warn.Shown(name), c.position(at))
 	}
 	c.visiting[name] = true
 	s, err := c.list(called.Tree.Root)
@@ -355,17 +356,17 @@ func (c *templateChecker) arg(n parse.Node) (int64, error) {
 	switch n := n.(type) {
 	case *parse.IdentifierNode:
 		if n.Ident != templateFunc {
-			return 0, fmt.Errorf("%w: function %q at %s: the template calls toHTML alone", errTemplateRefused, n.Ident, c.position(n))
+			return 0, fmt.Errorf("%w: function %q at %s: the template calls toHTML alone", errTemplateRefused, warn.Shown(n.Ident), c.position(n))
 		}
 		return 0, fmt.Errorf("%w: toHTML at %s as an argument: call it on its own", errTemplateRefused, c.position(n))
 	case *parse.FieldNode:
 		if len(n.Ident) != 1 || n.Ident[0] != "Title" {
-			return 0, fmt.Errorf("%w: field %s at %s: the template data holds .Title alone", errTemplateRefused, n, c.position(n))
+			return 0, fmt.Errorf("%w: field %s at %s: the template data holds .Title alone", errTemplateRefused, warn.Shown(n.String()), c.position(n))
 		}
 		return 1, nil
 	case *parse.VariableNode:
 		if len(n.Ident) > 2 || len(n.Ident) == 2 && n.Ident[1] != "Title" {
-			return 0, fmt.Errorf("%w: field %s at %s: the template data holds .Title alone", errTemplateRefused, n, c.position(n))
+			return 0, fmt.Errorf("%w: field %s at %s: the template data holds .Title alone", errTemplateRefused, warn.Shown(n.String()), c.position(n))
 		}
 		return 1, nil
 	case *parse.PipeNode:
@@ -373,7 +374,7 @@ func (c *templateChecker) arg(n parse.Node) (int64, error) {
 	case *parse.DotNode, *parse.StringNode, *parse.NumberNode, *parse.BoolNode, *parse.NilNode:
 		return 1, nil
 	default:
-		return 0, fmt.Errorf("%w: %s at %s", errTemplateRefused, n, c.position(n))
+		return 0, fmt.Errorf("%w: %s at %s", errTemplateRefused, warn.Shown(n.String()), c.position(n))
 	}
 }
 
@@ -393,7 +394,7 @@ func (c *templateChecker) call(cmd *parse.CommandNode, piped bool) error {
 	}
 	lit, ok := cmd.Args[1].(*parse.StringNode)
 	if !ok {
-		return fmt.Errorf("%w: toHTML at %s names its file with %s: want a string literal", errTemplateRefused, c.position(cmd), cmd.Args[1])
+		return fmt.Errorf("%w: toHTML at %s names its file with %s: want a string literal", errTemplateRefused, c.position(cmd), warn.Shown(cmd.Args[1].String()))
 	}
 	if strings.TrimSpace(lit.Text) == "" {
 		// An empty reference names the document itself (RFC 3986, 5.2.2).
@@ -404,7 +405,7 @@ func (c *templateChecker) call(cmd *parse.CommandNode, piped bool) error {
 	}
 	path, err := html.ResourcePath(lit.Text)
 	if err != nil {
-		return fmt.Errorf("toHTML at %s names %q: %w", c.position(cmd), lit.Text, err)
+		return fmt.Errorf("toHTML at %s names %q: %w", c.position(cmd), warn.Shown(lit.Text), err)
 	}
 	if !slices.Contains(c.p.files, path) {
 		if len(c.p.files) >= maxTemplateFiles {

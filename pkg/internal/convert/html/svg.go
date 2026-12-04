@@ -80,7 +80,7 @@ func (r *resources) decodeSVG(ctx context.Context, u string, data []byte) (*layo
 	if err != nil {
 		return nil, pictureDataError{fmt.Errorf("parsing the SVG image: %w", err)}
 	}
-	r.svg.images.Add(doc, fmt.Sprintf("in the SVG image %s: ", displayURL(u)))
+	r.svg.images.Add(doc, fmt.Sprintf("in the SVG image %s: ", shownURL(u)))
 	return vectorPicture(doc), nil
 }
 

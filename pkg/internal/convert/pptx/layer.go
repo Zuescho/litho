@@ -5,6 +5,7 @@ import (
 	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // layer is one sheet of the placeholder hierarchy (ECMA-376 Part 1,
@@ -50,7 +51,7 @@ func (r *reader) master(part string) (*layer, error) {
 		return nil, err
 	}
 	if !root.Is(nsP, "sldMaster") && !root.Is(nsP, "notesMaster") && !root.Is(nsP, "handoutMaster") {
-		return nil, fmt.Errorf("%w: %s is not a master", errNotPresentationPart, part)
+		return nil, fmt.Errorf("%w: %s is not a master", errNotPresentationPart, warn.Shown(part))
 	}
 	l := newLayer(part, root, nil)
 	l.sc = scope{theme: r.themeOf(part), cmap: readColorMap(root.Child(nsP, "clrMap"), defaultColorMap)}
@@ -75,11 +76,11 @@ func (r *reader) layout(part string) (*layer, error) {
 		return nil, err
 	}
 	if !root.Is(nsP, "sldLayout") {
-		return nil, fmt.Errorf("%w: %s is not a slide layout", errNotPresentationPart, part)
+		return nil, fmt.Errorf("%w: %s is not a slide layout", errNotPresentationPart, warn.Shown(part))
 	}
 	mpart := r.related(part, relSlideMaster)
 	if mpart == "" {
-		return nil, fmt.Errorf("%w: layout %s relates no master", errNotPresentationPart, part)
+		return nil, fmt.Errorf("%w: layout %s relates no master", errNotPresentationPart, warn.Shown(part))
 	}
 	m, err := r.master(mpart)
 	if err != nil {

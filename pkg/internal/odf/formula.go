@@ -161,7 +161,7 @@ func ReadFormula(ctx context.Context, pkg *Package, obj *Element) (*Formula, err
 		math = formulaMath(content)
 		if math == nil {
 			if formulaType {
-				return nil, fmt.Errorf("%w: the formula %s holds no math element", office.ErrMalformed, dir)
+				return nil, fmt.Errorf("%w: the formula %s holds no math element", office.ErrMalformed, warn.Shown(dir))
 			}
 			return nil, nil
 		}

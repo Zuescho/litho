@@ -60,7 +60,7 @@ func (w *sheetReader) userShapes(part string, d *sheet.Drawing) *layout.Picture 
 	root, err := r.pkg.ParseXML(r.ctx, part, append(understood, nsCDR))
 	if err != nil {
 		if !r.stop(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the shapes over chart %q do not parse: %v", d.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the shapes over chart %q do not parse: %v", warn.Shown(d.Name), err))
 		}
 		return nil
 	}
@@ -71,11 +71,11 @@ func (w *sheetReader) userShapes(part string, d *sheet.Drawing) *layout.Picture 
 			continue
 		}
 		if n++; n > maxUserShapes {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("chart %q holds more than %d shapes: the rest are left out", d.Name, maxUserShapes))
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("chart %q holds more than %d shapes: the rest are left out", warn.Shown(d.Name), maxUserShapes))
 			break
 		}
 		if a.Local == "absSizeAnchor" {
-			r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a shape of absolute size over chart %q is left out", d.Name))
+			r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a shape of absolute size over chart %q is left out", warn.Shown(d.Name)))
 			continue
 		}
 		if a.Local != "relSizeAnchor" {
@@ -93,7 +93,7 @@ func (w *sheetReader) userShapes(part string, d *sheet.Drawing) *layout.Picture 
 					w.leaves(part, o, fx, fy, tx-fx, ty-fy, 0, &leaves)
 				}
 			case "graphicFrame":
-				r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a chart or table drawn over chart %q is left out", d.Name))
+				r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a chart or table drawn over chart %q is left out", warn.Shown(d.Name)))
 			}
 		}
 	}
@@ -156,7 +156,7 @@ func (r *reader) chartShapes(part string) (*chart.Chart, string) {
 		if r.stop(err) {
 			return nil, ""
 		}
-		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", part, err))
+		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", warn.Shown(part), err))
 		return nil, ""
 	}
 	for _, w := range c.Warnings {
@@ -291,14 +291,14 @@ func (w *sheetReader) drawing(id string) error {
 	root, err := r.pkg.ParseXML(r.ctx, rel.Target, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the drawings of sheet %q do not parse: %v", w.sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the drawings of sheet %q do not parse: %v", warn.Shown(w.sh.Name), err))
 			return nil
 		}
 		return err
 	}
 	for _, a := range root.Kids() {
 		if len(w.sh.Drawings) >= maxDrawings {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d drawings: the rest are left out", w.sh.Name, maxDrawings))
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d drawings: the rest are left out", warn.Shown(w.sh.Name), maxDrawings))
 			break
 		}
 		var d sheet.Drawing
@@ -496,7 +496,7 @@ func (w *sheetReader) content(part string, a *ooxml.Element, d *sheet.Drawing) b
 					if w.r.stop(err) {
 						return false
 					}
-					w.r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("the Office 2016 chart %q is left out: %v", d.Name, err))
+					w.r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("the Office 2016 chart %q is left out: %v", warn.Shown(d.Name), err))
 					return false
 				}
 				for _, x := range c.Warnings {
@@ -967,7 +967,7 @@ func (r *reader) loadPicture(part, id string) *layout.Picture {
 		if r.stop(err) {
 			return nil
 		}
-		r.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", rel.Target, err))
+		r.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", warn.Shown(rel.Target), err))
 		return nil
 	}
 	pic, err := ooxml.DecodePicture(r.ctx, data, r.fonts, rel.Target)
@@ -975,9 +975,9 @@ func (r *reader) loadPicture(part, id string) *layout.Picture {
 		switch {
 		case r.stop(err):
 		case errors.Is(err, ooxml.ErrUnsupportedPicture):
-			r.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", rel.Target, err))
+			r.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", warn.Shown(rel.Target), err))
 		default:
-			r.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", rel.Target, err))
+			r.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", warn.Shown(rel.Target), err))
 		}
 		return nil
 	}

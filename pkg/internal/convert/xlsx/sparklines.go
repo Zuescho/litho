@@ -46,7 +46,7 @@ func (w *sheetReader) sparklines(root *ooxml.Element) {
 						continue
 					}
 					if n >= maxSparklines || len(w.sh.Drawings) >= maxDrawings {
-						r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d sparklines: the rest are left out", w.sh.Name, maxSparklines))
+						r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d sparklines: the rest are left out", warn.Shown(w.sh.Name), maxSparklines))
 						return
 					}
 					n++

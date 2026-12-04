@@ -82,7 +82,7 @@ func (d *document) chart(s *story, ref *ooxml.Element, st *css.Style, w, h float
 		if d.stop(err) {
 			return nil
 		}
-		d.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", rel.Target, err))
+		d.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", warn.Shown(rel.Target), err))
 		return nil
 	}
 	for _, cw := range c.Warnings {
@@ -456,7 +456,7 @@ func (d *document) loadPicture(part, id string) *layout.Picture {
 		if d.stop(err) {
 			return nil
 		}
-		d.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", rel.Target, err))
+		d.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", warn.Shown(rel.Target), err))
 		return nil
 	}
 	pic, err := ooxml.DecodePicture(d.ctx, data, d.fonts, rel.Target)
@@ -464,9 +464,9 @@ func (d *document) loadPicture(part, id string) *layout.Picture {
 		switch {
 		case d.stop(err):
 		case errors.Is(err, ooxml.ErrUnsupportedPicture):
-			d.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", rel.Target, err))
+			d.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", warn.Shown(rel.Target), err))
 		default:
-			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", rel.Target, err))
+			d.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", warn.Shown(rel.Target), err))
 		}
 		return nil
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -73,7 +74,7 @@ func Read(ctx context.Context, data []byte, fonts *text.Fonts, opts office.Optio
 	switch pkg.MimeType {
 	case "", odf.MimeSpreadsheet, odf.MimeSpreadsheetTemplate:
 	default:
-		return nil, nil, fmt.Errorf("%w: the document is %q, not a spreadsheet", office.ErrMalformed, pkg.MimeType)
+		return nil, nil, fmt.Errorf("%w: the document is %q, not a spreadsheet", office.ErrMalformed, warn.Shown(pkg.MimeType))
 	}
 	body := odf.Section(pkg.Content, "body").Child(odf.NSOffice, "spreadsheet")
 	if body == nil {

@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -100,7 +101,7 @@ func readDocument(ctx context.Context, data []byte, fonts *text.Fonts, opts offi
 	switch pkg.MimeType {
 	case "", odf.MimePresentation, odf.MimePresentationTemplate:
 	default:
-		return nil, nil, fmt.Errorf("%w: the document is %q, not a presentation", office.ErrMalformed, pkg.MimeType)
+		return nil, nil, fmt.Errorf("%w: the document is %q, not a presentation", office.ErrMalformed, warn.Shown(pkg.MimeType))
 	}
 	body := odf.Section(pkg.Content, "body").Child(odf.NSOffice, "presentation")
 	if body == nil {

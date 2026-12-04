@@ -19,7 +19,7 @@ import (
 // (sheet.PageSetup Notes).
 func (r *reader) note(sh *sheet.Sheet, a *odf.Element, row, col int) {
 	if len(sh.Notes) >= sheet.MaxNotes {
-		r.warn("notes", warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d notes; the rest are left out", sh.Name, sheet.MaxNotes))
+		r.warn("notes", warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d notes; the rest are left out", warn.Shown(sh.Name), sheet.MaxNotes))
 		return
 	}
 	var paras []string
@@ -32,7 +32,7 @@ func (r *reader) note(sh *sheet.Sheet, a *odf.Element, row, col int) {
 	}
 	text, cut := sheet.NoteText(strings.Join(paras, "\n"))
 	if cut {
-		r.warn("note-text", warn.LimitReached, warn.Omitted, fmt.Sprintf("a note of sheet %q holds more than %d bytes; the rest is left out", sh.Name, sheet.MaxNoteText))
+		r.warn("note-text", warn.LimitReached, warn.Omitted, fmt.Sprintf("a note of sheet %q holds more than %d bytes; the rest is left out", warn.Shown(sh.Name), sheet.MaxNoteText))
 	}
 	sh.Notes = append(sh.Notes, sheet.Note{Row: row, Column: col, Text: text, Shown: a.A(odf.NSOffice, "display") == "true", Comment: r.noteComment(a)})
 }

@@ -323,7 +323,7 @@ func (b *builder) embeddedDocument(ctx context.Context, n *dom.Node, st *css.Sty
 		}
 	}
 	req := b.newFrameRequest(n)
-	req.u, req.shown = u, displayURL(src)
+	req.u, req.shown = u, shownURL(src)
 	got := b.frames.source(ctx, req)
 	switch {
 	case got.err != nil, want != frameNone && got.kind != want:
@@ -343,7 +343,7 @@ func (b *builder) embeddedPicture(ctx context.Context, n *dom.Node, st *css.Styl
 	if err != nil {
 		if ctx.Err() == nil {
 			b.warnings = append(b.warnings, typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf(
-				"the image %s was left out: %v", displayURL(src), err)})
+				"the image %s was left out: %v", shownURL(src), err)})
 		}
 		return nil
 	}
@@ -403,7 +403,7 @@ func (b *builder) frameRequest(n *dom.Node) *frameRequest {
 		return nil
 	}
 	req.u = resolveRef(b.scan.resourceBase, src)
-	req.shown = displayURL(src)
+	req.shown = shownURL(src)
 	if req.u == "" {
 		b.warnings = append(b.warnings, typeset.Warning{Code: warn.ResourceFailed, Effect: warn.Omitted, Message: fmt.Sprintf(
 			"the frame %s was left out: the URL does not parse", req.shown)})

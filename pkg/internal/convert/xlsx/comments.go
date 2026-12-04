@@ -79,7 +79,7 @@ func (w *sheetReader) threads() map[[2]int]*typeset.Comment {
 	}
 	root, err := r.pkg.ParseXML(r.ctx, part, understood)
 	if err != nil {
-		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the threaded comments of sheet %q do not parse; their notes stand for them", w.sh.Name))
+		r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the threaded comments of sheet %q do not parse; their notes stand for them", warn.Shown(w.sh.Name)))
 		return nil
 	}
 	people := r.people()

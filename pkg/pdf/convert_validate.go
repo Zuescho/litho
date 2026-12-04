@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	htmlconv "github.com/gotenberg/litho/pkg/internal/convert/html"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -61,7 +62,7 @@ func (o *convertConfig) validate() error {
 		// ISO 32000-1, 14.9.2 takes a language identifier as BCP 47 (RFC
 		// 3066) defines it; validators read the tag as written, so
 		// surrounding spaces are refused rather than trimmed.
-		return fmt.Errorf("%w: default language %q is not a well-formed language tag", ErrInvalidConvertOptions, o.defaultLang)
+		return fmt.Errorf("%w: default language %q is not a well-formed language tag", ErrInvalidConvertOptions, warn.Shown(o.defaultLang))
 	}
 	if o.singlePage && o.pageRanges != "" {
 		return fmt.Errorf("%w: a single page has no page range to select", ErrInvalidConvertOptions)
@@ -140,21 +141,21 @@ func within(v, lo, hi float64) bool {
 // validateHTML reports an HTML or Markdown option out of range.
 func (o *convertConfig) validateHTML() error {
 	if o.media != "" && o.media != htmlconv.MediaPrint && o.media != htmlconv.MediaScreen {
-		return fmt.Errorf("%w: media type %q is neither %q nor %q", ErrInvalidConvertOptions, o.media, htmlconv.MediaPrint, htmlconv.MediaScreen)
+		return fmt.Errorf("%w: media type %q is neither %q nor %q", ErrInvalidConvertOptions, warn.Shown(o.media), htmlconv.MediaPrint, htmlconv.MediaScreen)
 	}
 	if o.scaleSet && !within(o.scale, htmlconv.MinScale, htmlconv.MaxScale) {
 		return fmt.Errorf("%w: scale %v is not in [%v, %v]", ErrInvalidConvertOptions, o.scale, htmlconv.MinScale, htmlconv.MaxScale)
 	}
 	if o.baseURL != "" {
 		if u, err := url.Parse(o.baseURL); err != nil || !u.IsAbs() {
-			return fmt.Errorf("%w: base URL %q is not an absolute URL", ErrInvalidConvertOptions, o.baseURL)
+			return fmt.Errorf("%w: base URL %q is not an absolute URL", ErrInvalidConvertOptions, warn.Shown(o.baseURL))
 		}
 	}
 	// The names are checked in order, so that of several bad names the
 	// error names the same one every time.
 	for _, name := range slices.Sorted(maps.Keys(o.mediaFeatures)) {
 		if name == "" || name != strings.ToLower(name) {
-			return fmt.Errorf("%w: media feature %q is not a lowercase name", ErrInvalidConvertOptions, name)
+			return fmt.Errorf("%w: media feature %q is not a lowercase name", ErrInvalidConvertOptions, warn.Shown(name))
 		}
 	}
 	if o.markdownTemplateSet && o.markdownTemplate == "" {
@@ -182,7 +183,7 @@ func (o *convertConfig) validateOffice() error {
 		return err
 	}
 	if o.locale != "" && !numfmt.Known(o.locale) {
-		return fmt.Errorf("%w: locale %q is not one of the Locale constants", ErrInvalidConvertOptions, o.locale)
+		return fmt.Errorf("%w: locale %q is not one of the Locale constants", ErrInvalidConvertOptions, warn.Shown(string(o.locale)))
 	}
 	if o.csvSeparatorSet {
 		if len(o.csvSeparators) == 0 || len(o.csvSeparators) > maxCSVSeparators {

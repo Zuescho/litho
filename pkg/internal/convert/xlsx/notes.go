@@ -50,7 +50,7 @@ func (w *sheetReader) notes(root *ooxml.Element) {
 	croot, err := r.pkg.ParseXML(r.ctx, part, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the notes of sheet %q do not parse: %v", w.sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the notes of sheet %q do not parse: %v", warn.Shown(w.sh.Name), err))
 			return
 		}
 		r.stop(err)
@@ -76,7 +76,7 @@ func (w *sheetReader) notes(root *ooxml.Element) {
 			continue
 		}
 		if len(w.sh.Notes) >= sheet.MaxNotes {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d notes; the rest are left out", w.sh.Name, sheet.MaxNotes))
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("sheet %q holds more than %d notes; the rest are left out", warn.Shown(w.sh.Name), sheet.MaxNotes))
 			break
 		}
 		var sb strings.Builder
@@ -89,7 +89,7 @@ func (w *sheetReader) notes(root *ooxml.Element) {
 		}
 		text, cut := sheet.NoteText(sb.String())
 		if cut {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a note of sheet %q holds more than %d bytes; the rest is left out", w.sh.Name, sheet.MaxNoteText))
+			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a note of sheet %q holds more than %d bytes; the rest is left out", warn.Shown(w.sh.Name), sheet.MaxNoteText))
 		}
 		n := sheet.Note{Row: row, Column: col, Text: text}
 		if r.annotate {

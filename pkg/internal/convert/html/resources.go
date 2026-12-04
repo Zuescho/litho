@@ -201,7 +201,7 @@ func (r *resources) fetch(ctx context.Context, u string) ([]byte, error) {
 	}
 	p, err := url.Parse(u)
 	if err != nil {
-		return nil, fmt.Errorf("parsing %s: %w", displayURL(u), err)
+		return nil, fmt.Errorf("parsing %s: %w", shownURL(u), shownErr(err))
 	}
 	if p.Scheme != "" || p.Host != "" {
 		return r.fetchAbsolute(ctx, p)
@@ -219,16 +219,16 @@ func (r *resources) fetch(ctx context.Context, u string) ([]byte, error) {
 		return nil, errBudget
 	}
 	if err := regular(r.fsys, rel); err != nil {
-		return nil, fmt.Errorf("opening %s: %w", rel, err)
+		return nil, fmt.Errorf("opening %s: %w", warn.Shown(rel), shownErr(err))
 	}
 	f, err := r.fsys.Open(rel)
 	if err != nil {
-		return nil, fmt.Errorf("opening %s: %w", rel, err)
+		return nil, fmt.Errorf("opening %s: %w", warn.Shown(rel), shownErr(err))
 	}
 	defer f.Close() // read-only: a close error loses nothing
 	data, err := io.ReadAll(io.LimitReader(f, maxResourceBytes+1))
 	if err != nil {
-		return nil, fmt.Errorf("reading %s: %w", rel, err)
+		return nil, fmt.Errorf("reading %s: %w", warn.Shown(rel), shownErr(err))
 	}
 	if len(data) > maxResourceBytes {
 		return nil, errTooLarge
@@ -258,11 +258,11 @@ func ResourcePath(ref string) (string, error) {
 	}
 	u := resolveRef(documentURL, ref)
 	if u == "" {
-		return "", fmt.Errorf("the URL %q does not parse", ref)
+		return "", fmt.Errorf("the URL %q does not parse", shownURL(ref))
 	}
 	p, err := url.Parse(u)
 	if err != nil {
-		return "", fmt.Errorf("the URL %q does not parse: %w", ref, err)
+		return "", fmt.Errorf("the URL %q does not parse: %w", shownURL(ref), shownErr(err))
 	}
 	if p.Scheme != "" || p.Host != "" {
 		return "", errAbsoluteURL

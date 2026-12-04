@@ -23,11 +23,11 @@ func (r *reader) slide(n int, part string) (*slides.Slide, error) {
 		return nil, err
 	}
 	if !root.Is(nsP, "sld") {
-		return nil, fmt.Errorf("%w: %s is not a slide", errNotPresentationPart, part)
+		return nil, fmt.Errorf("%w: %s is not a slide", errNotPresentationPart, warn.Shown(part))
 	}
 	lpart := r.related(part, relSlideLayout)
 	if lpart == "" {
-		return nil, fmt.Errorf("%w: slide %s relates no layout", errNotPresentationPart, part)
+		return nil, fmt.Errorf("%w: slide %s relates no layout", errNotPresentationPart, warn.Shown(part))
 	}
 	lay, err := r.layout(lpart)
 	if err != nil {
@@ -166,7 +166,7 @@ func (r *reader) notes(slidePart string) ([]slides.Paragraph, bool, error) {
 	root, err := r.pkg.ParseXML(r.ctx, part, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the notes %s do not parse and are left out: %v", part, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the notes %s do not parse and are left out: %v", warn.Shown(part), err))
 			return nil, false, nil
 		}
 		return nil, false, err

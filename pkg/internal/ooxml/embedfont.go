@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/typography/truetype"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // obfuscatedBytes is the length of the head of an embedded font program
@@ -26,11 +27,11 @@ const obfuscatedBytes = 32
 func DeobfuscateFont(data []byte, fontKey string) error {
 	digits := strings.NewReplacer("{", "", "}", "", "-", "").Replace(strings.TrimSpace(fontKey))
 	if len(digits) != 32 {
-		return fmt.Errorf("%w: %q", ErrFontKey, fontKey)
+		return fmt.Errorf("%w: %q", ErrFontKey, warn.Shown(fontKey))
 	}
 	key, err := hex.DecodeString(digits)
 	if err != nil {
-		return fmt.Errorf("%w: %q", ErrFontKey, fontKey)
+		return fmt.Errorf("%w: %q", ErrFontKey, warn.Shown(fontKey))
 	}
 	if len(data) < obfuscatedBytes {
 		return fmt.Errorf("%w: %d bytes", ErrFontTooShort, len(data))

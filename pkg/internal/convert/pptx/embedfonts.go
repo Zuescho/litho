@@ -58,7 +58,7 @@ func (r *reader) loadEmbeddedFonts(root *ooxml.Element) {
 			if r.stop(err) {
 				return
 			}
-			r.warn(warn.FontNotLoaded, warn.Approximated, fmt.Sprintf("the font %q the presentation embeds does not load (%v); its text prints in another face", family, err))
+			r.warn(warn.FontNotLoaded, warn.Approximated, fmt.Sprintf("the font %q the presentation embeds does not load (%v); its text prints in another face", warn.Shown(family), err))
 		}
 	}
 	r.fonts = set.Apply(r.fonts)
@@ -70,7 +70,7 @@ func (r *reader) loadEmbeddedFace(set *office.EmbeddedFonts, e *ooxml.Element, f
 	id, _ := e.AttrNS(ooxml.NSR, "id")
 	rel, ok := r.pkg.RelationshipByID(r.ctx, r.main, id)
 	if !ok || rel.External {
-		return fmt.Errorf("no font part for relationship %q", id)
+		return fmt.Errorf("no font part for relationship %q", warn.Shown(id))
 	}
 	data, err := r.pkg.Read(rel.Target)
 	if err != nil {

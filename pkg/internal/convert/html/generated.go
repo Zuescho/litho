@@ -439,7 +439,7 @@ func (b *builder) namedMarker(st, ms *css.Style, v int) *layout.Node {
 	}
 	if !b.counterStyles.Known(name) {
 		b.warnOnce(warn.CSSUnsupported, warn.Approximated, "counter-style:"+name,
-			fmt.Sprintf("the counter style %s is not defined and draws as decimal", name))
+			fmt.Sprintf("the counter style %s is not defined and draws as decimal", warn.Shown(name)))
 	}
 	return &layout.Node{Kind: layout.Element, Style: mst, Children: []*layout.Node{
 		{Kind: layout.Text, Style: mst, Text: b.counterStyles.Marker(name, v)},
@@ -613,7 +613,7 @@ func (b *builder) contentImage(ctx context.Context, u string) *layout.Picture {
 	if err != nil {
 		if ctx.Err() == nil {
 			b.warnings = append(b.warnings, typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf(
-				"the generated image %s was left out: %v", displayURL(u), err)})
+				"the generated image %s was left out: %v", shownURL(u), err)})
 		}
 		return nil
 	}

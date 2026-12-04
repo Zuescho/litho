@@ -46,7 +46,7 @@ func (r *reader) worksheet(name string, sh *sheet.Sheet, index int, printed bool
 	root, err := r.pkg.ParseXML(r.ctx, name, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("sheet %q does not parse: it prints empty: %v", sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("sheet %q does not parse: it prints empty: %v", warn.Shown(sh.Name), err))
 			r.defaultSetup(sh)
 			return nil
 		}
@@ -799,7 +799,7 @@ func (r *reader) chartsheet(name string, sh *sheet.Sheet) error {
 	root, err := r.pkg.ParseXML(r.ctx, name, understood)
 	if err != nil {
 		if isMalformed(err) {
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("sheet %q does not parse: it prints empty: %v", sh.Name, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("sheet %q does not parse: it prints empty: %v", warn.Shown(sh.Name), err))
 			r.defaultSetup(sh)
 			return nil
 		}

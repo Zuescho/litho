@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // loadFailed reports whether err, the error of fetching a resource, means
@@ -51,13 +52,29 @@ func (r *resources) failLoad(kind, u string, err error) bool {
 }
 
 // shownURL returns u as an error names it: relative to the resources
-// root, a data: URL cut to its scheme and media type.
+// root, a data: URL cut to its scheme and media type, any other cut to
+// [warn.MaxShown] bytes.
 func shownURL(u string) string {
 	s := displayURL(u)
 	if len(s) > maxShownDataURL && strings.HasPrefix(strings.ToLower(s), "data:") {
 		return s[:maxShownDataURL] + "..."
 	}
-	return s
+	return warn.Shown(s)
+}
+
+// shownErr returns err with the path of the file error or the URL of the
+// request error it wraps cut to what a message shows ([warn.Shown]): the
+// error of a file or a request repeats the name the document gave.
+func shownErr(err error) error {
+	var perr *fs.PathError
+	if errors.As(err, &perr) {
+		perr.Path = warn.Shown(perr.Path)
+	}
+	var uerr *url.Error
+	if errors.As(err, &uerr) {
+		uerr.URL = shownURL(uerr.URL)
+	}
+	return err
 }
 
 // loadReason returns why a resource did not load, without the URL the

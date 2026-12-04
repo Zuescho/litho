@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxTitleBytes caps the title taken from the first heading: 4 KiB.
@@ -125,14 +126,14 @@ func renderFile(ctx context.Context, fsys fs.FS, path string, read, maxBytes, fi
 	data, err := html.ReadResource(ctx, fsys, path, filesRead)
 	switch {
 	case errors.Is(err, limits.ErrInputTooLarge):
-		return part{}, "", fmt.Errorf("the Markdown file %s: %w", path, err)
+		return part{}, "", fmt.Errorf("the Markdown file %s: %w", warn.Shown(path), err)
 	case err != nil && ctx.Err() != nil:
 		return part{}, "", err
 	case err != nil:
-		return part{}, "", fmt.Errorf("%w: the Markdown file %s: %w", html.ErrResourceUnavailable, path, err)
+		return part{}, "", fmt.Errorf("%w: the Markdown file %s: %w", html.ErrResourceUnavailable, warn.Shown(path), err)
 	}
 	if read+int64(len(data)) > maxBytes {
-		return part{}, "", fmt.Errorf("%w: the source and the Markdown files are longer than %d bytes with %s", limits.ErrInputTooLarge, maxBytes, path)
+		return part{}, "", fmt.Errorf("%w: the source and the Markdown files are longer than %d bytes with %s", limits.ErrInputTooLarge, maxBytes, warn.Shown(path))
 	}
 	mem := limits.BudgetFrom(ctx)
 	if err := mem.Charge(int64(len(data)), "Markdown file"); err != nil {

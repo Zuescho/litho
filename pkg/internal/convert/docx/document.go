@@ -277,7 +277,7 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		return nil, err
 	}
 	if ct := pkg.ContentType(main); ct != "" && !strings.Contains(ct, "wordprocessingml") {
-		return nil, fmt.Errorf("%w: the main part is %s, not WordprocessingML", office.ErrMalformed, ct)
+		return nil, fmt.Errorf("%w: the main part is %s, not WordprocessingML", office.ErrMalformed, warn.Shown(ct))
 	}
 	d := &document{
 		ctx: ctx, pkg: pkg, main: main, fonts: fonts, opts: opts, symbols: office.NewSymbolCodes(),

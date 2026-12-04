@@ -147,3 +147,37 @@ func brokenSheetXLSX(t *testing.T) []byte {
 		"xl/worksheets/sheet2.xml": `<worksheet ` + ns + `><sheetData><row`,
 	})
 }
+
+// TestConvertWarnings_QuoteCutNames converts sources that name a
+// resource, a picture and an element with names of a hundred kilobytes:
+// each warning quotes the name cut, so the report does not grow with the
+// names.
+func TestConvertWarnings_QuoteCutNames(t *testing.T) {
+	t.Parallel()
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	long := strings.Repeat("n", 100<<10)
+	for name, conv := range map[string]func() *Conversion{
+		"html image": func() *Conversion {
+			return FromHTML(strings.NewReader(`<img src="`+long+`.png" alt=a>`), fonts, WithResources(fstest.MapFS{}))
+		},
+		"odt picture": func() *Conversion {
+			return FromODT(strings.NewReader(wordODT("", `<text:p><draw:frame text:anchor-type="as-char" svg:width="1cm" svg:height="1cm"><draw:image xlink:href="Pictures/`+long+`.png" xmlns:xlink="http://www.w3.org/1999/xlink"/></draw:frame></text:p>`)), fonts)
+		},
+		"odt element": func() *Conversion {
+			return FromODT(strings.NewReader(wordODT("", `<text:p>a</text:p><text:`+long+`/><text:p>b</text:p>`)), fonts)
+		},
+	} {
+		rep, err := conv().WriteTo(context.Background(), &bytes.Buffer{})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if len(rep.Warnings) == 0 {
+			t.Errorf("%s: no warning", name)
+		}
+		for _, w := range rep.Warnings {
+			if len(w.Message) > 1<<10 {
+				t.Errorf("%s: a %s warning of %d bytes", name, w.Code, len(w.Message))
+			}
+		}
+	}
+}

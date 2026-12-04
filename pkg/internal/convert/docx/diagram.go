@@ -145,7 +145,7 @@ func (d *document) diagramPart(s *story, ids *ooxml.Element, name string) *ooxml
 		if !d.stop(err) {
 			// The diagram is drawn without the part: from its saved drawing,
 			// or with the defaults the layout engine gives what is missing.
-			d.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the SmartArt part %s does not parse: %v", rel.Target, err))
+			d.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the SmartArt part %s does not parse: %v", warn.Shown(rel.Target), err))
 		}
 		return nil
 	}
@@ -166,7 +166,7 @@ func (d *document) diagramDrawing(s *story, dg *ooxml.Diagram) *ooxml.Element {
 				return nil
 			}
 			// The next drawing, or the layout engine, draws the diagram.
-			d.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the SmartArt drawing %s does not parse: %v", rel.Target, err))
+			d.warn(warn.PartMalformed, warn.Approximated, fmt.Sprintf("the SmartArt drawing %s does not parse: %v", warn.Shown(rel.Target), err))
 			continue
 		}
 		if root.Find(nsDSP, "sp") != nil {

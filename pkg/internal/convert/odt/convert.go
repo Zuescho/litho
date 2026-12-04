@@ -16,6 +16,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -56,7 +57,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		return nil, fmt.Errorf("opening the package: %w", err)
 	}
 	if !textMime(pkg.MimeType) {
-		return nil, fmt.Errorf("%w: the document is %q, not a text document", office.ErrMalformed, pkg.MimeType)
+		return nil, fmt.Errorf("%w: the document is %q, not a text document", office.ErrMalformed, warn.Shown(pkg.MimeType))
 	}
 	body := textBody(odf.Section(pkg.Content, "body"), pkg.MimeType != "")
 	if body == nil {

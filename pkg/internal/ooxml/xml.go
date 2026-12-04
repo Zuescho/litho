@@ -13,6 +13,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // MaxElements caps the XML elements parsed from one package, all parts
@@ -307,7 +308,7 @@ func parse(ctx context.Context, in *office.TokenReader, understood []string, cou
 			}
 			top := stack[len(stack)-1]
 			if top.raw != t.Name {
-				return nil, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, t.Name.Space, t.Name.Local, top.raw.Space, top.raw.Local)
+				return nil, fmt.Errorf("%w: end element %s:%s does not close %s:%s", office.ErrMalformed, warn.Shown(t.Name.Space), warn.Shown(t.Name.Local), warn.Shown(top.raw.Space), warn.Shown(top.raw.Local))
 			}
 			el := top.el
 			if err := strs.Add(top.size() - top.counted); err != nil {
@@ -370,7 +371,7 @@ func charsetReader(label string, input io.Reader) (io.Reader, error) {
 	case "utf-8", "utf8", "utf-16", "utf16", "utf-16le", "utf-16be":
 		return input, nil
 	}
-	return nil, fmt.Errorf("%w: the XML encoding %q is not UTF-8 or UTF-16", office.ErrMalformed, label)
+	return nil, fmt.Errorf("%w: the XML encoding %q is not UTF-8 or UTF-16", office.ErrMalformed, warn.Shown(label))
 }
 
 // requiresURIs is the attribute the parser adds to an mc:Choice: the

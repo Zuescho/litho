@@ -90,3 +90,18 @@ func TestConvert_CSVLocale(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_LocaleRefusalQuotesACutTag refuses a locale tag of a
+// megabyte with an error that quotes its first bytes alone: an error
+// message does not grow with the caller's argument.
+func TestConvert_LocaleRefusalQuotesACutTag(t *testing.T) {
+	t.Parallel()
+	tag := models.Locale(strings.Repeat("x", 1<<20))
+	_, err := FromCSV(strings.NewReader("a\n"), WithLocale(tag)).WriteTo(context.Background(), &bytes.Buffer{})
+	if !errors.Is(err, ErrInvalidConvertOptions) {
+		t.Fatalf("err = %v, want ErrInvalidConvertOptions", err)
+	}
+	if n := len(err.Error()); n > 1<<10 {
+		t.Errorf("the refusal is %d bytes long", n)
+	}
+}

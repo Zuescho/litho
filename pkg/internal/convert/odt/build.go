@@ -660,7 +660,7 @@ func (b *builder) block(c *odf.Element, ctx *blockCtx) []*layout.Node {
 		}
 	}
 	if !c.IsText() && c.Name.Local != "" {
-		b.warnEach("unknown-element", c.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("the element %s is not drawn", c.Name.Local))
+		b.warnEach("unknown-element", c.Name.Local, warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("the element %s is not drawn", warn.Shown(c.Name.Local)))
 	}
 	return nil
 }

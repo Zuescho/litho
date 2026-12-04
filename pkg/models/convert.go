@@ -97,7 +97,10 @@ type ConvertWarning struct {
 	// content printed differently (see [ConvertWarningEffect]). It is
 	// never "".
 	Effect ConvertWarningEffect `json:"effect"`
-	// Message explains the construct and what was done instead.
+	// Message explains the construct and what was done instead. It
+	// quotes at most 256 bytes of a name the source or the options give,
+	// and holds at most 4 KiB: a longer name or message is cut on a
+	// character boundary and ends with "...".
 	Message string `json:"message"`
 	// Page is the 1-based page the construct lands on, 0 when it has none.
 	Page int `json:"page"`

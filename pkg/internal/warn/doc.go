@@ -5,6 +5,7 @@
 // outside the set. It declares the effects the same way: what a warning's
 // construct cost the output, content left out or content printed
 // differently, which every warning states beside its code. pkg/pdf mirrors
-// every code and every effect as a public constant. It imports no other
-// litho package.
+// every code and every effect as a public constant. It bounds what a
+// message quotes of a caller's or a document's strings ([Shown],
+// [Message]). It imports no other litho package.
 package warn

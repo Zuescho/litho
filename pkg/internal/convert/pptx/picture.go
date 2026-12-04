@@ -197,7 +197,7 @@ func (r *reader) loadPicture(part, id string) *layout.Picture {
 		if r.stop(err) {
 			return nil
 		}
-		r.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", rel.Target, err))
+		r.warn(warn.PictureMissing, warn.Omitted, fmt.Sprintf("picture %s cannot be read: %v", warn.Shown(rel.Target), err))
 		return nil
 	}
 	pic, err := ooxml.DecodePicture(r.ctx, data, r.fonts, rel.Target)
@@ -205,9 +205,9 @@ func (r *reader) loadPicture(part, id string) *layout.Picture {
 		switch {
 		case r.stop(err):
 		case errors.Is(err, ooxml.ErrUnsupportedPicture):
-			r.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", rel.Target, err))
+			r.warn(warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("picture %s is left out: %v", warn.Shown(rel.Target), err))
 		default:
-			r.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", rel.Target, err))
+			r.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("picture %s does not decode: %v", warn.Shown(rel.Target), err))
 		}
 		return nil
 	}
@@ -247,7 +247,7 @@ func (r *reader) graphicFrame(c *shapeCtx, el *ooxml.Element, depth int) (*slide
 			if limits.Stops(err) {
 				return nil, err
 			}
-			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", rel.Target, err))
+			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("chart %s does not parse and is left out: %v", warn.Shown(rel.Target), err))
 			return nil, nil
 		}
 		for _, w := range ch.Warnings {

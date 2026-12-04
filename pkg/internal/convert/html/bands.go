@@ -483,7 +483,7 @@ func resolveBandTargets(b *builder, bands []*bandState) {
 			switch {
 			case t == nil:
 				b.warnOnce(warn.LinkUnresolved, warn.Omitted, "target:"+r.id, fmt.Sprintf(
-					"a cross-reference names %q, which no element of the document carries: it generates nothing", "#"+r.id))
+					"a cross-reference names %q, which no element of the document carries: it generates nothing", warn.Shown("#"+r.id)))
 				r.node.Text = ""
 			case !readsPage(r.item):
 				r.node.Text = strings.ToValidUTF8(b.targetText(t, r.item), "�")

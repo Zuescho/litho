@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // Page setup defaults: A4, the ISO 216 size, 210 by 297 mm.
@@ -302,7 +303,7 @@ func (o Options) withDefaults() (Options, error) {
 		return o, fmt.Errorf("%w: top and bottom margins %v and %v leave no room on a page %v points high", typeset.ErrInvalidOptions, o.MarginTop, o.MarginBottom, o.PageHeight)
 	}
 	if o.Media != MediaPrint && o.Media != MediaScreen {
-		return o, fmt.Errorf("%w: media type %q is neither %q nor %q", typeset.ErrInvalidOptions, o.Media, MediaPrint, MediaScreen)
+		return o, fmt.Errorf("%w: media type %q is neither %q nor %q", typeset.ErrInvalidOptions, warn.Shown(o.Media), MediaPrint, MediaScreen)
 	}
 	if !numeric.Finite(o.Scale) || o.Scale < MinScale || o.Scale > MaxScale {
 		return o, fmt.Errorf("%w: scale %v is not in [%v, %v]", typeset.ErrInvalidOptions, o.Scale, MinScale, MaxScale)
@@ -310,12 +311,12 @@ func (o Options) withDefaults() (Options, error) {
 	if o.BaseURL != "" {
 		u, err := url.Parse(o.BaseURL)
 		if err != nil || !u.IsAbs() {
-			return o, fmt.Errorf("%w: base URL %q is not an absolute URL", typeset.ErrInvalidOptions, o.BaseURL)
+			return o, fmt.Errorf("%w: base URL %q is not an absolute URL", typeset.ErrInvalidOptions, warn.Shown(o.BaseURL))
 		}
 	}
 	for name := range o.MediaFeatures {
 		if name == "" || name != strings.ToLower(name) {
-			return o, fmt.Errorf("%w: media feature %q is not a lowercase name", typeset.ErrInvalidOptions, name)
+			return o, fmt.Errorf("%w: media feature %q is not a lowercase name", typeset.ErrInvalidOptions, warn.Shown(name))
 		}
 	}
 	if o.MaxInputBytes < 0 || o.MaxInputBytes > limits.MaxConvertInputBytesCeiling {
