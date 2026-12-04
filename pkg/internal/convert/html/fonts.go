@@ -146,8 +146,8 @@ func (l *fontLoader) load(ctx context.Context, rule css.FontFace) *text.Face {
 
 // skip reports rule as not loaded, for reasons.
 func (l *fontLoader) skip(rule css.FontFace, reasons []string) {
-	msg := fmt.Sprintf("the @font-face rule for %q loaded no face (%s); its family falls back to the next one", warn.Shown(rule.Family), strings.Join(reasons, "; "))
-	l.logger.Debug("html: skipping an @font-face rule", slog.String("family", rule.Family), slog.String("reasons", strings.Join(reasons, "; ")))
+	msg := warn.Message(fmt.Sprintf("the @font-face rule for %q loaded no face (%s); its family falls back to the next one", warn.Shown(rule.Family), strings.Join(reasons, "; ")))
+	l.logger.Debug("html: skipping an @font-face rule", slog.String("family", warn.Shown(rule.Family)), slog.String("reasons", warn.Message(strings.Join(reasons, "; "))))
 	l.warnings = append(l.warnings, typeset.Warning{Code: warn.FontNotLoaded, Effect: warn.Approximated, Message: msg})
 }
 

@@ -133,7 +133,7 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 		}
 		res.Warnings = append(res.Warnings, typeset.Warning{Code: w.code, Effect: w.effect, Message: w.msg, Page: page})
 		if opts.Logger != nil {
-			opts.Logger.Debug("layout: "+w.msg, slog.String("code", w.code.String()), slog.Int("page", page))
+			opts.Logger.Debug("layout: "+warn.Message(w.msg), slog.String("code", w.code.String()), slog.Int("page", page))
 		}
 	}
 	return res, nil
