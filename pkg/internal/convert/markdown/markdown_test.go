@@ -298,6 +298,8 @@ func FuzzConvert(f *testing.F) {
 	for _, s := range samples {
 		f.Add([]byte(s))
 	}
+	// Quotes and lists nested past freeNesting.
+	f.Add([]byte("> > > > > > > > x\n" + strings.Repeat("  ", 8) + "- y\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		page := toHTML(t, data)
 		if !bytes.HasPrefix(page, []byte("<!doctype html>")) || !bytes.HasSuffix(page, []byte("</body></html>")) {

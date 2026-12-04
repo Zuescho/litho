@@ -2,6 +2,7 @@ package odt
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -58,6 +59,15 @@ func FuzzComments(f *testing.F) {
 		`<text:p>` + ann("y", "C", "r", ` loext:parent-name="x"`) + `e` + annEnd("y") + `</text:p>`
 	f.Add(flat(seed))
 	f.Add(flat(seed)[:200])
+	// Ranges that all overlap, past maxOpenComments.
+	overlap := `<text:p>`
+	for i := range maxOpenComments + 2 {
+		overlap += ann(fmt.Sprint("o", i), "A", "n", "") + `w`
+	}
+	for i := range maxOpenComments + 2 {
+		overlap += annEnd(fmt.Sprint("o", i))
+	}
+	f.Add(flat(overlap + `</text:p>`))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		pkg, err := odf.Open(context.Background(), data, odf.Options{})
 		if err != nil {
