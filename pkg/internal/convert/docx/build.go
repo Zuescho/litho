@@ -1642,7 +1642,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		switch {
 		case c.Is(w, "fldChar"):
 			emit()
-			d.fieldChar(s, c, st, sink)
+			d.fieldChar(s, c, st, lang, sink)
 			continue
 		case c.Is(w, "instrText"):
 			if f := s.top(); f != nil && !f.result {

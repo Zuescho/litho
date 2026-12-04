@@ -32,6 +32,9 @@ type field struct {
 	// locked is the begin character's w:fldLock: the result stays as
 	// stored (17.16.18).
 	locked bool
+	// lang is the language the run of the begin character states, ""
+	// for none: the language a computed date formats in.
+	lang string
 	// ff is the begin character's w:ffData, a legacy form field's
 	// (17.16.17), and control the field it becomes while its result is
 	// read ([document.legacyResult]).
@@ -79,14 +82,15 @@ func (s *story) hiding() bool {
 // fieldChar handles a w:fldChar (17.16.18): begin opens a field, separate
 // starts its result, end closes it. The page fields of a header or
 // footer are computed; a HYPERLINK makes its result a link; every other
-// field shows its cached result, what Word last rendered.
-func (d *document) fieldChar(s *story, c *ooxml.Element, st *css.Style, sink *inlineSink) {
+// field shows its cached result, what Word last rendered. lang is the
+// language the character's run states.
+func (d *document) fieldChar(s *story, c *ooxml.Element, st *css.Style, lang string, sink *inlineSink) {
 	switch attrOr(c, "fldCharType") {
 	case "begin":
 		if len(s.open) >= maxOpenFields {
 			return
 		}
-		s.open = append(s.open, &field{locked: fieldLocked(c), ff: c.Child(w, "ffData")})
+		s.open = append(s.open, &field{locked: fieldLocked(c), lang: lang, ff: c.Child(w, "ffData")})
 	case "separate":
 		if f := s.top(); f != nil && !f.result {
 			d.startResult(s, f, st, sink)
@@ -128,7 +132,7 @@ func (d *document) startResult(s *story, f *field, st *css.Style, sink *inlineSi
 		d.equation(q, st, st, sink)
 		return
 	}
-	if v, ok := d.computeField(s, instr, f.locked); ok {
+	if v, ok := d.computeField(s, instr, f.lang, f.locked); ok {
 		f.computed = true
 		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: v}}})
 		return
@@ -146,12 +150,16 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 	if hiddenField(instr) {
 		return
 	}
-	if v, ok := d.computeField(s, instr, fieldLocked(e)); ok {
+	props := rp.run
+	if r := e.Find(w, "rPr"); r != nil {
+		props = props.merge(d.parseRunProps(r))
+	}
+	var lang string
+	if props.lang != nil {
+		lang = *props.lang
+	}
+	if v, ok := d.computeField(s, instr, lang, fieldLocked(e)); ok {
 		st := inlineStyle(ps)
-		props := rp.run
-		if r := e.Find(w, "rPr"); r != nil {
-			props = props.merge(d.parseRunProps(r))
-		}
 		d.applyRun(st, props, lineMult)
 		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: v}}})
 		return
@@ -178,11 +186,11 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 //   - probe, docx: Word prints "p i of 2" and "p ii of 2" for PAGE and
 //     SECTIONPAGES in the footer of a lowerRoman section of two pages,
 //     "p 3 of 3" to "p 5 of 3" in the decimal section after it.
-func (d *document) computeField(s *story, instr string, locked bool) (string, bool) {
+func (d *document) computeField(s *story, instr, lang string, locked bool) (string, bool) {
 	if locked {
 		return "", false
 	}
-	if v, ok := d.dateField(instr); ok {
+	if v, ok := d.dateField(instr, lang); ok {
 		return v, true
 	}
 	if s.fields == nil {

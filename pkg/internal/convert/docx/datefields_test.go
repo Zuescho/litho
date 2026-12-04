@@ -1,10 +1,12 @@
 package docx
 
 import (
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestFormatPicture(t *testing.T) {
@@ -66,6 +68,93 @@ func TestDateFields(t *testing.T) {
 			if got := textOf(b.root); got != c.want {
 				t.Errorf("%s at %v: %q, want %q", tc.name, c.date, got, c.want)
 			}
+		}
+	}
+}
+
+// TestDateFields_TextLanguage locks the language a date field updated at
+// the conversion date formats in: the language its run states, else the
+// document's default run language, else the locale; en-US and a theme
+// font language alone keep Word's en-US pictures.
+//
+// # Corpus evidence
+//
+//   - probe, docx: gotenberg/gotenberg:9.10.3 prints DATE, TIME, DATE \@
+//     "dddd, d MMMM yyyy" and TIME \@ "h:mm AM/PM" in a de-DE run 04.12.26,
+//     13:19:55, "Freitag, 4 Dezember 2026" and "1:19 nachm.", in a fr-FR
+//     run 04/12/2026 and "vendredi, 4 décembre 2026", in an es-ES run
+//     4/12/26 and "1:19 p. m.", in a ru-RU run 4.12.26 and "пятница, 4
+//     декабря 2026"; the same de-DE and fr-FR values in a document whose
+//     default run language says so and whose runs state none.
+func TestDateFields_TextLanguage(t *testing.T) {
+	t.Parallel()
+	fld := func(lang, instr string) string {
+		rpr := ""
+		if lang != "" {
+			rpr = `<w:rPr><w:lang w:val="` + lang + `"/></w:rPr>`
+		}
+		return `<w:p><w:r>` + rpr + `<w:fldChar w:fldCharType="begin"/></w:r><w:r>` + rpr + `<w:instrText xml:space="preserve"> ` + instr +
+			` </w:instrText></w:r><w:r>` + rpr + `<w:fldChar w:fldCharType="separate"/></w:r><w:r>` + rpr + `<w:t>X</w:t></w:r><w:r>` + rpr +
+			`<w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	}
+	fields := func(lang string) string {
+		return fld(lang, "DATE") + fld(lang, "TIME") + fld(lang, `DATE \@ "dddd, d MMMM yyyy"`) + fld(lang, `TIME \@ "h:mm AM/PM"`) +
+			`<w:p><w:fldSimple w:instr=" DATE "><w:r>` + func() string {
+			if lang == "" {
+				return ""
+			}
+			return `<w:rPr><w:lang w:val="` + lang + `"/></w:rPr>`
+		}() + `<w:t>X</w:t></w:r></w:fldSimple></w:p>`
+	}
+	styles := func(lang string) map[string]string {
+		s := stylesPart("")
+		if lang != "" {
+			s = strings.Replace(s, `<w:sz w:val="20"/>`, `<w:sz w:val="20"/><w:lang w:val="`+lang+`"/>`, 1)
+		}
+		return map[string]string{"word/styles.xml": s}
+	}
+	date := time.Date(2026, 12, 4, 13, 19, 55, 0, time.UTC)
+	for _, tc := range []struct {
+		name, run, def string
+		loc            models.Locale
+		want           []string
+	}{
+		{"de-DE run", "de-DE", "", "", []string{"04.12.26", "13:19:55", "Freitag, 4 Dezember 2026", "1:19 nachm.", "04.12.26"}},
+		{"fr-FR run", "fr-FR", "", "", []string{"04/12/2026", "13:19:55", "vendredi, 4 décembre 2026", "1:19 PM", "04/12/2026"}},
+		{"es-ES run", "es-ES", "", "", []string{"4/12/26", "13:19:55", "viernes, 4 diciembre 2026", "1:19 p.\u00a0m.", "4/12/26"}},
+		{"ru-RU run", "ru-RU", "", "", []string{"4.12.26", "13:19:55", "пятница, 4 декабря 2026", "1:19 PM", "4.12.26"}},
+		{"en-US run under a locale", "en-US", "", models.LocaleDeDE, []string{"12/4/2026", "1:19 PM", "Friday, 4 December 2026", "1:19 PM", "12/4/2026"}},
+		{"de-DE default", "", "de-DE", "", []string{"04.12.26", "13:19:55", "Freitag, 4 Dezember 2026", "1:19 nachm.", "04.12.26"}},
+		{"fr-FR run in a de-DE document", "fr-FR", "de-DE", "", []string{"04/12/2026", "13:19:55", "vendredi, 4 décembre 2026", "1:19 PM", "04/12/2026"}},
+		{"nothing stated, a locale", "", "", models.LocaleFrFR, []string{"04/12/2026", "13:19:55", "vendredi, 4 décembre 2026", "1:19 PM", "04/12/2026"}},
+	} {
+		b := buildWith(t, fields(tc.run), styles(tc.def), office.Options{PrintDate: date, Locale: tc.loc})
+		if got := textOf(b.root); got != strings.Join(tc.want, "") {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestMonthCase locks the case of a picture's month names, by
+// LibreOffice's rule.
+func TestMonthCase(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		picture string
+		want    int
+	}{
+		{"dddd, d MMMM yyyy", casePartitive},
+		{"MMMM d, yyyy", caseGenitive},
+		{"MMMM yyyy", caseNominative},
+		{"d. MMMM yyyy", casePartitive},
+		{"d.MMMM yyyy", caseNominative},
+		{"d MMMM-yyyy", caseNominative},
+		{"d MMM'.' yy", caseNominative},
+		{"dd/MM/yyyy", caseNominative},
+		{"h:mm AM/PM d MMMM", casePartitive},
+	} {
+		if got := monthCase(tc.picture); got != tc.want {
+			t.Errorf("monthCase(%q) = %d, want %d", tc.picture, got, tc.want)
 		}
 	}
 }

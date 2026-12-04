@@ -35,15 +35,16 @@ func fieldLocked(e *ooxml.Element) bool {
 
 // dateField returns what a date field shows on the conversion date,
 // office.Options.PrintDate, formatted by its \@ picture or its default
-// one; false without a conversion date and for any other field, which
-// keeps its cached result. DATE and TIME (17.16.5.12 and 17.16.5.70) show
+// one in the language of its text, lang ([document.fieldLocale]); false
+// without a conversion date and for any other field, which keeps its
+// cached result. DATE and TIME (17.16.5.12 and 17.16.5.70) show
 // the current date and time, the moment the document prints, and
 // PRINTDATE (17.16.5.48) the moment it was last printed, which a
 // conversion is. CREATEDATE and SAVEDATE (17.16.5.10 and 17.16.5.58) show
 // when the document was created and saved, which a conversion does not
 // change: they keep their cached result. A field with the \h or \s switch,
 // a Hijri or Saka date, keeps its cached result too.
-func (d *document) dateField(instr string) (string, bool) {
+func (d *document) dateField(instr, lang string) (string, bool) {
 	if d.opts.PrintDate.IsZero() {
 		return "", false
 	}
@@ -51,7 +52,7 @@ func (d *document) dateField(instr string) (string, bool) {
 	if len(args) == 0 {
 		return "", false
 	}
-	loc := office.FieldLocale(d.opts.Locale, d.sourceLang())
+	loc := d.fieldLocale(lang)
 	var picture string
 	switch strings.ToUpper(args[0]) {
 	case "DATE":
@@ -66,6 +67,9 @@ func (d *document) dateField(instr string) (string, bool) {
 		}
 	case "PRINTDATE":
 		picture = defaultPrintDatePicture
+		if loc != "" {
+			picture = localePicture(numfmt.Code(loc, numfmt.CodeDateShort)) + " " + localeTimePicture
+		}
 	default:
 		return "", false
 	}
@@ -83,9 +87,43 @@ func (d *document) dateField(instr string) (string, bool) {
 	return formatPicture(d.opts.PrintDate, picture, localeNames(loc)), true
 }
 
+// fieldLocale returns the locale a date field formats in when the run
+// that holds it states the language lang, through its style chain and the
+// document defaults (17.3.2.20 lang): that language's locale, "" for
+// en-US and for a language numfmt lacks ([office.TextLocale]); for a run
+// that states none, the conversion's locale unless the theme font
+// language states one ([office.FieldLocale]). A field the conversion date
+// updates is formatted by an engine that updates it: LibreOffice formats
+// the field in the language of its text, its default picture, names and
+// halves of the day those of the language, as Writer formats an ODT
+// field. Word for the web updates no date field when it prints, so its
+// print says nothing of the language; en-US keeps the pictures of Word's
+// own cached results.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Office for the web prints the cached "X" of DATE, TIME
+//     and DATE \@ "dddd, d MMMM yyyy" fields marked dirty, in runs of
+//     de-DE, fr-FR and en-US alike.
+//   - probe, docx: gotenberg/gotenberg:9.10.3 prints DATE in runs of
+//     de-DE, fr-FR, en-GB, es-ES, ru-RU and ja-JP 04.12.26, 04/12/2026,
+//     04/12/26, 4/12/26, 4.12.26 and 26/12/4, TIME 13:19:55 in each, the
+//     picture "dddd, d MMMM yyyy" "Freitag, 4 Dezember 2026", "vendredi,
+//     4 décembre 2026" and "пятница, 4 декабря 2026", "h:mm AM/PM" "1:19
+//     nachm." and "1:19 p. m."; the same in a document whose default run
+//     language is de-DE or fr-FR and whose runs state none; and en-US
+//     names and pictures in a document that states its language only as
+//     the theme font language.
+func (d *document) fieldLocale(lang string) models.Locale {
+	if lang != "" {
+		return office.TextLocale(d.opts.Locale, lang)
+	}
+	return office.FieldLocale(d.opts.Locale, d.sourceLang())
+}
+
 // localeTimePicture is the picture of a TIME field without a \@ switch in
-// a document that states no language, under a locale other than en-US
-// ([office.FieldLocale]).
+// text of a language other than en-US, stated or given by the locale
+// ([document.fieldLocale]).
 //
 // # Corpus evidence
 //
@@ -104,12 +142,14 @@ func localePicture(code string) string {
 }
 
 // pictureNames are the names a date-time picture writes: the abbreviated
-// and full month names, the abbreviated and full day names from Sunday,
-// and the two halves of the day.
+// and full month names, nominative and in the genitive and partitive
+// cases (nil where the language has no other case), the abbreviated and
+// full day names from Sunday, and the two halves of the day.
 type pictureNames struct {
-	months [12][2]string
-	days   [7][2]string
-	am, pm string
+	months              [12][2]string
+	genitive, partitive *[12][2]string
+	days                [7][2]string
+	am, pm              string
 }
 
 // localeNames returns the names of loc, nil for "" or a locale numfmt
@@ -122,7 +162,118 @@ func localeNames(loc models.Locale) *pictureNames {
 	if !ok {
 		return nil
 	}
-	return &pictureNames{months: info.Months, days: info.Days, am: info.AM, pm: info.PM}
+	return &pictureNames{months: info.Months, genitive: info.Genitive, partitive: info.Partitive, days: info.Days, am: info.AM, pm: info.PM}
+}
+
+// month returns the name of month mo of a picture whose month names take
+// the case monthCase gives, abbreviated when abbr is set.
+func (p *pictureNames) month(mo time.Month, abbr bool, c int) string {
+	names := &p.months
+	switch c {
+	case casePartitive:
+		if p.partitive != nil {
+			names = p.partitive
+			break
+		}
+		fallthrough
+	case caseGenitive:
+		if p.genitive != nil {
+			names = p.genitive
+		}
+	}
+	if abbr {
+		return names[mo-1][0]
+	}
+	return names[mo-1][1]
+}
+
+// The cases a month name takes in a picture.
+const (
+	caseNominative = iota + 1
+	caseGenitive
+	casePartitive
+)
+
+// monthCase returns the case the month names of a date-time picture take,
+// by LibreOffice's rule for a number format (svl zformat.cxx,
+// ImpUseMonthCase), which a converted field picture follows: the
+// nominative when a literal other than a space or a comma follows a month
+// name, or one that does not end with a space precedes it, or no day of
+// the month is near it; the genitive when the day follows the month; the
+// partitive when it precedes it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: gotenberg/gotenberg:9.10.3 prints DATE \@ "dddd, d
+//     MMMM yyyy" in a ru-RU run "пятница, 4 декабря 2026", the genitive.
+func monthCase(picture string) int {
+	monthSeen, daySeen := false, false
+	// lit is the literal text read since the last keyword.
+	var lit strings.Builder
+	for i := 0; i < len(picture); {
+		c := picture[i]
+		if c == '\'' {
+			j := strings.IndexByte(picture[i+1:], '\'')
+			if j < 0 {
+				lit.WriteString(picture[i+1:])
+				break
+			}
+			lit.WriteString(picture[i+1 : i+1+j])
+			i += j + 2
+			continue
+		}
+		if c == 'A' || c == 'a' {
+			if _, used, ok := half(time.Time{}, picture[i:], nil); ok {
+				lit.Reset()
+				i += used
+				continue
+			}
+		}
+		if !strings.ContainsRune("dMyYhHmsS", rune(c)) {
+			lit.WriteByte(c)
+			i++
+			continue
+		}
+		n := 1
+		for i+n < len(picture) && picture[i+n] == c {
+			n++
+		}
+		switch {
+		case c == 'd' && n <= 2:
+			if monthSeen {
+				return caseGenitive
+			}
+			daySeen = true
+		case c == 'M' && n >= 3:
+			prev := lit.Len() > 0 && !strings.HasSuffix(lit.String(), " ")
+			if prev || literalFollows(picture[i+n:]) {
+				return caseNominative
+			}
+			if daySeen {
+				return casePartitive
+			}
+			monthSeen = true
+		}
+		lit.Reset()
+		i += n
+	}
+	return caseNominative
+}
+
+// literalFollows reports whether rest, the picture after a month name,
+// opens with a literal character other than a space or a comma.
+func literalFollows(rest string) bool {
+	if rest == "" {
+		return false
+	}
+	c := rest[0]
+	if c == '\'' {
+		if len(rest) < 2 || rest[1] == '\'' {
+			return false
+		}
+		c = rest[1]
+	}
+	return c != ' ' && c != ',' && !strings.ContainsRune("dMyYhHmsSAa", rune(c))
 }
 
 // formatPicture formats t, read in its own location, by a date-time
@@ -134,6 +285,10 @@ func localeNames(loc models.Locale) *pictureNames {
 // Names are English, or those of names when set.
 func formatPicture(t time.Time, picture string, names *pictureNames) string {
 	var b strings.Builder
+	monthCases := caseNominative
+	if names != nil {
+		monthCases = monthCase(picture)
+	}
 	for i := 0; i < len(picture); {
 		c := picture[i]
 		n := 1
@@ -165,10 +320,8 @@ func formatPicture(t time.Time, picture string, names *pictureNames) string {
 			}
 		case 'M':
 			switch {
-			case n >= 4 && names != nil:
-				b.WriteString(names.months[t.Month()-1][1])
-			case n == 3 && names != nil:
-				b.WriteString(names.months[t.Month()-1][0])
+			case n >= 3 && names != nil:
+				b.WriteString(names.month(t.Month(), n == 3, monthCases))
 			case n >= 4:
 				b.WriteString(t.Month().String())
 			case n == 3:
