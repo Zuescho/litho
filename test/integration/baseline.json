@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-03T22:39:32Z",
+  "captured_at": "2026-12-04T09:34:39Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -31540,7 +31540,7 @@
               "outline_recall": 0.7568,
               "pages": 1,
               "strict": 0.1081,
-              "text_f1": 0.8084
+              "text_f1": 0.8103
             },
             "layout/btlr-cell.odt": {
               "layout": 0.8257,
@@ -31743,7 +31743,7 @@
               "text_f1": 1
             },
             "layout/stable-at-page-anchored-fly-position.odt": {
-              "layout": 0.9385,
+              "layout": 0.9381,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32944,12 +32944,12 @@
               "text_f1": 1
             },
             "odfimport/incorrectsum.odt": {
-              "layout": 0.9691,
+              "layout": 0.9662,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8939
+              "text_f1": 0.9545
             },
             "odfimport/ooo32780-1.odt": {
               "layout": 0.9286,
@@ -72169,7 +72169,7 @@
     "litho/odt": {
       "features": {
         "diff": {
-          "matched": 91,
+          "matched": 93,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -72177,7 +72177,7 @@
             "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 1,
-            "pages_equal": 91,
+            "pages_equal": 93,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -72200,6 +72200,14 @@
             },
             "captions-derived": {
               "layout": 0.9989,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "cell-values": {
+              "layout": 0.9864,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72247,7 +72255,7 @@
               "text_f1": 1
             },
             "date-fields": {
-              "layout": 0.9848,
+              "layout": 0.9845,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72255,7 +72263,7 @@
               "text_f1": 1
             },
             "date-fields-ref": {
-              "layout": 0.9848,
+              "layout": 0.9845,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72385,6 +72393,14 @@
             },
             "no-page-size": {
               "layout": 0.9915,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "page-sides": {
+              "layout": 0.989,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72915,36 +72931,36 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 92,
+          "matched": 94,
           "mismatched": 3,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 209,
-            "pass_a1a": 95,
-            "pass_a1b": 95,
-            "pass_a2a": 95,
-            "pass_a2a+ua1": 92,
-            "pass_a2b": 95,
-            "pass_a2u": 95,
-            "pass_a3a": 95,
-            "pass_a3b": 95,
-            "pass_a3u": 95,
-            "pass_a4": 95,
-            "pass_a4+ua2": 94,
-            "pass_a4e": 95,
-            "pass_ua1": 92,
-            "pass_ua2": 94,
-            "pass_v1.4": 95,
-            "pass_v1.5": 95,
-            "pass_v1.6": 95,
-            "pass_v1.7": 95,
-            "pass_v2.0": 95,
+            "pass_a1a": 97,
+            "pass_a1b": 97,
+            "pass_a2a": 97,
+            "pass_a2a+ua1": 94,
+            "pass_a2b": 97,
+            "pass_a2u": 97,
+            "pass_a3a": 97,
+            "pass_a3b": 97,
+            "pass_a3u": 97,
+            "pass_a4": 97,
+            "pass_a4+ua2": 96,
+            "pass_a4e": 97,
+            "pass_ua1": 94,
+            "pass_ua2": 96,
+            "pass_v1.4": 97,
+            "pass_v1.5": 97,
+            "pass_v1.6": 97,
+            "pass_v1.7": 97,
+            "pass_v2.0": 97,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
             "report_disagrees": 0,
-            "ua_pass_stated": 7,
+            "ua_pass_stated": 9,
             "verapdf_disagrees": 0,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
@@ -72993,6 +73009,27 @@
               "v2.0": 1
             },
             "captions-derived": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "cell-values": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -73539,6 +73576,27 @@
               "v2.0": 1
             },
             "no-page-size": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "page-sides": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
@@ -79584,13 +79642,14 @@
     "litho/stress": {
       "features": {
         "robustness": {
-          "matched": 26,
+          "matched": 31,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
             "csv-1000k": "pass",
             "csv-100k": "pass",
             "docx-2000pages": "pass",
+            "docx-toc-run-texts": "pass",
             "html-16mib": "pass",
             "html-1mib": "pass",
             "html-4mib": "pass",
@@ -79609,7 +79668,11 @@
             "odp-spans-alike": "pass",
             "odp-spheres": "pass",
             "ods-formula-doubling": "pass",
+            "ods-list-options": "pass",
             "ods-many-sheets": "pass",
+            "odt-comment-ranges": "pass",
+            "odt-toc-ranges": "pass",
+            "odt-toc-template": "pass",
             "pptx-500slides": "pass",
             "text-16mib": "pass",
             "text-1mib": "pass",
