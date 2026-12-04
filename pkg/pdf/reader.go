@@ -276,24 +276,31 @@ func (r *Reader) ClearCache() {
 }
 
 // ValidatePDFA audits the document against a specific PDF/A profile,
-// returning all compliance violations found. An empty slice means the
+// returning the compliance violations found. An empty slice means the
 // document passes.
+//
+// Every rule the document fails is listed, and a rule that fails more than
+// 100 times lists its first 100 violations, in the order the checks find
+// them: a rule fails once per element, operator or object that breaks it,
+// and a crafted document can break one a million times. No more than 10,000
+// violations are listed in all past the first of each rule. The verdict and
+// the set of failing rules are those of every violation found.
 func (r *Reader) ValidatePDFA(ctx context.Context, profile models.PDFAProfile) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFA", &err)
 	return compliance.ValidatePDFA(ctx, r.doc, profile)
 }
 
 // ValidatePDFUA audits the document against a specific PDF/UA profile,
-// returning all compliance violations found. An empty slice means the
-// document passes.
+// returning the compliance violations found. An empty slice means the
+// document passes. It lists them as [Reader.ValidatePDFA] does.
 func (r *Reader) ValidatePDFUA(ctx context.Context, profile models.PDFUAProfile) (_ []error, err error) {
 	defer recoverToError(r.logger(), "Reader.ValidatePDFUA", &err)
 	return compliance.ValidatePDFUA(ctx, r.doc, profile)
 }
 
 // ValidateWTPDF audits the document against a Well-Tagged PDF 1.0 conformance
-// level and returns all compliance violations found. An empty slice means the
-// document passes.
+// level and returns the compliance violations found. An empty slice means the
+// document passes. It lists them as [Reader.ValidatePDFA] does.
 //
 // WTPDF adopts the ISO 14289-2 (PDF/UA-2) requirements, so the violations
 // report those clauses. They leave out the rules the level does not state. They
