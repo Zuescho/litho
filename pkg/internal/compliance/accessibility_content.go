@@ -284,7 +284,7 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 		if err != nil || len(data) == 0 {
 			continue
 		}
-		ops, err := content.ParseStreamData(ctx, data)
+		ops, err := parsePageContent(ctx, data)
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse content stream", "error", err)
 			continue

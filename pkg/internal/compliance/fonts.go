@@ -1729,7 +1729,7 @@ func checkStreamPUAWithoutActualText(ctx context.Context, doc *document.Document
 	if len(puaCodes) == 0 {
 		return conservative()
 	}
-	ops, perr := content.ParseStreamData(ctx, contentData)
+	ops, perr := parsePageContent(ctx, contentData)
 	if perr != nil {
 		return conservative()
 	}

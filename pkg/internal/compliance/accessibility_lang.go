@@ -94,7 +94,7 @@ func forEachPageContentOps(ctx context.Context, doc *document.Document, catalog 
 		if err != nil || len(data) == 0 {
 			continue
 		}
-		ops, err := content.ParseStreamData(ctx, data)
+		ops, err := parsePageContent(ctx, data)
 		if err != nil {
 			continue
 		}
@@ -1139,7 +1139,7 @@ func documentUndeterminedText(ctx context.Context, doc *document.Document, catal
 		if len(data) == 0 {
 			continue
 		}
-		ops, err := content.ParseStreamData(ctx, data)
+		ops, err := parsePageContent(ctx, data)
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse page content", "error", err)
 			found.shows = true

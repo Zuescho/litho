@@ -71,7 +71,7 @@ func forEachContentLang(ctx context.Context, doc *document.Document, catalog ast
 		page := &pages[pageIdx]
 		res := page.effectiveResources(ctx, doc)
 		if data, err := resolvePageContentBytes(ctx, doc, page.dict); err == nil && len(data) > 0 {
-			if ops, err := content.ParseStreamData(ctx, data); err == nil {
+			if ops, err := parsePageContent(ctx, data); err == nil {
 				w.walk(ctx, ops, res, pageIdx+1, "", 0)
 			}
 		}

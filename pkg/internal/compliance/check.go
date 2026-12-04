@@ -74,9 +74,9 @@ type pageCtx struct {
 func (p *pageCtx) parsedOps(ctx context.Context) []content.Operation {
 	p.opsOnce.Do(func() {
 		if len(p.content) > 0 {
-			ops, _, err := content.ParseStreamDataWithOverflows(ctx, p.content)
+			ops, failed := parsePageOps(ctx, p.content)
 			p.ops = ops // Parse failure yields nil ops; checks run on whatever is available.
-			if err != nil {
+			if failed {
 				// Assigning the comparison would clear the flag a failed decode
 				// already set on a page whose bytes never reached the parser.
 				p.parseFailed = true
@@ -188,9 +188,11 @@ func buildValidationCtx(ctx context.Context, doc *document.Document, catalog ast
 // collectPageContexts collects the pages of the document catalog once, each
 // with its resources, its own or those its nearest ancestor in the page tree
 // lends it, and its decoded content, and marks the pages whose content an
-// earlier page shares (see [markJudgedContents]).
+// earlier page shares (see [markJudgedContents]). A content several pages
+// read is decoded and parsed once ([sharedPageContents]).
 func collectPageContexts(ctx context.Context, doc *document.Document, catalog ast.PdfDict) []pageCtx {
 	rawPages := collectPageObjects(ctx, doc, catalog)
+	shareContents(ctx, rawPages)
 	pages := make([]pageCtx, len(rawPages))
 	for i, pageObj := range rawPages {
 		contentBytes, contentErr := resolvePageContentBytes(ctx, doc, pageObj.dict)

@@ -112,6 +112,7 @@ func runValidationCounted(ctx context.Context, doc *document.Document, profile s
 		}
 	}
 	ctx, tally := withRunTally(ctx)
+	ctx = withSharedPageContents(ctx)
 	doc.SetComplianceMode(true)
 	defer doc.SetComplianceMode(false)
 

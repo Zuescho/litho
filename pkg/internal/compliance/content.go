@@ -188,7 +188,7 @@ func checkQNesting(ctx context.Context, ops []content.Operation, part, pageNum i
 	return results
 }
 
-// resolvePageContentBytes decodes and concatenates the content streams of a page,
+// readPageContentBytes decodes and concatenates the content streams of a page,
 // returning the raw bytes suitable for both parsing and inline image scanning.
 //
 // A stream the /Contents array lists more than once is read where the array
@@ -235,7 +235,7 @@ func checkQNesting(ctx context.Context, ops []content.Operation, part, pageNum i
 //   - pdfjs issue15803.pdf: page 1 has a null /Contents, which litho judged
 //     as unreadable content showing text with no /Lang at PDF/UA-1. veraPDF
 //     cannot parse the file.
-func resolvePageContentBytes(ctx context.Context, doc *document.Document, page ast.PdfDict) ([]byte, error) {
+func readPageContentBytes(ctx context.Context, doc *document.Document, page ast.PdfDict) ([]byte, error) {
 	contentsObj, ok := page["Contents"]
 	if !ok {
 		return nil, nil
