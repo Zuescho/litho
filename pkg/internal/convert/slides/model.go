@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // Document is a presentation as its reader found it. A reader fills every
@@ -848,6 +849,11 @@ type Run struct {
 	// reads it) a FieldDate or FieldTime run shows the print date in, ""
 	// for the format Impress gives a field of that kind by default.
 	Format string
+	// Locale is the locale whose names and words a FieldDate or FieldTime
+	// run writes, set by a reader whose application formats a field in
+	// the language of its text; "" writes those of [office.FieldLocale]
+	// of the conversion's locale and the run's language.
+	Locale models.Locale
 	// Href is the run's hyperlink, "" for none; Jump the 1-based show
 	// position of the slide the run links to, 0 for none, as [Shape.Jump]
 	// reads for a shape.

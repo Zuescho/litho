@@ -108,16 +108,17 @@ type reader struct {
 	// formulas lays the presentation's formulas out, made at the first.
 	formulas *formula.Setter
 	// locale is office.Options.Locale, and docLang the language the
-	// presentation states, "" for none: a date or time field of text that
-	// states no language formats in the locale ([office.FieldLocale]).
+	// presentation states, "" for none: a date or time field formats in
+	// the language of its text, else in the locale ([office.TextLocale]).
 	locale  models.Locale
 	docLang string
 }
 
 // fieldLocale returns the locale the date or time field of a run of
-// style st formats in, "" for the formats of en-US.
+// style st formats in, "" for the formats of en-US: the language of its
+// text, else the locale ([office.TextLocale]).
 func (r *reader) fieldLocale(st slides.RunStyle) models.Locale {
-	return office.FieldLocale(r.locale, cmp.Or(st.Lang, r.docLang))
+	return office.TextLocale(r.locale, cmp.Or(st.Lang, r.docLang))
 }
 
 // nameShapes maps the draw:name of every drawing shape el holds, groups

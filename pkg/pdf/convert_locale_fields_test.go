@@ -138,4 +138,13 @@ func TestConvert_LocaleFieldsODP(t *testing.T) {
 			t.Errorf("%q: %q, want %q", tc.loc, got, tc.want)
 		}
 	}
+	// A deck whose default style states de-DE formats in German, whatever
+	// the locale.
+	german := strings.Replace(src, `<style:text-properties fo:font-size="18pt"/>`, `<style:text-properties fo:font-size="18pt" fo:language="de" fo:country="DE"/>`, 1)
+	for _, loc := range []models.Locale{"", models.LocaleFrFR} {
+		got, _ := pagesText(t, FromODP(strings.NewReader(german), fonts, WithDate(date), WithLocale(loc)))
+		if want := "A 30.11.26 B 21:32:06 C Montag, 30. November 2026"; strings.Join(got, " ") != want {
+			t.Errorf("stated de-DE under %q: %q, want %q", loc, got, want)
+		}
+	}
 }

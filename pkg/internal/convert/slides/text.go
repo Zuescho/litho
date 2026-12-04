@@ -2028,8 +2028,13 @@ func (b *builder) dateText(r *Run) string {
 	}
 	// A field of a deck and a run that state no language writes the names
 	// of the conversion's locale (office.FieldLocale), as its format
-	// writes the locale's order and separators.
-	f = f.WithLocale(office.FieldLocale(b.opts.Locale, cmp.Or(r.Style.Lang, b.doc.Meta.Lang)))
+	// writes the locale's order and separators; a reader may name the
+	// locale itself (Run.Locale).
+	loc := r.Locale
+	if loc == "" {
+		loc = office.FieldLocale(b.opts.Locale, cmp.Or(r.Style.Lang, b.doc.Meta.Lang))
+	}
+	f = f.WithLocale(loc)
 	// The serial number of the print date's wall clock, days since the
 	// spreadsheet epoch, 30 December 1899.
 	d := b.opts.PrintDate
