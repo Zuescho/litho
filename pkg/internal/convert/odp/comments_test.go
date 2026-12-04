@@ -47,7 +47,7 @@ func TestPageComments_AtTheirPoint(t *testing.T) {
 // TestFormControls_FieldsOfTheirPage reads, when the conversion writes
 // form fields, a page's draw:control as a field whose page part and face
 // draw what LibreOffice prints of it; one that does not print is none.
-// Without the option no control is read.
+// Without the option a control prints on the page and is no field.
 func TestFormControls_FieldsOfTheirPage(t *testing.T) {
 	t.Parallel()
 	const formNS = `xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0"`
@@ -67,7 +67,7 @@ func TestFormControls_FieldsOfTheirPage(t *testing.T) {
 		t.Errorf("widget %+v, or no frame on the page", wr)
 	}
 	doc, _ = read(t, f.bytes())
-	if len(doc.Slides[0].Fields) != 0 {
-		t.Error("fields read without the option")
+	if fs := doc.Slides[0].Fields; len(fs) != 1 || fs[0].Face != nil || len(fs[0].Page(context.Background(), fs[0].Box)) == 0 {
+		t.Errorf("without the option %+v, want the control printed on the page and no field", fs)
 	}
 }

@@ -161,13 +161,14 @@ type Slide struct {
 	// annotations, in the order the file lists them; nil when the
 	// conversion writes none.
 	Comments []Comment
-	// Fields are the form controls of the slide that its page writes as
-	// interactive form fields, over its shapes; nil when the conversion
-	// writes none.
+	// Fields are the form controls of the slide, over its shapes: those
+	// with a Face are written as interactive form fields, the others print
+	// their Page alone.
 	Fields []FormField
 }
 
-// FormField is a form control of a slide made a form field.
+// FormField is a form control of a slide, made a form field when it has a
+// Face.
 type FormField struct {
 	// Box is the control's frame in slide points.
 	Box typeset.Rect
@@ -176,7 +177,8 @@ type FormField struct {
 	Field typeset.Field
 	// Face returns what the widget draws in box, on and, for a check box
 	// or a radio button, off, and the widget's rectangle; nil for a
-	// control that becomes no field and only prints, a push button.
+	// control that becomes no field and only prints: a push button, and
+	// any control when the conversion writes no form fields.
 	Face func(ctx context.Context, box typeset.Rect) (r typeset.Rect, on, off []typeset.Fragment)
 	// Page draws what the control prints on the page under its widget, in
 	// box; nil for nothing.

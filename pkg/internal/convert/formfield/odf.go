@@ -297,7 +297,7 @@ var buttonGrey = typeset.Color{R: 0xc0 / 255.0, G: 0xc0 / 255.0, B: 0xc0 / 255.0
 // ODFFace returns what LibreOffice prints of the form control el in its
 // frame box, as it prints a document without its form fields, f the
 // field [ODFField] reads from el: a text, formatted, date, time or number
-// field or a combo box its value on one line in [ODFControlFamily] at
+// field or a combo box its value, f's, on one line in [ODFControlFamily] at
 // [ODFControlSize], [ODFControlPad] from the frame's left edge and
 // centred on its height, a text area alike with its line breaks left
 // out, a drop-down list box its value in [ODFDropFamily] at [ODFDropSize],
@@ -309,12 +309,12 @@ var buttonGrey = typeset.Color{R: 0xc0 / 255.0, G: 0xc0 / 255.0, B: 0xc0 / 255.0
 // lays the text out; with none, or a face that does not lay out, no text
 // is drawn.
 func ODFFace(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect) []typeset.Fragment {
-	return faceContent(ctx, fonts, el, f, box, true)
+	return faceContent(ctx, fonts, el, f, LayerStyle{}, box, true)
 }
 
 // faceContent returns [ODFFace]'s drawing of el, its frames left out
-// unless framed.
-func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect, framed bool) []typeset.Fragment {
+// unless framed, its values in the font and alignment st states.
+func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, st LayerStyle, box typeset.Rect, framed bool) []typeset.Fragment {
 	var out []typeset.Fragment
 	frame := func() {
 		if framed {
@@ -322,23 +322,26 @@ func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typ
 		}
 	}
 	line := func(s, family string, size float64, center bool) {
-		l, ok := oneLine(ctx, fonts, s, family, size, typeset.Black)
+		l, ok := st.line(ctx, fonts, s, family, size, typeset.Black)
 		if !ok {
 			return
 		}
 		x := box.X + ODFControlPad
-		if center {
+		switch {
+		case center || st.Align == "center":
 			x = box.X + float64((box.Width-l.Width)/2)
+		case st.Align == "end" || st.Align == "right":
+			x = box.X + box.Width - ODFControlPad - l.Width
 		}
 		out = append(out, place(l, x, box.Y+float64((box.Height-l.Ascent-l.Descent)/2)+l.Ascent)...)
 	}
 	switch el.Name.Local {
 	case "text", "formatted-text", "date", "time", "number", "combobox":
 		frame()
-		line(ODFValue(el), ODFControlFamily, ODFControlSize, false)
+		line(f.Value, ODFControlFamily, ODFControlSize, false)
 	case "textarea":
 		frame()
-		line(strings.ReplaceAll(ODFValue(el), "\n", ""), ODFControlFamily, ODFControlSize, false)
+		line(strings.ReplaceAll(f.Value, "\n", ""), ODFControlFamily, ODFControlSize, false)
 	case "listbox":
 		frame()
 		if el.A(odf.NSForm, "dropdown") == "true" {
@@ -355,7 +358,7 @@ func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typ
 				out = append(out, &typeset.Path{Ops: rectOps(box.X, top, box.Width, ODFListPitch), Fill: &typeset.Fill{Color: typeset.Black}})
 				color = typeset.Color{R: 1, G: 1, B: 1, A: 1}
 			}
-			if l, ok := oneLine(ctx, fonts, o.A(odf.NSForm, "label"), ODFControlFamily, ODFControlSize, color); ok {
+			if l, ok := st.line(ctx, fonts, o.A(odf.NSForm, "label"), ODFControlFamily, ODFControlSize, color); ok {
 				out = append(out, place(l, box.X+ODFControlPad, top+float64((ODFListPitch-l.Ascent-l.Descent)/2)+l.Ascent)...)
 			}
 		}
@@ -376,10 +379,16 @@ func faceContent(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typ
 // oneLine lays s out on one line in family at size and color; false
 // when s is empty or does not lay out.
 func oneLine(ctx context.Context, fonts *text.Fonts, s, family string, size float64, color typeset.Color) (text.Line, bool) {
+	return styledLine(ctx, fonts, s, text.Style{Families: []string{family}, Size: size, Weight: 400, Color: color})
+}
+
+// styledLine lays s out on one line in style; false when s is empty or
+// does not lay out.
+func styledLine(ctx context.Context, fonts *text.Fonts, s string, style text.Style) (text.Line, bool) {
 	if fonts == nil || s == "" {
 		return text.Line{}, false
 	}
-	ls, _, err := fonts.Layout(ctx, []text.Run{{Text: s, Style: text.Style{Families: []string{family}, Size: size, Weight: 400, Color: color}}}, 1<<16, text.Options{Whitespace: text.Preserve})
+	ls, _, err := fonts.Layout(ctx, []text.Run{{Text: s, Style: style}}, 1<<16, text.Options{Whitespace: text.Preserve})
 	if err != nil || len(ls) == 0 {
 		return text.Line{}, false
 	}
@@ -448,17 +457,62 @@ func LayerMarkBox(box typeset.Rect) typeset.Rect {
 
 // LayerPage returns what LibreOffice prints on the page of the form
 // control el of a drawing layer, in its frame box, when it writes form
-// fields (see [LayerFrameWidth]); align is the fo:text-align of its
-// draw:text-style-name, "" for start. A push button, which becomes no
-// field, prints alike.
-func LayerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, align string, box typeset.Rect) []typeset.Fragment {
+// fields (see [LayerFrameWidth]), in the style st the control's styles
+// state ([ODFLayerStyle]): the frame filled with its background colour,
+// white by default (a push button grey), and stroked in its border's
+// colour unless its border is none; the label in its font and aligned as
+// its text style says. A push button, which becomes no field, prints
+// alike.
+//
+// # Corpus evidence
+//
+//   - probe, ods and odp: gotenberg/gotenberg:9.10.3 with exportFormFields
+//     prints a text field of fo:border none as a white box without a
+//     stroke, of fo:border "0.06cm solid #ff0000" stroked red at the
+//     width of every frame, of fo:background-color #ffff00 and border
+//     none as a yellow box without a stroke, a push button of that
+//     background yellow; draw:fill and draw:fill-color fill nothing.
+//   - libreoffice/ods: sc/tdf121963.ods prints its nine text and
+//     formatted fields of fo:border none as white boxes without a stroke,
+//     and sc/shapes_foreground_background.fods its drop-down list box
+//     alike.
+func LayerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, st LayerStyle, box typeset.Rect) []typeset.Fragment {
+	base, label := layerPage(ctx, fonts, el, st, box)
+	return append(base, label...)
+}
+
+// LayerFlat returns what LibreOffice prints of the form control el of a
+// drawing layer, in its frame box, when the conversion writes no form
+// fields: [LayerPage] with what the widget of f draws ([LayerWidget]) in
+// the state f holds, the mark of a check box or a radio button before its
+// label, so the page reads in the order it shows; [LayerPage] alone for
+// nil f, a control that becomes no field.
+func LayerFlat(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, st LayerStyle, box typeset.Rect) []typeset.Fragment {
+	base, label := layerPage(ctx, fonts, el, st, box)
+	if f != nil {
+		_, on, off := LayerWidget(ctx, fonts, el, f, st, box)
+		if !f.Checked && (f.Kind == typeset.FieldCheckBox || f.Kind == typeset.FieldRadio) {
+			on = off
+		}
+		base = append(base, on...)
+	}
+	return append(base, label...)
+}
+
+// layerPage returns [LayerPage]'s drawing of el: its frame and mark, then
+// its label.
+func layerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, st LayerStyle, box typeset.Rect) ([]typeset.Fragment, []typeset.Fragment) {
 	white := typeset.Color{R: 1, G: 1, B: 1, A: 1}
+	fill := white
+	if st.Fill != nil {
+		fill = *st.Fill
+	}
 	frame := rectOps(box.X, box.Y, box.Width, box.Height)
 	textLeft := box.X
 	var out []typeset.Fragment
 	switch el.Name.Local {
 	case "checkbox", "radio":
-		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: white}})
+		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: fill}})
 		m := LayerMarkBox(box)
 		ops := rectOps(m.X, m.Y, m.Width, m.Height)
 		if el.Name.Local == "radio" {
@@ -467,17 +521,27 @@ func LayerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, align st
 		out = append(out, &typeset.Path{Ops: ops, Stroke: &typeset.Stroke{Color: typeset.Black, Width: LayerMarkLine}})
 		textLeft = m.X + m.Width + LayerLabelGap
 	case "button":
-		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: buttonGrey}})
+		if st.Fill == nil {
+			fill = buttonGrey
+		}
+		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: fill}})
 	default:
-		out = append(out, &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: white}, Stroke: &typeset.Stroke{Color: typeset.Black, Width: LayerFrameWidth}})
-		return out
+		p := &typeset.Path{Ops: frame, Fill: &typeset.Fill{Color: fill}}
+		if !st.NoBorder {
+			border := typeset.Black
+			if st.Border != nil {
+				border = *st.Border
+			}
+			p.Stroke = &typeset.Stroke{Color: border, Width: LayerFrameWidth}
+		}
+		return append(out, p), nil
 	}
-	l, ok := oneLine(ctx, fonts, el.A(odf.NSForm, "label"), LayerLabelFamily, LayerLabelSize, typeset.Black)
+	l, ok := st.line(ctx, fonts, el.A(odf.NSForm, "label"), LayerLabelFamily, LayerLabelSize, typeset.Black)
 	if !ok {
-		return out
+		return out, nil
 	}
 	x := textLeft
-	switch align {
+	switch st.Align {
 	case "center":
 		x += float64((box.X + box.Width - textLeft - l.Width) / 2)
 	case "end", "right":
@@ -485,14 +549,147 @@ func LayerPage(ctx context.Context, fonts *text.Fonts, el *odf.Element, align st
 	}
 	base := box.Y + float64((box.Height-l.Ascent-l.Descent)/2) + l.Ascent
 	clip := &typeset.Path{Ops: rectOps(textLeft, box.Y, box.X+box.Width-textLeft, box.Height)}
-	return append(out, &typeset.Group{Opacity: 1, Clip: clip, Content: place(l, x, base)})
+	return out, []typeset.Fragment{&typeset.Group{Opacity: 1, Clip: clip, Content: place(l, x, base)}}
+}
+
+// LayerStyle is what the styles of a form control of a drawing layer say
+// of its face ([ODFLayerStyle]); the zero value states nothing.
+type LayerStyle struct {
+	// NoBorder reports a frame drawn without a stroke, fo:border none.
+	NoBorder bool
+	// Border is the colour of the frame's stroke, Fill the frame's
+	// background colour; nil for the default.
+	Border, Fill *typeset.Color
+	// Family, Size, Bold, Italic and Color are the font of the control's
+	// text, its label and its value; "", 0, false and nil for the default.
+	Family       string
+	Size         float64
+	Bold, Italic bool
+	Color        *typeset.Color
+	// Align is the fo:text-align of the control's text, "" for start.
+	Align string
+}
+
+// ODFLayerStyle returns the style of the draw:control el in the styles of
+// scope: the fo:border and fo:background-color of its graphic style
+// (draw:style-name, ODF 1.3, Part 3, 20.183 and 20.175), and the font and
+// alignment of its text style (draw:text-style-name, 19.204). The font is
+// the text style's own properties, style:font-name or fo:font-family,
+// fo:font-size, fo:font-weight, fo:font-style and fo:color: neither the
+// style it inherits from nor the default paragraph style gives one, as
+// LibreOffice reads a control's font.
+//
+// # Corpus evidence
+//
+//   - probe, ods and odp: gotenberg/gotenberg:9.10.3 prints a text
+//     field's value in DejaVu Sans Bold 12 blue, centred, under a text
+//     style of fo:font-size 12pt, bold, fo:color #0000ff and fo:text-align
+//     center, in Liberation Serif Italic 10 against the end of the frame
+//     under one of style:font-name Liberation Serif, 10pt, italic and
+//     end; and in DejaVu Sans 8, centred, under a text style stating only
+//     center whose parent states 11pt, in a document whose default
+//     paragraph style states 14pt Liberation Serif.
+func ODFLayerStyle(styles *odf.Styles, scope odf.Scope, el *odf.Element) LayerStyle {
+	var st LayerStyle
+	if styles == nil {
+		return st
+	}
+	if name := el.A(odf.NSDraw, "style-name"); name != "" {
+		g := styles.Resolve(scope, odf.FamilyGraphic, name, odf.GraphicProps)
+		if b, ok := g.Lookup("fo:border"); ok {
+			st.NoBorder, st.Border = borderOf(b)
+		}
+		if c, ok := odf.ParseColor(g.Get("fo:background-color")); ok {
+			st.Fill = colorOf(c)
+		}
+	}
+	name := el.A(odf.NSDraw, "text-style-name")
+	if name == "" {
+		return st
+	}
+	st.Align = styles.Resolve(scope, odf.FamilyParagraph, name, odf.ParagraphProps).Get("fo:text-align")
+	ps := styles.Style(scope, odf.FamilyParagraph, name)
+	if ps == nil || ps.El == nil {
+		return st
+	}
+	tp := ps.El.Child(odf.NSStyle, "text-properties")
+	if tp == nil {
+		return st
+	}
+	if fn := tp.A(odf.NSStyle, "font-name"); fn != "" {
+		if ff, ok := styles.Fonts[fn]; ok {
+			st.Family = ff.Family
+		} else {
+			st.Family = fn
+		}
+	} else if fam := tp.A(odf.NSFO, "font-family"); fam != "" {
+		st.Family = odf.Unquote(fam)
+	}
+	if l, ok := odf.Length(tp.A(odf.NSFO, "font-size")); ok && l > 0 && l <= maxControlFontSize {
+		st.Size = l
+	}
+	switch tp.A(odf.NSFO, "font-weight") {
+	case "bold", "600", "700", "800", "900":
+		st.Bold = true
+	}
+	st.Italic = tp.A(odf.NSFO, "font-style") == "italic" || tp.A(odf.NSFO, "font-style") == "oblique"
+	if c, ok := odf.ParseColor(tp.A(odf.NSFO, "color")); ok {
+		st.Color = colorOf(c)
+	}
+	return st
+}
+
+// maxControlFontSize caps a control's font size at 999 points.
+// Anti-DoS guard, not spec-mandated: LibreOffice's font sizes stop at 999.9
+// points, and a larger size lays a single line no frame shows.
+const maxControlFontSize = 999
+
+// borderOf reads a fo:border (XSL 1.0, 7.31.3): whether it is none, and
+// its colour, nil when it names none.
+func borderOf(v string) (bool, *typeset.Color) {
+	var c *typeset.Color
+	for _, tok := range strings.Fields(v) {
+		switch tok {
+		case "none", "hidden":
+			return true, nil
+		}
+		if rgb, ok := odf.ParseColor(tok); ok {
+			c = colorOf(rgb)
+		}
+	}
+	return false, c
+}
+
+// colorOf returns the typeset colour of c.
+func colorOf(c odf.Color) *typeset.Color {
+	return &typeset.Color{R: float64(c.R) / 255, G: float64(c.G) / 255, B: float64(c.B) / 255, A: 1}
+}
+
+// line lays s out on one line in the font st states, else in family at
+// size and color.
+func (st LayerStyle) line(ctx context.Context, fonts *text.Fonts, s, family string, size float64, color typeset.Color) (text.Line, bool) {
+	if st.Family != "" {
+		family = st.Family
+	}
+	if st.Size > 0 {
+		size = st.Size
+	}
+	if st.Color != nil && color == typeset.Black {
+		color = *st.Color
+	}
+	weight := 400
+	if st.Bold {
+		weight = 700
+	}
+	return styledLine(ctx, fonts, s, text.Style{Families: []string{family}, Size: size, Weight: weight, Italic: st.Italic, Color: color})
 }
 
 // LayerWidget returns the widget of the field f of the form control el of
 // a drawing layer, in its frame box, and what it draws on and off (see
 // [LayerFrameWidth]): a text, list or combo control's value as LibreOffice
-// prints it without fields ([ODFFace]), less its frame.
-func LayerWidget(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
+// prints it without fields ([ODFFace]), less its frame, in the font and
+// alignment st states.
+func LayerWidget(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typeset.Field, st LayerStyle, box typeset.Rect) (typeset.Rect, []typeset.Fragment, []typeset.Fragment) {
 	switch f.Kind {
 	case typeset.FieldCheckBox:
 		m := LayerMarkBox(box)
@@ -508,5 +705,5 @@ func LayerWidget(ctx context.Context, fonts *text.Fonts, el *odf.Element, f *typ
 	case typeset.FieldText, typeset.FieldList, typeset.FieldCombo:
 	}
 	in := typeset.Rect{X: box.X + LayerWidgetInset, Y: box.Y + LayerWidgetInset, Width: max(box.Width-2*LayerWidgetInset, 1), Height: max(box.Height-2*LayerWidgetInset, 1)}
-	return in, faceContent(ctx, fonts, el, f, box, false), nil
+	return in, faceContent(ctx, fonts, el, f, st, box, false), nil
 }

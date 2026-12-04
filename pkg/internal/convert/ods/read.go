@@ -497,10 +497,6 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 			calcext = true
 		case c.Is(nsCalcExt, "sparkline-groups"):
 			r.sparklines(ts, c)
-		case c.Is(odf.NSOffice, "forms"):
-			if len(c.Children) > 0 {
-				r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls are not drawn")
-			}
 		case c.Is(odf.NSTable, "scenario"):
 			r.warn("scenarios", warn.ContentUnsupported, warn.Approximated, "scenarios are not read")
 		}

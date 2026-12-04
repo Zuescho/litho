@@ -65,7 +65,7 @@ type reader struct {
 	comments int
 	// formFields makes the pages' form controls fields (office.Options
 	// FormFields): pageForms indexes the forms of the page being read,
-	// pageFields gathers its fields, fields counts them all.
+	// pageFields gathers its controls, fields counts the fields.
 	formFields bool
 	pageForms  map[string]*odf.Element
 	pageFields []slides.FormField
@@ -470,11 +470,9 @@ func (r *reader) slide(pg *odf.Element, n int) *slides.Slide {
 		mc.scope, mc.master = odf.ScopeStyles, true
 		s.Shapes = r.shapeList(mp.El.Children, &mc, 0)
 	}
-	if r.formFields {
-		r.pageForms, r.pageFields = nil, nil
-		if forms := pg.Child(odf.NSOffice, "forms"); forms != nil {
-			r.pageForms = odf.FormIndex(forms)
-		}
+	r.pageForms, r.pageFields = nil, nil
+	if forms := pg.Child(odf.NSOffice, "forms"); forms != nil {
+		r.pageForms = odf.FormIndex(forms)
 	}
 	s.Shapes = append(s.Shapes, r.shapeList(pg.Children, pc, 0)...)
 	s.Fields, r.pageFields = r.pageFields, nil

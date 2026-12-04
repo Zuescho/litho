@@ -86,11 +86,11 @@ func (r *reader) shape(el *odf.Element, pc *pageCtx, depth int, href string) []*
 		}
 		return nil
 	case el.Is(odf.NSDraw, "control"):
-		if r.formFields && !pc.master {
+		if !pc.master {
 			r.formControl(el, pc)
 			return nil
 		}
-		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls are not drawn")
+		r.warn("form-controls", warn.FormWidgetOmitted, warn.Omitted, "form controls of a master page are not drawn")
 		return nil
 	case el.Is(odf.NSOffice, "forms"), el.Is(odf.NSPresentation, "notes"), el.Is(odf.NSDraw, "page-thumbnail"),
 		el.Is(odf.NSOffice, "event-listeners"), el.Name.Space == odf.NSLOExt:
