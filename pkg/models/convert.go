@@ -7,7 +7,9 @@ type ConvertReport struct {
 	// Pages is the number of pages written.
 	Pages int `json:"pages"`
 	// Warnings lists what the conversion could not render as the source
-	// meant it, in the order met.
+	// meant it, in the order met: the first 1,024, then, past them, one
+	// warning of code [WarningLimitReached] counting the warnings left
+	// out.
 	Warnings []ConvertWarning `json:"warnings"`
 	// MissingFonts lists the font families the source sets printed text in
 	// that no face of the family drew, each once, sorted by family name.

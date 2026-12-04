@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -179,5 +180,27 @@ func TestConvertWarnings_QuoteCutNames(t *testing.T) {
 				t.Errorf("%s: a %s warning of %d bytes", name, w.Code, len(w.Message))
 			}
 		}
+	}
+}
+
+// TestConvertWarnings_ReportCapped converts a source of more distinct
+// constructs than the report holds warnings: the report lists the first
+// 1,024 and one more counting the rest, so it does not grow with the
+// source.
+func TestConvertWarnings_ReportCapped(t *testing.T) {
+	t.Parallel()
+	var body strings.Builder
+	for i := range 2000 {
+		fmt.Fprintf(&body, `<text:p>p</text:p><text:x%d/>`, i)
+	}
+	rep, err := FromODT(strings.NewReader(wordODT("", body.String())), WithConvertFontDirs(convertFontDir(t))).WriteTo(context.Background(), &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(rep.Warnings); n != 1025 {
+		t.Fatalf("%d warnings, want 1,024 and one counting the rest", n)
+	}
+	if last := rep.Warnings[1024]; last.Code != models.WarningLimitReached || !strings.Contains(last.Message, "976 warnings more") {
+		t.Errorf("last warning %+v", last)
 	}
 }

@@ -698,7 +698,11 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	}
 
 	report := &models.ConvertReport{Pages: stream.Pages(), MissingFonts: missingFonts(&missing)}
-	for _, w := range tail.Warnings {
+	for i, w := range tail.Warnings {
+		if i == warn.MaxReported {
+			report.Warnings = append(report.Warnings, models.ConvertWarning{Code: models.WarningLimitReached, Effect: models.EffectOmitted, Message: fmt.Sprintf("the conversion met %d warnings more, left out of the report", len(tail.Warnings)-i)})
+			break
+		}
 		report.Warnings = append(report.Warnings, models.ConvertWarning{Code: models.ConvertWarningCode(w.Code.String()), Effect: models.ConvertWarningEffect(w.Effect.String()), Message: warn.Message(w.Message), Page: w.Page})
 	}
 	return report, nil

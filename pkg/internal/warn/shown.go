@@ -15,6 +15,13 @@ const MaxShown = 256
 // strings of [MaxShown] bytes.
 const MaxMessage = 4 << 10
 
+// MaxReported bounds the warnings a conversion reports: past it, one
+// more warning counts the warnings left out. Memory guard, not
+// spec-mandated: a converter reports each kind of construct once, or once
+// a name the source gives, so a document of many names would otherwise
+// make a report as long as itself; a real document reports a few dozen.
+const MaxReported = 1024
+
 // Shown returns s as a message shows it: whole up to [MaxShown] bytes,
 // else cut on a character boundary and followed by "...", [MaxShown]
 // bytes in all. Format it with %q or %s as the message reads.
