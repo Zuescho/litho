@@ -620,7 +620,13 @@ func (w *sheetReader) controlField(c *control, cd *ooxml.Element, n int, group s
 	case ctrlCheckbox, ctrlRadio:
 		f := typeset.Field{Kind: typeset.FieldCheckBox, Name: name, Checked: c.checked}
 		if c.kind == ctrlRadio {
-			f.Kind, f.Name, f.OnState = typeset.FieldRadio, group, cmp.Or(c.caption, fmt.Sprintf("Choice_%d", n))
+			// Off names a button's off state (ISO 32000-1, 12.7.4.2.3): a
+			// button captioned Off takes a name of its own.
+			state := c.caption
+			if state == "" || state == "Off" {
+				state = fmt.Sprintf("Choice_%d", n)
+			}
+			f.Kind, f.Name, f.OnState = typeset.FieldRadio, group, state
 		}
 		return &sheet.DrawingField{
 			Field: f,

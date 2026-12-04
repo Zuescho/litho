@@ -3,6 +3,7 @@ package xlsx
 import (
 	"bytes"
 	"context"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -150,5 +151,27 @@ func TestControls_Fields(t *testing.T) {
 		if d.Field != nil {
 			t.Error("a field without the option")
 		}
+	}
+}
+
+// TestControls_OptionButtonCaptionedOff names the on state of an option
+// button captioned Off as one of no caption, since Off names a button's
+// off state (ISO 32000-1, 12.7.4.2.3), and the page it is on writes.
+func TestControls_OptionButtonCaptionedOff(t *testing.T) {
+	t.Parallel()
+	vml := `<v:shape><v:textbox><div><font face="Test Sans" size="160">Off</font></div></v:textbox><x:ClientData ObjectType="Radio"><x:Anchor>1, 0, 3, 0, 3, 0, 4, 0</x:Anchor><x:FirstButton/><x:Checked>1</x:Checked></x:ClientData></v:shape>`
+	doc, err := Convert(context.Background(), bytes.NewReader(controlWorkbook(t, vml)), testFonts(t), office.Options{FormFields: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fields []typeset.Field
+	for _, pg := range doc.Pages {
+		fields = append(fields, pg.Fields...)
+	}
+	if len(fields) != 1 || fields[0].OnState != "Choice_1" || !fields[0].Checked {
+		t.Fatalf("fields %+v", fields)
+	}
+	if err := typeset.Write(context.Background(), doc, io.Discard, typeset.Options{}); err != nil {
+		t.Errorf("writing the page: %v", err)
 	}
 }
