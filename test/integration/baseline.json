@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-04T15:13:49Z",
+  "captured_at": "2026-12-04T18:09:24Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -25493,7 +25493,7 @@
             },
             "sc/tdf121963.ods": {
               "field_recall": 0,
-              "layout": 0.9573,
+              "layout": 0.9635,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75672,12 +75672,12 @@
               "text_f1": 1
             },
             "header-footer": {
-              "layout": 0.9337,
+              "layout": 0.934,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9773
+              "text_f1": 1
             },
             "hidden-slides": {
               "layout": 0.9298,
@@ -76232,12 +76232,12 @@
               "text_f1": 0.9863
             },
             "text-fields": {
-              "layout": 0.9107,
+              "layout": 0.9173,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9597
+              "text_f1": 1
             },
             "text-fill-effects": {
               "layout": 0.8395,
