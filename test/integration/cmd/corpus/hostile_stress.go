@@ -56,6 +56,19 @@ const (
 	// stressSpheres spheres, each 70 cm wide and lit by eight lights,
 	// share a slide.
 	stressSpheres = 200
+	// stressTOCRanges table of contents ranges open in one paragraph over
+	// as many spans, each running to the paragraph's end.
+	stressTOCRanges = 3000
+	// stressTOCTemplateParts parts make an entry template, over
+	// stressTOCHeadings headings.
+	stressTOCTemplateParts, stressTOCHeadings = 2000, 2000
+	// stressCommentRanges comment ranges all overlap in one paragraph.
+	stressCommentRanges = 1500
+	// stressListOptions options make one list box.
+	stressListOptions = 10_000
+	// stressTOCFields tables of contents list a heading of one run of
+	// stressHeadingTexts texts.
+	stressTOCFields, stressHeadingTexts = 32, 200_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -108,6 +121,20 @@ func stressDocs() []stressDoc {
 		stressDoc{"ods-many-sheets", "index.ods", writeStressFile("index.ods", stressManySheets)},
 		stressDoc{"odp-spans-alike", "index.odp", writeStressFile("index.odp", stressSpansAlike)},
 		stressDoc{"odp-spheres", "index.odp", writeStressFile("index.odp", stressSpheresSlide)},
+		stressDoc{"odt-toc-ranges", "index.odt", writeStressOptions("index.odt", `{"updateIndexes": true}`, stressTOCRangesDoc)},
+		stressDoc{"odt-toc-template", "index.odt", writeStressOptions("index.odt", `{"updateIndexes": true}`, stressTOCTemplateDoc)},
+		stressDoc{"odt-comment-ranges", "index.odt", writeStressOptions("index.odt", `{"exportNotesInMargin": true}`, stressCommentRangesDoc)},
+		stressDoc{"ods-list-options", "index.ods", writeStressOptions("index.ods", `{"exportFormFields": true}`, stressListOptionsDoc)},
+		stressDoc{"docx-toc-run-texts", "index.docx", func(dir string) error {
+			data, err := stressTOCRunTexts()
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(dir, "options.json"), []byte(`{"updateIndexes": true}`+"\n"), 0o644); err != nil { //nolint:gosec // testdata is world-readable
+				return err
+			}
+			return os.WriteFile(filepath.Join(dir, "index.docx"), data, 0o644) //nolint:gosec // testdata is world-readable
+		}},
 	)
 	docs = append(docs, stressDoc{fmt.Sprintf("docx-%dpages", stressDocxPages), "index.docx", func(dir string) error {
 		data, err := stressDocx(stressDocxPages)
@@ -484,6 +511,111 @@ func writeStressFile(name string, content func() string) func(dir string) error 
 	return func(dir string) error {
 		return os.WriteFile(filepath.Join(dir, name), []byte(content()), 0o644) //nolint:gosec // testdata is world-readable
 	}
+}
+
+// writeStressOptions returns a writer of the file name of dir holding what
+// content returns, beside an options.json of options.
+func writeStressOptions(name, options string, content func() string) func(dir string) error {
+	return func(dir string) error {
+		if err := os.WriteFile(filepath.Join(dir, "options.json"), []byte(options+"\n"), 0o644); err != nil { //nolint:gosec // testdata is world-readable
+			return err
+		}
+		return os.WriteFile(filepath.Join(dir, name), []byte(content()), 0o644) //nolint:gosec // testdata is world-readable
+	}
+}
+
+// stressFlatODT returns a flat text document of the body text.
+func stressFlatODT(text string) string {
+	return `<?xml version="1.0" encoding="UTF-8"?><office:document ` + stressODFNS + ` xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">` +
+		`<office:body><office:text>` + text + `</office:text></office:body></office:document>`
+}
+
+// stressTOC is a table of contents of every outline level whose stored
+// body is stale, and whose source holds extra.
+func stressTOC(extra string) string {
+	return `<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="10">` + extra +
+		`</text:table-of-content-source><text:index-body><text:p>stale</text:p></text:index-body></text:table-of-content>`
+}
+
+// stressTOCRangesDoc returns a text whose table of contents takes its
+// entries from stressTOCRanges ranges opened in one paragraph before as
+// many spans, none closed.
+func stressTOCRangesDoc() string {
+	var b strings.Builder
+	b.WriteString(stressTOC("") + `<text:p>`)
+	for i := range stressTOCRanges {
+		fmt.Fprintf(&b, `<text:toc-mark-start text:id="m%d"/>`, i)
+	}
+	b.WriteString(strings.Repeat(`<text:span>ab</text:span>`, stressTOCRanges))
+	b.WriteString(`</text:p>`)
+	return stressFlatODT(b.String())
+}
+
+// stressTOCTemplateDoc returns a text of stressTOCHeadings headings whose
+// table of contents lays each entry out by a template of
+// stressTOCTemplateParts parts.
+func stressTOCTemplateDoc() string {
+	template := `<text:table-of-content-entry-template text:outline-level="1">` +
+		strings.Repeat(`<text:index-entry-text/><text:index-entry-tab-stop style:type="right"/>`, stressTOCTemplateParts/2) + `</text:table-of-content-entry-template>`
+	var b strings.Builder
+	b.WriteString(stressTOC(template))
+	for i := range stressTOCHeadings {
+		fmt.Fprintf(&b, `<text:h text:outline-level="1">Heading %d</text:h>`, i)
+	}
+	return stressFlatODT(b.String())
+}
+
+// stressCommentRangesDoc returns a paragraph of stressCommentRanges
+// comment ranges, each opened before a span of its own and all closed at
+// the paragraph's end.
+func stressCommentRangesDoc() string {
+	var b strings.Builder
+	b.WriteString(`<text:p>Overlapping comments. `)
+	for i := range stressCommentRanges {
+		fmt.Fprintf(&b, `<office:annotation office:name="c%d"><dc:creator>A</dc:creator><text:p>Note %d.</text:p></office:annotation><text:span>w</text:span>`, i, i)
+	}
+	b.WriteString(strings.Repeat("word ", 2000))
+	for i := range stressCommentRanges {
+		fmt.Fprintf(&b, `<office:annotation-end office:name="c%d"/>`, i)
+	}
+	b.WriteString(`</text:p>`)
+	return stressFlatODT(b.String())
+}
+
+// stressListOptionsDoc returns a sheet holding a list box of
+// stressListOptions options.
+func stressListOptionsDoc() string {
+	var b strings.Builder
+	b.WriteString(`<table:table table:name="S"><office:forms><form:form form:name="F"><form:listbox form:name="L" form:id="c1" form:size="3">`)
+	for i := range stressListOptions {
+		fmt.Fprintf(&b, `<form:option form:label="Option %d"/>`, i)
+	}
+	b.WriteString(`</form:listbox></form:form></office:forms><table:shapes><draw:control draw:name="L" svg:x="1cm" svg:y="1cm" svg:width="4cm" svg:height="3cm" draw:control="c1"/></table:shapes>` +
+		`<table:table-row><table:table-cell office:value-type="string"><text:p>Options.</text:p></table:table-cell></table:table-row></table:table>`)
+	return strings.Replace(stressFlatODS(b.String()), `<office:document `, `<office:document xmlns:form="urn:oasis:names:tc:opendocument:xmlns:form:1.0" `, 1)
+}
+
+// stressTOCRunTexts returns a WordprocessingML document of stressTOCFields
+// tables of contents over one heading of a run of stressHeadingTexts
+// texts, each table's entry a copy of the heading's runs.
+func stressTOCRunTexts() ([]byte, error) {
+	toc := `<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve">TOC \o "1-3" \h \u</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:p>` +
+		`<w:p><w:r><w:t>stale</w:t></w:r></w:p><w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	body := `<w:p><w:r><w:t>Tables of contents.</w:t></w:r></w:p>` + strings.Repeat(toc, stressTOCFields) +
+		`<w:p><w:pPr><w:outlineLvl w:val="0"/></w:pPr><w:r>` + strings.Repeat(`<w:t>ab</w:t>`, stressHeadingTexts) + `</w:r></w:p>`
+	return zipPackage(map[string][]byte{
+		contentTypesPart: []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">` +
+			`<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>` +
+			`<Default Extension="xml" ContentType="application/xml"/>` +
+			`<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`),
+		"_rels/.rels": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
+			`<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>`),
+		"word/document.xml": []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
+			`<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>` + body +
+			`<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>`),
+	})
 }
 
 // stressBorderedSpanPage returns a paragraph of stressBorderedLines lines

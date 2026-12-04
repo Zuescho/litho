@@ -139,5 +139,29 @@
     "max_seconds": 30,
     "require": ["Spheres."],
     "why": "200 spheres 70 cm wide, each lit by eight lights: the slide's spheres take its effect pixels and the rest are flat discs, with a warning, not 200 pictures of 17 million pixels lit pixel by pixel."
+  },
+  "odt-toc-ranges": {
+    "result": "pdf",
+    "max_seconds": 30,
+    "why": "A table of contents updated from 3,000 ranges opened in one paragraph and never closed: each range's text is read once as a stretch of the paragraph and cut at an entry's length, not copied into every open range span by span."
+  },
+  "odt-toc-template": {
+    "result": "ErrConvertInputTooLarge",
+    "why": "A table of contents updated from 2,000 headings through an entry template of 2,000 parts: each entry is charged by its parts as it is built, so the budget refuses it before four million nodes are built."
+  },
+  "odt-comment-ranges": {
+    "result": "pdf",
+    "require": ["Overlapping comments."],
+    "why": "1,500 comment ranges overlapping in one paragraph, printed in the margin: the text nests in at most 32 of them, the rest marked at their start, each element charged, not wrapped in every open range."
+  },
+  "ods-list-options": {
+    "result": "pdf",
+    "require": ["Options."],
+    "why": "A list box of 10,000 options written as a form field: the field keeps the 8,191 options a PDF array holds, with a warning, instead of failing the conversion."
+  },
+  "docx-toc-run-texts": {
+    "result": "pdf",
+    "require": ["Tables of contents."],
+    "why": "32 tables of contents updated over a heading of one run of 200,000 texts: each entry copies at most an entry's length of the heading, not the whole run for every table."
   }
 }
