@@ -310,7 +310,7 @@ func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violat
 		}
 		where := fmt.Sprintf("page %d (stream content)", i+1)
 		if !page.contentBytesJudged {
-			results = append(results, checkOperandLimits(ops, countOverflows(overflows), where, false, maxStr, profile)...)
+			results = append(results, checkOperandLimits(ctx, ops, countOverflows(overflows), where, false, maxStr, profile)...)
 		}
 		results = append(results, operatorNameLimits(ctx, doc, ops, func() ast.PdfDict { return page.resources }, judgedReads, where, profile)...)
 	}
@@ -337,7 +337,7 @@ func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violat
 	}
 
 	walk := newDrawnStreamWalk(vctx, func(s *drawnStream) {
-		results = append(results, checkOperandLimits(s.ops, s.overflow, streamContentWhere(s.objNum), s.colourOff, maxStr, profile)...)
+		results = append(results, checkOperandLimits(ctx, s.ops, s.overflow, streamContentWhere(s.objNum), s.colourOff, maxStr, profile)...)
 		results = append(results, operatorNameLimits(ctx, doc, s.ops, func() ast.PdfDict { return appearanceResources(ctx, doc, s.resources, s.pageRes) }, judgedReads, streamContentWhere(s.objNum), profile)...)
 		resourceNames(s.resources, s.resourcesNum, streamContentWhere(s.objNum)+" resources")
 	})
@@ -413,13 +413,14 @@ func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violat
 //     key the object walk reports.
 //   - litho/pdf limits_2b.pdf: gives cs a name of 203 bytes, which veraPDF reports
 //     beside the /ColorSpace key.
-func checkOperandLimits(ops []content.Operation, overflow map[float64]int, where string, colourOff bool, maxStr int, profile string) []Violation {
+func checkOperandLimits(ctx context.Context, ops []content.Operation, overflow map[float64]int, where string, colourOff bool, maxStr int, profile string) []Violation {
 	l := operandLimits{
 		where:    where,
 		maxStr:   maxStr,
 		part:     PDFAPart(profile),
 		profile:  profile,
 		overflow: overflow,
+		results:  newViolationSink(ctx),
 	}
 	colour := NewColourState(colourOff)
 	for _, op := range ops {
@@ -428,7 +429,7 @@ func checkOperandLimits(ops []content.Operation, overflow map[float64]int, where
 		if op.Operator == "BI" && n > 0 {
 			reads = colour.ReadsInlineImage(inlineImageMask(op.Operands[n-1]))
 			if reads {
-				l.results = append(l.results, inlineIntentLimit(op.Operands[n-1], where, profile)...)
+				l.results.add(inlineIntentLimit(op.Operands[n-1], where, profile)...)
 			}
 		}
 		for i, operand := range op.Operands {
@@ -440,7 +441,7 @@ func checkOperandLimits(ops []content.Operation, overflow map[float64]int, where
 		}
 		colour.Operator(op.Operator)
 	}
-	return l.results
+	return l.results.violations()
 }
 
 // inlineImageMask reports whether dict, the dictionary of an inline image,
@@ -464,14 +465,16 @@ func streamContentWhere(objNum int) string {
 // operandLimits carries one [checkOperandLimits] run over the operands of a
 // content stream: where names the stream in the context of a violation,
 // maxStr is the string limit of the part, and overflow counts the integer
-// literals the parse read as reals (see [checkNumberLimits]).
+// literals the parse read as reals (see [checkNumberLimits]). A stream fails
+// a limit once per operand past it, so results keeps as many as the run keeps
+// ([violationSink]).
 type operandLimits struct {
 	where    string
 	maxStr   int
 	part     int
 	profile  string
 	overflow map[float64]int
-	results  []Violation
+	results  *violationSink
 }
 
 // judgeOperand checks what link reaches of one operand ([ContentOperandLink]),
@@ -560,28 +563,26 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 		// lexer already expanded from its #XX escapes, as for a name of an
 		// object (see [checkObjectNumericLimits]).
 		if len(v) > maxNameBytes {
-			l.results = append(l.results, Violation{
-				Rule:    nameLengthRule(l.profile),
-				Context: fmt.Sprintf("%s: name length %d exceeds %d", l.where, len(v), maxNameBytes),
-			})
+			l.results.addf(nameLengthRule(l.profile), "%s: name length %d exceeds %d", l.where, len(v), maxNameBytes)
 		}
 	case ast.PdfString:
 		if len(v) > l.maxStr {
-			l.results = append(l.results, Violation{
-				Rule:    stringLengthRule(l.profile),
-				Context: fmt.Sprintf("%s: string length %d exceeds %d", l.where, len(v), l.maxStr),
-			})
+			l.results.addf(stringLengthRule(l.profile), "%s: string length %d exceeds %d", l.where, len(v), l.maxStr)
 		}
 	case ast.PdfInt:
 		val := int64(v)
 		if val > maxIntegerValue || val < minIntegerValue {
-			l.results = append(l.results, noteSaturated([]Violation{{
+			if rule := integerRangeRule(l.profile); l.results.skips(rule) {
+				l.results.drop(rule)
+				return
+			}
+			l.results.add(noteSaturated([]Violation{{
 				Rule:    integerRangeRule(l.profile),
 				Context: fmt.Sprintf("%s: integer %d out of range", l.where, val),
 			}}, v)...)
 		}
 	case ast.PdfReal:
-		l.results = append(l.results, noteSaturated(checkNumberLimits(float64(v), l.part, l.profile, l.where, l.overflow), v)...)
+		l.results.add(noteSaturated(checkNumberLimits(float64(v), l.part, l.profile, l.where, l.overflow), v)...)
 	case ast.PdfArray:
 		for _, elem := range v {
 			l.judge(elem)

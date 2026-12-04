@@ -178,6 +178,14 @@ func (s *violationSink) full(rule Rule) bool {
 	return s.tally != nil && s.kept[rule] >= maxRuleInstances
 }
 
+// skips reports whether the sink counts a violation of rule without keeping
+// it, whatever its context: the rule is past the cap and no class asks for
+// more. A check that builds a context beyond a format asks it first, and
+// counts the violation with [violationSink.drop].
+func (s *violationSink) skips(rule Rule) bool {
+	return s.full(rule) && s.classes.classOf == nil
+}
+
 // add keeps or counts each of vs.
 func (s *violationSink) add(vs ...Violation) {
 	for _, v := range vs {
@@ -189,7 +197,7 @@ func (s *violationSink) add(vs ...Violation) {
 // violation the sink would not keep is counted and its context never
 // formatted.
 func (s *violationSink) addf(rule Rule, format string, args ...any) {
-	if s.full(rule) && s.classes.classOf == nil {
+	if s.skips(rule) {
 		s.drop(rule)
 		return
 	}

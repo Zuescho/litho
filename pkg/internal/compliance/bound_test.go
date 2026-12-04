@@ -65,11 +65,12 @@ type hostileDoc struct {
 }
 
 // hostileDocs returns documents that fail one rule n times each, by
-// headings, figures and operators: PDF/UA-1, 7.4.2 t1 in a structure tree of
-// 2n headings H1 and H3 alternating, its twin alternating H1 and H2; PDF/UA-1,
-// 7.3 t1 in Figures with no alternate text, the twin's with it; ISO 19005-2,
-// 6.2.2 t1 in a content stream of undefined operators, the twin's the n
-// operators q and Q.
+// headings, figures, operators and operands: PDF/UA-1, 7.4.2 t1 in a
+// structure tree of 2n headings H1 and H3 alternating, its twin alternating H1
+// and H2; PDF/UA-1, 7.3 t1 in Figures with no alternate text, the twin's with
+// it; ISO 19005-2, 6.2.2 t1 in a content stream of undefined operators, the
+// twin's the n operators q and Q; ISO 19005-1, 6.1.12 t1 in the operands of m
+// past the integer limit, the twin's within it.
 func hostileDocs(n int) []hostileDoc {
 	tagged := func(kids string) []byte {
 		return cyclePDF(
@@ -110,6 +111,11 @@ func hostileDocs(n int) []hostileDoc {
 			name: "operators", profile: string(models.PDFA2b), rule: Rule_19005_2_6_2_2_t01,
 			violating: defaultSpacePDF("", "", strings.Repeat("Zz ", n)),
 			twin:      defaultSpacePDF("", "", strings.Repeat("q Q ", n/2)),
+		},
+		{
+			name: "operands", profile: string(models.PDFA1b), rule: Rule_19005_1_6_1_12_t01,
+			violating: defaultSpacePDF("", "", strings.Repeat("3000000000 0 m ", n)),
+			twin:      defaultSpacePDF("", "", strings.Repeat("1000000000 0 m ", n)),
 		},
 	}
 }
