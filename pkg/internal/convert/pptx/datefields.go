@@ -59,8 +59,22 @@ type fieldCode struct {
 	// MMM writes, where Windows' differ from the language's data.
 	months *[12]string
 	// am and pm are the halves of the day a partClock clock writes after
-	// itself, none when empty.
+	// itself, none when empty, and a pattern's tt, the locale's when empty.
 	am, pm string
+	// pattern, when not empty, is the whole field as a Windows date and
+	// time pattern ([fieldCode.formatPattern]), counted in the calendar
+	// cal, written as a literal.
+	pattern string
+	cal     calendar
+	// digits is the zero of the digits a pattern writes, ASCII when 0.
+	digits rune
+	// longMonths and days, when not nil, are the full month names and the
+	// weekday names from Sunday a pattern writes, where Windows' differ
+	// from the language's data.
+	longMonths *[12]string
+	days       *[7]string
+	// zero is the zero a partNumerals date writes, 〇 when 0.
+	zero rune
 }
 
 // codePart names the part of a field's text that the number format
@@ -87,8 +101,8 @@ const (
 	partLowerMonth
 	// partDangi: the year of the Korean Dangi era, then the code.
 	partDangi
-	// partNumerals: the whole date in Chinese numerals, the year digit
-	// by digit.
+	// partNumerals: the date in Chinese numerals, the year digit by
+	// digit, then the code.
 	partNumerals
 )
 
@@ -104,13 +118,20 @@ const (
 // the print shows where it departs from that shape: Japanese, Chinese
 // and Korean print some fields in en-US's forms, Japanese and Korean an
 // era of their own; Italian datetime5 prints the month as a number;
-// Swedish datetime7 a long date and datetime9 and datetime13 no seconds;
-// German in Austria and Switzerland AM and PM where Germany's prints none.
+// Swedish datetime7 a long date and datetime9 and datetime13 no
+// seconds; German in Austria and Switzerland AM and PM where Germany's
+// prints none. Danish, Thai, Hindi, Arabic, Hebrew and Vietnamese print
+// their own lists in the types' places: Arabic, Hebrew and Hindi the
+// first types in the Umm al-Qura, Hebrew and Indian national calendars,
+// Thai every date in the Buddhist era and the last types in Thai digits,
+// Hindi some in Devanagari digits, Vietnamese the 12-hour clock in
+// datetime8 to datetime11 and the 24-hour one in datetime12 and 13.
 //
-// Chinese datetime3 is the one entry that departs from the print.
-// PowerPoint prints the text the field saved there, the date of the last
-// save or whatever a generator left; the entry writes the print date in
-// Chinese numerals, so the field shows the date its type asks for.
+// Chinese datetime3 is the one type that departs from the print. In
+// Chinese of China and of Taiwan PowerPoint prints the text the field
+// saved there, the date of the last save or whatever a generator left;
+// the entries write the print date in Chinese numerals, as Taiwan's
+// datetime8 prints it, so the field shows the date its type asks for.
 //
 // # Corpus evidence
 //
@@ -122,6 +143,12 @@ const (
 //     in runs of it-IT, pt-BR, pt-PT, nl-NL, pl-PL, hu-HU, tr-TR, cs-CZ,
 //     sv-SE, de-AT, de-CH, fr-CA, es-MX, en-AU, zh-CN and ko-KR, and "X",
 //     the saved text, for zh-CN datetime3, which the entry does not copy.
+//   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint on 5
+//     December 2026 at 15:47:40 and 16:08:26 the strings of
+//     [TestText_DateFieldFormats] in runs of zh-TW, ar-SA, he-IL, da-DK,
+//     nb-NO, fi-FI, el-GR, uk-UA, ro-RO, th-TH, vi-VN, id-ID, sk-SK,
+//     hi-IN, es-AR and en-CA, and "X" for zh-TW datetime3, which the
+//     entry does not copy.
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -252,6 +279,168 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 		"datetime10": {code: "HH:MM"}, "datetime11": {code: "HH:MM:SS"},
 		"datetime12": {code: `H"時"M"分"`}, "datetime13": {code: `H"時"M"分"S"秒"`},
 	},
+	models.LocaleZhTW: {
+		"datetime": {code: "M/D/YYYY", english: true}, "datetime1": {code: "M/D/YYYY", english: true},
+		"datetimeFigureOut": {code: "M/D/YYYY", english: true},
+		"datetime2":         {code: `YYYY"年"M"月"D"日"`}, "datetime3": {part: partNumerals, zero: '○'},
+		"datetime4": {code: `YYYY"年"M"月"D"日"DDDD`}, "datetime5": {code: "D-MMM-YY", english: true},
+		"datetime6": {code: "DDDD", part: partNumerals, zero: '○'}, "datetime7": {code: "DDDD", part: partNumerals, zero: '○'},
+		"datetime8": {part: partNumerals, zero: '○'}, "datetime9": {code: "DDDD", part: partNumerals, zero: '○'},
+		"datetime10": {code: "HH:MM"}, "datetime11": {code: "HH:MM:SS"},
+		"datetime12": {code: "H:MM AM/PM", english: true}, "datetime13": {code: "H:MM:SS AM/PM", english: true},
+	},
+	models.LocaleArSA: arabic(),
+	models.LocaleHeIL: hebrew(),
+	models.LocaleThTH: thai(),
+	models.LocaleHiIN: hindi(),
+	models.LocaleViVN: {
+		"datetime": {pattern: "dd/MM/yyyy"}, "datetime1": {pattern: "dd/MM/yyyy"}, "datetimeFigureOut": {pattern: "dd/MM/yyyy"},
+		"datetime2": {pattern: "dddd, dd MMMM yyyy", longMonths: &vietnameseMonths},
+		"datetime3": {pattern: "dd MMMM yyyy", longMonths: &vietnameseMonths}, "datetime4": {pattern: "dd/MM/yy"},
+		"datetime5": {pattern: "d-MMM-yy", months: &vietnameseShortMonths},
+		"datetime6": {pattern: "d-MMMM-yy", longMonths: &vietnameseMonths},
+		"datetime7": {pattern: "MMM-yy", months: &vietnameseShortMonths},
+		"datetime8": {pattern: "dd/MM/yyyy h:mm tt", am: "SA", pm: "CH"}, "datetime9": {pattern: "dd/MM/yyyy h:mm:ss tt", am: "SA", pm: "CH"},
+		"datetime10": {pattern: "h:mm tt", am: "SA", pm: "CH"}, "datetime11": {pattern: "h:mm:ss tt", am: "SA", pm: "CH"},
+		"datetime12": {pattern: "HH:mm"}, "datetime13": {pattern: "HH:mm:ss"},
+	},
+	models.LocaleDaDK: dayFirst("DD-MM-YYYY", map[string]fieldCode{
+		"datetime2": {code: "D. MMMM YYYY"}, "datetime3": {code: "DD.MM.YYYY"},
+		"datetime4": {code: "YY-MM-DD"}, "datetime5": {code: "MMMM YYYY"},
+		"datetime6": {code: "D.M.YYYY"}, "datetime7": {code: `DD"/"MM YYYY`},
+	}),
+	models.LocaleNbNO: dayFirst("DD.MM.YYYY", map[string]fieldCode{
+		"datetime2": {code: "DDDD D. MMMM YYYY"}, "datetime3": {code: "YYYY.MM.DD"},
+		"datetime4": {code: "D. MMMM YYYY"}, "datetime5": {code: "D. MMM YYYY"}, "datetime7": {code: "D. MMM"},
+		"datetime12": {code: "H:MM AM/PM"}, "datetime13": {code: "H:MM:SS AM/PM"},
+	}),
+	models.LocaleFiFI: dayFirst("D.M.YYYY", map[string]fieldCode{
+		"datetime2": {pattern: "dddd d. MMMM yyyy"}, "datetime3": {code: "D/M/YY"},
+		"datetime4": {pattern: "d. MMMM yyyy"}, "datetime5": {code: "D-MMM-YY", months: &finnishMonths},
+		"datetime7": {code: "MMM-YY", months: &finnishMonths},
+		"datetime8": {code: "D.M.YYYY H.MM"}, "datetime9": {code: "D.M.YYYY H.MM.SS"},
+		"datetime10": {code: "HH.MM"}, "datetime11": {code: "HH.MM.SS"},
+		"datetime12": {code: "H.MM AM/PM"}, "datetime13": {code: "H.MM.SS AM/PM"},
+	}),
+	models.LocaleElGR: dayFirst("D/M/YYYY", map[string]fieldCode{
+		"datetime2": {code: "DDDD, D MMMM YYYY"}, "datetime3": {code: "D.M.YY"},
+		"datetime4": {code: "D MMMM YYYY"}, "datetime6": {pattern: "MMMM yy", longMonths: &greekMonths},
+		"datetime8":  {code: "D/M/YYYY H:MM", part: partClock, am: "πμ", pm: "μμ"},
+		"datetime9":  {code: "D/M/YYYY H:MM:SS", part: partClock, am: "πμ", pm: "μμ"},
+		"datetime12": {code: "H:MM", part: partClock, am: "πμ", pm: "μμ"},
+		"datetime13": {code: "H:MM:SS", part: partClock, am: "πμ", pm: "μμ"},
+	}),
+	models.LocaleUkUA: dayFirst("DD.MM.YYYY", map[string]fieldCode{
+		"datetime2": {code: `DDDD, D MMMM YYYY "р."`}, "datetime3": {code: `DD"/"MM"/"YY`},
+		"datetime4": {code: `D MMMM YYYY "р."`}, "datetime6": {code: ` YY" р"`, part: partLowerMonth},
+	}),
+	models.LocaleRoRO: dayFirst("DD.MM.YYYY", map[string]fieldCode{
+		"datetime2": {code: "DDDD, D MMMM YYYY"}, "datetime3": {code: `DD"/"MM"/"YY`},
+		"datetime4": {code: "D MMMM YYYY"}, "datetime5": {code: "D-MMM.-YY"}, "datetime7": {code: "MMM.-YY"},
+		"datetime12": {code: "H:MM", part: partClock, am: "a.m.", pm: "p.m."},
+		"datetime13": {code: "H:MM:SS", part: partClock, am: "a.m.", pm: "p.m."},
+	}),
+	models.LocaleIdID: dayFirst("DD/MM/YYYY", map[string]fieldCode{
+		"datetime2": {code: "DDDD, DD MMMM YYYY"}, "datetime3": {code: "DD.MM.YY"},
+		"datetime4": {code: "DD MMMM YYYY"},
+		"datetime8": {code: "DD/MM/YYYY HH.MM"}, "datetime9": {code: "DD/MM/YYYY HH.MM.SS"},
+		"datetime10": {code: "HH.MM"}, "datetime11": {code: "HH.MM.SS"},
+		"datetime12": {code: "H.MM AM/PM", english: true}, "datetime13": {code: "H.MM.SS AM/PM", english: true},
+	}),
+	models.LocaleSkSK: dayFirst(`D". "M". "YYYY`, map[string]fieldCode{
+		"datetime2": {pattern: "dddd d. MMMM yyyy", days: &slovakDays, longMonths: &slovakMonths},
+		"datetime3": {code: "D/M/YY"}, "datetime4": {pattern: "d. MMMM yyyy", longMonths: &slovakMonths},
+		"datetime5": {code: "D-MMM-YY", months: spelledMonths(models.LocaleSkSK)}, "datetime7": {code: "MMM-YY", months: spelledMonths(models.LocaleSkSK)},
+		"datetime8": {code: `D". "M". "YYYY H:MM`}, "datetime9": {code: `D". "M". "YYYY H:MM:SS`},
+		"datetime12": {code: "H:MM AM/PM", english: true}, "datetime13": {code: "H:MM:SS AM/PM", english: true},
+	}),
+	models.LocaleEsAR: dayFirst("D/M/YYYY", map[string]fieldCode{
+		"datetime2": {code: `DDDD, D "de" MMMM "de" YYYY`}, "datetime3": {code: "D.M.YY"},
+		"datetime4": {code: `D "de" MMMM "de" YYYY`}, "datetime5": {code: "D-MMM.-YY"},
+		"datetime6": {code: `MMMM "de" YYYY`}, "datetime7": {code: "MMM.-YY"},
+		"datetime12": {code: "H:MM", part: partClock, am: "a. m.", pm: "p. m."},
+		"datetime13": {code: "H:MM:SS", part: partClock, am: "a. m.", pm: "p. m."},
+	}),
+	models.LocaleEnCA: dayFirst("YYYY-MM-DD", map[string]fieldCode{
+		"datetime2": {code: "DDDD, MMMM D, YYYY"}, "datetime3": {code: "D MMMM YYYY"},
+		"datetime4": {code: "MMMM D, YYYY"}, "datetime5": {code: "YY-MMM-D"},
+		"datetime8": {code: "YYYY-MM-DD H:MM AM/PM"}, "datetime9": {code: "YYYY-MM-DD H:MM:SS AM/PM"},
+		"datetime12": {code: "H:MM AM/PM"}, "datetime13": {code: "H:MM:SS AM/PM"},
+	}),
+}
+
+// arabic returns the formats of Arabic in Saudi Arabia: the dates of
+// the first types in the Umm al-Qura calendar, the others in the
+// Gregorian calendar with the month names Windows writes, those of the
+// Levant, and a 12-hour clock with its halves.
+func arabic() map[string]fieldCode {
+	hijri := func(p string) fieldCode {
+		return fieldCode{pattern: p, cal: calHijri, longMonths: &arabicMonths}
+	}
+	greg := func(p string) fieldCode {
+		return fieldCode{pattern: p, longMonths: &arabicMonths, am: "ص", pm: "م"}
+	}
+	return map[string]fieldCode{
+		"datetime": hijri("dd/MM/yyyy"), "datetime1": hijri("dd/MM/yyyy"), "datetimeFigureOut": hijri("dd/MM/yyyy"),
+		"datetime2": hijri("dddd، dd MMMM، yyyy"), "datetime3": hijri("dd MMMM، yyyy"),
+		"datetime4": hijri("dd/MM/yy"), "datetime5": hijri("dd-MM-yyyy"),
+		"datetime6": hijri("dd-MMMM-yy"), "datetime7": hijri("dd MMMM yyyy"),
+		"datetime8": greg("dd MMMM، yy"), "datetime9": greg("d MMMM yyyy"),
+		"datetime10": greg("dddd، dd MMMM، yyyy"), "datetime11": greg("MMMM-yy"),
+		"datetime12": greg("dd/MM/yyyy hh:mm tt"), "datetime13": greg("d-MMMM-yy"),
+	}
+}
+
+// hebrew returns the formats of Hebrew: the dates of the first types in
+// the Hebrew calendar, the others in the Gregorian calendar.
+func hebrew() map[string]fieldCode {
+	heb := func(p string) fieldCode { return fieldCode{pattern: p, cal: calHebrew} }
+	greg := func(p string) fieldCode { return fieldCode{pattern: p} }
+	return map[string]fieldCode{
+		"datetime": heb("d/MMMM/yyyy"), "datetime1": heb("d/MMMM/yyyy"), "datetimeFigureOut": heb("d/MMMM/yyyy"),
+		"datetime2": heb("dddd d MMMM yyyy"), "datetime3": heb("d MMMM yyyy"),
+		"datetime4": heb("d.MMMM.yyyy"), "datetime5": heb("d/MMMM/yyyy HH:mm"),
+		"datetime6": heb("d-MMMM-yyyy"), "datetime7": heb("d/MMMM/yyyy HH:mm:ss"),
+		"datetime8": greg("dd MMMM yy"), "datetime9": greg("d MMMM, yyyy"),
+		"datetime10": greg("MMMM yy"), "datetime11": greg("dddd dd MMMM yyyy"),
+		"datetime12": greg("dd/MM/yyyy HH:mm"), "datetime13": greg("dd.MM.yyyy"),
+	}
+}
+
+// thai returns the formats of Thai: every date in the Buddhist era, the
+// last types in Thai digits.
+func thai() map[string]fieldCode {
+	be := func(p string, digits rune) fieldCode { return fieldCode{pattern: p, cal: calBuddhist, digits: digits} }
+	const thaiZero = '๐'
+	return map[string]fieldCode{
+		"datetime": be("dd/MM/yy", 0), "datetime1": be("dd/MM/yy", 0), "datetimeFigureOut": be("dd/MM/yy", 0),
+		"datetime2": be("'วัน'dddd'ที่' d MMMM 'พ.ศ.' yyyy", 0), "datetime3": be("d MMMM yyyy", 0),
+		"datetime4": be("dd MMM yy", 0), "datetime5": be("MMMM yy", 0),
+		"datetime6": be("dd/MM/yy HH:mm 'น.'", 0), "datetime7": be("dd/MM/yy HH:mm:ss 'น.'", 0),
+		"datetime8": be("dd/MM/yy", thaiZero), "datetime9": be("'วัน'dddd'ที่' d MMMM 'พ.ศ.' yyyy", thaiZero),
+		"datetime10": be("d MMMM yyyy", thaiZero), "datetime11": be("d MMM yy", thaiZero),
+		"datetime12": be("dd/MM/yy HH:mm 'น.'", thaiZero), "datetime13": be("dd/MM/yyyy HH:mm:ss 'น.'", thaiZero),
+	}
+}
+
+// hindi returns the formats of Hindi: the dates of the first types in
+// the Indian national calendar, the others in the Gregorian calendar,
+// some in Devanagari digits.
+func hindi() map[string]fieldCode {
+	f := func(p string, cal calendar, digits rune) fieldCode {
+		return fieldCode{pattern: p, cal: cal, digits: digits, longMonths: &hindiMonths, am: "पूर्वाह्न", pm: "अपराह्न"}
+	}
+	const deva = '०'
+	return map[string]fieldCode{
+		"datetime": f("dddd, d MMMM yyyy", calSaka, 0), "datetime1": f("dddd, d MMMM yyyy", calSaka, 0),
+		"datetimeFigureOut": f("dddd, d MMMM yyyy", calSaka, 0),
+		"datetime2":         f("d MMMM yyyy", calSaka, 0), "datetime3": f("dd/MM/yyyy", calSaka, deva),
+		"datetime4": f("d-MMMM-yyyy", calSaka, 0), "datetime5": f("d MMMM. yyyy", calSaka, deva),
+		"datetime6": f("dd/MM/yy HH:mm", calSaka, deva), "datetime7": f("HH:mm tt", calSaka, deva),
+		"datetime8": f("dd/MM/yy", calGregorian, deva), "datetime9": f("dddd, d MMMM yyyy", calGregorian, 0),
+		"datetime10": f("d-MMMM-yyyy", calGregorian, 0), "datetime11": f("MMMM-yy", calGregorian, deva),
+		"datetime12": f("dd/MM/yy HH:mm", calGregorian, deva), "datetime13": f("HH:mm:ss tt", calGregorian, deva),
+	}
 }
 
 // germanTwelveHour returns the formats of German in Austria and in
@@ -280,6 +469,23 @@ var (
 	polishMonths    = [12]string{"sty", "lut", "mar", "kwi", "maj", "cze", "lip", "sie", "wrz", "paź", "lis", "gru"}
 	czechMonths     = [12]string{"led", "úno", "bře", "dub", "kvě", "čvn", "čvc", "srp", "zář", "říj", "lis", "pro"}
 	hungarianMonths = [12]string{"jan.", "febr.", "márc.", "ápr.", "máj.", "jún.", "júl.", "aug.", "szept.", "okt.", "nov.", "dec."}
+)
+
+// The month and day names of Windows where they differ from the
+// language's data: Finnish abbreviations; Greek and Vietnamese full
+// names, the Greek in the nominative; Vietnamese abbreviations; Slovak
+// day names in lower case and month names in the genitive; Hindi
+// Gregorian month names; Arabic Gregorian month names, those of the
+// Levant. The prints show December's alone.
+var (
+	finnishMonths         = [12]string{"tammik", "helmik", "maalisk", "huhtik", "toukok", "kesäk", "heinäk", "elok", "syysk", "lokak", "marrask", "jouluk"}
+	greekMonths           = [12]string{"Ιανουάριος", "Φεβρουάριος", "Μάρτιος", "Απρίλιος", "Μάιος", "Ιούνιος", "Ιούλιος", "Αύγουστος", "Σεπτέμβριος", "Οκτώβριος", "Νοέμβριος", "Δεκέμβριος"}
+	vietnameseMonths      = [12]string{"Tháng Giêng", "Tháng Hai", "Tháng Ba", "Tháng Tư", "Tháng Năm", "Tháng Sáu", "Tháng Bảy", "Tháng Tám", "Tháng Chín", "Tháng Mười", "Tháng Mười Một", "Tháng Mười Hai"}
+	vietnameseShortMonths = [12]string{"Thg1", "Thg2", "Thg3", "Thg4", "Thg5", "Thg6", "Thg7", "Thg8", "Thg9", "Thg10", "Thg11", "Thg12"}
+	slovakDays            = [7]string{"nedeľa", "pondelok", "utorok", "streda", "štvrtok", "piatok", "sobota"}
+	slovakMonths          = [12]string{"januára", "februára", "marca", "apríla", "mája", "júna", "júla", "augusta", "septembra", "októbra", "novembra", "decembra"}
+	hindiMonths           = [12]string{"जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"}
+	arabicMonths          = [12]string{"كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"}
 )
 
 // dayFirst returns the formats of a language whose numeric date is
@@ -385,6 +591,9 @@ func dateFormat(typ string, loc models.Locale, at time.Time) (string, models.Loc
 // at returns the code with the parts no keyword writes written as
 // literals of the print date t, names in the locale loc.
 func (c fieldCode) at(t time.Time, loc models.Locale) string {
+	if c.pattern != "" {
+		return quoted(c.formatPattern(t, loc))
+	}
 	code := c.code
 	if c.months != nil {
 		code = abbreviatedMonth(code, c.months[t.Month()-1])
@@ -413,7 +622,11 @@ func (c fieldCode) at(t time.Time, loc models.Locale) string {
 	case partDangi:
 		return quoted("단기 "+strconv.Itoa(t.Year()+dangiOffset)+"년 ") + code
 	case partNumerals:
-		return quoted(kanjiNumber(t.Year()) + "年" + kanjiNumber(int(t.Month())) + "月" + kanjiNumber(t.Day()) + "日")
+		s := kanjiNumber(t.Year()) + "年" + kanjiNumber(int(t.Month())) + "月" + kanjiNumber(t.Day()) + "日"
+		if c.zero != 0 {
+			s = strings.ReplaceAll(s, "〇", string(c.zero))
+		}
+		return quoted(s) + code
 	case partNone:
 	}
 	return code
@@ -531,9 +744,10 @@ func twoDigits(n int) string {
 	return strconv.Itoa(n)
 }
 
-// quoted returns s as a literal of a number format code.
+// quoted returns s as a literal of a number format code, a quotation
+// mark in it escaped.
 func quoted(s string) string {
-	return `"` + strings.ReplaceAll(s, `"`, "") + `"`
+	return `"` + strings.ReplaceAll(s, `"`, `"\""`) + `"`
 }
 
 // japaneseEras are the eras of the Japanese calendar Windows names, from
