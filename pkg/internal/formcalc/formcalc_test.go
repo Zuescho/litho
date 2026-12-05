@@ -1,0 +1,368 @@
+package formcalc
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/dop251/goja"
+)
+
+// testFields are the fields the scripts of these tests read.
+var testFields = map[string]string{"a": "12", "b": "3.5", "name": "Ada", "empty": "", "neg": "-2"}
+
+// runScript runs script as a calculation and returns String(event.value).
+func runScript(ctx context.Context, script string, budget time.Duration) (string, error) {
+	in := New(time.Now().Add(budget), func(name string) string { return testFields[name] })
+	if err := in.SetEvent(); err != nil {
+		return "", err
+	}
+	if err := in.Run(ctx, script); err != nil {
+		return "", err
+	}
+	return in.EventValue(ctx)
+}
+
+// runReference runs script in goja, a complete ECMAScript engine, the way
+// calculations ran before this interpreter, and returns String(event.value).
+func runReference(t *testing.T, script string) (string, error) {
+	t.Helper()
+	vm := goja.New()
+	timer := time.AfterFunc(5*time.Second, func() { vm.Interrupt("timeout") })
+	defer timer.Stop()
+	if err := vm.Set("getField", func(call goja.FunctionCall) goja.Value {
+		o := vm.NewObject()
+		if err := o.Set("value", testFields[call.Argument(0).String()]); err != nil {
+			t.Fatal(err)
+		}
+		return o
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vm.RunString(`var event = { value: "" };`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := vm.RunString(script); err != nil {
+		return "", err
+	}
+	v, err := vm.RunString(`String(event.value)`)
+	if err != nil {
+		return "", err
+	}
+	return v.String(), nil
+}
+
+// honestScripts are calculations a form may carry, each answered as a
+// complete ECMAScript engine answers it.
+var honestScripts = []string{
+	`event.value = 6 * 7;`,
+	`event.value = this.getField("a").value * this.getField("b").value;`,
+	`event.value = getField("a").value + getField("b").value;`,
+	`event.value = Number(getField("a").value) + Number(getField("b").value);`,
+	`event.value = 0.1 + 0.2;`,
+	`event.value = 1 / 3;`,
+	`event.value = 1e21;`,
+	`event.value = 123456789012345680000;`,
+	`event.value = -0;`,
+	`event.value = 2 ** 53 + 1;`,
+	`event.value = 5e-7;`,
+	`event.value = 1 / 0;`,
+	`event.value = -1 / 0;`,
+	`event.value = 0 / 0;`,
+	`event.value = 7 % -3;`,
+	`event.value = -7 % 3;`,
+	`event.value = (1.005).toFixed(2);`,
+	`event.value = (2.5).toFixed(0);`,
+	`event.value = (-1.5).toFixed(0);`,
+	`event.value = (-0.0001).toFixed(2);`,
+	`event.value = (1e21).toFixed(2);`,
+	`event.value = (0.33333).toFixed(3);`,
+	`event.value = (parseInt(getField("empty").value) * 0.3).toFixed(3);`,
+	`event.value = (255).toString(16);`,
+	`event.value = parseInt("  42px");`,
+	`event.value = parseInt("0x1F");`,
+	`event.value = parseInt("-17", 8);`,
+	`event.value = parseInt("z", 36);`,
+	`event.value = parseInt("");`,
+	`event.value = parseFloat("3.14abc");`,
+	`event.value = parseFloat(".5e3");`,
+	`event.value = parseFloat("-Infinityx");`,
+	`event.value = Number("");`,
+	`event.value = Number("  12  ");`,
+	`event.value = Number("0x1f");`,
+	`event.value = Number("1e3");`,
+	`event.value = Number("12abc");`,
+	`event.value = Number(null) + Number(true);`,
+	`event.value = Number(undefined);`,
+	`event.value = "10" < "9";`,
+	`event.value = 10 < "9";`,
+	`event.value = "a" < "B";`,
+	`event.value = null == undefined;`,
+	`event.value = "1" == 1;`,
+	`event.value = 0 == "";`,
+	`event.value = "0" == false;`,
+	`event.value = null == 0;`,
+	`event.value = NaN == NaN;`,
+	`event.value = [1] == 1;`,
+	`event.value = typeof getField;`,
+	`event.value = typeof nothing;`,
+	`event.value = typeof null + typeof [] + typeof 1 + typeof "";`,
+	`event.value = null;`,
+	`event.value = undefined;`,
+	`event.value = true && "yes";`,
+	`event.value = 0 || "fallback";`,
+	`event.value = null ?? "default";`,
+	`event.value = ~5 + (5 << 2) + (-16 >> 2) + (-16 >>> 28) + (5 & 3) + (5 | 3) + (5 ^ 3);`,
+	`var t = 0; for (var i = 1; i <= 10; i++) { t += i; } event.value = t;`,
+	`var t = 0, i = 0; while (true) { if (++i > 5) break; if (i % 2) continue; t += i; } event.value = t;`,
+	`var i = 0; do { i++; } while (i < 3); event.value = i;`,
+	`function f(n) { return n <= 1 ? 1 : n * f(n - 1); } event.value = f(10);`,
+	`function mk() { var c = 0; return function () { return ++c; }; } var g = mk(); g(); event.value = g();`,
+	`var sq = (x) => x * x; event.value = sq(9);`,
+	`event.value = (function () { return arguments.length; })(1, 2, 3);`,
+	`function d(a, b = 5) { return a + b; } event.value = d(1);`,
+	`var s = ""; var o = {x: 1, y: 2}; for (var k in o) { s += k + o[k]; } event.value = s;`,
+	`var s = ""; for (var k in ["a", "b"]) { s += k; } event.value = s;`,
+	`var s = 0; for (var v of [1, 2, 3]) { s += v; } event.value = s;`,
+	`switch (getField("name").value) { case "Bob": event.value = 1; break; case "Ada": event.value = 2; default: event.value += "!"; }`,
+	`try { nothing(); } catch (e) { event.value = "caught"; }`,
+	`try { throw "x"; } catch (e) { event.value = e; } finally { event.value += "f"; }`,
+	`try { throw new Error("bad"); } catch (e) { event.value = e.message; }`,
+	`event.value = String(new Error("bad"));`,
+	`event.value = [1, [2, [3]], null, undefined, "x"].join("-");`,
+	`event.value = [1, 2, 3].toString();`,
+	`var a = [3, 1]; a.push(4, 5); a.pop(); event.value = a.length + ":" + a.indexOf(1) + ":" + a.slice(1).join() + ":" + a.concat([9], 8);`,
+	`var a = []; a[3] = "x"; event.value = a.length + a.join(",");`,
+	`var a = [1, 2, 3]; a.length = 1; event.value = a;`,
+	`var a = new Array(3); event.value = a.length + "|" + a;`,
+	`var a = new Array("N.REM1", "N.REM2"); event.value = a.length;`,
+	`var o = new Object(); o.v = 1; event.value = o.v + ("v" in o) + o.hasOwnProperty("w");`,
+	`var o = {}; event.value = o;`,
+	`event.value = {toString: function () { return "custom"; }};`,
+	`event.value = {valueOf: function () { return 42; }} + 1;`,
+	`var s = "Hello, World"; event.value = s.substring(7) + s.substr(0, 5) + s.slice(-5, -1) + s.indexOf("o") + s.lastIndexOf("o") + s.charAt(4) + s.charCodeAt(0);`,
+	`event.value = "a,b,,c".split(",").length + "|" + "abc".split("") + "|" + "a b".split(" ", 1);`,
+	`event.value = "1,234.50".replace(",", "") * 2;`,
+	`event.value = "abc".replace("b", "[$&$$]");`,
+	`event.value = "abc".replace("b", function (m) { return m.toUpperCase(); });`,
+	`event.value = " x ".trim() + "ab".repeat(3) + "5".padStart(3, "0") + "5".padEnd(3, "*");`,
+	`event.value = "Straße".toUpperCase() + "ÉCOLE".toLowerCase();`,
+	`event.value = "héllo".length + "héllo".charAt(1) + "😀a".length + "😀a".indexOf("a");`,
+	`event.value = "abc".includes("b") + "abc".startsWith("a") + "abc".endsWith("c");`,
+	`event.value = Math.round(2.5) + "," + Math.round(-2.5) + "," + Math.round(-0.4) + "," + Math.max() + "," + Math.min(1, "2") + "," + Math.max(1, NaN);`,
+	`event.value = Math.floor(-1.5) + Math.ceil(1.2) + Math.abs(-3) + Math.pow(2, 10) + Math.sqrt(16) + Math.trunc(-4.7) + Math.sign(-3);`,
+	`event.value = isNaN("abc") + "," + isFinite("12") + "," + isNaN(getField("empty").value);`,
+	"event.value = `total: ${getField(\"a\").value * 2}`;",
+	`let x = 1; { let x = 2; } event.value = x;`,
+	`const c = 5; event.value = c * 2;`,
+	`var v = 1; function h() { var v = 2; return v; } event.value = h() + v;`,
+	`event.value = hoisted(); function hoisted() { return "up"; }`,
+	`var A = this.getField("a"); var B = this.getField("neg"); var K = A.value - B.value; event.value = K == 0 ? "" : K;`,
+	`if (this.getField("a").value == 0) event.value = 0; else event.value = this.getField("b").value / this.getField("a").value;`,
+	`this.getField('a').value; event.value = (0.33333).toFixed(3);`,
+	`event.value = [] + {};`,
+	`event.value = [1, 2] + [3];`,
+	`event.value = "5" - 2 + "5" * "2" + true;`,
+	`var n = 5; n += "1"; n -= 1; n *= 2; event.value = n;`,
+	`var o = {a: {b: 2}}; o.a.b++; event.value = o.a.b + o["a"]["b"];`,
+	`delete testFields; var o = {k: 1}; delete o.k; event.value = o.k;`,
+	`event.value = void 0;`,
+	`var a = [1, 2]; a.self = a; event.value = [a, a].join(";");`,
+	`AFSimple_Calculate("SUM", new Array ("a", "b"));`,
+	`event.value = AFMakeNumber(getField("a").value);`,
+	`event.target.value = 1;`,
+	`throw new Error("Callback error");`,
+	`event.value = nothing.at.all;`,
+	`null.x = 1;`,
+	`const k = 1; k = 2;`,
+}
+
+// TestRun_AnswersAsACompleteEngine pins that every script the interpreter
+// runs gives the value goja, a complete ECMAScript engine, gives it, and
+// fails where goja throws.
+func TestRun_AnswersAsACompleteEngine(t *testing.T) {
+	t.Parallel()
+	for _, script := range honestScripts {
+		got, gotErr := runScript(context.Background(), script, time.Second)
+		want, wantErr := runReference(t, script)
+		if (gotErr != nil) != (wantErr != nil) {
+			t.Errorf("%s\n  error %v, reference error %v", script, gotErr, wantErr)
+			continue
+		}
+		if gotErr == nil && got != want {
+			t.Errorf("%s\n  = %q, reference %q", script, got, want)
+		}
+	}
+}
+
+// TestRun_RefusesWhatItDoesNotRun pins that a script using a construct the
+// interpreter leaves out fails before it runs, as ErrUnsupported.
+func TestRun_RefusesWhatItDoesNotRun(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{
+		`event.value = /^(a+)+$/.test("aaaa!");`,
+		`class C {} event.value = 1;`,
+		`function* g() { yield 1; } event.value = 1;`,
+		`event.value = {get x() { return 1; }}.x;`,
+		`outer: for (;;) { break outer; }`,
+		`var [a] = [1];`,
+		`event.value = Math.max(...[1, 2]);`,
+		`event.value = 1n;`,
+		`async function f() {} event.value = 1;`,
+		`with (Math) { event.value = PI; }`,
+		`event.value = ({}) instanceof Object;`,
+		"event.value = " + strings.Repeat("[", maxNestingDepth) + strings.Repeat("]", maxNestingDepth) + ";",
+	} {
+		_, err := runScript(context.Background(), script, time.Second)
+		if !errors.Is(err, ErrUnsupported) {
+			t.Errorf("%.60s: error %v, want ErrUnsupported", script, err)
+		}
+	}
+}
+
+// TestRun_FailsAsAScriptOnWhatItDoesNotDefine pins that globals and methods
+// the library leaves out (JSON, RegExp, Date, eval, sort) throw, as a missing
+// variable does, rather than running unbounded native code.
+func TestRun_FailsAsAScriptOnWhatItDoesNotDefine(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{
+		`event.value = JSON.stringify([]);`,
+		`event.value = new RegExp("a+").test("a");`,
+		`event.value = "aaaa".match("a+");`,
+		`event.value = new Date().getTime();`,
+		`event.value = eval("1");`,
+		`event.value = Function("return 1")();`,
+		`event.value = [2, 1].sort();`,
+		`event.value = new Proxy({}, {});`,
+		`event.value = new ArrayBuffer(8);`,
+		`event.value = String.fromCharCode(65);`,
+	} {
+		_, err := runScript(context.Background(), script, time.Second)
+		var thrown *ScriptError
+		if !errors.As(err, &thrown) {
+			t.Errorf("%s: error %v, want a script error", script, err)
+		}
+	}
+}
+
+// TestRun_StopsAtItsMemoryBudget pins that a script allocating without end
+// stops with ErrBudget once it has been charged MaxMemory, whatever it
+// allocates with, and that the charge never passes the budget.
+func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{
+		`var s = "ab"; for (var i = 0; i < 40; i++) { s = s + s; }`,
+		`var a = []; while (true) { a.push(a.length); }`,
+		`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = a.join();`,
+		`event.value = "ab".repeat(1 << 26);`,
+		`event.value = "".padStart(1 << 30, "ab");`,
+		`event.value = new Array(1 << 28);`,
+		`var a = []; a[1e9] = 1;`,
+		`var a = []; a.length = 4e9 - 1;`,
+		`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`,
+		`var fs = []; while (true) { fs.push(function () {}); }`,
+		`function f() { var a = [1, 2, 3, 4, 5, 6, 7, 8]; return f; } var g = []; while (true) { g.push(f()); }`,
+		`var s = "x"; while (true) { s = s.concat(s); }`,
+		`var s = "abcdefgh"; while (true) { s = s + s; s.split(""); }`,
+		"var s = 'x'; while (true) { s = `${s}${s}`; }",
+	} {
+		t.Run(script, func(t *testing.T) {
+			t.Parallel()
+			in := New(time.Now().Add(time.Minute), func(string) string { return "" })
+			if err := in.SetEvent(); err != nil {
+				t.Fatal(err)
+			}
+			err := in.Run(context.Background(), script)
+			if !errors.Is(err, ErrBudget) {
+				t.Errorf("error %v, want ErrBudget", err)
+			}
+			if in.Spent() > MaxMemory {
+				t.Errorf("charged %d, past %d", in.Spent(), MaxMemory)
+			}
+		})
+	}
+}
+
+// TestRun_StopsAtItsDeadline pins that a script that never ends stops with
+// ErrBudget at the deadline, in a loop, in a conversion it triggers and in a
+// call chain that keeps catching what it throws.
+func TestRun_StopsAtItsDeadline(t *testing.T) {
+	t.Parallel()
+	for _, script := range []string{
+		`while (true) {}`,
+		`for (;;) {}`,
+		`event.value = {toString: function () { while (true) {} }};`,
+		`function f() { try { f(); } catch (e) { f(); } } f();`,
+		`var a = [1, 2, 3]; while (true) { a.join(); a.indexOf(4); }`,
+	} {
+		start := time.Now()
+		_, err := runScript(context.Background(), script, 100*time.Millisecond)
+		if !errors.Is(err, ErrBudget) {
+			t.Errorf("%.60s: error %v, want ErrBudget", script, err)
+		}
+		if d := time.Since(start); d > time.Second {
+			t.Errorf("%.60s: stopped after %v", script, d)
+		}
+	}
+}
+
+// TestRun_StopsWithTheContext pins that a done context stops a script with
+// its error, which a catch clause does not see.
+func TestRun_StopsWithTheContext(t *testing.T) {
+	t.Parallel()
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	_, err := runScript(ctx, `while (true) { try { while (true) {} } catch (e) {} }`, time.Minute)
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("error %v, want context.DeadlineExceeded", err)
+	}
+}
+
+// TestRun_BoundsItsCallDepth pins that endless recursion throws a RangeError
+// at maxCallDepth, which a script can catch, instead of growing the Go stack.
+func TestRun_BoundsItsCallDepth(t *testing.T) {
+	t.Parallel()
+	got, err := runScript(context.Background(),
+		`var n = 0; function f() { n++; f(); } try { f(); } catch (e) { event.value = e.name + n; }`, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "RangeError64"; got != want {
+		t.Errorf("value = %q, want %q", got, want)
+	}
+}
+
+// TestRun_RefusesALongScript pins that a script past MaxScriptLength does not
+// run.
+func TestRun_RefusesALongScript(t *testing.T) {
+	t.Parallel()
+	script := "event.value = 1;" + strings.Repeat(" ", MaxScriptLength)
+	if _, err := runScript(context.Background(), script, time.Second); !errors.Is(err, ErrUnsupported) {
+		t.Errorf("error %v, want ErrUnsupported", err)
+	}
+}
+
+// TestRun_KeepsGlobalsAcrossScripts pins that a function one script declares
+// serves the scripts after it, as document-level scripts serve calculations.
+func TestRun_KeepsGlobalsAcrossScripts(t *testing.T) {
+	t.Parallel()
+	in := New(time.Now().Add(time.Second), func(string) string { return "" })
+	if err := in.Run(context.Background(), `function twice(x) { return 2 * x; } var base = 20;`); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.SetEvent(); err != nil {
+		t.Fatal(err)
+	}
+	if err := in.Run(context.Background(), `event.value = twice(base) + 2;`); err != nil {
+		t.Fatal(err)
+	}
+	got, err := in.EventValue(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "42" {
+		t.Errorf("value = %q, want 42", got)
+	}
+}
