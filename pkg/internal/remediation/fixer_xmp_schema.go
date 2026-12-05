@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
@@ -27,6 +28,16 @@ func matchXMPSchema(v compliance.Violation) bool {
 	}
 	_, _, ok := parseXMPSchemaTarget(v.Context)
 	return ok
+}
+
+// xmpSchemaReads is what [fixXMPSchema] reads of a violation beyond its rule:
+// the packet and the property it names ([parseXMPSchemaTarget]).
+func xmpSchemaReads(v compliance.Violation) string {
+	objNum, prop, ok := parseXMPSchemaTarget(v.Context)
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(objNum) + "\x00" + prop.nsURI + "\x00" + prop.localName
 }
 
 // fixXMPSchema strips XMP properties flagged as schema-noncompliant.

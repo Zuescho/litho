@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
@@ -363,6 +364,35 @@ func profileDifference(anchor, replaced []byte) string {
 // number signals a damaged index that could corrupt newly added objects.
 const maxPlausibleObjNum = 100000
 
+// outputIntentReads is what [fixOutputIntent] reads of a violation beyond its
+// rule: for a device colour violation, the device families its context names
+// and the page [compliance.DeviceColorPage] places it on, the inputs of the
+// device colour decision and of [defaultCMYKPages]. The annotation colour
+// rule feeds a decision its rule alone makes.
+func outputIntentReads(v compliance.Violation) string {
+	if matchAnnotColor(v) {
+		return ""
+	}
+	lower := strings.ToLower(v.Context)
+	read := make([]byte, 0, 16)
+	for _, family := range []string{"devicecmyk", "devicergb", "devicegray"} {
+		if strings.Contains(lower, family) {
+			read = append(read, '1')
+		} else {
+			read = append(read, '0')
+		}
+	}
+	if page, ok := compliance.DeviceColorPage(v, "DeviceCMYK"); ok {
+		return string(strconv.AppendInt(append(read, " cmyk "...), int64(page), 10))
+	}
+	_, rgb := compliance.DeviceColorPage(v, "DeviceRGB")
+	_, gray := compliance.DeviceColorPage(v, "DeviceGray")
+	if rgb || gray {
+		return string(append(read, " placed"...))
+	}
+	return string(read)
+}
+
 // fixOutputIntent adds a GTS_PDFA1 output intent covering the device colour
 // space the violations flag, and injects a Default colour space into resource
 // dictionaries for the one that intent leaves uncovered. Under PDF/A-1 it then
@@ -483,20 +513,7 @@ func fixDeviceColorIntent(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	// violations. When both CMYK and RGB are flagged only one can be
 	// covered by the catalog-level OutputIntent; the other needs a
 	// Default{RGB,CMYK} injected into resource dicts.
-	needsCMYK := false
-	needsRGB := false
-	for _, v := range violations {
-		ctxStr := strings.ToLower(v.Context)
-		if strings.Contains(ctxStr, "devicecmyk") {
-			needsCMYK = true
-		}
-		if strings.Contains(ctxStr, "devicergb") {
-			needsRGB = true
-		}
-	}
-	if !needsCMYK && !needsRGB {
-		needsRGB = true
-	}
+	needsCMYK, needsRGB := deviceColorNeeds(violations)
 
 	// The destination profiles of the intents as the source lists them, read
 	// before an added intent replaces a GTS_PDFA1 one or unification re-points
@@ -591,6 +608,17 @@ func fixDeviceColorIntent(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	}
 
 	return fixes, nil
+}
+
+// deviceColorNeeds reports whether the violations name DeviceCMYK and
+// DeviceRGB in their contexts, and DeviceRGB when they name neither.
+func deviceColorNeeds(violations []compliance.Violation) (cmyk, rgb bool) {
+	for _, v := range violations {
+		lower := strings.ToLower(v.Context)
+		cmyk = cmyk || strings.Contains(lower, "devicecmyk")
+		rgb = rgb || strings.Contains(lower, "devicergb")
+	}
+	return cmyk, rgb || !cmyk
 }
 
 // defaultCMYKPages returns the pages, numbered from 1 in page tree order,

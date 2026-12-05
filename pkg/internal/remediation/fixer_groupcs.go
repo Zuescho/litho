@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
@@ -82,16 +83,33 @@ func flaggedPages(violations []compliance.Violation, flags func(compliance.Viola
 		if !flags(v) {
 			continue
 		}
-		num, ok := strings.CutPrefix(v.Context, "page ")
-		if !ok {
-			continue
-		}
-		num, _, _ = strings.Cut(num, ":")
-		if n, err := intconv.Atoi(num); err == nil && n > 0 {
+		if n, ok := flaggedPage(v); ok {
 			pages[n] = true
 		}
 	}
 	return pages
+}
+
+// flaggedPage returns the 1-based number of the page v names, in a context
+// that is "page N" or begins "page N:".
+func flaggedPage(v compliance.Violation) (int, bool) {
+	num, ok := strings.CutPrefix(v.Context, "page ")
+	if !ok {
+		return 0, false
+	}
+	num, _, _ = strings.Cut(num, ":")
+	n, err := intconv.Atoi(num)
+	return n, err == nil && n > 0
+}
+
+// groupCSReads is what [fixGroupCS] reads of a violation beyond its rule: the
+// page it names ([flaggedPage]). Which of its two decisions the violation
+// feeds follows from its rule.
+func groupCSReads(v compliance.Violation) string {
+	if n, ok := flaggedPage(v); ok {
+		return strconv.Itoa(n)
+	}
+	return ""
 }
 
 // fixGroupCS handles two repair paths on page transparency /Group dicts:

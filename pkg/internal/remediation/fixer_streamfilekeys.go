@@ -7,6 +7,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
@@ -46,6 +47,21 @@ func matchStreamFileKeys(v compliance.Violation) bool {
 // streamKeysContextRe matches the context checkStreamExternalKeys emits, which
 // is a %v of a []string: "object 13: stream dict contains [F FFilter]".
 var streamKeysContextRe = regexp.MustCompile(`^object (\d+): stream dict contains \[([A-Za-z ]+)\]$`)
+
+// streamFileKeysReads is what [fixStreamFileKeys] reads of a violation beyond
+// its rule: the stream it names and the keys found there
+// ([parseStreamKeysContext]).
+func streamFileKeysReads(v compliance.Violation) string {
+	objNum, keys, ok := parseStreamKeysContext(v.Context)
+	if !ok {
+		return ""
+	}
+	read := strconv.Itoa(objNum)
+	for _, k := range keys {
+		read += " " + string(k)
+	}
+	return read
+}
 
 // parseStreamKeysContext reads the offending object number and the keys the
 // detector actually found. Repairing only the named keys keeps the fixer honest

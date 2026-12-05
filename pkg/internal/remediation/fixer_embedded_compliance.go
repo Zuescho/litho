@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
@@ -63,6 +64,17 @@ func parseEmbeddedObjectContext(s string) (objNum int, path string, ok bool) {
 		return 0, "", false
 	}
 	return objNum, path, true
+}
+
+// embeddedComplianceReads is what [fixEmbeddedCompliance] reads of a violation
+// beyond its rule: the file specification it names
+// ([parseEmbeddedObjectContext]).
+func embeddedComplianceReads(v compliance.Violation) string {
+	objNum, path, ok := parseEmbeddedObjectContext(v.Context)
+	if !ok {
+		return ""
+	}
+	return strconv.Itoa(objNum) + " " + path
 }
 
 // inlineSpecAt names a file specification written inline: the object holding

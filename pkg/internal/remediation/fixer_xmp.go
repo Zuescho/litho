@@ -34,6 +34,15 @@ func matchXMP(v compliance.Violation) bool {
 	)
 }
 
+// xmpReads is what [fixXMP] reads of a violation beyond its rule: whether it
+// names a component metadata stream ([namesComponentPacket]).
+func xmpReads(v compliance.Violation) string {
+	if namesComponentPacket(v) {
+		return "component"
+	}
+	return ""
+}
+
 func fixXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, _ Options, violations []compliance.Violation, profile string) ([]string, error) {
 	// A trailer with no /Root indirect reference cannot be patched in place
 	// (there is no catalog object number to write back to). Skip rather than

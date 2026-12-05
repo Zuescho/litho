@@ -26,11 +26,11 @@ type fixer struct {
     safety  safety // structural | resource | content
     matches func(compliance.Violation) bool
     apply   func(ctx, alloc, doc, opts, violations, profile) ([]string, error)
-    readsContext bool
+    reads   func(compliance.Violation) string // nil when apply reads the rules alone
 }
 ```
 
-Validation keeps the first 100 violations of a rule (see the compliance README). A remediation validates under `fixerClass`, so it also keeps, past that cap, the first violation of each rule and set of fixers it matches: every fixer that a violation of the whole list matches runs, and reads the rules it would have read. A fixer whose `apply` reads the `Context` of its violations, the pages, objects or properties they name, sets `readsContext`, and validation then keeps one violation of each such context: `group-cs`, `output-intent`, `xmp-metadata`, `xmp-schema`, `name-utf8`, `embedded-compliance` and `stream-file-keys` do. A fixer that reads the rules alone, or the document, leaves it unset.
+Validation keeps the first 100 violations of a rule (see the compliance README). A remediation validates under `fixerClass`, so it also keeps, past that cap, the first violation of each rule and set of fixers it matches: every fixer that a violation of the whole list matches runs, and reads the rules it would have read. A fixer whose `apply` reads the `Context` of its violations sets `reads`, which returns what `apply` reads of one: the page, object, property or flag it names. Validation then keeps one violation of each value `reads` returns, so what it keeps grows with what the fixers can use, never with how often a rule fails: `group-cs` (the page), `output-intent` (the device families and the page), `xmp-metadata` (whether a component packet is named), `xmp-schema` (the packet and the property), `name-utf8` (whether the name is too long), `embedded-compliance` (the file specification) and `stream-file-keys` (the stream and its keys) do. A fixer that reads the rules alone, or the document, leaves it nil.
 
 Rules:
 
@@ -40,7 +40,7 @@ Rules:
 - Read through the allocator first (`resolveFromAllocOrDoc`, `livePageDict`, `liveArray`, `liveDictValue`, `liveStream`, `resolveStreamFromAllocOrDoc`): a fixer that re-reads the source document clobbers fixes queued by earlier fixers. This holds for every container a fixer copies and writes back, parents included: a `/Resources` or `/ColorSpace` dictionary rebuilt around an inline repair is such a container. It holds for streams too, and a stream goes back as a stream with its body: a fixer that sweeps every object in the file (`lzw`) meets the objects every earlier fixer wrote. A page's `/Annots` is read with `liveArray` and each annotation with `liveAnnotation`, which returns nil for one an earlier fixer removed: a filtered array goes back at its own object number when it has one, and a removed annotation is queued as the null object, so a fixer that read either from the document wrote the annotation back.
 - Rewrite a content stream's operations through `repairContentOps`, or splice them with `spliceOperations`, never by calling `serializeOps` on the parsed operations yourself: the parser reads an inline image's data off-token, so serializing a stream that holds one drops the data and writes `<< ... >> BI` with no `ID` or `EI`. An entry of an inline image's dictionary is respelled in place with `respellInlineImageEntries`, which carries the image data byte for byte. An image whose data changes with its dictionary, its filters re-encoded, is written again whole from `BI` through `EI` with `reencodeInlineImages`, which proves the new data decodes to the bytes the kept filters read and that every reader ends it at the `EI` written. A stream the splice cannot take is left as written, and its finding stays a residual.
 - Return stable, grep-friendly fix descriptions.
-- Set `readsContext` when `apply` reads the `Context` of a violation, not only its rule.
+- Set `reads` when `apply` reads the `Context` of a violation, not only its rule, and return from it exactly what `apply` reads, through the same parser.
 
 ## Registry ordering
 

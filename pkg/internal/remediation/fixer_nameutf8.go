@@ -63,6 +63,15 @@ var resourceCategories = map[ast.PdfName]bool{
 	"XObject":    true,
 }
 
+// nameUTF8Reads is what [fixNameUTF8] reads of a violation beyond its rule:
+// whether it states a name past the length cap ([isNameLengthViolation]).
+func nameUTF8Reads(v compliance.Violation) string {
+	if isNameLengthViolation(v) {
+		return "length"
+	}
+	return ""
+}
+
 // fixNameUTF8 rewrites PdfName values and dictionary keys that carry
 // bytes which are not valid UTF-8 (ISO 19005-2 §6.1.8, ISO 19005-4
 // §6.1.7) or that exceed the 127-byte cap of ISO 19005-1 §6.1.12 test 4

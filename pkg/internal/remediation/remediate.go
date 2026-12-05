@@ -52,13 +52,18 @@ func validationFor(ctx context.Context) context.Context {
 }
 
 // fixerClass is the [compliance.InstanceClass] of a remediation: the fixers
-// of the registry v matches and, when one of them reads the context of its
-// violations, that context. A fixer runs when a violation it matches is
-// kept, and reads the rules of the violations it is given and, when it
-// readsContext, the pages, objects or properties they name: keeping the first
+// of the registry v matches and, for each of them that reads more of its
+// violations than their rule, what it reads of v ([fixer.reads]). A fixer
+// runs when a violation it matches is kept, and reads the rules of the
+// violations it is given and the values its reads names: keeping the first
 // violation of each rule and class gives every fixer the same run and the
 // same targets the whole list gives it. A violation no fixer matches is a
 // residual, which needs none of its kind past the cap.
+//
+// The class holds what the fixers read, not the whole context: a rule that
+// fails once per content item, glyph or annotation names each in its context,
+// and a class of the whole context would keep one violation of each, however
+// little of it the fixers read.
 //
 // # Corpus evidence
 //
@@ -67,16 +72,18 @@ func validationFor(ctx context.Context) context.Context {
 //     fixer reads the device colour and the page of.
 func fixerClass(v compliance.Violation) string {
 	var class []byte
-	withContext := false
 	for i, f := range registry {
 		if !f.matches(v) {
 			continue
 		}
 		class = binary.AppendUvarint(class, uint64(i)) //nolint:gosec // G115: i indexes the registry, never negative
-		withContext = withContext || f.readsContext
-	}
-	if withContext {
-		class = append(append(class, 0xff), v.Context...)
+		if f.reads != nil {
+			// The length first, so the class of one fixer never reads as
+			// another's: which fixers read is fixed by the registry.
+			read := f.reads(v)
+			class = binary.AppendUvarint(class, uint64(len(read)))
+			class = append(class, read...)
+		}
 	}
 	return string(class)
 }
