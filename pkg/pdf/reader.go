@@ -1309,6 +1309,10 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // hold: the field keeps its stored value and the reason names the missing
 // field.
 //
+// A script reads the same whether the document stores it as a text string or
+// as a text stream (ISO 32000-1, 12.6.4.16): UTF-16BE or UTF-8 behind their
+// byte order marks, else PDFDocEncoding.
+//
 // The form's document-level scripts run first. One that fails is skipped
 // and reported on no field: a field script that then fails for want of what
 // it was to define reports its own failure, which names the function or
