@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
@@ -170,6 +171,9 @@ type reader struct {
 	// docLang is the language the deck states, "" for none.
 	locale  models.Locale
 	docLang string
+	// printDate is office.Options.PrintDate, which the date and time
+	// fields show.
+	printDate time.Time
 }
 
 // warn records a warning, once per effect and message.
@@ -216,7 +220,7 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		layers: map[string]*layer{}, themes: map[string]*theme{},
 		pictures: map[string]*layout.Picture{}, warned: map[string]bool{}, owner: map[*ooxml.Element]string{},
 		annotate: opts.Comments == models.CommentsAnnotations,
-		locale:   opts.Locale,
+		locale:   opts.Locale, printDate: opts.PrintDate,
 	}
 	root, err := pkg.ParseXML(ctx, main, understood)
 	if err != nil {

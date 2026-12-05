@@ -329,62 +329,225 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 
 // TestText_DateFieldFormats locks the formats of the date and time
 // fields (ECMA-376 Part 1, 21.1.2.2.4 fld type) in the language of their
-// run.
+// run: every field PowerPoint was read printing in eight languages, and
+// the rules a language it was not read in takes.
 //
 // # Corpus evidence
 //
+//   - probe, pptx: datelang-runs.pptx prints in PowerPoint on 4 December
+//     2026 at 18:04:53 the strings of printed, slide by slide.
 //   - litho/pptx: text-fields prints in PowerPoint on 2 December 2026 at
-//     7:08:28 the en-US strings below, and "02.12.2026" for the datetime1
-//     field of a de-DE run.
+//     7:08:28 the en-US strings of early, and "02.12.2026" for the
+//     datetime1 field of a de-DE run.
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint en-IN's
 //     datetime12 and datetime13 with an hour of one digit.
 func TestText_DateFieldFormats(t *testing.T) {
-	serial := float64(time.Date(2026, 12, 2, 7, 8, 28, 0, time.UTC).Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC))) / float64(24*time.Hour)
-	cases := []struct{ typ, lang, want string }{
-		{"datetime", "en-US", "12/2/2026"},
-		{"datetime1", "en-US", "12/2/2026"},
-		{"datetimeFigureOut", "en-US", "12/2/2026"},
-		{"datetime2", "", "Wednesday, December 2, 2026"},
-		{"datetime3", "en-US", "2 December 2026"},
-		{"datetime4", "en-US", "December 2, 2026"},
-		{"datetime5", "en-US", "2-Dec-26"},
-		{"datetime6", "en-US", "December 26"},
-		{"datetime7", "en-US", "Dec-26"},
-		{"datetime8", "en-US", "12/2/2026 7:08 AM"},
-		{"datetime9", "en-US", "12/2/2026 7:08:28 AM"},
-		{"datetime10", "en-US", "07:08"},
-		{"datetime11", "en-US", "07:08:28"},
-		{"datetime12", "en-US", "7:08 AM"},
-		{"datetime13", "en-US", "7:08:28 AM"},
-		{"datetime1", "en-GB", "02/12/2026"},
-		{"datetime2", "en-GB", "Wednesday 2 December 2026"},
-		{"datetime3", "en-GB", "2 December 2026"},
-		{"datetime5", "en-GB", "2 Dec 2026"},
-		{"datetime11", "en-GB", "07:08:28"},
-		{"datetime12", "en-IN", "7:08 AM"},
-		{"datetime1", "de-DE", "02.12.2026"},
-		{"datetime2", "de-DE", "Mittwoch, 2. Dezember 2026"},
-		{"datetime8", "de-DE", "02.12.2026 7:08 vorm."},
-		{"datetime12", "de", "7:08 vorm."},
-		{"datetime2", "fr-FR", "mercredi 2 décembre 2026"},
-		{"datetime1", "x-unknown", "12/2/2026"},
-		{"slidenum", "en-US", ""},
-	}
-	for _, c := range cases {
-		loc := fieldLocale("", c.lang, "")
-		code := dateFormat(c.typ, loc)
-		if c.want == "" {
-			if code != "" {
-				t.Errorf("%s: code %q", c.typ, code)
-			}
-			continue
+	format := func(t *testing.T, typ, lang string, at time.Time) string {
+		t.Helper()
+		code, loc := dateFormat(typ, fieldLocale("", lang, ""), at)
+		if code == "" {
+			return ""
 		}
 		f, err := numfmt.Parse(code)
 		if err != nil {
-			t.Fatalf("%s %s: %v", c.typ, c.lang, err)
+			t.Fatalf("%s %s: %v", typ, lang, err)
 		}
-		if got := f.WithLocale(loc).Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text; got != c.want {
-			t.Errorf("%s %s: %q prints %q, want %q", c.typ, c.lang, code, got, c.want)
+		serial := float64(at.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC))) / float64(24*time.Hour)
+		return f.WithLocale(loc).Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text
+	}
+	printed := map[string]map[string]string{
+		"en-US": {
+			"datetime":          "12/4/2026",
+			"datetime1":         "12/4/2026",
+			"datetime2":         "Friday, December 4, 2026",
+			"datetime3":         "4 December 2026",
+			"datetime4":         "December 4, 2026",
+			"datetime5":         "4-Dec-26",
+			"datetime6":         "December 26",
+			"datetime7":         "Dec-26",
+			"datetime8":         "12/4/2026 6:04 PM",
+			"datetime9":         "12/4/2026 6:04:53 PM",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04 PM",
+			"datetime13":        "6:04:53 PM",
+			"datetimeFigureOut": "12/4/2026",
+		},
+		"de-DE": {
+			"datetime":          "04.12.2026",
+			"datetime1":         "04.12.2026",
+			"datetime2":         "Freitag, 4. Dezember 2026",
+			"datetime3":         "04/12/26",
+			"datetime4":         "4. Dezember 2026",
+			"datetime5":         "26-12-04",
+			"datetime6":         "Dezember 26",
+			"datetime7":         "Dez-26",
+			"datetime8":         "04.12.2026 18:04",
+			"datetime9":         "04.12.2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04",
+			"datetime13":        "6:04:53",
+			"datetimeFigureOut": "04.12.2026",
+		},
+		"fr-FR": {
+			"datetime":          "04/12/2026",
+			"datetime1":         "04/12/2026",
+			"datetime2":         "vendredi 4 décembre 2026",
+			"datetime3":         "04.12.26",
+			"datetime4":         "4 décembre 2026",
+			"datetime5":         "4-déc.-26",
+			"datetime6":         "décembre 26",
+			"datetime7":         "déc.-26",
+			"datetime8":         "04/12/2026 18:04",
+			"datetime9":         "04/12/2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04",
+			"datetime13":        "6:04:53",
+			"datetimeFigureOut": "04/12/2026",
+		},
+		"en-GB": {
+			"datetime":          "04/12/2026",
+			"datetime1":         "04/12/2026",
+			"datetime2":         "Friday, 04 December 2026",
+			"datetime3":         "4 December, 2026",
+			"datetime4":         "04 December 2026",
+			"datetime5":         "4-Dec-26",
+			"datetime6":         "December 26",
+			"datetime7":         "Dec-26",
+			"datetime8":         "04/12/2026 18:04",
+			"datetime9":         "04/12/2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04 PM",
+			"datetime13":        "6:04:53 PM",
+			"datetimeFigureOut": "04/12/2026",
+		},
+		"es-ES": {
+			"datetime":          "04/12/2026",
+			"datetime1":         "04/12/2026",
+			"datetime2":         "viernes, 4 de diciembre de 2026",
+			"datetime3":         "04.12.26",
+			"datetime4":         "4 de diciembre de 2026",
+			"datetime5":         "4-dic.-26",
+			"datetime6":         "diciembre de 2026",
+			"datetime7":         "dic.-26",
+			"datetime8":         "04/12/2026 18:04",
+			"datetime9":         "04/12/2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04",
+			"datetime13":        "6:04:53",
+			"datetimeFigureOut": "04/12/2026",
+		},
+		"ru-RU": {
+			"datetime":          "04.12.2026",
+			"datetime1":         "04.12.2026",
+			"datetime2":         "пятница, 4 декабря 2026 г.",
+			"datetime3":         "04/12/26",
+			"datetime4":         "4 декабря 2026 г.",
+			"datetime5":         "4-дек-26",
+			"datetime6":         "декабрь 26",
+			"datetime7":         "дек-26",
+			"datetime8":         "04.12.2026 18:04",
+			"datetime9":         "04.12.2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04",
+			"datetime13":        "6:04:53",
+			"datetimeFigureOut": "04.12.2026",
+		},
+		"ja-JP": {
+			"datetime":          "12/4/2026",
+			"datetime1":         "12/4/2026",
+			"datetime2":         "Friday, December 4, 2026",
+			"datetime3":         "令和8年12月4日",
+			"datetime4":         "2026年12月4日",
+			"datetime5":         "4-Dec-26",
+			"datetime6":         "令和8年12月",
+			"datetime7":         "令和八年十二月四日",
+			"datetime8":         "26/12/4 18時4分",
+			"datetime9":         "26/12/4 18時4分53秒",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "18時4分",
+			"datetime13":        "18時4分53秒",
+			"datetimeFigureOut": "12/4/2026",
+		},
+		"en-IN": {
+			"datetime":          "04-12-2026",
+			"datetime1":         "04-12-2026",
+			"datetime2":         "Friday, 04 December 2026",
+			"datetime3":         "4 December 2026",
+			"datetime4":         "04 December 2026",
+			"datetime5":         "4-Dec-26",
+			"datetime6":         "December 26",
+			"datetime7":         "Dec-26",
+			"datetime8":         "04-12-2026 18:04",
+			"datetime9":         "04-12-2026 18:04:53",
+			"datetime10":        "18:04",
+			"datetime11":        "18:04:53",
+			"datetime12":        "6:04 PM",
+			"datetime13":        "6:04:53 PM",
+			"datetimeFigureOut": "04-12-2026",
+		},
+	}
+	at := time.Date(2026, 12, 4, 18, 4, 53, 0, time.UTC)
+	for lang, fields := range printed {
+		for typ, want := range fields {
+			if got := format(t, typ, lang, at); got != want {
+				t.Errorf("%s %s prints %q, want %q", lang, typ, got, want)
+			}
+		}
+	}
+	early := time.Date(2026, 12, 2, 7, 8, 28, 0, time.UTC)
+	for _, c := range []struct{ typ, lang, want string }{
+		{"datetime2", "", "Wednesday, December 2, 2026"},
+		{"datetime8", "en-US", "12/2/2026 7:08 AM"},
+		{"datetime10", "en-US", "07:08"},
+		{"datetime12", "en-US", "7:08 AM"},
+		{"datetime12", "en-IN", "7:08 AM"},
+		{"datetime12", "de", "7:08"},
+		{"datetime13", "fr-FR", "7:08:28"},
+		{"datetime1", "de-DE", "02.12.2026"},
+		{"datetime1", "x-unknown", "12/2/2026"},
+		{"slidenum", "en-US", ""},
+		{"slidenum", "de-DE", ""},
+		// A language PowerPoint was not read in: its own numeric and long
+		// dates, the shared forms in its own names.
+		{"datetime1", "it-IT", "02/12/2026"},
+		{"datetime3", "it-IT", "02.12.26"},
+		{"datetime5", "it-IT", "2-dic-26"},
+		{"datetime8", "it-IT", "02/12/2026 07:08"},
+		{"datetime12", "it-IT", "7:08"},
+		{"datetime12", "en-AU", "7:08 AM"},
+		{"datetime6", "ru-RU", "декабрь 26"},
+		{"datetime3", "en-AU", "2 December 2026"},
+	} {
+		if got := format(t, c.typ, c.lang, early); got != c.want {
+			t.Errorf("%s %s prints %q, want %q", c.lang, c.typ, got, c.want)
+		}
+	}
+	if got := format(t, "datetime6", "ru-RU", time.Date(2026, 3, 9, 9, 0, 0, 0, time.UTC)); got != "март 26" {
+		t.Errorf("ru-RU datetime6 in March prints %q, want март 26", got)
+	}
+	// The Japanese era: its year counted from 1 on the day it begins, its
+	// numbers in kanji numerals for datetime7.
+	for _, c := range []struct {
+		typ  string
+		at   time.Time
+		want string
+	}{
+		{"datetime3", time.Date(2019, 4, 30, 9, 0, 0, 0, time.UTC), "平成31年4月30日"},
+		{"datetime3", time.Date(2019, 5, 1, 9, 0, 0, 0, time.UTC), "令和1年5月1日"},
+		{"datetime7", time.Date(1989, 1, 7, 9, 0, 0, 0, time.UTC), "昭和六十四年一月七日"},
+		{"datetime7", time.Date(2047, 10, 20, 9, 0, 0, 0, time.UTC), "令和二十九年十月二十日"},
+		{"datetime7", time.Date(2150, 3, 3, 9, 0, 0, 0, time.UTC), "令和一三二年三月三日"},
+		{"datetime6", time.Date(1800, 3, 3, 9, 0, 0, 0, time.UTC), "1800年3月"},
+	} {
+		if got := format(t, c.typ, "ja-JP", c.at); got != c.want {
+			t.Errorf("ja-JP %s on %s prints %q, want %q", c.typ, c.at.Format(time.DateOnly), got, c.want)
 		}
 	}
 }
