@@ -1248,7 +1248,7 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // interpreter of its own, with this.getField(name).value and event.value of
 // the Acrobat API. A script that uses anything else fails: a regular
 // expression, a class, a generator, eval, JSON, Date, a function of a viewer
-// (AFSimple_Calculate, util, app), or a script longer than 256 KiB.
+// (AFSimple_Calculate, util, app), or a script longer than 64 KiB.
 //
 // The scripts run in document order, in the calling goroutine, under ctx and
 // a budget a document of one second and of 32 MiB of the values they create.

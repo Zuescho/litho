@@ -2,10 +2,50 @@ package formcalc
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/dop251/goja/ast"
 	"github.com/dop251/goja/token"
 )
+
+// bracketDepth returns how deeply the brackets of src nest, outside its
+// string and template literals and its comments. It runs before the parser,
+// whose recursion follows the brackets: the parser stops at a nesting of
+// 10,000, after some 24 MiB of goroutine stack, where this stops at
+// maxNestingDepth for the cost of one pass over the text. A regular
+// expression literal is read as code, which can only count more brackets,
+// and refuses a script the checker refuses anyway.
+func bracketDepth(src string) int {
+	depth, deepest := 0, 0
+	for i := 0; i < len(src); i++ {
+		switch c := src[i]; c {
+		case '(', '[', '{':
+			depth++
+			deepest = max(deepest, depth)
+		case ')', ']', '}':
+			depth = max(depth-1, 0)
+		case '\'', '"', '`':
+			for i++; i < len(src) && src[i] != c; i++ {
+				if src[i] == '\\' {
+					i++
+				}
+			}
+		case '/':
+			if i+1 < len(src) && src[i+1] == '/' {
+				for i < len(src) && src[i] != '\n' {
+					i++
+				}
+			} else if i+1 < len(src) && src[i+1] == '*' {
+				end := strings.Index(src[i+2:], "*/")
+				if end < 0 {
+					return deepest
+				}
+				i += end + 3
+			}
+		}
+	}
+	return deepest
+}
 
 // checkProgram refuses a script that uses what the interpreter does not run,
 // or that nests deeper than maxNestingDepth, before any of it runs. The walk

@@ -71,6 +71,9 @@ var calculationBudgetCases = map[string]calculationBudgetCase{
 	"recursion":         {`function f(n) { return f(n + 1) + 1; } event.value = f(0);`, "0"},
 	"closures":          {`var fs = []; while (true) { var x = [1, 2, 3, 4]; fs.push(function () { return x; }); }`, "0"},
 	"object properties": {`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`, "0"},
+	"deep nesting":      {"event.value = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + ";", "0"},
+	"long script":       {"event.value = 1" + strings.Repeat(",1", 32000) + ";", "1"},
+	"too long a script": {"event.value = 1" + strings.Repeat(",1", 40000) + ";", "0"},
 }
 
 // calculationChildEnv names the case a child test process runs.

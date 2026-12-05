@@ -23,9 +23,10 @@ const MaxMemory = 32 << 20
 
 // MaxScriptLength is the longest script the interpreter runs, in bytes; a
 // longer one fails. It is an anti-DoS guard, not spec-mandated: parsing costs
-// memory in proportion to the text. The longest calculation script of the
-// forms surveyed is under 5 KB, so 256 KiB leaves fifty times that.
-const MaxScriptLength = 256 << 10
+// memory in proportion to the text, and [parseCost] times 64 KiB is 8 MiB of
+// the budget. The longest calculation script of the forms surveyed is under
+// 5 KB, so 64 KiB leaves more than ten times that.
+const MaxScriptLength = 64 << 10
 
 // maxCallDepth bounds how deep script functions call each other, and how
 // deeply a value's conversion to text nests. It is an anti-DoS guard, not
@@ -40,10 +41,12 @@ const maxCallDepth = 64
 // twenty deep.
 const maxNestingDepth = 128
 
-// parseCost is what parsing charges [MaxMemory] for each byte of a script: a
-// syntax tree takes several times its text, and the interpreter keeps the
-// tree of a script whose functions outlive it.
-const parseCost = 48
+// parseCost is what parsing charges [MaxMemory] for each byte of a script,
+// before the parser runs: a syntax tree takes many times its text, and the
+// interpreter keeps the tree of a script whose functions outlive it. The
+// parser was measured to allocate at most 110 bytes a byte of text, on a
+// script of nothing but syntax errors, and 70 on valid text.
+const parseCost = 128
 
 // pollEvery is how many steps the interpreter takes between two looks at the
 // context and the deadline.
@@ -148,6 +151,9 @@ func (in *Interpreter) Run(ctx context.Context, src string) error {
 	}
 	if len(src) > MaxScriptLength {
 		return fmt.Errorf("%w: a script of %d bytes, past %d", ErrUnsupported, len(src), MaxScriptLength)
+	}
+	if d := bracketDepth(src); d > maxNestingDepth {
+		return fmt.Errorf("%w: brackets nested %d deep, past %d", ErrUnsupported, d, maxNestingDepth)
 	}
 	if err := in.charge(len(src) * parseCost); err != nil {
 		return err

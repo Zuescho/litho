@@ -177,6 +177,7 @@ var honestScripts = []string{
 	`event.value = nothing.at.all;`,
 	`null.x = 1;`,
 	`const k = 1; k = 2;`,
+	"event.value = \"" + strings.Repeat("([{", 200) + "\"; // " + strings.Repeat("(", 200) + "\n/* " + strings.Repeat("[", 200) + " */",
 }
 
 // TestRun_AnswersAsACompleteEngine pins that every script the interpreter
@@ -214,6 +215,7 @@ func TestRun_RefusesWhatItDoesNotRun(t *testing.T) {
 		`with (Math) { event.value = PI; }`,
 		`event.value = ({}) instanceof Object;`,
 		"event.value = " + strings.Repeat("[", maxNestingDepth) + strings.Repeat("]", maxNestingDepth) + ";",
+		"event.value = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + ";",
 	} {
 		_, err := runScript(context.Background(), script, time.Second)
 		if !errors.Is(err, ErrUnsupported) {
