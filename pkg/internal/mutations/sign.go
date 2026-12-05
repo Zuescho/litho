@@ -17,6 +17,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // The signature dictionary /SubFilter values litho writes (ISO 32000-2,
@@ -540,6 +541,10 @@ func signedUpdate(ctx context.Context, cfg writer.IncrementalConfig, signer Sign
 	return pdfBytes, nil
 }
 
+// maxCandidateName is the longest name [signatureFieldName] can pick: Signature
+// followed by the decimal digits of an int, at most 20 with a sign.
+const maxCandidateName = len("Signature") + 20
+
 // signatureFieldName returns the first of Signature1, Signature2, ... that no
 // field of the interactive form holds as its fully qualified name, fields
 // being the form's root fields.
@@ -554,12 +559,14 @@ func signedUpdate(ctx context.Context, cfg writer.IncrementalConfig, signer Sign
 // named after an existing field would not be a field of its own.
 //
 // Each indirect field and /Kids array is visited once, which ends a cycle and
-// bounds the walk by the objects the file holds.
+// bounds the walk by the objects the file holds. Only the names a candidate can
+// equal are kept, those of at most [maxCandidateName] bytes.
 //
 // The widgets on each page's /Annots count too (see [pageWidgetFieldNames]):
 // the /Fields tree does not reach every field a reader sees.
 func signatureFieldName(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, fields ast.PdfArray) (string, error) {
 	taken := make(map[string]bool)
+	partials := fieldname.NewPartials(ctx, doc)
 	seen := make(map[int]bool)
 	firstVisit := func(obj ast.PdfObject) bool {
 		ref, ok := obj.(ast.PdfIndirectRef)
@@ -589,7 +596,9 @@ func signatureFieldName(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 		}
 		if t, ok := field["T"]; ok {
 			if s, err := document.ResolveString(ctx, doc, t); err == nil && s != "" {
-				taken[document.DecodePdfString(s)] = true
+				if name := partials.Of(obj, field); len(name) <= maxCandidateName {
+					taken[name] = true
+				}
 				continue
 			}
 		}
@@ -602,7 +611,12 @@ func signatureFieldName(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 		}
 	}
 
-	if err := pageWidgetFieldNames(ctx, alloc, doc, taken); err != nil {
+	err := pageWidgetFieldNames(ctx, alloc, doc, func(path *fieldname.Path) {
+		if path.Size() <= maxCandidateName {
+			taken[path.Build(-1)] = true
+		}
+	})
+	if err != nil {
 		return "", err
 	}
 
@@ -638,9 +652,9 @@ func signedPageRefs(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 	return refs
 }
 
-// pageWidgetFieldNames adds to taken the fully qualified name of the field of
-// every widget annotation on a page, pages and annotations read as alloc
-// stages them.
+// pageWidgetFieldNames hands visit the place of the fully qualified name of
+// the field of every widget annotation on a page, pages and annotations read
+// as alloc stages them.
 //
 // ISO 32000-1, 12.7.2 has the form's /Fields reach every field, but a widget a
 // producer left out of it is still a field to the readers that build the form
@@ -650,9 +664,11 @@ func signedPageRefs(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 // fields sharing a fully qualified name are one field (12.7.3.2).
 //
 // A widget's name joins the partial names of it and its ancestors, reached
-// through /Parent. Each field's name is worked out once and kept, and a chain
+// through /Parent. Each field's place is worked out once and kept, and a chain
 // that comes back to a field it passed ends there, so the walk is bounded by
-// the objects the file holds.
+// the objects the file holds. No name is built: widgets of one field share
+// its ancestors' names, and building each widget's made bytes of their length
+// at every widget, all of them kept.
 //
 // # Corpus evidence
 //
@@ -661,7 +677,7 @@ func signedPageRefs(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 //     PDF_A-2b__veraPDF_test_suite_6-1-12-t01-pass-a.pdf), with Signature1
 //     free, so no file reaches the collision: over 114 files sampled, the
 //     six included, signing picks the same name as before.
-func pageWidgetFieldNames(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, taken map[string]bool) error {
+func pageWidgetFieldNames(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, visit func(*fieldname.Path)) error {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil {
 		// A document whose pages cannot be read has no page widgets to name;
@@ -675,53 +691,7 @@ func pageWidgetFieldNames(ctx context.Context, alloc *writer.ObjAllocator, doc *
 		return nil
 	}
 
-	// names holds the fully qualified name of every field worked out so far,
-	// by object number.
-	names := make(map[int]string)
-	fieldName := func(widget ast.PdfObject) string {
-		// Climb from the widget to its root field, or to the first ancestor
-		// already named, then name each field on the way back down.
-		var chain []ast.PdfDict
-		var nums []int
-		seen := make(map[int]bool)
-		name := ""
-		for cur := widget; cur != nil; {
-			ref, isRef := cur.(ast.PdfIndirectRef)
-			if isRef {
-				if known, done := names[ref.ObjectNum]; done {
-					name = known
-					break
-				}
-				if seen[ref.ObjectNum] {
-					break
-				}
-				seen[ref.ObjectNum] = true
-			}
-			field, err := resolveDictAllocFirst(ctx, alloc, doc, cur)
-			if err != nil || field == nil {
-				break
-			}
-			chain = append(chain, field)
-			nums = append(nums, ref.ObjectNum)
-			cur = field["Parent"]
-		}
-		for i, c := range slices.Backward(chain) {
-			if t, hasT := c["T"]; hasT {
-				if s, err := document.ResolveString(ctx, doc, t); err == nil && s != "" {
-					if partial := document.DecodePdfString(s); name == "" {
-						name = partial
-					} else {
-						name += "." + partial
-					}
-				}
-			}
-			if nums[i] > 0 {
-				names[nums[i]] = name
-			}
-		}
-		return name
-	}
-
+	places := newWidgetPlaces(ctx, alloc, doc)
 	for _, page := range StagedPages(ctx, alloc, doc, readerPages) {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("naming the signature field: %w", err)
@@ -738,8 +708,8 @@ func pageWidgetFieldNames(ctx context.Context, alloc *writer.ObjAllocator, doc *
 			if subtype, _ := annot["Subtype"].(ast.PdfName); subtype != "Widget" {
 				continue
 			}
-			if name := fieldName(annotObj); name != "" {
-				taken[name] = true
+			if path := places.of(annotObj); path != nil {
+				visit(path)
 			}
 		}
 	}

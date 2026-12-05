@@ -10,13 +10,16 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // signatureLock is the field lock a signature the document holds records in
 // its FieldMDP transform (ISO 32000-1, 12.8.2.4, Table 256): the action and
 // the fields its signing locked. field is the signed field.
 type signatureLock struct {
-	field  string
+	// field is the place of the name of the signature field that records
+	// the lock.
+	field  *fieldname.Path
 	action ast.PdfName
 	names  []string
 }
@@ -27,7 +30,7 @@ type signatureLock struct {
 // [lockFields] turns a named non-terminal field's kids read-only.
 func (l signatureLock) covers(name string) bool {
 	named := slices.ContainsFunc(l.names, func(n string) bool {
-		return name == n || strings.HasPrefix(name, n+".")
+		return strings.HasPrefix(name, n) && (len(name) == len(n) || name[len(n)] == '.')
 	})
 	switch l.action {
 	case "All":
@@ -85,7 +88,7 @@ func refuseLockedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	for _, l := range locks {
 		if l.covers(name) {
 			return fmt.Errorf("%w: %w: field %q is under the /%s lock the signature in field %q records (ISO 32000-1, 12.8.2.4, Table 256)",
-				ErrSignatureFieldUnavailable, ErrSignatureFieldLocked, name, string(l.action), l.field)
+				ErrSignatureFieldUnavailable, ErrSignatureFieldLocked, name, string(l.action), l.field.Shown())
 		}
 	}
 	return nil
@@ -100,13 +103,27 @@ func refuseLockedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 // one for every /Lock it honours ([lockFields]).
 //
 // The walk visits each indirect field and /Kids array once
-// ([document.VisitedBefore]) and stops at [maxLockDepth] levels.
+// ([document.VisitedBefore]) and stops at [maxLockDepth] levels. It builds no
+// field name: each lock keeps the place of its field's ([fieldname.Path]). A
+// signature dictionary several fields hold as their /V records one lock, read
+// once and returned for the first of them, which is the one a refusal names,
+// and so does a /Fields list several signature dictionaries share under one
+// action: read again at each field, a long list cost its length per field, and
+// as much again for each lock [refuseLockedField] tries.
 func signatureLocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, fields ast.PdfArray) ([]signatureLock, error) {
 	type node struct {
 		obj    ast.PdfObject
-		prefix string
+		prefix *fieldname.Path
 		depth  int
 	}
+	partials := fieldname.NewPartials(ctx, doc)
+	values := make(map[int]bool)
+	type listed struct {
+		action ast.PdfName
+		list   int
+	}
+	lists := make(map[int][]string)
+	held := make(map[listed]bool)
 	visited := make(map[int]bool)
 	stack := make([]node, 0, len(fields))
 	for _, f := range slices.Backward(fields) {
@@ -128,17 +145,16 @@ func signatureLocks(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 		if err != nil || field == nil {
 			continue
 		}
-		name := top.prefix
-		if s, err := document.ResolveString(ctx, doc, field["T"]); err == nil && s != "" {
-			if partial := document.DecodePdfString(s); name == "" {
-				name = partial
-			} else {
-				name += "." + partial
+		name := top.prefix.Child(partials.Of(top.obj, field))
+		if !document.VisitedBefore(field["V"], values) {
+			if l, list, ok := recordedLock(ctx, alloc, doc, field["V"], lists); ok {
+				key := listed{action: l.action, list: list}
+				if list == 0 || !held[key] {
+					held[key] = true
+					l.field = name
+					locks = append(locks, l)
+				}
 			}
-		}
-		if l, ok := recordedLock(ctx, alloc, doc, field["V"]); ok {
-			l.field = name
-			locks = append(locks, l)
 		}
 		if top.depth >= maxLockDepth {
 			continue
@@ -160,18 +176,20 @@ func signatureLocks(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 
 // recordedLock returns the lock the FieldMDP transform of the signature
 // dictionary value records, ok false when value is no signature dictionary
-// or records none (ISO 32000-1, 12.8.2.4, Tables 253 and 256).
-func recordedLock(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, value ast.PdfObject) (signatureLock, bool) {
+// or records none (ISO 32000-1, 12.8.2.4, Tables 253 and 256), and the object
+// number of its /Fields list, 0 when it has none of its own. lists holds the
+// lists read so far by object number, each read once.
+func recordedLock(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, value ast.PdfObject, lists map[int][]string) (signatureLock, int, bool) {
 	if value == nil {
-		return signatureLock{}, false
+		return signatureLock{}, 0, false
 	}
 	sig, err := resolveDictAllocFirst(ctx, alloc, doc, value)
 	if err != nil || sig == nil {
-		return signatureLock{}, false
+		return signatureLock{}, 0, false
 	}
 	refs, err := resolveArray(ctx, doc, sig["Reference"])
 	if err != nil {
-		return signatureLock{}, false
+		return signatureLock{}, 0, false
 	}
 	for _, r := range refs {
 		ref, err := document.ResolveDict(ctx, doc, r)
@@ -191,11 +209,20 @@ func recordedLock(ctx context.Context, alloc *writer.ObjAllocator, doc *document
 		}
 		switch action {
 		case "All":
-			return signatureLock{action: action}, true
+			return signatureLock{action: action}, 0, true
 		case "Include", "Exclude":
-			return signatureLock{action: action, names: seedStrings(ctx, doc, params["Fields"])}, true
+			list, isRef := params["Fields"].(ast.PdfIndirectRef)
+			if !isRef {
+				return signatureLock{action: action, names: seedStrings(ctx, doc, params["Fields"])}, 0, true
+			}
+			names, done := lists[list.ObjectNum]
+			if !done {
+				names = seedStrings(ctx, doc, list)
+				lists[list.ObjectNum] = names
+			}
+			return signatureLock{action: action, names: names}, list.ObjectNum, true
 		}
 		doc.Logger.Debug("signing: a FieldMDP transform names an action Table 256 does not define, so it locks no field", slog.String("action", string(action)))
 	}
-	return signatureLock{}, false
+	return signatureLock{}, 0, false
 }

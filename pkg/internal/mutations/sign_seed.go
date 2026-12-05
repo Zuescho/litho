@@ -14,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
@@ -424,6 +425,10 @@ func keyUsageMatches(usage x509.KeyUsage, pattern string) bool {
 //     issue15813.pdf and issue8047.pdf, and six verapdf 6-1-12 and 6-1-11
 //     files), every one signed already; none carries an /SV. The unit tests
 //     are what reach an unsigned locked or seeded field.
+//
+// The walk compares each field's name with the names lock lists as it
+// descends ([fieldname.Targets]) and builds none: a kid's name repeats its parent's,
+// so building each made bytes of the parent's length at every kid.
 func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, fields ast.PdfArray, lock ast.PdfDict, catalogRef ast.PdfIndirectRef) (ast.PdfDict, error) {
 	action, err := document.ResolveName(ctx, doc, lock["Action"])
 	if err != nil {
@@ -438,15 +443,22 @@ func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 		return nil, fmt.Errorf("%w: its /Lock names the action %q, not All, Include or Exclude (ISO 32000-1, Table 233)", ErrSignatureFieldUnavailable, string(action))
 	}
 
+	// prefix stands for the parent's fully qualified name: where it stands
+	// against the names listed, the place it is built from for a message,
+	// whether it is empty, and the periods it holds.
 	type node struct {
 		obj    ast.PdfObject
-		prefix string
+		prefix fieldname.Cursor
+		path   *fieldname.Path
+		empty  bool
+		dots   int
 		named  bool // the node or an ancestor is in names
 	}
+	listed, partials := fieldname.NewTargets(names...), fieldname.NewPartials(ctx, doc)
 	visited := make(map[int]bool)
 	stack := make([]node, 0, len(fields))
 	for _, f := range slices.Backward(fields) {
-		stack = append(stack, node{obj: f})
+		stack = append(stack, node{obj: f, prefix: listed.Root(), empty: true})
 	}
 	for steps := 0; len(stack) > 0; steps++ {
 		if steps%100 == 0 {
@@ -467,18 +479,18 @@ func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 		if err != nil || field == nil {
 			continue
 		}
-		t, hasT := field["T"]
-		name := top.prefix
+		_, hasT := field["T"]
+		name, path, empty, dots := top.prefix, top.path, top.empty, top.dots
 		if hasT {
-			if s, err := document.ResolveString(ctx, doc, t); err == nil && s != "" {
-				if partial := document.DecodePdfString(s); name == "" {
-					name = partial
-				} else {
-					name += "." + partial
+			if partial := partials.Of(top.obj, field); partial != "" {
+				name, path = listed.Child(name, partial), path.Child(partial)
+				if !empty {
+					dots++
 				}
+				empty, dots = false, dots+strings.Count(partial, ".")
 			}
 		}
-		named := top.named || (hasT && slices.Contains(names, name))
+		named := top.named || (hasT && listed.Equal(name))
 		locked := action == "All" || (action == "Include" && named) || (action == "Exclude" && !named)
 		// /Ff is inheritable (ISO 32000-1, 12.7.3.1, Table 220), so a
 		// non-terminal field's ReadOnly bit reaches every kid that sets no
@@ -486,7 +498,7 @@ func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 		// field takes the bit itself instead.
 		if hasT && locked && !hasKidFields(ctx, alloc, doc, field) {
 			if !isRef {
-				doc.Logger.Debug("signing: a locked field written directly cannot be updated", slog.String("field", name))
+				doc.Logger.Debug("signing: a locked field written directly cannot be updated", slog.String("field", path.Shown()))
 			} else {
 				updated := maps.Clone(field)
 				// Table 221: bit 1 of /Ff is ReadOnly.
@@ -494,12 +506,12 @@ func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 				alloc.AllocAt(ref.ObjectNum, updated)
 			}
 		}
-		if !hasT && top.prefix != "" {
+		if !hasT && !top.empty {
 			// A kid with no partial name is a widget of its parent field
 			// (ISO 32000-1, 12.7.3.1), and the walk ends there.
 			continue
 		}
-		if strings.Count(name, ".") >= maxLockDepth {
+		if dots >= maxLockDepth {
 			continue
 		}
 		kidsObj, ok := field["Kids"]
@@ -511,7 +523,7 @@ func lockFields(ctx context.Context, alloc *writer.ObjAllocator, doc *document.D
 			continue
 		}
 		for _, kid := range slices.Backward(kids) {
-			stack = append(stack, node{obj: kid, prefix: name, named: named})
+			stack = append(stack, node{obj: kid, prefix: name, path: path, empty: empty, dots: dots, named: named})
 		}
 	}
 

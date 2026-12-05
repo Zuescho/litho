@@ -64,7 +64,7 @@ func TestSignatureLocks_ReadsThroughACycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(locks) != 1 || locks[0].field != "group.approval" || locks[0].action != "Exclude" {
+	if len(locks) != 1 || locks[0].field.Build(-1) != "group.approval" || locks[0].action != "Exclude" {
 		t.Fatalf("locks %+v, want the Exclude lock of group.approval", locks)
 	}
 }

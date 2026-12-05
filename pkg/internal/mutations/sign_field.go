@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // maxFieldAncestors bounds the /Parent chain read to find a field's inherited
@@ -42,15 +43,17 @@ type namedField struct {
 // form does not list carries it ([pageWidgetFieldNames]).
 //
 // The walk visits each indirect field and /Kids array once, as
-// [signatureFieldName] does, so a cycle ends it.
+// [signatureFieldName] does, so a cycle ends it. It compares each field's name
+// with name as it descends ([fieldname.Targets]) and builds none.
 func signatureField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, fields ast.PdfArray, name string) (namedField, error) {
 	if name == "" {
 		return namedField{}, nil
 	}
 	type pending struct {
 		obj    ast.PdfObject
-		prefix string
+		prefix fieldname.Cursor
 	}
+	target, partials := fieldname.NewTargets(name), fieldname.NewPartials(ctx, doc)
 	seen := make(map[int]bool)
 	firstVisit := func(obj ast.PdfObject) bool {
 		ref, ok := obj.(ast.PdfIndirectRef)
@@ -66,7 +69,7 @@ func signatureField(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 
 	stack := make([]pending, 0, len(fields))
 	for _, f := range slices.Backward(fields) {
-		stack = append(stack, pending{obj: f})
+		stack = append(stack, pending{obj: f, prefix: target.Root()})
 	}
 	for len(stack) > 0 {
 		if err := ctx.Err(); err != nil {
@@ -81,21 +84,12 @@ func signatureField(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 		if err != nil || field == nil {
 			continue
 		}
-		qualified := top.prefix
-		if t, ok := field["T"]; ok {
-			if s, err := document.ResolveString(ctx, doc, t); err == nil && s != "" {
-				if partial := document.DecodePdfString(s); qualified == "" {
-					qualified = partial
-				} else {
-					qualified += "." + partial
-				}
-			}
-		}
-		if qualified == name {
+		qualified := target.Child(top.prefix, partials.Of(top.obj, field))
+		if target.Equal(qualified) {
 			return usableSignatureField(ctx, alloc, doc, top.obj, field, name)
 		}
 		// Only a field whose name is a prefix of the one sought can hold it.
-		if qualified != "" && !strings.HasPrefix(name, qualified+".") {
+		if !target.Below(qualified) {
 			continue
 		}
 		kidsObj, ok := field["Kids"]
@@ -114,11 +108,14 @@ func signatureField(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 	if strings.Contains(name, ".") {
 		return namedField{}, fmt.Errorf("%w: no field is named %q, and a new root field's partial name cannot hold a period (ISO 32000-1, 12.7.3.2)", ErrSignatureFieldUnavailable, name)
 	}
-	taken := make(map[string]bool)
-	if err := pageWidgetFieldNames(ctx, alloc, doc, taken); err != nil {
+	taken, match := false, target.Match()
+	err := pageWidgetFieldNames(ctx, alloc, doc, func(path *fieldname.Path) {
+		taken = taken || match.Equal(path)
+	})
+	if err != nil {
 		return namedField{}, err
 	}
-	if taken[name] {
+	if taken {
 		return namedField{}, fmt.Errorf("%w: a widget the form does not list is named %q", ErrSignatureFieldUnavailable, name)
 	}
 	return namedField{}, nil
