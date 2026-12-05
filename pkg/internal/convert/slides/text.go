@@ -1779,6 +1779,9 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		*budget -= utf8.RuneCountInString(s)
 		is := b.inline(st, &r.Style, f.font)
+		if r.RightToLeft {
+			is.Direction, is.UnicodeBidi = css.RTL, css.Embed
+		}
 		if body.Vertical == css.VerticalRL || body.Vertical == css.VerticalLR {
 			// The runs of East Asian vertical text set their East Asian
 			// characters upright in the lines the body turns (ECMA-376

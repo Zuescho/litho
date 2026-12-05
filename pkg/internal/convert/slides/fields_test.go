@@ -1,6 +1,7 @@
 package slides
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -78,6 +79,31 @@ func TestText_ParagraphFields(t *testing.T) {
 		}
 		if !near(bx, 150, 0.5) {
 			t.Errorf("b at %v, want 150 in %v", bx, runs(pg))
+		}
+	})
+	t.Run("right to left run", func(t *testing.T) {
+		// A run in a right-to-left embedding of its own orders its two
+		// numbers right to left in a left-to-right paragraph (UAX #9, X2,
+		// W7 and I2): the second number sits left of the first.
+		order := func(rtl bool) (float64, float64) {
+			p := Paragraph{Runs: []Run{{Text: "d: ", Style: a20}, {Text: "05/12/2026 15:47", Style: a20, RightToLeft: rtl}}, Style: a20}
+			pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 100, p)}}), office.Options{}).Pages[0]
+			var date, clock float64
+			for _, r := range runs(pg) {
+				if i := strings.Index(r.text, "05/12/2026"); i >= 0 {
+					date = r.x + float64(i)
+				}
+				if i := strings.Index(r.text, "15:47"); i >= 0 {
+					clock = r.x + float64(i)
+				}
+			}
+			return date, clock
+		}
+		if date, clock := order(false); date >= clock {
+			t.Errorf("left to right: date at %v, clock at %v, want the date first", date, clock)
+		}
+		if date, clock := order(true); clock >= date {
+			t.Errorf("right to left: date at %v, clock at %v, want the clock first", date, clock)
 		}
 	})
 	t.Run("line height floor", func(t *testing.T) {

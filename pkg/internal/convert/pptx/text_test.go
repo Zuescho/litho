@@ -776,7 +776,8 @@ func TestText_DateFieldFormats(t *testing.T) {
 		},
 	}
 	// The third print, in the afternoon. The fields of Arabic and Hebrew
-	// are their text in reading order; "X" is the text the
+	// are their text in reading order, which the print shows laid out
+	// right to left ([TestText_DateFieldRightToLeft]); "X" is the text the
 	// field saved, which PowerPoint prints for zh-TW datetime3.
 	printed3 := map[string]map[string]string{
 		"zh-TW": {
@@ -1260,6 +1261,34 @@ func TestText_DateFieldChineseNumerals(t *testing.T) {
 	at := time.Date(2030, 10, 20, 0, 0, 0, 0, time.UTC)
 	if got, _ := dateFormat("datetime3", models.LocaleZhTW, at); got != `"二○三○年十月二十日"` {
 		t.Errorf("zh-TW datetime3 on 2030-10-20: %s, want 二○三○年十月二十日", got)
+	}
+}
+
+// TestText_DateFieldRightToLeft locks the direction of a date field's
+// text: Arabic and Hebrew fields read in a right-to-left embedding of
+// their own, other languages' in their paragraph's direction.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint, in
+//     left-to-right paragraphs, the he-IL datetime12 field "05/12/2026
+//     15:47" as "15:47 05/12/2026" from left to right.
+func TestText_DateFieldRightToLeft(t *testing.T) {
+	t.Parallel()
+	s := oneSlide(t, textBox("TB", 0, 0, 1397000, 127000, `<a:bodyPr/><a:p>`+
+		`<a:fld id="{1}" type="datetime12"><a:rPr lang="he-IL"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{2}" type="datetime1"><a:rPr lang="ar-SA"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{3}" type="datetime12"><a:rPr lang="en-US"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{4}" type="datetime12"><a:rPr lang="fa-IR"/><a:t>X</a:t></a:fld>`+
+		`<a:r><a:rPr lang="he-IL"/><a:t>שבת</a:t></a:r></a:p>`))
+	runs := s.Shapes[0].Text.Paragraphs[0].Runs
+	if len(runs) != 5 {
+		t.Fatalf("runs %+v", runs)
+	}
+	for i, want := range []bool{true, true, false, false, false} {
+		if runs[i].RightToLeft != want {
+			t.Errorf("run %d (%q): right to left %v, want %v", i, runs[i].Format, runs[i].RightToLeft, want)
+		}
 	}
 }
 

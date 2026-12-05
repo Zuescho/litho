@@ -856,6 +856,10 @@ type Run struct {
 	// the language of its text; "" writes those of [office.FieldLocale]
 	// of the conversion's locale and the run's language.
 	Locale models.Locale
+	// RightToLeft lays the run's text in a right-to-left embedding of its
+	// own (UAX #9, X2; CSS Writing Modes 4, 2.2 unicode-bidi: embed),
+	// whatever the direction of its paragraph.
+	RightToLeft bool
 	// Href is the run's hyperlink, "" for none; Jump the 1-based show
 	// position of the slide the run links to, 0 for none, as [Shape.Jump]
 	// reads for a shape.
