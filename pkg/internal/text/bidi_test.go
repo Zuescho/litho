@@ -40,6 +40,58 @@ func TestShape_ExplicitEmbeddings(t *testing.T) {
 	}
 }
 
+// TestShape_IsolateBoundariesSeparate locks that an isolate's initiator
+// and its PDI order as characters of the level around the isolate (UAX
+// #9, X5a to X6a and L2): an isolate followed by an embedding of the
+// other direction at a deeper level reads apart from it, not reversed
+// with it, though neither control is drawn.
+func TestShape_IsolateBoundariesSeparate(t *testing.T) {
+	f := newTestFonts(t, append(sansFamily(), fontFile{name: "hebrew.ttf", data: testHebrew()})...)
+	s := style()
+	tests := []struct {
+		name string
+		runs []ParagraphRun
+		base Direction
+		want string
+	}{
+		// Levels: the isolate's content 2, its controls 1, the
+		// embedding's content 3 and its digits 4. L2 reverses the line at
+		// level 1 with the PDI in it, which keeps the isolate at the
+		// right.
+		{"left-to-right isolate, then a right-to-left embedding", []ParagraphRun{
+			{Text: "AB: ", Style: s, Open: []rune{LRI}, Close: []rune{PDI}},
+			{Text: "1 2", Style: s, Open: []rune{RLE}, Close: []rune{PDF}},
+		}, RightToLeft, "2 1AB: "},
+		// Levels: the isolate's content 1, its controls 0, the
+		// embedding's content 2.
+		{"right-to-left isolate, then a left-to-right embedding", []ParagraphRun{
+			{Text: "אב: ", Style: s, Open: []rune{RLI}, Close: []rune{PDI}},
+			{Text: "A B", Style: s, Open: []rune{LRE}, Close: []rune{PDF}},
+		}, LeftToRight, " :באA B"},
+		// Two left-to-right isolates in a row read as two pieces of the
+		// right-to-left paragraph, the first at the right, though they
+		// shape as one item.
+		{"two left-to-right isolates in a row", []ParagraphRun{
+			{Text: "AB", Style: s, Open: []rune{LRI}, Close: []rune{PDI}},
+			{Text: "C", Style: s, Open: []rune{LRI}, Close: []rune{PDI}},
+		}, RightToLeft, "CAB"},
+		// The controls of an embedding are removed (X9): the embeddings
+		// beside each other at levels 2 and 3 reverse together.
+		{"left-to-right embedding, then a right-to-left embedding", []ParagraphRun{
+			{Text: "AB: ", Style: s, Open: []rune{LRE}, Close: []rune{PDF}},
+			{Text: "1 2", Style: s, Open: []rune{RLE}, Close: []rune{PDF}},
+		}, RightToLeft, "AB: 2 1"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			p := shape(t, f, tt.runs, ParagraphOptions{Direction: tt.base})
+			if got := spanText(p.Line(0, p.Len(), false)); got != tt.want {
+				t.Errorf("visual order %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestShape_IsolateSkippedForBaseDirection(t *testing.T) {
 	f := newTestFonts(t, append(sansFamily(), fontFile{name: "hebrew.ttf", data: testHebrew()})...)
 	p := shape(t, f, []ParagraphRun{{Text: "אב", Style: style(), Open: []rune{LRI}, Close: []rune{PDI}}, {Text: " A", Style: style()}}, ParagraphOptions{})

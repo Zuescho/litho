@@ -189,6 +189,25 @@ func needsBidi(text []rune, base Direction) bool {
 // a number at an even level after a right-to-left strong character, which
 // sits two levels up (W2, W4, W5, W7 and I1).
 func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, error) {
+	levels, _, err := resolveLevelsAndBoundaries(ctx, bidiText, at, base)
+	return levels, err
+}
+
+// resolveLevelsAndBoundaries is [resolveLevels], with the level of the
+// isolate controls before each character: bounds[i] is the lowest
+// resolved level of the isolate initiators and PDIs (UAX #9, X5a to X6a)
+// that bidiText holds between character i-1 and character i, -1 where it
+// holds none. bounds is nil when bidiText holds no isolate control.
+//
+// The controls are not characters of the paragraph's text, but L2 orders
+// them as characters of their level: an initiator or a PDI takes the
+// level of the embedding around its isolate, and as a neutral (class NI)
+// is resolved like one, one level up where W1 to I2 give it the other
+// direction. Between the isolate's content and what follows it, that
+// level breaks the sequences L2 reverses. The controls of embeddings and
+// overrides need no such level: X9 removes them, and L2 orders the
+// characters left.
+func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, []int8, error) {
 	def := gobidi.LeftToRight
 	baseLevel := 0
 	if base == RightToLeft {
@@ -202,7 +221,7 @@ func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Directio
 		var bp gobidi.Paragraph
 		for start := 0; start < len(bidiText); {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
 			end := bidiCut(bidiText, start, len(bidiText))
 			res := bp.Segment(bidiText[start:end], def)
@@ -233,7 +252,47 @@ func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Directio
 		out[i] = int8(min(lv, maxDepth+1)) //nolint:gosec // at most 126
 	}
 	resetSeparators(bidiText, at, out, baseLevel)
-	return out, nil
+	return out, isolateBounds(bidiText, at, explicit, rtl), nil
+}
+
+// isolateBounds returns, for each character of bidiText at its index in
+// at, the lowest resolved level of the isolate controls just before it
+// ([resolveLevelsAndBoundaries]), nil when bidiText holds none. explicit
+// and rtl are the explicit level and the resolved direction of each
+// character of bidiText.
+func isolateBounds(bidiText []rune, at []int, explicit []int, rtl []bool) []int8 {
+	var bounds []int8
+	prev := 0
+	for i, k := range at {
+		if k < 0 || k >= len(bidiText) {
+			continue
+		}
+		lowest := -1
+		for j := prev; j < k; j++ {
+			switch bidiText[j] {
+			case LRI, RLI, FSI, PDI:
+				lv := explicit[j]
+				if rtl[j] != (lv%2 == 1) {
+					lv++
+				}
+				if lowest < 0 || lv < lowest {
+					lowest = lv
+				}
+			}
+		}
+		prev = k + 1
+		if lowest < 0 {
+			continue
+		}
+		if bounds == nil {
+			bounds = make([]int8, len(at))
+			for b := range bounds {
+				bounds[b] = -1
+			}
+		}
+		bounds[i] = int8(min(lowest, maxDepth+1)) //nolint:gosec // at most 126
+	}
+	return bounds
 }
 
 // resetSeparators applies the first rules of UAX #9, L1 to levels, the

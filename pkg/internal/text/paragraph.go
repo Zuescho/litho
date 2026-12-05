@@ -191,6 +191,10 @@ type Paragraph struct {
 	// level is each character's resolved embedding level (UAX #9, X1 to
 	// I2).
 	level []int8
+	// bound is the level of the isolate controls before each character
+	// ([resolveLevelsAndBoundaries]), -1 for none; nil when the paragraph
+	// holds no isolate.
+	bound []int8
 	// mem is the conversion's memory budget the glyph runs of its lines
 	// are charged to, nil for none.
 	mem *limits.Budget
@@ -451,11 +455,11 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 	if n == 0 {
 		return p, st.report(), nil
 	}
-	level, err := resolveLevels(ctx, bidiText, at, p.base)
+	level, bound, err := resolveLevelsAndBoundaries(ctx, bidiText, at, p.base)
 	if err != nil {
 		return nil, Report{}, fmt.Errorf("shaping text: %w", err)
 	}
-	p.level = level
+	p.level, p.bound = level, bound
 	p.segment(st, segmentText(runs, p.text, shapeText, p.runOf))
 	if err := p.shape(ctx, st, shapeText); err != nil {
 		return nil, Report{}, err
@@ -986,11 +990,21 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 			break
 		}
 		s, e := max(it.start, start), min(it.end, end)
+		for k := s + 1; k < e && p.bound != nil; k++ {
+			// An isolate's control inside the item parts it: the two
+			// sides order apart ([Paragraph.lineOrder]).
+			if p.bound[k] >= 0 {
+				pieces = append(pieces, piece{item: it, start: s, end: k})
+				s = k
+			}
+		}
 		if s < e {
 			pieces = append(pieces, piece{item: it, start: s, end: e})
 		}
 	}
-	order := visualOrder(len(pieces), func(i int) int { return pieces[i].item.level })
+	order := p.lineOrder(len(pieces), func(i int) (int, int) {
+		return pieces[i].start, pieces[i].item.level
+	})
 	var line ParagraphLine
 	x := 0.0
 	for _, i := range order {
@@ -1161,6 +1175,43 @@ func clusterText(rs []rune) string {
 		}
 	}
 	return string(b)
+}
+
+// lineOrder returns the indices of a line's n pieces, in logical order,
+// in visual order (UAX #9, L2): piece i starts at the character start
+// and lies at one level. The controls of an isolate between two pieces
+// order between them as characters of their level ([Paragraph.bound]):
+// they are not drawn, and they keep the isolate's content apart from
+// what is beside it at a deeper level. A line cuts its pieces at every
+// such control.
+func (p *Paragraph) lineOrder(n int, piece func(int) (start, level int)) []int {
+	level := func(i int) int { _, lv := piece(i); return lv }
+	if p.bound == nil {
+		return visualOrder(n, level)
+	}
+	// units are the pieces' indices, and -1 for the controls before a
+	// piece other than the line's first, levels their levels.
+	units := make([]int, 0, n)
+	levels := make([]int, 0, n)
+	for i := range n {
+		s, lv := piece(i)
+		if b := p.bound[s]; b >= 0 && i > 0 {
+			units = append(units, -1)
+			levels = append(levels, int(b))
+		}
+		units = append(units, i)
+		levels = append(levels, lv)
+	}
+	if len(units) == n {
+		return visualOrder(n, level)
+	}
+	order := make([]int, 0, n)
+	for _, u := range visualOrder(len(units), func(i int) int { return levels[i] }) {
+		if units[u] >= 0 {
+			order = append(order, units[u])
+		}
+	}
+	return order
 }
 
 // visualOrder returns the indices of n pieces in visual order given each
