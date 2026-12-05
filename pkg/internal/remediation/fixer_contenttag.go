@@ -135,6 +135,7 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 	}
 
 	wrappedContents := make(map[int]ast.PdfIndirectRef)
+	wrap := newArrayWrap(ctx, alloc, doc, pages)
 	var count int
 	for _, page := range pages {
 		if ctx.Err() != nil {
@@ -172,24 +173,30 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 		// stream made: veraPDF parses a content stream once for the document,
 		// which ISO 14289-1, 7.20 t2 counts, so a stream of its own for each
 		// page gave every marked form such content draws a second reference.
-		contentsRef, sharable := contentsObj.(ast.PdfIndirectRef)
-		newStreamRef, done := wrappedContents[contentsRef.ObjectNum]
-		if !sharable || !done {
-			wrapped, ok := wrapPageContent(ctx, alloc, doc, contentsObj)
-			if !ok {
-				continue
+		var newContents ast.PdfObject
+		if arr, isArray := contentsObj.(ast.PdfArray); isArray && wrap.inPlace(ctx, arr) {
+			newContents = wrap.around(arr)
+		} else {
+			contentsRef, sharable := contentsObj.(ast.PdfIndirectRef)
+			newStreamRef, done := wrappedContents[contentsRef.ObjectNum]
+			if !sharable || !done {
+				wrapped, ok := wrapPageContent(ctx, alloc, doc, contentsObj)
+				if !ok {
+					continue
+				}
+				newStreamRef = alloc.Alloc(ast.NewStream(ast.PdfDict{
+					"Length": ast.PdfInt(len(wrapped)),
+				}, wrapped))
+				if sharable {
+					wrappedContents[contentsRef.ObjectNum] = newStreamRef
+				}
 			}
-			newStreamRef = alloc.Alloc(ast.NewStream(ast.PdfDict{
-				"Length": ast.PdfInt(len(wrapped)),
-			}, wrapped))
-			if sharable {
-				wrappedContents[contentsRef.ObjectNum] = newStreamRef
-			}
+			newContents = newStreamRef
 		}
 
 		newPage := make(ast.PdfDict, len(pageDict)+2)
 		maps.Copy(newPage, pageDict)
-		newPage["Contents"] = newStreamRef
+		newPage["Contents"] = newContents
 		newPage["StructParents"] = ast.PdfInt(nextKey)
 		alloc.AllocAt(page.Ref.ObjectNum, newPage)
 
@@ -247,6 +254,10 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 	return []string{fmt.Sprintf("tagged %d page(s) with /Document marked-content wrapper", count)}, nil
 }
 
+// The marked-content sequence of MCID 0 that [wrapPageContent] and
+// [arrayWrap] wrap a page's content in.
+const documentOpen, documentClose = "/Document <</MCID 0>> BDC\n", "\nEMC\n"
+
 // wrapPageContent returns the content /Contents names wrapped in the
 // marked-content sequence of MCID 0, or false when it holds nothing to wrap.
 // MCID 0: the wrapper is the only marked content on the page, and the
@@ -260,12 +271,11 @@ func wrapPageContent(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	if err != nil || len(contentBytes) == 0 {
 		return nil, false
 	}
-	const open, closing = "/Document <</MCID 0>> BDC\n", "\nEMC\n"
 	body := contentBytes[:content.TerminatedEnd(ctx, contentBytes)]
-	wrapped := make([]byte, 0, len(open)+len(body)+len(closing))
-	wrapped = append(wrapped, open...)
+	wrapped := make([]byte, 0, len(documentOpen)+len(body)+len(documentClose))
+	wrapped = append(wrapped, documentOpen...)
 	wrapped = append(wrapped, body...)
-	wrapped = append(wrapped, closing...)
+	wrapped = append(wrapped, documentClose...)
 	return wrapped, true
 }
 
@@ -418,4 +428,102 @@ func resolveContentBytesAt(ctx context.Context, alloc *writer.ObjAllocator, doc 
 		return all, nil
 	}
 	return nil, fmt.Errorf("unexpected Contents type: %T", resolved)
+}
+
+// arrayWrap wraps the content of a page whose direct /Contents array shares a
+// stream with another page, a letterhead, a watermark or a background, by
+// adding a stream that opens the marked-content sequence before the array's
+// streams and one that closes it after them, rather than writing the whole
+// content into a stream of the page's own. ISO 32000-1, 7.8.2 makes the
+// streams of the array one content, so the page reads the same operators the
+// wrapped stream holds, and every page that shares the stream keeps drawing it
+// at its number: one stream for the document, where a stream of each page's
+// own held a copy of it once a page, in memory and output.
+//
+// It holds when the streams the array shares hold at least
+// [minSharedPartBytes], and no stream of the array is cut inside an operation,
+// every stream but the last ending between two operations ([probePart]), and the
+// last ends where its last terminated token ends ([content.TerminatedEnd]),
+// which the whole wrap cuts the content at: a page whose content ends in an
+// unterminated string is wrapped whole.
+//
+// # Corpus evidence
+//
+//   - probe, pdf: 10 pages whose arrays list one letterhead of 1 MB before a
+//     stream of their own came out of a PDF/UA-1 remediation as 10.5 MB, a
+//     wrapped copy of the letterhead once a page, and come out as 243 KB;
+//     veraPDF 1.30 fails both at PDF/UA-1 on 7.1 t9 alone, the title no
+//     caller gave.
+type arrayWrap struct {
+	alloc *writer.ObjAllocator
+	doc   *document.Document
+	// named counts, by object number, the pages whose /Contents names the
+	// stream, whole or in a direct array.
+	named map[int]int
+	// probes holds what [probePart] found of each stream, by object number.
+	probes      map[int]partProbe
+	opens, ends ast.PdfIndirectRef
+}
+
+// newArrayWrap returns the [arrayWrap] of pages, read through the allocator.
+func newArrayWrap(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) *arrayWrap {
+	w := &arrayWrap{alloc: alloc, doc: doc, named: make(map[int]int), probes: make(map[int]partProbe)}
+	for _, page := range pages {
+		switch v := livePageDict(ctx, alloc, doc, page)["Contents"].(type) {
+		case ast.PdfIndirectRef:
+			w.named[v.ObjectNum]++
+		case ast.PdfArray:
+			for _, elem := range v {
+				if ref, ok := elem.(ast.PdfIndirectRef); ok {
+					w.named[ref.ObjectNum]++
+				}
+			}
+		}
+	}
+	return w
+}
+
+// inPlace reports whether the page whose direct /Contents array is arr is
+// wrapped around its streams (see [arrayWrap]).
+func (w *arrayWrap) inPlace(ctx context.Context, arr ast.PdfArray) bool {
+	shared := 0
+	for i, elem := range arr {
+		ref, ok := elem.(ast.PdfIndirectRef)
+		if !ok || ref.ObjectNum <= 0 {
+			return false
+		}
+		probe, probed := w.probes[ref.ObjectNum]
+		if !probed {
+			probe = probePart(ctx, w.alloc, w.doc, ref)
+			w.probes[ref.ObjectNum] = probe
+		}
+		if w.named[ref.ObjectNum] > 1 {
+			shared += probe.size
+		}
+		if i < len(arr)-1 {
+			if !probe.clean {
+				return false
+			}
+			continue
+		}
+		data, ok := partData(ctx, w.alloc, w.doc, ref)
+		if !ok || !partReadsAlone(ctx, w.alloc, w.doc, ref) || !blankBytes(data[content.TerminatedEnd(ctx, data):]) {
+			return false
+		}
+	}
+	return shared >= minSharedPartBytes
+}
+
+// around returns the /Contents that wraps the streams of arr in the
+// marked-content sequence, the two streams that open and close it written
+// once for every page.
+func (w *arrayWrap) around(arr ast.PdfArray) ast.PdfArray {
+	if w.opens.ObjectNum == 0 {
+		w.opens = w.alloc.Alloc(ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(documentOpen))}, []byte(documentOpen)))
+		w.ends = w.alloc.Alloc(ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(documentClose))}, []byte(documentClose)))
+	}
+	out := make(ast.PdfArray, 0, len(arr)+2)
+	out = append(out, w.opens)
+	out = append(out, arr...)
+	return append(out, w.ends)
 }
