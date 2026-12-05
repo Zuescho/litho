@@ -7,7 +7,10 @@
 // declarations, functions and closures, the statements of structured
 // programming, the operators, objects and arrays, the conversions of ECMA-262,
 // and a small library (Math, Number, String, parseInt, parseFloat, the string,
-// number and array methods that take no regular expression). A script that
+// number and array methods that take no regular expression), over a [Form]:
+// the fields getField hands out, event.value and event.target, and the
+// functions of Acrobat's AForm.js calculations call (AFSimple_Calculate,
+// AFMakeNumber, AFSimple, AFMakeArrayFromList). A script that
 // uses anything else (a regular expression, a class, a generator, a getter, a
 // label, destructuring, eval) does not run: it fails as a script that throws
 // does.

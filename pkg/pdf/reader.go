@@ -1240,7 +1240,10 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 // evaluating any PDF JavaScript calculation scripts. Use this when all
 // you need is "what did the user type".
 //
-// The calculation scripts run as [Reader.FormFields] describes.
+// A calculated field holds the value its calculate action computes from the
+// other fields, with the functions, in the order and under the budget
+// [Reader.FormFields] describes; a script that fails leaves the value the
+// document stores.
 //
 // Use [Reader.FormFields] to list every field, including the ones nobody
 // filled in.
@@ -1262,20 +1265,46 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // field tree gives them, evaluating any PDF JavaScript calculation scripts. A
 // field nobody filled in is reported with an empty value.
 //
-// A field's calculation script (ISO 32000-1, 12.6.3) sets the value reported
-// for it, best effort: a script that fails leaves the value the document
-// stores. litho runs the part of JavaScript calculation scripts use, in an
-// interpreter of its own, with this.getField(name).value and event.value of
-// the Acrobat API. A script that uses anything else fails: a regular
-// expression, a class, a generator, eval, JSON, Date, a function of a viewer
-// (AFSimple_Calculate, util, app), or a script longer than 64 KiB.
+// # Calculated values
 //
-// The scripts run in document order, in the calling goroutine, under ctx and
-// a budget a document of one second and of 32 MiB of the values they create.
-// A ctx done while they run returns its error. A budget spent leaves every
-// field with the value the document stores: a script that never ends, or that
-// allocates without end, costs a second or 32 MiB, not the call, and nothing
-// it started runs after the call returns.
+// A field's calculate action (ISO 32000-1, 12.6.3) sets the value reported
+// for it from the values of the other fields, as a viewer recalculates the
+// form after a change: a form filled by [Writer.SetFormField], or by any tool
+// that does not calculate, reports its totals computed from the values it
+// holds rather than the ones the document stores. The value is the
+// unformatted one, as Acrobat stores it in /V: 1234.5, not "$1,234.50". A
+// field's format, keystroke and validate actions do not run.
+//
+// The fields the form's calculation order (/CO, ISO 32000-1, 12.7.2) lists
+// are calculated once each, in its order; a field it does not list keeps the
+// value the document stores. A form without /CO calculates every field with a
+// calculate action, in document order.
+//
+// The calculation is best effort: a script that fails leaves the value the
+// document stores. litho runs the part of JavaScript calculation scripts use,
+// in an interpreter of its own, with this part of the Acrobat API:
+//
+//   - this.getField(name), null for a name of no field: its value, a number
+//     when the text reads as one, its valueAsString, name and getArray(); a
+//     script may assign a field's value. A name that designates a
+//     non-terminal field stands for its terminal fields.
+//   - event.value, which sets the field's value, and event.target.
+//   - AFSimple_Calculate (SUM, AVG, PRD, MIN, MAX, over an array of field
+//     names or a comma-separated list), AFMakeNumber, AFSimple and
+//     AFMakeArrayFromList, the functions Acrobat's form builder writes. A sum
+//     is rounded to six decimals.
+//
+// A script that uses anything else fails: a regular expression, a class, a
+// generator, eval, JSON, Date and the current date, the formatting functions
+// (AFNumber_Format and the other AF*_Format and AF*_Keystroke functions),
+// util, app, console, a dialog, a submission, or a script longer than 64 KiB.
+//
+// The scripts run in the calling goroutine, under ctx and a budget a document
+// of one second and of 32 MiB of the values they create and read. A ctx done
+// while they run returns its error. A budget spent leaves every field with the
+// value the document stores: a script that never ends, or that allocates
+// without end, costs a second or 32 MiB, not the call, and nothing it started
+// runs after the call returns.
 //
 // Use [Reader.FormData] for the flat name-to-value mapping of the fields that
 // actually carry a value.
