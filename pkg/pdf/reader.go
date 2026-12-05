@@ -1244,7 +1244,8 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 // other fields, with the functions, in the order and under the budget
 // [Reader.FormFields] describes; a script that fails leaves the value the
 // document stores, and only [Reader.FormFields] says why, in
-// [models.FormField.CalculationError].
+// [models.FormField.CalculationError]. It reads a large form within the
+// bounds [Reader.FormFields] states.
 //
 // Use [Reader.FormFields] to list every field, including the ones nobody
 // filled in.
@@ -1320,6 +1321,17 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // the budget as its reason, whichever script was running: a script that never
 // ends, or that allocates without end, costs a second or 32 MiB, not the call,
 // and nothing it started runs after the call returns.
+//
+// # Large forms
+//
+// The walk of the field tree reads at most 262,144 of its nodes, and as many
+// again of the widgets the pages hold that the form does not list. The text it
+// makes, the names, values, calculate scripts, options and states of the
+// fields, takes at most a sixteenth of [models.Limits.MaxStreamBytes], 16 MiB
+// by default. Past either bound it stops and returns the fields read before
+// it, in their order, without an error. The text bound matters for a tree
+// that repeats what the file holds once: a fully qualified name repeats its
+// parent's at every kid, and a field reports the options it inherits.
 //
 // Use [Reader.FormData] for the flat name-to-value mapping of the fields that
 // actually carry a value.
