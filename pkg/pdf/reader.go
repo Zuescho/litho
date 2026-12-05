@@ -1244,10 +1244,18 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 //
 // A field's calculation script (ISO 32000-1, 12.6.3) sets the value reported
 // for it, best effort: a script that fails leaves the value the document
-// stores. The scripts run in document order, under ctx and a budget of one
-// second a document. A ctx done while they run returns its error. A budget
-// spent leaves every field with the value the document stores: a script that
-// never ends costs a second, not the call.
+// stores. litho runs the part of JavaScript calculation scripts use, in an
+// interpreter of its own, with this.getField(name).value and event.value of
+// the Acrobat API. A script that uses anything else fails: a regular
+// expression, a class, a generator, eval, JSON, Date, a function of a viewer
+// (AFSimple_Calculate, util, app), or a script longer than 256 KiB.
+//
+// The scripts run in document order, in the calling goroutine, under ctx and
+// a budget a document of one second and of 32 MiB of the values they create.
+// A ctx done while they run returns its error. A budget spent leaves every
+// field with the value the document stores: a script that never ends, or that
+// allocates without end, costs a second or 32 MiB, not the call, and nothing
+// it started runs after the call returns.
 //
 // Use [Reader.FormData] for the flat name-to-value mapping of the fields that
 // actually carry a value.
