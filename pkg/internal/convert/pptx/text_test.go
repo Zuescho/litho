@@ -336,6 +336,8 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 //
 //   - probe, pptx: datelang-runs.pptx prints in PowerPoint on 4 December
 //     2026 at 18:04:53 the strings of printed, slide by slide.
+//   - probe, pptx: pptdates2-languages.pptx prints in PowerPoint on 5
+//     December 2026 at 09:58:22 the strings of printed2, slide by slide.
 //   - litho/pptx: text-fields prints in PowerPoint on 2 December 2026 at
 //     7:08:28 the en-US strings of early, and "02.12.2026" for the
 //     datetime1 field of a de-DE run.
@@ -493,11 +495,296 @@ func TestText_DateFieldFormats(t *testing.T) {
 			"datetimeFigureOut": "04-12-2026",
 		},
 	}
+	// The second print, in the morning of a day below ten. "X" is the
+	// text the field saved, which PowerPoint prints for zh-CN datetime3.
+	printed2 := map[string]map[string]string{
+		"it-IT": {
+			"datetime":          "05/12/2026",
+			"datetime1":         "05/12/2026",
+			"datetime2":         "sabato 5 dicembre 2026",
+			"datetime3":         "dic. ’26",
+			"datetime4":         "5 dicembre 2026",
+			"datetime5":         "5-12.-26",
+			"datetime6":         "dicembre ’26",
+			"datetime7":         "dic-26",
+			"datetime8":         "05/12/2026 09:58",
+			"datetime9":         "05/12/2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58",
+			"datetime13":        "9:58:22",
+			"datetimeFigureOut": "05/12/2026",
+		},
+		"pt-BR": {
+			"datetime":          "05/12/2026",
+			"datetime1":         "05/12/2026",
+			"datetime2":         "sábado, 5 de dezembro de 2026",
+			"datetime3":         "05.12.26",
+			"datetime4":         "5 de dezembro de 2026",
+			"datetime5":         "5-dez-26",
+			"datetime6":         "dezembro de 26",
+			"datetime7":         "dez-26",
+			"datetime8":         "05/12/2026 09:58",
+			"datetime9":         "05/12/2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58",
+			"datetime13":        "9:58:22",
+			"datetimeFigureOut": "05/12/2026",
+		},
+		"pt-PT": {
+			"datetime":          "05/12/2026",
+			"datetime1":         "05/12/2026",
+			"datetime2":         "sábado, 5 de dezembro de 2026",
+			"datetime3":         "05.12.26",
+			"datetime4":         "5 de dezembro de 2026",
+			"datetime5":         "5-dez-26",
+			"datetime6":         "dezembro de 26",
+			"datetime7":         "dez-26",
+			"datetime8":         "05/12/2026 09:58",
+			"datetime9":         "05/12/2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58",
+			"datetime13":        "9:58:22",
+			"datetimeFigureOut": "05/12/2026",
+		},
+		"nl-NL": {
+			"datetime":          "5-12-2026",
+			"datetime1":         "5-12-2026",
+			"datetime2":         "zaterdag 5 december 2026",
+			"datetime3":         "5/12/26",
+			"datetime4":         "5 december 2026",
+			"datetime5":         "5-dec-26",
+			"datetime6":         "december ’26",
+			"datetime7":         "dec-26",
+			"datetime8":         "5-12-2026 09:58",
+			"datetime9":         "5-12-2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58",
+			"datetime13":        "9:58:22",
+			"datetimeFigureOut": "5-12-2026",
+		},
+		"pl-PL": {
+			"datetime":          "05.12.2026",
+			"datetime1":         "05.12.2026",
+			"datetime2":         "sobota, 5 grudnia 2026",
+			"datetime3":         "05/12/26",
+			"datetime4":         "5 grudnia 2026",
+			"datetime5":         "5-gru-26",
+			"datetime6":         "grudzień 26",
+			"datetime7":         "gru-26",
+			"datetime8":         "05.12.2026 09:58",
+			"datetime9":         "05.12.2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 AM",
+			"datetime13":        "9:58:22 AM",
+			"datetimeFigureOut": "05.12.2026",
+		},
+		"hu-HU": {
+			"datetime":          "2026. 12. 05.",
+			"datetime1":         "2026. 12. 05.",
+			"datetime2":         "2026. december 5., szombat",
+			"datetime3":         "’26 dec.",
+			"datetime4":         "2026. december 5.",
+			"datetime5":         "26-dec.-5",
+			"datetime6":         "’26 december",
+			"datetime7":         "dec.-26",
+			"datetime8":         "2026. 12. 05. 9:58",
+			"datetime9":         "2026. 12. 05. 9:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "de. 9:58",
+			"datetime13":        "de. 9:58:22",
+			"datetimeFigureOut": "2026. 12. 05.",
+		},
+		"tr-TR": {
+			"datetime":          "5.12.2026",
+			"datetime1":         "5.12.2026",
+			"datetime2":         "5 Aralık 2026 Cumartesi",
+			"datetime3":         "5/12/26",
+			"datetime4":         "5 Aralık 2026",
+			"datetime5":         "5-Ara-26",
+			"datetime6":         "Aralık 26",
+			"datetime7":         "Ara-26",
+			"datetime8":         "5.12.2026 09:58",
+			"datetime9":         "5.12.2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 ÖÖ",
+			"datetime13":        "9:58:22 ÖÖ",
+			"datetimeFigureOut": "5.12.2026",
+		},
+		"cs-CZ": {
+			"datetime":          "05.12.2026",
+			"datetime1":         "05.12.2026",
+			"datetime2":         "sobota 5. prosince 2026",
+			"datetime3":         "05/12/26",
+			"datetime4":         "5. prosince 2026",
+			"datetime5":         "5-pro-26",
+			"datetime6":         "prosinec ’26",
+			"datetime7":         "pro-26",
+			"datetime8":         "05.12.2026 9:58",
+			"datetime9":         "05.12.2026 9:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 dop.",
+			"datetime13":        "9:58:22 dop.",
+			"datetimeFigureOut": "05.12.2026",
+		},
+		"sv-SE": {
+			"datetime":          "2026-12-05",
+			"datetime1":         "2026-12-05",
+			"datetime2":         "lördag den 5 december 2026",
+			"datetime3":         "26-12-05",
+			"datetime4":         "5 december 2026",
+			"datetime5":         "5 dec -26",
+			"datetime6":         "december 2026",
+			"datetime7":         "den 5 december 2026",
+			"datetime8":         "2026-12-05 09:58",
+			"datetime9":         "26-12-05 09:58",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9.58",
+			"datetime13":        "9.58",
+			"datetimeFigureOut": "2026-12-05",
+		},
+		"de-AT": {
+			"datetime":          "05.12.2026",
+			"datetime1":         "05.12.2026",
+			"datetime2":         "Samstag, 5. Dezember 2026",
+			"datetime3":         "05/12/26",
+			"datetime4":         "5. Dezember 2026",
+			"datetime5":         "26-12-05",
+			"datetime6":         "Dezember 26",
+			"datetime7":         "Dez-26",
+			"datetime8":         "05.12.2026 09:58",
+			"datetime9":         "05.12.2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 AM",
+			"datetime13":        "9:58:22 AM",
+			"datetimeFigureOut": "05.12.2026",
+		},
+		"de-CH": {
+			"datetime":          "05.12.2026",
+			"datetime1":         "05.12.2026",
+			"datetime2":         "Samstag, 5. Dezember 2026",
+			"datetime3":         "05/12/26",
+			"datetime4":         "5. Dezember 2026",
+			"datetime5":         "26-12-05",
+			"datetime6":         "Dezember 26",
+			"datetime7":         "Dez-26",
+			"datetime8":         "05.12.2026 09:58",
+			"datetime9":         "05.12.2026 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 AM",
+			"datetime13":        "9:58:22 AM",
+			"datetimeFigureOut": "05.12.2026",
+		},
+		"fr-CA": {
+			"datetime":          "2026-12-05",
+			"datetime1":         "2026-12-05",
+			"datetime2":         "samedi, 5 décembre 2026",
+			"datetime3":         "26/12/05",
+			"datetime4":         "5 décembre 2026",
+			"datetime5":         "26-déc.-5",
+			"datetime6":         "décembre 26",
+			"datetime7":         "déc.-26",
+			"datetime8":         "2026-12-05 09:58",
+			"datetime9":         "2026-12-05 09:58:22",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58",
+			"datetime13":        "9:58:22",
+			"datetimeFigureOut": "2026-12-05",
+		},
+		"es-MX": {
+			"datetime":          "05/12/2026",
+			"datetime1":         "05/12/2026",
+			"datetime2":         "sábado, 5 de diciembre de 2026",
+			"datetime3":         "05.12.26",
+			"datetime4":         "5 de diciembre de 2026",
+			"datetime5":         "5-dic.-26",
+			"datetime6":         "diciembre de 2026",
+			"datetime7":         "dic.-26",
+			"datetime8":         "05/12/2026 09:58 a. m.",
+			"datetime9":         "05/12/2026 09:58:22 a. m.",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 a. m.",
+			"datetime13":        "9:58:22 a. m.",
+			"datetimeFigureOut": "05/12/2026",
+		},
+		"en-AU": {
+			"datetime":          "5/12/2026",
+			"datetime1":         "5/12/2026",
+			"datetime2":         "Saturday, 5 December 2026",
+			"datetime3":         "5 December, 2026",
+			"datetime4":         "5 December 2026",
+			"datetime5":         "5-Dec-26",
+			"datetime6":         "December 26",
+			"datetime7":         "Dec-26",
+			"datetime8":         "5/12/2026 9:58 AM",
+			"datetime9":         "5/12/2026 9:58:22 AM",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "9:58 AM",
+			"datetime13":        "9:58:22 AM",
+			"datetimeFigureOut": "5/12/2026",
+		},
+		"zh-CN": {
+			"datetime":          "12/5/2026",
+			"datetime1":         "12/5/2026",
+			"datetime2":         "2026年12月5日",
+			"datetime3":         "X",
+			"datetime4":         "2026年12月5日星期六",
+			"datetime5":         "5-Dec-26",
+			"datetime6":         "2026年12月",
+			"datetime7":         "Dec-26",
+			"datetime8":         "2026年12月5日9时58分",
+			"datetime9":         "12/5/2026 9:58:22 AM",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "上午9时58分",
+			"datetime13":        "上午9时58分22秒",
+			"datetimeFigureOut": "12/5/2026",
+		},
+		"ko-KR": {
+			"datetime":          "12/5/2026",
+			"datetime1":         "12/5/2026",
+			"datetime2":         "2026년 12월 5일 토요일",
+			"datetime3":         "단기 4359년 12월 5일",
+			"datetime4":         "2026년 12월 5일",
+			"datetime5":         "5-Dec-26",
+			"datetime6":         "2026년 12월",
+			"datetime7":         "단기 4359년 12월",
+			"datetime8":         "12/5/2026 9:58 AM",
+			"datetime9":         "12/5/2026 9:58:22 AM",
+			"datetime10":        "09:58",
+			"datetime11":        "09:58:22",
+			"datetime12":        "오전 9시 58분",
+			"datetime13":        "오전 9시 58분 22초",
+			"datetimeFigureOut": "12/5/2026",
+		},
+	}
 	at := time.Date(2026, 12, 4, 18, 4, 53, 0, time.UTC)
-	for lang, fields := range printed {
-		for typ, want := range fields {
-			if got := format(t, typ, lang, at); got != want {
-				t.Errorf("%s %s prints %q, want %q", lang, typ, got, want)
+	at2 := time.Date(2026, 12, 5, 9, 58, 22, 0, time.UTC)
+	for _, p := range []struct {
+		fields map[string]map[string]string
+		at     time.Time
+	}{{printed, at}, {printed2, at2}} {
+		for lang, fields := range p.fields {
+			for typ, want := range fields {
+				if want == "X" {
+					want = ""
+				}
+				if got := format(t, typ, lang, p.at); got != want {
+					t.Errorf("%s %s prints %q, want %q", lang, typ, got, want)
+				}
 			}
 		}
 	}
@@ -514,16 +801,10 @@ func TestText_DateFieldFormats(t *testing.T) {
 		{"datetime1", "x-unknown", "12/2/2026"},
 		{"slidenum", "en-US", ""},
 		{"slidenum", "de-DE", ""},
-		// A language PowerPoint was not read in: its own numeric and long
-		// dates, the shared forms in its own names.
-		{"datetime1", "it-IT", "02/12/2026"},
-		{"datetime3", "it-IT", "02.12.26"},
-		{"datetime5", "it-IT", "2-dic-26"},
-		{"datetime8", "it-IT", "02/12/2026 07:08"},
-		{"datetime12", "it-IT", "7:08"},
+		{"datetime3", "it-IT", "dic. ’26"},
 		{"datetime12", "en-AU", "7:08 AM"},
 		{"datetime6", "ru-RU", "декабрь 26"},
-		{"datetime3", "en-AU", "2 December 2026"},
+		{"datetime3", "en-AU", "2 December, 2026"},
 	} {
 		if got := format(t, c.typ, c.lang, early); got != c.want {
 			t.Errorf("%s %s prints %q, want %q", c.lang, c.typ, got, c.want)
@@ -531,6 +812,34 @@ func TestText_DateFieldFormats(t *testing.T) {
 	}
 	if got := format(t, "datetime6", "ru-RU", time.Date(2026, 3, 9, 9, 0, 0, 0, time.UTC)); got != "март 26" {
 		t.Errorf("ru-RU datetime6 in March prints %q, want март 26", got)
+	}
+	// The afternoon, a minute below ten and other months: the halves of
+	// the day the languages name, the Windows abbreviations written where
+	// the language's data has Roman numerals, the Dangi year.
+	late := time.Date(2027, 3, 1, 12, 5, 7, 0, time.UTC)
+	for _, c := range []struct{ typ, lang, want string }{
+		{"datetime12", "tr-TR", "12:05 ÖS"},
+		{"datetime9", "es-MX", "01/03/2027 12:05:07 p. m."},
+		{"datetime13", "hu-HU", "du. 12:05:07"},
+		{"datetime12", "cs-CZ", "12:05 odp."},
+		{"datetime12", "zh-CN", "下午12时5分"},
+		{"datetime12", "ko-KR", "오후 12시 5분"},
+		{"datetime12", "de-AT", "12:05 PM"},
+		{"datetime12", "sv-SE", "12.05"},
+		{"datetime5", "pl-PL", "1-mar-27"},
+		{"datetime7", "cs-CZ", "bře-27"},
+		{"datetime3", "hu-HU", "’27 márc."},
+		{"datetime7", "ko-KR", "단기 4360년 3월"},
+		{"datetime", "nl-NL", "1-3-2027"},
+		{"datetime", "tr-TR", "1.03.2027"},
+		{"datetime", "en-AU", "1/03/2027"},
+	} {
+		if got := format(t, c.typ, c.lang, late); got != c.want {
+			t.Errorf("%s %s prints %q, want %q", c.lang, c.typ, got, c.want)
+		}
+	}
+	if got := format(t, "datetime8", "es-MX", time.Date(2027, 3, 1, 18, 4, 0, 0, time.UTC)); got != "01/03/2027 06:04 p. m." {
+		t.Errorf("es-MX datetime8 at 18:04 prints %q, want 01/03/2027 06:04 p. m.", got)
 	}
 	// The Japanese era: its year counted from 1 on the day it begins, its
 	// numbers in kanji numerals for datetime7.
@@ -596,6 +905,30 @@ func TestFieldLocale_RunLanguage(t *testing.T) {
 	}
 	if runs[1].Format != "DD.MM.YYYY" || runs[1].Locale != models.LocaleDeDE {
 		t.Errorf("a de-DE run: format %q, locale %q", runs[1].Format, runs[1].Locale)
+	}
+}
+
+// TestText_DateFieldSavedText locks the field PowerPoint prints the
+// saved text of: a zh-CN datetime3 field reads as its text, no date.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptdates2-languages.pptx prints in PowerPoint on 5
+//     December 2026 the saved "X" of its zh-CN datetime3 field.
+func TestText_DateFieldSavedText(t *testing.T) {
+	t.Parallel()
+	s := oneSlide(t, textBox("TB", 0, 0, 1397000, 127000, `<a:bodyPr/><a:p>`+
+		`<a:fld id="{1}" type="datetime3"><a:rPr lang="zh-CN"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{2}" type="datetime2"><a:rPr lang="zh-CN"/><a:t>X</a:t></a:fld></a:p>`))
+	runs := s.Shapes[0].Text.Paragraphs[0].Runs
+	if len(runs) != 2 {
+		t.Fatalf("runs %+v", runs)
+	}
+	if runs[0].Field != slides.FieldNone || runs[0].Text != "X" {
+		t.Errorf("zh-CN datetime3: field %v, text %q, want the saved text", runs[0].Field, runs[0].Text)
+	}
+	if runs[1].Field != slides.FieldDate {
+		t.Errorf("zh-CN datetime2: field %v, want a date", runs[1].Field)
 	}
 }
 

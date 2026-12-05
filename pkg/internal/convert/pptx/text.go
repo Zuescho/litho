@@ -513,6 +513,10 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
 					loc := fieldLocale(r.locale, attr(pr, "lang"))
 					run.Format, run.Locale = dateFormat(attr(k, "type"), loc, r.printDate)
+					if run.Format == "" {
+						// PowerPoint prints the text the field saved.
+						run.Field = slides.FieldNone
+					}
 				}
 			}
 			if h := pr.Child(ooxml.NSA, "hlinkClick"); h != nil {
