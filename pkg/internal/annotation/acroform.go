@@ -321,7 +321,10 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
 	// value it displays from the values read above.
-	run := calculationOrder(col.calcScripts, col.order)
+	run, err := calculationRun(ctx, doc, acroFormDict, col)
+	if err != nil {
+		return nil, err
+	}
 	if err := runCalculations(ctx, doc, col.calcScripts, run, col.order, col.formData); err != nil {
 		return nil, err
 	}
@@ -562,6 +565,12 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 				fullName = fullName + "." + partialName
 			} else {
 				fullName = partialName
+			}
+		}
+
+		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok && fullName != "" {
+			if _, named := col.objNames[ref.ObjectNum]; !named {
+				col.objNames[ref.ObjectNum] = fullName
 			}
 		}
 

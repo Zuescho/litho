@@ -9,6 +9,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/formcalc"
 )
@@ -29,8 +30,8 @@ const maxCalculationTime = time.Second
 // assign, and writes its own field's value to event.value, the part of the
 // Acrobat JavaScript API calculations use.
 //
-// The scripts of the fields run lists run once each, in its order; a name
-// without a script is skipped.
+// The scripts of the fields run lists run once each, in its order (see
+// [calculationRun]); a name without a script is skipped.
 //
 // The scripts run in [formcalc]'s interpreter, which counts every step and
 // every value it makes, in the calling goroutine: nothing a script does
@@ -122,6 +123,62 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 
 	maps.Copy(formData, values)
 	return nil
+}
+
+// calculationRun returns the names of the fields whose calculate actions
+// run, in the order they run, from the scripts the field tree holds and the
+// names of its terminal fields in document order.
+//
+// A form with a calculation order runs the fields its /CO array lists, in its
+// order, each once: ISO 32000-1, 12.7.2, Table 218 says /CO defines the order
+// in which the fields with calculation actions are recalculated, and 12.6.3,
+// Table 196, entry C, defers to it. A field with a calculate action that /CO
+// does not list is not recalculated, as Acrobat and PDF.js leave it. One pass
+// is what a viewer runs when a value changes: fields that feed each other
+// each run once, on the values the pass has reached.
+//
+// A form without /CO, which ISO 32000-1 makes optional, runs every calculate
+// action, in document order and then by name ([calculationOrder]): a
+// deliberate leniency toward producers that write calculate actions and no
+// order, whose fields would otherwise never compute.
+func calculationRun(ctx context.Context, doc *document.Document, acroForm ast.PdfDict, col *fieldCollector) ([]string, error) {
+	if len(col.calcScripts) == 0 {
+		return nil, nil
+	}
+	coObj, ok := acroForm["CO"]
+	if !ok {
+		return calculationOrder(col.calcScripts, col.order), nil
+	}
+	co, err := document.ResolveArray(ctx, doc, coObj)
+	if err != nil {
+		doc.Logger.Debug("resolving the calculation order; running no calculation", slog.Any("err", err))
+		return nil, nil
+	}
+	run := make([]string, 0, min(len(co), len(col.calcScripts)))
+	listed := make(map[string]bool, len(run))
+	for i, item := range co {
+		if i%1024 == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("reading the calculation order: %w", err)
+			}
+		}
+		// Table 218 lists indirect references to field dictionaries: a
+		// direct entry names no field of the tree.
+		ref, ok := item.(ast.PdfIndirectRef)
+		if !ok {
+			continue
+		}
+		name, ok := col.objNames[ref.ObjectNum]
+		if !ok || listed[name] {
+			continue
+		}
+		if _, ok := col.calcScripts[name]; !ok {
+			continue
+		}
+		listed[name] = true
+		run = append(run, name)
+	}
+	return run, nil
 }
 
 // calculationOrder returns the names of scripts as the order argument lists

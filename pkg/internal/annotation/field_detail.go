@@ -47,6 +47,10 @@ type fieldCollector struct {
 	// number, for a widget only its /P places.
 	widgets map[int]widgetPlace
 	pages   map[int]int
+	// objNames maps the object number of a field to its fully qualified
+	// name, the first the walk gave it, which the calculation order (/CO)
+	// lists fields by.
+	objNames map[int]string
 }
 
 // fieldDetail is what a [fieldCollector] learns of one field: its description,
@@ -66,6 +70,7 @@ func newFieldCollector() *fieldCollector {
 		details:     make(map[string]*fieldDetail),
 		widgets:     make(map[int]widgetPlace),
 		pages:       make(map[int]int),
+		objNames:    make(map[int]string),
 	}
 }
 
