@@ -290,12 +290,16 @@ func (in *Interpreter) iterationItems(v value, of bool) ([]value, error) {
 			return nil, err
 		}
 		items := make([]value, 0, n)
-		for i := range n {
-			if of {
-				items = append(items, substring(v, i, i+1))
-			} else {
-				items = append(items, numberToString(float64(i)))
+		if of {
+			// A for-of loop visits a text by code points (ECMA-262,
+			// 22.1.5.1), a surrogate pair as one.
+			for _, r := range v {
+				items = append(items, string(r))
 			}
+			return items, nil
+		}
+		for i := range n {
+			items = append(items, numberToString(float64(i)))
 		}
 		return items, nil
 	case *object:

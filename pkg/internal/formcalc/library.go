@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/dop251/goja/ftoa"
 	"github.com/dop251/goja/token"
@@ -412,10 +413,7 @@ func (in *Interpreter) stringLibrary() map[string]*object {
 		if isASCII(s) {
 			return float64(s[n]), nil
 		}
-		if err := in.charge(2 * len(s)); err != nil {
-			return nil, err
-		}
-		return float64(units(s)[n]), nil
+		return float64(unitAt(s, n)), nil
 	})
 	indexOf := func(last bool) func(ctx context.Context, in *Interpreter, s string, args []value) (value, error) {
 		return func(ctx context.Context, in *Interpreter, s string, args []value) (value, error) {
@@ -423,27 +421,26 @@ func (in *Interpreter) stringLibrary() map[string]*object {
 			if err != nil {
 				return nil, err
 			}
-			if !isASCII(s) || !isASCII(sub) {
-				// Offsets count UTF-16 code units; the byte search below
-				// would count bytes.
-				if err := in.charge(2 * (len(s) + len(sub))); err != nil {
-					return nil, err
-				}
-				return float64(unitIndex(units(s), units(sub), last)), nil
-			}
+			// The search runs on bytes: UTF-8 is self-synchronising, so a
+			// match of bytes is a match of characters, and the offsets
+			// convert to and from code units.
 			if last {
-				return float64(strings.LastIndex(s, sub)), nil
+				i := strings.LastIndex(s, sub)
+				if i < 0 {
+					return -1.0, nil
+				}
+				return float64(utf16Length(s[:i])), nil
 			}
 			from, err := numArg(ctx, in, args, 1, 0)
 			if err != nil {
 				return nil, err
 			}
-			start := clampIndex(math.Max(toInteger(from), 0), len(s))
+			start := byteOffset(s, clampIndex(math.Max(toInteger(from), 0), utf16Length(s)))
 			i := strings.Index(s[start:], sub)
 			if i < 0 {
 				return -1.0, nil
 			}
-			return float64(start + i), nil
+			return float64(utf16Length(s[:start+i])), nil
 		}
 	}
 	method("indexOf", indexOf(false))
@@ -573,18 +570,21 @@ func (in *Interpreter) stringLibrary() map[string]*object {
 				return nil, in.charge(-1)
 			}
 			want := int(l) - n // fits int: l is at most MaxMemory, checked above.
-			if err := in.chargeString(len(s) + 4*want); err != nil {
+			if err := in.chargeString(len(s) + 10*want); err != nil {
 				return nil, err
 			}
-			fu := units(filler)
+			if err := in.charge(6 * len(filler)); err != nil {
+				return nil, err
+			}
+			fu := utf16.Encode([]rune(filler))
 			fill := make([]uint16, 0, want)
 			for len(fill) < want {
 				fill = append(fill, fu[:min(len(fu), want-len(fill))]...)
 			}
 			if start {
-				return fromUnits(fill) + s, nil
+				return string(utf16.Decode(fill)) + s, nil
 			}
-			return s + fromUnits(fill), nil
+			return s + string(utf16.Decode(fill)), nil
 		}
 	}
 	method("padStart", pad(true))
@@ -614,9 +614,7 @@ func (in *Interpreter) stringLibrary() map[string]*object {
 				if err := in.charge(n * (costElement + costString + 4)); err != nil {
 					return nil, err
 				}
-				for i := range n {
-					parts = append(parts, substring(s, i, i+1))
-				}
+				parts = unitStrings(s)
 			} else {
 				if err := in.charge(len(s) + (strings.Count(s, sep)+1)*(costElement+costString)); err != nil {
 					return nil, err
@@ -697,28 +695,6 @@ func expandReplacement(rep, match, before, after string) string {
 		i++
 	}
 	return b.String()
-}
-
-// unitIndex returns the first, or with last the last, offset of sub in s, in
-// code units, or -1.
-func unitIndex(s, sub []uint16, last bool) int {
-	found := -1
-	for i := 0; i+len(sub) <= len(s); i++ {
-		match := true
-		for j := range sub {
-			if s[i+j] != sub[j] {
-				match = false
-				break
-			}
-		}
-		if match {
-			found = i
-			if !last {
-				return i
-			}
-		}
-	}
-	return found
 }
 
 // thisArray returns the array a method was called on.

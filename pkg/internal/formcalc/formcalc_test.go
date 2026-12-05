@@ -149,6 +149,8 @@ var honestScripts = []string{
 	`event.value = "abc".replace("b", function (m) { return m.toUpperCase(); });`,
 	`event.value = " x ".trim() + "ab".repeat(3) + "5".padStart(3, "0") + "5".padEnd(3, "*");`,
 	`event.value = "Straße".toUpperCase() + "ÉCOLE".toLowerCase();`,
+	`var s = "a😀bé😀"; event.value = s.substring(1, 3) + s.substring(3, 5) + s.charCodeAt(2) + s.charCodeAt(5) + s.indexOf("é") + s.indexOf("😀", 2) + s.lastIndexOf("😀") + s.slice(-3) + s.split("").length + ("é" < "😀") + ("😀" < "\uffff");`,
+	`var t = ""; for (var c of "x😀é") { t += c.length; } event.value = t + "x😀é".split("").join("|");`,
 	`event.value = "héllo".length + "héllo".charAt(1) + "😀a".length + "😀a".indexOf("a");`,
 	`event.value = "abc".includes("b") + "abc".startsWith("a") + "abc".endsWith("c");`,
 	`event.value = Math.round(2.5) + "," + Math.round(-2.5) + "," + Math.round(-0.4) + "," + Math.max() + "," + Math.min(1, "2") + "," + Math.max(1, NaN);`,
@@ -264,6 +266,7 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 		`event.value = new Array(1 << 28);`,
 		`var a = []; a[1e9] = 1;`,
 		`var a = []; a[4294967294] = 1;`,
+		`var s = "é😀".repeat(1 << 18); while (true) { s.split(""); }`,
 		`var a = []; a.length = 4e9 - 1;`,
 		`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`,
 		`var fs = []; while (true) { fs.push(function () {}); }`,
@@ -300,6 +303,7 @@ func TestRun_StopsAtItsDeadline(t *testing.T) {
 		`event.value = {toString: function () { while (true) {} }};`,
 		`function f() { try { f(); } catch (e) { f(); } } f();`,
 		`var a = [1, 2, 3]; while (true) { a.join(); a.indexOf(4); }`,
+		`var s = "é".repeat(1 << 21); while (true) { s.charAt(2000000); s.charCodeAt(2000000); s.indexOf("x", 1000000); s < s + "a"; }`,
 	} {
 		start := time.Now()
 		_, err := runScript(context.Background(), script, 100*time.Millisecond)

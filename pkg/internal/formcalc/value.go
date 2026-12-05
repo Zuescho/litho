@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
@@ -174,17 +175,59 @@ func isASCII(s string) bool {
 	return true
 }
 
-// units returns the UTF-16 code units of s.
-func units(s string) []uint16 {
-	return utf16.Encode([]rune(s))
+// The helpers below read text by UTF-16 code units, the units a script
+// counts, without converting the whole text: a text may be as long as the
+// memory budget, and a conversion per call would allocate several times its
+// size, uncharged.
+
+// unitsOf returns the UTF-16 code units of r: one, or a surrogate pair.
+func unitsOf(r rune) (hi, lo uint16, pair bool) {
+	if r < 0x10000 {
+		return uint16(r), 0, false //nolint:gosec // A decoded rune is in [0, 0x10000) here.
+	}
+	h, l := utf16.EncodeRune(r)
+	return uint16(h), uint16(l), true //nolint:gosec // Surrogates are in [0xD800, 0xE000).
 }
 
-// fromUnits returns the text of UTF-16 code units, a lone surrogate replaced.
-func fromUnits(u []uint16) string {
-	return string(utf16.Decode(u))
+// unitAt returns the code unit at index n of s, n being below its length.
+func unitAt(s string, n int) uint16 {
+	u := 0
+	for _, r := range s {
+		hi, lo, pair := unitsOf(r)
+		if u == n {
+			return hi
+		}
+		if pair {
+			if u+1 == n {
+				return lo
+			}
+			u++
+		}
+		u++
+	}
+	return 0
 }
 
-// substring returns the code units [from, to) of s, both in [0, length].
+// byteOffset returns the offset in bytes of the code unit n of s, n in
+// [0, length]; an offset inside a surrogate pair moves to the pair's end.
+func byteOffset(s string, n int) int {
+	u := 0
+	for i, r := range s {
+		if u >= n {
+			return i
+		}
+		u++
+		if r >= 0x10000 {
+			u++
+		}
+	}
+	return len(s)
+}
+
+// substring returns the code units [from, to) of s, both in [0, length]. Half
+// of a surrogate pair reads as U+FFFD: a text is held as UTF-8, which cannot
+// hold a lone surrogate, so two halves taken apart do not join again as they
+// do in an engine that holds UTF-16.
 func substring(s string, from, to int) string {
 	if from >= to {
 		return ""
@@ -192,31 +235,76 @@ func substring(s string, from, to int) string {
 	if isASCII(s) {
 		return s[from:to]
 	}
-	return fromUnits(units(s)[from:to])
+	var b strings.Builder
+	u := 0
+	for _, r := range s {
+		if u >= to {
+			break
+		}
+		width := 1
+		if r >= 0x10000 {
+			width = 2
+		}
+		switch {
+		case u >= from && u+width <= to:
+			b.WriteRune(r)
+		case u+width > from:
+			b.WriteRune(utf8.RuneError)
+		}
+		u += width
+	}
+	return b.String()
+}
+
+// unitStrings returns each code unit of s as a text of its own, in one pass:
+// what split("") yields.
+func unitStrings(s string) []string {
+	parts := make([]string, 0, len(s))
+	for _, r := range s {
+		if r >= 0x10000 {
+			parts = append(parts, string(utf8.RuneError), string(utf8.RuneError))
+			continue
+		}
+		parts = append(parts, string(r))
+	}
+	return parts
 }
 
 // compareStrings compares a and b by their UTF-16 code units, as the
 // relational operators do (ECMA-262, 7.2.13).
 func compareStrings(a, b string) int {
-	if isASCII(a) && isASCII(b) {
-		switch {
-		case a < b:
-			return -1
-		case a > b:
-			return 1
+	for a != "" && b != "" {
+		ra, na := utf8.DecodeRuneInString(a)
+		rb, nb := utf8.DecodeRuneInString(b)
+		a, b = a[na:], b[nb:]
+		if ra == rb {
+			continue
 		}
-		return 0
-	}
-	ua, ub := units(a), units(b)
-	for i := 0; i < len(ua) && i < len(ub); i++ {
-		if ua[i] != ub[i] {
-			if ua[i] < ub[i] {
-				return -1
-			}
-			return 1
+		ha, la, _ := unitsOf(ra)
+		hb, lb, _ := unitsOf(rb)
+		if ha != hb {
+			return cmpUnit(ha, hb)
 		}
+		return cmpUnit(la, lb)
 	}
-	return len(ua) - len(ub)
+	switch {
+	case a != "":
+		return 1
+	case b != "":
+		return -1
+	}
+	return 0
+}
+
+// cmpUnit compares two code units.
+func cmpUnit(a, b uint16) int {
+	switch {
+	case a < b:
+		return -1
+	case a > b:
+		return 1
+	}
+	return 0
 }
 
 // propertyKey converts a primitive to the key of a property.
