@@ -27,10 +27,16 @@ type streamRepair func(ctx context.Context, data []byte, colourOff bool) ([]byte
 // walkContentStreams repairs with repair every content stream the pages of doc
 // draw, as [contentStreamWalk] reaches them, and returns how many it rewrote.
 // fixer names the caller in the log of a write that cannot land.
+//
+// repair reads each operation alone, under no state an operation before it
+// leaves, so a page's content cut between two operations is repaired stream
+// by stream ([contentParts]).
 func walkContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, fixer string, repair contentRepair) (int, error) {
-	return walkStreams(ctx, alloc, doc, fixer, nil, func(ctx context.Context, data []byte, _ bool) ([]byte, func()) {
+	w := &contentStreamWalk{alloc: alloc, doc: doc, fixer: fixer, visited: make(map[int]bool), byParts: true}
+	w.repair = func(ctx context.Context, data []byte, _ bool) ([]byte, func()) {
 		return repair(ctx, data)
-	})
+	}
+	return w.run(ctx)
 }
 
 // resourceRepair is a [contentRepair] that may also name new image XObjects
@@ -70,6 +76,9 @@ func (w *contentStreamWalk) run(ctx context.Context) (int, error) {
 
 	entries := pageTreeEntries(ctx, alloc, doc, pages)
 	w.sharing = newContentSharing(entries)
+	if w.byParts {
+		w.parts = newContentParts(ctx, w, entries)
+	}
 	for i, pe := range entries {
 		if err := ctx.Err(); err != nil {
 			return 0, err
@@ -121,6 +130,10 @@ type contentStreamWalk struct {
 	// the /Contents it was read from ([contentsKey]), so a content several
 	// pages name is read and repaired once ([contentStreamWalk.pageContent]).
 	repaired map[string]pageRepair
+	// byParts tells that repair reads each operation alone, so parts finds
+	// the pages whose content is repaired stream by stream ([contentParts]).
+	byParts bool
+	parts   *contentParts
 }
 
 // pageRepair is what the walk's repair made of one page content: the bytes
@@ -209,6 +222,9 @@ func (w *contentStreamWalk) repairWith(ctx context.Context, data []byte, colourO
 func (w *contentStreamWalk) pageContent(ctx context.Context, pageDict ast.PdfDict, pageNum int, owner resourceOwner) {
 	contentsObj, ok := pageDict["Contents"]
 	if !ok {
+		return
+	}
+	if arr, isArray := contentsObj.(ast.PdfArray); isArray && w.pageParts(ctx, arr, pageNum) {
 		return
 	}
 	if w.resRepair == nil {
