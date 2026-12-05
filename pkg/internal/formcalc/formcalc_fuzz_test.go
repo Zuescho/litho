@@ -18,15 +18,27 @@ func FuzzRun(f *testing.F) {
 		`var keep = []; for (var i = 0; i < 1000; i++) { keep.push("ab".repeat(1 << 26) + i); } event.value = keep.length;`,
 		`AFSimple_Calculate("SUM", new Array ("N.REM1", "N.REM2"));`,
 		`event.value = AFMakeNumber(getField("T.TOTREM").value) - AFMa`,
+		`AFSimple_Calculate("SUM", ["row"]);`,
+		`AFSimple_Calculate("AVG", "row.a, row.b,a,comma");`,
+		`AFSimple_Calculate("PRD", "row,".repeat(100000) + "row");`,
+		`var a = []; for (var i = 0; i < 1000000; i++) { a.push("row"); } AFSimple_Calculate("MAX", a);`,
+		`while (true) { AFSimple_Calculate("MIN", ["row", "a"]); }`,
+		`getField("row.a").value = getField("row").getArray().length; event.target.value = AFMakeNumber(getField("row.a").value);`,
+		`event.value = AFSimple("SUM", AFMakeNumber("1,5"), AFMakeArrayFromList("a, b").length);`,
 	}, honestScripts...)
 	for _, s := range seeds {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, script string) {
 		const budget = 20 * time.Millisecond
-		in := New(time.Now().Add(budget), NewForm(nil, maps.Clone(testFields)))
+		values := maps.Clone(testFields)
+		values["row.a"], values["row.b"], values["row.sub.c"] = "1", "2,5", "x"
+		in := New(time.Now().Add(budget), NewForm(nil, values))
 		start := time.Now()
 		err := in.SetEvent()
+		if err == nil {
+			err = in.SetEventTarget("row.a")
+		}
 		if err == nil {
 			err = in.Run(context.Background(), script)
 		}
