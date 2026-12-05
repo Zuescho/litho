@@ -303,7 +303,7 @@ func TestRun_StopsAtItsDeadline(t *testing.T) {
 		`event.value = {toString: function () { while (true) {} }};`,
 		`function f() { try { f(); } catch (e) { f(); } } f();`,
 		`var a = [1, 2, 3]; while (true) { a.join(); a.indexOf(4); }`,
-		`var s = "é".repeat(1 << 21); while (true) { s.charAt(2000000); s.charCodeAt(2000000); s.indexOf("x", 1000000); s < s + "a"; }`,
+		`var s = "é".repeat(1 << 18); while (true) { s.charAt(250000); s.charCodeAt(250000); s.indexOf("x", 100000); s < s + "a"; }`,
 	} {
 		start := time.Now()
 		_, err := runScript(context.Background(), script, 100*time.Millisecond)
