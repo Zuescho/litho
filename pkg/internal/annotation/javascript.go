@@ -42,6 +42,59 @@ func ExtractDocumentScripts(ctx context.Context, doc *document.Document) ([]stri
 	return scripts, nil
 }
 
+// javaScriptEntry returns the /JS entry of action when action is a
+// JavaScript action (ISO 32000-1, 12.6.4.16, Table 217), unresolved, and
+// whether it is one that holds the entry.
+func javaScriptEntry(ctx context.Context, doc *document.Document, action ast.PdfDict) (ast.PdfObject, bool) {
+	if s, err := document.ResolveName(ctx, doc, action["S"]); err != nil || s != "JavaScript" {
+		return nil, false
+	}
+	js, ok := action["JS"]
+	return js, ok
+}
+
+// actionScript returns the script js holds, js being the /JS entry of a
+// JavaScript action, and whether it holds one. Every reader of a script calls
+// it, so a script reads the same wherever the document stores it.
+//
+// ISO 32000-1, 12.6.4.16, Table 217 makes the entry "a text string or text
+// stream", and 7.9.3 encodes a text stream's bytes by the rules of a text
+// string (7.9.2.2): UTF-16BE with its byte order mark, UTF-8 with its mark
+// from PDF 2.0, else PDFDocEncoding. Both forms decode through
+// [document.DecodePdfString], the stream once its filters are undone. A
+// stream whose filters fail, and any other object, hold no script.
+//
+// # Corpus evidence
+//
+//   - pdfjs, pdfcpu, govdocs, verapdf, litho/pdf: of 2,702 /JS entries, 358
+//     are streams; 54 of those hold a byte outside ASCII, 37 as UTF-16BE with
+//     its mark and 17 in PDFDocEncoding, and none as UTF-8.
+//   - pdfjs bug1899804.pdf: the calculate script of 2060.Barcode is a
+//     PDFDocEncoding stream naming the field "2060.Straße"; read as raw bytes
+//     it failed to parse.
+//   - pdfjs issue13132.pdf: the calculate scripts of 205_61 and 205_76 are
+//     PDFDocEncoding streams with a pound sign in an alert text; read as raw
+//     bytes they failed to parse.
+//   - pdfjs issue17906.pdf: 31 of its 32 document-level scripts are UTF-16BE
+//     streams.
+func actionScript(ctx context.Context, doc *document.Document, js ast.PdfObject) (string, bool) {
+	res, err := document.ResolveObject(ctx, doc, js)
+	if err != nil {
+		return "", false
+	}
+	switch v := res.(type) {
+	case ast.PdfString:
+		return document.DecodePdfString(v), true
+	case ast.PdfStream:
+		data, err := doc.DecodeStream(ctx, v)
+		if err != nil {
+			return "", false
+		}
+		return document.DecodePdfString(ast.PdfString(data)), true
+	}
+	return "", false
+}
+
 // maxJSNameTreeDepth bounds the walk over the document-level JavaScript name
 // tree. Anti-DoS guard, not spec-mandated: ISO 32000-1, 7.9.6 describes a
 // balanced name tree and no real document nests one deeply. The value matches
@@ -50,7 +103,7 @@ func ExtractDocumentScripts(ctx context.Context, doc *document.Document) ([]stri
 const maxJSNameTreeDepth = 64
 
 // maxDocumentScriptsSize bounds the total script text collected from the name
-// tree. Anti-DoS guard, not spec-mandated.
+// tree, counted as decoded. Anti-DoS guard, not spec-mandated.
 //
 // maxJSNameTreeDepth and the visited set bound how many NODES are walked.
 // Neither says anything about the bytes each node contributes: every /JS entry
@@ -141,28 +194,16 @@ func extractJSTreeAt(ctx context.Context, doc *document.Document, nodeObj ast.Pd
 				valObj := namesArr[i]
 				actionDict, err := document.ResolveDict(ctx, doc, valObj)
 
-				if err == nil && actionDict != nil {
-					if sObj, ok := actionDict["S"]; ok {
-						sName, err := document.ResolveName(ctx, doc, sObj)
-						if err == nil && sName == "JavaScript" {
-							if jsObj, ok := actionDict["JS"]; ok {
-								jsRes, err := document.ResolveObject(ctx, doc, jsObj)
-								if err == nil {
-									if str, ok := jsRes.(ast.PdfString); ok {
-										if err := addScript(scripts, total, document.DecodePdfString(str)); err != nil {
-											return err
-										}
-									} else if stream, ok := jsRes.(ast.PdfStream); ok {
-										data, err := doc.DecodeStream(ctx, stream)
-										if err == nil {
-											if err := addScript(scripts, total, string(data)); err != nil {
-												return err
-											}
-										}
-									}
-								}
-							}
-						}
+				if err != nil || actionDict == nil {
+					continue
+				}
+				jsObj, ok := javaScriptEntry(ctx, doc, actionDict)
+				if !ok {
+					continue
+				}
+				if text, ok := actionScript(ctx, doc, jsObj); ok {
+					if err := addScript(scripts, total, text); err != nil {
+						return err
 					}
 				}
 			}

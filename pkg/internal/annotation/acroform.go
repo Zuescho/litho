@@ -749,10 +749,7 @@ func (col *fieldCollector) calculateScript(ctx context.Context, doc *document.Do
 	if err != nil || action == nil {
 		return "", false, true
 	}
-	if s, err := document.ResolveName(ctx, doc, action["S"]); err != nil || s != "JavaScript" {
-		return "", false, true
-	}
-	jsObj, ok := action["JS"]
+	jsObj, ok := javaScriptEntry(ctx, doc, action)
 	if !ok {
 		return "", false, true
 	}
@@ -762,21 +759,8 @@ func (col *fieldCollector) calculateScript(ctx context.Context, doc *document.Do
 			return text, true, true
 		}
 	}
-	jsRes, err := document.ResolveObject(ctx, doc, jsObj)
-	if err != nil {
-		return "", false, true
-	}
-	var text string
-	switch js := jsRes.(type) {
-	case ast.PdfString:
-		text = document.DecodePdfString(js)
-	case ast.PdfStream:
-		data, err := doc.DecodeStream(ctx, js)
-		if err != nil {
-			return "", false, true
-		}
-		text = string(data)
-	default:
+	text, ok := actionScript(ctx, doc, jsObj)
+	if !ok {
 		return "", false, true
 	}
 	if !col.take(len(text)) {

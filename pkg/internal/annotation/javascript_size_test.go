@@ -1,6 +1,8 @@
 package annotation
 
 import (
+	"bytes"
+	"compress/zlib"
 	"context"
 	"strings"
 	"testing"
@@ -20,6 +22,25 @@ func jsLeaf(values ...ast.PdfObject) ast.PdfDict {
 	return ast.PdfDict{"Names": names}
 }
 
+// jsFlateStream builds a FlateDecode stream of n bytes of script text, all
+// ASCII, so its decoded text is n bytes too.
+func jsFlateStream(t *testing.T, n int) ast.PdfStream {
+	t.Helper()
+
+	var comp bytes.Buffer
+	zw := zlib.NewWriter(&comp)
+	if _, err := zw.Write(bytes.Repeat([]byte("x"), n)); err != nil {
+		t.Fatalf("zlib write: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("zlib close: %v", err)
+	}
+	return ast.NewStream(ast.PdfDict{
+		"Length": ast.PdfInt(comp.Len()),
+		"Filter": ast.PdfName("FlateDecode"),
+	}, comp.Bytes())
+}
+
 // TestExtractJSTree_BoundsTotalScriptSize pins maxDocumentScriptsSize.
 //
 // The existing tests in javascript_cycle_test.go pin how many NODES the walk
@@ -33,7 +54,7 @@ func TestExtractJSTree_BoundsTotalScriptSize(t *testing.T) {
 
 	values := make([]ast.PdfObject, 0, entries)
 	for range entries {
-		values = append(values, xfaFlateStream(t, each))
+		values = append(values, jsFlateStream(t, each))
 	}
 
 	var scripts []string
@@ -57,8 +78,8 @@ func TestExtractJSTree_BoundsAcrossNodes(t *testing.T) {
 	const perLeaf = 3 << 20 // under the bound alone, over it in pairs
 
 	kids := ast.PdfArray{
-		jsLeaf(xfaFlateStream(t, perLeaf)),
-		jsLeaf(xfaFlateStream(t, perLeaf)),
+		jsLeaf(jsFlateStream(t, perLeaf)),
+		jsLeaf(jsFlateStream(t, perLeaf)),
 	}
 
 	var scripts []string
@@ -85,7 +106,7 @@ func TestExtractJSTree_AcceptsARealisticDocument(t *testing.T) {
 
 	var scripts []string
 	err := extractJSTree(context.Background(), xfaTestDoc(),
-		jsLeaf(xfaFlateStream(t, realistic)), &scripts)
+		jsLeaf(jsFlateStream(t, realistic)), &scripts)
 	if err != nil {
 		t.Fatalf("refused a %d byte document: %v", realistic, err)
 	}
