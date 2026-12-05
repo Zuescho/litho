@@ -161,18 +161,24 @@ func (in *Interpreter) evalCall(ctx context.Context, e env, x *ast.CallExpressio
 	var fn value
 	var this value = undefined
 	var err error
+	// callee names the function in the error of a call of a non-function,
+	// which a viewer's method litho does not provide (this.resetForm) is.
+	callee := ""
 	switch c := x.Callee.(type) {
 	case *ast.DotExpression:
 		if this, err = in.eval(ctx, e, c.Left); err != nil {
 			return nil, err
 		}
-		fn, err = in.getProperty(this, c.Identifier.Name.String())
+		callee = c.Identifier.Name.String()
+		fn, err = in.getProperty(this, callee)
 	case *ast.BracketExpression:
-		var key string
-		if this, key, err = in.evalMember(ctx, e, c.Left, c.Member); err != nil {
+		if this, callee, err = in.evalMember(ctx, e, c.Left, c.Member); err != nil {
 			return nil, err
 		}
-		fn, err = in.getProperty(this, key)
+		fn, err = in.getProperty(this, callee)
+	case *ast.Identifier:
+		callee = c.Name.String()
+		fn, err = in.eval(ctx, e, x.Callee)
 	default:
 		fn, err = in.eval(ctx, e, x.Callee)
 	}
@@ -182,6 +188,9 @@ func (in *Interpreter) evalCall(ctx context.Context, e env, x *ast.CallExpressio
 	args, err := in.evalArgs(ctx, e, x.ArgumentList)
 	if err != nil {
 		return nil, err
+	}
+	if o, ok := fn.(*object); callee != "" && (!ok || o.class != classFunction) {
+		return nil, in.throwError("TypeError", shorten(callee)+" is not a function")
 	}
 	return in.call(ctx, fn, this, args)
 }

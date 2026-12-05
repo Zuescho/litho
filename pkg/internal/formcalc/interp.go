@@ -13,6 +13,7 @@ import (
 	"github.com/dop251/goja/token"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // MaxMemory is what the scripts of one run may allocate, every value they
@@ -70,20 +71,39 @@ var (
 // a script error does (a missing variable, a call of a non-function).
 type ScriptError struct {
 	value value
+	// missing is the first name the failed script asked getField for that
+	// the form does not hold, "" for none: the null getField returned is the
+	// likely cause of the failure, and the thrown error does not name it.
+	missing string
 }
 
-// Error returns the text of the thrown value.
+// Error returns the text of the thrown value, and the name of a field the
+// script asked for that the form does not hold. It reads the thrown value's
+// own text alone, a text or the name and message an error object holds,
+// and never converts the value the way a script would: a conversion runs
+// script code, which runs only within the budget of a run. Each text it
+// quotes is cut by [warn.Shown], so the error is at most a few kilobytes,
+// whatever the script threw.
 func (t *ScriptError) Error() string {
+	msg := "script threw a value"
 	switch v := t.value.(type) {
 	case string:
-		return "script threw " + v
+		msg = "script threw " + warn.Shown(v)
+	case float64:
+		msg = "script threw " + numberToString(v)
 	case *object:
 		if m, ok := v.props["message"].(string); ok {
-			name, _ := v.props["name"].(string) //nolint:errcheck // A type assertion, not an error: a missing name reads as empty.
-			return "script threw " + name + ": " + m
+			if name, ok := v.props["name"].(string); ok && name != "" {
+				msg = "script threw " + warn.Shown(name) + ": " + warn.Shown(m)
+			} else {
+				msg = "script threw " + warn.Shown(m)
+			}
 		}
 	}
-	return "script threw a value"
+	if t.missing != "" {
+		msg += fmt.Sprintf("; the form holds no field %q", t.missing)
+	}
+	return msg
 }
 
 // Interpreter runs calculation scripts one after another over one global
@@ -101,6 +121,9 @@ type Interpreter struct {
 
 	// form holds the fields getField reads and assignments write.
 	form *Form
+	// missing is the first name getField was asked for, in the script that
+	// runs, that the form does not hold (see [ScriptError]).
+	missing string
 
 	stringMethods, numberMethods, booleanMethods, arrayMethods, objectMethods, fieldMethods map[string]*object
 }
@@ -185,6 +208,16 @@ func (in *Interpreter) EventValue(ctx context.Context) (string, error) {
 // or the memory budget is spent, and any other error when the script failed:
 // it threw, or uses what the interpreter does not run.
 func (in *Interpreter) Run(ctx context.Context, src string) error {
+	in.missing = ""
+	err := in.run(ctx, src)
+	if t, ok := errorsAsThrown(err); ok && in.missing != "" {
+		t.missing = in.missing
+	}
+	return err
+}
+
+// run is [Interpreter.Run] before the error names a missing field.
+func (in *Interpreter) run(ctx context.Context, src string) error {
 	if err := in.poll(ctx); err != nil {
 		return err
 	}
@@ -452,12 +485,9 @@ func (in *Interpreter) getProperty(base value, key string) (value, error) {
 	return undefined, nil
 }
 
-// shorten cuts a name quoted in an error message.
+// shorten cuts a name quoted in an error message, on a character boundary.
 func shorten(s string) string {
-	if len(s) > 64 {
-		return s[:64] + "..."
-	}
-	return s
+	return warn.Shown(s)
 }
 
 // scope holds the variables of a function, a block or a script; the global

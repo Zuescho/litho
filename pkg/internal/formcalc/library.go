@@ -52,6 +52,11 @@ func (in *Interpreter) installLibrary() {
 			return nil, err
 		}
 		if _, ok := in.form.lookup(name); !ok {
+			if in.missing == "" {
+				// A copy of the cut: the name a script built may be long,
+				// and the error must not keep it.
+				in.missing = strings.Clone(shorten(name))
+			}
 			return null, nil
 		}
 		return in.newField(name)

@@ -2,6 +2,7 @@ package formcalc
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strings"
 )
@@ -167,7 +168,7 @@ func simpleCalculate(ctx context.Context, in *Interpreter, _ value, args []value
 		}
 		kids, ok := in.form.lookup(name)
 		if !ok {
-			return nil, in.throwError("TypeError", "AFSimple_Calculate: no field "+shorten(name))
+			return nil, in.throwError("TypeError", fmt.Sprintf("AFSimple_Calculate: no field %q", shorten(name)))
 		}
 		for _, k := range kids {
 			if err := in.step(ctx); err != nil {
