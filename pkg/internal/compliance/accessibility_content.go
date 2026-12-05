@@ -271,13 +271,13 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 	if profile == "PDF/UA-2" {
 		untaggedRule = Rule_14289_2_8_2_2_t01
 	}
-	var results []Violation
+	results := newViolationSink(ctx)
 	// firstPainting is the first page painting untagged content, 0 when none
 	// does.
 	items, firstPainting := 0, 0
 	for i := range pages {
 		if ctx.Err() != nil {
-			return results
+			return results.violations()
 		}
 		page := pages[i].dict
 		data, err := resolvePageContentBytes(ctx, doc, page)
@@ -305,11 +305,11 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 		props := &markedContentProps{doc: doc, page: page, resources: pageRes}
 		found := w.stream(ctx, ops, page, pageRes, props, nil, 0, firstContentVisit(counted, page["Contents"]))
 		if found.artifactInTagged {
-			results = append(results, failf(Rule_14289_1_7_1_t01,
+			results.add(failf(Rule_14289_1_7_1_t01,
 				"content marked as Artifact inside tagged content")...)
 		}
 		if found.taggedInArtifact {
-			results = append(results, failf(Rule_14289_1_7_1_t02,
+			results.add(failf(Rule_14289_1_7_1_t02,
 				"tagged content inside content marked as Artifact")...)
 		}
 		if found.paints && firstPainting == 0 {
@@ -317,18 +317,18 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 		}
 		for range found.untagged {
 			items++
-			results = append(results, failf(untaggedRule,
-				"page %d content item %d not marked as Artifact or tagged", i+1, items)...)
+			results.addf(untaggedRule,
+				"page %d content item %d not marked as Artifact or tagged", i+1, items)
 		}
 	}
 	// Untagged painting that left no item to count, a PostScript XObject or a
 	// stream veraPDF read on an earlier page, keeps the finding litho states
 	// for the document.
 	if items == 0 && firstPainting != 0 {
-		results = append(results, failf(untaggedRule,
-			"page %d content not marked as Artifact or tagged", firstPainting)...)
+		results.addf(untaggedRule,
+			"page %d content not marked as Artifact or tagged", firstPainting)
 	}
-	return results
+	return results.violations()
 }
 
 // stream walks one content stream under the levels around it. holder is the
