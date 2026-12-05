@@ -63,6 +63,12 @@ type builder struct {
 	// symbols maps what the symbol runs and bullets draw back to their
 	// codes.
 	symbols *office.SymbolCodes
+	// paraStyles holds the text and paragraph properties of each paragraph
+	// style resolved so far ([builder.paraStyle]).
+	paraStyles map[paraKey]paraResolved
+	// resolved counts the paragraph styles resolved by folding their
+	// chains, which tests bound.
+	resolved int
 	// metricsCache holds the faces' ascents and descents, by family list,
 	// weight and slant.
 	metricsCache map[string][2]float64
@@ -680,8 +686,54 @@ func (b *builder) paraStyleName(el *odf.Element) string {
 	return "Standard"
 }
 
+// maxParaStyles bounds the resolved paragraph styles a conversion
+// remembers. Anti-DoS guard, not spec-mandated: a document names few
+// paragraph styles, each in few cell styles, and one past the bound is
+// resolved again each time it is used, as before it was remembered.
+const maxParaStyles = 1024
+
+// paraKey names what the properties of a paragraph style resolve from:
+// the style, the scope its name is looked up in and the style of the
+// table cell the paragraph lies in, "" outside a cell.
+type paraKey struct {
+	scope      odf.Scope
+	cell, name string
+}
+
+// paraResolved is the text and paragraph properties a paragraph style
+// resolves to.
+type paraResolved struct {
+	text textState
+	para paraState
+}
+
+// paraStyle returns the text and paragraph properties of the paragraph
+// style name ([builder.paraText], [builder.paraProps]), resolved once for
+// each style, scope and cell style: they are a function of these alone,
+// the styles of the document being read-only once loaded, so a style
+// chain 64 deep is folded once and not once a paragraph. A span's
+// properties are not remembered so: they fold over its paragraph's.
+// The pointers and slices the result holds are shared with every
+// paragraph of the style, as they are between the layers a fold copies,
+// and no builder writes through them.
+func (b *builder) paraStyle(name string) (textState, paraState) {
+	k := paraKey{scope: b.scope, cell: b.cellStyle, name: name}
+	if r, ok := b.paraStyles[k]; ok {
+		return r.text, r.para
+	}
+	r := paraResolved{text: b.paraText(name), para: b.paraProps(name)}
+	if len(b.paraStyles) < maxParaStyles {
+		if b.paraStyles == nil {
+			b.paraStyles = map[paraKey]paraResolved{}
+		}
+		b.paraStyles[k] = r
+	}
+	return r.text, r.para
+}
+
 // paraText returns the text properties of the paragraph style name.
 func (b *builder) paraText(name string) textState {
+	b.resolved++
 	t := b.foldText(newTextState(b.pkg.Flat), b.styles.Default(odf.FamilyParagraph, odf.TextProps), percentIgnored)
 	for _, l := range b.cellLayers(name, odf.TextProps) {
 		t = b.foldText(t, l, percentIgnored)
@@ -773,8 +825,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 		// its outline level.
 		name = "Heading_20_" + strconv.Itoa(max(b.outlineLevel(el, name), 1))
 	}
-	t := b.paraText(name)
-	p := b.paraProps(name)
+	t, p := b.paraStyle(name)
 	var outline *odf.ListLevel
 	if ctx.indent != nil {
 		p = ctx.indent.indent(p, b.styles.Chain(b.scope, odf.FamilyParagraph, name))
