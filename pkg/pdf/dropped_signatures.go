@@ -68,6 +68,11 @@ func (cfg writeOpts) refuseDropping(dropped []models.DroppedSignature) error {
 // documents: the signed fields its form lists, those only a page presents,
 // then the signatures /Perms names that no field holds. An entry repeated
 // across documents is listed once.
+//
+// The field names of one document's entries count against the bound
+// [Reader.ExtractSignatures] states: past it that document's list stops, its
+// first entry aside. Whether the output drops a signature, and so whether
+// WriteTo asks for [WithSignatureRemoval], does not depend on the bound.
 func (w *Writer) DroppedSignatures() []models.DroppedSignature {
 	if !w.consumed {
 		return nil

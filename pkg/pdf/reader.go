@@ -1556,6 +1556,15 @@ func (r *Reader) LinearizationInfo() *models.LinearizationParams {
 
 // ExtractSignatures returns the digital signatures present in the document
 // without performing chain validation.
+//
+// # Large forms
+//
+// The field names the signatures carry count against the bound
+// [Reader.FormFields] keeps on its text, a sixteenth of
+// [models.Limits.MaxStreamBytes]. Past it the list stops without an error.
+// The first signature is always listed, its name cut to the bound, so a
+// document that holds a signature never reads as holding none.
+// [Reader.VerifySignatures] validates the signatures this list holds.
 func (r *Reader) ExtractSignatures(ctx context.Context) (_ []models.Signature, err error) {
 	defer recoverToError(r.logger(), "Reader.ExtractSignatures", &err)
 	return signature.ExtractSignatures(ctx, r.doc)
