@@ -298,12 +298,15 @@ func (in *Interpreter) read(e env, ref reference) (value, error) {
 }
 
 // write stores v at ref.
-func (in *Interpreter) write(e env, ref reference, v value) error {
+func (in *Interpreter) write(ctx context.Context, e env, ref reference, v value) error {
 	if !ref.prop {
 		return in.assign(e.scope, ref.name, v)
 	}
 	switch b := ref.base.(type) {
 	case *object:
+		if b.class == classField && ref.key == "value" {
+			return in.setFieldValue(ctx, b, v)
+		}
 		return in.setProp(b, ref.key, v)
 	case undefinedType, nullType:
 		return in.throwError("TypeError", "Cannot set property "+shorten(ref.key)+" of "+propertyKey(b))
@@ -318,7 +321,7 @@ func (in *Interpreter) assignTo(ctx context.Context, e env, x ast.Expression, v 
 	if err != nil {
 		return err
 	}
-	return in.write(e, ref, v)
+	return in.write(ctx, e, ref, v)
 }
 
 // evalAssign evaluates an assignment, plain or compound.
@@ -364,7 +367,7 @@ func (in *Interpreter) evalAssign(ctx context.Context, e env, x *ast.AssignExpre
 			return nil, err
 		}
 	}
-	return v, in.write(e, ref, v)
+	return v, in.write(ctx, e, ref, v)
 }
 
 // evalUnary evaluates a unary operator, increments and decrements included.
@@ -387,7 +390,7 @@ func (in *Interpreter) evalUnary(ctx context.Context, e env, x *ast.UnaryExpress
 		if x.Operator == token.DECREMENT {
 			next = old - 1
 		}
-		if err := in.write(e, ref, next); err != nil {
+		if err := in.write(ctx, e, ref, next); err != nil {
 			return nil, err
 		}
 		if x.Postfix {

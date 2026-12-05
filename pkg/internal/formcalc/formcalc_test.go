@@ -3,6 +3,7 @@ package formcalc
 import (
 	"context"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -11,11 +12,14 @@ import (
 )
 
 // testFields are the fields the scripts of these tests read.
-var testFields = map[string]string{"a": "12", "b": "3.5", "name": "Ada", "empty": "", "neg": "-2"}
+var testFields = map[string]string{
+	"a": "12", "b": "3.5", "name": "Ada", "empty": "", "neg": "-2",
+	"comma": "302,80", "spaced": " 7 ", "blank": "  ", "hex": "0x1F", "price": "$5", "with space": "1",
+}
 
 // runScript runs script as a calculation and returns String(event.value).
 func runScript(ctx context.Context, script string, budget time.Duration) (string, error) {
-	in := New(time.Now().Add(budget), func(name string) string { return testFields[name] })
+	in := New(time.Now().Add(budget), NewForm(nil, maps.Clone(testFields)))
 	if err := in.SetEvent(); err != nil {
 		return "", err
 	}
@@ -25,23 +29,70 @@ func runScript(ctx context.Context, script string, budget time.Duration) (string
 	return in.EventValue(ctx)
 }
 
-// runReference runs script in goja, a complete ECMAScript engine, the way
-// calculations ran before this interpreter, and returns String(event.value).
+// referenceForms is Acrobat's form host and the AForm.js functions
+// calculations call, written in JavaScript after PDF.js
+// (src/scripting_api/field.js, aform.js), with the departures formcalc
+// documents: text of white space alone stays text, and AFSimple_Calculate
+// throws on a name the form does not hold. testFields holds no non-terminal
+// field and sums no binary fractions, so a plain sum stands for
+// Math.sumPrecise.
+const referenceForms = `
+function __field(n) {
+	var t = __fields[n];
+	var s = t.trim().replace(",", ".");
+	return {
+		name: n,
+		value: s !== "" && !isNaN(s) ? parseFloat(s) : t,
+		valueAsString: t,
+		getArray: function () { return [__field(n)]; }
+	};
+}
+function getField(n) {
+	n = String(n);
+	return Object.prototype.hasOwnProperty.call(__fields, n) ? __field(n) : null;
+}
+function AFMakeNumber(s) {
+	if (typeof s === "number") return s;
+	if (typeof s !== "string") return null;
+	var n = parseFloat(s.trim().replace(",", "."));
+	return isNaN(n) || !isFinite(n) ? null : n;
+}
+function AFSimple_Calculate(op, list) {
+	var acts = {
+		AVG: function (a) { return a.reduce(function (x, y) { return x + y; }, 0) / a.length; },
+		SUM: function (a) { return a.reduce(function (x, y) { return x + y; }, 0); },
+		PRD: function (a) { return a.reduce(function (x, y) { return x * y; }, 1); },
+		MIN: function (a) { return Math.min.apply(null, a); },
+		MAX: function (a) { return Math.max.apply(null, a); }
+	};
+	if (!(op in acts)) throw new TypeError("Invalid function in AFSimple_Calculate");
+	if (typeof list === "string") list = list.split(/, ?/);
+	if (!Array.isArray(list)) throw new TypeError("cFields is not iterable");
+	var vals = [];
+	for (var i = 0; i < list.length; i++) {
+		var f = getField(list[i]);
+		var a = f.getArray();
+		for (var j = 0; j < a.length; j++) {
+			var x = AFMakeNumber(a[j].value);
+			vals.push(x === null ? 0 : x);
+		}
+	}
+	event.value = vals.length === 0 ? 0 : Math.round(1e6 * acts[op](vals)) / 1e6;
+}
+var event = { value: "" };
+`
+
+// runReference runs script in goja, a complete ECMAScript engine, over
+// [referenceForms], and returns String(event.value).
 func runReference(t *testing.T, script string) (string, error) {
 	t.Helper()
 	vm := goja.New()
 	timer := time.AfterFunc(5*time.Second, func() { vm.Interrupt("timeout") })
 	defer timer.Stop()
-	if err := vm.Set("getField", func(call goja.FunctionCall) goja.Value {
-		o := vm.NewObject()
-		if err := o.Set("value", testFields[call.Argument(0).String()]); err != nil {
-			t.Fatal(err)
-		}
-		return o
-	}); err != nil {
+	if err := vm.Set("__fields", testFields); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := vm.RunString(`var event = { value: "" };`); err != nil {
+	if _, err := vm.RunString(referenceForms); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := vm.RunString(script); err != nil {
@@ -173,7 +224,27 @@ var honestScripts = []string{
 	`event.value = void 0;`,
 	`var a = [1, 2]; a.self = a; event.value = [a, a].join(";");`,
 	`AFSimple_Calculate("SUM", new Array ("a", "b"));`,
+	`AFSimple_Calculate("AVG", new Array ("a", "b", "neg"));`,
+	`AFSimple_Calculate("PRD", ["a", "b", "neg"]);`,
+	`AFSimple_Calculate("MIN", "a, b,neg");`,
+	`AFSimple_Calculate("MAX", "a,b, neg");`,
+	`AFSimple_Calculate("SUM", ["a", "empty", "name", "comma", "spaced", "blank", "hex", "price", "with space"]);`,
+	`AFSimple_Calculate("PRD", ["a", "empty"]);`,
+	`AFSimple_Calculate("MIN", ["name"]);`,
+	`AFSimple_Calculate("SUM", []);`,
+	`AFSimple_Calculate("SUM", "");`,
+	`AFSimple_Calculate("AVG", ["b", "b", "b"]);`,
+	`AFSimple_Calculate("SUM", ["a", "missing"]);`,
+	`AFSimple_Calculate("COUNT", ["a"]);`,
+	`AFSimple_Calculate("SUM", 12);`,
 	`event.value = AFMakeNumber(getField("a").value);`,
+	`event.value = AFMakeNumber(getField("comma").value) + AFMakeNumber("1,5") + AFMakeNumber(" 2 ");`,
+	`event.value = [AFMakeNumber(""), AFMakeNumber("abc"), AFMakeNumber(null), AFMakeNumber(undefined), AFMakeNumber(true), AFMakeNumber("Infinity"), AFMakeNumber("12px")].join("|");`,
+	`event.value = AFMakeNumber(getField("empty").value) * 3 + AFMakeNumber(getField("b").value);`,
+	`event.value = [typeof getField("a").value, typeof getField("comma").value, typeof getField("name").value, typeof getField("empty").value, typeof getField("blank").value, getField("hex").value, getField("spaced").value].join("|");`,
+	`event.value = getField("a").valueAsString + getField("comma").valueAsString + getField("a").name;`,
+	`event.value = getField("missing") === null;`,
+	`event.value = getField("a").getArray().length + getField("a").getArray()[0].value;`,
 	`event.target.value = 1;`,
 	`throw new Error("Callback error");`,
 	`event.value = nothing.at.all;`,
@@ -277,7 +348,7 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 	} {
 		t.Run(script, func(t *testing.T) {
 			t.Parallel()
-			in := New(time.Now().Add(time.Minute), func(string) string { return "" })
+			in := New(time.Now().Add(time.Minute), nil)
 			if err := in.SetEvent(); err != nil {
 				t.Fatal(err)
 			}
@@ -356,7 +427,7 @@ func TestRun_RefusesALongScript(t *testing.T) {
 // serves the scripts after it, as document-level scripts serve calculations.
 func TestRun_KeepsGlobalsAcrossScripts(t *testing.T) {
 	t.Parallel()
-	in := New(time.Now().Add(time.Second), func(string) string { return "" })
+	in := New(time.Now().Add(time.Second), nil)
 	if err := in.Run(context.Background(), `function twice(x) { return 2 * x; } var base = 20;`); err != nil {
 		t.Fatal(err)
 	}

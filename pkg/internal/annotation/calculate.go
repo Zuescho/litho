@@ -24,13 +24,13 @@ const maxCalculationTime = time.Second
 
 // runCalculations runs the calculation scripts of scripts, keyed by the fully
 // qualified name of their field, and sets each field's value in formData to
-// what its script computes. A script reads the other fields' values through
-// this.getField(name).value and writes its own to event.value, the part of the
+// what its script computes. A script reads the fields of the form, terminals
+// naming its terminal fields, through this.getField(name), whose value it may
+// assign, and writes its own field's value to event.value, the part of the
 // Acrobat JavaScript API calculations use.
 //
-// Scripts run in document order, as the order argument lists the fields, then
-// the remaining names sorted, so the values a calculation reads from another
-// do not depend on the order a Go map yields them in.
+// The scripts of the fields run lists run once each, in its order; a name
+// without a script is skipped.
 //
 // The scripts run in [formcalc]'s interpreter, which counts every step and
 // every value it makes, in the calling goroutine: nothing a script does
@@ -50,13 +50,13 @@ const maxCalculationTime = time.Second
 //     which is what listing a form is for. Keeping the values computed before
 //     the budget ran out would make the answer depend on how fast the machine
 //     ran them.
-func runCalculations(ctx context.Context, doc *document.Document, scripts map[string]string, order []string, formData map[string]string) error {
+func runCalculations(ctx context.Context, doc *document.Document, scripts map[string]string, run, terminals []string, formData map[string]string) error {
 	if len(scripts) == 0 {
 		return nil
 	}
 
 	values := maps.Clone(formData)
-	in := formcalc.New(time.Now().Add(maxCalculationTime), func(name string) string { return values[name] })
+	in := formcalc.New(time.Now().Add(maxCalculationTime), formcalc.NewForm(terminals, values))
 
 	// stopped reports whether err ends the run, and the error to return for
 	// it: the caller's, or nil for a spent budget.
@@ -91,8 +91,14 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 		}
 	}
 
-	for _, name := range calculationOrder(scripts, order) {
+	for _, name := range run {
+		if _, ok := scripts[name]; !ok {
+			continue
+		}
 		if halt, err := stopped(in.SetEvent()); halt {
+			return err
+		}
+		if halt, err := stopped(in.SetEventTarget(name)); halt {
 			return err
 		}
 		runErr := in.Run(ctx, scripts[name])

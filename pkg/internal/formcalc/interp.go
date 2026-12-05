@@ -99,16 +99,21 @@ type Interpreter struct {
 	// a cyclic array turns into an empty text, as ECMA-262 implementations do.
 	joining map[*object]bool
 
-	stringMethods, numberMethods, booleanMethods, arrayMethods, objectMethods map[string]*object
+	// form holds the fields getField reads and assignments write.
+	form *Form
+
+	stringMethods, numberMethods, booleanMethods, arrayMethods, objectMethods, fieldMethods map[string]*object
 }
 
-// New returns an interpreter whose scripts stop at deadline. A script reads a
-// field through getField(name), which hands it an object whose value is what
-// field returns for the name.
-func New(deadline time.Time, field func(name string) string) *Interpreter {
-	in := &Interpreter{deadline: deadline, joining: map[*object]bool{}}
+// New returns an interpreter whose scripts stop at deadline and read and
+// write the fields of form. A nil form has no field.
+func New(deadline time.Time, form *Form) *Interpreter {
+	if form == nil {
+		form = NewForm(nil, map[string]string{})
+	}
+	in := &Interpreter{deadline: deadline, joining: map[*object]bool{}, form: form}
 	in.global = &object{props: map[string]value{}}
-	in.installLibrary(field)
+	in.installLibrary()
 	return in
 }
 
@@ -127,6 +132,25 @@ func (in *Interpreter) SetEvent() error {
 		return err
 	}
 	return in.setProp(in.global, "event", ev)
+}
+
+// SetEventTarget gives the event object of [Interpreter.SetEvent] the field
+// name as its target, the field whose calculation runs (JavaScript for
+// Acrobat API Reference, Event object, Field/Calculate). A name the form does
+// not hold leaves the target undefined.
+func (in *Interpreter) SetEventTarget(name string) error {
+	ev, ok := in.global.props["event"].(*object)
+	if !ok {
+		return in.throwError("ReferenceError", "event is not defined")
+	}
+	if _, ok := in.form.lookup(name); !ok {
+		return nil
+	}
+	f, err := in.newField(name)
+	if err != nil {
+		return err
+	}
+	return in.setProp(ev, "target", f)
 }
 
 // EventValue returns event.value converted to text, as String(event.value)
@@ -194,6 +218,20 @@ func (in *Interpreter) poll(ctx context.Context) error {
 func (in *Interpreter) step(ctx context.Context) error {
 	in.steps++
 	if in.steps%pollEvery == 0 {
+		return in.poll(ctx)
+	}
+	return nil
+}
+
+// stepN counts n steps of a native function at once, and polls when they
+// cross a multiple of pollEvery.
+func (in *Interpreter) stepN(ctx context.Context, n int) error {
+	if n <= 0 {
+		return nil
+	}
+	before := in.steps / pollEvery
+	in.steps += uint(n)
+	if in.steps/pollEvery != before {
 		return in.poll(ctx)
 	}
 	return nil
@@ -382,6 +420,9 @@ func (in *Interpreter) getProperty(base value, key string) (value, error) {
 		}
 		return undefined, nil
 	case *object:
+		if b.class == classField {
+			return in.fieldProperty(b, key)
+		}
 		if v, ok := b.get(key); ok {
 			return v, nil
 		}

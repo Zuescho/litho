@@ -3,6 +3,7 @@ package formcalc
 import (
 	"context"
 	"errors"
+	"maps"
 	"testing"
 	"time"
 )
@@ -23,7 +24,7 @@ func FuzzRun(f *testing.F) {
 	}
 	f.Fuzz(func(t *testing.T, script string) {
 		const budget = 20 * time.Millisecond
-		in := New(time.Now().Add(budget), func(name string) string { return testFields[name] })
+		in := New(time.Now().Add(budget), NewForm(nil, maps.Clone(testFields)))
 		start := time.Now()
 		err := in.SetEvent()
 		if err == nil {

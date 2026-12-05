@@ -321,7 +321,8 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
 	// value it displays from the values read above.
-	if err := runCalculations(ctx, doc, col.calcScripts, col.order, col.formData); err != nil {
+	run := calculationOrder(col.calcScripts, col.order)
+	if err := runCalculations(ctx, doc, col.calcScripts, run, col.order, col.formData); err != nil {
 		return nil, err
 	}
 

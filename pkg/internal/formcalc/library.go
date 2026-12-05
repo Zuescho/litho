@@ -30,7 +30,7 @@ func arg(args []value, i int) value {
 // installLibrary gives the global object and the methods of each type the
 // library a calculation uses. Its own values are not charged: they are the
 // same for every run.
-func (in *Interpreter) installLibrary(field func(name string) string) {
+func (in *Interpreter) installLibrary() {
 	g := in.global
 	put := func(name string, v value) {
 		g.props[name] = v
@@ -39,24 +39,24 @@ func (in *Interpreter) installLibrary(field func(name string) string) {
 	put("undefined", undefined)
 	put("NaN", math.NaN())
 	put("Infinity", math.Inf(1))
+	// getField returns the field a fully qualified name designates, or null
+	// when the form has none (JavaScript for Acrobat API Reference, Doc
+	// methods, getField). A script calls it as this.getField, this being the
+	// global object, which stands for the document.
 	put("getField", native(func(ctx context.Context, in *Interpreter, _ value, args []value) (value, error) {
 		if len(args) == 0 {
-			return undefined, nil
+			return null, nil
 		}
 		name, err := in.toString(ctx, args[0])
 		if err != nil {
 			return nil, err
 		}
-		o, err := in.newObject()
-		if err != nil {
-			return nil, err
+		if _, ok := in.form.lookup(name); !ok {
+			return null, nil
 		}
-		v := field(name)
-		if err := in.chargeString(len(v)); err != nil {
-			return nil, err
-		}
-		return o, in.setProp(o, "value", v)
+		return in.newField(name)
 	}))
+	in.installAcrobatForms(put)
 	put("Number", native(func(ctx context.Context, in *Interpreter, _ value, args []value) (value, error) {
 		if len(args) == 0 {
 			return 0.0, nil
@@ -197,6 +197,7 @@ func (in *Interpreter) installLibrary(field func(name string) string) {
 		}),
 	}
 	in.arrayMethods = in.arrayLibrary()
+	in.fieldMethods = in.fieldLibrary()
 	in.objectMethods = map[string]*object{
 		"toString": native(func(ctx context.Context, in *Interpreter, this value, _ []value) (value, error) {
 			o, ok := this.(*object)

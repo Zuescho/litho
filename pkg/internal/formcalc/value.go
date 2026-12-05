@@ -34,6 +34,8 @@ const (
 	classPlain objectClass = iota
 	classArray
 	classFunction
+	// classField is a field of the form, as getField hands it out.
+	classField
 )
 
 // nativeFunc is a function of the library: this is the value it was called
@@ -53,6 +55,8 @@ type object struct {
 	// library function.
 	fn     *closure
 	native nativeFunc
+	// field is the field a field object stands for.
+	field *field
 }
 
 // closure is a function a script wrote, with the scope it was made in.
