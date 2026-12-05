@@ -1,10 +1,10 @@
 package compliance
 
 import (
-	"container/list"
 	"context"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -30,7 +30,10 @@ import (
 // ([pageCtx.parts]). Its operations are its parts' operations end to end when
 // that reading is the whole content's ([composeParts]), else the whole
 // content's, read again; either way they are built when a check asks for them
-// and kept by a bounded cache, not by the page ([composedContents]).
+// and kept by the run's bounded cache, not by the page ([pageReadings]). A
+// stream of the page's own is a part too, kept by the page as the entry that
+// names it alone, and decoded and parsed again for each reading
+// ([readParts]).
 //
 // # Corpus evidence
 //
@@ -42,6 +45,12 @@ import (
 //     between two streams of the page's own, or ends inside an operation.
 type pagePart struct {
 	ref ast.PdfIndirectRef
+	// item is the /Contents array entry the part was read from.
+	item ast.PdfObject
+	// shared is true for a part more than one page names, which keeps its
+	// bytes and its reading for the run; a part of one page's own keeps
+	// neither once its page is collected ([readParts]).
+	shared bool
 
 	decode sync.Once
 	// data is the stream's decoded bytes and the newline that
@@ -51,10 +60,6 @@ type pagePart struct {
 
 	parse  sync.Once
 	parsed partContent
-	// inline is true when the part holds an inline image, whose data a
-	// reading of the whole content ends by offsets into it
-	// ([content.ParseStreamDataForCompliance]).
-	inline bool
 
 	probe sync.Once
 	// ends is true when the part, read alone, ends between two operations:
@@ -71,6 +76,10 @@ type partContent struct {
 	overflows []float64
 	format    []content.FormatViolation
 	err       error
+	// inline is true when the content holds an inline image, whose data a
+	// reading of a whole content the part is cut from ends by offsets into it
+	// ([content.ParseStreamDataForCompliance]).
+	inline bool
 }
 
 // shareParts records in set every stream more than one of pages names in its
@@ -99,7 +108,7 @@ func shareParts(ctx context.Context, doc *document.Document, set *sharedPageCont
 		if set.parts == nil {
 			set.parts = make(map[int]*pagePart)
 		}
-		set.parts[num] = &pagePart{ref: ast.PdfIndirectRef{ObjectNum: num}}
+		set.parts[num] = &pagePart{ref: ast.PdfIndirectRef{ObjectNum: num}, shared: true}
 	}
 }
 
@@ -190,7 +199,7 @@ func composedParts(ctx context.Context, doc *document.Document, page ast.PdfDict
 		}
 		part := set.parts[ref.ObjectNum]
 		if !isRef || part == nil {
-			part = &pagePart{ref: ref}
+			part = &pagePart{ref: ref, item: item}
 			if !isRef {
 				part.ref = ast.PdfIndirectRef{}
 			}
@@ -233,36 +242,82 @@ func (p *pagePart) read(ctx context.Context, doc *document.Document, item ast.Pd
 	p.data[len(data)] = '\n'
 }
 
-// content returns what the part's bytes read to alone, parsed once.
+// content returns what the part's bytes read to alone, parsed once for a
+// shared part and at each call for a part of a page's own.
 func (p *pagePart) content(ctx context.Context) partContent {
-	p.parse.Do(func() {
-		ops, overflows, format, err := content.ParseStreamDataForCompliance(ctx, p.data)
-		p.parsed = partContent{ops: ops, overflows: overflows, format: format, err: err}
-		for _, op := range ops {
-			if op.Operator == "BI" || op.Operator == "ID" {
-				p.inline = true
-				break
-			}
-		}
-	})
+	if !p.shared {
+		return parsePart(ctx, p.data)
+	}
+	p.parse.Do(func() { p.parsed = parsePart(ctx, p.data) })
 	return p.parsed
 }
 
-// endsBetweenOperations reports whether the part, read alone, ends between
-// two operations ([pagePart.ends]), found once.
-func (p *pagePart) endsBetweenOperations(ctx context.Context) bool {
-	p.probe.Do(func() {
-		ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, p.data)
-		if err != nil || len(ops) != len(ranges) || len(ops) != len(p.content(ctx).ops) {
-			return
+// parsePart returns what data reads to alone.
+func parsePart(ctx context.Context, data []byte) partContent {
+	ops, overflows, format, err := content.ParseStreamDataForCompliance(ctx, data)
+	r := partContent{ops: ops, overflows: overflows, format: format, err: err}
+	for _, op := range ops {
+		if op.Operator == "BI" || op.Operator == "ID" {
+			r.inline = true
+			break
 		}
-		end := 0
-		if len(ranges) > 0 {
-			end = ranges[len(ranges)-1].End
-		}
-		p.ends = end <= len(p.data) && blankContent(p.data[end:])
-	})
+	}
+	return r
+}
+
+// endsBetweenOperations reports whether the part, read alone to n
+// operations, ends between two operations ([pagePart.ends]), found once for
+// a shared part.
+func (p *pagePart) endsBetweenOperations(ctx context.Context, n int) bool {
+	if !p.shared {
+		return partEnds(ctx, p.data, n)
+	}
+	p.probe.Do(func() { p.ends = partEnds(ctx, p.data, n) })
 	return p.ends
+}
+
+// partEnds reports whether data, which reads alone to n operations, ends
+// between two operations ([pagePart.ends]).
+func partEnds(ctx context.Context, data []byte, n int) bool {
+	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data)
+	if err != nil || len(ops) != len(ranges) || len(ops) != n {
+		return false
+	}
+	end := 0
+	if len(ranges) > 0 {
+		end = ranges[len(ranges)-1].End
+	}
+	return end <= len(data) && blankContent(data[end:])
+}
+
+// releaseOwnParts drops the bytes of the parts of parts a page has of its
+// own, which [readParts] reads again: a composed page keeps no decoded
+// content of its own for the run.
+func releaseOwnParts(parts []*pagePart) {
+	for _, p := range parts {
+		if !p.shared {
+			p.data = nil
+		}
+	}
+}
+
+// readParts returns parts with the bytes of each part of the page's own that
+// [releaseOwnParts] dropped read again, in new parts: parts is left as it
+// is, so that pages reading it at once each read their own.
+func readParts(ctx context.Context, doc *document.Document, parts []*pagePart) []*pagePart {
+	out := parts
+	for i, p := range parts {
+		if p.shared || p.data != nil {
+			continue
+		}
+		if &out[0] == &parts[0] {
+			out = slices.Clone(parts)
+		}
+		again := &pagePart{ref: p.ref, item: p.item}
+		again.read(ctx, doc, p.item)
+		out[i] = again
+	}
+	return out
 }
 
 // blankContent reports whether data holds white space alone (ISO 32000-1,
@@ -293,10 +348,13 @@ func blankContent(data []byte) bool {
 // data of an inline image is read through a buffer of the whole content's
 // offsets ([content.ParseStreamDataForCompliance]).
 func composeParts(ctx context.Context, parts []*pagePart) partContent {
-	if partsReadAlone(ctx, parts) {
+	reads := make([]partContent, len(parts))
+	for i, p := range parts {
+		reads[i] = p.content(ctx)
+	}
+	if readAlone(ctx, parts, reads) {
 		var n, no, nf int
-		for _, p := range parts {
-			r := p.content(ctx)
+		for _, r := range reads {
 			n += len(r.ops)
 			no += len(r.overflows)
 			nf += len(r.format)
@@ -308,8 +366,7 @@ func composeParts(ctx context.Context, parts []*pagePart) partContent {
 		if nf > 0 {
 			out.format = make([]content.FormatViolation, 0, nf)
 		}
-		for _, p := range parts {
-			r := p.content(ctx)
+		for _, r := range reads {
 			out.ops = append(out.ops, r.ops...)
 			out.overflows = append(out.overflows, r.overflows...)
 			out.format = append(out.format, r.format...)
@@ -323,15 +380,15 @@ func composeParts(ctx context.Context, parts []*pagePart) partContent {
 	return partContent{ops: ops, overflows: overflows, format: format, err: err}
 }
 
-// partsReadAlone reports whether parts read alone read to what their whole
-// content reads to (see [composeParts]).
-func partsReadAlone(ctx context.Context, parts []*pagePart) bool {
+// readAlone reports whether parts, whose readings alone are reads, read
+// alone to what their whole content reads to (see [composeParts]).
+func readAlone(ctx context.Context, parts []*pagePart, reads []partContent) bool {
 	for i, p := range parts {
-		r := p.content(ctx)
-		if r.err != nil || p.inline || (len(r.ops) == 0 && !blankContent(p.data)) {
+		r := reads[i]
+		if r.err != nil || r.inline || (len(r.ops) == 0 && !blankContent(p.data)) {
 			return false
 		}
-		if i < len(parts)-1 && !p.endsBetweenOperations(ctx) {
+		if i < len(parts)-1 && !p.endsBetweenOperations(ctx, len(r.ops)) {
 			return false
 		}
 	}
@@ -352,75 +409,14 @@ func joinParts(parts []*pagePart) []byte {
 	return out
 }
 
-// maxComposedOperations bounds how many operations [composedContents] keeps
-// for the composed pages of one run. Anti-DoS guard, not spec-mandated: each
-// page's operations are built from parts the run keeps once, and keeping every
-// page's would hold the shared parts' operations once a page, the memory the
-// parts exist to save; a page past the bound is composed again when a check
-// asks for it, which costs a copy of the operations' headers. 1 << 20
-// operations, 40 MiB of headers, keeps the pages every check group reads at
-// once, as the groups walk the pages in order side by side.
-const maxComposedOperations = 1 << 20
-
-// composedContents keeps the readings of the composed pages a run asked for
-// last, by the key of their /Contents ([pageContentKey]), within
-// [maxComposedOperations] operations.
-type composedContents struct {
-	mu    sync.Mutex
-	byKey map[string]*list.Element
-	// order holds the *composedContent of byKey, the one asked for last at
-	// its back.
-	order list.List
-	held  int
-}
-
-// composedContent is one composed page's reading.
-type composedContent struct {
-	key  string
-	once sync.Once
-	read partContent
-	size int
-}
-
 // composedReading returns what the composed page whose parts are parts and
-// whose /Contents is contents reads to ([composeParts]), from the run's cache
-// when it holds it.
-func composedReading(ctx context.Context, contents ast.PdfObject, parts []*pagePart) partContent {
+// whose /Contents is contents reads to ([composeParts]), from the run's
+// [pageReadings] when it keeps it.
+func composedReading(ctx context.Context, doc *document.Document, contents ast.PdfObject, parts []*pagePart) partContent {
 	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
 	key, ok := pageContentKey(contents)
 	if set == nil || !ok {
-		return composeParts(ctx, parts)
+		return composeParts(ctx, readParts(ctx, doc, parts))
 	}
-	c := &set.composed
-	c.mu.Lock()
-	var entry *composedContent
-	if el := c.byKey[key]; el != nil {
-		c.order.MoveToBack(el)
-		entry = el.Value.(*composedContent) //nolint:forcetypeassert // order holds nothing else.
-	} else {
-		entry = &composedContent{key: key}
-		if c.byKey == nil {
-			c.byKey = make(map[string]*list.Element)
-		}
-		c.byKey[key] = c.order.PushBack(entry)
-	}
-	c.mu.Unlock()
-
-	entry.once.Do(func() {
-		entry.read = composeParts(ctx, parts)
-		c.mu.Lock()
-		defer c.mu.Unlock()
-		if el := c.byKey[key]; el == nil || el.Value != entry {
-			return
-		}
-		entry.size = len(entry.read.ops)
-		c.held += entry.size
-		for c.held > maxComposedOperations && c.order.Len() > 1 {
-			oldest := c.order.Front()
-			old := c.order.Remove(oldest).(*composedContent) //nolint:forcetypeassert // order holds nothing else.
-			c.held -= old.size
-			delete(c.byKey, old.key)
-		}
-	})
-	return entry.read
+	return set.readings.reading(key, func([]byte) partContent { return composeParts(ctx, readParts(ctx, doc, parts)) })
 }

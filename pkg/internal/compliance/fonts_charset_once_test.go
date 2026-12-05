@@ -44,9 +44,6 @@ func TestCharSetCompletenessJudgedOncePerFont(t *testing.T) {
 	)
 
 	pages := pageCtxsFor(ctx, doc, cat)
-	for i := range pages {
-		pages[i].content = []byte(content)
-	}
 
 	got := checkFontGroup(ctx, &validationCtx{
 		doc: doc, catalog: cat, profile: "PDF/A-2b", part: 2, pages: pages,

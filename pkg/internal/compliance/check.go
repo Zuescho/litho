@@ -38,16 +38,29 @@ type validationCtx struct {
 }
 
 // pageCtx holds pre-resolved data for a single page.
+//
+// It keeps neither the page's decoded content nor its operations: a check
+// asks for them ([pageCtx.parsedOps], [pageCtx.reading]) and the run's
+// [pageReadings] keeps the pages read last, so what a run holds does not
+// grow with the pages times their content.
 type pageCtx struct {
 	pageObject
 	resources ast.PdfDict // the page's own or inherited ones; see [pageObject.effectiveResources]
-	content   []byte      // decoded content stream bytes (nil when none decodes, or the page is composed)
-	// parts holds the parts of a composed page's content, which content
-	// then does not hold whole ([pagePart]).
-	parts       []*pagePart
-	ops         []content.Operation
-	opsOnce     sync.Once
-	parseFailed bool // true when the content could not be read or ParseStreamData errored (not for empty content)
+	// doc is the document the page's content is read from. A pageCtx lives
+	// for one validation run.
+	doc *document.Document
+	// readKey names the content the page reads in the run's
+	// [pageReadings]: the same for pages whose /Contents read the same
+	// content ([pageContentKey]).
+	readKey string
+	// decoded is true when the page's content decodes to some bytes, which
+	// [pageCtx.hasContent] reports.
+	decoded bool
+	// parts holds the parts of a composed page's content ([pagePart]).
+	parts []*pagePart
+	// readOnce sets parseFailed from the page's first reading.
+	readOnce    sync.Once
+	parseFailed bool // true when the content could not be read or its parse errored (not for empty content)
 
 	// contentUnreadable is true when the /Contents could not be resolved or
 	// its content is past the page budget. A survey that must stay
@@ -69,44 +82,61 @@ type pageCtx struct {
 	contentBytesJudged bool
 }
 
-// parsedOps returns the lazily-parsed content stream operations. The result is
-// cached so that multiple check groups sharing the same pageCtx avoid redundant
-// ParseStreamData calls. Returns nil if content is empty or parsing fails;
+// parsedOps returns the operations of the page's content
+// ([pageCtx.reading]). Returns nil if content is empty or parsing fails;
 // [pageCtx.parseFailed] distinguishes the two (true only on a parse error, so
-// callers can tell "no operators" from "could not parse").
+// callers can tell "no operators" from "could not parse"). The operations are
+// shared: a caller does not change them.
 func (p *pageCtx) parsedOps(ctx context.Context) []content.Operation {
-	if p.parts != nil {
-		read := p.reading(ctx)
-		p.opsOnce.Do(func() {
-			if read.err != nil {
-				p.parseFailed = true
-			}
-		})
-		return read.ops
-	}
-	p.opsOnce.Do(func() {
-		if len(p.content) > 0 {
-			ops, failed := parsePageOps(ctx, p.content)
-			p.ops = ops // Parse failure yields nil ops; checks run on whatever is available.
-			if failed {
-				// Assigning the comparison would clear the flag a failed decode
-				// already set on a page whose bytes never reached the parser.
-				p.parseFailed = true
-			}
-		}
-	})
-	return p.ops
+	return p.reading(ctx).ops
 }
 
 // hasContent reports whether the page reads any content.
 func (p *pageCtx) hasContent() bool {
-	return len(p.content) > 0 || len(p.parts) > 0
+	return p.decoded || len(p.parts) > 0
 }
 
-// reading returns what a composed page's content reads to
-// ([composedReading]).
+// reading returns what the page's content reads to, as
+// [content.ParseStreamDataForCompliance] reads it: its operations, the
+// integer literals past the 64-bit range, its format violations and whether
+// the parse failed. A composed page's is its parts' ([composeParts]). The
+// run's [pageReadings] keeps it while it fits; past that, the content is
+// decoded and parsed again.
 func (p *pageCtx) reading(ctx context.Context) partContent {
-	return composedReading(ctx, p.dict["Contents"], p.parts)
+	var r partContent
+	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
+	if set == nil || p.readKey == "" {
+		r = p.read(ctx, nil)
+	} else {
+		r = set.readings.reading(p.readKey, func(seed []byte) partContent { return p.read(ctx, seed) })
+	}
+	p.readOnce.Do(func() {
+		if r.err != nil {
+			p.parseFailed = true
+		}
+	})
+	return r
+}
+
+// read decodes the page's content, or takes seed, the content
+// [collectPageContexts] decoded, and parses it.
+func (p *pageCtx) read(ctx context.Context, seed []byte) partContent {
+	if p.parts != nil {
+		return composeParts(ctx, readParts(ctx, p.doc, p.parts))
+	}
+	if !p.decoded {
+		return partContent{}
+	}
+	data := seed
+	if data == nil {
+		var err error
+		data, err = resolvePageContentBytes(ctx, p.doc, p.dict)
+		if err != nil || len(data) == 0 {
+			return partContent{err: err}
+		}
+	}
+	ops, overflows, format, err := content.ParseStreamDataForCompliance(ctx, data)
+	return partContent{ops: ops, overflows: overflows, format: format, err: err}
 }
 
 // checkGroup is a function that validates a group of related rules against a
@@ -217,11 +247,19 @@ func collectPageContexts(ctx context.Context, doc *document.Document, catalog as
 	rawPages := collectPageObjects(ctx, doc, catalog)
 	shareContents(ctx, doc, rawPages)
 	pages := make([]pageCtx, len(rawPages))
+	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
 	for i, pageObj := range rawPages {
+		key, ok := pageContentKey(pageObj.dict["Contents"])
+		if !ok {
+			key = "page " + strconv.Itoa(i)
+		}
 		if parts, composed, err := composedParts(ctx, doc, pageObj.dict); composed {
+			releaseOwnParts(parts)
 			pages[i] = pageCtx{
 				pageObject:        pageObj,
 				resources:         pageObj.effectiveResources(ctx, doc),
+				doc:               doc,
+				readKey:           key,
 				parts:             parts,
 				parseFailed:       err != nil,
 				contentUnreadable: err != nil,
@@ -232,7 +270,9 @@ func collectPageContexts(ctx context.Context, doc *document.Document, catalog as
 		pages[i] = pageCtx{
 			pageObject: pageObj,
 			resources:  pageObj.effectiveResources(ctx, doc),
-			content:    contentBytes,
+			doc:        doc,
+			readKey:    key,
+			decoded:    len(contentBytes) > 0,
 			// A /Contents that does not resolve, or content past the page
 			// budget, is content litho cannot read, which the per-font and
 			// per-colour skips call "present but unparseable" and answer
@@ -241,6 +281,9 @@ func collectPageContexts(ctx context.Context, doc *document.Document, catalog as
 			// (see [resolvePageContentBytes]).
 			parseFailed:       contentErr != nil,
 			contentUnreadable: contentErr != nil,
+		}
+		if set != nil && len(contentBytes) > 0 {
+			set.readings.seed(key, contentBytes)
 		}
 	}
 	markJudgedContents(ctx, doc, pages)

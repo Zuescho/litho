@@ -27,9 +27,10 @@ func pageCtxsForPages(ctx context.Context, doc *document.Document, pages ...ast.
 	for i, page := range pages {
 		contentBytes, contentErr := resolvePageContentBytes(ctx, doc, page)
 		out[i] = pageCtx{
-			dict:              page,
+			pageObject:        pageObject{dict: page},
 			resources:         resolveResources(ctx, doc, page),
-			content:           contentBytes,
+			doc:               doc,
+			decoded:           len(contentBytes) > 0,
 			parseFailed:       contentErr != nil,
 			contentUnreadable: contentErr != nil,
 		}

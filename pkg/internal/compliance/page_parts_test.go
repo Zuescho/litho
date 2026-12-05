@@ -25,6 +25,16 @@ func partsOf(data ...string) []*pagePart {
 	return parts
 }
 
+// partsReadAlone reports whether parts read alone read to what their whole
+// content reads to ([readAlone]).
+func partsReadAlone(ctx context.Context, parts []*pagePart) bool {
+	reads := make([]partContent, len(parts))
+	for i, p := range parts {
+		reads[i] = p.content(ctx)
+	}
+	return readAlone(ctx, parts, reads)
+}
+
 // assertComposedReadsWhole fails t when the parts data make read to other
 // operations, integer overflows, format violations or failure than their
 // whole content does.
@@ -214,11 +224,11 @@ func liveHeapPeak(run func()) uint64 {
 
 // composedHeapCeiling bounds how much more live heap validating
 // [letterheadPDF] holds than validating its pages without the letterhead: the
-// letterhead and its operations once, the composed pages
-// [maxComposedOperations] keeps, about 40 MiB, and the ones the check groups
-// read at once, 65 to 75 MiB in all, where each page keeping its whole
-// content and its operations held about 800 MiB at PDF/A-2b.
-const composedHeapCeiling = 128 << 20
+// letterhead and its operations once, the readings [pageReadings] keeps
+// within [maxPageReadingBytes], and the ones the check groups read at once:
+// 135 MiB at PDF/A-2b, where each page keeping its whole content and its
+// operations held about 800 MiB.
+const composedHeapCeiling = maxPageReadingBytes + 64<<20
 
 // TestComposedPagesHoldTheSharedStreamOnce pins that a validation holds a
 // stream every page's array shares once, whatever the number of pages (see

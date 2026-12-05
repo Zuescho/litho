@@ -96,14 +96,8 @@ func checkContentStreamFormat(ctx context.Context, vctx *validationCtx) []Violat
 
 		// A stream the parser gives up on still states what it read before
 		// the failure, so the violations are judged either way.
-		var violations []content.FormatViolation
-		var err error
-		if page.parts != nil {
-			read := page.reading(ctx)
-			violations, err = read.format, read.err
-		} else {
-			_, _, violations, err = content.ParseStreamDataForCompliance(ctx, page.content)
-		}
+		read := page.reading(ctx)
+		violations, err := read.format, read.err
 		if err != nil {
 			doc.Logger.Debug("compliance.format: cannot parse the whole page content", "page", i+1, "error", err)
 		}

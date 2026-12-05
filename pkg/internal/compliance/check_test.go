@@ -144,11 +144,21 @@ func TestPageCtxParsedOps(t *testing.T) {
 
 	t.Run("cached result", func(t *testing.T) {
 		t.Parallel()
-		p := &pageCtx{content: []byte("q Q")}
-		ops1 := p.parsedOps(context.Background())
-		ops2 := p.parsedOps(context.Background())
-		if len(ops1) != len(ops2) {
-			t.Error("expected same result on repeated calls")
+		doc := cycleDoc(t,
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R >>",
+			defaultStream("", "q Q"))
+		ctx := withSharedPageContents(context.Background())
+		catalog, err := resolveCatalog(ctx, doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := &collectPageContexts(ctx, doc, catalog)[0]
+		ops1 := p.parsedOps(ctx)
+		ops2 := p.parsedOps(ctx)
+		if len(ops1) != 2 || len(ops1) != len(ops2) || &ops1[0] != &ops2[0] {
+			t.Errorf("expected the same two operations on repeated calls, got %v and %v", ops1, ops2)
 		}
 	})
 }

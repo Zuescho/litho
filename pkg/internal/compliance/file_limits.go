@@ -308,15 +308,8 @@ func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violat
 		if page.contentJudged || !page.hasContent() {
 			continue
 		}
-		var ops []content.Operation
-		var overflows []float64
-		var err error
-		if page.parts != nil {
-			read := page.reading(ctx)
-			ops, overflows, err = read.ops, read.overflows, read.err
-		} else {
-			ops, overflows, err = content.ParseStreamDataWithOverflows(ctx, page.content)
-		}
+		read := page.reading(ctx)
+		ops, overflows, err := read.ops, read.overflows, read.err
 		if err != nil {
 			doc.Logger.Debug("compliance.file_structure: cannot parse page content", "page", i+1, "error", err)
 			continue

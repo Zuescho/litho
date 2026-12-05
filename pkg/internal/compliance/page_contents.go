@@ -41,9 +41,9 @@ type sharedPageContents struct {
 	// array ([pagePart]).
 	parts map[int]*pagePart
 
-	// composed holds the operations of the pages that read a part of parts
-	// ([composedContents]).
-	composed composedContents
+	// readings keeps the readings of the pages the checks asked for last
+	// ([pageReadings]).
+	readings pageReadings
 }
 
 // sharedPageContent is one content several pages read.
@@ -51,12 +51,6 @@ type sharedPageContent struct {
 	decode sync.Once
 	data   []byte
 	err    error
-
-	// ops and failed are what [pageCtx.parsedOps] reads,
-	// [content.ParseStreamDataWithOverflows]'s operations.
-	opsOnce sync.Once
-	ops     []content.Operation
-	failed  bool
 
 	// plain and plainErr are [content.ParseStreamData]'s, which the checks
 	// that read a page's content without its [pageCtx] parse.
@@ -197,25 +191,6 @@ func parsePageContent(ctx context.Context, data []byte) ([]content.Operation, er
 	return shared.plain, shared.plainErr
 }
 
-// parsePageOps is [content.ParseStreamDataWithOverflows]'s operations for the
-// bytes of a page's content, and whether parsing failed, which
-// [pageCtx.parsedOps] reads: a content several pages read is parsed once for
-// the run.
-func parsePageOps(ctx context.Context, data []byte) ([]content.Operation, bool) {
-	parse := func() ([]content.Operation, bool) {
-		ops, _, err := content.ParseStreamDataWithOverflows(ctx, data)
-		return ops, err != nil
-	}
-	shared := sharedContentData(ctx, data)
-	if shared == nil {
-		return parse()
-	}
-	shared.opsOnce.Do(func() {
-		shared.ops, shared.failed = parse()
-	})
-	return shared.ops, shared.failed
-}
-
 // resolvePageOps returns the operations of page's content, as
 // [parsePageContent] reads the bytes [resolvePageContentBytes] returns, with
 // no copy of a composed page's content ([pagePart]). present is false for a
@@ -229,7 +204,7 @@ func resolvePageOps(ctx context.Context, doc *document.Document, page ast.PdfDic
 		if len(parts) == 0 {
 			return nil, false, nil, nil
 		}
-		read := composedReading(ctx, page["Contents"], parts)
+		read := composedReading(ctx, doc, page["Contents"], parts)
 		return read.ops, true, nil, read.err
 	}
 	data, err := resolvePageContentBytes(ctx, doc, page)

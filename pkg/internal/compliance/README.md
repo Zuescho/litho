@@ -38,6 +38,10 @@ Profile-to-group mappings live in `check.go`.
 
 A run lists every rule the document fails, with the first `maxRuleInstances` (100) violations of each in the order the checks state them, and no more than `maxKeptViolations` (10,000) in all past the first of each rule (`bound.go`). It counts the others: `runValidationCounted` returns how many of each rule it found. A check that states a rule once per element, operator, glyph or object collects them in a `violationSink`, which counts the violations past the cap without building their context; a check that states a rule a bounded number of times returns a slice. A caller that reads more of a violation than its rule names what it reads with `WithInstanceClass`, and the run keeps, past the cap, the first violation of each rule and class: remediation keeps one of each set of fixers it matches and, for a fixer that reads the context, each value it reads of it. The last violation listed of a rule cut this way carries, in `Omitted`, how many more the run found, and the public `models.Violation` carries it to the caller.
 
+## Page contents read
+
+No `pageCtx` keeps its page's decoded content or its operations. A check reads them through `pageCtx.parsedOps` or `pageCtx.reading`, and the run's `pageReadings` (`page_readings.go`) keeps the readings asked for last, plain and composed pages alike, within `maxPageReadingBytes`. A page past the bound is decoded and parsed again when a check asks for it. The check groups walk the pages in order side by side, several times each, so a document whose readings fit is parsed once a page, and a larger one once for each pass that finds its pages gone. A check that walks the pages holds one page's operations at a time and drops them before the next.
+
 ## Adding a check
 
 1. Identify the veraPDF rule (specification, clause, test number).
