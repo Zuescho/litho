@@ -511,7 +511,7 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			if k.Local == "fld" {
 				run.Field = fieldOf(attr(k, "type"))
 				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
-					loc := fieldLocale(r.locale, run.Style.Lang, r.docLang)
+					loc := fieldLocale(r.locale, attr(pr, "lang"))
 					run.Format, run.Locale = dateFormat(attr(k, "type"), loc, r.printDate)
 				}
 			}

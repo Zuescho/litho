@@ -1,7 +1,6 @@
 package pptx
 
 import (
-	"cmp"
 	"strconv"
 	"strings"
 	"time"
@@ -330,17 +329,22 @@ func kanjiNumber(n int) string {
 	return s
 }
 
-// fieldLocale returns the locale a date or time field of a run that states
-// the language lang, else of a deck that states docLang, prints in: that
-// language's locale, "" for en-US and for a language numfmt lacks; for
-// text that states none, the conversion's locale loc
-// ([office.TextLocale]). PowerPoint formats a field by its run's language,
-// as datetime1 of a de-DE run shows.
+// fieldLocale returns the locale a date or time field prints in when its
+// own run states the language lang: that language's locale, "" for en-US
+// and for a language numfmt lacks; for a run that states none, the
+// conversion's locale loc ([office.FieldLocale]), whatever language the
+// presentation's text styles, its masters or its properties state.
+// PowerPoint formats a field by the language its own run states, and a
+// run that states none in its own language, en-US.
 //
 // # Corpus evidence
 //
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026" among en-US runs printing "12/2/2026".
-func fieldLocale(loc models.Locale, lang, docLang string) models.Locale {
-	return office.TextLocale(loc, cmp.Or(lang, docLang))
+//   - probe, pptx: datelang-deck-de-de.pptx, whose presentation and
+//     master text styles state de-DE, prints in PowerPoint the fields of
+//     its runs that state no language in en-US: "12/4/2026", "Friday,
+//     December 4, 2026", "6:04 PM".
+func fieldLocale(loc models.Locale, lang string) models.Locale {
+	return office.TextLocale(loc, lang)
 }

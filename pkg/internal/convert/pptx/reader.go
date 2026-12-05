@@ -167,10 +167,8 @@ type reader struct {
 	// construct is otherwise left out with a warning ([reader.stop]).
 	err error
 	// locale is office.Options.Locale: the language of a date or time
-	// field of a deck and a run that state none ([office.FieldLocale]);
-	// docLang is the language the deck states, "" for none.
-	locale  models.Locale
-	docLang string
+	// field of a run that states none ([office.FieldLocale]).
+	locale models.Locale
 	// printDate is office.Options.PrintDate, which the date and time
 	// fields show.
 	printDate time.Time
@@ -251,7 +249,6 @@ func read(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 		subject = cp.Description
 	}
 	doc.Meta = typeset.Metadata{Title: cp.Title, Author: cp.Creator, Subject: subject, Keywords: cp.Keywords, Lang: cmp.Or(cp.Language, defaultTextLang(r.defaultText))}
-	r.docLang = doc.Meta.Lang
 	first := 1
 	if n, ok := intAttr(root, "firstSlideNum"); ok {
 		first = min(max(n, 1), maxFirstSlideNumber)

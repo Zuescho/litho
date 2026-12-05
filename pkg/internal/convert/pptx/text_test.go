@@ -344,7 +344,7 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 func TestText_DateFieldFormats(t *testing.T) {
 	format := func(t *testing.T, typ, lang string, at time.Time) string {
 		t.Helper()
-		code, loc := dateFormat(typ, fieldLocale("", lang, ""), at)
+		code, loc := dateFormat(typ, fieldLocale("", lang), at)
 		if code == "" {
 			return ""
 		}
@@ -552,26 +552,50 @@ func TestText_DateFieldFormats(t *testing.T) {
 	}
 }
 
-// TestFieldLocale_DeckLanguage locks the language of a field whose run
-// states none: the deck's, else the conversion's locale; a run's own
-// language wins over both.
-func TestFieldLocale_DeckLanguage(t *testing.T) {
+// TestFieldLocale_RunLanguage locks the language of a date field: the
+// one its own run states, else the conversion's locale, whatever the
+// presentation's text styles and its masters state.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: datelang-deck-de-de.pptx, whose presentation and
+//     master text styles state de-DE, prints in PowerPoint the fields of
+//     its runs that state no language in en-US: "12/4/2026", "Friday,
+//     December 4, 2026", "6:04 PM".
+func TestFieldLocale_RunLanguage(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		loc           models.Locale
-		lang, docLang string
-		want          models.Locale
+		loc  models.Locale
+		lang string
+		want models.Locale
 	}{
-		{"", "", "", ""},
-		{"", "", "de-DE", models.LocaleDeDE},
-		{"", "fr-FR", "de-DE", models.LocaleFrFR},
-		{"", "en-US", "de-DE", ""},
-		{models.LocaleDeDE, "", "", models.LocaleDeDE},
-		{models.LocaleDeDE, "", "en-US", ""},
+		{"", "", ""},
+		{"", "fr-FR", models.LocaleFrFR},
+		{"", "en-US", ""},
+		{models.LocaleDeDE, "", models.LocaleDeDE},
+		{models.LocaleDeDE, "en-US", ""},
 	} {
-		if got := fieldLocale(tc.loc, tc.lang, tc.docLang); got != tc.want {
-			t.Errorf("fieldLocale(%q, %q, %q) = %q, want %q", tc.loc, tc.lang, tc.docLang, got, tc.want)
+		if got := fieldLocale(tc.loc, tc.lang); got != tc.want {
+			t.Errorf("fieldLocale(%q, %q) = %q, want %q", tc.loc, tc.lang, got, tc.want)
 		}
+	}
+	styles := `<a:defPPr><a:defRPr lang="de-DE"/></a:defPPr><a:lvl1pPr><a:defRPr lang="de-DE" sz="1800"/></a:lvl1pPr>`
+	doc, _ := readDeck(t, testDeck{
+		presExtra:   `<p:defaultTextStyle>` + styles + `</p:defaultTextStyle>`,
+		masterExtra: `<p:txStyles><p:titleStyle>` + styles + `</p:titleStyle><p:bodyStyle>` + styles + `</p:bodyStyle><p:otherStyle>` + styles + `</p:otherStyle></p:txStyles>`,
+		slides: []testSlide{{tree: phShape("Body", "body", 1, 0, 0, 12700, 12700, `<a:bodyPr/><a:lstStyle/><a:p>`+
+			`<a:fld id="{1}" type="datetime1"><a:rPr sz="1400"/><a:t>X</a:t></a:fld>`+
+			`<a:fld id="{2}" type="datetime1"><a:rPr lang="de-DE" sz="1400"/><a:t>X</a:t></a:fld></a:p>`)}},
+	})
+	runs := doc.Slides[0].Shapes[0].Text.Paragraphs[0].Runs
+	if len(runs) != 2 {
+		t.Fatalf("runs %+v", runs)
+	}
+	if runs[0].Format != "M/D/YYYY" || runs[0].Locale != "" {
+		t.Errorf("a run stating no language in a de-DE deck: format %q, locale %q, want en-US's", runs[0].Format, runs[0].Locale)
+	}
+	if runs[1].Format != "DD.MM.YYYY" || runs[1].Locale != models.LocaleDeDE {
+		t.Errorf("a de-DE run: format %q, locale %q", runs[1].Format, runs[1].Locale)
 	}
 }
 

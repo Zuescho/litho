@@ -1256,16 +1256,18 @@ func WithOnePagePerSheet(one bool) SheetOption {
 //     locale's short date or its hours, minutes and seconds; a data style
 //     that names no language, of a field or of a table cell's value, takes
 //     the locale's names, separators and the order of an automatic date.
-//   - PPTX: a date or time field (datetime1 to datetime13) prints as in a
-//     run of the locale's language, with its names.
+//   - PPTX: a date or time field (datetime1 to datetime13) of a run that
+//     states no language prints as in a run of the locale's language,
+//     with its names, whatever language the presentation's text styles
+//     state, as PowerPoint prints such a run in its own language.
 //   - ODP: a date or time field takes Impress's format of the same kind in
 //     the locale, with its names, and one without a data style the
 //     locale's short date or default time.
 //
 // It changes only fields that print the conversion date ([WithDate]):
-// without it they print the result the file saved. A document whose
-// styles state a language, a run or a data style that names its own, and
-// a field's own format keep theirs. A locale of an Asian or a
+// without it they print the result the file saved. A DOCX, ODT or ODP
+// document whose styles state a language, a run or a data style that
+// names its own, and a field's own format keep theirs. A locale of an Asian or a
 // right-to-left or Indic script (zh, ja, ko, ar, he, hi, th and the like)
 // changes nothing in a text document or a presentation, as LibreOffice
 // gives it to their text of those scripts alone. Page numbers and page
