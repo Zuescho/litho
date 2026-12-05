@@ -166,3 +166,18 @@ func TestCalculationsSumAParentsFields(t *testing.T) {
 		t.Errorf("the parent is reported as a field: %v", got)
 	}
 }
+
+// TestCalculationOfNullKeepsTheValue pins that a calculation leaving
+// event.value null, which AFMakeNumber returns for an empty field, keeps the
+// field's value rather than reporting the text "null".
+func TestCalculationOfNullKeepsTheValue(t *testing.T) {
+	t.Parallel()
+
+	doc := formPDF(t, "/Fields [4 0 R 5 0 R] /CO [5 0 R]",
+		textField("empty", "", ""),
+		textField("total", "5", `event.value = AFMakeNumber\(getField\("empty"\).value\);`),
+	)
+	if got := formValues(t, doc)["total"]; got != "5" {
+		t.Errorf("total = %q, want the stored 5", got)
+	}
+}

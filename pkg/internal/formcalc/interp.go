@@ -153,6 +153,19 @@ func (in *Interpreter) SetEventTarget(name string) error {
 	return in.setProp(ev, "target", f)
 }
 
+// EventValueSet reports whether event.value holds a value a calculation
+// sets: not undefined, and not null, which AFMakeNumber returns for an empty
+// field. PDF.js leaves the field as it is for both (src/scripting_api/event.js,
+// runCalculate).
+func (in *Interpreter) EventValueSet() bool {
+	ev, ok := in.global.props["event"].(*object)
+	if !ok {
+		return false
+	}
+	v, ok := ev.props["value"]
+	return ok && !isNullish(v)
+}
+
 // EventValue returns event.value converted to text, as String(event.value)
 // would.
 func (in *Interpreter) EventValue(ctx context.Context) (string, error) {

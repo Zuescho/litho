@@ -1288,7 +1288,8 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 //     when the text reads as one, its valueAsString, name and getArray(); a
 //     script may assign a field's value. A name that designates a
 //     non-terminal field stands for its terminal fields.
-//   - event.value, which sets the field's value, and event.target.
+//   - event.value, which sets the field's value unless it is left empty,
+//     null or undefined, and event.target.
 //   - AFSimple_Calculate (SUM, AVG, PRD, MIN, MAX, over an array of field
 //     names or a comma-separated list), AFMakeNumber, AFSimple and
 //     AFMakeArrayFromList, the functions Acrobat's form builder writes. A sum

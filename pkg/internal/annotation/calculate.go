@@ -106,7 +106,7 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 		if halt, err := stopped(runErr); halt {
 			return err
 		}
-		if runErr != nil {
+		if runErr != nil || !in.EventValueSet() {
 			continue
 		}
 		v, err := in.EventValue(ctx)
