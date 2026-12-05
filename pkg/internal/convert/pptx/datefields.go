@@ -121,8 +121,8 @@ const (
 // the print shows where it departs from that shape: Japanese, Chinese
 // and Korean print some fields in en-US's forms, Japanese and Korean an
 // era of their own; Italian datetime5 prints the month as a number;
-// Swedish datetime7 a long date and datetime9 and datetime13 no
-// seconds; German in Austria and Switzerland AM and PM where Germany's
+// Swedish datetime7 a long date, datetime9 a 12-hour clock and datetime13
+// no seconds; German in Austria and Switzerland AM and PM where Germany's
 // prints none. Danish, Thai, Hindi, Arabic, Hebrew and Vietnamese print
 // their own lists in the types' places: Arabic, Hebrew and Hindi the
 // first types in the Umm al-Qura, Hebrew and Indian national calendars,
@@ -145,7 +145,9 @@ const (
 //     December 2026 at 09:58:22 the strings of [TestText_DateFieldFormats]
 //     in runs of it-IT, pt-BR, pt-PT, nl-NL, pl-PL, hu-HU, tr-TR, cs-CZ,
 //     sv-SE, de-AT, de-CH, fr-CA, es-MX, en-AU, zh-CN and ko-KR, and "X",
-//     the saved text, for zh-CN datetime3, which the entry does not copy.
+//     the saved text, for zh-CN datetime3, which the entry does not copy;
+//     at 16:08:20 the same deck prints sv-SE datetime9 "26-12-05 04:08"
+//     and zh-CN datetime8 "2026年12月5日4时8分".
 //   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint on 5
 //     December 2026 at 15:47:40 and 16:08:26 the strings of
 //     [TestText_DateFieldFormats] in runs of zh-TW, ar-SA, he-IL, da-DK,
@@ -226,7 +228,7 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 		"datetime2": {code: `DDDD "den" D MMMM YYYY`}, "datetime3": {code: "YY-MM-DD"},
 		"datetime4": {code: "D MMMM YYYY"}, "datetime5": {code: `D MMM "-"YY`},
 		"datetime6": {code: "MMMM YYYY"}, "datetime7": {code: `"den" D MMMM YYYY`},
-		"datetime9":  {code: "YY-MM-DD HH:MM"},
+		"datetime9":  {pattern: "yy-MM-dd hh:mm"},
 		"datetime12": {code: "H.MM", part: partClock}, "datetime13": {code: "H.MM", part: partClock},
 	}),
 	models.LocaleFrCA: dayFirst("YYYY-MM-DD", map[string]fieldCode{
@@ -254,7 +256,7 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 		"datetime2":         {code: `YYYY"年"M"月"D"日"`}, "datetime3": {part: partNumerals},
 		"datetime4": {code: `YYYY"年"M"月"D"日"DDDD`}, "datetime5": {code: "D-MMM-YY", english: true},
 		"datetime6": {code: `YYYY"年"M"月"`}, "datetime7": {code: "MMM-YY", english: true},
-		"datetime8":  {code: `YYYY"年"M"月"D"日"H"时"M"分"`},
+		"datetime8":  {pattern: "yyyy'年'M'月'd'日'h'时'm'分'"},
 		"datetime9":  {code: "M/D/YYYY H:MM:SS AM/PM", english: true},
 		"datetime10": {code: "HH:MM"}, "datetime11": {code: "HH:MM:SS"},
 		"datetime12": {code: `AM/PMH"时"M"分"`}, "datetime13": {code: `AM/PMH"时"M"分"S"秒"`},

@@ -5,6 +5,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -337,7 +338,8 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 //   - probe, pptx: datelang-runs.pptx prints in PowerPoint on 4 December
 //     2026 at 18:04:53 the strings of printed, slide by slide.
 //   - probe, pptx: pptdates2-languages.pptx prints in PowerPoint on 5
-//     December 2026 at 09:58:22 the strings of printed2, slide by slide.
+//     December 2026 at 09:58:22 the strings of printed2, slide by slide,
+//     and at 16:08:20 the times of afternoon2.
 //   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint on 5
 //     December 2026 at 15:47:40 the strings of printed3, slide by slide,
 //     and at 16:08:26 those of afternoon3.
@@ -1053,6 +1055,24 @@ func TestText_DateFieldFormats(t *testing.T) {
 			"datetimeFigureOut": "2026-12-05",
 		},
 	}
+	afternoon2 := map[string][6]string{
+		"it-IT": {"05/12/2026 16:08", "05/12/2026 16:08:20", "16:08", "16:08:20", "4:08", "4:08:20"},
+		"pt-BR": {"05/12/2026 16:08", "05/12/2026 16:08:20", "16:08", "16:08:20", "4:08", "4:08:20"},
+		"pt-PT": {"05/12/2026 16:08", "05/12/2026 16:08:20", "16:08", "16:08:20", "4:08", "4:08:20"},
+		"nl-NL": {"5-12-2026 16:08", "5-12-2026 16:08:20", "16:08", "16:08:20", "4:08", "4:08:20"},
+		"pl-PL": {"05.12.2026 16:08", "05.12.2026 16:08:20", "16:08", "16:08:20", "4:08 PM", "4:08:20 PM"},
+		"hu-HU": {"2026. 12. 05. 16:08", "2026. 12. 05. 16:08:20", "16:08", "16:08:20", "du. 4:08", "du. 4:08:20"},
+		"tr-TR": {"5.12.2026 16:08", "5.12.2026 16:08:20", "16:08", "16:08:20", "4:08 ÖS", "4:08:20 ÖS"},
+		"cs-CZ": {"05.12.2026 16:08", "05.12.2026 16:08:20", "16:08", "16:08:20", "4:08 odp.", "4:08:20 odp."},
+		"sv-SE": {"2026-12-05 16:08", "26-12-05 04:08", "16:08", "16:08:20", "4.08", "4.08"},
+		"de-AT": {"05.12.2026 16:08", "05.12.2026 16:08:20", "16:08", "16:08:20", "4:08 PM", "4:08:20 PM"},
+		"de-CH": {"05.12.2026 16:08", "05.12.2026 16:08:20", "16:08", "16:08:20", "4:08 PM", "4:08:20 PM"},
+		"fr-CA": {"2026-12-05 16:08", "2026-12-05 16:08:20", "16:08", "16:08:20", "4:08", "4:08:20"},
+		"es-MX": {"05/12/2026 04:08 p. m.", "05/12/2026 04:08:20 p. m.", "16:08", "16:08:20", "4:08 p. m.", "4:08:20 p. m."},
+		"en-AU": {"5/12/2026 4:08 PM", "5/12/2026 4:08:20 PM", "16:08", "16:08:20", "4:08 PM", "4:08:20 PM"},
+		"zh-CN": {"2026年12月5日4时8分", "12/5/2026 4:08:20 PM", "16:08", "16:08:20", "下午4时8分", "下午4时8分20秒"},
+		"ko-KR": {"12/5/2026 4:08 PM", "12/5/2026 4:08:20 PM", "16:08", "16:08:20", "오후 4시 8분", "오후 4시 8분 20초"},
+	}
 	afternoon3 := map[string]map[string]string{
 		"zh-TW": {"datetime10": "16:08", "datetime11": "16:08:26", "datetime12": "4:08 PM", "datetime13": "4:08:26 PM"},
 		"ar-SA": {"datetime12": "05/12/2026 04:08 م"},
@@ -1089,6 +1109,15 @@ func TestText_DateFieldFormats(t *testing.T) {
 				if got := format(t, typ, lang, p.at); got != want {
 					t.Errorf("%s %s prints %q, want %q", lang, typ, got, want)
 				}
+			}
+		}
+	}
+	pm := time.Date(2026, 12, 5, 16, 8, 20, 0, time.UTC)
+	for lang, fields := range afternoon2 {
+		for i, want := range fields {
+			typ := "datetime" + strconv.Itoa(8+i)
+			if got := format(t, typ, lang, pm); got != want {
+				t.Errorf("%s %s prints %q at 16:08:20, want %q", lang, typ, got, want)
 			}
 		}
 	}
