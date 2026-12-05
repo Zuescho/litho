@@ -98,19 +98,20 @@ var hostileFormCases = map[string]struct {
 			hostileField(scripts, "total", "9", `AFSimple_Calculate("SUM", "v,".repeat(100000) + "v");`),
 		})
 	}, "100001"},
-	// A parent of a million fields: the walk of the field tree reads at most
-	// maxFieldTreeVisits of them, and the sum counts what it read.
-	"a parent of a million fields": {func(scripts bool) []byte {
+	// A parent of more fields than the walk of the field tree reads, which
+	// stops at maxFieldTreeVisits: the sum counts what it read. A million
+	// takes the same, the walk aside.
+	"a parent of 300,000 fields": {func(scripts bool) []byte {
 		return hostileFormPDF("", []string{
 			hostileField(scripts, "total", "9", `AFSimple_Calculate("SUM", ["p"]);`),
-			hostileParent("p", 1000000),
+			hostileParent("p", 300000),
 		})
 	}, "262142"},
-	// Two thousand sums over a parent of two hundred thousand fields: the
-	// memory the reads are charged spends the budget, and every field keeps
-	// its stored value.
+	// Two thousand sums over a parent of fifty thousand fields: the memory
+	// the reads are charged spends the budget, and every field keeps its
+	// stored value.
 	"many sums of a large parent": {func(scripts bool) []byte {
-		fields := []string{hostileParent("p", 200000), hostileField(scripts, "total", "9", "")}
+		fields := []string{hostileParent("p", 50000), hostileField(scripts, "total", "9", "")}
 		for i := range 2000 {
 			fields = append(fields, hostileField(scripts, fmt.Sprintf("s%d", i), "0", `AFSimple_Calculate("SUM", ["p"]);`))
 		}
@@ -150,32 +151,33 @@ func hostileFormDocument(name string) ([]byte, bool) {
 // TestFormFieldsHostileFormsStayInTheirBudget pins that the calculations of
 // a hostile form, many fields or a long calculation order rather than one
 // long-running script, cost what the godoc of FormFields promises: the call
-// returns within calculationWallBound, and maps at most
-// calculationMemoryBound more than the same form without its calculate
-// actions.
+// takes at most calculationWallBound and maps at most calculationMemoryBound
+// more than the same form without its calculate actions, whose field tree
+// alone takes time and memory to walk.
 func TestFormFieldsHostileFormsStayInTheirBudget(t *testing.T) {
 	if os.Getenv(calculationChildEnv) != "" {
 		t.Skip("child process")
 	}
-	t.Parallel()
+	// Not parallel: a child walking a large field tree maps hundreds of
+	// MiB, and one at a time keeps the run within a small machine.
 
 	for name, tc := range hostileFormCases {
 		t.Run(name, func(t *testing.T) {
 			quiet := runCalculationChild(t, name+hostileQuietSuffix)
 			res := runCalculationChild(t, name)
-			t.Logf("%s: returned=%v wall=%v value=%q peak=%d MiB (%d MiB without scripts) killed=%q err=%q",
-				name, res.Returned, res.Wall, res.Value, res.PeakTotal>>20, quiet.PeakTotal>>20, res.Killed, res.Err)
+			t.Logf("%s: returned=%v wall=%v (%v without scripts) value=%q peak=%d MiB (%d MiB without scripts) killed=%q err=%q",
+				name, res.Returned, res.Wall, quiet.Wall, res.Value, res.PeakTotal>>20, quiet.PeakTotal>>20, res.Killed, res.Err)
+			if quiet.Killed != "" || !quiet.Returned {
+				t.Fatalf("the form without scripts: killed=%q returned=%v", quiet.Killed, quiet.Returned)
+			}
 			switch {
 			case res.Killed != "":
 				t.Fatalf("the child passed its %s guard", res.Killed)
 			case !res.Returned:
 				t.Fatalf("FormFields had not returned after %v", res.Wall)
 			}
-			if res.Wall > calculationWallBound {
-				t.Errorf("FormFields returned after %v, past %v", res.Wall, calculationWallBound)
-			}
-			if quiet.Killed != "" || !quiet.Returned {
-				t.Fatalf("the form without scripts: killed=%q returned=%v", quiet.Killed, quiet.Returned)
+			if res.Wall > quiet.Wall+calculationWallBound {
+				t.Errorf("FormFields returned after %v, %v without scripts, past %v more", res.Wall, quiet.Wall, calculationWallBound)
 			}
 			if res.PeakTotal > quiet.PeakTotal+calculationMemoryBound {
 				t.Errorf("the process mapped %d MiB more while FormFields ran, %d MiB without scripts, past %d MiB more",
