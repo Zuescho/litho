@@ -134,7 +134,7 @@ func (in *Interpreter) EventValue(ctx context.Context) (string, error) {
 	if !ok {
 		return "", in.throwError("ReferenceError", "event is not defined")
 	}
-	v, err := in.getProperty(ctx, ev, "value")
+	v, err := in.getProperty(ev, "value")
 	if err != nil {
 		return "", err
 	}
@@ -219,6 +219,9 @@ const (
 	costString   = 32
 )
 
+// maxElements is the most elements the memory budget lets one array hold.
+const maxElements = MaxMemory / costElement
+
 // chargeString charges a text of n bytes.
 func (in *Interpreter) chargeString(n int) error {
 	if n < 0 || n > MaxMemory {
@@ -238,7 +241,7 @@ func (in *Interpreter) newObject() (*object, error) {
 // allocArray makes an empty array with room for n elements, charged before
 // the room is allocated.
 func (in *Interpreter) allocArray(n int) (*object, error) {
-	if n < 0 || n > MaxMemory/costElement {
+	if n < 0 || n > maxElements {
 		return nil, in.charge(-1)
 	}
 	if err := in.charge(costObject + n*costElement); err != nil {
@@ -274,7 +277,7 @@ func (in *Interpreter) setProp(o *object, key string, v value) error {
 				return nil
 			}
 			grow := i + 1 - len(o.elems)
-			if grow > MaxMemory/costElement {
+			if grow > maxElements {
 				return in.charge(-1)
 			}
 			if err := in.charge(grow * costElement); err != nil {
@@ -306,10 +309,10 @@ func (in *Interpreter) setLength(o *object, v value) error {
 	if !ok || f < 0 || f != math.Trunc(f) || f >= math.MaxUint32 {
 		return in.throwError("RangeError", "Invalid array length")
 	}
-	if f > float64(MaxMemory/costElement) {
+	if f > float64(maxElements) {
 		return in.charge(-1)
 	}
-	n := int(f) // fits int: at most MaxMemory/costElement, checked above.
+	n := int(f) // fits int: at most maxElements, checked above.
 	if n <= len(o.elems) {
 		clear(o.elems[n:])
 		o.elems = o.elems[:n]
@@ -347,7 +350,7 @@ func (in *Interpreter) deleteProp(o *object, key string) {
 }
 
 // getProperty reads base[key], base being any value.
-func (in *Interpreter) getProperty(ctx context.Context, base value, key string) (value, error) {
+func (in *Interpreter) getProperty(base value, key string) (value, error) {
 	switch b := base.(type) {
 	case undefinedType, nullType:
 		return nil, in.throwError("TypeError", fmt.Sprintf("Cannot read property %q of %s", shorten(key), propertyKey(b)))
@@ -650,7 +653,7 @@ func (in *Interpreter) toPrimitive(ctx context.Context, v value, hintString bool
 		order = [2]string{"toString", "valueOf"}
 	}
 	for _, name := range order {
-		m, err := in.getProperty(ctx, o, name)
+		m, err := in.getProperty(o, name)
 		if err != nil {
 			return nil, err
 		}

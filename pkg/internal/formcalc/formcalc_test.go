@@ -177,6 +177,7 @@ var honestScripts = []string{
 	`event.value = nothing.at.all;`,
 	`null.x = 1;`,
 	`const k = 1; k = 2;`,
+	`var a = [1]; a[4294967295] = 2; event.value = a.length + ":" + a[9999999999] + a["4294967294"] + a[4294967295];`,
 	"event.value = \"" + strings.Repeat("([{", 200) + "\"; // " + strings.Repeat("(", 200) + "\n/* " + strings.Repeat("[", 200) + " */",
 }
 
@@ -262,6 +263,7 @@ func TestRun_StopsAtItsMemoryBudget(t *testing.T) {
 		`event.value = "".padStart(1 << 30, "ab");`,
 		`event.value = new Array(1 << 28);`,
 		`var a = []; a[1e9] = 1;`,
+		`var a = []; a[4294967294] = 1;`,
 		`var a = []; a.length = 4e9 - 1;`,
 		`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`,
 		`var fs = []; while (true) { fs.push(function () {}); }`,

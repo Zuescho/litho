@@ -66,13 +66,13 @@ func (in *Interpreter) eval(ctx context.Context, e env, x ast.Expression) (value
 		if err != nil {
 			return nil, err
 		}
-		return in.getProperty(ctx, base, x.Identifier.Name.String())
+		return in.getProperty(base, x.Identifier.Name.String())
 	case *ast.BracketExpression:
 		base, key, err := in.evalMember(ctx, e, x.Left, x.Member)
 		if err != nil {
 			return nil, err
 		}
-		return in.getProperty(ctx, base, key)
+		return in.getProperty(base, key)
 	case *ast.CallExpression:
 		return in.evalCall(ctx, e, x)
 	case *ast.NewExpression:
@@ -166,13 +166,13 @@ func (in *Interpreter) evalCall(ctx context.Context, e env, x *ast.CallExpressio
 		if this, err = in.eval(ctx, e, c.Left); err != nil {
 			return nil, err
 		}
-		fn, err = in.getProperty(ctx, this, c.Identifier.Name.String())
+		fn, err = in.getProperty(this, c.Identifier.Name.String())
 	case *ast.BracketExpression:
 		var key string
 		if this, key, err = in.evalMember(ctx, e, c.Left, c.Member); err != nil {
 			return nil, err
 		}
-		fn, err = in.getProperty(ctx, this, key)
+		fn, err = in.getProperty(this, key)
 	default:
 		fn, err = in.eval(ctx, e, x.Callee)
 	}
@@ -286,9 +286,9 @@ func (in *Interpreter) resolve(ctx context.Context, e env, x ast.Expression) (re
 }
 
 // read returns the value at ref.
-func (in *Interpreter) read(ctx context.Context, e env, ref reference) (value, error) {
+func (in *Interpreter) read(e env, ref reference) (value, error) {
 	if ref.prop {
-		return in.getProperty(ctx, ref.base, ref.key)
+		return in.getProperty(ref.base, ref.key)
 	}
 	v, ok := in.lookup(e.scope, ref.name)
 	if !ok {
@@ -334,7 +334,7 @@ func (in *Interpreter) evalAssign(ctx context.Context, e env, x *ast.AssignExpre
 			return nil, err
 		}
 	case token.LOGICAL_AND, token.LOGICAL_OR, token.COALESCE:
-		cur, err := in.read(ctx, e, ref)
+		cur, err := in.read(e, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -352,7 +352,7 @@ func (in *Interpreter) evalAssign(ctx context.Context, e env, x *ast.AssignExpre
 			return nil, err
 		}
 	default:
-		cur, err := in.read(ctx, e, ref)
+		cur, err := in.read(e, ref)
 		if err != nil {
 			return nil, err
 		}
@@ -375,7 +375,7 @@ func (in *Interpreter) evalUnary(ctx context.Context, e env, x *ast.UnaryExpress
 		if err != nil {
 			return nil, err
 		}
-		cur, err := in.read(ctx, e, ref)
+		cur, err := in.read(e, ref)
 		if err != nil {
 			return nil, err
 		}

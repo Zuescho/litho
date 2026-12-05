@@ -89,18 +89,21 @@ func arrayIndex(key string) (int, bool) {
 	if key == "" || len(key) > 10 || key[0] == '0' && len(key) > 1 {
 		return 0, false
 	}
-	n := 0
+	var n int64
 	for i := 0; i < len(key); i++ {
 		c := key[i]
 		if c < '0' || c > '9' {
 			return 0, false
 		}
-		n = n*10 + int(c-'0')
+		n = n*10 + int64(c-'0')
 	}
 	if n >= math.MaxUint32 {
 		return 0, false
 	}
-	return n, true
+	// An index past what the memory budget lets an array hold reads as no
+	// element and grows no array, whatever its value; capping it keeps it
+	// within int on a 32-bit platform.
+	return int(min(n, maxElements+1)), true // fits int: at most maxElements+1.
 }
 
 // typeOf returns what the typeof operator answers for v.
