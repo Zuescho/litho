@@ -1191,7 +1191,7 @@ func (w *Writer) rewritesForOptions(ctx context.Context, cfg writeOpts) bool {
 	if !shapes || cfg.fullRewrite || (w.basePath == "" && !w.intermediate) {
 		return false
 	}
-	return len(mutations.SignedSignatures(ctx, w.reader.doc)) == 0
+	return !mutations.HasSignedSignatures(ctx, w.reader.doc)
 }
 
 // mutation is a deferred modification applied during WriteTo.
@@ -3974,7 +3974,7 @@ func (w *Writer) remediate(
 // only [WithSignatureRemoval] allows that. A remediation that edited nothing
 // leaves the file as it was.
 func rewritesRemediation(ctx context.Context, doc *document.Document, edited bool) bool {
-	return edited && len(mutations.SignedSignatures(ctx, doc)) == 0
+	return edited && !mutations.HasSignedSignatures(ctx, doc)
 }
 
 // fontVerdict returns the fonts a remediation pass left unembedded, with the
@@ -5155,7 +5155,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	if err != nil {
 		return err
 	}
-	if len(freed) > 0 && len(mutations.SignedSignatures(ctx, doc)) > 0 {
+	if len(freed) > 0 && mutations.HasSignedSignatures(ctx, doc) {
 		freed = nil
 	}
 

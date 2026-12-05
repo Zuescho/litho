@@ -87,19 +87,30 @@ func (w *Writer) recordDroppedSignatures(ctx context.Context) {
 // droppedSignaturesOf returns the signatures of docs, in order, each listed
 // once: what an output built from them drops.
 func droppedSignaturesOf(ctx context.Context, docs ...*document.Document) []models.DroppedSignature {
-	var out []models.DroppedSignature
+	var found []models.DroppedSignature
 	for _, doc := range docs {
 		for _, sig := range mutations.SignedSignatures(ctx, doc) {
-			out = appendDroppedSignatures(out, models.DroppedSignature{Field: sig.Field, Perms: sig.Perms})
+			found = append(found, models.DroppedSignature{Field: sig.Field, Perms: sig.Perms})
 		}
 	}
-	return out
+	return appendDroppedSignatures(nil, found...)
 }
 
 // appendDroppedSignatures appends to list each of add it does not hold yet.
+// It looks each up in a set rather than in list: fields named alike over a
+// long common beginning made a scan of list cost the length of a name per
+// entry, for every entry added.
 func appendDroppedSignatures(list []models.DroppedSignature, add ...models.DroppedSignature) []models.DroppedSignature {
+	if len(add) == 0 {
+		return list
+	}
+	held := make(map[models.DroppedSignature]bool, len(list)+len(add))
+	for _, sig := range list {
+		held[sig] = true
+	}
 	for _, sig := range add {
-		if !slices.Contains(list, sig) {
+		if !held[sig] {
+			held[sig] = true
 			list = append(list, sig)
 		}
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // Signature flags of the interactive form (ISO 32000-1, 12.7.2, Table 219):
@@ -46,13 +47,28 @@ type SignedSignature struct {
 // It reads doc as the file holds it, so it lists the signatures a full rewrite
 // of doc drops (see [BakeSignaturesForRewrite]) whatever the edits before it
 // removed.
+//
+// The fully qualified names it lists count against the bound the listing of
+// the form keeps ([limits.MaxFormTextBytes]): past it the list stops, the
+// signatures /Perms names included, as the listing stops. [HasSignedSignatures]
+// answers whether there is any, whatever their names.
 func SignedSignatures(ctx context.Context, doc *document.Document) []SignedSignature {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil || catalog == nil {
 		return nil
 	}
-	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog))
-	return found.list()
+	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), fieldname.NewPartials(ctx, doc))
+	return found.list(fieldname.NewText(doc))
+}
+
+// HasSignedSignatures reports whether [SignedSignatures] finds a signature in
+// doc, building none of their names.
+func HasSignedSignatures(ctx context.Context, doc *document.Document) bool {
+	catalog, err := document.ResolveCatalog(ctx, doc)
+	if err != nil || catalog == nil {
+		return false
+	}
+	return !signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), nil).empty()
 }
 
 // BakeSignaturesForRewrite returns the copier overrides, in doc's object
@@ -128,11 +144,11 @@ func BakeSignaturesForRewrite(ctx context.Context, doc *document.Document, overr
 		doc.Logger.Debug("rewrite: the staged catalog does not resolve, leaving its signatures as they are", slog.Any("err", err))
 		return overrides, nil
 	}
-	if signatureInventory(ctx, probe, doc, probeCatalog, StagedPages(ctx, probe, doc, reader)).empty() {
+	if signatureInventory(ctx, probe, doc, probeCatalog, StagedPages(ctx, probe, doc, reader), nil).empty() {
 		// The edits took every signature out, or the file holds none. The
 		// store goes in the first case alone: in a file with no signature it
 		// validates none the rewrite drops.
-		if _, has := probeCatalog["DSS"]; !has || signatureInventory(ctx, nil, doc, sourceCatalog.Dict, reader).empty() {
+		if _, has := probeCatalog["DSS"]; !has || signatureInventory(ctx, nil, doc, sourceCatalog.Dict, reader, nil).empty() {
 			return overrides, nil
 		}
 		updated := maps.Clone(probeCatalog)
@@ -167,7 +183,7 @@ func BakeSignaturesForRewrite(ctx context.Context, doc *document.Document, overr
 			continue
 		}
 		flattenPageWidgets(ctx, doc, alloc, page, tags, func(annotObj ast.PdfObject, annotDict ast.PdfDict) (widgetOutcome, ast.PdfStream) {
-			if _, signed := widgetSignedField(ctx, alloc, doc, annotObj, annotDict); !signed {
+			if _, signed := widgetSignedField(ctx, alloc, doc, nil, annotObj, annotDict); !signed {
 				return widgetKept, ast.PdfStream{}
 			}
 			return signedWidgetOutcome(ctx, doc, alloc, annotDict)
@@ -239,12 +255,12 @@ func dropSignedFields(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	if err != nil || form == nil {
 		return false
 	}
-	walk := newSignedFieldWalk(ctx, alloc, doc, true)
+	walk := newSignedFieldWalk(ctx, alloc, doc, true, nil)
 	fields, err := resolveArrayAllocFirst(ctx, alloc, doc, form["Fields"])
 	if err != nil {
 		fields = nil
 	}
-	kept, fieldsChanged := walk.list(fields, "", "", nil, 0)
+	kept, fieldsChanged := walk.list(fields, nil, "", nil, 0)
 
 	updated := maps.Clone(form)
 	if fieldsChanged {
@@ -305,9 +321,11 @@ func dropSignaturePerms(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 }
 
 // signedField is a signed signature field: the terminal field holding the
-// signature, its fully qualified name, and its /V.
+// signature, the place of its fully qualified name, and its /V.
 type signedField struct {
-	name string
+	// path is nil for a walk that builds no name, and for a field whose
+	// ancestors and itself carry no partial name.
+	path *fieldname.Path
 	// ref is the field's object, zero for a field written directly.
 	ref ast.PdfIndirectRef
 	// value is the signature dictionary's object, zero for one written
@@ -331,11 +349,21 @@ func (s signatures) empty() bool {
 }
 
 // list returns what was found as [SignedSignature] values, in the order
-// [SignedSignatures] documents.
-func (s signatures) list() []SignedSignature {
+// [SignedSignatures] documents, the names counted against text. Past it the
+// list stops, but for the first field, whose name is cut to the bound: a
+// document that holds a signature never lists none, which would let a full
+// rewrite drop it unasked.
+func (s signatures) list(text *fieldname.Text) []SignedSignature {
 	out := make([]SignedSignature, 0, len(s.fields)+len(s.perms))
-	for _, f := range s.fields {
-		out = append(out, SignedSignature{Field: f.name})
+	for i, f := range s.fields {
+		name, ok := text.Name(f.path)
+		if !ok && i > 0 {
+			return out
+		}
+		if !ok {
+			name = text.Cut(f.path)
+		}
+		out = append(out, SignedSignature{Field: name})
 	}
 	for _, key := range signaturePermsKeys {
 		value, named := s.perms[key]
@@ -360,14 +388,15 @@ func (s signatures) list() []SignedSignature {
 // signatureInventory finds the signatures of the document catalog heads, the
 // objects read from alloc first when it is not nil: the signed signature
 // fields its form reaches, those the widgets on pages present, and the
-// signature dictionaries its /Perms names.
-func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, catalog ast.PdfDict, pages []*document.Page) signatures {
+// signature dictionaries its /Perms names. With names it keeps the place of
+// each field's name, the partial names decoded by names; nil keeps none.
+func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, catalog ast.PdfDict, pages []*document.Page, names *fieldname.Partials) signatures {
 	var found signatures
 	seen := make(map[int]bool)
 	if form, err := resolveDictAllocFirst(ctx, alloc, doc, catalog["AcroForm"]); err == nil && form != nil {
-		walk := newSignedFieldWalk(ctx, alloc, doc, false)
+		walk := newSignedFieldWalk(ctx, alloc, doc, false, names)
 		if fields, err := resolveArrayAllocFirst(ctx, alloc, doc, form["Fields"]); err == nil {
-			walk.list(fields, "", "", nil, 0)
+			walk.list(fields, nil, "", nil, 0)
 		}
 		for _, f := range walk.found {
 			if f.ref.ObjectNum != 0 {
@@ -393,7 +422,7 @@ func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			if err != nil || annotDict == nil {
 				continue
 			}
-			f, signed := widgetSignedField(ctx, alloc, doc, annotObj, annotDict)
+			f, signed := widgetSignedField(ctx, alloc, doc, names, annotObj, annotDict)
 			if !signed || (f.ref.ObjectNum != 0 && seen[f.ref.ObjectNum]) {
 				continue
 			}
@@ -432,12 +461,16 @@ func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 // direct fields it holds can each name it again, and walked anew wherever it
 // is reached it would fan out 2^depth. The descent is bounded by
 // [maxFieldParentDepth], borrowed from the /Parent ascent as pruneFieldKidsAt
-// borrows it, for the stack's sake.
+// borrows it, for the stack's sake. The walk builds no fully qualified name: a
+// kid's repeats its parent's, so a long name over many kids made bytes of its
+// length at every kid. With names it keeps each field's place ([fieldname.Path])
+// for the signed fields it finds.
 type signedFieldWalk struct {
 	ctx     context.Context
 	alloc   *writer.ObjAllocator
 	doc     *document.Document
 	rewrite bool
+	names   *fieldname.Partials
 	visited map[int]bool
 	// kids holds, per /Kids array written as an object of its own, the fields
 	// its walk kept and whether any went, and a nil entry while that walk is
@@ -450,8 +483,8 @@ type signedFieldWalk struct {
 	keptSignatureField bool
 }
 
-func newSignedFieldWalk(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, rewrite bool) *signedFieldWalk {
-	return &signedFieldWalk{ctx: ctx, alloc: alloc, doc: doc, rewrite: rewrite, visited: make(map[int]bool), kids: make(map[int]*walkedKids)}
+func newSignedFieldWalk(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, rewrite bool, names *fieldname.Partials) *signedFieldWalk {
+	return &signedFieldWalk{ctx: ctx, alloc: alloc, doc: doc, rewrite: rewrite, names: names, visited: make(map[int]bool), kids: make(map[int]*walkedKids)}
 }
 
 // walkedKids is the result of walking one /Kids array: the fields it keeps,
@@ -466,7 +499,7 @@ type walkedKids struct {
 // that reaches it again takes the same result, so the field it lists goes from
 // every parent that names it. One reached again while its walk is under way, a
 // cycle back to it, is left as it is.
-func (w *signedFieldWalk) kidsList(kidsObj ast.PdfObject, kids ast.PdfArray, parentName string, ft ast.PdfName, v ast.PdfObject, depth int) (ast.PdfArray, bool) {
+func (w *signedFieldWalk) kidsList(kidsObj ast.PdfObject, kids ast.PdfArray, parentName *fieldname.Path, ft ast.PdfName, v ast.PdfObject, depth int) (ast.PdfArray, bool) {
 	ref, isRef := kidsObj.(ast.PdfIndirectRef)
 	if !isRef {
 		return w.list(kids, parentName, ft, v, depth)
@@ -484,10 +517,10 @@ func (w *signedFieldWalk) kidsList(kidsObj ast.PdfObject, kids ast.PdfArray, par
 }
 
 // list walks the fields of list, the form's /Fields or a field's /Kids, under
-// a parent whose fully qualified name is parentName and whose inheritable /FT
-// and /V are ft and v. It returns list without the signed signature fields, and
-// whether any went.
-func (w *signedFieldWalk) list(list ast.PdfArray, parentName string, ft ast.PdfName, v ast.PdfObject, depth int) (ast.PdfArray, bool) {
+// a parent whose fully qualified name stands at parentName and whose
+// inheritable /FT and /V are ft and v. It returns list without the signed
+// signature fields, and whether any went.
+func (w *signedFieldWalk) list(list ast.PdfArray, parentName *fieldname.Path, ft ast.PdfName, v ast.PdfObject, depth int) (ast.PdfArray, bool) {
 	out := make(ast.PdfArray, 0, len(list))
 	changed := false
 	for _, obj := range list {
@@ -507,7 +540,7 @@ func (w *signedFieldWalk) list(list ast.PdfArray, parentName string, ft ast.PdfN
 
 // field walks one field. It returns whether the field stays and, for a field
 // written directly whose kids changed, the dictionary that replaces it.
-func (w *signedFieldWalk) field(obj ast.PdfObject, parentName string, ft ast.PdfName, v ast.PdfObject, depth int) (bool, ast.PdfObject) {
+func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, ft ast.PdfName, v ast.PdfObject, depth int) (bool, ast.PdfObject) {
 	if depth > maxFieldParentDepth || w.ctx.Err() != nil {
 		return true, nil
 	}
@@ -528,7 +561,10 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName string, ft ast.Pdf
 	if own, has := dict["V"]; has {
 		v = own
 	}
-	name := qualifiedFieldName(w.ctx, w.doc, parentName, dict)
+	var name *fieldname.Path
+	if w.names != nil {
+		name = parentName.Child(w.names.Of(obj, dict))
+	}
 
 	kids, err := resolveArrayAllocFirst(w.ctx, w.alloc, w.doc, dict["Kids"])
 	if err != nil || !w.hasFieldKid(kids) {
@@ -541,7 +577,7 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName string, ft ast.Pdf
 			w.keptSignatureField = true
 			return true, nil
 		}
-		f := signedField{name: name, ref: ref}
+		f := signedField{path: name, ref: ref}
 		f.value, _ = v.(ast.PdfIndirectRef)
 		w.found = append(w.found, f)
 		return false, nil
@@ -591,23 +627,6 @@ func (w *signedFieldWalk) isDict(v ast.PdfObject) bool {
 	return err == nil && dict != nil
 }
 
-// qualifiedFieldName returns the fully qualified name of field under a parent
-// named parentName: the two partial names joined by a period, or the one there
-// is when the other is absent (ISO 32000-1, 12.7.3.2).
-func qualifiedFieldName(ctx context.Context, doc *document.Document, parentName string, field ast.PdfDict) string {
-	partial := ""
-	if s, err := document.ResolveString(ctx, doc, field["T"]); err == nil && s != "" {
-		partial = document.DecodePdfString(s)
-	}
-	switch {
-	case partial == "":
-		return parentName
-	case parentName == "":
-		return partial
-	}
-	return parentName + "." + partial
-}
-
 // widgetSignedField returns the signed signature field a widget presents, and
 // false when the annotation is not a widget of a signed signature field.
 //
@@ -616,8 +635,9 @@ func qualifiedFieldName(ctx context.Context, doc *document.Document, parentName 
 // (ISO 32000-1, 12.5.6.19). /FT and /V are read from the widget up the /Parent
 // chain, the nearest statement of each winning (12.7.3.1), and the field is
 // signed when /FT is /Sig and /V a dictionary. Objects are read from alloc
-// first when it is not nil.
-func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) (signedField, bool) {
+// first when it is not nil. With names the field's place is kept, its partial
+// names decoded by names; nil keeps none.
+func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, names *fieldname.Partials, annotObj ast.PdfObject, annotDict ast.PdfDict) (signedField, bool) {
 	if subtype, _ := document.ResolveName(ctx, doc, annotDict["Subtype"]); subtype != "Widget" {
 		return signedField{}, false
 	}
@@ -671,11 +691,12 @@ func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	if _, named := annotDict["T"]; !named && len(chain) > 1 {
 		terminal = 1
 	}
-	name := ""
-	for i := len(chain) - 1; i >= terminal; i-- {
-		name = qualifiedFieldName(ctx, doc, name, chain[i])
+	var f signedField
+	if names != nil {
+		for i := len(chain) - 1; i >= terminal; i-- {
+			f.path = f.path.Child(names.Of(refs[i], chain[i]))
+		}
 	}
-	f := signedField{name: name}
 	f.ref, _ = refs[terminal].(ast.PdfIndirectRef)
 	f.value, _ = v.(ast.PdfIndirectRef)
 	return f, true

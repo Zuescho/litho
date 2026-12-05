@@ -104,7 +104,7 @@ func bakeSignedSignatures(
 			return nil, fmt.Errorf("drawing signed signatures into their pages: %w", err)
 		}
 		flattenPageWidgets(ctx, doc, alloc, page, tags, func(annotObj ast.PdfObject, annotDict ast.PdfDict) (widgetOutcome, ast.PdfStream) {
-			if _, signed := widgetSignedField(ctx, alloc, doc, annotObj, annotDict); !signed {
+			if _, signed := widgetSignedField(ctx, alloc, doc, nil, annotObj, annotDict); !signed {
 				return widgetKept, ast.PdfStream{}
 			}
 			return signedWidgetOutcome(ctx, doc, alloc, annotDict)
@@ -169,7 +169,7 @@ func pruneNestedSignedFields(ctx context.Context, alloc *writer.ObjAllocator, do
 	if err != nil {
 		return
 	}
-	newSignedFieldWalk(ctx, alloc, doc, true).list(fields, "", "", nil, 0)
+	newSignedFieldWalk(ctx, alloc, doc, true, nil).list(fields, nil, "", nil, 0)
 }
 
 // presentsSignedSignature reports whether the page's /Annots holds a widget of
@@ -184,7 +184,7 @@ func presentsSignedSignature(ctx context.Context, doc *document.Document, page *
 		if err != nil || dict == nil {
 			continue
 		}
-		if _, signed := widgetSignedField(ctx, nil, doc, annot, dict); signed {
+		if _, signed := widgetSignedField(ctx, nil, doc, nil, annot, dict); signed {
 			return true
 		}
 	}

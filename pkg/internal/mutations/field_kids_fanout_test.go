@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // fieldObjsPDF writes objs as objects 1..n of a classic-xref document.
@@ -94,9 +95,9 @@ func TestFieldWalks_SharedKidsArrayFanOut(t *testing.T) {
 		}},
 		{"signedFieldWalk", sharedFieldKidsPDF(), func(ctx context.Context, t *testing.T, data []byte) error {
 			doc, _ := newMutationDoc(t, data)
-			walk := newSignedFieldWalk(ctx, nil, doc, false)
-			walk.list(ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 5}}, "", "", nil, 0)
-			if len(walk.found) != 1 || walk.found[0].name != "p.b" {
+			walk := newSignedFieldWalk(ctx, nil, doc, false, fieldname.NewPartials(ctx, doc))
+			walk.list(ast.PdfArray{ast.PdfIndirectRef{ObjectNum: 5}}, nil, "", nil, 0)
+			if len(walk.found) != 1 || walk.found[0].path.Build(-1) != "p.b" {
 				return fmt.Errorf("found %v, want the one signed field p.b", walk.found)
 			}
 			return nil

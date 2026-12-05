@@ -257,6 +257,6 @@ func matrixOperands(m [6]float64) string {
 // signed signature field: its field type is /Sig and its value a signature
 // dictionary (ISO 32000-1, 12.7.4.5).
 func SignedSignatureWidget(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) bool {
-	_, signed := widgetSignedField(ctx, nil, doc, annotObj, annotDict)
+	_, signed := widgetSignedField(ctx, nil, doc, nil, annotObj, annotDict)
 	return signed
 }
