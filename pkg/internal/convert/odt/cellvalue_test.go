@@ -97,3 +97,57 @@ func TestCellValueText_LocaleWhateverTheTextLanguage(t *testing.T) {
 		}
 	}
 }
+
+// TestWriterGeneral locks Writer's standard format of a table number: two
+// decimals at most, halves away from zero as the decimal digits read, and
+// scientific notation from 1e16.
+func TestWriterGeneral(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		x    float64
+		dec  string
+		want string
+	}{
+		{1.0 / 3, ".", "0.33"},
+		{0.125, ".", "0.13"},
+		{2.675, ".", "2.68"},
+		{1.005, ".", "1.01"},
+		{-2.5, ".", "-2.5"},
+		{0.001, ".", "0"},
+		{-0.004, ".", "0"},
+		{1234.5678, ",", "1234,57"},
+		{1e15, ".", "1000000000000000"},
+		{1e16, ".", "1.00E+16"},
+		{-1e16, ".", "-1.00E+16"},
+		{1.5e20, ",", "1,50E+20"},
+		{123456789012.345, ".", "123456789012.35"},
+	} {
+		if got := writerGeneral(tc.x, tc.dec); got != tc.want {
+			t.Errorf("writerGeneral(%v, %q) = %q, want %q", tc.x, tc.dec, got, tc.want)
+		}
+	}
+}
+
+// TestCellValueText_GeneralTwoDecimals locks a value cell in the General
+// format, shown to two decimals as Writer shows it.
+func TestCellValueText_GeneralTwoDecimals(t *testing.T) {
+	t.Parallel()
+	auto := `<number:number-style style:name="N0"><number:number number:min-integer-digits="1"/></number:number-style>` +
+		`<style:style style:name="ce0" style:family="table-cell" style:data-style-name="N0"/>`
+	cell := func(v string) string {
+		return `<table:table-cell table:style-name="ce0" office:value-type="float" office:value="` + v + `"><text:p>` + v + `</text:p></table:table-cell>`
+	}
+	body := `<table:table><table:table-column table:number-columns-repeated="3"/><table:table-row>` +
+		cell("0.125") + cell("1234.5678") + cell("2") + `</table:table-row></table:table>`
+	b := newTestBuilder(t, doc{contentAuto: auto, body: body})
+	root, _ := b.document(odfBody(b))
+	var got []string
+	walkNodes(root, func(n *layout.Node) {
+		if n.Role == "TD" {
+			got = append(got, nodeText(n))
+		}
+	})
+	if want := "0.13|1234.57|2"; strings.Join(got, "|") != want {
+		t.Errorf("cells %q, want %q", strings.Join(got, "|"), want)
+	}
+}

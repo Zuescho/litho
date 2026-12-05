@@ -114,7 +114,49 @@ func (b *builder) cellValueText(c *odf.Element) (string, bool) {
 	if v.Number == 0 && c.A(odf.NSTable, "formula") == "" && b.generalStyle(style) {
 		return "", false
 	}
-	return b.formatValue(style, v, office.FieldLocale(b.locale, ""))
+	loc := office.FieldLocale(b.locale, "")
+	if b.generalStyle(style) {
+		dec, _ := numfmt.Separators(loc)
+		return writerGeneral(v.Number, dec), true
+	}
+	return b.formatValue(style, v, loc)
+}
+
+// roundDecimal rounds x to places decimals, halves away from zero, as
+// its decimal digits read: 2.675 to 2.68, though its binary value lies
+// below.
+func roundDecimal(x float64, places int) float64 {
+	scale := math.Pow10(places)
+	y, err := strconv.ParseFloat(strconv.FormatFloat(x*scale, 'g', 15, 64), 64)
+	if err != nil {
+		return x
+	}
+	return math.Round(y) / scale
+}
+
+// writerGeneral returns x as Writer shows a number of the standard
+// (General) format in a table cell: rounded to two decimals, halves away
+// from zero, trailing zeros dropped, no grouping, in the decimal
+// separator dec; a number of 1e16 or more in size in scientific notation
+// of two decimals.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a value cell in the
+//     General format prints 0.125 0.13 and 1234.5678 1234.57; a formula
+//     in that format or in a cell of no data style prints 1/3 0.33, 1/8
+//     0.13, 2.675 2.68, 1.005 1.01, 0.001 0, -0.004 0, 1e15
+//     1000000000000000, 1e16 1.00E+16, 1.5e20 1.50E+20, 123456789012.345
+//     123456789012.35.
+func writerGeneral(x float64, dec string) string {
+	if math.Abs(x) >= 1e16 {
+		return strings.Replace(strconv.FormatFloat(x, 'E', 2, 64), ".", dec, 1)
+	}
+	r := roundDecimal(x, 2)
+	if r == 0 {
+		return "0"
+	}
+	return strings.Replace(strconv.FormatFloat(r, 'f', -1, 64), ".", dec, 1)
 }
 
 // singleParagraph reports a table cell whose content is one text:p or
