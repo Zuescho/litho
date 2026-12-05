@@ -181,6 +181,13 @@ type Paragraph struct {
 	objects []*Object
 	base    Direction
 	items   []shapedItem
+	// itemOrder is orderRising when the items lie in rising, disjoint
+	// character ranges, which a line finds its items in by search;
+	// orderUnknown until a line asks.
+	itemOrder clusterOrder
+	// steps counts the items the lines visit and the glyphs splitByRun
+	// deals: the work a paragraph's lines cost, which tests bound.
+	steps int
 	// level is each character's resolved embedding level (UAX #9, X1 to
 	// I2).
 	level []int8
@@ -972,8 +979,12 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 		end   int
 	}
 	var pieces []piece
-	for k := range p.items {
+	for k := p.firstItem(start); k < len(p.items); k++ {
 		it := &p.items[k]
+		p.steps++
+		if p.itemOrder == orderRising && it.start >= end {
+			break
+		}
 		s, e := max(it.start, start), min(it.end, end)
 		if s < e {
 			pieces = append(pieces, piece{item: it, start: s, end: e})
@@ -1005,6 +1016,26 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 	}
 	line.Width = x
 	return line
+}
+
+// firstItem returns the index of the first item a line starting at start
+// may hold: when the items lie in rising, disjoint ranges, as the shaper
+// makes them, the first that ends after start, found by search, so that a
+// paragraph of many lines and items costs each line its own items; else 0.
+func (p *Paragraph) firstItem(start int) int {
+	if p.itemOrder == orderUnknown {
+		p.itemOrder = orderRising
+		for k := range p.items {
+			if p.items[k].end < p.items[k].start || k > 0 && p.items[k].start < p.items[k-1].end {
+				p.itemOrder = orderNone
+				break
+			}
+		}
+	}
+	if p.itemOrder != orderRising {
+		return 0
+	}
+	return sort.Search(len(p.items), func(k int) bool { return p.items[k].end > start })
 }
 
 // glyphRun fills sp.Text with the glyphs of it whose cluster lies in
@@ -1189,7 +1220,11 @@ func shapesTogether(a, b Style) bool {
 
 // splitByRun cuts out into one output per run of its characters, each
 // glyph going with the run of its cluster's first character, so that a
-// glyph keeps the advance shaping gave it across a run boundary.
+// glyph keeps the advance shaping gave it across a run boundary. Each
+// output keeps its glyphs in the order out holds them. The glyphs are dealt
+// to their runs in one pass, so an output of many runs, which runs that
+// differ in colour alone make, costs its glyphs and not its glyphs times
+// its runs.
 func (p *Paragraph) splitByRun(out *shaping.Output) []shaping.Output {
 	start, end := out.Runes.Offset, out.Runes.Offset+out.Runes.Count
 	one := true
@@ -1203,6 +1238,8 @@ func (p *Paragraph) splitByRun(out *shaping.Output) []shaping.Output {
 		return []shaping.Output{*out}
 	}
 	var subs []shaping.Output
+	// firsts holds the first character of each output, rising.
+	var firsts []int
 	for s := start; s < end; {
 		e := s + 1
 		for e < end && p.runOf[e] == p.runOf[s] {
@@ -1212,14 +1249,37 @@ func (p *Paragraph) splitByRun(out *shaping.Output) []shaping.Output {
 		sub.Runes = shaping.Range{Offset: s, Count: e - s}
 		sub.Glyphs = nil
 		sub.Advance = 0
-		for _, g := range out.Glyphs {
-			if c := g.TextIndex(); c >= s && c < e {
-				sub.Glyphs = append(sub.Glyphs, g)
-				sub.Advance += g.Advance
-			}
-		}
 		subs = append(subs, sub)
+		firsts = append(firsts, s)
 		s = e
+	}
+	at := func(c int) int {
+		if c < start || c >= end {
+			return -1
+		}
+		k, found := slices.BinarySearch(firsts, c)
+		if !found {
+			k--
+		}
+		return k
+	}
+	counts := make([]int, len(subs))
+	p.steps += 2 * len(out.Glyphs)
+	for _, g := range out.Glyphs {
+		if k := at(g.TextIndex()); k >= 0 {
+			counts[k]++
+		}
+	}
+	for k := range subs {
+		if counts[k] > 0 {
+			subs[k].Glyphs = make([]shaping.Glyph, 0, counts[k])
+		}
+	}
+	for _, g := range out.Glyphs {
+		if k := at(g.TextIndex()); k >= 0 {
+			subs[k].Glyphs = append(subs[k].Glyphs, g)
+			subs[k].Advance += g.Advance
+		}
 	}
 	return subs
 }

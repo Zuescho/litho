@@ -6,6 +6,8 @@ import (
 	"math"
 	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // shape shapes runs, failing the test on error.
@@ -465,5 +467,40 @@ func TestLineTrimmed_LinesOfALongRun(t *testing.T) {
 				t.Fatalf("line at %d draws %q, want %q", i, got, want)
 			}
 		}
+	}
+}
+
+// TestParagraph_ManyRunsCostTheirOwnWork shapes a paragraph of runs that
+// differ in colour alone, which shape as one output, and lays it out a
+// word a line: splitting the output by run and finding each line's items
+// cost the paragraph's glyphs and lines, not its runs times either, and
+// every line draws its own word.
+func TestParagraph_ManyRunsCostTheirOwnWork(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	steps := func(n int) int {
+		runs := make([]ParagraphRun, n)
+		for i := range runs {
+			st := style()
+			st.Color = typeset.Color{R: float64(i%256) / 255, A: 1}
+			runs[i] = ParagraphRun{Text: "ab ", Style: st}
+		}
+		p := shape(t, f, runs, ParagraphOptions{})
+		if len(p.items) != n {
+			t.Fatalf("%d runs shaped into %d items, want one each", n, len(p.items))
+		}
+		for i := 0; i < 3*n; i += 3 {
+			if got := strings.TrimSpace(spanText(p.LineTrimmed(i, i+3, i+2))); got != "ab" {
+				t.Fatalf("line at %d draws %q, want %q", i, got, "ab")
+			}
+		}
+		return p.steps
+	}
+	const n = 2_000
+	small, large := steps(n), steps(2*n)
+	if small > 12*n {
+		t.Errorf("%d runs took %d steps, want at most %d", n, small, 12*n)
+	}
+	if large > 2*small+n {
+		t.Errorf("%d runs took %d steps against %d for %d: more than linear", 2*n, large, small, n)
 	}
 }
