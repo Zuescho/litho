@@ -126,8 +126,12 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 	if name == "" {
 		t.Skip("runs as a child of TestFormFieldsCalculationsStayInTheirBudget")
 	}
-	tc, ok := calculationBudgetCases[name]
-	if !ok {
+	var data []byte
+	if tc, ok := calculationBudgetCases[name]; ok {
+		data = calculationBudgetPDF(tc.script)
+	} else if hd, ok := hostileFormDocument(name); ok {
+		data = hd
+	} else {
 		t.Fatalf("no case %q", name)
 	}
 	debug.SetMaxStack(512 << 20)
@@ -163,7 +167,6 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 		}
 	}()
 
-	data := calculationBudgetPDF(tc.script)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
