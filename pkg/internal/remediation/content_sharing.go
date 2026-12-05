@@ -34,6 +34,10 @@ type contentSharing struct {
 	// the indexes of the first two distinct pages naming it, or to the one
 	// index twice when the page names it twice: two entries tell it shared.
 	users map[int][]int
+	// whole counts, by object number, the pages whose /Contents is a
+	// reference to that stream or array; named counts every naming of a
+	// stream or array by a page's /Contents, whole or as an element.
+	whole, named map[int]int
 }
 
 // newContentSharing returns the [contentSharing] of the pages entries lists in
@@ -104,6 +108,7 @@ func (s *contentSharing) sharedObject(ctx context.Context, alloc *writer.ObjAllo
 // number, the number of such an array, or the stream /Contents names alone.
 func (s *contentSharing) build(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) {
 	s.users = make(map[int][]int)
+	s.whole, s.named = make(map[int]int), make(map[int]int)
 	for i, pe := range s.entries {
 		if ctx.Err() != nil {
 			return
@@ -117,6 +122,7 @@ func (s *contentSharing) build(ctx context.Context, alloc *writer.ObjAllocator, 
 		case ast.PdfArray:
 			refs = v
 		case ast.PdfIndirectRef:
+			s.whole[v.ObjectNum]++
 			if refs = liveArray(ctx, alloc, doc, v); refs == nil {
 				refs = ast.PdfArray{v}
 			} else {
@@ -126,11 +132,41 @@ func (s *contentSharing) build(ctx context.Context, alloc *writer.ObjAllocator, 
 			}
 		}
 		for _, elem := range refs {
-			if ref, ok := elem.(ast.PdfIndirectRef); ok && len(s.users[ref.ObjectNum]) < 2 {
+			ref, ok := elem.(ast.PdfIndirectRef)
+			if !ok {
+				continue
+			}
+			s.named[ref.ObjectNum]++
+			if len(s.users[ref.ObjectNum]) < 2 {
 				s.users[ref.ObjectNum] = append(s.users[ref.ObjectNum], i)
 			}
 		}
 	}
+}
+
+// wholly reports whether the stream or array ref names, the /Contents of
+// several pages, is named by pages only as their whole /Contents, through
+// that reference: no page names it, or a stream of its array, in a direct
+// array, and its array names no stream twice. A content so named is drawn
+// the same by every page naming it, and a rewrite at its number changes the
+// content of those pages alone.
+func (s *contentSharing) wholly(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, ref ast.PdfIndirectRef) bool {
+	if s == nil {
+		return false
+	}
+	if s.users == nil {
+		s.build(ctx, alloc, doc)
+	}
+	n := s.whole[ref.ObjectNum]
+	if n < 2 || s.named[ref.ObjectNum] != n {
+		return false
+	}
+	for _, elem := range liveArray(ctx, alloc, doc, ref) {
+		if e, ok := elem.(ast.PdfIndirectRef); ok && s.named[e.ObjectNum] != n {
+			return false
+		}
+	}
+	return true
 }
 
 // writeOwnContentStream queues newData as a new stream and points the page

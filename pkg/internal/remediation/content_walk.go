@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -115,6 +117,20 @@ type contentStreamWalk struct {
 	// sharing tells which pages name each content stream, so a page's own
 	// content is rewritten without touching a stream another page draws.
 	sharing *contentSharing
+	// repaired holds the repair of each page content the walk repaired, by
+	// the /Contents it was read from ([contentsKey]), so a content several
+	// pages name is read and repaired once ([contentStreamWalk.pageContent]).
+	repaired map[string]pageRepair
+}
+
+// pageRepair is what the walk's repair made of one page content: the bytes
+// to write and the function that records the repair, nil when the repair
+// left the content as it was, and whether the bytes were written in place
+// of the content, which every page naming it then draws.
+type pageRepair struct {
+	data    []byte
+	landed  func()
+	inPlace bool
 }
 
 // firstVisit reports whether obj is an inline value or an indirect object the
@@ -195,6 +211,12 @@ func (w *contentStreamWalk) pageContent(ctx context.Context, pageDict ast.PdfDic
 	if !ok {
 		return
 	}
+	if w.resRepair == nil {
+		if key, ok := contentsKey(contentsObj); ok {
+			w.sharedPageContent(ctx, contentsObj, key, pageNum)
+			return
+		}
+	}
 	data, err := liveContentBytes(ctx, w.alloc, w.doc, contentsObj)
 	if err != nil || len(data) == 0 {
 		return
@@ -217,6 +239,95 @@ func (w *contentStreamWalk) pageContent(ctx context.Context, pageDict ast.PdfDic
 	}
 	landed()
 	w.streams++
+}
+
+// sharedPageContent repairs the content of the page numbered pageNum, read
+// from contentsObj, a /Contents the walk knows by key, once for every page
+// that names the same /Contents.
+//
+// The walk's repair, when it is no [resourceRepair], reads the content's
+// bytes alone, and a page is told nothing of its resources, so its result
+// is a function of those bytes. Within one walk, pages naming the same
+// stream, or the same array of streams, read the same bytes: the walk writes
+// a page's repaired content at that number only when every page naming it
+// names it whole ([contentSharing.wholly]), and marks it repaired, else it
+// gives the page a stream of its own. Every page naming it therefore needs
+// the same repair, and a page that needs another names other bytes. So the
+// first page's repair is every such page's: a content no page changes is
+// read once, one every naming page names whole is rewritten in place once
+// and drawn by them all, and one some page also names another way is
+// repaired once and written to a stream of its own for each page, as
+// before. The function that records the repair runs once a page, as it
+// would for each page's own repair.
+func (w *contentStreamWalk) sharedPageContent(ctx context.Context, contentsObj ast.PdfObject, key string, pageNum int) {
+	r, seen := w.repaired[key]
+	if !seen {
+		data, err := liveContentBytes(ctx, w.alloc, w.doc, contentsObj)
+		if err != nil || len(data) == 0 {
+			return
+		}
+		r.data, r.landed, _ = w.repairWith(ctx, data, false, resourceOwner{})
+		if w.repaired == nil {
+			w.repaired = make(map[string]pageRepair)
+		}
+		if r.landed != nil {
+			if ref, isRef := contentsObj.(ast.PdfIndirectRef); isRef && w.sharing.wholly(ctx, w.alloc, w.doc, ref) {
+				if err := replaceContentStream(ctx, w.alloc, w.doc, nil, contentsObj, r.data, pageNum); err != nil {
+					w.doc.Logger.Debug("remediation: cannot rewrite a page's content stream",
+						"fixer", w.fixer, "page", pageNum, "error", err)
+					r.landed = nil
+				} else {
+					r.inPlace = true
+				}
+			}
+		}
+		w.repaired[key] = r
+		if r.inPlace {
+			r.landed()
+			w.streams++
+			return
+		}
+	}
+	if r.landed == nil {
+		return
+	}
+	if r.inPlace {
+		r.landed()
+		w.streams++
+		return
+	}
+	if err := replaceContentStream(ctx, w.alloc, w.doc, w.sharing, contentsObj, r.data, pageNum); err != nil {
+		w.doc.Logger.Debug("remediation: cannot rewrite a page's content stream",
+			"fixer", w.fixer, "page", pageNum, "error", err)
+		return
+	}
+	r.landed()
+	w.streams++
+}
+
+// contentsKey returns the key a page's /Contents is known by in
+// [contentStreamWalk.repaired]: the object number of a stream or array named
+// through a reference, or the object numbers of the streams of a direct
+// array, in order. A direct array holding anything but references has no
+// key.
+func contentsKey(contentsObj ast.PdfObject) (string, bool) {
+	switch v := contentsObj.(type) {
+	case ast.PdfIndirectRef:
+		return strconv.Itoa(v.ObjectNum), true
+	case ast.PdfArray:
+		var b strings.Builder
+		b.WriteByte('[')
+		for _, elem := range v {
+			ref, ok := elem.(ast.PdfIndirectRef)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(strconv.Itoa(ref.ObjectNum))
+			b.WriteByte(' ')
+		}
+		return b.String(), true
+	}
+	return "", false
 }
 
 // resources walks one resource dictionary: the form XObjects, tiling patterns
