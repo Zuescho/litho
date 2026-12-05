@@ -682,6 +682,9 @@ type inlineState struct {
 	under float64
 	// glyphs counts the glyphs of the line being built.
 	glyphs int
+	// steps counts the inline boxes the lines visit to anchor the empty
+	// ones: the work a paragraph's lines cost, which tests bound.
+	steps int
 	// placed holds the floats already placed.
 	placed map[*box]bool
 	// keep makes buildLine keep the spaces at the line end, which a line
@@ -3015,11 +3018,17 @@ func (s *inlineState) anchor(b *box, x, y float64) {
 // line l: at the item that follows them, on the line's top. Such a box
 // makes no fragment of its own (CSS 2.1, 9.4.2), yet the converter anchors
 // running elements and named strings to it, and a positioned one holds
-// its absolutely positioned descendants there (10.1).
+// its absolutely positioned descendants there (10.1). The opens are found
+// by position, so a paragraph of many lines and boxes costs each line the
+// boxes it holds, not every box of the paragraph.
 func (s *inlineState) recordEmptyAnchors(p *ifcPara, start, end int, l *lineBox) {
-	for _, o := range p.opens {
+	// The collector appends p.opens in position order.
+	i, _ := slices.BinarySearchFunc(p.opens, start, func(o posBox, pos int) int { return o.pos - pos })
+	for ; i < len(p.opens) && p.opens[i].pos <= end; i++ {
+		o := p.opens[i]
 		b := o.box
-		if b.id == "" && b.st.Position == css.Static || b.anchorSet || o.pos < start || o.pos > end || o.pos == end && end < p.n {
+		s.steps++
+		if b.id == "" && b.st.Position == css.Static || b.anchorSet || o.pos == end && end < p.n {
 			continue
 		}
 		x := 0.0

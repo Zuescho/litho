@@ -849,3 +849,29 @@ func TestInline_NestedTopAlignedBoxes(t *testing.T) {
 		_KK_
 		____`)
 }
+
+// TestRecordEmptyAnchors_EachLineVisitsItsOwnBoxes anchors the empty boxes
+// of a paragraph that opens one inline box a character, laid out a
+// character a line: each line visits the boxes that open on it, not every
+// box of the paragraph, and the box with an ID lands on its own line.
+func TestRecordEmptyAnchors_EachLineVisitsItsOwnBoxes(t *testing.T) {
+	const n = 4_000
+	p := &ifcPara{n: n}
+	for i := range n {
+		b := &box{st: &css.Style{}, kind: kindInline}
+		if i == n/2 {
+			b.id = "mid"
+		}
+		p.opens = append(p.opens, posBox{pos: i, box: b})
+	}
+	s := &inlineState{e: &engine{}}
+	for i := range n {
+		s.recordEmptyAnchors(p, i, i+1, &lineBox{x: 10, y: float64(i)})
+	}
+	if s.steps > 3*n {
+		t.Errorf("%d lines visited %d boxes, want at most %d", n, s.steps, 3*n)
+	}
+	if b := p.opens[n/2].box; !b.anchorSet || b.anchorY != n/2 || b.anchorX != 10 {
+		t.Errorf("the box with an ID is anchored at (%g, %g), set %v; want (10, %d)", b.anchorX, b.anchorY, b.anchorSet, n/2)
+	}
+}
