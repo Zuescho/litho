@@ -2,6 +2,7 @@ package pptx
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -779,8 +780,8 @@ func TestText_DateFieldFormats(t *testing.T) {
 	}
 	// The third print, in the afternoon. The fields of Arabic and Hebrew
 	// are their text in reading order, which the print shows laid out
-	// right to left ([TestText_DateFieldRightToLeft]); "X" is the text the
-	// field saved, which PowerPoint prints for zh-TW datetime3.
+	// right to left ([TestText_RunEmbeddingOrdersTheLine]); "X" is the
+	// text the field saved, which PowerPoint prints for zh-TW datetime3.
 	printed3 := map[string]map[string]string{
 		"zh-TW": {
 			"datetime":          "12/5/2026",
@@ -1293,32 +1294,120 @@ func TestText_DateFieldChineseNumerals(t *testing.T) {
 	}
 }
 
-// TestText_DateFieldRightToLeft locks the direction of a date field's
-// text: Arabic and Hebrew fields read in a right-to-left embedding of
-// their own, other languages' in their paragraph's direction.
+// TestText_RunEmbedding locks the embedding of a run by its language:
+// Arabic and Hebrew runs, fields and plain text, read in a right-to-left
+// embedding of their own in any paragraph; a run of a stated
+// left-to-right language reads as a left-to-right isolate in a
+// paragraph marked right to left, unless it holds a right-to-left
+// letter; other languages, and runs that state none, keep their
+// paragraph's context.
+func TestText_RunEmbedding(t *testing.T) {
+	t.Parallel()
+	run := func(lang, text string) string {
+		return `<a:r><a:rPr lang="` + lang + `"/><a:t>` + text + `</a:t></a:r>`
+	}
+	s := oneSlide(t, textBox("TB", 0, 0, 1397000, 127000, `<a:bodyPr/>`+
+		`<a:p><a:fld id="{1}" type="datetime12"><a:rPr lang="he-IL"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{2}" type="datetime1"><a:rPr lang="ar-SA"/><a:t>X</a:t></a:fld>`+
+		`<a:fld id="{3}" type="datetime12"><a:rPr lang="en-US"/><a:t>X</a:t></a:fld>`+
+		run("he-IL", "שבת")+run("ar-EG", "1")+run("en-US", "a")+run("fa-IR", "2")+`<a:r><a:t>b</a:t></a:r></a:p>`+
+		`<a:p><a:pPr rtl="1"/>`+run("en-US", "a: ")+run("he-IL", "1")+run("fa-IR", "2")+run("x-none", "3")+`<a:r><a:t>b</a:t></a:r></a:p>`+
+		`<a:p><a:pPr rtl="1"/>`+run("en-US", "a")+run("en-US", "שלום")+run("fr-FR", "c")+run("en-US", "مرحبا.")+run("en-US", "abc ש")+`</a:p>`))
+	none, rtl, ltr := slides.EmbedNone, slides.EmbedRightToLeft, slides.EmbedLeftToRight
+	for p, want := range [][]slides.Embedding{
+		{rtl, rtl, none, rtl, rtl, none, none, none},
+		{ltr, rtl, none, none, none},
+		// A left-to-right language's run that holds a Hebrew or Arabic
+		// letter keeps the paragraph's context, and breaks the row.
+		{ltr, none, ltr, none, none},
+	} {
+		runs := s.Shapes[0].Text.Paragraphs[p].Runs
+		if len(runs) != len(want) {
+			t.Fatalf("paragraph %d: runs %+v", p, runs)
+		}
+		for i := range want {
+			if runs[i].Embedding != want[i] {
+				t.Errorf("paragraph %d run %d (%q %q): embedding %d, want %d", p, i, runs[i].Style.Lang, runs[i].Text, runs[i].Embedding, want[i])
+			}
+		}
+	}
+}
+
+// TestText_RunEmbeddingOrdersTheLine locks the order PowerPoint prints
+// the lines of runs of Arabic and Hebrew in, read from left to right
+// after layout.
 //
 // # Corpus evidence
 //
-//   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint, in
-//     left-to-right paragraphs, the he-IL datetime12 field "05/12/2026
-//     15:47" as "15:47 05/12/2026" from left to right.
-func TestText_DateFieldRightToLeft(t *testing.T) {
+//   - probe, pptx: pptdates4-bidi.pptx, printed by PowerPoint for the web
+//     at 17:50 UTC on 5 December 2026: every line below, read from the
+//     print's glyph positions; the en-US label of a right-to-left
+//     paragraph ends at the field's left edge, its space at its right.
+func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
-	s := oneSlide(t, textBox("TB", 0, 0, 1397000, 127000, `<a:bodyPr/><a:p>`+
-		`<a:fld id="{1}" type="datetime12"><a:rPr lang="he-IL"/><a:t>X</a:t></a:fld>`+
-		`<a:fld id="{2}" type="datetime1"><a:rPr lang="ar-SA"/><a:t>X</a:t></a:fld>`+
-		`<a:fld id="{3}" type="datetime12"><a:rPr lang="en-US"/><a:t>X</a:t></a:fld>`+
-		`<a:fld id="{4}" type="datetime12"><a:rPr lang="fa-IR"/><a:t>X</a:t></a:fld>`+
-		`<a:r><a:rPr lang="he-IL"/><a:t>שבת</a:t></a:r></a:p>`))
-	runs := s.Shapes[0].Text.Paragraphs[0].Runs
-	if len(runs) != 5 {
-		t.Fatalf("runs %+v", runs)
+	rev := func(s string) string {
+		r := []rune(s)
+		slices.Reverse(r)
+		return string(r)
 	}
-	for i, want := range []bool{true, true, false, false, false} {
-		if runs[i].RightToLeft != want {
-			t.Errorf("run %d (%q): right to left %v, want %v", i, runs[i].Format, runs[i].RightToLeft, want)
+	run := func(lang, text string) string {
+		return `<a:r><a:rPr lang="` + lang + `"/><a:t>` + text + `</a:t></a:r>`
+	}
+	field := func(lang, typ string) string {
+		return `<a:fld id="{1}" type="` + typ + `"><a:rPr lang="` + lang + `"/><a:t>X</a:t></a:fld>`
+	}
+	for _, tc := range []struct {
+		name, pPr, runs, want string
+	}{
+		{"he-IL text", "", run("en-US", "text in he-IL: ") + run("he-IL", "05/12/2026 15:47"), "text in he-IL: 15:47 05/12/2026"},
+		{"en-US text", "", run("en-US", "text in en-US: ") + run("en-US", "05/12/2026 15:47"), "text in en-US: 05/12/2026 15:47"},
+		{"he-IL words", "", run("en-US", "text in he-IL: ") + run("he-IL", "5 דצמבר, 2026"), "text in he-IL: 2026 ," + rev("דצמבר") + " 5"},
+		{"ar-SA words", "", run("en-US", "text in ar-SA: ") + run("ar-SA", "25 جمادى الثانية، 1448"), "text in ar-SA: 1448 ،" + rev("جمادى الثانية") + " 25"},
+		{"ar-SA time", "", run("en-US", "text in ar-SA: ") + run("ar-SA", "05/12/2026 03:47 م"), "text in ar-SA: م 03:47 05/12/2026"},
+		{"he-IL field alone", "", field("he-IL", "datetime12"), "17:50 05/12/2026"},
+		{"he-IL field after its label", "", run("he-IL", "תאריך: ") + field("he-IL", "datetime12"), "17:50 05/12/2026 :" + rev("תאריך")},
+		{"ar-SA field after its label", "", run("ar-SA", "التاريخ: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026 :" + rev("التاريخ")},
+		{"he-IL field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "he-IL datetime12: ") + field("he-IL", "datetime12"), "17:50 05/12/2026he-IL datetime12: "},
+		{"he-IL date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "he-IL datetime8: ") + field("he-IL", "datetime8"), "26 " + rev("דצמבר") + " 05he-IL datetime8: "},
+		{"ar-SA field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime12: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026ar-SA datetime12: "},
+		{"ar-SA date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime1: ") + field("ar-SA", "datetime1"), "25/06/1448ar-SA datetime1: "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree := textBox("TB", 0, 0, 9000000, 1000000, `<a:bodyPr wrap="none"/><a:p>`+tc.pPr+tc.runs+`</a:p>`)
+			doc, err := Convert(context.Background(), bytes.NewReader(zipFiles(t, deckFiles(testDeck{slides: []testSlide{{tree: tree}}}))), testFonts(t),
+				office.Options{PrintDate: time.Date(2026, 12, 5, 17, 50, 55, 0, time.UTC)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := visualLine(textRuns(doc)); got != tc.want {
+				t.Errorf("line %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// visualLine returns the characters of the glyphs of runs, which lie on
+// one line, from left to right.
+func visualLine(runs []*typeset.Text) string {
+	type glyph struct {
+		x    float64
+		text string
+	}
+	var gs []glyph
+	for _, r := range runs {
+		for _, g := range r.Glyphs {
+			if g.Text != "" {
+				gs = append(gs, glyph{r.Origin.X + g.X, g.Text})
+			}
 		}
 	}
+	slices.SortStableFunc(gs, func(a, b glyph) int { return cmp.Compare(a.x, b.x) })
+	var b strings.Builder
+	for _, g := range gs {
+		b.WriteString(g.text)
+	}
+	return b.String()
 }
 
 func TestText_InsetsFitTheBox(t *testing.T) {

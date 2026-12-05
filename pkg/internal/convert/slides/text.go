@@ -1763,9 +1763,28 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		st.Height = css.Pts(lb.height)
 		return node
 	}
+	// A row of left-to-right runs reads as one left-to-right isolate
+	// ([EmbedLeftToRight]); row holds it while the row lasts. The
+	// isolate's box carries the direction and the isolation alone: it
+	// paints and decorates nothing, and its font and line height are the
+	// paragraph's, which the line box holds already.
+	var row *layout.Node
+	add := func(child *layout.Node, r *Run) {
+		if r.Embedding != EmbedLeftToRight {
+			row = nil
+			node.Children = append(node.Children, child)
+			return
+		}
+		if row == nil {
+			row = &layout.Node{Kind: layout.Element, Style: isolateStyle(st)}
+			node.Children = append(node.Children, row)
+		}
+		row.Children = append(row.Children, child)
+	}
 	for k := range runs {
 		r := &runs[k]
 		if r.Break {
+			row = nil
 			node.Children = append(node.Children, &layout.Node{Kind: layout.LineBreak, Style: st})
 			continue
 		}
@@ -1779,8 +1798,12 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		*budget -= utf8.RuneCountInString(s)
 		is := b.inline(st, &r.Style, f.font)
-		if r.RightToLeft {
+		switch r.Embedding {
+		case EmbedRightToLeft:
 			is.Direction, is.UnicodeBidi = css.RTL, css.Embed
+		case EmbedLeftToRight:
+			is.Direction = css.LTR
+		case EmbedNone:
 		}
 		if body.Vertical == css.VerticalRL || body.Vertical == css.VerticalLR {
 			// The runs of East Asian vertical text set their East Asian
@@ -1796,7 +1819,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		if k < len(boxes) && boxes[k] != nil {
 			fb := boxes[k]
-			node.Children = append(node.Children, formulaNode(r, is, fb))
+			add(formulaNode(r, is, fb), r)
 			continue
 		}
 		href := r.Href
@@ -1809,7 +1832,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		if href != "" {
 			run.Role = "Link"
 		}
-		node.Children = append(node.Children, run)
+		add(run, r)
 	}
 	if last := runs[len(runs)-1]; last.Break {
 		// A line break that ends the paragraph keeps the empty line after
@@ -1831,6 +1854,27 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		b.bullet(node, p, first, lb, f, number, indent)
 	}
 	return node
+}
+
+// isolateStyle returns the style of the box that holds a row of
+// left-to-right runs in the paragraph of block style ps: a left-to-right
+// isolate (UAX #9, X5a; CSS Writing Modes 4, 2.2) in the paragraph's
+// font, size and line height, with nothing of the initial style's that
+// paints or decorates (no background, no text decoration, no text
+// effect or paint), so that its runs draw as they would outside it.
+func isolateStyle(ps *css.Style) *css.Style {
+	st := css.Initial()
+	st.Display = css.Inline
+	st.Direction, st.UnicodeBidi = css.LTR, css.Isolate
+	st.WhiteSpace = ps.WhiteSpace
+	st.OverflowWrap = ps.OverflowWrap
+	st.LineRule = ps.LineRule
+	st.LineHeight = ps.LineHeight
+	st.TabSize = ps.TabSize
+	st.FontFamilies = ps.FontFamilies
+	st.FontSize = ps.FontSize
+	st.Color = ps.Color
+	return st
 }
 
 // powerPointKeepsInWord reports whether the runs of doc keep a closing

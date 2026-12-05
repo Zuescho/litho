@@ -75,9 +75,6 @@ type fieldCode struct {
 	days       *[7]string
 	// zero is the zero a partNumerals date writes, 〇 when 0.
 	zero rune
-	// rtl lays the field's text in a right-to-left embedding of its own
-	// ([fieldRightToLeft]).
-	rtl bool
 }
 
 // codePart names the part of a field's text that the number format
@@ -380,10 +377,10 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 // Levant, and a 12-hour clock with its halves.
 func arabic() map[string]fieldCode {
 	hijri := func(p string) fieldCode {
-		return fieldCode{pattern: p, cal: calHijri, longMonths: &arabicMonths, rtl: true}
+		return fieldCode{pattern: p, cal: calHijri, longMonths: &arabicMonths}
 	}
 	greg := func(p string) fieldCode {
-		return fieldCode{pattern: p, longMonths: &arabicMonths, am: "ص", pm: "م", rtl: true}
+		return fieldCode{pattern: p, longMonths: &arabicMonths, am: "ص", pm: "م"}
 	}
 	return map[string]fieldCode{
 		"datetime": hijri("dd/MM/yyyy"), "datetime1": hijri("dd/MM/yyyy"), "datetimeFigureOut": hijri("dd/MM/yyyy"),
@@ -399,8 +396,8 @@ func arabic() map[string]fieldCode {
 // hebrew returns the formats of Hebrew: the dates of the first types in
 // the Hebrew calendar, the others in the Gregorian calendar.
 func hebrew() map[string]fieldCode {
-	heb := func(p string) fieldCode { return fieldCode{pattern: p, cal: calHebrew, rtl: true} }
-	greg := func(p string) fieldCode { return fieldCode{pattern: p, rtl: true} }
+	heb := func(p string) fieldCode { return fieldCode{pattern: p, cal: calHebrew} }
+	greg := func(p string) fieldCode { return fieldCode{pattern: p} }
 	return map[string]fieldCode{
 		"datetime": heb("d/MMMM/yyyy"), "datetime1": heb("d/MMMM/yyyy"), "datetimeFigureOut": heb("d/MMMM/yyyy"),
 		"datetime2": heb("dddd d MMMM yyyy"), "datetime3": heb("d MMMM yyyy"),
@@ -591,23 +588,6 @@ func dateFormat(typ string, loc models.Locale, at time.Time) (string, models.Loc
 		loc = ""
 	}
 	return c.at(at, loc), loc
-}
-
-// fieldRightToLeft reports whether a date or time field of type typ in
-// the locale loc reads in a right-to-left embedding of its own (UAX #9,
-// X2), whatever the direction of its paragraph: the fields of Arabic
-// and Hebrew. PowerPoint orders their digits as in a right-to-left
-// paragraph: a field that starts with a number in a left-to-right
-// paragraph prints that number at its right end.
-//
-// # Corpus evidence
-//
-//   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint, in
-//     left-to-right paragraphs, the he-IL datetime12 field "05/12/2026
-//     15:47" as "15:47 05/12/2026" from left to right, and the ar-SA
-//     datetime3 "25 جمادى الثانية، 1448" with 25 at its right end.
-func fieldRightToLeft(typ string, loc models.Locale) bool {
-	return officeFieldCodes[loc][typ].rtl
 }
 
 // at returns the code with the parts no keyword writes written as

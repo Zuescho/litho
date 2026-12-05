@@ -856,10 +856,9 @@ type Run struct {
 	// the language of its text; "" writes those of [office.FieldLocale]
 	// of the conversion's locale and the run's language.
 	Locale models.Locale
-	// RightToLeft lays the run's text in a right-to-left embedding of its
-	// own (UAX #9, X2; CSS Writing Modes 4, 2.2 unicode-bidi: embed),
-	// whatever the direction of its paragraph.
-	RightToLeft bool
+	// Embedding, when not EmbedNone, sets the direction the run's text
+	// reads in, whatever the direction of its paragraph.
+	Embedding Embedding
 	// Href is the run's hyperlink, "" for none; Jump the 1-based show
 	// position of the slide the run links to, 0 for none, as [Shape.Jump]
 	// reads for a shape.
@@ -983,6 +982,25 @@ const (
 	FieldSlideName
 	FieldTitle
 	FieldAuthor
+)
+
+// Embedding is the direction of the embedding a run's text is laid in.
+type Embedding uint8
+
+// The embeddings.
+const (
+	// EmbedNone lays the run in its paragraph's bidirectional context.
+	EmbedNone Embedding = iota
+	// EmbedRightToLeft lays the run in a right-to-left embedding of its
+	// own (UAX #9, X2; CSS Writing Modes 4, 2.2 unicode-bidi: embed):
+	// right-to-left runs next to each other read as one.
+	EmbedRightToLeft
+	// EmbedLeftToRight lays the run, with the EmbedLeftToRight runs
+	// next to it, in one left-to-right isolate (UAX #9, X5a; CSS Writing
+	// Modes 4, 2.2 unicode-bidi: isolate): the paragraph orders the row
+	// as one neutral character, and the row's ends take the
+	// left-to-right direction.
+	EmbedLeftToRight
 )
 
 // Table is a table shape (ECMA-376 Part 1, 21.1.3.13 tbl; ODF 1.3 Part 3,

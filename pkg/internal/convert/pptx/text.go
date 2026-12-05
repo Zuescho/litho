@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"golang.org/x/text/unicode/bidi"
+
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -508,12 +510,12 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			pr := k.Child(ooxml.NSA, "rPr")
 			run.Text = k.Child(ooxml.NSA, "t").Text
 			run.Style = r.runStyle(runChain(pr, pc), ts.sc)
+			run.Embedding = runEmbedding(run.Style.Lang, run.Text, out.RightToLeft)
 			if k.Local == "fld" {
 				run.Field = fieldOf(attr(k, "type"))
 				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
 					loc := fieldLocale(r.locale, attr(pr, "lang"))
 					run.Format, run.Locale = dateFormat(attr(k, "type"), loc, r.printDate)
-					run.RightToLeft = fieldRightToLeft(attr(k, "type"), loc)
 					if run.Format == "" {
 						// PowerPoint prints the text the field saved.
 						run.Field = slides.FieldNone
@@ -557,6 +559,80 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 	}
 	out.Bullet = r.bullet(pc, ts)
 	return out
+}
+
+// runEmbedding returns the embedding PowerPoint lays a run of the
+// language lang in, in a paragraph marked right to left when rtl
+// (ECMA-376 Part 1, 21.1.2.3.9 rPr lang; 21.1.2.2.7 pPr rtl): a run of
+// Arabic or Hebrew, a field or plain text, reads in a right-to-left
+// embedding of its own whatever its paragraph's direction, and a run of
+// a stated left-to-right language reads, with the left-to-right runs
+// beside it, as one left-to-right isolate in a right-to-left paragraph
+// ([slides.EmbedLeftToRight]). Without them, UAX #9 gives the weak and
+// neutral characters at a run's ends to its neighbours: a run of Hebrew
+// "05/12/2026 15:47" after a Latin label would read left to right, and a
+// Latin label's closing colon would go to the label's left in a
+// right-to-left paragraph.
+//
+// The evidence stops there, and so does the rule. The other languages
+// written right to left (Persian, Urdu, Yiddish and the like), a run
+// whose style states no language, and a run of a left-to-right language
+// that holds a right-to-left letter (text typed without switching the
+// proofing language) keep their paragraph's context: the print shows
+// Latin text alone in the left-to-right runs, and PowerPoint lays
+// Hebrew or Arabic letters in an en-US run by a rule of its own that
+// neither UAX #9 nor an isolate gives. A run's language is read with
+// its style's inheritance; altLang is not read.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptdates4-bidi.pptx prints in PowerPoint, in
+//     left-to-right paragraphs, a plain he-IL run "05/12/2026 15:47"
+//     after an en-US label as "15:47 05/12/2026" from left to right and
+//     the same text in an en-US run unchanged; he-IL "5 דצמבר, 2026" and
+//     ar-SA "25 جمادى الثانية، 1448" and "05/12/2026 03:47 م" with their
+//     first number at their right end; the he-IL and ar-SA date fields
+//     alone, after an en-US label and after a label of their language
+//     the same way.
+//   - probe, pptx: the same deck prints, in paragraphs marked rtl="1",
+//     an en-US label "he-IL datetime12: " with its colon at its right,
+//     the label at the line's right and the field's "05/12/2026 17:50"
+//     at its left as "17:50 05/12/2026".
+func runEmbedding(lang, text string, rtl bool) slides.Embedding {
+	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
+	switch {
+	case primary == "ar" || primary == "he":
+		return slides.EmbedRightToLeft
+	case rtl && primary != "" && primary != "x" && !rightToLeftLanguages[primary] && !holdsRightToLeft(text):
+		return slides.EmbedLeftToRight
+	}
+	return slides.EmbedNone
+}
+
+// holdsRightToLeft reports whether text holds a character of a strong
+// right-to-left class, R or AL (UAX #9, Table 4).
+func holdsRightToLeft(text string) bool {
+	for _, r := range text {
+		if r < 0x0590 {
+			continue
+		}
+		p, _ := bidi.LookupRune(r)
+		if c := p.Class(); c == bidi.R || c == bidi.AL {
+			return true
+		}
+	}
+	return false
+}
+
+// rightToLeftLanguages holds the languages other than Arabic and Hebrew
+// that are written in a right-to-left script by default (CLDR
+// likely-subtags and the scripts' direction, UAX #9 Table 4): Persian,
+// Urdu, Pashto, Sindhi, Uyghur, Dhivehi, Syriac, Central Kurdish,
+// Yiddish, N'Ko and Hebrew's former code iw. [runEmbedding] lays their
+// runs in no embedding of either direction.
+var rightToLeftLanguages = map[string]bool{
+	"fa": true, "ur": true, "ps": true, "sd": true, "ug": true, "dv": true,
+	"syr": true, "ckb": true, "yi": true, "nqo": true, "iw": true,
 }
 
 // maxTabInterval caps the default tab interval at 1584 points, 22 inches,

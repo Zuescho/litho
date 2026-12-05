@@ -85,8 +85,8 @@ func TestText_ParagraphFields(t *testing.T) {
 		// A run in a right-to-left embedding of its own orders its two
 		// numbers right to left in a left-to-right paragraph (UAX #9, X2,
 		// W7 and I2): the second number sits left of the first.
-		order := func(rtl bool) (float64, float64) {
-			p := Paragraph{Runs: []Run{{Text: "d: ", Style: a20}, {Text: "05/12/2026 15:47", Style: a20, RightToLeft: rtl}}, Style: a20}
+		order := func(e Embedding) (float64, float64) {
+			p := Paragraph{Runs: []Run{{Text: "d: ", Style: a20}, {Text: "05/12/2026 15:47", Style: a20, Embedding: e}}, Style: a20}
 			pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 100, p)}}), office.Options{}).Pages[0]
 			var date, clock float64
 			for _, r := range runs(pg) {
@@ -99,11 +99,77 @@ func TestText_ParagraphFields(t *testing.T) {
 			}
 			return date, clock
 		}
-		if date, clock := order(false); date >= clock {
+		if date, clock := order(EmbedNone); date >= clock {
 			t.Errorf("left to right: date at %v, clock at %v, want the date first", date, clock)
 		}
-		if date, clock := order(true); clock >= date {
+		if date, clock := order(EmbedRightToLeft); clock >= date {
 			t.Errorf("right to left: date at %v, clock at %v, want the clock first", date, clock)
+		}
+	})
+	t.Run("left to right row in a right-to-left paragraph", func(t *testing.T) {
+		// Two left-to-right runs read as one isolate at the right of the
+		// line, their colon at their right, and the right-to-left run at
+		// their left (UAX #9, X5a and L2).
+		p := Paragraph{RightToLeft: true, Style: a20, Runs: []Run{
+			{Text: "ab", Style: a20, Embedding: EmbedLeftToRight},
+			{Text: "c: ", Style: a20, Embedding: EmbedLeftToRight},
+			{Text: "05/12/2026 15:47", Style: a20, Embedding: EmbedRightToLeft},
+		}}
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 100, p)}}), office.Options{}).Pages[0]
+		at := map[string]float64{}
+		for _, r := range runs(pg) {
+			for _, k := range []string{"ab", "05/12/2026", "15:47"} {
+				if i := strings.Index(r.text, k); i >= 0 {
+					at[k] = r.x + float64(i)
+				}
+			}
+			if i := strings.Index(r.text, ":"); i >= 0 && !strings.ContainsAny(r.text, "0123456789") {
+				at["c:"] = r.x + float64(i)
+			}
+		}
+		if !(at["15:47"] < at["05/12/2026"] && at["05/12/2026"] < at["ab"] && at["ab"] < at["c:"]) {
+			t.Errorf("positions %v, want 15:47, 05/12/2026, ab, c: from the left", at)
+		}
+	})
+	t.Run("left to right row paints as its runs", func(t *testing.T) {
+		// The isolate of a row of left-to-right runs paints nothing of
+		// its first run's: the second run draws no highlight and no
+		// underline, and the line is as tall as without the isolate.
+		red, green := css.Color{R: 1, A: 1}, css.Color{G: 1, A: 1}
+		marked := a20
+		marked.Size, marked.Underline, marked.UnderlineColor, marked.Highlight = 10, true, red, green
+		plain := a20
+		plain.Size = 10
+		lay := func(e Embedding, rtl Embedding) (*typeset.Page, float64) {
+			p := Paragraph{RightToLeft: true, Style: plain, Runs: []Run{
+				{Text: "ab", Style: marked, Embedding: e},
+				{Text: "cd", Style: plain, Embedding: e},
+				{Text: "אב", Style: plain, Embedding: rtl},
+			}}
+			pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 200, p, para("Z", plain))}}), office.Options{}).Pages[0]
+			return pg, find(t, pg, "Z").y
+		}
+		pg, z := lay(EmbedLeftToRight, EmbedRightToLeft)
+		cd := find(t, pg, "cd")
+		var pp []placedPath
+		paths(pg.Content, typeset.Identity, &pp)
+		n := 0
+		for _, p := range pp {
+			fill := p.p.Fill != nil && (p.p.Fill.Color == colorOf(red) || p.p.Fill.Color == colorOf(green))
+			stroke := p.p.Stroke != nil && p.p.Stroke.Color == colorOf(red)
+			if !fill && !stroke {
+				continue
+			}
+			n++
+			if b := p.bounds(); b.X+b.Width > cd.x+0.5 && b.X < cd.x+9.5 {
+				t.Errorf("a highlight or underline at %+v reaches the plain run at %v", b, cd.x)
+			}
+		}
+		if n < 2 {
+			t.Errorf("%d highlight and underline paths, want the first run's two", n)
+		}
+		if _, want := lay(EmbedNone, EmbedNone); !near(z, want, 0.01) {
+			t.Errorf("next line at %v, want %v as without the isolate", z, want)
 		}
 	})
 	t.Run("line height floor", func(t *testing.T) {
