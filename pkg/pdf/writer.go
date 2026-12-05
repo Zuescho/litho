@@ -21,6 +21,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/mutations"
 	"github.com/gotenberg/litho/pkg/internal/remediation"
 	"github.com/gotenberg/litho/pkg/internal/tagging"
@@ -3017,6 +3018,7 @@ func probeIntegrityText(ctx context.Context, r *Reader, invisible bool) (integri
 		return snap, fmt.Errorf("page count: %w", err)
 	}
 	snap.pageCount = pages
+	shared := r.sharedPageOperations(ctx)
 	for p := 1; p <= pages; p++ {
 		if err := ctx.Err(); err != nil {
 			return snap, err
@@ -3025,7 +3027,7 @@ func probeIntegrityText(ctx context.Context, r *Reader, invisible bool) (integri
 		if invisible {
 			opts = append(opts, WithInvisibleText())
 		}
-		text, extractErr := r.ExtractText(ctx, p, opts...)
+		text, extractErr := r.extractText(ctx, p, shared, opts...)
 		n := 0
 		if extractErr == nil {
 			n = utf8.RuneCountInString(text)
@@ -3038,6 +3040,81 @@ func probeIntegrityText(ctx context.Context, r *Reader, invisible bool) (integri
 		}
 	}
 	return snap, nil
+}
+
+// maxSharedContents bounds the parsed contents [Reader.sharedPageOperations]
+// holds at once. Anti-DoS guard, not spec-mandated: pages that share a
+// content stream name it in a run or alternate between a few, and a content
+// past the bound is parsed again for each page, as every content was before
+// it was shared.
+const maxSharedContents = 4
+
+// sharedPageOperations returns the [pageOperations] of a pass over every
+// page in order, which parses once a content several pages name: the same
+// stream or array of streams through a reference, or a direct array of the
+// same streams. A page's operations are a function of its /Contents alone
+// (ISO 32000-1, 7.7.3.3), so the pages naming one read the same operations.
+// The operations are held from the first page naming the content to the
+// last, at most [maxSharedContents] contents at once; a page whose content
+// no other page names is parsed as [Reader.ExtractText] parses it.
+func (r *Reader) sharedPageOperations(ctx context.Context) pageOperations {
+	pages, err := r.resolvePages(ctx)
+	if err != nil {
+		return nil
+	}
+	left := make(map[string]int)
+	for _, pg := range pages {
+		if key, ok := contentsKey(pg.Dict["Contents"]); ok {
+			left[key]++
+		}
+	}
+	held := make(map[string][]content.Operation)
+	return func(ctx context.Context, page *document.Page) ([]content.Operation, error) {
+		key, ok := contentsKey(page.Dict["Contents"])
+		if !ok || left[key] < 2 && held[key] == nil {
+			return r.parsePageOperations(ctx, page)
+		}
+		left[key]--
+		ops, found := held[key]
+		if !found {
+			parsed, err := r.parsePageOperations(ctx, page)
+			if err != nil || len(held) >= maxSharedContents {
+				return parsed, err
+			}
+			ops = parsed
+		}
+		if left[key] == 0 {
+			delete(held, key)
+		} else {
+			held[key] = ops
+		}
+		return ops, nil
+	}
+}
+
+// contentsKey returns the key a page's /Contents is known by in
+// [Reader.sharedPageOperations]: the object number of a stream or array
+// named through a reference, or the object numbers of the streams of a
+// direct array, in order. A direct array holding anything but references
+// has no key.
+func contentsKey(contentsObj ast.PdfObject) (string, bool) {
+	switch v := contentsObj.(type) {
+	case ast.PdfIndirectRef:
+		return strconv.Itoa(v.ObjectNum), true
+	case ast.PdfArray:
+		var b strings.Builder
+		b.WriteByte('[')
+		for _, elem := range v {
+			ref, ok := elem.(ast.PdfIndirectRef)
+			if !ok {
+				return "", false
+			}
+			b.WriteString(strconv.Itoa(ref.ObjectNum))
+			b.WriteByte(' ')
+		}
+		return b.String(), true
+	}
+	return "", false
 }
 
 // remediationTarget names what a remediation run is for: method, the Writer

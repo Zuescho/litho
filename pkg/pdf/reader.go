@@ -904,6 +904,23 @@ func WithArtifacts() ExtractTextOption {
 // [WithHiddenText] read every copy, as [Reader.ExtractTextElements] returns
 // every glyph.
 func (r *Reader) ExtractText(ctx context.Context, pageNum int, opts ...ExtractTextOption) (_ string, err error) {
+	return r.extractText(ctx, pageNum, nil, opts...)
+}
+
+// pageOperations returns the parsed operations of a page's content, as
+// [Reader.ExtractText] reads them.
+type pageOperations func(ctx context.Context, page *document.Page) ([]content.Operation, error)
+
+// parsePageOperations is the [pageOperations] that parses the page's content
+// afresh.
+func (r *Reader) parsePageOperations(ctx context.Context, page *document.Page) ([]content.Operation, error) {
+	return content.ParsePageContent(ctx, r.doc, page.Dict, content.SplitGluedOperators())
+}
+
+// extractText is [Reader.ExtractText] with the page's operations read by
+// parse, the page's content parsed afresh when parse is nil. parse never
+// writes the operations it returns, and neither does the extraction.
+func (r *Reader) extractText(ctx context.Context, pageNum int, parse pageOperations, opts ...ExtractTextOption) (_ string, err error) {
 	defer pageError(pageNum, &err)
 	defer recoverToError(r.logger(), "Reader.ExtractText", &err)
 	var o extractTextOpts
@@ -916,7 +933,10 @@ func (r *Reader) ExtractText(ctx context.Context, pageNum int, opts ...ExtractTe
 		return "", err
 	}
 
-	ops, err := content.ParsePageContent(ctx, r.doc, targetPage.Dict, content.SplitGluedOperators())
+	if parse == nil {
+		parse = r.parsePageOperations
+	}
+	ops, err := parse(ctx, targetPage)
 	if err != nil {
 		return "", err
 	}
