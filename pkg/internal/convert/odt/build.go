@@ -110,6 +110,11 @@ type builder struct {
 	// locale numfmt knows.
 	data      *odf.DataStyles
 	localData map[models.Locale]*odf.DataStyles
+	// body is the office:text being built, which table formulas find
+	// other tables and user fields in, and calc computes those formulas,
+	// built on first use ([builder.tableFormula]).
+	body *odf.Element
+	calc *tableCalc
 	// locale is office.Options.Locale, which table values format in, and
 	// the fields of text that states no language ([office.TextLocale]).
 	locale models.Locale

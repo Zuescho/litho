@@ -36,6 +36,9 @@ func repeat(el *odf.Element, attr string) int {
 type tableBuild struct {
 	cells int
 	ctx   blockCtx
+	// table is the table:table, whose cells the formulas of its cells
+	// name.
+	table *odf.Element
 }
 
 // table builds a table:table (ODF 1.3, Part 3, 9.1) through the CSS table
@@ -107,7 +110,7 @@ func (b *builder) table(c *odf.Element, ctx blockCtx) []*layout.Node {
 		st.BreakInside = css.InsideAvoid
 	}
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Table", ID: c.A(odf.NSTable, "name")})
-	tb := &tableBuild{ctx: ctx}
+	tb := &tableBuild{ctx: ctx, table: c}
 	tb.ctx.item, tb.ctx.indent, tb.ctx.list = nil, nil, nil
 	n.Children = b.tableParts(c, tb, false)
 	if !hasWidth && st.Width.Kind == css.Auto {
@@ -307,7 +310,7 @@ func (b *builder) cell(c *odf.Element, tb *tableBuild, header bool) *layout.Node
 		n.RowSpan = min(v, maxRepeat)
 	}
 	content := withoutParagraphAfterTable(c)
-	if text, ok := b.cellValueText(c); ok {
+	if text, ok := b.cellValueText(tb.table, c); ok {
 		content = valueParagraph(c, text)
 	}
 	b.boxed++

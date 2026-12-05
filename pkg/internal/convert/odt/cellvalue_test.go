@@ -41,7 +41,7 @@ func TestCellValueText_WriterShowsValues(t *testing.T) {
 			got = append(got, nodeText(n))
 		}
 	})
-	want := "500 000,00|18/02/2012|USD|kept|0,00|Banana|1234.5|1 234,50|a|plain|** Expression is faulty **|8"
+	want := "500 000,00|18/02/2012|USD|kept|0,00|Banana|1234.5|1 234,50|a|plain|** Expression is faulty **|500001"
 	if strings.Join(got, "|") != want {
 		t.Errorf("cells %q, want %q", strings.Join(got, "|"), want)
 	}

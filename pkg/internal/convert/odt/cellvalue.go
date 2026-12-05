@@ -44,18 +44,21 @@ func (b *builder) cellDataStyle(name string) string {
 // it cannot compute (sw's STR_POOLCOREUI_CALC_SYNTAX error text).
 const faultyFormula = "** Expression is faulty **"
 
-// cellValueText returns the text Writer shows for the table cell c in
-// place of its paragraphs' text, false when it shows the paragraphs: a
-// cell with an office:value-type whose cell style names a data style and
-// whose content is one paragraph shows its value in that format, whatever
-// the paragraph's text, and a string cell its office:string-value. A
-// cell of two paragraphs or more shows them, and so does a cell of value
-// 0 in the standard (General) number format without a formula: Writer
-// leaves such a cell's text as it stands rather than show a 0. A
-// table:formula naming the reference <?>, which Writer writes for a cell
-// a deleted row or column took away, shows Writer's error text whatever
-// value and text the cell keeps: Writer computes the formula again on
-// load and fails. A data style of no language formats in the
+// cellValueText returns the text Writer shows for the cell c of table t
+// in place of its paragraphs' text, false when it shows the paragraphs:
+// a cell with an office:value-type whose cell style names a data style
+// and whose content is one paragraph shows its value in that format,
+// whatever the paragraph's text, and a string cell its
+// office:string-value. A cell of two paragraphs or more shows them, and
+// so does a cell of value 0 in the standard (General) number format
+// without a formula: Writer leaves such a cell's text as it stands rather
+// than show a 0. A cell's table:formula is computed again, as Writer
+// computes it on load ([builder.tableFormula]): its one paragraph shows
+// the result in the cell's data style, else as [writerGeneral] does,
+// whatever its value type, and a formula Writer fails on shows Writer's
+// error text; the reference <?>, which Writer writes for a cell a deleted
+// row or column took away, is one. A formula litho does not compute
+// shows the stored value. A data style of no language formats in the
 // conversion's locale, whatever language the text states, as Writer
 // formats in its system locale.
 //
@@ -66,8 +69,14 @@ const faultyFormula = "** Expression is faulty **"
 //     1.8e308 and prints it in full.
 //   - probe, odt: through gotenberg/gotenberg:9.4.1, cells storing 5 of
 //     the formulas <?>+1, <?>, sum <?> and <A1>*<?> print the error text;
-//     <A1>+1 prints 8 for an A1 of 7 (Writer computes every formula
-//     again, which litho does not: the stored value stands).
+//     <A1>+1 prints 8 for an A1 of 7.
+//   - libreoffice/odt: odfimport/incorrectsum.odt stores 0 in its three
+//     total cells, which LibreOffice prints as the sums of the cells
+//     above, 1,278 €, 2,710 € and 4,136 €.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, every formula cell
+//     storing 999 prints its formula's result, in a cell of a string
+//     value type or of none too; a formula of result 0 prints 0 in the
+//     General format over a paragraph saying "abc".
 //   - libreoffice/odt: odfimport/fdo60842.odt prints its date, currency
 //     and string cells by their values ("18/02/2012", "500 000,00",
 //     "USD") where the string cell's paragraph says "This text should not
@@ -82,9 +91,28 @@ const faultyFormula = "** Expression is faulty **"
 //     empty ones printing nothing; value 0 prints 0.00 in that style, 0 in
 //     a style of no decimals, 0.0% in a percentage style, and the text
 //     "abc" in the standard format, which prints 1234.5 for that value.
-func (b *builder) cellValueText(c *odf.Element) (string, bool) {
-	if strings.Contains(c.A(odf.NSTable, "formula"), "<?>") {
+func (b *builder) cellValueText(t, c *odf.Element) (string, bool) {
+	if f := c.A(odf.NSTable, "formula"); strings.Contains(f, "<?>") {
 		return faultyFormula, true
+	} else if t != nil && strings.TrimSpace(strings.TrimPrefix(f, "ooow:")) != "" {
+		switch r := b.tableFormula(t, c); r.st {
+		case wFaulty:
+			return faultyFormula, true
+		case wOK:
+			if !singleParagraph(c) {
+				return "", false
+			}
+			loc := office.FieldLocale(b.locale, "")
+			style := b.cellDataStyle(c.A(odf.NSTable, "style-name"))
+			if style == "" || b.generalStyle(style) {
+				dec, _ := numfmt.Separators(loc)
+				return writerGeneral(r.v, dec), true
+			}
+			if s, ok := b.formatValue(style, numfmt.Value{Kind: numfmt.Number, Number: r.v}, loc); ok {
+				return s, true
+			}
+		case wRefused:
+		}
 	}
 	vt := c.A(odf.NSOffice, "value-type")
 	if vt == "string" {
