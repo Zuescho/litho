@@ -7,11 +7,14 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/formcalc"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxCalculationTime bounds the time the calculation scripts of one document
@@ -22,6 +25,25 @@ import (
 // over a few fields that runs in well under a millisecond, so one second is
 // far above any form's.
 const maxCalculationTime = time.Second
+
+// maxCalculationErrorText bounds the bytes of the reasons one
+// [runCalculations] reports, the text of every field's reason summed. It is a
+// memory guard, not spec-mandated: a reason quotes what the document gives, a
+// thrown message or a field name, each cut to [warn.MaxShown] bytes, and a
+// form of many failing fields would otherwise make the reasons as long as
+// itself. A real form reports a few reasons of under a hundred bytes each, so
+// 1 MiB is far above any. Past it, a field reports [reasonLeftOut], one
+// shared text.
+const maxCalculationErrorText = 1 << 20
+
+// reasonBudget is the reason of every field whose calculation was due when
+// the calculations of the form spent their budget. It names no script: which
+// one was running when the time ran out depends on the machine's speed.
+const reasonBudget = "the form's calculations spent their budget of one second and 32 MiB, and no computed value is kept"
+
+// reasonLeftOut is the reason of a field whose calculation failed once the
+// reasons of the form hold [maxCalculationErrorText] bytes.
+const reasonLeftOut = "the calculation failed; its reason is left out, as the reasons of this form passed 1 MiB"
 
 // runCalculations runs the calculation scripts of scripts, keyed by the fully
 // qualified name of their field, and sets each field's value in formData to
@@ -40,39 +62,52 @@ const maxCalculationTime = time.Second
 // The scripts are best effort: one that throws, reads a field or a global
 // litho does not provide, or uses what the interpreter does not run (a
 // regular expression, a class, a generator), leaves its field's value as the
-// document stores it. They run under the caller's context, [maxCalculationTime]
-// and the memory budget:
+// document stores it, and the reasons runCalculations returns, keyed by field
+// name, say why. A script that leaves event.value empty, null or undefined
+// keeps the stored value too, and is no failure. A document-level script that
+// fails is skipped and reported nowhere: a field script that needed what it
+// declares fails on its own and says so. The scripts run under the caller's
+// context, [maxCalculationTime] and the memory budget:
 //
 //   - A done context returns its error, as every other walk of the document
 //     does: the caller asked to stop.
-//   - A spent budget, of time or of memory, discards every computed value and
-//     returns nil. The values the document stores are still the form's, and a
-//     script that runs too long must not deny the caller the fields themselves,
-//     which is what listing a form is for. Keeping the values computed before
-//     the budget ran out would make the answer depend on how fast the machine
-//     ran them.
-func runCalculations(ctx context.Context, doc *document.Document, scripts map[string]string, run, terminals []string, formData map[string]string) error {
+//   - A spent budget, of time or of memory, discards every computed value,
+//     gives every field run lists [reasonBudget] and returns no error. The
+//     values the document stores are still the form's, and a script that
+//     runs too long must not deny the caller the fields themselves, which is
+//     what listing a form is for. Keeping the values computed before the
+//     budget ran out, or the reasons of the scripts that failed before it,
+//     would make the answer depend on how fast the machine ran them.
+func runCalculations(ctx context.Context, doc *document.Document, scripts map[string]string, run, terminals []string, formData map[string]string) (map[string]string, error) {
 	if len(scripts) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	values := maps.Clone(formData)
 	in := formcalc.New(time.Now().Add(maxCalculationTime), formcalc.NewForm(terminals, values))
+	reasons := calculationReasons{byName: map[string]string{}}
 
-	// stopped reports whether err ends the run, and the error to return for
-	// it: the caller's, or nil for a spent budget.
-	stopped := func(err error) (bool, error) {
+	// stopped reports whether err ends the run, and the reasons and the error
+	// to return for it: the caller's error, or every field's budget reason
+	// for a spent budget.
+	stopped := func(err error) (bool, map[string]string, error) {
 		switch {
 		case err == nil:
-			return false, nil
+			return false, nil, nil
 		case ctx.Err() != nil:
-			return true, fmt.Errorf("running form calculations: %w", ctx.Err())
+			return true, nil, fmt.Errorf("running form calculations: %w", ctx.Err())
 		case errors.Is(err, formcalc.ErrBudget):
 			doc.Logger.Debug("form calculations spent their budget; keeping the stored values",
 				slog.Duration("time", maxCalculationTime), slog.Int("memory", formcalc.MaxMemory), slog.Any("err", err))
-			return true, nil
+			spent := make(map[string]string, len(run))
+			for _, name := range run {
+				if _, ok := scripts[name]; ok {
+					spent[name] = reasonBudget
+				}
+			}
+			return true, spent, nil
 		}
-		return false, nil
+		return false, nil, nil
 	}
 
 	docScripts, scriptsErr := ExtractDocumentScripts(ctx, doc)
@@ -87,8 +122,8 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 	for _, script := range docScripts {
 		// A document-level script that fails is skipped: PDF scripts commonly
 		// reference globals of a viewer litho does not provide.
-		if halt, err := stopped(in.Run(ctx, script)); halt {
-			return err
+		if halt, spent, err := stopped(in.Run(ctx, script)); halt {
+			return spent, err
 		}
 	}
 
@@ -96,24 +131,29 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 		if _, ok := scripts[name]; !ok {
 			continue
 		}
-		if halt, err := stopped(in.SetEvent()); halt {
-			return err
+		if halt, spent, err := stopped(in.SetEvent()); halt {
+			return spent, err
 		}
-		if halt, err := stopped(in.SetEventTarget(name)); halt {
-			return err
+		if halt, spent, err := stopped(in.SetEventTarget(name)); halt {
+			return spent, err
 		}
 		runErr := in.Run(ctx, scripts[name])
-		if halt, err := stopped(runErr); halt {
-			return err
+		if halt, spent, err := stopped(runErr); halt {
+			return spent, err
 		}
-		if runErr != nil || !in.EventValueSet() {
+		if runErr != nil {
+			reasons.add(name, runErr)
+			continue
+		}
+		if !in.EventValueSet() {
 			continue
 		}
 		v, err := in.EventValue(ctx)
-		if halt, err := stopped(err); halt {
-			return err
+		if halt, spent, err := stopped(err); halt {
+			return spent, err
 		}
 		if err != nil {
+			reasons.add(name, err)
 			continue
 		}
 		if v != "" && v != "undefined" {
@@ -122,7 +162,42 @@ func runCalculations(ctx context.Context, doc *document.Document, scripts map[st
 	}
 
 	maps.Copy(formData, values)
-	return nil
+	return reasons.byName, nil
+}
+
+// calculationReasons collects the reasons of the calculations of one
+// [runCalculations] that failed, within [maxCalculationErrorText].
+type calculationReasons struct {
+	byName map[string]string
+	// text counts the bytes of the reasons held, [reasonLeftOut] aside.
+	text int
+}
+
+// add records why the calculation of the field name failed with err.
+func (r *calculationReasons) add(name string, err error) {
+	reason := calculationReason(err)
+	if r.text+len(reason) > maxCalculationErrorText {
+		reason = reasonLeftOut
+	} else {
+		r.text += len(reason)
+	}
+	r.byName[name] = reason
+}
+
+// calculationReason returns the text of err as a field's reason: at most
+// [warn.MaxMessage] bytes of valid UTF-8, with every control, format and line
+// or paragraph separator character read as a space, so that a thrown message
+// can neither break nor reorder a line of a log. The text of a [formcalc]
+// error quotes the script's own texts cut to [warn.MaxShown] bytes, and never
+// converts a thrown value the way the script would, so making it runs no
+// script code outside the budget.
+func calculationReason(err error) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) || unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp) {
+			return ' '
+		}
+		return r
+	}, warn.Message(strings.ToValidUTF8(err.Error(), "\uFFFD")))
 }
 
 // calculationRun returns the names of the fields whose calculate actions

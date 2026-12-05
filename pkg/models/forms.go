@@ -16,6 +16,29 @@ type FormField struct {
 	// or a radio button group that states no value reports "Off", the state
 	// it shows (ISO 32000-1, 12.7.4.2.3).
 	Value string `json:"value"`
+	// CalculationError says, in words for a person reading a log, why the
+	// field's calculate action gave no value, and Value is then the value
+	// the document stores, not a computed one. It is empty for a field
+	// whose calculation ran, a field with no calculate action, a field the
+	// form's calculation order does not list, and a field whose script
+	// leaves its value empty, null or undefined, which keeps the stored
+	// value too.
+	//
+	// It names the cause: what the script threw, a function or a global it
+	// used that is not provided, a name of no field it asked for, a
+	// construct that is not run, a script too long to run, or the
+	// calculation budget of the form, which every calculated field reports
+	// when it is spent, since no computed value is then kept. A field
+	// whose script fails for want of a function a document-level script
+	// was to declare reports its own failure; the document-level script's
+	// failure is not reported.
+	//
+	// The text is not stable: match it against nothing, and test it for
+	// being empty alone. A quoted name or message is cut to 256 bytes,
+	// control characters read as spaces, and the reasons of one call hold
+	// at most 1 MiB of text, past which a field reports that its reason was
+	// left out.
+	CalculationError string `json:"calculationError,omitempty"`
 	// Type is the kind of field, "" when the field states none.
 	Type FormFieldType `json:"type,omitempty"`
 	// Values lists the selections of a list box that allows several (see

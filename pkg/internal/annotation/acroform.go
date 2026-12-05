@@ -325,7 +325,8 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	if err != nil {
 		return nil, err
 	}
-	if err := runCalculations(ctx, doc, col.calcScripts, run, col.order, col.formData); err != nil {
+	reasons, err := runCalculations(ctx, doc, col.calcScripts, run, col.order, col.formData)
+	if err != nil {
 		return nil, err
 	}
 
@@ -349,10 +350,12 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 		if !ok && !includeEmpty {
 			continue
 		}
-		results = append(results, col.field(name, value, ok))
+		f := col.field(name, value, ok)
+		f.CalculationError = reasons[name]
+		results = append(results, f)
 	}
 	for _, name := range extra {
-		results = append(results, models.FormField{Name: name, Value: col.formData[name], Type: models.FormFieldXFA})
+		results = append(results, models.FormField{Name: name, Value: col.formData[name], Type: models.FormFieldXFA, CalculationError: reasons[name]})
 	}
 	return results, nil
 }

@@ -131,6 +131,36 @@ var hostileFormCases = map[string]struct {
 			hostileField(scripts, "other", "1", `event.value = AFMakeNumber(getField("total").value) + 1;`),
 		})
 	}, "2"},
+	// A hundred thousand fields that throw distinct long messages: the
+	// memory the messages and the scripts are charged spends the budget, and
+	// every field reports the budget alone.
+	"a hundred thousand throwing fields": {func(scripts bool) []byte {
+		fields := []string{hostileField(scripts, "total", "9", `throw "total" + "m".repeat(1000);`)}
+		for i := range 100000 {
+			fields = append(fields, hostileField(scripts, fmt.Sprintf("f%d", i), "0", fmt.Sprintf(`throw "%d" + "m".repeat(1000);`, i)))
+		}
+		return hostileFormPDF("", fields)
+	}, "9"},
+	// A hundred thousand fields whose scripts are refused before they run,
+	// which charges the budget nothing: the reasons stop at their own cap.
+	"a hundred thousand refused fields": {func(scripts bool) []byte {
+		nested := func(d int) string { return strings.Repeat("[", d) + strings.Repeat("]", d) }
+		fields := []string{hostileField(scripts, "total", "9", nested(129))}
+		for i := range 100000 {
+			fields = append(fields, hostileField(scripts, fmt.Sprintf("f%d", i), "0", nested(129+i%4)))
+		}
+		return hostileFormPDF("", fields)
+	}, "9"},
+}
+
+// hostileFormsRaceSkipped names the hostile forms whose run the race
+// detector skips: a hundred thousand failing fields take three times the
+// wall bound under it, and its memory beside the heap blurs the peak they
+// measure. The interpreter and the reasons they reach run under the race
+// detector in the unit tests of formcalc and annotation.
+var hostileFormsRaceSkipped = map[string]bool{
+	"a hundred thousand throwing fields": true,
+	"a hundred thousand refused fields":  true,
 }
 
 // hostileQuietSuffix names the run of a hostile form without its calculate
@@ -163,10 +193,13 @@ func TestFormFieldsHostileFormsStayInTheirBudget(t *testing.T) {
 
 	for name, tc := range hostileFormCases {
 		t.Run(name, func(t *testing.T) {
+			if raceEnabled && hostileFormsRaceSkipped[name] {
+				t.Skip("too slow under the race detector to hold the wall bound")
+			}
 			quiet := runCalculationChild(t, name+hostileQuietSuffix)
 			res := runCalculationChild(t, name)
-			t.Logf("%s: returned=%v wall=%v (%v without scripts) value=%q peak=%d MiB (%d MiB without scripts) killed=%q err=%q",
-				name, res.Returned, res.Wall, quiet.Wall, res.Value, res.PeakTotal>>20, quiet.PeakTotal>>20, res.Killed, res.Err)
+			t.Logf("%s: returned=%v wall=%v (%v without scripts) value=%q reasons=%d of %d bytes peak=%d MiB (%d MiB without scripts) killed=%q err=%q",
+				name, res.Returned, res.Wall, quiet.Wall, res.Value, res.Reasons, res.ReasonText, res.PeakTotal>>20, quiet.PeakTotal>>20, res.Killed, res.Err)
 			if quiet.Killed != "" || !quiet.Returned {
 				t.Fatalf("the form without scripts: killed=%q returned=%v", quiet.Killed, quiet.Returned)
 			}
@@ -189,6 +222,7 @@ func TestFormFieldsHostileFormsStayInTheirBudget(t *testing.T) {
 			if res.Value != tc.want {
 				t.Errorf("total = %q, want %q", res.Value, tc.want)
 			}
+			checkCalculationReasons(t, res)
 		})
 	}
 }

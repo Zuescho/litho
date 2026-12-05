@@ -1243,7 +1243,8 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 // A calculated field holds the value its calculate action computes from the
 // other fields, with the functions, in the order and under the budget
 // [Reader.FormFields] describes; a script that fails leaves the value the
-// document stores.
+// document stores, and only [Reader.FormFields] says why, in
+// [models.FormField.CalculationError].
 //
 // Use [Reader.FormFields] to list every field, including the ones nobody
 // filled in.
@@ -1281,8 +1282,12 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // calculate action, in document order.
 //
 // The calculation is best effort: a script that fails leaves the value the
-// document stores. litho runs the part of JavaScript calculation scripts use,
-// in an interpreter of its own, with this part of the Acrobat API:
+// document stores, and [models.FormField.CalculationError] says why, so a
+// caller tells a value litho computed from a stale one it could not compute.
+// The call itself does not fail: a caller that wants to stop on a failed
+// calculation checks that field. litho runs the part of JavaScript
+// calculation scripts use, in an interpreter of its own, with this part of
+// the Acrobat API:
 //
 //   - this.getField(name), null for a name of no field: its value, a number
 //     when the text reads as one, its valueAsString, name and getArray(); a
@@ -1299,13 +1304,22 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // generator, eval, JSON, Date and the current date, the formatting functions
 // (AFNumber_Format and the other AF*_Format and AF*_Keystroke functions),
 // util, app, console, a dialog, a submission, or a script longer than 64 KiB.
+// So does a sum, AFSimple_Calculate, that names a field the form does not
+// hold: the field keeps its stored value and the reason names the missing
+// field.
+//
+// The form's document-level scripts run first. One that fails is skipped
+// and reported on no field: a field script that then fails for want of what
+// it was to define reports its own failure, which names the function or
+// global it missed.
 //
 // The scripts run in the calling goroutine, under ctx and a budget a document
 // of one second and of 32 MiB of the values they create and read. A ctx done
 // while they run returns its error. A budget spent leaves every field with the
-// value the document stores: a script that never ends, or that allocates
-// without end, costs a second or 32 MiB, not the call, and nothing it started
-// runs after the call returns.
+// value the document stores, and every field whose calculation was due reports
+// the budget as its reason, whichever script was running: a script that never
+// ends, or that allocates without end, costs a second or 32 MiB, not the call,
+// and nothing it started runs after the call returns.
 //
 // Use [Reader.FormData] for the flat name-to-value mapping of the fields that
 // actually carry a value.

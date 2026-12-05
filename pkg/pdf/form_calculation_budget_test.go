@@ -46,34 +46,39 @@ func calculationBudgetPDF(script string) []byte {
 }
 
 // calculationBudgetCase is a calculate action and what FormFields must report
-// for its field.
+// for its field: its value, and a text its CalculationError holds when reason
+// is set.
 type calculationBudgetCase struct {
 	script string
 	want   string
+	reason string
 }
 
 // calculationBudgetCases are the scripts a hostile form can run: a control,
 // then scripts that spend time or memory in one native call of a JavaScript
 // engine, where an interrupt does not reach.
 var calculationBudgetCases = map[string]calculationBudgetCase{
-	"control":           {`event.value = 6 * 7;`, "42"},
-	"regexp backtrack":  {`event.value = /^(?=a)(a+)+$/.test("a".repeat(40) + "!");`, "0"},
-	"regexp from text":  {`event.value = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".match("^(a+)+$");`, "0"},
-	"nested join":       {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = a.join();`, "0"},
-	"nested stringify":  {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = JSON.stringify(a);`, "0"},
-	"nested toString":   {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = String(a);`, "0"},
-	"big strings":       {`var keep = []; for (var i = 0; i < 1000; i++) { keep.push("ab".repeat(1 << 26) + i); } event.value = keep.length;`, "0"},
-	"doubling":          {`var s = "ab"; for (var i = 0; i < 40; i++) { s = s + s; } event.value = s.length;`, "0"},
-	"array growth":      {`var a = []; while (true) { a.push(a.length); }`, "0"},
-	"pad":               {`event.value = "".padStart(1 << 30, "ab").length;`, "0"},
-	"array fill":        {`event.value = new Array(1 << 28).fill(0).length;`, "0"},
-	"endless loop":      {`while (true) {}`, "0"},
-	"recursion":         {`function f(n) { return f(n + 1) + 1; } event.value = f(0);`, "0"},
-	"closures":          {`var fs = []; while (true) { var x = [1, 2, 3, 4]; fs.push(function () { return x; }); }`, "0"},
-	"object properties": {`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`, "0"},
-	"deep nesting":      {"event.value = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + ";", "0"},
-	"long script":       {"event.value = 1" + strings.Repeat(",1", 32000) + ";", "1"},
-	"too long a script": {"event.value = 1" + strings.Repeat(",1", 40000) + ";", "0"},
+	"control":           {`event.value = 6 * 7;`, "42", ""},
+	"regexp backtrack":  {`event.value = /^(?=a)(a+)+$/.test("a".repeat(40) + "!");`, "0", ""},
+	"regexp from text":  {`event.value = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!".match("^(a+)+$");`, "0", ""},
+	"nested join":       {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = a.join();`, "0", ""},
+	"nested stringify":  {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = JSON.stringify(a);`, "0", ""},
+	"nested toString":   {`var a = []; for (var i = 0; i < 400000; i++) { a = [a]; } event.value = String(a);`, "0", ""},
+	"big strings":       {`var keep = []; for (var i = 0; i < 1000; i++) { keep.push("ab".repeat(1 << 26) + i); } event.value = keep.length;`, "0", ""},
+	"doubling":          {`var s = "ab"; for (var i = 0; i < 40; i++) { s = s + s; } event.value = s.length;`, "0", ""},
+	"array growth":      {`var a = []; while (true) { a.push(a.length); }`, "0", ""},
+	"pad":               {`event.value = "".padStart(1 << 30, "ab").length;`, "0", ""},
+	"array fill":        {`event.value = new Array(1 << 28).fill(0).length;`, "0", ""},
+	"endless loop":      {`while (true) {}`, "0", "budget"},
+	"recursion":         {`function f(n) { return f(n + 1) + 1; } event.value = f(0);`, "0", ""},
+	"closures":          {`var fs = []; while (true) { var x = [1, 2, 3, 4]; fs.push(function () { return x; }); }`, "0", ""},
+	"object properties": {`var o = {}; for (var i = 0; ; i++) { o["k" + i] = i; }`, "0", ""},
+	"deep nesting":      {"event.value = " + strings.Repeat("[", 20000) + strings.Repeat("]", 20000) + ";", "0", ""},
+	"long script":       {"event.value = 1" + strings.Repeat(",1", 32000) + ";", "1", ""},
+	"too long a script": {"event.value = 1" + strings.Repeat(",1", 40000) + ";", "0", "past 65536"},
+	// A thrown text of 10 MB, within the memory budget: the reason quotes
+	// its first bytes alone.
+	"a thrown 10 MB text": {`throw "\n" + "x".repeat(10 << 20);`, "0", "script threw  xxx"},
 }
 
 // calculationChildEnv names the case a child test process runs.
@@ -90,6 +95,12 @@ type calculationResult struct {
 	Wall     time.Duration `json:"wall"`
 	Value    string        `json:"value"`
 	Err      string        `json:"err"`
+	// Reason is the CalculationError of the field "total".
+	Reason string `json:"reason"`
+	// Reasons counts the fields that report a CalculationError, and
+	// ReasonText the bytes of the distinct reasons they report.
+	Reasons    int `json:"reasons"`
+	ReasonText int `json:"reason_text"`
 	// Lingering lists the goroutines running script code after the call
 	// returned, or while it had not.
 	Lingering int `json:"lingering"`
@@ -174,24 +185,33 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	type answer struct {
-		value string
-		err   error
+		value, reason       string
+		reasons, reasonText int
+		err                 error
 	}
 	done := make(chan answer, 1)
 	start := time.Now()
 	go func() {
 		fields, err := r.FormFields(ctx)
 		a := answer{err: err}
+		distinct := map[string]bool{}
 		for _, f := range fields {
 			if f.Name == "total" {
-				a.value = f.Value
+				a.value, a.reason = f.Value, f.CalculationError
+			}
+			if f.CalculationError != "" {
+				a.reasons++
+				if !distinct[f.CalculationError] {
+					distinct[f.CalculationError] = true
+					a.reasonText += len(f.CalculationError)
+				}
 			}
 		}
 		done <- a
 	}()
 	select {
 	case a := <-done:
-		res := calculationResult{Returned: true, Wall: time.Since(start), Value: a.value}
+		res := calculationResult{Returned: true, Wall: time.Since(start), Value: a.value, Reason: a.reason, Reasons: a.reasons, ReasonText: a.reasonText}
 		if a.err != nil {
 			res.Err = a.err.Error()
 		}
@@ -212,6 +232,16 @@ const calculationWallBound = 3 * time.Second
 // before, a FormFields call on a hostile form may make the process map.
 const calculationMemoryBound = 192 << 20
 
+// calculationReasonBound is the longest CalculationError a field may report:
+// two quoted texts of 256 bytes and the words around them, as the godoc of
+// models.FormField promises.
+const calculationReasonBound = 1 << 10
+
+// calculationReasonTextBound is the most text the distinct reasons of one
+// FormFields call may hold: the 1 MiB the godoc of models.FormField promises,
+// and the reason of a field left out past it.
+const calculationReasonTextBound = 1<<20 + calculationReasonBound
+
 // TestFormFieldsCalculationsStayInTheirBudget pins that the calculation
 // scripts of a hostile form cost what the godoc of FormFields promises: the
 // call returns within the budget, leaves no goroutine running script code,
@@ -227,8 +257,8 @@ func TestFormFieldsCalculationsStayInTheirBudget(t *testing.T) {
 	for name, tc := range calculationBudgetCases {
 		t.Run(name, func(t *testing.T) {
 			res := runCalculationChild(t, name)
-			t.Logf("%s: returned=%v wall=%v value=%q lingering=%d peak=%d MiB stacks=%d MiB killed=%q err=%q",
-				name, res.Returned, res.Wall, res.Value, res.Lingering, res.PeakTotal>>20, res.PeakStacks>>20, res.Killed, res.Err)
+			t.Logf("%s: returned=%v wall=%v value=%q reason=%q lingering=%d peak=%d MiB stacks=%d MiB killed=%q err=%q",
+				name, res.Returned, res.Wall, res.Value, res.Reason, res.Lingering, res.PeakTotal>>20, res.PeakStacks>>20, res.Killed, res.Err)
 			switch {
 			case res.Killed != "":
 				t.Fatalf("the child passed its %s guard", res.Killed)
@@ -250,7 +280,23 @@ func TestFormFieldsCalculationsStayInTheirBudget(t *testing.T) {
 			if res.Value != tc.want {
 				t.Errorf("total = %q, want %q", res.Value, tc.want)
 			}
+			checkCalculationReasons(t, res)
+			if !strings.Contains(res.Reason, tc.reason) {
+				t.Errorf("CalculationError = %q, want it to hold %q", res.Reason, tc.reason)
+			}
 		})
+	}
+}
+
+// checkCalculationReasons reports a reason past calculationReasonBound, or
+// reasons past calculationReasonTextBound in all.
+func checkCalculationReasons(t *testing.T, res calculationResult) {
+	t.Helper()
+	if len(res.Reason) > calculationReasonBound {
+		t.Errorf("CalculationError of %d bytes, past %d", len(res.Reason), calculationReasonBound)
+	}
+	if res.ReasonText > calculationReasonTextBound {
+		t.Errorf("the distinct reasons of %d fields hold %d bytes, past %d", res.Reasons, res.ReasonText, calculationReasonTextBound)
 	}
 }
 
