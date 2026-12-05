@@ -104,6 +104,17 @@ func (col *fieldCollector) spent() bool {
 	return col.text > col.textLimit
 }
 
+// abandon drops the value and the script the walk stored for the field name
+// before its text passed the bound, unless the field is recorded. A value
+// left without its field would read as a name the field tree never lists.
+func (col *fieldCollector) abandon(name string) {
+	if _, recorded := col.index[name]; recorded {
+		return
+	}
+	delete(col.formData, name)
+	delete(col.calcScripts, name)
+}
+
 // names returns the names of the terminal fields, in document order.
 func (col *fieldCollector) names() []string {
 	out := make([]string, len(col.fields))

@@ -202,7 +202,7 @@ func TestDocumentScriptDecodesEveryEncoding(t *testing.T) {
 // stream counts its text as decoded against the walk's text bound, not its
 // stream's bytes. A PDFDocEncoding stream of 30,000 euro signs is 90,000
 // bytes of text and passes a bound of 64 KiB: the walk stops at its field,
-// which keeps its stored value, and reads no field after it. A UTF-16BE
+// which it does not list, and reads no field after it. A UTF-16BE
 // stream of 100,000 bytes is 50,000 bytes of text: it fits, computes, and
 // the walk goes on.
 func TestActionScriptCountsItsDecodedText(t *testing.T) {
@@ -215,7 +215,7 @@ func TestActionScriptCountsItsDecodedText(t *testing.T) {
 		want   string
 		after  bool
 	}{
-		{"PDFDocEncoding grows", pdfDoc(t, set+strings.Repeat("€", 30000)), "2", false},
+		{"PDFDocEncoding grows", pdfDoc(t, set+strings.Repeat("€", 30000)), "", false},
 		{"UTF-16BE halves", utf16BE(set + strings.Repeat("x", 49999-len(set))), "computed", true},
 	}
 	bound := limits.MaxFormTextBytes(models.Limits{MaxStreamBytes: formTextBudget})
@@ -236,6 +236,9 @@ func TestActionScriptCountsItsDecodedText(t *testing.T) {
 			f := formFields(t, doc)
 			if got := f["second"].Value; got != tc.want {
 				t.Errorf("second = %q under a text bound of %d bytes, want %q", got, bound, tc.want)
+			}
+			if _, got := f["second"]; got != tc.after {
+				t.Errorf("second listed: %v under a text bound of %d bytes, want %v", got, bound, tc.after)
 			}
 			if _, got := f["third"]; got != tc.after {
 				t.Errorf("third listed: %v under a text bound of %d bytes, want %v", got, bound, tc.after)

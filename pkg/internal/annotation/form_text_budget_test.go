@@ -215,3 +215,31 @@ func TestManyStatesCostTheirSum(t *testing.T) {
 		})
 	}
 }
+
+// TestFormTextBudgetDropsTheFieldItStopsOn pins that a field whose calculate
+// script passes the text bound leaves nothing in the listing: its value, read
+// before the script, does not come back as a name the tree never lists.
+func TestFormTextBudgetDropsTheFieldItStopsOn(t *testing.T) {
+	t.Parallel()
+
+	script := "//" + strings.Repeat("x", 70<<10)
+	parent := "<< /T (p) /Kids [<< /FT /Tx /T (first) /V (1) >>" +
+		"<< /FT /Tx /T (second) /V (2) /AA << /C << /S /JavaScript /JS (" + script + ") >> >> >>" +
+		"<< /FT /Tx /T (third) /V (3) >>] >>"
+
+	ctx, doc := formTextDoc(t, formTextBudget, parent)
+	got, err := ExtractFormFields(ctx, doc)
+	if err != nil {
+		t.Fatalf("ExtractFormFields: %v", err)
+	}
+	if len(got) != 1 || got[0].Name != "p.first" || got[0].Value != "1" || got[0].Type != models.FormFieldText {
+		t.Fatalf("listing = %+v, want the text field p.first alone", got)
+	}
+	data, err := ExtractFormData(ctx, doc)
+	if err != nil {
+		t.Fatalf("ExtractFormData: %v", err)
+	}
+	if len(data) != 1 || data[0].Name != "p.first" || data[0].Value != "1" {
+		t.Fatalf("values = %+v, want p.first alone", data)
+	}
+}

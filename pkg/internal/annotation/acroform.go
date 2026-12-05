@@ -674,6 +674,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		if fullName != "" {
 			script, found, ok := col.calculateScript(ctx, doc, fieldDict)
 			if !ok {
+				col.abandon(fullName)
 				return nil
 			}
 			if found {
@@ -705,6 +706,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		if !hasKids && fullName != "" {
 			if _, isField := fieldDict["FT"]; isField || currentFT != "" || partialName != "" {
 				if !col.describe(ctx, doc, fieldObj, fieldDict, fullName, cur) {
+					col.abandon(fullName)
 					return nil
 				}
 			}
