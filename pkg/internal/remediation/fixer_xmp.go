@@ -18,20 +18,44 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/xmp"
 )
 
+// matchXMP claims the metadata rules [fixXMP] repairs, and no other rule a
+// clause shares with them. Each part numbers its metadata clauses its own way,
+// so the clauses are read per specification:
+//
+//   - ISO 19005-1: 6.7.2 the metadata stream, 6.7.3 the document information
+//     it repeats, 6.7.5 the xpacket header attributes (the ones parts 2 to 4
+//     state as 6.6.2.1 t2 and t3, which stripForbiddenXPacketAttrs removes),
+//     6.7.8 and 6.7.9 extension schemas, 6.7.11 version identification. Its
+//     6.6.2 states actions, which the annotations fixer repairs.
+//   - ISO 19005-2 and 19005-3: 6.6.2 metadata streams and 6.6.4 version
+//     identification. Their 6.7.2 and 6.7.3 state the logical structure,
+//     which mark-info, struct-tree, rolemap and auto-tag repair.
+//   - ISO 19005-4: 6.7.2 metadata streams and 6.7.3 version identification.
+//   - ISO 14289-1: 5, the PDF/UA identification, and 7.1 t8 and t9, the
+//     metadata stream and its dc:title. The other tests of 7.1 state tagged
+//     content, the structure tree, Suspects and the viewer preferences, and
+//     clauses 7.10 to 7.18 optional content, files, forms, encryption and
+//     annotations: other fixers repair them, or none does. Several of those
+//     tests fail once per content item, structure element or annotation, and
+//     validation keeps, past its cap, a violation of each context a fixer
+//     that reads contexts matches (see [fixerClass]).
+//   - ISO 14289-2: 5, the PDF/UA identification, and 8.11.1, the metadata
+//     stream and its dc:title. Its 8.11.2 states the viewer preferences.
 func matchXMP(v compliance.Violation) bool {
-	return clausePrefix(v,
-		"6.6.2", "6.6.4", // XMP metadata streams, version ID (parts 2-4)
-		"6.7.2", "6.7.3", // XMP metadata, version/conformance (part 1)
-		// Part 1 spelling of the xpacket header attributes parts 2 to 4 state
-		// as 6.6.2.1 t2 and t3, reached above by the "6.6.2" prefix.
-		// stripForbiddenXPacketAttrs already removes both, so only the claim
-		// was missing. No 6.7.5.x exists in any part, so the prefix is exact.
-		"6.7.5",
-		"6.7.8", "6.7.9", // extension schemas, namespace validation (part 1)
-		"6.7.11",      // version identification (part 1)
-		"5",           // PDF/UA identification
-		"7.1", "8.11", // PDF/UA metadata
-	)
+	r := v.Rule
+	switch r.Specification {
+	case "ISO_19005_1":
+		return clausePrefix(v, "6.7.2", "6.7.3", "6.7.5", "6.7.8", "6.7.9", "6.7.11")
+	case "ISO_19005_2", "ISO_19005_3":
+		return clausePrefix(v, "6.6.2", "6.6.4")
+	case "ISO_19005_4":
+		return clausePrefix(v, "6.7.2", "6.7.3")
+	case "ISO_14289_1":
+		return r.Clause == "5" || r.Clause == "7.1" && (r.TestNumber == 8 || r.TestNumber == 9)
+	case "ISO_14289_2":
+		return r.Clause == "5" || r.Clause == "8.11.1"
+	}
+	return false
 }
 
 // xmpReads is what [fixXMP] reads of a violation beyond its rule: whether it

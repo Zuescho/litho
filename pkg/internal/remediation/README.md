@@ -32,6 +32,8 @@ type fixer struct {
 
 Validation keeps the first 100 violations of a rule (see the compliance README). A remediation validates under `fixerClass`, so it also keeps, past that cap, the first violation of each rule and set of fixers it matches: every fixer that a violation of the whole list matches runs, and reads the rules it would have read. A fixer whose `apply` reads the `Context` of its violations sets `reads`, which returns what `apply` reads of one: the page, object, property or flag it names. Validation then keeps one violation of each value `reads` returns, so what it keeps grows with what the fixers can use, never with how often a rule fails: `group-cs` (the page), `output-intent` (the device families and the page), `xmp-metadata` (whether a component packet is named), `xmp-schema` (the packet and the property), `name-utf8` (whether the name is too long), `embedded-compliance` (the file specification) and `stream-file-keys` (the stream and its keys) do. A fixer that reads the rules alone, or the document, leaves it nil.
 
+A fixer claims the rules it repairs and no rule a clause shares with them: `matches` names tests, or clauses read per specification, rather than a clause prefix that reaches the clauses after it (the prefix `7.1` also matches `7.10` to `7.18`) or another part's clause of the same number.
+
 Rules:
 
 - Check `ctx.Err()` at loop boundaries.

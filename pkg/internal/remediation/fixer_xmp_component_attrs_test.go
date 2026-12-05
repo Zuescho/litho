@@ -113,8 +113,9 @@ func TestFixXMP_RepairsAComponentPacketWhenTheCatalogOneNeedsNothing(t *testing.
 // Object 5 is a metadata stream nothing references, the shape the catalog's
 // former packet takes after a round of remediation, and no validator reads it.
 // Repairing every metadata stream rewrote it whenever another finding ran the
-// fixer, a residual PDF/UA-1 7.1 one included, and the writer kept an extra
-// round for a repair that changed nothing it validates.
+// fixer, a residual PDF/UA-1 7.1 one included (the dc:title no caller
+// gave), and the writer kept an extra round for a repair that changed nothing
+// it validates.
 func TestFixXMP_LeavesAnUnreferencedPacketAlone(t *testing.T) {
 	t.Parallel()
 
@@ -128,11 +129,11 @@ func TestFixXMP_LeavesAnUnreferencedPacketAlone(t *testing.T) {
 		fmt.Sprintf("<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n%s\nendstream",
 			len(attrsPagePacket), attrsPagePacket),
 	}))
-	untagged := compliance.Violation{Rule: compliance.Rule_14289_1_7_1_t03, Context: "page content not marked as Artifact or tagged"}
-	if !matchXMP(untagged) {
+	untitled := compliance.Violation{Rule: compliance.Rule_14289_1_7_1_t09, Context: "catalog metadata has no dc:title"}
+	if !matchXMP(untitled) {
 		t.Fatal("precondition: xmp-metadata does not claim the 7.1 finding, so it never runs on it")
 	}
-	fixes, err := fixXMP(ctx, alloc, doc, Options{}, []compliance.Violation{untagged}, string(models.PDFA2b))
+	fixes, err := fixXMP(ctx, alloc, doc, Options{}, []compliance.Violation{untitled}, string(models.PDFA2b))
 	if err != nil {
 		t.Fatalf("fixXMP: %v", err)
 	}
