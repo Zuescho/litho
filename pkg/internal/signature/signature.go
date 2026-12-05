@@ -2,11 +2,15 @@ package signature
 
 import (
 	"context"
+	"crypto"
 	"encoding/hex"
+	"hash"
+	"io"
 	"log/slog"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -48,6 +52,7 @@ func extractSignatures(ctx context.Context, doc *document.Document, hash bool) (
 
 	var signatures []models.Signature
 	seen := make(map[int]bool)
+	walk := newSigWalk(ctx, doc, &signatures, hash)
 
 	if acroFormObj, ok := catalog.Dict["AcroForm"]; ok {
 		acroFormDict, err := document.ResolveDict(ctx, doc, acroFormObj)
@@ -62,13 +67,13 @@ func extractSignatures(ctx context.Context, doc *document.Document, hash bool) (
 				}
 				if fieldsArr != nil {
 					markSignatureValues(ctx, doc, fieldsArr, seen, 0)
-					extractSigsRecursive(ctx, doc, fieldsArr, "", &signatures, hash, 0)
+					walk.fields(fieldsArr)
 				}
 			}
 		}
 	}
 
-	appendAnnotationSignatures(ctx, doc, catalog, seen, &signatures, hash)
+	appendAnnotationSignatures(ctx, doc, catalog, seen, walk)
 
 	return signatures, nil
 }
@@ -130,8 +135,7 @@ func appendAnnotationSignatures(
 	doc *document.Document,
 	catalog *document.Catalog,
 	seen map[int]bool,
-	sigs *[]models.Signature,
-	hash bool,
+	walk *sigWalk,
 ) {
 	pages, err := document.ResolvePages(ctx, doc, catalog)
 	if err != nil {
@@ -172,16 +176,61 @@ func appendAnnotationSignatures(
 	}
 
 	if len(unregistered) > 0 {
-		extractSigsRecursive(ctx, doc, unregistered, "", sigs, hash, 0)
+		walk.fields(unregistered)
 	}
 }
 
-func extractSigsRecursive(ctx context.Context, doc *document.Document, fields ast.PdfArray, parentName string, sigs *[]models.Signature, hash bool, depth int) {
-	extractSigsRecursiveAt(ctx, doc, fields, parentName, sigs, hash, make(map[int]bool), depth)
+// newSigWalk returns the walk that appends to sigs the signatures of a
+// document's fields, hashing what each signs when hash is set. Its walks share
+// one bound on the names they list.
+func newSigWalk(ctx context.Context, doc *document.Document, sigs *[]models.Signature, hash bool) *sigWalk {
+	return &sigWalk{
+		ctx: ctx, doc: doc, sigs: sigs, hash: hash,
+		names: fieldname.NewPartials(ctx, doc), text: fieldname.NewText(doc),
+		values: make(map[int]models.Signature), digests: make(map[digestKey]string),
+	}
 }
 
-// extractSigsRecursiveAt is [extractSigsRecursive] carrying the fields already
-// walked.
+// fields walks the root fields fields, each field once.
+func (w *sigWalk) fields(fields ast.PdfArray) {
+	w.visited = make(map[int]bool)
+	w.walk(fields, nil, 0)
+}
+
+// sigWalk carries the state of the walks [ExtractSignatures] makes of a
+// document's fields.
+type sigWalk struct {
+	ctx  context.Context
+	doc  *document.Document
+	sigs *[]models.Signature
+	hash bool
+	// names decodes the partial names, and text bounds the fully qualified
+	// names the signatures list (see [sigWalk.walk]).
+	names *fieldname.Partials
+	text  *fieldname.Text
+	// visited holds the fields and /Kids arrays walked (see
+	// [sigWalk.walk]), values the signature read from each signature
+	// dictionary written as an object of its own, and digests the
+	// DocumentHash of each byte range and digest algorithm.
+	visited map[int]bool
+	values  map[int]models.Signature
+	digests map[digestKey]string
+	// piece is the buffer [sigWalk.digest] reads the file through.
+	piece []byte
+	// full is set once a name passes the bound on the text: the walk lists
+	// no more signatures.
+	full bool
+}
+
+// digestKey is a byte range a DocumentHash covers and the digest algorithm
+// that hashes it.
+type digestKey struct {
+	byteRange [4]int64
+	digest    crypto.Hash
+}
+
+// walk walks fields under the field whose fully qualified name stands at
+// parent, appending each signed signature field's signature.
 //
 // visited keeps a field tree that names the same field twice from reporting its
 // signature twice. It holds the /Kids arrays written as objects of their own as
@@ -193,19 +242,28 @@ func extractSigsRecursive(ctx context.Context, doc *document.Document, fields as
 // bound cannot stand in for it either, since the walk fans out over /Kids and a
 // repeated kid costs 2^depth (ISO 32000-1, 12.7.3 puts no depth on a field
 // tree, so the bound is an anti-DoS guard, not a spec limit).
-func extractSigsRecursiveAt(ctx context.Context, doc *document.Document, fields ast.PdfArray, parentName string, sigs *[]models.Signature, hash bool, visited map[int]bool, depth int) {
+//
+// The walk builds the fully qualified name of a signed field alone, and counts
+// the names it lists against the bound the listing of the form keeps
+// ([limits.MaxFormTextBytes]): a kid's name repeats its parent's, so a long
+// name over many kids made bytes of its length at every kid. Past the bound
+// the list stops, but for its first signature, whose name is cut to the
+// bound, so that [HasSignatures] still finds it. A signature dictionary
+// several fields name is read, and its byte range hashed, once.
+func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
+	ctx, doc := w.ctx, w.doc
 	if depth > maxFieldTreeDepth {
 		return
 	}
 	for _, fieldObj := range fields {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || w.full {
 			return
 		}
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
-			if visited[ref.ObjectNum] {
+			if w.visited[ref.ObjectNum] {
 				continue
 			}
-			visited[ref.ObjectNum] = true
+			w.visited[ref.ObjectNum] = true
 		}
 		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
 		if err != nil {
@@ -216,26 +274,12 @@ func extractSigsRecursiveAt(ctx context.Context, doc *document.Document, fields 
 			continue
 		}
 
-		// Extract partial name
-		partialName := ""
 		if tObj, ok := fieldDict["T"]; ok {
-			tStr, err := document.ResolveString(ctx, doc, tObj)
-			if err != nil {
+			if _, err := document.ResolveString(ctx, doc, tObj); err != nil {
 				doc.Logger.Debug("resolving signature field name", slog.Any("err", err))
 			}
-			if tStr != "" {
-				partialName = document.DecodePdfString(tStr)
-			}
 		}
-
-		fullName := parentName
-		if partialName != "" {
-			if fullName != "" {
-				fullName = fullName + "." + partialName
-			} else {
-				fullName = partialName
-			}
-		}
+		fullName := parent.Child(w.names.Of(fieldObj, fieldDict))
 
 		// Field Type (/FT)
 		if ftObj, ok := fieldDict["FT"]; ok {
@@ -245,92 +289,156 @@ func extractSigsRecursiveAt(ctx context.Context, doc *document.Document, fields 
 			}
 			if ftName == "Sig" {
 				if vObj, ok := fieldDict["V"]; ok {
-					vDict, err := document.ResolveDict(ctx, doc, vObj)
-					if err != nil {
-						doc.Logger.Debug("resolving signature value dict", slog.Any("err", err))
-					}
-					if vDict != nil {
-						sig := models.Signature{FieldName: fullName}
-
-						// ByteRange
-						if brObj, ok := vDict["ByteRange"]; ok {
-							brArr, err := document.ResolveArray(ctx, doc, brObj)
-							if err != nil {
-								doc.Logger.Debug("resolving signature byte range", slog.Any("err", err))
-							}
-							if len(brArr) == 4 {
-								for i := range 4 {
-									if num, ok := brArr[i].(ast.PdfInt); ok {
-										sig.ByteRange[i] = int64(num)
-									}
-								}
-							}
+					if sig, ok := w.value(vObj); ok {
+						name, fits := w.text.Name(fullName)
+						if !fits && len(*w.sigs) > 0 {
+							w.full = true
+							return
 						}
-
-						// Contents (Hex string PKCS#7)
-						if cObj, ok := vDict["Contents"]; ok {
-							cStr, err := document.ResolveString(ctx, doc, cObj)
-							if err != nil {
-								doc.Logger.Debug("resolving signature contents", slog.Any("err", err))
-							}
-							if cStr != "" {
-								sig.Contents = string(cStr)
-							}
+						if !fits {
+							name = w.text.Cut(fullName)
 						}
-
-						// /M signing time
-						if mObj, ok := vDict["M"]; ok {
-							mStr, err := document.ResolveString(ctx, doc, mObj)
-							if err != nil {
-								doc.Logger.Debug("resolving signature signing time", slog.Any("err", err))
-							}
-							if mStr != "" {
-								sig.SigningTime = document.DecodePdfString(mStr)
-							}
-						}
-
-						if sf, err := document.ResolveName(ctx, doc, vDict["SubFilter"]); err == nil {
-							sig.SubFilter = string(sf)
-						}
-
-						// Extract MDP policy from /Reference array.
-						sig.MDPPolicy = extractMDPPolicy(ctx, doc, vDict)
-
-						// Calculate hash of the physical bytes defined by ByteRange
-						if hash && sig.ByteRange[1] > 0 && sig.ByteRange[3] > 0 &&
-							byteRangeReadable(sig.ByteRange, doc.FileSize()) {
-							chunk1, err1 := doc.ReadFileBytes(ctx, sig.ByteRange[0], sig.ByteRange[1])
-							chunk2, err2 := doc.ReadFileBytes(ctx, sig.ByteRange[2], sig.ByteRange[3])
-
-							if err1 == nil && err2 == nil {
-								// Use the digest algorithm the signature
-								// actually declares rather than assuming
-								// SHA-256, so DocumentHash is meaningful for
-								// SHA-384/512 (and legacy) signatures.
-								h := cmsDigestHash([]byte(sig.Contents)).New()
-								h.Write(chunk1)
-								h.Write(chunk2)
-								sig.DocumentHash = hex.EncodeToString(h.Sum(nil))
-							}
-						}
-
-						*sigs = append(*sigs, sig)
+						sig.FieldName = name
+						*w.sigs = append(*w.sigs, sig)
 					}
 				}
 			}
 		}
 
 		// Traverse Kids
-		if kidsObj, ok := fieldDict["Kids"]; ok && !document.VisitedBefore(kidsObj, visited) {
+		if kidsObj, ok := fieldDict["Kids"]; ok && !document.VisitedBefore(kidsObj, w.visited) {
 			kidsArr, err := document.ResolveArray(ctx, doc, kidsObj)
 			if err != nil {
 				doc.Logger.Debug("resolving signature field kids", slog.Any("err", err))
 			}
 			if kidsArr != nil {
-				extractSigsRecursiveAt(ctx, doc, kidsArr, fullName, sigs, hash, visited, depth+1)
+				w.walk(kidsArr, fullName, depth+1)
 			}
 		}
 	}
+}
+
+// value returns the signature the signature dictionary vObj holds, without
+// its field name, and false when vObj is no dictionary. One written as an
+// object of its own is read once.
+func (w *sigWalk) value(vObj ast.PdfObject) (models.Signature, bool) {
+	ref, isRef := vObj.(ast.PdfIndirectRef)
+	if isRef {
+		if sig, done := w.values[ref.ObjectNum]; done {
+			return sig, true
+		}
+	}
+	ctx, doc := w.ctx, w.doc
+	vDict, err := document.ResolveDict(ctx, doc, vObj)
+	if err != nil {
+		doc.Logger.Debug("resolving signature value dict", slog.Any("err", err))
+	}
+	if vDict == nil {
+		return models.Signature{}, false
+	}
+	var sig models.Signature
+
+	// ByteRange
+	if brObj, ok := vDict["ByteRange"]; ok {
+		brArr, err := document.ResolveArray(ctx, doc, brObj)
+		if err != nil {
+			doc.Logger.Debug("resolving signature byte range", slog.Any("err", err))
+		}
+		if len(brArr) == 4 {
+			for i := range 4 {
+				if num, ok := brArr[i].(ast.PdfInt); ok {
+					sig.ByteRange[i] = int64(num)
+				}
+			}
+		}
+	}
+
+	// Contents (Hex string PKCS#7)
+	if cObj, ok := vDict["Contents"]; ok {
+		cStr, err := document.ResolveString(ctx, doc, cObj)
+		if err != nil {
+			doc.Logger.Debug("resolving signature contents", slog.Any("err", err))
+		}
+		if cStr != "" {
+			sig.Contents = string(cStr)
+		}
+	}
+
+	// /M signing time
+	if mObj, ok := vDict["M"]; ok {
+		mStr, err := document.ResolveString(ctx, doc, mObj)
+		if err != nil {
+			doc.Logger.Debug("resolving signature signing time", slog.Any("err", err))
+		}
+		if mStr != "" {
+			sig.SigningTime = document.DecodePdfString(mStr)
+		}
+	}
+
+	if sf, err := document.ResolveName(ctx, doc, vDict["SubFilter"]); err == nil {
+		sig.SubFilter = string(sf)
+	}
+
+	// Extract MDP policy from /Reference array.
+	sig.MDPPolicy = extractMDPPolicy(ctx, doc, vDict)
+
+	// Calculate hash of the physical bytes defined by ByteRange
+	if w.hash && sig.ByteRange[1] > 0 && sig.ByteRange[3] > 0 &&
+		byteRangeReadable(sig.ByteRange, doc.FileSize()) {
+		// Use the digest algorithm the signature actually declares rather
+		// than assuming SHA-256, so DocumentHash is meaningful for
+		// SHA-384/512 (and legacy) signatures.
+		sig.DocumentHash = w.digest(digestKey{byteRange: sig.ByteRange, digest: cmsDigestHash([]byte(sig.Contents))})
+	}
+
+	if isRef {
+		w.values[ref.ObjectNum] = sig
+	}
+	return sig, true
+}
+
+// digest returns the hex digest of the bytes key's byte range names, read
+// from the file in pieces of [digestPiece] bytes, and "" when the file cannot
+// be read. A byte range and algorithm several signatures share is hashed once.
+func (w *sigWalk) digest(key digestKey) string {
+	if sum, done := w.digests[key]; done {
+		return sum
+	}
+	h := key.digest.New()
+	if need := min(digestPiece, max(key.byteRange[1], key.byteRange[3])); int64(len(w.piece)) < need {
+		w.piece = make([]byte, need)
+	}
+	sum := ""
+	if w.hashRange(h, w.piece, key.byteRange[0], key.byteRange[1]) && w.hashRange(h, w.piece, key.byteRange[2], key.byteRange[3]) {
+		sum = hex.EncodeToString(h.Sum(nil))
+	}
+	w.digests[key] = sum
+	return sum
+}
+
+// digestPiece is the most bytes [sigWalk.digest] reads at once. Memory guard,
+// not spec-mandated: a byte range covers the whole file but the signature, so
+// read whole it held the file once more per signature.
+const digestPiece = 1 << 20
+
+// hashRange writes into h the length bytes of the file at offset, read through
+// buf, and reports whether they read. A piece the file holds fewer bytes of
+// than asked is hashed with zeros after them, as the file reader hands it.
+func (w *sigWalk) hashRange(h hash.Hash, buf []byte, offset, length int64) bool {
+	for length > 0 {
+		if w.ctx.Err() != nil {
+			return false
+		}
+		piece := buf[:min(int64(len(buf)), length)]
+		clear(piece)
+		if _, err := w.doc.RawReader().ReadAt(piece, offset); err != nil && err != io.EOF {
+			return false
+		}
+		h.Write(piece)
+		offset += int64(len(piece))
+		length -= int64(len(piece))
+	}
+	return true
 }
 
 // byteRangeReadable reports whether a signature's /ByteRange names bytes this
