@@ -222,7 +222,7 @@ func calculationRun(ctx context.Context, doc *document.Document, acroForm ast.Pd
 	}
 	coObj, ok := acroForm["CO"]
 	if !ok {
-		return calculationOrder(col.calcScripts, col.order), nil
+		return calculationOrder(col.calcScripts, col.names()), nil
 	}
 	co, err := document.ResolveArray(ctx, doc, coObj)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -292,7 +293,7 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 			}
 		}
 	}
-	col := newFieldCollector()
+	col := newFieldCollector(doc)
 	pageFields := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
 	if len(fieldsArr) == 0 && len(pageFields) == 0 {
 		// Per ISO 32000-1, Table 218, /Fields may legitimately be empty: an
@@ -318,6 +319,10 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 			return nil, fmt.Errorf("traversing page form fields: %w", err)
 		}
 	}
+	if col.spent() {
+		doc.Logger.Debug("traversing form fields: the text budget is spent, the rest of the tree is not read",
+			slog.Int64("limit", col.textLimit))
+	}
 
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
 	// value it displays from the values read above.
@@ -325,7 +330,11 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	if err != nil {
 		return nil, err
 	}
-	reasons, err := runCalculations(ctx, doc, col.calcScripts, run, col.order, col.formData)
+	var terminals []string
+	if len(col.calcScripts) > 0 {
+		terminals = col.names()
+	}
+	reasons, err := runCalculations(ctx, doc, col.calcScripts, run, terminals, col.formData)
 	if err != nil {
 		return nil, err
 	}
@@ -334,7 +343,7 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	// fields, sorted so the result stays stable.
 	var extra []string
 	for name := range col.formData {
-		if !col.seen[name] {
+		if _, recorded := col.index[name]; !recorded {
 			extra = append(extra, name)
 		}
 	}
@@ -343,16 +352,29 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	// Filled-in values only, unless includeEmpty, in document order. Ranging
 	// the map emitted a different order on every run, which the writer's
 	// determinism rule forbids and which made the Reader.FormFields order
-	// unstable.
-	var results []models.FormField
-	for _, name := range col.order {
-		value, ok := col.formData[name]
+	// unstable. The fields are completed and kept in place, so the listing
+	// holds each one once.
+	kept := 0
+	for i := range col.fields {
+		f := &col.fields[i]
+		value, ok := col.formData[f.Name]
 		if !ok && !includeEmpty {
 			continue
 		}
-		f := col.field(name, value, ok)
-		f.CalculationError = reasons[name]
-		results = append(results, f)
+		col.complete(f, i, value, ok)
+		f.CalculationError = reasons[f.Name]
+		col.fields[kept] = *f
+		kept++
+	}
+	// A listing of every field takes the walk's slice as it is; one that
+	// leaves fields out is copied, so it does not hold the whole walk's.
+	var results []models.FormField
+	switch {
+	case kept == len(col.fields):
+		results = slices.Grow(col.fields, len(extra))
+	case kept > 0 || len(extra) > 0:
+		results = make([]models.FormField, kept, kept+len(extra))
+		copy(results, col.fields[:kept])
 	}
 	for _, name := range extra {
 		results = append(results, models.FormField{Name: name, Value: col.formData[name], Type: models.FormFieldXFA, CalculationError: reasons[name]})
@@ -417,7 +439,7 @@ func joinChoiceValue(ctx context.Context, doc *document.Document, arr ast.PdfArr
 // traverseFields records into col the root fields of the list fields and
 // their descendants. See [traverseFieldsAt].
 func traverseFields(ctx context.Context, doc *document.Document, fields ast.PdfArray, col *fieldCollector) error {
-	tr := &fieldTraversal{onPath: make(map[int]bool), walked: make(map[fieldVisit]bool)}
+	tr := &fieldTraversal{onPath: make(map[int]bool), walked: make(map[fieldVisit]bool), places: make(map[visitPlace]int)}
 	return traverseFieldsAt(ctx, doc, fields, "", fieldInheritance{}, col, tr, 0)
 }
 
@@ -444,12 +466,19 @@ const maxFieldTreeDepth = 64
 const maxFieldTreeVisits = 1 << 18
 
 // fieldVisit keys one unit of a [traverseFields] walk: an indirect field, or a
-// /Kids array written as an object of its own, reached under the fully
-// qualified name parent with the inherited entries inh. The entries the walk
-// records below it depend on nothing else, so a unit reached again adds
+// /Kids array written as an object of its own, by its object number, reached
+// at a place of the tree, numbered by [fieldTraversal.place]. The entries the
+// walk records below it depend on nothing else, so a unit reached again adds
 // nothing.
 type fieldVisit struct {
-	obj    int
+	obj, place int
+}
+
+// visitPlace is where a unit of a [traverseFields] walk is reached: under the
+// fully qualified name parent, with the inherited entries inh. The kids of one
+// field share it, so a walk keys each unit by its number rather than by its
+// name.
+type visitPlace struct {
 	parent string
 	inh    inheritedKey
 }
@@ -459,8 +488,10 @@ type fieldTraversal struct {
 	// onPath holds the fields, and the /Kids arrays written as objects of
 	// their own, on the current path: one reached again there closes a cycle.
 	onPath map[int]bool
-	// walked holds the units already walked (see [fieldVisit]).
+	// walked holds the units already walked (see [fieldVisit]), and places
+	// numbers the places they were reached at.
 	walked map[fieldVisit]bool
+	places map[visitPlace]int
 	// visits counts the fields read, up to [maxFieldTreeVisits].
 	visits int
 }
@@ -474,12 +505,24 @@ func (tr *fieldTraversal) firstVisit(obj ast.PdfObject, parent string, inh field
 	if !ok {
 		return true
 	}
-	key := fieldVisit{obj: ref.ObjectNum, parent: parent, inh: inh.key()}
+	key := fieldVisit{obj: ref.ObjectNum, place: tr.place(parent, inh)}
 	if tr.walked[key] {
 		return false
 	}
 	tr.walked[key] = true
 	return true
+}
+
+// place returns the number of the place of the tree under the fully qualified
+// name parent with the inherited entries inh, numbering it when it is new.
+func (tr *fieldTraversal) place(parent string, inh fieldInheritance) int {
+	key := visitPlace{parent: parent, inh: inh.key()}
+	n, ok := tr.places[key]
+	if !ok {
+		n = len(tr.places)
+		tr.places[key] = n
+	}
+	return n
 }
 
 // enter marks obj on the current path, and reports false when it is on it
@@ -538,6 +581,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("traversing form fields: %w", err)
 		}
+		if col.spent() {
+			return nil
+		}
 		if !tr.firstVisit(fieldObj, parentName, inh) {
 			continue
 		}
@@ -561,7 +607,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 			}
 		}
 
-		// Construct fully qualified name
+		// Construct fully qualified name (ISO 32000-1, 12.7.3.2). It repeats
+		// its parent's at every kid, so a long name over many kids makes
+		// text the file holds once: each is counted.
 		fullName := parentName
 		if partialName != "" {
 			if fullName != "" {
@@ -569,6 +617,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 			} else {
 				fullName = partialName
 			}
+		}
+		if !col.take(len(partialName) + len(fullName)) {
+			return nil
 		}
 
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok && fullName != "" {
@@ -587,61 +638,46 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 			vRes, err := document.ResolveObject(ctx, doc, vObj)
 
 			if err == nil && fullName != "" {
+				value, stated := "", false
 				switch currentFT {
 				case "Tx":
 					// Text field
 					if val, ok := vRes.(ast.PdfString); ok {
-						formData[fullName] = document.DecodePdfString(val)
+						value, stated = document.DecodePdfString(val), true
 					}
 				case "Btn":
 					// Button or Checkbox
 					if val, ok := vRes.(ast.PdfName); ok {
-						formData[fullName] = nameValue(val)
+						value, stated = nameValue(val), true
 					}
 				default:
 					// Fallback for other types or missing FT
 					switch val := vRes.(type) {
 					case ast.PdfString:
-						formData[fullName] = document.DecodePdfString(val)
+						value, stated = document.DecodePdfString(val), true
 					case ast.PdfName:
-						formData[fullName] = nameValue(val)
+						value, stated = nameValue(val), true
 					case ast.PdfArray:
-						formData[fullName] = joinChoiceValue(ctx, doc, val)
+						value, stated = joinChoiceValue(ctx, doc, val), true
 					}
+				}
+				if stated {
+					if !col.take(len(value)) {
+						return nil
+					}
+					formData[fullName] = value
 				}
 			}
 		}
 
 		// Look for Calculation Scripts in Additional Actions (/AA)
 		if fullName != "" {
-			if aaObj, ok := fieldDict["AA"]; ok {
-				aaDict, err := document.ResolveDict(ctx, doc, aaObj)
-				if err == nil && aaDict != nil {
-					// Check for Calculate (/C) action
-					if cObj, ok := aaDict["C"]; ok {
-						cActionDict, err := document.ResolveDict(ctx, doc, cObj)
-						if err == nil && cActionDict != nil {
-							if sObj, ok := cActionDict["S"]; ok {
-								sName, err := document.ResolveName(ctx, doc, sObj)
-								if err == nil && sName == "JavaScript" {
-									if jsObj, ok := cActionDict["JS"]; ok {
-										jsRes, err := document.ResolveObject(ctx, doc, jsObj)
-										if err == nil {
-											if jsStr, ok := jsRes.(ast.PdfString); ok {
-												calcScripts[fullName] = document.DecodePdfString(jsStr)
-											} else if jsStream, ok := jsRes.(ast.PdfStream); ok {
-												data, err := doc.DecodeStream(ctx, jsStream)
-												if err == nil {
-													calcScripts[fullName] = string(data)
-												}
-											}
-										}
-									}
-								}
-							}
-						}
-					}
-				}
+			script, found, ok := col.calculateScript(ctx, doc, fieldDict)
+			if !ok {
+				return nil
+			}
+			if found {
+				calcScripts[fullName] = script
 			}
 		}
 
@@ -668,11 +704,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		// /Fields, and those name no field at all.
 		if !hasKids && fullName != "" {
 			if _, isField := fieldDict["FT"]; isField || currentFT != "" || partialName != "" {
-				if !col.seen[fullName] {
-					col.seen[fullName] = true
-					col.order = append(col.order, fullName)
+				if !col.describe(ctx, doc, fieldObj, fieldDict, fullName, cur) {
+					return nil
 				}
-				col.describe(ctx, doc, fieldObj, fieldDict, fullName, cur)
 			}
 		}
 	}
@@ -699,4 +733,57 @@ func traverseKids(ctx context.Context, doc *document.Document, fieldObj, kidsObj
 		return fmt.Errorf("traversing child fields: %w", err)
 	}
 	return nil
+}
+
+// calculateScript returns the script of the JavaScript calculate action the
+// field dictionary dict holds (ISO 32000-1, 12.6.3, Table 196, entry C), and
+// whether it holds one. A script written as an object of its own is decoded
+// once a walk, however many fields share it. It reports false when the text
+// it decoded passed the walk's bound.
+func (col *fieldCollector) calculateScript(ctx context.Context, doc *document.Document, dict ast.PdfDict) (string, bool, bool) {
+	aaDict, err := document.ResolveDict(ctx, doc, dict["AA"])
+	if err != nil || aaDict == nil {
+		return "", false, true
+	}
+	action, err := document.ResolveDict(ctx, doc, aaDict["C"])
+	if err != nil || action == nil {
+		return "", false, true
+	}
+	if s, err := document.ResolveName(ctx, doc, action["S"]); err != nil || s != "JavaScript" {
+		return "", false, true
+	}
+	jsObj, ok := action["JS"]
+	if !ok {
+		return "", false, true
+	}
+	ref, shared := jsObj.(ast.PdfIndirectRef)
+	if shared {
+		if text, ok := col.scripts[ref.ObjectNum]; ok {
+			return text, true, true
+		}
+	}
+	jsRes, err := document.ResolveObject(ctx, doc, jsObj)
+	if err != nil {
+		return "", false, true
+	}
+	var text string
+	switch js := jsRes.(type) {
+	case ast.PdfString:
+		text = document.DecodePdfString(js)
+	case ast.PdfStream:
+		data, err := doc.DecodeStream(ctx, js)
+		if err != nil {
+			return "", false, true
+		}
+		text = string(data)
+	default:
+		return "", false, true
+	}
+	if !col.take(len(text)) {
+		return "", false, false
+	}
+	if shared {
+		col.scripts[ref.ObjectNum] = text
+	}
+	return text, true, true
 }

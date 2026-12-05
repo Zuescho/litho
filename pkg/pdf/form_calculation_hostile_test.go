@@ -168,8 +168,12 @@ var hostileFormsRaceSkipped = map[string]bool{
 const hostileQuietSuffix = " (no scripts)"
 
 // hostileFormDocument returns the document of the hostile form case name, or
-// of its run without calculate actions, and whether there is such a case.
+// of its run without calculate actions, or of the hostile listing case name,
+// and whether there is such a case.
 func hostileFormDocument(name string) ([]byte, bool) {
+	if build, ok := hostileListingCases[name]; ok {
+		return build(), true
+	}
 	base, quiet := strings.CutSuffix(name, hostileQuietSuffix)
 	hc, ok := hostileFormCases[base]
 	if !ok {

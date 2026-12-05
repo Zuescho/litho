@@ -57,7 +57,7 @@ type Limits struct {
 	// bound fails with [github.com/gotenberg/litho/pkg/pdf.ErrStreamTooLarge]
 	// as well. Default 256 MiB, at most 4 GiB.
 	//
-	// Four further bounds move with it. The content of one page, summed across
+	// Five further bounds move with it. The content of one page, summed across
 	// the streams of its /Contents array, may take a quarter of it, 64 MiB by
 	// default: text extraction, validation, remediation, auto-tagging,
 	// stamping and redaction refuse a page with more, as they refuse a damaged
@@ -71,7 +71,14 @@ type Limits struct {
 	// whole of it, and the decoded font programs and the colour transforms
 	// built from ICC profiles it keeps cached a quarter each, 64 MiB by
 	// default: when one would take more, its cache is emptied and refilled,
-	// which costs re-decoding, never a wrong answer.
+	// which costs re-decoding, never a wrong answer. The text one listing of
+	// the interactive form makes, its fields' names, values, calculate
+	// scripts, options and states, may take a sixteenth of it, 16 MiB by
+	// default:
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormFields] and
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormData] stop reading the
+	// field tree there and return the fields read before it, as they do once
+	// they have read 262,144 of its nodes.
 	MaxStreamBytes int64 `json:"maxStreamBytes"`
 
 	// MaxImagePixels bounds Width x Height of one image.

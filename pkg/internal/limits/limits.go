@@ -417,6 +417,44 @@ func MaxPageContentBytes(l models.Limits) int64 {
 	return max(WithDefaults(l).MaxStreamBytes/pageContentShare, 1)
 }
 
+// formTextShare divides the stream budget into the bound on the text a listing
+// of the interactive form holds: [MaxFormTextBytes] is MaxStreamBytes over it.
+// That function says why the listing gets a sixteenth.
+const formTextShare = 16
+
+// MaxFormTextBytes returns the bound on the text one listing of a document's
+// interactive form makes: a sixteenth of MaxStreamBytes and never below 1, so
+// 16 MiB under the default budget. It is an anti-DoS guard, not
+// spec-mandated.
+//
+// The text is what the walk of the field tree decodes and builds: partial and
+// fully qualified names, values, calculate scripts, and each option, selection
+// and appearance state a field reports, each with the few bytes of the entry
+// that holds it. Several of those multiply what the file holds: a fully
+// qualified name repeats its parent's at every kid (ISO 32000-1, 12.7.3.2), and
+// a field reports the /Opt and /V it inherits, so a parent of a long name or
+// a long option list with many named kids makes text the size of the
+// parent times the kids. The walk's count of fields bounds how many entries it
+// makes, not how long each is.
+//
+// It moves with MaxStreamBytes, which bounds each stream a value or a script
+// decodes from, so a caller that raises it to read a heavy document lists its
+// form too. A sixteenth, because the walk holds each name again as the key of
+// the maps that index it, and the caller then holds the result: the text stays
+// a small part of what the stream budget lets one decode hold.
+//
+// # Corpus evidence
+//
+//   - All corpora: the listing that makes the most text, pdfjs
+//     issue18801.pdf, makes 89,741 bytes over 943 fields, so the default
+//     leaves 187 times its size.
+//   - probe, pdf: a parent named 100 KB over 1,000 kids (130 KB) made 100 MiB
+//     of names; bounded, the listing stops at 165 fields and the walk holds
+//     17 MiB.
+func MaxFormTextBytes(l models.Limits) int64 {
+	return max(WithDefaults(l).MaxStreamBytes/formTextShare, 1)
+}
+
 // MaxObjStmCacheBytes returns the bound on the decoded object-stream bytes a
 // document keeps cached: MaxStreamBytes itself, so 256 MiB under the default
 // budget. It is an anti-DoS guard, not spec-mandated: a crafted file can pack

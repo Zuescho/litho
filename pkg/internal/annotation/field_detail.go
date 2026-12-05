@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -36,12 +37,15 @@ type fieldCollector struct {
 	// formData maps a field's fully qualified name to its value as text, and
 	// calcScripts to the script of its calculate action.
 	formData, calcScripts map[string]string
-	// order lists the names of the terminal fields in document order, each
-	// once, which seen records.
-	order []string
-	seen  map[string]bool
-	// details describes each terminal field, by name.
-	details map[string]*fieldDetail
+	// fields describes each terminal field, once, in document order, and
+	// index maps its name to its place there. The listing is built from
+	// fields in place, so a field is held once.
+	fields []models.FormField
+	index  map[string]int
+	// buttonOpts holds, by place in fields, the export values the /Opt array
+	// of a button field holds, which name its items only once its widgets
+	// have given its states (see [buttonOptions]).
+	buttonOpts map[int][]string
 	// widgets maps the object number of a widget a page's /Annots lists to
 	// where it shows, and pages the object number of a page to its 1-based
 	// number, for a widget only its /P places.
@@ -51,27 +55,58 @@ type fieldCollector struct {
 	// name, the first the walk gave it, which the calculation order (/CO)
 	// lists fields by.
 	objNames map[int]string
+	// scripts holds the text of each calculate script written as an object
+	// of its own, by object number: the fields that share one hold one copy.
+	scripts map[int]string
+	// text counts the bytes of text the walk has made, and textLimit bounds
+	// it (see [fieldCollector.take]).
+	text, textLimit int64
 }
 
-// fieldDetail is what a [fieldCollector] learns of one field: its description,
-// and the export values the /Opt array of a button field holds, which name its
-// items only once its widgets have given its states (see [buttonOptions]).
-type fieldDetail struct {
-	models.FormField
-	buttonOpt []string
-}
-
-// newFieldCollector returns an empty [fieldCollector].
-func newFieldCollector() *fieldCollector {
+// newFieldCollector returns an empty [fieldCollector] for doc.
+func newFieldCollector(doc *document.Document) *fieldCollector {
 	return &fieldCollector{
 		formData:    make(map[string]string),
 		calcScripts: make(map[string]string),
-		seen:        make(map[string]bool),
-		details:     make(map[string]*fieldDetail),
+		index:       make(map[string]int),
+		buttonOpts:  make(map[int][]string),
 		widgets:     make(map[int]widgetPlace),
 		pages:       make(map[int]int),
 		objNames:    make(map[int]string),
+		scripts:     make(map[int]string),
+		textLimit:   limits.MaxFormTextBytes(doc.Limits()),
 	}
+}
+
+// stringEntryBytes is what [fieldCollector.take] counts for the entry that
+// holds a string beside its text: a string header.
+const stringEntryBytes = 16
+
+// optionEntryBytes is what [fieldCollector.take] counts for the entry that
+// holds an option beside its text: two string headers.
+const optionEntryBytes = 32
+
+// take counts n more bytes of text against the walk's bound,
+// [limits.MaxFormTextBytes], and reports whether the walk's text still fits
+// it. The walk stops once it does not: the text of a field tree is bounded by
+// the input only up to the names, options and values its nodes repeat.
+func (col *fieldCollector) take(n int) bool {
+	col.text += int64(n)
+	return col.text <= col.textLimit
+}
+
+// spent reports whether the walk's text has passed its bound.
+func (col *fieldCollector) spent() bool {
+	return col.text > col.textLimit
+}
+
+// names returns the names of the terminal fields, in document order.
+func (col *fieldCollector) names() []string {
+	out := make([]string, len(col.fields))
+	for i := range col.fields {
+		out[i] = col.fields[i].Name
+	}
+	return out
 }
 
 // fieldInheritance holds the entries a field node takes from the nearest
@@ -142,24 +177,41 @@ const maxFieldMaxLen = 1 << 30
 // describe records what dict, the terminal node obj of the field name whose
 // own and inherited entries are inh, tells of the field: its type, flags and
 // options when it is the field's first terminal node, and in every case the
-// widget it is and the states it shows.
-func (col *fieldCollector) describe(ctx context.Context, doc *document.Document, obj ast.PdfObject, dict ast.PdfDict, name string, inh fieldInheritance) {
-	d := col.details[name]
-	if d == nil {
-		d = &fieldDetail{Name: name}
-		describeField(ctx, doc, d, inh)
-		col.details[name] = d
+// widget it is and the states it shows. It reports false when the walk's text
+// passed its bound ([fieldCollector.take]): a field met for the first time is
+// then not recorded, and a field already recorded keeps the states its other
+// widgets gave.
+func (col *fieldCollector) describe(ctx context.Context, doc *document.Document, obj ast.PdfObject, dict ast.PdfDict, name string, inh fieldInheritance) bool {
+	i, recorded := col.index[name]
+	if !recorded {
+		f := models.FormField{Name: name}
+		buttonOpt, ok := col.describeField(ctx, doc, &f, inh)
+		if !ok {
+			return false
+		}
+		i = len(col.fields)
+		col.fields = append(col.fields, f)
+		col.index[name] = i
+		if len(buttonOpt) > 0 {
+			col.buttonOpts[i] = buttonOpt
+		}
 	}
-	if d.Type == models.FormFieldCheckbox || d.Type == models.FormFieldRadio {
+	f := &col.fields[i]
+	if f.Type == models.FormFieldCheckbox || f.Type == models.FormFieldRadio {
 		for _, state := range onStates(ctx, doc, dict) {
-			if !slices.Contains(d.States, state) {
-				d.States = append(d.States, state)
+			if slices.Contains(f.States, state) {
+				continue
 			}
+			if !col.take(stringEntryBytes + len(state)) {
+				return false
+			}
+			f.States = append(f.States, state)
 		}
 	}
 	if place, ok := col.widgetPlace(ctx, doc, obj, dict); ok {
-		d.Widgets = append(d.Widgets, models.FormWidget{PageNumber: place.page, Rect: place.rect})
+		f.Widgets = append(f.Widgets, models.FormWidget{PageNumber: place.page, Rect: place.rect})
 	}
+	return true
 }
 
 // widgetPlace returns where obj, a terminal field node with dictionary dict,
@@ -195,56 +247,66 @@ func (col *fieldCollector) widgetPlace(ctx context.Context, doc *document.Docume
 	return widgetPlace{page: page, rect: normalizedRect(ctx, doc, dict["Rect"])}, true
 }
 
-// field returns the description of the field name, whose value is value when
-// stated is true.
-func (col *fieldCollector) field(name, value string, stated bool) models.FormField {
-	d := col.details[name]
-	if d == nil {
-		return models.FormField{Name: name, Value: value}
-	}
-	f := d.FormField
+// complete finishes f, the field at place i of the walk, whose value is value
+// when stated is true: its value, and the items of a button field.
+func (col *fieldCollector) complete(f *models.FormField, i int, value string, stated bool) {
 	f.Value = value
 	// A button that states no value shows its off appearance (ISO 32000-1,
 	// 12.7.4.2.3), which is what its value reads as.
 	if !stated && (f.Type == models.FormFieldCheckbox || f.Type == models.FormFieldRadio) {
 		f.Value = "Off"
 	}
-	f.Options = append(f.Options, buttonOptions(d.buttonOpt, f.States)...)
-	return f
+	f.Options = append(f.Options, buttonOptions(col.buttonOpts[i], f.States)...)
 }
 
-// describeField sets the type, flags, options and selections of d from inh,
-// the entries its first terminal node holds and inherits.
-func describeField(ctx context.Context, doc *document.Document, d *fieldDetail, inh fieldInheritance) {
-	d.Type = fieldType(inh.ft, inh.ff)
-	d.ReadOnly = inh.ff&fieldFlagReadOnly != 0
-	d.Required = inh.ff&fieldFlagRequired != 0
-	switch d.Type {
+// describeField sets the type, flags, options and selections of f from inh,
+// the entries its first terminal node holds and inherits, and returns the
+// export values of a button field's /Opt. It reports false when the text it
+// decoded passed the walk's bound.
+func (col *fieldCollector) describeField(ctx context.Context, doc *document.Document, f *models.FormField, inh fieldInheritance) ([]string, bool) {
+	f.Type = fieldType(inh.ft, inh.ff)
+	f.ReadOnly = inh.ff&fieldFlagReadOnly != 0
+	f.Required = inh.ff&fieldFlagRequired != 0
+	switch f.Type {
 	case models.FormFieldText:
-		d.MaxLen = inh.maxLen
+		f.MaxLen = inh.maxLen
 	case models.FormFieldCombo, models.FormFieldList:
-		d.Editable = d.Type == models.FormFieldCombo && inh.ff&fieldFlagEdit != 0
-		d.MultiSelect = inh.ff&fieldFlagMultiSelect != 0
-		d.Options = choiceOptions(ctx, doc, inh.opt)
-		if d.MultiSelect {
-			d.Values = choiceSelections(ctx, doc, inh.v)
+		f.Editable = f.Type == models.FormFieldCombo && inh.ff&fieldFlagEdit != 0
+		f.MultiSelect = inh.ff&fieldFlagMultiSelect != 0
+		var ok bool
+		if f.Options, ok = col.choiceOptions(ctx, doc, inh.opt); !ok {
+			return nil, false
+		}
+		if f.MultiSelect {
+			if f.Values, ok = col.choiceSelections(ctx, doc, inh.v); !ok {
+				return nil, false
+			}
 		}
 	case models.FormFieldCheckbox, models.FormFieldRadio:
 		// Each entry is a text string (ISO 32000-1, 12.7.4.2.4). One of
 		// another shape keeps its position, so the entries after it still
 		// line up with their widgets' states.
-		if opt, err := document.ResolveArray(ctx, doc, inh.opt); err == nil {
-			for _, entry := range opt {
-				export := ""
-				if s, err := document.ResolveString(ctx, doc, entry); err == nil {
-					export = document.DecodePdfString(s)
-				}
-				d.buttonOpt = append(d.buttonOpt, export)
-			}
+		opt, err := document.ResolveArray(ctx, doc, inh.opt)
+		if err != nil {
+			return nil, true
 		}
+		var buttonOpt []string
+		for _, entry := range opt {
+			export := ""
+			if s, err := document.ResolveString(ctx, doc, entry); err == nil {
+				export = document.DecodePdfString(s)
+			}
+			// The entry is counted as the option it may become.
+			if !col.take(optionEntryBytes + len(export)) {
+				return nil, false
+			}
+			buttonOpt = append(buttonOpt, export)
+		}
+		return buttonOpt, true
 	case models.FormFieldButton, models.FormFieldSignature, models.FormFieldXFA:
 		// No option, selection or length applies to these.
 	}
+	return nil, true
 }
 
 // fieldType returns the kind of a field whose /FT is ft and whose field flags
@@ -277,11 +339,12 @@ func fieldType(ft string, ff int) models.FormFieldType {
 // choiceOptions returns the items of a choice field's /Opt array opt: a text
 // string is an export value the field also shows, and an array of two holds
 // the export value and the text shown (ISO 32000-1, Table 231). An entry of
-// another shape is skipped.
-func choiceOptions(ctx context.Context, doc *document.Document, opt ast.PdfObject) []models.FormFieldOption {
+// another shape is skipped. It reports false when the text it decoded passed
+// the walk's bound.
+func (col *fieldCollector) choiceOptions(ctx context.Context, doc *document.Document, opt ast.PdfObject) ([]models.FormFieldOption, bool) {
 	arr, err := document.ResolveArray(ctx, doc, opt)
 	if err != nil {
-		return nil
+		return nil, true
 	}
 	var out []models.FormFieldOption
 	for _, entry := range arr {
@@ -289,9 +352,10 @@ func choiceOptions(ctx context.Context, doc *document.Document, opt ast.PdfObjec
 		if err != nil {
 			continue
 		}
+		var o models.FormFieldOption
 		switch v := res.(type) {
 		case ast.PdfString:
-			out = append(out, models.FormFieldOption{Value: document.DecodePdfString(v)})
+			o.Value = document.DecodePdfString(v)
 		case ast.PdfArray:
 			if len(v) != 2 {
 				continue
@@ -301,37 +365,52 @@ func choiceOptions(ctx context.Context, doc *document.Document, opt ast.PdfObjec
 			if errExport != nil || errShown != nil {
 				continue
 			}
-			o := models.FormFieldOption{Value: document.DecodePdfString(export), Label: document.DecodePdfString(shown)}
+			o = models.FormFieldOption{Value: document.DecodePdfString(export), Label: document.DecodePdfString(shown)}
 			if o.Label == o.Value {
 				o.Label = ""
 			}
-			out = append(out, o)
+		default:
+			continue
 		}
+		if !col.take(optionEntryBytes + len(o.Value) + len(o.Label)) {
+			return nil, false
+		}
+		out = append(out, o)
 	}
-	return out
+	return out, true
 }
 
 // choiceSelections returns the selections of a choice field whose value is v:
 // each text string of an array, in its order, or the one string v is (ISO
-// 32000-1, Table 230).
-func choiceSelections(ctx context.Context, doc *document.Document, v ast.PdfObject) []string {
+// 32000-1, Table 230). It reports false when the text it decoded passed the
+// walk's bound.
+func (col *fieldCollector) choiceSelections(ctx context.Context, doc *document.Document, v ast.PdfObject) ([]string, bool) {
 	res, err := document.ResolveObject(ctx, doc, v)
 	if err != nil {
-		return nil
+		return nil, true
 	}
+	var items ast.PdfArray
 	switch val := res.(type) {
 	case ast.PdfString:
-		return []string{document.DecodePdfString(val)}
+		items = ast.PdfArray{val}
 	case ast.PdfArray:
-		var out []string
-		for _, item := range val {
-			if s, err := document.ResolveString(ctx, doc, item); err == nil {
-				out = append(out, document.DecodePdfString(s))
-			}
-		}
-		return out
+		items = val
+	default:
+		return nil, true
 	}
-	return nil
+	var out []string
+	for _, item := range items {
+		s, err := document.ResolveString(ctx, doc, item)
+		if err != nil {
+			continue
+		}
+		text := document.DecodePdfString(s)
+		if !col.take(stringEntryBytes + len(text)) {
+			return nil, false
+		}
+		out = append(out, text)
+	}
+	return out, true
 }
 
 // buttonOptions returns the items of a check box or radio button group whose
