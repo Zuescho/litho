@@ -158,7 +158,7 @@ func parseDigits(s string, base int, whole bool) float64 {
 	}
 	f := 0.0
 	for i := range n {
-		f = f*float64(base) + float64(digitValue(s[i]))
+		f = float64(f*float64(base)) + float64(digitValue(s[i]))
 	}
 	return f
 }

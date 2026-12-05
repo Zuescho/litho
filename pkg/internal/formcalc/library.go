@@ -10,6 +10,8 @@ import (
 	"github.com/dop251/goja/token"
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
 // native makes a library function.
@@ -266,14 +268,14 @@ func (in *Interpreter) mathObject() *object {
 		{"floor", math.Floor},
 		{"trunc", math.Trunc},
 		{"sqrt", math.Sqrt},
-		{"exp", math.Exp},
-		{"log", math.Log},
-		{"sin", math.Sin},
-		{"cos", math.Cos},
-		{"tan", math.Tan},
-		{"atan", math.Atan},
-		{"asin", math.Asin},
-		{"acos", math.Acos},
+		{"exp", detmath.Exp},
+		{"log", detmath.Log},
+		{"sin", detmath.Sin},
+		{"cos", detmath.Cos},
+		{"tan", detmath.Tan},
+		{"atan", detmath.Atan},
+		{"asin", detmath.Asin},
+		{"acos", detmath.Acos},
 		{"round", jsRound},
 		{"sign", jsSign},
 	}
@@ -297,7 +299,7 @@ func (in *Interpreter) mathObject() *object {
 			return nil, err
 		}
 		x, err := in.toNumber(ctx, arg(args, 1))
-		return math.Atan2(y, x), err
+		return detmath.Atan2(y, x), err
 	}))
 	for _, name := range []string{"max", "min"} {
 		isMax := name == "max"

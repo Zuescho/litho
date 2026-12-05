@@ -11,6 +11,8 @@ import (
 	"github.com/dop251/goja/ast"
 	"github.com/dop251/goja/parser"
 	"github.com/dop251/goja/token"
+
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
 // MaxMemory is what the scripts of one run may allocate, every value they
@@ -858,7 +860,7 @@ func binaryNumeric(op token.Token, a, b float64) float64 {
 		if math.IsNaN(b) || (a == 1 || a == -1) && math.IsInf(b, 0) {
 			return math.NaN()
 		}
-		return math.Pow(a, b)
+		return detmath.Pow(a, b)
 	case token.AND:
 		return float64(toInt32(a) & toInt32(b))
 	case token.OR:
