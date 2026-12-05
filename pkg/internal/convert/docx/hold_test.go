@@ -11,6 +11,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -40,5 +41,74 @@ func TestConvert_ChargesSharedStylesAsTheyAreBuilt(t *testing.T) {
 	}
 	if got := after.TotalAlloc - before.TotalAlloc; got > 2*budget {
 		t.Errorf("allocated %d MiB before the refusal", got>>20)
+	}
+}
+
+// treeShapes returns the bodies of documents whose trees the converter
+// holds until they are laid out: plain runs, twenty a paragraph, empty
+// paragraphs, and a table of two cells a row, each a paragraph of one run.
+// Each holds n runs, paragraphs or cells.
+func treeShapes(n int) map[string]string {
+	var runs, empty, cells strings.Builder
+	for i := range n / 20 {
+		runs.WriteString(`<w:p>`)
+		for j := range 20 {
+			fmt.Fprintf(&runs, `<w:r><w:t xml:space="preserve">s%d </w:t></w:r>`, i*20+j)
+		}
+		runs.WriteString(`</w:p>`)
+	}
+	for range n {
+		empty.WriteString(`<w:p/>`)
+	}
+	cells.WriteString(`<w:tbl><w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/></w:tblGrid>`)
+	for i := range n / 2 {
+		fmt.Fprintf(&cells, `<w:tr><w:tc><w:p><w:r><w:t>a%d</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr>`, i)
+	}
+	cells.WriteString(`</w:tbl>`)
+	return map[string]string{"runs": runs.String(), "empty paragraphs": empty.String(), "table cells": cells.String()}
+}
+
+// liveHeap returns the bytes the live objects hold after a collection.
+func liveHeap() int64 {
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc) // fits int64: a heap is far below 2^63 bytes
+}
+
+// TestTreeHold_CoversTheTree holds [paraNodeCost] and [runNodeCost] to
+// what the tree holds: the live heap the converter adds while it builds
+// each document's tree stays within what it charged, and the release
+// gives the whole charge back.
+func TestTreeHold_CoversTheTree(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector's shadow memory is no measure of the heap")
+	}
+	const heapNoise = 1 << 20
+	for name, body := range treeShapes(20_000) {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		pkg, err := ooxml.Open(ctx, docx(t, body, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := load(ctx, pkg, testFonts(t), office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, start := liveHeap(), mem.Held()
+		secs := d.body(d.root)
+		held, charged := liveHeap()-before, mem.Held()-start
+		if d.err != nil {
+			t.Fatal(d.err)
+		}
+		if held > charged+heapNoise {
+			t.Errorf("%s: the tree holds %d bytes past the %d charged", name, held, charged)
+		}
+		runtime.KeepAlive(secs)
+		d.releaseTree()
+		if mem.Held() != start {
+			t.Errorf("%s: %d bytes still held after the tree's release", name, mem.Held()-start)
+		}
+		done()
 	}
 }

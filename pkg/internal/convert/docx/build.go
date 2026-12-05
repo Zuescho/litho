@@ -523,6 +523,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		p = withLeadingBreaks(p, s.stray)
 		s.stray = nil
 	}
+	d.holdNodes(paraNodeCost)
 	direct := d.parseParaProps(p.Child(w, "pPr"))
 	rp := d.resolvePara(direct, c)
 	pp := rp.pp
@@ -1545,6 +1546,7 @@ func (d *document) hyperlink(s *story, e *ooxml.Element) string {
 func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float64, r *ooxml.Element, sink *inlineSink, depth int) {
 	d.nodes++
 	d.runSeq++
+	d.holdNodes(runNodeCost)
 	if d.nodes > maxNodes {
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document builds more than %d nodes; the rest is left out", maxNodes))
 		return
