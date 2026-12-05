@@ -496,7 +496,8 @@ func TestText_DateFieldFormats(t *testing.T) {
 		},
 	}
 	// The second print, in the morning of a day below ten. "X" is the
-	// text the field saved, which PowerPoint prints for zh-CN datetime3.
+	// text the field saved, which PowerPoint prints for zh-CN datetime3
+	// and litho replaces by the date in Chinese numerals.
 	printed2 := map[string]map[string]string{
 		"it-IT": {
 			"datetime":          "05/12/2026",
@@ -780,7 +781,7 @@ func TestText_DateFieldFormats(t *testing.T) {
 		for lang, fields := range p.fields {
 			for typ, want := range fields {
 				if want == "X" {
-					want = ""
+					want = "二〇二六年十二月五日"
 				}
 				if got := format(t, typ, lang, p.at); got != want {
 					t.Errorf("%s %s prints %q, want %q", lang, typ, got, want)
@@ -832,6 +833,7 @@ func TestText_DateFieldFormats(t *testing.T) {
 		{"datetime13", "hu-HU", "du. 12:05:07"},
 		{"datetime12", "cs-CZ", "12:05 odp."},
 		{"datetime12", "zh-CN", "下午12时5分"},
+		{"datetime3", "zh-CN", "二〇二七年三月一日"},
 		{"datetime12", "ko-KR", "오후 12시 5분"},
 		{"datetime12", "de-AT", "12:05 PM"},
 		{"datetime12", "sv-SE", "12.05"},
@@ -920,27 +922,34 @@ func TestFieldLocale_RunLanguage(t *testing.T) {
 	}
 }
 
-// TestText_DateFieldSavedText locks the field PowerPoint prints the
-// saved text of: a zh-CN datetime3 field reads as its text, no date.
+// TestText_DateFieldChineseNumerals locks the one date field litho does
+// not print as PowerPoint: a zh-CN datetime3 field is a date in Chinese
+// numerals, not the text the field saved.
 //
 // # Corpus evidence
 //
 //   - probe, pptx: pptdates2-languages.pptx prints in PowerPoint on 5
-//     December 2026 the saved "X" of its zh-CN datetime3 field.
-func TestText_DateFieldSavedText(t *testing.T) {
+//     December 2026 the saved "X" of its zh-CN datetime3 field, where a
+//     reader expects a date.
+func TestText_DateFieldChineseNumerals(t *testing.T) {
 	t.Parallel()
 	s := oneSlide(t, textBox("TB", 0, 0, 1397000, 127000, `<a:bodyPr/><a:p>`+
-		`<a:fld id="{1}" type="datetime3"><a:rPr lang="zh-CN"/><a:t>X</a:t></a:fld>`+
-		`<a:fld id="{2}" type="datetime2"><a:rPr lang="zh-CN"/><a:t>X</a:t></a:fld></a:p>`))
+		`<a:fld id="{1}" type="datetime3"><a:rPr lang="zh-CN"/><a:t>X</a:t></a:fld></a:p>`))
 	runs := s.Shapes[0].Text.Paragraphs[0].Runs
-	if len(runs) != 2 {
+	if len(runs) != 1 {
 		t.Fatalf("runs %+v", runs)
 	}
-	if runs[0].Field != slides.FieldNone || runs[0].Text != "X" {
-		t.Errorf("zh-CN datetime3: field %v, text %q, want the saved text", runs[0].Field, runs[0].Text)
+	if runs[0].Field != slides.FieldDate || runs[0].Format == "" {
+		t.Errorf("zh-CN datetime3: field %v, format %q, want a date", runs[0].Field, runs[0].Format)
 	}
-	if runs[1].Field != slides.FieldDate {
-		t.Errorf("zh-CN datetime2: field %v, want a date", runs[1].Field)
+	for at, want := range map[time.Time]string{
+		time.Date(2026, 12, 5, 9, 58, 22, 0, time.UTC): `"二〇二六年十二月五日"`,
+		time.Date(2030, 10, 20, 0, 0, 0, 0, time.UTC):  `"二〇三〇年十月二十日"`,
+		time.Date(2031, 11, 21, 23, 0, 0, 0, time.UTC): `"二〇三一年十一月二十一日"`,
+	} {
+		if got, _ := dateFormat("datetime3", models.LocaleZhCN, at); got != want {
+			t.Errorf("zh-CN datetime3 on %s: %s, want %s", at.Format(time.DateOnly), got, want)
+		}
 	}
 }
 

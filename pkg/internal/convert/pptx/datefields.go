@@ -87,8 +87,9 @@ const (
 	partLowerMonth
 	// partDangi: the year of the Korean Dangi era, then the code.
 	partDangi
-	// partSaved: PowerPoint prints the field's saved text, not the date.
-	partSaved
+	// partNumerals: the whole date in Chinese numerals, the year digit
+	// by digit.
+	partNumerals
 )
 
 // officeFieldCodes are the formats PowerPoint prints the date and time
@@ -104,8 +105,12 @@ const (
 // and Korean print some fields in en-US's forms, Japanese and Korean an
 // era of their own; Italian datetime5 prints the month as a number;
 // Swedish datetime7 a long date and datetime9 and datetime13 no seconds;
-// German in Austria and Switzerland AM and PM where Germany's prints none;
-// Chinese datetime3 the text the field saved.
+// German in Austria and Switzerland AM and PM where Germany's prints none.
+//
+// Chinese datetime3 is the one entry that departs from the print.
+// PowerPoint prints the text the field saved there, the date of the last
+// save or whatever a generator left; the entry writes the print date in
+// Chinese numerals, so the field shows the date its type asks for.
 //
 // # Corpus evidence
 //
@@ -116,7 +121,7 @@ const (
 //     December 2026 at 09:58:22 the strings of [TestText_DateFieldFormats]
 //     in runs of it-IT, pt-BR, pt-PT, nl-NL, pl-PL, hu-HU, tr-TR, cs-CZ,
 //     sv-SE, de-AT, de-CH, fr-CA, es-MX, en-AU, zh-CN and ko-KR, and "X",
-//     the saved text, for zh-CN datetime3.
+//     the saved text, for zh-CN datetime3, which the entry does not copy.
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -216,7 +221,7 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 	models.LocaleZhCN: {
 		"datetime": {code: "M/D/YYYY", english: true}, "datetime1": {code: "M/D/YYYY", english: true},
 		"datetimeFigureOut": {code: "M/D/YYYY", english: true},
-		"datetime2":         {code: `YYYY"年"M"月"D"日"`}, "datetime3": {part: partSaved},
+		"datetime2":         {code: `YYYY"年"M"月"D"日"`}, "datetime3": {part: partNumerals},
 		"datetime4": {code: `YYYY"年"M"月"D"日"DDDD`}, "datetime5": {code: "D-MMM-YY", english: true},
 		"datetime6": {code: `YYYY"年"M"月"`}, "datetime7": {code: "MMM-YY", english: true},
 		"datetime8":  {code: `YYYY"年"M"月"D"日"H"时"M"分"`},
@@ -355,8 +360,7 @@ func languageCode(typ string, loc models.Locale) (fieldCode, bool) {
 
 // dateFormat returns the format code a date or time field of type typ
 // prints in, in the locale loc of the language of its text ([fieldLocale]),
-// "" for another field and for one PowerPoint prints the saved text of,
-// and the locale whose names and words the code
+// "" for another field, and the locale whose names and words the code
 // writes, "" for en-US's; at is the print date, of which a part the
 // syntax has no keyword for is written as a literal.
 func dateFormat(typ string, loc models.Locale, at time.Time) (string, models.Locale) {
@@ -371,9 +375,6 @@ func dateFormat(typ string, loc models.Locale, at time.Time) (string, models.Loc
 		if c, ok = languageCode(typ, loc); !ok || c.code == "" {
 			return usDateFormats[typ], loc
 		}
-	}
-	if c.part == partSaved {
-		return "", loc
 	}
 	if c.english {
 		loc = ""
@@ -411,7 +412,9 @@ func (c fieldCode) at(t time.Time, loc models.Locale) string {
 		return quoted(name + kanjiNumber(year) + "年" + kanjiNumber(int(t.Month())) + "月" + kanjiNumber(t.Day()) + "日")
 	case partDangi:
 		return quoted("단기 "+strconv.Itoa(t.Year()+dangiOffset)+"년 ") + code
-	case partNone, partSaved:
+	case partNumerals:
+		return quoted(kanjiNumber(t.Year()) + "年" + kanjiNumber(int(t.Month())) + "月" + kanjiNumber(t.Day()) + "日")
+	case partNone:
 	}
 	return code
 }
