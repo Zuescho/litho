@@ -298,8 +298,25 @@ func dayFirst(short string, own map[string]fieldCode) map[string]fieldCode {
 // loc of a language PowerPoint's print was not read in, by the rules
 // [officeFieldCodes] shares, the dates written by loc's own data: its
 // numeric date with a four-digit year, its long dates, and the third
-// numeric form from its numeric date's separator; ok is false for a
+// numeric form from its numeric date's separator, the abbreviated
+// months spelled where its data writes Roman numerals; ok is false for a
 // language numfmt has no numeric date of, which prints en-US's.
+//
+// A language not read takes this rule, not the formats of a read
+// language of the same language nor en-US's: predicting each read
+// language from the others, no such rule does better.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: datelang-runs.pptx and pptdates2-languages.pptx print
+//     in PowerPoint 23 languages besides en-US, 345 fields. Each language
+//     left out in turn, this rule prints 206 of them as PowerPoint does;
+//     the formats of a read language of the same language and the same
+//     numeric date in the language's data, else this rule, 208 (better
+//     for German and Spanish, worse for English, whose British and
+//     Australian formats differ); those of any read language of the same
+//     language, else this rule, 198; en-US's formats in the language's
+//     names 100; en-US's 85.
 func languageCode(typ string, loc models.Locale) (fieldCode, bool) {
 	short := numfmt.Code(loc, numfmt.CodeDateDDMMYYYY)
 	if short == "" {
@@ -323,6 +340,10 @@ func languageCode(typ string, loc models.Locale) (fieldCode, bool) {
 		return fieldCode{code: numfmt.Code(loc, numfmt.CodeDateDMMMMYYYY)}, true
 	case "datetime4":
 		return fieldCode{code: numfmt.Code(loc, numfmt.CodeDateDMMMMYYYY)}, true
+	case "datetime5", "datetime7":
+		c := m[typ]
+		c.months = spelledMonths(loc)
+		return c, true
 	case "datetime12", "datetime13":
 		if english {
 			return fieldCode{code: usDateFormats[typ]}, true
@@ -369,16 +390,7 @@ func (c fieldCode) at(t time.Time, loc models.Locale) string {
 	}
 	switch c.part {
 	case partLowerMonth:
-		f, err := numfmt.Parse("MMMM")
-		if err != nil {
-			return "MMMM" + code
-		}
-		// The serial number of the 15th of the month in 2001, days since
-		// 30 December 1899.
-		mid := time.Date(2001, t.Month(), 15, 0, 0, 0, 0, time.UTC)
-		serial := float64(mid.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)) / (24 * time.Hour))
-		name := f.WithLocale(loc).Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text
-		return quoted(strings.ToLower(name)) + code
+		return quoted(strings.ToLower(monthName("MMMM", t.Month(), loc))) + code
 	case partClock:
 		head, clock := "", code
 		if i := strings.LastIndexByte(code, ' '); i >= 0 {
@@ -468,6 +480,45 @@ func abbreviatedMonth(code, name string) string {
 // year (the Korean Tangun Era calendar of Windows, CAL_KOREA): 2026 is
 // 4359.
 const dangiOffset = 2333
+
+// monthName returns the name of the month mo the code "MMM" or "MMMM"
+// writes in the locale loc, "" when the code does not parse.
+func monthName(code string, mo time.Month, loc models.Locale) string {
+	f, err := numfmt.Parse(code)
+	if err != nil {
+		return ""
+	}
+	// The serial number of the 15th of the month in 2001, days since
+	// 30 December 1899.
+	mid := time.Date(2001, mo, 15, 0, 0, 0, 0, time.UTC)
+	serial := float64(mid.Sub(time.Date(1899, 12, 30, 0, 0, 0, 0, time.UTC)) / (24 * time.Hour))
+	return f.WithLocale(loc).Apply(numfmt.Value{Kind: numfmt.Number, Number: serial}).Text
+}
+
+// spelledMonths returns, for a locale whose data abbreviates the months
+// as Roman numerals, the first three letters of each month's full name,
+// nil for another locale. No print of PowerPoint shows a Roman numeral
+// for a month: where the language's data writes them, Windows writes
+// letters, the first three of the full name in Polish and Czech
+// December.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptdates2-languages.pptx prints in PowerPoint the
+//     datetime5 and datetime7 fields of pl-PL and cs-CZ runs "5-gru-26",
+//     "gru-26", "5-pro-26" and "pro-26", where the language's data
+//     abbreviates December XII; hu-HU's "dec." keeps a full stop.
+func spelledMonths(loc models.Locale) *[12]string {
+	var out [12]string
+	for mo := time.January; mo <= time.December; mo++ {
+		if strings.Trim(monthName("MMM", mo, loc), "IVX.") != "" {
+			return nil
+		}
+		name := []rune(monthName("MMMM", mo, loc))
+		out[mo-1] = string(name[:min(len(name), 3)])
+	}
+	return &out
+}
 
 // twoDigits writes n, 0 to 59, in two digits.
 func twoDigits(n int) string {

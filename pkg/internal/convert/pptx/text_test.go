@@ -802,6 +802,15 @@ func TestText_DateFieldFormats(t *testing.T) {
 		{"slidenum", "en-US", ""},
 		{"slidenum", "de-DE", ""},
 		{"datetime3", "it-IT", "dic. ’26"},
+		// A language PowerPoint was not read in: its own numeric and long
+		// dates, the shared forms in its own names, spelled where its data
+		// abbreviates the months as Roman numerals.
+		{"datetime1", "da-DK", "02-12-2026"},
+		{"datetime3", "da-DK", "2. december 2026"},
+		{"datetime5", "da-DK", "2-dec-26"},
+		{"datetime12", "da-DK", "7:08"},
+		{"datetime5", "sk-SK", "2-dec-26"},
+		{"datetime7", "sk-SK", "dec-26"},
 		{"datetime12", "en-AU", "7:08 AM"},
 		{"datetime6", "ru-RU", "декабрь 26"},
 		{"datetime3", "en-AU", "2 December, 2026"},
@@ -837,6 +846,9 @@ func TestText_DateFieldFormats(t *testing.T) {
 		if got := format(t, c.typ, c.lang, late); got != c.want {
 			t.Errorf("%s %s prints %q, want %q", c.lang, c.typ, got, c.want)
 		}
+	}
+	if got := format(t, "datetime7", "sk-SK", time.Date(2027, 7, 1, 9, 0, 0, 0, time.UTC)); got != "júl-27" {
+		t.Errorf("sk-SK datetime7 in July prints %q, want júl-27", got)
 	}
 	if got := format(t, "datetime8", "es-MX", time.Date(2027, 3, 1, 18, 4, 0, 0, time.UTC)); got != "01/03/2027 06:04 p. m." {
 		t.Errorf("es-MX datetime8 at 18:04 prints %q, want 01/03/2027 06:04 p. m.", got)
