@@ -99,7 +99,7 @@ func checkContentGroup(ctx context.Context, vctx *validationCtx) []Violation {
 // operators, the q/Q nesting limit ([checkQNesting]) and its inline image
 // filters.
 func checkPageContent(ctx context.Context, doc *document.Document, page *pageCtx, part, pageNum int) []Violation {
-	if len(page.content) == 0 {
+	if !page.hasContent() {
 		return nil
 	}
 

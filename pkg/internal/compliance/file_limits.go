@@ -305,10 +305,18 @@ func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violat
 		// and the resources its names read judged again only under resources
 		// of the page's own; see [markJudgedContents].
 		page := &vctx.pages[i]
-		if page.contentJudged || len(page.content) == 0 {
+		if page.contentJudged || !page.hasContent() {
 			continue
 		}
-		ops, overflows, err := content.ParseStreamDataWithOverflows(ctx, page.content)
+		var ops []content.Operation
+		var overflows []float64
+		var err error
+		if page.parts != nil {
+			read := page.reading(ctx)
+			ops, overflows, err = read.ops, read.overflows, read.err
+		} else {
+			ops, overflows, err = content.ParseStreamDataWithOverflows(ctx, page.content)
+		}
 		if err != nil {
 			doc.Logger.Debug("compliance.file_structure: cannot parse page content", "page", i+1, "error", err)
 			continue

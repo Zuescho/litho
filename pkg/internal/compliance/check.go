@@ -40,8 +40,11 @@ type validationCtx struct {
 // pageCtx holds pre-resolved data for a single page.
 type pageCtx struct {
 	pageObject
-	resources   ast.PdfDict // the page's own or inherited ones; see [pageObject.effectiveResources]
-	content     []byte      // decoded content stream bytes (nil when none decodes)
+	resources ast.PdfDict // the page's own or inherited ones; see [pageObject.effectiveResources]
+	content   []byte      // decoded content stream bytes (nil when none decodes, or the page is composed)
+	// parts holds the parts of a composed page's content, which content
+	// then does not hold whole ([pagePart]).
+	parts       []*pagePart
 	ops         []content.Operation
 	opsOnce     sync.Once
 	parseFailed bool // true when the content could not be read or ParseStreamData errored (not for empty content)
@@ -72,6 +75,15 @@ type pageCtx struct {
 // [pageCtx.parseFailed] distinguishes the two (true only on a parse error, so
 // callers can tell "no operators" from "could not parse").
 func (p *pageCtx) parsedOps(ctx context.Context) []content.Operation {
+	if p.parts != nil {
+		read := p.reading(ctx)
+		p.opsOnce.Do(func() {
+			if read.err != nil {
+				p.parseFailed = true
+			}
+		})
+		return read.ops
+	}
 	p.opsOnce.Do(func() {
 		if len(p.content) > 0 {
 			ops, failed := parsePageOps(ctx, p.content)
@@ -84,6 +96,17 @@ func (p *pageCtx) parsedOps(ctx context.Context) []content.Operation {
 		}
 	})
 	return p.ops
+}
+
+// hasContent reports whether the page reads any content.
+func (p *pageCtx) hasContent() bool {
+	return len(p.content) > 0 || len(p.parts) > 0
+}
+
+// reading returns what a composed page's content reads to
+// ([composedReading]).
+func (p *pageCtx) reading(ctx context.Context) partContent {
+	return composedReading(ctx, p.dict["Contents"], p.parts)
 }
 
 // checkGroup is a function that validates a group of related rules against a
@@ -192,9 +215,19 @@ func buildValidationCtx(ctx context.Context, doc *document.Document, catalog ast
 // read is decoded and parsed once ([sharedPageContents]).
 func collectPageContexts(ctx context.Context, doc *document.Document, catalog ast.PdfDict) []pageCtx {
 	rawPages := collectPageObjects(ctx, doc, catalog)
-	shareContents(ctx, rawPages)
+	shareContents(ctx, doc, rawPages)
 	pages := make([]pageCtx, len(rawPages))
 	for i, pageObj := range rawPages {
+		if parts, composed, err := composedParts(ctx, doc, pageObj.dict); composed {
+			pages[i] = pageCtx{
+				pageObject:        pageObj,
+				resources:         pageObj.effectiveResources(ctx, doc),
+				parts:             parts,
+				parseFailed:       err != nil,
+				contentUnreadable: err != nil,
+			}
+			continue
+		}
 		contentBytes, contentErr := resolvePageContentBytes(ctx, doc, pageObj.dict)
 		pages[i] = pageCtx{
 			pageObject: pageObj,

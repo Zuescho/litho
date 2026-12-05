@@ -90,12 +90,8 @@ func forEachPageContentOps(ctx context.Context, doc *document.Document, catalog 
 			return
 		}
 		page := &pages[pageIdx]
-		data, err := resolvePageContentBytes(ctx, doc, page.dict)
-		if err != nil || len(data) == 0 {
-			continue
-		}
-		ops, err := parsePageContent(ctx, data)
-		if err != nil {
+		ops, present, readErr, err := resolvePageOps(ctx, doc, page.dict)
+		if readErr != nil || !present || err != nil {
 			continue
 		}
 		if fn(pageIdx, page, ops) {
@@ -1130,16 +1126,15 @@ func documentUndeterminedText(ctx context.Context, doc *document.Document, catal
 		if ctx.Err() != nil {
 			return found
 		}
-		data, err := resolvePageContentBytes(ctx, doc, page)
-		if err != nil {
-			doc.Logger.Debug("compliance.accessibility: cannot read page content", "error", err)
+		ops, present, readErr, err := resolvePageOps(ctx, doc, page)
+		if readErr != nil {
+			doc.Logger.Debug("compliance.accessibility: cannot read page content", "error", readErr)
 			found.shows = true
 			continue
 		}
-		if len(data) == 0 {
+		if !present {
 			continue
 		}
-		ops, err := parsePageContent(ctx, data)
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse page content", "error", err)
 			found.shows = true

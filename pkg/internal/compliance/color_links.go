@@ -485,6 +485,11 @@ func (w *colorLinkWalk) walkContent(ctx context.Context, p *pageCtx) *linkStream
 	page.blendRef = resolvePageBlendingICCRef(ctx, w.doc, p.dict)
 	if !p.contentJudged {
 		w.walkStream(ctx, p.parsedOps(ctx), page, initialState(page), 0)
+		// The operations serve the cells of the patterns the page paints
+		// ([colorLinkWalk.cellEntry]), which only the links of the page's own
+		// walk reach ([colorLinkWalk.judgeRef]); kept past it, a composed
+		// page's would hold the parts it shares once a page ([pagePart]).
+		page.ops = nil
 	}
 	return page
 }

@@ -70,10 +70,8 @@ func forEachContentLang(ctx context.Context, doc *document.Document, catalog ast
 		}
 		page := &pages[pageIdx]
 		res := page.effectiveResources(ctx, doc)
-		if data, err := resolvePageContentBytes(ctx, doc, page.dict); err == nil && len(data) > 0 {
-			if ops, err := parsePageContent(ctx, data); err == nil {
-				w.walk(ctx, ops, res, pageIdx+1, "", 0)
-			}
+		if ops, present, readErr, err := resolvePageOps(ctx, doc, page.dict); readErr == nil && present && err == nil {
+			w.walk(ctx, ops, res, pageIdx+1, "", 0)
 		}
 		w.annotations(ctx, page.dict, res, pageIdx+1)
 	}

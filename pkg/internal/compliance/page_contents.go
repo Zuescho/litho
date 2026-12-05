@@ -35,6 +35,15 @@ type sharedPageContents struct {
 
 	mu     sync.RWMutex
 	byData map[*byte]*sharedPageContent
+
+	// parts holds, by object number, the streams that more than one page's
+	// /Contents names, whole or in an array, when some page names one in an
+	// array ([pagePart]).
+	parts map[int]*pagePart
+
+	// composed holds the operations of the pages that read a part of parts
+	// ([composedContents]).
+	composed composedContents
 }
 
 // sharedPageContent is one content several pages read.
@@ -65,8 +74,9 @@ func withSharedPageContents(ctx context.Context) context.Context {
 }
 
 // shareContents records, in the run's set, every content more than one of
-// pages reads. Call it once, before the check groups start.
-func shareContents(ctx context.Context, pages []pageObject) {
+// pages reads, and every stream more than one of pages names, whole or in a
+// /Contents array. Call it once, before the check groups start.
+func shareContents(ctx context.Context, doc *document.Document, pages []pageObject) {
 	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
 	if set == nil {
 		return
@@ -77,6 +87,7 @@ func shareContents(ctx context.Context, pages []pageObject) {
 			counts[key]++
 		}
 	}
+	shareParts(ctx, doc, set, pages)
 	for key, n := range counts {
 		if n < 2 {
 			continue
@@ -146,7 +157,16 @@ func sharedContentData(ctx context.Context, data []byte) *sharedPageContent {
 // resolvePageContentBytes is [readPageContentBytes], which a content that
 // several pages read runs once for the run (see [sharedPageContents]). The
 // bytes a shared content returns are shared: a caller does not change them.
+//
+// A composed page's content ([pagePart]) is joined for the caller and kept
+// by none.
 func resolvePageContentBytes(ctx context.Context, doc *document.Document, page ast.PdfDict) ([]byte, error) {
+	if parts, composed, err := composedParts(ctx, doc, page); composed {
+		if err != nil {
+			return nil, err
+		}
+		return joinParts(parts), nil
+	}
 	set, shared := sharedContentOf(ctx, page)
 	if shared == nil {
 		return readPageContentBytes(ctx, doc, page)
@@ -194,4 +214,31 @@ func parsePageOps(ctx context.Context, data []byte) ([]content.Operation, bool) 
 		shared.ops, shared.failed = parse()
 	})
 	return shared.ops, shared.failed
+}
+
+// resolvePageOps returns the operations of page's content, as
+// [parsePageContent] reads the bytes [resolvePageContentBytes] returns, with
+// no copy of a composed page's content ([pagePart]). present is false for a
+// page with no content to read, readErr is [resolvePageContentBytes]'s and
+// parseErr [parsePageContent]'s.
+func resolvePageOps(ctx context.Context, doc *document.Document, page ast.PdfDict) (ops []content.Operation, present bool, readErr, parseErr error) {
+	if parts, composed, err := composedParts(ctx, doc, page); composed {
+		if err != nil {
+			return nil, false, err, nil
+		}
+		if len(parts) == 0 {
+			return nil, false, nil, nil
+		}
+		read := composedReading(ctx, page["Contents"], parts)
+		return read.ops, true, nil, read.err
+	}
+	data, err := resolvePageContentBytes(ctx, doc, page)
+	if err != nil {
+		return nil, false, err, nil
+	}
+	if len(data) == 0 {
+		return nil, false, nil, nil
+	}
+	ops, err = parsePageContent(ctx, data)
+	return ops, true, nil, err
 }

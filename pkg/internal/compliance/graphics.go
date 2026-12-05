@@ -45,7 +45,7 @@ func checkGraphicsGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		res := p.resources
 		// A content stream an earlier page shares under the same resources is
 		// judged there alone; see [markJudgedContents].
-		hasContent := len(p.content) > 0 && !p.contentJudged
+		hasContent := p.hasContent() && !p.contentJudged
 
 		// §6.2.2 t2/t3: resource completeness; see [pageResourceScopes].
 		if hasContent {

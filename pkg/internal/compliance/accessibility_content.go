@@ -280,11 +280,10 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 			return results.violations()
 		}
 		page := pages[i].dict
-		data, err := resolvePageContentBytes(ctx, doc, page)
-		if err != nil || len(data) == 0 {
+		ops, present, readErr, err := resolvePageOps(ctx, doc, page)
+		if readErr != nil || !present {
 			continue
 		}
-		ops, err := parsePageContent(ctx, data)
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse content stream", "error", err)
 			continue
