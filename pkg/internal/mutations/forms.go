@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,7 +19,9 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ioat"
 	"github.com/gotenberg/litho/pkg/internal/core/lexer"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/render/annot"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxFieldTreeDepth bounds the walk up a widget's /Parent chain. It is an
@@ -198,6 +201,10 @@ func setPageWidgetField(
 	if err != nil {
 		return ast.PdfIndirectRef{}, false, nil //nolint:nilerr // No page tree holds no widget, and the caller reports the field as not found.
 	}
+	// Widgets of one field share its ancestors: each field's partial name is
+	// decoded and compared with the target once, and no widget's name is
+	// built.
+	target, places := fieldname.NewTargets(name).Match(), newWidgetPlaces(ctx, alloc, doc)
 
 	for _, page := range pages {
 		if err := ctx.Err(); err != nil {
@@ -212,8 +219,11 @@ func setPageWidgetField(
 			continue
 		}
 		for _, annotObj := range annotsArr {
-			fieldObj, fieldDict, entries, qualified, ok := widgetFieldIdentity(ctx, doc, alloc, annotObj)
-			if !ok || qualified != name {
+			if !target.Equal(places.of(annotObj)) {
+				continue
+			}
+			fieldObj, fieldDict, entries, qualified, ok := widgetFieldIdentity(ctx, doc, alloc, places.partials, annotObj)
+			if !ok || !target.Equal(qualified) {
 				continue
 			}
 			ref, isRef := fieldObj.(ast.PdfIndirectRef)
@@ -260,20 +270,80 @@ func rootFieldRef(ctx context.Context, alloc *writer.ObjAllocator, doc *document
 	return ref, ok
 }
 
+// widgetPlaces works out the place of the fully qualified name of the field
+// each widget annotation presents ([fieldname.Path]): the partial names of it
+// and its ancestors, reached through /Parent, objects read from alloc first.
+// Each field's place is worked out once and kept, and widgets of one field
+// share their ancestors' places, so a long name over many widgets is decoded
+// once and repeated nowhere. A chain that comes back to a field it passed
+// ends there, so the work is bounded by the objects the file holds.
+type widgetPlaces struct {
+	ctx      context.Context
+	alloc    *writer.ObjAllocator
+	doc      *document.Document
+	partials *fieldname.Partials
+	places   map[int]*fieldname.Path
+}
+
+func newWidgetPlaces(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) *widgetPlaces {
+	return &widgetPlaces{ctx: ctx, alloc: alloc, doc: doc, partials: fieldname.NewPartials(ctx, doc), places: make(map[int]*fieldname.Path)}
+}
+
+// of returns the place of the name of widget's field, nil when no field on
+// its chain carries a partial name.
+func (w *widgetPlaces) of(widget ast.PdfObject) *fieldname.Path {
+	// Climb from the widget to its root field, or to the first ancestor
+	// already placed, then place each field on the way back down.
+	var (
+		chain []ast.PdfDict
+		objs  []ast.PdfObject
+		path  *fieldname.Path
+	)
+	seen := make(map[int]bool)
+	for cur := widget; cur != nil; {
+		ref, isRef := cur.(ast.PdfIndirectRef)
+		if isRef {
+			if known, done := w.places[ref.ObjectNum]; done {
+				path = known
+				break
+			}
+			if seen[ref.ObjectNum] {
+				break
+			}
+			seen[ref.ObjectNum] = true
+		}
+		field, err := resolveDictAllocFirst(w.ctx, w.alloc, w.doc, cur)
+		if err != nil || field == nil {
+			break
+		}
+		chain = append(chain, field)
+		objs = append(objs, cur)
+		cur = field["Parent"]
+	}
+	for i, c := range slices.Backward(chain) {
+		path = path.Child(w.partials.Of(objs[i], c))
+		if ref, isRef := objs[i].(ast.PdfIndirectRef); isRef {
+			w.places[ref.ObjectNum] = path
+		}
+	}
+	return path
+}
+
 // widgetFieldIdentity returns the field object a widget presents, its
 // dictionary, the entries it states or inherits, among them its field type,
-// and its fully qualified name. The widget is read from alloc first.
-func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotObj ast.PdfObject) (ast.PdfObject, ast.PdfDict, fieldEntries, string, bool) {
+// and the place of its fully qualified name, the partial names decoded by
+// names. The widget is read from alloc first.
+func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, names *fieldname.Partials, annotObj ast.PdfObject) (ast.PdfObject, ast.PdfDict, fieldEntries, *fieldname.Path, bool) {
 	annotDict, err := resolveDictAllocFirst(ctx, alloc, doc, annotObj)
 	if err != nil || annotDict == nil {
-		return nil, nil, fieldEntries{}, "", false
+		return nil, nil, fieldEntries{}, nil, false
 	}
 	if subtype, err := document.ResolveName(ctx, doc, annotDict["Subtype"]); err != nil || subtype != "Widget" {
-		return nil, nil, fieldEntries{}, "", false
+		return nil, nil, fieldEntries{}, nil, false
 	}
 
 	var (
-		names      []string
+		partials   []string
 		fieldObj   ast.PdfObject
 		fieldDict  ast.PdfDict
 		fieldFT    string
@@ -305,14 +375,9 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 				}
 			}
 		}
-		partial := ""
-		if tObj, ok := node["T"]; ok {
-			if tStr, err := document.ResolveString(ctx, doc, tObj); err == nil && tStr != "" {
-				partial = document.DecodePdfString(tStr)
-			}
-		}
+		partial := names.Of(nodeObj, node)
 		if partial != "" {
-			names = append(names, partial)
+			partials = append(partials, partial)
 			if !haveField {
 				fieldObj, fieldDict, haveField = nodeObj, node, true
 			}
@@ -333,39 +398,51 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 	}
 
 	if !haveField || !haveFTNode {
-		return nil, nil, fieldEntries{}, "", false
+		return nil, nil, fieldEntries{}, nil, false
 	}
 
 	// The chain was walked from the widget upwards, so the names are innermost
 	// first and the qualified name reads the other way.
-	for i, j := 0, len(names)-1; i < j; i, j = i+1, j-1 {
-		names[i], names[j] = names[j], names[i]
+	var path *fieldname.Path
+	for _, partial := range slices.Backward(partials) {
+		path = path.Child(partial)
 	}
 	entries := fieldEntries{ft: fieldFT, ff: ff, opt: opt, optFrom: optFrom}
-	return fieldObj, fieldDict, entries, strings.Join(names, "."), true
+	return fieldObj, fieldDict, entries, path, true
 }
 
 // findAndSetField recursively traverses the root fields in fields to find the
 // field targetName and write val on it. The entries a kid does not state it
 // takes from its ancestors (ISO 32000-1, 12.7.3.1), which carry them down.
 func findAndSetField(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, targetName string, val fieldValue, look *fieldAppearances) (bool, error) {
-	fs := &fieldSearch{onPath: make(map[int]bool), searched: make(map[fieldSearchKey]bool)}
-	return findAndSetFieldAt(ctx, doc, alloc, fields, "", fieldEntries{}, targetName, val, look, fs, 0)
+	fs := &fieldSearch{
+		target:   fieldname.NewTargets(targetName),
+		names:    fieldname.NewPartials(ctx, doc),
+		onPath:   make(map[int]bool),
+		searched: make(map[fieldSearchKey]bool),
+	}
+	return findAndSetFieldAt(ctx, doc, alloc, fields, fs.target.Root(), fieldEntries{}, targetName, val, look, fs, 0)
 }
 
 // fieldSearchKey keys one unit of a [findAndSetField] search: an indirect
 // field, or a /Kids array written as an object of its own, reached under the
-// fully qualified name parent with the inherited field type ft, flags ff and
-// the /Opt the node numbered optFrom stated. Whether the target lies below it,
-// and what it may be set to, depends on nothing else.
+// parent whose fully qualified name stands at parent against the target, with
+// the inherited field type ft, flags ff and the /Opt the node numbered optFrom
+// stated. Whether the target lies below it, and what it may be set to,
+// depends on nothing else.
 type fieldSearchKey struct {
 	obj         int
-	parent, ft  string
+	parent      fieldname.Cursor
+	ft          string
 	ff, optFrom int
 }
 
 // fieldSearch carries the state of one [findAndSetField] search.
 type fieldSearch struct {
+	// target is the name searched for, and names decodes the partial names
+	// the search compares with it.
+	target fieldname.Targets
+	names  *fieldname.Partials
 	// onPath holds the fields, and the /Kids arrays written as objects of
 	// their own, on the current path: one reached again there closes a cycle.
 	onPath map[int]bool
@@ -377,7 +454,7 @@ type fieldSearch struct {
 // entries e, is a unit this search has not searched yet, and records it. A
 // direct object lives in the one container that spells it out, so only its
 // container can be reached twice.
-func (fs *fieldSearch) firstSearch(obj ast.PdfObject, parent string, e fieldEntries) bool {
+func (fs *fieldSearch) firstSearch(obj ast.PdfObject, parent fieldname.Cursor, e fieldEntries) bool {
 	ref, ok := obj.(ast.PdfIndirectRef)
 	if !ok {
 		return true
@@ -415,8 +492,7 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 // findAndSetFieldAt is [findAndSetField] carrying the search's state. A /Kids
 // entry naming an ancestor is a cycle: unguarded, a field whose /Kids named
 // itself recursed until the goroutine stack was exhausted, which is a fatal
-// runtime error no recover() converts, and every level appended another
-// segment to the qualified name it was building.
+// runtime error no recover() converts.
 //
 // The path marks are cleared on the way back out rather than kept, because
 // this walk SEARCHES and matches on the fully qualified name. The same field
@@ -434,9 +510,12 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 // fully qualified name followed by a period (ISO 32000-1, 12.7.3.2), so a
 // field whose name does not begin the target's is not descended: fields that
 // give a shared child distinct names reach only the names the target begins
-// with. The descent borrows [maxFieldParentDepth], named for the /Parent
-// ascent, for the stack's sake, as signedFieldWalk does.
-func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName string, parent fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
+// with. The names are compared with the target as the search descends
+// ([fieldname.Targets]), and none is built: a kid's name repeats its parent's, so
+// building each made bytes of the parent's length at every kid. The descent
+// borrows [maxFieldParentDepth], named for the /Parent ascent, for the stack's
+// sake, as signedFieldWalk does.
+func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName fieldname.Cursor, parent fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
 	if depth > maxFieldParentDepth {
 		return false, nil
 	}
@@ -454,39 +533,25 @@ func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *write
 
 		fieldDict, err := resolveDictAllocFirst(ctx, alloc, doc, fieldObj)
 		if err != nil || fieldDict == nil {
+			// A parent is searched only while its name begins the target's.
 			doc.Logger.Debug("resolving form field dict failed",
-				slog.String("parent", parentName),
+				slog.String("parent", warn.Shown(targetName[:parentName.Len()])),
 				slog.Any("err", err),
 			)
 			continue
 		}
 
-		// Build fully qualified name.
-		partialName := ""
-		if tObj, ok := fieldDict["T"]; ok {
-			if tStr, err := document.ResolveString(ctx, doc, tObj); err == nil && tStr != "" {
-				partialName = document.DecodePdfString(tStr)
-			}
-		}
 		entries := parent.with(ctx, doc, fieldObj, fieldDict)
+		fullName := fs.target.Child(parentName, fs.names.Of(fieldObj, fieldDict))
 
-		fullName := parentName
-		if partialName != "" {
-			if fullName != "" {
-				fullName += "." + partialName
-			} else {
-				fullName = partialName
-			}
-		}
-
-		if fullName == targetName {
+		if fs.target.Equal(fullName) {
 			if err := writeFieldValue(ctx, doc, alloc, fieldRef, fieldDict, targetName, entries, val, look); err != nil {
 				return false, err
 			}
 			return true, nil
 		}
 
-		if fullName != "" && !strings.HasPrefix(targetName, fullName+".") {
+		if !fs.target.Below(fullName) {
 			continue
 		}
 		if kidsObj, ok := fieldDict["Kids"]; ok {
@@ -502,7 +567,7 @@ func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *write
 // searchKids searches the /Kids array kidsObj of the field fieldObj named
 // fullName, for [findAndSetFieldAt]: once per unit ([fieldSearchKey]), and not
 // at all when the field or the array is already on the path.
-func searchKids(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fieldObj, kidsObj ast.PdfObject, fullName string, entries fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
+func searchKids(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fieldObj, kidsObj ast.PdfObject, fullName fieldname.Cursor, entries fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
 	if !fs.enter(fieldObj) {
 		return false, nil
 	}
@@ -640,7 +705,12 @@ func FlattenFormWith(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 //     streams into the page and then deleted the widgets, so the values left
 //     the document entirely.
 func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, page *document.Page, regenerated bool, inheritedDA ast.PdfObject, catalogDict ast.PdfDict, tags *flattenTags, fonts *textFonts) error {
-	var failed error
+	// The last widget of the page that fails names the field in the error,
+	// which is built once.
+	var (
+		failedWidget ast.PdfObject
+		failed       error
+	)
 	flattenPageWidgets(ctx, doc, alloc, page, tags, func(annotObj ast.PdfObject, annotDict ast.PdfDict) (widgetOutcome, ast.PdfStream) {
 		// Only flatten Widget annotations (form fields). Non-widget
 		// annotations (Link, Text, Highlight, ...) are preserved.
@@ -667,7 +737,7 @@ func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *
 		if !ok || (regenerated && valueOutlivesAppearance(ctx, doc, alloc, annotDict, apStream)) {
 			generated, built, err := generatedWidgetAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts)
 			if err != nil {
-				failed = flattenFieldError(ctx, doc, alloc, annotObj, err)
+				failedWidget, failed = annotObj, err
 				return widgetKept, ast.PdfStream{}
 			}
 			if !built {
@@ -676,14 +746,17 @@ func flattenPageAnnotations(ctx context.Context, doc *document.Document, alloc *
 					// the form rather than outliving it as a field.
 					return widgetDropped, ast.PdfStream{}
 				}
-				failed = flattenFieldError(ctx, doc, alloc, annotObj, undrawnError(ctx, doc, alloc, annotDict))
+				failedWidget, failed = annotObj, undrawnError(ctx, doc, alloc, annotDict)
 				return widgetKept, ast.PdfStream{}
 			}
 			apStream = generated
 		}
 		return widgetBaked, apStream
 	})
-	return failed
+	if failed == nil {
+		return nil
+	}
+	return flattenFieldError(ctx, doc, alloc, failedWidget, failed)
 }
 
 // undrawnError says what a widget shows that the flatten cannot draw, for
@@ -728,11 +801,11 @@ func valueKind(v ast.PdfObject) string {
 }
 
 // flattenFieldError wraps cause as the [ErrFlattenIncomplete] of the field
-// the widget annotObj presents. A later failure keeps the first.
+// the widget annotObj presents, its name cut as a message quotes it.
 func flattenFieldError(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotObj ast.PdfObject, cause error) error {
 	name := "?"
-	if _, _, _, fieldName, ok := widgetFieldIdentity(ctx, doc, alloc, annotObj); ok && fieldName != "" {
-		name = fieldName
+	if _, _, _, path, ok := widgetFieldIdentity(ctx, doc, alloc, fieldname.NewPartials(ctx, doc), annotObj); ok && path != nil {
+		name = path.Shown()
 	}
 	return fmt.Errorf("%w: field %q: %w", ErrFlattenIncomplete, name, cause)
 }

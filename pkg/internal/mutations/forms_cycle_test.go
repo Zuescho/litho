@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // cyclicFieldParentPDF is [formPDF] with the field's /Parent pointing back at
@@ -51,10 +52,11 @@ func cyclicFieldParentDoc(t *testing.T) (context.Context, *document.Document) {
 func TestWidgetFieldIdentity_CycleDoesNotFabricateAQualifiedName(t *testing.T) {
 	ctx, doc := cyclicFieldParentDoc(t)
 
-	_, _, entries, qualified, ok := widgetFieldIdentity(ctx, doc, nil, ast.PdfIndirectRef{ObjectNum: 6})
+	_, _, entries, path, ok := widgetFieldIdentity(ctx, doc, nil, fieldname.NewPartials(ctx, doc), ast.PdfIndirectRef{ObjectNum: 6})
 	if !ok {
 		t.Fatal("widgetFieldIdentity refused a widget whose field states /FT and /T")
 	}
+	qualified := path.Build(-1)
 	if qualified != "name" {
 		t.Errorf("qualified name = %q, want %q", qualified, "name")
 	}
