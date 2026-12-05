@@ -46,6 +46,9 @@ type fieldCollector struct {
 	// of a button field holds, which name its items only once its widgets
 	// have given its states (see [buttonOptions]).
 	buttonOpts map[int][]string
+	// stateSets holds, by place in fields, the states of a field that shows
+	// many (see [fieldCollector.hasState]).
+	stateSets map[int]map[string]struct{}
 	// widgets maps the object number of a widget a page's /Annots lists to
 	// where it shows, and pages the object number of a page to its 1-based
 	// number, for a widget only its /P places.
@@ -70,6 +73,7 @@ func newFieldCollector(doc *document.Document) *fieldCollector {
 		calcScripts: make(map[string]string),
 		index:       make(map[string]int),
 		buttonOpts:  make(map[int][]string),
+		stateSets:   make(map[int]map[string]struct{}),
 		widgets:     make(map[int]widgetPlace),
 		pages:       make(map[int]int),
 		objNames:    make(map[int]string),
@@ -199,13 +203,16 @@ func (col *fieldCollector) describe(ctx context.Context, doc *document.Document,
 	f := &col.fields[i]
 	if f.Type == models.FormFieldCheckbox || f.Type == models.FormFieldRadio {
 		for _, state := range onStates(ctx, doc, dict) {
-			if slices.Contains(f.States, state) {
+			if col.hasState(i, f.States, state) {
 				continue
 			}
 			if !col.take(stringEntryBytes + len(state)) {
 				return false
 			}
 			f.States = append(f.States, state)
+			if set := col.stateSets[i]; set != nil {
+				set[state] = struct{}{}
+			}
 		}
 	}
 	if place, ok := col.widgetPlace(ctx, doc, obj, dict); ok {
@@ -245,6 +252,32 @@ func (col *fieldCollector) widgetPlace(ctx context.Context, doc *document.Docume
 		return widgetPlace{}, false
 	}
 	return widgetPlace{page: page, rect: normalizedRect(ctx, doc, dict["Rect"])}, true
+}
+
+// maxScannedStates is the most appearance states of one field
+// [fieldCollector.hasState] compares one by one; past it, a set holds them.
+// It is a cost guard, not spec-mandated: a check box or radio button group
+// shows a handful of states, and a crafted one whose widgets show thousands
+// each made the walk quadratic in them.
+const maxScannedStates = 16
+
+// hasState reports whether states, the appearance states the field at place
+// i of the walk has recorded, holds state. A field of more than
+// [maxScannedStates] states keeps them in a set too.
+func (col *fieldCollector) hasState(i int, states []string, state string) bool {
+	if len(states) <= maxScannedStates {
+		return slices.Contains(states, state)
+	}
+	set := col.stateSets[i]
+	if set == nil {
+		set = make(map[string]struct{}, len(states))
+		for _, s := range states {
+			set[s] = struct{}{}
+		}
+		col.stateSets[i] = set
+	}
+	_, ok := set[state]
+	return ok
 }
 
 // complete finishes f, the field at place i of the walk, whose value is value
@@ -418,19 +451,41 @@ func (col *fieldCollector) choiceSelections(ctx context.Context, doc *document.D
 // export value opt holds at its position, by that position or by the value
 // itself (ISO 32000-1, 12.7.4.2.4): an item's Value is the state a widget
 // shows, the one the field's value holds, and its Label the export value when
-// the two differ.
+// the two differ. Past [maxScannedStates] states or entries, sets hold the
+// states and the items made, so a long /Opt over many states costs their sum
+// rather than their product.
 func buttonOptions(opt, states []string) []models.FormFieldOption {
+	if len(opt) == 0 {
+		return nil
+	}
+	shown := func(s string) bool { return slices.Contains(states, s) }
+	if len(states) > maxScannedStates {
+		set := make(map[string]struct{}, len(states))
+		for _, s := range states {
+			set[s] = struct{}{}
+		}
+		shown = func(s string) bool { _, ok := set[s]; return ok }
+	}
+	var made map[string]struct{}
+	if len(opt) > maxScannedStates {
+		made = make(map[string]struct{})
+	}
 	var out []models.FormFieldOption
 	for i, export := range opt {
 		state := strconv.Itoa(i)
 		switch {
-		case slices.Contains(states, state):
-		case export != "" && slices.Contains(states, export):
+		case shown(state):
+		case export != "" && shown(export):
 			state = export
 		default:
 			continue
 		}
-		if slices.ContainsFunc(out, func(o models.FormFieldOption) bool { return o.Value == state }) {
+		if made != nil {
+			if _, dup := made[state]; dup {
+				continue
+			}
+			made[state] = struct{}{}
+		} else if slices.ContainsFunc(out, func(o models.FormFieldOption) bool { return o.Value == state }) {
 			continue
 		}
 		o := models.FormFieldOption{Value: state, Label: export}

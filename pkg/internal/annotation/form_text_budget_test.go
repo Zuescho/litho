@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -149,5 +150,68 @@ func TestFormTextBudgetCountsASharedScriptOnce(t *testing.T) {
 		if f.Value != "1" {
 			t.Fatalf("field %q = %q, want 1", f.Name, f.Value)
 		}
+	}
+}
+
+// TestManyStatesCostTheirSum pins that a check box whose widgets show many
+// appearance states, and whose /Opt names many export values, is described
+// in time that grows with the states and the values, not with their product:
+// 150 widgets of a thousand states each, and 60,000 export values over as
+// many states, take seconds each when every state is compared with every
+// other, and milliseconds here.
+func TestManyStatesCostTheirSum(t *testing.T) {
+	t.Parallel()
+
+	var states strings.Builder
+	states.WriteString("<< /T (p) /FT /Btn /Kids [")
+	for i := range 150 {
+		states.WriteString("<< /Subtype /Widget /Rect [0 0 1 1] /AP << /N << ")
+		for j := range 1000 {
+			fmt.Fprintf(&states, "/s%d_%d 0 ", i, j)
+		}
+		states.WriteString(">> >> >>")
+	}
+	states.WriteString("] >>")
+
+	var opts strings.Builder
+	opts.WriteString("<< /T (p) /FT /Btn /Opt [")
+	for j := range 60000 {
+		fmt.Fprintf(&opts, "(e%d) ", j)
+	}
+	opts.WriteString("] /Kids [")
+	for i := range 10 {
+		opts.WriteString("<< /Subtype /Widget /Rect [0 0 1 1] /AP << /N << ")
+		for j := i; j < 60000; j += 10 {
+			fmt.Fprintf(&opts, "/%d 0 ", j)
+		}
+		opts.WriteString(">> >> >>")
+	}
+	opts.WriteString("] >>")
+
+	cases := map[string]struct {
+		parent          string
+		states, options int
+	}{
+		"many states":        {states.String(), 150000, 0},
+		"many export values": {opts.String(), 60000, 60000},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			ctx, doc := formTextDoc(t, 0, tc.parent)
+			start := time.Now()
+			fields, err := ExtractFormFields(ctx, doc)
+			elapsed := time.Since(start)
+			if err != nil {
+				t.Fatalf("ExtractFormFields: %v", err)
+			}
+			if len(fields) != 1 || len(fields[0].States) != tc.states || len(fields[0].Options) != tc.options {
+				t.Fatalf("got %d fields, want one of %d states and %d options", len(fields), tc.states, tc.options)
+			}
+			if elapsed > 3*time.Second {
+				t.Errorf("describing the field took %v, past 3s", elapsed)
+			}
+		})
 	}
 }
