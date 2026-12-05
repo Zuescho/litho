@@ -152,3 +152,39 @@ func TestCalculationOrderIsTheDocuments(t *testing.T) {
 		t.Errorf("calculationOrder = %v, want %v", got, want)
 	}
 }
+
+// TestCalculationStopsAtItsMemoryBudget pins that a calculation script that
+// allocates without end stops at formcalc.MaxMemory, well within the time
+// budget, and that the field keeps the value the document stores.
+func TestCalculationStopsAtItsMemoryBudget(t *testing.T) {
+	t.Parallel()
+
+	doc := calculationPDF(t, `var s = "ab"; while \(true\) { s = s + s; }`)
+	start := time.Now()
+	got, err := fieldValue(t, context.Background(), doc, "b")
+	if elapsed := time.Since(start); elapsed > maxCalculationTime {
+		t.Errorf("returned %v after start, past the %v budget", elapsed, maxCalculationTime)
+	}
+	if err != nil {
+		t.Fatalf("ExtractFormFields: %v", err)
+	}
+	if got != "kept" {
+		t.Errorf("b = %q, want the stored %q", got, "kept")
+	}
+}
+
+// TestCalculationRefusesRegularExpressions pins that a calculation script
+// using a regular expression, which a backtracking engine could match for
+// ever, does not run, and that the field keeps the value the document stores.
+func TestCalculationRefusesRegularExpressions(t *testing.T) {
+	t.Parallel()
+
+	doc := calculationPDF(t, `event.value = /^\(a+\)+$/.test\("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!"\);`)
+	got, err := fieldValue(t, context.Background(), doc, "b")
+	if err != nil {
+		t.Fatalf("ExtractFormFields: %v", err)
+	}
+	if got != "kept" {
+		t.Errorf("b = %q, want the stored %q", got, "kept")
+	}
+}
