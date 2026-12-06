@@ -1295,12 +1295,11 @@ func TestText_DateFieldChineseNumerals(t *testing.T) {
 }
 
 // TestText_RunEmbedding locks the embedding of a run by its language:
-// Arabic and Hebrew runs, fields and plain text, read in a right-to-left
-// embedding of their own in any paragraph; a run of a stated
-// left-to-right language reads as a left-to-right isolate in a
+// runs of a language written right to left, fields and plain text, read
+// in a right-to-left embedding of their own in any paragraph; a run of a
+// stated left-to-right language reads as a left-to-right isolate in a
 // paragraph marked right to left, unless it holds a right-to-left
-// letter; other languages, and runs that state none, keep their
-// paragraph's context.
+// letter; runs that state no language keep their paragraph's context.
 func TestText_RunEmbedding(t *testing.T) {
 	t.Parallel()
 	run := func(lang, text string) string {
@@ -1315,8 +1314,8 @@ func TestText_RunEmbedding(t *testing.T) {
 		`<a:p><a:pPr rtl="1"/>`+run("en-US", "a")+run("en-US", "שלום")+run("fr-FR", "c")+run("en-US", "مرحبا.")+run("en-US", "abc ש")+`</a:p>`))
 	none, rtl, ltr := slides.EmbedNone, slides.EmbedRightToLeft, slides.EmbedLeftToRight
 	for p, want := range [][]slides.Embedding{
-		{rtl, rtl, none, rtl, rtl, none, none, none},
-		{ltr, rtl, none, none, none},
+		{rtl, rtl, none, rtl, rtl, none, rtl, none},
+		{ltr, rtl, rtl, none, none},
 		// A left-to-right language's run that holds a Hebrew or Arabic
 		// letter keeps the paragraph's context, and breaks the row.
 		{ltr, none, ltr, none, none},
@@ -1347,7 +1346,8 @@ func TestText_RunEmbedding(t *testing.T) {
 //     web at 08:00 UTC on 6 December 2026, lays in a paragraph marked
 //     rtl="1" a fa-IR "abc: " before a he-IL "05/12/2026 15:47" as
 //     "15:47 05/12/2026 :abc": the Latin letters of the label turn no
-//     number of the run after it left to right.
+//     number of the run after it left to right; the fa-IR, ur-PK and yi
+//     lines below, read the same way.
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
 	rev := func(s string) string {
@@ -1377,6 +1377,10 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"ar-SA field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime12: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026ar-SA datetime12: "},
 		{"ar-SA date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime1: ") + field("ar-SA", "datetime1"), "25/06/1448ar-SA datetime1: "},
 		{"he-IL label, rtl paragraph", `<a:pPr rtl="1"/>`, run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
+		{"fa-IR text", "", run("en-US", "text in fa-IR: ") + run("fa-IR", "05/12/2026 15:47"), "text in fa-IR: 15:47 05/12/2026"},
+		{"ur-PK text", "", run("en-US", "text in ur-PK: ") + run("ur-PK", "05/12/2026 15:47"), "text in ur-PK: 15:47 05/12/2026"},
+		{"yi text", "", run("en-US", "text in yi: ") + run("yi", "05/12/2026 15:47"), "text in yi: 15:47 05/12/2026"},
+		{"fa-IR label, rtl paragraph", `<a:pPr rtl="1"/>`, run("fa-IR", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
