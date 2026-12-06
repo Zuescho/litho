@@ -7,27 +7,35 @@ import (
 	"testing"
 )
 
-// TestSetFormFieldPastItsSearchDepth pins that SetFormField reports a field
-// its search cannot reach for its depth bound as ErrFormTooLarge, an invalid
-// input, rather than ErrFormFieldNotFound, and sets one within the bound.
+// TestSetFormFieldPastItsSearchDepth pins that SetFormField searches the depth
+// FormFields lists: a field 65 levels deep is listed and set, and one 66
+// levels deep fails both with ErrFormTooLarge, an invalid input, never
+// ErrFormFieldNotFound.
 func TestSetFormFieldPastItsSearchDepth(t *testing.T) {
 	t.Parallel()
 
-	set := func(levels int) error {
-		data, name := formChainPDF(levels, false)
+	for _, tc := range []struct {
+		levels   int
+		tooLarge bool
+	}{{65, false}, {66, true}} {
+		data, name := formChainPDF(tc.levels, false)
 		r, err := Open(t.Context(), bytes.NewReader(data), int64(len(data)))
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
+		fields, listErr := r.FormFields(t.Context())
 		w := NewWriter(r)
-		defer w.Close()
 		w.SetFormField(name, "2")
-		return w.WriteTo(t.Context(), io.Discard)
-	}
-	if err := set(33); err != nil {
-		t.Errorf("a field 33 levels deep: %v", err)
-	}
-	if err := set(34); !errors.Is(err, ErrFormTooLarge) || !IsInvalidInput(err) || errors.Is(err, ErrFormFieldNotFound) {
-		t.Errorf("a field 34 levels deep: %v, want ErrFormTooLarge", err)
+		setErr := w.WriteTo(t.Context(), io.Discard)
+		w.Close()
+		if tc.tooLarge {
+			if !errors.Is(listErr, ErrFormTooLarge) || !errors.Is(setErr, ErrFormTooLarge) || !IsInvalidInput(setErr) || errors.Is(setErr, ErrFormFieldNotFound) {
+				t.Errorf("%d levels: FormFields %v, SetFormField %v; want ErrFormTooLarge from both", tc.levels, listErr, setErr)
+			}
+			continue
+		}
+		if listErr != nil || len(fields) != 1 || fields[0].Name != name || setErr != nil {
+			t.Errorf("%d levels: FormFields %d fields, %v; SetFormField %v; want the field listed and set", tc.levels, len(fields), listErr, setErr)
+		}
 	}
 }

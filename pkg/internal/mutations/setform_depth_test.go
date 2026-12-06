@@ -38,26 +38,25 @@ func deepFieldObjs(levels int, registered, shown bool) ([]string, string) {
 	return objs, strings.Join(append(parts, "leaf"), ".")
 }
 
-// TestSetFormFieldPastItsDepthIsNotNotFound pins that SetFormField answers
-// fieldname.ErrFormTooLarge, not ErrFormFieldNotFound, for a field its search
-// cannot reach for its depth bound: below maxFieldParentDepth in /Fields with
-// no widget on a page, or shown only on a page under a /Parent chain past
-// maxFieldTreeDepth. A field within the bounds is set, and a name no field
-// begins is not found.
+// TestSetFormFieldPastItsDepthIsNotNotFound pins that SetFormField reads the
+// depth the listing reads, fieldname.MaxTreeDepth, in /Fields and up a page
+// widget's /Parent chain, and answers fieldname.ErrFormTooLarge, not
+// ErrFormFieldNotFound, for a field past it. A field within it is set, and a
+// name no field begins is not found.
 func TestSetFormFieldPastItsDepthIsNotNotFound(t *testing.T) {
 	t.Parallel()
 
 	cases := []struct {
-		name               string
-		levels             int
-		registered, shown  bool
-		tooLarge, notFound bool
+		name              string
+		levels            int
+		registered, shown bool
+		tooLarge          bool
 	}{
-		{"in /Fields within the bound", maxFieldParentDepth + 1, true, false, false, false},
-		{"in /Fields past the bound", maxFieldParentDepth + 2, true, false, true, false},
-		{"in /Fields past the bound, shown on the page", maxFieldParentDepth + 2, true, true, false, false},
-		{"on the page within the bound", maxFieldTreeDepth, false, true, false, false},
-		{"on the page past the bound", maxFieldTreeDepth + 1, false, true, true, false},
+		{"in /Fields within the bound", fieldname.MaxTreeDepth + 1, true, false, false},
+		{"in /Fields past the bound", fieldname.MaxTreeDepth + 2, true, false, true},
+		{"in /Fields past the bound, shown on the page", fieldname.MaxTreeDepth + 2, true, true, true},
+		{"on the page within the bound", fieldname.MaxTreeDepth + 1, false, true, false},
+		{"on the page past the bound", fieldname.MaxTreeDepth + 2, false, true, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

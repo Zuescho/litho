@@ -128,6 +128,25 @@ var formWalkShapes = map[string]func(n int) []byte{
 		}
 		return formWalkPDF("[4 0 R]", refs, append(objs, kids...)...)
 	},
+	// Sixty-four nested fields named shortly, f0 to f63, over n kids on the
+	// page: the kids lie at the deepest level the walks read.
+	"nested names": func(n int) []byte {
+		const depth = 64
+		kids, refs := formWalkKids(4+depth, 3+depth, n, false, 0)
+		objs := make([]string, 0, depth+n)
+		for i := range depth {
+			parent := ""
+			if i > 0 {
+				parent = fmt.Sprintf("/Parent %d 0 R", 3+i)
+			}
+			kidRefs := fmt.Sprintf("[%d 0 R]", 5+i)
+			if i == depth-1 {
+				kidRefs = refs
+			}
+			objs = append(objs, fmt.Sprintf("<< /T (f%d) %s /Kids %s >>", i, parent, kidRefs))
+		}
+		return formWalkPDF("[4 0 R]", refs, append(objs, kids...)...)
+	},
 	// A parent over n direct kids named shortly, none on the page.
 	"many direct kids": func(n int) []byte {
 		var b strings.Builder
@@ -195,6 +214,22 @@ var formWalkCalls = map[string]func(ctx context.Context, t *testing.T, r *Reader
 		w.SetFormField(strings.Repeat("n", 100_000)+".absent", "2")
 		err := w.WriteTo(ctx, io.Discard)
 		if err != nil && strings.Contains(err.Error(), "not found") {
+			return nil
+		}
+		return err
+	},
+	// A name below f0 to f63 of the nested names that no kid holds, so the
+	// search descends the whole chain and compares every kid at its bottom.
+	"SetFormField, deepest": func(ctx context.Context, _ *testing.T, r *Reader) error {
+		w := NewWriter(r)
+		defer w.Close()
+		parts := make([]string, 0, 65)
+		for i := range 64 {
+			parts = append(parts, fmt.Sprintf("f%d", i))
+		}
+		w.SetFormField(strings.Join(append(parts, "absent"), "."), "2")
+		err := w.WriteTo(ctx, io.Discard)
+		if errors.Is(err, ErrFormFieldNotFound) {
 			return nil
 		}
 		return err
@@ -275,7 +310,10 @@ type formWalkResult struct {
 	// mapped before.
 	Allocated uint64 `json:"allocated"`
 	PeakTotal uint64 `json:"peak_total"`
-	Killed    string `json:"killed,omitempty"`
+	// PeakStacks is the most goroutine stack memory the process mapped while
+	// the call ran, above what it mapped before.
+	PeakStacks uint64 `json:"peak_stacks"`
+	Killed     string `json:"killed,omitempty"`
 }
 
 // TestFormWalkChild runs one case of [TestFormWalksStayInTheirBudget] in a
@@ -297,12 +335,12 @@ func TestFormWalkChild(t *testing.T) {
 	}
 	data := shape(n)
 
-	samples := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/gc/heap/allocs:bytes"}}
+	samples := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/gc/heap/allocs:bytes"}, {Name: "/memory/classes/heap/stacks:bytes"}}
 	metrics.Read(samples)
-	baseTotal := samples[0].Value.Uint64()
-	var peakTotal atomic.Uint64
+	baseTotal, baseStacks := samples[0].Value.Uint64(), samples[2].Value.Uint64()
+	var peakTotal, peakStacks atomic.Uint64
 	emit := func(res formWalkResult) {
-		res.PeakTotal, res.Input = peakTotal.Load(), len(data)
+		res.PeakTotal, res.PeakStacks, res.Input = peakTotal.Load(), peakStacks.Load(), len(data)
 		out, err := json.Marshal(res)
 		if err != nil {
 			t.Fatal(err)
@@ -311,12 +349,15 @@ func TestFormWalkChild(t *testing.T) {
 		os.Exit(0)
 	}
 	go func() {
-		s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}}
+		s := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/stacks:bytes"}}
 		for {
 			metrics.Read(s)
-			total := s[0].Value.Uint64()
+			total, stacks := s[0].Value.Uint64(), s[1].Value.Uint64()
 			if total > baseTotal && total-baseTotal > peakTotal.Load() {
 				peakTotal.Store(total - baseTotal)
+			}
+			if stacks > baseStacks && stacks-baseStacks > peakStacks.Load() {
+				peakStacks.Store(stacks - baseStacks)
 			}
 			if total > calculationChildMemory {
 				emit(formWalkResult{Killed: "memory"})
@@ -431,6 +472,12 @@ var hostileFormWalks = []struct {
 	{"DroppedSignatures", "long name, signed", 9000, false},
 	{"Sign", "long name, signed", 9000, false},
 	{"ValidatePDFA", "long name, signed", 9000, false},
+	// The search reads the depth the listing reads: the stack it takes down a
+	// chain of 64 nested fields, alone and over a wide bottom level.
+	{"SetFormField, deepest", "nested names", 1, false},
+	{"SetFormField, deepest", "nested names", 9000, false},
+	{"FormFields", "nested names", 1, false},
+	{"FormFields", "nested names", 9000, false},
 }
 
 // TestFormWalksStayInTheirBudget pins that the walks of a form that compare,
@@ -451,8 +498,8 @@ func TestFormWalksStayInTheirBudget(t *testing.T) {
 	for _, tc := range hostileFormWalks {
 		t.Run(fmt.Sprintf("%s on %s of %d", tc.call, tc.shape, tc.n), func(t *testing.T) {
 			res := runFormWalkChild(t, tc.call, tc.shape, tc.n)
-			t.Logf("input=%d KiB returned=%v wall=%v allocated=%d MiB peak=%d MiB killed=%q err=%q",
-				res.Input>>10, res.Returned, res.Wall, res.Allocated>>20, res.PeakTotal>>20, res.Killed, res.Err)
+			t.Logf("input=%d KiB returned=%v wall=%v allocated=%d MiB peak=%d MiB stacks=%d KiB killed=%q err=%q",
+				res.Input>>10, res.Returned, res.Wall, res.Allocated>>20, res.PeakTotal>>20, res.PeakStacks>>10, res.Killed, res.Err)
 			switch {
 			case res.Killed != "":
 				t.Fatalf("the child passed its %s guard", res.Killed)

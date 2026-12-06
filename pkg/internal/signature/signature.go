@@ -20,8 +20,9 @@ import (
 // anti-DoS guard, not spec-mandated: ISO 32000-1, 12.7.3 describes a field
 // hierarchy only a few levels deep, and a crafted file whose /Kids points back
 // at an ancestor would otherwise recurse until the stack is exhausted. A field
-// below it fails [ExtractSignatures] with [fieldname.ErrFormTooLarge].
-const maxFieldTreeDepth = 64
+// below it fails [ExtractSignatures] with [fieldname.ErrFormTooLarge]. It is
+// [fieldname.MaxTreeDepth], the depth the listing of the form reads.
+const maxFieldTreeDepth = fieldname.MaxTreeDepth
 
 // ExtractSignatures locates signature fields, extracts the PKCS#7 payload,
 // and computes the document hash based on the ByteRange.

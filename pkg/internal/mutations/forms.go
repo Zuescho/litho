@@ -186,7 +186,7 @@ func setField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 // setPageWidgetField finds the field a page widget presents by its fully
 // qualified name and writes the value on it, returning the field's reference so
 // the caller can register it. It reports too whether a widget named so was
-// passed over because its /Parent chain runs past [maxFieldTreeDepth].
+// passed over because its /Parent chain runs past [fieldname.MaxTreeDepth].
 //
 // A widget either is the field, carrying /T and /FT itself, or presents one
 // through /Parent (ISO 32000-1, 12.7.3.1). The name is built from the /T chain,
@@ -234,7 +234,7 @@ func setPageWidgetField(
 			if !ok || !target.Equal(qualified) {
 				// The whole chain names the target, and the identity read
 				// only its first nodes.
-				cut = cut || parentChainLonger(ctx, alloc, doc, annotObj, maxFieldTreeDepth)
+				cut = cut || parentChainLonger(ctx, alloc, doc, annotObj, fieldname.MaxTreeDepth+1)
 				continue
 			}
 			ref, isRef := fieldObj.(ast.PdfIndirectRef)
@@ -389,7 +389,8 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 		optFrom    int
 	)
 	seen := make(map[int]bool)
-	for range maxFieldTreeDepth {
+	// The widget and its ancestors up to the depth a search reads.
+	for range fieldname.MaxTreeDepth + 1 {
 		if !haveFf {
 			if ffObj, ok := node["Ff"]; ok {
 				if v, err := document.ResolveInt(ctx, doc, ffObj); err == nil {
@@ -549,9 +550,9 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 // with. The names are compared with the target as the search descends
 // ([fieldname.Targets]), and none is built: a kid's name repeats its parent's, so
 // building each made bytes of the parent's length at every kid. The descent
-// borrows [maxFieldParentDepth], named for the /Parent ascent, for the stack's
-// sake, as signedFieldWalk does. A field below it lies under a parent whose
-// name begins the target's, so passing over it sets fs.cut.
+// reads [fieldname.MaxTreeDepth], the depth the listing of the form reads, so
+// a field Reader.FormFields lists is one it finds. A field below it lies under
+// a parent whose name begins the target's, so passing over it sets fs.cut.
 func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName fieldname.Cursor, parent fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
 	for _, fieldObj := range fields {
 		if err := ctx.Err(); err != nil {
@@ -560,7 +561,7 @@ func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *write
 		if !fs.firstSearch(fieldObj, parentName, parent) {
 			continue
 		}
-		if depth > maxFieldParentDepth {
+		if depth > fieldname.MaxTreeDepth {
 			fs.cut = true
 			return false, nil
 		}

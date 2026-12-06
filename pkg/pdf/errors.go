@@ -132,9 +132,9 @@ var (
 	// sixteenth. [Writer.WriteTo] returns it instead of
 	// [ErrFormFieldNotFound] for a [Writer.SetFormField] or
 	// [Writer.SetFormFieldValues] whose field may lie past the depth its
-	// search reads: below 33 levels of /Fields, or under a widget with more
-	// than 63 parents. A Reader opened with a larger MaxStreamBytes lists a
-	// form past the text bound. [IsInvalidInput] reports it. The calls that
+	// search reads, the depth the listing reads: more than 65 levels of
+	// /Fields, or a widget with more than 64 parents. A Reader opened with a
+	// larger MaxStreamBytes lists a form past the text bound. [IsInvalidInput] reports it. The calls that
 	// list nothing read such a form as they read any other:
 	// [Reader.HasSignatures], [Writer.DroppedSignatures], [Writer.FlattenForm],
 	// [Writer.Sign], validation and remediation.

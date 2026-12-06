@@ -95,8 +95,9 @@ func HasPageWidgetField(ctx context.Context, doc *document.Document) bool {
 // in compliance, at 32, 64 and 100. See mutations/acroform_split_merge.go for
 // the measurement that puts every one of those far above anything real, and
 // [document.ResolveFieldParent] for the visited set that does the actual work
-// of ending a cyclic chain.
-const maxFieldParentDepth = 64
+// of ending a cyclic chain. It is [fieldname.MaxTreeDepth], the depth the
+// descent reads, so that a widget the descent lists is one the climb places.
+const maxFieldParentDepth = fieldname.MaxTreeDepth
 
 // unregisteredWidgetFields returns the form fields a page carries that the
 // interactive form's /Fields array does not list, and records in col where
@@ -470,8 +471,9 @@ func traverseFields(ctx context.Context, doc *document.Document, fields ast.PdfA
 // with it. A field or widget below it ends the listing with
 // [fieldname.ErrFormTooLarge]. The signature package bounds its /Kids descent
 // at the same value, and compliance at 100; [maxFieldParentDepth] bounds the
-// /Parent ascent, the opposite direction.
-const maxFieldTreeDepth = 64
+// /Parent ascent, the opposite direction. It is [fieldname.MaxTreeDepth], the
+// depth SetFormField searches.
+const maxFieldTreeDepth = fieldname.MaxTreeDepth
 
 // maxFieldTreeVisits bounds the fields one [traverseFields] walk reads. It is
 // an anti-DoS guard, not spec-mandated. The walk reads a field once per fully
