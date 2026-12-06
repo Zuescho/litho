@@ -615,8 +615,9 @@ const minObjectBytes = 16 << 20
 // font or an outline item past it is skipped as a damaged one is. A trailer
 // and the dictionary of a cross-reference stream are bounded the same way.
 //
-// A quarter, as the page content bound is: an object at the bound holds a
-// quarter of what one stream may decode to. It moves with MaxStreamBytes: a caller that raises the stream budget to read a heavy
+// A quarter, as the page content bound is, so that the object cache holds
+// four objects at the bound (see [MaxObjectCacheBytes]). It moves with
+// MaxStreamBytes: a caller that raises the stream budget to read a heavy
 // document reads its large objects too.
 //
 // # Corpus evidence
@@ -644,4 +645,43 @@ const minObjectBytes = 16 << 20
 //     reals and 0.85 for strings of 45 bytes.
 func MaxObjectBytes(l models.Limits) int64 {
 	return max(WithDefaults(l).MaxStreamBytes/objectShare, minObjectBytes)
+}
+
+// objectCacheObjects is how many objects at the bound the object cache holds:
+// [MaxObjectCacheBytes] is MaxObjectBytes times it.
+const objectCacheObjects = 4
+
+// MaxObjectCacheBytes returns the bound on what the parsed objects a document
+// keeps cached hold: four times [MaxObjectBytes], so MaxStreamBytes itself,
+// 256 MiB, under the default budget, and never below 64 MiB. It is an
+// anti-DoS guard, not spec-mandated: the cache counts objects too
+// (models.Limits.MaxCachedObjects), but an object can hold up to 64 MiB, and
+// fifty thousand of them would hold terabytes. Past the bound, objects not
+// read lately make room, as past the count, which costs parsing them again if
+// they are asked for, never a wrong answer.
+//
+// What an object holds is what the parser charged for it, taken when it is
+// cached, and a stream's data at the length the file gives it, which its
+// loader keeps once read for as long as the stream is cached. The count stays
+// within a tenth of the live heap of parsed dictionaries, arrays and numbers,
+// and above it for strings and for the data of streams nothing reads.
+//
+// It moves with MaxStreamBytes, as the object bound does. Four times that
+// bound, so that every object that parses fits in the cache, a stream's data
+// aside, and none is parsed again at each use for being too large to keep.
+//
+// # Corpus evidence
+//
+//   - All corpora: extracting the text of every page of the 5,522 files that
+//     open, the cache holds at most 55.7 MB, in pdfjs bug1978317.pdf, then
+//     46.9 MB in pdf.pdf and 43.3 MB in issue19281.pdf, so the default leaves
+//     4.6 times the largest. The median document holds 37 KB in pdfjs and
+//     233 KB in govdocs/pdf.
+//   - All corpora: on those three and on issue2098.pdf, the live heap the
+//     cache holds is 0.94 to 1.07 times its count. It is less where the
+//     count holds stream data nothing read: 0.80 times on issue20722.pdf,
+//     and 0.01 on govdocs/pdf thread_000_000164.pdf, whose scanned images
+//     text extraction never decodes.
+func MaxObjectCacheBytes(l models.Limits) int64 {
+	return MaxObjectBytes(l) * objectCacheObjects
 }

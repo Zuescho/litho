@@ -47,6 +47,12 @@ type objectCache struct {
 	index map[int]int32 // slot of each cached object number
 	slots []cacheSlot
 	hand  int // next slot the clock examines
+	// free lists the slots an eviction emptied, which the next insertions
+	// take before the slots grow.
+	free []int32
+	// held is what the cached objects hold, the sum of the slots' sizes
+	// ([cachedBytes]).
+	held int64
 	// refused holds, by object number, the error of each object whose
 	// parse passed the bound on what one object holds: every resolution of
 	// it fails the same way, and parsing it again up to the bound each time
@@ -57,8 +63,10 @@ type objectCache struct {
 
 // cacheSlot is one cached object and its clock bit.
 type cacheSlot struct {
-	num int
-	obj ast.PdfObject
+	num  int
+	obj  ast.PdfObject
+	size int64 // what obj holds, [cachedBytes]
+	used bool  // the slot holds an object, not one an eviction emptied
 	// read is set by a lookup and cleared by the passing hand. It is atomic
 	// because lookups set it under the read lock, concurrently.
 	read atomic.Bool
@@ -93,30 +101,74 @@ func (c *objectCache) refuse(num int, err error) {
 	c.refused[num] = err
 }
 
-// insert caches obj for num, which the cache does not hold, replacing an
-// object when the cache already holds limit objects. A limit of zero or less
-// bounds nothing. The caller holds the write lock.
-func (c *objectCache) insert(num int, obj ast.PdfObject, limit int) {
+// insert caches obj for num, which the cache does not hold and which holds
+// size bytes ([cachedBytes]), within maxObjects objects and maxBytes bytes of
+// what they hold: while either
+// bound would be passed, the clock evicts an object. An object that holds more
+// than maxBytes by itself is not cached, and every resolution parses it again,
+// which costs time, never a wrong answer. A bound of zero or less bounds
+// nothing. The caller holds the write lock.
+func (c *objectCache) insert(num int, obj ast.PdfObject, size int64, maxObjects int, maxBytes int64) {
+	if maxBytes > 0 && size > maxBytes {
+		return
+	}
 	if c.index == nil {
 		c.index = make(map[int]int32)
 	}
-	if limit <= 0 || len(c.slots) < limit {
-		c.index[num] = int32(len(c.slots)) //nolint:gosec // fits int32: below limit, at most MaxCachedObjectsCeiling
-		c.slots = append(c.slots, cacheSlot{num: num, obj: obj})
+	for (maxObjects > 0 && len(c.index) >= maxObjects) || (maxBytes > 0 && c.held+size > maxBytes) {
+		c.evict()
+	}
+	var i int32
+	if n := len(c.free); n > 0 {
+		i = c.free[n-1]
+		c.free = c.free[:n-1]
+	} else {
+		i = int32(len(c.slots)) //nolint:gosec // fits int32: a slot is taken only while the cache holds fewer than MaxCachedObjects, at most MaxCachedObjectsCeiling
+		c.slots = append(c.slots, cacheSlot{})
+	}
+	s := &c.slots[i]
+	s.num, s.obj, s.size, s.used = num, obj, size, true
+	s.read.Store(false)
+	c.index[num] = i
+	c.held += size
+}
+
+// evict empties the slot of one cached object, chosen by the clock: the hand
+// passes the slots in order, clearing the bits it finds set, and evicts the
+// first object whose bit is clear. The cache holds at least one object. The
+// caller holds the write lock.
+func (c *objectCache) evict() {
+	// The hand passes each slot at most once with its bit set, so it stops
+	// within two turns.
+	for {
+		if c.hand >= len(c.slots) {
+			c.hand = 0
+		}
+		s := &c.slots[c.hand]
+		c.hand++
+		if !s.used {
+			continue
+		}
+		if s.read.Load() {
+			s.read.Store(false)
+			continue
+		}
+		delete(c.index, s.num)
+		c.held -= s.size
+		s.obj, s.size, s.used = nil, 0, false
+		c.free = append(c.free, int32(c.hand-1)) //nolint:gosec // fits int32: a slot index, below MaxCachedObjectsCeiling
 		return
 	}
-	if c.hand >= len(c.slots) {
-		c.hand = 0
+}
+
+// cachedBytes returns what the parsed object obj holds once cached: its slot,
+// held, what its values hold as the parser charged them ([ast.ValueBytes]),
+// and for a stream its data at the length the file gives it, which its loader
+// keeps once read for as long as the stream is cached.
+func cachedBytes(obj ast.PdfObject, held int64) int64 {
+	n := ast.SlotBytes + held
+	if s, ok := obj.(ast.PdfStream); ok {
+		n += s.DataSize()
 	}
-	// The hand passes each slot at most once with its bit set, so it stops
-	// within one turn.
-	for c.slots[c.hand].read.Load() {
-		c.slots[c.hand].read.Store(false)
-		c.hand = (c.hand + 1) % len(c.slots)
-	}
-	s := &c.slots[c.hand]
-	delete(c.index, s.num)
-	s.num, s.obj = num, obj
-	c.index[num] = int32(c.hand) //nolint:gosec // fits int32: a slot index, below limit
-	c.hand = (c.hand + 1) % len(c.slots)
+	return n
 }

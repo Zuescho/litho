@@ -65,7 +65,7 @@ func TestResolve_ObjectPastTheBoundReadsAsDamaged(t *testing.T) {
 	if _, err := doc.Resolve(ctx, ast.PdfIndirectRef{ObjectNum: 2}); !errors.Is(err, ErrMalformedPDF) || !errors.Is(err, parser.ErrObjectTooLarge) {
 		t.Errorf("resolving the plain object returned %v, want ErrMalformedPDF and ErrObjectTooLarge", err)
 	}
-	if _, err := doc.extractFromObjectStream(ctx, 4, 0, 3, nil, false); !errors.Is(err, parser.ErrObjectTooLarge) {
+	if _, _, err := doc.extractFromObjectStream(ctx, 4, 0, 3, nil, false); !errors.Is(err, parser.ErrObjectTooLarge) {
 		t.Errorf("reading the packed object returned %v, want ErrObjectTooLarge", err)
 	}
 	stm, err := ResolveStream(ctx, doc, ast.PdfIndirectRef{ObjectNum: 4})
@@ -88,7 +88,7 @@ func TestResolve_ObjectPastTheBoundReadsAsDamaged(t *testing.T) {
 	if kids, _ := obj.(ast.PdfDict)["Kids"].(ast.PdfArray); len(kids) != 100_000 {
 		t.Errorf("the object read %d kids, want 100,000", len(kids))
 	}
-	if _, err := doc.extractFromObjectStream(ctx, 4, 0, 3, nil, false); err != nil {
+	if _, _, err := doc.extractFromObjectStream(ctx, 4, 0, 3, nil, false); err != nil {
 		t.Errorf("under a 256 MiB stream budget the packed object failed: %v", err)
 	}
 }

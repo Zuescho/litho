@@ -18,7 +18,7 @@ func TestObjectCacheHoldsAtMostTheLimit(t *testing.T) {
 	var c objectCache
 	const limit = 7
 	for n := range 100 {
-		c.insert(n, ast.PdfInt(n), limit)
+		c.insert(n, ast.PdfInt(n), objectBytes(ast.PdfInt(n)), limit, 0)
 		if len(c.slots) > limit {
 			t.Fatalf("after %d insertions the cache holds %d objects, past %d", n+1, len(c.slots), limit)
 		}
@@ -48,12 +48,12 @@ func TestObjectCacheHoldsAtMostTheLimit(t *testing.T) {
 func TestObjectCacheKeepsWhatIsRead(t *testing.T) {
 	var c objectCache
 	const limit = 10
-	c.insert(0, ast.PdfInt(0), limit)
+	c.insert(0, ast.PdfInt(0), objectBytes(ast.PdfInt(0)), limit, 0)
 	for n := 1; n < 1000; n++ {
 		if _, ok := c.lookup(0); !ok {
 			t.Fatalf("object 0, read before each insertion, was replaced by the time object %d came", n)
 		}
-		c.insert(n, ast.PdfInt(n), limit)
+		c.insert(n, ast.PdfInt(n), objectBytes(ast.PdfInt(n)), limit, 0)
 	}
 }
 
@@ -62,7 +62,7 @@ func TestObjectCacheKeepsWhatIsRead(t *testing.T) {
 func TestObjectCacheWithoutLimit(t *testing.T) {
 	var c objectCache
 	for n := range 1000 {
-		c.insert(n, ast.PdfInt(n), 0)
+		c.insert(n, ast.PdfInt(n), objectBytes(ast.PdfInt(n)), 0, 0)
 	}
 	if len(c.slots) != 1000 {
 		t.Errorf("the unbounded cache holds %d objects, want 1000", len(c.slots))
@@ -221,4 +221,72 @@ func BenchmarkResolveCacheHit(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
+}
+
+// TestObjectCacheHoldsWithinItsBytes pins the byte bound: however many
+// objects are inserted, what the cached ones hold stays within it, an object
+// read between insertions stays, and an object holding more than the bound by
+// itself is not cached.
+func TestObjectCacheHoldsWithinItsBytes(t *testing.T) {
+	var c objectCache
+	big := make(ast.PdfArray, 100)
+	for i := range big {
+		big[i] = ast.PdfInt(1000 + i)
+	}
+	size := objectBytes(big)
+	maxBytes := 10 * size
+	c.insert(0, ast.PdfName("kept"), objectBytes(ast.PdfName("kept")), 0, maxBytes)
+	for n := 1; n < 200; n++ {
+		if _, ok := c.lookup(0); !ok {
+			t.Fatalf("object 0, read before each insertion, was evicted by the time object %d came", n)
+		}
+		c.insert(n, big, objectBytes(big), 0, maxBytes)
+		if c.held > maxBytes {
+			t.Fatalf("after %d insertions the cache holds %d bytes, past %d", n+1, c.held, maxBytes)
+		}
+	}
+	var held int64
+	for i := range c.slots {
+		if c.slots[i].used {
+			held += c.slots[i].size
+		}
+	}
+	if held != c.held {
+		t.Errorf("the slots hold %d bytes, the cache counts %d", held, c.held)
+	}
+	if len(c.index) < 9 {
+		t.Errorf("the cache holds %d objects, want at least 9 within a bound of ten", len(c.index))
+	}
+
+	huge := make(ast.PdfArray, 4000)
+	c.insert(1000, huge, objectBytes(huge), 0, maxBytes)
+	if _, ok := c.lookup(1000); ok {
+		t.Errorf("an object of %d bytes was cached under a bound of %d", objectBytes(huge), maxBytes)
+	}
+}
+
+// TestObjectCacheCountsAStreamsData pins that a cached stream counts the data
+// its loader keeps once read, at the length the file gives it, and that the
+// count bound and the byte bound work together.
+func TestObjectCacheCountsAStreamsData(t *testing.T) {
+	stream := ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(1 << 20)}, make([]byte, 1<<20))
+	if n := objectBytes(stream); n < 1<<20 {
+		t.Errorf("a stream of 1 MiB of data counts %d bytes", n)
+	}
+	var c objectCache
+	for n := range 10 {
+		c.insert(n, stream, objectBytes(stream), 5, 3<<20)
+		if len(c.index) > 5 || c.held > 3<<20 {
+			t.Fatalf("after %d insertions the cache holds %d objects and %d bytes", n+1, len(c.index), c.held)
+		}
+	}
+	if len(c.index) != 2 {
+		t.Errorf("the cache holds %d streams of 1 MiB under a bound of 3 MiB, want 2", len(c.index))
+	}
+}
+
+// objectBytes is what the cache counts for o once cached, as the parser
+// charges a freshly parsed object.
+func objectBytes(o ast.PdfObject) int64 {
+	return cachedBytes(o, ast.ValueBytes(o))
 }

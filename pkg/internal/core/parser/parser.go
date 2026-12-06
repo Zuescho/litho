@@ -1537,7 +1537,7 @@ func (p *Parser) newLazyStream(dict ast.PdfDict, src io.ReaderAt, offset, length
 	var once sync.Once
 	var cached []byte
 	var cachedErr error
-	return ast.NewLazyStream(dict, func(ctx context.Context) ([]byte, error) {
+	return ast.NewLazyStreamSized(dict, length, func(ctx context.Context) ([]byte, error) {
 		once.Do(func() {
 			if err := ctx.Err(); err != nil {
 				cachedErr = err

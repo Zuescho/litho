@@ -520,7 +520,8 @@ func (o *objStmData) parser(off, end int, objectLimit int64) *parser.Parser {
 	return parser.NewParser(lex).WithObjectLimit(objectLimit)
 }
 
-// extractFromObjectStream extracts an object from an Object Stream. targetObjNum
+// extractFromObjectStream extracts an object from an Object Stream and returns
+// it with what its values hold ([parser.Parser.Held]). targetObjNum
 // is the object number the xref claims lives at targetIndex; it lets the lookup
 // recover when a damaged xref points at the wrong index. visited is the
 // per-call-chain set for circular-reference detection.
@@ -562,7 +563,7 @@ func (o *objStmData) parser(off, end int, objectLimit int64) *parser.Parser {
 //     PDF/A-2b, the verapdf and litho files under their own profile, and
 //     validating the 666 files takes the same CPU time, 52 to 54 s either
 //     way.
-func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targetIndex, targetObjNum int, visited map[int]bool, checkFormat bool) (ast.PdfObject, error) {
+func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targetIndex, targetObjNum int, visited map[int]bool, checkFormat bool) (ast.PdfObject, int64, error) {
 	d.mu.RLock()
 	data, cached := d.objStmCache[objStmNum]
 	d.mu.RUnlock()
@@ -570,7 +571,7 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 		var err error
 		data, err = d.parseObjectStream(ctx, objStmNum, visited)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		d.cacheObjStm(objStmNum, data)
 	}
@@ -580,11 +581,11 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 	// alone, so a later format check does not parse it again. A cancelled
 	// context records nothing, since a partial record would stand for the
 	// object in every later run on this Document.
-	failed := func(err error) (ast.PdfObject, error) {
+	failed := func(err error) (ast.PdfObject, int64, error) {
 		if checkFormat && ctx.Err() == nil {
 			d.RecordFormatViolations(targetObjNum)
 		}
-		return nil, err
+		return nil, 0, err
 	}
 
 	slot := data.slotFor(targetIndex, targetObjNum)
@@ -608,7 +609,7 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 		d.RecordFormatViolations(targetObjNum, p.FormatViolations...)
 	}
 	d.recordIntegerOverflows(targetObjNum, p.IntegerOverflows)
-	return obj, nil
+	return obj, p.Held(), nil
 }
 
 // slotFor returns the header index of the object to extract. It trusts the
@@ -1682,6 +1683,7 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 
 	// Parse the object without holding any lock. io.ReaderAt is concurrent-safe.
 	var obj ast.PdfObject
+	var held int64
 	var err error
 
 	// Read compliance mode once, so a concurrent validator toggling it
@@ -1693,13 +1695,13 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 
 	switch entry.Type {
 	case xref.XRefTypeNormal:
-		obj, err = d.parseNormalObject(ctx, ref, entry, checkFormat)
+		obj, held, err = d.parseNormalObject(ctx, ref, entry, checkFormat)
 		if err != nil {
 			return nil, d.refuseTooLarge(ctx, ref.ObjectNum, err)
 		}
 
 	case xref.XRefTypeCompressed:
-		obj, err = d.extractFromObjectStream(ctx, entry.ObjStmNum, entry.ObjStmIndex, ref.ObjectNum, visited, checkFormat)
+		obj, held, err = d.extractFromObjectStream(ctx, entry.ObjStmNum, entry.ObjStmIndex, ref.ObjectNum, visited, checkFormat)
 		if err != nil {
 			return nil, d.refuseTooLarge(ctx, ref.ObjectNum, fmt.Errorf("failed to extract object %d from stream %d: %w", ref.ObjectNum, entry.ObjStmNum, err))
 		}
@@ -1726,7 +1728,7 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 	}
 	// Past maxCacheSize objects the cache replaces one (see [objectCache]),
 	// so a file of millions of objects holds no more than the bound.
-	d.objectCache.insert(ref.ObjectNum, obj, d.maxCacheSize)
+	d.objectCache.insert(ref.ObjectNum, obj, cachedBytes(obj, held), d.maxCacheSize, limits.MaxObjectCacheBytes(d.Limits()))
 	d.mu.Unlock()
 
 	return obj, nil
@@ -1754,13 +1756,14 @@ func (d *Document) objectLimit() int64 {
 }
 
 // parseNormalObject parses the uncompressed object ref, whose in-use normal
-// cross-reference entry is entry, and caches nothing. With checkFormat set, it
+// cross-reference entry is entry, returns it with what its values hold
+// ([parser.Parser.Held]), and caches nothing. With checkFormat set, it
 // records the object's format violations (see [Document.RecordFormatViolations]):
 // the header's findings first, then the parser's, or the header's alone when
 // the body does not parse. [Document.resolveWith] and
 // [Document.CheckObjectFormat] both parse through it, so an object's record is
 // the same whichever of the two made it.
-func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef, entry xref.XRefEntry, checkFormat bool) (ast.PdfObject, error) {
+func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef, entry xref.XRefEntry, checkFormat bool) (ast.PdfObject, int64, error) {
 	// Verify the object header at the xref-declared offset matches the
 	// expected number. A mismatch typically means the xref table lies about
 	// offsets, which happens on files rewritten by buggy producers or after
@@ -1771,7 +1774,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 	// cache whatever sits there for every later lookup.
 	if !d.headerMatchesAt(entry.Offset, ref.ObjectNum) {
 		if err := d.augmentXrefFromRawScan(ctx); err != nil {
-			return nil, fmt.Errorf("relocating object %d: %w", ref.ObjectNum, err)
+			return nil, 0, fmt.Errorf("relocating object %d: %w", ref.ObjectNum, err)
 		}
 		if rescanned, ok := d.XRefEntry(ref.ObjectNum); ok {
 			entry = rescanned
@@ -1818,12 +1821,12 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 			d.RecordFormatViolations(ref.ObjectNum, formatViolations...)
 		}
 		if ctx.Err() != nil {
-			return nil, fmt.Errorf("failed to parse object %d at offset %d: %w", ref.ObjectNum, entry.Offset, err)
+			return nil, 0, fmt.Errorf("failed to parse object %d at offset %d: %w", ref.ObjectNum, entry.Offset, err)
 		}
 		// An object the cross-reference table locates and that does not
 		// parse breaks ISO 32000-1, 7.3.10: a file cut inside it reads this
 		// way.
-		return nil, fmt.Errorf("%w: failed to parse object %d at offset %d: %w", ErrMalformedPDF, ref.ObjectNum, entry.Offset, err)
+		return nil, 0, fmt.Errorf("%w: failed to parse object %d at offset %d: %w", ErrMalformedPDF, ref.ObjectNum, entry.Offset, err)
 	}
 
 	// Record the object's format violations, header findings first, then the
@@ -1844,7 +1847,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 			slog.String("type", fmt.Sprintf("%T", obj)),
 		)
 	}
-	return obj, nil
+	return obj, p.Held(), nil
 }
 
 // CheckObjectFormat records the format violations of object objNum when no
@@ -1895,9 +1898,9 @@ func (d *Document) CheckObjectFormat(ctx context.Context, objNum int) {
 	var err error
 	switch entry.Type {
 	case xref.XRefTypeNormal:
-		_, err = d.parseNormalObject(ctx, ast.PdfIndirectRef{ObjectNum: objNum, GenNum: entry.Generation}, entry, true)
+		_, _, err = d.parseNormalObject(ctx, ast.PdfIndirectRef{ObjectNum: objNum, GenNum: entry.Generation}, entry, true)
 	case xref.XRefTypeCompressed:
-		_, err = d.extractFromObjectStream(ctx, entry.ObjStmNum, entry.ObjStmIndex, objNum, nil, true)
+		_, _, err = d.extractFromObjectStream(ctx, entry.ObjStmNum, entry.ObjStmIndex, objNum, nil, true)
 	default:
 		return
 	}

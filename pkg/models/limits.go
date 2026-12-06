@@ -57,7 +57,7 @@ type Limits struct {
 	// bound fails with [github.com/gotenberg/litho/pkg/pdf.ErrStreamTooLarge]
 	// as well. Default 256 MiB, at most 4 GiB.
 	//
-	// Six further bounds move with it. The content of one page, summed across
+	// Seven further bounds move with it. The content of one page, summed across
 	// the streams of its /Contents array, may take a quarter of it, 64 MiB by
 	// default: text extraction, validation, remediation, auto-tagging,
 	// stamping and redaction refuse a page with more, as they refuse a damaged
@@ -83,7 +83,11 @@ type Limits struct {
 	// default, a stream's data aside: an object that would hold more reads
 	// as a damaged one, so a call that needs it fails with
 	// [github.com/gotenberg/litho/pkg/pdf.ErrMalformedPDF] and one that
-	// reads past damage skips it.
+	// reads past damage skips it. The parsed objects the
+	// [github.com/gotenberg/litho/pkg/pdf.Reader] keeps cached, a stream's
+	// data counted at its length, may hold four times that bound, the whole
+	// of it by default: past it, objects not used lately make room, as they
+	// do once MaxCachedObjects are kept.
 	MaxStreamBytes int64 `json:"maxStreamBytes"`
 
 	// MaxImagePixels bounds Width x Height of one image.
@@ -123,9 +127,10 @@ type Limits struct {
 	// MaxCachedObjects bounds how many parsed objects the
 	// [github.com/gotenberg/litho/pkg/pdf.Reader] keeps. When the cache is
 	// full, an object not used lately makes room for the next one, which costs
-	// parsing it again if it is asked for, never a wrong answer. Default
-	// 50,000, at most 8,388,607, the most indirect objects ISO 32000-1, Annex
-	// C allows a file.
+	// parsing it again if it is asked for, never a wrong answer. What the
+	// kept objects hold is bounded too, by a bound that moves with
+	// MaxStreamBytes. Default 50,000, at most 8,388,607, the most indirect
+	// objects ISO 32000-1, Annex C allows a file.
 	MaxCachedObjects int `json:"maxCachedObjects"`
 
 	// MaxRenderPixels bounds Width x Height of one page

@@ -154,12 +154,13 @@ func (r PdfIndirectRef) String() string {
 type PdfStream struct {
 	Dict PdfDict
 	open func(context.Context) ([]byte, error) // lazy loader, returns raw (possibly encrypted) stream bytes
+	size int64                                 // raw bytes the loader returns, see [PdfStream.DataSize]
 }
 
 // NewStream creates a [PdfStream] with pre-loaded data. Use this in tests and
 // for synthetically constructed streams (e.g., object streams, encoding).
 func NewStream(dict PdfDict, data []byte) PdfStream {
-	return PdfStream{Dict: dict, open: func(context.Context) ([]byte, error) { return data, nil }}
+	return PdfStream{Dict: dict, open: func(context.Context) ([]byte, error) { return data, nil }, size: int64(len(data))}
 }
 
 // NewLazyStream creates a [PdfStream] that reads its raw bytes through loader
@@ -172,6 +173,20 @@ func NewStream(dict PdfDict, data []byte) PdfStream {
 // do the same.
 func NewLazyStream(dict PdfDict, loader func(context.Context) ([]byte, error)) PdfStream {
 	return PdfStream{Dict: dict, open: loader}
+}
+
+// NewLazyStreamSized is [NewLazyStream] for a loader that returns at most
+// size raw bytes, which [PdfStream.DataSize] reports.
+func NewLazyStreamSized(dict PdfDict, size int64, loader func(context.Context) ([]byte, error)) PdfStream {
+	return PdfStream{Dict: dict, open: loader, size: size}
+}
+
+// DataSize returns how many raw bytes the stream holds once read: the length
+// of a stream made by [NewStream], the size given to [NewLazyStreamSized],
+// and 0 for a stream whose loader states none. A loader that memoises keeps
+// that many bytes as long as the stream, or a copy of it, is reachable.
+func (s PdfStream) DataSize() int64 {
+	return s.size
 }
 
 // Bytes returns the raw stream bytes (after decryption, before filter
