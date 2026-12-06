@@ -125,7 +125,8 @@ var (
 	// for more than 262,144 fields read from /AcroForm, or as many again
 	// from the widgets the pages hold that it does not list, a field tree
 	// more than 65 levels deep, XFA data past 16 MiB, or names, values,
-	// calculate scripts, options and states past a sixteenth of
+	// calculate scripts, options and states, XFA data paths included, past a
+	// sixteenth of
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] of text;
 	// by [Reader.ExtractSignatures] and [Reader.VerifySignatures] for a field
 	// tree more than 65 levels deep or signature field names past that
@@ -133,10 +134,15 @@ var (
 	// [ErrFormFieldNotFound] for a [Writer.SetFormField] or
 	// [Writer.SetFormFieldValues] whose field may lie past the depth its
 	// search reads, the depth the listing reads: more than 65 levels of
-	// /Fields, or a widget with more than 64 parents. A Reader opened with a
-	// larger MaxStreamBytes lists a form past the text bound. [IsInvalidInput] reports it. The calls that
-	// list nothing read such a form as they read any other:
-	// [Reader.HasSignatures], [Writer.DroppedSignatures], [Writer.FlattenForm],
+	// /Fields, or a widget with more than 64 parents. [Writer.WriteTo],
+	// [Split], [Merge], [Compose] and [Pipeline.WriteTo] return it, and
+	// write nothing, for an output that drops the signatures of a document
+	// whose list of them ([Writer.DroppedSignatures]) cannot be made whole
+	// within those bounds, once [WithSignatureRemoval] allows the drop. A
+	// Reader opened with a larger MaxStreamBytes lists a form past the text
+	// bound. [IsInvalidInput] reports it. The calls that list nothing read
+	// such a form as they read any other: [Reader.HasSignatures],
+	// [Writer.FlattenForm] and the other edits until the write,
 	// [Writer.Sign], validation and remediation.
 	ErrFormTooLarge = fieldname.ErrFormTooLarge
 

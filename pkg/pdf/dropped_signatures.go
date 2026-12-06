@@ -18,6 +18,9 @@ import (
 // [Split] and [Merge] build a new file, so they drop every signature of every
 // source. [Writer.WriteTo] reports what [Writer.DroppedSignatures] reports, and
 // [Pipeline.WriteTo] what [models.PipelineResult.DroppedSignatures] holds.
+// The list is whole: a write whose list could not be made whole fails with
+// [ErrFormTooLarge] (see [Writer.DroppedSignatures]) and leaves *dst as it
+// was.
 func WithDroppedSignatures(dst *[]models.DroppedSignature) WriteOption {
 	return func(o *writeOpts) {
 		o.droppedSignatures = dst
@@ -39,13 +42,57 @@ func WithSignatureRemoval() WriteOption {
 	}
 }
 
-// refuseDropping returns [ErrSignaturesDropped] when dropped, the signatures
-// an output leaves out, is not empty and cfg does not allow it.
-func (cfg writeOpts) refuseDropping(dropped []models.DroppedSignature) error {
-	if len(dropped) == 0 || cfg.signatureRemoval {
+// withDroppedDeferred marks a write to a scratch file, which is not the
+// caller's output: a list of the signatures it drops that cannot be made
+// whole is recorded rather than failing it, and the write of the output fails
+// on it (see [Writer.DroppedSignatures]).
+func withDroppedDeferred() WriteOption {
+	return func(o *writeOpts) {
+		o.droppedDeferred = true
+	}
+}
+
+// refuseDropping decides on dropped, the signatures an output leaves out,
+// before a byte of the output is written. It returns [ErrSignaturesDropped]
+// when the output drops one and cfg does not allow it, whether or not the
+// list is whole: a list that could not be made whole holds a signature. An
+// output allowed to drop them fails with the error of a list that could not
+// be made whole, [ErrFormTooLarge], unless it is a scratch write.
+func (cfg writeOpts) refuseDropping(dropped droppedRecord) error {
+	switch {
+	case len(dropped.list) == 0 && dropped.err == nil:
+		return nil
+	case !cfg.signatureRemoval && dropped.err != nil:
+		return fmt.Errorf("%w: signatures of a form past its bounds; pass WithSignatureRemoval to drop them", ErrSignaturesDropped)
+	case !cfg.signatureRemoval:
+		return fmt.Errorf("%w: %d signature(s); pass WithSignatureRemoval to drop them", ErrSignaturesDropped, len(dropped.list))
+	case cfg.droppedDeferred:
 		return nil
 	}
-	return fmt.Errorf("%w: %d signature(s); pass WithSignatureRemoval to drop them", ErrSignaturesDropped, len(dropped))
+	return dropped.err
+}
+
+// droppedRecord is what the writes behind an output dropped: the signatures,
+// and, when one document's list of them could not be made whole, the error
+// that stands for that list ([ErrFormTooLarge]) and fails the write of the
+// output.
+type droppedRecord struct {
+	list []models.DroppedSignature
+	err  error
+}
+
+// clone returns a copy of r that shares nothing with it.
+func (r droppedRecord) clone() droppedRecord {
+	return droppedRecord{list: slices.Clone(r.list), err: r.err}
+}
+
+// add adds to r what other dropped, each signature once, keeping r's error
+// first.
+func (r *droppedRecord) add(other droppedRecord) {
+	r.list = appendDroppedSignatures(r.list, other.list...)
+	if r.err == nil {
+		r.err = other.err
+	}
 }
 
 // DroppedSignatures returns the signatures the output of [Writer.WriteTo]
@@ -69,39 +116,38 @@ func (cfg writeOpts) refuseDropping(dropped []models.DroppedSignature) error {
 // then the signatures /Perms names that no field holds. An entry repeated
 // across documents is listed once.
 //
-// The field names of one document's entries count against the bound
-// [Reader.ExtractSignatures] states. Past it, where that call fails with
-// [ErrFormTooLarge], this list stops instead, since it returns no error: that
-// document's entries end at the bound, its first entry aside, whose name is
-// cut to the bound, so a document holding a signature never lists none.
-// Whether the output drops a signature, and so whether WriteTo asks for
-// [WithSignatureRemoval], does not depend on the bound.
+// The list is whole. The field names of one document's entries count against
+// the bound [Reader.ExtractSignatures] states, and its field tree is read as
+// deep as that call reads it. A full rewrite that drops the signatures of a
+// document whose list cannot be made whole within those bounds fails WriteTo
+// with [ErrFormTooLarge] before a byte of the output is written, when
+// [WithSignatureRemoval] allows the drop; without it, WriteTo returns
+// [ErrSignaturesDropped] first, as for any signed document. A write that
+// keeps the signatures, an incremental update, and a document with no
+// signature, read whole or not, do not fail on it.
 func (w *Writer) DroppedSignatures() []models.DroppedSignature {
 	if !w.consumed {
 		return nil
 	}
-	return slices.Clone(w.droppedSignatures)
-}
-
-// recordDroppedSignatures adds to the Writer's record the signatures a full
-// rewrite of its document drops (see [mutations.BakeSignaturesForRewrite]),
-// with those of the documents its insertions took pages from, whose copies
-// leave them out (see [Writer.InsertPages]).
-func (w *Writer) recordDroppedSignatures(ctx context.Context) {
-	docs := append([]*document.Document{w.reader.doc}, w.pageSources()...)
-	w.droppedSignatures = appendDroppedSignatures(w.droppedSignatures, droppedSignaturesOf(ctx, docs...)...)
+	return slices.Clone(w.droppedSignatures.list)
 }
 
 // droppedSignaturesOf returns the signatures of docs, in order, each listed
-// once: what an output built from them drops.
-func droppedSignaturesOf(ctx context.Context, docs ...*document.Document) []models.DroppedSignature {
-	var found []models.DroppedSignature
+// once: what an output built from them drops, with the error of a document
+// whose list could not be made whole (see [mutations.SignedSignatures]).
+func droppedSignaturesOf(ctx context.Context, docs ...*document.Document) droppedRecord {
+	var found droppedRecord
 	for _, doc := range docs {
-		for _, sig := range mutations.SignedSignatures(ctx, doc) {
-			found = append(found, models.DroppedSignature{Field: sig.Field, Perms: sig.Perms})
+		sigs, err := mutations.SignedSignatures(ctx, doc)
+		if err != nil && found.err == nil {
+			found.err = err
+		}
+		for _, sig := range sigs {
+			found.list = append(found.list, models.DroppedSignature{Field: sig.Field, Perms: sig.Perms})
 		}
 	}
-	return appendDroppedSignatures(nil, found...)
+	found.list = appendDroppedSignatures(nil, found.list...)
+	return found
 }
 
 // appendDroppedSignatures appends to list each of add it does not hold yet.

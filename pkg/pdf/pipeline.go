@@ -562,10 +562,12 @@ func (ex *executor) recordDropped(sigs ...models.DroppedSignature) {
 }
 
 // recordRestructured records the signatures of sources, the documents a Split
-// or a Merge read, which the new file it builds drops.
+// or a Merge read, which the new file it builds drops. The Split or Merge that
+// wrote the file decided on the same lists first, and fails on one that cannot
+// be made whole, so each list here is whole.
 func (ex *executor) recordRestructured(ctx context.Context, sources ...*Reader) {
 	for _, src := range sources {
-		ex.recordDropped(droppedSignaturesOf(ctx, src.doc)...)
+		ex.recordDropped(droppedSignaturesOf(ctx, src.doc).list...)
 	}
 }
 

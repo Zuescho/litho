@@ -3,11 +3,13 @@ package mutations
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -40,51 +42,73 @@ func openWithStreamBound(t *testing.T, data []byte, bound int64) *document.Docum
 	return doc
 }
 
-// TestSignedSignaturesNamesStopAtTheFormTextBound pins that the names
+// TestSignedSignaturesFailPastTheFormTextBound pins that the names
 // SignedSignatures lists count against the bound the listing of the form keeps,
-// a sixteenth of MaxStreamBytes: past it the list stops, after the signatures
-// before it and in their order, and HasSignedSignatures still finds them.
-func TestSignedSignaturesNamesStopAtTheFormTextBound(t *testing.T) {
+// a sixteenth of MaxStreamBytes: past it, a first name alone past it
+// included, the list fails with fieldname.ErrFormTooLarge and holds nothing,
+// and HasSignedSignatures still finds the signatures.
+func TestSignedSignaturesFailPastTheFormTextBound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
 	data := signedKidsPDF(strings.Repeat("n", 4096), 100)
-	all := SignedSignatures(ctx, openWithStreamBound(t, data, 0))
-	if len(all) != 100 {
-		t.Fatalf("default budget: %d signatures, want 100", len(all))
+	all, err := SignedSignatures(ctx, openWithStreamBound(t, data, 0))
+	if err != nil || len(all) != 100 {
+		t.Fatalf("default budget: %d signatures, %v; want 100", len(all), err)
 	}
-	doc := openWithStreamBound(t, data, 1<<20)
-	got := SignedSignatures(ctx, doc)
-	if len(got) == 0 || len(got) >= len(all) {
-		t.Fatalf("a budget of 1 MiB: %d signatures, want some and fewer than %d", len(got), len(all))
-	}
-	text := 0
-	for i, sig := range got {
-		if sig != all[i] {
-			t.Fatalf("signature %d = %+v, want %+v", i, sig, all[i])
+	for name, data := range map[string][]byte{
+		"names past the bound":        data,
+		"a first name past the bound": signedKidsPDF(strings.Repeat("n", 100_000), 3),
+	} {
+		doc := openWithStreamBound(t, data, 1<<20)
+		got, err := SignedSignatures(ctx, doc)
+		if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+			t.Errorf("%s: SignedSignatures = %d signatures, %v; want none and ErrFormTooLarge", name, len(got), err)
 		}
-		text += len(sig.Field)
-	}
-	if text > 1<<20/16 {
-		t.Errorf("the list holds %d bytes of names, past a sixteenth of the budget", text)
-	}
-	if !HasSignedSignatures(ctx, doc) {
-		t.Error("HasSignedSignatures = false for a document whose list stopped at the bound")
+		if !HasSignedSignatures(ctx, doc) {
+			t.Errorf("%s: HasSignedSignatures = false", name)
+		}
 	}
 }
 
-// TestSignedSignaturesCutsAFirstNameLongerThanTheBound pins that a document
-// whose first signature's name alone passes the bound still lists that
-// signature, its name cut to the bound: listing none would let a full rewrite
-// drop it unasked.
-func TestSignedSignaturesCutsAFirstNameLongerThanTheBound(t *testing.T) {
+// TestSignedSignaturesFailBelowTheFieldDepth pins that SignedSignatures reads
+// the depth the listing of the form reads, fieldname.MaxTreeDepth: a signed
+// field at that depth is listed, and one below it fails the list with
+// fieldname.ErrFormTooLarge when the walk found a signature above it, since
+// more may lie below; a form past the depth with no signature found lists
+// none, as HasSignedSignatures answers.
+func TestSignedSignaturesFailBelowTheFieldDepth(t *testing.T) {
 	t.Parallel()
+	ctx := context.Background()
 
-	got := SignedSignatures(context.Background(), openWithStreamBound(t, signedKidsPDF(strings.Repeat("n", 100_000), 3), 1<<20))
-	if len(got) != 1 {
-		t.Fatalf("%d signatures, want the first alone", len(got))
+	chain := func(levels int, signedAtTop bool) []byte {
+		objs := []string{
+			"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 7 0 R] /SigFlags 3 >> >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+			"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>",
+		}
+		top := "<< /T (top) /FT /Tx >>"
+		if signedAtTop {
+			top = "<< /T (top) /FT /Sig /V 4 0 R >>"
+		}
+		objs = append(objs, top, "<< >>")
+		for i := range levels - 1 {
+			objs = append(objs, fmt.Sprintf("<< /T (f%d) /Kids [%d 0 R] >>", i, 8+i))
+		}
+		objs = append(objs, "<< /T (s) /FT /Sig /V 4 0 R >>")
+		return fieldObjsPDF(objs)
 	}
-	if want := strings.Repeat("n", 1<<20/16); got[0].Field != want {
-		t.Errorf("name of %d bytes, want the first %d bytes of the name", len(got[0].Field), len(want))
+	within, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+1, true), 0))
+	if err != nil || len(within) != 2 {
+		t.Fatalf("a tree of %d levels: %d signatures, %v; want 2", fieldname.MaxTreeDepth+1, len(within), err)
+	}
+	deep, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, true), 0))
+	if !errors.Is(err, fieldname.ErrFormTooLarge) || deep != nil {
+		t.Errorf("a tree of %d levels with a signature above: %d signatures, %v; want none and ErrFormTooLarge", fieldname.MaxTreeDepth+2, len(deep), err)
+	}
+	quiet, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, false), 0))
+	if err != nil || len(quiet) != 0 {
+		t.Errorf("a tree of %d levels with no signature above: %d signatures, %v; want none and no error", fieldname.MaxTreeDepth+2, len(quiet), err)
 	}
 }

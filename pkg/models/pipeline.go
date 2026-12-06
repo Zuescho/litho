@@ -10,7 +10,10 @@ type PipelineResult struct {
 	// its output does not carry, each once, in the order the stages dropped
 	// them: a Split or a Merge drops every signature of the documents it
 	// reads, and an Apply stage those its Writer's full rewrite drops (see
-	// [github.com/gotenberg/litho/pkg/pdf.Writer.DroppedSignatures]).
+	// [github.com/gotenberg/litho/pkg/pdf.Writer.DroppedSignatures]). It is
+	// whole: a stage that would drop the signatures of a document whose list
+	// cannot be made whole fails the pipeline with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrFormTooLarge].
 	DroppedSignatures []DroppedSignature `json:"droppedSignatures"`
 }
 

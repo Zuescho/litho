@@ -93,7 +93,7 @@ func TestPathShownBuildsWhatAMessageShows(t *testing.T) {
 }
 
 // TestTextStopsAtItsBound pins that Text hands out names while they fit, and
-// that Cut gives the first bytes what is left holds, on a character boundary.
+// none past its bound.
 func TestTextStopsAtItsBound(t *testing.T) {
 	t.Parallel()
 
@@ -106,16 +106,5 @@ func TestTextStopsAtItsBound(t *testing.T) {
 	}
 	if name, ok := text.Name(p); ok {
 		t.Fatalf("Name = %q past the bound", name)
-	}
-	if got := text.Cut((*Path)(nil).Child("é" + "x")); got != "é" {
-		t.Errorf("Cut with 2 bytes left = %q, want é", got)
-	}
-	text = &Text{left: 3}
-	if got := text.Cut((*Path)(nil).Child("aé")); got != "aé" {
-		t.Errorf("Cut = %q, want aé", got)
-	}
-	text = &Text{left: 2}
-	if got := text.Cut((*Path)(nil).Child("aé")); got != "a" {
-		t.Errorf("Cut = %q, want a, cut before the character it splits", got)
 	}
 }

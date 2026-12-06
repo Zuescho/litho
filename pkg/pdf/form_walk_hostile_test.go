@@ -255,13 +255,17 @@ var formWalkCalls = map[string]func(ctx context.Context, t *testing.T, r *Reader
 		}
 		return err
 	},
-	// A full rewrite that drops the signatures lists them, its first entry
-	// at least, whatever the size of the form.
+	// A full rewrite that drops the signatures lists them whole, or fails
+	// before it writes a byte.
 	"DroppedSignatures": func(ctx context.Context, _ *testing.T, r *Reader) error {
 		w := NewWriter(r)
 		defer w.Close()
 		w.FlattenForm()
-		if err := w.WriteTo(ctx, io.Discard, WithSignatureRemoval()); err != nil {
+		var out countingWriter
+		if err := w.WriteTo(ctx, &out, WithSignatureRemoval()); err != nil {
+			if out.n > 0 {
+				return fmt.Errorf("%d bytes written before %w", out.n, err)
+			}
 			return err
 		}
 		if len(w.DroppedSignatures()) == 0 {
@@ -289,6 +293,14 @@ var formWalkCalls = map[string]func(ctx context.Context, t *testing.T, r *Reader
 		_, err := r.ValidatePDFUA(ctx, models.PDFUA1)
 		return err
 	},
+}
+
+// countingWriter counts the bytes written to it.
+type countingWriter struct{ n int }
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.n += len(p)
+	return len(p), nil
 }
 
 // formWalkChildEnv names the case a child process runs: a call, a shape and
@@ -444,8 +456,10 @@ var hostileFormWalks = []struct {
 	tooLarge    bool
 }{
 	// Building every name: 18 GB at 81,000 kids; with each signed field's
-	// name compared with the others, 13 s at 3,000 kids.
-	{"FlattenForm", "long name, signed", 9000, false},
+	// name compared with the others, 13 s at 3,000 kids. The flattened write
+	// drops signatures whose names pass the bound, so it fails, within the
+	// budget, before writing.
+	{"FlattenForm", "long name, signed", 9000, true},
 	// Decoding the shared name at each kid: 3.9 GB.
 	{"FlattenForm", "shared partial name", 9000, false},
 	// Building each widget's name to compare it: 1.9 GB, 3.9 GB, 1.9 GB.
@@ -469,7 +483,8 @@ var hostileFormWalks = []struct {
 	{"FormFields", "deep chain", 900, true},
 	{"VerifySignatures", "long name, signed", 9000, true},
 	{"HasSignatures", "long name, signed", 9000, false},
-	{"DroppedSignatures", "long name, signed", 9000, false},
+	{"DroppedSignatures", "long name, signed", 9000, true},
+	{"DroppedSignatures", "many signed kids", 9000, false},
 	{"Sign", "long name, signed", 9000, false},
 	{"ValidatePDFA", "long name, signed", 9000, false},
 	// The search reads the depth the listing reads: the stack it takes down a

@@ -78,7 +78,10 @@ func TestSignedSignatures_ListsEverySignature(t *testing.T) {
 	t.Parallel()
 	ctx, doc, _ := setFormDoc(t, certifiedFormObjs())
 
-	got := SignedSignatures(ctx, doc)
+	got, err := SignedSignatures(ctx, doc)
+	if err != nil {
+		t.Fatalf("SignedSignatures: %v", err)
+	}
 	want := []SignedSignature{
 		{Field: "author", Perms: "DocMDP"},
 		{Field: "form1.witness"},
@@ -101,8 +104,8 @@ func TestSignedSignatures_FindsAWidgetTheFormDoesNotList(t *testing.T) {
 		"<< /Type /Annot /Subtype /Widget /FT /Sig /T (loose) /V 5 0 R /Rect [0 0 10 10] >>",
 		"<< /Type /Sig /ByteRange [0 1 2 3] /Contents <00> >>",
 	})
-	if got, want := SignedSignatures(ctx, doc), []SignedSignature{{Field: "loose"}}; !slices.Equal(got, want) {
-		t.Errorf("SignedSignatures = %v, want %v", got, want)
+	if got, err := SignedSignatures(ctx, doc); err != nil || !slices.Equal(got, []SignedSignature{{Field: "loose"}}) {
+		t.Errorf("SignedSignatures = %v, %v; want [loose]", got, err)
 	}
 }
 

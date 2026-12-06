@@ -206,7 +206,7 @@ func Compose(ctx context.Context, width, height float64, placements []Placement,
 		return err
 	}
 	if cfg.droppedSignatures != nil {
-		*cfg.droppedSignatures = dropped
+		*cfg.droppedSignatures = dropped.list
 	}
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false

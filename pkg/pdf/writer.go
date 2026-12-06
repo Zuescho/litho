@@ -62,6 +62,8 @@ type writeOpts struct {
 	// signatureRemoval allows the output to drop the signatures of its inputs
 	// (see [WithSignatureRemoval]).
 	signatureRemoval bool
+	// droppedDeferred marks a scratch write (see [withDroppedDeferred]).
+	droppedDeferred bool
 	// compactionSkipped receives whether the output left out the compaction
 	// asked for (see [WithCompactionSkipped]).
 	compactionSkipped *bool
@@ -1142,7 +1144,7 @@ type Writer struct {
 	// output left out, each a full rewrite (see [Writer.DroppedSignatures]). A
 	// remediation writes its output before WriteTo, so the record outlives
 	// one write; a remediation or a WriteTo that fails puts it back as it was.
-	droppedSignatures []models.DroppedSignature
+	droppedSignatures droppedRecord
 
 	// compactionSkipped records that the write [Writer.WriteTo] is running
 	// was asked for compaction and appended an incremental update, which
@@ -1499,7 +1501,7 @@ func (w *Writer) writeTempFile(ctx context.Context, src *Writer, pattern string)
 	src.encryptCfg = nil
 	// A scratch file is not the caller's output: the write that is decides
 	// on the signatures it drops (see [WithSignatureRemoval]).
-	writeErr := src.writeToInternal(ctx, tf, nil, WithSignatureRemoval())
+	writeErr := src.writeToInternal(ctx, tf, nil, WithSignatureRemoval(), withDroppedDeferred())
 	src.encryptCfg = encrypt
 	closeErr := f.Close()
 	closed = true
@@ -3428,7 +3430,7 @@ func (w *Writer) materialize(ctx context.Context, method string) (undo func(), e
 // [mutations.BakeSignaturesForRewrite]). method names the Writer method that
 // reads the document, which a failure names.
 func (w *Writer) materializeNow(ctx context.Context, method string) (undo func(), err error) {
-	prevDropped := slices.Clone(w.droppedSignatures)
+	prevDropped := w.droppedSignatures.clone()
 	path, err := w.writeTempFile(ctx, w, "litho-staged-*.pdf")
 	if err != nil {
 		w.droppedSignatures = prevDropped
@@ -3656,7 +3658,7 @@ func (w *Writer) remediate(
 	preTrailerDirty := w.trailerDirty
 	preRequiredVersion := w.requiredVersion
 	preRewriteOverrides := w.rewriteOverrides
-	preDropped := slices.Clone(w.droppedSignatures)
+	preDropped := w.droppedSignatures.clone()
 	preTrailerSnap := make(ast.PdfDict, len(doc.Index.Trailer))
 	maps.Copy(preTrailerSnap, doc.Index.Trailer)
 	restoreTrailer := func() {
@@ -3921,7 +3923,7 @@ func (w *Writer) remediate(
 			slog.Int("residual", len(next.residual)))
 		temps.remove(tmpPath)
 		tmpPath, residual = next.path, next.residual
-		w.droppedSignatures = appendDroppedSignatures(w.droppedSignatures, next.dropped...)
+		w.droppedSignatures.add(next.dropped)
 		fixed = append(fixed, next.fixed...)
 		rolledBack = append(rolledBack, next.rolledBack...)
 		disabled = append(disabled, next.disabled...)
@@ -4068,7 +4070,7 @@ type roundResult struct {
 	disabled   []string
 	// dropped are the signatures the round's full rewrite left out, which a
 	// first round written as an incremental update kept.
-	dropped []models.DroppedSignature
+	dropped droppedRecord
 	// fonts is the round's verdict on the fonts ([fontVerdict]), set with
 	// fontsJudged whenever the round's pass judged them, kept or not.
 	fonts       []models.FontRefusal
@@ -4573,7 +4575,7 @@ func (w *Writer) WriteTo(ctx context.Context, dst io.Writer, opts ...WriteOption
 	}
 	// A failed write leaves the record as the remediation left it, since a
 	// retry may write the output another way.
-	dropped := slices.Clone(w.droppedSignatures)
+	dropped := w.droppedSignatures.clone()
 	w.compactionSkipped = false
 	if err := w.writeSigned(ctx, dst, write, steps, opts...); err != nil {
 		w.droppedSignatures = dropped
@@ -5004,10 +5006,12 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 	}
 
 	if cfg.fullRewrite || w.forceRewrite {
-		// A full rewrite drops every signature of the documents it copies
-		// (see [Writer.recordDroppedSignatures]): refuse it before writing,
-		// unless the caller allows it.
-		if err := cfg.refuseDropping(droppedSignaturesOf(ctx, append([]*document.Document{w.reader.doc}, w.pageSources()...)...)); err != nil {
+		// A full rewrite drops every signature of the documents it copies,
+		// the Writer's and those its insertions took pages from (see
+		// [mutations.BakeSignaturesForRewrite], [Writer.InsertPages]): decide
+		// on them before writing.
+		dropped := droppedSignaturesOf(ctx, append([]*document.Document{w.reader.doc}, w.pageSources()...)...)
+		if err := cfg.refuseDropping(dropped); err != nil {
 			return err
 		}
 		// Pre-apply mutations into a source-namespace allocator and hand
@@ -5073,7 +5077,7 @@ func (w *Writer) writeToInternal(ctx context.Context, dst io.Writer, step *signi
 		}); err != nil {
 			return err
 		}
-		w.recordDroppedSignatures(ctx)
+		w.droppedSignatures.add(dropped)
 		return nil
 	}
 
@@ -5276,7 +5280,7 @@ func Split(ctx context.Context, src *Reader, pages []int, dst io.Writer, opts ..
 		return err
 	}
 	if cfg.droppedSignatures != nil {
-		*cfg.droppedSignatures = dropped
+		*cfg.droppedSignatures = dropped.list
 	}
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false
@@ -5396,7 +5400,7 @@ func Merge(ctx context.Context, sources []*Reader, dst io.Writer, opts ...WriteO
 		return err
 	}
 	if cfg.droppedSignatures != nil {
-		*cfg.droppedSignatures = dropped
+		*cfg.droppedSignatures = dropped.list
 	}
 	if cfg.compactionSkipped != nil {
 		*cfg.compactionSkipped = false

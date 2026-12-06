@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -759,7 +758,7 @@ func (w *Writer) stagedReader(ctx context.Context) (*Reader, func(), error) {
 // function closing and removing it. The signatures the write reports dropped
 // are not the caller's output's, so the Writer's record of them is kept.
 func (w *Writer) writeAndReopen(ctx context.Context, pattern string) (*Reader, func(), error) {
-	prevDropped := slices.Clone(w.droppedSignatures)
+	prevDropped := w.droppedSignatures.clone()
 	path, err := w.writeTempFile(ctx, w, pattern)
 	w.droppedSignatures = prevDropped
 	if err != nil {

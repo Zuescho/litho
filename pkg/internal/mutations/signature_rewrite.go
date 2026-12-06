@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // Signature flags of the interactive form (ISO 32000-1, 12.7.2, Table 219):
@@ -48,17 +49,21 @@ type SignedSignature struct {
 // of doc drops (see [BakeSignaturesForRewrite]) whatever the edits before it
 // removed.
 //
-// The fully qualified names it lists count against the bound the listing of
-// the form keeps ([limits.MaxFormTextBytes]): past it the list stops, the
-// signatures /Perms names included, as the listing stops. [HasSignedSignatures]
-// answers whether there is any, whatever their names.
-func SignedSignatures(ctx context.Context, doc *document.Document) []SignedSignature {
+// The list is made whole or not at all: it returns
+// [fieldname.ErrFormTooLarge] and no signature when the fully qualified names
+// it lists pass the bound the listing of the form keeps
+// ([limits.MaxFormTextBytes]), or when it found a signature in a form whose
+// field tree or widget /Parent chain goes past [fieldname.MaxTreeDepth], where
+// more may lie. A form past the depth in which it found none lists none, as
+// [HasSignedSignatures] answers no for it. [HasSignedSignatures] answers
+// whether there is any, whatever their names.
+func SignedSignatures(ctx context.Context, doc *document.Document) ([]SignedSignature, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil || catalog == nil {
-		return nil
+		return nil, nil //nolint:nilerr // A document whose catalog does not resolve holds no signature a rewrite drops.
 	}
 	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), fieldname.NewPartials(ctx, doc))
-	return found.list(fieldname.NewText(doc))
+	return found.list(doc)
 }
 
 // HasSignedSignatures reports whether [SignedSignatures] finds a signature in
@@ -326,6 +331,9 @@ type signedField struct {
 	// path is nil for a walk that builds no name, and for a field whose
 	// ancestors and itself carry no partial name.
 	path *fieldname.Path
+	// deep is set on a widget's field whose /Parent chain goes on past
+	// [fieldname.MaxTreeDepth]: its name lacks the parts above.
+	deep bool
 	// ref is the field's object, zero for a field written directly.
 	ref ast.PdfIndirectRef
 	// value is the signature dictionary's object, zero for one written
@@ -338,6 +346,10 @@ type signatures struct {
 	// fields are the signed signature fields the form reaches, then those
 	// only a page's widget presents.
 	fields []signedField
+	// deep is set when a walk passed over a field below
+	// [fieldname.MaxTreeDepth], or climbed a widget's /Parent chain that goes
+	// on past it: a signature may lie there.
+	deep bool
 	// perms maps each /Perms entry naming a signature dictionary to that
 	// dictionary's object, zero for one written directly.
 	perms map[ast.PdfName]ast.PdfIndirectRef
@@ -349,19 +361,19 @@ func (s signatures) empty() bool {
 }
 
 // list returns what was found as [SignedSignature] values, in the order
-// [SignedSignatures] documents, the names counted against text. Past it the
-// list stops, but for the first field, whose name is cut to the bound: a
-// document that holds a signature never lists none, which would let a full
-// rewrite drop it unasked.
-func (s signatures) list(text *fieldname.Text) []SignedSignature {
+// [SignedSignatures] documents, the names counted against the text bound of
+// doc's form, or [fieldname.ErrFormTooLarge] when the list cannot be made
+// whole (see [SignedSignatures]).
+func (s signatures) list(doc *document.Document) ([]SignedSignature, error) {
+	if s.deep && !s.empty() {
+		return nil, fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, fieldname.MaxTreeDepth+1)
+	}
+	text := fieldname.NewText(doc)
 	out := make([]SignedSignature, 0, len(s.fields)+len(s.perms))
-	for i, f := range s.fields {
+	for _, f := range s.fields {
 		name, ok := text.Name(f.path)
-		if !ok && i > 0 {
-			return out
-		}
 		if !ok {
-			name = text.Cut(f.path)
+			return nil, fmt.Errorf("%w: the names of its signature fields pass %d bytes", fieldname.ErrFormTooLarge, limits.MaxFormTextBytes(doc.Limits()))
 		}
 		out = append(out, SignedSignature{Field: name})
 	}
@@ -382,7 +394,7 @@ func (s signatures) list(text *fieldname.Text) []SignedSignature {
 			out = append(out, SignedSignature{Perms: string(key)})
 		}
 	}
-	return out
+	return out, nil
 }
 
 // signatureInventory finds the signatures of the document catalog heads, the
@@ -403,7 +415,7 @@ func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 				seen[f.ref.ObjectNum] = true
 			}
 		}
-		found.fields = walk.found
+		found.fields, found.deep = walk.found, walk.deep
 	}
 	for _, page := range pages {
 		if ctx.Err() != nil {
@@ -423,6 +435,7 @@ func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 				continue
 			}
 			f, signed := widgetSignedField(ctx, alloc, doc, names, annotObj, annotDict)
+			found.deep = found.deep || f.deep
 			if !signed || (f.ref.ObjectNum != 0 && seen[f.ref.ObjectNum]) {
 				continue
 			}
@@ -459,9 +472,10 @@ func signatureInventory(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 // by the objects the file holds. A /Kids array written as an object of its own
 // is walked once too, and its result reused wherever it is reached again: the
 // direct fields it holds can each name it again, and walked anew wherever it
-// is reached it would fan out 2^depth. The descent is bounded by
-// [maxFieldParentDepth], borrowed from the /Parent ascent as pruneFieldKidsAt
-// borrows it, for the stack's sake. The walk builds no fully qualified name: a
+// is reached it would fan out 2^depth. The descent reads
+// [fieldname.MaxTreeDepth], the depth the listing of the form reads, and
+// records in deep that it passed over a field below it. The walk builds no
+// fully qualified name: a
 // kid's repeats its parent's, so a long name over many kids made bytes of its
 // length at every kid. With names it keeps each field's place ([fieldname.Path])
 // for the signed fields it finds.
@@ -481,6 +495,9 @@ type signedFieldWalk struct {
 	// keptSignatureField is set when a signature field that is not signed
 	// stays in the form.
 	keptSignatureField bool
+	// deep is set when the walk passed over a field below
+	// [fieldname.MaxTreeDepth].
+	deep bool
 }
 
 func newSignedFieldWalk(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, rewrite bool, names *fieldname.Partials) *signedFieldWalk {
@@ -541,7 +558,7 @@ func (w *signedFieldWalk) list(list ast.PdfArray, parentName *fieldname.Path, ft
 // field walks one field. It returns whether the field stays and, for a field
 // written directly whose kids changed, the dictionary that replaces it.
 func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, ft ast.PdfName, v ast.PdfObject, depth int) (bool, ast.PdfObject) {
-	if depth > maxFieldParentDepth || w.ctx.Err() != nil {
+	if w.ctx.Err() != nil {
 		return true, nil
 	}
 	ref, isRef := obj.(ast.PdfIndirectRef)
@@ -550,6 +567,10 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, f
 			return true, nil
 		}
 		w.visited[ref.ObjectNum] = true
+	}
+	if depth > fieldname.MaxTreeDepth {
+		w.deep = true
+		return true, nil
 	}
 	dict, err := resolveDictAllocFirst(w.ctx, w.alloc, w.doc, obj)
 	if err != nil || dict == nil {
@@ -636,7 +657,10 @@ func (w *signedFieldWalk) isDict(v ast.PdfObject) bool {
 // chain, the nearest statement of each winning (12.7.3.1), and the field is
 // signed when /FT is /Sig and /V a dictionary. Objects are read from alloc
 // first when it is not nil. With names the field's place is kept, its partial
-// names decoded by names; nil keeps none.
+// names decoded by names; nil keeps none. The climb reads
+// [fieldname.MaxTreeDepth] parents; a chain longer than that is marked deep,
+// whether or not the widget is a signed one's, since the parts above may
+// state /FT /Sig or /V.
 func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, names *fieldname.Partials, annotObj ast.PdfObject, annotDict ast.PdfDict) (signedField, bool) {
 	if subtype, _ := document.ResolveName(ctx, doc, annotDict["Subtype"]); subtype != "Widget" {
 		return signedField{}, false
@@ -647,9 +671,14 @@ func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	if ref, isRef := annotObj.(ast.PdfIndirectRef); isRef {
 		visited[ref.ObjectNum] = true
 	}
-	for range maxFieldParentDepth {
+	deep := false
+	for climbed := 0; ; climbed++ {
 		parentObj, has := chain[len(chain)-1]["Parent"]
 		if !has {
+			break
+		}
+		if climbed == fieldname.MaxTreeDepth {
+			deep = true
 			break
 		}
 		if ref, isRef := parentObj.(ast.PdfIndirectRef); isRef {
@@ -681,10 +710,10 @@ func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		}
 	}
 	if ft != "Sig" || v == nil {
-		return signedField{}, false
+		return signedField{deep: deep}, false
 	}
 	if sig, err := resolveDictAllocFirst(ctx, alloc, doc, v); err != nil || sig == nil {
-		return signedField{}, false
+		return signedField{deep: deep}, false
 	}
 
 	terminal := 0
@@ -699,6 +728,7 @@ func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	}
 	f.ref, _ = refs[terminal].(ast.PdfIndirectRef)
 	f.value, _ = v.(ast.PdfIndirectRef)
+	f.deep = deep
 	return f, true
 }
 

@@ -155,7 +155,9 @@
 // the field leaves the form. Such an output returns [ErrSignaturesDropped]
 // unless [WithSignatureRemoval] allows it. [Writer.DroppedSignatures],
 // [github.com/gotenberg/litho/pkg/models.PipelineResult.DroppedSignatures] and
-// [WithDroppedSignatures] report what an output left out.
+// [WithDroppedSignatures] report what an output left out, whole: an output
+// that drops the signatures of a form too large to list them fails with
+// [ErrFormTooLarge] instead.
 //
 // # Functional options
 //

@@ -5,11 +5,9 @@ import (
 	"slices"
 	"sort"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
-	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -253,21 +251,4 @@ func (f *Text) Name(p *Path) (string, bool) {
 	}
 	f.left -= n
 	return p.Build(-1), true
-}
-
-// Cut returns the first bytes of the fully qualified name at p that what is
-// left of the bound holds, cut on a character boundary, and spends them.
-func (f *Text) Cut(p *Path) string {
-	n := min(p.Size(), intconv.Clamp(f.left))
-	f.left -= int64(n)
-	s := p.Build(n)
-	for i := len(s) - 1; i >= 0 && i >= len(s)-utf8.UTFMax; i-- {
-		if utf8.RuneStart(s[i]) {
-			if !utf8.FullRuneInString(s[i:]) {
-				s = s[:i]
-			}
-			break
-		}
-	}
-	return s
 }
