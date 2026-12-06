@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -246,14 +247,17 @@ func propertyListJudgesTwice(operator string, key ast.PdfName) bool {
 //     the bad string in a property list an operator names, so no count moves.
 func checkPropertyListHexStrings(ctx context.Context, vctx *validationCtx) []Violation {
 	oddRule := hexStringRule(vctx.profile)
-	if oddRule.Specification == "" || !hasEntryHexString(vctx.formatViolations) {
+	// The record keeps the first hex string findings of the document and
+	// counts the rest, so findings it leaves out may lie in entries too.
+	leftOut := vctx.doc.FormatViolationsLeftOut(parser.ErrHexStringOddDigits) || vctx.doc.FormatViolationsLeftOut(parser.ErrHexStringInvalidChar)
+	if oddRule.Specification == "" || (!leftOut && !hasEntryHexString(vctx.formatViolations)) {
 		return nil
 	}
 	j := &propertyListJudge{
 		doc:      vctx.doc,
 		oddRule:  oddRule,
 		charRule: hexStringInvalidCharRule(vctx.profile),
-		objects:  make(map[int][]error),
+		sites:    make(map[string][]error),
 	}
 	homes := make([]resourcesHome, len(vctx.pages))
 	var results []Violation
@@ -298,6 +302,16 @@ func isHexStringViolation(v error) bool {
 type propertyListSite struct {
 	objNum int
 	keys   []ast.PdfName
+}
+
+// key returns a text naming site, the same for two sites that are one.
+func (site propertyListSite) key() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "%d", site.objNum)
+	for _, k := range site.keys {
+		fmt.Fprintf(&b, " %d:%s", len(k), k)
+	}
+	return b.String()
 }
 
 // child returns the site of the value of key in the dictionary at site, whose
@@ -374,8 +388,9 @@ func drawnResourcesHome(ctx context.Context, doc *document.Document, s *drawnStr
 type propertyListJudge struct {
 	doc               *document.Document
 	oddRule, charRule Rule
-	// objects caches the format violations recorded per object.
-	objects map[int][]error
+	// sites caches, by property list site ([propertyListSite.key]), the hex
+	// string findings in strings the list holds.
+	sites map[string][]error
 }
 
 // judge states the tests for the property lists the operations ops name,
@@ -400,15 +415,9 @@ func (j *propertyListJudge) judge(ctx context.Context, ops []content.Operation, 
 		if !found || site.objNum == 0 {
 			continue
 		}
-		for _, v := range j.objectViolations(site.objNum) {
-			ev, ok := errors.AsType[*parser.EntryViolationError](v)
-			if !ok || !isHexStringViolation(v) {
-				continue
-			}
-			key, inList := site.holds(ev)
-			if !inList {
-				continue
-			}
+		for _, v := range j.siteViolations(ctx, site) {
+			ev, _ := errors.AsType[*parser.EntryViolationError](v)
+			key, _ := site.holds(ev)
 			rule := j.oddRule
 			if errors.Is(v, parser.ErrHexStringInvalidChar) {
 				rule = j.charRule
@@ -449,13 +458,29 @@ func (j *propertyListJudge) propertyList(ctx context.Context, home resourcesHome
 	return home.site.child("Properties", home.dict["Properties"]).child(name, raw), true
 }
 
-// objectViolations returns the format violations recorded for object objNum.
-func (j *propertyListJudge) objectViolations(objNum int) []error {
-	vs, ok := j.objects[objNum]
-	if !ok {
-		vs = j.doc.ObjectFormatViolations(objNum)
-		j.objects[objNum] = vs
+// siteViolations returns the hex string findings in strings the property list
+// at site holds, in the order the parse of its object found them, at most
+// [maxContentFormatViolationsPerStream], all one content stream states of
+// them. They are read once a site, through
+// [document.Document.VisitObjectFormatViolations], so an object whose record
+// keeps only some of its findings is parsed once more and holds only these.
+func (j *propertyListJudge) siteViolations(ctx context.Context, site propertyListSite) []error {
+	key := site.key()
+	if vs, ok := j.sites[key]; ok {
+		return vs
 	}
+	var vs []error
+	j.doc.VisitObjectFormatViolations(ctx, site.objNum, func(v error) {
+		if len(vs) >= maxContentFormatViolationsPerStream || !isHexStringViolation(v) {
+			return
+		}
+		if ev, ok := errors.AsType[*parser.EntryViolationError](v); ok {
+			if _, inList := site.holds(ev); inList {
+				vs = append(vs, v)
+			}
+		}
+	})
+	j.sites[key] = vs
 	return vs
 }
 
@@ -529,57 +554,137 @@ func (j *drawnStreamHexStrings) check(violations []content.FormatViolation, page
 // (§6.1.6) and object header format issues (§6.1.8/§6.1.9) detected by the
 // parser when ComplianceMode is enabled.
 //
-// It reads the snapshot frozen in the validation context, not the live
-// document: the check groups run concurrently and keep resolving objects, so
-// a live read reported however many violations had been recorded at that
-// instant.
+// It reads the record of the objects [sweptXRefEntries] yields, each object's
+// kept violations and counts read at once: [resolveAllObjects] records every
+// one of them before the check groups run, and the first recording for an
+// object wins, so the check groups resolving objects meanwhile change none of
+// their counts.
+//
+// The record keeps the first violations of each class of the document and
+// counts the others ([document.Document.ObjectFormatRecord]), which the sink
+// counts without building: a class answers to one rule, and the sink keeps
+// no more of a rule than the record keeps of a class, so the violations a
+// report keeps are the ones it kept from the whole list.
 //
 // The violations of an object in twice are stated again; see
-// [cosReachedTwice]. They are read from the document by object, which reads
-// the snapshot's list: [resolveAllObjects] records every object's violations
-// before the context is built, and the first recording for an object wins.
-// So is a hex string finding in a value of typed, once for each time a typed
-// object of veraPDF's model reads the value again; see [typedValues].
+// [cosReachedTwice]. So is a hex string finding in a value of typed, once for
+// each time a typed object of veraPDF's model reads the value again; see
+// [typedValues] and [typedRestatements].
 //
 // # Corpus evidence
 //
 //   - All corpora: no file writes a stream in an object stream, so the /Length
 //     of such a stream, which no check judges, costs no finding veraPDF
 //     states.
-func checkFormatViolations(vctx *validationCtx, profile string, twice map[int]bool, typed []typedValue) []Violation {
-	var results []Violation
-	for _, violation := range vctx.formatViolations {
-		if rule, ok := formatViolationRule(violation, profile); ok {
-			results = append(results, Violation{Rule: rule, Context: violation.Error()})
+func checkFormatViolations(ctx context.Context, vctx *validationCtx, profile string, twice map[int]bool, typed []typedValue) []Violation {
+	sink := newViolationSink(ctx)
+	state := func(violation error, suffix string) {
+		rule, ok := formatViolationRule(violation, profile)
+		switch {
+		case !ok:
+		case sink.skips(rule):
+			sink.drop(rule)
+		default:
+			sink.keep(Violation{Rule: rule, Context: violation.Error() + suffix})
 		}
+	}
+	count := func(dropped map[error]int) {
+		for class, n := range dropped {
+			if rule, ok := formatViolationRule(class, profile); ok {
+				sink.dropN(rule, n)
+			}
+		}
+	}
+	for objNum := range sweptXRefEntries(vctx.doc) {
+		kept, dropped := vctx.doc.ObjectFormatRecord(objNum)
+		for _, violation := range kept {
+			state(violation, "")
+		}
+		count(dropped)
 	}
 	for _, objNum := range slices.Sorted(maps.Keys(twice)) {
-		for _, violation := range vctx.doc.ObjectFormatViolations(objNum) {
-			if rule, ok := formatViolationRule(violation, profile); ok {
-				results = append(results, Violation{Rule: rule, Context: violation.Error()})
-			}
+		kept, dropped := vctx.doc.ObjectFormatRecord(objNum)
+		for _, violation := range kept {
+			state(violation, "")
+		}
+		count(dropped)
+	}
+	restated, dropped := typedRestatements(ctx, vctx.doc, typed, profile)
+	for _, r := range restated {
+		state(r.violation, ", read again as the "+r.where)
+	}
+	for rule, n := range dropped {
+		sink.dropN(rule, n)
+	}
+	return sink.violations()
+}
+
+// typedRestatement is a hex string finding a typed value of veraPDF's model
+// reads again, at its place in the order [checkFormatViolations] states them:
+// the typed value's index, then the finding's place in its object.
+type typedRestatement struct {
+	value, pos int
+	violation  error
+	where      string
+}
+
+// typedRestatements returns the hex string findings the values typed read
+// again, in the order of typed and then of each object's findings, and counts
+// by rule those past the first [maxRuleInstances] of their rule in that
+// order, which no report shows. It reads each object's findings once, through
+// [document.Document.VisitObjectFormatViolations], so an object whose record
+// keeps only some of them is parsed once more and its findings held only as
+// far as the bound.
+func typedRestatements(ctx context.Context, doc *document.Document, typed []typedValue, profile string) ([]typedRestatement, map[Rule]int) {
+	byObject := make(map[int][]int)
+	for i, v := range typed {
+		if v.site.objNum != 0 {
+			byObject[v.site.objNum] = append(byObject[v.site.objNum], i)
 		}
 	}
-	objects := make(map[int][]error)
-	for _, v := range typed {
-		if v.site.objNum == 0 {
-			continue
-		}
-		violations, cached := objects[v.site.objNum]
-		if !cached {
-			violations = vctx.doc.ObjectFormatViolations(v.site.objNum)
-			objects[v.site.objNum] = violations
-		}
-		for _, violation := range violations {
-			if !isHexStringViolation(violation) || !v.holds(violation) {
-				continue
+	kept := make(map[Rule][]typedRestatement)
+	dropped := make(map[Rule]int)
+	for _, objNum := range slices.Sorted(maps.Keys(byObject)) {
+		pos := 0
+		doc.VisitObjectFormatViolations(ctx, objNum, func(violation error) {
+			defer func() { pos++ }()
+			if !isHexStringViolation(violation) {
+				return
 			}
-			if rule, ok := formatViolationRule(violation, profile); ok {
-				results = append(results, Violation{Rule: rule, Context: violation.Error() + ", read again as the " + v.where})
+			rule, ok := formatViolationRule(violation, profile)
+			if !ok {
+				return
 			}
-		}
+			for _, i := range byObject[objNum] {
+				if !typed[i].holds(violation) {
+					continue
+				}
+				r := typedRestatement{value: i, pos: pos, violation: violation, where: typed[i].where}
+				list := kept[rule]
+				at, _ := slices.BinarySearchFunc(list, r, compareRestatements)
+				if len(list) >= maxRuleInstances {
+					dropped[rule]++
+					if at == len(list) {
+						continue
+					}
+					list = list[:len(list)-1]
+				}
+				kept[rule] = slices.Insert(list, at, r)
+			}
+		})
 	}
-	return results
+	var out []typedRestatement
+	for _, list := range kept {
+		out = append(out, list...)
+	}
+	slices.SortFunc(out, compareRestatements)
+	return out, dropped
+}
+
+// compareRestatements orders restatements as [checkFormatViolations] states
+// them.
+func compareRestatements(a, b typedRestatement) int {
+	return cmp.Or(cmp.Compare(a.value, b.value), cmp.Compare(a.pos, b.pos))
 }
 
 // trailerFormatViolations returns the violations the format violations in the

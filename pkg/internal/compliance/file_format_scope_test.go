@@ -73,20 +73,20 @@ func TestFormatViolationScope(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			vctx := &validationCtx{formatViolations: []error{tc.msg}}
-			got := checkFormatViolations(vctx, tc.profile, nil, nil)
-			if tc.want == (Rule{}) {
-				if len(got) != 0 {
-					t.Fatalf("want silence, got %v", got)
+			// The class of the violation decides its rule, and a count by
+			// class, all the record keeps past its bound, reads the same.
+			for _, v := range []error{tc.msg, parser.ViolationClass(tc.msg)} {
+				got, ok := formatViolationRule(v, tc.profile)
+				if tc.want == (Rule{}) {
+					if ok {
+						t.Fatalf("%v: want silence, got rule %s test %d", v, got.Clause, got.TestNumber)
+					}
+					continue
 				}
-				return
-			}
-			if len(got) != 1 {
-				t.Fatalf("want exactly one violation, got %d: %v", len(got), got)
-			}
-			if got[0].Rule != tc.want {
-				t.Errorf("got rule %s test %d, want %s test %d",
-					got[0].Rule.Clause, got[0].Rule.TestNumber, tc.want.Clause, tc.want.TestNumber)
+				if !ok || got != tc.want {
+					t.Errorf("%v: got rule %s test %d, want %s test %d",
+						v, got.Clause, got.TestNumber, tc.want.Clause, tc.want.TestNumber)
+				}
 			}
 		})
 	}

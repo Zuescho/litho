@@ -61,6 +61,7 @@ var forkFields = map[string]string{
 	"HeaderVersion":           "copied",
 	"complianceMode":          "fresh",
 	"formatViolations":        "fresh",
+	"formatKept":              "fresh",
 	"integerOverflows":        "fresh",
 	"trailerFormatViolations": "shared",
 	"trailerMergedKeys":       "shared",

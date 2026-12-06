@@ -115,6 +115,11 @@ type objectBudgetCase struct {
 	// want, when the call succeeds, is the sum of its result.
 	refused bool
 	want    string
+	// memoryBound is the case's bound on what the process maps more while
+	// the call runs, objectBudgetMemoryBound when 0, and race marks a case
+	// too slow under the race detector, which it skips.
+	memoryBound uint64
+	race        bool
 }
 
 func formFieldsCall(ctx context.Context, r *Reader) (string, error) {
@@ -125,6 +130,32 @@ func formFieldsCall(ctx context.Context, r *Reader) (string, error) {
 func validateCall(ctx context.Context, r *Reader) (string, error) {
 	_, err := r.ValidatePDFA(ctx, models.PDFA2b)
 	return "validated", err
+}
+
+// oddHexStrings returns n objects of 1.3 million hex strings of an odd digit
+// count each, 3.8 MB of syntax an object, named by the catalog: each string
+// fails ISO 19005-2, 6.1.6 t1 once, and their record held 160 bytes each.
+func oddHexStrings(n int) []byte {
+	objs := make([]string, n)
+	var refs strings.Builder
+	for i := range n {
+		objs[i] = "[" + strings.Repeat("<0>", 1_300_000) + "]"
+		fmt.Fprintf(&refs, "%d 0 R ", 4+i)
+	}
+	return objectBudgetPDF("/Extra ["+refs.String()+"]", "", objs, nil)
+}
+
+// oddHexCount validates at PDF/A-2b and sums the violations of ISO 19005-2,
+// 6.1.6 t1 the report found, listed or counted as omitted.
+func oddHexCount(ctx context.Context, r *Reader) (string, error) {
+	report, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
+	found := 0
+	for _, v := range report {
+		if v.Specification == "ISO_19005_2" && v.Clause == "6.1.6" && v.TestNumber == 1 {
+			found += 1 + v.Omitted
+		}
+	}
+	return fmt.Sprintf("%d odd hex strings", found), err
 }
 
 // objectBudgetLimits lowers the stream budget to 64 MiB, which brings the
@@ -186,6 +217,31 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		opts: objectBudgetLimits,
 		call: validateCall,
 		want: "validated",
+	},
+	// Objects of 1.3 million odd hex strings, validated: the record of their
+	// format violations held every one, 348 MiB for one object, 1.2 GiB for
+	// four, and twenty passed 1.4 GiB. The record keeps the first of each
+	// class for the document and counts the rest, so the report's count is
+	// exact. Four objects and more hold 43 MB parsed each in the object
+	// cache, up to its 256 MiB, which their bounds allow for, beside a file
+	// of 15 or 76 MB.
+	"one object of odd hex strings, ValidatePDFA": {
+		build: func() []byte { return oddHexStrings(1) },
+		call:  oddHexCount,
+		want:  "1300000 odd hex strings",
+	},
+	"four objects of odd hex strings, ValidatePDFA": {
+		build:       func() []byte { return oddHexStrings(4) },
+		call:        oddHexCount,
+		want:        "5200000 odd hex strings",
+		memoryBound: 512 << 20,
+	},
+	"twenty objects of odd hex strings, ValidatePDFA": {
+		build:       func() []byte { return oddHexStrings(20) },
+		call:        oddHexCount,
+		want:        "26000000 odd hex strings",
+		memoryBound: 768 << 20,
+		race:        true,
 	},
 	// Arrays nested at the parser's depth bound, and one level past it.
 	"nested arrays, ValidatePDFA": {
@@ -346,6 +402,10 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 	slices.Sort(names)
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
+			tc := objectBudgetCases[name]
+			if tc.race && raceEnabled {
+				t.Skip("past the child's time limit under the race detector")
+			}
 			res := runObjectBudgetChild(t, name)
 			t.Logf("input=%d KiB returned=%v wall=%v peak=%d MiB killed=%q result=%q err=%q",
 				res.Input>>10, res.Returned, res.Wall, res.PeakTotal>>20, res.Killed, res.Summary, res.Err)
@@ -355,7 +415,6 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 			case !res.Returned:
 				t.Fatalf("the call had not returned after %v", res.Wall)
 			}
-			tc := objectBudgetCases[name]
 			switch {
 			case tc.refused && !res.Refused:
 				t.Errorf("the call returned %q, %q; want ErrMalformedPDF", res.Summary, res.Err)
@@ -364,8 +423,12 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 			case !tc.refused && res.Summary != tc.want:
 				t.Errorf("the call returned %q, want %q", res.Summary, tc.want)
 			}
-			if res.PeakTotal > objectBudgetMemoryBound {
-				t.Errorf("the process mapped %d MiB more while the call ran, past %d MiB", res.PeakTotal>>20, objectBudgetMemoryBound>>20)
+			bound := uint64(objectBudgetMemoryBound)
+			if tc.memoryBound != 0 {
+				bound = tc.memoryBound
+			}
+			if res.PeakTotal > bound {
+				t.Errorf("the process mapped %d MiB more while the call ran, past %d MiB", res.PeakTotal>>20, bound>>20)
 			}
 		})
 	}

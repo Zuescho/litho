@@ -147,8 +147,15 @@ type Document struct {
 	// most len(xrefEntries) keys: an object number absent from the index
 	// fails resolution before anything is recorded. That is the same bound
 	// the index itself already lives under (an xref entry costs bytes in the
-	// file), so the store needs no cap of its own.
-	formatViolations map[int][]error
+	// file). Each key holds the counts of the violations the record does not
+	// keep (see [Document.recordFormatLocked]).
+	formatViolations map[int]objectFormat
+
+	// formatKept holds, by class, the format violations the record keeps,
+	// ordered by object number and place: at most
+	// [limits.MaxViolationsPerRule] a class for the document. Access is
+	// serialized by d.mu.
+	formatKept map[error][]keptViolation
 
 	// integerOverflows records, per object number, the integer literals past
 	// the 64-bit range that the object's parse read as reals (see
@@ -268,16 +275,22 @@ func (d *Document) SetComplianceMode(enabled bool) {
 // re-parse cannot add anything either.
 //
 // RecordFormatViolations is safe for concurrent use.
+//
+// The record keeps a bounded number of violations of each class for the
+// document and counts the others (see [Document.ObjectFormatRecord]).
 func (d *Document) RecordFormatViolations(objNum int, violations ...error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.formatViolations == nil {
-		d.formatViolations = make(map[int][]error)
-	}
-	if _, ok := d.formatViolations[objNum]; ok {
-		return
-	}
-	d.formatViolations[objNum] = slices.Clone(violations)
+	d.recordFormatLocked(objNum, violations, nil)
+}
+
+// recordParsedFormat records, as [Document.RecordFormatViolations] does, the
+// header findings of objNum and the violations its parse p kept and counted
+// under [parser.Parser.WithViolationCap].
+func (d *Document) recordParsedFormat(objNum int, header []error, p *parser.Parser) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.recordFormatLocked(objNum, append(header, p.FormatViolations...), p.DroppedViolations)
 }
 
 // formatRecorded reports whether the format violations of objNum are
@@ -308,10 +321,45 @@ func (d *Document) FormatViolations() []error {
 // once the object has been parsed in compliance mode the list no longer
 // changes. The result is a fresh slice. ObjectFormatViolations is safe for
 // concurrent use.
+//
+// The record keeps no more than [limits.MaxViolationsPerRule] violations of a
+// class for the document, so the list may leave out some the object holds:
+// [Document.ObjectFormatRecord] counts them.
 func (d *Document) ObjectFormatViolations(objNum int) []error {
 	d.mu.RLock()
 	defer d.mu.RUnlock()
-	return slices.Clone(d.formatViolations[objNum])
+	return d.keptFormatLocked(objNum)
+}
+
+// FormatViolationsLeftOut reports whether the record leaves out, and only
+// counts, any violation of class ([parser.ViolationClass]) on any object, so
+// that a caller deciding from the kept violations alone whether a finding
+// exists asks this too. It is safe for concurrent use.
+func (d *Document) FormatViolationsLeftOut(class error) bool {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	for _, rec := range d.formatViolations {
+		for _, c := range rec.dropped {
+			if c.class == class && c.n > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ObjectFormatRecord returns, read at once, the format violations the record
+// keeps for object objNum, in the order they were found, and how many of
+// each class ([parser.ViolationClass]) it found and does not keep, nil when
+// it keeps them all. Every violation of a class past the first
+// [limits.MaxViolationsPerRule] of the document is counted, not kept, so the
+// count of each class is exact while what the record holds stays bounded.
+// [Document.VisitObjectFormatViolations] hands every one of them to a caller
+// that reads them all. ObjectFormatRecord is safe for concurrent use.
+func (d *Document) ObjectFormatRecord(objNum int) ([]error, map[error]int) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.keptFormatLocked(objNum), d.formatViolations[objNum].droppedOf()
 }
 
 // TrailerFormatViolations returns the format violations the trailer of the
@@ -429,16 +477,7 @@ func (d *Document) ResetFormatViolations() []error {
 	defer d.mu.Unlock()
 	out := d.formatViolationsLocked()
 	d.formatViolations = nil
-	return out
-}
-
-// formatViolationsLocked returns the ordered violations. The caller must
-// hold d.mu.
-func (d *Document) formatViolationsLocked() []error {
-	out := make([]error, 0, len(d.formatViolations))
-	for _, objNum := range slices.Sorted(maps.Keys(d.formatViolations)) {
-		out = append(out, d.formatViolations[objNum]...)
-	}
+	d.formatKept = nil
 	return out
 }
 
@@ -1297,6 +1336,7 @@ func (d *Document) resetParsedObjectCaches() {
 	d.objStmCache = nil
 	d.objStmCacheBytes = 0
 	d.formatViolations = nil
+	d.formatKept = nil
 }
 
 // headerVersion reads the version number that follows "%PDF-" in buf.
@@ -1427,6 +1467,7 @@ func (d *Document) ClearCaches() {
 	d.textVisCache = nil
 	d.textVisBytes = 0
 	d.formatViolations = nil
+	d.formatKept = nil
 	d.integerOverflows = nil
 	d.openedEntries = nil
 	d.mu.Unlock()

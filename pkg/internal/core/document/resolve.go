@@ -599,21 +599,21 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 
 	p := data.parser(targetOffset, data.objectEnd(targetOffset), d.objectLimit())
 	if checkFormat {
-		p.WithFormatChecking()
+		p.WithFormatChecking().WithViolationCap(limits.MaxViolationsPerRule)
 	}
 	obj, err := p.ParseObject(ctx)
 	if err != nil && checkFormat && ctx.Err() == nil && errors.Is(err, parser.ErrObjectTooLarge) {
 		// As for an uncompressed object (see [Document.parseNormalObject]):
 		// the findings recorded before the bound stand for the object, and
 		// the value is read again without them.
-		d.RecordFormatViolations(targetObjNum, p.FormatViolations...)
+		d.recordParsedFormat(targetObjNum, nil, p)
 		return d.extractFromObjectStream(ctx, objStmNum, targetIndex, targetObjNum, visited, false)
 	}
 	if err != nil {
 		return failed(err)
 	}
 	if checkFormat {
-		d.RecordFormatViolations(targetObjNum, p.FormatViolations...)
+		d.recordParsedFormat(targetObjNum, nil, p)
 	}
 	d.recordIntegerOverflows(targetObjNum, p.IntegerOverflows)
 	return obj, p.Held(), nil
@@ -1813,7 +1813,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 		p.WithDecryption(d.Crypto.DecryptFunc(ref.ObjectNum, entry.Generation))
 	}
 	if checkFormat {
-		p.WithFormatChecking()
+		p.WithFormatChecking().WithViolationCap(limits.MaxViolationsPerRule)
 	}
 
 	obj, err := p.ParseObject(ctx)
@@ -1829,7 +1829,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 			// passed the object's bound together. The findings recorded
 			// before it stand for the object, so a rule it breaks still
 			// fails, and the value is read again without them.
-			d.RecordFormatViolations(ref.ObjectNum, append(formatViolations, p.FormatViolations...)...)
+			d.recordParsedFormat(ref.ObjectNum, formatViolations, p)
 			return d.parseNormalObject(ctx, ref, entry, false)
 		}
 		if checkFormat && ctx.Err() == nil {
@@ -1849,7 +1849,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 	// eviction and a second goroutine that missed the cache at the same time
 	// both add nothing.
 	if checkFormat {
-		d.RecordFormatViolations(ref.ObjectNum, append(formatViolations, p.FormatViolations...)...)
+		d.recordParsedFormat(ref.ObjectNum, formatViolations, p)
 	}
 	d.recordIntegerOverflows(ref.ObjectNum, p.IntegerOverflows)
 
@@ -1863,6 +1863,67 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 		)
 	}
 	return obj, p.Held(), nil
+}
+
+// VisitObjectFormatViolations hands visit every format violation the record
+// of object objNum stands for, in the order they were found: the ones it keeps
+// when it keeps them all, and otherwise every one the object holds, which it
+// finds by parsing the object again with format checking and holds none of.
+// A caller that needs more of each violation than its count, such as where
+// in the object it lies, reads them through it, at the cost of that parse
+// for an object whose record leaves some out (see
+// [Document.ObjectFormatRecord]). An object the record does not hold visits
+// nothing.
+//
+// VisitObjectFormatViolations is safe for concurrent use.
+func (d *Document) VisitObjectFormatViolations(ctx context.Context, objNum int, visit func(error)) {
+	kept, dropped := d.ObjectFormatRecord(objNum)
+	if len(dropped) == 0 {
+		for _, v := range kept {
+			visit(v)
+		}
+		return
+	}
+	entry, ok := d.XRefEntry(objNum)
+	if !ok || entry.Free {
+		return
+	}
+	var p *parser.Parser
+	switch entry.Type {
+	case xref.XRefTypeNormal:
+		for _, v := range d.validateObjectHeaderFormat(entry.Offset, objNum) {
+			visit(v)
+		}
+		lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, entry.Offset))
+		p = parser.NewParser(lex).WithObjectLimit(d.objectLimit()).WithObjectEnd(d.objectEnd(entry.Offset))
+		if d.Crypto != nil {
+			p.WithDecryption(d.Crypto.DecryptFunc(objNum, entry.Generation))
+		}
+	case xref.XRefTypeCompressed:
+		d.mu.RLock()
+		data, cached := d.objStmCache[entry.ObjStmNum]
+		d.mu.RUnlock()
+		if !cached {
+			var err error
+			if data, err = d.parseObjectStream(ctx, entry.ObjStmNum, nil); err != nil {
+				return
+			}
+			d.cacheObjStm(entry.ObjStmNum, data)
+		}
+		slot := data.slotFor(entry.ObjStmIndex, objNum)
+		if slot < 0 || data.offsets[slot] < 0 || data.offsets[slot] > len(data.decoded)-data.first {
+			return
+		}
+		p = data.parser(data.offsets[slot], data.objectEnd(data.offsets[slot]), d.objectLimit())
+	default:
+		return
+	}
+	// The parse may stop at the object's bound, as the one the record was
+	// made from did: the violations found before it are the ones visited.
+	_, err := p.WithViolationVisitor(visit).ParseObject(ctx)
+	if err != nil {
+		d.Logger.Debug("visiting the format violations of an object stopped", slog.Int("obj", objNum), slog.Any("err", err))
+	}
 }
 
 // CheckObjectFormat records the format violations of object objNum when no

@@ -167,36 +167,57 @@ func TestResolve_ObjectPastTheBoundIsParsedOnce(t *testing.T) {
 	}
 }
 
-// TestCheckFormat_ViolationsCountAgainstTheObjectBound pins that the format
-// violations a parse records are charged to the object's bound with its
-// values: an object of 200,000 odd hex strings (ISO 19005-2, 6.1.6 t1), whose
-// values hold 6.6 MB and whose violations about 30 MB more, records a prefix
-// of its violations within a 16 MiB bound, so the rule still fails, and
-// resolves whole all the same.
-func TestCheckFormat_ViolationsCountAgainstTheObjectBound(t *testing.T) {
+// TestCheckFormat_RecordKeepsTheFirstOfEachClass pins what the record of
+// format violations holds for a document whose objects each hold 200,000
+// odd hex strings (ISO 19005-2, 6.1.6 t1): the first
+// [limits.MaxViolationsPerRule] of the document, all in the lowest object,
+// and an exact count of the others on each object, whatever order the objects
+// are parsed in; and that a caller visiting an object's findings gets every
+// one of them.
+func TestCheckFormat_RecordKeepsTheFirstOfEachClass(t *testing.T) {
 	t.Parallel()
 	const n = 200_000
-	data := limitsDocBytes("<< /Type /Catalog /Pages 3 0 R >>", "["+strings.Repeat("<0>", n)+"]", "<< /Type /Pages /Kids [] /Count 0 >>")
+	strs := "[" + strings.Repeat("<0>", n) + "]"
+	data := limitsDocBytes("<< /Type /Catalog /Pages 5 0 R >>", strs, strs, strs, "<< /Type /Pages /Kids [] /Count 0 >>")
 	ctx := context.Background()
-	doc, err := NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil, WithLimits(models.Limits{MaxStreamBytes: 64 << 20}))
-	if err != nil {
-		t.Fatalf("NewDocument: %v", err)
-	}
-	doc.SetComplianceMode(true)
-	obj, err := doc.Resolve(ctx, ast.PdfIndirectRef{ObjectNum: 2})
-	if err != nil {
-		t.Fatalf("resolving the object under format checking failed: %v", err)
-	}
-	if got := len(obj.(ast.PdfArray)); got != n {
-		t.Errorf("the object read %d strings, want %d", got, n)
-	}
-	found := 0
-	for _, v := range doc.ObjectFormatViolations(2) {
-		if errors.Is(v, parser.ErrHexStringOddDigits) {
-			found++
+	for _, order := range [][]int{{2, 3, 4}, {4, 3, 2}} {
+		doc, err := NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatalf("NewDocument: %v", err)
 		}
-	}
-	if found == 0 || found >= n {
-		t.Errorf("the record holds %d odd hex string violations, want a prefix of the %d", found, n)
+		doc.SetComplianceMode(true)
+		for _, num := range order {
+			obj, err := doc.Resolve(ctx, ast.PdfIndirectRef{ObjectNum: num})
+			if err != nil {
+				t.Fatalf("resolving object %d: %v", num, err)
+			}
+			if got := len(obj.(ast.PdfArray)); got != n {
+				t.Fatalf("object %d read %d strings, want %d", num, got, n)
+			}
+		}
+		total := 0
+		for _, num := range []int{2, 3, 4} {
+			kept, dropped := doc.ObjectFormatRecord(num)
+			want := 0
+			if num == 2 {
+				want = limits.MaxViolationsPerRule
+			}
+			if len(kept) != want {
+				t.Errorf("order %v: object %d keeps %d violations, want %d", order, num, len(kept), want)
+			}
+			total += len(kept) + dropped[parser.ErrHexStringOddDigits]
+		}
+		if total != 3*n {
+			t.Errorf("order %v: the record counts %d violations, want %d", order, total, 3*n)
+		}
+		visited := 0
+		doc.VisitObjectFormatViolations(ctx, 3, func(v error) {
+			if errors.Is(v, parser.ErrHexStringOddDigits) {
+				visited++
+			}
+		})
+		if visited != n {
+			t.Errorf("order %v: visiting object 3 gave %d violations, want %d", order, visited, n)
+		}
 	}
 }

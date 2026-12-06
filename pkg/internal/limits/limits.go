@@ -685,3 +685,28 @@ const objectCacheObjects = 4
 func MaxObjectCacheBytes(l models.Limits) int64 {
 	return MaxObjectBytes(l) * objectCacheObjects
 }
+
+// MaxViolationsPerRule caps the violations of one rule a validation run keeps,
+// and the format violations of one class a document's record of them keeps.
+// Anti-DoS guard, not spec-mandated: a rule fails once per element, operator,
+// glyph or object that breaks it, so a document of a million headings out of
+// order states a million violations, each with its own context, and holding
+// them took more memory than the parsed document. Every rule that fails keeps
+// its first violations, in the order the checks state them, and the run counts
+// the others without building them, so the verdict and the set of failing
+// rules stay what they are. veraPDF lists 100 failed checks of a rule by
+// default (--maxfailuresdisplayed) and counts the rest the same way.
+//
+// The record of format violations the parse of each object finds keeps, for
+// each class, the first ones of the document by object number and counts the
+// rest on their objects: a class answers to one rule, so a report never shows
+// more of it than this bound, and its count stays exact.
+//
+// # Corpus evidence
+//
+//   - All corpora: the most format violations of one class a document
+//     records is 129 non-hexadecimal characters in hex strings (pdfjs
+//     poppler-742-0-fuzzed.pdf, 128 of them in one object) and 110,776
+//     object header findings (pdf.pdf, which no rule reads from the record);
+//     every other class stays under 150, and no report moves.
+const MaxViolationsPerRule = 100

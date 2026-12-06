@@ -6,18 +6,14 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
-// maxRuleInstances caps the violations of one rule a validation run keeps.
-// Anti-DoS guard, not spec-mandated: a rule fails once per element, operator,
-// glyph or object that breaks it, so a document of a million headings out of
-// order states a million violations, each with its own context, and holding
-// them took more memory than the parsed document. Every rule that fails keeps
-// its first violations, in the order the checks state them, and the run counts
-// the others without building them, so the verdict and the set of failing
-// rules stay what they are. veraPDF lists 100 failed checks of a rule by
-// default (--maxfailuresdisplayed) and counts the rest the same way.
-const maxRuleInstances = 100
+// maxRuleInstances caps the violations of one rule a validation run keeps:
+// [limits.MaxViolationsPerRule], which says why, and which bounds the record
+// of format violations the checks read the same way.
+const maxRuleInstances = limits.MaxViolationsPerRule
 
 // maxKeptViolations caps the violations a validation run keeps beyond the
 // first of each rule. Anti-DoS guard, not spec-mandated: [maxRuleInstances]
@@ -222,6 +218,17 @@ func (s *violationSink) keep(v Violation) {
 	default:
 		s.drop(v.Rule)
 	}
+}
+
+// dropN counts n violations of rule without keeping them.
+func (s *violationSink) dropN(rule Rule, n int) {
+	if n <= 0 {
+		return
+	}
+	if s.dropped == nil {
+		s.dropped = make(map[Rule]int)
+	}
+	s.dropped[rule] += n
 }
 
 func (s *violationSink) drop(rule Rule) {

@@ -41,7 +41,7 @@ func checkFileStructureGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, checkStreamExternalKeys(ctx, doc, profile, twice)...)
 	results = append(results, checkStreamLZW(ctx, doc, profile, twice)...)
 	results = append(results, checkEmbeddedFiles(ctx, doc, catalog, profile)...)
-	results = append(results, checkFormatViolations(vctx, profile, twice, typed)...)
+	results = append(results, checkFormatViolations(ctx, vctx, profile, twice, typed)...)
 	results = append(results, trailerFormatViolations(doc, profile)...)
 	results = append(results, checkObjHeaderByteFormat(doc, profile)...)
 	results = append(results, checkStreamLengths(ctx, doc, profile, twice)...)
