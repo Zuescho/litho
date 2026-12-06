@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/ioat"
 	"github.com/gotenberg/litho/pkg/internal/core/lexer"
 	"github.com/gotenberg/litho/pkg/internal/core/parser"
@@ -392,13 +393,14 @@ func fixedImage(op content.Operation, fixed func(ast.PdfDict) (ast.PdfDict, int)
 
 // replaceDecodedStream writes data at ref as the body of a stream whose
 // dictionary was dict, and reports whether the allocator took the write. The
-// stream stays a stream, with every key of dict but its filters.
+// stream stays a stream, with every key of dict but its filters, compressed
+// as it is queued ([queuedContent]).
 //
 // data is decoded content, so the filter chain that described the original
 // body no longer applies: carrying /Filter or /DecodeParms across leaves a
 // stream a reader decodes into nothing (ISO 32000-1, 7.3.8.2). /Length is
 // rewritten from the data.
-func replaceDecodedStream(alloc *writer.ObjAllocator, ref ast.PdfIndirectRef, dict ast.PdfDict, data []byte) bool {
+func replaceDecodedStream(alloc *writer.ObjAllocator, d *writer.Deflater, doc *document.Document, ref ast.PdfIndirectRef, dict ast.PdfDict, data []byte) bool {
 	newDict := make(ast.PdfDict, len(dict)+1)
 	for k, v := range dict {
 		if k == "Length" || k == "Filter" || k == "DecodeParms" {
@@ -407,5 +409,19 @@ func replaceDecodedStream(alloc *writer.ObjAllocator, ref ast.PdfIndirectRef, di
 		newDict[k] = v
 	}
 	newDict["Length"] = ast.PdfInt(len(data))
-	return alloc.AllocAt(ref.ObjectNum, ast.NewStream(newDict, data))
+	return alloc.AllocAt(ref.ObjectNum, queuedContent(d, doc, newDict, data))
+}
+
+// queuedContent returns the stream of dict holding data, content remediation
+// decoded and rewrote, compressed through d as the writer compresses a stream
+// that carries no filter ([writer.CompressedStream]): with FlateDecode where
+// that serializes it smaller, as it is otherwise. A rewritten page content
+// held and written decoded weighs several times its compressed source, in
+// memory until the document is written and in the output.
+//
+// FlateDecode is no filter ISO 19005 forbids: ISO 19005-1, 6.1.10 forbids LZW
+// alone, and ISO 19005-2, 6.1.7.2 and ISO 19005-4, 6.1.7.2 forbid LZW and a
+// Crypt filter other than Identity. ISO 14289 states no rule on filters.
+func queuedContent(d *writer.Deflater, doc *document.Document, dict ast.PdfDict, data []byte) ast.PdfStream {
+	return writer.CompressedStream(d, dict, data, doc.Limits())
 }

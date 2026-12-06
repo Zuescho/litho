@@ -238,6 +238,7 @@ func fixContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 
 	var total opSpliceTally
 	sharing := pageContentSharing(ctx, alloc, doc, pages)
+	var deflate writer.Deflater
 
 	for pageNum, page := range pages {
 		if err := ctx.Err(); err != nil {
@@ -260,7 +261,7 @@ func fixContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 			if t == (opSpliceTally{}) {
 				continue
 			}
-			if err := replaceContentStream(ctx, alloc, doc, sharing, contentsObj, newData, pageNum+1); err != nil {
+			if err := replaceContentStream(ctx, alloc, &deflate, doc, sharing, contentsObj, newData, pageNum+1); err != nil {
 				return nil, err
 			}
 			total.add(t)
@@ -302,7 +303,7 @@ func fixContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 				"page", pageNum+1, "error", err)
 			continue
 		}
-		if err := replaceContentStream(ctx, alloc, doc, sharing, contentsObj, newData, pageNum+1); err != nil {
+		if err := replaceContentStream(ctx, alloc, &deflate, doc, sharing, contentsObj, newData, pageNum+1); err != nil {
 			return nil, err
 		}
 		total.add(tally)
@@ -611,7 +612,7 @@ func writeOperand(buf *bytes.Buffer, obj ast.PdfObject) error {
 //     stream, so a stream of its own for the page changes no litho output at
 //     any of the 13 levels, default or aggressive, and no verapdf output at
 //     PDF/A-2b and PDF/UA-1.
-func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, sharing *contentSharing, contentsObj ast.PdfObject, newData []byte, pageNum int) error {
+func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, doc *document.Document, sharing *contentSharing, contentsObj ast.PdfObject, newData []byte, pageNum int) error {
 	ref, isRef := contentsObj.(ast.PdfIndirectRef)
 	if !isRef {
 		// A direct /Contents array [s1 s2 ...] holds the content across several
@@ -626,9 +627,9 @@ func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *
 		// ([contentSharing]).
 		if arr, ok := contentsObj.(ast.PdfArray); ok {
 			if _, known := sharing.page(pageNum); known && sharing.shared(ctx, alloc, doc, arr, pageNum) {
-				return sharing.writeOwnContentStream(ctx, alloc, doc, newData, pageNum)
+				return sharing.writeOwnContentStream(ctx, alloc, d, doc, newData, pageNum)
 			}
-			return replaceContentArrayStreams(alloc, arr, newData, pageNum)
+			return replaceContentArrayStreams(alloc, d, doc, arr, newData, pageNum)
 		}
 		return fmt.Errorf("page %d /Contents is not an indirect reference or array", pageNum)
 	}
@@ -637,7 +638,7 @@ func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	// repair onto that page, which reads it under its own resources (ISO
 	// 32000-1, 7.8.3): the page gets a stream of its own instead.
 	if _, known := sharing.page(pageNum); known && sharing.sharedObject(ctx, alloc, doc, ref, pageNum) {
-		return sharing.writeOwnContentStream(ctx, alloc, doc, newData, pageNum)
+		return sharing.writeOwnContentStream(ctx, alloc, d, doc, newData, pageNum)
 	}
 
 	// Decide stream-vs-array alloc-first: an earlier fixer (auto-tag,
@@ -653,10 +654,10 @@ func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	if pending, ok := alloc.Pending()[ref.ObjectNum]; ok {
 		switch pending.(type) {
 		case ast.PdfStream:
-			alloc.AllocAt(ref.ObjectNum, ast.NewStream(ast.PdfDict{}, newData))
+			alloc.AllocAt(ref.ObjectNum, queuedContent(d, doc, ast.PdfDict{}, newData))
 			return nil
 		case ast.PdfArray:
-			alloc.AllocAt(ref.ObjectNum, ast.PdfArray{alloc.Alloc(ast.NewStream(ast.PdfDict{}, newData))})
+			alloc.AllocAt(ref.ObjectNum, ast.PdfArray{alloc.Alloc(queuedContent(d, doc, ast.PdfDict{}, newData))})
 			return nil
 		}
 	}
@@ -668,9 +669,9 @@ func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *
 
 	switch resolved.(type) {
 	case ast.PdfStream:
-		alloc.AllocAt(ref.ObjectNum, ast.NewStream(ast.PdfDict{}, newData))
+		alloc.AllocAt(ref.ObjectNum, queuedContent(d, doc, ast.PdfDict{}, newData))
 	case ast.PdfArray:
-		alloc.AllocAt(ref.ObjectNum, ast.PdfArray{alloc.Alloc(ast.NewStream(ast.PdfDict{}, newData))})
+		alloc.AllocAt(ref.ObjectNum, ast.PdfArray{alloc.Alloc(queuedContent(d, doc, ast.PdfDict{}, newData))})
 	default:
 		return fmt.Errorf("page %d /Contents has unexpected type %T", pageNum, resolved)
 	}
@@ -681,7 +682,7 @@ func replaceContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *
 // new content goes to the first indirect stream element and every subsequent
 // stream element is emptied. Concatenating the streams then yields exactly
 // newData, so page rendering is preserved without touching the page dictionary.
-func replaceContentArrayStreams(alloc *writer.ObjAllocator, arr ast.PdfArray, newData []byte, pageNum int) error {
+func replaceContentArrayStreams(alloc *writer.ObjAllocator, d *writer.Deflater, doc *document.Document, arr ast.PdfArray, newData []byte, pageNum int) error {
 	wrote := false
 	for _, elem := range arr {
 		eref, ok := elem.(ast.PdfIndirectRef)
@@ -689,7 +690,7 @@ func replaceContentArrayStreams(alloc *writer.ObjAllocator, arr ast.PdfArray, ne
 			continue
 		}
 		if !wrote {
-			alloc.AllocAt(eref.ObjectNum, ast.NewStream(ast.PdfDict{}, newData))
+			alloc.AllocAt(eref.ObjectNum, queuedContent(d, doc, ast.PdfDict{}, newData))
 			wrote = true
 			continue
 		}

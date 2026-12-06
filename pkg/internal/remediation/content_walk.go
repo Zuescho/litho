@@ -134,6 +134,8 @@ type contentStreamWalk struct {
 	// the pages whose content is repaired stream by stream ([contentParts]).
 	byParts bool
 	parts   *contentParts
+	// deflate compresses the streams the walk rewrites ([queuedContent]).
+	deflate writer.Deflater
 }
 
 // pageRepair is what the walk's repair made of one page content: the bytes
@@ -247,7 +249,7 @@ func (w *contentStreamWalk) pageContent(ctx context.Context, pageDict ast.PdfDic
 			"fixer", w.fixer, "page", pageNum)
 		return
 	}
-	if err := replaceContentStream(ctx, w.alloc, w.doc, w.sharing, contentsObj, newData, pageNum); err != nil {
+	if err := replaceContentStream(ctx, w.alloc, &w.deflate, w.doc, w.sharing, contentsObj, newData, pageNum); err != nil {
 		edit.abandon()
 		w.doc.Logger.Debug("remediation: cannot rewrite a page's content stream",
 			"fixer", w.fixer, "page", pageNum, "error", err)
@@ -288,7 +290,7 @@ func (w *contentStreamWalk) sharedPageContent(ctx context.Context, contentsObj a
 		}
 		if r.landed != nil {
 			if ref, isRef := contentsObj.(ast.PdfIndirectRef); isRef && w.sharing.wholly(ctx, w.alloc, w.doc, ref) {
-				if err := replaceContentStream(ctx, w.alloc, w.doc, nil, contentsObj, r.data, pageNum); err != nil {
+				if err := replaceContentStream(ctx, w.alloc, &w.deflate, w.doc, nil, contentsObj, r.data, pageNum); err != nil {
 					w.doc.Logger.Debug("remediation: cannot rewrite a page's content stream",
 						"fixer", w.fixer, "page", pageNum, "error", err)
 					r.landed = nil
@@ -312,7 +314,7 @@ func (w *contentStreamWalk) sharedPageContent(ctx context.Context, contentsObj a
 		w.streams++
 		return
 	}
-	if err := replaceContentStream(ctx, w.alloc, w.doc, w.sharing, contentsObj, r.data, pageNum); err != nil {
+	if err := replaceContentStream(ctx, w.alloc, &w.deflate, w.doc, w.sharing, contentsObj, r.data, pageNum); err != nil {
 		w.doc.Logger.Debug("remediation: cannot rewrite a page's content stream",
 			"fixer", w.fixer, "page", pageNum, "error", err)
 		return
@@ -471,9 +473,10 @@ func (w *contentStreamWalk) appearance(ctx context.Context, entry ast.PdfObject)
 // The stream is read alloc-first, so the write builds on what an earlier fixer
 // queued at that object number: transparency, for one, writes these same forms,
 // patterns, glyphs and appearances ahead of the content fixers. The write
-// replaces the body with decoded bytes ([replaceDecodedStream]), so the stream
-// stays a stream with every other key of its dictionary. A stream whose body
-// cannot be decoded is walked below but not rewritten.
+// replaces the body with the repaired bytes, compressed as they are queued
+// ([replaceDecodedStream]), so the stream stays a stream with every other key
+// of its dictionary. A stream whose body cannot be decoded is walked below but
+// not rewritten.
 func (w *contentStreamWalk) stream(ctx context.Context, entry ast.PdfObject, keep func(context.Context, *document.Document, ast.PdfDict) bool, owner resourceOwner) (ast.PdfDict, bool) {
 	// A stream is always an indirect object (ISO 32000-1, 7.3.8.1), so a
 	// direct value names none.
@@ -509,7 +512,7 @@ func (w *contentStreamWalk) stream(ctx context.Context, entry ast.PdfObject, kee
 	if landed == nil {
 		return stream.Dict, true
 	}
-	if edit.commit(ctx) && replaceDecodedStream(w.alloc, ref, dict, newData) {
+	if edit.commit(ctx) && replaceDecodedStream(w.alloc, &w.deflate, w.doc, ref, dict, newData) {
 		landed()
 		w.streams++
 		return stream.Dict, true

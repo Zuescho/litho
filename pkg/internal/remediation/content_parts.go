@@ -376,7 +376,7 @@ func (w *contentStreamWalk) repairPart(ctx context.Context, ref ast.PdfIndirectR
 	if landed == nil {
 		return partRepair{}
 	}
-	if !replaceDecodedStream(w.alloc, ref, stream.Dict, newData) {
+	if !replaceDecodedStream(w.alloc, &w.deflate, w.doc, ref, stream.Dict, newData) {
 		w.doc.Logger.Debug("remediation: cannot rewrite a stream of a page's content",
 			"fixer", w.fixer, "page", pageNum, "obj", ref.ObjectNum)
 		return partRepair{}

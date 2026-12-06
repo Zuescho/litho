@@ -138,6 +138,7 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 
 	wrappedContents := make(map[int]ast.PdfIndirectRef)
 	wrap := newArrayWrap(ctx, alloc, doc, pages)
+	var deflate writer.Deflater
 	var count int
 	for _, page := range pages {
 		if ctx.Err() != nil {
@@ -193,7 +194,7 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 			if !ok {
 				continue
 			}
-			ref := alloc.Alloc(ast.NewStream(ast.PdfDict{
+			ref := alloc.Alloc(queuedContent(&deflate, doc, ast.PdfDict{
 				"Length": ast.PdfInt(len(wrapped)),
 			}, wrapped))
 			if sharable {

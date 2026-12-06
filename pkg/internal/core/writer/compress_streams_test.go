@@ -120,3 +120,51 @@ func TestCompressStreams_RecompressesPastTheBudget(t *testing.T) {
 		t.Error("the stream compressed again from its source differs from the one kept in memory")
 	}
 }
+
+// TestCompressedStream_DecidesAsCompressStreams pins that a stream compressed
+// as it is queued holds what [CompressStreams] writes for it, the same filter,
+// length and bytes, and that it is left as it is where the pass leaves it, so
+// a document whose streams are compressed as queued writes the bytes the pass
+// would write. Without the shared rule the stream compression does not shrink
+// would be compressed, and XMP metadata or an image would take a filter.
+func TestCompressedStream_DecidesAsCompressStreams(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	half := models.Limits{MaxStreamBytes: int64(len(plainContent) - 1)}
+	var d Deflater
+	for _, tc := range []struct {
+		name string
+		dict ast.PdfDict
+		data []byte
+		lim  models.Limits
+	}{
+		{"content", ast.PdfDict{"Length": ast.PdfInt(len(plainContent))}, plainContent, models.Limits{}},
+		{"a form", ast.PdfDict{"Type": ast.PdfName("XObject"), "Subtype": ast.PdfName("Form")}, plainContent, models.Limits{}},
+		{"XMP metadata", ast.PdfDict{"Type": ast.PdfName("Metadata"), "Subtype": ast.PdfName("XML")}, plainContent, models.Limits{}},
+		{"an image", ast.PdfDict{"Subtype": ast.PdfName("Image")}, plainContent, models.Limits{}},
+		{"external data", ast.PdfDict{"F": ast.PdfString("data.bin")}, plainContent, models.Limits{}},
+		{"a stream compression does not shrink", ast.PdfDict{}, []byte("q\n"), models.Limits{}},
+		{"past the stream budget", ast.PdfDict{}, plainContent, half},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := CompressedStream(&d, tc.dict, tc.data, tc.lim)
+			alloc := NewObjAllocator(0)
+			ref := alloc.Alloc(ast.NewStream(tc.dict, tc.data))
+			if _, err := CompressStreams(ctx, alloc, StreamCompression{Limits: tc.lim}); err != nil {
+				t.Fatal(err)
+			}
+			want := alloc.Pending()[ref.ObjectNum].(ast.PdfStream)
+			gotRaw, err := got.Bytes(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantRaw, err := want.Bytes(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !bytes.Equal(gotRaw, wantRaw) || got.Dict["Filter"] != want.Dict["Filter"] || got.Dict["Length"] != want.Dict["Length"] {
+				t.Errorf("queued %v, %d bytes; the pass writes %v, %d bytes", got.Dict, len(gotRaw), want.Dict, len(wantRaw))
+			}
+		})
+	}
+}

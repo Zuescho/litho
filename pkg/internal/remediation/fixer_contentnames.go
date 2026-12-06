@@ -471,11 +471,12 @@ type contentRenameTally struct {
 // renameContentStreams writes every name the plan renames in its new spelling
 // in the content streams that hold one, spliced in place so every other byte
 // of a stream, inline image data included, is carried across unchanged. A
-// stream is written back decoded, as a stream with every key of its
-// dictionary but its filters ([replaceDecodedStream]). It returns what it
+// stream is written back as a stream with every key of its dictionary but its
+// filters, compressed as it is queued ([replaceDecodedStream]). It returns what it
 // changed, and the resource keys it met where it could not rewrite them.
 func renameContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, p *contentNamePlan, pinned map[string]bool) (contentRenameTally, map[string]bool, error) {
 	var t contentRenameTally
+	var deflate writer.Deflater
 	refused := make(map[string]bool)
 	for _, objNum := range p.rewrite {
 		if err := ctx.Err(); err != nil {
@@ -509,7 +510,7 @@ func renameContentStreams(ctx context.Context, alloc *writer.ObjAllocator, doc *
 				refused[name] = true
 			}
 		}
-		if len(splices) == 0 || !replaceDecodedStream(alloc, ref, stream.Dict, applyTokenSplices(data, splices)) {
+		if len(splices) == 0 || !replaceDecodedStream(alloc, &deflate, doc, ref, stream.Dict, applyTokenSplices(data, splices)) {
 			continue
 		}
 		t.streams++

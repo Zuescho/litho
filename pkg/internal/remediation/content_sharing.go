@@ -169,16 +169,16 @@ func (s *contentSharing) wholly(ctx context.Context, alloc *writer.ObjAllocator,
 	return true
 }
 
-// writeOwnContentStream queues newData as a new stream and points the page
-// numbered pageNum at it, leaving the streams its /Contents named as they are
-// for the other pages that draw them.
-func (s *contentSharing) writeOwnContentStream(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, newData []byte, pageNum int) error {
+// writeOwnContentStream queues newData as a new stream, compressed through d
+// ([queuedContent]), and points the page numbered pageNum at it, leaving the
+// streams its /Contents named as they are for the other pages that draw them.
+func (s *contentSharing) writeOwnContentStream(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, doc *document.Document, newData []byte, pageNum int) error {
 	pe, ok := s.page(pageNum)
 	if !ok || !treeNodeWritable(pe) {
 		return fmt.Errorf("page %d shares a content stream and its dictionary has no place to be written", pageNum)
 	}
 	dict := maps.Clone(liveTreeNode(ctx, alloc, doc, pe))
-	dict["Contents"] = alloc.Alloc(ast.NewStream(ast.PdfDict{}, newData))
+	dict["Contents"] = alloc.Alloc(queuedContent(d, doc, ast.PdfDict{}, newData))
 	if !writeTreeNode(ctx, alloc, doc, pe, dict) {
 		return fmt.Errorf("page %d shares a content stream and its dictionary cannot be written", pageNum)
 	}

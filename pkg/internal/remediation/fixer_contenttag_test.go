@@ -7,6 +7,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/filter"
 )
 
 // TestMatchContentTag_ClaimsBothStandards pins the ISO 14289-1 §7.1 test 3
@@ -65,15 +66,16 @@ func contentTagPDF(stExtra, docExtra string) []byte {
 	)
 }
 
-// pendingStreamBytes returns the body of the stream queued at the given
-// object number.
+// pendingStreamBytes returns the decoded body of the stream queued at the
+// given object number: remediation queues the content it rewrites compressed
+// ([queuedContent]).
 func pendingStreamBytes(t *testing.T, alloc interface{ Pending() map[int]ast.PdfObject }, objNum int) []byte {
 	t.Helper()
 	s, ok := alloc.Pending()[objNum].(ast.PdfStream)
 	if !ok {
 		t.Fatalf("object %d: got %T, want ast.PdfStream", objNum, alloc.Pending()[objNum])
 	}
-	data, err := s.Bytes(context.Background())
+	data, err := filter.DecodeStream(context.Background(), s)
 	if err != nil {
 		t.Fatalf("stream %d bytes: %v", objNum, err)
 	}

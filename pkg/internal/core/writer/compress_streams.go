@@ -112,6 +112,41 @@ func CompressStreams(ctx context.Context, alloc *ObjAllocator, cfg StreamCompres
 	return compressed, nil
 }
 
+// CompressedStream returns the stream of dict holding data, compressed with
+// FlateDecode through d where [CompressStreams] compresses such a stream:
+// dict carries no filter, no external data and is neither XMP metadata, an
+// image nor a cross-reference or object stream, data is within the stream
+// budget of lim, and the compressed stream serializes smaller. Its bytes are
+// the ones [CompressStreams] writes, since a [Deflater] writes the bytes of a
+// new zlib writer at the default level, so a later pass leaves the stream as
+// it is. Otherwise it returns the stream of dict holding data as it is.
+//
+// A caller that queues a stream it decoded calls it so that neither its
+// memory nor the output holds the decoded bytes.
+func CompressedStream(d *Deflater, dict ast.PdfDict, data []byte, lim models.Limits) ast.PdfStream {
+	plain := ast.NewStream(dict, data)
+	if !compressible(dict) || int64(len(data)) > limits.WithDefaults(lim).MaxStreamBytes {
+		return plain
+	}
+	limit := len(data) - flateFilterEntry - 1
+	if limit <= 0 {
+		return plain
+	}
+	encoded, err := d.Deflate(data)
+	if err != nil || len(encoded) > limit {
+		// Deflate writes to a buffer that grows without failing, so err is
+		// nil; were it not, the stream as it is reads the same.
+		return plain
+	}
+	out := maps.Clone(dict)
+	if out == nil {
+		out = make(ast.PdfDict, 2)
+	}
+	out["Filter"] = ast.PdfName("FlateDecode")
+	out["Length"] = ast.PdfInt(len(encoded))
+	return ast.NewStream(out, encoded)
+}
+
 // recompressor returns the loader of a stream whose compression the pass did
 // not keep in memory: it compresses the source bytes raw reads again, and
 // fails with [ErrCompressionDiverged] when they no longer compress to want

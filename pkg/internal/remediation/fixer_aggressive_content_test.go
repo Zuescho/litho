@@ -21,7 +21,7 @@ func TestReplaceContentArrayStreams(t *testing.T) {
 		ast.PdfIndirectRef{ObjectNum: 5},
 	}
 	newData := []byte("BT /F1 12 Tf (hi) Tj ET")
-	if err := replaceContentArrayStreams(alloc, arr, newData, 1); err != nil {
+	if err := replaceContentArrayStreams(alloc, new(writer.Deflater), nil, arr, newData, 1); err != nil {
 		t.Fatalf("replaceContentArrayStreams: %v", err)
 	}
 
@@ -51,7 +51,7 @@ func TestReplaceContentArrayStreams_NoStreamRefs(t *testing.T) {
 	t.Parallel()
 	alloc := writer.NewObjAllocator(10)
 	arr := ast.PdfArray{ast.PdfInt(1), ast.PdfInt(2)}
-	if err := replaceContentArrayStreams(alloc, arr, []byte("x"), 1); err == nil {
+	if err := replaceContentArrayStreams(alloc, new(writer.Deflater), nil, arr, []byte("x"), 1); err == nil {
 		t.Error("expected an error for a /Contents array with no stream references")
 	}
 }
