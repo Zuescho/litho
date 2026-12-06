@@ -366,8 +366,9 @@ func runFormWalkChild(t *testing.T, call, shape string, n int) formWalkResult {
 const formWalkAllocationBound = 256 << 20
 
 // hostileFormWalks are the calls that walked a form by building every field's
-// fully qualified name, on the shapes that made them allocate gigabytes, hold
-// a gigabyte or run for minutes: the call, the shape and its size.
+// fully qualified name, or by reading again at each field what its fields
+// share, on the shapes that made them allocate gigabytes, hold a gigabyte or
+// run for minutes: the call, the shape and its size.
 var hostileFormWalks = []struct {
 	call, shape string
 	n           int
@@ -389,6 +390,9 @@ var hostileFormWalks = []struct {
 	{"ExtractSignatures", "long name, signed", 9000},
 	{"ExtractSignatures", "many signed kids", 9000},
 	{"ExtractSignatures", "shared partial name", 9000},
+	// Scanning the file for the signed revision at each field that holds
+	// the one signature dictionary: 3 GB.
+	{"ValidatePDFA", "many signed kids", 9000},
 }
 
 // TestFormWalksStayInTheirBudget pins that the walks of a form that compare,

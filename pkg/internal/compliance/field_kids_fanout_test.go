@@ -41,7 +41,7 @@ func TestFieldWalks_SharedKidsArrayFanOut(t *testing.T) {
 		}},
 		{"checkFormField", func(ctx context.Context, doc *document.Document, _ ast.PdfDict) error {
 			var results []Violation
-			checkFormField(ctx, doc, fields[0], "", 2, false, 0, &results, 0, make(map[int]bool), make(map[int]bool))
+			checkFormField(ctx, doc, fields[0], "", 2, false, 0, &results, 0, make(map[int]bool), make(map[int]bool), make(signatureChecks))
 			return nil
 		}},
 		{"checkFieldTULang", func(ctx context.Context, doc *document.Document, cat ast.PdfDict) error {

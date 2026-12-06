@@ -56,11 +56,12 @@ func checkFormGroup(ctx context.Context, vctx *validationCtx) []Violation {
 			// lists the same child twice fans out 2^depth and is a denial of
 			// service (qpdf shared-unnamed-field.pdf: obj N /Kids [N+1 N+1]).
 			seen := make(map[int]bool)
+			signatures := make(signatureChecks)
 			for i, fieldObj := range fields {
 				if ctx.Err() != nil {
 					return results
 				}
-				checkFormField(ctx, doc, fieldObj, profile, part, ua, i, &results, 0, seen, pageAnnotObjs)
+				checkFormField(ctx, doc, fieldObj, profile, part, ua, i, &results, 0, seen, pageAnnotObjs, signatures)
 			}
 		} else {
 			doc.Logger.Debug("compliance.forms: cannot resolve /Fields array", "error", err)
@@ -188,7 +189,11 @@ const (
 // revision (incremental update), both of which this detects. A missing
 // or malformed /ByteRange stays silent: the other §6.4.3 tests catch
 // shape problems.
-func checkSignatureByteRange(ctx context.Context, doc *document.Document, field ast.PdfDict, part int, results *[]Violation) {
+//
+// The tests of 6.4.3 judge the signature dictionary, so fields that hold one
+// dictionary as their /V report the same violations, found once (checked):
+// found again at each field, they cost a scan of the file per field.
+func checkSignatureByteRange(ctx context.Context, doc *document.Document, field ast.PdfDict, part int, results *[]Violation, checked signatureChecks) {
 	ft, _ := document.ResolveName(ctx, doc, field["FT"])
 	if ft != "Sig" {
 		return
@@ -197,28 +202,44 @@ func checkSignatureByteRange(ctx context.Context, doc *document.Document, field 
 	if !ok {
 		return // signature value is not an indirect object; cannot locate it.
 	}
+	found, done := checked[vRef.ObjectNum]
+	if !done {
+		found = signatureViolations(ctx, doc, vRef, part)
+		checked[vRef.ObjectNum] = found
+	}
+	*results = append(*results, found...)
+}
+
+// signatureChecks holds the violations of ISO 19005-2/3, 6.4.3 found for each
+// signature dictionary, by object number.
+type signatureChecks map[int][]Violation
+
+// signatureViolations returns the violations of ISO 19005-2/3, 6.4.3 the
+// signature dictionary vRef names carries ([checkSignatureByteRange]).
+func signatureViolations(ctx context.Context, doc *document.Document, vRef ast.PdfIndirectRef, part int) []Violation {
 	sig, err := document.ResolveDict(ctx, doc, vRef)
 	if err != nil || sig == nil {
-		return
+		return nil
 	}
-	checkSignatureContents(ctx, doc, sig, part, results)
+	var found []Violation
+	checkSignatureContents(ctx, doc, sig, part, &found)
 
 	brArr, err := document.ResolveArray(ctx, doc, sig["ByteRange"])
 	if err != nil || len(brArr) != 4 {
-		return
+		return found
 	}
 	var declared [4]int64
 	for i, o := range brArr {
 		v, err := document.ResolveInt(ctx, doc, o)
 		if err != nil {
-			return
+			return found
 		}
 		declared[i] = int64(v)
 	}
 
 	actual, floating, streamEnd, ok := computeSignatureByteRange(ctx, doc, vRef.ObjectNum)
 	if !ok {
-		return // cannot recompute faithfully; stay silent rather than risk a false positive.
+		return found // cannot recompute faithfully; stay silent rather than risk a false positive.
 	}
 
 	covers := declared[0] == actual[0] && declared[1] == actual[1] && declared[2] == actual[2]
@@ -239,11 +260,12 @@ func checkSignatureByteRange(ctx context.Context, doc *document.Document, field 
 		if part == 3 {
 			rule = Rule_19005_3_6_4_3_t01
 		}
-		*results = append(*results, failf(rule,
+		found = append(found, failf(rule,
 			"signature /ByteRange [%d %d %d %d] does not match the signed revision (expected [%d %d %d %d])",
 			declared[0], declared[1], declared[2], declared[3],
 			actual[0], actual[1], actual[2], actual[3])...)
 	}
+	return found
 }
 
 // checkSignatureContents validates ISO 19005-2/3 §6.4.3 t2 and t3 against the
@@ -446,7 +468,7 @@ func isPdfWhitespaceByte(b byte) bool {
 // each /Kids array written as an object of its own, is processed at most once,
 // so a crafted fan-out cannot force exponential work. A direct field is judged
 // wherever it is reached, but only an indirect container can be reached twice.
-func checkFormField(ctx context.Context, doc *document.Document, fieldObj ast.PdfObject, _ string, part int, _ bool, fieldIdx int, results *[]Violation, depth int, seen, pageAnnotObjs map[int]bool) {
+func checkFormField(ctx context.Context, doc *document.Document, fieldObj ast.PdfObject, _ string, part int, _ bool, fieldIdx int, results *[]Violation, depth int, seen, pageAnnotObjs map[int]bool, signatures signatureChecks) {
 	if ctx.Err() != nil || depth > maxFieldTreeDepth {
 		return
 	}
@@ -473,7 +495,7 @@ func checkFormField(ctx context.Context, doc *document.Document, fieldObj ast.Pd
 
 	// §6.4.3 t1 (parts 2/3): signature ByteRange coverage.
 	if part == 2 || part == 3 {
-		checkSignatureByteRange(ctx, doc, field, part, results)
+		checkSignatureByteRange(ctx, doc, field, part, results, signatures)
 	}
 
 	// PDF/UA: form field tooltips, handled by checkFormFieldTU in
@@ -496,7 +518,7 @@ func checkFormField(ctx context.Context, doc *document.Document, fieldObj ast.Pd
 		if ctx.Err() != nil {
 			return
 		}
-		checkFormField(ctx, doc, kid, "", part, false, i, results, depth+1, seen, pageAnnotObjs)
+		checkFormField(ctx, doc, kid, "", part, false, i, results, depth+1, seen, pageAnnotObjs, signatures)
 	}
 }
 
