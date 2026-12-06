@@ -80,6 +80,10 @@ type partContent struct {
 	// reading of a whole content the part is cut from ends by offsets into it
 	// ([content.ParseStreamDataForCompliance]).
 	inline bool
+	// kept is the memory a page's reading keeps alive beside what the run
+	// keeps for its shared parts, which [pageReadings] counts: its
+	// [readingBytes], less the operands it shares with a shared part.
+	kept int64
 }
 
 // shareParts records in set every stream more than one of pages names in its
@@ -374,10 +378,22 @@ func composeParts(ctx context.Context, parts []*pagePart) partContent {
 		if len(out.ops) == 0 {
 			out.ops = nil
 		}
+		// The operands of a shared part stay the part's, which the run keeps
+		// once: the page's reading keeps its own headers and its own parts'.
+		out.kept = int64(len(out.ops))*operationBytes + extrasBytes(out)
+		for i, p := range parts {
+			if !p.shared {
+				for _, op := range reads[i].ops {
+					out.kept += operandsBytes(op.Operands)
+				}
+			}
+		}
 		return out
 	}
 	ops, overflows, format, err := content.ParseStreamDataForCompliance(ctx, joinParts(parts))
-	return partContent{ops: ops, overflows: overflows, format: format, err: err}
+	out := partContent{ops: ops, overflows: overflows, format: format, err: err}
+	out.kept = readingBytes(out)
+	return out
 }
 
 // readAlone reports whether parts, whose readings alone are reads, read

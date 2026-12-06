@@ -226,9 +226,9 @@ func liveHeapPeak(run func()) uint64 {
 // [letterheadPDF] holds than validating its pages without the letterhead: the
 // letterhead and its operations once, the readings [pageReadings] keeps
 // within [maxPageReadingBytes], and the ones the check groups read at once:
-// 135 MiB at PDF/A-2b, where each page keeping its whole content and its
-// operations held about 800 MiB.
-const composedHeapCeiling = maxPageReadingBytes + 64<<20
+// 265 to 285 MiB at PDF/A-2b, of which the cache held 190 MiB, where each
+// page keeping its whole content and its operations held about 800 MiB.
+const composedHeapCeiling = maxPageReadingBytes + 128<<20
 
 // TestComposedPagesHoldTheSharedStreamOnce pins that a validation holds a
 // stream every page's array shares once, whatever the number of pages (see

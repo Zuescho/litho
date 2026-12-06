@@ -136,7 +136,9 @@ func (p *pageCtx) read(ctx context.Context, seed []byte) partContent {
 		}
 	}
 	ops, overflows, format, err := content.ParseStreamDataForCompliance(ctx, data)
-	return partContent{ops: ops, overflows: overflows, format: format, err: err}
+	r := partContent{ops: ops, overflows: overflows, format: format, err: err}
+	r.kept = readingBytes(r)
+	return r
 }
 
 // checkGroup is a function that validates a group of related rules against a
