@@ -1,6 +1,8 @@
 package fieldname
 
 import (
+	"context"
+
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
 
@@ -65,22 +67,59 @@ func ReadSignedWidget(widgetObj ast.PdfObject, widget ast.PdfDict, resolve func(
 	return sw, true
 }
 
-// HasFieldKid reports whether kids, a field's /Kids, holds a field rather
-// than widgets alone: a widget annotation is /Subtype /Widget with no partial
-// name of its own, and a kid with one is a field, merged with its widget or
-// not (ISO 32000-1, 12.7.3.1 and 12.5.6.19). A field none of whose kids is a
-// field is terminal. resolve and name are as for [Climb].
-func HasFieldKid(kids ast.PdfArray, resolve func(ast.PdfObject) (ast.PdfDict, error), name func(ast.PdfObject) (ast.PdfName, error)) bool {
-	for _, kid := range kids {
-		dict, err := resolve(kid)
+// FieldKids answers whether a field's kids hold a field rather than widgets
+// alone: a widget annotation is /Subtype /Widget with no partial name of its
+// own, and a kid with one is a field, merged with its widget or not (ISO
+// 32000-1, 12.7.3.1 and 12.5.6.19). A field none of whose kids is a field is
+// terminal. One value serves one walk, which does not outlive the call it
+// came with: a /Kids array written as an object of its own, which any number
+// of fields may name, is scanned once a walk, so the walk costs what the file
+// holds and not fields times kids.
+type FieldKids struct {
+	ctx     context.Context
+	resolve func(ast.PdfObject) (ast.PdfDict, error)
+	name    func(ast.PdfObject) (ast.PdfName, error)
+	byObj   map[int]bool
+}
+
+// NewFieldKids returns the answer of one walk; resolve and name are as for
+// [Climb].
+func NewFieldKids(ctx context.Context, resolve func(ast.PdfObject) (ast.PdfDict, error), name func(ast.PdfObject) (ast.PdfName, error)) *FieldKids {
+	return &FieldKids{ctx: ctx, resolve: resolve, name: name, byObj: make(map[int]bool)}
+}
+
+// kidsCheckEvery is how many kids [FieldKids.Has] reads between two checks
+// of its context.
+const kidsCheckEvery = 1024
+
+// Has reports whether kids, the /Kids value kidsObj of a field resolved,
+// holds a field. A done context ends the scan, answering no; the walk that
+// asked stops on the same context.
+func (k *FieldKids) Has(kidsObj ast.PdfObject, kids ast.PdfArray) bool {
+	ref, isRef := kidsObj.(ast.PdfIndirectRef)
+	if isRef {
+		if has, done := k.byObj[ref.ObjectNum]; done {
+			return has
+		}
+	}
+	has := false
+	for i, kid := range kids {
+		if i%kidsCheckEvery == 0 && k.ctx.Err() != nil {
+			return false
+		}
+		dict, err := k.resolve(kid)
 		if err != nil || dict == nil {
 			continue
 		}
-		subtype, _ := name(dict["Subtype"])
+		subtype, _ := k.name(dict["Subtype"])
 		_, named := dict["T"]
 		if subtype != "Widget" || named {
-			return true
+			has = true
+			break
 		}
 	}
-	return false
+	if isRef {
+		k.byObj[ref.ObjectNum] = has
+	}
+	return has
 }

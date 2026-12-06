@@ -167,6 +167,28 @@ var formWalkShapes = map[string]func(n int) []byte{
 		objs = append(objs, formWalkSignature)
 		return formWalkPDF("[4 0 R]", "[]", append(objs, kids...)...)
 	},
+	// n fields that each name one /Kids array, written as an object of its
+	// own, of n unnamed widgets: whether a field is terminal is read from
+	// that array, once a walk and not once a field.
+	"shared kids array": func(n int) []byte {
+		var fields, widgets strings.Builder
+		fields.WriteString("[")
+		widgets.WriteString("[")
+		for i := range n {
+			fmt.Fprintf(&fields, "%d 0 R ", 6+i)
+			fmt.Fprintf(&widgets, "%d 0 R ", 6+n+i)
+		}
+		fields.WriteString("]")
+		widgets.WriteString("]")
+		objs := []string{"<< /T (p) /Kids " + fields.String() + " >>", widgets.String()}
+		for i := range n {
+			objs = append(objs, fmt.Sprintf("<< /T (f%d) /FT /Sig /Kids 5 0 R >>", i))
+		}
+		for range n {
+			objs = append(objs, "<< /Type /Annot /Subtype /Widget /Rect [10 10 90 30] >>")
+		}
+		return formWalkPDF("[4 0 R]", "[]", objs...)
+	},
 	// A parent over n direct kids named shortly, none on the page.
 	"many direct kids": func(n int) []byte {
 		var b strings.Builder
@@ -252,6 +274,16 @@ var formWalkCalls = map[string]func(ctx context.Context, t *testing.T, r *Reader
 		if errors.Is(err, ErrFormFieldNotFound) {
 			return nil
 		}
+		return err
+	},
+	// The signature inventory a full rewrite reads, whatever it finds.
+	"WriteTo, rewrite": func(ctx context.Context, _ *testing.T, r *Reader) error {
+		w := NewWriter(r)
+		defer w.Close()
+		return w.WriteTo(ctx, io.Discard, WithFullRewrite())
+	},
+	"HasSignatures, any answer": func(ctx context.Context, _ *testing.T, r *Reader) error {
+		_, err := r.HasSignatures(ctx)
 		return err
 	},
 	"Sign": func(ctx context.Context, t *testing.T, r *Reader) error {
@@ -520,6 +552,11 @@ var hostileFormWalks = []struct {
 	{"HasSignatures", "signed below the depth", 9000, true},
 	{"Sign", "signed below the depth", 9000, false},
 	{"ValidatePDFA", "signed below the depth", 9000, false},
+	// Reading a shared /Kids array once a field: 3 s and 1.4 s at 6,000
+	// fields, 16 s and over 30 s at 20,000.
+	{"ExtractSignatures", "shared kids array", 9000, false},
+	{"HasSignatures, any answer", "shared kids array", 9000, false},
+	{"WriteTo, rewrite", "shared kids array", 9000, false},
 }
 
 // TestFormWalksStayInTheirBudget pins that the walks of a form that compare,

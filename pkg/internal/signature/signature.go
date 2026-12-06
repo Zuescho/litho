@@ -104,6 +104,10 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 	if walk.err != nil {
 		return nil, walk.err
 	}
+	// A done context stopped the walks short: what they listed is no list.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("listing the signatures: %w", err)
+	}
 	if mode.first && len(signatures) == 0 && walk.cut {
 		return nil, fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth+1)
 	}
@@ -182,6 +186,9 @@ func newSigWalk(ctx context.Context, doc *document.Document, sigs *[]models.Sign
 		ctx: ctx, doc: doc, sigs: sigs, hash: mode.hash, first: mode.first,
 		values: make(map[int]models.Signature), digests: make(map[digestKey]string),
 		listed: make(map[int]bool),
+		fieldKids: fieldname.NewFieldKids(ctx,
+			func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) },
+			func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }),
 	}
 	if mode.names {
 		w.names, w.text = fieldname.NewPartials(ctx, doc), fieldname.NewText(doc)
@@ -248,6 +255,9 @@ type sigWalk struct {
 	cut bool
 	// listed holds the terminal fields whose signature the walk listed.
 	listed map[int]bool
+	// fieldKids tells a terminal field from one with field kids, each /Kids
+	// array written as an object of its own read once.
+	fieldKids *fieldname.FieldKids
 }
 
 // digestKey is a byte range a DocumentHash covers and the digest algorithm
@@ -260,7 +270,7 @@ type digestKey struct {
 // walk walks fields under the field whose fully qualified name stands at
 // parent and whose inheritable /FT and /V are ft and v, appending each signed
 // signature field's signature: a terminal field, one none of whose kids is a
-// field ([fieldname.HasFieldKid]), whose type is /Sig and whose value, its
+// field ([fieldname.FieldKids]), whose type is /Sig and whose value, its
 // own or inherited, is a signature dictionary, as the signature inventory of
 // a rewrite reads it.
 //
@@ -327,7 +337,7 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, ft ast.PdfNa
 			doc.Logger.Debug("resolving signature field kids", slog.Any("err", err))
 			kids = nil
 		}
-		if !fieldname.HasFieldKid(kids, resolve, name) {
+		if !w.fieldKids.Has(fieldDict["Kids"], kids) {
 			// A terminal field: its kids, if any, are its widgets.
 			// It is signed when its type is /Sig and its value a signature
 			// dictionary (Table 232).

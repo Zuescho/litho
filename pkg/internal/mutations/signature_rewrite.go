@@ -62,6 +62,10 @@ func SignedSignatures(ctx context.Context, doc *document.Document) ([]SignedSign
 		return nil, false, nil //nolint:nilerr // A document whose catalog does not resolve holds no signature a rewrite drops.
 	}
 	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), fieldname.NewPartials(ctx, doc))
+	// A done context stopped the walks short: what they found is no list.
+	if err := ctx.Err(); err != nil {
+		return nil, !found.empty(), fmt.Errorf("listing the signatures: %w", err)
+	}
 	list, err := found.list(doc)
 	return list, !found.empty(), err
 }
@@ -499,13 +503,21 @@ type signedFieldWalk struct {
 	// keptSignatureField is set when a signature field that is not signed
 	// stays in the form.
 	keptSignatureField bool
+	// fieldKids tells a terminal field from one with field kids, each /Kids
+	// array written as an object of its own read once.
+	fieldKids *fieldname.FieldKids
 	// deep is set when the walk passed over a field below
 	// [fieldname.MaxTreeDepth].
 	deep bool
 }
 
 func newSignedFieldWalk(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, rewrite bool, names *fieldname.Partials) *signedFieldWalk {
-	return &signedFieldWalk{ctx: ctx, alloc: alloc, doc: doc, rewrite: rewrite, names: names, visited: make(map[int]bool), kids: make(map[int]*walkedKids)}
+	return &signedFieldWalk{
+		ctx: ctx, alloc: alloc, doc: doc, rewrite: rewrite, names: names, visited: make(map[int]bool), kids: make(map[int]*walkedKids),
+		fieldKids: fieldname.NewFieldKids(ctx,
+			func(obj ast.PdfObject) (ast.PdfDict, error) { return resolveDictAllocFirst(ctx, alloc, doc, obj) },
+			func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }),
+	}
 }
 
 // walkedKids is the result of walking one /Kids array: the fields it keeps,
@@ -592,7 +604,7 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, f
 	}
 
 	kids, err := resolveArrayAllocFirst(w.ctx, w.alloc, w.doc, dict["Kids"])
-	if err != nil || !w.hasFieldKid(kids) {
+	if err != nil || !w.fieldKids.Has(dict["Kids"], kids) {
 		// A terminal field: its kids, if any, are its widgets (ISO 32000-1,
 		// 12.7.3.1).
 		if ft != "Sig" {
@@ -621,16 +633,6 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, f
 		return true, nil
 	}
 	return true, updated
-}
-
-// hasFieldKid reports whether kids holds a field rather than widgets alone. A
-// widget annotation is /Subtype /Widget with no partial name of its own; a kid
-// with one is a field, merged with its widget or not (ISO 32000-1, 12.7.3.1
-// and 12.5.6.19).
-func (w *signedFieldWalk) hasFieldKid(kids ast.PdfArray) bool {
-	return fieldname.HasFieldKid(kids,
-		func(obj ast.PdfObject) (ast.PdfDict, error) { return resolveDictAllocFirst(w.ctx, w.alloc, w.doc, obj) },
-		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(w.ctx, w.doc, obj) })
 }
 
 // isDict reports whether v resolves to a dictionary, the signature
