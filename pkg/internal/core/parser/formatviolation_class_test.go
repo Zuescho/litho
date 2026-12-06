@@ -4,6 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ioat"
@@ -137,4 +143,75 @@ func TestNumberExponentClass(t *testing.T) {
 			t.Errorf("%q does not match ErrNumberExponent", v)
 		}
 	})
+}
+
+// TestRecordedSentinelsAreTheirOwnClass pins that every sentinel the parser
+// records a format violation under is its own [ViolationClass], bare, wrapped
+// as [Parser.recordStringViolation] wraps it and inside an
+// [EntryViolationError]. A sentinel missing from violationClasses has class
+// nil, which the record files with no class and compliance reads as the hex
+// string rule. The sentinels are read from the calls of recordViolation and
+// recordStringViolation in the package's source, so a new one fails here
+// until the list names it.
+func TestRecordedSentinelsAreTheirOwnClass(t *testing.T) {
+	t.Parallel()
+	sentinels := map[string]error{
+		"ErrHexStringOddDigits":   ErrHexStringOddDigits,
+		"ErrHexStringInvalidChar": ErrHexStringInvalidChar,
+		"ErrStreamLengthMismatch": ErrStreamLengthMismatch,
+		"ErrStreamKeywordEOL":     ErrStreamKeywordEOL,
+		"ErrStreamMissingLength":  ErrStreamMissingLength,
+		"ErrNumberExponent":       ErrNumberExponent,
+	}
+	entries, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fset := token.NewFileSet()
+	recorded := map[string]bool{}
+	for _, e := range entries {
+		if !strings.HasSuffix(e.Name(), ".go") || strings.HasSuffix(e.Name(), "_test.go") {
+			continue
+		}
+		file, err := parser.ParseFile(fset, e.Name(), nil, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ast.Inspect(file, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			sel, ok := call.Fun.(*ast.SelectorExpr)
+			if !ok || (sel.Sel.Name != "recordViolation" && sel.Sel.Name != "recordStringViolation") || len(call.Args) == 0 {
+				return true
+			}
+			ast.Inspect(call.Args[0], func(a ast.Node) bool {
+				if _, ok := a.(*ast.SelectorExpr); ok {
+					return false // fmt.Errorf and the like name no sentinel
+				}
+				if id, ok := a.(*ast.Ident); ok && strings.HasPrefix(id.Name, "Err") {
+					recorded[id.Name] = true
+				}
+				return true
+			})
+			return true
+		})
+	}
+	if len(recorded) == 0 {
+		t.Fatal("found no recorded sentinel in the package's source")
+	}
+	for name := range recorded {
+		sentinel, ok := sentinels[name]
+		if !ok {
+			t.Errorf("%s is recorded but this test does not know it: add it here and to violationClasses", name)
+			continue
+		}
+		wrapped := fmt.Errorf("%w %q", sentinel, 'x')
+		for _, v := range []error{sentinel, wrapped, &EntryViolationError{Key: "A", Depth: 2, Path: []EntryStep{{Key: "A", Depth: 2}}, err: wrapped}} {
+			if got := ViolationClass(v); got != sentinel {
+				t.Errorf("ViolationClass(%q) = %v, want %s", v, got, name)
+			}
+		}
+	}
 }
