@@ -1770,29 +1770,47 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	// alone: it paints and decorates nothing, and
 	// its font and line height are the paragraph's, which the line box
 	// holds already.
-	var row *layout.Node
+	// Numbers a right-to-left row reads left to right sit in one
+	// left-to-right isolate of their own inside it, sub while it lasts.
+	var row, sub *layout.Node
 	var rowKind Embedding
-	add := func(child *layout.Node, r *Run) {
-		if r.Embedding == EmbedNone {
-			row = nil
+	add := func(child *layout.Node, e Embedding, numbers bool) {
+		if e == EmbedNone {
+			row, sub = nil, nil
 			node.Children = append(node.Children, child)
 			return
 		}
-		if row == nil || rowKind != r.Embedding {
-			row = &layout.Node{Kind: layout.Element, Style: rowStyle(st, r.Embedding)}
-			rowKind = r.Embedding
+		if row == nil || rowKind != e {
+			row, sub = &layout.Node{Kind: layout.Element, Style: rowStyle(st, e)}, nil
+			rowKind = e
 			node.Children = append(node.Children, row)
 		}
-		row.Children = append(row.Children, child)
+		if !numbers {
+			sub = nil
+			row.Children = append(row.Children, child)
+			return
+		}
+		if sub == nil {
+			sub = &layout.Node{Kind: layout.Element, Style: rowStyle(st, EmbedLeftToRight)}
+			row.Children = append(row.Children, sub)
+		}
+		sub.Children = append(sub.Children, child)
 	}
+	texts := make([]string, len(runs))
+	for k := range runs {
+		if !runs[k].Break {
+			texts[k] = b.fieldText(&runs[k])
+		}
+	}
+	cuts := languageParts(runs, texts)
 	for k := range runs {
 		r := &runs[k]
 		if r.Break {
-			row = nil
+			row, sub = nil, nil
 			node.Children = append(node.Children, &layout.Node{Kind: layout.LineBreak, Style: st})
 			continue
 		}
-		s := b.fieldText(r)
+		s := texts[k]
 		if s == "" {
 			continue
 		}
@@ -1826,20 +1844,34 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		if k < len(boxes) && boxes[k] != nil {
 			fb := boxes[k]
-			add(formulaNode(r, is, fb), r)
+			add(formulaNode(r, is, fb), r.Embedding, false)
 			continue
 		}
 		href := r.Href
 		if href == "" && r.Jump > 0 {
 			href = jumpPrefix + strconv.Itoa(r.Jump)
 		}
-		tn := &layout.Node{Kind: layout.Text, Style: is, Text: s}
-		office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
-		run := &layout.Node{Kind: layout.Element, Style: is, Lang: r.Style.Lang, Href: href, Children: []*layout.Node{tn}}
-		if href != "" {
-			run.Role = "Link"
+		parts := []part{{text: s, embedding: r.Embedding}}
+		if cuts != nil && cuts[k] != nil {
+			parts = cuts[k]
 		}
-		add(run, r)
+		for _, pt := range parts {
+			ps := is
+			if pt.embedding != r.Embedding || pt.numbers {
+				// A part read left to right is laid as the paragraph's own
+				// text in its row, or in the numbers' isolate.
+				c := *is
+				c.Direction, c.UnicodeBidi = css.LTR, css.BidiNormal
+				ps = &c
+			}
+			tn := &layout.Node{Kind: layout.Text, Style: ps, Text: pt.text}
+			office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
+			run := &layout.Node{Kind: layout.Element, Style: ps, Lang: r.Style.Lang, Href: href, Children: []*layout.Node{tn}}
+			if href != "" {
+				run.Role = "Link"
+			}
+			add(run, pt.embedding, pt.numbers)
+		}
 	}
 	if last := runs[len(runs)-1]; last.Break {
 		// A line break that ends the paragraph keeps the empty line after

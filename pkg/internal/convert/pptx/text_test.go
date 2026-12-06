@@ -1351,7 +1351,11 @@ func TestText_RunEmbedding(t *testing.T) {
 //   - probe, pptx: pptbidi6-runs.pptx, printed by PowerPoint for the web
 //     at 16:44 UTC on 6 December 2026, slide 4 line A: an en-US " 2026
 //     abc" after a he-IL word reads left to right, its space at the
-//     word's right.
+//     word's right; slide 1 lines A, C to G and slide 2 every line, the
+//     "(abc) 123" of slide 1 line H read as written (the print draws its
+//     letters backwards).
+//   - probe, pptx: pptbidi5-languages.pptx, slide 2 line A: a he-IL
+//     "Hello world." keeps its full stop at its right.
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
 	rev := func(s string) string {
@@ -1380,12 +1384,25 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"he-IL date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "he-IL datetime8: ") + field("he-IL", "datetime8"), "26 " + rev("דצמבר") + " 05he-IL datetime8: "},
 		{"ar-SA field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime12: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026ar-SA datetime12: "},
 		{"ar-SA date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime1: ") + field("ar-SA", "datetime1"), "25/06/1448ar-SA datetime1: "},
-		{"he-IL label, rtl paragraph", `<a:pPr rtl="1"/>`, run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
+		{"he-IL label, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "E ") + run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "05/12/2026 15:47E abc: "},
 		{"fa-IR text", "", run("en-US", "text in fa-IR: ") + run("fa-IR", "05/12/2026 15:47"), "text in fa-IR: 15:47 05/12/2026"},
 		{"ur-PK text", "", run("en-US", "text in ur-PK: ") + run("ur-PK", "05/12/2026 15:47"), "text in ur-PK: 15:47 05/12/2026"},
 		{"yi text", "", run("en-US", "text in yi: ") + run("yi", "05/12/2026 15:47"), "text in yi: 15:47 05/12/2026"},
 		{"fa-IR label, rtl paragraph", `<a:pPr rtl="1"/>`, run("fa-IR", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
 		{"he-IL word before en-US", "", run("en-US", "A ") + run("he-IL", "שלום") + run("en-US", " 2026 abc"), "A " + rev("שלום") + " 2026 abc"},
+		{"he-IL label and date", "", run("en-US", "A ") + run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "A abc: 05/12/2026 15:47"},
+		{"ar-SA label and number", "", run("en-US", "B ") + run("ar-SA", "abc ") + run("ar-SA", "1448"), "B abc 1448"},
+		{"he-IL label and field", "", run("en-US", "C ") + run("he-IL", "abc: ") + field("he-IL", "datetime12"), "C abc: 05/12/2026 17:50"},
+		{"fa-IR label, he-IL date", "", run("en-US", "D ") + run("fa-IR", "abc: ") + run("he-IL", "05/12/2026 15:47"), "D abc15:47 05/12/2026 :"},
+		{"he-IL letters and number", "", run("en-US", "F ") + run("he-IL", "abc") + run("he-IL", " 123"), "F abc 123"},
+		{"he-IL Latin, number", "", run("en-US", "A ") + run("he-IL", "Hello 123"), "A Hello 123"},
+		{"he-IL Latin, number, full stop", "", run("en-US", "C ") + run("he-IL", "Hello world 123."), "C Hello world .123"},
+		{"he-IL number, Latin", "", run("en-US", "D ") + run("he-IL", "123 abc"), "D  123abc"},
+		{"he-IL full stop, Latin", "", run("en-US", "E ") + run("he-IL", ". abc"), "E  .abc"},
+		{"he-IL Latin, comma", "", run("en-US", "F ") + run("he-IL", "abc,"), "F abc,"},
+		{"he-IL list number, Latin", "", run("en-US", "G ") + run("he-IL", "1. abc"), "G  .1abc"},
+		{"he-IL Latin, full stop", "", run("en-US", "A ") + run("he-IL", "Hello world."), "A Hello world."},
+		{"he-IL brackets", "", run("en-US", "H ") + run("he-IL", "(abc) 123"), "H (abc) 123"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

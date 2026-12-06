@@ -575,7 +575,9 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 // its paragraph's direction, and a run of a stated left-to-right
 // language reads, with the left-to-right runs beside it, as one
 // left-to-right isolate in a right-to-left paragraph
-// ([slides.EmbedLeftToRight]). Without them, UAX #9 gives the weak and
+// ([slides.EmbedLeftToRight]); the layout reads right-to-left runs of
+// one language next to each other as one text, its Latin letters at the
+// paragraph's level. Without them, UAX #9 gives the weak and
 // neutral characters at a run's ends to its neighbours: a run of Hebrew
 // "05/12/2026 15:47" after a Latin label would read left to right, and a
 // Latin label's closing colon would go to the label's left in a
