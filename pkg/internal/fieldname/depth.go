@@ -13,6 +13,11 @@ package fieldname
 //
 // # Corpus evidence
 //
+//   - pdfjs, pdfcpu, govdocs/pdf, verapdf, litho/pdf, 5,373 files: the deepest
+//     /Fields tree reaches depth 8 and the longest acyclic widget /Parent
+//     chain is 8 hops, both in pdfjs issue16081.pdf, eight times under the
+//     bound. govdocs/pdf and litho/pdf reach 2, verapdf 1, pdfcpu holds no
+//     form.
 //   - probe, pdf: SetFormField searching a chain of 64 nested fields, and the
 //     same chain over 9,000 kids at depth 64, and FormFields listing both,
 //     grow the goroutine stacks by at most 64 KiB (sampled each millisecond),
