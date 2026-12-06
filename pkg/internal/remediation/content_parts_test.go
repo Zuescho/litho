@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
@@ -72,13 +73,13 @@ func livePage(t *testing.T, alloc *writer.ObjAllocator, doc *document.Document, 
 // own stream ends inside an operation, its operands left for the letterhead
 // after it, takes every page naming the letterhead back to the whole repair,
 // each page writing a stream of its own, and so does a letterhead under
-// [minSharedPartBytes].
+// [compliance.MinSharedPartBytes].
 func TestWalkContentStreams_RepairsALetterheadOnce(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	const n = 40
-	drawing := strings.Repeat("0 0 m 10 10 l S\n", minSharedPartBytes/16+1)
+	drawing := strings.Repeat("0 0 m 10 10 l S\n", compliance.MinSharedPartBytes/16+1)
 	for _, tc := range []struct {
 		name       string
 		letterhead string

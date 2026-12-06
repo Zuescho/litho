@@ -146,8 +146,9 @@ func contentStreamRefs(ctx context.Context, doc *document.Document, contents ast
 }
 
 // composedParts returns the parts of page's content when it is a composed
-// page, an array that names a shared part ([pagePart]) and that no other
-// page names whole, with true; false for any other page, which
+// page, an array that names shared parts ([pagePart]) holding at least
+// [MinSharedPartBytes] decoded bytes and that no other page names whole, with
+// true; false for any other page, which
 // [readPageContentBytes] reads whole. The parts are the streams
 // [readPageContentBytes] reads, in its order, the shared ones from the run's
 // set and the others decoded here. An error is the one
@@ -182,7 +183,7 @@ func composedParts(ctx context.Context, doc *document.Document, page ast.PdfDict
 			break
 		}
 	}
-	if !shares {
+	if !shares || sharedPartBytes(ctx, doc, set, arr) < MinSharedPartBytes {
 		return nil, false, nil
 	}
 
@@ -224,6 +225,43 @@ func composedParts(ctx context.Context, doc *document.Document, page ast.PdfDict
 		}
 	}
 	return parts, true, nil
+}
+
+// MinSharedPartBytes is how many decoded bytes the streams a page's /Contents
+// array shares with other pages hold at least for the page to be read, and
+// repaired by remediation, stream by stream rather than whole. Not
+// spec-mandated: reading a page as parts saves decoding and parsing a large
+// shared stream, a letterhead, a watermark or a background, once a page, and
+// costs a probe of each cut and a composition of the parts' operations on
+// every reading; a repair stream by stream keeps each stream an object of its
+// own, where the whole repair writes one copy. Below 1 KiB the shared streams
+// cost less read and copied with each page than the parts cost, and a real
+// letterhead holds more.
+const MinSharedPartBytes = 1 << 10
+
+// sharedPartBytes returns the decoded bytes the shared parts of set that arr
+// names hold, each counted once. Each is decoded once for the run, as a
+// composed page reads it ([pagePart.read]).
+func sharedPartBytes(ctx context.Context, doc *document.Document, set *sharedPageContents, arr ast.PdfArray) int {
+	n := 0
+	counted := make(map[int]bool, len(arr))
+	for _, item := range arr {
+		ref, isRef := item.(ast.PdfIndirectRef)
+		if !isRef || counted[ref.ObjectNum] {
+			continue
+		}
+		part := set.parts[ref.ObjectNum]
+		if part == nil {
+			continue
+		}
+		counted[ref.ObjectNum] = true
+		part.decode.Do(func() { part.read(ctx, doc, ref) })
+		if len(part.data) > 0 {
+			// read writes a newline after the decoded bytes.
+			n += len(part.data) - 1
+		}
+	}
+	return n
 }
 
 // read decodes the stream item names into the part's data, as

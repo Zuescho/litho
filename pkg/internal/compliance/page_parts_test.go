@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"reflect"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -164,8 +166,11 @@ func letterheadPDF(pages int, letterhead, own string, at int, whole bool) []byte
 func TestComposedPagesJudgedAsTheirWholeContent(t *testing.T) {
 	t.Parallel()
 
-	const letterhead = "q q q q q q q q q q q q q q q q 1 2 zz BT <4G> Tj ET 99999999999999999999 w " +
-		"0 0 m 50000 50000 l S /DeviceRGB cs 1 0 0 sc 0 0 5 5 re f"
+	// The drawing after the probes holds the letterhead past
+	// [MinSharedPartBytes], so the pages are read as parts.
+	letterhead := "q q q q q q q q q q q q q q q q 1 2 zz BT <4G> Tj ET 99999999999999999999 w " +
+		"0 0 m 50000 50000 l S /DeviceRGB cs 1 0 0 sc 0 0 5 5 re f " +
+		strings.Repeat("0 0 m 10 10 l S ", MinSharedPartBytes/16)
 	for _, tc := range []struct {
 		name string
 		own  string
@@ -252,6 +257,47 @@ func TestComposedPagesHoldTheSharedStreamOnce(t *testing.T) {
 			if with > without+composedHeapCeiling {
 				t.Errorf("validation held %d MiB of live heap with the letterhead, %d MiB without, ceiling %d MiB more",
 					with>>20, without>>20, composedHeapCeiling>>20)
+			}
+		})
+	}
+}
+
+// TestComposedParts_OnlyOverSharedBytesWorthIt pins that a page is read as
+// parts only when the streams its array shares with other pages hold at least
+// [MinSharedPartBytes] decoded bytes: two marker streams of a few bytes every
+// page names, as content tagging writes, leave each page a plain array page,
+// read whole by [readPageContentBytes], where parts would cost each reading a
+// probe of the cut and a composition for nothing.
+func TestComposedParts_OnlyOverSharedBytesWorthIt(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name       string
+		letterhead string
+		composed   bool
+	}{
+		{"a marker of a few bytes", "/Document <</MCID 0>> BDC", false},
+		{"just under the threshold", "q " + strings.Repeat("0 0 m S ", (MinSharedPartBytes-8)/8) + "Q", false},
+		{"a letterhead past the threshold", "q " + strings.Repeat("0 0 m 10 10 l S ", MinSharedPartBytes/16) + "Q", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			ctx := withSharedPageContents(context.Background())
+			data := letterheadPDF(3, tc.letterhead, "0 0 1 rg 1 1 5 5 re f", 0, false)
+			doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cat, err := document.ResolveCatalog(ctx, doc)
+			if err != nil {
+				t.Fatal(err)
+			}
+			pages := collectPageObjects(ctx, doc, cat.Dict)
+			shareContents(ctx, doc, pages)
+			for i, p := range pages {
+				_, composed, err := composedParts(ctx, doc, p.dict)
+				if err != nil || composed != tc.composed {
+					t.Errorf("page %d (letterhead of %d bytes): composed %v (%v), want %v", i+1, len(tc.letterhead), composed, err, tc.composed)
+				}
 			}
 		})
 	}

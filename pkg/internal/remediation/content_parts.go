@@ -3,6 +3,7 @@ package remediation
 import (
 	"context"
 
+	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
@@ -28,7 +29,7 @@ import (
 // what it counts. A stream is therefore repaired alone, and written in place
 // at its own number, when every page that names it names it in a direct array
 // all of whose streams end between two operations ([probePart]), whose shared
-// streams hold at least [minSharedPartBytes], and that every other page naming
+// streams hold at least [compliance.MinSharedPartBytes], and that every other page naming
 // one of those streams does too; every page naming it then draws the stream's
 // repair where it drew the stream, which is what its whole repair would draw.
 // Any other page is repaired whole and keeps a stream of its own when it
@@ -133,7 +134,7 @@ func newContentParts(ctx context.Context, w *contentStreamWalk, entries []annotP
 
 // partsCandidate reports whether the direct /Contents array arr names only
 // streams pages name in direct arrays alone, those another page names too
-// holding at least [minSharedPartBytes], each of which decodes and holds no
+// holding at least [compliance.MinSharedPartBytes], each of which decodes and holds no
 // inline image, all but the last ending between two operations
 // ([probePart]). probes holds what each stream's probe found, by object
 // number.
@@ -162,18 +163,8 @@ func partsCandidate(ctx context.Context, w *contentStreamWalk, arr ast.PdfArray,
 			return false
 		}
 	}
-	return shared >= minSharedPartBytes
+	return shared >= compliance.MinSharedPartBytes
 }
-
-// minSharedPartBytes is how many decoded bytes the streams a page's array
-// shares with other pages hold at least for the page's content to be repaired
-// stream by stream ([contentParts]). Not
-// spec-mandated: a page repaired stream by stream keeps each of its streams an
-// object of its own, a few dozen bytes of header and cross-reference entry
-// each, where its whole repair writes one stream holding a copy of the shared
-// ones; below 1 KiB the copies cost the output less than the objects, and a
-// letterhead, a watermark or a background holds more.
-const minSharedPartBytes = 1 << 10
 
 // partProbe is what [probePart] found of one stream of a page's array.
 type partProbe struct {

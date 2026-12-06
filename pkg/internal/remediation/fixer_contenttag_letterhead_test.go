@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
 
@@ -21,7 +22,7 @@ func TestFixContentTag_WrapsALetterheadArrayInPlace(t *testing.T) {
 
 	ctx := context.Background()
 	const n = 6
-	data := letterheadArrayPDF(n, "q "+strings.Repeat("0 0 m 10 10 l S\n", minSharedPartBytes/16+1)+"Q", "0 0 1 rg", false, true)
+	data := letterheadArrayPDF(n, "q "+strings.Repeat("0 0 m 10 10 l S\n", compliance.MinSharedPartBytes/16+1)+"Q", "0 0 1 rg", false, true)
 	data = bytes.Replace(data, []byte("0 0 1 rg (p6) Tj"), []byte("0 0 1 rg (p6  Tj"), 1)
 	doc, alloc := newTestDoc(t, data)
 	if _, err := fixContentTag(ctx, alloc, doc, Options{}, nil, "PDF/UA-1"); err != nil {
