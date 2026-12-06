@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
@@ -77,5 +78,35 @@ func TestSetFormFieldPastItsDepthIsNotNotFound(t *testing.T) {
 				t.Errorf("SetFormField on a name no field begins = %v, want ErrFormFieldNotFound", err)
 			}
 		})
+	}
+}
+
+// TestSetFormFieldRegistersARootOnce pins that a field SetFormField finds
+// through its page widget, after the /Fields search stopped at its depth
+// bound above it, does not add its root to /Fields again: the root's /Kids
+// reach the field through more nameless levels than the search reads, while
+// the field's /Parent names the root directly.
+func TestSetFormFieldRegistersARootOnce(t *testing.T) {
+	t.Parallel()
+
+	const nameless = fieldname.MaxTreeDepth + 2
+	objs := []string{
+		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /DA (/Helv 10 Tf 0 g) >> >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots [%d 0 R] >>", 5+nameless),
+		"<< /T (a) /Kids [5 0 R] >>",
+	}
+	for i := range nameless {
+		objs = append(objs, fmt.Sprintf("<< /Kids [%d 0 R] >>", 6+i))
+	}
+	objs = append(objs, "<< /Type /Annot /Subtype /Widget /Rect [0 0 10 10] /P 3 0 R /Parent 4 0 R /T (b) /FT /Tx /V (1) >>")
+	ctx, doc, alloc := setFormDoc(t, objs)
+	if err := SetFormField(ctx, alloc, doc, "a.b", "2", FieldOptions{}); err != nil {
+		t.Fatalf("SetFormField: %v", err)
+	}
+	form := pendingAcroForm(t, ctx, doc, alloc)
+	fields, _ := form["Fields"].(ast.PdfArray)
+	if len(fields) != 1 {
+		t.Errorf("/Fields = %v, want the root a once", fields)
 	}
 }

@@ -157,6 +157,15 @@ func setField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 	// Set /NeedAppearances on AcroForm so viewers regenerate appearance.
 	newAcroForm["NeedAppearances"] = ast.PdfBool(true)
 
+	// A field found through its page widget may already have its root in
+	// /Fields, the search there stopped above it: /Fields lists each root
+	// field once (ISO 32000-1, 12.7.2).
+	if registered.ObjectNum > 0 && slices.ContainsFunc(fieldsArr, func(f ast.PdfObject) bool {
+		ref, ok := f.(ast.PdfIndirectRef)
+		return ok && ref.ObjectNum == registered.ObjectNum
+	}) {
+		registered = ast.PdfIndirectRef{}
+	}
 	if registered.ObjectNum > 0 {
 		// Register the previously unlisted field so the form describes it.
 		newFields := make(ast.PdfArray, 0, len(fieldsArr)+1)
