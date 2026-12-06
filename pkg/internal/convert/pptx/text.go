@@ -557,6 +557,19 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			continue
 		}
 		r.runes += utf8.RuneCountInString(run.Text)
+		if k.Local == "r" {
+			if pieces := directionPieces(run.Style.Lang, run.Text); len(pieces) > 0 && len(out.Runs)+len(pieces) <= maxRuns {
+				for _, pc := range pieces {
+					part := run
+					part.Text, part.Embedding = pc.text, slides.EmbedLeftToRight
+					if pc.rtl {
+						part.Embedding = slides.EmbedRightToLeft
+					}
+					out.Runs = append(out.Runs, part)
+				}
+				continue
+			}
+		}
 		out.Runs = append(out.Runs, run)
 	}
 	if !hasText(out.Runs) {
@@ -584,13 +597,11 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 // right-to-left paragraph.
 //
 // The evidence stops there, and so does the rule. A run whose style
-// states no language, and a run of a left-to-right language that holds
-// a right-to-left letter (text typed without switching the proofing
-// language) keep their paragraph's context: the print shows Latin text
-// alone in the left-to-right runs, and PowerPoint lays Hebrew or Arabic
-// letters in an en-US run by a rule of its own that neither UAX #9 nor
-// an isolate gives. A run's language is read with its style's
-// inheritance; altLang is not read.
+// states no language keeps its paragraph's context, and so does a run
+// of a left-to-right language that holds a right-to-left letter (text
+// typed without switching the proofing language), which the reader
+// cuts into pieces of each direction ([directionPieces]). A run's
+// language is read with its style's inheritance; altLang is not read.
 //
 // # Corpus evidence
 //
@@ -625,6 +636,99 @@ func runEmbedding(lang, text string, rtl bool) slides.Embedding {
 		return slides.EmbedLeftToRight
 	}
 	return slides.EmbedNone
+}
+
+// directionPiece is a stretch of a run that reads in one direction.
+type directionPiece struct {
+	text string
+	rtl  bool
+}
+
+// maxDirectionPieces caps the pieces [directionPieces] cuts one run into.
+// Anti-DoS guard, not spec-mandated: a run typed in the wrong proofing
+// language holds a few words of the other script; past the cap the run
+// keeps its paragraph's context.
+const maxDirectionPieces = 256
+
+// directionPieces cuts a run of a stated left-to-right language lang
+// whose text holds a right-to-left letter into the pieces PowerPoint
+// orders it by, nil for any other run: each stretch of right-to-left
+// characters (a letter of class R or AL, a character of a right-to-left
+// script's block, the Arabic comma among them, and the white space that
+// follows one) reads right to left, and every other stretch, numbers
+// and Latin punctuation included, reads left to right; the paragraph
+// orders the pieces by its direction. UAX #9 alone gives a number after
+// a Hebrew word, and the neutrals before it, the right-to-left
+// direction. Two right-to-left words that Latin punctuation parts
+// ("שלום, עולם") are two pieces in the line's order, as PowerPoint
+// prints them, though a Hebrew reader reads them backwards.
+//
+// Not measured: white space that starts a run after a run of the same
+// language ending in a right-to-left letter; the rule cuts each run on
+// its own.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web at 08:00 UTC on 6 December 2026, lays the en-US runs "abc
+//     דצמבר, 2026", "abc דצמבר، 2026", "abc דצמבר 2026", "abc דצמבר.
+//     def", "abc جمادى، 1448", "abc جمادى, 1448", "abc جمادى 1448", "abc
+//     جمادى. def" and "abc جمادى (1448)" of left-to-right paragraphs with
+//     the number, the Latin comma, full stop and brackets at the right of
+//     the right-to-left word and in their order, the Arabic comma and a
+//     space after the word at the word's left; in a paragraph marked
+//     rtl="1" it lays an en-US "مرحبا بالعالم." with its full stop at the
+//     left.
+//   - probe, pptx: pptbidi6-runs.pptx, printed by PowerPoint for the web
+//     at 16:44 UTC on 6 December 2026, lays the en-US runs "שלום, עולם"
+//     and "abc שלום, עולם def" with the first word at the left, the
+//     comma, then the second word; "abc שלום עולם 2026" with the second
+//     word at the first's left and a space between them; the em dash,
+//     colon, hyphen, guillemets and a number after a Hebrew word at its
+//     right in their order; "abc ", "דצמבר" and ", 2026" in three en-US
+//     runs as the one run; in paragraphs marked rtl="1", "abc שלום, עולם
+//     def" from the right as "abc", the first word, the comma, the
+//     second word and "def".
+//   - probe, pptx: pptdates4-bidi.pptx lays the en-US runs "5 דצמבר,
+//     2026" as "5 רבמצד, 2026", "25 جمادى الثانية، 1448" with the Arabic
+//     comma and its space at the Arabic's left and 1448 at its right, and
+//     "05/12/2026 03:47 م" in its order.
+func directionPieces(lang, text string) []directionPiece {
+	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
+	if primary == "" || primary == "x" || rightToLeftLanguage(primary) || !holdsRightToLeft(text) {
+		return nil
+	}
+	var out []directionPiece
+	start, rtl := 0, false
+	for i, c := range text {
+		p, _ := bidi.LookupRune(c)
+		cls := p.Class()
+		r := rightToLeftChar(c, cls) || (rtl && cls == bidi.WS)
+		if i > start && r != rtl {
+			if len(out) == maxDirectionPieces-1 {
+				return nil
+			}
+			out = append(out, directionPiece{text[start:i], rtl})
+			start = i
+		}
+		rtl = r
+	}
+	return append(out, directionPiece{text[start:], rtl})
+}
+
+// rightToLeftChar reports whether c, of bidi class cls, reads right to
+// left in a run cut by [directionPieces]: a letter of class R or AL, or a
+// character of the Hebrew, Arabic, Syriac, Thaana, N'Ko, Samaritan and
+// Mandaic blocks or of the Hebrew and Arabic presentation forms, its
+// punctuation and its digits included.
+func rightToLeftChar(c rune, cls bidi.Class) bool {
+	switch {
+	case cls == bidi.R || cls == bidi.AL:
+		return true
+	case c >= 0x0590 && c <= 0x08FF, c >= 0xFB1D && c <= 0xFDFF, c >= 0xFE70 && c <= 0xFEFF:
+		return true
+	}
+	return false
 }
 
 // fieldLanguage returns the language whose direction a field whose own

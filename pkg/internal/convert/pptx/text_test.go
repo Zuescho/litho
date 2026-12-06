@@ -1317,8 +1317,8 @@ func TestText_RunEmbedding(t *testing.T) {
 		{rtl, rtl, none, rtl, rtl, none, rtl, none},
 		{ltr, rtl, rtl, none, none},
 		// A left-to-right language's run that holds a Hebrew or Arabic
-		// letter keeps the paragraph's context, and breaks the row.
-		{ltr, none, ltr, none, none},
+		// letter reads as pieces of each direction.
+		{ltr, rtl, ltr, rtl, ltr, ltr, rtl},
 	} {
 		runs := s.Shapes[0].Text.Paragraphs[p].Runs
 		if len(runs) != len(want) {
@@ -1347,13 +1347,15 @@ func TestText_RunEmbedding(t *testing.T) {
 //     rtl="1" a fa-IR "abc: " before a he-IL "05/12/2026 15:47" as
 //     "15:47 05/12/2026 :abc": the Latin letters of the label turn no
 //     number of the run after it left to right; the fa-IR, ur-PK and yi
-//     lines below, read the same way.
+//     lines below and the en-US runs holding Hebrew or Arabic, read the
+//     same way.
 //   - probe, pptx: pptbidi6-runs.pptx, printed by PowerPoint for the web
 //     at 16:44 UTC on 6 December 2026, slide 4 line A: an en-US " 2026
 //     abc" after a he-IL word reads left to right, its space at the
 //     word's right; slide 1 lines A, C to G and slide 2 every line, the
 //     "(abc) 123" of slide 1 line H read as written (the print draws its
-//     letters backwards).
+//     letters backwards); the en-US runs holding Hebrew or Arabic of
+//     slides 3 and 4.
 //   - probe, pptx: pptbidi5-languages.pptx, slide 2 line A: a he-IL
 //     "Hello world." keeps its full stop at its right.
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
@@ -1385,6 +1387,30 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"ar-SA field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime12: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026ar-SA datetime12: "},
 		{"ar-SA date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime1: ") + field("ar-SA", "datetime1"), "25/06/1448ar-SA datetime1: "},
 		{"he-IL label, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "E ") + run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "05/12/2026 15:47E abc: "},
+		{"en-US Hebrew, comma, year", "", run("en-US", "abc דצמבר, 2026"), "abc " + rev("דצמבר") + ", 2026"},
+		{"en-US Hebrew, Arabic comma, year", "", run("en-US", "abc דצמבר، 2026"), "abc " + rev("דצמבר، ") + "2026"},
+		{"en-US Hebrew, year", "", run("en-US", "abc דצמבר 2026"), "abc " + rev("דצמבר ") + "2026"},
+		{"en-US Hebrew, full stop", "", run("en-US", "abc דצמבר. def"), "abc " + rev("דצמבר") + ". def"},
+		{"en-US Arabic, Arabic comma, year", "", run("en-US", "abc جمادى، 1448"), "abc " + rev("جمادى، ") + "1448"},
+		{"en-US Arabic, comma, year", "", run("en-US", "abc جمادى, 1448"), "abc " + rev("جمادى") + ", 1448"},
+		{"en-US Arabic, year", "", run("en-US", "abc جمادى 1448"), "abc " + rev("جمادى ") + "1448"},
+		{"en-US Arabic, full stop", "", run("en-US", "abc جمادى. def"), "abc " + rev("جمادى") + ". def"},
+		{"en-US Arabic, bracketed year", "", run("en-US", "abc جمادى (1448)"), "abc " + rev("جمادى ") + "(1448)"},
+		{"en-US Hebrew date", "", run("en-US", "text in en-US: ") + run("en-US", "5 דצמבר, 2026"), "text in en-US: 5 " + rev("דצמבר") + ", 2026"},
+		{"en-US Arabic date", "", run("en-US", "text in en-US: ") + run("en-US", "25 جمادى الثانية، 1448"), "text in en-US: 25 " + rev("جمادى الثانية، ") + "1448"},
+		{"en-US Arabic time", "", run("en-US", "text in en-US: ") + run("en-US", "05/12/2026 03:47 م"), "text in en-US: 05/12/2026 03:47 م"},
+		{"en-US Arabic, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "مرحبا بالعالم."), "." + rev("مرحبا بالعالم")},
+		{"en-US Hebrew, comma, Hebrew", "", run("en-US", "שלום, עולם"), rev("שלום") + ", " + rev("עולם")},
+		{"en-US Hebrew, comma, Hebrew between Latin", "", run("en-US", "abc שלום, עולם def"), "abc " + rev("שלום") + ", " + rev("עולם ") + "def"},
+		{"en-US two Hebrew words, year", "", run("en-US", "abc שלום עולם 2026"), "abc " + rev("שלום עולם ") + "2026"},
+		{"en-US Hebrew, day, year", "", run("en-US", "abc דצמבר 5, 2026"), "abc " + rev("דצמבר ") + "5, 2026"},
+		{"en-US Hebrew, guillemets", "", run("en-US", "abc «דצמבר» 2026"), "abc «" + rev("דצמבר") + "» 2026"},
+		{"en-US Hebrew first", "", run("en-US", "דצמבר, 2026"), rev("דצמבר") + ", 2026"},
+		{"en-US Hebrew cut into runs", "", run("en-US", "B abc ") + run("en-US", "דצמבר") + run("en-US", ", 2026"), "B abc " + rev("דצמבר") + ", 2026"},
+		{"en-US number before Hebrew", "", run("en-US", "C ") + run("en-US", "2026 דצמבר"), "C 2026 " + rev("דצמבר")},
+		{"en-US Hebrew words, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "abc שלום, עולם def"), "def" + rev("עולם ") + ", " + rev("שלום") + "abc "},
+		{"en-US Hebrew, year, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "abc דצמבר, 2026"), ", 2026" + rev("דצמבר") + "abc "},
+		{"en-US Hebrew first, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "דצמבר 2026 abc"), "2026 abc" + rev("דצמבר ")},
 		{"fa-IR text", "", run("en-US", "text in fa-IR: ") + run("fa-IR", "05/12/2026 15:47"), "text in fa-IR: 15:47 05/12/2026"},
 		{"ur-PK text", "", run("en-US", "text in ur-PK: ") + run("ur-PK", "05/12/2026 15:47"), "text in ur-PK: 15:47 05/12/2026"},
 		{"yi text", "", run("en-US", "text in yi: ") + run("yi", "05/12/2026 15:47"), "text in yi: 15:47 05/12/2026"},
@@ -1722,4 +1748,45 @@ func TestText_DateFieldLocale(t *testing.T) {
 			t.Errorf("%q: an en-US run prints %q, want %q", tc.loc, got, tc.set)
 		}
 	}
+}
+
+// TestDirectionPieces_Cap locks the bound on the pieces of one run: a run
+// that would be cut into more than maxDirectionPieces keeps its
+// paragraph's context, whole.
+func TestDirectionPieces_Cap(t *testing.T) {
+	t.Parallel()
+	under := strings.Repeat("a ש ", maxDirectionPieces/2)
+	if got := directionPieces("en-US", under); len(got) != maxDirectionPieces {
+		t.Errorf("%d pieces, want %d", len(got), maxDirectionPieces)
+	}
+	if got := directionPieces("en-US", under+"a"); got != nil {
+		t.Errorf("%d pieces past the cap, want none", len(got))
+	}
+}
+
+// FuzzDirectionPieces checks that the pieces of a run, when it is cut,
+// hold its text in order, alternate in direction and stay within the
+// bound.
+func FuzzDirectionPieces(f *testing.F) {
+	f.Add("en-US", "abc דצמבר، 2026")
+	f.Add("en-US", "abc \xd7")
+	f.Fuzz(func(t *testing.T, lang, text string) {
+		pieces := directionPieces(lang, text)
+		if pieces == nil {
+			return
+		}
+		if len(pieces) > maxDirectionPieces {
+			t.Fatalf("%d pieces", len(pieces))
+		}
+		var b strings.Builder
+		for i, p := range pieces {
+			if p.text == "" || (i > 0 && p.rtl == pieces[i-1].rtl) {
+				t.Fatalf("pieces %+v", pieces)
+			}
+			b.WriteString(p.text)
+		}
+		if b.String() != text {
+			t.Fatalf("pieces %+v of %q", pieces, text)
+		}
+	})
 }
