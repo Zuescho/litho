@@ -117,9 +117,12 @@ type objectBudgetCase struct {
 	want    string
 	// memoryBound is the case's bound on what the process maps more while
 	// the call runs, objectBudgetMemoryBound when 0, and race marks a case
-	// too slow under the race detector, which it skips.
+	// the race detector skips: too slow under it, or 25 s of the package's
+	// CI budget for nothing the one-object case does not exercise.
 	memoryBound uint64
 	race        bool
+	// timeBound, when not 0, is the most the call may take.
+	timeBound time.Duration
 }
 
 func formFieldsCall(ctx context.Context, r *Reader) (string, error) {
@@ -156,6 +159,38 @@ func oddHexCount(ctx context.Context, r *Reader) (string, error) {
 		}
 	}
 	return fmt.Sprintf("%d odd hex strings", found), err
+}
+
+// namedPropertyLists returns a document of pages pages whose resources, one
+// object, hold n property lists, one in a thousand with an odd hex string, and
+// 150 odd hex strings more, so that the record of the object's format
+// violations leaves some out. Each list is named once by a BDC operator, the
+// lists spread over the pages' content streams.
+func namedPropertyLists(n, pages int) []byte {
+	var res strings.Builder
+	res.WriteString("<< /Properties <<")
+	for i := range n {
+		if i%1000 == 0 {
+			fmt.Fprintf(&res, " /P%d << /A <0> >>", i)
+		} else {
+			fmt.Fprintf(&res, " /P%d << /A (x) >>", i)
+		}
+	}
+	res.WriteString(" >> /Junk [" + strings.Repeat("<0>", 150) + "] >>")
+	plain := []string{res.String()}
+	var kids strings.Builder
+	for p := range pages {
+		fmt.Fprintf(&kids, "%d 0 R ", 5+p)
+		plain = append(plain, fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources 4 0 R /Contents %d 0 R >>", 5+pages+p))
+	}
+	for p := range pages {
+		var c strings.Builder
+		for i := p; i < n; i += pages {
+			fmt.Fprintf(&c, "/Span /P%d BDC EMC\n", i)
+		}
+		plain = append(plain, fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", c.Len(), c.String()))
+	}
+	return objectBudgetPDF("", fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), pages), plain, nil)
 }
 
 // objectBudgetLimits lowers the stream budget to 64 MiB, which brings the
@@ -235,6 +270,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		call:        oddHexCount,
 		want:        "5200000 odd hex strings",
 		memoryBound: 512 << 20,
+		race:        true,
 	},
 	"twenty objects of odd hex strings, ValidatePDFA": {
 		build:       func() []byte { return oddHexStrings(20) },
@@ -242,6 +278,18 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		want:        "26000000 odd hex strings",
 		memoryBound: 768 << 20,
 		race:        true,
+	},
+	// 10,000 property lists of one object, named over 100 pages, in an
+	// object whose record left findings out. Reading their findings again
+	// once a list parsed the object once a list, 44 s; the object is now
+	// read once for the run, in 40 ms. The count is the 150 strings beside
+	// the lists and the 10 odd ones, each failing as the object's and as the
+	// property list the operator names.
+	"property lists of one object named over 100 pages, ValidatePDFA": {
+		build:     func() []byte { return namedPropertyLists(10_000, 100) },
+		call:      oddHexCount,
+		want:      "170 odd hex strings",
+		timeBound: 10 * time.Second,
 	},
 	// Arrays nested at the parser's depth bound, and one level past it.
 	"nested arrays, ValidatePDFA": {
@@ -404,7 +452,7 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc := objectBudgetCases[name]
 			if tc.race && raceEnabled {
-				t.Skip("past the child's time limit under the race detector")
+				t.Skip("too slow under the race detector")
 			}
 			res := runObjectBudgetChild(t, name)
 			t.Logf("input=%d KiB returned=%v wall=%v peak=%d MiB killed=%q result=%q err=%q",
@@ -422,6 +470,9 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 				t.Errorf("the call failed: %s", res.Err)
 			case !tc.refused && res.Summary != tc.want:
 				t.Errorf("the call returned %q, want %q", res.Summary, tc.want)
+			}
+			if tc.timeBound != 0 && res.Wall > tc.timeBound {
+				t.Errorf("the call took %v, past %v", res.Wall, tc.timeBound)
 			}
 			bound := uint64(objectBudgetMemoryBound)
 			if tc.memoryBound != 0 {

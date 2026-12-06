@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -257,27 +258,44 @@ func checkPropertyListHexStrings(ctx context.Context, vctx *validationCtx) []Vio
 		doc:      vctx.doc,
 		oddRule:  oddRule,
 		charRule: hexStringInvalidCharRule(vctx.profile),
-		sites:    make(map[string][]error),
+		sites:    make(map[int]map[string][]error),
 	}
-	homes := make([]resourcesHome, len(vctx.pages))
+	// The streams are read twice: first for the property lists their
+	// operators name, whose objects are then read once each, and then to
+	// state the findings in the order the operators name them.
+	forEachPropertyListStream(ctx, vctx, func(ops []content.Operation, own, page resourcesHome, _ int) {
+		j.collect(ctx, ops, own, page)
+	})
+	j.readSites(ctx)
 	var results []Violation
+	forEachPropertyListStream(ctx, vctx, func(ops []content.Operation, own, page resourcesHome, pageNum int) {
+		results = append(results, j.judge(ctx, ops, own, page, pageNum)...)
+	})
+	return results
+}
+
+// forEachPropertyListStream hands visit the operations of every content
+// stream [checkPropertyListHexStrings] judges, each page's content first and
+// then the streams [drawnStreamWalk] reaches, with the resources a name
+// resolves against: the stream's own, then its page's.
+func forEachPropertyListStream(ctx context.Context, vctx *validationCtx, visit func(ops []content.Operation, own, page resourcesHome, pageNum int)) {
+	homes := make([]resourcesHome, len(vctx.pages))
 	for i := range vctx.pages {
 		if ctx.Err() != nil {
-			return results
+			return
 		}
 		homes[i] = pageResourcesHome(&vctx.pages[i])
-		results = append(results, j.judge(ctx, vctx.pages[i].parsedOps(ctx), resourcesHome{}, homes[i], i+1)...)
+		visit(vctx.pages[i].parsedOps(ctx), resourcesHome{}, homes[i], i+1)
 	}
 	walk := newDrawnStreamWalk(vctx, func(s *drawnStream) {
-		results = append(results, j.judge(ctx, s.ops, drawnResourcesHome(ctx, vctx.doc, s), homes[s.pageNum-1], s.pageNum)...)
+		visit(s.ops, drawnResourcesHome(ctx, vctx.doc, s), homes[s.pageNum-1], s.pageNum)
 	})
 	for i := range vctx.pages {
 		if ctx.Err() != nil {
-			return results
+			return
 		}
 		walk.walkPage(ctx, &vctx.pages[i], i+1)
 	}
-	return results
 }
 
 // hasEntryHexString reports whether violations holds a hex string finding in
@@ -304,14 +322,23 @@ type propertyListSite struct {
 	keys   []ast.PdfName
 }
 
-// key returns a text naming site, the same for two sites that are one.
+// key returns a text naming the keys of site, the same for two sites of one
+// object that are one: [propertyListJudge] files a site under its object and
+// this text.
 func (site propertyListSite) key() string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "%d", site.objNum)
+	var b []byte
 	for _, k := range site.keys {
-		fmt.Fprintf(&b, " %d:%s", len(k), k)
+		b = appendSiteStep(b, k)
 	}
-	return b.String()
+	return string(b)
+}
+
+// appendSiteStep appends one key to the text [propertyListSite.key] builds.
+func appendSiteStep(b []byte, key ast.PdfName) []byte {
+	b = append(b, ' ')
+	b = strconv.AppendInt(b, int64(len(key)), 10)
+	b = append(b, ':')
+	return append(b, key...)
 }
 
 // child returns the site of the value of key in the dictionary at site, whose
@@ -385,37 +412,73 @@ func drawnResourcesHome(ctx context.Context, doc *document.Document, s *drawnStr
 
 // propertyListJudge states [checkPropertyListHexStrings] for one document. It
 // runs on one goroutine, so it takes no lock.
+//
+// It reads the findings of each object holding a property list an operator
+// names once for the whole run: [propertyListJudge.collect] gathers the sites
+// every stream names, [propertyListJudge.readSites] reads each of their
+// objects once, and [propertyListJudge.judge] states the findings from what
+// that kept. An object whose record keeps all its findings costs a pass over
+// them; one whose record left some out is parsed once more. What it holds
+// for the run is one entry per distinct site the operators name and, for each,
+// at most [maxContentFormatViolationsPerStream] findings: no more findings
+// than the named lists hold strings, and at most that bound times the sites.
 type propertyListJudge struct {
 	doc               *document.Document
 	oddRule, charRule Rule
-	// sites caches, by property list site ([propertyListSite.key]), the hex
-	// string findings in strings the list holds.
-	sites map[string][]error
+	// sites holds, by object number and then by site
+	// ([propertyListSite.key]), the hex string findings in strings the
+	// property list at that site holds, nil until the object is read.
+	sites map[int]map[string][]error
+}
+
+// namedList returns the site of the property list operation op names,
+// resolving its name against own, then page, and whether it names one whose
+// site is known.
+func (j *propertyListJudge) namedList(ctx context.Context, op content.Operation, own, page resourcesHome) (ast.PdfName, propertyListSite, bool) {
+	if (op.Operator != "BDC" && op.Operator != "DP") || len(op.Operands) < 2 {
+		return "", propertyListSite{}, false
+	}
+	name, ok := op.Operands[len(op.Operands)-1].(ast.PdfName)
+	if !ok {
+		return "", propertyListSite{}, false
+	}
+	site, found := j.propertyList(ctx, own, name)
+	if !found {
+		site, found = j.propertyList(ctx, page, name)
+	}
+	return name, site, found && site.objNum != 0
+}
+
+// collect files the sites of the property lists the operations ops name,
+// to be read by [propertyListJudge.readSites].
+func (j *propertyListJudge) collect(ctx context.Context, ops []content.Operation, own, page resourcesHome) {
+	for idx, op := range ops {
+		if idx%100 == 0 && ctx.Err() != nil {
+			return
+		}
+		if _, site, ok := j.namedList(ctx, op, own, page); ok {
+			if j.sites[site.objNum] == nil {
+				j.sites[site.objNum] = make(map[string][]error)
+			}
+			j.sites[site.objNum][site.key()] = nil
+		}
+	}
 }
 
 // judge states the tests for the property lists the operations ops name,
-// resolving a name against own, then page, on page pageNum.
+// resolving a name against own, then page, on page pageNum, from the
+// findings [propertyListJudge.readSites] kept.
 func (j *propertyListJudge) judge(ctx context.Context, ops []content.Operation, own, page resourcesHome, pageNum int) []Violation {
 	var results []Violation
 	for idx, op := range ops {
 		if idx%100 == 0 && ctx.Err() != nil {
 			return results
 		}
-		if (op.Operator != "BDC" && op.Operator != "DP") || len(op.Operands) < 2 {
-			continue
-		}
-		name, ok := op.Operands[len(op.Operands)-1].(ast.PdfName)
+		name, site, ok := j.namedList(ctx, op, own, page)
 		if !ok {
 			continue
 		}
-		site, found := j.propertyList(ctx, own, name)
-		if !found {
-			site, found = j.propertyList(ctx, page, name)
-		}
-		if !found || site.objNum == 0 {
-			continue
-		}
-		for _, v := range j.siteViolations(ctx, site) {
+		for _, v := range j.sites[site.objNum][site.key()] {
 			ev, _ := errors.AsType[*parser.EntryViolationError](v)
 			key, _ := site.holds(ev)
 			rule := j.oddRule
@@ -433,6 +496,46 @@ func (j *propertyListJudge) judge(ctx context.Context, ops []content.Operation, 
 		}
 	}
 	return results
+}
+
+// readSites keeps, for each site [propertyListJudge.collect] filed, the hex
+// string findings in strings the property list there holds, in the order the
+// parse of its object found them, at most
+// [maxContentFormatViolationsPerStream], all one content stream states of
+// them. It reads each object's findings once, through
+// [document.Document.VisitObjectFormatViolations], and files each finding
+// under the sites enclosing it by a lookup of each prefix of its path, so the
+// cost is the object's findings times their nesting depth, not times the
+// sites.
+func (j *propertyListJudge) readSites(ctx context.Context) {
+	for _, objNum := range slices.Sorted(maps.Keys(j.sites)) {
+		filed := j.sites[objNum]
+		var prefix []byte
+		j.doc.VisitObjectFormatViolations(ctx, objNum, func(v error) {
+			if !isHexStringViolation(v) {
+				return
+			}
+			ev, ok := errors.AsType[*parser.EntryViolationError](v)
+			if !ok || len(ev.Path) == 0 {
+				return
+			}
+			// The sites holding the string are the dictionaries its path
+			// runs through while each step is one level below the one before
+			// it (see [propertyListSite.holds]): the object itself, then each
+			// prefix of the path.
+			prefix = prefix[:0]
+			base := ev.Path[0].Depth
+			for n, step := range ev.Path {
+				if step.Depth != base+n {
+					break
+				}
+				if vs, named := filed[string(prefix)]; named && len(vs) < maxContentFormatViolationsPerStream {
+					filed[string(prefix)] = append(vs, v)
+				}
+				prefix = appendSiteStep(prefix, step.Key)
+			}
+		})
+	}
 }
 
 // propertyList returns the site of the property list the /Properties of home
@@ -456,32 +559,6 @@ func (j *propertyListJudge) propertyList(ctx context.Context, home resourcesHome
 		return propertyListSite{}, false
 	}
 	return home.site.child("Properties", home.dict["Properties"]).child(name, raw), true
-}
-
-// siteViolations returns the hex string findings in strings the property list
-// at site holds, in the order the parse of its object found them, at most
-// [maxContentFormatViolationsPerStream], all one content stream states of
-// them. They are read once a site, through
-// [document.Document.VisitObjectFormatViolations], so an object whose record
-// keeps only some of its findings is parsed once more and holds only these.
-func (j *propertyListJudge) siteViolations(ctx context.Context, site propertyListSite) []error {
-	key := site.key()
-	if vs, ok := j.sites[key]; ok {
-		return vs
-	}
-	var vs []error
-	j.doc.VisitObjectFormatViolations(ctx, site.objNum, func(v error) {
-		if len(vs) >= maxContentFormatViolationsPerStream || !isHexStringViolation(v) {
-			return
-		}
-		if ev, ok := errors.AsType[*parser.EntryViolationError](v); ok {
-			if _, inList := site.holds(ev); inList {
-				vs = append(vs, v)
-			}
-		}
-	})
-	j.sites[key] = vs
-	return vs
 }
 
 // drawnStreamHexStrings states the hex string tests, ISO 19005-1/2/3, 6.1.6
