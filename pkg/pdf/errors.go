@@ -129,8 +129,12 @@ var (
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] of text;
 	// by [Reader.ExtractSignatures] and [Reader.VerifySignatures] for a field
 	// tree more than 65 levels deep or signature field names past that
-	// sixteenth. A Reader opened with a larger MaxStreamBytes lists a form
-	// past the text bound. [IsInvalidInput] reports it. The calls that
+	// sixteenth. [Writer.WriteTo] returns it instead of
+	// [ErrFormFieldNotFound] for a [Writer.SetFormField] or
+	// [Writer.SetFormFieldValues] whose field may lie past the depth its
+	// search reads: below 33 levels of /Fields, or under a widget with more
+	// than 63 parents. A Reader opened with a larger MaxStreamBytes lists a
+	// form past the text bound. [IsInvalidInput] reports it. The calls that
 	// list nothing read such a form as they read any other:
 	// [Reader.HasSignatures], [Writer.DroppedSignatures], [Writer.FlattenForm],
 	// [Writer.Sign], validation and remediation.

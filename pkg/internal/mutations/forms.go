@@ -57,7 +57,10 @@ type FieldOptions struct {
 // creating the interactive form when the document states none, so a viewer
 // that reads the form finds the value. A name found in neither returns
 // [ErrFormFieldNotFound], and a value the field cannot hold
-// [ErrFormFieldValue] (see [checkFieldValue]).
+// [ErrFormFieldValue] (see [checkFieldValue]). A name found in neither where
+// a search stopped at its depth bound below a field whose name begins it
+// returns [fieldname.ErrFormTooLarge] instead: the field may lie past the
+// bound, so "not found" is not known.
 //
 // The form, its fields and the widgets are read from alloc first, as earlier
 // stages staged them: each is rewritten from what is read, so reading the
@@ -122,9 +125,9 @@ func setField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 		da:      formDefaultAppearance(ctx, doc, alloc, catalogDict),
 		fonts:   newTextFonts(opts.Fonts),
 	}
-	found := false
+	found, cut := false, false
 	if len(fieldsArr) > 0 {
-		found, err = findAndSetField(ctx, doc, alloc, fieldsArr, name, val, look)
+		found, cut, err = findAndSetField(ctx, doc, alloc, fieldsArr, name, val, look)
 		if err != nil {
 			return err
 		}
@@ -133,9 +136,12 @@ func setField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 	// Not in the form: the field may exist only as a page widget.
 	var registered ast.PdfIndirectRef
 	if !found {
-		ref, ok, err := setPageWidgetField(ctx, alloc, doc, name, val, look)
+		ref, ok, widgetCut, err := setPageWidgetField(ctx, alloc, doc, name, val, look)
 		if err != nil {
 			return err
+		}
+		if !ok && (cut || widgetCut) {
+			return fmt.Errorf("%w: the search for field %q stopped at its depth bound", fieldname.ErrFormTooLarge, warn.Shown(name))
 		}
 		if !ok {
 			return fmt.Errorf("%w: %q", ErrFormFieldNotFound, name)
@@ -179,7 +185,8 @@ func setField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 
 // setPageWidgetField finds the field a page widget presents by its fully
 // qualified name and writes the value on it, returning the field's reference so
-// the caller can register it.
+// the caller can register it. It reports too whether a widget named so was
+// passed over because its /Parent chain runs past [maxFieldTreeDepth].
 //
 // A widget either is the field, carrying /T and /FT itself, or presents one
 // through /Parent (ISO 32000-1, 12.7.3.1). The name is built from the /T chain,
@@ -192,23 +199,24 @@ func setPageWidgetField(
 	name string,
 	val fieldValue,
 	look *fieldAppearances,
-) (ast.PdfIndirectRef, bool, error) {
+) (ast.PdfIndirectRef, bool, bool, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil {
-		return ast.PdfIndirectRef{}, false, nil //nolint:nilerr // No catalog holds no widget, and the caller reports the field as not found.
+		return ast.PdfIndirectRef{}, false, false, nil //nolint:nilerr // No catalog holds no widget, and the caller reports the field as not found.
 	}
 	pages, err := document.ResolvePages(ctx, doc, catalog)
 	if err != nil {
-		return ast.PdfIndirectRef{}, false, nil //nolint:nilerr // No page tree holds no widget, and the caller reports the field as not found.
+		return ast.PdfIndirectRef{}, false, false, nil //nolint:nilerr // No page tree holds no widget, and the caller reports the field as not found.
 	}
 	// Widgets of one field share its ancestors: each field's partial name is
 	// decoded and compared with the target once, and no widget's name is
 	// built.
 	target, places := fieldname.NewTargets(name).Match(), newWidgetPlaces(ctx, alloc, doc)
+	cut := false
 
 	for _, page := range pages {
 		if err := ctx.Err(); err != nil {
-			return ast.PdfIndirectRef{}, false, fmt.Errorf("setting form field canceled: %w", err)
+			return ast.PdfIndirectRef{}, false, false, fmt.Errorf("setting form field canceled: %w", err)
 		}
 		annotsObj, ok := latestPageDict(alloc, page)["Annots"]
 		if !ok {
@@ -224,6 +232,9 @@ func setPageWidgetField(
 			}
 			fieldObj, fieldDict, entries, qualified, ok := widgetFieldIdentity(ctx, doc, alloc, places.partials, annotObj)
 			if !ok || !target.Equal(qualified) {
+				// The whole chain names the target, and the identity read
+				// only its first nodes.
+				cut = cut || parentChainLonger(ctx, alloc, doc, annotObj, maxFieldTreeDepth)
 				continue
 			}
 			ref, isRef := fieldObj.(ast.PdfIndirectRef)
@@ -234,7 +245,7 @@ func setPageWidgetField(
 			}
 
 			if err := writeFieldValue(ctx, doc, alloc, ref, fieldDict, name, entries, val, look); err != nil {
-				return ast.PdfIndirectRef{}, false, err
+				return ast.PdfIndirectRef{}, false, false, err
 			}
 
 			// ISO 32000-1, 12.7.2: /Fields lists the document's ROOT fields.
@@ -244,10 +255,29 @@ func setPageWidgetField(
 			if !ok {
 				rootRef = ref
 			}
-			return rootRef, true, nil
+			return rootRef, true, false, nil
 		}
 	}
-	return ast.PdfIndirectRef{}, false, nil
+	return ast.PdfIndirectRef{}, false, cut, nil
+}
+
+// parentChainLonger reports whether the /Parent chain from the widget
+// annotObj up holds more than n nodes, the widget counted, objects read from
+// alloc first. A chain that comes back to a node it passed ends there.
+func parentChainLonger(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotObj ast.PdfObject, n int) bool {
+	node, err := resolveDictAllocFirst(ctx, alloc, doc, annotObj)
+	if err != nil || node == nil {
+		return false
+	}
+	seen := make(map[int]bool)
+	for range n {
+		_, parent, ok := fieldParentAllocFirst(ctx, alloc, doc, node, seen)
+		if !ok {
+			return false
+		}
+		node = parent
+	}
+	return true
 }
 
 // rootFieldRef returns the outermost field object a widget belongs to, which is
@@ -413,15 +443,18 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 
 // findAndSetField recursively traverses the root fields in fields to find the
 // field targetName and write val on it. The entries a kid does not state it
-// takes from its ancestors (ISO 32000-1, 12.7.3.1), which carry them down.
-func findAndSetField(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, targetName string, val fieldValue, look *fieldAppearances) (bool, error) {
+// takes from its ancestors (ISO 32000-1, 12.7.3.1), which carry them down. It
+// reports whether it found the field, and whether the search stopped at its
+// depth bound below a field whose name begins targetName.
+func findAndSetField(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, targetName string, val fieldValue, look *fieldAppearances) (bool, bool, error) {
 	fs := &fieldSearch{
 		target:   fieldname.NewTargets(targetName),
 		names:    fieldname.NewPartials(ctx, doc),
 		onPath:   make(map[int]bool),
 		searched: make(map[fieldSearchKey]bool),
 	}
-	return findAndSetFieldAt(ctx, doc, alloc, fields, fs.target.Root(), fieldEntries{}, targetName, val, look, fs, 0)
+	found, err := findAndSetFieldAt(ctx, doc, alloc, fields, fs.target.Root(), fieldEntries{}, targetName, val, look, fs, 0)
+	return found, fs.cut, err
 }
 
 // fieldSearchKey keys one unit of a [findAndSetField] search: an indirect
@@ -448,6 +481,9 @@ type fieldSearch struct {
 	onPath map[int]bool
 	// searched holds the units already searched without a match.
 	searched map[fieldSearchKey]bool
+	// cut is set when the search passes over a field below its depth bound:
+	// the target may lie there.
+	cut bool
 }
 
 // firstSearch reports whether obj, reached under parent with the inherited
@@ -514,17 +550,19 @@ func (fs *fieldSearch) leave(obj ast.PdfObject) {
 // ([fieldname.Targets]), and none is built: a kid's name repeats its parent's, so
 // building each made bytes of the parent's length at every kid. The descent
 // borrows [maxFieldParentDepth], named for the /Parent ascent, for the stack's
-// sake, as signedFieldWalk does.
+// sake, as signedFieldWalk does. A field below it lies under a parent whose
+// name begins the target's, so passing over it sets fs.cut.
 func findAndSetFieldAt(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, fields ast.PdfArray, parentName fieldname.Cursor, parent fieldEntries, targetName string, val fieldValue, look *fieldAppearances, fs *fieldSearch, depth int) (bool, error) {
-	if depth > maxFieldParentDepth {
-		return false, nil
-	}
 	for _, fieldObj := range fields {
 		if err := ctx.Err(); err != nil {
 			return false, fmt.Errorf("searching the form fields: %w", err)
 		}
 		if !fs.firstSearch(fieldObj, parentName, parent) {
 			continue
+		}
+		if depth > maxFieldParentDepth {
+			fs.cut = true
+			return false, nil
 		}
 		var fieldRef ast.PdfIndirectRef
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
