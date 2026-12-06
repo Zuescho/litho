@@ -52,6 +52,113 @@ func limitedCopy(ctx context.Context, buf *bytes.Buffer, r io.Reader, limit int6
 	}
 }
 
+const (
+	// collectRound is how many decoded bytes [collect] reads between two
+	// looks at the context, as limitedCopy does.
+	collectRound = 1 << 20
+
+	// scratchBlockBytes is the size of a scratch block [collect] decodes
+	// into: a decode of up to this many bytes takes one.
+	scratchBlockBytes = 64 << 10
+
+	// maxIdleScratchBlocks bounds the scratch blocks kept between decodes:
+	// 128 blocks, 8 MiB whatever the streams decoded before. A memory bound,
+	// not spec-mandated: it covers a few decodes of the 1 MiB content of a
+	// dense page at once, and a decode that needs more blocks allocates them
+	// and drops them when it is done, so a large stream leaves nothing held
+	// past the bound.
+	maxIdleScratchBlocks = 128
+)
+
+// idleScratch holds the idle scratch blocks, at most maxIdleScratchBlocks.
+// Unlike a sync.Pool it keeps them across garbage collections, which a
+// program that collects often (a low GOGC) runs between nearly every two
+// decodes.
+var idleScratch = make(chan []byte, maxIdleScratchBlocks)
+
+// takeScratch returns an empty scratch block of scratchBlockBytes capacity.
+func takeScratch() []byte {
+	select {
+	case b := <-idleScratch:
+		return b[:0]
+	default:
+		return make([]byte, 0, scratchBlockBytes)
+	}
+}
+
+// dropScratch makes a scratch block idle, or leaves it to the garbage
+// collector once maxIdleScratchBlocks are idle.
+func dropScratch(b []byte) {
+	select {
+	case idleScratch <- b:
+	default:
+	}
+}
+
+// collect reads r to its end, or to its first error, and returns what it
+// read in one slice of exactly that length. It reads in rounds of
+// collectRound bytes, as limitedCopy copies, and returns ctx.Err() when the
+// context is done before a round. Past limit bytes, the stream budget
+// [limits.DefaultMaxStreamBytes] describes, it fails with
+// [ErrDecompressionBomb] and returns nothing.
+//
+// An error r returns, other than io.EOF, is returned with the bytes read
+// before it: the caller decides whether they stand (see
+// [keepsDamagedPrefix]). Like io.CopyN, a round that reads all its bytes
+// leaves an error r returns with the last of them to the next read.
+//
+// The output is read into scratch blocks and copied once into the result:
+// growing one buffer by doubling allocated about twice the output in all,
+// then a copy of it, and the buffer stayed in a pool at the size of the
+// largest stream decoded since the last collection.
+func collect(ctx context.Context, r io.Reader, limit int64) ([]byte, error) {
+	var held [32][]byte
+	blocks := held[:0]
+	defer func() {
+		for _, b := range blocks {
+			dropScratch(b)
+		}
+	}()
+	var total int64
+	var err error
+	for {
+		if err = ctx.Err(); err != nil {
+			break
+		}
+		round := 0
+		var rerr error
+		for round < collectRound && rerr == nil {
+			last := len(blocks) - 1
+			if last < 0 || len(blocks[last]) == cap(blocks[last]) {
+				blocks = append(blocks, takeScratch())
+				last++
+			}
+			cur := blocks[last]
+			n, e := r.Read(cur[len(cur):min(cap(cur), len(cur)+collectRound-round)])
+			blocks[last] = cur[:len(cur)+n]
+			round += n
+			total += int64(n)
+			rerr = e
+			if total > limit {
+				return nil, fmt.Errorf("output exceeds %d bytes: %w", limit, ErrDecompressionBomb)
+			}
+		}
+		if round == collectRound {
+			continue
+		}
+		if rerr != io.EOF {
+			err = rerr
+		}
+		break
+	}
+	out := make([]byte, total)
+	off := 0
+	for _, b := range blocks {
+		off += copy(out[off:], b)
+	}
+	return out, err
+}
+
 // bufPool reuses bytes.Buffer instances across stream decompression calls
 // to reduce GC pressure from repeated allocations.
 var bufPool = sync.Pool{
@@ -478,21 +585,18 @@ func decodeFlateDecode(ctx context.Context, data []byte, limit int64) ([]byte, e
 	inf := takeInflater(body)
 	defer inf.release()
 	src := &inf.src
-	buf := bufPool.Get().(*bytes.Buffer)
-	buf.Reset()
-	defer bufPool.Put(buf)
-	copyErr := limitedCopy(ctx, buf, inf.r, limit)
+	result, copyErr := collect(ctx, inf.r, limit)
 
-	// A decompression bomb is not a damaged stream: limitedCopy reports one
-	// only after the budget has been buffered, and keeping that buffer would
-	// hand the caller a stream silently truncated at the cap. decodeLZW,
+	// A decompression bomb is not a damaged stream: collect reports one once
+	// the output passes the budget, and keeping what it holds would hand the
+	// caller a stream silently truncated at the cap. decodeLZW,
 	// decodeCCITTFax and decodeBrotli all propagate the same error.
 	if errors.Is(copyErr, ErrDecompressionBomb) {
 		return nil, fmt.Errorf("FlateDecode %w", copyErr)
 	}
 
-	// Cancellation is not a damaged stream either. limitedCopy reports
-	// ctx.Err() between chunks, so a chunk has always been buffered by then,
+	// Cancellation is not a damaged stream either. collect reports
+	// ctx.Err() between rounds, so a round has always been decoded by then,
 	// and keeping it would tell the caller a cancelled decode produced the
 	// bytes up to wherever cancellation landed. Tested with a context whose
 	// Err reports cancellation only after the first chunk, since one cancelled
@@ -501,14 +605,12 @@ func decodeFlateDecode(ctx context.Context, data []byte, limit int64) ([]byte, e
 		return nil, copyErr
 	}
 
-	if buf.Len() == 0 {
+	if len(result) == 0 {
 		if err := emptyFlateError(copyErr, framed, body[len(body)-src.Len():]); err != nil {
 			return nil, err
 		}
 		return []byte{}, nil
 	}
-	result := make([]byte, buf.Len())
-	copy(result, buf.Bytes())
 	switch {
 	case copyErr != nil && (!errors.Is(copyErr, io.ErrUnexpectedEOF) || !endsAtSyncFlush(body)):
 		return result, fmt.Errorf("%w: FlateDecode: %w", errDamagedData, copyErr)

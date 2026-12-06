@@ -120,3 +120,71 @@ func TestDecodeFlate_SmallStreamsReuseTheDecompressor(t *testing.T) {
 		t.Errorf("allocated %d bytes a 300-byte stream, want under %d", per, 20<<10)
 	}
 }
+
+// TestDecodeFlate_AllocatesTheOutputOnce pins that a decode allocates its
+// output about once, even with every pool emptied before it by a garbage
+// collection: a buffer grown by doubling allocated about twice the output,
+// then a copy of it. The stream decodes to 1,048,594 bytes, the content of a
+// dense page, just past the 1 MiB a doubling buffer reaches.
+//
+// Not parallel, so no other test allocates while the heap is measured.
+func TestDecodeFlate_AllocatesTheOutputOnce(t *testing.T) {
+	want := sampleText(7, 1<<20+18)
+	data := zlibOf(t, want)
+	ctx := context.Background()
+
+	const decodes = 4
+	var total uint64
+	for range decodes {
+		runtime.GC()
+		runtime.GC()
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
+		got, err := decodeFlateDecode(ctx, data, limits.DefaultMaxStreamBytes)
+		runtime.ReadMemStats(&after)
+		if err != nil || !bytes.Equal(got, want) {
+			t.Fatalf("decode: %d bytes, %v; want its %d bytes", len(got), err, len(want))
+		}
+		if len(got) != cap(got) {
+			t.Errorf("output holds %d bytes in %d of capacity, want no spare capacity", len(got), cap(got))
+		}
+		total += after.TotalAlloc - before.TotalAlloc
+	}
+	// The scratch blocks of the first decode, 1 MiB, are allocated once and
+	// kept.
+	if limit := uint64(decodes*len(want)) + 2<<20; total > limit {
+		t.Errorf("%d decodes of %d bytes allocated %d bytes, want under %d", decodes, len(want), total, limit)
+	}
+}
+
+// TestDecodeFlate_LargeStreamLeavesNothingHeld pins the bound on what the
+// decoding keeps once a large stream is done: at most maxIdleScratchBlocks
+// blocks, 8 MiB, where a pooled buffer stayed at the size the stream grew it
+// to, 128 MiB for this one, until two garbage collections passed.
+//
+// Not parallel, so no other test allocates while the heap is measured.
+func TestDecodeFlate_LargeStreamLeavesNothingHeld(t *testing.T) {
+	data := zerosFlate(t, 64)
+	ctx := context.Background()
+
+	runtime.GC()
+	var before runtime.MemStats
+	runtime.ReadMemStats(&before)
+	// The output is dropped as the call returns, so the collection frees it.
+	if n, err := decodedLen(ctx, data); err != nil || n != 64<<20 {
+		t.Fatalf("decode: %d bytes, %v; want %d", n, err, 64<<20)
+	}
+	runtime.GC()
+	var after runtime.MemStats
+	runtime.ReadMemStats(&after)
+	held := int64(after.HeapAlloc) - int64(before.HeapAlloc)
+	if bound := int64(maxIdleScratchBlocks*scratchBlockBytes) + 4<<20; held > bound {
+		t.Errorf("a 64 MiB decode left %d bytes held, want at most %d", held, bound)
+	}
+}
+
+// decodedLen decodes FlateDecode data and returns how many bytes it gave.
+func decodedLen(ctx context.Context, data []byte) (int, error) {
+	got, err := decodeFlateDecode(ctx, data, limits.DefaultMaxStreamBytes)
+	return len(got), err
+}
