@@ -475,12 +475,13 @@ func decodeFlateDecode(ctx context.Context, data []byte, limit int64) ([]byte, e
 	if err != nil {
 		return nil, err
 	}
-	src := bytes.NewReader(body)
-	r := flate.NewReader(src)
+	inf := takeInflater(body)
+	defer inf.release()
+	src := &inf.src
 	buf := bufPool.Get().(*bytes.Buffer)
 	buf.Reset()
 	defer bufPool.Put(buf)
-	copyErr := limitedCopy(ctx, buf, r, limit)
+	copyErr := limitedCopy(ctx, buf, inf.r, limit)
 
 	// A decompression bomb is not a damaged stream: limitedCopy reports one
 	// only after the budget has been buffered, and keeping that buffer would
@@ -520,6 +521,48 @@ func decodeFlateDecode(ctx context.Context, data []byte, limit int64) ([]byte, e
 		return result, fmt.Errorf("%w: FlateDecode: %w", errSalvagedData, defect)
 	}
 	return result, nil
+}
+
+// inflater is a Flate decompressor with the reader of the data it decodes.
+// flate.NewReader allocates the decompressor's 32 KiB window and its tables
+// anew for every stream, about 40 KiB, which a document of small streams
+// pays thousands of times; a decompressor reset to new data
+// ([flate.Resetter]) keeps them.
+type inflater struct {
+	src bytes.Reader
+	r   io.ReadCloser
+}
+
+// inflaters holds the idle decompressors. A sync.Pool hands each to one
+// decode at a time, so concurrent decodes never share one, and drops the idle
+// ones at a garbage collection, so it holds at most one a processor between
+// collections.
+var inflaters = sync.Pool{
+	New: func() any {
+		inf := new(inflater)
+		inf.r = flate.NewReader(&inf.src)
+		return inf
+	},
+}
+
+// takeInflater returns an idle decompressor reading body from its start.
+// The caller returns it with [inflater.release] once it reads no more.
+func takeInflater(body []byte) *inflater {
+	inf := inflaters.Get().(*inflater)
+	inf.src.Reset(body)
+	if err := inf.r.(flate.Resetter).Reset(&inf.src, nil); err != nil {
+		// compress/flate's Reset fails on nothing given no dictionary; a
+		// decompressor that did fail is dropped for a new one.
+		inf.r = flate.NewReader(&inf.src)
+	}
+	return inf
+}
+
+// release drops the decompressor's hold on the data it read, so an idle one
+// keeps no stream alive, and makes it idle.
+func (inf *inflater) release() {
+	inf.src.Reset(nil)
+	inflaters.Put(inf)
 }
 
 // checksumDefect returns what is wrong with the Adler-32 checksum (RFC 1950,
