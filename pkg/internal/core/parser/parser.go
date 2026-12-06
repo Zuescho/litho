@@ -124,6 +124,20 @@ type Parser struct {
 	// See [Parser.parseArray].
 	elements []ast.PdfObject
 
+	// violationCap bounds the format violations of one class
+	// [Parser.FormatViolations] keeps ([Parser.WithViolationCap]), or is 0,
+	// classKept counts the kept ones by class, and DroppedViolations the
+	// others.
+	violationCap int
+	classKept    map[error]int
+	// DroppedViolations counts, by class ([ViolationClass]), the format
+	// violations past the cap of [Parser.WithViolationCap], which
+	// [Parser.FormatViolations] does not hold.
+	DroppedViolations map[error]int
+	// visit receives each format violation in place of
+	// [Parser.FormatViolations] ([Parser.WithViolationVisitor]), or is nil.
+	visit func(error)
+
 	// held is what the values the parser built hold ([Parser.Held]), and
 	// heldLimit the bound [Parser.WithObjectLimit] set on it, or 0.
 	held      int64
@@ -267,11 +281,91 @@ func (p *Parser) Position() int64 {
 // recordViolation records the format violation "compliance: msg" under the
 // sentinel of its class, which a consumer matches with [errors.Is].
 func (p *Parser) recordViolation(class error, msg string) {
-	if p.checkFormat {
-		v := NewFormatViolation(class, "compliance: "+msg)
-		p.FormatViolations = append(p.FormatViolations, v)
-		p.chargeViolation(violationBytes + int64(len(v.Error())))
+	if p.checkFormat && !p.dropsViolation(class) {
+		p.keepViolation(NewFormatViolation(class, "compliance: "+msg), 0)
 	}
+}
+
+// WithViolationCap keeps at most n format violations of each class
+// ([ViolationClass]) in [Parser.FormatViolations], the first ones the parse
+// records, and counts the others by class in [Parser.DroppedViolations]
+// without building them. A cap of zero or less keeps every violation.
+func (p *Parser) WithViolationCap(n int) *Parser {
+	p.violationCap = n
+	return p
+}
+
+// WithViolationVisitor hands each format violation to visit as the parse
+// records it, in place of keeping it in [Parser.FormatViolations]: a caller
+// that reads each violation once holds none of them. It implies format
+// checking.
+func (p *Parser) WithViolationVisitor(visit func(error)) *Parser {
+	p.checkFormat = true
+	p.visit = visit
+	return p
+}
+
+// violationClasses are the classes [ViolationClass] tells apart among the
+// format violations the parser records, the most specific first.
+var violationClasses = []error{
+	ErrHexStringOddDigits,
+	ErrHexStringInvalidChar,
+	ErrStreamLengthMismatch,
+	ErrStreamKeywordEOL,
+	ErrStreamMissingLength,
+	ErrNumberExponent,
+}
+
+// ViolationClass returns the class of the format violation v: the sentinel
+// the parser records it under, or, for a violation built with
+// [NewFormatViolation] elsewhere, the class given there. It returns nil for
+// an error that is no format violation. Two violations of one class answer
+// to the same rule of a profile, so a count by class is a count by rule.
+func ViolationClass(v error) error {
+	for _, class := range violationClasses {
+		if errors.Is(v, class) {
+			return class
+		}
+	}
+	var fv *formatViolationError
+	if errors.As(v, &fv) {
+		return fv.class
+	}
+	return nil
+}
+
+// dropsViolation reports whether a violation of class is past the cap of
+// [Parser.WithViolationCap], and counts it if so, so that the caller builds
+// nothing of it. A visitor receives every violation.
+func (p *Parser) dropsViolation(class error) bool {
+	if p.visit != nil || p.violationCap <= 0 {
+		return false
+	}
+	class = ViolationClass(class)
+	if p.classKept[class] < p.violationCap {
+		if p.classKept == nil {
+			p.classKept = make(map[error]int)
+		}
+		p.classKept[class]++
+		return false
+	}
+	if p.DroppedViolations == nil {
+		p.DroppedViolations = make(map[error]int)
+	}
+	p.DroppedViolations[class]++
+	return true
+}
+
+// keepViolation hands v to the visitor, or keeps it in
+// [Parser.FormatViolations] and charges it with extra bytes beside its
+// message to the object's bound.
+func (p *Parser) keepViolation(v error, extra int64) {
+	if p.visit != nil {
+		p.visit(v)
+		return
+	}
+	p.FormatViolations = append(p.FormatViolations, v)
+	p.chargeViolation(violationBytes + int64(len(v.Error())) + extra)
 }
 
 // violationBytes is what one recorded format violation holds beside its
@@ -323,19 +417,15 @@ func NewFormatViolation(class error, msg string) error {
 	return &formatViolationError{msg: msg, class: class}
 }
 
-// recordViolationErr is [Parser.recordViolation] for a violation whose message
-// is built from its sentinel: it records err, the sentinel or an error
-// wrapping it, as "compliance: " followed by err's message.
-func (p *Parser) recordViolationErr(err error) {
-	if p.checkFormat {
-		v := fmt.Errorf("compliance: %w", err)
-		p.FormatViolations = append(p.FormatViolations, v)
-		n := violationBytes + int64(len(v.Error()))
-		if e, ok := err.(*EntryViolationError); ok {
-			n += int64(len(e.Path)) * entryStepBytes
-		}
-		p.chargeViolation(n)
+// keepViolationErr keeps err, admitted under the cap, a violation whose
+// message is built from its sentinel: the sentinel or an error wrapping it,
+// read as "compliance: " followed by err's message.
+func (p *Parser) keepViolationErr(err error) {
+	var extra int64
+	if e, ok := err.(*EntryViolationError); ok {
+		extra = int64(len(e.Path)) * entryStepBytes
 	}
+	p.keepViolation(fmt.Errorf("compliance: %w", err), extra)
 }
 
 // EntryViolationError is a format violation in a string read inside the value
@@ -380,14 +470,17 @@ func (e *EntryViolationError) Error() string { return e.err.Error() }
 // Unwrap returns the wrapped violation.
 func (e *EntryViolationError) Unwrap() error { return e.err }
 
-// recordStringViolation is [Parser.recordViolationErr] for a violation in the
-// string being read, which it records as an [EntryViolationError] when the
-// string is read inside the value of a dictionary entry.
+// recordStringViolation records err, a violation in the string being read,
+// as an [EntryViolationError] when the string is read inside the value of a
+// dictionary entry.
 func (p *Parser) recordStringViolation(err error) {
+	if !p.checkFormat || p.dropsViolation(err) {
+		return
+	}
 	if n := len(p.entryPath); n > 0 {
 		err = &EntryViolationError{Key: p.entryPath[n-1].Key, Depth: p.depth, Path: slices.Clone(p.entryPath), err: err}
 	}
-	p.recordViolationErr(err)
+	p.keepViolationErr(err)
 }
 
 // Peek returns the token n positions ahead without consuming it.
