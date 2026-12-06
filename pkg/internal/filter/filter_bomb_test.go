@@ -14,7 +14,7 @@ import (
 // TestDecodeStream_FlateOverTheCapIsRefused pins that a decompression bomb is
 // reported rather than silently truncated.
 //
-// limitedCopy stops at the stream budget and returns ErrDecompressionBomb,
+// collect stops at the stream budget and returns ErrDecompressionBomb,
 // but decodeFlateDecode then ran it through the tolerance that salvages
 // damaged streams, which keeps whatever decoded whenever buf.Len() > 0. A bomb
 // always satisfies that, since it is only reported after 256 MB has been

@@ -15,7 +15,7 @@ import (
 // outside -short and not in parallel with one another.
 
 // TestDecoder_PluginOutputOverTheCapIsRefused pins the bound on the plugin
-// path. The stream budget was enforced only inside limitedCopy, which reads
+// path. The stream budget was enforced only inside collect, which reads
 // an io.Reader in chunks; a plugin hands back one finished slice and never
 // touches it, so JBIG2Decode and JPXDecode were the two filter names a
 // document could use to escape the decompression-bomb guard entirely.
@@ -44,7 +44,7 @@ func TestDecoder_PluginOutputOverTheCapIsRefused(t *testing.T) {
 
 // TestDecoder_PluginOutputAtTheCapIsKept is the control that keeps the bound
 // from being a blanket refusal, and pins the boundary on the same side as
-// limitedCopy, which compares with > and so keeps a stream exactly at the cap.
+// collect, which compares with > and so keeps a stream exactly at the cap.
 func TestDecoder_PluginOutputAtTheCapIsKept(t *testing.T) {
 	if testing.Short() {
 		t.Skip("allocates 256 MB")

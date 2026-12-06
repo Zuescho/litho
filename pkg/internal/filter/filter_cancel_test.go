@@ -15,10 +15,10 @@ import (
 // cancelled one from then on.
 //
 // context.Context is an interface, so cancellation can be placed exactly where
-// it matters: after limitedCopy has buffered a chunk, with no timing
-// dependence. A context cancelled up front cannot test this at all, because
-// limitedCopy checks before it copies anything, leaving an empty buffer that
-// decodeFlateDecode reports correctly whether or not the defect is present.
+// it matters: after collect has read a round, with no timing dependence. A
+// context cancelled up front cannot test this at all, because collect checks
+// before it reads anything, leaving no output that decodeFlateDecode reports
+// correctly whether or not the defect is present.
 type cancelAfter struct {
 	context.Context
 	calls int
@@ -34,7 +34,7 @@ func (c *cancelAfter) Err() error {
 }
 
 // zerosFlate returns a zlib stream that decodes to mb megabytes of zeros, so
-// the copy spans several of limitedCopy's 1 MB chunks.
+// the decode spans several of collect's 1 MiB rounds.
 func zerosFlate(t *testing.T, mb int) []byte {
 	t.Helper()
 
@@ -52,24 +52,23 @@ func zerosFlate(t *testing.T, mb int) []byte {
 	return buf.Bytes()
 }
 
-// TestLimitedCopy_ReportsCancellationWithDataAlreadyBuffered pins the state a
-// caller then has to handle: the context error is returned while buf already
-// holds a chunk. Without this the end-to-end test below could pass for the
-// wrong reason, on an empty buffer.
-func TestLimitedCopy_ReportsCancellationWithDataAlreadyBuffered(t *testing.T) {
+// TestCollect_ReportsCancellationWithDataAlreadyRead pins the state a caller
+// then has to handle: the context error is returned with the bytes of a
+// round already read. Without this the end-to-end test below could pass for
+// the wrong reason, on no output.
+func TestCollect_ReportsCancellationWithDataAlreadyRead(t *testing.T) {
 	t.Parallel()
 
 	ctx := &cancelAfter{Context: context.Background(), n: 1}
-	var buf bytes.Buffer
-	err := limitedCopy(ctx, &buf, bytes.NewReader(make([]byte, 4<<20)), limits.DefaultMaxStreamBytes)
+	out, err := collect(ctx, bytes.NewReader(make([]byte, 4<<20)), limits.DefaultMaxStreamBytes)
 
 	if !errors.Is(err, context.Canceled) {
-		t.Fatalf("limitedCopy error = %v, want context.Canceled", err)
+		t.Fatalf("collect error = %v, want context.Canceled", err)
 	}
-	if buf.Len() == 0 {
-		t.Fatal("buffer empty: cancellation landed before any copy, so this fixture cannot exercise the caller's tolerance")
+	if len(out) == 0 {
+		t.Fatal("no output: cancellation landed before any read, so this fixture cannot exercise the caller's tolerance")
 	}
-	t.Logf("cancelled with %d bytes already buffered", buf.Len())
+	t.Logf("cancelled with %d bytes already read", len(out))
 }
 
 // TestDecodeStream_FlateCancelledMidCopyIsReported pins that a cancelled

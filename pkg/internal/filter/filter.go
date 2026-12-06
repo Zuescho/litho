@@ -25,36 +25,9 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// limitedCopy copies from r to buf in 1 MB chunks up to limit bytes, the
-// stream budget [limits.DefaultMaxStreamBytes] describes, and fails with
-// [ErrDecompressionBomb] once buf holds more. Context is checked between
-// chunks so callers can cancel long decompression.
-//
-// An error r returns, other than io.EOF, is returned with whatever buf holds
-// by then: the caller decides whether the bytes decoded before damaged data
-// stand (see [keepsDamagedPrefix]).
-func limitedCopy(ctx context.Context, buf *bytes.Buffer, r io.Reader, limit int64) error {
-	const chunk = 1 << 20 // 1 MB
-	for {
-		if err := ctx.Err(); err != nil {
-			return err
-		}
-		_, err := io.CopyN(buf, r, chunk)
-		if int64(buf.Len()) > limit {
-			return fmt.Errorf("output exceeds %d bytes: %w", limit, ErrDecompressionBomb)
-		}
-		if err == io.EOF {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-	}
-}
-
 const (
 	// collectRound is how many decoded bytes [collect] reads between two
-	// looks at the context, as limitedCopy does.
+	// looks at the context, so a caller can cancel a long decompression.
 	collectRound = 1 << 20
 
 	// scratchBlockBytes is the size of a scratch block [collect] decodes
@@ -97,21 +70,21 @@ func dropScratch(b []byte) {
 
 // collect reads r to its end, or to its first error, and returns what it
 // read in one slice of exactly that length. It reads in rounds of
-// collectRound bytes, as limitedCopy copies, and returns ctx.Err() when the
-// context is done before a round. Past limit bytes, the stream budget
-// [limits.DefaultMaxStreamBytes] describes, it fails with
-// [ErrDecompressionBomb] and returns nothing.
+// collectRound bytes and returns ctx.Err() when the context is done before a
+// round. Past limit bytes, the stream budget [limits.DefaultMaxStreamBytes]
+// describes, it fails with [ErrDecompressionBomb] and returns nothing.
 //
 // An error r returns, other than io.EOF, is returned with the bytes read
 // before it: the caller decides whether they stand (see
 // [keepsDamagedPrefix]). Like io.CopyN, a round that reads all its bytes
 // leaves an error r returns with the last of them to the next read.
 //
-// The output is read into scratch blocks and copied once into the result:
-// growing one buffer by doubling allocated about twice the output in all,
-// then a copy of it, and the buffer stayed in a pool at the size of the
+// The output is read into scratch blocks and copied once into the result. A
+// buffer grown by doubling would allocate about twice the output, then the
+// copy, and a pool of such buffers would hold each at the size of the
 // largest stream decoded since the last collection.
 func collect(ctx context.Context, r io.Reader, limit int64) ([]byte, error) {
+	// held lists the blocks of up to 2 MiB of output without allocating.
 	var held [32][]byte
 	blocks := held[:0]
 	defer func() {
@@ -157,12 +130,6 @@ func collect(ctx context.Context, r io.Reader, limit int64) ([]byte, error) {
 		off += copy(out[off:], b)
 	}
 	return out, err
-}
-
-// bufPool reuses bytes.Buffer instances across stream decompression calls
-// to reduce GC pressure from repeated allocations.
-var bufPool = sync.Pool{
-	New: func() any { return new(bytes.Buffer) },
 }
 
 // Decodable reports whether the built-in decoders can handle the named
@@ -921,21 +888,16 @@ func decodeLZW(ctx context.Context, data []byte, parms ast.PdfDict, limit int64)
 	}
 
 	r := newLZWReader(bytes.NewReader(data), earlyChange)
-	buf := bufPool.Get().(*bytes.Buffer)
-	buf.Reset()
-	defer bufPool.Put(buf)
-	err := limitedCopy(ctx, buf, r, limit)
+	result, err := collect(ctx, r, limit)
 	if errors.Is(err, ErrDecompressionBomb) {
 		return nil, fmt.Errorf("LZWDecode %w", err)
 	}
 	if err == io.ErrUnexpectedEOF {
 		err = nil
 	}
-	if err != nil && (buf.Len() == 0 || ctx.Err() != nil) {
+	if err != nil && (len(result) == 0 || ctx.Err() != nil) {
 		return nil, err
 	}
-	result := make([]byte, buf.Len())
-	copy(result, buf.Bytes())
 	if err != nil {
 		return result, fmt.Errorf("%w: LZWDecode: %w", errDamagedData, err)
 	}
@@ -1198,15 +1160,10 @@ func pdfBoolOr(v ast.PdfObject, def bool) bool {
 // errDamagedData (see [keepsDamagedPrefix]).
 func decodeBrotli(ctx context.Context, data []byte, limit int64) ([]byte, error) {
 	r := brotli.NewReader(bytes.NewReader(data))
-	buf := bufPool.Get().(*bytes.Buffer)
-	buf.Reset()
-	defer bufPool.Put(buf)
-	err := limitedCopy(ctx, buf, r, limit)
-	if err != nil && (buf.Len() == 0 || ctx.Err() != nil || errors.Is(err, ErrDecompressionBomb)) {
+	result, err := collect(ctx, r, limit)
+	if err != nil && (len(result) == 0 || ctx.Err() != nil || errors.Is(err, ErrDecompressionBomb)) {
 		return nil, fmt.Errorf("brotli decode: %w", err)
 	}
-	result := make([]byte, buf.Len())
-	copy(result, buf.Bytes())
 	if err != nil {
 		return result, fmt.Errorf("%w: BrotliDecode: %w", errDamagedData, err)
 	}

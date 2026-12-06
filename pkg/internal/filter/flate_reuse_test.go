@@ -123,8 +123,8 @@ func TestDecodeFlate_SmallStreamsReuseTheDecompressor(t *testing.T) {
 
 // TestDecodeFlate_AllocatesTheOutputOnce pins that a decode allocates its
 // output about once, even with every pool emptied before it by a garbage
-// collection: a buffer grown by doubling allocated about twice the output,
-// then a copy of it. The stream decodes to 1,048,594 bytes, the content of a
+// collection: a buffer grown by doubling would allocate about twice the
+// output, then a copy of it. The stream decodes to 1,048,594 bytes, the content of a
 // dense page, just past the 1 MiB a doubling buffer reaches.
 //
 // Not parallel, so no other test allocates while the heap is measured.
@@ -159,8 +159,8 @@ func TestDecodeFlate_AllocatesTheOutputOnce(t *testing.T) {
 
 // TestDecodeFlate_LargeStreamLeavesNothingHeld pins the bound on what the
 // decoding keeps once a large stream is done: at most maxIdleScratchBlocks
-// blocks, 8 MiB, where a pooled buffer stayed at the size the stream grew it
-// to, 128 MiB for this one, until two garbage collections passed.
+// blocks, 8 MiB, where a pooled buffer would stay at the size the stream grew
+// it to, 128 MiB for this one, until two garbage collections passed.
 //
 // Not parallel, so no other test allocates while the heap is measured.
 func TestDecodeFlate_LargeStreamLeavesNothingHeld(t *testing.T) {

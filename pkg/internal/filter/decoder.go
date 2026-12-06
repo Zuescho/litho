@@ -440,7 +440,7 @@ func joinNames(names []ast.PdfName) string {
 // claimed filter as decodable, and a skip would hand a caller that trusted
 // them bytes still encoded by it.
 //
-// A plugin returns its whole output in one slice, so [limitedCopy] never sees
+// A plugin returns its whole output in one slice, so [collect] never sees
 // it and the stream budget bounded every built-in filter and no plugin at
 // all. The filter a document names decided whether the bomb guard applied: a
 // blank 17000x17000 JPEG 2000 image encodes to 1,204 bytes and decodes to 289
@@ -466,7 +466,7 @@ func (d *Decoder) applyDecodeFilter(ctx context.Context, data []byte, filterName
 		case err != nil:
 			return nil, err
 		case int64(len(decoded)) > lim.MaxStreamBytes:
-			// Matches limitedCopy: a stream exactly at the cap is kept.
+			// Matches collect: a stream exactly at the cap is kept.
 			return nil, fmt.Errorf("%s plugin output of %d bytes exceeds %d: %w", filterName, len(decoded), lim.MaxStreamBytes, ErrDecompressionBomb)
 		default:
 			return decoded, nil

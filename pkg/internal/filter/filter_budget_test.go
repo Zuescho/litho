@@ -63,7 +63,7 @@ func TestDecoder_LoweredBudgetRefusesARunLengthBomb(t *testing.T) {
 }
 
 // TestDecoder_LoweredBudgetBoundsPluginsAndCCITT pins the two outputs that
-// never pass through limitedCopy: a plugin's slice and CCITTFaxDecode's rows.
+// never pass through collect: a plugin's slice and CCITTFaxDecode's rows.
 func TestDecoder_LoweredBudgetBoundsPluginsAndCCITT(t *testing.T) {
 	t.Parallel()
 

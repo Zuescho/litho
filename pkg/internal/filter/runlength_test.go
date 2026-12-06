@@ -99,7 +99,7 @@ func runLengthBomb(n int) []byte {
 // the budget as it decodes rather than after building the whole output: a
 // stream whose output would be 256 MiB fails under a 1 MiB budget having
 // allocated a few MiB at most. A stream exactly at the budget is kept, as
-// limitedCopy keeps one.
+// collect keeps one.
 //
 // Not parallel, so no other test allocates while the heap is measured.
 func TestDecodeRunLength_BoundedWhileDecoding(t *testing.T) {
