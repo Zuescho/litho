@@ -1397,6 +1397,38 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	}
 }
 
+// TestText_FieldLanguageIsItsOwn locks the direction of a field that
+// states no language: it reads left to right, as the en-US text it
+// prints, where a plain run beside it takes the right-to-left language
+// its box's list style states.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web at 08:00 UTC on 6 December 2026, prints the two lines below in
+//     a box whose list style gives lang="he-IL" to its first level.
+func TestText_FieldLanguageIsItsOwn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ name, runs, want string }{
+		{"a field", `<a:fld id="{1}" type="datetime12"><a:rPr/><a:t>X</a:t></a:fld>`, "E 8:00 AM"},
+		{"a plain run", `<a:r><a:rPr/><a:t>05/12/2026 15:47</a:t></a:r>`, "E 15:47 05/12/2026"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tree := textBox("TB", 0, 0, 9000000, 1000000, `<a:bodyPr wrap="none"/><a:lstStyle><a:lvl1pPr><a:defRPr lang="he-IL"/></a:lvl1pPr></a:lstStyle>`+
+				`<a:p><a:r><a:rPr lang="en-US"/><a:t>E </a:t></a:r>`+tc.runs+`</a:p>`)
+			doc, err := Convert(context.Background(), bytes.NewReader(zipFiles(t, deckFiles(testDeck{slides: []testSlide{{tree: tree}}}))), testFonts(t),
+				office.Options{PrintDate: time.Date(2026, 12, 6, 8, 0, 0, 0, time.UTC)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := visualLine(textRuns(doc)); got != tc.want {
+				t.Errorf("line %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestText_ColumnsRightToLeftKeepParagraphDirection locks rtlCol as an
 // order of columns alone (ECMA-376 Part 1, 21.1.2.1.1): the paragraphs
 // of such a body keep their own direction.

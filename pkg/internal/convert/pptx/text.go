@@ -512,7 +512,11 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			pr := k.Child(ooxml.NSA, "rPr")
 			run.Text = k.Child(ooxml.NSA, "t").Text
 			run.Style = r.runStyle(runChain(pr, pc), ts.sc)
-			run.Embedding = runEmbedding(run.Style.Lang, run.Text, out.RightToLeft)
+			lang := run.Style.Lang
+			if k.Local == "fld" {
+				lang = fieldLanguage(attr(pr, "lang"))
+			}
+			run.Embedding = runEmbedding(lang, run.Text, out.RightToLeft)
 			if k.Local == "fld" {
 				run.Field = fieldOf(attr(k, "type"))
 				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
@@ -619,6 +623,25 @@ func runEmbedding(lang, text string, rtl bool) slides.Embedding {
 		return slides.EmbedLeftToRight
 	}
 	return slides.EmbedNone
+}
+
+// fieldLanguage returns the language whose direction a field whose own
+// run states the language lang reads in: lang, and en-US for a run that
+// states none, as the field prints in ([fieldLocale]) whatever language
+// the text styles above it state.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web, lays in a box whose list style gives its first level lang
+//     he-IL a datetime12 field that states no language as "8:00 AM" from
+//     left to right, after an en-US label, where a plain run of that box
+//     that states no language, "05/12/2026 15:47", reads right to left.
+func fieldLanguage(lang string) string {
+	if lang == "" {
+		return "en-US"
+	}
+	return lang
 }
 
 // rightToLeftLanguage reports whether the primary language subtag
