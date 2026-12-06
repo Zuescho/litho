@@ -151,6 +151,11 @@ const (
 //     nb-NO, fi-FI, el-GR, uk-UA, ro-RO, th-TH, vi-VN, id-ID, sk-SK,
 //     hi-IN, es-AR and en-CA, and "X" for zh-TW datetime3, which the
 //     entry does not copy.
+//   - probe, pptx: pptbidi5-languages.pptx prints in PowerPoint for the
+//     web on 6 December 2026 at 08:00 the datetime12 fields of fa-IR,
+//     ur-PK and ar-EG runs "06/12/2026 08:00 ق،ظ", "06/12/2026 8:00 صبح"
+//     and "06/12/2026 08:00 ص" (logical order, the Arabic comma as the
+//     print's text maps it).
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -292,6 +297,12 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 		"datetime12": {code: "H:MM AM/PM", english: true}, "datetime13": {code: "H:MM:SS AM/PM", english: true},
 	},
 	models.LocaleArSA: arabic(),
+	// Persian, Urdu and Arabic of Egypt: only datetime12 is read, the
+	// numeric date, the time and the morning half of the day; the
+	// afternoon halves are Windows' names, not read in a print.
+	models.LocaleFaIR: {"datetime12": {pattern: "dd/MM/yyyy hh:mm tt", am: "ق،ظ", pm: "ب،ظ"}},
+	models.LocaleUrPK: {"datetime12": {pattern: "dd/MM/yyyy h:mm tt", am: "صبح", pm: "شام"}},
+	models.LocaleArEG: {"datetime12": {pattern: "dd/MM/yyyy hh:mm tt", am: "ص", pm: "م"}},
 	models.LocaleHeIL: hebrew(),
 	models.LocaleThTH: thai(),
 	models.LocaleHiIN: hindi(),

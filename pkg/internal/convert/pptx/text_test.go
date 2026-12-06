@@ -344,6 +344,8 @@ func TestText_OrphanPlaceholder(t *testing.T) {
 //   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint on 5
 //     December 2026 at 15:47:40 the strings of printed3, slide by slide,
 //     and at 16:08:26 those of afternoon3.
+//   - probe, pptx: pptbidi5-languages.pptx prints in PowerPoint for the
+//     web on 6 December 2026 at 08:00 the strings of morning6.
 //   - litho/pptx: text-fields prints in PowerPoint on 2 December 2026 at
 //     7:08:28 the en-US strings of early, and "02.12.2026" for the
 //     datetime1 field of a de-DE run.
@@ -1092,13 +1094,18 @@ func TestText_DateFieldFormats(t *testing.T) {
 		"es-AR": {"datetime8": "5/12/2026 16:08", "datetime9": "5/12/2026 16:08:26", "datetime10": "16:08", "datetime11": "16:08:26", "datetime12": "4:08 p. m.", "datetime13": "4:08:26 p. m."},
 		"en-CA": {"datetime8": "2026-12-05 4:08 PM", "datetime9": "2026-12-05 4:08:26 PM", "datetime10": "16:08", "datetime11": "16:08:26", "datetime12": "4:08 PM", "datetime13": "4:08:26 PM"},
 	}
+	morning6 := map[string]map[string]string{
+		"fa-IR": {"datetime12": "06/12/2026 08:00 ق،ظ"},
+		"ur-PK": {"datetime12": "06/12/2026 8:00 صبح"},
+		"ar-EG": {"datetime12": "06/12/2026 08:00 ص"},
+	}
 	at := time.Date(2026, 12, 4, 18, 4, 53, 0, time.UTC)
 	at2 := time.Date(2026, 12, 5, 9, 58, 22, 0, time.UTC)
 	at3 := time.Date(2026, 12, 5, 15, 47, 40, 0, time.UTC)
 	for _, p := range []struct {
 		fields map[string]map[string]string
 		at     time.Time
-	}{{printed, at}, {printed2, at2}, {printed3, at3}, {afternoon3, time.Date(2026, 12, 5, 16, 8, 26, 0, time.UTC)}} {
+	}{{printed, at}, {printed2, at2}, {printed3, at3}, {afternoon3, time.Date(2026, 12, 5, 16, 8, 26, 0, time.UTC)}, {morning6, time.Date(2026, 12, 6, 8, 0, 25, 0, time.UTC)}} {
 		for lang, fields := range p.fields {
 			for typ, want := range fields {
 				switch {
