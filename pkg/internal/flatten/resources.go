@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -449,7 +450,10 @@ func (f *flattener) copyTextForm(ctx context.Context, stream ast.PdfStream, pare
 	}
 	dict["Resources"] = resources
 	dict["Length"] = ast.PdfInt(len(out))
-	return f.alloc.Alloc(ast.NewStream(dict, out)), nil
+	// Compressed as the writer compresses a stream that carries no filter:
+	// held and written decoded, the copy weighs several times the form it
+	// replaces.
+	return f.alloc.Alloc(writer.CompressedStream(&f.deflate, dict, out, f.doc.Limits())), nil
 }
 
 // isPaint reports whether operator paints a path (ISO 32000-2, 8.5.3.1).

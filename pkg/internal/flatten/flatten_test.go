@@ -306,3 +306,33 @@ func TestFlattenStrokedLine(t *testing.T) {
 		t.Errorf("report %+v, want the line composited in one region", report)
 	}
 }
+
+// TestFlattenQueuesTheTextFormCompressed pins that the copy of a form showing
+// text, the form's content with its painting edited out, is queued
+// compressed with FlateDecode as the writer compresses a stream that carries
+// no filter ([writer.CompressedStream]), where it was held and written
+// decoded.
+func TestFlattenQueuesTheTextFormCompressed(t *testing.T) {
+	t.Parallel()
+	in := fixture{
+		resources: "/XObject << /Fm 7 0 R >>",
+		content:   "1 1 0 rg 0 0 100 100 re f /Fm Do",
+		objs: []string{stream("/Type /XObject /Subtype /Form /BBox [0 0 100 100] /Group << /S /Transparency >> /Resources << /ExtGState << /G 6 0 R >> /Font << /F 5 0 R >> >>",
+			"q /G gs 0 0 1 rg 10 10 50 50 re f Q "+strings.Repeat("BT /F 10 Tf 20 30 Td (Inside) Tj ET\n", 40))},
+	}.bytes()
+	out, _ := flattenBytes(t, in, Options{})
+	update := string(out[len(in):])
+	forms := 0
+	for _, obj := range strings.Split(update, "endobj") {
+		if !strings.Contains(obj, "/Subtype /Form") {
+			continue
+		}
+		forms++
+		if !strings.Contains(obj, "/Filter /FlateDecode") {
+			t.Errorf("the text form's copy is queued unfiltered: %.200q", obj)
+		}
+	}
+	if forms == 0 {
+		t.Fatal("no form copy in the update")
+	}
+}

@@ -197,6 +197,9 @@ type flattener struct {
 	// ungrouped maps a form's object number to its copy without
 	// transparency groups.
 	ungrouped map[int]ast.PdfObject
+	// deflate compresses the edited content of the forms showing text the
+	// run copies ([flattener.textForm]).
+	deflate writer.Deflater
 	// pool holds the pixels of the page renderings done with, which the
 	// next page's reuse.
 	pool *surface.Pool
