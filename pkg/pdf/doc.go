@@ -301,8 +301,9 @@
 //	}))
 //
 // A stream or an image past its budget fails with [ErrStreamTooLarge] or
-// [ErrImageTooLarge], and a page whose content passes a quarter of the stream
-// budget with [ErrPageContentTooLarge]; see
+// [ErrImageTooLarge], a page whose content passes a quarter of the stream
+// budget with [ErrPageContentTooLarge], and an object whose parse would hold
+// more than a quarter of it with [ErrObjectTooLarge]; see
 // [github.com/gotenberg/litho/pkg/models.Limits] for what each budget bounds.
 // A budget below zero or past its ceiling makes [Open] fail with
 // [ErrInvalidLimits], and [ValidateLimits] reports it before any document

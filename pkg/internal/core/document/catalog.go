@@ -428,7 +428,7 @@ func ResolvePages(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, fmt.Errorf("failed to resolve pages root: %w", err)
 		}
-		return nil, fmt.Errorf("%w: failed to resolve pages root: %v", ErrMalformedPDF, err)
+		return nil, fmt.Errorf("%w: failed to resolve pages root: %w", ErrMalformedPDF, err)
 	}
 	if pagesDict == nil {
 		return nil, fmt.Errorf("%w: pages root is not a dictionary", ErrMalformedPDF)

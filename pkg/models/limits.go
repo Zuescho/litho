@@ -82,7 +82,8 @@ type Limits struct {
 	// holds may take a quarter of it and never less than 16 MiB, 64 MiB by
 	// default, a stream's data aside: an object that would hold more reads
 	// as a damaged one, so a call that needs it fails with
-	// [github.com/gotenberg/litho/pkg/pdf.ErrMalformedPDF] and one that
+	// [github.com/gotenberg/litho/pkg/pdf.ErrObjectTooLarge], which wraps
+	// [github.com/gotenberg/litho/pkg/pdf.ErrMalformedPDF], and one that
 	// reads past damage skips it. The parsed objects the
 	// [github.com/gotenberg/litho/pkg/pdf.Reader] keeps cached, a stream's
 	// data counted at its length, may hold four times that bound, the whole

@@ -910,6 +910,18 @@ var (
 	// damaged one instead.
 	ErrPageContentTooLarge = limits.ErrPageContentTooLarge
 
+	// ErrObjectTooLarge is returned, wrapped, when the parse of one object
+	// would hold more than a quarter of
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes], and
+	// never less than 16 MiB, in memory: by the calls that need that object,
+	// such as [Reader.PageCount] and every call that needs the pages when it
+	// is the root of the page tree. A page, a field, an annotation, a font
+	// or an outline item past it is skipped as a damaged one is, and the call
+	// succeeds without it. The same error wraps [ErrMalformedPDF] too, so a
+	// caller that only tests for a damaged file reads it as one. A Reader
+	// opened with a larger MaxStreamBytes reads the object.
+	ErrObjectTooLarge = document.ErrObjectTooLarge
+
 	// ErrImageTooLarge is returned, wrapped alongside [ErrImageNotDecodable],
 	// by [Reader.DecodeImage] and an image's Decode function when the image
 	// declares more than
@@ -1182,6 +1194,7 @@ var invalidInputErrors = []error{
 	ErrStreamTooLarge,
 	ErrDamagedStream,
 	ErrPageContentTooLarge,
+	ErrObjectTooLarge,
 	ErrImageTooLarge,
 	ErrPipelineNothingToMerge,
 	ErrPipelineEmptyPageList,

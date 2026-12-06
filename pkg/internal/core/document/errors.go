@@ -21,6 +21,12 @@ var (
 	// re-exports it as pdf.ErrMalformedPDF.
 	ErrMalformedPDF = parser.ErrMalformedPDF
 
+	// ErrObjectTooLarge indicates an object whose parse would hold more than
+	// [limits.MaxObjectBytes]: resolving it fails with an error that wraps
+	// both it and ErrMalformedPDF. pkg/pdf re-exports it as
+	// pdf.ErrObjectTooLarge.
+	ErrObjectTooLarge = parser.ErrObjectTooLarge
+
 	// ErrDamagedXRef indicates the cross-reference table could not be located or parsed.
 	ErrDamagedXRef = errors.New("damaged or missing cross-reference table")
 
