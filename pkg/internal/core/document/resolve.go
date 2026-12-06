@@ -602,6 +602,13 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 		p.WithFormatChecking()
 	}
 	obj, err := p.ParseObject(ctx)
+	if err != nil && checkFormat && ctx.Err() == nil && errors.Is(err, parser.ErrObjectTooLarge) {
+		// As for an uncompressed object (see [Document.parseNormalObject]):
+		// the findings recorded before the bound stand for the object, and
+		// the value is read again without them.
+		d.RecordFormatViolations(targetObjNum, p.FormatViolations...)
+		return d.extractFromObjectStream(ctx, objStmNum, targetIndex, targetObjNum, visited, false)
+	}
 	if err != nil {
 		return failed(err)
 	}
@@ -1817,6 +1824,14 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 		// retries from counting twice. A parse the context cut short records
 		// nothing: the first recording wins, and a partial one would stand for
 		// the object in every later run on this Document.
+		if checkFormat && ctx.Err() == nil && errors.Is(err, parser.ErrObjectTooLarge) {
+			// The values and the format violations the parse recorded
+			// passed the object's bound together. The findings recorded
+			// before it stand for the object, so a rule it breaks still
+			// fails, and the value is read again without them.
+			d.RecordFormatViolations(ref.ObjectNum, append(formatViolations, p.FormatViolations...)...)
+			return d.parseNormalObject(ctx, ref, entry, false)
+		}
 		if checkFormat && ctx.Err() == nil {
 			d.RecordFormatViolations(ref.ObjectNum, formatViolations...)
 		}

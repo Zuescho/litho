@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/ioat"
@@ -267,7 +268,28 @@ func (p *Parser) Position() int64 {
 // sentinel of its class, which a consumer matches with [errors.Is].
 func (p *Parser) recordViolation(class error, msg string) {
 	if p.checkFormat {
-		p.FormatViolations = append(p.FormatViolations, NewFormatViolation(class, "compliance: "+msg))
+		v := NewFormatViolation(class, "compliance: "+msg)
+		p.FormatViolations = append(p.FormatViolations, v)
+		p.chargeViolation(violationBytes + int64(len(v.Error())))
+	}
+}
+
+// violationBytes is what one recorded format violation holds beside its
+// message: its slot in [Parser.FormatViolations] and its error values, rounded
+// up. [entryStepBytes] is what each entry of an [EntryViolationError]'s path
+// adds.
+const (
+	violationBytes = 96
+	entryStepBytes = int64(unsafe.Sizeof(EntryStep{}))
+)
+
+// chargeViolation charges n bytes of a recorded format violation to the
+// object's bound ([Parser.WithObjectLimit]): a violation is something the
+// parse holds, kept with the object's record for the document's life. Past
+// the bound the parse fails with [ErrObjectTooLarge] at its next token.
+func (p *Parser) chargeViolation(n int64) {
+	if err := p.charge(n); err != nil && p.err == nil {
+		p.err = err
 	}
 }
 
@@ -306,7 +328,13 @@ func NewFormatViolation(class error, msg string) error {
 // wrapping it, as "compliance: " followed by err's message.
 func (p *Parser) recordViolationErr(err error) {
 	if p.checkFormat {
-		p.FormatViolations = append(p.FormatViolations, fmt.Errorf("compliance: %w", err))
+		v := fmt.Errorf("compliance: %w", err)
+		p.FormatViolations = append(p.FormatViolations, v)
+		n := violationBytes + int64(len(v.Error()))
+		if e, ok := err.(*EntryViolationError); ok {
+			n += int64(len(e.Path)) * entryStepBytes
+		}
+		p.chargeViolation(n)
 	}
 }
 
@@ -506,6 +534,11 @@ func (p *Parser) ParseObject(ctx context.Context) (ast.PdfObject, error) {
 	if err == nil && p.heldLimit > 0 {
 		if err = p.charge(ast.LeafBytes(obj)); err != nil {
 			return nil, err
+		}
+		// The format violations recorded while reading obj may have
+		// passed the bound with no token read since.
+		if p.err != nil && errors.Is(p.err, ErrObjectTooLarge) {
+			return nil, p.err
 		}
 	}
 	return obj, err

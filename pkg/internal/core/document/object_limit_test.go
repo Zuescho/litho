@@ -167,3 +167,36 @@ func TestResolve_ObjectPastTheBoundIsParsedOnce(t *testing.T) {
 	}
 }
 
+// TestCheckFormat_ViolationsCountAgainstTheObjectBound pins that the format
+// violations a parse records are charged to the object's bound with its
+// values: an object of 200,000 odd hex strings (ISO 19005-2, 6.1.6 t1), whose
+// values hold 6.6 MB and whose violations about 30 MB more, records a prefix
+// of its violations within a 16 MiB bound, so the rule still fails, and
+// resolves whole all the same.
+func TestCheckFormat_ViolationsCountAgainstTheObjectBound(t *testing.T) {
+	t.Parallel()
+	const n = 200_000
+	data := limitsDocBytes("<< /Type /Catalog /Pages 3 0 R >>", "["+strings.Repeat("<0>", n)+"]", "<< /Type /Pages /Kids [] /Count 0 >>")
+	ctx := context.Background()
+	doc, err := NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil, WithLimits(models.Limits{MaxStreamBytes: 64 << 20}))
+	if err != nil {
+		t.Fatalf("NewDocument: %v", err)
+	}
+	doc.SetComplianceMode(true)
+	obj, err := doc.Resolve(ctx, ast.PdfIndirectRef{ObjectNum: 2})
+	if err != nil {
+		t.Fatalf("resolving the object under format checking failed: %v", err)
+	}
+	if got := len(obj.(ast.PdfArray)); got != n {
+		t.Errorf("the object read %d strings, want %d", got, n)
+	}
+	found := 0
+	for _, v := range doc.ObjectFormatViolations(2) {
+		if errors.Is(v, parser.ErrHexStringOddDigits) {
+			found++
+		}
+	}
+	if found == 0 || found >= n {
+		t.Errorf("the record holds %d odd hex string violations, want a prefix of the %d", found, n)
+	}
+}
