@@ -12,9 +12,9 @@ import (
 
 // TestExtractSignatures_SharedKidsArrayFanOut pins that both field walks of
 // [ExtractSignatures] visit a /Kids array written as an object of its own
-// once. Its direct fields each name it again as their /Kids, and walked anew
+// once. A direct field it holds names it again as its /Kids, and walked anew
 // wherever it is reached it fans out 2^depth up to maxFieldTreeDepth, and
-// reports the direct signature field once per reach.
+// reports the terminal signature field beside it once per reach.
 func TestExtractSignatures_SharedKidsArrayFanOut(t *testing.T) {
 	t.Parallel()
 
@@ -22,7 +22,7 @@ func TestExtractSignatures_SharedKidsArrayFanOut(t *testing.T) {
 		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R] >> >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
-		"[<< /T (a) /FT /Sig /V 6 0 R /Kids 4 0 R >> << /T (b) /Kids 4 0 R >>]",
+		"[<< /T (a) /FT /Sig /V 6 0 R >> << /T (b) /Kids 4 0 R >>]",
 		"<< /T (p) /Kids 4 0 R >>",
 		"<< /Type /Sig /ByteRange [0 100 200 50] /Contents <30820101> /M (D:20240101000000Z) >>",
 	}, "")

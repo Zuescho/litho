@@ -628,18 +628,9 @@ func (w *signedFieldWalk) field(obj ast.PdfObject, parentName *fieldname.Path, f
 // with one is a field, merged with its widget or not (ISO 32000-1, 12.7.3.1
 // and 12.5.6.19).
 func (w *signedFieldWalk) hasFieldKid(kids ast.PdfArray) bool {
-	for _, kid := range kids {
-		dict, err := resolveDictAllocFirst(w.ctx, w.alloc, w.doc, kid)
-		if err != nil || dict == nil {
-			continue
-		}
-		subtype, _ := document.ResolveName(w.ctx, w.doc, dict["Subtype"])
-		_, named := dict["T"]
-		if subtype != "Widget" || named {
-			return true
-		}
-	}
-	return false
+	return fieldname.HasFieldKid(kids,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return resolveDictAllocFirst(w.ctx, w.alloc, w.doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(w.ctx, w.doc, obj) })
 }
 
 // isDict reports whether v resolves to a dictionary, the signature
@@ -653,80 +644,27 @@ func (w *signedFieldWalk) isDict(v ast.PdfObject) bool {
 }
 
 // widgetSignedField returns the signed signature field a widget presents, and
-// false when the annotation is not a widget of a signed signature field.
-//
-// The widget's terminal field is the widget itself when it carries a partial
-// name or has no /Parent, merged with its field, and its /Parent otherwise
-// (ISO 32000-1, 12.5.6.19). /FT and /V are read from the widget up the /Parent
-// chain, the nearest statement of each winning (12.7.3.1), and the field is
-// signed when /FT is /Sig and /V a dictionary. Objects are read from alloc
-// first when it is not nil. With names the field's place is kept, its partial
-// names decoded by names; nil keeps none. The climb reads
-// [fieldname.MaxTreeDepth] parents; a chain longer than that is marked deep,
-// whether or not the widget is a signed one's, since the parts above may
-// state /FT /Sig or /V.
+// false when the annotation is not a widget of a signed signature field, read
+// by [fieldname.ReadSignedWidget], the reading the signature package's
+// inventory makes too. Objects are read from alloc first when it is not nil.
+// With names the field's place is kept, its partial names decoded by names;
+// nil keeps none. A /Parent chain past [fieldname.MaxTreeDepth] is marked
+// deep, whether or not the widget is a signed one's, since the parts above
+// may state /FT /Sig or /V.
 func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, names *fieldname.Partials, annotObj ast.PdfObject, annotDict ast.PdfDict) (signedField, bool) {
 	if subtype, _ := document.ResolveName(ctx, doc, annotDict["Subtype"]); subtype != "Widget" {
 		return signedField{}, false
 	}
-	chain := []ast.PdfDict{annotDict}
-	refs := []ast.PdfObject{annotObj}
-	visited := make(map[int]bool)
-	if ref, isRef := annotObj.(ast.PdfIndirectRef); isRef {
-		visited[ref.ObjectNum] = true
+	sw, signed := fieldname.ReadSignedWidget(annotObj, annotDict,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return resolveDictAllocFirst(ctx, alloc, doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) },
+		names)
+	f := signedField{path: sw.Path, deep: sw.Deep}
+	if !signed {
+		return f, false
 	}
-	deep := false
-	for climbed := 0; ; climbed++ {
-		parentObj, has := chain[len(chain)-1]["Parent"]
-		if !has {
-			break
-		}
-		if climbed == fieldname.MaxTreeDepth {
-			deep = true
-			break
-		}
-		if ref, isRef := parentObj.(ast.PdfIndirectRef); isRef {
-			if visited[ref.ObjectNum] {
-				break
-			}
-			visited[ref.ObjectNum] = true
-		}
-		parent, err := resolveDictAllocFirst(ctx, alloc, doc, parentObj)
-		if err != nil || parent == nil {
-			break
-		}
-		chain = append(chain, parent)
-		refs = append(refs, parentObj)
-	}
-
-	// The field's type is read as every walk of the form reads it.
-	ft := fieldChain(ctx, doc, alloc, annotObj, annotDict).Type
-	var v ast.PdfObject
-	for _, dict := range chain {
-		if v == nil {
-			v = dict["V"]
-		}
-	}
-	if ft != "Sig" || v == nil {
-		return signedField{deep: deep}, false
-	}
-	if sig, err := resolveDictAllocFirst(ctx, alloc, doc, v); err != nil || sig == nil {
-		return signedField{deep: deep}, false
-	}
-
-	terminal := 0
-	if _, named := annotDict["T"]; !named && len(chain) > 1 {
-		terminal = 1
-	}
-	var f signedField
-	if names != nil {
-		for i := len(chain) - 1; i >= terminal; i-- {
-			f.path = f.path.Child(names.Of(refs[i], chain[i]))
-		}
-	}
-	f.ref, _ = refs[terminal].(ast.PdfIndirectRef)
-	f.value, _ = v.(ast.PdfIndirectRef)
-	f.deep = deep
+	f.ref, _ = sw.Terminal.(ast.PdfIndirectRef)
+	f.value, _ = sw.Value.(ast.PdfIndirectRef)
 	return f, true
 }
 

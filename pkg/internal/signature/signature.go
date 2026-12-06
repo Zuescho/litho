@@ -78,7 +78,6 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 	}
 
 	var signatures []models.Signature
-	seen := make(map[int]bool)
 	walk := newSigWalk(ctx, doc, &signatures, mode)
 
 	if acroFormObj, ok := catalog.Dict["AcroForm"]; ok {
@@ -93,7 +92,6 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 					return nil, err
 				}
 				if fieldsArr != nil {
-					markSignatureValues(ctx, doc, fieldsArr, seen, 0)
 					walk.fields(fieldsArr)
 				}
 			}
@@ -101,7 +99,7 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 	}
 
 	if !walk.stopped() {
-		appendAnnotationSignatures(ctx, doc, catalog, seen, walk)
+		appendAnnotationSignatures(ctx, doc, catalog, walk)
 	}
 	if walk.err != nil {
 		return nil, walk.err
@@ -112,63 +110,15 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 	return signatures, nil
 }
 
-// markSignatureValues records the object number of every /V signature
-// dictionary reachable from fields, so the page walk can tell an unregistered
-// signature from one it has already reported.
-func markSignatureValues(ctx context.Context, doc *document.Document, fields ast.PdfArray, seen map[int]bool, depth int) {
-	markSignatureValuesAt(ctx, doc, fields, seen, make(map[int]bool), depth)
-}
-
-// markSignatureValuesAt is [markSignatureValues] carrying the fields already
-// walked.
-//
-// visited is not seen. seen records the object number of each /V signature
-// dictionary so the later page walk can tell an unreported signature from one
-// already described; visited records the FIELDS this descent has entered, and
-// the /Kids arrays written as objects of their own, so a /Kids array naming the
-// same field twice, or reached again from the direct fields it holds, is walked
-// once ([document.VisitedBefore]). Without it the bound caps nothing, because
-// the walk fans out: a field whose /Kids names the same kid twice costs
-// 2^depth.
-func markSignatureValuesAt(ctx context.Context, doc *document.Document, fields ast.PdfArray, seen, visited map[int]bool, depth int) {
-	if depth > maxFieldTreeDepth {
-		return
-	}
-	for _, fieldObj := range fields {
-		if ctx.Err() != nil {
-			return
-		}
-		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
-			if visited[ref.ObjectNum] {
-				continue
-			}
-			visited[ref.ObjectNum] = true
-		}
-		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
-		if err != nil || fieldDict == nil {
-			continue
-		}
-		if ref, ok := fieldDict["V"].(ast.PdfIndirectRef); ok {
-			seen[ref.ObjectNum] = true
-		}
-		if kidsObj, ok := fieldDict["Kids"]; ok && !document.VisitedBefore(kidsObj, visited) {
-			kidsArr, err := document.ResolveArray(ctx, doc, kidsObj)
-			if err == nil && kidsArr != nil {
-				markSignatureValuesAt(ctx, doc, kidsArr, seen, visited, depth+1)
-			}
-		}
-	}
-}
-
-// appendAnnotationSignatures reports the signature fields a page carries that
-// the interactive form does not list. The annotations are handed to the same
-// field walker, so a signature found this way is described exactly as a
-// registered one would be.
+// appendAnnotationSignatures reports the signed signature fields a page
+// carries that the interactive form does not list: each widget is read by
+// [fieldname.ReadSignedWidget], the reading the signature inventory of a
+// rewrite makes too, and a terminal field the walk of /Fields listed is not
+// listed again.
 func appendAnnotationSignatures(
 	ctx context.Context,
 	doc *document.Document,
 	catalog *document.Catalog,
-	seen map[int]bool,
 	walk *sigWalk,
 ) {
 	pages, err := document.ResolvePages(ctx, doc, catalog)
@@ -176,10 +126,10 @@ func appendAnnotationSignatures(
 		doc.Logger.Debug("resolving pages for signature annotations", slog.Any("err", err))
 		return
 	}
-
-	var unregistered ast.PdfArray
+	resolve := func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) }
+	name := func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }
 	for _, page := range pages {
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || walk.stopped() {
 			return
 		}
 		annotsObj, ok := page.Dict["Annots"]
@@ -192,25 +142,35 @@ func appendAnnotationSignatures(
 			continue
 		}
 		for _, annotObj := range annotsArr {
+			if walk.stopped() {
+				return
+			}
 			annotDict, err := document.ResolveDict(ctx, doc, annotObj)
 			if err != nil || annotDict == nil {
 				continue
 			}
-			ftName, err := document.ResolveName(ctx, doc, annotDict["FT"])
-			if err != nil || ftName != "Sig" {
+			if subtype, _ := name(annotDict["Subtype"]); subtype != "Widget" {
 				continue
 			}
-			ref, ok := annotDict["V"].(ast.PdfIndirectRef)
-			if !ok || seen[ref.ObjectNum] {
+			sw, signed := fieldname.ReadSignedWidget(annotObj, annotDict, resolve, name, walk.names)
+			if sw.Deep {
+				walk.cut = true
+				if walk.names != nil {
+					walk.err = fmt.Errorf("%w: a widget's field tree climbs past %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth)
+					return
+				}
+			}
+			if !signed {
 				continue
 			}
-			seen[ref.ObjectNum] = true
-			unregistered = append(unregistered, annotObj)
+			if ref, isRef := sw.Terminal.(ast.PdfIndirectRef); isRef {
+				if walk.listed[ref.ObjectNum] {
+					continue
+				}
+				walk.listed[ref.ObjectNum] = true
+			}
+			walk.add(sw.Value, sw.Path)
 		}
-	}
-
-	if len(unregistered) > 0 {
-		walk.fields(unregistered)
 	}
 }
 
@@ -221,6 +181,7 @@ func newSigWalk(ctx context.Context, doc *document.Document, sigs *[]models.Sign
 	w := &sigWalk{
 		ctx: ctx, doc: doc, sigs: sigs, hash: mode.hash, first: mode.first,
 		values: make(map[int]models.Signature), digests: make(map[digestKey]string),
+		listed: make(map[int]bool),
 	}
 	if mode.names {
 		w.names, w.text = fieldname.NewPartials(ctx, doc), fieldname.NewText(doc)
@@ -237,7 +198,25 @@ func (w *sigWalk) stopped() bool {
 // fields walks the root fields fields, each field once.
 func (w *sigWalk) fields(fields ast.PdfArray) {
 	w.visited = make(map[int]bool)
-	w.walk(fields, nil, 0)
+	w.walk(fields, nil, "", nil, 0)
+}
+
+// add appends the signature the signature dictionary vObj holds, its field
+// named at path, counted against the text bound when the walk lists names.
+func (w *sigWalk) add(vObj ast.PdfObject, path *fieldname.Path) {
+	sig, ok := w.value(vObj)
+	if !ok {
+		return
+	}
+	if w.names != nil {
+		name, fits := w.text.Name(path)
+		if !fits {
+			w.err = fmt.Errorf("%w: the names of its signature fields pass %d bytes", fieldname.ErrFormTooLarge, limits.MaxFormTextBytes(w.doc.Limits()))
+			return
+		}
+		sig.FieldName = name
+	}
+	*w.sigs = append(*w.sigs, sig)
 }
 
 // sigWalk carries the state of the walks [ExtractSignatures] makes of a
@@ -267,6 +246,8 @@ type sigWalk struct {
 	err error
 	// cut is set once a walk passes over a field below [maxFieldTreeDepth].
 	cut bool
+	// listed holds the terminal fields whose signature the walk listed.
+	listed map[int]bool
 }
 
 // digestKey is a byte range a DocumentHash covers and the digest algorithm
@@ -277,7 +258,11 @@ type digestKey struct {
 }
 
 // walk walks fields under the field whose fully qualified name stands at
-// parent, appending each signed signature field's signature.
+// parent and whose inheritable /FT and /V are ft and v, appending each signed
+// signature field's signature: a terminal field, one none of whose kids is a
+// field ([fieldname.HasFieldKid]), whose type is /Sig and whose value, its
+// own or inherited, is a signature dictionary, as the signature inventory of
+// a rewrite reads it.
 //
 // visited keeps a field tree that names the same field twice from reporting its
 // signature twice. It holds the /Kids arrays written as objects of their own as
@@ -298,13 +283,16 @@ type digestKey struct {
 // [maxFieldTreeDepth], since its list would miss the signatures there; one
 // that lists none skips the fields below the depth. A signature dictionary
 // several fields name is read, and its byte range hashed, once.
-func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
+func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, ft ast.PdfName, v ast.PdfObject, depth int) {
 	ctx, doc := w.ctx, w.doc
+	resolve := func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) }
+	name := func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }
 	for _, fieldObj := range fields {
 		if ctx.Err() != nil || w.stopped() {
 			return
 		}
-		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
+		ref, isRef := fieldObj.(ast.PdfIndirectRef)
+		if isRef {
 			if w.visited[ref.ObjectNum] {
 				continue
 			}
@@ -317,57 +305,45 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 			w.cut = true
 			return
 		}
-		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
-		if err != nil {
+		fieldDict, err := resolve(fieldObj)
+		if err != nil || fieldDict == nil {
 			continue
 		}
-
-		if fieldDict == nil {
-			continue
+		// /FT and /V are inheritable (ISO 32000-1, 12.7.3.1, Table 220): a
+		// field states them or takes them from an ancestor.
+		fieldFT, fieldV := ft, v
+		if own, err := name(fieldDict["FT"]); err == nil && own != "" {
+			fieldFT = own
 		}
-
-		if tObj, ok := fieldDict["T"]; ok {
-			if _, err := document.ResolveString(ctx, doc, tObj); err != nil {
-				doc.Logger.Debug("resolving signature field name", slog.Any("err", err))
-			}
+		if own, has := fieldDict["V"]; has {
+			fieldV = own
 		}
 		var fullName *fieldname.Path
 		if w.names != nil {
 			fullName = parent.Child(w.names.Of(fieldObj, fieldDict))
 		}
-
-		// Field Type (/FT)
-		if ftObj, ok := fieldDict["FT"]; ok {
-			ftName, err := document.ResolveName(ctx, doc, ftObj)
-			if err != nil {
-				doc.Logger.Debug("resolving field type", slog.Any("err", err))
-			}
-			if ftName == "Sig" {
-				if vObj, ok := fieldDict["V"]; ok {
-					if sig, ok := w.value(vObj); ok {
-						if w.names != nil {
-							name, fits := w.text.Name(fullName)
-							if !fits {
-								w.err = fmt.Errorf("%w: the names of its signature fields pass %d bytes", fieldname.ErrFormTooLarge, limits.MaxFormTextBytes(doc.Limits()))
-								return
-							}
-							sig.FieldName = name
-						}
-						*w.sigs = append(*w.sigs, sig)
-					}
-				}
-			}
+		kids, err := document.ResolveArray(ctx, doc, fieldDict["Kids"])
+		if err != nil {
+			doc.Logger.Debug("resolving signature field kids", slog.Any("err", err))
+			kids = nil
 		}
-
-		// Traverse Kids
-		if kidsObj, ok := fieldDict["Kids"]; ok && !document.VisitedBefore(kidsObj, w.visited) {
-			kidsArr, err := document.ResolveArray(ctx, doc, kidsObj)
-			if err != nil {
-				doc.Logger.Debug("resolving signature field kids", slog.Any("err", err))
+		if !fieldname.HasFieldKid(kids, resolve, name) {
+			// A terminal field: its kids, if any, are its widgets.
+			// It is signed when its type is /Sig and its value a signature
+			// dictionary (Table 232).
+			if fieldFT != "Sig" || fieldV == nil {
+				continue
 			}
-			if kidsArr != nil {
-				w.walk(kidsArr, fullName, depth+1)
+			if _, signed := w.value(fieldV); signed {
+				if isRef {
+					w.listed[ref.ObjectNum] = true
+				}
+				w.add(fieldV, fullName)
 			}
+			continue
+		}
+		if kidsObj := fieldDict["Kids"]; !document.VisitedBefore(kidsObj, w.visited) {
+			w.walk(kids, fullName, fieldFT, fieldV, depth+1)
 		}
 	}
 }
