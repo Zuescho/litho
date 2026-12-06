@@ -193,7 +193,7 @@ func TestLinearizedSeedReachesTheHintTable(t *testing.T) {
 
 	data := linearizedWithHintStream()
 
-	params := probeLinearization(bytes.NewReader(data), int64(len(data)), 0)
+	params := probeLinearization(bytes.NewReader(data), int64(len(data)), 0, 0)
 	if params == nil {
 		t.Fatal("probeLinearization returned nil: the seed is not recognised as linearized")
 	}
@@ -204,7 +204,7 @@ func TestLinearizedSeedReachesTheHintTable(t *testing.T) {
 
 	// parseHintStream runs the whole chain: stream parse, FlateDecode, then
 	// parsePageOffsetTable over the decompressed bytes.
-	if _, err := parseHintStream(bytes.NewReader(data), int64(len(data)), params, limits.DefaultMaxStreamBytes); err != nil {
+	if _, err := parseHintStream(bytes.NewReader(data), int64(len(data)), params, limits.DefaultMaxStreamBytes, 0); err != nil {
 		t.Fatalf("parseHintStream: %v", err)
 	}
 }

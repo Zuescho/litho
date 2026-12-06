@@ -61,13 +61,13 @@ func (d *Document) DictKeyOrder(ctx context.Context, objNum int) []ast.PdfName {
 		if off < 0 || off > len(data.decoded)-data.first {
 			return nil
 		}
-		p = data.parser(off, data.objectEnd(off))
+		p = data.parser(off, data.objectEnd(off), d.objectLimit())
 	default:
 		if !objectHeaderMatches(d.r, entry.Offset, objNum) {
 			return nil
 		}
 		lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, entry.Offset))
-		p = parser.NewParser(lex).WithObjectEnd(d.objectEnd(entry.Offset))
+		p = parser.NewParser(lex).WithObjectLimit(d.objectLimit()).WithObjectEnd(d.objectEnd(entry.Offset))
 		for _, want := range []lexer.TokenType{lexer.TokenNumber, lexer.TokenNumber, lexer.TokenKeyword} {
 			if _, err := p.Expect(want); err != nil {
 				return nil

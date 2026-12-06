@@ -30,7 +30,7 @@ func TestParseXRefTable_SubsectionPastThirtyTwoBitsIsMalformed(t *testing.T) {
 			data := []byte(table + "trailer\n<< /Size 1 >>\n")
 			lex := lexer.NewLexer(ioat.NewReader(bytes.NewReader(data), int64(len(data)), 0))
 			entries := make(map[int]XRefEntry)
-			_, _, _, err := ParseXRefTable(context.Background(), lex, entries)
+			_, _, _, err := ParseXRefTable(context.Background(), lex, entries, 0)
 			if !errors.Is(err, ErrMalformedXRef) {
 				t.Fatalf("ParseXRefTable = %v, want ErrMalformedXRef", err)
 			}
@@ -46,7 +46,7 @@ func TestParseXRefTable_SubsectionPastThirtyTwoBitsIsMalformed(t *testing.T) {
 	data := []byte("xref\n2147483646 2\n" + entry + entry + "trailer\n<< /Size 1 >>\n")
 	lex := lexer.NewLexer(ioat.NewReader(bytes.NewReader(data), int64(len(data)), 0))
 	entries := make(map[int]XRefEntry)
-	if _, _, _, err := ParseXRefTable(context.Background(), lex, entries); err != nil {
+	if _, _, _, err := ParseXRefTable(context.Background(), lex, entries, 0); err != nil {
 		t.Fatalf("ParseXRefTable: %v", err)
 	}
 	if _, ok := entries[2147483647]; !ok || len(entries) != 2 {

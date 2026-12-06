@@ -109,7 +109,7 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 			for objNum := range d.xrefEntries {
 				preExisting[objNum] = struct{}{}
 			}
-			trailerDict, p, trailerViolations, err := xref.ParseXRefTable(ctx, lex, d.xrefEntries)
+			trailerDict, p, trailerViolations, err := xref.ParseXRefTable(ctx, lex, d.xrefEntries, d.objectLimit())
 			if err != nil {
 				return fmt.Errorf("parsing xref table at offset %d: %w", currentOffset, err)
 			}
@@ -145,7 +145,7 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 			// (ISO 32000-1, 7.5.8.2), so it is read under format checking
 			// for the reason [xref.ParseXRefTable] reads a trailer so.
 			newest := d.Index.Trailer == nil
-			p := parser.NewParser(lex)
+			p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 			if newest {
 				p = p.WithFormatChecking()
 			}
@@ -445,7 +445,7 @@ func mergeTrailerKeys(dst, src ast.PdfDict) []ast.PdfName {
 // incremental updates keep their latest offsets.
 func (d *Document) parseHybridXRefStream(ctx context.Context, offset int64, skipLocked map[int]struct{}) error {
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, offset))
-	p := parser.NewParser(lex)
+	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 	obj, err := p.ParseObject(ctx)
 	if err != nil {
 		return fmt.Errorf("parsing hybrid xref stream object at offset %d: %w", offset, err)

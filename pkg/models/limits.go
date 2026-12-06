@@ -57,7 +57,7 @@ type Limits struct {
 	// bound fails with [github.com/gotenberg/litho/pkg/pdf.ErrStreamTooLarge]
 	// as well. Default 256 MiB, at most 4 GiB.
 	//
-	// Five further bounds move with it. The content of one page, summed across
+	// Six further bounds move with it. The content of one page, summed across
 	// the streams of its /Contents array, may take a quarter of it, 64 MiB by
 	// default: text extraction, validation, remediation, auto-tagging,
 	// stamping and redaction refuse a page with more, as they refuse a damaged
@@ -78,7 +78,12 @@ type Limits struct {
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormFields] and
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormData] stop reading the
 	// field tree there and return the fields read before it, as they do once
-	// they have read 262,144 of its nodes.
+	// they have read 262,144 of its nodes. What the parse of one object
+	// holds may take a quarter of it and never less than 16 MiB, 64 MiB by
+	// default, a stream's data aside: an object that would hold more reads
+	// as a damaged one, so a call that needs it fails with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrMalformedPDF] and one that
+	// reads past damage skips it.
 	MaxStreamBytes int64 `json:"maxStreamBytes"`
 
 	// MaxImagePixels bounds Width x Height of one image.

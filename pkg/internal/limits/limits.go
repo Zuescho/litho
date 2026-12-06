@@ -579,3 +579,69 @@ const textVisibilityCacheShare = 64
 func MaxTextVisibilityCacheBytes(l models.Limits) int64 {
 	return max(WithDefaults(l).MaxStreamBytes/textVisibilityCacheShare, 1)
 }
+
+// objectShare divides the stream budget into the bound on what one object's
+// parse holds: [MaxObjectBytes] is MaxStreamBytes over it. That function says
+// why an object gets a quarter.
+const objectShare = 4
+
+// minObjectBytes is the least [MaxObjectBytes] returns, 16 MiB, eight times
+// the largest object of real documents, so that a caller who lowers the stream
+// budget to bound streams still reads them.
+const minObjectBytes = 16 << 20
+
+// MaxObjectBytes returns the bound on what the parse of one indirect object
+// holds: a quarter of MaxStreamBytes and never below 16 MiB, so 64 MiB under
+// the default budget. It is an anti-DoS guard, not spec-mandated: ISO
+// 32000-1, 7.3.10 puts no bound on what an object holds between obj and
+// endobj, nor 7.5.7 on an object an object stream stores.
+//
+// The parser charges each value as it builds it, by the sizes the Go runtime
+// allocates for it ([ast.LeafBytes], [ast.ArrayBytes], [ast.DictBytes]), and
+// stops at the value whose charge passes the bound, before it takes more. The
+// syntax of one object costs between about 3 bytes of memory a byte, for an
+// array of references or numbers, and 44, for dictionaries of one entry, so a
+// bound on the syntax would either refuse dense objects that hold little or
+// let tiny dictionaries hold several times more. Under the default budget a
+// flat array may hold 2,097,151 references (24 MB of syntax), or 190,110
+// dictionaries <</A 1>> (1.5 MB); one string is bounded by the lexer at 10
+// MB. A stream's data is not charged: its loader reads it when asked. An
+// object an object stream stores is charged the same way, so a small file
+// that inflates to a large object meets the same bound.
+//
+// Past it the object reads as a damaged one: resolving it fails with
+// ErrMalformedPDF. A page tree root past it leaves no page tree, and a call
+// that needs the pages returns that error; a page, a field, an annotation, a
+// font or an outline item past it is skipped as a damaged one is. A trailer
+// and the dictionary of a cross-reference stream are bounded the same way.
+//
+// A quarter, as the page content bound is: an object at the bound holds a
+// quarter of what one stream may decode to. It moves with MaxStreamBytes: a caller that raises the stream budget to read a heavy
+// document reads its large objects too.
+//
+// # Corpus evidence
+//
+//   - All corpora: the object whose parse holds the most among the 1.48
+//     million of the 5,530 files of pdfjs, pdfcpu, govdocs/pdf, verapdf,
+//     litho/pdf, pdf20 and facturx is a Type0 font of pdfjs issue16553.pdf
+//     whose descendant is written direct, 2,096,392 bytes, then the number
+//     tree of 65,538 entries of bug1978317.pdf and a CIDFontType2 /W array of
+//     issue15813.pdf, 2.09 MB each: the default leaves 32 times the largest,
+//     the floor 8 times. The 99.9th percentile is 12 KB in pdfjs, 9 KB in
+//     govdocs/pdf and 79 KB in verapdf.
+//   - probe, txt: Gotenberg 9.10.3 writes the /ParentTree of a tagged
+//     document as one /Nums with a direct array of references a page, about 8
+//     bytes a reference: 2,000 pages of 300 marked-content items make an
+//     object of 600,000 references, 6.9 MB of syntax holding about 19 MB,
+//     which reads within the default; a bound of a sixty-fourth of the
+//     stream budget on its syntax, 4 MiB, would refuse it.
+//   - probe, pdf: a field of a million direct kids, a 33 MB file, held 406
+//     MiB parsed and 622 MiB in all while its form was listed, and a page
+//     tree root of a million direct kids, 41 MB, 779 MiB while its pages were
+//     counted.
+//   - probe, pdf: the running charge reads 0.91 of the live heap for an
+//     array of references, 1.00 for dictionaries of one entry, 0.93 for
+//     reals and 0.85 for strings of 45 bytes.
+func MaxObjectBytes(l models.Limits) int64 {
+	return max(WithDefaults(l).MaxStreamBytes/objectShare, minObjectBytes)
+}

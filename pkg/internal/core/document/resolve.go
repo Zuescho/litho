@@ -3,6 +3,7 @@ package document
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -510,12 +511,13 @@ func (o *objStmData) objectEnd(off int) int {
 }
 
 // parser returns a parser over the object stored at [off, end) of the bytes
-// after /First, which reaches the end of its data at end. It reads the
-// decoded bytes in place, which nothing writes once decoded.
-func (o *objStmData) parser(off, end int) *parser.Parser {
+// after /First, which reaches the end of its data at end and builds values
+// holding at most objectLimit bytes (see [parser.Parser.WithObjectLimit]). It
+// reads the decoded bytes in place, which nothing writes once decoded.
+func (o *objStmData) parser(off, end int, objectLimit int64) *parser.Parser {
 	limit := o.first + end
 	lex := lexer.NewLexer(ioat.NewBytesReader(o.decoded[:limit], int64(o.first+off)))
-	return parser.NewParser(lex)
+	return parser.NewParser(lex).WithObjectLimit(objectLimit)
 }
 
 // extractFromObjectStream extracts an object from an Object Stream. targetObjNum
@@ -594,7 +596,7 @@ func (d *Document) extractFromObjectStream(ctx context.Context, objStmNum, targe
 		return failed(fmt.Errorf("invalid offset for object %d in object stream %d", targetObjNum, objStmNum))
 	}
 
-	p := data.parser(targetOffset, data.objectEnd(targetOffset))
+	p := data.parser(targetOffset, data.objectEnd(targetOffset), d.objectLimit())
 	if checkFormat {
 		p.WithFormatChecking()
 	}
@@ -754,7 +756,7 @@ func (d *Document) DecodeObjectStream(ctx context.Context, objStmNum int, stream
 // bytes after /First, up to where the next object starts (see
 // [objStmData.objectEnd]). It returns nil when those bytes hold no object.
 func (d *Document) parseCompressedObject(ctx context.Context, data *objStmData, objStmNum, objNum, off int) ast.PdfObject {
-	obj, err := data.parser(off, data.objectEnd(off)).ParseObject(ctx)
+	obj, err := data.parser(off, data.objectEnd(off), d.objectLimit()).ParseObject(ctx)
 	if err != nil {
 		// A damaged object leaves its neighbours readable, and the caller
 		// asked for the objects the stream holds, so it is left out.
@@ -1638,6 +1640,10 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 		}
 		return obj, nil
 	}
+	if err := d.objectCache.refusal(ref.ObjectNum); err != nil {
+		d.mu.RUnlock()
+		return nil, err
+	}
 	d.mu.RUnlock()
 
 	// Check for circular reference in this call chain.
@@ -1689,13 +1695,13 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 	case xref.XRefTypeNormal:
 		obj, err = d.parseNormalObject(ctx, ref, entry, checkFormat)
 		if err != nil {
-			return nil, err
+			return nil, d.refuseTooLarge(ctx, ref.ObjectNum, err)
 		}
 
 	case xref.XRefTypeCompressed:
 		obj, err = d.extractFromObjectStream(ctx, entry.ObjStmNum, entry.ObjStmIndex, ref.ObjectNum, visited, checkFormat)
 		if err != nil {
-			return nil, fmt.Errorf("failed to extract object %d from stream %d: %w", ref.ObjectNum, entry.ObjStmNum, err)
+			return nil, d.refuseTooLarge(ctx, ref.ObjectNum, fmt.Errorf("failed to extract object %d from stream %d: %w", ref.ObjectNum, entry.ObjStmNum, err))
 		}
 
 		if d.Logger.Enabled(ctx, slog.LevelDebug) {
@@ -1724,6 +1730,27 @@ func (d *Document) resolveWith(ctx context.Context, ref ast.PdfIndirectRef, visi
 	d.mu.Unlock()
 
 	return obj, nil
+}
+
+// refuseTooLarge returns err, the error resolving objNum failed with, and
+// records it as what every later resolution of objNum answers when its values
+// passed [Document.objectLimit] (see [objectCache.refuse]). Any other
+// failure is left to be parsed again, as a damaged object is.
+func (d *Document) refuseTooLarge(ctx context.Context, objNum int, err error) error {
+	if errors.Is(err, parser.ErrObjectTooLarge) && ctx.Err() == nil {
+		d.mu.Lock()
+		d.objectCache.refuse(objNum, err)
+		d.mu.Unlock()
+	}
+	return err
+}
+
+// objectLimit returns [limits.MaxObjectBytes] of the document's budgets:
+// every parse of an object, a trailer or a cross-reference stream's
+// dictionary the file holds builds values holding at most that much
+// ([parser.Parser.WithObjectLimit]).
+func (d *Document) objectLimit() int64 {
+	return limits.MaxObjectBytes(d.Limits())
 }
 
 // parseNormalObject parses the uncompressed object ref, whose in-use normal
@@ -1761,7 +1788,7 @@ func (d *Document) parseNormalObject(ctx context.Context, ref ast.PdfIndirectRef
 	}
 
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, entry.Offset))
-	p := parser.NewParser(lex).WithObjectEnd(d.objectEnd(entry.Offset))
+	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit()).WithObjectEnd(d.objectEnd(entry.Offset))
 	if d.Crypto != nil {
 		// Key the per-object cipher on the generation the cross-reference
 		// gives the object, not the one the caller put in the reference.

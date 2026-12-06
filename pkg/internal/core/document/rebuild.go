@@ -286,7 +286,7 @@ func (d *Document) findTrailerInfoRef(ctx context.Context) (ast.PdfObject, bool)
 
 	for i := len(offsets) - 1; i >= 0 && len(offsets)-i <= maxRecoveredTrailers; i-- {
 		lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, offsets[i]))
-		obj, err := parser.NewParser(lex).ParseObject(ctx)
+		obj, err := parser.NewParser(lex).WithObjectLimit(d.objectLimit()).ParseObject(ctx)
 		if err != nil {
 			continue
 		}
@@ -338,7 +338,7 @@ func (d *Document) findLastTrailer(ctx context.Context) (ast.PdfDict, error) {
 
 		dictStart := offset + int64(idx) + int64(len("trailer"))
 		lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, dictStart))
-		p := parser.NewParser(lex)
+		p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 		obj, err := p.ParseObject(ctx)
 		if err != nil {
 			return nil, fmt.Errorf("failed to parse trailer dictionary: %w", err)
@@ -439,7 +439,7 @@ func (d *Document) parseTrailerAfterXRef(ctx context.Context, offset int64) ast.
 	}
 	dictStart := offset + int64(idx) + int64(len("trailer"))
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, dictStart))
-	p := parser.NewParser(lex)
+	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 	obj, err := p.ParseObject(ctx)
 	if err != nil {
 		return nil
@@ -454,7 +454,7 @@ func (d *Document) parseTrailerAfterXRef(ctx context.Context, offset int64) ast.
 // parseXRefStreamDict parses a cross-reference stream and returns its dict.
 func (d *Document) parseXRefStreamDict(ctx context.Context, offset int64) ast.PdfDict {
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, offset))
-	p := parser.NewParser(lex)
+	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 	obj, err := p.ParseObject(ctx)
 	if err != nil {
 		return nil

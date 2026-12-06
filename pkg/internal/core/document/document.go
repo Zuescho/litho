@@ -1071,10 +1071,10 @@ func NewDocument(ctx context.Context, r io.ReaderAt, size int64, logger *slog.Lo
 	// starts at the header, not at byte 0: a file carrying a leading prefix
 	// still declares its linearization dictionary as the first object after
 	// %PDF-, and reading from 0 finds the prefix instead.
-	linParams := probeLinearization(r, size, doc.HeaderOffset)
+	linParams := probeLinearization(r, size, doc.HeaderOffset, doc.objectLimit())
 	if linParams != nil {
 		doc.Linearization = linParams
-		hintEntries, err := parseHintStream(r, size, linParams, lim.MaxStreamBytes)
+		hintEntries, err := parseHintStream(r, size, linParams, lim.MaxStreamBytes, doc.objectLimit())
 		if err == nil && len(hintEntries) > 0 {
 			doc.HintTable = hintEntries
 		}

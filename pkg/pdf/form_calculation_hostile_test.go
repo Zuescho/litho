@@ -60,6 +60,20 @@ func hostileParent(name string, n int) string {
 	return b.String()
 }
 
+// hostileParentOf is [hostileParent] with its kids written as objects of their
+// own, numbered from first on: it returns the parent and the kids.
+func hostileParentOf(name string, n, first int) (string, []string) {
+	var b strings.Builder
+	b.WriteString("<< /T (" + name + ") /Kids [")
+	kids := make([]string, n)
+	for i := range n {
+		fmt.Fprintf(&b, "%d 0 R ", first+i)
+		kids[i] = fmt.Sprintf("<< /FT /Tx /T (k%d) /V (1) >>", i)
+	}
+	b.WriteString("] >>")
+	return b.String(), kids
+}
+
 // repeatRef returns the array of n references, cycling through refs.
 func repeatRef(n int, refs ...string) string {
 	var b strings.Builder
@@ -101,11 +115,15 @@ var hostileFormCases = map[string]struct {
 	// A parent of more fields than the walk of the field tree reads, which
 	// stops at maxFieldTreeVisits: the sum counts what it read. A million
 	// takes the same, the walk aside.
+	// Its kids are objects of their own: written directly, they would pass
+	// the bound on what one object's parse holds and the parent would read
+	// as damaged.
 	"a parent of 300,000 fields": {func(scripts bool) []byte {
+		parent, kids := hostileParentOf("p", 300000, 6)
 		return hostileFormPDF("", []string{
 			hostileField(scripts, "total", "9", `AFSimple_Calculate("SUM", ["p"]);`),
-			hostileParent("p", 300000),
-		})
+			parent,
+		}, kids...)
 	}, "262142"},
 	// Two thousand sums over a parent of fifty thousand fields: the memory
 	// the reads are charged spends the budget, and every field keeps its

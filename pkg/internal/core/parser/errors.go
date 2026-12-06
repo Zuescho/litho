@@ -42,6 +42,12 @@ var ErrTruncatedInlineImageDict = errors.New("data ends inside an inline image d
 // process dies.
 var errNestingTooDeep = errors.New("object nesting too deep")
 
+// ErrObjectTooLarge marks an object whose parsed values would hold more than
+// the bound [Parser.WithObjectLimit] set. The parse stops there and returns
+// no part of the object: an object cut short would read as whole, the silent
+// wrong answer a bound must not give.
+var ErrObjectTooLarge = errors.New("object too large")
+
 // ErrHexStringOddDigits marks a format violation recorded under
 // [Parser.WithFormatChecking] for a hexadecimal string with an odd number of
 // non-white-space characters (ISO 19005-2, 6.1.6 t1). The parser still reads

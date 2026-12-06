@@ -30,7 +30,7 @@ func TestParseXRefTable_TrailerFormatViolations(t *testing.T) {
 			t.Parallel()
 			data := []byte("xref\n0 1\n0000000000 65535 f \ntrailer\n" + tc.trailer + "\n")
 			lex := lexer.NewLexer(ioat.NewReader(bytes.NewReader(data), int64(len(data)), 0))
-			_, _, violations, err := ParseXRefTable(context.Background(), lex, make(map[int]XRefEntry))
+			_, _, violations, err := ParseXRefTable(context.Background(), lex, make(map[int]XRefEntry), 0)
 			if err != nil {
 				t.Fatalf("ParseXRefTable: %v", err)
 			}

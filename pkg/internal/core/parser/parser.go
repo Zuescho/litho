@@ -122,11 +122,59 @@ type Parser struct {
 	// elements stacks the elements of the arrays being read, innermost last.
 	// See [Parser.parseArray].
 	elements []ast.PdfObject
+
+	// held is what the values the parser built hold ([Parser.Held]), and
+	// heldLimit the bound [Parser.WithObjectLimit] set on it, or 0.
+	held      int64
+	heldLimit int64
 }
 
 // NewParser creates a new Parser that reads PDF objects from the given lexer.
 func NewParser(lex *lexer.Lexer) *Parser {
 	return &Parser{lex: lex}
+}
+
+// WithObjectLimit bounds what the values the parser builds hold at limit
+// bytes ([Parser.Held]). The parser charges each value as it builds it, by
+// the sizes [ast.LeafBytes], [ast.ArrayBytes] and [ast.DictBytes] state, and
+// the charge that passes the limit fails with [ErrObjectTooLarge], and so
+// does the object being read: no dictionary or array keeps the entries read
+// before it. The memory is never taken past the limit by more than the value
+// whose charge crosses it, which the lexer bounds for a string. A stream's
+// data is not charged: the lazy stream reads it when asked. A limit of zero
+// or less bounds nothing and charges nothing.
+func (p *Parser) WithObjectLimit(limit int64) *Parser {
+	p.heldLimit = limit
+	return p
+}
+
+// Held returns what the values the parser built hold, under
+// [Parser.WithObjectLimit]: for one object read, [ast.ValueBytes] of it. It
+// returns 0 without a limit.
+func (p *Parser) Held() int64 {
+	return p.held
+}
+
+// charge adds n to what the parser's values hold, and fails with
+// [ErrObjectTooLarge] once that passes the limit. Without a limit it charges
+// nothing, so a content stream's parse pays nothing for it.
+//
+// It stays small enough to inline: a content stream's parse calls it for
+// every array element and dictionary entry.
+func (p *Parser) charge(n int64) error {
+	if p.heldLimit <= 0 {
+		return nil
+	}
+	p.held += n
+	if p.held > p.heldLimit {
+		return p.tooLarge()
+	}
+	return nil
+}
+
+// tooLarge returns the error of a charge past the limit.
+func (p *Parser) tooLarge() error {
+	return fmt.Errorf("parsed object passes %d bytes: %w", p.heldLimit, ErrObjectTooLarge)
 }
 
 // WithDecryption configures the parser to apply fn to encrypted string and stream data.
@@ -448,10 +496,18 @@ const maxParseNestingDepth = 10000
 // than by a defer, which this path takes often enough to notice, and the
 // restore has to survive an error return because the content-stream reader
 // drives one parser across a whole page.
+//
+// A leaf value is charged here ([Parser.WithObjectLimit]); a container
+// charges its own parts as it builds them.
 func (p *Parser) ParseObject(ctx context.Context) (ast.PdfObject, error) {
 	p.depth++
 	obj, err := p.parseObject(ctx)
 	p.depth--
+	if err == nil && p.heldLimit > 0 {
+		if err = p.charge(ast.LeafBytes(obj)); err != nil {
+			return nil, err
+		}
+	}
 	return obj, err
 }
 
@@ -748,6 +804,9 @@ func (p *Parser) parseDict(ctx context.Context) (ast.PdfObject, error) {
 //     files under their own profile.
 func (p *Parser) parseDictBody(ctx context.Context) (ast.PdfDict, error) {
 	dict := make(ast.PdfDict)
+	if err := p.charge(ast.DictBytes(0)); err != nil {
+		return nil, err
+	}
 	// A /Contents string is parsed undecrypted and settled once the whole
 	// dictionary is known, because /Type may follow it. See
 	// [Parser.settleSignatureContents].
@@ -817,6 +876,9 @@ func (p *Parser) parseDictBody(ctx context.Context) (ast.PdfDict, error) {
 			resync = true
 			continue
 		}
+		// A key lives in the table, not boxed in a slot: its bytes are
+		// charged with its entry below.
+		p.held -= ast.LeafBytes(key)
 
 		t, err = p.Peek(0)
 		if err != nil {
@@ -835,12 +897,12 @@ func (p *Parser) parseDictBody(ctx context.Context) (ast.PdfDict, error) {
 		valObj, err := p.parseDictValue(ctx, key, &deferredContents)
 		p.restoreEntry(outer)
 		if err != nil {
-			// Nesting past [maxParseNestingDepth] is a refusal, not a damaged
-			// value to recover from. Closing the dict here would hand back a
-			// truncated object as though it were whole, which is the silent
-			// wrong answer a depth bound produces when it stops the walk
-			// without reporting that it did.
-			if errors.Is(err, errNestingTooDeep) {
+			// Nesting past [maxParseNestingDepth] or values past the limit
+			// is a refusal, not a damaged value to recover from. Closing the
+			// dict here would hand back a truncated object as though it were
+			// whole, which is the silent wrong answer a bound produces when
+			// it stops the walk without reporting that it did.
+			if isRefusal(err) {
 				return nil, err
 			}
 			if isStrayToken(err) {
@@ -853,7 +915,13 @@ func (p *Parser) parseDictBody(ctx context.Context) (ast.PdfDict, error) {
 			break
 		}
 		vera.item(valObj, t)
+		before := len(dict)
 		dict[key] = valObj
+		if n := len(dict); n > before {
+			if err := p.charge(ast.DictBytes(n) - ast.DictBytes(before) + int64(len(key))); err != nil {
+				return nil, err
+			}
+		}
 	}
 	if vera.failed(ended) {
 		p.abandon()
@@ -896,6 +964,13 @@ func (p *Parser) closeDict(t lexer.Token) (bool, error) {
 		return true, nil
 	}
 	return false, nil
+}
+
+// isRefusal reports whether err is a bound the parse passed, nesting past
+// [maxParseNestingDepth] or values past [Parser.WithObjectLimit]: the object
+// is refused whole rather than read as a damaged value to recover from.
+func isRefusal(err error) bool {
+	return errors.Is(err, errNestingTooDeep) || errors.Is(err, ErrObjectTooLarge)
 }
 
 // isStrayToken reports whether err is [Parser.ParseObject] meeting a token
@@ -1102,6 +1177,9 @@ func (p *Parser) parseStreamAfterDict(ctx context.Context, dict ast.PdfDict) (as
 	streamStart := reader.Position()
 	dataLen, usedLength, err := p.readStreamBody(ctx, reader, dict, streamStart)
 	if err != nil {
+		return nil, err
+	}
+	if err := p.charge(ast.StreamBytes); err != nil {
 		return nil, err
 	}
 	p.recordStreamLengthViolations(dict, dataLen, usedLength)
@@ -1584,10 +1662,10 @@ func (p *Parser) parseArray(ctx context.Context) (ast.PdfObject, error) {
 		mark := p.consumed
 		obj, err := p.ParseObject(ctx)
 		if err != nil {
-			// Nesting past [maxParseNestingDepth] is a refusal rather than a
-			// bad element to skip: continuing would return an array whose
-			// contents were silently cut short.
-			if errors.Is(err, errNestingTooDeep) {
+			// Nesting past [maxParseNestingDepth] or values past the limit is
+			// a refusal rather than a bad element to skip: continuing would
+			// return an array whose contents were silently cut short.
+			if isRefusal(err) {
 				return nil, err
 			}
 			// Tolerate malformed array elements (e.g., operators inside TJ
@@ -1600,6 +1678,12 @@ func (p *Parser) parseArray(ctx context.Context) (ast.PdfObject, error) {
 			continue
 		}
 		p.elements = append(p.elements, obj)
+		if err := p.charge(ast.SlotBytes); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.charge(ast.ArrayBytes(0)); err != nil {
+		return nil, err
 	}
 	var arr ast.PdfArray
 	if n := len(p.elements) - base; n > 0 {

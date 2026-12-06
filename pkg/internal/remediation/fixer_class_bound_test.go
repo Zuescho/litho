@@ -57,8 +57,9 @@ type classBoundCase struct {
 // classBoundCases are the documents of
 // [TestRemediationKeepsWhatItsFixersRead]: a page of untagged content items,
 // each one violation of ISO 14289-1, 7.1 t3 whose context names the item, and
-// a page of annotations with a colour array and no output intent, each one
-// violation of ISO 19005-1, 6.5.3 t3 whose context names the annotation.
+// a hundred pages of annotations with a colour array and no output intent,
+// each one violation of ISO 19005-1, 6.5.3 t3 whose context names the
+// annotation.
 func classBoundCases() []classBoundCase {
 	return []classBoundCase{
 		{
@@ -76,13 +77,21 @@ func classBoundCases() []classBoundCase {
 		},
 		{
 			name: "annotation colours", profile: string(models.PDFA1b), rule: compliance.Rule_19005_1_6_5_3_t03,
+			// The annotations are spread over a hundred pages: a hundred
+			// thousand in one page object is the shape the bound on one
+			// object refuses, and as objects of their own they number past
+			// maxPlausibleObjNum, where the output intent fixer declines.
 			build: func() []byte {
 				annot := "<< /Type /Annot /Subtype /Square /Rect [0 0 10 10] /F 4 /C [1 0 0] >> "
-				return buildStructPDF(
-					"<< /Type /Catalog /Pages 2 0 R >>",
-					"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-					"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots ["+strings.Repeat(annot, classBoundItems)+"] /Resources << >> >>",
-				)
+				const pages = 100
+				objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", ""}
+				var kids strings.Builder
+				for i := range pages {
+					fmt.Fprintf(&kids, "%d 0 R ", 3+i)
+					objs = append(objs, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Annots ["+strings.Repeat(annot, classBoundItems/pages)+"] /Resources << >> >>")
+				}
+				objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), pages)
+				return buildStructPDF(objs...)
 			},
 			fixed: "added sRGB OutputIntent to catalog for annotation colour arrays",
 		},

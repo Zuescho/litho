@@ -70,12 +70,12 @@ type PageOffsetEntry struct {
 //     header, so parsing from 0 reported it as not linearized.
 //   - pdfjs issue11330.pdf: declares /L 129725 inside a 129752 byte file, and
 //     comparing /L against the raw size called the linearized file stale.
-func probeLinearization(r io.ReaderAt, fileSize, headerOffset int64) *LinearizationParams {
+func probeLinearization(r io.ReaderAt, fileSize, headerOffset, objectLimit int64) *LinearizationParams {
 	// The linearization dictionary is the very first indirect object in the
 	// file, right after the %PDF-X.Y header (and an optional binary comment).
 	// The standard parser handles "N G obj ... endobj".
 	lex := lexer.NewLexer(ioat.NewReader(r, fileSize, headerOffset))
-	p := parser.NewParser(lex)
+	p := parser.NewParser(lex).WithObjectLimit(objectLimit)
 
 	obj, err := p.ParseObject(context.Background())
 	if err != nil {
@@ -157,14 +157,14 @@ const minBytesPerPage = 20
 // parseHintStream reads and decodes the primary hint stream, then extracts the
 // Page Offset Hint Table entries. limit is the stream budget the decoded hint
 // stream must stay within.
-func parseHintStream(r io.ReaderAt, size int64, params *LinearizationParams, limit int64) ([]PageOffsetEntry, error) {
+func parseHintStream(r io.ReaderAt, size int64, params *LinearizationParams, limit, objectLimit int64) ([]PageOffsetEntry, error) {
 	if params.HintStreamOffset <= 0 || params.HintStreamLength <= 0 {
 		return nil, fmt.Errorf("invalid hint stream offsets")
 	}
 
 	// The hint stream is a regular PDF stream object at the given offset.
 	lex := lexer.NewLexer(ioat.NewReader(r, size, params.HintStreamOffset))
-	p := parser.NewParser(lex)
+	p := parser.NewParser(lex).WithObjectLimit(objectLimit)
 	obj, err := p.ParseObject(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse hint stream object: %w", err)

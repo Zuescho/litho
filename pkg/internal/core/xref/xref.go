@@ -277,7 +277,7 @@ const freeListHeadGeneration = 65535
 //   - pdfjs issue7229.pdf: labels its first subsection's free-list head as
 //     object 1, which cost page 1 its only image until the table parser
 //     restarted the subsection at 0.
-func ParseXRefTable(ctx context.Context, lex *lexer.Lexer, indexMap map[int]XRefEntry) (ast.PdfDict, int64, []error, error) {
+func ParseXRefTable(ctx context.Context, lex *lexer.Lexer, indexMap map[int]XRefEntry, trailerLimit int64) (ast.PdfDict, int64, []error, error) {
 	tok, err := lex.NextToken()
 	if err != nil {
 		return nil, 0, nil, err
@@ -391,7 +391,7 @@ func ParseXRefTable(ctx context.Context, lex *lexer.Lexer, indexMap map[int]XRef
 		}
 	}
 
-	p := parser.NewParser(lex).WithFormatChecking()
+	p := parser.NewParser(lex).WithFormatChecking().WithObjectLimit(trailerLimit)
 	trailerObj, err := p.ParseObject(ctx)
 	if err != nil {
 		return nil, 0, nil, err

@@ -3,6 +3,7 @@ package compliance
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"runtime"
 	"strings"
 	"testing"
@@ -66,8 +67,8 @@ type hostileDoc struct {
 
 // hostileDocs returns documents that fail one rule n times each, by
 // headings, figures, operators, operands and values: PDF/UA-1, 7.4.2 t1 in a
-// structure tree of 2n headings H1 and H3 alternating, its twin alternating H1
-// and H2; PDF/UA-1, 7.3 t1 in Figures with no alternate text, the twin's with
+// structure tree of 2n headings H1 and H3 alternating in Divs of a thousand,
+// its twin alternating H1 and H2; PDF/UA-1, 7.3 t1 in Figures with no alternate text, the twin's with
 // it; ISO 19005-2, 6.2.2 t1 in a content stream of undefined operators, the
 // twin's the n operators q and Q; PDF/UA-1, 7.1 t3 in n painting operators no
 // structure tree tags, the twin's painting nothing; ISO 19005-1, 6.1.12 t1 in
@@ -98,11 +99,37 @@ func hostileDocs(n int) []hostileDoc {
 			return "<< /S /" + odd + " /P 5 0 R >>"
 		}
 	}
+	// headings groups the 2n headings by a thousand in Div elements of
+	// their own: one structure element holding them all directly would pass
+	// the bound on what one object's parse holds and read as damaged.
+	headings := func(odd string) []byte {
+		const group = 1000
+		each := heading(odd)
+		objs := []string{
+			"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 4 0 R /MarkInfo << /Marked true >> /Lang (en) >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>",
+			"<< /Type /StructTreeRoot /K [5 0 R] >>",
+			"",
+		}
+		var divs strings.Builder
+		for g := 0; g < 2*n; g += group {
+			num := 6 + g/group
+			fmt.Fprintf(&divs, "%d 0 R ", num)
+			var kids strings.Builder
+			for i := g; i < min(g+group, 2*n); i++ {
+				kids.WriteString(strings.ReplaceAll(each(i), "/P 5 0 R", fmt.Sprintf("/P %d 0 R", num)))
+			}
+			objs = append(objs, "<< /S /Div /P 5 0 R /K ["+kids.String()+"] >>")
+		}
+		objs[4] = "<< /S /Document /P 4 0 R /K [" + divs.String() + "] >>"
+		return cyclePDF(objs...)
+	}
 	return []hostileDoc{
 		{
 			name: "headings", profile: string(models.PDFUA1), rule: Rule_14289_1_7_4_2_t01,
-			violating: tagged(elems(2*n, heading("H3"))),
-			twin:      tagged(elems(2*n, heading("H2"))),
+			violating: headings("H3"),
+			twin:      headings("H2"),
 		},
 		{
 			name: "figures", profile: string(models.PDFUA1), rule: Rule_14289_1_7_3_t01,

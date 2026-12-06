@@ -47,6 +47,12 @@ type objectCache struct {
 	index map[int]int32 // slot of each cached object number
 	slots []cacheSlot
 	hand  int // next slot the clock examines
+	// refused holds, by object number, the error of each object whose
+	// parse passed the bound on what one object holds: every resolution of
+	// it fails the same way, and parsing it again up to the bound each time
+	// would cost what the bound lets one parse cost, as often as the object
+	// is named. Each entry stands for an object of at least that much.
+	refused map[int]error
 }
 
 // cacheSlot is one cached object and its clock bit.
@@ -70,6 +76,21 @@ func (c *objectCache) lookup(num int) (ast.PdfObject, bool) {
 		s.read.Store(true)
 	}
 	return s.obj, true
+}
+
+// refusal returns the error recorded for num by [objectCache.refuse], or nil.
+// The caller holds at least the read lock.
+func (c *objectCache) refusal(num int) error {
+	return c.refused[num]
+}
+
+// refuse records err as what resolving num answers from now on. The caller
+// holds the write lock.
+func (c *objectCache) refuse(num int, err error) {
+	if c.refused == nil {
+		c.refused = make(map[int]error)
+	}
+	c.refused[num] = err
 }
 
 // insert caches obj for num, which the cache does not hold, replacing an
