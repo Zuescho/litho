@@ -571,7 +571,7 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 // language lang in, in a paragraph marked right to left when rtl
 // (ECMA-376 Part 1, 21.1.2.3.9 rPr lang; 21.1.2.2.7 pPr rtl): a run of
 // a language written right to left ([rightToLeftLanguage]), a field or
-// plain text, reads in a right-to-left embedding of its own whatever
+// plain text, reads in a right-to-left isolate of its own whatever
 // its paragraph's direction, and a run of a stated left-to-right
 // language reads, with the left-to-right runs beside it, as one
 // left-to-right isolate in a right-to-left paragraph

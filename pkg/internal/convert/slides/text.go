@@ -1765,9 +1765,9 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	}
 	// A row of left-to-right runs reads as one left-to-right isolate
 	// ([EmbedLeftToRight]), a row of right-to-left runs as one
-	// right-to-left embedding ([EmbedRightToLeft]); row holds it while
-	// the row lasts. The row's box carries the direction and the
-	// isolation or embedding alone: it paints and decorates nothing, and
+	// right-to-left isolate ([EmbedRightToLeft]); row holds it while the
+	// row lasts. The row's box carries the direction and the isolation
+	// alone: it paints and decorates nothing, and
 	// its font and line height are the paragraph's, which the line box
 	// holds already.
 	var row *layout.Node
@@ -1864,19 +1864,32 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 }
 
 // rowStyle returns the style of the box that holds a row of runs of the
-// embedding e in the paragraph of block style ps: a left-to-right
-// isolate (UAX #9, X5a) for [EmbedLeftToRight], a right-to-left
-// embedding (X2) for [EmbedRightToLeft] (CSS Writing Modes 4, 2.2), in
-// the paragraph's font, size and line height, with nothing of the
-// initial style's that paints or decorates (no background, no text
-// decoration, no text effect or paint), so that its runs draw as they
-// would outside it.
+// embedding e in the paragraph of block style ps: an isolate (UAX #9,
+// X5a and X5b; CSS Writing Modes 4, 2.2) left to right for
+// [EmbedLeftToRight], right to left for [EmbedRightToLeft], in the
+// paragraph's font, size and line height, with nothing of the initial
+// style's that paints or decorates (no background, no text decoration,
+// no text effect or paint), so that its runs draw as they would outside
+// it.
+//
+// A right-to-left row is an isolate, not an embedding: the numbers and
+// neutrals after it take the direction of the text before it, and two
+// rows that a left-to-right row parts keep the paragraph's order.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi6-runs.pptx, printed by PowerPoint for the web
+//     at 16:44 UTC on 6 December 2026, lays an en-US "A ", a he-IL
+//     "שלום" and an en-US " 2026 abc" of a left-to-right paragraph as
+//     "A שלום 2026 abc", the space after the Hebrew at its right; an
+//     embedding gives that space and the number the Hebrew's direction
+//     ("A  שלום2026 abc").
 func rowStyle(ps *css.Style, e Embedding) *css.Style {
 	st := css.Initial()
 	st.Display = css.Inline
 	st.Direction, st.UnicodeBidi = css.LTR, css.Isolate
 	if e == EmbedRightToLeft {
-		st.Direction, st.UnicodeBidi = css.RTL, css.Embed
+		st.Direction = css.RTL
 	}
 	st.WhiteSpace = ps.WhiteSpace
 	st.OverflowWrap = ps.OverflowWrap

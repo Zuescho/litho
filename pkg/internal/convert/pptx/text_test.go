@@ -1348,6 +1348,10 @@ func TestText_RunEmbedding(t *testing.T) {
 //     "15:47 05/12/2026 :abc": the Latin letters of the label turn no
 //     number of the run after it left to right; the fa-IR, ur-PK and yi
 //     lines below, read the same way.
+//   - probe, pptx: pptbidi6-runs.pptx, printed by PowerPoint for the web
+//     at 16:44 UTC on 6 December 2026, slide 4 line A: an en-US " 2026
+//     abc" after a he-IL word reads left to right, its space at the
+//     word's right.
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
 	rev := func(s string) string {
@@ -1381,6 +1385,7 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"ur-PK text", "", run("en-US", "text in ur-PK: ") + run("ur-PK", "05/12/2026 15:47"), "text in ur-PK: 15:47 05/12/2026"},
 		{"yi text", "", run("en-US", "text in yi: ") + run("yi", "05/12/2026 15:47"), "text in yi: 15:47 05/12/2026"},
 		{"fa-IR label, rtl paragraph", `<a:pPr rtl="1"/>`, run("fa-IR", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
+		{"he-IL word before en-US", "", run("en-US", "A ") + run("he-IL", "שלום") + run("en-US", " 2026 abc"), "A " + rev("שלום") + " 2026 abc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
