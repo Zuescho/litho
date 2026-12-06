@@ -1343,6 +1343,11 @@ func TestText_RunEmbedding(t *testing.T) {
 //     at 17:50 UTC on 5 December 2026: every line below, read from the
 //     print's glyph positions; the en-US label of a right-to-left
 //     paragraph ends at the field's left edge, its space at its right.
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web at 08:00 UTC on 6 December 2026, lays in a paragraph marked
+//     rtl="1" a fa-IR "abc: " before a he-IL "05/12/2026 15:47" as
+//     "15:47 05/12/2026 :abc": the Latin letters of the label turn no
+//     number of the run after it left to right.
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
 	rev := func(s string) string {
@@ -1371,6 +1376,7 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"he-IL date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "he-IL datetime8: ") + field("he-IL", "datetime8"), "26 " + rev("דצמבר") + " 05he-IL datetime8: "},
 		{"ar-SA field, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime12: ") + field("ar-SA", "datetime12"), "م 05:50 05/12/2026ar-SA datetime12: "},
 		{"ar-SA date, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "ar-SA datetime1: ") + field("ar-SA", "datetime1"), "25/06/1448ar-SA datetime1: "},
+		{"he-IL label, rtl paragraph", `<a:pPr rtl="1"/>`, run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

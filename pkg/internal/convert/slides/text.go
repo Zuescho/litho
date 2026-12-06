@@ -1764,19 +1764,23 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		return node
 	}
 	// A row of left-to-right runs reads as one left-to-right isolate
-	// ([EmbedLeftToRight]); row holds it while the row lasts. The
-	// isolate's box carries the direction and the isolation alone: it
-	// paints and decorates nothing, and its font and line height are the
-	// paragraph's, which the line box holds already.
+	// ([EmbedLeftToRight]), a row of right-to-left runs as one
+	// right-to-left embedding ([EmbedRightToLeft]); row holds it while
+	// the row lasts. The row's box carries the direction and the
+	// isolation or embedding alone: it paints and decorates nothing, and
+	// its font and line height are the paragraph's, which the line box
+	// holds already.
 	var row *layout.Node
+	var rowKind Embedding
 	add := func(child *layout.Node, r *Run) {
-		if r.Embedding != EmbedLeftToRight {
+		if r.Embedding == EmbedNone {
 			row = nil
 			node.Children = append(node.Children, child)
 			return
 		}
-		if row == nil {
-			row = &layout.Node{Kind: layout.Element, Style: isolateStyle(st)}
+		if row == nil || rowKind != r.Embedding {
+			row = &layout.Node{Kind: layout.Element, Style: rowStyle(st, r.Embedding)}
+			rowKind = r.Embedding
 			node.Children = append(node.Children, row)
 		}
 		row.Children = append(row.Children, child)
@@ -1800,7 +1804,10 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		is := b.inline(st, &r.Style, f.font)
 		switch r.Embedding {
 		case EmbedRightToLeft:
-			is.Direction, is.UnicodeBidi = css.RTL, css.Embed
+			// Each run of the row resolves its numbers and neutrals on
+			// its own: a Latin letter of the run before turns none of
+			// them left to right.
+			is.Direction, is.UnicodeBidi = css.RTL, css.Isolate
 		case EmbedLeftToRight:
 			is.Direction = css.LTR
 		case EmbedNone:
@@ -1856,16 +1863,21 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	return node
 }
 
-// isolateStyle returns the style of the box that holds a row of
-// left-to-right runs in the paragraph of block style ps: a left-to-right
-// isolate (UAX #9, X5a; CSS Writing Modes 4, 2.2) in the paragraph's
-// font, size and line height, with nothing of the initial style's that
-// paints or decorates (no background, no text decoration, no text
-// effect or paint), so that its runs draw as they would outside it.
-func isolateStyle(ps *css.Style) *css.Style {
+// rowStyle returns the style of the box that holds a row of runs of the
+// embedding e in the paragraph of block style ps: a left-to-right
+// isolate (UAX #9, X5a) for [EmbedLeftToRight], a right-to-left
+// embedding (X2) for [EmbedRightToLeft] (CSS Writing Modes 4, 2.2), in
+// the paragraph's font, size and line height, with nothing of the
+// initial style's that paints or decorates (no background, no text
+// decoration, no text effect or paint), so that its runs draw as they
+// would outside it.
+func rowStyle(ps *css.Style, e Embedding) *css.Style {
 	st := css.Initial()
 	st.Display = css.Inline
 	st.Direction, st.UnicodeBidi = css.LTR, css.Isolate
+	if e == EmbedRightToLeft {
+		st.Direction, st.UnicodeBidi = css.RTL, css.Embed
+	}
 	st.WhiteSpace = ps.WhiteSpace
 	st.OverflowWrap = ps.OverflowWrap
 	st.LineRule = ps.LineRule

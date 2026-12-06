@@ -993,7 +993,9 @@ const (
 	EmbedNone Embedding = iota
 	// EmbedRightToLeft lays the run in a right-to-left embedding of its
 	// own (UAX #9, X2; CSS Writing Modes 4, 2.2 unicode-bidi: embed):
-	// right-to-left runs next to each other read as one.
+	// right-to-left runs next to each other read as one embedding, each
+	// run an isolate in it that resolves its numbers and neutrals on its
+	// own.
 	EmbedRightToLeft
 	// EmbedLeftToRight lays the run, with the EmbedLeftToRight runs
 	// next to it, in one left-to-right isolate (UAX #9, X5a; CSS Writing

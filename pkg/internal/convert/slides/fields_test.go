@@ -131,6 +131,28 @@ func TestText_ParagraphFields(t *testing.T) {
 			t.Errorf("positions %v, want 15:47, 05/12/2026, ab, c: from the left", at)
 		}
 	})
+	t.Run("right-to-left runs resolve their numbers on their own", func(t *testing.T) {
+		// Two right-to-left runs read as one embedding, the second at the
+		// left of the first, and the Latin letters of the first turn no
+		// number of the second left to right: its clock sits left of its
+		// date (UAX #9, X5a, W7 and L2).
+		p := Paragraph{RightToLeft: true, Style: a20, Runs: []Run{
+			{Text: "ab: ", Style: a20, Embedding: EmbedRightToLeft},
+			{Text: "05/12/2026 15:47", Style: a20, Embedding: EmbedRightToLeft},
+		}}
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 100, p)}}), office.Options{}).Pages[0]
+		at := map[string]float64{}
+		for _, r := range runs(pg) {
+			for _, k := range []string{"ab", "05/12/2026", "15:47"} {
+				if i := strings.Index(r.text, k); i >= 0 {
+					at[k] = r.x + float64(i)
+				}
+			}
+		}
+		if !(at["15:47"] < at["05/12/2026"] && at["05/12/2026"] < at["ab"]) {
+			t.Errorf("positions %v, want 15:47, 05/12/2026, ab from the left", at)
+		}
+	})
 	t.Run("left to right row paints as its runs", func(t *testing.T) {
 		// The isolate of a row of left-to-right runs paints nothing of
 		// its first run's: the second run draws no highlight and no
