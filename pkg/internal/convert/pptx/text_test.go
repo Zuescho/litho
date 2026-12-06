@@ -1445,21 +1445,24 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	}
 }
 
-// TestText_FieldLanguageIsItsOwn locks the direction of a field that
+// TestText_FieldLanguageIsItsOwn locks the direction of a date field that
 // states no language: it reads left to right, as the en-US text it
-// prints, where a plain run beside it takes the right-to-left language
-// its box's list style states.
+// prints, where a plain run beside it, and a slide number, take the
+// right-to-left language its box's list style states.
 //
 // # Corpus evidence
 //
 //   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
-//     web at 08:00 UTC on 6 December 2026, prints the two lines below in
-//     a box whose list style gives lang="he-IL" to its first level.
+//     web at 08:00 UTC on 6 December 2026, prints the first two lines
+//     below in a box whose list style gives lang="he-IL" to its first
+//     level; pptbidi6-runs.pptx, printed at 16:44 UTC that day, the
+//     third ("E 9 / 5" on its fifth slide).
 func TestText_FieldLanguageIsItsOwn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ name, runs, want string }{
 		{"a field", `<a:fld id="{1}" type="datetime12"><a:rPr/><a:t>X</a:t></a:fld>`, "E 8:00 AM"},
 		{"a plain run", `<a:r><a:rPr/><a:t>05/12/2026 15:47</a:t></a:r>`, "E 15:47 05/12/2026"},
+		{"a slide number", `<a:fld id="{1}" type="slidenum"><a:rPr/><a:t>‹#›</a:t></a:fld><a:r><a:rPr/><a:t> / 9</a:t></a:r>`, "E 9 / 1"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

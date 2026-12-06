@@ -514,11 +514,13 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 			run.Style = r.runStyle(runChain(pr, pc), ts.sc)
 			lang := run.Style.Lang
 			if k.Local == "fld" {
-				lang = fieldLanguage(attr(pr, "lang"))
+				run.Field = fieldOf(attr(k, "type"))
+				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
+					lang = fieldLanguage(attr(pr, "lang"))
+				}
 			}
 			run.Embedding = runEmbedding(lang, run.Text, out.RightToLeft)
 			if k.Local == "fld" {
-				run.Field = fieldOf(attr(k, "type"))
 				if run.Field == slides.FieldDate || run.Field == slides.FieldTime {
 					loc := fieldLocale(r.locale, attr(pr, "lang"))
 					run.Format, run.Locale = dateFormat(attr(k, "type"), loc, r.printDate)
@@ -731,10 +733,12 @@ func rightToLeftChar(c rune, cls bidi.Class) bool {
 	return false
 }
 
-// fieldLanguage returns the language whose direction a field whose own
-// run states the language lang reads in: lang, and en-US for a run that
-// states none, as the field prints in ([fieldLocale]) whatever language
-// the text styles above it state.
+// fieldLanguage returns the language whose direction a date or time
+// field whose own run states the language lang reads in: lang, and en-US
+// for a run that states none, as the field prints in ([fieldLocale])
+// whatever language the text styles above it state. Any other field
+// (a slide number) reads in the language its style gives, as a plain
+// run does.
 //
 // # Corpus evidence
 //
@@ -743,6 +747,13 @@ func rightToLeftChar(c rune, cls bidi.Class) bool {
 //     he-IL a datetime12 field that states no language as "8:00 AM" from
 //     left to right, after an en-US label, where a plain run of that box
 //     that states no language, "05/12/2026 15:47", reads right to left.
+//   - probe, pptx: pptbidi6-runs.pptx, printed the same way at 16:44 UTC
+//     on 6 December 2026, lays in such a box the datetime12 and
+//     datetime1 fields stating no language left to right, in
+//     left-to-right and right-to-left paragraphs, and a slide number
+//     field stating none before a plain run " / 9" stating none as
+//     "9 / 5", the number at the right, in the face of its right-to-left
+//     text.
 func fieldLanguage(lang string) string {
 	if lang == "" {
 		return "en-US"
