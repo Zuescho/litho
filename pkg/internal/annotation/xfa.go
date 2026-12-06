@@ -14,10 +14,11 @@ import (
 // extractXFAData checks the AcroForm dictionary for an /XFA key, resolves and
 // concatenates the XFA stream(s), parses the XML, and returns a flat
 // map[string]string of field name → value extracted from the <xfa:datasets>
-// section.
+// section. The names and values count against col's text bound, as the field
+// tree's do (see [parseXFADatasets]).
 //
 // Returns nil, nil if no /XFA key is present.
-func extractXFAData(ctx context.Context, doc *document.Document, acroFormDict ast.PdfDict) (map[string]string, error) {
+func extractXFAData(ctx context.Context, doc *document.Document, acroFormDict ast.PdfDict, col *fieldCollector) (map[string]string, error) {
 	xfaObj, ok := acroFormDict["XFA"]
 	if !ok {
 		return nil, nil
@@ -37,7 +38,7 @@ func extractXFAData(ctx context.Context, doc *document.Document, acroFormDict as
 		return nil, nil
 	}
 
-	return parseXFADatasets(xmlData)
+	return parseXFADatasets(xmlData, col)
 }
 
 // maxXFADataSize bounds the decoded XFA payload one /AcroForm may carry. It is
@@ -140,7 +141,13 @@ func assembleXFAArray(ctx context.Context, doc *document.Document, arr ast.PdfAr
 
 // parseXFADatasets parses concatenated XFA XML and extracts field values from
 // the <xfa:datasets> → <xfa:data> section into a flat map.
-func parseXFADatasets(xmlData []byte) (map[string]string, error) {
+//
+// Each element's dotted path repeats its parent's, so a deep tree of long
+// element names over many leaves builds paths many times the packet's size.
+// Every path built and every value kept counts against col's text bound
+// ([fieldCollector.take]); past it the parse fails with
+// [fieldname.ErrFormTooLarge].
+func parseXFADatasets(xmlData []byte, col *fieldCollector) (map[string]string, error) {
 	decoder := xml.NewDecoder(strings.NewReader(string(xmlData)))
 
 	// Walk the token stream until the <xfa:data> element inside
@@ -159,8 +166,8 @@ func parseXFADatasets(xmlData []byte) (map[string]string, error) {
 			}
 			if inDatasets && t.Name.Local == "data" {
 				result := make(map[string]string)
-				if err := walkXFADataTree(decoder, "", result); err != nil {
-					return nil, fmt.Errorf("walking XFA data tree: %w", err)
+				if err := walkXFADataTree(decoder, "", result, col); err != nil {
+					return nil, err
 				}
 				return result, nil
 			}
@@ -174,7 +181,7 @@ func parseXFADatasets(xmlData []byte) (map[string]string, error) {
 
 // walkXFADataTree recursively walks the XML tree inside <xfa:data> and
 // populates the result map with dotted-path keys and leaf text values.
-func walkXFADataTree(decoder *xml.Decoder, prefix string, result map[string]string) error {
+func walkXFADataTree(decoder *xml.Decoder, prefix string, result map[string]string, col *fieldCollector) error {
 	for {
 		tok, err := decoder.Token()
 		if err != nil {
@@ -188,13 +195,19 @@ func walkXFADataTree(decoder *xml.Decoder, prefix string, result map[string]stri
 			if prefix != "" {
 				fullPath = prefix + "." + name
 			}
+			if !col.take(len(fullPath)) {
+				return col.textError()
+			}
 
-			childText, err := collectXFAElement(decoder, fullPath, result)
+			childText, err := collectXFAElement(decoder, fullPath, result, col)
 			if err != nil {
-				return fmt.Errorf("collecting XFA element %q: %w", fullPath, err)
+				return err
 			}
 
 			if childText != "" {
+				if !col.take(stringEntryBytes + len(childText)) {
+					return col.textError()
+				}
 				result[fullPath] = childText
 			}
 
@@ -207,7 +220,7 @@ func walkXFADataTree(decoder *xml.Decoder, prefix string, result map[string]stri
 // collectXFAElement reads the content of a single XML element. If it contains
 // only text (a leaf), it returns the text. If it contains child elements, it
 // recurses and returns "".
-func collectXFAElement(decoder *xml.Decoder, path string, result map[string]string) (string, error) {
+func collectXFAElement(decoder *xml.Decoder, path string, result map[string]string, col *fieldCollector) (string, error) {
 	var textBuf strings.Builder
 	hasChildren := false
 
@@ -229,12 +242,18 @@ func collectXFAElement(decoder *xml.Decoder, path string, result map[string]stri
 		case xml.StartElement:
 			hasChildren = true
 			childPath := path + "." + t.Name.Local
+			if !col.take(len(childPath)) {
+				return "", col.textError()
+			}
 
-			childText, err := collectXFAElement(decoder, childPath, result)
+			childText, err := collectXFAElement(decoder, childPath, result, col)
 			if err != nil {
-				return "", fmt.Errorf("collecting XFA child element %q: %w", childPath, err)
+				return "", err
 			}
 			if childText != "" {
+				if !col.take(stringEntryBytes + len(childText)) {
+					return "", col.textError()
+				}
 				result[childPath] = childText
 			}
 

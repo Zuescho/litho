@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"math"
 	"testing"
 )
 
@@ -16,7 +17,7 @@ func TestParseXFADatasets_Simple(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -54,7 +55,7 @@ func TestParseXFADatasets_Nested(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -84,7 +85,7 @@ func TestParseXFADatasets_NoDatasets(t *testing.T) {
   <subform name="form1"/>
 </xfa:template>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -101,7 +102,7 @@ func TestParseXFADatasets_EmptyData(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -125,7 +126,7 @@ func TestParseXFADatasets_DeeplyNested(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -152,7 +153,7 @@ func TestParseXFADatasets_WhitespaceHandling(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -166,7 +167,7 @@ func TestParseXFADatasets_WhitespaceHandling(t *testing.T) {
 func TestParseXFADatasets_InvalidXML(t *testing.T) {
 	xml := `<?xml version="1.0"?><not-closed>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -189,7 +190,7 @@ func TestParseXFADatasets_InvalidXML(t *testing.T) {
 // FuzzParseXFADatasets found this on "<datasets><data><A> 000000" after 4,486
 // executions; that input is kept as a regression seed under testdata/fuzz.
 func TestParseXFADatasets_TruncatedValueIsTrimmed(t *testing.T) {
-	result, err := parseXFADatasets([]byte("<datasets><data><A> 000000"))
+	result, err := parseXFADatasets([]byte("<datasets><data><A> 000000"), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -223,12 +224,12 @@ func TestParseXFADatasets_TruncatedValueIsTrimmed(t *testing.T) {
 //   - All corpora: no file contains this construct.
 func TestParseXFADatasets_DotInElementNameIsAmbiguous(t *testing.T) {
 	dotted, err := parseXFADatasets([]byte(
-		`<datasets><data><A.B>v</A.B></data></datasets>`))
+		`<datasets><data><A.B>v</A.B></data></datasets>`), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets (dotted name): %v", err)
 	}
 	nested, err := parseXFADatasets([]byte(
-		`<datasets><data><A><B>v</B></A></data></datasets>`))
+		`<datasets><data><A><B>v</B></A></data></datasets>`), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets (nested): %v", err)
 	}
@@ -253,7 +254,7 @@ func TestParseXFADatasets_NamespacedElements(t *testing.T) {
   </xfa:data>
 </xfa:datasets>`
 
-	result, err := parseXFADatasets([]byte(xml))
+	result, err := parseXFADatasets([]byte(xml), unboundedCollector())
 	if err != nil {
 		t.Fatalf("parseXFADatasets: %v", err)
 	}
@@ -265,4 +266,9 @@ func TestParseXFADatasets_NamespacedElements(t *testing.T) {
 	if result["form.age"] != "30" {
 		t.Errorf("form.age: got %q, want %q", result["form.age"], "30")
 	}
+}
+
+// unboundedCollector returns a collector whose text bound no packet reaches.
+func unboundedCollector() *fieldCollector {
+	return &fieldCollector{textLimit: math.MaxInt64}
 }

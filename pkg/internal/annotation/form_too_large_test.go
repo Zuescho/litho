@@ -108,3 +108,47 @@ func TestFormXFAPastItsBoundFailsTheListing(t *testing.T) {
 		t.Errorf("a malformed XFA packet = %+v, %v; want the AcroForm field", got, err)
 	}
 }
+
+// TestFormXFAPathsCountAgainstTheTextBound pins that the dotted paths of an
+// XFA data tree count against the text bound of the listing: a tree 20
+// elements deep, each named 100 bytes, over 100 leaves, repeats a path of
+// 2 KB at every leaf, 200 KB in all, and fails both listings under a text
+// bound of 64 KiB; under the default bound it lists every leaf.
+func TestFormXFAPathsCountAgainstTheTextBound(t *testing.T) {
+	t.Parallel()
+
+	var x bytes.Buffer
+	x.WriteString("<xdp:xdp><xfa:datasets><xfa:data>")
+	name := bytes.Repeat([]byte("n"), 100)
+	for range 20 {
+		fmt.Fprintf(&x, "<%s>", name)
+	}
+	for i := range 100 {
+		fmt.Fprintf(&x, "<x%d>v</x%d>", i, i)
+	}
+	for range 20 {
+		fmt.Fprintf(&x, "</%s>", name)
+	}
+	x.WriteString("</xfa:data></xfa:datasets></xdp:xdp>")
+	build := func(bounded bool) *document.Document {
+		return scriptDoc(t, bounded,
+			[]byte("<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] /XFA 5 0 R >> >>"),
+			[]byte("<< /Type /Pages /Kids [3 0 R] /Count 1 >>"),
+			[]byte("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] >>"),
+			[]byte("<< /FT /Tx /T (name) /V (1) >>"),
+			streamObject(t, x.Bytes(), true),
+		)
+	}
+	ctx := context.Background()
+	all, err := ExtractFormFields(ctx, build(false))
+	if err != nil || len(all) != 101 {
+		t.Fatalf("default bound: %d fields, %v; want the field and 100 XFA leaves", len(all), err)
+	}
+	bounded := build(true)
+	for call, list := range listings {
+		got, err := list(ctx, bounded)
+		if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+			t.Errorf("%s past the text bound = %d fields, %v; want none and ErrFormTooLarge", call, len(got), err)
+		}
+	}
+}

@@ -271,10 +271,13 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	// Check for XFA forms first. If present, extract XFA data as the base
 	// layer, then overlay any AcroForm fields on top (AcroForm values take
 	// precedence when both exist, per the PDF spec's fallback semantics).
+	// One collector counts the text of the XFA data and of the field tree
+	// against one bound.
+	col := newFieldCollector(doc)
 	var xfaData map[string]string
 	if acroFormDict != nil {
 		var xfaErr error
-		xfaData, xfaErr = extractXFAData(ctx, doc, acroFormDict)
+		xfaData, xfaErr = extractXFAData(ctx, doc, acroFormDict, col)
 		switch {
 		case errors.Is(xfaErr, fieldname.ErrFormTooLarge):
 			// The fields the XFA data alone names would be missing from
@@ -315,7 +318,6 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 			}
 		}
 	}
-	col := newFieldCollector(doc)
 	pageFields, err := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
 	if err != nil {
 		return nil, err

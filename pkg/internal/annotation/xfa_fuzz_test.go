@@ -50,7 +50,7 @@ func FuzzParseXFADatasets(f *testing.F) {
 			return
 		}
 
-		result, err := parseXFADatasets(xmlData)
+		result, err := parseXFADatasets(xmlData, unboundedCollector())
 		if err != nil {
 			if result != nil {
 				t.Fatalf("parseXFADatasets returned %d keys alongside error %v", len(result), err)

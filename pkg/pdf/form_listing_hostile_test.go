@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"bytes"
+	"compress/zlib"
 	"errors"
 	"fmt"
 	"os"
@@ -74,6 +75,34 @@ var hostileListingCases = map[string]struct {
 			b.WriteString("] >>")
 		}
 		return hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()})
+	}, true},
+	// An XFA data tree 100 elements deep, each named 1,000 bytes, over 7,290
+	// leaves: each leaf's dotted path repeats 100 KB, and 300 KB of packet
+	// held 744 MiB of names.
+	"XFA paths over many leaves": {func() []byte {
+		var x strings.Builder
+		x.WriteString("<xdp:xdp><xfa:datasets><xfa:data>")
+		name := strings.Repeat("n", 1000)
+		for range 100 {
+			x.WriteString("<" + name + ">")
+		}
+		for i := range 7290 {
+			fmt.Fprintf(&x, "<x%d>v</x%d>", i, i)
+		}
+		for range 100 {
+			x.WriteString("</" + name + ">")
+		}
+		x.WriteString("</xfa:data></xfa:datasets></xdp:xdp>")
+		var z bytes.Buffer
+		w := zlib.NewWriter(&z)
+		if _, err := w.Write([]byte(x.String())); err != nil {
+			panic(err)
+		}
+		if err := w.Close(); err != nil {
+			panic(err)
+		}
+		return hostileFormPDF("/XFA 5 0 R", []string{hostileField(false, "total", "9", "")},
+			fmt.Sprintf("<< /Length %d /Filter /FlateDecode >>\nstream\n%s\nendstream", z.Len(), z.String()))
 	}, true},
 }
 
