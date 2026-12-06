@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto"
 	"encoding/hex"
+	"fmt"
 	"hash"
 	"io"
 	"log/slog"
@@ -11,13 +12,15 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
 // maxFieldTreeDepth bounds the walk over a form field's /Kids. It is an
 // anti-DoS guard, not spec-mandated: ISO 32000-1, 12.7.3 describes a field
 // hierarchy only a few levels deep, and a crafted file whose /Kids points back
-// at an ancestor would otherwise recurse until the stack is exhausted.
+// at an ancestor would otherwise recurse until the stack is exhausted. A field
+// below it fails [ExtractSignatures] with [fieldname.ErrFormTooLarge].
 const maxFieldTreeDepth = 64
 
 // ExtractSignatures locates signature fields, extracts the PKCS#7 payload,
@@ -28,23 +31,43 @@ const maxFieldTreeDepth = 64
 // widget annotations that present them (12.5.6.19). A producer that signs a
 // document without registering the field in /AcroForm leaves the signature
 // reachable only from the page, so both are walked.
+//
+// A form the walk cannot read whole, a field tree deeper than
+// [maxFieldTreeDepth] or names past the bound on the text a listing of the
+// form makes ([fieldname.Text]), returns [fieldname.ErrFormTooLarge] and no
+// signature, rather than a list that would miss the signatures past it.
 func ExtractSignatures(ctx context.Context, doc *document.Document) ([]models.Signature, error) {
-	return extractSignatures(ctx, doc, true)
+	return extractSignatures(ctx, doc, sigWalkMode{hash: true, names: true})
+}
+
+// ExtractSignatureValues returns the signatures [ExtractSignatures] finds, in
+// its order, without their field names and digests. It builds no name, so it
+// reads a form of any size and never returns [fieldname.ErrFormTooLarge]; a
+// field below [maxFieldTreeDepth] is not read.
+func ExtractSignatureValues(ctx context.Context, doc *document.Document) ([]models.Signature, error) {
+	return extractSignatures(ctx, doc, sigWalkMode{})
 }
 
 // HasSignatures reports whether the document carries a signature: a signature
 // field with a value, found where [ExtractSignatures] looks, so it answers yes
-// exactly when ExtractSignatures returns a signature. An empty signature field
-// does not count. It skips the digest of the signed bytes, which costs a read
-// of the whole file per signature.
+// when ExtractSignatures returns a signature. An empty signature field does
+// not count. It stops at the first signature, builds no field name and skips
+// the digest of the signed bytes, which costs a read of the whole file per
+// signature, so it answers for a form too large for ExtractSignatures too.
 func HasSignatures(ctx context.Context, doc *document.Document) (bool, error) {
-	signatures, err := extractSignatures(ctx, doc, false)
+	signatures, err := extractSignatures(ctx, doc, sigWalkMode{first: true})
 	return len(signatures) > 0, err
 }
 
-// extractSignatures is [ExtractSignatures], computing each DocumentHash only
-// when hash is true.
-func extractSignatures(ctx context.Context, doc *document.Document, hash bool) ([]models.Signature, error) {
+// sigWalkMode says what a walk of the signatures makes: the digest of each
+// signature's byte range with hash, the field names with names, and with
+// first the first signature alone.
+type sigWalkMode struct {
+	hash, names, first bool
+}
+
+// extractSignatures is [ExtractSignatures] under mode.
+func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalkMode) ([]models.Signature, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil {
 		return nil, err
@@ -52,7 +75,7 @@ func extractSignatures(ctx context.Context, doc *document.Document, hash bool) (
 
 	var signatures []models.Signature
 	seen := make(map[int]bool)
-	walk := newSigWalk(ctx, doc, &signatures, hash)
+	walk := newSigWalk(ctx, doc, &signatures, mode)
 
 	if acroFormObj, ok := catalog.Dict["AcroForm"]; ok {
 		acroFormDict, err := document.ResolveDict(ctx, doc, acroFormObj)
@@ -73,8 +96,12 @@ func extractSignatures(ctx context.Context, doc *document.Document, hash bool) (
 		}
 	}
 
-	appendAnnotationSignatures(ctx, doc, catalog, seen, walk)
-
+	if !walk.stopped() {
+		appendAnnotationSignatures(ctx, doc, catalog, seen, walk)
+	}
+	if walk.err != nil {
+		return nil, walk.err
+	}
 	return signatures, nil
 }
 
@@ -181,14 +208,23 @@ func appendAnnotationSignatures(
 }
 
 // newSigWalk returns the walk that appends to sigs the signatures of a
-// document's fields, hashing what each signs when hash is set. Its walks share
-// one bound on the names they list.
-func newSigWalk(ctx context.Context, doc *document.Document, sigs *[]models.Signature, hash bool) *sigWalk {
-	return &sigWalk{
-		ctx: ctx, doc: doc, sigs: sigs, hash: hash,
-		names: fieldname.NewPartials(ctx, doc), text: fieldname.NewText(doc),
+// document's fields under mode. Its walks share one bound on the names they
+// list.
+func newSigWalk(ctx context.Context, doc *document.Document, sigs *[]models.Signature, mode sigWalkMode) *sigWalk {
+	w := &sigWalk{
+		ctx: ctx, doc: doc, sigs: sigs, hash: mode.hash, first: mode.first,
 		values: make(map[int]models.Signature), digests: make(map[digestKey]string),
 	}
+	if mode.names {
+		w.names, w.text = fieldname.NewPartials(ctx, doc), fieldname.NewText(doc)
+	}
+	return w
+}
+
+// stopped reports whether the walk lists no more signatures: it failed, or it
+// wanted the first and has it.
+func (w *sigWalk) stopped() bool {
+	return w.err != nil || (w.first && len(*w.sigs) > 0)
 }
 
 // fields walks the root fields fields, each field once.
@@ -203,9 +239,11 @@ type sigWalk struct {
 	ctx  context.Context
 	doc  *document.Document
 	sigs *[]models.Signature
-	hash bool
+	// hash and first are those of the walk's [sigWalkMode].
+	hash, first bool
 	// names decodes the partial names, and text bounds the fully qualified
-	// names the signatures list (see [sigWalk.walk]).
+	// names the signatures list (see [sigWalk.walk]); both are nil for a
+	// walk that lists no name.
 	names *fieldname.Partials
 	text  *fieldname.Text
 	// visited holds the fields and /Kids arrays walked (see
@@ -217,9 +255,9 @@ type sigWalk struct {
 	digests map[digestKey]string
 	// piece is the buffer [sigWalk.digest] reads the file through.
 	piece []byte
-	// full is set once a name passes the bound on the text: the walk lists
-	// no more signatures.
-	full bool
+	// err is set once a walk that lists names meets a field past its bounds:
+	// it lists no more signatures, and the call returns err alone.
+	err error
 }
 
 // digestKey is a byte range a DocumentHash covers and the digest algorithm
@@ -246,17 +284,15 @@ type digestKey struct {
 // The walk builds the fully qualified name of a signed field alone, and counts
 // the names it lists against the bound the listing of the form keeps
 // ([limits.MaxFormTextBytes]): a kid's name repeats its parent's, so a long
-// name over many kids made bytes of its length at every kid. Past the bound
-// the list stops, but for its first signature, whose name is cut to the
-// bound, so that [HasSignatures] still finds it. A signature dictionary
+// name over many kids made bytes of its length at every kid. A walk that
+// lists names fails with [fieldname.ErrFormTooLarge] past that bound or below
+// [maxFieldTreeDepth], since its list would miss the signatures there; one
+// that lists none skips the fields below the depth. A signature dictionary
 // several fields name is read, and its byte range hashed, once.
 func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 	ctx, doc := w.ctx, w.doc
-	if depth > maxFieldTreeDepth {
-		return
-	}
 	for _, fieldObj := range fields {
-		if ctx.Err() != nil || w.full {
+		if ctx.Err() != nil || w.stopped() {
 			return
 		}
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
@@ -264,6 +300,12 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 				continue
 			}
 			w.visited[ref.ObjectNum] = true
+		}
+		if depth > maxFieldTreeDepth {
+			if w.names != nil {
+				w.err = fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth+1)
+			}
+			return
 		}
 		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
 		if err != nil {
@@ -279,7 +321,10 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 				doc.Logger.Debug("resolving signature field name", slog.Any("err", err))
 			}
 		}
-		fullName := parent.Child(w.names.Of(fieldObj, fieldDict))
+		var fullName *fieldname.Path
+		if w.names != nil {
+			fullName = parent.Child(w.names.Of(fieldObj, fieldDict))
+		}
 
 		// Field Type (/FT)
 		if ftObj, ok := fieldDict["FT"]; ok {
@@ -290,15 +335,14 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 			if ftName == "Sig" {
 				if vObj, ok := fieldDict["V"]; ok {
 					if sig, ok := w.value(vObj); ok {
-						name, fits := w.text.Name(fullName)
-						if !fits && len(*w.sigs) > 0 {
-							w.full = true
-							return
+						if w.names != nil {
+							name, fits := w.text.Name(fullName)
+							if !fits {
+								w.err = fmt.Errorf("%w: the names of its signature fields pass %d bytes", fieldname.ErrFormTooLarge, limits.MaxFormTextBytes(doc.Limits()))
+								return
+							}
+							sig.FieldName = name
 						}
-						if !fits {
-							name = w.text.Cut(fullName)
-						}
-						sig.FieldName = name
 						*w.sigs = append(*w.sigs, sig)
 					}
 				}

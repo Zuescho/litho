@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -212,6 +213,27 @@ var formWalkCalls = map[string]func(ctx context.Context, t *testing.T, r *Reader
 		_, err := r.VerifySignatures(ctx, nil)
 		return err
 	},
+	"HasSignatures": func(ctx context.Context, _ *testing.T, r *Reader) error {
+		has, err := r.HasSignatures(ctx)
+		if err == nil && !has {
+			return errors.New("HasSignatures found no signature")
+		}
+		return err
+	},
+	// A full rewrite that drops the signatures lists them, its first entry
+	// at least, whatever the size of the form.
+	"DroppedSignatures": func(ctx context.Context, _ *testing.T, r *Reader) error {
+		w := NewWriter(r)
+		defer w.Close()
+		w.FlattenForm()
+		if err := w.WriteTo(ctx, io.Discard, WithSignatureRemoval()); err != nil {
+			return err
+		}
+		if len(w.DroppedSignatures()) == 0 {
+			return errors.New("DroppedSignatures lists no signature")
+		}
+		return nil
+	},
 	"FormFields": func(ctx context.Context, _ *testing.T, r *Reader) error {
 		_, err := r.FormFields(ctx)
 		return err
@@ -243,6 +265,9 @@ type formWalkResult struct {
 	Returned bool          `json:"returned"`
 	Wall     time.Duration `json:"wall"`
 	Err      string        `json:"err"`
+	// TooLarge is set when the call failed with ErrFormTooLarge, an error
+	// IsInvalidInput reports.
+	TooLarge bool `json:"too_large"`
 	// Input is the size of the document.
 	Input int `json:"input"`
 	// Allocated is the heap the call allocated, and PeakTotal the most memory
@@ -325,6 +350,7 @@ func TestFormWalkChild(t *testing.T) {
 			if len(res.Err) > 300 {
 				res.Err = res.Err[:300]
 			}
+			res.TooLarge = errors.Is(err, ErrFormTooLarge) && IsInvalidInput(err)
 		}
 		emit(res)
 	case <-time.After(55 * time.Second):
@@ -368,31 +394,43 @@ const formWalkAllocationBound = 256 << 20
 // hostileFormWalks are the calls that walked a form by building every field's
 // fully qualified name, or by reading again at each field what its fields
 // share, on the shapes that made them allocate gigabytes, hold a gigabyte or
-// run for minutes: the call, the shape and its size.
+// run for minutes: the call, the shape and its size, and whether the call
+// lists the form or its signatures past the bound on their text, and so fails
+// with ErrFormTooLarge. A call that lists nothing succeeds on the same shape.
 var hostileFormWalks = []struct {
 	call, shape string
 	n           int
+	tooLarge    bool
 }{
 	// Building every name: 18 GB at 81,000 kids; with each signed field's
 	// name compared with the others, 13 s at 3,000 kids.
-	{"FlattenForm", "long name, signed", 9000},
+	{"FlattenForm", "long name, signed", 9000, false},
 	// Decoding the shared name at each kid: 3.9 GB.
-	{"FlattenForm", "shared partial name", 9000},
+	{"FlattenForm", "shared partial name", 9000, false},
 	// Building each widget's name to compare it: 1.9 GB, 3.9 GB, 1.9 GB.
-	{"SetFormField", "long name", 9000},
-	{"SetFormField, long name", "long name", 9000},
-	{"SetFormField", "deep chain", 900},
+	{"SetFormField", "long name", 9000, false},
+	{"SetFormField, long name", "long name", 9000, false},
+	{"SetFormField", "deep chain", 900, false},
 	// Keeping each widget's name: 971 MiB and 961 MiB held.
-	{"Sign", "long name", 9000},
-	{"Sign", "deep chain", 900},
+	{"Sign", "long name", 9000, false},
+	{"Sign", "deep chain", 900, false},
 	// Keeping each signature's name: 922 MiB held; reading the bytes a
 	// shared signature covers at each field: 9.1 GB in 3.6 s.
-	{"ExtractSignatures", "long name, signed", 9000},
-	{"ExtractSignatures", "many signed kids", 9000},
-	{"ExtractSignatures", "shared partial name", 9000},
+	{"ExtractSignatures", "long name, signed", 9000, true},
+	{"ExtractSignatures", "many signed kids", 9000, false},
+	{"ExtractSignatures", "shared partial name", 9000, false},
 	// Scanning the file for the signed revision at each field that holds
 	// the one signature dictionary: 3 GB.
-	{"ValidatePDFA", "many signed kids", 9000},
+	{"ValidatePDFA", "many signed kids", 9000, false},
+	// The listings past the bound on their text, and the calls beside them
+	// that list nothing, on the same shapes.
+	{"FormFields", "long name", 9000, true},
+	{"FormFields", "deep chain", 900, true},
+	{"VerifySignatures", "long name, signed", 9000, true},
+	{"HasSignatures", "long name, signed", 9000, false},
+	{"DroppedSignatures", "long name, signed", 9000, false},
+	{"Sign", "long name, signed", 9000, false},
+	{"ValidatePDFA", "long name, signed", 9000, false},
 }
 
 // TestFormWalksStayInTheirBudget pins that the walks of a form that compare,
@@ -401,7 +439,8 @@ var hostileFormWalks = []struct {
 // maps at most calculationMemoryBound and allocates at most
 // formWalkAllocationBound. Each runs in a child process under a wall-clock
 // limit and a memory guard, so a walk that escapes fails the test and not the
-// machine.
+// machine. A listing past its bounds fails with ErrFormTooLarge, and the calls
+// that list nothing succeed on the same form.
 func TestFormWalksStayInTheirBudget(t *testing.T) {
 	if os.Getenv(formWalkChildEnv) != "" || os.Getenv(calculationChildEnv) != "" {
 		t.Skip("child process")
@@ -420,7 +459,10 @@ func TestFormWalksStayInTheirBudget(t *testing.T) {
 			case !res.Returned:
 				t.Fatalf("%s had not returned after %v", tc.call, res.Wall)
 			}
-			if res.Err != "" {
+			switch {
+			case tc.tooLarge && !res.TooLarge:
+				t.Errorf("%s = %q, want ErrFormTooLarge, an invalid input", tc.call, res.Err)
+			case !tc.tooLarge && res.Err != "":
 				t.Errorf("%s: %s", tc.call, res.Err)
 			}
 			if res.Wall > calculationWallBound {

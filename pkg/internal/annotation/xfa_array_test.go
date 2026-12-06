@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // xfaTestDoc returns a document carrying only a logger. Nothing on the assembly
@@ -65,8 +67,8 @@ func TestAssembleXFAArray_BoundsAccumulation(t *testing.T) {
 		t.Errorf("returned %d bytes alongside the error: a refused assembly returns nothing, "+
 			"so a caller cannot mistake a truncated form for a whole one", len(got))
 	}
-	if !strings.Contains(err.Error(), "exceeds") {
-		t.Errorf("error = %q, want it to name the limit it hit", err)
+	if !strings.Contains(err.Error(), "exceeds") || !errors.Is(err, fieldname.ErrFormTooLarge) {
+		t.Errorf("error = %q, want ErrFormTooLarge naming the limit it hit", err)
 	}
 }
 

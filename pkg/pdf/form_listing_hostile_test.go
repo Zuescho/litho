@@ -2,6 +2,7 @@ package pdf
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -12,13 +13,17 @@ import (
 
 // hostileListingCases are forms whose field tree repeats what the file holds
 // once, so that listing them makes text many times the file's size: the
-// document each builds, after a field "total" storing 9 that FormFields must
-// still report. Each runs in a child process of the harness of
+// document each builds, after a field "total" storing 9, and whether the
+// listing passes the bound on its text and fails with ErrFormTooLarge or
+// reports "total". Each runs in a child process of the harness of
 // [TestFormFieldsCalculationsStayInTheirBudget].
-var hostileListingCases = map[string]func() []byte{
+var hostileListingCases = map[string]struct {
+	build    func() []byte
+	tooLarge bool
+}{
 	// Each kid's fully qualified name repeats its parent's name of 1 MiB:
 	// two thousand kids made 2 GiB of names from a file of 1 MiB.
-	"a long name over many kids": func() []byte {
+	"a long name over many kids": {func() []byte {
 		var b strings.Builder
 		b.WriteString("<< /T (" + strings.Repeat("n", 1<<20) + ") /Kids [")
 		for i := range 2000 {
@@ -26,10 +31,10 @@ var hostileListingCases = map[string]func() []byte{
 		}
 		b.WriteString("] >>")
 		return hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()})
-	},
+	}, true},
 	// Each named kid reports the twenty thousand options it inherits: five
 	// thousand kids made about 4 GiB of options from a file of 200 KB.
-	"inherited options over many named kids": func() []byte {
+	"inherited options over many named kids": {func() []byte {
 		var b strings.Builder
 		b.WriteString("<< /T (p) /FT /Ch /Opt [")
 		for i := range 20000 {
@@ -41,10 +46,10 @@ var hostileListingCases = map[string]func() []byte{
 		}
 		b.WriteString("] >>")
 		return hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()})
-	},
+	}, true},
 	// Twenty thousand fields name one calculate script of 60 KB, decoded
-	// once: decoded for each field, it made 1.2 GB of scripts.
-	"a shared script over many fields": func() []byte {
+	// once: decoded for each field, it made 1.2 GB of scripts. Once, it fits.
+	"a shared script over many fields": {func() []byte {
 		var b strings.Builder
 		b.WriteString("<< /T (p) /Kids [")
 		for i := range 20000 {
@@ -55,10 +60,10 @@ var hostileListingCases = map[string]func() []byte{
 		return hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()},
 			"<< /S /JavaScript /JS 7 0 R >>",
 			fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(script), script))
-	},
+	}, false},
 	// Sixty-four nested fields named 128 KiB each: the names on the path
 	// held 260 MiB from a file of 8 MiB.
-	"a deep chain of long names": func() []byte {
+	"a deep chain of long names": {func() []byte {
 		name := strings.Repeat("n", 128<<10)
 		var b strings.Builder
 		for range 64 {
@@ -69,15 +74,16 @@ var hostileListingCases = map[string]func() []byte{
 			b.WriteString("] >>")
 		}
 		return hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()})
-	},
+	}, true},
 }
 
 // TestFormFieldsListHostileFormsWithinTheirBudget pins that listing a form
 // whose field tree repeats what the file holds once costs what the godoc of
 // FormFields promises: the text the walk makes stops at a sixteenth of
 // MaxStreamBytes, so the call maps at most calculationMemoryBound and takes
-// at most calculationWallBound, and the fields before the bound are
-// reported.
+// at most calculationWallBound. A form past the bound fails with
+// ErrFormTooLarge, an invalid input, and no field; one within it reports its
+// fields.
 func TestFormFieldsListHostileFormsWithinTheirBudget(t *testing.T) {
 	if os.Getenv(calculationChildEnv) != "" {
 		t.Skip("child process")
@@ -85,11 +91,11 @@ func TestFormFieldsListHostileFormsWithinTheirBudget(t *testing.T) {
 	// Not parallel: one child at a time keeps the run within a small
 	// machine, as the hostile calculations do.
 
-	for name := range hostileListingCases {
+	for name, lc := range hostileListingCases {
 		t.Run(name, func(t *testing.T) {
 			res := runCalculationChild(t, name)
-			t.Logf("%s: returned=%v wall=%v value=%q peak=%d MiB killed=%q err=%q",
-				name, res.Returned, res.Wall, res.Value, res.PeakTotal>>20, res.Killed, res.Err)
+			t.Logf("%s: returned=%v wall=%v value=%q fields=%d peak=%d MiB killed=%q err=%q",
+				name, res.Returned, res.Wall, res.Value, res.Fields, res.PeakTotal>>20, res.Killed, res.Err)
 			switch {
 			case res.Killed != "":
 				t.Fatalf("the child passed its %s guard", res.Killed)
@@ -102,10 +108,12 @@ func TestFormFieldsListHostileFormsWithinTheirBudget(t *testing.T) {
 			if res.PeakTotal > calculationMemoryBound {
 				t.Errorf("the process mapped %d MiB more while FormFields ran, past %d MiB", res.PeakTotal>>20, calculationMemoryBound>>20)
 			}
-			if res.Err != "" {
+			switch {
+			case lc.tooLarge && (!res.TooLarge || res.Fields != 0):
+				t.Errorf("FormFields = %d fields, %q; want none and ErrFormTooLarge, an invalid input", res.Fields, res.Err)
+			case !lc.tooLarge && res.Err != "":
 				t.Errorf("FormFields: %s", res.Err)
-			}
-			if res.Value != "9" {
+			case !lc.tooLarge && res.Value != "9":
 				t.Errorf("total = %q, want 9", res.Value)
 			}
 		})
@@ -115,8 +123,8 @@ func TestFormFieldsListHostileFormsWithinTheirBudget(t *testing.T) {
 // TestFormFieldsTextBoundMovesWithMaxStreamBytes pins that the bound on the
 // text a listing makes is a sixteenth of MaxStreamBytes: a parent named 4 KiB
 // over a thousand kids lists every kid under the default budget, and under a
-// budget of 1 MiB stops at 64 KiB of names, after the field before it and in
-// the order of the full listing.
+// budget of 1 MiB, 64 KiB of names, both listings fail with ErrFormTooLarge,
+// an invalid input, and return nothing.
 func TestFormFieldsTextBoundMovesWithMaxStreamBytes(t *testing.T) {
 	t.Parallel()
 
@@ -128,34 +136,25 @@ func TestFormFieldsTextBoundMovesWithMaxStreamBytes(t *testing.T) {
 	b.WriteString("] >>")
 	data := hostileFormPDF("", []string{hostileField(false, "total", "9", ""), b.String()})
 
-	list := func(opts ...OpenOption) []models.FormField {
+	open := func(opts ...OpenOption) *Reader {
 		t.Helper()
 		r, err := Open(t.Context(), bytes.NewReader(data), int64(len(data)), opts...)
 		if err != nil {
 			t.Fatalf("Open: %v", err)
 		}
-		fields, err := r.FormFields(t.Context())
-		if err != nil {
-			t.Fatalf("FormFields: %v", err)
-		}
-		return fields
+		return r
 	}
-	all := list()
-	if len(all) != 1001 {
-		t.Fatalf("default budget: %d fields, want 1001", len(all))
+	all, err := open().FormFields(t.Context())
+	if err != nil || len(all) != 1001 {
+		t.Fatalf("default budget: %d fields, %v; want 1001", len(all), err)
 	}
-	got := list(WithLimits(models.Limits{MaxStreamBytes: 1 << 20}))
-	if len(got) < 2 || len(got) >= len(all) {
-		t.Fatalf("a budget of 1 MiB: %d fields, want the field total, some kids, and fewer than %d", len(got), len(all))
+	r := open(WithLimits(models.Limits{MaxStreamBytes: 1 << 20}))
+	got, err := r.FormFields(t.Context())
+	if !errors.Is(err, ErrFormTooLarge) || !IsInvalidInput(err) || got != nil {
+		t.Errorf("FormFields under a budget of 1 MiB = %d fields, %v; want none and ErrFormTooLarge", len(got), err)
 	}
-	names := 0
-	for i, f := range got {
-		if f.Name != all[i].Name || f.Value != all[i].Value {
-			t.Fatalf("field %d = %q %q, want %q %q", i, f.Name, f.Value, all[i].Name, all[i].Value)
-		}
-		names += len(f.Name)
-	}
-	if names > 1<<20/16 {
-		t.Errorf("the listing holds %d bytes of names, past a sixteenth of the budget", names)
+	data2, err := r.FormData(t.Context())
+	if !errors.Is(err, ErrFormTooLarge) || data2 != nil {
+		t.Errorf("FormData under a budget of 1 MiB = %d values, %v; want none and ErrFormTooLarge", len(data2), err)
 	}
 }

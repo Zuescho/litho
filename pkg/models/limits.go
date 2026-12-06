@@ -76,9 +76,11 @@ type Limits struct {
 	// scripts, options and states, may take a sixteenth of it, 16 MiB by
 	// default:
 	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormFields] and
-	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormData] stop reading the
-	// field tree there and return the fields read before it, as they do once
-	// they have read 262,144 of its nodes. What the parse of one object
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.FormData] fail with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrFormTooLarge] past it, as they
+	// do past 262,144 of its nodes, and so does
+	// [github.com/gotenberg/litho/pkg/pdf.Reader.ExtractSignatures] when the
+	// names of its signature fields pass it. What the parse of one object
 	// holds may take a quarter of it and never less than 16 MiB, 64 MiB by
 	// default, a stream's data aside: an object that would hold more reads
 	// as a damaged one, so a call that needs it fails with

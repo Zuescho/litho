@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -41,12 +43,13 @@ func openSignatureDoc(t *testing.T, data []byte, streamBound int64) *document.Do
 	return doc
 }
 
-// TestExtractSignaturesNamesStopAtTheFormTextBound pins that the field names
+// TestExtractSignaturesFailPastTheFormTextBound pins that the field names
 // ExtractSignatures lists count against the bound the listing of the form
-// keeps, a sixteenth of MaxStreamBytes: past it the list stops after the
-// signatures before it, each as the full list holds it, a first name longer
-// than the bound is cut to it, and HasSignatures still answers yes.
-func TestExtractSignaturesNamesStopAtTheFormTextBound(t *testing.T) {
+// keeps, a sixteenth of MaxStreamBytes: past it the call fails with
+// fieldname.ErrFormTooLarge and lists no signature, a first name longer than
+// the bound included. HasSignatures still answers yes, and
+// ExtractSignatureValues still lists every signature, without names.
+func TestExtractSignaturesFailPastTheFormTextBound(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 
@@ -59,23 +62,59 @@ func TestExtractSignaturesNamesStopAtTheFormTextBound(t *testing.T) {
 	if all[0].DocumentHash != hex.EncodeToString(want[:]) || all[99].DocumentHash != all[0].DocumentHash {
 		t.Fatalf("hashes %q and %q, want %x for the shared signature", all[0].DocumentHash, all[99].DocumentHash, want)
 	}
-	doc := openSignatureDoc(t, data, 1<<20)
-	got, err := ExtractSignatures(ctx, doc)
-	if err != nil || len(got) == 0 || len(got) >= len(all) {
-		t.Fatalf("a budget of 1 MiB: %d signatures, %v; want some and fewer than %d", len(got), err, len(all))
-	}
-	for i, sig := range got {
-		if sig != all[i] {
-			t.Fatalf("signature %d = %+v, want %+v", i, sig, all[i])
+	for name, data := range map[string][]byte{
+		"names past the bound":        data,
+		"a first name past the bound": sharedSignatureFormPDF(strings.Repeat("n", 100_000), 3),
+	} {
+		doc := openSignatureDoc(t, data, 1<<20)
+		got, err := ExtractSignatures(ctx, doc)
+		if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+			t.Errorf("%s: ExtractSignatures = %d signatures, %v; want none and ErrFormTooLarge", name, len(got), err)
+		}
+		if has, err := HasSignatures(ctx, doc); err != nil || !has {
+			t.Errorf("%s: HasSignatures = %v, %v; want true", name, has, err)
+		}
+		values, err := ExtractSignatureValues(ctx, doc)
+		if err != nil || len(values) == 0 || values[0].FieldName != "" || values[0].DocumentHash != "" || values[0].ByteRange != all[0].ByteRange {
+			t.Errorf("%s: ExtractSignatureValues = %d signatures, %v; want each without its name and digest", name, len(values), err)
 		}
 	}
-	if has, err := HasSignatures(ctx, doc); err != nil || !has {
-		t.Errorf("HasSignatures = %v, %v; want true", has, err)
-	}
+}
 
-	long := openSignatureDoc(t, sharedSignatureFormPDF(strings.Repeat("n", 100_000), 3), 1<<20)
-	got, err = ExtractSignatures(ctx, long)
-	if err != nil || len(got) != 1 || got[0].FieldName != strings.Repeat("n", 1<<20/16) {
-		t.Errorf("a first name past the bound: %d signatures, %v; want the first, its name cut to the bound", len(got), err)
+// TestExtractSignaturesFailBelowTheFieldDepth pins that a signature field
+// below maxFieldTreeDepth fails ExtractSignatures with
+// fieldname.ErrFormTooLarge, and that one just within it is listed:
+// HasSignatures and ExtractSignatureValues, which list no name, read the
+// tree as far as the bound without an error.
+func TestExtractSignaturesFailBelowTheFieldDepth(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	chain := func(levels int) []byte {
+		objs := []string{
+			"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+		}
+		for i := range levels - 1 {
+			objs = append(objs, fmt.Sprintf("<< /T (f%d) /Kids [%d 0 R] >>", i, 5+i))
+		}
+		objs = append(objs, fmt.Sprintf("<< /T (s) /FT /Sig /V %d 0 R >>", 4+levels),
+			"<< /Type /Sig /ByteRange [0 100 200 50] /Contents <30820101> >>")
+		return buildSigPDF(objs, "")
+	}
+	within := openSignatureDoc(t, chain(maxFieldTreeDepth+1), 0)
+	if got, err := ExtractSignatures(ctx, within); err != nil || len(got) != 1 {
+		t.Fatalf("a tree of %d levels: %d signatures, %v; want 1", maxFieldTreeDepth+1, len(got), err)
+	}
+	deep := openSignatureDoc(t, chain(maxFieldTreeDepth+2), 0)
+	if got, err := ExtractSignatures(ctx, deep); !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+		t.Errorf("a tree of %d levels: ExtractSignatures = %d signatures, %v; want none and ErrFormTooLarge", maxFieldTreeDepth+2, len(got), err)
+	}
+	if _, err := HasSignatures(ctx, deep); err != nil {
+		t.Errorf("HasSignatures: %v", err)
+	}
+	if _, err := ExtractSignatureValues(ctx, deep); err != nil {
+		t.Errorf("ExtractSignatureValues: %v", err)
 	}
 }

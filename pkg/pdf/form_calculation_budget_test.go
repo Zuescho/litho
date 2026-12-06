@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -95,6 +96,10 @@ type calculationResult struct {
 	Wall     time.Duration `json:"wall"`
 	Value    string        `json:"value"`
 	Err      string        `json:"err"`
+	// TooLarge is set when the call failed with ErrFormTooLarge, an error
+	// IsInvalidInput reports, and Fields counts the fields it returned.
+	TooLarge bool `json:"too_large"`
+	Fields   int  `json:"fields"`
 	// Reason is the CalculationError of the field "total".
 	Reason string `json:"reason"`
 	// Reasons counts the fields that report a CalculationError, and
@@ -185,15 +190,15 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	type answer struct {
-		value, reason       string
-		reasons, reasonText int
-		err                 error
+		value, reason               string
+		reasons, reasonText, fields int
+		err                         error
 	}
 	done := make(chan answer, 1)
 	start := time.Now()
 	go func() {
 		fields, err := r.FormFields(ctx)
-		a := answer{err: err}
+		a := answer{err: err, fields: len(fields)}
 		distinct := map[string]bool{}
 		for _, f := range fields {
 			if f.Name == "total" {
@@ -211,9 +216,10 @@ func TestFormFieldsCalculationChild(t *testing.T) {
 	}()
 	select {
 	case a := <-done:
-		res := calculationResult{Returned: true, Wall: time.Since(start), Value: a.value, Reason: a.reason, Reasons: a.reasons, ReasonText: a.reasonText}
+		res := calculationResult{Returned: true, Wall: time.Since(start), Value: a.value, Reason: a.reason, Reasons: a.reasons, ReasonText: a.reasonText, Fields: a.fields}
 		if a.err != nil {
 			res.Err = a.err.Error()
+			res.TooLarge = errors.Is(a.err, ErrFormTooLarge) && IsInvalidInput(a.err)
 		}
 		// A goroutine the call left running shows within this pause.
 		time.Sleep(300 * time.Millisecond)

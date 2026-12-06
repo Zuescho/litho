@@ -25,7 +25,7 @@ func TestWidgetFieldRoot_ResolvesANestedFieldTree(t *testing.T) {
 		"<< /Type /Annot /Subtype /Widget /Parent 5 0 R /Rect [0 0 10 10] >>",
 	})
 
-	got, ok := widgetFieldRoot(ctx, doc, ast.PdfIndirectRef{ObjectNum: 6})
+	got, ok, _ := widgetFieldRoot(ctx, doc, ast.PdfIndirectRef{ObjectNum: 6})
 	if !ok {
 		t.Fatal("a widget whose root field states /FT was reported as decoration")
 	}
@@ -54,7 +54,7 @@ func TestWidgetFieldRoot_CycleTerminates(t *testing.T) {
 
 	// The assertion is that this returns at all; either verdict is acceptable
 	// for a chain that names no root.
-	if _, ok := widgetFieldRoot(ctx, doc, ast.PdfIndirectRef{ObjectNum: 5}); ok {
+	if _, ok, _ := widgetFieldRoot(ctx, doc, ast.PdfIndirectRef{ObjectNum: 5}); ok {
 		t.Log("cyclic chain reported a root field, which is permitted here")
 	}
 }

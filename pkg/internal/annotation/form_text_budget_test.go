@@ -3,13 +3,14 @@ package annotation
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
-	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -56,10 +57,9 @@ const formTextBudget = 1 << 20
 // TestFormTextBudgetBoundsWhatTheTreeRepeats pins that the text a listing of
 // the form makes is bounded by limits.MaxFormTextBytes, where the field tree
 // repeats what the file holds once: a parent's long name in each of its kids'
-// names, an inherited option list in each named kid. The listing stops at
-// the bound and reports the fields before it whole, a prefix of what an
-// unbounded walk lists; under the default budget the same form lists every
-// field.
+// names, an inherited option list in each named kid. Past the bound both
+// listings fail with fieldname.ErrFormTooLarge and return no field; under the
+// default budget the same form lists every field.
 func TestFormTextBudgetBoundsWhatTheTreeRepeats(t *testing.T) {
 	t.Parallel()
 
@@ -82,7 +82,6 @@ func TestFormTextBudgetBoundsWhatTheTreeRepeats(t *testing.T) {
 			"<< /T (p) /FT /Ch /Opt [" + opts + "] /Kids [" + kids(1000, "<< /T (k%d) >>") + "] >>", 1000,
 		},
 	}
-	bound := limits.MaxFormTextBytes(models.Limits{MaxStreamBytes: formTextBudget})
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -97,25 +96,14 @@ func TestFormTextBudgetBoundsWhatTheTreeRepeats(t *testing.T) {
 			}
 
 			ctx, doc = formTextDoc(t, formTextBudget, tc.parent)
-			got, err := ExtractFormFields(ctx, doc)
-			if err != nil {
-				t.Fatalf("ExtractFormFields: %v", err)
-			}
-			if len(got) == 0 || len(got) >= tc.n {
-				t.Fatalf("%d fields under a text bound of %d bytes, want some and fewer than %d", len(got), bound, tc.n)
-			}
-			text := int64(0)
-			for i, f := range got {
-				if f.Name != all[i].Name || len(f.Options) != len(all[i].Options) {
-					t.Fatalf("field %d = %q with %d options, want %q with %d", i, f.Name, len(f.Options), all[i].Name, len(all[i].Options))
+			for call, list := range map[string]func(context.Context, *document.Document) ([]models.FormField, error){
+				"ExtractFormFields": ExtractFormFields,
+				"ExtractFormData":   ExtractFormData,
+			} {
+				got, err := list(ctx, doc)
+				if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+					t.Errorf("%s past the text bound = %d fields, %v; want none and ErrFormTooLarge", call, len(got), err)
 				}
-				text += int64(len(f.Name))
-				for _, o := range f.Options {
-					text += int64(len(o.Value))
-				}
-			}
-			if text > bound {
-				t.Errorf("the listing holds %d bytes of names and options, past the bound of %d", text, bound)
 			}
 		})
 	}
@@ -216,10 +204,10 @@ func TestManyStatesCostTheirSum(t *testing.T) {
 	}
 }
 
-// TestFormTextBudgetDropsTheFieldItStopsOn pins that a field whose calculate
-// script passes the text bound leaves nothing in the listing: its value, read
-// before the script, does not come back as a name the tree never lists.
-func TestFormTextBudgetDropsTheFieldItStopsOn(t *testing.T) {
+// TestFormTextBudgetFailsOnTheFieldItStopsOn pins that a field whose calculate
+// script passes the text bound fails the listing: neither the field before it
+// nor its own value comes back as a listing of the form.
+func TestFormTextBudgetFailsOnTheFieldItStopsOn(t *testing.T) {
 	t.Parallel()
 
 	script := "//" + strings.Repeat("x", 70<<10)
@@ -229,17 +217,11 @@ func TestFormTextBudgetDropsTheFieldItStopsOn(t *testing.T) {
 
 	ctx, doc := formTextDoc(t, formTextBudget, parent)
 	got, err := ExtractFormFields(ctx, doc)
-	if err != nil {
-		t.Fatalf("ExtractFormFields: %v", err)
-	}
-	if len(got) != 1 || got[0].Name != "p.first" || got[0].Value != "1" || got[0].Type != models.FormFieldText {
-		t.Fatalf("listing = %+v, want the text field p.first alone", got)
+	if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
+		t.Fatalf("ExtractFormFields = %+v, %v; want none and ErrFormTooLarge", got, err)
 	}
 	data, err := ExtractFormData(ctx, doc)
-	if err != nil {
-		t.Fatalf("ExtractFormData: %v", err)
-	}
-	if len(data) != 1 || data[0].Name != "p.first" || data[0].Value != "1" {
-		t.Fatalf("values = %+v, want p.first alone", data)
+	if !errors.Is(err, fieldname.ErrFormTooLarge) || data != nil {
+		t.Fatalf("ExtractFormData = %+v, %v; want none and ErrFormTooLarge", data, err)
 	}
 }

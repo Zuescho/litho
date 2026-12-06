@@ -2,6 +2,7 @@ package annotation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -76,7 +78,7 @@ func HasPageWidgetField(ctx context.Context, doc *document.Document) bool {
 			continue
 		}
 		for _, annotObj := range annots {
-			if _, ok := widgetFieldRoot(ctx, doc, annotObj); ok {
+			if _, ok, _ := widgetFieldRoot(ctx, doc, annotObj); ok {
 				return true
 			}
 		}
@@ -102,18 +104,21 @@ const maxFieldParentDepth = 64
 //
 // A widget annotation either is the field (its dictionary carries /FT and /T)
 // or presents one through /Parent (ISO 32000-1, 12.5.6.19). The field the
-// widget belongs to is reported, so a shared parent is returned once.
+// widget belongs to is reported, so a shared parent is returned once. A
+// widget whose /Parent chain climbs past [maxFieldParentDepth] returns
+// [fieldname.ErrFormTooLarge]: the root it reaches there is not its field's,
+// and the names listed under it would miss their first parts.
 func unregisteredWidgetFields(
 	ctx context.Context,
 	doc *document.Document,
 	catalog *document.Catalog,
 	registered ast.PdfArray,
 	col *fieldCollector,
-) ast.PdfArray {
+) (ast.PdfArray, error) {
 	pages, err := document.ResolvePages(ctx, doc, catalog)
 	if err != nil {
 		doc.Logger.Debug("resolving pages for form widgets", "err", err)
-		return nil
+		return nil, nil
 	}
 
 	known := make(map[int]bool, len(registered))
@@ -125,8 +130,8 @@ func unregisteredWidgetFields(
 
 	var out ast.PdfArray
 	for i, page := range pages {
-		if ctx.Err() != nil {
-			return out
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("reading the pages' form widgets: %w", err)
 		}
 		if _, ok := col.pages[page.Ref.ObjectNum]; !ok {
 			col.pages[page.Ref.ObjectNum] = i + 1
@@ -155,7 +160,10 @@ func unregisteredWidgetFields(
 					col.widgets[ref.ObjectNum] = widgetPlace{page: i + 1, rect: normalizedRect(ctx, doc, annotDict["Rect"])}
 				}
 			}
-			fieldObj, ok := widgetDictFieldRoot(ctx, doc, annotObj, annotDict)
+			fieldObj, ok, tooDeep := widgetDictFieldRoot(ctx, doc, annotObj, annotDict)
+			if tooDeep {
+				return nil, fmt.Errorf("%w: a widget's field tree climbs past %d levels", fieldname.ErrFormTooLarge, maxFieldParentDepth)
+			}
 			if !ok {
 				continue
 			}
@@ -167,33 +175,41 @@ func unregisteredWidgetFields(
 			out = append(out, fieldObj)
 		}
 	}
-	return out
+	return out, nil
 }
 
 // widgetFieldRoot returns the outermost field object a widget belongs to, and
-// whether the widget names a form field at all.
-func widgetFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject) (ast.PdfObject, bool) {
+// whether the widget names a form field at all. The third result reports a
+// /Parent chain that goes on past [maxFieldParentDepth]: the object returned
+// is then the ancestor the climb stopped at.
+func widgetFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject) (ast.PdfObject, bool, bool) {
 	annotDict, err := document.ResolveDict(ctx, doc, annotObj)
 	if err != nil || annotDict == nil {
-		return nil, false
+		return nil, false, false
 	}
 	if subtype, err := document.ResolveName(ctx, doc, annotDict["Subtype"]); err != nil || subtype != "Widget" {
-		return nil, false
+		return nil, false, false
 	}
 	return widgetDictFieldRoot(ctx, doc, annotObj, annotDict)
 }
 
 // widgetDictFieldRoot is [widgetFieldRoot] for annotObj, a widget annotation
 // whose dictionary annotDict the caller has resolved.
-func widgetDictFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) (ast.PdfObject, bool) {
+func widgetDictFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) (ast.PdfObject, bool, bool) {
 	current, currentDict := annotObj, annotDict
 	seen := make(map[int]bool)
+	climbed := 0
 	for range maxFieldParentDepth {
 		parentObj, parentDict, ok := document.ResolveFieldParent(ctx, doc, currentDict, seen)
 		if !ok {
 			break
 		}
 		current, currentDict = parentObj, parentDict
+		climbed++
+	}
+	tooDeep := false
+	if climbed == maxFieldParentDepth {
+		_, _, tooDeep = document.ResolveFieldParent(ctx, doc, currentDict, seen)
 	}
 
 	// A field carries a type, inherited or its own. Without one the widget is
@@ -209,16 +225,16 @@ func widgetDictFieldRoot(ctx context.Context, doc *document.Document, annotObj a
 	node, depth := currentDict, 0
 	for node != nil && depth < maxFieldParentDepth {
 		if _, ok := node["FT"]; ok {
-			return current, true
+			return current, true, tooDeep
 		}
 		_, parent, ok := document.ResolveFieldParent(ctx, doc, node, ftSeen)
 		if !ok {
-			return nil, false
+			return nil, false, tooDeep
 		}
 		node = parent
 		depth++
 	}
-	return nil, false
+	return nil, false, tooDeep
 }
 
 // extractForm walks the interactive form once. includeEmpty selects between the
@@ -258,11 +274,16 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 	if acroFormDict != nil {
 		var xfaErr error
 		xfaData, xfaErr = extractXFAData(ctx, doc, acroFormDict)
-		if xfaErr != nil {
-			// An XFA packet that is malformed, unresolvable or past
-			// maxXFADataSize must not cost the caller the AcroForm fields.
-			// The two are separate layers and the AcroForm half is still
-			// readable, so report it alone rather than failing the form.
+		switch {
+		case errors.Is(xfaErr, fieldname.ErrFormTooLarge):
+			// The fields the XFA data alone names would be missing from
+			// the listing.
+			return nil, xfaErr
+		case xfaErr != nil:
+			// An XFA packet that is malformed or unresolvable must not
+			// cost the caller the AcroForm fields. The two are separate
+			// layers and the AcroForm half is still readable, so report
+			// it alone rather than failing the form.
 			doc.Logger.Debug("extracting XFA data; returning AcroForm fields only",
 				slog.Any("err", xfaErr))
 		}
@@ -294,7 +315,10 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 		}
 	}
 	col := newFieldCollector(doc)
-	pageFields := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
+	pageFields, err := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
+	if err != nil {
+		return nil, err
+	}
 	if len(fieldsArr) == 0 && len(pageFields) == 0 {
 		// Per ISO 32000-1, Table 218, /Fields may legitimately be empty: an
 		// interactive form carrying only /DA, /DR or /NeedAppearances declares
@@ -318,10 +342,6 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 		if err := traverseFields(ctx, doc, pageFields, col); err != nil {
 			return nil, fmt.Errorf("traversing page form fields: %w", err)
 		}
-	}
-	if col.spent() {
-		doc.Logger.Debug("traversing form fields: the text budget is spent, the rest of the tree is not read",
-			slog.Int64("limit", col.textLimit))
 	}
 
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
@@ -447,9 +467,10 @@ func traverseFields(ctx context.Context, doc *document.Document, fields ast.PdfA
 // [traverseFieldsAt]. It is an anti-DoS guard, not spec-mandated: ISO 32000-1,
 // 12.7.3 describes a field hierarchy only a few levels deep, and a chain of
 // direct fields nested thousands deep would otherwise grow the goroutine stack
-// with it. The signature package bounds its /Kids descent at the same value,
-// and compliance at 100; [maxFieldParentDepth] bounds the /Parent ascent, the
-// opposite direction.
+// with it. A field or widget below it ends the listing with
+// [fieldname.ErrFormTooLarge]. The signature package bounds its /Kids descent
+// at the same value, and compliance at 100; [maxFieldParentDepth] bounds the
+// /Parent ascent, the opposite direction.
 const maxFieldTreeDepth = 64
 
 // maxFieldTreeVisits bounds the fields one [traverseFields] walk reads. It is
@@ -457,7 +478,8 @@ const maxFieldTreeDepth = 64
 // qualified name, and names are paths: fields that share a child under two
 // differently named parents give it two names, and a chain of such pairs gives
 // 2^depth names from a file that grows linearly with the depth. A real form
-// reads each of its fields once, and 1<<18 sits far above the largest.
+// reads each of its fields once, and 1<<18 sits far above the largest. A
+// field past it ends the listing with [fieldname.ErrFormTooLarge].
 //
 // # Corpus evidence
 //
@@ -572,25 +594,25 @@ func (tr *fieldTraversal) leave(obj ast.PdfObject) {
 // direct fields it holds name again, would otherwise fan out 2^depth up to
 // [maxFieldTreeDepth]. Fields that give a shared child distinct names are
 // bounded by [maxFieldTreeVisits].
+//
+// The cycle marks and tr.walked skip only what adds nothing to the listing.
+// The three bounds skip fields the listing would hold: a field past the
+// depth, the count or the text the walk makes returns
+// [fieldname.ErrFormTooLarge], so the listing is never cut short.
 func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.PdfArray, parentName string, inh fieldInheritance, col *fieldCollector, tr *fieldTraversal, depth int) error {
-	if depth > maxFieldTreeDepth {
-		return nil
-	}
 	formData, calcScripts := col.formData, col.calcScripts
 	for _, fieldObj := range fields {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("traversing form fields: %w", err)
 		}
-		if col.spent() {
-			return nil
-		}
 		if !tr.firstVisit(fieldObj, parentName, inh) {
 			continue
 		}
+		if depth > maxFieldTreeDepth {
+			return fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth+1)
+		}
 		if tr.visits >= maxFieldTreeVisits {
-			doc.Logger.Debug("traversing form fields: the field budget is spent, the rest of the tree is not read",
-				slog.Int("visits", tr.visits))
-			return nil
+			return fmt.Errorf("%w: it holds more than %d fields", fieldname.ErrFormTooLarge, maxFieldTreeVisits)
 		}
 		tr.visits++
 		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
@@ -619,7 +641,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 			}
 		}
 		if !col.take(len(partialName) + len(fullName)) {
-			return nil
+			return col.textError()
 		}
 
 		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok && fullName != "" {
@@ -663,7 +685,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 				}
 				if stated {
 					if !col.take(len(value)) {
-						return nil
+						return col.textError()
 					}
 					formData[fullName] = value
 				}
@@ -674,8 +696,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		if fullName != "" {
 			script, found, ok := col.calculateScript(ctx, doc, fieldDict)
 			if !ok {
-				col.abandon(fullName)
-				return nil
+				return col.textError()
 			}
 			if found {
 				calcScripts[fullName] = script
@@ -706,8 +727,7 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 		if !hasKids && fullName != "" {
 			if _, isField := fieldDict["FT"]; isField || currentFT != "" || partialName != "" {
 				if !col.describe(ctx, doc, fieldObj, fieldDict, fullName, cur) {
-					col.abandon(fullName)
-					return nil
+					return col.textError()
 				}
 			}
 		}
@@ -731,10 +751,7 @@ func traverseKids(ctx context.Context, doc *document.Document, fieldObj, kidsObj
 	if !tr.firstVisit(kidsObj, fullName, inh) {
 		return nil
 	}
-	if err := traverseFieldsAt(ctx, doc, kids, fullName, inh, col, tr, depth+1); err != nil {
-		return fmt.Errorf("traversing child fields: %w", err)
-	}
-	return nil
+	return traverseFieldsAt(ctx, doc, kids, fullName, inh, col, tr, depth+1)
 }
 
 // calculateScript returns the script of the JavaScript calculate action the

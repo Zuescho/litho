@@ -70,9 +70,12 @@ func (cfg writeOpts) refuseDropping(dropped []models.DroppedSignature) error {
 // across documents is listed once.
 //
 // The field names of one document's entries count against the bound
-// [Reader.ExtractSignatures] states: past it that document's list stops, its
-// first entry aside. Whether the output drops a signature, and so whether
-// WriteTo asks for [WithSignatureRemoval], does not depend on the bound.
+// [Reader.ExtractSignatures] states. Past it, where that call fails with
+// [ErrFormTooLarge], this list stops instead, since it returns no error: that
+// document's entries end at the bound, its first entry aside, whose name is
+// cut to the bound, so a document holding a signature never lists none.
+// Whether the output drops a signature, and so whether WriteTo asks for
+// [WithSignatureRemoval], does not depend on the bound.
 func (w *Writer) DroppedSignatures() []models.DroppedSignature {
 	if !w.consumed {
 		return nil

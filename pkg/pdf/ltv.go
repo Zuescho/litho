@@ -97,7 +97,9 @@ func (w *Writer) appendValidationData(ctx context.Context, data []byte, opts ...
 	if cfg.logger != nil {
 		base.doc.Logger = cfg.logger
 	}
-	sigs, err := signature.ExtractSignatures(ctx, base.doc)
+	// The signature is found by its byte range: its field's name is not
+	// needed, so a form too large to list does not stop the signing.
+	sigs, err := signature.ExtractSignatureValues(ctx, base.doc)
 	if err != nil {
 		return nil, fmt.Errorf("reading the new signature: %w", err)
 	}

@@ -449,8 +449,7 @@ const formTextShare = 16
 //     issue18801.pdf, makes 89,741 bytes over 943 fields, so the default
 //     leaves 187 times its size.
 //   - probe, pdf: a parent named 100 KB over 1,000 kids (130 KB) made 100 MiB
-//     of names; bounded, the listing stops at 165 fields and the walk holds
-//     17 MiB.
+//     of names; bounded, the walk stops at the 166th field, holding 17 MiB.
 func MaxFormTextBytes(l models.Limits) int64 {
 	return max(WithDefaults(l).MaxStreamBytes/formTextShare, 1)
 }

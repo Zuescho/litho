@@ -64,12 +64,12 @@ func TestPresenceSkipsTheDigest(t *testing.T) {
 		t.Fatalf("NewDocument: %v", err)
 	}
 
-	hashed, err := extractSignatures(ctx, doc, true)
+	hashed, err := extractSignatures(ctx, doc, sigWalkMode{hash: true, names: true})
 	if err != nil || len(hashed) != 1 || hashed[0].DocumentHash == "" {
 		t.Fatalf("extractSignatures with the digest = %+v, %v; want one signature with a DocumentHash", hashed, err)
 	}
 
-	unhashed, err := extractSignatures(ctx, doc, false)
+	unhashed, err := extractSignatures(ctx, doc, sigWalkMode{first: true})
 	if err != nil || len(unhashed) != 1 || unhashed[0].DocumentHash != "" {
 		t.Errorf("extractSignatures without the digest = %+v, %v; want one signature without a DocumentHash", unhashed, err)
 	}

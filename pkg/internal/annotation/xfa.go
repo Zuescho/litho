@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // extractXFAData checks the AcroForm dictionary for an /XFA key, resolves and
@@ -49,6 +50,9 @@ func extractXFAData(ctx context.Context, doc *document.Document, acroFormDict as
 // than with anything the form could legitimately hold. Measured on an array of
 // 20 compressed streams, 328 KB of input assembled 160 MB.
 //
+// Past it the listing of the form fails with [fieldname.ErrFormTooLarge]: the
+// fields the XFA data alone names would be missing from it.
+//
 // It bounds both shapes /XFA takes. The single-stream shape carries the same
 // payload as the array, so bounding only the array would let a file evade the
 // limit by writing one stream instead of several and fall back to the stream
@@ -88,7 +92,7 @@ func assembleXFAXML(ctx context.Context, doc *document.Document, xfaObj ast.PdfO
 			return nil, fmt.Errorf("failed to decode XFA stream: %w", err)
 		}
 		if len(data) > maxXFADataSize {
-			return nil, fmt.Errorf("XFA data exceeds %d MB limit", maxXFADataSize>>20)
+			return nil, fmt.Errorf("%w: its XFA data exceeds %d MB", fieldname.ErrFormTooLarge, maxXFADataSize>>20)
 		}
 		return data, nil
 
@@ -127,7 +131,7 @@ func assembleXFAArray(ctx context.Context, doc *document.Document, arr ast.PdfAr
 		// mirrors, which are joined with a newline.
 		buf = append(buf, data...)
 		if len(buf) > maxXFADataSize {
-			return nil, fmt.Errorf("XFA data exceeds %d MB limit", maxXFADataSize>>20)
+			return nil, fmt.Errorf("%w: its XFA data exceeds %d MB", fieldname.ErrFormTooLarge, maxXFADataSize>>20)
 		}
 	}
 

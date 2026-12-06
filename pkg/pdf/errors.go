@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/crypto"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	pdfimage "github.com/gotenberg/litho/pkg/internal/graphics/image"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -117,6 +118,23 @@ var (
 	// widget of that name (12.5.6.19). A document with no form at all returns
 	// it too. The message names the field. Nothing is written.
 	ErrFormFieldNotFound = mutations.ErrFormFieldNotFound
+
+	// ErrFormTooLarge is returned, wrapped, by a call that lists a form or
+	// its signatures when the form passes a bound of its walk, and the call
+	// returns no partial list: by [Reader.FormFields] and [Reader.FormData]
+	// for more than 262,144 fields read from /AcroForm, or as many again
+	// from the widgets the pages hold that it does not list, a field tree
+	// more than 65 levels deep, XFA data past 16 MiB, or names, values,
+	// calculate scripts, options and states past a sixteenth of
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxStreamBytes] of text;
+	// by [Reader.ExtractSignatures] and [Reader.VerifySignatures] for a field
+	// tree more than 65 levels deep or signature field names past that
+	// sixteenth. A Reader opened with a larger MaxStreamBytes lists a form
+	// past the text bound. [IsInvalidInput] reports it. The calls that
+	// list nothing read such a form as they read any other:
+	// [Reader.HasSignatures], [Writer.DroppedSignatures], [Writer.FlattenForm],
+	// [Writer.Sign], validation and remediation.
+	ErrFormTooLarge = fieldname.ErrFormTooLarge
 
 	// ErrFormFieldValue is returned, wrapped, by [Writer.WriteTo] when
 	// [Writer.SetFormField] or [Writer.SetFormFieldValues] gave a field a value
@@ -1107,6 +1125,7 @@ var invalidInputErrors = []error{
 	ErrRenderTooLarge,
 	ErrInvalidRenderOptions,
 	ErrFormFieldNotFound,
+	ErrFormTooLarge,
 	ErrFormFieldValue,
 	ErrInvalidPageNumber,
 	ErrInvalidPageRange,

@@ -245,7 +245,7 @@ func NewText(doc *document.Document) *Text {
 }
 
 // Name returns the fully qualified name at p, and false when it would pass
-// what is left of the bound: the walk stops there, as the listing does.
+// what is left of the bound: a list of names cannot then be made whole.
 func (f *Text) Name(p *Path) (string, bool) {
 	n := int64(p.Size())
 	if n > f.left {

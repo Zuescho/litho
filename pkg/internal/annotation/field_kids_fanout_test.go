@@ -2,9 +2,13 @@ package annotation
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // TestExtractFormData_SharedKidsArrayFanOut pins that the form field walk
@@ -42,11 +46,13 @@ func TestExtractFormData_SharedKidsArrayFanOut(t *testing.T) {
 // child two distinct names cannot fan out 2^depth. Each level lists two named
 // fields whose /Kids both name the next level, so the walk, which reports a
 // field once per fully qualified name, meets 2^depth names in a file that
-// grows linearly with the depth. The walk stops at maxFieldTreeVisits.
+// grows linearly with the depth. The walk stops at maxFieldTreeVisits, and the
+// listing fails with fieldname.ErrFormTooLarge rather than come back short.
+// Thirty levels keep the tree within maxFieldTreeDepth.
 func TestExtractFormData_DistinctNamesFanOut(t *testing.T) {
 	t.Parallel()
 
-	const levels = 40
+	const levels = 30
 	objs := []string{
 		"<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [4 0 R] >> >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
@@ -68,7 +74,8 @@ func TestExtractFormData_DistinctNamesFanOut(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
-	if _, err := ExtractFormFields(ctx, doc); err != nil {
-		t.Fatalf("ExtractFormFields: %v", err)
+	fields, err := ExtractFormFields(ctx, doc)
+	if !errors.Is(err, fieldname.ErrFormTooLarge) || !strings.Contains(err.Error(), "fields") || fields != nil {
+		t.Fatalf("ExtractFormFields = %d fields, %v; want none and ErrFormTooLarge for the count of fields", len(fields), err)
 	}
 }

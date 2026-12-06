@@ -1245,7 +1245,8 @@ func (r *Reader) buildBookmarkInput(ctx context.Context) (bookmarks.Input, error
 // [Reader.FormFields] describes; a script that fails leaves the value the
 // document stores, and only [Reader.FormFields] says why, in
 // [models.FormField.CalculationError]. It reads a large form within the
-// bounds [Reader.FormFields] states.
+// bounds [Reader.FormFields] states, and fails past them with
+// [ErrFormTooLarge] as that call does.
 //
 // Use [Reader.FormFields] to list every field, including the ones nobody
 // filled in.
@@ -1329,13 +1330,16 @@ func (r *Reader) FormData(ctx context.Context) (_ map[string]string, err error) 
 // # Large forms
 //
 // The walk of the field tree reads at most 262,144 of its nodes, and as many
-// again of the widgets the pages hold that the form does not list. The text it
-// makes, the names, values, calculate scripts, options and states of the
-// fields, takes at most a sixteenth of [models.Limits.MaxStreamBytes], 16 MiB
-// by default. Past either bound it stops and returns the fields read before
-// it, in their order, without an error. The text bound matters for a tree
-// that repeats what the file holds once: a fully qualified name repeats its
-// parent's at every kid, and a field reports the options it inherits.
+// again of the widgets the pages hold that the form does not list, 65 levels
+// deep at most. The text it makes, the names, values, calculate scripts,
+// options and states of the fields, takes at most a sixteenth of
+// [models.Limits.MaxStreamBytes], 16 MiB by default, and the form's XFA data
+// at most 16 MiB. A form past any of these bounds fails the call with
+// [ErrFormTooLarge] and no field: a list cut short would read as a form
+// without the fields past the bound. The text bound matters for a tree that
+// repeats what the file holds once: a fully qualified name repeats its
+// parent's at every kid, and a field reports the options it inherits. A
+// Reader opened with a larger MaxStreamBytes lists a form past it.
 //
 // Use [Reader.FormData] for the flat name-to-value mapping of the fields that
 // actually carry a value.
@@ -1561,10 +1565,12 @@ func (r *Reader) LinearizationInfo() *models.LinearizationParams {
 //
 // The field names the signatures carry count against the bound
 // [Reader.FormFields] keeps on its text, a sixteenth of
-// [models.Limits.MaxStreamBytes]. Past it the list stops without an error.
-// The first signature is always listed, its name cut to the bound, so a
-// document that holds a signature never reads as holding none.
-// [Reader.VerifySignatures] validates the signatures this list holds.
+// [models.Limits.MaxStreamBytes], and the walk reads the field tree 65
+// levels deep at most. A form past either bound fails the call with
+// [ErrFormTooLarge] and no signature, rather than a list that would miss the
+// signatures past it. [Reader.HasSignatures] still answers for such a form.
+// [Reader.VerifySignatures] validates the signatures this list holds, and
+// fails as it does.
 func (r *Reader) ExtractSignatures(ctx context.Context) (_ []models.Signature, err error) {
 	defer recoverToError(r.logger(), "Reader.ExtractSignatures", &err)
 	return signature.ExtractSignatures(ctx, r.doc)
@@ -1572,9 +1578,10 @@ func (r *Reader) ExtractSignatures(ctx context.Context) (_ []models.Signature, e
 
 // HasSignatures reports whether the document carries a digital signature: a
 // signature field with a value, so an empty signature field does not count. It
-// answers yes exactly when [Reader.ExtractSignatures] returns a signature, but
-// skips the digest of the bytes each one covers. It validates nothing; see
-// [Reader.VerifySignatures].
+// answers yes when [Reader.ExtractSignatures] returns a signature, but skips
+// the digest of the bytes each one covers and builds no field name, so it
+// answers for a form ExtractSignatures fails on with [ErrFormTooLarge] too. It
+// validates nothing; see [Reader.VerifySignatures].
 func (r *Reader) HasSignatures(ctx context.Context) (_ bool, err error) {
 	defer recoverToError(r.logger(), "Reader.HasSignatures", &err)
 	return signature.HasSignatures(ctx, r.doc)
@@ -1588,6 +1595,9 @@ func (r *Reader) HasSignatures(ctx context.Context) (_ bool, err error) {
 // When a Document Security Store (DSS) is present, embedded OCSP responses,
 // CRLs, and RFC 3161 timestamp tokens are used for Long-Term Validation
 // (LTV), enabling offline verification of signatures with expired certificates.
+//
+// It validates the signatures [Reader.ExtractSignatures] lists, and fails
+// with [ErrFormTooLarge] on a form too large for that list.
 //
 // An RFC 3161 token counts as the signing time only once it verifies over
 // what it timestamps: a signature timestamp over the SignerInfo's signature

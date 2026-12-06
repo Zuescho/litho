@@ -112,14 +112,14 @@ var hostileFormCases = map[string]struct {
 			hostileField(scripts, "total", "9", `AFSimple_Calculate("SUM", "v,".repeat(100000) + "v");`),
 		})
 	}, "100001"},
-	// A parent of more fields than the walk of the field tree reads, which
-	// stops at maxFieldTreeVisits: the sum counts what it read. A million
-	// takes the same, the walk aside.
+	// A parent of as many fields as the walk of the field tree reads, the
+	// field "total" and the parent counted: one more fails the listing with
+	// ErrFormTooLarge. The sum reads them all.
 	// Its kids are objects of their own: written directly, they would pass
 	// the bound on what one object's parse holds and the parent would read
 	// as damaged.
-	"a parent of 300,000 fields": {func(scripts bool) []byte {
-		parent, kids := hostileParentOf("p", 300000, 6)
+	"a parent of 262,142 fields": {func(scripts bool) []byte {
+		parent, kids := hostileParentOf("p", 262142, 6)
 		return hostileFormPDF("", []string{
 			hostileField(scripts, "total", "9", `AFSimple_Calculate("SUM", ["p"]);`),
 			parent,
@@ -159,12 +159,14 @@ var hostileFormCases = map[string]struct {
 		}
 		return hostileFormPDF("", fields)
 	}, "9"},
-	// A hundred thousand fields whose scripts are refused before they run,
+	// Fifty thousand fields whose scripts are refused before they run,
 	// which charges the budget nothing: the reasons stop at their own cap.
-	"a hundred thousand refused fields": {func(scripts bool) []byte {
+	// Their scripts, 13 MB, keep within the text a listing makes: a hundred
+	// thousand pass it and fail the listing with ErrFormTooLarge.
+	"fifty thousand refused fields": {func(scripts bool) []byte {
 		nested := func(d int) string { return strings.Repeat("[", d) + strings.Repeat("]", d) }
 		fields := []string{hostileField(scripts, "total", "9", nested(129))}
-		for i := range 100000 {
+		for i := range 50000 {
 			fields = append(fields, hostileField(scripts, fmt.Sprintf("f%d", i), "0", nested(129+i%4)))
 		}
 		return hostileFormPDF("", fields)
@@ -178,7 +180,7 @@ var hostileFormCases = map[string]struct {
 // detector in the unit tests of formcalc and annotation.
 var hostileFormsRaceSkipped = map[string]bool{
 	"a hundred thousand throwing fields": true,
-	"a hundred thousand refused fields":  true,
+	"fifty thousand refused fields":      true,
 }
 
 // hostileQuietSuffix names the run of a hostile form without its calculate
@@ -189,8 +191,8 @@ const hostileQuietSuffix = " (no scripts)"
 // of its run without calculate actions, or of the hostile listing case name,
 // and whether there is such a case.
 func hostileFormDocument(name string) ([]byte, bool) {
-	if build, ok := hostileListingCases[name]; ok {
-		return build(), true
+	if lc, ok := hostileListingCases[name]; ok {
+		return lc.build(), true
 	}
 	base, quiet := strings.CutSuffix(name, hostileQuietSuffix)
 	hc, ok := hostileFormCases[base]

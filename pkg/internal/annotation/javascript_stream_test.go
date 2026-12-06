@@ -4,12 +4,14 @@ import (
 	"bytes"
 	"compress/zlib"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
 	"unicode/utf16"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -201,22 +203,20 @@ func TestDocumentScriptDecodesEveryEncoding(t *testing.T) {
 // TestActionScriptCountsItsDecodedText pins that a calculate script held in a
 // stream counts its text as decoded against the walk's text bound, not its
 // stream's bytes. A PDFDocEncoding stream of 30,000 euro signs is 90,000
-// bytes of text and passes a bound of 64 KiB: the walk stops at its field,
-// which it does not list, and reads no field after it. A UTF-16BE
-// stream of 100,000 bytes is 50,000 bytes of text: it fits, computes, and
-// the walk goes on.
+// bytes of text and passes a bound of 64 KiB: the listing fails with
+// fieldname.ErrFormTooLarge. A UTF-16BE stream of 100,000 bytes is 50,000
+// bytes of text: it fits, computes, and the walk goes on.
 func TestActionScriptCountsItsDecodedText(t *testing.T) {
 	t.Parallel()
 
 	const set = `event.value = "computed"; //`
 	cases := []struct {
-		name   string
-		script []byte
-		want   string
-		after  bool
+		name     string
+		script   []byte
+		tooLarge bool
 	}{
-		{"PDFDocEncoding grows", pdfDoc(t, set+strings.Repeat("€", 30000)), "", false},
-		{"UTF-16BE halves", utf16BE(set + strings.Repeat("x", 49999-len(set))), "computed", true},
+		{"PDFDocEncoding grows", pdfDoc(t, set+strings.Repeat("€", 30000)), true},
+		{"UTF-16BE halves", utf16BE(set + strings.Repeat("x", 49999-len(set))), false},
 	}
 	bound := limits.MaxFormTextBytes(models.Limits{MaxStreamBytes: formTextBudget})
 	for _, tc := range cases {
@@ -233,15 +233,19 @@ func TestActionScriptCountsItsDecodedText(t *testing.T) {
 				streamObject(t, tc.script, false),
 				[]byte("<< /FT /Tx /T (third) /V (3) >>"),
 			)
+			if tc.tooLarge {
+				fields, err := ExtractFormFields(context.Background(), doc)
+				if !errors.Is(err, fieldname.ErrFormTooLarge) || fields != nil {
+					t.Errorf("ExtractFormFields under a text bound of %d bytes = %d fields, %v; want none and ErrFormTooLarge", bound, len(fields), err)
+				}
+				return
+			}
 			f := formFields(t, doc)
-			if got := f["second"].Value; got != tc.want {
-				t.Errorf("second = %q under a text bound of %d bytes, want %q", got, bound, tc.want)
+			if got := f["second"].Value; got != "computed" {
+				t.Errorf("second = %q under a text bound of %d bytes, want %q", got, bound, "computed")
 			}
-			if _, got := f["second"]; got != tc.after {
-				t.Errorf("second listed: %v under a text bound of %d bytes, want %v", got, bound, tc.after)
-			}
-			if _, got := f["third"]; got != tc.after {
-				t.Errorf("third listed: %v under a text bound of %d bytes, want %v", got, bound, tc.after)
+			if _, got := f["third"]; !got {
+				t.Errorf("third is not listed under a text bound of %d bytes", bound)
 			}
 		})
 	}

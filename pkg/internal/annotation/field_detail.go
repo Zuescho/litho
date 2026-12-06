@@ -2,12 +2,14 @@ package annotation
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -92,27 +94,17 @@ const optionEntryBytes = 32
 
 // take counts n more bytes of text against the walk's bound,
 // [limits.MaxFormTextBytes], and reports whether the walk's text still fits
-// it. The walk stops once it does not: the text of a field tree is bounded by
-// the input only up to the names, options and values its nodes repeat.
+// it. The walk stops once it does not, with [fieldCollector.textError]: the
+// text of a field tree is bounded by the input only up to the names, options
+// and values its nodes repeat.
 func (col *fieldCollector) take(n int) bool {
 	col.text += int64(n)
 	return col.text <= col.textLimit
 }
 
-// spent reports whether the walk's text has passed its bound.
-func (col *fieldCollector) spent() bool {
-	return col.text > col.textLimit
-}
-
-// abandon drops the value and the script the walk stored for the field name
-// before its text passed the bound, unless the field is recorded. A value
-// left without its field would read as a name the field tree never lists.
-func (col *fieldCollector) abandon(name string) {
-	if _, recorded := col.index[name]; recorded {
-		return
-	}
-	delete(col.formData, name)
-	delete(col.calcScripts, name)
+// textError returns the error of a walk whose text passed its bound.
+func (col *fieldCollector) textError() error {
+	return fmt.Errorf("%w: its names, values and options pass %d bytes", fieldname.ErrFormTooLarge, col.textLimit)
 }
 
 // names returns the names of the terminal fields, in document order.
@@ -193,9 +185,7 @@ const maxFieldMaxLen = 1 << 30
 // own and inherited entries are inh, tells of the field: its type, flags and
 // options when it is the field's first terminal node, and in every case the
 // widget it is and the states it shows. It reports false when the walk's text
-// passed its bound ([fieldCollector.take]): a field met for the first time is
-// then not recorded, and a field already recorded keeps the states its other
-// widgets gave.
+// passed its bound ([fieldCollector.take]).
 func (col *fieldCollector) describe(ctx context.Context, doc *document.Document, obj ast.PdfObject, dict ast.PdfDict, name string, inh fieldInheritance) bool {
 	i, recorded := col.index[name]
 	if !recorded {
