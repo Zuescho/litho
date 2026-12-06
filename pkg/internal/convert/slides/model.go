@@ -658,6 +658,11 @@ type TextBody struct {
 	Stacked bool
 	// RightToLeft is the body's base direction.
 	RightToLeft bool
+	// ColumnsRightToLeft orders the body's columns from the right and
+	// leaves each paragraph its own direction (ECMA-376 Part 1, 21.1.2.1.1
+	// bodyPr rtlCol: "whether columns are used in a right-to-left or
+	// left-to-right order").
+	ColumnsRightToLeft bool
 	// FontLineSpacing makes a line as tall as its faces' ascent plus
 	// descent, as Impress lays an OpenDocument text out unless the
 	// paragraph's style:font-independent-line-spacing is true (ODF 1.3

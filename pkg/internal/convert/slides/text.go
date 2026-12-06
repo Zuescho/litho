@@ -816,7 +816,7 @@ func (b *builder) fitBody(body *TextBody, w, h float64) fit {
 	}
 	fits := func(f fit) bool {
 		lay := b.layoutBody(&TextBody{
-			Paragraphs: paras, Wrap: body.Wrap, RightToLeft: body.RightToLeft,
+			Paragraphs: paras, Wrap: body.Wrap, RightToLeft: body.RightToLeft, ColumnsRightToLeft: body.ColumnsRightToLeft,
 			FontLineSpacing: body.FontLineSpacing, MaxParagraphSpacing: body.MaxParagraphSpacing,
 		}, colW, h, f)
 		return lay == nil || lay.height <= room+1e-6
@@ -888,7 +888,7 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 	root.Width = css.Pts(w)
 	root.FontFamilies = []string{FallbackFamily}
 	root.FontSize = defaultFontSize
-	if body.RightToLeft {
+	if body.RightToLeft || body.ColumnsRightToLeft {
 		root.Direction = css.RTL
 	}
 	if body.Columns > 1 {

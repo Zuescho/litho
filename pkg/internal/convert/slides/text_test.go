@@ -642,3 +642,40 @@ func TestText_Stacked(t *testing.T) {
 		t.Errorf("clipped stacked text draws %q, want the two columns that fit", got)
 	}
 }
+
+// TestText_ColumnsRightToLeft locks the order of a body's columns from
+// the right: the first column is the right one, and a paragraph that is
+// not right to left keeps its full stop at the right of its words.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web, lays the left-to-right paragraphs of a two-column body whose
+//     bodyPr says rtlCol="1" in its right column, each from the left:
+//     "abc: " at the line's left, a he-IL run "05/12/2026 15:47" after
+//     it as "15:47 05/12/2026".
+//   - litho/pptx: text-columns prints the en-US paragraphs of its rtlCol
+//     box from the right column on, "ut aliquip ex ea commodo
+//     consequat." with its full stop at the right.
+func TestText_ColumnsRightToLeft(t *testing.T) {
+	a20 := arial(20)
+	p := para("abc.", a20)
+	sh := box(100, 100, 400, 100, p)
+	sh.Text.Columns, sh.Text.ColumnsRightToLeft = 2, true
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+	var abc, stop float64
+	for _, r := range runs(pg) {
+		if i := strings.Index(r.text, "abc"); i >= 0 {
+			abc = r.x
+		}
+		if i := strings.Index(r.text, "."); i >= 0 {
+			stop = r.x + float64(i)
+		}
+	}
+	if abc < 300 {
+		t.Errorf("abc at %v, want it in the right column, from 300", abc)
+	}
+	if stop <= abc {
+		t.Errorf("full stop at %v, abc at %v: want the full stop at the right", stop, abc)
+	}
+}

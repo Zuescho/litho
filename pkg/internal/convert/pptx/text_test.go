@@ -220,7 +220,7 @@ func TestText_BodyProperties(t *testing.T) {
 			}
 		}},
 		{"set", `<a:bodyPr lIns="0" tIns="12700" rIns="25400" bIns="38100" anchor="b" wrap="none" numCol="2" spcCol="127000" vert="vert270" rtlCol="1"><a:normAutofit fontScale="62500" lnSpcReduction="20000"/></a:bodyPr>`, func(t *testing.T, b *slides.TextBody) {
-			if b.Insets != [4]float64{1, 2, 3, 0} || b.Anchor != slides.AnchorBottom || b.Wrap || b.Columns != 2 || b.ColumnGap != 10 || b.Vertical != css.SidewaysLR || !b.RightToLeft {
+			if b.Insets != [4]float64{1, 2, 3, 0} || b.Anchor != slides.AnchorBottom || b.Wrap || b.Columns != 2 || b.ColumnGap != 10 || b.Vertical != css.SidewaysLR || !b.ColumnsRightToLeft || b.RightToLeft {
 				t.Errorf("body %+v", b)
 			}
 			if b.Autofit != slides.AutofitShrink || !b.SavedFit || b.FontScale != 0.625 || b.SpacingReduction != 0.2 {
@@ -1394,6 +1394,30 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 				t.Errorf("line %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestText_ColumnsRightToLeftKeepParagraphDirection locks rtlCol as an
+// order of columns alone (ECMA-376 Part 1, 21.1.2.1.1): the paragraphs
+// of such a body keep their own direction.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptbidi5-languages.pptx, printed by PowerPoint for the
+//     web at 08:00 UTC on 6 December 2026, lays the paragraph below in
+//     the right column of its rtlCol="1" body as "abc: 15:47 05/12/2026",
+//     the label at the left; [slides.TextBody.ColumnsRightToLeft] puts
+//     the first column at the right.
+func TestText_ColumnsRightToLeftKeepParagraphDirection(t *testing.T) {
+	t.Parallel()
+	tree := textBox("TB", 0, 0, 9000000, 1000000, `<a:bodyPr wrap="square" numCol="2" rtlCol="1"/><a:p>`+
+		`<a:r><a:rPr lang="en-US"/><a:t>abc: </a:t></a:r><a:r><a:rPr lang="he-IL"/><a:t>05/12/2026 15:47</a:t></a:r></a:p>`)
+	doc, err := Convert(context.Background(), bytes.NewReader(zipFiles(t, deckFiles(testDeck{slides: []testSlide{{tree: tree}}}))), testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := visualLine(textRuns(doc)), "abc: 15:47 05/12/2026"; got != want {
+		t.Errorf("line %q, want %q", got, want)
 	}
 }
 

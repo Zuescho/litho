@@ -366,8 +366,10 @@ func bodyProps(bc chain) *slides.TextBody {
 	if v, ok := bc.attr("vertOverflow"); ok {
 		b.Clip = v == "clip" || v == "ellipsis"
 	}
+	// rtlCol orders the columns alone: each paragraph keeps the direction
+	// its pPr rtl gives it (21.1.2.1.1 bodyPr rtlCol).
 	if v, ok := bc.attr("rtlCol"); ok {
-		b.RightToLeft = ooxml.OnOff(v, true)
+		b.ColumnsRightToLeft = ooxml.OnOff(v, true)
 	}
 	switch fit := bc.first("normAutofit", "spAutoFit", "noAutofit"); {
 	case fit == nil:
