@@ -35,12 +35,13 @@ const (
 	scratchBlockBytes = 64 << 10
 
 	// maxIdleScratchBlocks bounds the scratch blocks kept between decodes:
-	// 128 blocks, 8 MiB whatever the streams decoded before. A memory bound,
-	// not spec-mandated: it covers a few decodes of the 1 MiB content of a
-	// dense page at once, and a decode that needs more blocks allocates them
-	// and drops them when it is done, so a large stream leaves nothing held
-	// past the bound.
-	maxIdleScratchBlocks = 128
+	// 32 blocks, 2 MiB whatever the streams decoded before. A memory bound,
+	// not spec-mandated: idle blocks are live heap, so the bound is what
+	// the decoding adds to a document's peak, and 2 MiB covers the 1 MiB
+	// content of a dense page twice over. A decode that needs more blocks
+	// allocates them and drops them when it is done, so a large stream
+	// leaves nothing held past the bound.
+	maxIdleScratchBlocks = 32
 )
 
 // idleScratch holds the idle scratch blocks, at most maxIdleScratchBlocks.

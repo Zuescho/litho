@@ -159,7 +159,7 @@ func TestDecodeFlate_AllocatesTheOutputOnce(t *testing.T) {
 
 // TestDecodeFlate_LargeStreamLeavesNothingHeld pins the bound on what the
 // decoding keeps once a large stream is done: at most maxIdleScratchBlocks
-// blocks, 8 MiB, where a pooled buffer would stay at the size the stream grew
+// blocks, 2 MiB, where a pooled buffer would stay at the size the stream grew
 // it to, 128 MiB for this one, until two garbage collections passed.
 //
 // Not parallel, so no other test allocates while the heap is measured.
@@ -167,6 +167,11 @@ func TestDecodeFlate_LargeStreamLeavesNothingHeld(t *testing.T) {
 	data := zerosFlate(t, 64)
 	ctx := context.Background()
 
+	// Blocks earlier decodes left idle are let go, so the heap read before
+	// holds none and the one read after holds every block kept.
+	for len(idleScratch) > 0 {
+		<-idleScratch
+	}
 	runtime.GC()
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
@@ -178,7 +183,8 @@ func TestDecodeFlate_LargeStreamLeavesNothingHeld(t *testing.T) {
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
 	held := int64(after.HeapAlloc) - int64(before.HeapAlloc)
-	if bound := int64(maxIdleScratchBlocks*scratchBlockBytes) + 4<<20; held > bound {
+	// 2 MiB of blocks, and as much again for what the collection leaves.
+	if bound := int64(4 << 20); held > bound {
 		t.Errorf("a 64 MiB decode left %d bytes held, want at most %d", held, bound)
 	}
 }
