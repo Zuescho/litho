@@ -54,7 +54,10 @@ func ExtractSignatureValues(ctx context.Context, doc *document.Document) ([]mode
 // when ExtractSignatures returns a signature. An empty signature field does
 // not count. It stops at the first signature, builds no field name and skips
 // the digest of the signed bytes, which costs a read of the whole file per
-// signature, so it answers for a form too large for ExtractSignatures too.
+// signature, so it answers yes for a form too large for ExtractSignatures
+// too. A form whose field tree goes deeper than [maxFieldTreeDepth], in which
+// it finds no signature above that depth, returns [fieldname.ErrFormTooLarge]:
+// a signature may lie below, and "no" cannot be stated.
 func HasSignatures(ctx context.Context, doc *document.Document) (bool, error) {
 	signatures, err := extractSignatures(ctx, doc, sigWalkMode{first: true})
 	return len(signatures) > 0, err
@@ -102,6 +105,9 @@ func extractSignatures(ctx context.Context, doc *document.Document, mode sigWalk
 	}
 	if walk.err != nil {
 		return nil, walk.err
+	}
+	if mode.first && len(signatures) == 0 && walk.cut {
+		return nil, fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth+1)
 	}
 	return signatures, nil
 }
@@ -259,6 +265,8 @@ type sigWalk struct {
 	// err is set once a walk that lists names meets a field past its bounds:
 	// it lists no more signatures, and the call returns err alone.
 	err error
+	// cut is set once a walk passes over a field below [maxFieldTreeDepth].
+	cut bool
 }
 
 // digestKey is a byte range a DocumentHash covers and the digest algorithm
@@ -306,6 +314,7 @@ func (w *sigWalk) walk(fields ast.PdfArray, parent *fieldname.Path, depth int) {
 			if w.names != nil {
 				w.err = fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, maxFieldTreeDepth+1)
 			}
+			w.cut = true
 			return
 		}
 		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)

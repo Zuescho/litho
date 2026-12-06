@@ -52,28 +52,32 @@ type SignedSignature struct {
 // The list is made whole or not at all: it returns
 // [fieldname.ErrFormTooLarge] and no signature when the fully qualified names
 // it lists pass the bound the listing of the form keeps
-// ([limits.MaxFormTextBytes]), or when it found a signature in a form whose
-// field tree or widget /Parent chain goes past [fieldname.MaxTreeDepth], where
-// more may lie. A form past the depth in which it found none lists none, as
-// [HasSignedSignatures] answers no for it. [HasSignedSignatures] answers
-// whether there is any, whatever their names.
-func SignedSignatures(ctx context.Context, doc *document.Document) ([]SignedSignature, error) {
+// ([limits.MaxFormTextBytes]), or when the form's field tree or a widget's
+// /Parent chain goes past [fieldname.MaxTreeDepth], where a signature may lie
+// unseen, whether or not it found one above. The second result reports
+// whether it found a signature, whole list or not.
+func SignedSignatures(ctx context.Context, doc *document.Document) ([]SignedSignature, bool, error) {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil || catalog == nil {
-		return nil, nil //nolint:nilerr // A document whose catalog does not resolve holds no signature a rewrite drops.
+		return nil, false, nil //nolint:nilerr // A document whose catalog does not resolve holds no signature a rewrite drops.
 	}
 	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), fieldname.NewPartials(ctx, doc))
-	return found.list(doc)
+	list, err := found.list(doc)
+	return list, !found.empty(), err
 }
 
-// HasSignedSignatures reports whether [SignedSignatures] finds a signature in
-// doc, building none of their names.
+// HasSignedSignatures reports whether doc may hold a signature: whether
+// [SignedSignatures] finds one, building none of their names, or the form's
+// field tree or a widget's /Parent chain goes past [fieldname.MaxTreeDepth],
+// where one may lie unseen. A caller that keeps a signed document's bytes
+// rather than rewrite them keeps them for such a form too.
 func HasSignedSignatures(ctx context.Context, doc *document.Document) bool {
 	catalog, err := document.ResolveCatalog(ctx, doc)
 	if err != nil || catalog == nil {
 		return false
 	}
-	return !signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), nil).empty()
+	found := signatureInventory(ctx, nil, doc, catalog.Dict, readerPages(ctx, doc, catalog), nil)
+	return found.deep || !found.empty()
 }
 
 // BakeSignaturesForRewrite returns the copier overrides, in doc's object
@@ -365,7 +369,7 @@ func (s signatures) empty() bool {
 // doc's form, or [fieldname.ErrFormTooLarge] when the list cannot be made
 // whole (see [SignedSignatures]).
 func (s signatures) list(doc *document.Document) ([]SignedSignature, error) {
-	if s.deep && !s.empty() {
+	if s.deep {
 		return nil, fmt.Errorf("%w: its field tree goes deeper than %d levels", fieldname.ErrFormTooLarge, fieldname.MaxTreeDepth+1)
 	}
 	text := fieldname.NewText(doc)

@@ -52,7 +52,7 @@ func TestSignedSignaturesFailPastTheFormTextBound(t *testing.T) {
 	ctx := context.Background()
 
 	data := signedKidsPDF(strings.Repeat("n", 4096), 100)
-	all, err := SignedSignatures(ctx, openWithStreamBound(t, data, 0))
+	all, _, err := SignedSignatures(ctx, openWithStreamBound(t, data, 0))
 	if err != nil || len(all) != 100 {
 		t.Fatalf("default budget: %d signatures, %v; want 100", len(all), err)
 	}
@@ -61,7 +61,7 @@ func TestSignedSignaturesFailPastTheFormTextBound(t *testing.T) {
 		"a first name past the bound": signedKidsPDF(strings.Repeat("n", 100_000), 3),
 	} {
 		doc := openWithStreamBound(t, data, 1<<20)
-		got, err := SignedSignatures(ctx, doc)
+		got, _, err := SignedSignatures(ctx, doc)
 		if !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
 			t.Errorf("%s: SignedSignatures = %d signatures, %v; want none and ErrFormTooLarge", name, len(got), err)
 		}
@@ -73,10 +73,10 @@ func TestSignedSignaturesFailPastTheFormTextBound(t *testing.T) {
 
 // TestSignedSignaturesFailBelowTheFieldDepth pins that SignedSignatures reads
 // the depth the listing of the form reads, fieldname.MaxTreeDepth: a signed
-// field at that depth is listed, and one below it fails the list with
-// fieldname.ErrFormTooLarge when the walk found a signature above it, since
-// more may lie below; a form past the depth with no signature found lists
-// none, as HasSignedSignatures answers.
+// field at that depth is listed, and a form deeper than it fails the list
+// with fieldname.ErrFormTooLarge whether or not the walk found a signature
+// above, since one may lie below; HasSignedSignatures answers yes for both,
+// and the second result says which found one.
 func TestSignedSignaturesFailBelowTheFieldDepth(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -99,16 +99,20 @@ func TestSignedSignaturesFailBelowTheFieldDepth(t *testing.T) {
 		objs = append(objs, "<< /T (s) /FT /Sig /V 4 0 R >>")
 		return fieldObjsPDF(objs)
 	}
-	within, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+1, true), 0))
+	within, _, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+1, true), 0))
 	if err != nil || len(within) != 2 {
 		t.Fatalf("a tree of %d levels: %d signatures, %v; want 2", fieldname.MaxTreeDepth+1, len(within), err)
 	}
-	deep, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, true), 0))
+	deep, _, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, true), 0))
 	if !errors.Is(err, fieldname.ErrFormTooLarge) || deep != nil {
 		t.Errorf("a tree of %d levels with a signature above: %d signatures, %v; want none and ErrFormTooLarge", fieldname.MaxTreeDepth+2, len(deep), err)
 	}
-	quiet, err := SignedSignatures(ctx, openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, false), 0))
-	if err != nil || len(quiet) != 0 {
-		t.Errorf("a tree of %d levels with no signature above: %d signatures, %v; want none and no error", fieldname.MaxTreeDepth+2, len(quiet), err)
+	doc := openWithStreamBound(t, chain(fieldname.MaxTreeDepth+2, false), 0)
+	quiet, seen, err := SignedSignatures(ctx, doc)
+	if !errors.Is(err, fieldname.ErrFormTooLarge) || quiet != nil || seen {
+		t.Errorf("a tree of %d levels with no signature above: %d signatures, seen %v, %v; want none, unseen, ErrFormTooLarge", fieldname.MaxTreeDepth+2, len(quiet), seen, err)
+	}
+	if !HasSignedSignatures(ctx, doc) {
+		t.Error("HasSignedSignatures = false for a form the walk could not read whole")
 	}
 }

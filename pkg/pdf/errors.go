@@ -138,12 +138,15 @@ var (
 	// [Split], [Merge], [Compose] and [Pipeline.WriteTo] return it, and
 	// write nothing, for an output that drops the signatures of a document
 	// whose list of them ([Writer.DroppedSignatures]) cannot be made whole
-	// within those bounds, once [WithSignatureRemoval] allows the drop. A
-	// Reader opened with a larger MaxStreamBytes lists a form past the text
-	// bound. [IsInvalidInput] reports it. The calls that list nothing read
-	// such a form as they read any other: [Reader.HasSignatures],
-	// [Writer.FlattenForm] and the other edits until the write,
-	// [Writer.Sign], validation and remediation.
+	// within those bounds, once [WithSignatureRemoval] allows the drop, and
+	// with or without it for an output that would drop a form deeper than
+	// the walk reads in which no signature was seen: one may lie below.
+	// [Reader.HasSignatures] returns it for such a form rather than answer
+	// no. A Reader opened with a larger MaxStreamBytes lists a form past the
+	// text bound. [IsInvalidInput] reports it. The calls that list nothing
+	// read such a form as they read any other: [Writer.FlattenForm] and the
+	// other edits until the write, an incremental write, [Writer.Sign],
+	// validation and remediation.
 	ErrFormTooLarge = fieldname.ErrFormTooLarge
 
 	// ErrFormFieldValue is returned, wrapped, by [Writer.WriteTo] when

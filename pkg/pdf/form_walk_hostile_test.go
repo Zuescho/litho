@@ -147,6 +147,26 @@ var formWalkShapes = map[string]func(n int) []byte{
 		}
 		return formWalkPDF("[4 0 R]", refs, append(objs, kids...)...)
 	},
+	// Seventy nested fields over n signed signature fields that no page
+	// shows: the signatures lie below the depth the walks read.
+	"signed below the depth": func(n int) []byte {
+		const depth = 70
+		kids, refs := formWalkKids(5+depth, 3+depth, n, true, 4+depth)
+		objs := make([]string, 0, depth+1+n)
+		for i := range depth {
+			parent := ""
+			if i > 0 {
+				parent = fmt.Sprintf("/Parent %d 0 R", 3+i)
+			}
+			kidRefs := fmt.Sprintf("[%d 0 R]", 5+i)
+			if i == depth-1 {
+				kidRefs = refs
+			}
+			objs = append(objs, fmt.Sprintf("<< /T (f%d) %s /Kids %s >>", i, parent, kidRefs))
+		}
+		objs = append(objs, formWalkSignature)
+		return formWalkPDF("[4 0 R]", "[]", append(objs, kids...)...)
+	},
 	// A parent over n direct kids named shortly, none on the page.
 	"many direct kids": func(n int) []byte {
 		var b strings.Builder
@@ -493,6 +513,13 @@ var hostileFormWalks = []struct {
 	{"SetFormField, deepest", "nested names", 9000, false},
 	{"FormFields", "nested names", 1, false},
 	{"FormFields", "nested names", 9000, false},
+	// Signatures the walks cannot reach: no write drops them unseen, and
+	// "no signature" is not answered; signing and validation read on.
+	{"FlattenForm", "signed below the depth", 9000, true},
+	{"DroppedSignatures", "signed below the depth", 9000, true},
+	{"HasSignatures", "signed below the depth", 9000, true},
+	{"Sign", "signed below the depth", 9000, false},
+	{"ValidatePDFA", "signed below the depth", 9000, false},
 }
 
 // TestFormWalksStayInTheirBudget pins that the walks of a form that compare,

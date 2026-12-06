@@ -1580,7 +1580,10 @@ func (r *Reader) ExtractSignatures(ctx context.Context) (_ []models.Signature, e
 // signature field with a value, so an empty signature field does not count. It
 // answers yes when [Reader.ExtractSignatures] returns a signature, but skips
 // the digest of the bytes each one covers and builds no field name, so it
-// answers for a form ExtractSignatures fails on with [ErrFormTooLarge] too. It
+// answers yes for a form ExtractSignatures fails on with [ErrFormTooLarge]
+// too. For a form whose field tree goes deeper than the 65 levels the walk
+// reads, in which it finds no signature above them, it returns false and
+// [ErrFormTooLarge]: a signature may lie below, so "no" cannot be stated. It
 // validates nothing; see [Reader.VerifySignatures].
 func (r *Reader) HasSignatures(ctx context.Context) (_ bool, err error) {
 	defer recoverToError(r.logger(), "Reader.HasSignatures", &err)

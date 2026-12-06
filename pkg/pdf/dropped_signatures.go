@@ -53,21 +53,28 @@ func withDroppedDeferred() WriteOption {
 }
 
 // refuseDropping decides on dropped, the signatures an output leaves out,
-// before a byte of the output is written. It returns [ErrSignaturesDropped]
-// when the output drops one and cfg does not allow it, whether or not the
-// list is whole: a list that could not be made whole holds a signature. An
-// output allowed to drop them fails with the error of a list that could not
-// be made whole, [ErrFormTooLarge], unless it is a scratch write.
+// before a byte of the output is written. A scratch write refuses nothing: the
+// write of the output decides. Otherwise:
+//
+//   - An output that drops a signature the walk found returns
+//     [ErrSignaturesDropped] unless cfg allows it, whether or not the list is
+//     whole, and the error of a list that could not be made whole,
+//     [ErrFormTooLarge], when cfg allows it.
+//   - An output of a form the walk could not read whole, in which it found no
+//     signature, returns [ErrFormTooLarge] with or without
+//     [WithSignatureRemoval]: the walk has not shown that the form holds no
+//     signature, so neither "dropped" nor a whole list can be stated, and a
+//     signature it did not see would leave unasked.
 func (cfg writeOpts) refuseDropping(dropped droppedRecord) error {
 	switch {
-	case len(dropped.list) == 0 && dropped.err == nil:
+	case cfg.droppedDeferred || (len(dropped.list) == 0 && dropped.err == nil):
 		return nil
+	case dropped.err != nil && !dropped.found:
+		return dropped.err
 	case !cfg.signatureRemoval && dropped.err != nil:
 		return fmt.Errorf("%w: signatures of a form past its bounds; pass WithSignatureRemoval to drop them", ErrSignaturesDropped)
 	case !cfg.signatureRemoval:
 		return fmt.Errorf("%w: %d signature(s); pass WithSignatureRemoval to drop them", ErrSignaturesDropped, len(dropped.list))
-	case cfg.droppedDeferred:
-		return nil
 	}
 	return dropped.err
 }
@@ -79,11 +86,13 @@ func (cfg writeOpts) refuseDropping(dropped droppedRecord) error {
 type droppedRecord struct {
 	list []models.DroppedSignature
 	err  error
+	// found reports that a walk found a signature, whole list or not.
+	found bool
 }
 
 // clone returns a copy of r that shares nothing with it.
 func (r droppedRecord) clone() droppedRecord {
-	return droppedRecord{list: slices.Clone(r.list), err: r.err}
+	return droppedRecord{list: slices.Clone(r.list), err: r.err, found: r.found}
 }
 
 // add adds to r what other dropped, each signature once, keeping r's error
@@ -93,6 +102,7 @@ func (r *droppedRecord) add(other droppedRecord) {
 	if r.err == nil {
 		r.err = other.err
 	}
+	r.found = r.found || other.found
 }
 
 // DroppedSignatures returns the signatures the output of [Writer.WriteTo]
@@ -122,9 +132,13 @@ func (r *droppedRecord) add(other droppedRecord) {
 // document whose list cannot be made whole within those bounds fails WriteTo
 // with [ErrFormTooLarge] before a byte of the output is written, when
 // [WithSignatureRemoval] allows the drop; without it, WriteTo returns
-// [ErrSignaturesDropped] first, as for any signed document. A write that
-// keeps the signatures, an incremental update, and a document with no
-// signature, read whole or not, do not fail on it.
+// [ErrSignaturesDropped] first, as for any signed document. A full rewrite of
+// a form whose field tree or a widget's /Parent chain goes deeper than that
+// walk reads, in which no signature was seen, fails with [ErrFormTooLarge]
+// with or without [WithSignatureRemoval]: the walk has not shown the form
+// holds none, and a signature below would leave unasked. A write that keeps
+// the signatures, an incremental update, and a document with no signature
+// whose form was read whole do not fail on it.
 func (w *Writer) DroppedSignatures() []models.DroppedSignature {
 	if !w.consumed {
 		return nil
@@ -138,10 +152,11 @@ func (w *Writer) DroppedSignatures() []models.DroppedSignature {
 func droppedSignaturesOf(ctx context.Context, docs ...*document.Document) droppedRecord {
 	var found droppedRecord
 	for _, doc := range docs {
-		sigs, err := mutations.SignedSignatures(ctx, doc)
+		sigs, seen, err := mutations.SignedSignatures(ctx, doc)
 		if err != nil && found.err == nil {
 			found.err = err
 		}
+		found.found = found.found || seen
 		for _, sig := range sigs {
 			found.list = append(found.list, models.DroppedSignature{Field: sig.Field, Perms: sig.Perms})
 		}

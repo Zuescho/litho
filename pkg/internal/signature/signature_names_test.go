@@ -83,9 +83,9 @@ func TestExtractSignaturesFailPastTheFormTextBound(t *testing.T) {
 
 // TestExtractSignaturesFailBelowTheFieldDepth pins that a signature field
 // below maxFieldTreeDepth fails ExtractSignatures with
-// fieldname.ErrFormTooLarge, and that one just within it is listed:
-// HasSignatures and ExtractSignatureValues, which list no name, read the
-// tree as far as the bound without an error.
+// fieldname.ErrFormTooLarge, and that one just within it is listed.
+// HasSignatures, which finds none above the bound, does not answer no: it
+// returns the same error. ExtractSignatureValues reads as far as the bound.
 func TestExtractSignaturesFailBelowTheFieldDepth(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -111,8 +111,8 @@ func TestExtractSignaturesFailBelowTheFieldDepth(t *testing.T) {
 	if got, err := ExtractSignatures(ctx, deep); !errors.Is(err, fieldname.ErrFormTooLarge) || got != nil {
 		t.Errorf("a tree of %d levels: ExtractSignatures = %d signatures, %v; want none and ErrFormTooLarge", maxFieldTreeDepth+2, len(got), err)
 	}
-	if _, err := HasSignatures(ctx, deep); err != nil {
-		t.Errorf("HasSignatures: %v", err)
+	if has, err := HasSignatures(ctx, deep); has || !errors.Is(err, fieldname.ErrFormTooLarge) {
+		t.Errorf("HasSignatures = %v, %v; want ErrFormTooLarge, not no, for a signature it cannot reach", has, err)
 	}
 	if _, err := ExtractSignatureValues(ctx, deep); err != nil {
 		t.Errorf("ExtractSignatureValues: %v", err)

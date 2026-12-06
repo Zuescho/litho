@@ -51,8 +51,9 @@ func formFanOutPDF(levels int) []byte {
 // ErrFormTooLarge, an invalid input, and returns nothing at each bound that
 // would cut it: the count of fields the walk reads and the depth of the field
 // tree (the text bound is pinned by TestFormFieldsTextBoundMovesWithMaxStreamBytes).
-// The calls on the same forms that list nothing succeed: HasFormFields,
-// HasSignatures, and a full rewrite that flattens the form.
+// HasFormFields answers on the same forms, and a full rewrite that flattens
+// the form succeeds past the count of fields; past the depth it fails, since
+// a signature may lie below, and HasSignatures does not answer "no".
 func TestFormTooLargeAtEachBound(t *testing.T) {
 	t.Parallel()
 
@@ -70,12 +71,20 @@ func TestFormTooLargeAtEachBound(t *testing.T) {
 		}
 		return r
 	}
-	flatten := func(t *testing.T, r *Reader) {
+	flattenTo := func(t *testing.T, r *Reader, dst io.Writer) error {
 		t.Helper()
 		w := NewWriter(r)
 		defer w.Close()
 		w.FlattenForm()
-		if err := w.WriteTo(t.Context(), io.Discard, WithSignatureRemoval()); err != nil {
+		return w.WriteTo(t.Context(), dst, WithSignatureRemoval())
+	}
+	flattenErr := func(t *testing.T, r *Reader) error {
+		t.Helper()
+		return flattenTo(t, r, refusedWriter{t})
+	}
+	flatten := func(t *testing.T, r *Reader) {
+		t.Helper()
+		if err := flattenTo(t, r, io.Discard); err != nil {
 			t.Errorf("FlattenForm: %v", err)
 		}
 	}
@@ -104,7 +113,9 @@ func TestFormTooLargeAtEachBound(t *testing.T) {
 		tooLarge(t, "FormFields", len(fields), err)
 		data, err := r.FormData(t.Context())
 		tooLarge(t, "FormData", len(data), err)
-		flatten(t, r)
+		// A full rewrite of a form the walk cannot read whole may drop a
+		// signature it did not see.
+		tooLarge(t, "FlattenForm", 0, flattenErr(t, r))
 	})
 	t.Run("signature depth", func(t *testing.T) {
 		t.Parallel()
@@ -118,9 +129,11 @@ func TestFormTooLargeAtEachBound(t *testing.T) {
 		tooLarge(t, "ExtractSignatures", len(sigs), err)
 		results, err := r.VerifySignatures(t.Context(), nil)
 		tooLarge(t, "VerifySignatures", len(results), err)
-		if _, err := r.HasSignatures(t.Context()); err != nil {
-			t.Errorf("HasSignatures: %v", err)
+		has, err := r.HasSignatures(t.Context())
+		if has {
+			t.Error("HasSignatures = true for a signature it cannot reach")
 		}
-		flatten(t, r)
+		tooLarge(t, "HasSignatures", 0, err)
+		tooLarge(t, "FlattenForm", 0, flattenErr(t, r))
 	})
 }
