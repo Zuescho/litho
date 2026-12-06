@@ -37,7 +37,9 @@ func matchContentTag(v compliance.Violation) bool {
 // sequence linked to the Document structure element. This is a shallow
 // tagging: the entire page content becomes one structure element child.
 // Not ideal for accessibility, but satisfies the spec requirement that
-// all content must be tagged or artifact.
+// all content must be tagged or artifact. A page is wrapped around its own
+// streams where they can stay as they are ([arrayWrap]), and otherwise
+// takes a wrapped copy of its content ([wrapPageContent]).
 //
 // # Corpus evidence
 //
@@ -166,32 +168,38 @@ func fixContentTag(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 			continue
 		}
 
-		// Pages sharing one /Contents object share its wrapped stream too. The
-		// stream's MCID 0 resolves through each page's own /StructParents
-		// (ISO 32000-1, 14.7.4.4), so one stream serves every page, and a
-		// form the shared content draws keeps the single reference the shared
-		// stream made: veraPDF parses a content stream once for the document,
-		// which ISO 14289-1, 7.20 t2 counts, so a stream of its own for each
-		// page gave every marked form such content draws a second reference.
+		// A page whose streams can stay as they are is wrapped around them
+		// ([arrayWrap]), and otherwise takes a wrapped copy. Pages sharing one
+		// /Contents object share what it becomes, one array or one copy, each
+		// page's MCID 0 resolving through its own /StructParents (ISO
+		// 32000-1, 14.7.4.4). A form the shared content draws so keeps the
+		// single reference the shared content made: veraPDF parses a page
+		// content once for the document, which ISO 14289-1, 7.20 t2 counts,
+		// so a content of its own for each page gave every marked form such
+		// content draws a second reference.
 		var newContents ast.PdfObject
-		if arr, isArray := contentsObj.(ast.PdfArray); isArray && wrap.inPlace(ctx, arr) {
-			newContents = wrap.around(arr)
-		} else {
-			contentsRef, sharable := contentsObj.(ast.PdfIndirectRef)
-			newStreamRef, done := wrappedContents[contentsRef.ObjectNum]
-			if !sharable || !done {
-				wrapped, ok := wrapPageContent(ctx, alloc, doc, contentsObj)
-				if !ok {
-					continue
-				}
-				newStreamRef = alloc.Alloc(ast.NewStream(ast.PdfDict{
-					"Length": ast.PdfInt(len(wrapped)),
-				}, wrapped))
-				if sharable {
-					wrappedContents[contentsRef.ObjectNum] = newStreamRef
-				}
+		contentsRef, sharable := contentsObj.(ast.PdfIndirectRef)
+		if done, ok := wrappedContents[contentsRef.ObjectNum]; sharable && ok {
+			newContents = done
+		} else if streams, ok := wrap.streams(ctx, contentsObj); ok {
+			newContents = wrap.around(streams)
+			if sharable && wrap.named[contentsRef.ObjectNum] > 1 {
+				ref := alloc.Alloc(newContents)
+				wrappedContents[contentsRef.ObjectNum] = ref
+				newContents = ref
 			}
-			newContents = newStreamRef
+		} else {
+			wrapped, ok := wrapPageContent(ctx, alloc, doc, contentsObj)
+			if !ok {
+				continue
+			}
+			ref := alloc.Alloc(ast.NewStream(ast.PdfDict{
+				"Length": ast.PdfInt(len(wrapped)),
+			}, wrapped))
+			if sharable {
+				wrappedContents[contentsRef.ObjectNum] = ref
+			}
+			newContents = ref
 		}
 
 		newPage := make(ast.PdfDict, len(pageDict)+2)
@@ -430,22 +438,46 @@ func resolveContentBytesAt(ctx context.Context, alloc *writer.ObjAllocator, doc 
 	return nil, fmt.Errorf("unexpected Contents type: %T", resolved)
 }
 
-// arrayWrap wraps the content of a page whose direct /Contents array shares a
-// stream with another page, a letterhead, a watermark or a background, by
-// adding a stream that opens the marked-content sequence before the array's
-// streams and one that closes it after them, rather than writing the whole
-// content into a stream of the page's own. ISO 32000-1, 7.8.2 makes the
-// streams of the array one content, so the page reads the same operators the
-// wrapped stream holds, and every page that shares the stream keeps drawing it
-// at its number: one stream for the document, where a stream of each page's
-// own held a copy of it once a page, in memory and output.
+// arrayWrap wraps the content of a page around its streams: the page's
+// /Contents becomes an array of a stream that opens the marked-content
+// sequence, the streams it named, and a stream that closes the sequence, the
+// two written once for the document. ISO 32000-1, 7.8.2 makes the streams of
+// an array one content, concatenated in order, so the page reads the
+// operators the wrapped copy of [wrapPageContent] holds, and nothing is
+// written at the numbers of its streams: their filters and bytes stay, a page,
+// a form XObject or any other object naming one of them draws it as before,
+// and no copy of the page's content is held in memory or written.
 //
-// It holds when the streams the array shares hold at least
-// [minSharedPartBytes], and no stream of the array is cut inside an operation,
-// every stream but the last ending between two operations ([probePart]), and the
-// last ends where its last terminated token ends ([content.TerminatedEnd]),
-// which the whole wrap cuts the content at: a page whose content ends in an
-// unterminated string is wrapped whole.
+// Pages naming one /Contents object by the same reference name one array,
+// written once, as they name one copy otherwise (see [fixContentTag]).
+//
+// A page is wrapped so when all of these hold, which make every reading of
+// the array read what the copy reads; otherwise it keeps its wrapped copy:
+//
+//   - its /Contents is a reference to a stream, a direct array, or a
+//     reference to an array, read through the allocator, and names at least
+//     one stream; one stream holding no byte is left to the copy, which tags
+//     nothing;
+//   - every element is a reference to a stream every reader decodes as litho
+//     does ([plainFilters]): no filter, or filters ISO 32000-1, 7.4.1, Table
+//     6 defines for any stream, by their full names, with parameters that
+//     match the chain (7.3.8.2, Table 5), and data each decodes whole and
+//     sound ([filter.DecodeReport.Clean]). The copy is the decoded bytes,
+//     which a filter litho skips, an abbreviated name or damaged data would
+//     make other readers read otherwise, or not at all;
+//   - every stream but the last holds no inline image and ends between two
+//     operations, its last operation one ISO 32000-1, Annex A defines and
+//     white space alone after it ([probePart]): no token, no operation and
+//     no inline image's data is cut between two streams, where 7.8.2 leaves
+//     a reader no reading to agree on;
+//   - white space alone follows the last terminated token of the last
+//     stream ([content.TerminatedEnd]), where the copy cuts the content: the
+//     stream that closes the sequence is then read as EMC, not as the bytes
+//     of a string the page never closes.
+//
+// The streams then read, concatenated, as the bytes of the copy do, white
+// space at the cuts aside, so the last stream is not parsed: it reads alike
+// whether it holds an inline image or bytes a reading gives up on.
 //
 // # Corpus evidence
 //
@@ -454,11 +486,23 @@ func resolveContentBytesAt(ctx context.Context, alloc *writer.ObjAllocator, doc 
 //     wrapped copy of the letterhead once a page, and come out as 243 KB;
 //     veraPDF 1.30 fails both at PDF/UA-1 on 7.1 t9 alone, the title no
 //     caller gave.
+//   - probe, pdf: 100 pages of 1 MB of content, one stream a page, came out
+//     of a PDF/UA-1 remediation as 104.9 MB with 461 MiB of live heap at the
+//     peak, a wrapped copy of each page held and written decoded, and come
+//     out as 23.8 MB at 276 MiB.
+//   - litho/pdf undecodable_2b.pdf: pages whose stream names a filter litho
+//     skips, an abbreviated filter or parameters that do not match the
+//     chain kept them when wrapped around, and litho read five fewer ISO
+//     14289-1, 7.21.4.1 t1 failures in the output than in the copy.
+//   - litho/pdf formshare_ua1.pdf: two pages naming one stream that draws a
+//     marked form, each wrapped around it in an array of its own, gave the
+//     form a second reference, ISO 14289-1, 7.20 t2 twice, where one array
+//     both pages name keeps one.
 type arrayWrap struct {
 	alloc *writer.ObjAllocator
 	doc   *document.Document
-	// named counts, by object number, the pages whose /Contents names the
-	// stream, whole or in a direct array.
+	// named counts, by object number, the pages whose /Contents is a
+	// reference to that stream or array.
 	named map[int]int
 	// probes holds what [probePart] found of each stream, by object number.
 	probes      map[int]partProbe
@@ -469,61 +513,64 @@ type arrayWrap struct {
 func newArrayWrap(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) *arrayWrap {
 	w := &arrayWrap{alloc: alloc, doc: doc, named: make(map[int]int), probes: make(map[int]partProbe)}
 	for _, page := range pages {
-		switch v := livePageDict(ctx, alloc, doc, page)["Contents"].(type) {
-		case ast.PdfIndirectRef:
-			w.named[v.ObjectNum]++
-		case ast.PdfArray:
-			for _, elem := range v {
-				if ref, ok := elem.(ast.PdfIndirectRef); ok {
-					w.named[ref.ObjectNum]++
-				}
-			}
+		if ref, ok := livePageDict(ctx, alloc, doc, page)["Contents"].(ast.PdfIndirectRef); ok {
+			w.named[ref.ObjectNum]++
 		}
 	}
 	return w
 }
 
-// inPlace reports whether the page whose direct /Contents array is arr is
-// wrapped around its streams (see [arrayWrap]).
-func (w *arrayWrap) inPlace(ctx context.Context, arr ast.PdfArray) bool {
-	shared := 0
+// streams returns the streams a page whose /Contents is contentsObj is
+// wrapped around, and false when the page keeps its wrapped copy (see
+// [arrayWrap]).
+func (w *arrayWrap) streams(ctx context.Context, contentsObj ast.PdfObject) (ast.PdfArray, bool) {
+	var arr ast.PdfArray
+	single := false
+	switch v := contentsObj.(type) {
+	case ast.PdfArray:
+		arr = v
+	case ast.PdfIndirectRef:
+		switch live := liveObject(ctx, w.alloc, w.doc, v).(type) {
+		case ast.PdfStream:
+			arr, single = ast.PdfArray{v}, true
+		case ast.PdfArray:
+			arr = live
+		}
+	}
+	if len(arr) == 0 {
+		return nil, false
+	}
 	for i, elem := range arr {
 		ref, ok := elem.(ast.PdfIndirectRef)
 		if !ok || ref.ObjectNum <= 0 {
-			return false
+			return nil, false
 		}
+		middle := i < len(arr)-1
 		probe, probed := w.probes[ref.ObjectNum]
-		if !probed {
-			probe = probePart(ctx, w.alloc, w.doc, ref)
+		if !probed || (middle && !probe.probedClean) {
+			probe = probePart(ctx, w.alloc, w.doc, ref, middle)
 			w.probes[ref.ObjectNum] = probe
 		}
-		if w.named[ref.ObjectNum] > 1 {
-			shared += probe.size
+		if !probe.faithful || (single && probe.size == 0) {
+			return nil, false
 		}
-		if i < len(arr)-1 {
-			if !probe.clean {
-				return false
-			}
-			continue
-		}
-		data, ok := partData(ctx, w.alloc, w.doc, ref)
-		if !ok || !partReadsAlone(ctx, w.alloc, w.doc, ref) || !blankBytes(data[content.TerminatedEnd(ctx, data):]) {
-			return false
+		if (middle && !probe.clean) || (!middle && !probe.last) {
+			return nil, false
 		}
 	}
-	return shared >= minSharedPartBytes
+	return arr, true
 }
 
-// around returns the /Contents that wraps the streams of arr in the
-// marked-content sequence, the two streams that open and close it written
-// once for every page.
-func (w *arrayWrap) around(arr ast.PdfArray) ast.PdfArray {
+// around returns the /Contents that wraps streams in the marked-content
+// sequence, the two streams that open and close it written once for every
+// page.
+func (w *arrayWrap) around(streams ast.PdfArray) ast.PdfArray {
 	if w.opens.ObjectNum == 0 {
 		w.opens = w.alloc.Alloc(ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(documentOpen))}, []byte(documentOpen)))
 		w.ends = w.alloc.Alloc(ast.NewStream(ast.PdfDict{"Length": ast.PdfInt(len(documentClose))}, []byte(documentClose)))
 	}
-	out := make(ast.PdfArray, 0, len(arr)+2)
+	out := make(ast.PdfArray, 0, len(streams)+2)
 	out = append(out, w.opens)
-	out = append(out, arr...)
+	out = append(out, streams...)
 	return append(out, w.ends)
 }

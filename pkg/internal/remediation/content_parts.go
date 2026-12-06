@@ -150,7 +150,7 @@ func partsCandidate(ctx context.Context, w *contentStreamWalk, arr ast.PdfArray,
 		}
 		probe, probed := probes[ref.ObjectNum]
 		if !probed {
-			probe = probePart(ctx, w.alloc, w.doc, ref)
+			probe = probePart(ctx, w.alloc, w.doc, ref, true)
 			probes[ref.ObjectNum] = probe
 		}
 		if named > 1 {
@@ -167,7 +167,7 @@ func partsCandidate(ctx context.Context, w *contentStreamWalk, arr ast.PdfArray,
 
 // minSharedPartBytes is how many decoded bytes the streams a page's array
 // shares with other pages hold at least for the page's content to be repaired
-// or tagged stream by stream ([contentParts], [arrayWrap]). Not
+// stream by stream ([contentParts]). Not
 // spec-mandated: a page repaired stream by stream keeps each of its streams an
 // object of its own, a few dozen bytes of header and cross-reference entry
 // each, where its whole repair writes one stream holding a copy of the shared
@@ -177,24 +177,48 @@ const minSharedPartBytes = 1 << 10
 
 // partProbe is what [probePart] found of one stream of a page's array.
 type partProbe struct {
+	// probedClean is true when the probe read the stream's operations, which
+	// clean needs.
+	probedClean bool
 	// clean is true when the stream decodes, holds no inline image and ends
 	// between two operations.
 	clean bool
+	// faithful is true when the stream decodes whole and sound, through no
+	// filter or filters every reader decodes alike ([plainFilters]).
+	faithful bool
+	// last is true when the stream decodes and holds white space alone after
+	// its last terminated token ([content.TerminatedEnd]): it may end an
+	// array whose content is cut where that token ends.
+	last bool
 	// size is its decoded size, 0 when it does not decode.
 	size int
 }
 
-// probePart probes the stream ref names: whether it decodes, holds no inline
-// image, and ends between two operations, every byte after its last operator,
-// an operator ISO 32000-1, Annex A defines, which every reading of the stream
-// reads as one, being white space ([content.ParseStreamDataWithOffsets]), and
-// its decoded size.
-func probePart(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, ref ast.PdfIndirectRef) partProbe {
-	data, ok := partData(ctx, alloc, doc, ref)
+// probePart probes the stream ref names: whether it decodes, whether every
+// reader decodes it alike and whether it may end an array (see [partProbe]),
+// and its decoded size; with clean, also whether it holds no inline image and
+// ends between two operations, every byte after its last operator, an
+// operator ISO 32000-1, Annex A defines, which every reading of the stream
+// reads as one, being white space ([content.ParseStreamDataWithOffsets]).
+// Only clean reads the stream's operations.
+func probePart(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, ref ast.PdfIndirectRef, clean bool) partProbe {
+	stream, ok := liveStream(ctx, alloc, doc, ref)
 	if !ok {
-		return partProbe{}
+		return partProbe{probedClean: clean}
 	}
-	probe := partProbe{size: len(data)}
+	data, report, err := doc.DecodeStreamReport(ctx, stream)
+	if err != nil {
+		return partProbe{probedClean: clean}
+	}
+	probe := partProbe{
+		probedClean: clean,
+		faithful:    report.Clean() && plainFilters(stream.Dict),
+		last:        blankBytes(data[content.TerminatedEnd(ctx, data):]),
+		size:        len(data),
+	}
+	if !clean {
+		return probe
+	}
 	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data)
 	if err != nil || len(ops) != len(ranges) || holdsInlineImage(ops) {
 		return probe
@@ -230,6 +254,59 @@ func partData(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 	}
 	data, err := doc.DecodeStream(ctx, stream)
 	return data, err == nil
+}
+
+// plainFilters reports whether a stream of dict reads alike in every reader
+// that decodes its filters: it names no external file (ISO 32000-1, 7.3.8.2,
+// Table 5, /F, /FFilter, /FDecodeParms), and /Filter names nothing, or, by
+// their full names written directly, filters of 7.4.1, Table 6 that apply to
+// any stream's data, the abbreviations of 8.9.7, Table 94 being an inline
+// image's alone, with /DecodeParms absent, a dictionary for one filter, or an
+// array holding a dictionary or null for each filter of an array.
+func plainFilters(dict ast.PdfDict) bool {
+	for _, key := range []ast.PdfName{"F", "FFilter", "FDecodeParms"} {
+		if _, ok := dict[key]; ok {
+			return false
+		}
+	}
+	var names ast.PdfArray
+	switch f := dict["Filter"].(type) {
+	case nil, ast.PdfNull:
+	case ast.PdfName:
+		names = ast.PdfArray{f}
+	case ast.PdfArray:
+		names = f
+	default:
+		return false
+	}
+	for _, n := range names {
+		switch n {
+		case ast.PdfName("FlateDecode"), ast.PdfName("LZWDecode"), ast.PdfName("ASCIIHexDecode"),
+			ast.PdfName("ASCII85Decode"), ast.PdfName("RunLengthDecode"):
+		default:
+			return false
+		}
+	}
+	switch p := dict["DecodeParms"].(type) {
+	case nil, ast.PdfNull:
+		return true
+	case ast.PdfDict:
+		_, one := dict["Filter"].(ast.PdfName)
+		return one
+	case ast.PdfArray:
+		if _, many := dict["Filter"].(ast.PdfArray); !many || len(p) != len(names) {
+			return false
+		}
+		for _, e := range p {
+			switch e.(type) {
+			case ast.PdfDict, ast.PdfNull:
+			default:
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // holdsInlineImage reports whether ops hold an inline image, whose data a

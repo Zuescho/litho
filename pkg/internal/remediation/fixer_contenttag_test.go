@@ -91,18 +91,21 @@ func TestFixContentTag_TagsUntaggedPages(t *testing.T) {
 		t.Fatalf("expected 1 description, got %v", descs)
 	}
 
-	// Each page gets a fresh wrapped stream, MCID 0, and a unique
+	// Each page is wrapped around its own stream, MCID 0, with a unique
 	// /StructParents key matching its ParentTree entry.
 	for i, pageObj := range []int{3, 4} {
 		page := pendingDict(t, alloc, pageObj)
 		if page["StructParents"] != ast.PdfInt(i) {
 			t.Errorf("page %d /StructParents: got %v, want %d", pageObj, page["StructParents"], i)
 		}
-		contentsRef, ok := page["Contents"].(ast.PdfIndirectRef)
-		if !ok {
-			t.Fatalf("page %d /Contents: got %T", pageObj, page["Contents"])
+		arr, ok := page["Contents"].(ast.PdfArray)
+		if !ok || len(arr) != 3 || arr[1] != (ast.PdfIndirectRef{ObjectNum: 7 + i}) {
+			t.Fatalf("page %d /Contents: got %v, want its stream between two", pageObj, page["Contents"])
 		}
-		data := pendingStreamBytes(t, alloc, contentsRef.ObjectNum)
+		data, err := liveContentBytes(context.Background(), alloc, doc, arr)
+		if err != nil {
+			t.Fatalf("page %d content: %v", pageObj, err)
+		}
 		if !bytes.Contains(data, []byte("/Document <</MCID 0>> BDC")) || !bytes.Contains(data, []byte("q Q")) {
 			t.Errorf("page %d wrapped content wrong: %q", pageObj, data)
 		}
@@ -166,11 +169,12 @@ func TestFixContentTag_TagsUntaggedPages(t *testing.T) {
 }
 
 // TestFixContentTag_SharedContents pins that pages naming one /Contents object
-// name one wrapped stream after the repair, each page owning its MCID 0
-// through a /StructParents of its own. A wrapped copy for each page gave a
-// marked form the shared content draws a second reference, which ISO 14289-1,
-// 7.20 t2 forbids and veraPDF, parsing a content stream once for the
-// document, did not report before the repair (litho formshare_ua1.pdf).
+// name one array after the repair, wrapped around that stream, each page
+// owning its MCID 0 through a /StructParents of its own. A wrapped copy for
+// each page gave a marked form the shared content draws a second reference,
+// which ISO 14289-1, 7.20 t2 forbids and veraPDF, parsing a content stream
+// once for the document, did not report before the repair (litho
+// formshare_ua1.pdf).
 func TestFixContentTag_SharedContents(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -202,16 +206,21 @@ func TestFixContentTag_SharedContents(t *testing.T) {
 				t.Errorf("pages share /StructParents %v, want a key each", p1["StructParents"])
 			}
 			for _, p := range []ast.PdfDict{p1, p2} {
-				ref, ok := p["Contents"].(ast.PdfIndirectRef)
-				if !ok {
-					t.Fatalf("/Contents: got %T, want a wrapped stream", p["Contents"])
+				arr := liveArray(ctx, alloc, doc, p["Contents"])
+				if len(arr) != 3 {
+					t.Fatalf("/Contents: got %v, want the page's stream between two", p["Contents"])
 				}
-				if data := pendingStreamBytes(t, alloc, ref.ObjectNum); !bytes.HasPrefix(data, []byte("/Document <</MCID 0>> BDC")) {
-					t.Errorf("/Contents %v reads %q, want the wrapper", ref, data)
+				data, err := liveContentBytes(ctx, alloc, doc, arr)
+				if err != nil || !bytes.HasPrefix(data, []byte("/Document <</MCID 0>> BDC")) {
+					t.Errorf("/Contents %v reads %q (%v), want the wrapper", arr, data, err)
 				}
 			}
-			if same := p1["Contents"] == p2["Contents"]; same != tc.shared {
-				t.Errorf("pages name /Contents %v and %v, shared = %v, want %v", p1["Contents"], p2["Contents"], same, tc.shared)
+			_, indirect := p1["Contents"].(ast.PdfIndirectRef)
+			if same := indirect && p1["Contents"] == p2["Contents"]; same != tc.shared {
+				t.Errorf("pages name %v and %v, one object = %v, want %v", p1["Contents"], p2["Contents"], same, tc.shared)
+			}
+			if _, written := alloc.Pending()[7]; written {
+				t.Error("the stream the pages named was rewritten")
 			}
 		})
 	}

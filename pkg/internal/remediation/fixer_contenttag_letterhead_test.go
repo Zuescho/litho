@@ -12,8 +12,7 @@ import (
 // TestFixContentTag_WrapsALetterheadArrayInPlace pins that pages whose direct
 // /Contents arrays share a letterhead are tagged by two streams around the
 // array, one that opens the marked-content sequence and one that closes it,
-// written once for every page, when the letterhead holds at least
-// [minSharedPartBytes] (see [arrayWrap]): the letterhead and every
+// written once for every page (see [arrayWrap]): the letterhead and every
 // page's own stream stay at their numbers, and the page reads the operators
 // the whole wrap writes. A page whose last stream ends in an unterminated
 // string is wrapped whole.
