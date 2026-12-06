@@ -548,7 +548,7 @@ func (w *arrayWrap) streams(ctx context.Context, contentsObj ast.PdfObject) (ast
 		}
 		middle := i < len(arr)-1
 		probe, probed := w.probes[ref.ObjectNum]
-		if !probed || (middle && !probe.probedClean) {
+		if !probed || (middle && !probe.probedClean) || (!middle && !probe.probedLast) {
 			probe = probePart(ctx, w.alloc, w.doc, ref, middle)
 			w.probes[ref.ObjectNum] = probe
 		}

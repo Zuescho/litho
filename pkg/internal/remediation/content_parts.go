@@ -139,8 +139,18 @@ func newContentParts(ctx context.Context, w *contentStreamWalk, entries []annotP
 // ([probePart]). probes holds what each stream's probe found, by object
 // number.
 func partsCandidate(ctx context.Context, w *contentStreamWalk, arr ast.PdfArray, byStream map[int][]int, probes map[int]partProbe) bool {
+	probe := func(ref ast.PdfIndirectRef) partProbe {
+		p, probed := probes[ref.ObjectNum]
+		if !probed {
+			p = probePart(ctx, w.alloc, w.doc, ref, true)
+			probes[ref.ObjectNum] = p
+		}
+		return p
+	}
+	// The streams the array shares are probed first: when they hold too
+	// little, no stream of the page's own needs reading.
 	shared := 0
-	for i, elem := range arr {
+	for _, elem := range arr {
 		ref, isRef := elem.(ast.PdfIndirectRef)
 		if !isRef || ref.ObjectNum <= 0 {
 			return false
@@ -149,21 +159,22 @@ func partsCandidate(ctx context.Context, w *contentStreamWalk, arr ast.PdfArray,
 		if w.sharing.whole[ref.ObjectNum] > 0 || named != len(byStream[ref.ObjectNum]) {
 			return false
 		}
-		probe, probed := probes[ref.ObjectNum]
-		if !probed {
-			probe = probePart(ctx, w.alloc, w.doc, ref, true)
-			probes[ref.ObjectNum] = probe
-		}
 		if named > 1 {
-			shared += probe.size
+			shared += probe(ref).size
 		}
+	}
+	if shared < compliance.MinSharedPartBytes {
+		return false
+	}
+	for i, elem := range arr {
+		ref, _ := elem.(ast.PdfIndirectRef)
 		// The last stream may end anywhere: no stream of the page follows
 		// it. Every one must still be read alone as it is read in the array.
-		if !probe.clean && (i < len(arr)-1 || !partReadsAlone(ctx, w.alloc, w.doc, ref)) {
+		if !probe(ref).clean && (i < len(arr)-1 || !partReadsAlone(ctx, w.alloc, w.doc, ref)) {
 			return false
 		}
 	}
-	return shared >= compliance.MinSharedPartBytes
+	return true
 }
 
 // partProbe is what [probePart] found of one stream of a page's array.
@@ -177,6 +188,9 @@ type partProbe struct {
 	// faithful is true when the stream decodes whole and sound, through no
 	// filter or filters every reader decodes alike ([plainFilters]).
 	faithful bool
+	// probedLast is true when the probe looked for the stream's last
+	// terminated token, which last needs.
+	probedLast bool
 	// last is true when the stream decodes and holds white space alone after
 	// its last terminated token ([content.TerminatedEnd]): it may end an
 	// array whose content is cut where that token ends.
@@ -186,28 +200,29 @@ type partProbe struct {
 }
 
 // probePart probes the stream ref names: whether it decodes, whether every
-// reader decodes it alike and whether it may end an array (see [partProbe]),
-// and its decoded size; with clean, also whether it holds no inline image and
-// ends between two operations, every byte after its last operator, an
-// operator ISO 32000-1, Annex A defines, which every reading of the stream
-// reads as one, being white space ([content.ParseStreamDataWithOffsets]).
-// Only clean reads the stream's operations.
+// reader decodes it alike, and its decoded size; with clean, whether it holds
+// no inline image and ends between two operations, every byte after its last
+// operator, an operator ISO 32000-1, Annex A defines, which every reading of
+// the stream reads as one, being white space
+// ([content.ParseStreamDataWithOffsets]); without, whether it may end an
+// array (see [partProbe]). Only clean reads the stream's operations.
 func probePart(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, ref ast.PdfIndirectRef, clean bool) partProbe {
 	stream, ok := liveStream(ctx, alloc, doc, ref)
 	if !ok {
-		return partProbe{probedClean: clean}
+		return partProbe{probedClean: clean, probedLast: !clean}
 	}
 	data, report, err := doc.DecodeStreamReport(ctx, stream)
 	if err != nil {
-		return partProbe{probedClean: clean}
+		return partProbe{probedClean: clean, probedLast: !clean}
 	}
 	probe := partProbe{
 		probedClean: clean,
+		probedLast:  !clean,
 		faithful:    report.Clean() && plainFilters(stream.Dict),
-		last:        blankBytes(data[content.TerminatedEnd(ctx, data):]),
 		size:        len(data),
 	}
 	if !clean {
+		probe.last = blankBytes(data[content.TerminatedEnd(ctx, data):])
 		return probe
 	}
 	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data)
