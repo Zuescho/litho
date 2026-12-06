@@ -699,16 +699,10 @@ func widgetSignedField(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		refs = append(refs, parentObj)
 	}
 
-	var (
-		ft ast.PdfName
-		v  ast.PdfObject
-	)
+	// The field's type is read as every walk of the form reads it.
+	ft := fieldChain(ctx, doc, alloc, annotObj, annotDict).Type
+	var v ast.PdfObject
 	for _, dict := range chain {
-		if ft == "" {
-			if own, err := document.ResolveName(ctx, doc, dict["FT"]); err == nil && own != "" {
-				ft = own
-			}
-		}
 		if v == nil {
 			v = dict["V"]
 		}

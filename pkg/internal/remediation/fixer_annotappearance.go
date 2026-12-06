@@ -9,6 +9,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // matchAnnotAppearance matches PDF/A appearance-dictionary violations for
@@ -295,19 +296,9 @@ func normalizeAP(ctx context.Context, doc *document.Document, annotDict ast.PdfD
 //     every button with an /AP /N stream where ISO 19005-2, 6.3.3 test 3
 //     requires a subdictionary.
 func inheritedFieldType(ctx context.Context, doc *document.Document, annotDict ast.PdfDict) ast.PdfName {
-	dict := annotDict
-	seen := make(map[int]bool)
-	for depth := 0; depth < maxFieldParentDepth && dict != nil; depth++ {
-		if ft, err := document.ResolveName(ctx, doc, dict["FT"]); err == nil && ft != "" {
-			return ft
-		}
-		_, parent, ok := document.ResolveFieldParent(ctx, doc, dict, seen)
-		if !ok {
-			return ""
-		}
-		dict = parent
-	}
-	return ""
+	return fieldname.Climb(nil, annotDict,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }).Type
 }
 
 // appearanceState names the sub-dictionary key the wrapped stream takes.
@@ -340,11 +331,11 @@ func allocateBlankForm(alloc *writer.ObjAllocator, bbox ast.PdfArray) ast.PdfInd
 // the field tree, but a crafted file can chain parents indefinitely and a real
 // form nests a handful at most.
 //
-// The same ascent is bounded in mutations (three constants), in
-// annotation/acroform.go (64) and in compliance/annotations.go (100). See
-// mutations/acroform_split_merge.go for the measurement that makes the
-// difference unreachable, and [document.ResolveFieldParent] for the visited set
-// that ends a cyclic chain.
+// It bounds the reads of a field's inherited /Ff and /V; the field type, which
+// decides what field a widget presents, is read by [fieldname.Climb] at
+// [fieldname.MaxTreeDepth]. See mutations/acroform_split_merge.go for the
+// measurement that makes the difference unreachable, and
+// [document.ResolveFieldParent] for the visited set that ends a cyclic chain.
 const maxFieldParentDepth = 32
 
 // rendersOwnValue reports whether a viewer would draw this annotation from text

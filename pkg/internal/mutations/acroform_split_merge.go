@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
 // maxFieldParentDepth bounds the walk from a widget up to its root field.
@@ -21,11 +22,11 @@ import (
 // were never equal and nothing breaks when they differ. 32 is chosen for the
 // field tree on its own terms.
 //
-// Five other constants bound this same /Parent ascent, at values that differ:
-// maxFieldTreeDepth (64) and maxFieldAncestorDepth (32) in forms.go,
-// maxFieldParentDepth in annotation/acroform.go (64), in
-// remediation/fixer_annotappearance.go (32) and in compliance/annotations.go
-// (100). They stay separate and cross-referenced rather than merged into one,
+// Other constants bound this same /Parent ascent, at values that differ:
+// maxFieldAncestorDepth (32) in forms.go, maxFieldParentDepth in
+// remediation/fixer_annotappearance.go (32), and [fieldname.MaxTreeDepth]
+// (64), which [fieldname.Climb] reads for every walk that decides what field a
+// widget presents. They stay separate and cross-referenced rather than merged into one,
 // because the difference cannot be reached: real acyclic /Parent chains stay
 // far shallower than the smallest of them.
 //
@@ -39,9 +40,8 @@ import (
 // whichever node it halted on as though that were the answer. Cycles are real
 // in shipped files. Every one of these walks therefore carries a visited set.
 // Most reach it through one shared hop, [document.ResolveFieldParent], which
-// owns the set and the detection together. [rootFieldOf] below is the
-// exception: it reads the allocator's pending objects rather than the document,
-// so it cannot use that hop and keeps a visited set of its own.
+// owns the set and the detection together; [fieldname.Climb], which
+// [rootFieldOf] below reads a widget's field with, goes through it too.
 //
 // # Corpus evidence
 //
@@ -174,34 +174,49 @@ func collectRootFields(alloc *writer.ObjAllocator, pageRefs []ast.PdfObject, dro
 }
 
 // rootFieldOf walks a widget's /Parent chain to the field that has no parent,
-// reporting whether the annotation belongs to a form field at all.
-//
-// A widget merged with its field carries /FT or /T itself and is its own root
-// (ISO 32000-1, 12.5.6.19).
+// reporting whether the annotation belongs to a form field at all. It reads
+// the allocator's pending objects alone.
 func rootFieldOf(alloc *writer.ObjAllocator, annotRef ast.PdfIndirectRef) (ast.PdfIndirectRef, bool) {
-	current := annotRef
-	visited := make(map[int]bool)
-
-	for depth := 0; depth <= maxFieldParentDepth; depth++ {
-		if visited[current.ObjectNum] {
-			return ast.PdfIndirectRef{}, false
-		}
-		visited[current.ObjectNum] = true
-
-		dict, ok := alloc.Pending()[current.ObjectNum].(ast.PdfDict)
-		if !ok {
-			return ast.PdfIndirectRef{}, false
-		}
-		parent, hasParent := dict["Parent"].(ast.PdfIndirectRef)
-		if !hasParent {
-			if !isFieldRoot(dict) {
-				return ast.PdfIndirectRef{}, false
-			}
-			return current, true
-		}
-		current = parent
+	pending := alloc.Pending()
+	dict, ok := pending[annotRef.ObjectNum].(ast.PdfDict)
+	if !ok {
+		return ast.PdfIndirectRef{}, false
 	}
-	return ast.PdfIndirectRef{}, false
+	return fieldRootOf(fieldname.Climb(annotRef, dict,
+		func(obj ast.PdfObject) (ast.PdfDict, error) {
+			ref, isRef := obj.(ast.PdfIndirectRef)
+			if !isRef {
+				return nil, nil
+			}
+			parent, _ := pending[ref.ObjectNum].(ast.PdfDict)
+			return parent, nil
+		},
+		func(obj ast.PdfObject) (ast.PdfName, error) {
+			name, _ := obj.(ast.PdfName)
+			return name, nil
+		}))
+}
+
+// fieldRootOf returns the root field of the widget whose /Parent chain is
+// chain, as /Fields lists it, and whether the widget presents a field: the
+// chain reaches a node with no parent, and the widget or an ancestor states
+// /FT ([fieldname.Chain.Field]), its root then the outermost node of the
+// field tree on the chain ([fieldname.Chain.FieldRoot]), or the parentless
+// node it reaches is a field by [isFieldRoot]. A chain that stops on a cycle,
+// a parent that does not resolve, or the depth bound names no root.
+func fieldRootOf(chain fieldname.Chain) (ast.PdfIndirectRef, bool) {
+	if _, more := chain.RootDict["Parent"].(ast.PdfIndirectRef); more || chain.Deep {
+		return ast.PdfIndirectRef{}, false
+	}
+	if chain.Field() {
+		root, ok := chain.FieldRoot.(ast.PdfIndirectRef)
+		return root, ok
+	}
+	root, ok := chain.Root.(ast.PdfIndirectRef)
+	if !ok || !isFieldRoot(chain.RootDict) {
+		return ast.PdfIndirectRef{}, false
+	}
+	return root, true
 }
 
 // isFieldRoot reports whether a parentless dictionary reached from a page's

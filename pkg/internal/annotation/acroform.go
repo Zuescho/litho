@@ -91,12 +91,11 @@ func HasPageWidgetField(ctx context.Context, doc *document.Document) bool {
 // field hierarchy, and a crafted file whose /Parent points back at a descendant
 // would otherwise loop.
 //
-// The same ascent is bounded in mutations (three constants), in remediation and
-// in compliance, at 32, 64 and 100. See mutations/acroform_split_merge.go for
-// the measurement that puts every one of those far above anything real, and
-// [document.ResolveFieldParent] for the visited set that does the actual work
-// of ending a cyclic chain. It is [fieldname.MaxTreeDepth], the depth the
-// descent reads, so that a widget the descent lists is one the climb places.
+// The climb that reads a widget's field, [fieldname.Climb], shared by every
+// walk of the form, reads it; [document.ResolveFieldParent] holds the visited
+// set that does the actual work of ending a cyclic chain. It is
+// [fieldname.MaxTreeDepth], the depth the descent reads, so that a widget the
+// descent lists is one the climb places.
 const maxFieldParentDepth = fieldname.MaxTreeDepth
 
 // unregisteredWidgetFields returns the form fields a page carries that the
@@ -104,22 +103,27 @@ const maxFieldParentDepth = fieldname.MaxTreeDepth
 // each widget a page lists shows (see [fieldCollector]).
 //
 // A widget annotation either is the field (its dictionary carries /FT and /T)
-// or presents one through /Parent (ISO 32000-1, 12.5.6.19). The field the
-// widget belongs to is reported, so a shared parent is returned once. A
-// widget whose /Parent chain climbs past [maxFieldParentDepth] returns
+// or presents one through /Parent (ISO 32000-1, 12.5.6.19). The root of the
+// field the widget belongs to is reported, so a shared parent is returned
+// once. A widget whose /Parent chain climbs past [maxFieldParentDepth] returns
 // [fieldname.ErrFormTooLarge]: the root it reaches there is not its field's,
 // and the names listed under it would miss their first parts.
+//
+// The second result holds every widget a page lists that presents a field,
+// registered or not, written as an object of its own: a widget the walks
+// from the roots do not reach, because the /Kids of its ancestors do not
+// list it, is read alone after them (see [readUnreachedWidgets]).
 func unregisteredWidgetFields(
 	ctx context.Context,
 	doc *document.Document,
 	catalog *document.Catalog,
 	registered ast.PdfArray,
 	col *fieldCollector,
-) (ast.PdfArray, error) {
+) (ast.PdfArray, []pageWidget, error) {
 	pages, err := document.ResolvePages(ctx, doc, catalog)
 	if err != nil {
 		doc.Logger.Debug("resolving pages for form widgets", "err", err)
-		return nil, nil
+		return nil, nil, nil
 	}
 
 	known := make(map[int]bool, len(registered))
@@ -130,9 +134,10 @@ func unregisteredWidgetFields(
 	}
 
 	var out ast.PdfArray
+	var widgets []pageWidget
 	for i, page := range pages {
 		if err := ctx.Err(); err != nil {
-			return nil, fmt.Errorf("reading the pages' form widgets: %w", err)
+			return nil, nil, fmt.Errorf("reading the pages' form widgets: %w", err)
 		}
 		if _, ok := col.pages[page.Ref.ObjectNum]; !ok {
 			col.pages[page.Ref.ObjectNum] = i + 1
@@ -163,10 +168,13 @@ func unregisteredWidgetFields(
 			}
 			fieldObj, ok, tooDeep := widgetDictFieldRoot(ctx, doc, annotObj, annotDict)
 			if tooDeep {
-				return nil, fmt.Errorf("%w: a widget's field tree climbs past %d levels", fieldname.ErrFormTooLarge, maxFieldParentDepth)
+				return nil, nil, fmt.Errorf("%w: a widget's field tree climbs past %d levels", fieldname.ErrFormTooLarge, maxFieldParentDepth)
 			}
 			if !ok {
 				continue
+			}
+			if widgetRef, isRef := annotObj.(ast.PdfIndirectRef); isRef {
+				widgets = append(widgets, pageWidget{ref: widgetRef, dict: annotDict})
 			}
 			ref, ok := fieldObj.(ast.PdfIndirectRef)
 			if !ok || known[ref.ObjectNum] {
@@ -176,7 +184,55 @@ func unregisteredWidgetFields(
 			out = append(out, fieldObj)
 		}
 	}
-	return out, nil
+	return out, widgets, nil
+}
+
+// pageWidget is a widget annotation a page lists that presents a field: its
+// object and its dictionary.
+type pageWidget struct {
+	ref  ast.PdfIndirectRef
+	dict ast.PdfDict
+}
+
+// readUnreachedWidgets records into col the fields of the widgets that the
+// walks from the roots of the form did not reach: the /Kids of their
+// ancestors do not list them, though their /Parent names those ancestors. A
+// viewer reads such a widget from its own dictionary up (pdf.js names it from
+// the /T entries of its /Parent chain and types it by the nearest /FT), so
+// the walk reads it alone, under the fully qualified name and with the
+// entries its ancestors give it (ISO 32000-1, 12.7.3.1 and 12.7.3.2), within
+// the bounds of every walk: a walk of its own counts their visits, and their
+// names count against the text bound.
+func readUnreachedWidgets(ctx context.Context, doc *document.Document, widgets []pageWidget, col *fieldCollector) error {
+	tr := &fieldTraversal{onPath: make(map[int]bool), walked: make(map[fieldVisit]bool), places: make(map[visitPlace]int)}
+	resolve := func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) }
+	for _, w := range widgets {
+		if col.reached[w.ref.ObjectNum] {
+			continue
+		}
+		objs, dicts := fieldname.Ancestors(w.ref, w.dict, resolve)
+		parentName, inh := "", fieldInheritance{}
+		for i, dict := range dicts {
+			partial := ""
+			if t, err := document.ResolveString(ctx, doc, dict["T"]); err == nil && t != "" {
+				partial = document.DecodePdfString(t)
+			}
+			if partial != "" {
+				if parentName != "" {
+					parentName += "."
+				}
+				parentName += partial
+				if !col.take(len(parentName)) {
+					return col.textError()
+				}
+			}
+			inh = inh.with(ctx, doc, objs[i], dict)
+		}
+		if err := traverseFieldsAt(ctx, doc, ast.PdfArray{w.ref}, parentName, inh, col, tr, len(dicts)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // widgetFieldRoot returns the outermost field object a widget belongs to, and
@@ -195,53 +251,19 @@ func widgetFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.P
 }
 
 // widgetDictFieldRoot is [widgetFieldRoot] for annotObj, a widget annotation
-// whose dictionary annotDict the caller has resolved.
+// whose dictionary annotDict the caller has resolved. The widget presents a
+// field when it or an ancestor states /FT ([fieldname.Climb]): the nodes above
+// the nearest statement, which may state neither /FT nor /T, do not unmake it.
+// The outermost node of the field tree on the chain is the root the listing
+// walks the field from ([fieldname.Chain.FieldRoot]).
 func widgetDictFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) (ast.PdfObject, bool, bool) {
-	current, currentDict := annotObj, annotDict
-	// The widget is on the chain too: a /Parent that leads back to it closes
-	// the cycle there, and the climb stops on the field above it rather than
-	// on the widget, which the field's /Kids already lists.
-	seen := make(map[int]bool)
-	if ref, ok := annotObj.(ast.PdfIndirectRef); ok {
-		seen[ref.ObjectNum] = true
+	chain := fieldname.Climb(annotObj, annotDict,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) })
+	if !chain.Field() {
+		return nil, false, chain.Deep
 	}
-	climbed := 0
-	for range maxFieldParentDepth {
-		parentObj, parentDict, ok := document.ResolveFieldParent(ctx, doc, currentDict, seen)
-		if !ok {
-			break
-		}
-		current, currentDict = parentObj, parentDict
-		climbed++
-	}
-	tooDeep := false
-	if climbed == maxFieldParentDepth {
-		_, _, tooDeep = document.ResolveFieldParent(ctx, doc, currentDict, seen)
-	}
-
-	// A field carries a type, inherited or its own. Without one the widget is
-	// decoration rather than a form field.
-	//
-	// This search keeps its own visited set rather than sharing the ascent's.
-	// It resumes at the node the ascent stopped on, which that set already
-	// records, so a shared one would reject its own first hop. Usually it has
-	// no hop to make: the ascent ends at a parentless field whose /FT is read
-	// right here. The two sets matter when the ascent stopped early instead, on
-	// a cycle or a parent that does not resolve.
-	ftSeen := make(map[int]bool)
-	node, depth := currentDict, 0
-	for node != nil && depth < maxFieldParentDepth {
-		if _, ok := node["FT"]; ok {
-			return current, true, tooDeep
-		}
-		_, parent, ok := document.ResolveFieldParent(ctx, doc, node, ftSeen)
-		if !ok {
-			return nil, false, tooDeep
-		}
-		node = parent
-		depth++
-	}
-	return nil, false, tooDeep
+	return chain.FieldRoot, true, chain.Deep
 }
 
 // extractForm walks the interactive form once. includeEmpty selects between the
@@ -324,11 +346,11 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 			}
 		}
 	}
-	pageFields, err := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
+	pageFields, pageWidgets, err := unregisteredWidgetFields(ctx, doc, catalog, fieldsArr, col)
 	if err != nil {
 		return nil, err
 	}
-	if len(fieldsArr) == 0 && len(pageFields) == 0 {
+	if len(fieldsArr) == 0 && len(pageFields) == 0 && len(pageWidgets) == 0 {
 		// Per ISO 32000-1, Table 218, /Fields may legitimately be empty: an
 		// interactive form carrying only /DA, /DR or /NeedAppearances declares
 		// no root fields. An empty array resolves to a nil slice, and
@@ -351,6 +373,9 @@ func extractForm(ctx context.Context, doc *document.Document, includeEmpty bool)
 		if err := traverseFields(ctx, doc, pageFields, col); err != nil {
 			return nil, fmt.Errorf("traversing page form fields: %w", err)
 		}
+	}
+	if err := readUnreachedWidgets(ctx, doc, pageWidgets, col); err != nil {
+		return nil, fmt.Errorf("reading page widgets no field lists: %w", err)
 	}
 
 	// A field's calculate action (ISO 32000-1, 12.6.3, Table 196) computes the
@@ -625,6 +650,9 @@ func traverseFieldsAt(ctx context.Context, doc *document.Document, fields ast.Pd
 			return fmt.Errorf("%w: it holds more than %d fields", fieldname.ErrFormTooLarge, maxFieldTreeVisits)
 		}
 		tr.visits++
+		if ref, ok := fieldObj.(ast.PdfIndirectRef); ok {
+			col.reached[ref.ObjectNum] = true
+		}
 		fieldDict, err := document.ResolveDict(ctx, doc, fieldObj)
 		if err != nil || fieldDict == nil {
 			continue

@@ -165,8 +165,8 @@ func collectPageAnnotObjNums(ctx context.Context, vctx *validationCtx) map[int]b
 // file whose /Kids points back at an ancestor would otherwise recurse until the
 // stack is exhausted.
 //
-// Not to be confused with the /Parent ASCENT bounded by maxFieldParentDepth in
-// annotations.go: opposite direction, different concept. signature.go defines
+// Not to be confused with a widget's /Parent ASCENT, which fieldname.Climb
+// bounds: opposite direction, different concept. signature.go defines
 // another maxFieldTreeDepth (64) that is a /Kids descent like this one, while
 // the maxFieldTreeDepth in mutations is an ascent despite its name.
 const maxFieldTreeDepth = 100

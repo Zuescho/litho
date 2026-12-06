@@ -408,7 +408,7 @@ type kidWidget struct {
 // annotation no page carries. Removing it there is one hop: the field is the
 // direct parent, and nothing further up has to be walked. That matters, because
 // /Parent chains in the wild are not always trees, and a walk would need the
-// cycle guard [rootFieldOf] carries.
+// cycle guard [fieldname.Climb] carries.
 //
 // A field whose last kid goes keeps the field and loses the /Kids entry rather
 // than being removed itself. Roughly half the fields carrying /Kids have exactly

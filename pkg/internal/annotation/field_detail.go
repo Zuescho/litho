@@ -63,6 +63,9 @@ type fieldCollector struct {
 	// scripts holds the text of each calculate script written as an object
 	// of its own, by object number: the fields that share one hold one copy.
 	scripts map[int]string
+	// reached holds the object numbers of the nodes the walks read, which
+	// tells the page widgets no walk from a root reached.
+	reached map[int]bool
 	// text counts the bytes of text the walk has made, and textLimit bounds
 	// it (see [fieldCollector.take]).
 	text, textLimit int64
@@ -80,6 +83,7 @@ func newFieldCollector(doc *document.Document) *fieldCollector {
 		pages:       make(map[int]int),
 		objNames:    make(map[int]string),
 		scripts:     make(map[int]string),
+		reached:     make(map[int]bool),
 		textLimit:   limits.MaxFormTextBytes(doc.Limits()),
 	}
 }

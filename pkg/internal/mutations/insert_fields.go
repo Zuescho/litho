@@ -178,27 +178,11 @@ func targetRootFields(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 // document as well as in alloc: it walks a widget's /Parent chain to the field
 // that has no parent, reporting whether the annotation presents a field at all.
 func rootFieldAllocFirst(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotRef ast.PdfIndirectRef) (ast.PdfIndirectRef, bool) {
-	current := annotRef
-	visited := make(map[int]bool)
-	for depth := 0; depth <= maxFieldParentDepth; depth++ {
-		if visited[current.ObjectNum] {
-			return ast.PdfIndirectRef{}, false
-		}
-		visited[current.ObjectNum] = true
-		dict, err := resolveDictAllocFirst(ctx, alloc, doc, current)
-		if err != nil || dict == nil {
-			return ast.PdfIndirectRef{}, false
-		}
-		parent, hasParent := dict["Parent"].(ast.PdfIndirectRef)
-		if !hasParent {
-			if !isFieldRoot(dict) {
-				return ast.PdfIndirectRef{}, false
-			}
-			return current, true
-		}
-		current = parent
+	dict, err := resolveDictAllocFirst(ctx, alloc, doc, annotRef)
+	if err != nil || dict == nil {
+		return ast.PdfIndirectRef{}, false
 	}
-	return ast.PdfIndirectRef{}, false
+	return fieldRootOf(fieldChain(ctx, doc, alloc, annotRef, dict))
 }
 
 // sourceAcroForm returns the source document's interactive form, nil when it

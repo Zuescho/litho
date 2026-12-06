@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/fieldname"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
@@ -535,50 +536,13 @@ func isZeroRect(ctx context.Context, doc *document.Document, annot ast.PdfDict) 
 	return x1 == x2 && y1 == y2
 }
 
-// maxFieldParentDepth bounds the walk up a widget's /Parent chain to the field
-// that types it. Anti-DoS guard, not spec-mandated: ISO 32000-1, 12.7.3.1 sets
-// no depth on the field tree, while a crafted file can chain parents forever.
-//
-// This walk used to read [maxPageTreeDepth], which bounds the PAGE tree in
-// check.go and says nothing about how deep a widget's /Parent chain runs. The
-// value stays 100 so the walk reaches exactly as far as it always has; only the
-// name now describes what it bounds. A visited set breaks cycles independently,
-// since a bound stops a cycle without detecting one.
-//
-// Five other constants bound this same ascent, in mutations (three of them),
-// annotation and remediation, at 32 and 64. See
-// mutations/acroform_split_merge.go for the measurement that makes the spread
-// unreachable, and [document.ResolveFieldParent] for the shared hop. Distinct
-// again from maxFieldTreeDepth in forms.go, which descends /Kids.
-const maxFieldParentDepth = 100
-
-// resolveFieldType resolves the /FT key for a Widget annotation, walking up
-// the parent chain if needed (merged field/widget dictionaries).
+// resolveFieldType resolves the /FT key for a Widget annotation: its own or
+// its nearest ancestor's (ISO 32000-1, 12.7.3.1), read as every walk of the
+// form reads it ([fieldname.Climb]).
 func resolveFieldType(ctx context.Context, doc *document.Document, annot ast.PdfDict) ast.PdfName {
-	// Check the annotation dict itself first.
-	if ftObj, ok := annot["FT"]; ok {
-		ft, err := document.ResolveName(ctx, doc, ftObj)
-		if err == nil {
-			return ft
-		}
-	}
-	// Walk up /Parent chain.
-	current := annot
-	seen := make(map[int]bool)
-	for range maxFieldParentDepth {
-		_, parent, ok := document.ResolveFieldParent(ctx, doc, current, seen)
-		if !ok {
-			break
-		}
-		if ftObj, ok := parent["FT"]; ok {
-			ft, err := document.ResolveName(ctx, doc, ftObj)
-			if err == nil {
-				return ft
-			}
-		}
-		current = parent
-	}
-	return ""
+	return fieldname.Climb(nil, annot,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return document.ResolveDict(ctx, doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) }).Type
 }
 
 // checkNValueType validates the type of the /N value in the appearance dictionary.

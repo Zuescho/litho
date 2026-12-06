@@ -24,19 +24,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
-// maxFieldTreeDepth bounds the walk up a widget's /Parent chain. It is an
-// anti-DoS guard, not spec-mandated: ISO 32000-1, 12.7.3 describes a shallow
-// field hierarchy, and a crafted file whose /Parent points back at a descendant
-// would otherwise loop.
-//
-// The name says tree; the bound is on a /Parent ASCENT. This is the same
-// concept as maxFieldParentDepth in acroform_split_merge.go, which carries the
-// measured depth and the note on cycles. Renaming it would collide with that
-// constant in this same package, so the two are cross-referenced instead.
-// Beware that compliance and signature each define a maxFieldTreeDepth that
-// really is a /Kids descent, a different walk entirely.
-const maxFieldTreeDepth = 64
-
 // FieldOptions tunes [SetFormField] and [SetFormFieldValues].
 type FieldOptions struct {
 	// Fonts offers the programs that draw a field's value when the standard
@@ -289,23 +276,16 @@ func parentChainLonger(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 	return true
 }
 
-// rootFieldRef returns the outermost field object a widget belongs to, which is
-// the one an interactive form lists in /Fields.
+// rootFieldRef returns the root field a widget belongs to, the one an
+// interactive form lists in /Fields: the outermost node of the field tree on
+// its /Parent chain ([fieldname.Chain.FieldRoot]), never a font or a page
+// node a producer pointed /Parent at.
 func rootFieldRef(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, annotObj ast.PdfObject) (ast.PdfIndirectRef, bool) {
 	node, err := resolveDictAllocFirst(ctx, alloc, doc, annotObj)
 	if err != nil || node == nil {
 		return ast.PdfIndirectRef{}, false
 	}
-	current := annotObj
-	seen := make(map[int]bool)
-	for range maxFieldTreeDepth {
-		parentObj, parentDict, ok := fieldParentAllocFirst(ctx, alloc, doc, node, seen)
-		if !ok {
-			break
-		}
-		current, node = parentObj, parentDict
-	}
-	ref, ok := current.(ast.PdfIndirectRef)
+	ref, ok := fieldChain(ctx, doc, alloc, annotObj, node).FieldRoot.(ast.PdfIndirectRef)
 	return ref, ok
 }
 
@@ -422,13 +402,6 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 				fieldObj, fieldDict, haveField = nodeObj, node, true
 			}
 		}
-		if !haveFTNode {
-			if ftObj, ok := node["FT"]; ok {
-				if ft, err := document.ResolveName(ctx, doc, ftObj); err == nil && ft != "" {
-					fieldFT, haveFTNode = string(ft), true
-				}
-			}
-		}
 
 		parentObj, parentDict, ok := fieldParentAllocFirst(ctx, alloc, doc, node, seen)
 		if !ok {
@@ -437,6 +410,10 @@ func widgetFieldIdentity(ctx context.Context, doc *document.Document, alloc *wri
 		node, nodeObj = parentDict, parentObj
 	}
 
+	// The field's type is read as every walk of the form reads it.
+	if chain := fieldChain(ctx, doc, alloc, annotObj, annotDict); chain.Field() {
+		fieldFT, haveFTNode = string(chain.Type), true
+	}
 	if !haveField || !haveFTNode {
 		return nil, nil, fieldEntries{}, nil, false
 	}
@@ -1254,22 +1231,13 @@ func valueOutlivesAppearance(ctx context.Context, doc *document.Document, alloc 
 // carrying a non-empty value. /FT and /V are inheritable (ISO 32000-1, 12.7.3.1),
 // so both may live on an ancestor.
 func fieldHoldsText(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict) bool {
+	fieldType := fieldChain(ctx, doc, alloc, nil, annotDict).Type
 	dict := annotDict
-	var fieldType ast.PdfName
 	var value ast.PdfObject
 	seen := make(map[int]bool)
 	for depth := 0; depth < maxFieldAncestorDepth && dict != nil; depth++ {
-		if fieldType == "" {
-			if ft, err := document.ResolveName(ctx, doc, dict["FT"]); err == nil && ft != "" {
-				fieldType = ft
-			}
-		}
-		if value == nil {
-			if v, ok := dict["V"]; ok {
-				value = v
-			}
-		}
-		if fieldType != "" && value != nil {
+		if v, ok := dict["V"]; ok {
+			value = v
 			break
 		}
 		_, parent, ok := fieldParentAllocFirst(ctx, alloc, doc, dict, seen)
@@ -1303,10 +1271,11 @@ const (
 // anti-DoS guard, not a spec limit: ISO 32000-1, 12.7.3.1 puts no depth on the
 // field tree, while a crafted file can chain parents indefinitely.
 //
-// Third name in this package for one walk, beside maxFieldParentDepth (32) in
-// acroform_split_merge.go, which carries the measurement, and maxFieldTreeDepth
-// (64) above. Cross-referenced rather than merged: real chains stay far
-// shallower than either value, so no document tells them apart.
+// A second name in this package for one walk, beside maxFieldParentDepth (32)
+// in acroform_split_merge.go, which carries the measurement; the climb that
+// reads a widget's field, [fieldname.Climb], reads [fieldname.MaxTreeDepth].
+// Cross-referenced rather than merged: real chains stay far shallower than
+// either value, so no document tells them apart.
 //
 // # Corpus evidence
 //
@@ -1644,26 +1613,15 @@ func choiceDisplayText(ctx context.Context, doc *document.Document, alloc *write
 // inheritedFieldTypeAndValue reads /FT and /V from the widget or the nearest
 // ancestor that states them (ISO 32000-1, 12.7.3.1).
 func inheritedFieldTypeAndValue(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotDict ast.PdfDict) (ast.PdfName, ast.PdfObject) {
-	var (
-		fieldType ast.PdfName
-		value     ast.PdfObject
-	)
+	fieldType := fieldChain(ctx, doc, alloc, nil, annotDict).Type
+	var value ast.PdfObject
 	dict := annotDict
 	seen := make(map[int]bool)
 	for depth := 0; depth < maxFieldAncestorDepth && dict != nil; depth++ {
-		if fieldType == "" {
-			if ft, err := document.ResolveName(ctx, doc, dict["FT"]); err == nil && ft != "" {
-				fieldType = ft
+		if v, ok := dict["V"]; ok {
+			if resolved, err := document.ResolveObject(ctx, doc, v); err == nil {
+				value = resolved
 			}
-		}
-		if value == nil {
-			if v, ok := dict["V"]; ok {
-				if resolved, err := document.ResolveObject(ctx, doc, v); err == nil {
-					value = resolved
-				}
-			}
-		}
-		if fieldType != "" && value != nil {
 			break
 		}
 		_, parent, ok := fieldParentAllocFirst(ctx, alloc, doc, dict, seen)
@@ -2023,4 +1981,13 @@ func generatedWidgetAppearance(
 	width := math.Abs(document.Float(rect[2]) - document.Float(rect[0]))
 	height := math.Abs(document.Float(rect[3]) - document.Float(rect[1]))
 	return generatedAppearance(ctx, doc, alloc, catalogDict, annotDict, inheritedDA, fonts, width, height)
+}
+
+// fieldChain reads the /Parent chain of the widget or field node annotObj,
+// whose dictionary is annotDict, as every walk of the form reads it
+// ([fieldname.Climb]), objects read from alloc first.
+func fieldChain(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator, annotObj ast.PdfObject, annotDict ast.PdfDict) fieldname.Chain {
+	return fieldname.Climb(annotObj, annotDict,
+		func(obj ast.PdfObject) (ast.PdfDict, error) { return resolveDictAllocFirst(ctx, alloc, doc, obj) },
+		func(obj ast.PdfObject) (ast.PdfName, error) { return document.ResolveName(ctx, doc, obj) })
 }

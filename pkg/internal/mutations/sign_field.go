@@ -12,12 +12,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/fieldname"
 )
 
-// maxFieldAncestors bounds the /Parent chain read to find a field's inherited
-// field type. Anti-DoS guard, not spec-mandated: ISO 32000-1, 12.7.3.1 makes
-// the fields a tree, whose depth real forms keep to a handful of levels, and
-// the chain is also cut at the first object it revisits.
-const maxFieldAncestors = 64
-
 // namedField is a field of the interactive form, by reference and as read,
 // with the /Lock and /SV dictionaries of a signature field (ISO 32000-1,
 // Table 232), nil when it has none.
@@ -131,31 +125,7 @@ func usableSignatureField(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	}
 	// ISO 32000-1, Table 220: /FT is inheritable, so a field that lacks it
 	// takes its parent's.
-	var fieldType ast.PdfName
-	seen := make(map[int]bool)
-	cur := ast.PdfObject(ref)
-	for range maxFieldAncestors {
-		r, isRef := cur.(ast.PdfIndirectRef)
-		if isRef {
-			if seen[r.ObjectNum] {
-				break
-			}
-			seen[r.ObjectNum] = true
-		}
-		d, err := resolveDictAllocFirst(ctx, alloc, doc, cur)
-		if err != nil || d == nil {
-			break
-		}
-		if ft, err := document.ResolveName(ctx, doc, d["FT"]); err == nil && ft != "" {
-			fieldType = ft
-			break
-		}
-		parent, ok := d["Parent"]
-		if !ok {
-			break
-		}
-		cur = parent
-	}
+	fieldType := fieldChain(ctx, doc, alloc, ref, field).Type
 	if fieldType != "Sig" {
 		return namedField{}, fmt.Errorf("%w: field %q is not a signature field", ErrSignatureFieldUnavailable, name)
 	}
