@@ -198,7 +198,13 @@ func widgetFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.P
 // whose dictionary annotDict the caller has resolved.
 func widgetDictFieldRoot(ctx context.Context, doc *document.Document, annotObj ast.PdfObject, annotDict ast.PdfDict) (ast.PdfObject, bool, bool) {
 	current, currentDict := annotObj, annotDict
+	// The widget is on the chain too: a /Parent that leads back to it closes
+	// the cycle there, and the climb stops on the field above it rather than
+	// on the widget, which the field's /Kids already lists.
 	seen := make(map[int]bool)
+	if ref, ok := annotObj.(ast.PdfIndirectRef); ok {
+		seen[ref.ObjectNum] = true
+	}
 	climbed := 0
 	for range maxFieldParentDepth {
 		parentObj, parentDict, ok := document.ResolveFieldParent(ctx, doc, currentDict, seen)
