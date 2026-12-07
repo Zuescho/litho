@@ -1339,6 +1339,20 @@ func TestText_RunEmbedding(t *testing.T) {
 	}
 }
 
+// TestRightToLeftLanguage locks the tags whose runs read right to left:
+// by their language, or by a script subtag of a right-to-left script.
+func TestRightToLeftLanguage(t *testing.T) {
+	t.Parallel()
+	for lang, want := range map[string]bool{
+		"he-IL": true, "AR": true, "sd-Arab-PK": true, "ku-Arab-IQ": true, "pa-Arab-PK": true,
+		"ku": false, "ku-Latn-TR": false, "en-US": false, "": false, "x-none": false,
+	} {
+		if got := rightToLeftLanguage(lang); got != want {
+			t.Errorf("rightToLeftLanguage(%q) = %v, want %v", lang, got, want)
+		}
+	}
+}
+
 // TestText_RunEmbeddingOrdersTheLine locks the order PowerPoint prints
 // the lines of runs of Arabic and Hebrew in, read from left to right
 // after layout.
@@ -1430,6 +1444,7 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"en-US Hebrew, year, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "abc דצמבר, 2026"), ", 2026" + rev("דצמבר") + "abc "},
 		{"en-US Hebrew first, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "דצמבר 2026 abc"), "2026 abc" + rev("דצמבר ")},
 		{"fa-IR text", "", run("en-US", "text in fa-IR: ") + run("fa-IR", "05/12/2026 15:47"), "text in fa-IR: 15:47 05/12/2026"},
+		{"ku-Arab-IQ words", "", run("en-US", "text in ku: ") + run("ku-Arab-IQ", "07 کانونی یەکەم, 2026"), "text in ku: 2026 ," + rev("کانونی یەکەم") + " 07"},
 		{"ur-PK text", "", run("en-US", "text in ur-PK: ") + run("ur-PK", "05/12/2026 15:47"), "text in ur-PK: 15:47 05/12/2026"},
 		{"yi text", "", run("en-US", "text in yi: ") + run("yi", "05/12/2026 15:47"), "text in yi: 15:47 05/12/2026"},
 		{"fa-IR label, rtl paragraph", `<a:pPr rtl="1"/>`, run("fa-IR", "abc: ") + run("he-IL", "05/12/2026 15:47"), "15:47 05/12/2026 :abc"},

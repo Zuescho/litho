@@ -639,7 +639,7 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 func runEmbedding(lang, text string, rtl bool) slides.Embedding {
 	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
 	switch {
-	case rightToLeftLanguage(primary):
+	case rightToLeftLanguage(lang):
 		return slides.EmbedRightToLeft
 	case rtl && primary != "" && primary != "x" && !holdsRightToLeft(text):
 		return slides.EmbedLeftToRight
@@ -716,7 +716,7 @@ const maxDirectionPieces = 256
 //     word, "D abc ".
 func directionPieces(lang, text string, afterRTL bool) []directionPiece {
 	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
-	if primary == "" || primary == "x" || rightToLeftLanguage(primary) {
+	if primary == "" || primary == "x" || rightToLeftLanguage(lang) {
 		return nil
 	}
 	if !holdsRightToLeft(text) && (!afterRTL || !startsWithSpace(text)) {
@@ -794,16 +794,34 @@ func fieldLanguage(lang string) string {
 	return lang
 }
 
-// rightToLeftLanguage reports whether the primary language subtag
-// primary, in lower case, names a language written in a right-to-left
-// script by default (CLDR likely-subtags and the scripts' direction,
-// UAX #9 Table 4): Arabic, Hebrew and Hebrew's former code iw, Persian,
-// Urdu, Pashto, Sindhi, Uyghur, Dhivehi, Syriac, Central Kurdish,
-// Yiddish and N'Ko.
-func rightToLeftLanguage(primary string) bool {
-	switch primary {
+// rightToLeftLanguage reports whether the language tag lang (BCP 47,
+// ECMA-376 Part 1, 21.1.2.3.9 rPr lang) names a language written in a
+// right-to-left script: its primary subtag one written so by default
+// (CLDR likely-subtags and the scripts' direction, UAX #9 Table 4:
+// Arabic, Hebrew and Hebrew's former code iw, Persian, Urdu, Pashto,
+// Sindhi, Uyghur, Dhivehi, Syriac, Central Kurdish, Yiddish and N'Ko), or
+// a script subtag that names a right-to-left script whatever its
+// language (the Arabic, Hebrew, Syriac, Thaana, N'Ko, Samaritan and
+// Mandaic scripts, those whose blocks [rightToLeftChar] reads right to
+// left), as Office writes Kurdish in the Arabic script, ku-Arab-IQ.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: pptdates4-languages.pptx, printed by PowerPoint for
+//     the web on 7 December 2026 at 16:41 UTC, lays the date fields of a
+//     ku-Arab-IQ run right to left, after an en-US label: the year of
+//     its long date at its left, the day's name at its right.
+func rightToLeftLanguage(lang string) bool {
+	tag := strings.Split(strings.ToLower(strings.TrimSpace(lang)), "-")
+	switch tag[0] {
 	case "ar", "he", "iw", "fa", "ur", "ps", "sd", "ug", "dv", "syr", "ckb", "yi", "nqo":
 		return true
+	}
+	if len(tag) > 1 {
+		switch tag[1] {
+		case "arab", "hebr", "syrc", "thaa", "nkoo", "samr", "mand":
+			return true
+		}
 	}
 	return false
 }
