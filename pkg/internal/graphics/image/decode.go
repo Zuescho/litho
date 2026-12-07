@@ -1888,7 +1888,6 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 		return img, nil
 
 	case "DeviceGray":
-		img := image.NewGray(image.Rect(0, 0, width, height))
 		expectedLen := width * height
 		if len(decodedData) < expectedLen {
 			return nil, fmt.Errorf("decoded data too short for grayscale image: got %d, want %d", len(decodedData), expectedLen)
@@ -1912,8 +1911,16 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 			}
 		}
 		// A Gray image at the origin stores its pixels row by row with no
-		// padding, in the order the samples come.
-		for i, s := range decodedData[:expectedLen] {
+		// padding, in the order the samples come. The samples are this
+		// decode's own copy, so when they are exactly the pixels' size they
+		// become the pixels, each mapped where it lies; a longer buffer is
+		// not kept for the few pixels it holds.
+		pix := decodedData[:expectedLen]
+		img := &image.Gray{Pix: pix, Stride: width, Rect: image.Rect(0, 0, width, height)}
+		if cap(decodedData) != expectedLen {
+			img = image.NewGray(img.Rect)
+		}
+		for i, s := range pix {
 			img.Pix[i] = grey[s]
 		}
 		if isMask && wholeRows < height {
