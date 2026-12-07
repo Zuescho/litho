@@ -71,12 +71,9 @@ func checkXObjectGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		results = append(results, checkInlineImageInterpolate(s.ops, s.pageNum, part)...)
 	})
 
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
-		}
-		p := &vctx.pages[i]
-
+	// One page loop: the page's content and the streams it draws read one
+	// reading of the page ([visitPages]).
+	visitPages(ctx, vctx.pages, func(ctx context.Context, i int, p *pageCtx) {
 		// A content stream an earlier page shares under the same resources is
 		// judged there alone, and what it draws is resolved through that
 		// page's resources; see [markJudgedContents].
@@ -87,7 +84,7 @@ func checkXObjectGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		}
 		results = append(results, checkAppearanceForms(ctx, doc, p.dict, i+1, part, profile, visited)...)
 		drawn.walkPage(ctx, p, i+1)
-	}
+	})
 
 	doc.Logger.Debug("compliance.xobjects: checks complete", "violations", len(results))
 	return results
