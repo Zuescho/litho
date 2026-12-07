@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
@@ -158,11 +159,23 @@ func newImage(cs *codestream, maxSamples int64) (*Image, error) {
 	return img, nil
 }
 
-// decodeTiles decodes the image's tiles in turn and hands each reconstructed
+// decodeTiles decodes the image's tiles and hands each reconstructed
 // tile-component to emit, with the index of its component. A tile's
-// coefficients are released before the next tile allocates its own, so only
-// one tile is held at a time.
+// coefficients are released once emitted. Tiles are coded independently of
+// one another (T.800, B.3), so an image of several tiles large enough to share
+// decodes them on several workers (see [Image.tileShare]), a tile on one
+// worker each; emit must then accept tiles in any order and at once. The error
+// is that of the first tile in tile order that fails, as in the serial loop.
 func (img *Image) decodeTiles(ctx context.Context, emit func(c int, tc *tileComponent) error) error {
+	if tiles, starts, nw := img.tileShare(); nw > 1 {
+		return forEach(ctx, len(tiles), nw, func(_, i int) error {
+			t := tiles[i]
+			if err := decodeTile(ctx, img.cs, t, &blockBudget{used: starts[i]}, emit); err != nil {
+				return fmt.Errorf("tile %d: %w", t.index, err)
+			}
+			return nil
+		})
+	}
 	budget := &blockBudget{}
 	for _, t := range img.cs.tiles {
 		if t == nil {
@@ -173,6 +186,61 @@ func (img *Image) decodeTiles(ctx context.Context, emit func(c int, tc *tileComp
 		}
 	}
 	return nil
+}
+
+// maxTileSamplesInFlight bounds the coefficients of the tiles decoded at once
+// on several workers, 8 MiB of four-byte coefficients: an image of larger
+// tiles decodes them in turn, one tile held at a time, each shared among
+// workers by its code-blocks and lines. It is a memory guard, not
+// spec-mandated.
+//
+// # Corpus evidence
+//
+//   - pdfjs issue17061.pdf: at 8 MiB, seven of its 300 x 300 tiles of three
+//     components decode at once, and its peak resident memory, three runs
+//     each at GOGC=10, was 168 to 185 MiB, against 182 to 210 MiB at 16 MiB
+//     and 152 to 177 MiB a tile at a time, in the same time as at 16 MiB.
+const maxTileSamplesInFlight = 1 << 21
+
+// tileShare returns the tiles of the image, the code-block budget used before
+// each, and how many workers decode them at once: 1, with no tile listed, for
+// an image of one tile, of too few samples to share (see
+// [minSamplesPerWorker]), or whose tiles [maxTileSamplesInFlight] keeps in
+// turn. The budget of each tile is counted as the serial loop counts it,
+// tile by tile in order, by laying the tiles out without allocating their
+// code-blocks; an image whose layout fails there decodes serially, so that
+// it fails as it always has.
+func (img *Image) tileShare() (tiles []*tile, starts []int, nw int) {
+	var samples int64
+	for _, c := range img.Components {
+		samples += int64(c.Width) * int64(c.Height)
+	}
+	if len(img.cs.tiles) < 2 || workersFor(len(img.cs.tiles), samples) < 2 {
+		return nil, nil, 1
+	}
+	budget := &blockBudget{}
+	var largest int64
+	for _, t := range img.cs.tiles {
+		if t == nil {
+			continue
+		}
+		start := budget.used
+		d, err := img.cs.resolveTile(t, budget, false)
+		if err != nil {
+			return nil, nil, 1
+		}
+		var n int64
+		for _, tc := range d.comps {
+			n += int64(tc.x1-tc.x0) * int64(tc.y1-tc.y0)
+		}
+		largest = max(largest, n)
+		tiles, starts = append(tiles, t), append(starts, start)
+	}
+	nw = workersFor(len(tiles), samples)
+	if largest > 0 {
+		nw = min(nw, max(1, intconv.Clamp(maxTileSamplesInFlight/largest)))
+	}
+	return tiles, starts, nw
 }
 
 // decodeTile decodes one tile and hands its components to emit.

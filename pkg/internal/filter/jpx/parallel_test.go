@@ -1,6 +1,7 @@
 package jpx
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -206,6 +207,115 @@ func TestDecode_ParallelMatchesSerial(t *testing.T) {
 					}
 				}
 			}
+		}
+	}
+}
+
+// TestRender_TilesOnWorkersMatchSerial renders every test codestream on one
+// worker, then on several, and requires the same bytes and the same error:
+// tiles are then rendered at once into one output, through one conv.
+func TestRender_TilesOnWorkersMatchSerial(t *testing.T) {
+	paths, err := filepath.Glob("testdata/*.j2k")
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no test codestreams: %v", err)
+	}
+	conv := func(v int32, _ int, _ bool) byte { return byte(v) }
+	render := func(workers int, data []byte) ([]byte, error) {
+		forcedWorkers.Store(int32(workers)) //nolint:gosec // the test's worker counts are single digits.
+		defer forcedWorkers.Store(0)
+		img, err := Describe(data, DefaultMaxSamples)
+		if err != nil {
+			return nil, err
+		}
+		chs, err := img.Channels()
+		if err != nil {
+			return nil, err
+		}
+		return img.Render(context.Background(), chs, conv)
+	}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, input := range [][]byte{data, data[:len(data)*2/3]} {
+			want, wantErr := render(1, input)
+			for _, workers := range []int{2, 3, 8} {
+				got, gotErr := render(workers, input)
+				if fmt.Sprint(gotErr) != fmt.Sprint(wantErr) {
+					t.Fatalf("%s (%d bytes) on %d workers: error %v, want %v", path, len(input), workers, gotErr, wantErr)
+				}
+				if !bytes.Equal(got, want) {
+					t.Fatalf("%s (%d bytes) on %d workers: the rendering differs from the serial one", path, len(input), workers)
+				}
+			}
+		}
+	}
+}
+
+// tiledImage describes a one-component codestream of width x height samples
+// in tiles of tileW x tileH, every tile present with no coded data.
+func tiledImage(t *testing.T, width, height, tileW, tileH uint32) *Image {
+	t.Helper()
+	main := slices.Concat(seg(markerSIZ, sizBody(width, height, tileW, tileH, 1)...), seg(markerCOD, codBody...), seg(markerQCD, qcdBody...))
+	n := ((width + tileW - 1) / tileW) * ((height + tileH - 1) / tileH)
+	var parts [][]byte
+	for i := range n {
+		parts = append(parts, tilePart(uint16(i), 0, nil, nil)) //nolint:gosec // the test's tile counts fit 16 bits.
+	}
+	img, err := Describe(codestreamOf(main, parts...), DefaultMaxSamples)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return img
+}
+
+// TestTileShare_StartsEachTileAtTheSerialBudget checks that an image of four
+// tiles of 512 x 512 samples is shared among workers, a tile each, and that
+// each tile starts from the code-block budget the serial loop has used before
+// it, so a tile past the budget fails as it does serially.
+func TestTileShare_StartsEachTileAtTheSerialBudget(t *testing.T) {
+	t.Parallel()
+
+	img := tiledImage(t, 1024, 1024, 512, 512)
+	tiles, starts, nw := img.tileShare()
+	if want := min(4, runtime.GOMAXPROCS(0)); nw != want {
+		t.Fatalf("%d workers, want %d", nw, want)
+	}
+	if nw < 2 {
+		return
+	}
+	budget := &blockBudget{}
+	for i, tl := range img.cs.tiles {
+		if tiles[i] != tl || starts[i] != budget.used {
+			t.Fatalf("tile %d starts at %d, want tile %d at %d", tiles[i].index, starts[i], tl.index, budget.used)
+		}
+		if _, err := img.cs.newTileDecoder(tl, budget); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// TestTileShare_KeepsSmallAndLargeTilesSerial checks the two images decoded
+// tile after tile: one of too few samples to share, which is not laid out
+// twice, and one whose tiles each hold more than maxTileSamplesInFlight
+// samples, of which one at a time is held.
+func TestTileShare_KeepsSmallAndLargeTilesSerial(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name                        string
+		width, height, tileW, tileH uint32
+	}{
+		{"small image", 256, 256, 128, 128},
+		{"large tiles", 4096, 2048, 2048, 2048},
+	} {
+		tiles, starts, nw := tiledImage(t, tc.width, tc.height, tc.tileW, tc.tileH).tileShare()
+		if nw != 1 {
+			t.Errorf("%s: %d workers, want 1", tc.name, nw)
+		}
+		if tc.name == "small image" && (tiles != nil || starts != nil) {
+			t.Errorf("%s: laid out %d tiles to share none", tc.name, len(tiles))
 		}
 	}
 }

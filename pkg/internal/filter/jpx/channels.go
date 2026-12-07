@@ -240,10 +240,12 @@ func gcd(a, b int) int {
 // its channel's component whose separation cell covers it, and conv turns that
 // sample, of the given depth and signedness, into the byte; a channel that
 // looks up a palette column hands conv the entry the sample indexes, at the
-// column's depth (I.5.3.4).
+// column's depth (I.5.3.4). conv may be called from several goroutines at
+// once, as tiles decode on several workers.
 //
-// Render holds one tile's samples at a time, where [Decode] holds every
-// component's.
+// Render holds the samples of the tiles it decodes at once, one tile or
+// tiles of [maxTileSamplesInFlight] samples in all, where [Decode] holds
+// every component's.
 func (img *Image) Render(ctx context.Context, chs []Channel, conv func(v int32, precision int, signed bool) byte) ([]byte, error) {
 	if err := img.checkChannels(chs); err != nil {
 		return nil, err
@@ -251,21 +253,22 @@ func (img *Image) Render(ctx context.Context, chs []Channel, conv func(v int32, 
 	w, h := img.DefaultSize()
 	n := len(chs)
 	out := make([]byte, w*h*n)
+	// The grids and channel lists are made before any tile is decoded:
+	// tiles may be emitted at once, from several workers.
 	grids := make([]*componentGrid, len(img.Components))
-	err := img.decodeTiles(ctx, func(c int, tc *tileComponent) error {
-		var mine []int
-		for i, ch := range chs {
-			if ch.Component == c {
-				mine = append(mine, i)
-			}
-		}
-		if len(mine) == 0 {
-			return nil
-		}
+	mine := make([][]int, len(img.Components))
+	for i, ch := range chs {
+		c := ch.Component
+		mine[c] = append(mine[c], i)
 		if grids[c] == nil {
 			grids[c] = img.grid(c)
 		}
-		return img.renderTile(out, chs, mine, grids[c], c, tc, conv)
+	}
+	err := img.decodeTiles(ctx, func(c int, tc *tileComponent) error {
+		if len(mine[c]) == 0 {
+			return nil
+		}
+		return img.renderTile(out, chs, mine[c], grids[c], c, tc, conv)
 	})
 	if err != nil {
 		return nil, err
