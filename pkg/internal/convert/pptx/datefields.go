@@ -73,6 +73,10 @@ type fieldCode struct {
 	// from the language's data.
 	longMonths *[12]string
 	days       *[7]string
+	// calMonths, when not nil, are the names of the Umm al-Qura months a
+	// pattern counted in calHijri writes, where the language's differ
+	// from Saudi Arabia's ([hijriMonths]).
+	calMonths *[12]string
 	// zero is the zero a partNumerals date writes, 〇 when 0.
 	zero rune
 }
@@ -126,6 +130,22 @@ const (
 // Thai every date in the Buddhist era and the last types in Thai digits,
 // Hindi some in Devanagari digits, Vietnamese the 12-hour clock in
 // datetime8 to datetime11 and the 24-hour one in datetime12 and 13.
+// Persian, Urdu, Sindhi, Pashto, Dhivehi and Arabic in every country
+// printed count the first types in the Umm al-Qura calendar too, each
+// with its own name for the month printed, Jumada II; Uyghur, Syriac,
+// Central Kurdish and Yiddish print Gregorian lists of their own, the
+// halves of their 12-hour clocks in Latin letters, "pm".
+//
+// A name the prints show is the name. The names they do not show, every
+// month but December and Jumada II and every day but the one printed, are
+// numfmt's for the language where its printed name is numfmt's, else
+// CLDR's (Pashto's, Sindhi's, Syriac's, Uyghur's and Central Kurdish's
+// Gregorian names), and Saudi Arabia's for the Hijri months; where a
+// print departs from them (Pashto's December, Sindhi's Monday, Syriac's
+// December and Monday, the Arabic Monday) only the printed name changes.
+// The morning halves of Sindhi, Syriac, Uyghur, Central Kurdish and
+// Yiddish are not printed: Sindhi's is CLDR's, Syriac's written with an
+// Arabic comma as its afternoon half is, the Latin ones "am".
 //
 // Chinese datetime3 is the one type that departs from the print. In
 // Chinese of China and of Taiwan PowerPoint prints the text the field
@@ -156,6 +176,13 @@ const (
 //     ur-PK and ar-EG runs "06/12/2026 08:00 ق،ظ", "06/12/2026 8:00 صبح"
 //     and "06/12/2026 08:00 ص" (logical order, the Arabic comma as the
 //     print's text maps it).
+//   - probe, pptx: pptdates4-languages.pptx prints in PowerPoint for the
+//     web on 7 December 2026 at 16:41:54 the strings of
+//     [TestText_DateFieldFormats] in runs of fa-IR, ur-PK, ar-EG, ar-AE,
+//     ar-MA, ar-DZ, ar-IQ, ar-JO, ar-KW, ar-LB, ar-TN, ps-AF, ug-CN,
+//     sd-Arab-PK, dv-MV, syr-SY, ku-Arab-IQ and yi-001, Monday 27 Jumada
+//     II 1448 in the first types; pptbidi7-runs.pptx at 16:34 the
+//     afternoon halves of fa-IR, ur-PK and ar-EG, "ب،ظ", "شام" and "م".
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -296,13 +323,27 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 		"datetime10": {code: "HH:MM"}, "datetime11": {code: "HH:MM:SS"},
 		"datetime12": {code: "H:MM AM/PM", english: true}, "datetime13": {code: "H:MM:SS AM/PM", english: true},
 	},
-	models.LocaleArSA: arabic(),
-	// Persian, Urdu and Arabic of Egypt: only datetime12 is read, the
-	// numeric date, the time and the morning half of the day; the
-	// afternoon halves are Windows' names, not read in a print.
-	models.LocaleFaIR: {"datetime12": {pattern: "dd/MM/yyyy hh:mm tt", am: "ق،ظ", pm: "ب،ظ"}},
-	models.LocaleUrPK: {"datetime12": {pattern: "dd/MM/yyyy h:mm tt", am: "صبح", pm: "شام"}},
-	models.LocaleArEG: {"datetime12": {pattern: "dd/MM/yyyy hh:mm tt", am: "ص", pm: "م"}},
+	models.LocaleArSA: arabic("", false), models.LocaleArAE: arabic("", false),
+	models.LocaleArIQ: arabic("", false), models.LocaleArJO: arabic("", false),
+	models.LocaleArKW: arabic("", false), models.LocaleArLB: arabic("", false),
+	models.LocaleArEG: arabic("جمادى الآخرة", false), models.LocaleArDZ: arabic("جمادى الآخرة", true),
+	models.LocaleArMA: arabic("", true), models.LocaleArTN: arabic("", true),
+	// The Arabic countries not printed take the list most printed ones
+	// print ([arabic]).
+	models.LocaleArBH: arabic("", false), models.LocaleArLY: arabic("", false),
+	models.LocaleArOM: arabic("", false), models.LocaleArQA: arabic("", false),
+	models.LocaleArSY: arabic("", false), models.LocaleArYE: arabic("", false),
+	models.LocaleFaIR: persian(),
+	models.LocaleUrPK: urdu(fieldCode{calMonths: jumadaII("جمادى الثانی"), am: "صبح", pm: "شام"}),
+	"sd-Arab-PK": urdu(fieldCode{
+		calMonths: jumadaII("جمادى الثانی"), longMonths: &sindhiMonths, days: &sindhiDays, am: "صبح", pm: "س",
+	}),
+	"ps-AF":           pashto(),
+	models.LocaleUgCN: uyghur(),
+	models.LocaleDvMV: dhivehi(),
+	"syr-SY":          syriac(),
+	"ku-Arab-IQ":      kurdish(),
+	models.LocaleYiUS: yiddish(),
 	models.LocaleHeIL: hebrew(),
 	models.LocaleThTH: thai(),
 	models.LocaleHiIN: hindi(),
@@ -382,26 +423,139 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 	}),
 }
 
-// arabic returns the formats of Arabic in Saudi Arabia: the dates of
-// the first types in the Umm al-Qura calendar, the others in the
-// Gregorian calendar with the month names Windows writes, those of the
-// Levant, and a 12-hour clock with its halves.
-func arabic() map[string]fieldCode {
-	hijri := func(p string) fieldCode {
-		return fieldCode{pattern: p, cal: calHijri, longMonths: &arabicMonths}
+// windowsDates returns the formats of a language whose fields print as
+// Windows date and time patterns: first, counted in the calendar cal
+// with the names of inCal, the numeric date (datetime, datetime1 and
+// datetimeFigureOut) and datetime2 to datetime7; last, in the Gregorian
+// calendar with the names of greg, datetime8 to datetime13.
+func windowsDates(inCal, greg fieldCode, cal calendar, first [7]string, last [6]string) map[string]fieldCode {
+	m := make(map[string]fieldCode, 15)
+	set := func(typ string, c fieldCode, in calendar, pattern string) {
+		c.pattern, c.cal = pattern, in
+		m[typ] = c
 	}
-	greg := func(p string) fieldCode {
-		return fieldCode{pattern: p, longMonths: &arabicMonths, am: "ص", pm: "م"}
+	for _, typ := range []string{"datetime", "datetime1", "datetimeFigureOut"} {
+		set(typ, inCal, cal, first[0])
 	}
-	return map[string]fieldCode{
-		"datetime": hijri("dd/MM/yyyy"), "datetime1": hijri("dd/MM/yyyy"), "datetimeFigureOut": hijri("dd/MM/yyyy"),
-		"datetime2": hijri("dddd، dd MMMM، yyyy"), "datetime3": hijri("dd MMMM، yyyy"),
-		"datetime4": hijri("dd/MM/yy"), "datetime5": hijri("dd-MM-yyyy"),
-		"datetime6": hijri("dd-MMMM-yy"), "datetime7": hijri("dd MMMM yyyy"),
-		"datetime8": greg("dd MMMM، yy"), "datetime9": greg("d MMMM yyyy"),
-		"datetime10": greg("dddd، dd MMMM، yyyy"), "datetime11": greg("MMMM-yy"),
-		"datetime12": greg("dd/MM/yyyy hh:mm tt"), "datetime13": greg("d-MMMM-yy"),
+	for i, p := range first[1:] {
+		set("datetime"+strconv.Itoa(i+2), inCal, cal, p)
 	}
+	for i, p := range last {
+		set("datetime"+strconv.Itoa(i+8), greg, calGregorian, p)
+	}
+	return m
+}
+
+// jumadaII returns the names of the Umm al-Qura months of Saudi Arabia
+// with the sixth, Jumada II, named name: the one month the prints show.
+func jumadaII(name string) *[12]string {
+	out := hijriMonths
+	out[5] = name
+	return &out
+}
+
+// arabic returns the formats of Arabic: the dates of the first types in
+// the Umm al-Qura calendar, the others in the Gregorian calendar with the
+// month names Windows writes, those of the Levant, and a 12-hour clock
+// with its halves. jumada, when not empty, names Jumada II where Saudi
+// Arabia's name is not the country's; yearFirst writes the numeric dates
+// year first and the clock of datetime12 on 24 hours, as Morocco,
+// Algeria and Tunisia print them.
+//
+// The ten countries printed agree on every other field. A country not
+// printed takes the list most of them print, Saudi Arabia's; left out in
+// turn, each printed country is predicted by the others' majority in 127
+// of its 150 fields (Egypt's and Algeria's Jumada II, and the numeric
+// dates and datetime12 of the three Maghreb countries, are not).
+func arabic(jumada string, yearFirst bool) map[string]fieldCode {
+	base := fieldCode{longMonths: &arabicMonths, days: &arabicDays, am: "ص", pm: "م"}
+	if jumada != "" {
+		base.calMonths = jumadaII(jumada)
+	}
+	numeric, short, clock := "dd/MM/yyyy", "dd/MM/yy", "dd/MM/yyyy hh:mm tt"
+	if yearFirst {
+		numeric, short, clock = "yyyy-MM-dd", "yy-MM-dd", "yyyy-MM-dd HH:mm"
+	}
+	return windowsDates(base, base, calHijri,
+		[7]string{numeric, "dddd، dd MMMM، yyyy", "dd MMMM، yyyy", short, "dd-MM-yyyy", "dd-MMMM-yy", "dd MMMM yyyy"},
+		[6]string{"dd MMMM، yy", "d MMMM yyyy", "dddd، dd MMMM، yyyy", "MMMM-yy", clock, "d-MMMM-yy"})
+}
+
+// persian returns the formats of Persian: the dates of the first types in
+// the Umm al-Qura calendar, the third numeric forms with Arabic commas.
+func persian() map[string]fieldCode {
+	c := fieldCode{calMonths: jumadaII("جمادی الثانی"), am: "ق،ظ", pm: "ب،ظ"}
+	return windowsDates(c, c, calHijri,
+		[7]string{"dd/MM/yyyy", "dddd، dd MMMM yyyy", "dd MMMM yyyy", "dd/MM/yy", "dd-MM-yyyy", "dd-MMMM-yy", "dd،MM،yy"},
+		[6]string{"dd MMMM yy", "dd،MM،yy", "dddd، dd MMMM yyyy", "MMMM-yy", "dd/MM/yyyy hh:mm tt", "d-MMMM-yy"})
+}
+
+// urdu returns the formats of Urdu and of Sindhi, the same but for the
+// names of c: Persian's with a comma after the month of a long date and
+// an hour of one digit.
+func urdu(c fieldCode) map[string]fieldCode {
+	return windowsDates(c, c, calHijri,
+		[7]string{"dd/MM/yyyy", "dddd، dd MMMM، yyyy", "dd MMMM، yyyy", "dd/MM/yy", "dd-MM-yyyy", "dd-MMMM-yy", "dd،MM،yy"},
+		[6]string{"dd MMMM، yy", "dd،MM،yy", "dddd، dd MMMM، yyyy", "MMMM-yy", "dd/MM/yyyy h:mm tt", "d-MMMM-yy"})
+}
+
+// pashto returns the formats of Pashto: the dates of the first types in
+// the Umm al-Qura calendar with the Persian day names, the others in the
+// Gregorian calendar with Pashto's, the year first and joined to the day
+// and month by د, on a 24-hour clock.
+func pashto() map[string]fieldCode {
+	return windowsDates(
+		fieldCode{calMonths: jumadaII("جمادى الثانى"), days: &persianDays},
+		fieldCode{longMonths: &pashtoMonths, days: &pashtoDays}, calHijri,
+		[7]string{"yyyy/M/d", "dddd د yyyy د MMMM d", "yyyy د MMMM d", "yy/M/d", "dd-MM-yyyy", "yy-MMMM-d", "yy،M،d"},
+		[6]string{"yy د MMMM d", "yy،M،d", "dddd د yyyy د MMMM d", "MMMM-yy", "yyyy/M/d HH:mm", "yy-MMMM-d"})
+}
+
+// dhivehi returns the formats of Dhivehi: the dates of the first types in
+// the Umm al-Qura calendar, its long dates with the day's name twice and
+// the day's number after the month, as the print shows them.
+func dhivehi() map[string]fieldCode {
+	long := strings.Repeat("dddd، ", 2) + "yyyy MMMM dd"
+	return windowsDates(fieldCode{calMonths: jumadaII("ޖުމާދަލްއާޚިރާ")}, fieldCode{}, calHijri,
+		[7]string{"dd/MM/yy", long, "dd، yyyy MMMM dd", "dd/MM/yyyy", "dd-MM-yyyy", "dd-MMMM-yy", "dd،MM،yyyy"},
+		[6]string{"dd، yy MMMM d", "dd،MM،yyyy", long, "MMMM-yy", "dd/MM/yy HH:mm", "d-MMMM-yy"})
+}
+
+// uyghur returns the formats of Uyghur, in the Gregorian calendar: the
+// year of a long date marked يىل, the 12-hour clock's halves in Latin
+// letters.
+func uyghur() map[string]fieldCode {
+	c := fieldCode{longMonths: &uyghurMonths, am: "am", pm: "pm"}
+	return windowsDates(c, c, calGregorian,
+		[7]string{"d-M-yyyy", "dddd, yyyy-'يىل' d-MMMM", "yy/M/d", "yyyy-'يىل' d-MMMM", "yy-MMMM-d", "yy-MMMM", "MMMM-yy"},
+		[6]string{"d-M-yyyy HH:mm", "d-M-yyyy HH:mm:ss", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
+}
+
+// syriac returns the formats of Syriac, in the Gregorian calendar.
+func syriac() map[string]fieldCode {
+	c := fieldCode{longMonths: &syriacMonths, days: &syriacDays, am: "ܩ،ܛ", pm: "ܒ،ܛ"}
+	return windowsDates(c, c, calGregorian,
+		[7]string{"dd/MM/yyyy", "dddd، dd MMMM، yyyy", "dd MMMM، yyyy", "dd/MM/yy", "dd-MM-yyyy", "d-MMMM-yy", "dd،MM،yyyy"},
+		[6]string{"dd MMMM، yy", "dd،MM،yy", "MMMM yy", "MMMM-yy", "dd/MM/yyyy hh:mm tt", "dd/MM/yyyy hh:mm:ss tt"})
+}
+
+// kurdish returns the formats of Central Kurdish in the Arabic script, in
+// the Gregorian calendar, the 12-hour clock's halves in Latin letters.
+func kurdish() map[string]fieldCode {
+	c := fieldCode{longMonths: &kurdishMonths, days: &kurdishDays, am: "am", pm: "pm"}
+	return windowsDates(c, c, calGregorian,
+		[7]string{"yyyy/MM/dd", "dddd, dd MMMM, yyyy", "yy.MM.dd", "dd MMMM, yyyy", "yy-MMMM-d", "MMMM yy", "MMMM-yy"},
+		[6]string{"yyyy/MM/dd hh:mm tt", "yyyy/MM/dd hh:mm:ss tt", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
+}
+
+// yiddish returns the formats of Yiddish, in the Gregorian calendar: the
+// day of a long date as an ordinal, the 12-hour clock's halves in Latin
+// letters.
+func yiddish() map[string]fieldCode {
+	c := fieldCode{am: "am", pm: "pm"}
+	return windowsDates(c, c, calGregorian,
+		[7]string{"dd/MM/yyyy", "dddd, d'טן' MMMM yyyy", "dd.MM.yy", "d'טן' MMMM yyyy", "d-MMMM-yy", "MMMM yy", "MMMM-yy"},
+		[6]string{"dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
 }
 
 // hebrew returns the formats of Hebrew: the dates of the first types in
@@ -499,6 +653,17 @@ var (
 	slovakMonths          = [12]string{"januára", "februára", "marca", "apríla", "mája", "júna", "júla", "augusta", "septembra", "októbra", "novembra", "decembra"}
 	hindiMonths           = [12]string{"जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"}
 	arabicMonths          = [12]string{"كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"}
+	arabicDays            = [7]string{"الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"}
+	persianDays           = [7]string{"یکشنبه", "دوشنبه", "سه\u200cشنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"}
+	pashtoDays            = [7]string{"يونۍ", "دونۍ", "درېنۍ", "څلرنۍ", "پينځنۍ", "جمعه", "اونۍ"}
+	pashtoMonths          = [12]string{"جنوري", "فبروري", "مارچ", "اپریل", "مۍ", "جون", "جولای", "اګست", "سېپتمبر", "اکتوبر", "نومبر", "مرغومى"}
+	uyghurMonths          = [12]string{"يانۋار", "فېۋرال", "مارت", "ئاپرېل", "ماي", "ئىيۇن", "ئىيۇل", "ئاۋغۇست", "سېنتەبىر", "ئۆكتەبىر", "نويابىر", "دېكابىر"}
+	sindhiMonths          = [12]string{"جنوري", "فيبروري", "مارچ", "اپريل", "مئي", "جون", "جولاءِ", "آگسٽ", "سيپٽمبر", "آڪٽوبر", "نومبر", "ڊسمبر"}
+	sindhiDays            = [7]string{"آچر", "اڱارو", "اڱارو", "اربع", "خميس", "جمعو", "ڇنڇر"}
+	syriacMonths          = [12]string{"ܟܢܘܢ ܐܚܪܝܐ", "ܫܒܛ", "ܐܕܪ", "ܢܝܣܢ", "ܐܝܪ", "ܚܙܝܪܢ", "ܬܡܘܙ", "ܐܒ", "ܐܝܠܘܠ", "ܬܫܪܝܢ ܩܕܡܝܐ", "ܬܫܪܝܢ ܐܚܪܝܐ", "ܟܢܘܢ ܩܕܝܡ"}
+	syriacDays            = [7]string{"ܚܕܒܫܒܐ", "ܬܪܝܢ ܒܫܒܐ", "ܬܠܬܒܫܒܐ", "ܐܪܒܥܒܫܒܐ", "ܚܡܫܒܫܒܐ", "ܥܪܘܒܬܐ", "ܫܒܬܐ"}
+	kurdishMonths         = [12]string{"کانوونی دووەم", "شوبات", "ئازار", "نیسان", "ئایار", "حوزەیران", "تەمووز", "ئاب", "ئەیلوول", "تشرینی یەکەم", "تشرینی دووەم", "کانونی یەکەم"}
+	kurdishDays           = [7]string{"یەکشەممە", "دووشەممە", "سێشەممە", "چوارشەممە", "پێنجشەممە", "ھەینی", "شەممە"}
 )
 
 // dayFirst returns the formats of a language whose numeric date is
@@ -831,5 +996,56 @@ func kanjiNumber(n int) string {
 //     its runs that state no language in en-US: "12/4/2026", "Friday,
 //     December 4, 2026", "6:04 PM".
 func fieldLocale(loc models.Locale, lang string) models.Locale {
-	return office.TextLocale(loc, lang)
+	if l := office.TextLocale(loc, lang); l != "" || lang == "" {
+		return l
+	}
+	return unlistedLocale(lang)
+}
+
+// unlistedLocales are the languages PowerPoint's print of the date fields
+// was read in that numfmt holds no data for, by the tag the print's runs
+// state; bare is whether a tag of the language alone names it, as CLDR's
+// likely subtags complete it (Kurdish alone is written in the Latin
+// script).
+var unlistedLocales = [...]struct {
+	tag  models.Locale
+	bare bool
+}{{"ps-AF", true}, {"sd-Arab-PK", true}, {"syr-SY", true}, {"ku-Arab-IQ", false}}
+
+// unlistedLocale returns the entry of [unlistedLocales] the language tag
+// lang names, "" for none: the same primary language, and a script and
+// a region, where lang states them, the same as the entry's.
+func unlistedLocale(lang string) models.Locale {
+	want := langSubtags(lang)
+	for _, e := range unlistedLocales {
+		have := langSubtags(string(e.tag))
+		if want.lang == have.lang && (want.script == "" || want.script == have.script) && (want.region == "" || want.region == have.region) &&
+			(e.bare || want.script != "" || want.region != "") {
+			return e.tag
+		}
+	}
+	return ""
+}
+
+// subtags are the language, script and region subtags of a BCP 47 tag,
+// in lower case, "" where it states none.
+type subtags struct{ lang, script, region string }
+
+// langSubtags reads the language, script and region subtags of the tag
+// lang (BCP 47, 2.2.3 and 2.2.4: a script of four letters, a region of
+// two letters or three digits), separated by hyphens or underscores.
+func langSubtags(lang string) subtags {
+	parts := strings.FieldsFunc(strings.ToLower(strings.TrimSpace(lang)), func(r rune) bool { return r == '-' || r == '_' })
+	var out subtags
+	for i, p := range parts {
+		switch {
+		case i == 0:
+			out.lang = p
+		case i == 1 && len(p) == 4:
+			out.script = p
+		case out.region == "" && (len(p) == 2 || len(p) == 3 && p[0] >= '0' && p[0] <= '9'):
+			out.region = p
+		}
+	}
+	return out
 }

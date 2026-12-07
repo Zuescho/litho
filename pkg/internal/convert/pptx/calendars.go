@@ -87,6 +87,10 @@ const ummAlQuraYear = 1318
 //   - probe, pptx: pptdates3-languages.pptx prints in PowerPoint on 5
 //     December 2026 the ar-SA datetime1 field "25/06/1448": 1 Jumada II
 //     1448 falls on 11 November 2026 in the table.
+//   - probe, pptx: pptdates4-languages.pptx prints in PowerPoint for the
+//     web on 7 December 2026 the 27th of Jumada II 1448 in the runs of
+//     fourteen languages and countries, the table's day; the tabular
+//     Hijri calendar of the civil epoch counts the 26th.
 var ummAlQuraMonths = [...]uint16{
 	0x56d, 0xb5a, 0x752, 0xf25, 0xe8a, 0xd16, 0xa56, 0xab5, 0x6b4, 0xda9, 0xb92, 0xb25,
 	0x64b, 0xa9b, 0x35a, 0x6d9, 0x5d4, 0xda5, 0xd4a, 0xa95, 0x536, 0x975, 0x2f4, 0x6e9,
@@ -334,7 +338,7 @@ func gregorianLeap(y int) bool {
 // stands. The calendar counts the date ([calendar.date]); a Hebrew day
 // and year are written in Hebrew numerals, the year without its
 // thousands. Names come from the fieldCode's tables, else from the
-// locale loc; the digits are the fieldCode's.
+// calendar's or the locale loc's; the digits are the fieldCode's.
 func (c fieldCode) formatPattern(t time.Time, loc models.Locale) string {
 	cal := c.cal
 	d, ok := cal.date(t)
@@ -386,6 +390,8 @@ func (c fieldCode) formatPattern(t time.Time, loc models.Locale) string {
 			}
 		case 'M':
 			switch {
+			case w >= 4 && cal == calHijri && c.calMonths != nil:
+				b.WriteString(c.calMonths[d.month-1])
 			case w >= 4 && d.monthName != "":
 				b.WriteString(d.monthName)
 			case w >= 3:
