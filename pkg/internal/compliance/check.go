@@ -101,14 +101,23 @@ func (p *pageCtx) hasContent() bool {
 // integer literals past the 64-bit range, its format violations and whether
 // the parse failed. A composed page's is its parts' ([composeParts]). The
 // run's [pageReadings] keeps it while it fits; past that, the content is
-// decoded and parsed again.
+// decoded and parsed again. Inside a page loop ([visitPages]) the page the
+// loop is on is read once for all its steps ([heldReading]).
 func (p *pageCtx) reading(ctx context.Context) partContent {
+	held := heldReadingFrom(ctx)
+	holds := held != nil && held.holds(p)
 	var r partContent
 	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
-	if set == nil || p.readKey == "" {
+	switch {
+	case holds && held.made:
+		r = held.read
+	case set == nil || p.readKey == "":
 		r = p.read(ctx, nil)
-	} else {
+	default:
 		r = set.readings.reading(p.readKey, func(seed []byte) partContent { return p.read(ctx, seed) })
+	}
+	if holds {
+		held.read, held.made = r, true
 	}
 	p.readOnce.Do(func() {
 		if r.err != nil {

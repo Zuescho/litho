@@ -46,17 +46,23 @@ func separationColorantsRule(part int) Rule {
 	return ruleByPart(part, Rule{}, Rule_19005_2_6_2_4_4_t01, Rule_19005_3_6_2_4_4_t01, Rule_19005_4_6_2_4_4_t01)
 }
 
-// checkSeparationDeviceN validates the Separation and DeviceN rules on the
-// colour-space links veraPDF makes (see [colorLinkWalk]): the DeviceN
-// colourant limit, ISO 19005-1 §6.1.12 t9 and ISO 19005-2/3 §6.1.13 t9, ISO
-// 19005-2 §6.2.4.4 t1 and the name length limit of the colorant names every
-// link reads again, ISO 19005-1 §6.1.12 t4 and ISO 19005-2/3 §6.1.13 t4 (see
-// [checkDeviceNLinks]), and ISO 19005-2 §6.2.4.4 t2 (see
-// [checkSeparationLinks]).
-func checkSeparationDeviceN(ctx context.Context, doc *document.Document, pages []pageCtx, profile string, results *[]Violation) {
-	part := PDFAPart(profile)
-	checkDeviceNLinks(ctx, doc, pages, profile, results)
-	checkSeparationLinks(ctx, doc, pages, part, results)
+// checkSeparationDeviceN returns the page checks that validate the Separation
+// and DeviceN rules on the colour-space links veraPDF makes (see
+// [colorLinkWalk]), stating their violations into deviceN and separations:
+// the DeviceN colourant limit, ISO 19005-1 §6.1.12 t9 and ISO 19005-2/3
+// §6.1.13 t9, ISO 19005-2 §6.2.4.4 t1 and the name length limit of the
+// colorant names every link reads again, ISO 19005-1 §6.1.12 t4 and ISO
+// 19005-2/3 §6.1.13 t4 (see [checkDeviceNLinks]), and ISO 19005-2 §6.2.4.4 t2
+// (see [checkSeparationLinks]).
+func checkSeparationDeviceN(ctx context.Context, doc *document.Document, pages []pageCtx, profile string, deviceN, separations *[]Violation) []pageCheck {
+	var checks []pageCheck
+	if c, ok := checkDeviceNLinks(ctx, doc, pages, profile, deviceN); ok {
+		checks = append(checks, c)
+	}
+	if c, ok := checkSeparationLinks(ctx, doc, pages, PDFAPart(profile), separations); ok {
+		checks = append(checks, c)
+	}
+	return checks
 }
 
 // deviceNColorantLimit returns the most colourants a DeviceN colour space may
@@ -115,9 +121,10 @@ func separationDefOf(ctx context.Context, doc *document.Document, arr ast.PdfArr
 	return string(name), separationDef{alternate: alternate, tint: arr[3]}, true
 }
 
-// checkSeparationLinks validates §6.2.4.4 t2: every Separation colour space
-// naming a colourant shall give it the same alternate space and tint
-// transform.
+// checkSeparationLinks returns the page check that validates §6.2.4.4 t2,
+// stating its violations into results, or false for a part that states no
+// such rule: every Separation colour space naming a colourant shall give it
+// the same alternate space and tint transform.
 //
 // veraPDF records a Separation when it builds it and judges it where a link
 // reaches it (see [colorLinkWalk]): a direct one at every link, an indirect one
@@ -144,12 +151,12 @@ func separationDefOf(ctx context.Context, doc *document.Document, arr ast.PdfArr
 //     Separations naming /Red over different tint transforms, that seven
 //     operators link to, fail the test seven times, where litho failed it
 //     once, for the second.
-func checkSeparationLinks(ctx context.Context, doc *document.Document, pages []pageCtx, part int, results *[]Violation) {
+func checkSeparationLinks(ctx context.Context, doc *document.Document, pages []pageCtx, part int, results *[]Violation) (pageCheck, bool) {
 	// §6.2.4.4 exists for parts 2+ only; a zero Rule must never be emitted
 	// (it serialized as a clause-less "-t00" residual).
 	rule := separationConsistencyRule(part)
 	if rule.Specification == "" {
-		return
+		return pageCheck{}, false
 	}
 	defs := make(map[string][]separationDef)
 	inconsistent := make(map[string]bool)
@@ -169,7 +176,7 @@ func checkSeparationLinks(ctx context.Context, doc *document.Document, pages []p
 		defs[name] = append(defs[name], def)
 		return name, def, true
 	}
-	walkColorLinksDeclaring(ctx, doc, pages, part, func(n colorNode) {
+	step := colorLinkStep(doc, pages, part, func(n colorNode) {
 		if n.kind != "Separation" {
 			return
 		}
@@ -198,6 +205,7 @@ func checkSeparationLinks(ctx context.Context, doc *document.Document, pages []p
 	}, func(arr ast.PdfArray, defaults defaultCS) {
 		record(arr, defaults)
 	})
+	return pageCheck{step: step}, true
 }
 
 // tintTransformEqual reports whether two tint transforms are the same function
@@ -224,12 +232,14 @@ var deviceNProcessColorants = map[string]bool{
 	"Black":   true,
 }
 
-// checkDeviceNLinks validates the rules veraPDF judges on each PDDeviceN it
-// reaches: the colourant limit, ISO 19005-1 §6.1.12 t9 and ISO 19005-2/3
-// §6.1.13 t9 (see [deviceNColorantLimit]), and §6.2.4.4 t1, every spot
-// colourant a DeviceN names needs an entry in the /Colorants dictionary of its
-// attributes. Each fails once per link [colorLinkWalk] follows to a DeviceN
-// that breaks it, however far it breaks it: a direct DeviceN wherever a link
+// checkDeviceNLinks returns the page check that validates, into results, the
+// rules veraPDF judges on each PDDeviceN it reaches, or false for a profile
+// that states none of them: the colourant limit, ISO 19005-1 §6.1.12 t9 and
+// ISO 19005-2/3 §6.1.13 t9 (see [deviceNColorantLimit]), and §6.2.4.4 t1,
+// every spot colourant a DeviceN names needs an entry in the /Colorants
+// dictionary of its attributes. Each fails once per link [colorLinkWalk]
+// follows to a DeviceN that breaks it, however far it breaks it: a direct
+// DeviceN wherever a link
 // reaches it, an indirect one once for the whole document, in the state the
 // link walk follows, so a DeviceN an operator selects with its colour
 // operators off is never reached, while the image it paints is. The same links
@@ -262,20 +272,20 @@ var deviceNProcessColorants = map[string]bool{
 //     fills fails the limit twice under PDF/A-1b and PDF/A-2b.
 //   - All corpora: judging the limit on the links, where a walk of the
 //     resources judged it, moves no count at PDF/A-1b or PDF/A-2b.
-func checkDeviceNLinks(ctx context.Context, doc *document.Document, pages []pageCtx, profile string, results *[]Violation) {
+func checkDeviceNLinks(ctx context.Context, doc *document.Document, pages []pageCtx, profile string, results *[]Violation) (pageCheck, bool) {
 	// §6.2.4.4 t1 exists for parts 2+ only, and ISO 19005-4 states no
 	// colourant limit nor name length limit; a zero Rule must never be
 	// emitted (it serializes as a clause-less "-t00" residual).
 	part := PDFAPart(profile)
 	limitRule, colorantsRule := deviceNComponentRule(part), separationColorantsRule(part)
 	if limitRule.Specification == "" && colorantsRule.Specification == "" && nameLengthRule(profile).Specification == "" {
-		return
+		return pageCheck{}, false
 	}
 	limit := deviceNColorantLimit(part)
 	names := newColorantNameReads(profile)
 	colorants := newDeviceNColorantsReads(colorantsRule)
 	var overLimit, missing, longNames []Violation
-	walkColorLinks(ctx, doc, pages, part, func(n colorNode) {
+	step := colorLinkStep(doc, pages, part, func(n colorNode) {
 		if n.kind == "Separation" || n.kind == "DeviceN" {
 			longNames = append(longNames, names.judge(ctx, doc, n)...)
 		}
@@ -292,10 +302,12 @@ func checkDeviceNLinks(ctx context.Context, doc *document.Document, pages []page
 			return
 		}
 		missing = append(missing, colorants.judge(ctx, doc, n)...)
-	})
-	*results = append(*results, overLimit...)
-	*results = append(*results, missing...)
-	*results = append(*results, longNames...)
+	}, nil)
+	return pageCheck{step: step, finish: func(context.Context) {
+		*results = append(*results, overLimit...)
+		*results = append(*results, missing...)
+		*results = append(*results, longNames...)
+	}}, true
 }
 
 // deviceNColorantCount returns how many colourants the DeviceN array arr

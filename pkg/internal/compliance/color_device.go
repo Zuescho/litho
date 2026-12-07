@@ -141,11 +141,11 @@ func deviceFamilyIndex(family string) int {
 	return -1
 }
 
-// checkDeviceColorSpaces validates that device-dependent colour spaces
-// (DeviceRGB, DeviceCMYK, DeviceGray) are only used when allowed.
-// checkDeviceColorSpaces takes the already-resolved pages so it can reuse their
-// parsed operations; the page dictionaries are the same ones [collectPages]
-// yields, in the same order.
+// checkDeviceColorSpaces returns the page check that validates that
+// device-dependent colour spaces (DeviceRGB, DeviceCMYK, DeviceGray) are only
+// used when allowed: its step counts the links of each page, and its finish
+// states the failures into results. The page dictionaries are the same ones
+// [collectPages] yields, in the same order.
 //
 // It fails a rule once per link veraPDF makes to the device family, as
 // [colorLinkWalk] follows them, that no Default colour space replaces and no
@@ -182,9 +182,9 @@ func deviceFamilyIndex(family string) int {
 //   - pdfjs issue18042.pdf: four pages share one content stream that paints a
 //     DeviceRGB image, and veraPDF fails ISO 19005-1, 6.2.3.3 t1 and ISO
 //     19005-2, 6.2.4.3 t2 once, where litho failed them four times.
-func checkDeviceColorSpaces(ctx context.Context, doc *document.Document, pages []pageCtx, part int, hasICC bool, iccColorSpace string, results *[]Violation) {
+func checkDeviceColorSpaces(doc *document.Document, pages []pageCtx, part int, hasICC bool, iccColorSpace string, results *[]Violation) pageCheck {
 	counts := make([]deviceLinkCounts, len(pages))
-	walkColorLinks(ctx, doc, pages, part, func(n colorNode) {
+	step := colorLinkStep(doc, pages, part, func(n colorNode) {
 		i := deviceFamilyIndex(n.family)
 		if i < 0 || n.covered {
 			return
@@ -194,7 +194,15 @@ func checkDeviceColorSpaces(ctx context.Context, doc *document.Document, pages [
 		} else {
 			counts[n.page].plain[i]++
 		}
-	})
+	}, nil)
+	return pageCheck{step: step, finish: func(ctx context.Context) {
+		judgeDeviceColorLinks(ctx, doc, pages, part, hasICC, iccColorSpace, counts, results)
+	}}
+}
+
+// judgeDeviceColorLinks states the device colour failures of the links
+// [checkDeviceColorSpaces] counted on each page.
+func judgeDeviceColorLinks(ctx context.Context, doc *document.Document, pages []pageCtx, part int, hasICC bool, iccColorSpace string, counts []deviceLinkCounts, results *[]Violation) {
 	if ctx.Err() != nil {
 		return
 	}

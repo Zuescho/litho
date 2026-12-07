@@ -1,6 +1,7 @@
 package compliance
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -143,7 +144,7 @@ func TestDeviceNColorantsCountEachLink(t *testing.T) {
 // TestSeparationConsistencyCountsEachLink pins that ISO 19005-2, 6.2.4.4 t2
 // fails at every link to a Separation whose colourant another Separation
 // veraPDF has built by then defines differently (see [checkSeparationLinks]
-// and [walkColorLinksDeclaring]). Every count was measured with veraPDF 1.30
+// and [colorLinkStep]). Every count was measured with veraPDF 1.30
 // at PDF/A-2b on the same fixture.
 func TestSeparationConsistencyCountsEachLink(t *testing.T) {
 	t.Parallel()
@@ -235,5 +236,38 @@ func TestICCBasedProfileCountsEachLink(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestColourWalksDropTheOperationsOfWalkedStreams pins that a colour-space
+// link walk keeps no stream's operations once it has walked the stream: the
+// walks of the colour group's page loop all run to the last page, and kept,
+// each would hold the operations of every form, tiling cell, glyph and
+// appearance stream it reached until then.
+func TestColourWalksDropTheOperationsOfWalkedStreams(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	form := "1 0 0 rg 0 0 1 1 re f"
+	cell := "0 0 1 rg 0 0 1 1 re f"
+	content := "/Fm0 Do /Pattern cs /P0 scn 0 0 10 10 re f"
+	doc, catalog := objsDocPDF(t,
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /XObject << /Fm0 5 0 R >> /Pattern << /P0 6 0 R >> >> /Contents 4 0 R >>",
+		defaultStream("", content),
+		defaultStream("/Type /XObject /Subtype /Form /BBox [0 0 1 1]", form),
+		defaultStream("/PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 1 1] /XStep 1 /YStep 1", cell),
+	)
+	vctx := buildValidationCtx(ctx, doc, catalog, "PDF/A-2b")
+	links := 0
+	w := &colorLinkWalk{doc: doc, part: vctx.part, visit: func(colorNode) { links++ }, judged: make(map[int]bool), judgedCMYK: make(map[cmykLink]bool), streams: make(map[string]*linkStream), naming: make(map[string]bool)}
+	w.walkPage(ctx, &vctx.pages[0])
+	if links < 2 || len(w.streams) < 3 {
+		t.Fatalf("the walk reached %d links in %d streams, want the page's, the form's and the cell's", links, len(w.streams))
+	}
+	for id, s := range w.streams {
+		if s.ops != nil {
+			t.Errorf("%s holds %d operations once walked", id, len(s.ops))
+		}
 	}
 }

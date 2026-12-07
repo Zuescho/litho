@@ -41,11 +41,10 @@ func iccBasedIdentityRule(part int) Rule {
 	return ruleByPart(part, Rule{}, Rule{}, Rule{}, Rule_19005_4_6_2_4_2_t03)
 }
 
-// checkICCBasedProfiles validates ICCBased colour space profiles per
-// §6.2.3.2 (part 1) or §6.2.4.2 (parts 2-4).
-// checkICCBasedProfiles takes the already-resolved pages so it can reuse their
-// parsed operations; the page dictionaries are the same ones [collectPages]
-// yields, in the same order.
+// checkICCBasedProfiles returns the page check that validates ICCBased colour
+// space profiles per §6.2.3.2 (part 1) or §6.2.4.2 (parts 2-4), stating its
+// failures into results as its step meets them. The page dictionaries are the
+// same ones [collectPages] yields, in the same order.
 //
 // It judges every ICCBased space [colorLinkWalk] reaches, once per link veraPDF
 // makes to it: an ICCBased space written directly is judged wherever a link
@@ -106,7 +105,7 @@ func iccBasedIdentityRule(part int) Rule {
 //     failed it 40, 7 and 9 times.
 //   - govdocs/pdf thread_200_200087.pdf: veraPDF fails 6.2.4.2 t2 three times,
 //     where litho failed it 7 times.
-func checkICCBasedProfiles(ctx context.Context, doc *document.Document, catalog ast.PdfDict, pages []pageCtx, part int, results *[]Violation) {
+func checkICCBasedProfiles(ctx context.Context, doc *document.Document, catalog ast.PdfDict, pages []pageCtx, part int, results *[]Violation) pageCheck {
 	// Collect the OutputIntent ICC profile info for identity comparison (parts 2+).
 	var outputIntentRef ast.PdfIndirectRef
 	var outputIntentHdr iccProfileHeader
@@ -144,7 +143,7 @@ func checkICCBasedProfiles(ctx context.Context, doc *document.Document, catalog 
 	}
 	judged := make(map[judgement][]Violation)
 	directCMYK := make(map[overprintMode]bool)
-	walkColorLinks(ctx, doc, pages, part, func(n colorNode) {
+	return pageCheck{step: colorLinkStep(doc, pages, part, func(n colorNode) {
 		if n.kind != "ICCBased" {
 			return
 		}
@@ -177,7 +176,7 @@ func checkICCBasedProfiles(ctx context.Context, doc *document.Document, catalog 
 		checkICCBasedArray(ctx, doc, n.arr, part, n.page, "ICCBased colour space", oi.ref, oi.hdr, oi.data, n.in.blendRef, &vs)
 		judged[key] = vs
 		*results = append(*results, vs...)
-	})
+	}, nil)}
 }
 
 // cmykComponents is the number of components of a CMYK colour space (ISO

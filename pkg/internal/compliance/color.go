@@ -29,12 +29,21 @@ func checkColorGroup(ctx context.Context, vctx *validationCtx) []Violation {
 
 	iccColorSpace, hasICC := checkOutputIntentICC(ctx, doc, catalog, part, &results)
 	checkPageOutputIntents(ctx, doc, catalog, part, &results)
-	checkDeviceColorSpaces(ctx, doc, vctx.pages, part, hasICC, iccColorSpace, &results)
-	checkICCBasedProfiles(ctx, doc, catalog, vctx.pages, part, &results)
 
+	// The checks of the colour-space links walk the pages in one loop, each
+	// into its own slice, joined in the order of the checks.
+	var device, icc, deviceN, separations []Violation
+	checks := make([]pageCheck, 0, 4)
+	checks = append(checks,
+		checkDeviceColorSpaces(doc, vctx.pages, part, hasICC, iccColorSpace, &device),
+		checkICCBasedProfiles(ctx, doc, catalog, vctx.pages, part, &icc))
 	// Run for all parts: part 1 needs DeviceN component limit (§6.1.12 t09),
 	// parts 2+ need colorant consistency (§6.2.4.4 t01/t02).
-	checkSeparationDeviceN(ctx, doc, vctx.pages, vctx.profile, &results)
+	checks = append(checks, checkSeparationDeviceN(ctx, doc, vctx.pages, vctx.profile, &deviceN, &separations)...)
+	runPageChecks(ctx, vctx.pages, checks...)
+	for _, vs := range [][]Violation{device, icc, deviceN, separations} {
+		results = append(results, vs...)
+	}
 
 	doc.Logger.Debug("compliance.color: color checks complete", "violations", len(results))
 	return results

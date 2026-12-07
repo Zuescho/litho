@@ -75,9 +75,10 @@ type colorNode struct {
 // resources, which alone replace a device family the stream selects: measured
 // with veraPDF 1.30 at PDF/A-2b, a page's DefaultRGB replaces no rg of a form,
 // a tiling pattern cell or an appearance stream, whether or not that stream
-// has /Resources. entry is the state the stream begins in and ops its operations,
-// from which the state the tiling cells it paints begin in is worked out once,
-// into cells (see [colorLinkWalk.cellEntry]).
+// has /Resources. entry is the state the stream begins in and ops its
+// operations while its walk runs, from which the state the tiling cells it
+// paints begin in is worked out once, into cells (see
+// [colorLinkWalk.cellEntry]).
 type linkStream struct {
 	id          string
 	page        *linkStream
@@ -348,7 +349,7 @@ type colorLinkWalk struct {
 	streams map[string]*linkStream
 	page    int
 	// declare, when not nil, is called with every Separation array veraPDF
-	// builds before it judges it (see [walkColorLinksDeclaring]): those of
+	// builds before it judges it (see [colorLinkStep]): those of
 	// a DeviceN's /Colorants, before any of them is judged, and, through pre,
 	// those the operators of a page's content and annotations select, with
 	// the forms and tiling patterns they paint, before any link of the page
@@ -374,10 +375,12 @@ type colorLinkWalk struct {
 // walkColorLinks walks the colour-space links of pages (see [colorLinkWalk])
 // and calls visit for every device family and ICCBased space they reach.
 func walkColorLinks(ctx context.Context, doc *document.Document, pages []pageCtx, part int, visit func(colorNode)) {
-	walkColorLinksDeclaring(ctx, doc, pages, part, visit, nil)
+	visitPages(ctx, pages, colorLinkStep(doc, pages, part, visit, nil))
 }
 
-// walkColorLinksDeclaring is [walkColorLinks], calling declare with every
+// colorLinkStep returns the page step of a walk of the colour-space links of
+// pages (see [colorLinkWalk]), which calls visit for every device family and
+// ICCBased space they reach, and, when declare is not nil, declare with every
 // Separation array veraPDF builds before it judges it.
 //
 // veraPDF builds the colour space an operator selects when it parses the
@@ -391,7 +394,7 @@ func walkColorLinks(ctx context.Context, doc *document.Document, pages []pageCtx
 // or by an annotation's appearance stream, every link fails; with the second
 // the base of an /Indexed space the page selects after the first, or on a
 // later page, only the three links to it do.
-func walkColorLinksDeclaring(ctx context.Context, doc *document.Document, pages []pageCtx, part int, visit func(colorNode), declare func(ast.PdfArray, defaultCS)) {
+func colorLinkStep(doc *document.Document, pages []pageCtx, part int, visit func(colorNode), declare func(ast.PdfArray, defaultCS)) pageStep {
 	newWalk := func(visit func(colorNode)) *colorLinkWalk {
 		w := &colorLinkWalk{doc: doc, part: part, visit: visit, declare: declare, judged: make(map[int]bool), judgedCMYK: make(map[cmykLink]bool), streams: make(map[string]*linkStream), naming: make(map[string]bool)}
 		// A stream that is some page's content is judged as that page's
@@ -408,16 +411,13 @@ func walkColorLinksDeclaring(ctx context.Context, doc *document.Document, pages 
 		w.pre = newWalk(func(colorNode) {})
 		w.pre.declareOps = true
 	}
-	for i := range pages {
-		if ctx.Err() != nil {
-			return
-		}
+	return func(ctx context.Context, i int, p *pageCtx) {
 		w.page = i
 		if w.pre != nil {
 			w.pre.page = i
-			w.pre.walkAnnotations(ctx, pages[i].dict, w.pre.walkContent(ctx, &pages[i]))
+			w.pre.walkAnnotations(ctx, p.dict, w.pre.walkContent(ctx, p))
 		}
-		w.walkPage(ctx, &pages[i])
+		w.walkPage(ctx, p)
 	}
 }
 
@@ -485,11 +485,6 @@ func (w *colorLinkWalk) walkContent(ctx context.Context, p *pageCtx) *linkStream
 	page.blendRef = resolvePageBlendingICCRef(ctx, w.doc, p.dict)
 	if !p.contentJudged {
 		w.walkStream(ctx, p.parsedOps(ctx), page, initialState(page), 0)
-		// The operations serve the cells of the patterns the page paints
-		// ([colorLinkWalk.cellEntry]), which only the links of the page's own
-		// walk reach ([colorLinkWalk.judgeRef]); kept past it, a composed
-		// page's would hold the parts it shares once a page ([pagePart]).
-		page.ops = nil
 	}
 	return page
 }
@@ -668,6 +663,13 @@ func (w *colorLinkWalk) walkStream(ctx context.Context, ops []content.Operation,
 		w.judgeSpace(ctx, cs, s, s.defaults, true, 0)
 	}
 	walkColorSpaceLinksWith(ctx, ops, entry, hooks)
+	// The operations serve the cells of the patterns s paints
+	// ([colorLinkWalk.cellEntry]), which only the links of its own walk reach
+	// ([colorLinkWalk.judgeRef]). Kept past it, the walk would hold the
+	// operations of every form, cell, glyph and appearance stream it reaches
+	// until it ends, and a composed page's the parts it shares once a page
+	// ([pagePart]); the walks of a group's page loop all run to the last page.
+	s.ops = nil
 }
 
 // spaceHooks returns the hooks that resolve the colour spaces and patterns
