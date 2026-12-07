@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/color"
-	"io"
 	"log/slog"
 	"math"
 
@@ -1653,7 +1652,7 @@ func decodeImageInto(ctx context.Context, doc *document.Document, name ast.PdfNa
 	// before the dimension check below catches the mismatch. The +1 makes
 	// "exactly maxImageBytes" valid while detecting overflow.
 	maxImageBytes := maxBytesPerPixel * lim.MaxImagePixels
-	decodedData, err := io.ReadAll(io.LimitReader(rc, maxImageBytes+1))
+	decodedData, err := filter.ReadAtMost(ctx, rc, maxImageBytes+1)
 	if closeErr := rc.Close(); closeErr != nil {
 		doc.Logger.Debug("closing image stream reader", slog.Any("err", closeErr))
 	}

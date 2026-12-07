@@ -335,7 +335,7 @@ func (d *Decoder) newStreamReader(ctx context.Context, stream ast.PdfStream, str
 		if err != nil {
 			return nil, err
 		}
-		return io.NopCloser(bytes.NewReader(data)), nil
+		return newWholeReader(data), nil
 	}
 	if unknown := d.unknownFilters(filters); strict && len(unknown) > 0 {
 		return nil, fmt.Errorf("%w: litho cannot decode %s", ErrUnsupportedFilter, joinNames(unknown))
@@ -348,7 +348,7 @@ func (d *Decoder) newStreamReader(ctx context.Context, stream ast.PdfStream, str
 			if err != nil {
 				return nil, err
 			}
-			return io.NopCloser(bytes.NewReader(data)), nil
+			return newWholeReader(data), nil
 		}
 	}
 
@@ -417,7 +417,52 @@ func (d *Decoder) newStreamReader(ctx context.Context, stream ast.PdfStream, str
 	if err != nil {
 		return nil, err
 	}
-	return io.NopCloser(bytes.NewReader(data)), nil
+	return newWholeReader(data), nil
+}
+
+// wholeReader reads a stream decoded whole, before the reader is returned.
+// Its Len tells a reader that wants every byte how many to allocate (see
+// [ReadAtMost]). It offers Read, WriteTo and Close, as io.NopCloser over a
+// bytes.Reader does, and nothing more.
+type wholeReader struct {
+	r *bytes.Reader
+}
+
+// newWholeReader returns a wholeReader over data.
+func newWholeReader(data []byte) *wholeReader {
+	return &wholeReader{r: bytes.NewReader(data)}
+}
+
+// Read reads the next bytes of the stream.
+func (w *wholeReader) Read(p []byte) (int, error) { return w.r.Read(p) }
+
+// WriteTo writes the unread bytes of the stream to dst.
+func (w *wholeReader) WriteTo(dst io.Writer) (int64, error) { return w.r.WriteTo(dst) }
+
+// Len returns how many bytes of the stream are unread.
+func (w *wholeReader) Len() int { return w.r.Len() }
+
+// Close does nothing: the stream holds no resource.
+func (*wholeReader) Close() error { return nil }
+
+// ReadAtMost reads r to its end, or to its first n bytes, and returns what it
+// read in one slice of exactly that length, with the error r returned, other
+// than io.EOF: io.ReadAll over io.LimitReader(r, n) gives the same bytes and
+// error, through a buffer grown by doubling and copied. A reader
+// [Decoder.NewStreamReader] returns over a stream decoded whole knows its
+// length, and its bytes are copied once into a slice of that length.
+// Otherwise the bytes are read into scratch blocks and copied once, as the
+// filters collect their output, and ctx is checked every collectRound bytes:
+// a reader that streams its decoding never makes ReadAtMost allocate more than
+// the decoded bytes, whatever its stream states. n must not be negative.
+func ReadAtMost(ctx context.Context, r io.Reader, n int64) ([]byte, error) {
+	if w, ok := r.(*wholeReader); ok {
+		out := make([]byte, min(int64(w.Len()), n))
+		// A bytes.Reader holding at least len(out) bytes fills out.
+		_, err := io.ReadFull(w, out)
+		return out, err
+	}
+	return collect(ctx, io.LimitReader(r, n), n)
 }
 
 // joinNames lists filter names for an error message.
