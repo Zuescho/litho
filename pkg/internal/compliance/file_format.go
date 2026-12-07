@@ -59,9 +59,9 @@ func streamFormatRule(profile string) Rule {
 // crafted rather than merely wrong.
 const maxContentFormatViolationsPerStream = 64
 
-// checkContentStreamFormat parses page content streams with format checking
-// enabled to detect hex string violations, odd digit count (§6.1.6 t1) and
-// non-hex characters (§6.1.6 t2).
+// contentStreamFormatCheck returns the page check that parses page content
+// streams with format checking enabled to detect hex string violations, odd
+// digit count (§6.1.6 t1) and non-hex characters (§6.1.6 t2).
 //
 // Every finding on the page is reported. Stopping at the first one lost the
 // other test entirely when both defects were present: a page whose first bad
@@ -77,23 +77,20 @@ const maxContentFormatViolationsPerStream = 64
 // the exponent letter, so "1.5e1" is the number 1.5 and the operator e, which
 // the undefined-operator rule, ISO 19005-1, 6.2.10 t1 and ISO 19005-2/3/4,
 // 6.2.2 t1, states with the other operators ISO 32000-1 does not define.
-func checkContentStreamFormat(ctx context.Context, vctx *validationCtx) []Violation {
+//
+// It states its violations into results, and is false when the profile states
+// no hex string rule.
+func contentStreamFormatCheck(vctx *validationCtx, results *[]Violation) (pageCheck, bool) {
 	doc, profile := vctx.doc, vctx.profile
 	oddRule := hexStringRule(profile)
 	if oddRule.Specification == "" {
-		return nil
+		return pageCheck{}, false
 	}
 	charRule := hexStringInvalidCharRule(profile)
 
-	var results []Violation
-
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
-		}
-		page := &vctx.pages[i]
+	return pageCheck{step: func(ctx context.Context, i int, page *pageCtx) {
 		if page.contentBytesJudged || !page.hasContent() {
-			continue
+			return
 		}
 
 		// A stream the parser gives up on still states what it read before
@@ -118,20 +115,19 @@ func checkContentStreamFormat(ctx context.Context, vctx *validationCtx) []Violat
 				rule = oddRule
 			}
 			reported++
-			results = append(results, Violation{
+			*results = append(*results, Violation{
 				Rule:    rule,
 				Context: fmt.Sprintf("page %d: %s", i+1, v.Err.Error()),
 			})
 			if key := propertyListStringKey(v); key != "" && reported < maxContentFormatViolationsPerStream {
 				reported++
-				results = append(results, Violation{
+				*results = append(*results, Violation{
 					Rule:    rule,
 					Context: fmt.Sprintf("page %d: %s, read again as the property list's /%s", i+1, v.Err.Error(), key),
 				})
 			}
 		}
-	}
-	return results
+	}}, true
 }
 
 // contentStringJudged reports whether veraPDF judges the syntax of the strings
@@ -565,7 +561,7 @@ func (j *propertyListJudge) propertyList(ctx context.Context, home resourcesHome
 // t1 and t2 and ISO 19005-4, 6.1.5 t1 and t2, for the content streams a
 // document draws besides the content of its pages: the form XObjects, tiling
 // patterns, Type3 glyphs and annotation appearances [drawnStreamWalk] reaches.
-// [checkContentStreamFormat] states them for a page's own content.
+// [contentStreamFormatCheck] states them for a page's own content.
 //
 // The walk parses each stream once, and the tests are stated from that parse.
 // Measured with veraPDF 1.30 at PDF/A-1b and PDF/A-2b, a bad hex string in any
@@ -842,7 +838,7 @@ func formatViolationRule(violation error, profile string) (Rule, bool) {
 		// the number at the exponent letter and cannot read the object
 		// holding it: measured with veraPDF 1.30, a page dictionary or an
 		// array holding 1.5e2 stops the validation with a parse error and
-		// no rule. See [checkContentStreamFormat] for a content stream.
+		// no rule. See [contentStreamFormatCheck] for a content stream.
 		return Rule{}, false
 	case errors.Is(violation, document.ErrObjectHeaderFormat):
 		// Object headers are judged by checkObjHeaderByteFormat, which

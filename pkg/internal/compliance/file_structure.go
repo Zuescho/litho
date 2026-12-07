@@ -45,12 +45,22 @@ func checkFileStructureGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, trailerFormatViolations(doc, profile)...)
 	results = append(results, checkObjHeaderByteFormat(doc, profile)...)
 	results = append(results, checkStreamLengths(ctx, doc, profile, twice)...)
-	results = append(results, checkContentStreamFormat(ctx, vctx)...)
+
+	// The content stream checks read each page once, in one page loop, each
+	// into its own slice.
+	var format, limits []Violation
+	checks := []pageCheck{checkContentStreamLimits(vctx, &limits)}
+	if c, ok := contentStreamFormatCheck(vctx, &format); ok {
+		checks = append([]pageCheck{c}, checks...)
+	}
+	runPageChecks(ctx, vctx.pages, checks...)
+
+	results = append(results, format...)
 	results = append(results, checkPropertyListHexStrings(ctx, vctx)...)
 	results = append(results, checkNonStandardFilters(ctx, doc, profile, twice)...)
 	results = append(results, checkPageBoundaries(ctx, doc, catalog, profile)...)
 	results = append(results, checkNumericLimits(ctx, doc, profile, twice, typed)...)
-	results = append(results, checkContentStreamLimits(ctx, vctx)...)
+	results = append(results, limits...)
 	results = append(results, checkFunctionLimits(ctx, vctx)...)
 	results = append(results, checkXRefFormat(doc, profile)...)
 	results = append(results, checkXRefTableByteFormat(doc, profile)...)

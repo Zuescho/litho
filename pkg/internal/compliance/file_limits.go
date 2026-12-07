@@ -284,76 +284,83 @@ func withoutZeroRule(results []Violation) []Violation {
 //   - All corpora: judging the parts of a /Contents array as one stream
 //     changes what compliance reports on no file at PDF/A-1b and PDF/A-2b,
 //     veraPDF files at their own profile.
-func checkContentStreamLimits(ctx context.Context, vctx *validationCtx) []Violation {
+//
+// The check is a page check of its group's page loop: its step judges each
+// page's content, and its finish the resources of every page and then the
+// streams the pages draw, which a walk of its own reaches once every page's
+// content is judged, so that a graphics state or an image a page's content
+// and a drawn stream both read is judged where the page's content reads it.
+func checkContentStreamLimits(vctx *validationCtx, results *[]Violation) pageCheck {
 	doc, profile := vctx.doc, vctx.profile
 	maxStr := maxStringBytes1
 	if vctx.part >= 2 {
 		maxStr = maxStringBytes2
 	}
-	var results []Violation
 	// The graphics states and images whose names the operators read again,
 	// judged once for the document when indirect; see [operatorNameLimits].
 	judgedReads := make(map[int]bool)
 
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
-		}
+	step := func(ctx context.Context, i int, page *pageCtx) {
 		// A page's content is judged whole even when another page's shares a
 		// part of it, and a part the page lists twice is judged once. A
 		// stream an earlier page shares has its operands judged there alone,
 		// and the resources its names read judged again only under resources
 		// of the page's own; see [markJudgedContents].
-		page := &vctx.pages[i]
 		if page.contentJudged || !page.hasContent() {
-			continue
+			return
 		}
 		read := page.reading(ctx)
 		ops, overflows, err := read.ops, read.overflows, read.err
 		if err != nil {
 			doc.Logger.Debug("compliance.file_structure: cannot parse page content", "page", i+1, "error", err)
-			continue
+			return
 		}
 		where := fmt.Sprintf("page %d (stream content)", i+1)
 		if !page.contentBytesJudged {
-			results = append(results, checkOperandLimits(ctx, ops, countOverflows(overflows), where, false, maxStr, profile)...)
+			*results = append(*results, checkOperandLimits(ctx, ops, countOverflows(overflows), where, false, maxStr, profile)...)
 		}
-		results = append(results, operatorNameLimits(ctx, doc, ops, func() ast.PdfDict { return page.resources }, judgedReads, where, profile)...)
+		*results = append(*results, operatorNameLimits(ctx, doc, ops, func() ast.PdfDict { return page.resources }, judgedReads, where, profile)...)
 	}
 
-	// A resource dictionary reads some names again, each time veraPDF reaches
-	// it, and once for the document when written as an indirect object; see
-	// [resourceNameLimits].
-	judgedResources := make(map[int]bool)
-	resourceNames := func(res ast.PdfDict, resNum int, where string) {
-		if res == nil || judgedResources[resNum] {
+	finish := func(ctx context.Context) {
+		if ctx.Err() != nil {
 			return
 		}
-		if resNum != 0 {
-			judgedResources[resNum] = true
+		// A resource dictionary reads some names again, each time veraPDF
+		// reaches it, and once for the document when written as an indirect
+		// object; see [resourceNameLimits].
+		judgedResources := make(map[int]bool)
+		resourceNames := func(res ast.PdfDict, resNum int, where string) {
+			if res == nil || judgedResources[resNum] {
+				return
+			}
+			if resNum != 0 {
+				judgedResources[resNum] = true
+			}
+			*results = append(*results, resourceNameLimits(ctx, doc, res, where, profile)...)
 		}
-		results = append(results, resourceNameLimits(ctx, doc, res, where, profile)...)
-	}
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
+		for i := range vctx.pages {
+			if ctx.Err() != nil {
+				return
+			}
+			res, resNum := pageResources(&vctx.pages[i])
+			resourceNames(res, resNum, fmt.Sprintf("page %d resources", i+1))
 		}
-		res, resNum := pageResources(&vctx.pages[i])
-		resourceNames(res, resNum, fmt.Sprintf("page %d resources", i+1))
-	}
 
-	walk := newDrawnStreamWalk(vctx, func(s *drawnStream) {
-		results = append(results, checkOperandLimits(ctx, s.ops, s.overflow, streamContentWhere(s.objNum), s.colourOff, maxStr, profile)...)
-		results = append(results, operatorNameLimits(ctx, doc, s.ops, func() ast.PdfDict { return appearanceResources(ctx, doc, s.resources, s.pageRes) }, judgedReads, streamContentWhere(s.objNum), profile)...)
-		resourceNames(s.resources, s.resourcesNum, streamContentWhere(s.objNum)+" resources")
-	})
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
+		walk := newDrawnStreamWalk(vctx, func(s *drawnStream) {
+			*results = append(*results, checkOperandLimits(ctx, s.ops, s.overflow, streamContentWhere(s.objNum), s.colourOff, maxStr, profile)...)
+			*results = append(*results, operatorNameLimits(ctx, doc, s.ops, func() ast.PdfDict { return appearanceResources(ctx, doc, s.resources, s.pageRes) }, judgedReads, streamContentWhere(s.objNum), profile)...)
+			resourceNames(s.resources, s.resourcesNum, streamContentWhere(s.objNum)+" resources")
+		})
+		for i := range vctx.pages {
+			if ctx.Err() != nil {
+				return
+			}
+			walk.walkPage(ctx, &vctx.pages[i], i+1)
 		}
-		walk.walkPage(ctx, &vctx.pages[i], i+1)
+		*results = withoutZeroRule(*results)
 	}
-	return withoutZeroRule(results)
+	return pageCheck{step: step, finish: finish}
 }
 
 // checkOperandLimits checks the strings, names, integers and reals of one
