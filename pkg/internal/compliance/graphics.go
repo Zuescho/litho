@@ -36,12 +36,9 @@ func checkGraphicsGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		results = append(results, checkExtGStateGraphics(ctx, doc, scope, collectDrawnResources(s.ops), profile, part, s.pageNum, judgedGS)...)
 	})
 
-	for i := range vctx.pages {
-		p := &vctx.pages[i]
-		if ctx.Err() != nil {
-			return results
-		}
-
+	// One page loop: the page's content, the graphics states it sets and the
+	// streams it draws read one reading of the page ([visitPages]).
+	visitPages(ctx, vctx.pages, func(ctx context.Context, i int, p *pageCtx) {
 		res := p.resources
 		// A content stream an earlier page shares under the same resources is
 		// judged there alone; see [markJudgedContents].
@@ -85,7 +82,7 @@ func checkGraphicsGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		// appearances the page draws, and whatever those draw in turn, with
 		// the graphics states each of them sets.
 		drawn.walkPage(ctx, p, i+1)
-	}
+	})
 
 	doc.Logger.Debug("compliance.graphics: checks complete", "violations", len(results))
 	return results
