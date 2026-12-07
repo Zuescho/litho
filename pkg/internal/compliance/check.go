@@ -286,6 +286,12 @@ func collectPageContexts(ctx context.Context, doc *document.Document, catalog as
 		}
 		if set != nil && len(contentBytes) > 0 {
 			set.readings.seed(key, contentBytes)
+			if ok && contentErr == nil && set.plainPages[key] == nil {
+				if set.plainPages == nil {
+					set.plainPages = make(map[string]*pageCtx)
+				}
+				set.plainPages[key] = &pages[i]
+			}
 		}
 	}
 	markJudgedContents(ctx, doc, pages)

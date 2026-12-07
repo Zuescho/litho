@@ -62,3 +62,42 @@ func TestPagesSharingAContentStreamReadItOnce(t *testing.T) {
 		})
 	}
 }
+
+// ownContentPDF builds a document of pages pages, each with a content stream
+// of its own of ops path operations.
+func ownContentPDF(pages, ops int) []byte {
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", ""}
+	var kids strings.Builder
+	for i := range pages {
+		fmt.Fprintf(&kids, "%d 0 R ", len(objs)+1+2*i)
+		objs = append(objs,
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents %d 0 R >>", len(objs)+2),
+			defaultStream("", strings.Repeat(fmt.Sprintf("%d 10 m 20 30 l S\n", i), ops)))
+	}
+	objs[1] = fmt.Sprintf("<< /Type /Pages /Kids [%s] /Count %d >>", kids.String(), pages)
+	return cyclePDF(objs...)
+}
+
+// ownContentAllocCeiling bounds what validating 40 pages of [ownContentPDF]
+// of 20,000 operations each allocates at PDF/UA-1: 965 MiB when four of the
+// accessibility checks decoded and parsed each page again, 202 MiB through
+// the run's readings.
+const ownContentAllocCeiling = 400 << 20
+
+// TestPageContentReadThroughTheRunsReading pins that the accessibility checks
+// read a page's content through the reading the run keeps for the page
+// ([resolvePageOps]), within [ownContentAllocCeiling].
+//
+// It is not parallel: runtime.ReadMemStats reports TotalAlloc for the whole
+// process, and a parallel test would count what the others allocate.
+func TestPageContentReadThroughTheRunsReading(t *testing.T) {
+	data := ownContentPDF(40, 20_000)
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	validateCounted(t, data, string(models.PDFUA1))
+	runtime.ReadMemStats(&after)
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > ownContentAllocCeiling {
+		t.Errorf("validation allocated %d MiB, ceiling %d MiB", alloc>>20, ownContentAllocCeiling>>20)
+	}
+}

@@ -44,6 +44,13 @@ type sharedPageContents struct {
 	// readings keeps the readings of the pages the checks asked for last
 	// ([pageReadings]).
 	readings pageReadings
+
+	// plainPages holds, by the key of the content it reads
+	// ([pageContentKey]), the first page of the run that reads a plain
+	// content: one that decodes to some bytes and is no composed page.
+	// [collectPageContexts] fills it before the check groups start, and
+	// [resolvePageOps] reads such a content through that page's reading.
+	plainPages map[string]*pageCtx
 }
 
 // sharedPageContent is one content several pages read.
@@ -191,12 +198,60 @@ func parsePageContent(ctx context.Context, data []byte) ([]content.Operation, er
 	return shared.plain, shared.plainErr
 }
 
+// plainReading returns the page of the run that reads the plain content
+// page's /Contents names ([sharedPageContents.plainPages]), nil when page
+// reads no such content or ctx carries no run.
+func plainReading(ctx context.Context, page ast.PdfDict) *pageCtx {
+	set, _ := ctx.Value(sharedPageContentsKey{}).(*sharedPageContents)
+	if set == nil || set.plainPages == nil {
+		return nil
+	}
+	key, ok := pageContentKey(page["Contents"])
+	if !ok {
+		return nil
+	}
+	return set.plainPages[key]
+}
+
 // resolvePageOps returns the operations of page's content, as
 // [parsePageContent] reads the bytes [resolvePageContentBytes] returns, with
 // no copy of a composed page's content ([pagePart]). present is false for a
 // page with no content to read, readErr is [resolvePageContentBytes]'s and
 // parseErr [parsePageContent]'s.
+//
+// A plain content the run collected is read through its page's reading
+// ([plainReading]), which the run's [pageReadings] keeps for the other checks
+// that read the page, rather than decoded and parsed again for each walk
+// that calls this. That reading is [content.ParseStreamDataForCompliance]'s,
+// whose operations and error are [content.ParseStreamData]'s: its format
+// checking records violations without changing what the parse reads, and it
+// differs only where veraPDF gives up on the stream, where it returns nothing
+// and the plain parse may return an error. A reading with neither operations
+// nor an error, which a stream veraPDF gives up on and a stream of white
+// space alone both give, is decoded and parsed by [parsePageContent].
+//
+// # Corpus evidence
+//
+//   - pdfjs bug956965.pdf: at PDF/UA-1 the accessibility checks decoded and
+//     parsed its 63 page content streams four times each beside the reading
+//     the run keeps. Read through that reading, its validation takes 0.22 s
+//     and allocates 193 MB, where it took 0.56 to 0.60 s and 490 MB.
+//   - pdfjs pdf.pdf: at PDF/UA-1 its 1,309 page content streams were decoded
+//     six times each, and are decoded once through the readings: the
+//     validation takes 9.2 to 9.5 s and allocates 6.9 GB, where it took 10.6
+//     to 11.3 s and 8.8 to 9.0 GB.
+//   - verapdf, litho/pdf, facturx, pdfjs, govdocs/pdf: the violations of
+//     every file at PDF/A-1b, PDF/A-2b, PDF/A-4 and PDF/UA-1 are the same,
+//     their order included.
+//   - verapdf, litho/pdf, facturx, pdfjs: every remediation at PDF/A-1b,
+//     PDF/A-2b and PDF/UA-1, default and aggressive, writes the same bytes,
+//     fixes and residual rules.
 func resolvePageOps(ctx context.Context, doc *document.Document, page ast.PdfDict) (ops []content.Operation, present bool, readErr, parseErr error) {
+	if p := plainReading(ctx, page); p != nil {
+		if read := p.reading(ctx); read.ops != nil || read.err != nil {
+			return read.ops, true, nil, read.err
+		}
+	}
 	if parts, composed, err := composedParts(ctx, doc, page); composed {
 		if err != nil {
 			return nil, false, err, nil
