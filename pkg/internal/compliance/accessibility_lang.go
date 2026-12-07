@@ -40,9 +40,9 @@ var spanLangSubjects = []struct {
 // promptly. Anti-DoS guard, not spec-mandated.
 const contentOpCancelCheckInterval = 200
 
-// checkMarkedContentLang validates the language tag of any /Lang set on a
-// marked-content property list in content (see [forEachContentLang] for which
-// ones). A /Lang on a marked-content property list is a language tag like any
+// markedContentLangCheck returns the page check that validates the language
+// tag of any /Lang set on a marked-content property list in content (see
+// [forEachContentLang] for which ones). A /Lang on a marked-content property list is a language tag like any
 // other, so it must match the RFC 3066 / BCP 47 grammar; an ill-formed value
 // fails UA-1 §7.2 t29 or UA-2 §8.4.4 t2. The dict-based catalog and
 // structure-tree checks operate on object dictionaries and never reach
@@ -55,14 +55,15 @@ const contentOpCancelCheckInterval = 200
 //     or forms spell "/Lang" in their content, the count equals veraPDF's on
 //     every file at PDF/UA-1 and PDF/UA-2, as it did when a DP operator
 //     counted and forms and annotation appearances did not.
-func checkMarkedContentLang(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string) []Violation {
+//
+// It states its violations into results, and is false outside PDF/UA.
+func markedContentLangCheck(ctx context.Context, doc *document.Document, profile string, results *[]Violation) (pageCheck, bool) {
 	if !IsPDFUA(profile) {
-		return nil
+		return pageCheck{}, false
 	}
 	rule := langValidRule(profile)
 
-	var results []Violation
-	forEachContentLang(ctx, doc, catalog, func(pageNum int, langObj ast.PdfObject, _ string) {
+	return pageCheck{step: contentLangStep(doc, func(pageNum int, langObj ast.PdfObject, _ string) {
 		// Best-effort: a /Lang that resolves to a non-string is reported as the
 		// empty tag it decodes to, which fails the Language-Tag grammar just as
 		// the malformed value does.
@@ -73,30 +74,22 @@ func checkMarkedContentLang(ctx context.Context, doc *document.Document, catalog
 		// permitted. This pass runs only under PDF/UA (guarded above).
 		tag := strings.TrimSpace(document.DecodePdfString(lang))
 		if tag == "" || !IsValidUALangTag(lang) {
-			results = append(results, failf(rule,
+			*results = append(*results, failf(rule,
 				"page %d: marked-content /Lang %q is not a valid language tag", pageNum, tag)...)
 		}
-	})
-	return results
+	})}, true
 }
 
-// forEachPageContentOps parses every page content stream and invokes fn with the
-// page index, the page and the parsed operations. A page whose content is
-// absent or unparsable is skipped. fn returns true to stop the scan early.
-func forEachPageContentOps(ctx context.Context, doc *document.Document, catalog ast.PdfDict, fn func(pageIdx int, page *pageObject, ops []content.Operation) bool) {
-	pages := collectPageObjects(ctx, doc, catalog)
-	for pageIdx := range pages {
-		if ctx.Err() != nil {
-			return
-		}
-		page := &pages[pageIdx]
-		ops, present, readErr, err := resolvePageOps(ctx, doc, page.dict)
+// pageContentOpsStep returns the step of a page loop ([visitPages]) that
+// invokes fn with the page index, the page and its parsed operations. A page
+// whose content is absent or unparsable is skipped.
+func pageContentOpsStep(doc *document.Document, fn func(pageIdx int, page *pageCtx, ops []content.Operation)) pageStep {
+	return func(ctx context.Context, i int, p *pageCtx) {
+		ops, present, readErr, err := resolvePageOps(ctx, doc, p.dict)
 		if readErr != nil || !present || err != nil {
-			continue
-		}
-		if fn(pageIdx, page, ops) {
 			return
 		}
+		fn(i, p, ops)
 	}
 }
 
@@ -218,9 +211,10 @@ func (m *markedContentProps) pageRes(ctx context.Context) ast.PdfDict {
 	return resolveResources(ctx, m.doc, m.page)
 }
 
-// checkSpanMarkedContentLang reports ISO 14289-1 §7.2 t30, t31 and t32: text
-// carried by the /ActualText, /Alt and /E entries of a /Span marked-content
-// sequence must have a determinable natural language.
+// spanMarkedContentLangCheck returns the page check that reports ISO 14289-1
+// §7.2 t30, t31 and t32: text carried by the /ActualText, /Alt and /E entries
+// of a /Span marked-content sequence must have a determinable natural
+// language.
 //
 // The three rules share one shape, differing only in the property key:
 //
@@ -236,19 +230,22 @@ func (m *markedContentProps) pageRes(ctx context.Context) ast.PdfDict {
 // Presence decides, never the value: an empty /Lang is a non-null COSString for
 // veraPDF and determines the language, exactly as §7.2 t34 already treats it. A
 // malformed tag is a present one here; its grammar is reported separately by
-// [checkMarkedContentLang] as §7.2 t29.
+// [markedContentLangCheck] as §7.2 t29.
 //
 // PDF/UA-2 is out of scope: PDFUA-2-ISO32005.xml declares no SEMarkedContent
 // rule and no inheritedLang term, so ISO 32005 has no counterpart to implement.
-func checkSpanMarkedContentLang(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string) []Violation {
+//
+// It states its violations into results, and is false when the check has
+// nothing to judge.
+func spanMarkedContentLangCheck(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string, results *[]Violation) (pageCheck, bool) {
 	if profile != "PDF/UA-1" {
-		return nil
+		return pageCheck{}, false
 	}
 
 	// gContainsCatalogLang: a catalog /Lang that resolves to a string, the empty
 	// string included, determines the language for every marked-content sequence.
 	if hasStringKeyPresent(ctx, doc, catalog, "Lang") {
-		return nil
+		return pageCheck{}, false
 	}
 
 	var parentTree ast.PdfDict
@@ -258,12 +255,9 @@ func checkSpanMarkedContentLang(ctx context.Context, doc *document.Document, cat
 		parentTree, _ = document.ResolveDict(ctx, doc, treeRoot["ParentTree"])
 	}
 
-	var results []Violation
-	forEachPageContentOps(ctx, doc, catalog, func(pageIdx int, page *pageObject, ops []content.Operation) bool {
-		results = append(results, spanLangViolations(ctx, doc, parentTree, page.dict, page.effectiveResources(ctx, doc), pageIdx, ops)...)
-		return ctx.Err() != nil
-	})
-	return results
+	return pageCheck{step: pageContentOpsStep(doc, func(pageIdx int, page *pageCtx, ops []content.Operation) {
+		*results = append(*results, spanLangViolations(ctx, doc, parentTree, page.dict, page.resources, pageIdx, ops)...)
+	})}, true
 }
 
 // spanLangViolations scans one page's operations for /Span marked-content
@@ -516,11 +510,15 @@ func pageParentTreeEntries(ctx context.Context, doc *document.Document, parentTr
 	return numberTreeLookup(ctx, doc, parentTree, intconv.Clamp(key), 0, make(map[int]bool))
 }
 
-// checkLangRequired ensures the catalog has a /Lang key with a valid RFC 3066 tag.
+// langRequiredCheck returns the page checks that ensure the catalog has a
+// /Lang key with a valid RFC 3066 tag.
 // Rule mapping:
 //   - Missing /Lang or empty /Lang in catalog -> langRequiredRule (t34 for PDF/UA-1, 8.4.4 t01 for PDF/UA-2)
 //   - Present but invalid /Lang format        -> langValidRule (t29 for PDF/UA-1, 8.4.4 t02 for PDF/UA-2)
-func checkLangRequired(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string) []Violation {
+//
+// The last finish states the violations into results; when the answer needs
+// no page there is no check, and results holds it on return.
+func langRequiredCheck(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string, results *[]Violation) []pageCheck {
 	langRule := langRequiredRule(profile)
 	validRule := langValidRule(profile)
 
@@ -533,7 +531,8 @@ func checkLangRequired(ctx context.Context, doc *document.Document, catalog ast.
 		// not the undeterminable-language path. Only a genuinely absent /Lang
 		// takes the determinability path below.
 		if langPresentButEmpty(ctx, doc, catalog) {
-			return failf(validRule, "catalog /Lang is empty")
+			*results = failf(validRule, "catalog /Lang is empty")
+			return nil
 		}
 
 		// PDF/UA-2 §8.4.4 requires catalog /Lang explicitly (t1); the grammar of
@@ -541,42 +540,57 @@ func checkLangRequired(ctx context.Context, doc *document.Document, catalog ast.
 		// fires §8.4.4 t2), since the catalog-present struct-walk below is
 		// skipped on this early return.
 		if profile == "PDF/UA-2" {
-			return append(fail(langRule, "catalog"), validateStructureLangs(ctx, doc, catalog, validRule)...)
+			*results = append(fail(langRule, "catalog"), validateStructureLangs(ctx, doc, catalog, validRule)...)
+			return nil
 		}
 
 		// PDF/UA-1 §7.2 t34: natural language must be determinable. If catalog
 		// /Lang is absent, the language can still be determined through the
 		// structure tree. The tree root or individual elements may carry /Lang.
-		results := checkStructureTreeLangCoverage(ctx, doc, catalog, langRule, validRule)
-		results = append(results, checkAnnotFormLang(ctx, doc, catalog)...)
-
-		// §7.2 t33: the document metadata's natural language must be
-		// determinable. With no catalog /Lang, each language alternative in the
-		// metadata must name its language: one whose single item is qualified
-		// only "x-default" leaves it undetermined.
-		//
-		// The rule's subject is a language alternative (veraPDF's XMPLangAlt,
-		// test xDefault == false || gContainsCatalogLang == true), so a packet
-		// carrying no alternative at all presents nothing to qualify and passes.
-		// Reporting on a bare packet flagged every metadata stream without a
-		// dc:title or dc:description.
-		//
-		// A packet that is not well-formed XML presents no alternative either:
-		// XML 1.0 §2.1 gives it no infoset, so veraPDF builds no XMPLangAlt
-		// from it. Reading one out of a malformed packet condemned a document
-		// on a qualifier only litho's lenient scan could see.
-		if documentMetadataLangUndetermined(ctx, doc, catalog) {
-			results = append(results, fail(Rule_14289_1_7_2_t33, "document metadata")...)
-		}
-		return results
+		var coverage []Violation
+		checks := structureTreeLangCoverageCheck(ctx, doc, catalog, langRule, validRule, &coverage)
+		return append(checks, pageCheck{finish: func(context.Context) {
+			coverage = append(coverage, catalogLangAbsent(ctx, doc, catalog)...)
+			*results = coverage
+		}})
 	}
 
 	if !langEntryValid(ctx, doc, catalog) {
-		return failf(validRule, "lang=%s", catalogLang)
+		*results = failf(validRule, "lang=%s", catalogLang)
+		return nil
 	}
 
 	// Catalog provides global /Lang. Validate /Lang format in structure elements.
-	return validateStructureLangs(ctx, doc, catalog, validRule)
+	*results = validateStructureLangs(ctx, doc, catalog, validRule)
+	return nil
+}
+
+// catalogLangAbsent returns the violations of ISO 14289-1, 7.2 a document
+// whose catalog states no /Lang fails besides the text the structure tree
+// leaves undetermined ([structureTreeLangCoverageCheck]): the /Lang of its
+// annotations and form fields, and the language of its metadata.
+func catalogLangAbsent(ctx context.Context, doc *document.Document, catalog ast.PdfDict) []Violation {
+	results := checkAnnotFormLang(ctx, doc, catalog)
+
+	// §7.2 t33: the document metadata's natural language must be
+	// determinable. With no catalog /Lang, each language alternative in the
+	// metadata must name its language: one whose single item is qualified
+	// only "x-default" leaves it undetermined.
+	//
+	// The rule's subject is a language alternative (veraPDF's XMPLangAlt,
+	// test xDefault == false || gContainsCatalogLang == true), so a packet
+	// carrying no alternative at all presents nothing to qualify and passes.
+	// Reporting on a bare packet flagged every metadata stream without a
+	// dc:title or dc:description.
+	//
+	// A packet that is not well-formed XML presents no alternative either:
+	// XML 1.0 §2.1 gives it no infoset, so veraPDF builds no XMPLangAlt
+	// from it. Reading one out of a malformed packet condemned a document
+	// on a qualifier only litho's lenient scan could see.
+	if documentMetadataLangUndetermined(ctx, doc, catalog) {
+		results = append(results, fail(Rule_14289_1_7_2_t33, "document metadata")...)
+	}
+	return results
 }
 
 // documentMetadataLangUndetermined reports whether any metadata stream the
@@ -799,9 +813,9 @@ func checkFieldTULang(ctx context.Context, doc *document.Document, treeRoot ast.
 	}
 }
 
-// checkStructureTreeLangCoverage verifies that all structure elements can
-// determine their natural language through /Lang inheritance in the structure
-// tree, even when catalog /Lang is absent. An element inherits /Lang from its
+// structureTreeLangCoverageCheck returns the page checks that verify that all
+// structure elements can determine their natural language through /Lang
+// inheritance in the structure tree, even when catalog /Lang is absent. An element inherits /Lang from its
 // nearest ancestor that carries a non-empty /Lang value.
 //
 // §7.2 t34 takes SETextItem as its object, so it is stated once per text item
@@ -820,7 +834,11 @@ func checkFieldTULang(ctx context.Context, doc *document.Document, treeRoot ast.
 //     238, and moves no rule set. The two left are litho baretree_2b.pdf,
 //     whose root /Count lets veraPDF read four of its five pages, and litho
 //     complex_ua2.pdf, whose element with no /P veraPDF drops from the tree.
-func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document, catalog ast.PdfDict, langRule, validRule Rule) []Violation {
+//
+// The last finish states the violations into results: the text items the
+// pages show are read in one page loop, and then the structure tree, which
+// judges an element by the text it owns on every page.
+func structureTreeLangCoverageCheck(ctx context.Context, doc *document.Document, catalog ast.PdfDict, langRule, validRule Rule, results *[]Violation) []pageCheck {
 	treeRoot, err := document.ResolveDict(ctx, doc, catalog["StructTreeRoot"])
 	if err != nil || treeRoot == nil {
 		// No structure tree, so no element can carry a /Lang. ISO 14289-1 §7.2
@@ -834,13 +852,18 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 		// operator is the only source of a language, so the scan reads it per
 		// item rather than taking the document-wide answer the tree walk below
 		// has to settle for.
-		return undeterminedTextViolations(langRule, "catalog", documentUndeterminedText(ctx, doc, catalog, false))
+		var found undeterminedText
+		text := documentUndeterminedText(ctx, doc, catalog, false, &found)
+		return []pageCheck{{step: text.step, finish: func(context.Context) {
+			*results = undeterminedTextViolations(langRule, "catalog", found)
+		}}}
 	}
 
 	// Structure tree root /Lang provides fallback for all elements.
 	rootLang := resolveNonEmptyLang(ctx, doc, treeRoot)
 	if rootLang != "" && !langEntryValid(ctx, doc, treeRoot) {
-		return failf(validRule, "lang=%s, StructTreeRoot", rootLang)
+		*results = failf(validRule, "lang=%s, StructTreeRoot", rootLang)
+		return nil
 	}
 
 	// A /Lang set inline via a BDC marked-content operator also makes the
@@ -849,8 +872,24 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 	// resolved through the marked-content sequence that owns each element's
 	// text: a tag on one sequence leaves the text of every other sequence
 	// undetermined.
-	textElems := structElemsShowingText(ctx, doc, catalog, treeRoot)
+	textElems := make(map[int]mcidText)
+	var checks []pageCheck
+	if c, ok := structElemsShowingText(ctx, doc, treeRoot, textElems); ok {
+		checks = append(checks, c)
+	}
+	var unowned undeterminedText
+	checks = append(checks, documentUndeterminedText(ctx, doc, catalog, true, &unowned))
+	checks = append(checks, pageCheck{finish: func(context.Context) {
+		*results = judgeStructureTreeLangCoverage(ctx, doc, treeRoot, langRule, validRule, textElems, unowned)
+	}})
+	return checks
+}
 
+// judgeStructureTreeLangCoverage judges the elements of the structure tree
+// under treeRoot by the text items textElems says each owns, then the text
+// items unowned counts, which no element owns; see
+// [structureTreeLangCoverageCheck].
+func judgeStructureTreeLangCoverage(ctx context.Context, doc *document.Document, treeRoot ast.PdfDict, langRule, validRule Rule, textElems map[int]mcidText, unowned undeterminedText) []Violation {
 	results := newViolationSink(ctx)
 	walkStructureElementsWithLang(ctx, doc, treeRoot, hasStringKeyPresent(ctx, doc, treeRoot, "Lang"),
 		func(elem ast.PdfDict, path string, objNum int, ancestorLang bool) {
@@ -911,8 +950,7 @@ func checkStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 	// marked-content sequence, or inside one with no /MCID, draws §7.2 t34.
 	// Text in an MCID-bearing sequence belongs to its owning element, which the
 	// walk above already judges, so the scan treats that sequence as covered.
-	results.add(undeterminedTextViolations(langRule, "text outside the structure tree",
-		documentUndeterminedText(ctx, doc, catalog, true))...)
+	results.add(undeterminedTextViolations(langRule, "text outside the structure tree", unowned)...)
 
 	return results.violations()
 }
@@ -932,9 +970,10 @@ func undeterminedTextViolations(rule Rule, subject string, found undeterminedTex
 	return results
 }
 
-// structElemsShowingText returns, keyed by object number, the structure
-// elements that own text shown by a page content stream, with what
-// [mcidText] says of that text.
+// structElemsShowingText returns the page check that fills elems, keyed by
+// object number, with the structure elements that own text shown by a page
+// content stream and what [mcidText] says of that text, or false when the
+// tree has no /ParentTree, through which no element owns any.
 //
 // ISO 14289-1 §7.2 t34 has SETextItem as its object, so only an element that
 // owns a text-showing operator can carry one. Ownership follows the forward link
@@ -953,21 +992,20 @@ func undeterminedTextViolations(rule Rule, subject string, found undeterminedTex
 //   - verapdf 7.2-t22-fail-a: the /Figure owning MCID 6 carries no /Lang, yet
 //     veraPDF reports no t34 because that sequence draws an image XObject
 //     rather than text.
-func structElemsShowingText(ctx context.Context, doc *document.Document, catalog, treeRoot ast.PdfDict) map[int]mcidText {
-	elems := make(map[int]mcidText)
+func structElemsShowingText(ctx context.Context, doc *document.Document, treeRoot ast.PdfDict, elems map[int]mcidText) (pageCheck, bool) {
 	ptDict, err := document.ResolveDict(ctx, doc, treeRoot["ParentTree"])
 	if err != nil || ptDict == nil {
-		return elems
+		return pageCheck{}, false
 	}
 
 	// veraPDF validates each object once, so a content stream two pages share
 	// shows its text items once.
 	counted := make(map[int]bool)
-	forEachPageContentOps(ctx, doc, catalog, func(_ int, page *pageObject, ops []content.Operation) bool {
+	return pageCheck{step: pageContentOpsStep(doc, func(_ int, page *pageCtx, ops []content.Operation) {
 		// Truncation empties arr, which drops elements from textElems
 		// entirely, so no finding is manufactured.
 		arr, _ := pageParentTreeEntries(ctx, doc, ptDict, page.dict)
-		props := &markedContentProps{doc: doc, page: page.dict, resources: page.effectiveResources(ctx, doc)}
+		props := &markedContentProps{doc: doc, page: page.dict, resources: page.resources}
 		count := firstContentVisit(counted, page.dict["Contents"])
 		for mcid, text := range mcidTextItems(ctx, ops, props) {
 			if mcid >= len(arr) {
@@ -983,9 +1021,7 @@ func structElemsShowingText(ctx context.Context, doc *document.Document, catalog
 				elems[ref.ObjectNum] = owned
 			}
 		}
-		return ctx.Err() != nil
-	})
-	return elems
+	})}, true
 }
 
 // mcidText is what the text a marked-content identifier, or a structure
@@ -1087,9 +1123,10 @@ func (u *undeterminedText) add(o undeterminedText) {
 	u.items += o.items
 }
 
-// documentUndeterminedText reports whether any page paints text that no
-// enclosing marked-content /Lang covers, following a Do into the Form XObjects
-// the page invokes, and counts the text items that show it.
+// documentUndeterminedText returns the page check that finds, into found,
+// whether any page paints text that no enclosing marked-content /Lang covers,
+// following a Do into the Form XObjects the page invokes, and counts the text
+// items that show it.
 //
 // ISO 14289-1 §7.2 t34 takes SETextItem as its object and passes it on
 // Lang != null, so the rule has a subject only where text is shown and nothing
@@ -1109,7 +1146,7 @@ func (u *undeterminedText) add(o undeterminedText) {
 // The test is stated once per text item, and veraPDF validates each object
 // once, so a page content stream or a form met before adds no item: a content
 // stream two pages share, or a form two streams draw, shows its text once.
-func documentUndeterminedText(ctx context.Context, doc *document.Document, catalog ast.PdfDict, mcidCovers bool) undeterminedText {
+func documentUndeterminedText(ctx context.Context, doc *document.Document, catalog ast.PdfDict, mcidCovers bool, found *undeterminedText) pageCheck {
 	var parentTree ast.PdfDict
 	if mcidCovers {
 		// Best-effort: a missing or unresolvable tree or ParentTree leaves it nil,
@@ -1119,37 +1156,32 @@ func documentUndeterminedText(ctx context.Context, doc *document.Document, catal
 			parentTree, _ = document.ResolveDict(ctx, doc, treeRoot["ParentTree"])
 		}
 	}
-	var found undeterminedText
 	counted := make(map[int]bool)
-	for _, po := range collectPageObjects(ctx, doc, catalog) {
+	return pageCheck{step: func(ctx context.Context, _ int, po *pageCtx) {
 		page := po.dict
-		if ctx.Err() != nil {
-			return found
-		}
 		ops, present, readErr, err := resolvePageOps(ctx, doc, page)
 		if readErr != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot read page content", "error", readErr)
 			found.shows = true
-			continue
+			return
 		}
 		if !present {
-			continue
+			return
 		}
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse page content", "error", err)
 			found.shows = true
-			continue
+			return
 		}
 		// The visited set is per page: a Form XObject with no /Resources of its
 		// own resolves its nested names against the invoking page's, so the same
 		// XObject can reach different content from two pages. counted is the
 		// document's, and only decides what counts as an item.
-		res := po.effectiveResources(ctx, doc)
+		res := po.resources
 		props := &markedContentProps{doc: doc, page: page, resources: res, parentTree: parentTree}
 		scan := textLangScan{doc: doc, mcidCovers: mcidCovers, seen: make(map[int]bool), counted: counted}
 		found.add(scan.ops(ctx, ops, props, res, false, 0, firstContentVisit(counted, page["Contents"])))
-	}
-	return found
+	}}
 }
 
 // textLangScan carries one page's [documentUndeterminedText] scan: whether an
@@ -1241,7 +1273,7 @@ func markedContentHasMCID(ctx context.Context, props *markedContentProps, op con
 // operator carries a /Lang key. Presence is what counts, not the value: veraPDF
 // takes the language as determined from the first enclosing sequence holding the
 // key even when the tag is empty or malformed, and judges that value under UA-1
-// §7.2 t29 instead (see [checkMarkedContentLang]).
+// §7.2 t29 instead (see [markedContentLangCheck]).
 func markedContentLangPresent(ctx context.Context, props *markedContentProps, op content.Operation) bool {
 	pd := props.dict(ctx, op)
 	if pd == nil {
@@ -1421,7 +1453,7 @@ func checkOutlineLang(ctx context.Context, doc *document.Document, catalog ast.P
 
 	// If the catalog declares /Lang at all, outline entries inherit it and
 	// their language is determinable. A present-but-empty /Lang is an invalid
-	// Language-Tag (reported once as §7.2 t29 in checkLangRequired), not an
+	// Language-Tag (reported once as §7.2 t29 by langRequiredCheck), not an
 	// undeterminable-language defect, so it must not also fire t2 per outline.
 	// A catalog /Lang that resolves to null declares nothing (ISO 32000-1, 7.3.7
 	// and 7.3.10): veraPDF reports each outline item then, measured.

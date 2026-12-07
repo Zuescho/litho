@@ -17,8 +17,27 @@ func checkAccessibilityGroup(ctx context.Context, vctx *validationCtx) []Violati
 
 	results := make([]Violation, 0, 16)
 
+	// The checks that read the pages' content read each page once, in one page
+	// loop, each into its own slice, which the group lists where the check
+	// stands below.
+	var langRequired, markedLang, spanLang, marking, formDraws []Violation
+	checks := langRequiredCheck(ctx, doc, catalog, profile, &langRequired)
+	if c, ok := markedContentLangCheck(ctx, doc, profile, &markedLang); ok {
+		checks = append(checks, c)
+	}
+	if c, ok := spanMarkedContentLangCheck(ctx, doc, catalog, profile, &spanLang); ok {
+		checks = append(checks, c)
+	}
+	if c, ok := contentMarkingCheck(ctx, doc, catalog, profile, &marking); ok {
+		checks = append(checks, c)
+	}
+	if c, ok := formXObjectRestrictionsCheck(ctx, vctx, &formDraws); ok {
+		checks = append(checks, c)
+	}
+	runPageChecks(ctx, vctx.pages, checks...)
+
 	// Language (§7.2/§8.2): /Lang key required in catalog.
-	results = append(results, checkLangRequired(ctx, doc, catalog, profile)...)
+	results = append(results, langRequired...)
 
 	// Structure-element /Lang reached through an annotation or a form field
 	// (§7.2 t29 / §8.4.4 t2), which the structure-tree walk above never sees
@@ -27,12 +46,12 @@ func checkAccessibilityGroup(ctx context.Context, vctx *validationCtx) []Violati
 
 	// Marked-content /Lang format (§7.2 t29 / §8.4.4 t2): a /Lang set on a BDC
 	// sequence must be a valid language tag.
-	results = append(results, checkMarkedContentLang(ctx, doc, catalog, profile)...)
+	results = append(results, markedLang...)
 
 	// Span marked-content language (§7.2 t30/t31/t32, PDF/UA-1): text in the
 	// /ActualText, /Alt and /E entries of a /Span sequence needs a determinable
 	// language.
-	results = append(results, checkSpanMarkedContentLang(ctx, doc, catalog, profile)...)
+	results = append(results, spanLang...)
 
 	// Outline language (§7.2 t2, PDF/UA-1): outline entries must have determinable language.
 	results = append(results, checkOutlineLang(ctx, doc, catalog, profile)...)
@@ -114,7 +133,7 @@ func checkAccessibilityGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, checkPDFUA2FENoteRefs(ctx, doc, catalog, profile)...)
 
 	// Content marking (PDF/UA-1 §7.1 t3).
-	results = append(results, checkContentMarking(ctx, doc, catalog, profile)...)
+	results = append(results, marking...)
 
 	// Encryption permissions (PDF/UA-1 §7.16 t01).
 	results = append(results, checkEncryptionPermissions(ctx, doc, profile)...)
@@ -126,7 +145,7 @@ func checkAccessibilityGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, checkPDFUA1FormRole(ctx, doc, catalog, profile)...)
 
 	// Form XObject restrictions (PDF/UA-1 §7.20).
-	results = append(results, checkFormXObjectRestrictions(ctx, vctx)...)
+	results = append(results, formDraws...)
 
 	// PDF/UA-2 form structure checks (§8.10.1, §8.10.2.3).
 	results = append(results, checkPDFUA2FormStructure(ctx, doc, catalog, profile)...)

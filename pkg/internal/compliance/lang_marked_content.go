@@ -69,12 +69,26 @@ func forEachContentLang(ctx context.Context, doc *document.Document, catalog ast
 			return
 		}
 		page := &pages[pageIdx]
-		res := page.effectiveResources(ctx, doc)
-		if ops, present, readErr, err := resolvePageOps(ctx, doc, page.dict); readErr == nil && present && err == nil {
-			w.walk(ctx, ops, res, pageIdx+1, "", 0)
-		}
-		w.annotations(ctx, page.dict, res, pageIdx+1)
+		w.page(ctx, page, page.effectiveResources(ctx, doc), pageIdx+1)
 	}
+}
+
+// contentLangStep is [forEachContentLang] as the step of a page loop
+// ([visitPages]) over the pages of a validation run.
+func contentLangStep(doc *document.Document, visit func(pageNum int, langObj ast.PdfObject, origin string)) pageStep {
+	w := contentLangWalk{doc: doc, visit: visit, visited: make(map[int]bool)}
+	return func(ctx context.Context, i int, p *pageCtx) {
+		w.page(ctx, &p.pageObject, p.resources, i+1)
+	}
+}
+
+// page walks the content of page, the pageNum-th, whose resources are res,
+// then its annotation appearances.
+func (w *contentLangWalk) page(ctx context.Context, page *pageObject, res ast.PdfDict, pageNum int) {
+	if ops, present, readErr, err := resolvePageOps(ctx, w.doc, page.dict); readErr == nil && present && err == nil {
+		w.walk(ctx, ops, res, pageNum, "", 0)
+	}
+	w.annotations(ctx, page.dict, res, pageNum)
 }
 
 // contentLangWalk carries one [forEachContentLang] run: the callback and the

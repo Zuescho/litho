@@ -169,7 +169,7 @@ type formMarkingKey struct {
 	count    bool
 }
 
-// contentMarkingWalk carries one page's [checkContentMarking] walk: the page's
+// contentMarkingWalk carries one page's [contentMarkingCheck] walk: the page's
 // resources, which name the property lists a form's own leave out, the forms
 // already walked, per state around the Do, and the forms on the current chain,
 // so a form that draws itself is not walked again.
@@ -189,7 +189,7 @@ type contentMarkingWalk struct {
 	counted    map[int]bool
 }
 
-// checkContentMarking validates PDF/UA-1 §7.1:
+// contentMarkingCheck returns the page check that validates PDF/UA-1 §7.1:
 //   - t1: Artifact content must not appear inside tagged content
 //   - t2: Tagged content must not appear inside Artifact
 //   - t3: All painting operators must be inside a marked content span
@@ -257,15 +257,16 @@ type contentMarkingWalk struct {
 //     under the first page only.
 //   - litho/pdf multipage_2b.pdf: a PostScript XObject drawn untagged, which
 //     veraPDF does not count.
-func checkContentMarking(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string) []Violation {
+//
+// Its finish states the violations into out, and it is false outside PDF/UA.
+func contentMarkingCheck(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string, out *[]Violation) (pageCheck, bool) {
 	if !IsPDFUA(profile) {
-		return nil
+		return pageCheck{}, false
 	}
 	// Best-effort: no readable structure tree tags nothing, which is how
 	// veraPDF judges it too.
 	structTree, _ := document.ResolveDict(ctx, doc, catalog["StructTreeRoot"])
 
-	pages := collectPageObjects(ctx, doc, catalog)
 	counted := make(map[int]bool)
 	untaggedRule := Rule_14289_1_7_1_t03
 	if profile == "PDF/UA-2" {
@@ -275,23 +276,20 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 	// firstPainting is the first page painting untagged content, 0 when none
 	// does.
 	items, firstPainting := 0, 0
-	for i := range pages {
-		if ctx.Err() != nil {
-			return results.violations()
-		}
-		page := pages[i].dict
+	step := func(ctx context.Context, i int, p *pageCtx) {
+		page := p.dict
 		ops, present, readErr, err := resolvePageOps(ctx, doc, page)
 		if readErr != nil || !present {
-			continue
+			return
 		}
 		if err != nil {
 			doc.Logger.Debug("compliance.accessibility: cannot parse content stream", "error", err)
-			continue
+			return
 		}
 		// A page that states no /Resources inherits its nearest ancestor's (ISO
 		// 32000-1 §7.7.3.4), so a Do whose XObject a /Pages node defines still
 		// resolves; a page that states its own, even empty, does not inherit.
-		pageRes := pages[i].effectiveResources(ctx, doc)
+		pageRes := p.resources
 		w := contentMarkingWalk{
 			doc:        doc,
 			structTree: structTree,
@@ -320,14 +318,18 @@ func checkContentMarking(ctx context.Context, doc *document.Document, catalog as
 				"page %d content item %d not marked as Artifact or tagged", i+1, items)
 		}
 	}
-	// Untagged painting that left no item to count, a PostScript XObject or a
-	// stream veraPDF read on an earlier page, keeps the finding litho states
-	// for the document.
-	if items == 0 && firstPainting != 0 {
-		results.addf(untaggedRule,
-			"page %d content not marked as Artifact or tagged", firstPainting)
+	finish := func(ctx context.Context) {
+		// A cancelled run states what the pages read so far found.
+		if ctx.Err() == nil && items == 0 && firstPainting != 0 {
+			// Untagged painting that left no item to count, a PostScript
+			// XObject or a stream veraPDF read on an earlier page, keeps the
+			// finding litho states for the document.
+			results.addf(untaggedRule,
+				"page %d content not marked as Artifact or tagged", firstPainting)
+		}
+		*out = results.violations()
 	}
-	return results.violations()
+	return pageCheck{step: step, finish: finish}, true
 }
 
 // stream walks one content stream under the levels around it. holder is the

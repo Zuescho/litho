@@ -9,24 +9,25 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 )
 
-// checkFormXObjectRestrictions validates PDF/UA-1 §7.20: reference XObjects
-// are forbidden (t1), and a form XObject holding MCIDs is referenced once
-// (t2). See [formXObjectDrawsUA].
-func checkFormXObjectRestrictions(ctx context.Context, vctx *validationCtx) []Violation {
+// formXObjectRestrictionsCheck returns the page check that validates PDF/UA-1
+// §7.20: reference XObjects are forbidden (t1), and a form XObject holding
+// MCIDs is referenced once (t2). It states its violations into results, and
+// is false outside PDF/UA-1. See [formXObjectDrawsUA].
+func formXObjectRestrictionsCheck(ctx context.Context, vctx *validationCtx, results *[]Violation) (pageCheck, bool) {
 	if vctx.profile != "PDF/UA-1" {
-		return nil
+		return pageCheck{}, false
 	}
-	return formXObjectDrawsUA(ctx, vctx)
+	return pageCheck{step: formXObjectDrawsUA(ctx, vctx, results)}, true
 }
 
-// formXObjectDrawsUA judges the two rules ISO 14289-1, 7.20 states on a form
-// XObject at every reference to it: a reference made by a Do in a page's
-// content and in every stream [drawnStreamWalk] reaches (the forms a Do
-// paints, the cells of the tiling patterns an scn selects, the glyphs of the
-// Type 3 fonts text is shown with, annotation appearances), and a reference
-// made by an appearance entry, each annotation once for the document
-// ([annotationAppearances]). A form a /Resources lists and no Do draws is
-// never referenced.
+// formXObjectDrawsUA returns the page step that judges, into out, the two
+// rules ISO 14289-1, 7.20 states on a form XObject at every reference to it: a
+// reference made by a Do in a page's content and in every stream
+// [drawnStreamWalk] reaches (the forms a Do paints, the cells of the tiling
+// patterns an scn selects, the glyphs of the Type 3 fonts text is shown with,
+// annotation appearances), and a reference made by an appearance entry, each
+// annotation once for the document ([annotationAppearances]). A form a
+// /Resources lists and no Do draws is never referenced.
 //
 // Test 1 forbids reference XObjects: a form XObject whose dictionary carries
 // /Ref (ISO 32000-1, 8.10.4, Table 95 gives /Ref to forms alone). It restates
@@ -87,22 +88,21 @@ func checkFormXObjectRestrictions(ctx context.Context, vctx *validationCtx) []Vi
 //   - All corpora, at PDF/UA-1: counting every reference moves test 2 on two
 //     files only, both to veraPDF's count: pdfcpu pkg_testdata__RA_CI.pdf
 //     from 1 to 9 and verapdf PDF_UA-1__7.20-t02-fail-a.pdf from 1 to 2.
-func formXObjectDrawsUA(ctx context.Context, vctx *validationCtx) []Violation {
+func formXObjectDrawsUA(ctx context.Context, vctx *validationCtx, out *[]Violation) pageStep {
 	doc := vctx.doc
-	var results []Violation
 	// referenced holds the marked forms referenced once already; see
 	// GFPDXForm.getisUniqueSemanticParent, veraPDF-validation 1.30.
 	referenced := make(map[int]bool)
 	judge := func(dict ast.PdfDict, objNum int, where string) {
 		if knownKey(dict, "Ref") {
-			results = append(results, failf(Rule_14289_1_7_20_t01, "%s", where)...)
+			*out = append(*out, failf(Rule_14289_1_7_20_t01, "%s", where)...)
 		}
 		// A form written directly has no object to be referenced again.
 		if objNum == 0 || !knownKey(dict, "StructParents") {
 			return
 		}
 		if referenced[objNum] {
-			results = append(results, failf(Rule_14289_1_7_20_t02,
+			*out = append(*out, failf(Rule_14289_1_7_20_t02,
 				"%s: form XObject (obj %d) contains MCIDs and is referenced more than once", where, objNum)...)
 			return
 		}
@@ -162,11 +162,7 @@ func formXObjectDrawsUA(ctx context.Context, vctx *validationCtx) []Violation {
 	drawn := newDrawnStreamWalk(vctx, func(s *drawnStream) {
 		judgeDraws(appearanceResources(ctx, doc, s.resources, s.pageRes), s.ops, s.pageNum, 0)
 	})
-	for i := range vctx.pages {
-		if ctx.Err() != nil {
-			return results
-		}
-		p := &vctx.pages[i]
+	return func(ctx context.Context, i int, p *pageCtx) {
 		// A content stream an earlier page shares under the same resources
 		// draws what it drew there; see [markJudgedContents].
 		if !p.contentJudged {
@@ -181,5 +177,4 @@ func formXObjectDrawsUA(ctx context.Context, vctx *validationCtx) []Violation {
 		}
 		drawn.walkPage(ctx, p, i+1)
 	}
-	return results
 }
