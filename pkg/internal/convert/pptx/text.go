@@ -501,6 +501,9 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 		}
 	}
 	out.Style = r.runStyle(runChain(p.Child(ooxml.NSA, "endParaRPr"), pc), ts.sc)
+	// afterRTL holds whether the last run laid was cut by
+	// [directionPieces] and ends in a piece read right to left.
+	afterRTL := false
 	for _, k := range p.Kids() {
 		if len(out.Runs) >= maxRuns {
 			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a paragraph holds more than %d runs: the rest are left out", maxRuns))
@@ -560,7 +563,7 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 		}
 		r.runes += utf8.RuneCountInString(run.Text)
 		if k.Local == "r" {
-			if pieces := directionPieces(run.Style.Lang, run.Text); len(pieces) > 0 && len(out.Runs)+len(pieces) <= maxRuns {
+			if pieces := directionPieces(run.Style.Lang, run.Text, afterRTL); len(pieces) > 0 && len(out.Runs)+len(pieces) <= maxRuns {
 				for _, pc := range pieces {
 					part := run
 					part.Text, part.Embedding = pc.text, slides.EmbedLeftToRight
@@ -569,8 +572,12 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 					}
 					out.Runs = append(out.Runs, part)
 				}
+				afterRTL = pieces[len(pieces)-1].rtl
 				continue
 			}
+		}
+		if k.Local != "r" || run.Text != "" {
+			afterRTL = false
 		}
 		out.Runs = append(out.Runs, run)
 	}
@@ -653,11 +660,12 @@ type directionPiece struct {
 const maxDirectionPieces = 256
 
 // directionPieces cuts a run of a stated left-to-right language lang
-// whose text holds a right-to-left letter into the pieces PowerPoint
-// orders it by, nil for any other run: each stretch of right-to-left
-// characters (a letter of class R or AL, a character of a right-to-left
-// script's block, the Arabic comma among them, and the white space that
-// follows one) reads right to left, and every other stretch, numbers
+// whose text holds a right-to-left letter, or starts with white space
+// when afterRTL, into the pieces PowerPoint orders it by, nil for any
+// other run: each stretch of right-to-left characters (a letter of class
+// R or AL, a character of a right-to-left script's block, the Arabic
+// comma among them, and the white space that follows one) reads right
+// to left, and every other stretch, numbers
 // and Latin punctuation included, reads left to right; the paragraph
 // orders the pieces by its direction. UAX #9 alone gives a number after
 // a Hebrew word, and the neutrals before it, the right-to-left
@@ -665,9 +673,13 @@ const maxDirectionPieces = 256
 // ("שלום, עולם") are two pieces in the line's order, as PowerPoint
 // prints them, though a Hebrew reader reads them backwards.
 //
-// Not measured: white space that starts a run after a run of the same
-// language ending in a right-to-left letter; the rule cuts each run on
-// its own.
+// The white space that starts a run after a run cut so that its last
+// piece reads right to left (afterRTL) reads with that piece, as it
+// would in one run: the run is cut although it holds no right-to-left
+// letter. The prints show it for runs of one language; runs of two
+// left-to-right languages take the same rule. Any other character that
+// starts a run (a comma, a full stop, a closing bracket) reads left to
+// right, as it does after a right-to-left word in one run.
 //
 // # Corpus evidence
 //
@@ -695,13 +707,23 @@ const maxDirectionPieces = 256
 //     2026" as "5 רבמצד, 2026", "25 جمادى الثانية، 1448" with the Arabic
 //     comma and its space at the Arabic's left and 1448 at its right, and
 //     "05/12/2026 03:47 م" in its order.
-func directionPieces(lang, text string) []directionPiece {
+//   - probe, pptx: pptbidi7-runs.pptx, printed by PowerPoint for the web
+//     at 16:33 UTC on 7 December 2026, lays the en-US runs "A abc ",
+//     "דצמבר" and " 2026", and "B abc דצמבר" and " 2026", as the en-US
+//     "C abc " and fr-FR "דצמבר " before an en-US "2026": "abc", two
+//     spaces, the Hebrew word, "2026" against it; in a paragraph marked
+//     rtl="1", A's runs from the left as "2026", a space, the Hebrew
+//     word, "D abc ".
+func directionPieces(lang, text string, afterRTL bool) []directionPiece {
 	primary, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(lang)), "-")
-	if primary == "" || primary == "x" || rightToLeftLanguage(primary) || !holdsRightToLeft(text) {
+	if primary == "" || primary == "x" || rightToLeftLanguage(primary) {
+		return nil
+	}
+	if !holdsRightToLeft(text) && (!afterRTL || !startsWithSpace(text)) {
 		return nil
 	}
 	var out []directionPiece
-	start, rtl := 0, false
+	start, rtl := 0, afterRTL
 	for i, c := range text {
 		p, _ := bidi.LookupRune(c)
 		cls := p.Class()
@@ -716,6 +738,17 @@ func directionPieces(lang, text string) []directionPiece {
 		rtl = r
 	}
 	return append(out, directionPiece{text[start:], rtl})
+}
+
+// startsWithSpace reports whether text starts with white space, of bidi
+// class WS (UAX #9, Table 4).
+func startsWithSpace(text string) bool {
+	c, n := utf8.DecodeRuneInString(text)
+	if n == 0 {
+		return false
+	}
+	p, _ := bidi.LookupRune(c)
+	return p.Class() == bidi.WS
 }
 
 // rightToLeftChar reports whether c, of bidi class cls, reads right to

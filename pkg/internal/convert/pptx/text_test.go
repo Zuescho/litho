@@ -1365,6 +1365,17 @@ func TestText_RunEmbedding(t *testing.T) {
 //     slides 3 and 4.
 //   - probe, pptx: pptbidi5-languages.pptx, slide 2 line A: a he-IL
 //     "Hello world." keeps its full stop at its right.
+//   - probe, pptx: pptbidi7-runs.pptx, printed by PowerPoint for the web
+//     at 16:33 UTC on 7 December 2026: every line of its first three
+//     slides, but for four. On slide 1, line B prints "(abc)" with its
+//     brackets facing outwards and line E its letters backwards, as
+//     PowerPoint draws a he-IL run that starts with a bracket; line C
+//     prints "abc(123)" with its space at the right end, where the line
+//     below keeps it after "abc". The print glues the date and the time
+//     of the last rtl="1" line, its glyphs placed one by one; the line
+//     below keeps the space. A bracket drawn right to left is mirrored and
+//     read here as the character it stands for: line D reads ")123(" from
+//     the left and shows "(123)".
 func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 	t.Parallel()
 	rev := func(s string) string {
@@ -1436,6 +1447,24 @@ func TestText_RunEmbeddingOrdersTheLine(t *testing.T) {
 		{"he-IL list number, Latin", "", run("en-US", "G ") + run("he-IL", "1. abc"), "G  .1abc"},
 		{"he-IL Latin, full stop", "", run("en-US", "A ") + run("he-IL", "Hello world."), "A Hello world."},
 		{"he-IL brackets", "", run("en-US", "H ") + run("he-IL", "(abc) 123"), "H (abc) 123"},
+		{"he-IL Latin in brackets, number", "", run("en-US", "A ") + run("he-IL", "abc (def) 123"), "A abc (def) 123"},
+		{"he-IL Latin in brackets", "", run("en-US", "B ") + run("he-IL", "(abc)"), "B (abc)"},
+		{"he-IL square brackets", "", run("en-US", "E ") + run("he-IL", "[abc] def"), "E [abc] def"},
+		{"he-IL bracketed number", "", run("en-US", "C ") + run("he-IL", "abc (123)"), "C abc (123)"},
+		{"he-IL bracketed number first", "", run("en-US", "D ") + run("he-IL", "(123) abc"), "D  )123(abc"},
+		{"he-IL percent, full stop", "", run("en-US", "F ") + run("he-IL", "abc 50%."), "F abc .50%"},
+		{"he-IL number between Latin", "", run("en-US", "G ") + run("he-IL", "abc 123 def"), "G abc 123 def"},
+		{"he-IL comma, decimal", "", run("en-US", "H ") + run("he-IL", "Hello, world 1.5"), "H Hello, world 1.5"},
+		{"he-IL Latin, number, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "A ") + run("he-IL", "Hello 123"), "123A Hello "},
+		{"he-IL brackets, number, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "B ") + run("he-IL", "abc (def) 123"), "123B abc (def) "},
+		{"he-IL percent, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "C ") + run("he-IL", "abc 50%."), ".50%C abc "},
+		{"he-IL number between Latin, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "D ") + run("he-IL", "abc 123 def"), "def123 D abc "},
+		{"he-IL number first, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "E ") + run("he-IL", "123 abc"), "abc 123E "},
+		{"he-IL date between Latin, rtl paragraph", `<a:pPr rtl="1"/>`, run("he-IL", "abc: ") + run("he-IL", "05/12/2026 15:47") + run("he-IL", " def"), "def05/12/2026 15:47 abc: "},
+		{"en-US runs, Hebrew between", "", run("en-US", "A abc ") + run("en-US", "דצמבר") + run("en-US", " 2026"), "A abc " + rev("דצמבר ") + "2026"},
+		{"en-US Hebrew, then a run", "", run("en-US", "B abc דצמבר") + run("en-US", " 2026"), "B abc " + rev("דצמבר ") + "2026"},
+		{"fr-FR Hebrew and its space", "", run("en-US", "C abc ") + run("fr-FR", "דצמבר ") + run("en-US", "2026"), "C abc " + rev("דצמבר ") + "2026"},
+		{"en-US runs, Hebrew between, rtl paragraph", `<a:pPr rtl="1"/>`, run("en-US", "D abc ") + run("en-US", "דצמבר") + run("en-US", " 2026"), "2026" + rev("דצמבר ") + "D abc "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -1766,10 +1795,10 @@ func TestText_DateFieldLocale(t *testing.T) {
 func TestDirectionPieces_Cap(t *testing.T) {
 	t.Parallel()
 	under := strings.Repeat("a ש ", maxDirectionPieces/2)
-	if got := directionPieces("en-US", under); len(got) != maxDirectionPieces {
+	if got := directionPieces("en-US", under, false); len(got) != maxDirectionPieces {
 		t.Errorf("%d pieces, want %d", len(got), maxDirectionPieces)
 	}
-	if got := directionPieces("en-US", under+"a"); got != nil {
+	if got := directionPieces("en-US", under+"a", false); got != nil {
 		t.Errorf("%d pieces past the cap, want none", len(got))
 	}
 }
@@ -1778,10 +1807,11 @@ func TestDirectionPieces_Cap(t *testing.T) {
 // hold its text in order, alternate in direction and stay within the
 // bound.
 func FuzzDirectionPieces(f *testing.F) {
-	f.Add("en-US", "abc דצמבר، 2026")
-	f.Add("en-US", "abc \xd7")
-	f.Fuzz(func(t *testing.T, lang, text string) {
-		pieces := directionPieces(lang, text)
+	f.Add("en-US", "abc דצמבר، 2026", false)
+	f.Add("en-US", "abc \xd7", false)
+	f.Add("en-US", " 2026", true)
+	f.Fuzz(func(t *testing.T, lang, text string, afterRTL bool) {
+		pieces := directionPieces(lang, text, afterRTL)
 		if pieces == nil {
 			return
 		}
