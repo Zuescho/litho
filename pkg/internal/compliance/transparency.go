@@ -125,12 +125,10 @@ func checkTransparencyPart1(ctx context.Context, doc *document.Document, pages [
 		results = append(results, checkExtGStateTransparency1(ctx, doc, scope, s.pageNum, drawn, judged)...)
 		results = append(results, checkXObjectTransparency1(ctx, doc, scope, s.pageNum, drawn, judged)...)
 	})
-	for i := range pages {
+	// One page loop: the page's content and the streams it draws read one
+	// reading of the page ([visitPages]).
+	visitPages(ctx, pages, func(ctx context.Context, i int, _ *pageCtx) {
 		page := pages[i].dict
-		if ctx.Err() != nil {
-			return results
-		}
-
 		results = append(results, checkPageTransparencyGroup1(ctx, doc, page, i+1, judged)...)
 
 		res := pages[i].resources
@@ -142,7 +140,7 @@ func checkTransparencyPart1(ctx context.Context, doc *document.Document, pages [
 
 		results = append(results, checkAnnotAPTransparency1(ctx, doc, &pages[i].pageObject, i+1, judged, annotsSeen)...)
 		walk.walkPage(ctx, &pages[i], i+1)
-	}
+	})
 	return results
 }
 
@@ -547,11 +545,10 @@ func checkTransparencyParts2Plus(ctx context.Context, doc *document.Document, ca
 		results = append(results, drawnStreamBlendModes(ctx, doc, s, part, judged)...)
 	})
 	paint := newPaintTransparency(vctx)
-	for i := range pages {
+	// One page loop: the page's content, the states it sets and the streams
+	// it draws read one reading of the page ([visitPages]).
+	visitPages(ctx, pages, func(ctx context.Context, i int, _ *pageCtx) {
 		page := pages[i].dict
-		if ctx.Err() != nil {
-			return results
-		}
 
 		// The graphics states the page's forms, patterns, glyphs and
 		// annotation appearances set, and the blend modes its annotations
@@ -600,7 +597,7 @@ func checkTransparencyParts2Plus(ctx context.Context, doc *document.Document, ca
 		if pageUsesTransparency && !effectiveHasOI && !pageHasBlendingCS(ctx, doc, page) {
 			results = append(results, failf(blendingCSRule(part), "page %d", i+1)...)
 		}
-	}
+	})
 	return results
 }
 
