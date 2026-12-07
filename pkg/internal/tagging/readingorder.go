@@ -12,7 +12,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
-	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/typography"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -292,7 +291,7 @@ func hasGutter(covered []span, width float64) bool {
 // pageInkBoxes returns, per text block, the box in default user space of the
 // ink its glyphs paint, as text extraction places them (see
 // [models.TextElement.InkBox]), and whether every block has one. The blocks
-// must be the page's, in content order, over the same decoded content data.
+// must be the page's, in content order, over the content reading holds.
 //
 // The boxes come from the extraction litho reads text with, its fonts and
 // rendering matrix, rather than from a second reckoning of glyph widths here.
@@ -304,8 +303,8 @@ func hasGutter(covered []span, width float64) bool {
 // gap wider than a word space, so a line of running text has none wider than
 // a word space, while a row of figures one text object sets apart has one per
 // figure.
-func pageInkBoxes(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, data []byte, blocks []textBlock) (boxes [][4]float64, gaps []float64, rtl bool, ok bool) {
-	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data, content.WholeStream())
+func pageInkBoxes(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, reading *pageReading, blocks []textBlock) (boxes [][4]float64, gaps []float64, rtl bool, ok bool) {
+	ops, ranges, err := reading.parse(ctx)
 	if err != nil {
 		return nil, nil, false, false
 	}
@@ -464,7 +463,7 @@ func classifyInReadingOrder(ctx context.Context, geo *pageGeometry, pageIndex in
 			ordered = append(ordered, rest[i])
 		}
 	}
-	elems := classifyBlocks(ordered, headingBody(geo.blocks, rest), pageIndex, geo.data, boxAt)
+	elems := classifyBlocks(ordered, headingBody(geo.blocks, rest), pageIndex, geo.reading.data, boxAt)
 	elems = append(elems, figureElements(images, pageIndex)...)
 	elems = append(elems, tables...)
 	byStart := make(map[int]*Element, len(elems))

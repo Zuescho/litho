@@ -29,7 +29,7 @@ func scaledHeadingPDF() []byte {
 // TestClassify_CMScaleSetsTheEffectiveFontSize pins that a doubling CTM makes
 // 12pt text classify as a heading.
 //
-// pageTextBlocks recorded fontSize from the Tf operand alone. headingLevels is a
+// pageReading.textBlocks recorded fontSize from the Tf operand alone. headingLevels is a
 // pure function over those recorded sizes, so a size that never accounts for
 // the transform cannot be recovered downstream: every block reports 12, the
 // body size is 12, and `fontSize >= body*headingSizeRatio` is false everywhere,
@@ -117,7 +117,7 @@ func TestClassify_TmScaleSetsTheEffectiveFontSize(t *testing.T) {
 // TestClassify_ScaledBlocksDoNotMergeAcrossACM pins the guard that licenses
 // tracking sizes in device space while leaving baselines in text space.
 //
-// pageTextBlocks records a transform-aware font size but an untransformed
+// pageReading.textBlocks records a transform-aware font size but an untransformed
 // baseline. lineAdjacent compares a baseline gap against a size-derived line
 // height, so the two must never meet across a CTM change. Two things keep that
 // true, and this test pins the second:

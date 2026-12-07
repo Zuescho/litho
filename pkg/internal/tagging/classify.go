@@ -51,6 +51,15 @@ type Result struct {
 // when there is one (see [stagedValue]).
 //
 // AutoTag mutates alloc and is not safe for concurrent use.
+//
+// It reads each page's content three times, and holds one page's reading at
+// a time: [markedContentPage] checks that no page's content is marked,
+// decoding it alone; [firstPass] finds the page furniture ([furnitureScan]),
+// which is known only once every page is read; and the second pass classifies
+// each page with its furniture and writes the page's marked content from that
+// one reading (see [pagePlan]), a page before the first that holds a
+// structure element excepted ([classifyPass.classify]). [emit] then numbers
+// the structure elements and queues the marked content it was handed.
 func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) (Result, error) {
 	tagged, err := alreadyTagged(ctx, alloc, doc)
 	if err != nil {
@@ -59,14 +68,22 @@ func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docu
 	if tagged {
 		return Result{Skipped: ErrAlreadyTagged}, nil
 	}
-	skip, page, err := markedContentPage(ctx, alloc, doc)
+	pages, err := stagedPages(ctx, alloc, doc)
+	if err != nil {
+		return Result{}, err
+	}
+	skip, page, err := markedContentPage(ctx, alloc, doc, pages)
 	if err != nil {
 		return Result{}, err
 	}
 	if skip != nil {
 		return Result{Skipped: fmt.Errorf("page %d: %w", page, skip), Page: page}, nil
 	}
-	root, err := Classify(ctx, alloc, doc)
+	pass, err := firstPass(ctx, alloc, doc, pages)
+	if err != nil {
+		return Result{}, err
+	}
+	root, plans, err := pass.classify(ctx, true)
 	if err != nil {
 		return Result{}, err
 	}
@@ -75,11 +92,26 @@ func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docu
 	if !slices.ContainsFunc(root.Kids, func(k *Element) bool { return k.Pagination == "" }) {
 		return Result{Skipped: ErrNothingToTag}, nil
 	}
-	descs, err := Emit(ctx, alloc, doc, root)
+	descs, err := emit(ctx, alloc, doc, root, plans)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{Descriptions: descs}, nil
+}
+
+// classifyPass is what the first pass over a document's pages leaves for the
+// second: the furniture of each page, and the pages it found nothing to
+// classify on.
+type classifyPass struct {
+	alloc     *writer.ObjAllocator
+	doc       *document.Document
+	pages     []*document.Page
+	furniture map[int]pageFurniture
+	// empty marks, by page index, the pages whose content gave no text block
+	// and no image, or could not be read or parsed. The second pass reads
+	// such a page with no furniture cut, as the first pass read it, and so
+	// finds nothing on it either.
+	empty []bool
 }
 
 // markedContentPage returns the first page, 1-based, whose content already
@@ -96,11 +128,11 @@ func AutoTag(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docu
 // The check is conservative: a false positive (a "BDC" or "BMC" literal inside a
 // string) only makes AutoTag defer, never corrupt. It scans the parsed page
 // content [pageContentBytes] so it agrees with the bytes Emit would rewrite.
-func markedContentPage(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) (skip error, page int, err error) {
-	pages, err := stagedPages(ctx, alloc, doc)
-	if err != nil {
-		return nil, 0, err
-	}
+//
+// It reads every page before any is parsed: a document whose content is marked
+// from a late page on would otherwise be parsed up to that page for nothing,
+// and a parse costs several times the decoding it follows.
+func markedContentPage(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (skip error, page int, err error) {
 	for pi := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, 0, err
@@ -118,6 +150,32 @@ func markedContentPage(ctx context.Context, alloc *writer.ObjAllocator, doc *doc
 		}
 	}
 	return nil, 0, nil
+}
+
+// firstPass reads every page once, in order, and finds the document's page
+// furniture ([furnitureScan]).
+func firstPass(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (*classifyPass, error) {
+	pass := &classifyPass{alloc: alloc, doc: doc, pages: pages, empty: make([]bool, len(pages))}
+	scan := newFurnitureScan()
+	for pi, pg := range pages {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		data, err := pageContentBytes(ctx, alloc, doc, pg)
+		if err != nil {
+			pass.empty[pi] = true
+			continue
+		}
+		reading := &pageReading{data: data}
+		blocks, images, err := reading.textBlocks(ctx, alloc, doc, pg, nil)
+		pass.empty[pi] = err != nil || len(blocks) == 0 && len(images) == 0
+		if err != nil || len(blocks) == 0 {
+			continue
+		}
+		scan.add(pi, pg, blocks)
+	}
+	pass.furniture = scan.result()
+	return pass, nil
 }
 
 // containsMarkedContentOp reports whether data contains a BDC or BMC token,
@@ -201,7 +259,7 @@ func alreadyTagged(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 //
 // Scope: text in one column or several. Text objects are segmented per
 // BT…ET. Running headers, footers and page numbers are set apart first (see
-// [detectFurniture]), cut off the text object that also sets the body when
+// [furnitureScan]), cut off the text object that also sets the body when
 // a producer sets both in one. Strongly grid-like runs of blocks become tables
 // ([carveTables]), unless they are columns of running text set line by line
 // that no stroked or filled rule divides ([pageGeometry.proseColumns]). The
@@ -236,33 +294,89 @@ func Classify(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 	if err != nil {
 		return nil, err
 	}
-
-	furniture, err := detectFurniture(ctx, alloc, doc, pages)
+	pass, err := firstPass(ctx, alloc, doc, pages)
 	if err != nil {
 		return nil, err
 	}
+	root, _, err := pass.classify(ctx, false)
+	return root, err
+}
 
+// classify is the second pass of [Classify]: it reads each page the first
+// pass found something on, classifies it with its furniture, and returns the
+// tree. With plan set it also returns, by page index, the [pagePlan] of each
+// page: the page's marked content, written from the reading its
+// classification made, which [emit] queues. A page the first pass found
+// nothing on is read again only for its plan, and not parsed.
+//
+// The pages before the first that holds a structure element are planned to be
+// read again when they are marked ([pagePlan.reread]): until such a page is
+// met, the document may hold none, and [AutoTag] then marks nothing, so
+// marking them here would only cost the work.
+func (p *classifyPass) classify(ctx context.Context, plan bool) (*Element, []pagePlan, error) {
 	root := &Element{Role: RoleDocument}
-	for pi := range pages {
+	var plans []pagePlan
+	if plan {
+		plans = make([]pagePlan, len(p.pages))
+	}
+	structured := false
+	// seen holds the object numbers of the pages read so far.
+	seen := make(map[int]bool)
+	for pi, page := range p.pages {
 		if err := ctx.Err(); err != nil {
-			return nil, err
+			return nil, nil, err
 		}
-		blocks, images, data, err := pageTextBlocks(ctx, alloc, doc, pages[pi], furniture[pi].splits)
-		if err != nil || (len(blocks) == 0 && len(images) == 0) {
-			continue // skip unparseable or content-free pages
+		var reading *pageReading
+		var readErr error
+		var kids []*Element
+		if !p.empty[pi] {
+			reading, readErr = readPage(ctx, p.alloc, p.doc, page)
+			if readErr == nil {
+				kids = p.classifyPage(ctx, reading, pi)
+			}
 		}
-		blocks, artifacts := splitFurniture(blocks, pi, furniture[pi].kinds)
-		geo := &pageGeometry{alloc: alloc, doc: doc, page: pages[pi], data: data, blocks: blocks}
-		tables, rest := carveTables(ctx, geo, pi)
-		if kids, ok := classifyInReadingOrder(ctx, geo, pi, rest, images, tables); ok {
-			root.Kids = append(append(root.Kids, kids...), artifacts...)
+		root.Kids = append(root.Kids, kids...)
+		if !plan {
 			continue
 		}
-		elems := mergeByOffset(classifyBlocks(rest, headingBody(geo.blocks, rest), pi, data, nil), figureElements(images, pi))
-		elems = mergeByOffset(elems, tables)
-		root.Kids = append(root.Kids, mergeByOffset(elems, artifacts)...)
+		structured = structured || slices.ContainsFunc(kids, func(k *Element) bool { return k.Pagination == "" })
+		// A page that names the page object of an earlier page reads, when
+		// it is marked, the content [emit] wrote for the earlier one, since
+		// emit rewrites a page's dictionary as it marks it: its plan reads
+		// it then.
+		num := page.Ref.ObjectNum
+		repeated := num > 0 && seen[num]
+		seen[num] = true
+		if !structured || repeated {
+			plans[pi] = pagePlan{reread: true}
+			continue
+		}
+		if reading == nil && readErr == nil {
+			reading, readErr = readPage(ctx, p.alloc, p.doc, page)
+		}
+		plans[pi] = planPage(ctx, p.alloc, p.doc, page, pi, kids, reading, readErr)
 	}
-	return root, nil
+	return root, plans, nil
+}
+
+// classifyPage classifies the content of page index pi that reading holds,
+// with the page's furniture, and returns its elements in the order the tree
+// holds them, nil when the content parses to no text block and no image.
+func (p *classifyPass) classifyPage(ctx context.Context, reading *pageReading, pi int) []*Element {
+	page, furniture := p.pages[pi], p.furniture[pi]
+	blocks, images, err := reading.textBlocks(ctx, p.alloc, p.doc, page, furniture.splits)
+	if err != nil || (len(blocks) == 0 && len(images) == 0) {
+		return nil // skip unparseable or content-free pages
+	}
+	blocks, artifacts := splitFurniture(blocks, pi, furniture.kinds)
+	geo := &pageGeometry{alloc: p.alloc, doc: p.doc, page: page, reading: reading, blocks: blocks}
+	tables, rest := carveTables(ctx, geo, pi)
+	if kids, ok := classifyInReadingOrder(ctx, geo, pi, rest, images, tables); ok {
+		return append(kids, artifacts...)
+	}
+	elems := mergeByOffset(classifyBlocks(rest, headingBody(geo.blocks, rest), pi, reading.data, nil), figureElements(images, pi))
+	elems = mergeByOffset(elems, tables)
+	return mergeByOffset(elems, artifacts)
 }
 
 // furniturePositionTol is how far, in points, the repeats of a running header
@@ -272,10 +386,11 @@ func Classify(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Doc
 // that merely starts near the edge on some pages scatters past it.
 const furniturePositionTol = 4.0
 
-// detectFurniture finds the running headers and footers of the document and
-// returns them per page index ([pageFurniture]), keyed by the start byte of
-// their text block. It reads the pages as [Classify] does, a pass ahead of it,
-// since a running head is only known as one once every page is read.
+// furnitureScan finds the running headers and footers of the document, page
+// by page as [firstPass] reads them ([furnitureScan.add]), and returns them
+// per page index ([furnitureScan.result]), keyed by the start byte of their
+// text block. It reads the pages as [Classify] does, a pass ahead of it, since
+// a running head is only known as one once every page is read.
 //
 // A block is furniture when it lies wholly in the top or bottom margin band of
 // its page (see [heuristics.MarginEdge]), either repeats, with digits compared
@@ -305,66 +420,73 @@ const furniturePositionTol = 4.0
 //     thread_400_400760.pdf: "Soil Survey of" and "Rock County, Minnesota",
 //     194 pages each. govdocs thread_000_000347.pdf: the journal's name and
 //     the authors' names, 8 pages each.
-func detectFurniture(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, pages []*document.Page) (map[int]pageFurniture, error) {
-	var lines []heuristics.Line
-	var lineBlocks []furnitureBlock
+type furnitureScan struct {
+	lines      []heuristics.Line
+	lineBlocks []furnitureBlock
 	// geometry keeps every block of a page that holds a margin line, for the
 	// separation test; other pages need none.
-	geometry := make(map[int][]furnitureBlock)
-	textPages := 0
+	geometry  map[int][]furnitureBlock
+	textPages int
 	// textPagesOf counts the pages that show text by hand: even page
 	// indices, then odd ones.
-	var textPagesOf [2]int
-	for pi, page := range pages {
-		if err := ctx.Err(); err != nil {
-			return nil, err
+	textPagesOf [2]int
+}
+
+// newFurnitureScan returns a scan that has read no page.
+func newFurnitureScan() *furnitureScan {
+	return &furnitureScan{geometry: make(map[int][]furnitureBlock)}
+}
+
+// add reads the text blocks of page index pi, which holds at least one, the
+// pages read in order. It keeps the page's margin lines and, when it holds
+// one, the geometry of its blocks, and nothing else of the page.
+func (s *furnitureScan) add(pi int, page *document.Page, blocks []textBlock) {
+	s.textPages++
+	s.textPagesOf[pi%2]++
+	bottom, top, ok := visibleYRange(page)
+	if !ok || page.Rotate != 0 {
+		return
+	}
+	var pageGeometry []furnitureBlock
+	inBand := false
+	for _, b := range blocks {
+		fb := furnitureBlock{start: b.startByte, minY: b.minUY, maxY: b.maxUY, size: b.fontSize}
+		edge, offset := heuristics.EdgeNone, 0.0
+		if b.upright {
+			edge, offset = heuristics.MarginEdge(b.minUY, b.maxUY, bottom, top)
 		}
-		blocks, _, _, err := pageTextBlocks(ctx, alloc, doc, page, nil)
-		if err != nil || len(blocks) == 0 {
-			continue
-		}
-		textPages++
-		textPagesOf[pi%2]++
-		bottom, top, ok := visibleYRange(page)
-		if !ok || page.Rotate != 0 {
-			continue
-		}
-		var pageGeometry []furnitureBlock
-		inBand := false
-		for _, b := range blocks {
-			fb := furnitureBlock{start: b.startByte, minY: b.minUY, maxY: b.maxUY, size: b.fontSize}
-			edge, offset := heuristics.EdgeNone, 0.0
-			if b.upright {
-				edge, offset = heuristics.MarginEdge(b.minUY, b.maxUY, bottom, top)
-			}
-			if edge == heuristics.EdgeNone && b.upright {
-				if parts := marginParts(b, bottom, top); parts != nil {
-					for _, part := range parts {
-						pageGeometry = append(pageGeometry, part.block)
-						if part.block.edge == heuristics.EdgeNone {
-							continue
-						}
-						inBand = true
-						lines = append(lines, heuristics.Line{Page: pi, Text: part.text, Edge: part.block.edge, Offset: part.offset})
-						lineBlocks = append(lineBlocks, part.block)
+		if edge == heuristics.EdgeNone && b.upright {
+			if parts := marginParts(b, bottom, top); parts != nil {
+				for _, part := range parts {
+					pageGeometry = append(pageGeometry, part.block)
+					if part.block.edge == heuristics.EdgeNone {
+						continue
 					}
-					continue
+					inBand = true
+					s.lines = append(s.lines, heuristics.Line{Page: pi, Text: part.text, Edge: part.block.edge, Offset: part.offset})
+					s.lineBlocks = append(s.lineBlocks, part.block)
 				}
-			}
-			pageGeometry = append(pageGeometry, fb)
-			if edge == heuristics.EdgeNone || b.shownOverflow || b.shown == "" {
 				continue
 			}
-			inBand = true
-			fb.edge = edge
-			lines = append(lines, heuristics.Line{Page: pi, Text: b.shown, Edge: edge, Offset: offset})
-			lineBlocks = append(lineBlocks, fb)
 		}
-		if inBand {
-			geometry[pi] = pageGeometry
+		pageGeometry = append(pageGeometry, fb)
+		if edge == heuristics.EdgeNone || b.shownOverflow || b.shown == "" {
+			continue
 		}
+		inBand = true
+		fb.edge = edge
+		s.lines = append(s.lines, heuristics.Line{Page: pi, Text: b.shown, Edge: edge, Offset: offset})
+		s.lineBlocks = append(s.lineBlocks, fb)
 	}
+	if inBand {
+		s.geometry[pi] = pageGeometry
+	}
+}
 
+// result returns the furniture of the pages read, by page index.
+func (s *furnitureScan) result() map[int]pageFurniture {
+	lines, lineBlocks, geometry := s.lines, s.lineBlocks, s.geometry
+	textPages, textPagesOf := s.textPages, s.textPagesOf
 	var running []bool
 	if textPages >= 2 {
 		running = heuristics.RunningLines(lines, heuristics.RunningOptions{
@@ -439,12 +561,12 @@ func detectFurniture(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 		}
 		out[k.page] = pf
 	}
-	return out, nil
+	return out
 }
 
 // pageFurniture is the furniture of one page: the pagination subtype of each
 // furniture block, keyed by the start byte of the block, and the line starts
-// at which [pageTextBlocks] cuts a text object to set its furniture apart.
+// at which [pageReading.textBlocks] cuts a text object to set its furniture apart.
 type pageFurniture struct {
 	kinds  map[int]Pagination
 	splits map[int]bool
@@ -472,7 +594,7 @@ type marginPart struct {
 // heights, as the separation test reads a head set off from the body, or all
 // of them when no break comes first; the foot likewise, from the end. A part
 // in a band is weighed as furniture like a whole block (see
-// [detectFurniture]), and a part that is taken is cut off the text object at
+// [furnitureScan]), and a part that is taken is cut off the text object at
 // its first line, or at the line after its last.
 //
 // # Corpus evidence
@@ -984,7 +1106,7 @@ type textBlock struct {
 	// to cut a running head or foot off a text object that sets more.
 	lines []blockLine
 	// innerStart is where the block's BT ends, the start of the first part of
-	// its text object when it is cut (see [pageTextBlocks]).
+	// its text object when it is cut (see [pageReading.textBlocks]).
 	innerStart int
 	// inText reports that the block is a part of a cut text object, between
 	// its BT and its ET (see [ContentSpan.InText]).
@@ -1134,29 +1256,63 @@ const maxFurnitureTextBytes = 256
 // ("•", "12.", "(a)") fit well within 16 bytes.
 const firstTextPrefixLen = 16
 
-// pageTextBlocks segments a page's content into per-text-object blocks (one per
-// BT…ET) and returns them with the length of the decoded content they index
-// into. Marking whole text objects keeps marked-content sequences cleanly
-// nested with BT/ET and lets the gaps between them be artifacted as a unit.
-// The content is read whole ([content.WholeStream]): a viewer draws the text
-// after a stray "]" that validation reads no further than, and ISO 32000-1,
-// 14.8.2.2 asks that it be tagged too.
+// pageReading is one page's content as the tagging passes read it: its
+// decoded bytes ([pageContentBytes]) and, once a pass asks, their operations
+// with the byte range of each, parsed once for every pass over the page
+// ([pageReading.parse]). It is held while its page is read and released with
+// it, never across pages.
+type pageReading struct {
+	data []byte
+
+	parsed   bool
+	ops      []content.Operation
+	ranges   []content.ByteRange
+	parseErr error
+}
+
+// readPage returns the reading of page's content, as alloc stages it.
+func readPage(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page) (*pageReading, error) {
+	data, err := pageContentBytes(ctx, alloc, doc, page)
+	if err != nil {
+		return nil, err
+	}
+	return &pageReading{data: data}, nil
+}
+
+// parse returns the operations of the content with their byte ranges, read
+// whole ([content.WholeStream]), parsing it on the first call only. Every pass
+// that reads a page's operations reads these: the text blocks, the ink boxes,
+// the ruled lines and the text objects a mark nests with.
+func (r *pageReading) parse(ctx context.Context) ([]content.Operation, []content.ByteRange, error) {
+	if !r.parsed {
+		r.parsed = true
+		r.ops, r.ranges, r.parseErr = content.ParseStreamDataWithOffsets(ctx, r.data, content.WholeStream())
+	}
+	return r.ops, r.ranges, r.parseErr
+}
+
+// textBlocks segments a page's content into per-text-object blocks (one per
+// BT…ET) and returns them with the images the page paints. Marking whole text
+// objects keeps marked-content sequences cleanly nested with BT/ET and lets
+// the gaps between them be artifacted as a unit. The content is read whole
+// ([content.WholeStream]): a viewer draws the text after a stray "]" that
+// validation reads no further than, and ISO 32000-1, 14.8.2.2 asks that it be
+// tagged too.
 //
 // splits names the starts of lines (see [blockLine]) at which a text object is
 // cut into parts, each a block of its own: the furniture pass cuts a running
 // head or foot off the text object that also sets the page's body (see
-// [detectFurniture]). The parts of a cut text object lie between its BT and
-// its ET, which belong to none of them, so the sequences marking them nest
-// with the text object (ISO 32000-1, 14.6), and they are marked
+// [furnitureScan]). The parts of a cut text object lie between its BT and its
+// ET, which belong to none of them, so the sequences marking them nest with
+// the text object (ISO 32000-1, 14.6), and they are marked
 // [ContentSpan.InText].
-func pageTextBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, splits map[int]bool) ([]textBlock, []imageBlock, []byte, error) {
-	data, err := pageContentBytes(ctx, alloc, doc, page)
-	if err != nil || len(data) == 0 {
-		return nil, nil, data, err
+func (r *pageReading) textBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, page *document.Page, splits map[int]bool) ([]textBlock, []imageBlock, error) {
+	if len(r.data) == 0 {
+		return nil, nil, nil
 	}
-	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data, content.WholeStream())
+	ops, ranges, err := r.parse(ctx)
 	if err != nil {
-		return nil, nil, data, err
+		return nil, nil, err
 	}
 
 	imageNames := pageImageXObjectNames(ctx, alloc, doc, page)
@@ -1214,7 +1370,7 @@ func pageTextBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 	for i, op := range ops {
 		if i%100 == 0 { // per-~100-operator ctx checkpoint, per CONTRIBUTING
 			if err := ctx.Err(); err != nil {
-				return nil, nil, data, err
+				return nil, nil, err
 			}
 		}
 		r := ranges[i]
@@ -1376,7 +1532,7 @@ func pageTextBlocks(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 		}
 	}
 	flush()
-	return blocks, images, data, nil
+	return blocks, images, nil
 }
 
 // pageImageXObjectNames resolves the page's /Resources /XObject entries

@@ -9,23 +9,23 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/graphics"
-	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
 // pageGeometry reads where one page's text blocks paint and which rules the
 // page strokes or fills, each once and only when a pass asks: placing the glyphs runs
 // text extraction over the page, which most pages never need. blocks are the
-// page's content blocks in content order, over the decoded content data.
+// page's content blocks in content order, over the content reading holds,
+// whose operations both reads take ([pageReading.parse]).
 //
 // A pageGeometry belongs to one page's classification and is not safe for
 // concurrent use.
 type pageGeometry struct {
-	alloc  *writer.ObjAllocator
-	doc    *document.Document
-	page   *document.Page
-	data   []byte
-	blocks []textBlock
+	alloc   *writer.ObjAllocator
+	doc     *document.Document
+	page    *document.Page
+	reading *pageReading
+	blocks  []textBlock
 
 	boxesRead bool
 	boxAt     map[int][4]float64
@@ -45,7 +45,7 @@ type pageGeometry struct {
 func (g *pageGeometry) inkBoxes(ctx context.Context) (map[int][4]float64, bool, bool) {
 	if !g.boxesRead {
 		g.boxesRead = true
-		boxes, gaps, rtl, ok := pageInkBoxes(ctx, g.alloc, g.doc, g.page, g.data, g.blocks)
+		boxes, gaps, rtl, ok := pageInkBoxes(ctx, g.alloc, g.doc, g.page, g.reading, g.blocks)
 		if ok {
 			g.boxAt = make(map[int][4]float64, len(g.blocks))
 			g.gapAt = make(map[int]float64, len(g.blocks))
@@ -65,7 +65,7 @@ func (g *pageGeometry) inkBoxes(ctx context.Context) (map[int][4]float64, bool, 
 func (g *pageGeometry) paths(ctx context.Context) (stroked, filled []models.Line) {
 	if !g.linesRead {
 		g.linesRead = true
-		if ops, _, err := content.ParseStreamDataWithOffsets(ctx, g.data, content.WholeStream()); err == nil {
+		if ops, _, err := g.reading.parse(ctx); err == nil {
 			g.lines = graphics.ExtractLines(ops)
 			g.filled = filledRules(graphics.ExtractFilledBoxes(ops))
 		}

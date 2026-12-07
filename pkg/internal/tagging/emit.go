@@ -8,12 +8,10 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
-	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
-	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
@@ -43,6 +41,13 @@ const maxTagDepth = 64
 // content repair, a stamp) is built on rather than overwritten. Emit mutates
 // alloc and is not safe for concurrent use.
 func Emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, root *Element) ([]string, error) {
+	return emit(ctx, alloc, doc, root, nil)
+}
+
+// emit is [Emit] with the marked content of the pages planned while they were
+// classified ([pagePlan]), by page index; a nil plans reads every page when
+// it is marked.
+func emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, root *Element, plans []pagePlan) ([]string, error) {
 	if root == nil || root.Role != RoleDocument {
 		return nil, fmt.Errorf("tagging: root element must have role Document")
 	}
@@ -51,12 +56,15 @@ func Emit(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Documen
 	if err != nil {
 		return nil, err
 	}
+	if plans != nil && len(plans) != len(pages) {
+		plans = nil
+	}
 
-	e := &emitter{alloc: alloc, doc: doc, pages: pages, perPage: make(map[int][]leafEntry), furniture: make(map[int][]markSpan)}
+	e := &emitter{alloc: alloc, doc: doc, pages: pages, perPage: make(map[int][]leafEntry), furniture: make(map[int][]markSpan), plans: plans, written: make(map[int]bool)}
 
 	// Reserve the StructTreeRoot object so child elements can name it as
 	// their ancestor /P, then build the element subtree.
-	stRef := alloc.Alloc(ast.PdfDict{})
+	stRef := e.queue(ast.PdfDict{})
 	docRef, err := e.build(ctx, root, stRef, 0)
 	if err != nil {
 		return nil, err
@@ -108,6 +116,19 @@ type emitter struct {
 	// leaves that are page furniture (see [Element.Pagination]).
 	furniture      map[int][]markSpan
 	furnitureCount int
+	// plans are the pages' planned marked content, by page index, nil when
+	// every page is read as it is marked.
+	plans []pagePlan
+	// written holds the object numbers the emitter queued, which a plan's
+	// content must not have been read from (see [emitter.planned]).
+	written map[int]bool
+}
+
+// queue queues obj at a new object number and returns its reference.
+func (e *emitter) queue(obj ast.PdfObject) ast.PdfIndirectRef {
+	ref := e.alloc.Alloc(obj)
+	e.written[ref.ObjectNum] = true
+	return ref
 }
 
 // paginate records a page-furniture leaf as a pagination artifact span of its
@@ -145,7 +166,7 @@ func (e *emitter) build(ctx context.Context, node *Element, parentRef ast.PdfInd
 		return ast.PdfIndirectRef{}, fmt.Errorf("tagging: element %q continues a span it does not have", node.Role)
 	}
 
-	selfRef := e.alloc.Alloc(ast.PdfDict{}) // reserve object number
+	selfRef := e.queue(ast.PdfDict{}) // reserve object number
 	e.elemCount++
 
 	dict := ast.PdfDict{
@@ -243,37 +264,27 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		data, err := pageContentBytes(ctx, e.alloc, e.doc, e.pages[pi])
-		if err != nil {
-			return nil, fmt.Errorf("tagging: page %d content: %w", pi, err)
+		plan, ok := e.planned(pi)
+		if !ok {
+			read := e.markNow(ctx, pi)
+			plan = &read
 		}
-		if len(data) == 0 {
-			continue
+		if plan.err != nil {
+			return nil, fmt.Errorf("tagging: page %d content: %w", pi, plan.err)
+		}
+		if plan.markErr != nil {
+			return nil, fmt.Errorf("tagging: page %d: %w", pi, plan.markErr)
+		}
+		if !plan.marked {
+			continue // no content, or no paintable content to mark
 		}
 
+		// Each structure leaf of the page owns the MCID of its position in
+		// e.perPage, so its element is that position's in the parent tree.
 		structLeaves := len(e.perPage[pi])
-		leaves := slices.Clone(e.perPage[pi])
-		for _, f := range e.furniture[pi] {
-			leaves = append(leaves, leafEntry{span: f})
-		}
-		sort.Slice(leaves, func(i, j int) bool { return leaves[i].span.start < leaves[j].span.start })
-
-		// The spans stop where the last token that terminates ends, so the EMC
-		// closing the trailing artifact is never written inside a string the
-		// stream leaves open; the bytes past it are copied after the EMC.
-		terminated := data[:content.TerminatedEnd(ctx, data)]
-		var textTokens []textToken
-		if slices.ContainsFunc(leaves, func(l leafEntry) bool { return l.span.inText }) {
-			textTokens = textObjectTokens(ctx, terminated)
-		}
-		spans, elemRefs := pageSpans(terminated, leaves, textBearingXObjects(ctx, e.alloc, e.doc, e.pages[pi]), textTokens)
-		if len(spans) == 0 {
-			continue // no paintable content to mark
-		}
-
-		marked, err := injectMarks(data, spans)
-		if err != nil {
-			return nil, fmt.Errorf("tagging: page %d: %w", pi, err)
+		elemRefs := make(ast.PdfArray, structLeaves)
+		for i, leaf := range e.perPage[pi] {
+			elemRefs[i] = leaf.ref
 		}
 
 		page := e.pages[pi]
@@ -288,14 +299,17 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 		// shared stream made: veraPDF parses a content stream once for the
 		// document, which ISO 14289-1, 7.20 t2 counts, so a stream of its own
 		// for each page gave every marked form it draws a second reference.
+		// The marked streams are compared compressed: the compression of one
+		// content is always the same bytes, and two compressed streams that
+		// are the same bytes inflate to the same content.
 		contentsRef, sharable := baseDict["Contents"].(ast.PdfIndirectRef)
 		var streamRef ast.PdfIndirectRef
-		if prior, done := marks[contentsRef.ObjectNum]; sharable && done && bytes.Equal(prior.data, marked) {
+		if prior, done := marks[contentsRef.ObjectNum]; sharable && done && bytes.Equal(prior.data, plan.deflated) {
 			streamRef = prior.ref
 		} else {
-			streamRef = e.alloc.Alloc(filter.FlateStream(nil, marked))
+			streamRef = e.queue(plan.stream)
 			if sharable && !done {
-				marks[contentsRef.ObjectNum] = markedContents{data: marked, ref: streamRef}
+				marks[contentsRef.ObjectNum] = markedContents{data: plan.deflated, ref: streamRef}
 			}
 		}
 		newPage := make(ast.PdfDict, len(baseDict)+2)
@@ -312,7 +326,9 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 		// its marks cannot be written back. Tag the rest of the document rather
 		// than fail it; writing at object 0 produced a body every reader
 		// ignores (see writer.ObjAllocator.AllocAt).
-		if !e.alloc.AllocAt(page.Ref.ObjectNum, newPage) {
+		if e.alloc.AllocAt(page.Ref.ObjectNum, newPage) {
+			e.written[page.Ref.ObjectNum] = true
+		} else {
 			e.doc.Logger.Debug("skipping tag marks on a page with no indirect reference",
 				slog.Int("page", pi+1),
 			)
@@ -322,8 +338,8 @@ func (e *emitter) applyMarks(ctx context.Context) (ast.PdfArray, error) {
 }
 
 // markedContents is the marked stream [emitter.applyMarks] wrote for the
-// content of a /Contents object, kept so another page naming that object
-// shares it when it marks the content alike.
+// content of a /Contents object, compressed, kept so another page naming that
+// object shares it when it marks the content alike.
 type markedContents struct {
 	data []byte
 	ref  ast.PdfIndirectRef
@@ -410,12 +426,18 @@ type textToken struct {
 }
 
 // textObjectTokens returns the BT and ET operators of content data, in content
-// order, as [pageTextBlocks] reads the content, or nil when it does not parse.
+// order, as [pageReading.textBlocks] reads the content, or nil when it does not parse.
 func textObjectTokens(ctx context.Context, data []byte) []textToken {
 	ops, ranges, err := content.ParseStreamDataWithOffsets(ctx, data, content.WholeStream())
 	if err != nil {
 		return nil
 	}
+	return operationTokens(ops, ranges)
+}
+
+// operationTokens returns the BT and ET operators among ops, whose byte
+// ranges are ranges, in content order.
+func operationTokens(ops []content.Operation, ranges []content.ByteRange) []textToken {
 	var out []textToken
 	for i, op := range ops {
 		if op.Operator == "BT" || op.Operator == "ET" {

@@ -33,7 +33,7 @@ func qRestoresLeadingPDF() []byte {
 }
 
 // TestClassify_QRestoresTheTextLeading pins the second text-state parameter
-// pageTextBlocks tracks.
+// pageReading.textBlocks tracks.
 //
 // e4f3ccfb gave the loop a q/Q stack for the font size but not for the leading,
 // which the same loop sets from TL and TD and consumes as textY -= leading.
@@ -41,7 +41,7 @@ func qRestoresLeadingPDF() []byte {
 // raised inside q…Q and leaked past the Q moves a baseline and splits a
 // paragraph that should merge.
 //
-// Reachability is narrow and worth stating: pageTextBlocks zeroes leading at
+// Reachability is narrow and worth stating: pageReading.textBlocks zeroes leading at
 // every BT, which handleBeginText in the graphics machine does NOT do (it
 // resets only Tm and Tlm), so only text after the Q inside the SAME text object
 // can observe the leak. That is why the q…Q sits inside the first BT block.
