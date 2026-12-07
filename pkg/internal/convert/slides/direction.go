@@ -69,13 +69,15 @@ type unitChar struct {
 //
 //   - a left-to-right letter, and a neutral that resolves left to right
 //     (between two left-to-right letters, or between one and a number
-//     that W7 turns left to right), reads in a left-to-right row;
+//     that W7 turns left to right, but for white space after the
+//     number), reads in a left-to-right row;
 //   - an opening bracket before a left-to-right letter, and a closing
 //     bracket after one, read with the letters, and so does a pair of
 //     brackets whose opening one does, with what it encloses, when it
 //     encloses no right-to-left letter;
-//   - the numbers that W7 turns left to right, and the neutrals between
-//     two of them, read left to right as one group inside the
+//   - the numbers that W7 turns left to right, the neutrals between two
+//     of them, and the white space between one and a left-to-right
+//     letter after it, read left to right as one group inside the
 //     right-to-left row;
 //   - every other character (right-to-left letters, numbers before any
 //     left-to-right letter, the neutrals at the stretch's ends or beside
@@ -89,9 +91,11 @@ type unitChar struct {
 //
 // Not followed: PowerPoint for the web draws the left-to-right letters
 // of a stretch that starts with an opening bracket ("(abc) 123",
-// "(Hello) world.") backwards, glyph by glyph, with the whole stretch
-// right to left; the letters read here as written, the brackets with
-// them, as in every other stretch.
+// "(Hello) world.", "[abc] def") backwards, glyph by glyph, with the
+// whole stretch right to left, and the brackets of a lone "(abc)" facing
+// outwards; the letters read here as written, the brackets with them, as
+// PowerPoint draws a stretch whose pair comes after its first letter
+// ("abc (def) 123", "abc (123)").
 //
 // # Corpus evidence
 //
@@ -110,6 +114,12 @@ type unitChar struct {
 //   - probe, pptx: pptbidi5-languages.pptx, printed the same way at
 //     08:00 UTC that day, lays a he-IL "Hello world." with its full stop
 //     at its right.
+//   - probe, pptx: pptbidi7-runs.pptx, printed by PowerPoint for the web
+//     at 16:33 UTC on 7 December 2026, lays in paragraphs marked rtl="1",
+//     after an en-US tag, the he-IL "abc 123 def" from the left as "def",
+//     "123" against it, a space, "D abc "; the he-IL runs "abc: ",
+//     "05/12/2026 15:47" and " def" as "def", the date and time, a
+//     space, "abc: "; "123 abc" as "abc", a space, "123", "E ".
 func languageParts(runs []Run, texts []string) [][]part {
 	var out [][]part
 	for k := 0; k < len(runs); {
@@ -242,8 +252,9 @@ func (c *unitChar) leftToRight() bool {
 // neutrals reads left to right between two characters that give that
 // direction and right to left otherwise, the stretch's ends counting as
 // right to left (N1, N2); brackets around left-to-right letters read
-// with them; a left-to-right neutral between two left-to-right numbers
-// reads with them.
+// with them; a left-to-right neutral between two left-to-right numbers,
+// and white space between one and a left-to-right letter, reads with the
+// numbers.
 func resolveNeutrals(cs []unitChar) {
 	for i := range cs {
 		switch {
@@ -268,7 +279,7 @@ func resolveNeutrals(cs []unitChar) {
 		kind := uint8(kindRTL)
 		if before && after {
 			kind = kindLatin
-			if cs[i-1].class == classNumber && cs[j].class == classNumber {
+			if cs[i-1].class == classNumber && (cs[j].class == classNumber || allSpace(cs[i:j])) {
 				kind = kindNumbers
 			}
 		}
@@ -281,6 +292,17 @@ func resolveNeutrals(cs []unitChar) {
 		i = j
 	}
 	pairBrackets(cs)
+}
+
+// allSpace reports whether every character of cs is white space, of
+// bidi class WS.
+func allSpace(cs []unitChar) bool {
+	for i := range cs {
+		if cs[i].bc != bidi.WS {
+			return false
+		}
+	}
+	return true
 }
 
 // maxBracketDepth caps the opening brackets [pairBrackets] keeps open,

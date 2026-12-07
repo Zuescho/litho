@@ -47,6 +47,9 @@ func TestLanguageParts(t *testing.T) {
 		{"brackets", rtl("(abc) 123"), "L[(abc) ]N[123]"},
 		{"bracketed number", rtl("abc (123)"), "L[abc (123)]"},
 		{"percent", rtl("abc 50%."), "L[abc ]N[50%]R[.]"},
+		{"space after a number", rtl("abc 123 def"), "L[abc ]N[123 ]L[def]"},
+		{"space after a number, next run", rtl("abc: ", "05/12/2026 15:47", " def"), "L[abc: ] | N[05/12/2026 15:47] | N[ ]L[def]"},
+		{"comma after a number", rtl("abc 123, def"), "L[abc ]N[123]L[, def]"},
 		{"Hebrew between", rtl("abc שלום 12"), "L[abc]R[ שלום 12]"},
 		{"no Latin letter", rtl("05/12/2026 15:47"), ""},
 	} {
