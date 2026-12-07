@@ -140,7 +140,7 @@ func reconstructLevel(ctx context.Context, p *plane, x0, y0, x1, y1, lw, lh int)
 // stride, with sr the 1D_SR of the level's filter.
 func reconstruct[T int32 | float32](ctx context.Context, s []T, stride, x0, y0, w, h, lw, lh int, sr func([]T, int, []T)) error {
 	n := max(w, h)
-	nw := workersFor(h, minLinesPerWorker)
+	nw := workersFor(h, int64(w)*int64(h))
 	err := forEach(ctx, nw, nw, func(_, k int) error {
 		line := make([]T, n)
 		ext := make([]T, n+2*extension)
@@ -155,7 +155,7 @@ func reconstruct[T int32 | float32](ctx context.Context, s []T, stride, x0, y0, 
 	if err != nil {
 		return err
 	}
-	nw = workersFor(w, minLinesPerWorker)
+	nw = workersFor(w, int64(w)*int64(h))
 	return forEach(ctx, nw, nw, func(_, k int) error {
 		line := make([]T, n)
 		ext := make([]T, n+2*extension)

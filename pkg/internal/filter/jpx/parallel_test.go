@@ -6,10 +6,13 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/panicerr"
 )
@@ -34,6 +37,67 @@ func TestForEach_RunsEveryItemOnce(t *testing.T) {
 			if c := counts[i].Load(); c != 1 {
 				t.Fatalf("%d workers: item %d ran %d times", nw, i, c)
 			}
+		}
+	}
+}
+
+// TestForEach_BoundsHelpersAcrossCallers runs sixteen callers that each ask
+// for a worker per processor at once, as a caller decoding images on every
+// core does, and checks no more than the callers and GOMAXPROCS - 1 helpers
+// work at a time: a bound per call would let sixteen times GOMAXPROCS run.
+func TestForEach_BoundsHelpersAcrossCallers(t *testing.T) {
+	t.Parallel()
+
+	procs := runtime.GOMAXPROCS(0)
+	if procs < 2 {
+		t.Skip("one processor: forEach starts no helper")
+	}
+	const callers = 16
+	var running, peak atomic.Int64
+	var wg sync.WaitGroup
+	for range callers {
+		wg.Go(func() {
+			err := forEach(context.Background(), 4*procs, procs, func(_, _ int) error {
+				n := running.Add(1)
+				for p := peak.Load(); n > p && !peak.CompareAndSwap(p, n); p = peak.Load() {
+				}
+				time.Sleep(2 * time.Millisecond)
+				running.Add(-1)
+				return nil
+			})
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	if p, limit := peak.Load(), int64(callers+procs-1); p > limit {
+		t.Fatalf("%d items ran at once, want at most %d callers and %d helpers", p, callers, procs-1)
+	}
+}
+
+// TestWorkersFor_SharesOfMinSamples checks the share rule: no second worker
+// for fewer than two shares of minSamplesPerWorker, one a share above, never
+// more than the items or the processors.
+func TestWorkersFor_SharesOfMinSamples(t *testing.T) {
+	t.Parallel()
+
+	procs := runtime.GOMAXPROCS(0)
+	for _, tc := range []struct {
+		items   int
+		samples int64
+		want    int
+	}{
+		{1000, 0, 1},
+		{1000, 2*minSamplesPerWorker - 1, 1},
+		{1000, 2 * minSamplesPerWorker, min(2, procs)},
+		{1000, 5*minSamplesPerWorker + 1, min(5, procs)},
+		{3, 100 * minSamplesPerWorker, min(3, procs)},
+		{1, 100 * minSamplesPerWorker, 1},
+		{1 << 30, 1 << 50, procs},
+	} {
+		if got := workersFor(tc.items, tc.samples); got != tc.want {
+			t.Errorf("workersFor(%d, %d) = %d, want %d", tc.items, tc.samples, got, tc.want)
 		}
 	}
 }

@@ -263,12 +263,14 @@ type blockRun struct {
 func (d *tileDecoder) decodeBlocks(ctx context.Context, cs *codestream) error {
 	var runs []blockRun
 	n := 0
+	var samples int64
 	var refused error
 collect:
 	for c := range d.comps {
 		tc := &d.comps[c]
 		w, h := tc.x1-tc.x0, tc.y1-tc.y0
 		tc.coeffs = plane{stride: w}
+		samples += int64(w) * int64(h)
 		if tc.style.reversible {
 			tc.coeffs.ints = make([]int32, w*h)
 		} else {
@@ -292,7 +294,7 @@ collect:
 			}
 		}
 	}
-	nw := workersFor(n, minBlocksPerWorker)
+	nw := workersFor(n, samples)
 	decoders := make([]t1, nw)
 	err := forEach(ctx, n, nw, func(w, i int) error {
 		k := sort.Search(len(runs), func(k int) bool { return runs[k].first > i }) - 1
