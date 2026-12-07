@@ -284,11 +284,10 @@ func checkFontGroup(ctx context.Context, vctx *validationCtx) []Violation {
 	// which keys their marked content as the page's does.
 	treeRoot, _ := document.ResolveDict(ctx, doc, catalog["StructTreeRoot"])
 
-	for pageIdx := range vctx.pages {
-		p := &vctx.pages[pageIdx]
-		if ctx.Err() != nil {
-			return results
-		}
+	// One page loop: the page's content, the forms, patterns and glyphs it
+	// draws and its fonts read one reading of the page ([visitPages]). The
+	// fonts a page renders visibly are known for the whole document first.
+	visitPages(ctx, vctx.pages, func(ctx context.Context, pageIdx int, p *pageCtx) {
 		judged.pageRes = p.resources
 		// A content stream an earlier page shares under the same resources is
 		// judged there alone, with the fonts those resources name, so this page
@@ -350,7 +349,7 @@ func checkFontGroup(ctx context.Context, vctx *validationCtx) []Violation {
 		// the page's content and the forms it draws, which decides where it
 		// reads a font's program ([fontJudgements.readsProgram]).
 		results = append(results, checkAnnotationAppearanceFonts(ctx, doc, p.dict, treeRoot, pageIdx+1, profile, judged)...)
-	}
+	})
 
 	doc.Logger.Debug("compliance: fonts: font checks complete",
 		"violations", len(results), "fonts_checked", len(judged.dict))
