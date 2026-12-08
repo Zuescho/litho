@@ -3,12 +3,14 @@ package compliance
 import (
 	"context"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // firstLangElemObj is the object number of the first structure element
@@ -557,3 +559,34 @@ func TestMcidsShowingText_InlineLangIsPerSequence(t *testing.T) {
 		}
 	})
 }
+
+// TestUndeterminedTextKeepsTheRunsShare pins that the text items no /Lang
+// covers are stated through a sink ([undeterminedTextViolations]): the run
+// keeps the first [maxRuleInstances] of ISO 14289-1, 7.2 t34 and counts the
+// rest, so a document showing many text items does not build a violation for
+// each, within [undeterminedTextAllocCeiling].
+//
+// It is not parallel: runtime.ReadMemStats reports TotalAlloc for the whole
+// process, and a parallel test would count what the others allocate.
+func TestUndeterminedTextKeepsTheRunsShare(t *testing.T) {
+	const pages, items = 4, 50_000
+	data := samePagesPDF(pages, "BT "+strings.Repeat("(a) Tj ", items)+"ET")
+	runtime.GC()
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	kept, found := validateCounted(t, data, string(models.PDFUA1))
+	runtime.ReadMemStats(&after)
+	rule := langRequiredRule(string(models.PDFUA1))
+	if found[rule] != pages*items || len(keptOf(kept, rule)) != maxRuleInstances {
+		t.Fatalf("found %d and kept %d of the rule, want %d and %d", found[rule], len(keptOf(kept, rule)), pages*items, maxRuleInstances)
+	}
+	if alloc := after.TotalAlloc - before.TotalAlloc; alloc > undeterminedTextAllocCeiling {
+		t.Errorf("validation allocated %d MiB, ceiling %d MiB", alloc>>20, undeterminedTextAllocCeiling>>20)
+	}
+}
+
+// undeterminedTextAllocCeiling bounds what validating the document of
+// [TestUndeterminedTextKeepsTheRunsShare] allocates at PDF/UA-1: 33 MiB
+// through the sink, 122 MiB when each of its 200,000 text items built its
+// violation.
+const undeterminedTextAllocCeiling = 64 << 20

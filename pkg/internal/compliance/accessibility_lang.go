@@ -855,7 +855,9 @@ func structureTreeLangCoverageCheck(ctx context.Context, doc *document.Document,
 		var found undeterminedText
 		text := documentUndeterminedText(ctx, doc, catalog, false, &found)
 		return []pageCheck{{step: text.step, finish: func(context.Context) {
-			*results = undeterminedTextViolations(langRule, "catalog", found)
+			sink := newViolationSink(ctx)
+			undeterminedTextViolations(sink, langRule, "catalog", found)
+			*results = sink.violations()
 		}}}
 	}
 
@@ -950,24 +952,24 @@ func judgeStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 	// marked-content sequence, or inside one with no /MCID, draws §7.2 t34.
 	// Text in an MCID-bearing sequence belongs to its owning element, which the
 	// walk above already judges, so the scan treats that sequence as covered.
-	results.add(undeterminedTextViolations(langRule, "text outside the structure tree", unowned)...)
+	undeterminedTextViolations(results, langRule, "text outside the structure tree", unowned)
 
 	return results.violations()
 }
 
-// undeterminedTextViolations states rule once per text item found counts, and
-// once when the scan found such text without counting an item: on a page
-// whose content litho cannot read, or in a stream veraPDF read on an earlier
-// page, litho keeps the finding it states for the document.
-func undeterminedTextViolations(rule Rule, subject string, found undeterminedText) []Violation {
+// undeterminedTextViolations states rule into results once per text item
+// found counts, and once when the scan found such text without counting an
+// item: on a page whose content litho cannot read, or in a stream veraPDF read
+// on an earlier page, litho keeps the finding it states for the document. A
+// page can show hundreds of thousands of text items, so the sink keeps as
+// many as the run keeps and counts the rest ([violationSink]).
+func undeterminedTextViolations(results *violationSink, rule Rule, subject string, found undeterminedText) {
 	if !found.shows {
-		return nil
+		return
 	}
-	results := make([]Violation, 0, max(found.items, 1))
 	for item := range max(found.items, 1) {
-		results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("%s, text item %d", subject, item+1)})
+		results.addf(rule, "%s, text item %d", subject, item+1)
 	}
-	return results
 }
 
 // structElemsShowingText returns the page check that fills elems, keyed by
