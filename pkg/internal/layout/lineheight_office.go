@@ -214,7 +214,8 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // css.Style.WordRules a run of spaces counts for nothing, so a line of
 // spaces alone is an empty line, and the outside label of a list item's
 // first line counts above the baseline ([inlineState.wordMarkerAbove]).
-// Under css.Office.WriterLines the strut counts on an empty line alone,
+// Under css.Style.WordRules a character box (css.Office.CharacterBox) is
+// a glyph run of its face. Under css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]).
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	st := s.root.st
@@ -262,6 +263,13 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			textBelow = max(textBelow, down+shift)
 		case it.atomic == nil:
 			continue
+		case st.WordRules > 0 && it.atomic.st.CharacterBox:
+			// A character box counts as a glyph run of its face, its own
+			// margin box left out.
+			m := s.e.faceMetrics(it.atomic.st, s.root.lang)
+			up, down = m.Ascent+max(m.LineGap, 0), m.Descent
+			textAbove = max(textAbove, up-shift)
+			textBelow = max(textBelow, down+shift)
 		case st.WriterLines && it.atomic.ruby != nil:
 			// A ruby column counts its base's line, which is text: the
 			// room of its annotations is added over and under the line
@@ -506,11 +514,13 @@ func (s *inlineState) dropPictures(l *lineBox) {
 
 // lineContent reports whether l holds a glyph run and an atomic inline;
 // under writer, Writer's rules, a ruby column is text, not an atomic
-// inline.
+// inline, and otherwise a character box (css.Office.CharacterBox) is.
 func lineContent(l *lineBox, writer bool) (runs, atomics bool) {
 	for _, it := range l.items {
 		switch {
 		case writer && it.atomic != nil && it.atomic.ruby != nil:
+			runs = true
+		case !writer && it.atomic != nil && it.atomic.st.CharacterBox:
 			runs = true
 		case it.atomic != nil:
 			atomics = true

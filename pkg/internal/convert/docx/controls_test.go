@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -143,5 +144,39 @@ func TestConvertContentControlsPrintField(t *testing.T) {
 	}
 	if p := d.Pages[0].Fields[0].Parent.PrintField; p.Role != typeset.PrintText || p.Desc != "Customer" {
 		t.Errorf("text control's PrintField = %+v", p)
+	}
+}
+
+// TestLegacyCheckBox_LineOfItsFont sets a paragraph holding a legacy check
+// box alone as tall as a line of its font, in a document of no
+// compatibility mode and in mode 15: Word measures the box as a character
+// of its run.
+func TestLegacyCheckBox_LineOfItsFont(t *testing.T) {
+	t.Parallel()
+	box := `<w:p><w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val="Check1"/><w:enabled/><w:checkBox><w:sizeAuto/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
+		`<w:r><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`
+	pitch := func(middle string, extra map[string]string) float64 {
+		doc := convertBytes(t, docx(t, `<w:p><w:r><w:t>A</w:t></w:r></w:p>`+middle+`<w:p><w:r><w:t>B</w:t></w:r></w:p>`, extra), office.Options{})
+		ys := map[string]float64{}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					ys[glyphText(v)] = v.Origin.Y
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(doc.Pages[0].Content)
+		return ys["B"] - ys["A"]
+	}
+	mode15 := map[string]string{"word/settings.xml": `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`}
+	for name, extra := range map[string]map[string]string{"no mode": nil, "mode 15": mode15} {
+		want := pitch(`<w:p><w:r><w:t>x</w:t></w:r></w:p>`, extra)
+		if got := pitch(box, extra); math.Abs(got-want) > 0.01 {
+			t.Errorf("%s: the lines around a check box are %.2f points apart, want %.2f as around a letter", name, got, want)
+		}
 	}
 }

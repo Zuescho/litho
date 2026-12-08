@@ -2405,6 +2405,9 @@ func equalOffice(a, b *Office) bool {
 	if a.BaselineAtBottom != b.BaselineAtBottom {
 		return false
 	}
+	if a.CharacterBox != b.CharacterBox {
+		return false
+	}
 	if a.WordSmallCaps != b.WordSmallCaps {
 		return false
 	}
@@ -2456,6 +2459,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.Stacked)
 	h = mixBool(h, x.ZigzagWave)
 	h = mixBool(h, x.BaselineAtBottom)
+	h = mixBool(h, x.CharacterBox)
 	h = mixBool(h, x.WordSmallCaps)
 	h = mixBool(h, x.TextEffects != nil)
 	h = mixBool(h, x.TextPaint != nil)

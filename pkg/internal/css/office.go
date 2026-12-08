@@ -450,6 +450,13 @@ type Office struct {
 	// (ECMA-376 Part 1, 20.4.2.8 inline): a text box among them, where
 	// CSS takes the baseline of its last line (CSS 2.1, 10.8.1).
 	BaselineAtBottom bool
+	// CharacterBox makes the atomic inline that sets it a character of
+	// its line under Word's rules (css.Style.WordRules): the line takes
+	// the ascent and descent of the box's face as it takes a glyph run's,
+	// and not the box's own height, as Word measures a legacy form
+	// field's check box, where a line of pictures alone is otherwise as
+	// tall as its pictures. No CSS property sets it.
+	CharacterBox bool
 	// WordSmallCaps draws the synthesised small capitals of the inline box
 	// that sets it at 0.8 of its font size rounded to the nearest half
 	// point, as Word draws the lowercase letters of a smallCaps run

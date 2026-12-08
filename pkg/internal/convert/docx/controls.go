@@ -373,10 +373,17 @@ func (d *document) legacyResult(fl *field, st *css.Style, sink *inlineSink) bool
 // ignored. The box is a Form element, whose PrintField attributes, a cb
 // role and its state, the caller sets: the strokes carry no character,
 // and the attributes are what tells a reader of the structure tree the
-// box is checked (ISO 32000-1, 14.8.5.6, Table 348).
+// box is checked (ISO 32000-1, 14.8.5.6, Table 348). Word measures the
+// box as a character of its run: a line holding it alone is as tall as a
+// line of its font, in every compatibility mode.
 //
 // # Corpus evidence
 //
+//   - poi/docx document/form_footnotes.docx: Word prints the paragraphs
+//     of a cell holding one 10 point Times New Roman check box each 11.5
+//     points apart, the pitch of the empty paragraphs between them, in a
+//     document of no compatibility mode, where a line of pictures alone is
+//     as tall as its pictures.
 //   - libreoffice/docx ooxmlimport/n766477.docx: Word prints the checked
 //     box of an 11 point Calibri paragraph as an 11 point square from
 //     73.03, the paragraph starting at 72, its bottom 1.5 below the
@@ -398,6 +405,7 @@ func legacyBox(st *css.Style, checked bool) *layout.Node {
 	box.Border = [4]css.Border{}
 	box.Margin[css.Bottom] = css.Pts(-0.155 * size)
 	box.Margin[css.Left], box.Margin[css.Right] = css.Pts(checkBoxBefore), css.Pts(checkBoxAfter)
+	box.CharacterBox = true
 	ks := *st
 	ks.Display = css.Block
 	ks.Width, ks.Height = css.Pts(size), css.Pts(size)
