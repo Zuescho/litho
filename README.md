@@ -54,6 +54,8 @@ litho is licensed under the [GNU Affero General Public License v3.0](LICENSE).
 
 [Gotenberg](https://github.com/gotenberg/gotenberg) embeds litho and ships it under the MIT License, as its copyright owner allows. Contributors sign the [Contributor License Agreement](CLA.md), which grants that right for their contributions. Any other use of litho follows the AGPL-3.0.
 
+Three files of the ODT conversion (`tablecalc.go`, `tableformula.go` and `tablenames.go` in `pkg/internal/convert/odt`) are derived in part from [LibreOffice](https://www.libreoffice.org/) and stay under the [Mozilla Public License 2.0](https://www.mozilla.org/MPL/2.0/) wherever litho ships, Gotenberg included: each file states its terms.
+
 ## Acknowledgments
 
 litho's text extraction, CMap handling and font resolution draw on Mozilla's [PDF.js](https://github.com/mozilla/pdf.js). Its PDF/A, PDF/UA and WTPDF rule set and clause numbering follow [veraPDF](https://github.com/veraPDF).
