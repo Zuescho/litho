@@ -11,14 +11,18 @@ import (
 
 // Element returns the laid out shape s as the shape element a diagram's
 // saved drawing holds (MS-ODRAWXML, 2.4 dsp:sp), in the namespace space:
-// its spPr with the preset geometry, unless a rectangle, and the fill,
-// line and effects of its data when draws is set; its style, each style matrix
+// its spPr with the geometry a point states, else the preset geometry
+// unless a rectangle, and the fill, line and effects of its data when
+// draws is set; its style, each style matrix
 // reference carrying the colour the colour definition gives it; and its
 // text as [DiagramShape.TextBody] returns it.
 func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
 	sp := &Element{Space: space, Local: "sp"}
 	pr := &Element{Space: space, Local: "spPr"}
-	if draws && preset != "rect" {
+	switch {
+	case draws && s.Geometry != nil:
+		pr.Children = append(pr.Children, s.Geometry)
+	case draws && preset != "rect":
 		pr.Children = append(pr.Children, newA("prstGeom", []string{"prst", preset}, s.avLst(preset)))
 	}
 	if draws {
@@ -137,6 +141,28 @@ func fillChild(e *Element) *Element {
 		}
 		switch k.Local {
 		case "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill":
+			return k
+		}
+	}
+	return nil
+}
+
+// geometryChild returns the preset or custom geometry of spPr e (20.1.9.18
+// prstGeom, 20.1.9.8 custGeom), nil for none. A shape the user changed in
+// a diagram keeps its new geometry in its presentation point's spPr, and a
+// point's own spPr may state one: either replaces the layout shape's
+// preset.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_.pptx's
+//     second diagram, without a saved drawing: PowerPoint draws the
+//     smiley face its first picture placeholder's presentation point
+//     states, and the triangle the custom geometry of the "Blah" point
+//     states, where the layout gives rounded rectangles and a rectangle.
+func geometryChild(e *Element) *Element {
+	for _, k := range e.Kids() {
+		if k.Space == NSA && (k.Local == "prstGeom" || k.Local == "custGeom") {
 			return k
 		}
 	}

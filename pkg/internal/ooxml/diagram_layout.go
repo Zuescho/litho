@@ -32,6 +32,9 @@ type DiagramShape struct {
 	// FillSpPr is the dgm:spPr whose fill the shape takes over its style's,
 	// LineSpPr the one whose line it takes; nil for none.
 	FillSpPr, LineSpPr *Element
+	// Geometry is the a:prstGeom or a:custGeom a point states in place of
+	// the layout shape's preset (setupShape), nil for none.
+	Geometry *Element
 	// Style holds the shape's style matrix references; StyleColor the
 	// colour each takes from the colour definition, nil for the
 	// reference's own.
@@ -809,7 +812,8 @@ func (e *engine) groupShape(a *DiagramAtom) *DiagramShape {
 
 // setupShape fills a shape from the presentation point it lays out, as
 // LibreOffice's LayoutNode::setupShape does: the fill and line of the
-// shallowest data point it presents, the text of every one in order with
+// shallowest data point it presents, the geometry the presentation point
+// states, else that data point's ([geometryChild]), the text of every one in order with
 // its depth as the paragraphs' level, and the quick style and colours of
 // the point's style label (the layout node's when the point has none),
 // the colour of each list at the point's index among the points of its
@@ -840,6 +844,9 @@ func (e *engine) setupShape(node *DiagramAtom, s *DiagramShape, p *DiagramPoint,
 				}
 				s.LineSpPr = dp.SpPr
 				s.FillSpPr = dp.SpPr
+				if s.Geometry == nil {
+					s.Geometry = geometryChild(dp.SpPr)
+				}
 			}
 			paras := dp.Text.childrenOf(NSA, "p")
 			if len(paras) == 0 || !hasRuns(paras[0]) {
@@ -865,6 +872,9 @@ func (e *engine) setupShape(node *DiagramAtom, s *DiagramShape, p *DiagramPoint,
 		}
 	} else if fillOrLine(p.SpPr) {
 		s.FillSpPr = p.SpPr
+	}
+	if g := geometryChild(p.SpPr); g != nil {
+		s.Geometry = g
 	}
 	label := p.PresStyleLbl
 	if label == "" {

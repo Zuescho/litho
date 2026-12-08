@@ -114,3 +114,33 @@ func TestDiagramShapeTakesItsEffects(t *testing.T) {
 		t.Error("a shape that does not draw carries its point's effects")
 	}
 }
+
+// TestDiagramShapeTakesItsPointsGeometry states that a laid-out shape
+// draws the geometry its presentation point states, else the one its data
+// point states, in place of the layout shape's preset, and the preset when
+// neither states one.
+func TestDiagramShapeTakesItsPointsGeometry(t *testing.T) {
+	data := diagramData("a", "b", "c")
+	data = strings.Replace(data, `presName="node" presStyleLbl="node1" presStyleIdx="0"/><dgm:spPr/>`,
+		`presName="node" presStyleLbl="node1" presStyleIdx="0"/><dgm:spPr><a:prstGeom prst="smileyFace"><a:avLst/></a:prstGeom></dgm:spPr>`, 1)
+	data = strings.Replace(data, `<dgm:pt modelId="n1"><dgm:prSet/><dgm:spPr/>`,
+		`<dgm:pt modelId="n1"><dgm:prSet/><dgm:spPr><a:custGeom><a:pathLst><a:path w="2" h="1"><a:moveTo><a:pt x="0" y="1"/></a:moveTo><a:lnTo><a:pt x="2" y="1"/></a:lnTo><a:lnTo><a:pt x="1" y="0"/></a:lnTo><a:close/></a:path></a:pathLst></a:custGeom></dgm:spPr>`, 1)
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(`<dgm:alg type="lin"/><dgm:shape/>`+nodeList("roundRect", ""))), nil, nil)
+	var got []string
+	for _, k := range d.LayOut(3000, 1000, nil).Kids {
+		if k.Name != "node" {
+			continue
+		}
+		pr := k.Element(NSDgm, k.Preset(), true).Child(NSDgm, "spPr")
+		g := pr.Child(NSA, "prstGeom")
+		switch {
+		case g != nil:
+			got = append(got, attrOr(g, "prst"))
+		case pr.Child(NSA, "custGeom") != nil:
+			got = append(got, "custom")
+		}
+	}
+	if want := "smileyFace custom roundRect"; strings.Join(got, " ") != want {
+		t.Errorf("geometries %q, want %q", strings.Join(got, " "), want)
+	}
+}
