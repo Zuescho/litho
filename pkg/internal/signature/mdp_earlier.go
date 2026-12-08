@@ -124,7 +124,7 @@ func exemptUpdateAppearances(
 	policy int,
 	exempt map[earlierDefinition]bool,
 ) error {
-	made, err := doc.Revision(ctx, end)
+	made, err := readRevision(ctx, doc, end)
 	if err != nil {
 		return err
 	}

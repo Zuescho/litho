@@ -3,6 +3,7 @@ package signature
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -104,6 +105,37 @@ func TestEvaluateMDP_HeadersReadOverAndOver(t *testing.T) {
 	}
 }
 
+// TestEvaluateMDP_VerificationWorkSpent pins that a verification whose work
+// is spent reports the signatures it could not check as not within policy.
+func TestEvaluateMDP_VerificationWorkSpent(t *testing.T) {
+	base := certifiedFormPDF(2)
+	data := appendUpdate(t, base, updatedObject{6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R /V (Jane) >>"})
+	if result := mdpVerdict(t, data, len(base), 2); !result.MDPValid {
+		t.Fatalf("MDPInfo %q: want the form fill within policy", result.MDPInfo)
+	}
+	// Every budget short of what the check spends stops it somewhere, and
+	// each such stop reports the signature.
+	for left := 0; ; left++ {
+		if left > 10_000 {
+			t.Fatal("the check spends more than 10,000")
+		}
+		ctx := context.WithValue(context.Background(), verificationWorkKey{}, &verificationWork{left: left})
+		doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sig := models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1}}
+		var result models.SignatureValidation
+		evaluateMDP(ctx, doc, sig, newAppendedUpdates(doc, []models.Signature{sig}), &result)
+		if result.MDPValid {
+			break
+		}
+		if !strings.Contains(result.MDPInfo, "not checked: "+errVerificationWork.Error()) {
+			t.Fatalf("with %d left: MDPInfo %q: want the spent work reported", left, result.MDPInfo)
+		}
+	}
+}
+
 // TestAppendedUpdates_SharedReadAgreesWithOwnRead pins that a signature takes
 // from the read its verification shares exactly what reading the bytes after
 // its own end finds, wherever that end falls: inside a marker, an object or an
@@ -170,5 +202,22 @@ func TestDescribeAppended_KeepsShortNames(t *testing.T) {
 	last := objects[len(objects)-1]
 	if last.ObjNum != 9 || len(last.Type) > warn.MaxShown || !strings.HasSuffix(last.Type, "...") {
 		t.Errorf("object %d keeps a /Type of %d bytes, want it cut to %d", last.ObjNum, len(last.Type), warn.MaxShown)
+	}
+}
+
+// TestUnfinished pins which errors stop a check at a bound.
+func TestUnfinished(t *testing.T) {
+	for _, tc := range []struct {
+		err  error
+		want bool
+	}{
+		{fmt.Errorf("walking: %w", errVerificationWork), true},
+		{fmt.Errorf("object 3: %w", document.ErrObjectTooLarge), true},
+		{document.ErrNoRevision, false},
+		{errors.New("damaged"), false},
+	} {
+		if got := unfinished(tc.err); got != tc.want {
+			t.Errorf("unfinished(%v) = %v, want %v", tc.err, got, tc.want)
+		}
 	}
 }

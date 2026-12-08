@@ -143,6 +143,7 @@ func VerifySignatures(ctx context.Context, doc *document.Document, roots *x509.C
 
 	var results []models.SignatureValidation
 	updates := newAppendedUpdates(doc, sigs)
+	mdpCtx := withVerificationWork(ctx)
 
 	for _, sig := range sigs {
 		result := models.SignatureValidation{
@@ -161,7 +162,7 @@ func VerifySignatures(ctx context.Context, doc *document.Document, roots *x509.C
 		// revisions (12.8.2.2.2). Neither needs the signature to parse or
 		// verify, so the policy is reported beside whatever the cryptographic
 		// checks below conclude.
-		evaluateMDP(ctx, doc, sig, updates, &result)
+		evaluateMDP(mdpCtx, doc, sig, updates, &result)
 
 		// /Contents in a signature dict is stored as a hex string in
 		// the PDF, but the lexer has already decoded it into raw DER

@@ -33,7 +33,7 @@ func newSignedRevision(doc *document.Document, end int64) *signedRevision {
 // revision returns the signed revision, reading it on the first call.
 func (s *signedRevision) revision(ctx context.Context) (*document.Document, error) {
 	if !s.revRead {
-		s.rev, s.revErr = s.doc.Revision(ctx, s.end)
+		s.rev, s.revErr = readRevision(ctx, s.doc, s.end)
 		s.revRead = true
 	}
 	return s.rev, s.revErr

@@ -161,6 +161,13 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 		return
 	}
 
+	// The comparisons below go through the current document: they spend
+	// what it holds, once a signature.
+	if err := workOf(ctx).spend(doc.XRefEntryCount()); err != nil {
+		result.MDPInfo = fmt.Sprintf("P=%d violation: changes after signing not checked: %v", sig.MDPPolicy, err)
+		return
+	}
+
 	// The signed revision is read once, and only when a check needs it.
 	signed := newSignedRevision(doc, signedEnd)
 
@@ -214,9 +221,12 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	// annotation, or point /Root or the page tree elsewhere.
 	if violation == "" {
 		rev, err := signed.revision(ctx)
-		if err != nil {
+		switch {
+		case err != nil && unfinished(err):
+			violation = fmt.Sprintf("%s not checked: %v", revisionChecks(sig.MDPPolicy), err)
+		case err != nil:
 			note += fmt.Sprintf("; %s not checked: %v", revisionChecks(sig.MDPPolicy), err)
-		} else {
+		default:
 			held := func(num int) bool { return signed.held(ctx, rev, num) }
 			violation, note = compareRevisions(ctx, doc, rev, held, appendedObjects, classified, sig.MDPPolicy, note)
 		}
@@ -246,7 +256,9 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 // classified those the exemptions for validation data, form data and
 // annotation tags left, and held reports whether the signed revision held a
 // number ([signedRevision.held]). A comparison that cannot be made adds to
-// note what was not checked, and the others still run.
+// note what was not checked, and the others still run, unless a bound of this
+// package stopped it ([unfinished]): it then reports what it did not check as
+// the change, since what it would have found is unknown.
 func compareRevisions(ctx context.Context, doc, rev *document.Document, held func(num int) bool, objects, classified []appendedObject, policy int, note string) (string, string) {
 	type check struct {
 		what string
@@ -272,6 +284,9 @@ func compareRevisions(ctx context.Context, doc, rev *document.Document, held fun
 	checks = append(checks, check{"added pages", func() (string, error) { return addedPage(ctx, doc, rev, policy) }})
 	for _, c := range checks {
 		violation, err := c.run()
+		if err != nil && unfinished(err) {
+			return fmt.Sprintf("%s not checked: %v", c.what, err), note
+		}
 		if err != nil {
 			note += fmt.Sprintf("; %s not checked: %v", c.what, err)
 			continue

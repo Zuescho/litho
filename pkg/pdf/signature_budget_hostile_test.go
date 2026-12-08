@@ -146,6 +146,40 @@ func signedUpdates(n int) []byte {
 	return f.buf.Bytes()
 }
 
+// signedForm returns a certified file whose form holds n signature fields
+// more, all signed over the first section, whose page reaches objects
+// numbered objects through its resources, and an update after it that fills
+// in the text field.
+func signedForm(n, objects int) []byte {
+	f := &signedFile{}
+	fields := []string{"4 0 R", "7 0 R"}
+	objs := []signedObject{
+		{1, "<< /Type /Catalog /Pages 2 0 R /AcroForm 6 0 R >>"},
+		{2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>"},
+		{4, "<< /Type /Annot /Subtype /Widget /FT /Sig /T (s0) /Rect [0 0 0 0] /P 3 0 R /V 5 0 R >>"},
+		{5, signatureValue},
+		{7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R >>"},
+	}
+	for i := range n {
+		widget := 8 + i
+		fields = append(fields, fmt.Sprintf("%d 0 R", widget))
+		objs = append(objs, signedObject{widget, fmt.Sprintf("<< /Type /Annot /Subtype /Widget /FT /Sig /T (s%d) /Rect [0 0 0 0] /P 3 0 R /V 5 0 R >>", i+1)})
+	}
+	first := 8 + n
+	var refs strings.Builder
+	for i := range objects {
+		fmt.Fprintf(&refs, "%d 0 R ", first+i)
+		objs = append(objs, signedObject{first + i, "[1]"})
+	}
+	objs = append(objs,
+		signedObject{3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Resources << /Reach [" + refs.String() + "] >> /Annots [4 0 R 7 0 R] >>"},
+		signedObject{6, "<< /Fields [" + strings.Join(fields, " ") + "] /SigFlags 3 >>"},
+	)
+	f.section(objs...)
+	f.section(signedObject{7, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R /V (Jane) >>"})
+	return f.buf.Bytes()
+}
+
 // emptyDictStream returns an object stream of n objects, each a dictionary
 // holding an empty array, numbered from first, compressed.
 func emptyDictStream(first, n int) string {
@@ -176,9 +210,10 @@ func verifyCall(ctx context.Context, r *Reader) (string, error) {
 }
 
 // The documents certified at P=2 whose policy check held what an object
-// written after the signature parses to, or read the updates once a
-// signature or once a header. A check that cannot read what was appended
-// reports the signature as not within policy.
+// written after the signature parses to, read the updates once a signature
+// or once a header, or compared the revisions once a signature. A check that
+// cannot read what was appended, or stops at a bound, reports the signature
+// as not within policy.
 func init() {
 	cases := map[string]objectBudgetCase{
 		// One appended object of 4 million reals, a 16 MB file, parsed to
@@ -229,6 +264,17 @@ func init() {
 			call:      verifyCall,
 			want:      "401 signatures, 401 within policy",
 			timeBound: 5 * time.Second,
+			race:      true,
+		},
+		// 300 signatures over one revision of a page reaching 100,000
+		// objects: each signature read the revision and walked them again,
+		// 49 s. The checks stop at the work bound, and the signatures past
+		// it are not within policy.
+		"300 signatures over a large page, VerifySignatures": {
+			build:     func() []byte { return signedForm(300, 100_000) },
+			call:      verifyCall,
+			want:      "301 signatures, 13 within policy",
+			timeBound: 10 * time.Second,
 			race:      true,
 		},
 	}

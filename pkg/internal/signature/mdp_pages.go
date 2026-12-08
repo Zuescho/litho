@@ -39,6 +39,7 @@ const maxReferenceWalk = 1 << 20
 // recursion, and the walk stops with an error once it has visited
 // [maxReferenceWalk] numbers.
 func walkReferences(ctx context.Context, doc *document.Document, roots []ast.PdfObject, keep func(ast.PdfObject) bool, visited map[int]bool, reached func(num int)) error {
+	work := workOf(ctx)
 	stack := slices.Clone(roots)
 	for len(stack) > 0 {
 		obj := stack[len(stack)-1]
@@ -50,6 +51,9 @@ func walkReferences(ctx context.Context, doc *document.Document, roots []ast.Pdf
 			visited[ref.ObjectNum] = true
 			if len(visited) > maxReferenceWalk {
 				return fmt.Errorf("the references reach more than %d objects", maxReferenceWalk)
+			}
+			if err := work.spend(1); err != nil {
+				return err
 			}
 			if len(visited)%100 == 0 {
 				if err := ctx.Err(); err != nil {

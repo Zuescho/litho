@@ -409,7 +409,7 @@ func exemptDroppedValidationData(ctx context.Context, doc, rev *document.Documen
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		revision, err := doc.Revision(ctx, end)
+		revision, err := readRevision(ctx, doc, end)
 		if err != nil {
 			// A revision that cannot be read holds nothing, so what its
 			// update wrote stays a change.
