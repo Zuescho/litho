@@ -720,6 +720,12 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 		}
 		d.frame(n, pst, pp)
 		info := &paraInfo{style: rp.styleID, contextual: boolOf(pp.contextual), borders: pp.borders, shaded: pp.shading != nil}
+		if d.settings.addSpacing {
+			// doNotUseHTMLParagraphAutoSpacing turns automatic spacing
+			// off: the paragraph keeps the spacing it states
+			// ([spacingOf]).
+			pp.beforeAuto, pp.afterAuto = nil, nil
+		}
 		info.before, info.after = spacingOf(pp)
 		info.autoBefore, info.autoAfter, info.list = boolOf(pp.beforeAuto), boolOf(pp.afterAuto), rp.num
 		if d.framePlaced(pp.framePr) {
@@ -843,7 +849,21 @@ func (d *document) absoluteTab(rs *css.Style, c *ooxml.Element) *css.Style {
 
 // spacingOf returns the space before and after a paragraph in points
 // (17.3.1.33); automatic spacing takes the 14 points of HTML paragraphs,
-// as Word and LibreOffice size it.
+// as Word and LibreOffice size it. In a document that sets
+// doNotUseHTMLParagraphAutoSpacing the caller drops the automatic
+// spacing, which Word does not apply there (ECMA-376 Part 4 states 5
+// points before and 10 after; Word prints none), and keeps the amount
+// the paragraph states beside it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: spacing-html-off.docx and spacing-html-off-mode15.docx,
+//     printed by Word for the web: under doNotUseHTMLParagraphAutoSpacing,
+//     three paragraphs stating 0 before and 0 after with
+//     beforeAutospacing and afterAutospacing follow each other and the
+//     paragraph after them at their line pitch, 14.5 points, with no
+//     space; without the setting (spacing-html-on.docx) 14 points
+//     separate each.
 func spacingOf(pp paraProps) (float64, float64) {
 	var before, after float64
 	if pp.before != nil {

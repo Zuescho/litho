@@ -200,6 +200,31 @@ func TestSpacing_AddedUnderHTMLSpacingOff(t *testing.T) {
 	}
 }
 
+// TestSpacing_NoAutomaticSpacingUnderHTMLSpacingOff drops automatic
+// spacing in a document that sets doNotUseHTMLParagraphAutoSpacing:
+// paragraphs stating none before and after with automatic spacing keep
+// none.
+func TestSpacing_NoAutomaticSpacingUnderHTMLSpacingOff(t *testing.T) {
+	t.Parallel()
+	auto := `<w:p><w:pPr><w:spacing w:before="0" w:beforeAutospacing="1" w:after="0" w:afterAutospacing="1"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`
+	body := `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>` + auto + auto
+	settings := `<w:settings ` + nsDecl + `><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>`
+	for _, c := range []struct {
+		extra map[string]string
+		space float64
+	}{{nil, 14}, {map[string]string{"word/settings.xml": settings}, 0}} {
+		ps := role(build(t, body, c.extra).root, "P")
+		if len(ps) != 3 {
+			t.Fatalf("%d paragraphs", len(ps))
+		}
+		for i, p := range ps[1:] {
+			if b, a := p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value; b != c.space || a != c.space {
+				t.Errorf("settings %v: paragraph %d spaced %v before and %v after, want %v", c.extra != nil, i+1, b, a, c.space)
+			}
+		}
+	}
+}
+
 // TestTabs_PastTheMarginBeforeMode15 takes a tab to its stop past the
 // right indent in a document of a mode before 15, the text after it on
 // the same line, and fills the rest of the line from mode 15.
