@@ -287,3 +287,65 @@ func TestConvert_UpdatedTOCChargesItsEntries(t *testing.T) {
 		t.Errorf("allocated %d MiB before the refusal", got>>20)
 	}
 }
+
+// TestConvert_EntryNumberIsSpacedFromItsText separates an updated
+// contents entry's chapter number from the text right after it by a
+// space, whatever follows the number in the heading, unless the number
+// ends with a space itself or something else comes between the two.
+//
+// # Corpus evidence
+//
+//   - probe, odt: gotenberg/gotenberg:9.10.3 with updateIndexes prints
+//     "[1. Level" for headings of suffix "." followed by a tab, a space or
+//     nothing and in label width and position mode, "[1. Level" for suffix
+//     ". ", and "[1.|Level" when a span "|" comes between the number and
+//     the text.
+func TestConvert_EntryNumberIsSpacedFromItsText(t *testing.T) {
+	align := func(follow string) string {
+		return `<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="` + follow + `" text:list-tab-stop-position="1cm" fo:text-indent="-1cm" fo:margin-left="1cm"/></style:list-level-properties>`
+	}
+	levels := []struct{ suffix, props string }{
+		{".", align("listtab")},
+		{".", align("space")},
+		{".", align("nothing")},
+		{". ", align("nothing")},
+		{".", `<style:list-level-properties text:min-label-distance="0.381cm"/>`},
+	}
+	styles := `<text:outline-style style:name="Outline">`
+	var body string
+	for i, l := range levels {
+		styles += fmt.Sprintf(`<text:outline-level-style text:level="%d" style:num-format="1" style:num-prefix="[" style:num-suffix="%s">%s</text:outline-level-style>`, i+1, l.suffix, l.props)
+		body += fmt.Sprintf(`<text:h text:outline-level="%d">Level</text:h>`, i+1)
+	}
+	styles += `</text:outline-style>`
+	toc := func(parts string) string {
+		var tm string
+		for l := 1; l <= len(levels); l++ {
+			tm += fmt.Sprintf(`<text:table-of-content-entry-template text:outline-level="%d">%s</text:table-of-content-entry-template>`, l, parts)
+		}
+		return `<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="5">` + tm +
+			`</text:table-of-content-source><text:index-body><text:p>stale</text:p></text:index-body></text:table-of-content>`
+	}
+	cases := []struct {
+		name, parts string
+		want        []string
+	}{
+		{"text next", `<text:index-entry-chapter/><text:index-entry-text/>`, []string{"[1. Level", "[1. Level", "[1. Level", "[1. Level", "[1. Level"}},
+		{"span between", `<text:index-entry-chapter/><text:index-entry-span>|</text:index-entry-span><text:index-entry-text/>`, []string{"[1.|Level", "[1.|Level", "[1.|Level", "[1. |Level", "[1.|Level"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := convertDoc(t, doc{styles: styles, body: toc(tc.parts) + body}.pack(t), office.Options{UpdateIndexes: true})
+			// The first line is the index's title.
+			ls := lines(res.Pages[0])
+			if len(ls) < 1+len(tc.want) {
+				t.Fatalf("got %d lines", len(ls))
+			}
+			for i, want := range tc.want {
+				if got := strings.TrimSpace(ls[1+i].text); got != want {
+					t.Errorf("entry of level %d = %q, want %q", i+1, got, want)
+				}
+			}
+		})
+	}
+}

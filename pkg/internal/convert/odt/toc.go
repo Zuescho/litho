@@ -613,7 +613,7 @@ func (b *builder) tocEntry(tm *odf.Element, e entry) []*odf.Element {
 		}
 		return el
 	}
-	for _, p := range parts {
+	for i, p := range parts {
 		if p.IsText() || p.Name.Space != odf.NSText {
 			continue
 		}
@@ -629,7 +629,7 @@ func (b *builder) tocEntry(tm *odf.Element, e entry) []*odf.Element {
 		case "index-entry-link-end":
 			link = nil
 		case "index-entry-chapter":
-			el = span(style, strings.TrimRight(e.label, "\t"))
+			el = span(style, chapterNumber(e.label, textFollows(parts[i+1:])))
 		case "index-entry-text":
 			el = span(style, e.text)
 		case "index-entry-page-number":
@@ -644,6 +644,40 @@ func (b *builder) tocEntry(tm *odf.Element, e entry) []*odf.Element {
 		}
 	}
 	return out
+}
+
+// chapterNumber returns what an entry's chapter number shows (ODF 1.3,
+// Part 3, 8.6.5): the heading's number with its prefix and suffix, and a
+// space after it when the entry's text comes next and the number does not
+// end with a space or a tab, as Writer separates the two.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/abi11870-2.odt: Writer prints "1.
+//     Übersetzung" for a heading numbered " 1." in label width and
+//     position mode, which draws "1.Übersetzung" in the body.
+//   - probe, odt: gotenberg/gotenberg:9.10.3 with updateIndexes prints
+//     "[1. Level" for headings of suffix "." followed by a tab, a space or
+//     nothing and in label width and position mode, "[1. Level" for suffix
+//     ". ", and "[1.|Level" when a span "|" comes between the number and
+//     the text.
+func chapterNumber(label string, textNext bool) string {
+	if textNext && label != "" && !strings.HasSuffix(label, " ") && !strings.HasSuffix(label, "\t") {
+		return label + " "
+	}
+	return label
+}
+
+// textFollows reports that the next element of an entry template's rest
+// is its text, text:index-entry-text.
+func textFollows(rest []*odf.Element) bool {
+	for _, p := range rest {
+		if p.IsText() || p.Name.Space != odf.NSText {
+			continue
+		}
+		return p.Name.Local == "index-entry-text"
+	}
+	return false
 }
 
 // rightTabs gives each entry paragraph of kids a right tab stop at its

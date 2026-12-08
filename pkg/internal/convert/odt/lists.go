@@ -352,10 +352,10 @@ func arabicFormat(format string) bool {
 
 // outlineLabel returns the label of a heading at level from the outline
 // style (ODF 1.3, Part 3, 16.34), "" when the level is not numbered; the
-// heading counters advance. The label ends with what follows it: a tab,
-// a space, nothing, or for loext:label-followed-by newline, LibreOffice's
-// extension of text:label-followed-by, a line feed, the heading's text
-// then starting on the next line.
+// heading counters advance. follow is what the heading draws after it: a
+// tab, a space, nothing, or for loext:label-followed-by newline,
+// LibreOffice's extension of text:label-followed-by, a line feed, the
+// heading's text then starting on the next line.
 //
 // # Corpus evidence
 //
@@ -368,10 +368,10 @@ func arabicFormat(format string) bool {
 //   - probe, odt: through gotenberg/gotenberg:9.4.1, the headings of
 //     levels 2, 1, 1, 2 of an outline of formats "1." and "(a)" print
 //     "(a)", "2.", "3.", "(a)".
-func (b *builder) outlineLabel(level int) string {
+func (b *builder) outlineLabel(level int) (label, follow string) {
 	os := b.styles.Outline
 	if os == nil || level < 1 || level > odf.MaxListLevels || os.Levels[level-1] == nil {
-		return ""
+		return "", ""
 	}
 	if b.lists == nil {
 		b.lists = &listState{last: map[string]*listCounter{}, byID: map[string]*listCounter{}}
@@ -390,18 +390,18 @@ func (b *builder) outlineLabel(level int) string {
 	item := &itemCtx{lvl: os.Levels[level-1]}
 	b.number(item, lc, &odf.Element{})
 	if item.label == "" {
-		return ""
+		return "", ""
 	}
 	if item.lvl.Props.Get("loext:label-followed-by") == "newline" {
-		return item.label + "\n"
+		return item.label, "\n"
 	}
 	switch item.lvl.Props.Get("text:label-followed-by") {
 	case "space":
-		return item.label + " "
+		return item.label, " "
 	case "nothing":
-		return item.label
+		return item.label, ""
 	}
-	return item.label + "\t"
+	return item.label, "\t"
 }
 
 // indent lays the item's level indentation over the paragraph

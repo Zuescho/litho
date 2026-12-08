@@ -274,9 +274,10 @@ type hfFields struct {
 type heading struct {
 	node  *layout.Node
 	level int
-	// label is the outline number the heading draws first, text its
-	// text: what a table of contents entry shows. plain is the number
-	// without its level's prefix and suffix.
+	// label is the outline number the heading draws first, without the
+	// tab, space or line feed after it, text its text: what a table of
+	// contents entry shows. plain is the number without its level's
+	// prefix and suffix.
 	label, text, plain string
 }
 
@@ -923,13 +924,12 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 			if listedHeading(ctx.item) {
 				h.label = ctx.item.label
 			} else if el.A(odf.NSText, "is-list-header") != "true" {
-				if lbl := b.outlineLabel(level); lbl != "" {
+				if lbl, follow := b.outlineLabel(level); lbl != "" {
 					kids := make([]*layout.Node, 0, 2+len(n.Children))
-					if text, ok := strings.CutSuffix(lbl, "\n"); ok {
-						kids = append(kids, b.run(text, t), b.node(&layout.Node{Kind: layout.LineBreak, Style: n.Style}))
-						lbl = text + " "
+					if follow == "\n" {
+						kids = append(kids, b.run(lbl, t), b.node(&layout.Node{Kind: layout.LineBreak, Style: n.Style}))
 					} else {
-						kids = append(kids, b.run(lbl, t))
+						kids = append(kids, b.run(lbl+follow, t))
 					}
 					n.Children = append(kids, n.Children...)
 					h.label = lbl
