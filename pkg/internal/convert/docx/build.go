@@ -614,7 +614,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 			d.recordTOCSource(s, n, rp, direct, p)
 			tocRecorded = true
 		}
-		kids := seg.nodes
+		kids := d.directionRows(seg.nodes, sink, st)
 		if !hasLine(kids) {
 			// An empty paragraph keeps one line, as tall as its mark's text
 			// would be, spaced as its lines are, and draws nothing a
@@ -768,23 +768,6 @@ func (d *document) absoluteTab(rs *css.Style, c *ooxml.Element) *css.Style {
 		ts.AbsoluteTab.Align = css.TabRight
 	}
 	return d.share(&ts)
-}
-
-// ltrRun lays a run without w:rtl in a right-to-left paragraph out as
-// left-to-right text, embedded: Word gives its weak and neutral
-// characters, the punctuation and digits at its ends among them, the
-// direction of the run (ECMA-376 Part 1, 17.3.2.30 rtl), where the
-// Unicode Bidirectional Algorithm alone gives them the paragraph's.
-//
-// # Corpus evidence
-//
-//   - libreoffice/docx ooxmlexport/fdo43093b.docx: in paragraphs of
-//     w:bidi, runs without w:rtl ending "in M$" print the dollar sign
-//     right of the M.
-func ltrRun(st *css.Style, r runProps) {
-	if st.Direction == css.RTL && !boolOf(r.rtl) {
-		st.Direction, st.UnicodeBidi = css.LTR, css.Embed
-	}
 }
 
 // spacingOf returns the space before and after a paragraph in points
@@ -1255,6 +1238,9 @@ type inlineSink struct {
 	// para is the style of the paragraph the nodes are collected for,
 	// which a comment range's element takes ([inlineSink.addComment]).
 	para *css.Style
+	// runRTL holds whether each element of a run [inlineSink.markRun]
+	// marked reads right to left.
+	runRTL map[*layout.Node]bool
 }
 
 // segment is one piece of a paragraph between page breaks.
@@ -1566,7 +1552,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	hidden := boolOf(props.vanish)
 	rs := inlineOf(ps)
 	d.applyRun(&rs, props, lineMult)
-	ltrRun(&rs, props)
+	runDirection(&rs, props)
 	runBorder(&rs, props.border)
 	rs.ClusterAlone = d.narrow
 	st := d.share(&rs)
@@ -1636,6 +1622,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 			if direct.style != "" {
 				d.recordRunRef(s, el, direct.style, sink)
 			}
+			sink.markRun(el, props, ps)
 			sink.add(el)
 			el = &layout.Node{Kind: layout.Element, Style: st}
 		}

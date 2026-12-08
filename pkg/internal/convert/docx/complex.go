@@ -26,7 +26,7 @@ func (d *document) complexStyle(ps *css.Style, r runProps, lineMult float64) *cs
 	}
 	rs := inlineOf(ps)
 	d.applyRun(&rs, cr, lineMult)
-	ltrRun(&rs, r)
+	runDirection(&rs, r)
 	runBorder(&rs, r.border)
 	return d.share(&rs)
 }
