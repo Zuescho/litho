@@ -45,6 +45,13 @@ const (
 	noteAnchorScale = 0.58
 )
 
+// noteCallKind is the kind of ID a note's citation in the text takes
+// ([builder.newID]), noteCallID the prefix of those IDs.
+const (
+	noteCallKind = "call"
+	noteCallID   = "odt-" + noteCallKind + "-"
+)
+
 // note appends a text:note (ODF 1.3, Part 3, 6.3): its citation in the
 // text, a superscript in the citation style the notes configuration
 // names, and its body, a footnote laid out at the bottom of the page the
@@ -158,7 +165,7 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	}
 	// The call links to its note's number and the number back to the
 	// call, as Writer exports a note.
-	callID, noteID := b.newID("call"), b.newID("note")
+	callID, noteID := b.newID(noteCallKind), b.newID("note")
 	call.ID, call.Href = callID, "#"+noteID
 	if pn != nil {
 		pn.call = callID

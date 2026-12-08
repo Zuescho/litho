@@ -81,18 +81,25 @@ func outline(headings []heading, anchors map[string]typeset.Dest, dest func(type
 
 // headingTitle returns the text a heading draws, white space collapsed,
 // at most [maxOutlineTitleRunes] characters, the frames and drawings
-// anchored in it left out as Writer leaves them out of its outline.
+// anchored in it and the citations of its notes left out as Writer leaves
+// them out of its outline and its tables of contents.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odt odfimport/fdo56272.odt: a heading "a" holding a
 //     dimension line labelled 13,09mm is the outline entry "1 a".
+//   - libreoffice/odt layout/abi11870-2.odt: a heading "(c) Schematische
+//     Darstellung von Wiederaufnahmerelationen" calling footnote 22 is that
+//     outline entry and that contents entry, without the 22.
 func headingTitle(n *layout.Node) string {
 	var b strings.Builder
 	stack := []*layout.Node{n}
 	for len(stack) > 0 && b.Len() < 4*maxOutlineTitleRunes {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
+		if strings.HasPrefix(cur.ID, noteCallID) {
+			continue
+		}
 		switch cur.Kind {
 		case layout.Text:
 			b.WriteString(cur.Text)
