@@ -101,16 +101,18 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 		case tok.Type == lexer.TokenKeyword && tok.Value == "xref":
 			d.XRefTableOffsets = append(d.XRefTableOffsets, currentOffset)
 			lex = lexer.NewLexer(ioat.NewReader(d.r, d.size, currentOffset))
-			// Snapshot the object numbers that already belong to newer
-			// xref sections so this section's /XRefStm cannot override
-			// them. Entries added by this section's plain xref table or
-			// /XRefStm remain free to be updated by the stream.
-			preExisting := make(map[int]struct{}, len(d.xrefEntries))
-			for objNum := range d.xrefEntries {
-				preExisting[objNum] = struct{}{}
-			}
-			trailerDict, p, trailerViolations, err := xref.ParseXRefTable(ctx, lex, d.xrefEntries, d.objectLimit())
+			// The section's entries are read into a map of their own and
+			// merged under the entries of newer sections once read: a
+			// number a newer section defines keeps that definition (ISO
+			// 32000-1, 7.5.6), as the table parser would leave it reading
+			// into the merged index. Only a hybrid section's /XRefStm needs
+			// to tell its own table's entries from newer ones, and the
+			// index itself still holds only the newer ones until the merge,
+			// so no section copies the index.
+			section := make(map[int]xref.XRefEntry)
+			trailerDict, p, trailerViolations, err := xref.ParseXRefTable(ctx, lex, section, d.objectLimit())
 			if err != nil {
+				d.mergeSection(section)
 				return fmt.Errorf("parsing xref table at offset %d: %w", currentOffset, err)
 			}
 			prev = p
@@ -126,19 +128,21 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 				d.trailerMergedKeys = append(d.trailerMergedKeys, mergeTrailerKeys(d.Index.Trailer, trailerDict)...)
 			}
 
-			// Hybrid-Reference (PDF 1.5): the trailer may contain /XRefStm
-			// pointing to a compressed XRef stream whose entries supplement
-			// the legacy plain-text table in the same section. The stream
-			// overrides entries added by this section's plain table but
-			// leaves entries from newer sections (already in preExisting)
-			// untouched so incremental updates keep their latest offsets.
+			// Hybrid-Reference (PDF 1.5, ISO 32000-1, 7.5.8.4): the trailer
+			// may contain /XRefStm pointing to a compressed XRef stream whose
+			// entries supplement the legacy plain-text table in the same
+			// section. The stream overrides entries this section's plain
+			// table gives but leaves entries from newer sections untouched,
+			// so incremental updates keep their latest offsets.
 			if xRefStmObj, ok := trailerDict["XRefStm"]; ok {
 				if xRefStmOffset, ok := xRefStmObj.(ast.PdfInt); ok {
-					if err := d.parseHybridXRefStream(ctx, int64(xRefStmOffset), preExisting); err != nil {
+					if err := d.parseHybridXRefStream(ctx, int64(xRefStmOffset), section); err != nil {
+						d.mergeSection(section)
 						return fmt.Errorf("hybrid /XRefStm: %w", err)
 					}
 				}
 			}
+			d.mergeSection(section)
 		case tok.Type == lexer.TokenNumber:
 			lex = lexer.NewLexer(ioat.NewReader(d.r, d.size, currentOffset))
 			// The newest section's dictionary holds the file's trailer
@@ -437,13 +441,13 @@ func mergeTrailerKeys(dst, src ast.PdfDict) []ast.PdfName {
 }
 
 // parseHybridXRefStream parses a compressed XRef stream embedded in a
-// hybrid-reference PDF. Entries from the stream override entries in
-// the legacy plain-text table from the same xref section so readers
-// that understand compressed object streams always see the complete
-// picture. Entries in skipLocked (object numbers registered by newer
-// xref sections before this section was parsed) stay untouched so
-// incremental updates keep their latest offsets.
-func (d *Document) parseHybridXRefStream(ctx context.Context, offset int64, skipLocked map[int]struct{}) error {
+// hybrid-reference PDF into section, the entries of the classic section whose
+// trailer names it. Entries from the stream override that section's own
+// entries, so readers that understand compressed object streams always see
+// the complete picture. Object numbers the index already holds, which newer
+// sections registered, are left out, so incremental updates keep their latest
+// offsets.
+func (d *Document) parseHybridXRefStream(ctx context.Context, offset int64, section map[int]xref.XRefEntry) error {
 	lex := lexer.NewLexer(ioat.NewReader(d.r, d.size, offset))
 	p := parser.NewParser(lex).WithObjectLimit(d.objectLimit())
 	obj, err := p.ParseObject(ctx)
@@ -462,13 +466,23 @@ func (d *Document) parseHybridXRefStream(ctx context.Context, offset int64, skip
 	}
 
 	for objNum, entry := range hybridEntries {
-		if _, locked := skipLocked[objNum]; locked {
+		if _, newer := d.xrefEntries[objNum]; newer {
 			continue
 		}
-		d.xrefEntries[objNum] = entry
+		section[objNum] = entry
 	}
 
 	return nil
+}
+
+// mergeSection adds to the index the entries of section, one classic
+// cross-reference section, for object numbers no newer section defines.
+func (d *Document) mergeSection(section map[int]xref.XRefEntry) {
+	for objNum, entry := range section {
+		if _, newer := d.xrefEntries[objNum]; !newer {
+			d.xrefEntries[objNum] = entry
+		}
+	}
 }
 
 // ValidateObjectHeaderFormat performs raw-byte validation of the indirect
