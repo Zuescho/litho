@@ -616,15 +616,7 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 	}
 	if timed {
 		if x.time = newTimeAxis(x.ax, xCats); x.time != nil {
-			// A source-linked axis takes its cells' format, as a value
-			// axis does, else its cache's.
-			x.timeFormat = x.format
-			if x.timeFormat == "" && x.ax.SourceLinked && c.FormatResolver != nil && xCats.Ref != "" {
-				x.timeFormat, _ = c.FormatResolver(xCats.Ref)
-			}
-			if x.timeFormat == "" {
-				x.timeFormat = xCats.Format
-			}
+			x.timeFormat = officeTimeFormat(x.format, x.ax, xCats, c.FormatResolver)
 		}
 	}
 	if !rd.office() && x.ax != nil && x.ax.Kind == DateAxis {

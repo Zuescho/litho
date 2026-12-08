@@ -2,6 +2,7 @@ package chart
 
 import (
 	"math"
+	"strings"
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
@@ -411,6 +412,31 @@ const officeTimeGap = 0.5
 //     days does the same with 1/1/2027.
 func (rd *renderer) officeTimeSpills(d *dim, b *block) bool {
 	return d.time != nil && !d.vertical && b.style.Rotation == 0 && rd.officeLayout()
+}
+
+// officeTimeFormat returns the format code of the labels of a date axis ax
+// laid out in time: own, the code of the axis's numFmt (ECMA-376 Part 1,
+// 21.2.2.121), when set; for an axis linked to its source, the code its
+// categories' cache states, which Office writes as its chart prints the
+// cells, or, for a cache of General, the code of the cells the categories
+// name, read with resolve; else the cache's.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf165503.xlsx's axis linked to cells of the
+//     built-in format 14, which Office for the web prints in the cells as
+//     MM/DD/YYYY, with a cache of m/d/yyyy, prints in Excel 1/1/2021 to
+//     10/1/2022.
+func officeTimeFormat(own string, ax *Axis, cats Data, resolve func(string) (string, bool)) string {
+	if own != "" {
+		return own
+	}
+	if ax.SourceLinked && (cats.Format == "" || strings.EqualFold(cats.Format, "General")) && resolve != nil && cats.Ref != "" {
+		if code, ok := resolve(cats.Ref); ok && code != "" {
+			return code
+		}
+	}
+	return cats.Format
 }
 
 // timeItems returns the labels of d, a date axis laid out in time: each

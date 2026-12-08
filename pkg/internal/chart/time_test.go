@@ -141,6 +141,29 @@ func TestRender_OfficeTimeAxisInMonths(t *testing.T) {
 	}
 }
 
+// TestOfficeTimeFormat holds a date axis linked to its source to the code
+// its categories' cache states, and to its cells' code under a cache of
+// General.
+func TestOfficeTimeFormat(t *testing.T) {
+	cells := func(string) (string, bool) { return "mm/dd/yyyy", true }
+	for _, tc := range []struct {
+		own, cache string
+		linked     bool
+		want       string
+	}{
+		{"", "m/d/yyyy", true, "m/d/yyyy"},
+		{"", "General", true, "mm/dd/yyyy"},
+		{"", "", true, "mm/dd/yyyy"},
+		{"", "m/d/yyyy", false, "m/d/yyyy"},
+		{"d-mmm", "m/d/yyyy", true, "d-mmm"},
+	} {
+		ax := &Axis{Kind: DateAxis, SourceLinked: tc.linked}
+		if got := officeTimeFormat(tc.own, ax, Data{Format: tc.cache, Ref: "S!$A$1:$A$3"}, cells); got != tc.want {
+			t.Errorf("own %q, cache %q, linked %v: %q, want %q", tc.own, tc.cache, tc.linked, got, tc.want)
+		}
+	}
+}
+
 // TestRender_OfficeTimeReserve holds a date axis whose labels Office turns
 // by 45 degrees to the room it keeps right of its last slot: a turned
 // line's width before officeRightRoom and officePad.
