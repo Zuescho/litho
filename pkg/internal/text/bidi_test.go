@@ -3,12 +3,16 @@ package text
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	gobidi "github.com/go-text/typesetting/bidi"
+	"github.com/go-text/typesetting/di"
 )
 
 func TestShape_ExplicitEmbeddings(t *testing.T) {
@@ -333,5 +337,62 @@ func TestLevels_IsolatingRunSequences(t *testing.T) {
 				t.Errorf("Levels(%+q) = %s, want %s", tc.text, s, tc.want)
 			}
 		})
+	}
+}
+
+// TestLevels_Conformance checks the levels of a sample of Unicode's
+// conformance data for the algorithm (testdata/bidi-conformance.txt),
+// weighted to isolates: every character's level but those X9 removes,
+// the paragraph's direction found by P2 and P3 where the case asks for it.
+func TestLevels_Conformance(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(filepath.Join("testdata", "bidi-conformance.txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := 0
+	for n, line := range strings.Split(string(data), "\n") {
+		if line == "" || line[0] == '#' {
+			continue
+		}
+		fields := strings.Split(line, ";")
+		if len(fields) != 3 {
+			t.Fatalf("line %d: %d fields", n+1, len(fields))
+		}
+		var text []rune
+		for _, h := range strings.Fields(fields[0]) {
+			v, err := strconv.ParseUint(h, 16, 32)
+			if err != nil {
+				t.Fatalf("line %d: %v", n+1, err)
+			}
+			text = append(text, rune(v))
+		}
+		base := LeftToRight
+		switch fields[1] {
+		case "1":
+			base = RightToLeft
+		case "2":
+			if paragraphDirection(text) == di.DirectionRTL {
+				base = RightToLeft
+			}
+		}
+		want := strings.Fields(fields[2])
+		got, err := Levels(t.Context(), text, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(want) != len(got) {
+			t.Fatalf("line %d: %d levels for %d characters", n+1, len(want), len(got))
+		}
+		for i, w := range want {
+			if w != "x" && w != strconv.Itoa(int(got[i])) {
+				t.Errorf("line %d (%s): levels %v", n+1, line, got)
+				break
+			}
+		}
+		cases++
+	}
+	if cases < 200 {
+		t.Errorf("%d cases read", cases)
 	}
 }
