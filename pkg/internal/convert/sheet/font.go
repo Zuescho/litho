@@ -316,8 +316,19 @@ type fontID struct {
 }
 
 // maxMeasureCache caps the cached widths. Anti-DoS guard, not
-// spec-mandated: past it widths are measured again.
+// spec-mandated: a cache that reaches it is emptied and fills again, so
+// it keeps the widths measured last, which the next cells ask for.
 const maxMeasureCache = 1 << 16
+
+// remember caches v, the measure of k. A full cache is emptied first: the
+// cell being laid out measures its text more than once, and a width a
+// value fits by is measured again for its box ([pageBuilder.display]).
+func (m *measurer) remember(k measureKey, v float64) {
+	if len(m.cache) >= maxMeasureCache {
+		clear(m.cache)
+	}
+	m.cache[k] = v
+}
 
 func newMeasurer(ctx context.Context, fonts *text.Fonts, lang string) *measurer {
 	return &measurer{ctx: ctx, fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
@@ -374,9 +385,7 @@ func (m *measurer) width(f font, s string) float64 {
 		return w
 	}
 	w := m.runsWidth([]text.ParagraphRun{{Text: s, Style: f.textStyle(m.lang, m.fallback)}})
-	if len(m.cache) < maxMeasureCache {
-		m.cache[k] = w
-	}
+	m.remember(k, w)
 	return w
 }
 
@@ -588,9 +597,7 @@ func (m *measurer) textLineHeight(f font, s string) float64 {
 			h = max(h, sp.Ascent+sp.Descent)
 		}
 	}
-	if len(m.cache) < maxMeasureCache {
-		m.cache[k] = h
-	}
+	m.remember(k, h)
 	return h
 }
 
