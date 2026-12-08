@@ -54,6 +54,12 @@ type Paint struct {
 	// Opacity is a PaintPicture's constant alpha, from 0 to 1, as
 	// [typeset.Group] reads it: zero is replaced by 1.
 	Opacity float64
+	// Upright is the turn, in degrees clockwise, that the box's owner
+	// applies to it and a stretched PaintPicture does not follow: the
+	// picture is stretched over the bounding box of the box so turned,
+	// upright on the page, about the box's centre. Zero turns the
+	// picture with the box.
+	Upright float64
 	// Pattern is a PaintPattern's preset (20.1.10.51 ST_PresetPatternVal:
 	// "pct50", "dkUpDiag", ...).
 	Pattern string
@@ -111,10 +117,16 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		if p.Picture == nil || box.Width <= 0 || box.Height <= 0 {
 			return nil
 		}
+		var content []typeset.Fragment
+		if numeric.Finite(p.Upright) && math.Mod(p.Upright, 360) != 0 && !tiled(p) {
+			content = uprightPicture(box, p)
+		} else {
+			content = pictureTiles(box, p)
+		}
 		return []typeset.Fragment{&typeset.Group{
 			Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: FillRule}},
 			Opacity: p.Opacity,
-			Content: pictureTiles(box, p),
+			Content: content,
 		}}
 	case PaintPattern:
 		return patternFill(ops, box, p, flat)
@@ -297,6 +309,29 @@ func pictureTiles(box typeset.Rect, p Paint) []typeset.Fragment {
 		}
 	}
 	return []typeset.Fragment{&typeset.Image{Rect: r, Source: p.Picture}}
+}
+
+// tiled reports a picture paint that repeats its picture.
+func tiled(p Paint) bool {
+	return numeric.PositiveFinite(p.TileWidth) && numeric.PositiveFinite(p.TileHeight)
+}
+
+// uprightPicture returns the stretched picture of p over the bounding
+// box of box turned by p.Upright about its centre, turned back by as
+// much, so that it stands upright once its owner turns box.
+func uprightPicture(box typeset.Rect, p Paint) []typeset.Fragment {
+	sin, cos := detmath.SincosDegrees(p.Upright)
+	w := math.Abs(float64(box.Width*cos)) + math.Abs(float64(box.Height*sin))
+	h := math.Abs(float64(box.Width*sin)) + math.Abs(float64(box.Height*cos))
+	cx, cy := box.X+float64(box.Width/2), box.Y+float64(box.Height/2)
+	bb := typeset.Rect{X: cx - float64(w/2), Y: cy - float64(h/2), Width: w, Height: h}
+	// The turn back, -Upright, about the centre: y runs downward, so a
+	// clockwise turn by t maps (x, y) to (x cos t - y sin t, x sin t +
+	// y cos t).
+	m := typeset.Matrix{A: cos, B: -sin, C: sin, D: cos}
+	m.E = cx - float64(m.A*cx) - float64(m.C*cy)
+	m.F = cy - float64(m.B*cx) - float64(m.D*cy)
+	return []typeset.Fragment{&typeset.Group{Transform: m, Content: pictureTiles(bb, p)}}
 }
 
 // moves reports whether adding step to the coordinate v changes it. Far

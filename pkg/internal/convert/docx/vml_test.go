@@ -491,3 +491,42 @@ func TestVMLTextBoxShadow(t *testing.T) {
 		t.Errorf("shadow %+v, want #7f7f7f moved 4 right and 4 down", sh)
 	}
 }
+
+// TestVMLPictureFill_Upright stands the frame fill of a turned shape
+// upright when the fill states no rotate, and turns it with the shape
+// under rotate="t".
+func TestVMLPictureFill_Upright(t *testing.T) {
+	t.Parallel()
+	rect := func(rotate string) string {
+		return `<w:p><w:r><w:pict><v:rect style="width:120pt;height:80pt;rotation:30" stroked="f"><v:fill r:id="rIda" type="frame"` + rotate + `/></v:rect></w:pict></w:r></w:p>`
+	}
+	for _, tc := range []struct {
+		rotate string
+		turned bool
+	}{{"", true}, {` rotate="t"`, false}} {
+		doc := convertBytes(t, docx(t, rect(tc.rotate), map[string]string{"word/media/a.png": pngData(t, 4, 4)}), office.Options{})
+		var back, images int
+		var walk func([]typeset.Fragment, bool)
+		walk = func(frags []typeset.Fragment, inBack bool) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Image:
+					images++
+					if inBack {
+						back++
+						if math.Abs(v.Rect.Width-143.92) > 0.01 || math.Abs(v.Rect.Height-129.28) > 0.01 {
+							t.Errorf("rotate %q: the upright picture is %v by %v, want the turned box's 143.92 by 129.28", tc.rotate, v.Rect.Width, v.Rect.Height)
+						}
+					}
+				case *typeset.Group:
+					// The turn back of 30 degrees: B is -sin 30.
+					walk(v.Content, inBack || math.Abs(v.Transform.B+0.5) < 1e-9)
+				}
+			}
+		}
+		walk(doc.Pages[0].Content, false)
+		if images != 1 || (back == 1) != tc.turned {
+			t.Errorf("rotate %q: %d pictures, %d turned back, want 1 and %v", tc.rotate, images, back, tc.turned)
+		}
+	}
+}

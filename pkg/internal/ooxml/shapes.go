@@ -78,6 +78,10 @@ type BlipFill struct {
 	// (20.1.8.4) takes off its alpha, 0 when absent.
 	FillRect [4]float64
 	Fade     float64
+	// Upright is the turn of the shape, in degrees, that a stretched
+	// picture does not follow ([shape.Paint] Upright), 0 for a picture
+	// that turns with its shape.
+	Upright float64
 }
 
 // ParseShapeStyle reads a shape's properties spPr and its style reference
@@ -589,7 +593,7 @@ func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
 		if s.Blip.Picture == nil || s.Blip.Fade >= 1 {
 			return shape.Paint{}
 		}
-		p := shape.Paint{Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade}
+		p := shape.Paint{Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade, Upright: s.Blip.Upright}
 		if s.Blip.Tile {
 			p.TileWidth, p.TileHeight = s.Blip.Width*s.Blip.ScaleX, s.Blip.Height*s.Blip.ScaleY
 		} else {

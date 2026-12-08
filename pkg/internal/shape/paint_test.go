@@ -253,3 +253,41 @@ func TestGradientStroke(t *testing.T) {
 		t.Error("a line of no width painted")
 	}
 }
+
+// TestFill_UprightPicture stretches a picture that does not turn with its
+// box over the bounding box of the turned box, turned back about its
+// centre, so that the owner's turn sets it upright.
+func TestFill_UprightPicture(t *testing.T) {
+	t.Parallel()
+	box := typeset.Rect{X: 10, Y: 20, Width: 100, Height: 50}
+	ops := rectOps(box.X, box.Y, box.Width, box.Height)
+	src := &typeset.ImageSource{}
+	pic := Fill(ops, box, Paint{Kind: PaintPicture, Picture: src, Upright: 90})[0].(*typeset.Group)
+	if len(pic.Content) != 1 {
+		t.Fatalf("picture %+v", pic)
+	}
+	g, ok := pic.Content[0].(*typeset.Group)
+	if !ok || len(g.Content) != 1 {
+		t.Fatalf("no turned group: %+v", pic.Content[0])
+	}
+	img := g.Content[0].(*typeset.Image)
+	if r := img.Rect; math.Abs(r.X-35) > 1e-9 || math.Abs(r.Y-(-5)) > 1e-9 || math.Abs(r.Width-50) > 1e-9 || math.Abs(r.Height-100) > 1e-9 {
+		t.Errorf("picture over %+v, want the 50 by 100 bounding box about (60, 45)", r)
+	}
+	// Turned back a quarter, then turned by its owner a quarter
+	// clockwise, the corner (35, -5) lands at the bounding box's top left.
+	m := g.Transform
+	x, y := m.A*35+m.C*-5+m.E, m.B*35+m.D*-5+m.F
+	// A clockwise quarter turn about (60, 45): (x, y) to (60-(y-45), 45+(x-60)).
+	if px, py := 60-(y-45), 45+(x-60); math.Abs(px-35) > 1e-9 || math.Abs(py-(-5)) > 1e-9 {
+		t.Errorf("the picture's top left corner lands at (%v, %v) on the page, want (35, -5)", px, py)
+	}
+	// A picture that turns with its box, and a tiled one, are not turned back.
+	for _, p := range []Paint{{Kind: PaintPicture, Picture: src}, {Kind: PaintPicture, Picture: src, Upright: 90, TileWidth: 20, TileHeight: 20}} {
+		for _, f := range Fill(ops, box, p)[0].(*typeset.Group).Content {
+			if _, turned := f.(*typeset.Group); turned {
+				t.Errorf("%+v: turned back", p)
+			}
+		}
+	}
+}

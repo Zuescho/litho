@@ -418,6 +418,13 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 	}
 	d.checkGeometry(g)
 	d.resolveBlip(s, &ss)
+	if ss.Blip != nil && !ss.Blip.Tile && !vmlTrue(attrOr((vmlInherit{k, d.vmlTypeOf(k)}).child("fill"), "rotate")) {
+		// A frame fill stating no rotate stands upright in its turned
+		// shape ([vmlPictureFill]).
+		b := *ss.Blip
+		b.Upright = vmlRotation(vs)
+		ss.Blip = &b
+	}
 	n := vectorShape(st, g, ss, w, h)
 	if col, dx, dy := d.shapeShadow(k); col != nil && n.Picture != nil {
 		shadow := ooxml.ShapeStyle{Fill: col}
@@ -656,14 +663,25 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 // tile (Part 4, 14.1.2.5 type, r:id or o:relid): its picture stretched
 // over the shape, or tiled at its natural size, faded to the fill's
 // opacity; nil for another type or a fill naming no picture. Its
-// recolor and the picture's colours are left as they are.
+// recolor and the picture's colours are left as they are. A frame fill
+// whose rotate is off (14.1.2.5 rotate, false by default) does not turn
+// with a turned shape: [document.vmlShape] stretches its picture upright
+// over the bounding box of the turned shape, cut to the shape. A tiled
+// fill of a turned shape and a flipped shape's picture are not measured
+// and turn and flip with it.
 //
 // # Corpus evidence
 //
 //   - litho/docx shapes-vml: Word stretches the picture of a v:rect's
 //     frame fill over the rectangle; the rectangle turned 30 degrees, its
-//     fill stating no rotate, Word keeps the picture upright inside it,
-//     where it is drawn turned with the shape.
+//     fill stating no rotate, Word keeps the picture upright inside it.
+//   - probe, docx: vml-fills-shadows.docx, printed by Word for the web: a
+//     120 by 80 point v:rect turned 30 degrees, its frame fill stating no
+//     rotate, prints its picture upright, 1.2 times as wide as the
+//     rectangle (the 143.9 points of the turned rectangle's bounding
+//     box: two shapes of the picture 60 pixels apart stand 72 points
+//     apart), cut to the turned rectangle; with rotate="t" the picture
+//     turns with the rectangle and fills it.
 //   - openxmlsdk/docx O14ISOStrict/Graphics/AlphaMod_-_Parent_Cont_-_Enum_tree.docx:
 //     Word stretches the picture of a cube's frame fill of opacity 28836f
 //     over the cube's box, faded to 44 per cent, across its three faces.
