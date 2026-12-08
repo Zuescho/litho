@@ -28,6 +28,13 @@ func (d *document) blockStyle() *css.Style {
 
 // blockOf is [document.blockStyle] as a value, for a style built on the
 // stack and then shared ([document.share]).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/complexDocx/complexity_-_part_2.docx,
+//     of no compatibility mode: Word ends "Microsoft Confidential" of the
+//     footer at its right tab stop, 37 points past the right margin, on
+//     the line of the text before the tab.
 func (d *document) blockOf() css.Style {
 	st := css.InitialValue()
 	st.Display = css.Block
@@ -43,6 +50,11 @@ func (d *document) blockOf() css.Style {
 		// Word shrinks the spaces of justified lines in Word 2013's
 		// compatibility mode and later.
 		st.JustifyShrink = justifyShrink
+	} else {
+		// Before Word 2013's mode a tab goes to its stop past the right
+		// indent, the text after it running on past the margin; ECMA-376
+		// leaves the layout of such a tab to the application.
+		st.TabOverMargin = true
 	}
 	return st
 }

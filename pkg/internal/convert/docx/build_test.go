@@ -5,8 +5,10 @@ import (
 	"testing"
 	"unsafe"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestTrailingLineBreak gives the mark of a paragraph that ends with a
@@ -190,5 +192,40 @@ func TestSpacing_AddedUnderHTMLSpacingOff(t *testing.T) {
 		if got := ps[1].Style.Margin[css.Top].Value; got != c.before || ps[0].Style.Margin[css.Bottom].Value != 6 {
 			t.Errorf("settings %v: the second paragraph's space before is %v, want %v", c.extra != nil, got, c.before)
 		}
+	}
+}
+
+// TestTabs_PastTheMarginBeforeMode15 takes a tab to its stop past the
+// right indent in a document of a mode before 15, the text after it on
+// the same line, and fills the rest of the line from mode 15.
+func TestTabs_PastTheMarginBeforeMode15(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="10500"/></w:tabs></w:pPr><w:r><w:t>left</w:t><w:tab/><w:t>right</w:t></w:r></w:p>`
+	mode15 := map[string]string{"word/settings.xml": `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`}
+	for _, c := range []struct {
+		extra map[string]string
+		over  bool
+	}{{nil, true}, {mode15, false}} {
+		ps := role(build(t, body, c.extra).root, "P")
+		if len(ps) != 1 || ps[0].Style.TabOverMargin != c.over {
+			t.Errorf("mode 15 %v: TabOverMargin is not %v", c.extra != nil, c.over)
+		}
+	}
+	doc := convertBytes(t, docx(t, body, nil), office.Options{})
+	ys := map[string]float64{}
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				ys[glyphText(v)] = v.Origin.Y
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(doc.Pages[0].Content)
+	if ys["left"] != ys["right"] {
+		t.Errorf("the text after a tab past the margin moved to the next line: %v", ys)
 	}
 }
