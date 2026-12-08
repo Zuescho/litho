@@ -334,7 +334,8 @@ func TestVMLStroke(t *testing.T) {
 // TestVMLGradient_Colors checks that a VML gradient's colors list replaces
 // its two ends, each stop at one less its position, stops that share a
 // position kept in their order along the gradient, entries that do not
-// read left out, and that a list of fewer than two stops leaves the ends.
+// read left out, that a list of fewer than two stops leaves the ends, and
+// that a focus puts color2 at its place between the fill colour's ends.
 func TestVMLGradient_Colors(t *testing.T) {
 	t.Parallel()
 	purple := typeset.Color{R: 0x94 / 255.0, B: 0xed / 255.0, A: 0.5}
@@ -350,6 +351,9 @@ func TestVMLGradient_Colors(t *testing.T) {
 			{Offset: 0, Color: typeset.Color{B: 1, A: 0.5}}, {Offset: 0.5, Color: typeset.Color{B: 1, A: 0.5}}, {Offset: 0.5, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: typeset.Color{R: 1, A: 0.5}},
 		}},
 		{"unreadable entries", `color2="red" colors="x red;0 nocolor;1"`, []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: purple}}},
+		{"focus 100%", `color2="red" focus="100%"`, []typeset.ColorStop{{Offset: 0, Color: purple}, {Offset: 1, Color: typeset.Color{R: 1, A: 0.5}}}},
+		{"focus 50%", `color2="red" focus="50%"`, []typeset.ColorStop{{Offset: 0, Color: purple}, {Offset: 0.5, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: purple}}},
+		{"negative focus", `color2="red" focus="-50%"`, []typeset.ColorStop{{Offset: 0, Color: typeset.Color{R: 1, A: 0.5}}, {Offset: 1, Color: purple}}},
 	} {
 		root, err := ooxml.Parse(t.Context(), []byte(`<w:pict `+nsDecl+`><v:fill type="gradient" `+tc.attrs+`/></w:pict>`), nil)
 		if err != nil {

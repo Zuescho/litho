@@ -712,14 +712,23 @@ func (d *document) vmlTypeOf(k *ooxml.Element) *ooxml.Element {
 }
 
 // vmlGradient returns the linear gradient of a v:fill of type gradient
-// (Part 4, 14.1.2.5 type, color2, colors, angle) whose first colour is c:
-// from color2 to c along the direction angle plus 90 degrees, clockwise
-// from the positive x axis; white for a missing color2. A colors list
+// (Part 4, 14.1.2.5 type, color2, colors, angle, focus) whose first colour
+// is c: from color2 to c along the direction angle plus 90 degrees,
+// clockwise from the positive x axis; white for a missing color2. A focus
+// f between 0 and 100% puts color2 at f along that direction and c at
+// the ends on either side of it, so that 100% reverses the gradient and
+// 50% reflects it; a negative focus is read as none. A colors list
 // replaces both ends: each of its stops at its position from c's end, 0,
 // to color2's, 1, in c's opacity. nil for another type.
 //
 // # Corpus evidence
 //
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/Normalize/pict_pict.docx:
+//     Word fills a diamond of fill colour white, color2 #d6e3bc and focus
+//     100% from white at its top to #d6e3bc at its bottom.
+//   - libreoffice/docx ooxmlexport/fdo76016.docx: Word fills an arrow of
+//     fill colour #c2d69b, color2 #9bbb59 and focus 50% from #c2d69b at
+//     its top to #9bbb59 at its middle and back to #c2d69b at its bottom.
 //   - litho/docx shapes-wordart: Word fills the Classic WordArt of fill
 //     colour #4472C4, color2 #ED7D31 and angle -90 from #ED7D31 at its
 //     left edge to #4472C4 at its right.
@@ -746,7 +755,16 @@ func vmlGradient(fill *ooxml.Element, c css.Color) *ooxml.Gradient {
 		c2 = v
 		c2.A = c.A
 	}
-	return &ooxml.Gradient{Stops: []typeset.ColorStop{{Offset: 0, Color: tc(c2)}, {Offset: 1, Color: tc(c)}}, Angle: angle + 90}
+	// VMLFraction reads a negative focus as 0.
+	f, _ := ooxml.VMLFraction(attrOr(fill, "focus"))
+	stops := []typeset.ColorStop{{Offset: f, Color: tc(c2)}}
+	if f > 0 {
+		stops = append([]typeset.ColorStop{{Offset: 0, Color: tc(c)}}, stops...)
+	}
+	if f < 1 {
+		stops = append(stops, typeset.ColorStop{Offset: 1, Color: tc(c)})
+	}
+	return &ooxml.Gradient{Stops: stops, Angle: angle + 90}
 }
 
 // maxVMLColors caps the stops of a VML gradient's colors list. Anti-DoS
