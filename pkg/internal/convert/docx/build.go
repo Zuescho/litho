@@ -319,8 +319,10 @@ const maxNesting = 64
 
 // finish applies what depends on neighbouring paragraphs: the spacing
 // between them, the larger of the space after one and before the next as
-// LibreOffice lays a DOCX document out (which the margins collapsing
-// gives), the contextual spacing that drops it between paragraphs of one
+// Word spaces paragraphs (which the margins collapsing gives), or their
+// sum in a document that sets doNotUseHTMLParagraphAutoSpacing (ECMA-376
+// Part 1, 17.15.3; Part 4 states only the automatic spacing it
+// fixes), the contextual spacing that drops it between paragraphs of one
 // style (17.3.1.9), and the borders paragraphs with the same borders
 // share (17.3.1.24: the group draws one box, the between border inside
 // it).
@@ -347,12 +349,19 @@ const maxNesting = 64
 //     automatically, follow each other at their line pitch, 13.75 points
 //     of Times New Roman 10; 14 points more separate the last item of a
 //     list from the next paragraph or the first item of another list.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/complexDocx/complexity_-_part_2.docx,
+//     which sets doNotUseHTMLParagraphAutoSpacing: Word sets a Heading 1
+//     of 6 points before 12 points below a Text paragraph of 6 points
+//     after.
 func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 	out := make([]*layout.Node, 0, len(bs))
 	var list *layout.Node
 	// filled is the space after the paragraph before that its shading
 	// fills ([shadedGap]).
 	filled := 0.0
+	// prevAfter is the space after the paragraph before kept as its
+	// margin.
+	prevAfter := 0.0
 	for i, b := range bs {
 		if b.frame != nil {
 			// A frame's paragraphs start a flow of their own.
@@ -375,7 +384,7 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		}
 		info := b.info
 		if info == nil {
-			filled = 0
+			filled, prevAfter = 0, 0
 			continue
 		}
 		var prev, next *paraInfo
@@ -402,12 +411,18 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		// padding, and the next paragraph's space before keeps only what
 		// passes it, so that the two still space the paragraphs by the
 		// larger of them.
+		if d.settings.addSpacing && i > 0 && prev != nil {
+			// The margins collapse to the larger: the space after the
+			// paragraph before, kept as its margin or its padding, is
+			// added to this one's space before.
+			before += prevAfter + filled
+		}
 		before = max(before-filled, 0)
 		fill := 0.0
 		if shadedGap(info, next) {
 			fill, after = after, 0
 		}
-		filled = fill
+		filled, prevAfter = fill, after
 		d.measureFromTop(info.fromPara, before)
 		st := *b.node.Style
 		st.Margin[css.Top], st.Margin[css.Bottom] = css.Pts(before), css.Pts(after)

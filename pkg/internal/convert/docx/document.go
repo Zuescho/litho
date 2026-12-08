@@ -61,6 +61,9 @@ type settings struct {
 	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
 	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
 	balanceSpaces bool
+	// addSpacing is set by doNotUseHTMLParagraphAutoSpacing
+	// ([document.finish]).
+	addSpacing bool
 	// math are the math settings (22.1.2.62 mathPr).
 	math omml.Settings
 	// footnotePr and endnotePr are the document-wide note properties
@@ -412,6 +415,9 @@ func (d *document) readSettings(root *ooxml.Element) {
 	compat := root.Child(w, "compat")
 	if b, fe := compat.Child(w, "balanceSingleByteDoubleByteWidth"), compat.Child(w, "useFELayout"); b != nil && fe != nil {
 		d.settings.balanceSpaces = ooxml.Toggle(b) && ooxml.Toggle(fe)
+	}
+	if e := compat.Child(w, "doNotUseHTMLParagraphAutoSpacing"); e != nil {
+		d.settings.addSpacing = ooxml.Toggle(e)
 	}
 	for _, c := range compat.Kids() {
 		if c.Is(w, "compatSetting") && attrOr(c, "name") == "compatibilityMode" {
