@@ -37,6 +37,14 @@ func outline(headings []heading, anchors map[string]typeset.Dest, dest func(type
 		if title == "" {
 			continue
 		}
+		if h.placed != nil {
+			// A label set apart by its box alone is parted from the text
+			// by a space, as Writer titles a heading whose label a tab
+			// follows.
+			if lbl := headingTitle(h.placed); lbl != "" && strings.HasPrefix(title, lbl) {
+				title = lbl + " " + strings.TrimSpace(strings.TrimPrefix(title, lbl))
+			}
+		}
 		if m := h.node.Marker; m != nil {
 			// A heading in a list is titled with its list label first, as
 			// Writer exports its bookmark.

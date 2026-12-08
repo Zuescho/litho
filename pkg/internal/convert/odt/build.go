@@ -279,6 +279,10 @@ type heading struct {
 	// contents entry shows. plain is the number without its level's
 	// prefix and suffix.
 	label, text, plain string
+	// placed is the box holding a label of the label width and position
+	// mode ([builder.positionedLabel]), nil for another label: no
+	// character parts it from the text.
+	placed *layout.Node
 }
 
 // warn records a warning once per construct: what is a fixed word that
@@ -851,6 +855,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	b.applyPara(st, p, t)
 	if outline != nil {
 		st.TabStops = listTab(st.TabStops, outline, p.margin[css.Left])
+		b.labelPositionIndent(st, outline)
 	}
 	n := b.node(&layout.Node{Kind: layout.Element, Role: "P", Lang: t.langTag()})
 	n.ID = b.paragraphID(el)
@@ -926,9 +931,13 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 			} else if el.A(odf.NSText, "is-list-header") != "true" {
 				if lbl, follow := b.outlineLabel(level); lbl != "" {
 					kids := make([]*layout.Node, 0, 2+len(n.Children))
-					if follow == "\n" {
+					switch {
+					case outline != nil && widthAndPosition(outline):
+						h.placed = b.positionedLabel(lbl, t, outline, n.Style)
+						kids = append(kids, h.placed)
+					case follow == "\n":
 						kids = append(kids, b.run(lbl, t), b.node(&layout.Node{Kind: layout.LineBreak, Style: n.Style}))
-					} else {
+					default:
 						kids = append(kids, b.run(lbl+follow, t))
 					}
 					n.Children = append(kids, n.Children...)
@@ -951,10 +960,12 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 
 // outlineIndents returns the outline level of the heading el, of
 // paragraph style name, whose indents Writer lays over the heading's: a
-// level of the outline style (ODF 1.3, Part 3, 16.34) in the
-// label-alignment mode, numbered or not, nil for none. Its fo:margin-left
-// and fo:text-indent place the heading's lines, and its list tab stop the
-// text after the label, as a list level places an item's.
+// level of the outline style (ODF 1.3, Part 3, 16.34), numbered or not,
+// nil for none. In the label-alignment mode its fo:margin-left and
+// fo:text-indent place the heading's lines, and its list tab stop the
+// text after the label, as a list level places an item's. In the label
+// width and position mode its text:space-before and text:min-label-width
+// move the heading's lines in ([builder.labelPositionIndent]).
 //
 // # Corpus evidence
 //
@@ -971,11 +982,69 @@ func (b *builder) outlineIndents(el *odf.Element, name string) *odf.ListLevel {
 	if os == nil || level < 1 || level > odf.MaxListLevels || el.A(odf.NSText, "is-list-header") == "true" {
 		return nil
 	}
-	lvl := os.Levels[level-1]
-	if lvl == nil || lvl.Props.Get("text:list-level-position-and-space-mode") != "label-alignment" {
-		return nil
+	return os.Levels[level-1]
+}
+
+// widthAndPosition reports a list level in the label width and position
+// mode, the default of text:list-level-position-and-space-mode (ODF 1.3,
+// Part 3, 19.880) and the only mode of files written before ODF 1.2.
+func widthAndPosition(lvl *odf.ListLevel) bool {
+	return lvl.Props.Get("text:list-level-position-and-space-mode") != "label-alignment"
+}
+
+// labelPositionIndent sets the first-line indent of a heading of style st
+// whose outline level lvl is in the label width and position mode, the
+// level's space before and min-label-width already in its start margin
+// ([itemCtx.indent]): its first line starts min-label-width before the
+// margin, at the paragraph's first-line indent past the space before, as
+// a list item's label does ([builder.labelWidthPosition]); a numbered
+// level's label leaves the indent out when the settings ignore it for
+// numbered paragraphs ([builder.ignoreFirstIndent]). The label then sits
+// in a box that reaches where the text starts ([builder.positionedLabel]).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, outline headings
+//     of a 1 cm space before and a 2 cm, 1 cm or no min-label-width print
+//     their labels 1 cm past the margin, their text at the label's start
+//     plus min-label-width or 0.3 cm past a wider label, and their later
+//     lines at the space before plus min-label-width; an unnumbered level
+//     of a 0.5 cm space before and 1 cm min-label-width, in a paragraph of
+//     a 1 cm margin and a 0.5 cm indent, starts its first line at 2 cm and
+//     its later lines at 2.5 cm.
+func (b *builder) labelPositionIndent(st *css.Style, lvl *odf.ListLevel) {
+	if !widthAndPosition(lvl) {
+		return
 	}
-	return lvl
+	mlw, _ := odf.Length(lvl.Props.Get("text:min-label-width"))
+	indent := 0.0
+	numbered := lvl.El.A(odf.NSStyle, "num-format") != "" || lvl.El.A(odf.NSStyle, "num-prefix") != "" || lvl.El.A(odf.NSStyle, "num-suffix") != ""
+	if st.TextIndent.Kind == css.Points && (!numbered || !b.ignoreFirstIndent) {
+		indent = st.TextIndent.Value
+	}
+	st.TextIndent = css.Pts(indent - max(mlw, 0))
+}
+
+// positionedLabel returns the label lbl of a heading in the text
+// properties t, its outline level lvl in the label width and position
+// mode: an inline box padded at its end to min-label-width, or to the
+// label's width and text:min-label-distance when the label is wider (ODF
+// 1.3, Part 3, 19.880), the heading's text following it. Padding grows
+// no line, as the label grows none of Writer's. para is the heading's
+// paragraph style, whose direction sets the end.
+func (b *builder) positionedLabel(lbl string, t textState, lvl *odf.ListLevel, para *css.Style) *layout.Node {
+	mlw, _ := odf.Length(lvl.Props.Get("text:min-label-width"))
+	mld, _ := odf.Length(lvl.Props.Get("text:min-label-distance"))
+	st := baseStyle()
+	applyText(st, t, false)
+	st.Display = css.Inline
+	w := b.textWidth(lbl, st)
+	end := css.Right
+	if para.Direction == css.RTL {
+		end = css.Left
+	}
+	st.Padding[end] = css.Pts(max(mlw, w+max(mld, 0)) - w)
+	return b.node(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{b.run(lbl, t)}})
 }
 
 // listTab returns the tab stops of a paragraph whose start margin

@@ -668,6 +668,89 @@ func TestConvert_OutlineLevelIndentsItsHeadings(t *testing.T) {
 	}
 }
 
+// TestConvert_OutlineLabelWidthAndPosition places the labels and lines of
+// headings whose outline levels are in the label width and position mode
+// as Writer places a list item's: the label at the space before past the
+// first line's indent, the text min-label-width past the label's start or
+// min-label-distance past a wider label, the later lines at the space
+// before plus min-label-width.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/abi11870-2.odt: headings numbered " 1." to
+//     " xii." of no space before or min-label-width print their text
+//     0.381 cm past their labels, where litho moved it to the next default
+//     tab stop, and bookmark them as "2. Literarkritik".
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, outline headings
+//     of a 1 cm space before and a 2 cm, 1 cm or no min-label-width print
+//     their labels 1 cm past the margin, their text at the label's start
+//     plus min-label-width or 0.3 cm past a wider label, and their later
+//     lines at the space before plus min-label-width; an unnumbered level
+//     of a 0.5 cm space before and 1 cm min-label-width, in a paragraph of
+//     a 1 cm margin and a 0.5 cm indent, starts its first line at 2 cm and
+//     its later lines at 2.5 cm.
+func TestConvert_OutlineLabelWidthAndPosition(t *testing.T) {
+	level := func(n, format, suffix, props string) string {
+		return `<text:outline-level-style text:level="` + n + `" style:num-format="` + format + `" style:num-suffix="` + suffix + `"><style:list-level-properties ` + props + `/></text:outline-level-style>`
+	}
+	styles := `<style:style style:name="H" style:family="paragraph"/>` +
+		`<style:style style:name="Hi" style:family="paragraph"><style:paragraph-properties fo:margin-left="1cm" fo:text-indent="0.5cm"/></style:style>` +
+		`<text:outline-style style:name="Outline">` +
+		level("1", "1", ".", `text:space-before="1cm" text:min-label-width="2cm" text:min-label-distance="0.3cm"`) +
+		level("2", "A", ")", `text:min-label-distance="0.3cm"`) +
+		level("3", "", "", `text:space-before="0.5cm" text:min-label-width="1cm"`) +
+		`</text:outline-style>`
+	long := " wraps onto a second line of the heading to show where its later lines start, which takes a sentence long enough"
+	body := `<text:h text:style-name="H" text:outline-level="1">One` + long + `</text:h>` +
+		`<text:h text:style-name="H" text:outline-level="2">Two` + long + `</text:h>` +
+		`<text:h text:style-name="Hi" text:outline-level="3">Three` + long + `</text:h>`
+	res := convertDoc(t, doc{styles: styles, body: body}.pack(t), office.Options{})
+	cm := 72 / 2.54
+	margin := 2 * cm
+	ls := lines(res.Pages[0])
+	if len(ls) != 6 {
+		t.Fatalf("%d lines, want 6: %+v", len(ls), ls)
+	}
+	var label, twoText float64
+	for _, r := range runs(res.Pages[0]) {
+		switch {
+		case strings.TrimSpace(r.text) == "A)":
+			label = r.x
+		case strings.HasPrefix(r.text, "Two"):
+			twoText = r.x
+		}
+	}
+	gap := twoText - label
+	for _, c := range []struct {
+		line int
+		x    float64
+	}{
+		{0, margin + 1*cm},
+		{1, margin + 3*cm},
+		{2, margin},
+		{3, margin},
+		{4, margin + 2*cm},
+		{5, margin + 2.5*cm},
+	} {
+		if !near(ls[c.line].x, c.x, 0.5) {
+			t.Errorf("line %d %q at x %.2f, want %.2f", c.line, ls[c.line].text, ls[c.line].x, c.x)
+		}
+	}
+	for _, r := range runs(res.Pages[0]) {
+		if strings.HasPrefix(r.text, "One") && !near(r.x, margin+3*cm, 0.5) {
+			t.Errorf("text of level 1 at x %.2f, want %.2f", r.x, margin+3*cm)
+		}
+	}
+	if gap < 0.3*cm || gap > 0.3*cm+20 {
+		t.Errorf("level 2 text %.2f past its label's start, want its width and 0.3 cm", gap)
+	}
+	// The bookmarks part the label from the text by a space.
+	if len(res.Outline) != 1 || !strings.HasPrefix(res.Outline[0].Title, "1. One wraps") ||
+		len(res.Outline[0].Kids) != 1 || !strings.HasPrefix(res.Outline[0].Kids[0].Title, "A) Two wraps") {
+		t.Errorf("outline = %+v", res.Outline)
+	}
+}
+
 // TestConvert_ListHeadingOutlineTitle bookmarks a heading in a numbered
 // list with its label first.
 //
