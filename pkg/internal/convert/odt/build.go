@@ -69,6 +69,12 @@ type builder struct {
 	// resolved counts the paragraph styles resolved by folding their
 	// chains, which tests bound.
 	resolved int
+	// spanStyles holds the text properties each text style resolved to
+	// over the properties a span of it sat in ([builder.spanText]).
+	spanStyles map[spanKey]textState
+	// spansResolved counts the span styles resolved by folding their
+	// chains, which tests bound.
+	spansResolved int
 	// metricsCache holds the faces' ascents and descents, by family list,
 	// weight and slant.
 	metricsCache map[string][2]float64
@@ -1119,12 +1125,50 @@ func (ws *wsState) collapse(s string) string {
 // style that would reset the paragraph's). A size in percent of a common
 // text style multiplies its chain's size, which starts from the default
 // paragraph style's ([stylePercent]).
+//
+// The result is a function of t, the scope and the style name alone: the
+// fold reads the document's styles and font declarations, read-only once
+// loaded, and writes nothing else. So it is kept by all three, and a span
+// of a style over the same properties takes it without folding the chain
+// again: the spans of the paragraphs of one style, which share their
+// paragraph's resolved properties ([builder.paraStyle]), fold a text style
+// once. The key holds a pointer equal only to itself: a state holding
+// equal values behind another pointer costs a fold and changes nothing.
+// The pointers and slices of the result are shared with every span that
+// takes it, as they are between the layers a fold copies, and no builder
+// writes through them.
 func (b *builder) spanText(t textState, name string) textState {
 	t.chain = t.base
+	k := spanKey{scope: b.scope, name: name, over: t}
+	if r, ok := b.spanStyles[k]; ok {
+		return r
+	}
+	b.spansResolved++
 	for _, st := range b.styles.Chain(b.scope, odf.FamilyText, name) {
 		t = b.foldText(t, st.Props(odf.TextProps), stylePercent(st))
 	}
+	if len(b.spanStyles) < maxSpanStyles {
+		if b.spanStyles == nil {
+			b.spanStyles = map[spanKey]textState{}
+		}
+		b.spanStyles[k] = t
+	}
 	return t
+}
+
+// maxSpanStyles bounds the text style resolutions a conversion keeps.
+// Anti-DoS guard, not spec-mandated: a document names few text styles,
+// used in few paragraph styles, and a resolution past the bound is folded
+// each time it is used, as before it was kept. An entry holds two text
+// states, 1.5 KB: at most about 2 MB a conversion.
+const maxSpanStyles = 1024
+
+// spanKey names what a text style resolves from: the style, the scope its
+// name is looked up in and the text properties of what the span sits in.
+type spanKey struct {
+	scope odf.Scope
+	name  string
+	over  textState
 }
 
 // run returns the inline node of the text s in the text properties t.

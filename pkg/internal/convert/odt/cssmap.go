@@ -182,8 +182,11 @@ func applyText(st *css.Style, t textState, inline bool) {
 	for i, pt := range t.padding {
 		st.Padding[i] = css.Pts(pt)
 	}
-	st.BoxShadow = t.boxShadow
-	for _, sh := range t.boxShadow {
+	st.BoxShadow = nil
+	if t.boxShadow != nil {
+		st.BoxShadow = *t.boxShadow
+	}
+	for _, sh := range st.BoxShadow {
 		// Writer gives a character shadow its room beside the run, on
 		// the sides it falls (see [layout] writerEdges).
 		st.Margin[css.Left] = css.Pts(max(-sh.X, 0))

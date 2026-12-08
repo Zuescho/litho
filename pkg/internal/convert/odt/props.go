@@ -61,10 +61,11 @@ type textState struct {
 	shadow *css.Shadow
 	// border, padding and boxShadow are a character border, its spacing
 	// and its shadow (ODF 1.3, Part 3, 20.183, 20.240 and 20.349 on text
-	// properties).
+	// properties), boxShadow nil when no style sets one. boxShadow is a
+	// pointer so that a state is comparable, a key of [builder.spanText].
 	border    [4]css.Border
 	padding   [4]float64
-	boxShadow []css.Shadow
+	boxShadow *[]css.Shadow
 	relief    string
 	outline   bool
 	hidden    bool
@@ -337,7 +338,8 @@ func (b *builder) foldText(t textState, layer odf.Props, pct percentRule) textSt
 	}
 	t.border, t.padding = foldBox(t.border, t.padding, layer)
 	if v, ok := layer.Lookup("style:shadow"); ok {
-		t.boxShadow = boxShadow(v)
+		sh := boxShadow(v)
+		t.boxShadow = &sh
 	}
 	if v, ok := layer.Lookup("style:font-relief"); ok {
 		t.relief = v
