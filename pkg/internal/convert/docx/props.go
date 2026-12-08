@@ -561,10 +561,13 @@ type paraProps struct {
 	pageBreakBefore, bidi, suppressLineNumber *bool
 	// snapToGrid is 17.3.1.32: false keeps the paragraph off the
 	// section's document grid.
-	snapToGrid  *bool
-	borders     map[string]*borderSpec
-	shading     *css.Color
-	noShading   bool
+	snapToGrid *bool
+	borders    map[string]*borderSpec
+	shading    *css.Color
+	noShading  bool
+	// pattern is the URL of the tile of a pattern shading, "" for a
+	// shading of one colour ([document.shadePattern]).
+	pattern     string
 	tabs        []tabSpec
 	outline     *int
 	numID, ilvl *int
@@ -633,7 +636,7 @@ func (p paraProps) merge(o *paraProps) paraProps {
 		p.borders = merged
 	}
 	if o.shading != nil || o.noShading {
-		p.shading, p.noShading = o.shading, o.noShading
+		p.shading, p.noShading, p.pattern = o.shading, o.noShading, o.pattern
 	}
 	if len(o.tabs) > 0 {
 		var tabs []tabSpec
@@ -751,7 +754,13 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 				p.borders[name] = d.parseBorder(b)
 			}
 		case "shd":
-			if col, ok := d.shadingColor(c); ok {
+			col, ok := d.shadingColor(c)
+			if p.pattern = d.shadePattern(c); p.pattern != "" && !ok {
+				// A pattern paints its tile whatever its colours: auto
+				// ones are black on white.
+				col, ok = css.Color{R: 1, G: 1, B: 1, A: 1}, true
+			}
+			if ok {
 				p.shading = &col
 			} else {
 				p.noShading = true

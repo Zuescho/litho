@@ -38,6 +38,8 @@ const shadeTile = 2
 //     bitmap of the two colours, 2 points a side, whose bits this table
 //     holds; horzCross prints as a checkerboard of 4-pixel squares, and
 //     diagCross as a lattice of small diamonds.
+//   - litho/docx para-borders-shading: Word prints the pattern shadings of
+//     paragraphs with the same tiles as those of cells.
 var shadePatterns = map[string][8]byte{ // a read-only table of Word's tiles, ECMA-376 Part 1, 17.18.78.
 	"horzStripe":            {0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF},
 	"vertStripe":            {0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F, 0x0F},

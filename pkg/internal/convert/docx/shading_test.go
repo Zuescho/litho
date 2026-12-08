@@ -68,3 +68,21 @@ func TestTables_PatternShadingAndDiagonals(t *testing.T) {
 		}
 	}
 }
+
+// TestParagraphs_PatternShading paints a paragraph's pattern shading with
+// the tile a cell's takes.
+func TestParagraphs_PatternShading(t *testing.T) {
+	t.Parallel()
+	b := build(t, `<w:p><w:pPr><w:shd w:val="horzStripe" w:color="2F5496" w:fill="FBE4D5"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>`+
+		`<w:p><w:pPr><w:shd w:val="thinVertStripe" w:color="auto" w:fill="auto"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>`, nil)
+	ps := role(b.root, "P")
+	if len(ps) != 2 {
+		t.Fatalf("%d paragraphs", len(ps))
+	}
+	if got := ps[0].Style.BackgroundImage; got != shadeScheme+"horzStripe/2F5496/FBE4D5" {
+		t.Errorf("pattern %q", got)
+	}
+	if got := ps[1].Style.BackgroundImage; got != shadeScheme+"thinVertStripe/000000/FFFFFF" {
+		t.Errorf("auto colours %q", got)
+	}
+}

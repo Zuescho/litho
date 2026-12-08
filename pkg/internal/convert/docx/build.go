@@ -979,6 +979,9 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	}
 	if pp.shading != nil {
 		st.BackgroundColor = *pp.shading
+		if pp.pattern != "" {
+			setShadePattern(st, pp.pattern)
+		}
 	}
 	if len(pp.borders) > 0 {
 		// Writer draws a bordered paragraph's border whole on every page
