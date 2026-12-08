@@ -108,6 +108,10 @@ func TestRuns_RowsOrderTheLine(t *testing.T) {
 		{"rtl Hebrew words between Latin", false, []wordRun{plain("abc "), rtl(he), plain(" "), rtl(he2), plain(" def")}, "abc " + hw + " " + hw2 + " def"},
 		{"rtl Hebrew, a year", false, []wordRun{rtl(he), plain(" 2026")}, hw + " 2026"},
 		{"Hebrew, an rtl year", false, []wordRun{plain(he), rtl(" 2026")}, hw + "2026 "},
+		// The rtl row is an isolate: the number after it follows the
+		// Hebrew word before it (UAX #9, W7 and N1 on the isolating run
+		// sequence), not the Latin letters in it.
+		{"Hebrew, rtl Latin, a number", false, []wordRun{plain(he + " "), rtl("abc"), plain(" 123")}, "123 abc " + hw},
 		{"rtl Hebrew between letters", false, []wordRun{plain("x"), rtl(" " + he + " "), plain("y")}, "x " + hw + " y"},
 		{"bidi: Latin, Hebrew, year", true, []wordRun{plain("abc " + he + " 2026 def")}, "abc 2026 " + hw + " def"},
 		{"bidi: rtl year between Latin", true, []wordRun{plain("abc "), rtl(he + " 2026"), plain(" def")}, " def2026 " + hw + "abc "},

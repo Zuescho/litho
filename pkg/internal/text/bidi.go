@@ -5,7 +5,6 @@ import (
 	"unicode"
 
 	gobidi "github.com/go-text/typesetting/bidi"
-	"github.com/go-text/typesetting/di"
 	"golang.org/x/text/unicode/bidi"
 )
 
@@ -103,8 +102,8 @@ const maxDepth = 125
 // grows with the text's length, not its square, and a context check comes
 // between two pieces. The value holds the longest text Excel lets a cell
 // hold, 32,767 characters, in one piece. A paragraph of no
-// right-to-left character, nearly every one, never calls the algorithm
-// for its levels.
+// right-to-left character and no explicit formatting character, nearly
+// every one, never calls the algorithm for its levels.
 //
 // A longer text is resolved, and itemized, in pieces of at most
 // maxBidiRunes characters, each cut after a space of its last
@@ -151,18 +150,31 @@ func bidiCut(text []rune, start, end int) int {
 	return cut
 }
 
+// paragraphEnd returns the end of the first paragraph of text[start:end]:
+// just after its first character of class B (UAX #9, Table 4, and P1),
+// end when it holds none. go-text resolves the text up to the first
+// paragraph separator alone, so each paragraph is resolved apart.
+func paragraphEnd(text []rune, start, end int) int {
+	for i := start; i < end; i++ {
+		switch text[i] {
+		case '\n', '\r', '\u001c', '\u001d', '\u001e', '\u0085', ' ':
+			return i + 1
+		}
+	}
+	return end
+}
+
 // needsBidi reports whether the paragraph text of base direction base
-// may hold a right-to-left level: a right-to-left base, or a character
-// of class R, AL or AN, or an explicit right-to-left embedding, override
-// or isolate. Without one every character resolves to an even level, left
-// to right (UAX #9, X1 to I2), and go-text's algorithm has nothing to say.
+// may hold a level other than 0: a right-to-left base, a character of
+// class R, AL or AN, or an explicit embedding, override or isolate.
+// Without one every character resolves to level 0 (UAX #9, X1 to I2), and
+// go-text's algorithm has nothing to say.
 func needsBidi(text []rune, base Direction) bool {
 	if base == RightToLeft {
 		return true
 	}
 	for _, c := range text {
-		switch c {
-		case RLE, RLO, RLI:
+		if isOpener(c) {
 			return true
 		}
 		if c < 0x0590 {
@@ -178,16 +190,16 @@ func needsBidi(text []rune, base Direction) bool {
 }
 
 // resolveLevels resolves the embedding level of each character of the
-// paragraph (UAX #9, X1 to I2) whose base direction is base, from the
-// bidi text bidiInput built and the index of each character in it. ctx's
-// error stops it between two pieces of [maxBidiRunes].
+// paragraph (UAX #9, X1 to I2, and L1 but for the white space at the end
+// of a line) whose base direction is base, from the bidi text bidiInput
+// built and the index of each character in it. ctx's error stops it
+// between two pieces of [maxBidiRunes].
 //
-// go-text's implementation of the algorithm reports each character's
-// direction, not its level: the explicit levels come from X1 to X8 here,
-// and a character whose direction differs from its explicit level's sits
-// one level up (I1 and I2); one whose direction agrees sits on it, but for
-// a number at an even level after a right-to-left strong character, which
-// sits two levels up (W2, W4, W5, W7 and I1).
+// The levels are go-text's: its algorithm resolves the weak and neutral
+// types of each isolating run sequence (BD13, X10), so a number or a
+// neutral after an isolate looks past the isolate's content to the text
+// before it. go-text gives a character that X9 removes the level of the
+// character before it.
 func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, error) {
 	levels, _, err := resolveLevelsAndBoundaries(ctx, bidiText, at, base)
 	return levels, err
@@ -207,15 +219,22 @@ func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Directio
 // level breaks the sequences L2 reverses. The controls of embeddings and
 // overrides need no such level: X9 removes them, and L2 orders the
 // characters left.
+//
+// go-text applies L1 to each piece it resolves as to one line: a segment
+// separator, a tab among them, takes the paragraph's level, and so does
+// the white space before it, so that the text on either side of it orders
+// as separate segments; so do the white space and isolate controls at the
+// end of the paragraph. The white space at the end of the other lines
+// hangs or is removed as CSS Text 3, 4.1 says.
 func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, []int8, error) {
 	def := gobidi.LeftToRight
-	baseLevel := 0
+	var baseLevel int8
 	if base == RightToLeft {
 		def, baseLevel = gobidi.RightToLeft, 1
 	}
-	rtl := make([]bool, len(bidiText))
-	for i := range rtl {
-		rtl[i] = baseLevel == 1
+	levels := make([]int8, len(bidiText))
+	for i := range levels {
+		levels[i] = baseLevel
 	}
 	if needsBidi(bidiText, base) {
 		var bp gobidi.Paragraph
@@ -223,60 +242,44 @@ func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, 
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
-			end := bidiCut(bidiText, start, len(bidiText))
+			end := paragraphEnd(bidiText, start, bidiCut(bidiText, start, len(bidiText)))
 			res := bp.Segment(bidiText[start:end], def)
 			for i := range res.NumRuns() {
 				r := res.Run(i)
+				lv := int8(min(max(int(r.Level), 0), maxDepth+1)) //nolint:gosec // at most 126
 				for k := max(r.Start, 0); k < min(r.End, end-start); k++ {
-					rtl[start+k] = !r.IsLeftToRight()
+					levels[start+k] = lv
 				}
 			}
 			start = end
 		}
 	}
-	explicit, overridden := explicitLevels(bidiText, baseLevel)
-	numeric := numericRuns(bidiText, explicit)
 	out := make([]int8, len(at))
 	for i, k := range at {
-		if k < 0 || k >= len(bidiText) {
-			continue
+		if k >= 0 && k < len(bidiText) {
+			out[i] = levels[k]
 		}
-		e := explicit[k]
-		lv := e
-		switch {
-		case rtl[k] != (e%2 == 1):
-			lv = e + 1
-		case e%2 == 0 && !overridden[k] && numeric[k]:
-			lv = e + 2
-		}
-		out[i] = int8(min(lv, maxDepth+1)) //nolint:gosec // at most 126
 	}
-	resetSeparators(bidiText, at, out, baseLevel)
-	return out, isolateBounds(bidiText, at, explicit, rtl), nil
+	return out, isolateBounds(bidiText, at, levels), nil
 }
 
 // isolateBounds returns, for each character of bidiText at its index in
 // at, the lowest resolved level of the isolate controls just before it
-// ([resolveLevelsAndBoundaries]), nil when bidiText holds none. explicit
-// and rtl are the explicit level and the resolved direction of each
-// character of bidiText.
-func isolateBounds(bidiText []rune, at []int, explicit []int, rtl []bool) []int8 {
+// ([resolveLevelsAndBoundaries]), nil when bidiText holds none. levels is
+// the resolved level of each character of bidiText.
+func isolateBounds(bidiText []rune, at []int, levels []int8) []int8 {
 	var bounds []int8
 	prev := 0
 	for i, k := range at {
 		if k < 0 || k >= len(bidiText) {
 			continue
 		}
-		lowest := -1
+		lowest := int8(-1)
 		for j := prev; j < k; j++ {
 			switch bidiText[j] {
 			case LRI, RLI, FSI, PDI:
-				lv := explicit[j]
-				if rtl[j] != (lv%2 == 1) {
-					lv++
-				}
-				if lowest < 0 || lv < lowest {
-					lowest = lv
+				if lowest < 0 || levels[j] < lowest {
+					lowest = levels[j]
 				}
 			}
 		}
@@ -290,221 +293,7 @@ func isolateBounds(bidiText []rune, at []int, explicit []int, rtl []bool) []int8
 				bounds[b] = -1
 			}
 		}
-		bounds[i] = int8(min(lowest, maxDepth+1)) //nolint:gosec // at most 126
+		bounds[i] = lowest
 	}
 	return bounds
-}
-
-// resetSeparators applies the first rules of UAX #9, L1 to levels, the
-// level of each character of bidiText at its index in at: a segment
-// separator, a tab among them, takes the paragraph's level baseLevel, and
-// so does the white space before it, so that the text on either side of
-// it orders as separate segments. The white space at the end of a line,
-// which L1 resets too, hangs or is removed as CSS Text 3, 4.1 says.
-func resetSeparators(bidiText []rune, at []int, levels []int8, baseLevel int) {
-	base := int8(baseLevel) //nolint:gosec // 0 or 1
-	for i := len(at) - 1; i >= 0; i-- {
-		k := at[i]
-		if k < 0 || k >= len(bidiText) || !segmentSeparator(bidiText[k]) {
-			continue
-		}
-		levels[i] = base
-		for j := i - 1; j >= 0; j-- {
-			if at[j] < 0 || at[j] >= len(bidiText) || !separatorSpace(bidiText[at[j]]) {
-				break
-			}
-			levels[j] = base
-		}
-	}
-}
-
-// segmentSeparator reports a character of bidi class S (UAX #9, Table 4):
-// the tab, U+000B and U+001F.
-func segmentSeparator(r rune) bool {
-	return r == '\t' || r == '\u000b' || r == '\u001f'
-}
-
-// separatorSpace reports white space L1 resets before a segment
-// separator: a character of class WS, an isolate control or a
-// formatting character of class BN.
-func separatorSpace(r rune) bool {
-	switch r {
-	case LRI, RLI, FSI, PDI:
-		return true
-	}
-	p, _ := bidi.LookupRune(r)
-	cl := p.Class()
-	return cl == bidi.WS || cl == bidi.BN
-}
-
-// explicitLevels applies rules X1 to X8 of UAX #9 to text, a paragraph of
-// base level base: the embedding level of each character, and whether a
-// directional override is in force on it. An isolate's initiator and its
-// PDI take the level outside it; the other formatting characters, the
-// level they set.
-func explicitLevels(text []rune, base int) ([]int, []bool) {
-	type entry struct {
-		level    int
-		override bool
-		isolate  bool
-	}
-	stack := []entry{{level: base}}
-	overflowIsolates, overflowEmbeddings, validIsolates := 0, 0, 0
-	levels := make([]int, len(text))
-	over := make([]bool, len(text))
-	for i, c := range text {
-		top := stack[len(stack)-1]
-		levels[i], over[i] = top.level, top.override
-		switch c {
-		case RLE, LRE, RLO, LRO, RLI, LRI, FSI:
-			isolate := c == RLI || c == LRI || c == FSI
-			rtl := c == RLE || c == RLO || c == RLI
-			// An overflow counter makes the initiator fail whatever its
-			// direction (X5c, X6a), so an FSI resolves its own only when it
-			// may open: the scan up to its PDI then runs for at most
-			// maxDepth unclosed initiators, not for every one of the text.
-			if c == FSI && overflowIsolates == 0 && overflowEmbeddings == 0 {
-				rtl = paragraphDirection(isolated(text[i+1:])) == di.DirectionRTL
-			}
-			if isolate {
-				over[i] = false
-			}
-			l := nextEven(top.level)
-			if rtl {
-				l = nextOdd(top.level)
-			}
-			if l <= maxDepth && overflowIsolates == 0 && overflowEmbeddings == 0 {
-				if isolate {
-					validIsolates++
-				}
-				stack = append(stack, entry{level: l, override: c == RLO || c == LRO, isolate: isolate})
-				if !isolate {
-					levels[i] = l
-				}
-				continue
-			}
-			if isolate {
-				overflowIsolates++
-			} else if overflowIsolates == 0 {
-				overflowEmbeddings++
-			}
-		case PDI:
-			if overflowIsolates > 0 {
-				overflowIsolates--
-				continue
-			}
-			if validIsolates == 0 {
-				continue
-			}
-			overflowEmbeddings = 0
-			for len(stack) > 1 && !stack[len(stack)-1].isolate {
-				stack = stack[:len(stack)-1]
-			}
-			if len(stack) > 1 {
-				stack = stack[:len(stack)-1]
-			}
-			validIsolates--
-			levels[i], over[i] = stack[len(stack)-1].level, stack[len(stack)-1].override
-		case PDF:
-			switch {
-			case overflowIsolates > 0:
-			case overflowEmbeddings > 0:
-				overflowEmbeddings--
-			case !top.isolate && len(stack) > 1:
-				stack = stack[:len(stack)-1]
-			}
-		}
-	}
-	return levels, over
-}
-
-// nextEven and nextOdd return the least even and odd levels above l.
-func nextEven(l int) int { return l + 2 - l%2 }
-func nextOdd(l int) int  { return l + 1 + l%2 }
-
-// isolated returns text up to the PDI that matches an isolate initiator
-// just before it, for the direction of an FSI (UAX #9, X5c).
-func isolated(text []rune) []rune {
-	depth := 0
-	for i, c := range text {
-		switch c {
-		case RLI, LRI, FSI:
-			depth++
-		case PDI:
-			if depth == 0 {
-				return text[:i]
-			}
-			depth--
-		}
-	}
-	return text
-}
-
-// numericRuns reports the characters that resolve to a number at the
-// level they sit on after a right-to-left strong character, or to an
-// Arabic number anywhere (UAX #9, W2, W4, W5 and W7): the European digits
-// and the separators and terminators that join them, which then sit two
-// levels above an even level (I1).
-func numericRuns(text []rune, levels []int) []bool {
-	n := len(text)
-	cls := make([]bidi.Class, n)
-	for i, c := range text {
-		p, _ := bidi.LookupRune(c)
-		cls[i] = p.Class()
-	}
-	isNum := func(c bidi.Class) bool { return c == bidi.EN || c == bidi.AN }
-	num := make([]bool, n)
-	for i := range n {
-		num[i] = isNum(cls[i])
-	}
-	// W4: a single separator between two numbers; W5: terminators next to
-	// European numbers.
-	for i := 1; i+1 < n; i++ {
-		if (cls[i] == bidi.CS || cls[i] == bidi.ES) && num[i-1] && num[i+1] && levels[i-1] == levels[i+1] {
-			num[i] = true
-		}
-	}
-	// A sequence of terminators joins the European number on either side
-	// of it as a whole, so each sequence is tested once at its ends.
-	for i := 0; i < n; {
-		if cls[i] != bidi.ET {
-			i++
-			continue
-		}
-		j := i
-		for j < n && cls[j] == bidi.ET {
-			j++
-		}
-		if (i > 0 && cls[i-1] == bidi.EN) || (j < n && cls[j] == bidi.EN) {
-			for k := i; k < j; k++ {
-				num[k] = true
-			}
-		}
-		i = j
-	}
-	out := make([]bool, n)
-	strong := -1 // the class of the last strong character at the level
-	strongLevel := -1
-	for i := range n {
-		c := cls[i]
-		if levels[i] != strongLevel {
-			strong, strongLevel = -1, levels[i]
-		}
-		switch {
-		case c == bidi.L:
-			strong = int(bidi.L)
-		case c == bidi.R || c == bidi.AL:
-			strong = int(bidi.R)
-		case num[i]:
-			// W2 turns a European number after an Arabic letter into an
-			// Arabic number, W7 one after a left-to-right letter into one;
-			// an Arabic number stays.
-			out[i] = cls[i] == bidi.AN || strong == int(bidi.R)
-			if !isNum(c) {
-				// A separator or terminator follows its numbers.
-				out[i] = i > 0 && out[i-1] || i+1 < n && isNum(cls[i+1]) && (strong == int(bidi.R) || cls[i+1] == bidi.AN)
-			}
-		}
-	}
-	return out
 }

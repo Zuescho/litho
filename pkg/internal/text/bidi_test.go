@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	gobidi "github.com/go-text/typesetting/bidi"
 )
 
 func TestShape_ExplicitEmbeddings(t *testing.T) {
@@ -100,67 +102,60 @@ func TestShape_IsolateSkippedForBaseDirection(t *testing.T) {
 	}
 }
 
-// TestExplicitAndNumericLevels_Linear pins that litho's own rules of UAX
-// #9 cost time linear in the paragraph when it holds long runs of the
-// characters whose rules look past themselves: European terminators (W5),
-// tested once a sequence rather than once a character, and first strong
-// isolates (X5c), which scan to their PDI only while one can open. A scan
-// per character would take minutes over [MaxLayoutRunes] characters.
-//
-// # Corpus evidence
-//
-//   - probe, text: a scan per character takes 2.1 s over 40,000
-//     terminators and 0.43 s over 20,000 unclosed first strong isolates,
-//     four times as long for twice the text.
-func TestExplicitAndNumericLevels_Linear(t *testing.T) {
+// TestResolveLevels_Linear pins that the levels of a paragraph cost time
+// linear in its length when it holds long runs of the characters whose
+// rules look past themselves: European terminators (W5) and European
+// numbers (W7) after a right-to-left letter, and first strong isolates
+// (X5c), each resolved in pieces of [maxBidiRunes].
+func TestResolveLevels_Linear(t *testing.T) {
 	t.Parallel()
+	if raceEnabled {
+		t.Skip("the race detector slows go-text's algorithm thirtyfold")
+	}
 	const n = MaxLayoutRunes / 4
 	for _, tc := range []struct {
 		name string
 		unit string
 	}{
 		{"terminators", "#"},
+		{"numbers", "1"},
 		{"unclosed first strong isolates", string(FSI) + "a"},
 	} {
-		text := []rune(strings.Repeat(tc.unit, n/utf8.RuneCountInString(tc.unit)))
+		text := []rune("א" + strings.Repeat(tc.unit, n/utf8.RuneCountInString(tc.unit)))
 		start := time.Now()
-		levels, _ := explicitLevels(text, 0)
-		numericRuns(text, levels)
+		if _, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight); err != nil {
+			t.Fatal(err)
+		}
 		if d := time.Since(start); d > 5*time.Second {
 			t.Errorf("%s: the levels of %d characters resolve in %v", tc.name, len(text), d)
 		}
 	}
 }
 
-// TestNumericRuns_Terminators pins rule W5 of UAX #9 on sequences of
-// European terminators after a right-to-left letter: a sequence next to a
-// European number on either side joins it (W5), and a terminator then sits
-// with the numbers it follows or precedes; one between other characters
-// stays apart.
-func TestNumericRuns_Terminators(t *testing.T) {
+// TestLevels_Terminators pins rule W5 of UAX #9 on sequences of European
+// terminators after a right-to-left letter in a left-to-right paragraph:
+// a sequence next to a European number on either side joins it (W5) and
+// sits two levels up with it (W7, I1); one between other characters turns
+// to a neutral (W6) and takes the direction around it (N1, N2).
+func TestLevels_Terminators(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		text string
 		want string
 	}{
-		{"א##1", "0011"},
-		{"א1##", "0111"},
-		{"א#a#", "0000"},
-		{"א#1#ב##1", "01110011"},
-		{"א1#,#", "01100"},
-		{"א##", "000"},
+		{"א##1", "1222"},
+		{"א1##", "1222"},
+		{"א#a#", "1000"},
+		{"א#1#ב##1", "12221222"},
+		{"א1#,#", "12200"},
+		{"א##", "100"},
 	} {
-		text := []rune(tc.text)
-		var got strings.Builder
-		for _, v := range numericRuns(text, make([]int, len(text))) {
-			if v {
-				got.WriteByte('1')
-			} else {
-				got.WriteByte('0')
-			}
+		got, err := Levels(t.Context(), []rune(tc.text), LeftToRight)
+		if err != nil {
+			t.Fatal(err)
 		}
-		if got.String() != tc.want {
-			t.Errorf("numericRuns(%q) = %s, want %s", tc.text, got.String(), tc.want)
+		if s := levelString(got); s != tc.want {
+			t.Errorf("Levels(%q) = %s, want %s", tc.text, s, tc.want)
 		}
 	}
 }
@@ -176,9 +171,9 @@ func identity(n int) []int {
 }
 
 // TestNeedsBidi pins the paragraphs whose levels go-text's algorithm
-// resolves: a right-to-left base, letter, Arabic number or explicit
-// formatting character; not terminators, numbers, brackets or a
-// left-to-right embedding alone.
+// resolves: a right-to-left base, letter or Arabic number, or an explicit
+// embedding, override or isolate of either direction; not terminators,
+// numbers or brackets alone.
 func TestNeedsBidi(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -187,7 +182,8 @@ func TestNeedsBidi(t *testing.T) {
 		want bool
 	}{
 		{"abc #1, (x) % ε ж", LeftToRight, false},
-		{string(LRE) + "12" + string(PDF), LeftToRight, false},
+		{string(LRE) + "12" + string(PDF), LeftToRight, true},
+		{string(LRI) + "ab" + string(PDI), LeftToRight, true},
 		{"abc", RightToLeft, true},
 		{"abc ש", LeftToRight, true},
 		{"abc ع", LeftToRight, true},
@@ -203,18 +199,25 @@ func TestNeedsBidi(t *testing.T) {
 
 // TestResolveLevels_LeftToRightSkipsTheAlgorithm checks that a paragraph
 // needsBidi passes resolves as go-text resolves it: every character at
-// its explicit level, an even one, terminators and numbers included.
+// level 0, terminators, numbers and brackets included.
 func TestResolveLevels_LeftToRightSkipsTheAlgorithm(t *testing.T) {
 	t.Parallel()
-	text := []rune("a #1, (b) " + string(LRE) + "c 2%" + string(PDF) + " d")
+	text := []rune("a #1, (b) c 2% d")
+	if needsBidi(text, LeftToRight) {
+		t.Fatalf("needsBidi(%q) = true", string(text))
+	}
 	got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight)
 	if err != nil {
 		t.Fatal(err)
 	}
-	explicit, _ := explicitLevels(text, 0)
-	for i, lv := range got {
-		if int(lv) != explicit[i] {
-			t.Errorf("character %d %q at level %d, want %d", i, text[i], lv, explicit[i])
+	var bp gobidi.Paragraph
+	res := bp.Segment(text, gobidi.LeftToRight)
+	for i := range res.NumRuns() {
+		r := res.Run(i)
+		for k := r.Start; k < r.End; k++ {
+			if int(got[k]) != int(r.Level) {
+				t.Errorf("character %d %q at level %d, go-text %d", k, text[k], got[k], r.Level)
+			}
 		}
 	}
 }
@@ -259,5 +262,76 @@ func TestResolveLevels_Pieces(t *testing.T) {
 	cancel()
 	if _, err := resolveLevels(ctx, text, identity(len(text)), LeftToRight); !errors.Is(err, context.Canceled) {
 		t.Errorf("resolveLevels on a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+// levelString writes each level of levels as a digit.
+func levelString(levels []int8) string {
+	var b strings.Builder
+	for _, l := range levels {
+		b.WriteByte(byte('0' + l))
+	}
+	return b.String()
+}
+
+// TestLevels_IsolatingRunSequences pins the rules of UAX #9 that read
+// across an isolate: the text before and after an isolate is one
+// isolating run sequence (BD13, X10), which skips the isolate's content,
+// so the weak, bracket and neutral rules look past the isolate, and an
+// isolate's own sequence starts from the level around it. The isolate
+// controls are characters of the outer sequence, of class NI.
+func TestLevels_IsolatingRunSequences(t *testing.T) {
+	t.Parallel()
+	const (
+		lri = string(LRI)
+		rli = string(RLI)
+		pdi = string(PDI)
+	)
+	for _, tc := range []struct {
+		name string
+		text string
+		base Direction
+		want string
+	}{
+		// W7 finds the Hebrew letter before the isolate, not the Latin
+		// letter in it: the digit stays a European number, two levels up
+		// (I1). The neutrals beside the isolate sit between two
+		// right-to-left types (N1).
+		{"W7 past a left-to-right isolate", "א " + lri + "a" + pdi + " 1", LeftToRight, "1112112"},
+		// In a right-to-left paragraph W7 finds the Latin letter before a
+		// right-to-left isolate: the digit turns left to right.
+		{"W7 past a right-to-left isolate", "a " + rli + "א" + pdi + " 1", RightToLeft, "2223222"},
+		// W2 finds the Arabic letter before the isolate: the digits are
+		// Arabic numbers, which W4 joins only by a common separator, so
+		// the plus sign is a neutral between them (N1).
+		{"W2 and W4 past an isolate", "ع " + lri + "a" + pdi + " 1+2", LeftToRight, "111211212"},
+		// A European number after a Hebrew letter joins a plus sign
+		// between two of them (W4).
+		{"W4 after a Hebrew letter past an isolate", "א " + lri + "a" + pdi + " 1+2", LeftToRight, "111211222"},
+		// W1: a nonspacing mark after a PDI is a neutral, not the type of
+		// the isolate's last letter.
+		{"W1 after a PDI", "א " + lri + "a" + pdi + "\u0300", RightToLeft, "111211"},
+		// N0: a bracket pair around an isolate holds no strong type of the
+		// sequence, so N1 resolves the brackets with the other neutrals.
+		{"N0 skips the isolate's content", "א (" + lri + "a" + pdi + ") 1", LeftToRight, "111121112"},
+		// An isolate with no PDI ends the outer sequence, whose eos then
+		// comes from the paragraph level (X10); the isolate's sequence
+		// starts at its own level (sos left to right), so W7 turns its
+		// digit left to right.
+		{"unclosed isolate", "א " + lri + "1", LeftToRight, "1002"},
+		// An embedding with no content leaves no level run (X9): the digit
+		// after it follows the Hebrew letter before it.
+		{"empty embedding", "א" + string(LRE) + string(PDF) + " 1", LeftToRight, "11112"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got, err := Levels(t.Context(), []rune(tc.text), tc.base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := levelString(got); s != tc.want {
+				t.Errorf("Levels(%+q) = %s, want %s", tc.text, s, tc.want)
+			}
+		})
 	}
 }
