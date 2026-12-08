@@ -457,3 +457,64 @@ func pathBounds(p *typeset.Path) typeset.Rect {
 	}
 	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
 }
+
+// TestRead_RunLineStrokesGlyphs checks that the line of a shape's text run
+// strokes its glyph outlines over the text: a solid line in its colour,
+// over glyphs left unfilled by noFill, which stay invisible text, and a
+// gradient line as a shading.
+func TestRead_RunLineStrokesGlyphs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rPr string
+		invisible bool
+		shading   bool
+	}{
+		{"solid", `<a:ln w="25400"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln><a:noFill/>`, true, false},
+		{"gradient", `<a:ln w="25400"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill></a:ln><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`, false, true},
+		{"none", `<a:ln w="25400"><a:noFill/></a:ln>`, false, false},
+	} {
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}},
+			minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+				`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+				`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+				`<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="4000">` + tc.rPr + `</a:rPr><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+		doc, _ := readBytes(t, zipFiles(t, files))
+		frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+		var text *typeset.Text
+		lines, shaded := 0, false
+		var walk func(frags []typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					text = v
+				case *typeset.Path:
+					if text == nil {
+						continue
+					}
+					if v.Fill != nil && v.Fill.Shading != nil {
+						shaded = true
+						lines++
+					} else if v.Fill != nil && v.Fill.Color.R > 0.9 && v.Fill.Color.G < 0.1 || v.Stroke != nil && v.Stroke.Color.R > 0.9 && v.Stroke.Color.G < 0.1 {
+						lines++
+					}
+				}
+			}
+		}
+		walk(frags)
+		if text == nil {
+			t.Fatalf("%s: no text", tc.name)
+		}
+		if text.Invisible != tc.invisible {
+			t.Errorf("%s: text invisible %v, want %v", tc.name, text.Invisible, tc.invisible)
+		}
+		if want := tc.name != "none"; (lines > 0) != want || shaded != tc.shading {
+			t.Errorf("%s: %d line paths over the text, shaded %v; want lines %v, shaded %v", tc.name, lines, shaded, want, tc.shading)
+		}
+	}
+}

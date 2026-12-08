@@ -2,12 +2,14 @@ package xlsx
 
 import (
 	"context"
+	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -46,12 +48,31 @@ type shapeText struct {
 }
 
 // shapePara is one paragraph of a shape's text with its alignment, "l",
-// "ctr", "r" or "just".
+// "ctr", "r" or "just", and the paint of each of its runs.
 type shapePara struct {
 	runs  []text.Run
-	align string
-	size  float64
+	paint []runPaint
+	// painted is set when a run's paint strokes its glyphs.
+	painted bool
+	align   string
+	size    float64
 }
+
+// runPaint is how a run of a shape's text paints its glyphs besides
+// filling them in its colour (ECMA-376 Part 1, 21.1.2.3.9 rPr): unfilled
+// (20.1.8.44 noFill), and the line its glyph outlines are stroked with
+// (20.1.2.2.24 ln), solid or a gradient. The zero value fills the glyphs
+// alone.
+type runPaint struct {
+	noFill bool
+	// line strokes the outlines when its width is positive; grad, when
+	// set, paints it instead of its colour.
+	line shape.Line
+	grad *ooxml.Gradient
+}
+
+// stroked reports a paint that strokes the glyph outlines.
+func (p runPaint) stroked() bool { return p.line.Width > 0 }
 
 // shapeTextOf reads a shape's text body, nil when it holds no text: the
 // runs, fields and breaks of its paragraphs, each run in its rPr face,
@@ -102,21 +123,22 @@ paras:
 		para.size = endStyle.Size
 		for _, k := range p.Kids() {
 			var s string
-			var rs text.Style
 			switch {
 			case k.Is(ooxml.NSA, "r"), k.Is(ooxml.NSA, "fld"):
 				s = textOf(k.Child(ooxml.NSA, "t"))
-				rs = r.runStyle(k.Child(ooxml.NSA, "rPr"), base)
 			case k.Is(ooxml.NSA, "br"):
 				s = "\n"
-				rs = r.runStyle(k.Child(ooxml.NSA, "rPr"), base)
 			default:
 				continue
 			}
 			if n += utf8.RuneCountInString(s); n > maxShapeRunes {
 				break paras
 			}
-			para.runs = append(para.runs, text.Run{Text: s, Style: rs})
+			rPr := k.Child(ooxml.NSA, "rPr")
+			para.runs = append(para.runs, text.Run{Text: s, Style: r.runStyle(rPr, base)})
+			paint := r.runPaint(rPr, level.Child(ooxml.NSA, "defRPr"))
+			para.paint = append(para.paint, paint)
+			para.painted = para.painted || paint.stroked()
 		}
 		st.paras = append(st.paras, para)
 	}
@@ -191,6 +213,50 @@ func (r *reader) runStyle(pr *ooxml.Element, base text.Style) text.Style {
 	return s
 }
 
+// runPaint reads how a run's properties pr, over the defaults def of its
+// paragraph's level, paint its glyphs besides their fill: unfilled
+// (20.1.8.44 noFill), and the line of the nearest of the two that states
+// one (20.1.2.2.24 ln), at its width, preset dash, cap and join, in its
+// solid colour or its gradient (20.1.8.33 gradFill). A line of no fill
+// or no colour strokes nothing.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects
+//     prints in Excel fifteen WordArt runs filled at a 15 % tint of
+//     accent 6 inside their 2.5 pt gradient line, dark orange at the
+//     bottom and light at the top; litho drew the near-white fill alone.
+func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
+	var p runPaint
+	for _, e := range [2]*ooxml.Element{pr, def} {
+		if e.Child(ooxml.NSA, "noFill") != nil {
+			p.noFill = true
+		}
+		if e.Child(ooxml.NSA, "solidFill") != nil || e.Child(ooxml.NSA, "gradFill") != nil || e.Child(ooxml.NSA, "noFill") != nil {
+			break
+		}
+	}
+	for _, e := range [2]*ooxml.Element{pr, def} {
+		if e.Child(ooxml.NSA, "ln") == nil {
+			continue
+		}
+		st := ooxml.ParseShapeStyle(e, nil, r.theme)
+		if st.Line == nil || !numeric.PositiveFinite(st.LineWidth) {
+			break
+		}
+		w := min(st.LineWidth, maxRunLine)
+		p.line = shape.Line{Width: w, Color: typesetColor(*st.Line), Dash: shape.PresetDash(st.Dash, w), Cap: st.Cap, Join: st.Join}
+		p.grad = st.LineGradient
+		break
+	}
+	return p
+}
+
+// maxRunLine caps the width, in points, of a run's line. Anti-DoS guard,
+// not spec-mandated: a line wider than the largest glyph a shape's text
+// holds ([maxShapeTextPt]) hides the text it outlines.
+const maxRunLine = maxShapeTextPt
+
 // typesetColor converts a CSS colour to a compose one.
 func typesetColor(c css.Color) typeset.Color {
 	return typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}
@@ -208,10 +274,11 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 	type placed struct {
 		line  text.Line
 		align string
+		para  int
 	}
 	var lines []placed
 	height := 0.0
-	for _, p := range st.paras {
+	for pi, p := range st.paras {
 		runs := p.runs
 		if len(runs) == 0 || allEmpty(runs) {
 			runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{"Calibri"}}}}
@@ -221,7 +288,7 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			continue
 		}
 		for _, l := range ls {
-			lines = append(lines, placed{l, p.align})
+			lines = append(lines, placed{l, p.align, pi})
 			height += l.Ascent + l.Descent + l.LineGap
 		}
 	}
@@ -234,6 +301,8 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		top += inner - height
 	}
 	var out []typeset.Fragment
+	// outlines reads the glyphs of the runs whose line strokes them.
+	var outlines text.Outlines
 	y := top
 	for _, pl := range lines {
 		l := pl.line
@@ -253,11 +322,60 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			}
 			t := *run
 			t.Origin = typeset.Point{X: x + run.Origin.X, Y: y}
+			paint := st.paras[pl.para].paintOf(run)
+			t.Invisible = paint.noFill && paint.stroked()
 			out = append(out, &t)
+			if paint.stroked() {
+				out = append(out, paint.strokeGlyphs(&outlines, &t)...)
+			}
 		}
 		y += l.Descent + l.LineGap
 	}
 	return out
+}
+
+// paintOf returns the paint of the source run a laid-out run t of the
+// paragraph comes from: the first run of the paragraph at t's size and
+// colour, as the layout keeps them. Runs that differ in their paint
+// alone take the first one's. A paragraph no run of which strokes its
+// glyphs is not searched.
+func (p *shapePara) paintOf(t *typeset.Text) runPaint {
+	if !p.painted {
+		return runPaint{}
+	}
+	for i, r := range p.runs {
+		if i < len(p.paint) && r.Style.Size == t.Size && r.Style.Color == t.Color {
+			return p.paint[i]
+		}
+	}
+	return runPaint{}
+}
+
+// strokeGlyphs returns the fragments that stroke the glyph outlines of t,
+// read with ol, with the paint's line: its gradient laid over the run's
+// ink box.
+func (p runPaint) strokeGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragment {
+	ops := ol.Run(nil, t)
+	if len(ops) == 0 {
+		return nil
+	}
+	if p.grad == nil {
+		return shape.Stroke(ops, p.line)
+	}
+	x0, y0, x1, y1 := opsBox(ops)
+	box := typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+	return shape.GradientStroke(ops, p.line, shape.Paint{Kind: shape.PaintGradient, Stops: p.grad.Stops, Angle: p.grad.Angle, Radial: p.grad.Radial}, box)
+}
+
+// opsBox returns the bounds of the points of ops.
+func opsBox(ops []typeset.PathOp) (x0, y0, x1, y1 float64) {
+	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, op := range ops {
+		for _, q := range op.P {
+			x0, y0, x1, y1 = math.Min(x0, q.X), math.Min(y0, q.Y), math.Max(x1, q.X), math.Max(y1, q.Y)
+		}
+	}
+	return x0, y0, x1, y1
 }
 
 // allEmpty reports whether every run's text is empty.
