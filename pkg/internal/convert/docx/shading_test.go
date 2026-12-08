@@ -86,3 +86,40 @@ func TestParagraphs_PatternShading(t *testing.T) {
 		t.Errorf("auto colours %q", got)
 	}
 }
+
+// TestParagraphs_ShadedBands paints the shading of a paragraph
+// followed by a shaded one over the space after it, the next paragraph
+// keeping only the part of its space before that passes it; the last
+// shaded paragraph keeps its space after unpainted, and a bordered one its
+// shading inside its borders.
+func TestParagraphs_ShadedBands(t *testing.T) {
+	t.Parallel()
+	para := func(pr, text string) string {
+		return `<w:p><w:pPr>` + pr + `</w:pPr><w:r><w:t>` + text + `</w:t></w:r></w:p>`
+	}
+	body := para(`<w:spacing w:after="160"/><w:shd w:val="horzStripe" w:color="2F5496" w:fill="FBE4D5"/>`, "a") +
+		para(`<w:spacing w:before="240" w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "b") +
+		para(`<w:spacing w:before="60" w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "c") +
+		para(`<w:spacing w:after="160"/>`, "d") +
+		para(`<w:spacing w:after="160"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "e") +
+		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "f")
+	b := build(t, body, nil)
+	ps := role(b.root, "P")
+	if len(ps) != 6 {
+		t.Fatalf("%d paragraphs", len(ps))
+	}
+	want := []struct{ before, after, pad float64 }{
+		{0, 0, 8}, // a: its space after painted
+		{4, 0, 8}, // b: 12 before, of which the 8 painted above pass 4
+		{0, 8, 0}, // c: 3 before under the 8 painted above; the last of its band
+		{0, 8, 0}, // d: no shading
+		{0, 8, 0}, // e: bordered
+		{0, 8, 0}, // f: no shaded paragraph after it
+	}
+	for i, w := range want {
+		st := ps[i].Style
+		if st.Margin[css.Top].Value != w.before || st.Margin[css.Bottom].Value != w.after || st.Padding[css.Bottom].Value != w.pad {
+			t.Errorf("paragraph %d: margins %v, %v and bottom padding %v, want %v", i, st.Margin[css.Top].Value, st.Margin[css.Bottom].Value, st.Padding[css.Bottom].Value, w)
+		}
+	}
+}
