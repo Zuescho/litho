@@ -434,10 +434,10 @@ func (rd *renderer) officeTimeSpills(d *dim, b *block) bool {
 
 // officeTimeFormat returns the format code of the labels of a date axis ax
 // laid out in time: own, the code of the axis's numFmt (ECMA-376 Part 1,
-// 21.2.2.121), when set; for an axis linked to its source, the code its
-// categories' cache states, which Office writes as its chart prints the
-// cells, or, for a cache of General, the code of the cells the categories
-// name, read with resolve; else the cache's.
+// 21.2.2.121), when set; for an axis linked to its source, the code of
+// the cells the categories name, read with resolve, which gives a chart's
+// code of a built-in format, whatever code the categories' cache states;
+// else, and for cells of General, the cache's.
 //
 // # Corpus evidence
 //
@@ -445,12 +445,15 @@ func (rd *renderer) officeTimeSpills(d *dim, b *block) bool {
 //     built-in format 14, which Office for the web prints in the cells as
 //     MM/DD/YYYY, with a cache of m/d/yyyy, prints in Excel 1/1/2021 to
 //     10/1/2022.
+//   - probe, xlsx: x30-date-axis-months.xlsx, printed by Excel for the
+//     web: an axis linked to cells of format 14 with a cache of
+//     mm/dd/yyyy prints 1/1/2021, not 01/01/2021.
 func officeTimeFormat(own string, ax *Axis, cats Data, resolve func(string) (string, bool)) string {
 	if own != "" {
 		return own
 	}
-	if ax.SourceLinked && (cats.Format == "" || strings.EqualFold(cats.Format, "General")) && resolve != nil && cats.Ref != "" {
-		if code, ok := resolve(cats.Ref); ok && code != "" {
+	if ax.SourceLinked && resolve != nil && cats.Ref != "" {
+		if code, ok := resolve(cats.Ref); ok && code != "" && !strings.EqualFold(code, "General") {
 			return code
 		}
 	}

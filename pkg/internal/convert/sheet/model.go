@@ -449,6 +449,10 @@ type Style struct {
 	// are the General format. An ODF data style is written as the code it
 	// means.
 	Format string
+	// ChartFormat is the code a chart's axis linked to the cell shows its
+	// value in where it differs from Format, "" for Format: an Office
+	// workbook's built-in short date ([ChartFormat]).
+	ChartFormat string
 	// Unprinted leaves the cell's content out of the print (ODF 1.3 Part
 	// 3, the style:print-content cell property false).
 	Unprinted bool

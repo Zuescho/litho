@@ -69,6 +69,18 @@ func TestRead_NumberFormats(t *testing.T) {
 	if doc.Default.Format != "General" {
 		t.Errorf("default format %q", doc.Default.Format)
 	}
+	// A chart prints the built-in short date as m/d/yyyy; the others as
+	// their cells.
+	for i, want := range []string{"m/d/yyyy", "", "", "", "", ""} {
+		if got := styleOf(t, doc, i).ChartFormat; got != want {
+			t.Errorf("chart format %d = %q, want %q", i, got, want)
+		}
+	}
+	// A workbook that writes its own code for id 14 keeps it in charts.
+	own := styledBook(t, `<numFmt numFmtId="14" formatCode="yyyy-mm-dd"/>`, "", "", "", "", `<xf numFmtId="14"/>`, 1)
+	if st := styleOf(t, own, 0); st.Format != "yyyy-mm-dd" || st.ChartFormat != "" {
+		t.Errorf("own code for 14: format %q, chart format %q", st.Format, st.ChartFormat)
+	}
 }
 
 // TestRead_Fonts checks the font records: Excel's Calibri 11 for

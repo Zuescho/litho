@@ -25,14 +25,14 @@ func TestChartValues_ReadsTheCellsRowByRow(t *testing.T) {
 
 // TestChartFormat checks that the source format of a chart range is its
 // first cell's: the cell's style, else its row's, else its column's, else
-// the default.
+// the default, a style's chart format over its format.
 func TestChartFormat(t *testing.T) {
 	def := &Style{Format: "0.0"}
 	sh := &Sheet{
 		Columns: []Column{{First: 3, Last: 3, Style: &Style{Format: "0%"}}},
 		Rows: []Row{
 			{Index: 0, Cells: []Cell{{Column: 1, Style: &Style{Format: "#,##0"}}}},
-			{Index: 1, Style: &Style{Format: "0.00"}, Cells: []Cell{{Column: 1}}},
+			{Index: 1, Style: &Style{Format: "0.00"}, Cells: []Cell{{Column: 1}, {Column: 2, Style: &Style{Format: "mm/dd/yyyy", ChartFormat: "m/d/yyyy"}}}},
 		},
 	}
 	for _, tc := range []struct {
@@ -41,6 +41,7 @@ func TestChartFormat(t *testing.T) {
 	}{
 		{Range{FirstRow: 0, LastRow: 1, FirstColumn: 1, LastColumn: 1}, "#,##0"},
 		{Range{FirstRow: 1, LastRow: 1, FirstColumn: 1, LastColumn: 1}, "0.00"},
+		{Range{FirstRow: 1, LastRow: 1, FirstColumn: 2, LastColumn: 2}, "m/d/yyyy"},
 		{Range{FirstRow: 5, LastRow: 6, FirstColumn: 3, LastColumn: 3}, "0%"},
 		{Range{FirstRow: 5, LastRow: 6, FirstColumn: 2, LastColumn: 2}, "0.0"},
 	} {

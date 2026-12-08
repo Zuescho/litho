@@ -332,8 +332,41 @@ func (r *reader) resolve(x xf) *sheet.Style {
 		}
 	}
 	st.Format = r.format(x.numFmt)
+	st.ChartFormat = r.chartFormat(x.numFmt)
 	return st
 }
+
+// chartFormat returns the code a chart linked to cells of number format id
+// shows their values in where it differs from the cells' own ([reader.format]),
+// "" otherwise: Excel prints the built-in short date, id 14, as m/d/yyyy
+// in a chart, where Office for the web prints the cells as MM/DD/YYYY
+// ([builtinFormats]), unless the workbook or its locale gives the id a
+// code of its own.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf165503.xlsx's date axis linked to cells of
+//     format 14 prints in Excel 1/1/2021 to 10/1/2022.
+//   - litho/xlsx: charts_line_area's date axis, linked to cells of format
+//     14 with a category cache of General, prints 1/1/2026, 1/8/2026 and
+//     on.
+//   - probe, xlsx: x30-date-axis-months.xlsx, printed by Excel for the
+//     web: monthly axes linked to cells of format 14 print 1/1/2021,
+//     2/1/2021 and on under a category cache of m/d/yyyy and under one
+//     of mm/dd/yyyy alike.
+func (r *reader) chartFormat(id int) string {
+	if id != shortDateID {
+		return ""
+	}
+	if _, own := r.styles.numFmts[id]; own || localeBuiltin(id, r.locale) != "" {
+		return ""
+	}
+	return "m/d/yyyy"
+}
+
+// shortDateID is the built-in number format id of the short date
+// (ECMA-376 Part 1, 18.8.30).
+const shortDateID = 14
 
 // fontAt returns font record i, the first record for an index past the
 // table, and Excel's default font, Calibri 11 ([defaultFontName]), when

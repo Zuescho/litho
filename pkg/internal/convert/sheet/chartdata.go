@@ -67,7 +67,7 @@ func columnHidden(cols []Column, c int, at *int) bool {
 // the format of the source data a chart's axis linked to its source
 // shows (ECMA-376 Part 1, 21.2.2.121 numFmt, sourceLinked): the cell's
 // own style's, else its row's, else its column's, else def's; "" for
-// General.
+// General. A style's [Style.ChartFormat] takes over its Format.
 func ChartFormat(sh *Sheet, def *Style, rg Range) string {
 	st := def
 	i := sort.Search(len(sh.Rows), func(i int) bool { return sh.Rows[i].Index >= rg.FirstRow })
@@ -87,6 +87,9 @@ func ChartFormat(sh *Sheet, def *Style, rg Range) string {
 	}
 	if st == nil {
 		return ""
+	}
+	if st.ChartFormat != "" {
+		return st.ChartFormat
 	}
 	return st.Format
 }

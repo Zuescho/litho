@@ -169,25 +169,28 @@ func TestTimeAxis_MonthsStep(t *testing.T) {
 	}
 }
 
-// TestOfficeTimeFormat holds a date axis linked to its source to the code
-// its categories' cache states, and to its cells' code under a cache of
-// General.
+// TestOfficeTimeFormat holds a date axis linked to its source to its
+// cells' code, whatever its categories' cache states, and to the cache's
+// for cells of General or cells it cannot read.
 func TestOfficeTimeFormat(t *testing.T) {
-	cells := func(string) (string, bool) { return "mm/dd/yyyy", true }
 	for _, tc := range []struct {
-		own, cache string
-		linked     bool
-		want       string
+		own, cache, cells string
+		linked            bool
+		want              string
 	}{
-		{"", "m/d/yyyy", true, "m/d/yyyy"},
-		{"", "General", true, "mm/dd/yyyy"},
-		{"", "", true, "mm/dd/yyyy"},
-		{"", "m/d/yyyy", false, "m/d/yyyy"},
-		{"d-mmm", "m/d/yyyy", true, "d-mmm"},
+		{"", "mm/dd/yyyy", "m/d/yyyy", true, "m/d/yyyy"},
+		{"", "m/d/yyyy", "m/d/yyyy", true, "m/d/yyyy"},
+		{"", "General", "mm/dd/yyyy", true, "mm/dd/yyyy"},
+		{"", "", "mm/dd/yyyy", true, "mm/dd/yyyy"},
+		{"", "m/d/yyyy", "", true, "m/d/yyyy"},
+		{"", "m/d/yyyy", "General", true, "m/d/yyyy"},
+		{"", "m/d/yyyy", "mm/dd/yyyy", false, "m/d/yyyy"},
+		{"d-mmm", "m/d/yyyy", "mm/dd/yyyy", true, "d-mmm"},
 	} {
+		cells := func(string) (string, bool) { return tc.cells, true }
 		ax := &Axis{Kind: DateAxis, SourceLinked: tc.linked}
 		if got := officeTimeFormat(tc.own, ax, Data{Format: tc.cache, Ref: "S!$A$1:$A$3"}, cells); got != tc.want {
-			t.Errorf("own %q, cache %q, linked %v: %q, want %q", tc.own, tc.cache, tc.linked, got, tc.want)
+			t.Errorf("own %q, cache %q, cells %q, linked %v: %q, want %q", tc.own, tc.cache, tc.cells, tc.linked, got, tc.want)
 		}
 	}
 }
