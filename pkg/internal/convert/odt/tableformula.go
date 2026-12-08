@@ -517,37 +517,112 @@ func writerDigits(v float64) float64 {
 	return r
 }
 
-// selection returns the cells of grid g, row by row, a range from cell
-// a to cell b takes: the cells of its rows within the columns its two
-// ends take, the covered ones left out. A cell that crosses the edge of
-// the columns is past what litho reads.
+// The geometry of a table's grid in which a range is selected: a column
+// and a row are wcol units, and a cell is selected past a range's edge
+// by less than wslack, LibreOffice's 20 twips.
+const (
+	wcol   = 64
+	wslack = 20
+)
+
+// wrect is a rectangle of the grid, its right and bottom edges inside it
+// as LibreOffice's SwRect counts them.
+type wrect struct{ l, t, r, b int }
+
+// rect returns the rectangle box bx takes.
+func (bx wbox) rect() wrect {
+	return wrect{l: bx.l * wcol, t: bx.top * wcol, r: bx.r*wcol - 1, b: bx.bot*wcol - 1}
+}
+
+// holds reports whether the selection u takes cell c (LibreOffice
+// sw/source/core/frmedt/tblsel.cxx, IsFrameInTableSel): c lies within
+// u's rows, and u starts at most wslack past c's left edge and ends
+// past it, or lies inside c.
+func (u wrect) holds(c wrect) bool {
+	return u.t <= c.t && u.b >= c.b &&
+		(u.l <= c.l+wslack && u.r > c.l || u.l >= c.l && u.r < c.r)
+}
+
+// selection returns the cells of grid g, in document order, that a
+// range from cell a to cell b takes, as Writer selects them on its
+// layout (tblsel.cxx, MakeSelUnions and GetTableSel): the upper of the
+// two ends starts the rectangle, which spans from the left edge of one
+// to the right edge of the other, from the top of the first to the
+// bottom of the second; the first and the last cells it holds then
+// bound it again, and it takes the cells it holds. The covered places
+// under cells spanning rows are cells of their own, which give no
+// value.
+//
+// Writer selects on a table split across pages one rectangle a page,
+// which litho does not follow: a range whose columns cut a merged cell
+// may take other cells there.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odt: odfimport/incorrectsum.odt sums <D5:C9> down the
 //     last column of rows whose second cell spans two columns.
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, in a table whose
-//     first row is a cell spanning two columns and one more, and whose
-//     other rows hold three cells, <A1:A2> and <A1:B2> take the spanning
-//     cell and the first two cells below it, <B1:C2> the last column,
-//     <A2:B1> every cell of the two rows; under a cell spanning two rows
-//     the covered cell is no item: count over the two rows of three
-//     columns counts five.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, over a first row
+//     of a cell spanning two columns holding 1 and one holding 2, then
+//     rows 4 8 16 and 32 64 128: <B1:B2> prints 18 (2 and 16), count
+//     <B1:B2> 2, <B1:B3> 146, <A1:A2> 13, <A2:B1> 31, <B2:B3> 72; under a
+//     cell spanning two rows holding 1 beside 2 4, rows 8 16 and 32 64
+//     128: <A1:C1> prints 6, <A2:B2> 8, <B1:A2> 11, <A3:A1> 33; under a
+//     cell spanning two rows and two columns beside 2, with 16 under the
+//     2: <A1:A3> prints 97, <B2:B3> 144, <A2:B3> 96, <B1:B3> 146.
 func (tc *tableCalc) selection(g *wgrid, a, b wbox) ([]wbox, wstatus) {
-	l, r := min(a.l, b.l), max(a.r, b.r)
+	if a.top > b.top || a.top == b.top && a.l > b.l {
+		a, b = b, a
+	}
+	st1, ed1 := a.l*wcol, b.l*wcol
+	if st1 <= ed1 {
+		ed1 += (b.r-b.l)*wcol - 1
+	} else {
+		st1 += (a.r-a.l)*wcol - 1
+	}
+	// The top edge of the upper end and the bottom edge of the other,
+	// past its last row.
+	st2, ed2 := a.top*wcol, b.bot*wcol
+	st1, ed1 = min(st1, ed1), max(st1, ed1)
+	st2, ed2 = min(st2, ed2), max(st2, ed2)
+	u := wrect{l: st1, t: st2, r: max(st1, ed1-1), b: max(st2, ed2-1)}
+	// The rows a rectangle reaches: a cell starting below them lies
+	// below its bottom edge.
+	first, last := u.t/wcol, min(u.b/wcol, len(g.rows)-1)
+	var firstBox, lastBox *wbox
+	for row := first; row <= last && firstBox == nil; row++ {
+		for i := range g.rows[row] {
+			if st := tc.read(); st != wOK {
+				return nil, st
+			}
+			if u.holds(g.rows[row][i].rect()) {
+				firstBox = &g.rows[row][i]
+				break
+			}
+		}
+	}
+	for row := last; row >= first && lastBox == nil; row-- {
+		for i := len(g.rows[row]) - 1; i >= 0; i-- {
+			if st := tc.read(); st != wOK {
+				return nil, st
+			}
+			if u.holds(g.rows[row][i].rect()) {
+				lastBox = &g.rows[row][i]
+				break
+			}
+		}
+	}
+	if firstBox == nil || lastBox == nil {
+		return nil, wOK
+	}
+	f, l := firstBox.rect(), lastBox.rect()
+	u = wrect{l: min(f.l, l.l), t: min(f.t, l.t), r: max(f.r, l.r), b: max(f.b, l.b)}
 	var sel []wbox
-	for row := min(a.top, b.top); row <= max(a.top, b.top); row++ {
+	for row := u.t / wcol; row <= min(u.b/wcol, len(g.rows)-1); row++ {
 		for _, bx := range g.rows[row] {
 			if st := tc.read(); st != wOK {
 				return nil, st
 			}
-			if bx.r <= l || bx.l >= r {
-				continue
-			}
-			if bx.l < l || bx.r > r {
-				return nil, wRefused
-			}
-			if bx.cell != nil {
+			if bx.cell != nil && u.holds(bx.rect()) {
 				sel = append(sel, bx)
 			}
 		}

@@ -224,8 +224,8 @@ func TestTableFormula_DataStyleAndValueType(t *testing.T) {
 // TestTableFormula_MergedCells locks how a formula names the cells of
 // rows that hold spanning cells: one name a cell however many columns it
 // spans, the covered place under a cell spanning rows a cell of its own
-// that writes nothing, a range the cells within the columns its two
-// ends take.
+// that writes nothing, a range the cells Writer's selection rectangle
+// holds.
 //
 // # Corpus evidence
 //
@@ -233,9 +233,11 @@ func TestTableFormula_DataStyleAndValueType(t *testing.T) {
 //     of a cell spanning two columns holding 1 and one holding 2, then
 //     rows 4 8 16 and 32 64 128: <A1:B2> and <A1:A2> print 13, <B1:C2>
 //     18, <A2:B1> 31, <B1:C3> 146, <A1:A3> 109, <B2:C3> 216, <A1:C3>
-//     255, <C1> is an error. Under a cell spanning two rows: <A1:A3>
-//     prints 33, count <A1:C2> 5, mean <A1:C2> 6.2, <B2> the cell after
-//     the covered one, <A2>+1 an error, <A2> 0, 1+<A2> 1.
+//     255, <C1> is an error, <B1:B2> 18, <B1:B3> 146, count <B1:B2> 2,
+//     product <A1:A2> 32, count <A2:B1> 5. Under a cell spanning two rows:
+//     <A1:A3> prints 33, count <A1:C2> 5, mean <A1:C2> 6.2, <B2> the
+//     cell after the covered one, <A2>+1 an error, <A2> 0, 1+<A2> 1,
+//     <A1:C1> 6, <A2:B2> 8, <B1:A2> 11, <A3:A1> 33, count <B1:A2> 3.
 func TestTableFormula_MergedCells(t *testing.T) {
 	t.Parallel()
 	row := func(cells ...string) string {
@@ -245,14 +247,14 @@ func TestTableFormula_MergedCells(t *testing.T) {
 	h := `<table:table table:name="H"><table:table-column table:number-columns-repeated="3"/>` +
 		row(tcell(`table:number-columns-spanned="2" office:value-type="float" office:value="1"`, "1"), cov, vcell("2")) +
 		row(vcell("4"), vcell("8"), vcell("16")) + row(vcell("32"), vcell("64"), vcell("128"))
-	for _, f := range []string{"sum <A1:B2>", "sum <A1:A2>", "sum <B1:C2>", "sum <A2:B1>", "sum <B1:C3>", "sum <A1:A3>", "sum <B2:C3>", "sum <A1:C3>", "<C1>", "sum <B1:B2>"} {
+	for _, f := range []string{"sum <A1:B2>", "sum <A1:A2>", "sum <B1:C2>", "sum <A2:B1>", "sum <B1:C3>", "sum <A1:A3>", "sum <B2:C3>", "sum <A1:C3>", "<C1>", "sum <B1:B2>", "sum <B1:B3>", "count <B1:B2>", "product <A1:A2>", "count <A2:B1>"} {
 		h += row(fcell("ooow:"+f), `<table:table-cell/>`, `<table:table-cell/>`)
 	}
 	h += `</table:table>`
 	v := `<table:table table:name="V"><table:table-column table:number-columns-repeated="3"/>` +
 		row(tcell(`table:number-rows-spanned="2" office:value-type="float" office:value="1"`, "1"), vcell("2"), vcell("4")) +
 		row(cov, vcell("8"), vcell("16")) + row(vcell("32"), vcell("64"), vcell("128"))
-	for _, f := range []string{"sum <A1:A3>", "count <A1:C2>", "mean <A1:C2>", "<B2>", "<A2>+1", "<A2>", "1+<A2>"} {
+	for _, f := range []string{"sum <A1:A3>", "count <A1:C2>", "mean <A1:C2>", "<B2>", "<A2>+1", "<A2>", "1+<A2>", "sum <A1:C1>", "sum <A2:B2>", "sum <B1:A2>", "sum <A3:A1>", "count <B1:A2>"} {
 		v += row(fcell("ooow:"+f), `<table:table-cell/>`, `<table:table-cell/>`)
 	}
 	v += `</table:table>`
@@ -263,7 +265,7 @@ func TestTableFormula_MergedCells(t *testing.T) {
 	for i := 8; i < len(got); i += 3 {
 		hs = append(hs, got[i])
 	}
-	if want := "13|13|18|31|146|109|216|255|" + faultyFormula + "|999"; strings.Join(hs, "|") != want {
+	if want := "13|13|18|31|146|109|216|255|" + faultyFormula + "|18|146|2|32|5"; strings.Join(hs, "|") != want {
 		t.Errorf("spanning columns: %q, want %q", strings.Join(hs, "|"), want)
 	}
 	got, _ = tableTexts(t, doc{body: h + v}, "V")
@@ -271,7 +273,7 @@ func TestTableFormula_MergedCells(t *testing.T) {
 	for i := 8; i < len(got); i += 3 {
 		vs = append(vs, got[i])
 	}
-	if want := "33|5|6.2|8|" + faultyFormula + "|0|1"; strings.Join(vs, "|") != want {
+	if want := "33|5|6.2|8|" + faultyFormula + "|0|1|6|8|11|33|3"; strings.Join(vs, "|") != want {
 		t.Errorf("spanning rows: %q, want %q", strings.Join(vs, "|"), want)
 	}
 }
