@@ -464,3 +464,30 @@ func TestVMLShadow(t *testing.T) {
 		t.Errorf("shadow %v, shape %v: want the shape's box moved 3 right and 4 down", s, r)
 	}
 }
+
+// TestVMLTextBoxShadow gives a VML text box the shadow its shape casts,
+// a copy of its box offset under it, and none without one.
+func TestVMLTextBoxShadow(t *testing.T) {
+	t.Parallel()
+	box := func(shadow string) string {
+		return `<w:p><w:r><w:pict><v:rect style="position:absolute;width:200pt;height:50pt" fillcolor="#fff2cc">` + shadow +
+			`<v:textbox><w:txbxContent><w:p><w:r><w:t>a</w:t></w:r></w:p></w:txbxContent></v:textbox></v:rect></w:pict></w:r></w:p>`
+	}
+	var shadows []css.Shadow
+	var walk func(*layout.Node)
+	walk = func(n *layout.Node) {
+		if n.Style != nil && len(n.Style.BoxShadow) > 0 {
+			shadows = append(shadows, n.Style.BoxShadow...)
+		}
+		for _, c := range n.Children {
+			walk(c)
+		}
+	}
+	walk(build(t, box(`<v:shadow on="t" color="#7f7f7f" offset="4pt,4pt"/>`)+box(""), nil).root)
+	if len(shadows) != 1 {
+		t.Fatalf("%d shadows, want 1", len(shadows))
+	}
+	if sh := shadows[0]; sh.X != 4 || sh.Y != 4 || sh.Blur != 0 || math.Abs(sh.Color.R-0x7f/255.0) > 0.01 || sh.Color.A != 1 {
+		t.Errorf("shadow %+v, want #7f7f7f moved 4 right and 4 down", sh)
+	}
+}

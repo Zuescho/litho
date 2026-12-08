@@ -354,7 +354,9 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 				// height, along which its lines run.
 				fitToText(n)
 			}
-			if geom := d.vmlGeometry(k); geom != "" && geom != "rect" && (rot != 0 || vmlFlow(tbs) == "") {
+			geom := d.vmlGeometry(k)
+			drawn := geom != "" && geom != "rect" && (rot != 0 || vmlFlow(tbs) == "")
+			if drawn {
 				// A text box of another shape draws it behind its text,
 				// laid out in the shape's text rectangle.
 				g := &shape.Geometry{Preset: geom}
@@ -363,6 +365,7 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 				}
 				d.shapeTextBox(n, g, ss, nil, w, h, vmlAnchor(vs["v-text-anchor"]), fit)
 			}
+			d.textBoxShadow(n, k, drawn)
 			if rot != 0 {
 				setTransform(n.Style, rot, false, false)
 			} else {
@@ -707,6 +710,31 @@ func (d *document) shapeShadow(k *ooxml.Element) (*css.Color, float64, float64) 
 		col.A = v
 	}
 	return &col, dx, dy
+}
+
+// textBoxShadow gives the VML text box n of shape k the shadow k casts
+// ([document.shapeShadow]), a copy of its box offset under it. A text
+// box whose geometry is drawn behind its text, not by its box (drawn),
+// keeps no shadow, with a warning.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vml-fills-shadows.docx, printed by Word for the web:
+//     a 200 by 50 point v:rect text box with a v:shadow of #7f7f7f and
+//     offset 4pt,4pt prints a grey band 4 points wide right of its
+//     border and below it, ending 4 points past the box's right and
+//     bottom edges.
+func (d *document) textBoxShadow(n *layout.Node, k *ooxml.Element, drawn bool) {
+	col, dx, dy := d.shapeShadow(k)
+	if col == nil || n == nil || n.Style == nil {
+		return
+	}
+	if drawn {
+		d.warn(warn.ContentUnsupported, warn.Omitted, "the shadow of a VML text box of a drawn shape is left out")
+		return
+	}
+	// The box's style is its own, as the turn after it takes it.
+	n.Style.BoxShadow = []css.Shadow{{X: dx, Y: dy, Color: *col}}
 }
 
 // vmlDashes maps the named dash styles of a v:stroke (ECMA-376 Part 4,
