@@ -221,12 +221,11 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	// annotation, or point /Root or the page tree elsewhere.
 	if violation == "" {
 		rev, err := signed.revision(ctx)
-		switch {
-		case err != nil && unfinished(err):
+		// A comparison that cannot be made leaves unknown what it would
+		// have found, so the signature cannot be said to be within policy.
+		if err != nil {
 			violation = fmt.Sprintf("%s not checked: %v", revisionChecks(sig.MDPPolicy), err)
-		case err != nil:
-			note += fmt.Sprintf("; %s not checked: %v", revisionChecks(sig.MDPPolicy), err)
-		default:
+		} else {
 			held := func(num int) bool { return signed.held(ctx, rev, num) }
 			violation, note = compareRevisions(ctx, doc, rev, held, appendedObjects, classified, sig.MDPPolicy, note)
 		}
@@ -255,10 +254,9 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 // when there is none. objects are the objects appended after signing, and
 // classified those the exemptions for validation data, form data and
 // annotation tags left, and held reports whether the signed revision held a
-// number ([signedRevision.held]). A comparison that cannot be made adds to
-// note what was not checked, and the others still run, unless a bound of this
-// package stopped it ([unfinished]): it then reports what it did not check as
-// the change, since what it would have found is unknown.
+// number ([signedRevision.held]). A comparison that cannot be made is
+// reported as the change, naming what was not checked and why: what it would
+// have found is unknown, so the signature cannot pass.
 func compareRevisions(ctx context.Context, doc, rev *document.Document, held func(num int) bool, objects, classified []appendedObject, policy int, note string) (string, string) {
 	type check struct {
 		what string
@@ -284,12 +282,8 @@ func compareRevisions(ctx context.Context, doc, rev *document.Document, held fun
 	checks = append(checks, check{"added pages", func() (string, error) { return addedPage(ctx, doc, rev, policy) }})
 	for _, c := range checks {
 		violation, err := c.run()
-		if err != nil && unfinished(err) {
-			return fmt.Sprintf("%s not checked: %v", c.what, err), note
-		}
 		if err != nil {
-			note += fmt.Sprintf("; %s not checked: %v", c.what, err)
-			continue
+			return fmt.Sprintf("%s not checked: %v", c.what, err), note
 		}
 		if violation != "" {
 			return violation, note

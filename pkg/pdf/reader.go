@@ -1726,8 +1726,12 @@ func (r *Reader) HasSignatures(ctx context.Context) (_ bool, err error) {
 // update added and copy, in place, field type, partial name and actions, the
 // widgets of a page the signed revision names in /Names /Templates or /Pages.
 // No object the actions of another field or widget reach may be written
-// differently from its signed definition. When the signed revision cannot be read, MDPInfo
-// says what was not checked.
+// differently from its signed definition.
+//
+// A check that cannot be finished never reads as within policy: when the
+// signed revision cannot be read, a comparison with it fails, or a bound on
+// what the checks read stops them, MDPValid is false and MDPInfo names what
+// was not checked and why.
 func (r *Reader) VerifySignatures(ctx context.Context, roots *x509.CertPool) (_ []models.SignatureValidation, err error) {
 	defer recoverToError(r.logger(), "Reader.VerifySignatures", &err)
 	return signature.VerifySignatures(ctx, r.doc, roots)

@@ -3,7 +3,6 @@ package signature
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"strings"
@@ -202,22 +201,5 @@ func TestDescribeAppended_KeepsShortNames(t *testing.T) {
 	last := objects[len(objects)-1]
 	if last.ObjNum != 9 || len(last.Type) > warn.MaxShown || !strings.HasSuffix(last.Type, "...") {
 		t.Errorf("object %d keeps a /Type of %d bytes, want it cut to %d", last.ObjNum, len(last.Type), warn.MaxShown)
-	}
-}
-
-// TestUnfinished pins which errors stop a check at a bound.
-func TestUnfinished(t *testing.T) {
-	for _, tc := range []struct {
-		err  error
-		want bool
-	}{
-		{fmt.Errorf("walking: %w", errVerificationWork), true},
-		{fmt.Errorf("object 3: %w", document.ErrObjectTooLarge), true},
-		{document.ErrNoRevision, false},
-		{errors.New("damaged"), false},
-	} {
-		if got := unfinished(tc.err); got != tc.want {
-			t.Errorf("unfinished(%v) = %v, want %v", tc.err, got, tc.want)
-		}
 	}
 }

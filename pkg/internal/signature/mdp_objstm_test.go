@@ -305,8 +305,10 @@ func TestEvaluateMDP_EncryptedXFAFormFill(t *testing.T) {
 // TestEvaluateMDP_RewrittenAfterSigning covers a file rewritten after signing,
 // so the signature's /ByteRange ends inside the rewritten revision and the
 // rest of that revision reads as appended. Its unfiltered object stream holds
-// the signature's own widget, which passes, and the fonts and pages written
-// after the signed bytes are reported.
+// the signature's own widget, which the classifier passes, and the fonts and
+// pages written after the signed bytes are reported. No cross-reference
+// section ends the signed bytes, so the comparison with the signed revision
+// cannot be made, and the signature is not within policy either way.
 //
 // # Corpus evidence
 //
@@ -327,12 +329,12 @@ func TestEvaluateMDP_RewrittenAfterSigning(t *testing.T) {
 		stream(widget),
 	}
 
-	t.Run("widget in the object stream passes", func(t *testing.T) {
+	t.Run("widget in the object stream passes the classifier", func(t *testing.T) {
 		data := buildSigPDF(objs, "")
 		signedEnd := bytes.Index(data, []byte("6 0 obj"))
 		result := mdpVerdict(t, data, signedEnd, 2)
-		if !result.MDPValid {
-			t.Errorf("MDPValid = false (MDPInfo %q), want the packed widget read and passed", result.MDPInfo)
+		if result.MDPValid || strings.Contains(result.MDPInfo, "object 9") || !strings.Contains(result.MDPInfo, "not checked: no revision ends") {
+			t.Errorf("MDPValid = %v, MDPInfo %q: want the packed widget passed and the comparison with a signed revision no section ends reported unchecked", result.MDPValid, result.MDPInfo)
 		}
 	})
 

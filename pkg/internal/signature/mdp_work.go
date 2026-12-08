@@ -2,7 +2,6 @@ package signature
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -84,12 +83,4 @@ func readRevision(ctx context.Context, doc *document.Document, end int64) (*docu
 		return nil, err
 	}
 	return rev, nil
-}
-
-// unfinished reports whether err stopped a check at a bound this package
-// keeps: an object past the object bound, or the work of a verification
-// spent. Such a check could not be finished, so its signature is reported as
-// not within policy rather than as unchanged.
-func unfinished(err error) bool {
-	return errors.Is(err, errVerificationWork) || errors.Is(err, document.ErrObjectTooLarge)
 }

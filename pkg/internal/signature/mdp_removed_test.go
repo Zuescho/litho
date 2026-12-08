@@ -94,13 +94,14 @@ func TestEvaluateMDP_RemovedAnnotation(t *testing.T) {
 
 // TestEvaluateMDP_RemovalUncheckedWithoutASignedRevision pins that a
 // /ByteRange ending where no revision ends leaves the removal check undone,
-// and says so, rather than comparing against a guessed revision.
+// and reports the signature as not within policy, saying so, rather than
+// comparing against a guessed revision.
 func TestEvaluateMDP_RemovalUncheckedWithoutASignedRevision(t *testing.T) {
 	base := annotatedCertifiedPDF(2, "[4 0 R 6 0 R 8 0 R]")
 	data := appendUpdate(t, base, updatedObject{6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R /V (Jane) >>"})
 	signedEnd := bytes.Index(base, []byte("xref"))
 	result := mdpVerdict(t, data, signedEnd, 2)
-	if !result.MDPValid || !strings.Contains(result.MDPInfo, "annotation removals not checked") {
-		t.Errorf("MDPValid = %v, MDPInfo %q: want a pass that says removals were not checked", result.MDPValid, result.MDPInfo)
+	if result.MDPValid || !strings.Contains(result.MDPInfo, "annotation removals") || !strings.Contains(result.MDPInfo, "not checked") {
+		t.Errorf("MDPValid = %v, MDPInfo %q: want a violation that says removals were not checked", result.MDPValid, result.MDPInfo)
 	}
 }

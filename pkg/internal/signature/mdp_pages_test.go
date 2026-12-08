@@ -144,11 +144,12 @@ func TestEvaluateMDP_ReorderedPage(t *testing.T) {
 
 // TestEvaluateMDP_PageRemovalUncheckedWithoutASignedRevision pins that a
 // /ByteRange ending where no revision ends leaves the page comparison undone,
-// and says so, rather than comparing against a guessed revision.
+// and reports the signature as not within policy, saying so, rather than
+// comparing against a guessed revision.
 func TestEvaluateMDP_PageRemovalUncheckedWithoutASignedRevision(t *testing.T) {
 	base := twoPageCertifiedPDF(1)
 	result := mdpVerdict(t, freeObject(t, base, 8), bytes.Index(base, []byte("xref")), 1)
-	if !strings.Contains(result.MDPInfo, "page removals not checked") {
+	if result.MDPValid || !strings.Contains(result.MDPInfo, "page removals") || !strings.Contains(result.MDPInfo, "not checked") {
 		t.Errorf("MDPValid = %v, MDPInfo %q: want MDPInfo to say page removals were not checked", result.MDPValid, result.MDPInfo)
 	}
 }

@@ -95,7 +95,8 @@ type SignatureValidation struct {
 	// transform, or 0 when it has none.
 	MDPPolicy int `json:"mdpPolicy,omitempty"`
 	// MDPValid reports that the changes made after signing comply with
-	// MDPPolicy.
+	// MDPPolicy. It is false when the check could not be finished, and
+	// MDPInfo then says what was not checked and why.
 	MDPValid bool `json:"mdpValid,omitempty"`
 	// MDPInfo explains the MDP outcome.
 	MDPInfo string `json:"mdpInfo,omitempty"`
