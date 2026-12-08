@@ -357,6 +357,7 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		return box(st, w, h)
 	}
 	d.checkGeometry(g)
+	d.resolveBlip(s, &ss)
 	n := vectorShape(st, g, ss, w, h)
 	setTransform(n.Style, vmlRotation(vs), strings.Contains(vs["flip"], "x"), strings.Contains(vs["flip"], "y"))
 	return n
@@ -548,6 +549,7 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 		if fill == nil || vmlOn(fill, "on") {
 			ss.Fill = &c
 			ss.Gradient = vmlGradient(fill, c)
+			ss.Blip = vmlPictureFill(fill, c.A)
 		}
 	}
 	if vmlOn(in.holder("stroked"), "stroked") {
@@ -574,6 +576,36 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 		}
 	}
 	return ss
+}
+
+// vmlPictureFill returns the picture fill of a v:fill of type frame or
+// tile (Part 4, 14.1.2.5 type, r:id or o:relid): its picture stretched
+// over the shape, or tiled at its natural size, faded to the fill's
+// opacity; nil for another type or a fill naming no picture. Its
+// recolor and the picture's colours are left as they are.
+//
+// # Corpus evidence
+//
+//   - litho/docx shapes-vml: Word stretches the picture of a v:rect's
+//     frame fill over the rectangle; the rectangle turned 30 degrees, its
+//     fill stating no rotate, Word keeps the picture upright inside it,
+//     where it is drawn turned with the shape.
+//   - openxmlsdk/docx O14ISOStrict/Graphics/AlphaMod_-_Parent_Cont_-_Enum_tree.docx:
+//     Word stretches the picture of a cube's frame fill of opacity 28836f
+//     over the cube's box, faded to 44 per cent, across its three faces.
+func vmlPictureFill(fill *ooxml.Element, opacity float64) *ooxml.BlipFill {
+	typ := attrOr(fill, "type")
+	if typ != "frame" && typ != "tile" {
+		return nil
+	}
+	id, ok := fill.AttrNS(ooxml.NSR, "id")
+	if !ok {
+		id, _ = fill.AttrNS(ooxml.NSO, "relid")
+	}
+	if id == "" {
+		return nil
+	}
+	return &ooxml.BlipFill{Embed: id, Tile: typ == "tile", ScaleX: 1, ScaleY: 1, Fade: 1 - max(0, min(1, opacity))}
 }
 
 // vmlDashes maps the named dash styles of a v:stroke (ECMA-376 Part 4,

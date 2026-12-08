@@ -365,3 +365,27 @@ func TestVMLGradient_Colors(t *testing.T) {
 		}
 	}
 }
+
+// TestVMLPictureFill reads a frame or tile fill naming a picture as a
+// picture fill faded to the fill's opacity, and no other fill as one.
+func TestVMLPictureFill(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		attrs string
+		want  *ooxml.BlipFill
+	}{
+		{`type="frame" r:id="rIda"`, &ooxml.BlipFill{Embed: "rIda", ScaleX: 1, ScaleY: 1, Fade: 0.5}},
+		{`type="tile" o:relid="rIdb"`, &ooxml.BlipFill{Embed: "rIdb", Tile: true, ScaleX: 1, ScaleY: 1, Fade: 0.5}},
+		{`type="frame"`, nil},
+		{`type="gradient" r:id="rIda"`, nil},
+	} {
+		root, err := ooxml.Parse(t.Context(), []byte(`<w:pict `+nsDecl+`><v:fill `+tc.attrs+`/></w:pict>`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := vmlPictureFill(root.Kids()[0], 0.5)
+		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
+			t.Errorf("%s: %+v, want %+v", tc.attrs, got, tc.want)
+		}
+	}
+}
