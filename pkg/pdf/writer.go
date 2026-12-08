@@ -3786,6 +3786,21 @@ func (w *Writer) remediate(
 		}
 		temps.add(tmpPath)
 
+		// The output is written. The objects the source's validation, the
+		// fixers and the write parsed, and the decoded data the source cached
+		// beside them, would stay in its caches while the output is reopened,
+		// revalidated and probed, which is where a remediation holds the most
+		// (two documents' parsed objects at once). They are released here.
+		// What reads the source from here on parses afresh what it needs and
+		// reads the same objects from the same bytes: a rollback's second
+		// write, a later round's integrity baseline when it flattens
+		// transparency, a write [Writer.WriteTo] makes again. Nothing reads
+		// the source's record of format violations after the first round's
+		// validation, and a remediation run starts by clearing it. The
+		// document is the Writer's own (see [NewWriter]): no other goroutine
+		// reads it, and the Reader the Writer was built on keeps its caches.
+		doc.ClearCaches()
+
 		r2, openErr := w.reader.reopenFile(ctx, tmpPath)
 		if openErr != nil {
 			doc.Logger.Debug("remediate: re-open failed", slog.Any("err", openErr))
