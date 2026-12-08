@@ -156,14 +156,18 @@ func TestTableFormula_WriterComputesOnLoad(t *testing.T) {
 		{"of:=SUM([.A1:.C1])", faultyFormula},
 		{"oooc:sum <D.A1:C1>", faultyFormula},
 		{"ooow:<?>+1", faultyFormula},
+		{"ooow:mean(<D.A1:C1>)+1", "2.75"},
+		{"ooow:average <D.A1:C3>+1", "7.38"},
+		{"ooow:<D.A1> <D.B1> + 1", faultyFormula},
+		{"ooow:2*3 4", "8"},
+		{"ooow:2 L 3 L 1", "1"},
+		{"ooow:log 100", "0"},
+		{"ooow:<D.A2> phd", "7"},
+		{"ooow:round(<D.C1>/<D.B1>|2)", faultyFormula},
+		{"ooow:<D.A1> mod <D.B1>", "3"},
+		{"ooow:mod(7|3)", "1"},
 		// What litho does not compute keeps the stored value.
-		{"ooow:mean(<D.A1:C1>)+1", "999"},
-		{"ooow:average <D.A1:C3>+1", "999"},
-		{"ooow:<D.A1> <D.B1> + 1", "999"},
-		{"ooow:2*3 4", "999"},
 		{"ooow:3,5+1", "999"},
-		{"ooow:2 L 3 L 1", "999"},
-		{"ooow:log 100", "999"},
 		{"ooow:", "999"},
 	}
 	var rows strings.Builder
@@ -220,7 +224,7 @@ func TestTableFormula_DataStyleAndValueType(t *testing.T) {
 // TestTableFormula_MergedCells locks how a formula names the cells of
 // rows that hold spanning cells: one name a cell however many columns it
 // spans, the covered place under a cell spanning rows a cell of its own
-// that reads as nothing, a range the cells within the columns its two
+// that writes nothing, a range the cells within the columns its two
 // ends take.
 //
 // # Corpus evidence
@@ -231,7 +235,7 @@ func TestTableFormula_DataStyleAndValueType(t *testing.T) {
 //     18, <A2:B1> 31, <B1:C3> 146, <A1:A3> 109, <B2:C3> 216, <A1:C3>
 //     255, <C1> is an error. Under a cell spanning two rows: <A1:A3>
 //     prints 33, count <A1:C2> 5, mean <A1:C2> 6.2, <B2> the cell after
-//     the covered one.
+//     the covered one, <A2>+1 an error, <A2> 0, 1+<A2> 1.
 func TestTableFormula_MergedCells(t *testing.T) {
 	t.Parallel()
 	row := func(cells ...string) string {
@@ -248,7 +252,7 @@ func TestTableFormula_MergedCells(t *testing.T) {
 	v := `<table:table table:name="V"><table:table-column table:number-columns-repeated="3"/>` +
 		row(tcell(`table:number-rows-spanned="2" office:value-type="float" office:value="1"`, "1"), vcell("2"), vcell("4")) +
 		row(cov, vcell("8"), vcell("16")) + row(vcell("32"), vcell("64"), vcell("128"))
-	for _, f := range []string{"sum <A1:A3>", "count <A1:C2>", "mean <A1:C2>", "<B2>", "<A2>+1"} {
+	for _, f := range []string{"sum <A1:A3>", "count <A1:C2>", "mean <A1:C2>", "<B2>", "<A2>+1", "<A2>", "1+<A2>"} {
 		v += row(fcell("ooow:"+f), `<table:table-cell/>`, `<table:table-cell/>`)
 	}
 	v += `</table:table>`
@@ -267,7 +271,7 @@ func TestTableFormula_MergedCells(t *testing.T) {
 	for i := 8; i < len(got); i += 3 {
 		vs = append(vs, got[i])
 	}
-	if want := "33|5|6.2|8|999"; strings.Join(vs, "|") != want {
+	if want := "33|5|6.2|8|" + faultyFormula + "|0|1"; strings.Join(vs, "|") != want {
 		t.Errorf("spanning rows: %q, want %q", strings.Join(vs, "|"), want)
 	}
 }
@@ -300,7 +304,7 @@ func TestTableFormula_OrderCyclesAndOtherTables(t *testing.T) {
 		`</table:table>` +
 		`<table:table table:name="Later"><table:table-column/>` + row(fcell("ooow:10*2")) + `</table:table>`
 	got, _ := tableTexts(t, doc{body: body}, "T")
-	want := []string{"11", "10", "5", faultyFormula, faultyFormula, "21", "61", faultyFormula, "999", "2", "100101", "100", "101", faultyFormula}
+	want := []string{"11", "10", "5", faultyFormula, faultyFormula, "21", "61", faultyFormula, "11", "2", "100101", "100", "101", faultyFormula}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("cells %q, want %q", strings.Join(got, "|"), strings.Join(want, "|"))
 	}

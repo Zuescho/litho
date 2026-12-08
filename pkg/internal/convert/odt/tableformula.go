@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
-	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -17,11 +16,11 @@ import (
 // when it loads a document: a formula's cell shows what the cells it
 // names hold, not the value the file stores. Writer's formulas are its
 // own language under the ooow: namespace: cells named <A1>, ranges
-// <A1:B3>, cells of another table <Table1.A1>, the operators + - * / ^,
-// the words mul, div, add, sub, pow, the comparisons, and the list
-// functions sum, mean, average, min, max, product and count over items
-// separated by |. A formula past what [tableCalc] reads keeps the value
-// the file stores, with a warning.
+// <A1:B3>, cells of another table <Table1.A1>. Writer computes one in two
+// steps, kept here: each reference is replaced by the values it names
+// ([tableCalc.expand]), then the text is read by its calculator
+// ([wcalc]). A formula past what litho reads keeps the value the file
+// stores, with a warning.
 
 // maxTableFormulaLen caps the characters of a table formula computed.
 // Anti-DoS guard, not spec-mandated: Writer's formula bar edits a line
@@ -59,8 +58,9 @@ const tableBoxCost = 48
 type wbox struct {
 	cell *odf.Element
 	// l and r are the first column of the table's grid the cell takes
-	// and the one past its last.
-	l, r int
+	// and the one past its last; top and bot the first row and the one
+	// past its last.
+	l, r, top, bot int
 }
 
 // wgrid is the cells of a table, row by row, header rows first, and the
@@ -96,36 +96,6 @@ type witem struct {
 	blank bool
 }
 
-// wval is a value during a formula's computation: a number, or a list of
-// items (a range, or items joined by |) whose value as a number is their
-// sum. cmp marks the result of a comparison.
-type wval struct {
-	n      float64
-	list   []witem
-	isList bool
-	cmp    bool
-}
-
-// num returns v as a number: a list's sum.
-func (v wval) num() float64 {
-	if !v.isList {
-		return v.n
-	}
-	s := 0.0
-	for _, it := range v.list {
-		s += it.n
-	}
-	return s
-}
-
-// items returns v as the items of a list function's argument.
-func (v wval) items() []witem {
-	if v.isList {
-		return v.list
-	}
-	return []witem{{n: v.n}}
-}
-
 // The states of a formula cell during a computation: a cell met again
 // while it is computed is a circular reference.
 const (
@@ -146,10 +116,10 @@ type tableCalc struct {
 	owner map[*odf.Element]*odf.Element
 	state map[*odf.Element]uint8
 	done  map[*odf.Element]wresult
-	// user holds the values of the document's user fields, nil until a
-	// formula names one.
-	user  map[string]float64
-	reads int
+	// fields holds what the document's fields give a formula's names,
+	// nil until a formula names one.
+	fields *wfields
+	reads  int
 }
 
 // tableFormula returns the value Writer shows for the formula of cell c
@@ -220,7 +190,7 @@ func (tc *tableCalc) grid(t *odf.Element) *wgrid {
 							}
 							if covered {
 								if col < len(below) && below[col].rows > 0 && below[col].first == col {
-									row = append(row, wbox{l: col, r: col + below[col].width})
+									row = append(row, wbox{l: col, r: col + below[col].width, top: len(g.rows), bot: len(g.rows) + 1})
 								}
 								col++
 								continue
@@ -229,9 +199,10 @@ func (tc *tableCalc) grid(t *odf.Element) *wgrid {
 							if col+w > maxTableCells {
 								break
 							}
-							row = append(row, wbox{cell: c, l: col, r: col + w})
+							h := min(max(attrInt(c, "number-rows-spanned"), 1), maxRepeat)
+							row = append(row, wbox{cell: c, l: col, r: col + w, top: len(g.rows), bot: len(g.rows) + h})
 							tc.owner[c] = t
-							if h := min(attrInt(c, "number-rows-spanned"), maxRepeat); h > 1 {
+							if h > 1 {
 								for len(below) < col+w {
 									below = append(below, span{})
 								}
@@ -257,6 +228,12 @@ func (tc *tableCalc) grid(t *odf.Element) *wgrid {
 		}
 	}
 	walk(t, 0)
+	// A cell spanning past the last row ends with the table.
+	for _, row := range g.rows {
+		for i := range row {
+			row[i].bot = min(row[i].bot, len(g.rows))
+		}
+	}
 	return g
 }
 
@@ -295,27 +272,6 @@ func (tc *tableCalc) table(name string) *odf.Element {
 		}
 	}
 	return tc.byName[name]
-}
-
-// userField returns the value of the user field name (ODF 1.3 Part 3,
-// 7.4.7 text:user-field-decl) and whether the document declares one of
-// that name with a numeric value.
-func (tc *tableCalc) userField(name string) (float64, bool) {
-	if tc.user == nil {
-		tc.user = map[string]float64{}
-		if tc.b.body != nil {
-			for _, d := range tc.b.body.Child(odf.NSText, "user-field-decls").All(odf.NSText, "user-field-decl") {
-				switch d.A(odf.NSOffice, "value-type") {
-				case "float", "percentage", "currency":
-					if v, err := strconv.ParseFloat(strings.TrimSpace(d.A(odf.NSOffice, "value")), 64); err == nil && !math.IsNaN(v) && !math.IsInf(v, 0) {
-						tc.user[d.A(odf.NSText, "name")] = v
-					}
-				}
-			}
-		}
-	}
-	v, ok := tc.user[name]
-	return v, ok
 }
 
 // cell returns the value of the formula of cell c of table t, computed
@@ -368,21 +324,28 @@ func (tc *tableCalc) compute(t *odf.Element, f string, depth int) wresult {
 		}
 		f = rest
 	}
-	p := &wparser{tc: tc, table: t, src: f, depth: depth}
-	p.space()
-	if p.pos == len(p.src) {
+	if strings.TrimSpace(f) == "" {
 		return wresult{st: wRefused}
 	}
-	v := p.formula()
-	if p.st != wOK {
-		return wresult{st: p.st}
+	parts, st := tc.expand(t, f, depth)
+	if st != wOK {
+		return wresult{st: st}
 	}
-	n := v.num()
-	if math.IsNaN(n) || math.IsInf(n, 0) {
+	c := &wcalc{src: &wsource{parts: parts}, depth: depth, names: func(name string) (wv, bool, wstatus) {
+		return tc.name(name)
+	}}
+	v, st := c.calculate()
+	if st != wOK {
+		return wresult{st: st}
+	}
+	if math.IsNaN(v) || math.IsInf(v, 0) {
 		return wresult{st: wRefused}
 	}
-	return wresult{v: n}
+	return wresult{v: v}
 }
+
+// isLetter reports an ASCII letter.
+func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
 
 // isPrefix reports a namespace prefix: letters alone, as ooow, of, oooc.
 func isPrefix(s string) bool {
@@ -397,574 +360,167 @@ func isPrefix(s string) bool {
 	return true
 }
 
-// wparser reads and computes one formula as it goes.
-type wparser struct {
-	tc    *tableCalc
-	table *odf.Element
-	src   string
-	pos   int
-	depth int
-	st    wstatus
-}
-
-// fail ends the computation with st; a refusal outranks Writer's error,
-// since what litho does not read may hold what Writer computes.
-func (p *wparser) fail(st wstatus) wval {
-	if p.st == wOK || st == wRefused {
-		p.st = st
-	}
-	return wval{}
-}
-
-// space skips white space.
-func (p *wparser) space() {
-	for p.pos < len(p.src) && (p.src[p.pos] == ' ' || p.src[p.pos] == '\t' || p.src[p.pos] == '\n' || p.src[p.pos] == '\r') {
-		p.pos++
-	}
-}
-
-// peek returns the next byte past white space, 0 at the end.
-func (p *wparser) peek() byte {
-	p.space()
-	if p.pos >= len(p.src) {
-		return 0
-	}
-	return p.src[p.pos]
-}
-
-// word returns the identifier at the position, lower-cased, without
-// consuming it.
-func (p *wparser) word() string {
-	p.space()
-	i := p.pos
-	for i < len(p.src) && (isLetter(p.src[i]) || (i > p.pos && (p.src[i] == '_' || (p.src[i] >= '0' && p.src[i] <= '9')))) {
-		i++
-	}
-	return strings.ToLower(p.src[p.pos:i])
-}
-
-// isLetter reports an ASCII letter.
-func isLetter(c byte) bool { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') }
-
-// group reports a primary that starts with a reference or a parenthesis,
-// which Writer reads after a whole formula as the formula's value.
-func (p *wparser) group() bool {
-	c := p.peek()
-	return c == '(' || (c == '<' && !strings.HasPrefix(p.src[p.pos:], "<="))
-}
-
-// formula reads a whole formula: a list, then any groups, the last of
-// which is the value. Anything else after the list is past what litho
-// reads.
+// expand returns formula f of a cell of table t as Writer hands it to
+// its calculator: each reference replaced by the values it names
+// (LibreOffice sw/source/core/fields/cellfml.cxx, SwTableFormula::ScanString
+// and MakeFormula_). A < followed by a space or = is no reference; one
+// that no > closes leaves the rest of the formula as text. A cell's
+// value is written as its 15 significant digits.
+//
+// A text or empty cell reads as 0, but where AVERAGE, COUNT or PRODUCT
+// stands before a range in the formula, in any case, the range leaves
+// it out, and where AVERAGE or COUNT stands before a single cell, the
+// cell writes an empty group. A covered cell under a cell spanning rows
+// writes nothing.
 //
 // # Corpus evidence
 //
-//   - libreoffice/odt: odfimport/incorrectsum.odt sums with
-//     sum(<D1>|<C2>)<D1:C2>, which LibreOffice prints as the sum of the
-//     range D1:C2.
-//   - probe, odt: through gotenberg/gotenberg:9.10.3,
-//     sum(<A1>|<C2>)<A1:C1> prints the sum of A1:C1, (1)(2) prints 2,
-//     <A1> <B1:C1> the sum of B1:C1, while <A1> <B1> + 1 is an error and
-//     <A1> 4 prints A1.
-func (p *wparser) formula() wval {
-	v := p.list()
-	for p.st == wOK {
-		if p.peek() == 0 {
-			return v
-		}
-		if !p.group() {
-			return p.fail(wRefused)
-		}
-		v = p.prim()
-	}
-	return v
-}
-
-// list reads expressions joined by |, a list whose value as a number is
-// its items' sum.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, 5|7 prints 12,
-//     (<A1>|<C2>) the sum of A1 and C2.
-func (p *wparser) list() wval {
-	v := p.expr()
-	if p.st != wOK || p.peek() != '|' {
-		return v
-	}
-	out := wval{isList: true, list: v.items()}
-	for p.st == wOK && p.peek() == '|' {
-		p.pos++
-		out.list = append(out.list, p.expr().items()...)
-	}
-	return out
-}
-
-// expr reads terms joined by + and - (add, sub).
-func (p *wparser) expr() wval {
-	v := p.term()
-	for p.st == wOK {
-		var op byte
-		switch c := p.peek(); {
-		case c == '+' || c == '-':
-			op = c
-			p.pos++
-		case p.word() == "add":
-			op = '+'
-			p.pos += 3
-		case p.word() == "sub":
-			op = '-'
-			p.pos += 3
-		default:
-			return v
-		}
-		r := p.term()
-		if v.cmp && v.n != 0 || r.cmp && r.n != 0 {
-			return p.fail(wRefused)
-		}
-		if op == '+' {
-			v = wval{n: v.num() + r.num()}
-		} else {
-			v = wval{n: v.num() - r.num()}
-		}
-	}
-	return v
-}
-
-// termWords are Writer's binary operators of one level with * and /,
-// read left to right: the comparisons and the logical operators bind as
-// tightly as a product.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, 3 EQ 1+2 prints 2,
-//     2+3 G 4 prints 2, 1+2 and 0 prints 1, 5-3 mul 2 prints -1, 2 round
-//     1 + 1 prints 3.
-var termWords = map[string]bool{"mul": true, "div": true, "and": true, "or": true, "xor": true, "eq": true, "neq": true, "leq": true, "geq": true, "l": true, "g": true, "round": true}
-
-// term reads primaries joined by the operators of [termWords] and *, /,
-// ==, !=, <= and >=.
-func (p *wparser) term() wval {
-	v := p.prim()
-	for p.st == wOK {
-		op := ""
-		switch c := p.peek(); c {
-		case '*', '/':
-			op = string(c)
-			p.pos++
-		case '=', '!', '<', '>':
-			if p.pos+1 < len(p.src) && p.src[p.pos+1] == '=' {
-				op = p.src[p.pos : p.pos+2]
-				p.pos += 2
-			} else if c != '<' {
-				// A lone > or = is no operator of Writer's.
-				return p.fail(wFaulty)
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a cell holding
+//     0.1+0.2 read by <A1> EQ 0.3 prints 1, one holding 1/3 read by
+//     <A1>*3 EQ 1 prints 0; under a cell spanning two rows <A2> prints 0,
+//     <A2>+1 is an error and 1+<A2> prints 1; average <D1>|<D2> over two
+//     text cells is an error, count <D1> prints 0, mean <D1> 0,
+//     product <A1:D1> over three numbers and a text 30.
+func (tc *tableCalc) expand(t *odf.Element, f string, depth int) ([]wpart, wstatus) {
+	var parts []wpart
+	// skipAverage holds once AVERAGE or COUNT stands in the text read,
+	// skipProduct once PRODUCT does.
+	skipAverage, skipProduct := false, false
+	pos := 0
+	for {
+		st := -1
+		for from := pos; ; {
+			i := strings.IndexByte(f[from:], '<')
+			if i < 0 || from+i+1 >= len(f) {
+				break
 			}
-		default:
-			if w := p.word(); termWords[w] {
-				op = w
-				p.pos += len(w)
+			if i += from; f[i+1] != ' ' && f[i+1] != '=' {
+				st = i
+				break
 			}
+			from = i + 1
 		}
-		if op == "" {
-			return v
+		end := -1
+		if st >= 0 {
+			end = strings.IndexByte(f[st:], '>')
 		}
-		r := p.prim()
-		if p.st != wOK {
-			return v
+		if st < 0 || end < 0 {
+			return append(parts, wpart{text: f[pos:]}), wOK
 		}
-		v = p.binary(op, v, r)
+		end += st
+		text := f[pos:st]
+		up := strings.ToUpper(text)
+		skipAverage = skipAverage || strings.Contains(up, "AVERAGE") || strings.Contains(up, "COUNT")
+		skipProduct = skipProduct || strings.Contains(up, "PRODUCT")
+		p := wpart{text: text, group: true}
+		vals, group, rs := tc.reference(t, f[st+1:end], depth, skipAverage, skipAverage || skipProduct)
+		if rs != wOK {
+			return nil, rs
+		}
+		p.vals, p.group = vals, group
+		parts = append(parts, p)
+		pos = end + 1
 	}
-	return v
 }
 
-// binary applies the term operator op.
-func (p *wparser) binary(op string, a, b wval) wval {
-	x, y := a.num(), b.num()
-	switch op {
-	case "*", "mul":
-		return wval{n: x * y}
-	case "/", "div":
-		if y == 0 {
-			return p.fail(wFaulty)
-		}
-		return wval{n: x / y}
-	case "and":
-		return wval{n: truth(x != 0 && y != 0)}
-	case "or":
-		return wval{n: truth(x != 0 || y != 0)}
-	case "xor":
-		return wval{n: truth((x != 0) != (y != 0))}
-	case "round":
-		if y != math.Trunc(y) || math.Abs(y) > 15 {
-			return p.fail(wRefused)
-		}
-		return wval{n: roundDecimal(x, int(y))} // fits int: at most 15, checked above
-	}
-	// A comparison of a comparison's result reads Writer's truth as -1.
-	if a.cmp || b.cmp {
-		return p.fail(wRefused)
-	}
-	var t bool
-	switch op {
-	case "==", "eq":
-		t = x == y
-	case "!=", "neq":
-		t = x != y
-	case "<=", "leq":
-		t = x <= y
-	case ">=", "geq":
-		t = x >= y
-	case "l":
-		t = x < y
-	case "g":
-		t = x > y
-	}
-	return wval{n: truth(t), cmp: true}
-}
-
-// truth returns 1 for true, 0 for false.
-func truth(t bool) float64 {
-	if t {
-		return 1
-	}
-	return 0
-}
-
-// listFuncs are Writer's functions of a list of items.
-var listFuncs = map[string]bool{"sum": true, "mean": true, "average": true, "min": true, "max": true, "product": true, "count": true}
-
-// prim reads a primary: a number, a reference, a range, a group in
-// parentheses, a function and its operand, a constant, a user field, or
-// one of them negated, each raised by ^ or pow, which binds tightest and
-// from the right.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, 2^3^2 prints 512,
-//     -2^2 prints -4, sqrt 16 + 1 prints 5, abs 0-3 prints -3, 50% and 50
-//     phd print 0.5, +5 is an error.
-func (p *wparser) prim() wval {
-	if p.depth++; p.depth > maxTableFormulaDepth {
-		return p.fail(wRefused)
-	}
-	defer func() { p.depth-- }()
-	v := p.atom()
-	for p.st == wOK {
-		switch {
-		case p.peek() == '^':
-			p.pos++
-		case p.word() == "pow":
-			p.pos += 3
-		default:
-			return v
-		}
-		e := p.prim()
-		if p.st != wOK {
-			return v
-		}
-		v = wval{n: detmath.Pow(v.num(), e.num())}
-	}
-	return v
-}
-
-// atom reads a primary without its power.
-func (p *wparser) atom() wval {
-	c := p.peek()
-	switch {
-	case c == 0:
-		return p.fail(wRefused)
-	case c == '-':
-		p.pos++
-		v := p.prim()
-		return wval{n: -v.num()}
-	case c == '+':
-		return p.fail(wFaulty)
-	case c == '(':
-		p.pos++
-		v := p.list()
-		if p.st != wOK {
-			return v
-		}
-		if p.peek() != ')' {
-			return p.fail(wFaulty)
-		}
-		p.pos++
-		return v
-	case c == '<':
-		return p.reference()
-	case c >= '0' && c <= '9' || c == '.':
-		return p.number()
-	case isLetter(c):
-		return p.name()
-	}
-	return p.fail(wRefused)
-}
-
-// number reads a number literal, with a decimal point and an exponent,
-// and a % or phd after it, which divides it by 100.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, 1e3+<A1> adds 1000
-//     and 3,5+1 is an error in the en-US locale; <A1>*10% multiplies by
-//     0.1, while <A1> phd + 1 is an error.
-func (p *wparser) number() wval {
-	i := p.pos
-	for i < len(p.src) && (p.src[i] >= '0' && p.src[i] <= '9' || p.src[i] == '.') {
-		i++
-	}
-	if i < len(p.src) && (p.src[i] == 'e' || p.src[i] == 'E') {
-		j := i + 1
-		if j < len(p.src) && (p.src[j] == '+' || p.src[j] == '-') {
-			j++
-		}
-		if j < len(p.src) && p.src[j] >= '0' && p.src[j] <= '9' {
-			for j < len(p.src) && p.src[j] >= '0' && p.src[j] <= '9' {
-				j++
-			}
-			i = j
-		}
-	}
-	n, err := strconv.ParseFloat(p.src[p.pos:i], 64)
-	if err != nil {
-		return p.fail(wRefused)
-	}
-	p.pos = i
-	if p.peek() == '%' {
-		p.pos++
-		n /= 100
-	} else if p.word() == "phd" {
-		p.pos += 3
-		n /= 100
-	}
-	if c := p.peek(); c == ',' || c >= '0' && c <= '9' {
-		// A decimal comma, or two numbers in a row: Writer's reading of
-		// them is not litho's.
-		return p.fail(wRefused)
-	}
-	return wval{n: n}
-}
-
-// name reads a function, a constant or a user field.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, SUM, Sum and sum
-//     are one function; mean(<A1:C1>)+1 and average <A1:C3>+1 count the
-//     1 among the items, where sum, min, max, product and count followed
-//     by an operator apply it to their result; pi prints 3.14, true 1.
-func (p *wparser) name() wval {
-	w := p.word()
-	p.pos += len(w)
-	switch {
-	case listFuncs[w]:
-		v := p.listArg()
-		if p.st != wOK {
-			return v
-		}
-		if (w == "mean" || w == "average") && !p.closesMean() {
-			return p.fail(wRefused)
-		}
-		return listFunc(w, v)
-	case w == "abs" || w == "sign" || w == "sqrt" || w == "int" || w == "not":
-		x := p.prim().num()
-		if p.st != wOK {
-			return wval{}
-		}
-		switch w {
-		case "abs":
-			return wval{n: math.Abs(x)}
-		case "sign":
-			return wval{n: sign(x)}
-		case "int":
-			return wval{n: math.Trunc(x)}
-		case "not":
-			return wval{n: truth(x == 0)}
-		}
-		if x < 0 {
-			return p.fail(wFaulty)
-		}
-		return wval{n: math.Sqrt(x)}
-	case w == "pi":
-		return wval{n: math.Pi}
-	case w == "e":
-		return wval{n: math.E}
-	case w == "true":
-		return wval{n: 1}
-	case w == "false":
-		return wval{}
-	}
-	if v, ok := p.tc.userField(p.src[p.pos-len(w) : p.pos]); ok {
-		return wval{n: v}
-	}
-	return p.fail(wRefused)
-}
-
-// closesMean reports what may follow the list of mean or average: the
-// end, a closing parenthesis, a group, or a product or quotient, which
-// applies to the result. A sum, a difference or a comparison would
-// change the count Writer divides by.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, mean <A1:C1>*2,
-//     mean <A1:C1> mul 2 and mean <A1:B1>/2 apply to the mean, while
-//     mean(<A1:C1>)+1 prints 2.75 for a mean of 3.33 and mean <A1:C1> G
-//     3 prints 0.33.
-func (p *wparser) closesMean() bool {
-	switch c := p.peek(); c {
-	case 0, ')', '*', '/':
-		return true
-	}
-	if w := p.word(); w == "mul" || w == "div" {
-		return true
-	}
-	return p.group()
-}
-
-// sign returns -1, 0 or 1 by the sign of x.
-func sign(x float64) float64 {
-	switch {
-	case x > 0:
-		return 1
-	case x < 0:
-		return -1
-	}
-	return 0
-}
-
-// listArg reads the operand of a list function: primaries joined by |.
-func (p *wparser) listArg() wval {
-	out := wval{isList: true, list: p.prim().items()}
-	for p.st == wOK && p.peek() == '|' {
-		p.pos++
-		out.list = append(out.list, p.prim().items()...)
-	}
-	return out
-}
-
-// listFunc applies the list function fn to the items of v.
-//
-// # Corpus evidence
-//
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, over a range of
-//     seven numbers, a text cell and an empty one, mean prints the sum
-//     over nine, average over seven, min 0, count 7, product the
-//     product of the seven; count <A1>|<B3>|<C3> of a number, a text
-//     cell and an empty one prints 3 and product <A1>|<B3> 0.
-func listFunc(fn string, v wval) wval {
-	sum, nums, all := 0.0, 0, 0
-	lo, hi, prod := math.Inf(1), math.Inf(-1), 1.0
-	for _, it := range v.list {
-		all++
-		if !it.blank {
-			nums++
-			sum += it.n
-			prod *= it.n
-		}
-		lo, hi = math.Min(lo, it.n), math.Max(hi, it.n)
-	}
-	switch fn {
-	case "sum":
-		return wval{n: sum}
-	case "mean":
-		if all == 0 {
-			return wval{}
-		}
-		return wval{n: sum / float64(all)}
-	case "average":
-		if nums == 0 {
-			return wval{}
-		}
-		return wval{n: sum / float64(nums)}
-	case "count":
-		return wval{n: float64(nums)}
-	case "product":
-		if nums == 0 {
-			return wval{}
-		}
-		return wval{n: prod}
-	case "min":
-		if all == 0 {
-			return wval{}
-		}
-		return wval{n: lo}
-	}
-	if all == 0 {
-		return wval{}
-	}
-	return wval{n: hi}
-}
-
-// reference reads a reference, <A1>, or a range, <A1:C3>, of the
-// formula's table or of the table a name before a dot names.
+// reference returns the values reference ref of a formula of table t
+// names, and whether it writes them as a group. A text or empty cell
+// alone writes an empty group under skipOne, one in a range is left out
+// under skipRange.
 //
 // # Corpus evidence
 //
 //   - probe, odt: through gotenberg/gotenberg:9.10.3, <T1.A1>+<T2.C1>
 //     adds cells of two other tables, sum <T1.A1:C1> sums a range of
 //     another, and <Nope.A1>, naming no table, reads A1 of the formula's
-//     own; <A01> is A1, while <a1> names the 27th column and < A1 > is
-//     an error.
-func (p *wparser) reference() wval {
-	end := strings.IndexByte(p.src[p.pos:], '>')
-	if end < 0 {
-		return p.fail(wFaulty)
-	}
-	ref := p.src[p.pos+1 : p.pos+end]
-	p.pos += end + 1
+//     own; <A01> is A1, while <a1> names the 27th column and <A1 > is an
+//     error.
+func (tc *tableCalc) reference(t *odf.Element, ref string, depth int, skipOne, skipRange bool) ([]float64, bool, wstatus) {
 	if strings.ContainsAny(ref, "< \t") {
-		return p.fail(wFaulty)
+		return nil, false, wFaulty
 	}
-	t := p.table
-	if i := strings.LastIndexByte(ref, '.'); i >= 0 {
-		if named := p.tc.table(ref[:i]); named != nil {
+	// A table's name stands before the reference's first point when the
+	// reference holds an odd number of them; an even number names the
+	// parts of a split cell, which litho does not read.
+	if dots := strings.Count(ref, "."); dots%2 == 1 {
+		name, rest, _ := strings.Cut(ref, ".")
+		if named := tc.table(name); named != nil {
 			t = named
 		}
-		ref = ref[i+1:]
+		ref = rest
+	} else if dots > 0 {
+		return nil, false, wRefused
 	}
-	g := p.tc.grid(t)
-	if p.tc.b.err != nil {
-		return p.fail(wRefused)
+	g := tc.grid(t)
+	if tc.b.err != nil {
+		return nil, false, wRefused
 	}
 	from, to, isRange := strings.Cut(ref, ":")
 	r0, c0, ok0 := cellName(from)
 	if !ok0 {
-		return p.fail(wRefused)
+		return nil, false, wRefused
 	}
 	if !isRange {
-		if !p.read() {
-			return wval{}
+		if st := tc.read(); st != wOK {
+			return nil, false, st
 		}
 		bx, ok := g.box(r0, c0)
 		if !ok {
-			return p.fail(wFaulty)
+			return nil, false, wFaulty
 		}
 		if bx.cell == nil {
-			return p.fail(wRefused)
+			return nil, false, wOK
 		}
-		it, st := p.tc.value(t, bx.cell, p.depth)
+		it, st := tc.value(t, bx.cell, depth)
 		if st != wOK {
-			return p.fail(st)
+			return nil, false, st
 		}
-		return wval{n: it.n}
+		if it.blank && skipOne {
+			return nil, true, wOK
+		}
+		return []float64{writerDigits(it.n)}, true, wOK
 	}
 	r1, c1, ok1 := cellName(to)
 	if !ok1 {
-		return p.fail(wRefused)
+		return nil, false, wRefused
 	}
 	b0, okb0 := g.box(r0, c0)
 	b1, okb1 := g.box(r1, c1)
 	if !okb0 || !okb1 {
-		return p.fail(wFaulty)
+		return nil, false, wFaulty
 	}
-	return p.span(t, g, min(r0, r1), max(r0, r1), min(b0.l, b1.l), max(b0.r, b1.r))
+	sel, st := tc.selection(g, b0, b1)
+	if st != wOK {
+		return nil, false, st
+	}
+	vals := make([]float64, 0, len(sel))
+	for _, bx := range sel {
+		it, st := tc.value(t, bx.cell, depth)
+		if st != wOK {
+			return nil, false, st
+		}
+		if it.blank && skipRange {
+			continue
+		}
+		vals = append(vals, writerDigits(it.n))
+	}
+	return vals, true, wOK
 }
 
-// span reads the cells of rows top to bottom of table t that lie within
-// the columns [l, r) of its grid, the covered cells left out. A cell
-// that crosses the edge of the columns is past what litho reads.
+// writerDigits returns v as Writer writes a cell's value into a formula:
+// its 15 significant digits.
+func writerDigits(v float64) float64 {
+	r, err := strconv.ParseFloat(strconv.FormatFloat(v, 'g', 15, 64), 64)
+	if err != nil {
+		return v
+	}
+	return r
+}
+
+// selection returns the cells of grid g, row by row, a range from cell
+// a to cell b takes: the cells of its rows within the columns its two
+// ends take, the covered ones left out. A cell that crosses the edge of
+// the columns is past what litho reads.
 //
 // # Corpus evidence
 //
@@ -977,46 +533,40 @@ func (p *wparser) reference() wval {
 //     <A2:B1> every cell of the two rows; under a cell spanning two rows
 //     the covered cell is no item: count over the two rows of three
 //     columns counts five.
-func (p *wparser) span(t *odf.Element, g *wgrid, top, bottom, l, r int) wval {
-	out := wval{isList: true}
-	for row := top; row <= bottom && p.st == wOK; row++ {
+func (tc *tableCalc) selection(g *wgrid, a, b wbox) ([]wbox, wstatus) {
+	l, r := min(a.l, b.l), max(a.r, b.r)
+	var sel []wbox
+	for row := min(a.top, b.top); row <= max(a.top, b.top); row++ {
 		for _, bx := range g.rows[row] {
-			if !p.read() {
-				return wval{}
+			if st := tc.read(); st != wOK {
+				return nil, st
 			}
 			if bx.r <= l || bx.l >= r {
 				continue
 			}
 			if bx.l < l || bx.r > r {
-				return p.fail(wRefused)
+				return nil, wRefused
 			}
-			if bx.cell == nil {
-				continue
+			if bx.cell != nil {
+				sel = append(sel, bx)
 			}
-			it, st := p.tc.value(t, bx.cell, p.depth)
-			if st != wOK {
-				return p.fail(st)
-			}
-			out.list = append(out.list, it)
 		}
 	}
-	return out
+	return sel, wOK
 }
 
 // read counts one cell read against [maxTableFormulaReads], checking the
-// conversion's context every 4,096, and reports whether the formula may
-// read it; past the cap the formula is refused.
-func (p *wparser) read() bool {
-	if p.tc.reads >= maxTableFormulaReads {
-		p.tc.b.warn("table-formula-reads", warn.LimitReached, warn.Approximated, "table formulas past the cap on the cells they read show the values the file stores")
-		p.fail(wRefused)
-		return false
+// conversion's context every 4,096; past the cap the formula is
+// refused.
+func (tc *tableCalc) read() wstatus {
+	if tc.reads >= maxTableFormulaReads {
+		tc.b.warn("table-formula-reads", warn.LimitReached, warn.Approximated, "table formulas past the cap on the cells they read show the values the file stores")
+		return wRefused
 	}
-	if p.tc.reads++; p.tc.reads%4096 == 0 && p.tc.b.ctx.Err() != nil {
-		p.fail(wRefused)
-		return false
+	if tc.reads++; tc.reads%4096 == 0 && tc.b.ctx.Err() != nil {
+		return wRefused
 	}
-	return true
+	return wOK
 }
 
 // box returns the cell of row r and column c of the formulas' naming.
