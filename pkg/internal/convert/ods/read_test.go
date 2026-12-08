@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -979,5 +980,35 @@ func TestRead_PrintContent(t *testing.T) {
 	cells := doc.Sheets[0].Rows[0].Cells
 	if len(cells) != 2 || cells[0].Style == nil || !cells[0].Style.Unprinted || cells[1].Style == nil || cells[1].Style.Unprinted {
 		t.Errorf("cells %+v", cells)
+	}
+}
+
+// TestRead_PageNumbersRestartWithTheStyle checks that a sheet's pages are
+// numbered from 1 when its page style is not the last visible sheet's and
+// states no first page number, and run on under the same style or a style
+// whose first page number is continue, a hidden sheet changing nothing.
+func TestRead_PageNumbersRestartWithTheStyle(t *testing.T) {
+	f := flat{
+		auto: `<style:page-layout style:name="pm1"><style:page-layout-properties/></style:page-layout>` +
+			`<style:page-layout style:name="pmC"><style:page-layout-properties style:first-page-number="continue"/></style:page-layout>` +
+			`<style:style style:name="taR" style:family="table" style:master-page-name="Report"/>` +
+			`<style:style style:name="taC" style:family="table" style:master-page-name="Cont"/>` +
+			`<style:style style:name="taD" style:family="table" style:master-page-name="Default"/>` +
+			`<style:style style:name="taM" style:family="table" style:master-page-name="Missing"/>` +
+			`<style:style style:name="taH" style:family="table" style:master-page-name="Report"><style:table-properties table:display="false"/></style:style>`,
+		master: `<style:master-page style:name="Default" style:page-layout-name="pm1"/><style:master-page style:name="Report" style:page-layout-name="pm1"/>` +
+			`<style:master-page style:name="Cont" style:page-layout-name="pmC"/>`,
+		body: `<table:table table:name="A" table:style-name="taD"/><table:table table:name="B" table:style-name="taM"/>` +
+			`<table:table table:name="C" table:style-name="taH"/><table:table table:name="D" table:style-name="taD"/>` +
+			`<table:table table:name="E" table:style-name="taR"/><table:table table:name="F" table:style-name="taR"/>` +
+			`<table:table table:name="G" table:style-name="taC"/>`,
+	}
+	doc, _ := read(t, f.bytes())
+	var got []int
+	for _, sh := range doc.Sheets {
+		got = append(got, sh.Page.FirstPageNumber)
+	}
+	if want := []int{0, 0, 0, 0, 1, 0, 0}; !slices.Equal(got, want) {
+		t.Errorf("first page numbers %v, want %v", got, want)
 	}
 }

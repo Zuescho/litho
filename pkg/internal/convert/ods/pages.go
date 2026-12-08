@@ -44,6 +44,9 @@ type pageResult struct {
 	page      sheet.PageSetup
 	hf        sheet.HeaderFooter
 	hideZeros bool
+	// continues is set when the page layout's first page number is
+	// "continue" ([reader.restartNumbers]).
+	continues bool
 }
 
 // pageSetup reads the master page name (ODF 1.3, Part 3, 16.9) and its
@@ -148,6 +151,7 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 	if n, err := intconv.Atoi(pp.Get("style:first-page-number")); err == nil && n > 0 {
 		pg.FirstPageNumber = min(n, intconv.MaxCountStart)
 	}
+	continues := pp.Get("style:first-page-number") == "continue"
 	r.scale(&pg, pp)
 	switch pp.Get("style:table-centering") {
 	case "horizontal":
@@ -206,7 +210,7 @@ func (r *reader) readPage(mp *odf.MasterPage) pageResult {
 			hf.First.Footer = r.regions(mp.FooterFirst)
 		}
 	}
-	return pageResult{page: pg, hf: hf, hideZeros: hideZeros}
+	return pageResult{page: pg, hf: hf, hideZeros: hideZeros, continues: continues}
 }
 
 // calcTwipScale is how much larger than its own size Calc draws a picture

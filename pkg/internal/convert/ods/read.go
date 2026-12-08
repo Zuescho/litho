@@ -89,7 +89,10 @@ type reader struct {
 	cellSty map[string]*sheet.Style
 	condSty map[string]*sheet.Style
 	pages   map[string]pageResult
-	pics    map[string]*picResult
+	// lastMaster is the page style of the last visible sheet read, ""
+	// before the first ([reader.restartNumbers]).
+	lastMaster string
+	pics       map[string]*picResult
 	// pdfErr is why the embedded PDF file decodePicture last met does not
 	// draw, which picture records with the picture.
 	pdfErr   error
@@ -443,6 +446,43 @@ type pendingRows struct {
 	n   int
 }
 
+// restartNumbers numbers the pages of sh, a sheet of page style master,
+// from 1 when that style is not the last visible sheet's and its page
+// layout states no first page number (ODF 1.3, Part 3, 17.2
+// page-layout-properties, style:first-page-number), as Calc prints a
+// book: its page numbers run on across sheets of one page style, and
+// across styles whose first page number is "continue" (continues), and
+// start again at a sheet of another style that states none. A name no
+// master page has is Calc's Default page style. A hidden sheet prints
+// nothing and changes nothing.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/PivotChartRoundTrip.ods, its first sheet
+//     under the page style mp1 (two pages) and its second under Default,
+//     neither stating a first page number, prints the second sheet's
+//     pages as Page 1 and Page 2; sc/tdf121718_UseFirstPageNumber.ods,
+//     its second sheet under Default of first page number continue after
+//     a sheet from page 10, prints Page 11.
+//   - litho/ods: hidden-sheets-ref numbers its five sheets of five page
+//     styles of first page number continue Page 1 to Page 5 of 5.
+//   - probe, ods: two sheets under Default print Page 1 and Page 2; under
+//     a style naming no master page, then Default, Page 1 and Page 2;
+//     under Report, then Default, both stating no first page number,
+//     Report 1 and Page 1 (LibreOffice of the pinned image).
+func (r *reader) restartNumbers(sh *sheet.Sheet, master string, continues bool) {
+	if r.styles.Master(master) == nil {
+		master = "Default"
+	}
+	if sh.Hidden {
+		return
+	}
+	if r.lastMaster != "" && master != r.lastMaster && sh.Page.FirstPageNumber == 0 && !continues {
+		sh.Page.FirstPageNumber = 1
+	}
+	r.lastMaster = master
+}
+
 // table reads one table:table (ODF 1.3, Part 3, 9.1.2) into a sheet.
 func (r *reader) table(el *odf.Element) *sheet.Sheet {
 	name := el.A(odf.NSTable, "name")
@@ -463,6 +503,7 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 	}
 	pr := r.pageSetup(master)
 	sh.Page, sh.HeaderFooter, sh.HideZeros = pr.page, pr.hf, pr.hideZeros
+	r.restartNumbers(sh, master, pr.continues)
 	ts := &tableState{sh: sh, colX: []float64{0}, forms: el.Child(odf.NSOffice, "forms"), table: el}
 	// The sheet's own shapes come first in drawing order, as they come
 	// first in the table (ODF 1.3, Part 3, 9.1.2).
