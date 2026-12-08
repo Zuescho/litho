@@ -90,8 +90,9 @@ func TestParagraphs_PatternShading(t *testing.T) {
 // TestParagraphs_ShadedBands paints the shading of a paragraph
 // followed by a shaded one over the space after it, the next paragraph
 // keeping only the part of its space before that passes it; the last
-// shaded paragraph keeps its space after unpainted, and a bordered one its
-// shading inside its borders.
+// shaded paragraph keeps its space after unpainted, a bordered one its
+// shading inside its borders, and a shaded pair a page break parts fills
+// nothing and keeps the second's space before whole.
 func TestParagraphs_ShadedBands(t *testing.T) {
 	t.Parallel()
 	para := func(pr, text string) string {
@@ -102,19 +103,23 @@ func TestParagraphs_ShadedBands(t *testing.T) {
 		para(`<w:spacing w:before="60" w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "c") +
 		para(`<w:spacing w:after="160"/>`, "d") +
 		para(`<w:spacing w:after="160"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "e") +
-		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "f")
+		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "f") +
+		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "g") +
+		para(`<w:pageBreakBefore/><w:spacing w:before="240" w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "h")
 	b := build(t, body, nil)
 	ps := role(b.root, "P")
-	if len(ps) != 6 {
+	if len(ps) != 8 {
 		t.Fatalf("%d paragraphs", len(ps))
 	}
 	want := []struct{ before, after, pad float64 }{
-		{0, 0, 8}, // a: its space after painted
-		{4, 0, 8}, // b: 12 before, of which the 8 painted above pass 4
-		{0, 8, 0}, // c: 3 before under the 8 painted above; the last of its band
-		{0, 8, 0}, // d: no shading
-		{0, 8, 0}, // e: bordered
-		{0, 8, 0}, // f: no shaded paragraph after it
+		{0, 0, 8},  // a: its space after painted
+		{4, 0, 8},  // b: 12 before, of which the 8 painted above pass 4
+		{0, 8, 0},  // c: 3 before under the 8 painted above; the last of its band
+		{0, 8, 0},  // d: no shading
+		{0, 8, 0},  // e: bordered
+		{0, 0, 8},  // f: g shaded after it
+		{0, 8, 0},  // g: a page break before h
+		{12, 8, 0}, // h: its space before whole after the break
 	}
 	for i, w := range want {
 		st := ps[i].Style

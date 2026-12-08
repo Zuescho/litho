@@ -407,11 +407,15 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		if info.contextual && next != nil && next.style == info.style {
 			after = 0
 		}
+		// Two paragraphs a forced break parts share no spacing: the
+		// layout drops the margin before the break and keeps the one
+		// after it.
+		parted := forcedBreak(b.node)
 		// The space after a paragraph whose shading fills it is its
 		// padding, and the next paragraph's space before keeps only what
 		// passes it, so that the two still space the paragraphs by the
 		// larger of them.
-		if d.settings.addSpacing && i > 0 && prev != nil {
+		if d.settings.addSpacing && prev != nil && !parted {
 			// The margins collapse to the larger: the space after the
 			// paragraph before, kept as its margin or its padding, is
 			// added to this one's space before.
@@ -419,7 +423,7 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		}
 		before = max(before-filled, 0)
 		fill := 0.0
-		if shadedGap(info, next) {
+		if shadedGap(info, next) && !forcedBreak(bs[i+1].node) {
 			fill, after = after, 0
 		}
 		filled, prevAfter = fill, after
@@ -449,11 +453,27 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 	return out
 }
 
+// forcedBreak reports a block whose break-before forces a page or a
+// column break (CSS Fragmentation 3, 3.1): a page break, a paragraph's
+// pageBreakBefore, a column break.
+func forcedBreak(n *layout.Node) bool {
+	if n == nil || n.Style == nil {
+		return false
+	}
+	switch n.Style.BreakBefore {
+	case css.Page, css.LeftPage, css.RightPage, css.Column:
+		return true
+	case css.BreakAuto, css.BreakAvoid, css.BreakAvoidPage, css.BreakAvoidColumn:
+	}
+	return false
+}
+
 // shadedGap reports a shaded paragraph a whose shading fills its space
 // after, down to the next paragraph b: Word paints the shading of a
 // paragraph followed by another shaded one over the space between them,
 // so that consecutive shaded paragraphs read as one band. A paragraph of
-// borders keeps its shading inside them.
+// borders keeps its shading inside them, and [document.finish] fills
+// nothing across a forced break.
 //
 // # Corpus evidence
 //

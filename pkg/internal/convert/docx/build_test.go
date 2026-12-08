@@ -175,22 +175,27 @@ func TestParagraph_TextAlignment(t *testing.T) {
 // TestSpacing_AddedUnderHTMLSpacingOff adds the space after a paragraph
 // and the space before the next in a document that sets
 // doNotUseHTMLParagraphAutoSpacing, and spaces them by the larger
-// otherwise.
+// otherwise; across a page break nothing is added.
 func TestSpacing_AddedUnderHTMLSpacingOff(t *testing.T) {
 	t.Parallel()
 	body := `<w:p><w:pPr><w:spacing w:after="120"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p>` +
-		`<w:p><w:pPr><w:spacing w:before="160" w:after="120"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>`
+		`<w:p><w:pPr><w:spacing w:before="160" w:after="120"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>` +
+		`<w:p><w:pPr><w:pageBreakBefore/><w:spacing w:before="160"/></w:pPr><w:r><w:t>c</w:t></w:r></w:p>`
 	settings := `<w:settings ` + nsDecl + `><w:compat><w:doNotUseHTMLParagraphAutoSpacing/></w:compat></w:settings>`
 	for _, c := range []struct {
 		extra  map[string]string
 		before float64
 	}{{nil, 8}, {map[string]string{"word/settings.xml": settings}, 14}} {
 		ps := role(build(t, body, c.extra).root, "P")
-		if len(ps) != 2 {
+		if len(ps) != 3 {
 			t.Fatalf("%d paragraphs", len(ps))
 		}
 		if got := ps[1].Style.Margin[css.Top].Value; got != c.before || ps[0].Style.Margin[css.Bottom].Value != 6 {
 			t.Errorf("settings %v: the second paragraph's space before is %v, want %v", c.extra != nil, got, c.before)
+		}
+		// A page break parts the paragraphs: nothing is added.
+		if got := ps[2].Style.Margin[css.Top].Value; got != 8 {
+			t.Errorf("settings %v: the paragraph after a page break has %v before, want its own 8", c.extra != nil, got)
 		}
 	}
 }
