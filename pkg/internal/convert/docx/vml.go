@@ -2,6 +2,7 @@ package docx
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"slices"
 	"strings"
@@ -359,6 +360,15 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 	d.checkGeometry(g)
 	d.resolveBlip(s, &ss)
 	n := vectorShape(st, g, ss, w, h)
+	if col, dx, dy := d.shapeShadow(k); col != nil && n.Picture != nil {
+		shadow := ooxml.ShapeStyle{Fill: col}
+		drawn := n.Picture.Vector
+		n.Picture.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+			moved := r
+			moved.X, moved.Y = r.X+dx, r.Y+dy
+			return append(shadow.Paint(g, moved), drawn(ctx, r)...)
+		}
+	}
 	setTransform(n.Style, vmlRotation(vs), strings.Contains(vs["flip"], "x"), strings.Contains(vs["flip"], "y"))
 	return n
 }
@@ -606,6 +616,36 @@ func vmlPictureFill(fill *ooxml.Element, opacity float64) *ooxml.BlipFill {
 		return nil
 	}
 	return &ooxml.BlipFill{Embed: id, Tile: typ == "tile", ScaleX: 1, ScaleY: 1, Fade: 1 - max(0, min(1, opacity))}
+}
+
+// shapeShadow returns the hard shadow a VML shape k casts under itself,
+// a copy of its outline: [vmlShadow]'s colour, at its v:shadow's opacity
+// (Part 4, 14.1.2.18 opacity, 1 by default), and offset; nil for none. A
+// shadow of a type other than single, a perspective, double or embossed
+// one, is left out with a warning.
+//
+// # Corpus evidence
+//
+//   - litho/docx shapes-vml: Word draws the shadow of #7f7f7f and offset
+//     3pt,3pt of a dashed v:roundrect under it, 3 points right and down.
+//   - openxmlsdk/docx O14ISOStrict/Graphics/AlphaMod_-_Parent_Cont_-_Enum_tree.docx:
+//     Word draws a cube's shadow of opacity .5 and offset 6pt,6pt grey,
+//     6 points right of and below it.
+func (d *document) shapeShadow(k *ooxml.Element) (*css.Color, float64, float64) {
+	c, dx, dy := vmlShadow(k)
+	if c == nil {
+		return nil, 0, 0
+	}
+	sh := k.Child(ooxml.NSV, "shadow")
+	if t := attrOr(sh, "type"); t != "" && t != "single" {
+		d.warn(warn.ContentUnsupported, warn.Omitted, "a VML shadow of type "+warn.Shown(t)+" is left out")
+		return nil, 0, 0
+	}
+	col := css.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	if v, ok := ooxml.VMLFraction(attrOr(sh, "opacity")); ok {
+		col.A = v
+	}
+	return &col, dx, dy
 }
 
 // vmlDashes maps the named dash styles of a v:stroke (ECMA-376 Part 4,

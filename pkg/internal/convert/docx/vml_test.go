@@ -6,6 +6,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
@@ -366,6 +367,26 @@ func TestVMLGradient_Colors(t *testing.T) {
 	}
 }
 
+// vmlPaths returns the filled and stroked paths of the first page of doc,
+// with the box of their points.
+func vmlPaths(doc *typeset.Document) (paths []*typeset.Path, boxes [][4]float64) {
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if x0, y0, x1, y1, ok := opsBounds(v.Ops); ok {
+					paths, boxes = append(paths, v), append(boxes, [4]float64{x0, y0, x1, y1})
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(doc.Pages[0].Content)
+	return paths, boxes
+}
+
 // TestVMLPictureFill reads a frame or tile fill naming a picture as a
 // picture fill faded to the fill's opacity, and no other fill as one.
 func TestVMLPictureFill(t *testing.T) {
@@ -387,5 +408,38 @@ func TestVMLPictureFill(t *testing.T) {
 		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.attrs, got, tc.want)
 		}
+	}
+}
+
+// TestVMLShadow draws a shape's single shadow as a copy of its outline in
+// the shadow's colour and opacity, moved by its offset, under the shape;
+// a perspective shadow is left out.
+func TestVMLShadow(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:pict><v:rect style="width:100pt;height:50pt" fillcolor="#ff0000" stroked="f"><v:shadow on="t" color="#7f7f7f" opacity=".5" offset="3pt,4pt"/></v:rect></w:pict></w:r></w:p>` +
+		`<w:p><w:r><w:pict><v:rect style="width:100pt;height:50pt" fillcolor="#0000ff" stroked="f"><v:shadow on="t" type="perspective" color="#7f7f7f" offset="3pt,4pt"/></v:rect></w:pict></w:r></w:p>`
+	paths, boxes := vmlPaths(convertBytes(t, docx(t, body, nil), office.Options{}))
+	grey := func(p *typeset.Path) bool { return p.Fill != nil && math.Abs(p.Fill.Color.R-0x7f/255.0) < 0.01 }
+	var red, shadow [][4]float64
+	for i, p := range paths {
+		switch {
+		case p.Fill != nil && p.Fill.Color.R == 1 && p.Fill.Color.B == 0:
+			if len(shadow) == 0 {
+				t.Error("the shadow is not drawn under its shape")
+			}
+			red = append(red, boxes[i])
+		case grey(p):
+			shadow = append(shadow, boxes[i])
+			if p.Fill.Color.A != 0.5 {
+				t.Errorf("the shadow's alpha is %v, want 0.5", p.Fill.Color.A)
+			}
+		}
+	}
+	if len(red) != 1 || len(shadow) != 1 {
+		t.Fatalf("%d red rectangles and %d shadows, want one each", len(red), len(shadow))
+	}
+	r, s := red[0], shadow[0]
+	if math.Abs(s[0]-r[0]-3) > 0.01 || math.Abs(s[1]-r[1]-4) > 0.01 || math.Abs(s[2]-s[0]-100) > 0.01 {
+		t.Errorf("shadow %v, shape %v: want the shape's box moved 3 right and 4 down", s, r)
 	}
 }
