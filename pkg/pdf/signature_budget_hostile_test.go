@@ -123,6 +123,12 @@ func manyKeys(n int) string {
 	return b.String()
 }
 
+// headerStrings returns an array of n strings, each holding an object header
+// and an array opening.
+func headerStrings(n int) string {
+	return "[" + strings.Repeat("(9 0 obj [) ", n) + "]"
+}
+
 // signedUpdates returns a certified file followed by n updates, each adding
 // a signature field and its value, signed over the file up to its end.
 func signedUpdates(n int) []byte {
@@ -171,7 +177,7 @@ func verifyCall(ctx context.Context, r *Reader) (string, error) {
 
 // The documents certified at P=2 whose policy check held what an object
 // written after the signature parses to, or read the updates once a
-// signature. A check that cannot read what was appended
+// signature or once a header. A check that cannot read what was appended
 // reports the signature as not within policy.
 func init() {
 	cases := map[string]objectBudgetCase{
@@ -205,6 +211,16 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+		},
+		// 100,000 strings, each holding a header and an array opening, in a
+		// 1.2 MB file: each header's parse read the rest of the array, past
+		// 50 s.
+		"appended headers inside strings, VerifySignatures": {
+			build:     func() []byte { return certifiedThen(signedObject{9, headerStrings(100_000)}) },
+			call:      verifyCall,
+			want:      "1 signatures, 0 within policy",
+			timeBound: 5 * time.Second,
+			race:      true,
 		},
 		// 400 signatures, each over the revision its own update makes:
 		// every signature scanned and parsed the updates after it, 9.6 s.

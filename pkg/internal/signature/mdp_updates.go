@@ -18,6 +18,23 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
+// maxAppendedReads bounds how many times over the bytes after the signed ones
+// the parses of the objects found there may read them. It is an anti-DoS
+// guard, not spec-mandated: the scan parses from every "N G obj" it finds,
+// those inside strings, comments and stream data included, and each parse
+// reads on to wherever its object ends. Objects one after the other read
+// their bytes once, but headers written inside an array, each opening a
+// string the next one closes, make every parse read the rest of the array,
+// which costs the square of its length. Four readings leave room for the
+// stream data an object stream or an embedded file holds being read again by
+// the headers inside it.
+//
+// # Corpus evidence
+//
+//   - All corpora: no signature's appended bytes are read more than once
+//     over.
+const maxAppendedReads = 4
+
 // maxAppendedObjects bounds how many headers the scan of the bytes after the
 // signed ones parses and how many objects it describes, those an appended
 // object stream holds included. It is an anti-DoS guard, not spec-mandated:
@@ -39,6 +56,10 @@ const maxAppendedObjects = 1 << 17
 // errAppendedObjects reports that the bytes after the signed ones hold more
 // than [maxAppendedObjects] headers or objects.
 var errAppendedObjects = fmt.Errorf("the updates after the signed bytes define more than %d objects", maxAppendedObjects)
+
+// errAppendedReads reports that the parses of the appended objects read the
+// appended bytes more than [maxAppendedReads] times over.
+var errAppendedReads = fmt.Errorf("the objects after the signed bytes read them more than %d times over", maxAppendedReads)
 
 // objectHeaderRe matches "N G obj" headers in the appended data.
 var objectHeaderRe = regexp.MustCompile(`(\d+)\s+\d+\s+obj\b`)
@@ -179,7 +200,8 @@ func (t *appendedTail) from(end int64) ([]appendedObject, []int64, error) {
 // ([limits.MaxObjectBytes]), and nothing parsed is kept past its description.
 // An object past the bound is one the checks cannot read, so the signatures
 // whose appended bytes hold it report it. So do they more headers or objects
-// than [maxAppendedObjects]: what lies past them goes unchecked.
+// than [maxAppendedObjects] and parses that read the bytes more than
+// [maxAppendedReads] times over: what lies past them goes unchecked.
 func readAppended(ctx context.Context, doc *document.Document, start, fileEnd int64) *appendedTail {
 	t := &appendedTail{}
 	data, err := doc.ReadFileBytes(ctx, start, fileEnd-start)
@@ -190,6 +212,7 @@ func readAppended(ctx context.Context, doc *document.Document, start, fileEnd in
 	t.markers = updateEndOffsets(data, start)
 
 	objectLimit := limits.MaxObjectBytes(doc.Limits())
+	readBudget := maxAppendedReads * (fileEnd - start)
 	keep := func(ao appendedObject) error {
 		if len(t.objects) >= maxAppendedObjects {
 			return errAppendedObjects
@@ -222,8 +245,13 @@ func readAppended(ctx context.Context, doc *document.Document, start, fileEnd in
 		t.headers = append(t.headers, [2]int64{offset, start + int64(loc[1])})
 
 		// Parse the object starting at the header position.
-		lex := lexer.NewLexer(ioat.NewReader(doc.RawReader(), fileEnd, offset))
-		obj, err := parser.NewParser(lex).WithObjectLimit(objectLimit).ParseObject(ctx)
+		r := ioat.NewReader(doc.RawReader(), fileEnd, offset)
+		obj, err := parser.NewParser(lexer.NewLexer(r)).WithObjectLimit(objectLimit).ParseObject(ctx)
+		readBudget -= r.Position() - offset
+		if readBudget < 0 {
+			t.err = errAppendedReads
+			return t
+		}
 
 		// Extract the object and generation numbers from the match, at
 		// the 32 bits ISO 32000-1, Annex C, Table C.1 holds them to.

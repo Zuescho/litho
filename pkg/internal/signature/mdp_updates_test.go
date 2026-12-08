@@ -85,6 +85,25 @@ func TestEvaluateMDP_PackedObjectPastTheBound(t *testing.T) {
 	}
 }
 
+// TestEvaluateMDP_HeadersReadOverAndOver pins that headers whose parses read
+// the same appended bytes again and again stop the check: an array of strings
+// each opening an object and an array made every parse read the rest of the
+// array.
+func TestEvaluateMDP_HeadersReadOverAndOver(t *testing.T) {
+	base := certifiedFormPDF(2)
+	data := appendUpdate(t, base, updatedObject{9, "[" + strings.Repeat("(9 0 obj [) ", 200) + "]"})
+	result := mdpVerdict(t, data, len(base), 2)
+	if result.MDPValid || !strings.Contains(result.MDPInfo, errAppendedReads.Error()) {
+		t.Errorf("MDPValid = %v, MDPInfo %q: want the reads bound reported", result.MDPValid, result.MDPInfo)
+	}
+
+	// Two such strings read the array a few times over, within the bound.
+	data = appendUpdate(t, base, updatedObject{9, "[" + strings.Repeat("(9 0 obj [) ", 2) + strings.Repeat("0 ", 400) + "]"})
+	if result := mdpVerdict(t, data, len(base), 2); !result.MDPValid {
+		t.Errorf("MDPInfo %q: want the update within policy", result.MDPInfo)
+	}
+}
+
 // TestAppendedUpdates_SharedReadAgreesWithOwnRead pins that a signature takes
 // from the read its verification shares exactly what reading the bytes after
 // its own end finds, wherever that end falls: inside a marker, an object or an
