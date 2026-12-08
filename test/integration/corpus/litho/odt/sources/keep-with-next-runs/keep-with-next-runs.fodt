@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.text">
+<office:font-face-decls><style:font-face style:name="Liberation Serif" svg:font-family="'Liberation Serif'"/></office:font-face-decls>
+<office:styles>
+<style:default-style style:family="paragraph"><style:paragraph-properties fo:line-height="20pt"/><style:text-properties style:font-name="Liberation Serif" fo:font-size="12pt" fo:language="en" fo:country="US"/></style:default-style>
+<style:style style:name="Standard" style:family="paragraph" style:class="text"/>
+<style:style style:name="Kept" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:keep-with-next="always"/><style:text-properties fo:font-weight="bold"/></style:style>
+<style:style style:name="Start" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style>
+<style:style style:name="KeptStart" style:family="paragraph" style:parent-style-name="Kept"><style:paragraph-properties fo:break-before="page"/></style:style>
+</office:styles>
+<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="10cm" fo:page-height="10cm" fo:margin-top="1cm" fo:margin-bottom="1cm" fo:margin-left="1cm" fo:margin-right="1cm"/></style:page-layout></office:automatic-styles>
+<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="pm1"/></office:master-styles>
+<office:body><office:text>
+<text:p text:style-name="Start">A body 1</text:p>
+<text:p text:style-name="Standard">A body 2</text:p>
+<text:p text:style-name="Standard">A body 3</text:p>
+<text:p text:style-name="Kept">A kept 1</text:p>
+<text:p text:style-name="Kept">A kept 2</text:p>
+<text:p text:style-name="Kept">A kept 3</text:p>
+<text:p text:style-name="Kept">A kept 4</text:p>
+<text:p text:style-name="Kept">A kept 5</text:p>
+<text:p text:style-name="Kept">A kept 6</text:p>
+<text:p text:style-name="Kept">A kept 7</text:p>
+<text:p text:style-name="Kept">A kept 8</text:p>
+<text:p text:style-name="Kept">A kept 9</text:p>
+<text:p>A after 1</text:p>
+<text:p>A after 2</text:p>
+<text:p>A after 3</text:p>
+<text:p text:style-name="Start">B body 1</text:p>
+<text:p text:style-name="Standard">B body 2</text:p>
+<text:p text:style-name="Standard">B body 3</text:p>
+<text:p text:style-name="Standard">B body 4</text:p>
+<text:p text:style-name="Standard">B body 5</text:p>
+<text:p text:style-name="Standard">B body 6</text:p>
+<text:p text:style-name="Standard">B body 7</text:p>
+<text:p text:style-name="Standard">B body 8</text:p>
+<text:p text:style-name="Kept">B kept 1</text:p>
+<text:p text:style-name="Kept">B kept 2</text:p>
+<text:p text:style-name="Kept">B kept 3</text:p>
+<text:p text:style-name="Kept">B kept 4</text:p>
+<text:p>B after 1</text:p>
+<text:p>B after 2</text:p>
+<text:p>B after 3</text:p>
+<text:p text:style-name="Start">C body 1</text:p>
+<text:p text:style-name="Standard">C body 2</text:p>
+<text:p text:style-name="Standard">C body 3</text:p>
+<text:p text:style-name="Standard">C body 4</text:p>
+<text:p text:style-name="Standard">C body 5</text:p>
+<text:p text:style-name="Standard">C body 6</text:p>
+<text:p text:style-name="Standard">C body 7</text:p>
+<text:p text:style-name="Standard">C body 8</text:p>
+<text:p text:style-name="Kept">C kept 1</text:p>
+<text:p text:style-name="Kept">C kept 2</text:p>
+<text:p text:style-name="Kept">C kept 3</text:p>
+<text:p text:style-name="Kept">C kept 4</text:p>
+<text:p text:style-name="Kept">C kept 5</text:p>
+<text:p text:style-name="Kept">C kept 6</text:p>
+<text:p text:style-name="Kept">C kept 7</text:p>
+<text:p text:style-name="Kept">C kept 8</text:p>
+<text:p text:style-name="Kept">C kept 9</text:p>
+<text:p text:style-name="Kept">C kept 10</text:p>
+<text:p text:style-name="Kept">C kept 11</text:p>
+<text:p text:style-name="Kept">C kept 12</text:p>
+<text:p text:style-name="Kept">C kept 13</text:p>
+<text:p text:style-name="Kept">C kept 14</text:p>
+<text:p text:style-name="Kept">C kept 15</text:p>
+<text:p>C after 1</text:p>
+<text:p>C after 2</text:p>
+<text:p>C after 3</text:p>
+<text:p text:style-name="KeptStart">D kept 1</text:p>
+<text:p text:style-name="Kept">D kept 2</text:p>
+<text:p text:style-name="Kept">D kept 3</text:p>
+<text:p text:style-name="Kept">D kept 4</text:p>
+<text:p text:style-name="Kept">D kept 5</text:p>
+<text:p text:style-name="Kept">D kept 6</text:p>
+<text:p text:style-name="Kept">D kept 7</text:p>
+<text:p text:style-name="Kept">D kept 8</text:p>
+<text:p text:style-name="Kept">D kept 9</text:p>
+<text:p text:style-name="Kept">D kept 10</text:p>
+<text:p text:style-name="Kept">D kept 11</text:p>
+<text:p text:style-name="Kept">D kept 12</text:p>
+<text:p text:style-name="Kept">D kept 13</text:p>
+<text:p text:style-name="Kept">D kept 14</text:p>
+<text:p text:style-name="Kept">D kept 15</text:p>
+<text:p>D after 1</text:p>
+<text:p>D after 2</text:p>
+<text:p>D after 3</text:p>
+<text:p text:style-name="Start">E body 1</text:p>
+<text:p text:style-name="Standard">E body 2</text:p>
+<text:p text:style-name="Standard">E body 3</text:p>
+<text:p text:style-name="Standard">E body 4</text:p>
+<text:p text:style-name="Standard">E body 5</text:p>
+<text:p text:style-name="Standard">E body 6</text:p>
+<text:p text:style-name="Standard">E body 7</text:p>
+<text:p text:style-name="Standard">E body 8</text:p>
+<text:p text:style-name="Kept">E kept 1</text:p>
+<text:p text:style-name="Kept">E kept 2</text:p>
+<text:p text:style-name="Kept">E kept 3</text:p>
+<text:p text:style-name="Kept">E kept 4</text:p>
+<text:p text:style-name="Kept">E kept 5</text:p>
+<text:p text:style-name="Kept">E kept 6</text:p>
+<text:p text:style-name="Kept">E kept 7</text:p>
+<text:p text:style-name="Kept">E kept 8</text:p>
+<text:p text:style-name="Kept">E kept 9</text:p>
+<text:p text:style-name="Kept">E kept 10</text:p>
+<text:p text:style-name="Kept">E kept 11</text:p>
+<text:p>E after 1</text:p>
+<text:p>E after 2</text:p>
+<text:p>E after 3</text:p>
+</office:text></office:body></office:document>
