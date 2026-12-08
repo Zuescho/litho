@@ -58,6 +58,9 @@ const (
 //     LibreOffice prints the 10 pt notes of a hanging indent 11.55 pt
 //     apart, as it prints 10 pt paragraphs; a number box of normal line
 //     height spaced them 11.72 pt.
+//   - libreoffice/odt layout/abi11870-2.odt: LibreOffice prints the 10 pt
+//     notes of a hanging indent and 150 % line spacing 20.5 pt apart; a
+//     number box laid out on a line of that spacing spaced them 27.3 pt.
 func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState, depth int) {
 	if b.notes == nil {
 		b.notes = &noteState{counts: map[string]int{}}
@@ -171,13 +174,17 @@ func (b *builder) note(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	if len(body) > 0 && body[0].Style.Display != css.Table && body[0].Style.TextIndent.Value < 0 {
 		// Writer sets the number in a hanging first-line indent and
 		// starts the text at the paragraph's indent, as a list label.
+		// The number is an inline box padded at its end to the indent: it
+		// sits on one of the paragraph's lines and grows none, where a box
+		// of its own would take a line of the paragraph's spacing.
 		ps := baseStyle()
 		applyText(ps, bt, false)
-		ps.Display = css.InlineBlock
-		ps.MinWidth = css.Pts(-body[0].Style.TextIndent.Value)
-		// The number's line is one of the paragraph's: it takes the
-		// paragraph's line rule, not a box's normal line height.
-		ps.LineRule, ps.LineHeight, ps.WriterLines = body[0].Style.LineRule, body[0].Style.LineHeight, body[0].Style.WriterLines
+		ps.Display = css.Inline
+		end := css.Right
+		if body[0].Style.Direction == css.RTL {
+			end = css.Left
+		}
+		ps.Padding[end] = css.Pts(max(-body[0].Style.TextIndent.Value-b.textWidth(label, ps), 0))
 		prefix = b.node(&layout.Node{Kind: layout.Element, Style: ps, Children: []*layout.Node{prefix}})
 	}
 	if len(body) > 0 && body[0].Style.Display != css.Table {
