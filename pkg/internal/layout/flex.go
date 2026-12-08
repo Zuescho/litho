@@ -35,8 +35,8 @@ type flexData struct {
 	hasFirst, hasLast bool
 	// measured caches the measurements of the items, and current the
 	// measurement each item's present layout was made at.
-	measured map[measureKey]itemMeasure
-	current  map[*box]measureKey
+	measured smallMap[measureKey, itemMeasure]
+	current  smallMap[*box, measureKey]
 }
 
 // measureKey names the layout of an item at a content width w, a height
@@ -283,10 +283,6 @@ func (e *engine) columnLinesWidth(b *box, ax flexAxes, h, w, gap float64) float6
 	minH, maxH := heightBounds(b)
 	h = max(min(h, maxH), minH)
 	fd := b.flex
-	if fd.measured == nil {
-		fd.measured = map[measureKey]itemMeasure{}
-		fd.current = map[*box]measureKey{}
-	}
 	cb := cblock{w: w, h: h, hDefinite: true}
 	_, lines, _ := e.flexLines(b, fd, ax, cb, cb, h, w, true, true, gapOf(b.st.RowGap, h, true), 0)
 	total := float64(gap * float64(max(len(lines)-1, 0)))
@@ -459,10 +455,6 @@ func usedAlign(st, c *css.Style) css.BoxAlign {
 func (e *engine) layoutFlex(b *box, cb cblock, top float64) float64 {
 	fd := b.flex
 	fd.hasFirst, fd.hasLast = false, false
-	if fd.measured == nil {
-		fd.measured = map[measureKey]itemMeasure{}
-		fd.current = map[*box]measureKey{}
-	}
 	ax := axesOf(b.st)
 	ms, me, cs, ce := ax.sides()
 	minH, maxH := heightBounds(b)
@@ -1385,11 +1377,11 @@ func (p *placement) put(k *box, x, y, w, h float64, hDef bool) float64 {
 		return h
 	}
 	key := p.key(k, w, h, hDef)
-	if cur, ok := p.fd.current[k]; ok && cur == key && k.laidOut {
+	if cur, ok := p.fd.current.get(k); ok && cur == key && k.laidOut {
 		mh := k.h
 		if !e.paginating() || e.pageOf(y) == e.pageOf(y+mh+vEdges(k)-metricSlack) {
 			k.shift(x-k.x, y-k.y)
-			if m, ok := p.fd.measured[key]; ok {
+			if m, ok := p.fd.measured.get(key); ok {
 				return m.h
 			}
 			return k.h
@@ -1399,9 +1391,9 @@ func (p *placement) put(k *box, x, y, w, h float64, hDef bool) float64 {
 	if e.paginating() {
 		// A layout across the page cuts holds their struts: it moves
 		// nowhere else.
-		delete(p.fd.current, k)
+		p.fd.current.del(k)
 	} else {
-		p.fd.current[k] = key
+		p.fd.current.set(k, key)
 	}
 	return h0
 }
@@ -1576,7 +1568,7 @@ func (p *placement) columnItem(it *fitem, x, y float64) float64 {
 	}
 	got := p.put(k, x, y, it.cross, 0, false)
 	ref := got
-	if m, ok := p.fd.measured[p.key(k, it.cross, 0, false)]; ok {
+	if m, ok := p.fd.measured.get(p.key(k, it.cross, 0, false)); ok {
 		ref = m.h
 	}
 	grow := max(got-ref, 0)
@@ -1634,7 +1626,7 @@ func (e *engine) measureItem(fd *flexData, it *fitem, w, h float64, hDef bool, p
 		h = 0
 	}
 	key := measureKey{item: k, w: w, h: h, hDef: hDef, cbw: pcb.w, cbh: pcb.h, cbhDef: pcb.hDefinite}
-	if m, ok := fd.measured[key]; ok {
+	if m, ok := fd.measured.get(key); ok {
 		return m
 	}
 	if e.flexPasses >= maxFlexPasses {
@@ -1652,8 +1644,8 @@ func (e *engine) measureItem(fd *flexData, it *fitem, w, h float64, hDef bool, p
 	if v, ok := lastBaseline(k); ok {
 		m.last, m.hasLast = v-k.y, true
 	}
-	fd.measured[key] = m
-	fd.current[k] = key
+	fd.measured.set(key, m)
+	fd.current.set(k, key)
 	return m
 }
 

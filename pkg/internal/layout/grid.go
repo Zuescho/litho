@@ -369,7 +369,7 @@ func (e *engine) layoutGrid(b *box, cb cblock, top float64) float64 {
 	g := b.grid
 	g.hasFirst, g.hasLast = false, false
 	if g.fd == nil {
-		g.fd = &flexData{measured: map[measureKey]itemMeasure{}, current: map[*box]measureKey{}}
+		g.fd = &flexData{}
 	}
 	st := b.st
 	minH, maxH := heightBounds(b)

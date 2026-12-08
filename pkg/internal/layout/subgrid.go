@@ -341,12 +341,8 @@ func (l *gridLayout) provisional(ax int) {
 // forget drops the measurements and the layout record of the item k, so
 // its next placement lays it out again.
 func (fd *flexData) forget(k *box) {
-	delete(fd.current, k)
-	for key := range fd.measured {
-		if key.item == k {
-			delete(fd.measured, key)
-		}
-	}
+	fd.current.del(k)
+	fd.measured.remove(func(key measureKey) bool { return key.item == k })
 }
 
 // record keeps the measurement of each item of the grid for a parent
