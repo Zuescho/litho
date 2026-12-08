@@ -213,7 +213,9 @@ func verifyCall(ctx context.Context, r *Reader) (string, error) {
 // written after the signature parses to, read the updates once a signature
 // or once a header, or compared the revisions once a signature. A check that
 // cannot read what was appended, or stops at a bound, reports the signature
-// as not within policy.
+// as not within policy. Every case skips the race detector: the child measures
+// memory and time, and pkg/internal/signature holds the race coverage of the
+// code.
 func init() {
 	cases := map[string]objectBudgetCase{
 		// One appended object of 4 million reals, a 16 MB file, parsed to
@@ -223,6 +225,7 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+			race:  true,
 		},
 		// The same reals inside arrays nested 9,990 deep.
 		"appended nested arrays, VerifySignatures": {
@@ -230,6 +233,7 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+			race:  true,
 		},
 		// A dictionary of a million entries, a 12 MB file.
 		"appended dictionary of a million keys, VerifySignatures": {
@@ -237,6 +241,7 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+			race:  true,
 		},
 		// An object stream of 2.5 million small dictionaries, decoded to 57
 		// MB under the 64 MiB stream budget from 11 MB: every object was kept
@@ -246,6 +251,7 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+			race:  true,
 		},
 		// 100,000 strings, each holding a header and an array opening, in a
 		// 1.2 MB file: each header's parse read the rest of the array, past
