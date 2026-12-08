@@ -38,8 +38,21 @@ func (r *reader) scene3D(spPr, styleEl *ooxml.Element, style ooxml.ShapeStyle) *
 // its text (bodyPr scene3d and sp3d), nil for none: its camera turns or
 // projects the text, and its depth extrudes the glyphs, their walls in
 // the extrusion colour, else in the colour of the text's first run
-// ([textWalls]). A bevel on text is reported and not drawn.
+// ([textWalls]). A bevel on text is reported and not drawn. Text the body
+// keeps flat (ECMA-376 Part 1, 20.1.5.8 flatTx) has no scene: it is not
+// drawn in 3-D.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects
+//     prints in Excel its last WordArt, under an orthographic camera
+//     turned by 26.4, 124.1 and 84.2 degrees with flatTx, upright and
+//     front facing, where its neighbour turned by 60, 120 and 150 degrees
+//     without flatTx prints mirrored.
 func (r *reader) textScene3D(body *ooxml.Element) *shape.Scene {
+	if body.Child(ooxml.NSA, "flatTx") != nil {
+		return nil
+	}
 	sc, ok := ooxml.ParseScene3D(body)
 	if !ok {
 		return nil

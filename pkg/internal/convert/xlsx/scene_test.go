@@ -226,3 +226,44 @@ func TestRead_TextSceneExtrudesGlyphs(t *testing.T) {
 		t.Errorf("%d walls, text %v: want red walls under the text", walls, text)
 	}
 }
+
+// TestRead_FlatTextIgnoresItsScene checks that a text body that keeps its
+// text flat (flatTx) draws it unturned, whatever its own camera, where the
+// same body without flatTx turns it.
+func TestRead_FlatTextIgnoresItsScene(t *testing.T) {
+	t.Parallel()
+	for _, flat := range []bool{false, true} {
+		body := `<a:bodyPr><a:scene3d><a:camera prst="orthographicFront"><a:rot lat="1584000" lon="7446000" rev="5052000"/></a:camera><a:lightRig rig="threePt" dir="t"/></a:scene3d>`
+		if flat {
+			body += `<a:flatTx/>`
+		}
+		body += `</a:bodyPr>`
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}},
+			minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+				`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+				`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+				`<xdr:txBody>` + body + `<a:p><a:r><a:rPr sz="2000"/><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+		doc, _ := readBytes(t, zipFiles(t, files))
+		frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+		turned, text := false, false
+		var walk func(frags []typeset.Fragment, under bool)
+		walk = func(frags []typeset.Fragment, under bool) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content, under || v.Transform.B != 0 || v.Transform.C != 0)
+				case *typeset.Text:
+					text = true
+					turned = turned || under
+				}
+			}
+		}
+		walk(frags, false)
+		if !text || turned == flat {
+			t.Errorf("flatTx %v: text %v, turned %v; want the text turned only without flatTx", flat, text, turned)
+		}
+	}
+}
