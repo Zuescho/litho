@@ -57,7 +57,10 @@ const (
 // reader reads one presentation into the slide model.
 type reader struct {
 	ctx context.Context
-	pkg *odf.Package
+	// paraFolds counts the paragraphs whose layers were folded
+	// ([reader.paraLayers]), which tests bound.
+	paraFolds int
+	pkg       *odf.Package
 	// annotate reads the pages' comments as their annotations write them
 	// (office.Options Comments); comments counts those read, against
 	// typeset.MaxComments.

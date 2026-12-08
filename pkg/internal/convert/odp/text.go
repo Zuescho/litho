@@ -626,18 +626,7 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 	if lc.inList {
 		lv = lc.level
 	}
-	own := r.textLayers(tc.ss.scope, odf.FamilyParagraph, p.A(odf.NSText, "style-name"))
-	layers := append(slices.Clip(tc.ss.levelLayers(lv)), own...)
-	var ps paraState
-	ps.spacing = 1
-	var rs runState
-	for i, l := range layers {
-		r.applyPara(&ps, l.para, !l.shapeAuto)
-		r.applyText(&rs, l.text)
-		if i >= len(layers)-len(own) && l.text.Has("fo:color") {
-			rs.colored = true
-		}
-	}
+	ps, rs := r.paraLayers(tc.ss, lv, p.A(odf.NSText, "style-name"))
 	out := slides.Paragraph{
 		Align: ps.align, Level: lv,
 		MarginLeft: ps.marginL, Indent: ps.indent, MarginRight: ps.marginR,
@@ -673,6 +662,43 @@ func (r *reader) paragraph(p *odf.Element, tc *textCtx, lc listCtx) slides.Parag
 		out.Style = *w.blank
 	}
 	return out
+}
+
+// paraLayers returns the paragraph and run properties of a paragraph of
+// the style name at the outline level lv of the shape ss: the layers of
+// its shape and level, then its own style's. They are a function of the
+// shape's layers, the level's index, the style, the styles of the
+// document, read-only once loaded, and whether the shape is Fontwork
+// alone, so a shape folds them once for each level and style, not once a
+// paragraph. A paragraph that takes a kept resolution misses no warning:
+// the fold that kept it wrote every warning its layers give.
+// The slices the result holds are shared with every paragraph that takes
+// it, and no reader writes through them.
+func (r *reader) paraLayers(ss *shapeStyle, lv int, name string) (paraState, runState) {
+	k := paraKey{level: ss.levelIndex(lv), name: name, fontwork: r.inFontwork}
+	if res, ok := ss.paras[k]; ok {
+		return res.para, res.run
+	}
+	r.paraFolds++
+	own := r.textLayers(ss.scope, odf.FamilyParagraph, name)
+	layers := append(slices.Clip(ss.levelLayers(lv)), own...)
+	var ps paraState
+	ps.spacing = 1
+	var rs runState
+	for i, l := range layers {
+		r.applyPara(&ps, l.para, !l.shapeAuto)
+		r.applyText(&rs, l.text)
+		if i >= len(layers)-len(own) && l.text.Has("fo:color") {
+			rs.colored = true
+		}
+	}
+	if len(ss.paras) < maxShapeParaStyles {
+		if ss.paras == nil {
+			ss.paras = map[paraKey]paraResolved{}
+		}
+		ss.paras[k] = paraResolved{para: ps, run: rs}
+	}
+	return ps, rs
 }
 
 // splitScripts cuts the runs of a paragraph, scripts holding each one's

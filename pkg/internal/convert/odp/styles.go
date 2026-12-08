@@ -165,7 +165,33 @@ type shapeStyle struct {
 	// master's styles "<master>-outline1" to "-outline9"), index 0 for
 	// level 1; nil otherwise.
 	outline [][]layer
+	// paras holds what the paragraph styles of the shape's paragraphs
+	// resolve to over its layers ([reader.paragraph]).
+	paras map[paraKey]paraResolved
 }
+
+// paraKey names what a paragraph's layers are in a shape: the index of its
+// level's layers ([shapeStyle.levelLayers], 0 without outline levels),
+// its own paragraph style, and whether the shape is Fontwork, which
+// [reader.applyText] reads.
+type paraKey struct {
+	level    int
+	name     string
+	fontwork bool
+}
+
+// paraResolved is the paragraph and run properties a paragraph's layers
+// resolve to.
+type paraResolved struct {
+	para paraState
+	run  runState
+}
+
+// maxShapeParaStyles bounds the paragraph resolutions a shape keeps.
+// Anti-DoS guard, not spec-mandated: a shape's paragraphs take a few
+// styles at a few levels, and a resolution past the bound is folded each
+// time it is used, as before it was kept.
+const maxShapeParaStyles = 64
 
 // maxOutlineLevels is the outline levels of a presentation's outline
 // placeholder: the master's outline1 to outline9 styles.
@@ -278,7 +304,16 @@ func (ss *shapeStyle) levelLayers(lv int) []layer {
 	if ss.outline == nil {
 		return ss.text
 	}
-	return ss.outline[min(max(lv, 0), maxOutlineLevels-1)]
+	return ss.outline[ss.levelIndex(lv)]
+}
+
+// levelIndex returns the index of the outline level lv's layers, 0 for a
+// shape without outline levels.
+func (ss *shapeStyle) levelIndex(lv int) int {
+	if ss.outline == nil {
+		return 0
+	}
+	return min(max(lv, 0), maxOutlineLevels-1)
 }
 
 // presentationBuiltins returns [builtinPresentationXML] parsed, once a
