@@ -455,7 +455,7 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 	if n == 0 {
 		return p, st.report(), nil
 	}
-	level, bound, err := resolveLevelsAndBoundaries(ctx, bidiText, at, p.base)
+	level, bound, err := resolveLevelsAndBoundaries(ctx, bidiText, at, p.base, separatorReopens)
 	if err != nil {
 		return nil, Report{}, fmt.Errorf("shaping text: %w", err)
 	}

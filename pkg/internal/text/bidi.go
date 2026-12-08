@@ -110,7 +110,8 @@ const maxDepth = 125
 // [bidiCutSlack] characters when it has one: each piece is a paragraph of
 // its own to the implicit rules (UAX #9, W1 to I2), so a character next
 // to a cut may take another direction than in the whole paragraph, and
-// shaping restarts at each cut.
+// shaping restarts at each cut. The embeddings, overrides and isolates in
+// force at a cut stay in force after it.
 //
 // # Corpus evidence
 //
@@ -156,12 +157,21 @@ func bidiCut(text []rune, start, end int) int {
 // paragraph separator alone, so each paragraph is resolved apart.
 func paragraphEnd(text []rune, start, end int) int {
 	for i := start; i < end; i++ {
-		switch text[i] {
-		case '\n', '\r', '\u001c', '\u001d', '\u001e', '\u0085', ' ':
+		if paragraphSeparator(text[i]) {
 			return i + 1
 		}
 	}
 	return end
+}
+
+// paragraphSeparator reports a character of bidi class B (UAX #9, Table
+// 4).
+func paragraphSeparator(r rune) bool {
+	switch r {
+	case '\n', '\r', '\u001c', '\u001d', '\u001e', '\u0085', '\u2029':
+		return true
+	}
+	return false
 }
 
 // needsBidi reports whether the paragraph text of base direction base
@@ -192,16 +202,17 @@ func needsBidi(text []rune, base Direction) bool {
 // resolveLevels resolves the embedding level of each character of the
 // paragraph (UAX #9, X1 to I2, and L1 but for the white space at the end
 // of a line) whose base direction is base, from the bidi text bidiInput
-// built and the index of each character in it. ctx's error stops it
-// between two pieces of [maxBidiRunes].
+// built and the index of each character in it, the embeddings, overrides
+// and isolates in force at a paragraph separator ended or reopened after
+// it by rule. ctx's error stops it between two pieces of [maxBidiRunes].
 //
 // The levels are go-text's: its algorithm resolves the weak and neutral
 // types of each isolating run sequence (BD13, X10), so a number or a
 // neutral after an isolate looks past the isolate's content to the text
 // before it. go-text gives a character that X9 removes the level of the
 // character before it.
-func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, error) {
-	levels, _, err := resolveLevelsAndBoundaries(ctx, bidiText, at, base)
+func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Direction, rule separatorRule) ([]int8, error) {
+	levels, _, err := resolveLevelsAndBoundaries(ctx, bidiText, at, base, rule)
 	return levels, err
 }
 
@@ -226,7 +237,14 @@ func resolveLevels(ctx context.Context, bidiText []rune, at []int, base Directio
 // as separate segments; so do the white space and isolate controls at the
 // end of the paragraph. The white space at the end of the other lines
 // hangs or is removed as CSS Text 3, 4.1 says.
-func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, base Direction) ([]int8, []int8, error) {
+//
+// go-text starts each piece it resolves with no embedding, override or
+// isolate open. The state at the end of a piece ([explicitState]) is
+// opened again before the next as a prefix of openers, whose levels are
+// dropped: across a cut of [maxBidiRunes], which no rule of UAX #9 makes,
+// always; across a paragraph separator under [separatorReopens]. A text
+// of one piece, nearly every one, builds no state.
+func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, base Direction, rule separatorRule) ([]int8, []int8, error) {
 	def := gobidi.LeftToRight
 	var baseLevel int8
 	if base == RightToLeft {
@@ -237,19 +255,41 @@ func resolveLevelsAndBoundaries(ctx context.Context, bidiText []rune, at []int, 
 		levels[i] = baseLevel
 	}
 	if needsBidi(bidiText, base) {
-		var bp gobidi.Paragraph
+		var (
+			bp    gobidi.Paragraph
+			state explicitState
+			input []rune
+		)
 		for start := 0; start < len(bidiText); {
 			if err := ctx.Err(); err != nil {
 				return nil, nil, err
 			}
 			end := paragraphEnd(bidiText, start, bidiCut(bidiText, start, len(bidiText)))
-			res := bp.Segment(bidiText[start:end], def)
+			piece := bidiText[start:end]
+			input = state.prefix(input[:0], piece)
+			skip := len(input)
+			if skip > 0 {
+				input = append(input, piece...)
+			} else {
+				input = piece
+			}
+			res := bp.Segment(input, def)
 			for i := range res.NumRuns() {
 				r := res.Run(i)
 				lv := int8(min(max(int(r.Level), 0), maxDepth+1)) //nolint:gosec // at most 126
-				for k := max(r.Start, 0); k < min(r.End, end-start); k++ {
-					levels[start+k] = lv
+				for k := max(r.Start, skip); k < min(r.End, len(input)); k++ {
+					levels[start+k-skip] = lv
 				}
+			}
+			if end < len(bidiText) {
+				if rule == separatorEnds && paragraphSeparator(bidiText[end-1]) {
+					state.reset()
+				} else {
+					state.advance(piece, int(baseLevel))
+				}
+			}
+			if skip == 0 {
+				input = nil
 			}
 			start = end
 		}

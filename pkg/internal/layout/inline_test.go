@@ -2,6 +2,7 @@ package layout
 
 import (
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -429,6 +430,25 @@ func TestDirection_RTLOrders(t *testing.T) {
 	}
 	if b.String() != "cba" {
 		t.Errorf("override drew %q, want cba", b.String())
+	}
+}
+
+// TestDirection_OverrideAcrossForcedBreaks locks a right-to-left override
+// that holds a preserved line feed or a <br>: each line it reaches reads
+// right to left, as CSS Writing Modes 3, 2.4.2, reopens the override after
+// a forced paragraph break inside an inline box.
+func TestDirection_OverrideAcrossForcedBreaks(t *testing.T) {
+	pre := func(s *css.Style) { s.WhiteSpace = css.Pre }
+	override := func(s *css.Style) { s.UnicodeBidi = css.BidiOverride; s.Direction = css.RTL }
+	ov := inlineSty(pre, override)
+	res := run(t, doc(el(sty(pre), txt(sty(pre), "x "), el(ov, txt(ov, "abc 1\ndef 2")), txt(sty(pre), " y"))), page(200, 80))
+	if lines, _ := lineTexts(res, 1); !slices.Equal(lines, []string{"x 1 cba", "2 fed y"}) {
+		t.Errorf("preserved line feed: lines %q, want [x 1 cba, 2 fed y]", lines)
+	}
+	ov = inlineSty(override)
+	res = run(t, doc(el(sty(), txt(sty(), "x "), el(ov, txt(ov, "abc 1"), br(ov), txt(ov, "def 2")), txt(sty(), " y"))), page(200, 80))
+	if lines, _ := lineTexts(res, 1); !slices.Equal(lines, []string{"x 1 cba", "2 fed y"}) {
+		t.Errorf("<br>: lines %q, want [x 1 cba, 2 fed y]", lines)
 	}
 }
 

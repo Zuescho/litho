@@ -3,8 +3,10 @@ package text
 import (
 	"context"
 	"errors"
+	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -127,7 +129,7 @@ func TestResolveLevels_Linear(t *testing.T) {
 	} {
 		text := []rune("א" + strings.Repeat(tc.unit, n/utf8.RuneCountInString(tc.unit)))
 		start := time.Now()
-		if _, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight); err != nil {
+		if _, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens); err != nil {
 			t.Fatal(err)
 		}
 		if d := time.Since(start); d > 5*time.Second {
@@ -210,7 +212,7 @@ func TestResolveLevels_LeftToRightSkipsTheAlgorithm(t *testing.T) {
 	if needsBidi(text, LeftToRight) {
 		t.Fatalf("needsBidi(%q) = true", string(text))
 	}
-	got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight)
+	got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +257,7 @@ func TestBidiCut(t *testing.T) {
 func TestResolveLevels_Pieces(t *testing.T) {
 	t.Parallel()
 	text := []rune(strings.Repeat("שלום ", maxBidiRunes/2) + "12")
-	got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight)
+	got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -264,7 +266,7 @@ func TestResolveLevels_Pieces(t *testing.T) {
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := resolveLevels(ctx, text, identity(len(text)), LeftToRight); !errors.Is(err, context.Canceled) {
+	if _, err := resolveLevels(ctx, text, identity(len(text)), LeftToRight, separatorReopens); !errors.Is(err, context.Canceled) {
 		t.Errorf("resolveLevels on a cancelled context = %v, want context.Canceled", err)
 	}
 }
@@ -394,5 +396,156 @@ func TestLevels_Conformance(t *testing.T) {
 	}
 	if cases < 200 {
 		t.Errorf("%d cases read", cases)
+	}
+}
+
+// TestLevels_ParagraphSeparators pins what the embeddings, overrides and
+// isolates in force at a paragraph separator inside a text do after it:
+// [Levels] ends them (UAX #9, X8), the paragraph layout closes them before
+// the separator and opens them again after it (CSS Writing Modes 3,
+// 2.4.2), an FSI as the direction it resolved to (X5c).
+func TestLevels_ParagraphSeparators(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name    string
+		text    string
+		ends    string
+		reopens string
+	}{
+		// The override sets abc right to left (X6); after the line feed
+		// def is left to right under X8 and right to left again under
+		// CSS. The PDF that ends the text takes the paragraph's level
+		// (L1).
+		{"override", string(RLO) + "abc\ndef" + string(PDF), "011100000", "011101110"},
+		// Left-to-right letters in a right-to-left embedding sit one level
+		// up (I2).
+		{"embedding", string(RLE) + "abc\ndef" + string(PDF), "022200000", "022202220"},
+		// The PDI ends the text and takes the paragraph's level (L1).
+		{"isolate", string(RLI) + "abc\ndef" + string(PDI), "022200000", "022202220"},
+		// The FSI resolves right to left from the Hebrew letter before the
+		// separator; reopened as an RLI, its isolate sets the exclamation
+		// mark after the Latin letter right to left (N1 with eos R), where
+		// an FSI read again would resolve left to right from the letter.
+		{"first strong isolate", string(FSI) + "א\na!" + string(PDI), "010000", "010210"},
+		// A paragraph separator other than the line feed.
+		{"paragraph separator", string(RLO) + "ab cd" + string(PDF), "0110000", "0110110"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			text := []rune(tc.text)
+			ends, err := Levels(t.Context(), text, LeftToRight)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := levelString(ends); s != tc.ends {
+				t.Errorf("Levels(%+q) = %s, want %s", tc.text, s, tc.ends)
+			}
+			reopens, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, separatorReopens)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if s := levelString(reopens); s != tc.reopens {
+				t.Errorf("levels of %+q in a paragraph's layout = %s, want %s", tc.text, s, tc.reopens)
+			}
+		})
+	}
+}
+
+// TestLevels_OverrideAcrossACut checks that an override opened before a
+// cut of [maxBidiRunes] holds after it, in both entry points: the cut is
+// litho's, not a rule of UAX #9.
+func TestLevels_OverrideAcrossACut(t *testing.T) {
+	t.Parallel()
+	text := []rune(string(RLO) + strings.Repeat("ab ", maxBidiRunes/2) + string(PDF))
+	if bidiCut(text, 0, len(text)) == len(text) {
+		t.Fatal("the text is resolved in one piece")
+	}
+	for _, rule := range []separatorRule{separatorEnds, separatorReopens} {
+		got, err := resolveLevels(t.Context(), text, identity(len(text)), LeftToRight, rule)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i, c := range text {
+			// The white space at the end of each piece takes the
+			// paragraph's level (L1), as before.
+			if c != ' ' && i > 0 && i < len(text)-1 && got[i] != 1 {
+				t.Fatalf("rule %d: character %d %q at level %d, want 1 under the override", rule, i, text[i], got[i])
+			}
+		}
+	}
+}
+
+// TestShape_OverrideAcrossAParagraphSeparator orders a line whose
+// right-to-left override holds a paragraph separator: the override reads
+// right to left on both sides of it (CSS Writing Modes 3, 2.4.2).
+func TestShape_OverrideAcrossAParagraphSeparator(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	s := style()
+	p := shape(t, f, []ParagraphRun{{Text: "x ", Style: s}, {Text: "abc def", Style: s, Override: RightToLeft}, {Text: " y", Style: s}}, ParagraphOptions{Direction: LeftToRight})
+	if got, want := spanText(p.Line(0, p.Len(), false)), "x cba fed y"; got != want {
+		t.Errorf("visual order %q, want %q", got, want)
+	}
+}
+
+// TestExplicitState_CarriesAcrossACut checks the prefix that opens a
+// piece in the state the text before it leaves: on texts of strong
+// letters and explicit controls, nested past the deepest level (BD2) so
+// that openers overflow, each letter after a cut resolves to the level it
+// takes in the whole text. A strong letter's level depends on its
+// explicit level and its direction alone (I1, I2), so no rule that reads
+// the neighbours of a cut moves it.
+func TestExplicitState_CarriesAcrossACut(t *testing.T) {
+	t.Parallel()
+	rng := rand.New(rand.NewPCG(1, 2))
+	alphabet := []rune{LRE, RLE, LRO, RLO, LRI, RLI, PDF, PDI, 'a', 'א'}
+	levelsOf := func(text []rune, base gobidi.Direction) []int8 {
+		var bp gobidi.Paragraph
+		res := bp.Segment(text, base)
+		out := make([]int8, len(text))
+		for i := range res.NumRuns() {
+			r := res.Run(i)
+			for k := r.Start; k < r.End; k++ {
+				out[k] = int8(r.Level)
+			}
+		}
+		return out
+	}
+	// 62 LREs reach level 124; two more overflow. After the cut a PDF
+	// closes one of them, and the RLE that follows still overflows: the
+	// prefix holds one overflowing opener more than the piece closes.
+	deep := []rune(strings.Repeat(string(LRE), 64) + "|" + string(PDF) + string(RLE) + "a")
+	for n := range 401 {
+		text := make([]rune, 400)
+		cut := 0
+		if n == 400 {
+			text = slices.Clone(deep)
+			cut = slices.Index(text, '|')
+			text[cut] = 'a'
+		} else {
+			for i := range text {
+				// Openers first and more often, so the stack overflows.
+				if i < 150 && rng.IntN(2) == 0 {
+					text[i] = alphabet[rng.IntN(6)]
+					continue
+				}
+				text[i] = alphabet[rng.IntN(len(alphabet))]
+			}
+			cut = 1 + rng.IntN(len(text)-1)
+		}
+		base, baseLevel := gobidi.LeftToRight, 0
+		if n%2 == 1 {
+			base, baseLevel = gobidi.RightToLeft, 1
+		}
+		whole := levelsOf(text, base)
+		var state explicitState
+		state.advance(text[:cut], baseLevel)
+		input := append(state.prefix(nil, text[cut:]), text[cut:]...)
+		skip := len(input) - (len(text) - cut)
+		piece := levelsOf(input, base)
+		for i := cut; i < len(text); i++ {
+			if c := text[i]; (c == 'a' || c == 'א') && piece[skip+i-cut] != whole[i] {
+				t.Fatalf("text %+q cut at %d: letter %d at level %d, %d in the whole text", string(text), cut, i, piece[skip+i-cut], whole[i])
+			}
+		}
 	}
 }
