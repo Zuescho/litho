@@ -89,10 +89,11 @@ func TestParagraphs_PatternShading(t *testing.T) {
 
 // TestParagraphs_ShadedBands paints the shading of a paragraph
 // followed by a shaded one over the space after it, the next paragraph
-// keeping only the part of its space before that passes it; the last
-// shaded paragraph keeps its space after unpainted, a bordered one its
-// shading inside its borders, and a shaded pair a page break parts fills
-// nothing and keeps the second's space before whole.
+// painting the part of its space before that passes it in its own; the
+// last shaded paragraph keeps its space after unpainted, a bordered one
+// its shading inside its borders unless the next shares them, and a
+// shaded pair a page break parts fills nothing and keeps the second's
+// space before whole.
 func TestParagraphs_ShadedBands(t *testing.T) {
 	t.Parallel()
 	para := func(pr, text string) string {
@@ -106,25 +107,30 @@ func TestParagraphs_ShadedBands(t *testing.T) {
 		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "f") +
 		para(`<w:spacing w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "g") +
 		para(`<w:pageBreakBefore/><w:spacing w:before="240" w:after="160"/><w:shd w:val="clear" w:color="auto" w:fill="E2EFD9"/>`, "h")
+	box := `<w:pBdr><w:top w:val="single" w:sz="4" w:space="1" w:color="auto"/><w:bottom w:val="single" w:sz="4" w:space="1" w:color="auto"/></w:pBdr>`
+	body += para(`<w:spacing w:after="160"/>`+box+`<w:shd w:val="clear" w:color="auto" w:fill="F4B183"/>`, "i") +
+		para(`<w:spacing w:after="160"/>`+box+`<w:shd w:val="clear" w:color="auto" w:fill="F4B183"/>`, "j")
 	b := build(t, body, nil)
 	ps := role(b.root, "P")
-	if len(ps) != 8 {
+	if len(ps) != 10 {
 		t.Fatalf("%d paragraphs", len(ps))
 	}
-	want := []struct{ before, after, pad float64 }{
-		{0, 0, 8},  // a: its space after painted
-		{4, 0, 8},  // b: 12 before, of which the 8 painted above pass 4
-		{0, 8, 0},  // c: 3 before under the 8 painted above; the last of its band
-		{0, 8, 0},  // d: no shading
-		{0, 8, 0},  // e: bordered
-		{0, 0, 8},  // f: g shaded after it
-		{0, 8, 0},  // g: a page break before h
-		{12, 8, 0}, // h: its space before whole after the break
+	want := []struct{ before, after, top, bottom float64 }{
+		{0, 0, 0, 8},  // a: its space after painted
+		{0, 0, 4, 8},  // b: 12 before, of which the 4 past the 8 painted above are painted in b's shading
+		{0, 8, 0, 0},  // c: 3 before under the 8 painted above; the last of its band
+		{0, 8, 0, 0},  // d: no shading
+		{0, 8, 1, 0},  // e: bordered alone, its border's space above
+		{0, 0, 0, 8},  // f: g shaded after it
+		{0, 8, 0, 0},  // g: a page break before h
+		{12, 8, 0, 0}, // h: its space before whole after the break
+		{0, 0, 1, 8},  // i: one border group with j, its space after painted
+		{0, 8, 0, 1},  // j: the group's bottom border
 	}
 	for i, w := range want {
 		st := ps[i].Style
-		if st.Margin[css.Top].Value != w.before || st.Margin[css.Bottom].Value != w.after || st.Padding[css.Bottom].Value != w.pad {
-			t.Errorf("paragraph %d: margins %v, %v and bottom padding %v, want %v", i, st.Margin[css.Top].Value, st.Margin[css.Bottom].Value, st.Padding[css.Bottom].Value, w)
+		if st.Margin[css.Top].Value != w.before || st.Margin[css.Bottom].Value != w.after || st.Padding[css.Top].Value != w.top || st.Padding[css.Bottom].Value != w.bottom {
+			t.Errorf("paragraph %d: margins %v, %v and padding %v, %v, want %v", i, st.Margin[css.Top].Value, st.Margin[css.Bottom].Value, st.Padding[css.Top].Value, st.Padding[css.Bottom].Value, w)
 		}
 	}
 }

@@ -357,8 +357,9 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 	out := make([]*layout.Node, 0, len(bs))
 	var list *layout.Node
 	// filled is the space after the paragraph before that its shading
-	// fills ([shadedGap]).
-	filled := 0.0
+	// fills, and joined marks a paragraph before whose shading runs on
+	// into this one's ([shadedGap]).
+	filled, joined := 0.0, false
 	// prevAfter is the space after the paragraph before kept as its
 	// margin.
 	prevAfter := 0.0
@@ -384,7 +385,7 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		}
 		info := b.info
 		if info == nil {
-			filled, prevAfter = 0, 0
+			filled, prevAfter, joined = 0, 0, false
 			continue
 		}
 		var prev, next *paraInfo
@@ -413,8 +414,8 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 		parted := forcedBreak(b.node)
 		// The space after a paragraph whose shading fills it is its
 		// padding, and the next paragraph's space before keeps only what
-		// passes it, so that the two still space the paragraphs by the
-		// larger of them.
+		// passes it, as its own padding, so that the two still space the
+		// paragraphs by the larger of them.
 		if d.settings.addSpacing && prev != nil && !parted {
 			// The margins collapse to the larger: the space after the
 			// paragraph before, kept as its margin or its padding, is
@@ -422,17 +423,21 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 			before += prevAfter + filled
 		}
 		before = max(before-filled, 0)
+		d.measureFromTop(info.fromPara, before)
+		// The part of the space before past the shading above is
+		// painted in this paragraph's.
+		lead := 0.0
+		if joined {
+			lead, before = before, 0
+		}
 		fill := 0.0
-		if shadedGap(info, next) && !forcedBreak(bs[i+1].node) {
+		joined = shadedGap(info, next) && !forcedBreak(bs[i+1].node)
+		if joined {
 			fill, after = after, 0
 		}
 		filled, prevAfter = fill, after
-		d.measureFromTop(info.fromPara, before)
 		st := *b.node.Style
 		st.Margin[css.Top], st.Margin[css.Bottom] = css.Pts(before), css.Pts(after)
-		if fill > 0 {
-			st.Padding[css.Bottom] = css.Pts(st.Padding[css.Bottom].Value + fill)
-		}
 		if len(info.borders) > 0 {
 			if prev != nil && sameBorders(prev, info) {
 				st.Border[css.Top] = css.Border{}
@@ -445,6 +450,12 @@ func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 				st.Border[css.Bottom] = css.Border{}
 				st.Padding[css.Bottom] = css.Pts(0)
 			}
+		}
+		if lead > 0 {
+			st.Padding[css.Top] = css.Pts(st.Padding[css.Top].Value + lead)
+		}
+		if fill > 0 {
+			st.Padding[css.Bottom] = css.Pts(st.Padding[css.Bottom].Value + fill)
 		}
 		if st.Margin != b.node.Style.Margin || st.Border != b.node.Style.Border || st.Padding != b.node.Style.Padding {
 			b.node.Style = d.share(&st)
@@ -468,12 +479,14 @@ func forcedBreak(n *layout.Node) bool {
 	return false
 }
 
-// shadedGap reports a shaded paragraph a whose shading fills its space
-// after, down to the next paragraph b: Word paints the shading of a
-// paragraph followed by another shaded one over the space between them,
-// so that consecutive shaded paragraphs read as one band. A paragraph of
-// borders keeps its shading inside them, and [document.finish] fills
-// nothing across a forced break.
+// shadedGap reports a shaded paragraph a whose shading fills the space
+// down to the next paragraph b: Word paints the shading of a paragraph
+// followed by another shaded one over its space after, and the shading
+// of b over the part of b's space before that passes it, so that
+// consecutive shaded paragraphs read as one band. Shaded paragraphs of
+// one border group ([sameBorders]) share their band the same way; a
+// paragraph of borders of its own keeps its shading inside them, and
+// [document.finish] fills nothing across a forced break.
 //
 // # Corpus evidence
 //
@@ -482,8 +495,21 @@ func forcedBreak(n *layout.Node) bool {
 //     the top of its first line to the top of the next one's, whatever
 //     their colours and patterns; the last one's ends 4.25 points under
 //     its text, where its space after begins.
+//   - probe, docx: shading-bands.docx, printed by Word for the web: a
+//     blue paragraph of 8 points after followed by a green one of 20
+//     before paints blue over the first 8 points and green over the 12
+//     past them; two shaded paragraphs of the same top and bottom
+//     borders draw one box shaded through the 8 points between them; a
+//     shaded paragraph followed by a plain one, or by a bordered one,
+//     paints neither space.
 func shadedGap(a, b *paraInfo) bool {
-	return a.shaded && b != nil && b.shaded && len(a.borders) == 0 && len(b.borders) == 0 && b.frame == a.frame
+	if !a.shaded || b == nil || !b.shaded || b.frame != a.frame {
+		return false
+	}
+	if len(a.borders) == 0 && len(b.borders) == 0 {
+		return true
+	}
+	return len(a.borders) > 0 && sameBorders(a, b)
 }
 
 // sameList reports two paragraphs that are items of one list, one
