@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"unsafe"
@@ -227,35 +228,60 @@ func TestSpacing_NoAutomaticSpacingUnderHTMLSpacingOff(t *testing.T) {
 
 // TestTabs_PastTheMarginBeforeMode15 takes a tab to its stop past the
 // right indent in a document of a mode before 15, the text after it on
-// the same line, and fills the rest of the line from mode 15.
+// the same line; from mode 15 the text after a right or centred stop
+// there ends at the right indent, on the tab's line.
 func TestTabs_PastTheMarginBeforeMode15(t *testing.T) {
 	t.Parallel()
-	body := `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="10500"/></w:tabs></w:pPr><w:r><w:t>left</w:t><w:tab/><w:t>right</w:t></w:r></w:p>`
+	para := func(align, text string) string {
+		return `<w:p><w:pPr><w:tabs><w:tab w:val="` + align + `" w:pos="10500"/></w:tabs></w:pPr><w:r><w:t>` + text + `</w:t><w:tab/><w:t>` + align + `</w:t></w:r></w:p>`
+	}
+	body := para("right", "one") + para("center", "two")
 	mode15 := map[string]string{"word/settings.xml": `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`}
 	for _, c := range []struct {
 		extra map[string]string
 		over  bool
 	}{{nil, true}, {mode15, false}} {
 		ps := role(build(t, body, c.extra).root, "P")
-		if len(ps) != 1 || ps[0].Style.TabOverMargin != c.over {
+		if len(ps) != 2 || ps[0].Style.TabOverMargin != c.over {
 			t.Errorf("mode 15 %v: TabOverMargin is not %v", c.extra != nil, c.over)
 		}
-	}
-	doc := convertBytes(t, docx(t, body, nil), office.Options{})
-	ys := map[string]float64{}
-	var walk func([]typeset.Fragment)
-	walk = func(frags []typeset.Fragment) {
-		for _, f := range frags {
-			switch v := f.(type) {
-			case *typeset.Text:
-				ys[glyphText(v)] = v.Origin.Y
-			case *typeset.Group:
-				walk(v.Content)
+		doc := convertBytes(t, docx(t, body, c.extra), office.Options{})
+		runs := map[string]*typeset.Text{}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					runs[glyphText(v)] = v
+				case *typeset.Group:
+					walk(v.Content)
+				}
 			}
 		}
-	}
-	walk(doc.Pages[0].Content)
-	if ys["left"] != ys["right"] {
-		t.Errorf("the text after a tab past the margin moved to the next line: %v", ys)
+		walk(doc.Pages[0].Content)
+		for _, pair := range [][2]string{{"one", "right"}, {"two", "center"}} {
+			a, b := runs[pair[0]], runs[pair[1]]
+			if a == nil || b == nil || a.Origin.Y != b.Origin.Y {
+				t.Errorf("mode 15 %v: the text after the %s tab past the margin left its line", c.extra != nil, pair[1])
+				continue
+			}
+			// The line ends at 468 points, the stop lies at 525; the
+			// test face sets each letter one advance on.
+			n := len(b.Glyphs)
+			if n < 2 {
+				t.Fatalf("%d glyphs", n)
+			}
+			adv := b.Glyphs[1].X - b.Glyphs[0].X
+			end, want := b.Origin.X+b.Glyphs[n-1].X+adv, 468.0
+			if c.over {
+				want = 525
+			}
+			if pair[1] == "center" && c.over {
+				end -= float64(n) * adv / 2
+			}
+			if math.Abs(end-want) > 0.01 {
+				t.Errorf("mode 15 %v: the %s tab's text ends at %v, want %v", c.extra != nil, pair[1], end, want)
+			}
+		}
 	}
 }

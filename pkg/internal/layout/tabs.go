@@ -165,7 +165,7 @@ func (e *engine) officeTab(root *box, p *ifcPara, w []float64, i int, at, lineEn
 			p.tabs[i] = tabChoice{leader: ts.Leader, past: true}
 			return tw, false
 		}
-		if root.st.WriterLines {
+		if root.st.WriterLines || root.st.WordRules > 0 && (ts.Align == css.TabRight || ts.Align == css.TabCenter) {
 			return writerClampedTab(ts.Align, at, lineEnd, seg), false
 		}
 		return max(min(tw, lineEnd-at), 0), false
@@ -431,7 +431,9 @@ func (p *painter) barRules(l *lineBox, page int) {
 // at, whose stop of alignment align lies past the line's end, lineEnd,
 // in a Writer paragraph: Writer ends the text a right, centred or decimal stop
 // aligns, seg wide, at the line's end; a left stop fills the rest of the
-// line.
+// line. Word ends the text of a right or centred stop there too, where
+// css.Office.TabOverMargin does not take the tab past it; its decimal
+// stops there are not measured and fill the line.
 //
 // # Corpus evidence
 //
@@ -442,6 +444,11 @@ func (p *painter) barRules(l *lineBox, page int) {
 //   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 ends "12.5"
 //     after a right, a centred and a decimal tab stop at 16 cm, past a
 //     paragraph ending at 11 cm, at the paragraph's end.
+//   - probe, docx: tab-past-margin-mode15.docx, printed by Word for the
+//     web: a right stop 36 points and a centred stop 18 points past the
+//     right margin end "END" and "centred" at the margin, 540.2 points,
+//     on the tab's line; the text after a left stop 18 points past it
+//     starts a later line at the left margin.
 func writerClampedTab(align css.TabAlign, at, lineEnd, seg float64) float64 {
 	tw := lineEnd - at
 	if align != css.TabLeft && align != css.TabBar {
