@@ -2,12 +2,49 @@ package document
 
 import (
 	"context"
+	"log/slog"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
+
+// CompressedObject is one object an object stream holds.
+type CompressedObject struct {
+	// Num is the object number the stream's header gives the object.
+	Num int
+
+	// Object is the object's value.
+	Object ast.PdfObject
+}
+
+// DecodeObjectStream returns every object [DescribeObjectStream] parses in the
+// object stream, in the order its header lists them, and leaves out an object
+// that does not parse.
+func (d *Document) DecodeObjectStream(ctx context.Context, objStmNum int, stream ast.PdfStream) ([]CompressedObject, error) {
+	var objects []CompressedObject
+	describe := func(obj ast.PdfObject, err error) ast.PdfObject {
+		if err != nil {
+			// A damaged object leaves its neighbours readable, and the
+			// caller asked for the objects the stream holds, so it is left
+			// out.
+			d.Logger.Debug("parsing compressed object", slog.Int("stream_obj", objStmNum), slog.Any("err", err))
+			return nil
+		}
+		return obj
+	}
+	err := DescribeObjectStream(ctx, d, objStmNum, stream, describe, func(num int, obj ast.PdfObject) error {
+		if obj != nil {
+			objects = append(objects, CompressedObject{Num: num, Object: obj})
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return objects, nil
+}
 
 // plainObjStm builds an unfiltered object stream (ISO 32000-1, 7.5.7) whose
 // decoded bytes are header followed by body, with /First at the end of header.

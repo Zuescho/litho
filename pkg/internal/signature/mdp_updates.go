@@ -306,9 +306,8 @@ func appendedObjectStream(ctx context.Context, doc *document.Document, stream as
 	// The objects are described as they are parsed, so what the stream
 	// holds is never kept whole: decoded to the stream budget, it can parse
 	// to many times that.
-	// An object that does not parse is left out, as
-	// document.DecodeObjectStream leaves it, and one past the object bound
-	// makes the stream unread.
+	// An object that does not parse is left out, and one past the object
+	// bound makes the stream unread.
 	type described struct {
 		ao       appendedObject
 		parsed   bool

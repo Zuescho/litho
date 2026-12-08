@@ -528,7 +528,7 @@ func (o *objStmData) parser(off, end int, objectLimit int64) *parser.Parser {
 //
 // The object is parsed only within its own bytes, from its offset up to the
 // next offset in the header (see [objStmData.objectEnd]), as
-// [Document.DecodeObjectStream] parses it. An object that leaves a dictionary,
+// [DescribeObjectStream] parses it. An object that leaves a dictionary,
 // an array or a string open would otherwise read the objects stored after it
 // as its own values, where an uncompressed one stops at the next object the
 // cross-reference table places (see [parser.Parser.WithObjectEnd]).
@@ -701,69 +701,31 @@ func (d *Document) decodeObjectStreamHeader(ctx context.Context, objStmNum int, 
 	return newObjStmData(decoded, first, objNums, offsets), nil
 }
 
-// CompressedObject is one object an object stream holds.
-type CompressedObject struct {
-	// Num is the object number the stream's header gives the object.
-	Num int
-
-	// Object is the object's value.
-	Object ast.PdfObject
-}
-
-// DecodeObjectStream decodes stream as the object stream objStmNum and parses
-// every object it holds (ISO 32000-1, 7.5.7), in the order its header lists
-// them. An object that does not parse is left out.
+// DescribeObjectStream decodes stream as the object stream objStmNum and
+// parses every object it holds (ISO 32000-1, 7.5.7), but keeps no object: it
+// hands each object it parses to describe, with the error its parse failed
+// with, and then calls emit for each object the header lists, in its order,
+// with what describe returned for it. An error from emit stops the walk and is
+// returned. A caller that needs one fact of each object of a large stream
+// keeps that fact alone: the objects can parse to many times the decoded
+// bytes.
 //
 // stream is read as given, not resolved through the cross-reference table, so
 // a caller can read an object stream the table no longer points at, such as
 // one an incremental update wrote and a later update superseded. Nothing is
 // cached, and the decode runs under the document's stream budget like any
-// other.
+// other, each object under the object bound ([limits.MaxObjectBytes]).
 //
 // /N, /First and the header offsets come from the file, so each is checked
 // against the decoded bytes before it is used. Each object is parsed only
 // within its own bytes, from its offset up to the next higher offset in the
-// header, and objects sharing an offset are parsed once. The work is then one
-// pass over the decoded bytes whatever the header says: a header pointing
-// every pair at one large object, or at the successive openings of a deeply
-// nested one, would otherwise cost a full parse per pair. 7.5.7 requires the
-// offsets in increasing order, and a header that breaks the rule is still read
-// with each object bounded by the nearest offset above its own.
-func (d *Document) DecodeObjectStream(ctx context.Context, objStmNum int, stream ast.PdfStream) ([]CompressedObject, error) {
-	var objects []CompressedObject
-	describe := func(obj ast.PdfObject, err error) ast.PdfObject {
-		if err != nil {
-			// A damaged object leaves its neighbours readable, and the
-			// caller asked for the objects the stream holds, so it is left
-			// out.
-			d.Logger.Debug("parsing compressed object", slog.Int("stream_obj", objStmNum), slog.Any("err", err))
-			return nil
-		}
-		return obj
-	}
-	err := DescribeObjectStream(ctx, d, objStmNum, stream, describe, func(num int, obj ast.PdfObject) error {
-		if obj != nil {
-			objects = append(objects, CompressedObject{Num: num, Object: obj})
-		}
-		return nil
-	})
-	if err != nil {
-		return nil, err
-	}
-	return objects, nil
-}
-
-// DescribeObjectStream reads the object stream objStmNum as
-// [Document.DecodeObjectStream] does, but keeps no object: it hands each
-// object it parses to describe, with the error its parse failed with, and
-// then calls emit for each object the header lists, in its order, with what
-// describe returned for it. Header pairs naming one offset share one call to
-// describe, so each object is parsed once whatever the header says. An error
-// from emit stops the walk and is returned.
-//
-// A caller that needs one fact of each object of a large stream keeps that
-// fact alone, where [Document.DecodeObjectStream] keeps every object parsed,
-// which can be many times the decoded bytes.
+// header, and header pairs naming one offset share one parse and one call to
+// describe. The work is then one pass over the decoded bytes whatever the
+// header says: a header pointing every pair at one large object, or at the
+// successive openings of a deeply nested one, would otherwise cost a full
+// parse per pair. 7.5.7 requires the offsets in increasing order, and a header
+// that breaks the rule is still read with each object bounded by the nearest
+// offset above its own.
 func DescribeObjectStream[T any](
 	ctx context.Context,
 	d *Document,
