@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // glyphPlace is where a glyph of a page is drawn: its origin and text.
@@ -70,5 +71,46 @@ func TestAbsoluteTabs(t *testing.T) {
 	w := at["w"][len(at["w"])-1]
 	if i := at["I"][0]; i.y <= w.y || i.x < 228 || i.x > 234 {
 		t.Errorf("tab past its place: I at (%.2f, %.2f), the line before at %.2f", i.x, i.y, w.y)
+	}
+}
+
+// TestTabs_UnderlinedTab draws the underline of an underlined tab across
+// the tab, to its stop, as Word underlines a fill-in line of a form; a tab
+// that is not underlined draws none.
+func TestTabs_UnderlinedTab(t *testing.T) {
+	t.Parallel()
+	widest := func(u string) float64 {
+		body := `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="6000"/></w:tabs></w:pPr><w:r><w:t xml:space="preserve">Name: </w:t></w:r>` +
+			`<w:r><w:rPr>` + u + `</w:rPr><w:tab/></w:r></w:p>`
+		doc := convertBytes(t, docx(t, body, nil), office.Options{})
+		w := 0.0
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Path:
+					lo, hi := math.Inf(1), math.Inf(-1)
+					for _, op := range v.Ops {
+						for _, p := range op.P {
+							if op.Kind != typeset.ClosePath && p != (typeset.Point{}) {
+								lo, hi = min(lo, p.X), max(hi, p.X)
+							}
+						}
+					}
+					w = max(w, hi-lo)
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(doc.Pages[0].Content)
+		return w
+	}
+	// The stop is 300 points from the margin; "Name: " takes less than 60.
+	if w := widest(`<w:u w:val="single"/>`); w < 240 || w > 300 {
+		t.Errorf("the underlined tab draws a line %.2f points long, want the tab's width", w)
+	}
+	if w := widest(""); w != 0 {
+		t.Errorf("a tab without an underline draws a path %.2f points long", w)
 	}
 }

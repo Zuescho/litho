@@ -1752,12 +1752,13 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 		ox, oy := inlineOffset(it.box.parent)
 		p.dx += ox
 		p.dy += oy
-		if it.atomic != nil {
+		switch {
+		case it.atomic != nil:
 			saved := p.mono
 			p.mono = page
 			p.context(it.atomic)
 			p.mono = saved
-		} else if it.text != nil && !it.box.hidden {
+		case it.text != nil && !it.box.hidden:
 			switch {
 			case it != mark:
 				p.text(it, l, page)
@@ -1767,6 +1768,8 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 				p.text(it, l, page)
 				p.wordMark(it, l, page)
 			}
+		case it.tab && !it.box.hidden:
+			p.tabDecorations(it, l, page)
 		}
 		p.dx -= ox
 		p.dy -= oy
@@ -1993,6 +1996,31 @@ func (p *painter) text(it *lineItem, l *lineBox, page int) {
 	p.textOverEffects(it, l, page)
 	p.emphasisMarks(it, l, page)
 	p.textDecorations(it, l, page, css.LineThrough, nil)
+}
+
+// tabDecorations paints the decoration lines of the tab item it of line l
+// that fills no leader, under Word's rules: Word underlines, overlines and
+// strikes a tab across its whole width, as it does the other characters
+// of its run (ECMA-376 Part 1, 17.3.2.40 u: the run's characters are
+// underlined, a tab among them). Where a leader fills the tab, the
+// leader's glyph run carries the decorations.
+//
+// # Corpus evidence
+//
+//   - poi/docx document/form_footnotes.docx: Word draws the underline of
+//     the underlined spaces, empty text field and tab of "Other:" as one
+//     line from the end of "Other: " to the tab's right stop.
+func (p *painter) tabDecorations(it *lineItem, l *lineBox, page int) {
+	if it.text != nil || it.box.st.WordRules == 0 || len(it.box.decos) == 0 || it.w <= eps {
+		return
+	}
+	size := p.e.fontSize(it.box.st)
+	if size <= 0 {
+		return
+	}
+	t := *it
+	t.text = &typeset.Text{Size: size}
+	p.textDecorations(&t, l, page, css.Underline|css.Overline|css.LineThrough, nil)
 }
 
 // roundPx rounds v points to whole CSS pixels.
