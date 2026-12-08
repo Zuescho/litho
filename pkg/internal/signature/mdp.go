@@ -1,18 +1,14 @@
 package signature
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
-	"regexp"
-	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
-	"github.com/gotenberg/litho/pkg/internal/core/ioat"
-	"github.com/gotenberg/litho/pkg/internal/core/lexer"
-	"github.com/gotenberg/litho/pkg/internal/core/parser"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -371,144 +367,35 @@ type appendedObject struct {
 	UpdateEnd int64
 }
 
-// objectHeaderRe matches "N G obj" headers in the appended data.
-var objectHeaderRe = regexp.MustCompile(`(\d+)\s+\d+\s+obj\b`)
-
-// parseAppendedObjects scans the bytes between signedEnd and fileEnd for
-// indirect object definitions and records the entries classifyModifications
-// reads. It also returns the file offset just past each end-of-file marker
-// in those bytes, in ascending order: where each incremental update ends
-// ([updateEndOffsets]).
-//
-// An object stream is not recorded itself: the objects it holds are, each
-// described exactly as an object written outside a stream would be. ISO
-// 32000-1, 7.5.7 lets a writer store any object other than a stream in one, so
-// an incremental update that compresses its objects (7.5.8 introduced both
-// together) changes the document through the objects inside and never through
-// the container.
-func parseAppendedObjects(ctx context.Context, doc *document.Document, signedEnd, fileEnd int64) ([]appendedObject, []int64, error) {
-	data, err := doc.ReadFileBytes(ctx, signedEnd, fileEnd-signedEnd)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	var objects []appendedObject
-	updateEnds := updateEndOffsets(data, signedEnd)
-
-	// Find all object headers.
-	matches := objectHeaderRe.FindAllIndex(data, -1)
-	for i, loc := range matches {
-		if i%100 == 0 {
-			if err := ctx.Err(); err != nil {
-				return nil, nil, err
-			}
-		}
-		// Parse the object starting at the header position.
-		offset := signedEnd + int64(loc[0])
-		lex := lexer.NewLexer(ioat.NewReader(doc.RawReader(), fileEnd, offset))
-		p := parser.NewParser(lex)
-		obj, err := p.ParseObject(ctx)
-		if err != nil {
-			continue
-		}
-
-		// Extract the object and generation numbers from the match, at
-		// the 32 bits ISO 32000-1, Annex C, Table C.1 holds them to.
-		var objNum, genNum int32
-		if _, err := fmt.Sscanf(string(data[loc[0]:loc[1]]), "%d %d", &objNum, &genNum); err != nil {
-			doc.Logger.Debug("reading appended object header", slog.Any("err", err))
-		}
-
-		described := []appendedObject{describeAppended(int(objNum), obj)}
-		if stream, ok := obj.(ast.PdfStream); ok && dictName(stream.Dict, "Type") == "ObjStm" {
-			described = appendedObjectStream(ctx, doc, stream, offset, fileEnd, int(objNum), int(genNum))
-		}
-		end := updateEnd(updateEnds, offset)
-		for _, ao := range described {
-			ao.UpdateEnd = end
-			objects = append(objects, ao)
-		}
-	}
-
-	return objects, updateEnds, nil
-}
-
-// eofMarker ends each incremental update (ISO 32000-1, 7.5.5, 7.5.6).
-var eofMarker = []byte("%%EOF")
-
-// updateEndOffsets returns the file offset just past each end-of-file marker
-// in data, the bytes that start at file offset start, in ascending order.
-func updateEndOffsets(data []byte, start int64) []int64 {
-	var ends []int64
-	for at := 0; ; {
-		i := bytes.Index(data[at:], eofMarker)
-		if i < 0 {
-			return ends
-		}
-		at += i + len(eofMarker)
-		ends = append(ends, start+int64(at))
-	}
-}
-
-// updateEnd returns the first of ends past offset: where the incremental
-// update that holds an object at offset ends. It returns 0 when no marker
-// follows the object.
-func updateEnd(ends []int64, offset int64) int64 {
-	i, _ := slices.BinarySearch(ends, offset+1)
-	if i == len(ends) {
-		return 0
-	}
-	return ends[i]
-}
-
-// appendedObjectStream describes the objects an appended object stream holds.
-// When they cannot be read, it returns the stream alone, marked Unread, so the
-// classifier reports objects it could not check rather than passing them.
-func appendedObjectStream(ctx context.Context, doc *document.Document, stream ast.PdfStream, offset, fileEnd int64, objNum, genNum int) []appendedObject {
-	if doc.Crypto != nil {
-		// ISO 32000-1, 7.5.7: in an encrypted file the object stream is
-		// encrypted as a whole, under its own object's key (7.6.2), and the
-		// strings inside it are not encrypted again. Only the stream bytes
-		// need the key, so the object is parsed again with it.
-		lex := lexer.NewLexer(ioat.NewReader(doc.RawReader(), fileEnd, offset))
-		p := parser.NewParser(lex).WithDecryption(doc.Crypto.DecryptFunc(objNum, genNum))
-		obj, err := p.ParseObject(ctx)
-		if s, ok := obj.(ast.PdfStream); err == nil && ok {
-			stream = s
-		}
-	}
-
-	contained, err := doc.DecodeObjectStream(ctx, objNum, stream)
-	if err != nil {
-		return []appendedObject{{ObjNum: objNum, Type: "ObjStm", Unread: err.Error()}}
-	}
-	objects := make([]appendedObject, 0, len(contained))
-	for _, c := range contained {
-		objects = append(objects, describeAppended(c.Num, c.Object))
-	}
-	return objects
-}
-
 // describeAppended records the entries classifyModifications reads from an
-// appended object.
+// appended object. It keeps no part of obj: a name it records is copied, and
+// cut to [warn.MaxShown] bytes, past which it names no type the checks know.
 func describeAppended(objNum int, obj ast.PdfObject) appendedObject {
 	ao := appendedObject{ObjNum: objNum}
 	switch v := obj.(type) {
 	case ast.PdfDict:
-		ao.Type = dictName(v, "Type")
-		ao.FT = dictName(v, "FT")
+		ao.Type = keptName(v, "Type")
+		ao.FT = keptName(v, "FT")
 		if isAnnotationDict(v) {
 			ao.IsAnnot = true
-			ao.Subtype = dictName(v, "Subtype")
+			ao.Subtype = keptName(v, "Subtype")
 		}
 	case ast.PdfStream:
 		ao.IsStream = true
-		ao.Type = dictName(v.Dict, "Type")
+		ao.Type = keptName(v.Dict, "Type")
 		if ao.Type == "XRef" {
 			ao.IsXRef = true
 		}
 	}
 	return ao
+}
+
+// keptName returns [dictName] of key as a description of an appended object
+// keeps it: a copy that holds nothing of dict, at most [warn.MaxShown] bytes.
+// An appended object outlives its parse while every signature of the
+// verification is checked, and a name can be as long as the object bound.
+func keptName(dict ast.PdfDict, key ast.PdfName) string {
+	return strings.Clone(warn.Shown(dictName(dict, key)))
 }
 
 // classifyModifications checks whether the appended objects violate the MDP policy.

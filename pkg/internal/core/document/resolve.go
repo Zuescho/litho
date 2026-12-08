@@ -730,52 +730,75 @@ type CompressedObject struct {
 // offsets in increasing order, and a header that breaks the rule is still read
 // with each object bounded by the nearest offset above its own.
 func (d *Document) DecodeObjectStream(ctx context.Context, objStmNum int, stream ast.PdfStream) ([]CompressedObject, error) {
-	data, err := d.decodeObjectStreamHeader(ctx, objStmNum, stream)
+	var objects []CompressedObject
+	describe := func(obj ast.PdfObject, err error) ast.PdfObject {
+		if err != nil {
+			// A damaged object leaves its neighbours readable, and the
+			// caller asked for the objects the stream holds, so it is left
+			// out.
+			d.Logger.Debug("parsing compressed object", slog.Int("stream_obj", objStmNum), slog.Any("err", err))
+			return nil
+		}
+		return obj
+	}
+	err := DescribeObjectStream(ctx, d, objStmNum, stream, describe, func(num int, obj ast.PdfObject) error {
+		if obj != nil {
+			objects = append(objects, CompressedObject{Num: num, Object: obj})
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
+	return objects, nil
+}
+
+// DescribeObjectStream reads the object stream objStmNum as
+// [Document.DecodeObjectStream] does, but keeps no object: it hands each
+// object it parses to describe, with the error its parse failed with, and
+// then calls emit for each object the header lists, in its order, with what
+// describe returned for it. Header pairs naming one offset share one call to
+// describe, so each object is parsed once whatever the header says. An error
+// from emit stops the walk and is returned.
+//
+// A caller that needs one fact of each object of a large stream keeps that
+// fact alone, where [Document.DecodeObjectStream] keeps every object parsed,
+// which can be many times the decoded bytes.
+func DescribeObjectStream[T any](
+	ctx context.Context,
+	d *Document,
+	objStmNum int,
+	stream ast.PdfStream,
+	describe func(obj ast.PdfObject, err error) T,
+	emit func(num int, value T) error,
+) error {
+	data, err := d.decodeObjectStreamHeader(ctx, objStmNum, stream)
+	if err != nil {
+		return err
+	}
 	body := len(data.decoded) - data.first
 
-	parsed := make(map[int]ast.PdfObject, len(data.starts))
-	objects := make([]CompressedObject, 0, len(data.starts))
+	described := make(map[int]T)
 	for i, num := range data.objNums {
 		if i%100 == 0 {
 			if err := ctx.Err(); err != nil {
-				return nil, err
+				return err
 			}
 		}
 		off := data.offsets[i]
 		if num < 0 || off < 0 || off > body {
 			continue
 		}
-		obj, seen := parsed[off]
+		value, seen := described[off]
 		if !seen {
-			obj = d.parseCompressedObject(ctx, data, objStmNum, num, off)
-			parsed[off] = obj
+			value = describe(data.parser(off, data.objectEnd(off), d.objectLimit()).ParseObject(ctx))
+			described[off] = value
 		}
-		if obj != nil {
-			objects = append(objects, CompressedObject{Num: num, Object: obj})
+		if err := emit(num, value); err != nil {
+			return err
 		}
 	}
-	return objects, nil
-}
-
-// parseCompressedObject parses the object stored at off of data's body, the
-// bytes after /First, up to where the next object starts (see
-// [objStmData.objectEnd]). It returns nil when those bytes hold no object.
-func (d *Document) parseCompressedObject(ctx context.Context, data *objStmData, objStmNum, objNum, off int) ast.PdfObject {
-	obj, err := data.parser(off, data.objectEnd(off), d.objectLimit()).ParseObject(ctx)
-	if err != nil {
-		// A damaged object leaves its neighbours readable, and the caller
-		// asked for the objects the stream holds, so it is left out.
-		d.Logger.Debug("parsing compressed object",
-			slog.Int("obj", objNum),
-			slog.Int("stream_obj", objStmNum),
-			slog.Any("err", err),
-		)
-		return nil
-	}
-	return obj
+	return nil
 }
 
 // maxObjStmHeaderPrealloc bounds the header pairs [parseObjStmHeader]
