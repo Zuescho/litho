@@ -332,7 +332,7 @@ func (tc *tableCalc) compute(t *odf.Element, f string, depth int) wresult {
 		return wresult{st: st}
 	}
 	c := &wcalc{src: &wsource{parts: parts}, depth: depth, names: func(name string) (wv, bool, wstatus) {
-		return tc.name(name)
+		return tc.name(t, name)
 	}}
 	v, st := c.calculate()
 	if st != wOK {
