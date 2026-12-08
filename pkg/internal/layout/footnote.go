@@ -237,7 +237,7 @@ func (e *engine) placeNote(p int, call *box, bottom float64, later bool) (ok, ro
 // fp is shows: the margin box, less what an earlier page showed of its
 // first body, cut where the page stops showing its last.
 func (e *engine) shownH(fp *footPage, a *box) float64 {
-	h := areaHeight(a)
+	h := areaHeight(a) - writerNoteSlack(a)
 	if fp.split != nil {
 		h = fp.cut + fp.notice
 	}
@@ -245,6 +245,29 @@ func (e *engine) shownH(fp *footPage, a *box) float64 {
 		h -= fp.contOff
 	}
 	return max(h, 0)
+}
+
+// writerNoteSlack returns the room a proportional line spacing adds below
+// the last line of the footnote area a when a Writer paragraph
+// ([css.Office.WriterLines]) ends it: Writer leaves it out of the area's
+// height, the area's last glyphs ending on the body's bottom and the room
+// hanging below it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt layout/abi11870-2.odt: LibreOffice prints the last
+//     note of a page, 10 pt at 150 % line spacing, with its glyphs ending
+//     where the body's last line may end, 6.8 pt lower than a note area
+//     holding that room.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, the styles of
+//     layout/abi11870-2.odt with one note and a body of 39 lines print 27
+//     body lines above the note, the note's line 20.45 pt tall at 741.1.
+func writerNoteSlack(a *box) float64 {
+	l, p := trailingLine(a)
+	if l == nil || !p.st.WriterLines {
+		return 0
+	}
+	return min(l.slack, l.h)
 }
 
 // splitNote places on page p the first lines of the body of call, laid

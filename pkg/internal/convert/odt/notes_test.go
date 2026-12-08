@@ -89,3 +89,31 @@ func TestConvert_HiddenBookmarkHidesItsText(t *testing.T) {
 		t.Errorf("text %q, want %q", got, "ABEFG")
 	}
 }
+
+// TestConvert_LastNoteLineEndsOnTheBody leaves the room a proportional
+// line spacing adds below a page's last note line out of the footnote
+// area: the line's glyphs end where they end at single spacing, on the
+// body's bottom, the room hanging below it (see layout.writerNoteSlack).
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt layout/abi11870-2.odt: LibreOffice prints a page's
+//     last note, 10 pt at 150 % line spacing, 6.8 pt lower than a note
+//     area holding that room.
+func TestConvert_LastNoteLineEndsOnTheBody(t *testing.T) {
+	last := map[string]float64{}
+	for _, spacing := range []string{"", ` fo:line-height="150%"`} {
+		styles := `<style:style style:name="Footnote" style:family="paragraph"><style:paragraph-properties` + spacing + `/>` +
+			`<style:text-properties fo:font-size="10pt"/></style:style>`
+		body := `<text:p>A<text:note text:id="n1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Footnote">note</text:p></text:note-body></text:note></text:p>`
+		res := convertDoc(t, doc{styles: styles, body: body}.pack(t), office.Options{})
+		for _, l := range lines(res.Pages[0]) {
+			if strings.HasSuffix(l.text, "note") {
+				last[spacing] = l.y
+			}
+		}
+	}
+	if len(last) != 2 || !near(last[""], last[` fo:line-height="150%"`], 0.01) {
+		t.Errorf("last note line at %v, want one baseline whatever the spacing", last)
+	}
+}
