@@ -141,6 +141,34 @@ func TestRender_OfficeTimeAxisInMonths(t *testing.T) {
 	}
 }
 
+// TestTimeAxis_MonthsStep labels an axis of months every fewest months
+// that officeTimePitch points take, whatever their number, and an axis
+// of years by officeTimeUnit.
+func TestTimeAxis_MonthsStep(t *testing.T) {
+	for _, tc := range []struct {
+		base        TimeUnit
+		slots       int
+		slot        float64
+		fixed, want int
+	}{
+		{TimeMonths, 22, 16, 0, 1},
+		{TimeMonths, 34, 14, 0, 2},
+		{TimeMonths, 34, 6.5, 0, 3},
+		{TimeMonths, 70, 3.16, 0, 5},
+		{TimeMonths, 190, 2.52, 0, 6},
+		{TimeMonths, 190, 1.163, 0, 13},
+		{TimeMonths, 70, 3.16, 4, 4},
+		{TimeYears, 40, 4.5, 0, 4},
+		{TimeYears, 5, 40, 0, 1},
+	} {
+		ta := &timeAxis{base: tc.base, slots: tc.slots, fixedMonths: tc.fixed}
+		ta.fit(float64(tc.slots) * tc.slot)
+		if ta.step != tc.want {
+			t.Errorf("base %v, %d slots of %v pt: step %d, want %d", tc.base, tc.slots, tc.slot, ta.step, tc.want)
+		}
+	}
+}
+
 // TestOfficeTimeFormat holds a date axis linked to its source to the code
 // its categories' cache states, and to its cells' code under a cache of
 // General.

@@ -212,10 +212,20 @@ func (t *timeAxis) frac(i float64, between bool) float64 {
 //
 // On an axis of months or years the unit is a whole number of slots:
 // the file's unit in months over the slot's months when the file fixes
-// one, else officeTimeUnit's for the points a day takes, the slot's
-// points over its mean days, one slot at least. The prints hold one
-// month a label (tdf165503's 16.0 pt slots); a wider unit on such an
-// axis is officeTimeUnit's step, not measured on one.
+// one. Else, on an axis of months, the fewest months officeTimePitch
+// points take, whatever their number; on an axis of years,
+// officeTimeUnit's for the points a day takes, the slot's points over
+// its mean days, one slot at least.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf165503.xlsx's monthly slots of 16.0 pt hold
+//     one month a label.
+//   - probe, xlsx: x30-date-axis-months.xlsx, printed by Excel for the
+//     web: monthly axes of slots of 1.16, 2.52, 3.16, 6.50, 6.84 and
+//     about 14 pt label every 13, 6, 5, 3, 3 and 2 months; yearly axes
+//     label every year, every second or every third as officeTimeUnit
+//     gives.
 func (t *timeAxis) fit(length float64) {
 	if t.base != TimeDays {
 		per := 1
@@ -231,7 +241,15 @@ func (t *timeAxis) fit(length float64) {
 				return
 			}
 		}
-		_, months := officeTimeUnit(length / float64(t.slots) / mean)
+		slot := length / float64(t.slots)
+		if t.base == TimeMonths {
+			t.step = 1
+			if numeric.Positive(slot) && slot < officeTimePitch {
+				t.step = int(math.Min(math.Ceil(officeTimePitch/slot), maxTimeSlots)) // fits int: at most maxTimeSlots
+			}
+			return
+		}
+		_, months := officeTimeUnit(slot / mean)
 		t.step = max(months/per, 1)
 		return
 	}
