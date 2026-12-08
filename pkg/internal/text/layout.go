@@ -427,7 +427,12 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 		req      request
 		lang     string
 	}
-	matched := make(map[matchKey]*styleState)
+	// matched holds the index of the first run of each match; a call of
+	// one run, most of them, needs none.
+	var matched map[matchKey]int
+	if len(runs) > 1 {
+		matched = make(map[matchKey]int)
+	}
 	for i, r := range runs {
 		s := styleState{
 			style:  r.Style,
@@ -443,7 +448,8 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 			s.lang = l
 		}
 		key := matchKey{families: strings.Join(r.Style.Families, "\x00"), req: s.req, lang: r.Style.Lang}
-		if prev, ok := matched[key]; ok {
+		if j, ok := matched[key]; ok {
+			prev := &st.styles[j]
 			s.families, s.primary, s.refs, s.missing, s.clone = prev.families, prev.primary, prev.refs, prev.missing, prev.clone
 		} else {
 			lists := resolvedFamilies(r.Style)
@@ -452,16 +458,25 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 				s.families = indexKeys(s.refs)
 				selectRefs(s.refs, s.req)
 			}
-			primary, err := st.usablePrimary(&s, f.Match(r.Style))
-			if err != nil {
-				return nil, err
+			primary := f.Match(r.Style)
+			if st.font(primary) == nil {
+				// Only a face that fails to load takes the state's address:
+				// the copy keeps the common case off the heap.
+				fails := s
+				usable, err := st.usablePrimary(&fails, primary)
+				if err != nil {
+					return nil, err
+				}
+				s, primary = fails, usable
 			}
 			s.primary = primary
 			if f.subs != nil {
 				s.missing = f.missingFamily(lists.source, &s.style, primary)
 				s.clone = s.missing != nil && isClone(primary, s.missing.key)
 			}
-			matched[key] = &s
+			if matched != nil {
+				matched[key] = i
+			}
 		}
 		st.styles[i] = s
 	}
