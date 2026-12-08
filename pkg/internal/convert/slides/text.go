@@ -256,8 +256,20 @@ func insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
 func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect) *textResult {
 	res := &textResult{box: box}
 	b.stackedBelow = 0
-	inner := insetRect(shape.TextRect(g, box), body.Insets)
 	vertical := body.Vertical.Vertical()
+	if body.Wrap && powerPointUnwrapsEmptyRect(b.doc) {
+		r := shape.TextRect(g, box)
+		along := r.Width
+		if vertical {
+			along = r.Height
+		}
+		if !(along > 0) {
+			nb := *body
+			nb.Wrap = false
+			body = &nb
+		}
+	}
+	inner := insetRect(shape.TextRect(g, box), body.Insets)
 	if body.Vertical == css.VerticalLR && !body.Stacked {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
@@ -2007,6 +2019,22 @@ func powerPointFloorsAdvances(doc *Document) bool {
 //     band of twice that, 0.67, 1.32, 2.66 and 3.2 points below the
 //     baseline.
 func powerPointZigzagWave(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
+// powerPointUnwrapsEmptyRect reports whether the text of doc whose
+// geometry's text rectangle has no length along its lines (ECMA-376 Part
+// 1, 20.1.9.22 rect, l equal to r) is laid out on unwrapped lines: under
+// PowerPoint's rules, which then set each paragraph on one line from the
+// rectangle's start, where a rectangle that its insets or margins alone
+// leave no room still breaks between characters (powerPointClusterAlone).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_.pptx's
+//     "Blah" point, whose custom triangle states the text rectangle 0 0
+//     0 0: PowerPoint prints "Blah" as one word at the rectangle's corner.
+func powerPointUnwrapsEmptyRect(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 

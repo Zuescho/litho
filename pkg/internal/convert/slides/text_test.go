@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -428,6 +429,25 @@ func TestText_ClusterAlone(t *testing.T) {
 	}
 	if got := lines(text.FallbackLibreOffice); got != 2 {
 		t.Errorf("%d lines under Impress's rules, want 2", got)
+	}
+}
+
+// TestText_EmptyTextRectUnwraps checks that under PowerPoint's rules a
+// geometry whose text rectangle has no width sets each paragraph on one
+// line, where under Impress's rules its words still break.
+func TestText_EmptyTextRectUnwraps(t *testing.T) {
+	lines := func(fallback text.Fallback) int {
+		sh := box(100, 100, 200, 100, para("ab cd", arial(20)))
+		sh.Geometry = &shape.Geometry{Custom: &shape.Custom{Text: &shape.TextBox{}}}
+		d := deck(&Slide{Shapes: []*Shape{sh}})
+		d.Fallback = fallback
+		return len(runs(convert(t, d, office.Options{}).Pages[0]))
+	}
+	if got := lines(text.FallbackFontconfig); got != 1 {
+		t.Errorf("%d lines under PowerPoint's rules, want 1", got)
+	}
+	if got := lines(text.FallbackLibreOffice); got < 2 {
+		t.Errorf("%d lines under Impress's rules, want the words broken", got)
 	}
 }
 
