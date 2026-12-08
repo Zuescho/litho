@@ -93,3 +93,24 @@ func TestDiagramShapeTakesItsThreeD(t *testing.T) {
 		})
 	}
 }
+
+// TestDiagramShapeTakesItsEffects states that a laid-out shape that draws
+// carries its data point's effect list, after its fill and line and
+// before its 3-D properties, as spPr orders them (20.1.2.2.35), and that
+// a shape that does not draw carries none.
+func TestDiagramShapeTakesItsEffects(t *testing.T) {
+	point := mustParse(t, `<dgm:spPr xmlns:dgm="`+NSDgm+`" xmlns:a="`+NSA+`"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>`+
+		`<a:effectLst><a:outerShdw blurRad="50800" dist="38100" dir="2700000"><a:prstClr val="black"/></a:outerShdw></a:effectLst>`+
+		`<a:sp3d><a:bevelT/></a:sp3d></dgm:spPr>`)
+	s := DiagramShape{FillSpPr: point}
+	var got []string
+	for _, k := range s.Element(NSDgm, "rect", true).Child(NSDgm, "spPr").Kids() {
+		got = append(got, k.Local)
+	}
+	if want := "solidFill effectLst sp3d"; strings.Join(got, " ") != want {
+		t.Errorf("spPr holds %q, want %q", strings.Join(got, " "), want)
+	}
+	if fx := s.Element(NSDgm, "rect", false).Find(NSA, "effectLst"); fx != nil {
+		t.Error("a shape that does not draw carries its point's effects")
+	}
+}

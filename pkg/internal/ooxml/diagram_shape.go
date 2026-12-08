@@ -11,8 +11,8 @@ import (
 
 // Element returns the laid out shape s as the shape element a diagram's
 // saved drawing holds (MS-ODRAWXML, 2.4 dsp:sp), in the namespace space:
-// its spPr with the preset geometry, unless a rectangle, and the fill and
-// line of its data when draws is set; its style, each style matrix
+// its spPr with the preset geometry, unless a rectangle, and the fill,
+// line and effects of its data when draws is set; its style, each style matrix
 // reference carrying the colour the colour definition gives it; and its
 // text as [DiagramShape.TextBody] returns it.
 func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
@@ -27,6 +27,9 @@ func (s *DiagramShape) Element(space, preset string, draws bool) *Element {
 		}
 		if ln := s.LineSpPr.Child(NSA, "ln"); ln != nil {
 			pr.Children = append(pr.Children, ln)
+		}
+		if fx := effectChild(s.FillSpPr); fx != nil {
+			pr.Children = append(pr.Children, fx)
 		}
 		pr.Children = append(pr.Children, s.threeD()...)
 	}
@@ -134,6 +137,28 @@ func fillChild(e *Element) *Element {
 		}
 		switch k.Local {
 		case "noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill":
+			return k
+		}
+	}
+	return nil
+}
+
+// effectChild returns the effect list or effect container of spPr e
+// (20.1.8.26 effectLst, 20.1.8.25 effectDag), nil for none: a diagram
+// point's own effects, the background's included, are drawn under its
+// shape as a shape's are.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_.pptx,
+//     whose diagram has no saved drawing: PowerPoint casts the outer
+//     shadow of the diagram's translucent background, the interior
+//     printed (220, 198, 197) where the fill alone over white gives
+//     (242, 220, 219), and the enlarged shadow of the P4 point under its
+//     shape.
+func effectChild(e *Element) *Element {
+	for _, k := range e.Kids() {
+		if k.Space == NSA && (k.Local == "effectLst" || k.Local == "effectDag") {
 			return k
 		}
 	}

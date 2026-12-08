@@ -334,7 +334,7 @@ func (r *reader) diagramShapes(out *[]*slides.Shape, c *shapeCtx, ds *ooxml.Diag
 
 // diagramShape returns a laid out shape at x, y as a slide shape, read
 // through the drawing's shape reader: a dsp:sp made of its preset, the
-// fill and line of its data, its style references with the colour
+// fill, line and effects of its data, its style references with the colour
 // definition's colours, and its text. A shape without a geometry Impress
 // draws (no preset, a hidden geometry, an unconverted connector) prints
 // its text alone; nil when nothing prints.
@@ -351,6 +351,7 @@ func (r *reader) diagramShape(c *shapeCtx, ds *ooxml.DiagramShape, preset string
 		s.Fill = r.shapeFill(fc, chain, style)
 		s.Line = r.shapeLine(fc, chain, style)
 		r.effects(fc, chain, style, s)
+		r.effectList(chain, style, fc, s)
 	}
 	s.Text = r.textBody(c, chain, placeholder{}, style.Child(ooxml.NSA, "fontRef"))
 	if s.Text != nil && empty(s.Text) {
