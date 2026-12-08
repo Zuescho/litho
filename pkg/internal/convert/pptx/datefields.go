@@ -133,19 +133,22 @@ const (
 // Persian, Urdu, Sindhi, Pashto, Dhivehi and Arabic in every country
 // printed count the first types in the Umm al-Qura calendar too, each
 // with its own name for the month printed, Jumada II; Uyghur, Syriac,
-// Central Kurdish and Yiddish print Gregorian lists of their own, the
-// halves of their 12-hour clocks in Latin letters, "pm".
+// Central Kurdish and Yiddish print Gregorian lists of their own, all but
+// Syriac the halves of their 12-hour clocks in Latin letters, "am" and
+// "pm".
 //
 // A name the prints show is the name. The names they do not show, every
-// month but December and Jumada II and every day but the one printed, are
+// month but December and Jumada II and every day but those printed, are
 // numfmt's for the language where its printed name is numfmt's, else
 // CLDR's (Pashto's, Sindhi's, Syriac's, Uyghur's and Central Kurdish's
 // Gregorian names), and Saudi Arabia's for the Hijri months; where a
-// print departs from them (Pashto's December, Sindhi's Monday, Syriac's
-// December and Monday, the Arabic Monday) only the printed name changes.
-// The morning halves of Sindhi, Syriac, Uyghur, Central Kurdish and
-// Yiddish are not printed: Sindhi's is CLDR's, Syriac's written with an
-// Arabic comma as its afternoon half is, the Latin ones "am".
+// print departs from them (Pashto's December, Syriac's December, the
+// Arabic Monday) only the printed name changes. Two weeks follow their
+// printed days instead. Sindhi's Monday and Tuesday print CLDR's Tuesday
+// and Wednesday: each day of its week takes CLDR's name of the next.
+// Syriac's Monday and Tuesday print in two words, the day's number in
+// its long form, where CLDR writes one: its Sunday, Wednesday and
+// Thursday are written the same way.
 //
 // Chinese datetime3 is the one type that departs from the print. In
 // Chinese of China and of Taiwan PowerPoint prints the text the field
@@ -183,6 +186,12 @@ const (
 //     sd-Arab-PK, dv-MV, syr-SY, ku-Arab-IQ and yi-001, Monday 27 Jumada
 //     II 1448 in the first types; pptbidi7-runs.pptx at 16:34 the
 //     afternoon halves of fa-IR, ur-PK and ar-EG, "ب،ظ", "شام" and "م".
+//   - probe, pptx: pptdates4-languages.pptx prints in PowerPoint for the
+//     web on 8 December 2026 at 06:49:48, Tuesday 28 Jumada II 1448, the
+//     strings of [TestText_DateFieldFormats]: the hour "6:49" in the
+//     datetime12 of ar-MA, ar-DZ, ar-TN and ps-AF and in the datetime8
+//     and datetime9 of ug-CN; sd-Arab-PK "اربع" and "ص", syr-SY
+//     "ܬܠܬܐ ܒܫܒܐ" and "ܩ،ܛ"; "am" in ug-CN, ku-Arab-IQ and yi-001.
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -336,7 +345,7 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 	models.LocaleFaIR: persian(),
 	models.LocaleUrPK: urdu(fieldCode{calMonths: jumadaII("جمادى الثانی"), am: "صبح", pm: "شام"}),
 	"sd-Arab-PK": urdu(fieldCode{
-		calMonths: jumadaII("جمادى الثانی"), longMonths: &sindhiMonths, days: &sindhiDays, am: "صبح", pm: "س",
+		calMonths: jumadaII("جمادى الثانی"), longMonths: &sindhiMonths, days: &sindhiDays, am: "ص", pm: "س",
 	}),
 	"ps-AF":           pashto(),
 	models.LocaleUgCN: uyghur(),
@@ -459,8 +468,8 @@ func jumadaII(name string) *[12]string {
 // month names Windows writes, those of the Levant, and a 12-hour clock
 // with its halves. jumada, when not empty, names Jumada II where Saudi
 // Arabia's name is not the country's; yearFirst writes the numeric dates
-// year first and the clock of datetime12 on 24 hours, as Morocco,
-// Algeria and Tunisia print them.
+// year first and the clock of datetime12 on 24 hours with an hour of
+// one digit, as Morocco, Algeria and Tunisia print them.
 //
 // The ten countries printed agree on every other field. A country not
 // printed takes the list most of them print, Saudi Arabia's; left out in
@@ -474,7 +483,7 @@ func arabic(jumada string, yearFirst bool) map[string]fieldCode {
 	}
 	numeric, short, clock := "dd/MM/yyyy", "dd/MM/yy", "dd/MM/yyyy hh:mm tt"
 	if yearFirst {
-		numeric, short, clock = "yyyy-MM-dd", "yy-MM-dd", "yyyy-MM-dd HH:mm"
+		numeric, short, clock = "yyyy-MM-dd", "yy-MM-dd", "yyyy-MM-dd H:mm"
 	}
 	return windowsDates(base, base, calHijri,
 		[7]string{numeric, "dddd، dd MMMM، yyyy", "dd MMMM، yyyy", short, "dd-MM-yyyy", "dd-MMMM-yy", "dd MMMM yyyy"},
@@ -502,13 +511,13 @@ func urdu(c fieldCode) map[string]fieldCode {
 // pashto returns the formats of Pashto: the dates of the first types in
 // the Umm al-Qura calendar with the Persian day names, the others in the
 // Gregorian calendar with Pashto's, the year first and joined to the day
-// and month by د, on a 24-hour clock.
+// and month by د, on a 24-hour clock with an hour of one digit.
 func pashto() map[string]fieldCode {
 	return windowsDates(
 		fieldCode{calMonths: jumadaII("جمادى الثانى"), days: &persianDays},
 		fieldCode{longMonths: &pashtoMonths, days: &pashtoDays}, calHijri,
 		[7]string{"yyyy/M/d", "dddd د yyyy د MMMM d", "yyyy د MMMM d", "yy/M/d", "dd-MM-yyyy", "yy-MMMM-d", "yy،M،d"},
-		[6]string{"yy د MMMM d", "yy،M،d", "dddd د yyyy د MMMM d", "MMMM-yy", "yyyy/M/d HH:mm", "yy-MMMM-d"})
+		[6]string{"yy د MMMM d", "yy،M،d", "dddd د yyyy د MMMM d", "MMMM-yy", "yyyy/M/d H:mm", "yy-MMMM-d"})
 }
 
 // dhivehi returns the formats of Dhivehi: the dates of the first types in
@@ -522,13 +531,13 @@ func dhivehi() map[string]fieldCode {
 }
 
 // uyghur returns the formats of Uyghur, in the Gregorian calendar: the
-// year of a long date marked يىل, the 12-hour clock's halves in Latin
-// letters.
+// year of a long date marked يىل, the hour after a date of one digit,
+// the 12-hour clock's halves in Latin letters.
 func uyghur() map[string]fieldCode {
 	c := fieldCode{longMonths: &uyghurMonths, am: "am", pm: "pm"}
 	return windowsDates(c, c, calGregorian,
 		[7]string{"d-M-yyyy", "dddd, yyyy-'يىل' d-MMMM", "yy/M/d", "yyyy-'يىل' d-MMMM", "yy-MMMM-d", "yy-MMMM", "MMMM-yy"},
-		[6]string{"d-M-yyyy HH:mm", "d-M-yyyy HH:mm:ss", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
+		[6]string{"d-M-yyyy H:mm", "d-M-yyyy H:mm:ss", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
 }
 
 // syriac returns the formats of Syriac, in the Gregorian calendar.
@@ -659,9 +668,9 @@ var (
 	pashtoMonths          = [12]string{"جنوري", "فبروري", "مارچ", "اپریل", "مۍ", "جون", "جولای", "اګست", "سېپتمبر", "اکتوبر", "نومبر", "مرغومى"}
 	uyghurMonths          = [12]string{"يانۋار", "فېۋرال", "مارت", "ئاپرېل", "ماي", "ئىيۇن", "ئىيۇل", "ئاۋغۇست", "سېنتەبىر", "ئۆكتەبىر", "نويابىر", "دېكابىر"}
 	sindhiMonths          = [12]string{"جنوري", "فيبروري", "مارچ", "اپريل", "مئي", "جون", "جولاءِ", "آگسٽ", "سيپٽمبر", "آڪٽوبر", "نومبر", "ڊسمبر"}
-	sindhiDays            = [7]string{"آچر", "اڱارو", "اڱارو", "اربع", "خميس", "جمعو", "ڇنڇر"}
+	sindhiDays            = [7]string{"سومر", "اڱارو", "اربع", "خميس", "جمعو", "ڇنڇر", "آچر"}
 	syriacMonths          = [12]string{"ܟܢܘܢ ܐܚܪܝܐ", "ܫܒܛ", "ܐܕܪ", "ܢܝܣܢ", "ܐܝܪ", "ܚܙܝܪܢ", "ܬܡܘܙ", "ܐܒ", "ܐܝܠܘܠ", "ܬܫܪܝܢ ܩܕܡܝܐ", "ܬܫܪܝܢ ܐܚܪܝܐ", "ܟܢܘܢ ܩܕܝܡ"}
-	syriacDays            = [7]string{"ܚܕܒܫܒܐ", "ܬܪܝܢ ܒܫܒܐ", "ܬܠܬܒܫܒܐ", "ܐܪܒܥܒܫܒܐ", "ܚܡܫܒܫܒܐ", "ܥܪܘܒܬܐ", "ܫܒܬܐ"}
+	syriacDays            = [7]string{"ܚܕ ܒܫܒܐ", "ܬܪܝܢ ܒܫܒܐ", "ܬܠܬܐ ܒܫܒܐ", "ܐܪܒܥܐ ܒܫܒܐ", "ܚܡܫܐ ܒܫܒܐ", "ܥܪܘܒܬܐ", "ܫܒܬܐ"}
 	kurdishMonths         = [12]string{"کانوونی دووەم", "شوبات", "ئازار", "نیسان", "ئایار", "حوزەیران", "تەمووز", "ئاب", "ئەیلوول", "تشرینی یەکەم", "تشرینی دووەم", "کانونی یەکەم"}
 	kurdishDays           = [7]string{"یەکشەممە", "دووشەممە", "سێشەممە", "چوارشەممە", "پێنجشەممە", "ھەینی", "شەممە"}
 )

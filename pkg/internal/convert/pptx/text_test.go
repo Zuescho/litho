@@ -1419,6 +1419,25 @@ func TestText_DateFieldFormats(t *testing.T) {
 		"ur-PK": {"datetime1": "27/06/1448", "datetime10": "پير، 07 دسمبر، 2026", "datetime12": "07/12/2026 4:34 شام"},
 		"ar-EG": {"datetime1": "27/06/1448", "datetime12": "07/12/2026 04:34 م"},
 	}
+	// pptdates4-languages.pptx printed again on Tuesday 8 December 2026 at
+	// 06:49:48: the names of a second day, the morning halves, and the
+	// hour of one digit a morning shows.
+	morning8 := map[string]map[string]string{
+		"fa-IR":      {"datetime2": "سه\u200cشنبه، 28 جمادی الثانی 1448", "datetime10": "سه\u200cشنبه، 08 دسامبر 2026", "datetime12": "08/12/2026 06:49 ق،ظ"},
+		"ur-PK":      {"datetime2": "منگل، 28 جمادى الثانی، 1448", "datetime10": "منگل، 08 دسمبر، 2026", "datetime12": "08/12/2026 6:49 صبح"},
+		"ar-EG":      {"datetime2": "الثلاثاء، 28 جمادى الآخرة، 1448", "datetime10": "الثلاثاء، 08 كانون الأول، 2026", "datetime12": "08/12/2026 06:49 ص"},
+		"ar-AE":      {"datetime2": "الثلاثاء، 28 جمادى الثانية، 1448", "datetime12": "08/12/2026 06:49 ص"},
+		"ar-MA":      {"datetime12": "2026-12-08 6:49"},
+		"ar-DZ":      {"datetime12": "2026-12-08 6:49"},
+		"ar-TN":      {"datetime12": "2026-12-08 6:49"},
+		"ps-AF":      {"datetime2": "سه\u200cشنبه د 1448 د جمادى الثانى 28", "datetime10": "درېنۍ د 2026 د مرغومى 8", "datetime12": "2026/12/8 6:49"},
+		"ug-CN":      {"datetime2": "سەيشەنبە, 2026-يىل 8-دېكابىر", "datetime8": "8-12-2026 6:49", "datetime9": "8-12-2026 6:49:48", "datetime11": "06:49:48", "datetime12": "6:49 am", "datetime13": "6:49:48 am"},
+		"sd-Arab-PK": {"datetime2": "اربع، 28 جمادى الثانی، 1448", "datetime10": "اربع، 08 ڊسمبر، 2026", "datetime12": "08/12/2026 6:49 ص"},
+		"dv-MV":      {"datetime2": "އަންގާރަ، އަންގާރަ، 1448 ޖުމާދަލްއާޚިރާ 28", "datetime10": "އަންގާރަ، އަންގާރަ، 2026 ޑިސެމްބަރ 08", "datetime12": "08/12/26 06:49"},
+		"syr-SY":     {"datetime2": "ܬܠܬܐ ܒܫܒܐ، 08 ܟܢܘܢ ܩܕܝܡ، 2026", "datetime12": "08/12/2026 06:49 ܩ،ܛ", "datetime13": "08/12/2026 06:49:48 ܩ،ܛ"},
+		"ku-Arab-IQ": {"datetime2": "سێشەممە, 08 کانونی یەکەم, 2026", "datetime8": "2026/12/08 06:49 am", "datetime12": "6:49 am"},
+		"yi-001":     {"datetime2": "דינסטיק, 8טן דעצעמבער 2026", "datetime8": "08/12/2026 06:49", "datetime12": "6:49 am"},
+	}
 	at := time.Date(2026, 12, 4, 18, 4, 53, 0, time.UTC)
 	at2 := time.Date(2026, 12, 5, 9, 58, 22, 0, time.UTC)
 	at3 := time.Date(2026, 12, 5, 15, 47, 40, 0, time.UTC)
@@ -1426,7 +1445,8 @@ func TestText_DateFieldFormats(t *testing.T) {
 		fields map[string]map[string]string
 		at     time.Time
 	}{{printed, at}, {printed2, at2}, {printed3, at3}, {afternoon3, time.Date(2026, 12, 5, 16, 8, 26, 0, time.UTC)}, {morning6, time.Date(2026, 12, 6, 8, 0, 25, 0, time.UTC)},
-		{printed7, time.Date(2026, 12, 7, 16, 41, 54, 0, time.UTC)}, {afternoon7, time.Date(2026, 12, 7, 16, 34, 10, 0, time.UTC)}} {
+		{printed7, time.Date(2026, 12, 7, 16, 41, 54, 0, time.UTC)}, {afternoon7, time.Date(2026, 12, 7, 16, 34, 10, 0, time.UTC)},
+		{morning8, time.Date(2026, 12, 8, 6, 49, 48, 0, time.UTC)}} {
 		for lang, fields := range p.fields {
 			for typ, want := range fields {
 				switch {
