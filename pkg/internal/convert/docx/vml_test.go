@@ -411,6 +411,27 @@ func TestVMLPictureFill(t *testing.T) {
 	}
 }
 
+// TestVMLPolyline draws a v:polyline through its points, over the box
+// from its anchor to its farthest point.
+func TestVMLPolyline(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:pict><v:polyline points="0,0,40pt,40pt,80pt,0" filled="f" strokecolor="#7030a0" strokeweight="2pt"/></w:pict></w:r></w:p>`
+	paths, boxes := vmlPaths(convertBytes(t, docx(t, body, nil), office.Options{}))
+	lines := 0
+	for i, p := range paths {
+		if p.Stroke == nil || math.Abs(p.Stroke.Width-2) > 0.01 {
+			continue
+		}
+		lines++
+		if b := boxes[i]; math.Abs(b[2]-b[0]-80) > 0.5 || math.Abs(b[3]-b[1]-40) > 0.5 {
+			t.Errorf("the polyline spans %v, want 80 by 40 points", b)
+		}
+	}
+	if lines != 1 {
+		t.Fatalf("%d polylines drawn, want 1", lines)
+	}
+}
+
 // TestVMLShadow draws a shape's single shadow as a copy of its outline in
 // the shadow's colour and opacity, moved by its offset, under the shape;
 // a perspective shadow is left out.

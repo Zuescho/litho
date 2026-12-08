@@ -5,6 +5,7 @@ import (
 	"context"
 	"math"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -85,7 +86,62 @@ func vmlSize(k *ooxml.Element, vs ooxml.VMLStyle, unit float64) (float64, float6
 		x1, y1 := vmlPoint(attrOr(k, "to"))
 		w, h = math.Abs(x1-x0), math.Abs(y1-y0)
 	}
+	if k.Local == "polyline" {
+		w, h = 0, 0
+		for _, p := range polylinePoints(k) {
+			w, h = max(w, p[0]), max(h, p[1])
+		}
+	}
 	return max(0, w), max(0, h)
+}
+
+// maxPolylinePoints caps the points of a v:polyline the converter reads.
+// Anti-DoS guard, not spec-mandated: a drawn polyline holds a few dozen
+// points, a traced freehand line a few thousand.
+const maxPolylinePoints = 1 << 16
+
+// polylinePoints returns the points of a v:polyline (ECMA-376 Part 4,
+// 14.1.2.15 points: x and y pairs separated by commas or spaces, lengths
+// of a unit or, bare, of pixels, as a v:line's ends), in points from the
+// shape's anchor; a pair that does not read ends the list.
+func polylinePoints(k *ooxml.Element) [][2]float64 {
+	f := strings.FieldsFunc(attrOr(k, "points"), func(r rune) bool { return r == ',' || r == ' ' || r == '\t' || r == '\n' || r == '\r' })
+	var out [][2]float64
+	for i := 0; i+1 < len(f) && len(out) < maxPolylinePoints; i += 2 {
+		x, okX := ooxml.Measure(strings.TrimSuffix(f[i], "px"), pxPt)
+		y, okY := ooxml.Measure(strings.TrimSuffix(f[i+1], "px"), pxPt)
+		if !okX || !okY {
+			break
+		}
+		out = append(out, [2]float64{x, y})
+	}
+	return out
+}
+
+// polylineSource returns the path of a v:polyline as a VML path over its
+// box from its anchor to its farthest point, in hundredths of a point, so
+// that [shape.VML] draws it; false for fewer than two points.
+func polylineSource(k *ooxml.Element) (shape.VMLSource, bool) {
+	pts := polylinePoints(k)
+	if len(pts) < 2 {
+		return shape.VMLSource{}, false
+	}
+	var b strings.Builder
+	w, h := 0.0, 0.0
+	for i, p := range pts {
+		switch i {
+		case 0:
+			b.WriteString("m")
+		case 1:
+			b.WriteString("l")
+		default:
+			b.WriteString(",")
+		}
+		b.WriteString(strconv.FormatFloat(math.Round(p[0]*100), 'f', 0, 64) + "," + strconv.FormatFloat(math.Round(p[1]*100), 'f', 0, 64))
+		w, h = max(w, p[0]), max(h, p[1])
+	}
+	b.WriteString(" e")
+	return shape.VMLSource{Path: b.String(), SizeX: max(w*100, 1), SizeY: max(h*100, 1)}, true
 }
 
 // vmlRelativeSize returns the size of a VML shape of style vs whose style
@@ -480,8 +536,9 @@ func ownPath(k *ooxml.Element) bool {
 
 // vmlCustom returns the geometry a v:shape spells out with its own path
 // or its shape type's, its formulas and adjustments (ECMA-376 Part 4,
-// 14.1.2.19 path, 14.1.2.6 formulas), nil for a shape of no path or one
-// that draws a text path; what the path's grammar refuses is warned of.
+// 14.1.2.19 path, 14.1.2.6 formulas), or a v:polyline with its points
+// ([polylineSource]), nil for a shape of no path or one that draws a text
+// path; what the path's grammar refuses is warned of.
 //
 // # Corpus evidence
 //
@@ -490,10 +547,14 @@ func ownPath(k *ooxml.Element) bool {
 //     ooxmlimport/ink.docx prints its ink strokes, open curves unfilled
 //     by filled="f"; ooxmlimport/tdf105127.docx its freeform triangle.
 func (d *document) vmlCustom(k *ooxml.Element) *shape.Geometry {
-	if !k.Is(ooxml.NSV, "shape") {
-		return nil
+	var src shape.VMLSource
+	var ok bool
+	switch {
+	case k.Is(ooxml.NSV, "polyline"):
+		src, ok = polylineSource(k)
+	case k.Is(ooxml.NSV, "shape"):
+		src, ok = ooxml.VMLPath(k, d.vmlTypeOf(k))
 	}
-	src, ok := ooxml.VMLPath(k, d.vmlTypeOf(k))
 	if !ok {
 		return nil
 	}
