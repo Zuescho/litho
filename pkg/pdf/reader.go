@@ -1730,8 +1730,9 @@ func (r *Reader) HasSignatures(ctx context.Context) (_ bool, err error) {
 //
 // A check that cannot be finished never reads as within policy: when the
 // signed revision cannot be read, a comparison with it fails, or a bound on
-// what the checks read stops them, MDPValid is false and MDPInfo names what
-// was not checked and why.
+// what the checks read stops them, MDPValid is false and MDPUnchecked names
+// what was not checked and why. MDPUnchecked is empty when MDPValid is false
+// for a change the policy forbids.
 func (r *Reader) VerifySignatures(ctx context.Context, roots *x509.CertPool) (_ []models.SignatureValidation, err error) {
 	defer recoverToError(r.logger(), "Reader.VerifySignatures", &err)
 	return signature.VerifySignatures(ctx, r.doc, roots)

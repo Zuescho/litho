@@ -96,10 +96,17 @@ type SignatureValidation struct {
 	MDPPolicy int `json:"mdpPolicy,omitempty"`
 	// MDPValid reports that the changes made after signing comply with
 	// MDPPolicy. It is false when the check could not be finished, and
-	// MDPInfo then says what was not checked and why.
+	// MDPUnchecked is then set.
 	MDPValid bool `json:"mdpValid,omitempty"`
 	// MDPInfo explains the MDP outcome.
 	MDPInfo string `json:"mdpInfo,omitempty"`
+	// MDPUnchecked says what the check of MDPPolicy could not check and
+	// why, when it could not be finished: the signed bytes or what follows
+	// them could not be read, a comparison with the signed revision failed,
+	// or a bound on what the check reads stopped it. MDPValid is then false,
+	// which does not say the policy was broken. It is empty when the check
+	// ran to its end: MDPValid false then names a change MDPPolicy forbids.
+	MDPUnchecked string `json:"mdpUnchecked,omitempty"`
 }
 
 // DSSInfo represents the Document Security Store (/DSS) extracted from

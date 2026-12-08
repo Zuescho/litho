@@ -152,6 +152,9 @@ func TestEvaluateMDP_PageRemovalUncheckedWithoutASignedRevision(t *testing.T) {
 	if result.MDPValid || !strings.Contains(result.MDPInfo, "page removals") || !strings.Contains(result.MDPInfo, "not checked") {
 		t.Errorf("MDPValid = %v, MDPInfo %q: want MDPInfo to say page removals were not checked", result.MDPValid, result.MDPInfo)
 	}
+	if !strings.Contains(result.MDPUnchecked, "page removals") || !strings.Contains(result.MDPInfo, result.MDPUnchecked) {
+		t.Errorf("MDPUnchecked %q, MDPInfo %q: want the page removals named as unchecked, in the words of MDPInfo", result.MDPUnchecked, result.MDPInfo)
+	}
 }
 
 // streamObject is a stream object holding content.

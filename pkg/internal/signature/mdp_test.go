@@ -137,7 +137,7 @@ func TestClassifyModifications_P1_RejectsAny(t *testing.T) {
 		{ObjNum: 10, Type: "Font"},
 	}
 
-	violation := classifyModifications(objects, 1)
+	violation, _ := classifyModifications(objects, 1)
 	if violation == "" {
 		t.Error("expected violation for P=1 with any appended object")
 	}
@@ -148,7 +148,7 @@ func TestClassifyModifications_P1_AllowsXRef(t *testing.T) {
 		{ObjNum: 10, Type: "XRef", IsXRef: true},
 	}
 
-	violation := classifyModifications(objects, 1)
+	violation, _ := classifyModifications(objects, 1)
 	if violation != "" {
 		t.Errorf("unexpected violation for P=1 with only XRef: %s", violation)
 	}
@@ -160,7 +160,7 @@ func TestClassifyModifications_P2_AllowsFormField(t *testing.T) {
 		{ObjNum: 11, Type: "Sig"},
 	}
 
-	violation := classifyModifications(objects, 2)
+	violation, _ := classifyModifications(objects, 2)
 	if violation != "" {
 		t.Errorf("unexpected violation for P=2 with form fields: %s", violation)
 	}
@@ -173,7 +173,7 @@ func TestClassifyModifications_P2_RejectsPage(t *testing.T) {
 		{ObjNum: 10, Type: "Font"},
 	}
 
-	violation := classifyModifications(objects, 2)
+	violation, _ := classifyModifications(objects, 2)
 	if violation == "" {
 		t.Error("expected violation for P=2 with Font object")
 	}
@@ -184,7 +184,7 @@ func TestClassifyModifications_P2_RejectsNonWidgetAnnotation(t *testing.T) {
 		{ObjNum: 10, Type: "Annot", Subtype: "Text", IsAnnot: true},
 	}
 
-	violation := classifyModifications(objects, 2)
+	violation, _ := classifyModifications(objects, 2)
 	if violation == "" {
 		t.Error("expected violation for P=2 with a /Text annotation")
 	}
@@ -196,7 +196,7 @@ func TestClassifyModifications_P3_AllowsAnnotation(t *testing.T) {
 		{ObjNum: 11, FT: "Tx"},
 	}
 
-	violation := classifyModifications(objects, 3)
+	violation, _ := classifyModifications(objects, 3)
 	if violation != "" {
 		t.Errorf("unexpected violation for P=3 with annotations: %s", violation)
 	}
@@ -207,14 +207,14 @@ func TestClassifyModifications_P3_RejectsFont(t *testing.T) {
 		{ObjNum: 10, Type: "Font"},
 	}
 
-	violation := classifyModifications(objects, 3)
+	violation, _ := classifyModifications(objects, 3)
 	if violation == "" {
 		t.Error("expected violation for P=3 with Font object")
 	}
 }
 
 func TestClassifyModifications_EmptyObjects(t *testing.T) {
-	violation := classifyModifications(nil, 1)
+	violation, _ := classifyModifications(nil, 1)
 	if violation != "" {
 		t.Errorf("unexpected violation for empty objects: %s", violation)
 	}
@@ -416,5 +416,19 @@ func TestEvaluateMDP_AppendedAnnotations(t *testing.T) {
 				t.Errorf("MDPInfo %q does not report the violation", result.MDPInfo)
 			}
 		})
+	}
+}
+
+// TestClassifyModifications_UnreadIsUnchecked pins that an object stream
+// whose objects could not be read is reported as unchecked, and an object the
+// policy forbids is not.
+func TestClassifyModifications_UnreadIsUnchecked(t *testing.T) {
+	unread := []appendedObject{{ObjNum: 9, Type: "ObjStm", Unread: "damaged"}}
+	if violation, unchecked := classifyModifications(unread, 2); violation == "" || !unchecked {
+		t.Errorf("unread object stream: violation %q, unchecked %v, want a description and unchecked", violation, unchecked)
+	}
+	forbidden := []appendedObject{{ObjNum: 10, Type: "Font"}}
+	if violation, unchecked := classifyModifications(forbidden, 1); violation == "" || unchecked {
+		t.Errorf("forbidden object: violation %q, unchecked %v, want a description and checked", violation, unchecked)
 	}
 }

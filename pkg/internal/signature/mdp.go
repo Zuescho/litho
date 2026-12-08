@@ -137,6 +137,7 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	// file as appended data.
 	if !byteRangeReadable(sig.ByteRange, fileSize) {
 		result.MDPInfo = "signature /ByteRange does not describe bytes this file contains"
+		result.MDPUnchecked = result.MDPInfo
 		return
 	}
 
@@ -158,13 +159,15 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	appendedObjects, updateEnds, err := updates.after(ctx, signedEnd)
 	if err != nil {
 		result.MDPInfo = fmt.Sprintf("unable to parse appended data: %v", err)
+		result.MDPUnchecked = result.MDPInfo
 		return
 	}
 
 	// The comparisons below go through the current document: they spend
 	// what it holds, once a signature.
 	if err := workOf(ctx).spend(doc.XRefEntryCount()); err != nil {
-		result.MDPInfo = fmt.Sprintf("P=%d violation: changes after signing not checked: %v", sig.MDPPolicy, err)
+		result.MDPUnchecked = fmt.Sprintf("changes after signing not checked: %v", err)
+		result.MDPInfo = fmt.Sprintf("P=%d violation: %s", sig.MDPPolicy, result.MDPUnchecked)
 		return
 	}
 
@@ -176,24 +179,24 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	// only when the classifier objects to something, which is when they can
 	// change the verdict.
 	classified, note := withoutMetadata(ctx, doc, signed, appendedObjects)
-	violation := classifyModifications(classified, sig.MDPPolicy)
+	violation, unchecked := classifyModifications(classified, sig.MDPPolicy)
 	var validationData int
 	if violation != "" {
 		var ltvNote string
 		classified, validationData, ltvNote = withoutValidationData(ctx, doc, signed, classified, sig.MDPPolicy)
 		note += ltvNote
-		violation = classifyModifications(classified, sig.MDPPolicy)
+		violation, unchecked = classifyModifications(classified, sig.MDPPolicy)
 		if violation != "" && sig.MDPPolicy >= 2 {
 			var formNote string
 			classified, formNote = withoutFormData(ctx, doc, signed, classified, updateEnds, sig.MDPPolicy)
 			note += formNote
-			violation = classifyModifications(classified, sig.MDPPolicy)
+			violation, unchecked = classifyModifications(classified, sig.MDPPolicy)
 		}
 		if violation != "" && sig.MDPPolicy >= 2 {
 			var pageNote string
 			classified, pageNote = withoutInstantiatedPages(ctx, doc, signed, classified, sig.MDPPolicy)
 			note += pageNote
-			violation = classifyModifications(classified, sig.MDPPolicy)
+			violation, unchecked = classifyModifications(classified, sig.MDPPolicy)
 		}
 	}
 
@@ -205,7 +208,7 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 		note += tagNote
 		if len(untagged) < len(classified) {
 			classified = untagged
-			violation = classifyModifications(classified, sig.MDPPolicy)
+			violation, unchecked = classifyModifications(classified, sig.MDPPolicy)
 		}
 	}
 
@@ -224,10 +227,10 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 		// A comparison that cannot be made leaves unknown what it would
 		// have found, so the signature cannot be said to be within policy.
 		if err != nil {
-			violation = fmt.Sprintf("%s not checked: %v", revisionChecks(sig.MDPPolicy), err)
+			violation, unchecked = fmt.Sprintf("%s not checked: %v", revisionChecks(sig.MDPPolicy), err), true
 		} else {
 			held := func(num int) bool { return signed.held(ctx, rev, num) }
-			violation, note = compareRevisions(ctx, doc, rev, held, appendedObjects, classified, sig.MDPPolicy, note)
+			violation, unchecked, note = compareRevisions(ctx, doc, rev, held, appendedObjects, classified, sig.MDPPolicy, note)
 		}
 	}
 	note += signed.note()
@@ -236,6 +239,9 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 	case violation != "":
 		result.MDPValid = false
 		result.MDPInfo = fmt.Sprintf("P=%d violation: %s%s", sig.MDPPolicy, violation, note)
+		if unchecked {
+			result.MDPUnchecked = violation
+		}
 	case len(appendedObjects) == 0:
 		result.MDPValid = true
 		result.MDPInfo = fmt.Sprintf("no new objects after signing (P=%d)%s", sig.MDPPolicy, note)
@@ -255,9 +261,10 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 // classified those the exemptions for validation data, form data and
 // annotation tags left, and held reports whether the signed revision held a
 // number ([signedRevision.held]). A comparison that cannot be made is
-// reported as the change, naming what was not checked and why: what it would
-// have found is unknown, so the signature cannot pass.
-func compareRevisions(ctx context.Context, doc, rev *document.Document, held func(num int) bool, objects, classified []appendedObject, policy int, note string) (string, string) {
+// reported as the change, naming what was not checked and why, and unchecked
+// is then set: what it would have found is unknown, so the signature cannot
+// pass.
+func compareRevisions(ctx context.Context, doc, rev *document.Document, held func(num int) bool, objects, classified []appendedObject, policy int, note string) (violation string, unchecked bool, _ string) {
 	type check struct {
 		what string
 		run  func() (string, error)
@@ -283,13 +290,13 @@ func compareRevisions(ctx context.Context, doc, rev *document.Document, held fun
 	for _, c := range checks {
 		violation, err := c.run()
 		if err != nil {
-			return fmt.Sprintf("%s not checked: %v", c.what, err), note
+			return fmt.Sprintf("%s not checked: %v", c.what, err), true, note
 		}
 		if violation != "" {
-			return violation, note
+			return violation, false, note
 		}
 	}
-	return "", note
+	return "", false, note
 }
 
 // revisionChecks names what [compareRevisions] checks at policy, for a note
@@ -414,7 +421,9 @@ func keptName(dict ast.PdfDict, key ast.PdfName) string {
 }
 
 // classifyModifications checks whether the appended objects violate the MDP policy.
-// Returns an empty string if compliant, or a violation description.
+// Returns an empty string if compliant, or a violation description. unchecked
+// is set when the description names an object that could not be read to
+// check it, not a change the policy forbids.
 //
 // The policies are those of ISO 32000-1, 12.8.2.2, Table 254. P=1 permits no
 // change, P=2 permits filling in forms, instantiating page templates and
@@ -424,7 +433,7 @@ func keptName(dict ast.PdfDict, key ast.PdfName) string {
 // annotation, the /Subtype of each appended object, so it approximates that
 // comparison: it cannot tell a filled-in field from another change to an
 // object of the same type.
-func classifyModifications(objects []appendedObject, policy int) string {
+func classifyModifications(objects []appendedObject, policy int) (violation string, unchecked bool) {
 	for _, obj := range objects {
 		if obj.IsXRef {
 			// Every incremental update appends a cross-reference section
@@ -434,32 +443,32 @@ func classifyModifications(objects []appendedObject, policy int) string {
 			continue
 		}
 		if obj.Unread != "" {
-			return fmt.Sprintf("object %d is an object stream whose objects could not be read to check them: %s", obj.ObjNum, obj.Unread)
+			return fmt.Sprintf("object %d is an object stream whose objects could not be read to check them: %s", obj.ObjNum, obj.Unread), true
 		}
 
 		switch policy {
 		case 1:
 			// Table 254, P=1: any change invalidates the signature.
-			return fmt.Sprintf("object %d (%s) added after signing", obj.ObjNum, objDescription(obj))
+			return fmt.Sprintf("object %d (%s) added after signing", obj.ObjNum, objDescription(obj)), false
 
 		case 2:
 			// Table 254, P=2: form filling, page templates and signing.
 			if !isAllowedP2(obj) {
 				if obj.IsAnnot {
-					return fmt.Sprintf("object %d (%s) is an annotation, which P=2 permits only as a form field widget", obj.ObjNum, objDescription(obj))
+					return fmt.Sprintf("object %d (%s) is an annotation, which P=2 permits only as a form field widget", obj.ObjNum, objDescription(obj)), false
 				}
-				return fmt.Sprintf("object %d (%s) is not a form field or signature", obj.ObjNum, objDescription(obj))
+				return fmt.Sprintf("object %d (%s) is not a form field or signature", obj.ObjNum, objDescription(obj)), false
 			}
 
 		case 3:
 			// Table 254, P=3: P=2 plus annotation changes.
 			if !isAllowedP3(obj) {
-				return fmt.Sprintf("object %d (%s) is not a form field, signature, or annotation", obj.ObjNum, objDescription(obj))
+				return fmt.Sprintf("object %d (%s) is not a form field, signature, or annotation", obj.ObjNum, objDescription(obj)), false
 			}
 		}
 	}
 
-	return ""
+	return "", false
 }
 
 // isAllowedP2 returns true if the object is allowed under DocMDP P=2

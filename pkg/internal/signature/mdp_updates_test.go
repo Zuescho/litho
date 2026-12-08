@@ -53,6 +53,9 @@ func TestEvaluateMDP_AppendedObjectPastTheBound(t *testing.T) {
 	if result.MDPValid || !strings.Contains(result.MDPInfo, "unable to parse appended data: object 9") {
 		t.Errorf("MDPValid = %v, MDPInfo %q: want the refused object 9 reported", result.MDPValid, result.MDPInfo)
 	}
+	if !strings.Contains(result.MDPUnchecked, "unable to parse appended data: object 9") {
+		t.Errorf("MDPUnchecked %q: want the refused object 9 reported as unchecked", result.MDPUnchecked)
+	}
 
 	// A signature made after the update does not cover the object, and the
 	// update after it is judged as before.
@@ -131,6 +134,9 @@ func TestEvaluateMDP_VerificationWorkSpent(t *testing.T) {
 		}
 		if !strings.Contains(result.MDPInfo, "not checked: "+errVerificationWork.Error()) {
 			t.Fatalf("with %d left: MDPInfo %q: want the spent work reported", left, result.MDPInfo)
+		}
+		if !strings.Contains(result.MDPUnchecked, "not checked: "+errVerificationWork.Error()) {
+			t.Fatalf("with %d left: MDPUnchecked %q: want the spent work reported as unchecked", left, result.MDPUnchecked)
 		}
 	}
 }

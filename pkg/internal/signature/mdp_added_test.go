@@ -111,6 +111,9 @@ func TestEvaluateMDP_AddedPage(t *testing.T) {
 			if strings.Contains(result.MDPInfo, "not checked") {
 				t.Errorf("MDPInfo %q: a comparison did not run", result.MDPInfo)
 			}
+			if result.MDPUnchecked != "" {
+				t.Errorf("MDPUnchecked %q: the check ran to its end", result.MDPUnchecked)
+			}
 		})
 	}
 }
