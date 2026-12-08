@@ -1513,12 +1513,12 @@ func (e *engine) layoutBlockKids(b *box, cb cblock, bc *bfc, cursor float64, mc 
 		return e.pageOf(last.y+last.borderH()-1e-3) < p
 	}
 	// moveBefore moves the break before k to before prev, laying prev
-	// and k out again from the next page. Under Word's rules the whole
-	// run of siblings kept with the next that ends at prev goes with
-	// them when it fits a page with k ([engine.wordKeepChain]).
+	// and k out again from the next page. Under Word's and Writer's
+	// rules the whole run of siblings kept with the next that ends at
+	// prev goes with them ([engine.keepChain]).
 	moveBefore := func(k *box) float64 {
 		from := len(placed) - 1
-		if j := chainStart(); j < from && j >= snapFrom && e.wordKeepChain(placed[j:], k) {
+		if j := chainStart(); j < from && j >= snapFrom && e.keepChain(placed[j:], k) {
 			from = j
 		}
 		cursor := e.layoutBlock(placed[from], cbFor(e.pageOf(placed[from].y)+1), bc, restore(snaps[from-snapFrom]), mc, breakPush)
@@ -1815,17 +1815,37 @@ func (e *engine) floatBreakAfter(f *box) float64 {
 	return e.nextPage(f.y - f.m[css.Top] + f.marginH() - eps)
 }
 
-// wordKeepChain reports whether the run of siblings chain, each kept with
-// the next, moves to the next page whole with k, the box that ends it,
-// rather than its last box alone: under Word's rules (css.Style.WordRules)
-// it does when the run and k fit a page: keepNext (ECMA-376 Part 1,
+// keepChain reports whether the run of siblings chain, each kept with the
+// next, moves to the next page whole with k, the box that ends it, rather
+// than its last box alone. Under Word's rules (css.Style.WordRules) it
+// does when the run and k fit a page: keepNext (ECMA-376 Part 1,
 // 17.3.1.15) keeps each paragraph on the page of the next, which holds
-// through the run. A run longer than a page breaks where it falls.
-func (e *engine) wordKeepChain(chain []*box, k *box) bool {
-	if k.st.WordRules == 0 || len(chain) < 2 {
+// through the run, and a run longer than a page breaks where it falls.
+// Under Writer's (css.Office.WriterLines) it does whatever its length,
+// fo:keep-with-next (ODF 1.3, Part 3, 20.255) holding through the run, and
+// breaks where it falls on the page it moves to. A run that starts its
+// page never comes here.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/ToC-in-linked-frame-on-first-page-style.fodt:
+//     Writer prints none of a run of 17 headings below the two frames of
+//     page 1 and the whole run on page 2.
+//   - probe, odt: gotenberg/gotenberg:9.10.3 moves a run of 4, 9, 10, 11
+//     and 15 one-line paragraphs kept with the next, below 3 or 8 lines of
+//     a page of 11, to the next page whole; the runs of 11 and 15 fill it
+//     and break there, as a run of 15 from a page's top breaks after 11.
+func (e *engine) keepChain(chain []*box, k *box) bool {
+	if len(chain) < 2 {
 		return false
 	}
 	first, last := chain[0], chain[len(chain)-1]
+	if k.st.WriterLines && first.st.WriterLines {
+		return true
+	}
+	if k.st.WordRules == 0 {
+		return false
+	}
 	h := last.y + last.borderH() - first.y + k.borderH()
 	return h <= e.areaH(e.pageOf(first.y))
 }

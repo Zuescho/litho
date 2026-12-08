@@ -54,7 +54,7 @@ func TestBreakAvoid_ChainFromPageTop(t *testing.T) {
 
 // TestBreakAvoid_WordChainMovesWhole moves a run of boxes kept with the
 // next to the next page whole with the box that ends it under Word's
-// rules (see engine.wordKeepChain), where CSS's rules move the last box
+// rules (see engine.keepChain), where CSS's rules move the last box
 // of the run alone.
 func TestBreakAvoid_WordChainMovesWhole(t *testing.T) {
 	for _, tt := range []struct {
@@ -83,6 +83,48 @@ func TestBreakAvoid_WordChainMovesWhole(t *testing.T) {
 			if len(res.Pages) != 2 {
 				t.Fatalf("%d pages, want 2", len(res.Pages))
 			}
+			assertPixels(t, res, 1, tt.page1)
+		})
+	}
+}
+
+// TestBreakAvoid_WriterChainMovesWhole moves a run of boxes kept with the
+// next that starts below other content to the next page whole under
+// Writer's rules (see engine.keepChain), even when the run and the box
+// that ends it do not fit a page: the run then breaks where it falls on
+// that page. Word's rules and CSS's move the last box of the run alone.
+func TestBreakAvoid_WriterChainMovesWhole(t *testing.T) {
+	for _, tt := range []struct {
+		name   string
+		writer bool
+		word   int
+		page1  string
+	}{
+		{"writer rules", true, 0, `
+			RR__
+			____
+			____
+			____`},
+		{"word rules", false, 15, `
+			RR__
+			BB__
+			GG__
+			____`},
+		{"css rules", false, 0, `
+			RR__
+			BB__
+			GG__
+			____`},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			mods := func(c css.Color, h float64, m ...func(*css.Style)) *Node {
+				return el(sty(append([]func(*css.Style){height(h), width(2), bg(c), func(s *css.Style) {
+					s.WordRules = tt.word
+					s.WriterLines = tt.writer
+				}}, m...)...))
+			}
+			keep := func(s *css.Style) { s.BreakAfter = css.BreakAvoidPage }
+			res := run(t, doc(mods(red, 1), mods(blue, 1, keep), mods(lime, 1, keep), mods(blue, 1, keep), mods(lime, 2, keep), mods(red, 1)), page(4, 4))
 			assertPixels(t, res, 1, tt.page1)
 		})
 	}
