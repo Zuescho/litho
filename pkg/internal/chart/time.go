@@ -11,9 +11,9 @@ import (
 )
 
 // timeAxis lays a date axis out as Office lays it out in time: one slot a
-// day from the first date to the last, each category at its date's slot,
-// major ticks every major unit from the first date (ECMA-376 Part 1,
-// 21.2.2.39 dateAx).
+// day, month or year from the first date's to the last's, each category
+// at its date's slot, major ticks every major unit from the first slot
+// (ECMA-376 Part 1, 21.2.2.39 dateAx).
 //
 // # Corpus evidence
 //
@@ -25,16 +25,20 @@ import (
 //     last at the axis's end, and a label centred on each major date's
 //     slot.
 type timeAxis struct {
-	// first is the serial day of the first slot, slots the days from the
-	// first date to the last, both counted.
+	// base is the unit of a slot: TimeDays, TimeMonths or TimeYears.
+	base TimeUnit
+	// first is the serial day the first slot starts on, slots the slots
+	// from the first date's to the last's, both counted.
 	first float64
 	slots int
-	// day is each category's day, counted from first; NaN for a category
-	// with no date.
+	// day is the slot of each category, counted from first; NaN for a
+	// category with no date.
 	day []float64
 	// days and months are the major unit: a number of days, or of months
-	// when months is positive.
+	// when months is positive. On an axis whose slots are months or
+	// years, the major unit is step slots instead.
 	days, months int
+	step         int
 	// fixedDays and fixedMonths are a major unit the file fixes, zero for
 	// none.
 	fixedDays, fixedMonths int
@@ -52,13 +56,29 @@ const maxTimeSlots = 1 << 16
 const maxTimeTicks = 1024
 
 // newTimeAxis returns the time layout of a date axis ax over the
-// categories cats, nil when they are not all dates of whole days within
-// maxTimeSlots of each other, or when ax counts in months or years.
+// categories cats, nil when they are not all dates within maxTimeSlots
+// slots of each other. A slot is a day, or a calendar month or year when
+// ax counts in months or years (ECMA-376 Part 1, 21.2.2.18
+// baseTimeUnit): each date then falls in the slot of its month or year.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf165503.xlsx's line over 1/3/2021, 2/19/2021,
+//     4/5/2021, 12/11/2021 and 10/10/2022 on an axis counted in months
+//     prints in Excel 22 slots 16.0 pt apart, labelled 1/1/2021 to
+//     10/1/2022, the points of April, December and October 2022 at their
+//     months' labels.
+//   - libreoffice/pptx: chart2/tdf148117.pptx and chart2/1904NullDate.pptx
+//     print in PowerPoint four columns of yearly dates on an axis counted
+//     in years, labelled with each year's first day.
 func newTimeAxis(ax *Axis, cats Data) *timeAxis {
-	if ax == nil || ax.Kind != DateAxis || (ax.BaseTimeUnit != TimeAuto && ax.BaseTimeUnit != TimeDays) || !cats.numeric() {
+	if ax == nil || ax.Kind != DateAxis || !cats.numeric() {
 		return nil
 	}
-	t := &timeAxis{day: make([]float64, 0, min(cats.Len(), MaxPoints))}
+	t := &timeAxis{base: TimeDays, day: make([]float64, 0, min(cats.Len(), MaxPoints))}
+	if ax.BaseTimeUnit == TimeMonths || ax.BaseTimeUnit == TimeYears {
+		t.base = ax.BaseTimeUnit
+	}
 	lo, hi := math.Inf(1), math.Inf(-1)
 	for i := range min(cats.Len(), MaxPoints) {
 		v, ok := cats.number(i)
@@ -70,13 +90,15 @@ func newTimeAxis(ax *Axis, cats Data) *timeAxis {
 		if v < 1 || v > maxSerialDay {
 			return nil
 		}
+		v = t.slotOf(v)
 		t.day = append(t.day, v)
 		lo, hi = math.Min(lo, v), math.Max(hi, v)
 	}
 	if math.IsInf(lo, 0) || hi-lo >= maxTimeSlots {
 		return nil
 	}
-	t.first, t.slots = lo, int(hi-lo)+1 // fits int: under maxTimeSlots
+	t.slots = int(hi-lo) + 1 // fits int: under maxTimeSlots
+	t.first = t.startOf(lo)
 	for i, v := range t.day {
 		t.day[i] = v - lo
 	}
@@ -86,11 +108,67 @@ func newTimeAxis(ax *Axis, cats Data) *timeAxis {
 			t.fixedMonths = int(u) // fits int: at most maxTimeSlots
 		case TimeYears:
 			t.fixedMonths = 12 * int(u) // fits int: at most 12 times maxTimeSlots
-		case TimeAuto, TimeDays:
+		case TimeDays:
 			t.fixedDays = int(u) // fits int: at most maxTimeSlots
+		case TimeAuto:
+			// A major unit of no unit counts in the axis's base unit.
+			switch t.base {
+			case TimeMonths:
+				t.fixedMonths = int(u) // fits int: at most maxTimeSlots
+			case TimeYears:
+				t.fixedMonths = 12 * int(u) // fits int: at most 12 times maxTimeSlots
+			case TimeAuto, TimeDays:
+				t.fixedDays = int(u) // fits int: at most maxTimeSlots
+			}
 		}
 	}
 	return t
+}
+
+// slotOf returns the slot of the serial day v counted from the start of
+// the calendar: v itself on an axis of days, its month or its year on
+// one of months or years.
+func (t *timeAxis) slotOf(v float64) float64 {
+	d := serialDate(v)
+	switch t.base {
+	case TimeMonths:
+		return float64(d.Year()*12 + int(d.Month()) - 1)
+	case TimeYears:
+		return float64(d.Year())
+	case TimeAuto, TimeDays:
+	}
+	return v
+}
+
+// startOf returns the serial day slot s of slotOf starts on: the first
+// day of its month or year on an axis of months or years.
+func (t *timeAxis) startOf(s float64) float64 {
+	var d time.Time
+	switch t.base {
+	case TimeMonths:
+		n := int(s) // fits int: a month of a year under 10,000
+		d = time.Date(n/12, time.Month(n%12+1), 1, 0, 0, 0, 0, time.UTC)
+	case TimeYears:
+		d = time.Date(int(s), time.January, 1, 0, 0, 0, 0, time.UTC) // fits int: a year under 10,000
+	case TimeAuto, TimeDays:
+		return s
+	}
+	return math.Round(d.Sub(serialDate(0)).Hours() / 24)
+}
+
+// serialOf returns the serial day slot m, counted from the first, starts
+// on.
+func (t *timeAxis) serialOf(m int) float64 {
+	switch t.base {
+	case TimeMonths:
+		d := serialDate(t.first).AddDate(0, m, 0)
+		return math.Round(d.Sub(serialDate(0)).Hours() / 24)
+	case TimeYears:
+		d := serialDate(t.first).AddDate(m, 0, 0)
+		return math.Round(d.Sub(serialDate(0)).Hours() / 24)
+	case TimeAuto, TimeDays:
+	}
+	return t.first + float64(m)
 }
 
 // maxSerialDay is the last serial day a date axis reads, 9999-12-31, the
@@ -130,13 +208,42 @@ func (t *timeAxis) frac(i float64, between bool) float64 {
 // fit chooses the major unit for an axis length points long: the unit
 // the file fixes when it gives at most maxTimeTicks ticks, else Office's
 // automatic unit (officeTimeUnit).
+//
+// On an axis of months or years the unit is a whole number of slots:
+// the file's unit in months over the slot's months when the file fixes
+// one, else officeTimeUnit's for the points a day takes, the slot's
+// points over its mean days, one slot at least. The prints hold one
+// month a label (tdf165503's 16.0 pt slots); a wider unit on such an
+// axis is officeTimeUnit's step, not measured on one.
 func (t *timeAxis) fit(length float64) {
+	if t.base != TimeDays {
+		per := 1
+		mean := daysPerMonth
+		if t.base == TimeYears {
+			per, mean = 12, 12*daysPerMonth
+		}
+		t.days, t.months = 0, 0
+		t.step = 0
+		if t.fixedMonths > 0 {
+			t.step = max(t.fixedMonths/per, 1)
+			if len(t.majors()) < maxTimeTicks {
+				return
+			}
+		}
+		_, months := officeTimeUnit(length / float64(t.slots) / mean)
+		t.step = max(months/per, 1)
+		return
+	}
 	t.days, t.months = t.fixedDays, t.fixedMonths
 	if (t.days > 0 || t.months > 0) && len(t.majors()) < maxTimeTicks {
 		return
 	}
 	t.days, t.months = officeTimeUnit(length / float64(t.slots))
 }
+
+// daysPerMonth is the mean days of a month of the Gregorian calendar,
+// 365.2425 over 12.
+const daysPerMonth = 365.2425 / 12
 
 // officeTimeUnit returns the major unit Office gives a date axis whose
 // days are slot points apart: the days a label needs, officeTimePitch
@@ -187,11 +294,18 @@ var officeTimeSteps = [...]struct {
 	{365, 0, 12},
 }
 
-// majors returns the days, counted from the first slot, of the major
-// dates of the axis up to its end, the end included when one falls there,
-// at most maxTimeTicks.
+// majors returns the slots, counted from the first, of the major dates of
+// the axis up to its end, the end included when one falls there, at most
+// maxTimeTicks.
 func (t *timeAxis) majors() []int {
 	var out []int
+	if t.base != TimeDays {
+		step := max(t.step, 1)
+		for off := 0; off <= t.slots && len(out) < maxTimeTicks; off += step {
+			out = append(out, off)
+		}
+		return out
+	}
 	if t.months > 0 {
 		base := serialDate(t.first)
 		for k := 0; len(out) < maxTimeTicks; k++ {
@@ -317,7 +431,7 @@ func (d *dim) timeItems() []item {
 		if d.ax != nil && d.ax.Reverse {
 			f = 1 - f
 		}
-		items = append(items, item{formatLabel(d.timeFormat, t.first+float64(m), d.loc), f})
+		items = append(items, item{formatLabel(d.timeFormat, t.serialOf(m), d.loc), f})
 	}
 	return items
 }

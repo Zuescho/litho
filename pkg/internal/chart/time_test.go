@@ -95,6 +95,52 @@ func TestRender_OfficeTimeAxis(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeTimeAxisInMonths holds a date axis counted in months
+// or years under OfficeRules to one slot a calendar month or year from
+// the first date's to the last's, each point at the centre of its date's
+// slot, a label on the first day of each major slot.
+func TestRender_OfficeTimeAxisInMonths(t *testing.T) {
+	for _, tc := range []struct {
+		base  TimeUnit
+		dates []float64
+		slots float64
+		at    [3]float64
+		want  []string
+	}{
+		// 1/3/2021, 4/5/2021 and 12/11/2021: months 0, 3 and 11 of twelve.
+		{TimeMonths, []float64{44199, 44291, 44541}, 12, [3]float64{0, 3, 11}, []string{"1/1/2021", "2/1/2021", "3/1/2021"}},
+		// 6/30/2020, 1/1/2021 and 3/15/2023: years 0, 1 and 3 of four.
+		{TimeYears, []float64{44012, 44197, 44999}, 4, [3]float64{0, 1, 3}, []string{"1/1/2020", "1/1/2021", "1/1/2022"}},
+	} {
+		c := timeChart(tc.dates...)
+		c.Axes[0].BaseTimeUnit = tc.base
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 600, Height: 200})
+		var line *typeset.Path
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if p, ok := fr.(*typeset.Path); ok && p.Stroke != nil && near(p.Stroke.Color, blue) && line == nil {
+				line = p
+			}
+		})
+		if line == nil || len(line.Ops) < 3 {
+			t.Fatalf("base %v: no series line", tc.base)
+		}
+		x0, x1, x2 := line.Ops[0].P[0].X, line.Ops[1].P[0].X, line.Ops[2].P[0].X
+		slot := (x2 - x0) / (tc.at[2] - tc.at[0])
+		if math.Abs((x1-x0)-float64((tc.at[1]-tc.at[0])*slot)) > 1e-6 {
+			t.Errorf("base %v: second point %v pt after the first, want %v slots of %v", tc.base, x1-x0, tc.at[1]-tc.at[0], slot)
+		}
+		var labels []string
+		for _, s := range texts(frags) {
+			if strings.Count(s, "/") == 2 {
+				labels = append(labels, s)
+			}
+		}
+		if len(labels) != int(tc.slots) || strings.Join(labels[:3], " ") != strings.Join(tc.want, " ") {
+			t.Errorf("base %v: labels %q, want %v starting %q", tc.base, labels, tc.slots, tc.want)
+		}
+	}
+}
+
 // TestRender_OfficeTimeReserve holds a date axis whose labels Office turns
 // by 45 degrees to the room it keeps right of its last slot: a turned
 // line's width before officeRightRoom and officePad.
