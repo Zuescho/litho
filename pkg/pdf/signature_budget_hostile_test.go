@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // signedObject is one object a section of [signedFile] defines.
@@ -122,6 +123,23 @@ func manyKeys(n int) string {
 	return b.String()
 }
 
+// signedUpdates returns a certified file followed by n updates, each adding
+// a signature field and its value, signed over the file up to its end.
+func signedUpdates(n int) []byte {
+	f := certifiedBase()
+	fields := []string{"4 0 R", "7 0 R"}
+	for i := range n {
+		widget, value := 8+2*i, 9+2*i
+		fields = append(fields, fmt.Sprintf("%d 0 R", widget))
+		f.section(
+			signedObject{widget, fmt.Sprintf("<< /Type /Annot /Subtype /Widget /FT /Sig /T (s%d) /Rect [0 0 0 0] /P 3 0 R /V %d 0 R >>", i+1, value)},
+			signedObject{value, signatureValue},
+			signedObject{6, "<< /Fields [" + strings.Join(fields, " ") + "] /SigFlags 3 >>"},
+		)
+	}
+	return f.buf.Bytes()
+}
+
 // emptyDictStream returns an object stream of n objects, each a dictionary
 // holding an empty array, numbered from first, compressed.
 func emptyDictStream(first, n int) string {
@@ -152,8 +170,9 @@ func verifyCall(ctx context.Context, r *Reader) (string, error) {
 }
 
 // The documents certified at P=2 whose policy check held what an object
-// written after the signature parses to. A check that cannot read what was
-// appended reports the signature as not within policy.
+// written after the signature parses to, or read the updates once a
+// signature. A check that cannot read what was appended
+// reports the signature as not within policy.
 func init() {
 	cases := map[string]objectBudgetCase{
 		// One appended object of 4 million reals, a 16 MB file, parsed to
@@ -186,6 +205,15 @@ func init() {
 			opts:  objectBudgetLimits,
 			call:  verifyCall,
 			want:  "1 signatures, 0 within policy",
+		},
+		// 400 signatures, each over the revision its own update makes:
+		// every signature scanned and parsed the updates after it, 9.6 s.
+		"400 signatures over their own revisions, VerifySignatures": {
+			build:     func() []byte { return signedUpdates(400) },
+			call:      verifyCall,
+			want:      "401 signatures, 401 within policy",
+			timeBound: 5 * time.Second,
+			race:      true,
 		},
 	}
 	for name, c := range cases {

@@ -223,7 +223,7 @@ func TestClassifyModifications_EmptyObjects(t *testing.T) {
 func TestEvaluateMDP_NoPolicy(t *testing.T) {
 	sig := models.Signature{MDPPolicy: 0}
 	result := models.SignatureValidation{}
-	evaluateMDP(context.Background(), nil, sig, &result)
+	evaluateMDP(context.Background(), nil, sig, newAppendedUpdates(nil, nil), &result)
 
 	if result.MDPPolicy != 0 {
 		t.Errorf("expected MDPPolicy=0, got %d", result.MDPPolicy)
@@ -407,7 +407,7 @@ func TestEvaluateMDP_AppendedAnnotations(t *testing.T) {
 				ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1},
 			}
 			var result models.SignatureValidation
-			evaluateMDP(ctx, doc, sig, &result)
+			evaluateMDP(ctx, doc, sig, newAppendedUpdates(doc, []models.Signature{sig}), &result)
 
 			if result.MDPValid != tc.want {
 				t.Errorf("MDPValid = %v, want %v (MDPInfo %q)", result.MDPValid, tc.want, result.MDPInfo)

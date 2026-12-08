@@ -189,7 +189,8 @@ func TestEvaluateMDP_SpawnDecodeBudget(t *testing.T) {
 				t.Fatalf("NewDocument: %v", err)
 			}
 			var result models.SignatureValidation
-			evaluateMDP(ctx, doc, models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1}}, &result)
+			sig := models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1}}
+			evaluateMDP(ctx, doc, sig, newAppendedUpdates(doc, []models.Signature{sig}), &result)
 			if result.MDPValid != tc.want {
 				t.Fatalf("MDPValid = %v, want %v (MDPInfo %q)", result.MDPValid, tc.want, result.MDPInfo)
 			}

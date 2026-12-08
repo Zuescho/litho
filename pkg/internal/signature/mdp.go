@@ -119,8 +119,10 @@ func mdpPermission(ctx context.Context, doc *document.Document, obj ast.PdfObjec
 }
 
 // evaluateMDP checks whether the document was modified after the signature was
-// applied and whether those modifications comply with the MDP policy.
-func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signature, result *models.SignatureValidation) {
+// applied and whether those modifications comply with the MDP policy. updates
+// reads what was appended after the signed bytes, shared by the signatures of
+// one verification.
+func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signature, updates *appendedUpdates, result *models.SignatureValidation) {
 	if sig.MDPPolicy == 0 {
 		return
 	}
@@ -153,7 +155,7 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 
 	// There are bytes after the signed range. Parse the appended objects
 	// to determine if they violate the MDP policy.
-	appendedObjects, updates, err := parseAppendedObjects(ctx, doc, signedEnd, fileSize)
+	appendedObjects, updateEnds, err := updates.after(ctx, signedEnd)
 	if err != nil {
 		result.MDPInfo = fmt.Sprintf("unable to parse appended data: %v", err)
 		return
@@ -176,7 +178,7 @@ func evaluateMDP(ctx context.Context, doc *document.Document, sig models.Signatu
 		violation = classifyModifications(classified, sig.MDPPolicy)
 		if violation != "" && sig.MDPPolicy >= 2 {
 			var formNote string
-			classified, formNote = withoutFormData(ctx, doc, signed, classified, updates, sig.MDPPolicy)
+			classified, formNote = withoutFormData(ctx, doc, signed, classified, updateEnds, sig.MDPPolicy)
 			note += formNote
 			violation = classifyModifications(classified, sig.MDPPolicy)
 		}
@@ -365,6 +367,10 @@ type appendedObject struct {
 	// incremental update that holds the object, where the revision that
 	// update made ends. It is 0 when no marker follows the object.
 	UpdateEnd int64
+
+	// Offset is the file offset of the object's header, or of the header of
+	// the object stream that holds it.
+	Offset int64
 }
 
 // describeAppended records the entries classifyModifications reads from an

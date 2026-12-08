@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func limitedVerdict(ctx context.Context, t *testing.T, data []byte, signedEnd, p
 	doc := openLimited(t, data)
 	sig := models.Signature{MDPPolicy: policy, ByteRange: [4]int64{0, 1, 1, int64(signedEnd) - 1}}
 	var result models.SignatureValidation
-	evaluateMDP(ctx, doc, sig, &result)
+	evaluateMDP(ctx, doc, sig, newAppendedUpdates(doc, []models.Signature{sig}), &result)
 	return result
 }
 
@@ -51,6 +52,24 @@ func TestEvaluateMDP_AppendedObjectPastTheBound(t *testing.T) {
 	result := limitedVerdict(context.Background(), t, data, len(base), 2)
 	if result.MDPValid || !strings.Contains(result.MDPInfo, "unable to parse appended data: object 9") {
 		t.Errorf("MDPValid = %v, MDPInfo %q: want the refused object 9 reported", result.MDPValid, result.MDPInfo)
+	}
+
+	// A signature made after the update does not cover the object, and the
+	// update after it is judged as before.
+	signedAgain := len(data)
+	data = appendUpdate(t, data, updatedObject{6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R /V (Jane) >>"})
+	doc := openLimited(t, data)
+	first := models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1}}
+	second := models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(signedAgain) - 1}}
+	updates := newAppendedUpdates(doc, []models.Signature{first, second})
+	var r1, r2 models.SignatureValidation
+	evaluateMDP(context.Background(), doc, first, updates, &r1)
+	evaluateMDP(context.Background(), doc, second, updates, &r2)
+	if r1.MDPValid {
+		t.Errorf("the first signature passed: %q", r1.MDPInfo)
+	}
+	if !r2.MDPValid {
+		t.Errorf("the second signature failed: %q", r2.MDPInfo)
 	}
 }
 
@@ -66,6 +85,55 @@ func TestEvaluateMDP_PackedObjectPastTheBound(t *testing.T) {
 	}
 }
 
+// TestAppendedUpdates_SharedReadAgreesWithOwnRead pins that a signature takes
+// from the read its verification shares exactly what reading the bytes after
+// its own end finds, wherever that end falls: inside a marker, an object or an
+// object stream. An end inside an object header reads nothing.
+func TestAppendedUpdates_SharedReadAgreesWithOwnRead(t *testing.T) {
+	base := certifiedFormPDF(2)
+	data := appendUpdate(t, base,
+		updatedObject{6, "<< /Type /Annot /Subtype /Widget /FT /Tx /T (name) /Rect [20 20 120 40] /P 3 0 R /V (112 0 obj) >>"},
+		updatedObject{112, "<< /Type /XObject /Subtype /Form /BBox [0 0 1 1] /Length 9 >>\nstream\n12 0 obj\nendstream"},
+	)
+	data = packedUpdate(t, data, 20, []updatedObject{{21, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] >>"}, {22, "<< /FT /Tx /T (b) >>"}}, nil, true, nil, "")
+	data = appendUpdate(t, data, updatedObject{8, "<< /Type /Annot /Subtype /Text /Rect [0 0 1 1] /Contents (%%EOF 3 0 obj) >>"})
+
+	ctx := context.Background()
+	doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := models.Signature{MDPPolicy: 2, ByteRange: [4]int64{0, 1, 1, int64(len(base)) - 1}}
+	shared := newAppendedUpdates(doc, []models.Signature{first})
+	inside, across := 0, 0
+	for end := int64(len(base)); end < int64(len(data)); end++ {
+		gotObjects, gotEnds, gotErr := shared.after(ctx, end)
+		if _, ok := shared.tail.headerAcross(end); ok {
+			inside++
+			if gotErr == nil || !strings.Contains(gotErr.Error(), "end inside the object header") {
+				t.Fatalf("from byte %d, inside a header: the shared read gives %v", end, gotErr)
+			}
+			continue
+		}
+		if bytes.Contains(data[max(0, end-4):min(int64(len(data)), end+4)], []byte("%%EOF")) {
+			across++
+		}
+		wantObjects, wantEnds, wantErr := readAppended(ctx, doc, end, int64(len(data))).from(end)
+		if len(gotObjects) == 0 && len(wantObjects) == 0 {
+			gotObjects, wantObjects = nil, nil
+		}
+		if len(gotEnds) == 0 && len(wantEnds) == 0 {
+			gotEnds, wantEnds = nil, nil
+		}
+		if !reflect.DeepEqual(gotObjects, wantObjects) || !reflect.DeepEqual(gotEnds, wantEnds) || !reflect.DeepEqual(gotErr, wantErr) {
+			t.Fatalf("from byte %d: the shared read gives %v %v %v, the own read %v %v %v", end, gotObjects, gotEnds, gotErr, wantObjects, wantEnds, wantErr)
+		}
+	}
+	if inside == 0 || across == 0 {
+		t.Errorf("%d ends fell inside a header and %d near a marker, want some of each", inside, across)
+	}
+}
+
 // TestDescribeAppended_KeepsShortNames pins that a description keeps a long
 // name cut, so many descriptions of objects of long names hold little.
 func TestDescribeAppended_KeepsShortNames(t *testing.T) {
@@ -76,7 +144,7 @@ func TestDescribeAppended_KeepsShortNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	objects, _, err := parseAppendedObjects(ctx, doc, int64(len(certifiedFormPDF(2))), int64(len(data)))
+	objects, _, err := readAppended(ctx, doc, int64(len(certifiedFormPDF(2))), int64(len(data))).from(0)
 	if err != nil || len(objects) == 0 {
 		t.Fatalf("read %d objects, %v", len(objects), err)
 	}

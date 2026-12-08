@@ -176,7 +176,7 @@ func mdpVerdict(t *testing.T, data []byte, signedEnd, policy int) models.Signatu
 		ByteRange: [4]int64{0, 1, 1, int64(signedEnd) - 1},
 	}
 	var result models.SignatureValidation
-	evaluateMDP(ctx, doc, sig, &result)
+	evaluateMDP(ctx, doc, sig, newAppendedUpdates(doc, []models.Signature{sig}), &result)
 	return result
 }
 

@@ -15,13 +15,14 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/lexer"
 	"github.com/gotenberg/litho/pkg/internal/core/parser"
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // maxAppendedObjects bounds how many headers the scan of the bytes after the
 // signed ones parses and how many objects it describes, those an appended
 // object stream holds included. It is an anti-DoS guard, not spec-mandated:
-// each description outlives its parse until the signature is checked, and an
-// object stream decoded to the stream budget
+// each description outlives its parse until every signature of the
+// verification is checked, and an object stream decoded to the stream budget
 // can list tens of millions of objects. Twice the largest cross-reference
 // index of all corpora lets an update rewrite every object of the largest
 // document twice over; the updates after a real signature fill in a form or
@@ -42,11 +43,130 @@ var errAppendedObjects = fmt.Errorf("the updates after the signed bytes define m
 // objectHeaderRe matches "N G obj" headers in the appended data.
 var objectHeaderRe = regexp.MustCompile(`(\d+)\s+\d+\s+obj\b`)
 
-// parseAppendedObjects scans the bytes between signedEnd and fileEnd for
-// indirect object definitions and records the entries classifyModifications
-// reads. It also returns the file offset just past each end-of-file marker in
-// those bytes, in ascending order: where each incremental update ends
-// ([updateEndOffsets]).
+// appendedUpdates reads what the incremental updates after the signed bytes
+// of the signatures of one verification define. The bytes after a signature
+// that ends later are a part of those after one that ends earlier, so they
+// are read once, from the earliest end, and each signature takes the objects
+// at or after its own. It is used by one verification on one goroutine.
+type appendedUpdates struct {
+	doc   *document.Document
+	start int64
+
+	tail *appendedTail
+}
+
+// newAppendedUpdates returns the reader of what is appended after the signed
+// bytes of sigs, not yet read. Its shared read starts at the earliest signed
+// end of a signature [evaluateMDP] reads the appended bytes of.
+func newAppendedUpdates(doc *document.Document, sigs []models.Signature) *appendedUpdates {
+	u := &appendedUpdates{doc: doc, start: -1}
+	if doc == nil {
+		return u
+	}
+	size := doc.FileSize()
+	for _, sig := range sigs {
+		if sig.MDPPolicy == 0 || !byteRangeReadable(sig.ByteRange, size) {
+			continue
+		}
+		if end := sig.ByteRange[2] + sig.ByteRange[3]; end < size && (u.start < 0 || end < u.start) {
+			u.start = end
+		}
+	}
+	return u
+}
+
+// after returns the objects the bytes from signedEnd to the end of the file
+// define, and the file offset just past each end-of-file marker there, in
+// ascending order: where each incremental update ends. They are those of the
+// shared read at or after signedEnd, which are those reading from signedEnd
+// finds ([appendedTail.from]).
+func (u *appendedUpdates) after(ctx context.Context, signedEnd int64) ([]appendedObject, []int64, error) {
+	fileEnd := u.doc.FileSize()
+	if u.start < 0 || signedEnd < u.start {
+		return readAppended(ctx, u.doc, signedEnd, fileEnd).from(signedEnd)
+	}
+	if u.tail == nil {
+		u.tail = readAppended(ctx, u.doc, u.start, fileEnd)
+	}
+	return u.tail.from(signedEnd)
+}
+
+// appendedTail is what the bytes from start to the end of the file define.
+type appendedTail struct {
+	// objects are the objects found, in the order of their headers.
+	objects []appendedObject
+
+	// headers are the spans of the headers found, in file order, and
+	// markers the offsets just past each end-of-file marker.
+	headers [][2]int64
+	markers []int64
+
+	// refused are the objects whose parse would hold past the object bound,
+	// in file order.
+	refused []refusedObject
+
+	// err stops the read: every signature whose appended bytes it holds
+	// reports it.
+	err error
+}
+
+// refusedObject is an appended object whose parse was refused.
+type refusedObject struct {
+	offset int64
+	err    error
+}
+
+// headerAcross returns the start of the header t found that starts before end
+// and ends after it, and false when none does.
+func (t *appendedTail) headerAcross(end int64) (int64, bool) {
+	i, _ := slices.BinarySearchFunc(t.headers, end, func(h [2]int64, end int64) int {
+		if h[1] <= end {
+			return -1
+		}
+		return 1
+	})
+	if i < len(t.headers) && t.headers[i][0] < end {
+		return t.headers[i][0], true
+	}
+	return 0, false
+}
+
+// from returns the objects of t at or after offset end, the end-of-file
+// markers past it, and the error of t that concerns them.
+//
+// They are what scanning the bytes from end alone finds, since a header holds
+// no byte of another and nothing before a header decides where it starts. A
+// header of t across end is the one exception: scanning from end would read
+// its tail, or a part of its object number, as an object of its own, or miss
+// its object. The signed bytes then end inside an object's header, which a
+// signature that covers whole revisions never does, so the bytes after it are
+// reported as not read rather than judged by a guess. An end-of-file marker
+// across end is left out, as scanning from end leaves it out, and no object
+// starts inside one.
+func (t *appendedTail) from(end int64) ([]appendedObject, []int64, error) {
+	if t.err != nil {
+		return nil, nil, t.err
+	}
+	if at, ok := t.headerAcross(end); ok {
+		return nil, nil, fmt.Errorf("the signed bytes end inside the object header at byte %d", at)
+	}
+	for _, r := range t.refused {
+		if r.offset >= end {
+			return nil, nil, r.err
+		}
+	}
+	i, _ := slices.BinarySearchFunc(t.objects, end, func(o appendedObject, end int64) int {
+		if o.Offset < end {
+			return -1
+		}
+		return 1
+	})
+	j, _ := slices.BinarySearch(t.markers, end+int64(len(eofMarker)))
+	return t.objects[i:], t.markers[j:], nil
+}
+
+// readAppended scans the bytes between start and fileEnd for indirect object
+// definitions and records the entries classifyModifications reads.
 //
 // An object stream is not recorded itself: the objects it holds are, each
 // described exactly as an object written outside a stream would be. ISO
@@ -57,46 +177,51 @@ var objectHeaderRe = regexp.MustCompile(`(\d+)\s+\d+\s+obj\b`)
 //
 // Each object is parsed within the document's object bound
 // ([limits.MaxObjectBytes]), and nothing parsed is kept past its description.
-// An object past the bound is one the checks cannot read, so it fails the
-// read, and so do more headers or objects than [maxAppendedObjects]: what
-// lies past them goes unchecked.
-func parseAppendedObjects(ctx context.Context, doc *document.Document, signedEnd, fileEnd int64) ([]appendedObject, []int64, error) {
-	data, err := doc.ReadFileBytes(ctx, signedEnd, fileEnd-signedEnd)
+// An object past the bound is one the checks cannot read, so the signatures
+// whose appended bytes hold it report it. So do they more headers or objects
+// than [maxAppendedObjects]: what lies past them goes unchecked.
+func readAppended(ctx context.Context, doc *document.Document, start, fileEnd int64) *appendedTail {
+	t := &appendedTail{}
+	data, err := doc.ReadFileBytes(ctx, start, fileEnd-start)
 	if err != nil {
-		return nil, nil, err
+		t.err = err
+		return t
 	}
-	updateEnds := updateEndOffsets(data, signedEnd)
+	t.markers = updateEndOffsets(data, start)
 
 	objectLimit := limits.MaxObjectBytes(doc.Limits())
-	var objects []appendedObject
 	keep := func(ao appendedObject) error {
-		if len(objects) >= maxAppendedObjects {
+		if len(t.objects) >= maxAppendedObjects {
 			return errAppendedObjects
 		}
-		objects = append(objects, ao)
+		t.objects = append(t.objects, ao)
 		return nil
 	}
 
 	// The headers are found one at a time from where the last one ends, as
-	// successive non-overlapping matches are, so none is held past its parse.
-	for at, headers := 0, 0; ; headers++ {
+	// successive non-overlapping matches are, so their spans are only held
+	// within the bound.
+	for at := 0; ; {
 		loc := objectHeaderRe.FindIndex(data[at:])
 		if loc == nil {
-			return objects, updateEnds, nil
+			return t
 		}
 		loc[0], loc[1] = loc[0]+at, loc[1]+at
 		at = loc[1]
-		if headers >= maxAppendedObjects {
-			return nil, nil, errAppendedObjects
+		if len(t.headers) >= maxAppendedObjects {
+			t.err = errAppendedObjects
+			return t
 		}
-		if headers%100 == 0 {
+		if len(t.headers)%100 == 0 {
 			if err := ctx.Err(); err != nil {
-				return nil, nil, err
+				t.err = err
+				return t
 			}
 		}
+		offset := start + int64(loc[0])
+		t.headers = append(t.headers, [2]int64{offset, start + int64(loc[1])})
 
 		// Parse the object starting at the header position.
-		offset := signedEnd + int64(loc[0])
 		lex := lexer.NewLexer(ioat.NewReader(doc.RawReader(), fileEnd, offset))
 		obj, err := parser.NewParser(lex).WithObjectLimit(objectLimit).ParseObject(ctx)
 
@@ -107,15 +232,16 @@ func parseAppendedObjects(ctx context.Context, doc *document.Document, signedEnd
 			doc.Logger.Debug("reading appended object header", slog.Any("err", serr))
 		}
 		if errors.Is(err, parser.ErrObjectTooLarge) {
-			return nil, nil, fmt.Errorf("object %d at byte %d: %w", objNum, offset, err)
+			t.refused = append(t.refused, refusedObject{offset, fmt.Errorf("object %d at byte %d: %w", objNum, offset, err)})
+			continue
 		}
 		if err != nil {
 			continue
 		}
 
-		end := updateEnd(updateEnds, offset)
+		end := updateEnd(t.markers, offset)
 		describe := func(ao appendedObject) error {
-			ao.UpdateEnd = end
+			ao.UpdateEnd, ao.Offset = end, offset
 			return keep(ao)
 		}
 		if stream, ok := obj.(ast.PdfStream); ok && dictName(stream.Dict, "Type") == "ObjStm" {
@@ -124,7 +250,8 @@ func parseAppendedObjects(ctx context.Context, doc *document.Document, signedEnd
 			err = describe(describeAppended(int(objNum), obj))
 		}
 		if err != nil {
-			return nil, nil, err
+			t.err = err
+			return t
 		}
 	}
 }
