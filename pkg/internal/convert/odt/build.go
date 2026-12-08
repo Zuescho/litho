@@ -279,10 +279,6 @@ type heading struct {
 	// contents entry shows. plain is the number without its level's
 	// prefix and suffix.
 	label, text, plain string
-	// placed is the box holding a label of the label width and position
-	// mode ([builder.positionedLabel]), nil for another label: no
-	// character parts it from the text.
-	placed *layout.Node
 }
 
 // warn records a warning once per construct: what is a fixed word that
@@ -933,8 +929,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 					kids := make([]*layout.Node, 0, 2+len(n.Children))
 					switch {
 					case outline != nil && widthAndPosition(outline):
-						h.placed = b.positionedLabel(lbl, t, outline, n.Style)
-						kids = append(kids, h.placed)
+						kids = append(kids, b.positionedLabel(lbl, t, outline, n.Style))
 					case follow == "\n":
 						kids = append(kids, b.run(lbl, t), b.node(&layout.Node{Kind: layout.LineBreak, Style: n.Style}))
 					default:

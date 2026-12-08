@@ -751,7 +751,23 @@ func TestConvert_OutlineLabelWidthAndPosition(t *testing.T) {
 	}
 }
 
-// TestConvert_ListHeadingOutlineTitle bookmarks a heading in a numbered
+// TestConvert_OutlineTitleAfterBareNumber parts the number nothing
+// follows from its heading's text in the bookmark, where the body draws
+// them joined.
+func TestConvert_OutlineTitleAfterBareNumber(t *testing.T) {
+	styles := `<text:outline-style style:name="Outline"><text:outline-level-style text:level="1" style:num-format="1" style:num-suffix=".">` +
+		`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="nothing"/></style:list-level-properties>` +
+		`</text:outline-level-style></text:outline-style>`
+	body := `<text:h text:outline-level="1">Head</text:h>`
+	res := convertDoc(t, doc{styles: styles, body: body}.pack(t), office.Options{})
+	if got := pageText(res.Pages[0]); !strings.Contains(got, "1.Head") {
+		t.Errorf("body = %q, want the number joined to the text", got)
+	}
+	if len(res.Outline) != 1 || res.Outline[0].Title != "1. Head" {
+		t.Errorf("outline = %+v", res.Outline)
+	}
+}
+
 // list with its label first.
 //
 // # Corpus evidence
