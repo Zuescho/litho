@@ -353,6 +353,12 @@ const maxNesting = 64
 //     which sets doNotUseHTMLParagraphAutoSpacing: Word sets a Heading 1
 //     of 6 points before 12 points below a Text paragraph of 6 points
 //     after.
+//   - probe, docx: spacing-html-off.docx (no compatibility mode) and
+//     spacing-html-off-mode15.docx (mode 15), printed by Word for the
+//     web, both under doNotUseHTMLParagraphAutoSpacing: 30 points
+//     between a paragraph of 12 after and one of 18 before, 12 between
+//     6 after and 6 before; spacing-html-on.docx, without the setting,
+//     18 and 6.
 func (d *document) finish(bs []blockNode, flowStart bool) []*layout.Node {
 	out := make([]*layout.Node, 0, len(bs))
 	var list *layout.Node
