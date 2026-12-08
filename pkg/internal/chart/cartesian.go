@@ -53,10 +53,10 @@ type dim struct {
 	loc models.Locale
 	// other is the crossing dimension.
 	other *dim
-	// box is the length along d of the room an oblique three-dimensional
-	// plot's projected box fills, its front plane and the rise or run of
-	// its depth, 0 for any other plot (officeCountLength).
-	box float64
+	// counted is the front plane whose length Office counts d's labels on
+	// (officeCountLength): inner but for a turned plot before its last
+	// pass.
+	counted typeset.Rect
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -300,14 +300,16 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		if pj != nil && (last || !pj.turned) {
 			front = pj.layout(rd, g0, x, inner)
 		}
+		// Before its last pass the turned view counts its value axes on
+		// the front plane its box would take in inner, which the last
+		// pass draws them along (officeCountLength).
+		counted := front
+		if pj != nil && pj.turned && !last {
+			counted = pj.layout(rd, g0, x, inner)
+		}
 		for _, d := range all {
 			d.inner = front
-			if pj != nil && !pj.turned {
-				d.box = inner.Width
-				if d.vertical {
-					d.box = inner.Height
-				}
-			}
+			d.counted = counted
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -674,6 +676,7 @@ func (rd *renderer) data(d Data) Data {
 // auto returns d's automatic scale under opt, its ends trimmed where d
 // trims them.
 func (d *dim) auto(opt scaleOptions) scale {
+	opt.trimmed = d.trimEnds && d.vertical
 	sc := autoScale(d.ax, d.lo, d.hi, opt)
 	if d.trimEnds {
 		sc = trimScale(sc, d.ax, d.lo, d.hi)
@@ -695,9 +698,8 @@ func (d *dim) auto(opt scaleOptions) scale {
 //     chart-bar's 2-D columns and bars over the same data run from 0 to
 //     6; its 3-D column chart with a depth axis, over the same data, runs
 //     from 0 to 6 by 2, 6 being the first multiple of 2 the data reach.
-//     Its 3-D line, on a slide of its own, runs from 0 to 5 by 0.5: the
-//     end is this rule's, the unit is not, the axis from 0 to 6 taking
-//     twelve intervals of 0.5 where the automatic scale stops at ten.
+//     Its 3-D line, on a slide of its own, runs from 0 to 5 by 0.5, the
+//     unit counted on the axis this rule leaves (trimmedEnds).
 //   - openxmlsdk/pptx: Chart_3D_Column_.pptx's 3-D columns, whose data
 //     reach 5, are labelled 0 to 5 by 1 by PowerPoint, the unit of the
 //     axis from 0 to 6.

@@ -143,32 +143,35 @@ func TestHull(t *testing.T) {
 
 // TestRender_Office3DValueAxisEnd holds a three-dimensional value axis
 // under OfficeRules to the multiple of its major unit the data reach,
-// without LibreOffice's interval for data at the end: data up to 4 run
-// to 4, and data up to 5 run to 5 by the unit of the axis from 0 to 6, 1,
-// not by the half unit the axis from 0 to 5 has room for.
+// without LibreOffice's interval for data at the end, its unit counted on
+// the axis without that interval: data up to 4 run to 4; data up to 5 run
+// to 5 by 0.5 where the front plane holds ten 12 pt labels, though the
+// axis to 5.5 takes eleven intervals, and by 1 where it holds nine.
 func TestRender_Office3DValueAxisEnd(t *testing.T) {
 	for _, tc := range []struct {
-		top           float64
+		top, height   float64
 		want, refused []string
 	}{
-		{4, []string{" 3.5 ", " 4 "}, []string{" 4.5 "}},
-		{5, []string{" 4 ", " 5 "}, []string{" 0.5 ", " 4.5 ", " 6 "}},
+		{4, 300, []string{" 3.5 ", " 4 "}, []string{" 4.5 "}},
+		{5, 300, []string{" 4.5 ", " 5 "}, []string{" 5.5 ", " 6 "}},
+		{5, 160, []string{" 4 ", " 5 "}, []string{" 0.5 ", " 4.5 ", " 6 "}},
 	} {
 		c := column3D()
 		c.Rules = OfficeRules
 		c.Groups[0].Series[0].Values = Data{Values: nums(tc.top, 2, 3, 4), Cached: true}
 		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
-		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: 300})
+		c.Axes[1].Style = TextStyle{Size: 12}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: tc.height})
 		// The category labels come first: the value axis's follow them.
 		got := " " + strings.Join(texts(frags)[4:], " ") + " "
 		for _, w := range tc.want {
 			if !strings.Contains(got, w) {
-				t.Errorf("data up to %v: labels = %q, want %q among them", tc.top, got, w)
+				t.Errorf("data up to %v, %v pt: labels = %q, want %q among them", tc.top, tc.height, got, w)
 			}
 		}
 		for _, r := range tc.refused {
 			if strings.Contains(got, r) {
-				t.Errorf("data up to %v: labels = %q, want no %q", tc.top, got, r)
+				t.Errorf("data up to %v, %v pt: labels = %q, want no %q", tc.top, tc.height, got, r)
 			}
 		}
 	}
@@ -193,11 +196,11 @@ func TestRender_OfficeObliqueTakesOfficeRoom(t *testing.T) {
 	}
 }
 
-// TestRender_OfficeObliqueCountsItsBox counts the value axis of an Office
-// oblique 3-D plot on its projected box, the front plane and the rise of
-// its depth: 0 to 30 by 10 over 12 to 30 in a short frame, where the front
-// plane's count gives 0 to 40 by 20.
-func TestRender_OfficeObliqueCountsItsBox(t *testing.T) {
+// TestRender_OfficeObliqueCountsItsFrontPlane counts the value axis of an
+// Office oblique 3-D plot on its front plane, without the interval the
+// border rule adds: 0 to 30 by 10 over 12 to 30 in a short frame, where
+// the axis to 40 takes four intervals the front plane has no room for.
+func TestRender_OfficeObliqueCountsItsFrontPlane(t *testing.T) {
 	c := column3D()
 	c.Rules, c.PowerPoint = OfficeRules, true
 	c.Groups[0].Series = c.Groups[0].Series[:1]
@@ -233,6 +236,16 @@ func TestTrimScale_DropsTheIntervalNoValueReaches(t *testing.T) {
 		got := trimScale(tc.sc, tc.ax, tc.lo, tc.hi)
 		if got.min != tc.wantMin || math.Abs(got.max-tc.wantMax) > 1e-12 || got.major != tc.sc.major {
 			t.Errorf("%s: from %v to %v by %v, want from %v to %v by %v", tc.name, got.min, got.max, got.major, tc.wantMin, tc.wantMax, tc.sc.major)
+		}
+		if tc.sc.log > 0 {
+			continue
+		}
+		// The count the automatic scale makes without the dropped
+		// intervals agrees with the scale trimScale leaves.
+		autoMin, autoMax := tc.ax == nil || math.IsNaN(tc.ax.Min), tc.ax == nil || math.IsNaN(tc.ax.Max)
+		dropped := math.Round((tc.sc.max - tc.sc.min - (got.max - got.min)) / tc.sc.major)
+		if n := trimmedEnds(tc.sc.min, tc.sc.max, tc.sc.major, tc.lo, tc.hi, autoMin, autoMax); n != dropped {
+			t.Errorf("%s: trimmedEnds = %v, want %v", tc.name, n, dropped)
 		}
 	}
 }

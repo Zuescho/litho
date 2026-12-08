@@ -613,28 +613,39 @@ func officeLabelIntervals(length, h float64) int {
 
 // officeCountLength returns the length Office counts the labels of d, a
 // value axis up the chart, on: the plot area's length with the room the
-// category labels take past one line given back (officeLabelExcess), or,
-// for an oblique three-dimensional plot, the height of its projected box,
-// the front plane and the rise of its depth, not the front plane the axis
-// is drawn along.
+// category labels take past one line given back (officeLabelExcess). The
+// front plane of a three-dimensional plot is its plot area: the rise of
+// its depth does not count. The turned view counts on that front plane
+// from its first pass, though it lays its labels out against the flat
+// plot area until its last.
 //
 // # Corpus evidence
 //
 //   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
 //     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
-//     0 to 30 by 10 on a front plane 51.5 pt high, the count of four
-//     intervals the border rule's 0 to 40 takes before the end no value
-//     reaches is dropped (trimScale), which the front plane's count of
-//     three refuses; 0 to 30 by 10 again on 79.4 pt, refusing seven
-//     intervals of 5; by 5 from 107.7 pt. Depth percentages of 50 to 200
-//     and gap depths of 0 to 500 at 2.4 in keep 0 to 30 by 5.
+//     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
+//     107.7 pt, three and five labels' room for the trimmed axis
+//     (trimmedEnds), then seven. Depth percentages of 50 to 200 and gap
+//     depths of 0 to 500 at 2.4 in keep 0 to 30 by 5.
+//   - litho/pptx: chart-3d's clustered 3-D columns over data up to 5 take
+//     0 to 5 by 1 on a front plane 155 pt high in 12 pt labels, room for
+//     nine; its projected box, 170 pt, has room for the ten intervals of
+//     0.5 PowerPoint refuses.
 //   - probe, xlsx: Excel's right-angled columns and bars in frames 8 to
 //     20 rows high keep their counts under the rule.
+//   - openxmlsdk/pptx: v2FxTestFiles/presentation/Chart_3D_Column_.pptx,
+//     turned: PowerPoint labels 0 to 5 by 1 and sizes the plot for those
+//     labels; counted on the flat plot area, 345 pt high, the first passes
+//     would label by 0.5 and keep room for labels such as "4.5".
 func (rd *renderer) officeCountLength(d *dim) float64 {
-	if d.box > 0 {
-		return d.box
+	n := d.length()
+	if d.counted.Width > 0 && d.counted.Height > 0 {
+		n = d.counted.Width
+		if d.vertical {
+			n = d.counted.Height
+		}
 	}
-	return d.length() + rd.officeLabelExcess(d.other)
+	return n + rd.officeLabelExcess(d.other)
 }
 
 // officeSpanCap is the most units Office's automatic unit gives the data's

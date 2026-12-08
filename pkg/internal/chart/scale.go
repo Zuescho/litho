@@ -68,6 +68,10 @@ type scaleOptions struct {
 	// Office's cap (officeSpanCap), where maxCount counts the whole axis
 	// against its labels alone.
 	spanCap int
+	// trimmed counts an axis against maxCount without the interval at an
+	// automatic end that no value reaches (trimScale), the axis Office
+	// draws in three dimensions.
+	trimmed bool
 }
 
 // autoScale returns the scale of an axis over the values [lo, hi], with
@@ -238,6 +242,9 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 			}
 		}
 		count := math.Floor((aMax-aMin)/dist + 1e-9)
+		if opt.trimmed {
+			count -= trimmedEnds(aMin, aMax, dist, srcMin, srcMax, autoMin, autoMax)
+		}
 		if count <= float64(maxCount) && (opt.spanCap <= 0 || !autoDist || span <= float64(opt.spanCap)+1e-9) {
 			break
 		}
@@ -255,6 +262,47 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 		sc.major = (sc.max - sc.min) / maxAutoTicks
 	}
 	return sc
+}
+
+// trimmedEnds returns how many intervals trimScale drops from the axis
+// from aMin to aMax by dist over the values [lo, hi]: one at each
+// automatic end other than zero past the first multiple of dist the
+// values reach. Office counts a three-dimensional value axis up the chart
+// without them, against its labels and against the automatic scale's cap
+// of ten; a value axis across the chart is counted whole
+// (officeHorizontalIntervals).
+//
+// # Corpus evidence
+//
+//   - litho/pptx: chart-3d's 3-D line over data up to 5, its value axis
+//     208 pt long in 12 pt labels: PowerPoint labels 0 to 5 by 0.5, ten
+//     intervals once the one to 5.5 the border rule adds is dropped, where
+//     the axis before the drop takes eleven, past the cap.
+//   - probe, pptx: 3-D columns over 12 to 87, 18 pt bold Arial values,
+//     frames 5.4 in wide: PowerPoint labels 0 to 90 by 10 in a frame 3.8
+//     in high, nine intervals once the one to 100 is dropped, and 0 to 100
+//     by 20 in frames 2.6 to 3.4 in high; the same columns turned at
+//     perspective 30 over 12 to 30 in Calibri 10, frames 3.0 in wide and
+//     1.4 to 3.3 in high, take 0 to 40 by 20, then 0 to 30 by 10, then by
+//     5, the counts of the trimmed axis on the drawn one.
+//   - probe, xlsx: Excel's 3-D columns over 12 to 30 at perspective 30
+//     in sheet frames: one labelled 0 to 30 by 5, six intervals, where
+//     the whole axis to 35 has room for 0 to 30 by 10 alone.
+//   - probe, pptx: right-angled 3-D bars over 12 to 30 in Calibri 10,
+//     frames 2.4 in high and 2.0 to 4.0 in wide, are labelled across 0 to
+//     40 by 20, then 0 to 30 by 10, then by 5 at 4.0 in, the counts of the
+//     whole axis.
+func trimmedEnds(aMin, aMax, dist, lo, hi float64, autoMin, autoMax bool) float64 {
+	eps := float64(1e-9 * dist)
+	n := 0.0
+	if autoMax && aMax != 0 && aMax-dist > aMin && aMax-dist >= hi-eps {
+		aMax -= dist
+		n++
+	}
+	if autoMin && aMin != 0 && aMin+dist < aMax && aMin+dist <= lo+eps {
+		n++
+	}
+	return n
 }
 
 // logScale returns the logarithmic scale of [lo, hi]: the decades the
