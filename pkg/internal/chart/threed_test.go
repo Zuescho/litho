@@ -407,6 +407,39 @@ func TestRender_PowerPointPlacedBoxCountsClearOfTheEdge(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedBoxKeepsLabelsInside lays out PowerPoint's
+// right-angled box in a plot area the file places so near the chart's left
+// edge that its value labels, 0 to 100 by 20 in 18 pt Ahem, would stand
+// left of it: PowerPoint moves the plot area right until they stand
+// powerPointLabelInset inside the edge, where Excel leaves them.
+func TestRender_PowerPointPlacedBoxKeepsLabelsInside(t *testing.T) {
+	left := func(powerPoint bool) float64 {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, powerPoint
+		c.Groups[0].GapDepth = 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Values = Data{Values: nums(40, 20, 30, 90), Cached: true}
+		}
+		c.PlotLayout = &ManualLayout{X: 0.02, Y: 0.05, Width: 0.6, Height: 0.5, Inner: true}
+		x := math.Inf(1)
+		walk(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300}), 0, func(fr typeset.Fragment, _ int) {
+			// The value labels stand left of the numbered categories.
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text >= "0" && tx.Glyphs[0].Text <= "9" {
+				x = math.Min(x, tx.Origin.X)
+			}
+		})
+		return x
+	}
+	if got := left(true); math.Abs(got-powerPointLabelInset) > 0.01 {
+		t.Errorf("PowerPoint: value labels start %.3f pt from the chart's edge, want %v", got, powerPointLabelInset)
+	}
+	if got := left(false); got >= 0 {
+		t.Errorf("Excel: value labels start %.3f pt from the chart's edge, want left of it", got)
+	}
+}
+
 // TestRender_PowerPointPlacedBoxLabels lays out the labels of PowerPoint's
 // right-angled box in a plot area the file places as under an automatic
 // one: the category labels officeUnderLabelGap under the front plane in

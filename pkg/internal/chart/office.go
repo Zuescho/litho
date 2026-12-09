@@ -998,6 +998,29 @@ func (rd *renderer) valueLabelsInset(ys []*dim) (float64, bool) {
 //     alike either way stand 4.28 to 5.42 pt from it.
 const powerPointLabelClearance = 4.26
 
+// powerPointLabelInset is the least distance, in points, PowerPoint keeps
+// from the chart's left edge to the first value labels of its right-angled
+// box in a plot area the file places, those laid out before the end of the
+// axis goes (powerPointKeptRoom): a placed plot area that would put them
+// nearer moves right by the difference before the plot area takes back
+// the room its final labels give (keptRoom.grow).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns without hPercent,
+//     values "0" to "100" in 18 pt bold Arial, plot areas placed so that
+//     litho's labels would stand 16.5 to 21.7 pt left of the chart's edge
+//     (frames 199 to 244 pt wide, categories at 10 pt): PowerPoint prints
+//     them 3.40 to 3.43 pt inside it on six slides, the box moved right.
+//   - probe, pptx: the same chart on 35 more slides whose first labels
+//     would stand nearer the edge than this, ending at "90", "900" or
+//     "100" (frames 361.9 to 407.1 pt wide or 3.9 to 4.8 in high, with and
+//     without hPercent): PowerPoint prints the final labels 3.6 to 8.7 pt
+//     inside the edge; moved by this rule and grown back, litho's print 0.1
+//     to 1.4 pt left of PowerPoint's, where without it they print 1.1 to
+//     11.2 pt left of them.
+const powerPointLabelInset = 3.4
+
 // officeLabelRoom returns the room the labels of x, a category axis under
 // the plot area, take below its line, their gap included: down to the
 // bottom of their lines, or in PowerPoint to the baseline of the last line

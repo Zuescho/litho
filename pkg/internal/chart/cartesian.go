@@ -448,6 +448,11 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			fit(false)
 			if c.PowerPoint {
 				clear = pj.kept && rd.powerPointLabelsClear(ys)
+				if in, ok := rd.valueLabelsInset(ys); ok && in < powerPointLabelInset {
+					// PowerPoint moves the plot area right to keep those
+					// labels inside the chart.
+					inner.X += powerPointLabelInset - in
+				}
 				// PowerPoint keeps the room these first labels take around
 				// the plot area: what the final labels give back, the plot
 				// area takes.
