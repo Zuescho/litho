@@ -896,6 +896,14 @@ func (d *document) absoluteTab(rs *css.Style, c *ooxml.Element) *css.Style {
 //     paragraph after them at their line pitch, 14.5 points, with no
 //     space; without the setting (spacing-html-on.docx) 14 points
 //     separate each.
+//   - probe, docx: spacing-auto-stated.docx, printed by Word for the
+//     web: under the setting, two paragraphs stating 5 points before and
+//     after beside beforeAutospacing and afterAutospacing stand 24.5
+//     points apart, their 14.5-point line pitch and the 10 points they
+//     state between them, and 19.5 points from their neighbours stating
+//     0; one stating 24 points stands 38.5 points from each neighbour.
+//     Without the setting (spacing-auto-stated-on.docx) 28.5 points
+//     part every pair, the automatic 14 points whatever is stated.
 func spacingOf(pp paraProps) (float64, float64) {
 	var before, after float64
 	if pp.before != nil {
