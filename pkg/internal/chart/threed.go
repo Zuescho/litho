@@ -146,6 +146,10 @@ type projection struct {
 	// percentage, 0 when the box takes the whole plot area
 	// (proportioned).
 	hp float64
+	// kept sizes the oblique view's box under [OfficeRules] when the view
+	// states no height percentage: its front plane keeps the plot area's
+	// proportions (officeRightAngleMargin).
+	kept bool
 
 	// turned selects the turned view; the fields below are its own.
 	turned bool
@@ -276,6 +280,7 @@ func (rd *renderer) threeD(g0 *Group) *projection {
 	if rd.office() && numeric.Positive(v.Height) {
 		p.hp = clampFinite(v.Height, 5, 500) / 100
 	}
+	p.kept = rd.office() && p.hp == 0
 	return p
 }
 
@@ -289,8 +294,9 @@ func (v *View3D) depthPercent() float64 {
 
 // layout sizes the projection for g0 against the category dimension x and
 // returns the front plane: inside inner, the rectangle the projected plot
-// fills, for the oblique view, or the box its height percentage gives
-// centred on it (proportioned); centred on it for the turned view. A solid
+// fills, for the oblique view, or under [OfficeRules] the box its height
+// percentage or the plot area's proportions give, centred on it
+// (proportioned); centred on it for the turned view. A solid
 // is as deep as a bar is wide, scaled by the view's depth percentage; a
 // row adds the group's gap depth; the plot is as deep as its rows.
 //
@@ -361,8 +367,15 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 		return f
 	}
 	ax, ay := math.Abs(p.dx), math.Abs(p.dy)
-	if p.hp > 0 {
-		front := p.proportioned(inner, ratio)
+	if p.hp > 0 || p.kept && above(inner.Width, 0) && above(inner.Height, 0) {
+		hp, w, h := p.hp, float64(officeRightAngleFill*inner.Width), float64(officeRightAngleFill*inner.Height)
+		if p.hp == 0 {
+			hp, w, h = inner.Height/inner.Width, inner.Width-officeRightAngleMargin, inner.Height-officeRightAngleMargin
+			if p.horizontal {
+				hp = inner.Width / inner.Height
+			}
+		}
+		front := p.proportioned(inner, ratio, hp, w, h)
 		p.rowDepth = p.depth / float64(rows)
 		p.solid = p.rowDepth / (1 + gd)
 		return front
@@ -431,18 +444,51 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 //     axis 392.7 pt long over a category axis of about 279 pt.
 const officeRightAngleFill = 0.983
 
+// officeRightAngleMargin is the width and height of the plot area, in
+// points, that Office's right-angled box leaves free when the view states
+// no height percentage: its front plane keeps the plot area's proportions,
+// and the box with its depth's rise is as large as the plot area less this
+// margin allows, centred on it.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered 3-D columns without hPercent
+//     (rAngAx, rotX 15, rotY 20), plot areas placed 147.0 to 191.1 pt high
+//     and 275.0 to 429.4 pt wide, value labels "100": the front plane is
+//     one share of the plot area across and up within 0.003 on each of 19
+//     slides, 0.914 to 0.961 as the depth and the proportions change (gap
+//     widths 50 to 300, one series or three, depth percentages 100 and
+//     300): the box with its depth's rise is 4.84 pt shorter than the plot
+//     area, standard deviation 0.23 pt, where a share of the plot area's
+//     height, 0.973, misses the plot areas 147.0 to 171.5 pt high by 1 pt.
+//     Its depth's rise matches the oblique view's within the bitmap's
+//     0.72 pt. The box is centred on the plot area within 1 pt.
+//   - probe, pptx: the same chart under value labels "90", 10 pt narrower
+//     than "100": the front plane keeps the proportions of the plot area
+//     grown left by that difference, the room the labels of a first count
+//     took. Not built: litho keeps the placed plot area.
+//   - libreoffice/pptx: chart2/bnc864396.pptx, PowerPoint, automatic plot
+//     area: front plane 164.2 pt high, slots 77.2 pt; a box filling the
+//     plot area gives 168.5 and 79.5, this rule 166.3 and 78.2.
+//   - litho/xlsx: charts_bar_column's 3-D clustered column, Excel: 67.8 pt
+//     high, slots 46.1 pt; filled 70.3 and 50.3, this rule 69.0 and 48.0.
+//     litho/docx: charts-bar-column's, Word: 116.8 and 79.4; filled 120.5
+//     and 86.2, this rule 118.6 and 82.5. Their automatic plot areas are
+//     not measured.
+const officeRightAngleMargin = 4.84
+
 // proportioned sizes the front plane of the oblique view whose value axis
 // is hp times as long as its category axis, the box with its depth's rise
-// taking officeRightAngleFill of inner where it binds, and centres the box
-// on inner.
-func (p *projection) proportioned(inner typeset.Rect, ratio float64) typeset.Rect {
-	ax, ay, hp := math.Abs(p.dx), math.Abs(p.dy), p.hp
+// taking at most w by h points where it binds, and centres the box on
+// inner.
+func (p *projection) proportioned(inner typeset.Rect, ratio, hp, w, h float64) typeset.Rect {
+	ax, ay := math.Abs(p.dx), math.Abs(p.dy)
 	// The box's page width and height per point of the category axis.
 	bw, bh := 1+float64(ratio*ax), hp+float64(ratio*ay)
 	if p.horizontal {
 		bw, bh = hp+float64(ratio*ax), 1+float64(ratio*ay)
 	}
-	c := math.Max(0, math.Min(float64(officeRightAngleFill*inner.Width)/bw, float64(officeRightAngleFill*inner.Height)/bh))
+	c := math.Max(0, math.Min(w/bw, h/bh))
 	p.depth = float64(ratio * c)
 	if ax > 0 {
 		p.depth = math.Min(p.depth, maxDepthShare*inner.Width/ax)

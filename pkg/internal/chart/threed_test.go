@@ -123,11 +123,65 @@ func TestProjection_RightAngleHeightPercent(t *testing.T) {
 	}
 }
 
+// TestProjection_RightAngleKeepsPlotProportions sizes Office's right-angled
+// box without a height percentage: its front plane keeps the plot area's
+// proportions, and the box with its depth's rise is officeRightAngleMargin
+// shorter than the plot area, centred on it. The front planes are
+// PowerPoint's, measured on test.pptx's columns in placed plot areas.
+func TestProjection_RightAngleKeepsPlotProportions(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		width, height float64
+		series        int
+		depth         float64
+		// The front plane PowerPoint prints.
+		front, up float64
+	}{
+		{"three series", 275.04, 191.13, 3, 100, 262.08, 182.88},
+		{"short plot", 275.04, 147.03, 3, 100, 259.2, 138.24},
+		{"wide plot", 386.83, 187.36, 3, 100, 365.76, 177.12},
+		{"one series", 279.49, 187.36, 1, 100, 262.08, 175.68},
+		{"deep", 279.49, 187.36, 3, 300, 255.6, 171.36},
+	} {
+		c := column3D()
+		c.Rules = OfficeRules
+		c.View3D.Depth = tc.depth
+		c.Groups[0].GapDepth = 0
+		c.Groups[0].Series = c.Groups[0].Series[:tc.series]
+		rd := &renderer{ctx: context.Background(), c: c}
+		p := rd.threeD(c.Groups[0])
+		inner := typeset.Rect{X: 68.96, Y: 152.43, Width: tc.width, Height: tc.height}
+		f := p.layout(rd, c.Groups[0], &dim{category: true, n: 4, between: true}, inner)
+		if math.Abs(f.Width-tc.front) > 1 || math.Abs(f.Height-tc.up) > 1 {
+			t.Errorf("%s: front plane %.2f by %.2f, want PowerPoint's %.2f by %.2f within 1 pt", tc.name, f.Width, f.Height, tc.front, tc.up)
+		}
+		if math.Abs(f.Width*inner.Height-f.Height*inner.Width) > 1e-6 {
+			t.Errorf("%s: front plane %.2f by %.2f, want the plot area's proportions", tc.name, f.Width, f.Height)
+		}
+		b := p.box(f)
+		if math.Abs(b.X+b.Width/2-(inner.X+inner.Width/2)) > 1e-9 || math.Abs(b.Y+b.Height/2-(inner.Y+inner.Height/2)) > 1e-9 {
+			t.Errorf("%s: box %+v is not centred on %+v", tc.name, b, inner)
+		}
+		if !(p.solid > 0) {
+			t.Errorf("%s: solids %.2f deep, want depth", tc.name, p.solid)
+		}
+	}
+	// LibreOffice's box fills the plot area.
+	c := column3D()
+	rd := &renderer{ctx: context.Background(), c: c}
+	p := rd.threeD(c.Groups[0])
+	inner := typeset.Rect{X: 68.96, Y: 152.43, Width: 275.04, Height: 191.13}
+	if b := p.box(p.layout(rd, c.Groups[0], &dim{category: true, n: 4, between: true}, inner)); math.Abs(b.Width-inner.Width) > 1e-9 || math.Abs(b.Height-inner.Height) > 1e-9 {
+		t.Errorf("LibreOffice's right-angled box %+v, want the plot area %+v filled", b, inner)
+	}
+}
+
 // TestRender_RightAngleHeightPercentKeepsItsLabelRoom lays out a chart
 // whose height percentage narrows its box: the value labels move with the
 // box, and the box is centred on the plot area those labels leave, the
-// one the box would fill without the percentage. Seen from straight in
-// front, the depth rises without moving the back wall sideways.
+// one a box as wide as the plot area, at hPercent 50, is centred on. Seen
+// from straight in front, the depth rises without moving the back wall
+// sideways.
 func TestRender_RightAngleHeightPercentKeepsItsLabelRoom(t *testing.T) {
 	front := func(hp float64) typeset.Rect {
 		c := column3D()
@@ -142,12 +196,12 @@ func TestRender_RightAngleHeightPercentKeepsItsLabelRoom(t *testing.T) {
 		}
 		return bounds(walls[0])
 	}
-	whole, narrow := front(0), front(200)
+	whole, narrow := front(50), front(200)
 	if narrow.Width > whole.Width/2 {
 		t.Fatalf("back wall %.2f wide at hPercent 200, want under half of %.2f", narrow.Width, whole.Width)
 	}
 	if c0, c1 := whole.X+whole.Width/2, narrow.X+narrow.Width/2; math.Abs(c0-c1) > 0.5 {
-		t.Errorf("back wall centred at %.2f, want the whole plot area's %.2f", c1, c0)
+		t.Errorf("back wall centred at %.2f, want the wide box's %.2f", c1, c0)
 	}
 }
 
@@ -299,7 +353,8 @@ func TestRender_Office3DValueAxisEnd(t *testing.T) {
 
 // TestRender_OfficeObliqueTakesOfficeRoom lays an oblique 3-D plot out in
 // the room Office gives a flat one: the back wall's top lies where the
-// flat chart's plot area starts.
+// flat chart's plot area starts, lowered by no more than the box's margin
+// (officeRightAngleMargin).
 func TestRender_OfficeObliqueTakesOfficeRoom(t *testing.T) {
 	r := typeset.Rect{Width: 361.2, Height: 300}
 	flat, _ := plotBounds(t, officeChart(4, 2, 3, 4), r)
@@ -311,8 +366,8 @@ func TestRender_OfficeObliqueTakesOfficeRoom(t *testing.T) {
 	if len(walls) == 0 {
 		t.Fatal("no back wall")
 	}
-	if top := bounds(walls[0]).Y; math.Abs(top-flat.Y) > 0.5 {
-		t.Errorf("back wall top = %.2f, want the flat plot area's %.2f", top, flat.Y)
+	if top := bounds(walls[0]).Y; top < flat.Y-0.5 || top > flat.Y+officeRightAngleMargin {
+		t.Errorf("back wall top = %.2f, want the flat plot area's %.2f lowered by at most %v", top, flat.Y, officeRightAngleMargin)
 	}
 }
 
