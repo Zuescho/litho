@@ -850,8 +850,10 @@ func officeLabelIntervals(length, h float64) int {
 // category labels take under the plot area, their gap included
 // (officeLabelRoom), is given back, on one line or more. PowerPoint counts
 // a right-angled box without its height percentage (officeRightAngleMargin)
-// the same way, on the placed plot area itself; Excel and Word give back
-// the room past one line there.
+// the same way, on the placed plot area itself, but on that plot area
+// alone where its first labels stand clear of the chart's edge
+// (powerPointLabelsClear); Excel and Word give back the room past one line
+// there.
 //
 // # Corpus evidence
 //
@@ -881,12 +883,11 @@ func officeLabelIntervals(length, h float64) int {
 //     between 222.4 and 227.3 pt as with the percentage. Automatic, under
 //     two lines: by 20 on front planes 134.4 and 155.9 pt high, by 10 from
 //     177.4 pt, where the room past one line would keep by 20 to 201.8 pt.
-//     Of 70 such slides 64 count as PowerPoint does. Five print by 20 in
-//     frames 416.1 pt wide, by 10 at 407.1 pt, whatever the box's depth,
-//     where the rule counts by 10: the count follows a pass that lays the
-//     category labels out against the plot area's width, not built. One
-//     automatic plot keeps by 20 on a front plane 191.0 pt high that litho
-//     draws 5 pt higher.
+//     Five print by 20 in frames 416.1 pt wide, by 10 at 407.1 pt, whatever
+//     the box's depth: their first labels stand clear of the chart's edge
+//     (powerPointLabelsClear). Of 70 such slides 69 count as PowerPoint
+//     does; one automatic plot keeps by 20 on a front plane 191.0 pt high
+//     that litho draws 5 pt higher.
 //   - probe, pptx: 2-D clustered columns over data to 90 in 18 pt bold
 //     Arial, the plot area placed 0.68 of the frame high, frames 144 to
 //     302 pt high: PowerPoint labels 0 to 100 by 50, by 20 and by 10 at
@@ -932,6 +933,70 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 	}
 	return n + rd.officeLabelExcess(d.other)
 }
+
+// powerPointLabelsClear reports the first labels of ys, the value axes of
+// PowerPoint's right-angled box without hPercent in a plot area the file
+// places, laid out before the end of the axis goes (powerPointKeptRoom),
+// standing powerPointLabelClearance or more from the chart's left edge.
+// PowerPoint then counts the value axis on the placed plot area alone,
+// against the axis with the interval no value reaches still on it
+// (trimmedEnds), and gives none of the category labels' room back; nearer
+// the edge it counts with that room (officeCountLength). A box its
+// hPercent sizes gives the room back wherever its labels stand.
+func (rd *renderer) powerPointLabelsClear(ys []*dim) bool {
+	in, ok := rd.valueLabelsInset(ys)
+	return ok && in >= powerPointLabelClearance
+}
+
+// valueLabelsInset returns the distance from the chart's left edge to the
+// left edge of the labels of ys, value axes whose labels stand left of the
+// plot area, and false when they draw none.
+func (rd *renderer) valueLabelsInset(ys []*dim) (float64, bool) {
+	left := math.Inf(1)
+	for _, d := range ys {
+		if !d.vertical || d.outside > 0 {
+			continue
+		}
+		for _, l := range d.labels {
+			w, _ := l.b.rotated()
+			left = math.Min(left, l.cx-float64(w/2))
+		}
+	}
+	if math.IsInf(left, 1) {
+		return 0, false
+	}
+	return left - rd.page.X, true
+}
+
+// powerPointLabelClearance is the least distance, in points, from the
+// chart's left edge to the first value labels of PowerPoint's placed box at
+// which it counts the value axis on the plot area alone
+// (powerPointLabelsClear), measured on litho's labels, which stand 0.6 to
+// 0.7 pt left of PowerPoint's (officeSideLabelGap against PowerPoint's own
+// gap).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns without hPercent,
+//     values to 90 in 18 pt bold Arial, plot areas placed at 0.1138 of the
+//     frame from its left edge: under categories in 18 and 17 pt, frames
+//     408.6 to 413.1 pt wide print 0 to 90 by 10, the count with the
+//     category labels' room, and frames 414.6 pt wide and more 0 to 100 by
+//     20, the count on the plot area alone (eight slides, gap widths 50 to
+//     300, depth percentages 100 and 300, one series or three); first
+//     labels "100" there would print 4.86 and 5.03 pt from the edge, and
+//     litho's stand 4.16 and 4.36 pt from it.
+//   - probe, pptx: the same chart over data to 9, plot areas 191.1 to 235.2
+//     pt high, prints 0 to 10 by 2 on six slides, where the room or the
+//     trimmed axis counts by 1 on five: "10" stands 14.3 pt from the edge.
+//     Over data to 90 and 900 in the same frames, "100" and "1000" stand
+//     4.7 pt and less from it, and the counts take the room.
+//   - probe, pptx: on all 78 placed boxes without hPercent of the decks the
+//     rule counts as PowerPoint does: litho's first labels stand 4.16 pt or
+//     less from the edge on every slide that needs the room, 4.36 pt or more
+//     on every one that needs the plot area alone; the slides that count
+//     alike either way stand 4.28 to 5.42 pt from it.
+const powerPointLabelClearance = 4.26
 
 // officeLabelRoom returns the room the labels of x, a category axis under
 // the plot area, take below its line, their gap included: down to the

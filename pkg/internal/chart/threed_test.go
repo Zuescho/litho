@@ -372,6 +372,41 @@ func TestRender_PowerPointBoxBreaksLabelsShortOfTheSlot(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedBoxCountsClearOfTheEdge counts the value axis
+// of PowerPoint's placed box without a height percentage, over data to 90
+// in 18 pt Ahem, in a plot area 225 pt high: with its first labels, "100",
+// nearer the chart's edge than powerPointLabelClearance, on the plot area
+// with the category labels' room, 0 to 90 by 10; with them clear of it, on
+// the plot area alone and against the axis to 100, room for nine intervals
+// where 0 to 100 by 10 takes ten, 0 to 100 by 20.
+func TestRender_PowerPointPlacedBoxCountsClearOfTheEdge(t *testing.T) {
+	values := func(x float64) int {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, true
+		c.Groups[0].GapDepth = 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Values = Data{Values: nums(40, 20, 30, 90), Cached: true}
+		}
+		c.PlotLayout = &ManualLayout{X: x, Y: 0.05, Width: 0.6, Height: 0.75, Inner: true}
+		n := 0
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})) {
+			if s != "" && s[0] >= '0' && s[0] <= '9' {
+				n++
+			}
+		}
+		// The four categories are numbered too.
+		return n - 4
+	}
+	if n := values(0.15); n != 10 {
+		t.Errorf("labels at the edge: %d value labels, want 0 to 90 by 10", n)
+	}
+	if n := values(0.3); n != 6 {
+		t.Errorf("labels clear of the edge: %d value labels, want 0 to 100 by 20", n)
+	}
+}
+
 // TestRender_PowerPointPlacedBoxLabels lays out the labels of PowerPoint's
 // right-angled box in a plot area the file places as under an automatic
 // one: the category labels officeUnderLabelGap under the front plane in

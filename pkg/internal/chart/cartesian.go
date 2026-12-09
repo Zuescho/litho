@@ -42,6 +42,10 @@ type dim struct {
 	// untrimmed keeps the end trimEnds drops, for the first labels of
 	// PowerPoint's placed plot area (powerPointKeptRoom).
 	untrimmed bool
+	// whole counts the automatic scale's intervals with the end trimEnds
+	// drops, though the scale drops it: PowerPoint's placed box whose
+	// first labels stand clear of the chart's edge (powerPointLabelsClear).
+	whole bool
 	// percent formats the ticks as percentages of a percent-stacked group.
 	percent bool
 	// time lays a date axis out in time, nil for evenly spaced
@@ -337,6 +341,10 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	// count of a right-angled box: one its height percentage sizes, and in
 	// PowerPoint one without (officeCountLength).
 	roomBack := pj != nil && (pj.hp > 0 || pj.kept && c.PowerPoint)
+	// clear counts the value axis of PowerPoint's placed box on the plot
+	// area alone, its first labels clear of the chart's edge
+	// (powerPointLabelsClear).
+	clear := false
 	// fit lays the plot out in inner. A three-dimensional plot puts its
 	// axes, labels and series on its front plane: in the oblique view the
 	// rest of inner is taken by its depth; the turned view sizes its plot
@@ -372,7 +380,8 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		for _, d := range all {
 			d.inner = front
 			d.counted = counted
-			d.roomBack = roomBack
+			d.roomBack = roomBack && !clear
+			d.whole = clear
 			d.boxed = roomBack && pj.kept
 			d.settled = settled.Width > 0 && settled.Height > 0
 		}
@@ -438,6 +447,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			}
 			fit(false)
 			if c.PowerPoint {
+				clear = pj.kept && rd.powerPointLabelsClear(ys)
 				// PowerPoint keeps the room these first labels take around
 				// the plot area: what the final labels give back, the plot
 				// area takes.
@@ -782,7 +792,7 @@ func (rd *renderer) data(d Data) Data {
 // auto returns d's automatic scale under opt, its ends trimmed where d
 // trims them.
 func (d *dim) auto(opt scaleOptions) scale {
-	opt.trimmed = d.trimEnds && d.vertical
+	opt.trimmed = d.trimEnds && d.vertical && !d.whole
 	sc := autoScale(d.ax, d.lo, d.hi, opt)
 	if d.trimEnds && !d.untrimmed {
 		sc = trimScale(sc, d.ax, d.lo, d.hi)
