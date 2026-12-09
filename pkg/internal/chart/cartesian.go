@@ -69,6 +69,9 @@ type dim struct {
 	// automatic layout counts them on, not on the placed plot area d runs
 	// along (officeCountLength).
 	settled bool
+	// boxed breaks d's category labels as PowerPoint does under a
+	// right-angled box without its height percentage (categoryWrap).
+	boxed bool
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -361,6 +364,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			d.inner = front
 			d.counted = counted
 			d.roomBack = roomBack
+			d.boxed = roomBack && pj.kept
 			d.settled = settled.Width > 0 && settled.Height > 0
 		}
 		for _, d := range all {
@@ -971,7 +975,7 @@ func (rd *renderer) placeLabels(d *dim) {
 				maxW = d.length() / float64(d.n-1)
 			}
 			slot = maxW
-			maxW *= rd.categoryWrap()
+			maxW *= rd.categoryWrap(d)
 			if s := math.Abs(detmath.Sin(st.Rotation * math.Pi / 180)); s > 0.5 {
 				// A turned label breaks at a share of the chart's height.
 				maxW = rd.page.Height * 0.4 / s

@@ -283,6 +283,44 @@ func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointBoxBreaksLabelsShortOfTheSlot breaks a category
+// label under PowerPoint's right-angled box without a height percentage
+// once it is wider than powerPointBoxWrap of the front plane's distance
+// between ticks: at 7.6 pt "AAA BBB" breaks under PowerPoint's box and
+// stays whole under Excel's, which breaks at the whole distance.
+func TestRender_PowerPointBoxBreaksLabelsShortOfTheSlot(t *testing.T) {
+	broken := func(powerPoint bool, size float64) bool {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, powerPoint
+		c.Groups[0].GapDepth = 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style = TextStyle{Size: size}
+		for _, s := range c.Groups[0].Series {
+			s.Categories = Data{Values: strs("AAA BBB", "CCC DDD", "EEE FFF", "GGG HHH"), Cached: true}
+		}
+		c.PlotLayout = &ManualLayout{X: 0.15, Y: 0.05, Width: 0.6, Height: 0.6, Inner: true}
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})) {
+			if s == "AAA BBB" {
+				return false
+			}
+		}
+		return true
+	}
+	for _, tc := range []struct {
+		powerPoint bool
+		size       float64
+		broken     bool
+	}{
+		{true, 7.3, false},
+		{true, 7.6, true},
+		{false, 7.6, false},
+	} {
+		if got := broken(tc.powerPoint, tc.size); got != tc.broken {
+			t.Errorf("PowerPoint %v, %v pt: label broken %v, want %v", tc.powerPoint, tc.size, got, tc.broken)
+		}
+	}
+}
+
 func TestRender_ThreeDFacesAreShaded(t *testing.T) {
 	c := column3D()
 	frags := Render(context.Background(), ahem(t), c, chartRect)

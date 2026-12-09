@@ -527,7 +527,9 @@ func officeOrigin(sc scale) float64 {
 // categoryWrap returns the share of the distance between ticks at which a
 // category label under or over the plot area breaks: 5% short of it under
 // LibreOffice's rules, to keep a gap between labels (chart2's
-// createTextShapes), and the whole distance in a chart Office lays out.
+// createTextShapes), and the whole distance in a chart Office lays out but
+// under PowerPoint's right-angled box without its height percentage
+// (powerPointBoxWrap).
 //
 // # Corpus evidence
 //
@@ -538,8 +540,11 @@ func officeOrigin(sc scale) float64 {
 //   - probe, pptx: PowerPoint's clustered columns under "1st Qtr" to "4th
 //     Qtr" in 18 pt bold Arial, ticks 62.1 to 72.9 pt apart: "2nd Qtr",
 //     64.0 pt, breaks at 63.4 pt and stays whole from 64.7 pt.
-func (rd *renderer) categoryWrap() float64 {
-	if rd.officeLayout() {
+func (rd *renderer) categoryWrap(d *dim) float64 {
+	switch {
+	case d.boxed:
+		return powerPointBoxWrap
+	case rd.officeLayout():
 		return 1
 	}
 	return 0.95
@@ -590,6 +595,25 @@ func (rd *renderer) officeWholeWords(items []item, blocks []*block, st TextStyle
 	}
 	return true
 }
+
+// powerPointBoxWrap is the share of the front plane's distance between
+// ticks at which PowerPoint breaks a category label under a right-angled
+// box without its height percentage (officeRightAngleMargin).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered 3-D columns without hPercent, 54
+//     slides, 156 labels "1st Qtr" to "4th Qtr" in 18 and 10 pt bold Arial
+//     and "Northern Quarter" to "Western Quarter" in 10 pt, front planes'
+//     ticks 31.7 to 101.2 pt apart, gap widths 50 to 300, depth
+//     percentages 100 and 300, placed and automatic plot areas: against
+//     the printed front planes, a share of 0.908 breaks all but six labels
+//     as PowerPoint does, and every share from 0.903 to 0.910 all but six
+//     to ten; the whole distance misses 58, a margin of 6.0 pt 10. The
+//     labels left are not one rule's: on two slides whose front planes
+//     have ticks 64.98 pt apart, "4th Qtr", 58.8 pt, breaks on one and
+//     stays whole on the other.
+const powerPointBoxWrap = 0.908
 
 // officeLabelExcess returns how much more room the labels of x, a
 // category axis under the plot area, took at the last layout pass than
