@@ -283,6 +283,56 @@ func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedBoxTakesBackLabelRoom lays out PowerPoint's
+// right-angled box in a plot area the file places, under value labels 0
+// to 90 by 10 whose first layout, before the axis's end went, was 0 to 100:
+// the plot area grows left by the width "100" takes more than "90", and the
+// front plane keeps the grown plot area's proportions. Excel keeps the
+// placed plot area.
+func TestRender_PowerPointPlacedBoxTakesBackLabelRoom(t *testing.T) {
+	wall := func(powerPoint bool) typeset.Rect {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, powerPoint
+		c.Groups[0].GapDepth = 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Values = Data{Values: nums(40, 20, 30, 90), Cached: true}
+		}
+		c.PlotLayout = &ManualLayout{X: 0.15, Y: 0.05, Width: 0.7, Height: 230.0 / 300, Inner: true}
+		c.BackWall = Frame{Fill: &Paint{Color: green}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})
+		top := ""
+		for _, s := range texts(frags) {
+			if s == "90" || s == "100" {
+				top = max(top, s)
+			}
+		}
+		if top != "90" {
+			t.Fatalf("PowerPoint %v: value labels end at %q, want 0 to 90", powerPoint, top)
+		}
+		walls := paths(frags, green)
+		if len(walls) == 0 {
+			t.Fatal("no back wall")
+		}
+		return bounds(walls[0])
+	}
+	// One digit of 18 pt Ahem.
+	const grown = 18.0
+	for _, tc := range []struct {
+		powerPoint bool
+		width      float64
+	}{
+		{true, 280 + grown},
+		{false, 280},
+	} {
+		w := wall(tc.powerPoint)
+		if got, want := w.Width/w.Height, tc.width/230; math.Abs(got-want) > 1e-6 {
+			t.Errorf("PowerPoint %v: back wall %.2f by %.2f, proportions %.4f, want the plot area's %.4f", tc.powerPoint, w.Width, w.Height, got, want)
+		}
+	}
+}
+
 // TestRender_PowerPointBoxBreaksLabelsShortOfTheSlot breaks a category
 // label under PowerPoint's right-angled box without a height percentage
 // once it is wider than powerPointBoxWrap of the front plane's distance

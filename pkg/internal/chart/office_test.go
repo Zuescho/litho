@@ -1107,3 +1107,26 @@ func TestOfficeCountLength_RightAngleGivesBackItsRoom(t *testing.T) {
 		}
 	}
 }
+
+// TestKeptRoom_GrowsByTheRoomGivenBack grows a placed plot area by the room
+// its final labels give back on each side, the value labels narrower and
+// the category labels a line shorter, and never shrinks it where they take
+// more.
+func TestKeptRoom_GrowsByTheRoomGivenBack(t *testing.T) {
+	placed := typeset.Rect{X: 100, Y: 50, Width: 200, Height: 150}
+	k := keptRoom{placed: placed, room: sides{30, 0, 10, 40}}
+	for _, tc := range []struct {
+		name string
+		now  sides
+		want typeset.Rect
+	}{
+		{"unchanged", sides{30, 0, 10, 40}, placed},
+		{"narrower values", sides{20, 0, 10, 40}, typeset.Rect{X: 90, Y: 50, Width: 210, Height: 150}},
+		{"one line fewer", sides{30, 0, 10, 20}, typeset.Rect{X: 100, Y: 50, Width: 200, Height: 170}},
+		{"wider values", sides{40, 5, 10, 60}, placed},
+	} {
+		if got := k.grow(tc.now); got != tc.want {
+			t.Errorf("%s: plot area %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}

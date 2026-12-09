@@ -615,6 +615,97 @@ func (rd *renderer) officeWholeWords(items []item, blocks []*block, st TextStyle
 //     stays whole on the other.
 const powerPointBoxWrap = 0.908
 
+// keptRoom is the room the first axis labels of a plot area the file
+// places take beside it, which PowerPoint keeps (powerPointKeptRoom).
+type keptRoom struct {
+	placed typeset.Rect
+	room   sides
+}
+
+// sides holds a length for each side of a plot area: left, right, above
+// and below.
+type sides [4]float64
+
+// powerPointKeptRoom returns the room PowerPoint keeps for placed, a plot
+// area the file places by its inner rectangle (ECMA-376 Part 1, 21.2.2.95
+// manualLayout, 21.2.2.97 layoutTarget), whose axes dims hold their first
+// labels: those of the value axis before the end its data do not reach
+// goes (trimScale). PowerPoint lays the labels out once around placed,
+// then lays them out again on the final axis: the room the final labels
+// give back on a side, the plot area takes there (keptRoom.grow). A value
+// axis whose final labels are narrower, 0 to 90 after 0 to 100, widens the
+// plot area away from them; category labels on fewer lines, under the
+// wider plot area, lengthen it towards them.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns without hPercent,
+//     values in 18 pt bold Arial, plot areas placed, 78 slides of four
+//     decks: on the 44 whose final labels are 0 to 90, or 0 to 900 over
+//     data to 900, the front plane takes 0.032 to 0.038 more of the plot
+//     area across than up, what a plot area 10.08 pt wider on the left
+//     takes back ("100" less "90", "1000" less "900"); on the 34 whose
+//     final labels end as the first ones did ("100", "1000", "10" over data
+//     to 9) the two shares agree within 0.0065, but for 0.012 and 0.017 on
+//     two narrow frames.
+//   - probe, pptx: four of those plot areas, 225.4 and 235.2 pt high, count
+//     0 to 90 by 10 without the category labels' room too: they grow all
+//     the same, the first labels being the axis's before its end goes.
+//   - probe, pptx: the same chart, its categories at 17 pt, in frames 401.0
+//     to 413.1 pt wide: under 0 to 90 the categories keep "2nd Qtr" on one
+//     line where the first labels, counted by 10 with two lines' room,
+//     broke it, and the front plane keeps the proportions of the plot area
+//     grown left by 10.08 pt and down by 19.44 pt, a line of the labels.
+//   - probe, pptx: at hPercent 82 the box, as high as the plot area allows,
+//     stands 5.0 pt further left under 0 to 90 than under 0 to 100, centred
+//     on the plot area grown left by 10.08 pt (7 slides).
+func powerPointKeptRoom(placed typeset.Rect, dims []*dim) keptRoom {
+	return keptRoom{placed: placed, room: labelSides(dims)}
+}
+
+// grow returns the plot area k keeps room for when the final labels take
+// now beside it (labelSides): the placed plot area grown on each side by
+// the room those labels give back there.
+func (k keptRoom) grow(now sides) typeset.Rect {
+	var back sides
+	for i := range back {
+		back[i] = math.Max(0, k.room[i]-now[i])
+	}
+	r := k.placed
+	r.X -= back[0]
+	r.Y -= back[2]
+	r.Width += back[0] + back[1]
+	r.Height += back[2] + back[3]
+	return r
+}
+
+// labelSides returns the room the labels of dims take beside the plot
+// area, by their own size: the widest label left and right of it, the
+// tallest above and below it.
+func labelSides(dims []*dim) sides {
+	var s sides
+	for _, d := range dims {
+		i := 3
+		switch {
+		case d.vertical && d.outside < 0:
+			i = 0
+		case d.vertical:
+			i = 1
+		case d.outside > 0:
+			i = 2
+		}
+		for _, l := range d.labels {
+			w, h := l.b.rotated()
+			if d.vertical {
+				s[i] = math.Max(s[i], w)
+			} else {
+				s[i] = math.Max(s[i], h)
+			}
+		}
+	}
+	return s
+}
+
 // officeLabelExcess returns how much more room the labels of x, a
 // category axis under the plot area, took at the last layout pass than
 // one line of them: the length Office adds back to a value axis beside the

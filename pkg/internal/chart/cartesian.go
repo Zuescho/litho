@@ -39,6 +39,9 @@ type dim struct {
 	// trimEnds drops from the automatic scale the major interval no value
 	// reaches at an end ([trimScale]).
 	trimEnds bool
+	// untrimmed keeps the end trimEnds drops, for the first labels of
+	// PowerPoint's placed plot area (powerPointKeptRoom).
+	untrimmed bool
 	// percent formats the ticks as percentages of a percent-stacked group.
 	percent bool
 	// time lays a date axis out in time, nil for evenly spaced
@@ -421,8 +424,26 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		inner = *rd.fixed
 		if roomBack {
 			// The count reads the room the category labels take
-			// (officeCountLength): lay them out once first.
+			// (officeCountLength): lay them out once first. PowerPoint
+			// lays the value labels of that first layout out before the
+			// end of the axis goes (powerPointKeptRoom).
+			for _, d := range ys {
+				d.untrimmed = c.PowerPoint
+			}
 			fit(false)
+			if c.PowerPoint {
+				// PowerPoint keeps the room these first labels take around
+				// the plot area: what the final labels give back, the plot
+				// area takes.
+				kept := powerPointKeptRoom(inner, all)
+				for _, d := range ys {
+					d.untrimmed = false
+				}
+				for range 2 {
+					fit(false)
+					inner = kept.grow(labelSides(all))
+				}
+			}
 		}
 	}
 	fit(true)
@@ -757,7 +778,7 @@ func (rd *renderer) data(d Data) Data {
 func (d *dim) auto(opt scaleOptions) scale {
 	opt.trimmed = d.trimEnds && d.vertical
 	sc := autoScale(d.ax, d.lo, d.hi, opt)
-	if d.trimEnds {
+	if d.trimEnds && !d.untrimmed {
 		sc = trimScale(sc, d.ax, d.lo, d.hi)
 	}
 	return sc

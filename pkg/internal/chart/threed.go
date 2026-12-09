@@ -465,8 +465,8 @@ const officeRightAngleFill = 0.983
 //     0.72 pt. The box is centred on the plot area within 1 pt.
 //   - probe, pptx: the same chart under value labels "90", 10 pt narrower
 //     than "100": the front plane keeps the proportions of the plot area
-//     grown left by that difference, the room the labels of a first count
-//     took. Not built: litho keeps the placed plot area.
+//     grown left by that difference, the room the labels of a first layout
+//     took (powerPointKeptRoom).
 //   - libreoffice/pptx: chart2/bnc864396.pptx, PowerPoint, automatic plot
 //     area: front plane 164.2 pt high, slots 77.2 pt; a box filling the
 //     plot area gives 168.5 and 79.5, this rule 166.3 and 78.2.
