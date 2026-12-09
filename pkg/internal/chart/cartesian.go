@@ -982,7 +982,11 @@ func (rd *renderer) placeLabels(d *dim) {
 		gap += tickLength
 	}
 	st := d.style()
-	if rd.officeLayout() {
+	if rd.powerPointPlacedLabels(d) {
+		rd.faceLines = true
+		defer func() { rd.faceLines = false }()
+	}
+	if rd.faceLines || rd.officeLayout() {
 		gap = rd.officeLabelGap(d, fontSize(st.Size))
 	}
 	var items []item

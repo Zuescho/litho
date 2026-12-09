@@ -393,6 +393,39 @@ func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
 	return float64(officeUnderLabelGap * size)
 }
 
+// powerPointPlacedLabels reports d, a category axis under or over a flat
+// plot area the file places (ECMA-376 Part 1, 21.2.2.95 manualLayout,
+// inner), whose labels the file does not turn and PowerPoint lays out as
+// under the plot area its automatic layout places: officeLabelGap from the
+// axis, in Office's lines (faceLineHeight). Excel and Word keep
+// LibreOffice's gap and line there, and so do labels the file turns, and
+// a three-dimensional plot, whose value axis counts its labels with the
+// room the category labels take (officeCountLength).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered columns flat, all text in Arial
+//     and Calibri at 10, 14 and 18 pt: the category labels' baselines lie
+//     16.18, 22.18 and 28.22 pt (Arial) and 16.47, 23.35 and 29.48 pt
+//     (Calibri) under a placed plot area's axis, and 15.73, 22.06, 27.67,
+//     16.13, 22.75 and 29.38 pt under an automatic one's: alike within the
+//     0.72 pt PowerPoint's tick marks grow or shrink as it rounds them, the
+//     labels' ascent starting 0.35 to 0.37 em under the tick mark's end.
+//     LibreOffice's gap and line put them at 16.15, 19.78 and 23.40 pt in
+//     Arial, 16.10, 19.71 and 23.32 pt in Calibri; Office's at 15.55,
+//     21.78, 28.01, 15.86, 22.21 and 28.55 pt.
+//   - probe, pptx: the same chart in 18 pt bold Arial: 27.55 to 28.22 pt
+//     under the axis on seventeen placed plot areas 82.7 to 207.6 pt high,
+//     27.67 to 28.22 pt on eight automatic ones. Twenty placed right-angled
+//     boxes print theirs 27.60 to 28.24 pt under the front plane, where
+//     LibreOffice's gap and line put them 4.2 to 4.8 pt higher.
+//   - libreoffice/pptx: chart2/tdf116163.pptx turns its 18 pt Arial labels
+//     a quarter under a placed plot area; Office's gap moves them further
+//     from PowerPoint's print (layout 0.9116 to 0.8969).
+func (rd *renderer) powerPointPlacedLabels(d *dim) bool {
+	return rd.office() && rd.c.PowerPoint && rd.fixed != nil && d.category && !d.vertical && d.style().Rotation == 0 && rd.threeD(rd.c.Groups[0]) == nil
+}
+
 // officeRoom returns bb, the plot area inner with its axis labels, grown
 // as Office's layout grows it: to hold half of officeMinLabelRoom above
 // inner when an axis beside the plot area draws labels, and

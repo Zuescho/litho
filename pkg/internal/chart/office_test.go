@@ -840,6 +840,35 @@ func TestRender_CategorySkips(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedCategoryLabels holds the category labels under
+// a flat plot area a presentation places to Office's gap and line, as under
+// an automatic one, where a workbook keeps LibreOffice's: 18 pt Ahem
+// labels, whose line is 1 em, ascent 0.8 em.
+func TestRender_PowerPointPlacedCategoryLabels(t *testing.T) {
+	r := typeset.Rect{Width: 300, Height: 200}
+	baseline := func(powerPoint bool) float64 {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.PlotLayout = &ManualLayout{X: 0.15, Y: 0.1, Width: 0.7, Height: 0.6, Inner: true}
+		c.Groups[0].Series[0].Categories = Data{Values: strs("A", "B", "C")}
+		c.Axes[0].Style = TextStyle{Size: 18, Color: typeset.Black}
+		b, frags := plotBounds(t, c, r)
+		base := math.NaN()
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "A" {
+				base = tx.Origin.Y
+			}
+		})
+		return base - (b.Y + b.Height)
+	}
+	if got, want := baseline(true), float64(officeUnderLabelGap*18)+float64(0.8*18); math.Abs(got-want) > 0.01 {
+		t.Errorf("PowerPoint: baseline %.3f pt under the axis, want %.3f", got, want)
+	}
+	if got, want := baseline(false), labelSpacing+float64((chartLineHeight-1)*18/2)+float64(0.8*18); math.Abs(got-want) > 0.01 {
+		t.Errorf("Excel: baseline %.3f pt under the axis, want %.3f", got, want)
+	}
+}
+
 // TestRender_OfficeCornerLegend holds a legend at the top right under
 // OfficeRules to Office's place: beside the plot area as a right legend,
 // the plot area under it when the legend is shorter than a third of the

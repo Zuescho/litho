@@ -110,7 +110,7 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 	for _, l := range lines {
 		b.w = max(b.w, l.Width)
 		h := lineHeight(ts.Size)
-		if rd.officeLayout() {
+		if rd.faceLines || rd.officeLayout() {
 			h = faceLineHeight(l, ts.Size)
 		}
 		b.lineH = append(b.lineH, h)
@@ -308,6 +308,10 @@ type renderer struct {
 	// autoPlot is the plot area's rectangle with its axis labels as the
 	// layout finds it, before a rectangle the file states replaces it.
 	autoPlot typeset.Rect
+	// faceLines lays text out in Office's lines (faceLineHeight) outside
+	// Office's layout, while placeLabels lays out labels PowerPoint keeps
+	// its automatic layout's room for (powerPointPlacedLabels).
+	faceLines bool
 	// points indexes each series' point overrides by point index.
 	points map[*Series]map[int]*Point
 	// shown, when not nil, is the part of the page that shows
