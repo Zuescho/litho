@@ -970,3 +970,35 @@ func TestRender_BlankAxisTitleKeepsItsRoom(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeCrossesAtACategoryEdge runs a value axis that crosses
+// its category axis at a stated category, the categories between the
+// ticks, on that category's low edge under Office's rules, and through its
+// centre under LibreOffice's.
+func TestRender_OfficeCrossesAtACategoryEdge(t *testing.T) {
+	for _, tc := range []struct {
+		rules Rules
+		at    float64
+		share float64
+	}{
+		{OfficeRules, 1, 0},
+		{OfficeRules, 3, 0.5},
+		{LibreOfficeRules, 1, 0.125},
+	} {
+		c := officeChart(4, 2, 3, 4)
+		c.Rules = tc.rules
+		c.Axes[1].Crosses, c.Axes[1].CrossAt = CrossValue, tc.at
+		c.Axes[1].Line = &Stroke{Color: green, Width: 1}
+		plot, frags := plotBounds(t, c, typeset.Rect{Width: 361.2, Height: 216})
+		want := plot.X + tc.share*plot.Width
+		var got []float64
+		for _, p := range strokesOf(frags, green) {
+			if b := bounds(p); b.Width < 1e-6 && b.Height > plot.Height/2 {
+				got = append(got, b.X)
+			}
+		}
+		if len(got) != 1 || math.Abs(got[0]-want) > 0.01 {
+			t.Errorf("rules %v, crossing at %v: axis lines at %v, want one at %.2f", tc.rules, tc.at, got, want)
+		}
+	}
+}
