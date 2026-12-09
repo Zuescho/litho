@@ -151,6 +151,38 @@ func TestRender_RightAngleHeightPercentKeepsItsLabelRoom(t *testing.T) {
 	}
 }
 
+// TestRender_RightAngleAutomaticPlotCountsOnItsFrontPlane lays out a box
+// its height percentage sizes in an automatic plot area: the value axis
+// counts its labels on the front plane and the category labels' room,
+// without the rise of the box's depth, which would carry the chart 246 pt
+// high to ten labels.
+func TestRender_RightAngleAutomaticPlotCountsOnItsFrontPlane(t *testing.T) {
+	values := func(h float64) int {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, true
+		c.View3D.Height = 82
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Values = Data{Values: nums(40, 20, 30, 90), Cached: true}
+		}
+		n := 0
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: h})) {
+			if s != "" && s[0] >= '0' && s[0] <= '9' {
+				n++
+			}
+		}
+		// The four categories are numbered too.
+		return n - 4
+	}
+	if n := values(246); n != 6 {
+		t.Errorf("%d value labels in a chart 246 pt high, want 0 to 100 by 20", n)
+	}
+	if n := values(252); n != 10 {
+		t.Errorf("%d value labels in a chart 252 pt high, want 0 to 90 by 10", n)
+	}
+}
+
 func TestRender_ThreeDFacesAreShaded(t *testing.T) {
 	c := column3D()
 	frags := Render(context.Background(), ahem(t), c, chartRect)

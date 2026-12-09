@@ -1022,6 +1022,8 @@ func TestOfficeCountLength_RightAngleGivesBackItsRoom(t *testing.T) {
 		{176.43, 50.9, 2, true},
 		{171.53, 50.9, 2, false},
 		{187.36, 30.1, 1, false},
+		{191.14, 30.1, 1, false},
+		{196.04, 30.1, 1, true},
 	} {
 		x := &dim{category: true, n: 4, lineAt: 300}
 		for i := range 4 {

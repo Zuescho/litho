@@ -535,6 +535,9 @@ func officeOrigin(sc scale) float64 {
 //     words under ticks 36.85 pt apart, "Category" 36.52 pt wide on a line
 //     of its own, and keeps "number one", 49.9 pt, on one line under
 //     ticks 54.05 pt apart while it breaks "number three", 56.4 pt.
+//   - probe, pptx: PowerPoint's clustered columns under "1st Qtr" to "4th
+//     Qtr" in 18 pt bold Arial, ticks 62.1 to 72.9 pt apart: "2nd Qtr",
+//     64.0 pt, breaks at 63.4 pt and stays whole from 64.7 pt.
 func (rd *renderer) categoryWrap() float64 {
 	if rd.officeLayout() {
 		return 1
@@ -620,12 +623,12 @@ func officeLabelIntervals(length, h float64) int {
 // plot area until its last.
 //
 // A right-angled box its height percentage sizes (officeRightAngleFill)
-// counts on the height of the plot area it fills, its front plane and
-// the rise of its depth over officeRightAngleFill, which is the placed
-// plot area's where the height binds and less where the width does. Once
-// a category label breaks into lines the whole room the category labels
-// take under the plot area, their gap included, is given back; labels on
-// one line give none.
+// counts, in a placed plot area, on the height of the plot area it fills,
+// its front plane and the rise of its depth over officeRightAngleFill,
+// which is the plot area's where the height binds and less where the
+// width does; in an automatic one, on its front plane. The whole room the
+// category labels take under the plot area, their gap included, is given
+// back, on one line or more.
 //
 // # Corpus evidence
 //
@@ -636,11 +639,18 @@ func officeLabelIntervals(length, h float64) int {
 //     171.5 pt and under, ten labels' room starting between 222.4 and
 //     227.3 pt; at hPercent 50 a box the width binds, 133.2 pt high in a
 //     plot area 187.4 pt high, keeps 0 to 100 by 20, the count on the 140.2
-//     pt its box fills. Categories on one line keep 0 to 100 by 20 in plot
-//     areas up to 187.4 pt high and 0 to 100 by 50 at 98.0 pt.
+//     pt its box fills. Categories on one line, 30.1 pt of room, keep 0 to
+//     100 by 20 in plot areas up to 191.1 pt high, take 0 to 90 by 10 from
+//     196.0 pt and keep 0 to 100 by 50 at 98.0 pt.
 //   - probe, pptx: the same chart with its plot area automatic, front
 //     planes 193.7 and 198.0 pt high under categories on two lines: 0 to
-//     90 by 10, every label printed though neighbours touch.
+//     90 by 10, every label printed though neighbours touch. Under
+//     categories on one line, 30.1 pt of room, a front plane 185.0 pt
+//     high keeps 0 to 100 by 20 and one 214.4 pt high takes 0 to 90 by
+//     10. Without its height percentage the automatic plot keeps 0 to 100
+//     by 20 on a front plane 191.0 pt high and takes 0 to 90 by 10 from
+//     198.1 pt: 221.1 pt with the labels' room, where the rise of the
+//     depth and the fill, counted too, would reach ten labels' room.
 //   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
 //     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
 //     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
@@ -666,10 +676,7 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 		}
 	}
 	if d.roomBack {
-		if wrappedLabels(d.other) {
-			return n + officeLabelRoom(d.other)
-		}
-		return n
+		return n + officeLabelRoom(d.other)
 	}
 	return n + rd.officeLabelExcess(d.other)
 }
@@ -686,20 +693,6 @@ func officeLabelRoom(x *dim) float64 {
 		ext = math.Max(ext, l.cy+float64(h/2)-x.lineAt)
 	}
 	return ext
-}
-
-// wrappedLabels reports a category axis under the plot area one of whose
-// labels breaks into lines.
-func wrappedLabels(x *dim) bool {
-	if x == nil || !x.category || x.vertical || x.outside > 0 {
-		return false
-	}
-	for _, l := range x.labels {
-		if len(l.b.lines) > 1 {
-			return true
-		}
-	}
-	return false
 }
 
 // officeSpanCap is the most units Office's automatic unit gives the data's

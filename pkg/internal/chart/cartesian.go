@@ -63,8 +63,7 @@ type dim struct {
 	// pass.
 	counted typeset.Rect
 	// roomBack counts d's labels with the whole room the category labels
-	// take given back once one of them breaks into lines
-	// (officeCountLength).
+	// take given back (officeCountLength).
 	roomBack bool
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
@@ -331,9 +330,9 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		if pj != nil && pj.turned && !last {
 			counted = pj.layout(rd, g0, x, inner)
 		}
-		if pj != nil && pj.hp > 0 {
-			// The box with its depth's rise, at the plot area's size it
-			// fills (officeCountLength).
+		if pj != nil && pj.hp > 0 && rd.fixed != nil {
+			// In a placed plot area, the box with its depth's rise, at
+			// the plot area's size it fills (officeCountLength).
 			counted = pj.box(front)
 			counted.Width /= officeRightAngleFill
 			counted.Height /= officeRightAngleFill
@@ -1062,7 +1061,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && (rd.officeLabelExcess(d.other) > 0 || d.roomBack && wrappedLabels(d.other)) {
+	if d.officeScale && !d.category && (rd.officeLabelExcess(d.other) > 0 || d.roomBack && officeLabelRoom(d.other) > 0) {
 		// Office counts this axis at a length the category labels give
 		// back and prints every label of that count (officeLabelExcess,
 		// officeCountLength).
