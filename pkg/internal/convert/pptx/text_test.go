@@ -1438,6 +1438,19 @@ func TestText_DateFieldFormats(t *testing.T) {
 		"ku-Arab-IQ": {"datetime2": "سێشەممە, 08 کانونی یەکەم, 2026", "datetime8": "2026/12/08 06:49 am", "datetime12": "6:49 am"},
 		"yi-001":     {"datetime2": "דינסטיק, 8טן דעצעמבער 2026", "datetime8": "08/12/2026 06:49", "datetime12": "6:49 am"},
 	}
+	// pptdates4-languages.pptx again, on Wednesday 9 December 2026 at
+	// 07:42:04: the names of a third day.
+	morning9 := map[string]map[string]string{
+		"fa-IR":      {"datetime2": "چهارشنبه، 29 جمادی الثانی 1448", "datetime10": "چهارشنبه، 09 دسامبر 2026"},
+		"ur-PK":      {"datetime2": "بدھ، 29 جمادى الثانی، 1448", "datetime10": "بدھ، 09 دسمبر، 2026", "datetime12": "09/12/2026 7:42 صبح"},
+		"ar-EG":      {"datetime2": "الأربعاء، 29 جمادى الآخرة، 1448", "datetime10": "الأربعاء، 09 كانون الأول، 2026"},
+		"ps-AF":      {"datetime2": "چارشنبه د 1448 د جمادى الثانى 29", "datetime10": "څلرنۍ د 2026 د مرغومى 9", "datetime12": "2026/12/9 7:42"},
+		"ug-CN":      {"datetime2": "چارشەنبە, 2026-يىل 9-دېكابىر"},
+		"sd-Arab-PK": {"datetime2": "خميس، 29 جمادى الثانی، 1448", "datetime10": "خميس، 09 ڊسمبر، 2026", "datetime12": "09/12/2026 7:42 ص"},
+		"syr-SY":     {"datetime2": "ܐܪܒܥܐ ܒܫܒܐ، 09 ܟܢܘܢ ܩܕܝܡ، 2026", "datetime12": "09/12/2026 07:42 ܩ،ܛ"},
+		"ku-Arab-IQ": {"datetime2": "چوارشەممە, 09 کانونی یەکەم, 2026"},
+		"yi-001":     {"datetime2": "מיטוואך, 9טן דעצעמבער 2026", "datetime12": "7:42 am"},
+	}
 	at := time.Date(2026, 12, 4, 18, 4, 53, 0, time.UTC)
 	at2 := time.Date(2026, 12, 5, 9, 58, 22, 0, time.UTC)
 	at3 := time.Date(2026, 12, 5, 15, 47, 40, 0, time.UTC)
@@ -1446,7 +1459,7 @@ func TestText_DateFieldFormats(t *testing.T) {
 		at     time.Time
 	}{{printed, at}, {printed2, at2}, {printed3, at3}, {afternoon3, time.Date(2026, 12, 5, 16, 8, 26, 0, time.UTC)}, {morning6, time.Date(2026, 12, 6, 8, 0, 25, 0, time.UTC)},
 		{printed7, time.Date(2026, 12, 7, 16, 41, 54, 0, time.UTC)}, {afternoon7, time.Date(2026, 12, 7, 16, 34, 10, 0, time.UTC)},
-		{morning8, time.Date(2026, 12, 8, 6, 49, 48, 0, time.UTC)}} {
+		{morning8, time.Date(2026, 12, 8, 6, 49, 48, 0, time.UTC)}, {morning9, time.Date(2026, 12, 9, 7, 42, 4, 0, time.UTC)}} {
 		for lang, fields := range p.fields {
 			for typ, want := range fields {
 				switch {

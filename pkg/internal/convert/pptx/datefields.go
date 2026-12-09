@@ -143,12 +143,13 @@ const (
 // CLDR's (Pashto's, Sindhi's, Syriac's, Uyghur's and Central Kurdish's
 // Gregorian names), and Saudi Arabia's for the Hijri months; where a
 // print departs from them (Pashto's December, Syriac's December, the
-// Arabic Monday) only the printed name changes. Two weeks follow their
-// printed days instead. Sindhi's Monday and Tuesday print CLDR's Tuesday
-// and Wednesday: each day of its week takes CLDR's name of the next.
-// Syriac's Monday and Tuesday print in two words, the day's number in
-// its long form, where CLDR writes one: its Sunday, Wednesday and
-// Thursday are written the same way.
+// Arabic Monday, the Wednesday of Urdu, of Yiddish and of Pashto's Hijri
+// dates) only the printed name changes. Two weeks follow their printed
+// days instead. Sindhi's Monday, Tuesday and Wednesday print CLDR's
+// Tuesday, Wednesday and Thursday: each day of its week takes CLDR's
+// name of the next. Syriac's Monday, Tuesday and Wednesday print in two
+// words, the day's number in its long form, where CLDR writes one: its
+// Sunday and Thursday are written the same way.
 //
 // Chinese datetime3 is the one type that departs from the print. In
 // Chinese of China and of Taiwan PowerPoint prints the text the field
@@ -192,6 +193,11 @@ const (
 //     datetime12 of ar-MA, ar-DZ, ar-TN and ps-AF and in the datetime8
 //     and datetime9 of ug-CN; sd-Arab-PK "اربع" and "ص", syr-SY
 //     "ܬܠܬܐ ܒܫܒܐ" and "ܩ،ܛ"; "am" in ug-CN, ku-Arab-IQ and yi-001.
+//   - probe, pptx: pptdates4-languages.pptx prints in PowerPoint for the
+//     web on 9 December 2026 at 07:42:04, Wednesday 29 Jumada II 1448,
+//     the strings of [TestText_DateFieldFormats]: ur-PK "بدھ", ps-AF
+//     "چارشنبه" in its Hijri date and "څلرنۍ" in its Gregorian one, yi-001
+//     "מיטוואך", sd-Arab-PK "خميس", syr-SY "ܐܪܒܥܐ ܒܫܒܐ".
 //   - litho/pptx: text-fields prints in PowerPoint a datetime1 field of a
 //     de-DE run "02.12.2026".
 //   - libreoffice/pptx: sd/numfmt.pptx prints in PowerPoint its en-IN
@@ -343,7 +349,7 @@ var officeFieldCodes = map[models.Locale]map[string]fieldCode{
 	models.LocaleArOM: arabic("", false), models.LocaleArQA: arabic("", false),
 	models.LocaleArSY: arabic("", false), models.LocaleArYE: arabic("", false),
 	models.LocaleFaIR: persian(),
-	models.LocaleUrPK: urdu(fieldCode{calMonths: jumadaII("جمادى الثانی"), am: "صبح", pm: "شام"}),
+	models.LocaleUrPK: urdu(fieldCode{calMonths: jumadaII("جمادى الثانی"), days: &urduDays, am: "صبح", pm: "شام"}),
 	"sd-Arab-PK": urdu(fieldCode{
 		calMonths: jumadaII("جمادى الثانی"), longMonths: &sindhiMonths, days: &sindhiDays, am: "ص", pm: "س",
 	}),
@@ -509,12 +515,13 @@ func urdu(c fieldCode) map[string]fieldCode {
 }
 
 // pashto returns the formats of Pashto: the dates of the first types in
-// the Umm al-Qura calendar with the Persian day names, the others in the
+// the Umm al-Qura calendar with the Persian day names but Wednesday's,
+// "چارشنبه", the others in the
 // Gregorian calendar with Pashto's, the year first and joined to the day
 // and month by د, on a 24-hour clock with an hour of one digit.
 func pashto() map[string]fieldCode {
 	return windowsDates(
-		fieldCode{calMonths: jumadaII("جمادى الثانى"), days: &persianDays},
+		fieldCode{calMonths: jumadaII("جمادى الثانى"), days: &pashtoHijriDays},
 		fieldCode{longMonths: &pashtoMonths, days: &pashtoDays}, calHijri,
 		[7]string{"yyyy/M/d", "dddd د yyyy د MMMM d", "yyyy د MMMM d", "yy/M/d", "dd-MM-yyyy", "yy-MMMM-d", "yy،M،d"},
 		[6]string{"yy د MMMM d", "yy،M،d", "dddd د yyyy د MMMM d", "MMMM-yy", "yyyy/M/d H:mm", "yy-MMMM-d"})
@@ -561,7 +568,7 @@ func kurdish() map[string]fieldCode {
 // day of a long date as an ordinal, the 12-hour clock's halves in Latin
 // letters.
 func yiddish() map[string]fieldCode {
-	c := fieldCode{am: "am", pm: "pm"}
+	c := fieldCode{days: &yiddishDays, am: "am", pm: "pm"}
 	return windowsDates(c, c, calGregorian,
 		[7]string{"dd/MM/yyyy", "dddd, d'טן' MMMM yyyy", "dd.MM.yy", "d'טן' MMMM yyyy", "d-MMMM-yy", "MMMM yy", "MMMM-yy"},
 		[6]string{"dd/MM/yyyy HH:mm", "dd/MM/yyyy HH:mm:ss", "HH:mm", "HH:mm:ss", "h:mm tt", "h:mm:ss tt"})
@@ -663,15 +670,17 @@ var (
 	hindiMonths           = [12]string{"जनवरी", "फरवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितम्बर", "अक्टूबर", "नवम्बर", "दिसम्बर"}
 	arabicMonths          = [12]string{"كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران", "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"}
 	arabicDays            = [7]string{"الأحد", "الإثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"}
-	persianDays           = [7]string{"یکشنبه", "دوشنبه", "سه\u200cشنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه"}
+	pashtoHijriDays       = [7]string{"یکشنبه", "دوشنبه", "سه\u200cشنبه", "چارشنبه", "پنجشنبه", "جمعه", "شنبه"}
 	pashtoDays            = [7]string{"يونۍ", "دونۍ", "درېنۍ", "څلرنۍ", "پينځنۍ", "جمعه", "اونۍ"}
 	pashtoMonths          = [12]string{"جنوري", "فبروري", "مارچ", "اپریل", "مۍ", "جون", "جولای", "اګست", "سېپتمبر", "اکتوبر", "نومبر", "مرغومى"}
 	uyghurMonths          = [12]string{"يانۋار", "فېۋرال", "مارت", "ئاپرېل", "ماي", "ئىيۇن", "ئىيۇل", "ئاۋغۇست", "سېنتەبىر", "ئۆكتەبىر", "نويابىر", "دېكابىر"}
 	sindhiMonths          = [12]string{"جنوري", "فيبروري", "مارچ", "اپريل", "مئي", "جون", "جولاءِ", "آگسٽ", "سيپٽمبر", "آڪٽوبر", "نومبر", "ڊسمبر"}
+	urduDays              = [7]string{"اتوار", "پير", "منگل", "بدھ", "جمعرات", "جمعہ", "ہفتہ"}
 	sindhiDays            = [7]string{"سومر", "اڱارو", "اربع", "خميس", "جمعو", "ڇنڇر", "آچر"}
 	syriacMonths          = [12]string{"ܟܢܘܢ ܐܚܪܝܐ", "ܫܒܛ", "ܐܕܪ", "ܢܝܣܢ", "ܐܝܪ", "ܚܙܝܪܢ", "ܬܡܘܙ", "ܐܒ", "ܐܝܠܘܠ", "ܬܫܪܝܢ ܩܕܡܝܐ", "ܬܫܪܝܢ ܐܚܪܝܐ", "ܟܢܘܢ ܩܕܝܡ"}
 	syriacDays            = [7]string{"ܚܕ ܒܫܒܐ", "ܬܪܝܢ ܒܫܒܐ", "ܬܠܬܐ ܒܫܒܐ", "ܐܪܒܥܐ ܒܫܒܐ", "ܚܡܫܐ ܒܫܒܐ", "ܥܪܘܒܬܐ", "ܫܒܬܐ"}
 	kurdishMonths         = [12]string{"کانوونی دووەم", "شوبات", "ئازار", "نیسان", "ئایار", "حوزەیران", "تەمووز", "ئاب", "ئەیلوول", "تشرینی یەکەم", "تشرینی دووەم", "کانونی یەکەم"}
+	yiddishDays           = [7]string{"זונטיק", "מאָנטיק", "דינסטיק", "מיטוואך", "דאָנערשטיק", "פֿרײַטיק", "שבת"}
 	kurdishDays           = [7]string{"یەکشەممە", "دووشەممە", "سێشەممە", "چوارشەممە", "پێنجشەممە", "ھەینی", "شەممە"}
 )
 
