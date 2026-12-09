@@ -82,6 +82,10 @@ type BlipFill struct {
 	// picture does not follow ([shape.Paint] Upright), 0 for a picture
 	// that turns with its shape.
 	Upright float64
+	// Under is the colour the shape is filled with under the picture, at
+	// its own alpha: a VML picture fill's colour. A DrawingML picture
+	// fill has none, alpha 0.
+	Under css.Color
 }
 
 // ParseShapeStyle reads a shape's properties spPr and its style reference
@@ -593,7 +597,11 @@ func (s ShapeStyle) paint(m shape.FillMode) shape.Paint {
 		if s.Blip.Picture == nil || s.Blip.Fade >= 1 {
 			return shape.Paint{}
 		}
-		p := shape.Paint{Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade, Upright: s.Blip.Upright}
+		u := s.Blip.Under
+		p := shape.Paint{
+			Kind: shape.PaintPicture, Picture: s.Blip.Picture, Opacity: 1 - s.Blip.Fade, Upright: s.Blip.Upright,
+			Color: shape.Shade(typeset.Color{R: u.R, G: u.G, B: u.B, A: u.A}, m),
+		}
 		if s.Blip.Tile {
 			p.TileWidth, p.TileHeight = s.Blip.Width*s.Blip.ScaleX, s.Blip.Height*s.Blip.ScaleY
 		} else {

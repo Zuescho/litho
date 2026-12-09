@@ -391,12 +391,13 @@ func vmlPaths(doc *typeset.Document) (paths []*typeset.Path, boxes [][4]float64)
 // picture fill faded to the fill's opacity, and no other fill as one.
 func TestVMLPictureFill(t *testing.T) {
 	t.Parallel()
+	red := css.Color{R: 1, A: 0.5}
 	for _, tc := range []struct {
 		attrs string
 		want  *ooxml.BlipFill
 	}{
-		{`type="frame" r:id="rIda"`, &ooxml.BlipFill{Embed: "rIda", ScaleX: 1, ScaleY: 1, Fade: 0.5}},
-		{`type="tile" o:relid="rIdb"`, &ooxml.BlipFill{Embed: "rIdb", Tile: true, ScaleX: 1, ScaleY: 1, Fade: 0.5}},
+		{`type="frame" r:id="rIda"`, &ooxml.BlipFill{Embed: "rIda", ScaleX: 1, ScaleY: 1, Fade: 0.5, Under: red}},
+		{`type="tile" o:relid="rIdb"`, &ooxml.BlipFill{Embed: "rIdb", Tile: true, ScaleX: 1, ScaleY: 1, Fade: 0.5, Under: red}},
 		{`type="frame"`, nil},
 		{`type="gradient" r:id="rIda"`, nil},
 	} {
@@ -404,10 +405,48 @@ func TestVMLPictureFill(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		got := vmlPictureFill(root.Kids()[0], 0.5)
+		got := vmlPictureFill(root.Kids()[0], red)
 		if (got == nil) != (tc.want == nil) || got != nil && *got != *tc.want {
 			t.Errorf("%s: %+v, want %+v", tc.attrs, got, tc.want)
 		}
+	}
+}
+
+// TestVMLPictureFill_OverColour fills a shape with its fill colour at
+// the fill's opacity, then with the picture at that opacity over it.
+func TestVMLPictureFill_OverColour(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:pict><v:rect style="width:120pt;height:80pt" fillcolor="#ff0000" stroked="f"><v:fill r:id="rIda" opacity="32768f" type="frame"/></v:rect></w:pict></w:r></w:p>`
+	doc := convertBytes(t, docx(t, body, map[string]string{"word/media/a.png": pngData(t, 4, 4)}), office.Options{})
+	var order []string
+	var walk func([]typeset.Fragment, float64)
+	walk = func(frags []typeset.Fragment, opacity float64) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if c := v.Fill; c != nil && c.Color.R == 1 && c.Color.G == 0 && c.Color.B == 0 {
+					if math.Abs(c.Color.A-0.5) > 1e-4 {
+						t.Errorf("the colour under the picture has alpha %v, want 0.5", c.Color.A)
+					}
+					order = append(order, "colour")
+				}
+			case *typeset.Image:
+				if math.Abs(opacity-0.5) > 1e-4 {
+					t.Errorf("the picture is drawn at opacity %v, want 0.5", opacity)
+				}
+				order = append(order, "picture")
+			case *typeset.Group:
+				o := opacity
+				if v.Opacity != 0 {
+					o = v.Opacity
+				}
+				walk(v.Content, o)
+			}
+		}
+	}
+	walk(doc.Pages[0].Content, 1)
+	if len(order) != 2 || order[0] != "colour" || order[1] != "picture" {
+		t.Fatalf("drawn %v, want the colour then the picture", order)
 	}
 }
 

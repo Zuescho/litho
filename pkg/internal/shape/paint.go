@@ -26,7 +26,9 @@ const (
 type Paint struct {
 	// Kind says which of the fields below paint.
 	Kind PaintKind
-	// Color is a PaintSolid's colour and a PaintPattern's foreground.
+	// Color is a PaintSolid's colour, a PaintPattern's foreground, and
+	// the colour a PaintPicture is painted over: the outline is filled
+	// with it first, at its own alpha, unless that alpha is 0.
 	Color typeset.Color
 	// Background is a PaintPattern's background.
 	Background typeset.Color
@@ -74,7 +76,8 @@ type Paint struct {
 //     1, or radial from the centre as an ellipse through the corners (a
 //     DrawingML path gradient of any shape is drawn so); a box with no
 //     area paints its first stop;
-//   - a picture stretched over the box, or tiled, clipped to the outline;
+//   - a picture stretched over the box, or tiled, clipped to the outline,
+//     over p.Color when that has any alpha;
 //   - a pattern as its background, then its foreground: the line
 //     patterns (horizontal, vertical, diagonal, grids, crosses) as lines
 //     at the preset's pitch and weight, the others as the foreground at
@@ -123,11 +126,15 @@ func Fill(ops []typeset.PathOp, box typeset.Rect, p Paint) []typeset.Fragment {
 		} else {
 			content = pictureTiles(box, p)
 		}
-		return []typeset.Fragment{&typeset.Group{
+		pic := &typeset.Group{
 			Clip:    &typeset.Path{Ops: ops, Fill: &typeset.Fill{Rule: FillRule}},
 			Opacity: p.Opacity,
 			Content: content,
-		}}
+		}
+		if p.Color.A > 0 {
+			return []typeset.Fragment{flat(p.Color), pic}
+		}
+		return []typeset.Fragment{pic}
 	case PaintPattern:
 		return patternFill(ops, box, p, flat)
 	case PaintNone:

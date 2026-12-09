@@ -630,7 +630,7 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 		if fill == nil || vmlOn(fill, "on") {
 			ss.Fill = &c
 			ss.Gradient = vmlGradient(fill, c)
-			ss.Blip = vmlPictureFill(fill, c.A)
+			ss.Blip = vmlPictureFill(fill, c)
 		}
 	}
 	if vmlOn(in.holder("stroked"), "stroked") {
@@ -662,7 +662,9 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 // vmlPictureFill returns the picture fill of a v:fill of type frame or
 // tile (Part 4, 14.1.2.5 type, r:id or o:relid): its picture stretched
 // over the shape, or tiled at its natural size, faded to the fill's
-// opacity; nil for another type or a fill naming no picture. Its
+// opacity, over the fill's colour c at that opacity; nil for another type
+// or a fill naming no picture. A tiled fill's colour under its picture is
+// not measured and painted as a frame fill's. Its
 // recolor and the picture's colours are left as they are. A frame fill
 // whose rotate is off (14.1.2.5 rotate, false by default) does not turn
 // with a turned shape: [document.vmlShape] stretches its picture upright
@@ -685,7 +687,15 @@ func vmlShapeStyle(k, typ *ooxml.Element) ooxml.ShapeStyle {
 //   - openxmlsdk/docx O14ISOStrict/Graphics/AlphaMod_-_Parent_Cont_-_Enum_tree.docx:
 //     Word stretches the picture of a cube's frame fill of opacity 28836f
 //     over the cube's box, faded to 44 per cent, across its three faces.
-func vmlPictureFill(fill *ooxml.Element, opacity float64) *ooxml.BlipFill {
+//   - probe, docx: vml-fill-under.docx, printed by Word for the web: a
+//     v:rect of fillcolor #ff0000 with a frame fill whose picture is
+//     transparent outside an ellipse of rgb(200, 30, 30) prints red
+//     around the ellipse; at opacity 32768f it prints rgb(255, 127, 127)
+//     around it and the ellipse rgb(226, 77, 77), the picture at half
+//     over the colour at half; over its shadow of opacity .5, grey 191,
+//     rgb(223, 95, 95) and rgb(210, 61, 61), the shadow seen through
+//     both.
+func vmlPictureFill(fill *ooxml.Element, c css.Color) *ooxml.BlipFill {
 	typ := attrOr(fill, "type")
 	if typ != "frame" && typ != "tile" {
 		return nil
@@ -697,7 +707,8 @@ func vmlPictureFill(fill *ooxml.Element, opacity float64) *ooxml.BlipFill {
 	if id == "" {
 		return nil
 	}
-	return &ooxml.BlipFill{Embed: id, Tile: typ == "tile", ScaleX: 1, ScaleY: 1, Fade: 1 - max(0, min(1, opacity))}
+	c.A = max(0, min(1, c.A))
+	return &ooxml.BlipFill{Embed: id, Tile: typ == "tile", ScaleX: 1, ScaleY: 1, Fade: 1 - c.A, Under: c}
 }
 
 // shapeShadow returns the hard shadow a VML shape k casts under itself,
