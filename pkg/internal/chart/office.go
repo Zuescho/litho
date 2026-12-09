@@ -545,6 +545,52 @@ func (rd *renderer) categoryWrap() float64 {
 	return 0.95
 }
 
+// officeWholeWords lays out again, in st, the category labels items whose
+// blocks broke at maxW, a share of slot, the distance between the ticks,
+// so that no word breaks: Office breaks a category label between its
+// words only. It reports false when a word of any label is wider than
+// slot: Office then keeps every label on one line. Otherwise a label
+// with a word wider than maxW breaks at that word's width, the word alone
+// on its line. LibreOffice breaks such a word where the file lets the
+// labels overlap (placeLabels).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint's 3-D columns under "1st Qtr" to "4th Qtr" in
+//     18 pt bold Arial, explicitly unturned, "2nd" 31.9 pt wide: each
+//     label on one line over its neighbours where the box gives the
+//     labels 30.6, 28.7 and 23.0 pt between ticks on one line; "2nd" and
+//     "Qtr" on two lines, "2nd" past its slot, where one-line labels would
+//     have 35.0, 32.5 and 33.0 pt. It never prints part of a word. Two
+//     frames whose one-line labels would have 30.1 and 31.5 pt print two
+//     lines as well, against the rule: PowerPoint shrinks their box to
+//     keep the labels inside the frame.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx, Excel: the line
+//     chart of its sixteenth page, explicitly unturned, prints
+//     "Northeast", 47.8 pt, and "Mountain" on one line under ticks 46.6 pt
+//     apart.
+//   - probe, pptx: LibreOffice breaks the same chart's "2nd" into "2n" and
+//     "d" under ticks 30 pt apart.
+func (rd *renderer) officeWholeWords(items []item, blocks []*block, st TextStyle, slot, maxW float64) bool {
+	widest := make([]float64, len(items))
+	for i, b := range blocks {
+		if b == nil || len(b.lines) < 2 {
+			// A label on one line holds no word wider than maxW.
+			continue
+		}
+		widest[i] = rd.widestWord(items[i].text, st)
+		if widest[i] > slot+0.01 {
+			return false
+		}
+	}
+	for i, w := range widest {
+		if w > maxW+0.01 {
+			blocks[i] = rd.measure(items[i].text, st, w+0.01)
+		}
+	}
+	return true
+}
+
 // officeLabelExcess returns how much more room the labels of x, a
 // category axis under the plot area, took at the last layout pass than
 // one line of them: the length Office adds back to a value axis beside the

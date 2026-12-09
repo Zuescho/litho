@@ -4,6 +4,9 @@ import (
 	"context"
 	"math"
 	"strings"
+	"unicode"
+
+	"github.com/go-text/typesetting/segmenter"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -114,6 +117,26 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 		b.h += h
 	}
 	return b
+}
+
+// widestWord returns the advance in st of the widest word of s: the widest
+// piece of s between two line break opportunities (UAX #14), the spaces
+// that end it left out.
+func (rd *renderer) widestWord(s string, st TextStyle) float64 {
+	r := []rune(s)
+	if len(r) > maxLabelRunes {
+		r = r[:maxLabelRunes]
+	}
+	var seg segmenter.Segmenter
+	seg.Init(r)
+	w := 0.0
+	for it := seg.LineIterator(); it.Next(); {
+		word := strings.TrimRightFunc(string(it.Line().Text), unicode.IsSpace)
+		if b := rd.measure(word, st, 0); b != nil {
+			w = max(w, b.w)
+		}
+	}
+	return w
 }
 
 // hangingAdvance returns the advance of the spaces that end the line l,

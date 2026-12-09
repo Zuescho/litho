@@ -743,6 +743,50 @@ func TestRender_OfficeCategoryWrap(t *testing.T) {
 	})
 }
 
+// TestRender_OfficeCategoryWholeWords holds the category labels of an
+// unturned axis under OfficeRules to Office's words: a word wider than
+// the distance between the ticks keeps every label on one line, and a
+// word wider than the break of a placed plot area's labels, 5% short of
+// that distance, but within it stands alone on its line, whole.
+func TestRender_OfficeCategoryWholeWords(t *testing.T) {
+	r := typeset.Rect{Width: 149, Height: 145.2}
+	lines := func(c *Chart) []string {
+		c.Axes[0].Overlap = true
+		_, frags := plotBounds(t, c, r)
+		var out []string
+		for _, s := range texts(frags) {
+			if s != "" && (s[0] < '0' || s[0] > '9') {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	t.Run("a word wider than the ticks' distance", func(t *testing.T) {
+		// Ticks 30.74 pt apart, "AAAA" 40 pt wide.
+		c := officeChart(1, 2, 3)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAA B", "CC D", "EE F")}
+		got := lines(c)
+		if len(got) == 0 {
+			t.Fatal("no category label")
+		}
+		for _, s := range got {
+			if s != "AAAA B" && s != "CC D" && s != "EE F" {
+				t.Errorf("label line %q, want each label on one line", s)
+			}
+		}
+	})
+	t.Run("a word within it", func(t *testing.T) {
+		// A placed plot area 93.0 pt wide: ticks 31 pt apart, labels
+		// breaking at 29.45 pt, "AAA" 30 pt wide.
+		c := officeChart(1, 2, 3)
+		c.PlotLayout = &ManualLayout{X: 0.1, Y: 0.1, Width: 93.0 / 149, Height: 0.5, Inner: true}
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAA B", "CC D", "EE F")}
+		if got, want := strings.Join(lines(c), "|"), "AAA |B|CC |D|EE |F"; got != want {
+			t.Errorf("labels = %q, want %q", got, want)
+		}
+	})
+}
+
 // TestRender_OfficeCornerLegend holds a legend at the top right under
 // OfficeRules to Office's place: beside the plot area as a right legend,
 // the plot area under it when the legend is shorter than a third of the

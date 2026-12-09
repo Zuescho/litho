@@ -946,7 +946,9 @@ func (rd *renderer) placeLabels(d *dim) {
 		gap = rd.officeLabelGap(d, fontSize(st.Size))
 	}
 	var items []item
-	maxW := 0.0
+	// slot is the distance between a horizontal category axis's ticks,
+	// which maxW takes a share of.
+	maxW, slot := 0.0, 0.0
 	switch {
 	case d.time != nil:
 		items = d.timeItems()
@@ -959,6 +961,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			if !d.between && d.n > 1 {
 				maxW = d.length() / float64(d.n-1)
 			}
+			slot = maxW
 			maxW *= rd.categoryWrap()
 			if s := math.Abs(detmath.Sin(st.Rotation * math.Pi / 180)); s > 0.5 {
 				// A turned label breaks at a share of the chart's height.
@@ -1016,12 +1019,20 @@ func (rd *renderer) placeLabels(d *dim) {
 			}
 		}
 	}
-	// A label whose words break inside a word keeps its words whole on one
-	// line instead (chart2's VCartesianAxis::createTextShapes, after
-	// lcl_hasWordBreak).
-	if breakable && !d.vertical && maxW > 0 && !overlap && st.Rotation == 0 && rd.breaksWord(items[min(1, len(items)):], blocks[min(1, len(blocks)):], st, maxW) {
-		breakable = false
-		blocks = measure(st, 0)
+	if breakable && !d.vertical && maxW > 0 && st.Rotation == 0 {
+		switch {
+		case rd.office():
+			if !rd.officeWholeWords(items, blocks, st, slot, maxW) {
+				breakable = false
+				blocks = measure(st, 0)
+			}
+		case !overlap && rd.breaksWord(items[min(1, len(items)):], blocks[min(1, len(blocks)):], st, maxW):
+			// A label whose words break inside a word keeps its words whole
+			// on one line instead (chart2's VCartesianAxis::createTextShapes,
+			// after lcl_hasWordBreak).
+			breakable = false
+			blocks = measure(st, 0)
+		}
 	}
 	var drawn []*block
 	officeTurn := false
