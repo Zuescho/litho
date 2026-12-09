@@ -457,6 +457,33 @@ func TestRender_PowerPointBarsCountTheAutomaticPlot(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointColumnsCountTheAutomaticPlot holds a PowerPoint
+// column chart's value axis to the count of its automatic plot area: a
+// plot area the file places a third as high keeps every label of it.
+func TestRender_PowerPointColumnsCountTheAutomaticPlot(t *testing.T) {
+	values := func(layout *ManualLayout) []string {
+		c := officeChart(20, 27, 90, 20)
+		c.PowerPoint = true
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		c.PlotLayout = layout
+		var out []string
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 410, Height: 300})) {
+			if strings.HasSuffix(s, "0") {
+				out = append(out, s)
+			}
+		}
+		return out
+	}
+	auto := values(nil)
+	placed := values(&ManualLayout{X: 0.11, Y: 0.07, Width: 0.67, Height: 0.3, Inner: true})
+	if len(auto) != 11 {
+		t.Fatalf("automatic plot labelled %q, want 0 to 100 by 10", auto)
+	}
+	if strings.Join(placed, " ") != strings.Join(auto, " ") {
+		t.Errorf("placed plot labelled %q, want the automatic plot's %q", placed, auto)
+	}
+}
+
 // officeChart returns barChart(values...) under OfficeRules with labelled
 // axes, its plot area filled blue.
 func officeChart(values ...float64) *Chart {

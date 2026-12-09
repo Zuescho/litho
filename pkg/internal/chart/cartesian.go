@@ -65,6 +65,10 @@ type dim struct {
 	// roomBack counts d's labels with the whole room the category labels
 	// take given back (officeCountLength).
 	roomBack bool
+	// settled counts d's labels on counted alone, the length the
+	// automatic layout counts them on, not on the placed plot area d runs
+	// along (officeCountLength).
+	settled bool
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -301,8 +305,8 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	avail = rd.reserveTitles(avail, all...)
 	inner := avail
 	pj := rd.threeD(g0)
+	auto := avail
 	if pj == nil {
-		auto := avail
 		if c.PlotLayout != nil {
 			auto = rd.reserveTitles(rd.autoPlot, all...)
 		}
@@ -313,6 +317,10 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			}
 		}
 	}
+	// settled is the plot area the automatic layout gives a flat plot
+	// PowerPoint counts a placed plot area's value axis on, as high as
+	// that layout counts it (officeCountLength), zero otherwise.
+	var settled typeset.Rect
 	// fit lays the plot out in inner. A three-dimensional plot puts its
 	// axes, labels and series on its front plane: in the oblique view the
 	// rest of inner is taken by its depth; the turned view sizes its plot
@@ -330,6 +338,9 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		if pj != nil && pj.turned && !last {
 			counted = pj.layout(rd, g0, x, inner)
 		}
+		if settled.Width > 0 && settled.Height > 0 {
+			counted = settled
+		}
 		if pj != nil && pj.hp > 0 && rd.fixed != nil {
 			// In a placed plot area, the box with its depth's rise, at
 			// the plot area's size it fills (officeCountLength).
@@ -341,6 +352,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			d.inner = front
 			d.counted = counted
 			d.roomBack = pj != nil && pj.hp > 0
+			d.settled = settled.Width > 0 && settled.Height > 0
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -352,36 +364,53 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			}
 		}
 	}
-	passes := layoutPasses
-	if rd.fixed != nil {
-		inner, passes = *rd.fixed, 0
+	// settle lays the plot out in room as the automatic layout does: the
+	// plot area takes what the labels leave of it.
+	settle := func(room typeset.Rect) {
+		inner = room
+		for pass := 0; pass < layoutPasses; pass++ {
+			fit(false)
+			// The labels take room past the plot area's edges, or, for an
+			// oblique box its height percentage narrows or lowers, past the
+			// box's: Office keeps that room inside the chart and centres the
+			// box on the plot area left (officeRightAngleFill).
+			ref := inner
+			if pj != nil && pj.hp > 0 {
+				ref = pj.box(x.inner)
+			}
+			bb := rd.officeRoom(labelBounds(ref, all), ref, all)
+			next := typeset.Rect{X: room.X + (ref.X - bb.X), Y: room.Y + (ref.Y - bb.Y)}
+			next.Width = room.X + room.Width - (bb.X + bb.Width - (ref.X + ref.Width)) - next.X
+			next.Height = room.Y + room.Height - (bb.Y + bb.Height - (ref.Y + ref.Height)) - next.Y
+			if !above(next.Width, 4) || !above(next.Height, 4) {
+				break
+			}
+			if math.Abs(next.X-inner.X)+math.Abs(next.Y-inner.Y)+math.Abs(next.Width-inner.Width)+math.Abs(next.Height-inner.Height) < 0.01 {
+				break
+			}
+			inner = next
+		}
+	}
+	switch {
+	case rd.fixed == nil:
+		settle(avail)
+	case pj == nil && c.PowerPoint:
+		settle(auto)
+		settled = inner
+		for _, d := range ys {
+			if d.vertical {
+				settled.Height += rd.officeLabelExcess(d.other)
+				break
+			}
+		}
+		inner = *rd.fixed
+	default:
+		inner = *rd.fixed
 		if pj != nil && pj.hp > 0 {
 			// The count reads the room the category labels take
 			// (officeCountLength): lay them out once first.
 			fit(false)
 		}
-	}
-	for pass := 0; pass < passes; pass++ {
-		fit(false)
-		// The labels take room past the plot area's edges, or, for an
-		// oblique box its height percentage narrows or lowers, past the
-		// box's: Office keeps that room inside the chart and centres the
-		// box on the plot area left (officeRightAngleFill).
-		ref := inner
-		if pj != nil && pj.hp > 0 {
-			ref = pj.box(x.inner)
-		}
-		bb := rd.officeRoom(labelBounds(ref, all), ref, all)
-		next := typeset.Rect{X: avail.X + (ref.X - bb.X), Y: avail.Y + (ref.Y - bb.Y)}
-		next.Width = avail.X + avail.Width - (bb.X + bb.Width - (ref.X + ref.Width)) - next.X
-		next.Height = avail.Y + avail.Height - (bb.Y + bb.Height - (ref.Y + ref.Height)) - next.Y
-		if !above(next.Width, 4) || !above(next.Height, 4) {
-			break
-		}
-		if math.Abs(next.X-inner.X)+math.Abs(next.Y-inner.Y)+math.Abs(next.Width-inner.Width)+math.Abs(next.Height-inner.Height) < 0.01 {
-			break
-		}
-		inner = next
 	}
 	fit(true)
 	if rd.ctx.Err() != nil {
@@ -1061,10 +1090,10 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && (rd.officeLabelExcess(d.other) > 0 || d.roomBack && officeLabelRoom(d.other) > 0) {
+	if d.officeScale && !d.category && (d.settled || rd.officeLabelExcess(d.other) > 0 || d.roomBack && officeLabelRoom(d.other) > 0) {
 		// Office counts this axis at a length the category labels give
-		// back and prints every label of that count (officeLabelExcess,
-		// officeCountLength).
+		// back, or on another plot area's, and prints every label of
+		// that count (officeLabelExcess, officeCountLength).
 		return
 	}
 	d.labels = thin(d.labels, d.vertical)

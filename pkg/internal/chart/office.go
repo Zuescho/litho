@@ -622,6 +622,10 @@ func officeLabelIntervals(length, h float64) int {
 // from its first pass, though it lays its labels out against the flat
 // plot area until its last.
 //
+// PowerPoint counts the value axis of a flat plot whose plot area the
+// file places on the plot area its automatic layout would give, whatever
+// the height of the placed one, and prints every label of that count.
+//
 // A right-angled box its height percentage sizes (officeRightAngleFill)
 // counts, in a placed plot area, on the height of the plot area it fills,
 // its front plane and the rise of its depth over officeRightAngleFill,
@@ -651,6 +655,14 @@ func officeLabelIntervals(length, h float64) int {
 //     by 20 on a front plane 191.0 pt high and takes 0 to 90 by 10 from
 //     198.1 pt: 221.1 pt with the labels' room, where the rise of the
 //     depth and the fill, counted too, would reach ten labels' room.
+//   - probe, pptx: 2-D clustered columns over data to 90 in 18 pt bold
+//     Arial, the plot area placed 0.68 of the frame high, frames 144 to
+//     302 pt high: PowerPoint labels 0 to 100 by 50, by 20 and by 10 at
+//     the frame heights the automatic plot area does (by 20 from 187.2
+//     pt, by 10 from 275.25 pt, automatic plot areas 134.9 and 223.0 pt
+//     high). In the frame 275.25 pt high, plot areas placed 82.7 to 206.7
+//     pt high all keep 0 to 100 by 10, eleven labels 8.3 pt apart on the
+//     shortest; in a frame 345.6 pt high, 103.8 to 207.6 pt, the same.
 //   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
 //     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
 //     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
@@ -675,7 +687,12 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 			n = d.counted.Height
 		}
 	}
-	if d.roomBack {
+	switch {
+	case d.settled:
+		// The automatic layout's length, with the room its own category
+		// labels give back.
+		return n
+	case d.roomBack:
 		return n + officeLabelRoom(d.other)
 	}
 	return n + rd.officeLabelExcess(d.other)
