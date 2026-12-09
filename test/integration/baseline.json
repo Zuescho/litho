@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-09T19:03:43Z",
+  "captured_at": "2026-12-09T20:33:05Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -37193,7 +37193,7 @@
               "text_f1": 1
             },
             "chart2/chart.pptx": {
-              "layout": 0.9616,
+              "layout": 0.9648,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37241,11 +37241,11 @@
               "text_f1": 1
             },
             "chart2/tdf105517.pptx": {
-              "layout": 0.8376,
+              "layout": 0.7636,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "chart2/tdf106217.pptx": {
@@ -37321,7 +37321,7 @@
               "text_f1": 1
             },
             "chart2/tdf128345_ChartArea_CG_TS.pptx": {
-              "layout": 0.9798,
+              "layout": 0.9823,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37329,7 +37329,7 @@
               "text_f1": 1
             },
             "chart2/tdf128345_ChartWall_CS_TG.pptx": {
-              "layout": 0.9891,
+              "layout": 0.9893,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37353,7 +37353,7 @@
               "text_f1": 1
             },
             "chart2/tdf137691_dataTable.pptx": {
-              "layout": 0.8745,
+              "layout": 0.8736,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75562,7 +75562,7 @@
               "text_f1": 1
             },
             "deck-pitch": {
-              "layout": 0.983,
+              "layout": 0.9832,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -93146,7 +93146,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/test.pptx": {
-              "layout": 0.7821,
+              "layout": 0.8159,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
