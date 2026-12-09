@@ -62,6 +62,10 @@ type dim struct {
 	// (officeCountLength): inner but for a turned plot before its last
 	// pass.
 	counted typeset.Rect
+	// roomBack counts d's labels with the whole room the category labels
+	// take given back once one of them breaks into lines
+	// (officeCountLength).
+	roomBack bool
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -327,9 +331,17 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		if pj != nil && pj.turned && !last {
 			counted = pj.layout(rd, g0, x, inner)
 		}
+		if pj != nil && pj.hp > 0 {
+			// The box with its depth's rise, at the plot area's size it
+			// fills (officeCountLength).
+			counted = pj.box(front)
+			counted.Width /= officeRightAngleFill
+			counted.Height /= officeRightAngleFill
+		}
 		for _, d := range all {
 			d.inner = front
 			d.counted = counted
+			d.roomBack = pj != nil && pj.hp > 0
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -344,6 +356,11 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	passes := layoutPasses
 	if rd.fixed != nil {
 		inner, passes = *rd.fixed, 0
+		if pj != nil && pj.hp > 0 {
+			// The count reads the room the category labels take
+			// (officeCountLength): lay them out once first.
+			fit(false)
+		}
 	}
 	for pass := 0; pass < passes; pass++ {
 		fit(false)
@@ -1045,10 +1062,10 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && rd.officeLabelExcess(d.other) > 0 {
-		// Office counts this axis at the length it would have under one
-		// line of category labels and prints every label of that count
-		// (officeLabelExcess).
+	if d.officeScale && !d.category && (rd.officeLabelExcess(d.other) > 0 || d.roomBack && wrappedLabels(d.other)) {
+		// Office counts this axis at a length the category labels give
+		// back and prints every label of that count (officeLabelExcess,
+		// officeCountLength).
 		return
 	}
 	d.labels = thin(d.labels, d.vertical)

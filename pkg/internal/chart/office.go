@@ -619,8 +619,28 @@ func officeLabelIntervals(length, h float64) int {
 // from its first pass, though it lays its labels out against the flat
 // plot area until its last.
 //
+// A right-angled box its height percentage sizes (officeRightAngleFill)
+// counts on the height of the plot area it fills, its front plane and
+// the rise of its depth over officeRightAngleFill, which is the placed
+// plot area's where the height binds and less where the width does. Once
+// a category label breaks into lines the whole room the category labels
+// take under the plot area, their gap included, is given back; labels on
+// one line give none.
+//
 // # Corpus evidence
 //
+//   - probe, pptx: test.pptx's right-angled columns at hPercent 82, values
+//     to 90 in 18 pt bold Arial (22.25 pt a label), plot areas placed 137.6
+//     to 187.4 pt high: under categories on two lines, 50.9 pt of room,
+//     PowerPoint labels 0 to 90 by 10 from 176.4 pt and 0 to 100 by 20 at
+//     171.5 pt and under, ten labels' room starting between 222.4 and
+//     227.3 pt; at hPercent 50 a box the width binds, 133.2 pt high in a
+//     plot area 187.4 pt high, keeps 0 to 100 by 20, the count on the 140.2
+//     pt its box fills. Categories on one line keep 0 to 100 by 20 in plot
+//     areas up to 187.4 pt high and 0 to 100 by 50 at 98.0 pt.
+//   - probe, pptx: the same chart with its plot area automatic, front
+//     planes 193.7 and 198.0 pt high under categories on two lines: 0 to
+//     90 by 10, every label printed though neighbours touch.
 //   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
 //     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
 //     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
@@ -645,7 +665,41 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 			n = d.counted.Height
 		}
 	}
+	if d.roomBack {
+		if wrappedLabels(d.other) {
+			return n + officeLabelRoom(d.other)
+		}
+		return n
+	}
 	return n + rd.officeLabelExcess(d.other)
+}
+
+// officeLabelRoom returns the room the labels of x, a category axis under
+// the plot area, take below its line, their gap included.
+func officeLabelRoom(x *dim) float64 {
+	if x == nil || !x.category || x.vertical || x.outside > 0 {
+		return 0
+	}
+	ext := 0.0
+	for _, l := range x.labels {
+		_, h := l.b.rotated()
+		ext = math.Max(ext, l.cy+float64(h/2)-x.lineAt)
+	}
+	return ext
+}
+
+// wrappedLabels reports a category axis under the plot area one of whose
+// labels breaks into lines.
+func wrappedLabels(x *dim) bool {
+	if x == nil || !x.category || x.vertical || x.outside > 0 {
+		return false
+	}
+	for _, l := range x.labels {
+		if len(l.b.lines) > 1 {
+			return true
+		}
+	}
+	return false
 }
 
 // officeSpanCap is the most units Office's automatic unit gives the data's

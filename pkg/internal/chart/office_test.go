@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -999,6 +1000,37 @@ func TestRender_OfficeCrossesAtACategoryEdge(t *testing.T) {
 		}
 		if len(got) != 1 || math.Abs(got[0]-want) > 0.01 {
 			t.Errorf("rules %v, crossing at %v: axis lines at %v, want one at %.2f", tc.rules, tc.at, got, want)
+		}
+	}
+}
+
+// TestOfficeCountLength_RightAngleGivesBackItsRoom counts the value axis
+// of a right-angled box its height percentage sizes on the plot area the
+// box fills, with the whole room of category labels that break into
+// lines given back: test.pptx's 18 pt values to 90 over categories on two
+// lines, 50.9 pt of room, take 0 to 90 by 10, nine intervals, at a plot
+// area 176.4 pt high and 0 to 100 by 20 at 171.5 pt; over categories on
+// one line, 30.1 pt of room, 0 to 100 by 20 at 187.4 pt.
+func TestOfficeCountLength_RightAngleGivesBackItsRoom(t *testing.T) {
+	rd := &renderer{ctx: context.Background(), c: &Chart{Rules: OfficeRules, PowerPoint: true}}
+	h := powerPointLabelHeight(18)
+	for _, tc := range []struct {
+		plot, room float64
+		lines      int
+		byTen      bool
+	}{
+		{176.43, 50.9, 2, true},
+		{171.53, 50.9, 2, false},
+		{187.36, 30.1, 1, false},
+	} {
+		x := &dim{category: true, n: 4, lineAt: 300}
+		for i := range 4 {
+			b := &block{lines: make([]text.Line, tc.lines), w: 30, h: float64(tc.lines) * 20.7}
+			x.labels = append(x.labels, tickLabel{b: b, cx: float64(i) * 50, cy: 300 + tc.room - b.h/2})
+		}
+		y := &dim{vertical: true, other: x, roomBack: true, counted: typeset.Rect{Width: 200, Height: tc.plot}}
+		if got := officeIntervals(rd.officeCountLength(y), h); got >= 9 != tc.byTen {
+			t.Errorf("plot area %.2f pt under %d lines: %d intervals, want nine or more %v", tc.plot, tc.lines, got, tc.byTen)
 		}
 	}
 }
