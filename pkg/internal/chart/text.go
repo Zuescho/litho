@@ -53,6 +53,9 @@ type block struct {
 	// hang, set with shown, is the advance of the spaces each line ends
 	// with, which its box takes for the test against shown.
 	hang []float64
+	// gapBelow puts each line's baseline its ascent under the line's top,
+	// the line gap under its descent (powerPointLabelLine).
+	gapBelow bool
 }
 
 // rotated returns the block's bounding box size once rotated.
@@ -107,10 +110,15 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 			b.hang[i] = rd.hangingAdvance(l, ts)
 		}
 	}
-	for _, l := range lines {
+	face := rd.faceLines || rd.officeLayout()
+	b.gapBelow = face && rd.labelLines
+	for i, l := range lines {
 		b.w = max(b.w, l.Width)
 		h := lineHeight(ts.Size)
-		if rd.faceLines || rd.officeLayout() {
+		switch {
+		case b.gapBelow && i == len(lines)-1:
+			h = powerPointLabelLine(l, ts.Size)
+		case face:
 			h = faceLineHeight(l, ts.Size)
 		}
 		b.lineH = append(b.lineH, h)
@@ -213,6 +221,39 @@ func faceLineHeight(l text.Line, size float64) float64 {
 	return lineHeight(size)
 }
 
+// powerPointLabelLine returns the height PowerPoint gives the last line of
+// an axis label, l in a face of size points: its faces' ascent and
+// descent. The line gap of the faces only parts a line from the next
+// (faceLineHeight), under the line's descent: neither the room under an
+// axis nor the half of a label that overhangs the plot area counts it.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered columns flat, value and category
+//     labels in 18 pt bold Arial, automatic plot areas in frames 144 to
+//     302.4 pt high: the plot area starts 14.86 pt under the chart's top,
+//     where officeTopPad and half of Arial's ascent and descent give 15.05
+//     pt and half of its line with the gap 15.34; the room under the axis
+//     is 37.70 pt on seven frames and 37.19 on the eighth, whose tick marks
+//     PowerPoint rounds 0.72 pt shorter, where Office's gap, Arial's line
+//     with its gap and officePad give 38.62 pt.
+//   - probe, pptx: the same chart in 10 and 14 pt Arial: rooms of 23.51
+//     and 30.71 pt under the axis where the line with its gap gives 24.34
+//     and 31.48 pt, the plot area 12.70 pt under the top at 14 pt where it
+//     gives 13.04. In Calibri, whose faces have no line gap, 24.95, 32.15
+//     and 40.07 pt at 10, 14 and 18 pt, where Office's gap and line give
+//     25.05, 32.47 and 39.88 pt.
+//   - probe, pptx: the second line of "2nd Qtr" lies 20.70 to 20.74 pt
+//     under the first on 53 three-dimensional slides in 18 pt bold Arial,
+//     11.50 to 11.52 pt on seven in 10 pt: Arial's ascent, descent and line
+//     gap.
+func powerPointLabelLine(l text.Line, size float64) float64 {
+	if h := l.Ascent + l.Descent; numeric.Positive(h) {
+		return h
+	}
+	return lineHeight(size)
+}
+
 // align is a horizontal alignment of a block's lines.
 type align uint8
 
@@ -245,6 +286,9 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 		case alignLeft:
 		}
 		base := y + float64((b.lineH[i]-l.Ascent-l.Descent)/2) + l.Ascent
+		if b.gapBelow {
+			base = y + l.Ascent
+		}
 		box := typeset.Rect{X: x0 + dx, Y: y, Width: l.Width, Height: b.lineH[i]}
 		if i < len(b.hang) {
 			box.Width += b.hang[i]
@@ -312,6 +356,10 @@ type renderer struct {
 	// Office's layout, while placeLabels lays out labels PowerPoint keeps
 	// its automatic layout's room for (powerPointPlacedLabels).
 	faceLines bool
+	// labelLines lays the axis labels of a presentation's chart out in
+	// PowerPoint's label lines (powerPointLabelLine) while placeLabels
+	// lays them out.
+	labelLines bool
 	// points indexes each series' point overrides by point index.
 	points map[*Series]map[int]*Point
 	// shown, when not nil, is the part of the page that shows

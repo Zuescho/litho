@@ -986,6 +986,10 @@ func (rd *renderer) placeLabels(d *dim) {
 		rd.faceLines = true
 		defer func() { rd.faceLines = false }()
 	}
+	if rd.office() && rd.c.PowerPoint {
+		rd.labelLines = true
+		defer func() { rd.labelLines = false }()
+	}
 	if rd.faceLines || rd.officeLayout() {
 		gap = rd.officeLabelGap(d, fontSize(st.Size))
 	}

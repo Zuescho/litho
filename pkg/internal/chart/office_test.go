@@ -2,7 +2,10 @@ package chart
 
 import (
 	"context"
+	"encoding/binary"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -866,6 +869,72 @@ func TestRender_PowerPointPlacedCategoryLabels(t *testing.T) {
 	}
 	if got, want := baseline(false), labelSpacing+float64((chartLineHeight-1)*18/2)+float64(0.8*18); math.Abs(got-want) > 0.01 {
 		t.Errorf("Excel: baseline %.3f pt under the axis, want %.3f", got, want)
+	}
+}
+
+// gappedAhem returns an index holding Ahem with a line gap of 0.2 em in
+// its hhea table: lines of 1.2 em, ascent 0.8 em, descent 0.2 em.
+func gappedAhem(t *testing.T) *text.Fonts {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "layout", "testdata", "Ahem.ttf"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := int(binary.BigEndian.Uint16(data[4:6]))
+	for i := range n {
+		rec := data[12+16*i:]
+		if string(rec[:4]) == "hhea" {
+			off := int(binary.BigEndian.Uint32(rec[8:12]))
+			binary.BigEndian.PutUint16(data[off+8:], 200)
+		}
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "Ahem.ttf"), data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fonts, err := text.NewFonts(context.Background(), nil, []string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return fonts
+}
+
+// TestRender_PowerPointLabelLine holds the last line of a presentation's
+// axis labels to its face's ascent and descent, the line gap left out of
+// the room under the axis, where a workbook keeps the gap: 10 pt labels
+// of a face whose lines are 1.2 em, ascent 0.8 em.
+func TestRender_PowerPointLabelLine(t *testing.T) {
+	fonts := gappedAhem(t)
+	r := typeset.Rect{Width: 300, Height: 200}
+	room := func(powerPoint bool) (float64, float64) {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Categories = Data{Values: strs("A", "B", "C")}
+		frags := Render(context.Background(), fonts, c, r)
+		ps := paths(frags, blue)
+		if len(ps) != 1 {
+			t.Fatalf("%d plot area paths", len(ps))
+		}
+		b := bounds(ps[0])
+		base := math.NaN()
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Glyphs[0].Text == "A" {
+				base = tx.Origin.Y
+			}
+		})
+		axis := b.Y + b.Height
+		return r.Height - axis, base - axis
+	}
+	gap := float64(officeUnderLabelGap * 10)
+	got, base := room(true)
+	if want := gap + 10 + officePad; math.Abs(got-want) > 0.01 {
+		t.Errorf("PowerPoint: room under the axis %.3f pt, want %.3f", got, want)
+	}
+	if want := gap + 8; math.Abs(base-want) > 0.01 {
+		t.Errorf("PowerPoint: baseline %.3f pt under the axis, want %.3f", base, want)
+	}
+	if got, _ := room(false); math.Abs(got-(gap+12+officePad)) > 0.01 {
+		t.Errorf("Excel: room under the axis %.3f pt, want %.3f", got, gap+12+officePad)
 	}
 }
 
