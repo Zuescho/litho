@@ -912,6 +912,12 @@ type Axis struct {
 	// BetweenCategories puts a category axis's categories between its tick
 	// marks rather than on them (ECMA-376 Part 1, 21.2.2.32 crossBetween).
 	BetweenCategories bool
+	// LabelSkip and TickSkip label and mark every n-th category of a
+	// category axis whose categories are text, from the first, 0 for the
+	// application's choice (ECMA-376 Part 1, 21.2.2.208 tickLblSkip and
+	// 21.2.2.210 tickMarkSkip): a stated LabelSkip prints each of its labels
+	// whether or not it overlaps a neighbour.
+	LabelSkip, TickSkip int
 	// BaseTimeUnit and MajorTimeUnit are a date axis's unit of its
 	// categories and of its major unit, TimeAuto for the application's
 	// choice (ECMA-376 Part 1, 21.2.2.39 dateAx: baseTimeUnit and

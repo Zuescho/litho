@@ -787,6 +787,59 @@ func TestRender_OfficeCategoryWholeWords(t *testing.T) {
 	})
 }
 
+// TestRender_CategorySkips holds a category axis to its stated skips: a
+// skip of 1 prints every label though neighbours overlap, where the
+// application's choice thins them; a skip of 2 labels the first, third and
+// fifth categories; a tick mark skip of 2 marks every other edge.
+func TestRender_CategorySkips(t *testing.T) {
+	// Five categories under a plot area about 100 pt wide: ticks 20 pt
+	// apart, labels 40 pt wide on one line.
+	r := typeset.Rect{Width: 140, Height: 145.2}
+	chart := func(label, mark int) *Chart {
+		c := officeChart(1, 2, 3, 4, 5)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAA", "BBBB", "CCCC", "DDDD", "EEEE")}
+		c.Axes[0].Overlap = true
+		c.Axes[0].Line = &Stroke{Color: green, Width: 1}
+		c.Axes[0].MajorTicks = TickOut
+		c.Axes[0].LabelSkip, c.Axes[0].TickSkip = label, mark
+		return c
+	}
+	labels := func(c *Chart) (string, int) {
+		_, frags := plotBounds(t, c, r)
+		var out []string
+		for _, s := range texts(frags) {
+			if s != "" && (s[0] < '0' || s[0] > '9') {
+				out = append(out, s)
+			}
+		}
+		ticks := 0
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if p, ok := fr.(*typeset.Path); ok && p.Stroke != nil && near(p.Stroke.Color, green) {
+				if b := bounds(p); b.Width < 1e-6 && b.Height > 0 {
+					ticks++
+				}
+			}
+		})
+		return strings.Join(out, "|"), ticks
+	}
+	auto, ticks := labels(chart(0, 0))
+	if auto == "AAAA|BBBB|CCCC|DDDD|EEEE" {
+		t.Fatalf("automatic labels = %q, want them thinned", auto)
+	}
+	if ticks != 6 {
+		t.Errorf("automatic tick marks = %d, want 6", ticks)
+	}
+	if got, _ := labels(chart(1, 0)); got != "AAAA|BBBB|CCCC|DDDD|EEEE" {
+		t.Errorf("skip 1: labels = %q, want all five", got)
+	}
+	if got, _ := labels(chart(2, 0)); got != "AAAA|CCCC|EEEE" {
+		t.Errorf("skip 2: labels = %q, want the first, third and fifth", got)
+	}
+	if _, got := labels(chart(0, 2)); got != 3 {
+		t.Errorf("tick mark skip 2: %d tick marks, want 3", got)
+	}
+}
+
 // TestRender_OfficeCornerLegend holds a legend at the top right under
 // OfficeRules to Office's place: beside the plot area as a right legend,
 // the plot area under it when the legend is shorter than a third of the

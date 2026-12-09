@@ -562,6 +562,29 @@ func TestChartFromElement_AxisLabelBreaks(t *testing.T) {
 	}
 }
 
+func TestChartFromElement_CategorySkips(t *testing.T) {
+	tests := []struct {
+		name        string
+		axis        string
+		label, mark int
+	}{
+		{name: "absent", axis: `<c:catAx><c:axId val="1"/></c:catAx>`},
+		{name: "stated", axis: `<c:catAx><c:axId val="1"/><c:tickLblSkip val="3"/><c:tickMarkSkip val="2"/></c:catAx>`, label: 3, mark: 2},
+		{name: "zero and text", axis: `<c:catAx><c:axId val="1"/><c:tickLblSkip val="0"/><c:tickMarkSkip val="x"/></c:catAx>`},
+		{name: "past the cap", axis: `<c:catAx><c:axId val="1"/><c:tickLblSkip val="4294967295"/></c:catAx>`, label: chart.MaxPoints},
+		{name: "date axis", axis: `<c:dateAx><c:axId val="1"/><c:tickLblSkip val="2"/></c:dateAx>`},
+		{name: "value axis", axis: `<c:valAx><c:axId val="1"/><c:tickLblSkip val="2"/></c:valAx>`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			c := readChart(t, chartXML("", "", tt.axis), false)
+			if len(c.Axes) != 1 || c.Axes[0].LabelSkip != tt.label || c.Axes[0].TickSkip != tt.mark {
+				t.Errorf("skips = %d, %d, want %d, %d", c.Axes[0].LabelSkip, c.Axes[0].TickSkip, tt.label, tt.mark)
+			}
+		})
+	}
+}
+
 func TestChartFromElement_GradientAndPatternFills(t *testing.T) {
 	spPr := `<c:spPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill></c:spPr>`
 	plot := `<c:barChart><c:barDir val="col"/>` + ser(0, "A", spPr, "1") + `</c:barChart><c:spPr><a:pattFill prst="dkDnDiag"><a:fgClr><a:srgbClr val="00FF00"/></a:fgClr></a:pattFill></c:spPr>`

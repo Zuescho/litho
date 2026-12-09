@@ -1291,6 +1291,7 @@ func (p *chartReader) axis(e *Element, kind chart.AxisKind) *chart.Axis {
 		r := math.Mod(tp.rotation+360, 360)
 		a.Overlap = tp.hasRotation && r == 0
 		a.NoBreak = tp.hasRotation && r != 0 && (p.fixedInner || r != 90 && r != 270)
+		a.LabelSkip, a.TickSkip = skipVal(e, "tickLblSkip"), skipVal(e, "tickMarkSkip")
 	case chart.ValueAxis, chart.SeriesAxis:
 	}
 	if t := e.Child(NSChart, "title"); t != nil {
@@ -1316,6 +1317,21 @@ func (p *chartReader) axis(e *Element, kind chart.AxisKind) *chart.Axis {
 	p.displayUnits(e.Child(NSChart, "dispUnits"), a)
 	a.BetweenCategories = childVal(e, "crossBetween") != "midCat"
 	return a
+}
+
+// skipVal reads the skip child c:local of a category axis (ECMA-376 Part 1,
+// 21.2.2.208 tickLblSkip, 21.2.2.210 tickMarkSkip, an ST_SkipUnsigned of
+// at least 1): 0, the application's choice, when the
+// element is absent or its val is not a whole number of at least 1, and at
+// most chart.MaxPoints, past which the first category alone is marked.
+// The schema allows neither on a date axis or a value axis, and a series
+// axis names every series: none of them reads it.
+func skipVal(e *Element, local string) int {
+	n, ok := Int(childVal(e, local))
+	if !ok || n < 1 {
+		return 0
+	}
+	return min(n, chart.MaxPoints)
 }
 
 // builtInUnits are the divisors of the built-in display units (ECMA-376

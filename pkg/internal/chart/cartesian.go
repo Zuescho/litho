@@ -278,12 +278,18 @@ func (d *dim) tickPositions() []float64 {
 		return out
 	}
 	if d.category {
+		step := 1
+		if d.ax != nil && d.ax.TickSkip > 0 {
+			// Office marks every n-th category from the first
+			// (ECMA-376 Part 1, 21.2.2.210 tickMarkSkip).
+			step = d.ax.TickSkip
+		}
 		if d.between {
-			for i := 0; i <= d.n; i++ {
+			for i := 0; i <= d.n; i += step {
 				out = append(out, float64(i)/float64(max(d.n, 1)))
 			}
 		} else {
-			for i := 0; i < d.n; i++ {
+			for i := 0; i < d.n; i += step {
 				out = append(out, d.catFrac(float64(i)))
 			}
 		}
@@ -987,7 +993,7 @@ func (rd *renderer) placeLabels(d *dim) {
 	case d.time != nil:
 		items = d.timeItems()
 	case d.category:
-		for i := 0; i < d.n && i < len(d.names); i++ {
+		for i := 0; i < d.n && i < len(d.names); i += max(1, d.labelSkip()) {
 			items = append(items, item{d.names[i], d.catFrac(float64(i))})
 		}
 		if !d.vertical {
@@ -1141,7 +1147,37 @@ func (rd *renderer) placeLabels(d *dim) {
 		// that count (officeLabelExcess, officeCountLength).
 		return
 	}
+	if d.labelSkip() > 0 {
+		return
+	}
 	d.labels = thin(d.labels, d.vertical)
+}
+
+// labelSkip returns the stated skip of d's labels, a category axis whose
+// categories are text: every labelSkip-th category is labelled from the
+// first, each label printed though it overlaps its neighbours, 0 when the
+// file leaves the choice to the application, which thins labels that
+// overlap (ECMA-376 Part 1, 21.2.2.208 tickLblSkip). The width a label
+// breaks at and the automatic turn of labels that overlap, where the file
+// lets them turn, stay as without a skip: no print shows a skip of more
+// than 1, or one beside labels free to turn. A date axis keeps its own
+// count.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered 3-D columns, labels "1st Qtr" to
+//     "4th Qtr" in 18 pt bold Arial, 58 to 64 pt wide, explicitly unturned,
+//     tickLblSkip 1: on six slides whose labels lie 23.0 to 30.7 pt apart,
+//     right-angled or in perspective, PowerPoint prints all four over
+//     their neighbours.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx, Excel: a label
+//     for every category on each of the seventeen category axes that
+//     state tickLblSkip 1, vertical axes and axes under the plot area.
+func (d *dim) labelSkip() int {
+	if d.ax == nil || !d.category || d.time != nil {
+		return 0
+	}
+	return d.ax.LabelSkip
 }
 
 // officeCut shortens the labels of d, a category axis under the plot
