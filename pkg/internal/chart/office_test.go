@@ -1228,33 +1228,50 @@ func TestRender_OfficeCrossesAtACategoryEdge(t *testing.T) {
 
 // TestOfficeCountLength_RightAngleGivesBackItsRoom counts the value axis
 // of a right-angled box its height percentage sizes on the plot area the
-// box fills, with the whole room of category labels that break into
-// lines given back: test.pptx's 18 pt values to 90 over categories on two
-// lines, 50.9 pt of room, take 0 to 90 by 10, nine intervals, at a plot
-// area 176.4 pt high and 0 to 100 by 20 at 171.5 pt; over categories on
-// one line, 30.1 pt of room, 0 to 100 by 20 at 187.4 pt.
+// box fills, with the room of its category labels given back: in
+// PowerPoint down to the last line's baseline, where Excel counts down to
+// the lines' bottom. test.pptx's 18 pt values to 90, over categories in
+// Arial's lines (ascent 16.29 pt, descent 3.82 pt) printed with their last
+// baseline 48.5 pt under the axis on two lines and 27.7 pt on one, take 0
+// to 90 by 10, nine intervals, at a plot area 176.4 pt high and 0 to 100 by
+// 20 at 171.5 pt; on one line, 0 to 100 by 20 up to 191.1 pt and 0 to 90 by
+// 10 at 196.0 pt.
 func TestOfficeCountLength_RightAngleGivesBackItsRoom(t *testing.T) {
-	rd := &renderer{ctx: context.Background(), c: &Chart{Rules: OfficeRules, PowerPoint: true}}
+	const ascent, descent, pitch = 16.29, 3.82, 20.7
 	h := powerPointLabelHeight(18)
 	for _, tc := range []struct {
-		plot, room float64
+		powerPoint bool
+		plot       float64
 		lines      int
 		byTen      bool
 	}{
-		{176.43, 50.9, 2, true},
-		{171.53, 50.9, 2, false},
-		{187.36, 30.1, 1, false},
-		{191.14, 30.1, 1, false},
-		{196.04, 30.1, 1, true},
+		{true, 176.43, 2, true},
+		{true, 171.53, 2, false},
+		{true, 187.36, 1, false},
+		{true, 191.14, 1, false},
+		{true, 196.04, 1, true},
+		{false, 191.14, 1, true},
 	} {
+		rd := &renderer{ctx: context.Background(), c: &Chart{Rules: OfficeRules, PowerPoint: tc.powerPoint}}
+		base := 27.7 + float64(tc.lines-1)*pitch
 		x := &dim{category: true, n: 4, lineAt: 300}
 		for i := range 4 {
-			b := &block{lines: make([]text.Line, tc.lines), w: 30, h: float64(tc.lines) * 20.7}
-			x.labels = append(x.labels, tickLabel{b: b, cx: float64(i) * 50, cy: 300 + tc.room - b.h/2})
+			b := &block{gapBelow: true}
+			for j := range tc.lines {
+				b.lines = append(b.lines, text.Line{Ascent: ascent, Descent: descent})
+				lh := pitch
+				if j == tc.lines-1 {
+					lh = ascent + descent
+				}
+				b.lineH = append(b.lineH, lh)
+				b.h += lh
+			}
+			top := 300 + base - b.lastBaseline()
+			x.labels = append(x.labels, tickLabel{b: b, cx: float64(i) * 50, cy: top + b.h/2})
 		}
 		y := &dim{vertical: true, other: x, roomBack: true, counted: typeset.Rect{Width: 200, Height: tc.plot}}
 		if got := officeIntervals(rd.officeCountLength(y), h); got >= 9 != tc.byTen {
-			t.Errorf("plot area %.2f pt under %d lines: %d intervals, want nine or more %v", tc.plot, tc.lines, got, tc.byTen)
+			t.Errorf("PowerPoint %v, plot area %.2f pt under %d lines: %d intervals, want nine or more %v", tc.powerPoint, tc.plot, tc.lines, got, tc.byTen)
 		}
 	}
 }

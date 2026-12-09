@@ -393,14 +393,16 @@ func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
 	return float64(officeUnderLabelGap * size)
 }
 
-// powerPointPlacedLabels reports d, a category axis under or over a flat
-// plot area the file places (ECMA-376 Part 1, 21.2.2.95 manualLayout,
-// inner), whose labels the file does not turn and PowerPoint lays out as
-// under the plot area its automatic layout places: officeLabelGap from the
-// axis, in Office's lines (faceLineHeight). Excel and Word keep
-// LibreOffice's gap and line there, and so do labels the file turns, and
-// a three-dimensional plot, whose value axis counts its labels with the
-// room the category labels take (officeCountLength).
+// powerPointPlacedLabels reports d, an axis of a plot area the file places
+// (ECMA-376 Part 1, 21.2.2.95 manualLayout, inner), whose labels the file
+// does not turn and PowerPoint lays out as under the plot area its
+// automatic layout places: officeLabelGap from the axis, in Office's lines
+// (faceLineHeight). Under a flat plot area that is the category axis under
+// or over it; under a right-angled box (the oblique view) the category
+// axis under or over it and the value axis beside it. Excel and Word keep
+// LibreOffice's gap and line there, and so do labels the file turns, the
+// value labels of a flat plot area, whose count reads the automatic
+// layout's (officeCountLength), and the turned view.
 //
 // # Corpus evidence
 //
@@ -416,14 +418,34 @@ func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
 //     21.78, 28.01, 15.86, 22.21 and 28.55 pt.
 //   - probe, pptx: the same chart in 18 pt bold Arial: 27.55 to 28.22 pt
 //     under the axis on seventeen placed plot areas 82.7 to 207.6 pt high,
-//     27.67 to 28.22 pt on eight automatic ones. Twenty placed right-angled
-//     boxes print theirs 27.60 to 28.24 pt under the front plane, where
-//     LibreOffice's gap and line put them 4.2 to 4.8 pt higher.
+//     27.67 to 28.22 pt on eight automatic ones.
+//   - probe, pptx: test.pptx's right-angled 3-D columns in placed plot
+//     areas, with and without hPercent: 18 pt bold Arial category labels
+//     print their first baseline 27.67 to 28.24 pt under the front plane on
+//     45 slides and 10 pt ones 15.55 to 16.08 pt on six, where LibreOffice's
+//     gap and line put them 4.3 and 1.1 pt higher and Office's within 0.5
+//     pt (17 pt ones 1.3 pt lower). The right edge of the 18 pt value labels
+//     lies 14.9 to 15.7 pt left of the axis, as under an automatic plot
+//     area, where LibreOffice's gap leaves 7.1 pt: on the 58 slides whose
+//     labels stay where the plot area puts them, they print 7.7 to 9.6 pt
+//     left of where LibreOffice's gap puts them, and 0.0 to 2.0 pt right of
+//     where Office's does.
+//   - probe, pptx: 2-D placed plot areas print their value labels 14.9 pt
+//     left of the axis as well, 7.8 pt left of LibreOffice's gap; Office's
+//     gap there moves the automatic layout PowerPoint counts on (settle) and
+//     two probe counts with it.
 //   - libreoffice/pptx: chart2/tdf116163.pptx turns its 18 pt Arial labels
 //     a quarter under a placed plot area; Office's gap moves them further
 //     from PowerPoint's print (layout 0.9116 to 0.8969).
 func (rd *renderer) powerPointPlacedLabels(d *dim) bool {
-	return rd.office() && rd.c.PowerPoint && rd.fixed != nil && d.category && !d.vertical && d.style().Rotation == 0 && rd.threeD(rd.c.Groups[0]) == nil
+	if !rd.office() || !rd.c.PowerPoint || rd.fixed == nil || d.category == d.vertical || d.style().Rotation != 0 {
+		return false
+	}
+	pj := rd.threeD(rd.c.Groups[0])
+	if pj == nil {
+		return d.category
+	}
+	return !pj.turned
 }
 
 // officeRoom returns bb, the plot area inner with its axis labels, grown
@@ -824,34 +846,34 @@ func officeLabelIntervals(length, h float64) int {
 // counts, in a placed plot area, on the height of the plot area it fills,
 // its front plane and the rise of its depth over officeRightAngleFill,
 // which is the plot area's where the height binds and less where the
-// width does; in an automatic one, on its front plane. The whole room the
-// category labels take under the plot area, their gap included, is given
-// back, on one line or more. PowerPoint counts a right-angled box without
-// its height percentage (officeRightAngleMargin) the same way, on the
-// placed plot area itself; Excel and Word give back the room past one
-// line there.
+// width does; in an automatic one, on its front plane. The room the
+// category labels take under the plot area, their gap included
+// (officeLabelRoom), is given back, on one line or more. PowerPoint counts
+// a right-angled box without its height percentage (officeRightAngleMargin)
+// the same way, on the placed plot area itself; Excel and Word give back
+// the room past one line there.
 //
 // # Corpus evidence
 //
-//   - probe, pptx: test.pptx's right-angled columns at hPercent 82, values
-//     to 90 in 18 pt bold Arial (22.25 pt a label), plot areas placed 137.6
-//     to 187.4 pt high: under categories on two lines, 50.9 pt of room,
-//     PowerPoint labels 0 to 90 by 10 from 176.4 pt and 0 to 100 by 20 at
-//     171.5 pt and under, ten labels' room starting between 222.4 and
-//     227.3 pt; at hPercent 50 a box the width binds, 133.2 pt high in a
-//     plot area 187.4 pt high, keeps 0 to 100 by 20, the count on the 140.2
-//     pt its box fills. Categories on one line, 30.1 pt of room, keep 0 to
-//     100 by 20 in plot areas up to 191.1 pt high, take 0 to 90 by 10 from
-//     196.0 pt and keep 0 to 100 by 50 at 98.0 pt.
-//   - probe, pptx: the same chart with its plot area automatic, front
-//     planes 193.7 and 198.0 pt high under categories on two lines: 0 to
-//     90 by 10, every label printed though neighbours touch. Under
-//     categories on one line, 30.1 pt of room, a front plane 185.0 pt
-//     high keeps 0 to 100 by 20 and one 214.4 pt high takes 0 to 90 by
-//     10. Without its height percentage the automatic plot keeps 0 to 100
-//     by 20 on a front plane 191.0 pt high and takes 0 to 90 by 10 from
-//     198.1 pt: 221.1 pt with the labels' room, where the rise of the
-//     depth and the fill, counted too, would reach ten labels' room.
+//   - probe, pptx: test.pptx's right-angled columns at hPercent 82, values to
+//     90 in 18 pt bold Arial (22.25 pt a label), plot areas placed 137.6 to
+//     187.4 pt high: under categories on two lines, their last baseline 48.5 pt
+//     under the axis, PowerPoint labels 0 to 90 by 10 from 176.4 pt and 0 to
+//     100 by 20 at 171.5 pt and under, ten labels' room starting between 222.4
+//     and 227.3 pt; at hPercent 50 a box the width binds, 133.2 pt high in a
+//     plot area 187.4 pt high, keeps 0 to 100 by 20, the count on the 140.2 pt
+//     its box fills. Categories on one line, their baseline 27.7 pt under the
+//     axis, keep 0 to 100 by 20 in plot areas up to 191.1 pt high, take 0 to 90
+//     by 10 from 196.0 pt and keep 0 to 100 by 50 at 98.0 pt.
+//   - probe, pptx: the same chart with its plot area automatic, front planes
+//     193.7 and 198.0 pt high under categories on two lines: 0 to 90 by 10,
+//     every label printed though neighbours touch. Under categories on one
+//     line, their baseline 27.7 pt under the axis, a front plane 185.0 pt high
+//     keeps 0 to 100 by 20 and one 214.4 pt high takes 0 to 90 by 10. Without
+//     its height percentage the automatic plot keeps 0 to 100 by 20 on a front
+//     plane 191.0 pt high and takes 0 to 90 by 10 from 198.1 pt: 218.7 and
+//     225.8 pt with the labels' room, where the rise of the depth and the fill,
+//     counted too, would reach ten labels' room.
 //   - probe, pptx: the same chart without its height percentage, plot
 //     areas placed: under categories on one line, 0 to 100 by 20 in a plot
 //     area 191.1 pt high and 0 to 90 by 10 from 196.0 pt; on two lines, by
@@ -906,21 +928,42 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 		// labels give back.
 		return n
 	case d.roomBack:
-		return n + officeLabelRoom(d.other)
+		return n + rd.officeLabelRoom(d.other)
 	}
 	return n + rd.officeLabelExcess(d.other)
 }
 
 // officeLabelRoom returns the room the labels of x, a category axis under
-// the plot area, take below its line, their gap included.
-func officeLabelRoom(x *dim) float64 {
+// the plot area, take below its line, their gap included: down to the
+// bottom of their lines, or in PowerPoint to the baseline of the last line
+// of an unturned label, the descent under it left out.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns in placed plot
+//     areas, values to 90 in 18 pt bold Arial (22.25 pt a label), category
+//     labels printed with their last baseline 27.7 pt under the front plane
+//     on one line and 48.5 pt on two: PowerPoint counts 0 to 100 by 20 in
+//     plot areas 191.1 pt high and 0 to 90 by 10 from 196.0 pt under one
+//     line, by 20 at 171.5 pt and by 10 from 176.4 pt under two, with and
+//     without hPercent. Room given back down to the lines' bottom, 31.5 and
+//     52.2 pt, counts by 10 at 191.1 and 171.5 pt; any room 1.25 to 5.05 pt
+//     shorter than that fits both, and the descent of Arial's line is 3.82
+//     pt. The room down to the baseline fits 99 of the 115 placed boxes of
+//     the decks: not three whose hPercent box gives up a line of the plot
+//     area, nor thirteen in frames 414.6 pt wide and more or over data to 9.
+func (rd *renderer) officeLabelRoom(x *dim) float64 {
 	if x == nil || !x.category || x.vertical || x.outside > 0 {
 		return 0
 	}
 	ext := 0.0
 	for _, l := range x.labels {
 		_, h := l.b.rotated()
-		ext = math.Max(ext, l.cy+float64(h/2)-x.lineAt)
+		bottom := l.cy + float64(h/2)
+		if rd.c.PowerPoint && l.b.style.Rotation == 0 {
+			bottom = l.cy - float64(l.b.h/2) + l.b.lastBaseline()
+		}
+		ext = math.Max(ext, bottom-x.lineAt)
 	}
 	return ext
 }

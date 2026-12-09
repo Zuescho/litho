@@ -1149,7 +1149,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && (d.settled || rd.officeLabelExcess(d.other) > 0 || d.roomBack && officeLabelRoom(d.other) > 0) {
+	if d.officeScale && !d.category && (d.settled || rd.officeLabelExcess(d.other) > 0 || d.roomBack && rd.officeLabelRoom(d.other) > 0) {
 		// Office counts this axis at a length the category labels give
 		// back, or on another plot area's, and prints every label of
 		// that count (officeLabelExcess, officeCountLength).

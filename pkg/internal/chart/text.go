@@ -254,6 +254,21 @@ func powerPointLabelLine(l text.Line, size float64) float64 {
 	return lineHeight(size)
 }
 
+// lastBaseline returns the distance from the top of b's unrotated box to
+// the baseline of its last line, as draw sets it.
+func (b *block) lastBaseline() float64 {
+	if len(b.lines) == 0 {
+		return b.h
+	}
+	i := len(b.lines) - 1
+	l := b.lines[i]
+	top := b.h - b.lineH[i]
+	if b.gapBelow {
+		return top + l.Ascent
+	}
+	return top + float64((b.lineH[i]-l.Ascent-l.Descent)/2) + l.Ascent
+}
+
 // align is a horizontal alignment of a block's lines.
 type align uint8
 

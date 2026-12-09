@@ -232,14 +232,15 @@ func TestRender_RightAngleAutomaticPlotCountsOnItsFrontPlane(t *testing.T) {
 	if n := values(246); n != 6 {
 		t.Errorf("%d value labels in a chart 246 pt high, want 0 to 100 by 20", n)
 	}
-	if n := values(252); n != 10 {
-		t.Errorf("%d value labels in a chart 252 pt high, want 0 to 90 by 10", n)
+	if n := values(258); n != 10 {
+		t.Errorf("%d value labels in a chart 258 pt high, want 0 to 90 by 10", n)
 	}
 }
 
 // TestRender_PowerPointRightAngleCountsWithItsLabelRoom counts the value
 // axis of PowerPoint's right-angled box without a height percentage with
-// the whole room of its category labels given back, on one line too: on
+// the room of its category labels given back (officeLabelRoom), on one
+// line too: on
 // the plot area when the file places it, on the front plane when the plot
 // area is automatic. Excel and Word give back the room past one line, none
 // here.
@@ -275,7 +276,7 @@ func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 		{false, 170, 300, 6},
 		{false, 195, 300, 10},
 		{true, 0, 245, 6},
-		{true, 0, 250, 10},
+		{true, 0, 255, 10},
 	} {
 		if n := values(tc.powerPoint, tc.plot, tc.h); n != tc.want {
 			t.Errorf("PowerPoint %v, plot area %v pt in a chart %v pt high: %d value labels, want %d", tc.powerPoint, tc.plot, tc.h, n, tc.want)
@@ -368,6 +369,64 @@ func TestRender_PowerPointBoxBreaksLabelsShortOfTheSlot(t *testing.T) {
 		if got := broken(tc.powerPoint, tc.size); got != tc.broken {
 			t.Errorf("PowerPoint %v, %v pt: label broken %v, want %v", tc.powerPoint, tc.size, got, tc.broken)
 		}
+	}
+}
+
+// TestRender_PowerPointPlacedBoxLabels lays out the labels of PowerPoint's
+// right-angled box in a plot area the file places as under an automatic
+// one: the category labels officeUnderLabelGap under the front plane in
+// Office's lines, the value labels officeSideLabelGap left of it, where
+// Excel keeps LibreOffice's gap and line. 18 pt Ahem labels, whose line is
+// 1 em, ascent 0.8 em, glyphs 1 em wide; seen from straight in front, the
+// back wall is the front plane.
+func TestRender_PowerPointPlacedBoxLabels(t *testing.T) {
+	gaps := func(powerPoint bool) (float64, float64) {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, powerPoint
+		c.View3D.RotX, c.View3D.RotY = 0, 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Categories = Data{Values: strs("A", "B", "C", "D"), Cached: true}
+		}
+		c.PlotLayout = &ManualLayout{X: 0.2, Y: 0.05, Width: 0.7, Height: 0.6, Inner: true}
+		c.BackWall = Frame{Fill: &Paint{Color: green}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})
+		walls := paths(frags, green)
+		if len(walls) == 0 {
+			t.Fatal("no back wall")
+		}
+		w := bounds(walls[0])
+		base, right := math.NaN(), math.NaN()
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			tx, ok := fr.(*typeset.Text)
+			if !ok || len(tx.Glyphs) == 0 {
+				return
+			}
+			switch tx.Glyphs[0].Text {
+			case "A":
+				base = tx.Origin.Y
+			case "0":
+				if len(tx.Glyphs) == 1 {
+					right = tx.Origin.X + 18
+				}
+			}
+		})
+		return base - (w.Y + w.Height), w.X - right
+	}
+	under, beside := gaps(true)
+	if want := float64(officeUnderLabelGap*18) + float64(0.8*18); math.Abs(under-want) > 0.01 {
+		t.Errorf("PowerPoint: category baseline %.3f pt under the front plane, want %.3f", under, want)
+	}
+	if want := float64(officeSideLabelGap * 18); math.Abs(beside-want) > 0.01 {
+		t.Errorf("PowerPoint: value labels end %.3f pt left of the front plane, want %.3f", beside, want)
+	}
+	under, beside = gaps(false)
+	if want := labelSpacing + float64((chartLineHeight-1)*18/2) + float64(0.8*18); math.Abs(under-want) > 0.01 {
+		t.Errorf("Excel: category baseline %.3f pt under the front plane, want %.3f", under, want)
+	}
+	if math.Abs(beside-labelSpacing) > 0.01 {
+		t.Errorf("Excel: value labels end %.3f pt left of the front plane, want %.3f", beside, labelSpacing)
 	}
 }
 
