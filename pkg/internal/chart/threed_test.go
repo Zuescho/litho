@@ -237,6 +237,52 @@ func TestRender_RightAngleAutomaticPlotCountsOnItsFrontPlane(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointRightAngleCountsWithItsLabelRoom counts the value
+// axis of PowerPoint's right-angled box without a height percentage with
+// the whole room of its category labels given back, on one line too: on
+// the plot area when the file places it, on the front plane when the plot
+// area is automatic. Excel and Word give back the room past one line, none
+// here.
+func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
+	values := func(powerPoint bool, plot, h float64) int {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, powerPoint
+		c.Groups[0].GapDepth = 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: 18}, TextStyle{Size: 18}
+		for _, s := range c.Groups[0].Series {
+			s.Values = Data{Values: nums(40, 20, 30, 90), Cached: true}
+		}
+		if plot > 0 {
+			c.PlotLayout = &ManualLayout{X: 0.15, Y: 0.05, Width: 0.7, Height: plot / h, Inner: true}
+		}
+		n := 0
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: h})) {
+			if s != "" && s[0] >= '0' && s[0] <= '9' {
+				n++
+			}
+		}
+		// The four categories are numbered too.
+		return n - 4
+	}
+	for _, tc := range []struct {
+		powerPoint bool
+		plot, h    float64
+		want       int
+	}{
+		{true, 195, 300, 6},
+		{true, 205, 300, 10},
+		{false, 170, 300, 6},
+		{false, 195, 300, 10},
+		{true, 0, 245, 6},
+		{true, 0, 250, 10},
+	} {
+		if n := values(tc.powerPoint, tc.plot, tc.h); n != tc.want {
+			t.Errorf("PowerPoint %v, plot area %v pt in a chart %v pt high: %d value labels, want %d", tc.powerPoint, tc.plot, tc.h, n, tc.want)
+		}
+	}
+}
+
 func TestRender_ThreeDFacesAreShaded(t *testing.T) {
 	c := column3D()
 	frags := Render(context.Background(), ahem(t), c, chartRect)

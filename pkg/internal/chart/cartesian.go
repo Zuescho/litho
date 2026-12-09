@@ -321,6 +321,10 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	// PowerPoint counts a placed plot area's value axis on, as high as
 	// that layout counts it (officeCountLength), zero otherwise.
 	var settled typeset.Rect
+	// roomBack gives the whole room of the category labels back to the
+	// count of a right-angled box: one its height percentage sizes, and in
+	// PowerPoint one without (officeCountLength).
+	roomBack := pj != nil && (pj.hp > 0 || pj.kept && c.PowerPoint)
 	// fit lays the plot out in inner. A three-dimensional plot puts its
 	// axes, labels and series on its front plane: in the oblique view the
 	// rest of inner is taken by its depth; the turned view sizes its plot
@@ -348,10 +352,15 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			counted.Width /= officeRightAngleFill
 			counted.Height /= officeRightAngleFill
 		}
+		if roomBack && pj.kept && rd.fixed != nil {
+			// PowerPoint counts a placed box without its height percentage
+			// on the plot area (officeCountLength).
+			counted = inner
+		}
 		for _, d := range all {
 			d.inner = front
 			d.counted = counted
-			d.roomBack = pj != nil && pj.hp > 0
+			d.roomBack = roomBack
 			d.settled = settled.Width > 0 && settled.Height > 0
 		}
 		for _, d := range all {
@@ -406,7 +415,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		inner = *rd.fixed
 	default:
 		inner = *rd.fixed
-		if pj != nil && pj.hp > 0 {
+		if roomBack {
 			// The count reads the room the category labels take
 			// (officeCountLength): lay them out once first.
 			fit(false)
