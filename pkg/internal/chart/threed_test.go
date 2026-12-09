@@ -63,6 +63,94 @@ func TestProjection_MatchesPowerPointColumn(t *testing.T) {
 	}
 }
 
+// TestProjection_RightAngleHeightPercent sizes Office's right-angled box
+// by its height percentage: the value axis takes hPercent of the category
+// axis's length, columns up the page and bars across it, and the box with
+// its depth's rise takes officeRightAngleFill of the plot area where it
+// binds, centred on it. The plot area is test.pptx's, placed at 275.0 by
+// 187.4 pt.
+func TestProjection_RightAngleHeightPercent(t *testing.T) {
+	inner := typeset.Rect{X: 201.85, Y: 152.43, Width: 275.04, Height: 187.36}
+	for _, tc := range []struct {
+		hp         float64
+		horizontal bool
+		// The value and category axes' lengths PowerPoint prints.
+		value, category float64
+	}{
+		{50, false, 133.2, 265.68},
+		{82, false, 180.0, 219.6},
+		{150, false, 182.88, 122.4},
+		{200, false, 183.6, 92.16},
+		{82, true, 150.48, 182.16},
+		{150, true, 265.68, 175.68},
+	} {
+		c := column3D()
+		c.Rules = OfficeRules
+		c.View3D.Height = tc.hp
+		c.Groups[0].GapDepth = 0
+		c.Groups[0].Horizontal = tc.horizontal
+		rd := &renderer{ctx: context.Background(), c: c}
+		p := rd.threeD(c.Groups[0])
+		f := p.layout(rd, c.Groups[0], &dim{category: true, n: 4, between: true}, inner)
+		value, category := f.Height, f.Width
+		if tc.horizontal {
+			value, category = f.Width, f.Height
+		}
+		if math.Abs(value-tc.hp/100*category) > 1e-9 {
+			t.Errorf("hPercent %v: value axis %.2f over category axis %.2f, want %v%%", tc.hp, value, category, tc.hp)
+		}
+		if math.Abs(value-tc.value) > 2.5 || math.Abs(category-tc.category) > 2.5 {
+			t.Errorf("hPercent %v, horizontal %v: axes %.2f and %.2f, want PowerPoint's %.2f and %.2f within 2.5 pt", tc.hp, tc.horizontal, value, category, tc.value, tc.category)
+		}
+		if !(p.solid > 0) || math.Abs(p.solid-p.depth) > 1e-9 {
+			t.Errorf("hPercent %v: solids %.2f deep in a box %.2f deep, want one row as deep as the box", tc.hp, p.solid, p.depth)
+		}
+		b := p.box(f)
+		if math.Abs(b.X+b.Width/2-(inner.X+inner.Width/2)) > 1e-9 || math.Abs(b.Y+b.Height/2-(inner.Y+inner.Height/2)) > 1e-9 {
+			t.Errorf("hPercent %v: box %+v is not centred on %+v", tc.hp, b, inner)
+		}
+		if fill := math.Max(b.Width/inner.Width, b.Height/inner.Height); math.Abs(fill-officeRightAngleFill) > 1e-9 {
+			t.Errorf("hPercent %v: box takes %.4f of the plot area, want %v", tc.hp, fill, officeRightAngleFill)
+		}
+	}
+	// LibreOffice's rules do not read the height percentage.
+	c := column3D()
+	c.View3D.Height = 200
+	rd := &renderer{ctx: context.Background(), c: c}
+	p := rd.threeD(c.Groups[0])
+	if f := p.layout(rd, c.Groups[0], &dim{category: true, n: 4, between: true}, inner); f.X != inner.X || f.Height > f.Width {
+		t.Errorf("LibreOffice's right-angled box %+v, want the plot area filled", f)
+	}
+}
+
+// TestRender_RightAngleHeightPercentKeepsItsLabelRoom lays out a chart
+// whose height percentage narrows its box: the value labels move with the
+// box, and the box is centred on the plot area those labels leave, the
+// one the box would fill without the percentage. Seen from straight in
+// front, the depth rises without moving the back wall sideways.
+func TestRender_RightAngleHeightPercentKeepsItsLabelRoom(t *testing.T) {
+	front := func(hp float64) typeset.Rect {
+		c := column3D()
+		c.Rules, c.PowerPoint = OfficeRules, true
+		c.View3D.Height, c.View3D.RotY = hp, 0
+		c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+		c.Axes[1].Max, c.Axes[1].MajorUnit = 4, 1
+		c.BackWall = Frame{Fill: &Paint{Color: green}}
+		walls := paths(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 240}), green)
+		if len(walls) == 0 {
+			t.Fatal("no back wall")
+		}
+		return bounds(walls[0])
+	}
+	whole, narrow := front(0), front(200)
+	if narrow.Width > whole.Width/2 {
+		t.Fatalf("back wall %.2f wide at hPercent 200, want under half of %.2f", narrow.Width, whole.Width)
+	}
+	if c0, c1 := whole.X+whole.Width/2, narrow.X+narrow.Width/2; math.Abs(c0-c1) > 0.5 {
+		t.Errorf("back wall centred at %.2f, want the whole plot area's %.2f", c1, c0)
+	}
+}
+
 func TestRender_ThreeDFacesAreShaded(t *testing.T) {
 	c := column3D()
 	frags := Render(context.Background(), ahem(t), c, chartRect)

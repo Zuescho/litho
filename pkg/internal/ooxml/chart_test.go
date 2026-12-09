@@ -332,8 +332,25 @@ func TestChartFromElement_View3D(t *testing.T) {
 	if wild.View3D == nil || *wild.View3D != want {
 		t.Errorf("view = %+v, want %+v", wild.View3D, want)
 	}
-	// A pie without rotY keeps its first slice where it is.
+	// The height percentage of right-angled columns is applied; a pie's
+	// is not.
+	heightWarned := func(c *chart.Chart) bool {
+		for _, w := range c.Warnings {
+			if strings.Contains(w.Message, "height percentage") {
+				return true
+			}
+		}
+		return false
+	}
 	pie := `<c:pie3DChart>` + ser(0, "A", "", "1", "2") + `</c:pie3DChart>`
+	hp := `<c:view3D><c:hPercent val="82"/><c:rAngAx val="1"/></c:view3D>`
+	if c := readChart(t, chartXML("", hp, plot), false); c.View3D.Height != 82 || heightWarned(c) {
+		t.Errorf("right-angled columns: height %v, warnings %+v: want 82 and no height warning", c.View3D.Height, c.Warnings)
+	}
+	if c := readChart(t, chartXML("", hp, pie), false); !heightWarned(c) {
+		t.Errorf("right-angled pie: warnings %+v, want the height percentage reported", c.Warnings)
+	}
+	// A pie without rotY keeps its first slice where it is.
 	if v := readChart(t, chartXML("", "", pie), false).View3D; v == nil || v.RotX != 15 || v.RotY != 0 {
 		t.Errorf("pie view = %+v, want rotX 15, rotY 0", v)
 	}

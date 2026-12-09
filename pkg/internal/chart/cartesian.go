@@ -347,10 +347,18 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	}
 	for pass := 0; pass < passes; pass++ {
 		fit(false)
-		bb := rd.officeRoom(labelBounds(inner, all), inner, all)
-		next := typeset.Rect{X: avail.X + (inner.X - bb.X), Y: avail.Y + (inner.Y - bb.Y)}
-		next.Width = avail.X + avail.Width - (bb.X + bb.Width - (inner.X + inner.Width)) - next.X
-		next.Height = avail.Y + avail.Height - (bb.Y + bb.Height - (inner.Y + inner.Height)) - next.Y
+		// The labels take room past the plot area's edges, or, for an
+		// oblique box its height percentage narrows or lowers, past the
+		// box's: Office keeps that room inside the chart and centres the
+		// box on the plot area left (officeRightAngleFill).
+		ref := inner
+		if pj != nil && pj.hp > 0 {
+			ref = pj.box(x.inner)
+		}
+		bb := rd.officeRoom(labelBounds(ref, all), ref, all)
+		next := typeset.Rect{X: avail.X + (ref.X - bb.X), Y: avail.Y + (ref.Y - bb.Y)}
+		next.Width = avail.X + avail.Width - (bb.X + bb.Width - (ref.X + ref.Width)) - next.X
+		next.Height = avail.Y + avail.Height - (bb.Y + bb.Height - (ref.Y + ref.Height)) - next.Y
 		if !above(next.Width, 4) || !above(next.Height, 4) {
 			break
 		}

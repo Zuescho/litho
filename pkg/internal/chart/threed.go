@@ -32,9 +32,11 @@ type View3D struct {
 	// 240 (21.2.2.136 perspective, as [MS-OI29500] reads it). A pie is
 	// drawn a little flatter with it.
 	Perspective float64
-	// Height is the height of a turned plot's box as a percentage of its
-	// width, 5 to 500 (21.2.2.83 hPercent); 0 scales it to the plot area,
-	// as Office does when the file leaves it out.
+	// Height is the height of the plot's box as a percentage of its width,
+	// 5 to 500 (21.2.2.83 hPercent): under [OfficeRules] the turned box's,
+	// and the right-angled box's, whose value axis takes that share of the
+	// category axis's length. 0 scales the box to the plot area, as Office
+	// does when the file leaves it out. LibreOffice's rules do not read it.
 	Height float64
 	// RightAngle draws the axes at right angles, without perspective
 	// (21.2.2.155 rAngAx).
@@ -139,6 +141,11 @@ type projection struct {
 	// surface puts the series of a surface on the depth axis's ticks, the
 	// first at the front and the last at the back, rowDepth apart.
 	surface bool
+	// hp is the length of the oblique view's value axis over its category
+	// axis's under [OfficeRules] when the view states its height
+	// percentage, 0 when the box takes the whole plot area
+	// (proportioned).
+	hp float64
 
 	// turned selects the turned view; the fields below are its own.
 	turned bool
@@ -266,6 +273,9 @@ func (rd *renderer) threeD(g0 *Group) *projection {
 	}
 	p.dx = detmath.Sin(ry * math.Pi / 180)
 	p.dy = detmath.Sin(rx * math.Pi / 180)
+	if rd.office() && numeric.Positive(v.Height) {
+		p.hp = clampFinite(v.Height, 5, 500) / 100
+	}
 	return p
 }
 
@@ -279,7 +289,8 @@ func (v *View3D) depthPercent() float64 {
 
 // layout sizes the projection for g0 against the category dimension x and
 // returns the front plane: inside inner, the rectangle the projected plot
-// fills, for the oblique view; centred on it for the turned view. A solid
+// fills, for the oblique view, or the box its height percentage gives
+// centred on it (proportioned); centred on it for the turned view. A solid
 // is as deep as a bar is wide, scaled by the view's depth percentage; a
 // row adds the group's gap depth; the plot is as deep as its rows.
 //
@@ -350,6 +361,12 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 		return f
 	}
 	ax, ay := math.Abs(p.dx), math.Abs(p.dy)
+	if p.hp > 0 {
+		front := p.proportioned(inner, ratio)
+		p.rowDepth = p.depth / float64(rows)
+		p.solid = p.rowDepth / (1 + gd)
+		return front
+	}
 	var front typeset.Rect
 	if p.horizontal {
 		front.Height = inner.Height / (1 + float64(ratio*ay))
@@ -377,6 +394,90 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 		front.Y += float64(p.depth * ay)
 	}
 	return front
+}
+
+// officeRightAngleFill is the share of the plot area's width or height,
+// whichever binds, that Office's right-angled box takes when the view
+// states its height percentage: the front plane, hPercent of the category
+// axis's length along the value axis (ECMA-376 Part 1, 21.2.2.83
+// hPercent), with the rise of its depth.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's clustered 3-D columns (rAngAx, rotX 15,
+//     rotY 20) in a plot area placed at 275.0 by 187.4 pt, at hPercent 50,
+//     82, 100, 150 and 200: front planes 265.7 by 133.2, 219.6 by 180.0,
+//     181.4 by 181.4, 122.4 by 182.9 and 92.2 by 183.6 pt, the value axis
+//     hPercent of the category axis within 0.01. The box with its depth
+//     takes 0.978 to 0.987 of the height that binds (0.984 at rotX 0 and
+//     rotY 0, where the depth does not rise) and 0.984 of the width at
+//     hPercent 50. A box narrower than the plot area is centred on it
+//     within 1 pt when the value labels keep the room they took before the
+//     box was sized; under labels 10 pt narrower PowerPoint draws it 5 pt
+//     to the left.
+//   - probe, pptx: the same chart with its plot area automatic, at
+//     hPercent 50, 82 and 150: front planes 262.1 by 131.0, 236.9 by 193.7
+//     and 131.8 by 198.0 pt, the value labels beside the box wherever it
+//     stands. The three boxes share one centre within 5 pt, the plot area
+//     left by the value labels and the legend, the room of labels 10 pt
+//     narrower moving it 5 pt left as on a placed plot.
+//   - probe, pptx: the same chart as 3-D bars at hPercent 82 and 150:
+//     category axes 182.2 and 175.7 pt, value axes 150.5 and 265.7 pt,
+//     1/0.82 and 1/1.5 of them: the value axis across the page takes
+//     hPercent of the category axis's length as it does up the page.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx, Excel: the
+//     right-angled columns of chart 17 (hPercent 72) have a front plane
+//     233.1 by 167.8 pt, 0.720; the bars of chart 15 (hPercent 139) a value
+//     axis 392.7 pt long over a category axis of about 279 pt.
+const officeRightAngleFill = 0.983
+
+// proportioned sizes the front plane of the oblique view whose value axis
+// is hp times as long as its category axis, the box with its depth's rise
+// taking officeRightAngleFill of inner where it binds, and centres the box
+// on inner.
+func (p *projection) proportioned(inner typeset.Rect, ratio float64) typeset.Rect {
+	ax, ay, hp := math.Abs(p.dx), math.Abs(p.dy), p.hp
+	// The box's page width and height per point of the category axis.
+	bw, bh := 1+float64(ratio*ax), hp+float64(ratio*ay)
+	if p.horizontal {
+		bw, bh = hp+float64(ratio*ax), 1+float64(ratio*ay)
+	}
+	c := math.Max(0, math.Min(float64(officeRightAngleFill*inner.Width)/bw, float64(officeRightAngleFill*inner.Height)/bh))
+	p.depth = float64(ratio * c)
+	if ax > 0 {
+		p.depth = math.Min(p.depth, maxDepthShare*inner.Width/ax)
+	}
+	if ay > 0 {
+		p.depth = math.Min(p.depth, maxDepthShare*inner.Height/ay)
+	}
+	front := typeset.Rect{Width: c, Height: float64(hp * c)}
+	if p.horizontal {
+		front.Width, front.Height = float64(hp*c), c
+	}
+	rx, ry := float64(p.depth*ax), float64(p.depth*ay)
+	front.X = inner.X + float64((inner.Width-(front.Width+rx))/2)
+	if p.dx < 0 {
+		front.X += rx
+	}
+	front.Y = inner.Y + float64((inner.Height-(front.Height+ry))/2)
+	if p.dy > 0 {
+		front.Y += ry
+	}
+	return front
+}
+
+// box returns the page rectangle of the oblique view's box whose front
+// plane is f: the front plane with the rise of its depth.
+func (p *projection) box(f typeset.Rect) typeset.Rect {
+	rx, ry := float64(p.depth*math.Abs(p.dx)), float64(p.depth*math.Abs(p.dy))
+	b := typeset.Rect{X: f.X, Y: f.Y, Width: f.Width + rx, Height: f.Height + ry}
+	if p.dx < 0 {
+		b.X -= rx
+	}
+	if p.dy > 0 {
+		b.Y -= ry
+	}
+	return b
 }
 
 // The box of Office's turned view.

@@ -509,13 +509,13 @@ func (p *chartReader) readView3D(ch *Element) {
 				p.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart seen from behind is drawn seen from the front")
 			}
 		case chart.Pie:
+			if v.RightAngle && e.Child(NSChart, "hPercent") != nil {
+				p.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart's height percentage is not applied")
+			}
 		case chart.Doughnut, chart.Scatter, chart.Bubble, chart.Radar, chart.Unsupported, chart.Waterfall, chart.BoxWhisker, chart.Funnel, chart.Treemap, chart.Sunburst:
 			p.warn(warn.ContentUnsupported, warn.Approximated, "a 3D "+g.Kind.String()+" chart is drawn flat")
 		}
 		p.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart's faces are shaded flat, without its lighting")
-		if v.RightAngle && e.Child(NSChart, "hPercent") != nil {
-			p.warn(warn.ContentUnsupported, warn.Approximated, "a 3D chart's height percentage is not applied")
-		}
 	}
 }
 
