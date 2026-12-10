@@ -281,9 +281,15 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	maxEntryH := yOff + entryH
 	n := len(entries)
 	var cols, rows int
+	// tallest is the ink of the tallest entry of a sized legend, kept or
+	// not, which every kept entry is centred on (officeSizedTop).
+	tallest := 0.0
 	switch {
 	case sized.Width > 0:
 		n = officeSizedRows(entries, sized.Height, fs)
+		for _, e := range entries {
+			tallest = max(tallest, inkHeight(e.label))
+		}
 		entries = entries[:n]
 		cols, rows = 1, n
 	case officeSide:
@@ -383,16 +389,11 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	y = max(page.Y, min(y, page.Y+page.Height-h))
 	rd.frame(typeset.Rect{X: x, Y: y, Width: w, Height: h}, lg.Frame)
 	cx := x + leftPad
-	tallest := 0.0
 	if sized.Width > 0 {
 		// The entries stand centred across the stated width, the key
-		// leftPad from the edge at least, and as low in their bands as the
-		// tallest leaves room for (officeSizedTop).
+		// leftPad from the edge at least, and in their bands as the
+		// tallest entry would (officeSizedTop).
 		cx = x + max(leftPad, float64((w-colW[0])/2))
-		tallest = rowH[0]
-		for _, v := range rowH {
-			tallest = max(tallest, v)
-		}
 	}
 	for c := 0; c < cols; c++ {
 		cy := y + yPad
@@ -404,7 +405,10 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			e := entries[i]
 			top := cy
 			if sized.Width > 0 {
-				top = officeSizedTop(y, h, r, rows, tallest)
+				// officeSizedTop places the entry's ink: its first line's
+				// box starts half the line's gap higher.
+				l := e.label.lines[0]
+				top = officeSizedTop(y, h, r, rows, tallest) - float64((e.label.lineH[0]-l.Ascent-l.Descent)/2)
 			}
 			lineH := e.label.lineH[0]
 			sy := top + float64((lineH-symH)/2)
@@ -655,26 +659,51 @@ func officeSizedRows(entries []legendEntry, h, size float64) int {
 // (officeSizedRows): inside the bounds the prints leave, 1.084 to 1.174 em.
 const officeSizedInset = 1.13
 
-// officeSizedTop returns the top of the text of the r-th of rows entries
-// of a legend whose stated height h, from y, they share in equal bands
-// (officeSizedRows): each entry at its band's top, lowered by half the
-// room its band leaves past the tallest entry, tallest points high.
+// officeSizedTop returns the top of the ink of the r-th of rows entries of
+// a legend whose stated height h, from y, they share in equal bands
+// (officeSizedRows): each entry centred in its band as the tallest entry of
+// the legend, kept or not, tallest points of ink high (inkHeight), above
+// the band's top when the band is shorter.
 //
 // # Corpus evidence
 //
 //   - probe, pptx: test.pptx's three entries, placed 82.08 pt high, stand
 //     27.36 pt apart, a third of the height: one-line entries 8.56 pt
 //     under their band's top, two-line ones 3.06 pt, centred.
+//   - probe, pptx: the same legend 53.73 pt wide: the first line of 10 pt
+//     Arial entries stands (b - 10.8)/2 pt under its band's top in bands b
+//     of 10.09 to 18.35 pt, one line each, and (b - 32.8)/2 pt in bands of
+//     30.28 to 41.29 pt under a first entry on three lines, 0.29 and 1.29 pt
+//     above the band's top in bands of 10.09 and 30.28 pt. Nine 14 pt
+//     entries, the fourth on two lines, stand (b - 30.3)/2 pt under, three
+//     one-line entries kept in 99.1 pt among them as well: 1.41 pt under
+//     bands of 33.03 pt, where centred on one line they would stand 8.7 pt
+//     under. The ink of a line, ascent and descent with no line gap, fits
+//     these within 0.2 to 0.5 pt, the first line lower than the rule.
 //   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
 //     Excel: five entries 25.24 pt apart, a fifth of the stated 126.17 pt,
 //     each one-line entry at its band's top, beside a two-line one that
-//     fills its band.
+//     fills its band. On its nineteenth page six 9.4 pt entries, two on two
+//     lines, 19.27 pt apart: Excel prints them 0.75 pt higher than line
+//     boxes at their bands' tops and 0.3 pt lower than this rule.
 //   - libreoffice/pptx: chart2/tdf122765.pptx, PowerPoint: seven entries
-//     30.7 pt apart, a seventh of the stated 215 pt, each one-line entry at
-//     its band's top, the first two lines high and taller than its band.
+//     30.7 pt apart, a seventh of the stated 215 pt, the first on two lines
+//     of 14 pt Calibri, 28 pt of ink, the one-line entries' text 1.45 pt
+//     under their bands' tops: centred on the two lines' ink, 1.35 pt.
 func officeSizedTop(y, h float64, r, rows int, tallest float64) float64 {
 	band := h / float64(max(1, rows))
-	return y + float64(float64(r)*band) + max(0, float64((band-tallest)/2))
+	return y + float64(float64(r)*band) + float64((band-tallest)/2)
+}
+
+// inkHeight returns the height of b's lines from the first's ascent to the
+// last's descent with no line gap between them: the room Office centres a
+// sized legend's entries on (officeSizedTop).
+func inkHeight(b *block) float64 {
+	ink := 0.0
+	for _, l := range b.lines {
+		ink += float64(l.Ascent + l.Descent)
+	}
+	return ink
 }
 
 // oneRow reports entries that fit in one row of width avail, each as wide

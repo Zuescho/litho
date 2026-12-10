@@ -1519,6 +1519,47 @@ func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeSizedLegendCentredOnTallest holds the entries a sized
+// Office legend keeps to their place: each centred in its band as the
+// tallest entry, kept or not, rising above the band's top when the band is
+// shorter.
+func TestRender_OfficeSizedLegendCentredOnTallest(t *testing.T) {
+	c := officeChart(1, 2, 3)
+	c.PowerPoint = true
+	c.Groups[0].Series[0].Name = "AA"
+	for i, n := range []string{"BB", "CC", "AAAA"} {
+		c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i + 1, Name: n, Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
+	}
+	c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.75, Y: 0.2, Width: 0.2, Height: 0.2}}
+	r := typeset.Rect{Width: 200, Height: 200}
+	_, frags := plotBounds(t, c, r)
+	var lines []string
+	var ys []float64
+	walk(frags, 0, func(fr typeset.Fragment, _ int) {
+		if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
+			s := ""
+			for _, g := range tx.Glyphs {
+				s += g.Text
+			}
+			lines = append(lines, s)
+			ys = append(ys, tx.Origin.Y)
+		}
+	})
+	// 40 pt hold three one-line 10 pt Ahem entries; the fourth, on two
+	// lines, is dropped and still sets the room each entry is centred on.
+	if got, want := strings.Join(lines, "|"), "AA|BB|CC"; got != want {
+		t.Fatalf("legend lines = %q, want %q", got, want)
+	}
+	box := c.Legend.Layout.rect(r)
+	band := box.Height / 3
+	for i, y := range ys {
+		// Ahem's ascent is 0.8 em: the ink starts 8 pt over the baseline.
+		if top, want := y-8-box.Y, float64(i)*band+(band-20)/2; math.Abs(top-want) > 1e-6 {
+			t.Errorf("entry %d's ink %.3f pt under the legend's top, want %.3f", i, top, want)
+		}
+	}
+}
+
 // TestOfficeSizedRows_PrintedLines locks the entries Office keeps in a
 // legend whose height the file states: bands of the height each hold the
 // tallest entry's lines at the size PowerPoint prints them, not the face's
