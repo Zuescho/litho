@@ -978,6 +978,9 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 	if x == nil || !x.category || x.vertical || x.outside > 0 || !rd.officeLayout() {
 		return 0
 	}
+	if t := x.table; t != nil {
+		return rd.officeTableExcess(x, t)
+	}
 	ext, line := 0.0, 0.0
 	for _, l := range x.labels {
 		_, h := l.b.rotated()
@@ -990,6 +993,27 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 		return 0
 	}
 	return math.Max(0, ext-rd.officeLabelGap(x, x.style())-line)
+}
+
+// officeTableExcess returns how much more room t, the data table drawn
+// under the plot area in place of the labels of x, takes than one line of
+// those labels: Office counts the value axis beside the plot area as if
+// the category labels stood there on one line (officeLabelExcess).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/ChartDataTable.xlsx's lines over a data
+//     table of three series, a plot area 79.6 pt high in 10 pt labels:
+//     Excel labels 0 to 4.5 by 0.5, ten labels 8.85 pt apart, which
+//     officeIntervals counts on a length of 112.5 to 123.75 pt, the plot
+//     area with the table's room less one label line.
+func (rd *renderer) officeTableExcess(x *dim, t *dataTable) float64 {
+	b := rd.measure("0", x.style(), 0)
+	if b == nil || len(b.lines) == 0 {
+		return 0
+	}
+	line := faceLineHeight(b.lines[0], b.style.Size)
+	return math.Max(0, t.top+float64(t.height())-x.lineAt-rd.officeLabelGap(x, x.style())-line)
 }
 
 // officeIntervals returns the most major intervals Office's automatic
