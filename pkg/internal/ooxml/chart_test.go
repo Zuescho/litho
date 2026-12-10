@@ -1164,3 +1164,42 @@ func TestChartFromElement_KernUnderSize(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_VaryColorsAbsent reads a group without
+// c:varyColors as varying its points, of every kind, outside a file
+// Office 2007 saved (varyColorsDefault).
+func TestChartFromElement_VaryColorsAbsent(t *testing.T) {
+	ids := `<c:axId val="1"/><c:axId val="2"/>`
+	for _, plot := range []string{
+		`<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>` + ser(0, "A", "", "1", "2") + ids + `</c:barChart>` + axes,
+		`<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", "", "1", "2") + ids + `</c:lineChart>` + axes,
+		`<c:pieChart>` + ser(0, "A", "", "1", "2") + `</c:pieChart>`,
+	} {
+		for _, mso2007 := range []bool{false, true} {
+			c := readChart(t, chartXML("", "", plot), mso2007)
+			if got := c.Groups[0].VaryColors; got == mso2007 {
+				t.Errorf("%.20s, Office 2007 %v: varyColors %v, want %v", plot, mso2007, got, !mso2007)
+			}
+		}
+	}
+}
+
+// TestSavedBy2007 tells an Office 2007 file by its AppVersion, under an
+// Application naming Microsoft or none.
+func TestSavedBy2007(t *testing.T) {
+	for _, tc := range []struct {
+		app, ver string
+		named    bool
+		want     bool
+	}{
+		{"Microsoft Excel", "12.0000", true, true},
+		{"", "12.0000", false, true},
+		{"LibreOffice/7.6", "12.0000", true, false},
+		{"Microsoft Excel", "16.0300", true, false},
+		{"", "", false, false},
+	} {
+		if got := savedBy2007(tc.app, tc.ver, tc.named); got != tc.want {
+			t.Errorf("savedBy2007(%q, %q, %v) = %v, want %v", tc.app, tc.ver, tc.named, got, tc.want)
+		}
+	}
+}

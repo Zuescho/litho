@@ -155,10 +155,10 @@ var errNotChart = fmt.Errorf("%w: not a c:chartSpace", office.ErrMalformed)
 const relExtendedProperties = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties"
 
 // isMSO2007 reports a package Office 2007 saved, as its extended
-// properties tell (Application "Microsoft ...", AppVersion 12.x): Office
-// 2007 wrote the defaults of several chart booleans opposite to the
-// specification, and LibreOffice reads such files with Office 2007's
-// defaults (oox's XmlFilterBase::isMSO2007Document).
+// properties tell (savedBy2007): Office 2007 wrote the defaults of
+// several chart booleans opposite to the specification, and Office and
+// LibreOffice read such files with Office 2007's defaults (oox's
+// XmlFilterBase::isMSO2007Document).
 func isMSO2007(ctx context.Context, pkg *Package) bool {
 	name := pkg.RelatedPart(ctx, "", relExtendedProperties)
 	if name == "" {
@@ -168,16 +168,33 @@ func isMSO2007(ctx context.Context, pkg *Package) bool {
 	if err != nil {
 		return false
 	}
-	app, ver := "", ""
+	app, ver, named := "", "", false
 	for _, c := range root.Kids() {
 		switch c.Local {
 		case "Application":
-			app = c.Text
+			app, named = c.Text, true
 		case "AppVersion":
 			ver = c.Text
 		}
 	}
-	return strings.HasPrefix(app, "Microsoft") && strings.HasPrefix(ver, "12.")
+	return savedBy2007(app, ver, named)
+}
+
+// savedBy2007 reports extended properties of a file Office 2007 saved:
+// AppVersion 12.x (ECMA-376 Part 1, 22.2.2.2) under an Application that
+// names Microsoft, or under none, as Office's own templates leave it out.
+// LibreOffice requires the name; Excel does not.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/
+//     BusinessPerformancetest21_with_content_TP10209823.xltx, AppVersion
+//     12.0000 and no Application: its single-series bars without
+//     c:varyColors (charts 5 and 7) key their series, Office 2007's
+//     default; libreoffice/xlsx chart2/fdo78080.xlsx, no AppVersion, keys
+//     the categories of its single series without c:varyColors.
+func savedBy2007(app, ver string, named bool) bool {
+	return (!named || strings.HasPrefix(app, "Microsoft")) && strings.HasPrefix(ver, "12.")
 }
 
 // ChartOptions says what [ChartFromElement] knows of the package a chart

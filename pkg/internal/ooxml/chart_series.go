@@ -23,13 +23,11 @@ func (p *chartReader) group(e *Element) *chart.Group {
 		g.Kind = chart.Area
 	case "pieChart", "pie3DChart", "ofPieChart":
 		g.Kind = chart.Pie
-		g.VaryColors = true
 		if e.Local == "ofPieChart" {
 			g.OfPie = p.ofPie(e)
 		}
 	case "doughnutChart":
 		g.Kind = chart.Doughnut
-		g.VaryColors = true
 		// A doughnut without a holeSize element: the schema gives no
 		// value (21.2.2.50), Office requires the element ([MS-OI29500]
 		// 2.1.1458), and no reference shows one; the hole is half the
@@ -67,7 +65,10 @@ func (p *chartReader) group(e *Element) *chart.Group {
 	case "percentStacked":
 		g.Grouping = chart.PercentStacked
 	}
-	g.VaryColors = boolVal(e, "varyColors", g.VaryColors && !p.mso2007)
+	// An absent c:varyColors varies the points of every kind of group,
+	// as the element's val defaults to true (21.2.2.227), outside a file
+	// Office 2007 saved (varyColorsDefault).
+	g.VaryColors = boolVal(e, "varyColors", varyColorsDefault(p.mso2007))
 	if v := percentVal(e, "gapWidth", 150); !math.IsNaN(v) {
 		g.GapWidth = v
 	}
@@ -1018,3 +1019,21 @@ func (p *chartReader) ofPie(e *Element) *chart.OfPie {
 //   - libreoffice/xlsx: chart2/barOfPieChart.xlsx states no splitType and
 //     no splitPos; Excel draws its last three points of nine in the bar.
 const officeOfPieAuto = 3
+
+// varyColorsDefault returns what a chart group without c:varyColors
+// reads: true, the element's default (ECMA-376 Part 1, 21.2.2.227), for
+// every kind of group, and false in a file Office 2007 saved (oox's
+// TypeGroupModel).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/fdo78080.xlsx's single-series columns,
+//     without c:varyColors in a file no Office saved: Excel's legend keys
+//     the five categories, each with the series' fill.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/
+//     BusinessPerformancetest21_with_content_TP10209823.xltx, an Office
+//     2007 file: its single-series bars without the element key the
+//     series.
+func varyColorsDefault(mso2007 bool) bool {
+	return !mso2007
+}
