@@ -242,7 +242,7 @@ func (r *reader) graphicFrame(c *shapeCtx, el *ooxml.Element, depth int) (*slide
 			r.warn(warn.PartMalformed, warn.Omitted, "a chart whose part is missing is left out")
 			return nil, nil
 		}
-		ch, err := ooxml.ParseChart(r.ctx, r.pkg, rel.Target, r.loadPicture)
+		ch, shapes, err := ooxml.ParseChartShapes(r.ctx, r.pkg, rel.Target, r.loadPicture)
 		if err != nil {
 			if limits.Stops(err) {
 				return nil, err
@@ -254,6 +254,9 @@ func (r *reader) graphicFrame(c *shapeCtx, el *ooxml.Element, depth int) (*slide
 			r.warn(w.Code, w.Effect, w.Message)
 		}
 		s.Kind, s.Chart = slides.KindChart, ch
+		if shapes != "" {
+			return r.chartShapes(c, s, shapes, depth)
+		}
 	case uriDiagram:
 		return r.diagram(c, data, s, depth)
 	case uriChartEx:

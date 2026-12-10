@@ -765,3 +765,43 @@ func TestShapes_TextBevelKept(t *testing.T) {
 		t.Errorf("warnings %v, want the bottom bevel reported", warnings)
 	}
 }
+
+// TestShapes_ChartUserShapes draws the shapes a chart's drawing part
+// anchors by fractions of the chart over the chart, in the box the anchor
+// gives, whatever their own offset, and leaves out a shape of absolute
+// size with a warning.
+func TestShapes_ChartUserShapes(t *testing.T) {
+	t.Parallel()
+	frame := `<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="6" name="Chart 1"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="127000" y="254000"/><a:ext cx="2540000" cy="1270000"/></p:xfrm>` +
+		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/chart"><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" r:id="rIdC"/></a:graphicData></a:graphic></p:graphicFrame>`
+	cdr := `xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
+	oval := `<cdr:relSizeAnchor><cdr:from><cdr:x>0.5</cdr:x><cdr:y>0.25</cdr:y></cdr:from><cdr:to><cdr:x>0.75</cdr:x><cdr:y>0.75</cdr:y></cdr:to>` +
+		`<cdr:sp macro="" textlink=""><cdr:nvSpPr><cdr:cNvPr id="2" name="Oval 1"/><cdr:cNvSpPr/></cdr:nvSpPr><cdr:spPr><a:xfrm><a:off x="4968875" y="3482975"/><a:ext cx="12700" cy="12700"/></a:xfrm>` +
+		`<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom><a:noFill/><a:ln w="76200"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></cdr:spPr></cdr:sp></cdr:relSizeAnchor>`
+	abs := `<cdr:absSizeAnchor><cdr:from><cdr:x>0</cdr:x><cdr:y>0</cdr:y></cdr:from><cdr:ext cx="12700" cy="12700"/><cdr:sp macro="" textlink=""><cdr:nvSpPr><cdr:cNvPr id="3" name="Abs"/><cdr:cNvSpPr/></cdr:nvSpPr>` +
+		`<cdr:spPr><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></cdr:spPr></cdr:sp></cdr:absSizeAnchor>`
+	parts := map[string]string{
+		"ppt/charts/chart1.xml":            `<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart"/>`,
+		"ppt/charts/_rels/chart1.xml.rels": `<Relationships ` + relsNS + `><Relationship Id="rIdU" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartUserShapes" Target="../drawings/drawing1.xml"/></Relationships>`,
+		"ppt/drawings/drawing1.xml":        `<c:userShapes ` + cdr + `>` + oval + abs + `</c:userShapes>`,
+	}
+	rels := `<Relationship Id="rIdC" Type="` + tRelChart + `" Target="../charts/chart1.xml"/>`
+	doc, warnings := readDeck(t, testDeck{slides: []testSlide{{tree: frame, rels: rels}}, parts: parts})
+	sh := doc.Slides[0].Shapes
+	if len(sh) != 1 || sh[0].Kind != slides.KindGroup || len(sh[0].Kids) != 2 {
+		t.Fatalf("shapes %q, want a group of the chart and its oval", shapeNames(sh))
+	}
+	g := sh[0]
+	if want := (typeset.Rect{X: 10, Y: 20, Width: 200, Height: 100}); g.Box != want || g.Child != (typeset.Rect{Width: 200, Height: 100}) {
+		t.Errorf("group box %+v child %+v, want the frame's box %+v", g.Box, g.Child, want)
+	}
+	if k := g.Kids[0]; k.Kind != slides.KindChart || k.Chart == nil || k.Box != g.Child {
+		t.Errorf("first kid %+v, want the chart filling the frame", k)
+	}
+	if k := g.Kids[1]; k.Name != "Oval 1" || k.Box != (typeset.Rect{X: 100, Y: 25, Width: 50, Height: 50}) {
+		t.Errorf("oval %q at %+v, want its anchor's fractions of the frame", k.Name, k.Box)
+	}
+	if s := fmt.Sprint(warnings); !strings.Contains(s, "absolute size") || strings.Contains(s, "not drawn") {
+		t.Errorf("warnings %v, want the absolute shape reported alone", warnings)
+	}
+}
