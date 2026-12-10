@@ -1575,6 +1575,30 @@ const officeBubbleKnee = 10.0 / 3
 //     86.63 pt height.
 const officeBubbleShare = 0.25
 
+// officeXZero reports a chart whose scatter or bubble x axis the
+// automatic scale extends to zero as it does a value axis: Office's, where
+// a range of positive (or negative) x values whose minimum is under 5/6
+// of its maximum starts at zero ([scaleOptions] zero). LibreOffice's x
+// axis takes the border rule alone. No print measures an x range whose
+// minimum is 5/6 of its maximum or more.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/fdo70609.xlsx's scatter of x 1 to 4 prints
+//     its x axis from 0 to 4 by 0.5 in Excel, chart2/markerColor.xlsx's of
+//     x 1 to 3 from 0 to 3 by 0.5; the border rule alone starts them at
+//     0.5. chart2/dispBlanksAs_2013.xlsx's x values of text, counted 1 to
+//     5, print from 0 to 6 by 1, where the border rule alone gives 0.5 to
+//     5.5 by 0.5.
+//   - litho/xlsx, litho/docx, litho/pptx: every scatter and bubble x axis
+//     of charts_scatter_bubble, charts_labels_trend_errors,
+//     charts-scatter-bubble-radar, charts-trendlines-errorbars and
+//     chart-scatter-bubble, x from 1 to 10 and from 1.2 to 8.8, starts at 0
+//     in Excel, Word and PowerPoint.
+//   - probe, xlsx: bubbles at x 2 and 8 print their x axis from 0 to 10
+//     by 1 in Excel.
+func (rd *renderer) officeXZero() bool { return rd.office() }
+
 // officeBubbleRoom widens the data range of d, an axis of an Office bubble
 // chart, at each end by officeBubbleMargin of its extent from zero, the
 // room Office's automatic scale gives the bubbles, whatever their sizes

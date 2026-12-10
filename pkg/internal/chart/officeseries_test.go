@@ -598,3 +598,30 @@ func TestRender_PieOfAHugeFirstSliceAngleEnds(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeScatterXFromZero holds the x axis of a scatter chart
+// over x 1 to 4 to start at zero under Office's rules (officeXZero), and
+// at the border rule's tick under LibreOffice's.
+func TestRender_OfficeScatterXFromZero(t *testing.T) {
+	for _, tc := range []struct {
+		rules Rules
+		want  string
+	}{
+		{OfficeRules, "0"},
+		{LibreOfficeRules, "0.5"},
+	} {
+		ax := plainAxes()
+		ax[0].Kind = ValueAxis
+		ax[0].Position = AxisBottom
+		ax[0].Labels = LabelNextTo
+		c := &Chart{Rules: tc.rules, Axes: ax, Groups: []*Group{{Kind: Scatter, XAxis: 0, YAxis: 1, Series: []*Series{{
+			Categories: Data{Values: nums(1, 2, 3, 4), Cached: true},
+			Values:     Data{Values: nums(2, 3, 4, 5), Cached: true},
+			Fill:       &Paint{Color: red},
+		}}}}}
+		got := texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 412.8, Height: 203.28}))
+		if len(got) == 0 || got[0] != tc.want {
+			t.Errorf("rules %v: x labels %q, want the first %q", tc.rules, got, tc.want)
+		}
+	}
+}
