@@ -285,7 +285,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	case sized.Width > 0:
 		n = officeSizedRows(entries, sized.Height, float64(fs*officeSizedGap))
 		if rd.c.PowerPoint {
-			n = powerPointSizedRows(entries, sized.Height)
+			n = powerPointSizedRows(entries, sized.Height, fs)
 		}
 		entries = entries[:n]
 		cols, rows = 1, n
@@ -619,10 +619,11 @@ func officeSizedRows(entries []legendEntry, h, gap float64) int {
 }
 
 // powerPointSizedRows returns how many of entries a legend beside the plot
-// area, h points high as the file states it, holds in PowerPoint: the
-// most, at least one, whose equal bands of the height each hold the
-// tallest of them, however little room is left between their lines. The
-// entries break and stand as in Excel (officeSizedRows).
+// area, h points high as the file states it, holds in PowerPoint, for its
+// font size in points: the most, at least one, whose equal bands of the
+// height each hold the lines of the tallest of them at the size PowerPoint
+// prints them, rounded to powerPointSizeStep, whatever the face's line
+// height. The entries break and stand as in Excel (officeSizedRows).
 //
 // # Corpus evidence
 //
@@ -636,16 +637,38 @@ func officeSizedRows(entries []legendEntry, h, gap float64) int {
 //     three one-line entries: PowerPoint keeps all three in bands of a
 //     third of the height, 11.93 pt at 35.8 pt, where a gap of more than
 //     0.065 em between the lines would drop one.
+//   - probe, pptx: the same legend 53.73 pt wide, 22.0 to 34.4 pt high,
+//     three one-line 10 pt entries, printed at 10.08 pt: two kept up to
+//     28.9 pt, three from 30.28 pt, bands of 10.09 pt, under the 11.5 pt
+//     between the lines of one entry. Nine such entries keep seven, eight
+//     and nine in 71.6, 82.6 and 93.6 pt: a line takes more than 9.64 and
+//     at most 10.09 pt.
+//   - probe, pptx: the nine with "Northernmost East" first, on three lines
+//     ("Northern"/"most"/"East"), keep two entries in 71.6 and 82.6 pt,
+//     three in 93.6 and 104.7, four in 121.2 and 137.7 and five in 165.2
+//     pt: a band of three lines takes more than 27.53 and at most 30.28 pt.
+//   - probe, pptx: nine 14 pt entries, printed at 13.68 pt, the fourth,
+//     seventh and eighth on two lines ("Fourt"/"h", "Seve"/"nth",
+//     "Eight"/"h"), keep three in 99.1 pt, four in 115.6 and 132.2, five in
+//     148.7, six in 165.2, seven in 192.8 and eight in 220.3 pt: a band of
+//     two lines takes more than 26.42 and at most 27.53 pt, under the 16.1
+//     pt between its lines and over 28 pt, two lines of the stated size.
+//   - probe, pptx: three one-line 17 pt bold Arial entries, printed at
+//     17.28 pt, all kept in legends 52.38 to 58.36 pt high, bands of 17.46
+//     pt and more, under the 19.5 pt a line of the face takes.
 //   - libreoffice/pptx: chart2/tdf122765.pptx, PowerPoint: nine 14 pt
 //     Calibri entries placed 158.4 by 215 pt, "kozepesen hosszu szoveg",
-//     143.6 pt, first, on two lines 30.8 pt high: the text breaks at the
-//     width less more than 1.06 em. It prints seven entries in bands of
-//     30.7 pt, though the nine stacked would take 171 pt.
-func powerPointSizedRows(entries []legendEntry, h float64) int {
-	tallest := 0.0
+//     143.6 pt, first, on two lines: it prints seven entries in bands of
+//     30.7 pt, though the nine stacked would take 171 pt, and eight bands
+//     of 26.9 pt would not hold two lines of 13.68 pt. litho's shaping
+//     kerns the entry to 141.7 pt in Carlito, under the text width, so it
+//     stands on one line and the nine are kept.
+func powerPointSizedRows(entries []legendEntry, h, size float64) int {
+	line := float64(math.Round(size/powerPointSizeStep) * powerPointSizeStep)
+	most := 0
 	for i, e := range entries {
-		tallest = max(tallest, e.label.h)
-		if float64(float64(i+1)*tallest) > h+0.01 {
+		most = max(most, len(e.label.lines))
+		if float64(float64((i+1)*most)*line) > h+0.01 {
 			return max(1, i)
 		}
 	}

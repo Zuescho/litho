@@ -1482,8 +1482,9 @@ func TestRender_OfficeCutsBarsOnTicks(t *testing.T) {
 
 // TestRender_PowerPointSizedLegendCount holds a legend whose size the file
 // states to the entries PowerPoint keeps: the most whose equal bands of
-// the height each hold the tallest of them, however little room is left
-// between their lines. Excel keeps a gap between them.
+// the height each hold the lines of the tallest of them at their printed
+// size, however little room is left between their lines. Excel keeps a gap
+// between them.
 func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 	kept := func(names []string, h float64, powerPoint bool) string {
 		c := officeChart(1, 2, 3)
@@ -1515,6 +1516,51 @@ func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 	}
 	if got, want := kept([]string{"AA", "BB", "CC"}, 31, false), "AA|BB"; got != want {
 		t.Errorf("Excel's one-line entries in 31 pt = %q, want %q", got, want)
+	}
+}
+
+// TestPowerPointSizedRows_PrintedLines locks the entries PowerPoint keeps in
+// a legend whose height the file states: bands of the height each hold the
+// tallest entry's lines at the size PowerPoint prints them, not the face's
+// line height.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: nine 10 pt Arial entries, 11.5 pt a line, keep seven in
+//     71.6 pt and three keep three in 30.28 pt.
+//   - probe, pptx: the nine with the first on three lines keep two in 82.6
+//     pt and three in 93.6 pt.
+//   - probe, pptx: nine 14 pt Arial entries, 16.1 pt a line, the fourth,
+//     seventh and eighth on two lines, keep six in 165.2 pt and eight in
+//     220.3 pt.
+func TestPowerPointSizedRows_PrintedLines(t *testing.T) {
+	entries := func(lineH float64, lines ...int) []legendEntry {
+		out := make([]legendEntry, len(lines))
+		for i, n := range lines {
+			out[i] = legendEntry{label: &block{h: float64(n) * lineH, lines: make([]text.Line, n)}}
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name  string
+		lines []int
+		lineH float64
+		size  float64
+		h     float64
+		want  int
+	}{
+		{"nine one-line 10 pt entries in 71.6 pt", []int{1, 1, 1, 1, 1, 1, 1, 1, 1}, 11.5, 10, 71.6, 7},
+		{"three one-line 10 pt entries in 30.28 pt", []int{1, 1, 1}, 11.5, 10, 30.28, 3},
+		{"three one-line 10 pt entries in 28.9 pt", []int{1, 1, 1}, 11.5, 10, 28.9, 2},
+		{"a three-line first entry in 82.6 pt", []int{3, 1, 1, 1, 1, 1, 1, 1, 1}, 11.5, 10, 82.6, 2},
+		{"a three-line first entry in 93.6 pt", []int{3, 1, 1, 1, 1, 1, 1, 1, 1}, 11.5, 10, 93.6, 3},
+		{"nine 14 pt entries in 165.2 pt", []int{1, 1, 1, 2, 1, 1, 2, 2, 1}, 16.1, 14, 165.2, 6},
+		{"nine 14 pt entries in 220.3 pt", []int{1, 1, 1, 2, 1, 1, 2, 2, 1}, 16.1, 14, 220.3, 8},
+		{"nine 14 pt entries in 132.2 pt", []int{1, 1, 1, 2, 1, 1, 2, 2, 1}, 16.1, 14, 132.2, 4},
+	} {
+		if got := powerPointSizedRows(entries(tc.lineH, tc.lines...), tc.h, tc.size); got != tc.want {
+			t.Errorf("%s: kept %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
 
