@@ -268,6 +268,8 @@ type chartReader struct {
 	// autoLines are the line series whose line takes the automatic
 	// colour.
 	autoLines []*chart.Series
+	// autoMarks are the marker outlines whose colour is automatic.
+	autoMarks []autoMark
 }
 
 // warn records a warning once per effect and message.
@@ -422,6 +424,12 @@ func (p *chartReader) read(root *Element) {
 		b := *s.Border
 		b.Color = c.AutoColor(s.Index, n)
 		s.Border = &b
+	}
+	for _, m := range p.autoMarks {
+		m.stroke.Color = c.AutoColor(m.series.Index, n)
+		if b := m.series.Border; m.line && b != nil && !b.None {
+			m.stroke.Color = b.Color
+		}
 	}
 	if boolVal(root, "date1904", false) {
 		for _, g := range c.Groups {

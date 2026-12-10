@@ -397,7 +397,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 		autoSize = officeMarkerSize(w)
 	}
 	if g.Kind == chart.Line || g.Kind == chart.Scatter || g.Kind == chart.Radar {
-		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers, autoSize)
+		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers, autoSize, s)
 		if s.Marker.Symbol == chart.MarkerAuto {
 			s.Marker.Symbol = officeAutoSymbol(markerKey)
 		}
@@ -420,7 +420,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 	s.Labels = p.labels(e.Child(NSChart, "dLbls"), g.Labels)
 	for _, dp := range e.Kids() {
 		if dp.Is(NSChart, "dPt") && len(s.Points) < chart.MaxPoints {
-			pt := p.dataPoint(dp, g, autoSize)
+			pt := p.dataPoint(dp, g, autoSize, s)
 			if pt.HasMarker && pt.Marker.Symbol == chart.MarkerAuto {
 				pt.Marker.Symbol = officeAutoSymbol(markerKey)
 			}
@@ -462,16 +462,19 @@ func seriesLineScale(style int) int {
 	return 700
 }
 
-// marker reads a c:marker (ECMA-376 Part 1, 21.2.2.106), the symbols
-// mapped as LibreOffice maps them; a line series without one shows the
+// marker reads a c:marker of series s (ECMA-376 Part 1, 21.2.2.106), the
+// symbols mapped by [markerSymbol]; a line series without one shows the
 // automatic symbol when its group shows markers. A marker that states no
-// c:size takes autoSize.
-func (p *chartReader) marker(e *Element, show bool, autoSize float64) chart.Marker {
+// c:size takes autoSize. Its outline is Office's where the file states
+// none (officeMarkerLine).
+func (p *chartReader) marker(e *Element, show bool, autoSize float64, s *chart.Series) chart.Marker {
 	m := chart.Marker{Symbol: chart.MarkerAuto, Size: autoSize}
 	if !show {
 		m.Symbol = chart.MarkerNone
 	}
 	if e == nil {
+		m.Border = &chart.Stroke{Width: themeLineWidth}
+		p.autoMarks = append(p.autoMarks, autoMark{stroke: m.Border, series: s, line: true})
 		return m
 	}
 	if sym, ok := markerSymbol(childVal(e, "symbol")); ok {
@@ -480,22 +483,76 @@ func (p *chartReader) marker(e *Element, show bool, autoSize float64) chart.Mark
 	if v, ok := Int(childVal(e, "size")); ok && v >= 2 && v <= 72 {
 		m.Size = float64(v)
 	}
-	if sp := e.Child(NSChart, "spPr"); sp != nil {
-		f := p.frame(sp, chart.Frame{})
-		m.Fill, m.Border = f.Fill, f.Border
-		if m.Fill != nil && m.Fill.None {
-			m.Fill = nil
-			if m.Border != nil && !m.Border.None {
-				m.Fill = &chart.Paint{Color: m.Border.Color}
-			}
+	sp := e.Child(NSChart, "spPr")
+	if f, ok := p.fill(sp); ok {
+		m.Fill = f
+	}
+	ln := sp.Child(NSA, "ln")
+	m.Border = p.stroke(ln, &chart.Stroke{Width: officeMarkerLine})
+	coloured := lineColoured(ln)
+	if !coloured && m.Border != nil && !m.Border.None {
+		p.autoMarks = append(p.autoMarks, autoMark{stroke: m.Border, series: s})
+	}
+	if m.Fill != nil && m.Fill.None {
+		m.Fill = nil
+		if coloured && m.Border != nil && !m.Border.None {
+			m.Fill = &chart.Paint{Color: m.Border.Color}
 		}
 	}
 	return m
 }
 
-// dataPoint reads a c:dPt, its marker sized autoSize unless it states
-// a size.
-func (p *chartReader) dataPoint(e *Element, g *chart.Group, autoSize float64) chart.Point {
+// officeMarkerLine is the width, in points, of the outline Office draws
+// around a marker whose c:marker states no line width, in the series'
+// automatic colour when it states no line colour either. A series without
+// c:marker outlines its automatic markers in its line's colour,
+// themeLineWidth wide.
+//
+// # Corpus evidence
+//
+//   - litho/docx: charts-line-area's circles, squares and triangles of 7 pt
+//     and charts-scatter-bubble-radar's of 6 pt, each c:marker filled and
+//     without a:ln, print a 0.5 pt outline in their colour, in the plot
+//     and the legend; charts-stock-combo's and charts-trendlines-errorbars'
+//     markers without c:spPr (circle 7, diamond 8) the same.
+//   - litho/xlsx: real_financial_statement's and charts_combo_secondary's
+//     c00000 circles, c:spPr filled and without a:ln, print a5a5a5 and
+//     ed7d31 outlines, the automatic colours of series idx 2 and 1, 0.5 pt
+//     before the page's scale; libreoffice/xlsx: chart2/deleted_data_labels.xlsx's
+//     004586 and ff420e markers print 4472c4 and ed7d31 outlines, 0.5 pt.
+//   - libreoffice/pptx: chart2/tdf137691_dataTable.pptx's markers, whose
+//     a:ln states a colour and no width, print 0.5 pt outlines.
+//   - libreoffice/xlsx: chart2/dispBlanksAs_2007.xlsx and
+//     axis_title_default_rotation.xlsx, series without c:marker or
+//     c:spPr: 0.75 pt outlines in the lines' colour. poi/pptx:
+//     slideshow/scatter-chart.pptx the same, its line not drawn;
+//     libreoffice/pptx: chart2/tdf105517.pptx 0.79 pt. Excel's charts of
+//     seven and twelve such series (auto_marker_excel10,
+//     VendorScorecardReport_TP10194032.xltx), whose automatic lines are
+//     1.5 pt, outline them 0.5 pt.
+const officeMarkerLine = 0.5
+
+// autoMark is a marker outline whose colour is automatic: the series'
+// line colour when line is set, else its automatic colour.
+type autoMark struct {
+	stroke *chart.Stroke
+	series *chart.Series
+	line   bool
+}
+
+// lineColoured reports an a:ln that states its colour or no line.
+func lineColoured(ln *Element) bool {
+	for _, e := range ln.Kids() {
+		if e.Space == NSA && (e.Local == "noFill" || e.Local == "solidFill" || e.Local == "gradFill") {
+			return true
+		}
+	}
+	return false
+}
+
+// dataPoint reads a c:dPt of series s, its marker sized autoSize unless
+// it states a size.
+func (p *chartReader) dataPoint(e *Element, g *chart.Group, autoSize float64, s *chart.Series) chart.Point {
 	var pt chart.Point
 	if v, ok := Int(childVal(e, "idx")); ok && v >= 0 {
 		pt.Index = v
@@ -508,7 +565,7 @@ func (p *chartReader) dataPoint(e *Element, g *chart.Group, autoSize float64) ch
 		pt.Border = p.stroke(ln, nil)
 	}
 	if m := e.Child(NSChart, "marker"); m != nil {
-		pt.Marker, pt.HasMarker = p.marker(m, true, autoSize), true
+		pt.Marker, pt.HasMarker = p.marker(m, true, autoSize, s), true
 	}
 	if v := floatVal(e, "explosion"); !math.IsNaN(v) {
 		pt.Explosion, pt.HasExplosion = math.Max(0, v), true

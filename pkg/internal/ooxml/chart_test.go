@@ -1283,3 +1283,40 @@ func TestChartFromElement_OfficeMarkerSize(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_OfficeMarkerLine outlines a marker whose file
+// states no line as Office does: 0.5 pt in the series' automatic colour
+// under a c:marker, themeLineWidth in the line's colour without one, and
+// keeps a stated line.
+func TestChartFromElement_OfficeMarkerLine(t *testing.T) {
+	s := func(idx, extra string) string {
+		return `<c:ser><c:idx val="` + idx + `"/><c:order val="` + idx + `"/>` + extra +
+			`<c:val><c:numRef><c:f>Sheet1!$B$2</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>`
+	}
+	red := `<a:solidFill><a:srgbClr val="FF0000"/></a:solidFill>`
+	plot := `<c:lineChart><c:grouping val="standard"/>` +
+		s("0", `<c:spPr><a:ln w="28575">`+red+`</a:ln></c:spPr>`) +
+		s("1", `<c:spPr><a:ln w="28575">`+red+`</a:ln></c:spPr><c:marker><c:symbol val="circle"/><c:spPr>`+red+`</c:spPr></c:marker>`) +
+		s("2", `<c:marker><c:symbol val="circle"/><c:spPr><a:ln w="19050">`+red+`</a:ln></c:spPr></c:marker>`) +
+		s("3", `<c:marker><c:symbol val="circle"/><c:spPr><a:ln>`+red+`</a:ln></c:spPr></c:marker>`) +
+		s("4", `<c:marker><c:symbol val="circle"/><c:spPr><a:ln><a:noFill/></a:ln></c:spPr></c:marker>`) +
+		`<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	c := readChart(t, chartXML("", "", plot), false)
+	ss := c.Groups[0].Series
+	if len(ss) != 5 {
+		t.Fatalf("%d series, want 5", len(ss))
+	}
+	redC := typeset.Color{R: 1, A: 1}
+	for i, want := range []chart.Stroke{
+		{Color: redC, Width: 0.75},
+		{Color: c.AutoColor(1, 5), Width: 0.5},
+		{Color: redC, Width: 1.5},
+		{Color: redC, Width: 0.5},
+		{None: true},
+	} {
+		b := ss[i].Marker.Border
+		if b == nil || b.None != want.None || !want.None && (b.Color != want.Color || math.Abs(b.Width-want.Width) > 1e-9) {
+			t.Errorf("series %d: marker outline %+v, want %+v", i, b, want)
+		}
+	}
+}
