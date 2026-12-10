@@ -673,6 +673,21 @@ func TestManualLayout(t *testing.T) {
 	}
 }
 
+// TestLegendLayout locks a placed legend's stated height, kept where it
+// runs past the chart's bottom, where a plot area's is cut there.
+func TestLegendLayout(t *testing.T) {
+	root, err := Parse(context.Background(), []byte(`<c:legend xmlns:c="`+NSChart+`"><c:layout><c:manualLayout><c:xMode val="edge"/><c:yMode val="edge"/><c:x val="0.8"/><c:y val="0.356"/><c:w val="0.18"/><c:h val="0.7"/></c:manualLayout></c:layout></c:legend>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l := legendLayout(root); l == nil || math.Abs(l.Height-0.7) > 1e-9 || math.Abs(l.Y-0.356) > 1e-9 {
+		t.Errorf("legendLayout = %+v, want the height 0.7", l)
+	}
+	if l := manualLayout(root); l == nil || math.Abs(l.Height-0.644) > 1e-9 {
+		t.Errorf("manualLayout = %+v, want the height 0.644", l)
+	}
+}
+
 func TestChartFromElement_DataTable(t *testing.T) {
 	plot := `<c:barChart><c:barDir val="col"/>` + ser(0, "A", "", "1") + `</c:barChart><c:dTable><c:showHorzBorder val="1"/><c:showKeys val="1"/><c:spPr><a:solidFill><a:srgbClr val="D9D9D9"/></a:solidFill><a:ln w="12700"><a:solidFill><a:srgbClr val="0000FF"/></a:solidFill></a:ln></c:spPr><c:txPr><a:p><a:pPr><a:defRPr sz="900"/></a:pPr></a:p></c:txPr></c:dTable>`
 	dt := readChart(t, chartXML("", "", plot), false).DataTable

@@ -207,6 +207,14 @@ func (rd *renderer) entryShown(e legendEntry, left, top, pad float64) bool {
 
 // legend lays the legend out and places it at its side of the chart, as
 // LibreOffice's VLegend does, taking its room from rem unless it overlays.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: legends of nine 14 pt entries placed 0.356 of the frame
+//     down and 0.70 and 0.80 of it high, past its bottom: PowerPoint keeps
+//     the stated heights, seven and eight entries, and moves the legends up
+//     until their bottoms stand at the frame's, 0.07 pt over it, with no
+//     inset.
 func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	lg := rd.c.Legend
 	fs := fontSize(lg.Style.Size)
@@ -385,7 +393,9 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 				x = nx
 			}
 		}
-		if y+h > page.Y+page.Height {
+		// Office keeps the stated height of a legend that would leave the
+		// chart and moves it up until its bottom meets the chart's.
+		if y+h > page.Y+page.Height && !rd.office() {
 			if ny := page.Y + page.Height - h - edge; ny > page.Y+float64(page.Height/4) {
 				y = ny
 			}

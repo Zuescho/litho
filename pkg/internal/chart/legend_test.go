@@ -195,3 +195,33 @@ func TestRender_OfficeSizedLegendColumns(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeLegendPastBottom holds a placed Office legend whose
+// stated height runs past the chart's bottom to that height, moved up
+// until its bottom meets the chart's; LibreOffice's stops 30 hundredths of
+// a millimetre short of it.
+func TestRender_OfficeLegendPastBottom(t *testing.T) {
+	frameFill := typeset.Color{R: 0.2, G: 0.3, B: 0.4, A: 1}
+	for _, rules := range []Rules{OfficeRules, LibreOfficeRules} {
+		c := officeChart(1, 2, 3)
+		c.Rules = rules
+		c.PowerPoint = rules == OfficeRules
+		c.Groups[0].Series[0].Name = "AA"
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Frame: Frame{Fill: &Paint{Color: frameFill}}, Layout: &ManualLayout{X: 0.75, Y: 0.5, Width: 0.2, Height: 0.7}}
+		r := typeset.Rect{Width: 200, Height: 200}
+		_, frags := plotBounds(t, c, r)
+		bottom := math.Inf(-1)
+		for _, p := range paths(frags, frameFill) {
+			if b := bounds(p); b.X > 140 {
+				bottom = max(bottom, b.Y+b.Height)
+			}
+		}
+		want := 200.0
+		if rules != OfficeRules {
+			want -= 30 * mm100
+		}
+		if math.Abs(bottom-want) > 1e-6 {
+			t.Errorf("rules %v: legend's bottom at %.3f, want %.3f", rules, bottom, want)
+		}
+	}
+}

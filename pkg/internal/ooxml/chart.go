@@ -1153,7 +1153,7 @@ func (p *chartReader) readLegend(lg *Element) {
 	}
 	l.Style = p.textStyle(p.textProps(lg.Child(NSChart, "txPr")), 10, false, 1)
 	l.Frame = p.frame(lg.Child(NSChart, "spPr"), chart.Frame{})
-	l.Layout = manualLayout(lg)
+	l.Layout = legendLayout(lg)
 	for _, e := range lg.Kids() {
 		if e.Is(NSChart, "legendEntry") && boolVal(e, "delete", false) {
 			if v, ok := Int(childVal(e, "idx")); ok && v >= 0 {
@@ -1500,6 +1500,34 @@ func isDateCode(code string) bool {
 		}
 	}
 	return false
+}
+
+// legendLayout reads the c:layout of a legend as manualLayout does, its
+// height kept as the file states it where it runs past the chart's bottom:
+// Office moves such a legend up, its height whole.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: legends of nine 14 pt entries placed 0.356 of the frame
+//     down and 0.70 and 0.80 of it high: PowerPoint keeps seven and eight
+//     entries, the count of the stated height, and the legend's bottom
+//     stands at the frame's, 0.07 pt over it.
+func legendLayout(e *Element) *chart.ManualLayout {
+	l := manualLayout(e)
+	if l == nil {
+		return nil
+	}
+	ml := e.Child(NSChart, "layout").Child(NSChart, "manualLayout")
+	h := floatVal(ml, "h")
+	if math.IsNaN(h) {
+		return l
+	}
+	h = math.Max(0, math.Min(1, h))
+	if childVal(ml, "hMode") == "edge" {
+		h -= l.Y
+	}
+	l.Height = math.Max(0, h)
+	return l
 }
 
 // manualLayout reads the c:layout of e (ECMA-376 Part 1, 21.2.2.88 and
