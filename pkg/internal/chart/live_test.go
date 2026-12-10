@@ -109,6 +109,36 @@ func TestLive_OmitsHiddenSeries(t *testing.T) {
 	}
 }
 
+// TestLive_OmitsUncachedSeries leaves out, under Office's rules, a
+// series whose values range holds no cache in a chart that plots visible
+// cells alone and reads no cells (uncachedHidden), and keeps it
+// otherwise.
+func TestLive_OmitsUncachedSeries(t *testing.T) {
+	chartOf := func() *Chart {
+		uncached := &Series{Name: "hidden", Values: Data{Ref: "Sheet1!$B$2:$B$5"}}
+		cached := &Series{Name: "shown", Values: Data{Ref: "Sheet1!$D$2:$D$5", Cached: true, Values: nums(2, 3)}}
+		return &Chart{Rules: OfficeRules, VisibleOnly: true, Groups: []*Group{{Kind: Bar, Series: []*Series{uncached, cached}}}}
+	}
+	c := chartOf()
+	if got := live(c).Groups[0].Series; len(got) != 1 || got[0].Name != "shown" {
+		t.Errorf("series %+v, want the cached one alone", got)
+	}
+	if len(c.Groups[0].Series) != 2 {
+		t.Error("live changed the chart it was given")
+	}
+	for name, edit := range map[string]func(*Chart){
+		"hidden cells plotted": func(c *Chart) { c.VisibleOnly = false },
+		"LibreOffice's rules":  func(c *Chart) { c.Rules = LibreOfficeRules },
+		"a resolver":           func(c *Chart) { c.Resolver = func(string) []Value { return nil } },
+	} {
+		c := chartOf()
+		edit(c)
+		if got := live(c).Groups[0].Series; len(got) != 2 {
+			t.Errorf("%s: %d series, want 2", name, len(got))
+		}
+	}
+}
+
 // TestLabelsAt_SeriesDeletesGroupLabels locks that a series that deletes
 // its labels shows none of its group's, and one that sets none shows
 // them.

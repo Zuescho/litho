@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -29,6 +30,9 @@ import (
 //     a row, thirteen of them filtered out of view: Calc plots and lists
 //     the visible row's series alone.
 func live(c *Chart) *Chart {
+	if c.Cells == nil && c.Resolver == nil {
+		return uncachedHidden(c)
+	}
 	if c.Cells == nil || c.Pivot {
 		return c
 	}
@@ -161,4 +165,42 @@ func (c *Chart) fromCells(d Data) Data {
 		}
 	}
 	return d
+}
+
+// uncachedHidden returns c without the series whose values range holds no
+// cache, under Office's rules in a chart that plots visible cells alone
+// and cannot read its cells (a presentation's or a document's): Office
+// writes no cache for a range whose cells are all hidden, and leaves such
+// a series out of the plot and the legend. It returns c itself when it
+// leaves none out.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: chart2/stacked-bar-chart-hidden-series.pptx
+//     stacks three series under plotVisOnly, the first two on columns
+//     its embedded book hides, their c:numRef without c:numCache:
+//     PowerPoint draws and keys "Series 3" alone.
+func uncachedHidden(c *Chart) *Chart {
+	if c.Rules != OfficeRules || !c.VisibleOnly {
+		return c
+	}
+	hidden := func(s *Series) bool { return s.Values.Ref != "" && !s.Values.Cached }
+	var cc *Chart
+	for i, g := range c.Groups {
+		if !slices.ContainsFunc(g.Series, hidden) {
+			continue
+		}
+		if cc == nil {
+			cp := *c
+			cp.Groups = slices.Clone(c.Groups)
+			cc = &cp
+		}
+		gg := *g
+		gg.Series = slices.DeleteFunc(slices.Clone(g.Series), hidden)
+		cc.Groups[i] = &gg
+	}
+	if cc == nil {
+		return c
+	}
+	return cc
 }
