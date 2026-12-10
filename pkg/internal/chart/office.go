@@ -89,6 +89,45 @@ const (
 	officeKeyGap   = 0.245
 )
 
+// officeCalibriLine is Calibri's ascent and descent, 2500 of its 2048
+// units an em, on which officeKeySize and officeKeyGap are measured.
+const officeCalibriLine = 2500.0 / 2048
+
+// officeKey returns the size of the square key of a legend Office places
+// and its gap before the text: officeKeySize and officeKeyGap of the em
+// in Calibri, in another face as much of the face's ascent and descent as
+// they are of Calibri's, the line of entries' first line; the ems alone
+// for a line without metrics.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/64450.xlsx, Excel, 9.96 pt Arial: keys 5.03 pt,
+//     0.505 em, 2.21 pt before the text; libreoffice/xlsx:
+//     chart2/barOfPieChart.xlsx, barOfPieChart2.xlsx and bartest-stroke.xlsx,
+//     openxmlsdk/xlsx O14ISOStrict/Excel/xl8galry.xlsx, Arial at 9.2 to
+//     11 pt: keys 0.502 to 0.505 em, gaps 0.213 to 0.227 em. Arial's ascent
+//     and descent are 1.117 ems, Calibri's 1.221: the rule gives 0.502 and
+//     0.224 em.
+//   - Excel's Calibri keys over 45 workbooks: 0.549 em (0.546 to 0.557),
+//     gaps 0.244 em; Word's over 8 documents: 0.542 and 0.246.
+//   - libreoffice/pptx, openxmlsdk/pptx, poi/pptx, PowerPoint on its 0.72
+//     pt grid: Arial keys 5.04 pt at 10.08 pt (0.499 em) and 8.64 at 17.28
+//     (0.500), where the rule gives 5.06 and 8.68; Calibri 0.499 to 0.56
+//     em over 48 decks.
+func officeKey(entries []legendEntry, fs float64) (size, gap float64) {
+	for _, e := range entries {
+		if e.label == nil || len(e.label.lines) == 0 {
+			continue
+		}
+		l := e.label.lines[0]
+		if h := l.Ascent + l.Descent; numeric.Positive(h) {
+			return float64(h*officeKeySize) / officeCalibriLine, float64(h*officeKeyGap) / officeCalibriLine
+		}
+		break
+	}
+	return float64(fs * officeKeySize), float64(fs * officeKeyGap)
+}
+
 // office reports a chart drawn by Office's rules.
 func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 

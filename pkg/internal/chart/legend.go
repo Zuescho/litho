@@ -257,12 +257,6 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		leftPad, rightPad = float64(fs*powerPointRowLead), float64(fs*powerPointRowTrail)
 		xOff = float64(fs * powerPointRowGap)
 	}
-	symDist := max(minLegendSpacing, fs*0.22)
-	symH := float64(fs * 0.6)
-	if office || officeSide {
-		symDist, symH = float64(fs*officeKeyGap), float64(fs*officeKeySize)
-	}
-	symW := symH
 	side := lg.Position == LegendLeft || lg.Position == LegendRight || lg.Position == LegendTopRight
 	maxText := rem.Width * 3 / 10
 	if !side {
@@ -278,6 +272,12 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		}
 	}
 	entries := rd.legendEntries(lg.Style, maxText)
+	symDist := max(minLegendSpacing, fs*0.22)
+	symH := float64(fs * 0.6)
+	if office || officeSide {
+		symH, symDist = officeKey(entries, fs)
+	}
+	symW := symH
 	lineKey := lineKeyWidth
 	if office || officeSide {
 		lineKey = officeLineKey
@@ -932,13 +932,27 @@ func keyBorder(s *Stroke) *Stroke {
 
 // officeSideLegendWidth returns the width of the legend Office lays out
 // beside the plot area in rem: one column of keys and texts, its padding
-// included.
+// included. Its key and gap are officeKeySize and officeKeyGap ems in any
+// face: officeSideKeyPad and officeSideTextPad are fitted with them, and
+// the room PowerPoint keeps for a placed legend follows the sum, not the
+// face's key (officeKey).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: p26-pptx-3d-auto-sizes, legends placed left and right
+//     in 18 pt bold Arial: the plot areas and the 3-D box's value count
+//     PowerPoint prints come from this width; the face's key, 0.85 pt
+//     narrower with its gap 0.38 pt narrower, moves the value labels 1.1 pt
+//     left of PowerPoint's and counts slide 19 by 5 where it prints by 10.
+//     In 10 pt Arial (p25, p27 to p30) the face's key comes nearer
+//     PowerPoint's plots: the pads are not measured apart from the key.
 func (rd *renderer) officeSideLegendWidth(rem typeset.Rect) float64 {
 	lg := rd.c.Legend
 	fs := fontSize(lg.Style.Size)
-	symW := float64(fs * officeKeySize)
+	entries := rd.legendEntries(lg.Style, rem.Width*3/10)
+	symW, gap := float64(fs*officeKeySize), float64(fs*officeKeyGap)
 	text := 0.0
-	for _, e := range rd.legendEntries(lg.Style, rem.Width*3/10) {
+	for _, e := range entries {
 		if e.label == nil {
 			continue
 		}
@@ -947,5 +961,5 @@ func (rd *renderer) officeSideLegendWidth(rem typeset.Rect) float64 {
 		}
 		text = max(text, e.label.w)
 	}
-	return officeSideKeyPad + symW + float64(fs*officeKeyGap) + text + officeSideTextPad
+	return officeSideKeyPad + symW + gap + text + officeSideTextPad
 }

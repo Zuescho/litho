@@ -113,6 +113,14 @@ func strs(vs ...string) []Value {
 	return out
 }
 
+// ahemKey and ahemKeyGap are the size of an Office legend key and its gap
+// before the text at 10 pt in Ahem, whose ascent and descent are one em
+// (officeKey).
+const (
+	ahemKey    = 10 * officeKeySize / officeCalibriLine
+	ahemKeyGap = 10 * officeKeyGap / officeCalibriLine
+)
+
 var (
 	red  = typeset.Color{R: 1, A: 1}
 	blue = typeset.Color{B: 1, A: 1}

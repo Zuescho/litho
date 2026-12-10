@@ -264,7 +264,7 @@ func TestRender_PowerPointLegendRow(t *testing.T) {
 		})
 		return box, xs
 	}
-	const sym = 10 * (officeKeySize + officeKeyGap)
+	const sym = ahemKey + ahemKeyGap
 	check := func(name string, box typeset.Rect, xs []float64, lead, gap, trail float64) {
 		t.Helper()
 		if len(xs) != 3 {
@@ -331,7 +331,7 @@ func TestRender_OfficeSideLegendEqualRows(t *testing.T) {
 	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: 180})
 	var keys []typeset.Rect
 	for _, p := range paths(frags, red) {
-		if b := bounds(p); math.Abs(b.Width-officeKeySize*10) < 1e-6 {
+		if b := bounds(p); math.Abs(b.Width-ahemKey) < 1e-6 {
 			keys = append(keys, b)
 		}
 	}
@@ -340,5 +340,28 @@ func TestRender_OfficeSideLegendEqualRows(t *testing.T) {
 	}
 	if a, b := keys[1].Y-keys[0].Y, keys[2].Y-keys[1].Y; math.Abs(a-b) > 1e-6 {
 		t.Errorf("keys %.3f and %.3f pt apart, want equal", a, b)
+	}
+}
+
+// TestOfficeKey sizes an Office legend key and its gap by the face's
+// ascent and descent: officeKeySize and officeKeyGap ems in Calibri,
+// Excel's 0.502 and 0.224 ems in Arial, the ems alone without metrics.
+func TestOfficeKey(t *testing.T) {
+	entry := func(asc, desc float64) []legendEntry {
+		return []legendEntry{{label: nil}, {label: &block{lines: []text.Line{{Ascent: asc, Descent: desc}}}}}
+	}
+	for _, tc := range []struct {
+		name            string
+		entries         []legendEntry
+		wantKey, wantGp float64
+	}{
+		{"calibri", entry(9.521, 2.686), 5.49, 2.45},
+		{"arial", entry(9.053, 2.119), 5.024, 2.242},
+		{"none", entry(0, 0), 5.49, 2.45},
+	} {
+		key, gap := officeKey(tc.entries, 10)
+		if math.Abs(key-tc.wantKey) > 0.005 || math.Abs(gap-tc.wantGp) > 0.005 {
+			t.Errorf("%s: key %.3f gap %.3f, want %.3f and %.3f", tc.name, key, gap, tc.wantKey, tc.wantGp)
+		}
 	}
 }

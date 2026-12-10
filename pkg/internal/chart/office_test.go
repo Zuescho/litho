@@ -677,11 +677,11 @@ func TestRender_OfficeSideLegend(t *testing.T) {
 	if key == nil {
 		t.Fatal("no legend key right of the plot area")
 	}
-	if math.Abs(key.Width-officeKeySize*10) > 1e-6 {
-		t.Errorf("key width = %v, want %v", key.Width, officeKeySize*10)
+	if math.Abs(key.Width-ahemKey) > 1e-6 {
+		t.Errorf("key width = %v, want %v", key.Width, ahemKey)
 	}
 	// The entry "S" is one 10 pt Ahem square.
-	textEnd := key.X + key.Width + officeKeyGap*10 + 10
+	textEnd := key.X + key.Width + ahemKeyGap + 10
 	if want := r.Width - officePad - officeSideTextPad; math.Abs(textEnd-want) > 1e-6 {
 		t.Errorf("legend text ends at %v, want %v", textEnd, want)
 	}
@@ -694,8 +694,9 @@ func TestRender_OfficeSideLegend(t *testing.T) {
 // a legend the file places at the right or the left, narrower than its
 // entries: PowerPoint, and Excel at the right, end the plot area where they
 // end it beside the legend their own layout draws there
-// (placedLegendRoom); Excel at the left and Word keep LibreOffice's
-// distance to the placed legend.
+// (placedLegendRoom), its key and gap in ems (officeSideLegendWidth), which
+// Ahem's key narrows by drift; Excel at the left and Word keep
+// LibreOffice's distance to the placed legend.
 func TestRender_OfficePlacedLegendKeepsItsOwnRoom(t *testing.T) {
 	const powerPoint, excel, word = 0, 1, 2
 	for _, tc := range []struct {
@@ -720,8 +721,15 @@ func TestRender_OfficePlacedLegendKeepsItsOwnRoom(t *testing.T) {
 				return b.X + b.Width
 			}
 			narrow := &ManualLayout{X: tc.x, Y: 0.4, Width: 0.05, Height: 0.2}
+			drift := 10*(officeKeySize+officeKeyGap) - ahemKey - ahemKeyGap
+			if tc.pos == LegendLeft {
+				drift = -drift
+			}
 			for app, name := range []string{"PowerPoint", "Excel", "Word"} {
 				own, got := edge(app, nil), edge(app, narrow)
+				if tc.own[app] {
+					own -= drift
+				}
 				if tc.own[app] && math.Abs(got-own) > 1e-6 {
 					t.Errorf("%s's plot area stands at %.2f beside the placed legend, want %.2f, as beside its own", name, got, own)
 				}
@@ -760,7 +768,7 @@ func TestRender_OfficeSideLegendDropsEntries(t *testing.T) {
 	}
 	var keys []typeset.Rect
 	for _, p := range paths(frags, red) {
-		if b := bounds(p); math.Abs(b.Width-officeKeySize*10) < 1e-6 {
+		if b := bounds(p); math.Abs(b.Width-ahemKey) < 1e-6 {
 			keys = append(keys, b)
 		}
 	}
