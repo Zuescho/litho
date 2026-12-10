@@ -1480,6 +1480,44 @@ func TestRender_OfficeCutsBarsOnTicks(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointSizedLegendCount holds a legend whose size the file
+// states to the entries PowerPoint keeps: the most whose equal bands of
+// the height each hold the tallest of them, however little room is left
+// between their lines. Excel keeps a gap between them.
+func TestRender_PowerPointSizedLegendCount(t *testing.T) {
+	kept := func(names []string, h float64, powerPoint bool) string {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Name = names[0]
+		for i, n := range names[1:] {
+			c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i + 1, Name: n, Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
+		}
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.75, Y: 0.2, Width: 0.2, Height: h / 200}}
+		_, frags := plotBounds(t, c, typeset.Rect{Width: 200, Height: 200})
+		var lines []string
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
+				s := ""
+				for _, g := range tx.Glyphs {
+					s += g.Text
+				}
+				lines = append(lines, s)
+			}
+		})
+		return strings.Join(lines, "|")
+	}
+	// 10 pt Ahem lines, 28.7 pt of text a line: "AAAA" breaks in two.
+	if got, want := kept([]string{"AA", "BB", "CC"}, 31, true), "AA|BB|CC"; got != want {
+		t.Errorf("one-line entries in 31 pt = %q, want %q", got, want)
+	}
+	if got, want := kept([]string{"AAAA", "BB", "CC"}, 56, true), "AA|AA|BB"; got != want {
+		t.Errorf("a two-line entry first in 56 pt = %q, want %q", got, want)
+	}
+	if got, want := kept([]string{"AA", "BB", "CC"}, 31, false), "AA|BB"; got != want {
+		t.Errorf("Excel's one-line entries in 31 pt = %q, want %q", got, want)
+	}
+}
+
 // TestRender_OfficeSizedLegend holds a legend beside the plot area whose
 // size the file states to Office's layout of it: each entry breaks at the
 // stated width less officeSizedInset, inside the word; the entries share
