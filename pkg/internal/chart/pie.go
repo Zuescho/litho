@@ -102,8 +102,9 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		}
 	}
 	maxExpl = math.Max(0, math.Min(maxExpl, maxExplosion)) / 100
-	// Labels placed outside take room from the pie.
-	outside := rd.pieOutside(g)
+	// Labels placed outside take room from the pie, unless the pie's
+	// rectangle already leaves it (officeLabelledPie).
+	outside := rd.pieOutside(g) && !rd.officeLabelledPie(g)
 	maxW, maxH := 0.0, 0.0
 	for _, s := range series {
 		for j := range rd.data(s.Values).Len() {
@@ -120,7 +121,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		if rd.powerPointBestFitPie(g) {
 			sq := officePie(plot)
 			cx, cy = sq.X+float64(sq.Width/2), sq.Y+float64(sq.Height/2)
-			r = float64(sq.Width*powerPointBestFitShare) / 2
+			r = float64(sq.Width*officeLabelledShare) / 2
 		}
 	}
 	t := rd.pieView(g)
@@ -390,10 +391,11 @@ func (rd *renderer) powerPointBestFitPie(g *Group) bool {
 	return true
 }
 
-// powerPointBestFitShare is the diameter of a flat pie of a presentation
+// officeLabelledShare is the diameter of a flat pie of a presentation
 // whose labels stand at best fit, in the diameter of the unlabelled pie
 // of its frame (officePie), centred where that one is, whatever the
-// labels' size and which go outside.
+// labels' size and which go outside. Excel and Word draw their labelled
+// pies at the same share (officeLabelledPie).
 //
 // # Corpus evidence
 //
@@ -411,7 +413,7 @@ func (rd *renderer) powerPointBestFitPie(g *Group) bool {
 //     fit, is 416.4 pt across in PowerPoint, centred 301.5 pt down the
 //     slide; the share gives 412 pt and the same centre, where the room
 //     outside labels leave gave 403.4 pt.
-const powerPointBestFitShare = 0.86
+const officeLabelledShare = 0.86
 
 func (rd *renderer) labelOutside(lb Labels) bool {
 	return lb.Any() && (lb.Placement == LabelOutsideEnd || rd.powerPointBestFit(lb))

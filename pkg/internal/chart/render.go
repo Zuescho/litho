@@ -157,6 +157,9 @@ func (rd *renderer) render(r typeset.Rect) {
 			case c.PowerPoint:
 				sq = rd.powerPointPie(plot)
 			}
+			if rd.officeLabelledPie(c.Groups[0]) {
+				sq = scaleRect(sq, officeLabelledShare)
+			}
 			if !rd.ofPieDrawn(plot, sq) {
 				rd.pies(sq)
 			}

@@ -98,9 +98,10 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // plot area Office lays out as a flat one's (its oblique view's front
 // plane and depth fitted in that room), a pie or doughnut without data
 // labels (officePie, officePie3DRoom: in Excel and PowerPoint for a
-// three-dimensional one), or a flat one with labels in a presentation
-// (powerPointPie). Other labelled pies, Word's three-dimensional pies and
-// radar charts keep LibreOffice's layout.
+// three-dimensional one), a flat one with labels in a presentation
+// (powerPointPie), or one of a workbook or a document whose labels
+// Office sizes it for (officeLabelledPie). Other labelled pies, Word's
+// three-dimensional pies and radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -127,9 +128,9 @@ func (rd *renderer) officeLayout() bool {
 	g0 := c.Groups[0]
 	if g0.Kind == Pie || g0.Kind == Doughnut {
 		if rd.pieView(g0) != nil {
-			return !c.Word && !rd.pieLabelled(g0)
+			return !c.Word && (!rd.pieLabelled(g0) || rd.officeLabelledPie(g0))
 		}
-		return !rd.pieLabelled(g0) || c.PowerPoint
+		return !rd.pieLabelled(g0) || c.PowerPoint || rd.officeLabelledPie(g0)
 	}
 	if g0.Kind == Radar {
 		return false
@@ -153,11 +154,64 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 	return false
 }
 
+// officeLabelledPie reports a labelled pie or doughnut group g of a
+// workbook or a document that Office draws at officeLabelledShare of the
+// pie its frame leaves an unlabelled one, centred where that one is:
+// every label the file does not place stands at best fit, at the kind's
+// default or, on a flat pie, outside its end, and one at least does. A
+// label the file places takes no room. Pies of pie and bars of pie keep
+// their own layout; Word's three-dimensional pies keep LibreOffice's.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: chart_sheet, real_dashboard and charts_pie_doughnut's
+//     pies with percent labels at best fit or the default print 0.869,
+//     0.862 and 0.857 of the radius their frames give the same pie
+//     unlabelled, centred on it within 0.2 pt; charts_pie_doughnut's pie
+//     with labels outside its end 0.857, its doughnut and real_budget's
+//     doughnut 0.858 and 0.864.
+//   - litho/docx: charts-pie-doughnut's pies with labels at best fit and
+//     outside their end are 72.1 pt in radius in Word, 0.859 of the 83.97
+//     pt of the unlabelled pie.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823's
+//     three-dimensional pie, its labels at the default, is 200.6 pt wide
+//     in Excel, 0.857 of the unlabelled one's 234.1 pt.
+//   - probe, xlsx: best-fit pies in four frames, 65.2 to 124.5 pt in
+//     radius in Excel, 0.857 to 0.865 of their unlabelled twins; a
+//     three-dimensional one 0.871.
+func (rd *renderer) officeLabelledPie(g *Group) bool {
+	c := rd.c
+	if !rd.office() || c.PowerPoint || g.OfPie != nil || (c.Word && rd.pieView(g) != nil) {
+		return false
+	}
+	series := g.Series
+	if g.Kind == Pie && len(series) > 1 {
+		series = series[:1]
+	}
+	sized := false
+	for _, s := range series {
+		for j := range min(rd.data(s.Values).Len(), MaxPoints) {
+			lb := rd.labelsAt(g, s, j)
+			if !lb.Any() || lb.Layout != nil {
+				continue
+			}
+			switch {
+			case lb.Placement == LabelAuto || lb.Placement == LabelBestFit:
+			case lb.Placement == LabelOutsideEnd && rd.pieView(g) == nil:
+			default:
+				return false
+			}
+			sized = true
+		}
+	}
+	return sized
+}
+
 // powerPointPie returns the rectangle a labelled flat pie or doughnut of a
 // presentation is drawn in, in the rectangle plot that Office's layout
 // leaves it (officePlot): plot itself when a label stands outside the pie
 // or at best fit (powerPointBestFit), the pie then shrinking for labels
-// outside its end, or taking powerPointBestFitShare of officePie's square
+// outside its end, or taking officeLabelledShare of officePie's square
 // when every such label is at best fit; else officePie's square.
 //
 // # Corpus evidence
@@ -220,8 +274,12 @@ func officePieRoom(plot typeset.Rect) typeset.Rect {
 // officePieRoom's, scaled by officePie3DShare about its middle. The pie
 // is the ellipse on its rim as large as fits it, centred in it.
 func officePie3DRoom(plot typeset.Rect) typeset.Rect {
-	r := officePieRoom(plot)
-	w, h := float64(r.Width*officePie3DShare), float64(r.Height*officePie3DShare)
+	return scaleRect(officePieRoom(plot), officePie3DShare)
+}
+
+// scaleRect returns r scaled by k about its middle.
+func scaleRect(r typeset.Rect, k float64) typeset.Rect {
+	w, h := float64(r.Width*k), float64(r.Height*k)
 	return typeset.Rect{X: r.X + float64((r.Width-w)/2), Y: r.Y + float64((r.Height-h)/2), Width: w, Height: h}
 }
 

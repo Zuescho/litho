@@ -235,7 +235,8 @@ func TestRender_OfficeSpanCap(t *testing.T) {
 }
 
 // TestRender_OfficePieLayout holds a flat, unlabelled Office pie to the
-// square officePie leaves it, and a labelled one to LibreOffice's layout.
+// square officePie leaves it, and a labelled one to officeLabelledShare of
+// that square or LibreOffice's layout by its labels' placement.
 func TestRender_OfficePieLayout(t *testing.T) {
 	pie := func(labels bool, explosion float64) *Chart {
 		s := &Series{Values: Data{Values: nums(1, 1, 1, 1), Cached: true}, Fill: &Paint{Color: red}}
@@ -279,12 +280,29 @@ func TestRender_OfficePieLayout(t *testing.T) {
 	if ex := box(c); ex.Height > d+0.05 {
 		t.Errorf("pie with its series exploded %.2f high, want it within the %.2f pt square", ex.Height, d)
 	}
-	if lo := box(pie(true, 0)); math.Abs(lo.Height-got.Height) < 1 {
-		t.Errorf("a labelled pie %.2f high, want LibreOffice's layout", lo.Height)
+	// In a workbook or a document, labels at the default, at best fit or
+	// outside their end leave the pie officeLabelledShare of officePie's
+	// square, centred on it (officeLabelledPie); centred ones keep
+	// LibreOffice's layout.
+	for _, at := range []LabelPlacement{LabelAuto, LabelBestFit, LabelOutsideEnd} {
+		c := pie(true, 0)
+		c.Groups[0].Series[0].Labels.Placement = at
+		lo := box(c)
+		if math.Abs(lo.Height-officeLabelledShare*d) > 0.05 {
+			t.Errorf("placement %v: labelled pie %.2f high, want %.2f", at, lo.Height, officeLabelledShare*d)
+		}
+		if cy := lo.Y + lo.Height/2; math.Abs(cy-(officeTopPad+officeMinLabelRoom/2+d/2)) > 0.05 {
+			t.Errorf("placement %v: labelled pie's centre at %.2f, want %.2f", at, cy, officeTopPad+officeMinLabelRoom/2+d/2)
+		}
+	}
+	ctrd := pie(true, 0)
+	ctrd.Groups[0].Series[0].Labels.Placement = LabelCenter
+	if lo := box(ctrd); math.Abs(lo.Height-got.Height) < 1 || math.Abs(lo.Height-officeLabelledShare*d) < 1 {
+		t.Errorf("a centre-labelled pie %.2f high, want LibreOffice's layout", lo.Height)
 	}
 	// In a presentation, labels outside its end shrink the pie in Office's
 	// plot rectangle (powerPointPie), best-fit ones leave it
-	// powerPointBestFitShare of officePie's square, centred ones that
+	// officeLabelledShare of officePie's square, centred ones that
 	// square.
 	labelled := func(at LabelPlacement) *Chart {
 		c := pie(true, 0)
@@ -293,8 +311,8 @@ func TestRender_OfficePieLayout(t *testing.T) {
 		return c
 	}
 	best, out := box(labelled(LabelBestFit)), box(labelled(LabelOutsideEnd))
-	if math.Abs(best.Height-powerPointBestFitShare*d) > 0.05 {
-		t.Errorf("best-fit pie %.2f high, want %.2f", best.Height, powerPointBestFitShare*d)
+	if math.Abs(best.Height-officeLabelledShare*d) > 0.05 {
+		t.Errorf("best-fit pie %.2f high, want %.2f", best.Height, officeLabelledShare*d)
 	}
 	if out.Height >= d-1 {
 		t.Errorf("outside-end pie %.2f high, want it under %.2f", out.Height, d)
@@ -330,6 +348,23 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	}
 	if cy, want := b.Y+b.Height/2, room.Y+room.Height/2; math.Abs(cy-want) > 0.05 {
 		t.Errorf("pie's middle at %.2f, want the room's %.2f", cy, want)
+	}
+	// A workbook's pie labelled at the default takes officeLabelledShare
+	// of that room about its middle (officeLabelledPie); a document's
+	// keeps LibreOffice's layout.
+	for _, word := range []bool{false, true} {
+		c.Word = word
+		c.Groups[0].Series[0].Labels = Labels{ShowPercent: true, Style: TextStyle{Size: 10, Color: typeset.Black}}
+		frags = Render(context.Background(), ahem(t), c, r)
+		top, rim = paths(frags, red), paths(frags, shade(red, pieRim))
+		if len(top) != 1 || len(rim) != 1 {
+			t.Fatalf("word %v: got %d tops and %d rims, want 1 each", word, len(top), len(rim))
+		}
+		lb := union(bounds(top[0]), bounds(rim[0]))
+		shared := math.Abs(lb.Width-officeLabelledShare*room.Width) < 0.05 && math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) < 0.05
+		if shared == word {
+			t.Errorf("word %v: labelled pie %.2f wide, middle at %.2f; the share gives %.2f at %.2f", word, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
+		}
 	}
 }
 
