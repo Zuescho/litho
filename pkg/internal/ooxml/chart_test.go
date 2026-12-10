@@ -1178,8 +1178,8 @@ func TestChartFromElement_KernUnderSize(t *testing.T) {
 		title, legend bool
 	}{
 		{"kern on the chart space", `<c:txPr><a:p><a:pPr><a:defRPr kern="1200"/></a:pPr></a:p></c:txPr>`, false, true},
-		{"no kern", ``, false, false},
-		{"kern zero", `<c:txPr><a:p><a:pPr><a:defRPr kern="0"/></a:pPr></a:p></c:txPr>`, false, false},
+		{"no kern", ``, false, true},
+		{"kern zero", `<c:txPr><a:p><a:pPr><a:defRPr kern="0"/></a:pPr></a:p></c:txPr>`, false, true},
 	} {
 		c := readChart(t, chartXML(tc.space, title+legend, `<c:pieChart>`+ser(0, "A", "", "1")+`</c:pieChart>`), false)
 		if c.Title == nil || c.Legend == nil {

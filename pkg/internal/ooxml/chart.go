@@ -1016,6 +1016,38 @@ func (p *chartReader) runProps(t *textProps, rp *Element) {
 // points, bold for titles), the chart space's text properties (their size
 // scaled by rel for titles), then the text's own.
 func (p *chartReader) textStyle(own textProps, def float64, bold bool, rel float64) chart.TextStyle {
+	return p.styleOf(own, def, bold, rel, false)
+}
+
+// titleStyle is textStyle for a chart or axis title, which Office kerns by
+// its kern.
+func (p *chartReader) titleStyle(own textProps, def float64, bold bool, rel float64) chart.TextStyle {
+	return p.styleOf(own, def, bold, rel, true)
+}
+
+// styleOf resolves a text's format. Office sets a chart's legend entries,
+// axis labels and data labels without the font's pair kerning, whatever
+// kern their run properties state; a title is kerned by its kern
+// (unkernedSize).
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the legend
+//     entries, axis labels and data labels PowerPoint prints with no kern
+//     stated take -0.24 of Carlito's kerning in Calibri (365 words holding
+//     a pair, 35 documents) and -0.61 of Arial's own (527 words, 28
+//     documents), by a least-squares fit of each word's width between its
+//     first and last glyph: not kerned. Chart titles with no kern stated
+//     take 0.94 (16 words).
+//   - libreoffice/pptx: chart2/tdf122765.pptx's legend states kern 1200 at
+//     14 pt, over its kern, and PowerPoint prints its six words holding a
+//     pair at -0.21: "kozepesen" 60.62 pt, 60.36 unkerned and 59.39 kerned
+//     in Carlito.
+//   - libreoffice/xlsx, litho/xlsx, openxmlsdk/xlsx, poi/xlsx: Excel's
+//     chart text with no kern stated takes 0.03 (65 words).
+//   - litho/docx: Word's axis labels, legends and data labels take -0.29
+//     to 0.10 (74 words); its chart titles 0.96 (41 words, 7 documents).
+func (p *chartReader) styleOf(own textProps, def float64, bold bool, rel float64, title bool) chart.TextStyle {
 	st := chart.TextStyle{Size: def, Bold: bold}
 	name := "tx1"
 	if p.style > 40 {
@@ -1054,7 +1086,10 @@ func (p *chartReader) textStyle(own textProps, def float64, bold bool, rel float
 	apply(p.global, rel)
 	apply(own, 1)
 	st.Families = p.families(family)
-	st.NoKerning = unkernedSize(hasKern, kern, st.Size)
+	st.NoKerning = true
+	if title {
+		st.NoKerning = unkernedSize(hasKern, kern, st.Size)
+	}
 	return st
 }
 
@@ -1195,7 +1230,7 @@ func (p *chartReader) readTitle(ch *Element) {
 	}
 	p.c.Title = &chart.Title{
 		Text:    text,
-		Style:   p.textStyle(own, 18, true, 1.2),
+		Style:   p.titleStyle(own, 18, true, 1.2),
 		Frame:   p.frame(t.Child(NSChart, "spPr"), chart.Frame{}),
 		Overlay: boolVal(t, "overlay", false),
 		Layout:  manualLayout(t),
@@ -1383,7 +1418,7 @@ func (p *chartReader) axis(e *Element, kind chart.AxisKind) *chart.Axis {
 		// unturned, where a title that states none turns (ECMA-376 Part 1,
 		// 21.1.2.1.1 bodyPr rot).
 		upright := own.hasRotation && own.rotation == 0
-		a.Title = &chart.Title{Text: text, Style: p.textStyle(own, 10, true, 1), Frame: p.frame(t.Child(NSChart, "spPr"), chart.Frame{}), Upright: upright, Stacked: own.stacked, Auto: auto}
+		a.Title = &chart.Title{Text: text, Style: p.titleStyle(own, 10, true, 1), Frame: p.frame(t.Child(NSChart, "spPr"), chart.Frame{}), Upright: upright, Stacked: own.stacked, Auto: auto}
 		if emptyRich(t.Child(NSChart, "tx")) {
 			// An emptied axis title keeps its room (emptyRich).
 			a.Title.Text, a.Title.Auto, a.Title.Blank = "", false, true
@@ -1456,7 +1491,7 @@ func (p *chartReader) displayUnits(d *Element, a *chart.Axis) {
 	if rich := lbl.Child(NSChart, "tx").Child(NSChart, "rich"); rich != nil {
 		own = p.textProps(rich)
 	}
-	a.Title = &chart.Title{Text: text, Style: p.textStyle(own, 10, false, 1), Frame: p.frame(lbl.Child(NSChart, "spPr"), chart.Frame{})}
+	a.Title = &chart.Title{Text: text, Style: p.titleStyle(own, 10, false, 1), Frame: p.frame(lbl.Child(NSChart, "spPr"), chart.Frame{})}
 }
 
 // lineOf returns the line of a shape properties element over def, nil

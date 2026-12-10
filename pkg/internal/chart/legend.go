@@ -723,9 +723,8 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 //     Calibri entries placed 158.4 by 215 pt, "kozepesen hosszu szoveg",
 //     143.6 pt, first, on two lines: it prints seven entries in bands of
 //     30.7 pt, though the nine stacked would take 171 pt, and eight bands
-//     of 26.9 pt would not hold two lines of 13.68 pt. litho's shaping
-//     kerns the entry to 141.7 pt in Carlito, under the text width, so it
-//     stands on one line and the nine are kept.
+//     of 26.9 pt would not hold two lines of 13.68 pt. The entry is 143.5
+//     pt in Carlito without kerning, as Office sets legend text.
 //   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
 //     Excel: a legend of ten 11 pt Arial entries placed 52.04 by 126.17 pt
 //     prints "Bar", "Foo", "Pacific", "Mountai"/"n" and "Central" and drops
