@@ -1193,7 +1193,10 @@ func (rd *renderer) placeLabels(d *dim) {
 			drawn = rd.officeCut(d, items, blocks, st, gap)
 		}
 		place(blocks)
-		if d.time != nil && rd.officeLayout() && !officeTimeTurns45(d.labels) {
+		// A date axis's labels, and in PowerPoint text categories' too,
+		// stand upright when 45 degrees leave them too close
+		// (officeTimeTurns45).
+		if (d.time != nil || rd.c.PowerPoint) && rd.officeLayout() && !officeTimeTurns45(d.labels) {
 			st.Rotation = 90
 			drawn = nil
 			blocks = measure(st, 0)

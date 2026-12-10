@@ -369,7 +369,9 @@ func (t *timeAxis) ticks(between bool) []float64 {
 
 // officeTimeTurns45 reports labels of a date axis, turned by 45 degrees,
 // that Office keeps at 45 degrees: neighbours at least a line apart across
-// the text. Closer ones it turns by 90 degrees.
+// the text. Closer ones it turns by 90 degrees. PowerPoint turns the text
+// categories of a plot area it places so as well; Excel keeps them at 45
+// degrees closer than a line (officeKeepsTurned). Word is not measured.
 //
 // # Corpus evidence
 //
@@ -379,6 +381,11 @@ func (t *timeAxis) ticks(between bool) []float64 {
 //     when they lie 18.0 pt or more apart, 1.04 lines; a monthly axis
 //     whose ticks lie 18.3 to 20.3 pt apart, 1.06 lines or more, turns
 //     them by 90 degrees, which this rule does not explain.
+//   - probe, pptx: test.pptx's flat clustered columns, "Northern Quarter"
+//     to "Western Quarter" in 10 pt Arial, free to turn: PowerPoint stands
+//     them upright under ticks 13.86 pt apart, 0.85 of an 11.5 pt line
+//     across the text at 45 degrees, and turns them by 45 degrees under
+//     ticks 28.62 pt apart, 1.76 lines.
 func officeTimeTurns45(ls []tickLabel) bool {
 	for i := 1; i < len(ls); i++ {
 		a, b := ls[i-1], ls[i]

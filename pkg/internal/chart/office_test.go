@@ -856,6 +856,37 @@ func TestRender_OfficeCategorySteps(t *testing.T) {
 	})
 }
 
+// TestRender_PowerPointUprightCategories holds the text category labels
+// of an automatic plot area, free to turn, too close across the text at 45
+// degrees to PowerPoint's turn: upright, where Excel keeps 45 degrees.
+func TestRender_PowerPointUprightCategories(t *testing.T) {
+	turns := func(powerPoint bool) ([]float64, float64) {
+		c := officeChart(1, 2, 3, 4)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAA BBBB", "CCCC DDDD", "EEEE FFFF", "GGGG HHHH")}
+		inner, frags := plotBounds(t, c, typeset.Rect{Width: 110, Height: 200})
+		var out []float64
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if g, ok := fr.(*typeset.Group); ok && g.Transform.B != 0 {
+				out = append(out, math.Round(math.Atan2(-g.Transform.B, g.Transform.A)*180/math.Pi))
+			}
+		})
+		return out, inner.Width / 4
+	}
+	got, slot := turns(true)
+	// 10 pt Ahem: a line of 10 pt, 45 degrees leave labels slot*0.707
+	// apart across the text.
+	if slot*math.Sqrt2/2 >= 10 {
+		t.Fatalf("ticks %.2f pt apart, want them closer than %.2f", slot, 10*math.Sqrt2)
+	}
+	if len(got) != 4 || got[0] != 90 {
+		t.Errorf("PowerPoint turns = %v, want four labels upright", got)
+	}
+	if got, _ := turns(false); len(got) == 0 || got[0] != 45 {
+		t.Errorf("Excel turns = %v, want 45 degrees", got)
+	}
+}
+
 // TestRender_CategorySkips holds a category axis to its stated skips: a
 // skip of 1 prints every label though neighbours overlap, where the
 // application's choice thins them; a skip of 2 labels the first, third and
