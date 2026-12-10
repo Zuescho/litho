@@ -1640,15 +1640,15 @@ func (rd *renderer) officeAcrossBox(pj *projection) bool {
 	return pj != nil && pj.kept && rd.fixed == nil
 }
 
-// placedLegendRoom reports a legend the file places at the right or the
-// left of a chart PowerPoint lays out (ECMA-376 Part 1, 21.2.2.95
-// manualLayout in the legend, 21.2.2.101 legendPos): PowerPoint draws the
-// legend where the file puts it, and keeps the plot area and its labels
-// clear of the legend its own layout would draw on that side
-// (officeSideLegend), as wide as its widest entry (officeSideLegendWidth),
-// however narrow or wide the placed one. Placed legends at the top or
-// bottom, and Excel's and Word's placed legends, are not measured and keep
-// LibreOffice's distance.
+// placedLegendRoom reports a legend the file places beside a chart Office
+// lays out (ECMA-376 Part 1, 21.2.2.95 manualLayout in the legend,
+// 21.2.2.101 legendPos), at the right in PowerPoint and Excel, at the left
+// in PowerPoint: Office draws the legend where the file puts it, and keeps
+// the plot area and its labels clear of the legend its own layout would
+// draw on that side (officeSideLegend), as wide as its widest entry
+// (officeSideLegendWidth), however narrow or wide the placed one. Placed
+// legends at the top or bottom, Excel's at the left and Word's are not
+// measured and keep LibreOffice's distance.
 //
 // # Corpus evidence
 //
@@ -1682,9 +1682,22 @@ func (rd *renderer) officeAcrossBox(pj *projection) bool {
 //     wide, wider than its entries, frames 409.5 pt wide: PowerPoint's
 //     front plane runs under the placed legend's left part and ends 0.9 to
 //     1.3 pt short of where this rule ends it, on 4 slides.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/StatusReportforProjectSponsors_TP10204408.xltx,
+//     Excel: the columns of "Schedule and Budget Variance", beside a legend
+//     placed at the right that breaks "Schedule Variance in Days": the
+//     category labels start within 0.5 pt of Excel's and break as Excel
+//     breaks them, where LibreOffice's distance put them 14 to 16 pt off,
+//     "Campaign message developed" on two lines instead of three.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx, Excel: page 13's
+//     columns beside a placed right legend that breaks "Northeast": value
+//     and category labels within 0.9 pt of Excel's, where LibreOffice's
+//     distance put them 6.5 to 6.9 pt right.
 func (rd *renderer) placedLegendRoom() bool {
 	lg := rd.c.Legend
-	return rd.c.PowerPoint && lg != nil && lg.Layout != nil && !lg.Overlay && (lg.Position == LegendRight || lg.Position == LegendLeft) && rd.officeLayout()
+	if lg == nil || lg.Layout == nil || lg.Overlay || !rd.officeLayout() {
+		return false
+	}
+	return lg.Position == LegendRight && !rd.c.Word || lg.Position == LegendLeft && rd.c.PowerPoint
 }
 
 // powerPointBoxLabelHeight returns the height PowerPoint's automatic scale
