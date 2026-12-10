@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -376,7 +377,7 @@ func TestRead_DrawingNotPrinted(t *testing.T) {
 // TestRead_ChartUserShapes draws the shapes a chart's drawing part
 // anchors by fractions of the chart over the chart, in its box, leaves
 // out a shape of absolute size with a warning, and stops at
-// maxUserShapes anchors.
+// [ooxml.MaxChartShapes] anchors.
 func TestRead_ChartUserShapes(t *testing.T) {
 	t.Parallel()
 	cdr := `xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:cdr="http://schemas.openxmlformats.org/drawingml/2006/chartDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"`
@@ -423,7 +424,7 @@ func TestRead_ChartUserShapes(t *testing.T) {
 	if !hasWarning(warnings, "absolute size") || hasWarning(warnings, "shapes drawn over a chart are not drawn") {
 		t.Errorf("warnings %v, want the absolute shape reported alone", warnings)
 	}
-	many := strings.Repeat(rel("0", "0", "0.1", "0.1"), maxUserShapes+1)
+	many := strings.Repeat(rel("0", "0", "0.1", "0.1"), ooxml.MaxChartShapes+1)
 	if _, warnings := read(many); !hasWarning(warnings, "more than") {
 		t.Errorf("warnings %v, want the cap reported", warnings)
 	}

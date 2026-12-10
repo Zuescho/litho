@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -15,7 +14,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
-	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -40,14 +38,6 @@ const (
 // nsC is the DrawingML chart namespace (ECMA-376 Part 1, 21.2).
 const nsC = "http://schemas.openxmlformats.org/drawingml/2006/chart"
 
-// nsCDR is the chart drawing namespace (ECMA-376 Part 1, 21.3): the
-// shapes a chart's drawing part places on the chart.
-const nsCDR = "http://schemas.openxmlformats.org/drawingml/2006/chartDrawing"
-
-// maxUserShapes caps the anchors of a chart's drawing part. Anti-DoS
-// guard, not spec-mandated: a chart carries a few callouts and arrows.
-const maxUserShapes = 256
-
 // userShapes returns the shapes the chart drawing part draws over the
 // chart of d (ECMA-376 Part 1, 21.3.2.18 userShapes), as one picture in
 // the chart's box, nil for none. A shape anchored by fractions of the
@@ -57,64 +47,38 @@ const maxUserShapes = 256
 // (21.3.2.1 absSizeAnchor) is left out and reported.
 func (w *sheetReader) userShapes(part string, d *sheet.Drawing) *layout.Picture {
 	r := w.r
-	root, err := r.pkg.ParseXML(r.ctx, part, append(understood, nsCDR))
+	root, err := r.pkg.ParseXML(r.ctx, part, append(understood, ooxml.NSChartDrawing))
 	if err != nil {
 		if !r.stop(err) {
 			r.warn(warn.PartMalformed, warn.Omitted, fmt.Sprintf("the shapes over chart %q do not parse: %v", warn.Shown(d.Name), err))
 		}
 		return nil
 	}
+	anchors, more := ooxml.ChartShapes(root)
 	var leaves []leaf
-	n := 0
-	for _, a := range root.Kids() {
-		if a.Space != nsCDR {
-			continue
-		}
-		if n++; n > maxUserShapes {
-			r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("chart %q holds more than %d shapes: the rest are left out", warn.Shown(d.Name), maxUserShapes))
-			break
-		}
-		if a.Local == "absSizeAnchor" {
+	for _, a := range anchors {
+		if a.Absolute {
 			r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a shape of absolute size over chart %q is left out", warn.Shown(d.Name)))
 			continue
 		}
-		if a.Local != "relSizeAnchor" {
-			continue
-		}
-		fx, fy := chartFraction(a.Child(nsCDR, "from"))
-		tx, ty := chartFraction(a.Child(nsCDR, "to"))
-		for _, obj := range a.Kids() {
-			if obj.Space != nsCDR {
-				continue
-			}
+		for _, obj := range a.Objects {
 			switch obj.Local {
 			case "sp", "grpSp", "pic", "cxnSp":
 				if o := asSheetDrawing(obj, 0); !hidden(o) {
-					w.leaves(part, o, fx, fy, tx-fx, ty-fy, 0, &leaves)
+					w.leaves(part, o, a.X, a.Y, a.Width, a.Height, 0, &leaves)
 				}
 			case "graphicFrame":
 				r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a chart or table drawn over chart %q is left out", warn.Shown(d.Name)))
 			}
 		}
 	}
+	if more {
+		r.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("chart %q holds more than %d shapes: the rest are left out", warn.Shown(d.Name), ooxml.MaxChartShapes))
+	}
 	if len(leaves) == 0 {
 		return nil
 	}
 	return r.composite(leaves, &sheet.Drawing{})
-}
-
-// chartFraction reads the x and y of a chart drawing's marker (ECMA-376
-// Part 1, 21.3.2.22 x, 21.3.2.24 y), fractions of the chart's width and
-// height, held to the chart.
-func chartFraction(m *ooxml.Element) (float64, float64) {
-	read := func(local string) float64 {
-		v, err := strconv.ParseFloat(strings.TrimSpace(textOf(m.Child(nsCDR, local))), 64)
-		if err != nil || !numeric.Finite(v) {
-			return 0
-		}
-		return math.Max(0, math.Min(v, 1))
-	}
-	return read("x"), read("y")
 }
 
 // asSheetDrawing returns a copy of the chart drawing element e with its
@@ -123,7 +87,7 @@ func chartFraction(m *ooxml.Element) (float64, float64) {
 // holds the tree to [ooxml.MaxDepth] levels, which bounds the copy.
 func asSheetDrawing(e *ooxml.Element, depth int) *ooxml.Element {
 	out := *e
-	if out.Space == nsCDR {
+	if out.Space == ooxml.NSChartDrawing {
 		out.Space = nsXDR
 	}
 	if depth > ooxml.MaxDepth {
