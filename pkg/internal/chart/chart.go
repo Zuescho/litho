@@ -1086,6 +1086,16 @@ const (
 	MarkerAsterisk
 	MarkerHorizontalBar
 	MarkerVerticalBar
+	// MarkerOfficeX, MarkerOfficeStar and MarkerOfficePlus are Office's x,
+	// star and plus: strokes alone, two diagonals, the diagonals and a
+	// vertical, a vertical and a horizontal. MarkerOfficeDot and
+	// MarkerOfficeDash are its dot and dash: bars a fifth of the size
+	// high, from the centre to the right edge and across.
+	MarkerOfficeX
+	MarkerOfficeStar
+	MarkerOfficePlus
+	MarkerOfficeDot
+	MarkerOfficeDash
 )
 
 // Marker is a data point's symbol.

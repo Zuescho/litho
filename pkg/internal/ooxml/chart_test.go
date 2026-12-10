@@ -1249,12 +1249,12 @@ func TestChartFromElement_OfficeAutoMarkers(t *testing.T) {
 	if len(ss) != 4 {
 		t.Fatalf("%d series, want 4", len(ss))
 	}
-	for i, want := range []chart.MarkerSymbol{chart.MarkerArrowUp, chart.MarkerAsterisk, chart.MarkerDiamond, chart.MarkerNone} {
+	for i, want := range []chart.MarkerSymbol{chart.MarkerArrowUp, chart.MarkerOfficeStar, chart.MarkerDiamond, chart.MarkerNone} {
 		if got := ss[i].Marker.Symbol; got != want {
 			t.Errorf("series %d: symbol %d, want %d", i, got, want)
 		}
 	}
-	if p := ss[3].Points; len(p) != 1 || p[0].Marker.Symbol != chart.MarkerX {
+	if p := ss[3].Points; len(p) != 1 || p[0].Marker.Symbol != chart.MarkerOfficeX {
 		t.Errorf("point of idx 3: %+v, want the x symbol", p)
 	}
 }

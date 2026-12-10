@@ -254,8 +254,55 @@ func TestRender_RefusesNothingToDraw(t *testing.T) {
 	}
 }
 
+// TestOfficeMarkerPath states Office's x, star, plus, dot and dash, as
+// officeMarkerPath measures them, at 6 pt: the extents of each, which are
+// open strokes, and that a stroked symbol keeps no fill.
+func TestOfficeMarkerPath(t *testing.T) {
+	cases := []struct {
+		sym          MarkerSymbol
+		x, y, w, h   float64
+		strokes, bar bool
+	}{
+		{MarkerOfficeX, 47, 47, 6, 6, true, false},
+		{MarkerOfficeStar, 47, 47, 6, 6, true, false},
+		{MarkerOfficePlus, 47, 47, 6, 6, true, false},
+		{MarkerOfficeDot, 50, 49.4, 3, 1.2, false, true},
+		{MarkerOfficeDash, 47, 49.4, 6, 1.2, false, true},
+	}
+	for _, c := range cases {
+		ops, ok := officeMarkerPath(c.sym, 50, 50, 6)
+		if !ok {
+			t.Fatalf("symbol %d: not one of Office's", c.sym)
+		}
+		b := bounds(&typeset.Path{Ops: ops})
+		if math.Abs(b.X-c.x) > 1e-9 || math.Abs(b.Y-c.y) > 1e-9 || math.Abs(b.Width-c.w) > 1e-9 || math.Abs(b.Height-c.h) > 1e-9 {
+			t.Errorf("symbol %d bounds %+v, want %v,%v %vx%v", c.sym, b, c.x, c.y, c.w, c.h)
+		}
+		closed := ops[len(ops)-1].Kind == typeset.ClosePath
+		if closed == c.strokes || stroked(c.sym) != c.strokes {
+			t.Errorf("symbol %d: closed %v, stroked %v", c.sym, closed, stroked(c.sym))
+		}
+	}
+	if _, ok := officeMarkerPath(MarkerAsterisk, 50, 50, 6); ok {
+		t.Error("LibreOffice's asterisk drawn as one of Office's")
+	}
+	rd := &renderer{}
+	rd.marker(Marker{Symbol: MarkerOfficeStar, Size: 6, Fill: &Paint{Color: red}}, 50, 50)
+	rd.marker(Marker{Symbol: MarkerOfficeDot, Size: 6, Fill: &Paint{Color: red}, Border: &Stroke{Color: blue, Width: 0.5}}, 50, 50)
+	if len(rd.out) != 2 {
+		t.Fatalf("%d fragments, want 2", len(rd.out))
+	}
+	star, dot := rd.out[0].(*typeset.Path), rd.out[1].(*typeset.Path)
+	if star.Fill != nil || star.Stroke == nil || star.Stroke.Color != red || star.Stroke.Width != strokedWidth {
+		t.Errorf("star without a border: fill %v stroke %+v, want a red stroke alone", star.Fill, star.Stroke)
+	}
+	if dot.Fill == nil || dot.Stroke == nil || dot.Stroke.Color != blue {
+		t.Errorf("dot: fill %v stroke %+v, want filled and stroked", dot.Fill, dot.Stroke)
+	}
+}
+
 func TestRender_MarkerSymbols(t *testing.T) {
-	for sym := MarkerSquare; sym <= MarkerVerticalBar; sym++ {
+	for sym := MarkerSquare; sym <= MarkerOfficeDash; sym++ {
 		ops := markerPath(sym, 50, 50, 10)
 		b := bounds(&typeset.Path{Ops: ops})
 		if b.X < 45-1e-9 || b.Y < 45-1e-9 || b.X+b.Width > 55+1e-9 || b.Y+b.Height > 55+1e-9 || b.Width <= 0 {

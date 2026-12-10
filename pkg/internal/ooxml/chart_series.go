@@ -882,8 +882,9 @@ func labelFields(rich, dLbl *Element) []chart.LabelField {
 }
 
 // markerSymbol maps an ST_MarkerStyle name (ECMA-376 Part 1, 21.2.3.27;
-// MS-ODRAWXML, 2.8.4.4 ST_MarkerStyle) to its symbol, as LibreOffice maps
-// it, and false for a name it does not know.
+// MS-ODRAWXML, 2.8.4.4 ST_MarkerStyle) to its symbol, and false for a
+// name it does not know: the x, star, plus, dot and dash to Office's own
+// shapes, the others as LibreOffice maps them.
 func markerSymbol(name string) (chart.MarkerSymbol, bool) {
 	switch name {
 	case "none":
@@ -895,17 +896,17 @@ func markerSymbol(name string) (chart.MarkerSymbol, bool) {
 	case "triangle":
 		return chart.MarkerArrowUp, true
 	case "x":
-		return chart.MarkerX, true
+		return chart.MarkerOfficeX, true
 	case "star":
-		return chart.MarkerAsterisk, true
+		return chart.MarkerOfficeStar, true
 	case "dot":
-		return chart.MarkerArrowRight, true
+		return chart.MarkerOfficeDot, true
 	case "dash":
-		return chart.MarkerHorizontalBar, true
+		return chart.MarkerOfficeDash, true
 	case "circle":
 		return chart.MarkerCircle, true
 	case "plus":
-		return chart.MarkerPlus, true
+		return chart.MarkerOfficePlus, true
 	case "auto":
 		return chart.MarkerAuto, true
 	}
