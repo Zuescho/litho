@@ -1077,6 +1077,35 @@ func TestRender_PowerPointPlacedCategoryLabels(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedValueLabels holds the value labels beside a
+// flat plot area a presentation places to Office's gap, as beside an
+// automatic one, where a workbook keeps LibreOffice's: 18 pt Ahem labels,
+// glyphs 1 em wide, ascent and descent 1 em.
+func TestRender_PowerPointPlacedValueLabels(t *testing.T) {
+	r := typeset.Rect{Width: 300, Height: 200}
+	gap := func(powerPoint bool) float64 {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.PlotLayout = &ManualLayout{X: 0.25, Y: 0.1, Width: 0.6, Height: 0.6, Inner: true}
+		c.Groups[0].Series[0].Categories = Data{Values: strs("A", "B", "C")}
+		c.Axes[1].Style = TextStyle{Size: 18, Color: typeset.Black}
+		b, frags := plotBounds(t, c, r)
+		right := math.NaN()
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "0" {
+				right = tx.Origin.X + 18
+			}
+		})
+		return b.X - right
+	}
+	if got, want := gap(true), float64(powerPointSideLabelGap*18); math.Abs(got-want) > 0.01 {
+		t.Errorf("PowerPoint: value labels end %.3f pt left of the axis, want %.3f", got, want)
+	}
+	if got := gap(false); math.Abs(got-labelSpacing) > 0.01 {
+		t.Errorf("Excel: value labels end %.3f pt left of the axis, want %.3f", got, labelSpacing)
+	}
+}
+
 // gappedAhem returns an index holding Ahem with a line gap of 0.2 em in
 // its hhea table: lines of 1.2 em, ascent 0.8 em, descent 0.2 em.
 func gappedAhem(t *testing.T) *text.Fonts {

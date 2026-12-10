@@ -495,12 +495,12 @@ func (rd *renderer) officeSideGap(st TextStyle) float64 {
 // (ECMA-376 Part 1, 21.2.2.95 manualLayout, inner), whose labels the file
 // does not turn and PowerPoint lays out as under the plot area its
 // automatic layout places: officeLabelGap from the axis, in Office's lines
-// (faceLineHeight). Under a flat plot area that is the category axis under
-// or over it; under a right-angled box (the oblique view) the category
-// axis under or over it and the value axis beside it. Excel and Word keep
-// LibreOffice's gap and line there, and so do labels the file turns, the
-// value labels of a flat plot area, whose count reads the automatic
-// layout's (powerPointFlatLength), and the turned view.
+// (faceLineHeight). Under a flat plot area and a right-angled box (the
+// oblique view) that is the category axis under or over it and the value
+// axis beside it. Excel and Word keep LibreOffice's gap and line there,
+// and so do labels the file turns and the turned view. The count of a flat
+// value axis reads the automatic layout's plot area before any label takes
+// room (powerPointFlatLength), so the gap does not move it.
 //
 // # Corpus evidence
 //
@@ -528,10 +528,11 @@ func (rd *renderer) officeSideGap(st TextStyle) float64 {
 //     (officeSideGap): on the 58 slides whose labels stay where the plot
 //     area puts them, they print 7.7 to 9.6 pt left of where LibreOffice's
 //     gap puts them.
-//   - probe, pptx: 2-D placed plot areas print their value labels 14.9 pt
-//     left of the axis as well, 7.8 pt left of LibreOffice's gap; Office's
-//     gap there moves the automatic layout PowerPoint counts on (settle) and
-//     two probe counts with it.
+//   - probe, pptx: 2-D placed plot areas print their value labels 15.0 to
+//     15.7 pt left of the axis as well at 18 pt bold Arial, 7.8 pt left of
+//     LibreOffice's gap: Office's gap puts them within 1 pt of PowerPoint's
+//     on all 49 slides of two decks, where LibreOffice's did on 20, every
+//     count and category label unmoved.
 //   - libreoffice/pptx: chart2/tdf116163.pptx turns its 18 pt Arial labels
 //     a quarter under a placed plot area; Office's gap moves them further
 //     from PowerPoint's print (layout 0.9116 to 0.8969).
@@ -540,10 +541,7 @@ func (rd *renderer) powerPointPlacedLabels(d *dim) bool {
 		return false
 	}
 	pj := rd.threeD(rd.c.Groups[0])
-	if pj == nil {
-		return d.category
-	}
-	return !pj.turned
+	return pj == nil || !pj.turned
 }
 
 // officeRoom returns bb, the plot area inner with its axis labels, grown
