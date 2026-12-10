@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -142,51 +143,53 @@ func TestOfficeIntervals_ProbeCharts(t *testing.T) {
 	}
 }
 
-// TestOfficeIntervals_PowerPointFaces holds PowerPoint's count of a value
-// axis up the chart to its probe: column charts over 1.2, 4.4, 3.1 and
-// 2.0, labels of other faces and sizes than Calibri 10, the axis length
-// between the end labels, the scale PowerPoint printed.
+// TestPowerPointFlatLength holds PowerPoint's count of a value axis up a
+// flat chart to its probes: the height of the automatic plot area before
+// any axis label takes room, the line of the labels' face at their size,
+// the scale PowerPoint printed. The category labels' size, the legend, the
+// frame's width and the tick marks change the plot area, not the count.
 //
 // # Corpus evidence
 //
-//   - probe, pptx: 18 column charts 3 in wide and 1.4 to 3.3 in high,
-//     value labels in Arial 12, Arial 18 bold and Calibri 18.
-//   - probe, pptx: 16 column charts 3 in wide and 2.44 to 3.32 in high,
-//     value labels in Calibri 14 and 11.
-//   - libreoffice/pptx: chart2/stacked-non-stacked-mix-y-axis.pptx, its
-//     third chart, stacked columns to 7.3, labels of 18 pt Calibri.
-func TestOfficeIntervals_PowerPointFaces(t *testing.T) {
+//   - probe, pptx: test.pptx's columns made flat over data to 30, value
+//     labels in 18 pt Calibri and Arial, frames 2.3 to 3.5 in high, under
+//     category labels of 10, 18 and 24 pt.
+//   - probe, pptx: column charts 3 in wide over 1.2, 4.4, 3.1 and 2.0,
+//     value labels in Calibri 10, 11, 14 and 18, Arial 12 and Arial 18
+//     bold, under 10 pt category labels.
+func TestPowerPointFlatLength(t *testing.T) {
+	// The lines of Carlito and Liberation Sans, in ems: Calibri's and
+	// Arial's.
+	const calibri, arial = 1.2207, 1.1499
 	tests := []struct {
 		name            string
 		lo, hi          float64
-		length, size    float64
+		auto, line      float64
 		min, max, major float64
 	}{
-		{"Arial 12, 1.4 in", 1.2, 4.4, 64.1, 12, 0, 6, 2},
-		{"Arial 12, 1.8 in", 1.2, 4.4, 93.0, 12, 0, 5, 1},
-		{"Arial 12, 2.6 in", 1.2, 4.4, 150.7, 12, 0, 5, 1},
-		{"Arial 12, 3.0 in", 1.2, 4.4, 179.5, 12, 0, 5, 0.5},
-		{"Arial 18 bold, 1.4 in", 1.2, 4.4, 60.8, 18, 0, 5, 5},
-		{"Arial 18 bold, 1.8 in", 1.2, 4.4, 89.6, 18, 0, 6, 2},
-		{"Arial 18 bold, 2.2 in", 1.2, 4.4, 118.5, 18, 0, 6, 2},
-		{"Arial 18 bold, 2.6 in", 1.2, 4.4, 147.3, 18, 0, 5, 1},
-		{"Calibri 18, 1.8 in", 1.2, 4.4, 88.7, 18, 0, 5, 5},
-		{"Calibri 18, 2.2 in", 1.2, 4.4, 117.6, 18, 0, 6, 2},
-		{"Calibri 18, 2.6 in", 1.2, 4.4, 146.4, 18, 0, 5, 1},
-		{"Calibri 18, 3.3 in", 1.2, 4.4, 196.9, 18, 0, 5, 1},
-		{"stacked-non-stacked-mix-y-axis", 1, 7.3, 202.32, 18, 0, 8, 1},
-		{"Calibri 14, 3.04 in", 1.2, 4.4, 180.58, 14, 0, 5, 1},
-		{"Calibri 14, 3.12 in", 1.2, 4.4, 186.33, 14, 0, 5, 1},
-		{"Calibri 14, 3.16 in", 1.2, 4.4, 189.21, 14, 0, 5, 0.5},
-		{"Calibri 14, 3.32 in", 1.2, 4.4, 200.75, 14, 0, 5, 0.5},
-		{"Calibri 11, 2.44 in", 1.2, 4.4, 139.13, 11, 0, 5, 1},
-		{"Calibri 11, 2.52 in", 1.2, 4.4, 144.89, 11, 0, 5, 1},
-		{"Calibri 11, 2.56 in", 1.2, 4.4, 147.81, 11, 0, 5, 0.5},
-		{"Calibri 11, 2.72 in", 1.2, 4.4, 159.31, 11, 0, 5, 0.5},
+		{"Calibri 18, 2.3 in", 6.8, 30, 154.10, calibri * 18, 0, 40, 10},
+		{"Calibri 18, 3.0 in", 6.8, 30, 204.50, calibri * 18, 0, 40, 10},
+		{"Calibri 18, 3.1 in", 6.8, 30, 211.70, calibri * 18, 0, 35, 5},
+		{"Arial 18, 2.8 in", 6.8, 30, 190.10, arial * 18, 0, 40, 10},
+		{"Arial 18, 2.9 in", 6.8, 30, 197.30, arial * 18, 0, 35, 5},
+		{"Arial 12, 1.4 in", 1.2, 4.4, 89.30, arial * 12, 0, 6, 2},
+		{"Arial 12, 2.6 in", 1.2, 4.4, 175.70, arial * 12, 0, 5, 1},
+		{"Arial 12, 3.0 in", 1.2, 4.4, 204.50, arial * 12, 0, 5, 0.5},
+		{"Arial 18 bold, 1.8 in", 1.2, 4.4, 118.10, arial * 18, 0, 6, 2},
+		{"Arial 18 bold, 2.6 in", 1.2, 4.4, 175.70, arial * 18, 0, 5, 1},
+		{"Calibri 18, 1.8 in", 1.2, 4.4, 118.10, calibri * 18, 0, 5, 5},
+		{"Calibri 18, 2.2 in", 1.2, 4.4, 146.90, calibri * 18, 0, 6, 2},
+		{"Calibri 18, 2.6 in", 1.2, 4.4, 175.70, calibri * 18, 0, 5, 1},
+		{"Calibri 14, 3.12 in", 1.2, 4.4, 213.14, calibri * 14, 0, 5, 1},
+		{"Calibri 14, 3.16 in", 1.2, 4.4, 216.02, calibri * 14, 0, 5, 0.5},
+		{"Calibri 11, 2.52 in", 1.2, 4.4, 169.94, calibri * 11, 0, 5, 1},
+		{"Calibri 11, 2.56 in", 1.2, 4.4, 172.82, calibri * 11, 0, 5, 0.5},
+		{"Calibri 10, 2.2 in", 1.2, 4.4, 146.90, calibri * 10, 0, 5, 1},
+		{"Calibri 10, 2.6 in", 1.2, 4.4, 175.70, calibri * 10, 0, 5, 0.5},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			n := officeLabelIntervals(tt.length, powerPointLabelHeight(tt.size))
+			n := officeLabelIntervals(powerPointFlatLength(tt.auto, tt.line), tt.line)
 			s := autoScale(nil, tt.lo, tt.hi, scaleOptions{zero: true, border: true, maxCount: n, spanCap: officeSpanCap})
 			if math.Abs(s.min-tt.min) > 1e-9 || math.Abs(s.max-tt.max) > 1e-9 || math.Abs(s.major-tt.major) > 1e-9 {
 				t.Errorf("scale = [%v, %v] by %v, want [%v, %v] by %v", s.min, s.max, s.major, tt.min, tt.max, tt.major)
@@ -484,6 +487,30 @@ func TestRender_PowerPointColumnsCountTheAutomaticPlot(t *testing.T) {
 	}
 	if strings.Join(placed, " ") != strings.Join(auto, " ") {
 		t.Errorf("placed plot labelled %q, want the automatic plot's %q", placed, auto)
+	}
+}
+
+// TestRender_PowerPointFlatCountIgnoresCategoryLabels holds a PowerPoint
+// column chart's value axis to one count whatever the size of its category
+// labels, which shorten the plot area (powerPointFlatLength): frames 150 to
+// 260 pt high under 10 and 24 pt category labels.
+func TestRender_PowerPointFlatCountIgnoresCategoryLabels(t *testing.T) {
+	values := func(cat float64, height float64) string {
+		c := officeChart(20, 27, 30, 6.8)
+		c.PowerPoint = true
+		c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: cat}, TextStyle{Size: 18}
+		var out []string
+		for _, s := range texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 410, Height: height})) {
+			if _, err := strconv.ParseFloat(s, 64); err == nil {
+				out = append(out, s)
+			}
+		}
+		return strings.Join(out, " ")
+	}
+	for h := 150.0; h <= 260; h += 5 {
+		if small, large := values(10, h), values(24, h); small != large {
+			t.Errorf("frame %v pt high: labels %q under 10 pt categories, %q under 24 pt", h, small, large)
+		}
 	}
 }
 

@@ -429,7 +429,7 @@ func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
 // axis under or over it and the value axis beside it. Excel and Word keep
 // LibreOffice's gap and line there, and so do labels the file turns, the
 // value labels of a flat plot area, whose count reads the automatic
-// layout's (officeCountLength), and the turned view.
+// layout's (powerPointFlatLength), and the turned view.
 //
 // # Corpus evidence
 //
@@ -961,11 +961,8 @@ func officeLabelIntervals(length, h float64) int {
 // front plane of a three-dimensional plot is its plot area: the rise of
 // its depth does not count. The turned view counts on that front plane
 // from its first pass, though it lays its labels out against the flat
-// plot area until its last.
-//
-// PowerPoint counts the value axis of a flat plot whose plot area the
-// file places on the plot area its automatic layout would give, whatever
-// the height of the placed one, and prints every label of that count.
+// plot area until its last. PowerPoint counts the value axis of a flat
+// plot on another length (powerPointFlatLength).
 //
 // A right-angled box its height percentage sizes (officeRightAngleFill)
 // counts, in a placed plot area, on the height of the plot area it fills,
@@ -1012,14 +1009,6 @@ func officeLabelIntervals(length, h float64) int {
 //     pt wide, by 10 at 407.1 pt, whatever the box's depth: their first
 //     labels stand clear of the chart's edge (powerPointLabelsClear). All 70
 //     such slides count as PowerPoint does.
-//   - probe, pptx: 2-D clustered columns over data to 90 in 18 pt bold
-//     Arial, the plot area placed 0.68 of the frame high, frames 144 to
-//     302 pt high: PowerPoint labels 0 to 100 by 50, by 20 and by 10 at
-//     the frame heights the automatic plot area does (by 20 from 187.2
-//     pt, by 10 from 275.25 pt, automatic plot areas 134.9 and 223.0 pt
-//     high). In the frame 275.25 pt high, plot areas placed 82.7 to 206.7
-//     pt high all keep 0 to 100 by 10, eleven labels 8.3 pt apart on the
-//     shortest; in a frame 345.6 pt high, 103.8 to 207.6 pt, the same.
 //   - probe, pptx: right-angled 3-D columns over 12 to 30, Calibri 10
 //     values, frames 3.0 in wide and 1.4 to 3.3 in high: PowerPoint labels
 //     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
@@ -1046,15 +1035,79 @@ func (rd *renderer) officeCountLength(d *dim) float64 {
 			n = d.counted.Height
 		}
 	}
-	switch {
-	case d.settled:
-		// The automatic layout's length, with the room its own category
-		// labels give back.
-		return n
-	case d.roomBack:
+	if d.roomBack {
 		return n + rd.officeLabelRoom(d.other)
 	}
 	return n + rd.officeLabelExcess(d.other)
+}
+
+// powerPointFlat reports d, a value axis up a flat PowerPoint chart, which
+// PowerPoint counts by powerPointFlatLength.
+func (rd *renderer) powerPointFlat(d *dim) bool {
+	return rd.c.PowerPoint && d.vertical && !d.category && d.autoLength > 0
+}
+
+// powerPointFlatLength returns the length PowerPoint's automatic scale
+// counts the labels of a value axis up a flat chart on, in labels of line
+// points high, the line of their face at their size (faceLineHeight):
+// auto, the height of the plot area the chart's automatic layout gives
+// before any axis label takes room, less one such line and
+// powerPointFlatInset. As many labels as fit end to end along that length
+// are printed, one interval fewer (officeLabelIntervals). The category
+// labels do not count, neither their size nor the lines they wrap to, nor
+// does a plot area the file places by hand (ECMA-376 Part 1, 21.2.2.95
+// manualLayout): PowerPoint counts on its automatic layout's plot area and
+// prints every label of that count. The weight of the labels does not
+// count; their face does, through its line.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's columns made flat over data to 30, value
+//     labels in 18 pt Calibri, frames 2.3 to 3.5 in high, seven sets of
+//     thirteen: category labels at 10, 18 and 24 pt, with and without
+//     the legend, frames 409.5 and 216 pt wide, with and without tick
+//     marks. PowerPoint labels 0 to 40 by 10 up to 3.0 in and 0 to 35 by
+//     5 from 3.1 in, in every set, though the category labels change the
+//     plot area's height by up to 29 pt: eight labels of 21.97 pt refused
+//     on 204.5 pt of automatic plot area and kept on 211.7 pt.
+//   - probe, pptx: the same chart in 18 pt Arial, regular or bold, steps
+//     at 2.9 in (automatic plot area 197.3 pt) where Calibri steps at 3.1
+//     in: Arial's line, 20.70 pt, against Calibri's 21.97.
+//   - probe, pptx: column charts 3 in wide under 10 pt category labels,
+//     value labels in Calibri 10, 11, 14 and 18, Arial 12 and 18 bold:
+//     Calibri 14 keeps eleven labels on 216.0 pt of automatic plot area,
+//     Arial 12 refuses eleven on 175.7 pt; together they bound the inset to
+//     [10.11, 10.94) pt, the tightest of all the probes.
+//   - probe, pptx: 2-D clustered columns over data to 90 in 18 pt bold
+//     Arial, the plot area placed 0.68 of the frame high, frames 144 to
+//     302 pt high: PowerPoint labels 0 to 100 by 50, by 20 and by 10 at
+//     the frame heights the automatic plot area does. In the frame 275.25
+//     pt high, plot areas placed 82.7 to 206.7 pt high all keep 0 to 100
+//     by 10, eleven labels 8.3 pt apart on the shortest; in a frame 345.6
+//     pt high, 103.8 to 207.6 pt, the same.
+//   - probe, pptx: 2-D columns over data to 90 under categories in Arial
+//     and Calibri at 10, 14 and 18 pt, with long names wrapped to two or
+//     three lines and placed legends: every count as the rule gives.
+func powerPointFlatLength(auto, line float64) float64 {
+	return auto - line - powerPointFlatInset
+}
+
+// powerPointFlatInset is the length, in points, PowerPoint's count of a
+// flat chart's value axis leaves out of the automatic plot area besides
+// one label line (powerPointFlatLength).
+const powerPointFlatInset = 10.5
+
+// officeAutoPlot returns the rectangle Office's automatic layout leaves
+// the plot area of r's chart and its axis labels (officePlot), though the
+// file places the plot area: the layout of a copy of the chart without
+// the placement, whose drawing is dropped.
+func (rd *renderer) officeAutoPlot(r typeset.Rect) typeset.Rect {
+	c := *rd.c
+	c.PlotLayout = nil
+	auto := *rd
+	auto.c = &c
+	auto.out = nil
+	return auto.officePlot(r)
 }
 
 // powerPointLabelsClear reports the first labels of ys, the value axes of
@@ -1315,13 +1368,15 @@ func officeLabelLine(lineH float64) float64 {
 }
 
 // powerPointLabelHeight returns the height PowerPoint's automatic scale
-// counts a label of a value axis up the chart as, for its font size in
-// points: 1.28 points a point less 0.79, whatever the face. PowerPoint's
-// count reads the size, not the face's line: Arial and Calibri labels of
-// one size fall in one window. No rounding of the line, at 96, 100 or 120
-// pixels an inch, to the nearest pixel, up or down, fits the 10, 11, 14
-// and 18 point charts together; 1.26 to 1.31 points a point with an
-// offset of -0.48 to -1.16 points does.
+// counts a label of a value axis up a three-dimensional plot as, but for
+// its automatic right-angled box (powerPointBoxLabelHeight), for its font size
+// in points: 1.28 points a point less 0.79, whatever the face. The windows
+// below are those of flat plots counted on their plot area, which bound the
+// height there; PowerPoint counts a flat plot's axis on another length, in
+// lines of the labels' face (powerPointFlatLength). On those plot areas no
+// rounding of the line, at 96, 100 or 120 pixels an inch, to the nearest
+// pixel, up or down, fits the 10, 11, 14 and 18 point charts together;
+// 1.26 to 1.31 points a point with an offset of -0.48 to -1.16 points does.
 //
 // # Corpus evidence
 //

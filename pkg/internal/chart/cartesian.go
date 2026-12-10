@@ -73,10 +73,6 @@ type dim struct {
 	// roomBack counts d's labels with the whole room the category labels
 	// take given back (officeCountLength).
 	roomBack bool
-	// settled counts d's labels on counted alone, the length the
-	// automatic layout counts them on, not on the placed plot area d runs
-	// along (officeCountLength).
-	settled bool
 	// boxed breaks d's category labels as PowerPoint does under a
 	// right-angled box without its height percentage (categoryWrap).
 	boxed bool
@@ -90,8 +86,9 @@ type dim struct {
 	// percentage fills (officeAcrossBox).
 	acrossPlot bool
 	// autoLength is the length along d of the plot area the chart's
-	// automatic layout gives before any axis label takes room, 0 for a
-	// three-dimensional plot (powerPointHorizontalIntervals).
+	// automatic layout gives before any axis label takes room, though the
+	// file places the plot area, 0 for a three-dimensional plot
+	// (powerPointHorizontalIntervals, powerPointFlatLength).
 	autoLength float64
 	// bare is the length along d, a category axis across the page, of the
 	// plot area the automatic layout gives before d's own labels take room
@@ -358,10 +355,6 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			}
 		}
 	}
-	// settled is the plot area the automatic layout gives a flat plot
-	// PowerPoint counts a placed plot area's value axis on, as high as
-	// that layout counts it (officeCountLength), zero otherwise.
-	var settled typeset.Rect
 	// roomBack gives the whole room of the category labels back to the
 	// count of a right-angled box: one its height percentage sizes, and in
 	// PowerPoint one without in a placed plot area (officeCountLength).
@@ -390,9 +383,6 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		if pj != nil && pj.turned && !last {
 			counted = pj.layout(rd, g0, x, inner)
 		}
-		if settled.Width > 0 && settled.Height > 0 {
-			counted = settled
-		}
 		if pj != nil && pj.hp > 0 && rd.fixed != nil {
 			// In a placed plot area, the box with its depth's rise, at
 			// the plot area's size it fills (officeCountLength).
@@ -412,7 +402,6 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			d.whole = clear
 			d.boxed = pj != nil && pj.kept && c.PowerPoint
 			d.autoBox = autoBox && d.vertical
-			d.settled = settled.Width > 0 && settled.Height > 0
 			d.acrossPlot = !d.vertical && rd.officeAcrossBox(pj)
 			if d.acrossPlot {
 				d.counted = inner
@@ -458,21 +447,9 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			}
 		}
 	}
-	switch {
-	case rd.fixed == nil:
+	if rd.fixed == nil {
 		settle(avail)
-	case pj == nil && c.PowerPoint:
-		settle(auto)
-		x.bare = 0
-		settled = inner
-		for _, d := range ys {
-			if d.vertical {
-				settled.Height += rd.officeLabelExcess(d.other)
-				break
-			}
-		}
-		inner = *rd.fixed
-	default:
+	} else {
 		inner = *rd.fixed
 		if roomBack {
 			// The count reads the room the category labels take
@@ -954,13 +931,15 @@ func (rd *renderer) fitScale(d *dim) {
 			switch {
 			case d.vertical:
 				h := officeLabelLine(lineH)
+				length := rd.officeCountLength(d)
 				switch {
 				case d.autoBox:
 					h = powerPointBoxLabelHeight(float64(b.style.Size))
+				case rd.powerPointFlat(d):
+					h, length = lineH, powerPointFlatLength(d.autoLength, lineH)
 				case rd.c.PowerPoint:
 					h = powerPointLabelHeight(float64(b.style.Size))
 				}
-				length := rd.officeCountLength(d)
 				opt.maxCount = officeIntervals(length, h)
 				if !d.trimEnds {
 					// Office caps the data's span, not the axis
@@ -1239,10 +1218,11 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && (d.settled || d.autoBox || rd.officeLabelExcess(d.other) > 0 || d.roomBack && rd.officeLabelRoom(d.other) > 0) {
+	if d.officeScale && !d.category && (rd.powerPointFlat(d) || d.autoBox || rd.officeLabelExcess(d.other) > 0 || d.roomBack && rd.officeLabelRoom(d.other) > 0) {
 		// Office counts this axis at a length the category labels give
 		// back, or on another plot area's, and prints every label of
-		// that count (officeLabelExcess, officeCountLength).
+		// that count (officeLabelExcess, officeCountLength,
+		// powerPointFlatLength).
 		return
 	}
 	if d.labelSkip() > 0 {

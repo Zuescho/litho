@@ -189,6 +189,12 @@ func (rd *renderer) render(r typeset.Rect) {
 	}
 	plot := typeset.Rect{X: rem.X + dx, Y: rem.Y + dy, Width: rem.Width - 2*dx, Height: rem.Height - 2*dy}
 	rd.autoPlot = plot
+	if c.PowerPoint && c.PlotLayout != nil && !pie && !hierarchical(c) {
+		// PowerPoint counts the axes of a plot area the file places on
+		// the one its own automatic layout gives (powerPointFlatLength,
+		// powerPointHorizontalIntervals).
+		rd.autoPlot = rd.officeAutoPlot(r)
+	}
 	if l := c.PlotLayout; l != nil && l.Width > 0 && l.Height > 0 {
 		// A plot area the file places: its rectangle with the axis labels,
 		// or without them, as a pie's always is (oox's PlotAreaConverter,
