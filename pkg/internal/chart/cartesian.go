@@ -99,6 +99,10 @@ type dim struct {
 	// The geometry of the last layout pass.
 	inner  typeset.Rect
 	lineAt float64
+	// span is the axis's line on the page where a turned view carries
+	// it off inner's edge, the projection of that edge: the extent of the
+	// title Office centres on it (axisTitle); zero otherwise.
+	span   typeset.Rect
 	labels []tickLabel
 	ticks  []float64
 	// outside is where the labels go: -1 to the left or below, +1 to the
@@ -412,8 +416,12 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		}
 		for _, d := range all {
 			rd.placeLabels(d)
+			d.span = typeset.Rect{}
 			if pj != nil && last {
 				pj.moveLabels(d)
+				if pj.turned {
+					d.span = pj.edge(d)
+				}
 			}
 		}
 	}
@@ -1805,6 +1813,9 @@ func (rd *renderer) axisTitle(d *dim, ext typeset.Rect) {
 	office := rd.officeLayout()
 	if office {
 		along = d.inner
+		if d.span.Width > 0 || d.span.Height > 0 {
+			along = d.span
+		}
 	}
 	var cx, cy float64
 	if d.vertical {

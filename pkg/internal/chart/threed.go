@@ -1206,6 +1206,18 @@ func (p *projection) moveLabels(d *dim) {
 	}
 }
 
+// edge returns the page rectangle spanned by the line of d, an axis on
+// the front plane d.inner, once projected: from the projection of its
+// first end to that of its last.
+func (p *projection) edge(d *dim) typeset.Rect {
+	f := d.inner
+	a, b := p.at(f.X, d.lineAt, 0), p.at(f.X+f.Width, d.lineAt, 0)
+	if d.vertical {
+		a, b = p.at(d.lineAt, f.Y, 0), p.at(d.lineAt, f.Y+f.Height, 0)
+	}
+	return typeset.Rect{X: math.Min(a.X, b.X), Y: math.Min(a.Y, b.Y), Width: math.Abs(b.X - a.X), Height: math.Abs(b.Y - a.Y)}
+}
+
 // rowAxis returns the series axis that names the rows of g, nil when it
 // draws no labels.
 func (rd *renderer) rowAxis(p *projection, g *Group) *Axis {

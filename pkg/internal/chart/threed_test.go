@@ -992,3 +992,44 @@ func TestRender_TurnedSeriesAxisTitleFrame(t *testing.T) {
 		t.Error("no title drawn")
 	}
 }
+
+// baselines returns the origin of each text of frags, by its text.
+func baselines(frags []typeset.Fragment) map[string]typeset.Point {
+	out := map[string]typeset.Point{}
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) > 0 {
+			out[textOf(tx)] = tx.Origin
+		}
+	})
+	return out
+}
+
+// TestRender_TurnedTitleCentresOnItsProjectedAxis centres the unturned
+// title of a turned view's value axis on the axis as the view projects
+// it, its baseline halfway between those of the axis's first and last
+// labels, as Excel centres it.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel: the value axis titles of charts 1 and 3, turned and across,
+//     stand centred on the value labels, 161.6 and 631.3 pt down the page,
+//     where the labels' ends stand 118.4 to 206.6 and 587.2 to 675.4 pt
+//     down; the title under the category axis is centred on the front
+//     plane's projected edge, 307.7 pt across where the edge runs 210.7
+//     to 404.6. Centred on the front plane before its projection, they
+//     stood 8.4 and 3.3 pt lower and 4.5 pt to the right.
+func TestRender_TurnedTitleCentresOnItsProjectedAxis(t *testing.T) {
+	c := turned3D()
+	c.Axes[1].Labels = LabelNextTo
+	c.Axes[1].Style = TextStyle{Size: 10}
+	c.Axes[1].Title = &Title{Text: "V", Style: TextStyle{Size: 10}, Upright: true}
+	b := baselines(Render(context.Background(), ahem(t), c, chartRect))
+	lo, hi, title := b["0"], b["3"], b["V"]
+	if lo == (typeset.Point{}) || hi == (typeset.Point{}) || title == (typeset.Point{}) {
+		t.Fatalf("texts %v lack the labels 0 and 3 or the title", b)
+	}
+	if mid := (lo.Y + hi.Y) / 2; math.Abs(title.Y-mid) > 0.5 {
+		t.Errorf("title's baseline at %.2f, want %.2f, halfway between the labels' %.2f and %.2f", title.Y, mid, hi.Y, lo.Y)
+	}
+}
