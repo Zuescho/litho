@@ -346,12 +346,16 @@ func (p *chartReader) bands(e *Element) []chart.Frame {
 // variants).
 func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarkers bool) *chart.Series {
 	s := &chart.Series{}
-	idx, _ := Int(childVal(e, "idx"))
+	idx, hasIdx := Int(childVal(e, "idx"))
 	order, ok := Int(childVal(e, "order"))
 	if !ok {
 		order = idx
 	}
 	s.Index = max(0, min(order, chart.MaxSeries*8))
+	markerKey := s.Index
+	if hasIdx {
+		markerKey = max(0, idx)
+	}
 	s.Name = richText(e.Child(NSChart, "tx"))
 	s.NameRef = textOf(e.Child(NSChart, "tx").Child(NSChart, "strRef").Child(NSChart, "f"))
 	switch g.Kind {
@@ -390,6 +394,9 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 	}
 	if g.Kind == chart.Line || g.Kind == chart.Scatter || g.Kind == chart.Radar {
 		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers)
+		if s.Marker.Symbol == chart.MarkerAuto {
+			s.Marker.Symbol = officeAutoSymbol(markerKey)
+		}
 	}
 	if g.Kind == chart.Bar && boolVal(e, "invertIfNegative", unstatedInvert) {
 		s.Invert = p.invertFill(e)
@@ -410,6 +417,9 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 	for _, dp := range e.Kids() {
 		if dp.Is(NSChart, "dPt") && len(s.Points) < chart.MaxPoints {
 			pt := p.dataPoint(dp, g)
+			if pt.HasMarker && pt.Marker.Symbol == chart.MarkerAuto {
+				pt.Marker.Symbol = officeAutoSymbol(markerKey)
+			}
 			if filled(g) && spPr != nil && dp.Child(NSChart, "spPr") == nil {
 				// A point without its own shape properties takes the
 				// series' over the varied colour (oox's DataPointConverter).
@@ -894,6 +904,38 @@ func markerSymbol(name string) (chart.MarkerSymbol, bool) {
 		return chart.MarkerAuto, true
 	}
 	return chart.MarkerAuto, false
+}
+
+// officeAutoSymbols is the sequence of symbols Office gives series whose
+// marker is automatic (ECMA-376 Part 1, 21.2.3.27 ST_MarkerStyle auto),
+// one a series by its c:idx, then again from the first.
+var officeAutoSymbols = [...]string{"diamond", "square", "triangle", "x", "star", "circle", "plus", "dot", "dash"}
+
+// officeAutoSymbol returns the symbol Office draws for an automatic marker
+// of the series of index idx (c:idx, not c:order nor the series' place
+// among the drawn ones), mapped as [markerSymbol] maps the names.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: auto_marker_excel10's twelve series without
+//     c:marker print diamond, square, triangle, x, star, circle, plus, dot
+//     (a bar right of the centre), dash, then diamond, square, triangle
+//     again, in the legend as in the plot.
+//   - libreoffice/xlsx: axis_title_default_rotation's six scatter series
+//     over two groups print diamond to circle by c:idx; dispBlanksAs_2007's
+//     two print diamond and square.
+//   - openxmlsdk/xlsx: VendorScorecardReport_TP10194032.xltx charts 3 to 6
+//     print x, star, circle and plus for idx 3 to 6 after three series of
+//     c:symbol none; chart 2 adds diamond, square and triangle for idx 0
+//     to 2.
+//   - libreoffice/pptx: chart2/tdf105517.pptx's series of idx 2 and order 1
+//     prints triangles; tdf137691_dataTable.pptx's idx 0, whose c:marker
+//     states no symbol, prints diamonds. poi/pptx: slideshow/scatter-chart.pptx
+//     prints diamonds for idx 0.
+//   - litho/docx, the other Word corpora: no automatic marker.
+func officeAutoSymbol(idx int) chart.MarkerSymbol {
+	sym, _ := markerSymbol(officeAutoSymbols[max(0, idx)%len(officeAutoSymbols)]) // every name of the sequence maps
+	return sym
 }
 
 // unstatedInvert is whether a bar series that states no invertIfNegative

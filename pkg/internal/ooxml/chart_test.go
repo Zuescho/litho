@@ -1229,3 +1229,32 @@ func TestSavedBy2007(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_OfficeAutoMarkers gives a series whose marker is
+// automatic Office's symbol of its c:idx, whatever its c:order, and a
+// point whose marker is automatic the same.
+func TestChartFromElement_OfficeAutoMarkers(t *testing.T) {
+	s := func(idx, order, marker, extra string) string {
+		return `<c:ser><c:idx val="` + idx + `"/><c:order val="` + order + `"/>` + marker +
+			`<c:val><c:numRef><c:f>Sheet1!$B$2</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val>` + extra + `</c:ser>`
+	}
+	plot := `<c:lineChart><c:grouping val="standard"/>` +
+		s("2", "0", "", "") +
+		s("4", "1", `<c:marker><c:symbol val="auto"/></c:marker>`, "") +
+		s("9", "2", `<c:marker><c:size val="9"/></c:marker>`, "") +
+		s("3", "3", `<c:marker><c:symbol val="none"/></c:marker>`, `<c:dPt><c:idx val="0"/><c:marker><c:symbol val="auto"/></c:marker></c:dPt>`) +
+		`<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	c := readChart(t, chartXML("", "", plot), false)
+	ss := c.Groups[0].Series
+	if len(ss) != 4 {
+		t.Fatalf("%d series, want 4", len(ss))
+	}
+	for i, want := range []chart.MarkerSymbol{chart.MarkerArrowUp, chart.MarkerAsterisk, chart.MarkerDiamond, chart.MarkerNone} {
+		if got := ss[i].Marker.Symbol; got != want {
+			t.Errorf("series %d: symbol %d, want %d", i, got, want)
+		}
+	}
+	if p := ss[3].Points; len(p) != 1 || p[0].Marker.Symbol != chart.MarkerX {
+		t.Errorf("point of idx 3: %+v, want the x symbol", p)
+	}
+}
