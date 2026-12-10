@@ -922,6 +922,9 @@ type RunStyle struct {
 	Highlight css.Color
 	// Spacing is the extra space between characters in points.
 	Spacing float64
+	// NoKerning sets the run without the font's pair kerning; the
+	// default kerns.
+	NoKerning bool
 	// Script raises or lowers the text, Baseline for neither; Rise is the
 	// shift as a fraction of the size, positive up, when the file gives
 	// one (21.1.2.3.9 baseline; ODF style:text-position), 0 for the

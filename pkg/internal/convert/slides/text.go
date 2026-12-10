@@ -1471,7 +1471,7 @@ func (b *builder) textStyle(rs *RunStyle, k float64) text.Style {
 	if lang == "" {
 		lang = b.lang
 	}
-	return text.Style{Families: families(rs.Families), Weight: w, Italic: rs.Italic, Size: scaledSize(rs.Size, k), Lang: lang, Color: colorOf(textColor(rs.Color))}
+	return text.Style{Families: families(rs.Families), Weight: w, Italic: rs.Italic, Size: scaledSize(rs.Size, k), Lang: lang, Color: colorOf(textColor(rs.Color)), NoKerning: rs.NoKerning}
 }
 
 // textColor returns the colour text of colour c is drawn in: black for
@@ -1579,6 +1579,9 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 		if rs.DoubleStrike && !rs.Underline {
 			st.TextDecorationStyle = css.DecorationDouble
 		}
+	}
+	if rs.NoKerning {
+		st.FontKerning = css.KerningNone
 	}
 	if sp := rs.Spacing; sp != 0 && !math.IsNaN(sp) {
 		switch {

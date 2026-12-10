@@ -56,6 +56,26 @@ func TestText_RunStyleResolution(t *testing.T) {
 				t.Errorf("faces %q colour %+v", s.Families, s.Color)
 			}
 		}},
+		{"size under the kern value is not kerned", body(`<a:bodyPr/><a:p><a:r><a:rPr sz="1100" kern="1200"/><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
+			if !r.Style.NoKerning {
+				t.Errorf("an 11 pt run under kern 1200 kerns")
+			}
+		}},
+		{"size at the kern value is kerned", body(`<a:bodyPr/><a:p><a:r><a:rPr sz="1200" kern="1200"/><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
+			if r.Style.NoKerning {
+				t.Errorf("a 12 pt run at kern 1200 is not kerned")
+			}
+		}},
+		{"kern value from the list style", body(`<a:bodyPr/><a:lstStyle><a:lvl1pPr><a:defRPr sz="1000" kern="1200"/></a:lvl1pPr></a:lstStyle><a:p><a:r><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
+			if !r.Style.NoKerning {
+				t.Errorf("a 10 pt run under its list style's kern 1200 kerns")
+			}
+		}},
+		{"no kern value kerns every size", body(`<a:bodyPr/><a:p><a:r><a:rPr sz="600"/><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
+			if r.Style.NoKerning {
+				t.Errorf("a run without kern is not kerned")
+			}
+		}},
 		{"text of no fill", body(`<a:bodyPr/><a:p><a:r><a:rPr><a:noFill/></a:rPr><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
 			if r.Style.Color.A != 0 || r.Style.Color == (css.Color{}) {
 				t.Errorf("colour %+v, want a transparent one other than the zero colour", r.Style.Color)

@@ -994,6 +994,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 			s.Size = min(float64(n)/100, maxTextSize)
 		}
 	}
+	s.NoKerning = unkerned(c, s.Size)
 	if v, ok := c.attr("b"); ok {
 		s.Bold = ooxml.OnOff(v, true)
 	}
@@ -1073,6 +1074,35 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	}
 	s.Paint = r.runPaint(c, sc)
 	return s
+}
+
+// unkerned reports whether a run of size points is set without the
+// font's pair kerning: kern along c, the least size in hundredths of a
+// point that kerns, is stated and above size (ECMA-376 Part 1, 21.1.2.3.9
+// rPr kern). Kerning stays on where no kern is stated, at every size, as
+// the clause has it. The stated size decides, before any autofit scale.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx, litho/pptx, openxmlsdk/pptx, poi/pptx: the slide
+//     text PowerPoint prints in Calibri at or over a stated kern of 1200
+//     (2,296 words holding a pair of Carlito's, 202 runs of one size)
+//     takes 0.89 of Carlito's kerning by a least-squares fit of each
+//     word's width between its first and last glyph, the median word 0.98;
+//     Arial in the same case, 0.93 of Arial's own pairs (9 words). Under
+//     it, 580 Calibri words take 0.07 and 76 Arial words -0.11: not
+//     kerned.
+//   - probe, pptx: 14 pt Arial text boxes with kern 1200 in 24 decks, 93
+//     words holding a pair, take 0.96 of Arial's kerning.
+//   - litho/pptx text-autofit: 20 pt text shrunk to 5 pt by its autofit
+//     scale stays kerned.
+func unkerned(c chain, size float64) bool {
+	v, ok := c.attr("kern")
+	if !ok {
+		return false
+	}
+	n, ok := ooxml.Int(v)
+	return ok && float64(n)/100 > size
 }
 
 // underlineApart reads the underline's own fill and line along c
