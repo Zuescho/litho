@@ -113,7 +113,8 @@ func TestOfficeSizedLeft(t *testing.T) {
 }
 
 // TestOfficeSizedColumns locks how many columns a sized Office legend's
-// width holds: each the widest entry's text and the inset.
+// width holds: each its widest entry's text where officeSizedLeft puts it
+// and officeSizedColumnPad.
 //
 // # Corpus evidence
 //
@@ -121,6 +122,9 @@ func TestOfficeSizedLeft(t *testing.T) {
 //     pt wide, two 80.6 and 94.03 pt wide; nine, "Seventh" 36.69 pt, in two
 //     columns 115.2 pt wide and three 172.8 pt wide; three 17 pt bold,
 //     "North" 45.32 pt, in two 163.8 pt wide.
+//   - probe, pptx: the three entries in 10 pt Arial in one column up to
+//     76.0 pt wide and in two from 77.5 pt; in 14 pt Arial ("North" 34.23
+//     pt) in one up to 102.5 pt and in two from 105.0 pt.
 func TestOfficeSizedColumns(t *testing.T) {
 	for _, tc := range []struct {
 		w, widest, size float64
@@ -133,8 +137,12 @@ func TestOfficeSizedColumns(t *testing.T) {
 		{172.8, 36.69, 10, 9, 3},
 		{163.8, 45.32, 17, 3, 2},
 		{400, 24.45, 10, 3, 3},
+		{76.0, 24.45, 10, 3, 1},
+		{77.5, 24.45, 10, 3, 2},
+		{102.5, 34.23, 14, 3, 1},
+		{105.0, 34.23, 14, 3, 2},
 	} {
-		if got := officeSizedColumns(tc.w, tc.widest, tc.size*officeSizedInset, tc.n); got != tc.want {
+		if got := officeSizedColumns(tc.w, tc.widest, tc.size, tc.size*officeSizedInset, tc.n); got != tc.want {
 			t.Errorf("%d entries, the widest %.2f pt, in %.2f pt: %d columns, want %d", tc.n, tc.widest, tc.w, got, tc.want)
 		}
 	}

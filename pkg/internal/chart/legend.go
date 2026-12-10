@@ -306,7 +306,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			tallest = max(tallest, inkHeight(e.label))
 			widest = max(widest, e.label.w)
 		}
-		cols = officeSizedColumns(sized.Width, widest, inset, n)
+		cols = officeSizedColumns(sized.Width, widest, fs, inset, n)
 		rows = min(officeSizedRows(entries, sized.Height, fs), (n+cols-1)/cols)
 		n = min(n, rows*cols)
 		entries = entries[:n]
@@ -682,11 +682,13 @@ func officeSizedRows(entries []legendEntry, h, size float64) int {
 
 // officeSizedColumns returns how many columns a legend beside the plot
 // area, w points wide as the file states it, lays its n entries out in
-// under Office's rules: as many equal columns, at least one and at most n,
-// as each hold the widest entry's text, widest points, unbroken, and inset,
-// the room its key takes (officeSizedInset). The entries fill the columns
-// row by row; the rows are as many as the height holds (officeSizedRows)
-// or as the entries need, whichever is fewer.
+// under Office's rules, for its font size in points: as many equal
+// columns, at least one and at most n, as each hold the widest entry's
+// text, widest points, unbroken, where officeSizedLeft puts it (inset
+// points from the column's edge at least), and officeSizedColumnPad after
+// it. The entries fill the columns row by row; the rows are as many as
+// the height holds (officeSizedRows) or as the entries need, whichever is
+// fewer.
 //
 // # Corpus evidence
 //
@@ -704,9 +706,30 @@ func officeSizedRows(entries []legendEntry, h, size float64) int {
 //   - probe, pptx: three 17 pt bold entries, "North" 45.32 pt, in two
 //     columns 81.98 pt apart in a legend 163.8 pt wide, whether its height,
 //     51.31 to 64.13 pt, holds two rows of one line or three.
-func officeSizedColumns(w, widest, inset float64, n int) int {
-	return numeric.ClampInt(w/float64(widest+inset), 1, max(1, n))
+//   - probe, pptx: the three 10 pt Arial entries in one column in legends
+//     68.5 to 76.0 pt wide and in two from 77.5 pt; in 14 pt Arial, "North"
+//     34.23 pt, in one up to 102.5 pt and in two from 105.0 pt. The widest
+//     text and the inset alone, 1.13 em, would split them from 71.5 and
+//     102.5 pt; the text placed by officeSizedLeft ends 1.68 and 1.20 pt
+//     before the column's end where PowerPoint keeps one column, 2.05 and
+//     1.99 pt where it makes two.
+func officeSizedColumns(w, widest, size, inset float64, n int) int {
+	cols := 1
+	for k := 2; k <= n; k++ {
+		share := w / float64(k)
+		if officeSizedLeft(0, share, widest, size, inset)+widest+officeSizedColumnPad > share {
+			break
+		}
+		cols = k
+	}
+	return cols
 }
+
+// officeSizedColumnPad is the least room, in points, a column of a sized
+// Office legend keeps right of its widest text where officeSizedLeft puts
+// it (officeSizedColumns): inside the bounds PowerPoint's prints leave,
+// 1.68 to 1.99 pt at 10 and 14 pt.
+const officeSizedColumnPad = 1.8
 
 // officeSizedInset is the part of the stated width of a legend, in ems of
 // its font, that its square keys, their gaps and pads take from its text
