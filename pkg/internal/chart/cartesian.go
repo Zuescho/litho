@@ -1104,20 +1104,15 @@ func (rd *renderer) placeLabels(d *dim) {
 			}
 		}
 	}
-	if breakable && !d.vertical && maxW > 0 && st.Rotation == 0 {
-		switch {
-		case rd.office():
-			if !rd.officeWholeWords(items, blocks, st, slot, maxW) {
-				breakable = false
-				blocks = measure(st, 0)
-			}
-		case !overlap && rd.breaksWord(items[min(1, len(items)):], blocks[min(1, len(blocks)):], st, maxW):
-			// A label whose words break inside a word keeps its words whole
-			// on one line instead (chart2's VCartesianAxis::createTextShapes,
-			// after lcl_hasWordBreak).
-			breakable = false
-			blocks = measure(st, 0)
-		}
+	// steps chooses Office's categories to label with their breaks
+	// (officeStep), once place is defined.
+	steps := rd.office() && breakable && d.time == nil && !d.vertical && maxW > 0 && st.Rotation == 0
+	if breakable && !d.vertical && maxW > 0 && st.Rotation == 0 && !steps && !overlap && rd.breaksWord(items[min(1, len(items)):], blocks[min(1, len(blocks)):], st, maxW) {
+		// A label whose words break inside a word keeps its words whole on
+		// one line instead (chart2's VCartesianAxis::createTextShapes, after
+		// lcl_hasWordBreak).
+		breakable = false
+		blocks = measure(st, 0)
 	}
 	var drawn []*block
 	officeTurn := false
@@ -1160,7 +1155,29 @@ func (rd *renderer) placeLabels(d *dim) {
 			d.labels = append(d.labels, l)
 		}
 	}
-	place(blocks)
+	if steps {
+		n := min(d.n, len(d.names))
+		var fits func(int) bool
+		for _, k := range officeSteps(n, d.labelSkip(), overlap) {
+			if overlap && d.labelSkip() == 0 {
+				if fits == nil {
+					fits = rd.officeFits(d, st, slot)
+				}
+				if !fits(k) {
+					continue
+				}
+			}
+			items, blocks, breakable = rd.officeStep(d, st, k, slot)
+			place(blocks)
+			if !overlapping(d.labels) || overlap && d.labelSkip() > 0 {
+				return
+			}
+		}
+		// Labels free to turn that overlap turn below, a stated skip's
+		// every one.
+	} else {
+		place(blocks)
+	}
 	// Labels kept whole that still overlap turn by 45 degrees, on a
 	// horizontal axis whose labels are not turned already (chart2's
 	// canAutoAdjustLabelPlacement and autoRotate45).
@@ -1202,11 +1219,12 @@ func (rd *renderer) placeLabels(d *dim) {
 // categories are text: every labelSkip-th category is labelled from the
 // first, each label printed though it overlaps its neighbours, 0 when the
 // file leaves the choice to the application, which thins labels that
-// overlap (ECMA-376 Part 1, 21.2.2.208 tickLblSkip). The width a label
-// breaks at and the automatic turn of labels that overlap, where the file
-// lets them turn, stay as without a skip: no print shows a skip of more
-// than 1, or one beside labels free to turn. A date axis keeps its own
-// count.
+// overlap (ECMA-376 Part 1, 21.2.2.208 tickLblSkip). Under Office's rules
+// a label breaks in the room of labelSkip categories (officeStep); under
+// LibreOffice's, and for labels free to turn, the width a label breaks at
+// and the automatic turn of labels that overlap stay as without a skip:
+// no print shows a skip beside labels free to turn. A date axis keeps its
+// own count.
 //
 // # Corpus evidence
 //

@@ -788,9 +788,10 @@ func TestRender_OfficeCategoryWholeWords(t *testing.T) {
 		return out
 	}
 	t.Run("a word wider than the ticks' distance", func(t *testing.T) {
-		// Ticks 30.74 pt apart, "AAAA" 40 pt wide.
+		// Ticks 30.74 pt apart, "AAAA" 40 pt wide, every label stated.
 		c := officeChart(1, 2, 3)
 		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAA B", "CC D", "EE F")}
+		c.Axes[0].LabelSkip = 1
 		got := lines(c)
 		if len(got) == 0 {
 			t.Fatal("no category label")
@@ -808,6 +809,48 @@ func TestRender_OfficeCategoryWholeWords(t *testing.T) {
 		c.PlotLayout = &ManualLayout{X: 0.1, Y: 0.1, Width: 93.0 / 149, Height: 0.5, Inner: true}
 		c.Groups[0].Series[0].Categories = Data{Values: strs("AAA B", "CC D", "EE F")}
 		if got, want := strings.Join(lines(c), "|"), "AAA |B|CC |D|EE |F"; got != want {
+			t.Errorf("labels = %q, want %q", got, want)
+		}
+	})
+}
+
+// TestRender_OfficeCategorySteps holds the unturned category labels of an
+// axis under OfficeRules to Office's choice: every step-th label from the
+// first, for the first step of every ceil(n/k) whose labels, broken in the
+// room of step categories, do not overlap; a stated skip breaks its labels
+// in the room of the skip.
+func TestRender_OfficeCategorySteps(t *testing.T) {
+	lines := func(c *Chart, r typeset.Rect) (string, float64) {
+		c.Axes[0].Overlap = true
+		inner, frags := plotBounds(t, c, r)
+		var out []string
+		for _, s := range texts(frags) {
+			if s != "" && (s[0] < '0' || s[0] > '9') {
+				out = append(out, s)
+			}
+		}
+		return strings.Join(out, "|"), inner.Width / float64(len(c.Groups[0].Series[0].Values.Values))
+	}
+	names := strs("AAA BBB", "CCC DDD", "EEE FFF", "GGG HHH")
+	t.Run("every other label, broken in two categories", func(t *testing.T) {
+		// Ticks about 18 pt apart: words of 30 pt break in the room of
+		// two categories. Every third label, broken in the room of three,
+		// would fit as well: Office takes every other.
+		c := officeChart(1, 2, 3, 4)
+		c.Groups[0].Series[0].Categories = Data{Values: names}
+		got, slot := lines(c, typeset.Rect{Width: 130, Height: 145.2})
+		if slot < 15 || slot > 20 {
+			t.Fatalf("ticks %.2f pt apart, want 15 to 20", slot)
+		}
+		if want := "AAA |BBB|EEE |FFF"; got != want {
+			t.Errorf("labels = %q, want %q", got, want)
+		}
+	})
+	t.Run("a stated skip breaks in its room", func(t *testing.T) {
+		c := officeChart(1, 2, 3, 4)
+		c.Groups[0].Series[0].Categories = Data{Values: names}
+		c.Axes[0].LabelSkip = 2
+		if got, want := func() string { s, _ := lines(c, typeset.Rect{Width: 130, Height: 145.2}); return s }(), "AAA |BBB|EEE |FFF"; got != want {
 			t.Errorf("labels = %q, want %q", got, want)
 		}
 	})
