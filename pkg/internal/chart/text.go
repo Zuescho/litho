@@ -102,6 +102,9 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 		maxW = 1e4
 	}
 	ts := textStyle(st)
+	if rd.office() && maxW < 1e4 && officeJoins(s) {
+		s = rd.officeLines(s, ts, maxW)
+	}
 	lines, _, err := rd.fonts.Layout(rd.ctx, []text.Run{{Text: s, Style: ts}}, maxW, text.Options{Whitespace: text.Preserve})
 	if err != nil || len(lines) == 0 {
 		return nil
@@ -132,19 +135,27 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 }
 
 // widestWord returns the advance in st of the widest word of s: the widest
-// piece of s between two line break opportunities (UAX #14), the spaces
-// that end it left out.
+// piece of s between two line break opportunities (UAX #14, as Office
+// takes them under [OfficeRules]: officeSegments), the spaces that end it
+// left out.
 func (rd *renderer) widestWord(s string, st TextStyle) float64 {
 	r := []rune(s)
 	if len(r) > maxLabelRunes {
 		r = r[:maxLabelRunes]
 	}
-	var seg segmenter.Segmenter
-	seg.Init(r)
+	var words []string
+	if rd.office() {
+		words = officeSegments(string(r))
+	} else {
+		var seg segmenter.Segmenter
+		seg.Init(r)
+		for it := seg.LineIterator(); it.Next(); {
+			words = append(words, string(it.Line().Text))
+		}
+	}
 	w := 0.0
-	for it := seg.LineIterator(); it.Next(); {
-		word := strings.TrimRightFunc(string(it.Line().Text), unicode.IsSpace)
-		if b := rd.measure(word, st, 0); b != nil {
+	for _, word := range words {
+		if b := rd.measure(strings.TrimRightFunc(word, unicode.IsSpace), st, 0); b != nil {
 			w = max(w, b.w)
 		}
 	}
