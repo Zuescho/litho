@@ -1290,7 +1290,7 @@ func (rd *renderer) rowTitle(p *projection, a *Axis) *block {
 //   - openxmlsdk/pptx: v2FxTestFiles/presentation/Chart_3D_Column_.pptx:
 //     PowerPoint draws tick marks at the rows' bounds and sets each name
 //     16.9 pt right of the edge, centred on its row, as it sets the value
-//     labels 16.9 pt left of theirs (officeSideLabelGap of 18 pt).
+//     labels 16.9 pt left of theirs (officeSideGap).
 func (rd *renderer) rowLabels(p *projection, g *Group, f typeset.Rect) {
 	a := rd.rowAxis(p, g)
 	if a == nil {
@@ -1308,7 +1308,7 @@ func (rd *renderer) rowLabels(p *projection, g *Group, f typeset.Rect) {
 		ticks = len(g.Series)
 	}
 	if p.turned {
-		gap = float64(officeSideLabelGap * fontSize(a.Style.Size))
+		gap = rd.officeSideGap(a.Style)
 		if rowTicks(a) {
 			for i := range ticks {
 				q := p.at(edge, f.Y+f.Height, float64(float64(i)*p.rowDepth))

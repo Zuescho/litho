@@ -29,8 +29,13 @@ const (
 	// from the room of its axis labels.
 	officeLegendGap = 6.0
 	// officeSideLabelGap separates the plot area from the labels of an
-	// axis beside it, in ems of their font size.
+	// axis beside it in Excel and Word, in ems of their font size
+	// (officeSideGap).
 	officeSideLabelGap = 0.928
+	// powerPointSideLabelGap separates the plot area from the labels of an
+	// axis beside it in PowerPoint, in parts of their face's ascent and
+	// descent (officeSideGap).
+	powerPointSideLabelGap = 0.76
 	// office2016SideLabelGap, in points whatever the labels' size,
 	// replaces officeSideLabelGap in an Office 2016 chart.
 	office2016SideLabelGap = 6.6
@@ -391,17 +396,14 @@ func (rd *renderer) officeTitle(t *Title, r typeset.Rect) (float64, bool) {
 }
 
 // officeLabelGap returns the distance Office keeps between the plot area
-// and the labels of d, whose font is size points.
+// and the labels of d, set in st: officeSideGap beside it,
+// officeUnderLabelGap ems under or over it.
 //
 // # Corpus evidence
 //
-//   - probe, xlsx: the right edge of Excel's value labels lies 7.43, 9.28,
-//     12.99 and 16.70 pt left of the plot area at 8, 10, 14 and 18 pt,
-//     with tick marks outside the axis; the top of 10 pt category labels
-//     6.34 pt under it.
-//   - litho/xlsx: 9.28 pt for 10 pt value labels without tick marks.
-//   - litho/docx: Word keeps 8.35 pt beside 9 pt value labels and 5.71 pt
-//     over 9 pt category labels.
+//   - probe, xlsx: the top of Excel's 10 pt category labels lies 6.34 pt
+//     under the plot area.
+//   - litho/docx: Word keeps 5.71 pt over 9 pt category labels.
 //   - litho/docx: Word keeps 6.53 and 6.36 pt beside the 8 pt value
 //     labels of charts-chartex's waterfall and histogram, Office 2016
 //     charts (office2016SideLabelGap), and 7.0 pt beside its funnel's
@@ -410,14 +412,83 @@ func (rd *renderer) officeTitle(t *Title, r typeset.Rect) (float64, bool) {
 //     labels of chartex's histogram and 6.84 pt beside its funnel's
 //     category labels; libreoffice/pptx: 6.47 pt beside funnel-pp1's
 //     12 pt ones, where a gap in ems would give 9.8.
-func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
+func (rd *renderer) officeLabelGap(d *dim, st TextStyle) float64 {
 	if d.vertical && rd.c.Office2016 {
 		return office2016SideLabelGap
 	}
 	if d.vertical {
+		return rd.officeSideGap(st)
+	}
+	return float64(officeUnderLabelGap * fontSize(st.Size))
+}
+
+// officeSideGap returns the distance Office keeps between the plot area
+// and the labels of an axis beside it, set in st. PowerPoint keeps
+// powerPointSideLabelGap of the ascent and descent of st's face,
+// lineHeight(size) for a face without metrics; Excel and Word keep
+// officeSideLabelGap ems, and so does PowerPoint when the fonts hold
+// neither st's first family nor a metric-compatible stand-in for it. Tick
+// marks outside the axis do not widen it. The edge of a label is the end of
+// its advance.
+//
+// Excel's references in Arial fit PowerPoint's rule as well (8.55 pt at 10
+// pt, where the em gap gives 9.28), but the plot area of those charts ends
+// short of Excel's at the right, and the em gap's wider room hides it:
+// Excel and Word keep the em gap, which is the same in Calibri.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: the right edge of Excel's value labels lies 7.43, 9.28,
+//     12.99 and 16.70 pt left of the plot area at 8, 10, 14 and 18 pt
+//     Calibri (ascent and descent 1.2207 ems), with tick marks outside
+//     the axis; PowerPoint's rule gives 7.42, 9.28, 12.99 and 16.70 pt.
+//   - litho/xlsx: 9.28 pt for 10 pt Calibri value labels without tick
+//     marks.
+//   - litho/docx: Word keeps 8.35 pt beside 9 pt Calibri value labels.
+//   - libreoffice/xlsx: Excel keeps 8.55 to 8.57 pt beside 10 pt Arial
+//     value labels (chart2/bartest-stroke.xlsx, deleted_data_labels.xlsx;
+//     poi/xlsx spreadsheet/64450.xlsx), 9.20 to 9.28 pt beside 10 pt
+//     Calibri ones and 8.26 to 8.35 pt beside 9 pt Calibri ones on 31
+//     charts. With PowerPoint's rule the Arial charts score lower
+//     (bartest-stroke layout 0.9534 to 0.9483): their category labels
+//     drift up to 0.78 pt left of Excel's across the plot area.
+//   - probe, pptx: test.pptx's columns flat in placed plot areas, the
+//     labels' advance ending 9.19, 12.90 and 16.64 pt left of the axis at
+//     10, 14 and 18 pt Calibri and 8.53, 11.96 and 15.00 pt in Arial (1.117
+//     ems), regular and bold alike; 15.00 to 15.65 pt on 27 slides in 18 pt
+//     bold Arial; this rule gives 9.28, 12.99, 16.70, 8.49, 11.88 and
+//     15.28 pt, where ems give 9.28, 12.99, 16.70, 9.28, 12.99 and 16.70.
+//   - probe, pptx: the same chart in automatic plot areas, whose left edge
+//     PowerPoint rounds to 0.72 pt: 8.11 to 8.75 pt on 63 slides at 10 pt
+//     Arial, 8.89 to 8.98 pt on 17 at 10 pt Calibri, 15.03 to 15.55 pt on
+//     23 at 18 pt Arial and 16.61 pt on 119 at 18 pt Calibri, 26 of them
+//     without tick marks.
+//   - probe, pptx: right-angled 3-D boxes in automatic plot areas, from
+//     the front plane: 8.90 to 9.59, 10.76 to 11.46, 16.46 to 17.01 and
+//     21.91 to 22.58 pt at 10, 12, 18 and 24 pt Calibri (the rule 9.28,
+//     11.13, 16.70, 22.27), 11.86 to 12.39 at 14 pt bold Arial (11.88),
+//     14.97 to 15.85 at 18 pt bold Arial (15.28), 20.33 to 20.98 at 24 pt
+//     Arial (20.38) and 20.11 to 20.73 at 24 pt Times New Roman (1.107
+//     ems, 20.19); in placed ones 15.00 to 15.82 pt on the 18 pt bold Arial
+//     slides whose labels stay where the plot area puts them.
+//   - libreoffice/pptx: chart2/1904NullDate.pptx and tdf60316.pptx print
+//     12 pt Aptos labels 10.82 pt left of the plot area; the fonts hold no
+//     Aptos, and Noto Sans in its place (1.362 ems) would give 12.42 pt,
+//     where ems give 11.14.
+func (rd *renderer) officeSideGap(st TextStyle) float64 {
+	size := fontSize(st.Size)
+	if !rd.c.PowerPoint || rd.fonts == nil || len(st.Families) > 0 && !rd.fonts.Covers(st.Families[0], true, '0') {
+		// A substitute's metrics say nothing of the face PowerPoint
+		// prints with: the gap keeps Office's measure in ems.
 		return float64(officeSideLabelGap * size)
 	}
-	return float64(officeUnderLabelGap * size)
+	ext := lineHeight(size)
+	if b := rd.measure("0", st, 0); b != nil && len(b.lines) > 0 {
+		if h := b.lines[0].Ascent + b.lines[0].Descent; numeric.Positive(h) {
+			ext = h
+		}
+	}
+	return float64(powerPointSideLabelGap * ext)
 }
 
 // powerPointPlacedLabels reports d, an axis of a plot area the file places
@@ -453,10 +524,10 @@ func (rd *renderer) officeLabelGap(d *dim, size float64) float64 {
 //     gap and line put them 4.3 and 1.1 pt higher and Office's within 0.5
 //     pt (17 pt ones 1.3 pt lower). The right edge of the 18 pt value labels
 //     lies 14.9 to 15.7 pt left of the axis, as under an automatic plot
-//     area, where LibreOffice's gap leaves 7.1 pt: on the 58 slides whose
-//     labels stay where the plot area puts them, they print 7.7 to 9.6 pt
-//     left of where LibreOffice's gap puts them, and 0.0 to 2.0 pt right of
-//     where Office's does.
+//     area, where LibreOffice's gap leaves 7.1 pt and Office's 15.28 pt
+//     (officeSideGap): on the 58 slides whose labels stay where the plot
+//     area puts them, they print 7.7 to 9.6 pt left of where LibreOffice's
+//     gap puts them.
 //   - probe, pptx: 2-D placed plot areas print their value labels 14.9 pt
 //     left of the axis as well, 7.8 pt left of LibreOffice's gap; Office's
 //     gap there moves the automatic layout PowerPoint counts on (settle) and
@@ -920,7 +991,7 @@ func (rd *renderer) officeLabelExcess(x *dim) float64 {
 	if line == 0 {
 		return 0
 	}
-	return math.Max(0, ext-rd.officeLabelGap(x, fontSize(x.style().Size))-line)
+	return math.Max(0, ext-rd.officeLabelGap(x, x.style())-line)
 }
 
 // officeIntervals returns the most major intervals Office's automatic
@@ -1147,9 +1218,8 @@ func (rd *renderer) valueLabelsInset(ys []*dim) (float64, bool) {
 // powerPointLabelClearance is the least distance, in points, from the
 // chart's left edge to the first value labels of PowerPoint's placed box at
 // which it counts the value axis on the plot area alone
-// (powerPointLabelsClear), measured on litho's labels, which stand 0.6 to
-// 0.7 pt left of PowerPoint's (officeSideLabelGap against PowerPoint's own
-// gap).
+// (powerPointLabelsClear), measured on litho's first labels, laid out at
+// Office's gap (officeSideGap) on the untrimmed axis.
 //
 // # Corpus evidence
 //
@@ -1159,20 +1229,19 @@ func (rd *renderer) valueLabelsInset(ys []*dim) (float64, bool) {
 //     408.6 to 413.1 pt wide print 0 to 90 by 10, the count with the
 //     category labels' room, and frames 414.6 pt wide and more 0 to 100 by
 //     20, the count on the plot area alone (eight slides, gap widths 50 to
-//     300, depth percentages 100 and 300, one series or three); first
-//     labels "100" there would print 4.86 and 5.03 pt from the edge, and
-//     litho's stand 4.16 and 4.36 pt from it.
+//     300, depth percentages 100 and 300, one series or three); litho's
+//     first labels "100" stand 5.59 and 5.78 pt from the edge at 413.1 and
+//     414.6 pt.
 //   - probe, pptx: the same chart over data to 9, plot areas 191.1 to 235.2
 //     pt high, prints 0 to 10 by 2 on six slides, where the room or the
-//     trimmed axis counts by 1 on five: "10" stands 14.3 pt from the edge.
-//     Over data to 90 and 900 in the same frames, "100" and "1000" stand
-//     4.7 pt and less from it, and the counts take the room.
+//     trimmed axis counts by 1 on five: "10" stands 13.8 to 14.8 pt from
+//     the edge. Over data to 90 and 900 in the same frames, "100" and
+//     "1000" stand 5.6 pt and less from it, and the counts take the room.
 //   - probe, pptx: on all 78 placed boxes without hPercent of the decks the
-//     rule counts as PowerPoint does: litho's first labels stand 4.16 pt or
-//     less from the edge on every slide that needs the room, 4.36 pt or more
-//     on every one that needs the plot area alone; the slides that count
-//     alike either way stand 4.28 to 5.42 pt from it.
-const powerPointLabelClearance = 4.26
+//     rule counts as PowerPoint does: litho's first labels stand 5.59 pt or
+//     less from the edge on the 38 slides that need the room, 5.78 pt or
+//     more on the 13 that need the plot area alone.
+const powerPointLabelClearance = 5.68
 
 // powerPointLabelInset is the least distance, in points, PowerPoint keeps
 // from the chart's left edge to the first value labels of its right-angled
@@ -1748,13 +1817,13 @@ func (rd *renderer) placedLegendRoom() bool {
 //     Calibri: no line of the face, no share of a flat plot's label
 //     (powerPointLabelHeight, 17.13 and 22.25 pt at 14 and 18 pt) and no
 //     length added to the front plane fits them all; the printed size (13.68
-//     at 14 pt) and 1.75 to 1.80 pt does. On litho's front planes, 0.2 to
-//     0.6 pt shorter than PowerPoint's at 18 pt (labelRoomFrom), the windows
-//     are (11.55, 12.06], (14.91, 15.62], (19.67, 19.70] and (19.58, 20.61]
-//     pt, 1.67 to 1.70 pt over the printed size: this lead counts all 96
-//     slides as PowerPoint does. Giving the category labels' whole room
-//     back on these front planes, as a placed box does, counts 17 of them a
-//     step finer.
+//     at 14 pt) and 1.75 to 1.80 pt does. On litho's front planes, within
+//     0.5 pt of PowerPoint's, which rounds them to 0.72 pt (labelRoomFrom),
+//     the windows are (11.43, 12.06], (14.91, 15.62], (19.693, 19.696] and
+//     (19.58, 20.61] pt, 1.693 to 1.696 pt over the printed size: this lead
+//     counts all 96 slides as PowerPoint does. Giving the category labels'
+//     whole room back on these front planes, as a placed box does, counts
+//     17 of them a step finer.
 //   - probe, pptx: the same chart over data to 9 in 18 pt bold Arial prints
 //     ten labels on a front plane 198.0 pt high, neighbours overlapping.
 func powerPointBoxLabelHeight(size float64) float64 {
@@ -1769,4 +1838,4 @@ const powerPointSizeStep = 0.72
 // powerPointBoxLabelLead is the height, in points, a label of the value axis
 // of PowerPoint's automatic right-angled box counts over its printed size
 // (powerPointBoxLabelHeight).
-const powerPointBoxLabelLead = 1.69
+const powerPointBoxLabelLead = 1.694

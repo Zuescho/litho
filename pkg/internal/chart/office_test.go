@@ -251,6 +251,38 @@ func TestRender_OfficeLayout(t *testing.T) {
 	}
 }
 
+// TestOfficeSideGap holds the gap beside the plot area to the labels'
+// face in PowerPoint: powerPointSideLabelGap of its ascent and descent,
+// which a line gap does not widen; officeSideLabelGap ems in a workbook
+// and for a family the fonts lack, and points for an Office 2016 chart.
+// Ahem's ascent and descent are one em.
+func TestOfficeSideGap(t *testing.T) {
+	gap := func(fonts *text.Fonts, powerPoint, office2016 bool, families ...string) float64 {
+		c := officeChart(1, 2)
+		c.PowerPoint, c.Office2016 = powerPoint, office2016
+		rd := &renderer{ctx: context.Background(), fonts: fonts, c: c}
+		return rd.officeLabelGap(&dim{vertical: true}, TextStyle{Size: 18, Families: families})
+	}
+	if got, want := gap(ahem(t), true, false, "Ahem"), float64(powerPointSideLabelGap*18); math.Abs(got-want) > 1e-9 {
+		t.Errorf("PowerPoint, Ahem named: gap %.3f pt, want %.3f", got, want)
+	}
+	if got, want := gap(ahem(t), true, false, "Aptos"), float64(officeSideLabelGap*18); math.Abs(got-want) > 1e-9 {
+		t.Errorf("PowerPoint, a family the fonts lack: gap %.3f pt, want %.3f", got, want)
+	}
+	if got, want := gap(ahem(t), true, false), float64(powerPointSideLabelGap*18); math.Abs(got-want) > 1e-9 {
+		t.Errorf("PowerPoint: gap %.3f pt, want %.3f", got, want)
+	}
+	if got, want := gap(gappedAhem(t), true, false), float64(powerPointSideLabelGap*18); math.Abs(got-want) > 1e-9 {
+		t.Errorf("PowerPoint, Ahem with a line gap: gap %.3f pt, want %.3f", got, want)
+	}
+	if got, want := gap(ahem(t), false, false), float64(officeSideLabelGap*18); math.Abs(got-want) > 1e-9 {
+		t.Errorf("Excel: gap %.3f pt, want %.3f", got, want)
+	}
+	if got := gap(ahem(t), true, true); got != office2016SideLabelGap {
+		t.Errorf("Office 2016: gap %.3f pt, want %v", got, office2016SideLabelGap)
+	}
+}
+
 // TestOfficeHorizontalIntervals_ProbeCharts holds Office's automatic scale
 // across the chart to the charts Excel printed: a bar chart's value axis
 // or a scatter chart's horizontal one, its data range, the axis length

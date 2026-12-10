@@ -1050,7 +1050,7 @@ func (rd *renderer) placeLabels(d *dim) {
 		defer func() { rd.labelLines = false }()
 	}
 	if rd.faceLines || rd.officeLayout() {
-		gap = rd.officeLabelGap(d, fontSize(st.Size))
+		gap = rd.officeLabelGap(d, st)
 	}
 	var items []item
 	// slot is the distance between a horizontal category axis's ticks,
@@ -1112,7 +1112,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			}
 			_, h := b.rotated()
 			if rd.c.PowerPoint && rd.office() {
-				if t, c := rd.powerPointTruncate(items[i].text, room-rd.officeLabelGap(d, fontSize(st.Size)), func(t string) *block { return rd.measure(t, st, maxW) }); c != nil {
+				if t, c := rd.powerPointTruncate(items[i].text, room-rd.officeLabelGap(d, st), func(t string) *block { return rd.measure(t, st, maxW) }); c != nil {
 					items[i].text, blocks[i] = t, c
 				}
 				continue

@@ -359,9 +359,9 @@ func TestPowerPointBoxLabelHeight(t *testing.T) {
 	for _, tc := range []struct {
 		size, lo, hi float64
 	}{
-		{10, 11.55, 12.06},
+		{10, 11.43, 12.06},
 		{14, 14.91, 15.62},
-		{18, 19.67, 19.70},
+		{18, 19.693, 19.696},
 	} {
 		if h := powerPointBoxLabelHeight(tc.size); !(h > tc.lo && h <= tc.hi) {
 			t.Errorf("%v pt: label %.3f pt high, want in (%v, %v]", tc.size, h, tc.lo, tc.hi)
@@ -512,6 +512,17 @@ func TestRender_PowerPointPlacedBoxCountsClearOfTheEdge(t *testing.T) {
 	}
 }
 
+// TestPowerPointLabelClearance holds the clearance of PowerPoint's placed
+// box to the window its probe counts leave on litho's first labels, laid
+// out at Office's gap: above the inset of every slide that counts with the
+// category labels' room, at or under that of every one that counts on the
+// plot area alone.
+func TestPowerPointLabelClearance(t *testing.T) {
+	if lo, hi := 5.585, 5.780; !(powerPointLabelClearance > lo && powerPointLabelClearance <= hi) {
+		t.Errorf("clearance %v pt, want in (%v, %v]", powerPointLabelClearance, lo, hi)
+	}
+}
+
 // TestRender_PowerPointPlacedBoxKeepsLabelsInside lays out PowerPoint's
 // right-angled box in a plot area the file places so near the chart's left
 // edge that its value labels, 0 to 100 by 20 in 18 pt Ahem, would stand
@@ -548,7 +559,7 @@ func TestRender_PowerPointPlacedBoxKeepsLabelsInside(t *testing.T) {
 // TestRender_PowerPointPlacedBoxLabels lays out the labels of PowerPoint's
 // right-angled box in a plot area the file places as under an automatic
 // one: the category labels officeUnderLabelGap under the front plane in
-// Office's lines, the value labels officeSideLabelGap left of it, where
+// Office's lines, the value labels officeSideGap left of it, where
 // Excel keeps LibreOffice's gap and line. 18 pt Ahem labels, whose line is
 // 1 em, ascent 0.8 em, glyphs 1 em wide; seen from straight in front, the
 // back wall is the front plane.
@@ -591,7 +602,7 @@ func TestRender_PowerPointPlacedBoxLabels(t *testing.T) {
 	if want := float64(officeUnderLabelGap*18) + float64(0.8*18); math.Abs(under-want) > 0.01 {
 		t.Errorf("PowerPoint: category baseline %.3f pt under the front plane, want %.3f", under, want)
 	}
-	if want := float64(officeSideLabelGap * 18); math.Abs(beside-want) > 0.01 {
+	if want := float64(powerPointSideLabelGap * 18); math.Abs(beside-want) > 0.01 {
 		t.Errorf("PowerPoint: value labels end %.3f pt left of the front plane, want %.3f", beside, want)
 	}
 	under, beside = gaps(false)
