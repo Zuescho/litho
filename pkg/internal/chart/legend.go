@@ -283,10 +283,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	var cols, rows int
 	switch {
 	case sized.Width > 0:
-		n = officeSizedRows(entries, sized.Height, float64(fs*officeSizedGap))
-		if rd.c.PowerPoint {
-			n = powerPointSizedRows(entries, sized.Height, fs)
-		}
+		n = officeSizedRows(entries, sized.Height, fs)
 		entries = entries[:n]
 		cols, rows = 1, n
 	case officeSide:
@@ -580,50 +577,14 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 }
 
 // officeSizedRows returns how many of entries a legend beside the plot
-// area, h points high as the file states it, holds under Excel's and
-// Word's rules: as many as fit with gap between them, at least one. Each
-// entry breaks at the stated width less its key, inside a word when a
-// word is wider (legend), and the entries kept share the height in equal
-// bands (officeSizedTop). PowerPoint keeps its own count
-// (powerPointSizedRows).
-//
-// # Corpus evidence
-//
-//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
-//     Excel: a legend of ten 11 pt Arial entries placed 52.04 by 126.17 pt
-//     prints "Bar", "Foo", "Pacific", "Mountai"/"n" and "Central" and drops
-//     the five after, "Northeas"/"t" first: a gap of 0.455 to 1.15 em, the
-//     text breaking at the width less 0.62 to 1.18 em. Its charts on the
-//     thirteenth and nineteenth pages keep six entries, two of them on two
-//     lines, in 115.6 pt, where bands each holding the tallest would keep
-//     five.
-//   - openxmlsdk/xlsx: DonutChart_TP10214150.xltx, Excel: nine one-line 14
-//     pt Tw Cen MT entries, 1.045 em from ascent to descent, in a legend
-//     placed 199 pt high, all printed: a gap of 0.606 em at most in that
-//     face, 0.518 em in the face litho draws in its place, 1.12 em high.
-//     The sheet's print scale, 68%, changes nothing: the legend's height
-//     and its text scale alike, its entries 15.07 pt apart on the page and
-//     22.2 pt at the chart's size.
-func officeSizedRows(entries []legendEntry, h, gap float64) int {
-	used := 0.0
-	for i, e := range entries {
-		if i > 0 {
-			used += gap
-		}
-		used += e.label.h
-		if used > h+0.01 {
-			return max(1, i)
-		}
-	}
-	return len(entries)
-}
-
-// powerPointSizedRows returns how many of entries a legend beside the plot
-// area, h points high as the file states it, holds in PowerPoint, for its
-// font size in points: the most, at least one, whose equal bands of the
-// height each hold the lines of the tallest of them at the size PowerPoint
-// prints them, rounded to powerPointSizeStep, whatever the face's line
-// height. The entries break and stand as in Excel (officeSizedRows).
+// area, h points high as the file states it, holds under Office's rules,
+// for its font size in points: the most, at least one, whose equal bands of
+// the height each hold the lines of the tallest of them at the size
+// PowerPoint prints them, rounded to powerPointSizeStep, whatever the
+// face's line height. Each entry breaks at the stated width less its key,
+// inside a word when a word is wider (legend), and the entries kept share
+// the height in their bands (officeSizedTop). Excel's prints fit the rule;
+// Word's are not measured and take it too.
 //
 // # Corpus evidence
 //
@@ -663,7 +624,21 @@ func officeSizedRows(entries []legendEntry, h, gap float64) int {
 //     of 26.9 pt would not hold two lines of 13.68 pt. litho's shaping
 //     kerns the entry to 141.7 pt in Carlito, under the text width, so it
 //     stands on one line and the nine are kept.
-func powerPointSizedRows(entries []legendEntry, h, size float64) int {
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
+//     Excel: a legend of ten 11 pt Arial entries placed 52.04 by 126.17 pt
+//     prints "Bar", "Foo", "Pacific", "Mountai"/"n" and "Central" and drops
+//     the five after, "Northeas"/"t" first: a line takes more than 10.51
+//     and at most 12.62 pt. Its charts on the thirteenth and nineteenth
+//     pages keep six 9.4 pt entries, one or two of them on two lines, in
+//     115.6 pt: a line takes more than 8.26 and at most 9.63 pt, though six
+//     bands of two lines of the face, 10.8 pt each, would not fit. Its chart
+//     on the second page keeps two of four two-line entries in 46.55 pt.
+//     Excel prints 9.4 pt text at 9.36 pt and 11 pt at 11.04 pt: a line of
+//     0.956 to 1.025 em fits every page, and PowerPoint's printed size lies
+//     inside.
+//   - openxmlsdk/xlsx: DonutChart_TP10214150.xltx, Excel: nine one-line 14
+//     pt Tw Cen MT entries, all printed in a legend placed 199 pt high.
+func officeSizedRows(entries []legendEntry, h, size float64) int {
 	line := float64(math.Round(size/powerPointSizeStep) * powerPointSizeStep)
 	most := 0
 	for i, e := range entries {
@@ -679,14 +654,6 @@ func powerPointSizedRows(entries []legendEntry, h, size float64) int {
 // its font, that its square keys, their gaps and pads take from its text
 // (officeSizedRows): inside the bounds the prints leave, 1.084 to 1.174 em.
 const officeSizedInset = 1.13
-
-// officeSizedGap is the least gap between the entries of a legend whose
-// size the file states, in ems of its font, under Excel's and Word's
-// rules (officeSizedRows): inside the bounds xl8galry.xlsx's charts on its
-// first, thirteenth and nineteenth pages leave, from 0.502 em, and under
-// what DonutChart_TP10214150 allows, 0.606 em in its own face and 0.518 em
-// in the taller face litho draws in its place.
-const officeSizedGap = 0.51
 
 // officeSizedTop returns the top of the text of the r-th of rows entries
 // of a legend whose stated height h, from y, they share in equal bands

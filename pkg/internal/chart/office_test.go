@@ -1481,10 +1481,10 @@ func TestRender_OfficeCutsBarsOnTicks(t *testing.T) {
 }
 
 // TestRender_PowerPointSizedLegendCount holds a legend whose size the file
-// states to the entries PowerPoint keeps: the most whose equal bands of
-// the height each hold the lines of the tallest of them at their printed
-// size, however little room is left between their lines. Excel keeps a gap
-// between them.
+// states to the entries Office keeps: the most whose equal bands of the
+// height each hold the lines of the tallest of them at their printed size,
+// however little room is left between their lines; Excel keeps as many as
+// PowerPoint.
 func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 	kept := func(names []string, h float64, powerPoint bool) string {
 		c := officeChart(1, 2, 3)
@@ -1514,13 +1514,13 @@ func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 	if got, want := kept([]string{"AAAA", "BB", "CC"}, 56, true), "AA|AA|BB"; got != want {
 		t.Errorf("a two-line entry first in 56 pt = %q, want %q", got, want)
 	}
-	if got, want := kept([]string{"AA", "BB", "CC"}, 31, false), "AA|BB"; got != want {
+	if got, want := kept([]string{"AA", "BB", "CC"}, 31, false), "AA|BB|CC"; got != want {
 		t.Errorf("Excel's one-line entries in 31 pt = %q, want %q", got, want)
 	}
 }
 
-// TestPowerPointSizedRows_PrintedLines locks the entries PowerPoint keeps in
-// a legend whose height the file states: bands of the height each hold the
+// TestOfficeSizedRows_PrintedLines locks the entries Office keeps in a
+// legend whose height the file states: bands of the height each hold the
 // tallest entry's lines at the size PowerPoint prints them, not the face's
 // line height.
 //
@@ -1533,7 +1533,7 @@ func TestRender_PowerPointSizedLegendCount(t *testing.T) {
 //   - probe, pptx: nine 14 pt Arial entries, 16.1 pt a line, the fourth,
 //     seventh and eighth on two lines, keep six in 165.2 pt and eight in
 //     220.3 pt.
-func TestPowerPointSizedRows_PrintedLines(t *testing.T) {
+func TestOfficeSizedRows_PrintedLines(t *testing.T) {
 	entries := func(lineH float64, lines ...int) []legendEntry {
 		out := make([]legendEntry, len(lines))
 		for i, n := range lines {
@@ -1558,7 +1558,7 @@ func TestPowerPointSizedRows_PrintedLines(t *testing.T) {
 		{"nine 14 pt entries in 220.3 pt", []int{1, 1, 1, 2, 1, 1, 2, 2, 1}, 16.1, 14, 220.3, 8},
 		{"nine 14 pt entries in 132.2 pt", []int{1, 1, 1, 2, 1, 1, 2, 2, 1}, 16.1, 14, 132.2, 4},
 	} {
-		if got := powerPointSizedRows(entries(tc.lineH, tc.lines...), tc.h, tc.size); got != tc.want {
+		if got := officeSizedRows(entries(tc.lineH, tc.lines...), tc.h, tc.size); got != tc.want {
 			t.Errorf("%s: kept %d, want %d", tc.name, got, tc.want)
 		}
 	}
@@ -1624,31 +1624,41 @@ func TestRender_OfficeSizedLegend(t *testing.T) {
 	}
 }
 
-// TestOfficeSizedRows_ExcelGap locks the gap Excel keeps between the
-// entries of a legend whose size the file states (officeSizedGap).
+// TestOfficeSizedRows_Excel locks Excel's sized legends to the rule
+// PowerPoint's prints set (officeSizedRows).
 //
 // # Corpus evidence
 //
-//   - openxmlsdk/xlsx: DonutChart_TP10214150.xltx, Excel: nine one-line 14
-//     pt entries, 15.68 pt high in the face litho draws, all printed in a
-//     legend 199 pt high.
 //   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
-//     Excel: ten 11 pt Arial entries, the fourth on two lines, in a legend
-//     126.17 pt high: five printed, the sixth, on two lines, dropped.
-func TestOfficeSizedRows_ExcelGap(t *testing.T) {
-	entries := func(hs ...float64) []legendEntry {
-		out := make([]legendEntry, len(hs))
-		for i, h := range hs {
-			out[i] = legendEntry{label: &block{h: h}}
+//     Excel: ten 11 pt Arial entries, the fourth and sixth on two lines, in
+//     a legend 126.17 pt high: five printed. Its thirteenth page: ten 9.4 pt
+//     entries, the fifth and seventh on two lines, in 115.6 pt: six printed.
+//     Its second page: four two-line 9.4 pt entries in 46.55 pt, two printed.
+//   - openxmlsdk/xlsx: DonutChart_TP10214150.xltx, Excel: nine one-line 14
+//     pt entries, all printed in a legend 199 pt high.
+func TestOfficeSizedRows_Excel(t *testing.T) {
+	entries := func(lineH float64, lines ...int) []legendEntry {
+		out := make([]legendEntry, len(lines))
+		for i, n := range lines {
+			out[i] = legendEntry{label: &block{h: float64(n) * lineH, lines: make([]text.Line, n)}}
 		}
 		return out
 	}
-	const donut = 14 * 1.12
-	if got := officeSizedRows(entries(donut, donut, donut, donut, donut, donut, donut, donut, donut), 199, 14*officeSizedGap); got != 9 {
-		t.Errorf("nine 14 pt entries in 199 pt: kept %d, want 9", got)
-	}
-	const line = 11 * 1.15
-	if got := officeSizedRows(entries(line, line, line, 2*line, line, 2*line, line, line, line, line), 126.17, 11*officeSizedGap); got != 5 {
-		t.Errorf("ten 11 pt entries in 126.17 pt: kept %d, want 5", got)
+	for _, tc := range []struct {
+		name  string
+		lines []int
+		lineH float64
+		size  float64
+		h     float64
+		want  int
+	}{
+		{"ten 11 pt entries in 126.17 pt", []int{1, 1, 1, 2, 1, 2, 1, 1, 1, 1}, 12.65, 11, 126.17, 5},
+		{"six 9.4 pt entries in 115.6 pt", []int{1, 1, 1, 1, 2, 1, 2}, 10.8, 9.4, 115.6, 6},
+		{"four two-line 9.4 pt entries in 46.55 pt", []int{2, 2, 2, 2}, 10.8, 9.4, 46.55, 2},
+		{"nine 14 pt entries in 199 pt", []int{1, 1, 1, 1, 1, 1, 1, 1, 1}, 15.68, 14, 199, 9},
+	} {
+		if got := officeSizedRows(entries(tc.lineH, tc.lines...), tc.h, tc.size); got != tc.want {
+			t.Errorf("%s: kept %d, want %d", tc.name, got, tc.want)
+		}
 	}
 }
