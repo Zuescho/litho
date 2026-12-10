@@ -632,25 +632,40 @@ func TestRender_OfficeSideLegend(t *testing.T) {
 }
 
 // TestRender_PowerPointPlacedLegendKeepsItsOwnRoom lays a plot area out
-// beside a legend the file places at the right, narrower than its entries:
-// PowerPoint ends the plot area where it ends it beside the legend its own
-// layout draws there (placedLegendRoom); Excel keeps LibreOffice's distance
-// to the placed legend.
+// beside a legend the file places at the right or the left, narrower than
+// its entries: PowerPoint ends the plot area where it ends it beside the
+// legend its own layout draws there (placedLegendRoom); Excel keeps
+// LibreOffice's distance to the placed legend.
 func TestRender_PowerPointPlacedLegendKeepsItsOwnRoom(t *testing.T) {
-	right := func(powerPoint bool, placed *ManualLayout) float64 {
-		c := officeChart(2.3333, 3.5, 7)
-		c.PowerPoint = powerPoint
-		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: placed}
-		b, _ := plotBounds(t, c, typeset.Rect{Width: 216, Height: 145.2})
-		return b.X + b.Width
-	}
-	narrow := &ManualLayout{X: 0.9, Y: 0.4, Width: 0.05, Height: 0.2}
-	own := right(true, nil)
-	if got := right(true, narrow); math.Abs(got-own) > 1e-6 {
-		t.Errorf("PowerPoint's plot area ends at %.2f beside the placed legend, want %.2f, as beside its own", got, own)
-	}
-	if got := right(false, narrow); math.Abs(got-own) < 1 {
-		t.Errorf("Excel's plot area ends at %.2f beside the placed legend, want LibreOffice's distance, not %.2f", got, own)
+	for _, tc := range []struct {
+		name string
+		pos  LegendPosition
+		x    float64
+	}{
+		{"right", LegendRight, 0.9},
+		{"left", LegendLeft, 0.05},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// edge returns the side of the plot area that faces the legend.
+			edge := func(powerPoint bool, placed *ManualLayout) float64 {
+				c := officeChart(2.3333, 3.5, 7)
+				c.PowerPoint = powerPoint
+				c.Legend = &Legend{Position: tc.pos, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: placed}
+				b, _ := plotBounds(t, c, typeset.Rect{Width: 216, Height: 145.2})
+				if tc.pos == LegendLeft {
+					return b.X
+				}
+				return b.X + b.Width
+			}
+			narrow := &ManualLayout{X: tc.x, Y: 0.4, Width: 0.05, Height: 0.2}
+			own := edge(true, nil)
+			if got := edge(true, narrow); math.Abs(got-own) > 1e-6 {
+				t.Errorf("PowerPoint's plot area stands at %.2f beside the placed legend, want %.2f, as beside its own", got, own)
+			}
+			if got := edge(false, narrow); math.Abs(got-own) < 1 {
+				t.Errorf("Excel's plot area stands at %.2f beside the placed legend, want LibreOffice's distance, not %.2f", got, own)
+			}
+		})
 	}
 }
 
