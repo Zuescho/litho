@@ -1258,3 +1258,28 @@ func TestChartFromElement_OfficeAutoMarkers(t *testing.T) {
 		t.Errorf("point of idx 3: %+v, want the x symbol", p)
 	}
 }
+
+// TestChartFromElement_OfficeMarkerSize sizes a marker that states no size
+// from its series' line, and keeps a stated size.
+func TestChartFromElement_OfficeMarkerSize(t *testing.T) {
+	s := func(idx, extra string) string {
+		return `<c:ser><c:idx val="` + idx + `"/><c:order val="` + idx + `"/>` + extra +
+			`<c:val><c:numRef><c:f>Sheet1!$B$2</c:f><c:numCache><c:ptCount val="1"/><c:pt idx="0"><c:v>1</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>`
+	}
+	plot := `<c:lineChart><c:grouping val="standard"/>` +
+		s("0", "") +
+		s("1", `<c:spPr><a:ln w="76200"/></c:spPr>`) +
+		s("2", `<c:spPr><a:ln w="28575"><a:noFill/></a:ln></c:spPr><c:marker><c:symbol val="circle"/></c:marker>`) +
+		s("3", `<c:spPr><a:ln w="76200"/></c:spPr><c:marker><c:size val="9"/></c:marker>`) +
+		`<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	c := readChart(t, chartXML("", "", plot), false)
+	ss := c.Groups[0].Series
+	if len(ss) != 4 {
+		t.Fatalf("%d series, want 4", len(ss))
+	}
+	for i, want := range []float64{7, 14.5, 7, 9} {
+		if got := ss[i].Marker.Size; math.Abs(got-want) > 1e-9 {
+			t.Errorf("series %d: marker size %g, want %g", i, got, want)
+		}
+	}
+}

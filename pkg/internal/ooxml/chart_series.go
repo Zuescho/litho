@@ -392,8 +392,12 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 			s.Fill = f
 		}
 	}
+	autoSize := officeMarkerSize(themeLineWidth * float64(seriesLineScale(p.style)) / 100)
+	if w, ok := EMU(attrOr(spPr.Child(NSA, "ln"), "w")); ok && w >= 0 {
+		autoSize = officeMarkerSize(w)
+	}
 	if g.Kind == chart.Line || g.Kind == chart.Scatter || g.Kind == chart.Radar {
-		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers)
+		s.Marker = p.marker(e.Child(NSChart, "marker"), lineMarkers, autoSize)
 		if s.Marker.Symbol == chart.MarkerAuto {
 			s.Marker.Symbol = officeAutoSymbol(markerKey)
 		}
@@ -416,7 +420,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 	s.Labels = p.labels(e.Child(NSChart, "dLbls"), g.Labels)
 	for _, dp := range e.Kids() {
 		if dp.Is(NSChart, "dPt") && len(s.Points) < chart.MaxPoints {
-			pt := p.dataPoint(dp, g)
+			pt := p.dataPoint(dp, g, autoSize)
 			if pt.HasMarker && pt.Marker.Symbol == chart.MarkerAuto {
 				pt.Marker.Symbol = officeAutoSymbol(markerKey)
 			}
@@ -460,9 +464,10 @@ func seriesLineScale(style int) int {
 
 // marker reads a c:marker (ECMA-376 Part 1, 21.2.2.106), the symbols
 // mapped as LibreOffice maps them; a line series without one shows the
-// automatic symbol when its group shows markers.
-func (p *chartReader) marker(e *Element, show bool) chart.Marker {
-	m := chart.Marker{Symbol: chart.MarkerAuto, Size: 5}
+// automatic symbol when its group shows markers. A marker that states no
+// c:size takes autoSize.
+func (p *chartReader) marker(e *Element, show bool, autoSize float64) chart.Marker {
+	m := chart.Marker{Symbol: chart.MarkerAuto, Size: autoSize}
 	if !show {
 		m.Symbol = chart.MarkerNone
 	}
@@ -488,8 +493,9 @@ func (p *chartReader) marker(e *Element, show bool) chart.Marker {
 	return m
 }
 
-// dataPoint reads a c:dPt.
-func (p *chartReader) dataPoint(e *Element, g *chart.Group) chart.Point {
+// dataPoint reads a c:dPt, its marker sized autoSize unless it states
+// a size.
+func (p *chartReader) dataPoint(e *Element, g *chart.Group, autoSize float64) chart.Point {
 	var pt chart.Point
 	if v, ok := Int(childVal(e, "idx")); ok && v >= 0 {
 		pt.Index = v
@@ -502,7 +508,7 @@ func (p *chartReader) dataPoint(e *Element, g *chart.Group) chart.Point {
 		pt.Border = p.stroke(ln, nil)
 	}
 	if m := e.Child(NSChart, "marker"); m != nil {
-		pt.Marker, pt.HasMarker = p.marker(m, true), true
+		pt.Marker, pt.HasMarker = p.marker(m, true, autoSize), true
 	}
 	if v := floatVal(e, "explosion"); !math.IsNaN(v) {
 		pt.Explosion, pt.HasExplosion = math.Max(0, v), true
@@ -904,6 +910,31 @@ func markerSymbol(name string) (chart.MarkerSymbol, bool) {
 		return chart.MarkerAuto, true
 	}
 	return chart.MarkerAuto, false
+}
+
+// officeMarkerSize returns the size, in points, Office gives a marker
+// whose c:marker states no c:size, for a series line width points wide
+// (its stated a:ln w, drawn or not, else the chart style's): twice the
+// width and 2.5 points, within ST_MarkerSize's 2 to 72 (ECMA-376 Part 1,
+// 21.2.3.28). The rule is fitted on lines of 2.25 to 8 points.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: axis_title_default_rotation and dispBlanksAs_2007,
+//     automatic 2.25 pt lines: markers 6.96 pt (7 on Excel's 0.24 pt grid).
+//   - poi/pptx: slideshow/scatter-chart.pptx, a 2.25 pt line not drawn:
+//     7.2 pt (PowerPoint's 0.72 pt grid). libreoffice/pptx:
+//     chart2/tdf105517.pptx, 6 pt line: 14.4 pt; tdf137691_dataTable.pptx,
+//     8 pt line: 18.72 pt.
+//   - libreoffice/xlsx: auto_marker_excel10 (twelve series) and
+//     openxmlsdk/xlsx VendorScorecardReport_TP10194032.xltx (seven): Excel
+//     draws their automatic lines 1.5 pt wide and the markers 6 pt, half a
+//     point over the rule; litho draws those lines 2.25 pt wide.
+//   - Explicit sizes print as stated in every application: litho/docx
+//     circles of 6 and 7 at 6 and 7 pt, libreoffice/xlsx circles of 5 at
+//     5.04 pt.
+func officeMarkerSize(width float64) float64 {
+	return max(2, min(72, float64(2*width)+2.5))
 }
 
 // officeAutoSymbols is the sequence of symbols Office gives series whose
