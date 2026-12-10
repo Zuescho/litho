@@ -601,9 +601,9 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 //     pt Tw Cen MT entries, 1.045 em from ascent to descent, in a legend
 //     placed 199 pt high, all printed: a gap of 0.606 em at most in that
 //     face, 0.518 em in the face litho draws in its place, 1.12 em high.
-//     The gap drops the ninth. The sheet's print scale, 68%, does not
-//     explain it: the legend's height and its text scale alike, its
-//     entries 15.07 pt apart on the page and 22.2 pt at the chart's size.
+//     The sheet's print scale, 68%, changes nothing: the legend's height
+//     and its text scale alike, its entries 15.07 pt apart on the page and
+//     22.2 pt at the chart's size.
 func officeSizedRows(entries []legendEntry, h, gap float64) int {
 	used := 0.0
 	for i, e := range entries {
@@ -659,10 +659,11 @@ const officeSizedInset = 1.13
 
 // officeSizedGap is the least gap between the entries of a legend whose
 // size the file states, in ems of its font, under Excel's and Word's
-// rules (officeSizedRows): inside the bounds the first chart of
-// xl8galry.xlsx leaves, 0.455 to 1.15 em, above the 0.606 em
-// DonutChart_TP10214150 allows.
-const officeSizedGap = 0.635
+// rules (officeSizedRows): inside the bounds xl8galry.xlsx's charts on its
+// first, thirteenth and nineteenth pages leave, from 0.502 em, and under
+// what DonutChart_TP10214150 allows, 0.606 em in its own face and 0.518 em
+// in the taller face litho draws in its place.
+const officeSizedGap = 0.51
 
 // officeSizedTop returns the top of the text of the r-th of rows entries
 // of a legend whose stated height h, from y, they share in equal bands

@@ -1577,3 +1577,32 @@ func TestRender_OfficeSizedLegend(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeSizedRows_ExcelGap locks the gap Excel keeps between the
+// entries of a legend whose size the file states (officeSizedGap).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: DonutChart_TP10214150.xltx, Excel: nine one-line 14
+//     pt entries, 15.68 pt high in the face litho draws, all printed in a
+//     legend 199 pt high.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
+//     Excel: ten 11 pt Arial entries, the fourth on two lines, in a legend
+//     126.17 pt high: five printed, the sixth, on two lines, dropped.
+func TestOfficeSizedRows_ExcelGap(t *testing.T) {
+	entries := func(hs ...float64) []legendEntry {
+		out := make([]legendEntry, len(hs))
+		for i, h := range hs {
+			out[i] = legendEntry{label: &block{h: h}}
+		}
+		return out
+	}
+	const donut = 14 * 1.12
+	if got := officeSizedRows(entries(donut, donut, donut, donut, donut, donut, donut, donut, donut), 199, 14*officeSizedGap); got != 9 {
+		t.Errorf("nine 14 pt entries in 199 pt: kept %d, want 9", got)
+	}
+	const line = 11 * 1.15
+	if got := officeSizedRows(entries(line, line, line, 2*line, line, 2*line, line, line, line, line), 126.17, 11*officeSizedGap); got != 5 {
+		t.Errorf("ten 11 pt entries in 126.17 pt: kept %d, want 5", got)
+	}
+}
