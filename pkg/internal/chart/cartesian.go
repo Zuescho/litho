@@ -842,10 +842,12 @@ func (d *dim) auto(opt scaleOptions) scale {
 
 // trimScale returns the linear scale sc, resolved for the values [lo, hi],
 // without the major interval at an automatic end that no value reaches:
-// the one the border rule adds ([scaleOptions]). The major unit stays the
-// one chosen with that interval, so the axis ends at the first of its
-// multiples the data reach. An end at zero stays, and so does an end the
-// axis fixes.
+// the one the border rule adds ([scaleOptions]), past the maximum above
+// zero or the minimum below it. The major unit stays the one chosen with
+// that interval, so the axis ends at the first of its multiples the data
+// reach. An end at zero stays, and so does an end the axis fixes and a
+// minimum above zero, which the zero rule sets half the data's span below
+// them and Office keeps.
 //
 // # Corpus evidence
 //
@@ -864,6 +866,10 @@ func (d *dim) auto(opt scaleOptions) scale {
 //     and 50, each the first multiple of the major unit the data reach.
 //     No document measures the low end of an axis of negative data,
 //     where the rule drops the interval as well.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx,
+//     Excel: the 3-D bars of charts 14 and 15 over 10.9 % to 13.0 % run
+//     from 9.0 % to 13.0 % by 1.0 %, the low end a whole interval under
+//     the lowest value, the high end trimmed at 13.0 %.
 func trimScale(sc scale, ax *Axis, lo, hi float64) scale {
 	if sc.log > 0 || !(sc.major > 0) {
 		return sc
@@ -878,7 +884,7 @@ func trimScale(sc scale, ax *Axis, lo, hi float64) scale {
 	if autoMax && sc.max != 0 && sc.max-sc.major > sc.min && sc.max-sc.major >= hi-eps {
 		sc.max -= sc.major
 	}
-	if autoMin && sc.min != 0 && sc.min+sc.major < sc.max && sc.min+sc.major <= lo+eps {
+	if autoMin && sc.min < 0 && sc.min+sc.major < sc.max && sc.min+sc.major <= lo+eps {
 		sc.min += sc.major
 	}
 	return sc

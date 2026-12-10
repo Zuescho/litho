@@ -767,7 +767,8 @@ func TestRender_OfficeObliqueCountsItsFrontPlane(t *testing.T) {
 
 // TestTrimScale_DropsTheIntervalNoValueReaches pins which end interval a
 // trimmed scale loses: the one past the first multiple of the major unit
-// the data reach, at an automatic end that is not zero.
+// the data reach, at an automatic end the border rule extends, a maximum
+// above zero or a minimum below it.
 func TestTrimScale_DropsTheIntervalNoValueReaches(t *testing.T) {
 	fixed := &Axis{Min: math.NaN(), Max: 6, MajorUnit: math.NaN(), MinorUnit: math.NaN()}
 	for _, tc := range []struct {
@@ -781,6 +782,7 @@ func TestTrimScale_DropsTheIntervalNoValueReaches(t *testing.T) {
 		{"data past the multiple below the end", scale{min: 0, max: 6, major: 2}, nil, 1, 4.8, 0, 6},
 		{"a rounding short of the multiple", scale{min: 0, max: 0.6, major: 0.1}, nil, 0.1, 0.6 - 0.1, 0, 0.5},
 		{"negative data", scale{min: -6, max: 0, major: 1}, nil, -5, -1, -5, 0},
+		{"a minimum above zero", scale{min: 0.09, max: 0.14, major: 0.01}, nil, 0.109, 0.13, 0.09, 0.13},
 		{"an end the axis fixes", scale{min: 0, max: 6, major: 1}, fixed, 1, 5, 0, 6},
 		{"one interval", scale{min: 0, max: 1, major: 1}, nil, 0, 0, 0, 1},
 		{"a logarithmic scale", scale{min: 1, max: 1000, major: 1, log: 10}, nil, 1, 10, 1, 1000},

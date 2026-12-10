@@ -265,9 +265,9 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 }
 
 // trimmedEnds returns how many intervals trimScale drops from the axis
-// from aMin to aMax by dist over the values [lo, hi]: one at each
-// automatic end other than zero past the first multiple of dist the
-// values reach. Office counts a three-dimensional value axis up the chart
+// from aMin to aMax by dist over the values [lo, hi]: one at the
+// automatic end the border rule extends, the maximum above zero or the
+// minimum below it, past the first multiple of dist the values reach. Office counts a three-dimensional value axis up the chart
 // without them, against its labels and against the automatic scale's cap
 // of ten; a value axis across the chart is counted whole
 // (officeHorizontalIntervals).
@@ -299,7 +299,7 @@ func trimmedEnds(aMin, aMax, dist, lo, hi float64, autoMin, autoMax bool) float6
 		aMax -= dist
 		n++
 	}
-	if autoMin && aMin != 0 && aMin+dist < aMax && aMin+dist <= lo+eps {
+	if autoMin && aMin < 0 && aMin+dist < aMax && aMin+dist <= lo+eps {
 		n++
 	}
 	return n
