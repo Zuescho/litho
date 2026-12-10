@@ -783,8 +783,9 @@ type Legend struct {
 	// says, and its size when not 0; the plot area still leaves the room
 	// the legend takes at its position.
 	Layout *ManualLayout
-	// Hidden lists legend entries, by index in the legend's order, that the
-	// file deletes (ECMA-376 Part 1, 21.2.2.94 legendEntry delete).
+	// Hidden lists legend entries, by the index the file names them by
+	// (legendIndex), that the file deletes (ECMA-376 Part 1, 21.2.2.94
+	// legendEntry delete).
 	Hidden []int
 }
 

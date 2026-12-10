@@ -285,3 +285,28 @@ func TestRender_PowerPointLegendRow(t *testing.T) {
 	box, xs = layout(false)
 	check("Excel", box, xs, 0.33, 0.66, 0.33)
 }
+
+// TestRender_DeletedLegendEntryAcross deletes the legend entry a file
+// names by index, counted from the last series on a chart whose bars run
+// across and from the first on any other (legendIndex).
+func TestRender_DeletedLegendEntryAcross(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		horizontal bool
+		want, gone string
+	}{
+		{"bars across", true, "Second", "First"},
+		{"columns", false, "First", "Second"},
+	} {
+		c := officeChart(1, 2)
+		g := c.Groups[0]
+		g.Horizontal = tc.horizontal
+		g.Series[0].Name = "First"
+		g.Series = append(g.Series, &Series{Index: 1, Name: "Second", Values: Data{Values: nums(2, 1), Cached: true}, Fill: &Paint{Color: green}})
+		c.Legend = &Legend{Position: LegendBottom, Hidden: []int{1}}
+		got := strings.Join(texts(Render(context.Background(), ahem(t), c, chartRect)), " ")
+		if !strings.Contains(got, tc.want) || strings.Contains(got, tc.gone) {
+			t.Errorf("%s: legend %q, want %s without %s", tc.name, got, tc.want, tc.gone)
+		}
+	}
+}

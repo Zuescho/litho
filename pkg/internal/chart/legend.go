@@ -108,11 +108,12 @@ func (rd *renderer) legendEntries(st TextStyle, maxW float64) []legendEntry {
 		if swapped {
 			reverse = !stacked
 		}
-		for _, s := range g.Series {
+		base := n
+		for k, s := range g.Series {
 			if len(out) >= maxLegendEntries {
 				break
 			}
-			if !s.NoLegend && !hidden[n] {
+			if !s.NoLegend && !hidden[legendIndex(base, k, len(g.Series), swapped)] {
 				e := rd.entry(g, s, -1, s.Name, st, maxW)
 				if reverse {
 					out = append([]legendEntry{e}, out...)
@@ -120,7 +121,6 @@ func (rd *renderer) legendEntries(st TextStyle, maxW float64) []legendEntry {
 					out = append(out, e)
 				}
 			}
-			n++
 			// A series' trendlines follow it, each a line key (chart2's
 			// VSeriesPlotter::createLegendEntriesForSeries).
 			for _, t := range s.Trendlines {
@@ -130,8 +130,30 @@ func (rd *renderer) legendEntries(st TextStyle, maxW float64) []legendEntry {
 				out = append(out, legendEntry{label: rd.measure(trendName(t, s, rd.office()), st, maxW), border: rd.trendStroke(g, s, t), lineKey: true, marker: Marker{Symbol: MarkerNone}})
 			}
 		}
+		n = base + len(g.Series)
 	}
 	return out
+}
+
+// legendIndex returns the index c:legendEntry names the series k of a
+// group of m series by, the group's first counted from base: in series
+// order, and from the last on a chart whose bars run across, whatever
+// order the legend lists them in (ECMA-376 Part 1, 21.2.2.94 legendEntry;
+// oox's LegendConverter::legendEntriesFormatting). The legend entries of
+// trendlines are not counted.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/deleted_legend_entry2.xlsx's clustered
+//     horizontal bars, series First and Second under a bottom legend,
+//     delete entry 1: Excel prints Second alone.
+//   - libreoffice/xlsx: chart2/deleted_legend_entry.xlsx's columns,
+//     First and Second, delete entry 1: Excel prints First alone.
+func legendIndex(base, k, m int, swapped bool) int {
+	if swapped {
+		return base + m - 1 - k
+	}
+	return base + k
 }
 
 // entry builds the legend entry of series s, or of its point j.
