@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
@@ -224,4 +225,55 @@ func TestRender_OfficeLegendPastBottom(t *testing.T) {
 			t.Errorf("rules %v: legend's bottom at %.3f, want %.3f", rules, bottom, want)
 		}
 	}
+}
+
+// TestRender_PowerPointLegendRow holds the entries of a legend under the
+// plot area of a PowerPoint chart to PowerPoint's distances: the frame
+// powerPointRowLead ems before the first key and powerPointRowTrail ems
+// after the last text, each text powerPointRowGap ems before the next
+// key; Excel keeps LibreOffice's 0.33 and 0.66 em. Ahem's glyphs are one
+// em wide.
+func TestRender_PowerPointLegendRow(t *testing.T) {
+	frameFill := typeset.Color{R: 0.2, G: 0.3, B: 0.4, A: 1}
+	r := typeset.Rect{Width: 400, Height: 200}
+	layout := func(powerPoint bool) (typeset.Rect, []float64) {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		s := c.Groups[0].Series[0]
+		c.Groups[0].Series = []*Series{s, {Name: "TT", Values: s.Values, Fill: s.Fill}, {Name: "UUU", Values: s.Values, Fill: s.Fill}}
+		c.Groups[0].Series[0].Name = "S"
+		c.Legend = &Legend{Position: LegendBottom, Style: TextStyle{Size: 10, Color: typeset.Black}, Frame: Frame{Fill: &Paint{Color: frameFill}}}
+		frags := Render(context.Background(), ahem(t), c, r)
+		var box typeset.Rect
+		for _, p := range paths(frags, frameFill) {
+			box = bounds(p)
+		}
+		var xs []float64
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) > 0 && tx.Origin.Y > box.Y && tx.Origin.Y < box.Y+box.Height {
+				xs = append(xs, tx.Origin.X)
+			}
+		})
+		return box, xs
+	}
+	const sym = 10 * (officeKeySize + officeKeyGap)
+	check := func(name string, box typeset.Rect, xs []float64, lead, gap, trail float64) {
+		t.Helper()
+		if len(xs) != 3 {
+			t.Fatalf("%s: %d legend texts, want 3", name, len(xs))
+		}
+		if got, want := xs[0]-sym-box.X, 10*lead; math.Abs(got-want) > 1e-6 {
+			t.Errorf("%s: first key %.3f pt into the legend, want %.3f", name, got, want)
+		}
+		if got, want := xs[1]-(xs[0]+10)-sym, 10*gap; math.Abs(got-want) > 1e-6 {
+			t.Errorf("%s: first text ends %.3f pt before the next key, want %.3f", name, got, want)
+		}
+		if got, want := box.X+box.Width-(xs[2]+30), 10*trail; math.Abs(got-want) > 1e-6 {
+			t.Errorf("%s: last text ends %.3f pt before the edge, want %.3f", name, got, want)
+		}
+	}
+	box, xs := layout(true)
+	check("PowerPoint", box, xs, powerPointRowLead, powerPointRowGap, powerPointRowTrail)
+	box, xs = layout(false)
+	check("Excel", box, xs, 0.33, 0.66, 0.33)
 }

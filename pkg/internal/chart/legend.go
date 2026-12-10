@@ -231,6 +231,10 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	if officeSide {
 		leftPad, rightPad = officeSideKeyPad, officeSideTextPad
 	}
+	if office && rd.c.PowerPoint {
+		leftPad, rightPad = float64(fs*powerPointRowLead), float64(fs*powerPointRowTrail)
+		xOff = float64(fs * powerPointRowGap)
+	}
 	symDist := max(minLegendSpacing, fs*0.22)
 	symH := float64(fs * 0.6)
 	if office || officeSide {
@@ -773,6 +777,35 @@ func officeSizedTop(y, h float64, r, rows int, tallest float64) float64 {
 func officeSizedLeft(x, w, widest, size, inset float64) float64 {
 	return x + max(inset, float64((w-widest)/2)+float64(size*officeSizedShift))
 }
+
+// The distances, in ems of its font, of a legend PowerPoint puts above or
+// below the plot area: powerPointRowLead from its left edge to the first
+// key, powerPointRowGap from each text to the next key and
+// powerPointRowTrail from the last text to its right edge. Excel and Word
+// keep LibreOffice's.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's flat columns, three entries under or over
+//     the plot area in 10, 14 and 18 pt Calibri, 10 pt Arial and 17 pt
+//     bold Arial: PowerPoint's legend frame starts 7.92, 11.52, 13.68, 7.92
+//     and 13.68 pt before the first key, each text ends 7.40 to 13.77 pt
+//     before the next key (0.71 to 0.79 em) and the last 3.99, 6.55, 8.06,
+//     4.34 and 7.29 pt before the frame's right edge, the frame centred on
+//     the chart; PowerPoint rounds the keys and the frame to 0.36 pt.
+//     LibreOffice's distances, 0.33 and 0.66 em, put the last text 3.7 pt
+//     left of PowerPoint's at 10 pt and 9.5 pt at 18 pt.
+//   - litho/pptx: chart-bar's three 12 pt entries under the plot area
+//     stand 19.05 pt from one text to the next in PowerPoint's print, 17.41
+//     pt under LibreOffice's distances.
+//   - litho/xlsx: Excel's charts_bar_column puts 1.61 em from one text to
+//     the next, Word's charts-bar-column 1.68 em (litho/docx), where
+//     PowerPoint puts 1.55 to 1.64 em.
+const (
+	powerPointRowLead  = 0.79
+	powerPointRowGap   = 0.76
+	powerPointRowTrail = 0.44
+)
 
 // officeSizedShift is how far right of centred, in ems of its font, a
 // sized Office legend's widest text stands (officeSizedLeft): 0.49 to 0.53
