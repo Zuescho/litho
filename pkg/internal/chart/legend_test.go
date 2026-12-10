@@ -110,3 +110,88 @@ func TestOfficeSizedLeft(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeSizedColumns locks how many columns a sized Office legend's
+// width holds: each the widest entry's text and the inset.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: three 10 pt entries, "North" 24.45 pt, in one column 67.16
+//     pt wide, two 80.6 and 94.03 pt wide; nine, "Seventh" 36.69 pt, in two
+//     columns 115.2 pt wide and three 172.8 pt wide; three 17 pt bold,
+//     "North" 45.32 pt, in two 163.8 pt wide.
+func TestOfficeSizedColumns(t *testing.T) {
+	for _, tc := range []struct {
+		w, widest, size float64
+		n, want         int
+	}{
+		{67.16, 24.45, 10, 3, 1},
+		{80.6, 24.45, 10, 3, 2},
+		{94.03, 24.45, 10, 3, 2},
+		{115.2, 36.69, 10, 9, 2},
+		{172.8, 36.69, 10, 9, 3},
+		{163.8, 45.32, 17, 3, 2},
+		{400, 24.45, 10, 3, 3},
+	} {
+		if got := officeSizedColumns(tc.w, tc.widest, tc.size*officeSizedInset, tc.n); got != tc.want {
+			t.Errorf("%d entries, the widest %.2f pt, in %.2f pt: %d columns, want %d", tc.n, tc.widest, tc.w, got, tc.want)
+		}
+	}
+}
+
+// TestRender_OfficeSizedLegendColumns holds a sized Office legend wide
+// enough for two columns to its layout: the entries fill the rows first,
+// the columns take equal shares of the width, the rows as many as the
+// height holds.
+func TestRender_OfficeSizedLegendColumns(t *testing.T) {
+	for _, powerPoint := range []bool{false, true} {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Name = "AA"
+		for i, n := range []string{"BB", "CC", "DD", "EE"} {
+			c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i + 1, Name: n, Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
+		}
+		// 80 pt hold two columns of 20 pt of Ahem and 11.3 pt of inset; 25
+		// pt hold two rows of a 10 pt line: four of the five entries.
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.55, Y: 0.2, Width: 0.4, Height: 0.125}}
+		r := typeset.Rect{Width: 200, Height: 200}
+		_, frags := plotBounds(t, c, r)
+		type word struct {
+			s    string
+			x, y float64
+		}
+		var words []word
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 110 && tx.Origin.Y < 100 {
+				s := ""
+				for _, g := range tx.Glyphs {
+					s += g.Text
+				}
+				words = append(words, word{s, tx.Origin.X, tx.Origin.Y})
+			}
+		})
+		if len(words) != 4 {
+			t.Fatalf("PowerPoint %v: legend words %v, want four", powerPoint, words)
+		}
+		at := map[string]word{}
+		for _, w := range words {
+			at[w.s] = w
+		}
+		box := c.Legend.Layout.rect(r)
+		for _, tc := range []struct {
+			s        string
+			col, row int
+		}{{"AA", 0, 0}, {"BB", 1, 0}, {"CC", 0, 1}, {"DD", 1, 1}} {
+			w, ok := at[tc.s]
+			if !ok {
+				t.Fatalf("PowerPoint %v: %q not printed: %v", powerPoint, tc.s, words)
+			}
+			if got, want := w.x-at["AA"].x, float64(tc.col)*box.Width/2; math.Abs(got-want) > 1e-6 {
+				t.Errorf("PowerPoint %v: %q %.3f pt right of AA, want %.3f", powerPoint, tc.s, got, want)
+			}
+			if got, want := w.y-at["AA"].y, float64(tc.row)*box.Height/2; math.Abs(got-want) > 1e-6 {
+				t.Errorf("PowerPoint %v: %q %.3f pt under AA, want %.3f", powerPoint, tc.s, got, want)
+			}
+		}
+	}
+}

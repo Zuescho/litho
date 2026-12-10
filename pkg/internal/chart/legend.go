@@ -290,13 +290,14 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	tallest, widest := 0.0, 0.0
 	switch {
 	case sized.Width > 0:
-		n = officeSizedRows(entries, sized.Height, fs)
 		for _, e := range entries {
 			tallest = max(tallest, inkHeight(e.label))
 			widest = max(widest, e.label.w)
 		}
+		cols = officeSizedColumns(sized.Width, widest, inset, n)
+		rows = min(officeSizedRows(entries, sized.Height, fs), (n+cols-1)/cols)
+		n = min(n, rows*cols)
 		entries = entries[:n]
-		cols, rows = 1, n
 	case officeSide:
 		// Office keeps a legend beside the plot area in one column and
 		// drops the entries its height does not hold (officeSideRows).
@@ -394,13 +395,15 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	y = max(page.Y, min(y, page.Y+page.Height-h))
 	rd.frame(typeset.Rect{X: x, Y: y, Width: w, Height: h}, lg.Frame)
 	cx := x + leftPad
-	if sized.Width > 0 {
-		// The entries stand across the stated width as the widest would
-		// (officeSizedLeft), and in their bands as the tallest would
-		// (officeSizedTop).
-		cx = officeSizedLeft(x, w, widest, fs, inset) - symPlus
-	}
 	for c := 0; c < cols; c++ {
+		if sized.Width > 0 {
+			// Each column takes an equal share of the stated width
+			// (officeSizedColumns); its entries stand across it as the
+			// widest would (officeSizedLeft), and in their bands as the
+			// tallest would (officeSizedTop).
+			pitch := w / float64(cols)
+			cx = officeSizedLeft(x+float64(float64(c)*pitch), pitch, widest, fs, inset) - symPlus
+		}
 		cy := y + yPad
 		for r := 0; r < rows; r++ {
 			i := c + r*cols
@@ -661,6 +664,34 @@ func officeSizedRows(entries []legendEntry, h, size float64) int {
 		most = max(most, len(e.label.lines))
 	}
 	return numeric.ClampInt((h+0.01)/float64(float64(most)*line), 1, max(1, len(entries)))
+}
+
+// officeSizedColumns returns how many columns a legend beside the plot
+// area, w points wide as the file states it, lays its n entries out in
+// under Office's rules: as many equal columns, at least one and at most n,
+// as each hold the widest entry's text, widest points, unbroken, and inset,
+// the room its key takes (officeSizedInset). The entries fill the columns
+// row by row; the rows are as many as the height holds (officeSizedRows)
+// or as the entries need, whichever is fewer.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's three 10 pt Arial entries, "North" 24.45
+//     pt the widest, in one column in a legend 67.16 pt wide and in two
+//     ("East", "West", then "North") 80.60 and 94.03 pt wide, the columns
+//     40.35 and 47.05 pt apart: the inset lies between 0.913 and 1.585 em.
+//   - probe, pptx: nine 10 pt entries, "Seventh" 36.69 pt the widest, in
+//     two columns 57.65 pt apart in a legend 115.2 pt wide and in three
+//     57.65 pt apart in one 172.8 pt wide. 22.02, 33.03 and 55.05 pt high,
+//     two columns keep four, six and nine entries in two, three and five
+//     rows, three columns six, nine and nine in two, three and three rows,
+//     the rows h/rows apart, each entry's text at the same place in its
+//     column.
+//   - probe, pptx: three 17 pt bold entries, "North" 45.32 pt, in two
+//     columns 81.98 pt apart in a legend 163.8 pt wide, whether its height,
+//     51.31 to 64.13 pt, holds two rows of one line or three.
+func officeSizedColumns(w, widest, inset float64, n int) int {
+	return numeric.ClampInt(w/float64(widest+inset), 1, max(1, n))
 }
 
 // officeSizedInset is the part of the stated width of a legend, in ems of
