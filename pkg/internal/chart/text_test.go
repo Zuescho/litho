@@ -1,0 +1,90 @@
+package chart
+
+import (
+	"context"
+	"math"
+	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
+
+// TestStackLetters breaks a stacked text into columns between words, a
+// word longer than a column between its letters, a space inside a column
+// taking a cell and the spaces that end a column dropped.
+func TestStackLetters(t *testing.T) {
+	rd := &renderer{ctx: context.Background(), fonts: ahem(t)}
+	st := TextStyle{Size: 10}
+	pitch := officeStackPitch * 10
+	for _, tc := range []struct {
+		text string
+		rows int
+		want []string
+	}{
+		{"Vertical Title", 11, []string{"Vertical", "Title"}},
+		{"Border Color & Style", 11, []string{"Border", "Color &", "Style"}},
+		{"Text Direction", 2, []string{"Te", "xt", "Di", "re", "ct", "io", "n"}},
+		{"Up\nDown", 11, []string{"Up", "Down"}},
+	} {
+		b := rd.stackLetters(tc.text, st, float64(float64(tc.rows)*pitch)+0.5)
+		if b == nil {
+			t.Fatalf("%q: no block", tc.text)
+		}
+		var got []string
+		for _, col := range b.cols {
+			s := ""
+			for _, l := range col {
+				for _, r := range l.Runs {
+					s += textOf(r)
+				}
+				if len(l.Runs) == 0 {
+					s += " "
+				}
+			}
+			got = append(got, s)
+		}
+		if len(got) != len(tc.want) {
+			t.Fatalf("%q in %d rows: columns %q, want %q", tc.text, tc.rows, got, tc.want)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("%q in %d rows: columns %q, want %q", tc.text, tc.rows, got, tc.want)
+				break
+			}
+		}
+		tallest := 0
+		for _, w := range tc.want {
+			tallest = max(tallest, len([]rune(w)))
+		}
+		if math.Abs(b.w-float64(len(tc.want))*pitch) > 1e-9 || math.Abs(b.h-float64(tallest)*pitch) > 1e-9 {
+			t.Errorf("%q: block %.2f by %.2f, want %d columns by %d cells of %.2f", tc.text, b.w, b.h, len(tc.want), tallest, pitch)
+		}
+	}
+}
+
+// TestRender_StackedAxisTitle sets the title of a value axis whose body
+// stacks its letters one over the next, its columns officeStackPitch ems
+// apart from left to right, a shorter column centred on the tallest.
+func TestRender_StackedAxisTitle(t *testing.T) {
+	c := officeChart(1, 2, 3)
+	c.Axes[1].Title = &Title{Text: "ABCDEFGH IJKL", Style: TextStyle{Size: 10}, Upright: true, Stacked: true}
+	frags := Render(context.Background(), ahem(t), c, chartRect)
+	at := map[string]typeset.Point{}
+	walk(frags, 0, func(f typeset.Fragment, _ int) {
+		if tx, ok := f.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text >= "A" && tx.Glyphs[0].Text <= "L" {
+			at[tx.Glyphs[0].Text] = tx.Origin
+		}
+	})
+	if len(at) != 12 {
+		t.Fatalf("letters %v, want A to L each drawn alone", at)
+	}
+	pitch := officeStackPitch * 10
+	if d := at["B"].Y - at["A"].Y; math.Abs(d-pitch) > 0.01 || at["B"].X != at["A"].X {
+		t.Errorf("B %.2f under A, at x %.2f and %.2f: want %.2f under, in one column", d, at["B"].X, at["A"].X, pitch)
+	}
+	if d := at["I"].X - at["A"].X; math.Abs(d-pitch) > 0.01 {
+		t.Errorf("second column %.2f right of the first, want %.2f", d, pitch)
+	}
+	if d := at["I"].Y - at["A"].Y; math.Abs(d-2*pitch) > 0.01 {
+		t.Errorf("second column starts %.2f under the first, want %.2f: four cells centred on eight", d, 2*pitch)
+	}
+}

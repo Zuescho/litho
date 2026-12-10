@@ -501,7 +501,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			rd.axisLine(d, pj)
 		}
 		labels = rd.series3D(pj, x, yOf)
-		rd.rowLabels(pj, g0, x.inner)
+		rd.rowLabels(pj, g0, x.inner, inner)
 	} else {
 		for _, d := range all {
 			rd.grids(d, inner)
@@ -544,7 +544,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	}
 	ext := labelBounds(inner, all)
 	for _, d := range all {
-		rd.axisTitle(d, ext)
+		rd.axisTitle(d, ext, inner)
 	}
 }
 
@@ -1751,6 +1751,12 @@ func (rd *renderer) titleBlock(d *dim) *block {
 		// it (axisTitle).
 		return rd.measure("X", st, maxW)
 	}
+	if d.vertical && d.ax.Title.Stacked {
+		// A stacked title's columns run down the page as far as a line of
+		// a turned one runs (officeSideTitleWrap).
+		st.Rotation = 0
+		return rd.stackLetters(d.ax.Title.Text, st, float64(rd.page.Height*officeSideTitleWrap))
+	}
 	return rd.measure(d.ax.Title.Text, st, maxW)
 }
 
@@ -1797,8 +1803,9 @@ func (rd *renderer) reserveTitles(avail typeset.Rect, dims ...*dim) typeset.Rect
 }
 
 // axisTitle draws d's title beside ext, the plot area with its axis
-// labels, as LibreOffice's changePositionOfAxisTitle places it.
-func (rd *renderer) axisTitle(d *dim, ext typeset.Rect) {
+// labels, as LibreOffice's changePositionOfAxisTitle places it; plot is
+// the plot area, the box of a three-dimensional plot's projection inside.
+func (rd *renderer) axisTitle(d *dim, ext, plot typeset.Rect) {
 	b := rd.titleBlock(d)
 	if b == nil || d.ax.Title.Blank {
 		return
@@ -1847,7 +1854,7 @@ func (rd *renderer) axisTitle(d *dim, ext typeset.Rect) {
 		// Office keeps the title's top officeSideTitleInset under the
 		// plot area's, out of the chart's bottom if it must.
 		_, th := b.rotated()
-		cy = math.Max(along.Y+float64(along.Height/2), along.Y+officeSideTitleInset+float64(th/2))
+		cy = math.Max(along.Y+float64(along.Height/2), plot.Y+officeSideTitleInset+float64(th/2))
 	}
 	rd.frame(typeset.Rect{X: cx - float64(w/2), Y: cy - float64(h/2), Width: w, Height: h}, d.ax.Title.Frame)
 	rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)

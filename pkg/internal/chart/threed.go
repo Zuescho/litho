@@ -1283,15 +1283,21 @@ func (rd *renderer) rowTitle(p *projection, a *Axis) *block {
 	if !p.turned || a.Title == nil {
 		return nil
 	}
+	if a.Title.Stacked {
+		st := a.Title.Style
+		st.Rotation = 0
+		return rd.stackLetters(a.Title.Text, st, float64(rd.page.Height*officeSideTitleWrap))
+	}
 	return rd.measure(a.Title.Text, a.Title.Style, rd.page.Height*0.8)
 }
 
-// rowLabels draws the names of the rows of g along the floor's side edge,
-// as the series axis labels them: the edge across from the side wall. The
-// turned view marks the rows' bounds and parts the names from the edge as
-// Office parts the labels of an axis beside the plot area, and sets the
-// axis's title beyond them in its box, filled and outlined as the title's
-// frame states.
+// rowLabels draws the names of the rows of g along the floor's side edge
+// of the front plane f, as the series axis labels them: the edge across
+// from the side wall. The turned view marks the rows' bounds and parts the
+// names from the edge as Office parts the labels of an axis beside the
+// plot area, and sets the axis's title beyond them in its box, filled and
+// outlined as the title's frame states, centred on the depth axis's middle
+// but never past the bottom of plot, the plot area.
 //
 // # Corpus evidence
 //
@@ -1303,7 +1309,12 @@ func (rd *renderer) rowTitle(p *projection, a *Axis) *block {
 //     PowerPoint draws tick marks at the rows' bounds and sets each name
 //     16.9 pt right of the edge, centred on its row, as it sets the value
 //     labels 16.9 pt left of theirs (officeSideGap).
-func (rd *renderer) rowLabels(p *projection, g *Group, f typeset.Rect) {
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel: the stacked series axis titles of charts 2 and 5, 99 pt
+//     high, end at their plot areas' bottoms, 478.0 and 492.5 pt down the
+//     page, 23 pt above where the depth axis's middle centres them; the
+//     shorter titles of charts 1 and 3 stand centred on it.
+func (rd *renderer) rowLabels(p *projection, g *Group, f, plot typeset.Rect) {
 	a := rd.rowAxis(p, g)
 	if a == nil {
 		return
@@ -1348,8 +1359,9 @@ func (rd *renderer) rowLabels(p *projection, g *Group, f typeset.Rect) {
 		w, h := b.rotated()
 		mid := p.at(edge, f.Y+f.Height, float64(p.depth/2))
 		x := edge + float64(dir*(reach+officeRowTitleGap+float64(w/2)))
-		rd.frame(typeset.Rect{X: x - float64(w/2), Y: mid.Y - float64(h/2), Width: w, Height: h}, a.Title.Frame)
-		rd.out = append(rd.out, b.draw(x, mid.Y, alignCenter)...)
+		y := math.Min(mid.Y, plot.Y+plot.Height-float64(h/2))
+		rd.frame(typeset.Rect{X: x - float64(w/2), Y: y - float64(h/2), Width: w, Height: h}, a.Title.Frame)
+		rd.out = append(rd.out, b.draw(x, y, alignCenter)...)
 	}
 }
 

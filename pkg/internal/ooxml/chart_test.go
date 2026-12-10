@@ -863,6 +863,32 @@ func TestChartFromElement_UprightAxisTitle(t *testing.T) {
 	}
 }
 
+// TestChartFromElement_StackedAxisTitle reads an axis title whose body
+// stacks its letters (vert wordArtVert) as stacked, and one set across or
+// turned as not.
+func TestChartFromElement_StackedAxisTitle(t *testing.T) {
+	for _, tt := range []struct {
+		bodyPr  string
+		stacked bool
+	}{
+		{`<a:bodyPr rot="0" vert="wordArtVert"/>`, true},
+		{`<a:bodyPr vert="wordArtVert"/>`, true},
+		{`<a:bodyPr rot="0" vert="horz"/>`, false},
+		{`<a:bodyPr rot="-5400000" vert="horz"/>`, false},
+		{`<a:bodyPr/>`, false},
+	} {
+		axis := `<c:valAx><c:axId val="2"/><c:axPos val="l"/><c:title><c:tx><c:rich>` + tt.bodyPr +
+			`<a:p><a:r><a:t>Vertical Title</a:t></a:r></a:p></c:rich></c:tx></c:title></c:valAx>`
+		c := readChart(t, chartXML("", "", axis), false)
+		if len(c.Axes) != 1 || c.Axes[0].Title == nil {
+			t.Fatalf("%s: axes = %+v", tt.bodyPr, c.Axes)
+		}
+		if got := c.Axes[0].Title.Stacked; got != tt.stacked {
+			t.Errorf("%s: Stacked = %v, want %v", tt.bodyPr, got, tt.stacked)
+		}
+	}
+}
+
 // TestChartFromElement_DateAxisTimeUnits reads a date axis's base and
 // major time units, an absent one being automatic.
 func TestChartFromElement_DateAxisTimeUnits(t *testing.T) {

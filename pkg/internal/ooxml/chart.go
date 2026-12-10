@@ -917,6 +917,9 @@ type textProps struct {
 	color            *typeset.Color
 	rotation         float64
 	hasRotation      bool
+	// stacked sets the letters one over the next (bodyPr vert
+	// wordArtVert).
+	stacked bool
 	// kern is the least size in points that kerns, set with hasKern.
 	kern    float64
 	hasKern bool
@@ -924,8 +927,8 @@ type textProps struct {
 
 // textProps reads the default run properties of a c:txPr or c:rich text
 // body: its first paragraph's a:defRPr, then its first run's a:rPr, and
-// the body's rotation (ECMA-376 Part 1, 21.2.2.216 txPr, 21.1.2.1.1
-// bodyPr).
+// the body's rotation and whether it stacks its letters (ECMA-376 Part 1,
+// 21.2.2.216 txPr, 21.1.2.1.1 bodyPr, 20.1.10.83 ST_TextVerticalType).
 func (p *chartReader) textProps(body *Element) textProps {
 	var t textProps
 	if body == nil {
@@ -935,6 +938,7 @@ func (p *chartReader) textProps(body *Element) textProps {
 		if v, ok := Int(attrOr(bp, "rot")); ok && v != -60000000 {
 			t.rotation, t.hasRotation = -float64(v)/60000, true
 		}
+		t.stacked = attrOr(bp, "vert") == "wordArtVert"
 	}
 	for _, para := range body.Kids() {
 		if !para.Is(NSA, "p") {
@@ -1355,7 +1359,7 @@ func (p *chartReader) axis(e *Element, kind chart.AxisKind) *chart.Axis {
 		// unturned, where a title that states none turns (ECMA-376 Part 1,
 		// 21.1.2.1.1 bodyPr rot).
 		upright := own.hasRotation && own.rotation == 0
-		a.Title = &chart.Title{Text: text, Style: p.textStyle(own, 10, true, 1), Frame: p.frame(t.Child(NSChart, "spPr"), chart.Frame{}), Upright: upright, Auto: auto}
+		a.Title = &chart.Title{Text: text, Style: p.textStyle(own, 10, true, 1), Frame: p.frame(t.Child(NSChart, "spPr"), chart.Frame{}), Upright: upright, Stacked: own.stacked, Auto: auto}
 		if emptyRich(t.Child(NSChart, "tx")) {
 			// An emptied axis title keeps its room (emptyRich).
 			a.Title.Text, a.Title.Auto, a.Title.Blank = "", false, true

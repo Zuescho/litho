@@ -618,22 +618,29 @@ func (rd *renderer) officeRoom(bb, inner typeset.Rect, dims []*dim) typeset.Rect
 //     ends 3.04 pt left of the value labels and starts 5.97 pt right of
 //     the chart's edge pad, centred on the plot area's height. A 14 pt
 //     title of the category axis is centred on the plot area's width.
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel: the stacked titles of charts 2 and 5, two and three columns
+//     wide, end 2.9 pt left of the value labels, as chart 1's turned
+//     title does: a stacked title takes its columns' width, no inset.
 func officeTitleRoom(d *dim, b *block) float64 {
 	w, h := b.rotated()
 	if !d.vertical {
 		return h
 	}
-	if b.style.Rotation == 0 {
+	if b.style.Rotation == 0 && b.cols == nil {
 		return w + 2*officeUprightTitleInset
 	}
 	return w
 }
 
 // officeSideTitleWrap is the length a line of the title of an axis
-// beside the plot area wraps at, in heights of the chart, and
-// officeSideTitleInset the least distance from the plot area's top to the
-// title's top: a title centred on the plot area that would rise higher
-// starts there and runs down past the centre, out of the chart if it must.
+// beside the plot area wraps at, in heights of the chart, and the height
+// of a column of a stacked one (stackLetters); officeSideTitleInset the
+// least distance from the plot area's top to the title's top: a title
+// centred on the plot area that would rise higher starts there and runs
+// down past the centre, out of the chart if it must. Beside a
+// three-dimensional plot the title is centred on the value axis and the
+// inset is kept from the plot area's top, not from the front plane's.
 //
 // # Corpus evidence
 //
@@ -644,6 +651,11 @@ func officeTitleRoom(d *dim, b *block) float64 {
 //     three lines long; the lines wrap within 0.757 to 0.769 of the
 //     chart's height (153.8 pt kept on one line at 203.28 pt, 78.2 pt
 //     broken at 101.64 pt).
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel: the stacked value axis titles of charts 2 and 5, 113 and 99
+//     pt high, stand centred on value axes 88 pt long in plot areas 152
+//     pt high, 1.9 pt from the axis's centre; an inset from the front
+//     plane's top would put them 14 and 7 pt lower.
 const (
 	officeSideTitleWrap  = 0.76
 	officeSideTitleInset = 3.2

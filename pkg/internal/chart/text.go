@@ -56,6 +56,10 @@ type block struct {
 	// gapBelow puts each line's baseline its ascent under the line's top,
 	// the line gap under its descent (powerPointLabelLine).
 	gapBelow bool
+	// cols, when not nil, sets the text stacked (stackLetters): each column's
+	// letters, one a line, in cells pitch points square.
+	cols  [][]text.Line
+	pitch float64
 }
 
 // rotated returns the block's bounding box size once rotated.
@@ -269,6 +273,127 @@ func (b *block) lastBaseline() float64 {
 	return top + float64((b.lineH[i]-l.Ascent-l.Descent)/2) + l.Ascent
 }
 
+// officeStackPitch is the side of the square cell a letter of a stacked
+// text takes, in ems: the distance from a letter to the next down a column
+// and from a column to the next.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel: the 10 pt bold Calibri titles of charts 2 and 5, "Vertical
+//     Title" and "Border Color & Style", stacked beside the value axis and
+//     the series axis, set their letters 14.04 to 14.28 pt apart down a
+//     column, 14.22 pt on average, and their columns 14.22 pt apart. The
+//     space of "Color &" takes a cell.
+const officeStackPitch = 1.42
+
+// stackLetters lays s out in st stacked: each letter in a cell officeStackPitch
+// ems square, the cells of a column down the page, the columns from left
+// to right, each centred on the tallest. A column holds the cells that fit
+// in maxH points, one at least. The text breaks into columns between words
+// (UAX #14), a word longer than a column between its letters, and at a
+// line feed; a column drops the spaces it would end with. It returns nil
+// for an empty text or one the text stack cannot lay out.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel, charts 209 pt high: "Vertical Title" stacks in the columns
+//     "Vertical" and "Title", "Border Color & Style" in "Border", "Color &"
+//     and "Style", the shorter columns centred on the tallest; eight cells
+//     fit a column beside the plot area and twelve do not.
+func (rd *renderer) stackLetters(s string, st TextStyle, maxH float64) *block {
+	s = strings.TrimRight(s, "\n")
+	if strings.TrimSpace(s) == "" || rd.fonts == nil {
+		return nil
+	}
+	r := []rune(s)
+	if len(r) > maxLabelRunes {
+		r = r[:maxLabelRunes]
+	}
+	ts := textStyle(st)
+	pitch := float64(officeStackPitch * ts.Size)
+	rows := maxLabelRunes
+	if numeric.Positive(maxH) && maxH < float64(float64(maxLabelRunes)*pitch) {
+		rows = int(math.Max(1, maxH/pitch)) // fits int: under maxLabelRunes, checked above
+	}
+	var cols [][]rune
+	var col []rune
+	end := func() {
+		if t := []rune(strings.TrimRightFunc(string(col), unicode.IsSpace)); len(t) > 0 {
+			cols = append(cols, t)
+		}
+		col = nil
+	}
+	for _, para := range strings.Split(string(r), "\n") {
+		var seg segmenter.Segmenter
+		seg.Init([]rune(para))
+		for it := seg.LineIterator(); it.Next(); {
+			piece := it.Line().Text
+			word := []rune(strings.TrimRightFunc(string(piece), unicode.IsSpace))
+			if len(col) > 0 && len(col)+len(word) > rows {
+				end()
+			}
+			for len(word) > rows {
+				col = append(col, word[:rows]...)
+				end()
+				word = word[rows:]
+				piece = piece[rows:]
+			}
+			if len(col) == 0 {
+				piece = []rune(strings.TrimLeftFunc(string(piece), unicode.IsSpace))
+			}
+			col = append(col, piece...)
+		}
+		end()
+	}
+	if len(cols) == 0 {
+		return nil
+	}
+	b := &block{style: st, shown: rd.shown, pitch: pitch}
+	b.style.Size = ts.Size
+	tallest := 0
+	for _, c := range cols {
+		cells := make([]text.Line, len(c))
+		for i, ch := range c {
+			ls, _, err := rd.fonts.Layout(rd.ctx, []text.Run{{Text: string(ch), Style: ts}}, 1e4, text.Options{Whitespace: text.Preserve})
+			if err == nil && len(ls) == 1 {
+				cells[i] = ls[0]
+			}
+		}
+		b.cols = append(b.cols, cells)
+		tallest = max(tallest, len(c))
+	}
+	b.w = float64(float64(len(cols)) * pitch)
+	b.h = float64(float64(tallest) * pitch)
+	return b
+}
+
+// drawStacked emits the letters of b, a stacked block whose unrotated box
+// starts at (x0, y0), each centred in its cell, turned by turn when it is
+// not the zero matrix.
+func (b *block) drawStacked(x0, y0 float64, turn typeset.Matrix) []typeset.Fragment {
+	var out []typeset.Fragment
+	for j, col := range b.cols {
+		x := x0 + float64((float64(j)+0.5)*b.pitch)
+		top := y0 + float64((b.h-float64(float64(len(col))*b.pitch))/2)
+		for i, l := range col {
+			y := top + float64(float64(i)*b.pitch)
+			box := typeset.Rect{X: x - float64(b.pitch/2), Y: y, Width: b.pitch, Height: b.pitch}
+			if b.shown != nil && !reaches(box, turn, *b.shown) {
+				continue
+			}
+			base := y + float64((b.pitch-l.Ascent-l.Descent)/2) + l.Ascent
+			for _, run := range l.Runs {
+				t := *run
+				t.Origin = typeset.Point{X: x - float64(l.Width/2) + run.Origin.X, Y: base}
+				out = append(out, &t)
+			}
+		}
+	}
+	return out
+}
+
 // align is a horizontal alignment of a block's lines.
 type align uint8
 
@@ -291,6 +416,9 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 		turn = rotateAbout(b.style.Rotation, cx, cy)
 	}
 	var out []typeset.Fragment
+	if b.cols != nil {
+		out = b.drawStacked(x0, y, turn)
+	}
 	for i, l := range b.lines {
 		dx := 0.0
 		switch al {

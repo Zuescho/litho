@@ -712,6 +712,12 @@ type Title struct {
 	// a file that states a rotation of zero asks; such a title otherwise
 	// turns 90 degrees.
 	Upright bool
+	// Stacked sets the title of an axis beside the plot area, or of the
+	// series axis of a turned view, one letter over the next in columns
+	// read from left to right (ECMA-376 Part 1, 20.1.10.83
+	// ST_TextVerticalType wordArtVert). A title across the page keeps its
+	// lines across.
+	Stacked bool
 	// Auto marks a Text the application supplies where the file states
 	// none: the placeholder "Chart Title" or "Axis Title", or the name of
 	// a chart's only series. Only [AltText] reads it.
