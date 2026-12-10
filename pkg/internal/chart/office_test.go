@@ -1557,7 +1557,7 @@ func TestRender_OfficeSizedLegendCentredOnTallest(t *testing.T) {
 	for i, n := range []string{"BB", "CC", "AAAA"} {
 		c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i + 1, Name: n, Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
 	}
-	c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.75, Y: 0.2, Width: 0.2, Height: 0.2}}
+	c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.75, Y: 0.2, Width: 0.2, Height: 0.305}}
 	r := typeset.Rect{Width: 200, Height: 200}
 	_, frags := plotBounds(t, c, r)
 	var lines []string
@@ -1572,8 +1572,9 @@ func TestRender_OfficeSizedLegendCentredOnTallest(t *testing.T) {
 			ys = append(ys, tx.Origin.Y)
 		}
 	})
-	// 40 pt hold three one-line 10 pt Ahem entries; the fourth, on two
-	// lines, is dropped and still sets the room each entry is centred on.
+	// 61 pt hold three bands of two 10 pt Ahem lines: three one-line
+	// entries kept; the fourth, on two lines, is dropped and still sets the
+	// bands and the room each entry is centred on.
 	if got, want := strings.Join(lines, "|"), "AA|BB|CC"; got != want {
 		t.Fatalf("legend lines = %q, want %q", got, want)
 	}

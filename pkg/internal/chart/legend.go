@@ -583,12 +583,13 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 // officeSizedRows returns how many of entries a legend beside the plot
 // area, h points high as the file states it, holds under Office's rules,
 // for its font size in points: the most, at least one, whose equal bands of
-// the height each hold the lines of the tallest of them at the size
-// PowerPoint prints them, rounded to powerPointSizeStep, whatever the
-// face's line height. Each entry breaks at the stated width less its key,
-// inside a word when a word is wider (legend), and the entries kept share
-// the height in their bands (officeSizedTop). Excel's prints fit the rule;
-// Word's are not measured and take it too.
+// the height each hold the lines of the tallest entry of the legend, kept
+// or not, at the size PowerPoint prints them, rounded to
+// powerPointSizeStep, whatever the face's line height. Each entry breaks at
+// the stated width less its key, inside a word when a word is wider
+// (legend), and the entries kept share the height in their bands
+// (officeSizedTop). Excel's prints fit the rule; Word's are not measured
+// and take it too.
 //
 // # Corpus evidence
 //
@@ -618,6 +619,12 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 //     148.7, six in 165.2, seven in 192.8 and eight in 220.3 pt: a band of
 //     two lines takes more than 26.42 and at most 27.53 pt, under the 16.1
 //     pt between its lines and over 28 pt, two lines of the stated size.
+//   - probe, pptx: the nine 14 pt entries with only the fourth on two
+//     lines ("Fourt"/"h") keep one in 46.8 pt and two in 57.8, 68.9 and
+//     79.9 pt, the three first on one line each; with only the ninth on two
+//     lines, one in 46.8 pt and two in 68.9 pt. The bands hold the two
+//     lines of an entry they drop: the tallest kept, one line, would keep
+//     three and five.
 //   - probe, pptx: three one-line 17 pt bold Arial entries, printed at
 //     17.28 pt, all kept in legends 52.38 to 58.36 pt high, bands of 17.46
 //     pt and more, under the 19.5 pt a line of the face takes.
@@ -644,14 +651,11 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 //     pt Tw Cen MT entries, all printed in a legend placed 199 pt high.
 func officeSizedRows(entries []legendEntry, h, size float64) int {
 	line := float64(math.Round(size/powerPointSizeStep) * powerPointSizeStep)
-	most := 0
-	for i, e := range entries {
+	most := 1
+	for _, e := range entries {
 		most = max(most, len(e.label.lines))
-		if float64(float64((i+1)*most)*line) > h+0.01 {
-			return max(1, i)
-		}
 	}
-	return len(entries)
+	return numeric.ClampInt((h+0.01)/float64(float64(most)*line), 1, max(1, len(entries)))
 }
 
 // officeSizedInset is the part of the stated width of a legend, in ems of
