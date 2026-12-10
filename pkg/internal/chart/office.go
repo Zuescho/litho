@@ -258,6 +258,21 @@ func (rd *renderer) officeSideLegend() bool {
 	return lg != nil && lg.Layout == nil && (lg.Position == LegendLeft || lg.Position == LegendRight || lg.Position == LegendTopRight) && rd.officeLayout()
 }
 
+// officeCutsBars reports the bars of g, a flat group under Office's rules
+// whose categories x stand on the ticks (ECMA-376 Part 1, 21.2.2.32
+// crossBetween midCat): the first and last categories' bars reach past
+// the plot area by half their group's width, and Office cuts them at its
+// edges. Excel and Word are not measured.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's flat clustered columns on the ticks:
+//     PowerPoint draws the first and last groups' halves inside the plot
+//     area alone, the first category's first bar not at all.
+func (rd *renderer) officeCutsBars(g *Group, x *dim) bool {
+	return rd.office() && g.Kind == Bar && x.category && !x.between && rd.threeD(g) == nil
+}
+
 // officePlot draws the title and legend of r's chart where Office puts
 // them and returns the rectangle left for the plot area and its axis
 // labels.

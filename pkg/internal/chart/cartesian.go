@@ -2,6 +2,7 @@ package chart
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
@@ -510,7 +511,12 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			if y == nil {
 				continue
 			}
+			start := len(rd.out)
 			labels = append(labels, rd.series(g, x, y)...)
+			if rd.officeCutsBars(g, x) && len(rd.out) > start {
+				cut := &typeset.Group{Clip: rectPath(inner), Content: slices.Clone(rd.out[start:])}
+				rd.out = append(rd.out[:start], cut)
+			}
 		}
 		for _, g := range c.Groups {
 			if y := yOf[g]; y != nil {

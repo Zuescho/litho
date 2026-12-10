@@ -1396,6 +1396,41 @@ func TestKeptRoom_GrowsByTheRoomGivenBack(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeCutsBarsOnTicks holds the bars of a flat Office plot
+// whose categories stand on the ticks to Office's cut: the first and last
+// bars reach past the plot area and are drawn inside a clip of it; bars
+// between the ticks keep no clip.
+func TestRender_OfficeCutsBarsOnTicks(t *testing.T) {
+	clipped := func(between bool, rules Rules) (bool, typeset.Rect) {
+		c := officeChart(1, 2, 3)
+		c.Rules = rules
+		c.Axes[0].BetweenCategories = between
+		inner, frags := plotBounds(t, c, typeset.Rect{Width: 300, Height: 200})
+		cut := false
+		for _, fr := range frags {
+			walk([]typeset.Fragment{fr}, 0, func(f typeset.Fragment, _ int) {
+				g, ok := f.(*typeset.Group)
+				if !ok || g.Clip == nil || len(paths(g.Content, red)) == 0 {
+					return
+				}
+				if b := bounds(g.Clip); math.Abs(b.X-inner.X) < 1e-6 && math.Abs(b.Width-inner.Width) < 1e-6 {
+					cut = true
+				}
+			})
+		}
+		return cut, inner
+	}
+	if cut, _ := clipped(false, OfficeRules); !cut {
+		t.Error("bars on the ticks: no clip of the plot area, want one")
+	}
+	if cut, _ := clipped(true, OfficeRules); cut {
+		t.Error("bars between the ticks: a clip of the plot area, want none")
+	}
+	if cut, _ := clipped(false, LibreOfficeRules); cut {
+		t.Error("LibreOffice's rules: a clip of the plot area, want none")
+	}
+}
+
 // TestRender_OfficeSizedLegend holds a legend beside the plot area whose
 // size the file states to Office's layout of it: each entry breaks at the
 // stated width less officeSizedInset, inside the word; the entries share
