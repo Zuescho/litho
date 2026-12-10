@@ -93,6 +93,11 @@ type dim struct {
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
 	autoLength float64
+	// bare is the length along d, a category axis across the page, of the
+	// plot area the automatic layout gives before d's own labels take room
+	// at its ends, which Office counts and breaks those labels on
+	// (officeLabelCount); 0 counts them on the plot area itself.
+	bare float64
 
 	// The geometry of the last layout pass.
 	inner  typeset.Rect
@@ -190,6 +195,16 @@ func (d *dim) length() float64 {
 		return d.inner.Height
 	}
 	return d.inner.Width
+}
+
+// slotOn returns the distance between the ticks of d's categories along
+// an axis length long: a category's room between the ticks, the distance
+// between two categories on them.
+func (d *dim) slotOn(length float64) float64 {
+	if !d.between && d.n > 1 {
+		return length / float64(d.n-1)
+	}
+	return length / float64(max(d.n, 1))
 }
 
 // crossValue returns the value of the other dimension where this one's
@@ -436,6 +451,11 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 				break
 			}
 			inner = next
+			if pj == nil && rd.officeLayout() && x.category && !x.vertical {
+				// Office counts the category labels across the page on
+				// the plot area before they take room at its ends.
+				x.bare = rd.bareWidth(room, ref, all)
+			}
 		}
 	}
 	switch {
@@ -443,6 +463,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		settle(avail)
 	case pj == nil && c.PowerPoint:
 		settle(auto)
+		x.bare = 0
 		settled = inner
 		for _, d := range ys {
 			if d.vertical {
@@ -540,6 +561,22 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	for _, d := range all {
 		rd.axisTitle(d, ext)
 	}
+}
+
+// bareWidth returns the width of the plot area the automatic layout gives
+// in room when, around ref, the plot area of its last pass, every label of
+// dims takes room but those of category axes across the page
+// (dim.bare).
+func (rd *renderer) bareWidth(room, ref typeset.Rect, dims []*dim) float64 {
+	var rest []*dim
+	for _, d := range dims {
+		if !d.category || d.vertical {
+			rest = append(rest, d)
+		}
+	}
+	bb := rd.officeRoom(labelBounds(ref, rest), ref, rest)
+	left := room.X + (ref.X - bb.X)
+	return room.X + room.Width - (bb.X + bb.Width - (ref.X + ref.Width)) - left
 }
 
 // labelBounds returns the smallest rectangle holding inner and the axis
@@ -1048,10 +1085,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			items = append(items, item{d.names[i], d.catFrac(float64(i))})
 		}
 		if !d.vertical {
-			maxW = d.length() / float64(max(d.n, 1))
-			if !d.between && d.n > 1 {
-				maxW = d.length() / float64(d.n-1)
-			}
+			maxW = d.slotOn(d.length())
 			slot = maxW
 			maxW *= rd.categoryWrap(d)
 			if s := math.Abs(detmath.Sin(st.Rotation * math.Pi / 180)); s > 0.5 {
@@ -1162,22 +1196,15 @@ func (rd *renderer) placeLabels(d *dim) {
 		}
 	}
 	if steps {
-		n := min(d.n, len(d.names))
-		var fits func(int) bool
-		for _, k := range officeSteps(n, d.labelSkip(), overlap) {
-			if overlap && d.labelSkip() == 0 {
-				if fits == nil {
-					fits = rd.officeFits(d, st, slot)
-				}
-				if !fits(k) {
-					continue
-				}
-			}
-			items, blocks, breakable = rd.officeStep(d, st, k, slot)
-			place(blocks)
-			if !overlapping(d.labels) || overlap && d.labelSkip() > 0 {
-				return
-			}
+		if d.bare > 0 {
+			// Office counts and breaks the labels on the plot area before
+			// they take room at its ends (officeLabelCount).
+			slot = d.slotOn(d.bare)
+		}
+		items, blocks, breakable = rd.officeStep(d, st, rd.officeLabelCount(d, st, slot, overlap), slot)
+		place(blocks)
+		if overlap || !overlapping(d.labels) {
+			return
 		}
 		// Labels free to turn that overlap turn below, a stated skip's
 		// every one.

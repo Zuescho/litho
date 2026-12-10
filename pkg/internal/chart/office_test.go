@@ -835,10 +835,10 @@ func TestRender_OfficeCategoryWholeWords(t *testing.T) {
 }
 
 // TestRender_OfficeCategorySteps holds the unturned category labels of an
-// axis under OfficeRules to Office's choice: every step-th label from the
-// first, for the first step of every ceil(n/k) whose labels, broken in the
-// room of step categories, do not overlap; a stated skip breaks its labels
-// in the room of the skip.
+// axis under OfficeRules to Office's choice: every ceil(n/k)-th label from
+// the first, k the times the widest word goes into the axis, each broken in
+// the room of its interval; a stated skip breaks its labels in the room of
+// the skip.
 func TestRender_OfficeCategorySteps(t *testing.T) {
 	lines := func(c *Chart, r typeset.Rect) (string, float64) {
 		c.Axes[0].Overlap = true
@@ -863,6 +863,35 @@ func TestRender_OfficeCategorySteps(t *testing.T) {
 			t.Fatalf("ticks %.2f pt apart, want 15 to 20", slot)
 		}
 		if want := "AAA |BBB|EEE |FFF"; got != want {
+			t.Errorf("labels = %q, want %q", got, want)
+		}
+	})
+	t.Run("seven names counted on the widest word", func(t *testing.T) {
+		// Seven names of 50 pt under ticks 16.7 to 21 pt apart: the widest
+		// word goes twice into the axis, so every fourth label prints,
+		// though every third would not overlap.
+		c := officeChart(1, 2, 3, 4, 5, 6, 7)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAAA", "BBBBB", "CCCCC", "DDDDD", "EEEEE", "FFFFF", "GGGGG")}
+		got, slot := lines(c, typeset.Rect{Width: 175, Height: 145.2})
+		if slot < 16.7 || slot > 21 {
+			t.Fatalf("ticks %.2f pt apart, want 16.7 to 21", slot)
+		}
+		if want := "AAAAA|EEEEE"; got != want {
+			t.Errorf("labels = %q, want %q", got, want)
+		}
+	})
+	t.Run("counted before the labels take room", func(t *testing.T) {
+		// Three names of 50 pt: the last label printed reaches past the
+		// plot area, which gives it room and ends with ticks under 33.3
+		// pt apart, where two words no longer go into the axis. Office
+		// counts on the plot area before that room: two labels.
+		c := officeChart(1, 2, 3)
+		c.Groups[0].Series[0].Categories = Data{Values: strs("AAAAA", "BBBBB", "CCCCC")}
+		got, slot := lines(c, typeset.Rect{Width: 164, Height: 145.2})
+		if slot*3 >= 100 {
+			t.Fatalf("ticks %.2f pt apart, want them under 33.33", slot)
+		}
+		if want := "AAAAA|CCCCC"; got != want {
 			t.Errorf("labels = %q, want %q", got, want)
 		}
 	})

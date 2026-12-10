@@ -632,93 +632,65 @@ func (rd *renderer) categoryWrap(d *dim) float64 {
 	return 0.95
 }
 
-// officeSteps returns the intervals, in categories, Office tries in turn
-// for the labels of n text categories under or over the plot area: the
-// stated skip alone; else, for labels the file keeps unturned, every
-// ceil(n/k) for k labels from n down to one, the first whose labels do
-// not overlap winning (officeStep); else, for labels free to turn, 1,
-// which turns them when they overlap (placeLabels).
+// officeLabelCount returns the interval, in categories, between the text
+// category labels of d Office prints under or over the plot area, in st,
+// ticks slot points apart: the stated skip; for labels free to turn, 1,
+// which turns them when they overlap (placeLabels); else every
+// ceil(n/k)-th from the first of the n categories, k the number of times
+// the widest word of any of their labels goes into the room of the n
+// categories, at least one and at most n. The labels so chosen are printed
+// though they overlap: Office counts on words alone, broken or whole, and
+// never tests the labels against their neighbours (officeStep).
 //
 // # Corpus evidence
 //
-//   - probe, pptx: test.pptx's flat clustered columns, four categories in
-//     10 pt Arial, unturned, frames 2.0 to 5.0 in wide: PowerPoint labels
-//     every category, every other or the first alone, as the first
-//     interval whose labels, broken in its room, do not overlap; one-word
-//     names 56.0 to 62.5 pt wide under ticks 9.0 to 67.9 pt apart, the
-//     first and third 1.2 pt apart under ticks 29.88 pt apart. Under ticks
-//     16.92 pt apart, where every other label overlaps and every third
-//     would not ("Northern" and "Western" over "Quarter", 50.8 pt apart),
-//     it prints the first alone.
+//   - probe, pptx: test.pptx's flat clustered columns in 10 pt Arial,
+//     labels unturned, automatic plot area, 36 slides of four, seven and
+//     ten categories in frames 2.0 to 7.0 in wide: one-word names 30.0 to
+//     62.3 pt wide, two-word names whose widest word is 40.6 pt, three-word
+//     names whose widest is 33.9 pt. Counted on the plot area before the
+//     labels take room at its ends (dim.bare: the value labels' room at
+//     the left, 57.3 pt from the frame's right edge), 55.4 to 420.6 pt
+//     long, the rule prints the labels PowerPoint prints on 35. The slide
+//     left is at the edge: seven names, the widest 56.1 pt, under 168.5 pt
+//     go in 3.003 times and PowerPoint prints every fourth. Four names
+//     print every other label, never every third; seven print every
+//     seventh, fourth, third, second or every one, never every fifth or
+//     sixth; ten names under 96.5 pt print the first and sixth, 7.8 pt
+//     over each other after the plot area gives the last label room.
+//   - probe, pptx: on the plot area after that room ten names under 77.6
+//     pt and four of 62.3 pt under 119.5 pt would print one label, where
+//     PowerPoint prints two. Testing the one-word labels for overlap misses
+//     six of 21: seven names under ticks 23.4 pt apart print every fourth
+//     where every third would leave 18 pt between neighbours.
 //   - probe, pptx: the same names with tickLblSkip 2 and 1: every second
 //     or every label, over its neighbours when the words do not fit.
-func officeSteps(n, skip int, overlap bool) []int {
-	if skip > 0 {
-		return []int{skip}
+func (rd *renderer) officeLabelCount(d *dim, st TextStyle, slot float64, unturned bool) int {
+	if s := d.labelSkip(); s > 0 {
+		return s
 	}
-	if !overlap {
-		return []int{1}
-	}
-	var out []int
-	for k := n; k >= 1; k-- {
-		if s := (n + k - 1) / k; len(out) == 0 || s > out[len(out)-1] {
-			out = append(out, s)
-		}
-	}
-	if len(out) == 0 {
-		return []int{1}
-	}
-	return out
-}
-
-// officeFits returns a test of an interval, in categories, for the
-// unturned labels of d, in st, under ticks slot points apart: whether its
-// labels can stand without overlapping (officeStep). They can when they
-// break, each no wider than the room of the interval; when a word of one
-// is wider than that room every label stays on one line, and they can when
-// no two neighbours on one line overlap. Each label is measured once on
-// one line, and its widest word only when that line is wider than a room
-// tested: the test itself lays nothing out, so trying many intervals costs
-// a pass over the labels each.
-func (rd *renderer) officeFits(d *dim, st TextStyle, slot float64) func(step int) bool {
 	n := min(d.n, len(d.names))
-	line := make([]float64, n)
-	word := make([]float64, n)
+	if !unturned || n <= 1 {
+		return 1
+	}
+	room := float64(float64(n) * slot)
+	widest := 0.0
 	for i := range n {
-		if b := rd.measure(d.names[i], st, 0); b != nil {
-			line[i] = b.w
+		if b := rd.measure(d.names[i], st, 0); b == nil || b.w <= widest {
+			// A label no wider than the widest word holds no wider word.
+			continue
 		}
-		word[i] = -1
+		widest = math.Max(widest, rd.widestWord(d.names[i], st))
+		if widest > room {
+			// One label only: no wider word changes the count.
+			break
+		}
 	}
-	return func(step int) bool {
-		step = max(1, step)
-		if step >= n {
-			return true
-		}
-		room := float64(float64(step) * slot)
-		broken := true
-		for i := 0; i < n; i += step {
-			if line[i] <= room+0.01 {
-				continue
-			}
-			if word[i] < 0 {
-				word[i] = rd.widestWord(d.names[i], st)
-			}
-			if word[i] > room+0.01 {
-				broken = false
-				break
-			}
-		}
-		if broken {
-			return true
-		}
-		for i := step; i < n; i += step {
-			if float64((line[i-step]+line[i])/2) > room-0.01 {
-				return false
-			}
-		}
-		return true
+	if widest <= 0 {
+		return 1
 	}
+	k := numeric.ClampInt(math.Floor((room+0.01)/widest), 1, n)
+	return (n + k - 1) / k
 }
 
 // officeStep lays out, in st, every step-th category label of d from the
