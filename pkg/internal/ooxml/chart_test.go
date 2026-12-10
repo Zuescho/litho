@@ -1137,3 +1137,30 @@ func TestChartFromElement_CompoundLineWarned(t *testing.T) {
 		t.Errorf("a single line warns %+v", c.Warnings)
 	}
 }
+
+// TestChartFromElement_KernUnderSize locks the kerning of chart text: a
+// kern stated above the text's size, on the chart space or the text's
+// own properties, sets it without pair kerning (ECMA-376 Part 1,
+// 21.1.2.3.9 rPr kern); text at or over its kern, and text with none,
+// keeps it.
+func TestChartFromElement_KernUnderSize(t *testing.T) {
+	title := `<c:title><c:tx><c:rich><a:p><a:pPr><a:defRPr sz="1862" kern="1200"/></a:pPr><a:r><a:t>T</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+	legend := `<c:legend><c:legendPos val="r"/><c:txPr><a:p><a:pPr><a:defRPr sz="1197"/></a:pPr></a:p></c:txPr></c:legend>`
+	for _, tc := range []struct {
+		name          string
+		space         string
+		title, legend bool
+	}{
+		{"kern on the chart space", `<c:txPr><a:p><a:pPr><a:defRPr kern="1200"/></a:pPr></a:p></c:txPr>`, false, true},
+		{"no kern", ``, false, false},
+		{"kern zero", `<c:txPr><a:p><a:pPr><a:defRPr kern="0"/></a:pPr></a:p></c:txPr>`, false, false},
+	} {
+		c := readChart(t, chartXML(tc.space, title+legend, `<c:pieChart>`+ser(0, "A", "", "1")+`</c:pieChart>`), false)
+		if c.Title == nil || c.Legend == nil {
+			t.Fatalf("%s: no title or legend", tc.name)
+		}
+		if c.Title.Style.NoKerning != tc.title || c.Legend.Style.NoKerning != tc.legend {
+			t.Errorf("%s: title unkerned %v, legend unkerned %v; want %v, %v", tc.name, c.Title.Style.NoKerning, c.Legend.Style.NoKerning, tc.title, tc.legend)
+		}
+	}
+}

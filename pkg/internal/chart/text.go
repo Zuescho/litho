@@ -80,7 +80,7 @@ func textStyle(st TextStyle) text.Style {
 	if col.A <= 0 {
 		col = typeset.Black
 	}
-	return text.Style{Families: st.Families, Size: size, Weight: w, Italic: st.Italic, Color: col}
+	return text.Style{Families: st.Families, Size: size, Weight: w, Italic: st.Italic, Color: col, NoKerning: st.NoKerning}
 }
 
 // measure lays s out in st, breaking lines no wider than maxW points (0

@@ -900,6 +900,9 @@ type textProps struct {
 	color            *typeset.Color
 	rotation         float64
 	hasRotation      bool
+	// kern is the least size in points that kerns, set with hasKern.
+	kern    float64
+	hasKern bool
 }
 
 // textProps reads the default run properties of a c:txPr or c:rich text
@@ -940,6 +943,9 @@ func (p *chartReader) runProps(t *textProps, rp *Element) {
 	if v, ok := Int(attrOr(rp, "sz")); ok && v >= 100 && v <= 400000 {
 		t.size = float64(v) / 100
 	}
+	if v, ok := Int(attrOr(rp, "kern")); ok && v >= 0 {
+		t.kern, t.hasKern = float64(min(v, 400000))/100, true
+	}
 	if v, ok := rp.Attr("b"); ok {
 		t.bold, t.hasBold = v == "1" || v == "true", true
 	}
@@ -976,7 +982,11 @@ func (p *chartReader) textStyle(own textProps, def float64, bold bool, rel float
 		st.Color = typeset.Black
 	}
 	family := p.theme.Minor.Latin
+	kern, hasKern := 0.0, false
 	apply := func(t textProps, scale float64) {
+		if t.hasKern {
+			kern, hasKern = t.kern, true
+		}
 		if t.family != "" {
 			family = t.family
 		}
@@ -999,7 +1009,27 @@ func (p *chartReader) textStyle(own textProps, def float64, bold bool, rel float
 	apply(p.global, rel)
 	apply(own, 1)
 	st.Families = p.families(family)
+	st.NoKerning = unkernedSize(hasKern, kern, st.Size)
 	return st
+}
+
+// unkernedSize reports whether text of size points is set without the
+// font's pair kerning: a kern stated along its run properties, the least
+// size that kerns, lies above size (ECMA-376 Part 1, 21.1.2.3.9 rPr
+// kern). Text with no kern stated keeps the font's kerning.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, poi/pptx: PowerPoint prints the 11.97
+//     pt axis labels, legends and data labels its charts state with kern
+//     1200 without kerning: 115 Calibri words holding a pair of Carlito's
+//     in 22 documents take -0.31 of it by a least-squares fit of each
+//     word's width between its first and last glyph. Its 18.62 pt chart
+//     titles of kern 1200 take 1.18 (89 words, 14 documents).
+//   - libreoffice/xlsx, litho/xlsx, openxmlsdk/xlsx, poi/xlsx: Excel's
+//     chart text under a stated kern takes 0.07 (24 words, 10 documents).
+func unkernedSize(hasKern bool, kern, size float64) bool {
+	return hasKern && kern > size
 }
 
 // families resolves a typeface name, theme references (+mn-lt, +mj-lt)

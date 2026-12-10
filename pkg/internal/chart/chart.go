@@ -690,6 +690,9 @@ type TextStyle struct {
 	Color typeset.Color
 	// Rotation turns the text counter-clockwise by this many degrees.
 	Rotation float64
+	// NoKerning sets the text without the font's pair kerning; the
+	// default kerns.
+	NoKerning bool
 }
 
 // Title is a chart or axis title.
