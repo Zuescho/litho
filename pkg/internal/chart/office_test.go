@@ -631,6 +631,29 @@ func TestRender_OfficeSideLegend(t *testing.T) {
 	}
 }
 
+// TestRender_PowerPointPlacedLegendKeepsItsOwnRoom lays a plot area out
+// beside a legend the file places at the right, narrower than its entries:
+// PowerPoint ends the plot area where it ends it beside the legend its own
+// layout draws there (placedLegendRoom); Excel keeps LibreOffice's distance
+// to the placed legend.
+func TestRender_PowerPointPlacedLegendKeepsItsOwnRoom(t *testing.T) {
+	right := func(powerPoint bool, placed *ManualLayout) float64 {
+		c := officeChart(2.3333, 3.5, 7)
+		c.PowerPoint = powerPoint
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: placed}
+		b, _ := plotBounds(t, c, typeset.Rect{Width: 216, Height: 145.2})
+		return b.X + b.Width
+	}
+	narrow := &ManualLayout{X: 0.9, Y: 0.4, Width: 0.05, Height: 0.2}
+	own := right(true, nil)
+	if got := right(true, narrow); math.Abs(got-own) > 1e-6 {
+		t.Errorf("PowerPoint's plot area ends at %.2f beside the placed legend, want %.2f, as beside its own", got, own)
+	}
+	if got := right(false, narrow); math.Abs(got-own) < 1 {
+		t.Errorf("Excel's plot area ends at %.2f beside the placed legend, want LibreOffice's distance, not %.2f", got, own)
+	}
+}
+
 // TestRender_OfficeSideLegendDropsEntries holds a legend right of the plot
 // area of an untitled chart under OfficeRules to one column of the entries
 // that fit between officeTopPad under the top and officePad over the

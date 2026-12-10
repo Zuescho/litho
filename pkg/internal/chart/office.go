@@ -308,7 +308,12 @@ func (rd *renderer) officePlot(r typeset.Rect) typeset.Rect {
 	}
 	if lg := c.Legend; lg != nil {
 		side := rd.officeSideLegend()
+		before := rem
 		rd.legend(r, &rem)
+		if rd.placedLegendRoom() {
+			rem.Width = r.X + r.Width - officePad - rd.officeSideLegendWidth(before) - officeSideLegendGap - rem.X
+			side = true
+		}
 		if !lg.Overlay {
 			switch lg.Position {
 			case LegendLeft:
@@ -498,7 +503,7 @@ func (rd *renderer) officeRoom(bb, inner typeset.Rect, dims []*dim) typeset.Rect
 		}
 		right = math.Max(right, officeTimeReserve(d))
 	}
-	if lg := rd.c.Legend; lg != nil && !lg.Overlay && (lg.Position == LegendTopRight || lg.Position == LegendRight) && !rd.officeSideLegend() {
+	if lg := rd.c.Legend; lg != nil && !lg.Overlay && (lg.Position == LegendTopRight || lg.Position == LegendRight) && !rd.officeSideLegend() && !rd.placedLegendRoom() {
 		// A legend the file places keeps LibreOffice's distance to the
 		// plot area (officePlot).
 		return bb
@@ -1487,4 +1492,34 @@ var officeInvertBorder = &Stroke{Color: typeset.Black, Width: 0.75}
 //     bars keep Excel's 0 to 6 by 1 and 0 to 10 by 2 either way.
 func (rd *renderer) officeAcrossBox(pj *projection) bool {
 	return pj != nil && pj.kept && rd.fixed == nil
+}
+
+// placedLegendRoom reports a legend the file places at the right of a
+// chart PowerPoint lays out (ECMA-376 Part 1, 21.2.2.95 manualLayout in the
+// legend, 21.2.2.101 legendPos): PowerPoint draws the legend where the file
+// puts it, and keeps the plot area and its labels clear of the legend its
+// own layout would draw at the right (officeSideLegend), as wide as its
+// widest entry (officeSideLegendWidth), however narrow the placed one.
+// Placed legends at the left, top or bottom are not measured and keep
+// LibreOffice's distance.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's legend, placed 0.808 of the chart from its
+//     left edge and 0.187 of it wide, entries in 17 pt bold Arial, beside
+//     right-angled 3-D columns in an automatic plot area: in frames 216 pt
+//     wide, where the placed legend is 40.3 pt wide and breaks "East" over
+//     two lines, PowerPoint's front plane ends 42.5 to 51.8 pt left of it,
+//     on 32 slides; LibreOffice's distance to the placed legend made litho's
+//     18 to 34 pt wider, and the legend of PowerPoint's layout, 66.9 pt
+//     wide, puts its edges within 2.1 pt. In frames 409.5 pt wide, where the
+//     placed legend is about as wide as its entries, litho's front planes
+//     ended 3.7 to 4.8 pt short of PowerPoint's right edge, and end 0.2 to
+//     1.7 pt past it under this rule, on 64 slides.
+//   - probe, pptx: test.pptx's 2-D columns beside the same legend, plot
+//     area automatic, frames 409.5 pt wide: the plot area ended 4.95 pt
+//     short of PowerPoint's right edge, and ends 0.67 pt past it.
+func (rd *renderer) placedLegendRoom() bool {
+	lg := rd.c.Legend
+	return rd.c.PowerPoint && lg != nil && lg.Layout != nil && !lg.Overlay && lg.Position == LegendRight && rd.officeLayout()
 }

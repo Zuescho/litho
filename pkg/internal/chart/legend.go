@@ -599,3 +599,23 @@ func keyBorder(s *Stroke) *Stroke {
 	b.Width = math.Min(b.Width, 1)
 	return &b
 }
+
+// officeSideLegendWidth returns the width of the legend Office lays out
+// beside the plot area in rem: one column of keys and texts, its padding
+// included.
+func (rd *renderer) officeSideLegendWidth(rem typeset.Rect) float64 {
+	lg := rd.c.Legend
+	fs := fontSize(lg.Style.Size)
+	symW := float64(fs * officeKeySize)
+	text := 0.0
+	for _, e := range rd.legendEntries(lg.Style, rem.Width*3/10) {
+		if e.label == nil {
+			continue
+		}
+		if e.lineKey {
+			symW = max(symW, officeLineKey)
+		}
+		text = max(text, e.label.w)
+	}
+	return officeSideKeyPad + symW + float64(fs*officeKeyGap) + text + officeSideTextPad
+}
