@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-09T20:33:05Z",
+  "captured_at": "2026-12-10T12:19:50Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -37177,7 +37177,7 @@
               "text_f1": 1
             },
             "chart2/bnc864396.pptx": {
-              "layout": 0.9603,
+              "layout": 0.9633,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37289,12 +37289,12 @@
               "text_f1": 1
             },
             "chart2/tdf122765.pptx": {
-              "layout": 0.9545,
+              "layout": 0.9562,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.961
+              "text_f1": 0.9867
             },
             "chart2/tdf125444.pptx": {
               "layout": 0.972,
@@ -54613,11 +54613,11 @@
               "text_f1": 0.9875
             },
             "charts-bar-column": {
-              "layout": 0.936,
+              "layout": 0.9728,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.75,
+              "strict": 1,
               "text_f1": 1
             },
             "charts-chartex": {
@@ -75410,7 +75410,7 @@
               "text_f1": 1
             },
             "chart-3d": {
-              "layout": 0.8107,
+              "layout": 0.8689,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -79935,11 +79935,11 @@
               "text_f1": 1
             },
             "charts_bar_column": {
-              "layout": 0.92,
+              "layout": 0.9386,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "charts_chartex": {
@@ -79999,19 +79999,19 @@
               "text_f1": 1
             },
             "charts_untitled": {
-              "layout": 0.9269,
+              "layout": 0.9428,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "charts_untitled_derived": {
-              "layout": 0.9269,
+              "layout": 0.9428,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "column_widths": {
@@ -93146,7 +93146,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/test.pptx": {
-              "layout": 0.8159,
+              "layout": 0.8577,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97096,12 +97096,12 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/xl8galry.xlsx": {
-              "layout": 0.9025,
+              "layout": 0.9032,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.6,
-              "text_f1": 0.8967
+              "text_f1": 0.9357
             },
             "O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects.xlsx": {
               "layout": 0.8462,
@@ -97112,11 +97112,11 @@
               "text_f1": 0.1
             },
             "O14ISOStrict/Graphics/3D_Bar-O12-XL-Charts.xlsx": {
-              "layout": 0.8343,
+              "layout": 0.9111,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.75,
+              "strict": 1,
               "text_f1": 0.9722
             },
             "O14ISOStrict/Graphics/3D_Rotation_Parallel_-O12-XL-OartEffects.xlsx": {
@@ -97296,7 +97296,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx": {
-              "layout": 0.7874,
+              "layout": 0.788,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97320,7 +97320,7 @@
               "text_f1": 0.9556
             },
             "v2FxTestFiles/spreadsheet/O12_templates/StatusReportforProjectSponsors_TP10204408.xltx": {
-              "layout": 0.858,
+              "layout": 0.8599,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97469,7 +97469,7 @@
             "v2FxTestFiles/asSources/spreadsheet/Styles.xlsx": "unscored: the reference draws Trebuchet-BoldItalic, TrebuchetMS, TrebuchetMS-Bold, TrebuchetMS-Italic, which no fixture font draws as it does; pages 5 against 4, text F1 0.486, link recall 1.000, layout 0.153, strict 0.400, outline recall 1.000",
             "v2FxTestFiles/spreadsheet/Dialogsheet.xlsx": "unscored: the reference draws Tahoma, which no fixture font draws as it does; pages 1 against 1, page 1 is 612.00x792.00 pt against 595.32x841.92, text F1 0.000, link recall 1.000, layout 0.000, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/spreadsheet/NoExtDataB1.xlsx": "unscored: the reference draws TrebuchetMS, TrebuchetMS-Bold, which no fixture font draws as it does",
-            "v2FxTestFiles/spreadsheet/O12_templates/DonutChart_TP10214150.xltx": "unscored: the reference draws TwCenMT-Bold, TwCenMT-Regular, which no fixture font draws as it does; pages 1 against 1, text F1 0.722, link recall 1.000, layout 0.503, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/spreadsheet/O12_templates/DonutChart_TP10214150.xltx": "unscored: the reference draws TwCenMT-Bold, TwCenMT-Regular, which no fixture font draws as it does; pages 1 against 1, text F1 0.708, link recall 1.000, layout 0.505, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/spreadsheet/O12_templates/SimpleInvoice_TP10188486.xltx": "unscored: the reference draws Constantia, Constantia-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.959, link recall 1.000, layout 0.695, strict 0.000, outline recall 1.000"
           }
         },
