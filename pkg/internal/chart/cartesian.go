@@ -79,6 +79,10 @@ type dim struct {
 	// boxed breaks d's category labels as PowerPoint does under a
 	// right-angled box without its height percentage (categoryWrap).
 	boxed bool
+	// acrossPlot counts d, a value axis across the page, on counted, the
+	// plot area Office's automatic right-angled box without its height
+	// percentage fills (officeAcrossBox).
+	acrossPlot bool
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, 0 for a
 	// three-dimensional plot (powerPointHorizontalIntervals).
@@ -384,6 +388,10 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			d.whole = clear
 			d.boxed = roomBack && pj.kept
 			d.settled = settled.Width > 0 && settled.Height > 0
+			d.acrossPlot = !d.vertical && rd.officeAcrossBox(pj)
+			if d.acrossPlot {
+				d.counted = inner
+			}
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -908,7 +916,11 @@ func (rd *renderer) fitScale(d *dim) {
 			case rd.c.PowerPoint && d.autoLength > 0:
 				opt.maxCount = powerPointHorizontalIntervals(d.autoLength, rd.digitWidth(d.style()))
 			default:
-				opt.maxCount = officeHorizontalIntervals(d.length(), lineH, rd.c.PowerPoint)
+				length := d.length()
+				if d.acrossPlot {
+					length = d.counted.Width
+				}
+				opt.maxCount = officeHorizontalIntervals(length, lineH, rd.c.PowerPoint)
 			}
 			if same > 0 {
 				opt.maxCount = max(1, min(opt.maxCount, len(ticks)/(same+1)))

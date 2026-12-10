@@ -1463,3 +1463,28 @@ const (
 //   - litho/xlsx: charts_labels_trend_errors's bar of -5 the same in
 //     Excel.
 var officeInvertBorder = &Stroke{Color: typeset.Black, Width: 0.75}
+
+// officeAcrossBox reports pj, Office's right-angled box without its height
+// percentage in a plot area its layout places (officeRightAngleMargin),
+// whose value axis across the page Office counts on the plot area the box
+// fills, its depth's rise and margin included, rather than on its front
+// plane (officeHorizontalIntervals).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D bars, six automatic plots
+//     2.0 to 4.0 in wide, values in 10 pt Calibri: PowerPoint labels 0 to 40
+//     by 20, 0 to 30 by 10 four times and 0 to 30 by 5, the counts of the
+//     plot areas, 106.0 to 250.0 pt wide; on front planes as long as
+//     PowerPoint's within 0.3 pt (labelRoomFrom), 91.1 to 226.5 pt, the
+//     count is by 20 and by 10 on two of them.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx,
+//     Excel: the 3-D bars of "Operating Margin" label 9 to 13% by 1%, four
+//     intervals, on a front plane 143.0 pt long, which holds three pitches
+//     of 36.0 pt at 10 pt; counted on its front plane litho's axis takes 10
+//     to 14% by 2%, on its plot area 10 to 13% by 1%.
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3D_Bar-O12-XL-Charts.xlsx's
+//     bars keep Excel's 0 to 6 by 1 and 0 to 10 by 2 either way.
+func (rd *renderer) officeAcrossBox(pj *projection) bool {
+	return pj != nil && pj.kept && rd.fixed == nil
+}

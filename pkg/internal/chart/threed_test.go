@@ -301,6 +301,19 @@ func autoBox(powerPoint, bars bool, size float64) *Chart {
 	return c
 }
 
+// valueLabels returns how many value labels c draws in r: the numbers it
+// prints but the four categories'.
+func valueLabels(t *testing.T, c *Chart, r typeset.Rect) int {
+	t.Helper()
+	n := 0
+	for _, s := range texts(Render(context.Background(), ahem(t), c, r)) {
+		if s != "" && s[0] >= '0' && s[0] <= '9' {
+			n++
+		}
+	}
+	return n - 4
+}
+
 // TestRender_OfficeAutomaticBoxTakesLabelRoomFromItsFront lays out Office's
 // right-angled box without a height percentage in an automatic plot area:
 // the value labels take their room over the front plane as over a flat
@@ -318,6 +331,26 @@ func TestRender_OfficeAutomaticBoxTakesLabelRoomFromItsFront(t *testing.T) {
 		// The 18 pt Ahem labels' line is 18 pt.
 		if top, want := bounds(walls[0]).Y, officeTopPad+18.0/2+officeRightAngleMargin/2; math.Abs(top-want) > 0.01 {
 			t.Errorf("PowerPoint %v: box top %.2f pt under the chart's top, want %.2f", powerPoint, top, want)
+		}
+	}
+}
+
+// TestRender_OfficeAutomaticBoxCountsAcrossOnItsPlotArea counts the value
+// axis of Office's right-angled bars without a height percentage in an
+// automatic plot area on the plot area the box fills (officeAcrossBox): in
+// a chart 240 pt wide its front plane holds six pitches of 10 pt labels and
+// the plot area seven, 0 to 30 by 5, and at 220 pt both hold six, 0 to 30
+// by 10.
+func TestRender_OfficeAutomaticBoxCountsAcrossOnItsPlotArea(t *testing.T) {
+	for _, tc := range []struct {
+		w    float64
+		want int
+	}{
+		{220, 4},
+		{240, 7},
+	} {
+		if n := valueLabels(t, autoBox(true, true, 10), typeset.Rect{Width: tc.w, Height: 170}); n != tc.want {
+			t.Errorf("chart %v pt wide: %d value labels, want %d", tc.w, n, tc.want)
 		}
 	}
 }
