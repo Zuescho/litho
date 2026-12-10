@@ -1637,7 +1637,8 @@ func TestOfficeSizedRows_PrintedLines(t *testing.T) {
 // size the file states to Office's layout of it: each entry breaks at the
 // stated width less officeSizedInset, inside the word; the entries share
 // the stated height in equal bands, lowered by half what the band leaves
-// past the tallest; the entries stand centred across the width.
+// past the tallest; the text stands centred across the width, moved right
+// by officeSizedShift.
 func TestRender_OfficeSizedLegend(t *testing.T) {
 	layout := func(powerPoint bool) ([]string, []float64, []float64, typeset.Rect, float64) {
 		c := officeChart(1, 2, 3)
@@ -1687,8 +1688,13 @@ func TestRender_OfficeSizedLegend(t *testing.T) {
 		if top, want := ys[0]-8-box.Y, (band-2*pitch)/2; math.Abs(top-want) > 1e-6 {
 			t.Errorf("first line %.3f pt under the legend's top, want %.3f", top, want)
 		}
-		if left, right := key-box.X, box.X+box.Width-(xs[0]+20); math.Abs(left-right) > 1e-6 {
-			t.Errorf("key %.3f pt from the legend's left edge, text %.3f pt from its right, want the entries centred", left, right)
+		// The text stands centred across the width, officeSizedShift ems
+		// right, its key before it.
+		if right, want := box.X+box.Width-(xs[0]+20), (box.Width-20)/2-10*officeSizedShift; math.Abs(right-want) > 1e-6 {
+			t.Errorf("text %.3f pt from the legend's right edge, want %.3f", right, want)
+		}
+		if key >= xs[0] {
+			t.Errorf("key at %.3f, not before its text at %.3f", key, xs[0])
 		}
 	}
 }

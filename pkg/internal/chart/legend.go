@@ -256,10 +256,13 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			symW = max(symW, lineKey)
 		}
 	}
+	// inset is what the keys, their gaps and pads take from a sized
+	// legend's text: officeSizedInset, and what a line key adds to a square
+	// one.
+	inset := float64(fs*officeSizedInset) + max(0, symW-symH)
 	if sized.Width > 0 {
-		// The text takes the stated width less officeSizedInset, and less
-		// what a line key adds to a square one (officeSizedRows).
-		entries = rd.legendEntries(lg.Style, max(1, sized.Width-float64(fs*officeSizedInset)-max(0, symW-symH)))
+		// The text takes the stated width less inset (officeSizedRows).
+		entries = rd.legendEntries(lg.Style, max(1, sized.Width-inset))
 	}
 	var live []legendEntry
 	for _, e := range entries {
@@ -281,14 +284,16 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	maxEntryH := yOff + entryH
 	n := len(entries)
 	var cols, rows int
-	// tallest is the ink of the tallest entry of a sized legend, kept or
-	// not, which every kept entry is centred on (officeSizedTop).
-	tallest := 0.0
+	// tallest and widest are the ink of the tallest entry of a sized
+	// legend and the text of its widest, kept or not, which every kept
+	// entry is centred on (officeSizedTop, officeSizedLeft).
+	tallest, widest := 0.0, 0.0
 	switch {
 	case sized.Width > 0:
 		n = officeSizedRows(entries, sized.Height, fs)
 		for _, e := range entries {
 			tallest = max(tallest, inkHeight(e.label))
+			widest = max(widest, e.label.w)
 		}
 		entries = entries[:n]
 		cols, rows = 1, n
@@ -390,10 +395,10 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	rd.frame(typeset.Rect{X: x, Y: y, Width: w, Height: h}, lg.Frame)
 	cx := x + leftPad
 	if sized.Width > 0 {
-		// The entries stand centred across the stated width, the key
-		// leftPad from the edge at least, and in their bands as the
-		// tallest entry would (officeSizedTop).
-		cx = x + max(leftPad, float64((w-colW[0])/2))
+		// The entries stand across the stated width as the widest would
+		// (officeSizedLeft), and in their bands as the tallest would
+		// (officeSizedTop).
+		cx = officeSizedLeft(x, w, widest, fs, inset) - symPlus
 	}
 	for c := 0; c < cols; c++ {
 		cy := y + yPad
@@ -698,6 +703,40 @@ func officeSizedTop(y, h float64, r, rows int, tallest float64) float64 {
 	band := h / float64(max(1, rows))
 	return y + float64(float64(r)*band) + float64((band-tallest)/2)
 }
+
+// officeSizedLeft returns the left of the text of a legend whose stated
+// width w, from x, its entries share under Office's rules, for its font
+// size in points: the widest text of the legend, kept or not, widest points
+// wide, centred across the width and moved officeSizedShift ems right,
+// inset points from the left edge at least (the room the text width
+// leaves its key), each key before its text.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's three 10 pt Arial entries in legends 53.73
+//     pt wide: the text of "East" starts 19.71 pt from the legend's left
+//     edge whether "North", the widest, is kept (three entries, 30.28 to
+//     34.41 pt high) or dropped (two, 22.02 to 28.90 pt): 5.07 pt right of
+//     "North" centred; in a legend 67.16 pt wide, 5.15 pt.
+//   - probe, pptx: nine 14 pt entries, two kept, start their text 16.83 pt
+//     from the edge where the widest line of all is "North", 34.23 pt, and
+//     16.03 pt where it is "Nineti", 35.78 pt, neither entry kept: 7.08 and
+//     7.06 pt right of centred.
+//   - probe, pptx: three 17 pt bold entries, 8.48 pt right of centred.
+//   - probe, pptx: the three 10 pt entries in legends 26.87 and 30.22 pt
+//     wide, broken inside the word, start their text 11.48 pt from the
+//     edge, 0.36 and 0.72 pt right of centred and shifted.
+//   - openxmlsdk/xlsx: StatusReportforProjectSponsors_TP10204408.xltx,
+//     Excel: two two-line 8 pt entries as wide as the text width allows
+//     start their text 9.55 pt from the legend's edge, 1.19 em.
+func officeSizedLeft(x, w, widest, size, inset float64) float64 {
+	return x + max(inset, float64((w-widest)/2)+float64(size*officeSizedShift))
+}
+
+// officeSizedShift is how far right of centred, in ems of its font, a
+// sized Office legend's widest text stands (officeSizedLeft): 0.49 to 0.53
+// em on PowerPoint's prints at 10, 14 and 17 pt.
+const officeSizedShift = 0.51
 
 // inkHeight returns the height of b's lines from the first's ascent to the
 // last's descent with no line gap between them: the room Office centres a

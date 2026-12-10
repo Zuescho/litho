@@ -1,9 +1,12 @@
 package chart
 
 import (
+	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/text"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // sizedEntries returns legend entries of the given line counts, lineH
@@ -39,6 +42,71 @@ func TestOfficeSizedRows_TallestOfAll(t *testing.T) {
 	} {
 		if got := officeSizedRows(sizedEntries(16.1, tc.lines...), tc.h, 14); got != tc.want {
 			t.Errorf("%s: kept %d, want %d", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestRender_OfficeSizedLegendCentredOnWidest holds the entries a sized
+// Office legend keeps to their place across its width: centred as the
+// widest entry of the legend, kept or not, would be, so dropping it moves
+// none.
+func TestRender_OfficeSizedLegendCentredOnWidest(t *testing.T) {
+	layout := func(powerPoint bool, h float64) (string, float64) {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Name = "AA"
+		for i, n := range []string{"BB", "CCCC"} {
+			c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i + 1, Name: n, Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
+		}
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.65, Y: 0.2, Width: 0.3, Height: h / 200}}
+		_, frags := plotBounds(t, c, typeset.Rect{Width: 200, Height: 200})
+		var lines []string
+		x := math.Inf(1)
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 130 {
+				s := ""
+				for _, g := range tx.Glyphs {
+					s += g.Text
+				}
+				lines = append(lines, s)
+				x = min(x, tx.Origin.X)
+			}
+		})
+		return strings.Join(lines, "|"), x
+	}
+	for _, powerPoint := range []bool{false, true} {
+		// 25 pt hold two bands of a 10 pt line, 40 pt three: "CCCC", 40 pt
+		// of Ahem, is dropped from the first and kept in the second.
+		two, x2 := layout(powerPoint, 25)
+		three, x3 := layout(powerPoint, 40)
+		if two != "AA|BB" || three != "AA|BB|CCCC" {
+			t.Fatalf("legend lines = %q and %q, want %q and %q", two, three, "AA|BB", "AA|BB|CCCC")
+		}
+		if math.Abs(x2-x3) > 1e-6 {
+			t.Errorf("PowerPoint %v: text %.3f pt from the left with the widest dropped, %.3f with it kept, want the same", powerPoint, x2, x3)
+		}
+	}
+}
+
+// TestOfficeSizedLeft locks where a sized Office legend's text starts:
+// centred as the widest, officeSizedShift ems right, and no nearer the left
+// edge than the inset its text width leaves the key.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: three 10 pt entries, "North" 24.45 pt the widest, start
+//     their text 19.71 pt into a legend 53.73 pt wide; broken to 18.92 pt
+//     in one 30.22 pt wide, 11.48 pt into it.
+func TestOfficeSizedLeft(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		w, widest, at float64
+	}{
+		{"centred and shifted", 53.73, 24.45, (53.73-24.45)/2 + 10*officeSizedShift},
+		{"held at the inset", 30.22, 18.92, 10 * officeSizedInset},
+	} {
+		if got := officeSizedLeft(0, tc.w, tc.widest, 10, 10*officeSizedInset); math.Abs(got-tc.at) > 1e-9 {
+			t.Errorf("%s: text at %.3f, want %.3f", tc.name, got, tc.at)
 		}
 	}
 }
