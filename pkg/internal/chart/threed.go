@@ -512,6 +512,48 @@ func (p *projection) proportioned(inner typeset.Rect, ratio, hp, w, h float64) t
 	return front
 }
 
+// labelRoomFrom returns the rectangle the axis labels of plot, a plot area
+// Office's layout places, take their room past, front being its front
+// plane: the box with its depth's rise when the view states its height
+// percentage, which centres that box on the plot area the labels leave
+// (officeRightAngleFill); the front plane when it states none, the labels
+// beside and under it taking their room as a flat plot's labels take it
+// past its plot area, and the box with its margin filling the plot area
+// they leave (officeRightAngleMargin); plot otherwise.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns without hPercent,
+//     plot area automatic, 64 slides in frames 409.5 pt wide, values in 10
+//     pt Calibri, 14 and 18 pt bold Arial and 18 pt Calibri: the top tick
+//     mark stands 17.74, 19.90, 22.06 and 22.78 pt under the chart's top,
+//     officeTopPad, half a line of the labels and 6.6 to 6.9 pt, the
+//     margin's half and the depth's rise, whatever the frame's height.
+//     Labels taking their room past the plot area put litho's front
+//     planes' tops 0.3 to 5.6 pt higher and their bottoms 1.1 to 2.1 pt
+//     lower, 2.1 to 7.7 pt too tall; past the front plane, their tops and
+//     bottoms come within 1.0 and 1.3 pt, their heights within 0.7 pt.
+//   - litho/xlsx: charts_bar_column's 3-D clustered columns, Excel: the
+//     value labels end 482.08 pt from the page's left and span 67.77 pt;
+//     labels taking their room past the plot area end at 473.40 pt and span
+//     68.99 pt, past the front plane at 482.37 and 67.62 pt, the category
+//     labels then within 0.2 pt of Excel's, 2.1 to 7.8 pt before.
+//   - litho/docx: charts-bar-column's, Word: 137.16 and 116.82 pt; 123.63
+//     and 118.57 pt past the plot area, 138.14 and 116.62 pt past the front
+//     plane, the category labels within 0.8 pt, 0.4 to 12.1 pt before.
+//   - litho/pptx: chart-3d's clustered columns, PowerPoint: 52.97 and
+//     123.46 pt; 37.46 and 126.28 pt past the plot area, 53.80 and 123.09
+//     pt past the front plane.
+func (p *projection) labelRoomFrom(plot, front typeset.Rect) typeset.Rect {
+	switch {
+	case p.hp > 0:
+		return p.box(front)
+	case p.kept:
+		return front
+	}
+	return plot
+}
+
 // box returns the page rectangle of the oblique view's box whose front
 // plane is f: the front plane with the rise of its depth.
 func (p *projection) box(f typeset.Rect) typeset.Rect {

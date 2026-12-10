@@ -276,10 +276,48 @@ func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 		{false, 170, 300, 6},
 		{false, 195, 300, 10},
 		{true, 0, 245, 6},
-		{true, 0, 255, 10},
+		{true, 0, 260, 10},
 	} {
 		if n := values(tc.powerPoint, tc.plot, tc.h); n != tc.want {
 			t.Errorf("PowerPoint %v, plot area %v pt in a chart %v pt high: %d value labels, want %d", tc.powerPoint, tc.plot, tc.h, n, tc.want)
+		}
+	}
+}
+
+// autoBox returns test.pptx's right-angled columns without a height
+// percentage over 12, 25, 18 and 30, labels of size points, in an
+// automatic plot area under OfficeRules: PowerPoint's, or Excel's, as
+// columns or as bars.
+func autoBox(powerPoint, bars bool, size float64) *Chart {
+	c := column3D()
+	c.Rules, c.PowerPoint = OfficeRules, powerPoint
+	c.Groups[0].GapDepth = 0
+	c.Groups[0].Horizontal = bars
+	c.Axes[0].Labels, c.Axes[1].Labels = LabelNextTo, LabelNextTo
+	c.Axes[0].Style, c.Axes[1].Style = TextStyle{Size: size}, TextStyle{Size: size}
+	for _, s := range c.Groups[0].Series {
+		s.Values = Data{Values: nums(12, 25, 18, 30), Cached: true}
+	}
+	return c
+}
+
+// TestRender_OfficeAutomaticBoxTakesLabelRoomFromItsFront lays out Office's
+// right-angled box without a height percentage in an automatic plot area:
+// the value labels take their room over the front plane as over a flat
+// plot area, half their line, and the box with its depth's rise stands
+// half officeRightAngleMargin under the plot area they leave
+// (labelRoomFrom), in PowerPoint and in Excel alike.
+func TestRender_OfficeAutomaticBoxTakesLabelRoomFromItsFront(t *testing.T) {
+	for _, powerPoint := range []bool{true, false} {
+		c := autoBox(powerPoint, false, 18)
+		c.BackWall = Frame{Fill: &Paint{Color: green}}
+		walls := paths(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 240}), green)
+		if len(walls) == 0 {
+			t.Fatal("no back wall")
+		}
+		// The 18 pt Ahem labels' line is 18 pt.
+		if top, want := bounds(walls[0]).Y, officeTopPad+18.0/2+officeRightAngleMargin/2; math.Abs(top-want) > 0.01 {
+			t.Errorf("PowerPoint %v: box top %.2f pt under the chart's top, want %.2f", powerPoint, top, want)
 		}
 	}
 }

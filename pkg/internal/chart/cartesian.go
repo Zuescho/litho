@@ -401,13 +401,11 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 		inner = room
 		for pass := 0; pass < layoutPasses; pass++ {
 			fit(false)
-			// The labels take room past the plot area's edges, or, for an
-			// oblique box its height percentage narrows or lowers, past the
-			// box's: Office keeps that room inside the chart and centres the
-			// box on the plot area left (officeRightAngleFill).
+			// The labels take room past the plot area's edges, or past an
+			// oblique box's (labelRoomFrom).
 			ref := inner
-			if pj != nil && pj.hp > 0 {
-				ref = pj.box(x.inner)
+			if pj != nil {
+				ref = pj.labelRoomFrom(inner, x.inner)
 			}
 			bb := rd.officeRoom(labelBounds(ref, all), ref, all)
 			next := typeset.Rect{X: room.X + (ref.X - bb.X), Y: room.Y + (ref.Y - bb.Y)}
