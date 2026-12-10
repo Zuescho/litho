@@ -368,6 +368,55 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	}
 }
 
+// TestRender_OfficePieLabelNearRim holds a workbook's best-fit pie label to
+// officeRimReach: the right sector's label, at three o'clock, ends
+// officeRimInset inside the rim, where a presentation's ends 0.6 of the
+// radius out plus half its width.
+func TestRender_OfficePieLabelNearRim(t *testing.T) {
+	for _, pp := range []bool{false, true} {
+		s := &Series{Values: Data{Values: nums(1, 1), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowValue: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+		c := &Chart{Rules: OfficeRules, PowerPoint: pp, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200})
+		var pie typeset.Rect
+		for i, p := range paths(frags, red) {
+			if i == 0 {
+				pie = bounds(p)
+			} else {
+				pie = union(pie, bounds(p))
+			}
+		}
+		r, cx := pie.Width/2, pie.X+pie.Width/2
+		right := math.Inf(-1)
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 1 && tx.Glyphs[0].Text == "1" {
+				right = math.Max(right, tx.Origin.X+10)
+			}
+		})
+		want := r - officeRimInset
+		if pp {
+			want = 0.6*r + 5
+		}
+		if math.Abs(right-cx-want) > 0.5 {
+			t.Errorf("presentation %v: label ends %.2f right of the centre, want %.2f (radius %.2f)", pp, right-cx, want, r)
+		}
+	}
+}
+
+// TestOfficeRimReach holds officeRimReach to its box's far corner on the
+// circle officeRimInset inside the rim, and to the centre for a box wider
+// than the pie.
+func TestOfficeRimReach(t *testing.T) {
+	c, s := math.Cos(0.7), math.Sin(0.7)
+	d := officeRimReach(50, 20, 12, c, s)
+	if got := math.Hypot(d*c+10, d*s+6); math.Abs(got-(50-officeRimInset)) > 1e-9 {
+		t.Errorf("far corner %.4f from the centre, want %.4f", got, 50-officeRimInset)
+	}
+	if d := officeRimReach(10, 40, 40, c, s); d != 0 {
+		t.Errorf("box wider than the pie at %.2f, want 0", d)
+	}
+}
+
 // TestRender_OfficePieSeriesFill holds a varied Office pie's point without
 // a fill of its own to its series' fill, where LibreOffice's rule varies
 // it.

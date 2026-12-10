@@ -462,6 +462,9 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 			inside = false
 		}
 	}
+	if inside && rd.officeNearRim(l) {
+		rm = officeRimReach(l.r1, w, h, c, s)
+	}
 	var lx, ly float64
 	if inside {
 		lx, ly = l.cx+float64(rm*c), l.cy-float64(rm*s)
@@ -478,6 +481,55 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 	}
 	rd.labelFrame(l.b, l.lb, lx, ly)
 }
+
+// officeNearRim reports a label l that Excel and Word set inside a flat
+// pie's sector near its rim (officeRimReach): one at best fit or the
+// kind's default, of a sector short of the whole pie. A doughnut's labels
+// stay in the middle of their ring, a presentation's at
+// LibreOffice's distance.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: chart_sheet's labels of 10 pt percent stand 0.92 of the
+//     radius out in Excel, real_dashboard's of name and percent 0.77 to
+//     0.81, charts_pie_doughnut's 0.65 to 0.75: their boxes 0 to 6 pt
+//     inside the rim, against 0.6 of the radius for all.
+//   - litho/docx: charts-pie-doughnut's best-fit labels stand 0.68 to
+//     0.78 of the radius out in Word, 1 to 3 pt from where officeRimReach
+//     puts them.
+//   - openxmlsdk/xlsx: ProductCompetitiveAnalysis_TP10186503.xltx's pie,
+//     its plot area placed, sets its four inside labels 0.84 to 0.88 of
+//     the radius out; officeRimReach 0.85 to 0.90.
+//   - probe, xlsx: 45544's seven labels of name and percent in four
+//     frames, at 0.57 to 0.86 of radii of 65 to 124 pt, a 57 per cent
+//     sector's at 0.78: within 4 pt of officeRimReach but for two that
+//     Excel slides 8 to 10 degrees off their sector's middle.
+func (rd *renderer) officeNearRim(l pieLabel) bool {
+	pl := l.lb.Placement
+	return rd.office() && !rd.c.PowerPoint && l.r0 == 0 && l.tilt == 0 && l.half < math.Pi && (pl == LabelAuto || pl == LabelBestFit)
+}
+
+// officeRimReach returns how far from a pie's centre Office sets a label
+// of w by h inside the pie of radius r, along the direction (c, s): as
+// far out as its box stays officeRimInset inside the rim, and at the
+// centre when the box is wider than that.
+func officeRimReach(r, w, h, c, s float64) float64 {
+	// The farthest corner of the box centred at d along (c, s) stands
+	// (d|c| + w/2, d|s| + h/2) from the centre: d solves
+	// d² + bd + k = 0 for that corner on the circle of r less the inset.
+	in := r - officeRimInset
+	b := float64(math.Abs(c)*w) + float64(math.Abs(s)*h)
+	k := float64((float64(w*w)+float64(h*h))/4) - float64(in*in)
+	disc := float64(b*b) - float64(4*k)
+	if disc <= 0 {
+		return 0
+	}
+	return math.Max(0, (math.Sqrt(disc)-b)/2)
+}
+
+// officeRimInset is how far inside a pie's rim Office keeps the box of a
+// best-fit label it sets inside its sector (officeRimReach), in points.
+const officeRimInset = 2.0
 
 // officeLabelPlace returns the centre of a data label of w by h points
 // that the file moves by lay from its automatic centre (ax, ay): an edge
