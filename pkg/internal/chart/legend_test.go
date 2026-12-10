@@ -310,3 +310,35 @@ func TestRender_DeletedLegendEntryAcross(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeSideLegendEqualRows gives every row of an Office legend
+// beside the plot area the tallest entry's height, its keys equally
+// spaced when one entry wraps to two lines.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/
+//     VendorScorecardReport_TP10194032.xltx's 3-D pie, five 10 pt entries
+//     at the right, the first on two lines: Excel's entries stand 30.17 pt
+//     apart, the first to the second as the fourth to the fifth.
+func TestRender_OfficeSideLegendEqualRows(t *testing.T) {
+	c := officeChart(1)
+	c.Groups[0].Series = nil
+	for i, n := range []string{"A\nA", "B", "C"} {
+		c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i, Name: n, Values: Data{Values: nums(float64(i + 1)), Cached: true}, Fill: &Paint{Color: red}})
+	}
+	c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}}
+	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: 180})
+	var keys []typeset.Rect
+	for _, p := range paths(frags, red) {
+		if b := bounds(p); math.Abs(b.Width-officeKeySize*10) < 1e-6 {
+			keys = append(keys, b)
+		}
+	}
+	if len(keys) != 3 {
+		t.Fatalf("%d legend keys, want 3", len(keys))
+	}
+	if a, b := keys[1].Y-keys[0].Y, keys[2].Y-keys[1].Y; math.Abs(a-b) > 1e-6 {
+		t.Errorf("keys %.3f and %.3f pt apart, want equal", a, b)
+	}
+}

@@ -356,6 +356,11 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		c, r := i%cols, i/cols
 		colW[c] = max(colW[c], e.label.w+symPlus)
 		rowH[r] = max(rowH[r], e.label.h)
+		if officeSide {
+			// Office gives each row of a legend beside the plot area the
+			// tallest entry's height (officeSideRows).
+			rowH[r] = entryH
+		}
 	}
 	w, h := leftPad+rightPad+float64(float64(cols-1)*xOff), float64(2*yPad)+float64(float64(rows-1)*yOff)
 	for _, v := range colW {
