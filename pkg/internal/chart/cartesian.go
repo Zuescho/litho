@@ -79,6 +79,11 @@ type dim struct {
 	// boxed breaks d's category labels as PowerPoint does under a
 	// right-angled box without its height percentage (categoryWrap).
 	boxed bool
+	// autoBox counts d, a value axis up the page, as PowerPoint counts it
+	// under its right-angled box without its height percentage in a plot
+	// area its layout places, on counted, the front plane
+	// (powerPointBoxLabelHeight).
+	autoBox bool
 	// acrossPlot counts d, a value axis across the page, on counted, the
 	// plot area Office's automatic right-angled box without its height
 	// percentage fills (officeAcrossBox).
@@ -343,8 +348,11 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	var settled typeset.Rect
 	// roomBack gives the whole room of the category labels back to the
 	// count of a right-angled box: one its height percentage sizes, and in
-	// PowerPoint one without (officeCountLength).
-	roomBack := pj != nil && (pj.hp > 0 || pj.kept && c.PowerPoint)
+	// PowerPoint one without in a placed plot area (officeCountLength).
+	roomBack := pj != nil && (pj.hp > 0 || pj.kept && c.PowerPoint && rd.fixed != nil)
+	// autoBox counts PowerPoint's box without its height percentage in an
+	// automatic plot area (powerPointBoxLabelHeight).
+	autoBox := pj != nil && pj.kept && c.PowerPoint && rd.fixed == nil
 	// clear counts the value axis of PowerPoint's placed box on the plot
 	// area alone, its first labels clear of the chart's edge
 	// (powerPointLabelsClear).
@@ -386,7 +394,8 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			d.counted = counted
 			d.roomBack = roomBack && !clear
 			d.whole = clear
-			d.boxed = roomBack && pj.kept
+			d.boxed = pj != nil && pj.kept && c.PowerPoint
+			d.autoBox = autoBox && d.vertical
 			d.settled = settled.Width > 0 && settled.Height > 0
 			d.acrossPlot = !d.vertical && rd.officeAcrossBox(pj)
 			if d.acrossPlot {
@@ -902,7 +911,10 @@ func (rd *renderer) fitScale(d *dim) {
 			switch {
 			case d.vertical:
 				h := officeLabelLine(lineH)
-				if rd.c.PowerPoint {
+				switch {
+				case d.autoBox:
+					h = powerPointBoxLabelHeight(float64(b.style.Size))
+				case rd.c.PowerPoint:
 					h = powerPointLabelHeight(float64(b.style.Size))
 				}
 				length := rd.officeCountLength(d)
@@ -1174,7 +1186,7 @@ func (rd *renderer) placeLabels(d *dim) {
 			return
 		}
 	}
-	if d.officeScale && !d.category && (d.settled || rd.officeLabelExcess(d.other) > 0 || d.roomBack && rd.officeLabelRoom(d.other) > 0) {
+	if d.officeScale && !d.category && (d.settled || d.autoBox || rd.officeLabelExcess(d.other) > 0 || d.roomBack && rd.officeLabelRoom(d.other) > 0) {
 		// Office counts this axis at a length the category labels give
 		// back, or on another plot area's, and prints every label of
 		// that count (officeLabelExcess, officeCountLength).

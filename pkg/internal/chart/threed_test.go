@@ -238,12 +238,10 @@ func TestRender_RightAngleAutomaticPlotCountsOnItsFrontPlane(t *testing.T) {
 }
 
 // TestRender_PowerPointRightAngleCountsWithItsLabelRoom counts the value
-// axis of PowerPoint's right-angled box without a height percentage with
-// the room of its category labels given back (officeLabelRoom), on one
-// line too: on
-// the plot area when the file places it, on the front plane when the plot
-// area is automatic. Excel and Word give back the room past one line, none
-// here.
+// axis of PowerPoint's right-angled box without a height percentage in a
+// plot area the file places on that plot area, with the room of its
+// category labels given back (officeLabelRoom), on one line too. Excel and
+// Word give back the room past one line, none here.
 func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 	values := func(powerPoint bool, plot, h float64) int {
 		c := column3D()
@@ -275,8 +273,6 @@ func TestRender_PowerPointRightAngleCountsWithItsLabelRoom(t *testing.T) {
 		{true, 205, 300, 10},
 		{false, 170, 300, 6},
 		{false, 195, 300, 10},
-		{true, 0, 245, 6},
-		{true, 0, 260, 10},
 	} {
 		if n := values(tc.powerPoint, tc.plot, tc.h); n != tc.want {
 			t.Errorf("PowerPoint %v, plot area %v pt in a chart %v pt high: %d value labels, want %d", tc.powerPoint, tc.plot, tc.h, n, tc.want)
@@ -331,6 +327,44 @@ func TestRender_OfficeAutomaticBoxTakesLabelRoomFromItsFront(t *testing.T) {
 		// The 18 pt Ahem labels' line is 18 pt.
 		if top, want := bounds(walls[0]).Y, officeTopPad+18.0/2+officeRightAngleMargin/2; math.Abs(top-want) > 0.01 {
 			t.Errorf("PowerPoint %v: box top %.2f pt under the chart's top, want %.2f", powerPoint, top, want)
+		}
+	}
+}
+
+// TestRender_PowerPointAutomaticBoxCountsItsOwnLabels counts the value axis
+// of PowerPoint's right-angled box without a height percentage in an
+// automatic plot area on its front plane, 136.8 pt high in a chart 196 pt
+// high and 140.8 pt at 200 pt, its 18 pt labels counted
+// powerPointBoxLabelHeight high: three intervals and six, where the flat
+// plot's labels with the category labels' room given back would count six
+// at 196 pt.
+func TestRender_PowerPointAutomaticBoxCountsItsOwnLabels(t *testing.T) {
+	for _, tc := range []struct {
+		h    float64
+		want int
+	}{
+		{196, 4},
+		{200, 7},
+	} {
+		if n := valueLabels(t, autoBox(true, false, 18), typeset.Rect{Width: 400, Height: tc.h}); n != tc.want {
+			t.Errorf("chart %v pt high: %d value labels, want %d", tc.h, n, tc.want)
+		}
+	}
+}
+
+// TestPowerPointBoxLabelHeight holds the label height of PowerPoint's
+// automatic box to the windows its probe counts leave on litho's front
+// planes, at the sizes PowerPoint prints.
+func TestPowerPointBoxLabelHeight(t *testing.T) {
+	for _, tc := range []struct {
+		size, lo, hi float64
+	}{
+		{10, 11.55, 12.06},
+		{14, 14.91, 15.62},
+		{18, 19.67, 19.70},
+	} {
+		if h := powerPointBoxLabelHeight(tc.size); !(h > tc.lo && h <= tc.hi) {
+			t.Errorf("%v pt: label %.3f pt high, want in (%v, %v]", tc.size, h, tc.lo, tc.hi)
 		}
 	}
 }

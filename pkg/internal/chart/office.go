@@ -855,10 +855,12 @@ func officeLabelIntervals(length, h float64) int {
 // category labels take under the plot area, their gap included
 // (officeLabelRoom), is given back, on one line or more. PowerPoint counts
 // a right-angled box without its height percentage (officeRightAngleMargin)
-// the same way, on the placed plot area itself, but on that plot area
-// alone where its first labels stand clear of the chart's edge
-// (powerPointLabelsClear); Excel and Word give back the room past one line
-// there.
+// the same way in a placed plot area, on the plot area itself, but on that
+// plot area alone where its first labels stand clear of the chart's edge
+// (powerPointLabelsClear); in an automatic one, on its front plane with the
+// room past one line given back and labels of its own height
+// (powerPointBoxLabelHeight). Excel and Word give back the room past one
+// line there.
 //
 // # Corpus evidence
 //
@@ -878,21 +880,18 @@ func officeLabelIntervals(length, h float64) int {
 //     line, their baseline 27.7 pt under the axis, a front plane 185.0 pt high
 //     keeps 0 to 100 by 20 and one 214.4 pt high takes 0 to 90 by 10. Without
 //     its height percentage the automatic plot keeps 0 to 100 by 20 on a front
-//     plane 191.0 pt high and takes 0 to 90 by 10 from 198.1 pt: 218.7 and
-//     225.8 pt with the labels' room, where the rise of the depth and the fill,
-//     counted too, would reach ten labels' room.
+//     plane 191.0 pt high and takes 0 to 90 by 10 from 198.1 pt
+//     (powerPointBoxLabelHeight).
 //   - probe, pptx: the same chart without its height percentage, plot
 //     areas placed: under categories on one line, 0 to 100 by 20 in a plot
 //     area 191.1 pt high and 0 to 90 by 10 from 196.0 pt; on two lines, by
 //     20 up to 171.5 pt and by 10 from 176.4 pt, ten labels' room starting
 //     between 222.4 and 227.3 pt as with the percentage. Automatic, under
 //     two lines: by 20 on front planes 134.4 and 155.9 pt high, by 10 from
-//     177.4 pt, where the room past one line would keep by 20 to 201.8 pt.
-//     Five print by 20 in frames 416.1 pt wide, by 10 at 407.1 pt, whatever
-//     the box's depth: their first labels stand clear of the chart's edge
-//     (powerPointLabelsClear). Of 70 such slides 69 count as PowerPoint
-//     does; one automatic plot keeps by 20 on a front plane 191.0 pt high
-//     that litho draws 5 pt higher.
+//     177.4 pt (powerPointBoxLabelHeight). Five print by 20 in frames 416.1
+//     pt wide, by 10 at 407.1 pt, whatever the box's depth: their first
+//     labels stand clear of the chart's edge (powerPointLabelsClear). All 70
+//     such slides count as PowerPoint does.
 //   - probe, pptx: 2-D clustered columns over data to 90 in 18 pt bold
 //     Arial, the plot area placed 0.68 of the frame high, frames 144 to
 //     302 pt high: PowerPoint labels 0 to 100 by 50, by 20 and by 10 at
@@ -906,10 +905,9 @@ func officeLabelIntervals(length, h float64) int {
 //     0 to 30 by 10 on front planes 51.5 and 79.4 pt high and by 5 from
 //     107.7 pt, three and five labels' room for the trimmed axis
 //     (trimmedEnds), then seven. Depth percentages of 50 to 200 and gap
-//     depths of 0 to 500 at 2.4 in keep 0 to 30 by 5. With the category
-//     labels' room, 17.6 pt, the front plane 79.4 pt high has room for the
-//     seven labels of 0 to 30 by 5 and the rule counts by 5 there: the one
-//     chart of the probes the whole room does not fit.
+//     depths of 0 to 500 at 2.4 in keep 0 to 30 by 5: the counts of the
+//     automatic box (powerPointBoxLabelHeight), which gives none of the
+//     category labels' 17.6 pt room back.
 //   - litho/pptx: chart-3d's clustered 3-D columns over data up to 5 take
 //     0 to 5 by 1 on a front plane 155 pt high in 12 pt labels, room for
 //     nine; its projected box, 170 pt, has room for the ten intervals of
@@ -1523,3 +1521,47 @@ func (rd *renderer) placedLegendRoom() bool {
 	lg := rd.c.Legend
 	return rd.c.PowerPoint && lg != nil && lg.Layout != nil && !lg.Overlay && lg.Position == LegendRight && rd.officeLayout()
 }
+
+// powerPointBoxLabelHeight returns the height PowerPoint's automatic scale
+// counts a label of the value axis up the chart as under its right-angled
+// box without its height percentage in a plot area its layout places, for
+// the labels' font size in points: the size PowerPoint prints them at,
+// rounded to powerPointSizeStep, and powerPointBoxLabelLead, whatever the
+// face. The box counts on its front plane, with the room the category
+// labels take past one line given back (officeLabelExcess), and prints
+// every label of its count.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's right-angled 3-D columns without hPercent,
+//     plot area automatic, 96 slides of five decks: values to 90 in 10 pt
+//     Calibri, 14 and 18 pt bold Arial, to 9 in 18 pt bold Arial, to 30 in
+//     10 pt Calibri and in 18 pt bold Arial and Calibri, categories on one
+//     line and on two. On PowerPoint's own front planes (tick marks) the
+//     counts bound a label to (11.62, 12.10] pt at 10 pt, (14.90, 15.62] at
+//     14 pt, (19.75, 19.80] at 18 pt bold Arial and (19.54, 20.57] at 18 pt
+//     Calibri: no line of the face, no share of a flat plot's label
+//     (powerPointLabelHeight, 17.13 and 22.25 pt at 14 and 18 pt) and no
+//     length added to the front plane fits them all; the printed size (13.68
+//     at 14 pt) and 1.75 to 1.80 pt does. On litho's front planes, 0.2 to
+//     0.6 pt shorter than PowerPoint's at 18 pt (labelRoomFrom), the windows
+//     are (11.55, 12.06], (14.91, 15.62], (19.67, 19.70] and (19.58, 20.61]
+//     pt, 1.67 to 1.70 pt over the printed size: this lead counts all 96
+//     slides as PowerPoint does. Giving the category labels' whole room
+//     back on these front planes, as a placed box does, counts 17 of them a
+//     step finer.
+//   - probe, pptx: the same chart over data to 9 in 18 pt bold Arial prints
+//     ten labels on a front plane 198.0 pt high, neighbours overlapping.
+func powerPointBoxLabelHeight(size float64) float64 {
+	return float64(math.Round(size/powerPointSizeStep)*powerPointSizeStep) + powerPointBoxLabelLead
+}
+
+// powerPointSizeStep is the step, in points, PowerPoint rounds the size of
+// a chart's text to when it prints it: 14 pt at 13.68, 11 pt at 10.8, 12 pt
+// at 12.24 (powerPointLabelHeight).
+const powerPointSizeStep = 0.72
+
+// powerPointBoxLabelLead is the height, in points, a label of the value axis
+// of PowerPoint's automatic right-angled box counts over its printed size
+// (powerPointBoxLabelHeight).
+const powerPointBoxLabelLead = 1.69
