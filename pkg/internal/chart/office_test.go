@@ -1395,3 +1395,63 @@ func TestKeptRoom_GrowsByTheRoomGivenBack(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeSizedLegend holds a legend beside the plot area whose
+// size the file states to Office's layout of it: each entry breaks at the
+// stated width less officeSizedInset, inside the word; the entries share
+// the stated height in equal bands, lowered by half what the band leaves
+// past the tallest; the entries stand centred across the width.
+func TestRender_OfficeSizedLegend(t *testing.T) {
+	layout := func(powerPoint bool) ([]string, []float64, []float64, typeset.Rect, float64) {
+		c := officeChart(1, 2, 3)
+		c.PowerPoint = powerPoint
+		c.Groups[0].Series[0].Name = "AAAA"
+		c.Groups[0].Series = append(c.Groups[0].Series,
+			&Series{Index: 1, Name: "BBBB", Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}},
+			&Series{Index: 2, Name: "CCCC", Values: Data{Values: nums(1, 2, 3), Cached: true}, Fill: &Paint{Color: green}})
+		c.Legend = &Legend{Position: LegendRight, Style: TextStyle{Size: 10, Color: typeset.Black}, Layout: &ManualLayout{X: 0.75, Y: 0.2, Width: 0.2, Height: 0.5}}
+		r := typeset.Rect{Width: 200, Height: 200}
+		_, frags := plotBounds(t, c, r)
+		var lines []string
+		var xs, ys []float64
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > 150 {
+				s := ""
+				for _, g := range tx.Glyphs {
+					s += g.Text
+				}
+				lines = append(lines, s)
+				xs = append(xs, tx.Origin.X)
+				ys = append(ys, tx.Origin.Y)
+			}
+		})
+		key := math.Inf(1)
+		for _, p := range paths(frags, red) {
+			if b := bounds(p); b.X > 150 {
+				key = b.X
+			}
+		}
+		return lines, xs, ys, c.Legend.Layout.rect(r), key
+	}
+	for _, powerPoint := range []bool{false, true} {
+		lines, xs, ys, box, key := layout(powerPoint)
+		// 40 pt wide: 28.7 pt of text, two 10 pt Ahem squares a line.
+		if got, want := strings.Join(lines, "|"), "AA|AA|BB|BB|CC|CC"; got != want {
+			t.Fatalf("legend lines = %q, want %q", got, want)
+		}
+		band, pitch := box.Height/3, ys[1]-ys[0]
+		for i := 0; i < 3; i++ {
+			if d := ys[2*i] - ys[0]; math.Abs(d-float64(i)*band) > 1e-6 {
+				t.Errorf("entry %d's first line %.3f pt under the first, want %.3f", i, d, float64(i)*band)
+			}
+		}
+		// Ahem's ascent is 0.8 em: the first line's top lies half of what
+		// the band leaves past two lines under the legend's top.
+		if top, want := ys[0]-8-box.Y, (band-2*pitch)/2; math.Abs(top-want) > 1e-6 {
+			t.Errorf("first line %.3f pt under the legend's top, want %.3f", top, want)
+		}
+		if left, right := key-box.X, box.X+box.Width-(xs[0]+20); math.Abs(left-right) > 1e-6 {
+			t.Errorf("key %.3f pt from the legend's left edge, text %.3f pt from its right, want the entries centred", left, right)
+		}
+	}
+}

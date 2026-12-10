@@ -234,6 +234,15 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	if !side {
 		maxText = rem.Width
 	}
+	// sized is the rectangle of a legend beside the plot area whose size
+	// the file states, under Office's rules: its entries break at its
+	// width and spread over its height (officeSizedRows).
+	var sized typeset.Rect
+	if l := lg.Layout; l != nil && rd.office() && side {
+		if lr := l.rect(page); lr.Width > 0 && lr.Height > 0 {
+			sized = lr
+		}
+	}
 	entries := rd.legendEntries(lg.Style, maxText)
 	lineKey := lineKeyWidth
 	if office || officeSide {
@@ -246,6 +255,11 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		if e.lineKey {
 			symW = max(symW, lineKey)
 		}
+	}
+	if sized.Width > 0 {
+		// The text takes the stated width less officeSizedInset, and less
+		// what a line key adds to a square one (officeSizedRows).
+		entries = rd.legendEntries(lg.Style, max(1, sized.Width-float64(fs*officeSizedInset)-max(0, symW-symH)))
 	}
 	var live []legendEntry
 	for _, e := range entries {
@@ -268,6 +282,10 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	n := len(entries)
 	var cols, rows int
 	switch {
+	case sized.Width > 0:
+		n = officeSizedRows(entries, sized.Height, float64(fs*officeSizedGap))
+		entries = entries[:n]
+		cols, rows = 1, n
 	case officeSide:
 		// Office keeps a legend beside the plot area in one column and
 		// drops the entries its height does not hold (officeSideRows).
@@ -365,6 +383,17 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	y = max(page.Y, min(y, page.Y+page.Height-h))
 	rd.frame(typeset.Rect{X: x, Y: y, Width: w, Height: h}, lg.Frame)
 	cx := x + leftPad
+	tallest := 0.0
+	if sized.Width > 0 {
+		// The entries stand centred across the stated width, the key
+		// leftPad from the edge at least, and as low in their bands as the
+		// tallest leaves room for (officeSizedTop).
+		cx = x + max(leftPad, float64((w-colW[0])/2))
+		tallest = rowH[0]
+		for _, v := range rowH {
+			tallest = max(tallest, v)
+		}
+	}
 	for c := 0; c < cols; c++ {
 		cy := y + yPad
 		for r := 0; r < rows; r++ {
@@ -373,16 +402,20 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 				break
 			}
 			e := entries[i]
+			top := cy
+			if sized.Width > 0 {
+				top = officeSizedTop(y, h, r, rows, tallest)
+			}
 			lineH := e.label.lineH[0]
-			sy := cy + float64((lineH-symH)/2)
+			sy := top + float64((lineH-symH)/2)
 			if office || officeSide {
 				l := e.label.lines[0]
-				base := cy + float64((lineH-l.Ascent-l.Descent)/2) + l.Ascent
+				base := top + float64((lineH-l.Ascent-l.Descent)/2) + l.Ascent
 				sy = base - float64(fs*officeKeyRaise) - float64(symH/2)
 			}
 			rd.key(e, typeset.Rect{X: cx, Y: sy, Width: symW, Height: symH})
-			if rd.entryShown(e, cx+symPlus, cy, rightPad) {
-				rd.out = append(rd.out, e.label.draw(cx+symPlus+float64(e.label.w/2), cy+float64(e.label.h/2), alignLeft)...)
+			if rd.entryShown(e, cx+symPlus, top, rightPad) {
+				rd.out = append(rd.out, e.label.draw(cx+symPlus+float64(e.label.w/2), top+float64(e.label.h/2), alignLeft)...)
 			}
 			cy += rowH[r] + yOff
 		}
@@ -541,6 +574,78 @@ func officeSideRows(page, rem typeset.Rect, n int, pitch, yPad, yOff float64) in
 	avail := page.Y + page.Height - officePad - rem.Y
 	fit := int(math.Floor((avail - float64(2*yPad) + yOff) / pitch))
 	return max(1, min(n, fit))
+}
+
+// officeSizedRows returns how many of entries a legend beside the plot
+// area, h points high as the file states it, holds under Office's rules:
+// as many as fit with gap between them, at least one. Each entry breaks
+// at the stated width less its key, inside a word when a word is wider
+// (legend), and the entries kept share the height in equal bands
+// (officeSizedTop).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's legend of three 10 pt Arial entries, placed
+//     82.08 pt high and 26.64 to 67.0 pt wide: PowerPoint breaks "East",
+//     "West" and "North" inside the word ("Ea"/"st", "Eas"/"t", "Wes"/"t",
+//     "Nort"/"h") and keeps "We" and "Eas" whole: the text breaks at the
+//     stated width less 10.84 to 11.74 pt, 1.084 to 1.174 em. Every entry
+//     prints, two lines each in the narrowest frames: a gap of 0.65 em at
+//     most.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
+//     Excel: a legend of ten 11 pt Arial entries placed 52.04 by 126.17 pt
+//     prints "Bar", "Foo", "Pacific", "Mountai"/"n" and "Central" and drops
+//     the five after, "Northeas"/"t" first: a gap of 0.455 to 1.15 em, the
+//     text breaking at the width less 0.62 to 1.18 em.
+//   - libreoffice/pptx: chart2/tdf122765.pptx, PowerPoint: nine 14 pt
+//     Calibri entries placed 158.4 by 215 pt, "kozepesen hosszu szoveg",
+//     143.6 pt, on two lines: the text breaks at the width less more than
+//     1.06 em. It prints seven entries, which a gap of 0.62 to 0.93 em
+//     gives.
+func officeSizedRows(entries []legendEntry, h, gap float64) int {
+	used := 0.0
+	for i, e := range entries {
+		if i > 0 {
+			used += gap
+		}
+		used += e.label.h
+		if used > h+0.01 {
+			return max(1, i)
+		}
+	}
+	return len(entries)
+}
+
+// officeSizedInset is the part of the stated width of a legend, in ems of
+// its font, that its square keys, their gaps and pads take from its text
+// (officeSizedRows): inside the bounds the prints leave, 1.084 to 1.174 em.
+const officeSizedInset = 1.13
+
+// officeSizedGap is the least gap between the entries of a legend whose
+// size the file states, in ems of its font (officeSizedRows): inside the
+// bounds the three prints leave, 0.62 to 0.65 em.
+const officeSizedGap = 0.635
+
+// officeSizedTop returns the top of the text of the r-th of rows entries
+// of a legend whose stated height h, from y, they share in equal bands
+// (officeSizedRows): each entry at its band's top, lowered by half the
+// room its band leaves past the tallest entry, tallest points high.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: test.pptx's three entries, placed 82.08 pt high, stand
+//     27.36 pt apart, a third of the height: one-line entries 8.56 pt
+//     under their band's top, two-line ones 3.06 pt, centred.
+//   - openxmlsdk/xlsx: O14ISOStrict/Excel/xl8galry.xlsx's first chart,
+//     Excel: five entries 25.24 pt apart, a fifth of the stated 126.17 pt,
+//     each one-line entry at its band's top, beside a two-line one that
+//     fills its band.
+//   - libreoffice/pptx: chart2/tdf122765.pptx, PowerPoint: seven entries
+//     30.7 pt apart, a seventh of the stated 215 pt, each one-line entry at
+//     its band's top, the first two lines high and taller than its band.
+func officeSizedTop(y, h float64, r, rows int, tallest float64) float64 {
+	band := h / float64(max(1, rows))
+	return y + float64(float64(r)*band) + max(0, float64((band-tallest)/2))
 }
 
 // oneRow reports entries that fit in one row of width avail, each as wide
