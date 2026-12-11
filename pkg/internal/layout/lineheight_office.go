@@ -48,12 +48,16 @@ func (s *inlineState) officeLine(l *lineBox) {
 	case css.LineRuleExact:
 		h = s.e.lineHeight(st, s.root.lang)
 		base = exactAscent * h
-	case css.LineRuleExactFields:
+	case css.LineRuleExactFields, css.LineRuleExactFieldsBreak:
 		h = s.e.lineHeight(st, s.root.lang)
 		base = float64(exactAscent * h)
+		full := h
 		if p := l.fieldPitch; p > 0 && p < h {
 			base -= h - p
 			h = p
+		}
+		if l.fieldBreak && st.LineRule == css.LineRuleExactFieldsBreak {
+			h += full
 		}
 	case css.LineRuleCentred:
 		h = s.e.lineHeight(st, s.root.lang)
@@ -94,7 +98,7 @@ func (s *inlineState) officeLine(l *lineBox) {
 			h, base = above+below, above
 		}
 	}
-	if st.WordRules > 0 && st.LineRule != css.LineRuleExact && st.LineRule != css.LineRuleExactFields && st.LineRule != css.LineRuleCentred {
+	if st.WordRules > 0 && !exactLines(st.LineRule) && st.LineRule != css.LineRuleCentred {
 		// Word lays lines out in twentieths of a point.
 		h = math.Round(h*twips) / twips
 	}
@@ -139,7 +143,7 @@ func (s *inlineState) officeLine(l *lineBox) {
 //     and 4.00; the 32-point run and the line's pitch stay.
 func (s *inlineState) wordRunAlign(l *lineBox) {
 	st := s.root.st
-	if st.RunAlign == css.RunAlignBaseline || st.WordRules == 0 || st.LineRule == css.LineRuleExact || st.LineRule == css.LineRuleExactFields {
+	if st.RunAlign == css.RunAlignBaseline || st.WordRules == 0 || exactLines(st.LineRule) {
 		return
 	}
 	var tall *lineItem
@@ -314,9 +318,15 @@ func wordBorderedLines(st *css.Style) bool {
 		return true
 	case css.LineRuleMultiple:
 		return st.LineHeight.Kind != css.Number || st.LineHeight.Value >= 1
-	case css.LineRuleExact, css.LineRuleExactFields, css.LineRuleCentred:
+	case css.LineRuleExact, css.LineRuleExactFields, css.LineRuleExactFieldsBreak, css.LineRuleCentred:
 	}
 	return false
+}
+
+// exactLines reports a line rule that makes every line LineHeight tall:
+// [css.LineRuleExact] and the field rules built on it.
+func exactLines(r css.LineRule) bool {
+	return r == css.LineRuleExact || r == css.LineRuleExactFields || r == css.LineRuleExactFieldsBreak
 }
 
 // runEdges returns the padding and border widths above and below the

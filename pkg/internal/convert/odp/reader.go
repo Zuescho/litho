@@ -76,6 +76,10 @@ type reader struct {
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool
+	// fieldBreakLine adds an empty line after a line break that follows a
+	// wrapped hyperlink ([slides.TextBody.FieldBreakLine]): the
+	// presentation's settings do not set IgnoreBreakAfterMultilineField.
+	fieldBreakLine bool
 	// inFontwork marks the text of a Fontwork shape being read: Impress
 	// substitutes its missing faces by their declared generic family.
 	inFontwork bool
@@ -160,7 +164,29 @@ func newReader(ctx context.Context, pkg *odf.Package, fonts *text.Fonts) *reader
 			r.layers[name] = l.A(odf.NSDraw, "display")
 		}
 	}
+	r.fieldBreakLine = !ignoresFieldBreak(pkg.Settings)
 	return r
+}
+
+// ignoresFieldBreak reports whether the presentation's settings set
+// IgnoreBreakAfterMultilineField true (ODF 1.3, Part 3, 3.10 settings, an
+// item of LibreOffice's): without it Impress adds an empty line after a
+// line break that follows a hyperlink that wrapped.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf148966-withoutflag.odp, whose settings lack
+//     the item, sets the line after the break 105.56 points, two lines of
+//     52.78, below the hyperlink's last; sd/tdf148966-withflag.odp, which
+//     sets it true, 52.78.
+//   - probe, odp: without the item a break after a hyperlink wrapped on
+//     two or four lines adds an empty line at single, 150% and fixed
+//     spacing, and one more after two breaks; after a hyperlink on one
+//     line, after a wrapped one that text follows on its line, and at the
+//     paragraph's end it adds none.
+func ignoresFieldBreak(settings *odf.Element) bool {
+	v, ok := odf.ConfigItem(settings, "IgnoreBreakAfterMultilineField")
+	return ok && strings.TrimSpace(v) == "true"
 }
 
 // warn records a warning once per construct: what is a fixed word that

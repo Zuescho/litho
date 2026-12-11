@@ -704,26 +704,33 @@ func TestText_ColumnsRightToLeft(t *testing.T) {
 // hyperlink continues on in an OpenDocument body: the line's ascent
 // below the line before, where the lines after it keep the face's
 // ascent plus descent; a PresentationML body keeps one pitch throughout.
-// The pitches are Impress's print of the same box (probe, odp; see
-// impressFieldPitch).
+// With FieldBreakLine the break after the wrapped hyperlink adds an empty
+// line, and none after a hyperlink on one line. The pitches are Impress's
+// print of the same box (probe, odp; see impressFieldPitch and the ODP
+// reader's ignoresFieldBreak).
 func TestText_ImpressFieldPitch(t *testing.T) {
 	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 44, Color: css.Color{A: 1}}
+	const long, short = "Some multi line hyperlink/field", "Short"
 	for _, tc := range []struct {
-		name string
-		odf  bool
-		want []float64
+		name       string
+		link       string
+		odf, empty bool
+		want       []float64
 	}{
-		{"odp", true, []float64{39.83, 49.16, 49.16}},
-		{"pptx", false, []float64{52.8, 52.8, 52.8}},
+		{"odp", long, true, false, []float64{39.83, 49.16, 49.16}},
+		{"odp empty line", long, true, true, []float64{39.83, 98.32, 49.16}},
+		{"odp one line", short, true, true, []float64{49.16, 49.16}},
+		{"pptx", long, false, false, []float64{52.8, 52.8, 52.8}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p := Paragraph{Style: ls, Runs: []Run{
-				{Text: "Some multi line hyperlink/field", Href: "https://example.org/", Style: ls},
+				{Text: tc.link, Href: "https://example.org/", Style: ls},
 				{Break: true, Style: ls},
 				{Text: "text that follows after a linebreak", Style: ls},
 			}}
 			sh := box(28.35, 28.35, 325.24, 300, p)
 			sh.Text.FontLineSpacing, sh.Text.MaxParagraphSpacing = tc.odf, tc.odf
+			sh.Text.FieldBreakLine = tc.empty
 			doc := deck(&Slide{Shapes: []*Shape{sh}})
 			pg := convert(t, doc, office.Options{}).Pages[0]
 			var ys []float64

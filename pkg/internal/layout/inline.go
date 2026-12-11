@@ -75,8 +75,10 @@ type lineBox struct {
 	withEnd bool
 	// fieldPitch is, under [css.LineRuleExactFields], the line height of
 	// the linked inline box the line begins inside, begun on an earlier
-	// line; 0 for none.
+	// line; 0 for none. fieldBreak reports a line that a forced break
+	// ends right after such a box, a field that wrapped.
 	fieldPitch float64
+	fieldBreak bool
 }
 
 // lineItem is one piece of a line: a glyph run of a text box, or an
@@ -2363,10 +2365,13 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		}
 		return a.run - b.run
 	})
-	if s.root.st.LineRule == css.LineRuleExactFields {
+	if r := s.root.st.LineRule; r == css.LineRuleExactFields || r == css.LineRuleExactFieldsBreak {
 		for _, k := range present {
-			if l.fieldPitch = fieldPitch(p, k.b, start, end); l.fieldPitch > 0 {
-				break
+			if l.fieldPitch == 0 {
+				l.fieldPitch = fieldPitch(p, k.b, start, end)
+			}
+			if end == p.n && p.brk != nil && wrappedField(p, k.b, start, end) {
+				l.fieldBreak = true
 			}
 		}
 	}
@@ -2402,6 +2407,17 @@ func fieldPitch(p *ifcPara, b *box, start, end int) float64 {
 		return lh.Value
 	}
 	return 0
+}
+
+// wrappedField reports an inline box b with a link, begun before the
+// line from start to end and ending at the line's end: a text field that
+// wrapped ([css.LineRuleExactFieldsBreak]).
+func wrappedField(p *ifcPara, b *box, start, end int) bool {
+	if b.node == nil || b.node.Href == "" || p.opensIn(b, start, end) {
+		return false
+	}
+	pos, ok := p.closePos[b]
+	return ok && pos == end
 }
 
 // alignedExtent returns the top and bottom of the aligned subtree of the

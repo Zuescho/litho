@@ -224,9 +224,16 @@ const configNS = "urn:oasis:names:tc:opendocument:xmlns:config:1.0"
 const maxConfigItems = 4096
 
 // formulaConfig returns the configuration item name of a formula's
-// settings, an office:document-settings root or an office:settings
-// element, and whether it holds one.
+// settings, as [ConfigItem] finds it.
 func formulaConfig(settings *Element, name string) (string, bool) {
+	return ConfigItem(settings, name)
+}
+
+// ConfigItem returns the text of the first configuration item name of
+// settings, an office:document-settings root or an office:settings
+// element (ODF 1.3, Part 3, 3.10), and whether it holds one. A nil
+// settings holds none.
+func ConfigItem(settings *Element, name string) (string, bool) {
 	if settings == nil {
 		return "", false
 	}

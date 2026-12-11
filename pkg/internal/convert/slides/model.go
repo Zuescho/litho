@@ -673,8 +673,14 @@ type TextBody struct {
 	// MaxParagraphSpacing makes the space between two paragraphs the
 	// larger of the first's SpaceAfter and the second's SpaceBefore, as
 	// Impress stacks OpenDocument paragraphs; false, the default, adds the
-	// two, as it stacks PresentationML paragraphs.
+	// two, as it stacks PresentationML paragraphs. It also sets the lines a
+	// wrapped hyperlink continues on its ascent apart, as Impress sets the
+	// lines of a field.
 	MaxParagraphSpacing bool
+	// FieldBreakLine, with MaxParagraphSpacing, adds an empty line after a
+	// line break that follows a hyperlink that wrapped, as Impress lays out
+	// a document whose settings do not set IgnoreBreakAfterMultilineField.
+	FieldBreakLine bool
 	// Warp, when not nil, warps the laid-out text to a shape fitted to the
 	// shape's box (ECMA-376 Part 1, 20.1.9.19 prstTxWarp; ODF 1.3 Part 3, 19.224
 	// draw:text-path), as officefx.WarpText draws it.

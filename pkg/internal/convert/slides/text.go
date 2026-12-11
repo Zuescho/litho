@@ -1691,6 +1691,9 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		// Impress sets the lines a wrapped field continues on its ascent
 		// apart (impressFieldPitch).
 		st.LineRule = css.LineRuleExactFields
+		if body.FieldBreakLine {
+			st.LineRule = css.LineRuleExactFieldsBreak
+		}
 	}
 	st.LineHeight = css.Pts(lb.height)
 	// The exact rule puts the baseline at four fifths of the line; the
@@ -1871,7 +1874,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		if href == "" && r.Jump > 0 {
 			href = jumpPrefix + strconv.Itoa(r.Jump)
 		}
-		if href != "" && st.LineRule == css.LineRuleExactFields && lb.ascent < lb.height {
+		if href != "" && body.MaxParagraphSpacing && lb.ascent < lb.height {
 			c := *is
 			c.LineHeight = css.Pts(impressFieldPitch(lb))
 			is = &c

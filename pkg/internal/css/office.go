@@ -171,6 +171,12 @@ const (
 	// ascent alone (ODF 1.3 Part 3, 6.6 text fields; LibreOffice's
 	// EditEngine).
 	LineRuleExactFields
+	// LineRuleExactFieldsBreak sizes lines as LineRuleExactFields does,
+	// and a line that a forced break ends right after a field that wrapped
+	// grows by LineHeight below its glyphs: Impress adds an empty line
+	// there to the documents that do not set
+	// IgnoreBreakAfterMultilineField.
+	LineRuleExactFieldsBreak
 )
 
 // DecorationCloneAll gives each fragment of a box its own borders,

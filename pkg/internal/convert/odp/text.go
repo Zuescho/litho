@@ -62,6 +62,7 @@ func (r *reader) textBody(container *odf.Element, ss *shapeStyle, pc *pageCtx) *
 		}
 	}
 	tb.MaxParagraphSpacing = true
+	tb.FieldBreakLine = r.fieldBreakLine
 	return tb
 }
 

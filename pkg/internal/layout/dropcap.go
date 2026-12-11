@@ -141,7 +141,7 @@ func (e *engine) writerStrut(st *css.Style, lang string) (pitch, base float64) {
 	m := e.faceMetrics(st, lang)
 	above, below := m.Ascent+max(m.LineGap, 0), m.Descent
 	switch st.LineRule {
-	case css.LineRuleExact, css.LineRuleExactFields:
+	case css.LineRuleExact, css.LineRuleExactFields, css.LineRuleExactFieldsBreak:
 		pitch = e.lineHeight(st, lang)
 		base = exactAscent * pitch
 	case css.LineRuleMultiple:
