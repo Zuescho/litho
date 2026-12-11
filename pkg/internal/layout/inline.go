@@ -3034,16 +3034,24 @@ func (s *inlineState) settle(l *lineBox) {
 }
 
 // recordAnchors records where the boxes of l first land, for
-// Result.Anchors.
+// Result.Anchors: the top of their content, or the line's top where the
+// content reaches above a page cut the line starts on, so a destination
+// opens the page that prints the line.
 func (s *inlineState) recordAnchors(l *lineBox) {
+	onPage := func(y float64) float64 {
+		if y < l.y && s.e.paginating() && s.e.pageOf(y) != s.e.pageOf(l.y) {
+			return l.y
+		}
+		return y
+	}
 	for _, f := range l.frags {
 		if !f.box.anchorSet {
-			s.anchor(f.box, l.x+f.x0, l.y+f.top)
+			s.anchor(f.box, l.x+f.x0, onPage(l.y+f.top))
 		}
 	}
 	for _, it := range l.items {
 		if b := it.box; b != nil && !b.anchorSet {
-			s.anchor(b, l.x+it.x, l.y+it.baseline-it.ascent)
+			s.anchor(b, l.x+it.x, onPage(l.y+it.baseline-it.ascent))
 		}
 	}
 }

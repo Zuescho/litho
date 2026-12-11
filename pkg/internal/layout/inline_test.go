@@ -895,3 +895,18 @@ func TestRecordEmptyAnchors_EachLineVisitsItsOwnBoxes(t *testing.T) {
 		t.Errorf("the box with an ID is anchored at (%g, %g), set %v; want (10, %d)", b.anchorX, b.anchorY, b.anchorSet, n/2)
 	}
 }
+
+// TestAnchor_OnItsLinePage records an element that starts a line on a page
+// cut on the page of that line: a line shorter than its text reaches
+// above its top, past the cut, and the destination still opens the page
+// that prints the line.
+func TestAnchor_OnItsLinePage(t *testing.T) {
+	short := func(s *css.Style) { s.LineHeight = css.Pts(px(4)) }
+	st, in := sty(short), inlineSty(short)
+	span := el(in, txt(in, "ab"))
+	span.ID = "s"
+	res := run(t, doc(el(sty(height(100))), el(st, span)), page(100, 100))
+	if d, ok := res.Anchors["s"]; !ok || d.Page != 2 {
+		t.Errorf("anchor %+v, %v; want page 2", d, ok)
+	}
+}
