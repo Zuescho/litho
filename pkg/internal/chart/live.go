@@ -47,6 +47,9 @@ func live(c *Chart) *Chart {
 				ss.Name, ss.Unnamed = name, false
 			}
 			ss.Categories = c.fromCells(s.Categories)
+			if len(s.Categories.Levels) > 0 {
+				ss.Categories = c.levelsFromCells(ss.Categories)
+			}
 			ss.Values = c.fromCells(s.Values)
 			if c.OmitHidden && s.Values.Ref != "" && ss.Values.Cached && len(ss.Values.Values) == 0 {
 				continue
@@ -203,4 +206,41 @@ func uncachedHidden(c *Chart) *Chart {
 		return c
 	}
 	return cc
+}
+
+// levelsFromCells returns the categories of several levels d with their
+// levels read from the cells its range names through [Chart.CellGrid], d
+// itself when the cells do not give them. The levels run along the
+// shorter side of the range: its columns, left to right, outermost first,
+// when its rows hold one category each, as many as d's cache holds, else
+// its rows. An empty cell of an outer level continues the group above or
+// left of it.
+func (c *Chart) levelsFromCells(d Data) Data {
+	if c.CellGrid == nil || d.Ref == "" {
+		return d
+	}
+	grid := c.CellGrid(d.Ref)
+	if len(grid) == 0 || len(grid[0]) == 0 {
+		return d
+	}
+	rows, cols := len(grid), len(grid[0])
+	var levels [][]Value
+	switch n := len(d.Values); {
+	case rows == n && cols > 1:
+		levels = make([][]Value, cols)
+		for j := range cols {
+			levels[j] = make([]Value, rows)
+			for i := range rows {
+				if j < len(grid[i]) {
+					levels[j][i] = grid[i][j]
+				}
+			}
+		}
+	case cols == n && rows > 1:
+		levels = grid
+	default:
+		return d
+	}
+	d.Values, d.Levels, d.Cached = levels[len(levels)-1], levels[:len(levels)-1], true
+	return d
 }

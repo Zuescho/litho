@@ -182,6 +182,7 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 	c.Resolver = r.rangeValues
 	visible := c.VisibleOnly
 	c.Cells = func(ref string) []chart.Value { return r.liveValues(ref, visible) }
+	c.CellGrid = func(ref string) [][]chart.Value { return r.liveGrid(ref, visible) }
 	c.OmitHidden = visible
 	c.Locale = r.locale
 	r.linked = append(r.linked, linkedChart{chart: c, visible: visible})
@@ -294,6 +295,32 @@ func (r *reader) liveValues(ref string, visible bool) []chart.Value {
 		return []chart.Value{}
 	}
 	return sheet.ChartValues(sh, rg)
+}
+
+// liveGrid returns the cells of the range ref of rows and columns row by
+// row, as Calc reads categories of several levels; nil when ref names no
+// cells of the document, or, under visible, when the range hides some of
+// its rows or columns, whose categories Calc leaves out of its levels too.
+func (r *reader) liveGrid(ref string, visible bool) [][]chart.Value {
+	sh, rg, ok := r.cellRange(ref)
+	if !ok {
+		return nil
+	}
+	rows, cols := rg.LastRow-rg.FirstRow+1, rg.LastColumn-rg.FirstColumn+1
+	if rows > chart.MaxPoints || cols > chart.MaxPoints {
+		// A chart reads at most chart.MaxPoints cells; rows*cols stays
+		// under 2^31 below it.
+		return nil
+	}
+	vals := sheet.ChartValues(sh, rg)
+	if len(vals) != rows*cols || visible && len(sheet.ChartVisibleValues(sh, rg)) != len(vals) {
+		return nil
+	}
+	out := make([][]chart.Value, rows)
+	for i := range out {
+		out[i] = vals[i*cols : (i+1)*cols]
+	}
+	return out
 }
 
 // rangeValues returns the values of the cells the cell range address ref

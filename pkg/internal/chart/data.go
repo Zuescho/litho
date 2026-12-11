@@ -58,6 +58,12 @@ type Data struct {
 	Cached bool
 	// Format is the number format code of the cache, "" for General.
 	Format string
+	// Levels are the outer levels of categories of several levels,
+	// outermost first, Values being the innermost: each level as long as
+	// Values, a category's label in its group's first category, the
+	// others empty. Nil for categories of one level. Only LibreOffice's
+	// rules draw them ([renderer.placeLevels]).
+	Levels [][]Value
 }
 
 // Resolver returns the values of the range ref names, nil when it cannot.

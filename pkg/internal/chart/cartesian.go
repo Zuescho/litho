@@ -114,6 +114,11 @@ type dim struct {
 	outside float64
 	// table is the data table drawn in place of the labels, nil for none.
 	table *dataTable
+	// levels are the labels of the outer levels of categories of several
+	// levels, outermost first (Data.Levels); seps the lines between their
+	// groups (placeLevels).
+	levels [][]string
+	seps   []levelSep
 }
 
 // item is one axis label's text at its fraction of the axis.
@@ -727,6 +732,9 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 					for i := range min(cats.Len(), MaxPoints) {
 						x.names = append(x.names, cats.labelAs(i, x.format, c.Locale))
 					}
+					if len(cats.Levels) > 0 && !rd.office() {
+						x.levels = levelNames(cats, len(x.names), c.Locale)
+					}
 				}
 			}
 		}
@@ -1077,6 +1085,10 @@ func (rd *renderer) placeLabels(d *dim) {
 	}
 	if rd.faceLines || rd.officeLayout() {
 		gap = rd.officeLabelGap(d, st)
+	}
+	if len(d.levels) > 0 && d.category && !d.vertical && d.time == nil && !rd.officeLayout() {
+		rd.placeLevels(d, st, gap)
+		return
 	}
 	var items []item
 	// slot is the distance between a horizontal category axis's ticks,
@@ -1740,6 +1752,11 @@ func (rd *renderer) axisLine(d *dim, pj *projection) {
 		}
 	}
 	tick(fs, d.ax.MinorTicks, minorTickLength)
+	if pj == nil {
+		for _, sp := range d.seps {
+			rd.add(line(sp.pos, at, sp.pos, at-float64(d.outside*sp.length), d.ax.Line))
+		}
+	}
 }
 
 // titleBlock lays out d's axis title, nil for none.

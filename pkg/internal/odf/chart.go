@@ -333,6 +333,40 @@ func (r *chartReader) read(ch *Element) {
 	c.Blanks = r.blanks(pa.A(NSChart, "style-name"), strings.TrimPrefix(ch.A(NSChart, "class"), "chart:"))
 }
 
+// categoryLevels sets the levels of d, the categories the range addr
+// names, from the levels the chart's table lists for each category, and
+// reports whether it did: categories of several levels, a range of rows
+// and columns or a name the table resolves (a pivot table's), whose
+// cells LibreOffice writes with a text:list item a level, outermost
+// first. The innermost level labels the categories.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/tdf107097.ods caches its pivot chart's
+//     categories "Categories" as "DE", "Berlin", "A" items, an empty item
+//     where a group goes on; multilevelcat.ods and tdf136011.ods cache
+//     ranges of two columns with two items a category, the outer ones
+//     empty in multilevelcat.ods though its cells hold the years Calc
+//     prints, and the inner ones empty in tdf136011.ods's second chart,
+//     whose cells hold numbers. chart2/tdf146463.ods and tdf151091.ods
+//     cache categories of one row with two items, the paragraphs of a
+//     cell that breaks its line, which Calc prints on one level.
+func (r *chartReader) categoryLevels(addr string, d *chart.Data) bool {
+	if r.table == nil {
+		return false
+	}
+	row, col, ok := r.table.find(addr)
+	if !ok {
+		return false
+	}
+	lv := r.table.levels(row, col, len(d.Values))
+	if lv == nil {
+		return false
+	}
+	d.Values, d.Levels = lv[len(lv)-1], lv[:len(lv)-1]
+	return true
+}
+
 // blanks reads how the chart of the class draws blank points from the
 // chart properties of its plot area's style name (ODF 1.3 Part 3, 20.67
 // chart:treat-empty-cells): leave-gap, use-zero, or ignore, which joins
@@ -507,9 +541,14 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 		if cat := ax.Child(NSChart, "categories"); cat != nil && ax.A(NSChart, "dimension") == "x" {
 			addr := cat.A(NSTable, "cell-range-address")
 			cats = r.data(addr, true)
-			if cols, rows, ok := rangeShape(addr); ok && cols > 1 && rows > 1 && xAxis >= 0 && xAxis < len(c.Axes) {
-				// Categories of several levels join on one label, which
-				// breaks between them as LibreOffice stacks the levels.
+			cols, rows, ok := rangeShape(addr)
+			if (!ok || cols > 1 && rows > 1) && r.categoryLevels(addr, &cats) {
+				continue
+			}
+			if ok && cols > 1 && rows > 1 && xAxis >= 0 && xAxis < len(c.Axes) {
+				// Categories of several levels the table does not list
+				// join on one label, which breaks between them as
+				// LibreOffice stacks the levels.
 				c.Axes[xAxis].NoBreak = false
 			}
 		}

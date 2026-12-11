@@ -16,7 +16,16 @@ type tableCell struct {
 	// the first cell of each series' column, and the header cells, with
 	// the range they cache.
 	desc string
+	// levels are the labels of a category of several levels, outermost
+	// first, which LibreOffice writes as the items of a text:list beside
+	// the joined text:p; nil for none.
+	levels []string
 }
+
+// maxCategoryLevels caps the levels of a category read from a chart's
+// table. Anti-DoS guard, not spec-mandated: each level is a row of labels
+// under the axis, and a handful fill a chart's height.
+const maxCategoryLevels = 16
 
 // localTable is the table a chart embeds as its data (ODF 1.3 Part 3,
 // 11.3): the header row of series names, the header column of
@@ -103,6 +112,12 @@ func readRow(row *Element, budget *int) []tableCell {
 		}
 		if g := c.Child(NSDraw, "g"); g != nil {
 			cell.desc = strings.TrimSpace(g.Child(NSSVG, "desc").TextContent())
+		}
+		for _, it := range c.Child(NSText, "list").All(NSText, "list-item") {
+			if len(cell.levels) == maxCategoryLevels {
+				break
+			}
+			cell.levels = append(cell.levels, paraText(it))
 		}
 		rep := repeat(c.A(NSTable, "number-columns-repeated"))
 		for range rep {
@@ -402,4 +417,35 @@ func rangeName(addr string) string {
 		name = string(rune('A'+(c-1)%26)) + name
 	}
 	return "Column " + name
+}
+
+// levels returns the levels of the n categories down column col from row
+// row, outermost first and the innermost last, each as long as n; nil
+// unless every one of those cells lists the same number of levels, two or
+// more. An empty label is an empty value.
+func (t *localTable) levels(row, col, n int) [][]chart.Value {
+	if row < 0 || col < 0 || n < 1 || row+n > len(t.rows) {
+		return nil
+	}
+	depth := 0
+	for i := row; i < row+n; i++ {
+		if col >= len(t.rows[i]) {
+			return nil
+		}
+		l := len(t.rows[i][col].levels)
+		if l < 2 || depth > 0 && l != depth {
+			return nil
+		}
+		depth = l
+	}
+	out := make([][]chart.Value, depth)
+	for k := range out {
+		out[k] = make([]chart.Value, n)
+		for i := range n {
+			if s := t.rows[row+i][col].levels[k]; s != "" {
+				out[k][i] = chart.Str(s)
+			}
+		}
+	}
+	return out
 }

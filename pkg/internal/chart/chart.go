@@ -65,6 +65,11 @@ type Chart struct {
 	// cache being what it last saw. A range Cells returns nil for keeps
 	// its cache.
 	Cells Resolver
+	// CellGrid, when set, reads a range of rows and columns from the cells
+	// of the document the chart is drawn in, row by row, nil when it
+	// cannot: the categories of several levels a spreadsheet application
+	// draws from its book's cells ([Data.Levels]).
+	CellGrid func(ref string) [][]Value
 	// VisibleOnly reports a chart that plots the visible cells of its
 	// ranges alone (ECMA-376 Part 1, 21.2.2.143 plotVisOnly).
 	VisibleOnly bool
