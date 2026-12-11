@@ -212,9 +212,10 @@ func (p *painter) cellBorder(c *box, pr placedRow) {
 		return
 	}
 	cr, top, bottom := p.cellRect(c, pr)
-	if clone {
+	if clone || c.st.BoxDecorationBreak == css.DecorationClone {
 		// Writer draws a split cell's borders whole on every page
-		// (css.DecorationCloneAll).
+		// (css.DecorationCloneAll), and Chromium a cell's of
+		// box-decoration-break: clone ([tableData.cloneEdges]).
 		top, bottom = true, true
 	}
 	p.cellEdges(c, cr, top, bottom)

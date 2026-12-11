@@ -604,7 +604,22 @@ func (td *tableData) splitCells(r int, blank bool) []*splitCell {
 // cloneEdges returns the room the cell c of td keeps for its bottom
 // border and padding before a break and for its top ones after it when it
 // clones its decorations at a break, none when it slices them.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) breaks a cell of
+//     box-decoration-break: clone in the separated model with its 2pt
+//     bottom border at the page's foot and its next lines below its top
+//     border and 3pt padding on the next page; in the collapsing model it
+//     clones the padding alone.
 func (td *tableData) cloneEdges(c *box) (tail, head float64) {
+	if c.st.BoxDecorationBreak == css.DecorationClone {
+		// The CSS value: each piece runs to the page's end ([pieceEnd]).
+		if td.collapse {
+			return c.pd[css.Bottom], c.pd[css.Top]
+		}
+		return c.bd[css.Bottom] + c.pd[css.Bottom], c.bd[css.Top] + c.pd[css.Top]
+	}
 	if !td.clones(c) {
 		return 0, 0
 	}

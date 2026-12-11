@@ -296,6 +296,28 @@ func TestTableSplit_ClonedCellBorders(t *testing.T) {
 	}
 }
 
+// TestTableSplit_CSSClonedCellBorders draws a split cell of
+// box-decoration-break: clone with its borders whole on each page under
+// the browser rules in the separated model ([tableData.cloneEdges]).
+func TestTableSplit_CSSClonedCellBorders(t *testing.T) {
+	c := td(mods(border(1, css.Solid, black), fg(red), valign(css.AlignTop), func(s *css.Style) { s.BoxDecorationBreak = css.DecorationClone }), "a")
+	c.Children = append(c.Children, br(sty()), txt(sty(fg(red)), "a"), br(sty()), txt(sty(fg(red)), "a"))
+	res := runWith(t, doc(deep(table(nil, tr(nil, c)), font(2), wpBreaks)), Options{Page: page(8, 4), BrowserRules: true})
+	if len(res.Pages) < 2 {
+		t.Fatalf("%d pages, want at least 2", len(res.Pages))
+	}
+	assertPixels(t, res, 1, `
+		KKKK____
+		KRRK____
+		KRRK____
+		KKKK____`)
+	assertPixels(t, res, 2, `
+		KKKK____
+		KRRK____
+		KRRK____
+		KKKK____`)
+}
+
 // TestTableSplit_SpanningCellLines moves the line of a row-spanning cell
 // that a page cut between its rows runs through to the next page, where
 // the next row starts, rather than slicing it.
