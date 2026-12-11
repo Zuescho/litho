@@ -48,6 +48,9 @@ func (s *inlineState) officeLine(l *lineBox) {
 	case css.LineRuleExact:
 		h = s.e.lineHeight(st, s.root.lang)
 		base = exactAscent * h
+		if st.WriterLines {
+			base = writerExactAscent(h)
+		}
 		if st.RunLine.Height > 0 {
 			h, base = runLine(l, st.RunLine)
 		}
@@ -90,9 +93,13 @@ func (s *inlineState) officeLine(l *lineBox) {
 		// the text of the line alone: an as-character picture taller than
 		// the text keeps its height, the room going below it; below 100%
 		// the whole line shrinks.
-		h = above + below + float64((f-1)*text)
+		room := float64((f - 1) * text)
+		if st.WriterLines {
+			room = writerRoom(text, f)
+		}
+		h = above + below + room
 		base = above
-		l.slack = max((f-1)*text, 0)
+		l.slack = max(room, 0)
 		if f < 1 {
 			h = f * (above + below)
 			base = exactAscent * h
@@ -296,11 +303,15 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // first line counts above the baseline ([inlineState.wordMarkerAbove]).
 // Under css.Style.WordRules a character box (css.Office.CharacterBox) is
 // a glyph run of its face. Under css.Office.WriterLines the strut counts on an empty line alone,
-// and in text on a line of pictures alone (see [writerStrut]).
+// and in text on a line of pictures alone (see [writerStrut]), and each
+// glyph run and the strut take Writer's whole twips ([writerRun]).
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	st := s.root.st
 	m := s.e.faceMetrics(st, s.root.lang)
 	above, below = m.Ascent+max(m.LineGap, 0), m.Descent
+	if st.WriterLines {
+		above, below = writerRun(m.Ascent, m.Descent, m.LineGap)
+	}
 	textAbove, textBelow := above, below
 	runs, atomics := lineContent(l, st.WriterLines)
 	switch {
@@ -331,6 +342,9 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			continue
 		case it.text != nil && it.atomic == nil:
 			up += max(it.gap, 0)
+			if st.WriterLines {
+				up, down = s.writerItem(it)
+			}
 			if st.WordRules > 0 {
 				a, b := officefx.WordRunReach(it.box.st.TextEffects, it.text.Size, it.descent)
 				up, down = up+a, down+b
@@ -529,6 +543,123 @@ func (s *inlineState) gridExtent(l *lineBox) (above, below float64) {
 //     Liberation Serif 12 points; a superscript at 58% grows no line.
 func writerStrut(runs, atomics bool) (strut, textStrut bool) {
 	return !runs && !atomics, !runs
+}
+
+// writerSixths is the number of steps a point is split into when Writer
+// measures a face: sixths of a twip, a measurement of LibreOffice (the
+// grid its font metrics land on before they are taken in whole twips).
+const writerSixths = twips * 6
+
+// writerRun returns the extent above and below the baseline of a glyph
+// run of a face whose ascent, descent and line gap at the run's size are
+// ascent, descent and gap, in points, as Writer sizes a line by it: each
+// metric is taken in sixths of a twip, rounded; the run's height is its
+// ascent and descent in whole twips, rounded half up, the line gap
+// rounded to whole twips on its own and added above; above is the
+// ascent in whole twips with the gap, below the rest of the height. A
+// line is the tallest above and the deepest below of what it holds.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, 1,692 single-spaced
+//     paragraphs of three lines, each at the top of its page: Liberation
+//     Serif, Sans and Mono, DejaVu Sans and Serif, Carlito, Caladea, Noto
+//     Sans and Serif from 6 to 72 points in half points, Liberation
+//     Serif, Liberation Sans, DejaVu Sans and Carlito bold, italic and
+//     both from 6 to 24 points, and lines holding two faces from 8 to 24
+//     points. Every first baseline below the top margin and every line
+//     pitch is the rule's, to the twip, in all 1,692; rounding the
+//     metrics' sum to whole twips gets 1,375 pitches right, and no pixel
+//     grid of a device from 72 to 3,000 dpi gets them all.
+//   - probe, odt: Liberation Serif 10 points, 231 twips where the
+//     metrics sum to 229.98; DejaVu Sans 12 points, 280 twips where they
+//     sum to 279.38; Liberation Mono 25 and 57 points, 567 and 1,291
+//     twips where they sum to 566.41 and 1,291.41.
+//   - probe, odt: a line holding Liberation Serif and Liberation Sans,
+//     DejaVu Sans and Liberation Serif, or Liberation Sans and Carlito at
+//     one size takes the larger ascent and the larger descent of the
+//     two, 51 of 51.
+func writerRun(ascent, descent, gap float64) (above, below float64) {
+	a, d, g := writerSteps(ascent), writerSteps(descent), writerSteps(max(gap, 0))
+	up := writerWhole(a)
+	return float64(up+writerWhole(g)) / twips, float64(writerWhole(a+d)-up) / twips
+}
+
+// writerItem returns the extent of the glyph run it above and below the
+// baseline under Writer's rules ([writerRun]), from the metrics of its
+// box's face. The shaper hands a run's metrics in 26.6 fixed point of
+// its shaping unit, up to a fiftieth of a twip off at large sizes, which
+// moves a metric across a sixth of a twip; the face's own metrics are
+// taken where they are the run's to that precision, and the run's
+// otherwise, as for a run a fallback face draws.
+func (s *inlineState) writerItem(it *lineItem) (above, below float64) {
+	a, d, g := it.ascent, it.descent, it.gap
+	if it.box != nil {
+		m := s.e.faceMetrics(it.box.st, s.root.lang)
+		if math.Abs(m.Ascent-a) < writerShaped && math.Abs(m.Descent-d) < writerShaped && math.Abs(max(m.LineGap, 0)-max(g, 0)) < writerShaped {
+			a, d, g = m.Ascent, m.Descent, m.LineGap
+		}
+	}
+	return writerRun(a, d, g)
+}
+
+// writerShaped is how far, in points, a run's metrics from the shaper may
+// lie from its face's for [inlineState.writerItem] to take the face's:
+// past the 26.6 rounding of the coarsest shaping unit, a sixty-fourth of
+// a point, and well under any difference between two faces.
+const writerShaped = 0.05
+
+// writerSteps returns v, in points, in Writer's sixths of a twip,
+// rounded half up.
+func writerSteps(v float64) float64 {
+	// The nudge keeps a value that falls on a half step in exact
+	// arithmetic on it after the float multiplication.
+	return math.Floor(float64(v*writerSixths) + 0.5 + 1e-7)
+}
+
+// writerWhole returns the sixths of a twip s in whole twips, rounded
+// half up.
+func writerWhole(s float64) float64 {
+	return math.Floor((s + 3) / 6)
+}
+
+// writerRoom returns the room a proportional spacing f of 1 or more adds
+// to a line whose text is text points tall under Writer's rules: the
+// spaced height in whole twips, rounded down, less the text's height.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, 252 paragraphs of
+//     21 lines in Liberation Serif, Liberation Sans and DejaVu Sans at 8
+//     to 24 points and fo:line-height 100 to 300%: every pitch is the
+//     single-spaced pitch in twips times the percentage, rounded down to
+//     a whole twip (Liberation Serif 10 points at 103%: 237 twips, where
+//     231 times 1.03 is 237.93). Paragraphs at 101 to 140% in Liberation
+//     Serif and DejaVu Sans at 10, 12 and 13 points agree, 48 of 48.
+func writerRoom(text, f float64) float64 {
+	if f <= 1 {
+		return 0
+	}
+	t := float64(text * twips)
+	// The nudge keeps a product that is whole in exact arithmetic whole
+	// after the float multiplication (1.15 is not exact in binary).
+	return max(float64(math.Floor(float64(t*f)+1e-6))-t, 0) / twips
+}
+
+// writerExactAscent returns the baseline of a line of a fixed height h,
+// in points, under Writer's rules: four fifths of the height in twips,
+// rounded down to a whole twip (LibreOffice's
+// SwTextFormatter::CalcRealHeight).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, Liberation Serif 12
+//     point paragraphs of fo:line-height 0.50 to 0.99 cm and 13 other
+//     lengths in cm, mm, in and pt: the first baseline 226 twips below
+//     the top margin at 283 twips (0.8 times 283 is 226.4), 244 at 306
+//     and 249 at 312, in 63 of 63.
+func writerExactAscent(h float64) float64 {
+	return float64(math.Floor(float64(exactAscent*h*twips)+1e-6)) / twips
 }
 
 // picturesDescent returns the extent below the baseline of a line l

@@ -44,7 +44,7 @@ var sameBytesCases = []struct {
 	{formatPPTX, "pptx/parts/chart-3d", "162f97fa56ba09e2c4f3c04d87372f8051b3a07bee0e6de54cd34be1787a242e"},
 	{formatPPTX, "pptx/parts/fill-gradient", "4f01ef5be2392e205905d8e81dc561c1b58f803259b993820af33ba17d12d571"},
 	{formatPPTX, "pptx/parts/effects-glow-softedge-reflection", "4e6bf506ecb5b0aaf75b02fd2ff8d65a0ebed9cb4c55ac94f523335a61505b3e"},
-	{formatODT, "odt/sources/mixed-sections", "a0d798280a169ffd5893ec47d4c5856f170ae674044058b085cc132498f3dea8"},
+	{formatODT, "odt/sources/mixed-sections", "39c066fd201426018c44ccc01c6f013a2a20d9fb133b9fffb6534375eb958073"},
 	{formatODS, "ods/sources/mixed-sheets", "6d99d178382437ef7516ba65e62f85e2765de9a058c7f6e7c5f568f9c5227a57"},
 	{formatODP, "odp/sources/wide-deck", "f58920587536938f585939f6357ab169390422506b39a3578c3530fff9e89747"},
 }

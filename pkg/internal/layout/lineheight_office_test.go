@@ -293,6 +293,72 @@ func TestWriterLines_LineHeight(t *testing.T) {
 	}
 }
 
+// TestWriterRun takes a glyph run's metrics in Writer's sixths of a twip
+// and its extent in whole twips, as LibreOffice prints single-spaced
+// lines of these faces (hhea ascender, descender and line gap over the
+// units per em, at the size in points).
+func TestWriterRun(t *testing.T) {
+	tests := []struct {
+		name                 string
+		upem, asc, desc, gap float64
+		size                 float64
+		above, height        float64 // in twips, as Writer prints them
+	}{
+		{"Liberation Serif 10", 2048, 1825, 443, 87, 10, 187, 231},
+		{"Liberation Sans 13", 2048, 1854, 434, 67, 13, 244, 300},
+		{"Liberation Sans 20.5", 2048, 1854, 434, 67, 20.5, 384, 471},
+		{"Liberation Mono 25", 2048, 1705, 615, 0, 25, 416, 567},
+		{"Liberation Mono 57", 2048, 1705, 615, 0, 57, 949, 1291},
+		{"DejaVu Sans 12", 2048, 1901, 483, 0, 12, 223, 280},
+		{"Carlito 44.5", 2048, 1950, 550, 0, 44.5, 847, 1086},
+		{"Noto Sans 30", 1000, 1069, 293, 0, 30, 641, 817},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			k := tt.size / tt.upem
+			above, below := writerRun(tt.asc*k, tt.desc*k, tt.gap*k)
+			if !near(above*twips, tt.above) || !near((above+below)*twips, tt.height) {
+				t.Errorf("above %v, height %v twips, want %v and %v", above*twips, (above+below)*twips, tt.above, tt.height)
+			}
+		})
+	}
+}
+
+// TestWriterLines_Twips spaces Writer's lines in whole twips: a
+// proportional spacing rounds the spaced height down to a twip, a fixed
+// one puts the baseline four fifths of the height down, rounded down to
+// a twip.
+func TestWriterLines_Twips(t *testing.T) {
+	tests := []struct {
+		name string
+		mod  func(*css.Style)
+		// baselines are the first two lines' baselines, in points.
+		baselines [2]float64
+	}{
+		// A 7.5 point Ahem line is 150 twips: at 115%, 172.5 rounded
+		// down.
+		{"multiple", func(s *css.Style) {
+			s.LineRule = css.LineRuleMultiple
+			s.LineHeight = css.Dimension{Kind: css.Number, Value: 1.15}
+		}, [2]float64{6, 6 + 8.6}},
+		// 283 twips: the baseline 226 down, where four fifths is 226.4.
+		{"exact", func(s *css.Style) {
+			s.LineRule = css.LineRuleExact
+			s.LineHeight = css.Pts(14.15)
+		}, [2]float64{11.3, 11.3 + 14.15}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := sty(tt.mod, func(s *css.Style) { s.FontSize = px(10); s.WriterLines = true })
+			res := run(t, doc(el(st, txt(st, "ab"), br(st), txt(st, "cd"))), page(100, 200))
+			_, pos := lineTexts(res, 1)
+			if len(pos) != 2 || !near(pos[0][1]*css.Pt, tt.baselines[0]) || !near(pos[1][1]*css.Pt, tt.baselines[1]) {
+				t.Errorf("baselines %v px, want %v pt", pos, tt.baselines)
+			}
+		})
+	}
+}
+
 // TestWriterLines_SlackAtPageCut ends a page's last line at the cut when
 // its glyphs end past it by less than a line may and stay on the page:
 // the room a proportional spacing adds below it falls into the margin,
