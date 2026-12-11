@@ -687,3 +687,26 @@ func TestTableSplit_ClonedPieceEnds(t *testing.T) {
 		})
 	}
 }
+
+// TestTableSplit_NestedTallKeptRow breaks a row of a nested table that
+// avoids a break inside it and is taller than a page where it stands
+// under Writer's rules, and moves one that fits a page whole, as Writer
+// prints them.
+func TestTableSplit_NestedTallKeptRow(t *testing.T) {
+	avoid := func(s *css.Style) { s.BreakInside = css.InsideAvoid }
+	res := runWith(t, doc(nestedRowTable(3, avoid)), Options{Page: page(4, 4)})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2: the blue line and a red one, then two red", len(res.Pages))
+	}
+	assertPixels(t, res, 1, `
+		BB__
+		BB__
+		RR__
+		RR__`)
+	res = runWith(t, doc(nestedRowTable(2, avoid)), Options{Page: page(4, 4)})
+	assertPixels(t, res, 1, `
+		BB__
+		BB__
+		____
+		____`)
+}

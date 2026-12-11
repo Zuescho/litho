@@ -754,7 +754,7 @@ func nestedRowBreaks(w *box, out *[]breakCand, inside, soft bool, depth int) {
 			if !inside || !td.breaksInside(i) {
 				continue
 			}
-			s := soft || avoidsInside(r.box) || avoidsInside(t)
+			s := soft || (avoidsInside(r.box) || avoidsInside(t)) && !td.breaksKept(r.box)
 			for _, c := range r.box.kids {
 				if c.tpart == partCell && c.cell != nil && c.cell.rowSpan == 1 && !td.exactCell(c) {
 					start := len(*out)
@@ -779,6 +779,26 @@ func nestedRowBreaks(w *box, out *[]breakCand, inside, soft bool, depth int) {
 			}
 		}
 	}
+}
+
+// breaksKept reports a row of the nested table td that avoids a break
+// inside it and is taller than a page: under Writer's rules it breaks
+// where it stands, as a row that may break does, where Chromium moves it
+// to the next page first ([tableData.tallKept]).
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer (Gotenberg 9.10.3) breaks a nested row of 40
+//     lines that does not break across pages on the page it starts on,
+//     whatever room it finds there: 0 to 18 lines of text above the
+//     table on a 260 pt page area leave 17 to 1 of its lines on page 1.
+//     A nested row of that kind that fits a page moves to the next page
+//     whole.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) moves a nested row of
+//     break-inside: avoid taller than a page to the next page, then
+//     breaks it.
+func (td *tableData) breaksKept(row *box) bool {
+	return td.tallKept > 0 && row.h > td.tallKept+eps
 }
 
 // breaksInside reports a row r of td that a page break may run through:

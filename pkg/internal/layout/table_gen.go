@@ -236,6 +236,10 @@ type tableData struct {
 	// headN and footN are the rows of the header and footer groups, the
 	// first and last rows of the grid.
 	headN, footN int
+	// tallKept is the height past which a row of the table, nested in a
+	// cell, that avoids a break inside it breaks where it stands rather
+	// than move to the next page first, 0 for none ([nestedRowBreaks]).
+	tallKept float64
 	// hl holds the collapsed border of every row edge, (rows + 1) by
 	// columns, and vl of every column edge, rows by (columns + 1).
 	hl, vl []cborder
@@ -672,6 +676,9 @@ func spanOf(v int) int { return max(v, 1) }
 func (e *engine) buildTable(w, t *box, raw []*box) {
 	td := &tableData{wrapper: w, table: t, collapse: t.st.BorderCollapse == css.CollapseBorders}
 	w.tdata, t.tdata = td, td
+	if !e.opts.BrowserRules && t.st.WordRules == 0 {
+		td.tallKept = e.pageH
+	}
 	t.parent = w
 	raw = dropSpaces(raw)
 	var captions, groups, pending, loose []*box
