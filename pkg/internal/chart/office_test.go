@@ -1288,18 +1288,24 @@ func TestRender_OfficeTurnedLabels(t *testing.T) {
 	}
 }
 
-// TestRender_OfficeLineKey holds the key of a line series in a legend
-// under OfficeRules to Office's width: Excel's and PowerPoint's, or
-// Word's in a chart of a Word document.
+// TestRender_OfficeLineKey holds the keys of the line series in a legend
+// under OfficeRules to Office's width, in Excel, PowerPoint and Word
+// alike: every key officeDashedLineKey wide when one series' line is
+// dashed, officeLineKey otherwise.
 func TestRender_OfficeLineKey(t *testing.T) {
 	for _, tc := range []struct {
-		word bool
-		want float64
-	}{{false, officeLineKey}, {true, officeWordLineKey}} {
+		word, dashed bool
+		want         float64
+	}{{false, false, officeLineKey}, {true, false, officeLineKey}, {false, true, officeDashedLineKey}, {true, true, officeDashedLineKey}} {
 		c := officeChart(1, 2, 3)
 		c.Groups[0].Kind = Line
+		c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: 1, Name: "B", Values: c.Groups[0].Series[0].Values})
 		c.Groups[0].Series[0].Fill = nil
 		c.Groups[0].Series[0].Border = &Stroke{Color: red, Width: 1}
+		c.Groups[0].Series[1].Border = &Stroke{Color: green, Width: 1}
+		if tc.dashed {
+			c.Groups[0].Series[1].Border.Dash = []float64{3, 3}
+		}
 		c.Legend = &Legend{Position: LegendBottom, Style: TextStyle{Size: 10, Color: typeset.Black}}
 		c.Word = tc.word
 		b, frags := plotBounds(t, c, typeset.Rect{Width: 361.2, Height: 145.2})
@@ -1312,7 +1318,7 @@ func TestRender_OfficeLineKey(t *testing.T) {
 			}
 		})
 		if len(keys) != 1 || math.Abs(keys[0]-tc.want) > 1e-6 {
-			t.Errorf("word %v: line keys %v pt wide, want one of %v", tc.word, keys, tc.want)
+			t.Errorf("word %v, dashed %v: solid line keys %v pt wide, want one of %v", tc.word, tc.dashed, keys, tc.want)
 		}
 	}
 }

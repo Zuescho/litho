@@ -280,10 +280,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	symW := symH
 	lineKey := lineKeyWidth
 	if office || officeSide {
-		lineKey = officeLineKey
-		if rd.c.Word {
-			lineKey = officeWordLineKey
-		}
+		lineKey = officeLineKeyWidth(entries)
 	}
 	for _, e := range entries {
 		if e.lineKey {
@@ -555,9 +552,10 @@ func officeSideLegendTop(page, rem typeset.Rect, h float64) float64 {
 	return rem.Y + float64((bottom-rem.Y)/2) - float64(h/2)
 }
 
-// officeLineKey and officeWordLineKey are the widths, in points, of the
-// key of a line series in a legend Office places: Excel's and
-// PowerPoint's, and Word's.
+// officeLineKey and officeDashedLineKey are the widths, in points, of the
+// keys of the line series in a legend Office places: every line key of a
+// legend is officeDashedLineKey wide when one of its lines is dashed,
+// officeLineKey otherwise, whatever the font size.
 //
 // # Corpus evidence
 //
@@ -565,12 +563,31 @@ func officeSideLegendTop(page, rem typeset.Rect, h float64) float64 {
 //     keys 19.20 pt wide at 10 pt, whatever the marker; litho/xlsx
 //     charts_line_area and charts_combo_secondary, 19.2 pt unscaled.
 //   - litho/pptx: chart-line's keys are 18.72 to 19.44 pt wide at
-//     11.97 pt.
-//   - litho/docx: charts-line-area's keys are 25.20 pt wide at 9 pt.
+//     11.97 pt, but for chart 8, whose second series is dashed: both its
+//     keys 25.20 pt. Chart 7's dashed drop lines leave its keys 19.2 pt.
+//   - litho/docx: charts-line-area's keys, of a solid, a dashed and a
+//     dotted series, are 25.20 pt wide at 9 pt, as
+//     charts-trendlines-errorbars' dashed trendlines; its marked solid
+//     lines, and those of charts-scatter-bubble-radar and
+//     charts-stock-combo, 19.2 pt.
+//   - litho/xlsx: charts_labels_trend_errors's dashed trendlines, Excel,
+//     25.2 pt before the page's scale; litho/pptx: chart-scatter-bubble's
+//     dotted trendline, PowerPoint, 25.2 pt.
 const (
-	officeLineKey     = 19.2
-	officeWordLineKey = 25.2
+	officeLineKey       = 19.2
+	officeDashedLineKey = 25.2
 )
+
+// officeLineKeyWidth returns the width of the line keys of a legend of
+// entries Office places (officeDashedLineKey).
+func officeLineKeyWidth(entries []legendEntry) float64 {
+	for _, e := range entries {
+		if e.lineKey && e.border != nil && !e.border.None && len(e.border.Dash) > 0 {
+			return officeDashedLineKey
+		}
+	}
+	return officeLineKey
+}
 
 // officeCornerKeyTop is the distance from the top of the room under a
 // chart's title to the first key of a legend in its top right corner
@@ -957,7 +974,7 @@ func (rd *renderer) officeSideLegendWidth(rem typeset.Rect) float64 {
 			continue
 		}
 		if e.lineKey {
-			symW = max(symW, officeLineKey)
+			symW = max(symW, officeLineKeyWidth(entries))
 		}
 		text = max(text, e.label.w)
 	}
