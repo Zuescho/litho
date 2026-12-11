@@ -519,3 +519,84 @@ func TestRead_RunLineStrokesGlyphs(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_RunEffectsUnderGlyphs checks that a shape's text run draws its
+// outer shadow, glow and reflection as bitmaps under its glyphs, the
+// shadow below them, the reflection's under the baseline, a run without
+// an effect list none, and a run of an empty effect list over a level's
+// default effects none either.
+func TestRead_RunEffectsUnderGlyphs(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, lst, rPr string
+		images         int
+	}{
+		{"shadow", "", `<a:effectLst><a:outerShdw blurRad="50800" dist="127000" dir="5400000"><a:srgbClr val="000000"><a:alpha val="40000"/></a:srgbClr></a:outerShdw></a:effectLst>`, 1},
+		{"glow", "", `<a:effectLst><a:glow rad="101600"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>`, 1},
+		{"reflection", "", `<a:effectLst><a:reflection blurRad="6350" stA="50000" endA="300" endPos="55000" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>`, 1},
+		{"level", `<a:lstStyle><a:lvl1pPr><a:defRPr><a:effectLst><a:outerShdw blurRad="50800" dist="127000" dir="5400000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst></a:defRPr></a:lvl1pPr></a:lstStyle>`, "", 1},
+		{"empty over level", `<a:lstStyle><a:lvl1pPr><a:defRPr><a:effectLst><a:outerShdw blurRad="50800" dist="127000" dir="5400000"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst></a:defRPr></a:lvl1pPr></a:lstStyle>`, `<a:effectLst/>`, 0},
+		{"none", "", "", 0},
+	} {
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}},
+			minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+				`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+				`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+				`<xdr:txBody><a:bodyPr/>` + tc.lst + `<a:p><a:r><a:rPr sz="4000">` + tc.rPr + `</a:rPr><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+		doc, _ := readBytes(t, zipFiles(t, files))
+		frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+		var text *typeset.Text
+		var images []*typeset.Image
+		var walk func(frags []typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Text:
+					text = v
+				case *typeset.Image:
+					if text != nil {
+						t.Errorf("%s: an effect bitmap over the glyphs", tc.name)
+					}
+					images = append(images, v)
+				}
+			}
+		}
+		walk(frags)
+		if text == nil {
+			t.Fatalf("%s: no text", tc.name)
+		}
+		if len(images) != tc.images {
+			t.Fatalf("%s: %d effect bitmaps, want %d", tc.name, len(images), tc.images)
+		}
+		if tc.images == 0 {
+			continue
+		}
+		im := images[0]
+		if im.Parent != nil {
+			t.Errorf("%s: the bitmap has a structure parent, want an artifact", tc.name)
+		}
+		mid := im.Rect.Y + im.Rect.Height/2
+		switch tc.name {
+		case "shadow":
+			// The glyph T stands 40 pt tall over its baseline; a shadow
+			// moved 10 pt down at (40/72)^0.69 is centred about 6.7 pt
+			// under the glyphs' middle.
+			if want := text.Origin.Y - 0.33*40 + 3; mid < want {
+				t.Errorf("shadow centred at %.2f, want under %.2f", mid, want)
+			}
+		case "reflection":
+			if mid < text.Origin.Y {
+				t.Errorf("reflection centred at %.2f, want under the baseline %.2f", mid, text.Origin.Y)
+			}
+		case "glow":
+			if im.Rect.Width < 4 || im.Rect.Height < 25 {
+				t.Errorf("glow bitmap %v, want around the glyph", im.Rect)
+			}
+		}
+	}
+}

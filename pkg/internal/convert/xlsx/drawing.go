@@ -792,16 +792,16 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 				// text in a 3-D scene of its own is drawn through it.
 				switch {
 				case l.text != nil && l.text.upright:
-					upright = l.text.draw(ctx, fonts, outer)
+					upright = l.text.draw(ctx, fonts, outer, pixels, late)
 				case l.text != nil && l.text.scene != nil:
-					if txt := l.text.draw(ctx, fonts, shape.TextRect(l.geom, box)); len(txt) > 0 {
+					if txt := l.text.draw(ctx, fonts, shape.TextRect(l.geom, box), pixels, late); len(txt) > 0 {
 						walls := textWalls(l.text.scene, txt, box, l.rot, &outlines, late)
 						own = append(own, walls.Under...)
 						own = append(own, onFront(l.text.scene, txt, box, l.rot, false, false, l.text.scene.Map(box, l.rot, false, false), &outlines, late)...)
 						own = append(own, walls.Over...)
 					}
 				case l.text != nil:
-					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box))...)
+					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box), pixels, late)...)
 				}
 			}
 			sol := l.solid(box)

@@ -2,18 +2,23 @@ package xlsx
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // maxShapeRunes caps the characters of one shape's text. Anti-DoS guard,
@@ -52,7 +57,8 @@ type shapeText struct {
 type shapePara struct {
 	runs  []text.Run
 	paint []runPaint
-	// painted is set when a run's paint strokes its glyphs.
+	// painted is set when a run's paint strokes its glyphs or draws
+	// effects under them.
 	painted bool
 	align   string
 	size    float64
@@ -61,18 +67,23 @@ type shapePara struct {
 // runPaint is how a run of a shape's text paints its glyphs besides
 // filling them in its colour (ECMA-376 Part 1, 21.1.2.3.9 rPr): unfilled
 // (20.1.8.44 noFill), and the line its glyph outlines are stroked with
-// (20.1.2.2.24 ln), solid or a gradient. The zero value fills the glyphs
-// alone.
+// (20.1.2.2.24 ln), solid or a gradient, and the effects drawn under them
+// (20.1.8.26 effectLst). The zero value fills the glyphs alone.
 type runPaint struct {
 	noFill bool
 	// line strokes the outlines when its width is positive; grad, when
 	// set, paints it instead of its colour.
 	line shape.Line
 	grad *ooxml.Gradient
+	// fx are the run's effects, nil for none.
+	fx *css.OfficeEffects
 }
 
 // stroked reports a paint that strokes the glyph outlines.
 func (p runPaint) stroked() bool { return p.line.Width > 0 }
+
+// drawn reports a paint that draws more than the glyphs' fill.
+func (p runPaint) drawn() bool { return p.stroked() || p.fx != nil }
 
 // shapeTextOf reads a shape's text body, nil when it holds no text: the
 // runs, fields and breaks of its paragraphs, each run in its rPr face,
@@ -138,7 +149,7 @@ paras:
 			para.runs = append(para.runs, text.Run{Text: s, Style: r.runStyle(rPr, base)})
 			paint := r.runPaint(rPr, level.Child(ooxml.NSA, "defRPr"))
 			para.paint = append(para.paint, paint)
-			para.painted = para.painted || paint.stroked()
+			para.painted = para.painted || paint.drawn()
 		}
 		st.paras = append(st.paras, para)
 	}
@@ -249,7 +260,53 @@ func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
 		p.grad = st.LineGradient
 		break
 	}
+	p.fx = r.runEffects(pr, def)
 	return p
+}
+
+// runEffects reads the effects of a run whose properties are pr, over the
+// defaults def of its paragraph's level: the effect list of the nearest
+// of the two that states one (ECMA-376 Part 1, 21.1.2.3.9 rPr,
+// 20.1.8.26 effectLst; an empty list means none, an effect container,
+// 20.1.8.25 effectDag, is left out whole). Its outer shadow, glow and
+// reflection are drawn under the glyphs by Word's rules for a run's
+// ([officefx.Under]), as Excel's drawings take Word's; the members a run
+// does not draw by them are left out with a warning. nil when the run
+// draws none.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/3DRotation-O12-XL-OartTextEffects
+//     prints in Excel its flat WordArt run, "Some Text" in 54 pt bold
+//     inside a 2.5 pt line, over the soft mask of a black shadow at 33 %
+//     (blurRad 4 pt, dist 3.15 pt down) drawn from the glyphs and their
+//     line as they paint: the mask's alpha sums to 0.328 of their ink.
+//     A Gaussian of the run's glyphs moved down fits it best at 2.69 pt
+//     and a deviation of 1.00 pt (rms 1.29 levels of 255 at 100 pixels
+//     an inch); Word's rules for a run's shadow, the lengths scaled by
+//     (54/72)^0.69, give 2.58 pt and 1.09 pt (rms 1.52), PowerPoint's
+//     2.42 and 1.03 (rms 2.37), the stated lengths 3.15 and 1.33 (rms
+//     5.38). Its fourteen other runs print as pictures of their 3-D
+//     scenes, their shadows inside them.
+func (r *reader) runEffects(pr, def *ooxml.Element) *css.OfficeEffects {
+	for _, e := range [2]*ooxml.Element{pr, def} {
+		if e.Child(ooxml.NSA, "effectLst") == nil && e.Child(ooxml.NSA, "effectDag") == nil {
+			continue
+		}
+		l := ooxml.ParseEffectList(e, nil, r.theme)
+		for _, n := range l.Undrawn {
+			r.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a drawing text run's %s is not drawn", n))
+		}
+		fx := l.Effects
+		if fx.InnerShadow != nil || fx.SoftEdge > 0 || fx.Blur != nil || fx.FillOverlay != nil || fx.Preset != nil {
+			r.warn(warn.ContentUnsupported, warn.Omitted, "a drawing text run's inner shadow, soft edge, blur, fill overlay or preset shadow is not drawn")
+		}
+		if fx.Shadow == nil && fx.Glow == nil && fx.Reflection == nil {
+			return nil
+		}
+		return &css.OfficeEffects{Shadow: fx.Shadow, Glow: fx.Glow, Reflection: fx.Reflection, Rules: css.OfficeWord}
+	}
+	return nil
 }
 
 // maxRunLine caps the width, in points, of a run's line. Anti-DoS guard,
@@ -264,8 +321,11 @@ func typesetColor(c css.Color) typeset.Color {
 
 // draw lays the text out in box, inside the insets, each paragraph's
 // lines aligned and the whole anchored to the top, middle or bottom, and
-// returns its glyph runs. Text that does not lay out draws nothing.
-func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect) []typeset.Fragment {
+// returns its glyph runs, each over the bitmaps of its effects
+// ([runEffects]), whose pixels count against pixels, the page's; what
+// drawing them leaves out is reported to late. Text that does not lay
+// out draws nothing.
+func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
 	avail := box.Width - st.insets[css.Left] - st.insets[css.Right]
 	w := avail
 	if !st.wrap || w <= 0 {
@@ -301,8 +361,10 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		top += inner - height
 	}
 	var out []typeset.Fragment
-	// outlines reads the glyphs of the runs whose line strokes them.
+	// outlines reads the glyphs of the runs whose line strokes them or
+	// whose effects are drawn from them.
 	var outlines text.Outlines
+	effects := true
 	y := top
 	for _, pl := range lines {
 		l := pl.line
@@ -324,6 +386,11 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			t.Origin = typeset.Point{X: x + run.Origin.X, Y: y}
 			paint := st.paras[pl.para].paintOf(run)
 			t.Invisible = paint.noFill && paint.stroked()
+			if paint.fx != nil && effects {
+				var fx []typeset.Fragment
+				fx, effects = paint.drawEffects(ctx, &outlines, &t, pixels, late)
+				out = append(out, fx...)
+			}
 			out = append(out, &t)
 			if paint.stroked() {
 				out = append(out, paint.strokeGlyphs(&outlines, &t)...)
@@ -349,6 +416,52 @@ func (p *shapePara) paintOf(t *typeset.Text) runPaint {
 		}
 	}
 	return runPaint{}
+}
+
+// drawEffects returns the bitmaps of the paint's effects under the run t,
+// drawn from its glyph outlines, read with ol, filled unless the run is
+// unfilled and stroked at the width of its line, by Word's rules for a
+// run of text ([officefx.Under]): the box their alignment refers to is
+// the run's ink across and its font size up from the baseline. Their
+// pixels count against pixels; what they leave out is reported to late.
+// It returns false when the conversion stops, and no more effects are
+// drawn: the layout's own check of ctx reports it.
+func (p runPaint) drawEffects(ctx context.Context, ol *text.Outlines, t *typeset.Text, pixels *effect.Page, late *lateWarnings) ([]typeset.Fragment, bool) {
+	ops := ol.Run(nil, t)
+	if len(ops) == 0 || pixels == nil {
+		return nil, true
+	}
+	var paths []effect.Path
+	if !p.noFill {
+		paths = append(paths, effect.Path{Ops: ops, Rule: effect.NonZero})
+	}
+	if p.stroked() {
+		paths = append(paths, effect.Path{Ops: ops, Width: p.line.Width})
+	}
+	if len(paths) == 0 {
+		return nil, true
+	}
+	x0, _, x1, _ := opsBox(ops)
+	src := &officefx.Source{
+		Paths:  paths,
+		Bounds: typeset.Rect{X: x0, Y: t.Origin.Y - t.Size, Width: max(x1-x0, 0), Height: t.Size},
+		Color:  t.Color, Text: true, Size: t.Size,
+	}
+	frags, notes, err := officefx.Under(ctx, src, p.fx, pixels)
+	if notes.Skipped {
+		late.add(warn.LimitReached, warn.Omitted, fmt.Sprintf("drawing text effects past %s are not drawn", effect.Caps()))
+	}
+	if notes.Reduced {
+		late.add(warn.LimitReached, warn.Approximated, fmt.Sprintf("drawing text effects past %d pixels a bitmap are drawn at a lower resolution", effect.MaxPixels))
+	}
+	switch {
+	case limits.Stops(err):
+		return nil, false
+	case err != nil:
+		late.add(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("a drawing text run's effects are not drawn: %v", err))
+		return nil, true
+	}
+	return frags, true
 }
 
 // strokeGlyphs returns the fragments that stroke the glyph outlines of t,
