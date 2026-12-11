@@ -1,9 +1,12 @@
 package sheet
 
 import (
+	"math"
 	"sort"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 )
 
 // maxOverflowCells caps the text cells of a sheet whose width the print
@@ -13,9 +16,19 @@ const maxOverflowCells = 1 << 16
 
 // textNeed returns the function that measures the room a text cell
 // needs on one line: its text's width, its padding and its indent; 0 for
-// a cell that does not overflow (a number, a wrapped, shrunk, filled,
-// justified or rotated text), as Calc's ScColumn::GetNeededSize measures
-// it for the print range.
+// a cell that does not overflow (a number, a wrapped, shrunk, filled or
+// justified text), as Calc's ScColumn::GetNeededSize measures it for the
+// print range. Under Calc's rules an unwrapped turned text needs the
+// width of its upright bounding box and its padding; Excel's turned text
+// needs none.
+//
+// # Corpus evidence
+//
+//   - probe, ods: a text 206 points long in a 30 mm column B before empty
+//     columns of 30 mm (C) and 22.58 mm (D), turned 15, 30, 330 and 345
+//     degrees under start and the general alignment, prints columns A to
+//     D; turned 45, 60 and 300 degrees, or 15 to 60 degrees centred, A to
+//     C; turned 75 or 90 degrees, or under end, A and B.
 func (b *builder) textNeed(g *grid) func(r, c int, cell *Cell) float64 {
 	pb := &pageBuilder{builder: b, g: g}
 	return func(r, c int, cell *Cell) float64 {
@@ -24,7 +37,9 @@ func (b *builder) textNeed(g *grid) func(r, c int, cell *Cell) float64 {
 		}
 		st := g.style(r, c, cell)
 		switch {
-		case st.Align.Wrap, st.Align.Shrink, st.Align.Rotation != 0, st.Align.Stacked:
+		case st.Align.Wrap, st.Align.Shrink, st.Align.Stacked:
+			return 0
+		case st.Align.Rotation != 0 && g.doc.ExcelRules:
 			return 0
 		case st.Align.Horizontal == HJustify, st.Align.Horizontal == HDistributed, st.Align.Horizontal == HFill:
 			return 0
@@ -34,7 +49,13 @@ func (b *builder) textNeed(g *grid) func(r, c int, cell *Cell) float64 {
 		if !ok || d.wrap {
 			return 0
 		}
-		return d.textW + d.padding[css.Left] + d.padding[css.Right] + min(max(st.Align.Indent, 0), maxSide)
+		pad := d.padding[css.Left] + d.padding[css.Right]
+		if st.Align.Rotation != 0 {
+			a := st.Align.Rotation * math.Pi / 180
+			h := float64(pb.m.lineHeight(d.font) * float64(1+strings.Count(d.text, "\n")))
+			return float64(d.textW*math.Abs(detmath.Cos(a))) + float64(h*math.Abs(detmath.Sin(a))) + pad
+		}
+		return d.textW + pad + min(max(st.Align.Indent, 0), maxSide)
 	}
 }
 

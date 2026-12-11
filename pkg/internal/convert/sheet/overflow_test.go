@@ -54,6 +54,43 @@ func TestUsedRange_Overflow(t *testing.T) {
 	}
 }
 
+// TestUsedRange_TurnedOverflow locks how far an unwrapped turned text
+// extends the printed range under Calc's rules: by the width of its
+// upright box, 206 points of text in 85.07-point columns reaching two
+// more columns at 15 degrees, one at 45, none at 75; half the room missed
+// when centred, none when aligned at the end; none under Excel's rules.
+func TestUsedRange_TurnedOverflow(t *testing.T) {
+	const long = "Alpha beta gamma delta epsilon zeta eta theta"
+	for _, tc := range []struct {
+		name  string
+		align Alignment
+		excel bool
+		want  int
+	}{
+		{"15 general", Alignment{Rotation: 15}, false, 3},
+		{"45 start", Alignment{Rotation: 45, Horizontal: HLeft}, false, 2},
+		{"75 start", Alignment{Rotation: 75, Horizontal: HLeft}, false, 1},
+		{"345 start", Alignment{Rotation: -15, Horizontal: HLeft}, false, 3},
+		{"30 centre", Alignment{Rotation: 30, Horizontal: HCenter}, false, 2},
+		{"30 end", Alignment{Rotation: 30, Horizontal: HRight}, false, 1},
+		{"15 Excel", Alignment{Rotation: 15}, true, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := &Sheet{Name: "S", DefaultColumnWidth: 85.07, Rows: []Row{{Index: 0, Height: 85.07, CustomHeight: true, Cells: []Cell{
+				numCell(0, 1, nil), textCell(1, long, &Style{Align: tc.align}),
+			}}}}
+			doc := newDoc(sh)
+			doc.ExcelRules = tc.excel
+			b := newBuilder(t.Context(), doc, pinnedFonts(t), office.Options{})
+			g := newGrid(t.Context(), doc, sh)
+			g.need, g.overflowBudget = b.textNeed(g), maxOverflowCells
+			if u, ok := g.usedRange(false); !ok || u.LastColumn != tc.want {
+				t.Errorf("used range %+v, want last column %d", u, tc.want)
+			}
+		})
+	}
+}
+
 // TestConvert_OverflowPages locks the pages of a text overflowing past
 // a page's columns: the pages it reaches print, and the cells a page of
 // them shows are the text's.
