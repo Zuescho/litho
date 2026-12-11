@@ -101,6 +101,60 @@ func (p *painter) cellRect(c *box, pr placedRow) (typeset.Rect, bool, bool) {
 	return r, !pr.cutTop, !pr.cutBottom
 }
 
+// spanFrag is one page's fragment of a cell spanning rows that page
+// breaks cut: its border box r, which of its top and bottom edges it
+// draws, and the page it paints on.
+type spanFrag struct {
+	r           typeset.Rect
+	top, bottom bool
+	page        int
+}
+
+// spanFragments returns the fragments of the border box of the cell c,
+// which spans rows that page breaks cut ([cellData.cuts]), painted once
+// with its first row, as placed as pr: each ends where its page's piece
+// of the row the break runs through ends and the next starts where the
+// next piece does. With clone, each fragment draws its own top and bottom
+// edges (box-decoration-break: clone, CSS Fragmentation 3, 5.4); without,
+// the cuts slice the box. It reports false for a cell no break cuts,
+// which paints as one box, and returns none for a later piece of its
+// first row.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer (Gotenberg 9.10.3) closes a cell spanning two
+//     rows with its bottom border where a page's end breaks it, under its
+//     last line kept and its padding, and opens it with its top border on
+//     the next page, in both border models.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) leaves it open at the
+//     cut, its background running to the page's foot.
+func (p *painter) spanFragments(c *box, pr placedRow, clone bool) ([]spanFrag, bool) {
+	cd := c.cell
+	if cd.rowSpan < 2 || len(cd.cuts) == 0 || pr.dy != 0 {
+		return nil, false
+	}
+	if pr.piece && !pr.first {
+		return nil, true
+	}
+	r := p.borderRect(c)
+	out := make([]spanFrag, 0, len(cd.cuts)+1)
+	y0, top := r.Y, true
+	for _, cut := range cd.cuts {
+		y1 := min(cut.end+p.dy, r.Y+r.Height)
+		if y1 > y0 {
+			out = append(out, spanFrag{r: typeset.Rect{X: r.X, Y: y0, Width: r.Width, Height: y1 - y0}, top: top, bottom: clone})
+		}
+		y0, top = max(cut.at+p.dy, y0), clone
+	}
+	if y1 := r.Y + r.Height; y1 > y0 {
+		out = append(out, spanFrag{r: typeset.Rect{X: r.X, Y: y0, Width: r.Width, Height: y1 - y0}, top: top, bottom: true})
+	}
+	for i := range out {
+		out[i].page = p.e.spanPage(out[i].r.Y-p.dy, out[i].r.Y+out[i].r.Height-p.dy)
+	}
+	return out, true
+}
+
 // tableDecorations paints the layers of the table box t (CSS 2.1, 17.5.1):
 // the table's background, then under every cell the backgrounds of its
 // column group, column, row group and row and its own, then in the
@@ -147,12 +201,28 @@ func (p *painter) cellBorder(c *box, pr placedRow) {
 	if c.hidden || c.st.EmptyCells == css.Hide && cellEmpty(c) {
 		return
 	}
+	clone := c.st.BoxDecorationBreak == css.DecorationCloneAll
+	if frags, ok := p.spanFragments(c, pr, clone); ok {
+		mono := p.mono
+		for _, f := range frags {
+			p.mono = f.page
+			p.cellEdges(c, f.r, f.top, f.bottom)
+		}
+		p.mono = mono
+		return
+	}
 	cr, top, bottom := p.cellRect(c, pr)
-	if c.st.BoxDecorationBreak == css.DecorationCloneAll {
+	if clone {
 		// Writer draws a split cell's borders whole on every page
 		// (css.DecorationCloneAll).
 		top, bottom = true, true
 	}
+	p.cellEdges(c, cr, top, bottom)
+}
+
+// cellEdges paints the borders of cell c on cr, a fragment of its border
+// box that draws its top and bottom edges when top and bottom are set.
+func (p *painter) cellEdges(c *box, cr typeset.Rect, top, bottom bool) {
 	bd := c.bd
 	var radii [4][2]float64
 	if top && bottom {
@@ -235,11 +305,27 @@ func (p *painter) cellBackgrounds(td *tableData, c *box, pr placedRow) {
 	if !td.collapse && c.st.EmptyCells == css.Hide && cellEmpty(c) {
 		return
 	}
-	cd := c.cell
+	if frags, ok := p.spanFragments(c, pr, td.clones(c)); ok {
+		mono := p.mono
+		for _, f := range frags {
+			p.mono = f.page
+			p.cellBackground(td, c, f.r, f.top, f.bottom)
+		}
+		p.mono = mono
+		return
+	}
 	r, top, bottom := p.cellRect(c, pr)
+	p.cellBackground(td, c, r, top, bottom)
+}
+
+// cellBackground paints the backgrounds of cellBackgrounds on r, a
+// fragment of the border box of cell c that draws its top and bottom
+// edges when top and bottom are set.
+func (p *painter) cellBackground(td *tableData, c *box, r typeset.Rect, top, bottom bool) {
 	if r.Height <= 0 {
 		return
 	}
+	cd := c.cell
 	col := td.cols[cd.col]
 	row := td.rows[cd.row]
 	for _, b := range []*box{col.group, col.col, row.group, row.box} {
@@ -504,6 +590,10 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 				case k == n && wordBreak[1]:
 					h[k][c] = td.breakEdge(above, c, false)
 				case cutLine(seq, k) && !clone:
+				case cutLine(seq, k) && td.spansLine(above, below, c):
+					// A cell spanning rows across the cut closes and opens
+					// with its own edges there.
+					h[k][c] = td.spanEdge(above, below, c, k == n)
 				case k > 0 && k < n && seq[k].cutTop:
 					// A copy of the header over a piece of a split row: the
 					// piece's cut top adds nothing.
@@ -643,6 +733,30 @@ func (p *painter) collapsedBorders(td *tableData, owner *box) {
 		}
 		p.mono = mono
 	}
+}
+
+// spansLine reports a cell of td in column c spanning the grid line
+// between rows above and below.
+func (td *tableData) spansLine(above, below, c int) bool {
+	if above < 0 || below >= len(td.rows) {
+		return false
+	}
+	cell := td.cellAt(above, c)
+	return cell != nil && cell == td.cellAt(below, c)
+}
+
+// spanEdge returns the border a cell of td spanning the grid line between
+// rows above and below in column c draws where a page break cuts it: its
+// bottom border at the foot of the piece above when bottom, its top one at
+// the head of the next otherwise ([painter.spanFragments]).
+func (td *tableData) spanEdge(above, below, c int, bottom bool) cborder {
+	var res resolver
+	if bottom {
+		res.add(td.cellAt(above, c).st.Border[css.Bottom], originCell)
+	} else {
+		res.add(td.cellAt(below, c).st.Border[css.Top], originCell)
+	}
+	return res.result()
 }
 
 // lineHalf returns half the widest of the collapsed borders of a grid line.

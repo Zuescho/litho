@@ -845,3 +845,39 @@ func TestTableSplit_SpanningCellCut(t *testing.T) {
 		__RR
 		____`)
 }
+
+// TestTableSplit_SpanningCellClonedEdges closes a cell spanning rows with
+// its bottom border below the lines it keeps above a page cut and opens it
+// with its top border on the next page when it clones its decorations, as
+// Writer draws it; a sliced one draws neither.
+func TestTableSplit_SpanningCellClonedEdges(t *testing.T) {
+	clone := func(s *css.Style) { s.BoxDecorationBreak = css.DecorationCloneAll }
+	build := func(m ...func(*css.Style)) *Node {
+		span := td(mods(append([]func(*css.Style){border(1, css.Solid, black), fg(red), valign(css.AlignTop)}, m...)...), "a")
+		for range 3 {
+			span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"))
+		}
+		spans(span, 1, 2)
+		b := func() *Node { return td(mods(fg(blue), valign(css.AlignTop)), "b") }
+		return doc(deep(table(nil, tr(nil, b(), span), tr(nil, b())), font(2), wpBreaks))
+	}
+	res := runWith(t, build(clone), Options{Page: page(6, 8)})
+	assertPixels(t, res, 1, `
+		BBKKKK
+		BBKRRK
+		BBKRRK
+		BBKRRK
+		__KRRK
+		__KRRK
+		__KRRK
+		__KKKK`)
+	assertPixels(t, res, 2, `
+		__KKKK
+		__KRRK
+		__KRRK
+		__KKKK
+		______
+		______
+		______
+		______`)
+}
