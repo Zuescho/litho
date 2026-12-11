@@ -8,7 +8,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
-	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
@@ -500,7 +499,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	if b.doc.ExcelRules && st.Align.Rotation != 0 && !st.Align.Stacked {
 		return b.excelTurned(rg, u, &d, d.font)
 	}
-	if !b.doc.ExcelRules && d.wrap && st.Align.Rotation != 0 && !st.Align.Stacked {
+	if !b.doc.ExcelRules && st.Align.Rotation != 0 && !st.Align.Stacked {
 		return b.calcTurned(rg, u, &d, d.font)
 	}
 	g := b.g
@@ -519,7 +518,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	// text needs room, on the sides its alignment leaves free.
 	cx0, cx1 := u.x, u.x+u.w
 	need := d.textW - avail
-	if !d.wrap && !d.shrink && !d.value && need > 0 && !u.merged && st.Align.Rotation == 0 && !st.Align.Stacked {
+	if !d.wrap && !d.shrink && !d.value && need > 0 && !u.merged && !st.Align.Stacked {
 		// The cells on the right follow the cell, or precede it when the
 		// columns run from the right.
 		right, rightStep, left, leftStep := u.lastC+1, 1, u.c-1, -1
@@ -608,14 +607,13 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	if d.wrap {
 		boxX = u.x + left
 	}
-	if !b.doc.ExcelRules && !d.wrap && !d.value && len(d.runs) == 0 && !strings.Contains(d.text, "\n") && d.textW > 0 && st.Align.Rotation == 0 {
+	if !b.doc.ExcelRules && !d.wrap && !d.value && len(d.runs) == 0 && !strings.Contains(d.text, "\n") && d.textW > 0 {
 		// A clipped text is shortened as LibreOffice shortens it
 		// (ScOutputData::LayoutStringsImpl, aShort): a left-aligned one
 		// to its characters in the proportion its visible width bears to
 		// its width, plus one, a right-aligned one from its end; a
 		// centred one is kept whole. Excel writes the whole text and
-		// clips it. A rotated text runs across the cell's height, not
-		// its width, and is kept whole.
+		// clips it.
 		rs := []rune(d.text)
 		switch {
 		case align == css.AlignLeft && boxX+d.textW > cx1+epsilon:
@@ -636,8 +634,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 			}
 		}
 	}
-	rotated := st.Align.Rotation != 0 && !st.Align.Stacked
-	if !d.wrap && !rotated {
+	if !d.wrap {
 		// A line taller than its row runs past the row's bottom.
 		ext := float64(lineH * float64(1+strings.Count(d.text, "\n")))
 		b.textBottom = max(b.textBottom, u.y+max(u.h, ext+pad[css.Top]))
@@ -653,7 +650,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		// wrapped lines.
 		pitch = b.excelLine(f)
 	}
-	if b.doc.ExcelRules && !rotated && !st.Align.Stacked {
+	if b.doc.ExcelRules && !st.Align.Stacked {
 		if d.wrap {
 			pitch = b.excelLine(f)
 		}
@@ -673,40 +670,12 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 			b.textBottom = max(b.textBottom, u.y+u.h+shift)
 		}
 	}
-	para := b.paragraph(&d, f, pitch, align, paraTurn{rotated: rotated, rtl: b.cellRTL(st, rg)})
-	if b.doc.ExcelRules && d.wrap && !rotated && st.Align.Vertical == VTop {
+	para := b.paragraph(&d, f, pitch, align, paraTurn{rtl: b.cellRTL(st, rg)})
+	if b.doc.ExcelRules && d.wrap && st.Align.Vertical == VTop {
 		b.keepShownLines(para, u.h-padTop-shift, pitch)
 	}
 	ik := innerKey{left: boxX - cx0, width: math.Max(boxW, 0.01), height: u.h, top: padTop, bottom: padBottom, vertical: st.Align.Vertical, shift: shift}
-	var inner *css.Style
-	if !rotated {
-		inner = b.innerStyle(ik)
-	} else {
-		inner = b.newInnerStyle(ik)
-		rot := st.Align.Rotation
-		// Rotated text starts in the cell's bottom-left corner when it
-		// turns counter-clockwise, its top-left when clockwise, the line
-		// turned about its own corner and moved right by its height's
-		// share so that it stays in the cell, as Calc sets a quarter
-		// turn; other angles keep that anchor, an approximation.
-		rot = min(max(rot, -90), 90)
-		a := rot * math.Pi / 180
-		w := d.textW + slack
-		inner.Display = css.Block
-		inner.Width = css.Pts(w)
-		inner.Height = css.Pts(lineH)
-		inner.Padding[css.Top], inner.Padding[css.Bottom] = css.Pts(0), css.Pts(0)
-		inner.Left = css.Pts(u.x + pad[css.Left] + float64(lineH*math.Abs(detmath.Sin(a))) - cx0)
-		if rot > 0 {
-			inner.Top = css.Pts(u.h - pad[css.Bottom] - lineH)
-			inner.TransformOrigin = [2]css.Dimension{{Kind: css.Percent}, {Kind: css.Percent, Value: 1}}
-		} else {
-			inner.Top = css.Pts(pad[css.Top])
-			inner.TransformOrigin = [2]css.Dimension{{Kind: css.Percent}, {Kind: css.Percent}}
-		}
-		inner.Transform = []css.TransformFunc{{Kind: css.TransformRotate, V: [6]float64{-a}}}
-		b.warn(warn.ContentUnsupported, warn.Approximated, "text rotated by other than a quarter turn starts in the cell's corner, an approximation of Calc's placement")
-	}
+	inner := b.innerStyle(ik)
 	clip := b.clipStyle(clipKey{left: cx0 - rg.x0, width: math.Max(cx1-cx0, 0.01), height: u.h})
 	n := &layout.Node{Kind: layout.Element, Style: clip, Role: "TD", Children: []*layout.Node{
 		{Kind: layout.Element, Style: inner, Children: []*layout.Node{para}},

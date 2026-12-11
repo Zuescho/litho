@@ -38,19 +38,23 @@ const (
 	calcTurnShorten = 0.283
 )
 
-// calcTurned returns the node that draws the wrapped turned text d of u as
-// Calc sets it, and the horizontal span of the cell it belongs to.
+// calcTurned returns the node that draws the turned text d of u as Calc
+// sets it, and the horizontal span of the cell it belongs to.
 //
-// The lines, broken at the length calcTurnLength finds, stand one under
-// the other in a block as long as the longest line and as tall as the
-// lines; Calc places the block's upright bounding box against the cell's
-// padded left edge whatever the horizontal alignment, and against its
-// padded bottom, padded top or middle as the vertical alignment says,
-// the lines set from the block's start. A quarter turn takes the room as
-// the block's length: the horizontal alignment places the block across
-// the cell, and the vertical alignment sets each line along the room. The
-// text is cut at the row's top less its padding and at its bottom, and
-// runs over the cells beside it.
+// Wrapped text breaks at the length [pageBuilder.calcTurnLines] finds; unwrapped text
+// breaks at its line breaks alone. The lines stand one under the other in
+// a block as long as the longest line and as tall as the lines. A quarter
+// turn takes the room as the block's length, so that the vertical
+// alignment sets each line along the room, past it when the line is
+// longer, and the horizontal alignment places the block across the cell.
+// At other angles the vertical alignment places the block's upright
+// bounding box against the cell's padded bottom, padded top or middle,
+// the lines set from the block's start; a wrapped block stands against
+// the padded left edge whatever the horizontal alignment, an unwrapped
+// one where its alignment says, centred under the general alignment. The
+// text is cut at the row's top less its padding, at the row's top for an
+// unwrapped quarter turn, and at its bottom, and runs over the cells
+// beside it.
 //
 // # Corpus evidence
 //
@@ -69,9 +73,25 @@ const (
 //     (90) or top (270) and ends 0.93 below the top under top (90) or 0.9
 //     above the bottom under bottom (270); the first line on the left at
 //     90 degrees and on the right at 270.
+//   - probe, ods: unwrapped text of 206 points and of 24 points turned 15,
+//     30, 45, 60, 75, 285, 300, 330 and 345 degrees in 30 by 30 mm cells
+//     and 80 by 15 mm cells, under start, centre, end and the general
+//     alignment, top, middle and bottom: the box 1.05 points inside the
+//     left edge under start, 1.0 inside the right edge under end, centred
+//     on the cell under centre and under the general alignment, texts and
+//     numbers alike; vertically as the wrapped block.
+//   - probe, ods: the same texts turned 90 and 270 degrees: placed as the
+//     wrapped quarter turn, a text longer than the room starting 0.99
+//     above the bottom under bottom and ending 1.0 below the top under top
+//     at 90 degrees, past the room's other end; the general alignment
+//     sets text at the start and numbers at the end; the text is cut at
+//     the row's band whole.
 //   - libreoffice/ods: sc/tdf161483_CellTextRotation, the first line's box
 //     1.07 points inside the cell, its last 0.97 above the row's bottom,
 //     the text cut at the row's top less 0.99 points.
+//   - libreoffice/ods: sc/tdf130556, header cells of two lines turned 90
+//     degrees, centred and middle: each line centred along the row's
+//     height on its own, the pair centred across the cell.
 func (b *pageBuilder) calcTurned(rg *region, u *unit, d *display, f font) (*layout.Node, float64, float64) {
 	st := u.st
 	pad := d.padding
@@ -85,7 +105,12 @@ func (b *pageBuilder) calcTurned(rg *region, u *unit, d *display, f font) (*layo
 	}
 	room := u.h - pad[css.Top] - pad[css.Bottom]
 	lineH := b.m.lineHeight(f)
-	lines := b.calcTurnLines(d, f, room, math.Abs(uy), math.Abs(ux), lineH)
+	var lines []turnedLine
+	if d.wrap {
+		lines = b.calcTurnLines(d, f, room, math.Abs(uy), math.Abs(ux), lineH)
+	} else {
+		lines = b.turnedLines(d, f, 0)
+	}
 	if len(lines) == 0 {
 		return nil, 0, 0
 	}
@@ -94,8 +119,12 @@ func (b *pageBuilder) calcTurned(rg *region, u *unit, d *display, f font) (*layo
 		longest = max(longest, l.w)
 	}
 	length := longest
-	if quarter {
+	switch {
+	case quarter && d.wrap:
 		length = max(room, longest)
+	case quarter:
+		// An unwrapped line longer than the room runs past its far end.
+		length = room
 	}
 	// Each line's place along the block: Calc starts every line at the
 	// block's start, but a quarter turn sets it along the room as the
@@ -144,8 +173,15 @@ func (b *pageBuilder) calcTurned(rg *region, u *unit, d *display, f font) (*layo
 		minY, maxY = min(minY, c[1]), max(maxY, c[1])
 	}
 	dx := pad[css.Left] - minX
-	if quarter {
-		switch st.Align.Horizontal {
+	h := st.Align.Horizontal
+	if !d.wrap {
+		h = d.hAlign
+		if !quarter && st.Align.Horizontal == HGeneral {
+			h = HCenter
+		}
+	}
+	if quarter || !d.wrap {
+		switch h {
 		case HCenter, HCenterContinuous:
 			dx = (u.w - maxX - minX) / 2
 		case HRight:
@@ -168,6 +204,9 @@ func (b *pageBuilder) calcTurned(rg *region, u *unit, d *display, f font) (*layo
 
 	// The clip: the row's band below its top padding, across the region.
 	clipTop := min(max(pad[css.Top], 0), u.h)
+	if quarter && !d.wrap {
+		clipTop = 0
+	}
 	clip := b.style()
 	clip.Position = css.Absolute
 	clip.Left = css.Pts(0)

@@ -75,6 +75,54 @@ func TestConvert_CalcTurnedWrap(t *testing.T) {
 	}
 }
 
+// TestConvert_CalcTurnedUnwrapped locks how Calc places turned text that
+// does not wrap: one line whose upright box the horizontal alignment
+// places across the cell, centred under the general alignment, and the
+// vertical alignment along it; a quarter turn sets the line along the
+// room, past its far end when longer, and the general alignment sets a
+// number at the end. The positions are Calc's print of the same cells
+// (probe, ods), the line's start from the cell's bottom-left corner.
+func TestConvert_CalcTurnedUnwrapped(t *testing.T) {
+	const long = "Alpha beta gamma delta epsilon zeta eta theta"
+	fill := Fill{Color: css.Color{R: 0.9, G: 0.9, B: 0.9, A: 1}}
+	for _, tc := range []struct {
+		name  string
+		align Alignment
+		cell  Cell
+		x, y  float64
+	}{
+		{"30 start bottom", Alignment{Rotation: 30, Horizontal: HLeft, Vertical: VBottom}, textCell(0, long, nil), 5.59, 2.80},
+		{"30 centre top", Alignment{Rotation: 30, Horizontal: HCenter, Vertical: VTop}, textCell(0, long, nil), -45.01, -26.96},
+		{"30 end middle", Alignment{Rotation: 30, Horizontal: HRight, Vertical: VMiddle}, textCell(0, long, nil), -95.61, -12.08},
+		{"330 general", Alignment{Rotation: -30}, textCell(0, "Short", nil), 30.42, 14.77},
+		{"90 centre top", Alignment{Rotation: 90, Horizontal: HCenter, Vertical: VTop}, textCell(0, long, nil), 46.04, -122.20},
+		{"270 end bottom", Alignment{Rotation: -90, Horizontal: HRight, Vertical: VBottom}, textCell(0, long, nil), 74.95, 207.24},
+		{"90 general number", Alignment{Rotation: 90}, numCell(0, 12345, nil), 81.95, 0.99},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			c := tc.cell
+			c.Style = &Style{Fill: fill, Align: tc.align}
+			sh := &Sheet{Name: "S", DefaultColumnWidth: 85.07, Rows: []Row{{Index: 0, Height: 85.07, CustomHeight: true, Cells: []Cell{c}}}}
+			pg := convert(t, newDoc(sh), office.Options{}).Pages[0]
+			cell := filledPaths(pg)
+			if len(cell) == 0 {
+				t.Fatal("no cell filled")
+			}
+			x0, bottom := cell[0][0].X, cell[0][0].Y
+			for _, p := range cell[0] {
+				x0, bottom = min(x0, p.X), min(bottom, p.Y)
+			}
+			rs := runs(pg)
+			if len(rs) != 1 {
+				t.Fatalf("%d runs, want one line:\n%s", len(rs), dump(pg))
+			}
+			if got := rs[0]; !near(got.x-x0, tc.x, 0.2) || !near(got.y-bottom, tc.y, 0.2) {
+				t.Errorf("%q starts at (%.2f, %.2f) of the cell, want (%.2f, %.2f)", got.text, got.x-x0, got.y-bottom, tc.x, tc.y)
+			}
+		})
+	}
+}
+
 // TestCalcTurnLines locks the length Calc wraps turned text at: the room
 // over the sine shortened, pass by pass, by calcTurnShorten of the lines'
 // height times the cosine, and half the room over the sine when a pass
