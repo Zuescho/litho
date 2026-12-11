@@ -30,14 +30,30 @@ const RelChart = "http://schemas.openxmlformats.org/officeDocument/2006/relation
 // (ECMA-376 Part 1, 21.2.2.202: 2).
 const defaultChartStyle = 2
 
-// officeTheme is the colour scheme of Office 2007's default theme, used
-// for the scheme colours of a package without a theme.
+// officeTheme is the colour scheme and fonts of the Office theme of
+// Office 2013 to 2021, which Excel gives the charts of a package without
+// a theme part (ECMA-376 Part 1, 20.1.6.10 leaves a missing theme to the
+// application).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/ChartDataTable.xlsx, of no theme part,
+//     prints its automatic series 4472c4 and ed7d31, accent1 and accent2
+//     of that theme, its markers outlined in them;
+//     chart2/deleted_data_labels.xlsx outlines its series 4472c4 and
+//     ed7d31.
+//   - probe, xlsx: x29-pie-bestfit-sizes, written with no theme part,
+//     prints its pies' sectors 4472c4, ed7d31, ffc000, 5b9bd5, 70ad47
+//     and 264478 in Excel; x20-blank-cells and x24-trendline-labels
+//     their series 4472c4 and ed7d31.
+//   - Word and PowerPoint are not measured: no document of their
+//     corpora lacks a theme part and holds a chart.
 var officeTheme = &Theme{Colors: map[string]css.Color{
-	"dk1": hexColor(0x000000), "lt1": hexColor(0xffffff), "dk2": hexColor(0x1f497d), "lt2": hexColor(0xeeece1),
-	"accent1": hexColor(0x4f81bd), "accent2": hexColor(0xc0504d), "accent3": hexColor(0x9bbb59),
-	"accent4": hexColor(0x8064a2), "accent5": hexColor(0x4bacc6), "accent6": hexColor(0xf79646),
-	"hlink": hexColor(0x0000ff), "folHlink": hexColor(0x800080),
-}, Minor: FontScheme{Latin: "Calibri"}, Major: FontScheme{Latin: "Cambria"}}
+	"dk1": hexColor(0x000000), "lt1": hexColor(0xffffff), "dk2": hexColor(0x44546a), "lt2": hexColor(0xe7e6e6),
+	"accent1": hexColor(0x4472c4), "accent2": hexColor(0xed7d31), "accent3": hexColor(0xa5a5a5),
+	"accent4": hexColor(0xffc000), "accent5": hexColor(0x5b9bd5), "accent6": hexColor(0x70ad47),
+	"hlink": hexColor(0x0563c1), "folHlink": hexColor(0x954f72),
+}, Minor: FontScheme{Latin: "Calibri"}, Major: FontScheme{Latin: "Calibri Light"}}
 
 // hexColor returns the opaque colour 0xRRGGBB.
 func hexColor(v uint32) css.Color {

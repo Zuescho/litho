@@ -1320,3 +1320,26 @@ func TestChartFromElement_OfficeMarkerLine(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_ThemelessColours locks the scheme of a package
+// without a theme part ([officeTheme]): automatic series in the accents
+// of Office 2013's theme.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/ChartDataTable.xlsx, of no theme part,
+//     prints its two automatic series 4472c4 and ed7d31.
+//   - probe, xlsx: x29, a workbook of no theme part, prints its pies'
+//     sectors 4472c4, ed7d31, ffc000, 5b9bd5 and 70ad47 in Excel.
+func TestChartFromElement_ThemelessColours(t *testing.T) {
+	two := ser(0, "A", "", "1", "2") + ser(1, "B", "", "3", "4")
+	c := readChart(t, chartXML("", "", `<c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>`+two+`<c:axId val="1"/><c:axId val="2"/></c:barChart>`+axes), false)
+	if len(c.Palette) < 6 {
+		t.Fatalf("palette %+v", c.Palette)
+	}
+	for i, want := range []uint32{0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5, 0x70ad47} {
+		if got, w := c.Palette[i], hexColor(want); got.R != w.R || got.G != w.G || got.B != w.B {
+			t.Errorf("palette %d %+v, want %06x", i, got, want)
+		}
+	}
+}
