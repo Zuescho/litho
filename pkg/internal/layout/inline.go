@@ -73,6 +73,10 @@ type lineBox struct {
 	// block's end padding and border ([inlineState.endEdges]): the break
 	// before it does not count against orphans and widows.
 	withEnd bool
+	// fieldPitch is, under [css.LineRuleExactFields], the line height of
+	// the linked inline box the line begins inside, begun on an earlier
+	// line; 0 for none.
+	fieldPitch float64
 }
 
 // lineItem is one piece of a line: a glyph run of a text box, or an
@@ -2359,6 +2363,13 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		}
 		return a.run - b.run
 	})
+	if s.root.st.LineRule == css.LineRuleExactFields {
+		for _, k := range present {
+			if l.fieldPitch = fieldPitch(p, k.b, start, end); l.fieldPitch > 0 {
+				break
+			}
+		}
+	}
 	for _, k := range present {
 		g := ext[k]
 		f := &inlineFrag{box: k.b, x0: g.x0, x1: g.x1}
@@ -2377,6 +2388,20 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 	s.emptyStruts(p, start, end)
 	s.vertical(l)
 	return l
+}
+
+// fieldPitch returns the line height, a length, of the inline box b on
+// the line from start to end when b has a link and the line begins inside
+// it, b begun on an earlier line: a text field that wrapped
+// ([css.LineRuleExactFields]); 0 otherwise.
+func fieldPitch(p *ifcPara, b *box, start, end int) float64 {
+	if b.node == nil || b.node.Href == "" || p.opensIn(b, start, end) {
+		return 0
+	}
+	if lh := b.st.LineHeight; lh.Kind == css.Points && lh.Value > 0 {
+		return lh.Value
+	}
+	return 0
 }
 
 // alignedExtent returns the top and bottom of the aligned subtree of the

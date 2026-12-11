@@ -699,3 +699,47 @@ func TestText_ColumnsRightToLeft(t *testing.T) {
 		t.Errorf("full stop at %v, abc at %v: want the full stop at the right", stop, abc)
 	}
 }
+
+// TestText_ImpressFieldPitch locks the pitch of the lines a wrapped
+// hyperlink continues on in an OpenDocument body: the line's ascent
+// below the line before, where the lines after it keep the face's
+// ascent plus descent; a PresentationML body keeps one pitch throughout.
+// The pitches are Impress's print of the same box (probe, odp; see
+// impressFieldPitch).
+func TestText_ImpressFieldPitch(t *testing.T) {
+	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 44, Color: css.Color{A: 1}}
+	for _, tc := range []struct {
+		name string
+		odf  bool
+		want []float64
+	}{
+		{"odp", true, []float64{39.83, 49.16, 49.16}},
+		{"pptx", false, []float64{52.8, 52.8, 52.8}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Paragraph{Style: ls, Runs: []Run{
+				{Text: "Some multi line hyperlink/field", Href: "https://example.org/", Style: ls},
+				{Break: true, Style: ls},
+				{Text: "text that follows after a linebreak", Style: ls},
+			}}
+			sh := box(28.35, 28.35, 325.24, 300, p)
+			sh.Text.FontLineSpacing, sh.Text.MaxParagraphSpacing = tc.odf, tc.odf
+			doc := deck(&Slide{Shapes: []*Shape{sh}})
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			var ys []float64
+			for _, r := range runs(pg) {
+				if len(ys) == 0 || !near(r.y, ys[len(ys)-1], 0.5) {
+					ys = append(ys, r.y)
+				}
+			}
+			if len(ys) != len(tc.want)+1 {
+				t.Fatalf("%d lines, want %d", len(ys), len(tc.want)+1)
+			}
+			for i, w := range tc.want {
+				if got := ys[i+1] - ys[i]; !near(got, w, 0.1) {
+					t.Errorf("line %d stands %.2f below line %d, want %.2f", i+2, got, i+1, w)
+				}
+			}
+		})
+	}
+}

@@ -1687,6 +1687,11 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		st.Direction = css.RTL
 	}
 	st.LineRule = css.LineRuleExact
+	if body.MaxParagraphSpacing {
+		// Impress sets the lines a wrapped field continues on its ascent
+		// apart (impressFieldPitch).
+		st.LineRule = css.LineRuleExactFields
+	}
 	st.LineHeight = css.Pts(lb.height)
 	// The exact rule puts the baseline at four fifths of the line; the
 	// paragraph moves down by what Impress's ascent adds to that.
@@ -1866,6 +1871,11 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		if href == "" && r.Jump > 0 {
 			href = jumpPrefix + strconv.Itoa(r.Jump)
 		}
+		if href != "" && st.LineRule == css.LineRuleExactFields && lb.ascent < lb.height {
+			c := *is
+			c.LineHeight = css.Pts(impressFieldPitch(lb))
+			is = &c
+		}
 		parts := []part{{text: s, embedding: r.Embedding}}
 		if cuts != nil && cuts[k] != nil {
 			parts = cuts[k]
@@ -1908,6 +1918,28 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		b.bullet(node, p, first, lb, f, number, indent)
 	}
 	return node
+}
+
+// impressFieldPitch returns how far below the line before Impress sets a
+// line that a wrapped text field continues on, in a paragraph of line box
+// lb: the line's ascent, the pitch less the room below the baseline.
+// Impress lays a field out as one portion and advances its inner lines by
+// their ascent (EditEngine); a hyperlink is a field.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf148966-withflag.odp and
+//     sd/tdf148966-withoutflag.odp set the second line of a wrapped 44
+//     point hyperlink 44.0 points below its first, the next text's lines
+//     52.78 apart, under font-independent line spacing.
+//   - probe, odp: hyperlinks of Liberation Sans 44 and 20 wrapping on two
+//     and four lines, single spaced, step 39.83 and 18.12 points, the
+//     face's ascent, where the lines after them step 49.21 and 22.30; at
+//     150% 64.43 where the lines step 73.82, at a fixed 2 cm 47.31 where
+//     they step 56.69. A line that begins inside a field set after small
+//     text steps the same; two fields in a row step so throughout.
+func impressFieldPitch(lb lineBox) float64 {
+	return lb.ascent
 }
 
 // rowStyle returns the style of the box that holds a row of runs of the

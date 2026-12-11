@@ -162,6 +162,15 @@ const (
 	// [Office.GridPitch], a line whose natural height passes LineHeight
 	// takes the whole pitches it needs.
 	LineRuleCentred
+	// LineRuleExactFields sizes lines as LineRuleExact does, except a line
+	// that begins inside an inline box with a link begun on an earlier
+	// line, a text field that wrapped: that line is the box's own
+	// LineHeight tall, a length, its baseline as far above its bottom as
+	// on the other lines, so that it stands that far below the line
+	// before. Impress advances the lines of a wrapped field by the line's
+	// ascent alone (ODF 1.3 Part 3, 6.6 text fields; LibreOffice's
+	// EditEngine).
+	LineRuleExactFields
 )
 
 // DecorationCloneAll gives each fragment of a box its own borders,
