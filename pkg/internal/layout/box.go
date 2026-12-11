@@ -611,6 +611,7 @@ func (b *box) shift(dx, dy float64) {
 		for _, c := range b.tdata.colBoxes {
 			c.shift(dx, dy)
 		}
+		b.tdata.shiftPieces(dy)
 	}
 	for _, k := range b.kids {
 		switch k.kind {

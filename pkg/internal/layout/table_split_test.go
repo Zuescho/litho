@@ -592,3 +592,66 @@ func TestTableSplit_NestedHeaderRepeats(t *testing.T) {
 		}
 	}
 }
+
+// pagesGrid returns the pixel rows of the first n pages of res, one after
+// the other, black read as black whatever its shade.
+func pagesGrid(t *testing.T, res *Result, n int) string {
+	t.Helper()
+	if len(res.Pages) < n {
+		t.Fatalf("%d pages, want at least %d", len(res.Pages), n)
+	}
+	var rows string
+	for i := range n {
+		rows += "\n" + strings.Join(grid(render(t, res, i+1)), "\n")
+	}
+	return strings.ReplaceAll(rows[1:], "B", "K")
+}
+
+// TestTableSplit_NestedClonedBorders draws the borders of a nested cell
+// that a page cut breaks whole on each page when it clones its
+// decorations, as Writer and Word close a split cell, and leaves them
+// open when it slices them, as Chromium does.
+func TestTableSplit_NestedClonedBorders(t *testing.T) {
+	clone := func(s *css.Style) { s.BoxDecorationBreak = css.DecorationCloneAll }
+	nested := func(tm, cm []func(*css.Style)) *Node {
+		c := td(append(mods(border(1, css.Solid, black), fg(red), valign(css.AlignTop)), cm...), "a")
+		c.Children = append(c.Children, br(sty()), txt(sty(fg(red)), "a"), br(sty()), txt(sty(fg(red)), "a"))
+		outer := td(nil, "")
+		outer.Children = []*Node{table(tm, tr(nil, c))}
+		return doc(deep(table(nil, tr(nil, outer)), font(2), wpBreaks))
+	}
+	cloned := `
+		KKKK____
+		KRRK____
+		KRRK____
+		KKKK____
+		KKKK____
+		KRRK____
+		KRRK____
+		KKKK____`
+	tests := []struct {
+		name string
+		root *Node
+		want string
+	}{
+		{"separated", nested(nil, mods(clone)), cloned},
+		{"collapsed", nested(mods(collapse, clone), nil), cloned},
+		{"sliced", nested(nil, nil), `
+			KKKK____
+			KRRK____
+			KRRK____
+			K__K____
+			KRRK____
+			KRRK____
+			KRRK____
+			KRRK____`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := pagesGrid(t, run(t, tt.root, page(8, 4)), 2)
+			if got != normalize(tt.want) {
+				t.Errorf("pixels:\n%s\nwant:\n%s", got, normalize(tt.want))
+			}
+		})
+	}
+}

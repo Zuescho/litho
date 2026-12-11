@@ -95,6 +95,9 @@ type pieceBreak struct {
 	top, limit float64
 	td         *tableData
 	blank      bool
+	// row is the row of td that [box.splitRow] broke at the cut, nil when
+	// the cut runs between rows.
+	row *box
 }
 
 // insertStrut opens a gap of d in the box b at flow position cut: every
@@ -110,11 +113,15 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 	if depth > maxTreeDepth {
 		return d
 	}
+	var heads []placedRow
+	var tq *pieceBreak
 	if pb != nil && b.tpart == partTable && b.tdata != nil {
 		q := *pb
-		q.td = b.tdata
-		pb = &q
-		d += q.td.repeatHead(cut, d, q.limit-q.top)
+		q.td, q.row = b.tdata, nil
+		pb, tq = &q, &q
+		var h float64
+		heads, h = q.td.repeatHead(cut, d, q.limit-q.top)
+		d += h
 	}
 	g := d
 	var span *box
@@ -175,12 +182,15 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 			}
 		}
 	}
+	if tq != nil {
+		tq.td.breakRuns(cut, cut+d, tq.limit, tq.row, heads)
+	}
 	return g
 }
 
-// repeatHead paints a copy of the header rows of the nested table td at
-// cut + d, where a break at cut through its body moves the rest of it, and
-// returns the room the copy takes above that rest: as a table of the page
+// repeatHead returns the copies of the header rows of the nested table td
+// placed at cut + d, where a break at cut through its body moves the rest
+// of it, and the room they take above that rest: as a table of the page
 // flow repeats its header group on every page it reaches, Writer and
 // Chromium repeat a nested table's. A header that would fill half the
 // room of a page, room, is not repeated.
@@ -192,29 +202,115 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 //     body row breaking below it.
 //   - probe, html: Chromium 156 (Gotenberg 9.10.3) prints a nested
 //     table's thead the same way.
-func (td *tableData) repeatHead(cut, d, room float64) float64 {
+func (td *tableData) repeatHead(cut, d, room float64) ([]placedRow, float64) {
 	n := len(td.rows)
 	if td.headN == 0 || td.headN >= n-td.footN {
-		return 0
+		return nil, 0
 	}
 	first, last := td.rows[0].box, td.rows[td.headN-1].box
 	end := td.rows[n-td.footN-1].box
 	if cut < last.y+last.h-eps || cut >= end.y+end.h-eps {
-		return 0
+		return nil, 0
 	}
 	_, vs := td.spacing()
-	h := last.y + last.h - first.y + vs
+	top := 0.0
+	if td.collapse {
+		// The copy's top border lies whole below the break, as a copy at
+		// the top of a page of the flow does ([tableData.placeRows]).
+		top = td.halfAbove(0)
+	}
+	h := top + last.y + last.h - first.y + vs
 	if 2*h > room {
-		return 0
+		return nil, 0
 	}
-	if len(td.seqs) == 0 {
-		td.seqs = append(td.seqs, nil)
+	heads := make([]placedRow, td.headN)
+	for r := range heads {
+		heads[r] = placedRow{r: r, dy: cut + d + top - first.y}
 	}
-	s := &td.seqs[len(td.seqs)-1]
-	for r := range td.headN {
-		*s = append(*s, placedRow{r: r, dy: cut + d - first.y})
+	return heads, h
+}
+
+// breakRuns ends the run of rows of the nested table td that a page break
+// at cut runs through, as a page break ends the run of a table of the
+// page flow ([tableData.placeRows]), and starts the next with the header
+// copies heads, then the rows the break moved down to at. A row the break
+// runs through, row, lands as two pieces: the one above the cut, down to
+// end, the end of the room above it, and the one from at, which paint their cells sliced or cloned at
+// the cut as a split row of the page flow does ([painter.cellRect],
+// [painter.collapsedBorders]). The run that the cut leaves whole is kept.
+// The work is bounded by the rows of the run the cut runs through.
+//
+// # Corpus evidence
+//
+//   - poi/docx 60329.docx: Word closes the bordered box of a nested row it
+//     breaks across pages with its bottom border at the foot of pages 1
+//     and 2, and opens it with a border at the top of pages 2 and 3.
+//   - probe, odt: Writer (Gotenberg 9.10.3) closes a split nested cell
+//     with its bottom border and reopens it with its top border on the
+//     next page, separated and collapsing models alike, the outer cell's
+//     padding and border around it; a repeated nested heading row starts
+//     the next page whole below the outer cell's top edges.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) leaves a split nested
+//     cell open at the cut (box-decoration-break: slice), and prints a
+//     repeated nested thead with its collapsed top border whole below the
+//     page's top.
+func (td *tableData) breakRuns(cut, at, end float64, row *box, heads []placedRow) {
+	for i := len(td.seqs) - 1; i >= 0; i-- {
+		seq := td.seqs[i]
+		j := -1
+		for k, pr := range seq {
+			if pr.dy != 0 {
+				continue
+			}
+			if rb := td.rows[pr.r].box; rb == row && (!pr.piece || pr.y0 < cut-eps) || td.top(pr) >= cut-eps {
+				j = k
+				break
+			}
+		}
+		if j < 0 {
+			if len(seq) > 0 {
+				return
+			}
+			continue
+		}
+		head := seq[:j:j]
+		tail := make([]placedRow, 0, len(heads)+len(seq)-j+1)
+		tail = append(tail, heads...)
+		if pr := seq[j]; row != nil && td.rows[pr.r].box == row && td.top(pr) < cut-eps {
+			above := pr
+			if !above.piece {
+				above = placedRow{r: pr.r, piece: true, y0: row.y, first: true}
+			}
+			above.y1, above.cutBottom = end, true
+			head = append(head, above)
+			tail = append(tail, placedRow{r: pr.r, piece: true, y0: at, y1: row.y + row.h, cutTop: true})
+			j++
+		}
+		tail = append(tail, seq[j:]...)
+		if len(head) == 0 {
+			td.seqs[i] = tail
+			return
+		}
+		td.seqs[i] = head
+		td.seqs = slices.Insert(td.seqs, i+1, tail)
+		return
 	}
-	return h
+}
+
+// shiftPieces moves the pieces of the split rows of td down by dy, as a
+// shift of the table moves its rows: a piece holds its bounds in the flow.
+func (td *tableData) shiftPieces(dy float64) {
+	if dy == 0 {
+		return
+	}
+	for _, seq := range td.seqs {
+		for i := range seq {
+			if seq[i].piece {
+				seq[i].y0 += dy
+				seq[i].y1 += dy
+			}
+		}
+	}
 }
 
 // splitRow breaks the row b of the nested table pb.td, which spans cut,
@@ -247,13 +343,18 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 		b.shift(0, g)
 		return g
 	}
+	pb.row = b
 	grow := 0.0
 	for _, sc := range cells {
 		if !sc.has {
 			continue
 		}
 		if di := land - b.y + sc.head - sc.cut; di >= 0 {
-			sc.grown = sc.c.insertStrut(b.y+sc.cut, di, pb, depth+1)
+			// The tables inside the cell end their pieces above its
+			// cloned bottom edges.
+			q := *pb
+			q.limit -= sc.tail
+			sc.grown = sc.c.insertStrut(b.y+sc.cut, di, &q, depth+1)
 			grow = max(grow, sc.bottom+sc.grown-b.h)
 		}
 	}
