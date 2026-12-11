@@ -710,3 +710,35 @@ func TestTableSplit_NestedTallKeptRow(t *testing.T) {
 		____
 		____`)
 }
+
+// TestTableSplit_NestedSpanningCellLines breaks a nested cell that spans
+// two rows between its lines at the page's end, its next lines starting
+// the next page beside the second row, which grows to hold them, as
+// Chromium prints it: no line straddles the cut.
+func TestTableSplit_NestedSpanningCellLines(t *testing.T) {
+	span := td(mods(fg(red), valign(css.AlignTop)), "a")
+	for range 3 {
+		span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"))
+	}
+	spans(span, 1, 2)
+	blue := func() *Node { return td(mods(fg(blue), valign(css.AlignTop)), "b") }
+	nested := td(nil, "")
+	nested.Children = []*Node{table(nil, tr(nil, blue(), span), tr(nil, blue()))}
+	root := doc(deep(table(nil, tr(nil, nested)), font(2), wpBreaks))
+	res := runWith(t, root, Options{Page: page(4, 5), BrowserRules: true})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		__RR
+		__RR
+		____`)
+	assertPixels(t, res, 2, `
+		BBRR
+		BBRR
+		__RR
+		__RR
+		____`)
+}

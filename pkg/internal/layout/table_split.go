@@ -188,6 +188,7 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 		}
 	}
 	if tq != nil {
+		g += b.splitSpans(cut, cut+d, tq, depth)
 		tq.td.breakRuns(cut, cut+d, tq.end, tq.row, heads)
 		if tq.kept != nil && tq.row != nil {
 			tq.kept.y, tq.kept.set = max(tq.kept.y, tq.end), true
@@ -320,6 +321,116 @@ func (k keptEnd) at(cut float64) float64 {
 	return cut
 }
 
+// splitSpans breaks each cell of the nested table box t that spans rows
+// across a page break at cut, once the break has moved the rows below it
+// to land: as a cell of one row breaks ([box.splitRow]), its content
+// breaks at its last break point that fits the piece pb gives and what
+// follows lands at land. A cell whose content then passes the last row it
+// spans grows that row, the rows below it moving down; splitSpans returns
+// what the table grows by. A cell that spans rows grows to the bottom of
+// its last row. The work is bounded by the table's cells and, for each
+// that spans the cut, its lines and blocks.
+//
+// # Corpus evidence
+//
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) breaks a nested cell
+//     spanning two rows between its lines at the page's end, the second
+//     row and the rest of the cell's lines starting the next page, the
+//     row as tall as the lines beside it.
+func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
+	td := pb.td
+	grow := 0.0
+	for _, c := range td.cells {
+		cd := c.cell
+		if cd.rowSpan < 2 || c.y >= cut-eps || td.exactCell(c) {
+			continue
+		}
+		lr := cd.row + cd.rowSpan - 1
+		last := td.rows[lr].box
+		if last.y+last.h <= cut+eps {
+			continue
+		}
+		sc := td.spanCell(c, pb.blank)
+		base := c.y
+		if chooseCuts([]*splitCell{sc}, pb.top-base, pb.limit-base, true) {
+			if pb.kept != nil {
+				// The cell's piece ends below what it keeps above the cut.
+				pb.kept.y, pb.kept.set = max(pb.kept.y, base+pieceEnd([]*splitCell{sc}, pb.limit-base)), true
+			}
+			if di := land - base + sc.head - sc.cut; di >= 0 {
+				q := *pb
+				q.limit -= sc.tail
+				q.row, q.kept = nil, nil
+				c.insertStrut(base+sc.cut, di, &q, depth+1)
+			}
+		}
+		end := 0.0
+		wholeSpans(c, func(_, y1 float64) { end = max(end, y1) }, 0)
+		need := end + c.pd[css.Bottom] + c.bd[css.Bottom] - (last.y + last.h)
+		if need > eps && !td.exactRow(lr) {
+			td.growRow(t, lr, need)
+			grow += need
+		}
+		c.h = max(c.h, last.y+last.h-c.y-vEdges(c))
+	}
+	return grow
+}
+
+// spanCell returns the cell c of td, which spans rows, to break as
+// [tableData.liveCells] returns the cells of one row, relative to its top.
+func (td *tableData) spanCell(c *box, blank bool) *splitCell {
+	sc := &splitCell{c: c, blank: blank}
+	sc.tail, sc.head = td.cloneEdges(c)
+	sc.clone = td.clones(c)
+	cands, nested := cellBreaks(c, true)
+	for _, k := range cands {
+		sc.cands = append(sc.cands, breakCand{y: k.y - c.y, soft: k.soft})
+	}
+	sc.live = nested
+	wholeSpans(c, func(y0, y1 float64) {
+		sc.whole = append(sc.whole, [2]float64{y0 - c.y, y1 - c.y})
+		sc.end = max(sc.end, y1-c.y)
+	}, 0)
+	sc.bottom = sc.end + c.pd[css.Bottom] + c.bd[css.Bottom]
+	return sc
+}
+
+// growRow makes row r of the table box t, whose data is td, by taller, the
+// cells that end in it with it, and moves the rows below it, their row
+// groups and the pieces of their split rows down by by; t grows by by.
+func (td *tableData) growRow(t *box, r int, by float64) {
+	row := td.rows[r].box
+	bottom := row.y + row.h
+	row.h += by
+	for _, c := range td.cells {
+		if c.cell.row+c.cell.rowSpan-1 == r {
+			c.h += by
+		}
+	}
+	for _, g := range td.groups {
+		switch {
+		case g.y >= bottom-eps:
+			g.shift(0, by)
+		case g.y+g.h > row.y+eps:
+			g.h += by
+			for _, k := range g.kids {
+				if k.y >= bottom-eps {
+					k.shift(0, by)
+				}
+			}
+		}
+	}
+	for _, seq := range td.seqs {
+		for i := range seq {
+			if seq[i].piece && seq[i].y0 >= bottom-eps {
+				seq[i].y0 += by
+				seq[i].y1 += by
+			}
+		}
+	}
+	t.h += by
+}
+
 // shiftPieces moves the pieces of the split rows of td down by dy, as a
 // shift of the table moves its rows: a piece holds its bounds in the flow.
 func (td *tableData) shiftPieces(dy float64) {
@@ -386,11 +497,6 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 	}
 	for _, sc := range cells {
 		sc.c.h += grow - sc.grown
-	}
-	for _, c := range b.kids {
-		if c.tpart == partCell && c.cell != nil && c.cell.rowSpan > 1 {
-			c.h += grow
-		}
 	}
 	b.h += grow
 	return grow
