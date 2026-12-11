@@ -708,6 +708,61 @@ func TestText_ColumnsRightToLeft(t *testing.T) {
 // line, and none after a hyperlink on one line. The pitches are Impress's
 // print of the same box (probe, odp; see impressFieldPitch and the ODP
 // reader's ignoresFieldBreak).
+// TestText_RunLines locks the height of each line of a paragraph to the
+// text on it: a line of small text after a line of large text is a small
+// line, the empty line two breaks leave takes the size of the second.
+//
+// # Corpus evidence
+//
+//   - probe, odp: through gotenberg/gotenberg:9.10.3, Liberation Sans 14
+//     and 36 point lines step 15.8, 35.6 and 20.4 points single spaced,
+//     34.0, 29.4 and 38.6 at a fixed 1.2 cm; 20 point text, a 20 and a 44
+//     point break and 44 point text step 93.2 points, a 44 and a 20 point
+//     break 66.3.
+func TestText_RunLines(t *testing.T) {
+	sized := func(sz float64) RunStyle {
+		return RunStyle{Families: []string{"Liberation Sans"}, Size: sz, Color: css.Color{A: 1}}
+	}
+	text := func(s string, sz float64) Run { return Run{Text: s, Style: sized(sz)} }
+	brk := func(sz float64) Run { return Run{Break: true, Style: sized(sz)} }
+	mixed := []Run{text("small", 14), brk(14), text("BIG", 36), brk(36), text("small", 14)}
+	for _, tc := range []struct {
+		name  string
+		odf   bool
+		fixed float64
+		runs  []Run
+		want  []float64
+	}{
+		{"odp mixed", true, 0, mixed, []float64{35.55, 20.30}},
+		{"odp fixed", true, 34.02, mixed, []float64{29.36, 38.68}},
+		{"pptx mixed", false, 0, mixed, []float64{38.8, 21.2}},
+		{"odp empty line of the second break", true, 0, []Run{text("twenty", 20), brk(20), brk(44), text("FORTY", 44)}, []float64{93.2}},
+		{"odp empty line of a small break", true, 0, []Run{text("twenty", 20), brk(44), brk(20), text("FORTY", 44)}, []float64{66.4}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := Paragraph{Style: sized(14), Runs: tc.runs, LineSpacingPoints: tc.fixed}
+			sh := box(28.35, 28.35, 500, 300, p)
+			sh.Text.FontLineSpacing, sh.Text.MaxParagraphSpacing = tc.odf, tc.odf
+			doc := deck(&Slide{Shapes: []*Shape{sh}})
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			var ys []float64
+			for _, r := range runs(pg) {
+				if len(ys) == 0 || !near(r.y, ys[len(ys)-1], 0.5) {
+					ys = append(ys, r.y)
+				}
+			}
+			if len(ys) != len(tc.want)+1 {
+				t.Fatalf("%d lines, want %d", len(ys), len(tc.want)+1)
+			}
+			for i, w := range tc.want {
+				if got := ys[i+1] - ys[i]; !near(got, w, 0.1) {
+					t.Errorf("line %d stands %.2f below line %d, want %.2f", i+2, got, i+1, w)
+				}
+			}
+		})
+	}
+}
+
 func TestText_ImpressFieldPitch(t *testing.T) {
 	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 44, Color: css.Color{A: 1}}
 	const long, short = "Some multi line hyperlink/field", "Short"

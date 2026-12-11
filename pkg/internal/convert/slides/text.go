@@ -1696,10 +1696,18 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 	}
 	st.LineHeight = css.Pts(lb.height)
-	// The exact rule puts the baseline at four fifths of the line; the
-	// paragraph moves down by what Impress's ascent adds to that.
 	st.Position = css.Relative
-	st.Top = css.Pts(lb.ascent - float64(0.8*lb.height))
+	// Each line is as tall as the text on it makes it, the empty one a
+	// break leaves as its break (runLines); a stacked column keeps the
+	// paragraph's line, and the exact rule puts its baseline at four
+	// fifths of it, the paragraph moving down by what Impress's ascent
+	// adds to that.
+	runLines := !body.Stacked
+	if runLines {
+		st.RunLine = css.RunLine{Ascent: lb.ascent, Height: lb.height}
+	} else {
+		st.Top = css.Pts(lb.ascent - float64(0.8*lb.height))
+	}
 
 	st.TabSize = css.Pts(defaultTab)
 	if body.FontLineSpacing {
@@ -1830,7 +1838,13 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		r := &runs[k]
 		if r.Break {
 			row, sub = nil, nil
-			node.Children = append(node.Children, &layout.Node{Kind: layout.LineBreak, Style: st})
+			bs := st
+			if runLines {
+				c := *st
+				c.RunLine = b.runLine(p, runs[k:k+1], lf, body)
+				bs = &c
+			}
+			node.Children = append(node.Children, &layout.Node{Kind: layout.LineBreak, Style: bs})
 			continue
 		}
 		s := texts[k]
@@ -1870,13 +1884,18 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 			add(formulaNode(r, is, fb), r.Embedding, false)
 			continue
 		}
+		rlb := lb
+		if runLines {
+			is.RunLine = b.runLine(p, runs[k:k+1], lf, body)
+			rlb = lineBox{height: is.RunLine.Height, ascent: is.RunLine.Ascent}
+		}
 		href := r.Href
 		if href == "" && r.Jump > 0 {
 			href = jumpPrefix + strconv.Itoa(r.Jump)
 		}
-		if href != "" && body.MaxParagraphSpacing && lb.ascent < lb.height {
+		if href != "" && body.MaxParagraphSpacing && rlb.ascent < rlb.height {
 			c := *is
-			c.LineHeight = css.Pts(impressFieldPitch(lb))
+			c.LineHeight = css.Pts(impressFieldPitch(rlb))
 			is = &c
 		}
 		parts := []part{{text: s, embedding: r.Embedding}}
@@ -1905,22 +1924,76 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		// A line break that ends the paragraph keeps the empty line after
 		// it, as tall as the paragraph's end mark makes it, or under
 		// Impress's rules as the break itself.
+		mark := &p.Style
+		if b.impressSizesClosingBreak() {
+			mark = &last.Style
+		}
+		empty := b.lines(p, b.textStyle(mark, f.font), emptyFit, body.FontLineSpacing, nil, nil)
 		if k := len(node.Children) - 1; k > 0 && hasText(runs) {
 			node.Children = node.Children[:k]
-			mark := &p.Style
-			if b.impressSizesClosingBreak() {
-				mark = &last.Style
-			}
-			empty := b.lines(p, b.textStyle(mark, f.font), emptyFit, body.FontLineSpacing, nil, nil)
 			st.Padding[css.Bottom] = css.Pts(st.Padding[css.Bottom].Value + empty.height)
 		} else {
-			node.Children = append(node.Children, &layout.Node{Kind: layout.Text, Style: st, Text: "\u200b"})
+			zs := st
+			if runLines {
+				c := *st
+				c.RunLine = css.RunLine{Ascent: empty.ascent, Height: empty.height}
+				zs = &c
+			}
+			node.Children = append(node.Children, &layout.Node{Kind: layout.Text, Style: zs, Text: "\u200b"})
 		}
 	}
 	if p.Bullet != nil && hasText(runs) {
-		b.bullet(node, p, first, lb, f, number, indent)
+		lead := lb
+		if runLines {
+			lead = b.firstLine(p, runs, boxes, lf, body)
+		}
+		b.bullet(node, p, first, lead, runLines, f, number, indent)
 	}
 	return node
+}
+
+// runLine returns the line box a run of runs, one run, takes on a line of
+// paragraph p at the scaling f (see [css.RunLine]): the line of its own
+// face and size, spaced as the paragraph's lines are.
+func (b *builder) runLine(p *Paragraph, runs []Run, f fit, body *TextBody) css.RunLine {
+	lb := b.lines(p, b.textStyle(&runs[0].Style, f.font), f, body.FontLineSpacing, runs, &runs[0].Style)
+	return css.RunLine{Ascent: lb.ascent, Height: lb.height}
+}
+
+// firstLine returns the line box of the first line of paragraph p, which
+// the bullet sits on: the line its runs before the first break take, as
+// the layout sizes a line by its runs ([css.RunLine]), the formulas among
+// them growing it, or the line of that break when the paragraph begins
+// with one. A first line that wraps before its last run is taken whole.
+func (b *builder) firstLine(p *Paragraph, runs []Run, boxes []*formula.Box, f fit, body *TextBody) lineBox {
+	var lb lineBox
+	depth := 0.0
+	n := len(runs)
+	for k := range runs {
+		if runs[k].Break && k > 0 {
+			n = k
+			break
+		}
+	}
+	for k := range n {
+		if k < len(boxes) && boxes[k] != nil {
+			continue
+		}
+		r := &runs[k]
+		ts := b.lines(p, b.textStyle(&r.Style, f.font), f, body.FontLineSpacing, runs[k:k+1], &r.Style)
+		lb.height = max(lb.height, ts.height)
+		depth = max(depth, ts.height-ts.ascent)
+		lb.text = max(lb.text, ts.text)
+	}
+	lb.ascent = lb.height - depth
+	for k := range min(n, len(boxes)) {
+		if fb := boxes[k]; fb != nil {
+			below := max(float64(lb.height-lb.ascent), fb.Descent)
+			lb.ascent = max(lb.ascent, fb.Ascent)
+			lb.height = float64(lb.ascent + below)
+		}
+	}
+	return lb
 }
 
 // impressFieldPitch returns how far below the line before Impress sets a

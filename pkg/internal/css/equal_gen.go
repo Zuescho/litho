@@ -2334,6 +2334,9 @@ func equalOffice(a, b *Office) bool {
 	if math.Float64bits(a.GridPitch) != math.Float64bits(b.GridPitch) {
 		return false
 	}
+	if !equalRunLine(&a.RunLine, &b.RunLine) {
+		return false
+	}
 	if a.Chain != b.Chain {
 		return false
 	}
@@ -2434,6 +2437,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 		h = hashWrapPoint(h, &x.WrapPolygon[i1])
 	}
 	h = mix(h, math.Float64bits(x.GridPitch))
+	h = hashRunLine(h, &x.RunLine)
 	h = mixString(h, x.Chain)
 	h = mix(h, uint64(x.ChainIndex))
 	h = mixBool(h, x.StrokeBorders)
@@ -2643,6 +2647,24 @@ func equalWrapPoint(a, b *WrapPoint) bool {
 func hashWrapPoint(h uint64, x *WrapPoint) uint64 {
 	h = mix(h, math.Float64bits(x.X))
 	h = mix(h, math.Float64bits(x.Y))
+	return h
+}
+
+// equalRunLine reports whether a and b hold equal values, field by field.
+func equalRunLine(a, b *RunLine) bool {
+	if math.Float64bits(a.Ascent) != math.Float64bits(b.Ascent) {
+		return false
+	}
+	if math.Float64bits(a.Height) != math.Float64bits(b.Height) {
+		return false
+	}
+	return true
+}
+
+// hashRunLine folds every field of x into h.
+func hashRunLine(h uint64, x *RunLine) uint64 {
+	h = mix(h, math.Float64bits(x.Ascent))
+	h = mix(h, math.Float64bits(x.Height))
 	return h
 }
 

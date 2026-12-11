@@ -48,9 +48,15 @@ func (s *inlineState) officeLine(l *lineBox) {
 	case css.LineRuleExact:
 		h = s.e.lineHeight(st, s.root.lang)
 		base = exactAscent * h
+		if st.RunLine.Height > 0 {
+			h, base = runLine(l, st.RunLine)
+		}
 	case css.LineRuleExactFields, css.LineRuleExactFieldsBreak:
 		h = s.e.lineHeight(st, s.root.lang)
 		base = float64(exactAscent * h)
+		if st.RunLine.Height > 0 {
+			h, base = runLine(l, st.RunLine)
+		}
 		full := h
 		if p := l.fieldPitch; p > 0 && p < h {
 			base -= h - p
@@ -123,6 +129,69 @@ func (s *inlineState) officeLine(l *lineBox) {
 		s.writerCentre(l)
 	}
 	s.wordRunAlign(l)
+}
+
+// runLine returns the height and the baseline of the line l of a block
+// container of css.Office.RunLine own (see [css.RunLine]): the tallest
+// line box of the runs on it, its baseline above its bottom by the
+// deepest of them; the atomic inlines on the line grow it by their
+// extent, each where its baseline shift puts it, unless they set a line
+// box of their own, which counts as a run's. A line holding no glyph run
+// takes the line box of the forced break that ends it, else own. A run
+// whose box sets no line box takes own.
+//
+// # Corpus evidence
+//
+//   - probe, odp: through gotenberg/gotenberg:9.10.3, Liberation Sans
+//     paragraphs mixing 14 and 36 point text across wrapped lines and
+//     breaks, single, 150%, a fixed 1.2 cm and at least 0.9 cm, with the
+//     faces' metrics and font-independent alike: a line of 14 point text
+//     is a 14 point line and a line holding 36 point text a 36 point
+//     line, each fixed line 34.02 points tall on its deepest descent (the
+//     lines step 34.0, 29.4 and 38.6 points), all within 0.2 points.
+//   - probe, odp: 20 point text, two breaks, 44 point text: the empty
+//     line between the breaks takes the size of the second break's run,
+//     20 or 44 points, whatever the first break's size, the paragraph's
+//     own size or the text around it.
+//   - libreoffice/pptx: sd/n828390_2.pptx and sd/n828390_3.pptx set the
+//     18 point second line of a paragraph whose first line ends in a 24
+//     point run 23.1 points below the first, near a line of its own size
+//     (22.0), where the paragraph's 24 points would set it 28.8 below.
+//   - libreoffice/odp: sd-data/n828390_4.odp sets a 32 point line 33.3
+//     points below a 20 point one.
+func runLine(l *lineBox, own css.RunLine) (h, base float64) {
+	height, depth := 0.0, 0.0
+	runs := false
+	for _, it := range l.items {
+		if it.box == nil || it.atomic != nil && it.atomic.st.RunLine.Height <= 0 {
+			continue
+		}
+		r := it.box.st.RunLine
+		if r.Height <= 0 {
+			r = own
+		}
+		height = max(height, r.Height)
+		depth = max(depth, r.Height-r.Ascent)
+		runs = true
+	}
+	if !runs {
+		r := own
+		if l.brk != nil && l.brk.st.RunLine.Height > 0 {
+			r = l.brk.st.RunLine
+		}
+		height, depth = r.Height, r.Height-r.Ascent
+	}
+	base = height - depth
+	below := depth
+	for _, it := range l.items {
+		if it.atomic == nil || it.atomic.st.RunLine.Height > 0 {
+			continue
+		}
+		shift := it.baseline - l.baseline
+		base = max(base, it.ascent-shift)
+		below = max(below, it.descent+shift)
+	}
+	return base + below, base
 }
 
 // wordRunAlign moves the glyph runs on the baseline of the line l of a

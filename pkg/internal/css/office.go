@@ -179,6 +179,27 @@ const (
 	LineRuleExactFieldsBreak
 )
 
+// RunLine is the line box a glyph run takes in a block container of
+// [Office.RunLine], its paragraph's spacing applied to the run's own
+// face and size: Height tall, its baseline Ascent below its top. A line
+// of such a container is as tall as the tallest RunLine of the runs on
+// it, its baseline as far above its bottom as the deepest of them reaches
+// below their baselines (Height less Ascent), so that an exact spacing
+// keeps every line at its height and sets the glyphs of the line on its
+// deepest run, a proportional or "at least" one puts its room above the
+// glyphs; the atomic inlines of the line grow it by their own extent. A
+// line that a forced break ends with nothing else on it takes the
+// RunLine of the break's box, which carries the attributes of the
+// break's run (ODF 1.3 Part 3, 6.1.5 text:line-break; ECMA-376 Part 1,
+// 21.1.2.2.1 br).
+type RunLine struct {
+	// Ascent is the baseline's distance below the top of the line box,
+	// in points.
+	Ascent float64
+	// Height is the height of the line box in points; 0 sets none.
+	Height float64
+}
+
 // DecorationCloneAll gives each fragment of a box its own borders,
 // padding, radii, shadows and background at every break, page breaks
 // included, as Writer draws a bordered paragraph across a page break: the
@@ -268,6 +289,15 @@ type Office struct {
 	// a line whose natural height passes its LineHeight takes the whole
 	// pitches that height needs (ECMA-376 Part 1, 17.6.5 docGrid).
 	GridPitch float64
+	// RunLine is the line box the text of the box that sets it takes on a
+	// line under [LineRuleExact] and the field rules built on it, as
+	// Impress and PowerPoint size each line of a paragraph by the text on
+	// that line alone: set on a block container, a Height greater than 0,
+	// it sizes each of its lines by the RunLine of the inline boxes of the
+	// glyph runs on it, a box that sets none taking the container's. See
+	// [RunLine]. The zero value sizes every line at the container's
+	// LineHeight.
+	RunLine RunLine
 	// Chain names the chain of linked boxes the box is a link of, "" for
 	// none (ODF 1.3 Part 3, 19.112 draw:chain-next-name; ECMA-376 Part 1,
 	// 20.4.2.18 wps:linkedTxbx id): the chain's content flows from one

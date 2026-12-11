@@ -79,6 +79,9 @@ type lineBox struct {
 	// ends right after such a box, a field that wrapped.
 	fieldPitch float64
 	fieldBreak bool
+	// brk is the forced break that ends a line holding nothing else,
+	// whose css.Office.RunLine sizes the line; nil for any other line.
+	brk *box
 }
 
 // lineItem is one piece of a line: a glyph run of a text box, or an
@@ -1245,7 +1248,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 					top = e.pastMargin(y, mc.strut, mc.kept)
 					mc.commitFloats(top)
 				}
-				l := &lineBox{x: cb.x, w: cb.w, h: strutH, baseline: s.rootV.above}
+				l := &lineBox{x: cb.x, w: cb.w, h: strutH, baseline: s.rootV.above, brk: p.brk}
 				switch {
 				case e.lineQuirks() && p.brk != nil && !p.sizeless:
 					// In quirks mode no strut is made: a line that holds a

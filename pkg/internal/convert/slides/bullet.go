@@ -45,7 +45,7 @@ import (
 //     at 18.025 points on the baselines of their lines, 343.76 and 311.31,
 //     8.26 points wide, the text starting 8.24 points after the bullet,
 //     where its margin and indent are both 0.
-func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb lineBox, f fit, number int, indent float64) {
+func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb lineBox, runLines bool, f fit, number int, indent float64) {
 	bu := p.Bullet
 	rel := bu.Scale
 	if !numeric.Positive(rel) || rel > maxBulletScale {
@@ -179,6 +179,12 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		ms.LineRule = css.LineRuleExact
 		ms.LineHeight = css.Pts(lb.height)
 		ms.Top = css.Pts(st.Padding[css.Top].Value - raise)
+		if runLines {
+			// The paragraph sets its first line's baseline at the line's
+			// ascent, where the bullet's exact line sets its own at four
+			// fifths of the line.
+			ms.Top = css.Pts(st.Padding[css.Top].Value - raise + lb.ascent - float64(0.8*lb.height))
+		}
 		if st.Direction == css.RTL {
 			ms.Right = css.Pts(bx)
 			ms.TextAlign = css.AlignRight
@@ -198,6 +204,11 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 	}
 	ms.Position = css.Relative
 	ms.Top = css.Pts(-raise)
+	if runLines {
+		// The bullet opens the first line as tall as the line's text,
+		// growing it none.
+		ms.RunLine = css.RunLine{Ascent: lb.ascent, Height: lb.height}
+	}
 	node.Children = append([]*layout.Node{marker}, node.Children...)
 }
 
