@@ -559,9 +559,9 @@ func moveItem(it *ditem, dy float64, depth int) *ditem {
 
 // fragments returns the border boxes b paints its background and borders
 // in: its own, sliced at the breaks, or with box-decoration-break: clone
-// one per column of the column set being painted it crosses, each with
-// all its edges (CSS Fragmentation 3, 5.4); pages slice it, as Chromium
-// prints it. columns reports one border box per column.
+// one per column of the column set being painted it crosses, or per page,
+// each with all its edges (CSS Fragmentation 3, 5.4). columns reports one
+// border box per column.
 func (p *painter) fragments(b *box) (frags []typeset.Rect, columns bool) {
 	r := p.borderRect(b)
 	if !clones(b.st) || b.parent == nil {
@@ -583,7 +583,9 @@ func (p *painter) fragments(b *box) (frags []typeset.Rect, columns bool) {
 		break
 	}
 	if at == nil {
-		if b.st.BoxDecorationBreak == css.DecorationCloneAll {
+		// A box of a specified height overflows the pages sliced, as
+		// Chromium prints it ([engine.enterClone]).
+		if b.st.BoxDecorationBreak == css.DecorationCloneAll || p.e.opts.BrowserRules && p.e.paginating() && b.st.Height.Kind == css.Auto {
 			return p.pageFragments(r), false
 		}
 		return []typeset.Rect{r}, false

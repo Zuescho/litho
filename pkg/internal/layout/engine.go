@@ -141,8 +141,9 @@ type engine struct {
 	// cols is the fragmentation context of the column set being laid out,
 	// nil outside columns: the page queries answer for its columns.
 	cols *colCtx
-	// clips are the cloned edges of the boxes being laid out in columns
-	// ([engine.enterClone]), innermost last.
+	// clips are the cloned edges of the boxes being laid out in columns,
+	// or on pages under the browser rules ([engine.enterClone]), innermost
+	// last.
 	clips []cloneClip
 	// wraps are the rectangles the wrapped page-anchored boxes took in the
 	// previous pass, which the root's formatting context starts with
@@ -418,6 +419,11 @@ func (e *engine) reach(y float64) {
 // overflow; the content after it follows its full height.
 func (e *engine) fit(y, h float64) float64 {
 	if !e.paginating() || h <= 0 {
+		return y
+	}
+	if e.cols == nil && e.pageClones() {
+		y = e.clonedFit(y, h)
+		e.reach(y + h - metricSlack)
 		return y
 	}
 	if e.pageOf(y) != e.pageOf(y+h-metricSlack) && !e.atPageTop(y) {

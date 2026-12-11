@@ -56,7 +56,7 @@ const maxCloneFragments = 10_000
 
 // cloneClip is the room the cloned edges of a box laid out in the column
 // set cols take: bottom at the end of each column from first on, top at
-// the start of each column after first.
+// the start of each column after first; with cols nil, of each page.
 type cloneClip struct {
 	cols        *colCtx
 	first       int
@@ -71,7 +71,9 @@ type cloneClip struct {
 // not cloned: they are truncated at the break (5.2), as Chromium lays the
 // box out. It reports whether it made room, which [engine.leaveClone]
 // gives back. A box of a specified height grows instead
-// ([engine.cloneEdges]); pages slice the box, as Chromium prints it.
+// ([engine.cloneEdges]). Under the browser rules, pages clone the box as
+// columns do ([engine.clonedFit]); box-decoration-break's Office variant
+// clones at page breaks by its own rule ([inlineState.clonedPosition]).
 //
 // # Corpus evidence
 //
@@ -80,14 +82,30 @@ type cloneClip struct {
 //     100px columns as fragments of 100 and 70px, the first below its top
 //     margin, the second at its column's top; one of 180px content and no
 //     margins as fragments of 100, 100 and 70px.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) breaks a cloned div of
+//     4pt borders and 6pt padding holding 30 lines, or paragraphs and a
+//     nested bordered div, across a page with the last line of page 1
+//     ending at least 10pt above the page's foot, its bottom border at the
+//     foot, and the first line of page 2 10pt below the page's top, under
+//     the top border and padding; its 8pt margins are truncated at the
+//     break.
+//   - wpt: css/css-page/monolithic-overflow-031-print: Chromium slices a
+//     cloned box of a specified height across the pages it overflows.
 func (e *engine) enterClone(b *box, y float64, hSet bool) bool {
 	c := e.cols
-	if hSet || !clones(b.st) || !e.paginating() || c == nil {
+	if hSet || !clones(b.st) || !e.paginating() {
 		return false
 	}
 	top, bottom := b.bd[css.Top]+b.pd[css.Top], b.bd[css.Bottom]+b.pd[css.Bottom]
 	if top <= 0 && bottom <= 0 {
 		return false
+	}
+	if c == nil {
+		if !e.opts.BrowserRules || b.st.BoxDecorationBreak != css.DecorationClone {
+			return false
+		}
+		e.clips = append(e.clips, cloneClip{first: e.pageOf(y + eps), top: top, bottom: bottom})
+		return true
 	}
 	first := c.of(y + eps)
 	e.clips = append(e.clips, cloneClip{cols: c, first: first, top: top, bottom: bottom})
@@ -113,7 +131,7 @@ func (e *engine) leaveClone(entered bool, y float64) {
 	cl := e.clips[len(e.clips)-1]
 	e.clips = e.clips[:len(e.clips)-1]
 	c := cl.cols
-	if len(c.frags) == 0 {
+	if c == nil || len(c.frags) == 0 {
 		return
 	}
 	last := max(c.index(y-eps), cl.first)
@@ -149,4 +167,42 @@ func (c *colCtx) reflow(i int) {
 	for k := max(i, 0) + 1; k < len(c.frags); k++ {
 		c.frags[k].vtop = c.frags[k-1].end()
 	}
+}
+
+// clonedFit returns where a piece of height h whose top would be at y
+// lands, as [engine.fit] does, inside the boxes laid out on pages that
+// clone their decorations there ([engine.enterClone]): on the page when it
+// fits there with their bottom borders and padding below it, else on the
+// next page, below the top borders and padding of those that started on
+// an earlier page (CSS Fragmentation 3, 5.4).
+func (e *engine) clonedFit(y, h float64) float64 {
+	tail := 0.0
+	for _, cl := range e.clips {
+		if cl.cols == nil {
+			tail += cl.bottom
+		}
+	}
+	if e.pageOf(y) != e.pageOf(y+h+tail-metricSlack) && !e.atPageTop(y) {
+		y = e.nextPage(y)
+	}
+	if e.atPageTop(y) {
+		p := e.pageOf(y)
+		for _, cl := range e.clips {
+			if cl.cols == nil && p > cl.first {
+				y += cl.top
+			}
+		}
+	}
+	return y
+}
+
+// pageClones reports boxes being laid out on pages that clone their
+// decorations there ([engine.enterClone]).
+func (e *engine) pageClones() bool {
+	for _, cl := range e.clips {
+		if cl.cols == nil {
+			return true
+		}
+	}
+	return false
 }
