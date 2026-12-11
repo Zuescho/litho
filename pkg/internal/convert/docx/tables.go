@@ -1440,7 +1440,10 @@ func (d *document) floatTable(st *css.Style, f *ooxml.Element) {
 // right of the cell's text when it is positioned from the text, the
 // column, and its top tblpY below its paragraph's top when anchored to
 // the text, its leftFromText and topFromText keeping the text away from
-// it and moving it nowhere.
+// it and moving it nowhere. A table anchored to the margin or the page
+// stays in its cell, its edge on the cell's text edge: leftFromText is
+// the distance the text keeps from the table (17.4.58), not an offset.
+// Its tblpX is left unread.
 //
 // # Corpus evidence
 //
@@ -1448,12 +1451,19 @@ func (d *document) floatTable(st *css.Style, f *ooxml.Element) {
 //     Word prints a table of leftFromText 187, vertAnchor text and tblpY
 //     174 at the start of a cell with its left border on the cell's text
 //     edge and its top border 8.75 points below the cell's top.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/complexDocx/complex_tables.docx:
+//     Word prints a table of horzAnchor margin, no tblpX and
+//     leftFromText 180 in a cell whose text starts at 213.4 points with
+//     its left border at 213.8, not at the page's margin and not 9
+//     points further right.
 func cellOffsets(st *css.Style, f *ooxml.Element) {
-	switch attrOr(f, "horzAnchor") {
-	case "", "text":
-		if !hasAttr(f, "tblpXSpec") {
+	if !hasAttr(f, "tblpXSpec") {
+		switch attrOr(f, "horzAnchor") {
+		case "", "text":
 			x, _ := ooxml.Twips(attrOr(f, "tblpX"))
 			st.Margin[css.Left] = css.Pts(x)
+		case "margin", "page":
+			st.Margin[css.Left] = css.Pts(0)
 		}
 	}
 	if a := attrOr(f, "vertAnchor"); (a == "" || a == "text") && !hasAttr(f, "tblpYSpec") {

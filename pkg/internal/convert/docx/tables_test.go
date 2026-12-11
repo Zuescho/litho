@@ -812,7 +812,7 @@ func TestTables_FloatingDropsPageBreaks(t *testing.T) {
 // TestTables_FloatingInACell locks where a floating table of a table
 // cell stands (17.4.58 tblpPr): tblpX right of the cell's text and tblpY
 // below its paragraph, its distances from the text moving it nowhere; one
-// positioned from the margins keeps its distances.
+// anchored to the margin stays on the cell's text edge.
 func TestTables_FloatingInACell(t *testing.T) {
 	t.Parallel()
 	nested := func(tblpPr string) *css.Style {
@@ -825,8 +825,8 @@ func TestTables_FloatingInACell(t *testing.T) {
 		t.Errorf("from the text: float %v, margins left %v top %v right %v; want 10, 8.7 and 9.35", st.Float, l, top, r)
 	}
 	st = nested(`<w:tblpPr w:leftFromText="187" w:horzAnchor="margin" w:vertAnchor="page" w:tblpY="174"/>`)
-	if l, top := st.Margin[css.Left], st.Margin[css.Top]; !near(l, 9.35) || !near(top, 0) {
-		t.Errorf("from the margins: margins left %v top %v; want 9.35 and 0", l, top)
+	if l, top, r := st.Margin[css.Left], st.Margin[css.Top], st.Margin[css.Right]; !near(l, 0) || !near(top, 0) || !near(r, 0) {
+		t.Errorf("from the margins: margins left %v top %v right %v; want 0, 0 and 0", l, top, r)
 	}
 }
 
