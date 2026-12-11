@@ -248,7 +248,8 @@ type tableData struct {
 	headN, footN int
 	// tallKept is the height past which a row of the table, nested in a
 	// cell, that avoids a break inside it breaks where it stands rather
-	// than move to the next page first, 0 for none ([nestedRowBreaks]).
+	// than move to the next page first, 0 for none ([nestedRowBreaks]);
+	// set, a top-level one does by [tableData.keptBreaksHere].
 	tallKept float64
 	// spanLast reports a table whose cells spanning rows give the height
 	// their rows lack to the last of them ([tableData.spreadSpan]).

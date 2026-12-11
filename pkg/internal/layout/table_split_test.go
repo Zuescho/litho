@@ -953,3 +953,47 @@ func TestTableSplit_NestedSpanningCellOverflows(t *testing.T) {
 		t.Errorf("Writer's rules: content %v past the cell, want inside", d)
 	}
 }
+
+// TestTableSplit_TallKeptRowStartsInPlace breaks a top-level row that
+// avoids a break inside it and is taller than a page where it stands
+// under Writer's rules when the page holds at most one line fewer of it
+// than the next would, and moves it to the next page first otherwise.
+func TestTableSplit_TallKeptRowStartsInPlace(t *testing.T) {
+	build := func(above int) *Node {
+		cell := td(mods(fg(red), valign(css.AlignTop)), "a")
+		for range 7 {
+			cell.Children = append(cell.Children, br(sty()), txt(sty(fg(red)), "a"))
+		}
+		kids := []*Node{}
+		for range above {
+			kids = append(kids, el(sty(fg(blue)), txt(sty(fg(blue)), "b")))
+		}
+		avoid := func(s *css.Style) { s.BreakInside = css.InsideAvoid }
+		kids = append(kids, table(nil, tr(mods(avoid), cell)))
+		return doc(deep(el(sty(), kids...), font(2), wpBreaks))
+	}
+	res := runWith(t, build(1), Options{Page: page(4, 10)})
+	assertPixels(t, res, 1, `
+		BB__
+		BB__
+		RR__
+		RR__
+		RR__
+		RR__
+		RR__
+		RR__
+		RR__
+		RR__`)
+	res = runWith(t, build(2), Options{Page: page(4, 10)})
+	assertPixels(t, res, 1, `
+		BB__
+		BB__
+		BB__
+		BB__
+		____
+		____
+		____
+		____
+		____
+		____`)
+}

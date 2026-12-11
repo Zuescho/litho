@@ -1722,7 +1722,8 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 				}
 				groupMoves = y+sumH(u.lo, end+1)+footNeed(u) > pb+eps
 			}
-			if !fits && single && !forced && canBreak && !groupMoves && !td.avoidsSplit(u.lo) && !td.leastMoves(u.lo, y, pb) && split(u, false) {
+			kept := td.avoidsSplit(u.lo) && (fits || !td.keptBreaksHere(u.lo, y, pb-footNeed(u), e.rowsBottom(td, page+1)-e.pageTop(page+1)-contStart(u, repeatHead), u.h))
+			if !fits && single && !forced && canBreak && !groupMoves && !kept && !td.leastMoves(u.lo, y, pb) && split(u, false) {
 				continue
 			}
 			brk := forced || canBreak && !fits || groupMoves
@@ -1791,6 +1792,52 @@ func (td *tableData) clonesHead() bool {
 		}
 	}
 	return false
+}
+
+// keptBreaksHere reports a row r of td that avoids breaks inside it,
+// h tall, that breaks where it stands under Writer's rules
+// ([tableData.tallKept]) when its top lands at y and the page's room ends
+// at end, fresh being the room it would find on the next page: when it
+// is taller than that room and the next page would hold at most one more
+// line of each of its cells than this one. Otherwise it moves to the next
+// page first.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer (Gotenberg 9.10.3) breaks a table's first or
+//     second row of keep-together, of 12pt lines and taller than a page,
+//     where it stands when the page holds at least the lines of a full
+//     page less one, and moves it to the next page otherwise: bodies of
+//     200 to 700pt, rows just over and twice a page, content above in
+//     2pt steps, the switch between 0 and 26pt of content above, one line
+//     of room apart in every case.
+//   - probe, odt: a kept row that a cell spanning rows makes taller than
+//     a page, whose own lines fit where it stands, breaks there.
+func (td *tableData) keptBreaksHere(r int, y, end, fresh, h float64) bool {
+	if td.tallKept == 0 || h <= fresh+eps {
+		return false
+	}
+	gain := 0
+	for _, sc := range td.splitCells(r, false) {
+		// count returns the break points, one a position, that room
+		// keeps the content above. Writer counts those of the page the
+		// row starts on without the cell's bottom edges, those of a fresh
+		// page with them.
+		count := func(room float64) int {
+			n, last := 0, 0.0
+			for _, k := range sc.cands {
+				if k.y > last+eps && k.y <= room+metricSlack {
+					n, last = n+1, k.y
+				}
+			}
+			if sc.end <= room+metricSlack {
+				n++
+			}
+			return n
+		}
+		gain = max(gain, count(fresh-sc.tail)-count(end-y))
+	}
+	return gain <= 1
 }
 
 // avoidsSplit reports a row of td that avoids breaks inside it (CSS
