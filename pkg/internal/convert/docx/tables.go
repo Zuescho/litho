@@ -796,6 +796,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	var header, body []*layout.Node
 	inHeader := true
 	nrows := len(placed)
+	keepsNext := false
 	for ri, row := range placed {
 		rv := d.blockOf()
 		rst := &rv
@@ -879,6 +880,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			narrow := d.narrow
 			d.narrow = c.col < len(widened) && slices.Contains(widened[c.col:min(c.col+span, len(widened))], true)
 			bs := d.blocks(s, cc, c.xml, depth+1)
+			if last && !floating && slices.ContainsFunc(bs, keptWithNext) {
+				keepsNext = true
+			}
 			d.narrow = narrow
 			d.under = under
 			if n := len(bs); n >= 2 && endsWithTableMark(c.xml) && bs[n-2].node.Role == "Table" && bs[n-1].node.Role == "P" && bs[n-1].node.ID == "" {
@@ -929,7 +933,25 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	bs := d.blockOf()
 	bs.Display = css.TableRowGroup
 	tbl.Children = append(tbl.Children, &layout.Node{Kind: layout.Element, Style: d.share(&bs), Children: body})
+	if keepsNext {
+		tableSt.BreakAfter = css.BreakAvoidPage
+	}
 	return tbl
+}
+
+// keptWithNext reports a paragraph of a table cell that keeps with the
+// next (ECMA-376 Part 1, 17.3.1.15 keepNext): Word keeps the table's last
+// row that holds one on the page of what follows the table, the table
+// moving to the next page with it.
+//
+// # Corpus evidence
+//
+//   - poi/docx: document/form_footnotes.docx ends with a one-row table
+//     whose first paragraph, of the Heading5 style, keeps with the next,
+//     and a 6-point empty paragraph; the table fits the foot of page 2,
+//     the paragraph does not, and Word prints both on page 3.
+func keptWithNext(b blockNode) bool {
+	return b.node != nil && b.node.Style != nil && b.node.Style.BreakAfter == css.BreakAvoidPage
 }
 
 // skippedCells returns the cell that holds the place of the n grid

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -66,5 +67,34 @@ func TestPadTableRows(t *testing.T) {
 	}
 	if got := rowNames(gapped[0]); got != "n o p" {
 		t.Errorf("full row = %q, want it unchanged", got)
+	}
+}
+
+// TestTable_LastRowKeptWithNext holds a table whose last row holds a
+// paragraph kept with the next on the page of the paragraph after it
+// ([keptWithNext]): the table fits the foot of the first page, the
+// paragraph does not, and both start the second; without the keep the
+// table stays.
+func TestTable_LastRowKeptWithNext(t *testing.T) {
+	for _, keep := range []bool{false, true} {
+		k := ""
+		if keep {
+			k = `<w:keepNext/>`
+		}
+		body := `<w:p><w:pPr><w:spacing w:line="2400" w:lineRule="exact"/></w:pPr><w:r><w:t>top</w:t></w:r></w:p>` +
+			`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>` +
+			`<w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr>` + k + `</w:pPr><w:r><w:t>cell</w:t></w:r></w:p>` +
+			`<w:p><w:r><w:t>more</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+			`<w:p><w:pPr><w:spacing w:line="1200" w:lineRule="exact"/></w:pPr><w:r><w:t>after</w:t></w:r></w:p>` +
+			`<w:sectPr><w:pgSz w:w="5000" w:h="5000"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="0" w:footer="0"/></w:sectPr>`
+		doc := convertBytes(t, docx(t, body, nil), office.Options{})
+		if len(doc.Pages) != 2 {
+			t.Fatalf("keep %v: %d pages, want 2", keep, len(doc.Pages))
+		}
+		first, second := pageText(doc.Pages[0]), pageText(doc.Pages[1])
+		onSecond := strings.Contains(second, "cell") && !strings.Contains(first, "cell")
+		if onSecond != keep || !strings.Contains(second, "after") {
+			t.Errorf("keep %v: page 1 %q, page 2 %q", keep, first, second)
+		}
 	}
 }
