@@ -1877,14 +1877,21 @@ func (s *inlineState) endEdges() float64 {
 
 // cutSlack ends the line l, placed at top, at the page cut its slack
 // hangs past, as Writer lets the room a proportional line spacing adds
-// below the last line of a page fall into the page's margin.
+// below the last line of a page fall into the page's margin. Under
+// Writer's rules ([css.Office.WriterLines]) its glyphs may end past the
+// cut by as much as [engine.fit] lets a line stay on its page, so the
+// line that stays on the page does not push the next one down.
 func (s *inlineState) cutSlack(l *lineBox, top float64) {
 	e := s.e
 	if l.slack <= 0 || !e.paginating() || s.root.st.BoxDecorationBreak == css.DecorationCloneAll {
 		return
 	}
+	over := eps
+	if s.root.st.WriterLines {
+		over = metricSlack
+	}
 	cut := e.nextPage(top)
-	if top+l.h > cut+eps && top+l.h-l.slack <= cut+eps && cut > top+eps {
+	if top+l.h > cut+eps && top+l.h-l.slack <= cut+over && cut > top+eps {
 		l.h = cut - top
 	}
 }

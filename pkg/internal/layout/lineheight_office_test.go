@@ -293,6 +293,30 @@ func TestWriterLines_LineHeight(t *testing.T) {
 	}
 }
 
+// TestWriterLines_SlackAtPageCut ends a page's last line at the cut when
+// its glyphs end past it by less than a line may and stay on the page:
+// the room a proportional spacing adds below it falls into the margin,
+// and the next line starts the next page at its top.
+func TestWriterLines_SlackAtPageCut(t *testing.T) {
+	st := sty(func(s *css.Style) {
+		s.LineRule = css.LineRuleMultiple
+		s.LineHeight = css.Dimension{Kind: css.Number, Value: 1.5}
+		s.WriterLines = true
+		s.FontSize = px(10)
+		s.Orphans, s.Widows = 1, 1
+	})
+	// The first line's glyphs, 10px tall, end 0.004pt past the 100px
+	// page's end.
+	filler := el(sty(func(s *css.Style) { s.Height = css.Pts(75 - 7.5 + 0.004) }))
+	res := run(t, doc(filler, el(st, txt(st, "ab"), br(st), txt(st, "cd"))), page(100, 100))
+	if got, _ := lineTexts(res, 1); len(got) != 1 {
+		t.Fatalf("page 1 prints %q, want the first line", got)
+	}
+	if got, pos := lineTexts(res, 2); len(pos) != 1 || !near(pos[0][1], 8) {
+		t.Errorf("page 2 prints %q at %v, want the second line on the page's top, baseline 8px", got, pos)
+	}
+}
+
 // TestWordRules_ListLabel grows the first line of a list item under
 // css.Style.WordRules by its outside label's ascent and line gap above the
 // baseline, never below it ([inlineState.wordMarkerAbove]), on a document
