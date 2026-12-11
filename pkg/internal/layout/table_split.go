@@ -17,43 +17,51 @@ type breakCand struct {
 }
 
 // cellBreaks returns the break points inside the cell c, in flow order,
-// at its tentative layout. A nested table breaks between its rows, as
-// Writer splits a row whose cell holds a table taller than the page; a
-// float, an inline block or a replaced box is monolithic here: nothing
-// breaks inside it.
-func cellBreaks(c *box) []breakCand {
+// at its tentative layout, and reports whether c holds a table. A nested
+// table breaks between its rows and, when inside is set, between the
+// lines of the cells of a row, as a row of the outer table breaks
+// ([tableData.splitRow]); a float, an inline block or a replaced box is
+// monolithic here: nothing breaks inside it.
+func cellBreaks(c *box, inside bool) ([]breakCand, bool) {
 	var out []breakCand
-	collectBreaks(c, &out, 0)
+	nested := collectBreaks(c, &out, inside, false, 0)
 	slices.SortStableFunc(out, func(a, b breakCand) int { return cmp.Compare(a.y, b.y) })
-	return out
+	return out, nested
 }
 
-// collectBreaks adds the break points inside the block container b to out.
-func collectBreaks(b *box, out *[]breakCand, depth int) {
+// collectBreaks adds the break points inside the block container b to
+// out, every one soft when soft is set, and reports whether b holds a
+// table.
+func collectBreaks(b *box, out *[]breakCand, inside, soft bool, depth int) bool {
 	if depth > maxTreeDepth {
-		return
+		return false
 	}
+	nested := false
 	n := len(b.lines)
 	orphans, widows := max(b.st.Orphans, 1), max(b.st.Widows, 1)
 	for i, l := range b.lines {
-		soft := i > 0 && (i < orphans || n-i < widows)
-		*out = append(*out, breakCand{y: l.y, soft: soft})
+		s := soft || i > 0 && (i < orphans || n-i < widows)
+		*out = append(*out, breakCand{y: l.y, soft: s})
 	}
 	var prev *box
 	for _, k := range b.kids {
 		if k.inline || k.float != css.FloatNone || k.abs || !k.laidOut || (k.kind != kindBlock && k.kind != kindReplaced) {
 			continue
 		}
-		soft := prev != nil && avoidsBetween(prev, k)
-		*out = append(*out, breakCand{y: k.y, soft: soft})
+		s := soft || prev != nil && avoidsBetween(prev, k)
+		*out = append(*out, breakCand{y: k.y, soft: s})
 		if k.kind == kindBlock && k.tpart == partNone && !avoidsInside(k) {
-			collectBreaks(k, out, depth+1)
+			nested = collectBreaks(k, out, inside, soft, depth+1) || nested
 		}
-		if k.kind == kindBlock && k.tpart == partWrapper && !avoidsInside(k) {
-			nestedRowBreaks(k, out)
+		if k.kind == kindBlock && k.tpart == partWrapper {
+			nested = true
+			if !avoidsInside(k) {
+				nestedRowBreaks(k, out, inside, soft, depth+1)
+			}
 		}
 		prev = k
 	}
+	return nested
 }
 
 // wholeSpans calls f with the vertical extent of each line box and each
@@ -78,54 +86,147 @@ func wholeSpans(b *box, f func(y0, y1 float64), depth int) {
 	}
 }
 
+// pieceBreak is the page break a strut opens in a cell that holds a
+// table, in the cell's own coordinates: top is where the page piece
+// starts and limit the end of the room for content, as [chooseCuts] took
+// them. td is the table of the rows a strut meets, blank lets a page edge
+// cut the blank height of a block, as [tableData.splitCells] says.
+type pieceBreak struct {
+	top, limit float64
+	td         *tableData
+	blank      bool
+}
+
 // insertStrut opens a gap of d in the box b at flow position cut: every
-// line box and box at or below cut moves down by d, and every box that
-// spans cut grows by d (CSS Fragmentation 3, 4.4: the content after a
-// break continues on the next page).
-func (b *box) insertStrut(cut, d float64, depth int) {
+// line box and box at or below cut moves down, and every box that spans
+// cut grows (CSS Fragmentation 3, 4.4: the content after a break
+// continues on the next page). It returns what b grows by: d, unless pb
+// is set and a row of a nested table spans cut. That row then breaks
+// inside its cells as a row of the outer table breaks, each cell's
+// content past its own break landing at cut + d, and grows by what its
+// tallest cell needs ([box.splitRow]); what follows it moves down by that.
+// Without pb, a nested table breaks only between its rows.
+func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 	if depth > maxTreeDepth {
-		return
+		return d
 	}
-	b.h += d
+	if pb != nil && b.tpart == partTable && b.tdata != nil {
+		q := *pb
+		q.td = b.tdata
+		pb = &q
+	}
+	g := d
+	var span *box
+	if pb != nil {
+		for _, k := range b.kids {
+			if k.inline || k.abs || k.float != css.FloatNone || k.kind != kindBlock || k.y >= cut-eps || k.y+k.borderH() <= cut+eps {
+				continue
+			}
+			switch {
+			case k.tpart == partRow && pb.td != nil:
+				span, g = k, k.splitRow(cut, d, pb, depth+1)
+			case k.tpart == partNone || nestedGrid(k):
+				span, g = k, k.insertStrut(cut, d, pb, depth+1)
+			}
+			if span != nil {
+				break
+			}
+		}
+	}
+	b.h += g
 	for _, l := range b.lines {
 		if l.y < cut-eps {
 			continue
 		}
-		l.y += d
+		l.y += g
 		for _, it := range l.items {
 			if it.atomic != nil {
-				it.atomic.shift(0, d)
+				it.atomic.shift(0, g)
 			}
 		}
 	}
 	if b.outside != nil && b.outside.baseline >= cut-eps {
-		b.outside.baseline += d
+		b.outside.baseline += g
 	}
 	for _, k := range b.kids {
 		switch {
+		case k == span:
 		case k.abs:
 			if k.sy >= cut-eps {
-				k.shift(0, d)
+				k.shift(0, g)
 			}
 		case k.inline && k.kind == kindInline:
-			k.strutInline(cut, d)
+			k.strutInline(cut, g)
 		case k.inline:
 			if (k.kind == kindText || k.kind == kindBreak) && k.anchorY >= cut-eps {
-				k.anchorY += d
+				k.anchorY += g
 			}
 		case k.kind == kindBlock || k.kind == kindReplaced:
 			switch {
 			case k.y >= cut-eps:
-				k.shift(0, d)
-			case k.y+k.borderH() > cut+eps && k.float == css.FloatNone && k.kind == kindBlock && (k.tpart == partNone || nestedGrid(k)):
-				k.insertStrut(cut, d, depth+1)
+				k.shift(0, g)
+			case pb == nil && k.y+k.borderH() > cut+eps && k.float == css.FloatNone && k.kind == kindBlock && (k.tpart == partNone || nestedGrid(k)):
+				k.insertStrut(cut, d, nil, depth+1)
 			}
 		case k.kind == kindText || k.kind == kindBreak:
 			if k.anchorY >= cut-eps {
-				k.anchorY += d
+				k.anchorY += g
 			}
 		}
 	}
+	return g
+}
+
+// splitRow breaks the row b of the nested table pb.td, which spans cut,
+// for the page piece pb gives, as [tableData.splitCells] and
+// [chooseCuts] break a row of the outer table: each cell breaks at its
+// last break point whose content fits pb.limit and its content past it
+// lands at cut + d, the cells that fit stay whole. It returns what the
+// row grows by, the room its tallest cell needs. A row no cell of which
+// keeps content above the break moves down whole to cut + d; one that
+// fits stays, what follows it moving to cut + d.
+func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
+	td := pb.td
+	r := slices.IndexFunc(td.rows, func(row tableRow) bool { return row.box == b })
+	land := cut + d
+	if r < 0 || !td.breaksInside(r) {
+		g := land - b.y
+		b.shift(0, g)
+		return g
+	}
+	cells := td.liveCells(r, pb.blank)
+	if !chooseCuts(cells, pb.top-b.y, pb.limit-b.y, true) {
+		fits := true
+		for _, sc := range cells {
+			fits = fits && sc.end <= pb.limit-b.y+metricSlack
+		}
+		if fits {
+			return max(land-(b.y+b.h), 0)
+		}
+		g := land - b.y
+		b.shift(0, g)
+		return g
+	}
+	grow := 0.0
+	for _, sc := range cells {
+		if !sc.has {
+			continue
+		}
+		if di := land - b.y + sc.head - sc.cut; di > 0 {
+			sc.grown = sc.c.insertStrut(b.y+sc.cut, di, pb, depth+1)
+			grow = max(grow, sc.bottom+sc.grown-b.h)
+		}
+	}
+	for _, sc := range cells {
+		sc.c.h += grow - sc.grown
+	}
+	for _, c := range b.kids {
+		if c.tpart == partCell && c.cell != nil && c.cell.rowSpan > 1 {
+			c.h += grow
+		}
+	}
+	b.h += grow
+	return grow
 }
 
 // strutInline moves the anchors of the inline box b and of what it holds
@@ -172,6 +273,11 @@ type splitCell struct {
 	// block (see [chooseCuts]).
 	whole [][2]float64
 	blank bool
+	// live marks a cell that holds a table: a break opens its strut at
+	// once ([splitCell.open]), top and limit holding the piece its cut
+	// was chosen for, and grown what the strut grew the cell by.
+	live              bool
+	top, limit, grown float64
 }
 
 // splitCells returns the cells of row r of td to split, aligned at their
@@ -193,24 +299,61 @@ func (td *tableData) splitCells(r int, blank bool) []*splitCell {
 		}
 		cd.off = off
 		sc := &splitCell{c: c, end: cd.contentEnd - c.y + off, bottom: cd.natH + off, blank: blank}
-		if c.st.BoxDecorationBreak == css.DecorationCloneAll || td.collapse && td.table.st.BoxDecorationBreak == css.DecorationCloneAll {
-			// Writer draws a split cell's borders whole on every page,
-			// its content clear of them.
-			k := 1.0
-			if td.collapse {
-				// A collapsed border's cell holds half of it; the cloned
-				// line lies whole on the piece's side of the cut.
-				k = 2
-			}
-			sc.tail = float64(k*c.bd[css.Bottom]) + c.pd[css.Bottom]
-			sc.head = float64(k*c.bd[css.Top]) + c.pd[css.Top]
-		}
-		for _, k := range cellBreaks(c) {
+		sc.tail, sc.head = td.cloneEdges(c)
+		cands, nested := cellBreaks(c, true)
+		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - c.y + off, soft: k.soft})
 		}
+		sc.live = nested
 		wholeSpans(c, func(y0, y1 float64) {
 			sc.whole = append(sc.whole, [2]float64{y0 - c.y + off, y1 - c.y + off})
 		}, 0)
+		out = append(out, sc)
+	}
+	return out
+}
+
+// cloneEdges returns the room the cell c of td keeps for its bottom
+// border and padding before a break and for its top ones after it when it
+// clones its decorations at a break, none when it slices them.
+func (td *tableData) cloneEdges(c *box) (tail, head float64) {
+	if c.st.BoxDecorationBreak != css.DecorationCloneAll && (!td.collapse || td.table.st.BoxDecorationBreak != css.DecorationCloneAll) {
+		return 0, 0
+	}
+	// Writer draws a split cell's borders whole on every page, its
+	// content clear of them.
+	k := 1.0
+	if td.collapse {
+		// A collapsed border's cell holds half of it; the cloned line
+		// lies whole on the piece's side of the cut.
+		k = 2
+	}
+	return float64(k*c.bd[css.Bottom]) + c.pd[css.Bottom], float64(k*c.bd[css.Top]) + c.pd[css.Top]
+}
+
+// liveCells returns the cells of row r of td to split, as
+// [tableData.splitCells] does, from the row as placed: a nested table's
+// rows are placed before the outer row breaks. A cell's content ends at
+// the bottom of its last line or monolithic box.
+func (td *tableData) liveCells(r int, blank bool) []*splitCell {
+	row := td.rows[r].box
+	var out []*splitCell
+	for _, c := range row.kids {
+		if c.tpart != partCell || c.cell == nil || c.cell.rowSpan != 1 || td.exactCell(c) {
+			continue
+		}
+		sc := &splitCell{c: c, blank: blank}
+		sc.tail, sc.head = td.cloneEdges(c)
+		cands, nested := cellBreaks(c, true)
+		for _, k := range cands {
+			sc.cands = append(sc.cands, breakCand{y: k.y - row.y, soft: k.soft})
+		}
+		sc.live = nested
+		wholeSpans(c, func(y0, y1 float64) {
+			sc.whole = append(sc.whole, [2]float64{y0 - row.y, y1 - row.y})
+			sc.end = max(sc.end, y1-row.y)
+		}, 0)
+		sc.bottom = sc.end + c.pd[css.Bottom] + c.bd[css.Bottom]
 		out = append(out, sc)
 	}
 	return out
@@ -250,6 +393,7 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 			continue
 		}
 		limit := limit - sc.tail
+		sc.top, sc.limit = top, limit
 		first := -1
 		for i, k := range sc.cands {
 			if k.y >= top-eps {
@@ -312,13 +456,34 @@ func (sc *splitCell) slices(y float64) bool {
 }
 
 // open opens the strut that moves the content of sc from its cut to at,
-// relative to the row top, and records it on the cell.
+// relative to the row top. A cell that holds no table records it, to
+// open at the cell's final place; one that holds a table opens it in
+// place, the rows of its tables breaking for the piece chosen, and reads
+// its break points again.
 func (sc *splitCell) open(at float64) {
 	d := at + sc.head - sc.cut
 	if d <= 0 {
 		return
 	}
 	cd := sc.c.cell
+	if sc.live {
+		base := sc.c.y - cd.off
+		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank}, 0)
+		cands, _ := cellBreaks(sc.c, true)
+		sc.cands = sc.cands[:0]
+		for _, k := range cands {
+			sc.cands = append(sc.cands, breakCand{y: k.y - base, soft: k.soft})
+		}
+		sc.whole = sc.whole[:0]
+		wholeSpans(sc.c, func(y0, y1 float64) {
+			sc.whole = append(sc.whole, [2]float64{y0 - base, y1 - base})
+		}, 0)
+		sc.end += g
+		sc.bottom += g
+		cd.contentEnd += g
+		cd.natH += g
+		return
+	}
 	cd.struts = append(cd.struts, cellStrut{at: sc.cut, d: d})
 	for i := range sc.cands {
 		if sc.cands[i].y >= sc.cut-eps {
@@ -331,21 +496,75 @@ func (sc *splitCell) open(at float64) {
 
 // nestedRowBreaks adds the tops of the rows of the table whose wrapper is
 // w, but its first, to out: a nested table breaks between its rows. A row
-// that avoids a break before it argues against the break.
-func nestedRowBreaks(w *box, out *[]breakCand) {
+// that avoids a break before it argues against the break. When inside is
+// set, the break points of the cells of each body row that may break
+// follow its top, soft in a row that avoids a break inside it: such a row
+// moves to the next page whole when it fits there, and breaks inside when
+// it does not (CSS Fragmentation 3, 4.4).
+//
+// # Corpus evidence
+//
+//   - poi/docx 60329.docx: Word ends page 1 inside the "Secondary" row of
+//     a nested table, after the third item of its cell, and page 2 inside
+//     the "Secondary, Immunogenicity" row, between two lines of one
+//     paragraph: three pages.
+//   - probe, odt: Writer (Gotenberg 9.10.3) breaks a nested row of 15 and
+//     of 30 lines between its lines at the page end, the cells of the
+//     row that fit staying whole; one of 60 lines breaks on every page
+//     it reaches; one that does not break across pages moves to the next
+//     page whole, where it fits.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) prints the same
+//     tables the same way; a row of break-inside: avoid taller than a
+//     page moves to the next page, then breaks.
+func nestedRowBreaks(w *box, out *[]breakCand, inside, soft bool, depth int) {
 	for _, t := range w.kids {
 		if t.tpart != partTable || t.tdata == nil {
 			continue
 		}
-		for i, r := range t.tdata.rows {
-			if i == 0 || r.box == nil || !r.box.laidOut {
+		td := t.tdata
+		for i, r := range td.rows {
+			if r.box == nil || !r.box.laidOut {
 				continue
 			}
-			prev := t.tdata.rows[i-1].box
-			soft := prev != nil && avoidsBetween(prev, r.box) || avoidsInside(t)
-			*out = append(*out, breakCand{y: r.box.y, soft: soft})
+			if i > 0 {
+				prev := td.rows[i-1].box
+				s := soft || prev != nil && avoidsBetween(prev, r.box) || avoidsInside(t)
+				*out = append(*out, breakCand{y: r.box.y, soft: s})
+			}
+			if !inside || !td.breaksInside(i) {
+				continue
+			}
+			s := soft || avoidsInside(r.box) || avoidsInside(t)
+			for _, c := range r.box.kids {
+				if c.tpart == partCell && c.cell != nil && c.cell.rowSpan == 1 && !td.exactCell(c) {
+					start := len(*out)
+					collectBreaks(c, out, inside, s, depth+1)
+					// A break before the cell's first content, its first
+					// block and its first line alike, leaves only the row's
+					// top edge above it: the row's top stands for it.
+					if start < len(*out) {
+						first := (*out)[start].y
+						for _, k := range (*out)[start+1:] {
+							first = min(first, k.y)
+						}
+						kept := (*out)[:start]
+						for _, k := range (*out)[start:] {
+							if k.y > first+eps {
+								kept = append(kept, k)
+							}
+						}
+						*out = kept
+					}
+				}
+			}
 		}
 	}
+}
+
+// breaksInside reports a row r of td that a page break may run through:
+// a body row, not a header or footer row, nor one of an exact height.
+func (td *tableData) breaksInside(r int) bool {
+	return r >= td.headN && r < len(td.rows)-td.footN && !td.exactRow(r)
 }
 
 // nestedGrid reports a box of a nested table that a strut opened between
@@ -372,7 +591,7 @@ func (td *tableData) breakSpans(r int, cut, at float64, rowH []float64, gap floa
 		top := td.rows[cd.row].box.y
 		limit := cut - top
 		end := cd.contentEnd - c.y
-		breaks := cellBreaks(c)
+		breaks, _ := cellBreaks(c, false)
 		cands := make([]float64, 0, len(breaks))
 		for _, k := range breaks {
 			cands = append(cands, k.y-c.y)

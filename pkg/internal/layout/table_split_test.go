@@ -207,7 +207,7 @@ func TestTableSplit_InsertStrut(t *testing.T) {
 	tm := tableOf(t, root, page(20, 1000))
 	c := tm.cells[0]
 	blk := c.kids[0]
-	c.insertStrut(blk.lines[1].y, px(7), 0)
+	c.insertStrut(blk.lines[1].y, px(7), nil, 0)
 	if got := []float64{pxOf(blk.lines[0].y), pxOf(blk.lines[1].y), pxOf(blk.lines[2].y), pxOf(blk.h)}; fmt.Sprint(got) != "[0 17 27 37]" {
 		t.Errorf("lines at %v and block height %v, want [0 17 27 37]", got[:3], got[3])
 	}
@@ -484,4 +484,84 @@ func TestTableSplit_WordBreakBordersHostile(t *testing.T) {
 	if _, err := Layout(context.Background(), table3000(1e6), ahem(t), Options{Page: page(2, 12)}); !errors.Is(err, limits.ErrTooManyPages) {
 		t.Errorf("enormous borders: error %v, want limits.ErrTooManyPages", err)
 	}
+}
+
+// nestedRowTable returns an outer table of one row whose cell holds a
+// table of two rows: one line of blue, then n lines of red, every line
+// 2px tall, the rows styled by m.
+func nestedRowTable(n int, inner func(*css.Style), m ...func(*css.Style)) *Node {
+	cell := mods(fg(red), valign(css.AlignTop))
+	tall := td(cell, "a")
+	for range n - 1 {
+		tall.Children = append(tall.Children, br(sty()), txt(sty(fg(red)), "a"))
+	}
+	var rm []func(*css.Style)
+	if inner != nil {
+		rm = mods(inner)
+	}
+	nested := td(nil, "")
+	nested.Children = []*Node{table(nil, tr(nil, td(mods(fg(blue), valign(css.AlignTop)), "b")), tr(rm, tall))}
+	return deep(table(nil, tr(nil, nested)), append([]func(*css.Style){font(2), wpBreaks}, m...)...)
+}
+
+// TestTableSplit_NestedRowLines breaks a row of a nested table between
+// the lines of its cell at a page end, as a row of the outer table
+// breaks, under every rule set: Chromium's, Word's and Writer's alike.
+// A row taller than the page breaks on every page it reaches, none of
+// its lines past a page's end.
+func TestTableSplit_NestedRowLines(t *testing.T) {
+	word := func(s *css.Style) { s.WordRules = 1 }
+	writer := func(s *css.Style) { s.WriterLines = true }
+	for _, tc := range []struct {
+		name    string
+		browser bool
+		m       []func(*css.Style)
+	}{{"browser", true, nil}, {"word", false, []func(*css.Style){word}}, {"writer", false, []func(*css.Style){writer}}} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := doc(nestedRowTable(5, nil, tc.m...))
+			assertPixels(t, runWith(t, root, Options{Page: page(4, 4), BrowserRules: tc.browser}), 1, `
+				BB__
+				BB__
+				RR__
+				RR__`)
+			res := runWith(t, root, Options{Page: page(4, 4), BrowserRules: tc.browser})
+			if len(res.Pages) != 3 {
+				t.Fatalf("%d pages, want 3: one line of blue and four of red, two lines a page", len(res.Pages))
+			}
+			for p := 2; p <= 3; p++ {
+				assertPixels(t, res, p, `
+					RR__
+					RR__
+					RR__
+					RR__`)
+			}
+		})
+	}
+}
+
+// TestTableSplit_NestedRowAvoid moves a row of a nested table that avoids
+// a break inside it to the next page whole when it fits there, and breaks
+// it there when it does not, as Chromium and Writer print it.
+func TestTableSplit_NestedRowAvoid(t *testing.T) {
+	avoid := func(s *css.Style) { s.BreakInside = css.InsideAvoid }
+	res := runWith(t, doc(nestedRowTable(2, avoid)), Options{Page: page(4, 4), BrowserRules: true})
+	assertPixels(t, res, 1, `
+		BB__
+		BB__
+		____
+		____`)
+	assertPixels(t, res, 2, `
+		RR__
+		RR__
+		RR__
+		RR__`)
+	res = runWith(t, doc(nestedRowTable(3, avoid)), Options{Page: page(4, 4), BrowserRules: true})
+	if len(res.Pages) != 3 {
+		t.Fatalf("%d pages, want 3: the blue line, then the red row moved and broken", len(res.Pages))
+	}
+	assertPixels(t, res, 3, `
+		RR__
+		RR__
+		____
+		____`)
 }
