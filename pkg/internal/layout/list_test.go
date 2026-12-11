@@ -621,3 +621,23 @@ func TestListMarkers_OutsideMarkerKeepsRoomAbove(t *testing.T) {
 		}
 	}
 }
+
+// TestMarker_OnItsLinePage paints an outside marker on the page of its
+// line: an item whose first line starts on a page cut, with a line
+// shorter than the marker's ascent, prints its marker beside the line on
+// the next page, not past the bottom of the page before.
+func TestMarker_OnItsLinePage(t *testing.T) {
+	li := sty(display(css.ListItem), func(s *css.Style) {
+		s.ListStyleType = css.Decimal
+		s.LineHeight = css.Pts(px(4))
+	})
+	item := el(li, txt(li, "ab"))
+	item.ListValue = 1
+	res := run(t, doc(el(sty(height(100))), el(sty(padding(0, 0, 0, 40)), item)), page(100, 100))
+	if got, _ := lineTexts(res, 1); len(got) != 0 {
+		t.Errorf("page 1 prints %q, want nothing", got)
+	}
+	if got, _ := lineTexts(res, 2); len(got) != 1 || !strings.Contains(got[0], "1.") || !strings.Contains(got[0], "ab") {
+		t.Errorf("page 2 prints %q, want the marker and its line", got)
+	}
+}

@@ -1566,10 +1566,15 @@ func (p *painter) marker(b *box) {
 	if m == nil || !m.placed || b.hidden {
 		return
 	}
+	// The marker prints on the page of its baseline, its line's: a marker
+	// taller than its line reaches above the line's top, past a page cut
+	// the line starts on. A baseline on a page's bottom edge is that
+	// page's.
+	pg := p.e.pageOf(m.baseline - metricSlack)
 	if m.picture != nil {
 		r := typeset.Rect{X: m.x + p.dx, Y: m.baseline - m.picture.Height + p.dy, Width: m.picture.Width, Height: m.picture.Height}
 		if f := p.e.pictureFrag(m.picture, r, m.elem); f != nil {
-			p.emit(b, true, f, r.Y, r.Y+r.Height, p.e.pageOf(m.baseline-m.ascent))
+			p.emit(b, true, f, r.Y, r.Y+r.Height, pg)
 		}
 		return
 	}
@@ -1584,7 +1589,7 @@ func (p *painter) marker(b *box) {
 		c := *t
 		c.Origin = typeset.Point{X: m.x + t.Origin.X + p.dx, Y: m.baseline + p.dy}
 		c.Parent = m.elem
-		p.emit(b, true, &c, m.baseline-m.ascent, m.baseline, p.e.pageOf(m.baseline-m.ascent+eps))
+		p.emit(b, true, &c, m.baseline-m.ascent, m.baseline, pg)
 	}
 }
 
@@ -1605,7 +1610,7 @@ func (p *painter) symbolMarker(b *box, m *markerBox) {
 		return
 	}
 	path.Parent = m.elem
-	p.emit(b, true, path, r.Y, r.Y+r.Height, p.e.pageOf(m.sym.Y+eps))
+	p.emit(b, true, path, r.Y, r.Y+r.Height, p.e.pageOf(m.baseline-metricSlack))
 }
 
 // symbolPath returns the bullet of the symbol marker of style st in the
