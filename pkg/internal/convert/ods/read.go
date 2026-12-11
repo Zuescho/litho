@@ -417,6 +417,50 @@ type tableState struct {
 	// index, made at the first control linked to a cell.
 	table    *odf.Element
 	rowIndex []rowSpan
+	// traces are the formula traces read, with the order Calc applied
+	// them in (table:index).
+	traces []indexedTrace
+}
+
+// indexedTrace is a formula trace with its place in the order Calc
+// applied the document's traces.
+type indexedTrace struct {
+	sheet.Trace
+	index int
+}
+
+// maxTraces caps the formula traces one sheet replays. Anti-DoS guard,
+// not spec-mandated: a sheet audited by hand records a few, each a click
+// in Calc.
+const maxTraces = 256
+
+// traceKinds maps the names of table:operation (ODF 1.3 Part 3, 19.681)
+// to the traces.
+var traceKinds = map[string]sheet.TraceKind{
+	"trace-precedents":  sheet.TracePrecedents,
+	"trace-dependents":  sheet.TraceDependents,
+	"remove-precedents": sheet.RemovePrecedents,
+	"remove-dependents": sheet.RemoveDependents,
+	"trace-errors":      sheet.TraceErrors,
+}
+
+// detective reads the formula traces of a cell's table:detective (ODF 1.3
+// Part 3, 9.3.1 and 9.3.3) applied to the cell at row, col.
+func (ts *tableState) detective(el *odf.Element, row, col int) {
+	for _, op := range el.Children {
+		if !op.Is(odf.NSTable, "operation") || len(ts.traces) >= maxTraces {
+			continue
+		}
+		kind, ok := traceKinds[op.A(odf.NSTable, "name")]
+		if !ok {
+			continue
+		}
+		index, err := intconv.Atoi(op.A(odf.NSTable, "index"))
+		if err != nil {
+			index = 0
+		}
+		ts.traces = append(ts.traces, indexedTrace{Trace: sheet.Trace{Kind: kind, Row: row, Column: col}, index: index})
+	}
 }
 
 // columnStylesEnd ends the columns' default cell styles of sh
@@ -516,6 +560,12 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 	}
 	r.columns(ts, el, false, false, 0)
 	r.rowsOf(ts, el, false, false, 0)
+	// Calc applies the traces in the order of their indexes, which number
+	// the document's traces (ODF 1.3 Part 3, 19.680 table:index).
+	sort.SliceStable(ts.traces, func(i, j int) bool { return ts.traces[i].index < ts.traces[j].index })
+	for _, t := range ts.traces {
+		sh.Traces = append(sh.Traces, t.Trace)
+	}
 	columnStylesEnd(sh, ts.row)
 	if ts.lastColumnWidth > 0 {
 		sh.DefaultColumnWidth = ts.lastColumnWidth
@@ -1146,6 +1196,7 @@ func (r *reader) rowCells(ts *tableState, el *odf.Element) ([]sheet.Cell, []shee
 			case k.Is(odf.NSOffice, "annotation"):
 				r.note(ts.sh, k, ts.row, col)
 			case k.Is(odf.NSTable, "detective"):
+				ts.detective(k, ts.row, col)
 				for _, h := range k.Children {
 					if h.Is(odf.NSTable, "highlighted-range") && h.A(odf.NSTable, "marked-invalid") == "true" {
 						cell.MarkedInvalid = true

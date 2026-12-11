@@ -624,46 +624,59 @@ func (p *fparser) odfRef() (fval, bool) {
 	}
 	body := p.src[p.pos+1 : p.pos+end]
 	p.pos += end + 1
-	first, second, two := strings.Cut(body, ":")
-	part := func(s string, sheet int) (_, row, col int, ok bool) {
-		dot := strings.LastIndexByte(s, '.')
-		if dot < 0 {
-			return 0, 0, 0, false
-		}
-		if strings.Contains(s[:dot], "'#") {
-			// Another document's sheet (ODF 1.3 Part 4, 5.8: an IRI in
-			// quotes, '#', then the sheet), which the formula keeps
-			// its stored result for.
-			return 0, 0, 0, false
-		}
-		if name := strings.TrimPrefix(s[:dot], "$"); name != "" {
-			name = strings.Trim(name, "'")
-			if sheet = p.e.sheetIndex(name); sheet < 0 {
-				return -1, 0, 0, true
-			}
-		}
-		q := &fparser{e: p.e, src: s[dot+1:], dr: p.dr, dc: p.dc}
-		row, col, ok = q.cellRef()
-		return sheet, row, col, ok && q.pos == len(q.src)
-	}
-	s0, r0, c0, ok := part(first, p.sheet)
+	s0, r0, c0, r1, c1, ok := odfAddress(body, p.sheet, p.dr, p.dc, p.e.sheetIndex)
 	if !ok {
 		return fval{}, false
 	}
 	if s0 < 0 {
 		return fval{v: Value{Kind: Error, Text: errRef}}, true
 	}
-	r1, c1 := r0, c0
+	return p.e.reference(s0, r0, c0, r1, c1, p.depth), true
+}
+
+// odfAddress reads the address between an OpenFormula reference's
+// brackets (ODF 1.3 Part 4, 5.8) written in a cell of sheet s, its
+// relative parts moved dr rows and dc columns: the sheet, -1 for a sheet
+// sheetIndex does not know, and the corners. It is false for an address
+// it does not read or one of another document.
+func odfAddress(body string, s, dr, dc int, sheetIndex func(string) int) (s0, r0, c0, r1, c1 int, ok bool) {
+	first, second, two := strings.Cut(body, ":")
+	part := func(a string, sheet int) (_, row, col int, ok bool) {
+		dot := strings.LastIndexByte(a, '.')
+		if dot < 0 {
+			return 0, 0, 0, false
+		}
+		if strings.Contains(a[:dot], "'#") {
+			// Another document's sheet (ODF 1.3 Part 4, 5.8: an IRI in
+			// quotes, '#', then the sheet), which the formula keeps
+			// its stored result for.
+			return 0, 0, 0, false
+		}
+		if name := strings.TrimPrefix(a[:dot], "$"); name != "" {
+			name = strings.Trim(name, "'")
+			if sheet = sheetIndex(name); sheet < 0 {
+				return -1, 0, 0, true
+			}
+		}
+		q := &fparser{src: a[dot+1:], dr: dr, dc: dc}
+		row, col, ok = q.cellRef()
+		return sheet, row, col, ok && q.pos == len(q.src)
+	}
+	s0, r0, c0, ok = part(first, s)
+	if !ok || s0 < 0 {
+		return s0, 0, 0, 0, 0, ok
+	}
+	r1, c1 = r0, c0
 	if two {
 		// A second address that names no sheet is on the first one's (ODF
 		// 1.3 Part 4, 5.8).
 		s1, rr, cc, ok := part(second, s0)
 		if !ok || s1 != s0 {
-			return fval{}, false
+			return 0, 0, 0, 0, 0, false
 		}
 		r1, c1 = rr, cc
 	}
-	return p.e.reference(s0, r0, c0, r1, c1, p.depth), true
+	return s0, r0, c0, r1, c1, true
 }
 
 // reference returns the value of a reference: the cell's for one cell,

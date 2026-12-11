@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -1010,5 +1011,27 @@ func TestRead_PageNumbersRestartWithTheStyle(t *testing.T) {
 	}
 	if want := []int{0, 0, 0, 0, 1, 0, 0}; !slices.Equal(got, want) {
 		t.Errorf("first page numbers %v, want %v", got, want)
+	}
+}
+
+// TestRead_Traces checks that the formula traces of a sheet's cells
+// (table:detective's table:operation) are read in the order of their
+// indexes, the cell each was applied to with them, an unknown name left
+// out.
+func TestRead_Traces(t *testing.T) {
+	op := func(name string, i int) string {
+		return `<table:operation table:name="` + name + `" table:index="` + strconv.Itoa(i) + `"/>`
+	}
+	body := table("S", `<table:table-row><table:table-cell office:value-type="float" office:value="1"><table:detective>`+op("trace-dependents", 2)+op("clear", 3)+`</table:detective><text:p>1</text:p></table:table-cell>`+
+		`<table:table-cell table:formula="of:=[.A1]" office:value-type="float" office:value="1"><table:detective>`+op("trace-precedents", 1)+op("remove-precedents", 0)+op("trace-errors", 4)+`</table:detective><text:p>1</text:p></table:table-cell></table:table-row>`)
+	doc, _ := read(t, flat{body: body}.bytes())
+	want := []sheet.Trace{
+		{Kind: sheet.RemovePrecedents, Column: 1},
+		{Kind: sheet.TracePrecedents, Column: 1},
+		{Kind: sheet.TraceDependents},
+		{Kind: sheet.TraceErrors, Column: 1},
+	}
+	if got := doc.Sheets[0].Traces; !slices.Equal(got, want) {
+		t.Errorf("traces %+v, want %+v", got, want)
 	}
 }

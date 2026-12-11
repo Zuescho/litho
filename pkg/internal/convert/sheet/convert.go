@@ -58,6 +58,9 @@ type builder struct {
 	// Default font's ascent, once baseSet ([builder.bottomBaseline]).
 	base, ascent float64
 	baseSet      bool
+	// traces holds the arrows of the sheets' formula traces, made at the
+	// first page of a sheet that has some ([builder.traceArrows]).
+	traces *traceIndex
 }
 
 // newBuilder returns the builder of one conversion.

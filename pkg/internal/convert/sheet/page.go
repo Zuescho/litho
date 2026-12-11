@@ -160,6 +160,7 @@ func (b *pageBuilder) build() ([]typeset.Fragment, []typeset.Link, *typeset.Stru
 	frags = append(frags, b.circles...)
 	drawn, figs, drawnLinks := b.drawings(regs)
 	frags = append(frags, drawn...)
+	frags = append(frags, b.traceFrags(regs)...)
 	links = append(links, drawnLinks...)
 	st := res.Structure
 	b.marks = b.commentMarks(regs[len(regs)-1])

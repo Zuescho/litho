@@ -130,7 +130,41 @@ type Sheet struct {
 	// computes from their source cells and writes over the sheet's cells,
 	// as Calc rebuilds a pivot table when it loads a workbook.
 	Pivots []Pivot
+	// Traces are the formula traces the sheet's cells record, in the
+	// order Calc applied them (ODF 1.3 Part 3, 9.3.3 table:operation): the
+	// builder replays them into the arrows Calc draws over the cells.
+	Traces []Trace
 }
+
+// Trace is one formula trace a cell records (ODF 1.3 Part 3, 9.3.3
+// table:operation): what it traces and the cell it was applied to.
+type Trace struct {
+	// Kind is the trace.
+	Kind TraceKind
+	// Row and Column are the cell the trace was applied to.
+	Row, Column int
+}
+
+// TraceKind is a formula trace (ODF 1.3 Part 3, 19.681 table:name of
+// table:operation).
+type TraceKind uint8
+
+// The formula traces.
+const (
+	// TracePrecedents draws the arrows from the cells the cell's formula
+	// reads, one level more each time it is applied.
+	TracePrecedents TraceKind = iota
+	// TraceDependents draws the arrows to the formulas that read the
+	// cell, one level more each time it is applied.
+	TraceDependents
+	// RemovePrecedents takes the last level of precedents away.
+	RemovePrecedents
+	// RemoveDependents takes the last level of dependents away.
+	RemoveDependents
+	// TraceErrors draws the arrows from the cells whose errors the cell's
+	// error comes from.
+	TraceErrors
+)
 
 // Conditional is one conditional format: the ranges it applies to and
 // its rules (ECMA-376 Part 1, 18.3.1.18 conditionalFormatting and 18.3.1.10
