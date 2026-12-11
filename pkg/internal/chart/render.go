@@ -174,6 +174,9 @@ func (rd *renderer) render(r typeset.Rect) {
 		return
 	}
 	rem := r
+	if c.FieldButtons != nil {
+		rem = fieldBands(r, c.FieldButtons)
+	}
 	if c.Title != nil {
 		rd.title(c.Title, r, &rem, float64(layoutDistance*r.Height)+mainTitleExtra)
 	}
@@ -208,6 +211,7 @@ func (rd *renderer) render(r typeset.Rect) {
 		}
 	}
 	if !above(plot.Width, 1) || !above(plot.Height, 1) {
+		rd.fieldButtons(r)
 		return
 	}
 	switch {
@@ -221,6 +225,7 @@ func (rd *renderer) render(r typeset.Rect) {
 	default:
 		rd.cartesian(plot)
 	}
+	rd.fieldButtons(r)
 	if c.Notice != nil {
 		rd.notice(c.Notice, r)
 	}

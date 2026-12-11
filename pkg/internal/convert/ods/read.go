@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -126,6 +127,10 @@ type reader struct {
 	// linked are the charts whose value axes take their source cells'
 	// format ([reader.linkAxisFormats]), set once every sheet is read.
 	linked []linkedChart
+	// pivots are the charts that name a pivot table as their source,
+	// whose field buttons wait for the pivot tables
+	// ([reader.pivotButtons]).
+	pivots []*chart.Chart
 
 	warned   map[string]bool
 	warnings []typeset.Warning
@@ -208,6 +213,7 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 		r.doc.GeneralDecimals, r.doc.LimitGeneral = min(n, maxGeneralDecimals), true
 	}
 	var noPrint []bool
+	var pilots *odf.Element
 	for _, c := range body.Children {
 		switch {
 		case c.Is(odf.NSTable, "table"):
@@ -223,6 +229,7 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 			r.namedRanges(c)
 		case c.Is(odf.NSTable, "data-pilot-tables"):
 			r.warn("data-pilot", warn.ContentUnsupported, warn.Approximated, "pivot tables are shown as the cells the file stores")
+			pilots = c
 		case c.Is(odf.NSTable, "content-validations"):
 			r.warn("validations", warn.ContentUnsupported, warn.Approximated, "cell validations are not applied")
 		case c.Is(odf.NSTable, "database-ranges"), c.Is(odf.NSTable, "calculation-settings"):
@@ -234,6 +241,9 @@ func (r *reader) document(body *odf.Element) *sheet.Document {
 	}
 	for _, l := range r.linked {
 		r.linkAxisFormats(l.chart, l.visible)
+	}
+	if pilots != nil {
+		r.pivotButtons(pilots)
 	}
 	hidePrintless(r.doc.Sheets, noPrint)
 	r.linkNames()

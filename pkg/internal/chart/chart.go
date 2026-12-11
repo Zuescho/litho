@@ -114,6 +114,36 @@ type Chart struct {
 	// it: an OOXML surface group is a [Surface] group of Groups, an ODF
 	// one is left out of them.
 	Surface bool
+	// PivotSource names the pivot table an OpenDocument chart draws
+	// (LibreOffice's loext:data-pilot-source on chart:chart), "" for none.
+	// The renderer does not read it: the converter that holds the pivot
+	// tables resolves it into [Chart.FieldButtons].
+	PivotSource string
+	// FieldButtons, when set, marks a chart drawn from a pivot table, on
+	// which LibreOffice draws the table's field buttons and keeps its
+	// legend at least [pivotLegendWidth] and [pivotLegendHeight] of the
+	// chart. Only LibreOffice's rules read it.
+	FieldButtons *FieldButtons
+}
+
+// FieldButtons are the field buttons LibreOffice draws on a chart drawn
+// from a pivot table: the page fields in a band across the chart's top,
+// the row fields in a band across its bottom, the column fields and the
+// data field above the legend's entries.
+type FieldButtons struct {
+	Page, Row, Legend []FieldButton
+}
+
+// FieldButton is one field button of a pivot chart.
+type FieldButton struct {
+	// Label is the text the button shows.
+	Label string
+	// Data marks the button of the pivot table's data field: lighter, and
+	// without a drop-down arrow.
+	Data bool
+	// Filtered draws the drop-down arrow blue: the field hides some of its
+	// members.
+	Filtered bool
 }
 
 // Rules is the application whose automatic chart layout a [Chart] follows.

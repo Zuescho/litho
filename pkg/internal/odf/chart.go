@@ -305,6 +305,9 @@ func (r *chartReader) read(ch *Element) {
 	r.textDefault = r.textStyle(chStyle, chart.TextStyle{Families: []string{chartFont}, Size: 10, Color: typeset.Black})
 	c.Area = chart.Frame{Fill: r.fill(chStyle, &chart.Paint{Color: typeset.Color{R: 1, G: 1, B: 1, A: 1}}), Border: r.lineOf(chStyle, nil)}
 	r.table = readLocalTable(ch.Child(NSTable, "table"))
+	// LibreOffice names the pivot table a chart draws on its chart:chart,
+	// an extension of ODF 1.3 its converters resolve.
+	c.PivotSource = ch.A(NSLOExt, "data-pilot-source")
 	if t := ch.Child(NSChart, "title"); t != nil {
 		c.Title = r.title(t, 13, false)
 		r.placeTitle(ch, t, c.Title)

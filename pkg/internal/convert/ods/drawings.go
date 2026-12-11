@@ -185,6 +185,9 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 	c.OmitHidden = visible
 	c.Locale = r.locale
 	r.linked = append(r.linked, linkedChart{chart: c, visible: visible})
+	if c.PivotSource != "" {
+		r.pivots = append(r.pivots, c)
+	}
 	return c
 }
 

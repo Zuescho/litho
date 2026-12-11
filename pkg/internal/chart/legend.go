@@ -366,6 +366,21 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	for _, v := range rowH {
 		h += v
 	}
+	// buttons is the room a pivot chart's legend gives its field buttons
+	// above the entries, in place of the top pad (legendButtons).
+	pivot := rd.c.FieldButtons != nil && !office && !officeSide
+	buttons := 0.0
+	if pivot {
+		n := len(rd.c.FieldButtons.Legend)
+		if buttons = legendButtons(n, side); buttons > 0 {
+			h += buttons - yPad
+		}
+		if n > 0 && !side {
+			w = max(w, float64(float64(n)*(legendButtonWidth+fieldButtonGap))+fieldButtonGap)
+		}
+		w = max(w, float64(page.Width*pivotLegendWidth))
+		h = max(h, float64(page.Height*pivotLegendHeight))
+	}
 	var x, y float64
 	corner := false
 	switch lg.Position {
@@ -381,8 +396,13 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		}
 	case LegendBottom:
 		x, y = page.X+float64(page.Width/2)-float64(w/2), rem.Y+rem.Height-legendTopMargin-h
-		if office {
+		switch {
+		case office:
 			y = page.Y + page.Height - officePad - h
+		case pivot:
+			// A pivot chart's legend stands on the band of its row
+			// buttons, or on the chart's bottom (pivotLegendWidth).
+			y = rem.Y + rem.Height - h
 		}
 	case LegendTopRight:
 		x, y = page.X+page.Width-legendSideMargin-w, rem.Y+legendTopMargin
@@ -432,6 +452,11 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	x = max(page.X, min(x, page.X+page.Width-w))
 	y = max(page.Y, min(y, page.Y+page.Height-h))
 	rd.frame(typeset.Rect{X: x, Y: y, Width: w, Height: h}, lg.Frame)
+	entriesTop := yPad
+	if buttons > 0 {
+		rd.drawLegendButtons(typeset.Rect{X: x, Y: y, Width: w, Height: h}, side)
+		entriesTop = buttons
+	}
 	cx := x + leftPad
 	for c := 0; c < cols; c++ {
 		if sized.Width > 0 {
@@ -442,7 +467,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			pitch := w / float64(cols)
 			cx = officeSizedLeft(x+float64(float64(c)*pitch), pitch, widest, fs, inset) - symPlus
 		}
-		cy := y + yPad
+		cy := y + entriesTop
 		for r := 0; r < rows; r++ {
 			i := c + r*cols
 			if i >= n {
