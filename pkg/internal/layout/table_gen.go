@@ -240,6 +240,9 @@ type tableData struct {
 	// cell, that avoids a break inside it breaks where it stands rather
 	// than move to the next page first, 0 for none ([nestedRowBreaks]).
 	tallKept float64
+	// spanLast reports a table whose cells spanning rows give the height
+	// their rows lack to the last of them ([tableData.spreadSpan]).
+	spanLast bool
 	// hl holds the collapsed border of every row edge, (rows + 1) by
 	// columns, and vl of every column edge, rows by (columns + 1).
 	hl, vl []cborder
@@ -678,6 +681,7 @@ func (e *engine) buildTable(w, t *box, raw []*box) {
 	w.tdata, t.tdata = td, td
 	if !e.opts.BrowserRules && t.st.WordRules == 0 {
 		td.tallKept = e.pageH
+		td.spanLast = true
 	}
 	t.parent = w
 	raw = dropSpaces(raw)

@@ -211,8 +211,8 @@ func TestTable_RowSpanAndTableHeight(t *testing.T) {
 	tm := tableOf(t, doc(table(nil,
 		tr(nil, spans(td(mods(height(50)), ""), 1, 2), td(cell, "")),
 		tr(nil, td(cell, "")))), page(100, 100))
-	if a, b := pxOf(tm.rows[0].box.h), pxOf(tm.rows[1].box.h); a != 25 || b != 25 {
-		t.Errorf("rows %v and %v, want 25 each: the spanning cell's excess spread", a, b)
+	if a, b := pxOf(tm.rows[0].box.h), pxOf(tm.rows[1].box.h); a != 10 || b != 40 {
+		t.Errorf("rows %v and %v, want 10 and 40: the spanning cell's excess in the last row, by Writer's rules", a, b)
 	}
 	tm = tableOf(t, doc(table(mods(height(100)), tr(nil, td(cell, "")), tr(nil, td(cell, "")))), page(100, 200))
 	if a, h := pxOf(tm.rows[0].box.h), pxOf(tm.table.borderH()); a != 50 || h != 100 {

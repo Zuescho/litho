@@ -742,3 +742,46 @@ func TestTableSplit_NestedSpanningCellLines(t *testing.T) {
 		__RR
 		____`)
 }
+
+// spanTable is a table of two rows, a blue line in the first cell of
+// each, beside a red cell of n lines that spans both, every line 2 units
+// tall.
+func spanTable(n int, m ...func(*css.Style)) *Node {
+	span := td(mods(fg(red), valign(css.AlignTop)), "a")
+	for range n - 1 {
+		span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"))
+	}
+	spans(span, 1, 2)
+	blue := func() *Node { return td(mods(fg(blue), valign(css.AlignTop)), "b") }
+	return doc(deep(table(nil, tr(nil, blue(), span), tr(nil, blue())), append([]func(*css.Style){font(2), wpBreaks}, m...)...))
+}
+
+// TestTableRows_SpanExcessToLastRow gives the height the rows of a cell
+// spanning them lack to the last row under Writer's rules, the first row
+// as tall as its own line, and shares it among them under Chromium's.
+func TestTableRows_SpanExcessToLastRow(t *testing.T) {
+	res := runWith(t, spanTable(4), Options{Page: page(4, 10)})
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		BBRR
+		BBRR
+		__RR
+		__RR
+		__RR
+		__RR
+		____
+		____`)
+	res = runWith(t, spanTable(4), Options{Page: page(4, 10), BrowserRules: true})
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		__RR
+		__RR
+		BBRR
+		BBRR
+		__RR
+		__RR
+		____
+		____`)
+}

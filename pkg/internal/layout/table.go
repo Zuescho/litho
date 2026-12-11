@@ -1264,7 +1264,7 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 			have += h
 		}
 		if extra := cd.natH - have; extra > eps {
-			spreadFree(hs, exact[cd.row:cd.row+cd.rowSpan], extra)
+			td.spreadSpan(hs, exact[cd.row:cd.row+cd.rowSpan], extra)
 		}
 	}
 	for r := range td.rows {
@@ -1298,6 +1298,35 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 		}
 	}
 	return rowH, base, hasBase
+}
+
+// spreadSpan gives the rows hs, which a cell spans, the height extra they
+// lack to hold it, the exact ones aside: under Writer's rules
+// ([tableData.spanLast]) the last of them takes it all, the rows above
+// keeping the height of their own cells; otherwise the rows share it in
+// proportion to their heights, as Chromium sizes them (CSS Tables 3,
+// 3.7.3 leaves the distribution open).
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer (Gotenberg 9.10.3) prints a cell of 30 lines
+//     spanning two rows of 3 lines, of 2 and 6 lines, and spanning three
+//     rows of 5, 1 and 2 lines with the rows above the last as tall as
+//     their own lines, the last row holding the rest.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) shares it in
+//     proportion: rows of 2 and 6 lines beside 30 lines print 106 and
+//     256 pt tall.
+func (td *tableData) spreadSpan(hs []float64, exact []bool, extra float64) {
+	if !td.spanLast {
+		spreadFree(hs, exact, extra)
+		return
+	}
+	for i := len(hs) - 1; i >= 0; i-- {
+		if i < len(exact) && !exact[i] {
+			hs[i] += extra
+			return
+		}
+	}
 }
 
 // spreadRows spreads the excess extra of a table's height over the rows
