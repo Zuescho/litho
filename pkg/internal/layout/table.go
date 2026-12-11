@@ -1441,7 +1441,7 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 	gap := vs
 	td.seqs = nil
 	for _, c := range td.cells {
-		c.cell.split, c.cell.struts = false, nil
+		c.cell.split, c.cell.struts, c.cell.cuts = false, nil, nil
 	}
 	rowH = slices.Clone(rowH)
 	td.rowH = rowH
@@ -1575,10 +1575,24 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 		r := u.lo
 		rowTop := y
 		cells := td.splitCells(r, e.opts.BrowserRules)
+		own := len(cells)
+		cells = append(cells, td.spanParts(r, rowTop, e.opts.BrowserRules)...)
+		// holds reports a cell whose bottom the row's bottom follows: its
+		// own, and one spanning rows that ends in it and grows it.
+		holds := func(i int) bool {
+			cd := cells[i].c.cell
+			return i < own || !td.spansOverflow && cd.row+cd.rowSpan-1 == r
+		}
+		// jumps is the room the cuts skipped between the end of a piece's
+		// page and the top of the next piece, under a copy of the header:
+		// a row sliced at a cut keeps its height below them.
+		jumps := 0.0
 		bottom := func() float64 {
-			b := rowH[r]
-			for _, sc := range cells {
-				b = max(b, sc.bottom)
+			b := rowH[r] + jumps
+			for i, sc := range cells {
+				if holds(i) {
+					b = max(b, sc.bottom)
+				}
 			}
 			return b
 		}
@@ -1611,6 +1625,9 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 			}
 			for _, sc := range cells {
 				if sc.has {
+					if sc.span {
+						sc.c.cell.split, sc.c.cell.off = true, 0
+					}
 					sc.open(inner - rowTop)
 				}
 			}
@@ -1618,6 +1635,12 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 			if !repeatFoot {
 				y1 = max(rowTop+pieceEnd(cells, end-rowTop), pieceTop)
 			}
+			for _, sc := range cells[own:] {
+				if sc.has {
+					sc.c.cell.cuts = append(sc.c.cell.cuts, spanCut{end: y1, at: at})
+				}
+			}
+			jumps += max(at-end, 0)
 			seq = append(seq, placedRow{r: r, piece: true, y0: pieceTop, y1: y1, cutTop: cutTop, cutBottom: true, first: first})
 			endPage(end+gap, repeatFoot, repeatHead)
 			pieceTop, cutTop, first = at, true, false
@@ -1629,8 +1652,24 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 		pr := placedRow{r: r}
 		if !first {
 			pr = placedRow{r: r, piece: true, y0: pieceTop, y1: rowTop + h, cutTop: true}
-			for _, sc := range cells {
+			for _, sc := range cells[:own] {
 				sc.c.cell.split = true
+			}
+		}
+		// A cell spanning rows below this one that the breaks grew grows
+		// the last of them.
+		for _, sc := range cells[own:] {
+			cd := sc.c.cell
+			last := cd.row + cd.rowSpan - 1
+			if last <= r || td.spansOverflow || td.exactRow(last) {
+				continue
+			}
+			below := h
+			for k := r + 1; k <= last; k++ {
+				below += gap + rowH[k]
+			}
+			if need := sc.bottom - below; need > eps {
+				rowH[last] += need
 			}
 		}
 		seq = append(seq, pr)
@@ -1706,7 +1745,7 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 					y = p + contStart(u, false)
 				}
 				onPage = 0
-				td.breakSpans(u.lo, p, y, rowH, gap)
+				td.cutSpans(u.lo, p, y, rowH, gap, e.opts.BrowserRules)
 			}
 			if single && y+u.h+footNeed(u) > e.rowsBottom(td, page)+eps {
 				split(u, true)
@@ -1875,8 +1914,9 @@ func (td *tableData) edgeHalf(above int) float64 {
 // whole: rows joined by break-before or break-after avoid between them, or
 // by break-inside avoid on their row group, as long as the unit stays
 // within room (CSS Fragmentation 3, 3.1 and 3.2). Rows a row-spanning cell
-// joins break between them when paginating, the spanning cell sliced at
-// the cut, as Writer breaks them; off the page cuts they stay one unit.
+// joins break between them when paginating, the spanning cell breaking
+// between its lines at the cut ([tableData.spanParts]); off the page cuts
+// they stay one unit.
 func (e *engine) rowUnits(td *tableData, rowH []float64, gap, room float64) []rowUnit {
 	lo, hi := td.headN, len(td.rows)-td.footN
 	reach := make([]int, len(td.rows))

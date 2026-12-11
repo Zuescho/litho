@@ -175,6 +175,16 @@ type cellData struct {
 	split  bool
 	off    float64
 	struts []cellStrut
+	// cuts are the page breaks through a cell spanning rows, in order:
+	// each fragment of its box ends at a cut's end and the next starts at
+	// its at ([painter.spanFragments]).
+	cuts []spanCut
+}
+
+// spanCut is a page break through a cell spanning rows, in flow
+// positions: the fragment above it ends at end, the next starts at at.
+type spanCut struct {
+	end, at float64
 }
 
 // cellStrut is a gap opened inside a cell where its row breaks across pages
@@ -243,6 +253,19 @@ type tableData struct {
 	// spanLast reports a table whose cells spanning rows give the height
 	// their rows lack to the last of them ([tableData.spreadSpan]).
 	spanLast bool
+	// spansOverflow reports a table whose cells spanning rows, broken
+	// across pages, overflow the last row they span rather than grow it,
+	// as Chromium prints them ([tableData.cutSpans]): the rows keep the
+	// heights they took before the breaks.
+	//
+	// # Corpus evidence
+	//
+	//   - probe, html: Chromium 156 (Gotenberg 9.10.3) prints a cell of 30
+	//     lines spanning two rows, broken at the page's end, as tall as
+	//     before the break, 364.2 pt over the two pages; its last line runs
+	//     past its bottom border by the room the break left at the page's
+	//     foot.
+	spansOverflow bool
 	// hl holds the collapsed border of every row edge, (rows + 1) by
 	// columns, and vl of every column edge, rows by (columns + 1).
 	hl, vl []cborder
@@ -683,6 +706,7 @@ func (e *engine) buildTable(w, t *box, raw []*box) {
 		td.tallKept = e.pageH
 		td.spanLast = true
 	}
+	td.spansOverflow = e.opts.BrowserRules
 	t.parent = w
 	raw = dropSpaces(raw)
 	var captions, groups, pending, loose []*box

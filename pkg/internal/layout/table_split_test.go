@@ -318,6 +318,27 @@ func TestTableSplit_SpanningCellLines(t *testing.T) {
 		____
 		____
 		____`, wpLetters)
+	// Rows of an exact height move the line too.
+	exact := func(h float64) *Node {
+		return tr(mods(func(s *css.Style) { s.Height, s.ExactHeight = css.Pts(px(h)), true }), td(nil, ""))
+	}
+	span = td(mods(fg(red), valign(css.AlignTop)), "a")
+	span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"), br(sty()), txt(sty(fg(red)), "a"))
+	spans(span, 1, 3)
+	first := exact(1)
+	first.Children = append([]*Node{span}, first.Children...)
+	root = doc(deep(table(mods(collapse), first, exact(2.5), exact(2.5)), font(2)))
+	assertPages(t, run(t, root, page(4, 5)), 5, `
+		RR__
+		RR__
+		RR__
+		RR__
+		____
+		RR__
+		RR__
+		____
+		____
+		____`, wpLetters)
 }
 
 // TestTable_ExactHeightRow keeps a row of an exact height at its height,
@@ -783,5 +804,44 @@ func TestTableRows_SpanExcessToLastRow(t *testing.T) {
 		__RR
 		__RR
 		____
+		____`)
+}
+
+// TestTableSplit_SpanningCellCut breaks a cell spanning two rows between
+// its lines where a page cuts it, the rows beside it staying where they
+// stand: under Writer's rules the last row grows to hold the lines that
+// move to the next page, under Chromium's the rows keep their heights.
+func TestTableSplit_SpanningCellCut(t *testing.T) {
+	res := runWith(t, spanTable(4), Options{Page: page(4, 5)})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		BBRR
+		BBRR
+		____`)
+	assertPixels(t, res, 2, `
+		__RR
+		__RR
+		__RR
+		__RR
+		____`)
+	res = runWith(t, spanTable(4), Options{Page: page(4, 5), BrowserRules: true})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		__RR
+		__RR
+		____`)
+	assertPixels(t, res, 2, `
+		BBRR
+		BBRR
+		__RR
+		__RR
 		____`)
 }
