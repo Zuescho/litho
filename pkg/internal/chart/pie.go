@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -181,6 +182,10 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		if total <= 0 {
 			continue
 		}
+		var shares []float64
+		if rd.office() {
+			shares = officeShares(vals, n, total)
+		}
 		r0 := hole + float64(float64(si)*ringW)
 		r1 := r0 + ringW
 		a := start
@@ -239,7 +244,11 @@ func (rd *renderer) pies(plot typeset.Rect) {
 				}
 				wrap = math.Max(float64(rd.page.Width*share)-2*officeLabelInsetX, 1)
 			}
-			b := rd.measure(rd.labelText(g, s, j, v, lb, math.Abs(v)/total), lb.Style, wrap)
+			pct := math.Abs(v) / total
+			if shares != nil && wholePercent(percentCode(lb)) {
+				pct = shares[j]
+			}
+			b := rd.measure(rd.labelText(g, s, j, v, lb, pct), lb.Style, wrap)
 			if b == nil {
 				continue
 			}
@@ -714,4 +723,67 @@ func turnAngle(a float64) float64 {
 		return math.Mod(a, 360)
 	}
 	return a
+}
+
+// officeShares returns the shares of the first n points of vals, whose
+// magnitudes sum to total, as Office writes them in whole percents: each
+// point's percentage, its magnitude times 100 over the total, rounded
+// down, the points of the largest remainders, first in order among equal
+// ones, given a percent more until the whole is 100 (the largest
+// remainder method). A point that is no number keeps NaN.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx
+//     labels its pie of 3, 2, 5, 0 and 2 "25%", "17%", "41%", "0%" and
+//     "17%" in Excel, where each rounded alone sums to 101.
+//   - litho/pptx: deck-quarterly-report labels its doughnut of 7, 4.5
+//     and 2.3 "51%", "32%" and "17%" in PowerPoint.
+//   - libreoffice/pptx: chart2/percentage-number-formats.pptx labels its
+//     pie of 8.2, 3.2, 1.4 and 1.2 "58%" in a label of General format,
+//     its other labels of 0.00% format "22.86%" and "8.57%" unadjusted.
+//   - poi/xlsx: spreadsheet/45544.xlsx labels its 3-D pie in 0.0% with
+//     the shares each rounded alone, 99.9 in all.
+func officeShares(vals Data, n int, total float64) []float64 {
+	out := make([]float64, n)
+	rem := make([]float64, n)
+	left := 100.0
+	for j := range n {
+		v, ok := vals.number(j)
+		if !ok {
+			out[j], rem[j] = math.NaN(), -1
+			continue
+		}
+		p := math.Abs(v) * 100 / total
+		out[j] = math.Floor(p)
+		rem[j] = p - out[j]
+		left -= out[j]
+	}
+	order := make([]int, n)
+	for j := range order {
+		order[j] = j
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(rem[b], rem[a]) })
+	for _, j := range order {
+		if left < 0.5 || rem[j] <= 0 {
+			break
+		}
+		out[j]++
+		left--
+	}
+	for j := range out {
+		out[j] /= 100
+	}
+	return out
+}
+
+// wholePercent reports a number format that writes a percentage without
+// decimals: one with no digit placeholder after a decimal point.
+func wholePercent(code string) bool {
+	for i := 0; i+1 < len(code); i++ {
+		if code[i] == '.' && strings.IndexByte("0#?", code[i+1]) >= 0 {
+			return false
+		}
+	}
+	return true
 }

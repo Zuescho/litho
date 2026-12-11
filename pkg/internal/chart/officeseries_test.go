@@ -709,3 +709,34 @@ func TestRender_OfficeScatterXFromZero(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficePiePercents holds an Office pie's whole percentages to
+// the largest remainder method ([officeShares]), summing to 100, where a
+// label of decimals and LibreOffice's rules round each share alone.
+func TestRender_OfficePiePercents(t *testing.T) {
+	for _, tc := range []struct {
+		rules  Rules
+		format string
+		want   []string
+	}{
+		{OfficeRules, "", []string{"25%", "17%", "41%", "17%"}},
+		{OfficeRules, "0.0%", []string{"25.0%", "16.7%", "41.7%", "16.7%"}},
+		{LibreOfficeRules, "", []string{"25%", "17%", "42%", "17%"}},
+	} {
+		s := &Series{Values: Data{Values: nums(3, 2, 5, 0, 2), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowPercent: true, PercentFormat: tc.format, Placement: LabelCenter, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+		c := &Chart{Rules: tc.rules, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		got := texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}))
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("rules %v, format %q: labels %q, want %q", tc.rules, tc.format, got, tc.want)
+		}
+	}
+}
+
+func TestWholePercent(t *testing.T) {
+	for code, want := range map[string]bool{"0%": true, "General": true, "#,##0%": true, "0.0%": false, "0.##%": false, `"a.b" 0%`: true} {
+		if got := wholePercent(code); got != want {
+			t.Errorf("wholePercent(%q) = %v, want %v", code, got, want)
+		}
+	}
+}

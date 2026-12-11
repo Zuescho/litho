@@ -472,20 +472,26 @@ func (rd *renderer) labelText(g *Group, s *Series, j int, v float64, lb Labels, 
 		}
 	}
 	if lb.ShowPercent && !math.IsNaN(pct) && (g.Kind == Pie || g.Kind == Doughnut || g.Grouping == PercentStacked) {
-		f := lb.PercentFormat
-		if f == "" {
-			f = "0%"
-			if !lb.ShowValue && strings.Contains(lb.Format, "%") {
-				f = lb.Format
-			}
-		}
-		parts = append(parts, formatLabel(f, pct, rd.c.Locale))
+		parts = append(parts, formatLabel(percentCode(lb), pct, rd.c.Locale))
 	}
 	sep := lb.Separator
 	if sep == "" {
 		sep = defaultSeparator(lb, rd.c.Rules)
 	}
 	return strings.Join(parts, sep)
+}
+
+// percentCode returns the number format of a data label's percentage:
+// its own, else the label's when it shows no value and its format is a
+// percentage, else 0%.
+func percentCode(lb Labels) string {
+	if lb.PercentFormat != "" {
+		return lb.PercentFormat
+	}
+	if !lb.ShowValue && strings.Contains(lb.Format, "%") {
+		return lb.Format
+	}
+	return "0%"
 }
 
 // defaultSeparator returns what joins the parts of a data label that
