@@ -303,6 +303,9 @@ func isoSegment(tri [3]gridPoint, level float64) (gridPoint, gridPoint, bool) {
 // legend leaves: a dry run of the layout without the legend finds the
 // bands the legend first lists, a second one with that legend the axis
 // the plot then takes, whose bands the legend lists and the plot cuts.
+// Under [OfficeRules] a contour, whose value axis seen from above has no
+// length to count on, takes the bands of its surface in Office's 3-D view
+// (officeContourView).
 func (rd *renderer) surfaceBands(g *Group) ([]float64, *dim) {
 	if rd.levels != nil {
 		return rd.levels, rd.surfaceY
@@ -310,16 +313,39 @@ func (rd *renderer) surfaceBands(g *Group) ([]float64, *dim) {
 	if len(rd.c.Groups) == 0 || rd.c.Groups[0] != g {
 		return nil, nil
 	}
-	c := *rd.c
+	base := *rd.c
+	twin := rd.office() && !g.ThreeD && base.View3D != nil
+	if twin {
+		v := *base.View3D
+		v.RotX, v.RotY, v.Perspective, v.RightAngle = officeContourView.RotX, officeContourView.RotY, officeContourView.Perspective, false
+		base.View3D = &v
+	}
+	c := base
 	c.Legend = nil
-	first := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &c, page: rd.page, points: rd.points}
+	first := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &c, page: rd.page, points: rd.points, twin: twin}
 	first.render(rd.page)
 	if first.surfaceY == nil {
 		return nil, nil
 	}
-	second := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: rd.c, page: rd.page, points: rd.points}
+	second := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &base, page: rd.page, points: rd.points, twin: twin}
 	second.levels, second.surfaceY = surfaceLevels(first.surfaceY), first.surfaceY
 	second.render(rd.page)
 	rd.levels, rd.surfaceY = surfaceLevels(second.surfaceY), second.surfaceY
 	return rd.levels, rd.surfaceY
 }
+
+// officeContourView is the view Office counts a contour's bands in: the
+// 3-D view it gives a surface chart, rotX 15, rotY 20 and perspective 30,
+// in the contour's frame.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: chart-surface's contour and wireframe contour, frames
+//     448.8 by 240.2 pt, data 0.1 to 5.1, print three bands, 0-2, 2-4 and
+//     4-6, and the value labels 0 to 6 by 2, as its 3-D surface and
+//     wireframe 3-D surface of the same data and frame size, seen at rotX
+//     15, rotY 20, perspective 30. Seen from above the value axis has no
+//     length, and its own count gives one band, 0-10.
+//   - No contour in the Excel and Word corpora: Excel's and Word's are not
+//     measured.
+var officeContourView = View3D{RotX: 15, RotY: 20, Perspective: 30}

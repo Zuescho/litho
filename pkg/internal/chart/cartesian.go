@@ -95,6 +95,10 @@ type dim struct {
 	// at its ends, which Office counts and breaks those labels on
 	// (officeLabelCount); 0 counts them on the plot area itself.
 	bare float64
+	// fixed, when not nil, is the scale d takes in place of its automatic
+	// one: a contour's, its surface's in Office's 3-D view
+	// (officeContourView).
+	fixed *scale
 
 	// The geometry of the last layout pass.
 	inner  typeset.Rect
@@ -677,6 +681,10 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 			} else {
 				y = &dim{ax: c.axisAt(key), zero: true, border: true, other: x, vertical: !horizontal, loc: c.Locale}
 				y.lo, y.hi = math.Inf(1), math.Inf(-1)
+				if g.Kind == Surface && !g.ThreeD && rd.office() && !rd.twin && rd.levels != nil && rd.surfaceY != nil {
+					sc := rd.surfaceY.sc
+					y.fixed = &sc
+				}
 				if y.ax != nil {
 					y.format = y.ax.Format
 				}
@@ -908,6 +916,10 @@ func (rd *renderer) fitScale(d *dim) {
 		return
 	}
 	opt := scaleOptions{zero: d.zero, border: d.border, maxCount: maxAutoTicks}
+	if d.fixed != nil {
+		d.sc = *d.fixed
+		return
+	}
 	d.sc = d.auto(opt)
 	if !d.labelled() {
 		return

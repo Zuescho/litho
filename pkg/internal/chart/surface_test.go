@@ -121,3 +121,41 @@ func TestClipLevel(t *testing.T) {
 		t.Errorf("parts %+v miss the crossing at u 1", above)
 	}
 }
+
+// TestLegend_OfficeContourBands gives an Office contour, whose value axis
+// seen from above has no length, the bands of its surface in Office's 3-D
+// view (officeContourView), and the value labels of that scale.
+func TestLegend_OfficeContourBands(t *testing.T) {
+	render := func(threeD bool, view View3D) ([]string, []string) {
+		c := surfaceChart(false, view)
+		c.Axes[1].Min, c.Axes[1].Max, c.Axes[1].MajorUnit = math.NaN(), math.NaN(), math.NaN()
+		for _, ax := range c.Axes {
+			ax.Labels, ax.Style = LabelNextTo, TextStyle{Size: 12}
+		}
+		g := c.Groups[0]
+		g.ThreeD, g.Bands = threeD, nil
+		g.Series = nil
+		for i, row := range [][]float64{{5.1, 3.1, 2.1, 2.1, 3.1, 5.1}, {3.6, 1.6, 0.6, 0.6, 1.6, 3.6}, {3.1, 1.1, 0.1, 0.1, 1.1, 3.1}, {3.6, 1.6, 0.6, 0.6, 1.6, 3.6}, {5.1, 3.1, 2.1, 2.1, 3.1, 5.1}} {
+			g.Series = append(g.Series, &Series{Index: i, Name: string(rune('A' + i)), Values: Data{Values: nums(row...), Cached: true}})
+		}
+		c.Legend = &Legend{Position: LegendBottom, Style: TextStyle{Size: 12}}
+		c.PowerPoint = true
+		c.Title = &Title{Text: "Contour", Style: TextStyle{Size: 18.62}}
+		var bands []string
+		all := texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 448.8, Height: 240.2}))
+		for _, s := range all {
+			if len(s) > 1 && s[0] >= '0' && s[0] <= '9' && slices.Contains([]byte(s), '-') {
+				bands = append(bands, s)
+			}
+		}
+		return bands, all
+	}
+	surface, _ := render(true, officeContourView)
+	contour, labels := render(false, View3D{RotX: 90, Depth: 100})
+	if len(surface) < 2 || !slices.Equal(contour, surface) {
+		t.Errorf("contour bands %q, want its surface's %q", contour, surface)
+	}
+	if !slices.Contains(labels, "6") || slices.Contains(labels, "10") {
+		t.Errorf("contour texts %q, want the value labels of its surface's scale, to 6", labels)
+	}
+}

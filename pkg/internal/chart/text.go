@@ -524,4 +524,7 @@ type renderer struct {
 	// dimension the plot drew the surface against.
 	levels   []float64
 	surfaceY *dim
+	// twin marks a dry run of a contour in Office's 3-D view
+	// (officeContourView), which counts its own value axis.
+	twin bool
 }
