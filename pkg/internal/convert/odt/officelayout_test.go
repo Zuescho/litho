@@ -70,6 +70,54 @@ func TestLineRule_Fields(t *testing.T) {
 	}
 }
 
+// TestWriterTwips_Lengths takes a paragraph's fixed and minimum line
+// heights, its spacing above and below and its padding above and below
+// in whole twips, rounded, as Writer keeps them: 0.65 cm is 368.50 twips
+// and 0.62 cm 351.50, 17.03 pt 340.6 and 0.04 in 57.6.
+func TestWriterTwips_Lengths(t *testing.T) {
+	cm := func(v float64) float64 { return v / 2.54 * 72 }
+	b := &builder{}
+	ts := textState{size: 12}
+	st := baseStyle()
+	b.lineRule(st, paraState{line: lineFixed, lineVal: cm(0.65)}, ts)
+	if got := st.LineHeight.Value * 20; !near(got, 369, 1e-9) {
+		t.Errorf("fixed 0.65 cm: %v twips, want 369", got)
+	}
+	st = baseStyle()
+	b.lineRule(st, paraState{line: lineAtLeast, lineVal: 17.03}, ts)
+	if got := st.MinLineHeight * 20; !near(got, 341, 1e-9) {
+		t.Errorf("at least 17.03 pt: %v twips, want 341", got)
+	}
+	st = baseStyle()
+	var p paraState
+	p.margin[css.Top], p.margin[css.Bottom] = cm(0.62), cm(0.65)
+	p.padding[css.Top], p.padding[css.Bottom] = 2.88, 2.88
+	b.applyPara(st, p, ts)
+	got := [4]float64{st.Margin[css.Top].Value * 20, st.Margin[css.Bottom].Value * 20, st.Padding[css.Top].Value * 20, st.Padding[css.Bottom].Value * 20}
+	want := [4]float64{351, 369, 58, 58}
+	for i := range got {
+		if !near(got[i], want[i], 1e-9) {
+			t.Errorf("margins and paddings above and below %v twips, want %v", got, want)
+			break
+		}
+	}
+}
+
+// TestConvert_CellPaddingTwips spaces the rows of a table whose cells pad
+// 0.04 in, 57.6 twips, by their 12 point Liberation Serif line, 276
+// twips, and twice 58 twips, as LibreOffice prints them.
+func TestConvert_CellPaddingTwips(t *testing.T) {
+	auto := `<style:style style:name="C" style:family="table-cell"><style:table-cell-properties fo:padding="0.04in" fo:border="none"/></style:style>` +
+		`<style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0cm"/></style:style>`
+	row := `<table:table-row><table:table-cell table:style-name="C"><text:p text:style-name="P">Xg</text:p></table:table-cell></table:table-row>`
+	body := `<table:table table:name="T"><table:table-column/>` + row + row + `</table:table>`
+	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	ls := lines(res.Pages[0])
+	if len(ls) != 2 || !near((ls[1].y-ls[0].y)*20, 392, 1e-6) {
+		t.Errorf("lines %+v, want two 392 twips apart", ls)
+	}
+}
+
 // TestConvert_SingleSpacing lays paragraphs that set no line height out
 // and checks their baselines against LibreOffice's print of the same
 // paragraphs: a line takes its height from its own text, not from its

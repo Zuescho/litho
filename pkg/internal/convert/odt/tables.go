@@ -269,6 +269,8 @@ func (b *builder) cell(c *odf.Element, tb *tableBuild, header bool) *layout.Node
 	for i := range pad {
 		st.Padding[i] = css.Pts(pad[i])
 	}
+	st.Padding[css.Top] = css.Pts(writerTwips(pad[css.Top]))
+	st.Padding[css.Bottom] = css.Pts(writerTwips(pad[css.Bottom]))
 	if v := props.Get("fo:background-color"); v != "" {
 		if col, ok := odf.ParseColor(v); ok {
 			st.BackgroundColor = cssColor(col)

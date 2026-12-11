@@ -330,19 +330,46 @@ func (b *builder) lineRule(st *css.Style, p paraState, t textState) {
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: p.lineVal}
 	case lineFixed:
 		st.LineRule = css.LineRuleExact
-		st.LineHeight = css.Pts(p.lineVal)
+		st.LineHeight = css.Pts(writerTwips(p.lineVal))
 	case lineAtLeast:
 		st.LineRule = css.LineRuleMultiple
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: 1}
-		st.MinLineHeight = p.lineVal
+		st.MinLineHeight = writerTwips(p.lineVal)
 	case lineSpacing:
 		// Writer adds the leading below the glyphs of each line, and once
 		// more above the paragraph's first line.
-		lead := max(p.lineVal, 0)
+		lead := writerTwips(max(p.lineVal, 0))
 		st.LineRule = css.LineRuleMultiple
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: 1 + lead/math.Max(b.lineRatio(t)*t.size, 1)}
-		st.Padding[css.Top] = css.Pts(p.padding[css.Top] + lead)
+		st.Padding[css.Top] = css.Pts(writerTwips(p.padding[css.Top]) + lead)
 	}
+}
+
+// writerTwips returns the length v, in points, in whole twips, rounded:
+// Writer keeps a paragraph's fixed, minimum and added line height, its
+// spacing above and below and its padding, and a table cell's padding,
+// in twips, whatever unit the file states them in. The vertical lengths
+// are taken so; the horizontal ones are left as the file states them.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, Liberation Serif 12
+//     point paragraphs of fo:line-height, style:line-height-at-least,
+//     style:line-spacing, fo:margin-top and fo:margin-bottom of 0.50 to
+//     0.99 cm and 13 other lengths in cm, mm, in and pt (0.212 cm, 4.45
+//     mm, 0.2125 in, 17.03 pt): every line pitch and every space between
+//     paragraphs is the length in whole twips, rounded, in 315 of 315
+//     (0.62 cm, 351.496 twips, gives 351; 0.65 cm, 368.504 twips, gives
+//     369; 17.03 pt gives 341).
+//   - probe, odt: table cells and bordered paragraphs of fo:padding 0.100
+//     to 0.200 cm, 0.04 in, 0.0417 in, 1.3 mm and 2.65 pt: each row and
+//     each paragraph is its line and twice the padding in whole twips,
+//     rounded, in 50 of 50 (0.04 in, 57.6 twips, pads 58).
+//   - litho/odt: paper-* sets Arial 10 point table rows of fo:padding
+//     0.04 in 374 twips apart: 248 for the line at 108%, 58 above and
+//     below, 10 for the border.
+func writerTwips(v float64) float64 {
+	return math.Round(v*20) / 20
 }
 
 // textAligns maps fo:text-align (ODF 1.3, Part 3, 20.216; XSL 1.0, 7.16.9)
@@ -387,6 +414,10 @@ func (b *builder) applyPara(st *css.Style, p paraState, t textState) {
 	for i := range st.Margin {
 		st.Margin[i] = css.Pts(p.margin[i])
 		st.Padding[i] = css.Pts(p.padding[i])
+	}
+	for _, i := range [2]css.Side{css.Top, css.Bottom} {
+		st.Margin[i] = css.Pts(writerTwips(p.margin[i]))
+		st.Padding[i] = css.Pts(writerTwips(p.padding[i]))
 	}
 	if rtl {
 		// Writer gives fo:margin-left to the start of a right-to-left
