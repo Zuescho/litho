@@ -308,6 +308,14 @@ func (b *builder) geometry(c *odf.Element) frameGeom {
 		box := b.lineOf(c, g).box
 		g.x, g.y, g.w, g.h, g.hasW, g.hasH = box.X, box.Y, box.Width, box.Height, true, true
 	}
+	if c.Is(odf.NSDraw, "measure") {
+		// A dimension line states its points, its box bounds what it
+		// draws, placed as a frame is.
+		if m, ok := b.measure(c, g); ok {
+			box := m.Bounds
+			g.x, g.y, g.w, g.h, g.hasW, g.hasH = box.X, box.Y, box.Width, box.Height, true, true
+		}
+	}
 	if (c.Is(odf.NSDraw, "ellipse") || c.Is(odf.NSDraw, "circle")) && g.hasW && g.hasH {
 		if d, _, r := ellipsePart(c, g.w, g.h); d != "" {
 			g.x, g.y, g.w, g.h = g.x+r.X, g.y+r.Y, r.Width, r.Height
@@ -1743,6 +1751,16 @@ func xmlEscape(s string) string {
 func (b *builder) shape(c *odf.Element, g frameGeom, depth int) *layout.Node {
 	n := b.shapeBody(c, g)
 	alt := odf.Describe(c)
+	if c.Is(odf.NSDraw, "measure") {
+		// A dimension line draws its paragraph as its value.
+		if n != nil {
+			n.Alt = alt
+			if alt == "" {
+				n.Role = ""
+			}
+		}
+		return n
+	}
 	if text := b.shapeText(c, depth); text != nil && n != nil {
 		if n.Role == "Figure" {
 			n.Role = ""
@@ -1979,6 +1997,13 @@ func (b *builder) shapeBody(c *odf.Element, g frameGeom) *layout.Node {
 	}
 	if c.Is(odf.NSDraw, "line") {
 		return b.shapeNode(c, b.lineOf(c, g).picture())
+	}
+	if c.Is(odf.NSDraw, "measure") {
+		m, ok := b.measure(c, g)
+		if !ok {
+			return nil
+		}
+		return b.shapeNode(c, measurePicture(m))
 	}
 	src := shapeSVG(c, g)
 	if src == "" {

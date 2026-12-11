@@ -344,8 +344,12 @@ func TestRead_CaptionAndMeasure(t *testing.T) {
 		}
 	})
 	t.Run("measure", func(t *testing.T) {
+		// Impress's dimension line: 0.8 cm above its points, its guides
+		// 2 mm past it ([odf.ImpressMeasure]); the box grows by half the
+		// line's width on every side.
 		s := firstShape(t, flat{body: page(`<draw:measure svg:x1="1cm" svg:y1="2cm" svg:x2="5cm" svg:y2="2cm"/>`)})
-		if s.Geometry == nil || s.Geometry.Preset != "line" || !nearRect(s.Box, rect(1, 2, 4, 0)) {
+		pad := cm(1) - s.Box.X
+		if s.Kind != slides.KindPicture || s.Picture == nil || s.Picture.Vector == nil || pad < 0 || !near(s.Box.Y, cm(1)-pad) || !near(s.Box.Width, cm(4)+2*pad) || !near(s.Box.Height, cm(1)+2*pad) {
 			t.Errorf("shape = %+v", s)
 		}
 	})

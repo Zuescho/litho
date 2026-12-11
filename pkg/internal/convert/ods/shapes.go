@@ -15,7 +15,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
-	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -27,29 +26,10 @@ var (
 	poolStroke = odf.Color{R: 0x34, G: 0x65, B: 0xa4}
 )
 
-// measureHairline is the width LibreOffice strokes a dimension line of no
-// stroke width at: the 0.1 point every page of its PDF starts with, the
-// line naming no width of its own, where its guides are stroked at 0.
-//
-// # Corpus evidence
-//
-//   - libreoffice/ods: sc/LargeAnchorOffset.ods, sc/tdf137576_Measureline.ods,
-//     sc/tdf137081_RTL_page_anchored.ods and sc/measurelineHideColSave.ods
-//     stroke the dimension line under the page's "0.1 w" and each guide
-//     under "0 w".
-const measureHairline = 0.1
-
-// The dimension line defaults of LibreOffice's drawing item pool, in
-// points: the dimension line 0.8 cm from the measured points, the guides
-// starting 1 mm from them and passing the dimension line by 2 mm, the
-// arrowheads 2 mm wide (ODF 1.3, Part 3, 20.98 draw:line-distance, 20.90
-// draw:guide-overhang, 20.89 draw:guide-distance).
-const (
-	measureLineDistance  = 0.8 / 2.54 * 72
-	measureGuideOverhang = 0.2 / 2.54 * 72
-	measureGuideDistance = 0.1 / 2.54 * 72
-	measureArrowWidth    = 0.2 / 2.54 * 72
-)
+// poolArrowWidth is the width of a line end whose style states none:
+// 2 mm, LibreOffice's drawing item pool's (ODF 1.3, Part 3, 20.143 and
+// 20.146 leave it to the application).
+const poolArrowWidth = 0.2 / 2.54 * 72
 
 // shapeElement reports a drawing shape of ODF 1.3, Part 3, 10.3 and 10.6
 // that [reader.shape] draws.
@@ -69,8 +49,6 @@ func shapeElement(el *odf.Element) bool {
 type shapeArt struct {
 	draw   func(ctx context.Context) []typeset.Fragment
 	bounds typeset.Rect
-	// line is a dimension line's ends, which its text follows.
-	line [4]float64
 	// logic, when set, is the shape's unturned box, which the anchors of
 	// a shape resized with its cells place (ODF 1.3, Part 3, 19.661
 	// table:end-cell-address); nil for a line or a dimension line, whose
@@ -142,10 +120,7 @@ func (r *reader) shape(ts *tableState, el *odf.Element, at *sheet.Anchor) {
 	case "line", "connector":
 		art, ok = lineArt(el, line, dx, dy)
 	case "measure":
-		art, ok = measureArt(el, line, p, dx, dy)
-		if ok {
-			r.measureText(el, &art)
-		}
+		art, ok = r.measureArt(el, p, dx, dy)
 	default:
 		art, ok = r.geometryArt(el, paint, hatch, line, dx, dy)
 	}
@@ -452,7 +427,7 @@ func (r *reader) shapeLine(p odf.Props) *shapeStroke {
 		if mw, ok := odf.Length(p.Get("draw:marker-" + end + "-width")); ok && mw > 0 {
 			return mw
 		}
-		return measureArrowWidth
+		return poolArrowWidth
 	}
 	s.startArrow, s.endArrow = arrow("start"), arrow("end")
 	return s
@@ -558,86 +533,21 @@ func appendFrag(out []typeset.Fragment, f typeset.Fragment) []typeset.Fragment {
 	return append(out, f)
 }
 
-// measureArt draws a draw:measure (ODF 1.3, Part 3, 10.3.12), its points
-// moved by (dx, dy), as LibreOffice draws a dimension line: the
-// dimension line draw:line-distance to the left of the way from its
-// first point to its second, with its arrowheads, and a guide from each
-// point, starting draw:guide-distance from it and passing the dimension
-// line by draw:guide-overhang, the first and the second guide reaching
-// draw:start-guide and draw:end-guide further past their points;
-// [reader.measureText] adds the measured value.
-//
-// # Corpus evidence
-//
-//   - libreoffice/ods: sc/tdf137576_Measureline.ods, measured downwards,
-//     prints its dimension line right of its points.
-//   - libreoffice/ods: sc/measurelineHideColSave.ods, line distance 1.82
-//     mm, start guide 5.95 mm and end guide 7.31 mm, prints guides 24.87
-//     and 28.72 points long: from 4.95 and 6.31 mm past the points (the
-//     guide length less the 1 mm guide distance) to 2 mm past the
-//     dimension line.
-func measureArt(el *odf.Element, s *shapeStroke, p odf.Props, dx, dy float64) (shapeArt, bool) {
-	x1, y1, x2, y2, ok := lineEnds(el, dx, dy)
-	n := detmath.Hypot(x2-x1, y2-y1)
-	if !ok || s == nil || n == 0 {
+// measureArt draws a draw:measure (ODF 1.3, Part 3, 10.3.12) of graphic
+// properties p, its points moved by (dx, dy), as Calc prints it
+// ([odf.LayMeasure]).
+func (r *reader) measureArt(el *odf.Element, p odf.Props, dx, dy float64) (shapeArt, bool) {
+	m, ok := odf.LayMeasure(r.ctx, el, p, r.drawStyles(), odf.CalcMeasure, odf.MeasureTextStyle(r.styles, odf.ScopeContent, el, true), r.fonts)
+	if !ok {
 		return shapeArt{}, false
 	}
-	length := func(key string, def float64) float64 {
-		if v, ok := odf.Length(p.Get(key)); ok {
-			return v
-		}
-		return def
+	b := m.Bounds
+	b.X, b.Y = b.X+dx, b.Y+dy
+	art := shapeArt{bounds: b, draw: func(context.Context) []typeset.Fragment { return m.Draw(dx, dy) }}
+	if m.Text != "" {
+		art.text = sheet.ShownText([]string{m.Text})
 	}
-	dist := length("draw:line-distance", measureLineDistance)
-	over := length("draw:guide-overhang", measureGuideOverhang)
-	gap := length("draw:guide-distance", measureGuideDistance)
-	startGuide := max(length("draw:start-guide", 0), 0)
-	endGuide := max(length("draw:end-guide", 0), 0)
-	// The normal turns the way from the first point to the second a
-	// quarter counterclockwise on the page.
-	nx, ny := (y2-y1)/n, -(x2-x1)/n
-	ax, ay := x1+float64(nx*dist), y1+float64(ny*dist)
-	bx, by := x2+float64(nx*dist), y2+float64(ny*dist)
-	arrow := s.startArrow
-	if arrow == 0 {
-		arrow = s.endArrow
-	}
-	guide := func(x, y, extra float64) []typeset.PathOp {
-		from := gap - extra
-		return segment(x+float64(nx*from), y+float64(ny*from), x+float64(nx*(dist+over)), y+float64(ny*(dist+over)))
-	}
-	pts := [][2]float64{
-		{x1, y1},
-		{x2, y2},
-		{x1 + float64(nx*(gap-startGuide)), y1 + float64(ny*(gap-startGuide))},
-		{x2 + float64(nx*(gap-endGuide)), y2 + float64(ny*(gap-endGuide))},
-		{x1 + float64(nx*(dist+over)), y1 + float64(ny*(dist+over))},
-		{x2 + float64(nx*(dist+over)), y2 + float64(ny*(dist+over))},
-	}
-	return shapeArt{
-		bounds: bounds(pts, math.Max(arrow, s.line.Width)),
-		line:   [4]float64{ax, ay, bx, by},
-		draw: func(context.Context) []typeset.Fragment {
-			main := s
-			if s.hairline {
-				// LibreOffice strokes a hairline dimension line at the
-				// 0.1 point its page starts with, its guides at 0.
-				thin := *s
-				thin.hairline, thin.line.Width = false, measureHairline
-				main = &thin
-			}
-			out := main.stroke(segment(ax, ay, bx, by))
-			out = append(out, s.stroke(guide(x1, y1, startGuide))...)
-			out = append(out, s.stroke(guide(x2, y2, endGuide))...)
-			if s.startArrow > 0 {
-				out = appendFrag(out, arrowhead(ax, ay, bx, by, s.startArrow, s.line.Color))
-			}
-			if s.endArrow > 0 {
-				out = appendFrag(out, arrowhead(bx, by, ax, ay, s.endArrow, s.line.Color))
-			}
-			return out
-		},
-	}, true
+	return art, true
 }
 
 // geometryArt draws a shape of a box: a custom shape's enhanced geometry,
@@ -886,135 +796,3 @@ func (r *reader) transformedPicture(ts *tableState, el *odf.Element, at *sheet.A
 		picture: true,
 	})
 }
-
-// The measured value's font when no style sets one: Liberation Serif at
-// 11.991 points, Calc's 12 points as it prints them, and the gap between
-// the dimension line and the text's baseline, 0.935 points.
-//
-// # Corpus evidence
-//
-//   - libreoffice/ods: sc/tdf137576_Measureline.ods prints "37 mm" in
-//     Liberation Serif at 11.991 points.
-const (
-	measureFamily   = "Liberation Serif"
-	measureFontSize = 11.991
-	measureTextGap  = 0.935
-)
-
-// measureText adds to art, a dimension line's drawing, its measured value
-// as the file writes it in the shape's paragraph (ODF 1.3, Part 3, 7.6.5
-// text:measure, with the text:s spaces): centred along the dimension
-// line, turned with the line and never upside down, its baseline 0.935
-// points off the line, as Calc lays it out.
-func (r *reader) measureText(el *odf.Element, art *shapeArt) {
-	var sb strings.Builder
-	x1, y1, x2, y2, _ := lineEnds(el, 0, 0)
-	value := measureValue(detmath.Hypot(x2-x1, y2-y1))
-	for _, c := range el.Children {
-		if c.Is(odf.NSText, "p") {
-			spacedText(c, &sb, value, 0)
-		}
-	}
-	txt := sb.String()
-	if strings.TrimSpace(txt) == "" || r.fonts == nil {
-		return
-	}
-	tp := r.styles.Resolve(odf.ScopeContent, odf.FamilyGraphic, el.A(odf.NSDraw, "style-name"), odf.TextProps)
-	size := measureFontSize
-	if v, ok := odf.Length(tp.Get("fo:font-size")); ok && v > 0 {
-		size = min(v, maxMeasureFont)
-	}
-	families := []string{measureFamily}
-	if f := strings.Trim(tp.Get("fo:font-family"), "'\""); f != "" {
-		families = []string{f, measureFamily}
-	}
-	fonts, prev := r.fonts, art.draw
-	ax, ay, bx, by := art.line[0], art.line[1], art.line[2], art.line[3]
-	angle := detmath.Atan2(by-ay, bx-ax)
-	if angle >= math.Pi/2-turnEpsilon || angle < -math.Pi/2-turnEpsilon {
-		// Text reads left to right or upwards, never upside down.
-		angle -= math.Pi
-	}
-	sin, cos := detmath.Sincos(angle)
-	mx, my := (ax+bx)/2, (ay+by)/2
-	art.text = sheet.ShownText([]string{txt})
-	art.draw = func(ctx context.Context) []typeset.Fragment {
-		out := prev(ctx)
-		lines, _, err := fonts.Layout(ctx, []text.Run{{Text: txt, Style: text.Style{Families: families, Size: size, Color: typeset.Color{A: 1}}}}, measureLineWidth, text.Options{Whitespace: text.Preserve})
-		if err != nil || len(lines) == 0 {
-			// The text is left out: a draw function returns no error, and
-			// an error that stops the conversion (its context ended) ends
-			// the layout at its next check.
-			return out
-		}
-		l := lines[0]
-		var runs []typeset.Fragment
-		for _, run := range l.Runs {
-			t := *run
-			t.Origin = typeset.Point{X: run.Origin.X - float64(l.Width/2), Y: -measureTextGap}
-			runs = append(runs, &t)
-		}
-		return append(out, &typeset.Group{Transform: typeset.Matrix{A: cos, B: sin, C: -sin, D: cos, E: mx, F: my}, Opacity: 1, Content: runs})
-	}
-}
-
-// measureLineWidth is the width a dimension line's text is laid out in:
-// 65,536 points, wider than any text [maxFieldText] bytes long, so the
-// text stays on one line.
-const measureLineWidth = 1 << 16
-
-// maxMeasureFont caps a dimension line's font size, in points. Anti-DoS
-// guard, not spec-mandated: Calc stops at 999.9 points.
-const maxMeasureFont = 1000
-
-// measureValue returns a length in points as Calc writes a dimension
-// line's value: in millimetres, at most two decimals, the trailing zeros
-// dropped, a full stop for the decimal separator whatever the file's
-// locale wrote.
-//
-// # Corpus evidence
-//
-//   - libreoffice/ods: sc/LargeAnchorOffset.ods prints its "79,99" as
-//     79.99.
-//   - libreoffice/ods: sc/tdf137576_Measureline.ods prints 37 mm as 37.
-func measureValue(pt float64) string {
-	s := strconv.FormatFloat(math.Round(pt*2540/72)/100, 'f', 2, 64)
-	s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
-	return s
-}
-
-// spacedText writes the text of el to sb, a text:s as its text:c spaces
-// (ODF 1.3, Part 3, 6.1.3), a tab or line break as a space, and a
-// dimension line's value field (7.6.5 text:measure kind value) as value.
-// It stops once sb holds more than [maxFieldText] bytes.
-func spacedText(el *odf.Element, sb *strings.Builder, value string, depth int) {
-	if depth > maxTextDepth {
-		return
-	}
-	for _, c := range el.Children {
-		if sb.Len() > maxFieldText {
-			return
-		}
-		switch {
-		case c.IsText():
-			sb.WriteString(c.Text)
-		case c.Is(odf.NSText, "s"):
-			n, err := intconv.Atoi(c.A(odf.NSText, "c"))
-			if err != nil || n < 1 {
-				n = 1
-			}
-			sb.WriteString(strings.Repeat(" ", min(n, maxFieldText)))
-		case c.Is(odf.NSText, "tab"), c.Is(odf.NSText, "line-break"):
-			sb.WriteByte(' ')
-		case c.Is(odf.NSText, "measure") && c.A(odf.NSText, "kind") == "value":
-			sb.WriteString(value)
-		default:
-			spacedText(c, sb, value, depth+1)
-		}
-	}
-}
-
-// maxFieldText caps the characters of a shape's text read. Anti-DoS
-// guard, not spec-mandated: a dimension line's text is a number and a
-// unit.
-const maxFieldText = 1024

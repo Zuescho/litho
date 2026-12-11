@@ -8,7 +8,6 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
-	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -105,8 +104,9 @@ func TestRead_Shapes(t *testing.T) {
 		t.Errorf("box = %+v to %+v", d, d.To)
 	}
 	// The dimension line lies 0.8 cm above its points, its guides 2 mm
-	// past it: a box an inch wide and 1 cm tall, grown by the hairline.
-	if d := ds[byName["dim"]]; d.Absolute || d.From.Column != 1 || !near(d.Width, 73) || !near(d.Height, 29.35) {
+	// past it: a box an inch wide and 1 cm tall, grown by half the
+	// hairline's half point.
+	if d := ds[byName["dim"]]; d.Absolute || d.From.Column != 1 || !near(d.Width, 72.5) || !near(d.Height, 28.85) {
 		t.Errorf("dim = %+v", d)
 	}
 	box := ds[byName["box"]]
@@ -134,41 +134,6 @@ func firstFill(frags []typeset.Fragment) *typeset.Fill {
 	return nil
 }
 
-func TestMeasureValue(t *testing.T) {
-	for pt, want := range map[float64]string{37 * 72 / 25.4: "37", 79.99 * 72 / 25.4: "79.99", 12.5 * 72 / 25.4: "12.5", 0: "0"} {
-		if got := measureValue(pt); got != want {
-			t.Errorf("measureValue(%v) = %q, want %q", pt, got, want)
-		}
-	}
-}
-
-func TestSpacedText(t *testing.T) {
-	f := flat{body: `<table:table table:name="S"><table:table-row><table:table-cell><draw:measure svg:x1="0in" svg:y1="0in" svg:x2="1in" svg:y2="0in">` +
-		`<text:p><text:measure text:kind="gap"/><text:s/><text:measure text:kind="value">25,4</text:measure><text:s text:c="3"/><text:measure text:kind="unit">mm</text:measure></text:p>` +
-		`</draw:measure></table:table-cell></table:table-row></table:table>`}
-	root, err := odf.ParseXML(context.Background(), f.bytes())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var find func(e *odf.Element) *odf.Element
-	find = func(e *odf.Element) *odf.Element {
-		if e.Is(odf.NSText, "p") {
-			return e
-		}
-		for _, c := range e.Children {
-			if p := find(c); p != nil {
-				return p
-			}
-		}
-		return nil
-	}
-	var sb strings.Builder
-	spacedText(find(root), &sb, "25.4", 0)
-	if sb.String() != " 25.4   mm" {
-		t.Errorf("text %q", sb.String())
-	}
-}
-
 // TestRead_ShapeGroupDepth locks the bound on draw:g nesting: a shape
 // inside [maxShapeGroupDepth] groups is drawn, one inside a group more is
 // left out with a warning.
@@ -186,20 +151,6 @@ func TestRead_ShapeGroupDepth(t *testing.T) {
 	}
 	if !hasWarning(w, warn.LimitReached) {
 		t.Errorf("no group-depth warning in %+v", w)
-	}
-}
-
-// TestSpacedText_Cap locks the bound on a shape's text: a paragraph of
-// many wide text:s stops one write past [maxFieldText].
-func TestSpacedText_Cap(t *testing.T) {
-	root, err := odf.ParseXML(context.Background(), []byte(`<text:p `+nsDecl+`>`+strings.Repeat(`<text:s text:c="1024"/>`, 1000)+`</text:p>`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var sb strings.Builder
-	spacedText(root, &sb, "", 0)
-	if n := sb.Len(); n <= maxFieldText || n > 2*maxFieldText {
-		t.Errorf("%d bytes of text, want past %d by one write at most", n, maxFieldText)
 	}
 }
 
@@ -291,55 +242,6 @@ func TestRead_ShapeBoxIsItsOutline(t *testing.T) {
 	mm := 72 / 25.4
 	if math.Abs(d[0].Width-44.9*mm) > 1 || math.Abs(d[0].X-100.1*mm) > 1 {
 		t.Errorf("box from x %.2f, %.2f wide; want %.2f, %.2f", d[0].X, d[0].Width, 100.1*mm, 44.9*mm)
-	}
-}
-
-// TestMeasureGuides locks the guides of a dimension line (see
-// [measureArt]): each from its point's guide length less the guide
-// distance past the point to the guide overhang past the dimension line,
-// stroked at 0 where the hairline dimension line is stroked at 0.1 point
-// ([measureHairline]).
-func TestMeasureGuides(t *testing.T) {
-	f := flat{
-		auto: `<style:style style:name="gr1" style:family="graphic"><style:graphic-properties draw:stroke="solid" draw:line-distance="1.82mm" draw:start-guide="5.95mm" draw:end-guide="7.31mm"/></style:style>`,
-		body: `<table:table table:name="S"><table:shapes><draw:measure draw:style-name="gr1" svg:x1="10mm" svg:y1="50mm" svg:x2="110mm" svg:y2="50mm"/></table:shapes>` +
-			`<table:table-row><table:table-cell/></table:table-row></table:table>`,
-	}
-	doc, _ := read(t, f.bytes())
-	ds := doc.Sheets[0].Drawings
-	if len(ds) != 1 || ds[0].Picture == nil {
-		t.Fatalf("drawings %+v", ds)
-	}
-	var lengths, widths []float64
-	mainWidth := -1.0
-	for _, fr := range ds[0].Picture.Vector(t.Context(), typeset.Rect{Width: ds[0].Width, Height: ds[0].Height}) {
-		var walk func(typeset.Fragment)
-		walk = func(fr typeset.Fragment) {
-			switch v := fr.(type) {
-			case *typeset.Group:
-				for _, c := range v.Content {
-					walk(c)
-				}
-			case *typeset.Path:
-				switch {
-				case v.Stroke == nil || len(v.Ops) != 2:
-				case v.Ops[0].P[0].X == v.Ops[1].P[0].X:
-					lengths = append(lengths, math.Abs(v.Ops[1].P[0].Y-v.Ops[0].P[0].Y))
-					widths = append(widths, v.Stroke.Width)
-				default:
-					mainWidth = v.Stroke.Width
-				}
-			}
-		}
-		walk(fr)
-	}
-	mm := 72 / 25.4
-	want := []float64{(1.82 + 2 + 5.95 - 1) * mm, (1.82 + 2 + 7.31 - 1) * mm}
-	if len(lengths) != 2 || math.Abs(lengths[0]-want[0]) > 0.01 || math.Abs(lengths[1]-want[1]) > 0.01 {
-		t.Errorf("guides %v points long, want %v", lengths, want)
-	}
-	if mainWidth != measureHairline || len(widths) != 2 || widths[0] != 0 || widths[1] != 0 {
-		t.Errorf("dimension line stroked at %v, guides at %v; want %v and 0", mainWidth, widths, measureHairline)
 	}
 }
 

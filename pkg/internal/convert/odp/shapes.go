@@ -1,6 +1,7 @@
 package odp
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"sort"
@@ -10,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -411,6 +413,9 @@ func (r *reader) group(el *odf.Element, pc *pageCtx, depth int) *slides.Shape {
 //     a half turn, it does not.
 func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 	ss := r.shapeStyle(el, pc)
+	if el.Name.Local == "measure" {
+		return r.measure(el, ss, pc)
+	}
 	pl := r.placementOf(el, nil)
 	s := &slides.Shape{Kind: slides.KindGeometry, Box: pl.box, Rotation: pl.rotation, FlipH: pl.flipH, FlipV: pl.flipV, SkewX: pl.skew}
 	s.Alt, s.Decorative = odf.Describe(el), odf.Decorative(ss.graphic)
@@ -433,7 +438,7 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		}
 	case "ellipse", "circle":
 		s.Geometry = ellipseGeometry(el)
-	case "line", "connector", "measure":
+	case "line", "connector":
 		x1, _ := odf.Length(el.A(odf.NSSVG, "x1"))
 		y1, _ := odf.Length(el.A(odf.NSSVG, "y1"))
 		x2, _ := odf.Length(el.A(odf.NSSVG, "x2"))
@@ -442,9 +447,6 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		s.FlipH, s.FlipV = x2 < x1, y2 < y1
 		s.Fill = slides.Fill{}
 		s.Geometry = &shape.Geometry{Preset: "line"}
-		if el.Name.Local == "measure" {
-			r.warn("measure", warn.ContentUnsupported, warn.Approximated, "dimension lines are drawn as their measured line, without their extension lines")
-		}
 		if el.Name.Local == "connector" {
 			s.Geometry = &shape.Geometry{Preset: connectorPreset(el.A(odf.NSDraw, "type"))}
 			if box, g := connectorRoute(el); g != nil {
@@ -469,6 +471,24 @@ func (r *reader) drawShape(el *odf.Element, pc *pageCtx) *slides.Shape {
 		}
 	}
 	r.effects(ss.graphic, s)
+	return s
+}
+
+// measure draws the dimension line el of style ss as Impress prints it
+// ([odf.LayMeasure], [odf.ImpressMeasure]): a picture of its box, nil
+// for one Impress does not draw.
+func (r *reader) measure(el *odf.Element, ss *shapeStyle, pc *pageCtx) *slides.Shape {
+	m, ok := odf.LayMeasure(r.ctx, el, ss.graphic, r.draw, odf.ImpressMeasure, odf.MeasureTextStyle(r.styles, pc.scope, el, false), r.fonts)
+	if !ok {
+		return nil
+	}
+	b := m.Bounds
+	pic := &layout.Picture{Width: math.Max(b.Width, 1), Height: math.Max(b.Height, 1), NoRatio: true}
+	pic.Vector = func(_ context.Context, box typeset.Rect) []typeset.Fragment {
+		return m.Draw(box.X-b.X, box.Y-b.Y)
+	}
+	s := &slides.Shape{Kind: slides.KindPicture, Box: b, Picture: pic}
+	s.Alt, s.Decorative = odf.Describe(el), odf.Decorative(ss.graphic)
 	return s
 }
 

@@ -333,3 +333,21 @@ func frameOutline(st *css.Style, k *odf.Element, g frameGeom) bool {
 	st.BorderRadius = [4]css.Radius{rad, rad, rad, rad}
 	return true
 }
+
+// measure lays out the dimension line c of geometry g as Writer prints
+// it ([odf.LayMeasure], [odf.WriterMeasure]); ok is false for one it
+// does not draw.
+func (b *builder) measure(c *odf.Element, g frameGeom) (*odf.Measure, bool) {
+	return odf.LayMeasure(b.ctx, c, g.props, b.draws(), odf.WriterMeasure, odf.MeasureTextStyle(b.styles, b.scope, c, true), b.fonts)
+}
+
+// measurePicture returns the picture of the dimension line m, its box
+// m.Bounds.
+func measurePicture(m *odf.Measure) *layout.Picture {
+	w, h := math.Max(m.Bounds.Width, 1), math.Max(m.Bounds.Height, 1)
+	pic := &layout.Picture{Width: w, Height: h}
+	pic.Vector = func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+		return m.Draw(r.X-m.Bounds.X, r.Y-m.Bounds.Y)
+	}
+	return pic
+}

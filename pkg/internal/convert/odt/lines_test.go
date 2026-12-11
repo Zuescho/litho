@@ -151,3 +151,43 @@ func TestRoundedFrame(t *testing.T) {
 		t.Error("no rounded blue outline")
 	}
 }
+
+// TestMeasureDrawn locks a dimension line of a text document drawn as
+// Writer draws it ([odf.LayMeasure], [odf.WriterMeasure]): its guides
+// from its points, its value over the line, nothing drawn as an empty
+// box.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/fdo56272.odt prints its dimension line,
+//     its guides, its arrows and "13.09mm" where litho drew an empty box
+//     and the paragraph's text.
+func TestMeasureDrawn(t *testing.T) {
+	auto := `<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#008000" draw:marker-start="Arrow" draw:marker-end="Arrow" draw:show-unit="true" style:wrap="run-through" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`
+	body := `<text:p><draw:measure text:anchor-type="page" text:anchor-page-number="1" draw:style-name="gr" svg:x1="5cm" svg:y1="10cm" svg:x2="11cm" svg:y2="10cm"><text:p><text:measure text:kind="value">0</text:measure><text:measure text:kind="unit">mm</text:measure></text:p></draw:measure></text:p>`
+	d := convertDoc(t, doc{styles: arrowMarker, contentAuto: auto, body: body}.pack(t), office.Options{})
+	pg := d.Pages[0]
+	green := typeset.Color{R: 0, G: 128 / 255.0, B: 0, A: 1}
+	var guides []float64
+	heads := 0
+	for _, p := range paths(pg) {
+		switch {
+		case p.Stroke != nil && p.Stroke.Color == green && len(p.Ops) == 2 && p.Ops[0].P[0].X == p.Ops[1].P[0].X:
+			guides = append(guides, p.Ops[0].P[0].X)
+		case p.Fill != nil && p.Fill.Color == green:
+			heads++
+		}
+	}
+	cm := 72 / 2.54
+	if len(guides) != 2 || !near(guides[0], 5*cm, 0.01) || !near(guides[1], 11*cm, 0.01) || heads != 2 {
+		t.Errorf("guides at %v, %d arrows; want 5 and 11 cm, two arrows", guides, heads)
+	}
+	if got := pageText(pg); !strings.Contains(got, "59.99mm") {
+		t.Errorf("page text %q, want the value 59.99mm", got)
+	}
+	for _, w := range d.Warnings {
+		if strings.Contains(w.Message, "empty box") {
+			t.Errorf("warning %q", w.Message)
+		}
+	}
+}

@@ -206,7 +206,7 @@ func TestRead_TitleAndNotes(t *testing.T) {
 }
 
 func TestRead_Warnings(t *testing.T) {
-	body := page(`<anim:par/><dr3d:scene/><draw:measure/><draw:control/><office:annotation><text:p>c</text:p></office:annotation>`) +
+	body := page(`<anim:par/><dr3d:scene/><draw:control/><office:annotation><text:p>c</text:p></office:annotation>`) +
 		`<presentation:show presentation:name="s" presentation:pages="page1"/>`
 	_, w := read(t, flat{body: body}.bytes())
 	for _, want := range []struct {
@@ -215,7 +215,6 @@ func TestRead_Warnings(t *testing.T) {
 	}{
 		{warn.ContentUnsupported, "animations"},
 		{warn.ContentUnsupported, "3D scenes"},
-		{warn.ContentUnsupported, "dimension lines"},
 		{warn.FormWidgetOmitted, "form controls"},
 		{warn.ContentUnsupported, "comments"},
 		{warn.ContentUnsupported, "custom slide shows"},
