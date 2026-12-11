@@ -565,3 +565,30 @@ func TestTableSplit_NestedRowAvoid(t *testing.T) {
 		____
 		____`)
 }
+
+// TestTableSplit_NestedHeaderRepeats paints the header row of a nested
+// table at the top of every page its body breaks onto, the body's lines
+// below it, as Writer and Chromium repeat it.
+func TestTableSplit_NestedHeaderRepeats(t *testing.T) {
+	cell := mods(fg(red), valign(css.AlignTop))
+	tall := td(cell, "a")
+	for range 2 {
+		tall.Children = append(tall.Children, br(sty()), txt(sty(fg(red)), "a"))
+	}
+	nested := td(nil, "")
+	nested.Children = []*Node{table(nil, thead(nil, tr(nil, td(mods(fg(blue), valign(css.AlignTop)), "b"))), tbody(nil, tr(nil, tall)))}
+	root := doc(deep(table(nil, tr(nil, nested)), font(2), wpBreaks))
+	for _, browser := range []bool{true, false} {
+		res := runWith(t, root, Options{Page: page(4, 4), BrowserRules: browser})
+		if len(res.Pages) != 3 {
+			t.Fatalf("browser %v: %d pages, want 3: the header over one line on each", browser, len(res.Pages))
+		}
+		for p := 1; p <= 3; p++ {
+			assertPixels(t, res, p, `
+				BB__
+				BB__
+				RR__
+				RR__`)
+		}
+	}
+}

@@ -114,6 +114,7 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 		q := *pb
 		q.td = b.tdata
 		pb = &q
+		d += q.td.repeatHead(cut, d, q.limit-q.top)
 	}
 	g := d
 	var span *box
@@ -177,6 +178,45 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 	return g
 }
 
+// repeatHead paints a copy of the header rows of the nested table td at
+// cut + d, where a break at cut through its body moves the rest of it, and
+// returns the room the copy takes above that rest: as a table of the page
+// flow repeats its header group on every page it reaches, Writer and
+// Chromium repeat a nested table's. A header that would fill half the
+// room of a page, room, is not repeated.
+//
+// # Corpus evidence
+//
+//   - probe, odt: Writer (Gotenberg 9.10.3) prints a nested table's
+//     repeated heading row at the top of each page its rows reach, its
+//     body row breaking below it.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) prints a nested
+//     table's thead the same way.
+func (td *tableData) repeatHead(cut, d, room float64) float64 {
+	n := len(td.rows)
+	if td.headN == 0 || td.headN >= n-td.footN {
+		return 0
+	}
+	first, last := td.rows[0].box, td.rows[td.headN-1].box
+	end := td.rows[n-td.footN-1].box
+	if cut < last.y+last.h-eps || cut >= end.y+end.h-eps {
+		return 0
+	}
+	_, vs := td.spacing()
+	h := last.y + last.h - first.y + vs
+	if 2*h > room {
+		return 0
+	}
+	if len(td.seqs) == 0 {
+		td.seqs = append(td.seqs, nil)
+	}
+	s := &td.seqs[len(td.seqs)-1]
+	for r := range td.headN {
+		*s = append(*s, placedRow{r: r, dy: cut + d - first.y})
+	}
+	return h
+}
+
 // splitRow breaks the row b of the nested table pb.td, which spans cut,
 // for the page piece pb gives, as [tableData.splitCells] and
 // [chooseCuts] break a row of the outer table: each cell breaks at its
@@ -212,7 +252,7 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 		if !sc.has {
 			continue
 		}
-		if di := land - b.y + sc.head - sc.cut; di > 0 {
+		if di := land - b.y + sc.head - sc.cut; di >= 0 {
 			sc.grown = sc.c.insertStrut(b.y+sc.cut, di, pb, depth+1)
 			grow = max(grow, sc.bottom+sc.grown-b.h)
 		}
@@ -462,11 +502,10 @@ func (sc *splitCell) slices(y float64) bool {
 // its break points again.
 func (sc *splitCell) open(at float64) {
 	d := at + sc.head - sc.cut
-	if d <= 0 {
-		return
-	}
 	cd := sc.c.cell
-	if sc.live {
+	if sc.live && d >= 0 {
+		// A break at the page edge moves nothing, but a nested table's
+		// header still repeats below it.
 		base := sc.c.y - cd.off
 		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank}, 0)
 		cands, _ := cellBreaks(sc.c, true)
@@ -482,6 +521,9 @@ func (sc *splitCell) open(at float64) {
 		sc.bottom += g
 		cd.contentEnd += g
 		cd.natH += g
+		return
+	}
+	if d <= 0 {
 		return
 	}
 	cd.struts = append(cd.struts, cellStrut{at: sc.cut, d: d})
@@ -528,7 +570,8 @@ func nestedRowBreaks(w *box, out *[]breakCand, inside, soft bool, depth int) {
 			}
 			if i > 0 {
 				prev := td.rows[i-1].box
-				s := soft || prev != nil && avoidsBetween(prev, r.box) || avoidsInside(t)
+				// A break right below the header group leaves it alone.
+				s := soft || prev != nil && avoidsBetween(prev, r.box) || avoidsInside(t) || i == td.headN
 				*out = append(*out, breakCand{y: r.box.y, soft: s})
 			}
 			if !inside || !td.breaksInside(i) {
