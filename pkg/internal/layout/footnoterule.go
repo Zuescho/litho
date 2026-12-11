@@ -56,6 +56,13 @@ type FootnoteRule struct {
 	// hairline past the rule on every side, the room it takes unchanged,
 	// and a raster draws each edge at least a pixel wide.
 	Outlined bool
+	// Columns lays the footnote area out in the columns of the column set
+	// that holds the call of the area's first body, as Word sets a page's
+	// footnotes under a multi-column section: their count, widths, gaps,
+	// rule and direction, the bodies balanced between them. An area whose
+	// first call lies in no column set keeps one column, and a body in
+	// columns moves whole to a later page rather than break.
+	Columns bool
 }
 
 // FootnoteNotice is content a converter laid out to end a footnote area

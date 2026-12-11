@@ -488,6 +488,9 @@ func footnoteRule(width float64, notice *layout.FootnoteNotice) *layout.Footnote
 		// continues it on the next.
 		Split:  true,
 		Notice: notice,
+		// Word sets the footnotes of a page under a multi-column section
+		// in the section's columns.
+		Columns: true,
 	}
 }
 

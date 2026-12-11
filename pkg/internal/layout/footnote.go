@@ -4,8 +4,10 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -79,7 +81,24 @@ type footState struct {
 	// places a body so.
 	tried   map[*box]int
 	forcing bool
+	// sets maps a call laid out in columns to the container of the
+	// outermost column set holding it, and colStyles caches the style an
+	// area takes in such a container's columns ([FootnoteRule.Columns]).
+	sets      map[*box]*box
+	colStyles map[colStyleKey]*css.Style
+	// order maps a call to its index in calls, and memo keeps the heights
+	// of the areas set in columns ([engine.measureArea]).
+	order map[*box]int
+	memo  map[areaMemoKey]float64
+	// passes and relayouts count the layouts the areas set in columns
+	// took to balance them, against [maxBalanceLayouts] and
+	// [maxRelayouts].
+	passes, relayouts int
 }
+
+// colStyleKey names the style of a footnote area of style area laid out in
+// the columns of the container of style set.
+type colStyleKey struct{ area, set *css.Style }
 
 // genFootnote generates the body of the footnote call b, whose node n
 // carries it, out of the flow (CSS GCPM 3, 3.2).
@@ -173,6 +192,20 @@ func (e *engine) areaStyle(p int) *css.Style {
 // layoutArea lays out the footnote area of page p holding the bodies of
 // calls, styled st, at the origin, off the page cuts, and returns it.
 func (e *engine) layoutArea(p int, calls []*box, st *css.Style) *box {
+	if set := e.areaSet(p, calls); set != nil {
+		st = e.columnedArea(st, set)
+		// The area's own column set balances off the footnote state: its
+		// trials neither place nor restore bodies. Its layouts count
+		// against budgets of their own, as large as the flow's, so that
+		// the page's columns keep theirs.
+		f := e.foot
+		passes, relayouts := e.balancePasses, e.relayouts
+		e.foot, e.balancePasses, e.relayouts = nil, f.passes, f.relayouts
+		defer func() {
+			f.passes, f.relayouts = e.balancePasses, e.relayouts
+			e.foot, e.balancePasses, e.relayouts = f, passes, relayouts
+		}()
+	}
 	area := &box{st: st, kind: kindBlock, first: true, last: true, parent: e.rootBox}
 	if e.rootBox != nil {
 		area.lang, area.depth = e.rootBox.lang, e.rootBox.depth+1
@@ -189,6 +222,137 @@ func (e *engine) layoutArea(p int, calls []*box, st *css.Style) *box {
 	e.layoutPositioned(area)
 	e.noPaginate--
 	return area
+}
+
+// maxAreaMemo bounds the heights of footnote areas set in columns
+// [engine.measureArea] keeps: 1,024. Anti-DoS guard, not spec-mandated: a
+// page tries one list of bodies for each body it places, and a list past
+// the cap is laid out each time it is measured.
+const maxAreaMemo = 1024
+
+// areaMemoCost is the memory one kept height takes: its key, the call
+// indices of its list, and its map slot.
+const areaMemoCost = 64
+
+// areaMemoKey names a footnote area set in columns: its page area width,
+// its style and the indices in [footState.calls] of its bodies' calls.
+type areaMemoKey struct {
+	w     float64
+	st    *css.Style
+	calls string
+}
+
+// measureArea returns the height of the footnote area of page p holding
+// the bodies of calls, styled st, less the room a Writer paragraph leaves
+// below its last line ([writerNoteSlack]). An area set in columns
+// ([FootnoteRule.Columns]) balances its columns at each layout, and the
+// columns of a page are laid out again for each body they place: its
+// height is kept by its bodies and width.
+func (e *engine) measureArea(p int, calls []*box, st *css.Style) float64 {
+	f := e.foot
+	if e.areaSet(p, calls) == nil {
+		return e.areaHeightOf(p, calls, st)
+	}
+	if f.order == nil {
+		f.order = make(map[*box]int, len(f.calls))
+		for i, c := range f.calls {
+			f.order[c] = i
+		}
+		e.charge(int64(len(f.calls))*areaMemoCost, "footnote areas")
+	}
+	b := make([]byte, 0, 4*len(calls))
+	for _, c := range calls {
+		i, ok := f.order[c]
+		if !ok {
+			return e.areaHeightOf(p, calls, st)
+		}
+		b = strconv.AppendInt(b, int64(i), 10)
+		b = append(b, ' ')
+	}
+	k := areaMemoKey{e.areaW(p), st, string(b)}
+	if h, ok := f.memo[k]; ok {
+		return h
+	}
+	h := e.areaHeightOf(p, calls, st)
+	if len(f.memo) < maxAreaMemo {
+		if f.memo == nil {
+			f.memo = map[areaMemoKey]float64{}
+		}
+		f.memo[k] = h
+		e.charge(areaMemoCost+int64(len(b)), "footnote areas")
+	}
+	return h
+}
+
+// areaHeightOf lays out the footnote area of page p holding the bodies of
+// calls, styled st, and returns its height as [engine.measureArea] does.
+func (e *engine) areaHeightOf(p int, calls []*box, st *css.Style) float64 {
+	a := e.layoutArea(p, calls, st)
+	return areaHeight(a) - writerNoteSlack(a)
+}
+
+// areaSet returns the container of the column set whose columns the
+// footnote area of page p holding the bodies of calls lays out in
+// ([FootnoteRule.Columns]): the one holding the first call, nil for one
+// column.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx layout/tdf139336_ColumnsWithFootnoteDoNotOccupyEntirePage.docx:
+//     Word prints the ten footnotes of a page of seven sections, of three,
+//     one, three, one, two, three and two columns, in three columns of the
+//     first section's widths and gap (x 59.0, 222.85 and 386.68 pt, its
+//     14.1 pt gap where the other three-column sections leave 35.4),
+//     notes 1 to 4, 5 to 8, then 9 and 10, a 0.75 pt rule between the
+//     columns as that section draws, and one separator 144 pt long over
+//     the first column.
+func (e *engine) areaSet(p int, calls []*box) *box {
+	if e.foot == nil || len(calls) == 0 {
+		return nil
+	}
+	if r := e.box(p).FootnoteRule; r == nil || !r.Columns {
+		return nil
+	}
+	return e.foot.sets[calls[0]]
+}
+
+// columnedArea returns the style st of a footnote area set in the columns
+// of the container set: their count, widths, gaps, rule and direction,
+// balanced (CSS Multicol 1, 6.1), whatever the container's own fill.
+func (e *engine) columnedArea(st *css.Style, set *box) *css.Style {
+	f := e.foot
+	k := colStyleKey{st, set.st}
+	if c, ok := f.colStyles[k]; ok {
+		return c
+	}
+	c := *st
+	c.Columns = set.st.Columns
+	c.Columns.Fill, c.Columns.SpanAll = css.FillBalance, false
+	c.ColumnGap, c.Direction = set.st.ColumnGap, set.st.Direction
+	e.charge(limits.StyleCost, "computed styles")
+	if len(f.colStyles) < maxAreaMemo {
+		if f.colStyles == nil {
+			f.colStyles = map[colStyleKey]*css.Style{}
+		}
+		f.colStyles[k] = &c
+	}
+	return &c
+}
+
+// noteSet records the container of the outermost column set the footnote
+// call lies in, laid out in columns ([FootnoteRule.Columns]).
+func (e *engine) noteSet(call *box) {
+	c := e.cols
+	for c.parent != nil {
+		c = c.parent
+	}
+	if c.owner == nil || !isMulticol(c.owner) {
+		return
+	}
+	if e.foot.sets == nil {
+		e.foot.sets = map[*box]*box{}
+	}
+	e.foot.sets[call] = c.owner
 }
 
 // areaHeight returns the height of the margin box of the area a, laid out
@@ -211,15 +375,16 @@ func (e *engine) placeNote(p int, call *box, bottom float64, later bool) (ok, ro
 	}
 	calls := append(slices.Clone(fp.calls), call)
 	st := e.areaStyle(p)
-	free := *st
-	free.MaxHeight = css.Dimension{Kind: css.None}
-	a := e.layoutArea(p, calls, &free)
 	first := later && len(fp.calls) == 0
 	_, ah := areaOf(e.box(p))
-	if mh, ok := specMax(st.MaxHeight, ah); ok && a.h > mh+eps && !first {
-		return false, false
+	if mh, ok := specMax(st.MaxHeight, ah); ok && !first {
+		free := *st
+		free.MaxHeight = css.Dimension{Kind: css.None}
+		if e.layoutArea(p, calls, &free).h > mh+eps {
+			return false, false
+		}
 	}
-	h := e.shownH(fp, e.layoutArea(p, calls, st)) + e.ruleRoom(p)
+	h := e.shownH(fp, e.measureArea(p, calls, st)) + e.ruleRoom(p)
 	used := max(bottom-e.pageTop(p), 0)
 	if used+h+fp.nh > ah+eps && !(first && used <= eps) && !f.forcing {
 		if !later && e.splitNote(p, call, calls, ah-used-fp.nh-e.ruleRoom(p)) {
@@ -233,11 +398,11 @@ func (e *engine) placeNote(p int, call *box, bottom float64, later bool) (ok, ro
 	return true, false
 }
 
-// shownH returns the height of the footnote area a of the page whose area
-// fp is shows: the margin box, less what an earlier page showed of its
-// first body, cut where the page stops showing its last.
-func (e *engine) shownH(fp *footPage, a *box) float64 {
-	h := areaHeight(a) - writerNoteSlack(a)
+// shownH returns the height of the footnote area of the page whose area fp
+// is shows, h being the area's height ([engine.measureArea]): h less what
+// an earlier page showed of its first body, cut where the page stops
+// showing its last.
+func (e *engine) shownH(fp *footPage, h float64) float64 {
 	if fp.split != nil {
 		h = fp.cut + fp.notice
 	}
@@ -291,6 +456,11 @@ func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
 	if r == nil || !r.Split || fp.split != nil || call.note || p+1 > e.maxPages {
 		return false
 	}
+	if e.areaSet(p, calls) != nil || e.areaSet(p+1, []*box{call}) != nil {
+		// The lines of a body set in columns lie in the column flow: it
+		// moves whole.
+		return false
+	}
 	notice := 0.0
 	if n := r.Notice; n != nil && numeric.Finite(n.Height) {
 		notice = max(n.Height, 0)
@@ -320,12 +490,12 @@ func (e *engine) splitNote(p int, call *box, calls []*box, room float64) bool {
 		return false
 	}
 	fp.calls, fp.split, fp.cut, fp.notice = calls, call, cut, notice
-	fp.h = e.shownH(fp, a) + e.ruleRoom(p)
+	fp.h = e.shownH(fp, areaHeight(a)-writerNoteSlack(a)) + e.ruleRoom(p)
 	e.foot.where[call] = p
 	next := e.footAt(p + 1)
 	next.calls = append([]*box{call}, next.calls...)
 	next.cont, next.contOff = call, cut-call.fnBody.y
-	next.h = e.shownH(next, e.layoutArea(p+1, next.calls, e.areaStyle(p+1))) + e.ruleRoom(p+1)
+	next.h = e.shownH(next, e.measureArea(p+1, next.calls, e.areaStyle(p+1))) + e.ruleRoom(p+1)
 	e.geom.recut(p)
 	return true
 }
@@ -396,7 +566,7 @@ func (e *engine) refoot(p int) {
 	fp := e.footAt(p)
 	fp.h = 0
 	if len(fp.calls) > 0 {
-		fp.h = e.shownH(fp, e.layoutArea(p, fp.calls, e.areaStyle(p))) + e.ruleRoom(p)
+		fp.h = e.shownH(fp, e.measureArea(p, fp.calls, e.areaStyle(p))) + e.ruleRoom(p)
 	}
 }
 
@@ -439,6 +609,7 @@ func (e *engine) noteLine(p *ifcPara, start, end int, l *lineBox) {
 		if e.cols != nil {
 			// A call in columns places its body on the page its column
 			// lies on, as the line's bottom in the page flow.
+			e.noteSet(call)
 			e.inPages(l.y, l.y+l.h, func(top, bottom float64) { e.noteColumnCall(call, top, bottom) })
 			continue
 		}
