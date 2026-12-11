@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -154,6 +155,40 @@ func TestCalcTurnLines(t *testing.T) {
 		lines := b.calcTurnLines(d, f, tc.row-1.98, sin, cos, b.m.lineHeight(f))
 		if got := strings.Count(lines[0].text, "i"); got != tc.want {
 			t.Errorf("%d words in a row of %.2f: %d a line, want %d", tc.n, tc.row, got, tc.want)
+		}
+	}
+}
+
+// TestCalcTurnBreak locks how Calc breaks wrapped turned text: a word that
+// does not fit beside the line's start begins the next line, one longer
+// than a line breaks after its last fitting letter and its rest begins a
+// line the next words join, and a line breaks after a hyphen. The lines
+// are Calc's print of the same cells turned 30 degrees (probe, ods).
+func TestCalcTurnBreak(t *testing.T) {
+	b := &pageBuilder{builder: &builder{m: newMeasurer(t.Context(), pinnedFonts(t), "")}}
+	f := font{families: []string{"Liberation Sans"}, size: 10}
+	sin, cos := 0.5, math.Sqrt(0.75)
+	for _, tc := range []struct {
+		text string
+		row  float64
+		want []string
+	}{
+		{"ab cd Pneumonoultramicroscopicsilicovolcanoconiosis ef gh", 56.69,
+			[]string{"ab cd", "Pneumonoultramicr", "oscopicsilicovolcan", "oconiosis ef gh"}},
+		{"a Supercalifragilisticexpialidocious b Antidisestablishmentarianism c", 56.69,
+			[]string{"a", "Supercalifragilistic", "expialidocious b", "Antidisestablishm", "entarianism c"}},
+		{"well-known-long-hyphenated-compound-word-list here", 56.69,
+			[]string{"well-known-long-", "hyphenated-", "compound-word-list", "here"}},
+		{"Pneumonoultramicroscopic silicovolcanoconiosisxyzxyzxyzxyzxyz", 28.35,
+			[]string{"Pneu", "mono", "ultra", "micro", "scopi", "c", "silico", "volca", "noco", "niosis", "xyzxy", "zxyzx", "yzxyz"}},
+	} {
+		d := &display{text: tc.text}
+		var got []string
+		for _, l := range b.calcTurnLines(d, f, tc.row-2, sin, cos, b.m.lineHeight(f)) {
+			got = append(got, strings.TrimSpace(l.text))
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%q in a row of %.2f:\n got %q\nwant %q", tc.text, tc.row, got, tc.want)
 		}
 	}
 }

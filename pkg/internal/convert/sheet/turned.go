@@ -357,21 +357,7 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 // would grow past room, as Excel wraps; a word longer than room keeps its
 // line.
 func (b *pageBuilder) turnedLines(d *display, f font, room float64) []turnedLine {
-	width := func(from, to int) float64 {
-		s := strings.TrimRight(d.text[from:to], " ")
-		if s == "" {
-			return 0
-		}
-		if len(d.runs) == 0 {
-			return b.m.width(f, s)
-		}
-		runs := sliceRuns(d.runs, from, from+len(s))
-		prs := make([]text.ParagraphRun, 0, len(runs))
-		for _, r := range runs {
-			prs = append(prs, text.ParagraphRun{Text: r.Text, Style: b.runFont(f, r.Font).textStyle(b.m.lang, b.m.fallback)})
-		}
-		return b.m.runsWidth(prs)
-	}
+	width := func(from, to int) float64 { return b.turnedWidth(d, f, from, to) }
 	var out []turnedLine
 	add := func(from, to int) {
 		if len(out) >= maxTurnedLines {
@@ -418,6 +404,24 @@ func (b *pageBuilder) turnedLines(d *display, f font, room float64) []turnedLine
 		from = stop + 1
 	}
 	return out
+}
+
+// turnedWidth returns the width of d's text between the bytes from and to, set
+// in f, or in d's runs, without the spaces that end them.
+func (b *pageBuilder) turnedWidth(d *display, f font, from, to int) float64 {
+	s := strings.TrimRight(d.text[from:to], " ")
+	if s == "" {
+		return 0
+	}
+	if len(d.runs) == 0 {
+		return b.m.width(f, s)
+	}
+	runs := sliceRuns(d.runs, from, from+len(s))
+	prs := make([]text.ParagraphRun, 0, len(runs))
+	for _, r := range runs {
+		prs = append(prs, text.ParagraphRun{Text: r.Text, Style: b.runFont(f, r.Font).textStyle(b.m.lang, b.m.fallback)})
+	}
+	return b.m.runsWidth(prs)
 }
 
 // sliceRuns returns the runs that cover the bytes between from and to of the text

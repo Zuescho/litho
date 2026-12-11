@@ -2,6 +2,9 @@ package sheet
 
 import (
 	"math"
+	"strings"
+
+	"github.com/go-text/typesetting/segmenter"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
@@ -252,18 +255,114 @@ func (b *pageBuilder) calcTurnLines(d *display, f font, room, sin, cos, lineH fl
 		return b.turnedLines(d, f, 0)
 	}
 	length := room / sin
-	lines := b.turnedLines(d, f, length)
+	lines := b.calcTurnBreak(d, f, length)
 	for range calcTurnPasses {
 		next := (room - float64(calcTurnShorten*float64(len(lines))*lineH*cos)) / sin
 		if next >= length {
 			break
 		}
 		if next <= 0 {
-			lines = b.turnedLines(d, f, room/2/sin)
+			lines = b.calcTurnBreak(d, f, room/2/sin)
 			break
 		}
 		length = next
-		lines = b.turnedLines(d, f, length)
+		lines = b.calcTurnBreak(d, f, length)
 	}
 	return lines
+}
+
+// calcTurnBreak breaks d's text into the lines of a wrapped turned cell
+// length points long as Calc's edit engine breaks them: at its line
+// breaks; before a piece between two line break opportunities (UAX #14)
+// that would end past the length; and inside a piece longer than a line,
+// after the last grapheme that fits, one at least, the piece's rest
+// starting the next line. The spaces that end a line do not count.
+//
+// # Corpus evidence
+//
+//   - probe, ods: words of 26 to 45 letters in rows of 10 and 20 mm turned
+//     30, 60, 90, 270 and 330 degrees, alone, after "ab cd " and between
+//     others: a word that does not fit beside the line's start begins the
+//     next line, and one longer than a line breaks after its last fitting
+//     letter, its rest beginning a line the next words may join ("s ef");
+//     "well-known-long-" breaks after its hyphens.
+func (b *pageBuilder) calcTurnBreak(d *display, f font, length float64) []turnedLine {
+	var out []turnedLine
+	add := func(from, to int) {
+		if len(out) >= maxTurnedLines {
+			return
+		}
+		l := turnedLine{text: d.text[from:to], w: b.turnedWidth(d, f, from, to)}
+		if len(d.runs) > 0 {
+			l.runs = sliceRuns(d.runs, from, to)
+		}
+		out = append(out, l)
+	}
+	fits := func(from, to int) bool { return b.turnedWidth(d, f, from, to) <= length }
+	var seg segmenter.Segmenter
+	from := 0
+	for len(out) < maxTurnedLines {
+		stop := len(d.text)
+		if i := strings.IndexByte(d.text[from:], '\n'); i >= 0 {
+			stop = from + i
+		}
+		if seg.InitWithString(d.text[from:stop]) != nil {
+			// Not UTF-8: the text breaks at its spaces alone.
+			return b.turnedLines(d, f, length)
+		}
+		start := from
+		for it := seg.LineIterator(); it.Next() && len(out) < maxTurnedLines; {
+			ln := it.Line()
+			pFrom := from + ln.OffsetInBytes
+			pTo := pFrom + ln.LengthInBytes
+			if pFrom > start && !fits(start, pTo) {
+				add(start, pFrom)
+				start = pFrom
+			}
+			for len(out) < maxTurnedLines && !fits(start, pTo) {
+				cut := b.calcTurnCut(d, f, start, pTo, length)
+				if cut >= pTo {
+					break
+				}
+				add(start, cut)
+				start = cut
+			}
+		}
+		add(start, stop)
+		if stop == len(d.text) {
+			break
+		}
+		from = stop + 1
+	}
+	return out
+}
+
+// calcTurnCut returns where a line starting at the byte from of d's text
+// ends inside a piece that runs to the byte to and does not fit length:
+// after the last grapheme that fits, one at least.
+func (b *pageBuilder) calcTurnCut(d *display, f font, from, to int, length float64) int {
+	var seg segmenter.Segmenter
+	if seg.InitWithString(d.text[from:to]) != nil {
+		return to
+	}
+	// The grapheme ends, then a binary search for the last that fits: the
+	// width grows with each grapheme.
+	var ends []int
+	for it := seg.GraphemeIterator(); it.Next(); {
+		g := it.Grapheme()
+		ends = append(ends, from+g.OffsetInBytes+g.LengthInBytes)
+	}
+	if len(ends) == 0 {
+		return to
+	}
+	lo, hi := 0, len(ends)-1
+	for lo < hi {
+		mid := (lo + hi + 1) / 2
+		if b.turnedWidth(d, f, from, ends[mid]) <= length {
+			lo = mid
+		} else {
+			hi = mid - 1
+		}
+	}
+	return ends[lo]
 }
