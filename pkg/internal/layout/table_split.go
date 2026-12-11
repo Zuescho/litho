@@ -96,8 +96,13 @@ type pieceBreak struct {
 	td         *tableData
 	blank      bool
 	// row is the row of td that [box.splitRow] broke at the cut, nil when
-	// the cut runs between rows.
-	row *box
+	// the cut runs between rows, and end where its piece above the cut
+	// ends ([pieceEnd]). kept, when set, takes that end for the cell the
+	// break opens in: the foot of its content above the cut is that of
+	// the table piece the cut ends.
+	row  *box
+	end  float64
+	kept *keptEnd
 }
 
 // insertStrut opens a gap of d in the box b at flow position cut: every
@@ -183,7 +188,10 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 		}
 	}
 	if tq != nil {
-		tq.td.breakRuns(cut, cut+d, tq.limit, tq.row, heads)
+		tq.td.breakRuns(cut, cut+d, tq.end, tq.row, heads)
+		if tq.kept != nil && tq.row != nil {
+			tq.kept.y, tq.kept.set = max(tq.kept.y, tq.end), true
+		}
 	}
 	return g
 }
@@ -235,7 +243,7 @@ func (td *tableData) repeatHead(cut, d, room float64) ([]placedRow, float64) {
 // page flow ([tableData.placeRows]), and starts the next with the header
 // copies heads, then the rows the break moved down to at. A row the break
 // runs through, row, lands as two pieces: the one above the cut, down to
-// end, the end of the room above it, and the one from at, which paint their cells sliced or cloned at
+// end ([pieceEnd]), and the one from at, which paint their cells sliced or cloned at
 // the cut as a split row of the page flow does ([painter.cellRect],
 // [painter.collapsedBorders]). The run that the cut leaves whole is kept.
 // The work is bounded by the rows of the run the cut runs through.
@@ -297,6 +305,21 @@ func (td *tableData) breakRuns(cut, at, end float64, row *box, heads []placedRow
 	}
 }
 
+// keptEnd is the end of the table pieces a page break leaves above the
+// cut inside a cell, set when the break runs through a table's row.
+type keptEnd struct {
+	y   float64
+	set bool
+}
+
+// at returns the end the break leaves, cut when it ran through no row.
+func (k keptEnd) at(cut float64) float64 {
+	if k.set {
+		return k.y
+	}
+	return cut
+}
+
 // shiftPieces moves the pieces of the split rows of td down by dy, as a
 // shift of the table moves its rows: a piece holds its bounds in the flow.
 func (td *tableData) shiftPieces(dy float64) {
@@ -343,7 +366,7 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 		b.shift(0, g)
 		return g
 	}
-	pb.row = b
+	pb.row, pb.end = b, b.y+pieceEnd(cells, pb.limit-b.y)
 	grow := 0.0
 	for _, sc := range cells {
 		if !sc.has {
@@ -354,7 +377,10 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 			// cloned bottom edges.
 			q := *pb
 			q.limit -= sc.tail
+			var kept keptEnd
+			q.kept = &kept
 			sc.grown = sc.c.insertStrut(b.y+sc.cut, di, &q, depth+1)
+			sc.kept = kept.at(b.y+sc.cut) - b.y
 			grow = max(grow, sc.bottom+sc.grown-b.h)
 		}
 	}
@@ -406,8 +432,12 @@ type splitCell struct {
 	has bool
 	// tail and head are the room a cell that clones its decorations at a
 	// break keeps for its bottom border and padding before a cut, and for
-	// its top ones after it.
+	// its top ones after it; clone reports such a cell.
 	tail, head float64
+	clone      bool
+	// kept is the foot of the content the cell keeps above its cut: the
+	// cut, or the end of the piece of a table the cut runs through.
+	kept float64
 	// whole are the spans of the cell's content nothing cuts through: its
 	// line boxes and its monolithic boxes, relative to the row top. When
 	// blank is set, a page edge outside them cuts the blank height of a
@@ -441,6 +471,7 @@ func (td *tableData) splitCells(r int, blank bool) []*splitCell {
 		cd.off = off
 		sc := &splitCell{c: c, end: cd.contentEnd - c.y + off, bottom: cd.natH + off, blank: blank}
 		sc.tail, sc.head = td.cloneEdges(c)
+		sc.clone = td.clones(c)
 		cands, nested := cellBreaks(c, true)
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - c.y + off, soft: k.soft})
@@ -458,7 +489,7 @@ func (td *tableData) splitCells(r int, blank bool) []*splitCell {
 // border and padding before a break and for its top ones after it when it
 // clones its decorations at a break, none when it slices them.
 func (td *tableData) cloneEdges(c *box) (tail, head float64) {
-	if c.st.BoxDecorationBreak != css.DecorationCloneAll && (!td.collapse || td.table.st.BoxDecorationBreak != css.DecorationCloneAll) {
+	if !td.clones(c) {
 		return 0, 0
 	}
 	// Writer draws a split cell's borders whole on every page, its
@@ -470,6 +501,47 @@ func (td *tableData) cloneEdges(c *box) (tail, head float64) {
 		k = 2
 	}
 	return float64(k*c.bd[css.Bottom]) + c.pd[css.Bottom], float64(k*c.bd[css.Top]) + c.pd[css.Top]
+}
+
+// clones reports a cell c of td that clones its decorations at a page
+// break (css.DecorationCloneAll): its own value, or in the collapsing
+// model the table's.
+func (td *tableData) clones(c *box) bool {
+	return c.st.BoxDecorationBreak == css.DecorationCloneAll || td.collapse && td.table.st.BoxDecorationBreak == css.DecorationCloneAll
+}
+
+// pieceEnd returns where the piece of a row whose cells break as cells
+// say ends, relative to the row top, the page's room ending at limit: a
+// row of cells that clone their decorations ends below the content each
+// keeps above its cut and its bottom edges, or at the bottom of a cell
+// that does not break, and the cut's line lies there; a row that slices
+// them runs to the page's end.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlimport/tdf109053.docx: Word draws the bottom
+//     border of a row it breaks across pages 0.3 pt below the last line
+//     it keeps on page 1, 30 pt above the page's foot.
+//   - poi/docx 60329.docx: Word closes the box of a nested row broken
+//     across pages 0.3 pt below its last line on each page.
+//   - probe, odt: Writer (Gotenberg 9.10.3) draws a split cell's bottom
+//     border below its last kept line and its padding, top-level and
+//     nested, 2 to 8 pt above the page's foot.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3) runs a split cell's
+//     background to the page's foot.
+func pieceEnd(cells []*splitCell, limit float64) float64 {
+	end := 0.0
+	for _, sc := range cells {
+		if !sc.clone {
+			return limit
+		}
+		if sc.has {
+			end = max(end, sc.kept+sc.tail)
+		} else {
+			end = max(end, sc.bottom)
+		}
+	}
+	return min(end, limit)
 }
 
 // liveCells returns the cells of row r of td to split, as
@@ -485,6 +557,7 @@ func (td *tableData) liveCells(r int, blank bool) []*splitCell {
 		}
 		sc := &splitCell{c: c, blank: blank}
 		sc.tail, sc.head = td.cloneEdges(c)
+		sc.clone = td.clones(c)
 		cands, nested := cellBreaks(c, true)
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - row.y, soft: k.soft})
@@ -576,6 +649,7 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 			sc.cut, sc.has = sc.cands[soft].y, true
 			kept = true
 		}
+		sc.kept = sc.cut
 	}
 	if !kept {
 		for _, sc := range cells {
@@ -608,7 +682,9 @@ func (sc *splitCell) open(at float64) {
 		// A break at the page edge moves nothing, but a nested table's
 		// header still repeats below it.
 		base := sc.c.y - cd.off
-		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank}, 0)
+		var kept keptEnd
+		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank, kept: &kept}, 0)
+		sc.kept = kept.at(base+sc.cut) - base
 		cands, _ := cellBreaks(sc.c, true)
 		sc.cands = sc.cands[:0]
 		for _, k := range cands {

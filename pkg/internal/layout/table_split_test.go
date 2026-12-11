@@ -655,3 +655,35 @@ func TestTableSplit_NestedClonedBorders(t *testing.T) {
 		})
 	}
 }
+
+// TestTableSplit_ClonedPieceEnds closes the piece of a split row of cells
+// that clone their decorations right below the line each keeps, rather
+// than at the page's end, top-level and nested alike, as Writer and Word
+// draw it: a cell of three lines on a page of two and a half.
+func TestTableSplit_ClonedPieceEnds(t *testing.T) {
+	clone := func(s *css.Style) { s.BoxDecorationBreak = css.DecorationCloneAll }
+	cell := func() *Node {
+		c := td(mods(border(1, css.Solid, black), fg(red), valign(css.AlignTop), clone), "a")
+		c.Children = append(c.Children, br(sty()), txt(sty(fg(red)), "a"), br(sty()), txt(sty(fg(red)), "a"))
+		return c
+	}
+	outer := td(nil, "")
+	outer.Children = []*Node{table(nil, tr(nil, cell()))}
+	want := `
+		KKKK____
+		KRRK____
+		KRRK____
+		KKKK____
+		________`
+	for name, root := range map[string]*Node{
+		"top":    doc(deep(table(nil, tr(nil, cell())), font(2), wpBreaks)),
+		"nested": doc(deep(table(nil, tr(nil, outer)), font(2), wpBreaks)),
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := pagesGrid(t, run(t, root, page(8, 5)), 1)
+			if got != normalize(want) {
+				t.Errorf("pixels:\n%s\nwant:\n%s", got, normalize(want))
+			}
+		})
+	}
+}

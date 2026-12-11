@@ -1585,7 +1585,11 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 					sc.open(inner - rowTop)
 				}
 			}
-			seq = append(seq, placedRow{r: r, piece: true, y0: pieceTop, y1: end, cutTop: cutTop, cutBottom: true, first: first})
+			y1 := end
+			if !repeatFoot {
+				y1 = max(rowTop+pieceEnd(cells, end-rowTop), pieceTop)
+			}
+			seq = append(seq, placedRow{r: r, piece: true, y0: pieceTop, y1: y1, cutTop: cutTop, cutBottom: true, first: first})
 			endPage(end+gap, repeatFoot, repeatHead)
 			pieceTop, cutTop, first = at, true, false
 			e.reach(at)
