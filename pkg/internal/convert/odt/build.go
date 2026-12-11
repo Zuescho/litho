@@ -86,6 +86,10 @@ type builder struct {
 	// anchored holds the geometry of the frames [builder.place] places at
 	// their offsets from their paragraph ([builder.anchorFrames]).
 	anchored map[*layout.Node]frameGeom
+	// runThrough holds the geometry of the run-through drawings
+	// [builder.place] places across from their paragraph's column
+	// ([builder.anchorFrames]).
+	runThrough map[*layout.Node]frameGeom
 	// linkAnchors holds the anchor of the drawings of a draw:a that state
 	// none of their own: the link's ([builder.inlineFrame]).
 	linkAnchors map[*odf.Element]string

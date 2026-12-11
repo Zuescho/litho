@@ -191,3 +191,37 @@ func TestMeasureDrawn(t *testing.T) {
 		}
 	}
 }
+
+// TestRunThroughFromColumn locks where Writer places a run-through
+// drawing anchored to an indented paragraph: from the column's edge
+// against the paragraph's area, from the indent against its content
+// area (see [builder.anchorFrames]).
+func TestRunThroughFromColumn(t *testing.T) {
+	cm := 72 / 2.54
+	for _, tc := range []struct {
+		rel  string
+		want float64
+	}{
+		{"paragraph", 2 + 3},
+		{"paragraph-content", 2 + 2 + 3},
+	} {
+		auto := `<style:style style:name="PI" style:family="paragraph"><style:paragraph-properties fo:margin-left="2cm"/></style:style>` +
+			`<style:style style:name="gr" style:family="graphic"><style:graphic-properties draw:stroke="none" draw:fill="solid" draw:fill-color="#008000" style:wrap="run-through" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="` + tc.rel + `"/></style:style>`
+		body := `<text:p text:style-name="PI"><draw:rect text:anchor-type="paragraph" draw:style-name="gr" svg:x="3cm" svg:y="0.2cm" svg:width="1cm" svg:height="0.3cm"/>indented</text:p>`
+		pg := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0]
+		green := typeset.Color{R: 0, G: 128 / 255.0, B: 0, A: 1}
+		left := math.Inf(1)
+		for _, p := range paths(pg) {
+			if p.Fill != nil && p.Fill.Color == green {
+				for _, op := range p.Ops {
+					if op.Kind != typeset.ClosePath {
+						left = math.Min(left, op.P[0].X)
+					}
+				}
+			}
+		}
+		if !near(left, tc.want*cm, 0.05) {
+			t.Errorf("%s: rectangle from x %.2f, want %.2f", tc.rel, left, tc.want*cm)
+		}
+	}
+}

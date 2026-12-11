@@ -491,6 +491,10 @@ func (b *builder) placedLink(link *layout.Node) *layout.Node {
 		delete(b.anchored, k)
 		b.anchored[link] = g
 	}
+	if g, ok := b.runThrough[k]; ok {
+		delete(b.runThrough, k)
+		b.runThrough[link] = g
+	}
 	if g, ok := b.floats[k]; ok {
 		delete(b.floats, k)
 		b.floats[link] = g
@@ -703,6 +707,12 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 			}
 		case paraRel(g.hrel):
 			st.Left = css.Pts(alignX(g, b.contentWidth()))
+			if b.hf == nil && g.hrel != "paragraph-content" && (g.hpos == "" || g.hpos == "from-left") {
+				if b.runThrough == nil {
+					b.runThrough = map[*layout.Node]frameGeom{}
+				}
+				b.runThrough[n] = g
+			}
 		}
 		st.Right, st.Bottom = css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}
 		if !page && paraRel(g.hrel) && g.hasW && b.hf == nil {
@@ -823,7 +833,9 @@ func (b *builder) offsetAnchored(g frameGeom) bool {
 
 // anchorFrames sets the offsets of the frames among kids, a paragraph's
 // inline content, that [builder.offsetAnchored] places, from the
-// paragraph's style st: across from the column (the page's content area),
+// paragraph's style st, and moves the run-through drawings among them
+// that [builder.place] places from the paragraph's area out of its left
+// indent and border: across from the column (the page's content area),
 // whatever the paragraph's indents, or from the paragraph's content area,
 // its indents, borders and padding inside, for paragraph-content (ODF 1.3
 // Part 3, 20.290, 20.291); down from the top of the paragraph's area, its
@@ -846,12 +858,29 @@ func (b *builder) offsetAnchored(g frameGeom) bool {
 //     of one paragraph overlap; a frame of none wrap at svg:y 1 cm moves
 //     the paragraph's first line below it; a centred frame placed at the
 //     top centres in the column.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3 run-through
+//     rectangles at svg:x 3 cm from-left of a paragraph of 2 cm left
+//     indent and of a list item 1.27 cm in print 3 cm right of the
+//     column's edge, against paragraph-content 3 cm right of the indent.
+//   - libreoffice/odt: odfimport/fdo56272.odt prints the dimension line
+//     anchored to its list heading from the column's edge.
 func (b *builder) anchorFrames(kids []*layout.Node, st *css.Style, depth int) {
-	if len(b.anchored) == 0 || depth > odf.MaxDepth {
+	if len(b.anchored) == 0 && len(b.runThrough) == 0 || depth > odf.MaxDepth {
 		return
 	}
 	for _, k := range kids {
-		if g, ok := b.anchored[k]; ok {
+		if _, ok := b.runThrough[k]; ok {
+			delete(b.runThrough, k)
+			if st != nil {
+				left := st.Margin[css.Left].Value
+				if st.Border[css.Left].Style != css.BorderNone && st.Border[css.Left].Style != css.BorderHidden {
+					left += st.Border[css.Left].Width
+				}
+				fs := *k.Style
+				fs.Left = css.Pts(fs.Left.Value - left)
+				k.Style = &fs
+			}
+		} else if g, ok := b.anchored[k]; ok {
 			b.anchorFrame(k, g, st)
 		} else if k.Kind == layout.Element && k.Style.Float == css.FloatNone && k.Style.Position == css.Static {
 			b.anchorFrames(k.Children, st, depth+1)
