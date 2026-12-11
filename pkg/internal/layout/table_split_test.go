@@ -881,3 +881,53 @@ func TestTableSplit_SpanningCellClonedEdges(t *testing.T) {
 		______
 		______`)
 }
+
+// TestTableSplit_NestedSpanningCellOverflows keeps the rows a nested cell
+// spans at their heights when a page break cuts the cell under Chromium's
+// rules, the lines the break moves overflowing its last row, and grows
+// the last row to hold them under Writer's.
+func TestTableSplit_NestedSpanningCellOverflows(t *testing.T) {
+	span := td(mods(fg(red), valign(css.AlignTop)), "a")
+	for range 6 {
+		span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"))
+	}
+	spans(span, 1, 2)
+	blue := func() *Node { return td(mods(fg(blue), valign(css.AlignTop)), "b") }
+	nested := td(nil, "")
+	nested.Children = []*Node{table(nil, tr(nil, blue(), span), tr(nil, blue()))}
+	root := doc(deep(table(nil, tr(nil, nested)), font(3), wpBreaks))
+	// over returns how far the spanning cell's content runs past its
+	// content box.
+	over := func(o Options) float64 {
+		var c *box
+		var walk func(b *box, depth int)
+		walk = func(b *box, depth int) {
+			if b.tpart == partTable && b.tdata != nil {
+				if depth > 0 {
+					for _, k := range b.tdata.cells {
+						if k.cell.rowSpan > 1 {
+							c = k
+						}
+					}
+				}
+				depth++
+			}
+			for _, k := range b.kids {
+				walk(k, depth)
+			}
+		}
+		walk(boxesWith(t, root, o), 0)
+		if c == nil {
+			t.Fatal("no spanning cell")
+		}
+		end := 0.0
+		wholeSpans(c, func(_, y1 float64) { end = max(end, y1) }, 0)
+		return end - (c.contentY() + c.h)
+	}
+	if d := over(Options{Page: page(4, 11), BrowserRules: true}); d < -eps {
+		t.Errorf("Chromium's rules: content %v past the cell, want at or past its bottom: the rows keep their heights", d)
+	}
+	if d := over(Options{Page: page(4, 11)}); d > eps {
+		t.Errorf("Writer's rules: content %v past the cell, want inside", d)
+	}
+}

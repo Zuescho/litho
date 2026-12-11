@@ -326,17 +326,20 @@ func (k keptEnd) at(cut float64) float64 {
 // to land: as a cell of one row breaks ([box.splitRow]), its content
 // breaks at its last break point that fits the piece pb gives and what
 // follows lands at land. A cell whose content then passes the last row it
-// spans grows that row, the rows below it moving down; splitSpans returns
-// what the table grows by. A cell that spans rows grows to the bottom of
-// its last row. The work is bounded by the table's cells and, for each
-// that spans the cut, its lines and blocks.
+// spans grows that row, the rows below it moving down, unless
+// td.spansOverflow; splitSpans returns what the table grows by. A cell
+// that spans rows grows to the bottom of its last row. The work is
+// bounded by the table's cells and, for each that spans the cut, its
+// lines and blocks.
 //
 // # Corpus evidence
 //
 //   - probe, html: Chromium 156 (Gotenberg 9.10.3) breaks a nested cell
-//     spanning two rows between its lines at the page's end, the second
-//     row and the rest of the cell's lines starting the next page, the
-//     row as tall as the lines beside it.
+//     of 30 lines spanning two rows between its lines at the page's end,
+//     the second row and the rest of the cell's lines starting the next
+//     page; the cell keeps the height it has unbroken (171.5 pt on page
+//     1, 191.2 on page 2, 364 in all), its last line running 2 pt into
+//     its bottom padding.
 func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 	td := pb.td
 	grow := 0.0
@@ -367,7 +370,7 @@ func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 		end := 0.0
 		wholeSpans(c, func(_, y1 float64) { end = max(end, y1) }, 0)
 		need := end + c.pd[css.Bottom] + c.bd[css.Bottom] - (last.y + last.h)
-		if need > eps && !td.exactRow(lr) {
+		if need > eps && !td.exactRow(lr) && !td.spansOverflow {
 			td.growRow(t, lr, need)
 			grow += need
 		}
