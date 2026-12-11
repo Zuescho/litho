@@ -324,11 +324,7 @@ func (b *builder) calcStyledHeight(g *grid, row *Row) float64 {
 // the style st.
 func (b *builder) calcStyleHeight(st *Style) float64 {
 	f := resolveFont(st.Font, b.doc.Default.Font)
-	p := st.Padding
-	if p == ([4]float64{}) {
-		p = b.doc.Default.Padding
-	}
-	return calcStandardHeight(f.size, p)
+	return calcStandardHeight(f.size, stylePadding(st, &b.doc.Default))
 }
 
 // calcRowSlack is how far from the height a row stores Calc's measure

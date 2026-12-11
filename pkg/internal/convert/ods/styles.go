@@ -71,7 +71,10 @@ func (r *reader) resolve(scope odf.Scope, name string) sheet.Style {
 	if c, ok := color(cp.Get("fo:background-color")); ok {
 		st.Fill.Color = c
 	}
+	// borders gives every side its padding, [cellPadding] where the style
+	// states none, so a zero padding is the style's own.
 	st.Border, st.Padding = borders(cp)
+	st.PaddingStated = true
 	tl, bl := cp.Get("style:diagonal-tl-br"), cp.Get("style:diagonal-bl-tr")
 	if b := border(tl, cp.Get("style:diagonal-tl-br-widths")); b.Line != sheet.LineNone {
 		st.Diagonal, st.DiagonalDown = b, true

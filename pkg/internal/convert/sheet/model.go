@@ -475,8 +475,13 @@ type Style struct {
 	Align Alignment
 	// Padding is the inset between the border and the text on each side,
 	// indexed by [css.Side] (ODF fo:padding; for a workbook, the inset Calc
-	// gives every imported cell, which the reader sets).
+	// gives every imported cell, which the reader sets). A style whose
+	// Padding is zero on every side takes the document default's, unless
+	// PaddingStated is set.
 	Padding [4]float64
+	// PaddingStated keeps a Padding of zero on every side as stated: the
+	// style says fo:padding="0mm", which Calc sets as no padding.
+	PaddingStated bool
 	// Format is the cell's number format, as a format code in the
 	// SpreadsheetML syntax (ECMA-376 Part 1, 18.8.31 numFmt), which Calc
 	// reads and writes for its own number formats too; "" and "General"

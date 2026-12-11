@@ -450,14 +450,27 @@ func startsRTL(s string) bool {
 
 // padding returns the inset of st's cells.
 func (b *pageBuilder) padding(st *Style) [4]float64 {
-	p := st.Padding
-	if p == ([4]float64{}) {
-		p = b.doc.Default.Padding
-	}
+	p := stylePadding(st, &b.doc.Default)
 	for i := range p {
 		p[i] = min(max(p[i], 0), maxSide)
 	}
 	return p
+}
+
+// stylePadding returns st's padding, def's when st states none: a padding
+// of zero on every side that [Style.PaddingStated] does not keep.
+//
+// # Corpus evidence
+//
+//   - probe, ods: a cell turned 30 degrees whose style states
+//     fo:padding="0mm" sets its text block against the cell's left edge
+//     and bottom in the pinned LibreOffice; litho, taking the Default
+//     style's point of padding, set it 0.96 points inside.
+func stylePadding(st, def *Style) [4]float64 {
+	if st.Padding == ([4]float64{}) && !st.PaddingStated {
+		return def.Padding
+	}
+	return st.Padding
 }
 
 // emptyAt reports a cell text may overflow into: no content, not part of

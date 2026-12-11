@@ -272,7 +272,7 @@ func TestRead_Styles(t *testing.T) {
 			`<style:text-properties style:font-name-asian="CJK" fo:font-size="150%" fo:font-weight="bold" fo:font-style="italic" style:text-underline-style="solid" style:text-underline-type="double" ` +
 			`style:text-line-through-style="solid" fo:color="#336699" style:text-position="super 58%"/></style:style>` +
 			`<style:style style:name="ce2" style:family="table-cell" style:parent-style-name="Default"><style:table-cell-properties style:text-align-source="value-type" style:repeat-content="false"/><style:paragraph-properties fo:text-align="center"/></style:style>` +
-			`<style:style style:name="ce3" style:family="table-cell" style:parent-style-name="Default"><style:table-cell-properties fo:background-color="#ffcc00"/></style:style>`,
+			`<style:style style:name="ce3" style:family="table-cell" style:parent-style-name="Default"><style:table-cell-properties fo:background-color="#ffcc00" fo:padding="0mm"/></style:style>`,
 		body: table("S", `<table:table-row><table:table-cell table:style-name="ce1" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>`+
 			`<table:table-cell table:style-name="ce2" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>`+
 			`<table:table-cell table:style-name="ce3" table:number-columns-repeated="2"/><table:table-cell table:style-name="ce2"/></table:table-row>`),
@@ -316,6 +316,9 @@ func TestRead_Styles(t *testing.T) {
 	}
 	if g := cellAt(sh, 0, 1).Style; g == nil || g.Align.Horizontal != sheet.HGeneral || g.Padding[0] != 1 {
 		t.Errorf("value-type alignment = %+v", g)
+	}
+	if z := cellAt(sh, 0, 2); z == nil || z.Style == nil || z.Style.Padding != ([4]float64{}) || !z.Style.PaddingStated {
+		t.Errorf("stated zero padding = %+v", z)
 	}
 	if cellAt(sh, 0, 2) == nil || cellAt(sh, 0, 3) == nil || cellAt(sh, 0, 4) != nil {
 		t.Errorf("styled empty cells = %+v", sh.Rows[0].Cells)

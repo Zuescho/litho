@@ -1093,3 +1093,33 @@ func TestConvert_BlackAndWhite(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_StatedZeroPadding locks that a style stating no padding on
+// any side sets its text on the cell's edges, where a style stating
+// nothing takes the document default's point.
+//
+// # Corpus evidence
+//
+//   - probe, ods: cells 30 mm wide whose style states fo:padding="0mm"
+//     start left-aligned "Abc" 0.03 points right of the column's edge
+//     (the glyph's side bearing) and end a right-aligned "123" on the next
+//     column's edge in the pinned LibreOffice.
+func TestConvert_StatedZeroPadding(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		stated bool
+		want   float64
+	}{
+		{"stated", true, 36},
+		{"unstated", false, 37},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := &Style{PaddingStated: tc.stated}
+			sh := &Sheet{Name: "S", DefaultColumnWidth: 80, Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "Abc", st)}}}}
+			pg := convert(t, newDoc(sh), office.Options{}).Pages[0]
+			if r := find(t, pg, "Abc"); !near(r.x, tc.want, 0.05) {
+				t.Errorf("Abc at %.2f, want %.2f\n%s", r.x, tc.want, dump(pg))
+			}
+		})
+	}
+}
