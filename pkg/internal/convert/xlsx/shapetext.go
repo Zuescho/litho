@@ -66,11 +66,15 @@ type shapePara struct {
 
 // runPaint is how a run of a shape's text paints its glyphs besides
 // filling them in its colour (ECMA-376 Part 1, 21.1.2.3.9 rPr): unfilled
-// (20.1.8.44 noFill), and the line its glyph outlines are stroked with
-// (20.1.2.2.24 ln), solid or a gradient, and the effects drawn under them
-// (20.1.8.26 effectLst). The zero value fills the glyphs alone.
+// (20.1.8.44 noFill) or filled with a gradient or a pattern (20.1.8.33
+// gradFill, 20.1.8.47 pattFill), the line its glyph outlines are stroked
+// with (20.1.2.2.24 ln), solid or a gradient, and the effects drawn under
+// them (20.1.8.26 effectLst). The zero value fills the glyphs alone.
 type runPaint struct {
 	noFill bool
+	// fill, when set, fills the glyph outlines instead of the run's
+	// colour: a gradient or a pattern.
+	fill *shape.Paint
 	// line strokes the outlines when its width is positive; grad, when
 	// set, paints it instead of its colour.
 	line shape.Line
@@ -83,7 +87,7 @@ type runPaint struct {
 func (p runPaint) stroked() bool { return p.line.Width > 0 }
 
 // drawn reports a paint that draws more than the glyphs' fill.
-func (p runPaint) drawn() bool { return p.stroked() || p.fx != nil }
+func (p runPaint) drawn() bool { return p.stroked() || p.fx != nil || p.fill != nil }
 
 // shapeTextOf reads a shape's text body, nil when it holds no text: the
 // runs, fields and breaks of its paragraphs, each run in its rPr face,
@@ -225,11 +229,12 @@ func (r *reader) runStyle(pr *ooxml.Element, base text.Style) text.Style {
 }
 
 // runPaint reads how a run's properties pr, over the defaults def of its
-// paragraph's level, paint its glyphs besides their fill: unfilled
-// (20.1.8.44 noFill), and the line of the nearest of the two that states
-// one (20.1.2.2.24 ln), at its width, preset dash, cap and join, in its
-// solid colour or its gradient (20.1.8.33 gradFill). A line of no fill
-// or no colour strokes nothing.
+// paragraph's level, paint its glyphs besides their fill: the fill of
+// the nearest of the two that states one, unfilled (20.1.8.44 noFill) or
+// filled with a gradient or a pattern ([reader.glyphFill]), and the line
+// of the nearest of the two that states one (20.1.2.2.24 ln), at its
+// width, preset dash, cap and join, in its solid colour or its gradient
+// (20.1.8.33 gradFill). A line of no fill or no colour strokes nothing.
 //
 // # Corpus evidence
 //
@@ -243,7 +248,9 @@ func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
 		if e.Child(ooxml.NSA, "noFill") != nil {
 			p.noFill = true
 		}
-		if e.Child(ooxml.NSA, "solidFill") != nil || e.Child(ooxml.NSA, "gradFill") != nil || e.Child(ooxml.NSA, "noFill") != nil {
+		if e.Child(ooxml.NSA, "solidFill") != nil || e.Child(ooxml.NSA, "gradFill") != nil || e.Child(ooxml.NSA, "noFill") != nil ||
+			e.Child(ooxml.NSA, "pattFill") != nil || e.Child(ooxml.NSA, "blipFill") != nil || e.Child(ooxml.NSA, "grpFill") != nil {
+			p.fill = r.glyphFill(e)
 			break
 		}
 	}
@@ -262,6 +269,39 @@ func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
 	}
 	p.fx = r.runEffects(pr, def)
 	return p
+}
+
+// glyphFill returns the paint the run properties e fill a run's glyph
+// outlines with when they state a gradient or a pattern (ECMA-376 Part
+// 1, 20.1.8.33 gradFill, 20.1.8.47 pattFill), nil for any other fill: a
+// picture fill (20.1.8.14 blipFill) is drawn in the run's colour, with a
+// warning. The paint lies over the run's ink box, as Word and PowerPoint
+// lay a run's gradient; the text itself stays, invisible, under the
+// outlines that show it.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: text-fill-effects prints in PowerPoint a run of a
+//     gradient fill as its glyph outlines filled with a shading over text
+//     painted invisible; no Excel print of the corpora fills a drawing's
+//     text with a gradient or a pattern.
+func (r *reader) glyphFill(e *ooxml.Element) *shape.Paint {
+	if e.Child(ooxml.NSA, "blipFill") != nil {
+		r.warn(warn.ContentUnsupported, warn.Approximated, "a picture filling a drawing's text is drawn in the text's colour")
+		return nil
+	}
+	if e.Child(ooxml.NSA, "gradFill") == nil && e.Child(ooxml.NSA, "pattFill") == nil {
+		return nil
+	}
+	st := ooxml.ParseShapeStyle(e, nil, r.theme)
+	switch {
+	case st.Gradient != nil:
+		g := st.Gradient
+		return &shape.Paint{Kind: shape.PaintGradient, Stops: g.Stops, Angle: g.Angle, Radial: g.Radial, Rect: g.Rect}
+	case st.Pattern != "" && st.Fill != nil && st.PatternBg != nil:
+		return &shape.Paint{Kind: shape.PaintPattern, Pattern: st.Pattern, Color: typesetColor(*st.Fill), Background: typesetColor(*st.PatternBg)}
+	}
+	return nil
 }
 
 // runEffects reads the effects of a run whose properties are pr, over the
@@ -385,15 +425,15 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			t := *run
 			t.Origin = typeset.Point{X: x + run.Origin.X, Y: y}
 			paint := st.paras[pl.para].paintOf(run)
-			t.Invisible = paint.noFill && paint.stroked()
+			t.Invisible = paint.noFill && paint.stroked() || paint.fill != nil
 			if paint.fx != nil && effects {
 				var fx []typeset.Fragment
 				fx, effects = paint.drawEffects(ctx, &outlines, &t, pixels, late)
 				out = append(out, fx...)
 			}
 			out = append(out, &t)
-			if paint.stroked() {
-				out = append(out, paint.strokeGlyphs(&outlines, &t)...)
+			if paint.stroked() || paint.fill != nil {
+				out = append(out, paint.overGlyphs(&outlines, &t)...)
 			}
 		}
 		y += l.Descent + l.LineGap
@@ -464,20 +504,29 @@ func (p runPaint) drawEffects(ctx context.Context, ol *text.Outlines, t *typeset
 	return frags, true
 }
 
-// strokeGlyphs returns the fragments that stroke the glyph outlines of t,
-// read with ol, with the paint's line: its gradient laid over the run's
+// overGlyphs returns the fragments that paint the glyph outlines of t,
+// read with ol, over its text: filled with the paint's gradient or
+// pattern, then stroked with its line, each gradient laid over the run's
 // ink box.
-func (p runPaint) strokeGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragment {
+func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragment {
 	ops := ol.Run(nil, t)
 	if len(ops) == 0 {
 		return nil
 	}
-	if p.grad == nil {
-		return shape.Stroke(ops, p.line)
-	}
 	x0, y0, x1, y1 := opsBox(ops)
 	box := typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
-	return shape.GradientStroke(ops, p.line, shape.Paint{Kind: shape.PaintGradient, Stops: p.grad.Stops, Angle: p.grad.Angle, Radial: p.grad.Radial}, box)
+	var out []typeset.Fragment
+	if p.fill != nil {
+		out = shape.Fill(ops, box, *p.fill)
+	}
+	switch {
+	case !p.stroked():
+	case p.grad == nil:
+		out = append(out, shape.Stroke(ops, p.line)...)
+	default:
+		out = append(out, shape.GradientStroke(ops, p.line, shape.Paint{Kind: shape.PaintGradient, Stops: p.grad.Stops, Angle: p.grad.Angle, Radial: p.grad.Radial}, box)...)
+	}
+	return out
 }
 
 // opsBox returns the bounds of the points of ops.
