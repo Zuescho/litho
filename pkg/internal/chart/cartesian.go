@@ -85,6 +85,11 @@ type dim struct {
 	// plot area Office's automatic right-angled box without its height
 	// percentage fills (officeAcrossBox).
 	acrossPlot bool
+	// sideRoom is the room the labels of a secondary value axis at the
+	// right of the plot area take past its edge, which Office counts the
+	// intervals of d, a value axis across the chart, with
+	// (officeRightAxisRoom).
+	sideRoom float64
 	// autoLength is the length along d of the plot area the chart's
 	// automatic layout gives before any axis label takes room, though the
 	// file places the plot area, 0 for a three-dimensional plot
@@ -419,6 +424,9 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 			if d.acrossPlot {
 				d.counted = inner
 			}
+		}
+		if rd.office() && pj == nil && !x.category && !x.vertical {
+			x.sideRoom = officeRightAxisRoom(ys, front)
 		}
 		for _, d := range all {
 			rd.fitScale(d)
@@ -830,6 +838,41 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 	return x, ys, yOf
 }
 
+// officeRightAxisRoom returns the room the labels of the value axes of ys at
+// the right of the plot area inner took past its edge on the last pass:
+// Office counts the intervals of a scatter's x axis on the plot area as
+// it stands before a secondary axis at its right takes that room
+// (officeHorizontalIntervals).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: scatters over six text x values, a second group on a
+//     value axis at the right, in frames 6 to 10 columns wide: Excel
+//     labels the x axis 0 to 8 by 2, then 0 to 7 by 1 on 249.2 pt, where
+//     officeHorizontalIntervals allows six intervals, then 0 to 7 and 0
+//     to 6 by 1: the counts of the same scatters without the second
+//     group, whose plot areas run 12.3 to 12.6 pt wider.
+//   - libreoffice/xlsx: chart2/axis_title_default_rotation.xlsx's scatter
+//     over six text x values beside a right secondary axis, Excel: 0 to 7
+//     by 1, 35.5 pt intervals.
+func officeRightAxisRoom(ys []*dim, inner typeset.Rect) float64 {
+	right := float64(inner.X + inner.Width)
+	room := 0.0
+	for _, y := range ys {
+		if !y.vertical || y.ax == nil || y.ax.Position != AxisRight {
+			continue
+		}
+		for _, l := range y.labels {
+			if l.b == nil {
+				continue
+			}
+			w, _ := l.b.rotated()
+			room = math.Max(room, float64(l.cx+float64(w/2))-right)
+		}
+	}
+	return room
+}
+
 // maxValueAxes caps the value axes of a plot area: a primary and a
 // secondary, as Office and LibreOffice offer.
 const maxValueAxes = 2
@@ -990,7 +1033,7 @@ func (rd *renderer) fitScale(d *dim) {
 			case rd.c.PowerPoint && d.autoLength > 0:
 				opt.maxCount = powerPointHorizontalIntervals(d.autoLength, rd.digitWidth(d.style()))
 			default:
-				length := d.length()
+				length := d.length() + d.sideRoom
 				if d.acrossPlot {
 					length = d.counted.Width
 				}

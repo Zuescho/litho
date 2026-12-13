@@ -786,3 +786,19 @@ func TestRender_OfficeRadarEndsAtTheData(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeRightAxisRoom gives back the room the labels of a value axis at
+// the right of the plot area take past its edge, which Office counts a
+// scatter's x axis with, and nothing for an axis at the left.
+func TestOfficeRightAxisRoom(t *testing.T) {
+	inner := typeset.Rect{X: 50, Y: 10, Width: 200, Height: 100}
+	label := func(cx float64) tickLabel { return tickLabel{b: &block{w: 6, h: 10}, cx: cx, cy: 50} }
+	right := &dim{vertical: true, ax: &Axis{Position: AxisRight}, labels: []tickLabel{label(260), label(262)}}
+	left := &dim{vertical: true, ax: &Axis{Position: AxisLeft}, labels: []tickLabel{label(40)}}
+	if got := officeRightAxisRoom([]*dim{left, right}, inner); math.Abs(got-15) > 1e-9 {
+		t.Errorf("room %v, want 15", got)
+	}
+	if got := officeRightAxisRoom([]*dim{left}, inner); got != 0 {
+		t.Errorf("room %v without a right axis, want 0", got)
+	}
+}
