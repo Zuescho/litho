@@ -328,9 +328,10 @@ func (k keptEnd) at(cut float64) float64 {
 // follows lands at land. A cell whose content then passes the last row it
 // spans grows that row, the rows below it moving down, unless
 // td.spansOverflow; splitSpans returns what the table grows by. A cell
-// that spans rows grows to the bottom of its last row. The work is
-// bounded by the table's cells and, for each that spans the cut, its
-// lines and blocks.
+// that spans rows grows to the bottom of its last row. Under Word's rules
+// a cell that clones its decorations closes and opens at the cut, beside
+// the piece of the row the cut runs through. The work is bounded by the
+// table's cells and, for each that spans the cut, its lines and blocks.
 //
 // # Corpus evidence
 //
@@ -340,9 +341,20 @@ func (k keptEnd) at(cut float64) float64 {
 //     page; the cell keeps the height it has unbroken (171.5 pt on page
 //     1, 191.2 on page 2, 364 in all), its last line running 2 pt into
 //     its bottom padding.
+//   - probe, docx: t1-docx-span-cut V2: Word closes a nested cell merged
+//     down over two rows with its bottom border at 710.73 pt, where the
+//     page's end breaks it beside the second row, whose cell closes there
+//     too, and opens both with their top borders at 73.53 pt on the next
+//     page, 1 pt inside the outer cell's.
 func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 	td := pb.td
 	grow := 0.0
+	var cloned []*box
+	defer func() {
+		for _, c := range cloned {
+			c.cell.cuts = append(c.cell.cuts, spanCut{end: pb.end, at: land})
+		}
+	}()
 	for _, c := range td.cells {
 		cd := c.cell
 		if cd.rowSpan < 2 || c.y >= cut-eps || td.exactCell(c) {
@@ -356,9 +368,23 @@ func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 		sc := td.spanCell(c, pb.blank)
 		base := c.y
 		if chooseCuts([]*splitCell{sc}, pb.top-base, pb.limit-base, true) {
+			pe := base + pieceEnd([]*splitCell{sc}, pb.limit-base)
 			if pb.kept != nil {
 				// The cell's piece ends below what it keeps above the cut.
-				pb.kept.y, pb.kept.set = max(pb.kept.y, base+pieceEnd([]*splitCell{sc}, pb.limit-base)), true
+				pb.kept.y, pb.kept.set = max(pb.kept.y, pe), true
+			}
+			if sc.clone && td.table.st.WordRules > 0 {
+				// Word closes the cell at the end of the piece of the row
+				// the cut runs through and opens it where the rest lands,
+				// the row breaking in two pieces there
+				// ([tableData.breakRuns], [painter.spanFragments]).
+				for r := cd.row; r <= lr && pb.row == nil; r++ {
+					if rb := td.rows[r].box; rb.y < cut-eps && rb.y+rb.h > cut+eps {
+						pb.row = rb
+					}
+				}
+				pb.end = max(pb.end, pe)
+				cloned = append(cloned, c)
 			}
 			if di := land - base + sc.head - sc.cut; di >= 0 {
 				q := *pb

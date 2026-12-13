@@ -975,7 +975,7 @@ func TestTableSplit_NestedSpanningCellOverflows(t *testing.T) {
 func TestTableSplit_TallKeptRowStartsInPlace(t *testing.T) {
 	build := func(above int) *Node {
 		cell := td(mods(fg(red), valign(css.AlignTop)), "a")
-		for range 7 {
+		for range 11 {
 			cell.Children = append(cell.Children, br(sty()), txt(sty(fg(red)), "a"))
 		}
 		kids := []*Node{}
@@ -1010,4 +1010,52 @@ func TestTableSplit_TallKeptRowStartsInPlace(t *testing.T) {
 		____
 		____
 		____`)
+}
+
+// TestTableSplit_NestedClonedSpanCloses records the cut of a nested cell
+// spanning two rows that clones its decorations where a page's end breaks
+// it, so that it closes there and opens on the next page
+// ([painter.spanFragments]), as Word prints it; a cell that slices them
+// stays one box.
+func TestTableSplit_NestedClonedSpanCloses(t *testing.T) {
+	for _, clone := range []bool{false, true} {
+		span := td(mods(fg(red), valign(css.AlignTop)), "a")
+		for range 11 {
+			span.Children = append(span.Children, br(sty()), txt(sty(fg(red)), "a"))
+		}
+		spans(span, 1, 2)
+		blue := func() *Node { return td(mods(fg(blue), valign(css.AlignTop)), "b") }
+		inner := table(mods(collapse, func(s *css.Style) {
+			if clone {
+				s.BoxDecorationBreak = css.DecorationCloneAll
+			}
+		}), tr(nil, blue(), span), tr(nil, blue()))
+		nested := td(nil, "")
+		nested.Children = []*Node{inner}
+		rb := boxes(t, doc(deep(table(nil, tr(nil, nested)), font(2), wpBreaks, func(s *css.Style) { s.WordRules = 15 })), page(8, 16))
+		var tables []*tableData
+		var walk func(*box)
+		walk = func(b *box) {
+			if b.tdata != nil && (len(tables) == 0 || tables[len(tables)-1] != b.tdata) {
+				tables = append(tables, b.tdata)
+			}
+			for _, k := range b.kids {
+				walk(k)
+			}
+		}
+		walk(rb)
+		if len(tables) != 2 {
+			t.Fatalf("%d tables, want 2", len(tables))
+		}
+		td := tables[1]
+		cuts := 0
+		for _, c := range td.cells {
+			if c.cell.rowSpan == 2 {
+				cuts = len(c.cell.cuts)
+			}
+		}
+		if (cuts > 0) != clone {
+			t.Errorf("clone %v: span cut %d times, want cuts %v", clone, cuts, clone)
+		}
+	}
 }
