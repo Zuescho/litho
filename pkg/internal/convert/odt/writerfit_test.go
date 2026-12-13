@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
 // lineWith returns the first line of the page holding s, and whether one
@@ -176,5 +177,27 @@ func TestSpacingAroundAnchoredShape(t *testing.T) {
 	}
 	if plain, with := gap(""), gap(shape); !near(plain, with, 0.01) {
 		t.Errorf("lines %.2f pt apart with the shape, %.2f without", with, plain)
+	}
+}
+
+// writing mode a cell or frame states in no style:writing-mode (see
+// [writingMode]).
+func TestWritingModeExtension(t *testing.T) {
+	props := func(attrs ...[2]string) odf.Props {
+		el := &odf.Element{}
+		for _, a := range attrs {
+			space, local := odf.NSStyle, strings.TrimPrefix(a[0], "style:")
+			if strings.HasPrefix(a[0], "loext:") {
+				space, local = odf.NSLOExt, strings.TrimPrefix(a[0], "loext:")
+			}
+			el.Attr = append(el.Attr, xmlAttr(space, local, a[1]))
+		}
+		return odf.PropsOf(el)
+	}
+	if got := writingMode(props([2]string{"loext:writing-mode", "bt-lr"})); got != "bt-lr" {
+		t.Errorf("loext alone = %q, want bt-lr", got)
+	}
+	if got := writingMode(props([2]string{"style:writing-mode", "tb-rl"}, [2]string{"loext:writing-mode", "bt-lr"})); got != "tb-rl" {
+		t.Errorf("both = %q, want style's tb-rl", got)
 	}
 }

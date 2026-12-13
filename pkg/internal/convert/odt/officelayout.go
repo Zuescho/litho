@@ -47,6 +47,22 @@ func applyWritingMode(st *css.Style, mode string) {
 	}
 }
 
+// writingMode returns the writing mode of the graphic or cell properties
+// p: style:writing-mode, else loext:writing-mode, where LibreOffice writes
+// bt-lr, a value ODF 1.3 (Part 3, 20.394) lacks.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/btlr-cell.odt sets loext:writing-mode bt-lr
+//     on a table cell; LibreOffice prints its two lines turned, reading
+//     upwards from the cell's bottom.
+func writingMode(p odf.Props) string {
+	if v := p.Get("style:writing-mode"); v != "" {
+		return v
+	}
+	return p.Get("loext:writing-mode")
+}
+
 // frameWraps maps the values of style:wrap (ODF 1.3 Part 3, 20.393) onto
 // [css.FrameWrap]; a missing or unknown value lets the text run through,
 // the zero value. Writer sets the text of a parallel wrap on both sides of
