@@ -524,3 +524,15 @@ func TestRead_SpansAlikeMergedOnce(t *testing.T) {
 		t.Errorf("the read allocated %d bytes, want at most 1 GiB", alloc)
 	}
 }
+
+// TestFinal_SubstituteBeforeAsian checks that a run's family list puts
+// the face LibreOffice substitutes for a missing Latin face ahead of the
+// Asian and complex faces, which a Latin letter does not take (see
+// [runState.final]).
+func TestFinal_SubstituteBeforeAsian(t *testing.T) {
+	rs := runState{latin: "Arial Black", asian: "DejaVu Sans", complex: "Lohit Devanagari"}
+	got := rs.final(css.Color{}).Families
+	if len(got) < 3 || got[0] != "Arial Black" || got[1] == "DejaVu Sans" || got[len(got)-2] != "DejaVu Sans" {
+		t.Errorf("families = %q, want Arial Black, its substitute, then DejaVu Sans and Lohit Devanagari", got)
+	}
+}

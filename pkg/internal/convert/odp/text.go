@@ -521,10 +521,17 @@ func textPosition(v string) (slides.Script, float64, float64) {
 }
 
 // final returns the run style rs resolves to against the backdrop bg: the
-// families, a size where no style sets one, the language as a BCP 47
-// tag, and an automatic colour black on a light backdrop and white on a
-// dark one, as Impress chooses it (tools' Color::IsDark: a WCAG relative
-// luminance of at most 87 out of 255).
+// families, the Latin face and the face LibreOffice substitutes for it
+// ahead of the Asian and complex faces, a size where no style sets one,
+// the language as a BCP 47 tag, and an automatic colour black on a light
+// backdrop and white on a dark one, as Impress chooses it (tools'
+// Color::IsDark: a WCAG relative luminance of at most 87 out of 255).
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd-data/bnc822347_EmptyBullet.odp sets its title in
+//     Arial Black, which the image lacks, under DejaVu Sans as the Asian
+//     face; Impress prints it in Noto Sans.
 func (rs runState) final(bg css.Color) slides.RunStyle {
 	st := rs.style
 	st.Families = make([]string, 0, 4)
@@ -532,13 +539,15 @@ func (rs runState) final(bg css.Color) slides.RunStyle {
 	if rs.latin != "" {
 		// Impress reads no style:font-family-generic for the face it
 		// substitutes but in a Fontwork shape. The slides end every list
-		// with their fallback face, so that one is not listed twice.
+		// with their fallback face, so that one is listed here only
+		// before the Asian and complex families, which a Latin letter
+		// missing from the run's face does not take.
 		sub = text.LibreOfficeSubstitute(rs.latin, rs.latinFixed, rs.latinGeneric)
-		if sub == slides.FallbackFamily {
+		if sub == slides.FallbackFamily && rs.asian == "" && rs.complex == "" {
 			sub = ""
 		}
 	}
-	for _, f := range []string{rs.latin, rs.asian, rs.complex, sub} {
+	for _, f := range []string{rs.latin, sub, rs.asian, rs.complex} {
 		if f != "" && !slices.Contains(st.Families, f) {
 			st.Families = append(st.Families, f)
 		}
