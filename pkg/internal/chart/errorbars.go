@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -186,5 +187,85 @@ func (rd *renderer) groupErrorBars(g *Group, x, y *dim) {
 			}
 			return float64(j), sv.hi[i][j], true
 		})
+	}
+}
+
+// officeErrorRange widens the ranges of y, the value axis of g, and of x,
+// its x axis when g is a scatter or bubble group, to the ends of the
+// series' error bars: Office scales an axis over the values its error bars
+// reach, at each point's plotted value, the top of its stack in a stacked
+// group. A percent-stacked group keeps its range.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: columns of 0 and 40 with a fixed bar of 4 above, or a
+//     10% bar, both reaching 44, and columns of 20 to 40 with custom bars
+//     reaching 44, run from 0 to 50 in Excel, past the 45 of the values
+//     alone; a line of 12, -5, 30, 18 and 7 with standard-error bars above
+//     (to 35.8) runs from -10 to 40; columns of -5 and 30 with a fixed or
+//     a 10% bar to 33 keep -10 to 35, as the same columns to 33 without
+//     bars (officeMargin).
+//   - litho/docx: charts-trendlines-errorbars's columns up to 40 with
+//     custom errors of 3 to 5 above, reaching 44, run their axis from 0 to
+//     50 by 5 in Word, the border rule's interval past 45; without the
+//     bars the axis ends at 45.
+//   - litho/xlsx: charts_labels_trend_errors's line of 12, -5, 30, 18 and
+//     7 with standard-error bars above (5.8) runs from -10 to 40 by 5 in
+//     Excel, past the 35 of its values alone; its columns of the same
+//     values with 10% bars both ways, reaching 33 and -5.5, keep -10 to 35:
+//     the margin of a twentieth of their extent (officeMargin) stops short
+//     of 35.
+//   - litho/pptx: chart-labels-axes's line with 10% bars above, to 4.84,
+//     and chart-scatter-bubble's scatter with fixed bars of 0.5, to 11, keep
+//     PowerPoint's axes 0 to 6 by 2 and 0 to 12 by 2.
+func (rd *renderer) officeErrorRange(g *Group, x, y *dim) {
+	if g.Grouping == PercentStacked {
+		return
+	}
+	xy := g.Kind == Scatter || g.Kind == Bubble
+	var sv stackedValues
+	if !xy {
+		sv = rd.stack(g)
+	}
+	for i, s := range g.Series {
+		if len(s.ErrorBars) == 0 {
+			continue
+		}
+		vals, cats := rd.data(s.Values), rd.data(s.Categories)
+		for _, e := range s.ErrorBars {
+			d, data := y, vals
+			if e.X {
+				if !xy {
+					continue
+				}
+				d, data = x, cats
+			}
+			st := seriesErrorStats(e, data)
+			for j := range min(vals.Len(), MaxPoints) {
+				at, ok := 0.0, false
+				switch {
+				case !xy:
+					if i < len(sv.hi) && j < len(sv.hi[i]) && !math.IsNaN(sv.hi[i][j]) {
+						at, ok = sv.hi[i][j], true
+					}
+				case e.X:
+					if _, vok := vals.number(j); vok {
+						at, ok = xValue(cats, j)
+					}
+				default:
+					at, ok = vals.number(j)
+				}
+				if !ok {
+					continue
+				}
+				up, down := rd.errorAmounts(e, data, st, j)
+				if e.Up && numeric.Finite(up) {
+					d.lo, d.hi = math.Min(d.lo, at+up), math.Max(d.hi, at+up)
+				}
+				if e.Down && numeric.Finite(down) {
+					d.lo, d.hi = math.Min(d.lo, at-down), math.Max(d.hi, at-down)
+				}
+			}
+		}
 	}
 }

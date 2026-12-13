@@ -88,3 +88,31 @@ func TestRender_SeriesWideErrorBarsStayLinear(t *testing.T) {
 		t.Fatal("Render does not return within 3 seconds")
 	}
 }
+
+// TestOfficeErrorRange holds an Office value axis to reach the ends of
+// its error bars (officeErrorRange): columns up to 40 with bars of 4 above
+// range to 44 and with bars of 3 below from 17; LibreOffice's range keeps
+// the values alone, and an Office percent-stacked group keeps its range.
+func TestOfficeErrorRange(t *testing.T) {
+	for _, tc := range []struct {
+		rules  Rules
+		pct    bool
+		lo, hi float64
+	}{
+		{OfficeRules, false, 17, 44},
+		{LibreOfficeRules, false, 20, 40},
+		{OfficeRules, true, 0, 1},
+	} {
+		c := barChart(20, 40)
+		c.Rules = tc.rules
+		if tc.pct {
+			c.Groups[0].Grouping = PercentStacked
+		}
+		c.Groups[0].Series[0].ErrorBars = []ErrorBars{{Kind: ErrorFixed, Plus: 4, Minus: 3, Up: true, Down: true}}
+		rd := &renderer{c: c}
+		_, ys, _ := rd.dims(c.Groups[0])
+		if len(ys) != 1 || ys[0].lo != tc.lo || ys[0].hi != tc.hi {
+			t.Errorf("rules %v, percent %v: range %v to %v, want %v to %v", tc.rules, tc.pct, ys[0].lo, ys[0].hi, tc.lo, tc.hi)
+		}
+	}
+}

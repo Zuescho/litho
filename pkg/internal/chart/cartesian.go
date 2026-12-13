@@ -741,6 +741,9 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 		lo, hi, pct := rd.valueRange(g)
 		y.lo, y.hi = math.Min(y.lo, lo), math.Max(y.hi, hi)
 		y.percent = y.percent || pct
+		if rd.office() {
+			rd.officeErrorRange(g, x, y)
+		}
 	}
 	if len(ys) == 0 {
 		return nil, nil, nil
