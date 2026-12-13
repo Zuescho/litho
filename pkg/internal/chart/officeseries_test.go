@@ -468,6 +468,31 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeCentredLabel holds a workbook's centred pie label to
+// officeCentreReach of the radius, a presentation's to 0.6.
+func TestRender_OfficeCentredLabel(t *testing.T) {
+	for _, pp := range []bool{false, true} {
+		s := &Series{Values: Data{Values: nums(1, 1), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowValue: true, Placement: LabelCenter, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+		c := &Chart{Rules: OfficeRules, PowerPoint: pp, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200})
+		cx, _, r, _ := officePieGeometry(frags, 10)
+		right := math.Inf(-1)
+		walk(frags, 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok {
+				right = math.Max(right, tx.Origin.X+5)
+			}
+		})
+		want := officeCentreReach
+		if pp {
+			want = 0.6
+		}
+		if got := (right - cx) / r; math.Abs(got-want) > 0.005 {
+			t.Errorf("presentation %v: label centred %.3f of the radius out, want %.3f", pp, got, want)
+		}
+	}
+}
+
 // TestRender_OfficeOutsideEndGap holds a workbook's label outside the end
 // of its sector officeOutsideGap past the rim, a presentation's
 // labelSpacing.

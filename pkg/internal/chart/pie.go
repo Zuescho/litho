@@ -549,6 +549,9 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 	rm := (l.r0 + l.r1) / 2
 	if l.r0 == 0 {
 		rm = l.r1 * 0.6
+		if l.lb.Placement == LabelCenter && rd.office() && !rd.c.PowerPoint && l.tilt == 0 {
+			rm = l.r1 * officeCentreReach
+		}
 	}
 	if l.lb.Placement == LabelInsideEnd {
 		rm = l.r1 - float64(math.Max(w, h)/2) - labelSpacing
@@ -582,6 +585,16 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 	}
 	rd.labelFrame(l.b, l.lb, lx, ly)
 }
+
+// officeCentreReach is how far out Excel and Word centre a centred label
+// of a flat pie, in its radius.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a five-sector pie 105.2 pt in radius with centred
+//     labels of name and percent: Excel centres them 0.492 to 0.508 of the
+//     radius out, where LibreOffice's 0.6 is.
+const officeCentreReach = 0.5
 
 // officeOutsideEnd reports a label l of a flat pie in a workbook or a
 // document that the file sets outside the end of its sector: Excel and
