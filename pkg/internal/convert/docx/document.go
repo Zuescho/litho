@@ -309,7 +309,9 @@ func load(ctx context.Context, pkg *ooxml.Package, fonts *text.Fonts, opts offic
 	if d.root, err = d.part(main); err != nil {
 		return nil, fmt.Errorf("reading the main part: %w", err)
 	}
-	d.theme = &ooxml.Theme{}
+	// A package without a theme part takes Office's (ECMA-376 Part 1,
+	// 20.1.6.10 leaves a missing theme to the application).
+	d.theme = ooxml.OfficeTheme()
 	d.readFontTable(nil)
 	if name := pkg.RelatedPart(ctx, main, ooxml.RelTheme); name != "" {
 		if root, err := d.part(name); err == nil {

@@ -99,6 +99,29 @@ func TestRunProperties(t *testing.T) {
 	}
 }
 
+// TestRunProperties_ThemelessPackage holds a document without a theme part
+// to Office's theme: Word sets its theme fonts in Calibri and paints its
+// scheme colours in Office 2013's accents.
+func TestRunProperties_ThemelessPackage(t *testing.T) {
+	t.Parallel()
+	run := func(rpr, text string) string {
+		return `<w:r><w:rPr>` + rpr + `</w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r>`
+	}
+	body := `<w:p>` + run(`<w:rFonts w:asciiTheme="minorHAnsi" w:hAnsiTheme="minorHAnsi"/>`, "minor") +
+		run(`<w:rFonts w:asciiTheme="majorHAnsi" w:hAnsiTheme="majorHAnsi"/>`, "major") +
+		run(`<w:color w:val="auto" w:themeColor="accent2"/>`, "accent") + `</w:p>`
+	b := build(t, body, nil)
+	if f := runWith(t, b.root, "minor").Style.FontFamilies; len(f) == 0 || f[0] != "Calibri" {
+		t.Errorf("minor theme font: families %q, want Calibri first", f)
+	}
+	if f := runWith(t, b.root, "major").Style.FontFamilies; len(f) == 0 || f[0] != "Calibri Light" {
+		t.Errorf("major theme font: families %q, want Calibri Light first", f)
+	}
+	if c, want := runWith(t, b.root, "accent").Style.Color, (css.Color{R: 0xed / 255.0, G: 0x7d / 255.0, B: 0x31 / 255.0, A: 1}); c != want {
+		t.Errorf("accent2 = %+v, want %+v", c, want)
+	}
+}
+
 // TestAutomaticText_TurnsWhiteOnItsShading checks the background that
 // decides the colour of automatic text, as Word paints it in a probe: a
 // run's shading, else its paragraph's, else its cell's; never a

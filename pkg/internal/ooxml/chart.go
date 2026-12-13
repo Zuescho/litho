@@ -46,14 +46,25 @@ const defaultChartStyle = 2
 //     prints its pies' sectors 4472c4, ed7d31, ffc000, 5b9bd5, 70ad47
 //     and 264478 in Excel; x20-blank-cells and x24-trendline-labels
 //     their series 4472c4 and ed7d31.
-//   - Word and PowerPoint are not measured: no document of their
-//     corpora lacks a theme part and holds a chart.
+//   - probe, docx: litho/docx charts-bar-column and shapes-fills-lines
+//     without their theme parts print in Word their series 4472c4,
+//     ed7d31 and a5a5a5, a fill of accent2 at lumMod 75 per cent c55a11,
+//     body text in Calibri and headings in Calibri Light.
+//   - PowerPoint is not measured.
 var officeTheme = &Theme{Colors: map[string]css.Color{
 	"dk1": hexColor(0x000000), "lt1": hexColor(0xffffff), "dk2": hexColor(0x44546a), "lt2": hexColor(0xe7e6e6),
 	"accent1": hexColor(0x4472c4), "accent2": hexColor(0xed7d31), "accent3": hexColor(0xa5a5a5),
 	"accent4": hexColor(0xffc000), "accent5": hexColor(0x5b9bd5), "accent6": hexColor(0x70ad47),
 	"hlink": hexColor(0x0563c1), "folHlink": hexColor(0x954f72),
 }, Minor: FontScheme{Latin: "Calibri"}, Major: FontScheme{Latin: "Calibri Light"}}
+
+// OfficeTheme returns a copy of the Office theme of Office 2013 to 2021,
+// which Excel and Word give a package without a theme part.
+func OfficeTheme() *Theme {
+	t := *officeTheme
+	t.Colors = maps.Clone(officeTheme.Colors)
+	return &t
+}
 
 // hexColor returns the opaque colour 0xRRGGBB.
 func hexColor(v uint32) css.Color {
