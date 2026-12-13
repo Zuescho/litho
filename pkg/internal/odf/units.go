@@ -20,10 +20,19 @@ var unitPoints = map[string]float64{
 // Length parses an ODF length, a signed number and a unit (ODF 1.3, Part
 // 3, 18.3.18, length): its value in points and whether it parsed. A
 // number without a unit, the ODF 1.0 producers' habit, reads as
-// centimetres would be a guess and is refused; so are values past
-// [maxLength].
+// centimetres would be a guess and is refused, but for zero, which is
+// zero in every unit; values past [maxLength] are refused.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/C4_must_start_on_p1.fodt states
+//     fo:margin-bottom="0" on a paragraph whose default style sets 0.3 cm;
+//     LibreOffice sets the table under it with no space between, as zero.
 func Length(s string) (float64, bool) {
 	s = strings.TrimSpace(s)
+	if v, err := strconv.ParseFloat(s, 64); err == nil && v == 0 {
+		return 0, true
+	}
 	i := len(s)
 	for i > 0 && (s[i-1] >= 'a' && s[i-1] <= 'z' || s[i-1] >= 'A' && s[i-1] <= 'Z') {
 		i--

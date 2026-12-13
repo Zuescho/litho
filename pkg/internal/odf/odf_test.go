@@ -193,6 +193,8 @@ func TestUnits(t *testing.T) {
 		{"4px", 3, true},
 		{"-0.5in", -36, true},
 		{"3", 0, false},
+		{"0", 0, true},
+		{"-0.0", 0, true},
 		{"1em", 0, false},
 		{"1e9in", 0, false},
 	}
