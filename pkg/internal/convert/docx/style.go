@@ -262,6 +262,10 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	if lineMult > 0 {
 		st.LineHeight = css.Pts(d.proportionalLine(st, lineMult))
 	}
+	st.TextAutospaceSize = 0
+	if st.TextAutospace != 0 && st.FontSize > 0 {
+		st.TextAutospaceSize = wordAutospace(st.FontSize) / st.FontSize
+	}
 }
 
 // monochromeEmoji reports whether Word draws the emoji of a run of the

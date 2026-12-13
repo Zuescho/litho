@@ -1010,6 +1010,7 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 			}
 		}
 	}
+	st.TextAutospace = d.autospace(pp)
 	d.applyRun(st, mark, lineMult)
 	// Exact and proportional spacing place the lines as Writer does
 	// (css.LineRule): an exact height with the baseline at four fifths of

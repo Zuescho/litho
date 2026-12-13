@@ -562,9 +562,13 @@ type paraProps struct {
 	// snapToGrid is 17.3.1.32: false keeps the paragraph off the
 	// section's document grid.
 	snapToGrid *bool
-	borders    map[string]*borderSpec
-	shading    *css.Color
-	noShading  bool
+	// autoSpaceDE and autoSpaceDN are 17.3.1.2 and 17.3.1.3: the space
+	// between East Asian text and Latin letters, and digits
+	// ([wordAutospace]).
+	autoSpaceDE, autoSpaceDN *bool
+	borders                  map[string]*borderSpec
+	shading                  *css.Color
+	noShading                bool
 	// pattern is the URL of the tile of a pattern shading, "" for a
 	// shading of one colour ([document.shadePattern]).
 	pattern     string
@@ -614,6 +618,8 @@ func (p paraProps) merge(o *paraProps) paraProps {
 		{&p.bidi, &o.bidi},
 		{&p.suppressLineNumber, &o.suppressLineNumber},
 		{&p.snapToGrid, &o.snapToGrid},
+		{&p.autoSpaceDE, &o.autoSpaceDE},
+		{&p.autoSpaceDN, &o.autoSpaceDN},
 	} {
 		if *f.src != nil {
 			*f.dst = *f.src
@@ -741,6 +747,10 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			p.suppressLineNumber = new(ooxml.Toggle(c))
 		case "snapToGrid":
 			p.snapToGrid = new(ooxml.Toggle(c))
+		case "autoSpaceDE":
+			p.autoSpaceDE = new(ooxml.Toggle(c))
+		case "autoSpaceDN":
+			p.autoSpaceDN = new(ooxml.Toggle(c))
 		case "pBdr":
 			p.borders = map[string]*borderSpec{}
 			for _, b := range c.Kids() {
