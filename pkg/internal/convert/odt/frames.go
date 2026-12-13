@@ -1685,7 +1685,15 @@ func rectOps(r typeset.Rect) []typeset.PathOp {
 // lies inside its P, which ISO 32005, Table 5 lets hold a Figure but not
 // the P and Div elements of the box's content, while a Figure holds
 // them. Its alt is the frame's description, else the text it shows, so
-// that a reader hears the box either way (ISO 14289-1, 7.3).
+// that a reader hears the box either way (ISO 14289-1, 7.3). A box of
+// text turned to read upwards is its least height tall: its lines run
+// along it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/btlr-frame.odt turns the text of a frame
+//     of fo:min-height 4.426 cm bottom to top; LibreOffice starts its line
+//     at the frame's bottom edge.
 func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	st := b.frameBox(g)
 	rounded := frameOutline(st, k, g)
@@ -1710,6 +1718,13 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 		// Writer draws it; one linked to a next box, whose text Writer
 		// continues there, shows it all, the chain not being laid out.
 		st.Overflow = css.OverflowHidden
+	}
+	if st.WritingMode == css.SidewaysLR && st.Height.Kind == css.Auto && st.MinHeight.Kind == css.Points {
+		// A text turned to read upwards runs along the frame's height:
+		// its lines are as long as the frame's least height, which they
+		// start from at the bottom; the frame grows across them, its text
+		// not clipped.
+		st.Height = st.MinHeight
 	}
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st})
 	if b.derivedAlt {

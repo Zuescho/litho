@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 )
 
@@ -199,5 +200,16 @@ func TestWritingModeExtension(t *testing.T) {
 	}
 	if got := writingMode(props([2]string{"style:writing-mode", "tb-rl"}, [2]string{"loext:writing-mode", "bt-lr"})); got != "tb-rl" {
 		t.Errorf("both = %q, want style's tb-rl", got)
+	}
+}
+
+// upwards is its least height tall (see [builder.textBox]).
+func TestTurnedFrameLeastHeight(t *testing.T) {
+	content := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties loext:writing-mode="bt-lr" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`
+	b := newTestBuilder(t, doc{contentAuto: content, body: `<text:p><draw:frame draw:style-name="fr" text:anchor-type="page" svg:x="3cm" svg:y="3cm" svg:width="5cm"><draw:text-box fo:min-height="4cm"><text:p>up</text:p></draw:text-box></draw:frame></text:p>`})
+	fr := odfBody(b).Child(odf.NSText, "p").Child(odf.NSDraw, "frame")
+	n := b.textBox(fr.Child(odf.NSDraw, "text-box"), b.geometry(fr), 0)
+	if n.Style.WritingMode != css.SidewaysLR || n.Style.Height.Kind != css.Points || !near(n.Style.Height.Value, 4*72/2.54, 1e-6) {
+		t.Errorf("box writing mode %v, height %+v, want sideways-lr, 4 cm", n.Style.WritingMode, n.Style.Height)
 	}
 }
