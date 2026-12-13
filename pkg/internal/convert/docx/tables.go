@@ -277,6 +277,11 @@ func parseMargins(e *ooxml.Element) map[string]float64 {
 }
 
 // parseTableProps reads a w:tblPr.
+//
+// # Corpus evidence
+//
+//   - poi/docx document/table-indent.docx: Word prints a table of tblInd
+//     1234 of type nil at the margin, as one of no indent.
 func (d *document) parseTableProps(e *ooxml.Element) *tableProps {
 	t := &tableProps{}
 	for _, c := range e.Kids() {
@@ -296,7 +301,9 @@ func (d *document) parseTableProps(e *ooxml.Element) *tableProps {
 		case "jc":
 			t.jc = new(val)
 		case "tblInd":
-			if ws := parseWidth(c); ws != nil && ws.kind == "dxa" {
+			// A nil width is none (17.18.87 ST_TblWidth nil), whatever its
+			// w says. A dxa indent may be negative.
+			if ws := parseWidth(c); ws != nil && ws.kind == "dxa" && attrOr(c, "type") != "nil" {
 				v, _ := ooxml.Twips(attrOr(c, "w"))
 				t.ind = new(v)
 			}

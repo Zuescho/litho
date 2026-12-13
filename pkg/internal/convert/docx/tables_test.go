@@ -1246,3 +1246,20 @@ func TestTables_PercentWidthScalesGrid(t *testing.T) {
 		}
 	}
 }
+
+// TestTables_NilIndent locks that a table indent of type nil places the
+// table as no indent does, whatever its value, where one of dxa moves it.
+func TestTables_NilIndent(t *testing.T) {
+	t.Parallel()
+	margin := func(ind string) css.Dimension {
+		b := build(t, `<w:tbl><w:tblPr>`+ind+`</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, nil)
+		return role(b.root, "Table")[0].Style.Margin[css.Left]
+	}
+	none := margin(``)
+	if got := margin(`<w:tblInd w:w="1234" w:type="nil"/>`); got != none {
+		t.Errorf("nil indent: margin %v, want %v as with none", got, none)
+	}
+	if got := margin(`<w:tblInd w:w="1234" w:type="dxa"/>`); got == none {
+		t.Errorf("dxa indent: margin %v, the same as with none", got)
+	}
+}
