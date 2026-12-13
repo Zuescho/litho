@@ -516,3 +516,32 @@ func TestWordRules_RunAlignManyRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestWordRules_ListLabelStandsForAFace grows the first line of a list
+// item under css.Style.WordRules by the ascent of the face its label
+// stands for (css.Office.LabelAscent), in ems of the label's size, in
+// place of the ascent of the face that draws it.
+func TestWordRules_ListLabelStandsForAFace(t *testing.T) {
+	for _, tt := range []struct {
+		ascent, baseline float64
+	}{
+		// The 10px text's line is 8 above its baseline, the label's face's
+		// too.
+		{0, 8},
+		{2, 20},
+	} {
+		item := sty(display(css.ListItem), margin(0, 0, 0, 50), func(s *css.Style) {
+			s.ListStylePosition = css.Outside
+			s.FontSize = px(10)
+			s.WordRules = 15
+		})
+		mst := sty(func(s *css.Style) { s.Display = css.Inline; s.FontSize = px(10); s.LabelAscent = tt.ascent })
+		li := el(item, txt(item, "ab"))
+		li.Marker = el(mst, txt(mst, "1."))
+		res := run(t, doc(li), page(200, 200))
+		_, pos := lineTexts(res, 1)
+		if len(pos) == 0 || !near(pos[len(pos)-1][1], tt.baseline) {
+			t.Errorf("label ascent %v em: baselines %v, want %v", tt.ascent, pos, tt.baseline)
+		}
+	}
+}

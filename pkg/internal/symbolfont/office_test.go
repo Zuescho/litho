@@ -26,3 +26,23 @@ func TestOfficeAdvance(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeAscent gives the ascent Word measures Symbol and Wingdings
+// labels by, in any spelling of the family, and none for another family.
+func TestOfficeAscent(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		family string
+		want   float64
+		ok     bool
+	}{
+		{"Symbol", 1.005, true},
+		{" wingdings ", 0.899, true},
+		{"Wingdings 2", 0, false},
+		{"Times New Roman", 0, false},
+	} {
+		if got, ok := OfficeAscent(tc.family); got != tc.want || ok != tc.ok {
+			t.Errorf("%q: %v %v, want %v %v", tc.family, got, ok, tc.want, tc.ok)
+		}
+	}
+}

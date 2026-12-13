@@ -24,6 +24,33 @@ func OfficeAdvance(family string, code rune) (float64, bool) {
 	return float64(t[code-0x20]) / 1000, true
 }
 
+// OfficeAscent returns the ascent, in ems, Word measures a list label of
+// the symbol font family by, from the faces Windows ships: false for a
+// family it is not measured for. A converter that draws the label in
+// another face gives its line this ascent, so that the line stands as
+// tall as Word sets it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d56-docx-list-labels: over Times New Roman and Calibri
+//     at 9 and 11 points, single spacing, each line under an 18-point
+//     Symbol bullet stands 9.75, 7.83, 9.50 and 7.58 points below the one
+//     above further than a plain line, its baseline 1.003 to 1.008 em of
+//     the label below the line's top (the text's ascent and line gap
+//     0.933 em for Times New Roman, 0.952 for Calibri), 0.998 to 1.009
+//     at the text's size; an 18-point Wingdings bullet 0.897 to 0.902 em.
+//     A Wingdings label at the text's size, and the label's descent,
+//     add nothing.
+func OfficeAscent(family string) (float64, bool) {
+	switch strings.ReplaceAll(strings.ToLower(strings.TrimSpace(family)), " ", "") {
+	case "symbol":
+		return 1.005, true
+	case "wingdings":
+		return 0.899, true
+	}
+	return 0, false
+}
+
 // officeAdvances holds, by family, the advances in thousandths of an em
 // of the codes 0x20 to 0xFF of the symbol fonts Office ships, 0 for the
 // code 0x20, not measured: the width of the glyph each code draws in the

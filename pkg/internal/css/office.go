@@ -289,6 +289,13 @@ type Office struct {
 	// a line whose natural height passes its LineHeight takes the whole
 	// pitches that height needs (ECMA-376 Part 1, 17.6.5 docGrid).
 	GridPitch float64
+	// LabelAscent is the ascent, in ems of its font size, of the face an
+	// outside list label set in another face stands for, 0 for none: under
+	// [Style.WordRules] the label's line takes it above its baseline in
+	// place of the ascent and line gap of the face that draws the label,
+	// as Word measures a Symbol or Wingdings bullet a substitute draws by
+	// the face the document names. No CSS property sets it.
+	LabelAscent float64
 	// RunLine is the line box the text of the box that sets it takes on a
 	// line under [LineRuleExact] and the field rules built on it, as
 	// Impress and PowerPoint size each line of a paragraph by the text on

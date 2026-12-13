@@ -98,6 +98,12 @@ func TestNumbering_Labels(t *testing.T) {
 	if fam := items[8].Marker.Style.FontFamilies; fam[0] == "Symbol" {
 		t.Errorf("Symbol bullet keeps the Symbol family: %v", fam)
 	}
+	if a := items[8].Marker.Style.LabelAscent; a != 1.005 {
+		t.Errorf("Symbol bullet's line ascent %v em, want Symbol's 1.005", a)
+	}
+	if a := items[0].Marker.Style.LabelAscent; a != 0 {
+		t.Errorf("a number's line ascent %v em, want its own face's", a)
+	}
 	if len(role(b.root, "LI")) != len(want) {
 		t.Errorf("numId 0 still numbers")
 	}

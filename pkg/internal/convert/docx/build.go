@@ -1198,6 +1198,9 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 		if mapped, drop := mapSymbolText(label, fam[0]); drop {
 			label = mapped
 			ms.FontFamilies = d.families(rp.mark)
+			// The label's line stands as tall as Word sets it in the
+			// symbol face it names.
+			ms.LabelAscent, _ = symbolfont.OfficeAscent(fam[0])
 		}
 	}
 	pst.Display = css.ListItem

@@ -2334,6 +2334,9 @@ func equalOffice(a, b *Office) bool {
 	if math.Float64bits(a.GridPitch) != math.Float64bits(b.GridPitch) {
 		return false
 	}
+	if math.Float64bits(a.LabelAscent) != math.Float64bits(b.LabelAscent) {
+		return false
+	}
 	if !equalRunLine(&a.RunLine, &b.RunLine) {
 		return false
 	}
@@ -2437,6 +2440,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 		h = hashWrapPoint(h, &x.WrapPolygon[i1])
 	}
 	h = mix(h, math.Float64bits(x.GridPitch))
+	h = mix(h, math.Float64bits(x.LabelAscent))
 	h = hashRunLine(h, &x.RunLine)
 	h = mixString(h, x.Chain)
 	h = mix(h, uint64(x.ChainIndex))
