@@ -39,7 +39,7 @@ var sameBytesCases = []struct {
 	{formatDOCX, "docx/parts/sink-report", "83f28dfe7f744261c2b6c5908bdf7bcde8e70a9950df654ca0c27264c5d0c562"},
 	{formatDOCX, "docx/parts/shapes-effects-3d", "5aab890eea303e46a1c5b178c5e112be447cf1391fd48ce341582536abd0cde2"},
 	{formatXLSX, "xlsx/parts/real_dashboard", "f176427904719c0244bb181633e45a965ca3ab0f1f006bfa7e98061b3797a8bc"},
-	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "b2736ec4b7cd9824964ed7226c8ea25ed2672dd99af6a22e6a3ee55371819be8"},
+	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "ecf3993a7176ceefb2e979fcdb2a220798834836cff7b3160e4609381cabdaf9"},
 	{formatPPTX, "pptx/parts/chart-pie", "900dcf919b0c2a9b1047c6c66b11d11f7ac3ee973dbc29b08c1b0506a9dbd4df"},
 	{formatPPTX, "pptx/parts/chart-3d", "162f97fa56ba09e2c4f3c04d87372f8051b3a07bee0e6de54cd34be1787a242e"},
 	{formatPPTX, "pptx/parts/fill-gradient", "4f01ef5be2392e205905d8e81dc561c1b58f803259b993820af33ba17d12d571"},

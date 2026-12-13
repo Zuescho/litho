@@ -74,6 +74,8 @@ type pieLabel struct {
 	// tilt squeezes the label's offset from the centre vertically on a
 	// three-dimensional pie, 0 on a flat one.
 	tilt float64
+	// parts counts the label's parts, the lines it takes unwrapped.
+	parts int
 }
 
 // pies draws a pie or doughnut group into plot: the sectors of the first
@@ -249,11 +251,12 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			if shares != nil && wholePercent(percentCode(lb)) {
 				pct = shares[j]
 			}
-			b := rd.measure(rd.labelText(g, s, j, v, lb, pct), lb.Style, wrap)
+			txt := rd.labelText(g, s, j, v, lb, pct)
+			b := rd.measure(txt, lb.Style, wrap)
 			if b == nil {
 				continue
 			}
-			l := pieLabel{b: b, lb: lb, mid: mid, half: math.Abs(sweep) / 2, r0: r0, r1: r1, cx: pcx, cy: pcy}
+			l := pieLabel{b: b, lb: lb, mid: mid, half: math.Abs(sweep) / 2, r0: r0, r1: r1, cx: pcx, cy: pcy, parts: strings.Count(txt, "\n") + 1}
 			if t != nil {
 				l.tilt = t.tilt
 			}
@@ -263,7 +266,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 	rd.out = append(rd.out, tops...)
 	var out []pieLabel
 	for _, l := range labels {
-		if rd.powerPointOutside(l) {
+		if rd.powerPointOutside(l) || rd.officeOutside(l) {
 			out = append(out, l)
 			continue
 		}
@@ -303,6 +306,66 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 	}
 	return false
 }
+
+// officeOutside reports a label l of a flat pie in a workbook or a
+// document that Excel and Word set outside its sector at best fit
+// (officeNearRim): a label set on a line per part whose box, at its place
+// near the rim (officeRimReach), crosses a radial edge of its sector by
+// more than officeEdgeSlack. Office wraps a label it keeps inside
+// narrower than litho does, inside words, so a label litho wraps keeps
+// the half-diagonal test of placePieLabel.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: two-sector pies 90.7 pt in radius, labels of name and
+//     percent 22 pt square at best fit: Excel sets the label of a sector of
+//     2 or 4 per cent outside (its box 7.7 and 4.3 pt past an edge), of 6
+//     to 20 per cent at any angle inside (0.8 pt past an edge to wholly
+//     within); a one-letter name at 8 per cent inside.
+//   - litho/xlsx: charts_pie_doughnut's 6 per cent label of a 67 pt pie
+//     prints outside (6.6 pt past an edge), its 11 per cent one inside (0.9
+//     pt); real_dashboard's and chart_sheet's eight labels inside.
+//   - openxmlsdk/xlsx: xl8galry's ten labels of 3 to 19 per cent print
+//     inside, up to 1.5 pt past an edge; ProductCompetitiveAnalysis's 5 per
+//     cent label 104 pt wide outside, its other four inside.
+//   - probe, xlsx: 45544's labels in five frames: those on a line per part
+//     print outside 4.9 pt or more past an edge and inside within 2.8 pt;
+//     those Excel wraps inside break inside words, narrower than litho.
+//   - litho/docx: charts-pie-doughnut's 8 per cent label prints outside in
+//     Word 1.0 pt past an edge, its 12 per cent one inside within it: not
+//     separated, left inside.
+func (rd *renderer) officeOutside(l pieLabel) bool {
+	if !rd.officeNearRim(l) {
+		return false
+	}
+	if l.half >= math.Pi/2 || len(l.b.lines) > l.parts {
+		return false
+	}
+	w, h := l.b.rotated()
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	d := officeRimReach(l.r1, w, h, c, s)
+	x, y := float64(d*c), float64(d*s)
+	for _, k := range [][2]float64{{-1, -1}, {-1, 1}, {1, -1}, {1, 1}} {
+		px, py := x+float64(k[0]*w/2), y+float64(k[1]*h/2)
+		// The corner's angle from the sector's middle, and its distance
+		// from the nearer radial edge, negative past it.
+		a := math.Abs(math.Remainder(detmath.Atan2(py, px)-l.mid, 2*math.Pi))
+		if a >= math.Pi/2+l.half {
+			return true
+		}
+		if float64(detmath.Hypot(px, py)*detmath.Sin(l.half-a)) < -officeEdgeSlack {
+			return true
+		}
+	}
+	return false
+}
+
+// officeEdgeSlack is how far past a radial edge of its sector the box of
+// a best-fit label may stand at its place near the rim before Excel sets
+// the label outside (officeOutside), in points: the middle of the band
+// between the 1.5 pt of the farthest label Excel keeps inside and the 4.3
+// pt of the nearest it sets outside.
+const officeEdgeSlack = 3.0
 
 // powerPointOutsideLabels sets the labels ls of a pie outside its sectors
 // as PowerPoint sets best-fit labels that do not fit inside: each just

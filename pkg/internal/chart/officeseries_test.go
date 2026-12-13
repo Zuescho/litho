@@ -403,6 +403,62 @@ func TestRender_OfficePieLabelNearRim(t *testing.T) {
 	}
 }
 
+// officePieGeometry returns the centre and radius of the red sectors of
+// frags and the centre of each label text run by its text, for Ahem
+// labels of size points.
+func officePieGeometry(frags []typeset.Fragment, size float64) (cx, cy, r float64, labels map[string][2]float64) {
+	var pie typeset.Rect
+	for i, p := range paths(frags, red) {
+		if i == 0 {
+			pie = bounds(p)
+		} else {
+			pie = union(pie, bounds(p))
+		}
+	}
+	labels = map[string][2]float64{}
+	walk(frags, 0, func(fr typeset.Fragment, _ int) {
+		if tx, ok := fr.(*typeset.Text); ok {
+			s := ""
+			for _, g := range tx.Glyphs {
+				s += g.Text
+			}
+			w := float64(len(tx.Glyphs)) * size
+			labels[s] = [2]float64{tx.Origin.X + w/2, tx.Origin.Y - 0.3*size}
+		}
+	})
+	return pie.X + pie.Width/2, pie.Y + pie.Height/2, pie.Width / 2, labels
+}
+
+// TestRender_OfficePieLabelOutside holds a workbook's best-fit pie labels
+// to officeOutside: the label of a 2 per cent sector, too wide for it,
+// stands outside the pie, the label of a 20 per cent sector inside.
+func TestRender_OfficePieLabelOutside(t *testing.T) {
+	render := func(pp bool, vs ...float64) (float64, float64, float64, map[string][2]float64) {
+		s := &Series{Values: Data{Values: nums(vs...), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+		c := &Chart{Rules: OfficeRules, PowerPoint: pp, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		return officePieGeometry(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}), 10)
+	}
+	for _, tc := range []struct {
+		vs      []float64
+		label   string
+		outside bool
+	}{
+		{[]float64{2, 98}, "2%", true},
+		{[]float64{20, 80}, "20%", false},
+	} {
+		cx, cy, r, labels := render(false, tc.vs...)
+		at, ok := labels[tc.label]
+		if !ok {
+			t.Errorf("%v: no label %q in %v", tc.vs, tc.label, labels)
+			continue
+		}
+		if d := math.Hypot(at[0]-cx, at[1]-cy); (d > r) != tc.outside {
+			t.Errorf("%v: label %q centred %.2f from the centre of a pie of %.2f, want outside %v", tc.vs, tc.label, d, r, tc.outside)
+		}
+	}
+}
+
 // TestOfficeRimReach holds officeRimReach to its box's far corner on the
 // circle officeRimInset inside the rim, and to the centre for a box wider
 // than the pie.
