@@ -45,7 +45,7 @@ func TestSections_PageBoxes(t *testing.T) {
 		t.Errorf("page frame %+v", f)
 	}
 	cols := b.root.Children[1].Style
-	if cols.Columns.Count != 2 || cols.ColumnGap != css.Pts(18) || cols.Columns.RuleStyle != css.Solid {
+	if cols.Columns.Count != 2 || cols.ColumnGap != css.Pts(18) || cols.Columns.RuleStyle != css.Solid || cols.Columns.RuleWidth != 0.75 {
 		t.Errorf("columns %+v gap %v", cols.Columns, cols.ColumnGap)
 	}
 	if b.root.Children[3].Style.BreakBefore != css.RightPage {

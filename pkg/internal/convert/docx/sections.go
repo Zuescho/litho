@@ -30,6 +30,20 @@ const (
 // cols allows any number; Word lays out at most 45).
 const maxColumns = 45
 
+// columnRuleWidth is the width in points of the line Word draws between
+// the columns of a section whose cols sets sep (17.6.4); the attribute
+// states no width.
+//
+// # Corpus evidence
+//
+//   - litho/docx sections-columns, sink-newsletter: Word draws the rules
+//     0.75 pt wide.
+//   - libreoffice/docx ooxmlimport/tdf103931.docx: 0.75 pt.
+//   - libreoffice/docx layout/tdf139336_ColumnsWithFootnoteDoNotOccupyEntirePage.docx:
+//     0.75 pt between the body's columns and the footnotes'.
+//   - probe, docx: n1-docx-footnote-columns: 0.75 pt on pages 2, 4 and 9.
+const columnRuleWidth = 0.75
+
 // minPageArea is the least page area side a section keeps, in points, so
 // that margins past the page leave a box the layout accepts.
 const minPageArea = 18
@@ -798,7 +812,7 @@ func (d *document) sectionNode(s *section, extra []*layout.Node) *layout.Node {
 		}
 		if s.colSep {
 			st.Columns.RuleStyle = css.Solid
-			st.Columns.RuleWidth = 0.5
+			st.Columns.RuleWidth = columnRuleWidth
 			st.Columns.RuleColor = css.Color{A: 1}
 		}
 	}
