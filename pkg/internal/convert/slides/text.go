@@ -1774,7 +1774,11 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		lead = indent - min(p.LabelWidth, maxCoordinate)
 	}
 	if ml+lead < 0 {
-		ml = -lead
+		if p.Bullet == nil && powerPointClampsIndent(b.doc) {
+			indent -= ml + lead
+		} else {
+			ml = -lead
+		}
 	}
 	ml = max(ml, 0)
 	start, end := css.Left, css.Right
@@ -2203,6 +2207,26 @@ func powerPointZigzagWave(doc *Document) bool {
 //     advances, and breaks before it; Carlito's "tt" ligature set it 96.39
 //     wide and kept it on the first line, 0.36 point inside the box.
 func powerPointDropsLigatures(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
+// powerPointClampsIndent reports whether the first line of a paragraph
+// without a bullet that its indent would start left of the text rectangle
+// starts at the rectangle's edge, the other lines keeping their margin:
+// under PowerPoint's rules, which take the excess off the indent; Impress
+// pushes the whole paragraph right by it instead, and so does PowerPoint
+// for a paragraph whose bullet would start left of the rectangle.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: O14ISOStrict/PowerPoint/indent-51206400_mainLvl2ppr_IndentLevel2Minimum.pptx's
+//     second paragraph, no bullet, margin 36 points and indent -4,032,
+//     prints its first line at the box's left inset and wraps the rest at
+//     the 36-point margin within the box.
+//   - libreoffice/pptx: sd/bullet-indent.pptx's third paragraph, a bullet,
+//     margin 0 and indent -25.5 points, prints its bullet at the box's
+//     left inset and its text 25.5 points in, the paragraph pushed right.
+func powerPointClampsIndent(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 

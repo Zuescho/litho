@@ -322,6 +322,36 @@ func TestText_PowerPointDropsLigatures(t *testing.T) {
 	}
 }
 
+// TestText_PowerPointClampsIndent checks a paragraph whose indent takes
+// its first line far left of the box: under PowerPoint's rules the first
+// line starts at the box's edge and the second at the 36-point margin;
+// under Impress's the margin grows until the first line starts at the
+// edge, and the first line takes the whole paragraph.
+func TestText_PowerPointClampsIndent(t *testing.T) {
+	lines := func(fallback text.Fallback) []run {
+		p := para("aaaa bbbb cccc dddd eeee ffff gggg hhhh", arial(20))
+		p.MarginLeft, p.Indent = 36, -4000
+		d := deck(&Slide{Shapes: []*Shape{box(100, 100, 200, 300, p)}})
+		d.Fallback = fallback
+		return runs(convert(t, d, office.Options{}).Pages[0])
+	}
+	if got := lines(text.FallbackFontconfig); len(got) != 3 || !near(got[0].x, 100, 0.01) || !near(got[1].x, 136, 0.01) {
+		t.Errorf("PowerPoint: lines %+v, want three, the first at 100, the second at 136", got)
+	}
+	if got := lines(text.FallbackLibreOffice); len(got) != 1 {
+		t.Errorf("Impress: lines %+v, want one", got)
+	}
+	// A bullet that would start left of the box pushes the paragraph
+	// right under either rule.
+	p := para("aaaa", arial(20))
+	p.MarginLeft, p.Indent = 0, -25.5
+	p.Bullet = &Bullet{Kind: BulletChar, Char: "•"}
+	d := deck(&Slide{Shapes: []*Shape{box(100, 100, 200, 300, p)}})
+	if got := find(t, convert(t, d, office.Options{}).Pages[0], "aaaa").x; !near(got, 125.5, 0.01) {
+		t.Errorf("PowerPoint: a bulleted paragraph's text at %.2f, want 125.5", got)
+	}
+}
+
 // TestText_KeepInWord checks that under PowerPoint's rules a line breaks
 // after a closing parenthesis or a solidus only at a space: "(b)+cdef" and
 // "b/cdefg" start the second line, where under Impress's rules the line
