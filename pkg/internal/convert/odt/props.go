@@ -662,7 +662,7 @@ func foldPara(p paraState, layer odf.Props) paraState {
 		p.keepTogether = v == "always"
 	}
 	if v, ok := layer.Lookup("fo:widows"); ok {
-		// A value that does not read leaves Atoi's 0, which applyPara
+		// A value that does not read leaves Atoi's 0, which lineControl
 		// raises to 1; one out of range its saturated bound.
 		p.widows, _ = intconv.Atoi(v)
 	}

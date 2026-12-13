@@ -397,6 +397,23 @@ var textAligns = map[string]css.TextAlign{
 // reads them as left and right.
 var absoluteAligns = map[string]css.TextAlign{"start": css.AlignLeft, "end": css.AlignRight}
 
+// lineControl returns the widows and orphans of a paragraph of p, at
+// least 1 each, as fo:widows and fo:orphans state them: 1 and 1 in a table
+// cell, where Writer splits a row between any two lines of its cells.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/C4_must_start_on_p1.fodt sets fo:orphans 2
+//     in its default style; LibreOffice prints the first line of a
+//     three-line cell paragraph at the foot of page 1, one line where
+//     two do not fit, and the other two on page 2.
+func (b *builder) lineControl(p paraState) (widows, orphans int) {
+	if b.inCell {
+		return 1, 1
+	}
+	return max(p.widows, 1), max(p.orphans, 1)
+}
+
 // applyPara sets the paragraph properties p gives on the block st, whose
 // text properties t are already set. A right-to-left paragraph runs
 // right to left with its margins mirrored.
@@ -458,7 +475,7 @@ func (b *builder) applyPara(st *css.Style, p paraState, t textState) {
 	if p.keepTogether {
 		st.BreakInside = css.InsideAvoid
 	}
-	st.Widows, st.Orphans = max(p.widows, 1), max(p.orphans, 1)
+	st.Widows, st.Orphans = b.lineControl(p)
 	st.BreakBefore = pageBreak(p.breakBefore, st.BreakBefore)
 	if br := pageBreak(p.breakAfter, css.BreakAuto); br != css.BreakAuto {
 		st.BreakAfter = br
