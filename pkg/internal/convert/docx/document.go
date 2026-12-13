@@ -220,6 +220,18 @@ type document struct {
 	// cellPad is the left padding, in points, of the innermost table
 	// cell being built.
 	cellPad float64
+	// inFixed is set while the cells of a table of fixed layout are
+	// built: a table in them keeps its grid, never fitted to its cell
+	// ([fitsText]).
+	//
+	// # Corpus evidence
+	//
+	//   - probe, docx: n01 and n02-docx-nested-tables W5 (modes 15 and
+	//     14): Word prints an autofit table of no width and a grid of 2 by
+	//     2500 twips in a 3000-twip cell of a fixed table 250 points wide,
+	//     past the cell, where it fits the same grid to the cell of an
+	//     autofit table (W1).
+	inFixed bool
 	// narrow is set while the cells of a fixed table's column widened
 	// to its cell margins are built ([fixedFloor]): their text breaks
 	// between its letters, a letter alone on a line.

@@ -684,7 +684,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.Width = css.Dimension{Kind: css.Percent, Value: tp.width.v}
 	}
 	sized := contentSized(&tp, cells)
-	fitted := !sized && fitsText(&tp, cells, d.settings.compat, d.inCell > 0)
+	fitted := !sized && !d.inFixed && fitsText(&tp, cells, d.settings.compat, d.inCell > 0)
 	if fitted {
 		tableSt.TableLayout = css.TableAuto
 		tableSt.Width = css.Dimension{Kind: css.Auto}
@@ -872,10 +872,11 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			}
 			d.nested++
 			d.inCell++
-			cellPad := d.cellPad
+			cellPad, inFixed := d.cellPad, d.inFixed
 			if p := cst.Padding[css.Left]; p.Kind == css.Points {
 				d.cellPad = p.Value
 			}
+			d.inFixed = boolOf(tp.layoutFixed)
 			under := d.under
 			if cst.BackgroundColor.A > 0 {
 				bg := cst.BackgroundColor
@@ -893,7 +894,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 				bs = bs[:n-1]
 			}
 			kids := d.finish(bs, true)
-			d.cellPad = cellPad
+			d.cellPad, d.inFixed = cellPad, inFixed
 			d.inCell--
 			d.nested--
 			role := "TD"

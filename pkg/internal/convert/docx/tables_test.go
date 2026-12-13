@@ -1153,3 +1153,25 @@ func TestTables_BreakBorders(t *testing.T) {
 		t.Errorf("own top border at a break: %v, want double", s)
 	}
 }
+
+// TestTables_NestedInFixedKeepsGrid fits an autofit table of no width in
+// a cell of an autofit table to the cell, and keeps its grid in a cell of
+// a fixed table (see document.inFixed).
+func TestTables_NestedInFixedKeepsGrid(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		outer string
+		want  css.Dimension
+	}{
+		{"autofit outer", ``, css.Dimension{Kind: css.Auto}},
+		{"fixed outer", `<w:tblLayout w:type="fixed"/>`, css.Pts(250)},
+	} {
+		body := `<w:tbl><w:tblPr>` + tc.outer + `</w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr>` +
+			`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="2500"/><w:gridCol w:w="2500"/></w:tblGrid>` +
+			`<w:tr><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>`
+		if got := role(build(t, body, nil).root, "Table")[1].Style.Width; got != tc.want {
+			t.Errorf("%s: inner width %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
