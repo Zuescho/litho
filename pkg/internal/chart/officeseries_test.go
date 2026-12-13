@@ -431,7 +431,8 @@ func officePieGeometry(frags []typeset.Fragment, size float64) (cx, cy, r float6
 
 // TestRender_OfficePieLabelOutside holds a workbook's best-fit pie labels
 // to officeOutside: the label of a 2 per cent sector, too wide for it,
-// stands outside the pie, the label of a 20 per cent sector inside.
+// and of a zero point stand outside the pie; the label of a 20 per cent
+// sector inside; a presentation keeps its zero point unlabelled.
 func TestRender_OfficePieLabelOutside(t *testing.T) {
 	render := func(pp bool, vs ...float64) (float64, float64, float64, map[string][2]float64) {
 		s := &Series{Values: Data{Values: nums(vs...), Cached: true}, Fill: &Paint{Color: red},
@@ -446,6 +447,7 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 	}{
 		{[]float64{2, 98}, "2%", true},
 		{[]float64{20, 80}, "20%", false},
+		{[]float64{3, 2, 5, 0, 2}, "0%", true},
 	} {
 		cx, cy, r, labels := render(false, tc.vs...)
 		at, ok := labels[tc.label]
@@ -456,6 +458,9 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 		if d := math.Hypot(at[0]-cx, at[1]-cy); (d > r) != tc.outside {
 			t.Errorf("%v: label %q centred %.2f from the centre of a pie of %.2f, want outside %v", tc.vs, tc.label, d, r, tc.outside)
 		}
+	}
+	if _, _, _, labels := render(true, 3, 2, 5, 0, 2); labels["0%"] != [2]float64{} {
+		t.Errorf("presentation: labels %v, want none for the zero point", labels)
 	}
 }
 

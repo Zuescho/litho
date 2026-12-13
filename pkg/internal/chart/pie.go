@@ -194,7 +194,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		a := start
 		for j := range n {
 			v, ok := vals.number(j)
-			if !ok || v == 0 {
+			if !ok || (v == 0 && !rd.officeZeroLabel(g, t)) {
 				continue
 			}
 			sweep := float64(dir * math.Abs(v) / total * 2 * math.Pi)
@@ -219,7 +219,10 @@ func (rd *renderer) pies(plot typeset.Rect) {
 				}
 			}
 			fill := rd.fillOf(g, s, j)
-			if t != nil {
+			switch {
+			case v == 0:
+				// A point of zero has no sector, only its label.
+			case t != nil:
 				// The rims in front are drawn first, the tops over them.
 				for _, rim := range t.rimOps(pcx, pcy, r1, lo, hi) {
 					rd.add(paintPath(rim, shaded(fill, pieRim), rd.borderOf(g, s, j)))
@@ -229,7 +232,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 				rd.pieSector(ops, fill, rd.borderOf(g, s, j))
 				tops = append(tops, rd.out[mark:]...)
 				rd.out = rd.out[:mark]
-			} else {
+			default:
 				rd.pieSector(ops, fill, rd.borderOf(g, s, j))
 			}
 			lb := rd.labelsAt(g, s, j)
@@ -309,11 +312,12 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 
 // officeOutside reports a label l of a flat pie in a workbook or a
 // document that Excel and Word set outside its sector at best fit
-// (officeNearRim): a label set on a line per part whose box, at its place
-// near the rim (officeRimReach), crosses a radial edge of its sector by
-// more than officeEdgeSlack. Office wraps a label it keeps inside
-// narrower than litho does, inside words, so a label litho wraps keeps
-// the half-diagonal test of placePieLabel.
+// (officeNearRim): the label of a point of zero (officeZeroLabel), and a
+// label set on a line per part whose box, at its place near the rim
+// (officeRimReach), crosses a radial edge of its sector by more than
+// officeEdgeSlack. Office wraps a label it keeps inside narrower than
+// litho does, inside words, so a label litho wraps keeps the half-diagonal
+// test of placePieLabel.
 //
 // # Corpus evidence
 //
@@ -321,7 +325,8 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 //     percent 22 pt square at best fit: Excel sets the label of a sector of
 //     2 or 4 per cent outside (its box 7.7 and 4.3 pt past an edge), of 6
 //     to 20 per cent at any angle inside (0.8 pt past an edge to wholly
-//     within); a one-letter name at 8 per cent inside.
+//     within); a one-letter name at 8 per cent inside; zero points of a
+//     five-sector pie outside, first or fourth.
 //   - litho/xlsx: charts_pie_doughnut's 6 per cent label of a 67 pt pie
 //     prints outside (6.6 pt past an edge), its 11 per cent one inside (0.9
 //     pt); real_dashboard's and chart_sheet's eight labels inside.
@@ -337,6 +342,9 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 func (rd *renderer) officeOutside(l pieLabel) bool {
 	if !rd.officeNearRim(l) {
 		return false
+	}
+	if l.half == 0 {
+		return true
 	}
 	if l.half >= math.Pi/2 || len(l.b.lines) > l.parts {
 		return false
@@ -366,6 +374,22 @@ func (rd *renderer) officeOutside(l pieLabel) bool {
 // between the 1.5 pt of the farthest label Excel keeps inside and the 4.3
 // pt of the nearest it sets outside.
 const officeEdgeSlack = 3.0
+
+// officeZeroLabel reports a flat pie group g of a workbook, its view t,
+// that labels a point of zero: Excel sets its label outside the pie where
+// the point's empty sector stands (officeOutside); an empty cell has no
+// label.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: five-sector pies with a zero first or fourth label it
+//     "0%" outside the rim at the zero's angle; the same pie with an empty
+//     cell for the zero labels four points.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823's
+//     three-dimensional pie labels its zero point outside with a leader.
+func (rd *renderer) officeZeroLabel(g *Group, t *pie3D) bool {
+	return rd.office() && !rd.c.PowerPoint && !rd.c.Word && g.Kind == Pie && t == nil && rd.officeLabelledPie(g)
+}
 
 // powerPointOutsideLabels sets the labels ls of a pie outside its sectors
 // as PowerPoint sets best-fit labels that do not fit inside: each just
