@@ -66,3 +66,23 @@ func TestAsCharFrameMargins(t *testing.T) {
 		t.Errorf("next line %.2f pt under the frame's text, want past its 1 cm height and its 1 cm bottom margin", after.y-in.y)
 	}
 }
+
+// its bottom under draw:textarea-vertical-align bottom (see
+// [builder.textAreaAlign]).
+func TestTextAreaVerticalAlign(t *testing.T) {
+	for _, tc := range []struct {
+		align string
+		low   bool
+	}{{"top", false}, {"bottom", true}} {
+		t.Run(tc.align, func(t *testing.T) {
+			content := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties draw:textarea-vertical-align="` + tc.align + `" fo:padding="0cm" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`
+			body := `<draw:frame draw:style-name="fr" text:anchor-type="page" text:anchor-page-number="1" svg:x="3cm" svg:y="3cm" svg:width="5cm" svg:height="5cm"><draw:text-box><text:p>box</text:p></draw:text-box></draw:frame><text:p>x</text:p>`
+			out := convertDoc(t, doc{contentAuto: content, body: body}.pack(t), office.Options{})
+			l, _ := lineWith(lines(out.Pages[0]), "box")
+			mid := 5.5 * 72 / 2.54
+			if (l.y > mid) != tc.low {
+				t.Errorf("text at %.2f, low %v, want low %v", l.y, l.y > mid, tc.low)
+			}
+		})
+	}
+}

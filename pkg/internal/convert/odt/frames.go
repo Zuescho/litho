@@ -1718,7 +1718,42 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	b.textBoxes--
 	b.boxed--
 	restore()
+	b.textAreaAlign(n, g)
 	return n
+}
+
+// textAreaAlign sets the text of a text box n of geometry g at the middle
+// or the bottom of its box as draw:textarea-vertical-align says (ODF 1.3,
+// Part 3, 20.137), at the top when absent or top: the box becomes a
+// column whose content, kept in one block, its free height pushes down.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/tdf111891_frameVertStyle.odt sets
+//     draw:textarea-vertical-align bottom in its Frame style; LibreOffice
+//     prints the one line of its 1.67 in text frame at the frame's
+//     bottom, inside its padding.
+func (b *builder) textAreaAlign(n *layout.Node, g frameGeom) {
+	var justify css.BoxAlign
+	switch g.props.Get("draw:textarea-vertical-align") {
+	case "middle":
+		justify = css.BoxCenter
+	case "bottom":
+		justify = css.BoxFlexEnd
+	default:
+		return
+	}
+	st := n.Style
+	if st.Display == css.InlineBlock {
+		st.Display = css.InlineFlex
+	} else {
+		st.Display = css.Flex
+	}
+	st.FlexDirection = css.FlexColumn
+	st.JustifyContent = justify
+	body := baseStyle()
+	body.Display = css.Block
+	n.Children = []*layout.Node{b.node(&layout.Node{Kind: layout.Element, Style: body, Children: n.Children})}
 }
 
 // shapeSVG returns an SVG drawing of a shape (ODF 1.3, Part 3, 10.3) in
