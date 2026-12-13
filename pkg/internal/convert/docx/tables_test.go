@@ -2,6 +2,7 @@ package docx
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1172,6 +1173,24 @@ func TestTables_NestedInFixedKeepsGrid(t *testing.T) {
 			`<w:tr><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p/></w:tc><w:tc><w:tcPr><w:tcW w:w="2500" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>`
 		if got := role(build(t, body, nil).root, "Table")[1].Style.Width; got != tc.want {
 			t.Errorf("%s: inner width %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestTables_NestedHeaderRowsDoNotRepeat makes the leading tblHeader rows
+// of a table a header row group, which repeats where the table breaks,
+// and keeps those of a table in a table cell in its body.
+func TestTables_NestedHeaderRowsDoNotRepeat(t *testing.T) {
+	t.Parallel()
+	inner := `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>HEAD</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tc><w:p><w:r><w:t>body</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+	body := `<w:tbl><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid><w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>OUTER</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tc>` + inner + `<w:p/></w:tc></w:tr></w:tbl><w:p/>`
+	tables := role(build(t, body, nil).root, "Table")
+	for i, want := range []bool{true, false} {
+		got := slices.ContainsFunc(tables[i].Children, func(n *layout.Node) bool { return n.Style.Display == css.TableHeaderGroup })
+		if got != want {
+			t.Errorf("table %d: header row group %v, want %v", i, got, want)
 		}
 	}
 }

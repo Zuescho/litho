@@ -559,9 +559,18 @@ func rowCells(r *ooxml.Element, depth int) []*ooxml.Element {
 
 // table builds a w:tbl (17.4.38) in the CSS table model: a table box of
 // fixed layout over its grid columns, collapsed borders, a header row
-// group of its leading tblHeader rows, cells spanning the grid columns of
-// their gridSpan and the rows of their vertical merge, the table style's
-// conditional formatting applied per cell (17.7.6).
+// group of its leading tblHeader rows unless it lies in a table cell,
+// cells spanning the grid columns of their gridSpan and the rows of their
+// vertical merge, the table style's conditional formatting applied per
+// cell (17.7.6).
+//
+// # Corpus evidence
+//
+//   - probe, docx: n03-docx-nested-header-repeat: Word repeats no
+//     tblHeader row of a nested table where it breaks, inside a row of 60
+//     lines (H1) or between one-line rows (H2); in an outer table with a
+//     tblHeader row of its own, page 6 starts with the outer heading alone
+//     (H3).
 func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	if depth > maxNesting {
 		d.warn(warn.LimitReached, warn.Omitted, "a table nested too deep is left out")
@@ -930,6 +939,12 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		} else {
 			body = append(body, rn)
 		}
+	}
+	if len(header) > 0 && d.inCell > 0 {
+		// Word repeats the heading rows of a table in the body alone: a
+		// nested table's run on where it breaks as its other rows do.
+		body = append(header, body...)
+		header = nil
 	}
 	if len(header) > 0 {
 		hs := d.blockOf()
