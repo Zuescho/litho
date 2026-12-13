@@ -557,6 +557,41 @@ func TestText_ImpressFitAscent(t *testing.T) {
 	}
 }
 
+// TestText_PowerPointSubtractsReduction checks the pitch of lines under a
+// saved spacing reduction of 20%: under PowerPoint's rules 90% spacing
+// takes 70% of 1.2 sizes and an exact 20 points stays 20; under Impress's
+// it takes 72% and 16 points.
+func TestText_PowerPointSubtractsReduction(t *testing.T) {
+	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 20, Color: css.Color{A: 1}}
+	pitch := func(fallback text.Fallback, prop, exact float64) float64 {
+		a, b := para("Aaa", ls), para("Bbb", ls)
+		for _, p := range []*Paragraph{&a, &b} {
+			p.LineSpacing, p.LineSpacingPoints = prop, exact
+		}
+		sh := box(50, 50, 400, 300, a, b)
+		sh.Text.Autofit, sh.Text.SavedFit, sh.Text.SpacingReduction = AutofitShrink, true, 0.2
+		doc := deck(&Slide{Shapes: []*Shape{sh}})
+		doc.Fallback = fallback
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		return find(t, pg, "Bbb").y - find(t, pg, "Aaa").y
+	}
+	for _, tc := range []struct {
+		name        string
+		fallback    text.Fallback
+		prop, exact float64
+		want        float64
+	}{
+		{"powerpoint 90%", text.FallbackFontconfig, 0.9, 0, 0.7 * 24},
+		{"impress 90%", text.FallbackLibreOffice, 0.9, 0, 0.72 * 24},
+		{"powerpoint exact", text.FallbackFontconfig, 0, 20, 20},
+		{"impress exact", text.FallbackLibreOffice, 0, 20, 16},
+	} {
+		if got := pitch(tc.fallback, tc.prop, tc.exact); !near(got, tc.want, 0.01) {
+			t.Errorf("%s: lines %.2f points apart, want %.2f", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestText_ImpressClosingBreak checks the empty line a closing break
 // leaves under Impress's rules: as tall as the break's run, 12 points
 // after a 24-point line, the next paragraph's baseline 40.2 points below

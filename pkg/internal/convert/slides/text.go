@@ -1076,6 +1076,26 @@ func (b *builder) impressScalesAscent() bool {
 	return b.doc != nil && b.doc.Fallback == text.FallbackLibreOffice
 }
 
+// powerPointSubtractsReduction reports whether the spacing reduction a
+// shrinking body saved (ECMA-376 Part 1, 21.1.2.1.3 normAutofit
+// lnSpcReduction) is taken off a paragraph's proportional line spacing
+// and leaves its exact spacing whole: under PowerPoint's rules, where 90%
+// less 20% spaces lines at 70% and an exact 20 points stays 20 points.
+// Impress scales either by the reduction's share.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/3columns.pptx's subtitle, 90% spacing under
+//     fontScale 62.5% and lnSpcReduction 20%, sets its 15.13-point lines
+//     12.64 points apart, 0.70 of 1.2 sizes (litho at 0.72: 12.96).
+//   - poi/pptx: slideshow/pptx2svg.pptx's body, lnSpcReduction 10%, sets
+//     its lines of an exact 20 and 30 points 19.46 to 20.19 and 29.53 to
+//     30.29 apart on PowerPoint's 0.72-point grid (litho at 0.9: 18 and
+//     27).
+func powerPointSubtractsReduction(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
 // lineBox is how the lines of a paragraph are spaced: each line's height
 // and its baseline's distance below the line's top.
 type lineBox struct {
@@ -1111,10 +1131,23 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 		a, n = m.Ascent, m.Ascent+m.Descent
 	}
 	sf := f.spacing
+	subtract := powerPointSubtractsReduction(b.doc)
+	// scaled returns the proportional spacing prop at the fit's spacing:
+	// reduced by its share under Impress's rules, by its amount under
+	// PowerPoint's, at least a hundredth.
+	scaled := func(prop float64) float64 {
+		if subtract {
+			return max(float64(prop-(1-sf)), 0.01)
+		}
+		return float64(prop * sf)
+	}
 	lb := lineBox{height: n, ascent: a, text: n}
 	switch prop := p.LineSpacing; {
 	case numeric.PositiveFinite(p.LineSpacingPoints):
-		lb.height = float64(min(p.LineSpacingPoints, maxCoordinate) * sf)
+		lb.height = min(p.LineSpacingPoints, maxCoordinate)
+		if !subtract {
+			lb.height = float64(lb.height * sf)
+		}
 		lb.ascent = a + lb.height - n
 	case !numeric.PositiveFinite(prop) || prop == 1:
 		if sf < 1 {
@@ -1125,10 +1158,10 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 			}
 		}
 	case prop < 1:
-		lb.height = float64(n * prop * sf)
-		lb.ascent = min(a, n*sf*prop*0.8)
+		lb.height = float64(n * scaled(prop))
+		lb.ascent = min(a, n*scaled(prop)*0.8)
 	default:
-		lb.height = float64(n * min(prop, maxLineSpacing) * sf)
+		lb.height = float64(n * scaled(min(prop, maxLineSpacing)))
 		lb.ascent = a - (n - lb.height)
 	}
 	if least := p.LineSpacingAtLeast; least > lb.height && !math.IsInf(least, 0) {
