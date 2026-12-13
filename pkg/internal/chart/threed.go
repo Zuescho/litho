@@ -1338,7 +1338,12 @@ func (rd *renderer) rowTitle(p *projection, a *Axis) *block {
 		st.Rotation = 0
 		return rd.stackLetters(a.Title.Text, st, float64(rd.page.Height*officeSideTitleWrap))
 	}
-	return rd.measure(a.Title.Text, a.Title.Style, rd.page.Height*0.8)
+	maxW := rd.page.Height * 0.8
+	if a.Title.Style.Rotation == 0 {
+		// An unturned title's lines run across the page (officeTitleReach).
+		maxW = rd.page.Width * officeTitleReach
+	}
+	return rd.measure(a.Title.Text, a.Title.Style, maxW)
 }
 
 // rowLabels draws the names of the rows of g along the floor's side edge

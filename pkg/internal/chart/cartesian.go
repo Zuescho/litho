@@ -1822,6 +1822,11 @@ func (rd *renderer) titleBlock(d *dim) *block {
 		maxW = rd.page.Height * 0.8
 		if rd.officeLayout() {
 			maxW = rd.page.Height * officeSideTitleWrap
+			if st.Rotation == 0 {
+				// An unturned title's lines run across the page
+				// (officeTitleReach).
+				maxW = rd.page.Width * officeTitleReach
+			}
 		}
 	}
 	if d.ax.Title.Blank {

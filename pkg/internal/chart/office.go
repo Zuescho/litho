@@ -791,6 +791,26 @@ const (
 	officeSideTitleInset = 3.2
 )
 
+// officeTitleReach is the share of the chart's width at which a line of
+// the unturned title of an axis beside the plot area, or of a turned
+// view's series axis, wraps: the reach of a title away from the plot
+// area, where officeSideTitleWrap is its length along the axis.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: Excel's 10 pt bold value-axis titles set across beside
+//     flat columns: "Horizontal Title", 63.7 pt, on one line in a chart
+//     361.2 pt wide; "Fill & Inner Shadow", 81.0 pt, broken after "Inner"
+//     there, at 203.3 and 348.5 pt high alike, and kept on one line in
+//     charts 464.4 pt wide; "Fill & Perspective Shadow" on three lines,
+//     "Fill & Perspective", 71.5 pt, broken: the lines wrap between 0.176
+//     and 0.197 of the chart's width, whatever its height.
+//   - openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-ChartProperties.xlsx,
+//     Excel, charts 387 pt wide: "Horizontal Title" kept on one line,
+//     "Fill & Inner Shadow" broken after "Inner", the series axis's "Fill
+//     & Perspective Shadow" on three lines: under 0.185 of the width.
+const officeTitleReach = 0.18
+
 // officeUprightTitleInset pads each side of the unturned title of an axis
 // beside the plot area, in points.
 //

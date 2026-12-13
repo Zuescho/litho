@@ -1824,3 +1824,40 @@ func TestRender_OfficeMarginEnd(t *testing.T) {
 		t.Errorf("labels = %q, want the axis to end at 35", got)
 	}
 }
+
+// TestTitleBlock_UnturnedSideTitleWrapsAtItsReach breaks the unturned
+// title of a value axis, and of a turned view's series axis, at
+// officeTitleReach of the chart's width, whatever its height: Excel keeps
+// "Fill & Inner Shadow" on one line beside a chart 464.4 pt wide and
+// breaks it beside one 361.2 pt wide. A turned title still wraps along the
+// chart's height.
+func TestTitleBlock_UnturnedSideTitleWrapsAtItsReach(t *testing.T) {
+	// In Ahem, 9 letters of 10 pt: 90 pt, past 0.18 of 400 pt and within
+	// 0.18 of 600 pt.
+	for _, tc := range []struct {
+		width   float64
+		upright bool
+		lines   int
+	}{
+		{400, true, 2},
+		{600, true, 1},
+		{400, false, 1},
+	} {
+		c := officeChart(1, 2, 3)
+		c.Axes[1].Title = &Title{Text: "AAAA BBBB", Style: TextStyle{Size: 10}, Upright: tc.upright}
+		rd := &renderer{ctx: context.Background(), fonts: ahem(t), c: c, page: typeset.Rect{Width: tc.width, Height: 300}}
+		b := rd.titleBlock(&dim{vertical: true, ax: c.Axes[1]})
+		if b == nil || len(b.lines) != tc.lines {
+			t.Errorf("width %.0f, upright %v: title %+v, want %d lines", tc.width, tc.upright, b, tc.lines)
+		}
+		tv := turned3D()
+		tv.Axes = append(tv.Axes, &Axis{Kind: SeriesAxis, Title: &Title{Text: "AAAA BBBB", Style: TextStyle{Size: 10}}})
+		if !tc.upright {
+			tv.Axes[2].Title.Style.Rotation = 90
+		}
+		rd = &renderer{ctx: context.Background(), fonts: ahem(t), c: tv, page: typeset.Rect{Width: tc.width, Height: 300}}
+		if b := rd.rowTitle(&projection{turned: true}, tv.Axes[2]); b == nil || len(b.lines) != tc.lines {
+			t.Errorf("width %.0f, upright %v: series title %+v, want %d lines", tc.width, tc.upright, b, tc.lines)
+		}
+	}
+}
