@@ -69,6 +69,9 @@ type engine struct {
 	// hyphens caches the mark a hyphenated line ends with, by the style
 	// and language of its soft hyphen.
 	hyphens map[spaceKey]*hyphenMark
+	// auto is the state of automatic hyphenation, nil until a word first
+	// overflows a line under hyphens: auto ([engine.autoHyphen]).
+	auto *autoHyphens
 	// paraMarks caches the space Word writes for a paragraph mark, by style
 	// and language ([engine.markSpace]).
 	paraMarks map[spaceKey]*typeset.Text

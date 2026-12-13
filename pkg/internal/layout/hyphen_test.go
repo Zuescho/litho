@@ -57,3 +57,68 @@ func TestHyphens_SoftHyphen(t *testing.T) {
 		})
 	}
 }
+
+// linesOf lays text out in Ahem 10px, in a block of language lang w px
+// wide, under the browser rules or not, and returns its line widths.
+func linesOf(t *testing.T, text, lang string, w float64, browser bool, mods ...func(*css.Style)) []float64 {
+	t.Helper()
+	st := sty(append([]func(*css.Style){func(s *css.Style) { s.Hyphens = css.HyphensAuto }}, mods...)...)
+	root := doc(&Node{Kind: Element, Style: st, Lang: lang, Children: []*Node{txt(st, text)}})
+	rb := boxesWith(t, root, Options{Page: page(w, 400), BrowserRules: browser})
+	var out []float64
+	for _, l := range kid(t, rb, 0, 0).lines {
+		out = append(out, contentWidth(l)/css.Pt)
+	}
+	return out
+}
+
+// CSS Text 3, 5.4: under hyphens: auto a word of a language with
+// patterns breaks at its last hyphenation point that fits, the line
+// ending with the hyphenate-character; "information" is
+// in-for-ma-tion in US English.
+func TestHyphens_Auto(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		lang    string
+		width   float64
+		browser bool
+		mods    []func(*css.Style)
+		want    []float64
+	}{
+		{"office", "information", "en-US", 75, false, nil, []float64{60, 60}},
+		{"office wider", "information", "en-US", 85, false, nil, []float64{80, 40}},
+		{"manual", "information", "en-US", 75, false, []func(*css.Style){func(s *css.Style) { s.Hyphens = css.HyphensManual }}, []float64{110}},
+		{"no patterns", "information", "da", 75, false, nil, []float64{110}},
+		{"no language", "information", "", 75, false, nil, []float64{110}},
+		{"digit", "informat1on", "en-US", 75, false, nil, []float64{110}},
+		{"word limit", "information", "en-US", 75, false, []func(*css.Style){func(s *css.Style) { s.HyphenateLimitChars.Word = 12 }}, []float64{110}},
+		{"before limit", "information", "en-US", 75, false, []func(*css.Style){func(s *css.Style) { s.HyphenateLimitChars.Before = 3 }}, []float64{60, 60}},
+		{"after limit", "information", "en-US", 85, false, []func(*css.Style){func(s *css.Style) { s.HyphenateLimitChars.After = 5 }}, []float64{60, 60}},
+		{"no caps", "INFORMATION aaa", "en-US", 75, false, []func(*css.Style){func(s *css.Style) { s.HyphenateNoCaps = true }}, []float64{110, 30}},
+		{"caps", "INFORMATION aaa", "en-US", 75, false, nil, []float64{60, 60, 30}},
+		{"no last word", "information", "en-US", 75, false, []func(*css.Style){func(s *css.Style) { s.HyphenateNoLastWord = true }}, []float64{110}},
+		{"ladder", "information information", "en-US", 95, false, []func(*css.Style){func(s *css.Style) { s.HyphenateLadder = 1 }}, []float64{80, 40, 80, 40}},
+		{"no ladder", "information information", "en-US", 95, false, nil, []float64{80, 80, 90}},
+		{"joined words", "aaa_information_x", "en-US", 105, false, nil, []float64{100, 80}},
+		{"browser", "information aaa", "en-US", 75, true, nil, []float64{60, 60, 30}},
+		{"browser last word", "aaa information", "en-US", 75, true, nil, []float64{30, 110}},
+		{"browser capital", "Information aaa", "en-US", 75, true, nil, []float64{110, 30}},
+		{"browser German capital", "Information aaa", "de", 75, true, nil, []float64{60, 60, 30}},
+		{"browser joined words", "aaa_information_x", "en-US", 105, true, nil, []float64{170}},
+		{"browser punctuation", "(information), aaa", "en-US", 75, true, nil, []float64{70, 80, 30}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := linesOf(t, tt.text, tt.lang, tt.width, tt.browser, tt.mods...)
+			if len(got) != len(tt.want) {
+				t.Fatalf("lines %v, want %v", got, tt.want)
+			}
+			for i := range got {
+				if !near(got[i], tt.want[i]) {
+					t.Errorf("lines %v, want %v", got, tt.want)
+				}
+			}
+		})
+	}
+}

@@ -460,6 +460,9 @@ func equalStyle(a, b *Style) bool {
 	if a.Hyphens != b.Hyphens {
 		return false
 	}
+	if !equalHyphenateLimitChars(&a.HyphenateLimitChars, &b.HyphenateLimitChars) {
+		return false
+	}
 	if !equalHyphenateCharacter(&a.HyphenateCharacter, &b.HyphenateCharacter) {
 		return false
 	}
@@ -1047,6 +1050,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mix(h, uint64(x.TextDecorationSkipInk))
 	h = mix(h, uint64(x.TextWrapStyle))
 	h = mix(h, uint64(x.Hyphens))
+	h = hashHyphenateLimitChars(h, &x.HyphenateLimitChars)
 	h = hashHyphenateCharacter(h, &x.HyphenateCharacter)
 	h = mix(h, uint64(x.RubyPosition))
 	h = mix(h, uint64(x.RubyAlign))
@@ -1794,6 +1798,28 @@ func hashFontSizeAdjust(h uint64, x *FontSizeAdjust) uint64 {
 	return h
 }
 
+// equalHyphenateLimitChars reports whether a and b hold equal values, field by field.
+func equalHyphenateLimitChars(a, b *HyphenateLimitChars) bool {
+	if a.Word != b.Word {
+		return false
+	}
+	if a.Before != b.Before {
+		return false
+	}
+	if a.After != b.After {
+		return false
+	}
+	return true
+}
+
+// hashHyphenateLimitChars folds every field of x into h.
+func hashHyphenateLimitChars(h uint64, x *HyphenateLimitChars) uint64 {
+	h = mix(h, uint64(x.Word))
+	h = mix(h, uint64(x.Before))
+	h = mix(h, uint64(x.After))
+	return h
+}
+
 // equalHyphenateCharacter reports whether a and b hold equal values, field by field.
 func equalHyphenateCharacter(a, b *HyphenateCharacter) bool {
 	if a.Given != b.Given {
@@ -2417,6 +2443,15 @@ func equalOffice(a, b *Office) bool {
 	if a.WordSmallCaps != b.WordSmallCaps {
 		return false
 	}
+	if a.HyphenateNoCaps != b.HyphenateNoCaps {
+		return false
+	}
+	if a.HyphenateNoLastWord != b.HyphenateNoLastWord {
+		return false
+	}
+	if a.HyphenateLadder != b.HyphenateLadder {
+		return false
+	}
 	if a.TextEffects != b.TextEffects {
 		return false
 	}
@@ -2469,6 +2504,9 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mixBool(h, x.BaselineAtBottom)
 	h = mixBool(h, x.CharacterBox)
 	h = mixBool(h, x.WordSmallCaps)
+	h = mixBool(h, x.HyphenateNoCaps)
+	h = mixBool(h, x.HyphenateNoLastWord)
+	h = mix(h, uint64(x.HyphenateLadder))
 	h = mixBool(h, x.TextEffects != nil)
 	h = mixBool(h, x.TextPaint != nil)
 	return h

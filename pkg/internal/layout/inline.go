@@ -603,6 +603,9 @@ func (e *engine) breakLineIn(p *ifcPara, w []float64, start int, x0, avail float
 			}
 		}
 		if x+wi > avail+eps && !p.hangs(i) && !p.hangsPunct(root, i) {
+			if h, ok := e.autoHyphen(p, w, start, last, i, x, avail, root); ok {
+				return h, true
+			}
 			if last > start {
 				return last, true
 			}
@@ -615,6 +618,9 @@ func (e *engine) breakLineIn(p *ifcPara, w []float64, start int, x0, avail float
 					j--
 				}
 				if j > start {
+					// A break inside a word that does not fit its hyphen
+					// draws none.
+					delete(p.autoAt, j)
 					return j, true
 				}
 			}
@@ -1655,7 +1661,7 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 					end = ov
 				}
 			}
-			if fits && end < p.p.Len() && !p.allowed(end) && (s.nextPiece(top, h, right) || s.seg && math.Abs(top-s.segTop) <= eps && bc.wordCut(top, h)) {
+			if fits && end < p.p.Len() && !p.allowed(end) && !p.hyphenates(end) && (s.nextPiece(top, h, right) || s.seg && math.Abs(top-s.segTop) <= eps && bc.wordCut(top, h)) {
 				// Word breaks no word in a piece of a line cut by a float
 				// of css.FrameWrapBoth: the word goes to the next piece,
 				// or, past the last piece of a line a Word drawing cuts,
@@ -1665,7 +1671,7 @@ func (s *inlineState) fitLine(p *ifcPara, w []float64, pos int, indent, top, h f
 			if fits && s.pushedOn(s.pushed) && bc.officeOver(top, h) && s.pushedBelow(top, h, left, right) {
 				fits = false
 			}
-			if fits && s.root.st.WriterLines && end < p.p.Len() && !p.allowed(end) && bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
+			if fits && s.root.st.WriterLines && end < p.p.Len() && !p.allowed(end) && !p.hyphenates(end) && bc.lineNarrowed(top, h, cb.x, cb.x+cb.w) {
 				// Writer breaks no word beside a frame: the word goes to
 				// the next piece of the line, or below the frame
 				// (libreoffice/odt layout/ToC-in-linked-frame-on-first-page-style.fodt:

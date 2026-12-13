@@ -515,6 +515,19 @@ type Office struct {
 	// point, as Word draws the lowercase letters of a smallCaps run
 	// (ECMA-376 Part 1, 17.3.2.33), where CSS draws them at 0.7 em.
 	WordSmallCaps bool
+	// HyphenateNoCaps keeps a word written in capitals alone whole under
+	// automatic hyphenation, as Writer's loext:hyphenation-no-caps, an
+	// extension of LibreOffice's, asks.
+	HyphenateNoCaps bool
+	// HyphenateNoLastWord keeps the last word of a paragraph whole under
+	// automatic hyphenation, as Writer's loext:hyphenation-no-last-word
+	// asks.
+	HyphenateNoLastWord bool
+	// HyphenateLadder is the most lines in a row of the block container
+	// that sets it that end with a hyphen, 0 for no limit: Writer's
+	// fo:hyphenation-ladder-count, which ODF takes from XSL 1.1. A line
+	// that would pass it breaks at a space instead.
+	HyphenateLadder uint8
 	// TextEffects are the effects drawn around the glyphs of the inline
 	// box that sets it, nil for none: the glow, shadow and reflection of
 	// a WordprocessingML run (MS-DOCX, 2.6.1 rPr extensions w14:glow,

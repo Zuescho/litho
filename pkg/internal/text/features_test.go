@@ -172,3 +172,24 @@ func TestShape_FontSizeAdjust(t *testing.T) {
 		t.Errorf("font-size-adjust 0: width %v, spans %+v; want 0 and no glyph run", l.Width, l.Spans)
 	}
 }
+
+// TestParagraph_ClusterStart checks that no position inside a ligature
+// starts a cluster: a line broken there would cut the glyph.
+func TestParagraph_ClusterStart(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(fixtureNotoSans)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	f := newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSans), data: data})
+	st := style()
+	st.Families = []string{"Noto Sans"}
+	p := shape(t, f, []ParagraphRun{{Text: "a fine flat", Style: st}}, ParagraphOptions{})
+	// The fi and fl ligatures draw "f" and "i", "f" and "l" as one glyph:
+	// they sit on the first character, nothing on the second.
+	for i, want := range []bool{true, true, true, false, true, true, true, true, false, true, true} {
+		if got := p.ClusterStart(i); got != want {
+			t.Errorf("ClusterStart(%d) = %v, want %v", i, got, want)
+		}
+	}
+}

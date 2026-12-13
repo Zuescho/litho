@@ -1,7 +1,5 @@
 package css
 
-import "github.com/gotenberg/litho/pkg/internal/warn"
-
 // Hyphens is the hyphens property (CSS Text 3, 5.4).
 type Hyphens uint8
 
@@ -12,8 +10,10 @@ const (
 	HyphensManual Hyphens = iota
 	// HyphensNone breaks no word at a soft hyphen.
 	HyphensNone
-	// HyphensAuto lets the user agent hyphenate by a dictionary as well:
-	// litho has none, and breaks words at their soft hyphens alone.
+	// HyphensAuto also breaks a word where the hyphenation patterns of
+	// its language allow: US and British English, German, French,
+	// Spanish, Italian, Portuguese and Dutch. A word in another language,
+	// or in none, breaks at its soft hyphens alone.
 	HyphensAuto
 )
 
@@ -51,9 +51,8 @@ func textProps() map[propID]propDef {
 	}
 }
 
-// parseHyphens parses hyphens (CSS Text 3, 5.4): auto, which needs a
-// hyphenation dictionary, breaks at soft hyphens alone, with a warning.
-func parseHyphens(v []token, c *declCtx) (any, bool) {
+// parseHyphens parses hyphens (CSS Text 3, 5.4).
+func parseHyphens(v []token, _ *declCtx) (any, bool) {
 	k, ok := keyword(v)
 	if !ok {
 		return nil, false
@@ -64,7 +63,6 @@ func parseHyphens(v []token, c *declCtx) (any, bool) {
 	case "manual":
 		return HyphensManual, true
 	case "auto":
-		c.warn(warn.CSSUnsupported, warn.Approximated, "hyphens: auto hyphenates at soft hyphens alone")
 		return HyphensAuto, true
 	}
 	return nil, false
@@ -76,6 +74,14 @@ func parseHyphens(v []token, c *declCtx) (any, bool) {
 type HyphenateCharacter struct {
 	Given bool
 	Text  string
+}
+
+// HyphenateLimitChars is hyphenate-limit-chars (CSS Text 4, 6.2): the
+// fewest characters a word holds for automatic hyphenation to break it,
+// and the fewest it keeps before and after the break, each 0 for auto.
+// The Office converters set it; the property is not parsed.
+type HyphenateLimitChars struct {
+	Word, Before, After uint8
 }
 
 // hyphenateCharacter is a parsed hyphenate-character value.

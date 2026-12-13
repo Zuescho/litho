@@ -1673,9 +1673,13 @@ type Style struct {
 	// TextWrapStyle is how lines that wrap are broken (CSS Text 4, 6.2),
 	// WrapStyleAuto by default.
 	TextWrapStyle TextWrapStyle
-	// Hyphens says whether a word breaks at its soft hyphens (CSS Text 3,
+	// Hyphens says whether a word breaks at its soft hyphens or, under
+	// HyphensAuto, also where its language's patterns allow (CSS Text 3,
 	// 5.4), HyphensManual by default.
 	Hyphens Hyphens
+	// HyphenateLimitChars bounds the words automatic hyphenation breaks
+	// (CSS Text 4, 6.2), 0 for auto in each field.
+	HyphenateLimitChars HyphenateLimitChars
 	// HyphenateCharacter is what a line that ends at a soft hyphen ends
 	// with (CSS Text 4, 5.5).
 	HyphenateCharacter HyphenateCharacter

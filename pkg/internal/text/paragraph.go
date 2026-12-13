@@ -897,6 +897,33 @@ func (p *Paragraph) Break(i int) Break { return p.brk[i] }
 // GraphemeStart reports whether a grapheme cluster starts at i (UAX #29).
 func (p *Paragraph) GraphemeStart(i int) bool { return p.graph[i] }
 
+// ClusterStart reports whether a shaped cluster starts at i: a line
+// broken before i cuts no ligature or other glyph that draws several
+// characters. The edges of the text, an object and a character that
+// starts a shaped item start one.
+func (p *Paragraph) ClusterStart(i int) bool {
+	if i <= 0 || i >= len(p.text) {
+		return true
+	}
+	for k := p.firstItem(i); k < len(p.items); k++ {
+		it := &p.items[k]
+		if i < it.start || i >= it.end {
+			continue
+		}
+		if it.object || i == it.start {
+			return true
+		}
+		lo, hi := it.span(i, i+1)
+		for g := lo; g < hi; g++ {
+			if it.glyphs[g].cluster() == i {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
 // Direction returns the paragraph's resolved base direction, [LeftToRight]
 // or [RightToLeft].
 func (p *Paragraph) Direction() Direction { return p.base }

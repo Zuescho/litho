@@ -100,6 +100,10 @@ type ifcPara struct {
 	// white-space that wraps collapsed away, nil for none
 	// ([ifcPara.allowed]).
 	wrapAt map[int]bool
+	// autoAt holds the positions where a line broke by automatic
+	// hyphenation, each with the lines in a row ending with a hyphen up
+	// to it; nil for none ([engine.autoHyphen]).
+	autoAt map[int]int
 }
 
 // trailsAt reports whether inline box b, opening at pos, opens on the line
