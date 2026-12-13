@@ -985,7 +985,15 @@ func (c *colCtx) consumed(b *box, kids []*box, end float64, abs bool) []float64 
 	}
 	lines := func(k *box) {
 		for _, l := range k.lines {
-			i := c.index(l.top())
+			// A Writer line ([css.Office.WriterLines]) that starts
+			// within eps above a column's top is laid out in that column
+			// ([colCtx.of]) and counts there: its whole-twip heights put
+			// line tops on a balanced column's top.
+			top := l.top()
+			if k.st.WriterLines {
+				top += eps + 1e-9
+			}
+			i := c.index(top)
 			add(i, l.y+l.h)
 			for _, it := range l.items {
 				if a := it.atomic; a != nil && a.laidOut {
