@@ -2,6 +2,7 @@ package ods
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -67,5 +68,29 @@ func TestLinkAxisFormats(t *testing.T) {
 		if c.Axes[0].Format != "" {
 			t.Errorf("hidden %v: the category axis took %q", tt.hidden, c.Axes[0].Format)
 		}
+	}
+}
+
+// TestStackDrawings checks that a sheet's drawings are drawn in Calc's
+// layers, the background first, each by draw:z-index (see
+// [stackDrawings]), and in the order read when one states none.
+func TestStackDrawings(t *testing.T) {
+	order := func(keys []stackKey) string {
+		ts := &tableState{sh: &sheet.Sheet{}, order: keys}
+		for i := range keys {
+			ts.sh.Drawings = append(ts.sh.Drawings, sheet.Drawing{Name: string(rune('a' + i))})
+		}
+		stackDrawings(ts)
+		var b strings.Builder
+		for _, d := range ts.sh.Drawings {
+			b.WriteString(d.Name)
+		}
+		return b.String()
+	}
+	if got := order([]stackKey{{z: 4}, {z: 2, back: true}, {z: 1}, {z: 0}}); got != "bdca" {
+		t.Errorf("order = %q, want bdca", got)
+	}
+	if got := order([]stackKey{{z: 4}, {z: -1}, {z: 0, back: true}}); got != "cab" {
+		t.Errorf("order without every z-index = %q, want cab", got)
 	}
 }

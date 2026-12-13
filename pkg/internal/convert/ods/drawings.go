@@ -130,6 +130,7 @@ func (r *reader) drawing(ts *tableState, el *odf.Element, at *sheet.Anchor, dept
 	}
 	r.drawings++
 	ts.sh.Drawings = append(ts.sh.Drawings, d)
+	ts.order = append(ts.order, stackKeyOf(el))
 }
 
 // object returns the chart a draw:object embeds (ODF 1.3, Part 3,

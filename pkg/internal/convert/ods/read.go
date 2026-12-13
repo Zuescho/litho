@@ -430,6 +430,62 @@ type tableState struct {
 	// traces are the formula traces read, with the order Calc applied
 	// them in (table:index).
 	traces []indexedTrace
+	// order holds the stack key of each drawing read, in the order of
+	// sh.Drawings.
+	order []stackKey
+}
+
+// stackKey is where a drawing stacks in Calc's drawing layers: back is
+// set for one of table:table-background true (ODF 1.3, Part 3, 19.739),
+// drawn under the others; z is its draw:z-index (19.225), -1 for none.
+type stackKey struct {
+	back bool
+	z    int
+}
+
+// stackKeyOf returns the stack key of the drawing element el.
+func stackKeyOf(el *odf.Element) stackKey {
+	k := stackKey{back: el.A(odf.NSTable, "table-background") == "true", z: -1}
+	if z, err := intconv.Atoi(el.A(odf.NSDraw, "z-index")); err == nil && z >= 0 {
+		k.z = z
+	}
+	return k
+}
+
+// stackDrawings orders the drawings of ts as Calc stacks them: those of
+// the background layer first, then the others, each layer by draw:z-index
+// when every drawing states one, else in the order read.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/shapes_foreground_background.fods lists an
+//     ellipse of z-index 0 after a rectangle of z-index 1 and a triangle
+//     of table:table-background true, z-index 2; Calc prints the
+//     triangle under the ellipse and the ellipse under the rectangle.
+func stackDrawings(ts *tableState) {
+	if len(ts.order) != len(ts.sh.Drawings) {
+		return
+	}
+	byZ := true
+	for _, k := range ts.order {
+		byZ = byZ && k.z >= 0
+	}
+	idx := make([]int, len(ts.order))
+	for i := range idx {
+		idx[i] = i
+	}
+	sort.SliceStable(idx, func(a, b int) bool {
+		ka, kb := ts.order[idx[a]], ts.order[idx[b]]
+		if ka.back != kb.back {
+			return ka.back
+		}
+		return byZ && ka.z < kb.z
+	})
+	out := make([]sheet.Drawing, len(idx))
+	for i, j := range idx {
+		out[i] = ts.sh.Drawings[j]
+	}
+	ts.sh.Drawings = out
 }
 
 // indexedTrace is a formula trace with its place in the order Calc
@@ -570,6 +626,7 @@ func (r *reader) table(el *odf.Element) *sheet.Sheet {
 	}
 	r.columns(ts, el, false, false, 0)
 	r.rowsOf(ts, el, false, false, 0)
+	stackDrawings(ts)
 	// Calc applies the traces in the order of their indexes, which number
 	// the document's traces (ODF 1.3 Part 3, 19.680 table:index).
 	sort.SliceStable(ts.traces, func(i, j int) bool { return ts.traces[i].index < ts.traces[j].index })

@@ -226,6 +226,7 @@ func (r *reader) place(ts *tableState, el *odf.Element, at *sheet.Anchor, art sh
 	}
 	r.drawings++
 	ts.sh.Drawings = append(ts.sh.Drawings, d)
+	ts.order = append(ts.order, stackKeyOf(el))
 }
 
 // drawingField returns the sheet field of the control field cf of
