@@ -443,7 +443,7 @@ func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox
 		AlignContent:  s.align,
 		SpreadContent: s.spread,
 		Background:    p.d.background,
-		FootnoteRule:  footnoteRule(s.contentWidth(), p.notices[s.contentWidth()]),
+		FootnoteRule:  footnoteRule(s.contentWidth(), p.notices[s.contentWidth()], p.d.blankSeparator),
 		Exclusions:    areas,
 	}
 }
@@ -474,14 +474,19 @@ func showsText(nodes []*layout.Node, depth int) bool {
 }
 
 // footnoteRule returns the footnote separator of a page whose text area
-// is width points wide, ending a footnote that continues with notice.
-func footnoteRule(width float64, notice *layout.FootnoteNotice) *layout.FootnoteRule {
+// is width points wide, ending a footnote that continues with notice; a
+// blank separator note draws no rule and keeps its room.
+func footnoteRule(width float64, notice *layout.FootnoteNotice, blank bool) *layout.FootnoteRule {
+	line := css.Solid
+	if blank {
+		line = css.BorderNone
+	}
 	return &layout.FootnoteRule{
 		Width:      min(1, footnoteRuleLength/max(width, minPageArea)),
 		Thickness:  footnoteRuleThickness,
 		Color:      css.Color{A: 1},
 		Align:      css.AlignLeft,
-		Line:       css.Solid,
+		Line:       line,
 		SpaceAbove: footnoteRuleSpaceAbove,
 		SpaceBelow: footnoteRuleSpaceBelow,
 		// Word breaks a footnote too long for its call's page and

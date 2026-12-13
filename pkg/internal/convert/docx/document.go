@@ -115,7 +115,11 @@ type document struct {
 	// footNotice is the footnote of type continuationNotice, nil for none
 	// (17.11.6).
 	footNotice *ooxml.Element
-	endnotes   map[string]*ooxml.Element
+	// blankSeparator marks a footnote separator (17.11.23 separator) that
+	// holds no separator mark and no text: Word draws no rule above the
+	// notes ([footnoteRule]).
+	blankSeparator bool
+	endnotes       map[string]*ooxml.Element
 	// footnotesPart and endnotesPart name the parts the notes come from,
 	// whose relationships their hyperlinks and pictures resolve against.
 	footnotesPart, endnotesPart string
@@ -475,11 +479,47 @@ func (d *document) readNotes(name, kind string) (map[string]*ooxml.Element, erro
 			if t == "continuationNotice" && kind == "footnote" && d.footNotice == nil {
 				d.footNotice = n
 			}
+			if t == "separator" && kind == "footnote" {
+				d.blankSeparator = blankSeparator(n)
+			}
 			continue
 		}
 		notes[attrOr(n, "id")] = n
 	}
 	return notes, nil
+}
+
+// blankSeparator reports a footnote separator note n (17.11.23
+// separator) that holds no separator mark and no text: Word prints its
+// content as it prints a note's, so such a note draws no rule above the
+// notes, where it leaves the room of one.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/fdo68787.docx: a separator note of one
+//     empty paragraph, its w:separator run commented out, prints no rule
+//     above its page's two notes, which stand where a rule's room leaves
+//     them (774.3 points, as litho sets them under its rule).
+func blankSeparator(n *ooxml.Element) bool {
+	if n.Find(w, "separator") != nil || n.Find(w, "continuationSeparator") != nil {
+		return false
+	}
+	var texts func(e *ooxml.Element, depth int) bool
+	texts = func(e *ooxml.Element, depth int) bool {
+		if depth > maxNesting {
+			return false
+		}
+		if e.Is(w, "t") && strings.TrimSpace(e.Text) != "" || e.Is(w, "drawing") || e.Is(w, "pict") {
+			return true
+		}
+		for _, k := range e.Kids() {
+			if texts(k, depth+1) {
+				return true
+			}
+		}
+		return false
+	}
+	return !texts(n, 0)
 }
 
 // warn records a warning, once per effect and message.

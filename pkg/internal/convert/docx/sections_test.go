@@ -812,3 +812,29 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 		t.Errorf("warnings %v, want the horizontal section reported", doc.Warnings)
 	}
 }
+
+// TestSections_BlankSeparator locks that a footnote separator note of no
+// separator mark and no text draws no rule above the notes and keeps the
+// rule's room, and that one holding the mark draws the rule.
+func TestSections_BlankSeparator(t *testing.T) {
+	t.Parallel()
+	notes := func(sep string) map[string]string {
+		return map[string]string{"word/footnotes.xml": `<w:footnotes ` + nsDecl + `><w:footnote w:type="separator" w:id="-1"><w:p>` + sep + `</w:p></w:footnote>` +
+			`<w:footnote w:id="1"><w:p><w:r><w:t>note</w:t></w:r></w:p></w:footnote></w:footnotes>`}
+	}
+	body := `<w:p><w:r><w:t>a</w:t></w:r><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:sectPr/>`
+	for _, c := range []struct {
+		name string
+		sep  string
+		want css.BorderStyle
+	}{
+		{"blank", ``, css.BorderNone},
+		{"mark", `<w:r><w:separator/></w:r>`, css.Solid},
+	} {
+		b := build(t, body, notes(c.sep))
+		box := b.d.newPages(b.secs).box(layout.PageInfo{Name: b.secs[0].name})
+		if r := box.FootnoteRule; r == nil || r.Line != c.want || r.SpaceAbove != 8.1 || r.SpaceBelow != 4.95 {
+			t.Errorf("%s separator: rule %+v, want line %v and the rule's room", c.name, box.FootnoteRule, c.want)
+		}
+	}
+}
