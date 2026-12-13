@@ -213,3 +213,24 @@ func TestTurnedFrameLeastHeight(t *testing.T) {
 		t.Errorf("box writing mode %v, height %+v, want sideways-lr, 4 cm", n.Style.WritingMode, n.Style.Height)
 	}
 }
+
+// the background stacks under the text, any other above it (see
+// [stackLevel]).
+func TestStackLevelBackground(t *testing.T) {
+	props := func(bg bool) odf.Props {
+		e := &odf.Element{}
+		if bg {
+			e.Attr = append(e.Attr, xmlAttr(odf.NSStyle, "run-through", "background"))
+		}
+		return odf.PropsOf(e)
+	}
+	if lv := stackLevel(frameGeom{wrap: "run-through", props: props(true)}); lv >= 0 {
+		t.Errorf("background level %d, want under 0", lv)
+	}
+	if lv := stackLevel(frameGeom{wrap: "run-through", props: props(false)}); lv < 0 {
+		t.Errorf("foreground level %d, want 0 or more", lv)
+	}
+	if lv := stackLevel(frameGeom{wrap: "parallel", props: props(true)}); lv < 0 {
+		t.Errorf("a wrapped frame of background run-through stacks at %d, want the foreground", lv)
+	}
+}

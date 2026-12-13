@@ -753,7 +753,7 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 		if !page && paraRel(g.hrel) && g.hasW && b.hf == nil {
 			alignInParagraph(&st, g.hpos)
 		}
-		st.ZIndex = css.ZIndex{Level: 0}
+		st.ZIndex = css.ZIndex{Level: stackLevel(g)}
 		return
 	}
 	if b.offsetAnchored(g) {
@@ -1120,6 +1120,24 @@ func (b *builder) pagePosition(g frameGeom) (float64, float64) {
 		y = y1 - h
 	}
 	return x, y
+}
+
+// stackLevel returns the stack level of a positioned frame or shape of
+// geometry g: below every level of the text, the backgrounds of the
+// blocks and the cells it lies on included, for one the text runs through
+// in the background (ODF 1.3, Part 3, 20.381 style:run-through background
+// with style:wrap run-through), above it otherwise.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/MadeByLO7.odt anchors a red triangle of
+//     style:run-through background to a paragraph; LibreOffice prints the
+//     paragraph's text over it.
+func stackLevel(g frameGeom) int {
+	if g.wrap == "run-through" && g.props.Get("style:run-through") == "background" {
+		return -1
+	}
+	return 0
 }
 
 // pageAnchorWholePage reports a style:horizontal-rel that Writer
