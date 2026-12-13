@@ -2018,6 +2018,8 @@ func (e *engine) layoutFloat(f *box, cb cblock, bc *bfc, minY float64) int {
 			return
 		}
 		switch w, ok := specWidth(f, f.st.Width, cb.w); {
+		case wrapDistances(f):
+			f.w = e.wrapperWidth(f, cb.w, cb.w+f.m[css.Left]+f.m[css.Right])
 		case f.tpart == partWrapper:
 			f.w = e.wrapperWidth(f, cb.w, cb.w)
 		case ok:

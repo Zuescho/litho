@@ -784,3 +784,47 @@ func TestTable_CollapseTieByDirection(t *testing.T) {
 		})
 	}
 }
+
+// TestTable_WordFloatWrapDistances lays a floating table of Word's rules
+// out in a cell with its horizontal margins, the distances the text keeps
+// from it, counting neither in the cell's widths nor in the table's own:
+// the cell beside it starts where the floating table ends, and in a cell
+// as wide as its text the floating table keeps the text on one line. A
+// float of CSS rules counts its margins in both.
+func TestTable_WordFloatWrapDistances(t *testing.T) {
+	t.Parallel()
+	lay := func(word int, cellW float64) (float64, int) {
+		inner := table(mods(font(2), func(s *css.Style) {
+			s.Float = css.FloatLeft
+			s.Margin[css.Right] = css.Pts(px(6))
+			s.WordRules = word
+		}), tr(nil, td(nil, "AAA A")))
+		cell := part(css.TableCell, mods(font(2), func(s *css.Style) {
+			if cellW > 0 {
+				s.Width = css.Pts(cellW)
+			}
+		}), inner)
+		res := run(t, doc(table(mods(font(2)), tr(nil, cell, td(mods(font(2)), "B")))), page(200, 40))
+		bx, lines := 0.0, 0
+		for _, r := range texts(res, 1) {
+			switch {
+			case r.text == "B":
+				bx = r.x
+			case strings.HasPrefix(r.text, "A"):
+				lines++
+			}
+		}
+		return bx, lines
+	}
+	word, _ := lay(15, 0)
+	css2, _ := lay(0, 0)
+	if !near(css2-word, px(6)) {
+		t.Errorf("the cell beside starts at %v px under Word's rules and %v under CSS's, want 6 px apart", word/px(1), css2/px(1))
+	}
+	if _, lines := lay(15, word); lines != 1 {
+		t.Errorf("Word's rules in a cell as wide as the text: %d lines, want 1", lines)
+	}
+	if _, lines := lay(0, word); lines != 2 {
+		t.Errorf("CSS's rules in a cell as wide as the text: %d lines, want 2", lines)
+	}
+}

@@ -111,9 +111,29 @@ func (e *engine) contribution(b *box) (float64, float64) {
 	pd, bd, m := edgesOf(b, 0)
 	out := pd[css.Left] + pd[css.Right] + bd[css.Left] + bd[css.Right]
 	for _, s := range []css.Side{css.Left, css.Right} {
-		if b.st.Margin[s].IsLength() {
+		if b.st.Margin[s].IsLength() && !wrapDistances(b) {
 			out += m[s]
 		}
 	}
 	return lo + out, hi + out
+}
+
+// wrapDistances reports a floating table laid out by Word's rules
+// (css.Style.WordRules), whose horizontal margins are the distances the
+// text keeps from it (ECMA-376 Part 1, 17.4.58 leftFromText and
+// rightFromText): they keep the text away and take no part in the widths
+// of the table or of the cell holding it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: n01 and n02-docx-nested-tables F1, F2 (compatibility
+//     modes 15 and 14): Word prints a floating table of rightFromText 720
+//     in an autofit cell 139.2 pt wide at the cell's text width, its grid
+//     139.2 or 250 pt, and the cell 150 pt as its grid says.
+//   - libreoffice/docx ooxmlexport/fdo74357.docx: the outer table's right
+//     border 8.65 pt right of Word's by the inner table's rightFromText.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/O12_templates/BingoSheet_TP10220238.dotx:
+//     9.0 pt right of Word's by rightFromText.
+func wrapDistances(b *box) bool {
+	return b.tpart == partWrapper && b.float != css.FloatNone && b.st.WordRules > 0
 }
