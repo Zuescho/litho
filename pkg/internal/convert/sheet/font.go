@@ -217,10 +217,15 @@ func (f font) apply(st *css.Style) {
 	}
 	st.Color = f.color
 	st.TextDecoration = 0
+	st.TextUnderlineOffset = css.Dimension{Kind: css.Auto}
+	st.TextDecorationThickness = css.Dimension{Kind: css.Auto}
 	switch f.under {
 	case Single, SingleAccounting:
 		st.TextDecoration |= css.Underline
 		st.TextDecorationStyle = css.DecorationSolid
+		if gap, thick, ok := f.excelUnderline(); ok {
+			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(gap), css.Pts(thick)
+		}
 	case Double, DoubleAccounting:
 		st.TextDecoration |= css.Underline
 		st.TextDecorationStyle = css.DecorationDouble
@@ -235,6 +240,60 @@ func (f font) apply(st *css.Style) {
 		st.FontSize = f.size * scale
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(f.size * shift)}
 	}
+}
+
+// excelUnderlineFace is where Excel draws the single underline of a
+// face, in em: the top of the line below the baseline, and its thickness.
+type excelUnderlineFace struct {
+	gap, thick, boldThick float64
+}
+
+// excelUnderlineFaces holds the faces whose underline Excel's prints were
+// measured on, by lower-case family name: Arial's from its own post table
+// (217 and 150 units of 2048, 214 bold), Calibri's from the prints, which
+// place the line's top between 0.105 and 0.114 em below the baseline at
+// 10, 11 and 12 points and make it 135 units of 2048 thick, where Carlito,
+// its stand-in, records 103 and 194 units.
+var excelUnderlineFaces = map[string]excelUnderlineFace{
+	"arial":   {gap: 217.0 / 2048, thick: 150.0 / 2048, boldThick: 214.0 / 2048},
+	"calibri": {gap: 0.109, thick: 135.0 / 2048, boldThick: 135.0 / 2048},
+}
+
+// excelUnderline returns where Excel draws the single underline of a cell
+// font of a face it was measured on: the top of the line below the
+// baseline and its thickness, each rounded to Excel's printer grid of
+// 600 dots an inch, at least one dot thick; ok is false under Calc's
+// rules and for any other face, which keeps the face's own metrics.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/52716.xlsx, 56644.xlsx, 61605.xlsx, 59775.xlsx,
+//     litho/xlsx: hyperlinks, fonts, theme_custom: Excel draws the
+//     underline of Calibri 11 text 1.20 points below the baseline, 0.72
+//     thick, of Calibri 12 1.32 below, 0.84 thick; litho drew Carlito's,
+//     0.75 below, 0.75 thick.
+//   - libreoffice/xlsx: sc/forum-mso-en4-145327.xlsx: Calibri 10, 1.08
+//     below, 0.60 thick.
+//   - poi/xlsx: spreadsheet/53282b.xlsx: Arial 11, 1.20 below, 0.84
+//     thick; 51626.xlsx and libreoffice/xlsx sc/tdf111876.xlsx: Arial 10,
+//     1.08 below, 0.72 thick; 50755_workday_formula_example.xlsx: Arial
+//     10 bold italic, 1.08 below, 1.08 thick; Liberation Sans, Arial's
+//     stand-in, records its line 67 units of 2048 below the baseline.
+func (f font) excelUnderline() (gap, thick float64, ok bool) {
+	if !f.excel || len(f.families) == 0 {
+		return 0, 0, false
+	}
+	u, ok := excelUnderlineFaces[strings.ToLower(f.families[0])]
+	if !ok {
+		return 0, 0, false
+	}
+	t := u.thick
+	if f.bold {
+		t = u.boldThick
+	}
+	const dot = 72.0 / 600
+	grid := func(v float64) float64 { return math.Round(v/dot) * dot }
+	return grid(u.gap * f.size), max(grid(t*f.size), dot), true
 }
 
 // excelEmoji is the font setting of cell text under Excel's rules: emoji
