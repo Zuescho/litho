@@ -1001,7 +1001,19 @@ func hasLine(nodes []*layout.Node) bool {
 
 // paraStyle returns the style of a paragraph block from its resolved
 // properties and the run properties of its mark, and the proportional line
-// spacing its runs scale (0 for none).
+// spacing its runs scale (0 for none). In a right-to-left paragraph
+// (17.3.1.6 bidi) Word reads left and right, of the indents and of the
+// justification alike, as its start and end.
+//
+// # Corpus evidence
+//
+//   - litho/docx intl-rtl-hebrew: a right-to-left paragraph of jc left
+//     prints flush against the right margin (its lines end at 504.4).
+//   - libreoffice/docx ooxmlexport/endingSectionProps.docx: a
+//     right-to-left paragraph of jc left prints flush right, 190.3 to
+//     the right margin at 466.6.
+//   - libreoffice/docx ooxmlexport/fdo72560.docx: a right-to-left
+//     paragraph of jc right prints flush left, at the margin (56.8).
 func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	sv := d.blockOf()
 	st := &sv
@@ -1083,8 +1095,9 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 		case "left":
 			st.TextAlign = css.AlignLeft
 			if rtl {
-				// left in a right-to-left paragraph is its end (17.3.1.13).
-				st.TextAlign = css.AlignEnd
+				// Word reads left in a right-to-left paragraph as its
+				// start, as it reads the left indent (17.3.1.13).
+				st.TextAlign = css.AlignStart
 			}
 		}
 	}

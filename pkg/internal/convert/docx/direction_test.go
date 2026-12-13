@@ -170,3 +170,23 @@ func TestRuns_RowsWrapAgainstTheParagraph(t *testing.T) {
 		t.Errorf("rows %d, want one right-to-left row of the runs of w:rtl", len(rows))
 	}
 }
+
+// TestDirection_BidiJustification locks Word's reading of a right-to-left
+// paragraph's jc: left is its start, the right margin, and right its end,
+// the left margin.
+func TestDirection_BidiJustification(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		jc   string
+		want css.TextAlign
+	}{
+		{"left", css.AlignStart},
+		{"right", css.AlignEnd},
+	} {
+		b := build(t, `<w:p><w:pPr><w:bidi/><w:jc w:val="`+c.jc+`"/></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`, nil)
+		p := role(b.root, "P")[0]
+		if p.Style.Direction != css.RTL || p.Style.TextAlign != c.want {
+			t.Errorf("jc %s: direction %v, align %v, want right to left and %v", c.jc, p.Style.Direction, p.Style.TextAlign, c.want)
+		}
+	}
+}
