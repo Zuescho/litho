@@ -358,7 +358,7 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 		}
 	}
 	if p.turned {
-		f := p.turn(rd.c.View3D, inner, ratio)
+		f := p.turn(rd.c.View3D, inner, ratio, g0.Rows)
 		p.rowDepth = p.depth / float64(rows)
 		p.solid = p.rowDepth / (1 + gd)
 		if p.surface {
@@ -575,10 +575,13 @@ func (p *projection) box(f typeset.Rect) typeset.Rect {
 // is half the perspective in degrees, and 0.1 degrees for a perspective of
 // 0 ([MS-OI29500] on ECMA-376 Part 1, 21.2.2.136 perspective). Without
 // hPercent Office scales the box's height to the plot area's height over
-// its width (officeAutoHeight); with it, the height is that share of the
-// box's width ([MS-OI29500] on 21.2.2.83 hPercent). The box is as deep as the rows make it
-// (layout). Its projection is then scaled to fill officeBoxFill of the
-// plot area's width or height, whichever binds, and centred on it.
+// its width: a group whose series stand in rows of their own takes
+// officeAutoHeight of it, its depth added, and any other group's front
+// plane keeps the plot area's proportions. With hPercent, the height is
+// that share of the box's width ([MS-OI29500] on 21.2.2.83 hPercent). The
+// box is as deep as the rows make it (layout). Its projection is then
+// scaled to fill officeBoxFill of the plot area's width or height,
+// whichever binds, and centred on it.
 //
 // # Corpus evidence
 //
@@ -597,6 +600,22 @@ func (p *projection) box(f typeset.Rect) typeset.Rect {
 //   - openxmlsdk/pptx: v2FxTestFiles/presentation/Chart_3D_Column_.pptx,
 //     PowerPoint: 3.75 plot heights, 0.971 of the width, the height rule
 //     at 0.600.
+//   - probe, xlsx: clustered turned columns of one series over 12, 25, 18
+//     and 30 in frames 8 columns by 10, 14 and 20 rows and 5 by 14, and
+//     over -12 to -30 in 7 by 14: Excel's value axes project 53.16,
+//     103.92, 184.47, 119.21 and 123.43 pt long; a front plane of the plot
+//     area's proportions projects them within 0.13 pt, the rows' rule 0.70
+//     to 0.83 as long, and labels the first by 20 where Excel labels it by
+//     10.
+//   - probe, xlsx: Excel's clustered turned columns and bars in frames 8
+//     columns wide: four front planes of the plot area's proportions within
+//     0.5 %, three value axes within 3 pt of the rule.
+//   - probe, pptx: PowerPoint's clustered turned columns over the same
+//     values, 21 value axes in frames 3.0 in wide, perspectives 0 to 60,
+//     rotX and rotY varied: within 0.5 pt of the front plane at the plot
+//     area's proportions, where the rows' rule made them 0.61 to 0.85 as
+//     long and labelled seven otherwise than PowerPoint; one, 45 pt long,
+//     PowerPoint labels by 20 where the rule's front plane takes 10.
 const (
 	officeBoxFill    = 0.972
 	officeAutoHeight = 0.6
@@ -610,9 +629,9 @@ const (
 )
 
 // turn sizes and places the box of the turned view in inner, ratio being
-// its depth per point of its category length, and returns its front
-// plane.
-func (p *projection) turn(v *View3D, inner typeset.Rect, ratio float64) typeset.Rect {
+// its depth per point of its category length and rows reporting series
+// that stand in rows of their own, and returns its front plane.
+func (p *projection) turn(v *View3D, inner typeset.Rect, ratio float64, rows bool) typeset.Rect {
 	p.origin = typeset.Point{X: inner.X + float64(inner.Width/2), Y: inner.Y + float64(inner.Height/2)}
 	p.cx, p.cy = p.origin.X, p.origin.Y
 	fov := clampFinite(v.Perspective, 0, 240) / 2
@@ -630,6 +649,8 @@ func (p *projection) turn(v *View3D, inner typeset.Rect, ratio float64) typeset.
 	var hw, dw float64
 	if h := v.Height; numeric.Positive(h) {
 		hw = clampFinite(h, 5, 500) / 100
+	} else if !rows {
+		hw = aspect
 	} else {
 		hw = float64(officeAutoHeight * aspect)
 		if p.horizontal {

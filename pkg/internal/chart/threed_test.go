@@ -1033,3 +1033,32 @@ func TestRender_TurnedTitleCentresOnItsProjectedAxis(t *testing.T) {
 		t.Errorf("title's baseline at %.2f, want %.2f, halfway between the labels' %.2f and %.2f", title.Y, mid, hi.Y, lo.Y)
 	}
 }
+
+// TestProjection_TurnedClusteredKeepsPlotProportions sizes the turned box
+// of a clustered group, whose series share one row, at the plot area's
+// proportions, as Excel draws it: in a plot area 323.6 by 145.9 pt its
+// value axis projects 103.92 pt long. A group in rows takes the rows'
+// height rule (officeAutoHeight), a box of 0.6 of those proportions and
+// its depth.
+func TestProjection_TurnedClusteredKeepsPlotProportions(t *testing.T) {
+	inner := typeset.Rect{X: 72, Y: 80, Width: 323.6, Height: 145.9}
+	axis := func(rows bool) (typeset.Rect, float64) {
+		c := turned3D()
+		c.Groups[0].Rows = rows
+		c.Groups[0].Series[0].Values = Data{Values: nums(12, 25, 18, 30), Cached: true}
+		rd := &renderer{ctx: context.Background(), c: c}
+		p := rd.threeD(c.Groups[0])
+		f := p.layout(rd, c.Groups[0], &dim{category: true, n: 4, between: true}, inner)
+		return f, p.at(f.X, f.Y+f.Height, 0).Y - p.at(f.X, f.Y, 0).Y
+	}
+	f, span := axis(false)
+	if got, want := f.Height/f.Width, inner.Height/inner.Width; math.Abs(got-want) > 1e-9 {
+		t.Errorf("clustered front plane %.2f by %.2f, %.4f high over wide, want the plot area's %.4f", f.Width, f.Height, got, want)
+	}
+	if math.Abs(span-103.92) > 1 {
+		t.Errorf("clustered value axis projects %.2f pt, want Excel's 103.92 within 1 pt", span)
+	}
+	if f, _ := axis(true); f.Height/f.Width > 0.7*inner.Height/inner.Width {
+		t.Errorf("front plane of rows %.2f by %.2f, want the rows' rule, under 0.7 of the plot area's proportions", f.Width, f.Height)
+	}
+}
