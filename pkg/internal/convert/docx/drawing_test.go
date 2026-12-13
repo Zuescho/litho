@@ -2,9 +2,11 @@ package docx
 
 import (
 	"bytes"
+	"context"
 	"encoding/xml"
 	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"math"
 	"slices"
@@ -1135,5 +1137,42 @@ func TestDrawings_EffectExtentWraps(t *testing.T) {
 	}
 	if g := pics[0].Style.WrapGap; g != [4]float64{0, 0, 21, 0} {
 		t.Errorf("wrap gap %v, want 21 points below: 1 of distance past 20 of extent", g)
+	}
+}
+
+// TestPicture_BlipTones checks a picture's grey, duotone and black and
+// white effects as Word prints them: a blue pixel (21, 32, 234) at its
+// luma 44, the duotone from black to 99B7FF at that colour times the
+// luma, and black under biLevel at 50 per cent.
+func TestPicture_BlipTones(t *testing.T) {
+	t.Parallel()
+	img := image.NewNRGBA(image.Rect(0, 0, 1, 1))
+	img.SetNRGBA(0, 0, color.NRGBA{R: 21, G: 32, B: 234, A: 255})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		effect string
+		want   color.NRGBA
+	}{
+		{`<a:grayscl/>`, color.NRGBA{R: 44, G: 44, B: 44, A: 255}},
+		{`<a:duotone><a:prstClr val="black"/><a:srgbClr val="99B7FF"/></a:duotone>`, color.NRGBA{R: 26, G: 32, B: 44, A: 255}},
+		{`<a:biLevel thresh="50000"/>`, color.NRGBA{A: 255}},
+	} {
+		body := `<w:p><w:r><w:drawing><wp:inline><wp:extent cx="1270000" cy="635000"/><wp:docPr id="1" name="p"/>` +
+			strings.Replace(graphic(""), `<a:blip r:embed="rIda"/>`, `<a:blip r:embed="rIda">`+c.effect+`</a:blip>`, 1) + `</wp:inline></w:drawing></w:r></w:p>`
+		b := build(t, body, map[string]string{"word/media/a.png": buf.String()})
+		pics := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Picture != nil })
+		if len(pics) != 1 {
+			t.Fatalf("%s: %d pictures", c.effect, len(pics))
+		}
+		got, err := pics[0].Picture.Source.Decode(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if px := color.NRGBAModel.Convert(got.At(0, 0)).(color.NRGBA); px != c.want {
+			t.Errorf("%s: pixel %+v, want %+v", c.effect, px, c.want)
+		}
 	}
 }

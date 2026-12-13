@@ -387,7 +387,10 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 		}
 		return nil
 	}
-	pic = ooxml.BlipColors(d.ctx, &d.recolored, pic, ref.Blip, func(e *ooxml.Element) (css.Color, bool) { return ooxml.SchemeColor(e, d.theme) })
+	themed := func(e *ooxml.Element) (css.Color, bool) { return ooxml.SchemeColor(e, d.theme) }
+	pic = ooxml.BlipColors(d.ctx, &d.recolored, pic, ref.Blip, themed)
+	// The picture's brightness and contrast are applied below.
+	pic = ooxml.BlipTones(d.ctx, pic, ref.Blip, themed, false)
 	pic = ooxml.Cropped(d.adjustLum(pic, ref.Bright, ref.Contrast), ref.Crop)
 	if pic == nil {
 		return nil

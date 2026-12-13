@@ -12,7 +12,7 @@ import (
 )
 
 // BlipTones returns the raster picture pic with the colour effects of its
-// blip applied as Excel prints them, in the order the blip lists
+// blip applied as Excel and Word print them, in the order the blip lists
 // them (ECMA-376 Part 1, 20.1.8.34 grayscl, 20.1.8.42 lum, 20.1.8.23
 // duotone, 20.1.8.11 biLevel), every pixel's alpha kept; lum is left to
 // the caller unless lum is set, and color resolves the colours a duotone
@@ -41,6 +41,16 @@ import (
 //   - openxmlsdk/xlsx: O14ISOStrict/Excel/Recolor_Graphics_mode_-O12-XL-
 //     PictureProperties.xlsx holds a photograph under grayscl, a duotone,
 //     Washout and biLevel.
+//   - litho/docx images-crop-transform: Word embeds its picture under
+//     grayscl with every pixel at that luma (blue 21, 32, 234 as 44; red
+//     as 54; cyan 21, 224, 234 as 181), under a duotone from black to
+//     4472C4 tinted 45 per cent and saturated 400 per cent (99B7FF) with
+//     each pixel that colour times its luma (blue as 1A202C, white as
+//     99B7FF), and under biLevel at 50 per cent the pixels of luma 44 to
+//     74 black and those of 181 and over white.
+//   - openxmlsdk/docx O12_templates/Framework_for_KPIs_TP10203699.dotx:
+//     Word prints its header and footer art, a PNG under a duotone of
+//     accent1 shaded to white, mid blue.
 func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color func(*Element) (css.Color, bool), lum bool) *layout.Picture {
 	if pic == nil || pic.Source == nil || blip == nil {
 		return pic
