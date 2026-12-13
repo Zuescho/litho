@@ -812,11 +812,14 @@ func TestTables_FloatingDropsPageBreaks(t *testing.T) {
 // TestTables_FloatingInACell locks where a floating table of a table
 // cell stands (17.4.58 tblpPr): tblpX right of the cell's text and tblpY
 // below its paragraph, its distances from the text moving it nowhere; one
-// anchored to the margin stays on the cell's text edge.
+// anchored to the margin stays on the cell's text edge, tblpX right of
+// it; one anchored to the page tblpX right of the cell's edge, the cell's
+// 5.4-point padding left of its text; one aligned left by tblpXSpec on
+// the text edge.
 func TestTables_FloatingInACell(t *testing.T) {
 	t.Parallel()
 	nested := func(tblpPr string) *css.Style {
-		body := `<w:tbl><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tbl><w:tblPr>` + tblpPr + `</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>` +
+		body := `<w:tbl><w:tblPr><w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid><w:gridCol w:w="6000"/></w:tblGrid><w:tr><w:tc><w:tbl><w:tblPr>` + tblpPr + `</w:tblPr><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid>` +
 			`<w:tr><w:tc><w:p><w:r><w:t>inner</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p/></w:tc></w:tr></w:tbl>`
 		return role(build(t, body, nil).root, "Table")[1].Style
 	}
@@ -827,6 +830,18 @@ func TestTables_FloatingInACell(t *testing.T) {
 	st = nested(`<w:tblpPr w:leftFromText="187" w:horzAnchor="margin" w:vertAnchor="page" w:tblpY="174"/>`)
 	if l, top, r := st.Margin[css.Left], st.Margin[css.Top], st.Margin[css.Right]; !near(l, 0) || !near(top, 0) || !near(r, 0) {
 		t.Errorf("from the margins: margins left %v top %v right %v; want 0, 0 and 0", l, top, r)
+	}
+	for _, tc := range []struct {
+		name, tblpPr string
+		left         float64
+	}{
+		{"tblpX from the margin", `<w:tblpPr w:leftFromText="720" w:horzAnchor="margin" w:tblpX="1440" w:tblpY="1"/>`, 72},
+		{"tblpX from the page", `<w:tblpPr w:leftFromText="720" w:horzAnchor="page" w:tblpX="1440" w:tblpY="1"/>`, 72 - 5.4},
+		{"aligned left", `<w:tblpPr w:leftFromText="720" w:horzAnchor="margin" w:tblpXSpec="left" w:tblpY="1"/>`, 0},
+	} {
+		if l := nested(tc.tblpPr).Margin[css.Left]; !near(l, tc.left) {
+			t.Errorf("%s: left margin %v, want %v", tc.name, l, tc.left)
+		}
 	}
 }
 

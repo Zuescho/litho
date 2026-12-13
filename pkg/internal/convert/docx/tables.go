@@ -872,6 +872,10 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			}
 			d.nested++
 			d.inCell++
+			cellPad := d.cellPad
+			if p := cst.Padding[css.Left]; p.Kind == css.Points {
+				d.cellPad = p.Value
+			}
 			under := d.under
 			if cst.BackgroundColor.A > 0 {
 				bg := cst.BackgroundColor
@@ -889,6 +893,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 				bs = bs[:n-1]
 			}
 			kids := d.finish(bs, true)
+			d.cellPad = cellPad
 			d.inCell--
 			d.nested--
 			role := "TD"
@@ -1459,19 +1464,19 @@ func (d *document) floatTable(st *css.Style, f *ooxml.Element) {
 		}
 	}
 	if d.inCell > 0 {
-		cellOffsets(st, f)
+		cellOffsets(st, f, d.cellPad)
 	}
 }
 
-// cellOffsets places the floating table st of a table cell, floated
-// left, by its w:tblpPr f (17.4.58) as Word places it: its edge tblpX
-// right of the cell's text when it is positioned from the text, the
-// column, and its top tblpY below its paragraph's top when anchored to
-// the text, its leftFromText and topFromText keeping the text away from
-// it and moving it nowhere. A table anchored to the margin or the page
-// stays in its cell, its edge on the cell's text edge: leftFromText is
-// the distance the text keeps from the table (17.4.58), not an offset.
-// Its tblpX is left unread.
+// cellOffsets places the floating table st of a table cell whose left
+// padding is pad, floated left, by its w:tblpPr f (17.4.58) as Word
+// places it: the cell stands for the page and its text area for the
+// margins and the text. Its edge sits tblpX right of the cell's text when
+// it is positioned from the text or the margin, tblpX right of the cell's
+// edge from the page, and on the cell's text edge when tblpXSpec aligns
+// it left; its top sits tblpY below its paragraph's top when anchored to
+// the text. Its leftFromText and topFromText keep the text away from it
+// and move it nowhere (17.4.58: distances, not offsets).
 //
 // # Corpus evidence
 //
@@ -1484,15 +1489,22 @@ func (d *document) floatTable(st *css.Style, f *ooxml.Element) {
 //     leftFromText 180 in a cell whose text starts at 213.4 points with
 //     its left border at 213.8, not at the page's margin and not 9
 //     points further right.
-func cellOffsets(st *css.Style, f *ooxml.Element) {
-	if !hasAttr(f, "tblpXSpec") {
-		switch attrOr(f, "horzAnchor") {
-		case "", "text":
-			x, _ := ooxml.Twips(attrOr(f, "tblpX"))
-			st.Margin[css.Left] = css.Pts(x)
-		case "margin", "page":
-			st.Margin[css.Left] = css.Pts(0)
-		}
+//   - probe, docx: n01 and n02-docx-nested-tables F3, F4, F5 (modes 15
+//     and 14): in a cell whose text starts at 227.5 points (221.75 in
+//     mode 14), tblpX 1440 of horzAnchor margin puts the left border
+//     71.8 points right of where tblpXSpec left with leftFromText 720
+//     puts it, on the text edge; of horzAnchor page 66.8 points, tblpX
+//     less the cell's 5.4-point margin.
+func cellOffsets(st *css.Style, f *ooxml.Element, pad float64) {
+	x, _ := ooxml.Twips(attrOr(f, "tblpX"))
+	switch spec := attrOr(f, "tblpXSpec"); {
+	case spec == "left":
+		st.Margin[css.Left] = css.Pts(0)
+	case spec != "":
+	case attrOr(f, "horzAnchor") == "page":
+		st.Margin[css.Left] = css.Pts(x - pad)
+	default:
+		st.Margin[css.Left] = css.Pts(x)
 	}
 	if a := attrOr(f, "vertAnchor"); (a == "" || a == "text") && !hasAttr(f, "tblpYSpec") {
 		y, _ := ooxml.Twips(attrOr(f, "tblpY"))

@@ -217,6 +217,9 @@ type document struct {
 	// inCell counts the table cells being built, whose paragraphs'
 	// frame properties are ignored.
 	inCell int
+	// cellPad is the left padding, in points, of the innermost table
+	// cell being built.
+	cellPad float64
 	// narrow is set while the cells of a fixed table's column widened
 	// to its cell margins are built ([fixedFloor]): their text breaks
 	// between its letters, a letter alone on a line.
