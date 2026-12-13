@@ -434,6 +434,14 @@ func (r *reader) paragraphs(tb *ooxml.Element, ts *textStyles) []slides.Paragrap
 //     every 36 and 144 points.
 //   - libreoffice/pptx: sd/n778859.pptx's tab opening a paragraph of
 //     margin 27 and indent -27 points ends at the margin, 27 points in.
+//   - litho/pptx: text-alignment's thaiDist paragraphs print their last
+//     lines, "veniam, q" and "Short last", at the start with single
+//     spaces, the lines above justified to both edges; text-complex-scripts'
+//     one-line thaiDist paragraph of Latin and Thai text ends 367 points
+//     short of its 866-point box.
+//   - openxmlsdk/pptx: O14ISOStrict's algnThaiDist_mainLvl2ppr and
+//     algnThaiDist_mainLvl5ppr print the last line of their thaiDist
+//     paragraph unspread.
 func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 	ppr := p.Child(ooxml.NSA, "pPr")
 	lvl, _ := intAttr(ppr, "lvl")
@@ -455,7 +463,9 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 		// spaces may grow (css.JustifyDistributeCapped).
 		out.Align, out.Justify = css.AlignJustifyAll, css.JustifyDistributeCapped
 	case "thaiDist":
-		out.Align = css.AlignJustifyAll
+		// PowerPoint justifies the lines but the last, which stays at the
+		// start, as just (thaiDist).
+		out.Align = css.AlignJustify
 	default:
 		out.Align = css.AlignLeft
 	}

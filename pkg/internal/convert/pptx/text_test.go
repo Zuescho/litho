@@ -205,6 +205,11 @@ func TestText_ParagraphsAndBullets(t *testing.T) {
 				t.Errorf("align %v, justify %v", p.Align, p.Justify)
 			}
 		}},
+		{"thaiDist justifies as PowerPoint, the last line at the start", `<a:p><a:pPr algn="thaiDist"/><a:r><a:t>x</a:t></a:r></a:p>`, func(t *testing.T, p slides.Paragraph) {
+			if p.Align != css.AlignJustify {
+				t.Errorf("align %v, want justify", p.Align)
+			}
+		}},
 		{"exact line spacing", `<a:p><a:pPr><a:lnSpc><a:spcPts val="2400"/></a:lnSpc></a:pPr><a:r><a:t>x</a:t></a:r></a:p>`, func(t *testing.T, p slides.Paragraph) {
 			if p.LineSpacingPoints != 24 {
 				t.Errorf("paragraph %+v", p)
