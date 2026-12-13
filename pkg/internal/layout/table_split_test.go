@@ -800,10 +800,24 @@ func spanTable(n int, m ...func(*css.Style)) *Node {
 }
 
 // TestTableRows_SpanExcessToLastRow gives the height the rows of a cell
-// spanning them lack to the last row under Writer's rules, the first row
-// as tall as its own line, and shares it among them under Chromium's.
+// spanning them lack to the last row under Writer's and Word's rules, the
+// first row as tall as its own line, and shares it among them under
+// Chromium's.
 func TestTableRows_SpanExcessToLastRow(t *testing.T) {
-	res := runWith(t, spanTable(4), Options{Page: page(4, 10)})
+	word := func(s *css.Style) { s.WordRules = 15 }
+	res := runWith(t, spanTable(4, word), Options{Page: page(4, 10)})
+	assertPixels(t, res, 1, `
+		BBRR
+		BBRR
+		BBRR
+		BBRR
+		__RR
+		__RR
+		__RR
+		__RR
+		____
+		____`)
+	res = runWith(t, spanTable(4), Options{Page: page(4, 10)})
 	assertPixels(t, res, 1, `
 		BBRR
 		BBRR

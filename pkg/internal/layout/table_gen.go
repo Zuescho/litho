@@ -703,8 +703,10 @@ func spanOf(v int) int { return max(v, 1) }
 func (e *engine) buildTable(w, t *box, raw []*box) {
 	td := &tableData{wrapper: w, table: t, collapse: t.st.BorderCollapse == css.CollapseBorders}
 	w.tdata, t.tdata = td, td
-	if !e.opts.BrowserRules && t.st.WordRules == 0 {
-		td.tallKept = e.pageH
+	if !e.opts.BrowserRules {
+		if t.st.WordRules == 0 {
+			td.tallKept = e.pageH
+		}
 		td.spanLast = true
 	}
 	td.spansOverflow = e.opts.BrowserRules

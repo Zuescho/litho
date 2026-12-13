@@ -1301,7 +1301,7 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 }
 
 // spreadSpan gives the rows hs, which a cell spans, the height extra they
-// lack to hold it, the exact ones aside: under Writer's rules
+// lack to hold it, the exact ones aside: under Writer's and Word's rules
 // ([tableData.spanLast]) the last of them takes it all, the rows above
 // keeping the height of their own cells; otherwise the rows share it in
 // proportion to their heights, as Chromium sizes them (CSS Tables 3,
@@ -1309,6 +1309,11 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 //
 // # Corpus evidence
 //
+//   - probe, docx: t1-docx-span-cut: Word prints a cell of 70 lines
+//     merged down over rows of 3 lines (S, M) with the S row 37 pt tall,
+//     its own lines and borders, the M row from 266.58 pt down to the
+//     page's end and on to 433.65 pt of the next page; nested in a cell,
+//     the same.
 //   - probe, odt: Writer (Gotenberg 9.10.3) prints a cell of 30 lines
 //     spanning two rows of 3 lines, of 2 and 6 lines, and spanning three
 //     rows of 5, 1 and 2 lines with the rows above the last as tall as
