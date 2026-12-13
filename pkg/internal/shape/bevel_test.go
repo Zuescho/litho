@@ -280,14 +280,14 @@ func TestScene_GlyphBevelMeetsInTheStroke(t *testing.T) {
 	box := typeset.Rect{Width: 100, Height: 100}
 	s := Scene{Camera: "orthographicFront", Top: &Bevel{Width: 3, Height: 3}}
 	p := s.projector(box, 0, false, false)
-	thin := outlineLoops([]Path{{Ops: rectOps(10, 0, 4, 100), Fill: true}}, &p)
+	thin, _ := outlineLoops([]Path{{Ops: rectOps(10, 0, 4, 100), Fill: true}}, &p)
 	normals := [][][3]float64{edgeNormals(&thin[0], outward(thin, 0))}
 	for i, lim := range insetLimits(thin, normals, 3)[0] {
 		if math.Abs(lim-2) > 1e-6 {
 			t.Errorf("point %d of a 4-point stroke insets to %v, want its middle at 2", i, lim)
 		}
 	}
-	wide := outlineLoops([]Path{{Ops: rectOps(0, 0, 50, 50), Fill: true}}, &p)
+	wide, _ := outlineLoops([]Path{{Ops: rectOps(0, 0, 50, 50), Fill: true}}, &p)
 	normals = [][][3]float64{edgeNormals(&wide[0], outward(wide, 0))}
 	for i, lim := range insetLimits(wide, normals, 3)[0] {
 		if lim != 3 {

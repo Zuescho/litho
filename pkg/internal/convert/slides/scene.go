@@ -425,6 +425,9 @@ const maxBevelDepth = 16
 // extrusion multiplies the path operations of an outline. The zero Solid
 // when the budget refuses, which stops the conversion.
 func (b *builder) charged(sol shape.Solid) shape.Solid {
+	if sol.Partial {
+		b.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the 3-D walls of an outline past %d edges are not drawn", shape.MaxSolidEdges))
+	}
 	if len(sol.Under)+len(sol.Over)+len(sol.Edges) == 0 {
 		return sol
 	}

@@ -264,7 +264,9 @@ func (s *Scene) bevelBands(paths []Path, box typeset.Rect, rot float64, flipH, f
 	if persp && !p.clear(box, s.Z, s.Z-b.Depth()) {
 		return nil, nil, nil, false
 	}
-	loops := outlineLoops(paths, &p)
+	// A bevel's bands follow the edges the cap keeps; past it the outline
+	// is left unbevelled, as its walls are.
+	loops, _ := outlineLoops(paths, &p)
 	edges := 0
 	for _, lp := range loops {
 		edges += len(lp.pts)

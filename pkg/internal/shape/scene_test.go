@@ -220,8 +220,31 @@ func TestScene_SolidBoundsItsEdges(t *testing.T) {
 	ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
 	box := typeset.Rect{Width: 100, Height: 100}
 	sol := (&Scene{Camera: "obliqueTopLeft", Depth: 10, Side: typeset.Color{A: 1}}).Solid([]Path{{Ops: ops, Fill: true}}, box, 0, false, false, typeset.Color{A: 1})
-	if len(sol.Under) > MaxSolidEdges || len(sol.Under) == 0 {
-		t.Errorf("%d walls, want between 1 and %d", len(sol.Under), MaxSolidEdges)
+	if len(sol.Under) > MaxSolidEdges || len(sol.Under) == 0 || !sol.Partial {
+		t.Errorf("%d walls, partial %v; want between 1 and %d, partial", len(sol.Under), sol.Partial, MaxSolidEdges)
+	}
+}
+
+// TestScene_SolidKeepsATextBodysWalls checks that the outlines of a text
+// body of a few hundred characters, 9,000 squares of 36,000 edges in all,
+// keep every wall the camera sees: two a square under obliqueTopLeft.
+func TestScene_SolidKeepsATextBodysWalls(t *testing.T) {
+	t.Parallel()
+	const squares = 9000
+	var ops []typeset.PathOp
+	for i := range squares {
+		x, y := float64(i%100)*4, float64(i/100)*4
+		ops = append(ops,
+			typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x, Y: y}}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + 2, Y: y}}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x + 2, Y: y + 2}}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x, Y: y + 2}}},
+			typeset.PathOp{Kind: typeset.ClosePath})
+	}
+	box := typeset.Rect{Width: 400, Height: 360}
+	sol := (&Scene{Camera: "obliqueTopLeft", Depth: 10, Side: typeset.Color{A: 1}}).Solid([]Path{{Ops: ops, Fill: true}}, box, 0, false, false, typeset.Color{A: 1})
+	if got := len(sol.Under) + len(sol.Over); got != 2*squares || sol.Partial {
+		t.Errorf("%d walls, partial %v; want %d, whole", got, sol.Partial, 2*squares)
 	}
 }
 

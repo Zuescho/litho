@@ -13,10 +13,18 @@ import (
 // MaxSolidEdges caps the edges of an outline an extrusion builds walls
 // on, after its curves are cut into chords. Anti-DoS guard, not
 // spec-mandated: every preset of Annex D cuts into a few hundred edges at
-// [solidCurveSteps] chords a curve, the glyphs of a text body of a few
-// hundred characters into a few thousand, and an outline past the cap
-// keeps its first edges' walls.
-const MaxSolidEdges = 16384
+// [solidCurveSteps] chords a curve, a glyph of Calibri into about 180, so
+// the cap holds a text body of about 360 characters, and an outline past
+// it keeps its first edges' walls ([Solid.Partial]). The walls are
+// charged to the conversion's budget by the caller.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: v2FxTestFiles/asSources/presentation/Text_withExtrusion_200chars
+//     extrudes a body of 200 Calibri characters, 35,763 edges, which a cap
+//     of 16,384 cut after "The percentage have", leaving the rest of the
+//     body flat (layout 0.76; 0.90 with every wall).
+const MaxSolidEdges = 1 << 16
 
 // solidCurveSteps is the number of chords a Bézier segment of an outline
 // is cut into for the walls along it: at 8, a quarter circle's chords
@@ -35,6 +43,9 @@ type Solid struct {
 	// FrontAway reports that the front faces away from the viewer: what
 	// is drawn on it lies behind the solid.
 	FrontAway bool
+	// Partial reports that the outline passed [MaxSolidEdges] edges: the
+	// walls of the edges past the cap are left out.
+	Partial bool
 }
 
 // Wireframe reports whether s draws its solid as the edges of its faces
@@ -66,7 +77,7 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		return Solid{}
 	}
 	p := s.projector(box, rot, flipH, flipV)
-	loops := outlineLoops(paths, &p)
+	loops, whole := outlineLoops(paths, &p)
 	if len(loops) == 0 {
 		return Solid{}
 	}
@@ -83,7 +94,7 @@ func (s *Scene) Solid(paths []Path, box typeset.Rect, rot float64, flipH, flipV 
 		// front, which is drawn flat, and the walls are left out with it.
 		return Solid{}
 	}
-	var out Solid
+	out := Solid{Partial: !whole}
 	out.FrontAway = toViewer[2] < 0
 	if persp {
 		out.FrontAway = eye[2] < z0
@@ -253,8 +264,8 @@ const wallSeam = 0.2
 
 // outlineLoops returns the closed subpaths of the filled paths, in the
 // shape's space through p, curves cut into [solidCurveSteps] chords, at
-// most [MaxSolidEdges] edges in all.
-func outlineLoops(paths []Path, p *projector) []loop {
+// most [MaxSolidEdges] edges in all: false when the cap cut them.
+func outlineLoops(paths []Path, p *projector) ([]loop, bool) {
 	var out []loop
 	edges := 0
 	var cur loop
@@ -265,8 +276,13 @@ func outlineLoops(paths []Path, p *projector) []loop {
 		}
 		cur = loop{}
 	}
+	whole := true
 	add := func(pt typeset.Point, corner bool) bool {
-		if edges >= MaxSolidEdges || !numeric.Finite(pt.X) || !numeric.Finite(pt.Y) {
+		if edges >= MaxSolidEdges {
+			whole = false
+			return false
+		}
+		if !numeric.Finite(pt.X) || !numeric.Finite(pt.Y) {
 			return false
 		}
 		x, y := p.local(pt.X, pt.Y)
@@ -311,12 +327,12 @@ func outlineLoops(paths []Path, p *projector) []loop {
 			}
 			if !ok {
 				flush()
-				return out
+				return out, whole
 			}
 		}
 		flush()
 	}
-	return out
+	return out, whole
 }
 
 // outward returns 1 when the right-hand normal (ey, -ex) of an edge of
