@@ -82,6 +82,48 @@ func TestMulticol_Rule(t *testing.T) {
 		_____`)
 }
 
+// TestMulticol_Separator checks the rule of a [css.ColumnSeparator]: it
+// runs between columns that hold no content too, its share of the row's
+// height placed at the top, the middle or the bottom, or to the end of the
+// page.
+func TestMulticol_Separator(t *testing.T) {
+	t.Parallel()
+	sep := func(share, place float64, page bool) func(*css.Style) {
+		return func(s *css.Style) {
+			s.Columns.RuleWidth, s.Columns.RuleStyle, s.Columns.RuleColor = px(1), css.Solid, red
+			s.Columns.Separator = css.ColumnSeparator{Every: true, Share: share, Place: place, Page: page}
+		}
+	}
+	auto := func(s *css.Style) { s.Columns.Fill = css.FillAuto }
+	tests := []struct {
+		name string
+		root *Node
+		want string
+	}{
+		{"beside an empty column", doc(el(sty(columns(2, 1), sep(0, 0, false), auto), strip(blue))), `
+			BBR__
+			_____
+			_____
+			_____`},
+		{"half at the bottom", doc(el(sty(columns(2, 1), sep(0.5, 1, false)), strip(blue), strip(lime), strip(blue), strip(lime))), `
+			BB_BB
+			GGRGG
+			_____
+			_____`},
+		{"to the page's end", doc(el(sty(columns(2, 1), sep(0, 0, true), auto), strip(blue))), `
+			BBR__
+			__R__
+			__R__
+			__R__`},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			assertPixels(t, run(t, tt.root, page(5, 4)), 1, tt.want)
+		})
+	}
+}
+
 func TestMulticol_Spanner(t *testing.T) {
 	t.Parallel()
 	span := func(s *css.Style) { s.Columns.SpanAll = true }

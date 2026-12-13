@@ -432,7 +432,8 @@ func cutLinks(links []pendingLink, b *box, s *colSet, oy float64) []pendingLink 
 // of the last column set, after every spanner, reach down to b's content
 // edge when b is taller than its content, as Chromium makes them: the
 // rule follows, to the end of the page or the outer column that cuts b
-// before that edge.
+// before that edge. A rule of [css.ColumnSeparator] runs between every
+// two columns of a row, its share of the row's height.
 //
 // # Corpus evidence
 //
@@ -474,9 +475,21 @@ func (p *painter) columnRules(b *box) {
 					h = max(min(bottom, end)-top, h)
 				}
 			}
-			for j := 0; j+1 < r.cols; j++ {
+			cols, y := r.cols, b.y+r.top
+			if sep := c.Separator; sep.Every {
+				cols = d.n
+				if sep.Page {
+					h = max(fragmentEnd(p.e, b, y)-y, h)
+				}
+				if sep.Share > 0 && sep.Share < 1 {
+					full := h
+					h = float64(full * sep.Share)
+					y += float64((full - h) * min(max(sep.Place, 0), 1))
+				}
+			}
+			for j := 0; j+1 < cols; j++ {
 				mid := d.ruleX(j)
-				rect := typeset.Rect{X: b.contentX() + mid - float64(w/2) + p.dx, Y: b.y + r.top + p.dy, Width: w, Height: h}
+				rect := typeset.Rect{X: b.contentX() + mid - float64(w/2) + p.dx, Y: y + p.dy, Width: w, Height: h}
 				if rect.Height <= 0 {
 					continue
 				}

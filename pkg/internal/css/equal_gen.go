@@ -2122,6 +2122,9 @@ func equalColumns(a, b *Columns) bool {
 			}
 		}
 	}
+	if !equalColumnSeparator(&a.Separator, &b.Separator) {
+		return false
+	}
 	return true
 }
 
@@ -2142,6 +2145,7 @@ func hashColumns(h uint64, x *Columns) uint64 {
 	for i1 := range x.Tracks {
 		h = hashColumnTrack(h, &x.Tracks[i1])
 	}
+	h = hashColumnSeparator(h, &x.Separator)
 	return h
 }
 
@@ -2587,6 +2591,32 @@ func equalColumnTrack(a, b *ColumnTrack) bool {
 func hashColumnTrack(h uint64, x *ColumnTrack) uint64 {
 	h = mix(h, math.Float64bits(x.Width))
 	h = mix(h, math.Float64bits(x.Gap))
+	return h
+}
+
+// equalColumnSeparator reports whether a and b hold equal values, field by field.
+func equalColumnSeparator(a, b *ColumnSeparator) bool {
+	if a.Every != b.Every {
+		return false
+	}
+	if a.Page != b.Page {
+		return false
+	}
+	if math.Float64bits(a.Share) != math.Float64bits(b.Share) {
+		return false
+	}
+	if math.Float64bits(a.Place) != math.Float64bits(b.Place) {
+		return false
+	}
+	return true
+}
+
+// hashColumnSeparator folds every field of x into h.
+func hashColumnSeparator(h uint64, x *ColumnSeparator) uint64 {
+	h = mixBool(h, x.Every)
+	h = mixBool(h, x.Page)
+	h = mix(h, math.Float64bits(x.Share))
+	h = mix(h, math.Float64bits(x.Place))
 	return h
 }
 

@@ -40,6 +40,10 @@ type Columns struct {
 	// widths out (see [ColumnTrack]); no CSS property sets it. The column
 	// count is then len(Tracks), Count and Width aside.
 	Tracks []ColumnTrack
+	// Separator, when its Every is set, draws the column rule as the
+	// OpenDocument formats draw a column separator (see
+	// [ColumnSeparator]); no CSS property sets it.
+	Separator ColumnSeparator
 }
 
 // Wrap reports column-wrap: wrap, which starts a new row of columns below

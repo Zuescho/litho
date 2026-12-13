@@ -1764,7 +1764,7 @@ func (b *builder) section(c *odf.Element, ctx blockCtx) []*layout.Node {
 			st.Margin[i] = css.Pts(pt)
 		}
 	}
-	b.columns(st, props.Child("style:columns"), b.currentAreaWidth()-st.Margin[css.Left].Value-st.Margin[css.Right].Value)
+	b.columns(st, props.Child("style:columns"), b.currentAreaWidth()-st.Margin[css.Left].Value-st.Margin[css.Right].Value, false)
 	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Role: "Sect", ID: c.A(odf.NSText, "name")})
 	collected := b.sectionNotes(c.A(odf.NSText, "style-name"))
 	n.Children = b.wrapLists(b.blocks(c, ctx), 0)
@@ -1774,10 +1774,10 @@ func (b *builder) section(c *odf.Element, ctx blockCtx) []*layout.Node {
 	return []*layout.Node{n}
 }
 
-// columns sets the style:columns of a section or page (ODF 1.3, Part 3,
-// 17.12): the count, the gap and the separator; columns of relative
-// widths are laid out equal.
-func (b *builder) columns(st *css.Style, cols *odf.Element, width float64) {
+// columns sets the style:columns of a section, or a page when page is
+// set (ODF 1.3, Part 3, 17.12): the count, the gap and the separator;
+// columns of relative widths are laid out equal.
+func (b *builder) columns(st *css.Style, cols *odf.Element, width float64, page bool) {
 	if cols == nil {
 		return
 	}
@@ -1822,7 +1822,46 @@ func (b *builder) columns(st *css.Style, cols *odf.Element, width float64) {
 		if c, ok := odf.ParseColor(sep.A(odf.NSStyle, "color")); ok {
 			st.Columns.RuleColor = cssColor(c)
 		}
+		st.Columns.Separator = columnSeparator(sep, page)
 	}
+}
+
+// columnSeparator returns how Writer draws the style:column-sep sep (ODF
+// 1.3, Part 3, 17.14) of the columns of a page, when page is set, or of a
+// section: between every two columns, those that hold no text too, its
+// style:height share of the columns' height, 100 % when absent, at the
+// top, the middle or the bottom of it as style:vertical-align says; the
+// columns of a page are as tall as the page's body.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/colored-sections-separators.fodt holds
+//     one line in the first of two section columns; LibreOffice draws the
+//     separator one line tall beside the empty second column.
+//   - libreoffice/odt: layout/many-paragraphs-per-page-in-6-columns.odt
+//     fills one of the six page columns of its last page with four
+//     lines; LibreOffice draws the five separators the whole height of
+//     the page's body.
+//   - libreoffice/odt: odfexport/section-columns-separator.fodt draws its
+//     separator of style:height 50 % and style:vertical-align bottom over
+//     the lower half of its section's columns.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, three section
+//     columns of a 50 % separator print it over the top, middle or bottom
+//     half of the columns' height as style:vertical-align says; three
+//     columns holding one line in the first print both separators one
+//     line tall.
+func columnSeparator(sep *odf.Element, page bool) css.ColumnSeparator {
+	out := css.ColumnSeparator{Every: true, Page: page}
+	if v, ok := odf.Percent(sep.A(odf.NSStyle, "height")); ok && v > 0 && v < 1 {
+		out.Share = v
+	}
+	switch sep.A(odf.NSStyle, "vertical-align") {
+	case "middle":
+		out.Place = 0.5
+	case "bottom":
+		out.Place = 1
+	}
+	return out
 }
 
 // currentAreaWidth returns the width of the page area of the master page

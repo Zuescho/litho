@@ -240,6 +240,27 @@ type ColumnTrack struct {
 	Gap float64
 }
 
+// ColumnSeparator is a column rule as ODF draws its style:column-sep
+// (ODF 1.3 Part 3, 17.14): between every two columns of a row, those
+// that hold no content too, Share of the row's columns' height, Place of
+// the height it leaves above it. The zero value is
+// the CSS column rule (CSS Multicol 1, 4.5), between the columns that
+// hold content and as tall as them.
+type ColumnSeparator struct {
+	// Every draws the rule between every two columns of a row.
+	Every bool
+	// Page runs each row's rule to the end of the page or column that
+	// holds the row, as a separator of the columns of a page runs the
+	// whole height of the page's body.
+	Page bool
+	// Share is the rule's height over the row's, in (0, 1]; 0 reads as 1.
+	Share float64
+	// Place is the share of the height a rule shorter than its row leaves
+	// that lies above it, in [0, 1]: 0 at the row's top, 0.5 its middle,
+	// 1 its bottom.
+	Place float64
+}
+
 // Office holds the fields of [Style] no CSS property sets that the Office
 // converters fill for the frames, chains and borders of their documents,
 // as LibreOffice's Writer lays WordprocessingML and ODF out. [Style]
