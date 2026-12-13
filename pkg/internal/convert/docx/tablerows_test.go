@@ -70,21 +70,25 @@ func TestPadTableRows(t *testing.T) {
 	}
 }
 
-// TestTable_LastRowKeptWithNext holds a table whose last row holds a
-// paragraph kept with the next on the page of the paragraph after it
-// ([keptWithNext]): the table fits the foot of the first page, the
-// paragraph does not, and both start the second; without the keep the
-// table stays.
+// TestTable_LastRowKeptWithNext holds a table whose last row's cell starts
+// with a paragraph kept with the next on the page of the paragraph after
+// it ([keptWithNext]): the table fits the foot of the first page, the
+// paragraph does not, and both start the second; without the keep, or
+// with it on the cell's second paragraph alone, the table stays.
 func TestTable_LastRowKeptWithNext(t *testing.T) {
-	for _, keep := range []bool{false, true} {
-		k := ""
-		if keep {
-			k = `<w:keepNext/>`
-		}
+	for _, tc := range []struct {
+		first, second string
+		keep          bool
+	}{
+		{``, ``, false},
+		{`<w:keepNext/>`, ``, true},
+		{``, `<w:keepNext/>`, false},
+	} {
+		keep := tc.keep
 		body := `<w:p><w:pPr><w:spacing w:line="2400" w:lineRule="exact"/></w:pPr><w:r><w:t>top</w:t></w:r></w:p>` +
 			`<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr><w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>` +
-			`<w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr>` + k + `</w:pPr><w:r><w:t>cell</w:t></w:r></w:p>` +
-			`<w:p><w:r><w:t>more</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
+			`<w:tr><w:tc><w:tcPr><w:tcW w:w="3000" w:type="dxa"/></w:tcPr><w:p><w:pPr>` + tc.first + `</w:pPr><w:r><w:t>cell</w:t></w:r></w:p>` +
+			`<w:p><w:pPr>` + tc.second + `</w:pPr><w:r><w:t>more</w:t></w:r></w:p></w:tc></w:tr></w:tbl>` +
 			`<w:p><w:pPr><w:spacing w:line="1200" w:lineRule="exact"/></w:pPr><w:r><w:t>after</w:t></w:r></w:p>` +
 			`<w:sectPr><w:pgSz w:w="5000" w:h="5000"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="0" w:footer="0"/></w:sectPr>`
 		doc := convertBytes(t, docx(t, body, nil), office.Options{})

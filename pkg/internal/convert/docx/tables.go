@@ -894,7 +894,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			narrow := d.narrow
 			d.narrow = c.col < len(widened) && slices.Contains(widened[c.col:min(c.col+span, len(widened))], true)
 			bs := d.blocks(s, cc, c.xml, depth+1)
-			if last && !floating && slices.ContainsFunc(bs, keptWithNext) {
+			if last && !floating && len(bs) > 0 && keptWithNext(bs[0]) {
 				keepsNext = true
 			}
 			d.narrow = narrow
@@ -962,8 +962,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 
 // keptWithNext reports a paragraph of a table cell that keeps with the
 // next (ECMA-376 Part 1, 17.3.1.15 keepNext): Word keeps the table's last
-// row that holds one on the page of what follows the table, the table
-// moving to the next page with it.
+// row whose cell starts with one on the page of what follows the table,
+// the table moving to the next page with it. A later paragraph of the
+// cell keeping with the next keeps nothing.
 //
 // # Corpus evidence
 //
@@ -971,6 +972,11 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 //     whose first paragraph, of the Heading5 style, keeps with the next,
 //     and a 6-point empty paragraph; the table fits the foot of page 2,
 //     the paragraph does not, and Word prints both on page 3.
+//   - probe, docx: d54-docx-row-keep: Word moves a one-row table to the
+//     page of the 1-inch paragraph after it when the first of the row's
+//     three paragraphs keeps with the next (K1, K8 with cantSplit, K9 by
+//     a paragraph style) or all three do (K5), and leaves it when only
+//     the second or the third does (K3, K2) or none (K4).
 func keptWithNext(b blockNode) bool {
 	return b.node != nil && b.node.Style != nil && b.node.Style.BreakAfter == css.BreakAvoidPage
 }
