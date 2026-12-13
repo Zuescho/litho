@@ -304,7 +304,7 @@ func alternateWidths(st Style) bool {
 // first character decides whether and how much.
 func (p *Paragraph) autospace() {
 	n := len(p.text)
-	if n < 2 || !slices.ContainsFunc(p.items, func(it shapedItem) bool { return it.style.Autospace != 0 }) {
+	if n < 2 || !slices.ContainsFunc(p.items, func(it shapedItem) bool { return it.style.Autospace != 0 }) || !slices.ContainsFunc(p.text, isIdeograph) {
 		return
 	}
 	// last[i] is the last glyph of the cluster that starts at i.

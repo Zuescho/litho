@@ -142,6 +142,17 @@ func TestShape_Autospace(t *testing.T) {
 	}
 }
 
+// TestAutospace_NoIdeographAllocatesNothing leaves a paragraph without an
+// ideograph untouched, without allocating, whatever its autospace.
+func TestAutospace_NoIdeographAllocatesNothing(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	s := Style{Families: []string{"Test Sans"}, Size: 10, Autospace: 2.5, AutospaceAlpha: true, AutospaceNumeric: true}
+	p := shape(t, f, []ParagraphRun{{Text: "Latin text 123", Style: s}}, ParagraphOptions{})
+	if n := testing.AllocsPerRun(10, p.autospace); n != 0 {
+		t.Errorf("autospace allocates %v times on text without an ideograph, want 0", n)
+	}
+}
+
 // TestAutospaced_WideLetters sets no autospace beside a wide or fullwidth
 // letter or digit, which is set as an ideograph is: the fullwidth digit
 // of 第１条 and the prolonged sound mark of グループ, which LibreOffice
