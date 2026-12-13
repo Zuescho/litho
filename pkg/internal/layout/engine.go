@@ -623,10 +623,14 @@ func (e *engine) orientation(st *css.Style) text.Orientation {
 // font-variation-settings, font-optical-sizing, font-variant-emoji and
 // font-palette.
 func (e *engine) fontSettings(st *css.Style, ts *text.Style) *text.FontSettings {
-	features := e.fontFeatures(st, ts)
 	a := st.FontSizeAdjust
 	noOptical := st.FontOpticalSizing == css.OpticalSizingNone
-	if features == nil && !a.Set && st.FontLanguageOverride == "" && st.FontVariationSettings == nil && !noOptical && st.FontPalette == nil {
+	plain := !a.Set && st.FontLanguageOverride == "" && st.FontVariationSettings == nil && !noOptical && st.FontPalette == nil
+	if plain && st.FontVariantEmoji == css.EmojiNormal && e.commonLigaturesOffAlone(st, ts) {
+		return noCommonLigatures
+	}
+	features := e.fontFeatures(st, ts)
+	if features == nil && plain {
 		// The font-variant-emoji alone, which a run of a spreadsheet or of
 		// a Word document may set, takes a shared settings value.
 		if int(st.FontVariantEmoji) < len(emojiSettings) {
@@ -649,6 +653,21 @@ func (e *engine) fontSettings(st *css.Style, ts *text.Style) *text.FontSettings 
 		}
 	}
 	return fs
+}
+
+// noCommonLigatures are the font settings of a style whose only setting
+// off its default is font-variant-ligatures: no-common-ligatures, as every
+// run of a PowerPoint text body is set: the features [engine.fontFeatures]
+// returns for it. They are shared, never modified.
+var noCommonLigatures = &text.FontSettings{Features: []text.Feature{{Tag: "liga"}, {Tag: "clig"}}}
+
+// commonLigaturesOffAlone reports a style st, of text style ts, whose
+// font features are those of no-common-ligatures and nothing else
+// ([noCommonLigatures]): letter spacing under browser rules adds calt.
+func (e *engine) commonLigaturesOffAlone(st *css.Style, ts *text.Style) bool {
+	return st.FontVariantLigatures == css.LigaturesCommonOff && st.FontVariantAlternates.IsNormal() &&
+		st.FontVariantEastAsian == 0 && st.FontVariantNumeric == 0 && len(st.FontFeatureSettings) == 0 &&
+		st.FontVariantPosition == css.PositionNormal && !(e.opts.BrowserRules && ts.LetterSpacing != 0)
 }
 
 // emojiSettings are the font settings of a style whose only setting off

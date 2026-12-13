@@ -262,6 +262,15 @@ var kernTag = opentype.MustNewTag("kern")
 // kernOff is the feature list that shapes without kerning.
 var kernOff = []shaping.FontFeature{{Tag: kernTag, Value: 0}}
 
+// ligaturesOff and ligaturesAndKernOff are the feature lists that shape
+// without the common ligatures, liga and clig, as every run of a
+// PowerPoint text body is shaped, with and without kerning: shared, so
+// that such a run costs no list of its own.
+var (
+	ligaturesOff        = []shaping.FontFeature{{Tag: opentype.MustNewTag("liga")}, {Tag: opentype.MustNewTag("clig")}}
+	ligaturesAndKernOff = []shaping.FontFeature{kernOff[0], ligaturesOff[0], ligaturesOff[1]}
+)
+
 // features returns the font features the shaper is handed for s, nil for
 // the font's defaults.
 func (s Style) features() []shaping.FontFeature {
@@ -271,6 +280,12 @@ func (s Style) features() []shaping.FontFeature {
 			return kernOff
 		}
 		return nil
+	}
+	if len(feats) == 2 && feats[0] == (Feature{Tag: "liga"}) && feats[1] == (Feature{Tag: "clig"}) {
+		if s.NoKerning {
+			return ligaturesAndKernOff
+		}
+		return ligaturesOff
 	}
 	out := make([]shaping.FontFeature, 0, len(feats)+1)
 	if s.NoKerning {
