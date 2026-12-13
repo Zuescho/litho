@@ -578,9 +578,17 @@ var patternShare = map[string]int{
 // fill reads a fill record (ECMA-376 Part 1, 18.8.20): a pattern fill as
 // its foreground mixed into its background by the pattern's share (the
 // foreground defaulting to the window text colour, black, and the
-// background to the window colour, white), as LibreOffice imports it; a
-// gradient fill as its gradient ([reader.gradient]), its first two stops
-// mixed equally as its one colour.
+// background to the window colour, white), as LibreOffice imports it, but
+// for a solid fill whose foreground is automatic (18.8.19 auto), which
+// Excel paints in the window colour; a gradient fill as its gradient
+// ([reader.gradient]), its first two stops mixed equally as its one
+// colour.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/ProductCompetitiveAnalysis_TP10186503.xltx
+//     prints its print-title row A27:E27, of a solid fill whose fgColor
+//     is auto over a white bgColor, white at the top of every page.
 func (r *reader) fill(e *ooxml.Element) sheet.Fill {
 	if pf := e.Child(nsMain, "patternFill"); pf != nil {
 		pattern := attr(pf, "patternType")
@@ -591,6 +599,11 @@ func (r *reader) fill(e *ooxml.Element) sheet.Fill {
 		fg, okf := r.color(pf.Child(nsMain, "fgColor"))
 		if !okf {
 			fg = css.Color{A: 1}
+			if pattern == "solid" && boolAttr(pf.Child(nsMain, "fgColor"), "auto") {
+				// Excel paints a solid fill of the automatic colour
+				// in the window colour.
+				fg = css.Color{R: 1, G: 1, B: 1, A: 1}
+			}
 		}
 		bg, okb := r.color(pf.Child(nsMain, "bgColor"))
 		if !okb {

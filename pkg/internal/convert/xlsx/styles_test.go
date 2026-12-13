@@ -144,14 +144,20 @@ func TestRead_Fills(t *testing.T) {
 		`<fill><patternFill patternType="solid"><fgColor rgb="FFDDEEFF"/><bgColor indexed="64"/></patternFill></fill>`+
 			`<fill><patternFill patternType="lightGray"><fgColor rgb="FF000000"/><bgColor rgb="FFFFFFFF"/></patternFill></fill>`+
 			`<fill><patternFill><fgColor rgb="FF00FF00"/></patternFill></fill>`+
-			`<fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill>`,
-		"", "", `<xf fillId="2"/><xf fillId="3"/><xf fillId="4"/><xf fillId="5"/><xf fillId="1"/>`, 5)
+			`<fill><gradientFill degree="90"><stop position="0"><color rgb="FFFF0000"/></stop><stop position="1"><color rgb="FF0000FF"/></stop></gradientFill></fill>`+
+			`<fill><patternFill patternType="solid"><fgColor auto="1"/><bgColor rgb="FF000000"/></patternFill></fill>`+
+			`<fill><patternFill patternType="darkGray"><fgColor auto="1"/><bgColor rgb="FFFFFFFF"/></patternFill></fill>`,
+		"", "", `<xf fillId="2"/><xf fillId="3"/><xf fillId="4"/><xf fillId="5"/><xf fillId="1"/><xf fillId="6"/><xf fillId="7"/>`, 7)
 	for i, want := range []css.Color{
 		rgb(0xDDEEFF),
 		rgb(0xBFBFBF),
 		{},
 		rgb(0x80007F),
 		rgb(0xDFDFDF),
+		// A solid fill of the automatic colour paints the window colour.
+		rgb(0xFFFFFF),
+		// A pattern's automatic colour is the window text colour.
+		rgb(0x404040),
 	} {
 		if got := styleOf(t, doc, i).Fill.Color; !near(got, want) {
 			t.Errorf("fill %d = %+v, want %+v", i, got, want)
