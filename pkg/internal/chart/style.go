@@ -149,7 +149,7 @@ func (rd *renderer) markerOf(g *Group, s *Series, j int) Marker {
 		m.Size = 5
 	}
 	m.Size = min(m.Size, maxMarkerSize)
-	if m.Fill == nil {
+	if m.Fill == nil && (!stroked(m.Symbol) || !rd.c.Word) {
 		if b := rd.borderOf(g, s, j); b != nil && !b.None {
 			m.Fill = &Paint{Color: b.Color}
 		} else {

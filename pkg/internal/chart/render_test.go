@@ -301,6 +301,34 @@ func TestOfficeMarkerPath(t *testing.T) {
 	}
 }
 
+// TestMarker_WordFilledStrokes holds a document's x, star and plus with a
+// fill and an outline to wordSquare: the square of the fill outlined in
+// its colour, then the strokes in the outline; a workbook's draws the
+// strokes alone.
+func TestMarker_WordFilledStrokes(t *testing.T) {
+	for _, word := range []bool{true, false} {
+		rd := &renderer{c: &Chart{Rules: OfficeRules, Word: word}}
+		rd.marker(Marker{Symbol: MarkerOfficeX, Size: 9, Fill: &Paint{Color: red}, Border: &Stroke{Color: blue, Width: 0.5}}, 50, 50)
+		want := 1
+		if word {
+			want = 2
+		}
+		if len(rd.out) != want {
+			t.Fatalf("document %v: %d fragments, want %d", word, len(rd.out), want)
+		}
+		if word {
+			sq := rd.out[0].(*typeset.Path)
+			b := bounds(sq)
+			if sq.Fill == nil || sq.Fill.Color != red || sq.Stroke == nil || sq.Stroke.Color != red || sq.Stroke.Width != 0.5 || b.Width != 9 || b.Height != 9 {
+				t.Errorf("square: fill %v stroke %+v bounds %+v, want a red 9 pt square outlined red 0.5 pt", sq.Fill, sq.Stroke, b)
+			}
+		}
+		if x := rd.out[len(rd.out)-1].(*typeset.Path); x.Fill != nil || x.Stroke == nil || x.Stroke.Color != blue {
+			t.Errorf("document %v: strokes fill %v stroke %+v, want blue strokes alone", word, x.Fill, x.Stroke)
+		}
+	}
+}
+
 func TestRender_MarkerSymbols(t *testing.T) {
 	for sym := MarkerSquare; sym <= MarkerOfficeDash; sym++ {
 		ops := markerPath(sym, 50, 50, 10)
