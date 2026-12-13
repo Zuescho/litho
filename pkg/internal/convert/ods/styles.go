@@ -201,11 +201,10 @@ const boldWeight = 600
 // the colour and the text position.
 func (r *reader) foldFont(f sheet.Font, layers []odf.Props) sheet.Font {
 	var fam [3]string
-	for i, n := range f.Families {
-		if i < len(fam) {
-			fam[i] = n
-		}
+	if len(f.Families) > 0 {
+		fam[0] = f.Families[0]
 	}
+	fam[1], fam[2] = f.Asian.Family, f.Complex.Family
 	for _, l := range layers {
 		if v, ok := l.Lookup("fo:font-size"); ok {
 			foldSize(&f.Size, v)
@@ -270,13 +269,34 @@ func (r *reader) foldFont(f sheet.Font, layers []odf.Props) sheet.Font {
 	}
 	f.Asian.Family, f.Complex.Family = fam[1], fam[2]
 	f.Families = nil
-	for _, n := range fam {
+	list := []string{fam[0]}
+	if fam[0] != "" && (fam[1] != "" || fam[2] != "") {
+		// A Latin letter the Western face lacks takes the face Calc
+		// substitutes for it, not the Asian or complex one.
+		sub := f.Substitute
+		if sub == "" {
+			sub = calcSubstitute
+		}
+		list = append(list, sub)
+	}
+	list = append(list, fam[1], fam[2])
+	for _, n := range list {
 		if n != "" && !slices.Contains(f.Families, n) {
 			f.Families = append(f.Families, n)
 		}
 	}
 	return f
 }
+
+// calcSubstitute is the face Calc of the pinned image prints a Western
+// family it lacks in when fontconfig names no closer one.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/tdf134234.ods sets its cells in Linux Biolinum G,
+//     which the image lacks, under DejaVu Sans as the Asian face; Calc
+//     prints the cells' figures in Noto Sans Bold.
+const calcSubstitute = "Noto Sans"
 
 // newFont returns the font no style has set: Calc's default size for
 // every script.
