@@ -211,7 +211,11 @@ func (r *reader) readStyles(main string) error {
 			break
 		}
 		if c.Is(nsMain, "font") {
-			s.fonts = append(s.fonts, r.font(c))
+			f := r.font(c)
+			if len(s.fonts) > 0 && !sized(c) {
+				f.Size = s.fonts[0].Size
+			}
+			s.fonts = append(s.fonts, f)
 		}
 	}
 	for _, c := range root.Child(nsMain, "fills").Kids() {
@@ -423,6 +427,22 @@ func (r *reader) font(e *ooxml.Element) sheet.Font {
 	f := sheet.Font{Families: []string{defaultFontName}, Size: defaultFontSize}
 	r.fontProps(e, &f)
 	return f
+}
+
+// sized reports a font record that states its size (ECMA-376 Part 1,
+// 18.8.22 font, its sz element). Excel prints a record that states none
+// at the size of the stylesheet's first record, the Normal style's font.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/64450.xlsx and 66365.xlsx, whose first font
+//     record is Arial 10 points, print their cells of a second Arial
+//     record without a size at 9.96 points (10 on Excel's printer grid);
+//     64750.xlsx, whose first record is 11 points, prints its cells of a
+//     Calibri record without a size at 11.04.
+func sized(e *ooxml.Element) bool {
+	v, err := strconv.ParseFloat(strings.TrimSpace(attr(e.Child(nsMain, "sz"), "val")), 64)
+	return err == nil && v > 0
 }
 
 // printedFamily returns the family Excel prints a font of family in:

@@ -121,6 +121,21 @@ func TestRead_Fonts(t *testing.T) {
 	}
 }
 
+// TestRead_FontWithoutSize checks that a font record stating no size
+// takes the size of the first record, which Excel prints it at.
+func TestRead_FontWithoutSize(t *testing.T) {
+	t.Parallel()
+	styles := `<fonts><font><sz val="10"/><name val="Arial"/></font><font><name val="Arial"/></font><font><sz val="14"/></font></fonts>` +
+		`<cellXfs><xf fontId="0"/><xf fontId="1"/><xf fontId="2"/></cellXfs>`
+	files := workbookFiles([]testSheet{{name: "S", xml: `<sheetData><row r="1"><c r="A1" s="1"><v>1</v></c><c r="B1" s="2"><v>1</v></c></row></sheetData>`}}, styles, "", "", nil)
+	doc, _ := readBytes(t, zipFiles(t, files))
+	for col, want := range []float64{10, 14} {
+		if got := styleOf(t, doc, col).Font.Size; got != want {
+			t.Errorf("column %d: size %v, want %v", col, got, want)
+		}
+	}
+}
+
 // TestRead_Fills checks solid fills, a pattern mixed into its background
 // in its share and a gradient as its first two stops mixed.
 func TestRead_Fills(t *testing.T) {
