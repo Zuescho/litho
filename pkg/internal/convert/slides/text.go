@@ -1530,6 +1530,9 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 	st.ClusterAlone = powerPointClusterAlone(b.doc)
 	st.NonNegativeAdvance = powerPointFloorsAdvances(b.doc)
 	st.ZigzagWave = powerPointZigzagWave(b.doc)
+	if powerPointDropsLigatures(b.doc) {
+		st.FontVariantLigatures = css.LigaturesCommonOff
+	}
 	if tp := st.TextPaint; tp != nil && (tp.NoFill || len(tp.Gradient) >= 2) && !(st.Color.A > 0) {
 		// The glyphs are painted invisible under their paint: a text of
 		// no fill, or of a gradient whose first stop is transparent,
@@ -2147,6 +2150,26 @@ func powerPointFloorsAdvances(doc *Document) bool {
 //     band of twice that, 0.67, 1.32, 2.66 and 3.2 points below the
 //     baseline.
 func powerPointZigzagWave(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
+// powerPointDropsLigatures reports whether the runs of doc leave out the
+// face's common ligatures (CSS Fonts 4, 6.4 font-variant-ligatures
+// no-common-ligatures): under PowerPoint's rules, which print "fi", "ft"
+// and "tt" as their letters whatever the face holds; Impress draws the
+// face's ligatures.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: none of
+//     the 681 PowerPoint references maps a glyph to two letters or more
+//     in its ToUnicode maps, 95 of the 171 that carry such maps holding
+//     "fi", "ff", "fl", "ft", "ti", "tf" or "tt" in their text.
+//   - litho/pptx: size-letter-portrait's Calibri title "Content on
+//     Portrait letter" sets "letter" 97.44 points wide, the six letters'
+//     advances, and breaks before it; Carlito's "tt" ligature set it 96.39
+//     wide and kept it on the first line, 0.36 point inside the box.
+func powerPointDropsLigatures(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 

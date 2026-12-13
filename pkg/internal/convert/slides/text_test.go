@@ -291,6 +291,37 @@ func TestText_OfficeEmoji(t *testing.T) {
 	}
 }
 
+// TestText_PowerPointDropsLigatures checks that under PowerPoint's rules
+// "fit" in Calibri prints three glyphs, where under Impress's rules the
+// face's "fi" ligature prints two.
+func TestText_PowerPointDropsLigatures(t *testing.T) {
+	glyphs := func(fallback text.Fallback) int {
+		st := RunStyle{Families: []string{"Calibri"}, Size: 20, Color: css.Color{A: 1}}
+		d := deck(&Slide{Shapes: []*Shape{box(100, 100, 400, 200, para("fit", st))}})
+		d.Fallback = fallback
+		n := 0
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					n += len(v.Glyphs)
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(convert(t, d, office.Options{}).Pages[0].Content)
+		return n
+	}
+	if got := glyphs(text.FallbackFontconfig); got != 3 {
+		t.Errorf("\"fit\" prints %d glyphs under PowerPoint's rules, want 3", got)
+	}
+	if got := glyphs(text.FallbackLibreOffice); got != 2 {
+		t.Errorf("\"fit\" prints %d glyphs under Impress's rules, want 2 (the face's fi ligature)", got)
+	}
+}
+
 // TestText_KeepInWord checks that under PowerPoint's rules a line breaks
 // after a closing parenthesis or a solidus only at a space: "(b)+cdef" and
 // "b/cdefg" start the second line, where under Impress's rules the line
