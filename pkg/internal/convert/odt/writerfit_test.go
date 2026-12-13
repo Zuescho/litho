@@ -1,6 +1,11 @@
 package odt
 
 import (
+	"bytes"
+	"encoding/binary"
+	"hash/crc32"
+	"image"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -117,5 +122,40 @@ func TestAutomaticColumnsGap(t *testing.T) {
 				t.Errorf("second column at %.2f, want %.2f", x, tc.second)
 			}
 		})
+	}
+}
+
+// pngAt returns a 4 by 4 PNG that states dpi pixels an inch in a pHYs
+// chunk.
+func pngAt(t testing.TB, dpi float64) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 4, 4))); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	chunk := make([]byte, 0, 21)
+	chunk = binary.BigEndian.AppendUint32(chunk, 9)
+	chunk = append(chunk, "pHYs"...)
+	ppm := uint32(dpi/0.0254 + 0.5)
+	chunk = binary.BigEndian.AppendUint32(chunk, ppm)
+	chunk = binary.BigEndian.AppendUint32(chunk, ppm)
+	chunk = append(chunk, 1)
+	chunk = binary.BigEndian.AppendUint32(chunk, crc32.ChecksumIEEE(chunk[4:]))
+	// The chunk follows IHDR: the signature and IHDR's 25 bytes.
+	out := append([]byte{}, data[:33]...)
+	out = append(out, chunk...)
+	return append(out, data[33:]...)
+}
+
+// it states says, 96 pixels an inch when it states none (see
+// [builder.decodePicture]).
+func TestPictureDensity(t *testing.T) {
+	b := newTestBuilder(t, doc{pictures: map[string][]byte{"Pictures/a.png": pngAt(t, 72), "Pictures/b.png": pngAt(t, 0)}})
+	if p := b.decodePicture("Pictures/a.png", nil); p == nil || !near(p.Width, 4, 0.01) {
+		t.Errorf("72 dpi picture = %+v, want 4 pt wide", p)
+	}
+	if p := b.decodePicture("Pictures/b.png", nil); p == nil || !near(p.Width, 3, 0.01) {
+		t.Errorf("picture of no resolution = %+v, want 3 pt wide", p)
 	}
 }

@@ -96,7 +96,15 @@ func (b *builder) pdfFailure(href string, bin *odf.Element) error {
 	return b.pics[key].pdfErr
 }
 
-// decodePicture reads and decodes one picture.
+// decodePicture reads and decodes one picture: a bitmap is its pixels at
+// the resolution it states, 96 pixels an inch when it states none.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/fillbitmap3.odt tiles its page with a
+//     19-pixel PNG of 2835 pixels a metre (72 an inch); LibreOffice prints
+//     the tiles 19 points apart. pagestyle_background_lo70.odt tiles one
+//     that states no resolution 14.25 points apart.
 func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 	var data []byte
 	switch {
@@ -185,6 +193,10 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		return nil
 	}
 	pic := &layout.Picture{Width: float64(cfg.Width) * css.Pt, Height: float64(cfg.Height) * css.Pt}
+	if dx, dy, ok := office.Density(data); ok {
+		// Writer sizes a picture by the resolution it states.
+		pic.Width, pic.Height = float64(cfg.Width)*72/dx, float64(cfg.Height)*72/dy
+	}
 	if format == "jpeg" && dctModel(cfg.ColorModel) {
 		src, err := typeset.JPEGImage(b.ctx, data)
 		if err != nil {
