@@ -285,3 +285,24 @@ func TestTabs_PastTheMarginBeforeMode15(t *testing.T) {
 		}
 	}
 }
+
+// TestBlocks_PageBreakBeforeTable locks that a page break ending the
+// paragraph before a table starts the table on the next page, as a
+// paragraph after it would, and that the table's cells are left as they
+// are.
+func TestBlocks_PageBreakBeforeTable(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p>` +
+		`<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr></w:tbl><w:p><w:r><w:t>c</w:t></w:r></w:p>`
+	doc := convertBytes(t, docx(t, body, nil), office.Options{})
+	if len(doc.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(doc.Pages))
+	}
+	if got := strings.Fields(pageText(doc.Pages[1])); len(got) != 2 || got[0] != "b" || got[1] != "c" {
+		t.Errorf("page 2 reads %q, want the table and the paragraph after it", got)
+	}
+	b := build(t, body, nil)
+	if p := role(role(b.root, "TD")[0], "P"); len(p) != 1 || p[0].Style.BreakBefore == css.Page {
+		t.Error("the cell's paragraph carries the break")
+	}
+}

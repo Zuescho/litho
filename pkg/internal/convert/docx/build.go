@@ -112,7 +112,16 @@ func (d *document) blocks(s *story, c *cond, parent *ooxml.Element, depth int) [
 	return out
 }
 
-// blocksInto appends the block-level content of parent to out.
+// blocksInto appends the block-level content of parent to out. A page
+// break that ends a paragraph moves the block after it, a table as a
+// paragraph (17.3.3.1 br type page).
+//
+// # Corpus evidence
+//
+//   - poi/docx integration/stress003.docx: a paragraph holding only a
+//     page break, then a table: Word prints the table at the top of the
+//     next page (its 17th), and every page after it starts a block later
+//     than a conversion that keeps the table on the page of the break.
 func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth int, out *[]blockNode) {
 	if depth > maxNesting {
 		d.warn(warn.LimitReached, warn.Omitted, "content nested too deep is left out")
@@ -143,6 +152,13 @@ func (d *document) blocksInto(s *story, c *cond, parent *ooxml.Element, depth in
 				// A table inside a table of contents' stored result goes
 				// with it.
 				continue
+			}
+			if s.breakNext && d.inCell == 0 {
+				// A page break ending the paragraph before moves the table,
+				// which would otherwise hand it to its first cell's
+				// paragraph, where it moves nothing.
+				d.breakBlock(out, s.breakColumn)
+				s.breakNext, s.breakColumn = false, false
 			}
 			n := d.table(s, e, depth+1)
 			if n != nil {
