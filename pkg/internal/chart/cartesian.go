@@ -923,7 +923,10 @@ func (rd *renderer) fitScale(d *dim) {
 		}
 		return
 	}
-	opt := scaleOptions{zero: d.zero, border: d.border, maxCount: maxAutoTicks}
+	// Office's flat value axes end a margin past the values
+	// (officeMargin); its three-dimensional ones keep the border rule and
+	// trim its interval (trimScale).
+	opt := scaleOptions{zero: d.zero, border: d.border, maxCount: maxAutoTicks, twentieth: d.officeScale && !d.trimEnds}
 	if d.fixed != nil {
 		d.sc = *d.fixed
 		return

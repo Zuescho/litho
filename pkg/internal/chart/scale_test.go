@@ -39,6 +39,35 @@ func TestAutoScale_LibreOfficeRanges(t *testing.T) {
 	}
 }
 
+// TestAutoScale_OfficeMargin holds Office's flat value axis to end a
+// twentieth of the values' extent past them (officeMargin), where
+// LibreOffice's border rule adds an interval for a value within 1/21 of
+// the axis of its end and its zero rule starts a narrow range half its
+// span lower.
+func TestAutoScale_OfficeMargin(t *testing.T) {
+	for _, tt := range []struct {
+		name            string
+		lo, hi          float64
+		twentieth       bool
+		min, max, major float64
+	}{
+		{"near the end, Office", -5, 33, true, -10, 35, 5},
+		{"near the end, LibreOffice", -5, 33, false, -10, 40, 5},
+		{"narrow positive, Office", 8.4, 10, true, 8.2, 10.2, 0.2},
+		{"narrow positive, LibreOffice", 8.4, 10, false, 7.5, 10.5, 0.5},
+		{"narrow negative, Office", -10, -8.4, true, -10.2, -8.2, 0.2},
+		{"from zero, Office", 0, 44, true, 0, 50, 5},
+		{"wide positive to zero, Office", 1, 5, true, 0, 6, 1},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			s := autoScale(nil, tt.lo, tt.hi, scaleOptions{zero: true, border: true, maxCount: 10, twentieth: tt.twentieth})
+			if math.Abs(s.min-tt.min) > 1e-9 || math.Abs(s.max-tt.max) > 1e-9 || math.Abs(s.major-tt.major) > 1e-9 {
+				t.Errorf("scale = [%v, %v] by %v, want [%v, %v] by %v", s.min, s.max, s.major, tt.min, tt.max, tt.major)
+			}
+		})
+	}
+}
+
 // TestAutoScale_SpanPastTheFloatRange holds an axis whose fixed bounds or
 // values span more than a float holds: fixed bounds give way to the
 // values' automatic ones, values to a span of their halves, and the scale

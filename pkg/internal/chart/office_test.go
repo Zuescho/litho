@@ -6,6 +6,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -1810,5 +1811,16 @@ func TestOfficeSizedRows_Excel(t *testing.T) {
 		if got := officeSizedRows(entries(tc.lineH, tc.lines...), tc.h, tc.size); got != tc.want {
 			t.Errorf("%s: kept %d, want %d", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestRender_OfficeMarginEnd ends an Office value axis over columns of -5
+// and 33 at 35, the margin of a twentieth of the extent short of it
+// (officeMargin), where LibreOffice's border rule adds the interval to 40.
+func TestRender_OfficeMarginEnd(t *testing.T) {
+	c := officeChart(-5, 33)
+	got := texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: 203.28}))
+	if !slices.Contains(got, "35") || slices.Contains(got, "40") {
+		t.Errorf("labels = %q, want the axis to end at 35", got)
 	}
 }

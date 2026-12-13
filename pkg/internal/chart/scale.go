@@ -72,6 +72,11 @@ type scaleOptions struct {
 	// automatic end that no value reaches (trimScale), the axis Office
 	// draws in three dimensions.
 	trimmed bool
+	// twentieth replaces the border rule's test and the zero rule's half
+	// span with Office's margin (officeMargin): an automatic end stands
+	// past the data by a twentieth of their extent, rounded out to the
+	// unit.
+	twentieth bool
 }
 
 // autoScale returns the scale of an axis over the values [lo, hi], with
@@ -147,7 +152,7 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 			if opt.zero {
 				tMin = 0
 			}
-		} else if opt.zero {
+		} else if opt.zero && !opt.twentieth {
 			tMin -= float64((tMax - tMin) / 2)
 		}
 	}
@@ -229,16 +234,34 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 			ext += float64((tMax - tMin) / 20)
 		}
 		span := ext / dist
-		if autoMin {
-			aMin = floorAt(aMin, dist, base)
-			if opt.border && aMin != 0 && (aMax-srcMin)/(aMax-aMin) > 20.0/21.0 {
-				aMin -= dist
+		if opt.twentieth && opt.border {
+			// Office's ends stand a margin past the values (officeMargin).
+			m := officeMargin(tMin, tMax)
+			if autoMin && tMin != 0 {
+				aMin = floorAt(aMin-m, dist, base)
+				if tMin > 0 && aMin < 0 {
+					aMin = 0
+				}
+			} else if autoMin {
+				aMin = floorAt(aMin, dist, base)
 			}
-		}
-		if autoMax {
-			aMax = ceilAt(aMax, dist, base)
-			if opt.border && aMax != 0 && (srcMax-aMin)/(aMax-aMin) > 20.0/21.0 {
-				aMax += dist
+			if autoMax && tMax != 0 {
+				aMax = ceilAt(aMax+m, dist, base)
+			} else if autoMax {
+				aMax = ceilAt(aMax, dist, base)
+			}
+		} else {
+			if autoMin {
+				aMin = floorAt(aMin, dist, base)
+				if opt.border && aMin != 0 && (aMax-srcMin)/(aMax-aMin) > 20.0/21.0 {
+					aMin -= dist
+				}
+			}
+			if autoMax {
+				aMax = ceilAt(aMax, dist, base)
+				if opt.border && aMax != 0 && (srcMax-aMin)/(aMax-aMin) > 20.0/21.0 {
+					aMax += dist
+				}
 			}
 		}
 		count := math.Floor((aMax-aMin)/dist + 1e-9)
@@ -262,6 +285,30 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 		sc.major = (sc.max - sc.min) / maxAutoTicks
 	}
 	return sc
+}
+
+// officeMargin returns how far past the values [lo, hi] Office's
+// automatic scale puts the ends of a two-dimensional value axis before it
+// rounds them out to the unit (scaleOptions.twentieth): a twentieth of
+// their extent, counted from zero where the zero rule takes the axis to
+// zero. A minimum at zero stays there, and a minimum above zero that the
+// zero rule leaves stands the margin below the lowest value, where
+// LibreOffice sets it half the values' span below.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: columns of -5 and 33, and of -5, 30 and 33, run from
+//     -10 to 35 by 5 in Excel, 33 standing within the margin, 1.9, of 35,
+//     where LibreOffice's rule (a value within 1/21 of the axis of its
+//     end) adds the interval to 40.
+//   - probe, xlsx: scatter points of 8.4 to 10 on both axes run from 8.2
+//     to 10.2 by 0.2 up the chart and from 8 to 10.5 by 0.5 across, of 9
+//     to 10 from 8.8 to 10.2 by 0.2 both ways, of -10 to -8.4 from -10.2
+//     to -8.2 by 0.2 and from -10.5 to -8 by 0.5: the ends 0.08 and 0.05
+//     past the values, where the half span would start the axes at 7.5
+//     and 8.5.
+func officeMargin(lo, hi float64) float64 {
+	return float64((hi - lo) / 20)
 }
 
 // trimmedEnds returns how many intervals trimScale drops from the axis
