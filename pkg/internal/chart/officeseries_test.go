@@ -295,10 +295,14 @@ func TestRender_OfficePieLayout(t *testing.T) {
 			t.Errorf("placement %v: labelled pie's centre at %.2f, want %.2f", at, cy, officeTopPad+officeMinLabelRoom/2+d/2)
 		}
 	}
-	ctrd := pie(true, 0)
-	ctrd.Groups[0].Series[0].Labels.Placement = LabelCenter
-	if lo := box(ctrd); math.Abs(lo.Height-got.Height) < 1 || math.Abs(lo.Height-officeLabelledShare*d) < 1 {
-		t.Errorf("a centre-labelled pie %.2f high, want LibreOffice's layout", lo.Height)
+	// Labels that stand inside, centred or at the inside end, leave it
+	// officePie's square (officeInsidePie).
+	for _, at := range []LabelPlacement{LabelCenter, LabelInsideEnd} {
+		in := pie(true, 0)
+		in.Groups[0].Series[0].Labels.Placement = at
+		if lo := box(in); math.Abs(lo.Height-got.Height) > 0.05 {
+			t.Errorf("placement %v: pie %.2f high, want the unlabelled %.2f", at, lo.Height, got.Height)
+		}
 	}
 	// In a presentation, labels outside its end shrink the pie in Office's
 	// plot rectangle (powerPointPie), best-fit ones leave it

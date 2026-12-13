@@ -139,7 +139,8 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // labels (officePie, officePie3DRoom: in Excel and PowerPoint for a
 // three-dimensional one), a flat one with labels in a presentation
 // (powerPointPie), or one of a workbook or a document whose labels
-// Office sizes it for (officeLabelledPie). Other labelled pies, Word's
+// Office sizes it for (officeLabelledPie) or keeps at its unlabelled size
+// (officeInsidePie). Other labelled pies, Word's
 // three-dimensional pies and radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
@@ -169,7 +170,7 @@ func (rd *renderer) officeLayout() bool {
 		if rd.pieView(g0) != nil {
 			return !c.Word && (!rd.pieLabelled(g0) || rd.officeLabelledPie(g0))
 		}
-		return !rd.pieLabelled(g0) || c.PowerPoint || rd.officeLabelledPie(g0)
+		return !rd.pieLabelled(g0) || c.PowerPoint || rd.officeLabelledPie(g0) || rd.officeInsidePie(g0)
 	}
 	if g0.Kind == Radar {
 		return false
@@ -244,6 +245,37 @@ func (rd *renderer) officeLabelledPie(g *Group) bool {
 		}
 	}
 	return sized
+}
+
+// officeInsidePie reports a labelled flat pie group g of a workbook or a
+// document whose labels all stand inside their sectors, centred or at
+// their inside end: Excel draws it as large as the same pie unlabelled
+// (officePie).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a five-sector pie with labels of name and percent
+//     centred, at the inside end and unlabelled, in frames 7 columns by
+//     16 rows, prints 210.4 pt across in Excel all three times; LibreOffice's
+//     layout gave the labelled ones 212.5.
+func (rd *renderer) officeInsidePie(g *Group) bool {
+	c := rd.c
+	if !rd.office() || c.PowerPoint || g.Kind != Pie || g.OfPie != nil || rd.pieView(g) != nil || len(g.Series) == 0 {
+		return false
+	}
+	s := g.Series[0]
+	inside := false
+	for j := range min(rd.data(s.Values).Len(), MaxPoints) {
+		lb := rd.labelsAt(g, s, j)
+		if !lb.Any() || lb.Layout != nil {
+			continue
+		}
+		if p := lb.Placement; p != LabelCenter && p != LabelInsideEnd && p != LabelInsideBase {
+			return false
+		}
+		inside = true
+	}
+	return inside
 }
 
 // powerPointPie returns the rectangle a labelled flat pie or doughnut of a
