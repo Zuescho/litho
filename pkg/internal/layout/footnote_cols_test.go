@@ -85,3 +85,40 @@ func TestFootnote_AreaInTheCallsColumns(t *testing.T) {
 		})
 	}
 }
+
+// TestFootnote_AreaInUnequalWordColumns balances a footnote area set in
+// the unequal columns of a set laid out by Word's rules as Word balances
+// the set's own columns: to the least height that holds the bodies, a
+// long body down the narrow column and the short ones beside it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: n1-docx-footnote-columns page 4, columns 100 and
+//     353.55 pt wide: Word prints a 4-line note in the narrow column and
+//     five 1-line notes in the wide one, an area 5 lines tall; balancing
+//     from an even share of the content set three 4-line notes down the
+//     narrow column, an area 12 lines tall.
+func TestFootnote_AreaInUnequalWordColumns(t *testing.T) {
+	t.Parallel()
+	set := sty(func(s *css.Style) {
+		s.Columns.Tracks = []css.ColumnTrack{{Width: 1, Gap: px(10)}, {Width: 19}}
+		s.WordRules = 15
+	})
+	var paras []*Node
+	for i := range 6 {
+		paras = append(paras, el(sty(), txt(sty(), "x"), call("c", fmt.Sprintf("n%d xx xx xx", i))))
+	}
+	pb := page(110, 400)
+	pb.FootnoteRule = &FootnoteRule{Columns: true}
+	res := run(t, doc(el(set, paras...)), pb)
+	var got []string
+	for _, r := range texts(res, 1) {
+		if strings.HasPrefix(r.text, "n") {
+			got = append(got, fmt.Sprintf("%s %d", strings.Fields(r.text)[0], int(r.x/px(10))))
+		}
+	}
+	want := "n0 0 n1 1 n2 1 n3 1 n4 1 n5 1"
+	if s := strings.Join(got, " "); len(res.Pages) != 1 || s != want {
+		t.Errorf("%d pages, bodies by column %q, want 1 page and %q", len(res.Pages), s, want)
+	}
+}

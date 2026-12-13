@@ -318,7 +318,15 @@ func (e *engine) areaSet(p int, calls []*box) *box {
 
 // columnedArea returns the style st of a footnote area set in the columns
 // of the container set: their count, widths, gaps, rule and direction,
-// balanced (CSS Multicol 1, 6.1), whatever the container's own fill.
+// balanced (CSS Multicol 1, 6.1), whatever the container's own fill, by
+// the container's Word rules.
+//
+// # Corpus evidence
+//
+//   - probe, docx: n1-docx-footnote-columns page 4, columns 100 and
+//     353.55 pt wide with a rule: Word prints six notes as one of 4 lines
+//     in the narrow column and five of 1 line in the wide one, an area 5
+//     lines tall, its rule 61 pt from 724.45 pt down the page.
 func (e *engine) columnedArea(st *css.Style, set *box) *css.Style {
 	f := e.foot
 	k := colStyleKey{st, set.st}
@@ -329,6 +337,9 @@ func (e *engine) columnedArea(st *css.Style, set *box) *css.Style {
 	c.Columns = set.st.Columns
 	c.Columns.Fill, c.Columns.SpanAll = css.FillBalance, false
 	c.ColumnGap, c.Direction = set.st.ColumnGap, set.st.Direction
+	// The area balances unequal columns as the set's rules balance its
+	// own (layoutColumnSet).
+	c.WordRules = set.st.WordRules
 	e.charge(limits.StyleCost, "computed styles")
 	if len(f.colStyles) < maxAreaMemo {
 		if f.colStyles == nil {
