@@ -234,3 +234,22 @@ func TestStackLevelBackground(t *testing.T) {
 		t.Errorf("a wrapped frame of background run-through stacks at %d, want the foreground", lv)
 	}
 }
+
+// TestStackLevelZIndex checks that positioned drawings stack by their
+// draw:z-index, those in the background under every foreground one (see
+// [stackLevel]).
+func TestStackLevelZIndex(t *testing.T) {
+	props := func(bg bool) odf.Props {
+		e := &odf.Element{}
+		if bg {
+			e.Attr = append(e.Attr, xmlAttr(odf.NSStyle, "run-through", "background"))
+		}
+		return odf.PropsOf(e)
+	}
+	front0 := stackLevel(frameGeom{wrap: "run-through", props: props(false), z: 0})
+	front1 := stackLevel(frameGeom{wrap: "run-through", props: props(false), z: 1})
+	back9 := stackLevel(frameGeom{wrap: "run-through", props: props(true), z: 9})
+	if !(back9 < front0 && front0 < front1) {
+		t.Errorf("levels back 9 %d, front 0 %d, front 1 %d", back9, front0, front1)
+	}
+}

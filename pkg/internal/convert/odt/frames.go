@@ -282,6 +282,8 @@ type frameGeom struct {
 	// minH is the fo:min-height of the frame's draw:text-box, 0 for
 	// none: the least height of a frame that states no svg:height.
 	minH float64
+	// z is the draw:z-index, 0 to [maxZIndex].
+	z int
 }
 
 // geometry reads a drawing element's geometry and graphic style.
@@ -314,6 +316,9 @@ func (b *builder) geometry(c *odf.Element) frameGeom {
 		if h, ok := odf.Length(tb.A(odf.NSFO, "min-height")); ok && h > 0 {
 			g.minH = h
 		}
+	}
+	if z, err := intconv.Atoi(c.A(odf.NSDraw, "z-index")); err == nil {
+		g.z = min(max(z, 0), maxZIndex)
 	}
 	g.x, _ = odf.Length(c.A(odf.NSSVG, "x"))
 	g.y, _ = odf.Length(c.A(odf.NSSVG, "y"))
@@ -1122,22 +1127,30 @@ func (b *builder) pagePosition(g frameGeom) (float64, float64) {
 	return x, y
 }
 
+// maxZIndex bounds the draw:z-index read: 1,048,575. Anti-DoS guard, not
+// spec-mandated: it keeps the stack levels of the background and of the
+// foreground apart in an int, and no document holds a million drawings.
+const maxZIndex = 1<<20 - 1
+
 // stackLevel returns the stack level of a positioned frame or shape of
-// geometry g: below every level of the text, the backgrounds of the
-// blocks and the cells it lies on included, for one the text runs through
-// in the background (ODF 1.3, Part 3, 20.381 style:run-through background
-// with style:wrap run-through), above it otherwise.
+// geometry g: its draw:z-index (ODF 1.3, Part 3, 19.225), the later in
+// Writer's drawing order the higher, below every level of the text, the
+// backgrounds of the blocks and the cells it lies on included, for one
+// the text runs through in the background (20.381 style:run-through
+// background with style:wrap run-through), above it otherwise.
 //
 // # Corpus evidence
 //
 //   - libreoffice/odt: odfexport/MadeByLO7.odt anchors a red triangle of
-//     style:run-through background to a paragraph; LibreOffice prints the
-//     paragraph's text over it.
+//     style:run-through background, z-index 2, and a yellow rectangle and
+//     a blue ellipse in the foreground, z-index 1 and 0, the ellipse last
+//     in the text; LibreOffice prints the triangle under the text and
+//     the rectangle over the ellipse.
 func stackLevel(g frameGeom) int {
 	if g.wrap == "run-through" && g.props.Get("style:run-through") == "background" {
-		return -1
+		return g.z - maxZIndex - 1
 	}
-	return 0
+	return g.z
 }
 
 // pageAnchorWholePage reports a style:horizontal-rel that Writer
