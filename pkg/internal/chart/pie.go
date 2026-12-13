@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -604,7 +605,8 @@ func (rd *renderer) radar(avail typeset.Rect) {
 	if math.IsInf(lo, 0) {
 		lo, hi = 0, 0
 	}
-	y.sc = autoScale(y.ax, lo, hi, scaleOptions{zero: true, border: true, maxCount: maxAutoTicks})
+	opt := scaleOptions{zero: true, border: !rd.office(), maxCount: maxAutoTicks}
+	y.sc = autoScale(y.ax, lo, hi, opt)
 	st := x.style()
 	maxW, maxH := 0.0, 0.0
 	var names []*block
@@ -620,6 +622,12 @@ func (rd *renderer) radar(avail typeset.Rect) {
 	r := math.Min(float64(avail.Width/2)-maxW-labelSpacing, float64(avail.Height/2)-maxH-labelSpacing)
 	if !above(r, 1) {
 		return
+	}
+	if rd.office() && y.labelled() {
+		if h := rd.officeRadarLabel(y); numeric.Positive(h) {
+			opt.maxCount = officeRadarIntervals(r, h)
+			y.sc = autoScale(y.ax, lo, hi, opt)
+		}
 	}
 	angle := func(i int) float64 { return math.Pi/2 - 2*math.Pi*float64(i)/float64(x.n) }
 	at := func(i int, v float64) typeset.Point {
@@ -786,4 +794,43 @@ func wholePercent(code string) bool {
 		}
 	}
 	return true
+}
+
+// officeRadarLabel returns the height Office counts a value label of y, a
+// radar's value axis, as: its line rounded to a whole pixel at 96 pixels
+// an inch (officeLabelLine), or PowerPoint's height for its size
+// (powerPointLabelHeight); 0 when the label draws nothing.
+func (rd *renderer) officeRadarLabel(y *dim) float64 {
+	b := rd.measure(formatLabel(y.format, y.sc.max, rd.c.Locale), y.style(), 0)
+	if b == nil || len(b.lines) == 0 {
+		return 0
+	}
+	if rd.c.PowerPoint {
+		return powerPointLabelHeight(float64(b.style.Size))
+	}
+	return officeLabelLine(faceLineHeight(b.lines[0], b.style.Size))
+}
+
+// officeRadarIntervals returns the most major intervals Office's automatic
+// scale gives the value axis of a radar of radius r points whose labels it
+// counts h points high (officeRadarLabel): n intervals when the radius
+// holds n less half a label, at least one and at most maxAutoTicks. Office
+// adds no interval for a value at the end of the axis (scaleOptions.border).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a radar over values to 9.5 in 10 pt Calibri, frames 7
+//     columns wide and 8 to 30 rows high, radii 24.9 to 163.5 pt: Excel
+//     labels 0 to 10 by 5 at radii 24.9 and 39.4 pt, by 2 from 54.0 to
+//     112.0 pt and by 1 at 141.0 and 163.5 pt, a label counted 12 pt high;
+//     at 8 pt by 2 on 72.8 pt, at 14 pt by 5 on 59.9 pt. Values 1 to 5 run
+//     from 0 to 6 by 2 on 39.4 pt and from 0 to 5 by 1 on 112.0 pt, the 5
+//     at the end of the axis.
+//   - litho/docx: charts-scatter-bubble-radar's radars, Word: 0 to 10 by 2
+//     on 71 pt in 9 pt labels.
+//   - poi/pptx: radar-chart.pptx, PowerPoint: 0 to 10 by 2 on 109 pt in
+//     18 pt labels; litho/pptx: chart-radar.pptx, 0 to 5 by 1 on 67 pt in
+//     12 pt labels.
+func officeRadarIntervals(r, h float64) int {
+	return officeClampIntervals(math.Floor(r/h + 0.5))
 }

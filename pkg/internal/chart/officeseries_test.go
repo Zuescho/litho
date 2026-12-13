@@ -740,3 +740,49 @@ func TestWholePercent(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeRadarIntervals counts a radar's value axis on its radius as
+// Office does: n intervals when the radius holds n less half a label.
+func TestOfficeRadarIntervals(t *testing.T) {
+	for _, tc := range []struct {
+		r, h float64
+		want int
+	}{
+		{24.9, 12, 2},
+		{39.4, 12, 3},
+		{54, 12, 5},
+		{112, 12, 9},
+		{141, 12, 10},
+		{72.8, 9.75, 7},
+		{59.9, 17.25, 3},
+	} {
+		if got := officeRadarIntervals(tc.r, tc.h); got != tc.want {
+			t.Errorf("officeRadarIntervals(%v, %v) = %d, want %d", tc.r, tc.h, got, tc.want)
+		}
+	}
+}
+
+// TestRender_OfficeRadarEndsAtTheData holds an Office radar's value axis
+// to end at the first multiple of its unit the values reach, without the
+// interval LibreOffice's border rule adds for values to 5.
+func TestRender_OfficeRadarEndsAtTheData(t *testing.T) {
+	for _, tc := range []struct {
+		rules Rules
+		want  string
+	}{
+		{OfficeRules, "5"},
+		{LibreOfficeRules, "6"},
+	} {
+		ax := plainAxes()
+		ax[1].Labels = LabelNextTo
+		c := &Chart{Rules: tc.rules, Axes: ax, Groups: []*Group{{Kind: Radar, XAxis: 0, YAxis: 1, Series: []*Series{{
+			Categories: Data{Values: []Value{Str("A"), Str("B"), Str("C"), Str("D"), Str("E")}, Cached: true},
+			Values:     Data{Values: nums(1, 2, 3, 4, 5), Cached: true},
+			Border:     &Stroke{Color: red, Width: 1},
+		}}}}}
+		got := texts(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 300}))
+		if len(got) == 0 || got[len(got)-1] != tc.want {
+			t.Errorf("rules %v: value labels %q, want the last %q", tc.rules, got, tc.want)
+		}
+	}
+}
