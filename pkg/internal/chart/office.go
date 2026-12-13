@@ -360,6 +360,39 @@ func (rd *renderer) officeSideLegend() bool {
 	return lg != nil && lg.Layout == nil && (lg.Position == LegendLeft || lg.Position == LegendRight || lg.Position == LegendTopRight) && rd.officeLayout()
 }
 
+// officePlacedSideLegend reports a legend left or right of the plot area
+// under Office's rules that the file places, or beside a plot area the
+// file places, without stating its size: Office spaces its entries as
+// those of a legend its layout places ([renderer.officeSideLegend]), every
+// row as tall as the tallest entry, the keys and pads alike.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: three 10 pt entries, the second on two lines, beside
+//     a placed plot area and in a legend placed at 0.75 and 0.2 of the
+//     chart: Excel's entries stand 30.17 pt apart in both, as beside an
+//     automatic plot area, and the legend beside the placed plot area
+//     stands where the automatic layout puts it; LibreOffice's rows put
+//     the entries 14.04 and 25.23 pt apart.
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/
+//     VendorScorecardReport_TP10194032.xltx chart 3, a placed plot area,
+//     and BusinessPerformancetest21_with_content_TP10209823.xltx chart 4,
+//     a legend placed without a size: Excel's one-line rows stand 18.07 pt
+//     apart and its two-line rows 30.17 pt.
+func (rd *renderer) officePlacedSideLegend() bool {
+	lg := rd.c.Legend
+	if lg == nil || !rd.office() || len(rd.c.Groups) == 0 || rd.officeSideLegend() {
+		return false
+	}
+	if lg.Position != LegendLeft && lg.Position != LegendRight {
+		return false
+	}
+	if l := lg.Layout; l != nil && l.Width > 0 && l.Height > 0 {
+		return false
+	}
+	return lg.Layout != nil || rd.c.PlotLayout != nil
+}
+
 // officeCutsBars reports the bars of g, a flat group under Office's rules
 // whose categories x stand on the ticks (ECMA-376 Part 1, 21.2.2.32
 // crossBetween midCat): the first and last categories' bars reach past

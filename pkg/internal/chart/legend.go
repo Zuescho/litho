@@ -245,12 +245,21 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	yPad := max(minLegendSpacing, fs*0.2)
 	yOff := max(minLegendSpacing, fs*0.2)
 	office, officeSide := rd.officeLegend(), rd.officeSideLegend()
-	if office || officeSide {
+	// officeRows lays out the entries of a legend beside the plot area as
+	// Office does, whether Office's layout or the file places the plot
+	// area and the legend (officePlacedSideLegend).
+	officeRows := officeSide || rd.officePlacedSideLegend()
+	if officeRows && !rd.faceLines {
+		// Its entries break into Office's lines (faceLineHeight).
+		rd.faceLines = true
+		defer func() { rd.faceLines = false }()
+	}
+	if office || officeRows {
 		yPad, yOff = officeLegendPad, 2*officeLegendPad
 	}
 	// leftPad and rightPad pad the entries from the legend's edges.
 	leftPad, rightPad := xPad, xPad
-	if officeSide {
+	if officeRows {
 		leftPad, rightPad = officeSideKeyPad, officeSideTextPad
 	}
 	if office && rd.c.PowerPoint {
@@ -274,12 +283,12 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	entries := rd.legendEntries(lg.Style, maxText)
 	symDist := max(minLegendSpacing, fs*0.22)
 	symH := float64(fs * 0.6)
-	if office || officeSide {
+	if office || officeRows {
 		symH, symDist = officeKey(entries, fs)
 	}
 	symW := symH
 	lineKey := lineKeyWidth
-	if office || officeSide {
+	if office || officeRows {
 		lineKey = officeLineKeyWidth(entries)
 	}
 	for _, e := range entries {
@@ -329,11 +338,13 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		rows = min(officeSizedRows(entries, sized.Height, fs), (n+cols-1)/cols)
 		n = min(n, rows*cols)
 		entries = entries[:n]
-	case officeSide:
+	case officeRows:
 		// Office keeps a legend beside the plot area in one column and
 		// drops the entries its height does not hold (officeSideRows).
-		n = officeSideRows(page, *rem, n, maxEntryH, yPad, yOff)
-		entries = entries[:n]
+		if lg.Layout == nil {
+			n = officeSideRows(page, *rem, n, maxEntryH, yPad, yOff)
+			entries = entries[:n]
+		}
 		cols, rows = 1, n
 	case side:
 		maxRows := numeric.ClampInt((rem.Height-2*yPad)/maxEntryH, 1, math.MaxInt)
@@ -353,7 +364,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		c, r := i%cols, i/cols
 		colW[c] = max(colW[c], e.label.w+symPlus)
 		rowH[r] = max(rowH[r], e.label.h)
-		if officeSide {
+		if officeRows {
 			// Office gives each row of a legend beside the plot area the
 			// tallest entry's height (officeSideRows).
 			rowH[r] = entryH
@@ -368,7 +379,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 	}
 	// buttons is the room a pivot chart's legend gives its field buttons
 	// above the entries, in place of the top pad (legendButtons).
-	pivot := rd.c.FieldButtons != nil && !office && !officeSide
+	pivot := rd.c.FieldButtons != nil && !office && !officeRows
 	buttons := 0.0
 	if pivot {
 		n := len(rd.c.FieldButtons.Legend)
@@ -381,13 +392,22 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		w = max(w, float64(page.Width*pivotLegendWidth))
 		h = max(h, float64(page.Height*pivotLegendHeight))
 	}
+	// sideRoom is the room Office centres a legend beside the plot area
+	// in: under the title, or officeTopPad under an untitled chart's top,
+	// when the file places the plot area and Office's layout leaves the
+	// title where LibreOffice's does.
+	sideRoom := *rem
+	if officeRows && !officeSide && (rd.c.Title == nil || rd.c.Title.Overlay) {
+		sideRoom.Y = page.Y + officeTopPad
+		sideRoom.Height = page.Y + page.Height - sideRoom.Y
+	}
 	var x, y float64
 	corner := false
 	switch lg.Position {
 	case LegendLeft:
 		x, y = page.X+legendSideMargin, page.Y+float64(page.Height/2)-float64(h/2)
-		if officeSide {
-			x, y = page.X+officePad, officeSideLegendTop(page, *rem, h)
+		if officeRows {
+			x, y = page.X+officePad, officeSideLegendTop(page, sideRoom, h)
 		}
 	case LegendTop:
 		x, y = page.X+float64(page.Width/2)-float64(w/2), rem.Y+legendTopMargin
@@ -421,8 +441,8 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 		}
 	case LegendRight:
 		x, y = page.X+page.Width-legendSideMargin-w, page.Y+float64(page.Height/2)-float64(h/2)
-		if officeSide {
-			x, y = page.X+page.Width-officePad-w, officeSideLegendTop(page, *rem, h)
+		if officeRows {
+			x, y = page.X+page.Width-officePad-w, officeSideLegendTop(page, sideRoom, h)
 		}
 	}
 	if l := lg.Layout; l != nil {
@@ -483,7 +503,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			}
 			lineH := e.label.lineH[0]
 			sy := top + float64((lineH-symH)/2)
-			if office || officeSide {
+			if office || officeRows {
 				l := e.label.lines[0]
 				base := top + float64((lineH-l.Ascent-l.Descent)/2) + l.Ascent
 				sy = base - float64(fs*officeKeyRaise) - float64(symH/2)

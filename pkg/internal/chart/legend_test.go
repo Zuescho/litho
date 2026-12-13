@@ -343,6 +343,43 @@ func TestRender_OfficeSideLegendEqualRows(t *testing.T) {
 	}
 }
 
+// TestRender_OfficePlacedSideLegendRows spaces the entries of an Office
+// legend beside a plot area the file places, and of one the file places
+// without a size, as those of a legend Office places
+// (officePlacedSideLegend): every row as tall as the tallest entry, the
+// keys sized by officeKey.
+func TestRender_OfficePlacedSideLegendRows(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		plot   *ManualLayout
+		legend *ManualLayout
+	}{
+		{"placed plot", &ManualLayout{X: 0.05, Y: 0.1, Width: 0.6, Height: 0.75, Inner: true}, nil},
+		{"placed legend", nil, &ManualLayout{X: 0.75, Y: 0.2}},
+	} {
+		c := officeChart(1)
+		c.Groups[0].Series = nil
+		for i, n := range []string{"A", "B\nB", "C"} {
+			c.Groups[0].Series = append(c.Groups[0].Series, &Series{Index: i, Name: n, Values: Data{Values: nums(float64(i + 1)), Cached: true}, Fill: &Paint{Color: red}})
+		}
+		c.PlotLayout = tc.plot
+		c.Legend = &Legend{Position: LegendRight, Layout: tc.legend, Style: TextStyle{Size: 10, Color: typeset.Black}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 361.2, Height: 180})
+		var keys []typeset.Rect
+		for _, p := range paths(frags, red) {
+			if b := bounds(p); math.Abs(b.Width-ahemKey) < 1e-6 {
+				keys = append(keys, b)
+			}
+		}
+		if len(keys) != 3 {
+			t.Fatalf("%s: %d legend keys, want 3", tc.name, len(keys))
+		}
+		if a, b := keys[1].Y-keys[0].Y, keys[2].Y-keys[1].Y; math.Abs(a-b) > 1e-6 {
+			t.Errorf("%s: keys %.3f and %.3f pt apart, want equal", tc.name, a, b)
+		}
+	}
+}
+
 // TestOfficeKey sizes an Office legend key and its gap by the face's
 // ascent and descent: officeKeySize and officeKeyGap ems in Calibri,
 // Excel's 0.502 and 0.224 ems in Arial, the ems alone without metrics.
