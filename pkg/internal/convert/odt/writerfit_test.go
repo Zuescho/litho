@@ -86,3 +86,36 @@ func TestTextAreaVerticalAlign(t *testing.T) {
 		})
 	}
 }
+
+// none by their widths and indents (see [builder.columns]).
+func TestAutomaticColumnsGap(t *testing.T) {
+	cols := func(gap string) string {
+		return `<style:style style:name="S" style:family="section"><style:section-properties><style:columns fo:column-count="2"` + gap + `>` +
+			`<style:column style:rel-width="1000*" fo:start-indent="0cm" fo:end-indent="0.5cm"/><style:column style:rel-width="2000*" fo:start-indent="0.5cm" fo:end-indent="0cm"/>` +
+			`</style:columns></style:section-properties></style:style>`
+	}
+	text := strings.Repeat("words that fill the columns ", 30)
+	area := 17 * 72 / 2.54
+	margin := 2 * 72 / 2.54
+	for _, tc := range []struct {
+		name, gap string
+		second    float64
+	}{
+		{"automatic", ` fo:column-gap="1cm"`, margin + (area-72/2.54)/2 + 72/2.54},
+		{"by widths", ``, margin + area/3 + 0.5*72/2.54},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := `<text:section text:style-name="S" text:name="S"><text:p>` + text + `</text:p></text:section>`
+			out := convertDoc(t, doc{contentAuto: cols(tc.gap), body: body}.pack(t), office.Options{})
+			x := 1e9
+			for _, r := range runs(out.Pages[0]) {
+				if r.x > margin+20 && r.x < x {
+					x = r.x
+				}
+			}
+			if !near(x, tc.second, 1) {
+				t.Errorf("second column at %.2f, want %.2f", x, tc.second)
+			}
+		})
+	}
+}

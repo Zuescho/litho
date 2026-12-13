@@ -1775,8 +1775,25 @@ func (b *builder) section(c *odf.Element, ctx blockCtx) []*layout.Node {
 }
 
 // columns sets the style:columns of a section, or a page when page is
-// set (ODF 1.3, Part 3, 17.12): the count, the gap and the separator;
-// columns of relative widths are laid out equal.
+// set (ODF 1.3, Part 3, 17.12): the count, the gap and the separator.
+// Columns that state fo:column-gap are Writer's automatic columns: of
+// equal widths, that gap apart, the style:column widths and indents set
+// aside. Columns that state none take their style:column widths and
+// indents.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/section-columns-separator.fodt states a
+//     0.6 cm fo:column-gap over columns indented 0.248 cm each side;
+//     LibreOffice prints two equal columns 0.6 cm apart.
+//   - libreoffice/odt: layout/many-paragraphs-per-page-in-6-columns.odt
+//     prints its six page columns 129.65 pt apart, equal columns of its
+//     0.078 in gap, its first column's start indent of 0 aside.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, two section columns
+//     of rel-widths 1 and 2 print equal under a 1 cm fo:column-gap and
+//     0.25 cm indents, 1 cm apart; equal under a gap of 0 cm and 0.5 cm
+//     indents, touching; a third and two thirds wide, 1 cm apart, under
+//     no fo:column-gap and 0.5 cm indents.
 func (b *builder) columns(st *css.Style, cols *odf.Element, width float64, page bool) {
 	if cols == nil {
 		return
@@ -1787,9 +1804,9 @@ func (b *builder) columns(st *css.Style, cols *odf.Element, width float64, page 
 	}
 	st.Columns.Count = min(count, maxColumns)
 	st.Columns.Width = css.Dimension{Kind: css.Auto}
-	gap, _ := odf.Length(cols.A(odf.NSFO, "column-gap"))
+	gap, automatic := odf.Length(cols.A(odf.NSFO, "column-gap"))
 	kids := cols.All(odf.NSStyle, "column")
-	if len(kids) > 0 {
+	if len(kids) > 0 && !automatic {
 		// Each style:column carries its own spacing: the gap is the end
 		// indent of one plus the start indent of the next.
 		end, _ := odf.Length(kids[0].A(odf.NSFO, "end-indent"))
