@@ -596,10 +596,19 @@ func forced(br css.Break) bool {
 	return br == css.Page || br == css.LeftPage || br == css.RightPage || br == css.Column
 }
 
-// inFlowBlock reports a block box in the normal flow.
+// inFlowBlock reports a block box in the normal flow: not floated, of
+// static or relative position (CSS 2.1, 9.3.1), as is a paragraph that
+// holds the drawings anchored to it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/MadeByLO7.odt anchors a run-through
+//     shape to the paragraph before its second heading; LibreOffice
+//     spaces the two by the paragraph's 2.47 mm below and the heading's
+//     4.23 mm above, as it spaces the third heading.
 func inFlowBlock(n *layout.Node) bool {
 	st := n.Style
-	return n.Kind == layout.Element && st.Float == css.FloatNone && st.Position == css.Static &&
+	return n.Kind == layout.Element && st.Float == css.FloatNone && (st.Position == css.Static || st.Position == css.Relative) &&
 		(st.Display == css.Block || st.Display == css.ListItem || st.Display == css.Table)
 }
 

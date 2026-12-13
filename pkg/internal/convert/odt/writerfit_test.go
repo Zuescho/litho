@@ -159,3 +159,22 @@ func TestPictureDensity(t *testing.T) {
 		t.Errorf("picture of no resolution = %+v, want 3 pt wide", p)
 	}
 }
+
+// anchored shape is spaced from the next as any paragraph (see
+// [inFlowBlock]).
+func TestSpacingAroundAnchoredShape(t *testing.T) {
+	content := `<style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="0cm" fo:margin-bottom="0.5cm"/></style:style>` +
+		`<style:style style:name="H" style:family="paragraph"><style:paragraph-properties fo:margin-top="1cm" fo:margin-bottom="0cm"/></style:style>` +
+		`<style:style style:name="gr" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:run-through="foreground" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/></style:style>`
+	shape := `<draw:rect draw:style-name="gr" text:anchor-type="paragraph" svg:x="5cm" svg:y="0cm" svg:width="2cm" svg:height="2cm"/>`
+	gap := func(inner string) float64 {
+		out := convertDoc(t, doc{contentAuto: content, body: `<text:p text:style-name="P">` + inner + `first</text:p><text:p text:style-name="H">next</text:p>`}.pack(t), office.Options{})
+		ls := lines(out.Pages[0])
+		a, _ := lineWith(ls, "first")
+		b, _ := lineWith(ls, "next")
+		return b.y - a.y
+	}
+	if plain, with := gap(""), gap(shape); !near(plain, with, 0.01) {
+		t.Errorf("lines %.2f pt apart with the shape, %.2f without", with, plain)
+	}
+}
