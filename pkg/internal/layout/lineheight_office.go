@@ -300,7 +300,8 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // its pictures' height, which a proportional spacing does not scale. Under
 // css.Style.WordRules a run of spaces counts for nothing, so a line of
 // spaces alone is an empty line, and the outside label of a list item's
-// first line counts above the baseline ([inlineState.wordMarkerAbove]).
+// first line counts above the baseline ([inlineState.wordMarkerAbove]),
+// not in the text's height.
 // Under css.Style.WordRules a character box (css.Office.CharacterBox) is
 // a glyph run of its face. Under css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]), and each
@@ -331,7 +332,9 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	}
 	if st.WordRules > 0 {
 		if a, ok := s.wordMarkerAbove(true); ok {
-			above, textAbove = max(above, a), max(textAbove, a)
+			// The label raises the line; a proportional spacing scales
+			// the room of its text alone.
+			above = max(above, a)
 		}
 	}
 	for _, it := range l.items {

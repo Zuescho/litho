@@ -520,28 +520,45 @@ func TestWordRules_RunAlignManyRuns(t *testing.T) {
 // TestWordRules_ListLabelStandsForAFace grows the first line of a list
 // item under css.Style.WordRules by the ascent of the face its label
 // stands for (css.Office.LabelAscent), in ems of the label's size, in
-// place of the ascent of the face that draws it.
+// place of the ascent of the face that draws it. A proportional spacing
+// adds its room for the text alone, not for the label.
+//
+// # Corpus evidence
+//
+//   - poi/docx integration/stress017.docx: Word prints 11-point Arial list
+//     items of 1.15 spacing under Symbol bullets 0.69 points further from
+//     the lines around them, on average over 12 items, than the lines of
+//     the same text without a label, the label's ascent over the text's
+//     (0.74 points) unscaled; scaled by 1.15 the page's last line passes
+//     the page's foot.
 func TestWordRules_ListLabelStandsForAFace(t *testing.T) {
 	for _, tt := range []struct {
-		ascent, baseline float64
+		ascent, multiple float64
+		baselines        [2]float64
 	}{
-		// The 10px text's line is 8 above its baseline, the label's face's
-		// too.
-		{0, 8},
-		{2, 20},
+		// The 10px text's line is 8 above its baseline and 2 below, the
+		// label's face's too.
+		{0, 0, [2]float64{8, 18}},
+		{2, 0, [2]float64{20, 30}},
+		// Double spacing: the first line's 20 above and 2 below take the
+		// text's 10 more, the second line 10 + 10.
+		{2, 2, [2]float64{20, 40}},
 	} {
 		item := sty(display(css.ListItem), margin(0, 0, 0, 50), func(s *css.Style) {
 			s.ListStylePosition = css.Outside
 			s.FontSize = px(10)
 			s.WordRules = 15
+			if tt.multiple > 0 {
+				s.LineRule, s.LineHeight = css.LineRuleMultiple, css.Dimension{Kind: css.Number, Value: tt.multiple}
+			}
 		})
 		mst := sty(func(s *css.Style) { s.Display = css.Inline; s.FontSize = px(10); s.LabelAscent = tt.ascent })
-		li := el(item, txt(item, "ab"))
+		li := el(item, txt(item, "ab"), br(item), txt(item, "cd"))
 		li.Marker = el(mst, txt(mst, "1."))
 		res := run(t, doc(li), page(200, 200))
 		_, pos := lineTexts(res, 1)
-		if len(pos) == 0 || !near(pos[len(pos)-1][1], tt.baseline) {
-			t.Errorf("label ascent %v em: baselines %v, want %v", tt.ascent, pos, tt.baseline)
+		if len(pos) < 2 || !near(pos[len(pos)-2][1], tt.baselines[0]) || !near(pos[len(pos)-1][1], tt.baselines[1]) {
+			t.Errorf("label ascent %v em, spacing %v: baselines %v, want %v", tt.ascent, tt.multiple, pos, tt.baselines)
 		}
 	}
 }
