@@ -193,13 +193,37 @@ func isMSO2007(ctx context.Context, pkg *Package) bool {
 			ver = c.Text
 		}
 	}
-	return savedBy2007(app, ver, named)
+	return savedBy2007(app, ver, named, !named && strings.HasPrefix(ver, "12.") && excel2007Book(ctx, pkg))
+}
+
+// excel2007Book reports a workbook whose fileVersion says Excel 2007 last
+// edited it: lastEdited 4 (ECMA-376 Part 1, 18.2.10 fileVersion; Office's
+// application versions, MS-OI29500 2.1.537).
+func excel2007Book(ctx context.Context, pkg *Package) bool {
+	main, err := pkg.MainPart(ctx)
+	if err != nil || !strings.HasSuffix(main, "/workbook.xml") {
+		return false
+	}
+	root, err := pkg.ParseXML(ctx, main, nil)
+	if err != nil {
+		return false
+	}
+	for _, c := range root.Kids() {
+		if c.Local == "fileVersion" {
+			v, _ := c.Attr("lastEdited")
+			return v == "4"
+		}
+	}
+	return false
 }
 
 // savedBy2007 reports extended properties of a file Office 2007 saved:
 // AppVersion 12.x (ECMA-376 Part 1, 22.2.2.2) under an Application that
-// names Microsoft, or under none, as Office's own templates leave it out.
-// LibreOffice requires the name; Excel does not.
+// names Microsoft, or under none in a workbook Excel 2007 last edited
+// (book2007, excel2007Book), as Office's own templates leave the name out.
+// AppVersion 12 alone does not tell one: LibreOffice requires the name,
+// and Excel reads a workbook without it or a fileVersion by the
+// specification's defaults.
 //
 // # Corpus evidence
 //
@@ -208,9 +232,21 @@ func isMSO2007(ctx context.Context, pkg *Package) bool {
 //     12.0000 and no Application: its single-series bars without
 //     c:varyColors (charts 5 and 7) key their series, Office 2007's
 //     default; libreoffice/xlsx chart2/fdo78080.xlsx, no AppVersion, keys
-//     the categories of its single series without c:varyColors.
-func savedBy2007(app, ver string, named bool) bool {
-	return (!named || strings.HasPrefix(app, "Microsoft")) && strings.HasPrefix(ver, "12.")
+//     the categories of its single series without c:varyColors. Every
+//     workbook of the four xlsx corpora with AppVersion 12 states
+//     fileVersion lastEdited 4.
+//   - probe, xlsx: single-series columns, a line and columns without
+//     c:cat, none with c:varyColors, in a workbook of AppVersion 12.0000
+//     with no Application and no fileVersion: Excel keys the categories,
+//     as with no AppVersion and with 16.0300.
+func savedBy2007(app, ver string, named, book2007 bool) bool {
+	if !strings.HasPrefix(ver, "12.") {
+		return false
+	}
+	if named {
+		return strings.HasPrefix(app, "Microsoft")
+	}
+	return book2007
 }
 
 // ChartOptions says what [ChartFromElement] knows of the package a chart

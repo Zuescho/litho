@@ -1211,21 +1211,24 @@ func TestChartFromElement_VaryColorsAbsent(t *testing.T) {
 }
 
 // TestSavedBy2007 tells an Office 2007 file by its AppVersion, under an
-// Application naming Microsoft or none.
+// Application naming Microsoft, or under none in a workbook whose
+// fileVersion says Excel 2007: AppVersion 12 alone is not one.
 func TestSavedBy2007(t *testing.T) {
 	for _, tc := range []struct {
-		app, ver string
-		named    bool
-		want     bool
+		app, ver        string
+		named, book2007 bool
+		want            bool
 	}{
-		{"Microsoft Excel", "12.0000", true, true},
-		{"", "12.0000", false, true},
-		{"LibreOffice/7.6", "12.0000", true, false},
-		{"Microsoft Excel", "16.0300", true, false},
-		{"", "", false, false},
+		{"Microsoft Excel", "12.0000", true, false, true},
+		{"", "12.0000", false, true, true},
+		{"", "12.0000", false, false, false},
+		{"LibreOffice/7.6", "12.0000", true, true, false},
+		{"Microsoft Excel", "16.0300", true, false, false},
+		{"", "16.0300", false, true, false},
+		{"", "", false, false, false},
 	} {
-		if got := savedBy2007(tc.app, tc.ver, tc.named); got != tc.want {
-			t.Errorf("savedBy2007(%q, %q, %v) = %v, want %v", tc.app, tc.ver, tc.named, got, tc.want)
+		if got := savedBy2007(tc.app, tc.ver, tc.named, tc.book2007); got != tc.want {
+			t.Errorf("savedBy2007(%q, %q, %v, %v) = %v, want %v", tc.app, tc.ver, tc.named, tc.book2007, got, tc.want)
 		}
 	}
 }
