@@ -934,7 +934,7 @@ func (rd *renderer) bars3D(p *projection, g *Group, x, y *dim) ([]solid, []func(
 			// A cone or pyramid to the maximum keeps the share of its
 			// width that the axis's maximum leaves above its end.
 			taper := 1.0
-			switch g.Shape {
+			switch s.Shape {
 			case ShapeCone, ShapePyramid:
 				taper = 0
 			case ShapeConeToMax, ShapePyramidToMax:
@@ -943,7 +943,7 @@ func (rd *renderer) bars3D(p *projection, g *Group, x, y *dim) ([]solid, []func(
 				}
 			case ShapeBox, ShapeCylinder:
 			}
-			round := g.Shape == ShapeCylinder || g.Shape == ShapeCone || g.Shape == ShapeConeToMax
+			round := s.Shape == ShapeCylinder || s.Shape == ShapeCone || s.Shape == ShapeConeToMax
 			bar := bar3D{p: p, r: r, v0: v0, v1: v1, z0: z0, z1: z1, taper: taper, round: round}
 			sl := solid{z: (z0 + z1) / 2, cat: (p0 + p1) / 2, val: (v0 + v1) / 2}
 			sl.draw = func() { rd.drawBar3D(bar, fill, border) }

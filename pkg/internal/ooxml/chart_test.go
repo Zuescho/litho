@@ -311,6 +311,32 @@ func TestChartFromElement_DataLabelWidth(t *testing.T) {
 	}
 }
 
+// TestChartFromElement_SeriesShape checks that a series of a 3-D bar
+// group draws in the shape it states and the others in the group's.
+func TestChartFromElement_SeriesShape(t *testing.T) {
+	withShape := func(x, shape string) string {
+		return strings.Replace(x, "</c:ser>", `<c:shape val="`+shape+`"/></c:ser>`, 1)
+	}
+	for _, tc := range []struct {
+		group string
+		want  []chart.BarShape
+	}{
+		{`<c:shape val="pyramid"/>`, []chart.BarShape{chart.ShapeBox, chart.ShapePyramid, chart.ShapeConeToMax}},
+		{"", []chart.BarShape{chart.ShapeBox, chart.ShapeBox, chart.ShapeConeToMax}},
+	} {
+		plot := `<c:bar3DChart><c:barDir val="col"/><c:grouping val="clustered"/>` +
+			withShape(ser(0, "A", "", "1", "2"), "box") + ser(1, "B", "", "1", "2") + withShape(ser(2, "C", "", "1", "2"), "coneToMax") +
+			tc.group + `<c:axId val="1"/><c:axId val="2"/></c:bar3DChart>` +
+			`<c:catAx><c:axId val="1"/></c:catAx><c:valAx><c:axId val="2"/></c:valAx>`
+		g := readChart(t, chartXML("", `<c:view3D/>`, plot), false).Groups[0]
+		for i, w := range tc.want {
+			if i >= len(g.Series) || g.Series[i].Shape != w {
+				t.Errorf("group %q: series %d shape, want %v (%+v)", tc.group, i, w, g.Series)
+			}
+		}
+	}
+}
+
 func TestChartFromElement_View3D(t *testing.T) {
 	plot := `<c:bar3DChart><c:barDir val="col"/><c:grouping val="standard"/>` + ser(0, "A", "", "1", "2") +
 		`<c:gapDepth val="80"/><c:shape val="cylinder"/><c:axId val="1"/><c:axId val="2"/><c:axId val="3"/></c:bar3DChart>` +

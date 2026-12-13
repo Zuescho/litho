@@ -137,6 +137,7 @@ func (p *chartReader) group(e *Element) *chart.Group {
 			break
 		}
 		s := p.series(se, g, scatterLines, lineMarkers)
+		s.Shape = barShape(childVal(se, "shape"), g.Shape)
 		g.Series = append(g.Series, s)
 		i, ok := Int(childVal(se, "idx"))
 		if !ok {
@@ -164,26 +165,36 @@ func (p *chartReader) read3D(e *Element, g *chart.Group) {
 	if g.Kind != chart.Bar {
 		return
 	}
-	// A shape a series sets stands for the group's when the group sets
-	// none (21.2.2.162 shape is CT_Shape on the group and on each series).
-	shape := childVal(e, "shape")
-	if shape == "" {
-		if se := e.Child(NSChart, "ser"); se != nil {
-			shape = childVal(se, "shape")
-		}
-	}
-	switch shape {
+	g.Shape = barShape(childVal(e, "shape"), chart.ShapeBox)
+}
+
+// barShape returns the solid an ST_Shape value names (ECMA-376 Part 1,
+// 21.2.3.37), def for none or an unknown one. 21.2.2.162 shape is CT_Shape
+// on a bar group and on each of its series: a series that states one
+// draws its bars in it, the others in the group's.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx
+//     prints its Customer Service and More Work charts, whose groups
+//     state a pyramid and a cone and whose one series states a box, in
+//     boxes.
+func barShape(v string, def chart.BarShape) chart.BarShape {
+	switch v {
+	case "box":
+		return chart.ShapeBox
 	case "cylinder":
-		g.Shape = chart.ShapeCylinder
+		return chart.ShapeCylinder
 	case "cone":
-		g.Shape = chart.ShapeCone
+		return chart.ShapeCone
 	case "coneToMax":
-		g.Shape = chart.ShapeConeToMax
+		return chart.ShapeConeToMax
 	case "pyramid":
-		g.Shape = chart.ShapePyramid
+		return chart.ShapePyramid
 	case "pyramidToMax":
-		g.Shape = chart.ShapePyramidToMax
+		return chart.ShapePyramidToMax
 	}
+	return def
 }
 
 // maxTrendlines caps the trendlines of one series. Anti-DoS guard, not

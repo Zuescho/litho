@@ -362,7 +362,8 @@ type Group struct {
 	// (ECMA-376 Part 1, 21.2.3.17 ST_Grouping standard on a 3-D chart).
 	Rows bool
 	// Shape is the solid a three-dimensional bar group draws its bars as
-	// (21.2.2.162 shape).
+	// (21.2.2.162 shape), where a series states none of its own
+	// ([Series.Shape]).
 	Shape BarShape
 	// GapDepth is the depth between the rows of a three-dimensional
 	// group, as a percentage of a bar's depth, 150 by default (21.2.2.74
@@ -453,6 +454,10 @@ type Series struct {
 	// Index orders the series for the automatic colours and markers
 	// (ECMA-376 Part 1, 21.2.2.84 idx).
 	Index int
+	// Shape is the solid the series' bars are drawn as in a
+	// three-dimensional bar group: its own (21.2.2.162 shape), else its
+	// group's.
+	Shape BarShape
 	// Name is the series' name, as the legend shows it.
 	Name string
 	// NameRef is the range the series' name comes from, as written, ""
