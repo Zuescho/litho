@@ -989,8 +989,15 @@ func arith(op byte, a, b fval) fval {
 }
 
 // compareValues compares a and b by op as Calc does: numbers by value,
-// texts case-insensitively, a number before a text before a boolean, the
-// empty value as 0 or "".
+// equal when they agree but for their last bits ([cmpFloat]), texts
+// case-insensitively, a number before a text before a boolean, the empty
+// value as 0 or "".
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: v2FxTestFiles/spreadsheet/O12_templates/VendorRatingCriteriaWorkbook_TP10192758.xltx
+//     shades none of its subtotals under the rule D40 <> 1, D40 caching
+//     the sum 0.99999999999999989.
 func compareValues(op string, a, b Value) fval {
 	if a.Kind == Error {
 		return fval{v: a}
@@ -1019,12 +1026,7 @@ func compareValues(op string, a, b Value) fval {
 		if rank(a) == 1 {
 			cmp = strings.Compare(strings.ToLower(a.Text), strings.ToLower(b.Text))
 		} else {
-			switch {
-			case a.Number < b.Number:
-				cmp = -1
-			case a.Number > b.Number:
-				cmp = 1
-			}
+			cmp = cmpFloat(a.Number, b.Number)
 		}
 	}
 	var r bool
