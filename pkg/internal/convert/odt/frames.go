@@ -521,9 +521,17 @@ func (b *builder) placedLink(link *layout.Node) *layout.Node {
 
 // inlineFrame appends a drawing element met in a paragraph's text (ODF
 // 1.3, Part 3, 10): a frame anchored as a character is an atomic inline
-// box on the line; one anchored to the paragraph or a character floats
-// beside the text as style:wrap says, or sits in the flow above the
-// paragraph when nothing wraps around it; draw:a makes its frame a link.
+// box on the line, its fo:margin room around it in the line; one anchored
+// to the paragraph or a character floats beside the text as style:wrap
+// says, or sits in the flow above the paragraph when nothing wraps around
+// it; draw:a makes its frame a link.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/bnc800714.fodt sets a frame of Writer's
+//     built-in Frame style, 0.201 cm margins, as a character alone on its
+//     line; LibreOffice prints its border 0.2 cm in from the line's start
+//     and top, and the next line 0.2 cm under its bottom edge.
 func (b *builder) inlineFrame(c *odf.Element, out *[]*layout.Node, ws *wsState, depth int) {
 	if c.Is(odf.NSDraw, "a") {
 		var kids []*layout.Node
@@ -558,6 +566,13 @@ func (b *builder) inlineFrame(c *odf.Element, out *[]*layout.Node, ws *wsState, 
 			n.Style = &st
 		}
 		n.Style.VerticalAlign = css.VerticalAlign{Kind: css.Baseline}
+		if m := frameMargins(g.props); m != ([4]float64{}) {
+			st := *n.Style
+			for i := range m {
+				st.Margin[i] = css.Pts(m[i])
+			}
+			n.Style = &st
+		}
 		switch g.vpos {
 		case "middle", "center":
 			n.Style.VerticalAlign = css.VerticalAlign{Kind: css.Middle}

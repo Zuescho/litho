@@ -50,3 +50,19 @@ func TestFrameAtBottomByLeastHeight(t *testing.T) {
 		t.Errorf("frame text at %.2f (found %v), want just under %.2f", l.y, ok, top)
 	}
 }
+
+// its margins around it in its line (see [builder.inlineFrame]).
+func TestAsCharFrameMargins(t *testing.T) {
+	content := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties fo:margin-left="1cm" fo:margin-right="0cm" fo:margin-top="1cm" fo:margin-bottom="1cm" fo:padding="0cm" fo:border="none" style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>`
+	body := `<text:p><draw:frame draw:style-name="fr" text:anchor-type="as-char" svg:width="3cm"><draw:text-box fo:min-height="1cm"><text:p>inner</text:p></draw:text-box></draw:frame></text:p><text:p>after</text:p>`
+	out := convertDoc(t, doc{contentAuto: content, body: body}.pack(t), office.Options{})
+	ls := lines(out.Pages[0])
+	in, _ := lineWith(ls, "inner")
+	after, _ := lineWith(ls, "after")
+	if margin := 2 * 72 / 2.54; in.x < margin+28 {
+		t.Errorf("frame text at x %.2f, want past the 1 cm margin, %.2f", in.x, margin+28)
+	}
+	if after.y-in.y < 2*72/2.54-1 {
+		t.Errorf("next line %.2f pt under the frame's text, want past its 1 cm height and its 1 cm bottom margin", after.y-in.y)
+	}
+}
