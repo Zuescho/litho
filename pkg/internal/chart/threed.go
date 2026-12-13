@@ -295,7 +295,8 @@ func (v *View3D) depthPercent() float64 {
 // layout sizes the projection for g0 against the category dimension x and
 // returns the front plane: inside inner, the rectangle the projected plot
 // fills, for the oblique view, or under [OfficeRules] the box its height
-// percentage or the plot area's proportions give, centred on it
+// percentage or the plot area's proportions give (officeRowsHeight of them
+// for series in rows of their own), centred on it
 // (proportioned); centred on it for the turned view. A solid
 // is as deep as a bar is wide, scaled by the view's depth percentage; a
 // row adds the group's gap depth; the plot is as deep as its rows.
@@ -371,8 +372,11 @@ func (p *projection) layout(rd *renderer, g0 *Group, x *dim, inner typeset.Rect)
 		hp, w, h := p.hp, float64(officeRightAngleFill*inner.Width), float64(officeRightAngleFill*inner.Height)
 		if p.hp == 0 {
 			hp, w, h = inner.Height/inner.Width, inner.Width-officeRightAngleMargin, inner.Height-officeRightAngleMargin
-			if p.horizontal {
+			switch {
+			case p.horizontal:
 				hp = inner.Width / inner.Height
+			case g0.Rows:
+				hp, w, h = float64(officeRowsHeight*hp), inner.Width, inner.Height
 			}
 		}
 		front := p.proportioned(inner, ratio, hp, w, h)
@@ -476,6 +480,31 @@ const officeRightAngleFill = 0.983
 //     and 86.2, this rule 118.6 and 82.5. Their automatic plot areas are
 //     not measured.
 const officeRightAngleMargin = 4.84
+
+// officeRowsHeight is the share of the plot area's height over its width
+// that the front plane of Office's right-angled box of columns takes, high
+// over wide, when the view states no height percentage and the group's
+// series stand in rows of their own (ECMA-376 Part 1, 21.2.3.17
+// ST_Grouping standard): the box with its depth's rise fills the plot
+// area's width or height, whichever binds, and is centred on it. It is
+// the turned view's rule for such a group (officeAutoHeight); a group of
+// one row keeps the plot area's proportions (officeRightAngleMargin).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: 3-D cylinders of one series in rows, rotX 23, rotY 45,
+//     the plot area placed 317.0 by 98.4 pt and 317.0 by 131.2 pt: front
+//     planes 0.188 and 0.248 high over wide for plot areas of 0.310 and
+//     0.414, 0.607 and 0.599 of them; the box with its depth 316.86 pt
+//     wide, the plot area's width, centred on its height within 0.1 pt.
+//     The value axes count by 2 and by 1 on their front planes, 50.69 and
+//     67.61 pt high, where a front plane of the plot area's proportions
+//     counts by 1 and by 1.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content's chart 3,
+//     the same chart in a plot area placed 276.45 by 97.6 pt: the box
+//     276.42 pt wide, its front plane 236.7 by 50.1 pt, 0.60 of the plot
+//     area's proportions; its value axis 0 to 4 by 2.
+const officeRowsHeight = 0.6
 
 // proportioned sizes the front plane of the oblique view whose value axis
 // is hp times as long as its category axis, the box with its depth's rise

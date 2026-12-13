@@ -1062,3 +1062,28 @@ func TestProjection_TurnedClusteredKeepsPlotProportions(t *testing.T) {
 		t.Errorf("front plane of rows %.2f by %.2f, want the rows' rule, under 0.7 of the plot area's proportions", f.Width, f.Height)
 	}
 }
+
+// TestProjection_RightAngleRowsTakeTheRowsHeight sizes Office's
+// right-angled box of one series in rows of its own, without hPercent, as
+// Excel draws BusinessPerformancetest21's cylinders: the front plane 0.6
+// of the plot area's proportions, the box with its depth filling the plot
+// area's width, centred on its height.
+func TestProjection_RightAngleRowsTakeTheRowsHeight(t *testing.T) {
+	c := turned3D()
+	c.View3D = &View3D{RotX: 23, RotY: 45, Depth: 100, RightAngle: true}
+	c.Groups[0].Series[0].Values = Data{Values: nums(2, 1, 3, 4, 2), Cached: true}
+	rd := &renderer{ctx: context.Background(), c: c}
+	p := rd.threeD(c.Groups[0])
+	inner := typeset.Rect{X: 77.52, Y: 108.3, Width: 317.0, Height: 98.4}
+	f := p.layout(rd, c.Groups[0], &dim{category: true, n: 5, between: true}, inner)
+	if got, want := f.Height/f.Width, 0.6*inner.Height/inner.Width; math.Abs(got-want) > 1e-9 {
+		t.Errorf("front plane %.2f by %.2f, %.4f high over wide, want %.4f", f.Width, f.Height, got, want)
+	}
+	b := p.box(f)
+	if math.Abs(b.Width-inner.Width) > 1e-6 || math.Abs(b.Y+b.Height/2-(inner.Y+inner.Height/2)) > 1e-6 {
+		t.Errorf("box %+v, want the plot area's width %.2f, centred on its height", b, inner.Width)
+	}
+	if math.Abs(f.Height-50.69) > 1.5 {
+		t.Errorf("front plane %.2f pt high, want Excel's 50.69 within 1.5 pt", f.Height)
+	}
+}
