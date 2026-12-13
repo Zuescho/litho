@@ -684,7 +684,7 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.Width = css.Dimension{Kind: css.Percent, Value: tp.width.v}
 	}
 	sized := contentSized(&tp, cells)
-	fitted := !sized && fitsText(&tp, cells, d.settings.compat)
+	fitted := !sized && fitsText(&tp, cells, d.settings.compat, d.inCell > 0)
 	if fitted {
 		tableSt.TableLayout = css.TableAuto
 		tableSt.Width = css.Dimension{Kind: css.Auto}
@@ -1096,7 +1096,9 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 // 17.5.2.2). From Word 2013's compatibility mode (compat 15), a table
 // holding a cell that spans columns (17.4.17 gridSpan) fits the same
 // way, a spanning cell wrapping within its columns, and so does a
-// floating table (17.4.57 tblpPr); before it both keep their grid.
+// floating table (17.4.57 tblpPr); before it both keep their grid, but
+// for a floating table in a table cell (nested), which fits its cell in
+// every mode.
 //
 // # Corpus evidence
 //
@@ -1120,8 +1122,12 @@ func contentSized(tp *tableProps, rows [][]*cellRef) bool {
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/complexDocx/complex_tables.docx:
 //     in an earlier mode, a table of auto width with spanning cells
 //     prints at its grid.
-func fitsText(tp *tableProps, rows [][]*cellRef, compat int) bool {
-	if compat < 15 && (tp.floating != nil || spans(rows)) {
+//   - probe, docx: n02-docx-nested-tables-compat14 F2: in compat 14 a
+//     floating table of grid 2 by 2500 twips in an autofit cell of 3000
+//     prints 138.8 points wide, its cell's text width, the cell 150
+//     points, as n01 prints it in compat 15.
+func fitsText(tp *tableProps, rows [][]*cellRef, compat int, nested bool) bool {
+	if compat < 15 && (tp.floating != nil && !nested || spans(rows)) {
 		return false
 	}
 	return !boolOf(tp.layoutFixed) && (tp.width == nil || tp.width.kind == "auto" || tp.width.v <= 0)

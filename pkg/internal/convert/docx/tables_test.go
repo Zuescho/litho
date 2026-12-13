@@ -1045,7 +1045,8 @@ func TestTables_FixedFloorSkipsSpannedColumns(t *testing.T) {
 
 // TestTables_FloatingFitsFromWord2013 fits a floating autofit table of no
 // width, and one with spanning cells, to the text from Word 2013's
-// compatibility mode, and keeps their grid before it (see fitsText).
+// compatibility mode, and keeps their grid before it but in a table cell
+// (see fitsText).
 func TestTables_FloatingFitsFromWord2013(t *testing.T) {
 	t.Parallel()
 	floating := &tableProps{floating: &ooxml.Element{}}
@@ -1055,15 +1056,18 @@ func TestTables_FloatingFitsFromWord2013(t *testing.T) {
 		tp     *tableProps
 		rows   [][]*cellRef
 		compat int
+		nested bool
 		want   bool
 	}{
-		{"floating, 15", floating, nil, 15, true},
-		{"floating, 14", floating, nil, 14, false},
-		{"spanned, 15", &tableProps{}, spanned, 15, true},
-		{"spanned, 14", &tableProps{}, spanned, 14, false},
-		{"plain, 14", &tableProps{}, nil, 14, true},
+		{"floating, 15", floating, nil, 15, false, true},
+		{"floating, 14", floating, nil, 14, false, false},
+		{"floating in a cell, 14", floating, nil, 14, true, true},
+		{"spanned, 15", &tableProps{}, spanned, 15, false, true},
+		{"spanned, 14", &tableProps{}, spanned, 14, false, false},
+		{"spanned in a cell, 14", &tableProps{}, spanned, 14, true, false},
+		{"plain, 14", &tableProps{}, nil, 14, false, true},
 	} {
-		if got := fitsText(tc.tp, tc.rows, tc.compat); got != tc.want {
+		if got := fitsText(tc.tp, tc.rows, tc.compat, tc.nested); got != tc.want {
 			t.Errorf("%s: fits %v, want %v", tc.name, got, tc.want)
 		}
 	}
