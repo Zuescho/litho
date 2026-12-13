@@ -464,6 +464,31 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 	}
 }
 
+// TestRender_OfficeOutsideEndGap holds a workbook's label outside the end
+// of its sector officeOutsideGap past the rim, a presentation's
+// labelSpacing.
+func TestRender_OfficeOutsideEndGap(t *testing.T) {
+	for _, pp := range []bool{false, true} {
+		s := &Series{Values: Data{Values: nums(1, 1), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowValue: true, Placement: LabelOutsideEnd, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+		c := &Chart{Rules: OfficeRules, PowerPoint: pp, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		cx, _, r, _ := officePieGeometry(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}), 10)
+		left := math.Inf(1)
+		walk(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}), 0, func(fr typeset.Fragment, _ int) {
+			if tx, ok := fr.(*typeset.Text); ok && tx.Origin.X > cx {
+				left = math.Min(left, tx.Origin.X)
+			}
+		})
+		want := officeOutsideGap(r, 10)
+		if pp {
+			want = labelSpacing
+		}
+		if math.Abs(left-cx-r-want) > 0.05 {
+			t.Errorf("presentation %v: label %.2f past the rim, want %.2f", pp, left-cx-r, want)
+		}
+	}
+}
+
 // TestOfficeRimReach holds officeRimReach to its box's far corner on the
 // circle officeRimInset inside the rim, and to the centre for a box wider
 // than the pie.
