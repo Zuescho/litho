@@ -1194,3 +1194,55 @@ func TestTables_NestedHeaderRowsDoNotRepeat(t *testing.T) {
 		}
 	}
 }
+
+// TestTables_PercentWidthScalesGrid locks that a fixed table of a
+// percentage width lays its grid out at that share of its room in Word
+// 2013's compatibility mode: four grid columns of 117 points, 468 in all,
+// at 100 % of an A5 page's 275.55 points between its margins print 68.9
+// points apart, each cell's text inside the page, as Word prints them.
+// An earlier mode keeps the grid.
+func TestTables_PercentWidthScalesGrid(t *testing.T) {
+	t.Parallel()
+	var cells strings.Builder
+	for _, s := range []string{"A", "B", "C", "D"} {
+		cells.WriteString(`<w:tc><w:tcPr><w:tcW w:w="1250" w:type="pct"/></w:tcPr><w:p><w:r><w:t>` + s + `</w:t></w:r></w:p></w:tc>`)
+	}
+	body := `<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/></w:tblPr><w:tblGrid>` +
+		strings.Repeat(`<w:gridCol w:w="2340"/>`, 4) + `</w:tblGrid><w:tr>` + cells.String() + `</w:tr></w:tbl><w:p/>` +
+		`<w:sectPr><w:pgSz w:w="8391" w:h="11906"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr>`
+	settings := func(mode string) map[string]string {
+		return map[string]string{"word/settings.xml": `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="` + mode + `"/></w:compat></w:settings>`}
+	}
+	for _, c := range []struct {
+		mode string
+		step float64
+	}{
+		{"15", (8391.0 - 2880) / 20 / 4},
+		{"14", 117},
+	} {
+		doc := convertBytes(t, docx(t, body, settings(c.mode)), office.Options{})
+		var xs []float64
+		var walk func(frags []typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					if len(v.Glyphs) > 0 {
+						xs = append(xs, v.Origin.X)
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(doc.Pages[0].Content)
+		if len(xs) != 4 {
+			t.Fatalf("compat %s: %d texts, want 4", c.mode, len(xs))
+		}
+		for i := 1; i < 4; i++ {
+			if d := xs[i] - xs[i-1]; math.Abs(d-c.step) > 0.01 {
+				t.Errorf("compat %s: column %d starts %.2f points after the one before, want %.2f", c.mode, i+1, d, c.step)
+			}
+		}
+	}
+}

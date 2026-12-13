@@ -782,10 +782,14 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 	case banded:
 		d.placeBandTable(tbl, tp.floating, shift, width)
 	}
-	for _, g := range grid {
+	shares := gridShares(grid, *tableSt, d.settings.compat)
+	for i, g := range grid {
 		cs := d.blockOf()
 		cs.Display = css.TableColumn
-		if !sized {
+		switch {
+		case shares != nil:
+			cs.Width = css.Dimension{Kind: css.Percent, Value: shares[i]}
+		case !sized:
 			cs.Width = css.Pts(g)
 		}
 		tbl.Children = append(tbl.Children, &layout.Node{Kind: layout.Element, Style: d.share(&cs)})
@@ -1021,6 +1025,47 @@ func endsWithTableMark(tc *ooxml.Element) bool {
 		prev, last = last, k
 	}
 	return last != nil && prev != nil && last.Is(w, "p") && prev.Is(w, "tbl") && emptyParagraph(last) && last.Child(w, "pPr").Child(w, "numPr") == nil
+}
+
+// gridShares returns each grid column's share of the grid's width when the
+// table of style st is laid out on its grid at a percentage of its room
+// (17.4.63 tblW of type pct under a fixed layout) in a document of Word
+// 2013's compatibility mode or later (compat 15), nil otherwise. Word
+// scales such a grid to the table's width, keeping the columns'
+// proportions; CSS's fixed layout makes a table as wide as columns stated
+// in points when they pass its width (CSS 2.1, 17.5.2.1), so the columns
+// are stated as their shares of it. In earlier modes Word keeps a grid
+// that runs past the room by the cells' side margins, the table's edges
+// set out by them.
+//
+// # Corpus evidence
+//
+//   - litho/docx paper-mixed-sizes, paper-b5-portrait (compat 15): a
+//     table of tblW 5000 pct and four 2340-twip grid columns (468 points)
+//     on A5 and B5 pages prints between the margins in Word, four columns
+//     of 68.8 points across A5's 275.6, where the grid in points ran 192
+//     points past them.
+//   - openxmlsdk/docx O12_templates/Framework_for_KPIs_TP10203699.dotx
+//     (no compatibility mode): a table of tblW 5000 pct over a grid 216
+//     twips wider than its 12,240-twip room, two cell margins of 108,
+//     prints on its grid; scaled to the room, its layout falls from 0.751
+//     to 0.725.
+func gridShares(grid []float64, st css.Style, compat int) []float64 {
+	if compat < 15 || st.TableLayout != css.TableFixed || st.Width.Kind != css.Percent {
+		return nil
+	}
+	total := 0.0
+	for _, g := range grid {
+		total += g
+	}
+	if total <= 0 {
+		return nil
+	}
+	shares := make([]float64, len(grid))
+	for i, g := range grid {
+		shares[i] = g / total
+	}
+	return shares
 }
 
 // gridFromCells sets the columns of grid, a table's grid that its rows
