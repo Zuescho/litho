@@ -144,6 +144,7 @@ func applyText(st *css.Style, t textState, inline bool) {
 	if t.scale > 0 && t.scale != 1 {
 		st.TextScale = t.scale
 	}
+	t.hyphen.apply(st)
 	if !inline {
 		return
 	}
@@ -425,6 +426,7 @@ func (b *builder) applyPara(st *css.Style, p paraState, t textState) {
 		// padding and borders staying where they are.
 		st.Margin[css.Left], st.Margin[css.Right] = st.Margin[css.Right], st.Margin[css.Left]
 	}
+	st.HyphenateLadder = uint8(p.ladder) //nolint:gosec // at most maxHyphenLadder, 255
 	st.Border = p.border
 	strokeBorders(st)
 	st.WriterIndents = true

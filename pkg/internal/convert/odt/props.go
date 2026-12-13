@@ -75,6 +75,9 @@ type textState struct {
 	noAutospace bool
 	lang        string
 	country     string
+	// hyphen holds fo:hyphenate and Writer's limits of automatic
+	// hyphenation ([hyphenation]).
+	hyphen hyphenation
 	// scripts are the size, weight, posture and language of Asian and
 	// complex text, which a style sets apart from the Western text's.
 	scripts [2]scriptText
@@ -359,6 +362,7 @@ func (b *builder) foldText(t textState, layer odf.Props, pct percentRule) textSt
 	if v, ok := layer.Lookup("fo:country"); ok {
 		t.country = v
 	}
+	t.hyphen = t.hyphen.fold(layer)
 	return t
 }
 
@@ -579,6 +583,9 @@ type paraState struct {
 	lineBreak, punctWrap string
 	// autospace is style:text-autospace, "" where no style sets it.
 	autospace string
+	// ladder is fo:hyphenation-ladder-count, the most lines in a row
+	// ending with a hyphen, 0 for no-limit or where no style sets it.
+	ladder int
 }
 
 // sideNames are the side suffixes of the fo:margin, fo:padding and
@@ -640,6 +647,12 @@ func foldPara(p paraState, layer odf.Props) paraState {
 	if v, ok := layer.Lookup("style:line-spacing"); ok {
 		if pt, ok := odf.Length(v); ok {
 			p.line, p.lineVal = lineSpacing, pt
+		}
+	}
+	if v, ok := layer.Lookup("fo:hyphenation-ladder-count"); ok {
+		p.ladder = 0
+		if n, err := intconv.Atoi32(v); err == nil && n > 0 {
+			p.ladder = min(n, maxHyphenLadder)
 		}
 	}
 	if v, ok := layer.Lookup("fo:keep-with-next"); ok {
