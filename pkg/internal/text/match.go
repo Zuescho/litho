@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"github.com/go-text/typesetting/language"
 	xlanguage "golang.org/x/text/language"
@@ -32,12 +33,39 @@ func familyKey(name string) string {
 	if len(name) >= 2 && name[0] == '"' && name[len(name)-1] == '"' {
 		name = name[1 : len(name)-1]
 	}
-	return strings.Map(func(r rune) rune {
-		if r == ' ' || r == '\t' {
-			return -1
+	name = strings.TrimSpace(name)
+	// A name of ASCII letters, as nearly every one is, folds in one pass:
+	// one already folded costs nothing, another one copy.
+	folded := true
+	for i := 0; i < len(name); i++ {
+		switch c := name[i]; {
+		case c >= utf8.RuneSelf:
+			return strings.Map(func(r rune) rune {
+				if r == ' ' || r == '\t' {
+					return -1
+				}
+				return r
+			}, strings.ToLower(name))
+		case c == ' ' || c == '\t' || 'A' <= c && c <= 'Z':
+			folded = false
 		}
-		return r
-	}, strings.ToLower(strings.TrimSpace(name)))
+	}
+	if folded {
+		return name
+	}
+	var buf [64]byte
+	b := buf[:0]
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		if c == ' ' || c == '\t' {
+			continue
+		}
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		b = append(b, c)
+	}
+	return string(b)
 }
 
 // isASCII reports whether s holds ASCII bytes alone.
