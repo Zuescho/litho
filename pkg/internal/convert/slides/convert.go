@@ -73,6 +73,10 @@ type builder struct {
 	// drawn holds the line bounds drawnMetrics found, by the first run of
 	// a paragraph and the size.
 	drawn map[drawnKey]drawnBounds
+	// runLines holds the line box of each run of the paragraph being
+	// built that has been measured, a zero height for one that has not
+	// ([builder.runLineBox]).
+	runLines []lineBox
 	// own holds, by run, the face that draws it whole (ownFace).
 	own map[*Run]ownBounds
 	// faces holds the faces faceOf matched.

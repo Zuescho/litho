@@ -1656,6 +1656,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		lf = emptyFit
 	}
 	lb := b.lines(p, bigTS, lf, body.FontLineSpacing, runs, big)
+	b.runLines = append(b.runLines[:0], make([]lineBox, len(runs))...)
 	if body.Stacked {
 		lb = b.stackedLine(p, bigTS, lf)
 	}
@@ -1840,9 +1841,11 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 			row, sub = nil, nil
 			bs := st
 			if runLines {
-				c := *st
-				c.RunLine = b.runLine(p, runs[k:k+1], lf, body)
-				bs = &c
+				if rl := b.runLine(p, runs, k, lf, body); rl != st.RunLine {
+					c := *st
+					c.RunLine = rl
+					bs = &c
+				}
 			}
 			node.Children = append(node.Children, &layout.Node{Kind: layout.LineBreak, Style: bs})
 			continue
@@ -1886,7 +1889,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		}
 		rlb := lb
 		if runLines {
-			is.RunLine = b.runLine(p, runs[k:k+1], lf, body)
+			is.RunLine = b.runLine(p, runs, k, lf, body)
 			rlb = lineBox{height: is.RunLine.Height, ascent: is.RunLine.Ascent}
 		}
 		href := r.Href
@@ -1934,9 +1937,9 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 			st.Padding[css.Bottom] = css.Pts(st.Padding[css.Bottom].Value + empty.height)
 		} else {
 			zs := st
-			if runLines {
+			if rl := (css.RunLine{Ascent: empty.ascent, Height: empty.height}); runLines && rl != st.RunLine {
 				c := *st
-				c.RunLine = css.RunLine{Ascent: empty.ascent, Height: empty.height}
+				c.RunLine = rl
 				zs = &c
 			}
 			node.Children = append(node.Children, &layout.Node{Kind: layout.Text, Style: zs, Text: "\u200b"})
@@ -1952,12 +1955,27 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	return node
 }
 
-// runLine returns the line box a run of runs, one run, takes on a line of
-// paragraph p at the scaling f (see [css.RunLine]): the line of its own
-// face and size, spaced as the paragraph's lines are.
-func (b *builder) runLine(p *Paragraph, runs []Run, f fit, body *TextBody) css.RunLine {
-	lb := b.lines(p, b.textStyle(&runs[0].Style, f.font), f, body.FontLineSpacing, runs, &runs[0].Style)
+// runLine returns the line box run k of runs takes on a line of paragraph
+// p at the scaling f (see [css.RunLine]): the line of its own face and
+// size, spaced as the paragraph's lines are.
+func (b *builder) runLine(p *Paragraph, runs []Run, k int, f fit, body *TextBody) css.RunLine {
+	lb := b.runLineBox(p, runs, k, f, body)
 	return css.RunLine{Ascent: lb.ascent, Height: lb.height}
+}
+
+// runLineBox is the line box behind runLine, measured once a run of the
+// paragraph being built ([builder.runLines]): a measured line is never of
+// no height ([builder.lines]).
+func (b *builder) runLineBox(p *Paragraph, runs []Run, k int, f fit, body *TextBody) lineBox {
+	if k < len(b.runLines) && b.runLines[k].height > 0 {
+		return b.runLines[k]
+	}
+	r := &runs[k]
+	lb := b.lines(p, b.textStyle(&r.Style, f.font), f, body.FontLineSpacing, runs[k:k+1], &r.Style)
+	if k < len(b.runLines) {
+		b.runLines[k] = lb
+	}
+	return lb
 }
 
 // firstLine returns the line box of the first line of paragraph p, which
@@ -1979,8 +1997,7 @@ func (b *builder) firstLine(p *Paragraph, runs []Run, boxes []*formula.Box, f fi
 		if k < len(boxes) && boxes[k] != nil {
 			continue
 		}
-		r := &runs[k]
-		ts := b.lines(p, b.textStyle(&r.Style, f.font), f, body.FontLineSpacing, runs[k:k+1], &r.Style)
+		ts := b.runLineBox(p, runs, k, f, body)
 		lb.height = max(lb.height, ts.height)
 		depth = max(depth, ts.height-ts.ascent)
 		lb.text = max(lb.text, ts.text)
