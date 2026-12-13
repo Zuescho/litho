@@ -1840,6 +1840,13 @@ func (rd *renderer) titleBlock(d *dim) *block {
 		st.Rotation = 0
 		return rd.stackLetters(d.ax.Title.Text, st, float64(rd.page.Height*officeSideTitleWrap))
 	}
+	if d.ax.Title.Stacked && rd.office() {
+		// Under or over the plot area its columns reach down the page as
+		// far as an unturned title beside it reaches across
+		// (officeTitleReach).
+		st.Rotation = 0
+		return rd.stackLetters(d.ax.Title.Text, st, float64(rd.page.Height*officeTitleReach))
+	}
 	return rd.measure(d.ax.Title.Text, st, maxW)
 }
 
@@ -1924,6 +1931,10 @@ func (rd *renderer) axisTitle(d *dim, ext, plot typeset.Rect) {
 		gap := dy + float64(h/2)
 		if office {
 			gap = officeAxisTitlePad + float64(officeTitleRoom(d, b)/2)
+			if b.cols != nil {
+				// The lead stands between the labels and the columns.
+				gap += officeStackedTitleLead / 2
+			}
 		}
 		if d.outside > 0 {
 			cy = ext.Y - gap

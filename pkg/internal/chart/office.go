@@ -755,6 +755,9 @@ func (rd *renderer) officeRoom(bb, inner typeset.Rect, dims []*dim) typeset.Rect
 func officeTitleRoom(d *dim, b *block) float64 {
 	w, h := b.rotated()
 	if !d.vertical {
+		if b.cols != nil {
+			return h + officeStackedTitleLead
+		}
 		return h
 	}
 	if b.style.Rotation == 0 && b.cols == nil {
@@ -793,8 +796,9 @@ const (
 
 // officeTitleReach is the share of the chart's width at which a line of
 // the unturned title of an axis beside the plot area, or of a turned
-// view's series axis, wraps: the reach of a title away from the plot
-// area, where officeSideTitleWrap is its length along the axis.
+// view's series axis, wraps, and of its height that a column of a stacked
+// title under or over the plot area holds: the reach of a title away from
+// the plot area, where officeSideTitleWrap is its length along the axis.
 //
 // # Corpus evidence
 //
@@ -809,7 +813,24 @@ const (
 //     Excel, charts 387 pt wide: "Horizontal Title" kept on one line,
 //     "Fill & Inner Shadow" broken after "Inner", the series axis's "Fill
 //     & Perspective Shadow" on three lines: under 0.185 of the width.
+//   - probe, xlsx: Excel's 10 pt bold "Text Direction" stacked under flat
+//     columns, letters 14.22 pt apart: columns of one, two and four letters
+//     in charts 145.2, 203.3 and 348.5 pt high, between 0.163 and 0.196 of
+//     the height. Axis_Title-O12's chart 8, 209 pt high: two letters.
 const officeTitleReach = 0.18
+
+// officeStackedTitleLead is the room, in points, a stacked title under or
+// over the plot area keeps from the axis labels besides its columns' height
+// (officeTitleRoom).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: Excel's 10 pt bold "Text Direction" stacked under flat
+//     columns in columns of one, two and four letters (charts 145.2, 203.3
+//     and 348.5 pt high): the letters stand where a block of their cells
+//     put under the labels would stand, the plot area ending 3.05, 3.08
+//     and 3.12 pt higher than such a block leaves it.
+const officeStackedTitleLead = 3.1
 
 // officeUprightTitleInset pads each side of the unturned title of an axis
 // beside the plot area, in points.

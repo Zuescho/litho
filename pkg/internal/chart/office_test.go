@@ -1861,3 +1861,31 @@ func TestTitleBlock_UnturnedSideTitleWrapsAtItsReach(t *testing.T) {
 		}
 	}
 }
+
+// TestTitleBlock_StackedUnderThePlot stacks the title of an axis across
+// the page in columns as tall as officeTitleReach of the chart's height
+// allows, as Excel stacks "Text Direction" under its plot area in columns
+// of one, two and four letters in charts 145.2, 203.3 and 348.5 pt high,
+// and keeps officeStackedTitleLead more room for it than its columns take.
+func TestTitleBlock_StackedUnderThePlot(t *testing.T) {
+	for _, tc := range []struct {
+		height      float64
+		cells, cols int
+	}{
+		{145.2, 1, 8},
+		{203.3, 2, 4},
+		{348.5, 4, 2},
+	} {
+		c := officeChart(1, 2, 3)
+		c.Axes[0].Title = &Title{Text: "ABCD EFGH", Style: TextStyle{Size: 10}, Stacked: true}
+		rd := &renderer{ctx: context.Background(), fonts: ahem(t), c: c, page: typeset.Rect{Width: 400, Height: tc.height}}
+		d := &dim{ax: c.Axes[0]}
+		b := rd.titleBlock(d)
+		if b == nil || len(b.cols) != tc.cols || len(b.cols[0]) != tc.cells {
+			t.Fatalf("chart %.1f pt high: title %+v, want %d columns of %d letters", tc.height, b, tc.cols, tc.cells)
+		}
+		if got, want := officeTitleRoom(d, b), b.h+officeStackedTitleLead; got != want {
+			t.Errorf("chart %.1f pt high: room %.2f, want %.2f", tc.height, got, want)
+		}
+	}
+}
