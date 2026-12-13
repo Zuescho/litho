@@ -267,6 +267,9 @@ type frameGeom struct {
 	bare bool
 	// inCell marks a frame anchored in a table cell's content.
 	inCell bool
+	// minH is the fo:min-height of the frame's draw:text-box, 0 for
+	// none: the least height of a frame that states no svg:height.
+	minH float64
 }
 
 // geometry reads a drawing element's geometry and graphic style.
@@ -294,6 +297,11 @@ func (b *builder) geometry(c *odf.Element) frameGeom {
 	}
 	if !g.hasH {
 		g.h, g.hasH = odf.Length(c.A(odf.NSFO, "min-height"))
+	}
+	if tb := c.Child(odf.NSDraw, "text-box"); tb != nil {
+		if h, ok := odf.Length(tb.A(odf.NSFO, "min-height")); ok && h > 0 {
+			g.minH = h
+		}
 	}
 	g.x, _ = odf.Length(c.A(odf.NSSVG, "x"))
 	g.y, _ = odf.Length(c.A(odf.NSSVG, "y"))
@@ -1017,15 +1025,26 @@ func (b *builder) frameFirst(kids []*layout.Node, st *css.Style) ([]*layout.Node
 // (page-content, margins, border and padding inside, the header and
 // footer included); a relation to the paragraph Writer measures from the
 // page's content area too when the frame is placed against the page
-// vertically.
+// vertically. A text frame that states no height is placed at its text
+// box's minimum height.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfimport/PageBackground.odt places two text
+//     frames of no svg:height and a 4 cm fo:min-height at the bottom of
+//     the page's content area; LibreOffice prints them 4 cm tall, their
+//     bottom edges on the content area's.
 func (b *builder) pagePosition(g frameGeom) (float64, float64) {
 	pg := b.currentGeom()
 	pw, ph := pg.box.Width, pg.box.Height
 	left, right := pg.box.Margin[css.Left], pw-pg.box.Margin[css.Right]
-	w, h := 0.0, 0.0
+	w := 0.0
 	if g.hasW {
 		w = g.w
 	}
+	// A text frame of no stated height is at least its text box's
+	// minimum height, which places it against the bottom.
+	h := g.minH
 	if g.hasH {
 		h = g.h
 	}

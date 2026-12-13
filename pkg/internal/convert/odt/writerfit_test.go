@@ -37,3 +37,16 @@ func TestCellLinesNoOrphans(t *testing.T) {
 		t.Errorf("page 1 = %q, want the cell's first line at its foot", pageText(out.Pages[0]))
 	}
 }
+
+// at its text box's least height (see [builder.pagePosition]).
+func TestFrameAtBottomByLeastHeight(t *testing.T) {
+	content := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties style:vertical-pos="bottom" style:vertical-rel="page-content" style:horizontal-pos="left" style:horizontal-rel="page-content" fo:padding="0cm" fo:border="none"/></style:style>`
+	body := `<draw:frame draw:style-name="fr" text:anchor-type="page" text:anchor-page-number="1" svg:width="5cm"><draw:text-box fo:min-height="4cm"><text:p>low</text:p></draw:text-box></draw:frame><text:p>x</text:p>`
+	out := convertDoc(t, doc{contentAuto: content, body: body}.pack(t), office.Options{})
+	l, ok := lineWith(lines(out.Pages[0]), "low")
+	// The content area ends 2 cm above the page's 29.7 cm.
+	top := (29.7 - 2 - 4) * 72 / 2.54
+	if !ok || l.y < top || l.y > top+20 {
+		t.Errorf("frame text at %.2f (found %v), want just under %.2f", l.y, ok, top)
+	}
+}
