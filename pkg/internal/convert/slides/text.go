@@ -1475,18 +1475,37 @@ func (b *builder) width(s string, ts text.Style) float64 {
 	return p.MaxContent()
 }
 
+// lowerIs reports whether s is want, a word of lower-case ASCII letters,
+// but for the case of its ASCII letters: what lower-casing s and comparing
+// tells, without the copy.
+func lowerIs(s, want string) bool {
+	if len(s) != len(want) {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if 'A' <= c && c <= 'Z' {
+			c += 'a' - 'A'
+		}
+		if c != want[i] {
+			return false
+		}
+	}
+	return true
+}
+
 // families returns the family list of a run style, fontconfig's generic
 // aliases resolved, ending with the fallback face.
 func families(fams []string) []string {
 	out := make([]string, 0, len(fams)+1)
 	for _, f := range fams {
 		f = strings.TrimSpace(f)
-		switch strings.ToLower(f) {
-		case "":
+		switch {
+		case f == "":
 			continue
-		case "sans":
+		case lowerIs(f, "sans"):
 			f = "sans-serif"
-		case "mono":
+		case lowerIs(f, "mono"):
 			f = "monospace"
 		}
 		out = append(out, f)
