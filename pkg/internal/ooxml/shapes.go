@@ -88,6 +88,39 @@ type BlipFill struct {
 	Under css.Color
 }
 
+// officeLeastLine is the width in points of the narrowest line Word,
+// Excel and PowerPoint print. ECMA-376 Part 1, 20.1.2.2.24 ln w gives a
+// width down to 0 and states no least one.
+//
+// # Corpus evidence
+//
+//   - All Office corpora: no reference strokes a line under 0.14 point,
+//     and 462 of them stroke lines at 0.14; the next widths are 0.157,
+//     0.225 and 0.229.
+//   - litho/xlsx: chartex_region_map's fallback rectangle, w 1 (one EMU),
+//     prints at 0.14 point; libreoffice/xlsx chart2/funnel1.xlsx and
+//     color_funnel.xlsx likewise.
+//   - poi/docx: integration/stress017.docx's footer line, w 0, prints at
+//     0.14 point; litho/docx tracked-changes-marked-ref's lines of w 0
+//     and libreoffice/docx ooxmlimport/groupshape-fontname.docx's of w 0
+//     and 635 (0.05 point) print at 0.14 and no other width under 0.85.
+//   - litho/pptx: handouts-2-ref's six frames of w 1270 (0.1 point) and
+//     line-styles' line of w 0 print at 0.14 point;
+//     libreoffice/pptx oox/tdf149551_vert_and_padding.pptx's two of w 0
+//     likewise.
+//   - libreoffice/xlsx: chart2/bartest-stroke.xlsx's chart lines of w 0,
+//     and libreoffice/pptx chart2/tdf128345_ChartArea_CG_TS.pptx's,
+//     print at 0.14 point.
+const officeLeastLine = 0.14
+
+// OfficeLineWidth returns the width in points a line of DrawingML width w
+// (ECMA-376 Part 1, 20.1.2.2.24 ln w) prints at in Word, Excel and
+// PowerPoint: w, or the narrowest line they print when w is narrower, a
+// width of 0 included.
+func OfficeLineWidth(w float64) float64 {
+	return max(w, officeLeastLine)
+}
+
 // ParseShapeStyle reads a shape's properties spPr and its style reference
 // (wps:style or p:style): the theme colour fillRef names when spPr sets no
 // fill, and each line property spPr's a:ln leaves unset from the theme
@@ -136,7 +169,7 @@ func ParseShapeStyle(spPr, style *Element, theme *Theme) ShapeStyle {
 	s.LineWidth = 0.75
 	for _, l := range lns {
 		if v, ok := EMU(attrOr(l, "w")); ok && v >= 0 {
-			s.LineWidth = v
+			s.LineWidth = OfficeLineWidth(v)
 			break
 		}
 	}

@@ -967,7 +967,7 @@ func (p *chartReader) stroke(ln *Element, def *chart.Stroke) *chart.Stroke {
 		return &s
 	}
 	if w, ok := EMU(attrOr(ln, "w")); ok && w >= 0 {
-		s.Width = w
+		s.Width = OfficeLineWidth(w)
 	}
 	if c := attrOr(ln, "cmpd"); c != "" && c != "sng" {
 		// 20.1.10.15 ST_CompoundLine: two or three parallel lines.

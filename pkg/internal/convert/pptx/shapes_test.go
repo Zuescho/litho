@@ -82,9 +82,14 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Errorf("fill %+v, want red at half alpha", s.Fill)
 			}
 		}},
-		{"a line of zero width is a hairline", `<a:ln w="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
-			if !s.Line.Hairline || s.Line.Width <= 0 {
-				t.Errorf("line %+v", s.Line)
+		{"a line of zero width strokes the narrowest line PowerPoint prints", `<a:ln w="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
+			if s.Line.Hairline || s.Line.Width != 0.14 {
+				t.Errorf("line %+v, want a 0.14-point line", s.Line)
+			}
+		}},
+		{"a line of one EMU strokes the narrowest line PowerPoint prints", `<a:ln w="1"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
+			if s.Line.Width != 0.14 {
+				t.Errorf("line %+v, want a 0.14-point line", s.Line)
 			}
 		}},
 		{"a thin line with an arrowhead strokes a point wide", `<a:ln w="3175"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:tailEnd type="arrow"/></a:ln>`, "", func(t *testing.T, s *slides.Shape) {

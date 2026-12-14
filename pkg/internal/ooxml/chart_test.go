@@ -1412,3 +1412,20 @@ func TestChartFromElement_DropLines(t *testing.T) {
 		t.Errorf("drop lines %+v without the element", c.Groups[0].DropLines)
 	}
 }
+
+// TestChartStrokeLeastLine states that a chart line narrower than the
+// narrowest line Office prints, a zero width included, strokes at 0.14
+// point (ECMA-376 Part 1, 20.1.2.2.24 ln w).
+func TestChartStrokeLeastLine(t *testing.T) {
+	for _, tc := range []struct {
+		w    string
+		want float64
+	}{{"0", 0.14}, {"1", 0.14}, {"25400", 2}} {
+		ln := `<c:spPr><a:ln w="` + tc.w + `"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr>`
+		plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", ln, "1", "2") + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+		s := readChart(t, chartXML("", "", plot), false).Groups[0].Series[0]
+		if s.Border == nil || math.Abs(s.Border.Width-tc.want) > 1e-9 {
+			t.Errorf("w %s: border %+v, want %v points", tc.w, s.Border, tc.want)
+		}
+	}
+}

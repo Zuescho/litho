@@ -1220,7 +1220,7 @@ func (r *reader) runPaint(c chain, sc scope) *css.OfficeTextPaint {
 			srcs = append(srcs, lineSource{ln, &fillCtx{sc: sc}})
 		}
 	}
-	if l := r.lineOf(srcs); l.Color.A > 0 && !l.Hairline && numeric.PositiveFinite(l.Width) {
+	if l := r.lineOf(srcs); l.Color.A > 0 && !zeroWidth(srcs) && numeric.PositiveFinite(l.Width) {
 		w := max(math.Round(l.Width/runLinePixel), 1) * runLinePixel
 		p.Outline, set = &css.OfficeOutline{Color: l.Color, Width: w, RoundCap: l.Cap == slides.CapRound}, true
 		// The dash was resolved at the line's own width; the stroke is
@@ -1449,3 +1449,17 @@ func mathText(e *ooxml.Element) string {
 // maxMathBytes bounds the bytes of one equation's text. Anti-DoS guard,
 // not spec-mandated: an equation holds a few dozen characters.
 const maxMathBytes = 8192
+
+// zeroWidth reports a run outline whose first width stated is 0 (ECMA-376
+// Part 1, 20.1.2.2.24 ln w): the run is drawn without an outline, where a
+// shape's line of width 0 prints at the narrowest width
+// ([ooxml.OfficeLineWidth]).
+func zeroWidth(srcs []lineSource) bool {
+	for _, s := range srcs {
+		if w, ok := s.ln.Attr("w"); ok {
+			v, ok := ooxml.EMU(w)
+			return ok && v == 0
+		}
+	}
+	return false
+}

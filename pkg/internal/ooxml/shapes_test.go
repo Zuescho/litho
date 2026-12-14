@@ -26,6 +26,24 @@ func TestParseShapeStyle_Line(t *testing.T) {
 	}
 }
 
+// TestParseShapeStyle_LeastLine states that an outline narrower than the
+// narrowest line Office prints, a zero width included, strokes at 0.14
+// point, and that a wider one keeps its width.
+func TestParseShapeStyle_LeastLine(t *testing.T) {
+	for _, tc := range []struct {
+		w    string
+		want float64
+	}{{"0", 0.14}, {"1", 0.14}, {"1270", 0.14}, {"2540", 0.2}, {"12700", 1}} {
+		s := ParseShapeStyle(spPrOf(t, `<a:ln w="`+tc.w+`"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`), nil, nil)
+		if math.Abs(s.LineWidth-tc.want) > 1e-9 {
+			t.Errorf("w %s: width %v, want %v", tc.w, s.LineWidth, tc.want)
+		}
+		if got := s.Paint(&shape.Geometry{Preset: "rect"}, typeset.Rect{Width: 10, Height: 10}); len(got) == 0 {
+			t.Errorf("w %s: nothing painted", tc.w)
+		}
+	}
+}
+
 // TestParseShapeStyle_CompoundLine checks that a shape's compound line
 // (ECMA-376 Part 1, 20.1.2.2.24 ln cmpd) is read and painted as its
 // bands, the two of a double line filled where a single line strokes.
