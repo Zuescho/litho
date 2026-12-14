@@ -917,3 +917,40 @@ func TestOfficeRightAxisRoom(t *testing.T) {
 		t.Errorf("room %v without a right axis, want 0", got)
 	}
 }
+
+// TestRender_OfficeRadarValueGap ends a radar's value labels
+// officeRadarValueGap ems left of the spoke they label under Office's
+// rules, labelSpacing points under LibreOffice's.
+func TestRender_OfficeRadarValueGap(t *testing.T) {
+	for _, tc := range []struct {
+		rules Rules
+		want  float64
+	}{
+		{OfficeRules, officeRadarValueGap * 10},
+		{LibreOfficeRules, labelSpacing},
+	} {
+		ax := plainAxes()
+		ax[1].Labels = LabelNextTo
+		ax[0].Style, ax[1].Style = TextStyle{Size: 10}, TextStyle{Size: 10}
+		c := &Chart{Rules: tc.rules, Axes: ax, Groups: []*Group{{Kind: Radar, XAxis: 0, YAxis: 1, Series: []*Series{{
+			Categories: Data{Values: []Value{Str("A"), Str("B"), Str("C"), Str("D"), Str("E")}, Cached: true},
+			Values:     Data{Values: nums(1, 2, 3, 4, 5), Cached: true},
+			Border:     &Stroke{Color: red, Width: 1},
+		}}}}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 300})
+		top, zero := math.NaN(), math.NaN()
+		walk(frags, 0, func(f typeset.Fragment, _ int) {
+			if tx, ok := f.(*typeset.Text); ok {
+				switch textOf(tx) {
+				case "A":
+					top = tx.Origin.X + 5
+				case "0":
+					zero = tx.Origin.X + 10
+				}
+			}
+		})
+		if got := top - zero; math.Abs(got-tc.want) > 1e-6 {
+			t.Errorf("rules %v: the 0 ends %.3f left of the spoke, want %.3f", tc.rules, got, tc.want)
+		}
+	}
+}

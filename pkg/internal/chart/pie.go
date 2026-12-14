@@ -849,10 +849,28 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			}
 			w, _ := b.rotated()
 			p := at(0, v)
-			rd.out = append(rd.out, b.draw(p.X-labelSpacing-float64(w/2), p.Y, alignRight)...)
+			gap := labelSpacing
+			if rd.office() {
+				gap = float64(officeRadarValueGap * b.style.Size)
+			}
+			rd.out = append(rd.out, b.draw(p.X-gap-float64(w/2), p.Y, alignRight)...)
 		}
 	}
 }
+
+// officeRadarValueGap is the distance, in ems of the label's size, from
+// the end of a radar's value label to the spoke it labels under
+// [OfficeRules].
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x30's radars, Excel: the value labels end 10.14 pt
+//     left of the spoke at 10 pt, 8.09 at 8 pt and 14.19 at 14 pt, in
+//     frames 116 to 436 pt high; litho ended them 2.84 pt from it.
+//   - litho/pptx: chart-radar.pptx, PowerPoint: 12.05 pt at 12 pt;
+//     poi/pptx: radar-chart.pptx, 18.1 to 18.3 pt at 18 pt.
+//   - litho/docx: charts-scatter-bubble-radar.docx, Word: 9.0 pt at 9 pt.
+const officeRadarValueGap = 1.01
 
 // holeSize returns a doughnut's hole as a percentage of its diameter, 50
 // by default.
