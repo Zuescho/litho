@@ -186,14 +186,15 @@ type Limits struct {
 	// source byte, since each page leaves memory once written, under
 	// [github.com/gotenberg/litho/pkg/pdf.WithPageRanges] too, which holds
 	// only the pages it writes later than they come; HTML about 120 bytes a
-	// source byte,
+	// source byte in paragraphs of one line and 75 in paragraphs of several,
 	// some 250 KiB a full page; a DOCX some 220 KiB a full page and a few
 	// KiB a page of one line; a sheet about 1.8 KiB a cell; a picture 4
 	// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
 	// compressed samples, and a JPEG written as it is its file. So the
 	// default holds a text source at the default MaxConvertInputBytes, and
-	// refuses an HTML source of more than about 8 MiB of plain paragraphs
-	// and a workbook of more than about 600,000 cells.
+	// refuses an HTML source of more than about 8 MiB of paragraphs of one
+	// line, or 14 MiB of paragraphs of several, and a workbook of more
+	// than about 600,000 cells.
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
 	// of the account of each conversion at Debug, which measures a caller's
 	// own documents. The Go heap a
