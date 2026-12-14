@@ -60,8 +60,10 @@ type shapePara struct {
 	// painted is set when a run's paint strokes its glyphs or draws
 	// effects under them.
 	painted bool
-	align   string
-	size    float64
+	// under marks the runs of a single underline, nil when none is.
+	under []bool
+	align string
+	size  float64
 }
 
 // runPaint is how a run of a shape's text paints its glyphs besides
@@ -154,10 +156,31 @@ paras:
 			paint := r.runPaint(rPr, level.Child(ooxml.NSA, "defRPr"))
 			para.paint = append(para.paint, paint)
 			para.painted = para.painted || paint.drawn()
+			if underlined(rPr, level.Child(ooxml.NSA, "defRPr")) {
+				if para.under == nil {
+					para.under = make([]bool, len(para.runs)-1, len(para.runs))
+				}
+				para.under = append(para.under, true)
+			} else if para.under != nil {
+				para.under = append(para.under, false)
+			}
 		}
 		st.paras = append(st.paras, para)
 	}
 	return st
+}
+
+// underlined reports whether a run of the properties pr, over the
+// defaults def of its paragraph's level, is underlined with a single line
+// (ECMA-376 Part 1, 21.1.2.3.9 rPr u, 20.1.10.82 ST_TextUnderlineType
+// sng), the nearest of the two that states u deciding.
+func underlined(pr, def *ooxml.Element) bool {
+	for _, e := range [2]*ooxml.Element{pr, def} {
+		if v, ok := e.Attr("u"); ok {
+			return v == "sng"
+		}
+	}
+	return false
 }
 
 // levelStyle returns the paragraph properties the text body's list style
@@ -406,6 +429,9 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 	var outlines text.Outlines
 	effects := true
 	y := top
+	// cursor is how far into its paragraph's text the underlined runs are
+	// read, by paragraph.
+	var cursor []int
 	for _, pl := range lines {
 		l := pl.line
 		y += l.Ascent
@@ -415,6 +441,12 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			x += float64((avail - l.Width) / 2)
 		case "r":
 			x += avail - l.Width
+		}
+		if p := &st.paras[pl.para]; p.under != nil {
+			if cursor == nil {
+				cursor = make([]int, len(st.paras))
+			}
+			out = append(out, p.underlines(&l, x, y, &cursor[pl.para])...)
 		}
 		for _, run := range l.Runs {
 			if run.Color.A <= 0 {
@@ -439,6 +471,93 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 		y += l.Descent + l.LineGap
 	}
 	return out
+}
+
+// The single underline of a drawing's text, in ems of the run's size:
+// the top of the line below the baseline, and its thickness, the gap and
+// thickness of the underline of Office's chart text.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/fontSize.xlsx, a text box's "sardfasef" in 18
+//     point bold italic Calibri, u="sng": Excel draws a bar under the
+//     word's advance, its top 2.02 points below the baseline, 1.20 thick.
+//   - poi/xlsx: spreadsheet/56514.xlsx, "my styled text" in 11 point
+//     Calibri, "styled" bold italic and underlined: the bar under
+//     "styled" alone, 411.60 to 438.96 points, its top 1.18 below the
+//     baseline, 0.72 thick.
+const (
+	shapeUnderlineGap       = 0.105
+	shapeUnderlineThickness = 135.0 / 2048
+)
+
+// underlines returns the single underlines of the line l of the paragraph,
+// set from x on the baseline y: a bar under each stretch of glyphs of
+// underlined runs, from a glyph's origin to the next one's, the line's
+// hanging spaces left out ([shapeUnderlineGap]). The laid-out runs carry
+// no source run, so each glyph's characters are found in the paragraph's
+// text from cursor on, which it moves past them.
+func (p *shapePara) underlines(l *text.Line, x, y float64, cursor *int) []typeset.Fragment {
+	var out []typeset.Fragment
+	src := p.text()
+	for ri, t := range l.Runs {
+		end := l.Width
+		if ri+1 < len(l.Runs) {
+			end = min(end, l.Runs[ri+1].Origin.X)
+		}
+		under := false
+		from := 0.0
+		flush := func(to float64) {
+			if under && to > from {
+				size := t.Size
+				col := t.Color
+				out = append(out, &typeset.Path{
+					Ops:  rectOps(typeset.Rect{X: x + from, Y: y + float64(shapeUnderlineGap*size), Width: to - from, Height: float64(shapeUnderlineThickness * size)}),
+					Fill: &typeset.Fill{Color: col},
+				})
+			}
+		}
+		for _, g := range t.Glyphs {
+			if g.Text == "" {
+				continue
+			}
+			at := t.Origin.X + g.X
+			u := under
+			if i := strings.Index(src[*cursor:], g.Text); i >= 0 {
+				pos := *cursor + i
+				*cursor = pos + len(g.Text)
+				u = p.underAt(pos)
+			}
+			if u != under {
+				flush(min(at, end))
+				under, from = u, at
+			}
+		}
+		flush(end)
+	}
+	return out
+}
+
+// text returns the paragraph's text, its runs' joined.
+func (p *shapePara) text() string {
+	var b strings.Builder
+	for _, r := range p.runs {
+		b.WriteString(r.Text)
+	}
+	return b.String()
+}
+
+// underAt reports whether the run holding the byte pos of the paragraph's
+// text is underlined.
+func (p *shapePara) underAt(pos int) bool {
+	n := 0
+	for i, r := range p.runs {
+		n += len(r.Text)
+		if pos < n {
+			return i < len(p.under) && p.under[i]
+		}
+	}
+	return false
 }
 
 // paintOf returns the paint of the source run a laid-out run t of the
