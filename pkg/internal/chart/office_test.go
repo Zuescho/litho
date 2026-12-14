@@ -1445,8 +1445,7 @@ func TestRender_BlankAxisTitleKeepsItsRoom(t *testing.T) {
 
 // TestRender_OfficeCrossesAtACategoryEdge runs a value axis that crosses
 // its category axis at a stated category, the categories between the
-// ticks, on that category's low edge under Office's rules, and through its
-// centre under LibreOffice's.
+// ticks, on that category's low edge, under Office's rules and Calc's.
 func TestRender_OfficeCrossesAtACategoryEdge(t *testing.T) {
 	for _, tc := range []struct {
 		rules Rules
@@ -1455,7 +1454,8 @@ func TestRender_OfficeCrossesAtACategoryEdge(t *testing.T) {
 	}{
 		{OfficeRules, 1, 0},
 		{OfficeRules, 3, 0.5},
-		{LibreOfficeRules, 1, 0.125},
+		{LibreOfficeRules, 1, 0},
+		{LibreOfficeRules, 3, 0.5},
 	} {
 		c := officeChart(4, 2, 3, 4)
 		c.Rules = tc.rules

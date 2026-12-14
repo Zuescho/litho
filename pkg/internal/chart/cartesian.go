@@ -57,11 +57,6 @@ type dim struct {
 	// (officeIntervals up the chart, officeHorizontalIntervals across it)
 	// rather than LibreOffice's.
 	officeScale bool
-	// edgeCross puts the axis line of a dimension that crosses a category
-	// axis at a stated category on that category's low edge when the
-	// categories stand between the ticks, as Office does
-	// (crossValue).
-	edgeCross bool
 	// loc is the separators of the chart's locale.
 	loc models.Locale
 	// other is the crossing dimension.
@@ -225,12 +220,16 @@ func (d *dim) slotOn(length float64) float64 {
 // crossValue returns the value of the other dimension where this one's
 // axis line runs, from this axis's crossing (ECMA-376 Part 1, 21.2.2.33
 // crosses). Over categories it is a category's index, its centre at a
-// whole number. Office crosses between the categories when they stand
-// between the ticks (21.2.2.32 crossBetween): a crossing at category k
-// runs on the low edge of k (edgeCross).
+// whole number. Office and Calc cross between the categories when they
+// stand between the ticks (21.2.2.32 crossBetween): a crossing at category
+// k runs on the low edge of k.
 //
 // # Corpus evidence
 //
+//   - libreoffice/ods: chart2/tdf151091.ods, Calc: the value axis of a
+//     horizontal bar chart states chart:axis-position 1 over categories
+//     between the ticks, and Calc draws it and its labels on the plot
+//     area's bottom edge, under the first category's bars.
 //   - probe, pptx: test.pptx's value axis states crossesAt 1 over
 //     categories between the ticks; PowerPoint draws it on the front
 //     plane's left edge, on 32 slides of three decks.
@@ -248,7 +247,7 @@ func (d *dim) crossValue() float64 {
 		case CrossMax:
 			return float64(o.n) - 0.5
 		case CrossValue:
-			if d.edgeCross && o.between {
+			if o.between {
 				return at - 1.5
 			}
 			return at - 1
@@ -788,7 +787,6 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 		// (officeHorizontalIntervals).
 		for _, y := range ys {
 			y.officeScale = true
-			y.edgeCross = true
 			// Office's three-dimensional value axis ends at the multiple
 			// of its major unit the data reach: the unit is the one the
 			// axis takes with the interval LibreOffice adds for data at
