@@ -3,6 +3,7 @@ package typography
 import (
 	"sort"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/bidi"
@@ -309,7 +310,14 @@ func reorderBidiIndices(elems []models.TextElement, indices []int, spaced func(l
 // order, which text in visual order does not give. Rule HL1 lets a higher
 // level protocol set it instead, and the values are PDF.js's
 // (src/core/bidi.js, bidi), the reference litho's extraction is measured
-// against.
+// against. A number of a right-to-left script, of Bidi_Class R and a
+// number by its General_Category, counts as no letter: an Old Hungarian
+// list number does not turn the left-to-right item it opens.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt rovas-numbering: items numbered "𐳺𐳺. A" to
+//     "𐳺𐳺𐳺𐳺. A", 2 to 4 numbers of 5 to 7 characters, read "A .𐳺𐳺".
 const (
 	rtlShareThreshold = 0.3
 	shortLineLength   = 4
@@ -334,7 +342,7 @@ func visualToLogical(texts []string, firstGap int) []int {
 		types[i] = elementBidiClass(text)
 		for _, r := range text {
 			chars++
-			if c := runeBidiClass(r); c == bidiR || c == bidiAL || c == bidiAN {
+			if c := runeBidiClass(r); c == bidiR && !unicode.IsNumber(r) || c == bidiAL || c == bidiAN {
 				rtlChars++
 			}
 		}

@@ -203,6 +203,18 @@ func TestReorderBidiIndices_NumberAtTheLogicalEnd(t *testing.T) {
 	}
 }
 
+// TestReorderBidiIndices_RightToLeftNumbersSetNoBase states that numbers of
+// a right-to-left script, Old Hungarian numbers of Bidi_Class R, do not make
+// a line right to left: a numbered item "𐳺𐳻. A" drawn "𐳻𐳺. A" keeps its
+// number first, the number's digits in the order UAX #9 gives them.
+func TestReorderBidiIndices_RightToLeftNumbersSetNoBase(t *testing.T) {
+	got := reorderVisual([]string{"\U00010CFB", "\U00010CFA", ".", " ", "A"}, nil)
+	want := "\U00010CFA\U00010CFB. A"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 func TestReorderBidiIndices_Empty(t *testing.T) {
 	got, _ := reorderBidiIndices(nil, nil, nil)
 	if len(got) != 0 {
