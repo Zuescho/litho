@@ -5,6 +5,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/text"
 )
@@ -140,6 +141,41 @@ func (d *document) families(r runProps) []string {
 //     Carlito at none, standard, all and without the element.
 const runLigatures = css.LigaturesCommonOff
 
+// wordUnderlineGrid is the grid, in points, Word rounds the top and the
+// thickness of an underline to ([office.Underline]).
+//
+// # Corpus evidence
+//
+//   - litho/docx, libreoffice/docx, openxmlsdk/docx, poi/docx: every
+//     underline top and thickness of the Word references is a whole
+//     number of quarter points from its run's baseline: Calibri 11
+//     1.25 and 0.75, Calibri 16 1.75 and 1.0, Times New Roman 8 0.75
+//     and 0.5 (687 of 695 lines in libreoffice/docx
+//     ooxmlexport/FDO77715.docx); litho drew Calibri 11's 0.75 below,
+//     0.75 thick, from Carlito's metrics in whole CSS pixels.
+const wordUnderlineGrid = 0.25
+
+// wordSingleUnderline reports whether Word draws an underline of style
+// (ECMA-376 Part 1, 17.18.99 ST_Underline) at the face's single
+// underline position and thickness ([office.Underline]): single and
+// words, and the dotted and dashed kinds that are not heavy. Thick,
+// heavy, double and wavy underlines keep their own geometry.
+//
+// # Corpus evidence
+//
+//   - litho/docx: run-underline: Word draws Calibri 11 single, words,
+//     dotted, dash, dashLong, dotDash and dotDotDash underlines 1.25
+//     points below the baseline, 0.75 thick (dots 1.5 points long, dashes
+//     4 and 8); thick and the heavy kinds 0.75 below, 1.5 thick; double
+//     as two lines 0.5 thick, 0.75 and 2.25 below.
+func wordSingleUnderline(style string) bool {
+	switch style {
+	case "single", "words", "dotted", "dash", "dashLong", "dotDash", "dotDotDash":
+		return true
+	}
+	return false
+}
+
 // applyRun sets the character properties of r on st (ECMA-376 Part 1,
 // 17.3.2), which already holds the paragraph's inherited properties.
 // lineMult is the paragraph's proportional line spacing, 0 for none.
@@ -170,6 +206,7 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.TextDecorationStyle = css.DecorationSolid
 	st.TextDecorationColor = st.Color
 	st.TextDecorationThickness = css.Dimension{Kind: css.Auto}
+	st.TextUnderlineOffset = css.Dimension{Kind: css.Auto}
 	if u := r.underline; u != nil && u.style != "none" && u.style != "" {
 		st.TextDecoration |= css.Underline
 		switch {
@@ -239,6 +276,11 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	}
 	if r.position != nil && *r.position != 0 {
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(*r.position)}
+	}
+	if u := r.underline; u != nil && wordSingleUnderline(u.style) && len(st.FontFamilies) > 0 {
+		if top, thick, ok := office.Underline(st.FontFamilies[0], st.FontWeight >= 700, st.FontSize, wordUnderlineGrid); ok {
+			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
+		}
 	}
 	st.TextShadow = legacyShadows(r)
 	st.TextEffects = nil

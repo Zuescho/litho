@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -49,6 +50,86 @@ func TestWrapper_DrawsNoDecoration(t *testing.T) {
 			doc := convertBytes(t, docx(t, tc.body, nil), office.Options{})
 			if got := len(filledPaths(doc.Pages[0].Content)); got != tc.want {
 				t.Errorf("%d filled paths, want %d", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestUnderline_WordMetrics locks that Word's underline of a face it was
+// measured on lies at the face's post metrics rounded to a quarter point,
+// whatever face draws the glyphs: Calibri 11 1.25 points below the
+// baseline, 0.75 thick, for single and dotted lines; a thick one keeps
+// its own geometry, and a face without an entry its face's metrics.
+func TestUnderline_WordMetrics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rpr  string
+		top, thick float64
+		measured   bool
+	}{
+		{"single", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="single"/>`, 1.25, 0.75, true},
+		{"dotted", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dotted"/>`, 1.25, 0.75, true},
+		{"bold Times New Roman 12", `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:b/><w:sz w:val="24"/><w:u w:val="single"/>`, 1.25, 1.25, true},
+		{"thick", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="thick"/>`, 0, 1.1, false},
+		{"unmeasured face", `<w:rFonts w:ascii="Test Sans" w:hAnsi="Test Sans"/><w:sz w:val="22"/><w:u w:val="single"/>`, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := `<w:p><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>Underlined</w:t></w:r></w:p>`
+			doc := convertBytes(t, docx(t, body, nil), office.Options{})
+			var base float64
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						base = v.Origin.Y
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(doc.Pages[0].Content)
+			paths := filledPaths(doc.Pages[0].Content)
+			var strokes []*typeset.Path
+			var collect func([]typeset.Fragment)
+			collect = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Path:
+						if v.Stroke != nil {
+							strokes = append(strokes, v)
+						}
+					case *typeset.Group:
+						collect(v.Content)
+					}
+				}
+			}
+			collect(doc.Pages[0].Content)
+			var top, thick float64
+			switch {
+			case len(paths) == 1:
+				lo, hi := math.Inf(1), math.Inf(-1)
+				for _, op := range paths[0].Ops {
+					if op.Kind == typeset.ClosePath {
+						continue
+					}
+					lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+				}
+				top, thick = lo-base, hi-lo
+			case len(strokes) == 1:
+				top, thick = strokes[0].Ops[0].P[0].Y-base-strokes[0].Stroke.Width/2, strokes[0].Stroke.Width
+			default:
+				t.Fatalf("%d filled paths and %d strokes, want one line", len(paths), len(strokes))
+			}
+			if tc.measured && (math.Abs(top-tc.top) > 1e-6 || math.Abs(thick-tc.thick) > 1e-6) {
+				t.Errorf("underline %.3f below the baseline, %.3f thick; want %.2f and %.2f", top, thick, tc.top, tc.thick)
+			}
+			if !tc.measured && tc.thick > 0 && math.Abs(thick-tc.thick) > 1e-6 {
+				t.Errorf("thick underline %.3f thick, want %.2f", thick, tc.thick)
+			}
+			if !tc.measured && math.Abs(top-1.25) < 1e-6 && math.Abs(thick-0.75) < 1e-6 {
+				t.Errorf("underline at Calibri's single metrics, want its own")
 			}
 		})
 	}
