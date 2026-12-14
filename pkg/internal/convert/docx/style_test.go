@@ -387,6 +387,37 @@ func TestParagraphBorders_GroupByValue(t *testing.T) {
 	}
 }
 
+// TestBorders_BoxGap reaches a bordered or shaded paragraph's box
+// boxGapLeft and boxGapRight past its indents, its side borders their
+// space outside that, its top border its space alone above its text; a
+// plain paragraph keeps its indents.
+func TestBorders_BoxGap(t *testing.T) {
+	t.Parallel()
+	bdr := `w:val="single" w:sz="4" w:space="0" w:color="auto"`
+	ind := `<w:ind w:left="1440" w:right="1440"/>`
+	for _, tc := range []struct {
+		name, ppr   string
+		left, right float64
+	}{
+		{"borders", `<w:pBdr><w:top ` + bdr + `/><w:left ` + bdr + `/><w:right ` + bdr + `/></w:pBdr>`, 72 - boxGapLeft - 0.5, 72 - boxGapRight - 0.5},
+		{"shading", `<w:shd w:val="clear" w:color="auto" w:fill="FFF2CC"/>`, 72 - boxGapLeft, 72 - boxGapRight},
+		{"plain", ``, 72, 72},
+	} {
+		ps := role(build(t, `<w:p><w:pPr>`+tc.ppr+ind+`</w:pPr><w:r><w:t>x</w:t></w:r></w:p>`, nil).root, "P")
+		if len(ps) != 1 {
+			t.Fatalf("%s: %d paragraphs", tc.name, len(ps))
+		}
+		st := ps[0].Style
+		if math.Abs(st.Margin[css.Left].Value-tc.left) > 1e-9 || math.Abs(st.Margin[css.Right].Value-tc.right) > 1e-9 ||
+			math.Abs(st.Margin[css.Left].Value+st.Padding[css.Left].Value+st.Border[css.Left].Width-72) > 1e-9 {
+			t.Errorf("%s: margins %v %v, paddings %v %v", tc.name, st.Margin[css.Left], st.Margin[css.Right], st.Padding[css.Left], st.Padding[css.Right])
+		}
+		if st.Padding[css.Top].Value != 0 {
+			t.Errorf("%s: top padding %v, want 0", tc.name, st.Padding[css.Top])
+		}
+	}
+}
+
 // TestBorders_InsetOutsetSingleLine prints inset and outset borders of a
 // paragraph and of a table of touching cells as solid lines (see
 // singleLine3D), and between spaced cells as solid lines of two shades

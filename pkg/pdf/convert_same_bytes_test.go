@@ -36,7 +36,7 @@ var sameBytesCases = []struct {
 	{formatText, "", "0e4db9f2b09fa9340fbd2159128243e13463cacc2cb782f33da207eb4ce928f6"},
 	{formatCSV, "csv/sources/paper-table", "f73035983761a56c117b0c5a008bfb073d396f7b7f2318e5580dc49e8df98c0d"},
 	{formatDOCX, "docx/parts/charts-line-area", "38751ddce1aed1db0c0bb2d1b9876abeee75506769f152e5a53d94cae3ef88b2"},
-	{formatDOCX, "docx/parts/sink-report", "83f28dfe7f744261c2b6c5908bdf7bcde8e70a9950df654ca0c27264c5d0c562"},
+	{formatDOCX, "docx/parts/sink-report", "bd4cbe21f778cb99b26ee69ee61a0a7f9a83b50f3e5a6fe88b7e589c1698a3b7"},
 	{formatDOCX, "docx/parts/shapes-effects-3d", "5aab890eea303e46a1c5b178c5e112be447cf1391fd48ce341582536abd0cde2"},
 	{formatXLSX, "xlsx/parts/real_dashboard", "f176427904719c0244bb181633e45a965ca3ab0f1f006bfa7e98061b3797a8bc"},
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "9ab07083d7c2069b3c3726cb9a62e21cb01fed0cb4fe129596216fabf05f01ba"},

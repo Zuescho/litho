@@ -1111,6 +1111,7 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	if pp.widow == nil || *pp.widow {
 		st.Orphans, st.Widows = 2, 2
 	}
+	boxed := false
 	for name, b := range pp.borders {
 		var side css.Side
 		switch name {
@@ -1131,11 +1132,11 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 		st.Border[side] = singleLine3D(b.Border)
 		strokeBorders(st)
 		st.Padding[side] = css.Pts(b.space)
+		boxed = true
 		if side == css.Left || side == css.Right {
 			// Side borders sit outside the indents, their space and width
 			// taken from the margin (17.3.4).
-			m := st.Margin[side].Value - b.space - b.Width
-			st.Margin[side] = css.Pts(m)
+			st.Margin[side] = css.Pts(st.Margin[side].Value - b.space - b.Width)
 		}
 	}
 	if pp.shading != nil {
@@ -1143,6 +1144,15 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 		if pp.pattern != "" {
 			setShadePattern(st, pp.pattern)
 		}
+		boxed = true
+	}
+	if boxed {
+		// Word's box of a bordered or shaded paragraph reaches past its
+		// indents on the left and the right ([boxGapLeft]).
+		st.Padding[css.Left] = css.Pts(st.Padding[css.Left].Value + boxGapLeft)
+		st.Margin[css.Left] = css.Pts(st.Margin[css.Left].Value - boxGapLeft)
+		st.Padding[css.Right] = css.Pts(st.Padding[css.Right].Value + boxGapRight)
+		st.Margin[css.Right] = css.Pts(st.Margin[css.Right].Value - boxGapRight)
 	}
 	if len(pp.borders) > 0 {
 		// Writer draws a bordered paragraph's border whole on every page
@@ -1271,7 +1281,9 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 			// A label wider than the hanging indent pushes the text to the
 			// next tab stop past its end, the paragraph's own or a default
 			// one counted from the margin, as LibreOffice sets it.
-			ml := st.Margin[css.Left].Value
+			// The indent: the content edge, inside a bordered or shaded
+			// paragraph's box.
+			ml := st.Margin[css.Left].Value + st.Padding[css.Left].Value + st.Border[css.Left].Width
 			if end := ml - hang + labelW(); end > ml+0.01 {
 				pst.TextIndent = css.Pts(nextTabStop(st, end) - ml)
 			}
@@ -1356,6 +1368,35 @@ func (d *document) snapLines(st *css.Style, pitch, mult float64) {
 	st.LineHeight = css.Pts(max(1, mult) * pitch)
 	st.GridPitch = pitch
 }
+
+// boxGapLeft and boxGapRight are the room in points by which Word's box
+// of a bordered or shaded paragraph (17.3.1.24 pBdr, 17.3.1.31 shd)
+// reaches past its left and right indents: its shading and its top and
+// bottom borders run that far out, and a left or right border lies its
+// space attribute and that room outside the indent, whatever the
+// border's style and width. Its top and bottom borders keep their space
+// alone from the text.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-borders-shading: Word prints the inner edge of the
+//     left and right borders of 20 styles at sz 12 to 24 and space 4 at
+//     66.53 and 545.73 points around text from 72 to 540, of a single sz 4
+//     border of space 0 at 142.55 and 469.70 around indents at 144 and
+//     468, and the shading of eleven paragraphs without a border from
+//     70.53 to 541.73.
+//   - openxmlsdk/docx O14ISOStrict/Word/right-Right_Paragraph_Border-val-threeDEmboss.docx:
+//     a threeDEmboss and threeDEngrave border of sz 24 and space 4 has
+//     its inner edges at 66.53 and 545.73.
+//   - litho/docx footnotes-formats-sections: the bottom border of the
+//     separator note's paragraph, at the margins 72 and 540, runs from
+//     70.53 to 541.73.
+//   - poi/docx document/52288.docx: a shaded paragraph between margins at
+//     90 and 522 shades 88.55 to 523.73.
+const (
+	boxGapLeft  = 1.5
+	boxGapRight = 1.7
+)
 
 // nextTabStop returns the first tab stop of the paragraph style st past x,
 // a position from the start of its containing block: a left, centre,
