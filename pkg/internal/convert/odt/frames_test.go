@@ -265,6 +265,40 @@ func TestHeaderFrameWrapsBody(t *testing.T) {
 	}
 }
 
+// TestTextBoxFrameWraps locks that a frame anchored to a paragraph of a
+// text box stands at its offsets from that paragraph and the box's text
+// wraps beside it as style:wrap says (see builder.offsetAnchored): a
+// frame of left wrap 8 cm into a 17 cm box keeps the text on its left,
+// one of right wrap 2 cm in on its right.
+func TestTextBoxFrameWraps(t *testing.T) {
+	style := func(name, wrap, rel string) string {
+		return `<style:style style:name="` + name + `" style:family="graphic"><style:graphic-properties fo:margin="0cm" fo:padding="0cm" fo:border="none" style:wrap="` + wrap + `" style:vertical-pos="from-top" style:vertical-rel="` + rel + `" style:horizontal-pos="from-left" style:horizontal-rel="` + rel + `"/></style:style>`
+	}
+	for _, tc := range []struct {
+		wrap, x  string
+		inner, a float64
+	}{{"left", "8cm", 56.69 + 226.77, 56.69}, {"right", "2cm", 56.69 + 56.69, 56.69 + 56.69 + 170.08}} {
+		inner := `<draw:frame draw:style-name="in" text:anchor-type="paragraph" svg:x="` + tc.x + `" svg:y="0cm" svg:width="6cm" svg:height="4cm"><draw:text-box><text:p>INNER</text:p></draw:text-box></draw:frame>`
+		outer := `<draw:frame draw:style-name="out" text:anchor-type="page" text:anchor-page-number="1" svg:x="2cm" svg:y="2cm" svg:width="17cm" svg:height="9cm"><draw:text-box><text:p>` + inner + strings.Repeat("Lorem ipsum dolor sit amet. ", 20) + `</text:p></draw:text-box></draw:frame>`
+		auto := style("out", "run-through", "page") + style("in", tc.wrap, "paragraph")
+		pg := convertDoc(t, doc{contentAuto: auto, body: outer + `<text:p/>`}.pack(t), office.Options{}).Pages[0]
+		got := map[string][2]float64{}
+		for _, r := range runs(pg) {
+			if w := strings.Fields(r.text); len(w) > 0 {
+				if _, seen := got[w[0]]; !seen {
+					got[w[0]] = [2]float64{r.x, r.y}
+				}
+			}
+		}
+		if p := got["INNER"]; !near(p[0], tc.inner, 0.5) || p[1] > 80 {
+			t.Errorf("wrap %s: frame text at %.2f, %.2f, want x %.2f on the first line", tc.wrap, p[0], p[1], tc.inner)
+		}
+		if p := got["Lorem"]; !near(p[0], tc.a, 0.5) || p[1] > 80 {
+			t.Errorf("wrap %s: box text at %.2f, %.2f, want x %.2f on the first line", tc.wrap, p[0], p[1], tc.a)
+		}
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see

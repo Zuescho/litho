@@ -853,9 +853,28 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 // the paragraph, its content area, the page or its content area (20.290,
 // 20.291). A frame no text wraps placed at the top of its paragraph keeps
 // [builder.frameFirst]; a run-through frame is positioned in its
-// paragraph.
+// paragraph. In a text box of a stated width, outside a table cell or a
+// note, a frame placed across the paragraph or its content area stands
+// at its offsets the same way, from the box's content box, and the box's
+// text wraps it.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/tdf122607.odt prints the text of a
+//     page-anchored text box left of a frame of left wrap 8.5 cm into it,
+//     wider than the room left, both above the page area.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, in a 16 cm text box
+//     the text keeps left of a 6 cm frame of left wrap 8 cm in, right of
+//     a 5 cm one of right wrap 2 cm in, both sides of one of parallel
+//     wrap, and on its wider right of one of dynamic wrap 4 cm in;
+//     horizontal-pos right or center, a 2 cm svg:y, the box's padding and
+//     the frame's margins move frame and text as they would in the body.
 func (b *builder) offsetAnchored(g frameGeom) bool {
-	if b.hf != nil || b.boxed > 0 || g.anchor != "paragraph" {
+	if b.hf != nil || b.boxed > b.textBoxes || g.anchor != "paragraph" {
+		return false
+	}
+	if b.textBoxes > 0 && (b.boxW <= 0 || g.hrel == "page" || g.hrel == "page-content") {
+		// A frame of a text box is placed across the box alone.
 		return false
 	}
 	switch g.wrap {
@@ -958,6 +977,9 @@ func (b *builder) anchorFrame(n *layout.Node, g frameGeom, st *css.Style) {
 	}
 	pg := b.currentGeom()
 	col := b.contentWidth()
+	if b.textBoxes > 0 {
+		col = b.boxW
+	}
 	x0, w := 0.0, col
 	switch g.hrel {
 	case "paragraph-content":
@@ -1907,15 +1929,30 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	restore := b.comments.apart()
 	b.boxed++
 	b.textBoxes++
-	cell, inCell := b.cellStyle, b.inCell
-	b.cellStyle, b.inCell = "", false
+	cell, inCell, boxW := b.cellStyle, b.inCell, b.boxW
+	b.cellStyle, b.inCell, b.boxW = "", false, contentBoxWidth(st)
 	n.Children = b.wrapLists(b.blocks(k, blockCtx{depth: depth + 1}), 0)
-	b.cellStyle, b.inCell = cell, inCell
+	b.cellStyle, b.inCell, b.boxW = cell, inCell, boxW
 	b.textBoxes--
 	b.boxed--
 	restore()
 	b.textAreaAlign(n, g)
 	return n
+}
+
+// contentBoxWidth returns the width of the content box of a frame of
+// border-box style st, 0 when st states no width.
+func contentBoxWidth(st *css.Style) float64 {
+	if st.Width.Kind != css.Points {
+		return 0
+	}
+	w := st.Width.Value - st.Padding[css.Left].Value - st.Padding[css.Right].Value
+	for _, s := range [...]css.Side{css.Left, css.Right} {
+		if st.Border[s].Style != css.BorderNone && st.Border[s].Style != css.BorderHidden {
+			w -= st.Border[s].Width
+		}
+	}
+	return max(w, 0)
 }
 
 // textAreaAlign sets the text of a text box n of geometry g at the middle

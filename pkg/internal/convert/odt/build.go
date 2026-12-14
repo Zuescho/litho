@@ -102,8 +102,11 @@ type builder struct {
 	// boxed counts the table cells, text boxes and notes being built, in
 	// which a paragraph's frames keep floating.
 	boxed int
-	// textBoxes counts the text boxes the text being built lies in.
+	// textBoxes counts the text boxes the text being built lies in, and
+	// boxW is the width of the innermost one's content box, 0 when it
+	// states none.
 	textBoxes int
+	boxW      float64
 	// marginComments prints the comments in the margin, those of the
 	// headers and footers too.
 	marginComments bool

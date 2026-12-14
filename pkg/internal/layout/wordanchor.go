@@ -138,6 +138,13 @@ func (e *engine) layoutWordFloat(f *box, cb cblock, bc *bfc, top float64) int {
 	switch {
 	case a.FromPage:
 		y = e.pageTop(page) + a.Y
+	case a.Writer && inPositioned(root):
+		// A frame in an absolutely positioned box, a frame of a text
+		// frame, counts from its paragraph's area wherever that lies,
+		// above the page area too: layout/tdf122607.odt of
+		// libreoffice/odt prints a text frame above its page area with
+		// the frame its text wraps beside at the frame's top.
+		y = top - a.Rise + a.Y
 	case a.Writer:
 		y = e.writerArea(a, top) + a.Y
 	}
@@ -324,6 +331,17 @@ func (e *engine) columnShift(root *box, i int) float64 {
 		return 0
 	}
 	return root.mc.columnX(c.frags[i].col)
+}
+
+// inPositioned reports whether b or a box it lies in is absolutely
+// positioned.
+func inPositioned(b *box) bool {
+	for ; b != nil; b = b.parent {
+		if b.abs {
+			return true
+		}
+	}
+	return false
 }
 
 // writerArea returns the top of the area of the paragraph whose first line

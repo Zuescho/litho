@@ -352,3 +352,22 @@ func TestWordAnchor_FromFirstColumn(t *testing.T) {
 		}
 	}
 }
+
+// TestWordAnchor_WriterInPositionedBox places a Writer float of a
+// paragraph inside a page-anchored box above the page area at its
+// offset from that paragraph, as Writer places a frame anchored in a
+// text frame, where a float of the flow stays inside the page area.
+func TestWordAnchor_WriterInPositionedBox(t *testing.T) {
+	writer := func(s *css.Style) { s.WordAnchor.Writer = true }
+	box := el(sty(func(s *css.Style) {
+		s.Position = css.Absolute
+		s.PageAnchor = true
+		s.Left, s.Top = css.Pts(0), css.Pts(px(10))
+	}, width(100), height(30)), wpara("a", wordFloat(css.FrameWrapRight, 0, 0, 40, 10, writer)))
+	pb := page(100, 100)
+	pb.Margin = [4]float64{px(50), 0, 0, 0}
+	res := run(t, doc(box, wpara("b")), pb)
+	if got, want := linePlaces(res, 1), "b@0,58 X@0,18 a@40,18 "; got != want {
+		t.Errorf("lines %s, want %s", got, want)
+	}
+}
