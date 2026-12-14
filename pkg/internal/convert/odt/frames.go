@@ -1640,7 +1640,7 @@ func (b *builder) chartFrame(obj *odf.Element, g frameGeom, alt string) *layout.
 		if inline.A(odf.NSOffice, "mimetype") != odf.MimeChart {
 			return nil
 		}
-		c, err = odf.ChartFromDocument(inline, inline)
+		c, err = odf.ChartFromDocument(b.ctx, inline, inline)
 	} else {
 		dir := strings.TrimSuffix(strings.TrimPrefix(obj.A(odf.NSXLink, "href"), "./"), "/")
 		if dir == "" || strings.Contains(dir, "://") || (b.pkg.MediaType(dir+"/") != odf.MimeChart && b.pkg.MediaType(dir) != odf.MimeChart) {

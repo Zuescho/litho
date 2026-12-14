@@ -12,6 +12,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -61,18 +62,19 @@ func ParseChart(ctx context.Context, pkg *Package, dir string) (*chart.Chart, er
 	if s, err := pkg.ParseFile(ctx, path.Join(dir, "styles.xml")); err == nil {
 		styles = s
 	}
-	return ChartFromDocument(content, styles)
+	return ChartFromDocument(ctx, content, styles)
 }
 
 // ChartFromDocument reads a chart from its parsed content document, an
 // office:document-content root or the office:document a flat document
-// embeds in its draw:object, and its styles document, nil for none.
-func ChartFromDocument(content, styles *Element) (*chart.Chart, error) {
+// embeds in its draw:object, and its styles document, nil for none. The
+// points it styles are charged to the budget ctx carries.
+func ChartFromDocument(ctx context.Context, content, styles *Element) (*chart.Chart, error) {
 	ch := Section(content, "body").Child(NSOffice, "chart").Child(NSChart, "chart")
 	if ch == nil {
 		return nil, fmt.Errorf("%w: the object holds no chart:chart", office.ErrMalformed)
 	}
-	r := &chartReader{styles: map[string]*Element{}, formats: DataStylesOf(content, styles), c: &chart.Chart{}}
+	r := &chartReader{styles: map[string]*Element{}, formats: DataStylesOf(content, styles), c: &chart.Chart{}, mem: limits.BudgetFrom(ctx)}
 	for _, doc := range []*Element{styles, content} {
 		for _, sec := range []string{"styles", "automatic-styles"} {
 			for _, el := range kids(Section(doc, sec)) {
@@ -83,8 +85,23 @@ func ChartFromDocument(content, styles *Element) (*chart.Chart, error) {
 		}
 	}
 	r.read(ch)
+	if err := r.mem.Err(); err != nil {
+		return nil, fmt.Errorf("reading the chart: %w", err)
+	}
 	return r.c, nil
 }
+
+// chartPointCost is what one point a chart:data-point styles costs the
+// conversion's budget: its chart.Point, labels included, with the fill
+// and the line its style gives it. One element styles up to
+// chart.MaxPoints points through chart:repeated, so 255 series of one
+// element each, 2 KB of XML, would otherwise hold 4 GB.
+//
+// # Corpus evidence
+//
+//   - probe, ods: 20 series of one data point repeated 32,000 times hold
+//     533 bytes a point.
+const chartPointCost = 576
 
 // chartReader holds the state of one chart's reading.
 type chartReader struct {
@@ -102,6 +119,9 @@ type chartReader struct {
 	// chart that states any, which a later series without its own takes
 	// ([chartReader.series]).
 	domains []string
+	// mem is the conversion's budget, charged the points data points
+	// style.
+	mem *limits.Budget
 	// plotStyle is the style of the chart's plot area, whose
 	// chart:interpolation a series without its own takes, as LibreOffice
 	// keeps a line's curve on the chart type.
@@ -1070,6 +1090,10 @@ func (r *chartReader) series(se *Element, g *chart.Group, i int, cats chart.Data
 		}
 		dName := dp.A(NSChart, "style-name")
 		if dName != "" && r.styles[dName] != nil {
+			if !r.mem.Take(int64(min(rep, chart.MaxPoints-idx)), chartPointCost, "chart points") {
+				// The refusal stops the conversion.
+				break
+			}
 			for k := 0; k < rep && idx+k < chart.MaxPoints; k++ {
 				pt := r.point(dName, idx+k, s, g)
 				if pt.HasLabels {

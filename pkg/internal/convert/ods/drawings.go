@@ -166,7 +166,7 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 		err error
 	)
 	if inline != nil {
-		c, err = odf.ChartFromDocument(inline, inline)
+		c, err = odf.ChartFromDocument(r.ctx, inline, inline)
 	} else {
 		c, err = odf.ParseChart(r.ctx, r.pkg, dir)
 	}

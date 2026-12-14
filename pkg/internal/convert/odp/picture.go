@@ -289,7 +289,7 @@ func (r *reader) object(obj *odf.Element) *chart.Chart {
 			r.warn("object", warn.ContentUnsupported, warn.Approximated, "embedded objects other than charts are drawn as their replacement picture")
 			return nil
 		}
-		c, err = odf.ChartFromDocument(inline, inline)
+		c, err = odf.ChartFromDocument(r.ctx, inline, inline)
 	} else {
 		dir := strings.TrimSuffix(strings.TrimPrefix(obj.A(odf.NSXLink, "href"), "./"), "/")
 		if dir == "" || strings.Contains(dir, "://") || r.pkg.Flat {

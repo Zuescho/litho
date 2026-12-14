@@ -58,7 +58,7 @@ func readODFChart(t *testing.T, content string) *chart.Chart {
 	if err != nil {
 		t.Fatalf("ParseXML: %v", err)
 	}
-	c, err := ChartFromDocument(root, nil)
+	c, err := ChartFromDocument(context.Background(), root, nil)
 	if err != nil {
 		t.Fatalf("ChartFromDocument: %v", err)
 	}

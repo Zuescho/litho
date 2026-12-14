@@ -26,7 +26,7 @@ func FuzzChartFromDocument(f *testing.F) {
 		if err != nil {
 			return
 		}
-		c, err := ChartFromDocument(root, root)
+		c, err := ChartFromDocument(context.Background(), root, root)
 		if err != nil {
 			return
 		}
