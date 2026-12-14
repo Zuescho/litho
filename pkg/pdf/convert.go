@@ -179,8 +179,9 @@ func (k convertKind) name() string {
 //     hyphenate-limit-chars is not supported.
 //   - ODT: the paragraphs whose style sets fo:hyphenate, with Writer's
 //     limits (fo:hyphenation-remain-char-count,
-//     fo:hyphenation-push-char-count and LibreOffice's word length,
-//     capitals and last word settings), in one of the eight languages.
+//     fo:hyphenation-push-char-count, fo:hyphenation-ladder-count and
+//     LibreOffice's word length, capitals and last word settings), in one
+//     of the eight languages.
 //   - DOCX: no automatic hyphenation, even where the document turns it on
 //     (w:autoHyphenation), as Office for the web prints it.
 //
@@ -225,8 +226,9 @@ func (k convertKind) name() string {
 // Other caps cut what lies past them and the conversion goes on: a
 // picture past [models.Limits.MaxImagePixels], the resources of an HTML
 // source past the counts of [WithResources], the rows and columns past a
-// sheet's size, the comments, form fields and index entries past the
-// counts their options state, a paragraph's tab stops past 64, a CSS
+// sheet's size, the comments and index entries past the counts their
+// options state, the form fields of a sheet or a slide past the counts of
+// [WithFormFields], a paragraph's tab stops past 64, a CSS
 // font-family list's families past 64. Each cut is reported with a
 // warning, most as a [models.WarningLimitReached].
 //
@@ -290,7 +292,8 @@ func newConversion(kind convertKind, src io.Reader, cfg convertConfig) *Conversi
 //     run of the opposite direction is reversed as a block, and deeper
 //     embedding levels are not reordered. Every line starts at the left
 //     margin.
-//   - A tab moves to the next tab stop ([WithTabWidth]). An empty line
+//   - A tab becomes the spaces up to the next tab stop, counted in
+//     characters ([WithTabWidth]). An empty line
 //     takes one line height. A form feed starts a new page; form feeds no
 //     text follows start none.
 //   - Lines sit [WithLineHeight] apart and flow onto the next page when the
@@ -489,8 +492,12 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // A workbook holds at most 1,000,000 cells. An XLSX workbook that lists
 // more fails with [ErrConvertInputTooLarge]; an OpenDocument spreadsheet
 // prints its first 1,000,000 and reports the rest with a
-// [models.WarningLimitReached]. A sheet prints, as Excel and Calc do, at
-// most 1,048,576 rows of 16,384 columns.
+// [models.WarningLimitReached]. Each cell is charged to
+// [models.Limits.MaxConvertMemoryBytes] as it is read, so under the
+// default budget a workbook of more than about 600,000 cells fails first
+// with [ErrConvertMemoryBudget]: the cap binds under a budget of about 1.5
+// GiB and more. A sheet prints, as Excel and Calc do, at most 1,048,576
+// rows of 16,384 columns.
 //
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the
@@ -547,7 +554,10 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 // break is dropped. The sheet holds at most 1,048,576 rows of 16,384 fields,
 // Calc's sheet size, and a field at most 65,536 bytes: what lies past them
 // is left out with a [models.WarningLimitReached], and so are the fields
-// that hold something past the first 1,000,000. An empty file fails with
+// that hold something past the first 1,000,000, a cap that binds under a
+// memory budget of about 1.5 GiB and more: under the default one a file of
+// more than about 600,000 such fields fails first with
+// [ErrConvertMemoryBudget] (see [FromXLSX]). An empty file fails with
 // [ErrConvertMalformed]; any other bytes convert.
 func FromCSV(src io.Reader, opts ...CSVOption) *Conversion {
 	var cfg convertConfig
@@ -615,7 +625,8 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //
 // A page is its picture's size: its pixels at the resolution the file
 // states (PNG pHYs, JFIF density, else EXIF resolution, TIFF resolution
-// tags, BMP pixels a metre), else 96 pixels an inch, a CSS pixel; a GIF,
+// tags, BMP pixels a metre) when it lies between 1 and 100,000 pixels an
+// inch, else 96 pixels an inch, a CSS pixel; a GIF,
 // a WebP, an ICO and a JPEG 2000 file state none that is read. An SVG
 // page is its width and height, else its view box, in CSS pixels, else
 // 300 by 150 pixels. [WithPaper] makes every page the paper, the picture
