@@ -207,54 +207,65 @@ func shapeTextCase(t *testing.T, body string) {
 
 // TestRead_ShapeTextUnderline checks that a text box underlines the runs
 // of a single underline alone, a bar from the run's first glyph to the
-// next run, 0.105 ems under the baseline and 135/2048 ems thick, in the
-// run's colour.
+// next run, in the run's colour: Calibri's at Excel's metrics of the
+// face, 1.20 points under the baseline and 0.72 thick at 11 points, a
+// face whose underline was not measured 0.105 ems under it and 135/2048
+// ems thick.
 func TestRead_ShapeTextUnderline(t *testing.T) {
 	t.Parallel()
-	body := `<a:p><a:r><a:rPr sz="1100"/><a:t>my </a:t></a:r><a:r><a:rPr sz="1100" b="1" u="sng"/><a:t>styled</a:t></a:r>` +
-		`<a:r><a:rPr sz="1100" u="none"/><a:t> text</a:t></a:r></a:p>`
-	drawing := `<xdr:wsDr ` + drawingNS + `><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/>` +
-		`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
-		`<xdr:txBody><a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/>` + body + `</xdr:txBody></xdr:sp>` +
-		`<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`
-	files := workbookFiles([]testSheet{{
-		name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
-		rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
-	}}, minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": drawing})
-	doc, _ := readBytes(t, zipFiles(t, files))
-	ds := doc.Sheets[0].Drawings
-	if len(ds) != 1 || ds[0].Picture == nil || ds[0].Picture.Vector == nil {
-		t.Fatalf("drawings %+v", ds)
-	}
-	var texts []*typeset.Text
-	var bars []*typeset.Path
-	var walk func([]typeset.Fragment)
-	walk = func(fs []typeset.Fragment) {
-		for _, f := range fs {
-			switch f := f.(type) {
-			case *typeset.Text:
-				texts = append(texts, f)
-			case *typeset.Path:
-				if f.Fill != nil {
-					bars = append(bars, f)
+	for _, tc := range []struct {
+		face       string
+		gap, thick float64
+	}{
+		{"Calibri", 1.20, 0.72},
+		{"Cambria", 0.105 * 11, 11 * 135.0 / 2048},
+	} {
+		latin := `<a:latin typeface="` + tc.face + `"/>`
+		body := `<a:p><a:r><a:rPr sz="1100">` + latin + `</a:rPr><a:t>my </a:t></a:r><a:r><a:rPr sz="1100" b="1" u="sng">` + latin + `</a:rPr><a:t>styled</a:t></a:r>` +
+			`<a:r><a:rPr sz="1100" u="none">` + latin + `</a:rPr><a:t> text</a:t></a:r></a:p>`
+		drawing := `<xdr:wsDr ` + drawingNS + `><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/>` +
+			`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+			`<xdr:txBody><a:bodyPr lIns="0" tIns="0" rIns="0" bIns="0"/>` + body + `</xdr:txBody></xdr:sp>` +
+			`<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}}, minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": drawing})
+		doc, _ := readBytes(t, zipFiles(t, files))
+		ds := doc.Sheets[0].Drawings
+		if len(ds) != 1 || ds[0].Picture == nil || ds[0].Picture.Vector == nil {
+			t.Fatalf("drawings %+v", ds)
+		}
+		var texts []*typeset.Text
+		var bars []*typeset.Path
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, f := range fs {
+				switch f := f.(type) {
+				case *typeset.Text:
+					texts = append(texts, f)
+				case *typeset.Path:
+					if f.Fill != nil {
+						bars = append(bars, f)
+					}
+				case *typeset.Group:
+					walk(f.Content)
 				}
-			case *typeset.Group:
-				walk(f.Content)
 			}
 		}
-	}
-	walk(ds[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100}))
-	if len(texts) != 3 || len(bars) != 1 {
-		t.Fatalf("%d runs and %d filled paths, want 3 and the underline", len(texts), len(bars))
-	}
-	ops := bars[0].Ops
-	x0, y0, x1, y1 := ops[0].P[0].X, ops[0].P[0].Y, ops[2].P[0].X, ops[2].P[0].Y
-	base := texts[1].Origin.Y
-	if math.Abs(x0-texts[1].Origin.X) > 1e-6 || math.Abs(x1-texts[2].Origin.X) > 1e-6 {
-		t.Errorf("underline from %.2f to %.2f, want under \"styled\", %.2f to %.2f", x0, x1, texts[1].Origin.X, texts[2].Origin.X)
-	}
-	if math.Abs(y0-base-0.105*11) > 1e-6 || math.Abs(y1-y0-11*135.0/2048) > 1e-6 {
-		t.Errorf("underline %.3f below the baseline, %.3f thick", y0-base, y1-y0)
+		walk(ds[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100}))
+		if len(texts) != 3 || len(bars) != 1 {
+			t.Fatalf("%s: %d runs and %d filled paths, want 3 and the underline", tc.face, len(texts), len(bars))
+		}
+		ops := bars[0].Ops
+		x0, y0, x1, y1 := ops[0].P[0].X, ops[0].P[0].Y, ops[2].P[0].X, ops[2].P[0].Y
+		base := texts[1].Origin.Y
+		if math.Abs(x0-texts[1].Origin.X) > 1e-6 || math.Abs(x1-texts[2].Origin.X) > 1e-6 {
+			t.Errorf("%s: underline from %.2f to %.2f, want under \"styled\", %.2f to %.2f", tc.face, x0, x1, texts[1].Origin.X, texts[2].Origin.X)
+		}
+		if math.Abs(y0-base-tc.gap) > 1e-6 || math.Abs(y1-y0-tc.thick) > 1e-6 {
+			t.Errorf("%s: underline %.3f below the baseline, %.3f thick, want %.3f and %.3f", tc.face, y0-base, y1-y0, tc.gap, tc.thick)
+		}
 	}
 }
 

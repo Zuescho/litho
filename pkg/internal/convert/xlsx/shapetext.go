@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
@@ -473,30 +474,49 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 	return out
 }
 
-// The single underline of a drawing's text, in ems of the run's size:
-// the top of the line below the baseline, and its thickness, the gap and
-// thickness of the underline of Office's chart text.
-//
-// # Corpus evidence
-//
-//   - libreoffice/xlsx: sc/fontSize.xlsx, a text box's "sardfasef" in 18
-//     point bold italic Calibri, u="sng": Excel draws a bar under the
-//     word's advance, its top 2.02 points below the baseline, 1.20 thick.
-//   - poi/xlsx: spreadsheet/56514.xlsx, "my styled text" in 11 point
-//     Calibri, "styled" bold italic and underlined: the bar under
-//     "styled" alone, 411.60 to 438.96 points, its top 1.18 below the
-//     baseline, 0.72 thick.
+// The single underline of a drawing's text in a face whose underline
+// Office was not measured on ([office.Underline]), in ems of the run's
+// size: the top of the line below the baseline, and its thickness, the
+// thickness Excel gives Calibri's.
 const (
 	shapeUnderlineGap       = 0.105
 	shapeUnderlineThickness = 135.0 / 2048
 )
 
+// shapeUnderline returns where Excel draws the single underline of a
+// drawing's text run in style at size points: the top of the line below
+// the baseline and its thickness, the run's first face's underline on
+// Excel's printer grid as Excel draws a cell's ([office.Underline],
+// [printerPixel]), the gap and thickness of [shapeUnderlineGap] for a
+// face whose underline was not measured.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/fontSize.xlsx, a text box's "sardfasef" in 18
+//     point bold italic Calibri, u="sng": Excel draws a bar under the
+//     word's advance, its top 2.02 points below the baseline, 1.20 thick;
+//     Calibri's own underline on the printer grid gives 2.04 and 1.20, the
+//     0.105 em of [shapeUnderlineGap] 1.89 and 1.19.
+//   - poi/xlsx: spreadsheet/56514.xlsx, "my styled text" in 11 point
+//     Calibri, "styled" bold italic and underlined: the bar under
+//     "styled" alone, 411.60 to 438.96 points, its top 1.18 below the
+//     baseline, 0.72 thick; Calibri's gives 1.20 and 0.72, the 0.105 em
+//     1.16 and 0.73.
+func shapeUnderline(style text.Style, size float64) (gap, thick float64) {
+	if len(style.Families) > 0 {
+		if gap, thick, ok := office.Underline(style.Families[0], style.Weight >= 700, size, printerPixel); ok {
+			return gap, thick
+		}
+	}
+	return float64(shapeUnderlineGap * size), float64(shapeUnderlineThickness * size)
+}
+
 // underlines returns the single underlines of the line l of the paragraph,
 // set from x on the baseline y: a bar under each stretch of glyphs of
 // underlined runs, from a glyph's origin to the next one's, the line's
-// hanging spaces left out ([shapeUnderlineGap]). The laid-out runs carry
-// no source run, so each glyph's characters are found in the paragraph's
-// text from cursor on, which it moves past them.
+// hanging spaces left out, where Excel draws the run's ([shapeUnderline]).
+// The laid-out runs carry no source run, so each glyph's characters are
+// found in the paragraph's text from cursor on, which it moves past them.
 func (p *shapePara) underlines(l *text.Line, x, y float64, cursor *int) []typeset.Fragment {
 	var out []typeset.Fragment
 	src := p.text()
@@ -505,15 +525,13 @@ func (p *shapePara) underlines(l *text.Line, x, y float64, cursor *int) []typese
 		if ri+1 < len(l.Runs) {
 			end = min(end, l.Runs[ri+1].Origin.X)
 		}
-		under := false
-		from := 0.0
+		under, from := -1, 0.0
 		flush := func(to float64) {
-			if under && to > from {
-				size := t.Size
-				col := t.Color
+			if under >= 0 && to > from {
+				gap, thick := shapeUnderline(p.runs[under].Style, t.Size)
 				out = append(out, &typeset.Path{
-					Ops:  rectOps(typeset.Rect{X: x + from, Y: y + float64(shapeUnderlineGap*size), Width: to - from, Height: float64(shapeUnderlineThickness * size)}),
-					Fill: &typeset.Fill{Color: col},
+					Ops:  rectOps(typeset.Rect{X: x + from, Y: y + gap, Width: to - from, Height: thick}),
+					Fill: &typeset.Fill{Color: t.Color},
 				})
 			}
 		}
@@ -547,17 +565,20 @@ func (p *shapePara) text() string {
 	return b.String()
 }
 
-// underAt reports whether the run holding the byte pos of the paragraph's
-// text is underlined.
-func (p *shapePara) underAt(pos int) bool {
+// underAt returns the index of the run holding the byte pos of the
+// paragraph's text when that run is underlined, -1 when it is not.
+func (p *shapePara) underAt(pos int) int {
 	n := 0
 	for i, r := range p.runs {
 		n += len(r.Text)
 		if pos < n {
-			return i < len(p.under) && p.under[i]
+			if i < len(p.under) && p.under[i] {
+				return i
+			}
+			return -1
 		}
 	}
-	return false
+	return -1
 }
 
 // paintOf returns the paint of the source run a laid-out run t of the
