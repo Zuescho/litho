@@ -448,7 +448,7 @@ scan:
 		for range min(len(denPlaces), maxDenominatorDigits) {
 			maxDen *= 10
 		}
-		num, den = approximate(fr, maxDen-1)
+		num, den = approximate(fr, maxDen-1, s.excel)
 	}
 	if hasInt && num == den && den > 0 {
 		ip++
@@ -525,8 +525,17 @@ const maxExactInteger = 1 << 53
 
 // approximate returns the fraction closest to x in [0, 1] whose
 // denominator is at most maxDen, by the convergents and semiconvergents
-// of its continued fraction.
-func approximate(x float64, maxDen int64) (int64, int64) {
+// of its continued fraction; under Excel's rules, when excel is set, the
+// last convergent within the bound, which Excel shows where a
+// semiconvergent lies closer.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: numfmt_builtin shows 0.4567 as "1/2" under "# ?/?",
+//     where 4/9, a semiconvergent, lies closer, and as "37/81" under
+//     "# ??/??", the last convergent of a denominator under 100;
+//     1234.567 as "1234 4/7" and "1234 55/97".
+func approximate(x float64, maxDen int64, excel bool) (int64, int64) {
 	if maxDen < 1 {
 		maxDen = 1
 	}
@@ -547,7 +556,7 @@ func approximate(x float64, maxDen int64) (int64, int64) {
 		if q2 > maxDen {
 			// The largest semiconvergent within the bound.
 			k := (maxDen - q0) / q1
-			if k > 0 {
+			if k > 0 && !excel {
 				ps, qs := k*p1+p0, k*q1+q0
 				if math.Abs(x-float64(ps)/float64(qs)) < bestErr {
 					bestP, bestQ = ps, qs

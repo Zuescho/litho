@@ -417,6 +417,10 @@ func TestFormat_Excel(t *testing.T) {
 		{"#0.#", 0, "0", "0."},
 		{"#0.#", 2.5, "2.5", "2.5"},
 		{"#.##", 3, "3", "3."},
+		// Excel shows the last convergent, Calc the closest fraction.
+		{"# ?/?", 0.4567, " 4/9", " 1/2"},
+		{"# ??/??", 0.4567, " 37/81", " 37/81"},
+		{"# ??/??", 1234.567, "1234 55/97", "1234 55/97"},
 	} {
 		f, err := Parse(tc.code)
 		if err != nil {
