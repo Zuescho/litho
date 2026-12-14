@@ -50,7 +50,7 @@ func (d *document) diagram(s *story, data *ooxml.Element, st *css.Style, w, h fl
 	for i, name := range [4]string{"dm", "lo", "qs", "cs"} {
 		roots[i] = d.diagramPart(s, ids, name)
 	}
-	gs := inlineStyle(st)
+	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
 	gs.Position = css.Relative
@@ -65,7 +65,7 @@ func (d *document) diagram(s *story, data *ooxml.Element, st *css.Style, w, h fl
 	}
 	if len(n.Children) == 0 {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "a SmartArt diagram is left out: the document holds neither its layout nor a drawing of it")
-		return box(st, w, h)
+		return d.box(st, w, h)
 	}
 	n.Alt = office.ShownText(n.Children)
 	return n
@@ -238,7 +238,7 @@ func (d *document) diagramShapeAt(sp *ooxml.Element, st *css.Style, b box4, rot 
 	if draws && (b[2] > 0 || b[3] > 0) {
 		g := ooxml.ParseGeometry(spPr)
 		d.checkGeometry(g)
-		v := vectorShape(st, g, ooxml.ParseShapeStyle(spPr, sp.Child(nsDSP, "style"), d.theme), b[2], b[3])
+		v := d.vectorShape(st, g, ooxml.ParseShapeStyle(spPr, sp.Child(nsDSP, "style"), d.theme), b[2], b[3])
 		_, fh, fv := ooxml.Transform2D(spPr.Child(ooxml.NSA, "xfrm"))
 		setTransform(v.Style, rot, fh, fv)
 		out = append(out, absolute(v, b[0], b[1]))
@@ -355,7 +355,7 @@ func (d *document) drawingPara(p *ooxml.Element, face string, color css.Color, s
 		case r.Is(ooxml.NSA, "r"), r.Is(ooxml.NSA, "fld"):
 			rp := d.drawingRunProps(r.Child(ooxml.NSA, "rPr"), face, color, scale)
 			size = *rp.size
-			rs := inlineStyle(ps)
+			rs := d.inlineCopy(ps)
 			d.applyRun(rs, rp, mult)
 			text := r.Child(ooxml.NSA, "t")
 			if text == nil || text.Text == "" {

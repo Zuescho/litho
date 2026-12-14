@@ -1070,7 +1070,7 @@ func TestVectorShape_LineOfNoHeight(t *testing.T) {
 		{"level", 100, 0},
 		{"upright", 0, 100},
 	} {
-		n := vectorShape(&css.Style{}, g, ss, tc.w, tc.h)
+		n := (&document{}).vectorShape(&css.Style{}, g, ss, tc.w, tc.h)
 		frags := n.Picture.Vector(t.Context(), typeset.Rect{X: 10, Y: 20, Width: max(tc.w, 0.1), Height: max(tc.h, 0.1)})
 		var pts []typeset.Point
 		for _, f := range frags {

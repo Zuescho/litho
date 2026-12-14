@@ -28,7 +28,7 @@ const (
 //     offsets from the canvas's top left, and the elbow connector between
 //     them.
 func (d *document) canvas(s *story, c *ooxml.Element, st *css.Style, w, h float64, depth int) *layout.Node {
-	gs := inlineStyle(st)
+	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
 	gs.Position = css.Relative
@@ -48,7 +48,7 @@ func (d *document) canvas(s *story, c *ooxml.Element, st *css.Style, w, h float6
 		bg.Children = append(bg.Children, &ooxml.Element{Space: ooxml.NSA, Local: "ln", Children: []*ooxml.Element{{Space: ooxml.NSA, Local: "noFill"}}})
 	}
 	if ss := ooxml.ParseShapeStyle(bg, nil, d.theme); ss.Fill != nil || ss.Gradient != nil || ss.Line != nil {
-		n.Children = append(n.Children, absolute(vectorShape(st, nil, ss, w, h), 0, 0))
+		n.Children = append(n.Children, absolute(d.vectorShape(st, nil, ss, w, h), 0, 0))
 	}
 	for _, k := range c.Kids() {
 		var xfrm *ooxml.Element
@@ -146,7 +146,7 @@ const maxCanvasScale = 1 << 20
 //     a canvas whose child space is 5.8 times its extent at a 5.8th of
 //     its size, the picture beside it shrunk alike.
 func (d *document) lockedCanvas(s *story, c *ooxml.Element, st *css.Style, w, h float64, depth int) *layout.Node {
-	gs := inlineStyle(st)
+	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
 	gs.Position = css.Relative
@@ -223,7 +223,7 @@ func (d *document) canvasTree(s *story, g *ooxml.Element, st *css.Style, c canva
 				v = d.solidShape(st, g, ss, sc, spPr, bw, bh, rot, fh, fv)
 				setSceneTransform(v.Style, sc, bw, bh, rot, fh, fv)
 			} else {
-				v = vectorShape(st, g, ss, bw, bh)
+				v = d.vectorShape(st, g, ss, bw, bh)
 				setTransform(v.Style, rot, fh, fv)
 			}
 			n.Children = append(n.Children, absolute(v, x, y))

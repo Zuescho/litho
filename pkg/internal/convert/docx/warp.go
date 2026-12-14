@@ -100,7 +100,7 @@ func (d *document) warpedBox(s *story, sp, bodyPr, content *ooxml.Element, warp 
 	}
 	spPr := sp.Child(ooxml.NSWPS, "spPr")
 	g := ooxml.ParseGeometry(spPr)
-	n := vectorShape(st, g, ss, w, h)
+	n := d.vectorShape(st, g, ss, w, h)
 	paint := n.Picture.Vector
 	n.Picture.Vector = func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
 		out := paint(ctx, r)

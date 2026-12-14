@@ -414,7 +414,7 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		if !inLine || w <= 0 && h <= 0 {
 			return nil
 		}
-		return box(st, w, h)
+		return d.box(st, w, h)
 	}
 	d.checkGeometry(g)
 	d.resolveBlip(s, &ss)
@@ -425,7 +425,7 @@ func (d *document) vmlShape(s *story, k *ooxml.Element, vs ooxml.VMLStyle, st *c
 		b.Upright = vmlRotation(vs)
 		ss.Blip = &b
 	}
-	n := vectorShape(st, g, ss, w, h)
+	n := d.vectorShape(st, g, ss, w, h)
 	if col, dx, dy := d.shapeShadow(k); col != nil && n.Picture != nil {
 		shadow := ooxml.ShapeStyle{Fill: col}
 		drawn := n.Picture.Vector
@@ -1028,7 +1028,7 @@ func vmlInsets(s string) [4]float64 {
 // in the group's coordinate space (coordorigin, coordsize: 1000 by 1000
 // by default).
 func (d *document) vmlGroup(s *story, g *ooxml.Element, st *css.Style, w, h float64, depth int) *layout.Node {
-	gs := inlineStyle(st)
+	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
 	gs.Position = css.Relative

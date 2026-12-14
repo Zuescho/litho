@@ -716,7 +716,7 @@ func pctPosition(e *ooxml.Element, name string) (float64, bool) {
 // points holding its shapes and pictures positioned by their transforms in
 // the group's child coordinates.
 func (d *document) group(s *story, g *ooxml.Element, st *css.Style, w, h float64, depth int) *layout.Node {
-	gs := inlineStyle(st)
+	gs := d.inlineCopy(st)
 	gs.Display = css.InlineBlock
 	gs.Width, gs.Height = css.Pts(w), css.Pts(h)
 	gs.Position = css.Relative

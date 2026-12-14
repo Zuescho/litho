@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/text"
 )
@@ -445,6 +446,19 @@ func (d *document) lineMetrics(st *css.Style) (float64, float64, float64) {
 func inlineStyle(ps *css.Style) *css.Style {
 	st := inlineOf(ps)
 	return &st
+}
+
+// inlineCopy is [inlineStyle] for a picture, a shape or a group whose
+// style the converter writes on as it builds the node: the copy is the
+// node's own until the finished tree shares its styles
+// ([layout.ShareStyles]), so it is charged while the tree is built
+// ([limits.StyleCost]), as a style the document's table adopts is. A
+// document of many pictures or shapes holds a style each until then.
+func (d *document) inlineCopy(ps *css.Style) *css.Style {
+	if d.tree != nil {
+		d.chargeTree(limits.StyleCost, "computed styles")
+	}
+	return inlineStyle(ps)
 }
 
 // inlineOf is [inlineStyle] as a value, for a style built on the stack and

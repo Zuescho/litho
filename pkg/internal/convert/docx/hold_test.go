@@ -47,10 +47,10 @@ func TestConvert_ChargesSharedStylesAsTheyAreBuilt(t *testing.T) {
 // treeShapes returns the bodies of documents whose trees the converter
 // holds until they are laid out: plain runs, twenty a paragraph, empty
 // paragraphs, a table of two cells a row, each a paragraph of one run,
-// and legacy check boxes, twenty a paragraph. Each holds n runs,
-// paragraphs, cells or boxes.
+// and legacy check boxes and VML pictures of the package's a.png, twenty
+// a paragraph. Each holds n runs, paragraphs, cells, boxes or pictures.
 func treeShapes(n int) map[string]string {
-	var runs, empty, cells, boxes strings.Builder
+	var runs, empty, cells, boxes, pictures strings.Builder
 	for i := range n / 20 {
 		runs.WriteString(`<w:p>`)
 		for j := range 20 {
@@ -71,7 +71,11 @@ func treeShapes(n int) map[string]string {
 	for range n / 20 {
 		boxes.WriteString(`<w:p>` + strings.Repeat(box, 20) + `</w:p>`)
 	}
-	return map[string]string{"runs": runs.String(), "empty paragraphs": empty.String(), "table cells": cells.String(), "check boxes": boxes.String()}
+	const picture = `<w:r><w:pict><v:shape style="width:6pt;height:6pt"><v:imagedata r:id="rIda"/></v:shape></w:pict></w:r>`
+	for range n / 20 {
+		pictures.WriteString(`<w:p>` + strings.Repeat(picture, 20) + `</w:p>`)
+	}
+	return map[string]string{"runs": runs.String(), "empty paragraphs": empty.String(), "table cells": cells.String(), "check boxes": boxes.String(), "pictures": pictures.String()}
 }
 
 // liveHeap returns the bytes the live objects hold after a collection.
@@ -91,9 +95,10 @@ func TestTreeHold_CoversTheTree(t *testing.T) {
 		t.Skip("the race detector's shadow memory is no measure of the heap")
 	}
 	const heapNoise = 1 << 20
+	png := pngData(t, 4, 4)
 	for name, body := range treeShapes(20_000) {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
-		pkg, err := ooxml.Open(ctx, docx(t, body, nil))
+		pkg, err := ooxml.Open(ctx, docx(t, body, map[string]string{"word/media/a.png": png}))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -112,8 +117,9 @@ func TestTreeHold_CoversTheTree(t *testing.T) {
 		}
 		runtime.KeepAlive(secs)
 		d.releaseTree()
-		if mem.Held() != start {
-			t.Errorf("%s: %d bytes still held after the tree's release", name, mem.Held()-start)
+		// The pictures' file stays charged once, read for the layout.
+		if kept := mem.Held() - start; kept != 0 && (name != "pictures" || kept > int64(len(png))) {
+			t.Errorf("%s: %d bytes still held after the tree's release", name, kept)
 		}
 		done()
 	}

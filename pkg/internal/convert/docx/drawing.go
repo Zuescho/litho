@@ -91,7 +91,7 @@ func (d *document) chart(s *story, ref *ooxml.Element, st *css.Style, w, h float
 	// Word draws some parts of a chart otherwise than Excel and
 	// PowerPoint (chart.Chart.Word).
 	c.Word = true
-	ps := inlineStyle(st)
+	ps := d.inlineCopy(st)
 	ps.Display = css.Inline
 	ps.Width, ps.Height = css.Pts(w), css.Pts(h)
 	ps.VerticalAlign = css.VerticalAlign{}
@@ -317,13 +317,13 @@ func (d *document) graphic(s *story, data *ooxml.Element, st *css.Style, w, h fl
 	default:
 		d.warn(warn.ContentUnsupported, warn.Omitted, "a drawing of an unknown kind is left out")
 	}
-	return box(st, w, h)
+	return d.box(st, w, h)
 }
 
 // box returns an empty inline box of w by h points, which keeps the room a
 // drawing takes.
-func box(st *css.Style, w, h float64) *layout.Node {
-	bs := inlineStyle(st)
+func (d *document) box(st *css.Style, w, h float64) *layout.Node {
+	bs := d.inlineCopy(st)
 	bs.Display = css.InlineBlock
 	bs.Width, bs.Height = css.Pts(w), css.Pts(h)
 	return &layout.Node{Kind: layout.Element, Style: bs}
@@ -344,8 +344,8 @@ func box(st *css.Style, w, h float64) *layout.Node {
 //   - libreoffice/docx ooxmlexport/FileWithInvalidImageLink.docx and
 //     litho/docx images-svg-linked: Word prints the same frame for a
 //     linked picture whose file cannot be found.
-func linkPlaceholder(st *css.Style, w, h float64) *layout.Node {
-	n := box(st, w, h)
+func (d *document) linkPlaceholder(st *css.Style, w, h float64) *layout.Node {
+	n := d.box(st, w, h)
 	n.Style.BoxSizing = css.BorderBox
 	n.Style.BackgroundColor = css.Color{R: 1, G: 1, B: 1, A: 1}
 	for i := range n.Style.Border {
@@ -381,9 +381,9 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 	if pic == nil {
 		if w > 0 && h > 0 {
 			if ref.Link != "" && ref.Embed == "" && ref.SVG == "" {
-				return linkPlaceholder(st, w, h)
+				return d.linkPlaceholder(st, w, h)
 			}
-			return box(st, w, h)
+			return d.box(st, w, h)
 		}
 		return nil
 	}
@@ -395,7 +395,7 @@ func (d *document) picture(s *story, ref ooxml.PictureRef, st *css.Style, w, h f
 	if pic == nil {
 		return nil
 	}
-	ps := inlineStyle(st)
+	ps := d.inlineCopy(st)
 	ps.Display = css.Inline
 	if w <= 0 || h <= 0 {
 		w, h = pic.Width, pic.Height
@@ -594,7 +594,7 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		setSceneTransform(n.Style, sc, w, h, rot, fh, fv)
 		return n
 	}
-	n := vectorShape(st, g, ss, w, h)
+	n := d.vectorShape(st, g, ss, w, h)
 	n.Picture = d.withEffects(n.Picture, fx)
 	setTransform(n.Style, rot, fh, fv)
 	return n
@@ -677,8 +677,8 @@ func (d *document) checkGeometry(g *shape.Geometry) {
 
 // vectorShape returns the replaced box of w by h points drawing the
 // geometry g with the fill and outline ss.
-func vectorShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeStyle, w, h float64) *layout.Node {
-	ps := inlineStyle(st)
+func (d *document) vectorShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeStyle, w, h float64) *layout.Node {
+	ps := d.inlineCopy(st)
 	ps.Width, ps.Height = css.Pts(max(w, 0.1)), css.Pts(max(h, 0.1))
 	ps.LineHeight = css.Dimension{Kind: css.Normal}
 	pic := &layout.Picture{Width: max(w, 0.1), Height: max(h, 0.1)}
@@ -880,7 +880,7 @@ func (d *document) shapeTextBox(n *layout.Node, g *shape.Geometry, ss ooxml.Shap
 			bs.Border[i] = css.Border{}
 		}
 		bs.StrokeBorders = false
-		pic := vectorShape(bs, g, ss, w, h)
+		pic := d.vectorShape(bs, g, ss, w, h)
 		pic.Picture = d.withEffects(pic.Picture, fx)
 		ps := pic.Style
 		ps.Position = css.Absolute

@@ -71,7 +71,7 @@ func (d *document) solidShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeSt
 	if ss.Fill != nil {
 		back = typeset.Color{R: ss.Fill.R, G: ss.Fill.G, B: ss.Fill.B, A: ss.Fill.A}
 	}
-	n := vectorShape(st, g, ss, w, h)
+	n := d.vectorShape(st, g, ss, w, h)
 	n.Picture.Vector = func(_ context.Context, r typeset.Rect) []typeset.Fragment {
 		lit := ss.Lit(func(c typeset.Color) typeset.Color { return sc.Shade(c, r, rot, flipH, flipV) })
 		frontFrags := lit.Paint(g, r)

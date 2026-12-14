@@ -90,7 +90,7 @@ func (d *document) vmlTextPath(k *ooxml.Element, st *css.Style, w, h float64) *l
 	ss := vmlShapeStyle(k, typ)
 	shadow, shadowDX, shadowDY := vmlShadow(k)
 	fonts := d.fonts
-	ps := inlineStyle(st)
+	ps := d.inlineCopy(st)
 	ps.Width, ps.Height = css.Pts(w), css.Pts(h)
 	ps.LineHeight = css.Dimension{Kind: css.Normal}
 	pic := &layout.Picture{Width: w, Height: h}

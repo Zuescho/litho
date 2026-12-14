@@ -40,7 +40,7 @@ func (d *document) vmlHorizontalRule(k *ooxml.Element, st *css.Style, w, h float
 	if v, _ := k.AttrNS(ooxml.NSO, "hr"); !vmlTrue(v) || k.Child(ooxml.NSV, "imagedata") != nil {
 		return nil
 	}
-	ps := inlineStyle(st)
+	ps := d.inlineCopy(st)
 	ps.Height = css.Pts(max(h, 0.1))
 	ps.LineHeight = css.Dimension{Kind: css.Normal}
 	ps.Width = css.Pts(max(w, 0.1))
