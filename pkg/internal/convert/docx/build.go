@@ -1622,9 +1622,19 @@ func (k *inlineSink) closeFrame(f *linkFrame) {
 		k.addComment(f)
 		return
 	}
-	st := *f.nodes[0].Style
-	st.Display = css.Inline
-	k.add(&layout.Node{Kind: layout.Element, Style: inlineStyle(&st), Href: f.href, Role: "Link", Children: f.nodes})
+	k.add(&layout.Node{Kind: layout.Element, Style: wrapperStyle(f.nodes[0].Style), Href: f.href, Role: "Link", Children: f.nodes})
+}
+
+// wrapperStyle returns the inline style of an element wrapping runs, a
+// hyperlink or a comment's range, from the style of its first run ps:
+// its font and line, without the run's decorations, which each run draws
+// itself. A decoration of the wrapper would propagate to every run inside
+// (CSS Text Decoration 3, 2.1) and draw over the runs' own: twice under
+// an underlined run, once under a run that has none.
+func wrapperStyle(ps *css.Style) *css.Style {
+	st := inlineOf(ps)
+	st.TextDecoration = 0
+	return &st
 }
 
 // addComment adds the nodes of the comment frame f in Annot elements
@@ -1640,11 +1650,11 @@ func (k *inlineSink) addComment(f *linkFrame) {
 		// The element takes its paragraph's style, as the paragraph's own
 		// inline box has it: its runs sit on their line, and their
 		// superscripts and subscripts rise and drop, as without it.
-		st := run[0].Style
+		st := wrapperStyle(run[0].Style)
 		if k.para != nil {
-			st = k.para
+			st = inlineStyle(k.para)
 		}
-		k.add(&layout.Node{Kind: layout.Element, Style: inlineStyle(st), Role: "Annot", Comment: f.comment.c, Children: run})
+		k.add(&layout.Node{Kind: layout.Element, Style: st, Role: "Annot", Comment: f.comment.c, Children: run})
 		f.comment.covered = true
 		run = nil
 	}
