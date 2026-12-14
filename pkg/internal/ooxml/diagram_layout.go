@@ -130,11 +130,10 @@ func (s *DiagramShape) Preset() string {
 	return s.tmpl.preset
 }
 
-// shapeTemplate is what the copies of one layout shape share, as
-// LibreOffice's shapes share their custom shape and line properties.
+// shapeTemplate is what the copies of one layout shape share: the preset
+// and its adjustments. Each copy keeps the line of its own data point.
 type shapeTemplate struct {
 	preset string
-	line   *Element
 	adjust []DiagramAdjust
 }
 
@@ -431,7 +430,6 @@ func (d *Diagram) layOutOnce(w, h int64, fit DiagramTextFit, caps map[string]flo
 		sortByZOrder(root, 0)
 		sinkShapes(root)
 		removeEmptyGroups(root, 0)
-		shareLines(root, 0)
 		if !d.keepPlace {
 			centreDrawing(root)
 		}
@@ -818,10 +816,16 @@ func (e *engine) groupShape(a *DiagramAtom) *DiagramShape {
 // the point's style label (the layout node's when the point has none),
 // the colour of each list at the point's index among the points of its
 // label (21.4.3.7 prSet presStyleIdx), else at idx, its place in its
-// for-each.
+// for-each. Each copy of a layout shape keeps the line of its own data
+// point, as PowerPoint prints it; LibreOffice gives every copy the line
+// the last point set.
 //
 // # Corpus evidence
 //
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/5.9.3.7_unfinished_'s
+//     hProcess7 states a dark line (tx2 at 75 %) on its third parent
+//     point alone: Office outlines that tile dark and the four others in
+//     the style's white.
 //   - openxmlsdk/pptx: O12_templates/CycleDiagram_TP10174326's cycle8
 //     lays its five wedges out by name, outside any for-each, their points
 //     at presStyleIdx 0 to 4 of node1: Office prints them in the five
@@ -839,9 +843,6 @@ func (e *engine) setupShape(node *DiagramAtom, s *DiagramShape, p *DiagramPoint,
 			}
 			s.DataType = dp.Type
 			if it.depth == minDepth {
-				if s.tmpl != nil {
-					s.tmpl.line = dp.SpPr
-				}
 				s.LineSpPr = dp.SpPr
 				s.FillSpPr = dp.SpPr
 				if s.Geometry == nil {
@@ -1280,20 +1281,6 @@ func sinkShapes(root *DiagramShape) {
 	walk(root, 0, 0, 0)
 	if len(sunk) > 0 {
 		root.Kids = append(sunk, root.Kids...)
-	}
-}
-
-// shareLines gives every shape the line its layout shape's copies share,
-// the last a data point set.
-func shareLines(s *DiagramShape, depth int) {
-	if depth >= maxDiagramDepth {
-		return
-	}
-	if s.tmpl != nil {
-		s.LineSpPr = s.tmpl.line
-	}
-	for _, k := range s.Kids {
-		shareLines(k, depth+1)
 	}
 }
 

@@ -142,17 +142,13 @@ func linkLines(style, parent *DiagramShape, pts [][2]int64, px, py int64) *Diagr
 		x0, y0, x1, y1 = min(x0, p[0]), min(y0, p[1]), max(x1, p[0]), max(y1, p[1])
 	}
 	g := &DiagramShape{Name: style.Name, Group: true, parent: parent, zoff: style.zoff, X: x0 - px, Y: y0 - py, W: x1 - x0, H: y1 - y0}
-	var line *Element
-	if style.tmpl != nil {
-		line = style.tmpl.line
-	}
 	for i := 1; i < len(pts); i++ {
 		a, b := pts[i-1], pts[i]
 		if a == b {
 			continue
 		}
 		k := &DiagramShape{
-			Name: style.Name, DataType: style.DataType, tmpl: &shapeTemplate{preset: "line", line: line}, parent: g,
+			Name: style.Name, DataType: style.DataType, tmpl: &shapeTemplate{preset: "line"}, parent: g,
 			Style: style.Style, StyleColor: style.StyleColor, LineSpPr: style.LineSpPr,
 			X: min(a[0], b[0]) - x0, Y: min(a[1], b[1]) - y0, W: max(a[0], b[0]) - min(a[0], b[0]), H: max(a[1], b[1]) - min(a[1], b[1]),
 		}

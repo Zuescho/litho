@@ -178,3 +178,36 @@ func TestDiagramLinearValueLengths(t *testing.T) {
 		t.Errorf("shapes\n got %q\nwant %q", got, want)
 	}
 }
+
+// TestDiagramCopiesKeepTheirOwnLine states that each copy of one layout
+// shape takes the line of its own data point (21.4.3.7 pt spPr): of three
+// nodes laid out by one layout node, the second states a line and the two
+// others none, as PowerPoint outlines that node alone.
+func TestDiagramCopiesKeepTheirOwnLine(t *testing.T) {
+	data := presData([]string{"a", "b", "c"}, [][]string{{"node"}}, nil)
+	data = strings.Replace(data, `<dgm:pt modelId="n1"><dgm:prSet/><dgm:spPr/>`,
+		`<dgm:pt modelId="n1"><dgm:prSet/><dgm:spPr><a:ln><a:solidFill><a:srgbClr val="1F3864"/></a:solidFill></a:ln></dgm:spPr>`, 1)
+	// Each node presents its point (presOf), q1 to q3 in order.
+	data = strings.Replace(data, `</dgm:cxnLst>`, `<dgm:cxn modelId="o0" type="presOf" srcId="n0" destId="q1"/>`+
+		`<dgm:cxn modelId="o1" type="presOf" srcId="n1" destId="q2"/><dgm:cxn modelId="o2" type="presOf" srcId="n2" destId="q3"/></dgm:cxnLst>`, 1)
+	layout := `<dgm:alg type="lin"/><dgm:shape/><dgm:constrLst><dgm:constr type="w" for="ch" forName="node" refType="w"/></dgm:constrLst>` +
+		`<dgm:forEach axis="ch" ptType="node"><dgm:layoutNode name="node"><dgm:shape type="rect"/></dgm:layoutNode></dgm:forEach>`
+	d := ParseDiagram(mustParse(t, data), mustParse(t, diagramLayout(layout)), nil, nil)
+	d.keepPlace = true
+	var got []bool
+	var walk func(s *DiagramShape, depth int)
+	walk = func(s *DiagramShape, depth int) {
+		for _, k := range s.Kids {
+			if k.Name == "node" {
+				got = append(got, k.LineSpPr.Child(NSA, "ln") != nil)
+			}
+			if depth < 8 {
+				walk(k, depth+1)
+			}
+		}
+	}
+	walk(d.LayOut(3000, 1000, nil), 0)
+	if want := []bool{false, true, false}; fmt.Sprint(got) != fmt.Sprint(want) {
+		t.Errorf("nodes with a line %v, want %v", got, want)
+	}
+}
