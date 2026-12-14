@@ -46,10 +46,11 @@ func TestConvert_ChargesSharedStylesAsTheyAreBuilt(t *testing.T) {
 
 // treeShapes returns the bodies of documents whose trees the converter
 // holds until they are laid out: plain runs, twenty a paragraph, empty
-// paragraphs, and a table of two cells a row, each a paragraph of one run.
-// Each holds n runs, paragraphs or cells.
+// paragraphs, a table of two cells a row, each a paragraph of one run,
+// and legacy check boxes, twenty a paragraph. Each holds n runs,
+// paragraphs, cells or boxes.
 func treeShapes(n int) map[string]string {
-	var runs, empty, cells strings.Builder
+	var runs, empty, cells, boxes strings.Builder
 	for i := range n / 20 {
 		runs.WriteString(`<w:p>`)
 		for j := range 20 {
@@ -65,7 +66,12 @@ func treeShapes(n int) map[string]string {
 		fmt.Fprintf(&cells, `<w:tr><w:tc><w:p><w:r><w:t>a%d</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>b</w:t></w:r></w:p></w:tc></w:tr>`, i)
 	}
 	cells.WriteString(`</w:tbl>`)
-	return map[string]string{"runs": runs.String(), "empty paragraphs": empty.String(), "table cells": cells.String()}
+	const box = `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val=""/><w:enabled/><w:checkBox><w:size w:val="6"/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
+		`<w:r><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+	for range n / 20 {
+		boxes.WriteString(`<w:p>` + strings.Repeat(box, 20) + `</w:p>`)
+	}
+	return map[string]string{"runs": runs.String(), "empty paragraphs": empty.String(), "table cells": cells.String(), "check boxes": boxes.String()}
 }
 
 // liveHeap returns the bytes the live objects hold after a collection.

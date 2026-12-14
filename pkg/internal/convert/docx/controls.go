@@ -351,7 +351,7 @@ func (d *document) legacyResult(fl *field, st *css.Style, sink *inlineSink) bool
 		sink.openLink("")
 		return true
 	}
-	n := legacyBox(st, f.Checked)
+	n := d.legacyBox(st, f.Checked)
 	n.PrintField = formfield.Printed(&f)
 	if on {
 		ctl.Box = true
@@ -375,7 +375,9 @@ func (d *document) legacyResult(fl *field, st *css.Style, sink *inlineSink) bool
 // and the attributes are what tells a reader of the structure tree the
 // box is checked (ISO 32000-1, 14.8.5.6, Table 348). Word measures the
 // box as a character of its run: a line holding it alone is as tall as a
-// line of its font, in every compatibility mode.
+// line of its font, in every compatibility mode. The box and its square
+// take the document's shared styles, so boxes of one run style hold two
+// styles between them, not two each.
 //
 // # Corpus evidence
 //
@@ -396,7 +398,7 @@ func (d *document) legacyResult(fl *field, st *css.Style, sink *inlineSink) bool
 //     LibreOffice on gotenberg/gotenberg:9.4.1 with exportFormFields
 //     false and nativePdfua PDF/UA-1: no Form or Figure element, no
 //     PrintField attribute and no text for a box or its state.
-func legacyBox(st *css.Style, checked bool) *layout.Node {
+func (d *document) legacyBox(st *css.Style, checked bool) *layout.Node {
 	size := st.FontSize
 	box := *st
 	box.Display = css.InlineBlock
@@ -409,11 +411,11 @@ func legacyBox(st *css.Style, checked bool) *layout.Node {
 	ks := *st
 	ks.Display = css.Block
 	ks.Width, ks.Height = css.Pts(size), css.Pts(size)
-	kid := &layout.Node{Kind: layout.Replaced, Style: &ks, Picture: &layout.Picture{
+	kid := &layout.Node{Kind: layout.Replaced, Style: d.share(&ks), Picture: &layout.Picture{
 		Width: size, Height: size,
 		Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment { return boxMark(r, checked) },
 	}}
-	return &layout.Node{Kind: layout.Element, Style: &box, Role: "Form", Children: []*layout.Node{kid}}
+	return &layout.Node{Kind: layout.Element, Style: d.share(&box), Role: "Form", Children: []*layout.Node{kid}}
 }
 
 // The room Word leaves before and after a legacy check box, in points
