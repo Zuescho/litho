@@ -166,6 +166,32 @@ func TestFrameWrap_PageExclusions(t *testing.T) {
 	}
 }
 
+// TestFrameWrap_WriterExclusion measures a line against an area of
+// PageBox.Exclusions of PageExclusion.Writer over the line's whole height,
+// as Writer measures a line against a frame: an area whose top lies half
+// a pixel above the line's bottom wraps the line, where Word's measure,
+// the line less three quarters of a point, leaves it whole.
+func TestFrameWrap_WriterExclusion(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		writer bool
+		want   string
+	}{
+		{"word", false, "a@10,18 b@50,28 "},
+		{"writer", true, "a@50,18 b@50,28 "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			pb := page(100, 60)
+			pb.Margin = [4]float64{px(10), 0, 0, px(10)}
+			pb.Exclusions = &[]PageExclusion{{X: px(10), Y: px(19.5), Width: px(40), Height: px(15), Wrap: css.FrameWrapRight, Writer: tc.writer}}
+			res := run(t, doc(wpara("a"), wpara("b")), pb)
+			if got := linePlaces(res, 1); got != tc.want {
+				t.Errorf("lines %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestFrameWrap_EmptyLineBelowExclusion moves an empty line that an area
 // of PageBox.Exclusions leaves no room below the area, as a line of text
 // goes, so the paragraphs after it start that much lower.

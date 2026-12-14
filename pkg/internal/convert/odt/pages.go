@@ -58,12 +58,15 @@ type pageFlow struct {
 	// call painted of them, which marginFront hands over.
 	hfFront    []*layout.Node
 	frontPaint []typeset.Fragment
-	b          *builder
-	opts       office.Options
-	instances  []*instance
-	byName     map[string]*instance
-	entries    []pageEntry
-	geoms      map[string]*pageGeom
+	// hfWraps collects the drawings of the header and footer parts being
+	// built that the body's text wraps around ([pageFlow.hfExclusions]).
+	hfWraps   []hfWrap
+	b         *builder
+	opts      office.Options
+	instances []*instance
+	byName    map[string]*instance
+	entries   []pageEntry
+	geoms     map[string]*pageGeom
 	// blanks marks the pages before which Writer inserts a blank page.
 	blanks map[int]bool
 	// building counts the geometries being built: a frame of a header
@@ -124,8 +127,9 @@ type hfGeom struct {
 	border [4]css.Border
 	pad    [4]float64
 	bg     css.Color
-	// footer reports a footer.
-	footer bool
+	// footer reports a footer; wraps one holding a drawing the body's
+	// text wraps around ([pageFlow.hfExclusions]).
+	footer, wraps bool
 }
 
 // edges returns the room g's borders and padding take across and down.
@@ -567,6 +571,7 @@ func (f *pageFlow) buildGeom(mp *odf.MasterPage, left, first, hf bool) *pageGeom
 	box.Footnote = f.b.footnoteArea(pp)
 	box.FootnoteRule = footnoteRule(pp)
 	g.box = box
+	g.box.Exclusions = f.hfExclusions(g)
 	return g
 }
 
@@ -772,7 +777,10 @@ func (f *pageFlow) hf(el *odf.Element, props odf.Props, x, w float64, top bool) 
 	// Writer's minimum and fixed heights include the spacing: the
 	// header's box is at least that tall with its spacing.
 	_, down := g.edges()
+	f.hfWraps = f.hfWraps[:0]
 	content := f.measure(g, 0) + down
+	g.wraps = len(f.hfWraps) > 0
+	f.hfWraps = f.hfWraps[:0]
 	g.h = max(content, minH-g.space)
 	if props.Get("style:dynamic-spacing") == "true" {
 		// The content grows into the spacing: the header and its
@@ -820,6 +828,7 @@ func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string, p
 	b.backdrop = savedBack
 	restore()
 	f.hfFront = append(f.hfFront, b.hf.front...)
+	f.hfWraps = append(f.hfWraps, b.hf.wraps...)
 	b.hf, b.scope = saved, savedScope
 	return nodes
 }
@@ -872,7 +881,7 @@ func wrap(n *layout.Node) *layout.Node {
 // marginContent is the layout's MarginContent: the header and footer of
 // the master page a page shows, its page fields resolved, as artifacts.
 func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Fragment {
-	f.hfComments, f.hfFront, f.frontPaint = nil, nil, nil
+	f.hfComments, f.hfFront, f.frontPaint, f.hfWraps = nil, nil, nil, f.hfWraps[:0]
 	if info.Index >= len(f.entries) {
 		return nil
 	}
@@ -926,17 +935,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		if hg == foot.footer {
 			y = pageH - (foot.box.Height - foot.bottom) - max(hg.h, grown[1])
 		}
-		st := baseStyle()
-		st.Display = css.Block
-		st.Position = css.Absolute
-		st.Left, st.Top = css.Pts(hg.x), css.Pts(y)
-		across, down := hg.edges()
-		st.Width = css.Pts(max(hg.w-across, 0))
-		if across > 0 || down > 0 || hg.bg.A > 0 {
-			hg.boxStyle(st)
-			st.Height = css.Pts(max(hg.h-down, 0))
-		}
-		rn.Children = append(rn.Children, &layout.Node{Kind: layout.Element, Style: st, ID: hfPartIDs[k], Children: f.hfNodes(hg, e.number, count, after, part.format, info.Index+1, y, e.box.Width)})
+		rn.Children = append(rn.Children, partNode(hg, y, hfPartIDs[k], f.hfNodes(hg, e.number, count, after, part.format, info.Index+1, y, e.box.Width)))
 	}
 	opts := layout.Options{
 		Page: layout.PageBox{Width: e.box.Width, Height: pageH}, MaxPages: maxSubLayoutPages,
@@ -978,6 +977,131 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		}
 	}
 	return artifacts(res.Pages[0].Content)
+}
+
+// partNode returns the box of the header or footer hg whose content is
+// kids, placed on its page at y, its borders, padding and background
+// drawn around kids.
+func partNode(hg *hfGeom, y float64, id string, kids []*layout.Node) *layout.Node {
+	st := baseStyle()
+	st.Display = css.Block
+	st.Position = css.Absolute
+	st.Left, st.Top = css.Pts(hg.x), css.Pts(y)
+	across, down := hg.edges()
+	st.Width = css.Pts(max(hg.w-across, 0))
+	if across > 0 || down > 0 || hg.bg.A > 0 {
+		hg.boxStyle(st)
+		st.Height = css.Pts(max(hg.h-down, 0))
+	}
+	return &layout.Node{Kind: layout.Element, Style: st, ID: id, Children: kids}
+}
+
+// hfWrap is a drawing of a header or footer that the body's text wraps
+// around: its node, its style:wrap and its fo:margin, the room the text
+// keeps from it, in the order of [css.Side].
+type hfWrap struct {
+	n    *layout.Node
+	mode css.FrameWrap
+	gap  [4]float64
+}
+
+// maxHFWraps bounds the drawings of one header or footer the body's
+// text wraps around: 256. Anti-DoS guard, not spec-mandated: a
+// letterhead holds a few, and the layout tracks a bounded count of
+// exclusions a page.
+const maxHFWraps = 256
+
+// hfExclusionID is the node ID prefix of the drawings
+// [pageFlow.hfExclusions] measures.
+const hfExclusionID = "odt-hf-wrap-"
+
+// hfExclusions returns the areas of the pages of geometry g that the
+// body's lines keep clear of ([layout.PageBox.Exclusions]): the border
+// boxes of the header's and footer's drawings that do not run through
+// the text, grown by their fo:margin, each taking its style:wrap (ODF
+// 1.3 Part 3, 20.393), measured as Writer measures a line against a
+// frame. A drawing nested in a text box wraps that box's text alone; one
+// of a table cell wraps the body. The parts are laid out once a
+// geometry, for the first page: their fields do not move the drawings.
+// nil when no part holds such a drawing, under UseFormerTextWrapping
+// ([builder.place]) or in a vertical flow.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a 6 by 4 cm frame
+//     anchored to a header's paragraph (to it or to its character, in a
+//     table cell of the header, or placed from the page), reaching 3.9
+//     cm into the body, sets the body's lines beside it under parallel
+//     (both sides), left, right and dynamic wraps, and below it under
+//     none; its fo:margin is the room the text keeps; a footer's frame
+//     reaching up into the body alike; first, left and right headers
+//     each wrap their own pages; a custom shape of no automatic growth
+//     wraps as a frame does; one that runs through, and a frame nested
+//     in a header's text box, leave the lines whole.
+//   - libreoffice/odt: odfexport/allow-overlap.odt sets its body text
+//     below its header's two shapes of parallel wrap, which span the
+//     page area.
+func (f *pageFlow) hfExclusions(g *pageGeom) *[]layout.PageExclusion {
+	if (g.header == nil || !g.header.wraps) && (g.footer == nil || !g.footer.wraps) || f.mode != css.HorizontalTB || f.b.fonts == nil {
+		return nil
+	}
+	saved := f.hfFront
+	root := baseStyle()
+	root.Display = css.Block
+	rn := &layout.Node{Kind: layout.Element, Style: root}
+	f.hfWraps = f.hfWraps[:0]
+	for k, hg := range [2]*hfGeom{g.header, g.footer} {
+		if hg == nil {
+			continue
+		}
+		y := g.top
+		if hg.footer {
+			y = g.bottom - hg.h
+		}
+		rn.Children = append(rn.Children, partNode(hg, y, hfPartIDs[k], f.hfNodes(hg, 1, 1, 0, g.format, 0, y, g.box.Width)))
+	}
+	wraps := f.hfWraps
+	f.hfWraps, f.hfFront = nil, saved
+	if len(wraps) == 0 {
+		return nil
+	}
+	for i, w := range wraps {
+		w.n.ID = hfExclusionID + strconv.Itoa(i)
+	}
+	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, layout.Options{
+		Page: layout.PageBox{Width: g.box.Width, Height: g.box.Height}, MaxPages: maxSubLayoutPages,
+		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: f.b.cellSlackOut,
+	})
+	if err != nil {
+		// A part that does not lay out wraps nothing.
+		f.b.stop(err)
+		return nil
+	}
+	var out []layout.PageExclusion
+	for i, w := range wraps {
+		r, ok := res.Extents[hfExclusionID+strconv.Itoa(i)]
+		if !ok {
+			continue
+		}
+		// An extent is the border box less its padding.
+		var pad [4]float64
+		if st := w.n.Style; st != nil {
+			for s := range pad {
+				pad[s] = max(st.Padding[s].Value, 0)
+			}
+		}
+		x0 := r.X - pad[css.Left] - w.gap[css.Left]
+		y0 := r.Y - pad[css.Top] - w.gap[css.Top]
+		x1 := r.X + r.Width + pad[css.Right] + w.gap[css.Right]
+		y1 := r.Y + r.Height + pad[css.Bottom] + w.gap[css.Bottom]
+		if x1 > x0 && y1 > y0 {
+			out = append(out, layout.PageExclusion{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0, Wrap: w.mode, Writer: true})
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return &out
 }
 
 // marginFront is the layout's MarginFront: the foreground drawings of

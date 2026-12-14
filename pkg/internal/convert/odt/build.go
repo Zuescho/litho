@@ -277,8 +277,10 @@ type hfFields struct {
 	page   int
 	footer bool
 	// front collects the part's drawings Writer paints in the
-	// foreground ([builder.place]).
+	// foreground ([builder.place]), and wraps those the body's text
+	// wraps around ([pageFlow.hfExclusions]).
 	front []*layout.Node
+	wraps []hfWrap
 	// geom is the part's placement, top the top of its box on the page
 	// and pageW the page's width, which place a drawing against the page
 	// ([hfFields.pagePlace]).

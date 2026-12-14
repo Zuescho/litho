@@ -703,7 +703,8 @@ func (b *builder) frameRead(c *odf.Element) {
 // Writer wraps no text of a header or a footer around a frame anchored
 // in it, whatever its style:wrap (ODF 1.3 Part 3, 20.393), unless
 // settings.xml sets LibreOffice's UseFormerTextWrapping: such a frame
-// runs through. Writer numbers a first page of left usage 2, a left page
+// runs through, and the body's text wraps around it as its style:wrap
+// says ([pageFlow.hfExclusions]). Writer numbers a first page of left usage 2, a left page
 // being even, so a frame anchored to page n of such a document lands on
 // the n-1th page printed.
 //
@@ -729,6 +730,9 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 	n.Style = &st
 	if b.hf != nil && stackLevel(g) >= 0 {
 		b.hf.front = append(b.hf.front, n)
+	}
+	if mode := frameWraps[g.wrap]; b.hf != nil && mode != css.FrameWrapThrough && !b.formerWrap && b.textBoxes == 0 && len(b.hf.wraps) < maxHFWraps {
+		b.hf.wraps = append(b.hf.wraps, hfWrap{n: n, mode: mode, gap: frameMargins(g.props)})
 	}
 	if page || g.wrap == "run-through" || b.hf != nil && !b.formerWrap {
 		st.Position = css.Absolute

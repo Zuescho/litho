@@ -42,8 +42,9 @@ type wrapSeed struct {
 	gap            [4]float64
 	bx, by, bw, bh float64
 	// band marks an area of [PageBox.Exclusions], which the lines keep
-	// clear of as of a float of css.Office.WordAnchor.
-	band bool
+	// clear of as of a float of css.Office.WordAnchor; writer marks one
+	// of [PageExclusion.Writer].
+	band, writer bool
 }
 
 // collectWraps returns the rectangles the wrapped boxes of the tree rooted
@@ -91,7 +92,7 @@ func (e *engine) bandWraps(rb *box, out []wrapSeed) []wrapSeed {
 				return out
 			}
 			s := wrapSeed{
-				page: p, mode: x.Wrap, band: true,
+				page: p, mode: x.Wrap, band: true, writer: x.Writer,
 				x0: x.X - pb.Margin[css.Left], y0: max(x.Y-pb.Margin[css.Top], 0),
 				x1: x.X + max(x.Width, 0) - pb.Margin[css.Left], y1: min(x.Y+max(x.Height, 0)-pb.Margin[css.Top], e.areaH(p)),
 			}
@@ -111,7 +112,7 @@ func (e *engine) seedWraps(seeds []wrapSeed) []floatRect {
 		top := e.pageTop(s.page)
 		r := floatRect{wrap: s.mode, x0: s.x0, y0: top + s.y0, x1: s.x1, y1: top + s.y1}
 		if s.band {
-			r.word, r.border = true, [4]float64{s.x0, r.y0, s.x1, r.y1}
+			r.word, r.writer, r.border = true, s.writer, [4]float64{s.x0, r.y0, s.x1, r.y1}
 		}
 		if s.node != nil {
 			r.word, r.writer = true, s.node.Style != nil && s.node.Style.WordAnchor.Writer

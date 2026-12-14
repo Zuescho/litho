@@ -709,10 +709,13 @@ type PageBox struct {
 
 // PageExclusion is an area of a page that the page area's lines keep
 // clear of ([PageBox.Exclusions]): X and Y in points from the page box's
-// top-left corner, Width and Height at least 0.
+// top-left corner, Width and Height at least 0. Writer measures a line
+// against it as Writer measures a line against a frame of
+// [css.WordAnchor.Writer]; off, as Word measures one against a drawing.
 type PageExclusion struct {
 	X, Y, Width, Height float64
 	Wrap                css.FrameWrap
+	Writer              bool
 }
 
 // PageFrame is a border box drawn on every page it applies to.

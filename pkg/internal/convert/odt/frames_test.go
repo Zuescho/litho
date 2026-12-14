@@ -211,6 +211,60 @@ func TestHeaderFrameAgainstPage(t *testing.T) {
 	}
 }
 
+// TestHeaderFrameWrapsBody locks that the body's lines wrap around a
+// header's or footer's drawing that reaches into the page area (see
+// pageFlow.hfExclusions, which holds the measurements): beside a 6 by 4
+// cm frame of right wrap anchored 0.5 cm below the header's paragraph,
+// 3 cm in, below one of none wrap, through one of run-through wrap or
+// nested in a header's text box, and beside a footer's frame reaching
+// up 4 cm into the page area.
+func TestHeaderFrameWrapsBody(t *testing.T) {
+	layoutStyle := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="3cm" fo:margin-right="2cm"/><style:header-style><style:header-footer-properties fo:min-height="0cm" fo:margin-bottom="0.5cm"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="0cm" fo:margin-top="0.5cm"/></style:footer-style></style:page-layout>`
+	style := func(name, wrap string) string {
+		return `<style:style style:name="` + name + `" style:family="graphic"><style:graphic-properties fo:margin="0cm" fo:padding="0cm" fo:border="none" style:wrap="` + wrap + `" style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/></style:style>`
+	}
+	frame := func(style, y string) string {
+		return `<draw:frame draw:style-name="` + style + `" text:anchor-type="paragraph" svg:x="3cm" svg:y="` + y + `" svg:width="6cm" svg:height="4cm"><draw:text-box><text:p>FRAME</text:p></draw:text-box></draw:frame>`
+	}
+	nested := `<draw:frame draw:style-name="through" text:anchor-type="paragraph" svg:x="0cm" svg:y="0cm" svg:width="2cm" svg:height="1cm"><draw:text-box><text:p>` + frame("none", "0.5cm") + `Box</text:p></draw:text-box></draw:frame>`
+	body := `<text:p>` + strings.Repeat("Lorem ipsum dolor sit amet. ", 200) + `</text:p>`
+	for _, tc := range []struct {
+		name, header, footer string
+		page                 int
+		x, y                 float64
+	}{
+		{"right", frame("right", "0.5cm"), "", 0, 340.16, 98.4},
+		{"none", frame("none", "0.5cm"), "", 0, 85.04, 198.1},
+		{"run-through", frame("through", "0.5cm"), "", 0, 85.04, 98.4},
+		{"nested in a text box", nested, "", 0, 85.04, 98.4},
+		{"footer", "", frame("right", "-4cm"), 0, 340.16, 691.8},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			auto := style("right", "right") + style("none", "none") + style("through", "run-through") + layoutStyle
+			masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p>` + tc.header + `Head</text:p></style:header><style:footer><text:p>` + tc.footer + `Foot</text:p></style:footer></style:master-page>`
+			d := convertDoc(t, doc{autoStyles: auto, masters: masters, body: body}.flat(), office.Options{})
+			if len(d.Pages) <= tc.page {
+				t.Fatalf("%d pages", len(d.Pages))
+			}
+			// The first body line at or below y, its baseline within a
+			// line of it.
+			for _, l := range lines(d.Pages[tc.page]) {
+				if !strings.HasPrefix(l.text, "Lorem") && !strings.HasPrefix(l.text, "ipsum") && !strings.HasPrefix(l.text, "dolor") && !strings.HasPrefix(l.text, "sit") && !strings.HasPrefix(l.text, "amet") {
+					continue
+				}
+				if l.y < tc.y-10 {
+					continue
+				}
+				if !near(l.x, tc.x, 0.5) || !near(l.y, tc.y, 3) {
+					t.Errorf("first body line at %.2f, %.2f, want %.2f, %.2f", l.x, l.y, tc.x, tc.y)
+				}
+				return
+			}
+			t.Errorf("no body line near y %.2f", tc.y)
+		})
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see
