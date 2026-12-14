@@ -1715,7 +1715,11 @@ func (d *document) inlines(s *story, rp resolvedPara, ps *css.Style, lineMult fl
 				continue
 			}
 			if !sink.anchor(name) {
-				sink.add(&layout.Node{Kind: layout.Element, Style: inlineStyle(ps), ID: name})
+				// The anchor is a node of its own, charged as a run is; its
+				// style is final, so it takes the document's shared one.
+				d.holdNodes(runNodeCost)
+				st := inlineOf(ps)
+				sink.add(&layout.Node{Kind: layout.Element, Style: d.share(&st), ID: name})
 			}
 		case e.Is(ooxml.NSM, "oMath"), e.Is(ooxml.NSM, "oMathPara"):
 			d.math(rp, ps, lineMult, e, sink)

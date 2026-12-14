@@ -159,8 +159,9 @@ func (d *document) simpleField(s *story, rp resolvedPara, ps *css.Style, lineMul
 		lang = *props.lang
 	}
 	if v, ok := d.computeField(s, instr, lang, fieldLocked(e)); ok {
-		st := inlineStyle(ps)
-		d.applyRun(st, props, lineMult)
+		own := inlineOf(ps)
+		d.applyRun(&own, props, lineMult)
+		st := d.share(&own)
 		sink.add(&layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{{Kind: layout.Text, Style: st, Text: v}}})
 		return
 	}

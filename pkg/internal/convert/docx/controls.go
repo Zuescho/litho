@@ -206,7 +206,8 @@ func (d *document) closeControl(sink *inlineSink, ctl *formfield.Control) {
 	if c := st.Color; c.A > 0 {
 		ctl.Field.Color = typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}
 	}
-	sink.add(&layout.Node{Kind: layout.Element, Style: inlineStyle(&st), Role: "Form", ID: ctl.ID, PrintField: formfield.Printed(&ctl.Field), Children: fr.nodes})
+	is := inlineOf(&st)
+	sink.add(&layout.Node{Kind: layout.Element, Style: d.share(&is), Role: "Form", ID: ctl.ID, PrintField: formfield.Printed(&ctl.Field), Children: fr.nodes})
 	d.form.controls = append(d.form.controls, ctl)
 }
 
