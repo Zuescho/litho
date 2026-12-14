@@ -198,6 +198,9 @@ type Paragraph struct {
 	// mem is the conversion's memory budget the glyph runs of its lines
 	// are charged to, nil for none.
 	mem *limits.Budget
+	// freeItems is how many items the paragraph holds before each more is
+	// charged to mem ([Paragraph.addItem]).
+	freeItems int
 	// ink is the class the glyph of each fullwidth ink-classed punctuation
 	// gives it ([inkClass]), punctNone for the other characters; nil when
 	// the paragraph holds none.
@@ -460,6 +463,7 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 		return nil, Report{}, fmt.Errorf("shaping text: %w", err)
 	}
 	p.level, p.bound = level, bound
+	p.freeItems = freeItems + n/charsPerFreeItem
 	p.segment(st, segmentText(runs, p.text, shapeText, p.runOf))
 	if err := p.shape(ctx, st, shapeText); err != nil {
 		return nil, Report{}, err
@@ -582,10 +586,12 @@ func (p *Paragraph) shape(ctx context.Context, st *layoutState, text []rune) err
 		}
 		if o := p.object(start); o != nil {
 			lv := int(p.level[start])
-			p.items = append(p.items, shapedItem{
+			if err := p.addItem(shapedItem{
 				start: start, end: start + 1, run: int(p.runOf[start]), level: lv, rtl: lv%2 == 1,
 				ascent: o.Ascent, descent: o.Descent, object: true,
-			})
+			}); err != nil {
+				return err
+			}
 			p.adv[start] = o.Width
 			start++
 			continue
@@ -599,6 +605,66 @@ func (p *Paragraph) shape(ctx context.Context, st *layoutState, text []rune) err
 		}
 		start = end
 	}
+	return nil
+}
+
+// itemCost is what one shaped item of a paragraph costs the conversion's
+// memory budget past freeItems and one for every charsPerFreeItem
+// characters, which the caller's charge for its characters covers: the
+// item, 400 bytes, its glyphs' slice and its share of the items' slice as
+// it grows. A paragraph whose script, face, run or embedding level
+// changes at every character holds an item a character.
+//
+// # Corpus evidence
+//
+//   - probe, docx: a paragraph of 1,000,000 characters alternating Han,
+//     Latin, digits and kana held 533 MiB of live heap at its peak, 530
+//     bytes a character, two items for every three characters.
+const itemCost = 512
+
+// pieceCost is what one piece of a paragraph's text cut for shaping, by
+// script and face, costs the conversion's memory budget while the
+// paragraph is shaped, past freeItems and one for every
+// charsPerFreeItem characters: its shaping input, 128 bytes, and its share
+// of the slice of pieces.
+//
+// # Corpus evidence
+//
+//   - probe, docx: the paragraph of [itemCost] cut into 666,000 pieces
+//     holding 86 MiB, 130 bytes a piece.
+const pieceCost = 160
+
+// freeItems is the items of a paragraph its caller's charge for its
+// characters covers beside those of charsPerFreeItem ([itemCost]): a
+// short paragraph of a few words in several faces holds a few.
+const freeItems = 16
+
+// charsPerFreeItem is the characters of a paragraph for each item its
+// caller's charge for the characters covers ([itemCost]). Latin text
+// shapes into an item a run and a word in another script or face, a few
+// in a paragraph of hundreds of characters; Japanese, whose kanji, kana
+// and Latin letters alternate, into one for every four or five.
+//
+// # Corpus evidence
+//
+//   - litho/html: single-page-vertical holds paragraphs of 207
+//     characters in 41 items and cjk-article one of 151 in 34; no
+//     paragraph of the litho, libreoffice, poi and openxmlsdk DOCX,
+//     ODT, PPTX and ODP corpora, the litho HTML corpus or the cost
+//     inputs holds more than freeItems and one item for every four
+//     characters.
+const charsPerFreeItem = 4
+
+// addItem appends it to the items of p, charging it to the budget past
+// the items the paragraph's characters pay for, and fails when the budget
+// refuses it.
+func (p *Paragraph) addItem(it shapedItem) error {
+	if len(p.items) >= p.freeItems {
+		if err := p.mem.ChargeUnits(1, itemCost, "shaped text runs"); err != nil {
+			return err
+		}
+	}
+	p.items = append(p.items, it)
 	return nil
 }
 
@@ -617,6 +683,14 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 	}, fixedFontmap{face: st.face(first.primary)})
 	if err != nil {
 		return fmt.Errorf("shaping text: %w", err)
+	}
+	if extra := int64(len(items) - p.freeItems); extra > 0 {
+		// The pieces past those the characters pay for are held while
+		// they are shaped, as their items are ([itemCost]).
+		if err := st.mem.ChargeUnits(extra, pieceCost, "text being shaped"); err != nil {
+			return err
+		}
+		defer st.mem.Release(extra * pieceCost)
 	}
 	seqs := emojiSequences(text[start:end],
 		func(i int) EmojiVariant { return st.emojiVariant(st.styles[p.runOf[start+i]].style.emojiVariant()) },
@@ -686,7 +760,9 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 					if err != nil {
 						return err
 					}
-					p.items = append(p.items, it)
+					if err := p.addItem(it); err != nil {
+						return err
+					}
 				}
 			}
 			s = e

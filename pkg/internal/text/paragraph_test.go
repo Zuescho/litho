@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // shape shapes runs, failing the test on error.
@@ -502,5 +504,48 @@ func TestParagraph_ManyRunsCostTheirOwnWork(t *testing.T) {
 	}
 	if large > 2*small+n {
 		t.Errorf("%d runs took %d steps against %d for %d: more than linear", 2*n, large, small, n)
+	}
+}
+
+// TestShape_ChargesItemsPastTheFreeOnes charges the items and shaping
+// pieces of a paragraph whose script changes at every character, past
+// those its characters pay for, and nothing for a paragraph of one
+// script: a paragraph of an item a character fails a budget its plain
+// twin of the same length fits in.
+func TestShape_ChargesItemsPastTheFreeOnes(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t, sansFamily()...)
+	const n = 20_000
+	plain := strings.Repeat("ab", n/2)
+	mixed := strings.Repeat("aα", n/2)
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 1 << 30})
+	defer done()
+	if _, _, err := f.Shape(ctx, []ParagraphRun{{Text: plain, Style: style()}}, ParagraphOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if held := mem.Held(); held != 0 {
+		t.Errorf("a paragraph of one script holds %d bytes of the budget, want 0", held)
+	}
+	p, _, err := f.Shape(ctx, []ParagraphRun{{Text: mixed, Style: style()}}, ParagraphOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	extra := int64(len(p.items) - p.freeItems)
+	if extra <= 0 {
+		t.Fatalf("%d items for %d characters, at most %d free", len(p.items), n, p.freeItems)
+	}
+	if got, want := mem.Held(), extra*itemCost; got != want {
+		t.Errorf("held %d bytes, want %d for the %d items past the free ones", got, want, extra)
+	}
+	small, _, done2 := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: extra * itemCost / 2})
+	defer done2()
+	if _, _, err := f.Shape(small, []ParagraphRun{{Text: mixed, Style: style()}}, ParagraphOptions{}); !errors.Is(err, limits.ErrMemoryBudget) {
+		t.Errorf("under %d bytes: %v, want limits.ErrMemoryBudget", extra*itemCost/2, err)
+	}
+	// A refusal sticks to its budget: the plain twin takes a fresh one.
+	fresh, _, done3 := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: extra * itemCost / 2})
+	defer done3()
+	if _, _, err := f.Shape(fresh, []ParagraphRun{{Text: plain, Style: style()}}, ParagraphOptions{}); err != nil {
+		t.Errorf("the plain paragraph under %d bytes: %v", extra*itemCost/2, err)
 	}
 }
