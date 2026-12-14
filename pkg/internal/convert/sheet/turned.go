@@ -146,7 +146,18 @@ func (b *pageBuilder) shearedBorders(bs *borders, u *unit, s float64) {
 // a sheared one does and moves the block between its left and right
 // edges. Text that wraps breaks at the length the row leaves its longest
 // line; text longer than the row starts at the bottom and is cut at the
-// row's top.
+// row's top. Wrapped text is clipped to the cell across the row too, and
+// a wrapped line the clip hides whole is not written; text that does not
+// wrap runs past the cell's sides.
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/tdf119292.xlsx, two bordered cells of wrapped
+//     Calibri 11 turned 90 and 270 degrees in a row of 44.25 points, too
+//     short for their four lines: Excel prints the first two lines whole,
+//     the third cut at the cell's side (its box 84.38 to 95.42 points,
+//     the cell's side at 87.8) and no word of the fourth, "degrees", whose
+//     box lies past the side.
 func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*layout.Node, float64, float64) {
 	st := u.st
 	rot := min(max(st.Align.Rotation, -90), 90)
@@ -257,7 +268,9 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 			lineAlign = HLeft
 		}
 	}
-	type placed struct{ x, y, l float64 }
+	// lo and hi are a line's box across the row, in the cell's
+	// coordinates.
+	type placed struct{ x, y, l, lo, hi float64 }
 	at := make([]placed, len(lines))
 	minX, maxX := math.Inf(1), math.Inf(-1)
 	for i, l := range lines {
@@ -274,11 +287,13 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 		at[i] = placed{x: x + float64(off*ca), y: base + float64(off*sa), l: l.w}
 		// The line's box: its ends, raised to the glyphs' tops and lowered
 		// to their feet.
+		at[i].lo, at[i].hi = math.Inf(1), math.Inf(-1)
 		for _, t := range []float64{0, l.w} {
 			px := at[i].x + float64(t*ca)
-			minX = min(minX, px-float64(ascent*sa))
-			maxX = max(maxX, px+float64(descent*sa))
+			at[i].lo = min(at[i].lo, px-float64(ascent*sa))
+			at[i].hi = max(at[i].hi, px+float64(descent*sa))
 		}
+		minX, maxX = min(minX, at[i].lo), max(maxX, at[i].hi)
 	}
 	if !shear && !quarter {
 		// An unsheared cell moves the block between its edges.
@@ -293,18 +308,27 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 		}
 		for i := range at {
 			at[i].x += dx
+			at[i].lo, at[i].hi = at[i].lo+dx, at[i].hi+dx
 		}
 		minX, maxX = minX+dx, maxX+dx
 	}
 	if mirror {
 		minX, maxX = w-maxX, w-minX
+		for i := range at {
+			at[i].lo, at[i].hi = w-at[i].hi, w-at[i].lo
+		}
 	}
 
 	// The clip: the row, from the cell or the text's left edge to the
-	// cell's or the text's right one.
+	// cell's or the text's right one; a wrapped text to the cell's own
+	// edges.
 	cx0 := u.x + min(0, minX)
 	cx1 := u.x + max(w, maxX)
-	if sh := b.shear(u); sh != 0 {
+	sh := b.shear(u)
+	if d.wrap {
+		cx0, cx1 = u.x, u.x+w
+	}
+	if sh != 0 {
 		cx0 = min(cx0, u.x+sh)
 		cx1 = max(cx1, u.x+w+sh)
 	}
@@ -314,6 +338,10 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 	asc := lineH - b.m.descent(f)
 	for i, l := range lines {
 		p := at[i]
+		if d.wrap && (u.x+p.hi <= cx0 || u.x+p.lo >= cx1) {
+			// Excel writes no wrapped line the clip hides whole.
+			continue
+		}
 		theta := alpha
 		ox, oy := p.x, p.y
 		if mirror {

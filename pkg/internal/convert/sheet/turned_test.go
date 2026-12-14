@@ -92,6 +92,28 @@ func TestConvert_ExcelTurnedText(t *testing.T) {
 // TestTurnedLines locks how a turned cell's text breaks: at its line
 // breaks, and at the last space before a line would grow past the room,
 // a word longer than the room kept whole.
+// TestConvert_ExcelTurnedWrapClipped locks that Excel clips the lines of
+// a wrapped turned cell to the cell across the row and writes no line
+// the clip hides whole, where text that does not wrap runs past the cell.
+func TestConvert_ExcelTurnedWrapClipped(t *testing.T) {
+	line := Border{Line: LineSolid, Width: 0.75, Color: css.Color{A: 1}}
+	box := [4]Border{line, line, line, line}
+	wrapped := &Style{Border: box, Align: Alignment{Rotation: 90, Horizontal: HLeft, Wrap: true}}
+	plain := &Style{Border: box, Align: Alignment{Rotation: 90, Horizontal: HLeft}}
+	sh := &Sheet{Name: "S", Columns: []Column{{First: 0, Last: 0, Width: 36}, {First: 2, Last: 2, Width: 36}},
+		Rows: []Row{{Index: 0, Height: 44.25, CustomHeight: true, Cells: []Cell{
+			textCell(0, "text rotated by 90 degrees", wrapped), textCell(2, "unwrapped", plain),
+		}}}}
+	pg := convert(t, excelDoc(sh), office.Options{}).Pages[0]
+	for _, r := range runs(pg) {
+		if r.text == "degrees" {
+			t.Errorf("the wrapped line past the cell's side is written:\n%s", dump(pg))
+		}
+	}
+	find(t, pg, "by 90 ")
+	find(t, pg, "unwrapped")
+}
+
 func TestTurnedLines(t *testing.T) {
 	b := &pageBuilder{builder: &builder{m: newMeasurer(t.Context(), pinnedFonts(t), "")}}
 	f := font{families: []string{"Carlito"}, size: 11}
