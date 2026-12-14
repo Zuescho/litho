@@ -754,6 +754,10 @@ func (rd *renderer) radar(avail typeset.Rect) {
 	opt := scaleOptions{zero: true, border: !rd.office(), maxCount: maxAutoTicks}
 	y.sc = autoScale(y.ax, lo, hi, opt)
 	st := x.style()
+	if rd.office() {
+		rd.faceLines = true
+		defer func() { rd.faceLines = false }()
+	}
 	maxW, maxH := 0.0, 0.0
 	var names []*block
 	for _, n := range x.names {
@@ -835,6 +839,11 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			}
 			w, h := b.rotated()
 			a := angle(i)
+			if rd.office() {
+				lx, ly := officeRadarName(a, cx, cy, r, w, h+float64(2*officeRadarNamePad*b.style.Size))
+				rd.out = append(rd.out, b.draw(lx, ly, alignCenter)...)
+				continue
+			}
 			d := r + labelSpacing
 			lx := cx + float64(d*detmath.Cos(a)) + float64(detmath.Cos(a)*w/2)
 			ly := cy - float64(d*detmath.Sin(a)) - float64(detmath.Sin(a)*h/2)
@@ -856,6 +865,48 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			rd.out = append(rd.out, b.draw(p.X-gap-float64(w/2), p.Y, alignRight)...)
 		}
 	}
+}
+
+// officeRadarNameReach is how far from a radar's centre Office anchors
+// the label of a category, in radii.
+const officeRadarNameReach = 1.04
+
+// officeRadarNamePad is the room Office keeps above and below the line of
+// a radar's category label, in ems: half the line gap of Calibri, which
+// Carlito, its stand-in, records as none.
+const officeRadarNamePad = 0.11
+
+// officeRadarName returns the centre of the box, w by h points (the label's
+// lines in Office's line height, faceLineHeight, and officeRadarNamePad
+// above and below), of the label of the category whose spoke
+// leaves (cx, cy) at the angle a, counter-clockwise from three o'clock, in
+// a radar of radius r under [OfficeRules]. The label is anchored at the
+// point officeRadarNameReach radii out along the spoke: a label of a
+// spoke straight up or down is centred across it, its box's bottom or top
+// on the point; any other stands beside the point, centred on it up the
+// page, its box's near side on it.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x30's radars, Excel, five categories, radii 24.9 to
+//     163.4 pt at 8, 10 and 14 pt: the labels of the four slanted spokes
+//     start or end within 0.1 pt of 1.04 radii out and centre on its
+//     height within 0.4 pt; the top label's baseline stands 0.377 to
+//     0.380 em over that point, Carlito's descent and officeRadarNamePad
+//     giving 0.379.
+//   - litho/pptx: chart-radar.pptx, PowerPoint, six categories, radius
+//     66.95 pt at 12 pt: "Power" starts 0.15 pt left of the point and
+//     centres 0.6 pt above it; "Comfort" at the bottom sets its baseline
+//     1.05 em under it, where officeRadarNamePad and Carlito's ascent give
+//     1.06.
+func officeRadarName(a, cx, cy, r, w, h float64) (float64, float64) {
+	d := float64(officeRadarNameReach * r)
+	c, s := detmath.Cos(a), detmath.Sin(a)
+	px, py := cx+float64(d*c), cy-float64(d*s)
+	if math.Abs(c) < 1e-9 {
+		return px, py - math.Copysign(h/2, s)
+	}
+	return px + math.Copysign(w/2, c), py
 }
 
 // officeRadarValueGap is the distance, in ems of the label's size, from

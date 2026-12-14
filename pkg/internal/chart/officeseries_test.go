@@ -954,3 +954,25 @@ func TestRender_OfficeRadarValueGap(t *testing.T) {
 		}
 	}
 }
+
+// TestOfficeRadarName anchors a radar's category labels 1.04 radii out:
+// the top label's box bottom on the point, the bottom label's top, a
+// slanted spoke's label beside the point, centred on its height.
+func TestOfficeRadarName(t *testing.T) {
+	const cx, cy, r, w, h = 100.0, 100.0, 50.0, 20.0, 12.0
+	for _, tc := range []struct {
+		name   string
+		a      float64
+		wx, wy float64
+	}{
+		{"top", math.Pi / 2, 100, 100 - 52 - 6},
+		{"bottom", -math.Pi / 2, 100, 100 + 52 + 6},
+		{"right", 0, 100 + 52 + 10, 100},
+		{"lower left", -3 * math.Pi / 4, 100 - 52*math.Sqrt2/2 - 10, 100 + 52*math.Sqrt2/2},
+	} {
+		x, y := officeRadarName(tc.a, cx, cy, r, w, h)
+		if math.Abs(x-tc.wx) > 1e-6 || math.Abs(y-tc.wy) > 1e-6 {
+			t.Errorf("%s: box centre (%.3f, %.3f), want (%.3f, %.3f)", tc.name, x, y, tc.wx, tc.wy)
+		}
+	}
+}
