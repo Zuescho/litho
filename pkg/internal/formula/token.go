@@ -6,7 +6,6 @@ import (
 
 	gofont "github.com/go-text/typesetting/font"
 
-	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -113,10 +112,7 @@ func (l *layouter) textBox(s string, st *Style) *box {
 			b.inkAsc, b.inkDesc = max(b.inkAsc, asc), max(b.inkDesc, desc)
 		}
 	}
-	if !l.mem.Take(int64(glyphCount), limits.GlyphCost, "formula glyphs") {
-		l.fail(l.mem.Err())
-		return b
-	}
+	// The text stack charged the runs as it laid them out.
 	b.asc, b.desc = b.inkAsc, b.inkDesc
 	if glyphCount == 1 {
 		if f := l.faceOf(st); f != nil && f.ts.Key == onlyKey {
