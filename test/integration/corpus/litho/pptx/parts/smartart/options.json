@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "malformed",
+    "note": "The generator wrote each diagram's saved drawing and compact layout definitions under the built-in layouts' uniqueIds, which disagree: Office for the web lays the diagrams out again from their data, the organization chart as a black band and the pyramid upside down, litho prints the saved drawings"
+  }
+}

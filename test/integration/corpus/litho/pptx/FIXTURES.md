@@ -217,3 +217,11 @@ The shared master is the Office theme master with title, body, date, footer and 
 - 3-D models (`am3d`) and Cameo or live camera objects: they need binary glTF parts and PowerPoint 365 features.
 - Legacy VML parts (`vmlDrawing`) for OLE previews: the fixtures use the PowerPoint 2010+ `p:pic` preview inside `p:oleObj`.
 - SmartArt layout definitions are compact versions of the built-in ones with the real `uniqueId`; the `dsp` drawing cache holds the shapes that print.
+
+## Dead ends
+
+One fixture fails `diff` for a reason no converter faithful to the application's page can act on. Its `options.json`, beside its parts, names `deadEnd`, its kind and a line saying what the reference or the document does: the `diff` cell leaves it unscored with that reason and its scores, counts it in `dead_end`, and fails it once its scores clear the bars (`FEATURES.md`, "Dead ends"). The scores in parentheses are those of litho's conversion against the reference.
+
+| Fixture    | Kind      | What the reference or the document does, and the evidence                                                                                                                                                                                                                                                                     |
+| ---------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `smartart` | malformed | Each diagram's saved drawing and its compact layout definition, under the built-in layout's `uniqueId`, disagree: PowerPoint for the web lays the seven diagrams out again from their data, the organization chart as a black band, the pyramid upside down, where litho prints the saved drawings (layout 0.153, text 0.863) |
