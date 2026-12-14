@@ -101,9 +101,11 @@ func TestShape_TextTurns(t *testing.T) {
 		sh   *Shape
 		x, y float64
 	}{
-		{"flipH", mk(0, true, false), 100, 320},
-		{"flipV", mk(0, false, true), 300, 380},
-		{"rot90", mk(90, false, false), 230, 250},
+		// The baseline stands 19.44 points below the top of the turned box
+		// ([powerPointSingleAscent]).
+		{"flipH", mk(0, true, false), 100, 319.44},
+		{"flipV", mk(0, false, true), 300, 380.56},
+		{"rot90", mk(90, false, false), 230.56, 250},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pg := convert(t, deck(&Slide{Shapes: []*Shape{tc.sh}}), office.Options{}).Pages[0]
@@ -302,7 +304,7 @@ func TestShape_TableGrows(t *testing.T) {
 	pg := convert(t, deck(&Slide{Shapes: []*Shape{tbl}}), office.Options{})
 	z := find(t, pg.Pages[0], "z")
 	// "one two three four" wraps to two 24-point lines.
-	if !near(z.y, 48+20, 0.3) || !near(z.x, 100, 0.3) {
+	if !near(z.y, 48+19.44, 0.3) || !near(z.x, 100, 0.3) {
 		t.Errorf("z at %.2f, %.2f", z.x, z.y)
 	}
 }

@@ -131,8 +131,8 @@ func TestConvert_PaperFit(t *testing.T) {
 		w, h       float64
 		x, y, size float64
 	}{
-		{"down", 360, 540, 0, 135 + 10, 10},
-		{"never up", 1440, 1080, 360, 270 + 20, 20},
+		{"down", 360, 540, 0, 135 + 19.44/2, 10},
+		{"never up", 1440, 1080, 360, 270 + 19.44, 20},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			pg := convert(t, doc, office.Options{PageWidth: tc.w, PageHeight: tc.h}).Pages[0]
@@ -152,11 +152,11 @@ func TestConvert_NotesPage(t *testing.T) {
 	pg := convert(t, doc, office.Options{Notes: models.NotesAfterSlides, DefaultPageWidth: 612, DefaultPageHeight: 792}).Pages[1]
 	s := find(t, pg, "Slide")
 	k := 527.98 / 960
-	if !near(s.x, 42.01, 0.1) || !near(s.y, 60.19+40*k, 0.2) || !near(s.size, 40*k, 0.05) {
+	if !near(s.x, 42.01, 0.1) || !near(s.y, 60.19+38.88*k, 0.2) || !near(s.size, 40*k, 0.05) {
 		t.Errorf("slide text at %.2f, %.2f size %.2f", s.x, s.y, s.size)
 	}
 	n := find(t, pg, "Note")
-	if !near(n.x, 61.2+notesInsetX, 0.1) || !near(n.y, 376.2+notesInsetY+20, 0.2) {
+	if !near(n.x, 61.2+notesInsetX, 0.1) || !near(n.y, 376.2+notesInsetY+19.44, 0.2) {
 		t.Errorf("note at %.2f, %.2f", n.x, n.y)
 	}
 }
@@ -379,7 +379,9 @@ func testNotesMaster(t *testing.T, doc *Document, w, h float64) {
 			t.Errorf("paper %v: notes page %d is %v by %v", w, i+1, pg.Width, pg.Height)
 		}
 		r := find(t, pg, tc.text)
-		if !near(r.x, tc.x, 0.1) || !near(r.y, tc.y+40*tc.scale, 0.2) || !near(r.size, 40*tc.scale, 0.05) {
+		// A single spaced Arial 40 line has its baseline 38.88 points below
+		// its top under PowerPoint's rules ([powerPointSingleAscent]).
+		if !near(r.x, tc.x, 0.1) || !near(r.y, tc.y+38.88*tc.scale, 0.2) || !near(r.size, 40*tc.scale, 0.05) {
 			t.Errorf("notes page %d: %s at %.2f, %.2f size %.2f", i+1, tc.text, r.x, r.y, r.size)
 		}
 		var hasNumber bool
@@ -392,7 +394,7 @@ func testNotesMaster(t *testing.T, doc *Document, w, h float64) {
 			t.Errorf("notes page %d: slide number drawn %v, runs %v", i+1, hasNumber, runs(pg))
 		}
 	}
-	if n := find(t, pages[4], "NOTE"); !near(n.x, 61.2, 0.1) || !near(n.y, 365.6, 0.2) {
+	if n := find(t, pages[4], "NOTE"); !near(n.x, 61.2, 0.1) || !near(n.y, 365.04, 0.2) {
 		t.Errorf("note at %.2f, want 61.2", n.x)
 	}
 }

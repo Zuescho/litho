@@ -1112,6 +1112,154 @@ func powerPointSubtractsReduction(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 
+// powerPointSingleAscent reports whether a single spaced line of a body
+// whose lines are 1.2 times their size has its baseline where PowerPoint
+// puts it: the line split in the proportion of its face's ascent to its
+// descent, on [officeGrid] below the line's top. Impress puts it the size
+// below the top.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the first
+//     baselines of 1,371 single spaced boxes in Calibri, Calibri Light,
+//     Arial and Times New Roman, a rectangle each, its first paragraph
+//     one size: the print's text positions are its slide positions times
+//     1.00157 (960-point decks) or 1.0013 (720-point decks) from the page
+//     top; with that taken out, 1,349 baselines stand round(1.2 x size x
+//     A / (A + D)) hundredths of an inch below the box's top inset, the
+//     block's offset in the box added under a middle or bottom anchor, A
+//     and D the win ascent and descent of the face the reference embeds
+//     (Calibri 1950 and 550, Arial 1854 and 434, Times New Roman 1825 and
+//     443 of 2048, which Carlito and Liberation record as their hhea
+//     ascent and descent): 0.936 em for Calibri, 0.972 for Arial, 0.966
+//     for Times. Twenty Calibri sizes from 8 to 96 points each land on a
+//     whole step within 0.01 point. Of the 22 others, 20 stand one step
+//     lower: East Asian text drawn in a CJK face, a font alignment
+//     (fontAlgn) and a family list naming a symbol or fallback face; one
+//     bold Calibri line (chart2/tdf48041) is a step lower unexplained, one
+//     distributed anchor 0.29 point.
+func powerPointSingleAscent(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
+// officeTextGrid is the step, in points, a hundredth of an inch, PowerPoint
+// places the baseline of a text body's lines on below the line's top.
+const officeTextGrid = 0.72
+
+// officeGrid returns v, a distance below a line's top, on [officeTextGrid],
+// a half step rounded down the page.
+func officeGrid(v float64) float64 {
+	// The tolerance keeps a distance computed a hair under a half step,
+	// 31.5 steps as 31.4999, rounding as the half step it is.
+	return float64(officeTextGrid * math.Floor(float64(v/officeTextGrid)+0.5+1e-6))
+}
+
+// lineShares is how a face splits a line PowerPoint spaces: line is the
+// share of the face's ascent in its ascent plus descent as DirectWrite
+// reads them, the OS/2 typographic ascender and descender for a face that
+// sets USE_TYPO_METRICS, else its win ascent and descent.
+type lineShares struct {
+	line float64
+}
+
+// officeFace is the shares of a Microsoft face PowerPoint prints a family
+// with, family its lower-case name.
+type officeFace struct {
+	family string
+	shares lineShares
+}
+
+// officeFaces are the shares of the Microsoft faces PowerPoint prints the
+// families with, read from the programs its prints embed, which the faces
+// litho draws them in record otherwise or not at all: Carlito records
+// Calibri's win metrics as its hhea ones, the line a face takes in litho,
+// but a real Calibri records others there; Helvetica prints in Arial.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the
+//     references embed Calibri and Calibri Light (win ascent 1950 and
+//     descent 550 of 2048), Arial (1854, 434), Times New Roman (1825,
+//     443), Aptos (USE_TYPO_METRICS, typographic 1923 and 577), Cambria
+//     (1946, 455), Century Gothic (1989, 451), Constantia (1950, 550),
+//     Corbel (1950, 550), Georgia (1878, 449), Gill Sans MT (1903, 472),
+//     Trebuchet MS (1923, 455), Tw Cen MT (1753, 477) and Verdana (2059,
+//     430); libreoffice/pptx sd/slide-sections.pptx prints Helvetica in a
+//     program of Arial's metrics. With these shares the first baselines
+//     of single spaced boxes fall on PowerPoint's: Aptos 261 of 261 (with
+//     its win metrics 252), Cambria 23 of 23, Century Gothic 9 of 9,
+//     Constantia 23 of 23, Corbel 37 of 37, Georgia 13 of 13, Gill Sans MT
+//     7 of 7, Trebuchet MS 30 of 30, Tw Cen MT 41 of 41, Verdana 36 of 36,
+//     Times New Roman 26 of 26.
+var officeFaces = [...]officeFace{
+	{"calibri", lineShares{line: 1950.0 / 2500}},
+	{"calibri light", lineShares{line: 1950.0 / 2500}},
+	{"arial", lineShares{line: 1854.0 / 2288}},
+	{"helvetica", lineShares{line: 1854.0 / 2288}},
+	{"times new roman", lineShares{line: 1825.0 / 2268}},
+	{"aptos", lineShares{line: 1923.0 / 2500}},
+	{"cambria", lineShares{line: 1946.0 / 2401}},
+	{"century gothic", lineShares{line: 1989.0 / 2440}},
+	{"constantia", lineShares{line: 1950.0 / 2500}},
+	{"corbel", lineShares{line: 1950.0 / 2500}},
+	{"georgia", lineShares{line: 1878.0 / 2327}},
+	{"gill sans mt", lineShares{line: 1903.0 / 2375}},
+	{"trebuchet ms", lineShares{line: 1923.0 / 2378}},
+	{"tw cen mt", lineShares{line: 1753.0 / 2230}},
+	{"verdana", lineShares{line: 2059.0 / 2489}},
+}
+
+// shareKey is what lineShares keeps a face's shares by: the style's first
+// three families and their count, its weight, posture and language, which
+// decide the face it matches, read without a copy.
+type shareKey struct {
+	f0, f1, f2, lang string
+	n, weight        int
+	italic           bool
+}
+
+// lineShares returns the shares of the line of style ts: those of the
+// Microsoft face PowerPoint prints its first family with ([officeFaces]),
+// else those of the face ts matches, its ascent and descent standing for
+// DirectWrite's ([text.Metrics] Ascent and Descent); a face that records
+// none splits a line at 0.9 and 0.2 of its size, the metrics
+// faceAndMetrics gives it.
+func (b *builder) lineShares(ts text.Style) lineShares {
+	if len(ts.Families) > 0 {
+		for i := range officeFaces {
+			if lowerIs(ts.Families[0], officeFaces[i].family) {
+				return officeFaces[i].shares
+			}
+		}
+	}
+	k := shareKey{lang: ts.Lang, n: len(ts.Families), weight: ts.Weight, italic: ts.Italic}
+	for i, f := range ts.Families {
+		switch i {
+		case 0:
+			k.f0 = f
+		case 1:
+			k.f1 = f
+		case 2:
+			k.f2 = f
+		}
+	}
+	if s, ok := b.shares[k]; ok {
+		return s
+	}
+	m, _ := b.faceAndMetrics(ts)
+	s := lineShares{line: 0.9 / 1.1}
+	if h := m.Ascent + m.Descent; numeric.Positive(h) {
+		s.line = m.Ascent / h
+	}
+	if b.shares == nil {
+		b.shares = map[shareKey]lineShares{}
+	}
+	if len(b.shares) < maxMetrics {
+		b.shares[k] = s
+	}
+	return s
+}
+
 // lineBox is how the lines of a paragraph are spaced: each line's height
 // and its baseline's distance below the line's top.
 type lineBox struct {
@@ -1166,6 +1314,9 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 		}
 		lb.ascent = a + lb.height - n
 	case !numeric.PositiveFinite(prop) || prop == 1:
+		if sf >= 1 && !fontLines && powerPointSingleAscent(b.doc) {
+			lb.ascent = officeGrid(float64(n * b.lineShares(ts).line))
+		}
 		if sf < 1 {
 			lb.height = float64(n * sf)
 			lb.ascent = min(a, n*sf)

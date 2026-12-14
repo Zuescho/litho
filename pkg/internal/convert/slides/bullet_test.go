@@ -11,7 +11,8 @@ import (
 
 // TestText_Bullets checks bullets and numbers against the places Impress
 // gives them (p2.pptx and p6.pptx of the measurement decks: Arial 20 in a
-// box at 28.35, 28.35), under Impress's rules.
+// box at 28.35, 28.35), under Impress's bullet rules, the lines on
+// PowerPoint's single spaced baselines ([powerPointSingleAscent]).
 func TestText_Bullets(t *testing.T) {
 	a20 := arial(20)
 	bul := func(s string, ml, ind float64, b *Bullet) Paragraph {
@@ -33,17 +34,17 @@ func TestText_Bullets(t *testing.T) {
 		{
 			"hanging",
 			[]Paragraph{bul("One", 36, -36, dot()), bul("Two", 72, -18, dot()), bul("Four", 10, -36, dot())},
-			[][3]any{{"•", 28.35, 47.2}, {"One", 64.35, 48.33}, {"•", 82.35, 71.2}, {"Two", 100.35, 72.34}, {"•", 28.35, 95.2}, {"Four", 64.35, 96.35}},
+			[][3]any{{"•", 28.35, 47.2}, {"One", 64.35, 47.79}, {"•", 82.35, 71.2}, {"Two", 100.35, 71.79}, {"•", 28.35, 95.2}, {"Four", 64.35, 95.79}},
 		},
 		{
 			"indents",
 			[]Paragraph{bul("Three", 36, 0, dot()), bul("Four", 36, 10, dot()), centred},
-			[][3]any{{"•", 64.35, 47.2}, {"Three", 71.35, 48.33}, {"Four", 74.35, 72.34}, {"•", 124.7, 95.2}, {"Centred", 160.7, 96.35}},
+			[][3]any{{"•", 64.35, 47.2}, {"Three", 71.35, 47.79}, {"Four", 74.35, 71.79}, {"•", 124.7, 95.2}, {"Centred", 160.7, 95.79}},
 		},
 		{
 			"numbers",
 			[]Paragraph{bul("N1", 36, -36, num("arabicPeriod", 0)), bul("N2", 36, -36, num("arabicPeriod", 0)), sub, bul("N3", 36, -36, num("arabicPeriod", 0)), bul("R", 36, -36, num("romanUcPeriod", 4))},
-			[][3]any{{"1.", 28.35, 48.33}, {"2.", 28.35, 72.34}, {"a)", 64.35, 96.35}, {"3.", 28.35, 120.36}, {"IV.", 28.35, 144.37}},
+			[][3]any{{"1.", 28.35, 47.79}, {"2.", 28.35, 71.79}, {"a)", 64.35, 95.79}, {"3.", 28.35, 119.79}, {"IV.", 28.35, 143.79}},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -284,7 +285,9 @@ func TestText_Autofit(t *testing.T) {
 		if len(ps) != 1 || !rectNear(ps[0].bounds(), tc.box, 0.05) {
 			t.Errorf("anchor %d: grown box %+v, want %+v", tc.anchor, ps[0].bounds(), tc.box)
 		}
-		if r := find(t, pg, "L0"); !near(r.y, tc.box.Y+20, 0.1) {
+		// PowerPoint sets a single spaced Arial 20 line 19.44 points
+		// below the top ([powerPointSingleAscent]).
+		if r := find(t, pg, "L0"); !near(r.y, tc.box.Y+19.44, 0.1) {
 			t.Errorf("anchor %d: L0 at %.2f", tc.anchor, r.y)
 		}
 	}

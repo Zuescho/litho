@@ -14,8 +14,10 @@ import (
 )
 
 // TestText_LinePlacement checks the baselines of PPTX text against the
-// numbers Impress prints (p1.pptx and p2.pptx of the measurement decks:
-// Arial at 20 and 40 points in a box without insets at 28.35, 28.35).
+// pitches Impress prints (p1.pptx and p2.pptx of the measurement decks:
+// Arial at 20 and 40 points in a box without insets at 28.35, 28.35), a
+// single spaced first baseline where PowerPoint puts it, 19.44 and 38.88
+// points below the top ([powerPointSingleAscent]).
 func TestText_LinePlacement(t *testing.T) {
 	a20 := arial(20)
 	two := Paragraph{Runs: []Run{{Text: "Hxg two", Style: a20}, {Break: true, Style: a20}, {Text: "Hxg three", Style: a20}}, Style: a20}
@@ -36,17 +38,17 @@ func TestText_LinePlacement(t *testing.T) {
 		paras []Paragraph
 		want  map[string]float64
 	}{
-		{"single", []Paragraph{para("Hxg one", a20), two, para("Hxg four", a20)}, map[string]float64{"Hxg one": 48.33, "Hxg two": 72.34, "Hxg three": 96.35, "Hxg four": 120.36}},
-		{"forty", []Paragraph{para("Hxg one", arial(40)), para("Hxg four", arial(40))}, map[string]float64{"Hxg one": 68.34, "Hxg four": 116.33}},
+		{"single", []Paragraph{para("Hxg one", a20), two, para("Hxg four", a20)}, map[string]float64{"Hxg one": 47.79, "Hxg two": 71.79, "Hxg three": 95.79, "Hxg four": 119.79}},
+		{"forty", []Paragraph{para("Hxg one", arial(40)), para("Hxg four", arial(40))}, map[string]float64{"Hxg one": 67.23, "Hxg four": 115.23}},
 		{"prop150", []Paragraph{lined(para("A1", a20), 1.5, 0), lined(para("A2", a20), 1.5, 0)}, map[string]float64{"A1": 60.32, "A2": 96.32}},
 		{"prop80", []Paragraph{lined(para("A1", a20), 0.8, 0), lined(para("A2", a20), 0.8, 0)}, map[string]float64{"A1": 43.68, "A2": 62.9}},
 		{"exact30", []Paragraph{lined(para("A1", a20), 0, 30), lined(para("A2", a20), 0, 30)}, map[string]float64{"A1": 54.31, "A2": 84.30}},
 		// A closing line break leaves a line as tall as the end mark's
 		// size (sd-data/n759180.pptx: 13 points, end mark 5).
-		{"closing-break", []Paragraph{{Runs: []Run{{Text: "B0", Style: a20}, {Break: true, Style: a20}}, Style: arial(5)}, para("B1", a20)}, map[string]float64{"B0": 48.33, "B1": 78.33}},
-		{"spacing", []Paragraph{spaced(para("P0", a20), 10, 5), spaced(para("P1", a20), 10, 5), spaced(para("P2", a20), 10, 5)}, map[string]float64{"P0": 48.33, "P1": 87.33, "P2": 126.34}},
+		{"closing-break", []Paragraph{{Runs: []Run{{Text: "B0", Style: a20}, {Break: true, Style: a20}}, Style: arial(5)}, para("B1", a20)}, map[string]float64{"B0": 47.79, "B1": 77.79}},
+		{"spacing", []Paragraph{spaced(para("P0", a20), 10, 5), spaced(para("P1", a20), 10, 5), spaced(para("P2", a20), 10, 5)}, map[string]float64{"P0": 47.79, "P1": 86.79, "P2": 125.79}},
 		// A percentage spacing is a share of the 24-point single line.
-		{"spacing-percent", []Paragraph{pct(para("P0", a20), 0.2), pct(para("P1", a20), 0.2), pct(para("P2", a20), 0.2)}, map[string]float64{"P0": 48.33, "P1": 77.13, "P2": 105.93}},
+		{"spacing-percent", []Paragraph{pct(para("P0", a20), 0.2), pct(para("P1", a20), 0.2), pct(para("P2", a20), 0.2)}, map[string]float64{"P0": 47.79, "P1": 76.59, "P2": 105.39}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := deck(&Slide{Shapes: []*Shape{box(28.35, 28.35, 340, 340, tc.paras...)}})
@@ -831,7 +833,9 @@ func TestText_RunLines(t *testing.T) {
 	}{
 		{"odp mixed", true, 0, mixed, []float64{35.55, 20.30}},
 		{"odp fixed", true, 34.02, mixed, []float64{29.36, 38.68}},
-		{"pptx mixed", false, 0, mixed, []float64{38.8, 21.2}},
+		// Each PowerPoint line splits at its own size ([powerPointSingleAscent]):
+		// 13.68 and 3.12 points at 14 points, 35.28 and 7.92 at 36.
+		{"pptx mixed", false, 0, mixed, []float64{38.4, 21.6}},
 		{"odp empty line of the second break", true, 0, []Run{text("twenty", 20), brk(20), brk(44), text("FORTY", 44)}, []float64{93.2}},
 		{"odp empty line of a small break", true, 0, []Run{text("twenty", 20), brk(44), brk(20), text("FORTY", 44)}, []float64{66.4}},
 	} {
@@ -920,5 +924,40 @@ func TestText_ImpressTurnsBlock(t *testing.T) {
 		if d := r.y - mid; d < -40 || d > 40 || near(r.y, 28.35, 1) || near(r.y, 328.35, 1) {
 			t.Errorf("writing mode %v: run starts at y %.2f, want near the middle %.2f", mode, r.y, mid)
 		}
+	}
+}
+
+// TestText_PowerPointSingleAscent checks the first baseline of a single
+// spaced body under PowerPoint's rules: the 1.2-size line split in the
+// proportion of the face's ascent to its descent, on a hundredth of an
+// inch below the box's top (Calibri 0.936 em, Arial 0.972 em, Verdana
+// 1.008 em, as PowerPoint prints them); Impress's rules put it the size
+// below.
+func TestText_PowerPointSingleAscent(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		family   string
+		size     float64
+		fallback text.Fallback
+		want     float64
+	}{
+		{"calibri 12", "Calibri", 12, text.FallbackFontconfig, 11.52},
+		{"calibri 18", "Calibri", 18, text.FallbackFontconfig, 16.56},
+		{"calibri 20", "Calibri", 20, text.FallbackFontconfig, 18.72},
+		{"calibri 32", "Calibri", 32, text.FallbackFontconfig, 30.24},
+		{"arial 18", "Arial", 18, text.FallbackFontconfig, 17.28},
+		// Verdana's own shares, not those of the face drawing it.
+		{"verdana 20", "Verdana", 20, text.FallbackFontconfig, 20.16},
+		{"impress calibri 18", "Calibri", 18, text.FallbackLibreOffice, 18},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := RunStyle{Families: []string{tc.family}, Size: tc.size, Color: css.Color{A: 1}}
+			doc := deck(&Slide{Shapes: []*Shape{box(50, 50, 400, 300, para("Haxg", st))}})
+			doc.Fallback = tc.fallback
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			if got := find(t, pg, "Haxg").y - 50; !near(got, tc.want, 0.005) {
+				t.Errorf("first baseline %.3f below the top, want %.3f", got, tc.want)
+			}
+		})
 	}
 }

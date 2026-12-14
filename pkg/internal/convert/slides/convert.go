@@ -81,6 +81,8 @@ type builder struct {
 	own map[*Run]ownBounds
 	// faces holds the faces faceOf matched.
 	faces map[faceKey]*text.Face
+	// shares holds the line shares of the faces lineShares matched.
+	shares map[shareKey]lineShares
 	// slide is the slide being drawn, number its number in the show,
 	// hidden slides counted, and count the show's slides, for the fields.
 	slide         *Slide

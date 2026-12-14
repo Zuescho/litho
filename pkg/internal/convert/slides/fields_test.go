@@ -6,6 +6,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -271,7 +272,10 @@ func TestText_Stretch(t *testing.T) {
 	a20 := arial(20)
 	sh := box(100, 100, 400, 96, para("Hi", a20), para("Wide", a20))
 	sh.Text.Autofit = AutofitStretch
-	pg := convert(t, deck(&Slide{Shapes: []*Shape{sh}}), office.Options{}).Pages[0]
+	// A stretched frame is an OpenDocument one, laid out by Impress's rules.
+	doc := deck(&Slide{Shapes: []*Shape{sh}})
+	doc.Fallback = text.FallbackLibreOffice
+	pg := convert(t, doc, office.Options{}).Pages[0]
 	hi, wide := find(t, pg, "Hi"), find(t, pg, "Wide")
 	// Two 24-point lines fill 96 points: twice as tall.
 	if !near(wide.y-hi.y, 48, 0.3) || !near(hi.y, 100+40, 0.3) {
