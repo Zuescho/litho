@@ -75,6 +75,25 @@ func (p *ifcPara) hyphenBeforeDigit(i int) bool {
 	return isASCIIDigit(c) || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
+// wordHyphenBreak reports an opportunity after a hyphen-minus between
+// two ASCII digits, under [css.Style.WordRules]: UAX #14, LB25 keeps the
+// hyphen with the number after it, Word breaks there ("340-" and "349.").
+// Word also breaks after a word-initial hyphen before a letter, which
+// LB20.1 closes; that break is not opened here.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx, openxmlsdk/docx, poi/docx: Word's references break
+//     after a hyphen between two digits 28 times in a paragraph's text
+//     (fdo76163 "340-" "349.", LinkedTextBoxes "703-604-" "6292).",
+//     complex_table3 "021-151-" "325", the Outreach fact sheet "1-800-"
+//     "427-2419", bib-chernigovka "(1812-" "1870)") and never start a line
+//     with a word holding such a hyphen whose head fitted on the line
+//     before (22 lines).
+func (p *ifcPara) wordHyphenBreak(i int) bool {
+	return i >= 2 && p.p.Rune(i-1) == '-' && isASCIIDigit(p.p.Rune(i)) && isASCIIDigit(p.p.Rune(i-2)) && p.styleAt(i).WordRules > 0
+}
+
 // isASCIIDigit reports an ASCII digit.
 func isASCIIDigit(r rune) bool { return r >= '0' && r <= '9' }
 

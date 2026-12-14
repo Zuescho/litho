@@ -283,6 +283,34 @@ func TestLineBreak_HyphenBeforeDigit(t *testing.T) {
 	}
 }
 
+// TestLineBreak_WordHyphen checks the opportunity Word opens after a
+// hyphen-minus between two digits, which UAX #14, LB25 closes, under
+// Word's rules alone, and that a minus sign after a space stays with its
+// number.
+func TestLineBreak_WordHyphen(t *testing.T) {
+	word := sty(func(s *css.Style) { s.WordRules = 15 })
+	tests := []struct {
+		name string
+		st   *css.Style
+		text string
+		want []string
+	}{
+		{"digits", word, "12-34-56", []string{"12-", "34-", "56"}},
+		{"minus sign", word, "a -12", []string{"a ", "-12"}},
+		{"css digits", sty(), "12-34-56", []string{"12-34-56"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Three Ahem letters a line.
+			res := run(t, doc(el(tt.st, txt(tt.st, tt.text))), page(30, 100))
+			got, _ := lineTexts(res, 1)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("lines %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestLineBreak_WordKeepsASolidus checks that under Word's rules no line
 // breaks after a solidus: an address too long for its line breaks where
 // the line ends, as overflow-wrap breaks a long word.
