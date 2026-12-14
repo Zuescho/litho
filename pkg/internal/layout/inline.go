@@ -1293,6 +1293,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 				}
 				y = top + l.h
 				s.lines = append(s.lines, l)
+				s.chargeLine(l)
 				room, under = 0, 0
 				if p.forced {
 					// A line ended by a forced break is no phantom line
@@ -1473,6 +1474,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 				s.lines[len(s.lines)-1].changed = s.root
 			}
 			s.lines = append(s.lines, l)
+			s.chargeLine(l)
 			room, under = l.endRoom, l.annUnder
 			s.recordAnchors(l)
 			s.recordEmptyAnchors(lp, pos, end, l)

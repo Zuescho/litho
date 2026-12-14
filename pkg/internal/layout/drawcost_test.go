@@ -50,6 +50,10 @@ func costShapes() map[string]func() *Node {
 			st := sty(border(1, css.Solid, red), bg(css.Color{B: 1, A: 1}))
 			return repeat(st, func() *Node { return txt(st, "alpha") })
 		},
+		"a column of one-word lines": func() *Node {
+			st := sty()
+			return el(sty(width(1)), txt(st, strings.TrimSpace(strings.Repeat("a bb ", n/2))))
+		},
 		"bordered table cells": func() *Node {
 			var rows []*Node
 			for range n / 4 {

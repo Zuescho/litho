@@ -10,10 +10,11 @@ const MaxBoxes = 1 << 20
 
 // boxCost is what one generated box costs the conversion's memory budget:
 // the box, 640 bytes on a 64-bit platform, and what the layout builds
-// around it, its line boxes and its inline formatting state. The style it
-// holds is charged apart, once whatever the number of boxes holding it
+// around it, its inline formatting state. The style it holds is charged
+// apart, once whatever the number of boxes holding it
 // ([limits.StyleCost]), and so are its shaped text ([paraRuneCost]), its
-// glyphs ([limits.GlyphCost]) and what it paints ([ditemCost]). A layout
+// line boxes ([lineCost]), their glyph runs ([limits.TextCost]) and what
+// it paints ([ditemCost]). A layout
 // pass holds its boxes until the next pass or the end of the layout, which
 // then release them.
 //
@@ -27,6 +28,51 @@ const MaxBoxes = 1 << 20
 //     heap a box at the end of block flow, their glyphs and shaped text
 //     included.
 const boxCost = 2 << 10
+
+// lineCost is what one line box a layout keeps costs the conversion's
+// memory budget: the [lineBox], 280 bytes on a 64-bit platform in an
+// allocation of 288; each of its items adds [lineItemCost] and each of its
+// inline box fragments [lineFragCost]. Its glyph runs are charged apart
+// ([limits.TextCost]). A line of one short word holds more in its line box
+// than in its text; the lines live as long as the layout.
+//
+// # Corpus evidence
+//
+//   - probe, html: 461,000 one-word lines of a column 3pt wide hold
+//     126.5 MB of line boxes, 288 bytes a line, and 61 MB of items, 144
+//     bytes an item, at the end of block flow.
+const lineCost = 288
+
+// lineItemCost is one item of a line box, a [lineItem] of 144 bytes, and
+// its slot in the line's items.
+const lineItemCost = 152
+
+// lineFragCost is one inline box fragment of a line box, an [inlineFrag]
+// of 56 bytes in an allocation of 64, and its slot in the line's
+// fragments.
+const lineFragCost = 72
+
+// lineHeld returns what the line box l costs the conversion's budget.
+func lineHeld(l *lineBox) int64 {
+	return lineCost + int64(len(l.items))*lineItemCost + int64(len(l.frags))*lineFragCost
+}
+
+// linesPerBox is how many line boxes of a block container [boxCost]
+// covers for each box of its inline formatting context, the container
+// included: the 2 KiB a box is charged hold a line box of a few runs
+// beside the box itself, so a paragraph of a line or two costs its
+// boxes alone.
+const linesPerBox = 1
+
+// chargeLine charges the line box l, which the layout keeps, past the
+// line boxes the boxes of its formatting context cover ([linesPerBox]):
+// a long paragraph of short lines holds far more in its line boxes than
+// in its boxes.
+func (s *inlineState) chargeLine(l *lineBox) {
+	if len(s.lines) > linesPerBox*(len(s.d.boxes)+1) {
+		s.e.charge(lineHeld(l), "line boxes")
+	}
+}
 
 // paraRuneCost is what one character of a shaped paragraph costs the
 // conversion's memory budget: its shaped glyphs, advances, breaks and
