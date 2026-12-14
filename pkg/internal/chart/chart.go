@@ -733,6 +733,9 @@ type TextStyle struct {
 	// NoKerning sets the text without the font's pair kerning; the
 	// default kerns.
 	NoKerning bool
+	// Underline draws a single line under each line of the text, where
+	// Office draws it (officeUnderline).
+	Underline bool
 }
 
 // Title is a chart or axis title.

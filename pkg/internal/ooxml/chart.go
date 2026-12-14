@@ -994,6 +994,9 @@ type textProps struct {
 	// kern is the least size in points that kerns, set with hasKern.
 	kern    float64
 	hasKern bool
+	// underline is set, with hasUnderline, by a run's u: true for a
+	// single underline.
+	underline, hasUnderline bool
 }
 
 // textProps reads the default run properties of a c:txPr or c:rich text
@@ -1043,6 +1046,9 @@ func (p *chartReader) runProps(t *textProps, rp *Element) {
 	}
 	if v, ok := rp.Attr("i"); ok {
 		t.italic, t.hasItal = v == "1" || v == "true", true
+	}
+	if v, ok := rp.Attr("u"); ok {
+		t.underline, t.hasUnderline = v == "sng", true
 	}
 	if f := rp.Child(NSA, "solidFill"); f != nil {
 		if c, ok := SchemeColor(f, p.theme); ok {
@@ -1122,6 +1128,9 @@ func (p *chartReader) styleOf(own textProps, def float64, bold bool, rel float64
 		}
 		if t.hasItal {
 			st.Italic = t.italic
+		}
+		if t.hasUnderline {
+			st.Underline = t.underline
 		}
 		if t.color != nil {
 			st.Color = *t.color

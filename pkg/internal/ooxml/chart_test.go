@@ -1372,3 +1372,18 @@ func TestChartFromElement_ThemelessColours(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_Underline reads a single underline from a text's
+// run properties, the chart space's included, and lets a text's own u
+// override it (ECMA-376 Part 1, 21.1.2.3.9 rPr u).
+func TestChartFromElement_Underline(t *testing.T) {
+	title := `<c:title><c:tx><c:rich><a:p><a:pPr><a:defRPr u="sng"/></a:pPr><a:r><a:rPr u="sng"/><a:t>T</a:t></a:r></a:p></c:rich></c:tx></c:title>`
+	legend := `<c:legend><c:legendPos val="r"/><c:txPr><a:p><a:pPr><a:defRPr u="none"/></a:pPr></a:p></c:txPr></c:legend>`
+	c := readChart(t, chartXML(`<c:txPr><a:p><a:pPr><a:defRPr u="sng"/></a:pPr></a:p></c:txPr>`, title+legend, `<c:pieChart>`+ser(0, "A", "", "1")+`</c:pieChart>`), false)
+	if c.Title == nil || c.Legend == nil {
+		t.Fatal("no title or legend")
+	}
+	if !c.Title.Style.Underline || c.Legend.Style.Underline {
+		t.Errorf("title underlined %v, legend underlined %v; want true, false", c.Title.Style.Underline, c.Legend.Style.Underline)
+	}
+}

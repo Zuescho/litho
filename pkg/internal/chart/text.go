@@ -456,12 +456,53 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 			t.Origin = typeset.Point{X: x0 + dx + run.Origin.X, Y: base}
 			out = append(out, &t)
 		}
+		if b.style.Underline && numeric.Positive(l.Width) {
+			out = append(out, officeUnderline(x0+dx, base, l.Width, b.style))
+		}
 		y += b.lineH[i]
 	}
 	if b.style.Rotation == 0 || len(out) == 0 {
 		return out
 	}
 	return []typeset.Fragment{&typeset.Group{Transform: turn, Content: out}}
+}
+
+// officeUnderlineGap and officeUnderlineThickness place the single
+// underline of chart text, in ems: the top of the line below the
+// baseline, and its thickness, the thickness Excel gives the underline of
+// Calibri cell text.
+const (
+	officeUnderlineGap       = 0.105
+	officeUnderlineThickness = 135.0 / 2048
+)
+
+// officeUnderline returns the single underline of a line of chart text in
+// st whose advance, without the spaces that end it, runs w points from
+// (x, base) on its baseline: a bar officeUnderlineGap ems below the
+// baseline, officeUnderlineThickness ems thick, in the text's colour
+// (ECMA-376 Part 1, 21.1.2.3.9 rPr u, 20.1.10.82 ST_TextUnderlineType sng).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: chart2/external_str_ref.xlsx, Excel: the 18 pt
+//     bold Calibri title of u="sng" prints, under each of its two lines, a
+//     bar from the line's first letter to its last, its trailing space
+//     left out, 2.03 pt below the baseline (0.113 em) and 1.20 pt thick.
+//   - libreoffice/xlsx: chart2/axis_character_properties.xlsx, Excel: the
+//     category labels of u="sng" in 9.96 pt bold italic Calibri, a bar
+//     1.01 pt below the baseline (0.101 em), 0.60 pt thick.
+//   - libreoffice/pptx: chart2/CustomDataLabel_tdf115107.pptx, PowerPoint:
+//     the underlined run "Abc" of a data label in 12.27 pt Calibri, 1.17
+//     pt below the baseline (0.095 em), 0.72 pt thick.
+func officeUnderline(x, base, w float64, st TextStyle) *typeset.Path {
+	size := fontSize(st.Size)
+	col := st.Color
+	if col.A <= 0 {
+		col = typeset.Black
+	}
+	p := rectPath(typeset.Rect{X: x, Y: base + float64(officeUnderlineGap*size), Width: w, Height: float64(officeUnderlineThickness * size)})
+	p.Fill = &typeset.Fill{Color: col}
+	return p
 }
 
 // reaches reports whether the box of a line, turned by m when m is not

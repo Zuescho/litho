@@ -88,3 +88,36 @@ func TestRender_StackedAxisTitle(t *testing.T) {
 		t.Errorf("second column starts %.2f under the first, want %.2f: four cells centred on eight", d, 2*pitch)
 	}
 }
+
+// TestRender_OfficeUnderline draws an underlined title's line with a bar
+// officeUnderlineGap ems under its baseline, officeUnderlineThickness ems
+// thick, as wide as its letters, in the text's colour; a title without
+// underline draws none.
+func TestRender_OfficeUnderline(t *testing.T) {
+	ink := typeset.Color{R: 0.5, A: 1}
+	for _, under := range []bool{true, false} {
+		c := officeChart(1, 2, 3)
+		c.Title = &Title{Text: "AB", Style: TextStyle{Size: 20, Color: ink, Underline: under}}
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		var base typeset.Point
+		walk(frags, 0, func(f typeset.Fragment, _ int) {
+			if tx, ok := f.(*typeset.Text); ok && textOf(tx) == "AB" {
+				base = tx.Origin
+			}
+		})
+		bars := paths(frags, ink)
+		if !under {
+			if len(bars) != 0 {
+				t.Errorf("no underline: %d paths in the title's colour", len(bars))
+			}
+			continue
+		}
+		if len(bars) != 1 {
+			t.Fatalf("underline: %d paths in the title's colour, want 1", len(bars))
+		}
+		b := bounds(bars[0])
+		if math.Abs(b.X-base.X) > 1e-6 || math.Abs(b.Width-40) > 1e-6 || math.Abs(b.Y-base.Y-officeUnderlineGap*20) > 1e-6 || math.Abs(b.Height-officeUnderlineThickness*20) > 1e-6 {
+			t.Errorf("underline %+v under the baseline at %+v, want 40 wide, %.3f below, %.3f thick", b, base, officeUnderlineGap*20, officeUnderlineThickness*20)
+		}
+	}
+}
