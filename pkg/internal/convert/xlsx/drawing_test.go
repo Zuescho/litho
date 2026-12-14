@@ -826,3 +826,57 @@ func TestRead_ShapeTextVertical(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_RunCircleGradientIsACircle checks that a run filled with a
+// circle path gradient is shaded by a circle about its box's centre,
+// through its corners, the same radius across and down, and that a shape
+// path gradient keeps the ellipse through the box's corners.
+func TestRead_RunCircleGradientIsACircle(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		path   string
+		circle bool
+	}{
+		{"circle", true},
+		{"shape", false},
+	} {
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}},
+			minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
+				`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
+				`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+				`<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="4000"><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst>` +
+				`<a:path path="` + tc.path + `"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path></a:gradFill></a:rPr><a:t>HHxgH</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+		doc, _ := readBytes(t, zipFiles(t, files))
+		frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
+		var sh *typeset.Shading
+		var walk func(frags []typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Group:
+					walk(v.Content)
+				case *typeset.Path:
+					if v.Fill != nil && v.Fill.Shading != nil && v.Fill.Shading.Kind == typeset.Radial {
+						sh = v.Fill.Shading
+					}
+				}
+			}
+		}
+		walk(frags)
+		if sh == nil {
+			t.Fatalf("%s: no radial shading", tc.path)
+		}
+		m := sh.Transform
+		if circle := math.Abs(m.A-m.D) < 1e-9 && m.B == 0 && m.C == 0; circle != tc.circle {
+			t.Errorf("%s: shading matrix %+v, circle %v, want %v", tc.path, m, circle, tc.circle)
+		}
+		if tc.circle && !(m.A > 30) {
+			// The half diagonal of a 40-point run of five letters is past
+			// 30 points; the ellipse's half height is under it.
+			t.Errorf("%s: radius %.2f, want the run box's half diagonal", tc.path, m.A)
+		}
+	}
+}

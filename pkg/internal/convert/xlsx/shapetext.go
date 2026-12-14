@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -77,6 +78,9 @@ type shapePara struct {
 // them (20.1.8.26 effectLst). The zero value fills the glyphs alone.
 type runPaint struct {
 	noFill bool
+	// circle marks a fill of a circle path gradient (20.1.10.67
+	// ST_PathShadeType circle), drawn as Excel prints it ([circleOverRun]).
+	circle bool
 	// fill, when set, fills the glyph outlines instead of the run's
 	// colour: a gradient or a pattern.
 	fill *shape.Paint
@@ -341,6 +345,8 @@ func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
 		if e.Child(ooxml.NSA, "solidFill") != nil || e.Child(ooxml.NSA, "gradFill") != nil || e.Child(ooxml.NSA, "noFill") != nil ||
 			e.Child(ooxml.NSA, "pattFill") != nil || e.Child(ooxml.NSA, "blipFill") != nil || e.Child(ooxml.NSA, "grpFill") != nil {
 			p.fill = r.glyphFill(e)
+			kind, _ := e.Child(ooxml.NSA, "gradFill").Child(ooxml.NSA, "path").Attr("path")
+			p.circle = p.fill != nil && p.fill.Kind == shape.PaintGradient && p.fill.Radial && kind == "circle"
 			break
 		}
 	}
@@ -758,6 +764,9 @@ func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text, run typeset.Rec
 	var out []typeset.Fragment
 	if p.fill != nil {
 		out = shape.Fill(ops, run, *p.fill)
+		if p.circle {
+			circleOverRun(out, run)
+		}
 	}
 	switch {
 	case !p.stroked():
@@ -767,6 +776,37 @@ func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text, run typeset.Rec
 		out = append(out, shape.GradientStroke(ops, p.line, shape.Paint{Kind: shape.PaintGradient, Stops: p.grad.Stops, Angle: p.grad.Angle, Radial: p.grad.Radial}, box)...)
 	}
 	return out
+}
+
+// circleOverRun makes the radial shadings of frags, which [shape.Fill]
+// draws as the ellipse through the corners of run, the run's box, the
+// circle about the box's centre through its corners: the radius half the
+// box's diagonal, as Excel prints a circle path gradient filling a run's
+// glyphs (ECMA-376 Part 1, 20.1.8.46 path, 20.1.10.67 ST_PathShadeType
+// circle). A box of no area leaves the shadings as they are. The focus
+// rectangle (20.1.8.31 fillToRect) of a circle off the box's centre is
+// not modelled: the circle stays about the centre.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x56 prints in Excel a 48 point bold Calibri run
+//     "HHxgH" filled with a red to blue circle path gradient of focus
+//     rectangle 50 % on every side as a radial shading of matrix [73.884
+//     0 0 73.884 266.4 630] over the unit circle: centred on the run's
+//     box, from its origin to its advance (135.66 points) across and its
+//     line's ascent and descent (58.6) down, its radius the half diagonal
+//     of that box, 73.88 points, in both directions.
+func circleOverRun(frags []typeset.Fragment, run typeset.Rect) {
+	if !numeric.PositiveFinite(run.Width) || !numeric.PositiveFinite(run.Height) {
+		return
+	}
+	r := detmath.Hypot(run.Width, run.Height) / 2
+	cx, cy := run.X+float64(run.Width/2), run.Y+float64(run.Height/2)
+	for _, f := range frags {
+		if p, ok := f.(*typeset.Path); ok && p.Fill != nil && p.Fill.Shading != nil && p.Fill.Shading.Kind == typeset.Radial {
+			p.Fill.Shading.Transform = typeset.Matrix{A: r, D: r, E: cx, F: cy}
+		}
+	}
 }
 
 // opsBox returns the bounds of the points of ops: the one point of a
