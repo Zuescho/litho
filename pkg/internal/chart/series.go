@@ -357,9 +357,38 @@ func mergeLabels(group, s Labels) Labels {
 	return s
 }
 
+// valueInk returns the style of a data label lb of the series s showing
+// the value v: under [OfficeRules], when the label shows the value alone
+// and the section of its number format that formats v names a colour
+// ([Red]), the label's style in that colour; else lb's style. A format
+// without a bracket names none and is not applied again.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: charts_labels_trend_errors.xlsx, Excel: chart 2's value
+//     labels of format #,##0.0;[Red]-#,##0.0 print -5.0 in red (1 0 0 rg)
+//     and 12.0, 30, 18.0 and 7.0 in the labels' black.
+func (rd *renderer) valueInk(s *Series, v float64, lb Labels) TextStyle {
+	st := lb.Style
+	if !rd.office() || len(lb.Custom) > 0 || !lb.ShowValue || lb.ShowSeries || lb.ShowCategory || lb.ShowPercent || lb.ShowSize {
+		return st
+	}
+	f := lb.Format
+	if f == "" {
+		f = rd.data(s.Values).Format
+	}
+	if !strings.Contains(f, "[") {
+		return st
+	}
+	if r := formatValue(f, v, rd.c.Locale); r.HasColor {
+		st.Color = typeset.Color{R: r.Color.R, G: r.Color.G, B: r.Color.B, A: r.Color.A}
+	}
+	return st
+}
+
 // barLabel draws the data label of a bar r.
 func (rd *renderer) barLabel(g *Group, s *Series, j int, v float64, lb Labels, r typeset.Rect, horizontal, neg, stacked bool) {
-	b := rd.measure(rd.labelText(g, s, j, v, lb, 0), lb.Style, 0)
+	b := rd.measure(rd.labelText(g, s, j, v, lb, 0), rd.valueInk(s, v, lb), 0)
 	if b == nil {
 		return
 	}
@@ -717,7 +746,7 @@ func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 // pointLabel draws the data label of a line or scatter point p, beside a
 // marker of size ms.
 func (rd *renderer) pointLabel(g *Group, s *Series, j int, v float64, lb Labels, p typeset.Point, ms float64) {
-	b := rd.measure(rd.labelText(g, s, j, v, lb, math.NaN()), lb.Style, 0)
+	b := rd.measure(rd.labelText(g, s, j, v, lb, math.NaN()), rd.valueInk(s, v, lb), 0)
 	if b == nil {
 		return
 	}

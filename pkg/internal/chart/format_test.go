@@ -135,3 +135,30 @@ func TestRender_OfficeTickInk(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficeValueLabelInk prints a value label alone in the colour
+// its format's section names under Office's rules, and in its own colour
+// under LibreOffice's.
+func TestRender_OfficeValueLabelInk(t *testing.T) {
+	red := typeset.Color{R: 1, A: 1}
+	ink := typeset.Color{B: 0.5, A: 1}
+	for _, office := range []bool{true, false} {
+		c := officeChart(-2, 1, 3)
+		if !office {
+			c.Rules = LibreOfficeRules
+		}
+		c.Groups[0].Series[0].Labels = Labels{ShowValue: true, Format: "0;[Red]-0", Style: TextStyle{Size: 10, Color: ink}}
+		got := map[string]typeset.Color{}
+		walk(Render(context.Background(), ahem(t), c, chartRect), 0, func(f typeset.Fragment, _ int) {
+			if tx, ok := f.(*typeset.Text); ok && (near(tx.Color, red) || near(tx.Color, ink)) {
+				got[textOf(tx)] = tx.Color
+			}
+		})
+		if office && (!near(got["-2"], red) || !near(got["1"], ink)) {
+			t.Errorf("Office: -2 in %+v, 1 in %+v; want red and the label's colour", got["-2"], got["1"])
+		}
+		if !office && (!near(got["-2"], ink) || !near(got["1"], ink)) {
+			t.Errorf("LibreOffice: -2 in %+v, 1 in %+v; want the label's colour", got["-2"], got["1"])
+		}
+	}
+}
