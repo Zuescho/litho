@@ -55,7 +55,8 @@ type textState struct {
 	smallCaps bool
 	letter    float64
 	letterSet bool
-	// kern is style:letter-kerning, false when no style sets it.
+	// kern is style:letter-kerning; when no style sets it, false in a
+	// package and true in a flat document ([newTextState]).
 	kern   bool
 	scale  float64
 	shadow *css.Shadow
@@ -206,14 +207,29 @@ const (
 )
 
 // newTextState returns the text properties no style has set: Writer's
-// default sizes, those of a flat document when flat, and the normal
-// weight.
+// default sizes, those of a flat document when flat, the normal weight, and
+// pair kerning in a flat document alone, which Writer reads with the
+// defaults of a new document.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, the same Liberation
+//     Serif text without style:letter-kerning prints "ATATATATATATATATATAT"
+//     137.98 points wide as a flat document, kerned as under a default
+//     style setting it true, and 159.84 points, at the glyphs' advances,
+//     as a package or under a default style setting it false. In the flat
+//     document, Writer hyphenates 46 words, in capitals and in lower case,
+//     in columns from 0.5 points wider to 4.5 points narrower than the
+//     unkerned line, where the kerned line fits: "DETERMINA-TION",
+//     "CONFIGURA-TION" and "INFORMA-TION" in capitals, whose A and T kern
+//     by 1.33 points, "determi-nation" in lower case.
 func newTextState(flat bool) textState {
 	asian := float64(defaultAsianSize)
 	if flat {
 		asian = flatAsianSize
 	}
 	return textState{
+		kern: flat,
 		size: defaultFontSize, weight: 400,
 		scripts: [2]scriptText{{size: asian, weight: 400}, {size: defaultComplexSize, weight: 400}},
 	}

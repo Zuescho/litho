@@ -135,8 +135,9 @@ func applyText(st *css.Style, t textState, inline bool) {
 	if t.letterSet {
 		st.LetterSpacing = css.Pts(t.letter)
 	}
-	// Writer kerns text whose style:letter-kerning is true alone (ODF 1.3,
-	// Part 3, 20.316): absent, as false, its glyphs keep their advances.
+	// Writer kerns text whose style:letter-kerning is true (ODF 1.3, Part
+	// 3, 20.316), and in a flat document text no style sets it for
+	// ([newTextState]).
 	st.FontKerning = css.KerningNone
 	if t.kern {
 		st.FontKerning = css.KerningNormal
