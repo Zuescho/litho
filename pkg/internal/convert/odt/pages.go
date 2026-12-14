@@ -860,6 +860,7 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 		Page: layout.PageBox{Width: g.w + 2, Height: office.MaxPageSide}, MaxPages: maxSubLayoutPages,
 		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: f.b.cellSlackOut,
 	})
+	defer res.Release()
 	if err != nil {
 		// A header that does not lay out takes no room.
 		f.b.stop(err)
@@ -952,6 +953,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		}
 	}
 	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, opts)
+	defer res.Release()
 	if err != nil || len(res.Pages) == 0 {
 		// A header or footer that does not lay out prints nothing.
 		f.b.stop(err)
@@ -970,6 +972,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 			n.Style = st
 		}
 		fr, err := layout.Layout(f.b.ctx, rn, f.b.fonts, opts)
+		defer fr.Release()
 		if err != nil || len(fr.Pages) == 0 {
 			f.b.stop(err)
 		} else {
@@ -1072,6 +1075,7 @@ func (f *pageFlow) hfExclusions(g *pageGeom) *[]layout.PageExclusion {
 		Page: layout.PageBox{Width: g.box.Width, Height: g.box.Height}, MaxPages: maxSubLayoutPages,
 		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: f.b.cellSlackOut,
 	})
+	defer res.Release()
 	if err != nil {
 		// A part that does not lay out wraps nothing.
 		f.b.stop(err)

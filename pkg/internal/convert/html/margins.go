@@ -563,6 +563,7 @@ func (p *prepared) measure(ctx context.Context, root *layout.Node) (map[string]t
 		FeatureValues: p.layout.FeatureValues,
 		PaletteValues: p.layout.PaletteValues,
 	})
+	defer res.Release()
 	if err != nil {
 		return nil, err
 	}
@@ -612,6 +613,7 @@ func (p *prepared) paintMargins(ctx context.Context, boxes []*marginBox, pb layo
 		PaletteValues: p.layout.PaletteValues,
 		Targets:       targets,
 	})
+	defer res.Release()
 	if err != nil {
 		return nil, nil, err
 	}

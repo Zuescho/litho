@@ -164,12 +164,8 @@ func (d *document) convert() (*typeset.Document, error) {
 			Logger:         d.opts.Logger,
 		})
 	}
-	// A layout the tables of contents drop gives back what its pages
-	// held.
-	hold := office.NewLayoutHold(d.ctx)
-	if d.toc != nil {
-		lay = hold.Wrap(lay)
-	}
+	// Each pass that lays the document out again drops the result before
+	// it, which gives back what its pages hold.
 	res, err := lay()
 	if err != nil {
 		return nil, err
@@ -180,6 +176,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	for pass := 0; len(d.pageNotes) > 0 && pass < maxNotePasses && d.renumberNotes(res.Anchors); pass++ {
 		// A footnote numbered on each page takes its page's number: the
 		// document is laid out again with it.
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -190,6 +187,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	for pass := 0; d.refs != nil && !single && pass < maxRunningHeadPasses && pg.relayout(); pass++ {
 		// A running head made a header or footer taller than measured:
 		// its page is laid out again on a box that holds it.
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -200,7 +198,7 @@ func (d *document) convert() (*typeset.Document, error) {
 	// A table of contents is numbered from where the headings landed,
 	// then laid out again until the numbers settle.
 	for pass := 1; d.toc != nil && pass < maxIndexPasses && d.updateTOCPages(pg, res); pass++ {
-		hold.Drop()
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -213,6 +211,7 @@ func (d *document) convert() (*typeset.Document, error) {
 		// tallest single page. A shorter document keeps the page it was
 		// laid out on.
 		pg.tall = true
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -234,7 +233,10 @@ func (d *document) convert() (*typeset.Document, error) {
 			return nil, d.err
 		}
 		if len(again.Pages) == 1 {
+			res.Release()
 			res = again
+		} else {
+			again.Release()
 		}
 	}
 	if single {

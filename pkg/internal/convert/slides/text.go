@@ -194,6 +194,10 @@ type textResult struct {
 // laidBody is a text body laid out at the origin: its fragments, links
 // and structure, and its height.
 type laidBody struct {
+	// res is the layout the body's fragments come from, which holds the
+	// charge of their runs until the body is dropped ([laidBody.drop]) or
+	// drawn.
+	res       *layout.Result
 	frags     []typeset.Fragment
 	links     []typeset.Link
 	structure []*typeset.StructElem
@@ -342,6 +346,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		if w := b.widestWrapped(body, lay, lw, lh, f) + maxRightMargin(body) + blockSlack; w < lw {
 			if narrow := b.layoutBody(body, w, lh, f); narrow != nil {
 				dx = float64(lw-w) / 2
+				lay.drop()
 				lw, lay = w, narrow
 			}
 		}
@@ -413,6 +418,8 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	frags := lay.frags
 	if body.Warp != nil {
 		if warped, ok := b.warpText(body, res.box, m, lw, frags); ok {
+			// The warped text draws outlines in place of its runs.
+			lay.drop()
 			res.frags = warped
 			res.structure = lay.structure
 			return res
@@ -428,6 +435,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			bottom -= b.stackedBelow
 		}
 		frags = keepLines(frags, typeset.Identity, -dy, bottom)
+		lay.res.Retain(frags)
 		r := shape.TextRect(g, box)
 		res.frags = []typeset.Fragment{&typeset.Group{
 			Transform: typeset.Identity, Opacity: 1,
@@ -626,6 +634,7 @@ func (b *builder) widestWrapped(body *TextBody, lay *laidBody, lw, lh float64, f
 	if l == nil {
 		return lw
 	}
+	defer l.drop()
 	return b.widestLine(l.frags)
 }
 
@@ -683,6 +692,7 @@ func (b *builder) stretchText(body *TextBody, inner typeset.Rect, res *textResul
 	w := b.naturalWidth(&nb, noFit) + blockSlack
 	lay := b.layoutBody(&nb, w, inner.Height, noFit)
 	if lay == nil || w <= blockSlack || !numeric.Positive(lay.height) {
+		lay.drop()
 		return res
 	}
 	sx, sy := inner.Width/w, inner.Height/lay.height
@@ -848,6 +858,7 @@ func (b *builder) fitBody(body *TextBody, w, h float64) fit {
 			Paragraphs: paras, Wrap: body.Wrap, RightToLeft: body.RightToLeft, ColumnsRightToLeft: body.ColumnsRightToLeft,
 			FontLineSpacing: body.FontLineSpacing, MaxParagraphSpacing: body.MaxParagraphSpacing,
 		}, colW, h, f)
+		defer lay.drop()
 		return lay == nil || lay.height <= room+1e-6
 	}
 	if fits(noFit) {
@@ -953,7 +964,9 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 		return nil
 	}
 	b.warnings = append(b.warnings, res.Warnings...)
-	out := &laidBody{}
+	// The body is the first page: a second holds what overflows it.
+	res.Keep(1)
+	out := &laidBody{res: res}
 	if len(res.Pages) > 0 {
 		out.frags = unclipped(res.Pages[0].Content, min(max(w, 1), office.MaxPageSide))
 		out.links = res.Pages[0].Links
@@ -968,6 +981,14 @@ func (b *builder) layoutBody(body *TextBody, w, h float64, f fit) *laidBody {
 		out.height = e.Height
 	}
 	return out
+}
+
+// drop gives back what the runs of l are charged, for a body laid out to
+// be measured or replaced; nil drops nothing.
+func (l *laidBody) drop() {
+	if l != nil {
+		l.res.Release()
+	}
 }
 
 // unclipped returns frags, the content of a text body's one page laid out

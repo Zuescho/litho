@@ -794,6 +794,11 @@ type Result struct {
 	// pages or columns has one inline size, the one it is laid out at in
 	// its first fragment (CSS Conditional 5, 6.1).
 	Containers map[*Node][2]float64
+
+	// mem is the budget the glyph runs of Pages are charged to, held what
+	// they are charged ([Result.Release]).
+	mem  *limits.Budget
+	held int64
 }
 
 // DefaultMaxPages is the page cap when Options.MaxPages is zero: the

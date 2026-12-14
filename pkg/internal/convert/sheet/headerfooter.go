@@ -441,6 +441,7 @@ func (b *builder) measureBlock(n *layout.Node, w float64) float64 {
 		Fallback: b.fallback(),
 		MaxPages: maxSubPages,
 	})
+	defer res.Release()
 	if err != nil {
 		// A block that cannot be laid out takes no room: the caller keeps
 		// its default height, and a cancelled ctx fails the conversion at

@@ -238,6 +238,7 @@ func (f *foreignSet) lay(ctx context.Context, root *layout.Node, w, h float64) f
 	opts := f.opts
 	opts.Page = layout.PageBox{Width: w, Height: max(h, foreignPageHeight)}
 	res, err := layout.Layout(ctx, wrapRoot(&box), f.fonts, opts)
+	defer res.Release()
 	if err != nil {
 		if ctx.Err() == nil {
 			f.sink.add(typeset.Warning{Code: warningCode(err), Effect: warn.Omitted, Message: fmt.Sprintf("the content of a foreign object was left out: %v", err)})

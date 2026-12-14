@@ -287,7 +287,7 @@ func (f *Fonts) Layout(ctx context.Context, runs []Run, width float64, opts Opti
 		return nil, Report{}, err
 	}
 	defer st.release()
-	st.mem = limits.BudgetFrom(ctx)
+	st.mem, st.layoutRuns = limits.BudgetFrom(ctx), limits.LayoutRuns(ctx)
 	// The shaping state lives for the call alone.
 	if err := st.mem.ChargeUnits(int64(total), shapeRuneCost, "text being shaped"); err != nil {
 		return nil, Report{}, fmt.Errorf("laying out text: %w", err)
@@ -336,11 +336,13 @@ type layoutState struct {
 	// the instances of a variable face share its parsed font.
 	kit *shapingKit
 	// mem is the conversion's memory budget the glyph runs are charged
-	// to, nil for none.
-	mem    *limits.Budget
-	parsed map[*Face]*font.Font
-	byFace map[*font.Face]*Face
-	cache  map[resolveKey]*Face
+	// to, nil for none; layoutRuns leaves them to the layout of the
+	// context, which charges those it keeps ([limits.WithLayoutRuns]).
+	mem        *limits.Budget
+	layoutRuns bool
+	parsed     map[*Face]*font.Font
+	byFace     map[*font.Face]*Face
+	cache      map[resolveKey]*Face
 	// seqCache holds the faces of the emoji sequences resolved so far.
 	seqCache map[seqKey]*Face
 	// colorTables holds the colour tables of the programs a palette was
@@ -1304,8 +1306,10 @@ func (st *layoutState) line(ctx context.Context, runs shaping.Line, para []rune,
 		// hands its pages to a [typeset.PageSink] gives the charge back
 		// once a page is handed over ([typeset.TextHeld]); the others hold
 		// the lines until the document is written.
-		if err := st.mem.Charge(limits.TextCost(1, int64(len(out.Glyphs))), "glyph runs"); err != nil {
-			return Line{}, fmt.Errorf("laying out text: %w", err)
+		if !st.layoutRuns {
+			if err := st.mem.Charge(limits.TextCost(1, int64(len(out.Glyphs))), "glyph runs"); err != nil {
+				return Line{}, fmt.Errorf("laying out text: %w", err)
+			}
 		}
 		ss := st.styles[styleOf[out.Runes.Offset]]
 		s := ss.style

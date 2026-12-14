@@ -143,6 +143,7 @@ func (p *pages) notice(width float64) *layout.FootnoteNotice {
 		Image:    d.loadShade,
 		MaxPages: maxSubLayoutPages,
 	})
+	defer res.Release()
 	if err != nil || len(res.Pages) == 0 {
 		// A notice that does not lay out prints nothing.
 		d.stop(err)
@@ -215,6 +216,7 @@ func (p *pages) measure(s *section, part string, v *fieldValues, foot bool) (flo
 		Image:    p.d.loadShade,
 		MaxPages: maxSubLayoutPages,
 	})
+	defer res.Release()
 	if err != nil {
 		// A header or footer that does not lay out takes no room.
 		p.d.stop(err)
@@ -663,6 +665,7 @@ func (p *pages) margins(info layout.PageInfo, total int) []typeset.Fragment {
 		CellMarks: true,
 		MaxPages:  maxSubLayoutPages,
 	})
+	defer res.Release()
 	if err != nil || len(res.Pages) == 0 {
 		// A header or footer that does not lay out prints nothing.
 		p.d.stop(err)

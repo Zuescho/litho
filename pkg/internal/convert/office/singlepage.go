@@ -18,7 +18,7 @@ func FirstPageOnly(res *layout.Result, limit float64) *typeset.Warning {
 	if len(res.Pages) <= 1 {
 		return nil
 	}
-	res.Pages = res.Pages[:1]
+	res.Keep(1)
 	w := SinglePageCut(limit)
 	return &w
 }

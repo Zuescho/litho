@@ -196,8 +196,11 @@ type Paragraph struct {
 	// holds no isolate.
 	bound []int8
 	// mem is the conversion's memory budget the glyph runs of its lines
-	// are charged to, nil for none.
-	mem *limits.Budget
+	// are charged to, nil for none; layoutRuns leaves them to the layout
+	// of the context, which charges those it keeps
+	// ([limits.WithLayoutRuns]).
+	mem        *limits.Budget
+	layoutRuns bool
 	// freeItems is how many items the paragraph holds before each more is
 	// charged to mem ([Paragraph.addItem]).
 	freeItems int
@@ -408,14 +411,15 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 	defer st.release()
 	// The instances of variable faces the paragraph creates are charged
 	// to the conversion.
-	st.mem = limits.BudgetFrom(ctx)
+	st.mem, st.layoutRuns = limits.BudgetFrom(ctx), limits.LayoutRuns(ctx)
 	// total is the paragraph's character count: the per-character
 	// slices, held as long as the paragraph, take no spare capacity.
 	p := &Paragraph{
-		mem:     limits.BudgetFrom(ctx),
-		text:    make([]rune, 0, total),
-		runOf:   make([]uint16, 0, total),
-		objects: make([]*Object, len(runs)),
+		mem:        st.mem,
+		layoutRuns: st.layoutRuns,
+		text:       make([]rune, 0, total),
+		runOf:      make([]uint16, 0, total),
+		objects:    make([]*Object, len(runs)),
 	}
 	shapeText := make([]rune, 0, total)
 	for i, r := range runs {
@@ -1229,7 +1233,9 @@ func (p *Paragraph) glyphRun(sp *Span, it *shapedItem, start, end, hangFrom int)
 		// A run drawn at size 0, as font-size-adjust: 0 draws one, takes
 		// its place and draws nothing. A refusal sticks and cancels the conversion, which stops at its
 		// next checkpoint: a line has no error to return.
-		p.mem.Take(1, limits.TextCost(1, int64(len(t.Glyphs))), "glyph runs")
+		if !p.layoutRuns {
+			p.mem.Take(1, limits.TextCost(1, int64(len(t.Glyphs))), "glyph runs")
+		}
 		sp.Text = t
 	}
 	return pen

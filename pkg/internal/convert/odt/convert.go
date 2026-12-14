@@ -164,10 +164,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Logger:         opts.Logger,
 		})
 	}
-	// A layout the indexes drop gives back what its pages held.
-	hold := office.NewLayoutHold(ctx)
 	if len(b.tocs) > 0 {
-		lay = hold.Wrap(lay)
 		// The indexes hold their entries from the first layout on, their
 		// page numbers blank: the entries move the text after them once,
 		// and the layout that numbers them moves it no more.
@@ -175,6 +172,8 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			return nil, b.err
 		}
 	}
+	// Each pass that lays the document out again drops the result before
+	// it, which gives back what its pages hold.
 	res, err := lay()
 	if err != nil {
 		return nil, err
@@ -187,6 +186,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		// tallest single page. A shorter document keeps the page it was
 		// laid out on.
 		b.pages.tall = true
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -197,6 +197,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	for pass := 0; pass < maxNotePasses && b.renumberNotes(res.Anchors); pass++ {
 		// A footnote numbered on each page takes its page's number: the
 		// document is laid out again with it.
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -207,6 +208,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	for pass := 0; b.chapters != nil && !b.single && pass < maxRunningHeadPasses && b.pages.relayout(); pass++ {
 		// A chapter field made a header or footer taller than measured:
 		// its page is laid out again on a box that holds it.
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -220,7 +222,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		if b.err != nil {
 			return nil, b.err
 		}
-		hold.Drop()
+		res.Release()
 		if res, err = lay(); err != nil {
 			return nil, err
 		}
@@ -242,7 +244,10 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			return nil, b.err
 		}
 		if len(again.Pages) == 1 {
+			res.Release()
 			res = again
+		} else {
+			again.Release()
 		}
 	}
 	if b.single {

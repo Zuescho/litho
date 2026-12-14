@@ -50,6 +50,10 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("laying out: %w", err)
 	}
+	// The engine charges the glyph runs of the lines it keeps with them
+	// ([inlineState.chargeLine]), and the result what its pages hold
+	// ([Result.hold]): the lines tried at each break go uncharged.
+	ctx = limits.WithLayoutRuns(ctx)
 	chains := prepareChains(ctx, root, fonts, opts)
 	var e *engine
 	var rb *box
@@ -135,6 +139,13 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 		if opts.Logger != nil {
 			opts.Logger.Debug("layout: "+warn.Message(w.msg), slog.String("code", w.code.String()), slog.Int("page", page))
 		}
+	}
+	// The engine's boxes, lines and display list are garbage once the
+	// pages are assembled: their charge is given back before the pages
+	// are charged.
+	e.release()
+	if err := res.hold(limits.BudgetFrom(ctx)); err != nil {
+		return nil, err
 	}
 	return res, nil
 }

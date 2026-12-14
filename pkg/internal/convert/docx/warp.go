@@ -66,6 +66,7 @@ func (d *document) warpedBox(s *story, sp, bodyPr, content *ooxml.Element, warp 
 		Image:    d.loadShade,
 		MaxPages: maxSubLayoutPages,
 	})
+	defer res.Release()
 	if err != nil || len(res.Pages) == 0 {
 		d.stop(err)
 		return nil

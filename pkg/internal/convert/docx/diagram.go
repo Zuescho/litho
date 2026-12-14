@@ -114,6 +114,7 @@ func (d *document) diagramTextFits() ooxml.DiagramTextFit {
 			Lang:     d.lang(),
 			MaxPages: maxSubLayoutPages,
 		})
+		defer res.Release()
 		if err != nil {
 			// Text that does not lay out is drawn at the size the sizing
 			// starts at: nothing measures it smaller.

@@ -3,6 +3,7 @@ package docx
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"math"
 	"regexp"
 	"strconv"
@@ -11,9 +12,11 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/symbolfont"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestNotes(t *testing.T) {
@@ -414,5 +417,39 @@ func TestNotes_OneNoteReferencedOftenIsBuiltFewTimes(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("warnings %+v, want the references left out named", b.d.warnings)
+	}
+}
+
+// TestNotes_EachPageGivesBackTheFirstLayout lays a document whose
+// footnotes restart on each page out twice, the second time with the
+// numbers the first placed: the first layout's runs are given back, so the
+// conversion holds about what the same document numbered once holds.
+func TestNotes_EachPageGivesBackTheFirstLayout(t *testing.T) {
+	held := func(restart string) (int64, int) {
+		var notes, body strings.Builder
+		notes.WriteString(`<w:footnotes ` + nsDecl + `>`)
+		for i := 1; i <= 60; i++ {
+			id := strconv.Itoa(i)
+			notes.WriteString(`<w:footnote w:id="` + id + `"><w:p><w:r><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve">note ` + id + `</w:t></w:r></w:p></w:footnote>`)
+			body.WriteString(`<w:p><w:r><w:t>` + strings.Repeat("call words of a paragraph ", 40) + `</w:t></w:r><w:r><w:footnoteReference w:id="` + id + `"/></w:r></w:p>`)
+		}
+		notes.WriteString(`</w:footnotes>`)
+		body.WriteString(`<w:sectPr><w:footnotePr><w:numRestart w:val="` + restart + `"/></w:footnotePr></w:sectPr>`)
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 256 << 20})
+		defer done()
+		doc, err := Convert(ctx, bytes.NewReader(docx(t, body.String(), map[string]string{"word/footnotes.xml": notes.String()})), testFonts(t), office.Options{})
+		if err != nil {
+			t.Fatalf("Convert: %v", err)
+		}
+		var runs int64
+		for _, pg := range doc.Pages {
+			runs += typeset.TextHeld(pg)
+		}
+		return mem.Held(), int(runs)
+	}
+	once, runs := held("continuous")
+	twice, _ := held("eachPage")
+	if twice-once > int64(runs)/10 {
+		t.Errorf("numbered on each page, the conversion holds %d bytes, %d past the %d numbered once, whose pages' runs cost %d", twice, twice-once, once, runs)
 	}
 }

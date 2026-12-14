@@ -67,8 +67,20 @@ const linesPerBox = 1
 // chargeLine charges the line box l, which the layout keeps, past the
 // line boxes the boxes of its formatting context cover ([linesPerBox]):
 // a long paragraph of short lines holds far more in its line boxes than
-// in its boxes.
+// in its boxes. The glyph runs of its items are charged in every case
+// ([limits.TextCost]): the text stack leaves them to the layout
+// ([limits.WithLayoutRuns]).
 func (s *inlineState) chargeLine(l *lineBox) {
+	var runs, glyphs int64
+	for _, it := range l.items {
+		if it.text != nil && len(it.text.Glyphs) > 0 {
+			runs++
+			glyphs += int64(len(it.text.Glyphs))
+		}
+	}
+	if n := limits.TextCost(runs, glyphs); n > 0 {
+		s.e.charge(n, "glyph runs")
+	}
 	if len(s.lines) > linesPerBox*(len(s.d.boxes)+1) {
 		s.e.charge(lineHeld(l), "line boxes")
 	}
