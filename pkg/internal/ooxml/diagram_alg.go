@@ -2080,19 +2080,12 @@ func (e *engine) textAlg(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrai
 			s.TextRot = -180
 		}
 	}
-	switch param(a, "txAnchorVert", "mid") {
-	case "t":
-		s.Anchor = "t"
-	case "b":
-		s.Anchor = "b"
-	default:
-		s.Anchor = "ctr"
-	}
+	start := intParam(a, "stBulletLvl", 2) - 1
+	s.Anchor = textAnchor(a, start)
 	base := s.Paragraphs[0].Level
 	for _, p := range s.Paragraphs {
 		base = min(base, p.Level)
 	}
-	start := intParam(a, "stBulletLvl", 2) - 1
 	bullets := false
 	spacing := [2][2]int64{
 		{spacingParam(a, "lnSpPar", 90), spacingParam(a, "lnSpAfParP", 35)},
@@ -2128,6 +2121,33 @@ func (e *engine) textAlg(a *DiagramAtom, s *DiagramShape, cons []DiagramConstrai
 			s.Paragraphs[i].Align = "ctr"
 		}
 	}
+}
+
+// textAnchor returns the vertical anchor of a text algorithm's shape
+// whose bullets start at level start, counted from 0 at its shallowest
+// paragraph (21.4.7.49 ST_ParameterId txAnchorVert, 21.4.7.62
+// ST_TextAnchorVertical): the parameter when the algorithm states it;
+// else the top for text bulleted from its first level, every paragraph a
+// bullet, and the middle for the rest.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/smartart-snake-rows (bList2) and
+//     sd/smartart-cycle-matrix (cycle4), laid out from their layouts,
+//     their tx algorithms of stBulletLvl 1 stating no txAnchorVert, print
+//     each box's bullets from its top, where litho centred them.
+func textAnchor(a *DiagramAtom, start int64) string {
+	v, ok := a.Params["txAnchorVert"]
+	if !ok && start <= 0 {
+		return "t"
+	}
+	switch v {
+	case "t":
+		return "t"
+	case "b":
+		return "b"
+	}
+	return "ctr"
 }
 
 // maxSpacingPercent caps a spacing parameter of the text algorithm at

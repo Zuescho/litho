@@ -164,6 +164,14 @@ func TestDiagramText(t *testing.T) {
 			if !p.Bullet || p.MarL != 285750 || p.Indent != -285750 || p.Align != "" {
 				t.Errorf("paragraph %+v", p)
 			}
+			if s.Anchor != "t" {
+				t.Errorf("anchor %q, want the top for text bulleted from its first level", s.Anchor)
+			}
+		}},
+		{"bullets from the first level under a stated anchor", `<dgm:alg type="tx"><dgm:param type="stBulletLvl" val="1"/><dgm:param type="txAnchorVert" val="mid"/></dgm:alg>`, func(t *testing.T, s *DiagramShape) {
+			if s.Anchor != "ctr" {
+				t.Errorf("anchor %q, want the stated middle", s.Anchor)
+			}
 		}},
 		{"a margin past 2^31 EMU from a deep negative start level", `<dgm:alg type="tx"><dgm:param type="stBulletLvl" val="-99999"/></dgm:alg>`, func(t *testing.T, s *DiagramShape) {
 			if p := s.Paragraphs[0]; !p.Bullet || p.MarL != 285750*100001 {
