@@ -55,6 +55,14 @@ func TestAltChunk(t *testing.T) {
 	if len(role(root, "Table")) != 1 {
 		t.Errorf("%d tables, want the chunk's", len(role(root, "Table")))
 	}
+	links := find(root, func(n *layout.Node) bool { return n.Href != "" })
+	if len(links) != 1 || links[0].Href != "x" || textOf(links[0]) != "link" {
+		var got []string
+		for _, l := range links {
+			got = append(got, l.Href+" "+textOf(l))
+		}
+		t.Errorf("links %q, want the chunk's a element linking \"link\" to x", got)
+	}
 	rtf := false
 	for _, w := range d.warnings {
 		rtf = rtf || strings.Contains(w.Message, "of RTF is left out")

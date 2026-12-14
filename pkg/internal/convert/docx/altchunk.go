@@ -269,6 +269,11 @@ type htmlBody struct {
 	full bool
 	// space records that a collapsible space is due before the next text.
 	space bool
+	// link is the HYPERLINK field of the open paragraph the runs of an a
+	// element go into, nil outside one; linkRun the length of run outside
+	// it.
+	link    *ooxml.Element
+	linkRun int
 }
 
 // listLevel is an open ul or ol, with the number of its next item.
@@ -310,7 +315,7 @@ func (hb *htmlBody) flush() {
 	if hb.cur != nil {
 		with(hb.container(), hb.cur)
 	}
-	hb.cur, hb.space = nil, false
+	hb.cur, hb.space, hb.link = nil, false, nil
 }
 
 // para opens a paragraph of properties pPr and run properties rPr, which
@@ -337,8 +342,16 @@ func (hb *htmlBody) text(s string) {
 	if hb.cur == nil {
 		hb.para(nil, nil)
 		lead = false
-	} else if len(hb.cur.Children) == 1 {
-		// Nothing but the paragraph properties: no space starts a line.
+	} else if len(hb.cur.Children) == 1 || len(hb.cur.Children) == 2 && hb.link != nil && len(hb.link.Children) == 0 {
+		// Nothing but the paragraph properties, and an empty link: no
+		// space starts a line.
+		lead = false
+	}
+	if lead && hb.link != nil && len(hb.link.Children) == 0 {
+		// The space before a link belongs to the text before it: it goes
+		// before the field, in the runs' properties outside the link.
+		last := len(hb.cur.Children) - 1
+		hb.cur.Children = append(hb.cur.Children[:last], hb.textRun(" ", hb.run[:hb.linkRun]), hb.link)
 		lead = false
 	}
 	txt := strings.Join(words, " ")
@@ -346,12 +359,22 @@ func (hb *htmlBody) text(s string) {
 		txt = " " + txt
 	}
 	hb.space = isSpace(s[len(s)-1])
+	into := hb.cur
+	if hb.link != nil {
+		into = hb.link
+	}
+	with(into, hb.textRun(txt, hb.run))
+}
+
+// textRun returns a run of the characters txt in the paragraph's run
+// properties and run.
+func (hb *htmlBody) textRun(txt string, run []*ooxml.Element) *ooxml.Element {
 	t := hb.el("t")
 	t.Attrs = append(t.Attrs, xml.Attr{Name: xml.Name{Space: "http://www.w3.org/XML/1998/namespace", Local: "space"}, Value: "preserve"})
 	t.Text = txt
 	rpr := hb.el("rPr")
-	rpr.Children = append(append(rpr.Children, hb.rPr...), hb.run...)
-	with(hb.cur, with(hb.el("r"), rpr, t))
+	rpr.Children = append(append(rpr.Children, hb.rPr...), run...)
+	return with(hb.el("r"), rpr, t)
 }
 
 // The run and paragraph properties of the HTML elements Word imports.
@@ -431,6 +454,8 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		hb.space = false
 	case atom.Hr, atom.Img, atom.Input, atom.Select, atom.Button, atom.Textarea, atom.Iframe, atom.Object, atom.Svg:
 		return
+	case atom.A:
+		hb.anchor(n, kids)
 	default:
 		if props := hb.inline(n.DataAtom); props != nil {
 			hb.run = append(hb.run, props...)
@@ -440,6 +465,40 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		}
 		kids()
 	}
+}
+
+// anchor converts an a element: its runs blue and underlined, and, when
+// it has an href and sits in no other link, a HYPERLINK field to it
+// (17.16.5.25) around them, as Word imports a link. An href holding a
+// quotation mark, which no field argument can carry, keeps its runs
+// unlinked.
+//
+// # Corpus evidence
+//
+//   - litho/docx: altchunks prints its HTML chunk's "link" as a link to
+//     https://example.com/.
+func (hb *htmlBody) anchor(n *dom.Node, kids func()) {
+	var href string
+	for _, a := range n.Attr {
+		if a.Namespace == "" && a.Key == "href" {
+			href = strings.TrimSpace(a.Val)
+		}
+	}
+	props := hb.inline(atom.A)
+	outside := len(hb.run)
+	hb.run = append(hb.run, props...)
+	defer func() { hb.run = hb.run[:len(hb.run)-len(props)] }()
+	if href == "" || strings.ContainsRune(href, '"') || hb.link != nil || hb.full {
+		kids()
+		return
+	}
+	if hb.cur == nil {
+		hb.para(nil, nil)
+	}
+	hb.link, hb.linkRun = hb.el("fldSimple", "instr", ` HYPERLINK "`+href+`" `), outside
+	with(hb.cur, hb.link)
+	kids()
+	hb.link = nil
 }
 
 // inline returns the run properties an inline element adds, nil for
