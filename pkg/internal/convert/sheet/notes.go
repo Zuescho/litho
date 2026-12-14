@@ -174,10 +174,18 @@ const (
 // and the bold label Comment: before the note's text, the labels right
 // aligned on the end of the wider, the cell's name and the text a space
 // after it, in the book's default font, a line a row of the sheet's
-// default height, an empty line between two notes.
+// default height, an empty line between two notes. A note's text breaks
+// as Office breaks a run ([css.Office.KeepInWord]): not after a solidus or
+// a question mark before a letter, so that a web address moves whole to
+// the next line, where UAX #14 breaks it after a solidus.
 //
 // # Corpus evidence
 //
+//   - litho/xlsx: comments_annotations and threaded_comments print the
+//     address "https://go.microsoft.com/fwlink/?linkid=870924", which
+//     follows "Learn more:" 412 points from the page's left edge, whole
+//     at the start of the next line, 218 points wide, where UAX #14
+//     breaks it after "com/".
 //   - litho/xlsx: comments_at_end and threaded_comments print, after the
 //     sheet's page, a page of notes in Calibri 11 points, B2, C5, A9 and
 //     D11 in that order: "Cell:" and "Comment:" bold, ending 48.02 points
@@ -213,6 +221,7 @@ func (b *builder) excelNotes(sp *sheetPlan, notes []Note) *layout.Node {
 		label.TextAlign = css.AlignRight
 		label.WhiteSpace = css.Pre
 		text := b.noteStyle(f, h)
+		text.KeepInWord = true
 		return &layout.Node{Kind: layout.Element, Style: row, Role: "P", Children: []*layout.Node{
 			{Kind: layout.Element, Style: label, Children: []*layout.Node{{Kind: layout.Text, Style: label, Text: lbl}}},
 			{Kind: layout.Element, Style: text, Children: []*layout.Node{{Kind: layout.Text, Style: text, Text: value}}},

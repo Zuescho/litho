@@ -77,3 +77,24 @@ func TestNotes_ExcelPrintsThemAtTheEnd(t *testing.T) {
 		t.Errorf("lines %.2f apart:\n%s", pitch, dump(pg))
 	}
 }
+
+// TestNotes_ExcelKeepsAnAddressWhole holds that Excel breaks a note's text
+// at its spaces and not after a solidus: a web address that does not fit
+// after the words before it moves whole to the next line.
+func TestNotes_ExcelKeepsAnAddressWhole(t *testing.T) {
+	t.Parallel()
+	const url = "https://go.example.com/fwlink/?linkid=870924"
+	sh := notesSheet(NotesAtEnd)
+	sh.Notes = []Note{{Row: 0, Column: 1, Text: strings.Repeat("words ", 12) + url}}
+	doc := newDoc(sh)
+	doc.ExcelRules = true
+	out := convert(t, doc, office.Options{})
+	if len(out.Pages) != 2 {
+		t.Fatalf("%d pages, want the sheet's and one of notes", len(out.Pages))
+	}
+	pg := out.Pages[1]
+	addr := find(t, pg, url)
+	if words := find(t, pg, strings.Repeat("words ", 12)); addr.y >= words.y {
+		t.Errorf("the address is not on the line after the words:\n%s", dump(pg))
+	}
+}
