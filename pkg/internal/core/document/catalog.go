@@ -443,6 +443,12 @@ func ResolvePages(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page
 		}
 		return nil, fmt.Errorf("%w: traversing page tree: %w", ErrMalformedPDF, err)
 	}
+	// A resolve the deadline cut short reads as a damaged entry, which the
+	// walk tolerates, such as a resource dictionary it could not merge: the
+	// pages it collected are then not the document's.
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("traversing page tree: %w", err)
+	}
 
 	doc.Logger.Debug("page tree traversed",
 		slog.Int("pages", len(pages)),
@@ -685,6 +691,9 @@ func traversePageTree(ctx context.Context, doc *Document, node ast.PdfDict, node
 			}
 			kidDict, err := resolveKidDict(ctx, doc, kidObj)
 			if err != nil || kidDict == nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return fmt.Errorf("resolving page tree kid: %w", ctxErr)
+				}
 				doc.Logger.Debug("pruning unresolvable page tree kid",
 					slog.Int("object", kidRef.ObjectNum),
 					slog.Any("err", err),
