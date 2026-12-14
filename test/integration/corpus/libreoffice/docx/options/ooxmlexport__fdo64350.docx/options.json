@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "invisible",
+    "note": "A shadowed dashed page border on a page with no other ink: Word draws it half a point inside where litho does, the same dashes at the same pitch"
+  }
+}
