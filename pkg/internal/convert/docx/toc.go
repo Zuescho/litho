@@ -17,7 +17,7 @@ import (
 )
 
 // maxTOCFields caps the TOC fields of a document the update rebuilds; the
-// fields past it print their stored results. Anti-DoS guard, not
+// fields past it print their stored results, with a warning. Anti-DoS guard, not
 // spec-mandated: a document holds a table of contents and a table of
 // figures or two, and each rebuilt table reads every source paragraph.
 const maxTOCFields = 32
@@ -507,7 +507,11 @@ func (d *document) tocBlock(s *story, c *cond, p *ooxml.Element, depth int, out 
 			}
 		}
 	}
-	if begin < 0 || !t.closed[p] || len(t.fields) >= maxTOCFields {
+	if begin < 0 || !t.closed[p] {
+		return false
+	}
+	if len(t.fields) >= maxTOCFields {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document holds more than %d tables of contents to update; the rest print as stored", maxTOCFields))
 		return false
 	}
 	f := &tocField{sw: parseTOC(instr), s: s, at: tocPlace{linePitch: d.linePitch, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}}

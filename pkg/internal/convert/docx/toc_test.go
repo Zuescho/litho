@@ -280,6 +280,15 @@ func TestConvert_UpdatedTOCCapsTheFields(t *testing.T) {
 	if n := strings.Count(text, "H49"); n != maxTOCFields+1 {
 		t.Errorf("H49 printed %d times, want %d", n, maxTOCFields+1)
 	}
+	warned := 0
+	for _, w := range doc.Warnings {
+		if w.Code == warn.LimitReached && w.Effect == warn.Omitted && strings.Contains(w.Message, "print as stored") {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Errorf("warnings = %v, want one of the tables left as stored", doc.Warnings)
+	}
 }
 
 // TestConvert_UpdatedTOCRelaysOutAShortDocument lays out again a short

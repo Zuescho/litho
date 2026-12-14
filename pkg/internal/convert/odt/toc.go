@@ -24,10 +24,20 @@ import (
 const maxIndexPasses = 3
 
 // maxUpdatedIndexes caps the indexes of a document the update rebuilds;
-// those past it print as stored. Anti-DoS guard, not spec-mandated: a
+// those past it print as stored, with a warning. Anti-DoS guard, not spec-mandated: a
 // document holds a table of contents and an index of figures or two, and
 // each rebuilt index reads every source paragraph on every pass.
 const maxUpdatedIndexes = 32
+
+// indexRoom reports whether the update rebuilds one more index, warning
+// once of the first it leaves as stored.
+func (b *builder) indexRoom() bool {
+	if len(b.tocs) < maxUpdatedIndexes {
+		return true
+	}
+	b.warn("index-count", warn.LimitReached, warn.Omitted, fmt.Sprintf("the document holds more than %d indexes to update; the rest print as stored", maxUpdatedIndexes))
+	return false
+}
 
 // paraCost returns what the paragraph p of an index holds once built, in
 // units of [limits.StyleCost]: every element of its markup becomes a node
@@ -140,7 +150,7 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 	for _, k := range n.Children {
 		tocRole(k, "TOCI")
 	}
-	if b.updateIndexes && len(b.tocs) < maxUpdatedIndexes {
+	if b.updateIndexes && b.indexRoom() {
 		b.tocs = append(b.tocs, &toc{kind: indexContents, node: n, src: c.Child(odf.NSText, "table-of-content-source"), ctx: ctx})
 	}
 	sect := baseStyle()
@@ -156,7 +166,7 @@ func (b *builder) tableOfContent(c *odf.Element, ctx blockCtx) []*layout.Node {
 // stored.
 func (b *builder) captionIndex(c *odf.Element, ctx blockCtx) []*layout.Node {
 	src := c.Child(odf.NSText, c.Name.Local+"-source")
-	if !b.updateIndexes || len(b.tocs) >= maxUpdatedIndexes || src == nil || src.A(odf.NSText, "use-caption") == "false" || src.A(odf.NSText, "caption-sequence-name") == "" {
+	if !b.updateIndexes || src == nil || src.A(odf.NSText, "use-caption") == "false" || src.A(odf.NSText, "caption-sequence-name") == "" || !b.indexRoom() {
 		return b.blocks(c.Child(odf.NSText, "index-body"), ctx)
 	}
 	st := baseStyle()

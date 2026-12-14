@@ -1202,7 +1202,7 @@ func WithFormFields(fields bool) OfficeOption {
 //
 // Not every index is rebuilt in a document of many: past 32 the indexes
 // print as stored, and past 10,000 entries in all the rest are left out,
-// which [models.ConvertReport.Warnings] reports. Rebuilt entries can move
+// each cut reported once as a [models.WarningLimitReached]. Rebuilt entries can move
 // the headings they number, as a longer table pushes the text down: the
 // conversion lays the document out again until the numbers settle, three
 // layouts at most. With an index to rebuild, a conversion takes up to

@@ -198,6 +198,15 @@ func TestConvert_UpdatedIndexesCapped(t *testing.T) {
 	if n := strings.Count(text.String(), "stored"); n != maxUpdatedIndexes {
 		t.Errorf("%d indexes print as stored, want %d", n, maxUpdatedIndexes)
 	}
+	warned := 0
+	for _, w := range res.Warnings {
+		if w.Code == warn.LimitReached && w.Effect == warn.Omitted && strings.Contains(w.Message, "print as stored") {
+			warned++
+		}
+	}
+	if warned != 1 {
+		t.Errorf("warnings = %v, want one of the indexes left as stored", res.Warnings)
+	}
 }
 
 // TestScanSource_ManyOpenRangesReadTheTextOnce reads the text of each of
