@@ -234,7 +234,11 @@ func (r *reader) gradient(fc *fillCtx, k *ooxml.Element) *slides.Gradient {
 		g.Stops = []slides.Stop{{Position: 0, Color: g.Stops[0].Color}, {Position: 1, Color: g.Stops[0].Color}}
 	}
 	eased := statedTwo(len(g.Stops))
-	g.Stops = sharedStops(g.Stops)
+	if k.Child(ooxml.NSA, "lin") == nil && k.Child(ooxml.NSA, "path") != nil {
+		g.Stops = pathSharedStops(g.Stops)
+	} else {
+		g.Stops = sharedStops(g.Stops)
+	}
 	if eased {
 		g.Blend = officeRamp(g.Stops)
 	}
@@ -354,6 +358,59 @@ func sharedStops(stops []slides.Stop) []slides.Stop {
 			last.Position = 1
 			out = append(out, last)
 		}
+		i = j + 1
+	}
+	if len(out) == 1 {
+		out = append(out, slides.Stop{Position: 1, Color: out[0].Color})
+		out[0].Position = 0
+	}
+	return out
+}
+
+// pathSharedStops returns the sorted stops of a path gradient with those
+// that share a position reduced as PowerPoint prints a path gradient,
+// where the clause draws a hard edge between them (ECMA-376 Part 1,
+// 20.1.8.36 gs pos, 20.1.8.46 path): of the stops at one position p the
+// first colour holds to two thirds of the way from the stop before (the
+// centre, 0, for the first) to p, blends there to the last colour, which
+// takes p and holds on to the next stop; at position 0 only the last
+// stays, at 100% only the first. A gradient left with one
+// stop is that colour at both ends. A linear gradient takes
+// [sharedStops], whose later colour moves to the end instead.
+//
+// # Corpus evidence
+//
+//   - poi/pptx: slideshow/minimal-gradient-fill-issue.pptx's circle path
+//     gradients of tx2 (25% luminance, 80% alpha) and 517CFC both at 50%
+//     print, out from their centre over a 152.74-point radius, tx2 to a
+//     third of the radius, a straight blend to 517CFC at half of it and
+//     517CFC beyond (the shading's stitching function, bounds 1/6, 1/3,
+//     1/2); both at 0 print 517CFC whole, both at 100% tx2 whole, where
+//     its linear gradients of the same stops print tx2 to the middle and
+//     a blend to 517CFC at the end.
+func pathSharedStops(stops []slides.Stop) []slides.Stop {
+	n := len(stops)
+	out := make([]slides.Stop, 0, n+1)
+	prev := 0.0
+	for i := 0; i < n; {
+		j := i
+		for j+1 < n && stops[j+1].Position == stops[i].Position {
+			j++
+		}
+		p := stops[i].Position
+		switch {
+		case j == i:
+			out = append(out, stops[i])
+		case p == 0:
+			out = append(out, stops[j])
+		case p >= 1:
+			out = append(out, stops[i])
+		default:
+			a := stops[i]
+			a.Position = prev + float64((p-prev)*2/3)
+			out = append(out, a, stops[j])
+		}
+		prev = p
 		i = j + 1
 	}
 	if len(out) == 1 {

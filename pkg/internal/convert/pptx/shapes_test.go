@@ -162,6 +162,24 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Errorf("stops %+v", g.Stops)
 			}
 		}},
+		{"a path gradient's stops at one position blend into the later colour there", `<a:gradFill><a:gsLst><a:gs pos="50000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="50000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
+			g := s.Fill.Gradient
+			if len(g.Stops) != 2 || !nearly(g.Stops[0].Position, 1.0/3) || !sameColor(g.Stops[0].Color, rgb(0xFF0000)) || g.Stops[1].Position != 0.5 || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+				t.Errorf("stops %+v, want FF0000 at 1/3 and 0070C0 at 1/2", g.Stops)
+			}
+		}},
+		{"a path gradient's stops at 100% keep the first colour", `<a:gradFill><a:gsLst><a:gs pos="100000"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
+			g := s.Fill.Gradient
+			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0xFF0000)) || !sameColor(g.Stops[1].Color, rgb(0xFF0000)) {
+				t.Errorf("stops %+v, want FF0000 whole", g.Stops)
+			}
+		}},
+		{"a path gradient's stops at 0 keep the last colour", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="0"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:path path="circle"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
+			g := s.Fill.Gradient
+			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0x0070C0)) || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
+				t.Errorf("stops %+v, want 0070C0 whole", g.Stops)
+			}
+		}},
 		{"two stops at 0 paint the later colour", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="0"><a:srgbClr val="0070C0"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
 			g := s.Fill.Gradient
 			if len(g.Stops) != 2 || !sameColor(g.Stops[0].Color, rgb(0x0070C0)) || !sameColor(g.Stops[1].Color, rgb(0x0070C0)) {
