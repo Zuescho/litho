@@ -33,17 +33,11 @@ import (
 // paragraph by paragraph, far below it.
 const MaxLayoutRunes = 1 << 20
 
-// glyphCost is what one glyph of a laid-out line costs the conversion's
-// memory budget, [limits.GlyphCost]. A converter that hands its pages to a
-// [typeset.PageSink] gives the charge back once a page is handed over; the
-// others hold the lines until the document is written.
-const glyphCost = limits.GlyphCost
-
 // shapeRuneCost is what one character costs the conversion's memory budget
 // while a [Fonts.Layout] call shapes it: its normalized copy, the bidi and
 // break state, the shaper's buffer and output, and the line state. Layout
 // charges it for every character it is given and gives it back as it
-// returns; the glyphs it keeps are charged apart ([glyphCost]).
+// returns; the runs it keeps are charged apart ([limits.TextCost]).
 //
 // # Corpus evidence
 //
@@ -1306,7 +1300,11 @@ func (st *layoutState) line(ctx context.Context, runs shaping.Line, para []rune,
 		if err != nil {
 			return Line{}, fmt.Errorf("laying out text: %w", err)
 		}
-		if err := st.mem.ChargeUnits(int64(len(out.Glyphs)), glyphCost, "glyph runs"); err != nil {
+		// The run costs its glyphs and its typeset.Text. A converter that
+		// hands its pages to a [typeset.PageSink] gives the charge back
+		// once a page is handed over ([typeset.TextHeld]); the others hold
+		// the lines until the document is written.
+		if err := st.mem.Charge(limits.TextCost(1, int64(len(out.Glyphs))), "glyph runs"); err != nil {
 			return Line{}, fmt.Errorf("laying out text: %w", err)
 		}
 		ss := st.styles[styleOf[out.Runes.Offset]]

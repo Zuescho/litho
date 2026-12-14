@@ -1229,7 +1229,7 @@ func (p *Paragraph) glyphRun(sp *Span, it *shapedItem, start, end, hangFrom int)
 		// A run drawn at size 0, as font-size-adjust: 0 draws one, takes
 		// its place and draws nothing. A refusal sticks and cancels the conversion, which stops at its
 		// next checkpoint: a line has no error to return.
-		p.mem.Take(int64(len(t.Glyphs)), glyphCost, "glyph runs")
+		p.mem.Take(1, limits.TextCost(1, int64(len(t.Glyphs))), "glyph runs")
 		sp.Text = t
 	}
 	return pen

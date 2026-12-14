@@ -148,7 +148,7 @@ func (l *layouter) assemble(f *face, asm *mt.Assembly, vertical bool, t, size fl
 	if n := count(rmin); n > 1 {
 		o = max(0, min((size1(0, rmin)-t)/float64(n-1), maxOverlap))
 	}
-	if !l.mem.Take(int64(count(rmin)), limits.GlyphCost, "formula glyphs") {
+	if n := int64(count(rmin)); !l.mem.Take(1, limits.TextCost(min(n, 1), n), "formula glyphs") {
 		l.fail(l.mem.Err())
 		return nil
 	}

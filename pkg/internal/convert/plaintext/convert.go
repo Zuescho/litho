@@ -452,7 +452,7 @@ func (l *layouter) handOver(ctx context.Context) error {
 		// The stream names the page it refuses.
 		return err
 	}
-	l.mem.Release(typeset.CountGlyphs(p) * limits.GlyphCost)
+	l.mem.Release(typeset.TextHeld(p))
 	return nil
 }
 

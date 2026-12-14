@@ -16,8 +16,8 @@ import (
 const MaxIndexEntries = 10_000
 
 // LayoutHold measures what a layout's result keeps charged to the
-// conversion's budget once the layout returns: the glyphs of its lines,
-// which the text stack charges ([limits.GlyphCost]) and the pages hold
+// conversion's budget once the layout returns: the glyph runs of its lines,
+// which the text stack charges ([limits.TextCost]) and the pages hold
 // until they are written. A converter that lays a document out again
 // drops the earlier result, whose pages are never written, and gives that
 // back with [LayoutHold.Drop].

@@ -382,7 +382,7 @@ func (b *builder) handOver(out *typeset.Document, pg *typeset.Page) error {
 		// The stream names the page it refuses.
 		return err
 	}
-	limits.BudgetFrom(b.ctx).Release(typeset.CountGlyphs(pg) * limits.GlyphCost)
+	limits.BudgetFrom(b.ctx).Release(typeset.TextHeld(pg))
 	return nil
 }
 

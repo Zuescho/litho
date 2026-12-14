@@ -21,15 +21,38 @@ import "image/color"
 const XMLElementCost = 256
 
 // GlyphCost is what one glyph of a laid-out line costs: its typeset.Glyph,
-// 40 bytes on a 64-bit platform, the characters of its cluster and its
-// share of the run that holds it. The text stack charges it as it lays a
-// line out; the glyphs live as long as the page that holds them.
+// 40 bytes on a 64-bit platform, and the characters of its cluster. The
+// run that holds it costs [RunCost] beside its glyphs ([TextCost]).
 //
 // # Corpus evidence
 //
 //   - probe, text: 1 MiB of Latin text lays out into about 1.05 million
 //     glyphs whose runs hold 45 MiB of live heap, 43 bytes a glyph.
 const GlyphCost = 48
+
+// RunCost is what one laid-out run of glyphs costs beside its glyphs: its
+// typeset.Text, 168 bytes on a 64-bit platform in an allocation of 176. A
+// line of one short word is a run of a few glyphs, which holds more in its
+// run than in its glyphs.
+//
+// # Corpus evidence
+//
+//   - probe, html: 461,000 one-word lines of a column 3pt wide hold
+//     81.5 MB of runs, 176 bytes a run, beside 45 MB of glyphs.
+//   - probe, xlsx: a chart of 2,000 categories of 2,000 characters, broken
+//     into one-word lines, is refused at the default budget holding 1.29
+//     times the budget in live heap when only its glyphs are charged, 0.95
+//     times with its runs.
+const RunCost = 176
+
+// TextCost returns what laid-out runs cost, glyphs being the glyphs they
+// hold in all: the text stack charges a run as it lays a line out, and a
+// converter that hands its pages over gives back what each page's runs
+// cost (typeset.TextHeld). The runs live as long as the page that holds
+// them.
+func TextCost(runs, glyphs int64) int64 {
+	return runs*RunCost + glyphs*GlyphCost
+}
 
 // StyleCost is what one distinct computed style costs: the css.Style,
 // 4,960 bytes on a 64-bit platform in an allocation of 5,376, and the

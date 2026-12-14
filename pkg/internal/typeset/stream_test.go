@@ -9,6 +9,7 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -269,5 +270,18 @@ func TestCountGlyphs_CountsGroupsToo(t *testing.T) {
 	pg := letter(a, &typeset.Group{Content: []typeset.Fragment{b, &typeset.Path{}}}, &typeset.Image{})
 	if n := typeset.CountGlyphs(pg); n != 5 {
 		t.Errorf("%d glyphs, want 5", n)
+	}
+}
+
+// TestTextHeld_ChargesRunsAndGlyphs pins what a page's text gives back to
+// the budget: each run that draws glyphs and its glyphs, as the text stack
+// charges them ([limits.TextCost]), in groups too.
+func TestTextHeld_ChargesRunsAndGlyphs(t *testing.T) {
+	a := run(t, sans, 10, typeset.Point{}, "abc")
+	b := run(t, sans, 10, typeset.Point{}, "de")
+	empty := &typeset.Text{Face: a.Face, Size: 10}
+	pg := letter(a, &typeset.Group{Content: []typeset.Fragment{b, empty, &typeset.Path{}}}, &typeset.Image{})
+	if got, want := typeset.TextHeld(pg), limits.TextCost(2, 5); got != want {
+		t.Errorf("%d bytes, want the %d of 2 runs of 5 glyphs", got, want)
 	}
 }

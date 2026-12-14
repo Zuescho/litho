@@ -318,14 +318,14 @@ func (s *Stream) write(ctx context.Context, n int, p *Page, links []Link) error 
 	return s.w.spill(ctx)
 }
 
-// charge charges the budget for holding p's glyphs, adding the charge to
-// *into.
+// charge charges the budget for holding p's text runs, adding the charge
+// to *into.
 func (s *Stream) charge(p *Page, into *int64) error {
-	n := CountGlyphs(p)
-	if err := s.w.mem.ChargeUnits(n, limits.GlyphCost, "the pages a selection holds"); err != nil {
+	n := TextHeld(p)
+	if err := s.w.mem.Charge(n, "the pages a selection holds"); err != nil {
 		return err
 	}
-	*into += n * limits.GlyphCost
+	*into += n
 	return nil
 }
 
@@ -565,7 +565,23 @@ func (s *Stream) Abort() {
 // a group nested past the depth Validate allows is not entered, so a
 // group that holds itself ends the count.
 func CountGlyphs(p *Page) int64 {
-	var n int64
+	_, n := countText(p)
+	return n
+}
+
+// TextHeld returns what the text runs of p cost the conversion's budget,
+// as the text stack charges them when it lays them out
+// ([limits.TextCost]): a converter that hands p over gives it back. It
+// counts the runs and glyphs [CountGlyphs] counts, a run that draws no
+// glyph aside.
+func TextHeld(p *Page) int64 {
+	runs, glyphs := countText(p)
+	return limits.TextCost(runs, glyphs)
+}
+
+// countText returns the text runs of p that draw glyphs and their glyphs,
+// as [CountGlyphs] walks them.
+func countText(p *Page) (runs, n int64) {
 	type item struct {
 		frags []Fragment
 		depth int
@@ -577,7 +593,8 @@ func CountGlyphs(p *Page) int64 {
 		for _, f := range it.frags {
 			switch f := f.(type) {
 			case *Text:
-				if f != nil {
+				if f != nil && len(f.Glyphs) > 0 {
+					runs++
 					n += int64(len(f.Glyphs))
 				}
 			case *Group:
@@ -594,5 +611,5 @@ func CountGlyphs(p *Page) int64 {
 			}
 		}
 	}
-	return n
+	return runs, n
 }

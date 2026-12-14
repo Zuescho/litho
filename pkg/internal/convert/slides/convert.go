@@ -504,7 +504,7 @@ func (b *builder) handOver(out *typeset.Document, pg *typeset.Page) error {
 		// The stream names the page it refuses.
 		return err
 	}
-	b.mem.Release(typeset.CountGlyphs(pg)*limits.GlyphCost + b.warped)
+	b.mem.Release(typeset.TextHeld(pg) + b.warped)
 	b.warped = 0
 	return nil
 }

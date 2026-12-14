@@ -6,6 +6,7 @@ import (
 	"math"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -424,14 +425,17 @@ func TestLayout_ChargesTheShapingStateWhileItRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	glyphs := 0
+	runs, glyphs := 0, 0
 	for _, l := range lines {
 		for _, r := range l.Runs {
+			if len(r.Glyphs) > 0 {
+				runs++
+			}
 			glyphs += len(r.Glyphs)
 		}
 	}
-	if got, want := mem.Held(), int64(glyphs)*glyphCost; got != want {
-		t.Errorf("held %d bytes after the call, want the %d of its glyphs", got, want)
+	if got, want := mem.Held(), limits.TextCost(int64(runs), int64(glyphs)); got != want {
+		t.Errorf("held %d bytes after the call, want the %d of its runs", got, want)
 	}
 	if got, want := mem.Peak(), int64(len(s))*shapeRuneCost; got < want {
 		t.Errorf("peak %d bytes, want at least the %d of the shaping state", got, want)
@@ -441,4 +445,46 @@ func TestLayout_ChargesTheShapingStateWhileItRuns(t *testing.T) {
 	if _, _, err := f.Layout(small, run, 100, Options{}); !errors.Is(err, limits.ErrMemoryBudget) {
 		t.Errorf("under %d bytes: %v, want limits.ErrMemoryBudget", int64(len(s))*shapeRuneCost-1, err)
 	}
+}
+
+// TestLayout_ChargeCoversShortRuns holds [limits.TextCost] to what the
+// runs of one-word lines hold: a run of two or three glyphs holds more in
+// its typeset.Text than in its glyphs, and the charge covers both.
+func TestLayout_ChargeCoversShortRuns(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector pads every allocation the test weighs")
+	}
+	f := newTestFonts(t, sansFamily()...)
+	run := []Run{{Text: strings.Repeat("AB ", 20_000), Style: style()}}
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	// The face loads once, before the reading; the runs are kept apart
+	// from their lines, in a slice made first.
+	if _, _, err := f.Layout(ctx, []Run{{Text: "AB", Style: style()}}, 1, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	runs := make([]*typeset.Text, 0, 3*20_000)
+	before := liveHeap()
+	lines, _, err := f.Layout(ctx, run, 1, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lines {
+		runs = append(runs, l.Runs...)
+	}
+	lines = nil
+	// The shaper's caches grow by a few bytes a run besides.
+	if held, charged := liveHeap()-before, mem.Held(); held > charged+charged/50 {
+		t.Errorf("%d runs hold %d bytes, %d a run, past the %d charged", len(runs), held, held/int64(len(runs)), charged)
+	}
+	runtime.KeepAlive(runs)
+}
+
+// liveHeap returns the bytes the live objects hold, after a collection.
+func liveHeap() int64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
 }
