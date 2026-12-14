@@ -29,6 +29,13 @@ const maxConvertLineHeight = 100
 // line of any page moves every tab to the next line.
 const maxConvertTabWidth = 64
 
+// The range of [WithFirstPageNumber]: the page counter's range in the HTML
+// converter, which counts from the value before the first page.
+const (
+	minFirstPageNumber = htmlconv.MinPageCounterStart + 1
+	maxFirstPageNumber = htmlconv.MaxPageCounterStart + 1
+)
+
 // maxCSVSeparators bounds the separators [WithCSVSeparators] takes.
 // Anti-DoS guard, not spec-mandated: every field boundary is tested against
 // each, and a file is written with one separator, rarely two.
@@ -157,6 +164,9 @@ func (o *convertConfig) validateHTML() error {
 		if name == "" || name != strings.ToLower(name) {
 			return fmt.Errorf("%w: media feature %q is not a lowercase name", ErrInvalidConvertOptions, warn.Shown(name))
 		}
+	}
+	if o.firstPageNumberSet && (o.firstPageNumber < minFirstPageNumber || o.firstPageNumber > maxFirstPageNumber) {
+		return fmt.Errorf("%w: first page number %d is not in [%d, %d]", ErrInvalidConvertOptions, o.firstPageNumber, minFirstPageNumber, maxFirstPageNumber)
 	}
 	if o.markdownTemplateSet && o.markdownTemplate == "" {
 		return fmt.Errorf("%w: an empty Markdown template never calls toHTML", ErrInvalidConvertOptions)

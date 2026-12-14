@@ -115,6 +115,16 @@ func TestConvert_BandsRefuseOptionsOutOfRange(t *testing.T) {
 			t.Errorf("%s: err %v, want ErrInvalidConvertOptions", name, err)
 		}
 	}
+	for n, want := range map[int]string{
+		-1:        "first page number -1 is not in [0, 1073741824]",
+		-100:      "first page number -100 is not in [0, 1073741824]",
+		1<<30 + 1: "first page number 1073741825 is not in [0, 1073741824]",
+	} {
+		_, err := FromHTML(strings.NewReader("<p>x</p>"), WithConvertFontDirs(dir), WithFirstPageNumber(n)).WriteTo(context.Background(), &bytes.Buffer{})
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("WithFirstPageNumber(%d): err %v, want it to name the value passed and the documented range: %q", n, err, want)
+		}
+	}
 	for _, n := range []int{0, 1 << 30} {
 		if _, err := FromHTML(strings.NewReader("<p>x</p>"), WithConvertFontDirs(dir), WithFirstPageNumber(n)).WriteTo(context.Background(), &bytes.Buffer{}); err != nil {
 			t.Errorf("WithFirstPageNumber(%d): %v", n, err)

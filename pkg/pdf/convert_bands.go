@@ -40,9 +40,5 @@ func (c *convertConfig) pageCounterStart() int {
 	if !c.firstPageNumberSet {
 		return 0
 	}
-	if c.firstPageNumber < htmlconv.MinPageCounterStart+1 {
-		// Below the range: kept below it, refused by the converter.
-		return htmlconv.MinPageCounterStart - 1
-	}
 	return c.firstPageNumber - 1
 }
