@@ -236,7 +236,7 @@ func (s *inlineState) markEmpty(l *lineBox, mark string) {
 	if s.root.st.Direction == css.RTL {
 		dir = text.RightToLeft
 	}
-	mp, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: mark, Style: e.textStyle(s.root.st, s.root.lang)}}, text.ParagraphOptions{Direction: dir})
+	mp, _, err := e.shape([]text.ParagraphRun{{Text: mark, Style: e.textStyle(s.root.st, s.root.lang)}}, text.ParagraphOptions{Direction: dir})
 	if err != nil {
 		e.shapeFailed(err, "line clamp's ellipsis", -1)
 		return
@@ -295,7 +295,7 @@ func (s *inlineState) marked(p *ifcPara, start, end int, x, w, indent float64, m
 	if rtl {
 		dir = text.RightToLeft
 	}
-	mp, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: mark, Style: e.textStyle(s.root.st, s.root.lang)}}, text.ParagraphOptions{Direction: dir})
+	mp, _, err := e.shape([]text.ParagraphRun{{Text: mark, Style: e.textStyle(s.root.st, s.root.lang)}}, text.ParagraphOptions{Direction: dir})
 	if err != nil {
 		e.shapeFailed(err, "line clamp's ellipsis", -1)
 		return nil

@@ -49,7 +49,10 @@ type posBox struct {
 // content between two forced breaks, shaped as one bidirectional
 // paragraph.
 type ifcPara struct {
-	p     *text.Paragraph
+	p *text.Paragraph
+	// held is what the engine charged for p, its characters and its shaped
+	// items, which [engine.releaseParas] gives back.
+	held  int64
 	runs  []text.ParagraphRun
 	infos []runInfo
 	n     int
@@ -718,13 +721,14 @@ func (e *engine) shapePara(b *box, p *ifcPara) {
 	if b.st.UnicodeBidi == css.Plaintext {
 		opts.Direction = text.DirectionAuto
 	}
+	before := e.held
 	e.charge(int64(p.n)*paraRuneCost, "shaped paragraphs")
-	para, rep, err := e.fonts.Shape(e.ctx, p.runs, opts)
+	para, rep, err := e.shape(p.runs, opts)
 	if err != nil {
 		e.fail(fmt.Errorf("shaping text: %w", err))
 		return
 	}
-	p.p = para
+	p.p, p.held = para, e.held-before
 	var fresh []rune
 	for _, r := range rep.MissingGlyphs {
 		if !e.missing[r] {

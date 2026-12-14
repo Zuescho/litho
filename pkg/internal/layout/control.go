@@ -435,7 +435,7 @@ func (e *engine) labelsWidth(labels []ControlLabel, st *css.Style, lang string) 
 		if l.Bold {
 			style = bold
 		}
-		p, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: l.Text, Style: style}}, text.ParagraphOptions{})
+		p, _, err := e.shape([]text.ParagraphRun{{Text: l.Text, Style: style}}, text.ParagraphOptions{})
 		if err != nil {
 			e.shapeFailed(err, "a form control's option", -1)
 			continue

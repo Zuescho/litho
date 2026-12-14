@@ -2834,7 +2834,7 @@ func (e *engine) placeMarker(b *box) {
 		if rtl && !e.opts.BrowserRules || e.opts.BrowserRules && mst.Direction == css.RTL {
 			dir = text.RightToLeft
 		}
-		para, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: m.text, Style: style}}, text.ParagraphOptions{Direction: dir})
+		para, _, err := e.shape([]text.ParagraphRun{{Text: m.text, Style: style}}, text.ParagraphOptions{Direction: dir})
 		if err != nil {
 			e.shapeFailed(err, "list marker", b.contentY())
 			return

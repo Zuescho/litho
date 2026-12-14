@@ -241,7 +241,7 @@ func (e *engine) tabLeader(p *ifcPara, it *lineItem, word bool) *typeset.Text {
 	if r == 0 || it.w <= eps || e.fontSize(it.box.st) <= 0 {
 		return nil
 	}
-	para, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: string(r), Style: e.textStyle(it.box.st, it.box.lang)}}, text.ParagraphOptions{})
+	para, _, err := e.shape([]text.ParagraphRun{{Text: string(r), Style: e.textStyle(it.box.st, it.box.lang)}}, text.ParagraphOptions{})
 	if err != nil {
 		e.shapeFailed(err, "tab leader", -1)
 		return nil
@@ -318,7 +318,7 @@ type wordLeader struct {
 // truncated to a twip; nil when the leader's face has no space, t then
 // keeping Writer's copies.
 func (e *engine) wordLeader(t *typeset.Text, it *lineItem, adv, pitch float64) *wordLeader {
-	para, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: " ", Style: e.textStyle(it.box.st, it.box.lang)}}, text.ParagraphOptions{})
+	para, _, err := e.shape([]text.ParagraphRun{{Text: " ", Style: e.textStyle(it.box.st, it.box.lang)}}, text.ParagraphOptions{})
 	if err != nil {
 		e.shapeFailed(err, "tab leader", -1)
 		return nil

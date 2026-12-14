@@ -33,7 +33,7 @@ func (e *engine) emphasis(b *box) *emphasisMark {
 	ts.Size = e.fontSize(st) / 2
 	ts.LetterSpacing, ts.WordSpacing = 0, 0
 	if ts.Size > 0 {
-		mp, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: st.TextEmphasisMark, Style: ts}}, text.ParagraphOptions{Direction: text.LeftToRight})
+		mp, _, err := e.shape([]text.ParagraphRun{{Text: st.TextEmphasisMark, Style: ts}}, text.ParagraphOptions{Direction: text.LeftToRight})
 		if err != nil {
 			e.shapeFailed(err, "emphasis mark", -1)
 		} else if mp.Len() > 0 {

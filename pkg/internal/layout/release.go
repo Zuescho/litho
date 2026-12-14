@@ -122,10 +122,9 @@ func (e *engine) releaseParas(paras []*ifcPara) {
 		if p.p == nil {
 			continue
 		}
-		n := int64(p.n) * paraRuneCost
-		e.mem.Release(n)
-		e.held -= n
-		p.p = nil
+		e.mem.Release(p.held)
+		e.held -= p.held
+		p.p, p.held = nil, 0
 	}
 }
 

@@ -976,11 +976,16 @@ func (p *Paragraph) SetAdvance(i int, w float64) {
 // a converter that writes its pages as they come drops each line's. The
 // paragraph is not used after it; the glyph runs its lines made stay
 // charged to the caller that holds them.
-func (p *Paragraph) Release() {
-	if n := len(p.items) - p.freeItems; n > 0 {
-		p.mem.Release(int64(n) * itemCost)
-	}
+func (p *Paragraph) Release() { p.mem.Release(p.TakeCharge()) }
+
+// TakeCharge returns the charge of the shaped items past those its
+// characters pay for ([Paragraph.addItem]), which the caller holds from
+// then on and gives back to the budget when it drops the paragraph, as a
+// layout does for the paragraphs it shapes.
+func (p *Paragraph) TakeCharge() int64 {
+	n := max(len(p.items)-p.freeItems, 0)
 	p.freeItems = max(p.freeItems, len(p.items))
+	return int64(n) * itemCost
 }
 
 // Break returns the line break opportunity before the character at i,

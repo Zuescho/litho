@@ -12,16 +12,20 @@ import (
 )
 
 // heldShapes are documents whose layout shapes runs that no page keeps:
-// lines tried at each break, a shadow that draws a copy of each run.
+// lines tried at each break, a shadow that draws a copy of each run, a
+// paragraph whose changes of direction make more shaped items than its
+// characters pay for.
 func heldShapes() map[string]*Node {
 	words := strings.TrimSpace(strings.Repeat("a bb ccc dddd ", 2_000))
 	st := sty()
 	shadowed := sty(func(s *css.Style) {
 		s.TextShadow = []css.Shadow{{X: px(2), Y: px(3), Color: css.Color{B: 1, A: 1}}}
 	})
+	mixed := strings.Repeat("ab \u05d0\u05d1 ", 2_000)
 	return map[string]*Node{
 		"a paragraph over pages": doc(el(st, txt(st, words))),
 		"shadowed text":          doc(el(shadowed, txt(shadowed, words))),
+		"mixed directions":       doc(el(st, txt(st, mixed))),
 	}
 }
 

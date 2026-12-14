@@ -55,7 +55,7 @@ func (e *engine) markSpace(b *box) *typeset.Text {
 		if b.st.Direction == css.RTL {
 			dir = text.RightToLeft
 		}
-		mp, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: " ", Style: e.textStyle(b.st, b.lang)}}, text.ParagraphOptions{Direction: dir})
+		mp, _, err := e.shape([]text.ParagraphRun{{Text: " ", Style: e.textStyle(b.st, b.lang)}}, text.ParagraphOptions{Direction: dir})
 		if err != nil {
 			e.shapeFailed(err, "paragraph mark", -1)
 		} else if mp.Len() > 0 {

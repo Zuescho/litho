@@ -258,6 +258,18 @@ func (e *engine) charge(n int64, what string) {
 	e.held += n
 }
 
+// shape shapes runs and holds the paragraph's shaped items past those its
+// characters pay for in the engine's own charge, which [engine.release]
+// gives back with the rest.
+func (e *engine) shape(runs []text.ParagraphRun, opts text.ParagraphOptions) (*text.Paragraph, text.Report, error) {
+	p, rep, err := e.fonts.Shape(e.ctx, runs, opts)
+	if err != nil {
+		return nil, rep, err
+	}
+	e.held += p.TakeCharge()
+	return p, rep, nil
+}
+
 // release gives back what the engine charged: its boxes are garbage once
 // the layout drops it.
 func (e *engine) release() {
@@ -784,7 +796,7 @@ func (e *engine) spaceWidth(st *css.Style, lang string) float64 {
 		return w
 	}
 	w := 0.25 * e.fontSize(st)
-	if p, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: " ", Style: e.textStyle(st, lang)}}, text.ParagraphOptions{}); err == nil && p.Len() == 1 {
+	if p, _, err := e.shape([]text.ParagraphRun{{Text: " ", Style: e.textStyle(st, lang)}}, text.ParagraphOptions{}); err == nil && p.Len() == 1 {
 		w = p.Advance(0)
 	}
 	e.spaces[k] = w

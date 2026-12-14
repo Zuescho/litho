@@ -382,7 +382,7 @@ func (e *engine) hyphen(b *box) *hyphenMark {
 		if b.st.Direction == css.RTL {
 			dir = text.RightToLeft
 		}
-		mp, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: s, Style: ts}}, text.ParagraphOptions{Direction: dir})
+		mp, _, err := e.shape([]text.ParagraphRun{{Text: s, Style: ts}}, text.ParagraphOptions{Direction: dir})
 		if err != nil {
 			e.shapeFailed(err, "hyphen", -1)
 		} else if mp.Len() > 0 {

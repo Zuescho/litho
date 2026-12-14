@@ -113,7 +113,7 @@ func (e *engine) prepareLeader(b *box, cbw float64) {
 // shapedSpace returns one space shaped in the style of the text box tb, nil
 // when shaping fails or gives no single glyph.
 func (e *engine) shapedSpace(tb *box) *typeset.Text {
-	para, _, err := e.fonts.Shape(e.ctx, []text.ParagraphRun{{Text: " ", Style: e.textStyle(tb.st, tb.lang)}}, text.ParagraphOptions{})
+	para, _, err := e.shape([]text.ParagraphRun{{Text: " ", Style: e.textStyle(tb.st, tb.lang)}}, text.ParagraphOptions{})
 	if err != nil {
 		e.shapeFailed(err, "leader", -1)
 		return nil
