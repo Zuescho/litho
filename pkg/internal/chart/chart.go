@@ -382,6 +382,10 @@ type Group struct {
 	// category, a line from the lowest of its series' values to the
 	// highest (ECMA-376 Part 1, 21.2.2.80 hiLowLines).
 	HighLow *Stroke
+	// DropLines, when set, draws a line group's drop lines: at each
+	// category, a line from the highest of its series' points down to the
+	// category axis (ECMA-376 Part 1, 21.2.2.53 dropLines).
+	DropLines *Stroke
 	// OfPie, when set, draws a pie group as a pie of pie or a bar of pie:
 	// the points it splits off are drawn in a second plot beside the pie,
 	// which shows them as one sector (ECMA-376 Part 1, 21.2.2.126

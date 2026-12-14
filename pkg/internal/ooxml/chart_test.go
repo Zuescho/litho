@@ -1387,3 +1387,28 @@ func TestChartFromElement_Underline(t *testing.T) {
 		t.Errorf("title underlined %v, legend underlined %v; want true, false", c.Title.Style.Underline, c.Legend.Style.Underline)
 	}
 }
+
+// TestChartFromElement_DropLines reads a line group's drop lines (ECMA-376
+// Part 1, 21.2.2.53 dropLines): black 0.5 pt without shape properties,
+// the file's line with them.
+func TestChartFromElement_DropLines(t *testing.T) {
+	two := ser(0, "A", "", "1", "2") + ser(1, "B", "", "3", "1")
+	for _, tc := range []struct {
+		el    string
+		width float64
+		red   bool
+	}{
+		{`<c:dropLines/>`, dropLineWidth, false},
+		{`<c:dropLines><c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:dropLines>`, 0.75, true},
+	} {
+		c := readChart(t, chartXML("", "", `<c:lineChart><c:grouping val="standard"/>`+two+tc.el+`<c:axId val="1"/><c:axId val="2"/></c:lineChart>`+axes), false)
+		d := c.Groups[0].DropLines
+		if d == nil || d.Width != tc.width || (d.Color.R == 1) != tc.red {
+			t.Errorf("%s: drop lines %+v", tc.el, d)
+		}
+	}
+	c := readChart(t, chartXML("", "", `<c:lineChart><c:grouping val="standard"/>`+two+`<c:axId val="1"/><c:axId val="2"/></c:lineChart>`+axes), false)
+	if c.Groups[0].DropLines != nil {
+		t.Errorf("drop lines %+v without the element", c.Groups[0].DropLines)
+	}
+}

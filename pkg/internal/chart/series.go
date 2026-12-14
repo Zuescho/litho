@@ -226,6 +226,7 @@ func (rd *renderer) series(g *Group, x, y *dim) []func() {
 	case Unsupported, Treemap, Sunburst, Surface:
 		return nil
 	case Line:
+		rd.dropLines(g, x, y)
 		rd.highLow(g, x, y)
 		rd.upDown(g, x, y)
 	case Pie, Doughnut, Radar:

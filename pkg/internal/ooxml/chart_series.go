@@ -118,6 +118,9 @@ func (p *chartReader) group(e *Element) *chart.Group {
 	g.Labels = p.labels(e.Child(NSChart, "dLbls"), chart.Labels{})
 	if g.Kind == chart.Line {
 		p.stockLines(e, g)
+		if dl := e.Child(NSChart, "dropLines"); dl != nil && !g.ThreeD {
+			g.DropLines = p.lineOf(dl.Child(NSChart, "spPr"), &chart.Stroke{Color: typeset.Black, Width: dropLineWidth})
+		}
 	}
 	scatterLines := true
 	if g.Kind == chart.Scatter {
@@ -1108,6 +1111,17 @@ func (p *chartReader) stockLines(e *Element, g *chart.Group) {
 	b.Down = p.frame(ud.Child(NSChart, "downBars").Child(NSChart, "spPr"), chart.Frame{Fill: &chart.Paint{Color: typeset.Black}, Border: outline})
 	g.UpDown = b
 }
+
+// dropLineWidth is the width of Office's automatic drop line, in points,
+// drawn black (ECMA-376 Part 1, 21.2.2.53 dropLines).
+//
+// # Corpus evidence
+//
+//   - litho/docx: charts-line-area.docx, Word: a dropLines element without
+//     shape properties prints black lines 0.5 pt wide.
+//   - litho/xlsx: charts_labels_trend_errors.xlsx, Excel: black, 0.38 pt
+//     on a page printed at 75.6 %, 0.5 pt.
+const dropLineWidth = 0.5
 
 // upDownOutline is the width of the automatic outline of Office's up-down
 // bars, in points (stockLines).

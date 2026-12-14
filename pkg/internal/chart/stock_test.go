@@ -81,3 +81,31 @@ func TestRender_StockWithoutUpDownDrawsNoBars(t *testing.T) {
 		t.Errorf("got %d bars, want none", n)
 	}
 }
+
+// TestRender_DropLines draws a line group's drop lines: at each category
+// one line from its highest point down to the category axis, the line of
+// the lowest point as long as its value.
+func TestRender_DropLines(t *testing.T) {
+	c := stockChart()
+	g := c.Groups[0]
+	g.UpDown, g.HighLow = nil, nil
+	g.DropLines = &Stroke{Color: green, Width: 0.5}
+	var dl []*typeset.Path
+	walk(Render(context.Background(), ahem(t), c, chartRect), 0, func(fr typeset.Fragment, _ int) {
+		if p, ok := fr.(*typeset.Path); ok && p.Stroke != nil && near(p.Stroke.Color, green) {
+			dl = append(dl, p)
+		}
+	})
+	if len(dl) != 1 || len(dl[0].Ops) != 4 {
+		t.Fatalf("got %d drop line paths, want one of two lines", len(dl))
+	}
+	ops := dl[0].Ops
+	// The first category's highest value is 9, the second's 9: both lines
+	// end on the axis and run from the same height.
+	if ops[0].P[0].Y != ops[2].P[0].Y || ops[1].P[0].Y != ops[3].P[0].Y || ops[1].P[0].Y <= ops[0].P[0].Y {
+		t.Errorf("drop lines %+v, want two lines from the value 9 down to the axis", ops)
+	}
+	if ops[0].P[0].X != ops[1].P[0].X {
+		t.Errorf("drop line not upright: %+v", ops[:2])
+	}
+}

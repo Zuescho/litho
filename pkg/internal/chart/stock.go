@@ -49,6 +49,56 @@ func (rd *renderer) highLow(g *Group, x, y *dim) {
 	}
 }
 
+// dropLines draws the drop lines of the line group g against x and y: at
+// each category where a series has a value, one line from the highest of
+// the points drawn there down to the category axis (ECMA-376 Part 1,
+// 21.2.2.53 dropLines). Office draws them under the high-low lines and the
+// series.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: chart-line.pptx, PowerPoint: the line chart of three
+//     series over four categories draws four dashed grey lines, each from
+//     the category's highest value (4.3, 4.4 of the second series, 3.5,
+//     5.0 of the third) to the category axis, before its high-low lines.
+//   - litho/docx: charts-line-area.docx, Word: four lines from the first
+//     and highest series' points to the axis, 0.5 pt black, the format of
+//     a dropLines element without shape properties.
+//   - litho/xlsx: charts_labels_trend_errors.xlsx, Excel: the same under
+//     its one series.
+func (rd *renderer) dropLines(g *Group, x, y *dim) {
+	st := g.DropLines.compose()
+	if st == nil {
+		return
+	}
+	sv := rd.stack(g)
+	var ops []typeset.PathOp
+	for j := 0; j < sv.n && j < x.n; j++ {
+		hi := math.Inf(-1)
+		for i := range sv.hi {
+			if v := sv.hi[i][j]; !math.IsNaN(v) {
+				hi = math.Max(hi, v)
+			}
+		}
+		if math.IsInf(hi, -1) {
+			continue
+		}
+		p0 := point(x, y, float64(j), y.sc.clamp(hi))
+		p1 := p0
+		if x.vertical {
+			p1.X = x.lineAt
+		} else {
+			p1.Y = x.lineAt
+		}
+		ops = append(ops,
+			typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{p0}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{p1}})
+	}
+	if len(ops) > 0 {
+		rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st})
+	}
+}
+
 // upDown draws the up-down bars of the line group g against x and y: at
 // each category where the first and the last series have a value, a bar
 // from the first value to the last, as wide as one bar of a bar group of
