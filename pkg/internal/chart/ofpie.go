@@ -189,7 +189,7 @@ func (rd *renderer) ofPie(g *Group, plot, square typeset.Rect) bool {
 			y += seg.Height
 		}
 		if st := o.Lines.compose(); st != nil {
-			rd.out = append(rd.out, &typeset.Path{Stroke: st, Ops: []typeset.PathOp{
+			rd.emit(&typeset.Path{Stroke: st, Ops: []typeset.PathOp{
 				{Kind: typeset.MoveTo, P: [3]typeset.Point{ends[0]}},
 				{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x0, Y: cy - float64(h/2)}}},
 				{Kind: typeset.MoveTo, P: [3]typeset.Point{ends[1]}},
@@ -220,7 +220,7 @@ func (rd *renderer) ofPie(g *Group, plot, square typeset.Rect) bool {
 				ops = append(ops, typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{e}}, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{t}})
 			}
 			if len(ops) > 0 {
-				rd.out = append(rd.out, &typeset.Path{Stroke: st, Ops: ops})
+				rd.emit(&typeset.Path{Stroke: st, Ops: ops})
 			}
 		}
 	}

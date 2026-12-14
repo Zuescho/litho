@@ -322,12 +322,12 @@ func (rd *renderer) surfaceBands(g *Group) ([]float64, *dim) {
 	}
 	c := base
 	c.Legend = nil
-	first := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &c, page: rd.page, points: rd.points, twin: twin}
+	first := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &c, page: rd.page, points: rd.points, twin: twin, drawn: rd.drawn}
 	first.render(rd.page)
 	if first.surfaceY == nil {
 		return nil, nil
 	}
-	second := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &base, page: rd.page, points: rd.points, twin: twin}
+	second := &renderer{ctx: rd.ctx, fonts: rd.fonts, c: &base, page: rd.page, points: rd.points, twin: twin, drawn: rd.drawn}
 	second.levels, second.surfaceY = surfaceLevels(first.surfaceY), first.surfaceY
 	second.render(rd.page)
 	rd.levels, rd.surfaceY = surfaceLevels(second.surfaceY), second.surfaceY

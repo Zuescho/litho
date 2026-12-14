@@ -405,7 +405,7 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 		}
 	}
 	if len(paths) > 0 {
-		rd.out = append(rd.out, &typeset.Group{Clip: rectPath(x.inner), Content: paths})
+		rd.emit(&typeset.Group{Clip: rectPath(x.inner), Content: paths})
 	}
 	for _, l := range labels {
 		l()

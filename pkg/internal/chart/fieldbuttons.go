@@ -174,7 +174,7 @@ func (rd *renderer) fieldButton(slot typeset.Rect, b FieldButton) {
 	rd.paint(rectPath(box).Ops, &Paint{Color: fill}, &Stroke{Color: fieldButtonOutline})
 	cy := box.Y + float64(box.Height/2)
 	if blk != nil {
-		rd.out = append(rd.out, blk.draw(box.X+fieldButtonGap+float64(blk.w/2), cy, alignCenter)...)
+		rd.emit(blk.draw(box.X+fieldButtonGap+float64(blk.w/2), cy, alignCenter)...)
 	}
 	if b.Data {
 		return

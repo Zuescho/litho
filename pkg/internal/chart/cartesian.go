@@ -552,7 +552,7 @@ func (rd *renderer) cartesian(avail typeset.Rect) {
 	}
 	for _, d := range all {
 		for _, l := range d.labels {
-			rd.out = append(rd.out, l.draw()...)
+			rd.emit(l.draw()...)
 		}
 		if d.table != nil {
 			rd.drawDataTable(d, d.table)
@@ -1993,5 +1993,5 @@ func (rd *renderer) axisTitle(d *dim, ext, plot typeset.Rect) {
 		cy = math.Max(along.Y+float64(along.Height/2), plot.Y+officeSideTitleInset+float64(th/2))
 	}
 	rd.frame(typeset.Rect{X: cx - float64(w/2), Y: cy - float64(h/2), Width: w, Height: h}, d.ax.Title.Frame)
-	rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)
+	rd.emit(b.draw(cx, cy, alignCenter)...)
 }

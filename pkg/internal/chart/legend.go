@@ -510,7 +510,7 @@ func (rd *renderer) legend(page typeset.Rect, rem *typeset.Rect) {
 			}
 			rd.key(e, typeset.Rect{X: cx, Y: sy, Width: symW, Height: symH})
 			if rd.entryShown(e, cx+symPlus, top, rightPad) {
-				rd.out = append(rd.out, e.label.draw(cx+symPlus+float64(e.label.w/2), top+float64(e.label.h/2), alignLeft)...)
+				rd.emit(e.label.draw(cx+symPlus+float64(e.label.w/2), top+float64(e.label.h/2), alignLeft)...)
 			}
 			cy += rowH[r] + yOff
 		}

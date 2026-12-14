@@ -45,7 +45,7 @@ func (rd *renderer) highLow(g *Group, x, y *dim) {
 			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{p1}})
 	}
 	if len(ops) > 0 {
-		rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st})
+		rd.emit(&typeset.Path{Ops: ops, Stroke: st})
 	}
 }
 
@@ -95,7 +95,7 @@ func (rd *renderer) dropLines(g *Group, x, y *dim) {
 			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{p1}})
 	}
 	if len(ops) > 0 {
-		rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st})
+		rd.emit(&typeset.Path{Ops: ops, Stroke: st})
 	}
 }
 

@@ -138,7 +138,7 @@ func (rd *renderer) errorBars(g *Group, s *Series, x, y *dim, at func(j int) (fl
 				}
 			}
 			for _, p := range ends {
-				rd.out = append(rd.out, &typeset.Path{Ops: polyline([]typeset.Point{c, p}, false), Stroke: cs})
+				rd.emit(&typeset.Path{Ops: polyline([]typeset.Point{c, p}, false), Stroke: cs})
 				if e.NoCap {
 					continue
 				}
@@ -149,7 +149,7 @@ func (rd *renderer) errorBars(g *Group, s *Series, x, y *dim, at func(j int) (fl
 					continue
 				}
 				nx, ny := float64(-dy/l*errorCap), float64(dx/l*errorCap)
-				rd.out = append(rd.out, &typeset.Path{Ops: polyline([]typeset.Point{{X: p.X - nx, Y: p.Y - ny}, {X: p.X + nx, Y: p.Y + ny}}, false), Stroke: cs})
+				rd.emit(&typeset.Path{Ops: polyline([]typeset.Point{{X: p.X - nx, Y: p.Y - ny}, {X: p.X + nx, Y: p.Y + ny}}, false), Stroke: cs})
 			}
 		}
 	}

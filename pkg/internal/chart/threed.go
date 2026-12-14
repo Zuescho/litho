@@ -1408,7 +1408,7 @@ func (rd *renderer) rowLabels(p *projection, g *Group, f, plot typeset.Rect) {
 		w, _ := b.rotated()
 		pt := p.at(edge, f.Y+f.Height, (z0+z1)/2)
 		reach = math.Max(reach, float64(dir*(pt.X-edge))+gap+w)
-		rd.out = append(rd.out, b.draw(pt.X+float64(dir*(gap+float64(w/2))), pt.Y, al)...)
+		rd.emit(b.draw(pt.X+float64(dir*(gap+float64(w/2))), pt.Y, al)...)
 	}
 	if b := rd.rowTitle(p, a); b != nil {
 		w, h := b.rotated()
@@ -1416,7 +1416,7 @@ func (rd *renderer) rowLabels(p *projection, g *Group, f, plot typeset.Rect) {
 		x := edge + float64(dir*(reach+officeRowTitleGap+float64(w/2)))
 		y := math.Min(mid.Y, plot.Y+plot.Height-float64(h/2))
 		rd.frame(typeset.Rect{X: x - float64(w/2), Y: y - float64(h/2), Width: w, Height: h}, a.Title.Frame)
-		rd.out = append(rd.out, b.draw(x, y, alignCenter)...)
+		rd.emit(b.draw(x, y, alignCenter)...)
 	}
 }
 

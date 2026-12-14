@@ -437,13 +437,13 @@ func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
 // holes left empty.
 func (rd *renderer) pieSector(ops []typeset.PathOp, fill *Paint, border *Stroke) {
 	if fill != nil && !fill.None && fill.Shape != nil {
-		rd.out = append(rd.out, shape.Fill(ops, opsBounds(ops), *fill.Shape)...)
+		rd.emit(shape.Fill(ops, opsBounds(ops), *fill.Shape)...)
 	}
 	if p := paintPath(ops, fill, border); p != nil {
 		if p.Fill != nil {
 			p.Fill.Rule = typeset.EvenOdd
 		}
-		rd.out = append(rd.out, p)
+		rd.emit(p)
 	}
 }
 
@@ -721,7 +721,7 @@ func (rd *renderer) officeLeader(px, py, lx, ly, w float64) {
 		return
 	}
 	ops := polyline([]typeset.Point{{X: px, Y: py}, {X: stub, Y: ly}, {X: end, Y: ly}}, false)
-	rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: (&Stroke{Color: typeset.Black, Width: officeLeaderWidth}).compose()})
+	rd.emit(&typeset.Path{Ops: ops, Stroke: (&Stroke{Color: typeset.Black, Width: officeLeaderWidth}).compose()})
 }
 
 // radar draws a radar group into avail: a spoke per category clockwise
@@ -792,7 +792,7 @@ func (rd *renderer) radar(avail typeset.Rect) {
 				pts = append(pts, at(i, v))
 			}
 			if p := paintPath(polygon(pts...), nil, y.ax.MajorGrid); p != nil {
-				rd.out = append(rd.out, p)
+				rd.emit(p)
 			}
 		}
 	}
@@ -826,7 +826,7 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			rd.paint(polygon(pts...), rd.fillOf(g, s, -1), rd.borderOf(g, s, -1))
 		} else if st := rd.borderOf(g, s, -1).compose(); st != nil {
 			ops := polygon(pts...)
-			rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st})
+			rd.emit(&typeset.Path{Ops: ops, Stroke: st})
 			for k, p := range pts {
 				rd.marker(rd.markerOf(g, s, idx[k]), p.X, p.Y)
 			}
@@ -841,13 +841,13 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			a := angle(i)
 			if rd.office() {
 				lx, ly := officeRadarName(a, cx, cy, r, w, h+float64(2*officeRadarNamePad*b.style.Size))
-				rd.out = append(rd.out, b.draw(lx, ly, alignCenter)...)
+				rd.emit(b.draw(lx, ly, alignCenter)...)
 				continue
 			}
 			d := r + labelSpacing
 			lx := cx + float64(d*detmath.Cos(a)) + float64(detmath.Cos(a)*w/2)
 			ly := cy - float64(d*detmath.Sin(a)) - float64(detmath.Sin(a)*h/2)
-			rd.out = append(rd.out, b.draw(lx, ly, alignCenter)...)
+			rd.emit(b.draw(lx, ly, alignCenter)...)
 		}
 	}
 	if y.labelled() {
@@ -862,7 +862,7 @@ func (rd *renderer) radar(avail typeset.Rect) {
 			if rd.office() {
 				gap = float64(officeRadarValueGap * b.style.Size)
 			}
-			rd.out = append(rd.out, b.draw(p.X-gap-float64(w/2), p.Y, alignRight)...)
+			rd.emit(b.draw(p.X-gap-float64(w/2), p.Y, alignRight)...)
 		}
 	}
 }

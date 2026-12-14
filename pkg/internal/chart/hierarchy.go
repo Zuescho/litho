@@ -249,7 +249,7 @@ func (rd *renderer) treemap(g *Group, s *Series, tops []*node, plot typeset.Rect
 				l := b.lines[last]
 				base += float64((b.lineH[last]-l.Ascent-l.Descent)/2) + l.Ascent
 				top := cell.Y + cell.Height - treemapLabelBase - base
-				rd.out = append(rd.out, b.draw(cell.X+treemapLabelInset+float64(b.w/2), top+float64(b.h/2), alignLeft)...)
+				rd.emit(b.draw(cell.X+treemapLabelInset+float64(b.w/2), top+float64(b.h/2), alignLeft)...)
 			})
 		})
 	}
@@ -409,5 +409,5 @@ func (rd *renderer) sunburstLabel(g *Group, s *Series, n *node, lb Labels, ink t
 	a := mid * math.Pi / 180
 	x := cx + float64(rm*detmath.Sin(a))
 	y := cy - float64(rm*detmath.Cos(a))
-	rd.out = append(rd.out, b.draw(x, y, alignCenter)...)
+	rd.emit(b.draw(x, y, alignCenter)...)
 }

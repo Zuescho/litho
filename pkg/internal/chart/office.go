@@ -553,7 +553,7 @@ func (rd *renderer) officeTitle(t *Title, r typeset.Rect) (float64, bool) {
 	}
 	px, py := float64(titleHPad*b.style.Size), float64(titleVPad*b.style.Size)
 	rd.frame(typeset.Rect{X: cx - float64(w/2) - px, Y: top - py, Width: w + 2*px, Height: h + 2*py}, t.Frame)
-	rd.out = append(rd.out, b.draw(cx, top+float64(h/2), alignCenter)...)
+	rd.emit(b.draw(cx, top+float64(h/2), alignCenter)...)
 	return r.Y + officeTitleTop + h, true
 }
 

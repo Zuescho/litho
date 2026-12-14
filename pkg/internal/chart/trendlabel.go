@@ -221,7 +221,7 @@ func (rd *renderer) trendLabel(t Trendline, f trendFit, end typeset.Point, plot 
 			if p.sup {
 				py = mid - float64(heights[i]/2) + float64(bh/2)
 			}
-			rd.out = append(rd.out, p.b.draw(x+float64(bw/2), py, alignCenter)...)
+			rd.emit(p.b.draw(x+float64(bw/2), py, alignCenter)...)
 			x += bw
 		}
 		y += heights[i]

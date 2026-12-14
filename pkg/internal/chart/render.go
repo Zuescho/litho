@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -94,7 +95,9 @@ func render(ctx context.Context, fonts *text.Fonts, c *Chart, r typeset.Rect, sh
 	if c == nil || fonts == nil || !numeric.PositiveFinite(r.Width) || !numeric.PositiveFinite(r.Height) {
 		return nil
 	}
-	rd := &renderer{ctx: ctx, fonts: fonts, c: boxed(arranged(binned(live(c)))), page: r, shown: shown}
+	drawn := &drawCharge{mem: limits.BudgetFrom(ctx)}
+	defer drawn.release()
+	rd := &renderer{ctx: ctx, fonts: fonts, c: boxed(arranged(binned(live(c)))), page: r, shown: shown, drawn: drawn}
 	rd.render(r)
 	var border *typeset.Path
 	if rd.borderOnTop() {
@@ -261,7 +264,7 @@ func (rd *renderer) notice(t *Title, r typeset.Rect) {
 	w, h := b.rotated()
 	cx, cy := r.X+float64(r.Width/2), r.Y+float64(r.Height/2)
 	rd.frame(typeset.Rect{X: cx - float64(w/2), Y: cy - float64(h/2), Width: w, Height: h}, t.Frame)
-	rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)
+	rd.emit(b.draw(cx, cy, alignCenter)...)
 }
 
 // title places t centred at the top of rem, top distance below rem's top,
@@ -283,7 +286,7 @@ func (rd *renderer) title(t *Title, page typeset.Rect, rem *typeset.Rect, distan
 		cx, top = lr.X+float64(w/2), lr.Y
 	}
 	rd.frame(typeset.Rect{X: cx - float64(w/2), Y: top, Width: w, Height: h}, t.Frame)
-	rd.out = append(rd.out, b.draw(cx, top+float64(h/2), alignCenter)...)
+	rd.emit(b.draw(cx, top+float64(h/2), alignCenter)...)
 	if t.Overlay {
 		return
 	}
@@ -300,7 +303,7 @@ func (rd *renderer) frame(rect typeset.Rect, f Frame) {
 // the shape package, and strokes it with border.
 func (rd *renderer) paint(ops []typeset.PathOp, fill *Paint, border *Stroke) {
 	if fill != nil && !fill.None && fill.Shape != nil {
-		rd.out = append(rd.out, shape.Fill(ops, opsBounds(ops), *fill.Shape)...)
+		rd.emit(shape.Fill(ops, opsBounds(ops), *fill.Shape)...)
 	}
 	rd.add(paintPath(ops, fill, border))
 }
@@ -434,7 +437,42 @@ func line(x0, y0, x1, y1 float64, s *Stroke) *typeset.Path {
 func (rd *renderer) add(ps ...*typeset.Path) {
 	for _, p := range ps {
 		if p != nil {
-			rd.out = append(rd.out, p)
+			rd.emit(p)
 		}
+	}
+}
+
+// drawCharge is what a chart's drawing holds of the conversion's budget
+// while [Render] draws it: the caller that keeps the drawing charges it
+// as it keeps its pages.
+type drawCharge struct {
+	mem  *limits.Budget
+	held int64
+}
+
+// release gives back what the drawing held.
+func (d *drawCharge) release() {
+	d.mem.Release(d.held)
+	d.held = 0
+}
+
+// emit adds the fragments fs to the chart's drawing, each charged to the
+// conversion's budget ([typeset.FragmentCost]) until [Render] returns: a
+// point drawn holds from 100 bytes to 3.5 KB, its marker and error bars
+// included, so 255 series of 32,000 points, which their values alone fit
+// in a budget, would otherwise draw tens of gigabytes. Past the budget it
+// adds nothing, and the refusal stops the drawing.
+func (rd *renderer) emit(fs ...typeset.Fragment) {
+	for _, f := range fs {
+		if d := rd.drawn; d != nil {
+			n := typeset.FragmentCost(f)
+			if !d.mem.Take(1, n, "chart drawing") {
+				return
+			}
+			if d.mem != nil {
+				d.held += n
+			}
+		}
+		rd.out = append(rd.out, f)
 	}
 }

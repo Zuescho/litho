@@ -114,7 +114,7 @@ func (rd *renderer) drawDataTable(d *dim, t *dataTable) {
 		if f := dt.Fill; f != nil && !f.None && f.Color.A > 0 && !rd.office() {
 			rd.add(paintPath(rectPath(typeset.Rect{X: cx - float64(b.w/2), Y: cy - float64(b.h/2), Width: b.w, Height: b.h}).Ops, f, nil))
 		}
-		rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)
+		rd.emit(b.draw(cx, cy, alignCenter)...)
 	}
 	hline := func(x0, x1, y float64) { rd.add(line(x0, y, x1, y, dt.Line)) }
 	vline := func(x, y0, y1 float64) { rd.add(line(x, y0, x, y1, dt.Line)) }

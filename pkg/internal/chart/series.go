@@ -466,7 +466,7 @@ func (rd *renderer) labelFrame(b *block, lb Labels, cx, cy float64) {
 		pad := float64(0.18 * b.style.Size)
 		rd.frame(typeset.Rect{X: cx - float64(w/2) - pad, Y: cy - float64(h/2), Width: w + 2*pad, Height: h}, lb.Frame)
 	}
-	rd.out = append(rd.out, b.draw(cx, cy, alignCenter)...)
+	rd.emit(b.draw(cx, cy, alignCenter)...)
 }
 
 // labelText composes a data label's text from its parts: the series
@@ -719,7 +719,7 @@ func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 			st.Cap = typeset.RoundCap
 			for _, run := range runs {
 				if len(run) > 1 {
-					rd.out = append(rd.out, &typeset.Path{Ops: seriesLine(run, s), Stroke: st})
+					rd.emit(&typeset.Path{Ops: seriesLine(run, s), Stroke: st})
 				}
 			}
 		}
@@ -809,12 +809,12 @@ func (rd *renderer) pointLeader(p typeset.Point, lx, ly, w float64, lb Labels) {
 			bx, by := p.X+float64(ux*size), p.Y+float64(uy*size)
 			half := size / 2
 			tri := polyline([]typeset.Point{p, {X: bx - float64(uy*half), Y: by + float64(ux*half)}, {X: bx + float64(uy*half), Y: by - float64(ux*half)}}, true)
-			rd.out = append(rd.out, &typeset.Path{Ops: tri, Fill: &typeset.Fill{Color: st.Color}})
+			rd.emit(&typeset.Path{Ops: tri, Fill: &typeset.Fill{Color: st.Color}})
 			start = typeset.Point{X: bx, Y: by}
 		}
 	}
 	ops := polyline([]typeset.Point{start, {X: stub, Y: ly}, {X: end, Y: ly}}, false)
-	rd.out = append(rd.out, &typeset.Path{Ops: ops, Stroke: st.compose()})
+	rd.emit(&typeset.Path{Ops: ops, Stroke: st.compose()})
 }
 
 // areaOrder returns the series of an area group in the order they are
@@ -995,7 +995,7 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 				from := 0
 				for _, to := range append(breaks, len(pts)) {
 					if to-from > 1 {
-						rd.out = append(rd.out, &typeset.Path{Ops: seriesLine(pts[from:to], s), Stroke: st})
+						rd.emit(&typeset.Path{Ops: seriesLine(pts[from:to], s), Stroke: st})
 					}
 					from = to
 				}

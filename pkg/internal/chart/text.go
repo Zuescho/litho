@@ -619,6 +619,8 @@ type renderer struct {
 	// (officePlot); zero when Office's layout does not place the chart.
 	officeRect typeset.Rect
 	out        []typeset.Fragment
+	// drawn charges what out holds to the conversion's budget ([renderer.emit]).
+	drawn *drawCharge
 	// fixed is the plot area's rectangle without its axis labels when the
 	// file fixes it, nil when the layout finds it.
 	fixed *typeset.Rect
