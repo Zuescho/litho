@@ -318,6 +318,36 @@ func TestShapes_BackgroundGroupPictureConnector(t *testing.T) {
 	}
 }
 
+func TestShapes_PictureTiledOrInset(t *testing.T) {
+	t.Parallel()
+	pic := func(name, fill string) string {
+		return `<p:pic><p:nvPicPr><p:cNvPr id="4" name="` + name + `"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdP"/>` + fill + `</p:blipFill>` +
+			`<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="381000" cy="254000"/></a:xfrm><a:prstGeom prst="rect"/></p:spPr></p:pic>`
+	}
+	doc, _ := readDeck(t, testDeck{
+		slides: []testSlide{{
+			tree: pic("Plain", `<a:stretch><a:fillRect/></a:stretch>`) + pic("Inset", `<a:stretch><a:fillRect l="10000" r="10000"/></a:stretch>`) +
+				pic("Tiled", `<a:tile tx="0" ty="0" sx="50000" sy="50000" algn="ctr"/>`),
+			rels: `<Relationship Id="rIdP" Type="` + tRelImage + `" Target="../media/image1.png"/>`,
+		}},
+		parts: map[string]string{"ppt/media/image1.png": pngBytes(t)},
+	})
+	s := doc.Slides[0]
+	plain, inset := shapeNamed(s.Shapes, "Plain"), shapeNamed(s.Shapes, "Inset")
+	if plain == nil || inset == nil || plain.Picture == nil || inset.Picture == nil {
+		t.Fatalf("pictures %+v %+v", plain, inset)
+	}
+	// A tenth of the box blank at each side: the picture fills 80% of it,
+	// so the picture drawn over the box is 1.25 times as wide.
+	if w, want := inset.Picture.Width, plain.Picture.Width*1.25; !nearly(w, want) {
+		t.Errorf("inset picture width %v, want %v", w, want)
+	}
+	tiled := shapeNamed(s.Shapes, "Tiled")
+	if tiled == nil || tiled.Kind != slides.KindGeometry || tiled.Fill.Kind != slides.FillPicture || !tiled.Fill.Tile || tiled.Fill.TileRule == nil || tiled.Fill.TileRule.ScaleX != 0.5 || tiled.Fill.TileRule.AlignX != 0.5 {
+		t.Errorf("tiled picture %+v", tiled)
+	}
+}
+
 func TestShapes_Table(t *testing.T) {
 	t.Parallel()
 	cell := func(text, attrs, pr string) string {

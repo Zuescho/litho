@@ -44,7 +44,9 @@ func asPicture(el *ooxml.Element) *ooxml.Element {
 
 // picture reads a p:pic (19.3.1.37): the picture of its blip, its SVG
 // rendition first, cropped by its srcRect, placed by its own or its
-// placeholder's transform. A picture with a geometry other than a
+// placeholder's transform. A tiled blip fill (20.1.8.58 tile) repeats the
+// picture over the box as a shape's tiled fill does; a stretched one
+// draws it into its fill rectangle (20.1.8.30 fillRect). A picture with a geometry other than a
 // rectangle, or with an outline, is a geometry filled with the picture.
 // The poster frame of a video or a sound prints as any picture,
 // stretched over its box. A picture that does not load, a linked one,
@@ -60,6 +62,11 @@ func asPicture(el *ooxml.Element) *ooxml.Element {
 //   - libreoffice/pptx: sd/narration-non-media-shape's 480 by 360 point
 //     video of a square poster prints the poster stretched over the
 //     whole box, its transparent part showing the slide.
+//   - litho/pptx: picture-crop-fill's picture tiled at 100% from the top
+//     left prints the 64-pixel texture repeated across its box, the one
+//     tiled at 50% from the centre at half that size; its picture of
+//     fillRect l, r 10% and t, b 20% prints inset by those shares of the
+//     box, the rest of the box empty.
 //   - openxmlsdk/pptx: O14ISOStrict/Graphics/audioCdModifiedAndReSaved's
 //     sound icon prints its transparent part white, the slide's colour.
 func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
@@ -94,6 +101,12 @@ func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 		return s
 	}
 	pic = ooxml.Cropped(pic, ref.Crop)
+	if t := kid(el, "blipFill").Child(ooxml.NSA, "tile"); t != nil {
+		s.Kind = slides.KindGeometry
+		s.Fill = slides.Fill{Kind: slides.FillPicture, Picture: pic, Tile: true, TileRule: tileRule(t)}
+		return s
+	}
+	pic = ooxml.Cropped(pic, fillRectCrop(kid(el, "blipFill").Child(ooxml.NSA, "stretch").Child(ooxml.NSA, "fillRect")))
 	if s.Geometry != nil || s.Line.Width > 0 {
 		s.Kind = slides.KindGeometry
 		s.Fill = slides.Fill{Kind: slides.FillPicture, Picture: pic}
