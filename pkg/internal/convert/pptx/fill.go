@@ -648,7 +648,10 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 	l.Dash, l.Cap = officeDash(l.Dash, unit, l.Cap)
 	l.Head = arrowOf(srcs, "headEnd")
 	l.Tail = arrowOf(srcs, "tailEnd")
-	if !l.Hairline && (l.Head.Kind != slides.ArrowNone || l.Tail.Kind != slides.ArrowNone) {
+	if l.Head.Kind != slides.ArrowNone || l.Tail.Kind != slides.ArrowNone {
+		if l.Hairline {
+			l.Hairline, l.Width = false, 0
+		}
 		l.Width = max(l.Width, minArrowedWidth)
 	}
 	return l
@@ -656,9 +659,10 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 
 // minArrowedWidth is the width PowerPoint strokes a line with an
 // arrowhead at least, in points: a thinner line with a head or a tail
-// prints a point wide, its arrowheads with it (ECMA-376 Part 1,
-// 20.1.2.2.24 ln w leaves the printed width to the application). A line
-// without an arrowhead keeps its width.
+// prints a point wide, its arrowheads with it, and so does a line of
+// width 0 (ECMA-376 Part 1, 20.1.2.2.24 ln w leaves the printed width to
+// the application). A line without an arrowhead keeps its width, a
+// hairline its hairline.
 //
 // # Corpus evidence
 //
@@ -667,6 +671,9 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 //     wide; the same lines without arrowheads print at their widths.
 //   - libreoffice/pptx: sd-data/fdo47434.pptx's arrowed connectors of
 //     0.75 point print 1 point wide.
+//   - libreoffice/pptx: sd-data/tdf100491.pptx's arrowed lines of w 0
+//     print 1-point shafts, as its arrowed lines of the theme's 0.5
+//     points do, where litho drew them as hairlines.
 const minArrowedWidth = 1.0
 
 // officeDash returns the dash array dash of a line width wide and the cap

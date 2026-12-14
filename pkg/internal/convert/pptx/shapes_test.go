@@ -92,6 +92,11 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Errorf("width %v, want 1", s.Line.Width)
 			}
 		}},
+		{"a line of zero width with an arrowhead strokes a point wide", `<a:ln w="0"><a:solidFill><a:srgbClr val="000000"/></a:solidFill><a:headEnd type="arrow"/></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
+			if s.Line.Hairline || s.Line.Width != 1 {
+				t.Errorf("line %+v, want a 1-point line", s.Line)
+			}
+		}},
 		{"a compound line", `<a:ln w="152400" cmpd="thickThin"><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln>`, "", func(t *testing.T, s *slides.Shape) {
 			if s.Line.Width != 12 || s.Line.Compound != shape.CompoundThickThin {
 				t.Errorf("line %+v, want 12 pt thickThin", s.Line)
