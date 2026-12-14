@@ -508,6 +508,31 @@ func TestChartFromDocument_PlacedTitle(t *testing.T) {
 	}
 }
 
+// TestChartFromDocument_PlacedLegend keeps a legend at the corner the file
+// states, at its stated size under a custom expansion, in fractions of
+// the chart's size, and leaves one without a position to the layout.
+func TestChartFromDocument_PlacedLegend(t *testing.T) {
+	for _, tc := range []struct {
+		legend string
+		want   *chart.ManualLayout
+	}{
+		{`<chart:legend chart:legend-position="end" svg:x="12cm" svg:y="0.9cm"/>`, &chart.ManualLayout{X: 0.75, Y: 0.1}},
+		{`<chart:legend chart:legend-position="end" svg:x="12cm" svg:y="0.9cm" style:legend-expansion="custom" svg:width="4cm" svg:height="1.8cm"/>`, &chart.ManualLayout{X: 0.75, Y: 0.1, Width: 0.25, Height: 0.2}},
+		{`<chart:legend chart:legend-position="end"/>`, nil},
+		{`<chart:legend chart:legend-position="end" svg:x="12cm" svg:y="0.9cm" chart:style-name="la"/>`, nil},
+	} {
+		auto := `<style:style style:name="la" style:family="chart"><style:chart-properties chart:auto-position="true"/></style:style>`
+		c := readODFChart(t, chartContent(auto, "bar", tc.legend, series))
+		l := c.Legend.Layout
+		switch {
+		case tc.want == nil && l != nil:
+			t.Errorf("%s: layout %+v, want none", tc.legend, l)
+		case tc.want != nil && (l == nil || math.Abs(l.X-tc.want.X) > 1e-9 || math.Abs(l.Y-tc.want.Y) > 1e-9 || math.Abs(l.Width-tc.want.Width) > 1e-9 || math.Abs(l.Height-tc.want.Height) > 1e-9):
+			t.Errorf("%s: layout %+v, want %+v", tc.legend, l, tc.want)
+		}
+	}
+}
+
 // TestChartFromDocument_VisibleOnly plots the visible cells of the ranges
 // alone unless the plot area includes the hidden ones (ODF 1.3, Part 3,
 // 19.15 chart:include-hidden-cells, false by default).

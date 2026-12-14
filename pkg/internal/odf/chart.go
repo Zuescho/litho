@@ -318,6 +318,7 @@ func (r *chartReader) read(ch *Element) {
 	}
 	if lg := ch.Child(NSChart, "legend"); lg != nil {
 		r.legend(lg)
+		r.placeLegend(ch, lg)
 	}
 	pa := ch.Child(NSChart, "plot-area")
 	if pa == nil {
@@ -455,6 +456,44 @@ func (r *chartReader) placeTitle(ch, t *Element, tt *chart.Title) {
 		return
 	}
 	tt.Layout = &chart.ManualLayout{X: math.Max(0, math.Min(x/w, 1)), Y: math.Max(0, math.Min(y/h, 1))}
+}
+
+// placeLegend keeps the legend lg of the chart ch at the top-left corner
+// its svg:x and svg:y state, and at the size svg:width and svg:height
+// state when its style:legend-expansion is custom (ODF 1.3 Part 3, 11.3
+// chart:legend; 19.16 style:legend-expansion), where LibreOffice draws it,
+// in fractions of the chart's size, unless its style sets
+// chart:auto-position, which leaves it to the layout.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/tdf151091.ods's legend states its corner
+//     12.009 cm and 0.351 cm into a 17.835 cm by 10.032 cm chart, and a
+//     custom expansion of 5.621 cm by 1.776 cm, and Calc prints it there,
+//     at the top right over the placed plot area, where the automatic
+//     legend at the end would stand at the middle of the right side.
+func (r *chartReader) placeLegend(ch, lg *Element) {
+	l := r.c.Legend
+	if l == nil || r.boolProp(lg.A(NSChart, "style-name"), "auto-position", false) {
+		return
+	}
+	w, okW := Length(ch.A(NSSVG, "width"))
+	h, okH := Length(ch.A(NSSVG, "height"))
+	x, okX := Length(lg.A(NSSVG, "x"))
+	y, okY := Length(lg.A(NSSVG, "y"))
+	if !okW || !okH || !okX || !okY || !(w > 0) || !(h > 0) {
+		return
+	}
+	clamp := func(v float64) float64 { return math.Max(0, math.Min(v, 1)) }
+	m := &chart.ManualLayout{X: clamp(x / w), Y: clamp(y / h)}
+	if lg.A(NSStyle, "legend-expansion") == "custom" {
+		lw, okLW := Length(lg.A(NSSVG, "width"))
+		lh, okLH := Length(lg.A(NSSVG, "height"))
+		if okLW && okLH && lw > 0 && lh > 0 {
+			m.Width, m.Height = clamp(lw/w), clamp(lh/h)
+		}
+	}
+	l.Layout = m
 }
 
 // title reads a chart:title or chart:subtitle.
