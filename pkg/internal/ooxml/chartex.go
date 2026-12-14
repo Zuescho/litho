@@ -95,6 +95,9 @@ func ParseChartEx(ctx context.Context, pkg *Package, part string) (*chart.Chart,
 	if err != nil {
 		return nil, fmt.Errorf("reading the chart %s: %w", part, err)
 	}
+	if err := chargeChartData(ctx, c); err != nil {
+		return nil, err
+	}
 	return c, nil
 }
 

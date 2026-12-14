@@ -13,6 +13,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -135,6 +136,9 @@ func ParseChartShapes(ctx context.Context, pkg *Package, part string, pictures P
 	if err != nil {
 		return nil, "", fmt.Errorf("reading the chart %s: %w", part, err)
 	}
+	if err := chargeChartData(ctx, c); err != nil {
+		return nil, "", err
+	}
 	shapes := ""
 	if rels, err := pkg.Relationships(ctx, part); err == nil {
 		for _, r := range rels {
@@ -145,6 +149,46 @@ func ParseChartShapes(ctx context.Context, pkg *Package, part string, pictures P
 		}
 	}
 	return c, shapes, nil
+}
+
+// chartValueCost is what one value of a chart's data costs the
+// conversion's budget: the value of the model, 32 bytes on a 64-bit
+// platform, and what drawing its point holds while the chart is drawn.
+// The values are charged rather than the elements that state them: a
+// cache's c:ptCount, one element, asks for as many values as it says, up
+// to chart.MaxPoints a series, and a series of a sheet's cells holds the
+// cells' values once more.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a line chart of 255 series, each stating 32,000 points
+//     and caching one, held 249 MiB of values once read and peaked at
+//     764 MiB of Go heap while drawn, live and garbage together, about 94
+//     bytes a value, from a 19 KB workbook.
+const chartValueCost = 64
+
+// chargeChartData charges the values of c's series, held as long as the
+// chart, to ctx's budget.
+func chargeChartData(ctx context.Context, c *chart.Chart) error {
+	var n int64
+	for _, g := range c.Groups {
+		for _, s := range g.Series {
+			n += chartDataValues(s.Categories) + chartDataValues(s.Values) + chartDataValues(s.Sizes)
+			for _, e := range s.ErrorBars {
+				n += chartDataValues(e.PlusData) + chartDataValues(e.MinusData)
+			}
+		}
+	}
+	return limits.BudgetFrom(ctx).ChargeUnits(n, chartValueCost, "chart data")
+}
+
+// chartDataValues counts the values d holds, its levels' included.
+func chartDataValues(d chart.Data) int64 {
+	n := int64(len(d.Values))
+	for _, l := range d.Levels {
+		n += int64(len(l))
+	}
+	return n
 }
 
 // relThemeOverride is the relationship type of a chart's theme override
