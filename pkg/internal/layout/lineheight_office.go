@@ -310,6 +310,23 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // a glyph run of its face. Under css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]), and each
 // glyph run and the strut take Writer's whole twips ([writerRun]).
+// Under css.Style.WordRules the text's height counts each glyph run at
+// the baseline: a run raised or lowered (ECMA-376 Part 1, 17.3.2.24
+// position) grows the line by its shift, which a proportional spacing
+// does not scale.
+//
+// # Corpus evidence
+//
+//   - litho/docx run-position-spacing: on lines of 259/240, a line of
+//     Calibri 11 holding a run raised 6 points and one lowered 6 points
+//     has its baseline 6.02 points further below the line before than a
+//     plain line has, and the line after 5.97 points further below it;
+//     scaling the shifts with the glyphs put that line 6.95 points down.
+//   - libreoffice/docx ooxmlimport/bnc773061.docx (a 20 point line
+//     holding runs raised 10 and lowered 5 points, single spaced) and
+//     openxmlsdk/docx v2FxTestFiles/wordprocessing/bookmark/bookmark.docx
+//     (a 72 point run raised 24 points beside a 96 point one) keep
+//     their baselines within 0.25 points either way.
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	st := s.root.st
 	m := s.e.faceMetrics(st, s.root.lang)
@@ -343,6 +360,10 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	}
 	for _, it := range l.items {
 		shift := it.baseline - l.baseline
+		textShift := shift
+		if st.WordRules > 0 {
+			textShift = 0
+		}
 		up, down := it.ascent, it.descent
 		switch {
 		case it.blank:
@@ -360,8 +381,8 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 				a, b := s.runEdges(it.box)
 				up, down = up+a, down+b
 			}
-			textAbove = max(textAbove, up-shift)
-			textBelow = max(textBelow, down+shift)
+			textAbove = max(textAbove, up-textShift)
+			textBelow = max(textBelow, down+textShift)
 		case it.atomic == nil:
 			continue
 		case st.WordRules > 0 && it.atomic.st.CharacterBox:
@@ -369,8 +390,8 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			// margin box left out.
 			m := s.e.faceMetrics(it.atomic.st, s.root.lang)
 			up, down = m.Ascent+max(m.LineGap, 0), m.Descent
-			textAbove = max(textAbove, up-shift)
-			textBelow = max(textBelow, down+shift)
+			textAbove = max(textAbove, up-textShift)
+			textBelow = max(textBelow, down+textShift)
 		case st.WriterLines && it.atomic.ruby != nil:
 			// A ruby column counts its base's line, which is text: the
 			// room of its annotations is added over and under the line

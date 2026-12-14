@@ -174,6 +174,12 @@ func TestWordRules_LineHeight(t *testing.T) {
 		}
 	}
 	small := inlineSty(func(s *css.Style) { s.FontSize = px(10) })
+	shifted := func(by float64) *css.Style {
+		return inlineSty(func(s *css.Style) {
+			s.FontSize = px(10)
+			s.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(px(by))}
+		})
+	}
 	boxed := inlineSty(func(s *css.Style) { s.FontSize = px(10) }, border(2, css.Solid, black), padding(3))
 	spaces := inlineSty(func(s *css.Style) { s.FontSize = px(40); s.WhiteSpace = css.PreWrap })
 	img := func() *Node {
@@ -187,6 +193,10 @@ func TestWordRules_LineHeight(t *testing.T) {
 	}{
 		{"single", nil, []*Node{el(small, txt(small, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{8, 18}},
 		{"multiple", []func(*css.Style){multiple(1.5)}, []*Node{el(small, txt(small, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{8, 23}},
+		// A run lowered or raised 5px grows the line by 5px, which the
+		// spacing of 1.5 does not scale: 10px of text, 5px of room.
+		{"lowered run", []func(*css.Style){multiple(1.5)}, []*Node{el(small, txt(small, "ab")), el(shifted(-5), txt(shifted(-5), "xy")), nil, el(small, txt(small, "cd"))}, [2]float64{8, 28}},
+		{"raised run", []func(*css.Style){multiple(1.5)}, []*Node{el(small, txt(small, "ab")), el(shifted(5), txt(shifted(5), "xy")), nil, el(small, txt(small, "cd"))}, [2]float64{13, 28}},
 		{"run border", nil, []*Node{el(boxed, txt(boxed, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{13, 28}},
 		{"run border at 1.15 lines", []func(*css.Style){multiple(1.15)}, []*Node{el(boxed, txt(boxed, "ab")), nil, el(small, txt(small, "cd"))}, [2]float64{13, 31}},
 		// Below single spacing the border reaches past the line.
