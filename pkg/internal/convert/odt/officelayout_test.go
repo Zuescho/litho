@@ -3,6 +3,7 @@ package odt
 import (
 	"context"
 	"encoding/xml"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -507,6 +508,24 @@ func TestConvert_FrameAnchorPage(t *testing.T) {
 				t.Errorf("text box clipped %v, want %v", clipped, tt.clip)
 			}
 		})
+	}
+}
+
+// TestConvert_FixedFrameLines writes the lines of a text box of a fixed
+// height up to the first that does not fit it, as Writer does
+// (css.Office.FrameLines): the rest of its text is not in the PDF.
+func TestConvert_FixedFrameLines(t *testing.T) {
+	auto := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties style:wrap="run-through" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>`
+	var words []string
+	for i := 1; i <= 40; i++ {
+		words = append(words, fmt.Sprintf("W%02d", i))
+	}
+	body := `<draw:frame draw:style-name="fr" text:anchor-type="page" text:anchor-page-number="1" svg:x="2cm" svg:y="2cm" svg:width="4cm" svg:height="1cm"><draw:text-box><text:p>` +
+		strings.Join(words, " ") + `</text:p></draw:text-box></draw:frame><text:p>Xg</text:p>`
+	res := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	txt := pageText(res.Pages[0])
+	if !strings.Contains(txt, "W01") || strings.Contains(txt, "W40") {
+		t.Errorf("page text %q, want the frame's first lines alone", txt)
 	}
 }
 

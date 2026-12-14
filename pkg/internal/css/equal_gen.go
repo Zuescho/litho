@@ -2399,6 +2399,9 @@ func equalOffice(a, b *Office) bool {
 	if a.WriterLines != b.WriterLines {
 		return false
 	}
+	if a.FrameLines != b.FrameLines {
+		return false
+	}
 	if a.WriterIndents != b.WriterIndents {
 		return false
 	}
@@ -2492,6 +2495,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 		h = hashBorder(h, &x.BreakBorders[i1])
 	}
 	h = mixBool(h, x.WriterLines)
+	h = mixBool(h, x.FrameLines)
 	h = mixBool(h, x.WriterIndents)
 	h = mixBool(h, x.TabOverMargin)
 	h = mix(h, uint64(x.RunAlign))

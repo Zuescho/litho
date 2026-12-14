@@ -21,7 +21,10 @@ type clampState struct {
 	// sized reports a limit set by the box's height or maximum height,
 	// which may leave no line at all; the end of a page keeps one.
 	sized bool
-	mark  css.OverflowMark
+	// frame reports a clamp of css.Office.FrameLines, which keeps the
+	// first line past the limit; past records that line kept.
+	frame, past bool
+	mark        css.OverflowMark
 	// count is the lines kept so far; done reports the content after the
 	// last one discarded, marked whether that line ends with the mark.
 	count  int
@@ -52,7 +55,13 @@ func (e *engine) enterClamp(b *box, cb cblock, y float64) *clampState {
 		return saved
 	}
 	c := &clampState{root: b, max: b.st.Lines(), limit: math.Inf(1), mark: b.st.ClampMark()}
-	if b.st.LineClamp.Auto || b.st.LineClamp.Continue == css.ContinueDiscard {
+	if b.st.FrameLines {
+		// Writer's text frame of a fixed height ends its lines at its
+		// height (css.Office.FrameLines).
+		if h, ok := specHeight(b, b.st.Height, cb); ok {
+			c.limit, c.frame = y+h, true
+		}
+	} else if b.st.LineClamp.Auto || b.st.LineClamp.Continue == css.ContinueDiscard {
 		// The lines end at the box's height, else its maximum height
 		// (CSS Overflow 4, 6.1, auto), and, for continue: discard, at the
 		// end of the box's first page (6.3).
@@ -144,10 +153,16 @@ func (c *clampState) finish() {
 
 // clampOverflows reports whether the line l of height h at top ends past
 // the clamp container's limit after a line was kept: it and what follows
-// are discarded.
-func (e *engine) clampOverflows(top, h float64) bool {
+// are discarded. Under css.Office.FrameLines the first line that ends
+// past the limit, slack below its glyphs left out, is kept, and the lines
+// after it are discarded.
+func (e *engine) clampOverflows(top, h, slack float64) bool {
 	c := e.clamp
-	if c == nil || c.count == 0 && !c.sized || top+h <= c.limit+eps {
+	if c != nil && c.frame && !c.past {
+		c.past = top+h-slack > c.limit+eps
+		return false
+	}
+	if c == nil || c.count == 0 && !c.sized && !c.frame || !c.frame && top+h <= c.limit+eps {
 		return false
 	}
 	c.done = true

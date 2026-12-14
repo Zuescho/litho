@@ -95,9 +95,10 @@ func (s *Style) ClampMark() OverflowMark {
 }
 
 // Clamps reports whether a box of style s discards content past a line
-// count, its maximum height or its first fragment (CSS Overflow 4, 6).
+// count, its maximum height or its first fragment (CSS Overflow 4, 6), or
+// past its height as Writer does ([Office.FrameLines]).
 func (s *Style) Clamps() bool {
-	return s.Lines() > 0 || s.LineClamp.Auto || s.LineClamp.Continue == ContinueDiscard
+	return s.Lines() > 0 || s.LineClamp.Auto || s.LineClamp.Continue == ContinueDiscard || s.FrameLines
 }
 
 // maxClampLines caps max-lines and -webkit-line-clamp: 1,000,000. A

@@ -1877,9 +1877,12 @@ func (b *builder) textBox(k *odf.Element, g frameGeom, depth int) *layout.Node {
 	}
 	if st.Height.Kind == css.Points && k.A(odf.NSDraw, "chain-next-name") == "" && !rounded {
 		// A text box of a fixed height clips the text it cannot hold, as
-		// Writer draws it; one linked to a next box, whose text Writer
-		// continues there, shows it all, the chain not being laid out.
+		// Writer draws it, and lays out none of it past the first line
+		// that does not fit (css.Office.FrameLines); one linked to a next
+		// box, whose text Writer continues there, shows it all, the chain
+		// not being laid out.
 		st.Overflow = css.OverflowHidden
+		st.FrameLines = true
 	}
 	if st.WritingMode == css.SidewaysLR && st.Height.Kind == css.Auto && st.MinHeight.Kind == css.Points {
 		// A text turned to read upwards runs along the frame's height:

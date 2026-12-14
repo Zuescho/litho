@@ -84,6 +84,38 @@ func TestLineClamp_AutoStopsAtMaxHeight(t *testing.T) {
 	}
 }
 
+// TestFrameLines_KeepsTheFirstLinePastTheHeight checks css.Office.FrameLines:
+// a box of a fixed height keeps its lines up to the first that does not
+// fit its height, that one included, and discards the rest, the first
+// line kept whatever the height.
+func TestFrameLines_KeepsTheFirstLinePastTheHeight(t *testing.T) {
+	for _, tc := range []struct {
+		h    float64
+		want []string
+	}{
+		// Lines 10px tall: the third ends at 30px.
+		{25, []string{"a", "b", "c"}},
+		{20, []string{"a", "b", "c"}},
+		{15, []string{"a", "b"}},
+		{5, []string{"a"}},
+		{100, []string{"a", "b", "c", "d"}},
+	} {
+		st := sty(func(s *css.Style) {
+			s.FrameLines = true
+			s.Height = css.Pts(px(tc.h))
+			s.Overflow = css.OverflowHidden
+		})
+		res := run(t, doc(el(st, txt(sty(), "a b c d"))), page(20, 200))
+		got, _ := lineTexts(res, 1)
+		for i := range got {
+			got[i] = strings.TrimSpace(got[i])
+		}
+		if strings.Join(got, "|") != strings.Join(tc.want, "|") {
+			t.Errorf("height %vpx: lines %q, want %q", tc.h, got, tc.want)
+		}
+	}
+}
+
 func TestTextOverflow_Ellipsis(t *testing.T) {
 	over := func(m css.OverflowMark) func(*css.Style) {
 		return func(s *css.Style) {

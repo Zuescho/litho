@@ -426,6 +426,29 @@ type Office struct {
 	//     of 4 lines prints 2 then 2 at widows 2, whole on the next page at
 	//     widows 3.
 	WriterLines bool
+	// FrameLines clamps the lines of a box of a fixed height as Writer
+	// lays out the text of a text frame of a fixed height: the box keeps
+	// its lines up to the first that does not fit its content height, that
+	// one included, and discards the lines and the blocks that follow (CSS
+	// Overflow 4, 6, with the clamp point one line on). A line's fit leaves
+	// out the room a proportional line spacing adds below its glyphs. It
+	// applies to a box of a definite height that establishes a block
+	// formatting context.
+	//
+	// # Corpus evidence
+	//
+	//   - libreoffice/odt: layout/tdf123898.odt prints the first two lines
+	//     of its 0.48 cm frame, lines 18.95 pt apart at 150 % of which
+	//     12.65 pt is glyphs, the second clipped, and none of the twenty
+	//     after them.
+	//   - probe, odt: through gotenberg/gotenberg:9.10.3, lines 13.8 pt
+	//     apart in frames of 0.3 to 2.0 cm, paragraph-anchored with 0.5 pt
+	//     borders and as-char without, holding one long paragraph or
+	//     several at orphans 0, 2 and 3: a 1.0 cm frame of 27.35 pt inside
+	//     its borders prints 2 lines (the second ending at 27.6), one of
+	//     28.35 pt without borders 3, a 2.0 cm one 5, a 0.3 cm one 1;
+	//     tdf123898's frame at 1.2 cm prints 3 lines, at 100 % spacing 2.
+	FrameLines bool
 	// WriterIndents measures the lines of a block container beside the
 	// exclusions of [Office.FrameWrap] and [Office.WordAnchor] boxes as
 	// Writer measures a paragraph's lines beside its frames: the band a

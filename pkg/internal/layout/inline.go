@@ -1283,7 +1283,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 				top = s.belowOffice(p, own, top, l.h)
 				top = s.position(top, l.h-l.slack, forced)
 				s.cutSlack(l, top)
-				if p.forced && e.clampOverflows(top, l.h) {
+				if p.forced && e.clampOverflows(top, l.h, l.slack) {
 					return s.discard(d, p, y)
 				}
 				l.y = top
@@ -1442,7 +1442,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 			s.cutSlack(l, top)
 			// A line fits the clamp with the annotations under it, as
 			// Chromium clamps a line whose annotation would overflow.
-			if e.clampOverflows(top, l.h+l.annUnder) {
+			if e.clampOverflows(top, l.h+l.annUnder, l.slack) {
 				return s.discard(d, p, y)
 			}
 			l = s.overflowMark(lp, l, pos, end, lineIndent)
