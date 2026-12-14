@@ -1,9 +1,13 @@
 package layout
 
 import (
+	"context"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/hyphenation"
 )
 
 // lineWidths returns the content width of each line of the first block of
@@ -120,5 +124,42 @@ func TestHyphens_Auto(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A word far longer than the hyphenator reads, broken a character a line
+// by overflow-wrap, costs each line the characters around its overflow
+// up to hyphenation.MaxWord, not the whole word: and text joined by
+// connectors costs a minimum word length no more than the minimum.
+func TestHyphens_LongWordReadsBoundedAroundEachLine(t *testing.T) {
+	const n = 4_000
+	tests := []struct {
+		name string
+		text string
+		mods []func(*css.Style)
+	}{
+		{"word", strings.Repeat("a", n), nil},
+		{"joined", strings.Repeat("a_", n/2), []func(*css.Style){func(s *css.Style) { s.HyphenateLimitChars.Word = 5 }}},
+	}
+	for _, tt := range tests {
+		for _, browser := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s browser %v", tt.name, browser), func(t *testing.T) {
+				mods := append([]func(*css.Style){func(s *css.Style) {
+					s.Hyphens = css.HyphensAuto
+					s.OverflowWrap = css.BreakWord
+				}}, tt.mods...)
+				st := sty(mods...)
+				root := doc(&Node{Kind: Element, Style: st, Lang: "en-US", Children: []*Node{txt(st, tt.text)}})
+				pb := page(10, 400)
+				e := newEngine(context.Background(), ahem(t), Options{Page: pb, BrowserRules: browser}, pb.Width, pb.Height)
+				e.layoutRoot(e.generate(root))
+				if e.err != nil {
+					t.Fatalf("layout: %v", e.err)
+				}
+				if most := 4 * (hyphenation.MaxWord + 2) * n; e.hyphenSteps > most {
+					t.Errorf("%d characters read %d, want at most %d", n, e.hyphenSteps, most)
+				}
+			})
+		}
 	}
 }

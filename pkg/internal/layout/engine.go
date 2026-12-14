@@ -72,6 +72,10 @@ type engine struct {
 	// auto is the state of automatic hyphenation, nil until a word first
 	// overflows a line under hyphens: auto ([engine.autoHyphen]).
 	auto *autoHyphens
+	// hyphenSteps counts the characters automatic hyphenation reads to
+	// find the words around the lines' overflows: the work it costs,
+	// which tests bound.
+	hyphenSteps int
 	// paraMarks caches the space Word writes for a paragraph mark, by style
 	// and language ([engine.markSpace]).
 	paraMarks map[spaceKey]*typeset.Text

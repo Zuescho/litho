@@ -170,10 +170,15 @@ func (e *engine) autoHyphen(p *ifcPara, w []float64, start, last, i int, x, avai
 func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, avail float64, root *box) (pos, ws int, ok bool) {
 	n := p.p.Len()
 	browser := e.opts.BrowserRules
+	// The scans stop one character past hyphenation.MaxWord: a longer word
+	// stays whole, and reading it to its ends would cost each line the
+	// length of the word. A word cut short returns where its scan stopped,
+	// which autoHyphen steps back from as from a word start.
 	ws = k
-	for ws > 0 && p.wordRune(ws-1, browser) {
+	for ws > 0 && k-ws <= hyphenation.MaxWord && p.wordRune(ws-1, browser) {
 		ws--
 	}
+	e.hyphenSteps += k - ws
 	if p.infos[p.p.RunOf(k)].kind != runText {
 		return 0, ws, false
 	}
@@ -183,9 +188,10 @@ func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, a
 		return 0, ws, false
 	}
 	we := k + 1
-	for we < n && p.wordRune(we, browser) {
+	for we < n && we-ws <= hyphenation.MaxWord && p.wordRune(we, browser) {
 		we++
 	}
+	e.hyphenSteps += we - k
 	if we-ws > hyphenation.MaxWord || browser && p.joined(ws, we) {
 		return 0, ws, false
 	}
@@ -229,8 +235,12 @@ func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, a
 		}
 		left, right = lang.Minimums()
 	}
-	if lim.Word > 0 && p.wordLength(ws, we, browser) < int(lim.Word) {
-		return 0, ws, false
+	if lim.Word > 0 {
+		length := p.wordLength(ws, we, browser, int(lim.Word))
+		e.hyphenSteps += length
+		if length < int(lim.Word) {
+			return 0, ws, false
+		}
 	}
 	if before := int(lim.Before); before > 0 {
 		left = max(left, before)
@@ -286,23 +296,28 @@ func (p *ifcPara) wordRune(i int, browser bool) bool {
 }
 
 // wordLength returns the characters of the word [ws, we) that a minimum
-// word length counts: under browser rules the word itself; otherwise the
-// word with the letters, digits and connectors such as "_" joined to it,
-// one word by UAX #29 (WB13a, WB13b), as Writer counts it.
-func (p *ifcPara) wordLength(ws, we int, browser bool) int {
+// word length counts, read up to most: under browser rules the word
+// itself; otherwise the word with the letters, digits and connectors such
+// as "_" joined to it, one word by UAX #29 (WB13a, WB13b), as Writer
+// counts it. Reading past most would tell a minimum of most nothing and
+// cost each line the length of the joined text.
+func (p *ifcPara) wordLength(ws, we int, browser bool, most int) int {
 	if browser {
 		return we - ws
 	}
 	joins := func(i int) bool {
 		return p.wordRune(i, false) || unicode.Is(unicode.Pc, p.p.Rune(i))
 	}
-	for ws > 0 && joins(ws-1) {
+	n := we - ws
+	for ws > 0 && n < most && joins(ws-1) {
 		ws--
+		n++
 	}
-	for we < p.p.Len() && joins(we) {
+	for we < p.p.Len() && n < most && joins(we) {
 		we++
+		n++
 	}
-	return we - ws
+	return n
 }
 
 // joined reports whether the word [ws, we) shares the text between two
