@@ -1058,7 +1058,7 @@ func (st *layoutState) paragraph(ctx context.Context, para []rune, styleOf []int
 					return nil, fmt.Errorf("laying out text: %w", err)
 				}
 				st.faceInput(&in, &s.style)
-				out := st.kit.shaper.Shape(in)
+				out := st.kit.shape(in)
 				rescale(&out, in.Size)
 				st.instanceAdvances(&out, in.Size)
 				st.collectMissing(&out, para)

@@ -670,7 +670,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 					return fmt.Errorf("shaping text: %w", err)
 				}
 				st.faceInput(&in, &ss.style)
-				out := st.kit.shaper.Shape(in)
+				out := st.kit.shape(in)
 				rescale(&out, in.Size)
 				st.instanceAdvances(&out, in.Size)
 				if ss.style.Orientation == OrientCombine {

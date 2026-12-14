@@ -13,8 +13,10 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/go-text/typesetting/di"
 	"github.com/go-text/typesetting/font"
 	"github.com/go-text/typesetting/font/opentype/tables"
+	"github.com/go-text/typesetting/language"
 	"github.com/go-text/typesetting/shaping"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -176,6 +178,54 @@ type shapingKit struct {
 	shaper shaping.HarfbuzzShaper
 	faces  map[*Face]*font.Face
 	seg    shaping.Segmenter
+	// plans holds the shaping plans the shaper has cached, by what
+	// HarfBuzz builds one for ([shapingKit.shape]).
+	plans map[planKey]struct{}
+}
+
+// planKey is what HarfBuzz caches a shaping plan by: the face, the
+// direction, script and language of the text, and the OpenType features
+// asked for, folded in feats.
+type planKey struct {
+	face      *font.Face
+	direction di.Direction
+	script    language.Script
+	lang      language.Language
+	feats     uint64
+}
+
+// maxKitPlans caps the shaping plans a kit's shaper caches before it is
+// replaced by a new one. Complexity guard, not spec-mandated: HarfBuzz
+// keeps a face's plans in a list it searches on every shaping call and
+// never drops, so text whose runs each name a language or a feature
+// value of their own would make each call search all the plans before it.
+// A document draws a handful of faces in a few languages and feature
+// sets; past the cap the shaper is rebuilt, which shapes as the old one
+// did.
+const maxKitPlans = 256
+
+// shape shapes in with the kit's shaper, first replacing the shaper when
+// in needs a plan past [maxKitPlans].
+func (k *shapingKit) shape(in shaping.Input) shaping.Output {
+	feats := uint64(14695981039346656037) // FNV-1a offset basis
+	for _, f := range in.FontFeatures {
+		for _, v := range [2]uint32{uint32(f.Tag), f.Value} {
+			feats ^= uint64(v)
+			feats *= 1099511628211 // FNV-1a prime
+		}
+	}
+	key := planKey{face: in.Face, direction: in.Direction, script: in.Script, lang: in.Language, feats: feats}
+	if _, ok := k.plans[key]; !ok {
+		if len(k.plans) >= maxKitPlans {
+			k.shaper = shaping.HarfbuzzShaper{}
+			clear(k.plans)
+		}
+		if k.plans == nil {
+			k.plans = map[planKey]struct{}{}
+		}
+		k.plans[key] = struct{}{}
+	}
+	return k.shaper.Shape(in)
 }
 
 // takeKit returns a kit for one layout call: one a finished call handed
@@ -200,6 +250,7 @@ func (f *Fonts) releaseKit(k *shapingKit) {
 	if len(k.faces) > maxKitFaces {
 		k.shaper = shaping.HarfbuzzShaper{}
 		clear(k.faces)
+		clear(k.plans)
 	}
 	for fc := range k.faces {
 		if fc.base != nil {

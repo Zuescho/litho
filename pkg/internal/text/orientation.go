@@ -121,7 +121,7 @@ func (st *layoutState) combineWidth(in shaping.Input, out shaping.Output) shapin
 		return out
 	}
 	in.FontFeatures = append(in.FontFeatures[:len(in.FontFeatures):len(in.FontFeatures)], shaping.FontFeature{Tag: combineFeatures[min(n, 4)-2], Value: 1})
-	narrow := st.kit.shaper.Shape(in)
+	narrow := st.kit.shape(in)
 	rescale(&narrow, in.Size)
 	st.instanceAdvances(&narrow, in.Size)
 	return narrow
