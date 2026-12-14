@@ -732,3 +732,82 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 		}
 	}
 }
+
+// TestRead_ShapeTextVertical checks that a text box of vert text turns
+// its lines a quarter turn clockwise, read down from the box's top and
+// stacked from its right side, one of vert270 a quarter turn
+// counter-clockwise, read up from its bottom and stacked from its left
+// side, and that the stacked kinds are set horizontal with a warning.
+func TestRead_ShapeTextVertical(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		vert string
+		// right and low say where the first glyph's origin lies in the
+		// 200 by 100 point box: on its right or left half, its lower or
+		// upper half; turned is the sine of the text's turn.
+		right, low bool
+		turned     float64
+		warned     bool
+	}{
+		{vert: "horz", right: false, low: false},
+		{vert: "vert", right: true, low: false, turned: 1},
+		{vert: "eaVert", right: true, low: false, turned: 1},
+		{vert: "vert270", right: false, low: true, turned: -1},
+		{vert: "wordArtVert", right: false, low: false, warned: true},
+	} {
+		drawing := `<xdr:wsDr ` + drawingNS + `><xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/>` +
+			`<xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="Box"/><xdr:cNvSpPr txBox="1"/></xdr:nvSpPr><xdr:spPr><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
+			`<xdr:txBody><a:bodyPr vert="` + tc.vert + `" lIns="0" tIns="0" rIns="0" bIns="0"/><a:p><a:r><a:rPr sz="1100"/><a:t>AB</a:t></a:r></a:p></xdr:txBody></xdr:sp>` +
+			`<xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`
+		files := workbookFiles([]testSheet{{
+			name: "S", xml: `<sheetData/><drawing r:id="rIdD"/>`,
+			rels: `<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>`,
+		}}, minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": drawing})
+		doc, warnings := readBytes(t, zipFiles(t, files))
+		ds := doc.Sheets[0].Drawings
+		if len(ds) != 1 || ds[0].Picture == nil || ds[0].Picture.Vector == nil {
+			t.Fatalf("%s: drawings %+v", tc.vert, ds)
+		}
+		warned := false
+		for _, w := range warnings {
+			warned = warned || strings.Contains(w.Message, tc.vert)
+		}
+		if warned != tc.warned {
+			t.Errorf("%s: warned %v, want %v (%v)", tc.vert, warned, tc.warned, warnings)
+		}
+		var origin typeset.Point
+		var sin float64
+		found := false
+		var walk func([]typeset.Fragment, typeset.Matrix)
+		walk = func(fs []typeset.Fragment, m typeset.Matrix) {
+			for _, f := range fs {
+				switch f := f.(type) {
+				case *typeset.Text:
+					if !found {
+						found = true
+						origin = typeset.Point{X: m.A*f.Origin.X + m.C*f.Origin.Y + m.E, Y: m.B*f.Origin.X + m.D*f.Origin.Y + m.F}
+						sin = m.B
+					}
+				case *typeset.Group:
+					g := m
+					if f.Transform != (typeset.Matrix{}) {
+						n := f.Transform
+						g = typeset.Matrix{
+							A: m.A*n.A + m.C*n.B, B: m.B*n.A + m.D*n.B,
+							C: m.A*n.C + m.C*n.D, D: m.B*n.C + m.D*n.D,
+							E: m.A*n.E + m.C*n.F + m.E, F: m.B*n.E + m.D*n.F + m.F,
+						}
+					}
+					walk(f.Content, g)
+				}
+			}
+		}
+		walk(ds[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100}), typeset.Identity)
+		if !found {
+			t.Fatalf("%s: no text", tc.vert)
+		}
+		if (origin.X > 100) != tc.right || (origin.Y > 50) != tc.low || math.Abs(sin-tc.turned) > 1e-9 {
+			t.Errorf("%s: first glyph at %+v turned by sine %v, want right %v, low %v, sine %v", tc.vert, origin, sin, tc.right, tc.low, tc.turned)
+		}
+	}
+}

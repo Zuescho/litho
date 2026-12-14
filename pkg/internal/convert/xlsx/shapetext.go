@@ -48,6 +48,8 @@ type shapeText struct {
 	// upright keeps the text horizontal when the shape turns (bodyPr
 	// upright).
 	upright bool
+	// vert is the direction of the text's lines ([textVertical]).
+	vert textVertical
 	// scene is the text's own 3-D scene (bodyPr scene3d), nil for none or
 	// a camera that is not parallel.
 	scene *shape.Scene
@@ -113,6 +115,7 @@ func (r *reader) shapeTextOf(tb, style *ooxml.Element) *shapeText {
 	}
 	st.wrap = attr(body, "wrap") != "none"
 	st.upright = boolAttr(body, "upright")
+	st.vert = r.textVerticalOf(attr(body, "vert"))
 	st.scene = r.textScene3D(body)
 	base := text.Style{Families: r.themeFont("+mn-lt"), Size: shapeTextSize, Color: typeset.Color{A: 1}}
 	if fr := style.Child(ooxml.NSA, "fontRef"); fr != nil {
@@ -169,6 +172,69 @@ paras:
 		st.paras = append(st.paras, para)
 	}
 	return st
+}
+
+// textVertical is the direction a shape's text runs in (ECMA-376 Part
+// 1, 21.1.2.1.1 bodyPr vert, 20.1.10.83 ST_TextVerticalType).
+type textVertical uint8
+
+const (
+	// textHorizontal sets the lines across the shape, stacked down it.
+	textHorizontal textVertical = iota
+	// textDown turns the text a quarter turn clockwise: the lines read
+	// down the shape and stack from its right side leftwards (vert, and
+	// eaVert, whose East Asian letters Excel sets upright where litho
+	// turns them with the rest).
+	textDown
+	// textUp turns the text a quarter turn counter-clockwise: the lines
+	// read up the shape and stack from its left side rightwards (vert270).
+	textUp
+)
+
+// textVerticalOf reads a text body's vert. The stacked kinds
+// (wordArtVert, wordArtVertRtl) and mongolianVert, which no corpus
+// workbook holds, are set horizontal, with a warning.
+func (r *reader) textVerticalOf(v string) textVertical {
+	switch v {
+	case "vert", "eaVert":
+		return textDown
+	case "vert270":
+		return textUp
+	case "wordArtVert", "wordArtVertRtl", "mongolianVert":
+		r.warn(warn.ContentUnsupported, warn.Approximated, fmt.Sprintf("a drawing's %s text is set horizontal", v))
+	}
+	return textHorizontal
+}
+
+// turned returns, for text running in the direction v in box, the box
+// the lines lay out in, their insets in it, and the transform that sets
+// that box onto box: the lines of turned text are as long as box is high
+// and stack across its width, each inset staying on its side of the shape
+// as Excel keeps them; ok is false for horizontal text.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: shapes_textboxes.xlsx prints in Excel its vert text box
+//     "Vertical text box", Calibri 14 at the page's 0.7615 scale, centred,
+//     turned clockwise: the first line reads down from 2.78 points under
+//     the box's top (its top inset, 3.6 scaled, 2.74) and its baseline
+//     stands 308.38 points across, the two lines' block centred on the
+//     box's middle at 305.46 with the first on the right (308.33 by the
+//     face's ascent and descent).
+//   - libreoffice/xlsx: sc/tdf141644.xlsx prints in Excel its vert270
+//     text "Textdir: 270 deg" turned counter-clockwise, read upwards.
+func (v textVertical) turned(box typeset.Rect, ins [4]float64) (lay typeset.Rect, in [4]float64, m typeset.Matrix, ok bool) {
+	lay = typeset.Rect{Width: box.Height, Height: box.Width}
+	switch v {
+	case textDown:
+		in[css.Top], in[css.Right], in[css.Bottom], in[css.Left] = ins[css.Right], ins[css.Bottom], ins[css.Left], ins[css.Top]
+		return lay, in, typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: box.X + box.Width, F: box.Y}, true
+	case textUp:
+		in[css.Top], in[css.Right], in[css.Bottom], in[css.Left] = ins[css.Left], ins[css.Top], ins[css.Right], ins[css.Bottom]
+		return lay, in, typeset.Matrix{A: 0, B: -1, C: 1, D: 0, E: box.X, F: box.Y + box.Height}, true
+	case textHorizontal:
+	}
+	return box, ins, typeset.Matrix{}, false
 }
 
 // underlined reports whether a run of the properties pr, over the
@@ -387,10 +453,22 @@ func typesetColor(c css.Color) typeset.Color {
 // lines aligned and the whole anchored to the top, middle or bottom, and
 // returns its glyph runs, each over the bitmaps of its effects
 // ([runEffects]), whose pixels count against pixels, the page's; what
-// drawing them leaves out is reported to late. Text that does not lay
-// out draws nothing.
+// drawing them leaves out is reported to late. Turned text lays out in
+// the box its direction turns ([textVertical.turned]). Text that does not
+// lay out draws nothing.
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
-	avail := box.Width - st.insets[css.Left] - st.insets[css.Right]
+	lay, ins, m, turned := st.vert.turned(box, st.insets)
+	out := st.drawIn(ctx, fonts, lay, ins, pixels, late)
+	if !turned || len(out) == 0 {
+		return out
+	}
+	return []typeset.Fragment{&typeset.Group{Transform: m, Content: out}}
+}
+
+// drawIn lays the text out in box inside the insets ins, as [shapeText.draw]
+// does, unturned.
+func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
+	avail := box.Width - ins[css.Left] - ins[css.Right]
 	w := avail
 	if !st.wrap || w <= 0 {
 		w = 1 << 16
@@ -416,8 +494,8 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 			height += l.Ascent + l.Descent + l.LineGap
 		}
 	}
-	top := box.Y + st.insets[css.Top]
-	inner := box.Height - st.insets[css.Top] - st.insets[css.Bottom]
+	top := box.Y + ins[css.Top]
+	inner := box.Height - ins[css.Top] - ins[css.Bottom]
 	switch st.anchor {
 	case "ctr":
 		top += float64((inner - height) / 2)
@@ -436,7 +514,7 @@ func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Re
 	for _, pl := range lines {
 		l := pl.line
 		y += l.Ascent
-		x := box.X + st.insets[css.Left]
+		x := box.X + ins[css.Left]
 		switch pl.align {
 		case "ctr":
 			x += float64((avail - l.Width) / 2)
