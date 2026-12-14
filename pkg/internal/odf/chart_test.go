@@ -570,3 +570,24 @@ func TestChartFromDocument_Blanks(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromDocument_HalfOriginShifts sets a line chart's categories
+// between the ticks when its category axis starts its ticks half a
+// category in (loext:major-origin), and on them otherwise.
+func TestChartFromDocument_HalfOriginShifts(t *testing.T) {
+	for _, tc := range []struct {
+		origin string
+		want   bool
+	}{
+		{"0.5", true},
+		{"1.5", true},
+		{"0", false},
+		{"", false},
+	} {
+		st := `<style:style style:name="ax" style:family="chart"><style:chart-properties loext:major-origin="` + tc.origin + `"/></style:style>`
+		c := readODFChart(t, chartContent(st, "line", "", `<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="ax"/><chart:axis chart:dimension="y" chart:name="primary-y"/>`+series))
+		if len(c.Axes) == 0 || c.Axes[0].BetweenCategories != tc.want {
+			t.Errorf("origin %q: categories between the ticks %v, want %v", tc.origin, len(c.Axes) > 0 && c.Axes[0].BetweenCategories, tc.want)
+		}
+	}
+}

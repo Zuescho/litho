@@ -458,6 +458,26 @@ func (r *chartReader) placeTitle(ch, t *Element, tt *chart.Title) {
 	tt.Layout = &chart.ManualLayout{X: math.Max(0, math.Min(x/w, 1)), Y: math.Max(0, math.Min(y/h, 1))}
 }
 
+// halfOrigin reports a loext:major-origin, the value a category axis's
+// major ticks start from, that lies half a category off a whole one: the
+// ticks then fall between the categories, and LibreOffice shifts the
+// categories between them, a line chart's too.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/tdf148142.ods, a line chart over four
+//     categories whose axis states loext:major-origin 0.5: Calc prints the
+//     points in the middle of four slots with the ticks between them,
+//     where a line chart otherwise puts its first and last points on the
+//     plot area's edges.
+func halfOrigin(v string) bool {
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil || math.IsNaN(f) || math.IsInf(f, 0) || math.Abs(f) > 1e9 {
+		return false
+	}
+	return math.Abs(math.Abs(f-math.Floor(f))-0.5) < 1e-9
+}
+
 // placeLegend keeps the legend lg of the chart ch at the top-left corner
 // its svg:x and svg:y state, and at the size svg:width and svg:height
 // state when its style:legend-expansion is custom (ODF 1.3 Part 3, 11.3
@@ -550,6 +570,7 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 	threeD := r.boolProp(pName, "three-dimensional", false)
 	// The axes first: the groups name them.
 	axisIndex := map[string]int{}
+	xStyle := ""
 	for _, ax := range pa.All(NSChart, "axis") {
 		a := r.axis(ax)
 		if a == nil {
@@ -558,6 +579,9 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 		key := ax.A(NSChart, "name")
 		if key == "" {
 			key = "primary-" + ax.A(NSChart, "dimension")
+		}
+		if key == "primary-x" && xStyle == "" {
+			xStyle = ax.A(NSChart, "style-name")
 		}
 		if _, dup := axisIndex[key]; dup {
 			continue
@@ -665,12 +689,17 @@ func (r *chartReader) plotArea(ch, pa *Element) {
 		}
 	}
 	if xAxis >= 0 {
-		// LibreOffice shifts the categories between the ticks only when a
-		// bar group shares the plot area (its Diagram's
-		// ShiftedCategoryPosition).
+		// LibreOffice shifts the categories between the ticks when a bar
+		// group shares the plot area (its Diagram's
+		// ShiftedCategoryPosition), or when the category axis starts its
+		// ticks half a category in (halfOrigin).
 		shifted := false
 		for _, g := range c.Groups {
 			shifted = shifted || g.Kind == chart.Bar
+			if g.Kind != chart.Scatter && g.Kind != chart.Bubble {
+				v, _ := r.prop(xStyle, "chart-properties", NSLOExt, "major-origin")
+				shifted = shifted || halfOrigin(v)
+			}
 		}
 		c.Axes[xAxis].BetweenCategories = shifted
 	}
