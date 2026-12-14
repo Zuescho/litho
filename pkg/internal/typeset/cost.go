@@ -33,9 +33,6 @@ const (
 	// stopCost is one [ColorStop], 40 bytes in a slice whose size class
 	// rounds it up.
 	stopCost = 48
-	// textCost is a [Text] run, 160 bytes, its glyphs aside:
-	// [limits.GlyphCost] charges them as the text stack lays them out.
-	textCost = 160
 	// colorCost is one entry of a [Text]'s palette.
 	colorCost = 32
 	// imageCost is an [Image], 56 bytes in an allocation of 64, with slack.
@@ -51,8 +48,9 @@ const (
 )
 
 // ContentCost returns what content holds on the heap, nested groups, soft
-// masks and pattern cells included, the glyphs of its runs aside ([limits.GlyphCost]),
-// as the costs above count it. A converter that keeps pages charges it to
+// masks and pattern cells included, as the costs above count it: a [Text]
+// run counts its slot and its palette, the run and its glyphs being
+// charged as glyph runs ([TextHeld]). A converter that keeps pages charges it to
 // the conversion's budget while it holds them. Groups nested past
 // [maxGroupDepth] are not counted: Validate refuses them.
 func ContentCost(content []Fragment) int64 {
@@ -117,7 +115,7 @@ func leafHeld(f Fragment) int64 {
 	switch f := f.(type) {
 	case *Text:
 		if f != nil {
-			return textCost + int64(len(f.Palette))*colorCost
+			return int64(len(f.Palette)) * colorCost
 		}
 	case *Image:
 		if f != nil {

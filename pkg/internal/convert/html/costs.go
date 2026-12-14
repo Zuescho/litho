@@ -94,8 +94,8 @@ func chargeTree(ctx context.Context, doc *dom.Node, shadows *css.Shadows, src in
 
 // chargePages charges the conversion's budget what the pages of doc hold
 // ([typeset.ContentCost]): the caller writes them all once Convert
-// returns, and they live until the document is written, as their glyphs,
-// which the layout charged, do. The charge ends with the conversion's
+// returns, and they live until the document is written, as their glyph
+// runs, which the layout charged ([typeset.TextHeld]), do. The charge ends with the conversion's
 // budget.
 func chargePages(ctx context.Context, doc *typeset.Document) error {
 	mem := limits.BudgetFrom(ctx)

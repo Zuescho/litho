@@ -3,8 +3,6 @@ package typeset
 import (
 	"runtime"
 	"testing"
-
-	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // liveHeap returns the bytes the live objects hold, after a collection.
@@ -31,7 +29,7 @@ func rectPath(r Rect, fill *Fill) *Path {
 
 // TestContentCostCoversTheContent holds the costs [ContentCost] adds up to
 // what pages of many small fragments of each kind hold on the heap, their
-// glyphs charged at [limits.GlyphCost] aside: no page of these outgrows
+// glyph runs charged with them ([TextHeld]): no page of these outgrows
 // its charge.
 func TestContentCostCoversTheContent(t *testing.T) {
 	const n = 20_000
@@ -79,7 +77,7 @@ func TestContentCostCoversTheContent(t *testing.T) {
 		}
 		held := liveHeap() - before
 		pg := &Page{Content: content}
-		cost := ContentCost(content) + CountGlyphs(pg)*limits.GlyphCost
+		cost := ContentCost(content) + TextHeld(pg)
 		if held > cost {
 			t.Errorf("%s: %d fragments hold %d bytes, %d a fragment, past the %d charged", name, n, held, held/n, cost)
 		}
@@ -102,4 +100,27 @@ func TestContentCost_CountsNestedContentOnce(t *testing.T) {
 	if ContentCost([]Fragment{(*Path)(nil), (*Text)(nil), (*Group)(nil), (*Image)(nil)}) != 4*fragmentSlotCost {
 		t.Error("nil fragments cost more than their slots")
 	}
+}
+
+// TestContentCost_LeavesARunToItsGlyphRunCharge charges a page of runs no
+// more than a third past what it holds: a run's struct is charged with
+// its glyphs ([TextHeld]), not again with the page's fragments.
+func TestContentCost_LeavesARunToItsGlyphRunCharge(t *testing.T) {
+	const n = 20_000
+	face := &Face{Key: "f"}
+	before := liveHeap()
+	content := make([]Fragment, 0, n)
+	for i := range n {
+		g := make([]Glyph, 5)
+		for k := range g {
+			g[k] = Glyph{GID: uint16(k), X: float64(k)}
+		}
+		content = append(content, &Text{Face: face, Size: 10, Color: Color{A: 1}, Origin: Point{X: float64(i)}, Glyphs: g})
+	}
+	held := liveHeap() - before
+	pg := &Page{Content: content}
+	if cost := ContentCost(content) + TextHeld(pg); cost > held+held/3 {
+		t.Errorf("%d runs hold %d bytes, charged %d", n, held, cost)
+	}
+	runtime.KeepAlive(content)
 }

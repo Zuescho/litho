@@ -1,6 +1,9 @@
 package layout
 
-import "github.com/gotenberg/litho/pkg/internal/typeset"
+import (
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
+)
 
 // ditemCost is what one item of the display list holds besides its
 // fragment: the [ditem], 80 bytes on a 64-bit platform, and its slot in
@@ -15,10 +18,15 @@ const groupFxCost = 112
 const matrixCost = 48
 
 // itemCost returns what the display list item d holds, its kids aside:
-// the item, and a leaf's fragment or a group's effects.
+// the item, and a leaf's fragment or a group's effects. A run is the
+// painter's copy of its line's run, which shares its glyphs.
 func itemCost(d *ditem) int64 {
 	if !d.group {
-		return ditemCost + typeset.FragmentCost(d.frag)
+		n := ditemCost + typeset.FragmentCost(d.frag)
+		if t, ok := d.frag.(*typeset.Text); ok && t != nil {
+			n += limits.RunCost
+		}
+		return n
 	}
 	n := int64(ditemCost)
 	if fx := d.fx; fx != nil {
