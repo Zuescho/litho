@@ -338,6 +338,9 @@ func bodyProps(bc chain) *slides.TextBody {
 			b.Rotation = math.Mod(float64(n)/60000, 360)
 		}
 	}
+	if v, ok := bc.attr("upright"); ok {
+		b.Upright = ooxml.OnOff(v, false)
+	}
 	if v, ok := bc.attr("numCol"); ok {
 		if n, ok := ooxml.Int(v); ok {
 			b.Columns = max(1, min(n, maxColumns))

@@ -633,6 +633,9 @@ type TextBody struct {
 	// centre of its text rectangle, inside the shape (21.1.2.1.1 bodyPr
 	// rot); 0 for none.
 	Rotation float64
+	// Upright keeps the text of a turned shape level (21.1.2.1.1 bodyPr
+	// upright): see [uprightRect].
+	Upright bool
 	// Scene is the text's own 3-D scene, nil for none (21.1.2.1.1 bodyPr
 	// scene3d, sp3d): its parallel camera maps the text alone, the shape
 	// staying as it is, its top bevel raises the edges of the glyphs, and

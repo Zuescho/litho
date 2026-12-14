@@ -257,7 +257,11 @@ func (b *builder) link(s *Shape, m typeset.Matrix, box typeset.Rect, parent *typ
 func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructElem) []typeset.Fragment {
 	box := s.Box
 	var txt *textResult
-	if s.Text != nil && len(s.Text.Paragraphs) > 0 {
+	level, upright := uprightRect(s, box)
+	switch {
+	case upright:
+		txt = b.shapeText(s.Text, nil, level)
+	case s.Text != nil && len(s.Text.Paragraphs) > 0:
 		txt = b.shapeText(s.Text, s.Geometry, box)
 		box = txt.box
 	}
@@ -333,6 +337,12 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 	out = append(out, b.stroke(wireLine(s), sol.Edges)...)
 	if txt != nil {
 		tm := textMatrix(s, box, txt.block)
+		if upright {
+			// The level text moves with its rectangle's centre alone.
+			cx, cy := level.X+float64(level.Width/2), level.Y+float64(level.Height/2)
+			x, y := apply(sm, cx, cy)
+			tm = translate(x-cx, y-cy)
+		}
 		ts := b.charged(b.textSolid(s, txt, box))
 		tb, faceClip := b.textBevel(s, txt, box)
 		out = append(out, ts.Under...)
@@ -373,3 +383,41 @@ func wireLine(s *Shape) *Line {
 // wireframeWidth is the width in points of the edges PowerPoint strokes
 // for the wireframe of a shape without a line, its default line's.
 const wireframeWidth = 0.75
+
+// uprightRect returns the rectangle the text of s, a geometry shape fitted
+// to box, is laid out in when it stays level (ECMA-376 Part 1, 21.1.2.1.1
+// bodyPr upright: "whether text should remain upright, regardless of the
+// transform applied to it and the accompanying shape transform"): the
+// shape's text rectangle, turned a quarter turn when the shape is turned
+// nearer a quarter turn than a half one, as [kidBox] turns a box, about
+// its own centre; the text is then drawn unturned with that centre where
+// the shape's transform puts it. It reports false for a shape that is not
+// turned, a body that is not upright, and text in a 3-D scene or warped.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: oox/tdf149538_upright.pptx's 161.25 by 168 point
+//     right arrow callout turned 289.4 degrees prints its 8-point Courier
+//     New text level in lines 168 points long, the length of its text
+//     rectangle's side of 168 points, its first line at the top of that
+//     rectangle turned a quarter turn about its centre, within 1.3 points.
+//   - litho/pptx: text-body-properties's 196.85 by 94.49 point rectangle
+//     turned 45 degrees prints "upright=1 in rotated shape" level on two
+//     lines, as a box 94.49 points wide would wrap it.
+func uprightRect(s *Shape, box typeset.Rect) (typeset.Rect, bool) {
+	if s.Text == nil || !s.Text.Upright || len(s.Text.Paragraphs) == 0 || s.Scene != nil || s.Text.Scene != nil || s.Text.Warp != nil {
+		return typeset.Rect{}, false
+	}
+	turn := math.Mod(math.Mod(s.Rotation, 360)+360, 360)
+	if !(turn > 0) {
+		return typeset.Rect{}, false
+	}
+	r := shape.TextRect(s.Geometry, box)
+	if q := math.Mod(turn, 180); q >= 45 && q < 135 {
+		r = typeset.Rect{
+			X: r.X + float64((r.Width-r.Height)/2), Y: r.Y + float64((r.Height-r.Width)/2),
+			Width: r.Height, Height: r.Width,
+		}
+	}
+	return r, true
+}

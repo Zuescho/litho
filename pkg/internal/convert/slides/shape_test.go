@@ -498,3 +498,48 @@ func TestShape_GroupKidKeepsItsShape(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_UprightText checks that the text of an upright body stays
+// level in a turned shape, laid out in the text rectangle turned a
+// quarter turn when the shape is turned nearer a quarter turn than a half
+// one, about the rectangle's centre, and that without it the text turns.
+func TestShape_UprightText(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		rot        float64
+		upright    bool
+		level      bool
+		x, maxLeft float64
+	}{
+		// 200 by 50 turned a quarter turn: a level box 50 wide from x 175.
+		{"quarter turn", 90, true, true, 175, 225},
+		// Turned 30 degrees: the box keeps its 200 points from x 100.
+		{"thirty degrees", 30, true, true, 100, 300},
+		{"not upright", 90, false, false, 0, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := box(100, 100, 200, 50, para("aaa bbb ccc ddd", arial(10)))
+			s.Rotation = tc.rot
+			s.Text.Upright = tc.upright
+			pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{})
+			rs := runs(pg.Pages[0])
+			if len(rs) == 0 {
+				t.Fatal("no text")
+			}
+			if !tc.level {
+				if near(rs[0].size, 10, 0.01) {
+					t.Errorf("text level %+v, want it turned with the shape", rs[0])
+				}
+				return
+			}
+			for _, r := range rs {
+				if !near(r.size, 10, 0.01) || r.x < tc.x-0.5 || r.x > tc.maxLeft {
+					t.Errorf("run %+v, want level text from x %v", r, tc.x)
+				}
+			}
+			if tc.rot == 90 && len(rs) < 2 {
+				t.Errorf("runs %+v, want the text wrapped at 50 points", rs)
+			}
+		})
+	}
+}
