@@ -21,6 +21,7 @@ const (
 	wholeFSType     = "its OS/2 fsType forbids subsetting"
 	wholeShared     = "its font descriptor serves a font given no subset"
 	wholeFormFont   = "the interactive form's default resources name the font"
+	wholeNoGlyphs   = "the font shows no glyphs"
 	wholeUnreadable = "the program could not be subset"
 	wholeRejected   = "validation rejects the subset"
 	wholeRequested  = "the caller asked for whole programs"
@@ -128,7 +129,9 @@ func (q *queuedFont) describe() string {
 // font the document shows that does not share the subset, which would draw
 // its own glyphs from the same program ([fontEmbedder.sharingWhole]), and
 // when the interactive form's default resources name the font, since a reader
-// filling a field draws characters no page shows (ISO 32000-1, 12.7.3.3).
+// filling a field draws characters no page shows (ISO 32000-1, 12.7.3.3), and
+// when none of the group's fonts show any glyphs (for example a font selected
+// only by kerning-only TJ arrays).
 //
 // # Corpus evidence
 //
@@ -182,6 +185,12 @@ func (e *fontEmbedder) subsetQueued(ctx context.Context, uses fontUses) error {
 		var gids []uint16
 		for _, q := range members {
 			gids = append(gids, q.plan.gids...)
+		}
+		if len(gids) == 0 {
+			for _, q := range members {
+				q.plan.whole = wholeNoGlyphs
+			}
+			continue
 		}
 		prog := members[0].plan.program
 		sub, glyphs, err := subsetProgram(ctx, prog, gids)

@@ -48,6 +48,29 @@ func ShownCharCodes(ops []content.Operation) map[string]map[byte]bool {
 	return out
 }
 
+// VisibleFonts returns the font resource names the content stream's text
+// operators show in a visible text rendering mode (rendering mode other than 3,
+// ISO 32000-1, 9.3.6), including operators that paint no character bytes such
+// as kerning-only TJ arrays ([-1112]TJ) or empty strings (() Tj).
+//
+// Font embedding rules (ISO 19005-1, 6.3.4; ISO 19005-2 and 19005-3,
+// 6.2.11.4.1; ISO 19005-4, 6.2.10.4.1; ISO 14289-1, 7.21.4.1; ISO 14289-2,
+// 8.4.5.5.1) apply to every visibly shown font even when no character code is
+// painted.
+func VisibleFonts(ops []content.Operation) map[string]bool {
+	usage := collectFontUsage(ops)
+	if usage == nil {
+		return nil
+	}
+	out := make(map[string]bool, len(usage))
+	for name, u := range usage {
+		if u.visible {
+			out[name] = true
+		}
+	}
+	return out
+}
+
 // collectFontUsage returns usage information for each font referenced in the
 // page content stream: whether it's used for visible rendering and which
 // character codes are referenced. Returns nil if ops is nil or empty (in which
@@ -2146,7 +2169,10 @@ func checkType0UsageRules(ctx context.Context, doc *document.Document, fontDict,
 			if binaryWidths != nil {
 				unitsPerEm := FontProgramUnitsPerEm(fontData)
 				rule := glyphWidthRule(profile)
-				if rule.Specification != "" {
+				// A parsed stream that painted zero bytes shows no glyph
+				// (ISO 19005-2, 6.2.11.5); skip CID width checks instead of
+				// falling through to the unparsed-stream /W sweep.
+				if rule.Specification != "" && (usage == nil || len(usage.charCodes) > 0) {
 					usedCIDs := type0UsedCIDs(ctx, doc, fontDict, usage)
 					results = append(results, checkCIDFontWidths(ctx, doc, cidFontDict, binaryWidths, unitsPerEm, fontName, pageNum, rule, usedCIDs)...)
 					results = append(results, checkType0NotdefWidth(ctx, doc, fontDict, cidFontDict, binaryWidths, unitsPerEm, fontName, pageNum, rule, usage)...)

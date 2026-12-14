@@ -76,10 +76,15 @@ func TestToUnicodeTrueTypeDifferencesNamesEveryShownCode(t *testing.T) {
 			if got := build(profile, "[ 33 /lithoglyphone ]", used(33)); len(got) == 0 {
 				t.Error("an unresolvable /Differences name must still require /ToUnicode")
 			}
-			// Without the shown codes there is nothing to prove, so the
-			// exemption must not fire on usage alone.
-			if got := build(profile, "[ 33 /bullet ]", used()); len(got) == 0 {
-				t.Error("no recorded codes must not earn the exemption by itself")
+			// When usage could not be collected, there are no recorded codes to
+			// prove the exemption, so /ToUnicode stays required.
+			if got := build(profile, "[ 33 /bullet ]", nil); len(got) == 0 {
+				t.Error("unknown usage must not earn the exemption by itself")
+			}
+			// A parsed stream that painted zero bytes shows no glyph, so
+			// per-glyph Unicode mapping rules do not fail.
+			if got := build(profile, "[ 33 /bullet ]", used()); len(got) != 0 {
+				t.Errorf("zero painted bytes show no glyph, got %v", got)
 			}
 		})
 	}

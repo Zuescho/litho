@@ -137,10 +137,10 @@ func fixFontEmbed(ctx context.Context, alloc *writer.ObjAllocator, doc *document
 	}
 	targets := make([]fontTarget, 0, len(uses.codes)+len(uses.inline))
 	for _, objNum := range slices.Sorted(maps.Keys(uses.codes)) {
-		targets = append(targets, fontTarget{objNum: objNum, codes: uses.codes[objNum], composite: uses.composite[objNum]})
+		targets = append(targets, fontTarget{objNum: objNum, codes: uses.codes[objNum], composite: uses.composite[objNum], visible: uses.visible[objNum]})
 	}
 	for _, use := range uses.inline {
-		targets = append(targets, fontTarget{site: &use.site, walked: use.font, codes: use.codes, composite: use.composite})
+		targets = append(targets, fontTarget{site: &use.site, walked: use.font, codes: use.codes, composite: use.composite, visible: use.visible})
 	}
 	var outcomes []fontOutcome
 	for i, t := range targets {
@@ -199,6 +199,7 @@ type fontTarget struct {
 	walked    ast.PdfDict
 	codes     map[byte]bool
 	composite []ast.PdfString
+	visible   bool
 }
 
 // fontRefusedError carries a refusal out of [fontEmbedder.embed].
@@ -312,7 +313,13 @@ func (e *fontEmbedder) embed(ctx context.Context, order int, t fontTarget) error
 		}
 	}
 	if len(shown) == 0 {
-		return nil
+		if !t.visible {
+			return nil
+		}
+		// A text-showing operator painting zero bytes (such as a kerning-only
+		// TJ array like [-1112]TJ or an empty string) still activates the font
+		// for embedding validation (ISO 19005-2, 6.2.11.4.1).
+		shown = []ast.PdfString{""}
 	}
 	embedRule := compliance.FontEmbeddingRule(e.profile)
 	before := compliance.JudgeFontShowing(ctx, e.doc, font, shown, e.profile)
@@ -813,7 +820,7 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 	}
 	toUnicode := cmap.AdobeCIDToUnicode(ordering)
 	cids := compliance.Type0ShownCIDs(ctx, e.doc, liveEncodingFont(e.alloc, font), shown)
-	if len(cids) == 0 {
+	if len(cids) == 0 && hasShownBytes(shown) {
 		return nil, FontRequest{}, fmt.Errorf("%w: the codes the document shows decode to no CID", ErrFontKind)
 	}
 	fd := liveDictValue(ctx, e.alloc, e.doc, desc["FontDescriptor"])
@@ -830,6 +837,16 @@ func (e *fontEmbedder) prepareComposite(ctx context.Context, font ast.PdfDict, s
 	}
 	c := &compositeFont{font: font, desc: desc, fd: fd, baseFont: baseFont, codes: req.Codes, toUnicode: toUnicode}
 	return c, req, nil
+}
+
+// hasShownBytes reports whether any string in shown carries at least one byte.
+func hasShownBytes(shown []ast.PdfString) bool {
+	for _, s := range shown {
+		if len(s) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // compositeFont is what planning a composite font reads from the file, which

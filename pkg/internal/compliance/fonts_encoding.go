@@ -1284,6 +1284,12 @@ func checkToUnicode(ctx context.Context, doc *document.Document, fontDict ast.Pd
 	if rule.Specification == "" {
 		return nil
 	}
+	// A parsed stream that painted zero bytes shows no glyph; Unicode mapping
+	// rules (ISO 19005-1, 6.3.8; ISO 19005-2, 6.2.11.7.2; ISO 14289-1, 7.21.7;
+	// ISO 14289-2, 8.4.5.8) judge shown glyphs.
+	if usage != nil && len(usage.charCodes) == 0 {
+		return nil
+	}
 
 	// Type3 fonts: PDF/A-4 tolerates a missing /ToUnicode map, but PDF/UA
 	// does not. ISO 14289-1 §7.21.7 and ISO 14289-2 §8.4.5.8 require every
@@ -1973,6 +1979,9 @@ func checkTrueTypeEncoding(ctx context.Context, doc *document.Document, fontDict
 func checkType0ToUnicode(ctx context.Context, doc *document.Document, type0Dict, cidFontDict ast.PdfDict, fontName string, pageNum int, profile string, usage *fontUsageInfo) []Violation {
 	rule := toUnicodeRule(profile)
 	if rule.Specification == "" {
+		return nil
+	}
+	if usage != nil && len(usage.charCodes) == 0 {
 		return nil
 	}
 

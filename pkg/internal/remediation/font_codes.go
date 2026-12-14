@@ -18,12 +18,19 @@ import (
 // document draw.
 type fontUses struct {
 	// codes holds, by font object number, every one-byte code a text operator
-	// shows with that font, in any stream that selects it.
+	// shows with that font, in any stream that selects it. Visibly shown fonts
+	// that paint zero bytes (such as kerning-only TJ arrays) carry an empty
+	// entry so every indirect font reached by text operators appears in keys.
 	codes map[int]map[byte]bool
 	// composite holds, by font object number, the distinct strings a text
 	// operator shows with each Type0 font, whose codes may be longer than one
 	// byte and so do not fit codes.
 	composite map[int][]ast.PdfString
+	// visible records each font object number shown in a visible text rendering
+	// mode (rendering mode other than 3, ISO 32000-1, 9.3.6), including text
+	// operators that paint no character bytes (such as kerning-only TJ arrays
+	// or empty strings).
+	visible map[int]bool
 	// drawn holds, at each page's index, the fonts the streams that page draws
 	// select, in the order the walk first reaches them: the page's content, the
 	// forms it draws, the tiling patterns it paints with and the glyph
@@ -45,10 +52,11 @@ type inlineFontUse struct {
 	// font is the dictionary as the walk first read it, which stands for a
 	// site no object number reaches.
 	font ast.PdfDict
-	// codes and composite mean what the fields of [fontUses] keyed by object
-	// number mean.
+	// codes, composite and visible mean what the fields of [fontUses] keyed by
+	// object number mean.
 	codes     map[byte]bool
 	composite []ast.PdfString
+	visible   bool
 	shownAt   map[ast.PdfString]bool
 }
 
@@ -257,7 +265,7 @@ func collectFontUses(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 	w := &fontCodeWalk{
 		alloc:    alloc,
 		doc:      doc,
-		uses:     fontUses{codes: make(map[int]map[byte]bool), composite: make(map[int][]ast.PdfString), drawn: make([][]ast.PdfObject, len(pages))},
+		uses:     fontUses{codes: make(map[int]map[byte]bool), composite: make(map[int][]ast.PdfString), visible: make(map[int]bool), drawn: make([][]ast.PdfObject, len(pages))},
 		visited:  make(map[int]bool),
 		listed:   make(map[int]bool),
 		shownAt:  make(map[int]map[ast.PdfString]bool),
@@ -318,17 +326,23 @@ func (w *fontCodeWalk) stream(ctx context.Context, ops []content.Operation, res 
 	}
 	fonts := liveDictValue(ctx, w.alloc, w.doc, res["Font"])
 	shown := compliance.ShownCharCodes(ops)
+	visible := compliance.VisibleFonts(ops)
 	strs := compliance.ShownStrings(ops)
-	for _, name := range slices.Sorted(maps.Keys(shown)) {
+	names := make(map[string]bool, len(shown)+len(visible))
+	for name := range shown {
+		names[name] = true
+	}
+	maps.Copy(names, visible)
+	for _, name := range slices.Sorted(maps.Keys(names)) {
 		entry, ok := fonts[ast.PdfName(name)]
 		if !ok {
 			continue
 		}
 		if font, inline := entry.(ast.PdfDict); inline {
-			w.recordInline(ctx, inlineFontSite{owner: owner, name: ast.PdfName(name)}, font, shown[name], strs[name])
+			w.recordInline(ctx, inlineFontSite{owner: owner, name: ast.PdfName(name)}, font, shown[name], strs[name], visible[name])
 			continue
 		}
-		w.record(ctx, entry, shown[name], strs[name])
+		w.record(ctx, entry, shown[name], strs[name], visible[name])
 	}
 	if depth >= w.doc.Limits().MaxFormDepth {
 		return
@@ -354,9 +368,9 @@ func (w *fontCodeWalk) stream(ctx context.Context, ops []content.Operation, res 
 }
 
 // record adds codes to what the font entry names shows, strs too when it is a
-// Type0 font, and lists it for the page being walked when no page listed it
-// before.
-func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes map[byte]bool, strs []ast.PdfString) {
+// Type0 font, marks it visible when shown in a visible rendering mode, and
+// lists it for the page being walked when no page listed it before.
+func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes map[byte]bool, strs []ast.PdfString, isVisible bool) {
 	ref, ok := entry.(ast.PdfIndirectRef)
 	if !ok || ref.ObjectNum <= 0 {
 		return
@@ -367,6 +381,9 @@ func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes ma
 		w.uses.codes[ref.ObjectNum] = set
 	}
 	maps.Copy(set, codes)
+	if isVisible {
+		w.uses.visible[ref.ObjectNum] = true
+	}
 	if len(strs) > 0 && w.subtype(ctx, ref) == "Type0" {
 		seen := w.shownAt[ref.ObjectNum]
 		if seen == nil {
@@ -386,9 +403,9 @@ func (w *fontCodeWalk) record(ctx context.Context, entry ast.PdfObject, codes ma
 	}
 }
 
-// recordInline adds codes, and strs for a Type0 font, to what the font
-// dictionary written inline at site shows.
-func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, font ast.PdfDict, codes map[byte]bool, strs []ast.PdfString) {
+// recordInline adds codes, strs for a Type0 font, and visibility to what the
+// font dictionary written inline at site shows.
+func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, font ast.PdfDict, codes map[byte]bool, strs []ast.PdfString, isVisible bool) {
 	key := site.chain(ctx, w.alloc, w.doc).key
 	if key == "" {
 		// The owner no longer resolves to the dictionary the walk read, so the
@@ -402,6 +419,9 @@ func (w *fontCodeWalk) recordInline(ctx context.Context, site inlineFontSite, fo
 		w.uses.inline = append(w.uses.inline, use)
 	}
 	maps.Copy(use.codes, codes)
+	if isVisible {
+		use.visible = true
+	}
 	if subtype, _ := document.ResolveName(ctx, w.doc, font["Subtype"]); subtype != "Type0" {
 		return
 	}
