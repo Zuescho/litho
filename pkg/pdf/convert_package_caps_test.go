@@ -58,5 +58,8 @@ func TestConvert_PackageEntryCapIsOneForEveryFormat(t *testing.T) {
 		if !errors.Is(err, ErrConvertInputTooLarge) {
 			t.Errorf("%s of 70,000 entries: %v, want ErrConvertInputTooLarge", tc.format, err)
 		}
+		if errors.Is(err, ErrConvertMemoryBudget) {
+			t.Errorf("%s of 70,000 entries: %v is a cap's refusal, not the memory budget's", tc.format, err)
+		}
 	}
 }

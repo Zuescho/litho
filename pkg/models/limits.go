@@ -176,7 +176,7 @@ type Limits struct {
 	// [github.com/gotenberg/litho/pkg/pdf.WithConvertFontDirs] says what they
 	// hold. Each is charged before it is taken, so a conversion past the
 	// budget fails with
-	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge], naming
+	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertMemoryBudget], naming
 	// what was being held, before it takes the memory and without finishing
 	// its work. Nothing is written.
 	//

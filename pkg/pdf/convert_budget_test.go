@@ -222,8 +222,8 @@ func TestConvert_JustOverTheBudget(t *testing.T) {
 			}
 			err := convert(lo)
 			t.Logf("refused from %d units: %v", lo, err)
-			if !errors.Is(err, ErrConvertInputTooLarge) || !strings.Contains(err.Error(), "memory budget exceeded") {
-				t.Errorf("%d units: %v, want ErrConvertInputTooLarge from the memory budget", lo, err)
+			if !errors.Is(err, ErrConvertMemoryBudget) || !errors.Is(err, ErrConvertInputTooLarge) {
+				t.Errorf("%d units: %v, want ErrConvertMemoryBudget wrapping ErrConvertInputTooLarge", lo, err)
 			}
 		})
 	}

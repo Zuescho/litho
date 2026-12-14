@@ -876,12 +876,21 @@ var (
 	// a document whose elements, cascade, boxes, parts or cells pass the
 	// converter's caps, and for one the
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertMemoryBytes]
-	// budget cannot hold, in every format. Nothing is written. The message
-	// tells the two apart: a refusal by the budget says "memory budget
-	// exceeded" and names what was being held, which a larger budget lets
-	// through; a cap names itself, and no budget lets it through (see
-	// Refusals and caps in [Conversion]).
+	// budget cannot hold, in every format. Nothing is written. A refusal by
+	// the budget also wraps [ErrConvertMemoryBudget]; a cap names itself in
+	// the message, and no budget lets it through (see Refusals and caps in
+	// [Conversion]).
 	ErrConvertInputTooLarge = limits.ErrInputTooLarge
+
+	// ErrConvertMemoryBudget is returned, wrapped in an error naming what
+	// was being held, by a [Conversion] whose source would make it hold more
+	// than
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertMemoryBytes],
+	// in every format. Nothing is written. It wraps
+	// [ErrConvertInputTooLarge], so a caller that checks for that error
+	// finds a budget refusal too; a larger budget converts the document,
+	// which no other refusal allows.
+	ErrConvertMemoryBudget = limits.ErrMemoryBudget
 
 	// ErrConvertTooManyPages is returned, wrapped, by a [Conversion] when the
 	// layout needs more than

@@ -204,9 +204,9 @@ func (k convertKind) name() string {
 //
 //   - The memory budget: the source would make the conversion hold more
 //     than [models.Limits.MaxConvertMemoryBytes]. The error wraps
-//     [ErrConvertInputTooLarge], and its message says "memory budget
-//     exceeded" and names what was being held. A larger budget converts
-//     the document.
+//     [ErrConvertMemoryBudget], which wraps [ErrConvertInputTooLarge], and
+//     its message names what was being held. A larger budget converts the
+//     document.
 //   - A cap on the source: its bytes past
 //     [models.Limits.MaxConvertInputBytes], its pages past
 //     [models.Limits.MaxConvertPages] ([ErrConvertTooManyPages]), or a

@@ -91,7 +91,7 @@ func ExampleConversion_WriteTo() {
 		switch {
 		case err == nil:
 			fmt.Println("converted")
-		case errors.Is(err, pdf.ErrConvertInputTooLarge) && strings.Contains(err.Error(), "memory budget exceeded"):
+		case errors.Is(err, pdf.ErrConvertMemoryBudget):
 			fmt.Println("refused by the memory budget")
 		case pdf.IsInvalidInput(err):
 			fmt.Println("refused: the input is at fault")
