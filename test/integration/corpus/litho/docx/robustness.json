@@ -4,6 +4,10 @@
     "require": ["Hostile marker text"],
     "why": "512 content controls bound to the last node of a store of 100,000 elements: the bindings stop once they visited 4 million nodes, the controls past that keep their cached text."
   },
+  "hostile-check-boxes": {
+    "result": "any",
+    "why": "100,000 legacy check boxes (FORMCHECKBOX) in 5,000 paragraphs: each box shares the document's styles, so the boxes are printed or refused within the memory bound."
+  },
   "hostile-deep-content-controls": {
     "result": "ErrConvertInputTooLarge",
     "why": "5,000 nested content controls, past the nesting depth a part may have."

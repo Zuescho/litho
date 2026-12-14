@@ -16,6 +16,7 @@ import (
 // holds, short of what the input cap refuses outright.
 const (
 	shapeFlood    = 100_000
+	checkBoxFlood = 100_000
 	pathFlood     = 500_000
 	paraFlood     = 20_000
 	mergeFlood    = 100_000
@@ -181,6 +182,11 @@ func docxHostile() []hostileDoc {
 		{"deep-content-controls", withBodyContent("docx", func() string {
 			return strings.Repeat(`<w:sdt><w:sdtPr/><w:sdtContent>`, structureNesting) + `<w:p><w:r><w:t>deep</w:t></w:r></w:p>` +
 				strings.Repeat(`</w:sdtContent></w:sdt>`, structureNesting)
+		})},
+		{"check-boxes", withBodyContent("docx", func() string {
+			box := `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox><w:size w:val="6"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
+				`<w:r><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
+			return repeatBlocks(checkBoxFlood/20, func(int) string { return `<w:p>` + strings.Repeat(box, 20) + `</w:p>` })
 		})},
 		{"field-nesting", withBodyContent("docx", func() string {
 			begin := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF 1 = 1 </w:instrText></w:r>`
