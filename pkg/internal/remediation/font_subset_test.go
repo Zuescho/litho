@@ -642,8 +642,8 @@ func TestFixFontEmbed_SubsetIsDeterministic(t *testing.T) {
 }
 
 // A font that kerning-only TJ arrays select shows no glyph, and its subset
-// keeps one, the space, so that its cmap maps a code: the whole program would
-// otherwise go in for a font that paints nothing.
+// keeps one, so that the program still maps or names a glyph: the whole
+// program would otherwise go in for a font that paints nothing.
 func TestFixFontEmbed_SubsetsFontsShowingNoGlyphs(t *testing.T) {
 	t.Parallel()
 	stream := "BT 72 700 Td /F1 12 Tf [-1112] TJ /F2 12 Tf [-500] TJ ET"
@@ -667,6 +667,19 @@ func TestFixFontEmbed_SubsetsFontsShowingNoGlyphs(t *testing.T) {
 		glyphs, _ := truetype.NumGlyphs(program)
 		if !subsetTagged.MatchString(string(base)) || glyphs != 2 {
 			t.Errorf("%s F1: /BaseFont %q with %d glyphs, want a subset of .notdef and the space: %v", profile, base, glyphs, report.Fixed)
+		}
+
+		// The CFF program serving Times-Roman maps no code: it names its
+		// glyphs, and the subset keeps the lowest of them.
+		serif := pageFont(t, doc, "F2")
+		serifBase, _ := serif["BaseFont"].(ast.PdfName)
+		_, serifProgram := fontProgram(t, doc, serif)
+		info, err := cff.ReadInfo(serifProgram)
+		if err != nil {
+			t.Fatalf("%s F2: %v", profile, err)
+		}
+		if !subsetTagged.MatchString(string(serifBase)) || info.Glyphs != 2 {
+			t.Errorf("%s F2: /BaseFont %q with %d glyphs, want a subset of .notdef and one named glyph: %v", profile, serifBase, info.Glyphs, report.Fixed)
 		}
 
 		if embed, presence, width := embeddingFindingsAt(t, doc, profile); embed+presence+width != 0 {

@@ -402,7 +402,9 @@ func (e *fontEmbedder) encodingObjects() map[*queuedFont]*ast.PdfIndirectRef {
 
 // placeholderGlyph returns the glyph a subset keeps when its fonts show none:
 // the space, else the glyph of the lowest code the program's Unicode, then
-// symbol, cmap maps. It reports false when the program maps no code.
+// symbol, cmap maps, else the lowest glyph but .notdef that the program names,
+// which is how a CFF program serving a Type 1 font is reached. It reports
+// false when the program maps and names no glyph.
 func placeholderGlyph(prog *suppliedProgram) (uint16, bool) {
 	for _, cmap := range []map[uint16]uint16{prog.unicode, prog.symbol} {
 		if gid, ok := cmap[' ']; ok {
@@ -412,7 +414,19 @@ func placeholderGlyph(prog *suppliedProgram) (uint16, bool) {
 			return cmap[slices.Min(slices.Collect(maps.Keys(cmap)))], true
 		}
 	}
-	return 0, false
+	if gid, ok := prog.names["space"]; ok && gid != 0 {
+		return gid, true
+	}
+	var named []uint16
+	for _, gid := range prog.names {
+		if gid != 0 {
+			named = append(named, gid)
+		}
+	}
+	if len(named) == 0 {
+		return 0, false
+	}
+	return slices.Min(named), true
 }
 
 // subsetProgram returns prog cut down to .notdef, the glyphs of gids and what
