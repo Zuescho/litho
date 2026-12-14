@@ -7,6 +7,7 @@ import (
 	"math"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -107,9 +108,12 @@ type reader struct {
 	cells          int
 	// doc is the document being read, which the charts' series read
 	// their values from when their part holds no cache.
-	doc      *sheet.Document
-	warnings []typeset.Warning
-	warned   map[string]bool
+	doc *sheet.Document
+	// chartCells holds the values each chart range read from the cells
+	// ([reader.chartData]).
+	chartCells map[chartRange][]chart.Value
+	warnings   []typeset.Warning
+	warned     map[string]bool
 	// effectPixels counts the pixels of the drawings' effects, against
 	// effect.MaxPagePixels.
 	effectPixels effect.Page

@@ -1,12 +1,16 @@
 package xlsx
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestRangeValues_ReadsTheNamedSheetsCells(t *testing.T) {
@@ -117,5 +121,34 @@ func TestCellValues_ReadsAtMostASeriesPoints(t *testing.T) {
 	ref := strings.Repeat("S!$A$1:$A$1048576,", maxAreas-1) + "S!$A$1:$A$1048576"
 	if got := r.cellValues(ref, false); len(got) != chart.MaxPoints || cap(got) > 2*chart.MaxPoints {
 		t.Errorf("%d values, capacity %d; want %d", len(got), cap(got), chart.MaxPoints)
+	}
+}
+
+// TestChartData_ReadsARangeOnceAndChargesIt checks that a chart range is
+// read from the cells once for every chart and drawing of a chart that
+// names it, its values charged to the budget, and that a range the budget
+// cannot hold reads nothing.
+func TestChartData_ReadsARangeOnceAndChargesIt(t *testing.T) {
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 4 << 20})
+	defer done()
+	r := &reader{ctx: ctx}
+	reads := 0
+	read := func(n int) func() []chart.Value {
+		return func() []chart.Value { reads++; return make([]chart.Value, n) }
+	}
+	k := chartRange{ref: "S!$A$1:$A$100"}
+	for range 10 {
+		if got := r.chartData(k, read(100)); len(got) != 100 {
+			t.Fatalf("%d values", len(got))
+		}
+	}
+	if reads != 1 || mem.Held() != 100*chartValueCost {
+		t.Errorf("%d reads, %d bytes held; want 1 and %d", reads, mem.Held(), 100*chartValueCost)
+	}
+	if got := r.chartData(chartRange{ref: "S!$A$1:$A$100", visible: true}, read(100)); len(got) != 100 || reads != 2 {
+		t.Errorf("the visible cells of the range read with the others")
+	}
+	if got := r.chartData(chartRange{ref: "S!$B:$B"}, read(chart.MaxPoints*4)); got != nil || !errors.Is(mem.Err(), limits.ErrMemoryBudget) {
+		t.Errorf("a range past the budget gives %d values, budget %v", len(got), mem.Err())
 	}
 }
