@@ -183,6 +183,34 @@ func TestGroupMembersAtTheirOffsets(t *testing.T) {
 	}
 }
 
+// TestHeaderFrameAgainstPage locks that a header's drawing placed against
+// the page sits at its offsets from the page's left and top edges, not
+// from the header's (see [hfFields.pagePlace]).
+func TestHeaderFrameAgainstPage(t *testing.T) {
+	auto := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties fo:padding="0cm" fo:border="none" style:wrap="none" style:vertical-pos="from-top" style:vertical-rel="page" style:horizontal-pos="from-left" style:horizontal-rel="page"/></style:style>` +
+		`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="3cm" fo:margin-right="2cm"/><style:header-style><style:header-footer-properties fo:min-height="0cm"/></style:header-style><style:footer-style><style:header-footer-properties fo:min-height="0cm"/></style:footer-style></style:page-layout>`
+	frame := func(name, y string) string {
+		return `<text:p><draw:frame draw:style-name="fr" text:anchor-type="paragraph" svg:x="1cm" svg:y="` + y + `" svg:width="3cm" svg:height="2cm"><draw:text-box><text:p>` + name + `</text:p></draw:text-box></draw:frame>Part</text:p>`
+	}
+	masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header>` + frame("HEAD", "5cm") + `</style:header><style:footer>` + frame("FOOT", "20cm") + `</style:footer></style:master-page>`
+	pg := convertDoc(t, doc{autoStyles: auto, masters: masters, body: `<text:p>Body</text:p>`}.flat(), office.Options{}).Pages[0]
+	want := map[string]float64{"HEAD": 141.73, "FOOT": 566.93}
+	for _, r := range runs(pg) {
+		name := strings.TrimSpace(r.text)
+		top, ok := want[name]
+		if !ok {
+			continue
+		}
+		delete(want, name)
+		if !near(r.x, 28.35, 0.1) || r.y < top || r.y > top+20 {
+			t.Errorf("%s at %.2f, %.2f, want x 28.35 and its line under y %.2f", name, r.x, r.y, top)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("not printed: %v", want)
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see

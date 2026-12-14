@@ -279,6 +279,11 @@ type hfFields struct {
 	// front collects the part's drawings Writer paints in the
 	// foreground ([builder.place]).
 	front []*layout.Node
+	// geom is the part's placement, top the top of its box on the page
+	// and pageW the page's width, which place a drawing against the page
+	// ([hfFields.pagePlace]).
+	geom       *hfGeom
+	top, pageW float64
 }
 
 // heading is a text:h of the content tree, for the outline.

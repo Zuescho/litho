@@ -754,6 +754,7 @@ func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 			if hf, ok := b.heightFrame(n, g); ok {
 				b.heightFrames = append(b.heightFrames, hf)
 			}
+		case b.hf != nil && b.hf.pagePlace(&st, g):
 		case paraRel(g.hrel):
 			st.Left = css.Pts(alignX(g, b.contentWidth()))
 			if b.hf == nil && g.hrel != "paragraph-content" && (g.hpos == "" || g.hpos == "from-left") {
@@ -1134,6 +1135,65 @@ func (b *builder) pagePosition(g frameGeom) (float64, float64) {
 		y = y1 - h
 	}
 	return x, y
+}
+
+// pagePlace sets on st the offsets of a header's or footer's drawing of
+// geometry g that Writer places against the page box horizontally (ODF
+// 1.3, Part 3, 20.291 style:horizontal-rel page, page-start-margin and
+// page-end-margin) and against the page's top vertically (20.387
+// style:vertical-rel page, from-top or top), in the coordinates of the
+// part's box, and reports whether g places it so horizontally. A drawing
+// it does not place keeps its offsets from the part's box.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/allow-overlap.odt anchors in its header
+//     a shape of style:horizontal-rel page at svg:x 3.014 cm, on a page
+//     of 3 cm left margin; LibreOffice prints its left edge 3.0 cm from
+//     the page's.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, on a page of 3 cm
+//     left and 2 cm top margins, a header's frame of relations page at
+//     1 cm, 5 cm prints its text at 28.35, 142.26 pt, one of horizontal
+//     relation page-content at 1 cm, 8 cm at 113.40, 227.26, and a
+//     footer's of relations page at 1 cm, 20 cm at 28.35, 567.46.
+func (h *hfFields) pagePlace(st *css.Style, g frameGeom) bool {
+	hg := h.geom
+	if hg == nil {
+		return false
+	}
+	if g.vrel == "page" && (g.vpos == "" || g.vpos == "from-top" || g.vpos == "top") {
+		y := g.y
+		if g.vpos == "top" {
+			y = 0
+		}
+		st.Top = css.Pts(y - h.top - usedWidth(hg.border[css.Top]))
+	}
+	var x0, x1 float64
+	switch g.hrel {
+	case "page":
+		x0, x1 = 0, h.pageW
+	case "page-start-margin":
+		x0, x1 = 0, hg.x
+	case "page-end-margin":
+		x0, x1 = hg.x+hg.w, h.pageW
+	default:
+		return false
+	}
+	w := 0.0
+	if g.hasW {
+		w = g.w
+	}
+	x := x0 + g.x
+	switch g.hpos {
+	case "left", "inside":
+		x = x0
+	case "center":
+		x = x0 + float64((x1-x0-w)/2)
+	case "right", "outside":
+		x = x1 - w
+	}
+	st.Left = css.Pts(x - hg.x - usedWidth(hg.border[css.Left]))
+	return true
 }
 
 // maxZIndex bounds the draw:z-index read: 1,048,575. Anti-DoS guard, not

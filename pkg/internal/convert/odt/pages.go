@@ -803,10 +803,10 @@ const maxSubLayoutPages = 2
 
 // hfNodes builds the content of a header or footer for the page number
 // of pages, after pages following it.
-func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string, page int) []*layout.Node {
+func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string, page int, top, pageW float64) []*layout.Node {
 	b := f.b
 	saved, savedScope := b.hf, b.scope
-	b.hf = &hfFields{number: number, count: pages, format: format, after: after, page: page, footer: g.footer}
+	b.hf = &hfFields{number: number, count: pages, format: format, after: after, page: page, footer: g.footer, geom: g, top: top, pageW: pageW}
 	b.scope = odf.ScopeStyles
 	if b.pkg.Flat {
 		b.scope = odf.ScopeContent
@@ -841,7 +841,7 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 	if f.b.fonts == nil {
 		return 0
 	}
-	nodes := f.hfNodes(g, 1, max(pages, 1), max(pages-1, 0), "1", 0)
+	nodes := f.hfNodes(g, 1, max(pages, 1), max(pages-1, 0), "1", 0, 0, g.x+g.w)
 	st := baseStyle()
 	st.Display = css.Block
 	across, _ := g.edges()
@@ -936,7 +936,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 			hg.boxStyle(st)
 			st.Height = css.Pts(max(hg.h-down, 0))
 		}
-		rn.Children = append(rn.Children, &layout.Node{Kind: layout.Element, Style: st, ID: hfPartIDs[k], Children: f.hfNodes(hg, e.number, count, after, part.format, info.Index+1)})
+		rn.Children = append(rn.Children, &layout.Node{Kind: layout.Element, Style: st, ID: hfPartIDs[k], Children: f.hfNodes(hg, e.number, count, after, part.format, info.Index+1, y, e.box.Width)})
 	}
 	opts := layout.Options{
 		Page: layout.PageBox{Width: e.box.Width, Height: pageH}, MaxPages: maxSubLayoutPages,
