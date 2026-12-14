@@ -1089,6 +1089,33 @@ func (d *dim) tickText(v float64) string {
 	return formatLabel(d.format, v, d.loc)
 }
 
+// tickInk returns the colour the section of d's number format that
+// formats the tick value v names ([Red], [Color10]), ok false when it
+// names none. Office prints a value axis's labels in that colour; the
+// text of a code without a bracket names none and is not formatted
+// again.
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: chart2/tdf137691_dataTable.pptx, PowerPoint: the
+//     value axis of format "$"#,##0_);[Red]("$"#,##0) prints its four
+//     negative labels, ($700,000) to ($100,000), in red (1 0 0 rg) and its
+//     positive ones in the axis's grey; the data table under the plot
+//     prints its negative values, of the same format, in black.
+func (d *dim) tickInk(v float64) (typeset.Color, bool) {
+	if !strings.Contains(d.format, "[") {
+		return typeset.Color{}, false
+	}
+	if d.ax != nil && d.ax.DisplayUnit > 0 {
+		v /= d.ax.DisplayUnit
+	}
+	r := formatValue(d.format, v, d.loc)
+	if !r.HasColor {
+		return typeset.Color{}, false
+	}
+	return typeset.Color{R: r.Color.R, G: r.Color.G, B: r.Color.B, A: r.Color.A}, true
+}
+
 // placeLabels lays out d's tick labels along its axis.
 func (rd *renderer) placeLabels(d *dim) {
 	d.labels = d.labels[:0]
@@ -1140,6 +1167,9 @@ func (rd *renderer) placeLabels(d *dim) {
 		return
 	}
 	var items []item
+	// inks holds the colour a value label's format section names, nil
+	// when none names one (tickInk).
+	var inks []typeset.Color
 	// slot is the distance between a horizontal category axis's ticks,
 	// which maxW takes a share of.
 	maxW, slot := 0.0, 0.0
@@ -1171,8 +1201,18 @@ func (rd *renderer) placeLabels(d *dim) {
 			}
 		}
 	default:
-		for _, v := range d.sc.ticks() {
+		ticks := d.sc.ticks()
+		for i, v := range ticks {
 			items = append(items, item{d.tickText(v), d.sc.frac(v)})
+			if !rd.office() {
+				continue
+			}
+			if c, ok := d.tickInk(v); ok {
+				if inks == nil {
+					inks = make([]typeset.Color, len(ticks))
+				}
+				inks[i] = c
+			}
 		}
 	}
 	breakable := d.category && (d.ax == nil || !d.ax.NoBreak)
@@ -1183,7 +1223,11 @@ func (rd *renderer) placeLabels(d *dim) {
 	measure := func(st TextStyle, maxW float64) []*block {
 		bs := make([]*block, len(items))
 		for i, it := range items {
-			bs[i] = rd.measure(it.text, st, maxW)
+			s := st
+			if i < len(inks) && inks[i].A > 0 {
+				s.Color = inks[i]
+			}
+			bs[i] = rd.measure(it.text, s, maxW)
 		}
 		return bs
 	}

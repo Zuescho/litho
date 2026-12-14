@@ -1,9 +1,11 @@
 package chart
 
 import (
+	"context"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -100,6 +102,36 @@ func TestTruncateLabel(t *testing.T) {
 	for _, tt := range tests {
 		if got := truncateLabel(tt.s, tt.w, tt.excess); got != tt.want {
 			t.Errorf("truncateLabel(%q, %v, %v) = %q, want %q", tt.s, tt.w, tt.excess, got, tt.want)
+		}
+	}
+}
+
+// TestRender_OfficeTickInk prints a value axis's labels in the colour
+// their format's section names under Office's rules, the others in the
+// axis's own, and every label in the axis's colour under LibreOffice's.
+func TestRender_OfficeTickInk(t *testing.T) {
+	grey := typeset.Color{R: 0.35, G: 0.35, B: 0.35, A: 1}
+	red := typeset.Color{R: 1, A: 1}
+	for _, office := range []bool{true, false} {
+		c := officeChart(-2, 1, 3)
+		if !office {
+			c.Rules = LibreOfficeRules
+		}
+		c.Axes[1].Format = "0;[Red]-0"
+		c.Axes[1].Style = TextStyle{Size: 10, Color: grey}
+		frags := Render(context.Background(), ahem(t), c, chartRect)
+		got := map[string]typeset.Color{}
+		walk(frags, 0, func(f typeset.Fragment, _ int) {
+			if tx, ok := f.(*typeset.Text); ok {
+				got[textOf(tx)] = tx.Color
+			}
+		})
+		neg, pos := got["-2"], got["2"]
+		if office && (!near(neg, red) || !near(pos, grey)) {
+			t.Errorf("Office: -2 in %+v, 2 in %+v; want red and grey", neg, pos)
+		}
+		if !office && (!near(neg, grey) || !near(pos, grey)) {
+			t.Errorf("LibreOffice: -2 in %+v, 2 in %+v; want grey", neg, pos)
 		}
 	}
 }

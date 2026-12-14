@@ -16,8 +16,14 @@ import (
 // the code names a locale of its own ([$-407]). A label is never "###": a
 // chart has no column to fit.
 func formatLabel(code string, v float64, loc models.Locale) string {
+	return formatValue(code, v, loc).Text
+}
+
+// formatValue is formatLabel's result whole: its text and the colour its
+// section names.
+func formatValue(code string, v float64, loc models.Locale) numfmt.Result {
 	if !numeric.Finite(v) {
-		return ""
+		return numfmt.Result{}
 	}
 	f := numfmt.General
 	if code != "" {
@@ -28,7 +34,7 @@ func formatLabel(code string, v float64, loc models.Locale) string {
 	if !strings.Contains(code, "[$-") {
 		f = f.WithLocale(loc)
 	}
-	return f.Apply(numfmt.Value{Kind: numfmt.Number, Number: v}).Text
+	return f.Apply(numfmt.Value{Kind: numfmt.Number, Number: v})
 }
 
 // formatGeneral formats the index v in the General format.
