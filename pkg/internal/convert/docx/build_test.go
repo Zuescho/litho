@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestTrailingLineBreak gives the mark of a paragraph that ends with a
@@ -327,5 +328,48 @@ func TestTabs_StopsBounded(t *testing.T) {
 	}
 	if n := len(ps[0].Style.TabStops); n == 0 || n > maxTabStops+1 {
 		t.Errorf("the paragraph keeps %d tab stops, want 1 to %d", n, maxTabStops+1)
+	}
+}
+
+// TestTabs_CutStopsReported reports the tab stops past maxTabStops once a
+// conversion, whether a paragraph's own list passes the cap or its style's
+// and its own pass it together, and reports nothing at the cap.
+func TestTabs_CutStopsReported(t *testing.T) {
+	t.Parallel()
+	tabs := func(n, from int) string {
+		var b strings.Builder
+		b.WriteString(`<w:tabs>`)
+		for i := range n {
+			fmt.Fprintf(&b, `<w:tab w:val="left" w:pos="%d"/>`, (from+i)*100)
+		}
+		b.WriteString(`</w:tabs>`)
+		return b.String()
+	}
+	para := func(style string, n, from int) string {
+		return `<w:p><w:pPr><w:pStyle w:val="` + style + `"/>` + tabs(n, from) + `</w:pPr><w:r><w:t>a</w:t></w:r></w:p>`
+	}
+	styles := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:styleId="T"><w:pPr>` + tabs(40, 0) + `</w:pPr></w:style></w:styles>`}
+	for name, c := range map[string]struct {
+		body string
+		cuts int
+	}{
+		"at the cap":          {para("", maxTabStops, 0) + para("T", maxTabStops-40, 40), 0},
+		"own list past it":    {para("", maxTabStops+1, 0), 1},
+		"with its style":      {para("T", 40, 40), 1},
+		"two paragraphs past": {para("", maxTabStops+1, 0) + para("T", 40, 40), 1},
+	} {
+		doc := convertBytes(t, docx(t, c.body, styles), office.Options{})
+		cuts := 0
+		for _, w := range doc.Warnings {
+			if w.Code == warn.LimitReached && strings.Contains(w.Message, "tab stops") {
+				cuts++
+				if w.Effect != warn.Omitted {
+					t.Errorf("%s: effect %v, want omitted", name, w.Effect)
+				}
+			}
+		}
+		if cuts != c.cuts {
+			t.Errorf("%s: %d tab stop warnings, want %d: %+v", name, cuts, c.cuts, doc.Warnings)
+		}
 	}
 }

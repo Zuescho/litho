@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -608,11 +609,15 @@ func (b *builder) tabStops(ts *odf.Element, indent float64) []css.TabStop {
 	}
 	for _, t := range ts.All(odf.NSStyle, "tab-stop") {
 		pos, ok := odf.Length(t.A(odf.NSStyle, "position"))
-		if !ok || pos < 0 || len(out) >= maxTabStops {
+		if !ok || pos < 0 {
 			continue
 		}
 		if pos < indent {
 			continue
+		}
+		if len(out) >= maxTabStops {
+			b.warn("tab stops", warn.LimitReached, warn.Omitted, fmt.Sprintf("a paragraph's tab stops past %d are left out", maxTabStops))
+			break
 		}
 		stop := css.TabStop{Pos: pos - indent, Align: tabTypes[t.A(odf.NSStyle, "type")]}
 		switch t.A(odf.NSStyle, "leader-text") {

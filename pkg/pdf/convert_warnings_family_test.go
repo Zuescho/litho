@@ -204,3 +204,38 @@ func TestConvertWarnings_ReportCapped(t *testing.T) {
 		t.Errorf("last warning %+v", last)
 	}
 }
+
+// TestConvertWarnings_FontFamiliesPastTheCap reports a font-family list
+// cut to its first 64 families once a conversion, wherever the lists
+// stand, and reports nothing for lists of 64.
+func TestConvertWarnings_FontFamiliesPastTheCap(t *testing.T) {
+	t.Parallel()
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	list := func(n int) string {
+		names := make([]string, n)
+		for i := range names {
+			names[i] = fmt.Sprintf("f%d", i)
+		}
+		return strings.Join(names, ", ")
+	}
+	for n, want := range map[int]int{64: 0, 65: 1} {
+		l := list(n)
+		src := `<style>p { font-family: ` + l + ` } h1 { font: 12px ` + l + ` }</style><h1>a</h1><p>b</p><p style="font-family: ` + l + `">c</p>`
+		rep, err := FromHTML(strings.NewReader(src), fonts).WriteTo(context.Background(), &bytes.Buffer{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := 0
+		for _, w := range rep.Warnings {
+			if w.Code == models.WarningLimitReached && strings.Contains(w.Message, "font-family") {
+				got++
+				if w.Effect != models.EffectApproximated {
+					t.Errorf("%d families: effect %v, want approximated", n, w.Effect)
+				}
+			}
+		}
+		if got != want {
+			t.Errorf("%d families: %d font-family warnings, want %d: %+v", n, got, want, rep.Warnings)
+		}
+	}
+}

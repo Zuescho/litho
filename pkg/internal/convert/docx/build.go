@@ -1165,6 +1165,9 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	// one before the content box is dropped. A hanging indent is a stop of
 	// its own (17.3.1.37). The slice is never nil, so that the paragraph
 	// lays its tabs out the Office way.
+	if pp.tabsCut {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("a paragraph's tab stops past %d are left out", maxTabStops))
+	}
 	stops := make([]css.TabStop, 0, len(pp.tabs)+1)
 	for _, t := range pp.tabs {
 		s := t.stop

@@ -4,6 +4,8 @@ import (
 	"math"
 	"slices"
 	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // fontSizeKeywords numbers the absolute-size keywords (CSS Fonts 4, 2.5),
@@ -197,8 +199,8 @@ const maxFontFamilies = 64
 // invalid. A string that spells a generic keyword names a family, not the
 // generic (CSS Fonts 4, 2.1.1): it keeps its double quotes, which the text
 // stack reads as that mark. The list keeps its first [maxFontFamilies]
-// families, the whole of it still parsed.
-func parseFontFamily(v []token, _ *declCtx) (any, bool) {
+// families, the whole of it still parsed, and a longer one is reported.
+func parseFontFamily(v []token, c *declCtx) (any, bool) {
 	var out []string
 	for _, part := range splitCommas(v) {
 		if len(part) == 0 {
@@ -232,7 +234,13 @@ func parseFontFamily(v []token, _ *declCtx) (any, bool) {
 		}
 		out = append(out, strings.Join(words, " "))
 	}
-	return slices.Clip(out[:min(len(out), maxFontFamilies)]), len(out) > 0
+	if len(out) > maxFontFamilies {
+		if c != nil {
+			c.warn(warn.LimitReached, warn.Approximated, "a font-family list of more than %d families keeps its first %d", maxFontFamilies, maxFontFamilies)
+		}
+		out = out[:maxFontFamilies]
+	}
+	return slices.Clip(out), len(out) > 0
 }
 
 // weightSpec is a specified font-weight: a number, or a relative step.

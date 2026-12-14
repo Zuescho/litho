@@ -225,10 +225,9 @@ func (k convertKind) name() string {
 // picture past [models.Limits.MaxImagePixels], the resources of an HTML
 // source past the counts of [WithResources], the rows and columns past a
 // sheet's size, the comments, form fields and index entries past the
-// counts their options state. Each cut is reported with a warning, most as
-// a [models.WarningLimitReached]. Two cuts are not reported: a DOCX
-// paragraph keeps its first 64 tab stops, and a CSS font-family list its
-// first 64 families.
+// counts their options state, a paragraph's tab stops past 64, a CSS
+// font-family list's families past 64. Each cut is reported with a
+// warning, most as a [models.WarningLimitReached].
 //
 // # Not supported
 //

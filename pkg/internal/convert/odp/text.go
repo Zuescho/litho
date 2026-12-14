@@ -248,9 +248,15 @@ func (r *reader) applyPara(ps *paraState, p odf.Props, direction bool) {
 	if ts := p.Child("style:tab-stops"); ts != nil {
 		ps.tabs = nil
 		for _, t := range ts.All(odf.NSStyle, "tab-stop") {
-			if v, ok := odf.Length(t.A(odf.NSStyle, "position")); ok && len(ps.tabs) < maxTabStops {
-				ps.tabs = append(ps.tabs, v)
+			v, ok := odf.Length(t.A(odf.NSStyle, "position"))
+			if !ok {
+				continue
 			}
+			if len(ps.tabs) >= maxTabStops {
+				r.warn("tab stops", warn.LimitReached, warn.Omitted, fmt.Sprintf("a paragraph's tab stops past %d are left out", maxTabStops))
+				break
+			}
+			ps.tabs = append(ps.tabs, v)
 		}
 	}
 }

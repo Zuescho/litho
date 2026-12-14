@@ -1,9 +1,12 @@
 package odt
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestConvert_TabsFromTheIndent counts a paragraph's tab stops from its
@@ -76,5 +79,27 @@ func TestConvert_StopPastTheLineEnd(t *testing.T) {
 	}
 	if n != 3 {
 		t.Errorf("12.5 drawn %d times, want 3", n)
+	}
+}
+
+// TestConvert_TabStopsPastTheCapReported reports the tab stops a paragraph
+// leaves out past maxTabStops, once a conversion, and nothing at the cap.
+func TestConvert_TabStopsPastTheCapReported(t *testing.T) {
+	for n, want := range map[int]int{maxTabStops: 0, maxTabStops + 1: 1} {
+		var stops strings.Builder
+		for i := range n {
+			fmt.Fprintf(&stops, `<style:tab-stop style:position="%dmm"/>`, i+1)
+		}
+		auto := `<style:style style:name="T" style:family="paragraph"><style:paragraph-properties><style:tab-stops>` + stops.String() + `</style:tab-stops></style:paragraph-properties></style:style>`
+		res := convertDoc(t, doc{contentAuto: auto, body: `<text:p text:style-name="T">a<text:tab/>b</text:p><text:p text:style-name="T">c</text:p>`}.pack(t), office.Options{})
+		got := 0
+		for _, w := range res.Warnings {
+			if w.Code == warn.LimitReached && w.Effect == warn.Omitted && strings.Contains(w.Message, "tab stops") {
+				got++
+			}
+		}
+		if got != want {
+			t.Errorf("%d stops: %d tab stop warnings, want %d: %+v", n, got, want, res.Warnings)
+		}
 	}
 }

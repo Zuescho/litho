@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"fmt"
 	"math"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -2245,4 +2247,39 @@ func FuzzDirectionPieces(f *testing.F) {
 			t.Fatalf("pieces %+v of %q", pieces, text)
 		}
 	})
+}
+
+// TestText_TabStopsPastTheCapReported reports the tab stops a paragraph
+// leaves out past maxTabStops, a hanging indent's stop among them, and
+// nothing at the cap.
+func TestText_TabStopsPastTheCapReported(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		n       int
+		hanging bool
+		want    int
+	}{{maxTabStops, false, 0}, {maxTabStops - 1, true, 0}, {maxTabStops + 1, false, 1}, {maxTabStops, true, 1}} {
+		var stops strings.Builder
+		for i := range tc.n {
+			fmt.Fprintf(&stops, `<a:tab pos="%d"/>`, (i+1)*12700)
+		}
+		ppr := `<a:pPr marL="0" indent="0">`
+		if tc.hanging {
+			ppr = `<a:pPr marL="457200" indent="-457200">`
+		}
+		body := `<a:bodyPr/><a:p>` + ppr + `<a:tabLst>` + stops.String() + `</a:tabLst></a:pPr><a:r><a:t>x</a:t></a:r></a:p>`
+		doc, warnings := readDeck(t, testDeck{slides: []testSlide{{tree: textBox("TB", 0, 0, 914400, 914400, body)}}})
+		if got := len(doc.Slides[0].Shapes[0].Text.Paragraphs[0].TabStops); got != maxTabStops && tc.want == 1 {
+			t.Errorf("%d stops, hanging %v: the paragraph keeps %d", tc.n, tc.hanging, got)
+		}
+		got := 0
+		for _, w := range warnings {
+			if w.Code == warn.LimitReached && w.Effect == warn.Omitted && strings.Contains(w.Message, "tab stops") {
+				got++
+			}
+		}
+		if got != tc.want {
+			t.Errorf("%d stops, hanging %v: %d tab stop warnings, want %d: %+v", tc.n, tc.hanging, got, tc.want, warnings)
+		}
+	}
 }

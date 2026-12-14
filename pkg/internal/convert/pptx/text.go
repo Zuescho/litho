@@ -503,17 +503,28 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 		out.SpaceAfterPct, out.SpaceAfter = spacing(sa)
 	}
 	for _, t := range pc.child("tabLst").Kids() {
-		if t.Is(ooxml.NSA, "tab") && len(out.TabStops) < maxTabStops {
-			if v, ok := ooxml.EMU(attr(t, "pos")); ok {
-				out.TabStops = append(out.TabStops, max(0, v))
-			}
+		if !t.Is(ooxml.NSA, "tab") {
+			continue
 		}
+		v, ok := ooxml.EMU(attr(t, "pos"))
+		if !ok {
+			continue
+		}
+		if len(out.TabStops) >= maxTabStops {
+			r.warn(warn.LimitReached, warn.Omitted, tabStopsCut)
+			break
+		}
+		out.TabStops = append(out.TabStops, max(0, v))
 	}
-	if out.Indent < 0 && out.MarginLeft > 0 && len(out.TabStops) < maxTabStops {
+	if out.Indent < 0 && out.MarginLeft > 0 {
 		// A hanging indent is a tab stop (ECMA-376 Part 1, 21.1.2.2.7 marL
 		// and indent): a tab on the first line before the margin goes to
 		// the margin, as PowerPoint prints it.
-		out.TabStops = append(out.TabStops, out.MarginLeft)
+		if len(out.TabStops) >= maxTabStops {
+			r.warn(warn.LimitReached, warn.Omitted, tabStopsCut)
+		} else {
+			out.TabStops = append(out.TabStops, out.MarginLeft)
+		}
 	}
 	// The interval of the default stops past the last explicit one,
 	// from the paragraph, its list levels, the master's text style or the
@@ -872,6 +883,9 @@ const maxTabInterval = 1584
 // maxTabStops caps a paragraph's tab stops. Anti-DoS guard, not
 // spec-mandated: PowerPoint keeps at most 32.
 const maxTabStops = 64
+
+// tabStopsCut is the warning of a paragraph's tab stops past [maxTabStops].
+var tabStopsCut = fmt.Sprintf("a paragraph's tab stops past %d are left out", maxTabStops)
 
 // emuOf returns the EMU attribute local along c in points, 0 when unset.
 func emuOf(c chain, local string) float64 {

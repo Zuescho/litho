@@ -569,6 +569,9 @@ type paraProps struct {
 	borders                  map[string]*borderSpec
 	shading                  *css.Color
 	noShading                bool
+	// tabsCut records that tab stops past [maxTabStops] were left out,
+	// here or in the properties merged into these.
+	tabsCut bool
 	// pattern is the URL of the tile of a pattern shading, "" for a
 	// shading of one colour ([document.shadePattern]).
 	pattern     string
@@ -665,12 +668,18 @@ func (p paraProps) merge(o *paraProps) paraProps {
 			}
 		}
 		for _, n := range o.tabs {
-			if !n.clear && len(tabs) < maxTabStops {
-				tabs = append(tabs, n)
+			if n.clear {
+				continue
 			}
+			if len(tabs) >= maxTabStops {
+				p.tabsCut = true
+				continue
+			}
+			tabs = append(tabs, n)
 		}
 		p.tabs = tabs
 	}
+	p.tabsCut = p.tabsCut || o.tabsCut
 	if o.framePr != nil {
 		p.framePr = o.framePr
 	}
@@ -784,7 +793,11 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			}
 		case "tabs":
 			for _, t := range c.Kids() {
-				if !t.Is(w, "tab") || len(p.tabs) >= maxTabStops {
+				if !t.Is(w, "tab") {
+					continue
+				}
+				if len(p.tabs) >= maxTabStops {
+					p.tabsCut = true
 					continue
 				}
 				if ts, ok := parseTab(t); ok {

@@ -1,6 +1,7 @@
 package odp
 
 import (
+	"fmt"
 	"runtime"
 	"slices"
 	"strings"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // presStyles are a master's presentation styles as LibreOffice writes
@@ -534,5 +536,34 @@ func TestFinal_SubstituteBeforeAsian(t *testing.T) {
 	got := rs.final(css.Color{}).Families
 	if len(got) < 3 || got[0] != "Arial Black" || got[1] == "DejaVu Sans" || got[len(got)-2] != "DejaVu Sans" {
 		t.Errorf("families = %q, want Arial Black, its substitute, then DejaVu Sans and Lohit Devanagari", got)
+	}
+}
+
+// TestRead_TabStopsPastTheCapReported reports the tab stops a paragraph
+// leaves out past maxTabStops, and nothing at the cap.
+func TestRead_TabStopsPastTheCapReported(t *testing.T) {
+	t.Parallel()
+	for n, want := range map[int]int{maxTabStops: 0, maxTabStops + 1: 1} {
+		var stops strings.Builder
+		for i := range n {
+			fmt.Fprintf(&stops, `<style:tab-stop style:position="%dmm"/>`, i+1)
+		}
+		f := flat{
+			auto: `<style:style style:name="P1" style:family="paragraph"><style:paragraph-properties><style:tab-stops>` + stops.String() + `</style:tab-stops></style:paragraph-properties></style:style>`,
+			body: page(`<draw:frame svg:width="10cm" svg:height="8cm"><draw:text-box><text:p text:style-name="P1">a<text:tab/>b</text:p><text:p text:style-name="P1">c</text:p></draw:text-box></draw:frame>`),
+		}
+		doc, warnings := read(t, f.bytes())
+		if got := len(doc.Slides[0].Shapes[0].Text.Paragraphs[0].TabStops); got != min(n, maxTabStops) {
+			t.Errorf("%d stops: the paragraph keeps %d", n, got)
+		}
+		got := 0
+		for _, w := range warnings {
+			if w.Code == warn.LimitReached && w.Effect == warn.Omitted && strings.Contains(w.Message, "tab stops") {
+				got++
+			}
+		}
+		if got != want {
+			t.Errorf("%d stops: %d tab stop warnings, want %d: %+v", n, got, want, warnings)
+		}
 	}
 }
