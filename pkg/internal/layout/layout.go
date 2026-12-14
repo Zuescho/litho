@@ -1095,6 +1095,12 @@ func dropPrunedDests(root *typeset.StructElem, res *Result) {
 func layoutFlow(ctx context.Context, root *Node, fonts *text.Fonts, opts Options, first PageBox, seeds []wrapSeed, chains map[*Node]*chainLink, turn css.WritingMode) (*engine, *box, error) {
 	areaW, areaH := areaOf(first)
 	e := newEngine(ctx, fonts, opts, areaW, areaH)
+	// A pass that fails gives back what its engine charged: the caller
+	// keeps no engine to release.
+	fail := func(err error) (*engine, *box, error) {
+		e.release()
+		return nil, nil, err
+	}
 	e.turn = turn
 	e.wraps, e.chains = seeds, chains
 	for _, s := range seeds {
@@ -1109,7 +1115,7 @@ func layoutFlow(ctx context.Context, root *Node, fonts *text.Fonts, opts Options
 	e.rtlRoot = root.Style != nil && root.Style.Direction == css.RTL
 	rb := e.generate(root)
 	if e.err != nil {
-		return nil, nil, e.err
+		return fail(e.err)
 	}
 	e.anonymize(rb)
 	if e.foot != nil && !e.geom.varies() {
@@ -1124,7 +1130,7 @@ func layoutFlow(ctx context.Context, root *Node, fonts *text.Fonts, opts Options
 		if opts.PageFor != nil {
 			first = opts.PageFor(e.infoOf(0))
 			if err := checkPage(first, e.opts.FittedLimit); err != nil {
-				return nil, nil, err
+				return fail(err)
 			}
 			e.pageW, e.pageH = areaOf(first)
 			e.geom = geometry{}
@@ -1136,7 +1142,7 @@ func layoutFlow(ctx context.Context, root *Node, fonts *text.Fonts, opts Options
 	e.layoutPositioned(rb)
 	e.finishNotes(rb.y + rb.borderH())
 	if e.err != nil {
-		return nil, nil, e.err
+		return fail(e.err)
 	}
 	return e, rb, nil
 }

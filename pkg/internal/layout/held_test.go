@@ -56,6 +56,20 @@ func TestLayout_KeepsChargedWhatItsPagesHold(t *testing.T) {
 	}
 }
 
+// TestLayout_GivesBackAFailedLayout leaves nothing charged by a layout that
+// fails, here past its page cap.
+func TestLayout_GivesBackAFailedLayout(t *testing.T) {
+	fonts := ahem(t)
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if _, err := Layout(ctx, heldShapes()["a paragraph over pages"], fonts, Options{Page: page(200, 300), MaxPages: 2}); err == nil {
+		t.Fatal("a layout of more than 2 pages under a cap of 2 succeeds")
+	}
+	if got := mem.Held(); got != 0 {
+		t.Errorf("a failed layout leaves %d bytes charged", got)
+	}
+}
+
 // TestResult_RetainGivesBackWhatTheCallerDrops gives back the runs a caller
 // drops of a result's pages and leaves charged those it keeps.
 func TestResult_RetainGivesBackWhatTheCallerDrops(t *testing.T) {
