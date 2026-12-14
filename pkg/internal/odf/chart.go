@@ -102,6 +102,10 @@ type chartReader struct {
 	// chart that states any, which a later series without its own takes
 	// ([chartReader.series]).
 	domains []string
+	// plotStyle is the style of the chart's plot area, whose
+	// chart:interpolation a series without its own takes, as LibreOffice
+	// keeps a line's curve on the chart type.
+	plotStyle string
 }
 
 // warn records a warning once per effect and message.
@@ -566,6 +570,7 @@ func (r *chartReader) legend(lg *Element) {
 func (r *chartReader) plotArea(ch, pa *Element) {
 	c := r.c
 	pName := pa.A(NSChart, "style-name")
+	r.plotStyle = pName
 	class := strings.TrimPrefix(ch.A(NSChart, "class"), "chart:")
 	threeD := r.boolProp(pName, "three-dimensional", false)
 	// The axes first: the groups name them.
@@ -1025,7 +1030,21 @@ func (r *chartReader) series(se *Element, g *chart.Group, i int, cats chart.Data
 			s.Fill = r.fill(name, nil)
 		}
 		s.Marker = r.marker(name, g.Kind)
-		if v, ok := r.prop(name, "chart-properties", NSChart, "interpolation"); ok && v != "none" {
+		v, ok := r.prop(name, "chart-properties", NSChart, "interpolation")
+		if !ok {
+			v, _ = r.prop(r.plotStyle, "chart-properties", NSChart, "interpolation")
+		}
+		switch v {
+		case "", "none":
+		case "step-start":
+			s.Step = chart.StepStart
+		case "step-end":
+			s.Step = chart.StepEnd
+		case "step-center-x":
+			s.Step = chart.StepCenterX
+		case "step-center-y":
+			s.Step = chart.StepCenterY
+		default:
 			s.Smooth = true
 		}
 	case chart.Bar, chart.Area, chart.Pie, chart.Doughnut, chart.Bubble, chart.Unsupported, chart.Waterfall, chart.BoxWhisker, chart.Funnel, chart.Treemap, chart.Sunburst, chart.Surface:

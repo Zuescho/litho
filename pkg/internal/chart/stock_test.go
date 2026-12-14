@@ -109,3 +109,29 @@ func TestRender_DropLines(t *testing.T) {
 		t.Errorf("drop line not upright: %+v", ops[:2])
 	}
 }
+
+// TestStepped turns a series' points into LibreOffice's steps: across then
+// up at the next point, up then across, across half way, up half way.
+func TestStepped(t *testing.T) {
+	pts := []typeset.Point{{X: 0, Y: 0}, {X: 10, Y: 20}}
+	for _, tc := range []struct {
+		st   Step
+		want []typeset.Point
+	}{
+		{StepStart, []typeset.Point{{X: 0, Y: 0}, {X: 10, Y: 0}, {X: 10, Y: 20}}},
+		{StepEnd, []typeset.Point{{X: 0, Y: 0}, {X: 0, Y: 20}, {X: 10, Y: 20}}},
+		{StepCenterX, []typeset.Point{{X: 0, Y: 0}, {X: 5, Y: 0}, {X: 5, Y: 20}, {X: 10, Y: 20}}},
+		{StepCenterY, []typeset.Point{{X: 0, Y: 0}, {X: 0, Y: 10}, {X: 10, Y: 10}, {X: 10, Y: 20}}},
+	} {
+		got := stepped(pts, tc.st)
+		if len(got) != len(tc.want) {
+			t.Fatalf("step %d: %v, want %v", tc.st, got, tc.want)
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("step %d: %v, want %v", tc.st, got, tc.want)
+				break
+			}
+		}
+	}
+}

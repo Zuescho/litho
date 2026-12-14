@@ -554,6 +554,49 @@ func (rd *renderer) customLabel(g *Group, s *Series, j int, v float64, lb Labels
 	return b.String()
 }
 
+// seriesLine returns the line of the series s through pts: stepped by its
+// Step, else straight or smoothed (polyline).
+func seriesLine(pts []typeset.Point, s *Series) []typeset.PathOp {
+	if s.Step == StepNone || len(pts) < 2 {
+		return polyline(pts, s.Smooth)
+	}
+	return polyline(stepped(pts, s.Step), false)
+}
+
+// stepped returns the corners of the steps through pts by st: from each
+// point to the next, StepStart goes across then up or down, StepEnd up or
+// down then across, StepCenterX across half way, up or down, and across
+// again, StepCenterY up or down half way, across, and on to the point.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: chart2/stepped_lines.ods, Calc: its scatter and line
+//     charts of step-start draw (x0, y0), (x1, y0), (x1, y1); step-end
+//     (x0, y0), (x0, y1), (x1, y1); step-center-x through the middle x,
+//     step-center-y through the middle y.
+func stepped(pts []typeset.Point, st Step) []typeset.Point {
+	out := make([]typeset.Point, 0, 3*len(pts))
+	out = append(out, pts[0])
+	for i := 1; i < len(pts); i++ {
+		a, b := pts[i-1], pts[i]
+		switch st {
+		case StepStart:
+			out = append(out, typeset.Point{X: b.X, Y: a.Y})
+		case StepEnd:
+			out = append(out, typeset.Point{X: a.X, Y: b.Y})
+		case StepCenterX:
+			mx := a.X + float64((b.X-a.X)/2)
+			out = append(out, typeset.Point{X: mx, Y: a.Y}, typeset.Point{X: mx, Y: b.Y})
+		case StepCenterY:
+			my := a.Y + float64((b.Y-a.Y)/2)
+			out = append(out, typeset.Point{X: a.X, Y: my}, typeset.Point{X: b.X, Y: my})
+		case StepNone:
+		}
+		out = append(out, b)
+	}
+	return out
+}
+
 // polyline returns the open path through pts, smoothed as a natural
 // cubic spline through them when smooth is set, each coordinate a spline of
 // the point's index, as LibreOffice smooths lines.
@@ -647,7 +690,7 @@ func (rd *renderer) lines(g *Group, x, y *dim) []func() {
 			st.Cap = typeset.RoundCap
 			for _, run := range runs {
 				if len(run) > 1 {
-					rd.out = append(rd.out, &typeset.Path{Ops: polyline(run, s.Smooth), Stroke: st})
+					rd.out = append(rd.out, &typeset.Path{Ops: seriesLine(run, s), Stroke: st})
 				}
 			}
 		}
@@ -923,7 +966,7 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 				from := 0
 				for _, to := range append(breaks, len(pts)) {
 					if to-from > 1 {
-						rd.out = append(rd.out, &typeset.Path{Ops: polyline(pts[from:to], s.Smooth), Stroke: st})
+						rd.out = append(rd.out, &typeset.Path{Ops: seriesLine(pts[from:to], s), Stroke: st})
 					}
 					from = to
 				}

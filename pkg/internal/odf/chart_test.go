@@ -591,3 +591,29 @@ func TestChartFromDocument_HalfOriginShifts(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromDocument_PlotInterpolation draws a line series without an
+// interpolation of its own in the plot area's: steps, or a curve for the
+// splines.
+func TestChartFromDocument_PlotInterpolation(t *testing.T) {
+	for _, tc := range []struct {
+		v      string
+		step   chart.Step
+		smooth bool
+	}{
+		{"step-start", chart.StepStart, false},
+		{"step-end", chart.StepEnd, false},
+		{"step-center-x", chart.StepCenterX, false},
+		{"step-center-y", chart.StepCenterY, false},
+		{"cubic-spline", chart.StepNone, true},
+		{"none", chart.StepNone, false},
+	} {
+		st := `<style:style style:name="pa" style:family="chart"><style:chart-properties chart:interpolation="` + tc.v + `"/></style:style>`
+		plot := `<chart:series chart:values-cell-range-address="Sheet1.B2:Sheet1.B3" chart:class="chart:line"/>`
+		c := readODFChart(t, chartContent(st, "line", "", plot))
+		s := c.Groups[0].Series[0]
+		if s.Step != tc.step || s.Smooth != tc.smooth {
+			t.Errorf("%s: step %d smooth %v, want %d %v", tc.v, s.Step, s.Smooth, tc.step, tc.smooth)
+		}
+	}
+}

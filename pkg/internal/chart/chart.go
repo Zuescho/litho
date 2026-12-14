@@ -494,6 +494,9 @@ type Series struct {
 	Marker Marker
 	// Smooth draws a line series as a curve through its points.
 	Smooth bool
+	// Step draws a line series as steps between its points, when not
+	// StepNone; it takes precedence over Smooth.
+	Step Step
 	// Explosion moves a pie's sectors out from the centre by a percentage
 	// of the radius (21.2.2.61 explosion).
 	Explosion float64
@@ -810,6 +813,28 @@ type ManualLayout struct {
 func (l *ManualLayout) rect(r typeset.Rect) typeset.Rect {
 	return typeset.Rect{X: r.X + float64(l.X*r.Width), Y: r.Y + float64(l.Y*r.Height), Width: l.Width * r.Width, Height: l.Height * r.Height}
 }
+
+// Step is how a stepped line goes from one point to the next: the
+// step-start, step-end, step-center-x and step-center-y values of ODF 1.3
+// Part 3's chart:interpolation attribute, as LibreOffice draws them.
+type Step uint8
+
+// The steps.
+const (
+	// StepNone draws straight segments, or a curve.
+	StepNone Step = iota
+	// StepStart holds the point's value across, then rises or falls at
+	// the next point.
+	StepStart
+	// StepEnd rises or falls at the point, then holds the next value
+	// across.
+	StepEnd
+	// StepCenterX steps half way across.
+	StepCenterX
+	// StepCenterY steps half way up: up to the middle value, across, then
+	// to the next point.
+	StepCenterY
+)
 
 // LegendPosition is where the legend sits.
 type LegendPosition uint8
