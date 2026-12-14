@@ -8,12 +8,12 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
@@ -562,7 +562,7 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 }
 
 // The single underline of a drawing's text in a face whose underline
-// Office was not measured on ([office.Underline]), in ems of the run's
+// Office was not measured on ([officeface.Underline]), in ems of the run's
 // size: the top of the line below the baseline, and its thickness, the
 // thickness Excel gives Calibri's.
 const (
@@ -573,7 +573,7 @@ const (
 // shapeUnderline returns where Excel draws the single underline of a
 // drawing's text run in style at size points: the top of the line below
 // the baseline and its thickness, the run's first face's underline on
-// Excel's printer grid as Excel draws a cell's ([office.Underline],
+// Excel's printer grid as Excel draws a cell's ([officeface.Underline],
 // [printerPixel]), the gap and thickness of [shapeUnderlineGap] for a
 // face whose underline was not measured.
 //
@@ -591,7 +591,7 @@ const (
 //     1.16 and 0.73.
 func shapeUnderline(style text.Style, size float64) (gap, thick float64) {
 	if len(style.Families) > 0 {
-		if gap, thick, ok := office.Underline(style.Families[0], style.Weight >= 700, size, printerPixel); ok {
+		if gap, thick, ok := officeface.Underline(style.Families[0], style.Weight >= 700, size, printerPixel); ok {
 			return gap, thick
 		}
 	}

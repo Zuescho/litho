@@ -7,9 +7,9 @@ import (
 
 	gofont "github.com/go-text/typesetting/font"
 
-	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -245,7 +245,7 @@ func (f font) apply(st *css.Style) {
 
 // excelUnderline returns where Excel draws the single underline of a cell
 // font of a face whose underline Office was measured on
-// ([office.Underline]): the top of the line below the baseline and its
+// ([officeface.Underline]): the top of the line below the baseline and its
 // thickness, each rounded to Excel's printer grid of 600 dots an inch
 // ([excelPixel]), at least one dot thick; ok is false under Calc's rules
 // and for any other face, which keeps the face's own metrics.
@@ -273,7 +273,7 @@ func (f font) excelUnderline() (gap, thick float64, ok bool) {
 	if !f.excel || len(f.families) == 0 {
 		return 0, 0, false
 	}
-	return office.Underline(f.families[0], f.bold, f.size, excelPixel)
+	return officeface.Underline(f.families[0], f.bold, f.size, excelPixel)
 }
 
 // excelEmoji is the font setting of cell text under Excel's rules: emoji

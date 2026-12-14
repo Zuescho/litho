@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/text"
 )
 
@@ -142,7 +142,7 @@ func (d *document) families(r runProps) []string {
 const runLigatures = css.LigaturesCommonOff
 
 // wordUnderlineGrid is the grid, in points, Word rounds the top and the
-// thickness of an underline to ([office.Underline]).
+// thickness of an underline to ([officeface.Underline]).
 //
 // # Corpus evidence
 //
@@ -157,7 +157,7 @@ const wordUnderlineGrid = 0.25
 
 // wordSingleUnderline reports whether Word draws an underline of style
 // (ECMA-376 Part 1, 17.18.99 ST_Underline) at the face's single
-// underline position and thickness ([office.Underline]): single and
+// underline position and thickness ([officeface.Underline]): single and
 // words, and the dotted and dashed kinds that are not heavy. Thick,
 // heavy, double and wavy underlines keep their own geometry.
 //
@@ -278,7 +278,7 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(*r.position)}
 	}
 	if u := r.underline; u != nil && wordSingleUnderline(u.style) && len(st.FontFamilies) > 0 {
-		if top, thick, ok := office.Underline(st.FontFamilies[0], st.FontWeight >= 700, st.FontSize, wordUnderlineGrid); ok {
+		if top, thick, ok := officeface.Underline(st.FontFamilies[0], st.FontWeight >= 700, st.FontSize, wordUnderlineGrid); ok {
 			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
 		}
 	}

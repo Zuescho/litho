@@ -8,9 +8,9 @@ import (
 
 	"github.com/go-text/typesetting/segmenter"
 
-	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -505,7 +505,7 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 
 // officeUnderlineGap and officeUnderlineThickness place the single
 // underline of chart text in a face whose underline Office was not
-// measured on ([office.Underline]), or under LibreOffice's rules, in ems:
+// measured on ([officeface.Underline]), or under LibreOffice's rules, in ems:
 // the top of the line below the baseline, and its thickness, the
 // thickness Excel gives the underline of Calibri cell text.
 const (
@@ -514,7 +514,7 @@ const (
 )
 
 // The grids, in points, the Office applications round a face's underline
-// to ([office.Underline]): Excel's printer pixel of 600 dots an inch,
+// to ([officeface.Underline]): Excel's printer pixel of 600 dots an inch,
 // Word's quarter point, PowerPoint's hundredth of an inch.
 const (
 	excelUnderlineGrid      = 72.0 / 600
@@ -544,7 +544,7 @@ func (rd *renderer) underlineGrid() float64 {
 // (x, base) on its baseline, in the text's colour (ECMA-376 Part 1,
 // 21.1.2.3.9 rPr u, 20.1.10.82 ST_TextUnderlineType sng): a bar at the
 // underline of the text's first face rounded to grid, as the application
-// draws the underline of its own text ([office.Underline]), or
+// draws the underline of its own text ([officeface.Underline]), or
 // officeUnderlineGap ems below the baseline and officeUnderlineThickness
 // ems thick for a face whose underline was not measured or a grid of 0.
 //
@@ -574,7 +574,7 @@ func officeUnderline(x, base, w float64, st TextStyle, grid float64) *typeset.Pa
 	}
 	gap, thick := float64(officeUnderlineGap*size), float64(officeUnderlineThickness*size)
 	if grid > 0 && len(st.Families) > 0 {
-		if g, k, ok := office.Underline(st.Families[0], st.Bold, size, grid); ok {
+		if g, k, ok := officeface.Underline(st.Families[0], st.Bold, size, grid); ok {
 			gap, thick = g, k
 		}
 	}

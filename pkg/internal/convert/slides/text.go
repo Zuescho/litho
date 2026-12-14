@@ -20,6 +20,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
+	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/symbolfont"
@@ -1202,7 +1203,7 @@ func powerPointAlignsFontAscent(doc *Document, p *Paragraph) bool {
 //     (5.6 and 7.5). The five others are three boxes of a deck printed to
 //     another paper and two under a 25% font scale whose block litho lays
 //     out 0.2 to 0.4 point otherwise. With the shares of
-//     [office.LineShares], Cambria 6 of 6, Corbel 4 of 4, Helvetica 6 of 6
+//     [officeface.LineShares], Cambria 6 of 6, Corbel 4 of 4, Helvetica 6 of 6
 //     and Aptos 2 of 2 fall on PowerPoint's too; one Tw Cen MT box stands
 //     2.2 steps off.
 func powerPointShrinksFromAbove(doc *Document) bool {
@@ -1253,14 +1254,14 @@ type shareKey struct {
 
 // lineShares returns the shares of the line of style ts: those of the
 // Microsoft face PowerPoint prints its first family with
-// ([office.LineShares]), else those of the face ts matches, its ascent
+// ([officeface.LineShares]), else those of the face ts matches, its ascent
 // and descent standing for DirectWrite's ([text.Metrics] Ascent and
 // Descent, EmAscent and EmDescent); a face that records none splits a
 // line at 0.9 and 0.2 of its size, the metrics faceAndMetrics gives it.
 func (b *builder) lineShares(ts text.Style) lineShares {
 	if len(ts.Families) > 0 {
-		if line, typo, ok := office.LineShares(ts.Families[0]); ok {
-			ascent, _ := office.Ascent(ts.Families[0])
+		if line, typo, ok := officeface.LineShares(ts.Families[0]); ok {
+			ascent, _ := officeface.Ascent(ts.Families[0])
 			return lineShares{line: line, typo: typo, ascent: ascent}
 		}
 	}
@@ -1893,7 +1894,7 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(r * size)}
 	}
 	if b.powerPointSingleUnderline(rs) && len(st.FontFamilies) > 0 {
-		if top, thick, ok := office.Underline(st.FontFamilies[0], rs.Bold, st.FontSize, officeTextGrid); ok {
+		if top, thick, ok := officeface.Underline(st.FontFamilies[0], rs.Bold, st.FontSize, officeTextGrid); ok {
 			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
 		}
 	}
@@ -1902,7 +1903,7 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 
 // powerPointSingleUnderline reports whether run style rs draws a plain
 // single underline under PowerPoint's rules, which PowerPoint places at
-// the face's own metrics on its grid ([office.Underline],
+// the face's own metrics on its grid ([officeface.Underline],
 // [officeTextGrid]): solid, neither heavy nor double nor wavy, without a
 // line of its own (uLn). Impress keeps the face's metrics, and the other
 // kinds their own geometry.
