@@ -365,9 +365,8 @@ func (r *reader) runPaint(pr, def *ooxml.Element) runPaint {
 // outlines with when they state a gradient or a pattern (ECMA-376 Part
 // 1, 20.1.8.33 gradFill, 20.1.8.47 pattFill), nil for any other fill: a
 // picture fill (20.1.8.14 blipFill) is drawn in the run's colour, with a
-// warning. The paint lies over the run's ink box, as Word and PowerPoint
-// lay a run's gradient; the text itself stays, invisible, under the
-// outlines that show it.
+// warning. The paint lies over the run's box ([runPaint.overGlyphs]); the
+// text itself stays, invisible, under the outlines that show it.
 //
 // # Corpus evidence
 //
@@ -527,7 +526,7 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 			}
 			out = append(out, p.underlines(&l, x, y, &cursor[pl.para])...)
 		}
-		for _, run := range l.Runs {
+		for ri, run := range l.Runs {
 			if run.Color.A <= 0 {
 				// A fully transparent run paints nothing, and compose
 				// refuses one.
@@ -544,7 +543,12 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 			}
 			out = append(out, &t)
 			if paint.stroked() || paint.fill != nil {
-				out = append(out, paint.overGlyphs(&outlines, &t)...)
+				end := l.Width
+				if ri+1 < len(l.Runs) {
+					end = l.Runs[ri+1].Origin.X
+				}
+				box := typeset.Rect{X: t.Origin.X, Y: y - l.Ascent, Width: max(end-run.Origin.X, 0), Height: l.Ascent + l.Descent}
+				out = append(out, paint.overGlyphs(&outlines, &t, box)...)
 			}
 		}
 		y += l.Descent + l.LineGap
@@ -724,9 +728,22 @@ func (p runPaint) drawEffects(ctx context.Context, ol *text.Outlines, t *typeset
 
 // overGlyphs returns the fragments that paint the glyph outlines of t,
 // read with ol, over its text: filled with the paint's gradient or
-// pattern, then stroked with its line, each gradient laid over the run's
-// ink box.
-func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragment {
+// pattern laid over run, the run's box, then stroked with its line, a
+// gradient line laid over the run's ink box. run spans the run's advance
+// along its baseline and its line's ascent and descent across.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x56 prints in Excel a 48 point bold Calibri run
+//     "HHxgH" filled with a red to blue linear gradient: down, the shading
+//     runs from 45.7 points over the baseline to 12.9 under it (58.6, the
+//     face's ascent and descent, 1.221 em); across, from the run's origin
+//     to its advance, 3.34 points before the first H's ink and after the
+//     last's; a circle path gradient centred on that box, its radius half
+//     its diagonal (73.88 points); two paragraphs of the run, one shading
+//     a line. The ink box made the top of the H red where Excel prints it
+//     magenta.
+func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text, run typeset.Rect) []typeset.Fragment {
 	ops := ol.Run(nil, t)
 	if len(ops) == 0 {
 		return nil
@@ -735,7 +752,7 @@ func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragm
 	box := typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
 	var out []typeset.Fragment
 	if p.fill != nil {
-		out = shape.Fill(ops, box, *p.fill)
+		out = shape.Fill(ops, run, *p.fill)
 	}
 	switch {
 	case !p.stroked():

@@ -667,7 +667,8 @@ func TestRead_RunEffectsUnderGlyphs(t *testing.T) {
 
 // TestRead_RunFillPaintsGlyphs checks that a shape's text run filled with
 // a gradient or a pattern paints its glyph outlines with it over its
-// text, made invisible, and that a solid run stays visible text.
+// text, made invisible, a gradient across the run's advance, its leading
+// space included, and that a solid run stays visible text.
 func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -676,7 +677,7 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 		shaded    bool
 		pattern   bool
 	}{
-		{"gradient", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="5400000"/></a:gradFill>`, true, true, false},
+		{"gradient", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs><a:gs pos="100000"><a:srgbClr val="0000FF"/></a:gs></a:gsLst><a:lin ang="0"/></a:gradFill>`, true, true, false},
 		{"pattern", `<a:pattFill prst="dkUpDiag"><a:fgClr><a:srgbClr val="FF0000"/></a:fgClr><a:bgClr><a:srgbClr val="00FF00"/></a:bgClr></a:pattFill>`, true, false, true},
 		{"solid", `<a:solidFill><a:srgbClr val="00FF00"/></a:solidFill>`, false, false, false},
 	} {
@@ -687,11 +688,12 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 			minimalStyles, "", "", map[string]string{"xl/drawings/drawing1.xml": `<xdr:wsDr ` + drawingNS + `>` +
 				`<xdr:absoluteAnchor><xdr:pos x="0" y="0"/><xdr:ext cx="2540000" cy="1270000"/><xdr:sp><xdr:nvSpPr><xdr:cNvPr id="2" name="S"/><xdr:cNvSpPr/></xdr:nvSpPr>` +
 				`<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"/><a:noFill/></xdr:spPr>` +
-				`<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="4000">` + tc.rPr + `</a:rPr><a:t>T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
+				`<xdr:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="4000">` + tc.rPr + `</a:rPr><a:t> T</a:t></a:r></a:p></xdr:txBody></xdr:sp><xdr:clientData/></xdr:absoluteAnchor></xdr:wsDr>`})
 		doc, _ := readBytes(t, zipFiles(t, files))
 		frags := doc.Sheets[0].Drawings[0].Picture.Vector(context.Background(), typeset.Rect{Width: 200, Height: 100})
 		var text *typeset.Text
 		shaded, red, green := false, false, false
+		var axis, width float64
 		var walk func(frags []typeset.Fragment)
 		walk = func(frags []typeset.Fragment) {
 			for _, f := range frags {
@@ -700,6 +702,9 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 					walk(v.Content)
 				case *typeset.Text:
 					text = v
+					if len(v.Glyphs) > 1 {
+						width = v.Glyphs[1].X - v.Glyphs[0].X
+					}
 				case *typeset.Path:
 					if text == nil {
 						continue
@@ -708,6 +713,13 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 					switch {
 					case v.Fill != nil:
 						shaded = shaded || v.Fill.Shading != nil
+						if sh := v.Fill.Shading; sh != nil {
+							m := sh.Transform
+							if m == (typeset.Matrix{}) {
+								m = typeset.Identity
+							}
+							axis = math.Abs(m.A*(sh.To.X-sh.From.X) + m.C*(sh.To.Y-sh.From.Y))
+						}
 						c = v.Fill.Color
 					case v.Stroke != nil:
 						c = v.Stroke.Color
@@ -726,6 +738,9 @@ func TestRead_RunFillPaintsGlyphs(t *testing.T) {
 		}
 		if shaded != tc.shaded {
 			t.Errorf("%s: shaded outlines %v, want %v", tc.name, shaded, tc.shaded)
+		}
+		if tc.shaded && math.Abs(axis-2*width) > 1e-6 {
+			t.Errorf("%s: gradient %.2f points across, want the run's advance, its space and its letter, %.2f", tc.name, axis, 2*width)
 		}
 		if pattern := red && green; pattern != tc.pattern {
 			t.Errorf("%s: pattern of both colours over the text %v, want %v", tc.name, pattern, tc.pattern)
