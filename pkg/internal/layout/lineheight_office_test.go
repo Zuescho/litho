@@ -341,6 +341,13 @@ func TestWriterLines_Twips(t *testing.T) {
 			s.LineRule = css.LineRuleMultiple
 			s.LineHeight = css.Dimension{Kind: css.Number, Value: 1.15}
 		}, [2]float64{6, 6 + 8.6}},
+		// At 65%, the first line of 150 twips is 97, its baseline 77
+		// down; the line after the break 150 less 52, 98, its baseline
+		// 78 down ([writerShrunk]).
+		{"shrunk", func(s *css.Style) {
+			s.LineRule = css.LineRuleMultiple
+			s.LineHeight = css.Dimension{Kind: css.Number, Value: 0.65}
+		}, [2]float64{3.85, 3.85 + 0.05*(97-77+78)}},
 		// 283 twips: the baseline 226 down, where four fifths is 226.4.
 		{"exact", func(s *css.Style) {
 			s.LineRule = css.LineRuleExact

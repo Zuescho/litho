@@ -103,6 +103,10 @@ func (s *inlineState) officeLine(l *lineBox) {
 		if f < 1 {
 			h = f * (above + below)
 			base = exactAscent * h
+			if st.WriterLines {
+				h = writerShrunk(above+below, text, f, s.paraLine)
+				base = writerExactAscent(h)
+			}
 		}
 	case css.LineRuleCSS:
 		if st.WordRules > 0 {
@@ -647,6 +651,37 @@ func writerRoom(text, f float64) float64 {
 	// The nudge keeps a product that is whole in exact arithmetic whole
 	// after the float multiplication (1.15 is not exact in binary).
 	return max(float64(math.Floor(float64(t*f)+1e-6))-t, 0) / twips
+}
+
+// writerShrunk returns the height of a line whose single-spaced height
+// is single and whose text is text points tall, at a proportional spacing
+// f under 1, under Writer's rules (LibreOffice's
+// SwTextFormatter::CalcRealHeight, PropLineSpacingShrinksFirstLine): the
+// first line of a paragraph takes f of its height, rounded down to a
+// whole twip; every other line its height less 1 - f of its text's,
+// that share rounded down to a whole twip. A spacing under 50% counts as
+// 50%. Either line has its baseline at four fifths of its height
+// ([writerExactAscent]).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, paragraphs of three
+//     lines at 50 to 99% in Liberation Serif and DejaVu Sans at 10, 12
+//     and 13 points, each at a page top: every first baseline and every
+//     step between baselines as this rule gives, 60 pages of 60
+//     (Liberation Serif 12 point, 276 twips single, at 60%: the first
+//     line 165 twips with its baseline at 132, the next 166 with its
+//     baseline at 132, so the lines step 165 then 166).
+func writerShrunk(single, text, f float64, first bool) float64 {
+	f = max(f, 0.5)
+	n := math.Round(single * twips)
+	if first {
+		// The nudge keeps a product that is whole in exact arithmetic
+		// whole after the float multiplication.
+		return float64(math.Floor(float64(n*f)+1e-6)) / twips
+	}
+	t := float64(text * twips)
+	return (n - float64(math.Floor(float64(t*(1-f))+1e-6))) / twips
 }
 
 // writerExactAscent returns the baseline of a line of a fixed height h,

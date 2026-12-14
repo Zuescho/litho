@@ -684,6 +684,11 @@ type inlineState struct {
 	bc     *bfc
 	lines  []*lineBox
 	vboxes map[*box]*vbox
+	// firstPara reports that the paragraph being broken is the root's
+	// first, the one no forced break starts, and paraLine that the line
+	// being built opens it: what Writer shrinks a proportional spacing
+	// under 100% on ([writerShrunk]).
+	firstPara, paraLine bool
 	// rootV is the root inline box.
 	rootV *vbox
 	// tail is the block-end padding and border of the root that follow
@@ -1236,6 +1241,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 		if pi == 0 {
 			first1 = fl
 		}
+		s.firstPara = pi == 0
 		prevForced := afterForced
 		afterForced = p.forced
 		if (p.forced || p.p != nil && p.p.Len() > 0) && e.clampDiscards() {
@@ -1272,6 +1278,7 @@ func (e *engine) flowLines(b *box, d *ifcData, cb cblock, bc *bfc, cursor float6
 				if emptyChanged(p, s.root) {
 					l.changed = s.root
 				}
+				s.paraLine = s.firstPara
 				s.officeLine(l)
 				top = s.belowOffice(p, own, top, l.h)
 				top = s.position(top, l.h-l.slack, forced)
@@ -2407,6 +2414,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		l.frags = append(l.frags, f)
 	}
 	s.emptyStruts(p, start, end)
+	s.paraLine = s.firstPara && start == 0
 	s.vertical(l)
 	return l
 }
