@@ -2,6 +2,7 @@ package odt
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -130,6 +131,39 @@ func TestCell_EmptyParagraphAfterANestedTable(t *testing.T) {
 	for _, pair := range [][2]string{{"L3", "L4"}, {"L4", "L5"}} {
 		if d := y[pair[1]] - y[pair[0]]; d < alone+10 {
 			t.Errorf("%s: %.2f tall, want a line more than %.2f", pair[0], d, alone)
+		}
+	}
+}
+
+// TestConvert_RowLastLineWithItsEdges locks that the last line of a cell
+// cut across pages stays on a page only with the cell's bottom padding
+// and border under it, as Writer prints a kept row taller than a page
+// (see [chooseCuts] in the layout).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a kept row of a
+//     cell of 3 pt padding and 2 pt border holding 40 lines of 12 pt on
+//     pages of 260 pt of body: Writer prints 19 lines on page 1, 20 on
+//     page 2, where the 21st would end 3 pt above the page's bottom and
+//     its padding and border past it, and the last on page 3.
+func TestConvert_RowLastLineWithItsEdges(t *testing.T) {
+	auto := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="300pt" fo:page-height="300pt" fo:margin-top="20pt" fo:margin-bottom="20pt" fo:margin-left="20pt" fo:margin-right="20pt"/></style:page-layout>`
+	content := `<style:style style:name="T" style:family="table"><style:table-properties style:width="260pt" table:align="left" table:border-model="separating"/></style:style>` +
+		`<style:style style:name="C" style:family="table-cell"><style:table-cell-properties fo:border="2pt solid #000000" fo:padding="3pt"/></style:style>` +
+		`<style:style style:name="RK" style:family="table-row"><style:table-row-properties fo:keep-together="always"/></style:style>` +
+		`<style:style style:name="L" style:family="paragraph"><style:paragraph-properties fo:line-height="12pt"/></style:style>`
+	var cell strings.Builder
+	for i := 1; i <= 40; i++ {
+		cell.WriteString(`<text:p text:style-name="L">P` + strconv.Itoa(i) + `</text:p>`)
+	}
+	body := `<table:table table:style-name="T"><table:table-column/><table:table-row><table:table-cell table:style-name="C"><text:p text:style-name="L">A1</text:p></table:table-cell></table:table-row>` +
+		`<table:table-row table:style-name="RK"><table:table-cell table:style-name="C">` + cell.String() + `</table:table-cell></table:table-row></table:table><text:p>END</text:p>`
+	d := convertDoc(t, doc{autoStyles: auto, masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"/>`, contentAuto: content, body: body}.pack(t), office.Options{})
+	for i, pg := range d.Pages {
+		text := pageText(pg)
+		if strings.Contains(text, "P39") && strings.Contains(text, "P40") {
+			t.Errorf("page %d holds P39 and P40: %q", i+1, text)
 		}
 	}
 }

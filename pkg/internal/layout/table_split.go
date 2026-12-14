@@ -411,6 +411,7 @@ func (td *tableData) spanCell(c *box, blank bool) *splitCell {
 	sc := &splitCell{c: c, blank: blank}
 	sc.tail, sc.head = td.cloneEdges(c)
 	sc.clone = td.clones(c)
+	sc.closing = sc.clone && td.tallKept > 0
 	cands, nested := cellBreaks(c)
 	for _, k := range cands {
 		sc.cands = append(sc.cands, breakCand{y: k.y - c.y, soft: k.soft})
@@ -570,6 +571,10 @@ type splitCell struct {
 	// its top ones after it; clone reports such a cell.
 	tail, head float64
 	clone      bool
+	// closing reports a cell that clones its decorations in a table
+	// under Writer's rules: its last line stays on a page only with the
+	// cell's bottom border and padding under it ([chooseCuts]).
+	closing bool
 	// kept is the foot of the content the cell keeps above its cut: the
 	// cut, or the end of the piece of a table the cut runs through.
 	kept float64
@@ -614,6 +619,7 @@ func (td *tableData) splitCells(r int, blank bool) []*splitCell {
 		sc := &splitCell{c: c, end: cd.contentEnd - c.y + off, bottom: cd.natH + off, blank: blank}
 		sc.tail, sc.head = td.cloneEdges(c)
 		sc.clone = td.clones(c)
+		sc.closing = sc.clone && td.tallKept > 0
 		cands, nested := cellBreaks(c)
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - c.y + off, soft: k.soft})
@@ -715,6 +721,7 @@ func (td *tableData) liveCells(r int, blank bool) []*splitCell {
 		sc := &splitCell{c: c, blank: blank}
 		sc.tail, sc.head = td.cloneEdges(c)
 		sc.clone = td.clones(c)
+		sc.closing = sc.clone && td.tallKept > 0
 		cands, nested := cellBreaks(c)
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - row.y, soft: k.soft})
@@ -733,8 +740,10 @@ func (td *tableData) liveCells(r int, blank bool) []*splitCell {
 // chooseCuts picks where each cell of cells breaks for a page piece of the
 // row from top to limit, relative to the row top: the last break point
 // whose content above fits and that orphans and widows allow (CSS 2.1,
-// 13.3.3). A cell whose content fits does not break. moveAll lets a cell
-// with no such break point move its whole content to the next piece;
+// 13.3.3). A cell whose content fits does not break; a closing cell's
+// content fits only with its bottom border and padding under it. moveAll
+// lets a cell with no such break point move its whole content to the
+// next piece;
 // without it, as at the top of a page, the last break point that fits
 // serves even against orphans and widows. It reports whether some cell keeps content
 // in the piece; when none does, no cell breaks. A cell that lets a page
@@ -756,11 +765,19 @@ func (td *tableData) liveCells(r int, blank bool) []*splitCell {
 //   - wpt, CSS2/pagination/table-page-break-inside-avoid-6-print.html:
 //     Chromium keeps the rows of a table of page-break-inside: avoid
 //     taller than a page on the page of its caption, cut at its edge.
+//   - probe, odt: Writer (Gotenberg 9.10.3) prints a kept row of a cell
+//     of 3pt padding and 2pt border holding 40 lines of 12pt on pages of
+//     260pt of body as 19, 20 and 1 lines: the 21st line of page 2 would
+//     end 3pt above the page's bottom, its padding and border past it.
 func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 	kept := false
 	for _, sc := range cells {
 		sc.has = false
-		if sc.end <= limit+metricSlack {
+		end := sc.end
+		if sc.closing {
+			end += sc.tail
+		}
+		if end <= limit+metricSlack {
 			continue
 		}
 		limit := limit - sc.tail
@@ -1028,6 +1045,7 @@ func (td *tableData) spanPart(c *box, rel, from float64, blank bool) *splitCell 
 	sc := &splitCell{c: c, blank: blank, span: true, rel: rel, from: from}
 	sc.tail, sc.head = td.cloneEdges(c)
 	sc.clone = td.clones(c)
+	sc.closing = sc.clone && td.tallKept > 0
 	// at maps a position y below the cell's top to the row's, past the
 	// struts opened above it.
 	at := func(y float64) float64 {
