@@ -160,3 +160,35 @@ func TestPageFrame_Shadow(t *testing.T) {
 		BBBBBBBBBB
 		BBBBBBBBBB`)
 }
+
+// TestMarginFront_OverContent paints MarginContent under the page area's
+// content and MarginFront over it.
+func TestMarginFront_OverContent(t *testing.T) {
+	square := func(x, y float64, c typeset.Color) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Path{Ops: rectOps(typeset.Rect{X: px(x), Y: px(y), Width: px(4), Height: px(4)}), Fill: &typeset.Fill{Color: c}}}
+	}
+	opts := Options{
+		Page: PageBox{Width: px(10), Height: px(10), Margin: [4]float64{px(2), px(2), px(2), px(2)}},
+		MarginContent: func(PageInfo, int) []typeset.Fragment {
+			return square(0, 0, typeset.Color{R: 1, A: 1})
+		},
+		MarginFront: func(PageInfo) []typeset.Fragment {
+			return square(6, 6, typeset.Color{G: 1, A: 1})
+		},
+	}
+	res, err := Layout(context.Background(), doc(el(sty(bg(black), width(6), height(6)))), ahem(t), opts)
+	if err != nil {
+		t.Fatalf("Layout: %v", err)
+	}
+	assertPixels(t, res, 1, `
+		RRRR______
+		RRRR______
+		RRKKKKKK__
+		RRKKKKKK__
+		__KKKKKK__
+		__KKKKKK__
+		__KKKKGGGG
+		__KKKKGGGG
+		______GGGG
+		______GGGG`)
+}

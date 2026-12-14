@@ -129,6 +129,36 @@ func TestHeaderFrameWrapsNothing(t *testing.T) {
 	}
 }
 
+// TestHeaderFrameOverBody locks that a header's drawing in the
+// foreground paints over the body's text, and one the text runs through
+// in the background under it (see [pageFlow.marginFront]).
+func TestHeaderFrameOverBody(t *testing.T) {
+	for _, tc := range []struct {
+		wrap string
+		over bool
+	}{{`style:wrap="dynamic"`, true}, {`style:wrap="run-through" style:run-through="foreground"`, true}, {`style:wrap="run-through" style:run-through="background"`, false}} {
+		auto := `<style:style style:name="fr" style:family="graphic"><style:graphic-properties ` + tc.wrap + ` style:vertical-pos="from-top" style:vertical-rel="paragraph" style:horizontal-pos="from-left" style:horizontal-rel="paragraph"/></style:style>` +
+			`<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin-top="2cm" fo:margin-bottom="2cm" fo:margin-left="2cm" fo:margin-right="2cm"/><style:header-style><style:header-footer-properties fo:min-height="0cm"/></style:header-style></style:page-layout>`
+		masters := `<style:master-page style:name="Standard" style:page-layout-name="pm1"><style:header><text:p><draw:frame draw:style-name="fr" text:anchor-type="char" svg:x="0cm" svg:y="0.3cm" svg:width="3cm" svg:height="4cm"><draw:text-box><text:p>FRAME</text:p></draw:text-box></draw:frame>Head</text:p></style:header></style:master-page>`
+		pg := convertDoc(t, doc{autoStyles: auto, masters: masters, body: `<text:p>Body</text:p>`}.flat(), office.Options{}).Pages[0]
+		frame, body := -1, -1
+		for i, r := range runs(pg) {
+			switch strings.TrimSpace(r.text) {
+			case "FRAME":
+				frame = i
+			case "Body":
+				body = i
+			}
+		}
+		if frame < 0 || body < 0 {
+			t.Fatalf("%s: FRAME at %d, Body at %d in the paint order", tc.wrap, frame, body)
+		}
+		if over := frame > body; over != tc.over {
+			t.Errorf("%s: the frame painted over the body %v, want %v", tc.wrap, over, tc.over)
+		}
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see

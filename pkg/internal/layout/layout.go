@@ -385,6 +385,18 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 			pg.Content = append(append(pg.Content[:sheet], e.rootGroupOf(rb, content, flow, k)), rest...)
 		}
 		e.assembleNotes(pg, k, pb, used)
+		if e.opts.MarginFront != nil {
+			front := e.opts.MarginFront(info)
+			if e.turn != css.HorizontalTB && len(front) > 0 {
+				if paper == nil {
+					paper = make(map[typeset.Fragment]bool, len(front))
+				}
+				for _, f := range front {
+					paper[f] = true
+				}
+			}
+			pg.Content = append(pg.Content, front...)
+		}
 		if e.turn != css.HorizontalTB {
 			e.turnPage(pg, pb, sheet, paper)
 			pb = paperBox(pb, e.turn)

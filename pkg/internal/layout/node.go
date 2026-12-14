@@ -466,6 +466,13 @@ type Options struct {
 	// the page, each without a structure element: page-margin content is
 	// a pagination artifact.
 	MarginComments func(page PageInfo) []typeset.CommentMark
+	// MarginFront, when not nil, returns what is painted in the margins
+	// of a page over the page area's content and its footnotes, in page
+	// coordinates: a word processor's header and footer drawings set in
+	// the foreground, which it paints over the body's text. Layout calls
+	// it once per page, after MarginContent and the page area's content,
+	// for the same page.
+	MarginFront func(page PageInfo) []typeset.Fragment
 	// Targets, when not nil, holds the anchors of another layout that an
 	// internal link resolves against when no box of this one has its ID:
 	// the anchors of the document, for its page-margin content.

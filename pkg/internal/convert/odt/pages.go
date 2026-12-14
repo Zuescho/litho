@@ -53,6 +53,11 @@ type pageFlow struct {
 	// hfComments are the comment marks of the header and footer the last
 	// marginContent call laid out, which marginComments hands over.
 	hfComments []typeset.CommentMark
+	// hfFront collects the foreground drawings of the header and footer
+	// parts being built, and frontPaint holds what the last marginContent
+	// call painted of them, which marginFront hands over.
+	hfFront    []*layout.Node
+	frontPaint []typeset.Fragment
 	b          *builder
 	opts       office.Options
 	instances  []*instance
@@ -809,6 +814,7 @@ func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string, p
 	restore := b.comments.apart()
 	nodes := b.wrapLists(b.blocks(g.el, blockCtx{}), 0)
 	restore()
+	f.hfFront = append(f.hfFront, b.hf.front...)
 	b.hf, b.scope = saved, savedScope
 	return nodes
 }
@@ -861,7 +867,7 @@ func wrap(n *layout.Node) *layout.Node {
 // marginContent is the layout's MarginContent: the header and footer of
 // the master page a page shows, its page fields resolved, as artifacts.
 func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Fragment {
-	f.hfComments = nil
+	f.hfComments, f.hfFront, f.frontPaint = nil, nil, nil
 	if info.Index >= len(f.entries) {
 		return nil
 	}
@@ -927,10 +933,21 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		}
 		rn.Children = append(rn.Children, &layout.Node{Kind: layout.Element, Style: st, ID: hfPartIDs[k], Children: f.hfNodes(hg, e.number, count, after, part.format, info.Index+1)})
 	}
-	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, layout.Options{
+	opts := layout.Options{
 		Page: layout.PageBox{Width: e.box.Width, Height: pageH}, MaxPages: maxSubLayoutPages,
 		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: f.b.cellSlackOut,
-	})
+	}
+	front := f.hfFront
+	f.hfFront = nil
+	var kept map[*layout.Node]*css.Style
+	if len(front) > 0 {
+		kept = map[*layout.Node]*css.Style{}
+		for _, n := range front {
+			keepStyles(n, kept)
+			setVisibility(n, css.Hidden)
+		}
+	}
+	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, opts)
 	if err != nil || len(res.Pages) == 0 {
 		// A header or footer that does not lay out prints nothing.
 		f.b.stop(err)
@@ -940,7 +957,58 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 		f.noteGrowth(info.Index, res, [2]*hfGeom{head.header, foot.footer})
 	}
 	f.hfComments = res.Pages[0].Comments
+	if len(front) > 0 {
+		// The same parts laid out again with their foreground drawings
+		// alone visible: the boxes keep their places, and the drawings
+		// paint over the body.
+		setVisibility(rn, css.Hidden)
+		for n, st := range kept {
+			n.Style = st
+		}
+		fr, err := layout.Layout(f.b.ctx, rn, f.b.fonts, opts)
+		if err != nil || len(fr.Pages) == 0 {
+			f.b.stop(err)
+		} else {
+			f.frontPaint = artifacts(fr.Pages[0].Content)
+		}
+	}
 	return artifacts(res.Pages[0].Content)
+}
+
+// marginFront is the layout's MarginFront: the foreground drawings of
+// the header and footer the last marginContent call laid out, for the
+// same page, which Writer paints over the body's text and drawings.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/tdf143793_noBodyWrapping.odt anchors a
+//     picture of dynamic wrap to its header's line, reaching over the
+//     body; LibreOffice paints it over the body's text.
+func (f *pageFlow) marginFront(layout.PageInfo) []typeset.Fragment {
+	out := f.frontPaint
+	f.frontPaint = nil
+	return out
+}
+
+// keepStyles records in kept the style of n and of every node under it.
+func keepStyles(n *layout.Node, kept map[*layout.Node]*css.Style) {
+	kept[n] = n.Style
+	for _, c := range n.Children {
+		keepStyles(c, kept)
+	}
+}
+
+// setVisibility gives n and every node under it a copy of its style of
+// visibility v.
+func setVisibility(n *layout.Node, v css.Visibility) {
+	if n.Style != nil && n.Style.Visibility != v {
+		st := *n.Style
+		st.Visibility = v
+		n.Style = &st
+	}
+	for _, c := range n.Children {
+		setVisibility(c, v)
+	}
 }
 
 // marginComments is the layout's MarginComments when the comments print

@@ -721,6 +721,9 @@ func (b *builder) frameRead(c *odf.Element) {
 func (b *builder) place(n *layout.Node, g frameGeom, page bool) {
 	st := *n.Style
 	n.Style = &st
+	if b.hf != nil && stackLevel(g) >= 0 {
+		b.hf.front = append(b.hf.front, n)
+	}
 	if page || g.wrap == "run-through" || b.hf != nil && !b.formerWrap {
 		st.Position = css.Absolute
 		// An absolutely positioned box is block-level (CSS 2.1, 9.7): the

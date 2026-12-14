@@ -272,6 +272,9 @@ type hfFields struct {
 	// shows ([builder.chapterField]).
 	page   int
 	footer bool
+	// front collects the part's drawings Writer paints in the
+	// foreground ([builder.place]).
+	front []*layout.Node
 }
 
 // heading is a text:h of the content tree, for the outline.
