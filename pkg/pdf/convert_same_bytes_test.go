@@ -42,7 +42,7 @@ var sameBytesCases = []struct {
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "9ab07083d7c2069b3c3726cb9a62e21cb01fed0cb4fe129596216fabf05f01ba"},
 	{formatPPTX, "pptx/parts/chart-pie", "900dcf919b0c2a9b1047c6c66b11d11f7ac3ee973dbc29b08c1b0506a9dbd4df"},
 	{formatPPTX, "pptx/parts/chart-3d", "162f97fa56ba09e2c4f3c04d87372f8051b3a07bee0e6de54cd34be1787a242e"},
-	{formatPPTX, "pptx/parts/fill-gradient", "4f01ef5be2392e205905d8e81dc561c1b58f803259b993820af33ba17d12d571"},
+	{formatPPTX, "pptx/parts/fill-gradient", "9696a49535c08ad9d6bd9d3022e7ddd83d4736f22f058a07668d49e96cc472bc"},
 	{formatPPTX, "pptx/parts/effects-glow-softedge-reflection", "4e6bf506ecb5b0aaf75b02fd2ff8d65a0ebed9cb4c55ac94f523335a61505b3e"},
 	{formatODT, "odt/sources/mixed-sections", "8c40272b95953d2374a0f8c0d45b3d932869a6c92b26bc304c0788388046168a"},
 	{formatODS, "ods/sources/mixed-sheets", "6d99d178382437ef7516ba65e62f85e2765de9a058c7f6e7c5f568f9c5227a57"},

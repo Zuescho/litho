@@ -254,9 +254,64 @@ func (r *reader) gradient(fc *fillCtx, k *ooxml.Element) *slides.Gradient {
 			g.CenterX = max(0, min(1, (1+in("l")-in("r"))/2))
 			g.CenterY = max(0, min(1, (1+in("t")-in("b"))/2))
 		}
+		pathShade(g, path, k.Child(ooxml.NSA, "tileRect"))
 	}
 	return g
 }
+
+// pathShade sets how PowerPoint prints the path gradient g of the path
+// element path (20.1.8.46 path, 20.1.10.67 ST_PathShadeType): a rect or
+// shape path along rectangles from the box's centre to its edges; a
+// circle as a circle centred on the tile rectangle tile (20.1.8.59
+// tileRect, the box when absent) through its corners, whatever the focus
+// rectangle (20.1.8.31 fillToRect) says. A shape path drawn on an
+// outline other than a rectangle keeps the rectangles of its box: its
+// contours following the outline are not modelled.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: fill-gradient's rect and shape paths on rectangles
+//     print as one picture each, the same pixels: a colour on the
+//     horizontal through the centre at a share of the half width equals
+//     the colour on the vertical at that share of the half height
+//     (251,190,41 at 0.05, 196,161,138 at 0.48), the seams from the
+//     corners to the centre.
+//   - litho/pptx: fill-gradient's circles print as radial shadings
+//     centred on their box, radius 79.6 to 79.9 points in both axes, the
+//     box's half diagonal (126.4 by 97.2 points: 79.7), for focus
+//     rectangles at the middle, at the bottom right corner (l, t 100%)
+//     and at 30% (l, t 30%, r, b 70%) alike.
+//   - litho/pptx: background-gradient's radial backgrounds from the
+//     centre and from the top left (r, b 100%) both print centred on the
+//     960 by 540 slide, radius 550.6 points, its half diagonal.
+//   - libreoffice/pptx: sd/tdf114848.pptx's parallelogram prints a
+//     circle of radius 113.9 points (213.75 by 78.75: 113.9); its
+//     subtitle's circle of fillToRect r, b 100% and tileRect l, t -100%
+//     prints centred on the box's top left corner, radius 522.6 points,
+//     the half diagonal of the box doubled to the left and up.
+func pathShade(g *slides.Gradient, path, tile *ooxml.Element) {
+	kind, _ := path.Attr("path")
+	switch kind {
+	case "rect", "shape":
+		g.Rect = true
+	case "circle":
+		g.Circle = true
+		if tile == nil {
+			return
+		}
+		for side, name := range [4]string{"l", "t", "r", "b"} {
+			if v, ok := intAttr(tile, name); ok {
+				g.Tile[side] = max(-maxTileInset, min(0.99, float64(v)/100000))
+			}
+		}
+	}
+}
+
+// maxTileInset bounds how far past a shape's box, in shares of its size,
+// a gradient's tile rectangle reaches. Anti-DoS guard, not spec-mandated
+// (20.1.8.59 sets no bound): ten times the box keeps the shading's
+// numbers within reach of a renderer, and PowerPoint writes one box.
+const maxTileInset = 10
 
 // sharedStops returns the sorted stops with those that share a position
 // reduced as PowerPoint paints them, where the clause draws a hard edge

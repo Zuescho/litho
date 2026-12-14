@@ -190,6 +190,16 @@ func TestShapes_FillsAndLines(t *testing.T) {
 				t.Errorf("gradient %+v", g)
 			}
 		}},
+		{"rect and shape path gradients run along rectangles", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs></a:gsLst><a:path path="shape"><a:fillToRect l="50000" t="50000" r="50000" b="50000"/></a:path></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
+			if g := s.Fill.Gradient; !g.Rect || g.Circle {
+				t.Errorf("gradient %+v, want rectangles", g)
+			}
+		}},
+		{"a circle path gradient is fitted to its tile rectangle", `<a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="FF0000"/></a:gs></a:gsLst><a:path path="circle"><a:fillToRect r="100000" b="100000"/></a:path><a:tileRect l="-100000" t="-100000"/></a:gradFill>`, "", func(t *testing.T, s *slides.Shape) {
+			if g := s.Fill.Gradient; !g.Circle || g.Rect || g.Tile != [4]float64{-1, -1, 0, 0} {
+				t.Errorf("gradient %+v, want a circle on the tile l, t -1", g)
+			}
+		}},
 		{"pattern", `<a:pattFill prst="dkUpDiag"><a:fgClr><a:srgbClr val="FF0000"/></a:fgClr><a:bgClr><a:srgbClr val="00FF00"/></a:bgClr></a:pattFill>`, "", func(t *testing.T, s *slides.Shape) {
 			f := s.Fill
 			if f.Kind != slides.FillPattern || f.Pattern != "dkUpDiag" || !sameColor(f.Color, rgb(0xFF0000)) || !sameColor(f.Background, rgb(0x00FF00)) {

@@ -510,6 +510,19 @@ type Gradient struct {
 	// 0 for none.
 	CenterX, CenterY float64
 	Border           float64
+	// Rect draws a radial gradient along rectangles instead: from the
+	// box's centre, stop 0, to its edges, stop 1, the contours the box
+	// scaled about its centre (20.1.10.67 ST_PathShadeType rect and
+	// shape). Circle draws it as a circle centred on the tile rectangle,
+	// through its corners, CenterX and CenterY ignored (20.1.10.67
+	// circle, as PowerPoint prints it). Neither keeps the ellipse through
+	// the box's corners that Impress draws.
+	Rect, Circle bool
+	// Tile is the tile rectangle a Circle gradient is fitted to: its
+	// insets from the box's left, top, right and bottom edges as
+	// fractions of the box's width and height, a negative one past the
+	// box (20.1.8.59 tileRect). The zero value is the box.
+	Tile [4]float64
 }
 
 // Stop is one colour stop of a gradient.

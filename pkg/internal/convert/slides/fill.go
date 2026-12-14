@@ -60,8 +60,12 @@ func (b *builder) fill(f *Fill, box typeset.Rect, ops []typeset.PathOp, mode sha
 		for _, st := range stops {
 			p.Stops = append(p.Stops, typeset.ColorStop{Offset: border + float64(st.Position*(1-border)), Color: colorOf(st.Color)})
 		}
+		p.Rect = g.Rect
 		out := shape.Fill(ops, box, p)
-		if g.Radial {
+		switch {
+		case g.Circle:
+			circleRadial(out, box, g.Tile)
+		case g.Radial && !g.Rect:
 			centreRadial(out, box, g.CenterX, g.CenterY)
 		}
 		return out
@@ -92,6 +96,28 @@ func centreRadial(frags []typeset.Fragment, box typeset.Rect, cx, cy float64) {
 		if p, ok := f.(*typeset.Path); ok && p.Fill != nil && p.Fill.Shading != nil && p.Fill.Shading.Kind == typeset.Radial {
 			p.Fill.Shading.Transform.E = box.X + float64(cx*box.Width)
 			p.Fill.Shading.Transform.F = box.Y + float64(cy*box.Height)
+		}
+	}
+}
+
+// circleRadial makes the radial shadings of frags, which the engine draws
+// as the ellipse through box's corners, the circle centred on the tile
+// rectangle through its corners ([Gradient.Circle]), tile being its
+// insets from box's left, top, right and bottom edges as fractions of
+// box's size. A tile of no area leaves the shadings as they are.
+func circleRadial(frags []typeset.Fragment, box typeset.Rect, tile [4]float64) {
+	x0 := box.X + float64(tile[0]*box.Width)
+	y0 := box.Y + float64(tile[1]*box.Height)
+	x1 := box.X + box.Width - float64(tile[2]*box.Width)
+	y1 := box.Y + box.Height - float64(tile[3]*box.Height)
+	w, h := x1-x0, y1-y0
+	if !numeric.PositiveFinite(w) || !numeric.PositiveFinite(h) {
+		return
+	}
+	r := detmath.Hypot(w, h) / 2
+	for _, f := range frags {
+		if p, ok := f.(*typeset.Path); ok && p.Fill != nil && p.Fill.Shading != nil && p.Fill.Shading.Kind == typeset.Radial {
+			p.Fill.Shading.Transform = typeset.Matrix{A: r, D: r, E: x0 + float64(w/2), F: y0 + float64(h/2)}
 		}
 	}
 }

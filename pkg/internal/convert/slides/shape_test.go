@@ -138,6 +138,24 @@ func TestShape_Fills(t *testing.T) {
 	if sh := off[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 50, 1e-9) || !near(sh.Transform.F, 100, 1e-9) || !near(sh.Transform.A, 200/math.Sqrt2, 1e-9) {
 		t.Errorf("off-centre radial shading %+v", sh)
 	}
+	// PowerPoint prints a circle path gradient as the circle through the
+	// corners of its tile rectangle, centred on it, whatever its centre.
+	circ := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, CenterX: 1, CenterY: 1, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	if sh := circ[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 100, 1e-9) || !near(sh.Transform.F, 50, 1e-9) ||
+		!near(sh.Transform.A, math.Hypot(200, 100)/2, 1e-9) || !near(sh.Transform.D, sh.Transform.A, 1e-9) {
+		t.Errorf("circle shading %+v", sh)
+	}
+	tiled := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Circle: true, Tile: [4]float64{-1, -1, 0, 0}, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	if sh := tiled[0].(*typeset.Path).Fill.Shading; !near(sh.Transform.E, 0, 1e-9) || !near(sh.Transform.F, 0, 1e-9) || !near(sh.Transform.A, math.Hypot(400, 200)/2, 1e-9) {
+		t.Errorf("tiled circle shading %+v", sh)
+	}
+	// A rect path gradient is four shaded triangles meeting at the centre.
+	rect := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Radial: true, Rect: true, CenterX: 1, CenterY: 1, Stops: []Stop{{0, red}, {1, red}}}}, box, ops, shape.FillNorm)
+	if g, ok := rect[0].(*typeset.Group); !ok || len(g.Content) != 4 {
+		t.Errorf("rect gradient %+v", rect)
+	} else if sh := g.Content[0].(*typeset.Path).Fill.Shading; sh.Kind != typeset.Axial || !near(sh.From.X, 100, 1e-9) || !near(sh.From.Y, 50, 1e-9) {
+		t.Errorf("rect gradient's first triangle %+v", sh)
+	}
 	bordered := b.fill(&Fill{Kind: FillGradient, Gradient: &Gradient{Border: 0.5, Stops: []Stop{{0, red}, {1, css.Color{B: 1, A: 1}}}}}, box, ops, shape.FillNorm)
 	if st := bordered[0].(*typeset.Path).Fill.Shading.Stops; len(st) != 3 || st[1].Offset != 0.5 || st[1].Color != st[0].Color || st[2].Offset != 1 {
 		t.Errorf("bordered stops %+v", st)
