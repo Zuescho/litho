@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "malformed",
+    "note": "A data bar's maximum is the formula 3*A1+2, a relative reference Excel's dialog refuses for data bars: Excel reads A1 there as empty, litho as the cell's 1"
+  }
+}
