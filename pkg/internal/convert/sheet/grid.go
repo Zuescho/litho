@@ -66,8 +66,8 @@ type grid struct {
 	// layoutRowPrefix those of the layout ones, under Calc's rules.
 	colPrefix, rowPrefix             []float64
 	layoutColPrefix, layoutRowPrefix []float64
-	// zoom is, under Excel's rules, the print scale the rows are printed
-	// at, 0 for 100% ([excelZoomed]).
+	// zoom is, under Excel's rules, the print scale the rows and columns
+	// are printed at, 0 for 100% ([excelZoomed]).
 	zoom float64
 	// colCap is the widest a column prints, 0 for no bound
 	// ([sheetPlan.columnCap]).
@@ -182,8 +182,12 @@ func (g *grid) colHidden(c int) bool {
 
 // colWidth returns the width column c prints at, 0 when hidden: its
 // layout width ([grid.layoutColWidth]), under Calc's rules as Calc draws
-// it ([calcPrinted]).
+// it ([calcPrinted]), under Excel's at a print scale rounded to a printer
+// pixel ([sheetPlan.pagedColWidth]).
 func (g *grid) colWidth(c int) float64 {
+	if g.zoom > 0 {
+		return excelZoomed(g.layoutColWidth(c), g.zoom)
+	}
 	return g.printed(g.layoutColWidth(c))
 }
 
@@ -197,9 +201,9 @@ func (g *grid) rowHeight(r int) float64 {
 	return g.printed(g.layoutRowHeight(r))
 }
 
-// setZoom prints the rows at the scale z under Excel's rules, which round
-// each row to a printer pixel at it ([excelZoomed]), and forgets the
-// running sums taken at another.
+// setZoom prints the rows and columns at the scale z under Excel's rules,
+// which round each to a printer pixel at it ([excelZoomed]), and forgets
+// the running sums taken at another.
 func (g *grid) setZoom(z float64) {
 	if !g.doc.ExcelRules || z == g.zoom || (z == 1 && g.zoom == 0) {
 		return
@@ -209,6 +213,7 @@ func (g *grid) setZoom(z float64) {
 		g.zoom = z
 	}
 	g.rowPrefix, g.layoutRowPrefix = nil, nil
+	g.colPrefix = nil
 }
 
 // printed returns a column width or row height of v points as the sheet

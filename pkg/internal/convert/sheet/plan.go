@@ -216,7 +216,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 		// Excel fits the print titles beside every page's columns, the
 		// first page's too ([sheetPlan.zoomFor]).
 		for i := repC.first; i <= repC.last; i++ {
-			pageW -= g.layoutColWidth(i)
+			pageW -= sp.pagedColWidth(i, zoom)
 		}
 		colFound = true
 	}
@@ -227,7 +227,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 			}
 		}
 		start := false
-		w := g.layoutColWidth(c)
+		w := sp.pagedColWidth(c, zoom)
 		if (size+w > pageW+epsilon && !sp.single) || colBreak[c] {
 			if c != a.FirstColumn {
 				starts[c] = true
@@ -239,7 +239,7 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 		}
 		if start && repC != nil && c > repC.first && !colFound {
 			for i := repC.first; i <= repC.last; i++ {
-				pageW -= g.layoutColWidth(i)
+				pageW -= sp.pagedColWidth(i, zoom)
 			}
 			// Calc moves on past the repeated columns when a page
 			// starts among them, the next column's width uncounted.
@@ -457,9 +457,37 @@ func (sp *sheetPlan) pagedRowHeight(r, zoom int) float64 {
 	return excelZoomed(h, float64(zoom)/100)
 }
 
-// excelZoomed returns a row of h points as Excel prints it at the scale
-// z: its height at the scale rounded to a printer pixel, in sheet points
-// ([sheetPlan.pagedRowHeight]).
+// pagedColWidth returns the room column c takes on a page at zoom
+// percent, in sheet points: its width, which under Excel's rules a zoom
+// other than 100 prints rounded to a whole printer pixel, column by
+// column, as it prints rows ([sheetPlan.pagedRowHeight]).
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: charts_chartex, nineteen columns of 430 printer pixels
+//     fitted one page wide in 4,252 of room, prints at 51%, its columns
+//     219 pixels apart (26.28 points: 219.3 rounded); at 52% the columns
+//     of 224 pixels (223.6 rounded) fill 4,256, which the room does not
+//     hold, though their unrounded sum, 4,248, fits; its print area's
+//     clip is 4,169 pixels wide, the 4,161 of the rounded columns and
+//     the grid line's 8.
+//   - litho/xlsx: paper-fit-letter-landscape at 81% draws its grid
+//     lines 348 printer pixels apart (348.3 rounded), paper-fit-a3-portrait
+//     at 87% 374 (374.1), paper-fit-a5-portrait at 37% 159 (159.1), a
+//     quarter pixel more every fourth line where the PDF's coordinates
+//     round; unrounded, the letter page's last column would end 0.70
+//     points past Excel's, rounded it ends 0.11 from it.
+func (sp *sheetPlan) pagedColWidth(c, zoom int) float64 {
+	w := sp.g.layoutColWidth(c)
+	if !sp.g.doc.ExcelRules || zoom == 100 || zoom <= 0 || sp.single {
+		return w
+	}
+	return excelZoomed(w, float64(zoom)/100)
+}
+
+// excelZoomed returns a row or a column of h points as Excel prints it at
+// the scale z: its length at the scale rounded to a printer pixel, in
+// sheet points ([sheetPlan.pagedRowHeight], [sheetPlan.pagedColWidth]).
 func excelZoomed(h, z float64) float64 {
 	if !numeric.Positive(z) {
 		return h

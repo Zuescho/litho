@@ -332,7 +332,7 @@ func TestPlan_ExcelPrintsEmptyMerges(t *testing.T) {
 
 // TestPlan_ExcelColumnCap locks Excel's bound on a column's width: a
 // column wider than the page prints as wide as the page, at the sheet's
-// scale, and a text overflows from it into the columns after it; Calc
+// scale, rounded to a printer pixel, and a text overflows from it into the columns after it; Calc
 // keeps the width.
 func TestPlan_ExcelColumnCap(t *testing.T) {
 	for _, tc := range []struct {
@@ -344,7 +344,8 @@ func TestPlan_ExcelColumnCap(t *testing.T) {
 	}{
 		{"Calc", false, 100, 999.98, 2},
 		{"Excel", true, 100, 523.32, 3},
-		{"Excel at 50%", true, 50, 1000, 2},
+		// 500 points at 50% are 4,166.67 printer pixels, printed 4,167.
+		{"Excel at 50%", true, 50, 1000.08, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			sh := &Sheet{Name: "S", Page: a4(), Columns: []Column{{First: 0, Last: 0, Width: 1000}, {First: 1, Last: 1, Width: 600}}}
@@ -618,6 +619,30 @@ func TestPlan_ExcelFitWidth(t *testing.T) {
 				t.Errorf("zoom %v%%, want %v%%", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestPlan_ExcelFitRoundsColumns locks that Excel fits columns rounded to
+// printer pixels at the zoom: nineteen columns of 430 pixels in 4,252 of
+// room print at 51%, where their unrounded sum at 52%, 4,248 pixels,
+// would fit but their 224 pixels each, 4,256, do not; the columns print
+// 219 pixels apart.
+func TestPlan_ExcelFitRoundsColumns(t *testing.T) {
+	sh := &Sheet{Name: "S", DefaultColumnWidth: 430 * excelPixel}
+	var cells []Cell
+	for c := range 19 {
+		cells = append(cells, textCell(c, "x", nil))
+	}
+	sh.Rows = []Row{{Index: 0, Cells: cells}}
+	doc := excelDoc(sh)
+	sh.Page = PageSetup{Width: 612, Height: 792, Margin: [4]float64{54, 50.4, 54, 50.4}, FitWidth: 1, FitHeight: 1}
+	b := newBuilder(context.Background(), doc, pinnedFonts(t), office.Options{})
+	sp := b.planOf(t, 0, sh)
+	if got := math.Round(sp.zoom * 100); got != 51 {
+		t.Errorf("zoom %v%%, want 51%%", got)
+	}
+	if got := sp.g.colX(1) * sp.zoom / excelPixel; !near(got, 219, 1e-6) {
+		t.Errorf("columns %.3f printer pixels apart, want 219", got)
 	}
 }
 
