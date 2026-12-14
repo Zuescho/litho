@@ -130,8 +130,8 @@ func (q *queuedFont) describe() string {
 // its own glyphs from the same program ([fontEmbedder.sharingWhole]), and
 // when the interactive form's default resources name the font, since a reader
 // filling a field draws characters no page shows (ISO 32000-1, 12.7.3.3), and
-// when none of the group's fonts show any glyphs (for example a font selected
-// only by kerning-only TJ arrays).
+// when none of the group's fonts show any glyphs, as a font selected only by
+// kerning-only TJ arrays, and the program maps none ([placeholderGlyph]).
 //
 // # Corpus evidence
 //
@@ -186,13 +186,20 @@ func (e *fontEmbedder) subsetQueued(ctx context.Context, uses fontUses) error {
 		for _, q := range members {
 			gids = append(gids, q.plan.gids...)
 		}
-		if len(gids) == 0 {
-			for _, q := range members {
-				q.plan.whole = wholeNoGlyphs
-			}
-			continue
-		}
 		prog := members[0].plan.program
+		if len(gids) == 0 {
+			// A subset of .notdef alone has an empty cmap, which no font
+			// reaches its codes through: one mapped glyph keeps the subset
+			// a few kilobytes where the whole program weighs hundreds.
+			gid, ok := placeholderGlyph(prog)
+			if !ok {
+				for _, q := range members {
+					q.plan.whole = wholeNoGlyphs
+				}
+				continue
+			}
+			gids = []uint16{gid}
+		}
 		sub, glyphs, err := subsetProgram(ctx, prog, gids)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
@@ -391,6 +398,21 @@ func (e *fontEmbedder) encodingObjects() map[*queuedFont]*ast.PdfIndirectRef {
 		out[q] = &ref
 	}
 	return out
+}
+
+// placeholderGlyph returns the glyph a subset keeps when its fonts show none:
+// the space, else the glyph of the lowest code the program's Unicode, then
+// symbol, cmap maps. It reports false when the program maps no code.
+func placeholderGlyph(prog *suppliedProgram) (uint16, bool) {
+	for _, cmap := range []map[uint16]uint16{prog.unicode, prog.symbol} {
+		if gid, ok := cmap[' ']; ok {
+			return gid, true
+		}
+		if len(cmap) > 0 {
+			return cmap[slices.Min(slices.Collect(maps.Keys(cmap)))], true
+		}
+	}
+	return 0, false
 }
 
 // subsetProgram returns prog cut down to .notdef, the glyphs of gids and what

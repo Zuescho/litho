@@ -640,3 +640,37 @@ func TestFixFontEmbed_SubsetIsDeterministic(t *testing.T) {
 		}
 	}
 }
+
+// A font that kerning-only TJ arrays select shows no glyph, and its subset
+// keeps one, the space, so that its cmap maps a code: the whole program would
+// otherwise go in for a font that paints nothing.
+func TestFixFontEmbed_SubsetsFontsShowingNoGlyphs(t *testing.T) {
+	t.Parallel()
+	stream := "BT 72 700 Td /F1 12 Tf [-1112] TJ /F2 12 Tf [-500] TJ ET"
+	data := buildStructPDF(
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> >>",
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(stream), stream),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>",
+	)
+	for _, profile := range []string{string(models.PDFA1b), string(models.PDFA2b), string(models.PDFUA1)} {
+		report, doc, _ := remediateFontsAndReopen(t, data, profile, subsetProvider(0))
+		if len(report.FontRefusals) != 0 {
+			t.Fatalf("%s: refusals %v", profile, report.FontRefusals)
+		}
+
+		font := pageFont(t, doc, "F1")
+		base, _ := font["BaseFont"].(ast.PdfName)
+		_, program := fontProgram(t, doc, font)
+		glyphs, _ := truetype.NumGlyphs(program)
+		if !subsetTagged.MatchString(string(base)) || glyphs != 2 {
+			t.Errorf("%s F1: /BaseFont %q with %d glyphs, want a subset of .notdef and the space: %v", profile, base, glyphs, report.Fixed)
+		}
+
+		if embed, presence, width := embeddingFindingsAt(t, doc, profile); embed+presence+width != 0 {
+			t.Errorf("%s: output fails embedding %d, presence %d, width %d times: %v", profile, embed, presence, width, report.Fixed)
+		}
+	}
+}
