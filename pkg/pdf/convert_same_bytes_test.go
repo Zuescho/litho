@@ -38,7 +38,7 @@ var sameBytesCases = []struct {
 	{formatDOCX, "docx/parts/charts-line-area", "d9d96c0be31dae800330f8e02bc9da10e4a93cc24f802d67ab8fc3a985e5501b"},
 	{formatDOCX, "docx/parts/sink-report", "bd4cbe21f778cb99b26ee69ee61a0a7f9a83b50f3e5a6fe88b7e589c1698a3b7"},
 	{formatDOCX, "docx/parts/shapes-effects-3d", "5aab890eea303e46a1c5b178c5e112be447cf1391fd48ce341582536abd0cde2"},
-	{formatXLSX, "xlsx/parts/real_dashboard", "4131c940acd203d811f188e11b51ffba3142da5bbd54d26a615c82964bc4a6f6"},
+	{formatXLSX, "xlsx/parts/real_dashboard", "81664339110d89d2845cc24e5e8302c0910f90551477638ab42b584680ed55f2"},
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "e4a1e9429f0bfe3c7c72164f9729eae9066b3283107b087792c6c2609de6b9a8"},
 	{formatPPTX, "pptx/parts/chart-pie", "435df8e71cff749d1319812641a4d8c5ac63b33c54031c2a2da33eb040e4540d"},
 	{formatPPTX, "pptx/parts/chart-3d", "71e1ef1356a1ea5cf01adec59ac203f0ac8cd6be6c6a5a17c41ce399f705cbd4"},

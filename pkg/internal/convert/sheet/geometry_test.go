@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -181,4 +183,37 @@ func ruleBox(p *typeset.Path) (x0, y0, x1, y1 float64) {
 		}
 	}
 	return x0, y0, x1, y1
+}
+
+// TestConvert_ExcelFillGrid locks where Excel fills a cell: from 4
+// printer pixels right of and below its edges to 5 past its far ones;
+// Calc fills the cell itself.
+func TestConvert_ExcelFillGrid(t *testing.T) {
+	fill := &Style{Fill: Fill{Color: css.Color{R: 1, G: 0.8, B: 0.8, A: 1}}}
+	for _, excel := range []bool{false, true} {
+		sh := &Sheet{Name: "S", DefaultColumnWidth: 50, Rows: []Row{{Index: 0, Height: 20, CustomHeight: true, Cells: []Cell{textCell(0, "a", fill)}}}}
+		doc := newDoc(sh)
+		if excel {
+			doc = excelDoc(sh)
+		}
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		var box []typeset.Point
+		for _, p := range filledPaths(pg) {
+			if len(p) == 4 {
+				box = p
+			}
+		}
+		if box == nil {
+			t.Fatalf("excel %v: no fill", excel)
+		}
+		x0, x1 := min(box[0].X, box[1].X), max(box[0].X, box[1].X)
+		top := max(box[0].Y, box[2].Y)
+		start, w, want := 0.0, calcPrinted(50), 36.0
+		if excel {
+			start, w = 4*excelPixel, 50+excelPixel
+		}
+		if !near(x0, want+start, 0.02) || !near(x1-x0, w, 1e-6) || !near(pg.Height-top, 36+start, 0.02) {
+			t.Errorf("excel %v: fill from (%.3f, %.3f), %.3f wide; want from %.3f, %.3f wide", excel, x0, pg.Height-top, x1-x0, want+start, w)
+		}
+	}
 }

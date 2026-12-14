@@ -262,6 +262,22 @@ func excelBandShift(w float64) float64 {
 	return float64((4-math.Floor(n/2))*excelPixel) + float64(w/2)
 }
 
+// excelFillStart and excelFillBleed place the fill of a cell under
+// Excel's rules: from 4 printer pixels right of and below the cell's
+// edges, on the device grid its rules take ([excelBandShift]), to 5 past
+// its far edges, a pixel over the next cell's fill.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: cell_styles fills its styled cells from 0.50 points
+//     right of and below the cells' edges to 0.67 and 0.62 past their far
+//     ones, each fill 0.12 over the next one's top; merged_cells, real_invoice,
+//     cf_cell_rules and real_budget from 0.48 to 0.55 to 0.60 to 0.70.
+const (
+	excelFillStart = 4 * excelPixel
+	excelFillBleed = 1 * excelPixel
+)
+
 // maxBorderWidth caps a border line's width, in points. Anti-DoS guard,
 // not spec-mandated: Calc's thickest line is 9 points.
 const maxBorderWidth = 36

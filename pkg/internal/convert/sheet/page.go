@@ -244,6 +244,9 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 			b.fills = append(b.fills, gradientPaths(u.x, u.y, u.w, u.h, gr)...)
 		} else if c := u.st.Fill.Color; c.A > 0 && !draft {
 			ops := rectOps(u.x, u.y, u.w, u.h)
+			if b.doc.ExcelRules {
+				ops = rectOps(u.x+excelFillStart, u.y+excelFillStart, u.w+excelFillBleed, u.h+excelFillBleed)
+			}
 			if s := b.shear(u); s != 0 {
 				ops = parallelogramOps(u, s)
 			}
