@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"testing"
 
@@ -320,31 +321,47 @@ func TestTabs_WordLeaders(t *testing.T) {
 	}
 }
 
-// TestTabs_Bar draws a bar stop as a one pixel rule across every line,
-// in the text colour, and sends no tab to it.
+// TestTabs_Bar draws a bar stop as Word does: a rule barRuleWidth wide,
+// centred barRuleOffset past the stop, down each line, the paragraph's
+// last line's on through the space after the paragraph; the tab goes on
+// to the next stop.
 func TestTabs_Bar(t *testing.T) {
-	st := officeSty([]css.TabStop{stop(25, css.TabBar, css.TabLeaderNone), stop(50, css.TabLeft, css.TabLeaderNone)}, fg(blue), func(s *css.Style) { s.FontSize = px(4) })
-	res := run(t, doc(el(st, txt(st, "\ta"))), page(60, 4))
-	assertPixels(t, res, 1, `
-		_________________________B________________________BBBB______
-		_________________________B________________________BBBB______
-		_________________________B________________________BBBB______
-		_________________________B________________________BBBB______`)
-	var rules int
+	none := css.TabLeaderNone
+	st := officeSty([]css.TabStop{stop(25, css.TabBar, none), stop(50, css.TabLeft, none)}, fg(blue), func(s *css.Style) {
+		s.FontSize = px(4)
+		s.Margin[css.Bottom] = css.Pts(px(3))
+	})
+	res := run(t, doc(el(st, txt(st, "\ta\n\tb"))), page(60, 40))
+	if got, want := glyphLayout(res, 1), "a@50,3.2 b@50,7.2"; got != want {
+		t.Errorf("glyphs %s, want %s", got, want)
+	}
+	var rules []string
 	var walk func([]typeset.Fragment)
 	walk = func(fs []typeset.Fragment) {
 		for _, f := range fs {
 			switch v := f.(type) {
 			case *typeset.Path:
-				rules++
+				if v.Fill == nil || v.Fill.Color != (typeset.Color{B: 1, A: 1}) {
+					continue
+				}
+				x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+				for _, op := range v.Ops {
+					if op.Kind == typeset.MoveTo || op.Kind == typeset.LineTo {
+						p := op.P[0]
+						x0, y0, x1, y1 = min(x0, p.X), min(y0, p.Y), max(x1, p.X), max(y1, p.Y)
+					}
+				}
+				rules = append(rules, fmt.Sprintf("%.3f+%.3f %.2f+%.2f", x0, x1-x0, y0/css.Pt, (y1-y0)/css.Pt))
 			case *typeset.Group:
 				walk(v.Content)
 			}
 		}
 	}
 	walk(res.Pages[0].Content)
-	if rules != 1 {
-		t.Errorf("%d paths, want the one rule", rules)
+	x := px(25) + barRuleOffset - barRuleWidth/2
+	want := []string{fmt.Sprintf("%.3f+0.250 0.00+4.00", x), fmt.Sprintf("%.3f+0.250 4.00+7.00", x)}
+	if strings.Join(rules, "|") != strings.Join(want, "|") {
+		t.Errorf("rules %q, want %q", rules, want)
 	}
 }
 

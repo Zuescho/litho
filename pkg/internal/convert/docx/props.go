@@ -908,9 +908,10 @@ func parseTab(t *ooxml.Element) (tabSpec, bool) {
 	case "decimal":
 		ts.stop.Align = css.TabDecimal
 	case "bar":
-		// LibreOffice draws no rule for a bar tab and stops at it as at a
-		// left one.
-		ts.stop.Align = css.TabLeft
+		// Word draws a rule at a bar stop and sets no tab at it: a tab
+		// goes on to the next stop (17.18.84 ST_TabJc bar). litho/docx
+		// para-tabs prints "after bar" at the left stop past the bar.
+		ts.stop.Align = css.TabBar
 	}
 	ts.stop.Leader = tabLeader(attrOr(t, "leader"))
 	return ts, true

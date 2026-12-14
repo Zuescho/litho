@@ -267,7 +267,7 @@ func TestParagraphProperties(t *testing.T) {
 		{"tabs", func(s *css.Style) bool {
 			// Stops measured from the 72-point indent: the left stop before
 			// it is dropped, the hanging indent adds one at 0.
-			want := []css.TabStop{{Pos: 0}, {Pos: 78}, {Pos: 178, Align: css.TabRight, Leader: css.TabLeaderDots}}
+			want := []css.TabStop{{Pos: 0}, {Pos: 78, Align: css.TabBar}, {Pos: 178, Align: css.TabRight, Leader: css.TabLeaderDots}}
 			if len(s.TabStops) != len(want) {
 				return false
 			}

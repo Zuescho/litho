@@ -415,15 +415,41 @@ func afterLastTab(l *lineBox, cls []jcluster, rtl bool) []jcluster {
 	return out
 }
 
-// barRules paints the bar tab stops of line l: a rule one CSS pixel wide
-// across the line box, centred on each stop.
+// barRuleWidth is the width in points of the rule Word draws at a bar
+// tab stop (ECMA-376 Part 1, 17.18.84 ST_TabJc bar), and barRuleOffset
+// how far past the stop, in the line's direction, its centre lies.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-tabs: Word strokes the bar stop at 216 points of a
+//     paragraph at the 72-point margin as a black line 0.25 points wide
+//     centred at 288.25, from the line's top (Calibri's ascent above the
+//     baseline) down to the next paragraph's line top, through the
+//     paragraph's 8 points of space after.
+const (
+	barRuleWidth  = 0.25
+	barRuleOffset = 0.25
+)
+
+// barRules paints the bar tab stops of line l as Word draws them: a rule
+// [barRuleWidth] wide down the line box at each stop, the paragraph's
+// last line's rule running on through the space after the paragraph.
 func (p *painter) barRules(l *lineBox, page int) {
-	if len(l.bars) == 0 || l.barColor.A <= 0 || l.h <= 0 || l.barOwner == nil || l.barOwner.hidden {
+	owner := l.barOwner
+	if len(l.bars) == 0 || l.barColor.A <= 0 || l.h <= 0 || owner == nil || owner.hidden {
 		return
 	}
+	h := l.h
+	if n := len(owner.lines); n > 0 && owner.lines[n-1] == l {
+		h += max(0, owner.m[css.Bottom])
+	}
+	off := barRuleOffset
+	if owner.st.Direction == css.RTL {
+		off = -off
+	}
 	for _, x := range l.bars {
-		r := typeset.Rect{X: l.x + x - css.Pt/2 + p.dx, Y: l.y + p.dy, Width: css.Pt, Height: l.h}
-		p.emit(l.barOwner, true, &typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{Color: l.barColor}}, l.y, l.y+l.h, page)
+		r := typeset.Rect{X: l.x + x + off - barRuleWidth/2 + p.dx, Y: l.y + p.dy, Width: barRuleWidth, Height: h}
+		p.emit(owner, true, &typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{Color: l.barColor}}, l.y, l.y+h, page)
 	}
 }
 
