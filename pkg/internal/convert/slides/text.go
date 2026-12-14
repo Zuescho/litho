@@ -238,6 +238,22 @@ func insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
 	return out
 }
 
+// impressTurnsBlock reports whether the text area's horizontal anchor of
+// body places its block of lines along the lines, as for horizontal text:
+// under Impress's rules, text turned a quarter turn (LibreOffice's
+// writing modes bt-lr and tb-rl90), which Impress lays out as horizontal
+// text and turns.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odp: sd/tdf149551_btlr.odp and sd/tdf149551_tbrl90.odp,
+//     three short lines of textarea-horizontal-align center in a 5.5 by
+//     5 cm pentagon, print their block of turned lines centred along the
+//     lines, where it stood at the lines' start.
+func impressTurnsBlock(doc *Document, body *TextBody) bool {
+	return doc != nil && doc.Fallback == text.FallbackLibreOffice && (body.Vertical == css.SidewaysLR || body.Vertical == css.SidewaysRL)
+}
+
 // shapeText lays the text of body out in the text rectangle of the
 // geometry g fitted to box.
 //
@@ -286,7 +302,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 	}
 	dx := 0.0
 	centred := powerPointCentresBlock(b.doc, body)
-	if body.HorizontalAnchor != HorizontalStart && (!vertical || centred) {
+	if body.HorizontalAnchor != HorizontalStart && (!vertical || centred || impressTurnsBlock(b.doc, body)) {
 		// A block of lines anchored at the centre or the end is as wide as
 		// its widest line, each line aligned in it, and sits at the
 		// rectangle's centre or end (SdrTextObj::TakeTextRect,

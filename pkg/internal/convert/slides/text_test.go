@@ -901,3 +901,24 @@ func TestText_ImpressFieldPitch(t *testing.T) {
 		})
 	}
 }
+
+// TestText_ImpressTurnsBlock checks that under Impress's rules a block of
+// text turned a quarter turn, centred by its text area's horizontal
+// anchor, sits in the middle of its lines' length, the bottom to top text
+// as the top to bottom.
+func TestText_ImpressTurnsBlock(t *testing.T) {
+	for _, mode := range []css.WritingMode{css.SidewaysLR, css.SidewaysRL} {
+		sh := box(28.35, 28.35, 100, 300, para("Short", arial(20)))
+		sh.Text.Vertical, sh.Text.HorizontalAnchor = mode, HorizontalCenter
+		doc := deck(&Slide{Shapes: []*Shape{sh}})
+		doc.Fallback = text.FallbackLibreOffice
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		r := find(t, pg, "Short")
+		// The run's origin is its first glyph's: from the middle, half
+		// the word's length toward the lines' start.
+		mid := 28.35 + 150.0
+		if d := r.y - mid; d < -40 || d > 40 || near(r.y, 28.35, 1) || near(r.y, 328.35, 1) {
+			t.Errorf("writing mode %v: run starts at y %.2f, want near the middle %.2f", mode, r.y, mid)
+		}
+	}
+}
