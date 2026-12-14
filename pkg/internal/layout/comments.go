@@ -75,9 +75,15 @@ func (e *engine) commentRegion(res *Result, pl pendingLink, used map[*typeset.St
 }
 
 // warnCommentCap reports the comment marks a page leaves out past
-// [typeset.MaxCommentMarksPerPage], as the sheets and slides do.
+// [typeset.MaxCommentMarksPerPage], as the sheets and slides do, naming
+// what the marks become: annotations, or the notes printed in the margin
+// when the converter prints the comments there (Options.MarginComments).
 func (e *engine) warnCommentCap() {
-	e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("a page holds more than %d comments; the annotations of the rest are left out", typeset.MaxCommentMarksPerPage), -1)
+	what := "the annotations of the rest are left out"
+	if e.opts.MarginComments != nil {
+		what = "the rest print no note in the margin"
+	}
+	e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("a page holds more than %d comments; %s", typeset.MaxCommentMarksPerPage, what), -1)
 }
 
 // addComment places the comment of the region lk at rect on pg: a line of

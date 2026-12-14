@@ -2,6 +2,7 @@ package layout
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -68,21 +69,31 @@ func TestComments_CappedPerPage(t *testing.T) {
 	for range typeset.MaxCommentMarksPerPage + 5 {
 		kids = append(kids, commented(&typeset.Comment{Text: "c"}, txt(inlineSty(), "a ")))
 	}
-	res := run(t, doc(el(sty(), kids...)), page(2000, 4000))
-	if len(res.Pages) != 1 {
-		t.Fatalf("%d pages, want 1", len(res.Pages))
-	}
-	if n := len(res.Pages[0].Comments); n != typeset.MaxCommentMarksPerPage {
-		t.Errorf("%d marks, want the cap", n)
-	}
-	warned := 0
-	for _, w := range res.Warnings {
-		if w.Code == warn.LimitReached {
-			warned++
+	// The warning names what the marks become: annotations, or notes in
+	// the margin when the converter prints the comments there.
+	for _, tc := range []struct {
+		margin func(PageInfo) []typeset.CommentMark
+		want   string
+	}{
+		{nil, "the annotations of the rest are left out"},
+		{func(PageInfo) []typeset.CommentMark { return nil }, "the rest print no note in the margin"},
+	} {
+		res := runWith(t, doc(el(sty(), kids...)), Options{Page: page(2000, 4000), MarginComments: tc.margin})
+		if len(res.Pages) != 1 {
+			t.Fatalf("%d pages, want 1", len(res.Pages))
 		}
-	}
-	if warned != 1 {
-		t.Errorf("%d warnings past the cap, want one", warned)
+		if n := len(res.Pages[0].Comments); n != typeset.MaxCommentMarksPerPage {
+			t.Errorf("%d marks, want the cap", n)
+		}
+		warned := 0
+		for _, w := range res.Warnings {
+			if w.Code == warn.LimitReached && strings.HasSuffix(w.Message, tc.want) {
+				warned++
+			}
+		}
+		if warned != 1 {
+			t.Errorf("warnings %v past the cap, want one ending %q", res.Warnings, tc.want)
+		}
 	}
 }
 

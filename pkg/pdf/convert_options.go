@@ -1047,8 +1047,9 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // document that holds no comment converts the same under every value.
 // Each annotation costs about a kilobyte of the output and holds its text
 // in memory until the file is written. A document writes at most 10,000
-// comments, replies included, and a page at most 2,048: the rest are left
-// out with a warning.
+// comments, replies included, and a page at most 2,048: the rest write no
+// annotation, or print no box in the margin, with a warning that says
+// which.
 func WithComments(view models.Comments) OfficeOption {
 	return officeOption(func(c *convertConfig) { c.comments = view })
 }
