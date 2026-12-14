@@ -3,6 +3,7 @@ package layout
 import (
 	"cmp"
 	"slices"
+	"sort"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 )
@@ -595,6 +596,27 @@ type splitCell struct {
 	// breaks ([tableData.spanPart]).
 	span      bool
 	rel, from float64
+	// lazyFrom and lazyBy defer what [splitCell.open] moves: the break
+	// points from lazyFrom on lie lazyBy below what cands holds. wholeIdx
+	// indexes whole for [splitCell.slices], built when first needed.
+	lazyFrom int
+	lazyBy   float64
+	wholeIdx *spanIndex
+}
+
+// candY returns the position of the i-th break point of sc.
+func (sc *splitCell) candY(i int) float64 {
+	if i >= sc.lazyFrom {
+		return sc.cands[i].y + sc.lazyBy
+	}
+	return sc.cands[i].y
+}
+
+// candAt returns the index of the first break point of sc at or below y,
+// len(sc.cands) when none is: the break points lie in flow order, and the
+// struts [splitCell.open] opens move a run of the last ones down together.
+func (sc *splitCell) candAt(y float64) int {
+	return sort.Search(len(sc.cands), func(i int) bool { return sc.candY(i) >= y })
 }
 
 // splitCells returns the cells of row r of td to split, aligned at their
@@ -788,45 +810,40 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 			top = min(top, sc.from)
 		}
 		sc.top, sc.limit = top, limit
-		first := -1
-		for i, k := range sc.cands {
-			if k.y >= top-eps {
-				first = i
-				break
-			}
-		}
-		if first < 0 {
+		first := sc.candAt(top - eps)
+		if first == len(sc.cands) {
 			continue
 		}
+		firstY := sc.candY(first)
 		hard, soft := -1, -1
 		for i := first + 1; i < len(sc.cands); i++ {
-			k := sc.cands[i]
-			if k.y > limit+metricSlack {
+			y := sc.candY(i)
+			if y > limit+metricSlack {
 				break
 			}
-			if k.y <= sc.cands[first].y+eps {
+			if y <= firstY+eps {
 				continue
 			}
 			soft = i
-			if !k.soft {
+			if !sc.cands[i].soft {
 				hard = i
 			}
 		}
 		switch {
-		case sc.blank && limit > sc.cands[first].y+eps && sc.slices(limit):
+		case sc.blank && limit > firstY+eps && sc.slices(limit):
 			// The page edge runs through the blank height of a block, past
 			// the content above it: the block breaks there and nothing
 			// moves (CSS Fragmentation 3, 4.1), as Chromium breaks it.
 			sc.cut, sc.has = limit, true
 			kept = true
 		case hard >= 0:
-			sc.cut, sc.has = sc.cands[hard].y, true
+			sc.cut, sc.has = sc.candY(hard), true
 			kept = true
 		case moveAll:
 			// Orphans and widows rather move the content whole.
-			sc.cut, sc.has = sc.cands[first].y, true
+			sc.cut, sc.has = firstY, true
 		case soft >= 0:
-			sc.cut, sc.has = sc.cands[soft].y, true
+			sc.cut, sc.has = sc.candY(soft), true
 			kept = true
 		}
 		sc.kept = sc.cut
@@ -842,12 +859,50 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 // slices reports whether y runs through none of the spans of sc that do
 // not break.
 func (sc *splitCell) slices(y float64) bool {
-	for _, w := range sc.whole {
-		if w[0] < y-eps && w[1] > y+eps {
-			return false
+	if len(sc.whole) <= spanScanMax {
+		for _, w := range sc.whole {
+			if w[0] < y-eps && w[1] > y+eps {
+				return false
+			}
+		}
+		return true
+	}
+	if sc.wholeIdx == nil {
+		sc.wholeIdx = newSpanIndex(sc.whole)
+	}
+	return !sc.wholeIdx.crosses(y)
+}
+
+// spanScanMax is the most spans [splitCell.slices] reads one by one; past
+// it, a page cut of a long cell would read them all at every page, and an
+// index answers in a search.
+const spanScanMax = 32
+
+// spanIndex answers which spans a position runs through: the spans sorted
+// by their top, and the lowest bottom among the first k of them.
+type spanIndex struct {
+	top, bottom []float64
+}
+
+// newSpanIndex indexes the spans w.
+func newSpanIndex(w [][2]float64) *spanIndex {
+	s := slices.Clone(w)
+	slices.SortFunc(s, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	idx := &spanIndex{top: make([]float64, len(s)), bottom: make([]float64, len(s))}
+	for i, v := range s {
+		idx.top[i], idx.bottom[i] = v[0], v[1]
+		if i > 0 {
+			idx.bottom[i] = max(v[1], idx.bottom[i-1])
 		}
 	}
-	return true
+	return idx
+}
+
+// crosses reports whether y runs through a span: one whose top lies above
+// it and whose bottom below it, by more than eps each.
+func (idx *spanIndex) crosses(y float64) bool {
+	n := sort.Search(len(idx.top), func(i int) bool { return idx.top[i] >= y-eps })
+	return n > 0 && idx.bottom[n-1] > y+eps
 }
 
 // open opens the strut that moves the content of sc from its cut to at,
@@ -870,7 +925,8 @@ func (sc *splitCell) open(at float64) {
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - base, soft: k.soft})
 		}
-		sc.whole = sc.whole[:0]
+		sc.lazyFrom, sc.lazyBy = 0, 0
+		sc.whole, sc.wholeIdx = sc.whole[:0], nil
 		wholeSpans(sc.c, func(y0, y1 float64) {
 			sc.whole = append(sc.whole, [2]float64{y0 - base, y1 - base})
 		}, 0)
@@ -884,11 +940,16 @@ func (sc *splitCell) open(at float64) {
 		return
 	}
 	cd.struts = append(cd.struts, cellStrut{at: sc.cut - sc.rel, d: d})
-	for i := range sc.cands {
-		if sc.cands[i].y >= sc.cut-eps {
-			sc.cands[i].y += d
-		}
+	// The break points at or below the cut move down by d: the last ones,
+	// moved together with those the cuts above moved.
+	from := sc.candAt(sc.cut - eps)
+	for i := sc.lazyFrom; i < from; i++ {
+		sc.cands[i].y += sc.lazyBy
 	}
+	for i := from; i < sc.lazyFrom; i++ {
+		sc.cands[i].y += d
+	}
+	sc.lazyFrom, sc.lazyBy = max(from, sc.lazyFrom), sc.lazyBy+d
 	sc.end += d
 	sc.bottom += d
 }
@@ -1048,13 +1109,14 @@ func (td *tableData) spanPart(c *box, rel, from float64, blank bool) *splitCell 
 	sc.closing = sc.clone && td.tallKept > 0
 	// at maps a position y below the cell's top to the row's, past the
 	// struts opened above it.
-	at := func(y float64) float64 {
-		for _, st := range cd.struts {
-			if y >= st.at-eps {
-				y += st.d
-			}
+	at := func(y float64) float64 { return y + rel }
+	if len(cd.struts) > 0 {
+		pos, d := make([]float64, len(cd.struts)), make([]float64, len(cd.struts))
+		for k, st := range cd.struts {
+			pos[k], d[k] = st.at, st.d
 		}
-		return y + rel
+		run := newStrutRun(pos, d)
+		at = func(y float64) float64 { return y + run.shiftOf(y) + rel }
 	}
 	cands, nested := cellBreaks(c)
 	for _, k := range cands {

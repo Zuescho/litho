@@ -847,9 +847,7 @@ func (e *engine) layoutTableOnce(t *box, cb cblock, y float64) {
 			off = cd.off
 		}
 		c.shift(0, top.y+max(off, 0)-c.y)
-		for _, s := range cd.struts {
-			c.insertStrut(top.y+s.at, s.d, nil, 0)
-		}
+		c.insertStruts(top.y, cd.struts)
 		c.y = top.y
 		c.h = max(h-vEdges(c), 0)
 		c.clipExact = td.exactCell(c)
