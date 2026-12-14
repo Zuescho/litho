@@ -100,8 +100,8 @@ func TestConvert_MemoryBudget(t *testing.T) {
 // TestConvert_PagesLeaveTheBudgetOnceWritten pins the streaming of pages
 // through the public API: a text whose pages together pass the budget
 // converts under it, each page's glyphs given back once the page is
-// written, with or without a page selection that holds every page until
-// the count is known.
+// written, with or without a page selection, which holds a page only
+// until the pages it lists before it are written.
 func TestConvert_PagesLeaveTheBudgetOnceWritten(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
@@ -115,9 +115,9 @@ func TestConvert_PagesLeaveTheBudgetOnceWritten(t *testing.T) {
 	if err != nil || rep.Pages != 77 {
 		t.Fatalf("under 4 MiB: %v, %+v, want 77 pages", err, rep)
 	}
-	_, err = FromText(strings.NewReader(text), append(low, WithPageRanges("last,1"))...).WriteTo(context.Background(), &out)
-	if !errors.Is(err, ErrConvertInputTooLarge) {
-		t.Errorf("a selection that holds every page under 4 MiB: %v, want ErrConvertInputTooLarge", err)
+	rep, err = FromText(strings.NewReader(text), append(low, WithPageRanges("last,1"))...).WriteTo(context.Background(), &out)
+	if err != nil || rep.Pages != 2 {
+		t.Errorf("a selection of the last page and the first under 4 MiB: %v, %+v, want 2 pages", err, rep)
 	}
 }
 

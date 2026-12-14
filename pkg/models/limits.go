@@ -183,9 +183,10 @@ type Limits struct {
 	// The account follows what a conversion keeps alive, so a document's
 	// cost depends on its content and on the pages it holds at once. For
 	// documents of plain paragraphs: a text source costs about 3 bytes a
-	// source byte, since each page leaves memory once written, and about
-	// 50 under [github.com/gotenberg/litho/pkg/pdf.WithPageRanges], which
-	// holds every page until the last; HTML about 120 bytes a source byte,
+	// source byte, since each page leaves memory once written, under
+	// [github.com/gotenberg/litho/pkg/pdf.WithPageRanges] too, which holds
+	// only the pages it writes later than they come; HTML about 120 bytes a
+	// source byte,
 	// some 250 KiB a full page; a DOCX some 220 KiB a full page and a few
 	// KiB a page of one line; a sheet about 1.8 KiB a cell; a picture 4
 	// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its

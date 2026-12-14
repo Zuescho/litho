@@ -334,9 +334,16 @@ func WithOrientation(orientation models.Orientation) ConvertOption {
 //
 // The selection happens after layout: page counters count the whole
 // document, a link to a page left out is dropped, and an outline entry on
-// one is replaced by its entries. A text source holds every page in memory
-// until the last with a selection, where without one each page leaves
-// memory once written.
+// one is replaced by its entries.
+//
+// A text source and an image file write each page as it is laid out, and
+// a selection keeps it so: a page it leaves out leaves memory at once, and
+// a page it writes is held only until the pages it lists before it are
+// written. "3,1" holds page 1 until page 3 is written, "3-,1" until the
+// end; "last" and "!last" hold the latest page until the next one comes.
+// A page past the last, or a selection of no page, fails the conversion
+// once the page count is known. Every other source counts its pages
+// before it writes them.
 func WithPageRanges(spec string) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.pageRanges = spec })
 }

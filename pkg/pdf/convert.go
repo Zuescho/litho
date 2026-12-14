@@ -195,7 +195,7 @@ func (k convertKind) name() string {
 // fonts is not charged to it: the process shares it between conversions
 // (see [WithConvertFontDirs]). A text source, a
 // spreadsheet, a presentation and an image file write each page as it is
-// laid out; an HTML or Markdown source and a DOCX or ODT source are laid
+// laid out, under a page selection too ([WithPageRanges]); an HTML or Markdown source and a DOCX or ODT source are laid
 // out whole first.
 //
 // # Refusals and caps
@@ -806,7 +806,7 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 		return nil, fmt.Errorf("converting %s: %w", name, err)
 	}
 	defer stream.Abort()
-	selectPages(stream, &o)
+	selectPages(stream, &o, c.kind)
 
 	var doc *typeset.Document
 	switch c.kind {
@@ -1178,16 +1178,33 @@ func selectWrittenPages(stream *typeset.Stream, o *convertConfig, pages []*types
 // with [ParsePageRanges], in the order it lists them; an empty
 // specification keeps every page. A specification [ParsePageRanges] refuses
 // fails the stream with [ErrInvalidConvertOptions] wrapping its error.
-func selectPages(stream *typeset.Stream, o *convertConfig) {
+//
+// A conversion of kind whose converter writes each page as it lays it out,
+// a text source or an image file, decides the selection page by page
+// ([pageRangeOrder]), so that it holds the pages it writes later than they
+// come, not every page.
+func selectPages(stream *typeset.Stream, o *convertConfig, kind convertKind) {
 	if o.pageRanges == "" {
 		return
 	}
 	spec := o.pageRanges
-	stream.Select(func(count int) ([]int, error) {
-		pages, err := ParsePageRanges(spec, count)
-		if err != nil {
-			return nil, fmt.Errorf("selecting pages: %w: %w", ErrInvalidConvertOptions, err)
+	if kind == kindText || kind == kindImage {
+		if order, ok := newPageRangeOrder(spec); ok {
+			stream.SelectInOrder(order)
+			return
 		}
-		return pages, nil
+	}
+	stream.Select(func(count int) ([]int, error) {
+		return resolvePageRanges(spec, count)
 	})
+}
+
+// resolvePageRanges resolves spec against count pages with
+// [ParsePageRanges], its error wrapped in [ErrInvalidConvertOptions].
+func resolvePageRanges(spec string, count int) ([]int, error) {
+	pages, err := ParsePageRanges(spec, count)
+	if err != nil {
+		return nil, fmt.Errorf("selecting pages: %w: %w", ErrInvalidConvertOptions, err)
+	}
+	return pages, nil
 }

@@ -93,6 +93,9 @@ type Stream struct {
 	whole []*Page
 	// charged is what the held pages cost the budget.
 	charged int64
+	// ord decides the selection page by page, nil unless
+	// [Stream.SelectInOrder] set one; resolve is then its Resolve.
+	ord *orderState
 }
 
 // selection is a page selection resolved against the page count: the
@@ -163,7 +166,7 @@ func (s *Stream) Select(resolve func(count int) ([]int, error)) {
 		s.record(fmt.Errorf("%w: a page selection after the first page", ErrInvalidPage))
 		return
 	}
-	s.resolve = resolve
+	s.resolve, s.ord = resolve, nil
 }
 
 // Expect implements [PageSink].
@@ -187,7 +190,7 @@ func (s *Stream) Expect(n int) {
 			return
 		}
 		s.sel = newSelection(pages, n)
-		s.resolve = nil
+		s.resolve, s.ord = nil, nil
 	}
 }
 
@@ -239,6 +242,8 @@ func (s *Stream) Page(ctx context.Context, p *Page) error {
 		return s.fail(fmt.Errorf("%w: page %d of %d announced", ErrInvalidPage, s.received, s.expected))
 	}
 	switch {
+	case s.ord != nil:
+		return s.ordered(ctx, p)
 	case s.resolve != nil:
 		if err := s.charge(p, &s.charged); err != nil {
 			return s.fail(err)
@@ -373,6 +378,12 @@ func (s *Stream) Close(ctx context.Context, tail *Document, dst io.Writer) error
 	}
 	if s.expected >= 0 && s.received != s.expected {
 		return s.fail(fmt.Errorf("%w: %d pages of %d announced", ErrInvalidPage, s.received, s.expected))
+	}
+	if s.ord != nil {
+		if err := s.closeOrdered(ctx); err != nil {
+			return s.fail(err)
+		}
+		s.resolve = nil
 	}
 	if s.resolve != nil {
 		return s.fail(s.closeWhole(ctx, tail, dst))
@@ -534,6 +545,7 @@ func (s *Stream) Abort() {
 	s.w.mem.Release(s.w.charged)
 	s.w.charged = 0
 	s.whole = nil
+	s.ord = nil
 	if s.sel != nil {
 		for n, c := range s.sel.heldCost {
 			s.w.mem.Release(c)
