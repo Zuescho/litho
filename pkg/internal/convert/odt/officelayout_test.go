@@ -989,3 +989,26 @@ func TestEmptyParagraphTakesLastSpan(t *testing.T) {
 		}
 	}
 }
+
+// TestParaLead locks that two paragraphs of style:line-spacing leave the
+// larger of their leadings between them, and that the body's first
+// paragraph takes none above its first line (see [paraLead]).
+func TestParaLead(t *testing.T) {
+	auto := `<style:style style:name="S" style:family="paragraph"><style:paragraph-properties style:line-spacing="0.2cm"/></style:style>` +
+		`<style:style style:name="B" style:family="paragraph"><style:paragraph-properties style:line-spacing="0.5cm"/></style:style>`
+	plain := convertDoc(t, doc{body: `<text:p>P0</text:p>`}.pack(t), office.Options{}).Pages[0]
+	pg := convertDoc(t, doc{contentAuto: auto, body: `<text:p text:style-name="S">S1</text:p><text:p text:style-name="B">B1</text:p><text:p text:style-name="S">S2</text:p><text:p>P1</text:p>`}.pack(t), office.Options{}).Pages[0]
+	first := lines(plain)[0].y
+	got := lines(pg)
+	if len(got) != 4 {
+		t.Fatalf("%d lines, want 4", len(got))
+	}
+	// 276 twips a line; between the paragraphs the larger leading, 113
+	// or 283 twips.
+	want := []float64{first, first + (276+283)/20.0, first + (2*276+2*283)/20.0, first + (3*276+2*283+113)/20.0}
+	for i, l := range got {
+		if !near(l.y, want[i], 0.06) {
+			t.Errorf("%s baseline %.2f, want %.2f", l.text, l.y, want[i])
+		}
+	}
+}

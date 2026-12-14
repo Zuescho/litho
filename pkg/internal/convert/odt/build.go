@@ -427,6 +427,9 @@ type paraMeta struct {
 	style      string
 	contextual bool
 	join       bool
+	// lead is the paragraph's style:line-spacing in points, 0 for none,
+	// the room [builder.lineRule] adds above its first line.
+	lead float32
 }
 
 // commonStyle returns the common paragraph style of the style name: the
@@ -511,7 +514,40 @@ func (b *builder) spacing(kids []*layout.Node) {
 		}
 		ps.Margin[css.Bottom] = css.Pts(0)
 		cs.Margin[css.Top] = css.Pts(space)
+		lead := min(pm.lead, cm.lead)
+		if !within {
+			lead = 0
+		}
+		if cok && (forced(cur.Style.BreakBefore) || forced(prev.Style.BreakAfter) || forced(ce.Style.BreakBefore) || forced(pe.Style.BreakAfter)) {
+			// A page's first line takes no leading above it.
+			lead = cm.lead
+		}
+		if lead > 0 && cs.Padding[css.Top].Kind == css.Points {
+			// The leading under the paragraph before stands for as much
+			// of this one's above its first line.
+			cs.Padding[css.Top] = css.Pts(max(cs.Padding[css.Top].Value-float64(lead), 0))
+		}
 		pe.Style, ce.Style = b.share(&ps), b.share(&cs)
+	}
+}
+
+// dropLead takes off the leading [builder.lineRule] adds above the first
+// line of the first in-flow block of kids, which starts a page: Writer
+// sets a page's first line at its top ([paraLead]).
+func (b *builder) dropLead(kids []*layout.Node) {
+	for _, k := range kids {
+		if !inFlowBlock(k) {
+			continue
+		}
+		e, _ := spacingEdge(k, css.Top)
+		m, ok := b.meta[e]
+		if !ok || m.lead <= 0 || e.Style.Padding[css.Top].Kind != css.Points {
+			return
+		}
+		st := *e.Style
+		st.Padding[css.Top] = css.Pts(max(st.Padding[css.Top].Value-float64(m.lead), 0))
+		e.Style = b.share(&st)
+		return
 	}
 }
 
@@ -880,7 +916,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	}
 	n := b.node(&layout.Node{Kind: layout.Element, Role: "P", Lang: t.langTag()})
 	n.ID = b.paragraphID(el)
-	b.meta[n] = paraMeta{style: b.commonStyle(name), contextual: p.contextual, join: p.joinBorder}
+	b.meta[n] = paraMeta{style: b.commonStyle(name), contextual: p.contextual, join: p.joinBorder, lead: float32(paraLead(p))}
 	t.noAutospace = p.autospace == "none"
 	ws := &wsState{space: true}
 	var kids []*layout.Node

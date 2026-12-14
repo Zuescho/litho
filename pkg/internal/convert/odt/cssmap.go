@@ -338,12 +338,39 @@ func (b *builder) lineRule(st *css.Style, p paraState, t textState) {
 		st.MinLineHeight = writerTwips(p.lineVal)
 	case lineSpacing:
 		// Writer adds the leading below the glyphs of each line, and once
-		// more above the paragraph's first line.
-		lead := writerTwips(max(p.lineVal, 0))
+		// more above the paragraph's first line, less the leading of the
+		// paragraph before ([builder.spacing]).
+		lead := paraLead(p)
 		st.LineRule = css.LineRuleMultiple
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: 1 + lead/math.Max(b.lineRatio(t)*t.size, 1)}
 		st.Padding[css.Top] = css.Pts(writerTwips(p.padding[css.Top]) + lead)
 	}
+}
+
+// paraLead returns the leading of the paragraph spacing p, its
+// style:line-spacing in whole twips, in points; 0 for any other spacing.
+//
+// Between two paragraphs Writer leaves the larger of their leadings, not
+// their sum: the one under the last line of the first, grown to the
+// second's when that is larger. A paragraph that starts a page, the
+// first of the body or after a forced break, takes none above its first
+// line.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, Liberation Serif 12
+//     point paragraphs (276 twips a line) of style:line-spacing 0.2 and
+//     0.5 cm in turn print their lines 389 and 559 twips apart, a
+//     paragraph of 0.2 cm after one of 0.5 cm and the reverse 559, two of
+//     0.2 cm 389, a plain paragraph after one of 0.2 cm and one of 0.2 cm
+//     after a plain paragraph 389; a paragraph of 0.2 or 0.5 cm that
+//     starts the body or follows a page break has its first baseline
+//     where a plain paragraph's is.
+func paraLead(p paraState) float64 {
+	if p.line != lineSpacing {
+		return 0
+	}
+	return writerTwips(max(p.lineVal, 0))
 }
 
 // writerTwips returns the length v, in points, in whole twips, rounded:

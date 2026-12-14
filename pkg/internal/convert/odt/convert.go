@@ -524,6 +524,7 @@ func (b *builder) document(body *odf.Element) (*layout.Node, layout.PageBox) {
 	flush()
 	for _, g := range root.Children {
 		b.spacing(g.Children)
+		b.dropLead(g.Children)
 		if b.noTopAtStart {
 			b.dropTopAtStart(g.Children)
 		}
