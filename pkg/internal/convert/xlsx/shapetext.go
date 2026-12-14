@@ -747,11 +747,21 @@ func (p runPaint) overGlyphs(ol *text.Outlines, t *typeset.Text) []typeset.Fragm
 	return out
 }
 
-// opsBox returns the bounds of the points of ops.
+// opsBox returns the bounds of the points of ops: the one point of a
+// move or a line, the three of a curve, none of a close; the unused
+// points of an op's array are not read.
 func opsBox(ops []typeset.PathOp) (x0, y0, x1, y1 float64) {
 	x0, y0, x1, y1 = math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
 	for _, op := range ops {
-		for _, q := range op.P {
+		n := 1
+		switch op.Kind {
+		case typeset.CurveTo:
+			n = 3
+		case typeset.ClosePath:
+			n = 0
+		case typeset.MoveTo, typeset.LineTo:
+		}
+		for _, q := range op.P[:n] {
 			x0, y0, x1, y1 = math.Min(x0, q.X), math.Min(y0, q.Y), math.Max(x1, q.X), math.Max(y1, q.Y)
 		}
 	}
