@@ -54,6 +54,42 @@ func TestBlipEffects(t *testing.T) {
 	}
 }
 
+// TestBlipEffects_Vector checks that a vector picture, an SVG blip, takes
+// its blip's colour effects on its flat colours as a raster picture does
+// on its pixels.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: picture-svg's SVG of a blue ellipse and a white check
+//     mark under a duotone from black to C00000 prints a dark red ellipse
+//     and a C00000 check mark.
+func TestBlipEffects_Vector(t *testing.T) {
+	t.Parallel()
+	red := typeset.Color{R: 200.0 / 255, G: 40.0 / 255, B: 40.0 / 255, A: 1}
+	pic := &layout.Picture{Width: 1, Height: 1, Vector: func(context.Context, typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Group{Content: []typeset.Fragment{
+			&typeset.Path{Fill: &typeset.Fill{Color: red}, Stroke: &typeset.Stroke{Color: typeset.Color{R: 1, G: 1, B: 1, A: 1}, Width: 1}},
+		}}}
+	}}
+	blip, err := ooxml.Parse(context.Background(), []byte(`<a:blip xmlns:a="`+ooxml.NSA+`"><a:duotone><a:srgbClr val="000000"/><a:srgbClr val="C00000"/></a:duotone></a:blip>`), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := blipEffects(context.Background(), nil, pic, blip, (&fillCtx{}).colorChoice)
+	if got == pic || got.Vector == nil {
+		t.Fatalf("picture %+v, want its vector toned", got)
+	}
+	p := got.Vector(context.Background(), typeset.Rect{Width: 1, Height: 1})[0].(*typeset.Group).Content[0].(*typeset.Path)
+	// Luminance 87 of 255 blends black into C00000: red 65; white is
+	// C00000 itself.
+	if c := p.Fill.Color; c.R != 65.0/255 || c.G != 0 || c.B != 0 || c.A != 1 {
+		t.Errorf("fill %+v, want 410000", c)
+	}
+	if c := p.Stroke.Color; c.R != 192.0/255 || c.G != 0 || c.B != 0 {
+		t.Errorf("stroke %+v, want C00000", c)
+	}
+}
+
 // TestBlipEffects_ChangedOnceAndStopped checks that a picture placed again
 // under the same effects takes the source the memo kept, one pass for
 // both, that other effects or another source take a pass of their own,
