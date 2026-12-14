@@ -1,8 +1,10 @@
 package odt
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 )
@@ -58,5 +60,19 @@ func TestConvert_Hyphenation(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("no paragraph has the ladder count 2: %v", ladders)
+	}
+}
+
+// TestConvert_HyphenatesForeignLetters locks that Writer's hyphenation
+// breaks an Italian word holding a letter the patterns lack (see
+// [hyphenation.Language.Hyphenate] and the layout's wordHyphen).
+func TestConvert_HyphenatesForeignLetters(t *testing.T) {
+	content := `<style:style style:name="Y" style:family="paragraph"><style:text-properties fo:hyphenate="true" fo:language="it" fo:country="IT"/></style:style>`
+	page := `<style:page-layout style:name="pm1"><style:page-layout-properties fo:page-width="2.6cm" fo:page-height="10cm" fo:margin-top="1cm" fo:margin-bottom="1cm" fo:margin-left="0.5cm" fo:margin-right="0.5cm"/></style:page-layout>`
+	d := convertDoc(t, doc{autoStyles: page, masters: `<style:master-page style:name="Standard" style:page-layout-name="pm1"/>`, contentAuto: content,
+		body: `<text:p text:style-name="Y">responsabilità</text:p>`}.pack(t), office.Options{})
+	got := lines(d.Pages[0])
+	if len(got) < 2 || !strings.HasSuffix(got[0].text, "-") {
+		t.Errorf("lines %+v, want the word hyphenated", got)
 	}
 }

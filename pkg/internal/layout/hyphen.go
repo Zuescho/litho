@@ -155,7 +155,18 @@ func (e *engine) autoHyphen(p *ifcPara, w []float64, start, last, i int, x, avai
 
 // wordHyphen returns the last hyphenation point of the word holding
 // character k of p that fits the line ([engine.autoHyphen]), and where
-// the word starts.
+// the word starts. Under Writer's rules (css.Office.WriterLines) a letter
+// outside the patterns' alphabet counts as one no pattern holds, as
+// Writer's hyphenator reads it; a browser leaves such a word whole, as
+// Chromium does.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, Writer breaks
+//     "respon-sabilità", "mercole-dì" (Italian) and "vergüen-za",
+//     "nicara-güense" (Spanish): the 13 words holding such a letter
+//     that its narrow column breaks, each at a point the patterns give
+//     around the letter.
 func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, avail float64, root *box) (pos, ws int, ok bool) {
 	n := p.p.Len()
 	browser := e.opts.BrowserRules
@@ -237,7 +248,7 @@ func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, a
 		a.charged[lang] = true
 		e.charge(lang.Size(), "hyphenation patterns")
 	}
-	a.points = lang.Hyphenate(a.points[:0], word, left, right, &a.scratch)
+	a.points = lang.Hyphenate(a.points[:0], word, left, right, !browser && root != nil && root.st.WriterLines, &a.scratch)
 	for q := len(a.points) - 1; q >= 0; q-- {
 		at := ws + a.points[q]
 		if at <= start || at <= last || at > i || !p.p.GraphemeStart(at) || !p.p.ClusterStart(at) {

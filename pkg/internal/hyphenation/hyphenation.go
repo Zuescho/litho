@@ -54,6 +54,10 @@ type Language struct {
 	// others[k] being others[k].code.
 	latin  [256]byte
 	others []symbol
+	// foreign is a code no character of the alphabet has, which a letter
+	// outside it takes when [Language.Hyphenate] is asked to read one: no
+	// pattern holds it. 0 when the alphabet takes every code.
+	foreign byte
 	// The offsets of the trie's parts in data: first holds N+1 uint16
 	// child starts, labels N codes, ops N digit-vector indexes of opWidth
 	// bytes, offs M+1 uint16 offsets into pool.
@@ -183,6 +187,9 @@ func (l *Language) parse() bool {
 			l.others = append(l.others, symbol{r, code})
 		}
 	}
+	if k < 255 {
+		l.foreign = byte(k + 1)
+	}
 	p += 4 * k
 	n := intconv.Clamp(l.u32(p))
 	p += 4
@@ -294,8 +301,9 @@ func (l *Language) child(n int, c byte) int {
 // says; any other where its patterns put an odd value (Liang, 1983).
 // Letters compare case-folded. A word holding a character outside the
 // patterns' alphabet, a digit among them, or longer than [MaxWord], does
-// not break.
-func (l *Language) Hyphenate(dst []int, word []rune, left, right int, s *Scratch) []int {
+// not break; with foreign set, a letter outside the alphabet counts as
+// one that no pattern holds, the patterns around it still applying.
+func (l *Language) Hyphenate(dst []int, word []rune, left, right int, foreign bool, s *Scratch) []int {
 	n := len(word)
 	if n > MaxWord || n < 2 || !l.load() {
 		return dst
@@ -312,14 +320,18 @@ func (l *Language) Hyphenate(dst []int, word []rune, left, right int, s *Scratch
 	}
 	dot := l.code('.')
 	s.codes[0], s.codes[n+1] = dot, dot
+	foreignSeen := false
 	for i, r := range word {
 		c := l.code(unicode.ToLower(r))
+		if c == 0 && foreign && l.foreign != 0 && unicode.IsLetter(r) {
+			c, foreignSeen = l.foreign, true
+		}
 		if c == 0 || c == dot {
 			return dst
 		}
 		s.codes[i+1] = c
 	}
-	if l.exception(word, s) {
+	if !foreignSeen && l.exception(word, s) {
 		for k := left; k <= n-right; k++ {
 			if s.levels[k]&1 == 1 {
 				dst = append(dst, k)

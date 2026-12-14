@@ -13,7 +13,7 @@ import (
 // hyphenated returns word with a hyphen at each point l finds.
 func hyphenated(l *Language, word string, left, right int, s *Scratch) string {
 	w := []rune(word)
-	pts := l.Hyphenate(nil, w, left, right, s)
+	pts := l.Hyphenate(nil, w, left, right, false, s)
 	var b strings.Builder
 	k := 0
 	for i, r := range w {
@@ -76,12 +76,56 @@ func TestHyphenate_Refuses(t *testing.T) {
 	var s Scratch
 	en := For("en")
 	for _, w := range []string{"informa7ion", "informaçion", "infor.mation", "inforḿation", "a", "", strings.Repeat("information", 12)} {
-		if pts := en.Hyphenate(nil, []rune(w), 0, 0, &s); len(pts) > 0 {
+		if pts := en.Hyphenate(nil, []rune(w), 0, 0, false, &s); len(pts) > 0 {
 			t.Errorf("%q: %v, want none", w, pts)
 		}
 	}
-	if pts := For("es").Hyphenate(nil, []rune("pingüino"), 0, 0, &s); len(pts) > 0 {
+	if pts := For("es").Hyphenate(nil, []rune("pingüino"), 0, 0, false, &s); len(pts) > 0 {
 		t.Errorf("pingüino: %v: ü is outside the Spanish patterns' alphabet", pts)
+	}
+}
+
+// TestHyphenate_ForeignLetters checks that a letter outside the
+// alphabet, read as foreign, counts as one no pattern holds, the patterns
+// around it breaking the word, where a digit still keeps it whole.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, Writer breaks
+//     Italian and Spanish words of letters the hyph-utf8 patterns lack
+//     at the points the patterns give around them: "respon-sabilità",
+//     "opportu-nità", "universi-tà", "possibili-tà", "mercole-dì",
+//     "vergüen-za", "antigüe-dad", "lingüísti-ca", "ambigüe-dad",
+//     "paragüe-ro", "nicara-güense", "pedigüe-ño", "halagüe-ño".
+func TestHyphenate_ForeignLetters(t *testing.T) {
+	var s Scratch
+	for _, tc := range []struct{ tag, word, want string }{
+		{"it", "responsabilità", "re-spon-sa-bi-li-tà"},
+		{"it", "mercoledì", "mer-co-le-dì"},
+		{"es", "vergüenza", "ver-güen-za"},
+		{"es", "nicaragüense", "ni-ca-ra-güen-se"},
+	} {
+		l := For(tc.tag)
+		w := []rune(tc.word)
+		if pts := l.Hyphenate(nil, w, 0, 0, false, &s); len(pts) > 0 {
+			t.Errorf("%s not foreign: %v, want none", tc.word, pts)
+		}
+		pts := l.Hyphenate(nil, w, 0, 0, true, &s)
+		var b strings.Builder
+		k := 0
+		for i, r := range w {
+			if k < len(pts) && pts[k] == i {
+				b.WriteByte('-')
+				k++
+			}
+			b.WriteRune(r)
+		}
+		if b.String() != tc.want {
+			t.Errorf("%s foreign: %s, want %s", tc.word, b.String(), tc.want)
+		}
+	}
+	if pts := For("it").Hyphenate(nil, []rune("responsabilità7"), 0, 0, true, &s); len(pts) > 0 {
+		t.Errorf("a digit: %v, want none", pts)
 	}
 }
 
@@ -133,7 +177,7 @@ func TestHyphenate_NoAllocation(t *testing.T) {
 	de := For("de")
 	w := []rune("Fußballweltmeisterschaft")
 	dst := make([]int, 0, 16)
-	if n := testing.AllocsPerRun(100, func() { dst = de.Hyphenate(dst[:0], w, 0, 0, &s) }); n != 0 {
+	if n := testing.AllocsPerRun(100, func() { dst = de.Hyphenate(dst[:0], w, 0, 0, false, &s) }); n != 0 {
 		t.Errorf("%v allocations a word", n)
 	}
 }
@@ -146,7 +190,7 @@ func TestHyphenate_Concurrent(t *testing.T) {
 		wg.Go(func() {
 			var s Scratch
 			for _, tag := range []string{"en-US", "en-GB", "de", "fr", "es", "it", "pt", "nl"} {
-				For(tag).Hyphenate(nil, []rune("information"), 0, 0, &s)
+				For(tag).Hyphenate(nil, []rune("information"), 0, 0, false, &s)
 			}
 		})
 	}
@@ -236,7 +280,7 @@ func TestPacked_AgreesWithSources(t *testing.T) {
 				if excs[word] {
 					continue
 				}
-				got := l.Hyphenate(nil, []rune(word), 0, 0, &s)
+				got := l.Hyphenate(nil, []rune(word), 0, 0, false, &s)
 				if want := ref.points(word, left, right); !slices.Equal(got, want) {
 					t.Errorf("%s %q: %v, want %v", tag, word, got, want)
 				}
@@ -259,7 +303,7 @@ func TestParse_RefusesDamagedData(t *testing.T) {
 				t.Fatalf("a prefix of %d bytes loads", n)
 			}
 			var s Scratch
-			if pts := l.Hyphenate(nil, []rune("information"), 0, 0, &s); len(pts) > 0 {
+			if pts := l.Hyphenate(nil, []rune("information"), 0, 0, false, &s); len(pts) > 0 {
 				t.Fatalf("a prefix of %d bytes hyphenates", n)
 			}
 		}
