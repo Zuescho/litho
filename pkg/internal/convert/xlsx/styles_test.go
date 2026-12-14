@@ -192,8 +192,8 @@ func TestRead_GradientFills(t *testing.T) {
 	}
 }
 
-// TestRead_Borders checks the named border styles resolved to Calc's
-// widths, the colours and the diagonals.
+// TestRead_Borders checks the named border styles resolved to Excel's
+// printed widths, the colours and the diagonals.
 func TestRead_Borders(t *testing.T) {
 	t.Parallel()
 	doc := styledBook(t, "", "", "",
@@ -202,20 +202,20 @@ func TestRead_Borders(t *testing.T) {
 		"", `<xf borderId="1"/><xf borderId="2"/>`, 2)
 	a := styleOf(t, doc, 0)
 	for side, want := range map[css.Side]sheet.Border{
-		css.Left:   {Line: sheet.LineSolid, Width: 0.75, Color: css.Color{R: 1, A: 1}},
-		css.Right:  {Line: sheet.LineSolid, Width: 1.75, Color: css.Color{A: 1}},
-		css.Top:    {Line: sheet.LineDouble, Width: 1.75, Gap: 0.75, Color: css.Color{A: 1}},
-		css.Bottom: {Line: sheet.LineSolid, Width: 0.1, Color: css.Color{A: 1}},
+		css.Left:   {Line: sheet.LineSolid, Width: borderThin, Color: css.Color{R: 1, A: 1}},
+		css.Right:  {Line: sheet.LineSolid, Width: borderMedium, Color: css.Color{A: 1}},
+		css.Top:    {Line: sheet.LineDouble, Width: borderDouble, Gap: borderDoubleGap, Color: css.Color{A: 1}},
+		css.Bottom: {Line: sheet.LineSolid, Width: borderHair, Color: css.Color{A: 1}},
 	} {
 		if a.Border[side] != want {
 			t.Errorf("side %d = %+v, want %+v", side, a.Border[side], want)
 		}
 	}
-	if !a.DiagonalUp || a.DiagonalDown || a.Diagonal.Line != sheet.LineDashed || a.Diagonal.Width != 0.737 {
+	if !a.DiagonalUp || a.DiagonalDown || a.Diagonal.Line != sheet.LineDashed || a.Diagonal.Width != borderFineDashed {
 		t.Errorf("diagonal %+v up %v down %v", a.Diagonal, a.DiagonalUp, a.DiagonalDown)
 	}
 	b := styleOf(t, doc, 1)
-	if b.Border[css.Left].Width != 2.5 || b.Border[css.Right].Line != sheet.LineDotted || b.Border[css.Top] != (sheet.Border{Line: sheet.LineDashDot, Width: 1.757, Color: css.Color{A: 1}}) || b.Border[css.Bottom].Line != sheet.LineDashed {
+	if b.Border[css.Left].Width != borderThick || b.Border[css.Right].Line != sheet.LineDotted || b.Border[css.Top] != (sheet.Border{Line: sheet.LineDashDot, Width: borderMediumDash, Color: css.Color{A: 1}}) || b.Border[css.Bottom].Line != sheet.LineDashed {
 		t.Errorf("borders %+v", b.Border)
 	}
 	if b.DiagonalUp || b.DiagonalDown {

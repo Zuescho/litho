@@ -3,6 +3,8 @@ package sheet
 import (
 	"math"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestDrawingCells_FarAbsolute checks that a drawing placed past the
@@ -125,4 +127,58 @@ func TestGrid_ColumnSumsReachTheColumnsRead(t *testing.T) {
 	if got := g.colAt(g.layoutColX(maxColumns) + 1); got != maxColumns-1 {
 		t.Errorf("colAt past the last column = %d, want %d", got, maxColumns-1)
 	}
+}
+
+// TestLinePaths_ExcelBands locks where Excel prints a cell's rule: a band
+// of whole printer pixels that starts 4 pixels past the edge less half its
+// pixels, rounded down, running past both ends as far as the line's width
+// reaches from its centre, shifted alike; Calc's line stays centred on the
+// edge.
+func TestLinePaths_ExcelBands(t *testing.T) {
+	px := excelPixel
+	for _, tc := range []struct {
+		name        string
+		w           float64
+		excel       bool
+		y, from, to float64
+	}{
+		{"thin", 8 * px, true, 20 + 4*px, 10, 110 + 8*px},
+		{"medium", 16 * px, true, 20 + 4*px, 10 - 4*px, 110 + 12*px},
+		{"thick", 24 * px, true, 20 + 4*px, 10 - 8*px, 110 + 16*px},
+		{"hair", px, true, 20 + 4.5*px, 10 + 4*px, 110 + 5*px},
+		{"Calc thin", 0.75, false, 20, 10 - 0.375, 110 + 0.375},
+	} {
+		x0, y0, x1, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: tc.w}, 10, 20, 110, 20, true, tc.excel)[0].(*typeset.Path))
+		if !near((y0+y1)/2, tc.y, 1e-9) || !near(y1-y0, tc.w, 1e-9) || !near(x0, tc.from, 1e-9) || !near(x1, tc.to, 1e-9) {
+			t.Errorf("%s: band %.3f..%.3f across, %.3f..%.3f along; want centred on %.3f, %.3f wide, from %.3f to %.3f", tc.name, y0, y1, x0, x1, tc.y, tc.w, tc.from, tc.to)
+		}
+	}
+	// A vertical rule moves right and down alike.
+	x0, y0, x1, y1 := ruleBox(linePaths(Border{Line: LineSolid, Width: 8 * px}, 30, 0, 30, 50, true, true)[0].(*typeset.Path))
+	if !near(x0, 30, 1e-9) || !near(x1, 30+8*px, 1e-9) || !near(y0, 0, 1e-9) || !near(y1, 50+8*px, 1e-9) {
+		t.Errorf("vertical thin rule fills %.3f..%.3f across, %.3f..%.3f along", x0, x1, y0, y1)
+	}
+}
+
+// ruleBox returns the box a rule covers: its filled rectangle, or its
+// stroked segment widened by the stroke.
+func ruleBox(p *typeset.Path) (x0, y0, x1, y1 float64) {
+	x0, y0 = math.Inf(1), math.Inf(1)
+	x1, y1 = math.Inf(-1), math.Inf(-1)
+	for _, op := range p.Ops {
+		if op.Kind == typeset.ClosePath {
+			continue
+		}
+		x0, x1 = min(x0, op.P[0].X), max(x1, op.P[0].X)
+		y0, y1 = min(y0, op.P[0].Y), max(y1, op.P[0].Y)
+	}
+	if p.Stroke != nil {
+		h := p.Stroke.Width / 2
+		if y0 == y1 {
+			y0, y1 = y0-h, y1+h
+		} else {
+			x0, x1 = x0-h, x1+h
+		}
+	}
+	return x0, y0, x1, y1
 }

@@ -435,7 +435,9 @@ func TestConvert_FormatFill(t *testing.T) {
 }
 
 // TestConvert_BorderClip checks that the clip of a page's cells lets the
-// outer half of a border on their edge print, under Calc's rules alone.
+// outer half of a border on their edge print under Calc's rules, and the
+// grid line's room past the last row under Excel's, where the band of a
+// rule on that edge lies.
 func TestConvert_BorderClip(t *testing.T) {
 	thick := Border{Line: LineSolid, Width: 2, Color: css.Color{A: 1}}
 	st := &Style{Border: [4]Border{css.Bottom: thick}}
@@ -460,7 +462,7 @@ func TestConvert_BorderClip(t *testing.T) {
 		h := calcPrinted(12.78)
 		want := h + 1
 		if excel {
-			want = 12.78
+			want = 12.78 + excelGridLine
 		}
 		if !near(bottom, want, 1e-9) {
 			t.Errorf("excel %v: clip bottom %v, want %v", excel, bottom, want)

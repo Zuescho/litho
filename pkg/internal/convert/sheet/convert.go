@@ -622,12 +622,18 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 		pg.Content = append(pg.Content, b.margins(p, first, p.number, total, sp.width, sp.height)...)
 	}
 	grow := 0.0
+	clipW, clipH := pb.dataW, pb.dataH
 	if !sp.g.doc.ExcelRules {
 		grow = pb.borderOverhang()
+		clipW, clipH = clipW+2*grow, clipH+2*grow
+	} else if numeric.Positive(z) {
+		// Excel's clip holds the band of the rule that closes the last
+		// column and row, in the grid line's room ([excelGridLine]).
+		clipW, clipH = clipW+excelGridLine/z, clipH+excelGridLine/z
 	}
 	pg.Content = append(pg.Content, &typeset.Group{
 		Transform: typeset.Matrix{A: z, D: z, E: ox, F: oy},
-		Clip:      &typeset.Path{Ops: rectOps(-grow, -grow, pb.dataW+2*grow, pb.dataH+2*grow), Fill: &typeset.Fill{}},
+		Clip:      &typeset.Path{Ops: rectOps(-grow, -grow, clipW, clipH), Fill: &typeset.Fill{}},
 		Opacity:   1,
 		Content:   frags,
 	})

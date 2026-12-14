@@ -297,7 +297,7 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 			add(u)
 		}
 	}
-	b.borderPaths = append(b.borderPaths, bs.paths()...)
+	b.borderPaths = append(b.borderPaths, bs.paths(b.doc.ExcelRules)...)
 	// Fills and borders of a region stay in it.
 	if len(b.fills) > clipFills {
 		grp := &typeset.Group{
@@ -317,11 +317,24 @@ func (b *pageBuilder) region(rg *region) *layout.Node {
 
 // grid draws the grid lines of a region: every row and column edge but
 // those inside a merge or crossed by overflowing text, and its frame.
+// Under Excel's rules a grid line is a printer pixel wide, in the band a
+// hair border takes ([excelBandShift]).
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: the paper-grid sheets and paper_sizes print their grid
+//     lines as 0.12-point rules 0.48 to 0.60 points right of and below the
+//     cells' edges; grid lines print in 34 of the 632 XLSX references.
 func (b *pageBuilder) grid(rg *region, spans map[int][][2]float64) {
 	g := b.g
 	stroke := &typeset.Stroke{Color: typeset.Black, Width: gridWidth}
+	d := 0.0
+	if b.doc.ExcelRules {
+		stroke.Width = excelPixel
+		d = excelBandShift(excelPixel)
+	}
 	add := func(x1, y1, x2, y2 float64) {
-		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: lineOps(x1, y1, x2, y2), Stroke: stroke})
+		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: lineOps(x1+d, y1+d, x2+d, y2+d), Stroke: stroke})
 	}
 	inMerge := func(r, c int, vertical bool) bool {
 		if tl, ok := g.covered[[2]int{r, c}]; ok {

@@ -63,7 +63,8 @@ func TestConvert_ExcelTurnedText(t *testing.T) {
 	pg := convert(t, excelDoc(sh), office.Options{}).Pages[0]
 	var cell []typeset.Point
 	for _, p := range filledPaths(pg) {
-		if len(p) == 4 {
+		// The sheared fill, not a border's band.
+		if len(p) == 4 && p[3].X-p[0].X > 1 {
 			cell = p
 		}
 	}

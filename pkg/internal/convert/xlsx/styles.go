@@ -63,26 +63,29 @@ const (
 // cellPadding is the padding of every cell's style, by [css.Side].
 var cellPadding = [4]float64{cellInsetTop * printerPixel, cellInsetRight * printerPixel, cellInsetBottom * printerPixel, cellInsetLeft * printerPixel}
 
-// The border widths LibreOffice gives the named border styles of a
-// workbook (ECMA-376 Part 1, 18.18.3 ST_BorderStyle), in points.
+// The border widths Excel prints the named border styles of a workbook
+// in (ECMA-376 Part 1, 18.18.3 ST_BorderStyle), in printer pixels
+// ([printerPixel]): hair 1, thin and the fine dashed styles 8, medium and
+// the medium dashed styles 16, thick 24; double two lines of 8 with 8
+// between. The sheet builder places each band ([sheet.Border]).
 //
 // # Corpus evidence
 //
-//   - probe, xlsx: a sheet of bottom borders in every style, printed by
-//     LibreOffice 26.8.2.2, strokes thin 0.75, medium 1.75, thick 2.5 and hair 0.1 points;
-//     double as two 0.5-point lines 1.247 points apart, 1.75 points in all;
-//     dashed, dotted, dashDot and dashDotDot at 0.737 points (26 hundredths
-//     of a millimetre); mediumDashed, mediumDashDot, mediumDashDotDot and
-//     slantDashDot at 1.757.
+//   - litho/xlsx: borders, a box in each style: Excel fills thin, dashed,
+//     dotted, dashDot and dashDotDot 0.96 points wide, medium and the
+//     medium dashed styles 1.92, thick 2.88, hair 0.12, double as two
+//     bands of 0.96 0.96 apart, 2.88 in all; slantDashDot as slanted
+//     dashes 1.80 wide, drawn here as mediumDashed.
+//   - poi/xlsx: spreadsheet/59264.xlsx, the same styles, the same widths.
 const (
-	borderHair       = 0.1
-	borderThin       = 0.75
-	borderFineDashed = 0.737
-	borderMedium     = 1.75
-	borderMediumDash = 1.757
-	borderThick      = 2.5
-	borderDouble     = 1.75
-	borderDoubleGap  = 0.75
+	borderHair       = 1 * printerPixel
+	borderThin       = 8 * printerPixel
+	borderFineDashed = 8 * printerPixel
+	borderMedium     = 16 * printerPixel
+	borderMediumDash = 16 * printerPixel
+	borderThick      = 24 * printerPixel
+	borderDouble     = 24 * printerPixel
+	borderDoubleGap  = 8 * printerPixel
 )
 
 // xf is one cell format record (ECMA-376 Part 1, 18.8.45 xf): the ids of
@@ -726,7 +729,7 @@ func (r *reader) border(e *ooxml.Element) borderSet {
 }
 
 // borderLine reads one side of a border record: its style resolved to
-// the line and width Calc draws (ECMA-376 Part 1, 18.18.3), its colour
+// the line and width Excel prints (ECMA-376 Part 1, 18.18.3), its colour
 // black when automatic.
 func (r *reader) borderLine(e *ooxml.Element) sheet.Border {
 	var b sheet.Border
