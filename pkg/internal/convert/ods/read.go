@@ -127,6 +127,10 @@ type reader struct {
 	// linked are the charts whose value axes take their source cells'
 	// format ([reader.linkAxisFormats]), set once every sheet is read.
 	linked []linkedChart
+	// chartCells and chartGrids hold what each chart range read from the
+	// cells ([reader.chartData]).
+	chartCells map[chartRange][]chart.Value
+	chartGrids map[chartRange][][]chart.Value
 	// pivots are the charts that name a pivot table as their source,
 	// whose field buttons wait for the pivot tables
 	// ([reader.pivotButtons]).

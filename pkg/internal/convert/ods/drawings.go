@@ -180,10 +180,16 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 	for _, w := range c.Warnings {
 		r.warn(chartWarning(w.Code), w.Code, w.Effect, w.Message)
 	}
-	c.Resolver = r.rangeValues
+	c.Resolver = func(ref string) []chart.Value {
+		return r.chartData(chartRange{ref: ref, resolver: true}, func() []chart.Value { return r.rangeValues(ref) })
+	}
 	visible := c.VisibleOnly
-	c.Cells = func(ref string) []chart.Value { return r.liveValues(ref, visible) }
-	c.CellGrid = func(ref string) [][]chart.Value { return r.liveGrid(ref, visible) }
+	c.Cells = func(ref string) []chart.Value {
+		return r.chartData(chartRange{ref: ref, visible: visible}, func() []chart.Value { return r.liveValues(ref, visible) })
+	}
+	c.CellGrid = func(ref string) [][]chart.Value {
+		return r.chartGrid(chartRange{ref: ref, visible: visible}, func() [][]chart.Value { return r.liveGrid(ref, visible) })
+	}
 	c.OmitHidden = visible
 	c.Locale = r.locale
 	r.linked = append(r.linked, linkedChart{chart: c, visible: visible})
@@ -191,6 +197,63 @@ func (r *reader) chartOf(dir string, inline *odf.Element) *chart.Chart {
 		r.pivots = append(r.pivots, c)
 	}
 	return c
+}
+
+// chartRange names what a chart reads from the cells: the cell range
+// address ref through [reader.liveValues] or [reader.liveGrid] under
+// visible, or through [reader.rangeValues] when resolver is set.
+type chartRange struct {
+	ref               string
+	visible, resolver bool
+}
+
+// chartValueCost is what one value a chart reads from the cells costs the
+// conversion's budget, as the chart reader charges the values of a
+// chart's table: the value, 32 bytes on a 64-bit platform, and what
+// drawing its point holds while the chart is drawn.
+const chartValueCost = 64
+
+// chartData returns the values read gives for the chart range k, read
+// once for every chart that names it and charged to the conversion's
+// budget at chartValueCost a value for as long as the document is
+// converted: a chart reads its series' ranges each time it is drawn and
+// described, so 255 series of one column of 32,000 cells would otherwise
+// hold 8 million values a time, uncharged. A range whose values the
+// budget cannot hold reads none, and the refusal stops the conversion.
+func (r *reader) chartData(k chartRange, read func() []chart.Value) []chart.Value {
+	if v, ok := r.chartCells[k]; ok {
+		return v
+	}
+	v := read()
+	if !limits.BudgetFrom(r.ctx).Take(int64(len(v)), chartValueCost, "chart data") {
+		v = nil
+	}
+	if r.chartCells == nil {
+		r.chartCells = make(map[chartRange][]chart.Value)
+	}
+	r.chartCells[k] = v
+	return v
+}
+
+// chartGrid is [reader.chartData] for the rows of a range of several
+// columns.
+func (r *reader) chartGrid(k chartRange, read func() [][]chart.Value) [][]chart.Value {
+	if v, ok := r.chartGrids[k]; ok {
+		return v
+	}
+	v := read()
+	var n int64
+	for _, row := range v {
+		n += int64(len(row))
+	}
+	if !limits.BudgetFrom(r.ctx).Take(n, chartValueCost, "chart data") {
+		v = nil
+	}
+	if r.chartGrids == nil {
+		r.chartGrids = make(map[chartRange][][]chart.Value)
+	}
+	r.chartGrids[k] = v
+	return v
 }
 
 // linkedChart is a chart whose linked value axes wait for the sheets
