@@ -108,8 +108,84 @@ func (k convertKind) name() string {
 // subset to the glyphs drawn; a font program that cannot be subset is
 // embedded whole, which [WithConvertLogger] reports. It claims no
 // conformance: remediate it in a
-// later pipeline stage to conform to a PDF/A or PDF/UA profile. Identical
-// source bytes, options and font files write identical bytes.
+// later pipeline stage to conform to a PDF/A or PDF/UA profile. A source
+// with no content, an empty text, HTML or Markdown file, writes one blank
+// page.
+//
+// Identical source bytes, options and font files write identical bytes, on
+// every machine and architecture (amd64, arm64, 386, arm), whatever its
+// clock, time zone, locale and the conversions running beside it: a
+// conversion never reads the clock, and a field of the current date shows
+// the date of [WithDate], else what its file stores. Three things outside the source change the output: the font files and the order of
+// their directories ([WithConvertFontDirs]); without that option, the fonts
+// installed on the host; and the resources an HTML or Markdown source
+// reads, which [WithResources] and [WithHTTPClient] deliver.
+//
+// # The application each format follows
+//
+// A conversion prints a document as the application its format belongs to
+// prints it, and where the two differ, that application wins over any
+// other:
+//
+//   - HTML and Markdown: Chromium's print of the page.
+//   - DOCX, XLSX and PPTX: Microsoft Office, as Office for the web prints
+//     the document.
+//   - ODT, ODS, ODP and CSV: LibreOffice's PDF export.
+//   - Plain text: a word processor that opens the file, in Liberation Serif
+//     at 12 points (see [FromText]).
+//
+// What a conversion cannot print as that application does, it reports in
+// [models.ConvertReport.Warnings]. Text set in a font other than the one the
+// document names takes other room on the page, so lines and pages break
+// elsewhere (see Fonts below).
+//
+// # Fonts
+//
+// A conversion draws its text in the fonts of [WithConvertFontDirs], else
+// of the operating system's font directories, and in the fonts the source
+// carries: the @font-face rules of an HTML or Markdown source, the fonts a
+// DOCX, PPTX or ODT file embeds. A directory that does not exist holds no
+// font and is no error; a conversion that finds no usable font at all
+// fails with [ErrConvertNoFonts].
+//
+// A family the source names that no face draws is replaced: by its
+// metric-compatible family where one is installed (Carlito for Calibri,
+// Caladea for Cambria, Liberation Sans for Arial, Liberation Serif for
+// Times New Roman, Liberation Mono for Courier New and the others
+// [models.MissingFont.Compatible] lists), which keeps its line breaks,
+// else by another family, which does not. Each such family is listed once
+// in [models.ConvertReport.MissingFonts] with the family that drew its
+// text. A character no installed face covers prints as the missing-glyph
+// box and is reported as [models.WarningMissingGlyph]: Chinese, Japanese
+// and Korean text needs a CJK family such as Noto Sans CJK, and emoji a
+// colour emoji font. An Office document keeps its line breaks where the
+// Microsoft families it names, or their metric-compatible families, are
+// installed.
+//
+// # Hyphenation
+//
+// Automatic hyphenation breaks words at the end of a line by the
+// hyphenation patterns of eight languages: English (American for en and
+// en-US, British for the other regions), German in the reformed spelling,
+// French, Spanish, Italian, Portuguese and Dutch.
+//
+//   - HTML and Markdown: text under hyphens: auto whose language, its lang
+//     attribute, else [WithDefaultLanguage], is one of the eight, as
+//     Chromium hyphenates it: at least two letters before a break and three
+//     after, the last word of a paragraph and an English word that starts
+//     with a capital kept whole. Text of another language breaks at its
+//     soft hyphens alone, with a [models.WarningCSSUnsupported].
+//     hyphenate-limit-chars is not supported.
+//   - ODT: the paragraphs whose style sets fo:hyphenate, with Writer's
+//     limits (fo:hyphenation-remain-char-count,
+//     fo:hyphenation-push-char-count and LibreOffice's word length,
+//     capitals and last word settings), in one of the eight languages.
+//   - DOCX: no automatic hyphenation, even where the document turns it on
+//     (w:autoHyphenation), as Office for the web prints it.
+//
+// Plain text, spreadsheets and presentations are not hyphenated. A soft
+// hyphen (U+00AD) of an HTML, Markdown, DOCX or ODT source breaks its word
+// with a hyphen; a text source may break a line there and draws no hyphen.
 //
 // # Memory
 //
@@ -117,8 +193,65 @@ func (k convertKind) name() string {
 // fails with [ErrConvertInputTooLarge] past it. The index of the installed
 // fonts is not charged to it: the process shares it between conversions
 // (see [WithConvertFontDirs]). A text source, a
-// spreadsheet and a presentation write each page as it is laid out; an HTML
-// or Markdown source and a DOCX or ODT source are laid out whole first.
+// spreadsheet, a presentation and an image file write each page as it is
+// laid out; an HTML or Markdown source and a DOCX or ODT source are laid
+// out whole first.
+//
+// # Refusals and caps
+//
+// A conversion that does not write a file fails for one of three reasons,
+// which a caller tells apart:
+//
+//   - The memory budget: the source would make the conversion hold more
+//     than [models.Limits.MaxConvertMemoryBytes]. The error wraps
+//     [ErrConvertInputTooLarge], and its message says "memory budget
+//     exceeded" and names what was being held. A larger budget converts
+//     the document.
+//   - A cap on the source: its bytes past
+//     [models.Limits.MaxConvertInputBytes], its pages past
+//     [models.Limits.MaxConvertPages] ([ErrConvertTooManyPages]), or a
+//     structure past a fixed cap set far above real documents, such as
+//     XML elements nested deeper than 256 or HTML elements deeper than
+//     512, which wraps [ErrConvertInputTooLarge] with a message naming the
+//     cap. A source that is not a document of its format fails with
+//     [ErrConvertMalformed], an option out of range with
+//     [ErrInvalidConvertOptions]. [IsInvalidInput] reports each of these:
+//     the caller's input caused it.
+//   - The host: a destination or a temporary file that does not write, no
+//     usable font ([ErrConvertNoFonts]), the context ending. [IsInvalidInput]
+//     reports none of them.
+//
+// Other caps cut what lies past them and the conversion goes on: the
+// pictures past 4,096 or past [models.Limits.MaxImagePixels], the rows and
+// columns past a sheet's size, the lines and glyphs past a text block's
+// caps, the comments, form fields and index entries past the counts their
+// options state. Each cut is reported with a warning, most as a
+// [models.WarningLimitReached]. Two cuts are not reported: a DOCX paragraph keeps its first 64 tab stops, and a CSS
+// font-family list its first 64 families.
+//
+// # Not supported
+//
+// No conversion runs a script or a macro, plays an animation, a
+// transition, audio or video, or reads a file or a URL the options do not
+// give it. What else a conversion leaves out or draws simpler, each case
+// reported in [models.ConvertReport.Warnings], falls in a few groups:
+//
+//   - Stand-ins the file stores: an embedded object prints as its
+//     replacement picture, a pivot table as its saved output, a SmartArt
+//     diagram as its saved drawing, a formula of StarMath text alone not at
+//     all.
+//   - Office drawing effects, in part: some 3-D settings print flat (an
+//     unknown camera, a bottom bevel); inner and preset shadows, blur,
+//     fill overlays and effect containers are left out; warped text of an
+//     unknown shape is drawn unwarped; ODP text glows and text shadows are
+//     left out.
+//   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
+//     alone, AVIF, HEIF and JPEG XL, and within an HTML or Office document
+//     JPEG 2000 and ICO, which [FromImage] reads as files of their own.
+//   - Values: a number, date or list format litho does not know prints in
+//     a default one.
+//   - CSS: a property, value or rule the cascade does not apply is
+//     ignored with a [models.WarningCSSUnsupported].
 //
 // # Ownership and concurrency
 //
@@ -193,7 +326,8 @@ func FromText(src io.Reader, opts ...TextOption) *Conversion {
 //
 //   - Layout covers the visual formatting model of CSS 2.1, flexbox, grid
 //     without subgrid, multi-column layout, positioning, transforms,
-//     generated content and counters, and bidirectional and CJK text.
+//     generated content and counters, bidirectional and CJK text, and
+//     hyphens: auto in eight languages (see Hyphenation in [Conversion]).
 //   - Paged media covers @page rules with named pages, page groups and
 //     page-margin boxes (CSS Paged Media 3), and the footnotes, leaders,
 //     running elements, string sets, cross-references and bookmarks of
@@ -251,7 +385,8 @@ func FromHTML(src io.Reader, opts ...HTMLOption) *Conversion {
 // its common extensions: the tables of GitHub Flavored Markdown, fenced
 // code blocks, autolinks, strikethrough, definition lists, heading
 // identifiers written {#id}, backslash line breaks, and math between
-// dollar signs printed as its TeX source; and with smart punctuation:
+// dollar signs printed as its TeX source between \( and \); and with
+// smart punctuation:
 // curly quotes, en and em dashes, fractions. Footnotes, task lists
 // (printed as their text), automatic heading identifiers, superscripts and
 // subscripts are not supported. The HTML is placed in the template of
@@ -288,6 +423,10 @@ func FromMarkdown(src io.Reader, opts ...MarkdownOption) *Conversion {
 // run; an embedded object draws as its preview picture when the package
 // holds one. A construct that is not drawn is reported in
 // [models.ConvertReport.Warnings].
+//
+// A DOCX source prints as Office for the web prints it, without automatic
+// hyphenation; an ODT source as LibreOffice Writer prints it, hyphenated
+// where its styles ask (see Hyphenation in [Conversion]).
 //
 // A source that is not a DOCX package fails with [ErrConvertMalformed], an
 // encrypted one [WithOfficePassword] does not open with
@@ -342,6 +481,12 @@ func wordProcessingConfig(opts []WordProcessingOption) convertConfig {
 // spreadsheet prints the pages that hold something alone, as LibreOffice
 // Calc does, and fails past the limit.
 //
+// A workbook holds at most 1,000,000 cells. An XLSX workbook that lists
+// more fails with [ErrConvertInputTooLarge]; an OpenDocument spreadsheet
+// prints its first 1,000,000 and reports the rest with a
+// [models.WarningLimitReached]. A sheet prints, as Excel and Calc do, at
+// most 1,048,576 rows of 16,384 columns.
+//
 // The notes of a sheet's cells print where its page setup asks, as its
 // application prints them, and nowhere when it asks for none, the
 // default. A workbook's sheet that prints them at the end (cellComments
@@ -383,13 +528,22 @@ func spreadsheetConfig(opts []SpreadsheetOption) convertConfig {
 // FromCSV returns the conversion of src, a comma-separated values file (RFC
 // 4180) in UTF-8.
 //
-// The file is laid out as a spreadsheet of one sheet named Sheet1: its
+// The file is laid out as LibreOffice Calc prints it, a spreadsheet of one
+// sheet named Sheet1: its
 // fields split at the separators of [WithCSVSeparators], double quotes
 // enclosing a field that holds a separator, a quote or a line break, and,
 // unless [WithCSVTypeDetection] turns it off, a field that reads as a
 // number, a date or a time laid out as one, quoted or not.
 // The sheet prints on the paper of [WithPaper], else of [WithDefaultPaper],
-// with a page footer and no header.
+// with a page footer, "Page" and the page number, and no header.
+//
+// A leading byte order mark is dropped, a run of bytes that is not UTF-8
+// reads as one U+FFFD, and a control character other than a tab or a line
+// break is dropped. The sheet holds at most 1,048,576 rows of 16,384 fields,
+// Calc's sheet size, and a field at most 65,536 bytes: what lies past them
+// is left out with a [models.WarningLimitReached], and so are the fields
+// that hold something past the first 1,000,000. An empty file fails with
+// [ErrConvertMalformed]; any other bytes convert.
 func FromCSV(src io.Reader, opts ...CSVOption) *Conversion {
 	var cfg convertConfig
 	for _, o := range opts {
@@ -551,16 +705,21 @@ func FromImage(src io.Reader, opts ...ImageOption) *Conversion {
 // [ErrInvalidConvertOptions] for an option out of range, two options that
 // exclude each other or a page range the document has no pages for,
 // [ErrConvertInputTooLarge] past [models.Limits.MaxConvertInputBytes] or
-// [models.Limits.MaxConvertMemoryBytes], or for an HTML document past the
-// converter's element, cascade or box caps, [ErrConvertTooManyPages] past
+// [models.Limits.MaxConvertMemoryBytes], or for a document past one of the
+// converter's caps on its structure (its XML elements and their nesting, its
+// package entries and parts, its cells, its HTML elements, cascade or
+// boxes), [ErrConvertTooManyPages] past
 // [models.Limits.MaxConvertPages], [ErrConvertNoFonts] when the font
 // directories hold no usable font, [ErrConvertMalformed] for an Office or
-// image source that is not a document of its format, [ErrConvertEncrypted] for
+// image source that is not a document of its format and for an empty CSV
+// file, [ErrConvertEncrypted] for
 // one [WithOfficePassword] does not open, [ErrConvertResourceUnavailable] for
 // a resource of an HTML or Markdown source that does not load under
 // [WithRequiredResources] or a Markdown file a template names that does
 // not load, [ErrInternalPanic] for a recovered panic, and ctx's
-// error when ctx ends first.
+// error when ctx ends first. A failure to write dst or a temporary file
+// wraps the error it met and no sentinel. The type's documentation, under
+// Refusals and caps, says how to tell these apart.
 func (c *Conversion) WriteTo(ctx context.Context, dst io.Writer) (*models.ConvertReport, error) {
 	return c.run(ctx, dst, convertEnv{})
 }

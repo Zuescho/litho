@@ -422,8 +422,11 @@ func WithDate(t time.Time) ConvertOption {
 
 // WithDefaultLanguage sets the natural language of a source that names
 // none, as a BCP 47 tag such as "en-US" or "ja": the language the file
-// declares for its text (ISO 32000-1, 14.9.2), and the one that chooses
-// between the regional faces of a font family for Han characters. Empty,
+// declares for its text (ISO 32000-1, 14.9.2), the one that chooses
+// between the regional faces of a font family for Han characters, and, in
+// an HTML or Markdown source, the one whose patterns hyphenate the text
+// under hyphens: auto that no lang attribute covers (see Hyphenation in
+// [Conversion]). Empty,
 // the default, leaves the language unset. It never replaces a language the
 // source names. A tag that is not well formed fails the conversion with
 // [ErrInvalidConvertOptions].
@@ -448,9 +451,11 @@ func WithConvertVersion(version string) ConvertOption {
 
 // WithConvertFontDirs sets the directories the conversion reads fonts from,
 // searched recursively for .ttf, .otf, .ttc and .otc files, in the order
-// given: the order decides between faces that match equally. Without it, or
-// with no directory, the conversion reads the operating system's font
-// directories, the ones [WithSystemFonts] reads, and its output then
+// given: the order decides between faces that match equally. A directory
+// that does not exist or does not read adds no face; a conversion whose
+// directories hold no usable font fails with [ErrConvertNoFonts]. Without
+// it, or with no directory, the conversion reads the operating system's
+// font directories, the ones [WithSystemFonts] reads, and its output then
 // depends on the fonts installed where litho runs.
 //
 // A variable font among them, with TrueType or CFF2 outlines, offers each of
@@ -484,7 +489,10 @@ func WithConvertLimits(l models.Limits) ConvertOption {
 
 // WithConvertLogger injects a structured logger for the diagnostics of the
 // conversion: font files skipped while indexing, a font program embedded
-// whole, a recovered panic. A nil logger discards them, the default. A
+// whole, a recovered panic, and, at Debug, the most memory the conversion's
+// budget held ([models.Limits.MaxConvertMemoryBytes]), the record "convert:
+// memory account" with its peak in bytes, which sizes the budget for a
+// caller's own documents. A nil logger discards them, the default. A
 // conversion that runs in a [Pipeline] without one logs to the pipeline's.
 func WithConvertLogger(logger *slog.Logger) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.logger = logger })
