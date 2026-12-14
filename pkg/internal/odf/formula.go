@@ -692,3 +692,15 @@ func withOperatorSpace(attrs []formula.Attr) []formula.Attr {
 	}
 	return attrs
 }
+
+// FormulaWarningKey returns the key a converter warns of w under, once per
+// key: the warning's code, so that a construct many formulas share is
+// reported once, and for a missing glyph its message too, so that each
+// character no font covers is named, as the text around the formulas
+// names it.
+func FormulaWarningKey(w typeset.Warning) string {
+	if w.Code == warn.MissingGlyph {
+		return "formula-" + w.Code.String() + "\x00" + w.Message
+	}
+	return "formula-" + w.Code.String()
+}

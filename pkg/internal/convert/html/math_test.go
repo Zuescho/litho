@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // fixtureGotenbergFonts holds the fonts of the reference image,
@@ -103,6 +104,28 @@ func TestMath_DrawsAFormulaTagged(t *testing.T) {
 	}
 	for _, w := range doc.Warnings {
 		t.Errorf("warning: %s", w.Message)
+	}
+}
+
+// TestMath_MissingGlyphReportedOnce reports a character no font covers
+// once, as omitted, however many formulas hold it.
+func TestMath_MissingGlyphReportedOnce(t *testing.T) {
+	src := "<p><math><mi>\U000F0001</mi></math> <math><mi>\U000F0001</mi><mo>+</mo><mn>1</mn></math></p>"
+	doc, err := Convert(context.Background(), strings.NewReader(src), testFonts(t), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, w := range doc.Warnings {
+		if w.Code == warn.MissingGlyph {
+			if w.Effect != warn.Omitted {
+				t.Errorf("warning %+v, want omitted", w)
+			}
+			got = append(got, w.Message)
+		}
+	}
+	if len(got) != 1 {
+		t.Errorf("missing glyph warnings %q, want one", got)
 	}
 }
 

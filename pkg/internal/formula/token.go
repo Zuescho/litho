@@ -56,6 +56,10 @@ func (l *layouter) token(e *Element, st *Style) *box {
 // token is a run of its own, its mirrored characters drawn mirrored;
 // OpenType, rtlm), as Chromium draws a formula of dir="rtl".
 //
+// A character the first available font lacks is drawn in another face
+// that covers it, as in the text around the formula. One that no
+// face covers is drawn as the missing glyph and reported as omitted.
+//
 // # Corpus evidence
 //
 //   - probe, html: Chromium of gotenberg/gotenberg:9.4.1 draws math
@@ -73,7 +77,7 @@ func (l *layouter) textBox(s string, st *Style) *box {
 		return b
 	}
 	if len(rep.MissingGlyphs) > 0 {
-		l.warn(warn.MissingGlyph, warn.Approximated, fmt.Sprintf("no font draws %q of a formula", string(rep.MissingGlyphs)))
+		l.warn(warn.MissingGlyph, warn.Omitted, fmt.Sprintf("no font covers %q of a formula: drawn as the font's missing-glyph box", string(rep.MissingGlyphs)))
 	}
 	if len(lines) == 0 {
 		return b

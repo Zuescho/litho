@@ -35,7 +35,7 @@ func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok 
 		return nil, "", false
 	}
 	for _, w := range f.Warnings {
-		r.warn("formula-"+w.Code.String(), w.Code, w.Effect, w.Message)
+		r.warn(odf.FormulaWarningKey(w), w.Code, w.Effect, w.Message)
 	}
 	if f.Root == nil {
 		r.warn("formula-annotation", warn.ContentUnsupported, warn.Omitted, "a formula that holds only its StarMath text is not drawn")
@@ -59,7 +59,7 @@ func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok 
 		return nil, "", true
 	}
 	for _, w := range fit.Warnings {
-		r.warn("formula-"+w.Code.String(), w.Code, w.Effect, w.Message)
+		r.warn(odf.FormulaWarningKey(w), w.Code, w.Effect, w.Message)
 	}
 	return &layout.Picture{Width: 1, Height: 1, Vector: func(_ context.Context, rect typeset.Rect) []typeset.Fragment {
 		return fit.Draw(rect)

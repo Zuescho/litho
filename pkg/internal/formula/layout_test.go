@@ -8,6 +8,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	mt "github.com/gotenberg/litho/pkg/internal/typography/mathtable"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestFraction_BarOnTheAxis centres the bar of a fraction on the math
@@ -678,5 +679,38 @@ func TestRTL_MirroredGlyphs(t *testing.T) {
 	}
 	if ltr["1"] != rtl["1"] {
 		t.Fatal("a digit is mirrored")
+	}
+}
+
+// TestToken_MissingGlyph draws a character the math font lacks from
+// another face of the fonts without a warning, and one no face covers as
+// the missing glyph, reported as omitted with what the page shows.
+func TestToken_MissingGlyph(t *testing.T) {
+	s := dejavu(t)
+	st := mathStyle("DejaVu Math TeX Gyre", 10)
+	drawn := func(b *Box) (faces []string, gids []uint16) {
+		for _, f := range b.Draw(0, 0) {
+			if r, ok := f.(*typeset.Text); ok {
+				for _, g := range r.Glyphs {
+					faces, gids = append(faces, r.Face.Key), append(gids, g.GID)
+				}
+			}
+		}
+		return faces, gids
+	}
+	b := lay(t, s, el("math", tok("mi", "Ա")), st)
+	faces, gids := drawn(b)
+	if len(b.Warnings) != 0 || len(gids) != 1 || gids[0] == 0 || strings.Contains(faces[0], "Math") {
+		t.Errorf("Ա: faces %q, glyphs %v, warnings %v, want it drawn from another face", faces, gids, b.Warnings)
+	}
+	b = lay(t, s, el("math", tok("mi", "\U00017000"), tok("mo", "+"), tok("mi", "\U00017000")), st)
+	if _, gids = drawn(b); len(gids) != 3 || gids[0] != 0 || gids[2] != 0 {
+		t.Errorf("Tangut: glyphs %v, want the missing glyph twice and the plus", gids)
+	}
+	if len(b.Warnings) != 1 {
+		t.Fatalf("warnings %v, want one", b.Warnings)
+	}
+	if w := b.Warnings[0]; w.Code != warn.MissingGlyph || w.Effect != warn.Omitted || !strings.Contains(w.Message, "\U00017000") || !strings.Contains(w.Message, "missing-glyph box") {
+		t.Errorf("warning %+v, want missing-glyph, omitted, naming the character and the box drawn", w)
 	}
 }

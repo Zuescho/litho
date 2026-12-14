@@ -42,7 +42,7 @@ func (b *builder) formula(obj *odf.Element, g frameGeom, alt string) (n *layout.
 		return nil, false
 	}
 	for _, w := range f.Warnings {
-		b.warn("formula-"+w.Code.String(), w.Code, w.Effect, w.Message)
+		b.warn(odf.FormulaWarningKey(w), w.Code, w.Effect, w.Message)
 	}
 	if f.Root == nil {
 		b.warn("formula-annotation", warn.ContentUnsupported, warn.Omitted, "a formula that holds only its StarMath text is not drawn")
@@ -66,7 +66,7 @@ func (b *builder) formula(obj *odf.Element, g frameGeom, alt string) (n *layout.
 		return nil, true
 	}
 	for _, w := range fit.Warnings {
-		b.warn("formula-"+w.Code.String(), w.Code, w.Effect, w.Message)
+		b.warn(odf.FormulaWarningKey(w), w.Code, w.Effect, w.Message)
 	}
 	w, h := fit.Size()
 	if g.hasW && g.w > 0 {

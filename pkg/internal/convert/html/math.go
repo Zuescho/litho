@@ -49,7 +49,11 @@ func (b *builder) mathElement(ctx context.Context, n *dom.Node, st *css.Style) [
 		}
 		return nil
 	}
-	b.warnings = append(b.warnings, box.Warnings...)
+	// A warning two formulas share is reported once: a character no
+	// font covers, named once as the text around them names it.
+	for _, w := range box.Warnings {
+		b.warnOnce(w.Code, w.Effect, "formula\x00"+w.Message, w.Message)
+	}
 	block := st.Display != css.Inline
 	inner := st
 	if block {
