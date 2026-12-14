@@ -52,7 +52,7 @@ func (l *layouter) measureSpace(ctx context.Context) error {
 	for _, sp := range p.Line(0, p.Len(), false).Spans {
 		if sp.Text != nil && len(sp.Text.Glyphs) == 1 {
 			l.space.glyph = sp.Text
-			l.mem.Release(limits.GlyphCost)
+			l.mem.Release(limits.TextCost(1, 1))
 		}
 	}
 	return nil
@@ -194,7 +194,11 @@ func (l *layouter) tabbedPart(ctx context.Context, s string) error {
 				out = append(out, g)
 			}
 		}
-		if err := l.place(ctx, mergeRuns(out)); err != nil {
+		merged := mergeRuns(out)
+		// Each run of out is charged as a run ([limits.TextCost]); the
+		// page gives back those merged holds ([typeset.TextHeld]).
+		l.mem.Release(int64(len(out)-len(merged)) * limits.RunCost)
+		if err := l.place(ctx, merged); err != nil {
 			return err
 		}
 		if i == 0 {
@@ -253,7 +257,7 @@ func (l *layouter) tabSpaces(x, w float64) (*typeset.Text, error) {
 	if l.space.advance > tabEps {
 		n = int(min(max(math.Floor(w/l.space.advance+tabEps), 1), maxTabWidth+1))
 	}
-	if err := l.mem.ChargeUnits(int64(n), limits.GlyphCost, "glyph runs"); err != nil {
+	if err := l.mem.Charge(limits.TextCost(1, int64(n)), "glyph runs"); err != nil {
 		return nil, err
 	}
 	g := *l.space.glyph
