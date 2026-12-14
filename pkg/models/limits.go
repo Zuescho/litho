@@ -148,10 +148,11 @@ type Limits struct {
 	// MaxConvertInputBytes bounds the source bytes one
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] reads. A larger source
 	// fails with [github.com/gotenberg/litho/pkg/pdf.ErrConvertInputTooLarge]
-	// and is never truncated. A conversion holds the source and the laid-out
-	// document in memory, about 50 bytes for each character of plain text and
-	// 170 for each byte of HTML, within MaxConvertMemoryBytes. Default 16 MiB,
-	// about 4,200 A4 pages of plain text at 12 points, at most 1 GiB.
+	// and is never truncated. The HTML, Markdown, Office and CSV converters
+	// hold the source whole, and a text source a piece at a time, within
+	// MaxConvertMemoryBytes, which says what the document laid out from it
+	// costs. Default 16 MiB, more than 3,000 A4 pages of plain text at 12
+	// points, at most 1 GiB.
 	MaxConvertInputBytes int64 `json:"maxConvertInputBytes"`
 
 	// MaxConvertPages bounds the pages one
@@ -179,15 +180,22 @@ type Limits struct {
 	// what was being held, before it takes the memory and without finishing
 	// its work. Nothing is written.
 	//
-	// The account follows what a conversion keeps alive, measured per
-	// format: plain text costs about 50 bytes a source byte, 190 KiB a page;
-	// HTML about 170 bytes a source byte, 690 KiB a page; a DOCX of short
-	// pages about 80 KiB a page; a sheet about 1.8 KiB a cell; a picture
-	// 4 bytes a pixel (8 for 16 bits a channel) while it is decoded, then
-	// its compressed samples, and a JPEG written as it is its file. So the
+	// The account follows what a conversion keeps alive, so a document's
+	// cost depends on its content and on the pages it holds at once. For
+	// documents of plain paragraphs: a text source costs about 3 bytes a
+	// source byte, since each page leaves memory once written, and about
+	// 50 under [github.com/gotenberg/litho/pkg/pdf.WithPageRanges], which
+	// holds every page until the last; HTML about 120 bytes a source byte,
+	// some 250 KiB a full page; a DOCX some 220 KiB a full page and a few
+	// KiB a page of one line; a sheet about 1.8 KiB a cell; a picture 4
+	// bytes a pixel (8 for 16 bits a channel) while it is decoded, then its
+	// compressed samples, and a JPEG written as it is its file. So the
 	// default holds a text source at the default MaxConvertInputBytes, and
-	// refuses an HTML source of more than about 6 MiB of plain paragraphs
-	// and a workbook of more than about 600,000 cells. The Go heap a
+	// refuses an HTML source of more than about 8 MiB of plain paragraphs
+	// and a workbook of more than about 600,000 cells.
+	// [github.com/gotenberg/litho/pkg/pdf.WithConvertLogger] logs the peak
+	// of the account of each conversion at Debug, which measures a caller's
+	// own documents. The Go heap a
 	// conversion adds peaks at about twice the budget, a refused conversion
 	// included, since the garbage collector frees what is released a while
 	// later, and to about three times it on a page whose painted outlines

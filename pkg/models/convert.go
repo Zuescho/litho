@@ -85,6 +85,11 @@ type MissingFont struct {
 	// kerning or ligatures differ; the letter shapes differ. False means
 	// the replacement has widths of its own: text may run longer or
 	// shorter, and lines, pages and fitted text break elsewhere.
+	//
+	// The pairs are fontconfig's metric aliases, matched by family name: a
+	// release of the replacement drawn with other advance widths than the
+	// one the pair was made for still reports true, and its text takes
+	// other room.
 	Compatible bool `json:"compatible"`
 }
 

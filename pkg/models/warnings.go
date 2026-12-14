@@ -25,10 +25,10 @@ const (
 	WarningMissingGlyph ConvertWarningCode = "missing-glyph"
 	// WarningFontNotLoaded is a font the source carries that does not
 	// load: an @font-face rule none of whose sources loads, or a font a
-	// DOCX or PPTX embeds that does not read, is compressed in a way litho
-	// does not decode, or whose licence bits forbid embedding. Its text
-	// prints in the next family that names it; the message names the
-	// family and the reason. HTML, Markdown, DOCX and PPTX report it.
+	// DOCX, PPTX or ODT file embeds that does not read, is compressed in a
+	// way litho does not decode, or whose licence bits forbid embedding. Its
+	// text prints in the next family that names it; the message names the
+	// family and the reason. HTML, Markdown, DOCX, ODT and PPTX report it.
 	//
 	// Its effect is always [EffectApproximated].
 	WarningFontNotLoaded ConvertWarningCode = "font-not-loaded"
@@ -91,8 +91,10 @@ const (
 	// for a stylesheet or an @import.
 	WarningResourceFailed ConvertWarningCode = "resource-failed"
 	// WarningPictureFormatUnsupported is a picture in a format litho does
-	// not decode: WMF, EMF, SVM, AVIF, JPEG XL, ICO, CUR or an unknown one.
-	// It is left out; the message names the format when known. HTML,
+	// not decode: SVM, an EMF that holds EMF+ records alone, AVIF, HEIF,
+	// JPEG XL, and inside a document JPEG 2000, ICO and CUR, or an unknown
+	// one. WMF and EMF pictures are drawn. It is left out; the message names
+	// the format when known. HTML,
 	// Markdown, DOCX, ODT, XLSX, ODS, PPTX and ODP report it.
 	//
 	// Its effect is always [EffectOmitted].
@@ -114,17 +116,18 @@ const (
 	// WarningChartNoCache is a chart series whose file stores no cached
 	// values for it. It prints empty, unless the spreadsheet that holds the
 	// chart gives the values of the cells its range names. Saving the file
-	// again in its office suite stores the values. DOCX, XLSX, ODS, PPTX
-	// and ODP report it.
+	// again in its office suite stores the values. DOCX, ODT, XLSX, ODS,
+	// PPTX and ODP report it.
 	//
 	// Its effect is always [EffectOmitted].
 	WarningChartNoCache ConvertWarningCode = "chart-no-cache"
 	// WarningPartMalformed is a part of an Office package that is missing
 	// or does not parse: a sheet, a slide, a chart, notes, a header, a
-	// theme, the styles. The part is left out, prints empty or a default
-	// stands in, as the message says. DOCX, XLSX, ODS, PPTX and ODP report
-	// it; a main part that does not parse fails the conversion with
-	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertMalformed] instead.
+	// theme, the styles, a formula. The part is left out, prints empty or a
+	// default stands in, as the message says. DOCX, ODT, XLSX, ODS, PPTX
+	// and ODP report it; a main part that does not parse fails the
+	// conversion with [github.com/gotenberg/litho/pkg/pdf.ErrConvertMalformed]
+	// instead.
 	//
 	// Its effect is [EffectOmitted] for a part left out or printed empty,
 	// and [EffectApproximated] where a default or what the file stores
@@ -141,7 +144,8 @@ const (
 	// WarningFormFieldOmitted is a form control
 	// [github.com/gotenberg/litho/pkg/pdf.WithFormFields] asked to become a
 	// field that prints as it shows, without one: a control that breaks across
-	// pages or shows nothing. DOCX and ODT report it.
+	// pages or shows nothing, and a sheet's control a page cuts or that is
+	// turned. DOCX, ODT, XLSX and ODS report it.
 	//
 	// Its effect is always [EffectApproximated]: the control prints.
 	WarningFormFieldOmitted ConvertWarningCode = "form-field-omitted"
