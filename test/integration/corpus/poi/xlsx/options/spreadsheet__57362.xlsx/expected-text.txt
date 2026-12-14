@@ -1,0 +1,16 @@
+Column1 Column 2
+12 1
+13 3
+Chart Title
+14 14
+12 12
+10 10
+8 8
+6 6
+4 4
+2 2
+0 0
+Axis Title
+Axis Title
+Column1 Column 2
+Series1 Series2

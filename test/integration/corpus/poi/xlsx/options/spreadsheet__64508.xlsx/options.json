@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "rig",
+    "note": "The pages draw alike; each barcode, cut at its column's edge, ends 0.78 point before the next cell's quantity in Excel's PDF, which PDF.js reads as one word, and 1.8 points before it in litho's, which litho's reader reads as two"
+  }
+}
