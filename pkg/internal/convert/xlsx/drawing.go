@@ -170,6 +170,12 @@ func (r *reader) cellValues(ref string, visible bool) []chart.Value {
 		} else {
 			out = append(out, sheet.ChartValues(sh, area)...)
 		}
+		if len(out) >= chart.MaxPoints {
+			// A series draws at most chart.MaxPoints points: the areas
+			// past them are not read.
+			out = out[:chart.MaxPoints:chart.MaxPoints]
+			break
+		}
 	}
 	if out == nil && len(areas) > 0 {
 		out = []chart.Value{}
@@ -237,6 +243,11 @@ func (r *reader) rangeValues(ref string) []chart.Value {
 			}
 			out = append(out, sheet.ChartValues(sh, r.withoutTotals(sh, area))...)
 			break
+		}
+		if len(out) >= chart.MaxPoints {
+			// A series draws at most chart.MaxPoints points: the areas
+			// past them are not read.
+			return out[:chart.MaxPoints:chart.MaxPoints]
 		}
 	}
 	return out

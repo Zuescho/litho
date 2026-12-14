@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
@@ -105,5 +106,16 @@ func TestCellValues_LeavesATableColumnsTotalsOut(t *testing.T) {
 		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.ref, got, tc.want)
 		}
+	}
+}
+
+// TestCellValues_ReadsAtMostASeriesPoints checks that a union of areas
+// reads no more values than a series draws: 256 areas of a whole column
+// each give chart.MaxPoints values, and the union stops at the first's.
+func TestCellValues_ReadsAtMostASeriesPoints(t *testing.T) {
+	r := &reader{doc: &sheet.Document{Sheets: []*sheet.Sheet{{Name: "S"}}}}
+	ref := strings.Repeat("S!$A$1:$A$1048576,", maxAreas-1) + "S!$A$1:$A$1048576"
+	if got := r.cellValues(ref, false); len(got) != chart.MaxPoints || cap(got) > 2*chart.MaxPoints {
+		t.Errorf("%d values, capacity %d; want %d", len(got), cap(got), chart.MaxPoints)
 	}
 }
