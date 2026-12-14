@@ -666,6 +666,7 @@ func (d *document) paragraph(s *story, c *cond, p *ooxml.Element, depth int) []b
 	d.revisions.bound(p, st, sink, true)
 	outer := d.fromPara
 	d.fromPara = nil
+	d.fitTexts(rp, st, lineMult, p)
 	d.inlines(s, rp, st, lineMult, p, sink, depth)
 	fromPara := d.fromPara
 	d.fromPara = outer
@@ -1773,6 +1774,10 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	runDirection(&rs, props)
 	runBorder(&rs, props.border)
 	rs.ClusterAlone = d.narrow
+	fit, fitted := d.fits[r]
+	if fitted {
+		applyFit(&rs, fit)
+	}
 	st := d.share(&rs)
 	var lang string
 	if props.lang != nil {
@@ -1973,6 +1978,21 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 			emit()
 			d.ruby(s, rp, ps, lineMult, c, sink, depth)
 		}
+	}
+	if fitted && fit.last && fit.spacing > 0 && buf.Len() > 0 {
+		// The last character of fitted text takes no spacing.
+		t := buf.String()
+		_, n := utf8.DecodeLastRuneInString(t)
+		buf.Reset()
+		buf.add(t[:len(t)-n])
+		flush()
+		spread := st
+		own := *st
+		own.LetterSpacing = css.Dimension{Kind: css.Normal}
+		st = d.share(&own)
+		buf.add(t[len(t)-n:])
+		flush()
+		st = spread
 	}
 	emit()
 }

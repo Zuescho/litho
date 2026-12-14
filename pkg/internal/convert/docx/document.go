@@ -98,6 +98,9 @@ type document struct {
 	main     string
 	fonts    *text.Fonts
 	opts     office.Options
+	// fits holds what w:fitText makes of the runs it fits
+	// ([document.fitTexts]), nil when none does.
+	fits map[*ooxml.Element]fitRun
 	// symbols maps what the symbol runs draw back to their codes.
 	symbols *office.SymbolCodes
 	// captions maps the drawing of a picture to the caption a paragraph
