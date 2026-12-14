@@ -26,9 +26,6 @@ func TestTable_BackgroundUnderTheCells(t *testing.T) {
 		// Red at 40% over white; the band without a fill shows white; the
 		// cell's own opaque fill stays.
 		{"solid", `<a:tblBg><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:tblBg>`, 0xFF9999, 0xFFFFFF, 0x00FF00},
-		// The theme's second fill style, a gradient of two stops, paints
-		// its first stop: accent1 4F81BD tinted to 50%.
-		{"fillRef", `<a:tblBg><a:fillRef idx="2"><a:schemeClr val="accent1"/></a:fillRef></a:tblBg>`, 0, 0, 0x00FF00},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -44,13 +41,21 @@ func TestTable_BackgroundUnderTheCells(t *testing.T) {
 			if tt.band1 != 0 && (!sameColor(b1.Color, rgb(tt.band1)) || !sameColor(b2.Color, rgb(tt.band2))) {
 				t.Errorf("bands %+v %+v", b1.Color, b2.Color)
 			}
-			if tt.band1 == 0 && (sameColor(b2.Color, rgb(0xFFFFFF)) || b1.Color == b2.Color) {
-				t.Errorf("fillRef background %+v under band %+v", b2.Color, b1.Color)
-			}
 			if !sameColor(own.Color, rgb(tt.owned)) {
 				t.Errorf("own fill %+v", own.Color)
 			}
 		})
+	}
+	// The theme's second fill style, a gradient, paints the whole table
+	// under the cells, which keep their own fills: the band translucent,
+	// the other band none.
+	doc, _ := readDeck(t, testDeck{slides: []testSlide{{tree: frame}}, parts: map[string]string{"ppt/tableStyles.xml": style(`<a:tblBg><a:fillRef idx="2"><a:schemeClr val="accent1"/></a:fillRef></a:tblBg>`)}})
+	tbl := doc.Slides[0].Shapes[0].Table
+	if tbl.Background == nil || tbl.Background.Kind != slides.FillGradient {
+		t.Fatalf("background %+v, want the gradient", tbl.Background)
+	}
+	if b1, b2 := tbl.Rows[0].Cells[0].Fill, tbl.Rows[1].Cells[0].Fill; b1.Kind != slides.FillSolid || b1.Color.A >= 1 || b2.Kind != slides.FillNone {
+		t.Errorf("bands %+v %+v, want the translucent band and none", b1, b2)
 	}
 }
 

@@ -1048,6 +1048,10 @@ type Table struct {
 	// as the cell is wide, grows the row to them, and puts a clockwise
 	// cell's top-anchored text at its left edge, as Impress prints it.
 	VerticalFitsRow bool
+	// Background, when not nil, paints the whole table under its cells'
+	// fills (ECMA-376 Part 1, 20.1.4.2.25 tblBg), a translucent cell
+	// fill showing it through.
+	Background *Fill
 }
 
 // TableRow is one row of a table.

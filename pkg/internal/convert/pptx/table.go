@@ -142,6 +142,13 @@ func (r *reader) table(c *shapeCtx, tbl *ooxml.Element) (*slides.Table, error) {
 	if !hasBackground {
 		background, hasBackground = r.tableBackground(fc, ts.style)
 	}
+	if hasBackground && background.Kind == slides.FillGradient {
+		// PowerPoint paints a gradient background across the whole
+		// table, under the cells' own fills.
+		bg := background
+		t.Background = &bg
+		hasBackground = false
+	}
 	for i, tr := range trs {
 		if err := r.ctx.Err(); err != nil {
 			return nil, err
@@ -169,7 +176,16 @@ func (r *reader) table(c *shapeCtx, tbl *ooxml.Element) (*slides.Table, error) {
 
 // tableBackground returns the background a table style gives its table
 // (20.1.4.2.25 tblBg: a fill, or a fillRef into the theme's fill styles),
-// false for none.
+// false for none. A gradient paints the whole table under its cells, as
+// PowerPoint prints it; any other background is blended into each cell
+// ([overBackground]).
+//
+// # Corpus evidence
+//
+//   - libreoffice/pptx: sd/bnc480256's two tables, their tblBg the
+//     theme's second and third fill styles (gradients), print every row a
+//     shade apart down the table, the translucent bands over the
+//     gradient, where one colour a band left alternate rows alike.
 func (r *reader) tableBackground(fc *fillCtx, style *ooxml.Element) (slides.Fill, bool) {
 	bg := style.Child(ooxml.NSA, "tblBg")
 	if bg == nil {

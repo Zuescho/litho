@@ -113,6 +113,10 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 	// lists short still counts every column (ISO 14289-1, 7.2).
 	spanned := make([]bool, len(rows)*len(cols))
 	var fills, texts, borders []typeset.Fragment
+	if t.Background != nil {
+		whole := typeset.Rect{X: xs[0], Y: ys[0], Width: xs[len(xs)-1] - xs[0], Height: ys[len(ys)-1] - ys[0]}
+		fills = b.fill(t.Background, whole, rectOps(whole), shape.FillNorm)
+	}
 	for r, row := range rows {
 		tr := &typeset.StructElem{Role: "TR"}
 		tbl.Kids = append(tbl.Kids, tr)

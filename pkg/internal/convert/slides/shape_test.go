@@ -283,6 +283,32 @@ func TestShape_TableGrows(t *testing.T) {
 	}
 }
 
+// TestShape_TableBackground checks that a table's background paints the
+// whole table under its cells' fills.
+func TestShape_TableBackground(t *testing.T) {
+	blue := css.Color{B: 1, A: 1}
+	tbl := &Shape{Kind: KindTable, Box: typeset.Rect{X: 10, Y: 20, Width: 100, Height: 40}, Table: &Table{
+		ColumnWidths: []float64{100},
+		Rows:         []TableRow{{Height: 20, Cells: []TableCell{{Fill: Fill{Kind: FillSolid, Color: red}}}}, {Height: 20, Cells: []TableCell{{}}}},
+		Background:   &Fill{Kind: FillSolid, Color: blue},
+	}}
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{tbl}}), office.Options{})
+	var ps []placedPath
+	paths(pg.Pages[0].Content, typeset.Identity, &ps)
+	var filled []placedPath
+	for _, p := range ps {
+		if p.p.Fill != nil {
+			filled = append(filled, p)
+		}
+	}
+	if len(filled) < 2 || filled[0].p.Fill.Color != colorOf(blue) || filled[1].p.Fill.Color != colorOf(red) {
+		t.Fatalf("fills %+v, want the blue table under the red cell", filled)
+	}
+	if b := filled[0].bounds(); !near(b.Height, 40, 1e-6) || !near(b.Width, 100, 1e-6) {
+		t.Errorf("background %+v, want the whole table", b)
+	}
+}
+
 // TestShape_TableDiagonals checks that a cell's diagonals stroke from
 // corner to corner after its sides.
 func TestShape_TableDiagonals(t *testing.T) {
