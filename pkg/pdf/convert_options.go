@@ -561,9 +561,13 @@ func WithLineHeight(factor float64) TextOption {
 }
 
 // WithTabWidth sets the distance between the tab stops of a text source, in
-// characters of the font: 8 by default. A tab moves to the next multiple of
-// it from the start of the line. It must be in [1, 64], or the conversion
-// fails with [ErrInvalidConvertOptions].
+// characters: 8 by default. A tab becomes the spaces that bring the
+// characters of its source line to the next multiple of it, as a terminal
+// expands one: in a proportional font, such as the default Liberation
+// Serif, the text after a tab lines up only where the characters before
+// it are as wide. Choose a monospaced family ([WithFontFamilies]) for
+// columns. It must be in [1, 64], or the conversion fails with
+// [ErrInvalidConvertOptions].
 func WithTabWidth(columns int) TextOption {
 	return textOption(func(c *convertConfig) { c.tabWidth, c.tabWidthSet = columns, true })
 }
@@ -1043,8 +1047,8 @@ func WithTrackedChanges(view models.TrackedChanges) WordProcessingOption {
 // document that holds no comment converts the same under every value.
 // Each annotation costs about a kilobyte of the output and holds its text
 // in memory until the file is written. A document writes at most 10,000
-// comments, replies included, and a page of a sheet or a slide at most
-// 2,048: the rest are left out with a warning.
+// comments, replies included, and a page at most 2,048: the rest are left
+// out with a warning.
 func WithComments(view models.Comments) OfficeOption {
 	return officeOption(func(c *convertConfig) { c.comments = view })
 }
@@ -1109,8 +1113,12 @@ func WithComments(view models.Comments) OfficeOption {
 // circle. A date field holds the date its control shows, where
 // LibreOffice writes it empty. A control a page cuts, one turned, or one
 // of a sheet laid out from the right prints whole, without its field,
-// with a [models.WarningFormFieldOmitted]. A page writes at most 4,096
-// fields and a document 100,000, the rest left out with a warning.
+// with a [models.WarningFormFieldOmitted].
+//
+// A page writes at most 4,096 fields and a document 100,000. A sheet or a
+// slide prints the controls past them without their fields, with a
+// warning; a DOCX or ODT source that holds more fails the conversion with
+// [ErrConvertInputTooLarge].
 //
 // A control a field does not take prints as it shows: a DOCX content
 // control around paragraphs or table rows, a picture, building block,
