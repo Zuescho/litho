@@ -950,6 +950,10 @@ func TestText_PowerPointSingleAscent(t *testing.T) {
 		{"arial 18", "Arial", 18, text.FallbackFontconfig, 17.28},
 		// Verdana's own shares, not those of the face drawing it.
 		{"verdana 20", "Verdana", 20, text.FallbackFontconfig, 20.16},
+		// Faces litho draws in Noto Sans, split as the faces PowerPoint
+		// prints them in.
+		{"lucida sans unicode 27", "Lucida Sans Unicode", 27, text.FallbackFontconfig, 23.04},
+		{"tahoma 11", "Tahoma", 11, text.FallbackFontconfig, 10.8},
 		{"impress calibri 18", "Calibri", 18, text.FallbackLibreOffice, 18},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

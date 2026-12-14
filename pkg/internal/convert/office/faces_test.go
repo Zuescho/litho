@@ -64,8 +64,12 @@ func TestLineShares(t *testing.T) {
 	if _, _, ok := LineShares("HELVETICA"); !ok {
 		t.Error("Helvetica has no shares")
 	}
-	// Tahoma's underline was measured, its line not.
-	if _, _, ok := LineShares("Tahoma"); ok {
-		t.Error("Tahoma has shares")
+	// Candara's underline was measured, its line not.
+	if _, _, ok := LineShares("Candara"); ok {
+		t.Error("Candara has shares")
+	}
+	// PowerPoint prints Liberation Sans in Arial.
+	if line, _, ok := LineShares("Liberation Sans"); !ok || line != 1854.0/2288 {
+		t.Errorf("Liberation Sans: %v, %v", line, ok)
 	}
 }

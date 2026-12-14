@@ -55,6 +55,22 @@ type face struct {
 //     Constantia 23 of 23, Corbel 37 of 37, Georgia 13 of 13, Gill Sans MT
 //     7 of 7, Trebuchet MS 30 of 30, Tw Cen MT 41 of 41, Verdana 36 of 36,
 //     Times New Roman 26 of 26.
+//   - libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the references embed
+//     the faces PowerPoint prints these families with, which litho draws
+//     in Noto Sans: Arial Black (win 2254 and 634, typo 1466 and -434),
+//     Courier New (1705, 615; 1255, -386), Lucida Sans Unicode (2246,
+//     901; 1604, -419), Rockwell (1937, 468; 1419, -456), Segoe UI and
+//     Segoe UI Light (2210, 514; 1491, -431), Tahoma (2049, 423; 1566,
+//     -423), DengXian (1659, 475, typo the same) and Poppins
+//     (USE_TYPO_METRICS, typo 1050 and -350 of 1000); they print Liberation
+//     Sans in Arial (three decks) and DejaVu Sans Mono in Verdana
+//     (sd/tdf119118.pptx). With these, the 23 single spaced boxes of
+//     these families fall on PowerPoint's first baselines: Lucida Sans
+//     Unicode 27 at 32 steps (8 boxes), Arial Black 24 at 31 (3), Tahoma
+//     18 and 11 at 25 and 15, Segoe UI Light 55 at 74, Rockwell 32 at 43,
+//     Courier New 18 at 22, DejaVu Sans Mono 28 at 39, Poppins 8 at 10,
+//     DengXian 18 at 23, Liberation Sans 18 at 24; the faces litho draws
+//     them in put 9 of them there, the size as the baseline 3.
 //   - litho/docx, libreoffice/docx, openxmlsdk/docx, poi/docx: of 1,380
 //     underlines of the 876 Word references that start at a glyph run
 //     and end inside its line, 1,272 lie at exactly the face's underline
@@ -83,10 +99,21 @@ var faces = [...]face{
 	{family: "georgia", line: 1878.0 / 2327, typo: 1549.0 / 1993, ulTop: 181.0 / 2048, ulThick: 101.0 / 2048, boldTop: 180.0 / 2048, boldThick: 122.0 / 2048},
 	{family: "gill sans mt", line: 1903.0 / 2375, typo: 1415.0 / 1886},
 	{family: "palatino linotype", ulTop: 208.0 / 2048, ulThick: 120.0 / 2048, boldTop: 208.0 / 2048, boldThick: 120.0 / 2048},
-	{family: "tahoma", ulTop: 170.0 / 2048, ulThick: 130.0 / 2048, boldTop: 144.0 / 2048, boldThick: 201.0 / 2048},
+	{family: "tahoma", line: 2049.0 / 2472, typo: 1566.0 / 1989, ulTop: 170.0 / 2048, ulThick: 130.0 / 2048, boldTop: 144.0 / 2048, boldThick: 201.0 / 2048},
 	{family: "trebuchet ms", line: 1923.0 / 2378, typo: 1510.0 / 1930, ulTop: 261.0 / 2048, ulThick: 127.0 / 2048, boldTop: 261.0 / 2048, boldThick: 200.0 / 2048},
 	{family: "tw cen mt", line: 1753.0 / 2230, typo: 1413.0 / 1800},
 	{family: "verdana", line: 2059.0 / 2489, typo: 1566.0 / 1989, ulTop: 180.0 / 2048, ulThick: 120.0 / 2048, boldTop: 139.0 / 2048, boldThick: 211.0 / 2048},
+	{family: "arial black", line: 2254.0 / 2888, typo: 1466.0 / 1900},
+	{family: "courier new", line: 1705.0 / 2320, typo: 1255.0 / 1641},
+	{family: "lucida sans unicode", line: 2246.0 / 3147, typo: 1604.0 / 2023},
+	{family: "rockwell", line: 1937.0 / 2405, typo: 1419.0 / 1875},
+	{family: "segoe ui", line: 2210.0 / 2724, typo: 1491.0 / 1922},
+	{family: "segoe ui light", line: 2210.0 / 2724, typo: 1491.0 / 1922},
+	{family: "dengxian", line: 1659.0 / 2134, typo: 1659.0 / 2134},
+	{family: "等线", line: 1659.0 / 2134, typo: 1659.0 / 2134},
+	{family: "poppins", line: 1050.0 / 1400, typo: 1050.0 / 1400},
+	{family: "liberation sans", line: 1854.0 / 2288, typo: 1491.0 / 1922},
+	{family: "dejavu sans mono", line: 2059.0 / 2489, typo: 1566.0 / 1989},
 }
 
 // faceOf returns the entry of family in [faces], nil for none.
