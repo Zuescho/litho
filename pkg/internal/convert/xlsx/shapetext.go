@@ -417,6 +417,11 @@ func (r *reader) glyphFill(e *ooxml.Element) *shape.Paint {
 //     2.42 and 1.03 (rms 2.37), the stated lengths 3.15 and 1.33 (rms
 //     5.38). Its fourteen other runs print as pictures of their 3-D
 //     scenes, their shadows inside them.
+//   - probe, xlsx: x56 prints in Excel bold Calibri runs at 12, 24, 48,
+//     72 and 96 points over a shadow 10 points down and unblurred as the
+//     glyph outlines moved 2.80, 4.54, 7.42, 9.85 and 12.06 points: Word's
+//     scale gives 2.90, 4.69, 7.56, 10.00 and 12.19, within 0.16 points,
+//     PowerPoint's 2.82, 4.48, 7.11, 9.32 and 11.29, up to 0.77 short.
 func (r *reader) runEffects(pr, def *ooxml.Element) *css.OfficeEffects {
 	for _, e := range [2]*ooxml.Element{pr, def} {
 		if e.Child(ooxml.NSA, "effectLst") == nil && e.Child(ooxml.NSA, "effectDag") == nil {
