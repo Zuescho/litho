@@ -161,6 +161,18 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 //     room of a flat chart's 18 pt value and category labels by Office's
 //     distances (32.3, 15.8 and 39.8 pt).
 func (rd *renderer) officeLayout() bool {
+	if rd.laidOut == 0 {
+		rd.laidOut = 1
+		if rd.findOfficeLayout() {
+			rd.laidOut = 2
+		}
+	}
+	return rd.laidOut == 2
+}
+
+// findOfficeLayout is [renderer.officeLayout] before it is kept: a pie's
+// answer reads every label, and each label measured asks again.
+func (rd *renderer) findOfficeLayout() bool {
 	c := rd.c
 	if !rd.office() || len(c.Groups) == 0 || c.PlotLayout != nil {
 		return false
@@ -1415,6 +1427,7 @@ func (rd *renderer) officeAutoPlot(r typeset.Rect) typeset.Rect {
 	auto := *rd
 	auto.c = &c
 	auto.out = nil
+	auto.laidOut = 0
 	return auto.officePlot(r)
 }
 

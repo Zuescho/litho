@@ -619,6 +619,9 @@ type renderer struct {
 	// (officePlot); zero when Office's layout does not place the chart.
 	officeRect typeset.Rect
 	out        []typeset.Fragment
+	// laidOut keeps [renderer.officeLayout]'s answer: 0 before it is
+	// asked, 1 for false, 2 for true.
+	laidOut int8
 	// drawn charges what out holds to the conversion's budget ([renderer.emit]).
 	drawn *drawCharge
 	// fixed is the plot area's rectangle without its axis labels when the
