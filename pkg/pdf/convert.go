@@ -764,6 +764,9 @@ func (c *Conversion) run(ctx context.Context, dst io.Writer, env convertEnv) (_ 
 	if err := o.validate(); err != nil {
 		return nil, fmt.Errorf("converting %s: %w", name, err)
 	}
+	if err := o.validateFor(c.kind); err != nil {
+		return nil, fmt.Errorf("converting %s: %w", name, err)
+	}
 	version, err := resolveConvertVersion(o.version)
 	if err != nil {
 		return nil, fmt.Errorf("converting %s: %w", name, err)

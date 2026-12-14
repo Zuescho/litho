@@ -159,3 +159,23 @@ func TestConvert_CommentsMarginRemediate(t *testing.T) {
 		t.Errorf("a spreadsheet in the margin: %v, want ErrInvalidConvertOptions", err)
 	}
 }
+
+// TestConvert_CommentsMarginRefusedBeforeTheSource checks that comments in
+// the margin, which a spreadsheet and a presentation do not print, are
+// refused as the caller's option before the source is read: a source that
+// is no package at all fails on the option, not on its bytes.
+func TestConvert_CommentsMarginRefusedBeforeTheSource(t *testing.T) {
+	t.Parallel()
+	margin := WithComments(models.CommentsMargin)
+	for name, c := range map[string]*Conversion{
+		"XLSX": FromXLSX(strings.NewReader("not a zip"), margin),
+		"ODS":  FromODS(strings.NewReader("not a zip"), margin),
+		"PPTX": FromPPTX(strings.NewReader("not a zip"), margin),
+		"ODP":  FromODP(strings.NewReader("not a zip"), margin),
+	} {
+		_, err := c.WriteTo(context.Background(), &bytes.Buffer{})
+		if !errors.Is(err, ErrInvalidConvertOptions) || !strings.Contains(err.Error(), "comments in the margin") {
+			t.Errorf("%s: %v, want the option refused", name, err)
+		}
+	}
+}

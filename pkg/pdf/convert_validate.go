@@ -174,6 +174,24 @@ func (o *convertConfig) validateHTML() error {
 	return nil
 }
 
+// validateFor reports an option the source's kind does not take, before
+// the source is read: comments in the margin, which a spreadsheet and a
+// presentation do not print (LibreOffice prints them unchanged, their
+// comments in the margin).
+func (o *convertConfig) validateFor(kind convertKind) error {
+	if o.comments != models.CommentsMargin {
+		return nil
+	}
+	switch kind {
+	case kindXLSX, kindODS:
+		return fmt.Errorf("%w: a spreadsheet prints no comments in the margin", ErrInvalidConvertOptions)
+	case kindPPTX, kindODP:
+		return fmt.Errorf("%w: a presentation prints no comments in the margin", ErrInvalidConvertOptions)
+	case kindHTML, kindMarkdown, kindText, kindDOCX, kindODT, kindCSV, kindImage:
+	}
+	return nil
+}
+
 // validateOffice reports an Office option out of range, or two that exclude
 // each other.
 func (o *convertConfig) validateOffice() error {
