@@ -294,9 +294,20 @@ func (w *sheetReader) formatPr(f *ooxml.Element) {
 // still print as it ([sheetReader.formatPr]).
 const standardSlack = 2
 
-// maxRowHeight is the tallest row in points (ECMA-376 Part 1, 18.3.1.73
-// ht: Excel caps a row at 409 points).
-const maxRowHeight = 409.5
+// maxRowHeight is the tallest row in points: an anti-DoS guard, not
+// spec-mandated (ECMA-376 Part 1, 18.3.1.73 ht states no bound), that
+// keeps a row's arithmetic finite. Excel prints a row at the height its
+// file stores, past the 409 points its row height dialog allows. The value
+// is safe because a row taller than the largest page a PDF can hold
+// (14,400 units, ISO 32000-1 Annex C.2) prints cut by its page whatever
+// its height.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: 52348.xlsx prints its empty 627-point row, below 215
+//     points of rows on a page of 732, on a second page: a row of 409.5
+//     points would fit on the first.
+const maxRowHeight = 14400
 
 // rowHeight returns a row height in points as Excel prints a row of ht
 // points: its screen pixels times the Normal font's standard row in

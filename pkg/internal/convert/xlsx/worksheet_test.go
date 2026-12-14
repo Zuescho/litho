@@ -624,6 +624,25 @@ func TestRead_StandardRowHeights(t *testing.T) {
 	}
 }
 
+// TestRead_RowTallerThanTheDialogAllows checks that a row stored taller
+// than the 409 points of Excel's row height dialog keeps its height, as
+// Excel prints it, and that a height past any page stays bounded.
+func TestRead_RowTallerThanTheDialogAllows(t *testing.T) {
+	t.Parallel()
+	doc, _ := readBytes(t, oneSheet(t, `<sheetData><row r="1" ht="409.5" customHeight="1"><c r="A1"><v>1</v></c></row>`+
+		`<row r="2" ht="627" customHeight="1"><c r="A2"><v>1</v></c></row><row r="3" ht="1e308" customHeight="1"><c r="A3"><v>1</v></c></row></sheetData>`))
+	rows := doc.Sheets[0].Rows
+	if len(rows) != 3 {
+		t.Fatalf("%d rows, want 3", len(rows))
+	}
+	if r := rows[1].Height / rows[0].Height; math.Abs(r-627/409.5) > 0.01 {
+		t.Errorf("rows of 627 and 409.5 points print %v and %v points tall, want them in proportion", rows[1].Height, rows[0].Height)
+	}
+	if h := rows[2].Height; !(h > rows[1].Height && h <= maxRowHeight) {
+		t.Errorf("a row of 1e308 points prints %v points tall, want at most %v", h, maxRowHeight)
+	}
+}
+
 // TestRead_KnownFonts checks which books Excel measures as it opens them:
 // one whose fonts part lacks x14ac:knownFonts (sheet.Document.FitRows),
 // its Normal font served; and, in any, a row without a height under a
