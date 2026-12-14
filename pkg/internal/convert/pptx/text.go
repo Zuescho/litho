@@ -469,6 +469,16 @@ func (r *reader) paragraph(p *ooxml.Element, ts *textStyles) slides.Paragraph {
 	default:
 		out.Align = css.AlignLeft
 	}
+	switch v, _ := pc.attr("fontAlgn"); v {
+	case "base":
+		out.FontAlign = slides.FontAlignBase
+	case "t":
+		out.FontAlign = slides.FontAlignTop
+	case "ctr":
+		out.FontAlign = slides.FontAlignCenter
+	case "b":
+		out.FontAlign = slides.FontAlignBottom
+	}
 	out.MarginLeft = emuOf(pc, "marL")
 	out.Indent = emuOf(pc, "indent")
 	out.MarginRight = emuOf(pc, "marR")

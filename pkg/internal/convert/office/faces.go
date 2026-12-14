@@ -14,7 +14,9 @@ import (
 // typographic ascender and descender for a face that sets
 // USE_TYPO_METRICS, else its win ascent and descent; typo is the share of
 // its typographic ascender in its ascender plus descender. Both are 0 for
-// a face whose line was not measured.
+// a face whose line was not measured. ascent is that ascent in ems,
+// where PowerPoint puts the baseline of a line whose font alignment is
+// not the baseline.
 //
 // ulTop and ulThick are the face's single underline, the post table's
 // underlinePosition and underlineThickness (OpenType, post) in ems, and
@@ -22,7 +24,7 @@ import (
 // underline was not measured.
 type face struct {
 	family                             string
-	line, typo                         float64
+	ascent, line, typo                 float64
 	ulTop, ulThick, boldTop, boldThick float64
 }
 
@@ -85,35 +87,35 @@ type face struct {
 //     44, Tahoma 10.8, Verdana bold 24, Arial bold 18 (litho/pptx
 //     hyperlinks: Calibri 24 2.88 below the baseline, 1.44 thick).
 var faces = [...]face{
-	{family: "calibri", line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
-	{family: "calibri light", line: 1950.0 / 2500, typo: 1536.0 / 2048},
-	{family: "arial", line: 1854.0 / 2288, typo: 1491.0 / 1922, ulTop: 217.0 / 2048, ulThick: 150.0 / 2048, boldTop: 217.0 / 2048, boldThick: 215.0 / 2048},
-	{family: "helvetica", line: 1854.0 / 2288, typo: 1491.0 / 1922},
-	{family: "times new roman", line: 1825.0 / 2268, typo: 1420.0 / 1862, ulTop: 223.0 / 2048, ulThick: 100.0 / 2048, boldTop: 223.0 / 2048, boldThick: 195.0 / 2048},
-	{family: "aptos", line: 1923.0 / 2500, typo: 1923.0 / 2500},
-	{family: "cambria", line: 1946.0 / 2401, typo: 1593.0 / 2048},
+	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
+	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048},
+	{family: "arial", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922, ulTop: 217.0 / 2048, ulThick: 150.0 / 2048, boldTop: 217.0 / 2048, boldThick: 215.0 / 2048},
+	{family: "helvetica", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922},
+	{family: "times new roman", ascent: 1825.0 / 2048, line: 1825.0 / 2268, typo: 1420.0 / 1862, ulTop: 223.0 / 2048, ulThick: 100.0 / 2048, boldTop: 223.0 / 2048, boldThick: 195.0 / 2048},
+	{family: "aptos", ascent: 1923.0 / 2048, line: 1923.0 / 2500, typo: 1923.0 / 2500},
+	{family: "cambria", ascent: 1946.0 / 2048, line: 1946.0 / 2401, typo: 1593.0 / 2048},
 	{family: "candara", ulTop: 133.0 / 2048, ulThick: 20.0 / 2048, boldTop: 133.0 / 2048, boldThick: 20.0 / 2048},
-	{family: "century gothic", line: 1989.0 / 2440, typo: 1536.0 / 1962},
-	{family: "constantia", line: 1950.0 / 2500, typo: 1538.0 / 2048},
-	{family: "corbel", line: 1950.0 / 2500, typo: 1523.0 / 2048},
-	{family: "georgia", line: 1878.0 / 2327, typo: 1549.0 / 1993, ulTop: 181.0 / 2048, ulThick: 101.0 / 2048, boldTop: 180.0 / 2048, boldThick: 122.0 / 2048},
-	{family: "gill sans mt", line: 1903.0 / 2375, typo: 1415.0 / 1886},
+	{family: "century gothic", ascent: 1989.0 / 2048, line: 1989.0 / 2440, typo: 1536.0 / 1962},
+	{family: "constantia", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1538.0 / 2048},
+	{family: "corbel", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1523.0 / 2048},
+	{family: "georgia", ascent: 1878.0 / 2048, line: 1878.0 / 2327, typo: 1549.0 / 1993, ulTop: 181.0 / 2048, ulThick: 101.0 / 2048, boldTop: 180.0 / 2048, boldThick: 122.0 / 2048},
+	{family: "gill sans mt", ascent: 1903.0 / 2048, line: 1903.0 / 2375, typo: 1415.0 / 1886},
 	{family: "palatino linotype", ulTop: 208.0 / 2048, ulThick: 120.0 / 2048, boldTop: 208.0 / 2048, boldThick: 120.0 / 2048},
-	{family: "tahoma", line: 2049.0 / 2472, typo: 1566.0 / 1989, ulTop: 170.0 / 2048, ulThick: 130.0 / 2048, boldTop: 144.0 / 2048, boldThick: 201.0 / 2048},
-	{family: "trebuchet ms", line: 1923.0 / 2378, typo: 1510.0 / 1930, ulTop: 261.0 / 2048, ulThick: 127.0 / 2048, boldTop: 261.0 / 2048, boldThick: 200.0 / 2048},
-	{family: "tw cen mt", line: 1753.0 / 2230, typo: 1413.0 / 1800},
-	{family: "verdana", line: 2059.0 / 2489, typo: 1566.0 / 1989, ulTop: 180.0 / 2048, ulThick: 120.0 / 2048, boldTop: 139.0 / 2048, boldThick: 211.0 / 2048},
-	{family: "arial black", line: 2254.0 / 2888, typo: 1466.0 / 1900},
-	{family: "courier new", line: 1705.0 / 2320, typo: 1255.0 / 1641},
-	{family: "lucida sans unicode", line: 2246.0 / 3147, typo: 1604.0 / 2023},
-	{family: "rockwell", line: 1937.0 / 2405, typo: 1419.0 / 1875},
-	{family: "segoe ui", line: 2210.0 / 2724, typo: 1491.0 / 1922},
-	{family: "segoe ui light", line: 2210.0 / 2724, typo: 1491.0 / 1922},
-	{family: "dengxian", line: 1659.0 / 2134, typo: 1659.0 / 2134},
-	{family: "等线", line: 1659.0 / 2134, typo: 1659.0 / 2134},
-	{family: "poppins", line: 1050.0 / 1400, typo: 1050.0 / 1400},
-	{family: "liberation sans", line: 1854.0 / 2288, typo: 1491.0 / 1922},
-	{family: "dejavu sans mono", line: 2059.0 / 2489, typo: 1566.0 / 1989},
+	{family: "tahoma", ascent: 2049.0 / 2048, line: 2049.0 / 2472, typo: 1566.0 / 1989, ulTop: 170.0 / 2048, ulThick: 130.0 / 2048, boldTop: 144.0 / 2048, boldThick: 201.0 / 2048},
+	{family: "trebuchet ms", ascent: 1923.0 / 2048, line: 1923.0 / 2378, typo: 1510.0 / 1930, ulTop: 261.0 / 2048, ulThick: 127.0 / 2048, boldTop: 261.0 / 2048, boldThick: 200.0 / 2048},
+	{family: "tw cen mt", ascent: 1753.0 / 2048, line: 1753.0 / 2230, typo: 1413.0 / 1800},
+	{family: "verdana", ascent: 2059.0 / 2048, line: 2059.0 / 2489, typo: 1566.0 / 1989, ulTop: 180.0 / 2048, ulThick: 120.0 / 2048, boldTop: 139.0 / 2048, boldThick: 211.0 / 2048},
+	{family: "arial black", ascent: 2254.0 / 2048, line: 2254.0 / 2888, typo: 1466.0 / 1900},
+	{family: "courier new", ascent: 1705.0 / 2048, line: 1705.0 / 2320, typo: 1255.0 / 1641},
+	{family: "lucida sans unicode", ascent: 2246.0 / 2048, line: 2246.0 / 3147, typo: 1604.0 / 2023},
+	{family: "rockwell", ascent: 1937.0 / 2048, line: 1937.0 / 2405, typo: 1419.0 / 1875},
+	{family: "segoe ui", ascent: 2210.0 / 2048, line: 2210.0 / 2724, typo: 1491.0 / 1922},
+	{family: "segoe ui light", ascent: 2210.0 / 2048, line: 2210.0 / 2724, typo: 1491.0 / 1922},
+	{family: "dengxian", ascent: 1659.0 / 2048, line: 1659.0 / 2134, typo: 1659.0 / 2134},
+	{family: "等线", ascent: 1659.0 / 2048, line: 1659.0 / 2134, typo: 1659.0 / 2134},
+	{family: "poppins", ascent: 1050.0 / 1000, line: 1050.0 / 1400, typo: 1050.0 / 1400},
+	{family: "liberation sans", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922},
+	{family: "dejavu sans mono", ascent: 2059.0 / 2048, line: 2059.0 / 2489, typo: 1566.0 / 1989},
 }
 
 // faceOf returns the entry of family in [faces], nil for none.
@@ -136,6 +138,16 @@ func LineShares(family string) (line, typo float64, ok bool) {
 		return f.line, f.typo, true
 	}
 	return 0, 0, false
+}
+
+// Ascent returns the ascent, in ems, of the Microsoft face PowerPoint
+// prints family with, as DirectWrite reads it (see [LineShares]). ok is
+// false for a family whose line was not measured.
+func Ascent(family string) (em float64, ok bool) {
+	if f := faceOf(family); f != nil && f.ascent > 0 {
+		return f.ascent, true
+	}
+	return 0, false
 }
 
 // Underline returns where Microsoft Office draws the single underline of

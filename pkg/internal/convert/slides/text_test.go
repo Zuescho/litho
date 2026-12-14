@@ -1009,3 +1009,36 @@ func TestText_PowerPointShrinksFromAbove(t *testing.T) {
 		})
 	}
 }
+
+// TestText_PowerPointAlignsFontAscent checks the first baseline of a
+// single spaced line aligned at the top, the centre or the bottom under
+// PowerPoint's rules: Calibri's ascent, 0.952 em, on a hundredth of an
+// inch (24 steps at 18 points, as PowerPoint prints the four fontAlgn
+// decks), where a line aligned on its baselines splits at 23.
+func TestText_PowerPointAlignsFontAscent(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		align    FontAlign
+		fallback text.Fallback
+		want     float64
+	}{
+		{"top", FontAlignTop, text.FallbackFontconfig, 17.28},
+		{"centre", FontAlignCenter, text.FallbackFontconfig, 17.28},
+		{"bottom", FontAlignBottom, text.FallbackFontconfig, 17.28},
+		{"base", FontAlignBase, text.FallbackFontconfig, 16.56},
+		{"auto", FontAlignAuto, text.FallbackFontconfig, 16.56},
+		{"impress top", FontAlignTop, text.FallbackLibreOffice, 18},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := RunStyle{Families: []string{"Calibri"}, Size: 18, Color: css.Color{A: 1}}
+			p := para("Haxg", st)
+			p.FontAlign = tc.align
+			doc := deck(&Slide{Shapes: []*Shape{box(50, 50, 400, 300, p)}})
+			doc.Fallback = tc.fallback
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			if got := find(t, pg, "Haxg").y - 50; !near(got, tc.want, 0.005) {
+				t.Errorf("first baseline %.3f below the top, want %.3f", got, tc.want)
+			}
+		})
+	}
+}

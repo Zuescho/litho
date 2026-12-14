@@ -1142,6 +1142,43 @@ func powerPointSingleAscent(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 
+// powerPointAlignsFontAscent reports whether a single spaced line of the
+// paragraph p, whose font alignment is top, centre or bottom (ECMA-376
+// Part 1, 21.1.2.2.7 pPr fontAlgn), has its baseline where PowerPoint
+// puts it: the face's ascent below the line's top where that lies below
+// the split line's baseline ([powerPointSingleAscent]), on [officeGrid].
+// A line aligned on its baselines splits as powerPointSingleAscent says.
+// Impress reads no font alignment.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/pptx: the single spaced Calibri 18 boxes of
+//     fontAlgnT_mainLvl1ppr, fontAlgnCtr_mainLvl1ppr,
+//     fontAlgnB_mainLvl1ppr and main_ppr_fontalgn_t, top, centre, bottom
+//     and top, print their first baseline 24 hundredths of an inch below
+//     the top inset, the win ascent 0.952 em (23.8 steps), where the boxes
+//     of the same decks aligned on their baselines print it at 23 steps,
+//     the split line (23.4).
+//   - libreoffice/pptx: the centred Arial 8 table cells of sd/n80340.pptx
+//     and sd/n90223.pptx print where the split line puts them (10.8
+//     steps), above Arial's ascent (0.905 em, 10.1 steps).
+//   - litho/pptx: text-alignment's lines of 12 and 28 point runs print
+//     the 28 point run 36 steps down aligned on baselines and 36.3 to 37.3
+//     steps down aligned at the bottom, centre and top (the face's ascent
+//     37); the 12 point runs move within the line by an alignment of their
+//     own, which litho does not draw.
+func powerPointAlignsFontAscent(doc *Document, p *Paragraph) bool {
+	if doc == nil || doc.Fallback == text.FallbackLibreOffice {
+		return false
+	}
+	switch p.FontAlign {
+	case FontAlignTop, FontAlignCenter, FontAlignBottom:
+		return true
+	case FontAlignAuto, FontAlignBase:
+	}
+	return false
+}
+
 // powerPointShrinksFromAbove reports whether a line of a body whose lines
 // are 1.2 times their size, spaced under 100% by a percentage or by a
 // saved spacing reduction, has its baseline where PowerPoint puts it
@@ -1199,9 +1236,10 @@ func officeGrid(v float64) float64 {
 // share of the face's ascent in its ascent plus descent as DirectWrite
 // reads them, the OS/2 typographic ascender and descender for a face that
 // sets USE_TYPO_METRICS, else its win ascent and descent; typo is the share
-// of its typographic ascender in its ascender plus descender.
+// of its typographic ascender in its ascender plus descender; ascent is
+// that ascent in ems.
 type lineShares struct {
-	line, typo float64
+	line, typo, ascent float64
 }
 
 // shareKey is what lineShares keeps a face's shares by: the style's first
@@ -1222,7 +1260,8 @@ type shareKey struct {
 func (b *builder) lineShares(ts text.Style) lineShares {
 	if len(ts.Families) > 0 {
 		if line, typo, ok := office.LineShares(ts.Families[0]); ok {
-			return lineShares{line: line, typo: typo}
+			ascent, _ := office.Ascent(ts.Families[0])
+			return lineShares{line: line, typo: typo, ascent: ascent}
 		}
 	}
 	k := shareKey{lang: ts.Lang, n: len(ts.Families), weight: ts.Weight, italic: ts.Italic}
@@ -1240,9 +1279,12 @@ func (b *builder) lineShares(ts text.Style) lineShares {
 		return s
 	}
 	m, _ := b.faceAndMetrics(ts)
-	s := lineShares{line: 0.9 / 1.1, typo: 0.8}
+	s := lineShares{line: 0.9 / 1.1, typo: 0.8, ascent: 0.9}
 	if h := m.Ascent + m.Descent; numeric.Positive(h) {
 		s.line = m.Ascent / h
+	}
+	if numeric.Positive(ts.Size) && numeric.Positive(m.Ascent) {
+		s.ascent = m.Ascent / ts.Size
 	}
 	if h := m.EmAscent + m.EmDescent; numeric.Positive(h) {
 		s.typo = m.EmAscent / h
@@ -1312,6 +1354,9 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 	case !numeric.PositiveFinite(prop) || prop == 1:
 		if sf >= 1 && !fontLines && powerPointSingleAscent(b.doc) {
 			lb.ascent = officeGrid(float64(n * b.lineShares(ts).line))
+			if powerPointAlignsFontAscent(b.doc, p) {
+				lb.ascent = officeGrid(max(float64(n*b.lineShares(ts).line), float64(s*b.lineShares(ts).ascent)))
+			}
 		}
 		if sf < 1 {
 			lb.height = float64(n * sf)

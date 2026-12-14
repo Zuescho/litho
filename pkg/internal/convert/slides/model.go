@@ -781,6 +781,9 @@ type Paragraph struct {
 	// line spreads its free space by, css.JustifyAuto by default.
 	Align   css.TextAlign
 	Justify css.TextJustify
+	// FontAlign is how the runs of a line align across it (ECMA-376 Part
+	// 1, 21.1.2.2.7 pPr fontAlgn), FontAlignAuto by default.
+	FontAlign FontAlign
 	// Level is the list level, 0 for the first.
 	Level int
 	// MarginLeft is the indent of the paragraph from the text rectangle's
@@ -822,6 +825,20 @@ type Paragraph struct {
 	TabStops   []float64
 	DefaultTab float64
 }
+
+// FontAlign is the font alignment of a paragraph's lines (ECMA-376 Part
+// 1, 21.1.2.2.7 pPr fontAlgn: auto, base, t, ctr, b).
+type FontAlign uint8
+
+// The font alignments.
+const (
+	// FontAlignAuto aligns the runs on their baselines, as FontAlignBase.
+	FontAlignAuto FontAlign = iota
+	FontAlignBase
+	FontAlignTop
+	FontAlignCenter
+	FontAlignBottom
+)
 
 // Bullet is a paragraph's bullet or number (ECMA-376 Part 1, 21.1.2.4 the
 // bullet properties; ODF 1.3 Part 3, 16.31 text:list-level-style-bullet

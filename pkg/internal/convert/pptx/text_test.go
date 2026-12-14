@@ -210,6 +210,11 @@ func TestText_ParagraphsAndBullets(t *testing.T) {
 				t.Errorf("align %v, want justify", p.Align)
 			}
 		}},
+		{"font alignment", `<a:p><a:pPr fontAlgn="ctr"/><a:r><a:t>x</a:t></a:r></a:p>`, func(t *testing.T, p slides.Paragraph) {
+			if p.FontAlign != slides.FontAlignCenter {
+				t.Errorf("font alignment %v, want centre", p.FontAlign)
+			}
+		}},
 		{"exact line spacing", `<a:p><a:pPr><a:lnSpc><a:spcPts val="2400"/></a:lnSpc></a:pPr><a:r><a:t>x</a:t></a:r></a:p>`, func(t *testing.T, p slides.Paragraph) {
 			if p.LineSpacingPoints != 24 {
 				t.Errorf("paragraph %+v", p)
