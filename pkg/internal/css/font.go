@@ -2,6 +2,7 @@ package css
 
 import (
 	"math"
+	"slices"
 	"strings"
 )
 
@@ -175,12 +176,28 @@ var genericFamilies = map[string]bool{
 	"ui-rounded": true, "math": true, "emoji": true, "fangsong": true,
 }
 
+// maxFontFamilies caps the families of a font-family list kept, the
+// first ones. Anti-DoS guard, not spec-mandated: the text engine resolves
+// a list, its aliases and its generic families' preference lists, at each
+// font match and paragraph of the text it styles, and a list past its
+// cache's key bound at every call, so a list of a hundred thousand names
+// over one paragraph took 50 s. A font stack names a dozen families at
+// most, the first installed one and the generic at its end the ones used.
+//
+// # Corpus evidence
+//
+//   - litho/html, wpt, weasyprint and every other HTML and CSS source of
+//     the corpora: no font-family list names more than 4 families
+//     (wpt font-family-name-025).
+const maxFontFamilies = 64
+
 // parseFontFamily parses a <family-name> list (CSS Fonts 4, 2.1): strings
 // and sequences of idents joined by single spaces. A generic family is
 // kept lowercased; a CSS-wide or default keyword as a lone ident is
 // invalid. A string that spells a generic keyword names a family, not the
 // generic (CSS Fonts 4, 2.1.1): it keeps its double quotes, which the text
-// stack reads as that mark.
+// stack reads as that mark. The list keeps its first [maxFontFamilies]
+// families, the whole of it still parsed.
 func parseFontFamily(v []token, _ *declCtx) (any, bool) {
 	var out []string
 	for _, part := range splitCommas(v) {
@@ -215,7 +232,7 @@ func parseFontFamily(v []token, _ *declCtx) (any, bool) {
 		}
 		out = append(out, strings.Join(words, " "))
 	}
-	return out, len(out) > 0
+	return slices.Clip(out[:min(len(out), maxFontFamilies)]), len(out) > 0
 }
 
 // weightSpec is a specified font-weight: a number, or a relative step.
