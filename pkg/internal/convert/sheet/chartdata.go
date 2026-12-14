@@ -25,9 +25,15 @@ func ChartVisibleValues(sh *Sheet, rg Range) []chart.Value {
 
 // chartValues returns the values of the cells of sh in rg, row by row,
 // without those of hidden rows and columns when visible is set.
+//
+// Its work is bounded by the values it returns and the rows and columns
+// sh lists, never by the size of rg: a range can name every row and
+// column of a sheet, so a stretch of unlisted hidden rows, or a hidden
+// column range, is passed over in one step, the row's cells are walked
+// once as the columns rise, and the first row is found by search.
 func chartValues(sh *Sheet, rg Range, visible bool) []chart.Value {
 	var out []chart.Value
-	next := 0
+	next := sort.Search(len(sh.Rows), func(i int) bool { return sh.Rows[i].Index >= rg.FirstRow })
 	for ri := rg.FirstRow; ri <= rg.LastRow; ri++ {
 		for next < len(sh.Rows) && sh.Rows[next].Index < ri {
 			next++
@@ -36,21 +42,47 @@ func chartValues(sh *Sheet, rg Range, visible bool) []chart.Value {
 		if next < len(sh.Rows) && sh.Rows[next].Index == ri {
 			row = &sh.Rows[next]
 		}
-		if visible && ((row != nil && row.Hidden) || (row == nil && sh.UnlistedRowsHidden)) {
+		if visible && row == nil && sh.UnlistedRowsHidden {
+			if next == len(sh.Rows) {
+				break
+			}
+			// The rows up to the next listed one are hidden too.
+			ri = sh.Rows[next].Index - 1
 			continue
 		}
-		col := 0
+		if visible && row != nil && row.Hidden {
+			continue
+		}
+		col, at := 0, 0
 		for c := rg.FirstColumn; c <= rg.LastColumn; c++ {
 			if visible && columnHidden(sh.Columns, c, &col) {
+				// The rest of the hidden range is hidden too.
+				c = max(c, min(sh.Columns[col].Last, rg.LastColumn))
 				continue
 			}
 			if len(out) >= chart.MaxPoints {
 				return out
 			}
-			out = append(out, chartValue(rowCell(row, c)))
+			out = append(out, chartValue(cellAt(row, c, &at)))
 		}
 	}
 	return out
+}
+
+// cellAt returns the cell of row at column col, nil for none or a nil
+// row, searching row's cells, sorted by column, from *at and moving *at
+// forward, so rising columns walk them once.
+func cellAt(row *Row, col int, at *int) *Cell {
+	if row == nil {
+		return nil
+	}
+	for *at < len(row.Cells) && row.Cells[*at].Column < col {
+		*at++
+	}
+	if *at < len(row.Cells) && row.Cells[*at].Column == col {
+		return &row.Cells[*at]
+	}
+	return nil
 }
 
 // columnHidden reports whether column c lies in a hidden range of cols,
