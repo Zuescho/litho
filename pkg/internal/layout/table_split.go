@@ -2,6 +2,7 @@ package layout
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"sort"
 
@@ -104,6 +105,9 @@ type pieceBreak struct {
 	row  *box
 	end  float64
 	kept *keptEnd
+	// ix, when set, moves what the breaks move down lazily and reads the
+	// break points of the cells around the cuts ([splitIndex]).
+	ix *splitIndex
 }
 
 // insertStrut opens a gap of d in the box b at flow position cut: every
@@ -118,6 +122,9 @@ type pieceBreak struct {
 func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 	if depth > maxTreeDepth {
 		return d
+	}
+	if pb != nil && pb.ix != nil && lazyCapable(b) {
+		return b.lazyStrut(cut, d, pb, depth)
 	}
 	var heads []placedRow
 	var tq *pieceBreak
@@ -177,6 +184,8 @@ func (b *box) insertStrut(cut, d float64, pb *pieceBreak, depth int) float64 {
 			}
 		case k.kind == kindBlock || k.kind == kindReplaced:
 			switch {
+			case k.y >= cut-eps && pb != nil && pb.ix != nil && k.tpart == partRow:
+				pb.ix.shiftRow(k, g)
 			case k.y >= cut-eps:
 				k.shift(0, g)
 			case pb == nil && k.y+k.borderH() > cut+eps && k.float == css.FloatNone && k.kind == kindBlock && (k.tpart == partNone || nestedGrid(k)):
@@ -366,7 +375,7 @@ func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 		if last.y+last.h <= cut+eps {
 			continue
 		}
-		sc := td.spanCell(c, pb.blank)
+		sc := td.spanCell(c, pb.blank, pb.ix)
 		base := c.y
 		if chooseCuts([]*splitCell{sc}, pb.top-base, pb.limit-base, true) {
 			pe := base + pieceEnd([]*splitCell{sc}, pb.limit-base)
@@ -395,7 +404,11 @@ func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 			}
 		}
 		end := 0.0
-		wholeSpans(c, func(_, y1 float64) { end = max(end, y1) }, 0)
+		if pb.ix != nil {
+			end = max(end, pb.ix.wholeEnd(c, 0, 0))
+		} else {
+			wholeSpans(c, func(_, y1 float64) { end = max(end, y1) }, 0)
+		}
 		need := end + c.pd[css.Bottom] + c.bd[css.Bottom] - (last.y + last.h)
 		if need > eps && !td.exactRow(lr) && !td.spansOverflow {
 			td.growRow(t, lr, need)
@@ -408,11 +421,17 @@ func (t *box) splitSpans(cut, land float64, pb *pieceBreak, depth int) float64 {
 
 // spanCell returns the cell c of td, which spans rows, to break as
 // [tableData.liveCells] returns the cells of one row, relative to its top.
-func (td *tableData) spanCell(c *box, blank bool) *splitCell {
+func (td *tableData) spanCell(c *box, blank bool, ix *splitIndex) *splitCell {
 	sc := &splitCell{c: c, blank: blank}
 	sc.tail, sc.head = td.cloneEdges(c)
 	sc.clone = td.clones(c)
 	sc.closing = sc.clone && td.tallKept > 0
+	if ix != nil {
+		sc.ix, sc.tree, sc.base = ix, true, c.y
+		sc.end = max(0, ix.wholeEnd(c, 0, 0)-c.y)
+		sc.bottom = sc.end + c.pd[css.Bottom] + c.bd[css.Bottom]
+		return sc
+	}
 	cands, nested := cellBreaks(c)
 	for _, k := range cands {
 		sc.cands = append(sc.cands, breakCand{y: k.y - c.y, soft: k.soft})
@@ -495,7 +514,7 @@ func (b *box) splitRow(cut, d float64, pb *pieceBreak, depth int) float64 {
 		b.shift(0, g)
 		return g
 	}
-	cells := td.liveCells(r, pb.blank)
+	cells := td.liveCells(r, pb.blank, pb.ix)
 	if !chooseCuts(cells, pb.top-b.y, pb.limit-b.y, true) {
 		fits := true
 		for _, sc := range cells {
@@ -602,6 +621,34 @@ type splitCell struct {
 	lazyFrom int
 	lazyBy   float64
 	wholeIdx *spanIndex
+	// tree marks a cell whose break points ix reads from its content
+	// around each cut ([splitCell.load]), base being the position its
+	// positions are relative to.
+	ix   *splitIndex
+	tree bool
+	base float64
+}
+
+// load reads the break points of the cell sc that a cut from top to limit
+// chooses among, relative to the row top, from its content: those
+// between them, and the first one below top when none is.
+func (sc *splitCell) load(top, limit float64) {
+	// A margin past both ends leaves the comparisons to chooseCuts.
+	const margin = 1e-3
+	var abs []breakCand
+	sc.ix.cands(sc.c, 0, top-eps-margin+sc.base, limit+metricSlack+margin+sc.base, false, 0, &abs)
+	slices.SortStableFunc(abs, func(a, b breakCand) int { return cmp.Compare(a.y, b.y) })
+	sc.cands = sc.cands[:0]
+	for _, k := range abs {
+		sc.cands = append(sc.cands, breakCand{y: k.y - sc.base, soft: k.soft})
+	}
+	sc.lazyFrom, sc.lazyBy = len(sc.cands), 0
+	if n := len(sc.cands); n == 0 || sc.cands[n-1].y < top-eps {
+		if y := sc.ix.firstCand(sc.c, 0, limit+metricSlack+margin+sc.base, 0); !math.IsInf(y, 1) {
+			sc.cands = append(sc.cands, breakCand{y: y - sc.base})
+			sc.lazyFrom = len(sc.cands)
+		}
+	}
 }
 
 // candY returns the position of the i-th break point of sc.
@@ -733,7 +780,7 @@ func pieceEnd(cells []*splitCell, limit float64) float64 {
 // [tableData.splitCells] does, from the row as placed: a nested table's
 // rows are placed before the outer row breaks. A cell's content ends at
 // the bottom of its last line or monolithic box.
-func (td *tableData) liveCells(r int, blank bool) []*splitCell {
+func (td *tableData) liveCells(r int, blank bool, ix *splitIndex) []*splitCell {
 	row := td.rows[r].box
 	var out []*splitCell
 	for _, c := range row.kids {
@@ -744,6 +791,13 @@ func (td *tableData) liveCells(r int, blank bool) []*splitCell {
 		sc.tail, sc.head = td.cloneEdges(c)
 		sc.clone = td.clones(c)
 		sc.closing = sc.clone && td.tallKept > 0
+		if ix != nil {
+			sc.ix, sc.tree, sc.base = ix, true, row.y
+			sc.end = max(0, ix.wholeEnd(c, 0, 0)-row.y)
+			sc.bottom = sc.end + c.pd[css.Bottom] + c.bd[css.Bottom]
+			out = append(out, sc)
+			continue
+		}
 		cands, nested := cellBreaks(c)
 		for _, k := range cands {
 			sc.cands = append(sc.cands, breakCand{y: k.y - row.y, soft: k.soft})
@@ -810,6 +864,9 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 			top = min(top, sc.from)
 		}
 		sc.top, sc.limit = top, limit
+		if sc.tree {
+			sc.load(top, limit)
+		}
 		first := sc.candAt(top - eps)
 		if first == len(sc.cands) {
 			continue
@@ -859,6 +916,9 @@ func chooseCuts(cells []*splitCell, top, limit float64, moveAll bool) bool {
 // slices reports whether y runs through none of the spans of sc that do
 // not break.
 func (sc *splitCell) slices(y float64) bool {
+	if sc.tree {
+		return !sc.ix.crosses(sc.c, 0, y+sc.base, 0)
+	}
 	if len(sc.whole) <= spanScanMax {
 		for _, w := range sc.whole {
 			if w[0] < y-eps && w[1] > y+eps {
@@ -918,8 +978,17 @@ func (sc *splitCell) open(at float64) {
 		// header still repeats below it.
 		base := sc.c.y - cd.off - sc.rel
 		var kept keptEnd
-		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank, kept: &kept}, 0)
+		g := sc.c.insertStrut(base+sc.cut, d, &pieceBreak{top: base + sc.top, limit: base + sc.limit, blank: sc.blank, kept: &kept, ix: sc.ix}, 0)
 		sc.kept = kept.at(base+sc.cut) - base
+		sc.end += g
+		sc.bottom += g
+		cd.contentEnd += g
+		cd.natH += g
+		if sc.ix != nil {
+			// The next cut reads the break points around it.
+			sc.tree, sc.base = true, base
+			return
+		}
 		cands, _ := cellBreaks(sc.c)
 		sc.cands = sc.cands[:0]
 		for _, k := range cands {
@@ -930,10 +999,6 @@ func (sc *splitCell) open(at float64) {
 		wholeSpans(sc.c, func(y0, y1 float64) {
 			sc.whole = append(sc.whole, [2]float64{y0 - base, y1 - base})
 		}, 0)
-		sc.end += g
-		sc.bottom += g
-		cd.contentEnd += g
-		cd.natH += g
 		return
 	}
 	if d <= 0 {

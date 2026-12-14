@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"context"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -80,5 +82,37 @@ func TestInsertStruts_OneByOne(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A cell holding a table and n paragraphs breaks across some n/4 pages,
+// each break reading and moving the content around its cut and each line
+// moving once: the work grows with n, not with n times the pages.
+func TestSplitIndex_StepsGrowWithContent(t *testing.T) {
+	steps := func(n int) (int, int) {
+		cell := td(mods(width(100)), "")
+		cell.Children = []*Node{table(nil, tr(nil, td(nil, "inner")))}
+		for i := range n {
+			cell.Children = append(cell.Children, el(sty(), txt(sty(), fmt.Sprintf("p%d", i))))
+		}
+		root := doc(deep(table(nil, tr(nil, cell)), font(10)))
+		pb := page(200, 40)
+		e := newEngine(context.Background(), ahem(t), Options{Page: pb, BrowserRules: true}, pb.Width, pb.Height)
+		rb := e.generate(root)
+		e.layoutRoot(rb)
+		if e.err != nil {
+			t.Fatalf("layout: %v", e.err)
+		}
+		return e.splitSteps, e.pageOf(rb.y + rb.h)
+	}
+	for _, n := range []int{500, 4000} {
+		got, pages := steps(n)
+		if pages < n/5 {
+			t.Fatalf("%d paragraphs fill %d pages, want some %d", n, pages, n/4)
+		}
+		t.Logf("%d paragraphs, %d pages, %d steps", n, pages, got)
+		if most := 16 * n; got > most || got == 0 {
+			t.Errorf("%d paragraphs over %d pages cost %d steps, want 1 to %d", n, pages, got, most)
+		}
 	}
 }

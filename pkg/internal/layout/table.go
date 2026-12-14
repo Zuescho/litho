@@ -1578,6 +1578,22 @@ func (e *engine) placeRows(td *tableData, rowH []float64, start float64) (float6
 		r := u.lo
 		rowTop := y
 		cells := td.splitCells(r, e.opts.BrowserRules)
+		// The cells that hold a table break in place, through an index
+		// that moves the rest of their content lazily and reads it around
+		// each cut, until the row is done.
+		var ix *splitIndex
+		for _, sc := range cells {
+			if sc.live {
+				if ix == nil {
+					ix = newSplitIndex()
+					defer func() {
+						ix.flush()
+						e.splitSteps += ix.steps
+					}()
+				}
+				sc.ix = ix
+			}
+		}
 		own := len(cells)
 		cells = append(cells, td.spanParts(r, rowTop, e.opts.BrowserRules)...)
 		// holds reports a cell whose bottom the row's bottom follows: its

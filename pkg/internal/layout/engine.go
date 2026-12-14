@@ -76,6 +76,10 @@ type engine struct {
 	// find the words around the lines' overflows: the work it costs,
 	// which tests bound.
 	hyphenSteps int
+	// splitSteps counts the line boxes and boxes that the breaks of rows
+	// whose cells hold tables read and move ([splitIndex]): the work they
+	// cost, which tests bound.
+	splitSteps int
 	// paraMarks caches the space Word writes for a paragraph mark, by style
 	// and language ([engine.markSpace]).
 	paraMarks map[spaceKey]*typeset.Text
