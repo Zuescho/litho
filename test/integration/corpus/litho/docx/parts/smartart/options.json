@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "malformed",
+    "note": "The generator wrote the diagram's saved drawing and a compact layout definition under the built-in layout's uniqueId, which disagree: Office for the web lays the diagram out again from its data, litho prints the saved drawing"
+  }
+}
