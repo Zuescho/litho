@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/symbolfont"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -55,9 +56,18 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 	if size == 0 {
 		size = defaultFontSize
 	}
-	size *= rel * f.font
-	if bu.Points > 0 && bu.Points <= maxFontSize {
+	pts := bu.Points > 0 && bu.Points <= maxFontSize
+	switch {
+	case powerPointRoundsBullet(b.doc) && f.font != 1:
+		if pts {
+			size = scaledSize(bu.Points, f.font)
+		} else {
+			size = scaledSize(size, f.font) * rel
+		}
+	case pts:
 		size = bu.Points * f.font
+	default:
+		size *= rel * f.font
 	}
 	size = max(size, 1)
 	rs := *first
@@ -413,6 +423,21 @@ func powerPointPictureBullet(size, aspect float64) (h, w float64) {
 	}
 	w = max(math.Round(h*aspect/hundredth), 1) * hundredth
 	return h, w
+}
+
+// powerPointRoundsBullet reports whether a bullet of doc under a saved
+// font scale is sized from its text's size as that text is scaled,
+// rounded to a point ([scaledSize]), then by its own scale: under
+// PowerPoint's rules. Impress scales the unrounded size.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: text-autofit's body of 28-point text at fontScale 55%
+//     prints its text and its bullets at 15 points (15.145 on the
+//     reference's page scale of 1.0097, the 20-point title at 20.185),
+//     where the unrounded 15.4 would print the bullets larger.
+func powerPointRoundsBullet(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 
 // maxBulletScale caps a bullet's scale of the text size. Anti-DoS guard,

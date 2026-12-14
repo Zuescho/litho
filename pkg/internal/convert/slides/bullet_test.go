@@ -337,6 +337,21 @@ func TestText_SavedFit(t *testing.T) {
 	}
 }
 
+// TestText_PowerPointRoundsBullet checks that under a saved font scale a
+// bullet takes its text's rounded size: 28 points at 55% print 15, not
+// 15.4.
+func TestText_PowerPointRoundsBullet(t *testing.T) {
+	p := para("One", arial(28))
+	p.MarginLeft, p.Indent = 36, -36
+	p.Bullet = &Bullet{Kind: BulletChar, Char: "•", Families: []string{"Arial"}}
+	s := box(28.35, 28.35, 300, 300, p)
+	s.Text.Autofit, s.Text.SavedFit, s.Text.FontScale = AutofitShrink, true, 0.55
+	pg := convert(t, deck(&Slide{Shapes: []*Shape{s}}), office.Options{}).Pages[0]
+	if b, one := find(t, pg, "•"), find(t, pg, "One"); !near(one.size, 15, 0.01) || !near(b.size, 15, 0.01) {
+		t.Errorf("bullet at %.2f points, text at %.2f; want both at 15", b.size, one.size)
+	}
+}
+
 // TestText_BulletAboveItsLine checks that a bullet four times its text's
 // size, which reaches above its line's top and so above its text body's,
 // is not cut there.
