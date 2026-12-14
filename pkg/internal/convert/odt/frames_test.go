@@ -299,6 +299,38 @@ func TestTextBoxFrameWraps(t *testing.T) {
 	}
 }
 
+// TestCharFrameDrop locks where a text frame anchored as a character
+// stands against its line's baseline (see charDrop): a 1 cm frame of
+// vertical-pos bottom stands 1 cm lower than one of top, which ends at
+// the baseline, one of middle half as far, one of from-top and svg:y
+// 0.3 cm 0.3 cm lower than one of bottom.
+func TestCharFrameDrop(t *testing.T) {
+	drop := map[string]float64{}
+	for _, vpos := range []string{"top", "bottom", "middle", "from-top"} {
+		auto := `<style:style style:name="fa" style:family="graphic"><style:graphic-properties fo:padding="0cm" fo:border="0.5pt solid #000000" style:vertical-pos="` + vpos + `" style:vertical-rel="baseline"/></style:style>`
+		frame := `<draw:frame draw:style-name="fa" text:anchor-type="as-char" svg:y="0.3cm" svg:width="3cm" svg:height="1cm"><draw:text-box><text:p>INNER</text:p></draw:text-box></draw:frame>`
+		pg := convertDoc(t, doc{contentAuto: auto, body: `<text:p>Lorem ` + frame + ` ipsum</text:p>`}.pack(t), office.Options{}).Pages[0]
+		got := map[string]float64{}
+		for _, r := range runs(pg) {
+			if w := strings.Fields(r.text); len(w) > 0 {
+				if _, seen := got[w[0]]; !seen {
+					got[w[0]] = r.y
+				}
+			}
+		}
+		drop[vpos] = got["INNER"] - got["Lorem"]
+	}
+	const cm = 72 / 2.54
+	for _, tc := range []struct {
+		vpos string
+		want float64
+	}{{"bottom", cm}, {"middle", cm / 2}, {"from-top", 1.3 * cm}} {
+		if d := drop[tc.vpos] - drop["top"]; !near(d, tc.want, 0.3) {
+			t.Errorf("vertical-pos %s: frame %.2f below one of top, want %.2f", tc.vpos, d, tc.want)
+		}
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see

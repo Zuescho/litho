@@ -589,19 +589,24 @@ func (b *builder) inlineFrame(c *odf.Element, out *[]*layout.Node, ws *wsState, 
 			n.Style = &st
 		}
 		n.Style.VerticalAlign = css.VerticalAlign{Kind: css.Baseline}
-		if m := frameMargins(g.props); m != ([4]float64{}) {
+		m := frameMargins(g.props)
+		if m != ([4]float64{}) {
 			st := *n.Style
 			for i := range m {
 				st.Margin[i] = css.Pts(m[i])
 			}
 			n.Style = &st
 		}
-		switch g.vpos {
-		case "middle", "center":
-			n.Style.VerticalAlign = css.VerticalAlign{Kind: css.Middle}
-		case "top":
-			if g.vrel == "line" || g.vrel == "text" {
-				n.Style.VerticalAlign = css.VerticalAlign{Kind: css.TextTop}
+		if drop, ok := charDrop(g, m); ok {
+			n.Style.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(-drop)}
+		} else {
+			switch g.vpos {
+			case "middle", "center":
+				n.Style.VerticalAlign = css.VerticalAlign{Kind: css.Middle}
+			case "top":
+				if g.vrel == "line" || g.vrel == "text" {
+					n.Style.VerticalAlign = css.VerticalAlign{Kind: css.TextTop}
+				}
 			}
 		}
 		*out = append(*out, n)
@@ -617,6 +622,44 @@ func (b *builder) inlineFrame(c *odf.Element, out *[]*layout.Node, ws *wsState, 
 		b.place(n, g, g.pageRelative() && b.hf == nil)
 		*out = append(*out, n)
 	}
+}
+
+// charDrop returns how far below the baseline Writer sets the bottom
+// margin edge of a frame of geometry g and margins m anchored as a
+// character, placed against the baseline or the character (ODF 1.3 Part
+// 3, 20.387 style:vertical-rel baseline and char): its top at the
+// baseline for style:vertical-pos bottom, its middle there for middle,
+// its top svg:y below it for from-top, which counts from the baseline
+// against the line too. It returns false for any other placement, top
+// setting the frame on the baseline, and for a frame of no stated
+// height.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: layout/tdf123898.odt sets text frames 0.48 cm
+//     tall of vertical-pos bottom against the baseline as characters;
+//     LibreOffice prints each frame's line below its paragraph's line.
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, a 3 by 1 cm text
+//     frame of vertical-pos bottom against the baseline or the character
+//     prints its top on its line's baseline, of middle its middle there,
+//     of from-top and svg:y 0.3 cm its top 0.3 cm below it, against the
+//     line too, whatever the size of the text around it; the line grows
+//     to hold it. With 0.3 cm margins the same holds of the frame's
+//     margin box.
+func charDrop(g frameGeom, m [4]float64) (float64, bool) {
+	if g.vrel != "baseline" && g.vrel != "char" && (g.vrel != "line" || g.vpos != "from-top") || !g.hasH || g.h <= 0 {
+		return 0, false
+	}
+	h := m[css.Top] + g.h + m[css.Bottom]
+	switch g.vpos {
+	case "bottom":
+		return h, true
+	case "middle", "center":
+		return h / 2, true
+	case "from-top":
+		return g.y + h, true
+	}
+	return 0, false
 }
 
 // blockFrame builds a drawing element among the body's blocks: a frame
