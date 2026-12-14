@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io/fs"
 	"net/url"
-	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -52,14 +51,9 @@ func (r *resources) failLoad(kind, u string, err error) bool {
 }
 
 // shownURL returns u as an error names it: relative to the resources
-// root, a data: URL cut to its scheme and media type, any other cut to
-// [warn.MaxShown] bytes.
+// root, cut as [warn.ShownURL] cuts it.
 func shownURL(u string) string {
-	s := displayURL(u)
-	if len(s) > maxShownDataURL && strings.HasPrefix(strings.ToLower(s), "data:") {
-		return s[:maxShownDataURL] + "..."
-	}
-	return warn.Shown(s)
+	return warn.ShownURL(displayURL(u))
 }
 
 // shownErr returns err with the path of the file error or the URL of the

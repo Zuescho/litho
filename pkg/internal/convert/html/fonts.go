@@ -48,11 +48,6 @@ var (
 	errUnknownProgram = errors.New("not a TrueType, OpenType, collection, WOFF or WOFF2 file")
 )
 
-// maxShownDataURL caps the bytes of a data: URL a warning quotes: its
-// scheme and media type, enough to tell which source failed, not the
-// font's whole payload.
-const maxShownDataURL = 64
-
 // fontLoader loads the faces of one conversion's @font-face rules.
 type fontLoader struct {
 	res    *resources

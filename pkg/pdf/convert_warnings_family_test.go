@@ -239,3 +239,28 @@ func TestConvertWarnings_FontFamiliesPastTheCap(t *testing.T) {
 		}
 	}
 }
+
+// TestConvertWarnings_QuoteAURLShort converts a page whose failing pictures
+// are data: URLs of 200 KB, as an img, a CSS background and a link target,
+// and checks that no warning carries the document's bytes: each quotes the
+// URL's first bytes and its length.
+func TestConvertWarnings_QuoteAURLShort(t *testing.T) {
+	t.Parallel()
+	u := "data:image/png;base64," + strings.Repeat("A", 200_000)
+	src := `<img alt=x src="` + u + `"><div style="width:9px;height:9px;background:url(` + u + `)"></div><a href="#` + strings.Repeat("b", 10_000) + `">l</a>`
+	rep, err := FromHTML(strings.NewReader(src), WithConvertFontDirs(convertFontDir(t))).WriteTo(context.Background(), &bytes.Buffer{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Warnings) < 2 {
+		t.Fatalf("warnings %+v, want the img and the background", rep.Warnings)
+	}
+	for _, w := range rep.Warnings {
+		if len(w.Message) > 400 {
+			t.Errorf("a warning of %d bytes: %.120s...", len(w.Message), w.Message)
+		}
+		if strings.Contains(w.Message, "data:") && !strings.Contains(w.Message, fmt.Sprintf("(%d bytes)", len(u))) {
+			t.Errorf("a warning without the URL's length: %s", w.Message)
+		}
+	}
+}

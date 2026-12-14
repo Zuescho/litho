@@ -798,14 +798,14 @@ func (e *engine) picture(url string, y float64) *Picture {
 	}
 	var pic *Picture
 	if e.opts.Image == nil {
-		e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: no image loader", url), y)
+		e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: no image loader", warn.ShownURL(url)), y)
 	} else {
 		p, err := e.opts.Image(e.ctx, url)
 		switch {
 		case err != nil:
-			e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: %v", url, err), y)
+			e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: %v", warn.ShownURL(url), err), y)
 		case !validPicture(p):
-			e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: no picture or no intrinsic size", url), y)
+			e.warn(warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("image %q left out: no picture or no intrinsic size", warn.ShownURL(url)), y)
 		default:
 			pic = p
 		}

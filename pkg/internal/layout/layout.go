@@ -1039,7 +1039,7 @@ func (e *engine) resolveLink(pl pendingLink) (typeset.Link, bool) {
 		if !found {
 			// The text prints; the target the link names is not in the
 			// source either, so nothing of the source is missing.
-			e.warnOnce(warn.LinkUnresolved, warn.Approximated, fmt.Sprintf("link to %q left out: no element has that ID", href), r.Y)
+			e.warnOnce(warn.LinkUnresolved, warn.Approximated, fmt.Sprintf("link to %q left out: no element has that ID", warn.ShownURL(href)), r.Y)
 			return typeset.Link{}, false
 		}
 		return typeset.Link{Dest: &d, Parent: pl.lk.elem, Contents: pl.lk.describe()}, true
