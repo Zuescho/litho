@@ -3,6 +3,7 @@ package formfield
 import (
 	"context"
 	"errors"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -118,6 +119,31 @@ func TestAttach_Caps(t *testing.T) {
 	}
 	if n := len(res.Pages[typeset.MaxFields-1].Fields) + len(res.Pages[typeset.MaxFields].Fields); n != 1 {
 		t.Errorf("the pages around the document cap hold %d fields, want 1", n)
+	}
+}
+
+// TestAttach_TakesAPageInTwoWalks attaches the controls of a page that
+// shows much else: the page is split and rebuilt once, not once a control,
+// so the work grows with the page and its controls, not with their
+// product.
+func TestAttach_TakesAPageInTwoWalks(t *testing.T) {
+	const controls, others = 2_000, 20_000
+	res, cs := formPages(1, controls)
+	pg := res.Pages[0]
+	for i := range others {
+		pg.Content = append(pg.Content, mark(nil, float64(i%500), 300))
+	}
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	missed, capped, err := Attach(t.Context(), res, cs)
+	runtime.ReadMemStats(&after)
+	if err != nil || missed != 0 || capped != 0 || len(pg.Fields) != controls || len(pg.Content) != others {
+		t.Fatalf("Attach missed %d, capped %d (%v): %d fields, %d fragments left", missed, capped, err, len(pg.Fields), len(pg.Content))
+	}
+	// Taking each control off the whole page allocates a copy of the page
+	// a control: 2,000 x 22,000 fragments, about 700 MB.
+	if got := after.TotalAlloc - before.TotalAlloc; got > 64<<20 {
+		t.Errorf("Attach allocated %d MiB", got>>20)
 	}
 }
 

@@ -98,7 +98,8 @@ encodes:
   a rectangle, a name, a value, the options of a choice, the flags, the
   description and the Form element it belongs to, and the fragments its
   widget draws, in page coordinates. A converter moves what a control
-  shows from the page into the field (`TakeContent`), so the page and its
+  shows from the page into the field (`SplitContent` and `DropContent`,
+  one walk each for a page of many controls), so the page and its
   widgets paint what the page alone painted. The radio buttons of one name
   are one group wherever they sit.
 - A page holds the comments of its text as it holds its links: a

@@ -14,8 +14,9 @@ import (
 // parent, in paint order, in page coordinates: a fragment taken from inside a group comes back inside a
 // copy of the group, its transform, clip and opacity kept. The groups of p
 // it takes from are replaced by copies, so a group the model shares is not
-// changed. A converter calls it to move what a form control shows from the
-// page into the [Field] that draws it. A nil elem takes nothing.
+// changed. A nil elem takes nothing. It walks the whole page: a converter
+// that moves the content of many elements of one page takes them with
+// [SplitContent] and [DropContent], one walk each.
 func TakeContent(p *Page, elem *StructElem) []Fragment {
 	if elem == nil {
 		return nil
@@ -31,15 +32,82 @@ func TakeContent(p *Page, elem *StructElem) []Fragment {
 		under[e] = true
 		stack = append(stack, e.Kids...)
 	}
-	kept, taken := take(p.Content, under, 0)
-	p.Content = kept
+	taken := SplitContent(p.Content, func(e *StructElem) *StructElem {
+		if under[e] {
+			return elem
+		}
+		return nil
+	})[elem]
+	p.Content = DropContent(p.Content, func(e *StructElem) bool { return under[e] })
 	return taken
 }
 
-// take splits content into what stays and what belongs to an element of
-// under, at group depth depth.
-func take(content []Fragment, under map[*StructElem]bool, depth int) (kept, taken []Fragment) {
-	kept = content[:0:0]
+// SplitContent returns, for each element owner names for the parent of a
+// text run, an image or a path of content, copies of those fragments
+// without a parent, in paint order, in page coordinates: what
+// [TakeContent] of that element takes, a fragment inside a group coming
+// back inside a copy of the group. owner returns nil for a parent whose
+// fragments stay. content is not changed. A converter calls it to move
+// what the form controls of a page show into the [Field]s that draw them,
+// and [DropContent] to remove it from the page, so a page of n controls
+// costs two walks, not n.
+func SplitContent(content []Fragment, owner func(*StructElem) *StructElem) map[*StructElem][]Fragment {
+	out := map[*StructElem][]Fragment{}
+	splitContent(content, owner, 0, out)
+	return out
+}
+
+// splitContent adds to out the fragments of content each owner takes, at
+// group depth depth.
+func splitContent(content []Fragment, owner func(*StructElem) *StructElem, depth int, out map[*StructElem][]Fragment) {
+	for _, f := range content {
+		var parent *StructElem
+		switch v := f.(type) {
+		case *Text:
+			parent = v.Parent
+		case *Image:
+			parent = v.Parent
+		case *Path:
+			parent = v.Parent
+		case *Group:
+			if v == nil || depth >= maxGroupDepth {
+				continue
+			}
+			inner := map[*StructElem][]Fragment{}
+			splitContent(v.Content, owner, depth+1, inner)
+			// Each owner's copy of the group goes where the group is in
+			// its fragments; the order the owners are visited in changes
+			// no owner's fragments.
+			for e, t := range inner {
+				g := *v
+				g.Content = t
+				out[e] = append(out[e], &g)
+			}
+			continue
+		}
+		if parent == nil {
+			continue
+		}
+		if e := owner(parent); e != nil {
+			out[e] = append(out[e], unparented(f))
+		}
+	}
+}
+
+// DropContent returns content without the text runs, images and paths
+// whose parent drop reports, the groups it drops from replaced by copies
+// holding the rest, a group left empty dropped, so a group the model
+// shares is not changed.
+func DropContent(content []Fragment, drop func(*StructElem) bool) []Fragment {
+	kept, _ := dropContent(content, drop, 0)
+	return kept
+}
+
+// dropContent returns content without what drop reports, at group depth
+// depth, and whether it dropped anything.
+func dropContent(content []Fragment, drop func(*StructElem) bool, depth int) ([]Fragment, bool) {
+	kept := content[:0:0]
+	dropped := false
 	for _, f := range content {
 		var parent *StructElem
 		switch v := f.(type) {
@@ -54,28 +122,26 @@ func take(content []Fragment, under map[*StructElem]bool, depth int) (kept, take
 				kept = append(kept, f)
 				continue
 			}
-			k, t := take(v.Content, under, depth+1)
-			if len(t) == 0 {
+			k, d := dropContent(v.Content, drop, depth+1)
+			if !d {
 				kept = append(kept, f)
 				continue
 			}
+			dropped = true
 			if len(k) > 0 {
 				g := *v
 				g.Content = k
 				kept = append(kept, &g)
 			}
-			g := *v
-			g.Content = t
-			taken = append(taken, &g)
 			continue
 		}
-		if parent != nil && under[parent] {
-			taken = append(taken, unparented(f))
+		if parent != nil && drop(parent) {
+			dropped = true
 			continue
 		}
 		kept = append(kept, f)
 	}
-	return kept, taken
+	return kept, dropped
 }
 
 // unparented returns a copy of f, a text run, an image or a path, with no

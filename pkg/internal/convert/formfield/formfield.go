@@ -188,13 +188,14 @@ func Attach(ctx context.Context, res *layout.Result, controls []*Control) (misse
 		}
 	}
 	m := typeset.NewMeasurer(ctx)
+	t := &takes{pages: res.Pages, owner: owner}
 	attached := 0
 	for _, c := range controls {
-		// Each control takes its content off a whole page.
 		if err := ctx.Err(); err != nil {
+			t.finish()
 			return 0, 0, err
 		}
-		switch attach(res, c, byPage, m, attached) {
+		switch attach(res, c, byPage, m, t, attached) {
 		case attachDone:
 			attached++
 		case attachMissed:
@@ -203,6 +204,7 @@ func Attach(ctx context.Context, res *layout.Result, controls []*Control) (misse
 			capped++
 		}
 	}
+	t.finish()
 	if err := m.Err(); err != nil {
 		return missed, capped, fmt.Errorf("measuring form controls: %w", err)
 	}
@@ -223,8 +225,8 @@ const (
 )
 
 // attach makes c a field of its page, the document holding attached
-// fields so far, and says what it did.
-func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *typeset.Measurer, attached int) attachResult {
+// fields so far, its content taken through t, and says what it did.
+func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *typeset.Measurer, t *takes, attached int) attachResult {
 	anchor, ok := res.Anchors[c.ID]
 	if !ok || anchor.Page < 1 || anchor.Page > len(res.Pages) {
 		return attachMissed
@@ -259,13 +261,12 @@ func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *types
 		return attachMissed
 	}
 	pg := res.Pages[page]
-	taken := typeset.TakeContent(pg, best.elem)
-	best.taken = true
+	taken := t.take(page, best)
 	var rect typeset.Rect
 	if c.Box && hasBox {
 		rect = box
 	} else if rect, ok = m.Bounds(taken); !ok || !numeric.Positive(rect.Width) || !numeric.Positive(rect.Height) {
-		pg.Content = append(pg.Content, taken...)
+		t.putBack(taken)
 		return attachMissed
 	}
 	f := c.Field
@@ -286,6 +287,62 @@ func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *types
 	}
 	pg.Fields = append(pg.Fields, f)
 	return attachDone
+}
+
+// takes moves the content of Form elements off their pages, a page at a
+// time: the first element taken from a page splits the page's content by
+// Form element in one walk, and the page loses what its taken elements
+// show in one more walk when the controls move to another page or end.
+// The page ends as taking each element in turn ([typeset.TakeContent])
+// leaves it, at two walks a page instead of one an element.
+type takes struct {
+	pages []*typeset.Page
+	owner map[*typeset.StructElem]*formElem
+	// page is the 0-based page being taken from, -1 for none.
+	page int
+	// split holds the content of each Form element of page.
+	split map[*typeset.StructElem][]typeset.Fragment
+	// back is the content of the elements put back, in the order they
+	// were, to append to page once its taken elements are removed.
+	back  []typeset.Fragment
+	taken bool
+}
+
+// take marks f taken and returns copies of its content on page, without
+// a parent, in paint order, as [typeset.TakeContent] returns them.
+func (t *takes) take(page int, f *formElem) []typeset.Fragment {
+	if t.split == nil || t.page != page {
+		t.finish()
+		t.page = page
+		t.split = typeset.SplitContent(t.pages[page].Content, func(e *typeset.StructElem) *typeset.StructElem {
+			if o := t.owner[e]; o != nil {
+				return o.elem
+			}
+			return nil
+		})
+	}
+	f.taken = true
+	t.taken = true
+	return t.split[f.elem]
+}
+
+// putBack puts content taken from the page being taken from back on it,
+// after everything else it shows.
+func (t *takes) putBack(content []typeset.Fragment) {
+	t.back = append(t.back, content...)
+}
+
+// finish removes from the page being taken from what its taken elements
+// show, appends what was put back and forgets the page.
+func (t *takes) finish() {
+	if t.split != nil && t.taken {
+		pg := t.pages[t.page]
+		pg.Content = append(typeset.DropContent(pg.Content, func(e *typeset.StructElem) bool {
+			o := t.owner[e]
+			return o != nil && o.taken
+		}), t.back...)
+	}
+	t.split, t.back, t.taken = nil, nil, false
 }
 
 // formElems returns the Form elements of the tree under root in preorder,
