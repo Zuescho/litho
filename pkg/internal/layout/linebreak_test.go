@@ -311,6 +311,31 @@ func TestLineBreak_WordHyphen(t *testing.T) {
 	}
 }
 
+// TestLineBreak_WordHyphenLeastWidth keeps the hyphen between two digits
+// whole in a box's min-content width under Word's rules, though a line
+// breaks there: Word's autofit table does not narrow a column for it.
+//
+// # Corpus evidence
+//
+//   - poi/docx document/bib-chernigovka.netdo.ru_download_docs_17459.docx:
+//     an autofit table of two columns whose text cells hold 102 year
+//     ranges ("(1832-1898)"); Word breaks lines after their hyphens and
+//     starts the text column at 145.6 points; with the break counted in
+//     the cells' least width litho started it at 147.0, without it at
+//     146.6, 545 of its lines then equal to Word's against 539.
+func TestLineBreak_WordHyphenLeastWidth(t *testing.T) {
+	st := sty(func(s *css.Style) {
+		s.WordRules = 15
+		s.Width = css.Dimension{Kind: css.MinContent}
+	})
+	n := el(st, txt(st, "12-34 a"))
+	n.ID = "b"
+	res := run(t, doc(n), page(100, 100))
+	if got := res.Extents["b"].Width / css.Pt; !near(got, 50) {
+		t.Errorf("min-content width %v, want 50", got)
+	}
+}
+
 // TestLineBreak_WordKeepsASolidus checks that under Word's rules no line
 // breaks after a solidus: an address too long for its line breaks where
 // the line ends, as overflow-wrap breaks a long word.

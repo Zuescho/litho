@@ -3232,7 +3232,9 @@ func (e *engine) inlineIntrinsic(b *box) (float64, float64) {
 		trail, hung = 0, 0
 		anywhere := false
 		for i := range n {
-			if i > 0 && (p.allowed(i) || anywhere && p.p.GraphemeStart(i)) {
+			// Word breaks a line after a hyphen between digits but sizes
+			// no box by it ([ifcPara.wordHyphenBreak]).
+			if i > 0 && (p.allowed(i) && !p.wordHyphenBreak(i) || anywhere && p.p.GraphemeStart(i)) {
 				// A box that clones its decorations closes the line before
 				// a break inside it with its end edges and opens the line
 				// after it with its start edges (CSS Fragmentation 3,
