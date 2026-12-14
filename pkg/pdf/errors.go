@@ -246,7 +246,7 @@ var (
 	ErrNoPageLeft = mutations.ErrNoPageLeft
 
 	// ErrSourceIndexOutOfRange guards the text-element callback that
-	// [Writer.Merge] hands to bookmark generation, which is the only place
+	// [Merge] hands to bookmark generation, which is the only place
 	// it is produced. No exported method returns it: the callback's caller
 	// logs the failure at Debug through the document logger and skips the
 	// page, so the value never reaches a caller. The index it checks is a
@@ -322,7 +322,8 @@ var (
 	//
 	// A signature's digest covers the bytes of the file it was made in (ISO
 	// 32000-1, 12.8.1). A full rewrite, a split, a merge and a composition
-	// move them, so no signature survives them (see [DroppedSignature]). An
+	// move them, so no signature survives them (see
+	// [github.com/gotenberg/litho/pkg/models.DroppedSignature]). An
 	// incremental update keeps every signature and never returns it. Nothing
 	// is written to the destination when it is returned.
 	ErrSignaturesDropped = errors.New("the output would drop the signatures of the input")
@@ -433,7 +434,7 @@ var (
 	// ErrEncryptedNotAuthenticated is returned by [Writer.WriteTo] when the
 	// source document is encrypted but was never authenticated, so its
 	// strings and streams cannot be decrypted for re-serialization. Reopen
-	// the document with [WithConvertPassword] before writing.
+	// the document with [WithPassword] before writing.
 	ErrEncryptedNotAuthenticated = errors.New("source document is encrypted and not authenticated; reopen with WithPassword before writing")
 
 	// ErrPasswordRejected is returned by [Writer.WriteTo] when an
@@ -875,7 +876,11 @@ var (
 	// a document whose elements, cascade, boxes, parts or cells pass the
 	// converter's caps, and for one the
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertMemoryBytes]
-	// budget cannot hold, in every format. Nothing is written.
+	// budget cannot hold, in every format. Nothing is written. The message
+	// tells the two apart: a refusal by the budget says "memory budget
+	// exceeded" and names what was being held, which a larger budget lets
+	// through; a cap names itself, and no budget lets it through (see
+	// Refusals and caps in [Conversion]).
 	ErrConvertInputTooLarge = limits.ErrInputTooLarge
 
 	// ErrConvertTooManyPages is returned, wrapped, by a [Conversion] when the
@@ -886,9 +891,9 @@ var (
 
 	// ErrConvertMalformed is returned, wrapped, by a [Conversion] for a
 	// DOCX, ODT, XLSX, ODS, PPTX or ODP source that is not a document of
-	// its format, or whose required parts are missing or unreadable, and
-	// for an image source of no format [FromImage] reads or whose bytes do
-	// not read as its format.
+	// its format, or whose required parts are missing or unreadable, for
+	// an image source of no format [FromImage] reads or whose bytes do
+	// not read as its format, and for an empty CSV file.
 	ErrConvertMalformed = office.ErrMalformed
 
 	// ErrConvertEncrypted is returned, wrapped, by a [Conversion] for an
@@ -898,7 +903,9 @@ var (
 	ErrConvertEncrypted = office.ErrEncrypted
 
 	// ErrConvertNoFonts is returned, wrapped, by a [Conversion] when the
-	// font directories it reads hold no usable font. Nothing is written.
+	// font directories it reads hold no usable font, a directory that does
+	// not exist among them. It names the host's fonts, not the input:
+	// [IsInvalidInput] does not report it. Nothing is written.
 	ErrConvertNoFonts = text.ErrNoFonts
 
 	// ErrConvertResourceUnavailable is returned, wrapped in an error naming

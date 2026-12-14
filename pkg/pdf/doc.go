@@ -33,13 +33,19 @@
 //
 // A [Conversion] makes a new, tagged PDF from another format: plain text,
 // Markdown, HTML with its CSS, the Office and OpenDocument text,
-// spreadsheet and presentation formats, and image files ([FromImage]).
-// One constructor per format makes it, [FromHTML] or [FromDOCX] among
+// spreadsheet and presentation formats, CSV, and image files
+// ([FromImage]), with no browser and no office suite. Each format prints
+// as its own application prints it: HTML as Chromium, DOCX, XLSX and PPTX
+// as Office for the web, ODT, ODS, ODP and CSV as LibreOffice. One
+// constructor per format makes it, [FromHTML] or [FromDOCX] among
 // them, and takes the options of that format alone. [Conversion.WriteTo]
 // runs it; [Pipeline.Convert] opens a pipeline on its output, where a
 // later stage remediates it to a PDF/A or PDF/UA profile, encrypts it or
 // signs it; [Pipeline.MergePipelines] runs several pipelines at once and
-// merges what they write.
+// merges what they write. The documentation of [Conversion] says what a
+// conversion needs and does beyond its format: the fonts, automatic
+// hyphenation, the bytes it writes, its memory, the caps and refusals that
+// stop it, and what it does not support.
 //
 // The [models.ConvertReport] of every conversion lists, beside its
 // warnings, the font families the source sets printed text in that no face
@@ -63,6 +69,7 @@
 //		"log"
 //		"os"
 //
+//		"github.com/gotenberg/litho/pkg/models"
 //		"github.com/gotenberg/litho/pkg/pdf"
 //	)
 //
