@@ -812,7 +812,12 @@ func (f *pageFlow) hfNodes(g *hfGeom, number, pages, after int, format string, p
 		b.scope = odf.ScopeContent
 	}
 	restore := b.comments.apart()
+	savedBack := b.backdrop
+	if g.bg.A > 0 {
+		b.backdrop = g.bg
+	}
 	nodes := b.wrapLists(b.blocks(g.el, blockCtx{}), 0)
+	b.backdrop = savedBack
 	restore()
 	f.hfFront = append(f.hfFront, b.hf.front...)
 	b.hf, b.scope = saved, savedScope

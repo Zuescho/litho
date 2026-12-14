@@ -316,10 +316,13 @@ func (b *builder) cell(c *odf.Element, tb *tableBuild, header bool) *layout.Node
 		content = valueParagraph(c, text)
 	}
 	b.boxed++
-	saved, savedIn := b.cellStyle, b.inCell
+	saved, savedIn, savedBack := b.cellStyle, b.inCell, b.backdrop
 	b.cellStyle, b.inCell = c.A(odf.NSTable, "style-name"), true
+	if st.BackgroundColor.A > 0 {
+		b.backdrop = st.BackgroundColor
+	}
 	n.Children = b.wrapLists(b.blocks(content, tb.ctx), 0)
-	b.cellStyle, b.inCell = saved, savedIn
+	b.cellStyle, b.inCell, b.backdrop = saved, savedIn, savedBack
 	b.boxed--
 	return n
 }

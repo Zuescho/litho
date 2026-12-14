@@ -223,6 +223,10 @@ type builder struct {
 	// lineBreak is the line breaking rule of the paragraph being built,
 	// which its runs take ([lineBreak]).
 	lineBreak css.LineBreak
+	// backdrop is the background colour the runs being built sit on, the
+	// nearest of their paragraph's, cell's and header's or footer's, a
+	// zero colour for the paper's ([builder.autoColor]).
+	backdrop css.Color
 	// scriptRuns records the runs of the paragraph being built, which
 	// [builder.splitScripts] cuts by script; nil outside a paragraph.
 	scriptRuns *[]scriptRun
@@ -878,7 +882,12 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 	outer, outerBreak, outerSpan := b.scriptRuns, b.lineBreak, b.lastSpan
 	var runs []scriptRun
 	b.scriptRuns, b.lineBreak, b.lastSpan = &runs, st.LineBreak, nil
+	outerBack := b.backdrop
+	if p.background.A > 0 {
+		b.backdrop = p.background
+	}
 	b.inline(el, t, &kids, ws, ctx.depth)
+	b.backdrop = outerBack
 	lastSpan := b.lastSpan
 	b.scriptRuns, b.lastSpan = outer, outerSpan
 	if p.dropCap != nil {
@@ -1270,11 +1279,35 @@ func (b *builder) run(s string, t textState) *layout.Node {
 	return n
 }
 
+// autoColor reports a run of the automatic colour t that Writer prints
+// white: the background it sits on, its own character background, else
+// the nearest of its paragraph's, cell's and header's or footer's, is
+// dark ([office.LibreOfficeDark]); on a light or no background it prints
+// black.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/tdf104254_noHeaderWrapping.odt sets its
+//     header line of the automatic colour on a paragraph background of
+//     #bf819e; LibreOffice prints it white.
+//   - libreoffice/odt: layout/i94666.odt and odfimport/space.odt print
+//     text of the automatic colour on dark backgrounds white.
+func (b *builder) autoColor(t textState) bool {
+	bg := b.backdrop
+	if t.background.A > 0 {
+		bg = t.background
+	}
+	return office.LibreOfficeDark(bg)
+}
+
 // runNode returns the inline node of the text s in the text properties t,
 // marked as changed text when changed.
 func (b *builder) runNode(s string, t textState, changed bool) *layout.Node {
 	sv := baseValue()
 	applyText(&sv, t, true)
+	if t.color == nil && b.autoColor(t) {
+		sv.Color = css.Color{R: 1, G: 1, B: 1, A: 1}
+	}
 	sv.LineBreak = b.lineBreak
 	if t.auto != 0 {
 		sv.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(b.raise(t))}
