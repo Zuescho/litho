@@ -75,6 +75,14 @@ const (
 	stressPointComments = 5000
 	// stressColouredSpans spans each take a colour of their own.
 	stressColouredSpans = 50_000
+	// stressHyphenWord letters make one word of a paragraph that
+	// hyphenates, a few letters a line.
+	stressHyphenWord = 1 << 20
+	// stressLanguageSpans spans each take a language of their own.
+	stressLanguageSpans = 25_000
+	// stressFontFamilies families make one font-family list, over
+	// stressFamilyWords words of eight scripts.
+	stressFontFamilies, stressFamilyWords = 100_000, 20_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -134,6 +142,9 @@ func stressDocs() []stressDoc {
 		stressDoc{"odt-paragraph-styles", "index.odt", writeStressFile("index.odt", stressParagraphStylesODT)},
 		stressDoc{"odt-comments-one-point", "index.odt", writeStressOptions("index.odt", `{"comments": "annotations"}`, stressPointCommentsDoc)},
 		stressDoc{"html-coloured-spans", "index.html", writeStressPage(stressColouredSpansPage)},
+		stressDoc{"html-hyphenated-word", "index.html", writeStressPage(stressHyphenatedWordPage)},
+		stressDoc{"html-language-spans", "index.html", writeStressPage(stressLanguageSpansPage)},
+		stressDoc{"html-font-families", "index.html", writeStressPage(stressFontFamiliesPage)},
 		stressDoc{"docx-paragraph-styles", "index.docx", func(dir string) error {
 			data, err := stressParagraphStylesDocx()
 			if err != nil {
@@ -664,6 +675,44 @@ func stressColouredSpansPage() string {
 	b.WriteString(`<!doctype html><p>Coloured spans.</p><p>`)
 	for i := range stressColouredSpans {
 		fmt.Fprintf(&b, `<span style="color:#%06x">w%d </span>`, i*7919%0xffffff, i)
+	}
+	b.WriteString("</p>\n")
+	return b.String()
+}
+
+// stressHyphenatedWordPage returns a paragraph of one word of
+// stressHyphenWord letters that hyphenates in a column of a few letters.
+func stressHyphenatedWordPage() string {
+	return `<!doctype html><p>Hyphenated word.</p><p lang="en" style="hyphens:auto;overflow-wrap:break-word;width:30pt">` +
+		strings.Repeat("abcdefghij", stressHyphenWord/10) + "</p>\n"
+}
+
+// stressLanguageSpansPage returns a paragraph of stressLanguageSpans
+// spans, each of a language of its own.
+func stressLanguageSpansPage() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><p>Language spans.</p><p>`)
+	for i := range stressLanguageSpans {
+		fmt.Fprintf(&b, `<span lang="x%c%c%c">w%d </span>`, 'a'+i%26, 'a'+i/26%26, 'a'+i/676%26, i)
+	}
+	b.WriteString("</p>\n")
+	return b.String()
+}
+
+// stressFontFamiliesPage returns a paragraph of stressFamilyWords words
+// of eight scripts under a font-family list of stressFontFamilies
+// families no font has.
+func stressFontFamiliesPage() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><p>Font families.</p><p style="font-family:`)
+	for i := range stressFontFamilies {
+		fmt.Fprintf(&b, "f%d,", i)
+	}
+	b.WriteString(`serif">`)
+	words := []string{"abc", "αβγ", "абв", "漢字", "אבג", "ابت", "กขค", "😀"}
+	for i := range stressFamilyWords {
+		b.WriteString(words[i*7919%len(words)])
+		b.WriteByte(' ')
 	}
 	b.WriteString("</p>\n")
 	return b.String()

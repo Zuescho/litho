@@ -97,6 +97,12 @@ const (
 	tintedSide, tintedPlacements, tintedChanges = 4000, 20, 50
 	// bevelWords words of a text box take a bevel of the widest width.
 	bevelWords = 1000
+	// tabStops tab stops of a paragraph and of its style lie under
+	// tabRuns runs, each a tab and a letter.
+	tabStops, tabRuns = 100_000, 20_000
+	// mixedScriptGroups groups of six characters of four scripts make
+	// one paragraph, its script changing at every character.
+	mixedScriptGroups = 50_000
 )
 
 var reSectPr = regexp.MustCompile(`<w:sectPr>`)
@@ -229,6 +235,22 @@ func docxHostile() []hostileDoc {
 			}
 			b.WriteString(`</w:t></w:r></w:p>`)
 			return b.String()
+		})},
+		{"tab-stops", edited(func(parts map[string][]byte) error {
+			var stops strings.Builder
+			stops.WriteString(`<w:tabs>`)
+			for i := range tabStops {
+				fmt.Fprintf(&stops, `<w:tab w:val="left" w:pos="%d"/>`, i%9000)
+			}
+			stops.WriteString(`</w:tabs>`)
+			parts["word/styles.xml"] = []byte(`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles ` + wNS + `><w:style w:type="paragraph" w:styleId="T"><w:name w:val="T"/><w:pPr>` +
+				stops.String() + `</w:pPr></w:style></w:styles>`)
+			ensurePart(parts, main, relStyles, "word/styles.xml", ctWStyles, parts["word/styles.xml"])
+			return setBody(parts, "docx", para("", hostileMarker)+`<w:p><w:pPr><w:pStyle w:val="T"/>`+stops.String()+`</w:pPr>`+
+				strings.Repeat(`<w:r><w:tab/><w:t>x</w:t></w:r>`, tabRuns)+`</w:p>`)
+		})},
+		{"mixed-scripts", withBodyContent("docx", func() string {
+			return para("", hostileMarker) + `<w:p><w:r><w:t>` + strings.Repeat("漢a1かZ9", mixedScriptGroups) + `</w:t></w:r></w:p>`
 		})},
 		{"section-flood", withBodyContent("docx", func() string {
 			return repeatBlocks(sectionFlood, func(i int) string {

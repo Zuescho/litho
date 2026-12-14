@@ -183,5 +183,23 @@
     "result": "pdf",
     "require": ["Coloured spans."],
     "why": "50,000 spans, each of a colour of its own: an element that is no footnote or note computes no style for the footnote pseudo-elements, one style a span where five were computed, so the page converts within the default budget."
+  },
+  "html-hyphenated-word": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "require": ["Hyphenated word."],
+    "why": "One word of a million letters, hyphens:auto in a 30 pt column: hyphenation reads no more of the word than the patterns can use at each line, 1,887 pages in under a second; past two minutes with the whole word read at each line."
+  },
+  "html-language-spans": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "require": ["Language spans."],
+    "why": "25,000 spans each of a language of its own: the shaper's plan cache is bounded, so a run does not search every plan the earlier ones made; 27 s with the cache unbounded."
+  },
+  "html-font-families": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "require": ["Font families."],
+    "why": "A font-family list of 100,000 families over 20,000 words of eight scripts: the list keeps its first 64 families; 60 s with all of them resolved at each match."
   }
 }

@@ -76,6 +76,11 @@
     "result": "ErrConvertInputTooLarge",
     "why": "One run of 50 MiB of letters with no break opportunity. Past what one layout may shape: refused as too large."
   },
+  "hostile-mixed-scripts": {
+    "result": "pdf",
+    "max_seconds": 4,
+    "why": "One paragraph of 300,000 characters whose script changes at every character: automatic hyphenation reads no more of a word than it can use, and the shaped pieces past those its characters pay for are charged; 5.5 s with the whole word read at each line."
+  },
   "hostile-no-content-types": {
     "result": "ErrConvertMalformed",
     "why": "No [Content_Types].xml, which every package holds (ECMA-376 Part 2, 10.1.2.1)."
@@ -134,6 +139,11 @@
     "max_seconds": 20,
     "require": ["Hostile marker text"],
     "why": "A header of 40 STYLEREF fields over 30,000 headings, about 1,700 pages: each field of each page looks its heading up by page, not by a scan of every heading."
+  },
+  "hostile-tab-stops": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "why": "A paragraph style and its paragraph each of 100,000 tab stops over 20,000 tabs: each keeps its first 64 stops, so the runs' styles stay small; 36 s with every stop kept."
   },
   "hostile-xml-billion-laughs": {
     "result": "ErrConvertMalformed",
