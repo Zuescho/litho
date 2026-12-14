@@ -1235,6 +1235,7 @@ var invalidInputErrors = []error{
 	ErrInvalidLimits,
 	ErrInvalidConvertOptions,
 	ErrConvertInputTooLarge,
+	ErrConvertMemoryBudget,
 	ErrConvertTooManyPages,
 	ErrConvertMalformed,
 	ErrConvertEncrypted,
