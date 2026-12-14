@@ -93,14 +93,34 @@ func TestRender_StackedAxisTitle(t *testing.T) {
 }
 
 // TestRender_OfficeUnderline draws an underlined title's line with a bar
-// officeUnderlineGap ems under its baseline, officeUnderlineThickness ems
-// thick, as wide as its letters, in the text's colour; a title without
+// as wide as its letters, in the text's colour: for Calibri at its
+// underline rounded to the grid of the application that prints the chart
+// (Excel 2.28 points under the baseline and 1.32 thick at 20 points, Word
+// 2.25 and 1.25, PowerPoint 2.16 and 1.44), for a face whose underline
+// was not measured and under LibreOffice's rules officeUnderlineGap ems
+// under its baseline, officeUnderlineThickness ems thick; a title without
 // underline draws none.
 func TestRender_OfficeUnderline(t *testing.T) {
 	ink := typeset.Color{R: 0.5, A: 1}
-	for _, under := range []bool{true, false} {
+	for _, tc := range []struct {
+		name, face       string
+		under, word, ppt bool
+		libre            bool
+		gap, thick       float64
+	}{
+		{name: "excel calibri", face: "Calibri", under: true, gap: 2.28, thick: 1.32},
+		{name: "word calibri", face: "Calibri", under: true, word: true, gap: 2.25, thick: 1.25},
+		{name: "powerpoint calibri", face: "Calibri", under: true, ppt: true, gap: 2.16, thick: 1.44},
+		{name: "unmeasured face", face: "Ahem", under: true, gap: officeUnderlineGap * 20, thick: officeUnderlineThickness * 20},
+		{name: "libreoffice calibri", face: "Calibri", under: true, libre: true, gap: officeUnderlineGap * 20, thick: officeUnderlineThickness * 20},
+		{name: "none", face: "Calibri"},
+	} {
 		c := officeChart(1, 2, 3)
-		c.Title = &Title{Text: "AB", Style: TextStyle{Size: 20, Color: ink, Underline: under}}
+		c.Word, c.PowerPoint = tc.word, tc.ppt
+		if tc.libre {
+			c.Rules = LibreOfficeRules
+		}
+		c.Title = &Title{Text: "AB", Style: TextStyle{Families: []string{tc.face}, Size: 20, Color: ink, Underline: tc.under}}
 		frags := Render(context.Background(), ahem(t), c, chartRect)
 		var base typeset.Point
 		walk(frags, 0, func(f typeset.Fragment, _ int) {
@@ -109,18 +129,18 @@ func TestRender_OfficeUnderline(t *testing.T) {
 			}
 		})
 		bars := paths(frags, ink)
-		if !under {
+		if !tc.under {
 			if len(bars) != 0 {
-				t.Errorf("no underline: %d paths in the title's colour", len(bars))
+				t.Errorf("%s: %d paths in the title's colour", tc.name, len(bars))
 			}
 			continue
 		}
 		if len(bars) != 1 {
-			t.Fatalf("underline: %d paths in the title's colour, want 1", len(bars))
+			t.Fatalf("%s: %d paths in the title's colour, want 1", tc.name, len(bars))
 		}
 		b := bounds(bars[0])
-		if math.Abs(b.X-base.X) > 1e-6 || math.Abs(b.Width-40) > 1e-6 || math.Abs(b.Y-base.Y-officeUnderlineGap*20) > 1e-6 || math.Abs(b.Height-officeUnderlineThickness*20) > 1e-6 {
-			t.Errorf("underline %+v under the baseline at %+v, want 40 wide, %.3f below, %.3f thick", b, base, officeUnderlineGap*20, officeUnderlineThickness*20)
+		if math.Abs(b.X-base.X) > 1e-6 || math.Abs(b.Width-40) > 1e-6 || math.Abs(b.Y-base.Y-tc.gap) > 1e-6 || math.Abs(b.Height-tc.thick) > 1e-6 {
+			t.Errorf("%s: underline %+v under the baseline at %+v, want 40 wide, %.3f below, %.3f thick", tc.name, b, base, tc.gap, tc.thick)
 		}
 	}
 }

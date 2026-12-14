@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-text/typesetting/segmenter"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -60,6 +61,9 @@ type block struct {
 	// letters, one a line, in cells pitch points square.
 	cols  [][]text.Line
 	pitch float64
+	// grid is the grid, in points, of the application whose metrics of
+	// the face draw the text's underline (officeUnderline), 0 for none.
+	grid float64
 }
 
 // rotated returns the block's bounding box size once rotated.
@@ -141,7 +145,7 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 	if err != nil || len(lines) == 0 {
 		return nil
 	}
-	b := &block{lines: lines, style: st, shown: rd.shown}
+	b := &block{lines: lines, style: st, shown: rd.shown, grid: rd.underlineGrid()}
 	b.style.Size = ts.Size
 	if rd.shown != nil {
 		b.hang = make([]float64, len(lines))
@@ -489,7 +493,7 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 			out = append(out, &t)
 		}
 		if b.style.Underline && numeric.Positive(l.Width) {
-			out = append(out, officeUnderline(x0+dx, base, l.Width, b.style))
+			out = append(out, officeUnderline(x0+dx, base, l.Width, b.style, b.grid))
 		}
 		y += b.lineH[i]
 	}
@@ -500,39 +504,81 @@ func (b *block) draw(cx, cy float64, al align) []typeset.Fragment {
 }
 
 // officeUnderlineGap and officeUnderlineThickness place the single
-// underline of chart text, in ems: the top of the line below the
-// baseline, and its thickness, the thickness Excel gives the underline of
-// Calibri cell text.
+// underline of chart text in a face whose underline Office was not
+// measured on ([office.Underline]), or under LibreOffice's rules, in ems:
+// the top of the line below the baseline, and its thickness, the
+// thickness Excel gives the underline of Calibri cell text.
 const (
 	officeUnderlineGap       = 0.105
 	officeUnderlineThickness = 135.0 / 2048
 )
 
+// The grids, in points, the Office applications round a face's underline
+// to ([office.Underline]): Excel's printer pixel of 600 dots an inch,
+// Word's quarter point, PowerPoint's hundredth of an inch.
+const (
+	excelUnderlineGrid      = 72.0 / 600
+	wordUnderlineGrid       = 0.25
+	powerPointUnderlineGrid = 0.72
+)
+
+// underlineGrid returns the grid of the application whose metrics of a
+// face draw the chart's underlines: under [OfficeRules] Word's for a
+// chart of a document, PowerPoint's for one of a presentation, Excel's
+// for one of a workbook; 0 under LibreOffice's rules, whose chart text
+// takes [officeUnderlineGap].
+func (rd *renderer) underlineGrid() float64 {
+	switch {
+	case !rd.office():
+		return 0
+	case rd.c.Word:
+		return wordUnderlineGrid
+	case rd.c.PowerPoint:
+		return powerPointUnderlineGrid
+	}
+	return excelUnderlineGrid
+}
+
 // officeUnderline returns the single underline of a line of chart text in
 // st whose advance, without the spaces that end it, runs w points from
-// (x, base) on its baseline: a bar officeUnderlineGap ems below the
-// baseline, officeUnderlineThickness ems thick, in the text's colour
-// (ECMA-376 Part 1, 21.1.2.3.9 rPr u, 20.1.10.82 ST_TextUnderlineType sng).
+// (x, base) on its baseline, in the text's colour (ECMA-376 Part 1,
+// 21.1.2.3.9 rPr u, 20.1.10.82 ST_TextUnderlineType sng): a bar at the
+// underline of the text's first face rounded to grid, as the application
+// draws the underline of its own text ([office.Underline]), or
+// officeUnderlineGap ems below the baseline and officeUnderlineThickness
+// ems thick for a face whose underline was not measured or a grid of 0.
 //
 // # Corpus evidence
 //
 //   - libreoffice/xlsx: chart2/external_str_ref.xlsx, Excel: the 18 pt
 //     bold Calibri title of u="sng" prints, under each of its two lines, a
 //     bar from the line's first letter to its last, its trailing space
-//     left out, 2.03 pt below the baseline (0.113 em) and 1.20 pt thick.
+//     left out, 2.03 pt below the baseline and 1.20 pt thick: Calibri's
+//     underline on Excel's grid is 2.04 and 1.20, 0.105 em 1.89 and 1.19.
 //   - libreoffice/xlsx: chart2/axis_character_properties.xlsx, Excel: the
 //     category labels of u="sng" in 9.96 pt bold italic Calibri, a bar
-//     1.01 pt below the baseline (0.101 em), 0.60 pt thick.
+//     1.01 pt below the baseline, 0.60 pt thick: Calibri's underline on
+//     Excel's grid is 1.08 and 0.60, 0.105 em 1.05 and 0.66.
 //   - libreoffice/pptx: chart2/CustomDataLabel_tdf115107.pptx, PowerPoint:
 //     the underlined run "Abc" of a data label in 12.27 pt Calibri, 1.17
-//     pt below the baseline (0.095 em), 0.72 pt thick.
-func officeUnderline(x, base, w float64, st TextStyle) *typeset.Path {
+//     pt below the printed baseline, 0.72 pt thick; the print sets its
+//     text 1.0013 times lower than the slide places it, here 0.26 pt, so
+//     the bar's top stands 1.43 below the slide's baseline: Calibri's
+//     underline on PowerPoint's grid is 1.44 and 0.72, 0.105 em 1.29 and
+//     0.81.
+func officeUnderline(x, base, w float64, st TextStyle, grid float64) *typeset.Path {
 	size := fontSize(st.Size)
 	col := st.Color
 	if col.A <= 0 {
 		col = typeset.Black
 	}
-	p := rectPath(typeset.Rect{X: x, Y: base + float64(officeUnderlineGap*size), Width: w, Height: float64(officeUnderlineThickness * size)})
+	gap, thick := float64(officeUnderlineGap*size), float64(officeUnderlineThickness*size)
+	if grid > 0 && len(st.Families) > 0 {
+		if g, k, ok := office.Underline(st.Families[0], st.Bold, size, grid); ok {
+			gap, thick = g, k
+		}
+	}
+	p := rectPath(typeset.Rect{X: x, Y: base + gap, Width: w, Height: thick})
 	p.Fill = &typeset.Fill{Color: col}
 	return p
 }
