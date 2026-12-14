@@ -540,10 +540,10 @@ func (g *grid) empty(a Range) bool {
 }
 
 // shows reports a cell that makes its page print ([grid.empty]): one with
-// a value or a border, and under Excel's rules one whose style paints or
-// whose file stores an empty string.
+// a value, a border, or a stored empty string ([Cell.EmptyText]), and under
+// Excel's rules one whose style paints.
 func (g *grid) shows(c *Cell) bool {
-	return hasContent(c) || lined(c.Style) || (g.doc.ExcelRules && (c.EmptyText || visible(c.Style)))
+	return hasContent(c) || lined(c.Style) || c.EmptyText || (g.doc.ExcelRules && visible(c.Style))
 }
 
 // lastPrinted returns the row and column bands of the last page Excel

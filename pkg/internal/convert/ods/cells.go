@@ -70,7 +70,10 @@ func (r *reader) cell(el *odf.Element) (sheet.Cell, bool) {
 			c.Href = strings.TrimSpace(c.Value.Text)
 		}
 	}
-	return c, c.Value.Kind != sheet.Empty || visible(c.Style) || c.Formula != ""
+	// A cell of an empty paragraph, or of a formula kept, without a value
+	// holds an empty string to Calc ([sheet.Cell.EmptyText]).
+	c.EmptyText = c.Value.Kind == sheet.Empty && len(c.Runs) == 0 && (tc.paragraphs || c.Formula != "")
+	return c, c.Value.Kind != sheet.Empty || visible(c.Style) || c.Formula != "" || c.EmptyText
 }
 
 // soleHyperlinkArgument reports a formula that is a call of HYPERLINK
@@ -315,6 +318,8 @@ type cellText struct {
 	text string
 	runs []sheet.Run
 	href string
+	// paragraphs reports a cell holding a text:p or text:h, empty or not.
+	paragraphs bool
 }
 
 // textBuilder collects a cell's text and runs. A run's text is the stretch
@@ -378,7 +383,7 @@ func (r *reader) cellText(el *odf.Element, st *sheet.Style) cellText {
 		}
 		tb.runs[i].Text = text[tb.starts[i]:end]
 	}
-	return cellText{text: text, runs: tb.runs, href: tb.href}
+	return cellText{text: text, runs: tb.runs, href: tb.href, paragraphs: !first}
 }
 
 // add appends s in the font f (nil for the cell's), merging it into the

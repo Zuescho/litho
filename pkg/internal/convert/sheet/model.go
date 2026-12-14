@@ -392,8 +392,10 @@ type Cell struct {
 	// table:highlighted-range with table:marked-invalid true).
 	MarkedInvalid bool
 	// EmptyText reports a cell whose file stores an empty string as its
-	// value (ECMA-376 Part 1, 18.3.1.4 c of type s, inlineStr or str):
-	// it shows nothing, and Excel counts it in the range it prints.
+	// value (ECMA-376 Part 1, 18.3.1.4 c of type s, inlineStr or str; ODF
+	// 1.3 Part 3, 9.1.4 table:table-cell holding an empty text:p or a
+	// table:formula and no value): it shows nothing, and Excel and Calc
+	// count it in the range they print.
 	EmptyText bool
 	// Formula is the cell's formula when Calc computes it as it loads the
 	// file, as the file writes it (ECMA-376 Part 1, 18.3.1.40 f, of a cell

@@ -103,3 +103,24 @@ func TestRead_GeneralDecimals(t *testing.T) {
 		t.Errorf("limit %d without a default style", doc.GeneralDecimals)
 	}
 }
+
+// TestRead_EmptyStringCells checks the cells Calc counts as holding an
+// empty string (sheet.Cell.EmptyText): one of an empty paragraph, one of a
+// formula without a value, and not an empty cell, styled or not.
+func TestRead_EmptyStringCells(t *testing.T) {
+	body := table("S", `<table:table-row>`+
+		`<table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>`+
+		`<table:table-cell><text:p/></table:table-cell>`+
+		`<table:table-cell table:formula="of:=IFERROR(1/0;&quot;&quot;)"/>`+
+		`<table:table-cell/>`+
+		`<table:table-cell table:style-name="Default"/>`+
+		`<table:table-cell office:value-type="string"><text:p>x</text:p></table:table-cell>`+
+		`</table:table-row>`)
+	doc, _ := read(t, flat{body: body}.bytes())
+	sh := doc.Sheets[0]
+	for col, want := range []bool{false, true, true, false, false, false} {
+		if c := cellAt(sh, 0, col); (c != nil && c.EmptyText) != want {
+			t.Errorf("column %d: empty string %v, want %v", col, c != nil && c.EmptyText, want)
+		}
+	}
+}

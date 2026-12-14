@@ -421,9 +421,10 @@ func lined(st *Style) bool {
 // (ScTable::GetPrintArea, ScAttrArray::GetLastVisibleAttr), and stops at
 // a run of columns formatted alike ([grid.attrColumns]), and a merge
 // when its first cell holds a value or lies in the range of the cells and
-// drawings, empty or not. Excel counts every cell with a visible style,
-// every merge, and a cell whose file stores an empty string as a cell
-// with a value ([Cell.EmptyText]).
+// drawings, empty or not. Excel counts every cell with a visible style
+// and every merge. Both count a cell whose file stores an empty string,
+// or a formula Calc computes to nothing, as a cell with a value
+// ([Cell.EmptyText]).
 //
 // # Corpus evidence
 //
@@ -443,6 +444,11 @@ func lined(st *Style) bool {
 //     else.
 //   - probe, ods: an empty merge A1:I1 over 30 mm columns, five a page,
 //     and A2 holding a value print two pages.
+//   - libreoffice/ods: sc/tdf127982.ods prints a second page, blank but
+//     for its header and footer, for its column J, whose cells hold an
+//     empty paragraph and a formula computing "". Calc prints it as long
+//     as those cells hold the formula or the empty paragraph (probe, ods:
+//     either alone), and one page when they hold neither, styled or not.
 func (g *grid) usedRange(single bool) (Range, bool) {
 	u := Range{FirstRow: math.MaxInt32, FirstColumn: math.MaxInt32, LastRow: -1, LastColumn: -1}
 	add := func(r, c int) {
@@ -457,7 +463,7 @@ func (g *grid) usedRange(single bool) (Range, bool) {
 		lastValue = map[int]int{}
 		for _, ri := range g.rowOrder {
 			for i := range g.rows[ri].Cells {
-				if c := &g.rows[ri].Cells[i]; hasContent(c) {
+				if c := &g.rows[ri].Cells[i]; hasContent(c) || c.EmptyText {
 					lastValue[c.Column] = ri
 				}
 			}
@@ -472,7 +478,7 @@ func (g *grid) usedRange(single bool) (Range, bool) {
 				continue
 			}
 			switch {
-			case hasContent(c) || (excel && c.EmptyText):
+			case hasContent(c) || c.EmptyText:
 				dataLast = max(dataLast, c.Column)
 				add(ri, c.Column)
 			case !visible(c.Style):

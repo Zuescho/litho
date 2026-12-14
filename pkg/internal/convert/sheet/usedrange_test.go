@@ -39,7 +39,7 @@ func TestUsedRange_FormattedColumns(t *testing.T) {
 		{"fills in the first row", append([]Cell{numCell(0, 1, nil)}, run(1, 5, fill)...), nil, false, 0},
 		{"fills in the first row, Excel", append([]Cell{numCell(0, 1, nil)}, run(1, 5, fill)...), nil, true, 5},
 		{"an empty string, Excel", []Cell{numCell(0, 1, nil), {Column: 7, EmptyText: true}}, nil, true, 7},
-		{"an empty string, Calc", []Cell{numCell(0, 1, nil), {Column: 7, EmptyText: true}}, nil, false, 0},
+		{"an empty string, Calc", []Cell{numCell(0, 1, nil), {Column: 7, EmptyText: true}}, nil, false, 7},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
