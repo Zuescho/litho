@@ -1,6 +1,8 @@
 package slides
 
 import (
+	"math"
+
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -65,12 +67,77 @@ func (b *builder) stroke(l *Line, ops []typeset.PathOp) []typeset.Fragment {
 			sl.Dash = append([]float64(nil), l.Dash...)
 		}
 	}
+	if l.Paint != nil && !l.Hairline && sl.Compound == shape.CompoundSingle && sl.Head.Kind == shape.ArrowNone && sl.Tail.Kind == shape.ArrowNone {
+		if out := b.paintedStroke(l.Paint, ops, sl); out != nil {
+			return out
+		}
+	}
 	out := shape.Stroke(ops, sl)
 	if l.Hairline {
 		w := hairlineWidth(l)
 		for _, f := range out {
 			if p, ok := f.(*typeset.Path); ok && p.Stroke != nil {
 				p.Stroke.Width = w
+			}
+		}
+	}
+	return out
+}
+
+// paintedStroke returns the stroke sl of ops painted with the gradient or
+// pattern f: the stroke's outline filled with f over the bounds of ops, as
+// PowerPoint paints a gradient or a pattern line (ECMA-376 Part 1,
+// 20.1.2.2.24 ln with a gradFill or a pattFill); nil when the outline
+// cannot be built. A line with arrowheads or compound bands is stroked in
+// the fill's first colour instead. A gradient spans the bounds of ops, a
+// pattern the stroke's.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: line-styles' 12-point line of a linear gradient from red
+//     to blue around an ellipse prints red at its left, blue at its right,
+//     purple at the top and bottom; its 12-point ltUpDiag line, black on
+//     yellow, prints the preset's diagonal hatch along the rectangle.
+func (b *builder) paintedStroke(f *Fill, ops []typeset.PathOp, sl shape.Line) []typeset.Fragment {
+	outline := shape.StrokeOutline(ops, sl)
+	if len(outline) == 0 {
+		return nil
+	}
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, op := range ops {
+		if op.Kind == typeset.ClosePath {
+			continue
+		}
+		n := 1
+		if op.Kind == typeset.CurveTo {
+			n = 3
+		}
+		for _, q := range op.P[:n] {
+			x0, y0, x1, y1 = min(x0, q.X), min(y0, q.Y), max(x1, q.X), max(y1, q.Y)
+		}
+	}
+	box := typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+	if f.Kind == FillPattern {
+		// A pattern covers the whole stroke, half its width past the
+		// outline.
+		h := float64(sl.Width / 2)
+		box = typeset.Rect{X: box.X - h, Y: box.Y - h, Width: box.Width + sl.Width, Height: box.Height + sl.Width}
+	}
+	if !finite(box) {
+		return nil
+	}
+	out := b.fill(f, box, outline, shape.FillNorm)
+	// The outline of a stroke overlaps itself at its joins: it fills by
+	// the nonzero rule.
+	for _, fr := range out {
+		switch v := fr.(type) {
+		case *typeset.Path:
+			if v.Fill != nil {
+				v.Fill.Rule = typeset.NonZero
+			}
+		case *typeset.Group:
+			if v.Clip != nil && v.Clip.Fill != nil {
+				v.Clip.Fill.Rule = typeset.NonZero
 			}
 		}
 	}

@@ -542,7 +542,11 @@ type Line struct {
 	// says (ODF svg:stroke-width 0; a DrawingML line of width 0): a PDF
 	// zero-width line.
 	Hairline bool
-	// Color is the stroke colour.
+	// Color is the stroke colour. Paint, when not nil, paints the stroke
+	// instead: a gradient or a pattern line (ECMA-376 Part 1, 20.1.2.2.24
+	// ln with a gradFill or a pattFill), the stroke's outline filled with
+	// it over the outline's bounds, Color its first colour.
+	Paint *Fill
 	Color css.Color
 	// Dash is the dash pattern in points, dash then gap, repeated; nil for
 	// a solid line. The reader resolves a dash to the lengths its judging

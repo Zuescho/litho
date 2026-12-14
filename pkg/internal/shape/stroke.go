@@ -400,6 +400,14 @@ func GradientStroke(ops []typeset.PathOp, l Line, p Paint, box typeset.Rect) []t
 	return []typeset.Fragment{&typeset.Path{Ops: res, Fill: &typeset.Fill{Rule: typeset.NonZero, Shading: sh}}}
 }
 
+// StrokeOutline returns the outline of ops stroked with the width, dash,
+// cap and join of l, to fill by the nonzero rule, arrowheads and compound
+// bands left out; nil when the stroke paints nothing or its outline
+// cannot be built.
+func StrokeOutline(ops []typeset.PathOp, l Line) []typeset.PathOp {
+	return strokeOutline(ops, l.Width, l.Cap, l.Join, stroke.DefaultMiterLimit, l.Dash, 0)
+}
+
 // strokeOutline returns the outline of ops stroked at width with the cap,
 // join, miter limit, dash and dash phase given, to fill by the nonzero
 // rule; nil when the stroke paints nothing or its outline cannot be

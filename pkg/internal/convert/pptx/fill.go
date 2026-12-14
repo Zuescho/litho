@@ -577,6 +577,10 @@ func (r *reader) lineOf(srcs []lineSource) slides.Line {
 			return slides.Line{}
 		}
 		l.Color, filled = c, true
+		if f.Kind == slides.FillGradient || f.Kind == slides.FillPattern {
+			paint := f
+			l.Paint = &paint
+		}
 		break
 	}
 	if !filled {
