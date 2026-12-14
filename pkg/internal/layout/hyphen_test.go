@@ -106,7 +106,9 @@ func TestHyphens_Auto(t *testing.T) {
 		{"no ladder", "information information", "en-US", 95, false, nil, []float64{80, 80, 90}},
 		{"joined words", "aaa_information_x", "en-US", 105, false, nil, []float64{100, 80}},
 		{"browser", "information aaa", "en-US", 75, true, nil, []float64{60, 60, 30}},
-		{"browser last word", "aaa information", "en-US", 75, true, nil, []float64{30, 110}},
+		{"browser last word", "aaa information", "en-US", 115, true, nil, []float64{30, 110}},
+		{"browser last word wider than the line", "aaa information", "en-US", 75, true, nil, []float64{30, 60, 60}},
+		{"browser one word", "information", "en-US", 75, true, nil, []float64{60, 60}},
 		{"browser capital", "Information aaa", "en-US", 75, true, nil, []float64{110, 30}},
 		{"browser German capital", "Information aaa", "de", 75, true, nil, []float64{60, 60, 30}},
 		{"browser joined words", "aaa_information_x", "en-US", 105, true, nil, []float64{170}},
@@ -124,6 +126,22 @@ func TestHyphens_Auto(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// Under the browser rules a word before a forced break is no paragraph's
+// last: it breaks where its hyphen fits, as Chromium breaks "aaaa organi-"
+// before a br.
+func TestHyphens_BrowserWordBeforeABreak(t *testing.T) {
+	st := sty(func(s *css.Style) { s.Hyphens = css.HyphensAuto })
+	root := doc(&Node{Kind: Element, Style: st, Lang: "en-US", Children: []*Node{txt(st, "aaa information"), br(st), txt(st, "x")}})
+	rb := boxesWith(t, root, Options{Page: page(115, 400), BrowserRules: true})
+	var got []float64
+	for _, l := range kid(t, rb, 0, 0).lines {
+		got = append(got, contentWidth(l)/css.Pt)
+	}
+	if want := []float64{100, 60, 10}; len(got) != len(want) || !near(got[0], want[0]) || !near(got[1], want[1]) || !near(got[2], want[2]) {
+		t.Errorf("lines %v, want %v", got, want)
 	}
 }
 

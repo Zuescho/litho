@@ -95,9 +95,11 @@ const (
 // hyphens: auto, a language without patterns, a word the patterns or the
 // limits leave whole.
 //
-// Under BrowserRules the minimums are Chromium's, and the last word of a
-// paragraph and an English word that starts with a capital stay whole; a
-// word holding an apostrophe
+// Under BrowserRules the minimums are Chromium's, an English word that
+// starts with a capital stays whole, and so does the last word of a
+// paragraph, a word before a forced break not counted, unless it starts the
+// line: a last word wider than its line takes a line of its own and breaks
+// there, as Chromium prints it; a word holding an apostrophe
 // is one word, which the patterns of a language that writes none leave
 // whole. Otherwise an apostrophe ends a word, the minimums are the
 // larger of the style's hyphenate-limit-chars and the language's, and
@@ -117,6 +119,14 @@ const (
 //     "(in-for-ma-tion)", "in-for-ma-tion," and "l'ad-mi-nis-tra-tion"; on a
 //     page of text a language, it leaves the last word of each paragraph
 //     whole ("networks.", "modernisés.") where a hyphen would fit.
+//   - probe, html: Chromium 156 (Gotenberg 9.10.3), in a column 120 px
+//     wide, moves the last word wider than the column to a line of its
+//     own and breaks it there ("a" then "internationaliza-tion", "a" then
+//     "Donaudampf-schifffahrtsgesell-schaftskapitän"), a one-word
+//     paragraph alike; leaves "organization" whole on the next line where
+//     it fits, under hyphenate-limit-last always and none too, which it
+//     does not read; and breaks a word before a br as any other ("aaaa
+//     organi-zation").
 //   - probe, odt: LibreOffice of gotenberg/gotenberg:9.10.3 breaks
 //     "organi-zation's"; leaves words in capitals whole under
 //     loext:hyphenation-no-caps and the last word of a paragraph under
@@ -222,7 +232,7 @@ func (e *engine) wordHyphen(p *ifcPara, w []float64, start, last, i, k int, x, a
 	var left, right int
 	switch {
 	case browser:
-		if unicode.IsUpper(word[0]) && strings.HasPrefix(lang.Name(), "en") || p.lastWord(we) {
+		if unicode.IsUpper(word[0]) && strings.HasPrefix(lang.Name(), "en") || p.lastWord(we) && !p.forced && ws > start {
 			return 0, ws, false
 		}
 		left, right = browserHyphenBefore, browserHyphenAfter

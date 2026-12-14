@@ -173,9 +173,11 @@ func (k convertKind) name() string {
 //   - HTML and Markdown: text under hyphens: auto whose language, its lang
 //     attribute, else [WithDefaultLanguage], is one of the eight, as
 //     Chromium hyphenates it: at least two letters before a break and three
-//     after, the last word of a paragraph and an English word that starts
-//     with a capital kept whole. Text of another language breaks at its
-//     soft hyphens alone, with a [models.WarningCSSUnsupported].
+//     after, an English word that starts with a capital kept whole, and the
+//     last word of a paragraph too unless it is wider than its line, when
+//     it starts a line of its own and breaks there. Text of another language
+//     breaks at its soft hyphens alone, with a
+//     [models.WarningCSSUnsupported].
 //     hyphenate-limit-chars is not supported.
 //   - ODT: the paragraphs whose style sets fo:hyphenate, with Writer's
 //     limits (fo:hyphenation-remain-char-count,
