@@ -622,7 +622,7 @@ func (item *itemCtx) attach(b *builder, n *layout.Node, t textState) {
 		if h, ok := odf.Length(lp.Get("fo:height")); ok && h > 0 {
 			pst.Height = css.Pts(h)
 		}
-		marker.Children = []*layout.Node{{Kind: layout.Replaced, Style: pst, Picture: item.pic}}
+		marker.Children = []*layout.Node{{Kind: layout.Replaced, Style: b.share(pst), Picture: item.pic}}
 		marker.Alt = "•"
 	} else {
 		if sym.ActualText != "" {
@@ -633,7 +633,18 @@ func (item *itemCtx) attach(b *builder, n *layout.Node, t textState) {
 		sym.Text = label
 		marker.Children = []*layout.Node{sym}
 	}
+	// The item's and the marker's styles are final: they take the
+	// document's shared ones, so a list of many items holds a style a
+	// kind of item, not three an item. The marker and its label are
+	// charged as the nodes they are.
+	n.Style = b.share(&st)
+	marker.Style = b.share(mst)
+	sym.Style = marker.Style
 	n.Marker = marker
+	if b.tree != nil {
+		b.holdNode(marker)
+		b.holdNode(marker.Children[0])
+	}
 }
 
 // labelWidthPosition places the label of the first line of a list

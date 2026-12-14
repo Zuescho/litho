@@ -19,7 +19,7 @@ import (
 // tab, whose link node holds a style of its own, and paragraphs of twenty
 // spans each of their own text style.
 func treeShapes(n int) map[string]doc {
-	var plain, links, spans, auto strings.Builder
+	var plain, links, spans, auto, items strings.Builder
 	for i := range n {
 		fmt.Fprintf(&plain, `<text:p>Paragraph %d of the body</text:p>`, i)
 		fmt.Fprintf(&links, `<text:p>Para %d <text:a xlink:type="simple" xlink:href="https://example.com/%d">link</text:a><text:tab/>end</text:p>`, i, i)
@@ -33,7 +33,15 @@ func treeShapes(n int) map[string]doc {
 		}
 		spans.WriteString(`</text:p>`)
 	}
+	items.WriteString(`<text:list text:style-name="L1">`)
+	for i := range n {
+		fmt.Fprintf(&items, `<text:list-item><text:p>Item %d</text:p></text:list-item>`, i)
+	}
+	items.WriteString(`</text:list>`)
 	return map[string]doc{
+		"list items": {body: items.String(), contentAuto: `<text:list-style style:name="L1"><text:list-level-style-bullet text:level="1" text:bullet-char="•">` +
+			`<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="space"/></style:list-level-properties>` +
+			`</text:list-level-style-bullet></text:list-style>`},
 		"plain": {body: plain.String()},
 		"links": {body: links.String()},
 		"spans": {body: spans.String(), contentAuto: auto.String()},
