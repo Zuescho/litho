@@ -101,7 +101,7 @@ func (r *reader) table(c *shapeCtx, tbl *ooxml.Element) (*slides.Table, error) {
 		return nil, nil
 	}
 	pr := tbl.Child(ooxml.NSA, "tblPr")
-	t := &slides.Table{VerticalFitsRow: true}
+	t := &slides.Table{VerticalFitsRow: true, SharedEdgesFromBefore: true}
 	for _, g := range tbl.Child(ooxml.NSA, "tblGrid").Kids() {
 		if !g.Is(ooxml.NSA, "gridCol") {
 			continue
@@ -403,6 +403,7 @@ func (r *reader) cell(c *shapeCtx, tc *ooxml.Element, ts *tableStyle, i, j int) 
 	for side, own := range [4]string{"lnT", "lnR", "lnB", "lnL"} {
 		if ln := pr.Child(ooxml.NSA, own); ln != nil {
 			cell.Borders[side] = r.lineOf([]lineSource{{ln, fc}})
+			cell.Stated[side] = true
 			continue
 		}
 		for _, p := range parts {

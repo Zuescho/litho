@@ -371,6 +371,53 @@ func TestShape_TableDiagonals(t *testing.T) {
 	}
 }
 
+// TestShape_TableSharedEdges checks that under
+// Table.SharedEdgesFromBefore an edge two cells share takes the border of
+// the cell before it when either cell states its own there, and both
+// borders when the table style gives them; without it every cell strokes
+// its four sides.
+func TestShape_TableSharedEdges(t *testing.T) {
+	stated := [4]bool{true, true, true, true}
+	widths := func(before bool) []float64 {
+		tbl := &Shape{Kind: KindTable, Box: typeset.Rect{X: 10, Y: 20, Width: 200, Height: 80}, Table: &Table{
+			ColumnWidths:          []float64{100, 100},
+			SharedEdgesFromBefore: before,
+			Rows: []TableRow{
+				// A stated right border of 1 point against a stated left
+				// one of 6, then a stated bottom of none against the
+				// lower cell's stated top of 2.
+				{Height: 40, Cells: []TableCell{
+					{Borders: [4]Line{css.Right: {Width: 1, Color: red}}, Stated: stated},
+					{Borders: [4]Line{css.Left: {Width: 6, Color: red}}, Stated: [4]bool{css.Left: true}},
+				}},
+				// The upper right cell's bottom of none and the lower
+				// right cell's top of 4 come from the style: both
+				// stroke.
+				{Height: 40, Cells: []TableCell{
+					{Borders: [4]Line{css.Top: {Width: 2, Color: red}}, Stated: stated},
+					{Borders: [4]Line{css.Top: {Width: 4, Color: red}}},
+				}},
+			},
+		}}
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{tbl}}), office.Options{})
+		var ps []placedPath
+		paths(pg.Pages[0].Content, typeset.Identity, &ps)
+		var out []float64
+		for _, p := range ps {
+			if p.p.Stroke != nil {
+				out = append(out, p.p.Stroke.Width)
+			}
+		}
+		return out
+	}
+	if got := widths(true); !slices.Equal(got, []float64{1, 4}) {
+		t.Errorf("shared edges from before: stroke widths %v, want 1 and 4", got)
+	}
+	if got := widths(false); !slices.Equal(got, []float64{1, 6, 2, 4}) {
+		t.Errorf("every side: stroke widths %v, want 1, 6, 2 and 4", got)
+	}
+}
+
 // TestShape_Hairline checks that a hairline strokes a zero-width PDF line
 // whatever its width, a 0.1-point one with an arrowhead, and that a zero
 // width without it strokes nothing.

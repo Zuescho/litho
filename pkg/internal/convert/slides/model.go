@@ -1069,6 +1069,13 @@ type Table struct {
 	// as the cell is wide, grows the row to them, and puts a clockwise
 	// cell's top-anchored text at its left edge, as Impress prints it.
 	VerticalFitsRow bool
+	// SharedEdgesFromBefore strokes an edge two cells share as
+	// PowerPoint prints a PresentationML table: the cell after the edge,
+	// right of a column edge or below a row edge, adds its border only
+	// when neither cell states its own on the edge ([TableCell.Stated]),
+	// so that the cell before decides it; false strokes the four borders
+	// of every cell, a later cell's over an earlier one's.
+	SharedEdgesFromBefore bool
 	// Background, when not nil, paints the whole table under its cells'
 	// fills (ECMA-376 Part 1, 20.1.4.2.25 tblBg), a translucent cell
 	// fill showing it through.
@@ -1095,6 +1102,11 @@ type TableCell struct {
 	// Width for none (ECMA-376 Part 1, lnTlToBr and lnBlToTr of 21.1.3.17
 	// tcPr).
 	Diagonals [2]Line
+	// Stated marks the sides whose border the cell states itself, not
+	// taken from a table style (ECMA-376 Part 1, lnL, lnR, lnT and lnB of
+	// 21.1.3.17 tcPr), indexed by [css.Side]; see
+	// [Table.SharedEdgesFromBefore].
+	Stated [4]bool
 	// ColSpan and RowSpan are the cells the cell spans, 1 for its own
 	// alone; Covered marks a cell another cell's span covers.
 	ColSpan, RowSpan int

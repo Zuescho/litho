@@ -109,9 +109,10 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 	}
 	tbl := &typeset.StructElem{Role: "Table"}
 	parent.Kids = append(parent.Kids, tbl)
-	// spanned marks the cells a span covers, so that a row the source
-	// lists short still counts every column (ISO 14289-1, 7.2).
-	spanned := make([]bool, len(rows)*len(cols))
+	// spanned holds, for each grid cell a span covers, 1 plus the grid
+	// index of the cell whose span it is, 0 for none, so that a row the
+	// source lists short still counts every column (ISO 14289-1, 7.2).
+	spanned := make([]int, len(rows)*len(cols))
 	var fills, texts, borders []typeset.Fragment
 	if t.Background != nil {
 		whole := typeset.Rect{X: xs[0], Y: ys[0], Width: xs[len(xs)-1] - xs[0], Height: ys[len(ys)-1] - ys[0]}
@@ -122,14 +123,14 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 		tbl.Kids = append(tbl.Kids, tr)
 		for c := range min(len(row.Cells), len(cols)) {
 			cell := &row.Cells[c]
-			if cell.Covered || spanned[r*len(cols)+c] {
+			if cell.Covered || spanned[r*len(cols)+c] != 0 {
 				continue
 			}
 			c1 := min(c+max(cell.ColSpan, 1), len(cols))
 			r1 := min(r+max(cell.RowSpan, 1), len(rows))
 			for y := r; y < r1; y++ {
 				for x := c; x < c1; x++ {
-					spanned[y*len(cols)+x] = true
+					spanned[y*len(cols)+x] = r*len(cols) + c + 1
 				}
 			}
 			td := &typeset.StructElem{Role: "TD"}
@@ -168,6 +169,9 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 				css.Top: lineOps(x0, y0, x1, y0), css.Right: lineOps(x1, y0, x1, y1),
 				css.Bottom: lineOps(x0, y1, x1, y1), css.Left: lineOps(x0, y0, x0, y1),
 			} {
+				if t.SharedEdgesFromBefore && sharedEdgeBefore(rows, spanned, len(cols), r, c, css.Side(side)) {
+					continue
+				}
 				borders = append(borders, b.stroke(&cell.Borders[side], ops)...)
 			}
 			// PowerPoint strokes the diagonals after the sides.
@@ -175,7 +179,7 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 			borders = append(borders, b.stroke(&cell.Diagonals[1], lineOps(x0, y1, x1, y0))...)
 		}
 		for c := len(row.Cells); c < len(cols); c++ {
-			if !spanned[r*len(cols)+c] {
+			if spanned[r*len(cols)+c] == 0 {
 				tr.Kids = append(tr.Kids, &typeset.StructElem{Role: "TD"})
 			}
 		}
@@ -184,4 +188,46 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 	out = append(out, fills...)
 	out = append(out, texts...)
 	return append(out, borders...)
+}
+
+// sharedEdgeBefore reports whether the cell at row r and column c leaves
+// its border on side to the cell before the edge, under
+// [Table.SharedEdgesFromBefore]: side is its left or top, another cell
+// lies before it, and either cell states its own border there. The cell
+// before is the one whose span covers the grid cell left of or above it,
+// as spanned records it: 1 plus its grid index.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: table-borders prints each of its ten inner edges as the
+//     cell before states it, left of a column edge and above a row edge:
+//     a 1-point black right border over the next cell's 6-point red left
+//     one, a stated none over the next cell's black left and top ones, a
+//     dotted right border over a stated none, and the grid style's black
+//     right border of a cell stating none over the next cell's dotted
+//     left one.
+//   - poi/pptx: slideshow/table-with-theme.pptx prints the top border its
+//     style's band1H gives the second row over the first row's insideH of
+//     none, neither cell stating its own.
+func sharedEdgeBefore(rows []TableRow, spanned []int, ncols, r, c int, side css.Side) bool {
+	br, bc, after := r, c, css.Bottom
+	switch side {
+	case css.Left:
+		bc, after = c-1, css.Right
+	case css.Top:
+		br = r - 1
+	case css.Right, css.Bottom:
+		return false
+	}
+	if br < 0 || bc < 0 {
+		return false
+	}
+	if rows[r].Cells[c].Stated[side] {
+		return true
+	}
+	k := spanned[br*ncols+bc] - 1
+	if k < 0 {
+		return false
+	}
+	return rows[k/ncols].Cells[k%ncols].Stated[after]
 }
