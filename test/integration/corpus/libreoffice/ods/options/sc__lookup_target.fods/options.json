@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "rig",
+    "note": "Its formulas look up lookup_source.fods, which is not uploaded: LibreOffice prints #REF! and each formula's text with the path of Gotenberg's upload folder, named by UUIDs, where litho prints the results and formula texts the file stores"
+  }
+}
