@@ -25,6 +25,28 @@ defer r.Close()
 violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
 ```
 
+Convert a document, here a DOCX file, with the fonts of a directory:
+
+```go
+in, err := os.Open("report.docx")
+if err != nil {
+	log.Fatal(err)
+}
+defer in.Close()
+out, err := os.Create("report.pdf")
+if err != nil {
+	log.Fatal(err)
+}
+defer out.Close()
+
+report, err := pdf.FromDOCX(in, pdf.WithConvertFontDirs("/usr/share/fonts")).WriteTo(ctx, out)
+if err != nil {
+	log.Fatal(err)
+}
+// report.Warnings lists what did not print as the source meant it,
+// report.MissingFonts the families no installed face drew.
+```
+
 ## Features
 
 - **Extract** text with layout inference, positioned text, tables, images decoded to sRGB, annotations, form fields, bookmarks, attachments, and PDF 2.0 data (geospatial, measurements, 3D, formulas).
@@ -32,7 +54,7 @@ violations, err := r.ValidatePDFAReport(ctx, models.PDFA2b)
 - **Remediate** PDF/A, PDF/UA and WTPDF violations, to one profile or to a PDF/A and PDF/UA pair at once, embedding the fonts you supply, behind an integrity check that rolls back a fix that degrades the document.
 - **Edit** pages (rotate, delete, insert, split, merge), stamps and watermarks, metadata, form fields, bookmarks and attachments, auto-tagging, redaction, colour conversion and transparency flattening.
 - **Render** pages to images, on screen or for print, RGB or CMYK.
-- **Convert** plain text, Markdown, HTML with its CSS, DOCX, ODT, XLSX, ODS, CSV, PPTX and ODP to tagged PDF, with no browser and no office suite: one constructor per format with the options of that format alone, as the first stage of a pipeline or several at once, merged.
+- **Convert** plain text, Markdown, HTML with its CSS, DOCX, ODT, XLSX, ODS, CSV, PPTX, ODP and image files to tagged PDF, with no browser and no office suite: one constructor per format with the options of that format alone, as the first stage of a pipeline or several at once, merged. Each format follows the print of its application: Chromium for HTML, Office for the web for DOCX, XLSX and PPTX, LibreOffice for ODT, ODS, ODP and CSV. The output depends on the fonts installed; every conversion reports what it left out or drew differently, and the font families it lacked.
 - **Protect** with RC4, AES-128 or AES-256 encryption, and PKCS#7 or PAdES signatures up to B-LTA.
 - **Optimize** with object streams, stream deduplication, lossless image recompression and font subsetting.
 - **Stay safe** on hostile input: configurable resource limits, no panics, deterministic output.
