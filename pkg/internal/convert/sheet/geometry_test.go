@@ -118,7 +118,7 @@ func TestGrid_UnlistedRowsHidden(t *testing.T) {
 // workbook of 20,000 small sheets held as 2.6 GB. The colAt search still
 // sees every column.
 func TestGrid_ColumnSumsReachTheColumnsRead(t *testing.T) {
-	g := newPlainGrid(&Document{}, &Sheet{})
+	g := newPlainGrid(t.Context(), &Document{}, &Sheet{})
 	x := g.colX(4)
 	if len(g.colPrefix) > 5 {
 		t.Errorf("reading column 4 keeps %d sums, want 5 at most", len(g.colPrefix))

@@ -81,7 +81,7 @@ func TestTraceArrows(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := traceBook(tc.traces...)
 			b := newBuilder(context.Background(), doc, nil, office.Options{})
-			got := describe(b.traceArrows(newPlainGrid(doc, doc.Sheets[0])))
+			got := describe(b.traceArrows(newPlainGrid(t.Context(), doc, doc.Sheets[0])))
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("arrows %q, want %q", got, tc.want)
 			}

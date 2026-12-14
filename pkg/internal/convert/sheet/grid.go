@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 )
 
@@ -85,14 +86,15 @@ type grid struct {
 // newGrid indexes the sheet sh of doc, with its conditional formats,
 // whose formulas evaluate under ctx.
 func newGrid(ctx context.Context, doc *Document, sh *Sheet) *grid {
-	g := newPlainGrid(doc, sh)
+	g := newPlainGrid(ctx, doc, sh)
 	g.cond = newConditions(ctx, doc, sh)
 	return g
 }
 
 // newPlainGrid indexes the sheet sh of doc without its conditional
-// formats, as the formula evaluator reads it.
-func newPlainGrid(doc *Document, sh *Sheet) *grid {
+// formats, as the formula evaluator reads it. The cells its merges cover
+// are charged to the budget ctx carries.
+func newPlainGrid(ctx context.Context, doc *Document, sh *Sheet) *grid {
 	g := &grid{
 		sh: sh, doc: doc, defW: sh.DefaultColumnWidth, defH: sh.DefaultRowHeight,
 		rows: map[int]*Row{}, heights: map[int]float64{}, drops: map[int]float64{}, overflows: map[[2]int]int{}, merges: map[[2]int]Range{}, covered: map[[2]int][2]int{},
@@ -117,6 +119,7 @@ func newPlainGrid(doc *Document, sh *Sheet) *grid {
 		}
 	}
 	sort.Ints(g.rowOrder)
+	mem := limits.BudgetFrom(ctx)
 	for _, m := range sh.Merges {
 		m = clampRange(m)
 		if m.LastRow < m.FirstRow || m.LastColumn < m.FirstColumn || (m.LastRow == m.FirstRow && m.LastColumn == m.FirstColumn) {
@@ -134,12 +137,19 @@ func newPlainGrid(doc *Document, sh *Sheet) *grid {
 			continue
 		}
 		g.merges[[2]int{m.FirstRow, m.FirstColumn}] = m
+		before := len(g.covered)
 		for r := m.FirstRow; r <= m.LastRow; r++ {
 			for c := m.FirstColumn; c <= m.LastColumn; c++ {
 				if r != m.FirstRow || c != m.FirstColumn {
 					g.covered[[2]int{r, c}] = [2]int{m.FirstRow, m.FirstColumn}
 				}
 			}
+		}
+		// The cells a merge newly covers: one that repeats another covers
+		// none.
+		if !mem.Take(int64(len(g.covered)-before), coveredCellCost, "merged cells") {
+			// The refusal stops the conversion.
+			break
 		}
 	}
 	return g
@@ -148,6 +158,19 @@ func newPlainGrid(doc *Document, sh *Sheet) *grid {
 // maxMergeCells caps the cells one merge covers. Anti-DoS guard, not
 // spec-mandated: a merged title spans a few hundred cells at most.
 const maxMergeCells = 1 << 16
+
+// coveredCellCost is what one cell a merge covers costs the conversion's
+// budget: its entry in the grid's index of covered cells. Each merge
+// covers at most maxMergeCells cells, but a sheet may hold any number of
+// merges, so a sheet of thousands of merged bands over every column would
+// otherwise index billions of cells from a few kilobytes of XML.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a map of covered cells holds 53 to 82 bytes an entry
+//     from 1,000 to 3 million entries, with the slack of its table's
+//     growth.
+const coveredCellCost = 96
 
 // mergeTooLarge reports a merge of more than maxMergeCells cells, m
 // holding at least one column. It compares the merge's rows with the rows

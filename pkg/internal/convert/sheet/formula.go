@@ -111,7 +111,7 @@ func newFormulaEval(ctx context.Context, doc *Document) *formulaEval {
 	e := &formulaEval{ctx: ctx, doc: doc, grids: make([]*grid, len(doc.Sheets)), state: map[[3]int]evalState{}, done: map[[3]int]fval{}, ok: map[[3]int]bool{}, unsupported: map[string]bool{}, direct: map[string]bool{}}
 	for i, sh := range doc.Sheets {
 		if sh != nil {
-			e.grids[i] = newPlainGrid(doc, sh)
+			e.grids[i] = newPlainGrid(ctx, doc, sh)
 		}
 	}
 	return e

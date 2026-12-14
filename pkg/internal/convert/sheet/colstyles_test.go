@@ -15,7 +15,7 @@ func TestGrid_ColumnStylesEnd(t *testing.T) {
 		{0, 50, col}, {3, 2, col}, {3, 3, &doc.Default}, {3, 50, &doc.Default},
 	} {
 		sh := &Sheet{Columns: []Column{{First: 0, Last: 0, Style: col}}, ColumnStylesEnd: tt.end}
-		g := newPlainGrid(doc, sh)
+		g := newPlainGrid(t.Context(), doc, sh)
 		if got := g.baseStyle(tt.row, 0, nil); got != tt.want {
 			t.Errorf("end %d, row %d: style %p, want %p", tt.end, tt.row, got, tt.want)
 		}

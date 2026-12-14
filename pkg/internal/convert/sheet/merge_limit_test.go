@@ -1,11 +1,15 @@
 package sheet
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestMergeTooLarge locks the bound on the cells of one merge: a merge of
@@ -56,5 +60,33 @@ func TestConvert_ReportsAMergePastItsBound(t *testing.T) {
 	}
 	if n != 1 {
 		t.Errorf("%d warnings of a merge past its bound, want 1: %+v", n, out.Warnings)
+	}
+}
+
+// TestNewGrid_ChargesTheCellsMergesCover checks that the cells merges
+// cover are charged to the budget: thirty bands of three rows over every
+// column, 30 bytes of XML each, cover 1.5 million cells, which a budget of
+// 4 MiB refuses one merge past it; a merge repeated is charged once.
+func TestNewGrid_ChargesTheCellsMergesCover(t *testing.T) {
+	sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "x", nil)}}}}
+	for i := range 30 {
+		sh.Merges = append(sh.Merges, Range{FirstRow: 3 * i, LastRow: 3*i + 2, FirstColumn: 0, LastColumn: maxColumns - 1})
+	}
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 4 << 20})
+	defer done()
+	g := newGrid(ctx, newDoc(sh), sh)
+	if !errors.Is(mem.Err(), limits.ErrMemoryBudget) {
+		t.Errorf("budget %v, want its refusal", mem.Err())
+	}
+	if n := len(g.covered); int64(n-3*maxColumns)*coveredCellCost > 4<<20 {
+		t.Errorf("%d covered cells indexed past the budget and one merge", n)
+	}
+
+	ctx, mem, done = limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	sh.Merges = []Range{sh.Merges[0], sh.Merges[0], sh.Merges[0]}
+	g = newGrid(ctx, newDoc(sh), sh)
+	if want := int64(3*maxColumns-1) * coveredCellCost; len(g.covered) != 3*maxColumns-1 || mem.Held() != want {
+		t.Errorf("%d covered cells, %d bytes held; want %d held, a repeated merge charged once", len(g.covered), mem.Held(), want)
 	}
 }
