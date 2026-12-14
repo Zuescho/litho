@@ -355,8 +355,8 @@ func markerKind(name string) slides.ArrowKind {
 // properties p (ODF 1.3, Part 3, 20.217 fo:padding, 20.174
 // draw:textarea-vertical-align, 20.230 fo:wrap-option, 20.98
 // draw:auto-grow-height, 20.130 draw:fit-to-size, 20.360
-// style:shrink-to-fit, 19.232 fo:column-count, 20.404 style:writing-mode).
-// A text frame wraps at its width unless it grows with its text
+// style:shrink-to-fit, 19.232 fo:column-count, 20.404 style:writing-mode,
+// LibreOffice's loext:writing-mode first). A text frame wraps at its width unless it grows with its text
 // (draw:auto-grow-width), whatever fo:wrap-option says, as Impress lays a
 // text frame out; a shape's text wraps unless fo:wrap-option is no-wrap.
 // A text frame grows with its text unless draw:auto-grow-height is
@@ -370,6 +370,10 @@ func markerKind(name string) slides.ArrowKind {
 //     style:shrink-to-fit true and no draw:auto-grow-height: Impress grows
 //     the frame to the text and prints every line at 24 points; with
 //     draw:auto-grow-height false (fit-levels.odp) it shrinks them.
+//   - libreoffice/odp: sd/tdf149551_btlr.odp and sd/tdf149551_tbrl90.odp,
+//     shapes of loext:writing-mode bt-lr and tb-rl90 under a parent style
+//     of style:writing-mode lr-tb, print their text turned a quarter turn
+//     counterclockwise and clockwise.
 func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 	if tb == nil {
 		return
@@ -425,7 +429,14 @@ func (r *reader) textBodyProps(tb *slides.TextBody, p odf.Props, frame bool) {
 		tb.Columns = min(n, maxColumns)
 		tb.ColumnGap, _ = odf.Length(p.Get("fo:column-gap"))
 	}
-	switch p.Get("style:writing-mode") {
+	// LibreOffice writes the turned modes as loext:writing-mode beside a
+	// style:writing-mode an ODF 1.3 reader understands, and reads the
+	// extension first.
+	wm := p.Get("loext:writing-mode")
+	if wm == "" {
+		wm = p.Get("style:writing-mode")
+	}
+	switch wm {
 	case "tb-rl", "tb":
 		tb.Vertical = css.VerticalRL
 	case "tb-lr":
