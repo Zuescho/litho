@@ -221,13 +221,14 @@ func (k convertKind) name() string {
 //     usable font ([ErrConvertNoFonts]), the context ending. [IsInvalidInput]
 //     reports none of them.
 //
-// Other caps cut what lies past them and the conversion goes on: the
-// pictures past 4,096 or past [models.Limits.MaxImagePixels], the rows and
-// columns past a sheet's size, the lines and glyphs past a text block's
-// caps, the comments, form fields and index entries past the counts their
-// options state. Each cut is reported with a warning, most as a
-// [models.WarningLimitReached]. Two cuts are not reported: a DOCX paragraph keeps its first 64 tab stops, and a CSS
-// font-family list its first 64 families.
+// Other caps cut what lies past them and the conversion goes on: a
+// picture past [models.Limits.MaxImagePixels], the resources of an HTML
+// source past the counts of [WithResources], the rows and columns past a
+// sheet's size, the comments, form fields and index entries past the
+// counts their options state. Each cut is reported with a warning, most as
+// a [models.WarningLimitReached]. Two cuts are not reported: a DOCX
+// paragraph keeps its first 64 tab stops, and a CSS font-family list its
+// first 64 families.
 //
 // # Not supported
 //
@@ -238,13 +239,14 @@ func (k convertKind) name() string {
 //
 //   - Stand-ins the file stores: an embedded object prints as its
 //     replacement picture, a pivot table as its saved output, a SmartArt
-//     diagram as its saved drawing, a formula of StarMath text alone not at
-//     all.
+//     diagram as its saved drawing; without the stand-in, the object, the
+//     diagram or a formula of StarMath text alone is left out.
 //   - Office drawing effects, in part: some 3-D settings print flat (an
-//     unknown camera, a bottom bevel); inner and preset shadows, blur,
-//     fill overlays and effect containers are left out; warped text of an
-//     unknown shape is drawn unwarped; ODP text glows and text shadows are
-//     left out.
+//     unknown camera, a bottom bevel); preset shadows, blur, fill
+//     overlays and effect containers are left out, and so are a soft edge
+//     over a fill of more than one colour and an inner shadow on a sheet's
+//     drawing text; warped text of an unknown shape is drawn unwarped; ODP
+//     text glows and text shadows are left out.
 //   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
 //     alone, AVIF, HEIF and JPEG XL, and within an HTML or Office document
 //     JPEG 2000 and ICO, which [FromImage] reads as files of their own.
