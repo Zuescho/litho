@@ -36,6 +36,48 @@ func testSerif() []byte {
 	}.Build()
 }
 
+// testProp builds a "Test Prop" face covering printable ASCII: W 1000
+// units wide, i 250, l 125 and every other glyph glyphAdvance, a space
+// included. At 12 points a W is 12 points, an i 3 and an l 1.5.
+func testProp() []byte {
+	advance := func(r rune) uint16 {
+		switch r {
+		case 'W':
+			return 1000
+		case 'i':
+			return 250
+		case 'l':
+			return 125
+		}
+		return glyphAdvance
+	}
+	glyphs := []fontbuild.Glyph{{Name: "space", Unicode: ' ', Advance: glyphAdvance, Empty: true}}
+	for r := rune('!'); r <= '~'; r++ {
+		glyphs = append(glyphs, fontbuild.Glyph{Name: fmt.Sprintf("uni%04X", r), Unicode: r, Advance: advance(r)})
+	}
+	return fontbuild.TrueType{
+		PostScriptName: "TestProp-Regular",
+		Family:         "Test Prop",
+		Subfamily:      "Regular",
+		NotdefAdvance:  glyphAdvance,
+		Glyphs:         glyphs,
+	}.Build()
+}
+
+// propFonts indexes the proportional test face from a fresh directory.
+func propFonts(t testing.TB) *text.Fonts {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "test_prop.ttf"), testProp(), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	f, err := text.NewFonts(context.Background(), nil, []string{dir})
+	if err != nil {
+		t.Fatalf("NewFonts: %v", err)
+	}
+	return f
+}
+
 // writeFontDir writes the test face into dir.
 func writeFontDir(t testing.TB, dir string) {
 	t.Helper()

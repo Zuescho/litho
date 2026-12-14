@@ -37,15 +37,23 @@ func TestConvert_ChargesTheStructureTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	held := func(lines int) int64 {
+	held := func(line string, lines int) int64 {
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
 		defer done()
-		if _, err := Convert(ctx, strings.NewReader(strings.Repeat("aa a\n", lines)), fonts, Options{FontFamilies: []string{"Budget"}, Sink: discard{}}); err != nil {
+		if _, err := Convert(ctx, strings.NewReader(strings.Repeat(line, lines)), fonts, Options{FontFamilies: []string{"Budget"}, Sink: discard{}}); err != nil {
 			t.Fatal(err)
 		}
 		return mem.Held()
 	}
-	if got, want := held(200)-held(100), int64(100*(paragraphCost+markedRunCost)); got != want {
+	if got, want := held("aa a\n", 200)-held("aa a\n", 100), int64(100*(paragraphCost+markedRunCost)); got != want {
 		t.Errorf("100 more lines hold %d more bytes, want %d", got, want)
+	}
+	// A line whose tabs part its text holds a glyph run for each of the 4
+	// lines its 41 letters 48 points apart print on, as a line without a
+	// tab does, and leaves none of its shaping charged: its 41 shaped items
+	// pass the 36 its characters pay for.
+	tabbed := strings.Repeat("a\t", 40) + "a\n"
+	if got, want := held(tabbed, 200)-held(tabbed, 100), int64(100*(paragraphCost+4*markedRunCost)); got != want {
+		t.Errorf("100 more tabbed lines hold %d more bytes, want %d", got, want)
 	}
 }

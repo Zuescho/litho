@@ -173,6 +173,115 @@ func TestConvert_ExpandsTabsToTabStops(t *testing.T) {
 	}
 }
 
+// glyphXs returns the page offset from the left margin of the first glyph
+// of each word of the line at y: a word starts at a glyph that is no space
+// after one that is, or at a line's first glyph.
+func glyphXs(p *typeset.Page, y float64) map[string]float64 {
+	out := map[string]float64{}
+	word, at, prevSpace := "", 0.0, true
+	flush := func() {
+		if word != "" {
+			out[word] = at
+		}
+		word = ""
+	}
+	for _, f := range p.Content {
+		run, ok := f.(*typeset.Text)
+		if !ok || run.Origin.Y != y {
+			continue
+		}
+		for _, g := range run.Glyphs {
+			if g.Text == " " {
+				flush()
+				prevSpace = true
+				continue
+			}
+			if prevSpace {
+				flush()
+				at = run.Origin.X + g.X - plaintext.DefaultMargin
+			}
+			word += g.Text
+			prevSpace = false
+		}
+	}
+	flush()
+	return out
+}
+
+// TestConvert_LaysTabsOutToTabStops holds the tab stops of a proportional
+// face: a tab moves the text after it to the next multiple of the tab
+// width times the advance of a space, 48 points for 8 spaces of 6 points,
+// counted from the start of the line it lands on, the stop after when the
+// next is closer than half a space, as Chromium prints white-space:
+// pre-wrap text. The tab draws spaces, which the page's text reads.
+func TestConvert_LaysTabsOutToTabStops(t *testing.T) {
+	t.Parallel()
+	f := propFonts(t)
+	o := opts()
+	o.FontFamilies = []string{"Test Prop"}
+	for _, tc := range []struct {
+		src  string
+		word string
+		want float64
+	}{
+		{"W\tx", "x", 48},
+		{"iiii\tx", "x", 48},
+		{"WWWW\tx", "x", 96},
+		// 45 points: 3 to the stop, half a space, keeps it.
+		{"WWWiii\tx", "x", 48},
+		// 46.5 points: 1.5 to the stop, the next one.
+		{"WWWiiil\tx", "x", 96},
+		{"\t\tx", "x", 96},
+		// Text that ends on a stop goes to the next one.
+		{"a\tWWWWWWWW\ty", "y", 192},
+	} {
+		doc := convert(t, f, tc.src, o)
+		y := doc.Pages[0].Content[0].(*typeset.Text).Origin.Y
+		if got, ok := glyphXs(doc.Pages[0], y)[tc.word]; !ok || math.Abs(got-tc.want) > 1e-6 {
+			t.Errorf("%q: %s at %v, want %v", tc.src, tc.word, got, tc.want)
+		}
+	}
+	// The stops of a wrapped line count from its start: nine words of 54
+	// points fill the first line, its last space hanging, and the tab
+	// after the tenth goes to 96.
+	doc := convert(t, f, strings.Repeat("WWWW ", 10)+"\tx", o)
+	lines := pageLines(doc.Pages[0])
+	if len(lines) != 2 {
+		t.Fatalf("lines %q, want 2", lines)
+	}
+	var second float64
+	for _, c := range doc.Pages[0].Content {
+		second = max(second, c.(*typeset.Text).Origin.Y)
+	}
+	if got := glyphXs(doc.Pages[0], second)["x"]; math.Abs(got-96) > 1e-6 {
+		t.Errorf("x of the wrapped line at %v, want 96", got)
+	}
+	r := open(t, write(t, convert(t, f, "Name\tQty\nWW\t12\n", o)))
+	s, err := r.ExtractText(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Fields(s); !slices.Equal(got, []string{"Name", "Qty", "WW", "12"}) {
+		t.Errorf("text %q, want the columns apart", s)
+	}
+}
+
+// TestConvert_TabsOfAMonospacedFace holds that a face whose characters
+// are a space wide prints a tab as the spaces it expands to, byte for byte,
+// where the tab lands on the first line of its source line.
+func TestConvert_TabsOfAMonospacedFace(t *testing.T) {
+	t.Parallel()
+	f := testFonts(t)
+	for _, tc := range [][2]string{
+		{"A\tBC\tD\n\tx\n", "A       BC      D\n        x\n"},
+		{"\tAB\t" + strings.Repeat("ABCDEFGHI ", 9), "        AB      " + strings.Repeat("ABCDEFGHI ", 9)},
+	} {
+		if !bytes.Equal(write(t, convert(t, f, tc[0], opts())), write(t, convert(t, f, tc[1], opts()))) {
+			t.Errorf("%q prints other bytes than %q", tc[0], tc[1])
+		}
+	}
+}
+
 func TestConvert_WrapsALongLine(t *testing.T) {
 	t.Parallel()
 	f := testFonts(t)

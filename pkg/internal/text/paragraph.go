@@ -966,6 +966,19 @@ func (p *Paragraph) SetAdvance(i int, w float64) {
 	p.adv[i] = w
 }
 
+// Release gives back to the conversion's memory budget the charge of the
+// shaped items past those its characters pay for ([Paragraph.addItem]),
+// for a caller that drops the paragraph while the conversion goes on, as
+// a converter that writes its pages as they come drops each line's. The
+// paragraph is not used after it; the glyph runs its lines made stay
+// charged to the caller that holds them.
+func (p *Paragraph) Release() {
+	if n := len(p.items) - p.freeItems; n > 0 {
+		p.mem.Release(int64(n) * itemCost)
+	}
+	p.freeItems = max(p.freeItems, len(p.items))
+}
+
 // Break returns the line break opportunity before the character at i,
 // always [NoBreak] at 0.
 func (p *Paragraph) Break(i int) Break { return p.brk[i] }

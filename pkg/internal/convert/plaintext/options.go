@@ -24,7 +24,7 @@ const (
 	// DefaultLineHeight is the line height as a multiple of the font size,
 	// the single spacing of a word processor.
 	DefaultLineHeight = 1.15
-	// DefaultTabWidth is the distance between tab stops, in characters.
+	// DefaultTabWidth is the distance between tab stops, in spaces.
 	DefaultTabWidth = 8
 )
 
@@ -58,9 +58,9 @@ const maxFontSize = 1000
 const maxLineHeight = 100
 
 // maxTabWidth bounds [Options.TabWidth]. Anti-DoS guard, not spec-mandated:
-// a tab expands to up to TabWidth spaces, so the width bounds how much a
-// source of tabs grows before layout. Tab stops sit 2 to 8 characters apart
-// in every editor.
+// a tab draws up to TabWidth + 1 spaces, so the width bounds how many glyphs
+// a source of tabs draws. Tab stops sit 2 to 8 characters apart in every
+// editor.
 const maxTabWidth = 64
 
 // Options is the page setup of a plain text conversion. The zero value asks
@@ -82,7 +82,7 @@ type Options struct {
 	// LineHeight is the distance between baselines as a multiple of the font
 	// size, 1.15 when zero, at most 100.
 	LineHeight float64
-	// TabWidth is the distance between tab stops in characters, 8 when zero,
+	// TabWidth is the distance between tab stops in spaces, 8 when zero,
 	// at most 64.
 	TabWidth int
 	// MaxInputBytes caps the source, [DefaultMaxInputBytes] when zero, at

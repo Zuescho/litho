@@ -227,7 +227,10 @@ type layouter struct {
 	// places a run.
 	para *typeset.StructElem
 
-	seen map[rune]bool
+	// space is the space tab stops are counted in, measured at the first
+	// tab.
+	space space
+	seen  map[rune]bool
 	// emojiWarned reports that the missing emoji warning was given.
 	emojiWarned bool
 	truncated   bool
@@ -246,9 +249,8 @@ func (l *layouter) run(ctx context.Context, src io.Reader) error {
 	}
 	var (
 		buf strings.Builder
-		// runes counts the characters in buf, col the column of the source
-		// line the next character takes, for tab stops.
-		runes, col int
+		// runes counts the characters in buf, tabs its tabs.
+		runes, tabs int
 		// formFed records a form feed on the current source line, whose
 		// empty pieces take no line.
 		formFed bool
@@ -257,9 +259,14 @@ func (l *layouter) run(ctx context.Context, src io.Reader) error {
 		if buf.Len() == 0 {
 			return nil
 		}
-		err := l.paragraph(ctx, buf.String())
+		var err error
+		if tabs > 0 {
+			err = l.tabbed(ctx, buf.String())
+		} else {
+			err = l.paragraph(ctx, buf.String())
+		}
 		buf.Reset()
-		runes = 0
+		runes, tabs = 0, 0
 		return err
 	}
 	endLine := func() error {
@@ -270,7 +277,7 @@ func (l *layouter) run(ctx context.Context, src io.Reader) error {
 		}
 		err := flush()
 		l.para = nil
-		col, formFed = 0, false
+		formFed = false
 		return err
 	}
 
@@ -301,17 +308,15 @@ func (l *layouter) run(ctx context.Context, src io.Reader) error {
 			}
 			l.para = nil
 			l.breaks++
-			col, formFed = 0, true
+			formFed = true
 			continue
 		case '\t':
-			n := l.opts.TabWidth - col%l.opts.TabWidth
-			buf.WriteString(strings.Repeat(" ", n))
-			runes += n
-			col += n
+			buf.WriteByte('\t')
+			runes++
+			tabs++
 		default:
 			buf.WriteRune(r)
 			runes++
-			col++
 		}
 		if runes >= maxParagraphRunes {
 			if err := flush(); err != nil {
@@ -354,6 +359,13 @@ func (l *layouter) paragraph(ctx context.Context, s string) error {
 			first = l.pages
 		}
 	}
+	l.report(rep, first)
+	return nil
+}
+
+// report warns of what a laid-out paragraph whose first line is on page
+// first could not draw; first is 0 for a paragraph that placed no line.
+func (l *layouter) report(rep text.Report, first int) {
 	if first == 0 {
 		first = l.pages
 	}
@@ -367,7 +379,6 @@ func (l *layouter) paragraph(ctx context.Context, s string) error {
 			Page:    first,
 		})
 	}
-	return nil
 }
 
 // place puts one line of runs, nil for a blank line, at the next baseline,

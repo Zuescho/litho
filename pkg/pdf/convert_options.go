@@ -561,12 +561,15 @@ func WithLineHeight(factor float64) TextOption {
 }
 
 // WithTabWidth sets the distance between the tab stops of a text source, in
-// characters: 8 by default. A tab becomes the spaces that bring the
-// characters of its source line to the next multiple of it, as a terminal
-// expands one: in a proportional font, such as the default Liberation
-// Serif, the text after a tab lines up only where the characters before
-// it are as wide. Choose a monospaced family ([WithFontFamilies]) for
-// columns. It must be in [1, 64], or the conversion fails with
+// spaces: 8 by default. A tab moves the text after it to the next stop, a
+// multiple of that many times the advance of a space counted from the start
+// of the line, the stop after when the next is closer than half a space, as
+// CSS tab-size places a tab of white-space: pre text and Chromium prints
+// it. In a proportional font, such as the default Liberation Serif, the
+// text after a tab lines up in columns where the text before it stays short
+// of the stop; in a monospaced family ([WithFontFamilies]) a tab lands where
+// a terminal's columns put it. The text of the page holds spaces where a
+// tab moved its line. It must be in [1, 64], or the conversion fails with
 // [ErrInvalidConvertOptions].
 func WithTabWidth(columns int) TextOption {
 	return textOption(func(c *convertConfig) { c.tabWidth, c.tabWidthSet = columns, true })

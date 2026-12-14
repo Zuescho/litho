@@ -292,8 +292,8 @@ func newConversion(kind convertKind, src io.Reader, cfg convertConfig) *Conversi
 //     run of the opposite direction is reversed as a block, and deeper
 //     embedding levels are not reordered. Every line starts at the left
 //     margin.
-//   - A tab becomes the spaces up to the next tab stop, counted in
-//     characters ([WithTabWidth]). An empty line
+//   - A tab moves to the next tab stop, counted from the start of the line
+//     it lands on ([WithTabWidth]). An empty line
 //     takes one line height. A form feed starts a new page; form feeds no
 //     text follows start none.
 //   - Lines sit [WithLineHeight] apart and flow onto the next page when the
