@@ -1164,9 +1164,10 @@ func powerPointSingleAscent(doc *Document) bool {
 //     18), Arial bold 24 at 93% 30 (29.61 and 28.86), Calibri 12 at 50% 8
 //     (5.6 and 7.5). The five others are three boxes of a deck printed to
 //     another paper and two under a 25% font scale whose block litho lays
-//     out 0.2 to 0.4 point otherwise. With the shares of [officeFaces],
-//     Cambria 6 of 6, Corbel 4 of 4, Helvetica 6 of 6 and Aptos 2 of 2
-//     fall on PowerPoint's too; one Tw Cen MT box stands 2.2 steps off.
+//     out 0.2 to 0.4 point otherwise. With the shares of
+//     [office.LineShares], Cambria 6 of 6, Corbel 4 of 4, Helvetica 6 of 6
+//     and Aptos 2 of 2 fall on PowerPoint's too; one Tw Cen MT box stands
+//     2.2 steps off.
 func powerPointShrinksFromAbove(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
@@ -1203,55 +1204,6 @@ type lineShares struct {
 	line, typo float64
 }
 
-// officeFace is the shares of a Microsoft face PowerPoint prints a family
-// with, family its lower-case name.
-type officeFace struct {
-	family string
-	shares lineShares
-}
-
-// officeFaces are the shares of the Microsoft faces PowerPoint prints the
-// families with, read from the programs its prints embed, which the faces
-// litho draws them in record otherwise or not at all: Carlito records
-// Calibri's win metrics as its hhea ones, the line a face takes in litho,
-// but a real Calibri records others there; Helvetica prints in Arial.
-//
-// # Corpus evidence
-//
-//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the
-//     references embed Calibri and Calibri Light (win 1950 and 550, typo
-//     1536 and -512 of 2048), Arial (1854, 434; 1491, -431), Times New
-//     Roman (1825, 443; 1420, -442), Aptos (USE_TYPO_METRICS, typo 1923
-//     and -577), Cambria (1946, 455; 1593, -455), Century Gothic (1989,
-//     451; 1536, -426), Constantia (1950, 550; 1538, -510), Corbel (1950,
-//     550; 1523, -525), Georgia (1878, 449; 1549, -444), Gill Sans MT
-//     (1903, 472; 1415, -471), Trebuchet MS (1923, 455; 1510, -420), Tw
-//     Cen MT (1753, 477; 1413, -387) and Verdana (2059, 430; 1566, -423);
-//     libreoffice/pptx sd/slide-sections.pptx prints Helvetica in a
-//     program of Arial's metrics. With these shares the first baselines
-//     of single spaced boxes fall on PowerPoint's: Aptos 261 of 261 (with
-//     its win metrics 252), Cambria 23 of 23, Century Gothic 9 of 9,
-//     Constantia 23 of 23, Corbel 37 of 37, Georgia 13 of 13, Gill Sans MT
-//     7 of 7, Trebuchet MS 30 of 30, Tw Cen MT 41 of 41, Verdana 36 of 36,
-//     Times New Roman 26 of 26.
-var officeFaces = [...]officeFace{
-	{"calibri", lineShares{line: 1950.0 / 2500, typo: 1536.0 / 2048}},
-	{"calibri light", lineShares{line: 1950.0 / 2500, typo: 1536.0 / 2048}},
-	{"arial", lineShares{line: 1854.0 / 2288, typo: 1491.0 / 1922}},
-	{"helvetica", lineShares{line: 1854.0 / 2288, typo: 1491.0 / 1922}},
-	{"times new roman", lineShares{line: 1825.0 / 2268, typo: 1420.0 / 1862}},
-	{"aptos", lineShares{line: 1923.0 / 2500, typo: 1923.0 / 2500}},
-	{"cambria", lineShares{line: 1946.0 / 2401, typo: 1593.0 / 2048}},
-	{"century gothic", lineShares{line: 1989.0 / 2440, typo: 1536.0 / 1962}},
-	{"constantia", lineShares{line: 1950.0 / 2500, typo: 1538.0 / 2048}},
-	{"corbel", lineShares{line: 1950.0 / 2500, typo: 1523.0 / 2048}},
-	{"georgia", lineShares{line: 1878.0 / 2327, typo: 1549.0 / 1993}},
-	{"gill sans mt", lineShares{line: 1903.0 / 2375, typo: 1415.0 / 1886}},
-	{"trebuchet ms", lineShares{line: 1923.0 / 2378, typo: 1510.0 / 1930}},
-	{"tw cen mt", lineShares{line: 1753.0 / 2230, typo: 1413.0 / 1800}},
-	{"verdana", lineShares{line: 2059.0 / 2489, typo: 1566.0 / 1989}},
-}
-
 // shareKey is what lineShares keeps a face's shares by: the style's first
 // three families and their count, its weight, posture and language, which
 // decide the face it matches, read without a copy.
@@ -1262,17 +1214,15 @@ type shareKey struct {
 }
 
 // lineShares returns the shares of the line of style ts: those of the
-// Microsoft face PowerPoint prints its first family with ([officeFaces]),
-// else those of the face ts matches, its ascent and descent standing for
-// DirectWrite's ([text.Metrics] Ascent and Descent, EmAscent and
-// EmDescent); a face that records none splits a line at 0.9 and 0.2 of its
-// size, the metrics faceAndMetrics gives it.
+// Microsoft face PowerPoint prints its first family with
+// ([office.LineShares]), else those of the face ts matches, its ascent
+// and descent standing for DirectWrite's ([text.Metrics] Ascent and
+// Descent, EmAscent and EmDescent); a face that records none splits a
+// line at 0.9 and 0.2 of its size, the metrics faceAndMetrics gives it.
 func (b *builder) lineShares(ts text.Style) lineShares {
 	if len(ts.Families) > 0 {
-		for i := range officeFaces {
-			if lowerIs(ts.Families[0], officeFaces[i].family) {
-				return officeFaces[i].shares
-			}
+		if line, typo, ok := office.LineShares(ts.Families[0]); ok {
+			return lineShares{line: line, typo: typo}
 		}
 	}
 	k := shareKey{lang: ts.Lang, n: len(ts.Families), weight: ts.Weight, italic: ts.Italic}
