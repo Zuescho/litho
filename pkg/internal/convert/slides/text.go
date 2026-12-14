@@ -1847,7 +1847,33 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 		// Part 3, 20.374 style:text-position).
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(r * size)}
 	}
+	if b.powerPointSingleUnderline(rs) && len(st.FontFamilies) > 0 {
+		if top, thick, ok := office.Underline(st.FontFamilies[0], rs.Bold, st.FontSize, officeTextGrid); ok {
+			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
+		}
+	}
 	return st
+}
+
+// powerPointSingleUnderline reports whether run style rs draws a plain
+// single underline under PowerPoint's rules, which PowerPoint places at
+// the face's own metrics on its grid ([office.Underline],
+// [officeTextGrid]): solid, neither heavy nor double nor wavy, without a
+// line of its own (uLn). Impress keeps the face's metrics, and the other
+// kinds their own geometry.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: hyperlinks: Calibri 24 underlines 2.88 points below
+//     the baseline once the print's text scale is taken out, 1.44
+//     thick, where litho drew them 1.5 below, 2.25 thick; Calibri 20
+//     2.16 and 1.44.
+//   - openxmlsdk/pptx, libreoffice/pptx: Calibri 6.5 to 44, Tahoma 10.8,
+//     Verdana bold 24 and Arial bold 18 underlines are whole steps of
+//     0.72 point thick and stand whole steps below the baseline.
+func (b *builder) powerPointSingleUnderline(rs *RunStyle) bool {
+	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && !rs.UnderlineHeavy &&
+		rs.UnderlineStyle == css.DecorationSolid && !numeric.PositiveFinite(rs.UnderlineWidth)
 }
 
 // paragraph returns the block of the i-th of n paragraphs of body at the

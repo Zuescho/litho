@@ -1,9 +1,11 @@
 package slides
 
 import (
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/text"
 )
 
 // TestInline_DecorationStyles locks how a run's underline style, heavy
@@ -46,4 +48,40 @@ func TestInline_DecorationStyles(t *testing.T) {
 			t.Errorf("%s: lines %v style %v thickness %+v, want %v %v %+v", tc.name, st.TextDecoration, st.TextDecorationStyle, st.TextDecorationThickness, tc.lines, tc.style, tc.thick)
 		}
 	}
+}
+
+// TestInline_PowerPointUnderline locks that a plain single underline of a
+// face Office was measured on lies at the face's metrics on PowerPoint's
+// 0.72-point grid under PowerPoint's rules: Calibri 24 2.88 points below
+// the baseline, 1.44 thick. Heavy, double and stroked underlines keep
+// their own thickness, and Impress the face's own metrics.
+func TestInline_PowerPointUnderline(t *testing.T) {
+	t.Parallel()
+	ps := css.Initial()
+	powerPoint := &builder{doc: &Document{}}
+	impress := &builder{doc: &Document{Fallback: text.FallbackLibreOffice}}
+	for _, tc := range []struct {
+		name       string
+		b          *builder
+		rs         RunStyle
+		top, thick css.Dimension
+	}{
+		{"Calibri 24", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true}, css.Pts(2.88), css.Pts(1.44)},
+		{"Verdana bold 24", powerPoint, RunStyle{Families: []string{"Verdana"}, Size: 24, Bold: true, Underline: true}, css.Pts(1.44), css.Pts(2.16)},
+		{"heavy", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true, UnderlineHeavy: true}, css.Initial().TextUnderlineOffset, css.Pts(2.4)},
+		{"double", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 25, Underline: true, UnderlineStyle: css.DecorationDouble}, css.Initial().TextUnderlineOffset, css.Pts(1)},
+		{"unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 24, Underline: true}, css.Initial().TextUnderlineOffset, css.Initial().TextDecorationThickness},
+		{"Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true}, css.Initial().TextUnderlineOffset, css.Initial().TextDecorationThickness},
+	} {
+		st := tc.b.inline(ps, &tc.rs, 1)
+		if !sameDim(st.TextUnderlineOffset, tc.top) || !sameDim(st.TextDecorationThickness, tc.thick) {
+			t.Errorf("%s: offset %+v thickness %+v, want %+v and %+v", tc.name, st.TextUnderlineOffset, st.TextDecorationThickness, tc.top, tc.thick)
+		}
+	}
+}
+
+// sameDim reports whether two dimensions are of one kind and within a
+// millionth of a point.
+func sameDim(a, b css.Dimension) bool {
+	return a.Kind == b.Kind && math.Abs(a.Value-b.Value) < 1e-6
 }

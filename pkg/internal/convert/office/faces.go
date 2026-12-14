@@ -64,6 +64,10 @@ type face struct {
 //     Candara 9 and 16, 6 of 6, Trebuchet MS 10, 2 of 2, regular and bold.
 //     The rest are table and paragraph borders under text, Word's thick
 //     and double kinds, and lines under runs of several sizes.
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: PowerPoint
+//     rounds the same underlines to its 0.72-point grid: Calibri 6.5 to
+//     44, Tahoma 10.8, Verdana bold 24, Arial bold 18 (litho/pptx
+//     hyperlinks: Calibri 24 2.88 below the baseline, 1.44 thick).
 var faces = [...]face{
 	{family: "calibri", line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
 	{family: "calibri light", line: 1950.0 / 2500, typo: 1536.0 / 2048},
