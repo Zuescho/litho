@@ -333,6 +333,12 @@ func (b *builder) geometry(c *odf.Element) frameGeom {
 		box := b.lineOf(c, g).box
 		g.x, g.y, g.w, g.h, g.hasW, g.hasH = box.X, box.Y, box.Width, box.Height, true, true
 	}
+	if c.Is(odf.NSDraw, "g") {
+		// A group states no box: its members' bounds are its box.
+		if x0, y0, x1, y1, ok := b.groupBounds(c, 0); ok {
+			g.x, g.y, g.w, g.h, g.hasW, g.hasH = x0, y0, x1-x0, y1-y0, true, true
+		}
+	}
 	if c.Is(odf.NSDraw, "measure") {
 		// A dimension line states its points, its box bounds what it
 		// draws, placed as a frame is.
@@ -1390,25 +1396,87 @@ func (b *builder) drawing(c *odf.Element, depth int) *layout.Node {
 	case c.Is(odf.NSDraw, "control"):
 		return b.formControl(c, g)
 	case c.Is(odf.NSDraw, "g"):
-		st := baseStyle()
-		st.Display = css.InlineBlock
-		n := b.node(&layout.Node{Kind: layout.Element, Style: st})
-		if alt := odf.Describe(c); alt != "" {
-			n.Role, n.Alt = "Figure", alt
-		}
-		for _, k := range c.Children {
-			if k.Name.Space == odf.NSDraw {
-				if kn := b.drawing(k, depth+1); kn != nil {
-					n.Children = append(n.Children, kn)
-				}
-			}
-		}
-		b.warn("draw-group", warn.ContentUnsupported, warn.Approximated, "the shapes of a group are laid out side by side")
-		return n
+		return b.group(c, g, depth)
 	case c.Name.Space == odf.NSDraw:
 		return undescribed(b.shape(c, g, depth), g)
 	}
 	return nil
+}
+
+// group builds the box of the draw:g c of geometry g, the bounds of its
+// members (ODF 1.3, Part 3, 10.3.15): each member at its offset from the
+// box's corner, as its own svg:x and svg:y place it in the coordinates the
+// group shares.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/fdo86963.odt sets a group of a toolbar
+//     picture at 0, 0 and a red arrow from 12.14, 1.375 to 12.14,
+//     0.635 cm as a character; LibreOffice prints the arrow under the
+//     picture's right end.
+func (b *builder) group(c *odf.Element, g frameGeom, depth int) *layout.Node {
+	st := baseStyle()
+	st.Display = css.InlineBlock
+	st.Position = css.Relative
+	st.Width, st.Height = css.Pts(max(g.w, 0)), css.Pts(max(g.h, 0))
+	n := b.node(&layout.Node{Kind: layout.Element, Style: st})
+	if alt := odf.Describe(c); alt != "" {
+		n.Role, n.Alt = "Figure", alt
+	}
+	for _, k := range c.Children {
+		if k.Name.Space != odf.NSDraw {
+			continue
+		}
+		kn := b.drawing(k, depth+1)
+		if kn == nil {
+			continue
+		}
+		kg := b.geometry(k)
+		ks := *kn.Style
+		ks.Position = css.Absolute
+		ks.Display = blockified(ks.Display)
+		ks.Left, ks.Top = css.Pts(kg.x-g.x), css.Pts(kg.y-g.y)
+		ks.Right, ks.Bottom = css.Dimension{Kind: css.Auto}, css.Dimension{Kind: css.Auto}
+		if k.Is(odf.NSDraw, "frame") && k.Child(odf.NSDraw, "text-box") == nil {
+			// A picture grouped with shapes fills its frame: the padding
+			// of its graphic style keeps a text area's text in, and a
+			// picture has none.
+			ks.Padding = [4]css.Dimension{css.Pts(0), css.Pts(0), css.Pts(0), css.Pts(0)}
+		}
+		kn.Style = &ks
+		n.Children = append(n.Children, kn)
+	}
+	return n
+}
+
+// groupBounds returns the box that holds the members of the draw:g c, in
+// the coordinates they state, and whether it holds any. Members past
+// [odf.MaxDepth] are left out.
+func (b *builder) groupBounds(c *odf.Element, depth int) (x0, y0, x1, y1 float64, ok bool) {
+	if depth > odf.MaxDepth {
+		return 0, 0, 0, 0, false
+	}
+	for _, k := range c.Children {
+		if k.Name.Space != odf.NSDraw {
+			continue
+		}
+		var kx0, ky0, kx1, ky1 float64
+		if k.Is(odf.NSDraw, "g") {
+			var kok bool
+			if kx0, ky0, kx1, ky1, kok = b.groupBounds(k, depth+1); !kok {
+				continue
+			}
+		} else {
+			kg := b.geometry(k)
+			kx0, ky0, kx1, ky1 = kg.x, kg.y, kg.x+max(kg.w, 0), kg.y+max(kg.h, 0)
+		}
+		if !ok {
+			x0, y0, x1, y1, ok = kx0, ky0, kx1, ky1, true
+			continue
+		}
+		x0, y0, x1, y1 = min(x0, kx0), min(y0, ky0), max(x1, kx1), max(y1, ky1)
+	}
+	return x0, y0, x1, y1, ok
 }
 
 // undescribed returns n, a drawing of geometry g, as an artifact when its

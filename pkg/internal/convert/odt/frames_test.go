@@ -159,6 +159,30 @@ func TestHeaderFrameOverBody(t *testing.T) {
 	}
 }
 
+// TestGroupMembersAtTheirOffsets locks that the members of a draw:g print
+// at their offsets from one another, the group a box of their bounds (see
+// [builder.group]).
+func TestGroupMembersAtTheirOffsets(t *testing.T) {
+	auto := `<style:style style:name="gr" style:family="graphic"><style:graphic-properties style:vertical-pos="top" style:vertical-rel="baseline"/></style:style>`
+	member := func(name, x, y string) string {
+		return `<draw:frame svg:x="` + x + `" svg:y="` + y + `" svg:width="2cm" svg:height="1cm"><draw:text-box><text:p>` + name + `</text:p></draw:text-box></draw:frame>`
+	}
+	body := `<text:p>x<draw:g text:anchor-type="as-char" draw:style-name="gr">` + member("AAA", "1cm", "1cm") + `<draw:g>` + member("BBB", "4cm", "3cm") + `</draw:g></draw:g>y</text:p>`
+	pg := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0]
+	pos := map[string]run{}
+	for _, r := range runs(pg) {
+		pos[strings.TrimSpace(r.text)] = r
+	}
+	a, okA := pos["AAA"]
+	c, okB := pos["BBB"]
+	if !okA || !okB {
+		t.Fatalf("AAA found %v, BBB found %v", okA, okB)
+	}
+	if !near(c.x-a.x, 85.04, 0.1) || !near(c.y-a.y, 56.69, 0.1) {
+		t.Errorf("BBB %.2f, %.2f from AAA, want 85.04, 56.69", c.x-a.x, c.y-a.y)
+	}
+}
+
 // TestFrameTouchesLineBefore locks that a frame whose top meets the bottom
 // of the paragraph before its own wraps that paragraph's line, and that
 // one a bottom margin away from it does not (see
