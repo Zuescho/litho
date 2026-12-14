@@ -246,8 +246,10 @@ func TestText_Autofit(t *testing.T) {
 	shrink.Text.Autofit = AutofitShrink
 	pg := convert(t, deck(&Slide{Shapes: []*Shape{shrink}}), office.Options{}).Pages[0]
 	l0, l1 := find(t, pg, "L0"), find(t, pg, "L1")
-	// The level of 62.5% and 80% spacing: 13 points on 12.48-point lines.
-	if !near(l0.size, 13, 0.01) || !near(l1.y-l0.y, 12.48, 0.05) || !near(l0.y, 28.35+12.48, 0.1) {
+	// The level of 62.5% and 80% spacing: 13 points on 12.48-point lines,
+	// the first baseline on Arial's typographic share of the line, 13
+	// hundredths of an inch down ([powerPointShrinksFromAbove]).
+	if !near(l0.size, 13, 0.01) || !near(l1.y-l0.y, 12.48, 0.05) || !near(l0.y, 28.35+9.36, 0.1) {
 		t.Errorf("shrunk to %.2f at %.2f, pitch %.2f", l0.size, l0.y, l1.y-l0.y)
 	}
 	// Empty paragraphs closing the body take no room in the fit, as

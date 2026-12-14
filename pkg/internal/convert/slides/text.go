@@ -1142,6 +1142,46 @@ func powerPointSingleAscent(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 
+// powerPointShrinksFromAbove reports whether a line of a body whose lines
+// are 1.2 times their size, spaced under 100% by a percentage or by a
+// saved spacing reduction, has its baseline where PowerPoint puts it
+// ([builder.powerPointShrunkAscent]). Impress puts it at four fifths of
+// the line, the size at most.
+//
+// # Corpus evidence
+//
+//   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the first
+//     baselines of 195 boxes spaced under 100% in Calibri, Calibri Light
+//     and Arial (90% and 93% bodies and titles, 80% and 70% under
+//     lnSpcReduction, one at 50%), a rectangle each, with the print's
+//     scale taken out
+//     ([powerPointSingleAscent]): 190 stand round(max(L' - d, L' x T))
+//     hundredths of an inch below the box's top inset, L' the shrunk line,
+//     d the descent of the single line (Calibri 0.264 em, Arial 0.228)
+//     and T the face's typographic ascender over its ascender plus
+//     descender (Calibri 0.75, Arial 0.776). Calibri 28 at 90% sits 32
+//     steps down (31.73 and 31.5); Calibri 18 at 80% 18 steps (17.4 and
+//     18), Arial bold 24 at 93% 30 (29.61 and 28.86), Calibri 12 at 50% 8
+//     (5.6 and 7.5). The five others are three boxes of a deck printed to
+//     another paper and two under a 25% font scale whose block litho lays
+//     out 0.2 to 0.4 point otherwise. With the shares of [officeFaces],
+//     Cambria 6 of 6, Corbel 4 of 4, Helvetica 6 of 6 and Aptos 2 of 2
+//     fall on PowerPoint's too; one Tw Cen MT box stands 2.2 steps off.
+func powerPointShrinksFromAbove(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
+// powerPointShrunkAscent returns where PowerPoint puts the baseline of a
+// line of the style ts, n tall single spaced, shrunk to height: the line
+// gives up its room above the glyphs and keeps the single line's descent,
+// the baseline rising no higher than the face's typographic share of the
+// line, on [officeGrid].
+func (b *builder) powerPointShrunkAscent(ts text.Style, n, height float64) float64 {
+	s := b.lineShares(ts)
+	descent := float64(n * (1 - s.line))
+	return officeGrid(max(height-descent, float64(height*s.typo)))
+}
+
 // officeTextGrid is the step, in points, a hundredth of an inch, PowerPoint
 // places the baseline of a text body's lines on below the line's top.
 const officeTextGrid = 0.72
@@ -1157,9 +1197,10 @@ func officeGrid(v float64) float64 {
 // lineShares is how a face splits a line PowerPoint spaces: line is the
 // share of the face's ascent in its ascent plus descent as DirectWrite
 // reads them, the OS/2 typographic ascender and descender for a face that
-// sets USE_TYPO_METRICS, else its win ascent and descent.
+// sets USE_TYPO_METRICS, else its win ascent and descent; typo is the share
+// of its typographic ascender in its ascender plus descender.
 type lineShares struct {
-	line float64
+	line, typo float64
 }
 
 // officeFace is the shares of a Microsoft face PowerPoint prints a family
@@ -1178,13 +1219,15 @@ type officeFace struct {
 // # Corpus evidence
 //
 //   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: the
-//     references embed Calibri and Calibri Light (win ascent 1950 and
-//     descent 550 of 2048), Arial (1854, 434), Times New Roman (1825,
-//     443), Aptos (USE_TYPO_METRICS, typographic 1923 and 577), Cambria
-//     (1946, 455), Century Gothic (1989, 451), Constantia (1950, 550),
-//     Corbel (1950, 550), Georgia (1878, 449), Gill Sans MT (1903, 472),
-//     Trebuchet MS (1923, 455), Tw Cen MT (1753, 477) and Verdana (2059,
-//     430); libreoffice/pptx sd/slide-sections.pptx prints Helvetica in a
+//     references embed Calibri and Calibri Light (win 1950 and 550, typo
+//     1536 and -512 of 2048), Arial (1854, 434; 1491, -431), Times New
+//     Roman (1825, 443; 1420, -442), Aptos (USE_TYPO_METRICS, typo 1923
+//     and -577), Cambria (1946, 455; 1593, -455), Century Gothic (1989,
+//     451; 1536, -426), Constantia (1950, 550; 1538, -510), Corbel (1950,
+//     550; 1523, -525), Georgia (1878, 449; 1549, -444), Gill Sans MT
+//     (1903, 472; 1415, -471), Trebuchet MS (1923, 455; 1510, -420), Tw
+//     Cen MT (1753, 477; 1413, -387) and Verdana (2059, 430; 1566, -423);
+//     libreoffice/pptx sd/slide-sections.pptx prints Helvetica in a
 //     program of Arial's metrics. With these shares the first baselines
 //     of single spaced boxes fall on PowerPoint's: Aptos 261 of 261 (with
 //     its win metrics 252), Cambria 23 of 23, Century Gothic 9 of 9,
@@ -1192,21 +1235,21 @@ type officeFace struct {
 //     7 of 7, Trebuchet MS 30 of 30, Tw Cen MT 41 of 41, Verdana 36 of 36,
 //     Times New Roman 26 of 26.
 var officeFaces = [...]officeFace{
-	{"calibri", lineShares{line: 1950.0 / 2500}},
-	{"calibri light", lineShares{line: 1950.0 / 2500}},
-	{"arial", lineShares{line: 1854.0 / 2288}},
-	{"helvetica", lineShares{line: 1854.0 / 2288}},
-	{"times new roman", lineShares{line: 1825.0 / 2268}},
-	{"aptos", lineShares{line: 1923.0 / 2500}},
-	{"cambria", lineShares{line: 1946.0 / 2401}},
-	{"century gothic", lineShares{line: 1989.0 / 2440}},
-	{"constantia", lineShares{line: 1950.0 / 2500}},
-	{"corbel", lineShares{line: 1950.0 / 2500}},
-	{"georgia", lineShares{line: 1878.0 / 2327}},
-	{"gill sans mt", lineShares{line: 1903.0 / 2375}},
-	{"trebuchet ms", lineShares{line: 1923.0 / 2378}},
-	{"tw cen mt", lineShares{line: 1753.0 / 2230}},
-	{"verdana", lineShares{line: 2059.0 / 2489}},
+	{"calibri", lineShares{line: 1950.0 / 2500, typo: 1536.0 / 2048}},
+	{"calibri light", lineShares{line: 1950.0 / 2500, typo: 1536.0 / 2048}},
+	{"arial", lineShares{line: 1854.0 / 2288, typo: 1491.0 / 1922}},
+	{"helvetica", lineShares{line: 1854.0 / 2288, typo: 1491.0 / 1922}},
+	{"times new roman", lineShares{line: 1825.0 / 2268, typo: 1420.0 / 1862}},
+	{"aptos", lineShares{line: 1923.0 / 2500, typo: 1923.0 / 2500}},
+	{"cambria", lineShares{line: 1946.0 / 2401, typo: 1593.0 / 2048}},
+	{"century gothic", lineShares{line: 1989.0 / 2440, typo: 1536.0 / 1962}},
+	{"constantia", lineShares{line: 1950.0 / 2500, typo: 1538.0 / 2048}},
+	{"corbel", lineShares{line: 1950.0 / 2500, typo: 1523.0 / 2048}},
+	{"georgia", lineShares{line: 1878.0 / 2327, typo: 1549.0 / 1993}},
+	{"gill sans mt", lineShares{line: 1903.0 / 2375, typo: 1415.0 / 1886}},
+	{"trebuchet ms", lineShares{line: 1923.0 / 2378, typo: 1510.0 / 1930}},
+	{"tw cen mt", lineShares{line: 1753.0 / 2230, typo: 1413.0 / 1800}},
+	{"verdana", lineShares{line: 2059.0 / 2489, typo: 1566.0 / 1989}},
 }
 
 // shareKey is what lineShares keeps a face's shares by: the style's first
@@ -1221,9 +1264,9 @@ type shareKey struct {
 // lineShares returns the shares of the line of style ts: those of the
 // Microsoft face PowerPoint prints its first family with ([officeFaces]),
 // else those of the face ts matches, its ascent and descent standing for
-// DirectWrite's ([text.Metrics] Ascent and Descent); a face that records
-// none splits a line at 0.9 and 0.2 of its size, the metrics
-// faceAndMetrics gives it.
+// DirectWrite's ([text.Metrics] Ascent and Descent, EmAscent and
+// EmDescent); a face that records none splits a line at 0.9 and 0.2 of its
+// size, the metrics faceAndMetrics gives it.
 func (b *builder) lineShares(ts text.Style) lineShares {
 	if len(ts.Families) > 0 {
 		for i := range officeFaces {
@@ -1247,9 +1290,12 @@ func (b *builder) lineShares(ts text.Style) lineShares {
 		return s
 	}
 	m, _ := b.faceAndMetrics(ts)
-	s := lineShares{line: 0.9 / 1.1}
+	s := lineShares{line: 0.9 / 1.1, typo: 0.8}
 	if h := m.Ascent + m.Descent; numeric.Positive(h) {
 		s.line = m.Ascent / h
+	}
+	if h := m.EmAscent + m.EmDescent; numeric.Positive(h) {
+		s.typo = m.EmAscent / h
 	}
 	if b.shares == nil {
 		b.shares = map[shareKey]lineShares{}
@@ -1323,10 +1369,16 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 			if b.impressScalesAscent() {
 				lb.ascent = min(a, n*sf*0.8)
 			}
+			if !fontLines && powerPointShrinksFromAbove(b.doc) {
+				lb.ascent = b.powerPointShrunkAscent(ts, n, lb.height)
+			}
 		}
 	case prop < 1:
 		lb.height = float64(n * scaled(prop))
 		lb.ascent = min(a, n*scaled(prop)*0.8)
+		if !fontLines && powerPointShrinksFromAbove(b.doc) {
+			lb.ascent = b.powerPointShrunkAscent(ts, n, lb.height)
+		}
 	default:
 		lb.height = float64(n * scaled(min(prop, maxLineSpacing)))
 		lb.ascent = a - (n - lb.height)

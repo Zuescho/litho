@@ -41,7 +41,9 @@ func TestText_LinePlacement(t *testing.T) {
 		{"single", []Paragraph{para("Hxg one", a20), two, para("Hxg four", a20)}, map[string]float64{"Hxg one": 47.79, "Hxg two": 71.79, "Hxg three": 95.79, "Hxg four": 119.79}},
 		{"forty", []Paragraph{para("Hxg one", arial(40)), para("Hxg four", arial(40))}, map[string]float64{"Hxg one": 67.23, "Hxg four": 115.23}},
 		{"prop150", []Paragraph{lined(para("A1", a20), 1.5, 0), lined(para("A2", a20), 1.5, 0)}, map[string]float64{"A1": 60.32, "A2": 96.32}},
-		{"prop80", []Paragraph{lined(para("A1", a20), 0.8, 0), lined(para("A2", a20), 0.8, 0)}, map[string]float64{"A1": 43.68, "A2": 62.9}},
+		// PowerPoint keeps the single line's descent at 80%: 15.12 points
+		// down ([powerPointShrinksFromAbove]).
+		{"prop80", []Paragraph{lined(para("A1", a20), 0.8, 0), lined(para("A2", a20), 0.8, 0)}, map[string]float64{"A1": 43.47, "A2": 62.67}},
 		{"exact30", []Paragraph{lined(para("A1", a20), 0, 30), lined(para("A2", a20), 0, 30)}, map[string]float64{"A1": 54.31, "A2": 84.30}},
 		// A closing line break leaves a line as tall as the end mark's
 		// size (sd-data/n759180.pptx: 13 points, end mark 5).
@@ -953,6 +955,48 @@ func TestText_PowerPointSingleAscent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			st := RunStyle{Families: []string{tc.family}, Size: tc.size, Color: css.Color{A: 1}}
 			doc := deck(&Slide{Shapes: []*Shape{box(50, 50, 400, 300, para("Haxg", st))}})
+			doc.Fallback = tc.fallback
+			pg := convert(t, doc, office.Options{}).Pages[0]
+			if got := find(t, pg, "Haxg").y - 50; !near(got, tc.want, 0.005) {
+				t.Errorf("first baseline %.3f below the top, want %.3f", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestText_PowerPointShrinksFromAbove checks the first baseline of a body
+// spaced under 100% under PowerPoint's rules: the single line's descent
+// kept, the baseline no higher than the face's typographic share of the
+// line, on a hundredth of an inch (Calibri 28 at 90% 32 steps down, Arial
+// 24 at 93% 30, Calibri 18 under a 20% reduction 18, Calibri 12 at 50% 8,
+// as PowerPoint prints them); Impress's rules put it at four fifths of
+// the line.
+func TestText_PowerPointShrinksFromAbove(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		family    string
+		size      float64
+		prop, red float64
+		fallback  text.Fallback
+		want      float64
+	}{
+		{"calibri 28 at 90%", "Calibri", 28, 0.9, 0, text.FallbackFontconfig, 23.04},
+		{"arial 24 at 93%", "Arial", 24, 0.93, 0, text.FallbackFontconfig, 21.6},
+		{"calibri 18 reduced by 20%", "Calibri", 18, 1, 0.2, text.FallbackFontconfig, 12.96},
+		{"calibri 12 at 50%", "Calibri", 12, 0.5, 0, text.FallbackFontconfig, 5.76},
+		// Helvetica prints in Arial, whatever face draws it.
+		{"helvetica 36 at 90%", "Helvetica", 36, 0.9, 0, text.FallbackFontconfig, 30.96},
+		{"impress calibri 28 at 90%", "Calibri", 28, 0.9, 0, text.FallbackLibreOffice, 24.192},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := RunStyle{Families: []string{tc.family}, Size: tc.size, Color: css.Color{A: 1}}
+			p := para("Haxg", st)
+			p.LineSpacing = tc.prop
+			sh := box(50, 50, 400, 300, p)
+			if tc.red > 0 {
+				sh.Text.Autofit, sh.Text.SavedFit, sh.Text.SpacingReduction = AutofitShrink, true, tc.red
+			}
+			doc := deck(&Slide{Shapes: []*Shape{sh}})
 			doc.Fallback = tc.fallback
 			pg := convert(t, doc, office.Options{}).Pages[0]
 			if got := find(t, pg, "Haxg").y - 50; !near(got, tc.want, 0.005) {
