@@ -477,15 +477,18 @@ func (d *document) endLegacy(fl *field, sink *inlineSink) {
 }
 
 // attachControls makes the controls of d into the form fields of the
-// pages of res, warning of those that stay printed without a field. It
-// fails as formfield.Attach does.
+// pages of res, warning of those that stay printed without a field, past
+// the caps included. It fails as formfield.Attach does.
 func (d *document) attachControls(res *layout.Result) error {
-	missed, err := formfield.Attach(d.ctx, res, d.form.controls)
+	missed, capped, err := formfield.Attach(d.ctx, res, d.form.controls)
 	if err != nil {
 		return err
 	}
 	if missed > 0 {
 		d.warn(warn.FormFieldOmitted, warn.Approximated, "a form control that spans pages or shows nothing is printed without its field")
+	}
+	if capped > 0 {
+		d.warn(warn.LimitReached, warn.Omitted, formfield.CapMessage)
 	}
 	return nil
 }

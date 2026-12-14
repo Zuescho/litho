@@ -162,20 +162,24 @@ const (
 // field's rectangle, and appends the field to the page's Fields, in the
 // order of controls. A control whose Form element it does not find, whose
 // content spans pages, or that shows nothing it can measure, stays printed
-// as it is, with no field; the count of those is returned. It fails with
-// an error wrapping typeset.ErrInvalidFont when a face the controls show
-// does not load, which the PDF backend refuses too, and with ctx's error
-// once ctx ends, the fields attached so far left in place.
-func Attach(ctx context.Context, res *layout.Result, controls []*Control) (int, error) {
+// as it is, with no field; missed counts those. A control past
+// [typeset.MaxFieldsPerPage] fields on its page or [typeset.MaxFields] in
+// the document stays printed as it is too, as a sheet's and a slide's do,
+// rather than failing the conversion; capped counts those, for the
+// converter to warn with [CapMessage]. It fails with an error wrapping
+// typeset.ErrInvalidFont when a face the controls show does not load,
+// which the PDF backend refuses too, and with ctx's error once ctx ends,
+// the fields attached so far left in place.
+func Attach(ctx context.Context, res *layout.Result, controls []*Control) (missed, capped int, err error) {
 	if len(controls) == 0 || res == nil || res.Structure == nil {
-		return len(controls), nil
+		return len(controls), 0, nil
 	}
 	forms, owner, err := formElems(ctx, res.Structure)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	if err := locate(ctx, res.Pages, forms, owner); err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	byPage := map[int][]*formElem{}
 	for _, f := range forms {
@@ -184,29 +188,53 @@ func Attach(ctx context.Context, res *layout.Result, controls []*Control) (int, 
 		}
 	}
 	m := typeset.NewMeasurer(ctx)
-	missed := 0
+	attached := 0
 	for _, c := range controls {
 		// Each control takes its content off a whole page.
 		if err := ctx.Err(); err != nil {
-			return 0, err
+			return 0, 0, err
 		}
-		if !attach(res, c, byPage, m) {
+		switch attach(res, c, byPage, m, attached) {
+		case attachDone:
+			attached++
+		case attachMissed:
 			missed++
+		case attachCapped:
+			capped++
 		}
 	}
 	if err := m.Err(); err != nil {
-		return missed, fmt.Errorf("measuring form controls: %w", err)
+		return missed, capped, fmt.Errorf("measuring form controls: %w", err)
 	}
-	return missed, nil
+	return missed, capped, nil
 }
 
-// attach makes c a field of its page, false when it cannot.
-func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *typeset.Measurer) bool {
+// CapMessage is the warning a converter gives when [Attach] leaves
+// controls past the caps without their field.
+var CapMessage = fmt.Sprintf("a page holds more than %d form fields or the document more than %d; the rest print without their field", typeset.MaxFieldsPerPage, typeset.MaxFields)
+
+// attachResult is what [attach] did with a control.
+type attachResult uint8
+
+const (
+	attachDone attachResult = iota
+	attachMissed
+	attachCapped
+)
+
+// attach makes c a field of its page, the document holding attached
+// fields so far, and says what it did.
+func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *typeset.Measurer, attached int) attachResult {
 	anchor, ok := res.Anchors[c.ID]
 	if !ok || anchor.Page < 1 || anchor.Page > len(res.Pages) {
-		return false
+		return attachMissed
 	}
 	page := anchor.Page - 1
+	// The caps are checked before the search, so a page of more controls
+	// than it may hold fields costs no search past them.
+	if pg := res.Pages[page]; pg != nil && (attached >= typeset.MaxFields || len(pg.Fields) >= typeset.MaxFieldsPerPage) {
+		return attachCapped
+	}
 	box, hasBox := res.Extents[c.ID]
 	var best *formElem
 	bestD := math.Inf(1)
@@ -228,7 +256,7 @@ func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *types
 		}
 	}
 	if best == nil || best.pages != 1 {
-		return false
+		return attachMissed
 	}
 	pg := res.Pages[page]
 	taken := typeset.TakeContent(pg, best.elem)
@@ -238,7 +266,7 @@ func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *types
 		rect = box
 	} else if rect, ok = m.Bounds(taken); !ok || !numeric.Positive(rect.Width) || !numeric.Positive(rect.Height) {
 		pg.Content = append(pg.Content, taken...)
-		return false
+		return attachMissed
 	}
 	f := c.Field
 	f.Rect, f.Parent = rect, best.elem
@@ -257,7 +285,7 @@ func attach(res *layout.Result, c *Control, byPage map[int][]*formElem, m *types
 		f.Appearance = taken
 	}
 	pg.Fields = append(pg.Fields, f)
-	return true
+	return attachDone
 }
 
 // formElems returns the Form elements of the tree under root in preorder,

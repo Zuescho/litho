@@ -47,8 +47,8 @@ func TestAttach(t *testing.T) {
 		{ID: NodeID(1), Box: true, Field: typeset.Field{Kind: typeset.FieldText, Name: "spans pages"}},
 		{ID: NodeID(2), Box: true, Field: typeset.Field{Kind: typeset.FieldText, Name: "never laid out"}},
 	}
-	if missed, err := Attach(t.Context(), res, controls); err != nil || missed != 2 {
-		t.Errorf("Attach missed %d controls (%v), want 2", missed, err)
+	if missed, capped, err := Attach(t.Context(), res, controls); err != nil || missed != 2 || capped != 0 {
+		t.Errorf("Attach missed %d and capped %d controls (%v), want 2 and 0", missed, capped, err)
 	}
 	if len(page1.Fields) != 1 {
 		t.Fatalf("page 1 has %d fields, want 1", len(page1.Fields))
@@ -67,6 +67,57 @@ func TestAttach(t *testing.T) {
 	}
 	if len(page2.Fields) != 0 || len(page2.Content) != 2 {
 		t.Errorf("page 2 changed: %d fields, %d fragments", len(page2.Fields), len(page2.Content))
+	}
+}
+
+// formPages returns a laid-out result of pages pages, each holding perPage
+// check box controls, and the controls in document order.
+func formPages(pages, perPage int) (*layout.Result, []*Control) {
+	root := &typeset.StructElem{Role: "Document"}
+	res := &layout.Result{Structure: root, Anchors: map[string]typeset.Dest{}, Extents: map[string]typeset.Rect{}}
+	var controls []*Control
+	for p := range pages {
+		pg := &typeset.Page{Width: 600, Height: 600}
+		for i := range perPage {
+			e := &typeset.StructElem{Role: "Form"}
+			root.Kids = append(root.Kids, e)
+			x, y := float64(i%100*5), float64(i/100*5)
+			pg.Content = append(pg.Content, mark(e, x, y))
+			id := NodeID(len(controls))
+			res.Anchors[id] = typeset.Dest{Page: p + 1, X: x, Y: y}
+			res.Extents[id] = typeset.Rect{X: x, Y: y, Width: 4, Height: 4}
+			controls = append(controls, &Control{ID: id, Box: true, Field: typeset.Field{Kind: typeset.FieldCheckBox}})
+		}
+		res.Pages = append(res.Pages, pg)
+	}
+	return res, controls
+}
+
+// TestAttach_Caps checks that controls past the fields a page or a
+// document holds stay printed without their field, counted as capped,
+// rather than failing the conversion when the backend refuses the page.
+func TestAttach_Caps(t *testing.T) {
+	t.Parallel()
+	res, controls := formPages(2, typeset.MaxFieldsPerPage+3)
+	missed, capped, err := Attach(t.Context(), res, controls)
+	if err != nil || missed != 0 || capped != 6 {
+		t.Fatalf("Attach missed %d and capped %d controls (%v), want 0 and 6", missed, capped, err)
+	}
+	for i, pg := range res.Pages {
+		// The fields keep their mark as the appearance; a capped control's
+		// mark stays on the page.
+		if len(pg.Fields) != typeset.MaxFieldsPerPage || len(pg.Content) != 3 {
+			t.Errorf("page %d holds %d fields and %d fragments, want %d and 3", i+1, len(pg.Fields), len(pg.Content), typeset.MaxFieldsPerPage)
+		}
+	}
+
+	res, controls = formPages(typeset.MaxFields+2, 1)
+	missed, capped, err = Attach(t.Context(), res, controls)
+	if err != nil || missed != 0 || capped != 2 {
+		t.Fatalf("Attach over the document cap missed %d and capped %d controls (%v), want 0 and 2", missed, capped, err)
+	}
+	if n := len(res.Pages[typeset.MaxFields-1].Fields) + len(res.Pages[typeset.MaxFields].Fields); n != 1 {
+		t.Errorf("the pages around the document cap hold %d fields, want 1", n)
 	}
 }
 
@@ -115,7 +166,7 @@ func TestAttach_StopsOnCancel(t *testing.T) {
 	res := &layout.Result{Pages: []*typeset.Page{page}, Structure: root}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := Attach(ctx, res, []*Control{{ID: NodeID(0)}}); !errors.Is(err, context.Canceled) {
+	if _, _, err := Attach(ctx, res, []*Control{{ID: NodeID(0)}}); !errors.Is(err, context.Canceled) {
 		t.Errorf("Attach on a cancelled context = %v, want context.Canceled", err)
 	}
 	if err := locate(ctx, res.Pages, []*formElem{{elem: root.Kids[0], page: -1}}, nil); !errors.Is(err, context.Canceled) {

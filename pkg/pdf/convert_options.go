@@ -1115,10 +1115,11 @@ func WithComments(view models.Comments) OfficeOption {
 // of a sheet laid out from the right prints whole, without its field,
 // with a [models.WarningFormFieldOmitted].
 //
-// A page writes at most 4,096 fields and a document 100,000. A sheet or a
-// slide prints the controls past them without their fields, with a
-// warning; a DOCX or ODT source that holds more fails the conversion with
-// [ErrConvertInputTooLarge].
+// A page writes at most 4,096 fields and a document 100,000. The controls
+// past them print as they show, without their fields, with a
+// [models.WarningLimitReached]. A field's name, description, value and
+// each option are cut at 16 KiB, and its options at 8,191, with the same
+// warning.
 //
 // A control a field does not take prints as it shows: a DOCX content
 // control around paragraphs or table rows, a picture, building block,

@@ -227,8 +227,8 @@ func (k convertKind) name() string {
 // picture past [models.Limits.MaxImagePixels], the resources of an HTML
 // source past the counts of [WithResources], the rows and columns past a
 // sheet's size, the comments and index entries past the counts their
-// options state, the form fields of a sheet or a slide past the counts of
-// [WithFormFields], a paragraph's tab stops past 64, a CSS
+// options state, the form fields past the counts of [WithFormFields], a
+// paragraph's tab stops past 64, a CSS
 // font-family list's families past 64. Each cut is reported with a
 // warning, most as a [models.WarningLimitReached].
 //

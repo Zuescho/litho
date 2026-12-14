@@ -3,7 +3,6 @@ package pdf
 import (
 	"bytes"
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -56,21 +55,41 @@ func TestConvert_CommentsPastThePageCapOfAText(t *testing.T) {
 }
 
 // TestConvert_FormFieldsPastThePageCapOfAText holds what [WithFormFields]
-// states of a text document: a page that would write more than 4,096
-// fields fails the conversion with [ErrConvertInputTooLarge], where a
-// sheet or a slide prints the rest without their fields.
+// states of a text document: past 4,096 fields on one page the rest print
+// without their fields, with a warning, and the conversion goes on.
 func TestConvert_FormFieldsPastThePageCapOfAText(t *testing.T) {
 	box := `<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val=""/><w:enabled/>` +
 		`<w:checkBox><w:size w:val="6"/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
 		`<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r>` +
 		`<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:fldChar w:fldCharType="end"/></w:r>`
 	src := wordDOCX(t, `<w:p><w:pPr><w:spacing w:after="0" w:line="80" w:lineRule="exact"/></w:pPr>`+strings.Repeat(box, 4097)+`</w:p>`)
-	_, err := FromDOCX(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithFormFields(true)).WriteTo(context.Background(), new(bytes.Buffer))
-	if !errors.Is(err, ErrConvertInputTooLarge) || !IsInvalidInput(err) {
-		t.Fatalf("err = %v, want ErrConvertInputTooLarge", err)
+	ctx := context.Background()
+	var out bytes.Buffer
+	rep, err := FromDOCX(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t)), WithFormFields(true)).WriteTo(ctx, &out)
+	if err != nil {
+		t.Fatalf("WriteTo: %v", err)
 	}
-	if _, err := FromDOCX(bytes.NewReader(src), WithConvertFontDirs(convertFontDir(t))).WriteTo(context.Background(), new(bytes.Buffer)); err != nil {
-		t.Fatalf("without form fields: %v", err)
+	if rep.Pages != 1 {
+		t.Fatalf("pages = %d, want the controls on one page", rep.Pages)
+	}
+	warned := false
+	for _, w := range rep.Warnings {
+		warned = warned || w.Code == models.WarningLimitReached
+	}
+	if !warned {
+		t.Errorf("warnings = %v, want a %s", rep.Warnings, models.WarningLimitReached)
+	}
+	r, err := Open(ctx, bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	annots, err := r.ExtractAnnotations(ctx, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(annots) != 4096 {
+		t.Errorf("widgets = %d, want 4096", len(annots))
 	}
 }
 

@@ -174,15 +174,18 @@ func markStyle(g frameGeom) *css.Style {
 }
 
 // attachControls makes the controls of b into the form fields of the pages
-// of res, warning of those that stay printed without a field. It fails as
-// formfield.Attach does.
+// of res, warning of those that stay printed without a field, past the
+// caps included. It fails as formfield.Attach does.
 func (b *builder) attachControls(res *layout.Result) error {
-	missed, err := formfield.Attach(b.ctx, res, b.controls)
+	missed, capped, err := formfield.Attach(b.ctx, res, b.controls)
 	if err != nil {
 		return err
 	}
 	if missed > 0 && len(b.controls) > 0 {
 		b.warn("form-field", warn.FormFieldOmitted, warn.Approximated, "a form control that spans pages or shows nothing is printed without its field")
+	}
+	if capped > 0 {
+		b.warn("form-field-cap", warn.LimitReached, warn.Omitted, formfield.CapMessage)
 	}
 	return nil
 }
