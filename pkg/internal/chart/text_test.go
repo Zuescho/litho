@@ -3,8 +3,11 @@ package chart
 import (
 	"context"
 	"math"
+	"os"
+	"path/filepath"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -12,7 +15,7 @@ import (
 // word longer than a column between its letters, a space inside a column
 // taking a cell and the spaces that end a column dropped.
 func TestStackLetters(t *testing.T) {
-	rd := &renderer{ctx: context.Background(), fonts: ahem(t)}
+	rd := &renderer{ctx: context.Background(), fonts: ahem(t), c: &Chart{}}
 	st := TextStyle{Size: 10}
 	pitch := officeStackPitch * 10
 	for _, tc := range []struct {
@@ -118,6 +121,40 @@ func TestRender_OfficeUnderline(t *testing.T) {
 		b := bounds(bars[0])
 		if math.Abs(b.X-base.X) > 1e-6 || math.Abs(b.Width-40) > 1e-6 || math.Abs(b.Y-base.Y-officeUnderlineGap*20) > 1e-6 || math.Abs(b.Height-officeUnderlineThickness*20) > 1e-6 {
 			t.Errorf("underline %+v under the baseline at %+v, want 40 wide, %.3f below, %.3f thick", b, base, officeUnderlineGap*20, officeUnderlineThickness*20)
+		}
+	}
+}
+
+// TestRender_OfficeNoLigatures sets chart text letter by letter under
+// Office's rules and with the face's common ligatures under LibreOffice's:
+// "fit" in Carlito is three glyphs, or two with its fi ligature.
+func TestRender_OfficeNoLigatures(t *testing.T) {
+	dir := filepath.Join("..", "..", "..", "test", "integration", "testdata", "fonts", "carlito-20230309")
+	if _, err := os.Stat(dir); err != nil {
+		t.Skip("fixture fonts not fetched (make corpus-fetch CORPUS=fonts)")
+	}
+	fonts, err := text.NewFonts(context.Background(), nil, []string{dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		rules Rules
+		want  int
+	}{
+		{OfficeRules, 3},
+		{LibreOfficeRules, 2},
+	} {
+		c := officeChart(1, 2, 3)
+		c.Rules = tc.rules
+		c.Title = &Title{Text: "fit", Style: TextStyle{Families: []string{"Carlito"}, Size: 20}}
+		n := -1
+		walk(Render(context.Background(), fonts, c, chartRect), 0, func(f typeset.Fragment, _ int) {
+			if tx, ok := f.(*typeset.Text); ok && textOf(tx) == "fit" {
+				n = len(tx.Glyphs)
+			}
+		})
+		if n != tc.want {
+			t.Errorf("rules %v: \"fit\" in %d glyphs, want %d", tc.rules, n, tc.want)
 		}
 	}
 }

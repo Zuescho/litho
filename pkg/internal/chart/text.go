@@ -87,6 +87,38 @@ func textStyle(st TextStyle) text.Style {
 	return text.Style{Families: st.Families, Size: size, Weight: w, Italic: st.Italic, Color: col, NoKerning: st.NoKerning}
 }
 
+// shapeStyle is textStyle for the text stack's shaping of a text in st:
+// under [OfficeRules] without the font's common ligatures
+// (officeNoLigatures).
+func (rd *renderer) shapeStyle(st TextStyle) text.Style {
+	ts := textStyle(st)
+	if rd.office() {
+		ts.Settings = officeNoLigatures
+	}
+	return ts
+}
+
+// officeNoLigatures are the font settings of chart text under
+// [OfficeRules]: the common ligatures, liga and clig, off (CSS Fonts 4,
+// 6.4 no-common-ligatures). Office sets a chart's letters one glyph each,
+// where Carlito, Calibri's stand-in, joins fi, ff, fl, ft, ti, tf and tt.
+// Shared, never modified.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx, libreoffice/xlsx, openxmlsdk/xlsx, poi/xlsx: 59 words of
+//     chart text holding fi, ff, fl, ft, ti, tf or tt in 22 documents
+//     ("Satisfied", "Effectiveness", "Diversified", "profit") print in
+//     Excel's references letter by letter: no font of the 22 maps a glyph
+//     to two letters.
+//   - litho/docx and probe, docx: 11 such words in 6 documents
+//     ("Observations", "deviation", "Scatter", "negative"), Word's
+//     references and the printed d54 themeless probe alike.
+//   - litho/pptx, libreoffice/pptx: 21 such words in 11 documents
+//     ("offered", "config", "first", "filled"), PowerPoint's references
+//     alike.
+var officeNoLigatures = &text.FontSettings{Features: []text.Feature{{Tag: "liga"}, {Tag: "clig"}}}
+
 // measure lays s out in st, breaking lines no wider than maxW points (0
 // for no limit). It returns nil for an empty text or one the text stack
 // cannot lay out.
@@ -101,7 +133,7 @@ func (rd *renderer) measure(s string, st TextStyle, maxW float64) *block {
 	if !numeric.Positive(maxW) {
 		maxW = 1e4
 	}
-	ts := textStyle(st)
+	ts := rd.shapeStyle(st)
 	if rd.office() && maxW < 1e4 && officeJoins(s) {
 		s = rd.officeLines(s, ts, maxW)
 	}
@@ -322,7 +354,7 @@ func (rd *renderer) stackLetters(s string, st TextStyle, maxH float64) *block {
 	if len(r) > maxLabelRunes {
 		r = r[:maxLabelRunes]
 	}
-	ts := textStyle(st)
+	ts := rd.shapeStyle(st)
 	pitch := float64(officeStackPitch * ts.Size)
 	rows := maxLabelRunes
 	if numeric.Positive(maxH) && maxH < float64(float64(maxLabelRunes)*pitch) {
