@@ -142,6 +142,10 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 		}
 		return stretchedSVG(doc, w, h)
 	}
+	if name := odf.UndrawnFormat(data); name != "" {
+		r.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
+		return nil
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		r.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")

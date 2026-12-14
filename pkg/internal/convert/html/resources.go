@@ -428,6 +428,9 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 	if isSVG(u, data) || f.mediaType == "image/svg+xml" {
 		return r.decodeSVG(ctx, u, data)
 	}
+	if imagefile.Sniff(data) == imagefile.ICO {
+		return r.decodeIcon(ctx, data)
+	}
 	if name := unsupportedFormat(data, f.mediaType); name != "" {
 		return nil, fmt.Errorf("%w: %s", errFormatUnsupported, name)
 	}
@@ -523,6 +526,28 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 	}
 	pic.Source = src
 	return pic, nil
+}
+
+// decodeIcon reads an ICO file's largest image, the one Chromium draws
+// whatever size the page gives the picture, at its pixel size: an icon
+// states no resolution. Its size is checked against the pixel cap before
+// it is decoded and its pixels charged to the budget while they decode.
+func (r *resources) decodeIcon(ctx context.Context, data []byte) (*layout.Picture, error) {
+	var pic *layout.Picture
+	_, err := imagefile.Read(ctx, data, imagefile.ICO, imagefile.Options{PDF14: r.pdf14}, func(p *imagefile.Picture) error {
+		pic = &layout.Picture{Width: float64(p.Width) * css.Pt, Height: float64(p.Height) * css.Pt, Source: p.Source}
+		return nil
+	})
+	switch {
+	case err == nil:
+		return pic, nil
+	case errors.Is(err, limits.ErrPictureTooLarge):
+		return nil, fmt.Errorf("%w: %w", errTooManyPx, err)
+	case errors.Is(err, imagefile.ErrMalformed), errors.Is(err, imagefile.ErrUnsupported):
+		return nil, pictureDataError{fmt.Errorf("reading the ICO image: %w", err)}
+	default:
+		return nil, err
+	}
 }
 
 // dctModel reports a JPEG colour model the backend writes as a DCTDecode

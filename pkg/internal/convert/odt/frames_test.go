@@ -4,13 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"image"
+	"image/png"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestDuplicateFrames checks that a frame repeating the name and place of
@@ -761,5 +766,32 @@ func TestConvert_NoWordBrokenBesideAFrame(t *testing.T) {
 	}
 	if n != 4 {
 		t.Errorf("%d runs at 18 points, want 4", n)
+	}
+}
+
+// TestFramePictures_IconAndJPEG2000 checks that an ICO and a JPEG 2000
+// picture, which Writer prints as its broken-picture placeholder, are left
+// out with a warning naming their format.
+func TestFramePictures_IconAndJPEG2000(t *testing.T) {
+	gray := image.NewGray(image.Rect(0, 0, 4, 4))
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, gray); err != nil {
+		t.Fatal(err)
+	}
+	frame := `<text:p><draw:frame draw:name="I" text:anchor-type="as-char" svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/p"/></draw:frame></text:p>`
+	for name, data := range map[string][]byte{
+		"ICO":       imagetest.ICO(imagetest.ICOImage{Width: 4, Height: 4, Bits: 32, Data: buf.Bytes()}),
+		"JPEG 2000": imagetest.JPX(gray, imagetest.JPXOptions{}),
+	} {
+		b := newTestBuilder(t, doc{body: frame, pictures: map[string][]byte{"Pictures/p": data}})
+		root, _ := b.document(odfBody(b))
+		walkNodes(root, func(n *layout.Node) {
+			if n.Picture != nil {
+				t.Errorf("%s: a picture is drawn", name)
+			}
+		})
+		if len(b.warnings) != 1 || b.warnings[0].Code != warn.PictureFormatUnsupported || b.warnings[0].Message != name+" pictures are not drawn" {
+			t.Errorf("%s: warnings %+v, want one naming the format", name, b.warnings)
+		}
 	}
 }

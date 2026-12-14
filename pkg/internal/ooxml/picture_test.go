@@ -7,9 +7,12 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -86,3 +89,26 @@ const oneInchEMF = "\x01\x00\x00\x00\x58\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00
 // oneInchWMF is a placeable WMF of an inch square at 1440 units an inch
 // holding one rectangle.
 const oneInchWMF = "\xd7\xcd\xc6\x9a\x00\x00\x00\x00\x00\x00\xa0\x05\xa0\x05\xa0\x05\x00\x00\x00\x00\x00\x00\x01\x00\x09\x00\x00\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x07\x00\x00\x00\x1b\x04\xe8\x03\xe8\x03\x64\x00\x64\x00\x03\x00\x00\x00\x00\x00"
+
+// TestDecodePicture_IconAndJPEG2000 checks that an ICO picture draws its
+// largest image at 96 pixels an inch, that one past the pixel cap is an
+// unsupported picture, and that a JPEG 2000 picture, which LibreOffice
+// does not draw either, is one named as such.
+func TestDecodePicture_IconAndJPEG2000(t *testing.T) {
+	t.Parallel()
+	ico := imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: pngBytes(t, 16, 16)}, imagetest.ICOImage{Width: 48, Height: 48, Bits: 32, Data: pngBytes(t, 48, 48)})
+	pic, err := DecodePicture(context.Background(), ico, nil, "p")
+	if err != nil || pic.Source == nil || pic.Source.Width != 48 || pic.Width != 36 || pic.Height != 36 {
+		t.Fatalf("ICO = %+v, %v; want the 48-pixel image at 36pt", pic, err)
+	}
+	if _, err := DecodePicture(context.Background(), imagetest.ICOBomb(), nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !errors.Is(err, limits.ErrPictureTooLarge) {
+		t.Errorf("an icon past the pixel cap: %v", err)
+	}
+	if _, err := DecodePicture(context.Background(), imagetest.ICOOutside(), nil, "p"); err == nil || errors.Is(err, ErrUnsupportedPicture) {
+		t.Errorf("an icon whose image lies outside it: %v, want an unreadable picture", err)
+	}
+	jp2 := imagetest.JPX(image.NewGray(image.Rect(0, 0, 4, 4)), imagetest.JPXOptions{})
+	if _, err := DecodePicture(context.Background(), jp2, nil, "p"); !errors.Is(err, ErrUnsupportedPicture) || !strings.Contains(err.Error(), "JPEG 2000") {
+		t.Errorf("JPEG 2000: %v", err)
+	}
+}

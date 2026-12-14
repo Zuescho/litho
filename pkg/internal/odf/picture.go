@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
@@ -57,6 +58,21 @@ func (p *Package) embeddedBytes(ctx context.Context, img *Element, what string) 
 		return nil, fmt.Errorf("%w: a %s's binary data does not decode: %w", office.ErrMalformed, what, err)
 	}
 	return data, nil
+}
+
+// UndrawnFormat names the raster formats LibreOffice keeps in a document
+// and prints as its broken-picture placeholder, which the converters
+// leave out with a warning naming the format: "ICO" (the Windows icon
+// directory) and "JPEG 2000", told by their signatures; "" for any other.
+func UndrawnFormat(data []byte) string {
+	switch imagefile.Sniff(data) {
+	case imagefile.ICO:
+		return "ICO"
+	case imagefile.JPEG2000:
+		return "JPEG 2000"
+	case imagefile.Unknown, imagefile.PNG, imagefile.JPEG, imagefile.GIF, imagefile.WebP, imagefile.BMP, imagefile.TIFF, imagefile.SVG:
+	}
+	return ""
 }
 
 // IsPDF reports whether data is a PDF file by its header (ISO 32000-1,

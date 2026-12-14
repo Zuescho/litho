@@ -92,8 +92,8 @@ const (
 	WarningResourceFailed ConvertWarningCode = "resource-failed"
 	// WarningPictureFormatUnsupported is a picture in a format litho does
 	// not decode: SVM, an EMF that holds EMF+ records alone, AVIF, HEIF,
-	// JPEG XL, and inside a document JPEG 2000, ICO and CUR, or an unknown
-	// one. WMF and EMF pictures are drawn. It is left out; the message names
+	// JPEG XL, and inside a document JPEG 2000 and CUR, inside an
+	// OpenDocument one ICO too, or an unknown one. WMF and EMF pictures are drawn. It is left out; the message names
 	// the format when known. HTML,
 	// Markdown, DOCX, ODT, XLSX, ODS, PPTX and ODP report it.
 	//

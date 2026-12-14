@@ -248,8 +248,10 @@ func (k convertKind) name() string {
 //     drawing text; warped text of an unknown shape is drawn unwarped; ODP
 //     text glows and text shadows are left out.
 //   - Pictures in a format no decoder reads: SVM, an EMF of EMF+ records
-//     alone, AVIF, HEIF and JPEG XL, and within an HTML or Office document
-//     JPEG 2000 and ICO, which [FromImage] reads as files of their own.
+//     alone, AVIF, HEIF and JPEG XL, within an HTML or Office document JPEG
+//     2000, and within an OpenDocument file ICO too, which [FromImage]
+//     reads as files of their own and which Chromium or LibreOffice do not
+//     draw in a page either.
 //   - Values: a number, date or list format litho does not know prints in
 //     a default one.
 //   - CSS: a property, value or rule the cascade does not apply is
@@ -344,7 +346,8 @@ func FromText(src io.Reader, opts ...TextOption) *Conversion {
 //     [WithFinishedAnimations]. No transition runs.
 //   - Stylesheets, images and fonts are read from [WithResources], or
 //     fetched through [WithHTTPClient] for http and https URLs. PNG, JPEG,
-//     GIF, WebP, BMP, TIFF and SVG images are drawn, a JPEG or a PNG turned
+//     GIF, WebP, BMP, TIFF, ICO (its largest image, as Chromium draws an
+//     icon) and SVG images are drawn, a JPEG or a PNG turned
 //     as its EXIF orientation says; an image that cannot be read is
 //     replaced by its alt text. @font-face reads TrueType, OpenType, WOFF
 //     and WOFF2.

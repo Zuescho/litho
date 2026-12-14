@@ -16,6 +16,7 @@ import (
 	_ "golang.org/x/image/tiff" // registers TIFF with image.Decode
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/metafile"
@@ -29,9 +30,16 @@ import (
 const minPictureSide = 1e-3
 
 // PictureFormat names the format of picture data from its signature:
-// "png", "jpeg", "gif", "bmp", "tiff", "svg", "emf", "wmf", or "" when
-// unknown.
+// "png", "jpeg", "gif", "bmp", "tiff", "ico", "jpeg 2000", "svg", "emf",
+// "wmf", or "" when unknown.
 func PictureFormat(data []byte) string {
+	switch imagefile.Sniff(data) {
+	case imagefile.ICO:
+		return "ico"
+	case imagefile.JPEG2000:
+		return "jpeg 2000"
+	case imagefile.Unknown, imagefile.PNG, imagefile.JPEG, imagefile.GIF, imagefile.WebP, imagefile.BMP, imagefile.TIFF, imagefile.SVG:
+	}
 	switch {
 	case bytes.HasPrefix(data, []byte("\x89PNG")):
 		return "png"
@@ -60,7 +68,8 @@ func PictureFormat(data []byte) string {
 // size (96 pixels an inch for a raster picture, as Word and LibreOffice
 // size one without a resolution). JPEG pictures keep their bytes, other
 // raster pictures are encoded as they decode and keep no decoded pixels,
-// SVG, EMF and WMF draw as vectors with fonts, their drawing added to the
+// an ICO file draws its largest image (see [iconPicture]), SVG, EMF
+// and WMF draw as vectors with fonts, their drawing added to the
 // conversion's collector of picture warnings (see svg.Collect) under the
 // part name name. Any other format fails with [ErrUnsupportedPicture]; a
 // raster picture past the conversion's Limits.MaxImagePixels fails too. The decoded pixels are charged to the conversion's memory
@@ -82,6 +91,15 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		}
 		svg.Collect(ctx, mf, metafile.Label(data, name))
 		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw}, nil
+	case "ico":
+		pic, err := iconPicture(ctx, data)
+		if errors.Is(err, limits.ErrPictureTooLarge) || errors.Is(err, imagefile.ErrUnsupported) {
+			return nil, fmt.Errorf("%w: %w", ErrUnsupportedPicture, err)
+		}
+		return pic, err
+	case "jpeg 2000":
+		// LibreOffice and Chromium draw none.
+		return nil, fmt.Errorf("%w: JPEG 2000", ErrUnsupportedPicture)
 	case "":
 		return nil, fmt.Errorf("%w: unknown", ErrUnsupportedPicture)
 	}
@@ -120,6 +138,26 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		return nil, fmt.Errorf("encoding the %s picture: %w", format, err)
 	}
 	pic.Source = src
+	return pic, nil
+}
+
+// iconPicture returns the picture an ICO file draws: the largest image of
+// its directory, as Chromium draws an icon, at 96 pixels an inch, since an
+// icon states no resolution. The image is read by imagefile.Read, checked
+// against the pixel cap of ctx's memory budget before it is decoded and
+// charged to that budget while it decodes. Its samples are written as for
+// PDF 1.4, which every output version reads: 8 bits a sample, a colour
+// profile of a major version past 2 left out. It fails with Read's
+// errors.
+func iconPicture(ctx context.Context, data []byte) (*layout.Picture, error) {
+	var pic *layout.Picture
+	_, err := imagefile.Read(ctx, data, imagefile.ICO, imagefile.Options{PDF14: true}, func(p *imagefile.Picture) error {
+		pic = &layout.Picture{Width: float64(p.Width) * css.Pt, Height: float64(p.Height) * css.Pt, Source: p.Source}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
 	return pic, nil
 }
 

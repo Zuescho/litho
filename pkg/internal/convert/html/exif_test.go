@@ -8,8 +8,10 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // exifSegment returns an APP1 segment whose IFD0 holds the orientation o,
@@ -90,4 +92,28 @@ func FuzzUnsupportedFormat(f *testing.F) {
 	f.Fuzz(func(_ *testing.T, data []byte, mediaType string) {
 		_ = unsupportedFormat(data, mediaType)
 	})
+}
+
+// TestPrepare_DrawsTheLargestIcon checks that an ICO picture draws its
+// largest image at its pixel size, as Chromium draws it whatever size the
+// page gives it, and that an icon past the pixel cap or whose image lies
+// outside it is left out with the warning of its fault.
+func TestPrepare_DrawsTheLargestIcon(t *testing.T) {
+	t.Parallel()
+	ico := imagetest.ICO(imagetest.ICOImage{Width: 16, Height: 16, Bits: 32, Data: pngBytes(t, 16, 16)}, imagetest.ICOImage{Width: 48, Height: 48, Bits: 32, Data: pngBytes(t, 48, 48)})
+	fsys := fstest.MapFS{"a.ico": {Data: ico}, "bomb.ico": {Data: imagetest.ICOBomb()}, "outside.ico": {Data: imagetest.ICOOutside()}}
+	p := prep(t, `<img id=a src=a.ico><img id=s src=a.ico style="width:16px;height:16px"><img src=bomb.ico alt=b><img src=outside.ico alt=o>`, Options{Resources: fsys})
+	for _, id := range []string{"a", "s"} {
+		pic := byID(t, p.root, id).Picture
+		if pic == nil {
+			t.Fatalf("%s: no picture: %+v", id, p.warnings)
+		}
+		if pic.Width != 48*css.Pt || pic.Height != 48*css.Pt {
+			t.Errorf("%s: size %v by %v", id, pic.Width, pic.Height)
+		}
+		checkSize(t, id, pic.Source, 48, 48)
+	}
+	if !hasWarning(p.warnings, warn.LimitReached, "bomb.ico") || !hasWarning(p.warnings, warn.PictureUnreadable, "outside.ico") {
+		t.Errorf("warnings %+v, want the bomb at the cap and the other unreadable", p.warnings)
+	}
 }

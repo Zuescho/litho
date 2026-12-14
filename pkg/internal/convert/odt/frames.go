@@ -182,6 +182,10 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		}
 		return &layout.Picture{Width: w, Height: h, Vector: doc.Draw}
 	}
+	if name := odf.UndrawnFormat(data); name != "" {
+		b.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
+		return nil
+	}
 	cfg, format, err := image.DecodeConfig(bytes.NewReader(data))
 	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
 		b.warn("picture-format", warn.PictureFormatUnsupported, warn.Omitted, "a picture in an unknown format is not drawn")

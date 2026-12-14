@@ -46,7 +46,7 @@ func TestWithRequiredResources_FailsEveryLoadThatFails(t *testing.T) {
 	files := fstest.MapFS{
 		"a.png":    {Data: pic},
 		"bad.png":  {Data: []byte("\x89PNG\r\n\x1a\nbroken")},
-		"a.ico":    {Data: []byte{0, 0, 1, 0, 1, 0, 16, 16, 0, 0}},
+		"a.jp2":    {Data: []byte{0, 0, 0, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}},
 		"bad.ttf":  {Data: []byte("\x00\x01\x00\x00broken")},
 		"face.ttf": {Data: convertTestFont()},
 	}
@@ -83,7 +83,7 @@ func TestWithRequiredResources_FailsEveryLoadThatFails(t *testing.T) {
 		{"font no text uses", `<style>@font-face { font-family: F; src: url(gone.ttf) }</style><p>x`, []HTMLOption{WithResources(files)}, models.WarningFontNotLoaded, "gone.ttf", true},
 		{"resource past the size cap", `<img src="big.png" alt=x>`, []HTMLOption{WithResources(big)}, models.WarningLimitReached, "big.png", true},
 		{"picture that does not decode", `<img src="bad.png" alt=x>`, []HTMLOption{WithResources(files)}, models.WarningPictureUnreadable, "bad.png", false},
-		{"picture format litho does not read", `<img src="a.ico" alt=x>`, []HTMLOption{WithResources(files)}, models.WarningPictureFormatUnsupported, "ICO", false},
+		{"picture format litho does not read", `<img src="a.jp2" alt=x>`, []HTMLOption{WithResources(files)}, models.WarningPictureFormatUnsupported, "JPEG 2000", false},
 		{"picture past the pixel cap", `<img src="a.png" alt=x>`, []HTMLOption{WithResources(files), WithConvertLimits(models.Limits{MaxImagePixels: 50})}, models.WarningLimitReached, "a.png", false},
 		{"font program that does not parse", `<style>@font-face { font-family: F; src: url(bad.ttf) } p { font-family: F }</style><p>x`, []HTMLOption{WithResources(files)}, models.WarningFontNotLoaded, "bad.ttf", false},
 	} {

@@ -217,16 +217,17 @@
 // # Content
 //
 //   - Text, <br> as a forced break, <wbr> as a break opportunity.
-//   - <img> in PNG, JPEG, GIF (its first frame), WebP, BMP and TIFF, at its
-//     pixel size at 96 dpi unless styled otherwise. A JPEG is embedded as
+//   - <img> in PNG, JPEG, GIF (its first frame), WebP, BMP, TIFF and ICO
+//     (its largest image, which Chromium draws at any size the page gives
+//     it), at its pixel size at 96 dpi unless styled otherwise. A JPEG is embedded as
 //     it is, unless its EXIF orientation turns it, which applies as
 //     Chromium's default image-orientation: from-image does (CSS Images
 //     3, 5.3); image-orientation: none is not read. An image that cannot
 //     be read is replaced by its alt text, framed by the img's own
 //     borders, padding and background, or by its empty box when it has
-//     none, with a warning. AVIF, JPEG XL
-//     and ICO, which Chromium draws, have no decoder and are reported as
-//     such.
+//     none, with a warning. AVIF, JPEG XL and CUR, which Chromium draws,
+//     have no decoder and are reported as such, and so is JPEG 2000, which
+//     Chromium does not draw either.
 //   - SVG, as an <img>, a background or list-style image, or an inline
 //     <svg> element, drawn as vector graphics by the svg package at the
 //     size its width, height and viewBox give it (CSS Images 3, 4.3), with

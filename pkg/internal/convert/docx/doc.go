@@ -112,8 +112,9 @@
 // and lines, and groups are drawn, in DrawingML and in VML: VML groups
 // with their coordinate spaces, text boxes, pictures, and shapes with
 // their fill, opacity and stroke. Charts, Office 2016 charts included,
-// draw from their chart parts. PNG, JPEG, GIF, BMP, TIFF and SVG pictures
-// decode; EMF, WMF, SmartArt and embedded objects without a fallback
+// draw from their chart parts. PNG, JPEG, GIF, BMP, TIFF, ICO (its
+// largest image) and SVG pictures decode; JPEG 2000 pictures are left out
+// with a warning; EMF, WMF, SmartArt and embedded objects without a fallback
 // picture are left out with a warning.
 //
 // # Notes, links and revisions

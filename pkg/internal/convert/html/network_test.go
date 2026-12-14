@@ -119,7 +119,8 @@ func TestPrepare_ReportsHTTPFailures(t *testing.T) {
 		"/pic.svg":   {ctype: "image/svg+xml", body: []byte("<svg/>")},
 		"/pic":       {ctype: "image/svg+xml", body: []byte(" <svg/>")},
 		"/pic.avif":  {ctype: "image/avif", body: []byte("\x00\x00\x00\x1cftypavif")},
-		"/fav.ico":   {ctype: "image/x-icon", body: []byte{0, 0, 1, 0, 1, 0, 16, 16}},
+		"/pointer":   {ctype: "image/x-icon", body: []byte{0, 0, 2, 0, 1, 0, 16, 16}},
+		"/pic.jp2":   {ctype: "image/jp2", body: []byte{0, 0, 0, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}},
 	})
 	for _, tc := range []struct {
 		src  string
@@ -131,7 +132,8 @@ func TestPrepare_ReportsHTTPFailures(t *testing.T) {
 		{`<link rel=stylesheet href="boom.css">`, warn.ResourceHTTPStatus, "500"},
 		{`<link rel=stylesheet href="plain.css">`, warn.ResourceFailed, "text/plain"},
 		{`<img src="pic.avif" alt=a>`, warn.PictureFormatUnsupported, "AVIF"},
-		{`<img src="fav.ico" alt=a>`, warn.PictureFormatUnsupported, "ICO"},
+		{`<img src="pointer" alt=a>`, warn.PictureFormatUnsupported, "CUR"},
+		{`<img src="pic.jp2" alt=a>`, warn.PictureFormatUnsupported, "JPEG 2000"},
 		{`<img src="file:///etc/passwd" alt=a>`, warn.ResourceRefused, "file:"},
 	} {
 		p := prep(t, tc.src, Options{BaseURL: ts.URL + "/", HTTPClient: ts.Client()})
