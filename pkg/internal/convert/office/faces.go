@@ -86,6 +86,11 @@ type face struct {
 //     rounds the same underlines to its 0.72-point grid: Calibri 6.5 to
 //     44, Tahoma 10.8, Verdana bold 24, Arial bold 18 (litho/pptx
 //     hyperlinks: Calibri 24 2.88 below the baseline, 1.44 thick).
+//   - litho/xlsx, libreoffice/xlsx, openxmlsdk/xlsx, poi/xlsx: Excel
+//     rounds them to its printer's 600 dots an inch: 165 of 194 cell
+//     underlines, Calibri 8 to 18, Arial 7.5 to 11, Times New Roman 10,
+//     Verdana 10, regular and bold (Calibri 8 0.96 below the baseline,
+//     0.48 thick).
 var faces = [...]face{
 	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
 	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048},

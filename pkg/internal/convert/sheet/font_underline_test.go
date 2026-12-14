@@ -8,9 +8,9 @@ import (
 )
 
 // TestFont_ExcelUnderline checks where a cell's single underline draws
-// under Excel's rules: Calibri's and Arial's line below the baseline and
-// its thickness on Excel's printer grid, the face's own metrics for
-// another face and under Calc's rules.
+// under Excel's rules: the line below the baseline and its thickness of a
+// face Office was measured on, on Excel's printer grid, the face's own
+// metrics for another face and under Calc's rules.
 func TestFont_ExcelUnderline(t *testing.T) {
 	near := func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 	for _, tc := range []struct {
@@ -24,6 +24,9 @@ func TestFont_ExcelUnderline(t *testing.T) {
 		{"Calibri", 10, true, true, 1.08, 0.60},
 		{"Arial", 11, false, true, 1.20, 0.84},
 		{"Arial", 10, true, true, 1.08, 1.08},
+		{"Calibri", 8, false, true, 0.96, 0.48},
+		{"Times New Roman", 10, false, true, 1.08, 0.48},
+		{"Verdana", 10, false, true, 0.84, 0.60},
 		{"Cambria", 11, false, true, 0, 0},
 		{"Calibri", 11, false, false, 0, 0},
 	} {
