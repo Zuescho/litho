@@ -672,7 +672,10 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	}
 	para := b.paragraph(&d, f, pitch, align, paraTurn{rtl: b.cellRTL(st, rg)})
 	if b.doc.ExcelRules && d.wrap && st.Align.Vertical == VTop {
-		b.keepShownLines(para, u.h-padTop-shift, pitch)
+		n := b.keepShownLines(para, u.h-padTop-shift, pitch)
+		// The last line kept may cross the row's bottom, where the
+		// cell's clip cuts it.
+		b.textBottom = max(b.textBottom, u.y+padTop+shift+float64(float64(n)*pitch))
 	}
 	ik := innerKey{left: boxX - cx0, width: math.Max(boxW, 0.01), height: u.h, top: padTop, bottom: padBottom, vertical: st.Align.Vertical, shift: shift}
 	inner := b.innerStyle(ik)
@@ -689,17 +692,25 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 
 // keepShownLines keeps, of the wrapped lines of the paragraph para set
 // pitch points apart from the top of a room h points tall, those that
-// start inside it: Excel writes no line of a top-aligned cell that starts
-// below the cell, where the cell's clip would hide it whole.
+// start inside it, and returns how many it keeps at most, 0 when it
+// clamps nothing: Excel writes no line of a top-aligned cell that starts
+// below the cell, where the cell's clip would hide it whole, and writes
+// the last line that starts inside it though it crosses the cell's
+// bottom.
 //
 // # Corpus evidence
 //
 //   - litho/xlsx: real_invoice writes the first of the two and three
 //     wrapped lines of its top-aligned descriptions and rich_text the first
 //     of three, in rows of 14.52 points, and no word of the others.
-func (b *pageBuilder) keepShownLines(para *layout.Node, h, pitch float64) {
+//   - libreoffice/xlsx: sc/row-index-1-based.xlsx, B2, top-aligned
+//     wrapped Arial 10 of three lines in a custom row of 38.25 points:
+//     Excel prints the third line, its glyphs ending 2.2 points above the
+//     row's bottom, its line box past it, on a page whose cells end at
+//     that row.
+func (b *pageBuilder) keepShownLines(para *layout.Node, h, pitch float64) int {
 	if !numeric.PositiveFinite(pitch) || !numeric.Finite(h) {
-		return
+		return 0
 	}
 	// A page is at most maxSide points tall: more lines than it holds a
 	// hundredth of a point apart clamp nothing.
@@ -707,6 +718,7 @@ func (b *pageBuilder) keepShownLines(para *layout.Node, h, pitch float64) {
 	st := *para.Style
 	st.LineClamp.MaxLines = 1 + numeric.ClampInt(lines, 0, math.MaxInt-1)
 	para.Style = &st
+	return st.LineClamp.MaxLines
 }
 
 // excelScriptShift returns how far down Excel moves the text of a cell

@@ -906,22 +906,26 @@ func TestConvert_ExcelWrappedPitch(t *testing.T) {
 
 // TestConvert_ExcelTopLinesShown locks the wrapped lines Excel writes of a
 // top-aligned cell: those that start inside the cell, the first alone in a
-// standard row, every one in a row tall enough.
+// standard row, every one in a row tall enough, the last one that starts
+// inside the cell though it crosses the bottom of the page's last row.
 func TestConvert_ExcelTopLinesShown(t *testing.T) {
 	st := &Style{Font: Font{Families: []string{"Carlito"}, Size: 11}, Align: Alignment{Wrap: true, Vertical: VTop}}
 	for _, tc := range []struct {
 		name   string
 		height float64
+		last   bool
 		want   []string
 	}{
-		{"standard row", 14.52, []string{"alpha "}},
-		{"two rows", 29.04, []string{"alpha ", "beta "}},
-		{"tall row", 200, []string{"alpha ", "beta ", "gamma"}},
+		{"standard row", 14.52, false, []string{"alpha "}},
+		{"two rows", 29.04, false, []string{"alpha ", "beta "}},
+		{"tall row", 200, false, []string{"alpha ", "beta ", "gamma"}},
+		{"last row", 40, true, []string{"alpha ", "beta ", "gamma"}},
 	} {
-		sh := &Sheet{Name: "S", DefaultColumnWidth: 44, Rows: []Row{
-			{Index: 0, Height: tc.height, CustomHeight: true, Cells: []Cell{textCell(0, "alpha beta gamma", st)}},
-			{Index: 1, Height: 14.52, CustomHeight: true, Cells: []Cell{textCell(0, "zeta", nil)}},
-		}}
+		rows := []Row{{Index: 0, Height: tc.height, CustomHeight: true, Cells: []Cell{textCell(0, "alpha beta gamma", st)}}}
+		if !tc.last {
+			rows = append(rows, Row{Index: 1, Height: 14.52, CustomHeight: true, Cells: []Cell{textCell(0, "zeta", nil)}})
+		}
+		sh := &Sheet{Name: "S", DefaultColumnWidth: 44, Rows: rows}
 		got := texts(convert(t, excelDoc(sh), office.Options{}).Pages[0])
 		got = slices.DeleteFunc(got, func(s string) bool { return s == "zeta" })
 		if strings.Join(got, "|") != strings.Join(tc.want, "|") {
