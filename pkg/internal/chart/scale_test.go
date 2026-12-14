@@ -174,3 +174,40 @@ func TestScale_TicksStopAtTheIntervalCap(t *testing.T) {
 		t.Errorf("logarithmic: %d ticks, want %d", n, maxIntervals+1)
 	}
 }
+
+// TestAutoScale_FiniteNearTheFloatRange checks that an automatic scale
+// over values near the float range keeps finite ends and a finite unit,
+// whatever count of intervals it may take: rounded out to a unit near
+// the range, the ends and the unit pass it, and every value would fall at
+// NaN on the page.
+func TestAutoScale_FiniteNearTheFloatRange(t *testing.T) {
+	ranges := [][2]float64{{-5e307, 4.9e307}, {-1.7e308, 1.7e308}, {1e308, 1.79e308}, {-1.79e308, -1e308}, {0, 1.79e308}, {-1.79e308, 0}}
+	for _, r := range ranges {
+		for maxCount := 1; maxCount <= 3; maxCount++ {
+			for mask := range 8 {
+				opt := scaleOptions{maxCount: maxCount, zero: mask&1 != 0, border: mask&2 != 0, twentieth: mask&4 != 0}
+				sc := autoScale(nil, r[0], r[1], opt)
+				if !finiteAll(sc.min, sc.max, sc.major, sc.max-sc.min) || sc.major <= 0 {
+					t.Errorf("%v, %+v: scale %+v", r, opt, sc)
+					continue
+				}
+				for _, v := range sc.ticks() {
+					if f := sc.frac(v); !finiteAll(v, f) {
+						t.Errorf("%v, %+v: tick %v at %v", r, opt, v, f)
+						break
+					}
+				}
+			}
+		}
+	}
+}
+
+// finiteAll reports whether every one of vs is finite.
+func finiteAll(vs ...float64) bool {
+	for _, v := range vs {
+		if math.IsNaN(v) || math.IsInf(v, 0) {
+			return false
+		}
+	}
+	return true
+}

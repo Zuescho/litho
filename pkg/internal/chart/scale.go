@@ -278,10 +278,15 @@ func autoScale(ax *Axis, lo, hi float64, opt scaleOptions) scale {
 		aMin, aMax = -aMax, -aMin
 	}
 	sc.min, sc.max, sc.major = aMin, aMax, dist
+	if !numeric.Finite(sc.max - sc.min) {
+		// Rounded out to a unit near the float range, an end passes it:
+		// the axis keeps the values' span, which is finite.
+		sc.min, sc.max = lo, hi
+	}
 	if !above(sc.max, sc.min) {
 		sc.max = sc.min + 1
 	}
-	if !numeric.Positive(sc.major) || (sc.max-sc.min)/sc.major > maxIntervals {
+	if !numeric.PositiveFinite(sc.major) || (sc.max-sc.min)/sc.major > maxIntervals {
 		sc.major = (sc.max - sc.min) / maxAutoTicks
 	}
 	return sc
