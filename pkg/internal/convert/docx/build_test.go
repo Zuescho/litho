@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -304,5 +305,27 @@ func TestBlocks_PageBreakBeforeTable(t *testing.T) {
 	b := build(t, body, nil)
 	if p := role(role(b.root, "TD")[0], "P"); len(p) != 1 || p[0].Style.BreakBefore == css.Page {
 		t.Error("the cell's paragraph carries the break")
+	}
+}
+
+// TestTabs_StopsBounded keeps at most maxTabStops of a paragraph's tab
+// stops, its own and its style's alike, so that a list of a hundred
+// thousand costs the layout no more than a list of a few dozen.
+func TestTabs_StopsBounded(t *testing.T) {
+	t.Parallel()
+	var stops strings.Builder
+	stops.WriteString(`<w:tabs>`)
+	for i := range 100_000 {
+		fmt.Fprintf(&stops, `<w:tab w:val="left" w:pos="%d"/>`, (i*7919)%20000)
+	}
+	stops.WriteString(`</w:tabs>`)
+	styles := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:styleId="T"><w:pPr>` + stops.String() + `</w:pPr></w:style></w:styles>`}
+	body := `<w:p><w:pPr><w:pStyle w:val="T"/>` + stops.String() + `</w:pPr><w:r><w:t>a</w:t><w:tab/><w:t>b</w:t></w:r></w:p>`
+	ps := role(build(t, body, styles).root, "P")
+	if len(ps) != 1 {
+		t.Fatalf("%d paragraphs", len(ps))
+	}
+	if n := len(ps[0].Style.TabStops); n == 0 || n > maxTabStops+1 {
+		t.Errorf("the paragraph keeps %d tab stops, want 1 to %d", n, maxTabStops+1)
 	}
 }

@@ -586,6 +586,13 @@ type paraProps struct {
 	mark *runProps
 }
 
+// maxTabStops bounds the tab stops a paragraph's properties keep, its
+// own and those its styles pass on, in document order. Anti-DoS guard, not
+// spec-mandated: the layout sorts them and every run's style carries and
+// hashes them, so a list of n costs n squared; the corpora's paragraphs and
+// styles state at most 16, and Writer's paragraphs keep 64 as well.
+const maxTabStops = 64
+
 // merge returns p with the properties o sets laid over it; the tab stops
 // accumulate, a clear removing an inherited stop at its position.
 func (p paraProps) merge(o *paraProps) paraProps {
@@ -658,7 +665,7 @@ func (p paraProps) merge(o *paraProps) paraProps {
 			}
 		}
 		for _, n := range o.tabs {
-			if !n.clear {
+			if !n.clear && len(tabs) < maxTabStops {
 				tabs = append(tabs, n)
 			}
 		}
@@ -777,7 +784,7 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			}
 		case "tabs":
 			for _, t := range c.Kids() {
-				if !t.Is(w, "tab") {
+				if !t.Is(w, "tab") || len(p.tabs) >= maxTabStops {
 					continue
 				}
 				if ts, ok := parseTab(t); ok {
