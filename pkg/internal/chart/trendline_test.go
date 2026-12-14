@@ -320,3 +320,35 @@ func textOf(tx *typeset.Text) string {
 	}
 	return s
 }
+
+// TestRender_TrendlineForecastPastTheFloatRange checks that a forecast
+// that lands past the float range on the page draws no point there: a
+// power trendline over abscissas near 1e300 forecast 1e308 past them
+// maps its far end to an infinite coordinate, which makes a path the page
+// refuses.
+func TestRender_TrendlineForecastPastTheFloatRange(t *testing.T) {
+	const n = 1000
+	xs, ys := make([]Value, n), make([]Value, n)
+	for i := range n {
+		xs[i], ys[i] = Num(float64(i)*1e300), Num(float64((i*7919)%1000+1))
+	}
+	st := &Stroke{Color: red, Width: 1}
+	axes := plainAxes()
+	axes[0].Kind, axes[0].BetweenCategories = ValueAxis, false
+	c := &Chart{Axes: axes, Rules: OfficeRules, Groups: []*Group{{Kind: Scatter, XAxis: 0, YAxis: 1, Series: []*Series{{
+		Name: "R", Categories: Data{Values: xs, Cached: true}, Values: Data{Values: ys, Cached: true}, Border: st,
+		Trendlines: []Trendline{{Kind: TrendPower, Forward: 1e308, Backward: 1e308, Line: st}},
+	}}}}}
+	frags := Render(context.Background(), ahem(t), c, chartRect)
+	walk(frags, 1, func(fr typeset.Fragment, _ int) {
+		if p, ok := fr.(*typeset.Path); ok {
+			for _, op := range p.Ops {
+				for _, pt := range op.P {
+					if math.IsNaN(pt.X) || math.IsNaN(pt.Y) || math.IsInf(pt.X, 0) || math.IsInf(pt.Y, 0) {
+						t.Fatalf("non-finite point in %+v", p.Ops[:min(3, len(p.Ops))])
+					}
+				}
+			}
+		}
+	})
+}

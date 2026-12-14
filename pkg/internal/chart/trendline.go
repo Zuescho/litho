@@ -385,10 +385,14 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 			}
 			var pts []typeset.Point
 			for _, p := range trendCurve(t, xs, ys) {
+				pt := point(x, y, p[0]-1, p[1])
 				if xy {
-					pts = append(pts, typeset.Point{X: x.valuePixel(p[0]), Y: y.valuePixel(p[1])})
-				} else {
-					pts = append(pts, point(x, y, p[0]-1, p[1]))
+					pt = typeset.Point{X: x.valuePixel(p[0]), Y: y.valuePixel(p[1])}
+				}
+				// A forecast far past the axis lands past the float range
+				// on the page, where no path can reach it.
+				if numeric.Finite(pt.X) && numeric.Finite(pt.Y) {
+					pts = append(pts, pt)
 				}
 			}
 			if len(pts) > 1 {
