@@ -2,6 +2,7 @@ package sheet
 
 import (
 	"context"
+	"math"
 	"slices"
 	"testing"
 
@@ -186,4 +187,146 @@ func TestInBlackAndWhite(t *testing.T) {
 	if path.Fill.Color != orange || txt.Color.B != 1 {
 		t.Error("the shape given was changed")
 	}
+}
+
+// TestConvert_ShapePathsOnThePagesTheyReach locks that a shape cut by a
+// page break writes each of its paths on the pages the path reaches and
+// nowhere else: a square at the shape's head on the first page alone, one
+// at its foot on the second alone, and a frame round the whole shape on
+// both.
+func TestConvert_ShapePathsOnThePagesTheyReach(t *testing.T) {
+	red, blue := typeset.Color{R: 1, A: 1}, typeset.Color{B: 1, A: 1}
+	pic := &layout.Picture{Width: 1, Height: 1, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{
+			&typeset.Path{Ops: rectOps(r.X+10, r.Y+10, 20, 20), Fill: &typeset.Fill{Color: red}},
+			&typeset.Path{Ops: rectOps(r.X+10, r.Y+r.Height-30, 20, 20), Fill: &typeset.Fill{Color: blue}},
+			&typeset.Path{Ops: rectOps(r.X, r.Y, r.Width, r.Height), Stroke: &typeset.Stroke{Color: typeset.Black, Width: 1}},
+		}
+	}}
+	sh := &Sheet{Name: "S", Drawings: []Drawing{{
+		From: Anchor{}, Width: 300, Height: 1200, Name: "Box", Picture: pic, Shape: true,
+	}}}
+	out := convert(t, excelDoc(sh), office.Options{})
+	if len(out.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(out.Pages))
+	}
+	for i, want := range [][]string{{"red", "frame"}, {"blue", "frame"}} {
+		var got []string
+		walkPaths(out.Pages[i].Content, func(p *typeset.Path) {
+			switch {
+			case p.Fill != nil && p.Fill.Color == red:
+				got = append(got, "red")
+			case p.Fill != nil && p.Fill.Color == blue:
+				got = append(got, "blue")
+			case p.Stroke != nil && p.Fill == nil:
+				got = append(got, "frame")
+			}
+		})
+		if !slices.Equal(got, want) {
+			t.Errorf("page %d: paths %q, want %q", i+1, got, want)
+		}
+	}
+}
+
+// walkPaths calls f on every path of frags, those inside groups included.
+func walkPaths(frags []typeset.Fragment, f func(*typeset.Path)) {
+	for _, fr := range frags {
+		switch v := fr.(type) {
+		case *typeset.Path:
+			f(v)
+		case *typeset.Group:
+			walkPaths(v.Content, f)
+		}
+	}
+}
+
+// TestPageCull locks what a region of a page leaves out of a drawing: a
+// fragment nothing of whose paint, its stroke's reach and the transforms
+// above it included, comes within the margin of the printed area, and a
+// group all of whose content is left out. A fragment that reaches it, or
+// whose bounds are not numbers, stays.
+func TestPageCull(t *testing.T) {
+	shown := typeset.Rect{X: 0, Y: 0, Width: 100, Height: 100}
+	sq := func(x, y float64) []typeset.PathOp { return rectOps(x, y, 10, 10) }
+	fill := &typeset.Fill{Color: typeset.Black}
+	pen := func(w float64, c typeset.LineCap, j typeset.LineJoin, miter float64) *typeset.Stroke {
+		return &typeset.Stroke{Color: typeset.Black, Width: w, Cap: c, Join: j, Miter: miter}
+	}
+	for _, tc := range []struct {
+		name string
+		f    typeset.Fragment
+		kept bool
+	}{
+		{"fill inside", &typeset.Path{Ops: sq(40, 40), Fill: fill}, true},
+		{"fill across the edge", &typeset.Path{Ops: sq(95, 40), Fill: fill}, true},
+		{"fill within the margin", &typeset.Path{Ops: sq(101.5, 40), Fill: fill}, true},
+		{"fill past the margin", &typeset.Path{Ops: sq(102.5, 40), Fill: fill}, false},
+		{"fill far below", &typeset.Path{Ops: sq(40, 500), Fill: fill}, false},
+		{"round stroke reaching in", &typeset.Path{Ops: sq(106, 40), Stroke: pen(10, typeset.RoundCap, typeset.RoundJoin, 0)}, true},
+		{"round stroke short of it", &typeset.Path{Ops: sq(108, 40), Stroke: pen(10, typeset.RoundCap, typeset.RoundJoin, 0)}, false},
+		{"square cap reaching in", &typeset.Path{Ops: sq(108, 40), Stroke: pen(10, typeset.SquareCap, typeset.RoundJoin, 0)}, true},
+		{"miter join of the default limit", &typeset.Path{Ops: sq(150, 40), Stroke: pen(10, typeset.ButtCap, typeset.MiterJoin, 0)}, true},
+		{"miter join past its limit", &typeset.Path{Ops: sq(150, 40), Stroke: pen(10, typeset.ButtCap, typeset.MiterJoin, 4)}, false},
+		{"hairline within the margin", &typeset.Path{Ops: sq(101, 40), Stroke: pen(0, typeset.ButtCap, typeset.BevelJoin, 0)}, true},
+		{"curve control point reaching in", &typeset.Path{Ops: []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 120, Y: 40}}}, {Kind: typeset.CurveTo, P: [3]typeset.Point{{X: 90, Y: 40}, {X: 90, Y: 50}, {X: 120, Y: 50}}}}, Fill: fill}, true},
+		{"point not a number", &typeset.Path{Ops: []typeset.PathOp{{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: math.NaN(), Y: 500}}}, {Kind: typeset.LineTo, P: [3]typeset.Point{{X: 500, Y: 500}}}}, Fill: fill}, true},
+		{"pen not a number", &typeset.Path{Ops: sq(500, 500), Stroke: pen(math.Inf(1), typeset.ButtCap, typeset.BevelJoin, 0)}, true},
+		{"picture outside", &typeset.Image{Rect: typeset.Rect{X: 300, Y: 0, Width: 50, Height: 50}}, false},
+		{"picture inside", &typeset.Image{Rect: typeset.Rect{X: 30, Y: 0, Width: 50, Height: 50}}, true},
+		{"text outside, kept without text", &typeset.Text{Size: 10, Origin: typeset.Point{X: 500, Y: 500}, Glyphs: []typeset.Glyph{{GID: 1}}}, true},
+		{"group moving a square in", &typeset.Group{Transform: typeset.Matrix{A: 1, D: 1, E: -460}, Content: []typeset.Fragment{&typeset.Path{Ops: sq(500, 40), Fill: fill}}}, true},
+		{"group scaling a square out", &typeset.Group{Transform: typeset.Matrix{A: 20, D: 20}, Content: []typeset.Fragment{&typeset.Path{Ops: sq(6, 0), Fill: fill}}}, false},
+		{"group whose clip misses the region", &typeset.Group{Clip: &typeset.Path{Ops: sq(300, 0)}, Content: []typeset.Fragment{&typeset.Path{Ops: rectOps(0, 0, 400, 100), Fill: fill}}}, false},
+		{"group of nothing kept", &typeset.Group{Transform: typeset.Matrix{A: 1, D: 1, E: 900}}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			in := []typeset.Fragment{tc.f}
+			got, culled := pageCull{pad: drawnPad(1)}.part(in, typeset.Identity, shown)
+			if culled == tc.kept || (len(got) == 1) != tc.kept {
+				t.Errorf("kept %v (culled %v), want %v", len(got) == 1, culled, tc.kept)
+			}
+		})
+	}
+	t.Run("group kept in part", func(t *testing.T) {
+		in, out := &typeset.Path{Ops: sq(40, 40), Fill: fill}, &typeset.Path{Ops: sq(400, 40), Fill: fill}
+		g := &typeset.Group{Opacity: 0.5, Blend: typeset.BlendMultiply, Clip: &typeset.Path{Ops: rectOps(0, 0, 1000, 1000)}, Content: []typeset.Fragment{in, out}}
+		got, culled := pageCull{pad: drawnPad(1)}.part([]typeset.Fragment{g}, typeset.Identity, shown)
+		if !culled || len(got) != 1 {
+			t.Fatalf("got %d fragments, culled %v", len(got), culled)
+		}
+		ng := got[0].(*typeset.Group)
+		if ng == g || ng.Opacity != 0.5 || ng.Blend != typeset.BlendMultiply || ng.Clip != g.Clip || len(ng.Content) != 1 || ng.Content[0] != in {
+			t.Errorf("group %+v", ng)
+		}
+		if len(g.Content) != 2 {
+			t.Error("the group given was changed")
+		}
+	})
+	t.Run("zoom", func(t *testing.T) {
+		// At a tenth of the size, the margin is ten times as wide in the
+		// cells' coordinates.
+		got, _ := pageCull{pad: drawnPad(0.1)}.part([]typeset.Fragment{&typeset.Path{Ops: sq(115, 40), Fill: fill}}, typeset.Identity, shown)
+		if len(got) != 1 {
+			t.Error("a square within the margin at zoom 0.1 was left out")
+		}
+		if math.IsInf(drawnPad(0), 1) == false {
+			t.Error("a zoom of 0 culls")
+		}
+	})
+	t.Run("nothing left out", func(t *testing.T) {
+		in := []typeset.Fragment{
+			&typeset.Path{Ops: sq(40, 40), Fill: fill},
+			&typeset.Group{Clip: &typeset.Path{Ops: sq(0, 0)}, Content: []typeset.Fragment{&typeset.Path{Ops: sq(0, 0), Fill: fill}}},
+		}
+		c := pageCull{text: true, pad: drawnPad(1)}
+		var got []typeset.Fragment
+		var culled bool
+		allocs := testing.AllocsPerRun(10, func() { got, culled = c.part(in, typeset.Identity, shown) })
+		if culled || &got[0] != &in[0] {
+			t.Error("a drawing left whole was copied")
+		}
+		if allocs > 0 {
+			t.Errorf("%v allocations, want none", allocs)
+		}
+	})
 }
