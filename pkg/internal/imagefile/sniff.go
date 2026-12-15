@@ -49,21 +49,21 @@ func (f Format) String() string {
 	return "unknown"
 }
 
-// svgHeadBytes is how far into a file an <svg root is looked for, past a
-// byte order mark, white space, an XML declaration, comments and a
-// document type declaration: a sniff, not a parse.
+// svgHeadBytes is how far past the markup before it, or the file's
+// start, an <svg root, or an XML declaration, a comment or a document type
+// declaration before it, is looked for: a sniff, not a parse.
 const svgHeadBytes = 4096
 
 // maxTagNameBytes is how far a root's tag name is read: a prefixed svg
 // name longer than it is not told.
 const maxTagNameBytes = 256
 
-// svgSubsetBytes is how far into a file a document type declaration with
-// an internal subset is read to find its end: a subset declares entities,
-// and a file that keeps its colours, styles or path data in them writes
-// more than [svgHeadBytes] before its root. It is the most an SVG
-// drawing may hold (package svg's maxSourceBytes): a subset that runs
-// past it leaves no drawing to tell.
+// svgSubsetBytes is how far into a file the markup before its root is
+// read: a document type declaration's internal subset declares entities,
+// and a file that keeps its colours, styles or path data in them, or that
+// opens with a licence in a comment, writes more than [svgHeadBytes]
+// before its root. It is the most an SVG drawing may hold (package svg's
+// maxSourceBytes): markup that runs past it leaves no drawing to tell.
 const svgSubsetBytes = 16 << 20
 
 // jp2Signature is the JPEG 2000 Signature box every JP2 file starts with
@@ -108,22 +108,26 @@ func Sniff(data []byte) Format {
 }
 
 // isSVG reports a text whose first element, past a byte order mark, an XML
-// declaration, comments and a document type declaration, is svg, its name
-// prefixed or not ([isSVGRoot]). The
-// root is looked for in the first [svgHeadBytes], or in as many past a
-// document type declaration with an internal subset, which may run to
-// [svgSubsetBytes].
+// declaration, processing instructions, comments and a document type
+// declaration, is svg, its name prefixed or not ([isSVGRoot]). Each of
+// these, and the root, must start within [svgHeadBytes] of where the one
+// before ends; each may run to [svgSubsetBytes], as a licence comment or
+// an internal subset that declares entities does.
 func isSVG(data []byte) bool {
-	limit := min(len(data), svgHeadBytes)
+	data = data[:min(len(data), svgSubsetBytes)]
 	i := 0
 	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
 		i = 3
 	}
 	for {
+		limit := min(len(data), i+svgHeadBytes)
 		for i < limit && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n') {
 			i++
 		}
-		head := data[min(i, limit):limit]
+		if i >= limit {
+			return false
+		}
+		head := data[i:]
 		switch {
 		case bytes.HasPrefix(head, []byte("<?")):
 			end := bytes.Index(head, []byte("?>"))
@@ -138,12 +142,9 @@ func isSVG(data []byte) bool {
 			}
 			i += end + 3
 		case bytes.HasPrefix(head, []byte("<!DOCTYPE")):
-			end, subset, ok := doctypeEnd(data[:min(len(data), svgSubsetBytes)], i)
-			if !ok || !subset && end > limit {
+			end, _, ok := doctypeEnd(data, i)
+			if !ok {
 				return false
-			}
-			if subset {
-				limit = min(len(data), max(limit, end+svgHeadBytes))
 			}
 			i = end
 		case bytes.HasPrefix(head, []byte("<!")):
