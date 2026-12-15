@@ -177,7 +177,7 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return nil, err
 	}
-	if s.Layout != nil {
+	if s.Layout != nil && !s.predicted {
 		return nil, fmt.Errorf("%w: a source with a layout is written, not decoded", ErrInvalidImage)
 	}
 	if s.page != nil {
@@ -240,6 +240,9 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		return img, nil
 	}
 	img := image.NewNRGBA(rect)
+	if l := s.Layout; l != nil {
+		return img, decodeIndexed(s, l, img)
+	}
 	n := s.Width * s.Height // fits int: at most maxImagePixels, checked above
 	rgb := make([]byte, 3*n)
 	if err := inflate(rgb, 3); err != nil {
@@ -259,6 +262,35 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		}
 	}
 	return img, nil
+}
+
+// decodeIndexed decodes the indexed samples of s, a source of [PNGImage],
+// into img, each index looked up in l's palette, every pixel opaque.
+func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
+	if l.Palette == nil || l.Components != 1 || l.ICC != nil || l.AlphaBits != 0 || l.Invert || l.BitsPerComponent > 8 {
+		return fmt.Errorf("%w: a layout of %d components of %d bits is written, not decoded", ErrInvalidImage, l.Components, l.BitsPerComponent)
+	}
+	stride := int(l.rowBytes(s.Width)) // fits int: at most the samples of maxImagePixels pixels
+	rows := make([]byte, stride*s.Height)
+	if err := unfilter(s.samplesReader(), rows, s.Height, stride, 1); err != nil {
+		return err
+	}
+	bits := l.BitsPerComponent
+	colors := len(l.Palette) / 3
+	for y := range s.Height {
+		row := rows[y*stride : (y+1)*stride]
+		pix := img.Pix[y*img.Stride:]
+		for x := range s.Width {
+			bit := x * bits
+			v := int(row[bit/8]>>(8-bits-bit%8)) & (1<<bits - 1)
+			if v >= colors {
+				return fmt.Errorf("%w: index %d past a palette of %d colours", ErrInvalidImage, v, colors)
+			}
+			copy(pix[4*x:4*x+3], l.Palette[3*v:3*v+3])
+			pix[4*x+3] = 0xFF
+		}
+	}
+	return nil
 }
 
 // checkPixels checks that a picture of width by height pixels has pixels

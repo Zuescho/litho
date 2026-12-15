@@ -28,10 +28,14 @@ const maxPNGChunk = 1<<31 - 1
 // compressed again, so the picture costs the PDF the bytes of its IDAT
 // chunks.
 //
-// It takes a non-interlaced 8-bit grey or RGB picture with no tRNS chunk:
-// the samples are those image/png decodes it to, read as DeviceGray or
-// DeviceRGB, and its other chunks (gAMA, cHRM, sRGB, iCCP, eXIf) are
-// left aside as a converter that decodes it with image/png leaves them.
+// It takes a non-interlaced picture with no tRNS chunk, 8-bit grey or RGB,
+// or indexed at 1, 2, 4 or 8 bits: the samples are those image/png decodes
+// it to, read as DeviceGray or DeviceRGB, or as indices into an Indexed
+// colour space over DeviceRGB (8.6.6.3) whose palette is the PLTE chunk's,
+// padded to the depth's 2^bits entries with opaque black, the colour
+// image/png gives an index past the palette. Its other chunks (gAMA, cHRM,
+// sRGB, iCCP, eXIf) are left aside as a converter that decodes it with
+// image/png leaves them.
 // It reports false, with a nil error, for any other file, and for a file
 // image/png might not read as it reads its header: a chunk out of order or
 // failing its CRC, scanlines that inflate to more or fewer bytes than the
@@ -66,7 +70,13 @@ func PNGImage(ctx context.Context, data []byte) (*ImageSource, bool, error) {
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1, Samples: samples, predicted: true}
+	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1 && f.palette == nil, Samples: samples, predicted: true}
+	if f.palette != nil {
+		palette := make([]byte, 3<<f.depth)
+		copy(palette, f.palette)
+		l.Palette = palette
+		src.Layout = &l
+	}
 	if err := keep(ctx, src); err != nil {
 		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)
 	}
@@ -92,6 +102,9 @@ type pngStream struct {
 	width, height int
 	// depth is the bits of a sample and channels the samples of a pixel.
 	depth, channels int
+	// palette is the PLTE chunk's data of an indexed picture, nil for
+	// another.
+	palette []byte
 	// chunks are the data of the IDAT chunks, in order; compressed is the
 	// sum of their lengths.
 	chunks     [][]byte
@@ -111,17 +124,19 @@ func (f *pngStream) idat() []byte {
 // 5.3 and 5.6) to its IEND chunk and reports whether it is a picture
 // [PNGImage] writes as it is, at least as strict as image/png is with
 // every chunk: IHDR first and once, its compression, filter and interlace
-// methods 0, its depth 8 and its colour type 0 or 2; the CRC of every
-// chunk; one run of IDAT chunks, after IHDR, none after; IEND empty, after
-// the IDAT run; no PLTE, no tRNS. Data past IEND is not read, as
-// image/png does not read it.
+// methods 0, its colour type 0 or 2 at depth 8, or 3 at depth 1, 2, 4 or
+// 8; the CRC of every chunk; for colour type 3 one PLTE chunk, before the
+// IDAT chunks, of 1 to 2^depth entries of 3 bytes, and for the others
+// none; one run of IDAT chunks, after IHDR, none after; IEND empty, after
+// the IDAT run; no tRNS. Data past IEND is not read, as image/png does
+// not read it.
 func readPNGStream(data []byte) (pngStream, bool) {
 	var f pngStream
 	if len(data) < len(pngSignature) || string(data[:len(pngSignature)]) != pngSignature {
 		return f, false
 	}
 	n := int64(len(data))
-	header, idatDone := false, false
+	header, indexed, idatDone := false, false, false
 	for i := int64(len(pngSignature)); ; {
 		if i+12 > n {
 			return f, false
@@ -150,20 +165,28 @@ func readPNGStream(data []byte) (pngStream, bool) {
 			header = true
 			w, h := int32(binary.BigEndian.Uint32(body)), int32(binary.BigEndian.Uint32(body[4:])) //nolint:gosec // G115: a 31-bit field (PNG 3rd edition, 11.2.1); a larger value reads negative and is refused
 			depth, colorType := body[8], body[9]
-			if w <= 0 || h <= 0 || depth != 8 || body[10] != 0 || body[11] != 0 || body[12] != 0 {
+			if w <= 0 || h <= 0 || body[10] != 0 || body[11] != 0 || body[12] != 0 {
 				return f, false
 			}
-			switch colorType {
-			case 0:
+			switch {
+			case colorType == 0 && depth == 8:
 				f.channels = 1
-			case 2:
+			case colorType == 2 && depth == 8:
 				f.channels = 3
+			case colorType == 3 && (depth == 1 || depth == 2 || depth == 4 || depth == 8):
+				f.channels = 1
+				indexed = true
 			default:
 				return f, false
 			}
 			f.width, f.height, f.depth = int(w), int(h), int(depth)
+		case "PLTE":
+			if !indexed || f.palette != nil || len(f.chunks) > 0 || length == 0 || length%3 != 0 || length/3 > 1<<f.depth {
+				return f, false
+			}
+			f.palette = body
 		case "IDAT":
-			if idatDone {
+			if idatDone || indexed && f.palette == nil {
 				return f, false
 			}
 			f.chunks = append(f.chunks, body)
@@ -173,7 +196,7 @@ func readPNGStream(data []byte) (pngStream, bool) {
 				return f, false
 			}
 			return f, true
-		case "PLTE", "tRNS":
+		case "tRNS":
 			return f, false
 		}
 	}

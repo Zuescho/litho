@@ -235,6 +235,7 @@ func jpegComponents(m color.Model) int {
 
 // layoutXObject writes src, a source with a layout, as an image XObject
 // (ISO 32000-1, 8.9.5): its samples Flate-compressed at the layout's depth,
+// under the PNG predictors for a source of [PNGImage] (7.4.4.4),
 // a JPEG by DCTDecode or a JP2 file by JPXDecode, in the colour space the
 // layout names, with its alpha, when it has one, as a soft mask of the
 // layout's alpha depth (11.6.5.3).
@@ -273,6 +274,9 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 	}
 	dict["BitsPerComponent"] = ast.PdfInt(l.BitsPerComponent)
 	dict["Filter"] = ast.PdfName("FlateDecode")
+	if src.predicted {
+		dict["DecodeParms"] = predictorParms(src.Width, l.Components, l.BitsPerComponent)
+	}
 	if src.hasAlpha() {
 		alpha := src.loader(src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha })
 		mask := w.alloc.Alloc(ast.NewLazyStream(ast.PdfDict{

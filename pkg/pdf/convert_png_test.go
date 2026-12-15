@@ -20,12 +20,26 @@ import (
 func TestConvert_PNGPictureKeepsItsScanlines(t *testing.T) {
 	t.Parallel()
 	fonts := WithConvertFontDirs(convertFontDir(t))
-	pic := image.NewRGBA(image.Rect(0, 0, 90, 40))
+	rgb := image.NewRGBA(image.Rect(0, 0, 90, 40))
+	palette := image.NewPaletted(rgb.Rect, color.Palette{color.RGBA{0xFF, 0, 0, 0xFF}, color.RGBA{0, 0x80, 0, 0xFF}, color.RGBA{0, 0, 0xFF, 0xFF}})
 	for y := range 40 {
 		for x := range 90 {
-			pic.SetRGBA(x, y, color.RGBA{R: uint8(x * 2), G: uint8(y * 6), B: uint8(x ^ y), A: 0xFF}) //nolint:gosec // G115: each value is below 256
+			rgb.SetRGBA(x, y, color.RGBA{R: uint8(x * 2), G: uint8(y * 6), B: uint8(x ^ y), A: 0xFF}) //nolint:gosec // G115: each value is below 256
+			palette.SetColorIndex(x, y, uint8((x/7+y/5)%3))                                           //nolint:gosec // G115: the index is below 3
 		}
 	}
+	for kind, pic := range map[string]image.Image{"rgb": rgb, "palette": palette} {
+		t.Run(kind, func(t *testing.T) {
+			t.Parallel()
+			pngPictureKept(t, fonts, pic)
+		})
+	}
+}
+
+// pngPictureKept converts pic as a PNG file in a document of each
+// converter and checks what [TestConvert_PNGPictureKeepsItsScanlines]
+// states.
+func pngPictureKept(t *testing.T, fonts ConvertOption, pic image.Image) {
 	var file bytes.Buffer
 	if err := png.Encode(&file, pic); err != nil {
 		t.Fatal(err)

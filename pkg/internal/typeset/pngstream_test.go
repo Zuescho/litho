@@ -66,7 +66,7 @@ func gradientPNG(t testing.TB, w, h int, m color.Model) []byte {
 			g.Pix[i] = byte(i*7 + i/w)
 		}
 		img = g
-	default:
+	case color.RGBAModel:
 		c := image.NewRGBA(image.Rect(0, 0, w, h))
 		for y := range h {
 			for x := range w {
@@ -74,6 +74,12 @@ func gradientPNG(t testing.TB, w, h int, m color.Model) []byte {
 			}
 		}
 		img = c
+	default:
+		p := image.NewPaletted(image.Rect(0, 0, w, h), m.(color.Palette)) //nolint:forcetypeassert // the other models are palettes
+		for i := range p.Pix {
+			p.Pix[i] = byte((i/3 + i/w) % len(p.Palette))
+		}
+		img = p
 	}
 	var buf bytes.Buffer
 	if err := png.Encode(&buf, img); err != nil {
@@ -88,7 +94,7 @@ func gradientPNG(t testing.TB, w, h int, m color.Model) []byte {
 // to, as [typeset.ImageSource.Decode] does.
 func TestPNGImage_KeepsTheScanlines(t *testing.T) {
 	t.Parallel()
-	for name, m := range map[string]color.Model{"gray": color.GrayModel, "rgb": color.RGBAModel} {
+	for name, m := range map[string]color.Model{"gray": color.GrayModel, "rgb": color.RGBAModel, "palette of 2": paletteOf(2), "palette of 9": paletteOf(9), "palette of 200": paletteOf(200)} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			data := gradientPNG(t, 61, 37, m)
@@ -100,7 +106,7 @@ func TestPNGImage_KeepsTheScanlines(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if src.Width != 61 || src.Height != 37 || src.Gray != (m == color.GrayModel) || src.Alpha != nil {
+			if src.Width != 61 || src.Height != 37 || src.Gray != (m == color.GrayModel) || src.Alpha != nil || (src.Layout != nil) != isPalette(m) {
 				t.Fatalf("source %d by %d, gray %t", src.Width, src.Height, src.Gray)
 			}
 			got, err := src.Decode(context.Background())
@@ -163,7 +169,10 @@ func TestPNGImage_LeavesTheRestToTheDecoder(t *testing.T) {
 		"interlaced":         rawPNG(40, 30, 8, 2, 1, good),
 		"16-bit":             rawPNG(20, 30, 16, 2, 0, good),
 		"alpha":              rawPNG(30, 30, 8, 6, 0, good),
-		"palette":            rawPNG(120, 30, 8, 3, 0, good, pngChunk("PLTE", make([]byte, 768))),
+		"palette and tRNS":   rawPNG(120, 30, 8, 3, 0, good, pngChunk("PLTE", make([]byte, 768)), pngChunk("tRNS", []byte{0})),
+		"palette, no PLTE":   rawPNG(120, 30, 8, 3, 0, good),
+		"PLTE past 2^depth":  rawPNG(240, 30, 4, 3, 0, good, pngChunk("PLTE", make([]byte, 51))),
+		"PLTE in RGB":        rawPNG(40, 30, 8, 2, 0, good, pngChunk("PLTE", make([]byte, 3))),
 		"tRNS":               rawPNG(40, 30, 8, 2, 0, good, pngChunk("tRNS", make([]byte, 6))),
 		"stored":             rawPNG(40, 30, 8, 2, 0, zlibOf(t, rows, zlib.NoCompression)),
 		"too few rows":       rawPNG(40, 31, 8, 2, 0, good),
@@ -204,4 +213,52 @@ func TestPNGImage_StopsOnCancel(t *testing.T) {
 	if ok || err == nil {
 		t.Fatalf("%v, %t, want the context's error", err, ok)
 	}
+}
+
+// paletteOf returns an opaque palette of n colours.
+func paletteOf(n int) color.Palette {
+	p := make(color.Palette, n)
+	for i := range p {
+		p[i] = color.RGBA{R: byte(i * 37), G: byte(255 - i), B: byte(i * i), A: 0xFF}
+	}
+	return p
+}
+
+// isPalette reports whether m is a palette.
+func isPalette(m color.Model) bool {
+	_, ok := m.(color.Palette)
+	return ok
+}
+
+// TestPNGImage_PadsThePalette pins that an index past the PLTE chunk's
+// entries reads as opaque black, as image/png decodes it.
+func TestPNGImage_PadsThePalette(t *testing.T) {
+	t.Parallel()
+	// Rows of 64 1-bit pixels, 0 1 0 1 ..., over a palette of one red
+	// entry.
+	rows := bytes.Repeat(append([]byte{0}, bytes.Repeat([]byte{0x55}, 8)...), 64)
+	data := rawPNG(64, 64, 1, 3, 0, zlibOf(t, rows, zlib.BestCompression), pngChunk("PLTE", []byte{0xFF, 0, 0}))
+	want, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, ok, err := typeset.PNGImage(context.Background(), data)
+	if err != nil || !ok {
+		t.Fatalf("PNGImage: %v, %t", err, ok)
+	}
+	got, err := src.Decode(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equalPixels(t, got, want)
+	out := write(t, &typeset.Document{Pages: []*typeset.Page{letter(&typeset.Image{Rect: typeset.Rect{X: 10, Y: 10, Width: 64, Height: 64}, Source: src})}})
+	images, err := open(t, out).ExtractImages(context.Background(), 1)
+	if err != nil || len(images) != 1 {
+		t.Fatalf("ExtractImages: %d, %v", len(images), err)
+	}
+	pixels, err := images[0].Decode(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	equalPixels(t, pixels, want)
 }
