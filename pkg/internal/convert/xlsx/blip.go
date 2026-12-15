@@ -16,5 +16,5 @@ func (r *reader) blipColor(e *ooxml.Element) (css.Color, bool) {
 // blip applied as Excel prints them ([ooxml.BlipTones]), the workbook's
 // theme resolving their colours.
 func (r *reader) recolor(pic *layout.Picture, blip *ooxml.Element) *layout.Picture {
-	return ooxml.BlipTones(r.ctx, pic, blip, r.blipColor, true)
+	return ooxml.BlipTones(r.ctx, &r.recolored, pic, blip, r.blipColor, true)
 }

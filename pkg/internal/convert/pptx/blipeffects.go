@@ -134,6 +134,9 @@ func blipEffects(ctx context.Context, memo *ooxml.BlipMemo, pic *layout.Picture,
 	if enc := memo.Changed(pic.Source, key); enc != nil {
 		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 	}
+	if !memo.TakePixels(ctx, pic.Source) {
+		return pic
+	}
 	src, err := pic.Source.Decode(ctx)
 	if err != nil {
 		return pic

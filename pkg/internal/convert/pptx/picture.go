@@ -85,6 +85,9 @@ func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	fc := &fillCtx{sc: c.sc, part: c.part, group: c.group}
 	blip := kid(el, "blipFill").Child(ooxml.NSA, "blip")
 	pic := blipEffects(r.ctx, &r.recolored, ooxml.BlipColors(r.ctx, &r.recolored, r.pictureOf(c.part, ref), blip, fc.heldColor), blip, fc.colorChoice)
+	if msg := r.recolored.Cut(); msg != "" {
+		r.warn(warn.LimitReached, warn.Omitted, msg)
+	}
 	style := styleRefs(chain)
 	s.Line = r.shapeLine(fc, chain, style)
 	s.Geometry = r.geometryOf(chain)

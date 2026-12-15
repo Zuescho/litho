@@ -8,8 +8,11 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestBlipColors checks a blip's colour change, colour replacement and
@@ -83,5 +86,56 @@ func TestBlipColors(t *testing.T) {
 	other := BlipColors(ctx, &memo, pic, blipOf(`<a:tint hue="7200000" amt="60000"/>`), held)
 	if again.Source != first.Source || other.Source == first.Source {
 		t.Errorf("sources %p, %p and %p: want the same changes to share one, other changes their own", first.Source, again.Source, other.Source)
+	}
+}
+
+// TestBlipRecolours_ShareAndCut checks that the tones of a blip, like
+// its colour changes, are applied once to a picture placed again under
+// the same ones, and that past the pixels the conversion's effects may
+// paint, a picture is drawn in its own colours by each recolouring stage
+// with one warning.
+func TestBlipRecolours_ShareAndCut(t *testing.T) {
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	src, err := typeset.EncodeImage(ctx, image.NewNRGBA(image.Rect(0, 0, 10, 10)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pic := &layout.Picture{Width: 10, Height: 10, Source: src}
+	held := func(e *Element) (css.Color, bool) { return SchemeColor(e, nil) }
+	blipOf := func(body string) *Element {
+		root, err := Parse(ctx, []byte(`<a:blip xmlns:a="`+NSA+`">`+body+`</a:blip>`), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return root
+	}
+	var memo BlipMemo
+	grey := BlipTones(ctx, &memo, pic, blipOf(`<a:grayscl/>`), held, false)
+	if again := BlipTones(ctx, &memo, pic, blipOf(`<a:grayscl/>`), held, false); grey == pic || again.Source != grey.Source {
+		t.Errorf("sources %p and %p: want the same tones to share one", grey.Source, again.Source)
+	}
+	if msg := memo.Cut(); msg != "" {
+		t.Errorf("a warning %q before any cut", msg)
+	}
+	// Leave 99 pixels of the conversion's effects: a picture of 100 is
+	// no longer recoloured.
+	if !mem.TakeEffectPixels(effect.MaxDocumentPixels-100-99, effect.MaxDocumentPixels) {
+		t.Fatal("taking the effect pixels")
+	}
+	if got := BlipColors(ctx, &memo, pic, blipOf(`<a:clrRepl><a:srgbClr val="C00000"/></a:clrRepl>`), held); got != pic {
+		t.Error("a colour change past the pixels was applied")
+	}
+	if got := BlipTones(ctx, &memo, pic, blipOf(`<a:biLevel thresh="50000"/>`), held, false); got != pic {
+		t.Error("a tone past the pixels was applied")
+	}
+	if msg := memo.Cut(); !strings.Contains(msg, "own colours") {
+		t.Errorf("warning %q, want one saying the pictures keep their colours", msg)
+	}
+	if msg := memo.Cut(); msg != "" {
+		t.Errorf("a second warning %q", msg)
+	}
+	if again := BlipTones(ctx, &memo, pic, blipOf(`<a:grayscl/>`), held, false); again.Source != grey.Source {
+		t.Error("a recolour already made was not shared past the pixels")
 	}
 }

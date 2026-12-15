@@ -10,7 +10,9 @@ import (
 	"sync"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -25,10 +27,11 @@ import (
 // circle, its saturation and lightness kept. color resolves the colour a
 // container element holds. It returns pic itself when the blip asks for
 // neither, pic is a vector, or pic does not decode, or the budget
-// refuses the bitmap, which stops the conversion. Past
-// maxBlipColorChanges changes the rest are left out; a picture memo has
-// recoloured under the same changes before is not recoloured again, and
-// the conversion's end leaves the rest uncoloured.
+// refuses the bitmap, which stops the conversion, or the recoloured
+// pictures of the conversion reach their pixels ([BlipMemo.TakePixels]).
+// Past maxBlipColorChanges changes the rest are left out; a picture memo
+// has recoloured under the same changes before is not recoloured again,
+// and the conversion's end leaves the rest uncoloured.
 //
 // # Corpus evidence
 //
@@ -110,6 +113,9 @@ func BlipColors(ctx context.Context, memo *BlipMemo, pic *layout.Picture, blip *
 	if enc := memo.get(key); enc != nil {
 		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 	}
+	if !memo.TakePixels(ctx, pic.Source) {
+		return pic
+	}
 	src, err := pic.Source.Decode(ctx)
 	if err != nil {
 		return pic
@@ -158,6 +164,46 @@ const maxBlipColorChanges = 8
 type BlipMemo struct {
 	mu   sync.Mutex
 	done map[blipKey]*typeset.ImageSource
+	// cut is set once a recolour is left out past the pixels of the
+	// conversion ([BlipMemo.TakePixels]), warned is set once [BlipMemo.Cut]
+	// said so.
+	cut, warned bool
+}
+
+// TakePixels counts the pixels of a recoloured copy of the picture src
+// against the pixels the effects of the conversion ctx carries may paint
+// ([effect.MaxDocumentPixels]) and reports true, or reports false
+// without counting them past it: the caller then draws src in its own
+// colours, and [BlipMemo.Cut] says so once. Each recolour decodes the
+// picture and writes a new one into the PDF, so a document that places
+// one large picture under thousands of different changes would otherwise
+// take minutes and gigabytes.
+func (m *BlipMemo) TakePixels(ctx context.Context, src *typeset.ImageSource) bool {
+	if limits.BudgetFrom(ctx).TakeEffectPixels(int64(src.Width)*int64(src.Height), effect.MaxDocumentPixels) {
+		return true
+	}
+	if m != nil {
+		m.mu.Lock()
+		m.cut = true
+		m.mu.Unlock()
+	}
+	return false
+}
+
+// Cut returns the warning that recoloured pictures were drawn in their
+// own colours past the pixels of the conversion ([BlipMemo.TakePixels]),
+// the first time it is asked after one was, and "" otherwise.
+func (m *BlipMemo) Cut() string {
+	if m == nil {
+		return ""
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.cut || m.warned {
+		return ""
+	}
+	m.warned = true
+	return fmt.Sprintf("pictures recoloured past %d pixels a document are drawn in their own colours", effect.MaxDocumentPixels)
 }
 
 // blipKey names a recoloured picture: its source and its changes, written

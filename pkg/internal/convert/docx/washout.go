@@ -1,6 +1,7 @@
 package docx
 
 import (
+	"fmt"
 	"image"
 	imgcolor "image/color"
 	"math"
@@ -37,6 +38,15 @@ func (d *document) adjustLum(pic *layout.Picture, bright, contrast float64) *lay
 	if pic == nil || pic.Source == nil || (bright == 0 && contrast == 0) || !numeric.Finite(bright) || !numeric.Finite(contrast) {
 		return pic
 	}
+	// The washout is named apart from the changes BlipColors and BlipTones
+	// keep in the same memo.
+	key := fmt.Sprintf("lum %v %v", bright, contrast)
+	if enc := d.recolored.Changed(pic.Source, key); enc != nil {
+		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+	}
+	if !d.recolored.TakePixels(d.ctx, pic.Source) {
+		return pic
+	}
 	src, err := pic.Source.Decode(d.ctx)
 	if err != nil {
 		if d.stop(err) {
@@ -69,6 +79,7 @@ func (d *document) adjustLum(pic *layout.Picture, bright, contrast float64) *lay
 		d.stop(err)
 		return pic
 	}
+	d.recolored.Keep(pic.Source, key, enc)
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 }
 

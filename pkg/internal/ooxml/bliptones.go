@@ -2,9 +2,11 @@ package ooxml
 
 import (
 	"context"
+	"fmt"
 	"image"
 	imgcolor "image/color"
 	"math"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -24,7 +26,10 @@ import (
 // contrast's factor k (1 / (1 - contrast) above 0, 1 + contrast below)
 // and adds the brightness times (1 + k) / 2, the result held to [0, 1]
 // and truncated to a level. It returns pic itself when the blip asks for
-// none of them, pic is a vector, or pic does not decode.
+// none of them, pic is a vector, or pic does not decode, or the recoloured
+// pictures of the conversion reach their pixels ([BlipMemo.TakePixels]);
+// a picture memo has toned under the same effects before is not toned
+// again.
 //
 // # Corpus evidence
 //
@@ -51,10 +56,14 @@ import (
 //   - openxmlsdk/docx O12_templates/Framework_for_KPIs_TP10203699.dotx:
 //     Word prints its header and footer art, a PNG under a duotone of
 //     accent1 shaded to white, mid blue.
-func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color func(*Element) (css.Color, bool), lum bool) *layout.Picture {
+func BlipTones(ctx context.Context, memo *BlipMemo, pic *layout.Picture, blip *Element, color func(*Element) (css.Color, bool), lum bool) *layout.Picture {
 	if pic == nil || pic.Source == nil || blip == nil {
 		return pic
 	}
+	// changes names the effects apart from the colour changes BlipColors
+	// keeps in the same memo.
+	changes := strings.Builder{}
+	changes.WriteString("tones;")
 	var steps []func(c imgcolor.NRGBA) imgcolor.NRGBA
 	for _, k := range blip.Kids() {
 		if k.Space != NSA {
@@ -62,12 +71,14 @@ func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color fu
 		}
 		switch k.Local {
 		case "grayscl":
+			changes.WriteString("g;")
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				l := luma(c)
 				return imgcolor.NRGBA{R: l, G: l, B: l, A: c.A}
 			})
 		case "biLevel":
 			thresh := max(0, min(percentAttr(k, "thresh", 0), 1))
+			fmt.Fprintf(&changes, "b%v;", thresh)
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				if float64(luma(c))/255 >= thresh {
 					return imgcolor.NRGBA{R: 255, G: 255, B: 255, A: c.A}
@@ -87,6 +98,7 @@ func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color fu
 				continue
 			}
 			from, to := duo[0], duo[1]
+			fmt.Fprintf(&changes, "d%v%v;", from, to)
 			steps = append(steps, func(c imgcolor.NRGBA) imgcolor.NRGBA {
 				t := float64(luma(c)) / 255
 				mix := func(a, b float64) uint8 {
@@ -108,6 +120,7 @@ func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color fu
 				scale = 1 / max(1-contrast, 1e-6)
 			}
 			shift := 0.5 + float64(bright*(1+scale)/2)
+			fmt.Fprintf(&changes, "l%v,%v;", bright, contrast)
 			level := func(v uint8) uint8 {
 				x := float64(scale*(float64(v)/255-0.5)) + shift
 				return uint8(math.Floor(float64(max(0, min(x, 1))*255) + 1e-9)) // at most 255: held to [0, 1]
@@ -118,6 +131,13 @@ func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color fu
 		}
 	}
 	if len(steps) == 0 {
+		return pic
+	}
+	key := blipKey{src: pic.Source, changes: changes.String()}
+	if enc := memo.get(key); enc != nil {
+		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+	}
+	if !memo.TakePixels(ctx, pic.Source) {
 		return pic
 	}
 	src, err := pic.Source.Decode(ctx)
@@ -145,6 +165,7 @@ func BlipTones(ctx context.Context, pic *layout.Picture, blip *Element, color fu
 	if err != nil {
 		return pic
 	}
+	memo.put(key, enc)
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
 }
 

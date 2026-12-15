@@ -679,6 +679,9 @@ func (w *sheetReader) leaves(part string, obj *ooxml.Element, x, y, bw, bh float
 		}
 		blip := obj.Child(nsXDR, "blipFill").Child(ooxml.NSA, "blip")
 		pic = ooxml.BlipColors(r.ctx, &r.recolored, r.recolor(pic, blip), blip, r.blipColor)
+		if msg := r.recolored.Cut(); msg != "" {
+			r.warn(warn.LimitReached, warn.Omitted, msg)
+		}
 		if pic != nil {
 			l := leaf{x: x, y: y, w: bw, h: bh, rot: ref.Rotation, flipH: ref.FlipH, flipV: ref.FlipV, pic: pic, crop: ref.Crop, fx: r.effectList(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"))}
 			l.scene = r.scene3D(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), ooxml.ParseShapeStyle(obj.Child(nsXDR, "spPr"), obj.Child(nsXDR, "style"), r.theme))

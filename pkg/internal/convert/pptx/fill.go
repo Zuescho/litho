@@ -10,6 +10,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // fillCtx is where a fill or line is resolved: the colour scope, the part
@@ -153,6 +154,9 @@ func (r *reader) fillChoice(fc *fillCtx, k *ooxml.Element) (slides.Fill, bool) {
 		ref := ooxml.ParsePicture(&ooxml.Element{Space: ooxml.NSPic, Local: "pic", Children: []*ooxml.Element{k}})
 		blip := k.Child(ooxml.NSA, "blip")
 		pic := blipEffects(r.ctx, &r.recolored, ooxml.BlipColors(r.ctx, &r.recolored, r.pictureOf(fc.part, ref), blip, fc.heldColor), blip, fc.colorChoice)
+		if msg := r.recolored.Cut(); msg != "" {
+			r.warn(warn.LimitReached, warn.Omitted, msg)
+		}
 		if pic == nil {
 			return slides.Fill{}, true
 		}
