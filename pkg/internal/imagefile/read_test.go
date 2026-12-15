@@ -100,7 +100,6 @@ func TestRead_KeepsTheSmallestLosslessLayout(t *testing.T) {
 		{"16 bit", pngOf(t, deep), false, 16, 1, false},
 		{"16 bit at PDF 1.4", pngOf(t, deep), true, 8, 1, false},
 		{"8-bit levels widened", pngOf(t, widened), false, 8, 1, false},
-		{"rgb", pngOf(t, ramp(9, 5)), false, 8, 3, false},
 	} {
 		p := readOne(t, tc.data, Options{PDF14: tc.pdf14})
 		l := p.Source.Layout
@@ -371,4 +370,49 @@ func FuzzRead(f *testing.F) {
 			t.Fatalf("undocumented error: %v", err)
 		}
 	})
+}
+
+// TestRead_KeepsAPNGsScanlines checks that an RGB PNG is written as its own
+// IDAT data, its profile kept as a decoded picture keeps it, and that a
+// gray one is decoded to be written at the bits its levels need.
+func TestRead_KeepsAPNGsScanlines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		major byte
+		pdf14 bool
+		kept  bool
+	}{{"no profile", 0, false, false}, {"v2", 2, false, true}, {"v4 at PDF 1.4", 4, true, false}} {
+		data := pngOf(t, ramp(60, 40))
+		if tc.major > 0 {
+			data = imagetest.WithPNGChunks(data, imagetest.PNGChunk{Type: "iCCP", Data: imagetest.ICCP(imagetest.ICCProfile("RGB ", tc.major))})
+		}
+		p := readOne(t, data, Options{PDF14: tc.pdf14})
+		if !bytes.Equal(p.Source.Samples, idatOf(data)) {
+			t.Errorf("%s: the samples are not the file's IDAT data", tc.name)
+		}
+		if l := p.Source.Layout; (l != nil && l.ICC != nil) != tc.kept {
+			t.Errorf("%s: layout %+v", tc.name, l)
+		}
+	}
+	levels := image.NewGray(image.Rect(0, 0, 60, 40))
+	for i := range levels.Pix {
+		levels.Pix[i] = uint8(0x55 * (i % 4 / 2))
+	}
+	if l := readOne(t, pngOf(t, levels), Options{}).Source.Layout; l == nil || l.BitsPerComponent != 2 {
+		t.Errorf("gray: layout %+v, want 2 bits a sample", l)
+	}
+}
+
+// idatOf returns the data of the PNG file data's IDAT chunks, joined.
+func idatOf(data []byte) []byte {
+	var out []byte
+	for i := 8; i+12 <= len(data); {
+		n := int(binary.BigEndian.Uint32(data[i:]))
+		if string(data[i+4:i+8]) == "IDAT" {
+			out = append(out, data[i+8:i+8+n]...)
+		}
+		i += 12 + n
+	}
+	return out
 }

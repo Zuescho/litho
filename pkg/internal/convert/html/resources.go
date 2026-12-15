@@ -488,10 +488,11 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		pic.Source = src
 		return pic, nil
 	}
-	if format == "png" && orient == 1 && icc == nil {
-		// An upright PNG without a profile keeps its compressed scanlines
-		// where typeset.PNGImage writes them as they are.
-		src, ok, err := typeset.PNGImage(ctx, data)
+	if format == "png" && orient == 1 {
+		// An upright PNG keeps its compressed scanlines where
+		// typeset.PNGImage writes them as they are, its profile as
+		// EncodeProfiled below keeps it.
+		src, ok, err := imagefile.PNGImage(ctx, data, icc, r.pdf14)
 		if err != nil {
 			return nil, fmt.Errorf("reading the PNG image: %w", err)
 		}

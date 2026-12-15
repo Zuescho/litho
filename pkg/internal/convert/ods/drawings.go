@@ -590,7 +590,7 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 		return pic
 	}
 	if format == "png" {
-		src, ok, err := typeset.PNGImage(r.ctx, data)
+		src, ok, err := typeset.PNGImage(r.ctx, data, nil)
 		if err != nil {
 			if r.stop(err) {
 				return nil

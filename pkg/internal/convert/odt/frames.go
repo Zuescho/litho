@@ -215,7 +215,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		return pic
 	}
 	if format == "png" {
-		src, ok, err := typeset.PNGImage(b.ctx, data)
+		src, ok, err := typeset.PNGImage(b.ctx, data, nil)
 		if err != nil {
 			if b.stop(err) {
 				return nil

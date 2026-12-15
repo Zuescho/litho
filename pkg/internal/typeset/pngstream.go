@@ -35,7 +35,10 @@ const maxPNGChunk = 1<<31 - 1
 // padded to the depth's 2^bits entries with opaque black, the colour
 // image/png gives an index past the palette. Its other chunks (gAMA, cHRM,
 // sRGB, iCCP, eXIf) are left aside as a converter that decodes it with
-// image/png leaves them.
+// image/png leaves them. icc, when set, is the ICC profile the colours are
+// read through, of the picture's components or, for an indexed picture,
+// of RGB: an ICCBased colour space (8.6.5.5), the source then carrying an
+// [ImageLayout]; it is at most [MaxICCBytes].
 // It reports false, with a nil error, for any other file, and for a file
 // image/png might not read as it reads its header: a chunk out of order or
 // failing its CRC, scanlines that inflate to more or fewer bytes than the
@@ -51,7 +54,7 @@ const maxPNGChunk = 1<<31 - 1
 // are charged and counted as [EncodeImage] counts the ones it compresses;
 // it returns the budget's or ctx's error, and an error wrapping
 // [ErrLimitExceeded] for a picture past the pixels a source may hold.
-func PNGImage(ctx context.Context, data []byte) (*ImageSource, bool, error) {
+func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
 	f, ok := readPNGStream(data)
 	if !ok {
 		return nil, false, nil
@@ -75,7 +78,13 @@ func PNGImage(ctx context.Context, data []byte) (*ImageSource, bool, error) {
 		palette := make([]byte, 3<<f.depth)
 		copy(palette, f.palette)
 		l.Palette = palette
-		src.Layout = &l
+	}
+	if f.palette != nil || icc != nil {
+		l.ICC = icc
+		if err := l.check(true); err != nil {
+			return nil, false, err
+		}
+		src.Layout, src.Gray = &l, false
 	}
 	if err := keep(ctx, src); err != nil {
 		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)

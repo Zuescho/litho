@@ -5,7 +5,9 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/binary"
+	"fmt"
 	"image"
+	"image/color"
 	"image/png"
 	"io"
 	"unicode/utf8"
@@ -161,6 +163,35 @@ func readPNGFile(ctx context.Context, data []byte, o *Options, fn func(*Picture)
 	return Info{Title: m.title}, fn(pic)
 }
 
+// PNGImage returns the PNG file data as [typeset.PNGImage] keeps it, its
+// colours read through the profile icc as [EncodeProfiled] reads them: a
+// profile it refuses leaves them in the device space of their count. It
+// reports false, with a nil error, for a file typeset.PNGImage does not
+// keep, which the caller decodes and encodes.
+func PNGImage(ctx context.Context, data, icc []byte, pdf14 bool) (*typeset.ImageSource, bool, error) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, false, nil //nolint:nilerr // a header that does not read is the decoder's to refuse
+	}
+	p, _ := readProfile(icc, pdf14) // the reason a profile is refused is EncodeProfiled's to report
+	return keptPNG(ctx, data, cfg.ColorModel, p)
+}
+
+// keptPNG returns the PNG file data, of colour model m, as
+// [typeset.PNGImage] keeps it, read through p where p is a profile of RGB,
+// as [encode] applies it. A gray picture is left to [encode], which writes
+// it at the fewest bits that hold its levels, where its file may spend 8.
+func keptPNG(ctx context.Context, data []byte, m color.Model, p *profile) (*typeset.ImageSource, bool, error) {
+	if m == color.GrayModel {
+		return nil, false, nil
+	}
+	src, ok, err := typeset.PNGImage(ctx, data, p.forSpace(3))
+	if err != nil {
+		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)
+	}
+	return src, ok, nil
+}
+
 // readPNG decodes a PNG picture whose chunks state m. Without an iCCP
 // chunk, its colours are sRGB (PNG 3rd edition, 4.3 and 11.3.2.5) and
 // are written as DeviceRGB or DeviceGray; gAMA and cHRM are not applied.
@@ -174,7 +205,14 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 	}
 	icc, reason := readProfile(m.icc, o.PDF14)
 	o.warn(reason)
-	src, err := decoded(ctx, cfg.Width, cfg.Height, cfg.ColorModel, func() (image.Image, error) {
+	src, ok, err := keptPNG(ctx, data, cfg.ColorModel, icc)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		return &Picture{Source: src, Width: cfg.Width, Height: cfg.Height, XDPI: m.xdpi, YDPI: m.ydpi, Orientation: m.orientation}, nil
+	}
+	src, err = decoded(ctx, cfg.Width, cfg.Height, cfg.ColorModel, func() (image.Image, error) {
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {
 			return nil, malformed("PNG", err)

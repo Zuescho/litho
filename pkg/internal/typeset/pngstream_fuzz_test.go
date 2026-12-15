@@ -21,7 +21,7 @@ func FuzzPNGImage(f *testing.F) {
 	f.Add(gradientPNG(f, 5, 3, color.GrayModel))
 	f.Add(gradientPNG(f, 21, 4, paletteOf(5)))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		src, ok, err := typeset.PNGImage(context.Background(), data)
+		src, ok, err := typeset.PNGImage(context.Background(), data, nil)
 		if err != nil {
 			if !errors.Is(err, typeset.ErrLimitExceeded) {
 				t.Fatalf("error %v", err)

@@ -98,7 +98,7 @@ func TestPNGImage_KeepsTheScanlines(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			data := gradientPNG(t, 61, 37, m)
-			src, ok, err := typeset.PNGImage(context.Background(), data)
+			src, ok, err := typeset.PNGImage(context.Background(), data, nil)
 			if err != nil || !ok {
 				t.Fatalf("PNGImage: %v, %t", err, ok)
 			}
@@ -158,7 +158,7 @@ func TestPNGImage_LeavesTheRestToTheDecoder(t *testing.T) {
 	rows := bytes.Repeat(row, 30)
 	good := zlibOf(t, rows, zlib.BestCompression)
 	valid := rawPNG(40, 30, 8, 2, 0, good)
-	if _, ok, err := typeset.PNGImage(context.Background(), valid); err != nil || !ok {
+	if _, ok, err := typeset.PNGImage(context.Background(), valid, nil); err != nil || !ok {
 		t.Fatalf("the valid file: %v, %t", err, ok)
 	}
 	badFilter := append([]byte(nil), rows...)
@@ -185,7 +185,7 @@ func TestPNGImage_LeavesTheRestToTheDecoder(t *testing.T) {
 		"truncated":          valid[:len(valid)/2],
 		"not a PNG":          []byte("GIF89a"),
 	} {
-		src, ok, err := typeset.PNGImage(context.Background(), data)
+		src, ok, err := typeset.PNGImage(context.Background(), data, nil)
 		if err != nil || ok || src != nil {
 			t.Errorf("%s: %v, %t, want it left to the decoder", name, err, ok)
 		}
@@ -197,7 +197,7 @@ func TestPNGImage_LeavesTheRestToTheDecoder(t *testing.T) {
 func TestPNGImage_StopsAtTheHeadersSize(t *testing.T) {
 	t.Parallel()
 	bomb := zlibOf(t, make([]byte, 64<<20), zlib.BestCompression)
-	src, ok, err := typeset.PNGImage(context.Background(), rawPNG(4, 4, 8, 0, 0, bomb))
+	src, ok, err := typeset.PNGImage(context.Background(), rawPNG(4, 4, 8, 0, 0, bomb), nil)
 	if err != nil || ok || src != nil {
 		t.Fatalf("%v, %t, want the bomb left to the decoder", err, ok)
 	}
@@ -209,7 +209,7 @@ func TestPNGImage_StopsOnCancel(t *testing.T) {
 	t.Parallel()
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, ok, err := typeset.PNGImage(ctx, gradientPNG(t, 30, 30, color.RGBAModel))
+	_, ok, err := typeset.PNGImage(ctx, gradientPNG(t, 30, 30, color.RGBAModel), nil)
 	if ok || err == nil {
 		t.Fatalf("%v, %t, want the context's error", err, ok)
 	}
@@ -242,7 +242,7 @@ func TestPNGImage_PadsThePalette(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src, ok, err := typeset.PNGImage(context.Background(), data)
+	src, ok, err := typeset.PNGImage(context.Background(), data, nil)
 	if err != nil || !ok {
 		t.Fatalf("PNGImage: %v, %t", err, ok)
 	}

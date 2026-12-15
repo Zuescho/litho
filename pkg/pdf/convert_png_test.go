@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+
+	"github.com/gotenberg/litho/internal/imagetest"
 )
 
 // TestConvert_PNGPictureKeepsItsScanlines converts, for each converter
@@ -136,4 +138,39 @@ func pngPictureDOCX(t *testing.T, data []byte) []byte {
 			`</wp:inline></w:drawing></w:r></w:p></w:body></w:document>`,
 		"word/media/a.png": string(data),
 	})
+}
+
+// TestConvert_PNGPictureKeepsItsProfile converts an RGB PNG that embeds an
+// ICC profile as an HTML picture and as an image file: the PDF holds the
+// file's IDAT data as it is, read through the profile as an ICCBased
+// colour space.
+func TestConvert_PNGPictureKeepsItsProfile(t *testing.T) {
+	t.Parallel()
+	fonts := WithConvertFontDirs(convertFontDir(t))
+	pic := image.NewRGBA(image.Rect(0, 0, 80, 30))
+	for y := range 30 {
+		for x := range 80 {
+			pic.SetRGBA(x, y, color.RGBA{R: uint8(x * 3), G: uint8(y * 8), B: 90, A: 0xFF}) //nolint:gosec // G115: each value is below 256
+		}
+	}
+	var file bytes.Buffer
+	if err := png.Encode(&file, pic); err != nil {
+		t.Fatal(err)
+	}
+	data := imagetest.WithPNGChunks(file.Bytes(), imagetest.PNGChunk{Type: "iCCP", Data: imagetest.ICCP(imagetest.ICCProfile("RGB ", 2))})
+	idat := pngIDAT(t, data)
+	for name, conv := range map[string]func() *Conversion{
+		"html": func() *Conversion {
+			return FromHTML(strings.NewReader(`<img src="a.png" alt="">`), fonts, WithResources(fstest.MapFS{"a.png": {Data: data}}))
+		},
+		"image": func() *Conversion { return FromImage(bytes.NewReader(data), fonts) },
+	} {
+		var out bytes.Buffer
+		if _, err := conv().WriteTo(context.Background(), &out); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !bytes.Contains(out.Bytes(), idat) || !bytes.Contains(out.Bytes(), []byte("/ICCBased")) {
+			t.Errorf("%s: the PDF does not hold the PNG's IDAT data under its profile", name)
+		}
+	}
 }

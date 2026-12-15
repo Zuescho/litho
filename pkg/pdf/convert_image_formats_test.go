@@ -440,7 +440,7 @@ var imageSameBytes = []struct {
 	data func() []byte
 	want string
 }{
-	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "390c313bff301c6d99acdedb46268153f65c2fb7b1612d042cbe30870e766d55"},
+	{"png", func() []byte { return encodePNGBytes(testPicture(31, 17)) }, "0ab3aa2d925a5d5a4ef7b8a629a663ade41e4376dbaee5531c84686632b23e9f"},
 	{"jpeg", func() []byte {
 		return imagetest.JPEG(testPicture(31, 17), imagetest.JPEGOptions{Components: 3, EXIF: imagetest.EXIF(imagetest.EXIFOptions{Orientation: 6})})
 	}, "344a6e4cad9faf30eba9d7170dddce1e91ea186f0ea69ada8fc5f50335e75c50"},

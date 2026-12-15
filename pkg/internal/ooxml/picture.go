@@ -127,7 +127,7 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		return pic, nil
 	}
 	if format == "png" {
-		src, ok, err := typeset.PNGImage(ctx, data)
+		src, ok, err := typeset.PNGImage(ctx, data, nil)
 		if err != nil {
 			return nil, fmt.Errorf("reading the PNG picture: %w", err)
 		}
