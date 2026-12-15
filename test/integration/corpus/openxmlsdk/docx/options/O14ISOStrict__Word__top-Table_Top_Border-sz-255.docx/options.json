@@ -1,0 +1,6 @@
+{
+  "deadEnd": {
+    "kind": "other",
+    "note": "a table border of 31.9 points where ECMA-376 allows 12 (w:sz 255, at most 96): Word restarts its dashes at each cell and draws the cells' text over them"
+  }
+}
