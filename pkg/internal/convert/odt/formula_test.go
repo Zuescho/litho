@@ -1,12 +1,17 @@
 package odt
 
 import (
+	"bytes"
+	"context"
+	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // formulaRuns returns the glyph runs of frags tagged Formula.
@@ -77,5 +82,52 @@ func TestFormula_MissingGlyphsNamedOnce(t *testing.T) {
 	}
 	if len(got) != 2 || !strings.Contains(got[0], "f0001") || !strings.Contains(got[1], "f0002") {
 		t.Errorf("missing glyph warnings %q, want one for each character", got)
+	}
+}
+
+// TestFormula_LaysAnObjectOutOnce lays a formula object out once for all
+// its references: a document that names one object 300 times peaks well
+// under one that names 300 copies of it, and draws the same.
+func TestFormula_LaysAnObjectOutOnce(t *testing.T) {
+	const refs = 300
+	math := `<?xml version="1.0" encoding="UTF-8"?><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow>` +
+		strings.Repeat(`<mi>x</mi><mo>+</mo>`, 20) + `<mn>1</mn></mrow></semantics></math>`
+	peak := func(objects int) (int64, string) {
+		d := doc{pictures: map[string][]byte{}}
+		var body strings.Builder
+		body.WriteString(`<text:p>`)
+		for i := range refs {
+			obj := fmt.Sprintf("Object %d", i%objects)
+			d.pictures[obj+"/content.xml"] = []byte(math)
+			body.WriteString(`<draw:frame text:anchor-type="as-char" svg:width="200pt" svg:height="12pt"><draw:object xlink:href="./` + obj + `" xlink:type="simple"/></draw:frame> `)
+		}
+		body.WriteString(`</text:p>`)
+		d.body = body.String()
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		out, err := Convert(ctx, bytes.NewReader(d.pack(t)), fixtureFonts(t), office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var b strings.Builder
+		for _, pg := range out.Pages {
+			var fr []*typeset.Text
+			formulaRuns(pg.Content, &fr)
+			for _, r := range fr {
+				fmt.Fprintf(&b, "%.2f,%.2f:", r.Origin.X, r.Origin.Y)
+				for _, g := range r.Glyphs {
+					b.WriteString(g.Text)
+				}
+			}
+		}
+		return mem.Peak(), b.String()
+	}
+	shared, drawn := peak(1)
+	copies, want := peak(refs)
+	if drawn == "" || drawn != want {
+		t.Errorf("one object named %d times draws %d bytes of formula text, %d copies of it draw %d", refs, len(drawn), refs, len(want))
+	}
+	if shared*2 > copies {
+		t.Errorf("one object named %d times peaks at %d bytes charged, over half the %d of %d copies of it", refs, shared, copies, refs)
 	}
 }

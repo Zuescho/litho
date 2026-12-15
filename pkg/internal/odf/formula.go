@@ -122,6 +122,61 @@ const (
 // sizes up to 127 points, and a size is a scale of every glyph drawn.
 const maxFormulaSize = 1000
 
+// Formulas reads and lays out the formulas of a document, each formula
+// object once for all the references to it: an object reads from its own
+// parts alone and lays out from the formula, the document's setter and
+// fonts alone, wherever it is referenced. The zero value is ready to use.
+type Formulas struct {
+	setter *formula.Setter
+	read   map[string]*Formula
+	laid   map[*Formula]*FittedFormula
+}
+
+// Read returns the formula obj holds as [ReadFormula] does, the one read
+// at the first reference to the formula object obj names.
+func (fs *Formulas) Read(ctx context.Context, pkg *Package, obj *Element) (*Formula, error) {
+	k := formulaObject(obj)
+	if f, ok := fs.read[k]; ok && k != "" {
+		return f, nil
+	}
+	f, err := ReadFormula(ctx, pkg, obj)
+	if err == nil && f != nil && k != "" {
+		if fs.read == nil {
+			fs.read = map[string]*Formula{}
+		}
+		fs.read[k] = f
+	}
+	return f, err
+}
+
+// Lay lays f out as [Formula.Lay] does, in the setter of the document
+// made at the first formula, once for f.
+func (fs *Formulas) Lay(ctx context.Context, f *Formula, fonts *text.Fonts) (*FittedFormula, error) {
+	if fit, ok := fs.laid[f]; ok {
+		return fit, nil
+	}
+	if fs.setter == nil {
+		fs.setter = formula.NewSetter(fonts, nil)
+	}
+	fit, err := f.Lay(ctx, fs.setter, fonts)
+	if err == nil {
+		if fs.laid == nil {
+			fs.laid = map[*Formula]*FittedFormula{}
+		}
+		fs.laid[f] = fit
+	}
+	return fit, err
+}
+
+// formulaObject returns the reference of the formula object obj names,
+// "" for a formula obj holds itself.
+func formulaObject(obj *Element) string {
+	if obj == nil || obj.Child(NSMathML, "math") != nil || obj.Child(NSOffice, "document") != nil {
+		return ""
+	}
+	return obj.A(NSXLink, "href")
+}
+
 // ReadFormula returns the formula the draw:object obj holds, nil when it
 // holds something else: the inline math element or office:document of a
 // flat document, or the object directory of the package its xlink:href

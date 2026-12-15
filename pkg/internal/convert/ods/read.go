@@ -9,7 +9,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
@@ -120,9 +119,8 @@ type reader struct {
 	formFields bool
 	fields     int
 
-	// mathSetter lays the document's formula objects out, made at the
-	// first.
-	mathSetter *formula.Setter
+	// formulas reads and lays out the document's formula objects.
+	formulas odf.Formulas
 
 	// linked are the charts whose value axes take their source cells'
 	// format ([reader.linkAxisFormats]), set once every sheet is read.

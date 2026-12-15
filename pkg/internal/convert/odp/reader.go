@@ -8,7 +8,6 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/slides"
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/odf"
@@ -112,8 +111,8 @@ type reader struct {
 	// it, to its 1-based position; pageCount is the number of pages read.
 	pageNames map[string]int
 	pageCount int
-	// formulas lays the presentation's formulas out, made at the first.
-	formulas *formula.Setter
+	// formulas reads and lays out the presentation's formulas.
+	formulas odf.Formulas
 	// locale is office.Options.Locale, and docLang the language the
 	// presentation states, "" for none: a date or time field formats in
 	// the language of its text, else in the locale ([office.TextLocale]).

@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -30,7 +29,7 @@ import (
 //     settings' MathBaselineAlignment says: top to line puts the frame's
 //     top at the line's, centre to text centres it on the text.
 func (b *builder) formula(obj *odf.Element, g frameGeom, alt string) (n *layout.Node, ok bool) {
-	f, err := odf.ReadFormula(b.ctx, b.pkg, obj)
+	f, err := b.formulas.Read(b.ctx, b.pkg, obj)
 	if err != nil {
 		if b.stop(err) {
 			return nil, true
@@ -51,10 +50,7 @@ func (b *builder) formula(obj *odf.Element, g frameGeom, alt string) (n *layout.
 	if b.fonts == nil {
 		return nil, true
 	}
-	if b.formulas == nil {
-		b.formulas = formula.NewSetter(b.fonts, nil)
-	}
-	fit, err := f.Lay(b.ctx, b.formulas, b.fonts)
+	fit, err := b.formulas.Lay(b.ctx, f, b.fonts)
 	if err != nil {
 		if b.stop(err) {
 			return nil, true

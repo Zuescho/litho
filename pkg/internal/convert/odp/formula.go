@@ -3,7 +3,6 @@ package odp
 import (
 	"context"
 
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -17,7 +16,7 @@ import (
 // holds only its StarMath text among them, gives a nil picture with a
 // warning, and the frame's replacement picture is tried next.
 func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok bool) {
-	f, err := odf.ReadFormula(r.ctx, r.pkg, obj)
+	f, err := r.formulas.Read(r.ctx, r.pkg, obj)
 	if err != nil {
 		if r.stop(err) {
 			return nil, "", true
@@ -35,10 +34,7 @@ func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok 
 		r.warn("formula-annotation", warn.ContentUnsupported, warn.Omitted, "a formula that holds only its StarMath text is not drawn")
 		return nil, "", true
 	}
-	if r.formulas == nil {
-		r.formulas = formula.NewSetter(r.fonts, nil)
-	}
-	fit, err := f.Lay(r.ctx, r.formulas, r.fonts)
+	fit, err := r.formulas.Lay(r.ctx, f, r.fonts)
 	if err != nil {
 		if r.stop(err) {
 			return nil, "", true

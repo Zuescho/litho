@@ -13,7 +13,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -157,8 +156,8 @@ type builder struct {
 	// pdfErr is why the embedded PDF file decodePicture last met does not
 	// draw, which picture records with the picture.
 	pdfErr error
-	// formulas lays the document's formulas out, made at the first.
-	formulas *formula.Setter
+	// formulas reads and lays out the document's formulas.
+	formulas odf.Formulas
 	// pageOrigin is the first page body's top-left corner on its page,
 	// which the offsets of a header's or footer's page-relative frames
 	// are moved by.

@@ -3,7 +3,6 @@ package ods
 import (
 	"context"
 
-	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/odf"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -23,7 +22,7 @@ import (
 //     cell prints at 45.496 pt and 2.09 times wider still, filling the
 //     frame.
 func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok bool) {
-	f, err := odf.ReadFormula(r.ctx, r.pkg, obj)
+	f, err := r.formulas.Read(r.ctx, r.pkg, obj)
 	if err != nil {
 		if r.stop(err) {
 			return nil, "", true
@@ -44,10 +43,7 @@ func (r *reader) formula(obj *odf.Element) (pic *layout.Picture, alt string, ok 
 	if r.fonts == nil {
 		return nil, "", true
 	}
-	if r.mathSetter == nil {
-		r.mathSetter = formula.NewSetter(r.fonts, nil)
-	}
-	fit, err := f.Lay(r.ctx, r.mathSetter, r.fonts)
+	fit, err := r.formulas.Lay(r.ctx, f, r.fonts)
 	if err != nil {
 		if r.stop(err) {
 			return nil, "", true
