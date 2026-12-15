@@ -320,13 +320,18 @@ func newDocWriter(ctx context.Context, opts Options, version Version, tagged boo
 	return w
 }
 
-// spill considers the objects queued since the last call: a stream the
-// writer made stays in memory while the bytes held stay within w.hold, and
-// goes to the spool file past it. Streams only ever move to the file, so
+// spill considers the objects queued since the last call: it counts their
+// streams against the output bound, and a stream the writer made stays in
+// memory while the bytes held stay within w.hold, and goes to the spool
+// file past it. Streams only ever move to the file, so
 // the memory they hold is bounded by w.hold and one page's worth.
 func (w *docWriter) spill(ctx context.Context) error {
 	next := w.alloc.NextObjNum()
 	pending := w.alloc.Pending()
+	// made counts the bytes of the streams queued since the mark, charged
+	// to the output bound once a call: a call follows each page and each
+	// font program.
+	var made int64
 	for num := w.mark; num < next; num++ {
 		s, ok := pending[num].(ast.PdfStream)
 		if !ok || w.shared[num] {
@@ -338,6 +343,7 @@ func (w *docWriter) spill(ctx context.Context) error {
 		if err != nil {
 			return fmt.Errorf("writing PDF: %w", err)
 		}
+		made += int64(len(data))
 		// A stream kept in memory holds its buffer, whose capacity can
 		// pass its length: the streams the writer compresses are cut to
 		// their length, the ones other packages build are not.
@@ -360,6 +366,9 @@ func (w *docWriter) spill(ctx context.Context) error {
 		w.held = w.hold
 	}
 	w.mark = next
+	if err := w.mem.ChargeOutput(made, "the output streams"); err != nil {
+		return fmt.Errorf("writing PDF: %w", err)
+	}
 	return nil
 }
 

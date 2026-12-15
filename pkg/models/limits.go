@@ -5,7 +5,8 @@ package models
 // embedded PDF validation opens, how deeply form XObjects nest, how many
 // parsed objects stay cached, how many pixels a rendered page may hold, and
 // how large a source a [github.com/gotenberg/litho/pkg/pdf.Conversion] reads,
-// how many pages it lays out and how much memory it holds. Each budget is an
+// how many pages it lays out, how much memory it holds and how large a file
+// it writes. Each budget is an
 // anti-DoS guard, not a requirement of ISO 32000: a few kilobytes of crafted
 // input can otherwise ask for gigabytes of memory or unbounded work. The
 // defaults ([github.com/gotenberg/litho/pkg/pdf.DefaultLimits]) sit far above
@@ -206,4 +207,24 @@ type Limits struct {
 	// times the budget and three times MaxConvertInputBytes per concurrent
 	// conversion. Default 1 GiB, at most 64 GiB.
 	MaxConvertMemoryBytes int64 `json:"maxConvertMemoryBytes"`
+
+	// MaxConvertOutputBytes bounds the bytes of the PDF one
+	// [github.com/gotenberg/litho/pkg/pdf.Conversion] writes. A conversion
+	// whose file would pass it fails with
+	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertOutputTooLarge] and is
+	// never truncated. A source of a few kilobytes can ask for gigabytes of
+	// output: one picture recoloured a thousand times, a drawing repeated on
+	// ten thousand pages. The conversion counts each picture as it encodes
+	// it, written or not, and each page's content and each font program as
+	// it writes them, so it stops as soon as what it has made passes the
+	// bound, before it encodes another picture or writes another page; a
+	// page selection ([github.com/gotenberg/litho/pkg/pdf.WithPageRanges])
+	// counts the pictures of every page laid out. The file itself is counted
+	// as it reaches the destination, which then holds a part of it, never
+	// more than the bound. The intermediate files of a conversion hold
+	// no more than the bound and the source
+	// ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir]). Default 1
+	// GiB, at most 10^10 bytes, the largest file a cross-reference table
+	// addresses.
+	MaxConvertOutputBytes int64 `json:"maxConvertOutputBytes"`
 }

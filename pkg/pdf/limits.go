@@ -39,11 +39,12 @@ func ValidateLimits(l models.Limits) error {
 // convertBudgetError logs the most memory the conversion of a name source
 // under b held, as its budget accounted it, at Debug on logger, and returns
 // err, the error the conversion ended with, as [Conversion.WriteTo] reports
-// it: when the budget refused a charge, the refusal, which wraps
-// [ErrConvertInputTooLarge], whatever error the converter saw after its
-// context was cancelled. A converter that swallows a refused charge (a
-// picture left out with a warning) still ends with the refusal, since the
-// account it was refused on is not one the conversion may pass.
+// it: when the budget refused a charge, of memory or of output, the
+// refusal, which wraps [ErrConvertInputTooLarge], whatever error the
+// converter saw after its context was cancelled. A converter that swallows
+// a refused charge (a picture left out with a warning) still ends with the
+// refusal, since the account it was refused on is not one the conversion
+// may pass.
 func convertBudgetError(logger *slog.Logger, name string, b *limits.Budget, err error) error {
 	refusal := b.Err()
 	if logger != nil {
@@ -52,7 +53,7 @@ func convertBudgetError(logger *slog.Logger, name string, b *limits.Budget, err 
 	switch {
 	case refusal == nil:
 		return err
-	case errors.Is(err, limits.ErrMemoryBudget):
+	case errors.Is(err, limits.ErrMemoryBudget), errors.Is(err, limits.ErrOutputTooLarge):
 		return err
 	default:
 		return fmt.Errorf("converting %s: %w", name, refusal)

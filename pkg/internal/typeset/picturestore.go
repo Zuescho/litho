@@ -68,11 +68,17 @@ func (s *PictureStore) Close() error {
 	return nil
 }
 
-// keep decides where src's bytes live: in memory, charged to ctx's budget
-// as the document holds them until it is written, while the store's hold
-// allows, else in the store's file. Without a store they stay in memory.
+// keep counts src's bytes against the output bound of ctx's budget and
+// decides where they live: in memory, charged to ctx's budget as the
+// document holds them until it is written, while the store's hold allows,
+// else in the store's file. Without a store they stay in memory.
 func keep(ctx context.Context, src *ImageSource) error {
 	n := int64(len(src.JPEG)) + int64(len(src.Samples)) + int64(len(src.Alpha))
+	// The bytes are those the file stores: counted now, the conversion
+	// stops before it encodes the next picture.
+	if err := limits.BudgetFrom(ctx).ChargeOutput(n, "encoded pictures"); err != nil {
+		return fmt.Errorf("keeping the picture: %w", err)
+	}
 	if l := src.Layout; l != nil {
 		// The palette and the profile stay in memory wherever the
 		// samples go.

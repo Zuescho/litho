@@ -198,6 +198,16 @@ const DefaultMaxConvertPages = 10_000
 //     times it over its start.
 const DefaultMaxConvertMemoryBytes = 1 << 30
 
+// DefaultMaxConvertOutputBytes caps the PDF one conversion writes at 1
+// GiB. It is an anti-DoS guard, not spec-mandated: the memory budget bounds
+// what a conversion holds at once, not what it writes, and a conversion
+// that writes each page as it is laid out lets its pages go once written.
+// A source of a few kilobytes can ask for gigabytes of output: one
+// incompressible picture recoloured a thousand times, a drawing repeated
+// on ten thousand pages. A converter refuses such a document rather than
+// truncate its file.
+const DefaultMaxConvertOutputBytes = 1 << 30
+
 // MaxConvertPictures caps the distinct pictures one conversion decodes:
 // 4,096. It is an anti-DoS guard, not spec-mandated: no format bounds the
 // pictures a document holds, and each costs a decode. The memory their
@@ -282,6 +292,13 @@ const (
 	// The process holds about twice the account, so a larger budget asks
 	// more of a host than one conversion should.
 	MaxConvertMemoryBytesCeiling = min(64<<30, math.MaxInt)
+
+	// MaxConvertOutputBytesCeiling is 10^10 bytes, the largest file ISO
+	// 32000-1, Annex C, Table C.1 allows: a cross-reference entry gives an
+	// object's offset in 10 digits (7.5.4). The file is written as it is
+	// made, never held in one buffer, so the ceiling does not depend on the
+	// width of int.
+	MaxConvertOutputBytesCeiling = 10_000_000_000
 )
 
 // Default returns every budget at its default.
@@ -297,6 +314,7 @@ func Default() models.Limits {
 		MaxConvertPages:      DefaultMaxConvertPages,
 
 		MaxConvertMemoryBytes: DefaultMaxConvertMemoryBytes,
+		MaxConvertOutputBytes: DefaultMaxConvertOutputBytes,
 	}
 }
 
@@ -330,6 +348,9 @@ func WithDefaults(l models.Limits) models.Limits {
 	if l.MaxConvertMemoryBytes == 0 {
 		l.MaxConvertMemoryBytes = d.MaxConvertMemoryBytes
 	}
+	if l.MaxConvertOutputBytes == 0 {
+		l.MaxConvertOutputBytes = d.MaxConvertOutputBytes
+	}
 	return l
 }
 
@@ -350,6 +371,7 @@ func Validate(l models.Limits) error {
 		{"MaxConvertInputBytes", l.MaxConvertInputBytes, MaxConvertInputBytesCeiling},
 		{"MaxConvertPages", int64(l.MaxConvertPages), MaxConvertPagesCeiling},
 		{"MaxConvertMemoryBytes", l.MaxConvertMemoryBytes, MaxConvertMemoryBytesCeiling},
+		{"MaxConvertOutputBytes", l.MaxConvertOutputBytes, MaxConvertOutputBytesCeiling},
 	} {
 		if b.value < 0 {
 			return fmt.Errorf("%w: %s is %d, below zero", ErrInvalid, b.name, b.value)

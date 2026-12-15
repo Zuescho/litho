@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"image/color"
+	"io"
 	"sync"
 	"sync/atomic"
 
@@ -39,6 +40,10 @@ type Budget struct {
 	// effectPixels counts the pixels of the surfaces the conversion's
 	// effects painted ([Budget.TakeEffectPixels]).
 	effectPixels atomic.Int64
+	// outLimit is l.MaxConvertOutputBytes; made counts the output bytes
+	// [Budget.ChargeOutput] accounted.
+	outLimit int64
+	made     atomic.Int64
 
 	mu     sync.Mutex
 	err    error
@@ -57,7 +62,7 @@ type budgetKey struct{}
 func WithBudget(ctx context.Context, l models.Limits) (context.Context, *Budget, func()) {
 	l = WithDefaults(l)
 	ctx, cancel := context.WithCancelCause(ctx)
-	b := &Budget{limits: l, limit: l.MaxConvertMemoryBytes, cancel: cancel}
+	b := &Budget{limits: l, limit: l.MaxConvertMemoryBytes, outLimit: l.MaxConvertOutputBytes, cancel: cancel}
 	ctx = context.WithValue(ctx, budgetKey{}, b)
 	return ctx, b, func() { cancel(nil) }
 }
@@ -208,6 +213,64 @@ func (b *Budget) refuse(err error) error {
 	b.mu.Unlock()
 	b.cancel(err)
 	return err
+}
+
+// ChargeOutput accounts n more bytes of output the conversion has made,
+// what naming them ("encoded pictures", "page contents"), and fails with an
+// error wrapping [ErrOutputTooLarge] when the bytes made would pass
+// [models.Limits.MaxConvertOutputBytes] or an earlier charge, of memory or
+// output, already failed. A refusal sticks and cancels the conversion's
+// context, as a refused memory charge does. Output is never given back:
+// what a conversion made stays made, in its file or in the intermediate
+// files it keeps until the file is written. Each byte charged becomes a
+// byte of the file, or of a picture the file would hold were its page
+// written, so the account never refuses a file within the bound for which
+// every picture made is written.
+func (b *Budget) ChargeOutput(n int64, what string) error {
+	if b == nil {
+		return nil
+	}
+	if err := b.Err(); err != nil {
+		return err
+	}
+	if n <= 0 {
+		return nil
+	}
+	if made := b.made.Add(n); made > b.outLimit || made < 0 {
+		return b.refuse(fmt.Errorf("%w: writing %d more bytes of %s would pass the limit of %d bytes", ErrOutputTooLarge, n, what, b.outLimit))
+	}
+	return nil
+}
+
+// LimitOutput returns a writer that passes the bytes of the conversion's
+// file to w and fails with an error wrapping [ErrOutputTooLarge], writing
+// nothing of the write that would carry them past
+// [models.Limits.MaxConvertOutputBytes], so w receives at most the bound.
+// The refusal sticks and cancels the conversion's context. It counts on
+// its own, apart from [Budget.ChargeOutput], since the file repeats the
+// bytes that account charged. A nil Budget returns w.
+func (b *Budget) LimitOutput(w io.Writer) io.Writer {
+	if b == nil {
+		return w
+	}
+	return &outputWriter{w: w, b: b}
+}
+
+// outputWriter is the writer [Budget.LimitOutput] returns. n counts the
+// bytes written to w.
+type outputWriter struct {
+	w io.Writer
+	b *Budget
+	n int64
+}
+
+func (o *outputWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > o.b.outLimit-o.n {
+		return 0, o.b.refuse(fmt.Errorf("%w: the file passes the limit of %d bytes", ErrOutputTooLarge, o.b.outLimit))
+	}
+	n, err := o.w.Write(p)
+	o.n += int64(n)
+	return n, err
 }
 
 // TakeEffectPixels accounts n more pixels of the surfaces the conversion's

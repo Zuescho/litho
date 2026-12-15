@@ -38,6 +38,14 @@ var (
 	// large.
 	ErrMemoryBudget = fmt.Errorf("%w: memory budget exceeded", ErrInputTooLarge)
 
+	// ErrOutputTooLarge is returned, wrapped in an error naming what was
+	// being written, when a conversion's file would pass
+	// [models.Limits.MaxConvertOutputBytes] ([Budget.ChargeOutput],
+	// [Budget.LimitOutput]). It wraps [ErrInputTooLarge]: a source whose
+	// file passes the bound is too large. pkg/pdf re-exports it as
+	// pdf.ErrConvertOutputTooLarge.
+	ErrOutputTooLarge = fmt.Errorf("%w: output limit exceeded", ErrInputTooLarge)
+
 	// ErrPictureTooLarge is returned, wrapped in an error naming the size, by
 	// [Budget.ChargePicture] for a picture past [models.Limits.MaxImagePixels]
 	// or without a positive side. A converter leaves such a picture out with a
@@ -46,8 +54,9 @@ var (
 )
 
 // Stops reports whether err ends a conversion wherever it surfaces: the
-// context ended, or the input passed a cap or the memory budget
-// ([ErrInputTooLarge], which [ErrMemoryBudget] wraps). A converter returns
+// context ended, or the input passed a cap, the memory budget or the
+// output bound ([ErrInputTooLarge], which [ErrMemoryBudget] and
+// [ErrOutputTooLarge] wrap). A converter returns
 // such an error. Any other error one construct causes, a picture that does
 // not decode, a part that does not parse, a header that passes the pages a
 // sub-layout may take, becomes a warning and the conversion goes on

@@ -518,7 +518,9 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 	if err != nil {
 		return err
 	}
-	if err := writer.WriteRewrite(ctx, dst, writer.RewriteConfig{
+	// The serializer writes through a buffer of its own, so the bound
+	// counts writes of many objects each.
+	if err := writer.WriteRewrite(ctx, w.mem.LimitOutput(dst), writer.RewriteConfig{
 		Version:   string(w.version),
 		Allocator: alloc,
 		Trailer:   trailer,

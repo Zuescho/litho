@@ -877,9 +877,10 @@ var (
 	// converter's caps, and for one the
 	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertMemoryBytes]
 	// budget cannot hold, in every format. Nothing is written. A refusal by
-	// the budget also wraps [ErrConvertMemoryBudget]; a cap names itself in
-	// the message, and no budget lets it through (see Refusals and caps in
-	// [Conversion]).
+	// the budget also wraps [ErrConvertMemoryBudget], and one by
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertOutputBytes]
+	// [ErrConvertOutputTooLarge]; a cap names itself in the message, and no
+	// budget lets it through (see Refusals and caps in [Conversion]).
 	ErrConvertInputTooLarge = limits.ErrInputTooLarge
 
 	// ErrConvertMemoryBudget is returned, wrapped in an error naming what
@@ -891,6 +892,17 @@ var (
 	// finds a budget refusal too; a larger budget converts the document,
 	// which no other refusal allows.
 	ErrConvertMemoryBudget = limits.ErrMemoryBudget
+
+	// ErrConvertOutputTooLarge is returned, wrapped in an error naming what
+	// was being written, by a [Conversion] whose file would pass
+	// [github.com/gotenberg/litho/pkg/models.Limits.MaxConvertOutputBytes],
+	// in every format. The file is never truncated: the conversion stops
+	// before it writes another page, and the destination holds nothing or,
+	// when the bound is passed as the file is copied to it, a part of the
+	// file. It wraps [ErrConvertInputTooLarge], so a caller that checks for
+	// that error finds an output refusal too; a larger bound converts the
+	// document.
+	ErrConvertOutputTooLarge = limits.ErrOutputTooLarge
 
 	// ErrConvertTooManyPages is returned, wrapped, by a [Conversion] when the
 	// layout needs more than
@@ -1236,6 +1248,7 @@ var invalidInputErrors = []error{
 	ErrInvalidConvertOptions,
 	ErrConvertInputTooLarge,
 	ErrConvertMemoryBudget,
+	ErrConvertOutputTooLarge,
 	ErrConvertTooManyPages,
 	ErrConvertMalformed,
 	ErrConvertEncrypted,
