@@ -83,6 +83,9 @@ const (
 	// stressFontFamilies families make one font-family list, over
 	// stressFamilyWords words of eight scripts.
 	stressFontFamilies, stressFamilyWords = 100_000, 20_000
+	// stressClasses classes name one element, every other one the first
+	// selector of a rule over stressClassSpans spans below it.
+	stressClasses, stressClassSpans = 16_000, 50
 )
 
 // stressDoc is one document of the stress corpus.
@@ -145,6 +148,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-hyphenated-word", "index.html", writeStressPage(stressHyphenatedWordPage)},
 		stressDoc{"html-language-spans", "index.html", writeStressPage(stressLanguageSpansPage)},
 		stressDoc{"html-font-families", "index.html", writeStressPage(stressFontFamiliesPage)},
+		stressDoc{"html-class-list", "index.html", writeStressPage(stressClassListPage)},
 		stressDoc{"docx-paragraph-styles", "index.docx", func(dir string) error {
 			data, err := stressParagraphStylesDocx()
 			if err != nil {
@@ -715,6 +719,25 @@ func stressFontFamiliesPage() string {
 		b.WriteByte(' ')
 	}
 	b.WriteString("</p>\n")
+	return b.String()
+}
+
+// stressClassListPage returns a division of stressClasses classes over
+// stressClassSpans spans, under a style sheet of a rule for every other
+// class, each naming the spans below it.
+func stressClassListPage() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><style>`)
+	for i := 0; i < stressClasses; i += 2 {
+		fmt.Fprintf(&b, ".k%d span{color:#%06x}", i, i*997&0xffffff)
+	}
+	b.WriteString(`</style><p>Class list.</p><div class="`)
+	for i := range stressClasses {
+		fmt.Fprintf(&b, "k%d ", i)
+	}
+	b.WriteString(`">`)
+	b.WriteString(strings.Repeat("<span>s</span>", stressClassSpans))
+	b.WriteString("</div>\n")
 	return b.String()
 }
 

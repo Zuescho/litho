@@ -201,5 +201,11 @@
     "max_seconds": 10,
     "require": ["Font families."],
     "why": "A font-family list of 100,000 families over 20,000 words of eight scripts: the list keeps its first 64 families; 60 s with all of them resolved at each match."
+  },
+  "html-class-list": {
+    "result": "pdf",
+    "max_seconds": 10,
+    "require": ["Class list."],
+    "why": "An element of 16,000 classes under 8,000 rules naming one of them over 50 spans below it: a long class list is split into a set once; 21 s with the list scanned at each rule tested."
   }
 }
