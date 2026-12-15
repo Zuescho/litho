@@ -3,9 +3,14 @@ package svg
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"strconv"
 	"unicode/utf8"
 )
+
+// ErrEntityDeclarations reports an internal DTD subset that declares more
+// entities than [maxEntityDeclarations].
+var ErrEntityDeclarations = fmt.Errorf("svg: more than %d entity declarations", maxEntityDeclarations)
 
 // ErrEntityNesting reports a reference to an internal entity whose
 // expansion sets off more references than a browser expands: a deep
@@ -30,7 +35,7 @@ const maxEntityExpansions = 10
 
 // maxEntityDeclarations caps the entity declarations of one internal DTD
 // subset, parameter entities and repeats included: past it the drawing is
-// refused with [ErrTooLarge]. Anti-DoS guard, not spec-mandated: Adobe
+// refused with [ErrEntityDeclarations]. Anti-DoS guard, not spec-mandated: Adobe
 // Illustrator declares ten namespace entities, and a hand-written file a
 // colour, a style or a path a few dozen; the cap keeps the table of names
 // within a few hundred kilobytes.
@@ -73,7 +78,7 @@ var predefinedEntities = map[string]bool{"lt": true, "gt": true, "amp": true, "a
 // document's and each replacement text expanded, and the text written
 // may each not pass [maxSourceBytes]: past it [ErrTooLarge], before the
 // result's memory is taken. [ErrEntityNesting] reports a nesting past
-// the cap.
+// the cap, [ErrEntityDeclarations] a subset of too many declarations.
 func expandEntities(data []byte) ([]byte, error) {
 	start, open, ok := doctypeStart(data)
 	if !ok {
@@ -240,8 +245,8 @@ func (t *entityTable) subset(s []byte, i, depth int) (int, bool, error) {
 // declaration reads an entity declaration of s from i, after its
 // <!ENTITY (XML 1.0, 4.2): a general or a parameter entity, internal by
 // its literal value or external by its identifiers. It returns where the
-// declaration ends; false when it does not read as XML; [ErrTooLarge]
-// past [maxEntityDeclarations].
+// declaration ends; false when it does not read as XML;
+// [ErrEntityDeclarations] past [maxEntityDeclarations].
 func (t *entityTable) declaration(s []byte, i int) (int, bool, error) {
 	j := skipSpace(s, i)
 	if j == i {
@@ -298,7 +303,7 @@ func (t *entityTable) declaration(s []byte, i int) (int, bool, error) {
 func (t *entityTable) declare(key string, value []byte, end int) (int, bool, error) {
 	t.declared++
 	if t.declared > maxEntityDeclarations {
-		return 0, false, ErrTooLarge
+		return 0, false, ErrEntityDeclarations
 	}
 	if _, ok := t.values[key]; !ok && !predefinedEntities[key] {
 		t.values[key] = value

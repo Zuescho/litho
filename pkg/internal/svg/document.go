@@ -161,7 +161,8 @@ type Document struct {
 // tree holds for as long as the Document lives ([treeCost]), before it
 // builds the tree. It returns [ErrTooLarge] past 16 MiB, the source's or
 // its entities expanded, [ErrEntityNesting] for entity references that
-// nest past what a browser expands or in a loop, [ErrNotSVG] when no svg
+// nest past what a browser expands or in a loop, [ErrEntityDeclarations]
+// for a subset of too many declarations, [ErrNotSVG] when no svg
 // element is found, the budget's error, and ctx's error.
 func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if len(data) > maxSourceBytes {

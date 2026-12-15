@@ -49,7 +49,7 @@ func FuzzExpandEntities(f *testing.F) {
 		}
 		out, err := expandEntities(data)
 		if err != nil {
-			if !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrEntityNesting) {
+			if !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrEntityNesting) && !errors.Is(err, ErrEntityDeclarations) {
 				t.Fatalf("unexpected error %v", err)
 			}
 			return

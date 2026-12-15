@@ -50,7 +50,7 @@ const maxSVGScanTokens = 4096
 func (c *converter) svg(ctx context.Context, data []byte, fonts *text.Fonts) error {
 	doc, err := svg.Parse(ctx, data, svg.Options{Fonts: fonts, Fallback: text.FallbackChromium, Logger: c.opts.Logger})
 	switch {
-	case errors.Is(err, svg.ErrTooLarge):
+	case errors.Is(err, svg.ErrTooLarge), errors.Is(err, svg.ErrEntityDeclarations):
 		return fmt.Errorf("%w: %w", limits.ErrInputTooLarge, err)
 	case errors.Is(err, svg.ErrNotSVG), errors.Is(err, svg.ErrEntityNesting):
 		return fmt.Errorf("%w: SVG: %w", office.ErrMalformed, err)

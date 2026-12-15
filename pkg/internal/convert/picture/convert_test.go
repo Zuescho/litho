@@ -93,6 +93,7 @@ func TestConvert_ClassifiesItsErrors(t *testing.T) {
 		{"input cap", pages, Options{MaxInputBytes: 16}, limits.ErrInputTooLarge},
 		{"page cap", pages, Options{MaxPages: 1}, limits.ErrTooManyPages},
 		{"SVG entities in a ring", []byte(`<!DOCTYPE svg [<!ENTITY a "x&b;"><!ENTITY b "y&a;">]><svg><text>&a;</text></svg>`), Options{}, office.ErrMalformed},
+		{"SVG entity declarations past the cap", []byte(`<!DOCTYPE svg [` + strings.Repeat(`<!ENTITY e "">`, 5000) + `]><svg/>`), Options{}, limits.ErrInputTooLarge},
 		{"SVG entities past the source cap", []byte(`<!DOCTYPE svg [<!ENTITY b "` + strings.Repeat("x", 1<<19) + `">]><svg><text>` + strings.Repeat("&b;", 40) + `</text></svg>`), Options{}, limits.ErrInputTooLarge},
 	} {
 		if _, err := convert(tc.data, tc.o); !errors.Is(err, tc.want) {

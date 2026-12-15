@@ -69,7 +69,7 @@ func warningCode(err error) warn.Code {
 	case errors.Is(err, errNoResources), errors.Is(err, errAbsoluteURL), errors.Is(err, errOutsideRoot), errors.Is(err, errNotAFile):
 		return warn.ResourceRefused
 	case errors.Is(err, errTooLarge), errors.Is(err, errBudget), errors.Is(err, errTooManyImgs),
-		errors.Is(err, errTooManyPx), errors.Is(err, svg.ErrTooLarge):
+		errors.Is(err, errTooManyPx), errors.Is(err, svg.ErrTooLarge), errors.Is(err, svg.ErrEntityDeclarations):
 		return warn.LimitReached
 	case errors.Is(err, image.ErrFormat):
 		// Bytes no decoder knows: a format litho does not decode.

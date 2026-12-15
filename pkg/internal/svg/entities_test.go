@@ -189,7 +189,7 @@ func TestExpandEntities_HostileExpansionsAreRefusedAtOnce(t *testing.T) {
 		{"one entity of 1 MiB referenced 10,000 times", big, ErrTooLarge},
 		{"in attributes", bigAttr, ErrTooLarge},
 		{"empty entities", empty, ErrTooLarge},
-		{"a million declarations", many.String(), ErrTooLarge},
+		{"a million declarations", many.String(), ErrEntityDeclarations},
 		{"a parameter entity read a million times", pe, ErrTooLarge},
 		{"a reference inside its own value", `<!DOCTYPE svg [<!ENTITY a "&a;&a;">]><svg>&a;</svg>`, ErrEntityNesting},
 	} {
