@@ -171,7 +171,7 @@ func (rd *renderer) marker(m Marker, x, y float64) {
 	}
 	fill := m.Fill
 	if stroked(m.Symbol) {
-		if rd.wordSquare(m, border) {
+		if rd.officeSquare(m, border) {
 			h := float64(m.Size / 2)
 			sq := polygon(typeset.Point{X: x - h, Y: y - h}, typeset.Point{X: x + h, Y: y - h}, typeset.Point{X: x + h, Y: y + h}, typeset.Point{X: x - h, Y: y + h})
 			rd.add(paintPath(sq, fill, &Stroke{Color: fill.Color, Width: border.Width}))
@@ -187,11 +187,11 @@ func (rd *renderer) marker(m Marker, x, y float64) {
 	rd.add(paintPath(markerPath(m.Symbol, x, y, m.Size), fill, border))
 }
 
-// wordSquare reports a marker m of strokes alone, its border border, that
-// Word draws over a square of its fill: one of a document whose marker
-// states a fill (markerOf leaves an automatic one unset) and outlines its
-// strokes. The square is outlined in the fill's colour at the border's
-// width.
+// officeSquare reports a marker m of strokes alone, its border border,
+// that Word, Excel and PowerPoint draw over a square of its fill: one
+// whose marker states a fill (markerOf leaves an automatic one unset) and
+// outlines its strokes. The square is outlined in the fill's colour at the
+// border's width.
 //
 // # Corpus evidence
 //
@@ -199,8 +199,11 @@ func (rd *renderer) marker(m Marker, x, y float64) {
 //     a:ln print a red square 9 pt wide outlined in red 0.5 pt, the
 //     strokes over it 0.5 pt in the series' automatic colour; the same
 //     symbols without c:spPr print their strokes alone.
-func (rd *renderer) wordSquare(m Marker, border *Stroke) bool {
-	return rd.c != nil && rd.c.Word && m.Fill != nil && !m.Fill.None && border != nil && !border.None
+//   - probe, xlsx: the same markers print the same red squares 8.88 pt
+//     wide in Excel, outlined 0.5 pt, the strokes over them in the
+//     series' colours. probe, pptx: the same in PowerPoint, 7.92 pt wide.
+func (rd *renderer) officeSquare(m Marker, border *Stroke) bool {
+	return rd.c != nil && (rd.c.Word || rd.office()) && m.Fill != nil && !m.Fill.None && border != nil && !border.None
 }
 
 // strokedWidth is the width, in points, of a symbol of strokes alone

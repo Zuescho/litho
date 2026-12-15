@@ -301,31 +301,47 @@ func TestOfficeMarkerPath(t *testing.T) {
 	}
 }
 
-// TestMarker_WordFilledStrokes holds a document's x, star and plus with a
-// fill and an outline to wordSquare: the square of the fill outlined in
-// its colour, then the strokes in the outline; a workbook's draws the
-// strokes alone.
-func TestMarker_WordFilledStrokes(t *testing.T) {
-	for _, word := range []bool{true, false} {
-		rd := &renderer{c: &Chart{Rules: OfficeRules, Word: word}}
+// TestMarker_OfficeFilledStrokes holds an x, star and plus with a fill
+// and an outline to officeSquare in a document, a workbook and a
+// presentation: the square of the fill outlined in its colour, then the
+// strokes in the outline; a chart of an OpenDocument file draws the
+// strokes alone, and so does an Office marker whose fill is automatic.
+func TestMarker_OfficeFilledStrokes(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		c      *Chart
+		square bool
+	}{
+		{"document", &Chart{Rules: OfficeRules, Word: true}, true},
+		{"workbook", &Chart{Rules: OfficeRules}, true},
+		{"presentation", &Chart{Rules: OfficeRules, PowerPoint: true}, true},
+		{"OpenDocument", &Chart{}, false},
+	} {
+		rd := &renderer{c: tc.c}
 		rd.marker(Marker{Symbol: MarkerOfficeX, Size: 9, Fill: &Paint{Color: red}, Border: &Stroke{Color: blue, Width: 0.5}}, 50, 50)
 		want := 1
-		if word {
+		if tc.square {
 			want = 2
 		}
 		if len(rd.out) != want {
-			t.Fatalf("document %v: %d fragments, want %d", word, len(rd.out), want)
+			t.Fatalf("%s: %d fragments, want %d", tc.name, len(rd.out), want)
 		}
-		if word {
+		if tc.square {
 			sq := rd.out[0].(*typeset.Path)
 			b := bounds(sq)
 			if sq.Fill == nil || sq.Fill.Color != red || sq.Stroke == nil || sq.Stroke.Color != red || sq.Stroke.Width != 0.5 || b.Width != 9 || b.Height != 9 {
-				t.Errorf("square: fill %v stroke %+v bounds %+v, want a red 9 pt square outlined red 0.5 pt", sq.Fill, sq.Stroke, b)
+				t.Errorf("%s square: fill %v stroke %+v bounds %+v, want a red 9 pt square outlined red 0.5 pt", tc.name, sq.Fill, sq.Stroke, b)
 			}
 		}
 		if x := rd.out[len(rd.out)-1].(*typeset.Path); x.Fill != nil || x.Stroke == nil || x.Stroke.Color != blue {
-			t.Errorf("document %v: strokes fill %v stroke %+v, want blue strokes alone", word, x.Fill, x.Stroke)
+			t.Errorf("%s: strokes fill %v stroke %+v, want blue strokes alone", tc.name, x.Fill, x.Stroke)
 		}
+	}
+	c := &Chart{Rules: OfficeRules}
+	g := &Group{Kind: Line, Series: []*Series{{Marker: Marker{Symbol: MarkerOfficeStar, Size: 9, Border: &Stroke{Color: blue, Width: 0.5}}}}}
+	rd := &renderer{c: c}
+	if m := rd.markerOf(g, g.Series[0], 0); m.Fill != nil {
+		t.Errorf("workbook star of an automatic fill: fill %+v, want none", m.Fill)
 	}
 }
 

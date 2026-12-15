@@ -199,6 +199,13 @@ func (rd *renderer) point(s *Series, j int) *Point {
 }
 
 // markerOf returns the marker of point j of series s, its symbol resolved.
+// outlinedOffice reports a marker m of an Excel or PowerPoint chart whose
+// border is drawn, which markerOf leaves without an automatic fill so
+// that officeSquare tells a stated fill.
+func (rd *renderer) outlinedOffice(m Marker) bool {
+	return rd.office() && m.Border != nil && !m.Border.None
+}
+
 func (rd *renderer) markerOf(g *Group, s *Series, j int) Marker {
 	m := s.Marker
 	if p := rd.point(s, j); p != nil && p.HasMarker {
@@ -211,7 +218,7 @@ func (rd *renderer) markerOf(g *Group, s *Series, j int) Marker {
 		m.Size = 5
 	}
 	m.Size = min(m.Size, maxMarkerSize)
-	if m.Fill == nil && (!stroked(m.Symbol) || !rd.c.Word) {
+	if m.Fill == nil && (!stroked(m.Symbol) || !rd.c.Word && !rd.outlinedOffice(m)) {
 		if b := rd.borderOf(g, s, j); b != nil && !b.None {
 			m.Fill = &Paint{Color: b.Color}
 		} else {
