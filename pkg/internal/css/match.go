@@ -7,6 +7,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/text/unicode/bidi"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // elemInfo caches what the structural pseudo-classes and :lang() ask of
@@ -43,7 +45,33 @@ type matcher struct {
 	// scope is the scoping root :scope names while a scoped selector is
 	// matched, nil for the document's root element.
 	scope *html.Node
+	// classSets holds the classes of each element whose class attribute
+	// is longer than scannedClassBytes, the attribute it was read from
+	// beside them; mem charges them, nil for no budget.
+	classSets map[*html.Node]classSet
+	mem       *limits.Budget
 }
+
+// classSet is the set of the words of one class attribute, lowercased in
+// quirks mode.
+type classSet struct {
+	list  string
+	words map[string]struct{}
+}
+
+// scannedClassBytes is the longest class attribute a compound test scans
+// for each class it asks about. A longer one is split once into a set, so
+// that a selector naming one of n classes tests an element of m classes in
+// constant time, not in time growing with m: a style sheet of n rules
+// against such an element costs n + m, not n × m. Anti-DoS guard, not
+// spec-mandated: an element names a few classes, a utility-class element a
+// few dozen in under 512 bytes, and a scan of that many is cheaper than a
+// map.
+const scannedClassBytes = 512
+
+// classSetCost is what one word of a class set holds: its map entry and
+// string header with the map's share of buckets.
+const classSetCost = 64
 
 // hasProbe names one :has() tested on one element, under the scoping
 // root its :scope names.
@@ -414,7 +442,7 @@ func (m *matcher) compound(c *compound, n *html.Node) bool {
 			return false
 		}
 		for _, want := range c.classes {
-			if !hasWord(v, want, m.quirks) {
+			if !m.hasClass(n, v, want) {
 				return false
 			}
 		}
@@ -841,6 +869,35 @@ const asciiWhitespace = " \t\n\f\r"
 // no-break space stays inside a word.
 func asciiFields(s string) iter.Seq[string] {
 	return strings.FieldsFuncSeq(s, func(r rune) bool { return strings.ContainsRune(asciiWhitespace, r) })
+}
+
+// hasClass reports whether list, the class attribute of n, holds want,
+// ASCII case-insensitively in quirks mode, as [hasWord] does. A list past
+// scannedClassBytes is split into a set on its first test.
+func (m *matcher) hasClass(n *html.Node, list, want string) bool {
+	if len(list) <= scannedClassBytes {
+		return hasWord(list, want, m.quirks)
+	}
+	set, ok := m.classSets[n]
+	if !ok || set.list != list {
+		set = classSet{list: list, words: map[string]struct{}{}}
+		for w := range asciiFields(list) {
+			if m.quirks {
+				w = lower(w)
+			}
+			set.words[w] = struct{}{}
+		}
+		m.mem.Take(int64(len(set.words)), classSetCost, "class sets")
+		if m.classSets == nil {
+			m.classSets = map[*html.Node]classSet{}
+		}
+		m.classSets[n] = set
+	}
+	if m.quirks {
+		want = lower(want)
+	}
+	_, ok = set.words[want]
+	return ok
 }
 
 // hasWord reports whether the whitespace-separated list holds word,
