@@ -107,6 +107,9 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 	}
 	b.lines = b.readLineNumbers(odf.Section(pkg.Styles, "styles").Child(odf.NSText, "linenumbering-configuration"))
 	root, first := b.document(body)
+	if b.err != nil {
+		return nil, b.err
+	}
 	if hasChapterField(pkg.Styles) {
 		b.collectChapters(root)
 	}
@@ -522,6 +525,11 @@ func (b *builder) document(body *odf.Element) (*layout.Node, layout.PageBox) {
 		}
 		flush()
 		group.Children = append(group.Children, b.block(c, &ctx)...)
+	}
+	if b.err != nil {
+		// The passes below walk every block built: a conversion that
+		// stops, cancelled or refused, skips them.
+		return root, layout.PageBox{}
 	}
 	if group == nil {
 		open("", 0)
