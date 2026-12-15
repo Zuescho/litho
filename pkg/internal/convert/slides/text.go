@@ -18,6 +18,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/formula"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
 	"github.com/gotenberg/litho/pkg/internal/officeface"
@@ -778,6 +779,9 @@ func (b *builder) contentWidth(body *TextBody, f fit, words bool) float64 {
 		if words {
 			content = sp.MinContent()
 		}
+		// Only the width is kept: the paragraph's items give their charge
+		// back.
+		sp.Release()
 		if w := content + ml; w > best && !math.IsInf(w, 0) {
 			best = w
 		}
@@ -1570,10 +1574,13 @@ func (b *builder) measureDrawn(runs []Run, ts text.Style, k float64) (text.Metri
 	if len(in) == 0 {
 		return m, m.Ascent+m.Descent > 0
 	}
-	p, _, err := b.fonts.Shape(b.ctx, in, text.ParagraphOptions{})
+	// Only the metrics are kept: the line's glyph runs are laid out
+	// uncharged and the paragraph's items give their charge back.
+	p, _, err := b.fonts.Shape(limits.WithLayoutRuns(b.ctx), in, text.ParagraphOptions{})
 	if err != nil {
 		return text.Metrics{}, false
 	}
+	defer p.Release()
 	for _, sp := range p.Line(0, p.Len(), false).Spans {
 		if sp.Text == nil || len(sp.Text.Glyphs) == 0 {
 			continue
@@ -1708,6 +1715,8 @@ func (b *builder) width(s string, ts text.Style) float64 {
 	if err != nil {
 		return 0
 	}
+	// Only the width is kept: the paragraph's items give their charge back.
+	defer p.Release()
 	return p.MaxContent()
 }
 

@@ -8,9 +8,11 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestText_LinePlacement checks the baselines of PPTX text against the
@@ -1040,5 +1042,24 @@ func TestText_PowerPointAlignsFontAscent(t *testing.T) {
 				t.Errorf("first baseline %.3f below the top, want %.3f", got, tc.want)
 			}
 		})
+	}
+}
+
+// TestBuilder_GivesBackWhatItMeasures checks that the measures of a
+// slide's text, whose script changes at every character, keep no charge
+// for the paragraphs they shape and drop: a run's width, a body's widest
+// paragraph and the metrics of the runs a line draws.
+func TestBuilder_GivesBackWhatItMeasures(t *testing.T) {
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	b := &builder{ctx: ctx, fonts: pinnedFonts(t), doc: &Document{}, metrics: map[string]faceEntry{}}
+	s := strings.Repeat("a中1あ", 200)
+	rs := arial(20)
+	ts := b.textStyle(&rs, 1)
+	b.width(s, ts)
+	b.contentWidth(&TextBody{Paragraphs: []Paragraph{para(s+"b", rs)}}, noFit, false)
+	b.measureDrawn([]Run{{Text: s + "c", Style: rs}}, ts, 1)
+	if held := mem.Held(); held != 0 {
+		t.Errorf("measuring the text left %d bytes charged", held)
 	}
 }
