@@ -180,6 +180,26 @@ func TestHoistDirectStreams_Canceled(t *testing.T) {
 	}
 }
 
+// TestHoistDirectStreams_CanceledWithNothingToMove pins that the search for
+// direct streams looks at ctx too: a full rewrite pends every object of the
+// file and most hold no stream to move, so the walk that checks ctx between
+// moves had nothing to check, and the search ran to the last object.
+func TestHoistDirectStreams_CanceledWithNothingToMove(t *testing.T) {
+	t.Parallel()
+	alloc := NewObjAllocator(0)
+	for i := range 3 * hoistCheckInterval {
+		alloc.Alloc(ast.PdfDict{"N": ast.PdfInt(i)})
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := HoistDirectStreams(ctx, alloc, ast.PdfDict{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("err = %v, want context.Canceled", err)
+	}
+	if moved, err := HoistDirectStreams(context.Background(), alloc, ast.PdfDict{}); err != nil || moved != 0 {
+		t.Fatalf("live context: moved %d, err %v, want 0 and nil", moved, err)
+	}
+}
+
 // TestSerialize_RefusesDirectStream pins the serializer's backstop: a stream
 // inside a dictionary or an array has no conforming spelling, so a writer path
 // that skipped [HoistDirectStreams] fails instead of writing it.

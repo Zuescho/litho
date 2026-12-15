@@ -56,7 +56,16 @@ func HoistDirectStreams(ctx context.Context, alloc *ObjAllocator, trailer ast.Pd
 
 	pending := alloc.Pending()
 	objNums := make([]int, 0, len(pending))
+	seen := 0
 	for num, obj := range pending {
+		// A full rewrite holds every object of the file, and few of them
+		// hold a stream to move, so the loop below has nothing to check.
+		if seen%hoistCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return 0, fmt.Errorf("finding direct streams: %w", err)
+			}
+		}
+		seen++
 		if holdsDirectStream(obj, true) {
 			objNums = append(objNums, num)
 		}
@@ -85,6 +94,11 @@ func HoistDirectStreams(ctx context.Context, alloc *ObjAllocator, trailer ast.Pd
 	}
 	return h.moved, nil
 }
+
+// hoistCheckInterval is how many pending objects [HoistDirectStreams] looks
+// into between two checks of its context. Looking into one costs a walk of its
+// values, well under a microsecond for most objects.
+const hoistCheckInterval = 1024
 
 // hoister moves direct streams into objects of their own for
 // [HoistDirectStreams].
