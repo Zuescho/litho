@@ -570,40 +570,61 @@ func TestVMLPictureFill_Upright(t *testing.T) {
 	}
 }
 
-// TestVML_FramedGroupLiftedUnderWord2010 raises an inline group of a
+// TestVML_FramedGroupLiftedUnderWord2010 raises the inline groups of a
 // placed frame by the page's top margin under compatibility modes up to
-// 14, whatever the frame's vertical anchor, and leaves it in place under
-// mode 15 and outside a frame (see document.liftFramedGroups).
+// 14, whatever the frame's vertical anchor: a VML group to its
+// paragraph's top-left corner, a box of its size keeping its room in the
+// line, a DrawingML group from its place. Under mode 15 and outside a
+// frame they stay in place (see document.liftFramedGroups).
 func TestVML_FramedGroupLiftedUnderWord2010(t *testing.T) {
 	t.Parallel()
-	group := `<w:r><w:pict><v:group style="width:136pt;height:88pt" coordsize="1000,1000"><v:rect style="position:absolute;left:0;top:0;width:1000;height:1000"/></v:group></w:pict></w:r>`
+	vmlGroup := `<w:r><w:pict><v:group style="width:136pt;height:88pt" coordsize="1000,1000"><v:rect style="position:absolute;left:0;top:0;width:1000;height:1000"/></v:group></w:pict></w:r>`
+	wpgGroup := `<w:r><w:drawing><wp:inline><wp:extent cx="1727200" cy="1117600"/><wp:docPr id="1" name="g"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup">` +
+		`<wpg:wgp xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup"><wpg:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1727200" cy="1117600"/><a:chOff x="0" y="0"/><a:chExt cx="1727200" cy="1117600"/></a:xfrm></wpg:grpSpPr>` +
+		`<wps:wsp><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1727200" cy="1117600"/></a:xfrm><a:prstGeom prst="rect"/></wps:spPr><wps:bodyPr/></wps:wsp></wpg:wgp></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`
+	page := `<w:framePr w:w="9851" w:h="1669" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="1418" w:y="996"/>`
 	// The default page is Letter with 72-point margins.
 	for _, tc := range []struct {
-		name, mode, framePr string
-		lifted              bool
+		name, mode, framePr, group string
+		lifted, vml                bool
 	}{
-		{"mode 12 from the page", "12", `<w:framePr w:w="9851" w:h="1669" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
-		{"mode 14 from the margins", "14", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="margin" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
-		{"mode 11 from the text", "11", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="text" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
-		{"mode 15", "15", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="1418" w:y="996"/>`, false},
-		{"mode 12 outside a frame", "12", ``, false},
+		{"mode 12 from the page", "12", page, vmlGroup, true, true},
+		{"mode 14 from the margins", "14", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="margin" w:hAnchor="page" w:x="1418" w:y="996"/>`, vmlGroup, true, true},
+		{"mode 11 from the text", "11", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="text" w:hAnchor="page" w:x="1418" w:y="996"/>`, vmlGroup, true, true},
+		{"mode 15", "15", page, vmlGroup, false, true},
+		{"mode 12 outside a frame", "12", ``, vmlGroup, false, true},
+		{"drawingml, mode 12", "12", page, wpgGroup, true, false},
+		{"drawingml, mode 15", "15", page, wpgGroup, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			settings := `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="` + tc.mode + `"/></w:compat></w:settings>`
-			body := `<w:p><w:pPr>` + tc.framePr + `</w:pPr><w:r><w:t xml:space="preserve">Frame text </w:t></w:r>` + group + `</w:p><w:p/>`
+			body := `<w:p><w:pPr>` + tc.framePr + `</w:pPr><w:r><w:t xml:space="preserve">Frame text </w:t></w:r>` + tc.group + `</w:p><w:p/>`
 			b := build(t, body, map[string]string{"word/settings.xml": settings})
-			groups := find(b.root, func(n *layout.Node) bool {
+			boxes := find(b.root, func(n *layout.Node) bool {
 				return n.Kind != layout.Replaced && n.Style != nil && near(n.Style.Width, 136) && near(n.Style.Height, 88)
 			})
-			if len(groups) != 1 {
-				t.Fatalf("%d groups, want 1", len(groups))
+			var group *layout.Node
+			for _, n := range boxes {
+				if len(n.Children) > 0 {
+					group = n
+				}
 			}
-			st := groups[0].Style
-			if lifted := st.Position == css.Relative && near(st.Top, -72); lifted != tc.lifted {
-				t.Errorf("position %v top %v, lifted %v, want %v", st.Position, st.Top, lifted, tc.lifted)
+			if group == nil {
+				t.Fatalf("no group among %d boxes", len(boxes))
 			}
-			if texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text && n.Text == "Frame text " }); len(texts) != 1 || texts[0].Style.Position == css.Relative {
+			st := group.Style
+			var lifted bool
+			switch {
+			case tc.vml:
+				lifted = st.Position == css.Absolute && near(st.Left, 0) && near(st.Top, -72) && len(boxes) == 2
+			default:
+				lifted = st.Position == css.Relative && near(st.Top, -72)
+			}
+			if lifted != tc.lifted {
+				t.Errorf("position %v left %v top %v, %d boxes: lifted %v, want %v", st.Position, st.Left, st.Top, len(boxes), lifted, tc.lifted)
+			}
+			if texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text && n.Text == "Frame text " }); len(texts) != 1 || texts[0].Style.Position != css.Static {
 				t.Errorf("the frame's text moves with its group")
 			}
 		})

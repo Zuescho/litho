@@ -219,11 +219,11 @@ type document struct {
 	// columnBreaks collects the paragraphs of the section being read
 	// that a column break starts.
 	columnBreaks []*layout.Node
-	// inlineGroups are the inline VML groups read, and liftedGroups
-	// those of placed frames that [document.liftFramedGroups] raises on
-	// the section being read.
+	// inlineGroups are the inline groups read, true for a VML one, and
+	// liftedGroups those of placed frames that [document.liftFramedGroups]
+	// raises on the section being read.
 	inlineGroups map[*layout.Node]bool
-	liftedGroups []*layout.Node
+	liftedGroups []liftedGroup
 	inBody       bool
 	nested       int
 	// inCell counts the table cells being built, whose paragraphs'

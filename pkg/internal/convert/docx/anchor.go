@@ -2,6 +2,7 @@ package docx
 
 import (
 	"math"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -839,7 +840,7 @@ func (d *document) frame(n *layout.Node, st *css.Style, pp paraProps) {
 		if v, ok := ooxml.Twips(attrOr(f, "w")); !ok || v <= 0 {
 			breakWords(n, st)
 		}
-		d.liftFramedGroups(n)
+		d.liftFramedGroups(n, st)
 		return
 	}
 	if d.inCell > 0 {
@@ -1100,35 +1101,69 @@ func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 	return n
 }
 
-// liftFramedGroups records the inline VML groups of the framed paragraph
-// n for their section to raise by its top margin (see [liftGroups]): Word
-// 2010 and earlier draw such a group the page's top margin above its
-// place in the frame's line, whatever the frame's vertical anchor, the
-// frame and its text staying where they are; Word 2013 and later draw it
-// in place.
+// liftedGroup is an inline group of a placed frame, in the children of
+// parent; vml marks a VML group.
+type liftedGroup struct {
+	n, parent *layout.Node
+	vml       bool
+}
+
+// markInlineGroup records n as an inline group, vml for a VML one, for
+// [document.liftFramedGroups].
+func (d *document) markInlineGroup(n *layout.Node, vml bool) {
+	if d.inlineGroups == nil {
+		d.inlineGroups = map[*layout.Node]bool{}
+	}
+	d.inlineGroups[n] = vml
+}
+
+// liftFramedGroups records the inline groups of the framed paragraph n,
+// of style st, for their section to raise by its top margin (see
+// [document.liftGroups]). Word 2010 and earlier draw such a group the
+// page's top margin above the frame, whatever the frame's vertical
+// anchor: a VML group at the frame's top-left corner, whatever its place
+// in the frame's lines, a DrawingML one at its place along the line. The
+// frame, its text and the room the group takes in its line stay where
+// they are. Word 2013 and later draw the group in place, and no version
+// moves one outside a frame.
 //
 // # Corpus evidence
 //
 //   - probe, docx: d65a- to d65e-docx-frame-fdo78590 and d67a- to
 //     d67e-docx-frame-fdo78590 (variants of libreoffice/docx FDO78590, a
-//     frame at y 996 twips holding an inline VML group of 88.45 points),
-//     printed by Word for the web: the group's top at 22.75 points under
-//     compatibility modes 11, 12 and 14 with a top margin of 540 twips,
-//     27 points, and the frame from the page (49.8 points); at 49.75 with
-//     the frame from the margins or its paragraph (76.8); at -22.05 with
-//     a top margin of 1440; at 49.75 under mode 15, where d63d and d63e
-//     also draw every framed group in place. The line under the group
-//     keeps its baseline (138.3 points from the page, 165.3 from the
-//     margins), text before the group included.
-func (d *document) liftFramedGroups(n *layout.Node) {
+//     frame at x 70.9 and y 996 twips holding an inline VML group of
+//     88.45 points), printed by Word for the web: the group's top at
+//     22.75 points under compatibility modes 11, 12 and 14 with a top
+//     margin of 540 twips, 27 points, and the frame from the page (49.8
+//     points); at 49.75 with the frame from the margins or its paragraph
+//     (76.8); at -22.05 with a top margin of 1440; at 49.75 under mode
+//     15, where d63d and d63e also draw every framed group in place. The
+//     line under the group keeps its baseline (138.3 points from the
+//     page, 165.3 from the margins).
+//   - probe, docx: d67c- and d68c-docx-frame (mode 12, text before the
+//     group, the group after a line break in the second): the group at
+//     22.75 and x 70.85 in both, the frame's corner, over the text that
+//     precedes it on its line or above it.
+//   - probe, docx: d68a- and d68b-docx-frame-group-unframed (the group in
+//     a body paragraph, mode 12, top margins 540 and 1440): in place, at
+//     27 and 72 points.
+//   - probe, docx: d68g- and d68h-docx-frame-tdf147485 (libreoffice/docx
+//     Tdf147485, a page frame at y 49.8 holding an inline wpg group with
+//     its text boxes): its shapes from 22.75 and its text from a baseline
+//     of 34.97 under mode 12, from 49.75 and 61.97 under mode 15.
+func (d *document) liftFramedGroups(n *layout.Node, st *css.Style) {
 	if d.settings.compat <= 0 || d.settings.compat > 14 || len(d.inlineGroups) == 0 {
 		return
 	}
 	var walk func(*layout.Node)
 	walk = func(m *layout.Node) {
 		for _, k := range m.Children {
-			if d.inlineGroups[k] {
-				d.liftedGroups = append(d.liftedGroups, k)
+			if vml, ok := d.inlineGroups[k]; ok {
+				d.liftedGroups = append(d.liftedGroups, liftedGroup{n: k, parent: m, vml: vml})
+				if vml {
+					// The paragraph holds its VML groups at its corner.
+					st.Position = css.Relative
+				}
 				continue
 			}
 			walk(k)
@@ -1138,13 +1173,25 @@ func (d *document) liftFramedGroups(n *layout.Node) {
 }
 
 // liftGroups raises the groups liftFramedGroups recorded by the top
-// margin of their section s, from their place in the line.
+// margin of their section s: a DrawingML group from its place in the
+// line, a VML group to the top-left corner of its paragraph, a box of its
+// size keeping its room in the line.
 func (d *document) liftGroups(s *section) {
-	for _, n := range d.liftedGroups {
-		st := *n.Style
-		st.Position = css.Relative
-		st.Top = css.Pts(-math.Abs(s.margin[css.Top]))
-		n.Style = d.share(&st)
+	top := css.Pts(-math.Abs(s.margin[css.Top]))
+	for _, g := range d.liftedGroups {
+		st := *g.n.Style
+		if !g.vml {
+			st.Position, st.Top = css.Relative, top
+			g.n.Style = d.share(&st)
+			continue
+		}
+		room := &layout.Node{Kind: layout.Element, Style: g.n.Style}
+		// Out of the line, the group is a block (CSS 2.1, 9.7).
+		st.Position, st.Display, st.Left, st.Top = css.Absolute, css.Block, css.Pts(0), top
+		g.n.Style = d.share(&st)
+		if i := slices.Index(g.parent.Children, g.n); i >= 0 {
+			g.parent.Children = slices.Insert(g.parent.Children, i, room)
+		}
 	}
 	d.liftedGroups = nil
 }

@@ -151,6 +151,9 @@ func (d *document) drawing(s *story, c *ooxml.Element, st *css.Style, sink *inli
 		}
 		onBaseline(n)
 		effectExtent(n, k.Child(ooxml.NSWP, "effectExtent"))
+		if data.Child(ooxml.NSWPG, "wgp") != nil {
+			d.markInlineGroup(n, false)
+		}
 		if href := d.drawingLink(s, k.Child(ooxml.NSWP, "docPr")); href != "" {
 			sink.openLink(href)
 			sink.add(n)
