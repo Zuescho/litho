@@ -358,9 +358,12 @@ type Row struct {
 	// it. Otherwise the builder may grow the row to fit wrapped text, as
 	// Calc computes an optimal height.
 	CustomHeight bool
-	// Thick marks a row Excel grows for a medium or thick border along its
-	// top or bottom (ECMA-376 Part 1, 18.3.1.73 thickTop, thickBot).
-	Thick bool
+	// ThickTop and ThickBottom mark a row of a medium or thick border along
+	// its top or its bottom (ECMA-376 Part 1, 18.3.1.73 thickTop,
+	// thickBot), which Excel grows by a screen pixel each
+	// ([builder.thickHeight]); Excel sets the bottom-aligned text of a row
+	// marked ThickBottom higher ([thickBottomLift]).
+	ThickTop, ThickBottom bool
 	// Hidden marks a row that is not printed.
 	Hidden bool
 	// Style, when not nil, is the style the row's cells without one take,

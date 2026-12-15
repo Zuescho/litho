@@ -376,13 +376,18 @@ func (w *sheetReader) columns(cols *ooxml.Element) {
 // or cell without its index, or with one that does not parse, follows the
 // previous one, as LibreOffice reads it. A row prints at the height it
 // stores, custom or not, and a row without one at the sheet's default:
-// Excel does not fit a row to its text as it opens a workbook.
+// Excel does not fit a row to its text as it opens a workbook. A row
+// marked thickTop or thickBot without a height of its own is not at a
+// custom default: Excel fits it ([sheet.Row] ThickTop).
 //
 // # Corpus evidence
 //
 //   - litho/xlsx: fonts prints its row of 14 point text without a height at
 //     the default 14.52 points, and row_heights its row of 34.5 points
 //     without customHeight 33.4 points tall.
+//   - litho/xlsx: row_heights, under a custom default of 18 points, prints
+//     its rows marked thickTop and thickBot without a height 127 printer
+//     pixels tall, 21 screen pixels of Calibri 11, not the default's 145.
 func (w *sheetReader) sheetData(data *ooxml.Element) error {
 	r, sh := w.r, w.sh
 	next := 0
@@ -398,11 +403,12 @@ func (w *sheetReader) sheetData(data *ooxml.Element) error {
 			continue
 		}
 		next = idx + 1
-		row := sheet.Row{Index: idx, CustomHeight: boolAttr(re, "customHeight"), Hidden: boolAttr(re, "hidden"), Thick: boolAttr(re, "thickTop") || boolAttr(re, "thickBot")}
+		row := sheet.Row{Index: idx, CustomHeight: boolAttr(re, "customHeight"), Hidden: boolAttr(re, "hidden"), ThickTop: boolAttr(re, "thickTop"), ThickBottom: boolAttr(re, "thickBot")}
 		if v, err := strconv.ParseFloat(attr(re, "ht"), 64); err == nil && numeric.PositiveFinite(v) {
 			row.Height = r.rowHeight(v)
-		} else if w.customDefault {
-			// A custom default height is the row's own.
+		} else if w.customDefault && !row.ThickTop && !row.ThickBottom {
+			// A custom default height is the row's own; Excel fits a row
+			// of a thick border whatever the default.
 			row.CustomHeight = true
 		}
 		if boolAttr(re, "customFormat") {

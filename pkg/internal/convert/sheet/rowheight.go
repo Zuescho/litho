@@ -79,6 +79,15 @@ func (b *builder) optimalHeights(g *grid) error {
 		if row.CustomHeight || row.Hidden {
 			continue
 		}
+		if (fit || refit) && (row.ThickTop || row.ThickBottom) {
+			if h, ok := b.thickHeight(g, ri, row, &budget); ok {
+				g.heights[ri] = h
+				if refit {
+					refitted[ri] = true
+				}
+				continue
+			}
+		}
 		if excel && !fit && row.Height > 0 {
 			if refit {
 				if h, ok := b.refits(g, ri, row, cellFit, &budget); ok {
@@ -211,7 +220,7 @@ func (b *builder) optimalHeights(g *grid) error {
 // customHeight: the tallest fit of its cells' fonts ([builder.screenFit]),
 // empty cells with a format included, lower than the stored height too.
 // It reports false for a row that keeps the height it stores: one Excel
-// grows for a thick border (Row.Thick), one holding a font of the theme's
+// grows for a thick border ([builder.thickHeight]), one holding a font of the theme's
 // scheme, which Excel prints at the height it stores, or a face no font
 // serves, whose height litho cannot measure; and one Excel's rule is not
 // known for, holding wrapped, broken or turned text, or no cell to
@@ -240,7 +249,7 @@ func (b *builder) optimalHeights(g *grid) error {
 //     53798.xlsx, 57423.xlsx and FillWithoutColor.xlsx their rows of a
 //     thick bottom border stored 15.75 and 16.5 points tall as stored.
 func (b *builder) refits(g *grid, ri int, row *Row, cellFit func(int, *Cell) float64, budget *int) (float64, bool) {
-	if row.Thick {
+	if row.ThickTop || row.ThickBottom {
 		return 0, false
 	}
 	// known reports a cell whose fonts Excel prints the stored height of,
@@ -395,14 +404,101 @@ func (b *builder) measuredFont(g *grid, ri int, c *Cell) font {
 //     its rows of Tahoma 8 text at the standard row, 121 printer pixels.
 func (b *builder) screenFit(f font) float64 {
 	std, screen := b.doc.StandardRowHeight, b.doc.StandardScreenRow
-	def := resolveFont(Font{}, b.doc.Default.Font)
-	// A face no font serves is measured as the Default font: its
-	// substitute's line is not the one Excel measures.
-	if !numeric.Positive(std) || !numeric.Positive(screen) || b.m.key(f) == b.m.key(def) || !b.m.served(f) {
+	px, own := b.screenPixels(f)
+	if !numeric.Positive(std) || !numeric.Positive(screen) || !own {
 		return std
 	}
-	px := b.m.screenLine(f)
 	return math.Floor(float64(px*std/excelPixel)/screen+1e-6) * excelPixel
+}
+
+// screenPixels returns the screen pixels of the line Excel measures a row
+// by for the font f ([builder.screenFit]), and whether f has a line of its
+// own: the Default font and a face no font serves, whose substitute's line
+// is not the one Excel measures, take the standard row.
+func (b *builder) screenPixels(f font) (float64, bool) {
+	def := resolveFont(Font{}, b.doc.Default.Font)
+	if b.m.key(f) == b.m.key(def) || !b.m.served(f) {
+		return b.doc.StandardScreenRow, false
+	}
+	return b.m.screenLine(f), true
+}
+
+// thickHeight returns the height Excel gives the row ri of a book it fits
+// (Document.FitRows, Document.RefitStored) when the row is marked
+// thickTop or thickBot and has no custom height: the screen pixels of its
+// tallest font, empty styled cells included, the standard row's for a row
+// of no styled cell, plus one pixel for each mark, printed at the standard row's printer
+// pixels a screen pixel, or the height the row stores when it is taller
+// (Excel writes the grown height). It reports false, the row
+// keeping what the other rules give it, for a row Excel's rule is not
+// known for: one holding wrapped, broken or turned text. budget counts
+// the cells measured, [maxMeasuredCells] at most.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x58c-thick-rows, in a Calibri 11 book without
+//     knownFonts, prints rows of a medium, thick or double border marked
+//     thickTop or thickBot 21 screen pixels tall (two such rows 30.5
+//     points between their border lines, two thin-bordered rows 29.0),
+//     with no height and with 15 points stored; rows of 15 points marked
+//     customHeight keep 14.52.
+//   - openxmlsdk/xlsx: ProjectBaselineChangeReport_TP10193587.xltx, a
+//     Calibri 11 book, prints its rows of bold Calibri 10 cells stored
+//     13.5 points tall and marked thickTop or thickBot 13.5 points tall,
+//     under the standard row's 14.52.
+//   - libreoffice/xlsx: sc/Test_ThemeColor_Text_Background_Border.xlsx,
+//     stating knownFonts, prints its rows stored 14.65 points tall marked
+//     thickTop or thickBot 21 screen pixels tall (two rows 30.5 points
+//     between their border lines) and its row stored 15 points tall
+//     marked with both 22 (15.96 points).
+//   - litho/xlsx: row_heights prints its rows marked thickTop and thickBot
+//     without a height, of thin borders, 127 printer pixels tall.
+func (b *builder) thickHeight(g *grid, ri int, row *Row, budget *int) (float64, bool) {
+	std, screen := b.doc.StandardRowHeight, b.doc.StandardScreenRow
+	if !numeric.Positive(std) || !numeric.Positive(screen) {
+		return 0, false
+	}
+	px := 0.0
+	for i := range row.Cells {
+		c := &row.Cells[i]
+		if c.Column < 0 || c.Column >= maxColumns || *budget <= 0 {
+			return 0, false
+		}
+		if !hasContent(c) && c.Style == nil {
+			continue
+		}
+		if _, ok := g.covered[[2]int{ri, c.Column}]; ok {
+			continue
+		}
+		if m, ok := g.merges[[2]int{ri, c.Column}]; ok && m.LastRow > m.FirstRow {
+			continue
+		}
+		*budget--
+		al := g.style(ri, c.Column, c).Align
+		if hasContent(c) && (al.Wrap || al.Rotation != 0 || al.Stacked || strings.Contains(c.Value.Text, "\n")) {
+			return 0, false
+		}
+		f := b.measuredFont(g, ri, c)
+		own, _ := b.screenPixels(f)
+		px = max(px, own)
+		for _, r := range c.Runs {
+			if r.Font != nil {
+				run, _ := b.screenPixels(overlay(f, r.Font))
+				px = max(px, run)
+			}
+		}
+	}
+	if px <= 0 {
+		px = screen
+	}
+	if row.ThickTop {
+		px++
+	}
+	if row.ThickBottom {
+		px++
+	}
+	h := math.Floor(float64(px*std/excelPixel)/screen+1e-6) * excelPixel
+	return max(h, min(row.Height, maxSide)), true
 }
 
 // excelDrops sets, for every row of a book Excel measures as it opens it
