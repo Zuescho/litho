@@ -140,6 +140,12 @@
     "require": ["Spheres."],
     "why": "200 spheres 70 cm wide, each lit by eight lights: the slide's spheres take its effect pixels and the rest are flat discs, with a warning, not 200 pictures of 17 million pixels lit pixel by pixel."
   },
+  "odp-picture-adjustments": {
+    "result": "pdf",
+    "max_seconds": 30,
+    "require": ["Adjusted pictures."],
+    "why": "A picture of 16 million pixels placed 200 times, each under a luminance of its own: each makes a new copy, so past the pixels a conversion's effects may paint (536,870,912) the rest are drawn in their own colours with one warning, not 3.2 billion pixels redrawn."
+  },
   "odt-toc-ranges": {
     "result": "pdf",
     "max_seconds": 30,

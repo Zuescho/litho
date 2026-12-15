@@ -92,6 +92,10 @@ const (
 	// stressListCopies lists each nest stressListDepth levels, an item
 	// of one paragraph at each.
 	stressListCopies, stressListDepth = 400, 120
+	// stressAdjustedSide is the side of the picture stressAdjustedPlaces
+	// frames place, each under a luminance of its own: 3.2 billion pixels
+	// redrawn, six times what a conversion's effects may paint.
+	stressAdjustedSide, stressAdjustedPlaces = 4000, 200
 )
 
 // stressDoc is one document of the stress corpus.
@@ -144,6 +148,13 @@ func stressDocs() []stressDoc {
 		stressDoc{"ods-many-sheets", "index.ods", writeStressFile("index.ods", stressManySheets)},
 		stressDoc{"odp-spans-alike", "index.odp", writeStressFile("index.odp", stressSpansAlike)},
 		stressDoc{"odp-spheres", "index.odp", writeStressFile("index.odp", stressSpheresSlide)},
+		stressDoc{"odp-picture-adjustments", "index.odp", func(dir string) error {
+			data, err := stressAdjustedPictures()
+			if err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(dir, "index.odp"), data, 0o644) //nolint:gosec // testdata is world-readable
+		}},
 		stressDoc{"odt-toc-ranges", "index.odt", writeStressOptions("index.odt", `{"updateIndexes": true}`, stressTOCRangesDoc)},
 		stressDoc{"odt-toc-template", "index.odt", writeStressOptions("index.odt", `{"updateIndexes": true}`, stressTOCTemplateDoc)},
 		stressDoc{"odt-comment-ranges", "index.odt", writeStressOptions("index.odt", `{"exportNotesInMargin": true}`, stressCommentRangesDoc)},
@@ -866,6 +877,40 @@ func stressSpheresSlide() string {
 		`<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1"/></office:master-styles>` +
 		`<office:body><office:presentation><draw:page draw:name="p1" draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="10cm" svg:height="2cm"><draw:text-box><text:p>Spheres.</text:p></draw:text-box></draw:frame>` +
 		strings.Repeat(scene, stressSpheres) + `</draw:page></office:presentation></office:body></office:document>`
+}
+
+// stressAdjustedPictures returns a presentation that places one picture
+// of stressAdjustedSide pixels a side stressAdjustedPlaces times, ten a
+// slide, each frame under a graphic style of a luminance of its own.
+func stressAdjustedPictures() ([]byte, error) {
+	img := image.NewPaletted(image.Rect(0, 0, stressAdjustedSide, stressAdjustedSide), color.Palette{color.NRGBA{R: 200, G: 60, B: 30, A: 255}})
+	var pic bytes.Buffer
+	if err := png.Encode(&pic, img); err != nil {
+		return nil, err
+	}
+	var styles, pages strings.Builder
+	for i := range stressAdjustedPlaces {
+		fmt.Fprintf(&styles, `<style:style style:name="gr%d" style:family="graphic"><style:graphic-properties draw:luminance="%d%%" draw:contrast="%d%%"/></style:style>`, i, i%41-20, i/41-2)
+		if i%10 == 0 {
+			if i > 0 {
+				pages.WriteString(`</draw:page>`)
+			}
+			fmt.Fprintf(&pages, `<draw:page draw:name="p%d" draw:master-page-name="Default"><draw:frame svg:x="1cm" svg:y="1cm" svg:width="10cm" svg:height="2cm"><draw:text-box><text:p>Adjusted pictures.</text:p></draw:text-box></draw:frame>`, i/10+1)
+		}
+		fmt.Fprintf(&pages, `<draw:frame draw:style-name="gr%d" svg:x="%dcm" svg:y="5cm" svg:width="2cm" svg:height="2cm"><draw:image xlink:href="Pictures/p.png"/></draw:frame>`, i, 1+i%10*2)
+	}
+	pages.WriteString(`</draw:page>`)
+	const mime = "application/vnd.oasis.opendocument.presentation"
+	return zipPackage(map[string][]byte{
+		"mimetype": []byte(mime),
+		"META-INF/manifest.xml": []byte(`<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">` +
+			`<manifest:file-entry manifest:full-path="/" manifest:media-type="` + mime + `"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/>` +
+			`<manifest:file-entry manifest:full-path="Pictures/p.png" manifest:media-type="image/png"/></manifest:manifest>`),
+		"Pictures/p.png": pic.Bytes(),
+		"content.xml": []byte(`<?xml version="1.0" encoding="UTF-8"?><office:document-content ` + stressODFNS + ` xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">` +
+			`<office:automatic-styles>` + styles.String() + `</office:automatic-styles>` +
+			`<office:body><office:presentation>` + pages.String() + `</office:presentation></office:body></office:document-content>`),
+	})
 }
 
 // stressSVGForeignNested returns a page whose drawing's foreign object
