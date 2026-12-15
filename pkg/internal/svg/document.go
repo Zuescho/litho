@@ -13,6 +13,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/charset"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -154,8 +155,10 @@ type Document struct {
 // declaration and a DOCTYPE are skipped; entities other than HTML's named
 // ones are not expanded.
 //
-// Parse returns [ErrTooLarge] past 16 MiB, [ErrNotSVG] when no svg element
-// is found, and ctx's error.
+// Parse charges the conversion's memory budget on ctx what the drawing's
+// tree holds for as long as the Document lives ([treeCost]), before it
+// builds the tree. It returns [ErrTooLarge] past 16 MiB, [ErrNotSVG] when
+// no svg element is found, the budget's error, and ctx's error.
 func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if len(data) > maxSourceBytes {
 		return nil, ErrTooLarge
@@ -163,7 +166,11 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	doc, err := html.Parse(bytes.NewReader(unprefixSVG(decodeXML(data))))
+	data = unprefixSVG(decodeXML(data))
+	if err := limits.BudgetFrom(ctx).Charge(treeCost(data), "the SVG tree"); err != nil {
+		return nil, err
+	}
+	doc, err := html.Parse(bytes.NewReader(data))
 	if err != nil {
 		return nil, fmt.Errorf("parsing the SVG: %w", err)
 	}
