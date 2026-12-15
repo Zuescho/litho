@@ -906,6 +906,9 @@ func (r *reader) inline(el *odf.Element, tc *textCtx, rs runState, href string, 
 			w.text(k.Text, st, href)
 			continue
 		}
+		if !r.tick() {
+			return
+		}
 		if k.Name.Space == odf.NSPresentation {
 			r.presentationField(k, tc, st, href, w)
 			continue

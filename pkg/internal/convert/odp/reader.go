@@ -214,7 +214,6 @@ func chartWarning(code warn.Code) string {
 // tickSteps is how many reading steps pass between two checks of ctx.
 const tickSteps = 1024
 
-// tick checks ctx every [tickSteps] steps, and reports whether reading
 // stop records err as the reader's error when it ends the conversion (see
 // limits.Stops) and reports whether it does. A construct whose error does
 // not stop the conversion is left out with a warning.
@@ -228,6 +227,7 @@ func (r *reader) stop(err error) bool {
 	return true
 }
 
+// tick checks ctx every [tickSteps] steps, and reports whether reading
 // goes on.
 func (r *reader) tick() bool {
 	if r.err != nil {
