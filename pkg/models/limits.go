@@ -211,20 +211,30 @@ type Limits struct {
 	// MaxConvertOutputBytes bounds the bytes of the PDF one
 	// [github.com/gotenberg/litho/pkg/pdf.Conversion] writes. A conversion
 	// whose file would pass it fails with
-	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertOutputTooLarge] and is
-	// never truncated. A source of a few kilobytes can ask for gigabytes of
-	// output: one picture recoloured a thousand times, a drawing repeated on
-	// ten thousand pages. The conversion counts each picture as it encodes
-	// it, written or not, and each page's content and each font program as
-	// it writes them, so it stops as soon as what it has made passes the
-	// bound, before it encodes another picture or writes another page; a
-	// page selection ([github.com/gotenberg/litho/pkg/pdf.WithPageRanges])
-	// counts the pictures of every page laid out. The file itself is counted
-	// as it reaches the destination, which then holds a part of it, never
-	// more than the bound. The intermediate files of a conversion hold
-	// no more than the bound and the source
-	// ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir]). Default 1
-	// GiB, at most 10^10 bytes, the largest file a cross-reference table
-	// addresses.
+	// [github.com/gotenberg/litho/pkg/pdf.ErrConvertOutputTooLarge], naming
+	// what was being written, and its file is never truncated. A source of
+	// a few kilobytes can ask for gigabytes of output: one picture
+	// recoloured a thousand times, a drawing repeated on ten thousand
+	// pages.
+	//
+	// The conversion counts each picture as it encodes it, a picture it
+	// then leaves out included, and each page's content and each font
+	// program as it writes them, so it stops as soon as what it has made
+	// passes the bound, before it encodes another picture or writes
+	// another page, and nothing reaches the destination; a page selection
+	// ([github.com/gotenberg/litho/pkg/pdf.WithPageRanges]) counts the
+	// pictures of every page laid out. The file is counted again as it is
+	// copied to the destination, and a refusal then leaves the destination
+	// holding a part of it, less than the bound. The intermediate files of
+	// a conversion ([github.com/gotenberg/litho/pkg/pdf.WithConvertTempDir])
+	// hold no more than the bound together.
+	//
+	// A document's file mostly holds its pictures as the file stores them,
+	// a JPEG as it is and a PNG's pixels compressed again, a fifth to a
+	// third larger than the PNG for a photograph and up to twenty times for
+	// a smooth gradient; a sheet some 180 bytes a cell, and a page of text
+	// some 5 KB. Default 1 GiB, which holds a workbook
+	// at the default MaxConvertMemoryBytes ten times over, at most 10^10
+	// bytes, the largest file a cross-reference table addresses.
 	MaxConvertOutputBytes int64 `json:"maxConvertOutputBytes"`
 }

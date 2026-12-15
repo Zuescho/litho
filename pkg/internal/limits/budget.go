@@ -216,10 +216,10 @@ func (b *Budget) refuse(err error) error {
 }
 
 // ChargeOutput accounts n more bytes of output the conversion has made,
-// what naming them ("encoded pictures", "page contents"), and fails with an
-// error wrapping [ErrOutputTooLarge] when the bytes made would pass
-// [models.Limits.MaxConvertOutputBytes] or an earlier charge, of memory or
-// output, already failed. A refusal sticks and cancels the conversion's
+// what naming them ("encoded pictures", "the output streams"), and fails
+// with an error wrapping [ErrOutputTooLarge] when the bytes made would
+// pass [models.Limits.MaxConvertOutputBytes] or an earlier charge, of
+// memory or output, already failed. A refusal sticks and cancels the conversion's
 // context, as a refused memory charge does. Output is never given back:
 // what a conversion made stays made, in its file or in the intermediate
 // files it keeps until the file is written. Each byte charged becomes a
