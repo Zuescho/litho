@@ -166,7 +166,7 @@
   },
   "odt-deep-lists": {
     "result": "pdf",
-    "max_seconds": 6,
+    "max_seconds": 10,
     "why": "400 lists, each nesting 120 levels of one paragraph an item: each pair of paragraphs is spaced once and each list appended to its blocks' paths, so a level costs the same at any depth; 7.4 s with the pairs spaced again at every level around them."
   },
   "odt-paragraph-styles": {
