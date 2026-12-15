@@ -54,6 +54,13 @@ func (f Format) String() string {
 // document type declaration: a sniff, not a parse.
 const svgHeadBytes = 4096
 
+// svgSubsetBytes is how far into a file a document type declaration with
+// an internal subset is read to find its end: a subset declares entities,
+// and a file that keeps its colours, styles or path data in them writes
+// more than [svgHeadBytes] before its root. A sniff window, not a cap:
+// an SVG whose subset runs past it is not told.
+const svgSubsetBytes = 1 << 20
+
 // jp2Signature is the JPEG 2000 Signature box every JP2 file starts with
 // (ITU-T T.800, I.5.1).
 var jp2Signature = []byte{0, 0, 0, 0x0C, 'j', 'P', ' ', ' ', 0x0D, 0x0A, 0x87, 0x0A}
@@ -96,31 +103,49 @@ func Sniff(data []byte) Format {
 }
 
 // isSVG reports a text whose first element, past a byte order mark, an XML
-// declaration, comments and a document type declaration, is svg.
+// declaration, comments and a document type declaration, is svg. The
+// root is looked for in the first [svgHeadBytes], or in as many past a
+// document type declaration with an internal subset, which may run to
+// [svgSubsetBytes].
 func isSVG(data []byte) bool {
-	head := data[:min(len(data), svgHeadBytes)]
-	head = bytes.TrimPrefix(head, []byte("\xef\xbb\xbf"))
+	limit := min(len(data), svgHeadBytes)
+	i := 0
+	if bytes.HasPrefix(data, []byte("\xef\xbb\xbf")) {
+		i = 3
+	}
 	for {
-		head = bytes.TrimLeft(head, " \t\r\n")
+		for i < limit && (data[i] == ' ' || data[i] == '\t' || data[i] == '\r' || data[i] == '\n') {
+			i++
+		}
+		head := data[min(i, limit):limit]
 		switch {
 		case bytes.HasPrefix(head, []byte("<?")):
 			end := bytes.Index(head, []byte("?>"))
 			if end < 0 {
 				return false
 			}
-			head = head[end+2:]
+			i += end + 2
 		case bytes.HasPrefix(head, []byte("<!--")):
 			end := bytes.Index(head, []byte("-->"))
 			if end < 0 {
 				return false
 			}
-			head = head[end+3:]
+			i += end + 3
+		case bytes.HasPrefix(head, []byte("<!DOCTYPE")):
+			end, subset, ok := doctypeEnd(data[:min(len(data), svgSubsetBytes)], i)
+			if !ok || !subset && end > limit {
+				return false
+			}
+			if subset {
+				limit = min(len(data), max(limit, end+svgHeadBytes))
+			}
+			i = end
 		case bytes.HasPrefix(head, []byte("<!")):
 			end := bytes.IndexByte(head, '>')
 			if end < 0 {
 				return false
 			}
-			head = head[end+1:]
+			i += end + 1
 		default:
 			if !bytes.HasPrefix(head, []byte("<svg")) || len(head) < 5 {
 				return false
@@ -132,6 +157,51 @@ func isSVG(data []byte) bool {
 			return false
 		}
 	}
+}
+
+// doctypeEnd returns where the document type declaration of s at i ends,
+// after its >, and whether it holds an internal subset (XML 1.0, 2.8):
+// quoted literals, and the comments and processing instructions of the
+// subset, may hold a > or a ]. false when s ends first.
+func doctypeEnd(s []byte, i int) (int, bool, bool) {
+	subset := false
+	for j := i + len("<!DOCTYPE"); j < len(s); j++ {
+		rest := s[j:]
+		switch {
+		case rest[0] == '"' || rest[0] == '\'':
+			end := bytes.IndexByte(rest[1:], rest[0])
+			if end < 0 {
+				return 0, false, false
+			}
+			j += 1 + end
+		case subset && bytes.HasPrefix(rest, []byte("<!--")):
+			end := bytes.Index(rest[4:], []byte("-->"))
+			if end < 0 {
+				return 0, false, false
+			}
+			j += 4 + end + 2
+		case subset && bytes.HasPrefix(rest, []byte("<?")):
+			end := bytes.Index(rest, []byte("?>"))
+			if end < 0 {
+				return 0, false, false
+			}
+			j += end + 1
+		case !subset && rest[0] == '[':
+			subset = true
+		case subset && rest[0] == ']':
+			j++
+			for j < len(s) && (s[j] == ' ' || s[j] == '\t' || s[j] == '\r' || s[j] == '\n') {
+				j++
+			}
+			if j >= len(s) || s[j] != '>' {
+				return 0, false, false
+			}
+			return j + 1, true, true
+		case !subset && rest[0] == '>':
+			return j + 1, false, true
+		}
+	}
+	return 0, false, false
 }
 
 // Unsupported names what the file whose first bytes are data is when it is
