@@ -127,6 +127,22 @@ func (p *pageWriter) softMask(ctx context.Context, m *SoftMask, box [4]float64) 
 	}), nil
 }
 
+// groupFormCost is what the form XObject of one transparency group or
+// soft mask costs the conversion's memory budget until the file is
+// written: the form's dictionary and resources, which wait for the end of
+// the file with the other objects, and the graphics state and name that
+// paint it in its page's resources. The form's content stream is charged
+// apart, as a stream kept in memory.
+//
+// # Corpus evidence
+//
+//   - probe, svg: a page of 16,000 translucent groups holds 1,226 bytes
+//     of live heap a group in the writer once the page is written, 123 of
+//     them in the content streams; of 16,000 masked groups, two forms
+//     each, 3,103 bytes, 197 in the streams
+//     (TestGroupFormCostCoversAGroup).
+const groupFormCost = 1536
+
 // groupForm writes content as a form XObject with the group attributes attrs
 // and the bounding box box, in the coordinates written at the current
 // level (ISO 32000-1, 8.10.2, Table 95), and returns its reference. The
@@ -142,6 +158,10 @@ func (p *pageWriter) softMask(ctx context.Context, m *SoftMask, box [4]float64) 
 // sequences nest (14.6). A mask's content is never shown and is marked
 // nothing.
 func (p *pageWriter) groupForm(ctx context.Context, content []Fragment, box [4]float64, attrs ast.PdfDict, mask bool) (ast.PdfIndirectRef, error) {
+	if err := p.w.mem.ChargeUnits(1, groupFormCost, "transparency groups"); err != nil {
+		return ast.PdfIndirectRef{}, fmt.Errorf("writing page %d: %w", p.index+1, err)
+	}
+	p.w.charged += groupFormCost
 	fw := newPageWriter(p.w, p.index, &Page{Width: p.width, Height: p.height})
 	fw.off, fw.ctm, fw.steps = p.off, p.ctm, p.steps
 	// The form's default coordinates are the ones written here as it is

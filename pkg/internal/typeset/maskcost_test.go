@@ -79,3 +79,43 @@ func TestPatternCostCoversAPattern(t *testing.T) {
 		cancel()
 	}
 }
+
+// TestGroupFormCostCoversAGroup holds [groupFormCost] to what the writer
+// holds for each transparency group, masked or not, until the file is
+// written: what a page of them holds once written stays within what the
+// budget accounts for it.
+func TestGroupFormCostCoversAGroup(t *testing.T) {
+	for name, masked := range map[string]bool{"translucent groups": false, "masked groups": true} {
+		ctx, mem, cancel := limits.WithBudget(context.Background(), models.Limits{})
+		const n = 16_000
+		w := newDocWriter(ctx, Options{Spool: -1}, Version17, false)
+		content := make([]Fragment, 0, n)
+		for i := range n {
+			x, y := float64(i%50*10), float64(i/50*10)
+			g := &Group{Opacity: 0.5, Transform: Identity, Transparency: &TransparencyGroup{}, Content: []Fragment{
+				rectPath(Rect{X: x, Y: y, Width: 10, Height: 10}, &Fill{Color: Color{R: 1, A: 1}}),
+			}}
+			if masked {
+				g.Transparency.Mask = &SoftMask{Content: []Fragment{
+					rectPath(Rect{X: x, Y: y, Width: 5, Height: 5}, &Fill{Color: Color{R: 1, G: 1, B: 1, A: 1}}),
+				}}
+			}
+			content = append(content, g)
+		}
+		pg := &Page{Width: 600, Height: 3300, Content: content}
+		before := liveHeap()
+		if err := w.page(ctx, pg, nil); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.spill(ctx); err != nil {
+			t.Fatal(err)
+		}
+		held := liveHeap() - before
+		if charged := mem.Held(); held > charged {
+			t.Errorf("%s: the writer holds %d bytes for %d groups, %d a group, past the %d charged", name, held, n, held/n, charged)
+		}
+		runtime.KeepAlive(w)
+		runtime.KeepAlive(pg)
+		cancel()
+	}
+}
