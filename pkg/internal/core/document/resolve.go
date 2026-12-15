@@ -1254,8 +1254,10 @@ type xrefAugmentation struct {
 //
 // The mutation loop holds d.mu so a concurrent reader, which reads the entries
 // under d.mu.RLock through [Document.XRefEntry] or [Document.XRefEntries],
-// never observes the map mid-write. The O(file size) scan runs unlocked so it
-// does not serialize unrelated resolves.
+// never observes the map mid-write. The O(file size) scan runs unlocked and
+// the comparison of what it found with the index under the read lock, so
+// neither serializes unrelated resolves, and a cancel during either leaves the
+// index as it stood.
 //
 // Deliberate leniency: ISO 32000-1, 7.3.10 makes a reference to an object the
 // table does not list a reference to null, and inserting what the scan finds
@@ -1327,27 +1329,21 @@ func (d *Document) runXrefAugmentation(ctx context.Context, running chan struct{
 		a.done.Store(true)
 		return nil
 	}
-	added, overridden := 0, 0
+	adds, overrides, err := d.augmentationChanges(ctx, discovered)
+	if err != nil {
+		return err
+	}
+	added, overridden := len(adds), len(overrides)
 	d.mu.Lock()
-	for objNum, entry := range discovered {
-		existing, exists := d.xrefEntries[objNum]
-		if !exists {
-			d.xrefEntries[objNum] = entry
-			if d.xrefAdded == nil {
-				d.xrefAdded = make(map[int]bool)
-			}
-			d.xrefAdded[objNum] = true
-			added++
-			continue
+	for _, c := range adds {
+		d.xrefEntries[c.objNum] = c.entry
+		if d.xrefAdded == nil {
+			d.xrefAdded = make(map[int]bool)
 		}
-		if existing.Type != xref.XRefTypeNormal {
-			continue
-		}
-		if objectHeaderMatches(d.r, existing.Offset, objNum) {
-			continue
-		}
-		d.xrefEntries[objNum] = entry
-		overridden++
+		d.xrefAdded[c.objNum] = true
+	}
+	for _, c := range overrides {
+		d.xrefEntries[c.objNum] = c.entry
 	}
 	changed := added > 0 || overridden > 0
 	// A fork can copy the entries a run on its parent wrote without seeing
@@ -1367,6 +1363,43 @@ func (d *Document) runXrefAugmentation(ctx context.Context, running chan struct{
 		)
 	}
 	return nil
+}
+
+// augmentCheckInterval is how many objects the scan found the augmentation
+// compares with the index between two checks of its context. Comparing one
+// reads a few dozen bytes of the file.
+const augmentCheckInterval = 1024
+
+// augmentationChanges returns the entries the raw scan found that the index
+// lacks, and those whose listed offset misses the object's header, each
+// paired with the entry the scan found. It looks up every object the scan
+// found and reads the header of each listed one again, a read of the file
+// each, so it checks ctx and returns ctx's error once ctx is done.
+//
+// It holds the read lock, not the write lock: a run is the index's only writer
+// once the Document is built, and a run never overlaps another, so the
+// entries read here are still the ones the caller's write replaces, and
+// resolves on other goroutines go on meanwhile.
+func (d *Document) augmentationChanges(ctx context.Context, discovered map[int]xref.XRefEntry) (adds, overrides []numberedXRefEntry, err error) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	seen := 0
+	for objNum, entry := range discovered {
+		if seen%augmentCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, nil, fmt.Errorf("comparing the scan with the index: %w", err)
+			}
+		}
+		seen++
+		existing, exists := d.xrefEntries[objNum]
+		switch {
+		case !exists:
+			adds = append(adds, numberedXRefEntry{objNum: objNum, entry: entry})
+		case existing.Type == xref.XRefTypeNormal && !objectHeaderMatches(d.r, existing.Offset, objNum):
+			overrides = append(overrides, numberedXRefEntry{objNum: objNum, entry: entry})
+		}
+	}
+	return adds, overrides, nil
 }
 
 // objectHeaderMatches reports whether the bytes at offset start with an
