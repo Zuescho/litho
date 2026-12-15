@@ -592,6 +592,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 			n.Style = d.share(&st)
 		}
 		d.columnBreaks = nil
+		d.liftGroups(s)
 		if continuesColumns(prev, s) && len(s.blocks) > 0 {
 			// The section continues in the next column of its page.
 			n := s.blocks[0].node

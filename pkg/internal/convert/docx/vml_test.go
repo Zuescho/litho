@@ -569,3 +569,43 @@ func TestVMLPictureFill_Upright(t *testing.T) {
 		}
 	}
 }
+
+// TestVML_FramedGroupLiftedUnderWord2010 raises an inline group of a
+// placed frame by the page's top margin under compatibility modes up to
+// 14, whatever the frame's vertical anchor, and leaves it in place under
+// mode 15 and outside a frame (see document.liftFramedGroups).
+func TestVML_FramedGroupLiftedUnderWord2010(t *testing.T) {
+	t.Parallel()
+	group := `<w:r><w:pict><v:group style="width:136pt;height:88pt" coordsize="1000,1000"><v:rect style="position:absolute;left:0;top:0;width:1000;height:1000"/></v:group></w:pict></w:r>`
+	// The default page is Letter with 72-point margins.
+	for _, tc := range []struct {
+		name, mode, framePr string
+		lifted              bool
+	}{
+		{"mode 12 from the page", "12", `<w:framePr w:w="9851" w:h="1669" w:hRule="exact" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
+		{"mode 14 from the margins", "14", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="margin" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
+		{"mode 11 from the text", "11", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="text" w:hAnchor="page" w:x="1418" w:y="996"/>`, true},
+		{"mode 15", "15", `<w:framePr w:w="9851" w:wrap="notBeside" w:vAnchor="page" w:hAnchor="page" w:x="1418" w:y="996"/>`, false},
+		{"mode 12 outside a frame", "12", ``, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settings := `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="` + tc.mode + `"/></w:compat></w:settings>`
+			body := `<w:p><w:pPr>` + tc.framePr + `</w:pPr><w:r><w:t xml:space="preserve">Frame text </w:t></w:r>` + group + `</w:p><w:p/>`
+			b := build(t, body, map[string]string{"word/settings.xml": settings})
+			groups := find(b.root, func(n *layout.Node) bool {
+				return n.Kind != layout.Replaced && n.Style != nil && near(n.Style.Width, 136) && near(n.Style.Height, 88)
+			})
+			if len(groups) != 1 {
+				t.Fatalf("%d groups, want 1", len(groups))
+			}
+			st := groups[0].Style
+			if lifted := st.Position == css.Relative && near(st.Top, -72); lifted != tc.lifted {
+				t.Errorf("position %v top %v, lifted %v, want %v", st.Position, st.Top, lifted, tc.lifted)
+			}
+			if texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text && n.Text == "Frame text " }); len(texts) != 1 || texts[0].Style.Position == css.Relative {
+				t.Errorf("the frame's text moves with its group")
+			}
+		})
+	}
+}

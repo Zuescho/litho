@@ -20,10 +20,7 @@ type placement struct {
 	wrap string
 	// wrapText is the sides of a square, tight or through wrapping the
 	// text takes (20.4.3.7 ST_WrapText), "" for both.
-	wrapText string
-	// liftTop raises a frame positioned from the page by the page's top
-	// margin ([document.placeFrame]).
-	liftTop        bool
+	wrapText       string
 	behind         bool
 	alignH, alignV string
 	posH, posV     float64
@@ -549,11 +546,7 @@ func (a pendingAnchor) resolveWord(s *section) {
 	case !fromPageV(p.relV):
 		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: p.posV, NoOverlap: p.noOverlap}
 	default:
-		y := vPos(s, p) - top
-		if p.liftTop {
-			y -= top
-		}
-		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: y, FromPage: true, NoOverlap: p.noOverlap}
+		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: vPos(s, p) - top, FromPage: true, NoOverlap: p.noOverlap}
 	}
 	st.WordAnchor.AlignX, st.WordAnchor.AlignY, st.WordAnchor.BreakPastArea = ax, ay, brk
 	if !p.simple && (p.alignH == "inside" || p.alignH == "outside") {
@@ -846,6 +839,7 @@ func (d *document) frame(n *layout.Node, st *css.Style, pp paraProps) {
 		if v, ok := ooxml.Twips(attrOr(f, "w")); !ok || v <= 0 {
 			breakWords(n, st)
 		}
+		d.liftFramedGroups(n)
 		return
 	}
 	if d.inCell > 0 {
@@ -1038,20 +1032,6 @@ func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 	switch a := attrOr(f, "vAnchor"); a {
 	case "margin", "page":
 		p.relV = a
-		// Word 2007 and earlier draw a frame positioned from the page
-		// the page's top margin above its y.
-		//
-		// # Corpus evidence
-		//
-		//   - probe, docx: d65a- to d65e-docx-frame-fdo78590 (variants of
-		//     libreoffice/docx FDO78590, a frame of vAnchor page at y 996
-		//     twips, 49.8 points, holding an inline VML group), printed
-		//     by Word for the web: under compatibility mode 12 the group
-		//     at 22.75 points with a top margin of 540 twips, its own
-		//     group and a plain one alike, at -22.05 with a margin of
-		//     1440; under mode 15 at 49.75. d63d and d63e (mode 15) draw
-		//     every framed group at its frame's y.
-		p.liftTop = a == "page" && d.settings.compat > 0 && d.settings.compat <= 12
 	case "text":
 		p.relV = "paragraph"
 		if p.alignV != "" {
@@ -1118,4 +1098,53 @@ func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 		}
 	}
 	return n
+}
+
+// liftFramedGroups records the inline VML groups of the framed paragraph
+// n for their section to raise by its top margin (see [liftGroups]): Word
+// 2010 and earlier draw such a group the page's top margin above its
+// place in the frame's line, whatever the frame's vertical anchor, the
+// frame and its text staying where they are; Word 2013 and later draw it
+// in place.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d65a- to d65e-docx-frame-fdo78590 and d67a- to
+//     d67e-docx-frame-fdo78590 (variants of libreoffice/docx FDO78590, a
+//     frame at y 996 twips holding an inline VML group of 88.45 points),
+//     printed by Word for the web: the group's top at 22.75 points under
+//     compatibility modes 11, 12 and 14 with a top margin of 540 twips,
+//     27 points, and the frame from the page (49.8 points); at 49.75 with
+//     the frame from the margins or its paragraph (76.8); at -22.05 with
+//     a top margin of 1440; at 49.75 under mode 15, where d63d and d63e
+//     also draw every framed group in place. The line under the group
+//     keeps its baseline (138.3 points from the page, 165.3 from the
+//     margins), text before the group included.
+func (d *document) liftFramedGroups(n *layout.Node) {
+	if d.settings.compat <= 0 || d.settings.compat > 14 || len(d.inlineGroups) == 0 {
+		return
+	}
+	var walk func(*layout.Node)
+	walk = func(m *layout.Node) {
+		for _, k := range m.Children {
+			if d.inlineGroups[k] {
+				d.liftedGroups = append(d.liftedGroups, k)
+				continue
+			}
+			walk(k)
+		}
+	}
+	walk(n)
+}
+
+// liftGroups raises the groups liftFramedGroups recorded by the top
+// margin of their section s, from their place in the line.
+func (d *document) liftGroups(s *section) {
+	for _, n := range d.liftedGroups {
+		st := *n.Style
+		st.Position = css.Relative
+		st.Top = css.Pts(-math.Abs(s.margin[css.Top]))
+		n.Style = d.share(&st)
+	}
+	d.liftedGroups = nil
 }

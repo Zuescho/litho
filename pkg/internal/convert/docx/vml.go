@@ -43,6 +43,12 @@ func (d *document) vml(s *story, c *ooxml.Element, st *css.Style, sink *inlineSi
 			continue
 		}
 		drawn = true
+		if k.Local == "group" && vs["position"] != "absolute" {
+			if d.inlineGroups == nil {
+				d.inlineGroups = map[*layout.Node]bool{}
+			}
+			d.inlineGroups[n] = true
+		}
 		if vs["position"] == "absolute" {
 			p := vmlPlacement(k, vs, w, h)
 			alignTurned(&p, n, vmlRotation(vs))
