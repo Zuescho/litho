@@ -101,6 +101,11 @@ const (
 	// tintedSide is the side of the picture tintedPlacements pictures
 	// place under a tint, the last under tintedChanges tints.
 	tintedSide, tintedPlacements, tintedChanges = 4000, 20, 50
+	// recolouredPlacements is the placements of the picture of tintedSide
+	// pixels a side under a colour replacement of their own each: 3.2
+	// billion pixels recoloured, six times what a conversion's effects
+	// may paint.
+	recolouredPlacements = 200
 	// bevelWords words of a text box take a bevel of the widest width.
 	bevelWords = 1000
 	// tabStops tab stops of a paragraph and of its style lie under
@@ -589,6 +594,35 @@ func pptxHostile() []hostileDoc {
 				}
 				out.WriteString(slide[last : b[1]-2])
 				out.WriteString(">" + strings.Repeat(`<a:tint hue="3600000" amt="60000"/>`, tints) + "</a:blip>")
+				last = b[1]
+			}
+			out.WriteString(slide[last:])
+			parts[mainPart("pptx")] = []byte(out.String())
+			return nil
+		})},
+		{"blip-recolours", edited(func(parts map[string][]byte) error {
+			// The picture of blip-tints placed recolouredPlacements times,
+			// each under a colour replacement of its own: each makes a
+			// new copy, so past the pixels the conversion's effects may
+			// paint the rest keep their own colours.
+			img := image.NewPaletted(image.Rect(0, 0, tintedSide, tintedSide), color.Palette{color.NRGBA{R: 200, G: 60, B: 30, A: 255}})
+			var buf bytes.Buffer
+			if err := png.Encode(&buf, img); err != nil {
+				return err
+			}
+			pics := []picture{{name: "ppt/media/recoloured.png", data: buf.Bytes()}}
+			for range recolouredPlacements - 1 {
+				pics = append(pics, picture{name: "ppt/media/recoloured.png"})
+			}
+			if err := addPictures(parts, "pptx", pics); err != nil {
+				return err
+			}
+			slide := string(parts[mainPart("pptx")])
+			var out strings.Builder
+			last := 0
+			for i, b := range reBlip.FindAllStringIndex(slide, -1) {
+				out.WriteString(slide[last : b[1]-2])
+				fmt.Fprintf(&out, `><a:clrRepl><a:srgbClr val="%06X"/></a:clrRepl></a:blip>`, i*0x10203)
 				last = b[1]
 			}
 			out.WriteString(slide[last:])

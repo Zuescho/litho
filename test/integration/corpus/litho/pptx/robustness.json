@@ -3,6 +3,11 @@
     "result": "pdf",
     "why": "20,000 paragraphs in a shrink-on-overflow text box whose font scale is 1000%."
   },
+  "hostile-blip-recolours": {
+    "result": "pdf",
+    "max_seconds": 30,
+    "why": "A picture of 16 million pixels placed 200 times, each under a colour replacement of its own: each makes a new copy, so past the pixels a conversion's effects may paint (536,870,912) the rest are drawn in their own colours with one warning, not 3.2 billion pixels recoloured."
+  },
   "hostile-blip-tints": {
     "result": "pdf",
     "max_seconds": 20,
