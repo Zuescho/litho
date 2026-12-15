@@ -341,7 +341,7 @@ func (w *docWriter) spill(ctx context.Context) error {
 		// memory, so Bytes reads nothing.
 		data, err := s.Bytes(ctx)
 		if err != nil {
-			return fmt.Errorf("writing PDF: %w", err)
+			return err
 		}
 		made += int64(len(data))
 		// A stream kept in memory holds its buffer, whose capacity can
@@ -351,7 +351,7 @@ func (w *docWriter) spill(ctx context.Context) error {
 		if w.hold < 0 || w.held+n <= w.hold {
 			// A stream kept in memory is held until the file is written.
 			if err := w.mem.ChargeUnits(n, 1, "the output streams"); err != nil {
-				return fmt.Errorf("writing PDF: %w", err)
+				return err
 			}
 			w.charged += n
 			w.held += n
@@ -359,7 +359,7 @@ func (w *docWriter) spill(ctx context.Context) error {
 		}
 		spooled, err := w.spool.Stream(s.Dict, data)
 		if err != nil {
-			return fmt.Errorf("writing PDF: %w", err)
+			return err
 		}
 		w.alloc.AllocAt(num, spooled)
 		// Past the threshold every later stream spools: held stays put.
@@ -367,7 +367,7 @@ func (w *docWriter) spill(ctx context.Context) error {
 	}
 	w.mark = next
 	if err := w.mem.ChargeOutput(made, "the output streams"); err != nil {
-		return fmt.Errorf("writing PDF: %w", err)
+		return err
 	}
 	return nil
 }

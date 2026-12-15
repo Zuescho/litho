@@ -175,3 +175,22 @@ func outputODP(n int) string {
 		`office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.presentation"><office:body><office:presentation>` +
 		pages.String() + `</office:presentation></office:body></office:document>`
 }
+
+// TestConvert_WriteErrorNamesTheWriteOnce pins that a destination that
+// refuses the file fails the conversion with an error that names the write
+// once, beside the destination's own error.
+func TestConvert_WriteErrorNamesTheWriteOnce(t *testing.T) {
+	t.Parallel()
+	_, err := FromText(strings.NewReader("one line\n"), WithConvertFontDirs(convertFontDir(t))).WriteTo(context.Background(), fullDisk{})
+	if err == nil {
+		t.Fatal("converted to a destination that refuses every write")
+	}
+	if msg := err.Error(); strings.Count(msg, "writing the PDF") != 1 || strings.Contains(msg, "writing PDF") || !strings.Contains(msg, "no space left on device") {
+		t.Errorf("error %q, want the write named once beside the destination's error", msg)
+	}
+}
+
+// fullDisk is a destination that refuses every write, as a full disk does.
+type fullDisk struct{}
+
+func (fullDisk) Write([]byte) (int, error) { return 0, errors.New("no space left on device") }

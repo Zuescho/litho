@@ -525,7 +525,7 @@ func (s *Stream) writeFile(ctx context.Context, tail *Document, dst io.Writer, d
 		Allocator: alloc,
 		Trailer:   trailer,
 	}); err != nil {
-		return fmt.Errorf("writing PDF: %w", err)
+		return err
 	}
 	return nil
 }

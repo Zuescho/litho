@@ -332,7 +332,7 @@ func (w *docWriter) image(ctx context.Context, src *ImageSource) (ast.PdfIndirec
 		// The form is shared, so spill passes over it; a picture's bytes
 		// were counted when it was encoded.
 		if err := w.mem.ChargeOutput(s.DataSize(), "embedded pages"); err != nil {
-			return ast.PdfIndirectRef{}, fmt.Errorf("writing PDF: %w", err)
+			return ast.PdfIndirectRef{}, err
 		}
 		stream = s
 	case src.Layout != nil:
