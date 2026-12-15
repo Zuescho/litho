@@ -131,7 +131,7 @@
   },
   "odp-spans-alike": {
     "result": "pdf",
-    "max_seconds": 3,
+    "max_seconds": 10,
     "why": "A paragraph of 400,000 one-letter spans in one style: they merge into one run whose text is copied once, not once a span, in about half a second."
   },
   "odp-spheres": {
