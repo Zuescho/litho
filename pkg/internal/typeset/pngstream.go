@@ -33,8 +33,8 @@ const maxPNGChunk = 1<<31 - 1
 // or indexed at 1, 2, 4 or 8 bits: the samples are those image/png decodes
 // it to, read as DeviceGray or DeviceRGB, or as indices into an Indexed
 // colour space over DeviceRGB (8.6.6.3) whose palette is the PLTE chunk's,
-// padded to the depth's 2^bits entries with opaque black, the colour
-// image/png gives an index past the palette. Its other chunks (gAMA, cHRM,
+// padded with opaque black, the colour image/png gives an index past the
+// palette, up to the highest index the scanlines hold. Its other chunks (gAMA, cHRM,
 // sRGB, iCCP, eXIf) are left aside as a converter that decodes it with
 // image/png leaves them. icc, when set, is the ICC profile the colours are
 // read through, of the picture's components or, for an indexed picture,
@@ -73,13 +73,17 @@ func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error)
 		return nil, false, nil
 	}
 	samples := f.idat()
-	ok, err := checkScanlines(ctx, samples, f.height, stride)
+	bits := 0
+	if f.palette != nil {
+		bits = f.depth
+	}
+	top, ok, err := checkScanlines(ctx, samples, f.width, f.height, stride, bits)
 	if err != nil || !ok {
 		return nil, false, err
 	}
 	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1 && f.palette == nil, Samples: samples, predicted: true}
 	if f.palette != nil {
-		palette := make([]byte, 3<<f.depth)
+		palette := make([]byte, max(len(f.palette), 3*(top+1)))
 		copy(palette, f.palette)
 		l.Palette = palette
 	}
@@ -217,30 +221,54 @@ func readPNGStream(data []byte) (pngStream, bool) {
 
 // checkScanlines reports whether the zlib stream z inflates to rows
 // scanlines of a filter-type byte, at most 4, and stride bytes each, its
-// checksum matching and no byte past its end. It inflates a row at a time
-// into one buffer and stops at the first byte past the rows; it returns
-// ctx's error when ctx ends first.
-func checkScanlines(ctx context.Context, z []byte, rows int, stride int64) (bool, error) {
+// checksum matching and no byte past its end. With bits set, the samples
+// are indices of that many bits, width a row, and it returns the highest
+// one, undoing the filters to read them. It inflates a row at a time into
+// two buffers and stops at the first byte past the rows; it returns ctx's
+// error when ctx ends first.
+func checkScanlines(ctx context.Context, z []byte, width, rows int, stride int64, bits int) (top int, ok bool, err error) {
 	in := bytes.NewReader(z)
 	r, err := zlib.NewReader(in)
 	if err != nil {
-		return false, nil //nolint:nilerr // a stream that does not open is the decoder's to refuse
+		return 0, false, nil //nolint:nilerr // a stream that does not open is the decoder's to refuse
 	}
 	defer r.Close() // Close reports nothing a read did not
-	row := make([]byte, stride+1)
+	row, prev := make([]byte, stride+1), make([]byte, stride+1)
 	for range rows {
 		if err := ctx.Err(); err != nil {
-			return false, err
+			return 0, false, err
 		}
 		if _, err := io.ReadFull(r, row); err != nil || row[0] > 4 {
-			return false, nil //nolint:nilerr // a short or damaged stream is the decoder's to refuse
+			return 0, false, nil //nolint:nilerr // a short or damaged stream is the decoder's to refuse
+		}
+		if bits > 0 {
+			_ = unfilterRow(row[0], row[1:], prev[1:], 1) // the filter type is checked above
+			top = max(top, topIndex(row[1:], width, bits))
+			row, prev = prev, row
 		}
 	}
 	var one [1]byte
 	if k, err := r.Read(one[:]); k > 0 || !errors.Is(err, io.EOF) {
-		return false, nil //nolint:nilerr // a byte past the rows, or a checksum that fails, is the decoder's to refuse
+		return 0, false, nil //nolint:nilerr // a byte past the rows, or a checksum that fails, is the decoder's to refuse
 	}
-	return in.Len() == 0, nil
+	return top, in.Len() == 0, nil
+}
+
+// topIndex returns the highest of the width indices of bits bits each,
+// most significant first, that row holds (PNG 3rd edition, 7.2).
+func topIndex(row []byte, width, bits int) int {
+	top := 0
+	if bits == 8 {
+		for _, v := range row[:width] {
+			top = max(top, int(v))
+		}
+		return top
+	}
+	for x := range width {
+		bit := x * bits
+		top = max(top, int(row[bit/8]>>(8-bits-bit%8))&(1<<bits-1))
+	}
+	return top
 }
 
 // predictorParms returns the /DecodeParms of samples under the PNG

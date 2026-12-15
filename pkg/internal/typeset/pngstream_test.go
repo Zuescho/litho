@@ -111,6 +111,9 @@ func TestPNGImage_KeepsTheScanlines(t *testing.T) {
 			if src.Width != 61 || src.Height != 37 || src.Gray != (m == color.GrayModel) || src.Alpha != nil || (src.Layout != nil) != isPalette(m) {
 				t.Fatalf("source %d by %d, gray %t", src.Width, src.Height, src.Gray)
 			}
+			if p, ok := m.(color.Palette); ok && len(src.Layout.Palette) != 3*len(p) {
+				t.Errorf("palette of %d bytes, want the %d colours of the PLTE chunk", len(src.Layout.Palette), len(p))
+			}
 			got, err := src.Decode(context.Background())
 			if err != nil {
 				t.Fatalf("Decode: %v", err)
@@ -233,7 +236,8 @@ func isPalette(m color.Model) bool {
 }
 
 // TestPNGImage_PadsThePalette pins that an index past the PLTE chunk's
-// entries reads as opaque black, as image/png decodes it.
+// entries reads as opaque black, as image/png decodes it, and that the
+// palette is padded only to the highest index the scanlines hold.
 func TestPNGImage_PadsThePalette(t *testing.T) {
 	t.Parallel()
 	// Rows of 64 1-bit pixels, 0 1 0 1 ..., over a palette of one red
@@ -247,6 +251,9 @@ func TestPNGImage_PadsThePalette(t *testing.T) {
 	src, ok, err := typeset.PNGImage(context.Background(), data, nil)
 	if err != nil || !ok {
 		t.Fatalf("PNGImage: %v, %t", err, ok)
+	}
+	if n := len(src.Layout.Palette); n != 6 {
+		t.Errorf("palette of %d bytes, want the 2 colours the indices reach", n)
 	}
 	got, err := src.Decode(context.Background())
 	if err != nil {
