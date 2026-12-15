@@ -155,7 +155,10 @@ type Document struct {
 // declaration is skipped. The entities an internal DTD subset declares
 // are expanded first, as a browser reads the file as XML (see
 // [expandEntities]); external entities are never fetched, and other
-// references are read as HTML reads them.
+// references are read as HTML reads them. An undeclared reference, an
+// HTML-only name and a subset that is not well-formed XML, which a
+// browser refuses the file for, are drawn as HTML reads them: the drawing
+// serves the reader better than nothing, and none of them expands.
 //
 // Parse charges the conversion's memory budget on ctx what the drawing's
 // tree holds for as long as the Document lives ([treeCost]), before it
