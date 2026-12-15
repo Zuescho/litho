@@ -1022,6 +1022,13 @@ func (d *Document) Limits() models.Limits {
 // If logger is nil, a no-op logger is used. The object cache holds at most
 // [models.Limits.MaxCachedObjects] entries of the budgets [WithLimits] sets.
 //
+// Once ctx is done it returns ctx's error and no Document. A read the ended
+// context failed reads as a damaged file or as an entry the file lacks: the
+// cross-reference table it could not parse sends the open to the rebuild,
+// and the optional content and the catalog version read after the table
+// are each left unset when their lookup fails, so an open that went on
+// returned a Document without them.
+//
 // # Corpus evidence
 //
 //   - pdfjs bug1606566.pdf: has a complete xref, trailer and startxref and
@@ -1037,6 +1044,16 @@ func (d *Document) Limits() models.Limits {
 //     reporting success.
 //     The caches are reset once the crypto handler exists for that reason.
 func NewDocument(ctx context.Context, r io.ReaderAt, size int64, logger *slog.Logger, opts ...Option) (*Document, error) {
+	doc, err := newDocument(ctx, r, size, logger, opts...)
+	if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+		return nil, fmt.Errorf("opening the document: %w", ctxErr)
+	}
+	return doc, err
+}
+
+// newDocument is [NewDocument] without the override of what an ended context
+// made of its reads.
+func newDocument(ctx context.Context, r io.ReaderAt, size int64, logger *slog.Logger, opts ...Option) (*Document, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
