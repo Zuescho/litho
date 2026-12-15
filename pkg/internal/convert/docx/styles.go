@@ -224,6 +224,19 @@ func (d *document) parseStyles(root *ooxml.Element) *styleSheet {
 			st.cond[attrOr(c, "type")] = cf
 		}
 		if st.id == "" {
+			// Word keys a style without a styleId by its name: a pStyle
+			// naming it applies it.
+			//
+			// # Corpus evidence
+			//
+			//   - poi/docx 60329: its spacer rows of trHeight 180 twips
+			//     hold an empty paragraph of EmptyCellLayoutStyle, a style
+			//     of 1 point text with a name and neither styleId nor type;
+			//     Word prints the rows 9.8 points apart from the rows
+			//     before them where a row of Normal text would take 12.4.
+			st.id = st.name
+		}
+		if st.id == "" {
 			continue
 		}
 		if _, dup := s.byID[st.id]; dup {
