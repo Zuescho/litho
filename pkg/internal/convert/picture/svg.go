@@ -52,7 +52,7 @@ func (c *converter) svg(ctx context.Context, data []byte, fonts *text.Fonts) err
 	switch {
 	case errors.Is(err, svg.ErrTooLarge):
 		return fmt.Errorf("%w: %w", limits.ErrInputTooLarge, err)
-	case errors.Is(err, svg.ErrNotSVG):
+	case errors.Is(err, svg.ErrNotSVG), errors.Is(err, svg.ErrEntityNesting):
 		return fmt.Errorf("%w: SVG: %w", office.ErrMalformed, err)
 	case err != nil:
 		return err

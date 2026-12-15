@@ -152,13 +152,17 @@ type Document struct {
 // parser's foreign content rules (HTML Standard, 13.2.6.5), which keep SVG
 // element and attribute names in their case, honour self-closing tags and
 // CDATA sections, and put xlink:href in the xlink namespace. An XML
-// declaration and a DOCTYPE are skipped; entities other than HTML's named
-// ones are not expanded.
+// declaration is skipped. The entities an internal DTD subset declares
+// are expanded first, as a browser reads the file as XML (see
+// [expandEntities]); external entities are never fetched, and other
+// references are read as HTML reads them.
 //
 // Parse charges the conversion's memory budget on ctx what the drawing's
 // tree holds for as long as the Document lives ([treeCost]), before it
-// builds the tree. It returns [ErrTooLarge] past 16 MiB, [ErrNotSVG] when
-// no svg element is found, the budget's error, and ctx's error.
+// builds the tree. It returns [ErrTooLarge] past 16 MiB, the source's or
+// its entities expanded, [ErrEntityNesting] for entity references that
+// nest past what a browser expands or in a loop, [ErrNotSVG] when no svg
+// element is found, the budget's error, and ctx's error.
 func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if len(data) > maxSourceBytes {
 		return nil, ErrTooLarge
@@ -166,7 +170,11 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Document, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	data = unprefixSVG(decodeXML(data))
+	data, err := expandEntities(decodeXML(data))
+	if err != nil {
+		return nil, err
+	}
+	data = unprefixSVG(data)
 	if err := limits.BudgetFrom(ctx).Charge(treeCost(data), "the SVG tree"); err != nil {
 		return nil, err
 	}

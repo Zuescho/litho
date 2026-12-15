@@ -92,6 +92,8 @@ func TestConvert_ClassifiesItsErrors(t *testing.T) {
 		{"pixel bomb", imagetest.PNGBomb(), Options{}, limits.ErrInputTooLarge},
 		{"input cap", pages, Options{MaxInputBytes: 16}, limits.ErrInputTooLarge},
 		{"page cap", pages, Options{MaxPages: 1}, limits.ErrTooManyPages},
+		{"SVG entities in a ring", []byte(`<!DOCTYPE svg [<!ENTITY a "x&b;"><!ENTITY b "y&a;">]><svg><text>&a;</text></svg>`), Options{}, office.ErrMalformed},
+		{"SVG entities past the source cap", []byte(`<!DOCTYPE svg [<!ENTITY b "` + strings.Repeat("x", 1<<19) + `">]><svg><text>` + strings.Repeat("&b;", 40) + `</text></svg>`), Options{}, limits.ErrInputTooLarge},
 	} {
 		if _, err := convert(tc.data, tc.o); !errors.Is(err, tc.want) {
 			t.Errorf("%s: %v, want %v", tc.name, err, tc.want)

@@ -1,6 +1,7 @@
 package svg
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"os"
@@ -30,6 +31,34 @@ func FuzzParse(f *testing.F) {
 		doc := &typeset.Document{Pages: []*typeset.Page{{Width: 50, Height: 50, Content: frags}}}
 		if err := doc.Validate(t.Context()); err != nil {
 			t.Fatalf("invalid drawing: %v", err)
+		}
+	})
+}
+
+func FuzzExpandEntities(f *testing.F) {
+	valid := `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd" [
+	<!ENTITY ns_svg "http://www.w3.org/2000/svg"><!-- a > ] --><?pi ] > ?>
+	<!ENTITY % pe "<!ENTITY c '&#35;00a000'>"> %pe; <!ENTITY ext SYSTEM "x"><!ATTLIST rect fill CDATA "x>y">
+	<!ENTITY box "<rect fill='&c;' id=&quot;&ext;&quot;/>&#60;">
+]><svg xmlns="&ns_svg;"><g fill="&c;">&box;<![CDATA[&box;]]></g></svg>`
+	f.Add([]byte(valid))
+	f.Add([]byte(valid[:len(valid)/2]))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > maxSourceBytes {
+			return
+		}
+		out, err := expandEntities(data)
+		if err != nil {
+			if !errors.Is(err, ErrTooLarge) && !errors.Is(err, ErrEntityNesting) {
+				t.Fatalf("unexpected error %v", err)
+			}
+			return
+		}
+		if len(out) > maxSourceBytes {
+			t.Fatalf("%d bytes past the cap", len(out))
+		}
+		if _, _, ok := doctypeStart(data); !ok && !bytes.Equal(out, data) {
+			t.Fatalf("a file without an internal subset changed")
 		}
 	})
 }
