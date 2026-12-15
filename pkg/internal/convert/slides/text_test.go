@@ -628,6 +628,33 @@ func TestText_PowerPointSubtractsReduction(t *testing.T) {
 	}
 }
 
+// TestText_PowerPointKeepsParagraphSpace checks that a saved spacing
+// reduction leaves the 12 points before a paragraph whole under
+// PowerPoint's rules, single lines of 24 points reduced to 80% and 12
+// points apart, and scales it with the lines under Impress's.
+func TestText_PowerPointKeepsParagraphSpace(t *testing.T) {
+	ls := RunStyle{Families: []string{"Liberation Sans"}, Size: 20, Color: css.Color{A: 1}}
+	for _, tc := range []struct {
+		name     string
+		fallback text.Fallback
+		want     float64
+	}{
+		{"powerpoint", text.FallbackFontconfig, 0.8*24 + 12},
+		{"impress", text.FallbackLibreOffice, 0.8 * (24 + 12)},
+	} {
+		a, b := para("Aaa", ls), para("Bbb", ls)
+		b.SpaceBefore = 12
+		sh := box(50, 50, 400, 300, a, b)
+		sh.Text.Autofit, sh.Text.SavedFit, sh.Text.SpacingReduction = AutofitShrink, true, 0.2
+		doc := deck(&Slide{Shapes: []*Shape{sh}})
+		doc.Fallback = tc.fallback
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		if got := find(t, pg, "Bbb").y - find(t, pg, "Aaa").y; !near(got, tc.want, 0.01) {
+			t.Errorf("%s: paragraphs %.2f points apart, want %.2f", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestText_ImpressClosingBreak checks the empty line a closing break
 // leaves under Impress's rules: as tall as the break's run, 12 points
 // after a 24-point line, the next paragraph's baseline 40.2 points below

@@ -1138,6 +1138,27 @@ func powerPointSubtractsReduction(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
 
+// powerPointKeepsParagraphSpace reports whether the space before and
+// after the paragraphs of body stays whole under the spacing reduction its
+// file saved, which reduces line spacing alone (ECMA-376 Part 1, 21.1.2.1.3
+// normAutofit lnSpcReduction): under PowerPoint's rules. Impress scales
+// paragraph spacing by the reduction's share too, as does the fit of a
+// body that saved none.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint for the web sets three one-line paragraphs
+//     of 12 points before each, under lnSpcReduction 20%, a reduced line
+//     plus the whole 12 points apart: Calibri 12 at 100% 23.79 and 23.09
+//     (11.52 + 12), at 50% 15.87 and 16.58, exact 20 points 31.73 and
+//     32.45, exact 30 points 42.53 and 41.83; Calibri 18, 36 and Arial 18
+//     alike, 24 slides.
+//   - litho/pptx: text-autofit's body under a 20% reduction keeps the 10
+//     points before each paragraph, 22.62 points between its baselines.
+func powerPointKeepsParagraphSpace(doc *Document, body *TextBody) bool {
+	return body.SavedFit && doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
 // powerPointSingleAscent reports whether a single spaced line of a body
 // whose lines are 1.2 times their size has its baseline where PowerPoint
 // puts it: the line split in the proportion of its face's ascent to its
@@ -2085,6 +2106,10 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	}
 	sortStops(stops)
 	st.TabStops = stops
+	spacing := f.spacing
+	if powerPointKeepsParagraphSpace(b.doc, body) {
+		spacing = 1
+	}
 	space := func(pts, pct float64) float64 {
 		v := pts
 		if pct > 0 && !numeric.Positive(pts) {
@@ -2093,7 +2118,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		if !numeric.PositiveFinite(v) {
 			return 0
 		}
-		return min(v, maxCoordinate) * f.spacing
+		return min(v, maxCoordinate) * spacing
 	}
 	// The spacing between two paragraphs is the first's after plus the
 	// second's before, or the larger of the two (IsSummationOfParagraphs),
@@ -2111,7 +2136,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 				after = prev.SpaceAfterPct * pctLine(psize)
 			}
 			if numeric.PositiveFinite(after) {
-				before = max(before, min(after, maxCoordinate)*f.spacing)
+				before = max(before, min(after, maxCoordinate)*spacing)
 			}
 		}
 		st.Padding[css.Top] = css.Pts(before)
