@@ -682,10 +682,20 @@ func inFlowBlock(n *layout.Node) bool {
 		(st.Display == css.Block || st.Display == css.ListItem || st.Display == css.Table)
 }
 
-// joinable reports two paragraphs whose borders join: borders drawn, of
-// equal sides, padding and side margins.
+// joinable reports two paragraphs whose boxes join: equal borders, drawn
+// or not, equal padding and equal side margins. Writer joins on the box,
+// not on its lines: two paragraphs of padding alone lose the padding
+// between them.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.10.3, two paragraphs of
+//     one style, 1 cm of padding above and no border, print their
+//     baselines 19.45 pt apart, a line and its spacing, side by side and
+//     in one list item; the same paragraphs one list level apart, of
+//     other side margins, print 47.8 pt apart, the padding kept.
 func joinable(a, c *css.Style) bool {
-	return hasBorder(a.Border) && a.Border == c.Border && a.Padding == c.Padding &&
+	return a.Border == c.Border && a.Padding == c.Padding &&
 		a.Margin[css.Left] == c.Margin[css.Left] && a.Margin[css.Right] == c.Margin[css.Right]
 }
 

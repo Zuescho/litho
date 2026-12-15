@@ -29,3 +29,28 @@ func TestConvert_NestedListSpacedOnce(t *testing.T) {
 		t.Errorf("gap of the innermost pair = %.2f, want %.2f as between two paragraphs side by side", got, flat)
 	}
 }
+
+// TestConvert_PaddingAloneJoins joins two paragraphs of equal padding and
+// no border as Writer does: the padding between them goes, and stays
+// between two paragraphs of other side margins.
+func TestConvert_PaddingAloneJoins(t *testing.T) {
+	auto := `<style:style style:name="S" style:family="paragraph"><style:paragraph-properties style:line-spacing="0.2cm" fo:padding-top="1cm"/></style:style>` +
+		`<style:style style:name="I" style:family="paragraph"><style:paragraph-properties style:line-spacing="0.2cm" fo:padding-top="1cm" fo:margin-left="1cm"/></style:style>` +
+		`<style:style style:name="N" style:family="paragraph"><style:paragraph-properties style:line-spacing="0.2cm"/></style:style>`
+	gap := func(first, second string) float64 {
+		t.Helper()
+		body := `<text:p text:style-name="` + first + `">a</text:p><text:p text:style-name="` + second + `">a</text:p>`
+		ls := lines(convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{}).Pages[0])
+		if len(ls) != 2 {
+			t.Fatalf("lines = %+v", ls)
+		}
+		return ls[1].y - ls[0].y
+	}
+	plain := gap("N", "N")
+	if got := gap("S", "S"); !near(got, plain, 0.3) {
+		t.Errorf("gap of two padded paragraphs of one box = %.2f, want %.2f as without padding", got, plain)
+	}
+	if got, want := gap("S", "I"), plain+28.35; !near(got, want, 0.3) {
+		t.Errorf("gap of two padded paragraphs of other side margins = %.2f, want %.2f, the padding kept", got, want)
+	}
+}
