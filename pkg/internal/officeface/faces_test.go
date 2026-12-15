@@ -53,6 +53,34 @@ func TestUnderline(t *testing.T) {
 	}
 }
 
+// TestStrike locks Word's strikeout of a face: the face's OS/2 strikeout
+// position and size at the size, each rounded to a quarter point, and
+// nothing for a face without an entry.
+func TestStrike(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		family     string
+		bold       bool
+		size       float64
+		top, thick float64
+		ok         bool
+	}{
+		{"Calibri", false, 11, 2.75, 0.75, true},
+		{"Calibri", true, 28, 7.0, 2.5, true},
+		{"Calibri", true, 8, 2.0, 0.75, true},
+		{"Times New Roman", false, 16, 4.25, 0.75, true},
+		{"Arial", true, 28, 7.25, 1.5, true},
+		{"Arial", false, 8, 2.0, 0.5, true},
+		{"Cambria", false, 11, 0, 0, false},
+		{"Calibri", false, math.Inf(1), 0, 0, false},
+	} {
+		top, thick, ok := Strike(tc.family, tc.bold, tc.size, 0.25)
+		if ok != tc.ok || math.Abs(top-tc.top) > 1e-9 || math.Abs(thick-tc.thick) > 1e-9 {
+			t.Errorf("Strike(%q, %v, %v) = %v, %v, %v; want %v, %v, %v", tc.family, tc.bold, tc.size, top, thick, ok, tc.top, tc.thick, tc.ok)
+		}
+	}
+}
+
 // TestUnderline_NoAllocation locks that the lookup allocates nothing: it
 // runs on every underlined run.
 func TestUnderline_NoAllocation(t *testing.T) {

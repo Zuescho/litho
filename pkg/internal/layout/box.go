@@ -136,6 +136,10 @@ type deco struct {
 	// when hasOffset.
 	offset    float64
 	hasOffset bool
+	// through is the line-through's top above the baseline and
+	// throughThick its thickness, in points, valid when throughThick is
+	// positive ([css.Style.LineThroughOffset]).
+	through, throughThick float64
 }
 
 // The keyword thicknesses of a [deco].
@@ -158,6 +162,9 @@ func newDeco(origin *box, st *css.Style) deco {
 	}
 	if o := st.TextUnderlineOffset; o.IsLength() {
 		d.offset, d.hasOffset = resolve(o, size), true
+	}
+	if t := st.LineThroughThickness; t > 0 {
+		d.through, d.throughThick = float64(st.LineThroughOffset), float64(t)
 	}
 	return d
 }

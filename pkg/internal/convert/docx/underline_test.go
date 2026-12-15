@@ -2,6 +2,7 @@ package docx
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -130,6 +131,72 @@ func TestUnderline_WordMetrics(t *testing.T) {
 			}
 			if !tc.measured && math.Abs(top-1.25) < 1e-6 && math.Abs(thick-0.75) < 1e-6 {
 				t.Errorf("underline at Calibri's single metrics, want its own")
+			}
+		})
+	}
+}
+
+// TestStrike_WordMetrics locks that Word's strikeout of a face it was
+// measured on lies at the face's OS/2 strikeout position and size rounded
+// to a quarter point, apart from the run's underline: Calibri 11 2.75
+// points above the baseline, 0.75 thick; a double strike's lines just
+// above and just below that place.
+func TestStrike_WordMetrics(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rpr string
+		// tops are the lines' tops above the baseline.
+		tops  []float64
+		thick float64
+	}{
+		{"single", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:strike/>`, []float64{2.75}, 0.75},
+		{"bold Calibri 28", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:b/><w:sz w:val="56"/><w:strike/>`, []float64{7.0}, 2.5},
+		{"double", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:dstrike/>`, []float64{3.5, 2.0}, 0.75},
+		{"Times New Roman 16", `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="32"/><w:strike/>`, []float64{4.25}, 0.75},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := `<w:p><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>Struck</w:t></w:r></w:p>`
+			doc := convertBytes(t, docx(t, body, nil), office.Options{})
+			var base float64
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						base = v.Origin.Y
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(doc.Pages[0].Content)
+			paths := filledPaths(doc.Pages[0].Content)
+			if len(paths) != len(tc.tops) {
+				t.Fatalf("%d filled paths, want %d", len(paths), len(tc.tops))
+			}
+			var tops []float64
+			for _, p := range paths {
+				lo, hi := math.Inf(1), math.Inf(-1)
+				for _, op := range p.Ops {
+					if op.Kind == typeset.ClosePath {
+						continue
+					}
+					lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+				}
+				if math.Abs(hi-lo-tc.thick) > 1e-6 {
+					t.Errorf("line %.3f thick, want %.2f", hi-lo, tc.thick)
+				}
+				tops = append(tops, base-lo)
+			}
+			slices.Sort(tops)
+			want := slices.Clone(tc.tops)
+			slices.Sort(want)
+			for i := range want {
+				if math.Abs(tops[i]-want[i]) > 1e-6 {
+					t.Errorf("line tops %v above the baseline, want %v", tops, want)
+					break
+				}
 			}
 		})
 	}

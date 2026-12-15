@@ -143,7 +143,8 @@ func (d *document) families(r runProps) []string {
 const runLigatures = css.LigaturesCommonOff
 
 // wordUnderlineGrid is the grid, in points, Word rounds the top and the
-// thickness of an underline to ([officeface.Underline]).
+// thickness of an underline and of a strikeout to ([officeface.Underline],
+// [officeface.Strike]).
 //
 // # Corpus evidence
 //
@@ -208,6 +209,7 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.TextDecorationColor = st.Color
 	st.TextDecorationThickness = css.Dimension{Kind: css.Auto}
 	st.TextUnderlineOffset = css.Dimension{Kind: css.Auto}
+	st.LineThroughOffset, st.LineThroughThickness = 0, 0
 	if u := r.underline; u != nil && u.style != "none" && u.style != "" {
 		st.TextDecoration |= css.Underline
 		switch {
@@ -229,8 +231,20 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	}
 	if boolOf(r.strike) || boolOf(r.dstrike) {
 		st.TextDecoration |= css.LineThrough
-		if boolOf(r.dstrike) && st.TextDecoration&css.Underline == 0 {
+		double := boolOf(r.dstrike) && st.TextDecoration&css.Underline == 0
+		if double {
 			st.TextDecorationStyle = css.DecorationDouble
+		}
+		if len(st.FontFamilies) > 0 {
+			if top, thick, ok := officeface.Strike(st.FontFamilies[0], st.FontWeight >= 700, st.FontSize, wordUnderlineGrid); ok {
+				// A double strike's lines lie just above and just below
+				// the single line's place: the first, the lower, a
+				// thickness below its top.
+				if double {
+					top -= thick
+				}
+				st.LineThroughOffset, st.LineThroughThickness = float32(top), float32(thick)
+			}
 		}
 	}
 	st.BackgroundColor = css.Transparent

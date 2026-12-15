@@ -2149,6 +2149,9 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 			}
 			dl.y, dl.under, dl.through = g.y[k], line == css.Underline, line == css.LineThrough
 			dl.zigzag, dl.thick = false, g.thick
+			if line == css.LineThrough && g.throughThick > 0 {
+				dl.thick = g.throughThick
+			}
 			if d.style == css.DecorationWavy && it.box.st.ZigzagWave && dl.under && it.ulThick > 0 {
 				// The strip starts at the face's underline position and
 				// is as tall as its underline thickness.
@@ -2181,11 +2184,13 @@ func decoIndex(line css.TextDecoration) int {
 
 // decoGeom is where decoration d draws on a glyph run: its colour, its
 // thickness and the tops of its underline, overline and line-through
-// below the line top.
+// below the line top, and the line-through's own thickness where the
+// decoration sets one apart, else 0.
 type decoGeom struct {
-	color typeset.Color
-	thick float64
-	y     [3]float64
+	color        typeset.Color
+	thick        float64
+	y            [3]float64
+	throughThick float64
 }
 
 // decoGeom returns where decoration d draws on item it of line l, false
@@ -2201,7 +2206,11 @@ func (p *painter) decoGeom(it *lineItem, l *lineBox, d deco, sh *decoShadow) (de
 		under := decoBaseline(it, l, d)
 		g.y[0] = float64(2*under) - g.y[0] - g.thick
 		g.y[1] = float64(2*it.baseline) - g.y[1] - g.thick
-		g.y[2] = float64(2*it.baseline) - g.y[2] - g.thick
+		through := g.thick
+		if g.throughThick > 0 {
+			through = g.throughThick
+		}
+		g.y[2] = float64(2*it.baseline) - g.y[2] - through
 		return g, ok
 	}
 	return p.flatDecoGeom(it, l, d, sh)
@@ -2304,6 +2313,9 @@ func (p *painter) flatDecoGeom(it *lineItem, l *lineBox, d deco, sh *decoShadow)
 	g.y[2] = top + float64(it.ascent*k) - mid - float64(thick/2)
 	if p.blink() {
 		g.y[2] = blinkLineThrough(it.baseline, float64(it.ascent*k), size, thick, auto)
+	}
+	if d.throughThick > 0 {
+		g.y[2], g.throughThick = it.baseline-d.through, d.throughThick
 	}
 	return g, true
 }

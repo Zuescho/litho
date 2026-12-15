@@ -496,6 +496,12 @@ func equalStyle(a, b *Style) bool {
 	if !equalDimension(&a.TextUnderlineOffset, &b.TextUnderlineOffset) {
 		return false
 	}
+	if uint64(math.Float32bits(a.LineThroughOffset)) != uint64(math.Float32bits(b.LineThroughOffset)) {
+		return false
+	}
+	if uint64(math.Float32bits(a.LineThroughThickness)) != uint64(math.Float32bits(b.LineThroughThickness)) {
+		return false
+	}
 	if !equalDimension(&a.TextIndent, &b.TextIndent) {
 		return false
 	}
@@ -1062,6 +1068,8 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mix(h, uint64(x.TextUnderlinePosition))
 	h = hashDimension(h, &x.TextDecorationThickness)
 	h = hashDimension(h, &x.TextUnderlineOffset)
+	h = mix(h, uint64(math.Float32bits(x.LineThroughOffset)))
+	h = mix(h, uint64(math.Float32bits(x.LineThroughThickness)))
 	h = hashDimension(h, &x.TextIndent)
 	h = mixBool(h, x.TextIndentHanging)
 	h = mixBool(h, x.TextIndentEachLine)

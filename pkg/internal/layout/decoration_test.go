@@ -317,6 +317,52 @@ func TestTextDecoration_UnderlinePosition(t *testing.T) {
 	}
 }
 
+// A line-through whose offset and thickness the style sets
+// (css.Style.LineThroughOffset) lies that far above the baseline at that
+// thickness, apart from the underline's; a double one adds its second
+// line a thickness above.
+func TestTextDecoration_LineThroughOffset(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	for _, tt := range []struct {
+		name  string
+		style css.DecorationStyle
+		tops  []float64
+	}{
+		// Ahem 10px, line height 1: baseline 8px; the line's top 3px
+		// above it, 1px thick.
+		{"solid", css.DecorationSolid, []float64{5}},
+		{"double", css.DecorationDouble, []float64{5, 3}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			st := sty(func(s *css.Style) {
+				s.TextDecoration = css.Underline | css.LineThrough
+				s.TextDecorationStyle = tt.style
+				s.TextDecorationColor = lime
+				s.TextDecorationSkipInk = css.SkipInkNone
+				s.TextDecorationThickness = css.Pts(px(2))
+				s.TextUnderlineOffset = css.Pts(px(1))
+				s.LineThroughOffset = float32(px(3))
+				s.LineThroughThickness = float32(px(1))
+			})
+			res := runWith(t, doc(el(st, txt(st, "a"))), Options{Page: page(100, 20)})
+			var tops []float64
+			for _, r := range decoPaths(res, lime) {
+				if near(r.Height, px(1)) {
+					tops = append(tops, r.Y)
+				}
+			}
+			if len(tops) != len(tt.tops) {
+				t.Fatalf("%d lines 1px thick at %v, want %d", len(tops), tops, len(tt.tops))
+			}
+			for i, want := range tt.tops {
+				if !near(tops[i], px(want)) && !near(tops[len(tops)-1-i], px(want)) {
+					t.Errorf("line-through tops %v, want %vpx", tops, tt.tops)
+				}
+			}
+		})
+	}
+}
+
 // CSS Text Decoration 3, 2.3 leaves the dash pattern to the user agent:
 // under BrowserRules a dashed line takes Blink's, dashes of two
 // thicknesses from 3px up with the gap fitted so the line ends on a dash,

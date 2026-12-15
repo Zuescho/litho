@@ -24,10 +24,16 @@ import (
 // draws Calibri Light's bold in its regular face, and Courier New Bold's
 // line higher than that face's post table puts it. ulThick is 0 for a
 // face whose underline was not measured.
+//
+// stTop and stThick are the face's strikeout, the OS/2 table's
+// yStrikeoutPosition and yStrikeoutSize in ems, and boldStTop and
+// boldStThick its bold face's. stThick is 0 for a face whose strikeout
+// was not measured.
 type face struct {
-	family                             string
-	ascent, line, typo                 float64
-	ulTop, ulThick, boldTop, boldThick float64
+	family                                 string
+	ascent, line, typo                     float64
+	ulTop, ulThick, boldTop, boldThick     float64
+	stTop, stThick, boldStTop, boldStThick float64
 }
 
 // faces holds the Microsoft faces Office prints: their metrics read from
@@ -95,6 +101,16 @@ type face struct {
 //     (9 of 10 sizes; 12 points 2.28 where 418 gives 2.5). Calibri,
 //     Arial, Times New Roman, Georgia and Verdana fit their entries, 100
 //     of 100.
+//   - probe, docx: d59b-docx-underline-kinds, single and double strikes
+//     in Calibri, Times New Roman and Arial at 8 to 28 points, regular
+//     and bold, printed by Word for the web: the strike's top lies the
+//     face's yStrikeoutPosition above the baseline and it is
+//     yStrikeoutSize thick, each rounded to a quarter point, 42 of 42
+//     lines (Calibri 512 and 134, bold 186 thick; Arial and Times New
+//     Roman 530 and 102); a double strike draws two lines of that
+//     thickness, one just above the single line's place and one just
+//     below it, 42 of 42. Liberation Serif records 420 units, Carlito
+//     Bold 134 thick.
 //   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: PowerPoint
 //     rounds the same underlines to its 0.72-point grid: Calibri 6.5 to
 //     44, Tahoma 10.8, Verdana bold 24, Arial bold 18 (litho/pptx
@@ -105,11 +121,11 @@ type face struct {
 //     Verdana 10, regular and bold (Calibri 8 0.96 below the baseline,
 //     0.48 thick).
 var faces = [...]face{
-	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
+	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048, stTop: 512.0 / 2048, stThick: 134.0 / 2048, boldStTop: 512.0 / 2048, boldStThick: 186.0 / 2048},
 	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 261.0 / 2048, ulThick: 104.0 / 2048, boldTop: 261.0 / 2048, boldThick: 104.0 / 2048},
-	{family: "arial", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922, ulTop: 217.0 / 2048, ulThick: 150.0 / 2048, boldTop: 217.0 / 2048, boldThick: 215.0 / 2048},
+	{family: "arial", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922, ulTop: 217.0 / 2048, ulThick: 150.0 / 2048, boldTop: 217.0 / 2048, boldThick: 215.0 / 2048, stTop: 530.0 / 2048, stThick: 102.0 / 2048, boldStTop: 530.0 / 2048, boldStThick: 102.0 / 2048},
 	{family: "helvetica", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922},
-	{family: "times new roman", ascent: 1825.0 / 2048, line: 1825.0 / 2268, typo: 1420.0 / 1862, ulTop: 223.0 / 2048, ulThick: 100.0 / 2048, boldTop: 223.0 / 2048, boldThick: 195.0 / 2048},
+	{family: "times new roman", ascent: 1825.0 / 2048, line: 1825.0 / 2268, typo: 1420.0 / 1862, ulTop: 223.0 / 2048, ulThick: 100.0 / 2048, boldTop: 223.0 / 2048, boldThick: 195.0 / 2048, stTop: 530.0 / 2048, stThick: 102.0 / 2048, boldStTop: 530.0 / 2048, boldStThick: 102.0 / 2048},
 	{family: "aptos", ascent: 1923.0 / 2048, line: 1923.0 / 2500, typo: 1923.0 / 2500},
 	{family: "cambria", ascent: 1946.0 / 2048, line: 1946.0 / 2401, typo: 1593.0 / 2048, ulTop: 125.0 / 2048, ulThick: 116.0 / 2048, boldTop: 105.0 / 2048, boldThick: 156.0 / 2048},
 	{family: "candara", ulTop: 133.0 / 2048, ulThick: 20.0 / 2048, boldTop: 133.0 / 2048, boldThick: 20.0 / 2048},
@@ -187,6 +203,28 @@ func Underline(family string, bold bool, size, grid float64) (top, thick float64
 	t, k := f.ulTop, f.ulThick
 	if bold {
 		t, k = f.boldTop, f.boldThick
+	}
+	snap := func(v float64) float64 { return math.Round(v/grid) * grid }
+	return snap(t * size), max(snap(k*size), grid), true
+}
+
+// Strike returns where Word draws the strikeout of text in family at size
+// points, bold or not: the top of the line above the baseline and its
+// thickness, in points, each rounded to grid points and at least one grid
+// step thick. ok is false for a family whose strikeout was not measured,
+// which keeps its face's own metrics, and for a size or grid that is not
+// positive and finite.
+func Strike(family string, bold bool, size, grid float64) (top, thick float64, ok bool) {
+	if !(size > 0) || !(grid > 0) || math.IsInf(size, 0) || math.IsInf(grid, 0) {
+		return 0, 0, false
+	}
+	f := faceOf(family)
+	if f == nil || f.stThick <= 0 {
+		return 0, 0, false
+	}
+	t, k := f.stTop, f.stThick
+	if bold {
+		t, k = f.boldStTop, f.boldStThick
 	}
 	snap := func(v float64) float64 { return math.Round(v/grid) * grid }
 	return snap(t * size), max(snap(k*size), grid), true

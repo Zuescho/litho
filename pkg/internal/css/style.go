@@ -1708,6 +1708,16 @@ type Style struct {
 	// the distance from the alphabetic baseline down to the underline
 	// (CSS Text Decoration 4, 3.3).
 	TextUnderlineOffset Dimension
+	// LineThroughOffset is the distance, in points, from the alphabetic
+	// baseline up to the top of the line-through, and LineThroughThickness
+	// its thickness, where an application sets them apart from the
+	// underline's; a double line-through adds its second line a thickness
+	// above. A thickness of 0 keeps the user agent's place and the
+	// decoration's thickness. No CSS property sets them (CSS Text
+	// Decoration 3, 2.1 leaves the line-through's position to the user
+	// agent). They are float32 to keep a Style in its allocation class.
+	LineThroughOffset    float32
+	LineThroughThickness float32
 	// TextIndent takes Points, Percent or Calc of the containing block's
 	// width; TextIndentHanging inverts the lines it indents, and
 	// TextIndentEachLine indents the first line after each forced break as
