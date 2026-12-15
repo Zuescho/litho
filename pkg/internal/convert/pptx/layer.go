@@ -27,6 +27,62 @@ type layer struct {
 	// showMasterSp is false when the layer hides its master's shapes
 	// (19.3.1.38 sld and 19.3.1.39 sldLayout showMasterSp).
 	showMasterSp bool
+	// phIdx indexes phs for find, built on its first lookup.
+	phIdx *phIndex
+}
+
+// phIndex holds, for each type, index and type with index, the first
+// placeholder of a layer that has it, so that a slide of n placeholders on
+// a layout of n finds each in constant time rather than in a scan of the
+// layout's n.
+type phIndex struct {
+	byTypeIdx map[phKey]*ooxml.Element
+	byType    map[string]*ooxml.Element
+	byIdx     map[phIdxKey]*ooxml.Element
+}
+
+// phIdxKey is a placeholder's index as find compares it: the indexes of two
+// placeholders match when both lack one or both have the same.
+type phIdxKey struct {
+	has bool
+	idx int
+}
+
+// phKey is a placeholder's type and index.
+type phKey struct {
+	typ string
+	idx phIdxKey
+}
+
+// idxKey returns p's index as find compares it.
+func (p placeholder) idxKey() phIdxKey {
+	if !p.hasIdx {
+		return phIdxKey{}
+	}
+	return phIdxKey{has: true, idx: p.idx}
+}
+
+// index returns l's placeholder index, building it on first use.
+func (l *layer) index() *phIndex {
+	if l.phIdx != nil {
+		return l.phIdx
+	}
+	x := &phIndex{byTypeIdx: map[phKey]*ooxml.Element{}, byType: map[string]*ooxml.Element{}, byIdx: map[phIdxKey]*ooxml.Element{}}
+	for _, k := range l.phs {
+		q, _ := phOf(k)
+		first(x.byTypeIdx, phKey{q.typ, q.idxKey()}, k)
+		first(x.byType, q.typ, k)
+		first(x.byIdx, q.idxKey(), k)
+	}
+	l.phIdx = x
+	return x
+}
+
+// first keeps k under key unless an earlier placeholder holds it.
+func first[K comparable](m map[K]*ooxml.Element, key K, k *ooxml.Element) {
+	if _, ok := m[key]; !ok {
+		m[key] = k
+	}
 }
 
 // newLayer reads the shape tree, the placeholders and the flags of root.
@@ -184,32 +240,26 @@ func (l *layer) find(p placeholder) *ooxml.Element {
 	case "subTitle", "obj":
 		second = "body"
 	}
-	var choice [5]*ooxml.Element
-	take := func(slot **ooxml.Element, k *ooxml.Element) {
-		if *slot == nil {
-			*slot = k
-		}
+	x := l.index()
+	key := p.idxKey()
+	// A placeholder of the index 4294967295 matches no index.
+	sameIdx := !p.skip
+	if k := x.byTypeIdx[phKey{p.typ, key}]; sameIdx && k != nil {
+		return k
 	}
-	for _, k := range l.phs {
-		q, _ := phOf(k)
-		sameIdx := !p.skip && p.hasIdx == q.hasIdx && (!p.hasIdx || p.idx == q.idx)
-		switch {
-		case q.typ == p.typ && sameIdx:
-			take(&choice[0], k)
-		case q.typ == p.typ:
-			take(&choice[1], k)
-		case second != "" && q.typ == second && sameIdx:
-			take(&choice[2], k)
-		case second != "" && q.typ == second:
-			take(&choice[3], k)
-		case sameIdx:
-			take(&choice[4], k)
-		}
+	if k := x.byType[p.typ]; k != nil {
+		return k
 	}
-	for _, k := range choice {
-		if k != nil {
+	if second != "" {
+		if k := x.byTypeIdx[phKey{second, key}]; sameIdx && k != nil {
 			return k
 		}
+		if k := x.byType[second]; k != nil {
+			return k
+		}
+	}
+	if sameIdx {
+		return x.byIdx[key]
 	}
 	return nil
 }
@@ -248,11 +298,9 @@ func inherited(l *layer, el *ooxml.Element) []*ooxml.Element {
 		return chain
 	}
 	if !p.typed && p.hasIdx && l.parent != nil {
-		for _, k := range l.parent.phs {
-			if q, _ := phOf(k); q.hasIdx && q.idx == p.idx {
-				p.typ = q.typ
-				break
-			}
+		if k := l.parent.index().byIdx[p.idxKey()]; k != nil {
+			q, _ := phOf(k)
+			p.typ = q.typ
 		}
 	}
 	for up := l.parent; up != nil; up = up.parent {
