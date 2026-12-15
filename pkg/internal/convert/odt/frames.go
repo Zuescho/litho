@@ -21,6 +21,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -165,7 +166,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		b.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
 		return nil
 	}
-	if isSVG(data) {
+	if imagefile.Sniff(data) == imagefile.SVG {
 		doc, err := svg.Parse(b.ctx, data, svg.Options{Fonts: b.fonts})
 		if err != nil {
 			if b.stop(err) {
@@ -256,12 +257,6 @@ func vectorFormat(d []byte) string {
 		return "SVM"
 	}
 	return ""
-}
-
-// isSVG reports an SVG document by its start.
-func isSVG(d []byte) bool {
-	head := bytes.TrimLeft(d[:min(len(d), 512)], "\xef\xbb\xbf \t\r\n")
-	return bytes.HasPrefix(head, []byte("<svg")) || bytes.HasPrefix(head, []byte("<?xml")) && bytes.Contains(d[:min(len(d), 4096)], []byte("<svg"))
 }
 
 // frameGeom is a frame's size, offsets and anchoring as its attributes

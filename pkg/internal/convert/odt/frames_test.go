@@ -480,6 +480,41 @@ func TestPictureColourAdjustments(t *testing.T) {
 	}
 }
 
+// TestSVGPictureByItsContent locks that a picture is told SVG as
+// [imagefile.Sniff] tells it, whatever its opening: an XML declaration,
+// comments, processing instructions and a DOCTYPE, its internal subset's
+// entities expanded, before an svg root; and that an XML file of another
+// root holding an svg element is no SVG picture.
+//
+// # Corpus evidence
+//
+//   - probe, svg: LibreOffice in gotenberg/gotenberg:9.10.3 draws each
+//     such SVG in an ODT, whatever its name and manifest media type, and
+//     draws nothing for an XHTML file holding an svg element.
+func TestSVGPictureByItsContent(t *testing.T) {
+	green := typeset.Color{G: 128.0 / 255, A: 1}
+	const root = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="30" height="10" fill="&c;"/></svg>`
+	const subset = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY c "#008000">]>` + "\n"
+	const decl, comment = `<?xml version="1.0" encoding="UTF-8"?>` + "\n", "<!-- Generator: Adobe Illustrator 24.0.0, SVG Export Plug-In -->\n"
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{"declaration, comment, DOCTYPE with an entity", decl + comment + subset + root, true},
+		{"comment first", comment + subset + root, true},
+		{"DOCTYPE first", subset + root, true},
+		{"a long licence comment", decl + "<!-- " + strings.Repeat("licence text ", 400) + "-->\n" + subset + root, true},
+		{"an XHTML root holding an svg", decl + `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + strings.ReplaceAll(root, "&c;", "#008000") + `</body></html>`, false},
+	} {
+		body := `<text:p><draw:frame draw:name="F" text:anchor-type="as-char" svg:width="4cm" svg:height="2cm"><draw:image><office:binary-data>` +
+			base64.StdEncoding.EncodeToString([]byte(tc.data)) + `</office:binary-data></draw:image></draw:frame></text:p>`
+		got := pathColours(convertDoc(t, doc{body: body}.pack(t), office.Options{}).Pages[0].Content)
+		if got[green] != tc.want {
+			t.Errorf("%s: green %v, want %v", tc.name, got[green], tc.want)
+		}
+	}
+}
+
 // TestDefaultFillFillsNoFrame locks that the default graphic style's
 // draw:fill fills no text frame whose own styles state none, while its
 // draw:fill-color serves the frames that fill (see [builder.bareFrame]).
