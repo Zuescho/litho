@@ -74,6 +74,10 @@ func (c *converter) svg(ctx context.Context, data []byte, fonts *text.Fonts) err
 			content = []typeset.Fragment{&typeset.Group{Opacity: 1, Transform: typeset.Identity, Content: adopt(frags, fig)}}
 		}
 	}
+	// The page holds the drawing until the document is written.
+	if err := limits.BudgetFrom(ctx).Charge(typeset.ContentCost(content), "the drawing"); err != nil {
+		return err
+	}
 	for _, w := range doc.Warnings() {
 		w.Page = c.pages
 		c.doc.Warnings = append(c.doc.Warnings, w)

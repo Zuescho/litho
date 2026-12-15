@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/color"
 	"image/png"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -211,5 +213,34 @@ func TestConvert_PictureSizedPagePassesAnnexC(t *testing.T) {
 	}
 	if pg := doc.Pages[0]; pg.Height != 842 || pg.Fitted {
 		t.Errorf("on a paper: page %vx%v fitted %v; want the paper", pg.Width, pg.Height, pg.Fitted)
+	}
+}
+
+// TestConvert_ChargesTheDrawing checks that the budget holds what a
+// drawing's page holds until the page is written: a path of many short
+// segments, whose fragment holds more than its source.
+func TestConvert_ChargesTheDrawing(t *testing.T) {
+	t.Parallel()
+	held := func(n int) (int64, int64) {
+		var b strings.Builder
+		b.WriteString(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">`)
+		b.WriteString(`<path fill="none" stroke="red" d="M0 0`)
+		for i := range n {
+			fmt.Fprintf(&b, "L%d %d", i%10, i%9)
+		}
+		b.WriteString(`"/>`)
+		b.WriteString(`</svg>`)
+		ctx, mem, end := limits.WithBudget(context.Background(), limits.WithDefaults(models.Limits{}))
+		defer end()
+		doc, err := Convert(ctx, strings.NewReader(b.String()), nil, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return mem.Held(), typeset.ContentCost(doc.Pages[0].Content)
+	}
+	h1, c1 := held(10_000)
+	h2, c2 := held(20_000)
+	if h2-h1 < c2-c1 {
+		t.Errorf("10,000 more segments hold %d more bytes charged, under the %d their fragment holds", h2-h1, c2-c1)
 	}
 }
