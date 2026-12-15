@@ -424,7 +424,10 @@ func (t *flattenTags) commit(ctx context.Context, alloc *writer.ObjAllocator, do
 		return fmt.Errorf("flattening the structure tree: %w", err)
 	}
 
-	emptied := t.rewriteOwners(ctx, alloc, doc)
+	emptied, err := t.rewriteOwners(ctx, alloc, doc)
+	if err != nil {
+		return err
+	}
 
 	root := make(ast.PdfDict, len(t.root)+1)
 	maps.Copy(root, t.root)
@@ -437,6 +440,9 @@ func (t *flattenTags) commit(ctx context.Context, alloc *writer.ObjAllocator, do
 		gone[ref.ObjectNum] = true
 	}
 	for _, ref := range emptied {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("flattening the structure tree: %w", err)
+		}
 		elem, err := resolveDictAllocFirst(ctx, alloc, doc, ref)
 		if err != nil || elem == nil {
 			continue
@@ -499,11 +505,16 @@ func (t *flattenTags) commit(ctx context.Context, alloc *writer.ObjAllocator, do
 }
 
 // rewriteOwners writes each element whose kids the flatten changed, and returns
-// the ones it left with no kid, in object-number order.
-func (t *flattenTags) rewriteOwners(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) []ast.PdfIndirectRef {
+// the ones it left with no kid, in object-number order. A form holds an owner
+// for each of its widgets, so it checks ctx at each owner and returns ctx's
+// error once ctx is done.
+func (t *flattenTags) rewriteOwners(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) ([]ast.PdfIndirectRef, error) {
 	owners := slices.Sorted(maps.Keys(t.kids))
 	var emptied []ast.PdfIndirectRef
 	for _, num := range owners {
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("flattening the structure tree: %w", err)
+		}
 		ref := ast.PdfIndirectRef{ObjectNum: num}
 		elem, err := resolveDictAllocFirst(ctx, alloc, doc, ref)
 		if err != nil || elem == nil {
@@ -548,7 +559,7 @@ func (t *flattenTags) rewriteOwners(ctx context.Context, alloc *writer.ObjAlloca
 			emptied = append(emptied, ref)
 		}
 	}
-	return emptied
+	return emptied, nil
 }
 
 // rewriteParentTree returns the parent tree as one node once the flatten's keys
