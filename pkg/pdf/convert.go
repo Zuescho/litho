@@ -667,7 +667,12 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 //     cHRM chunks are not applied.
 //   - An SVG file stays vector, drawn as an HTML page draws an SVG
 //     picture, its text in the fonts of [WithConvertFontDirs]; its image
-//     elements are left out with a warning.
+//     elements are left out with a warning. The entities its DOCTYPE's
+//     internal subset declares are expanded as Chromium expands them, in
+//     an SVG picture of any source: in content and attribute values, the
+//     declarations of its parameter entities read; an external entity is
+//     never fetched and expands to nothing. Default attribute values of
+//     ATTLIST declarations are not applied.
 //
 // # Structure
 //
@@ -699,6 +704,11 @@ func presentationConfig(opts []PresentationOption) convertConfig {
 // [models.Limits.MaxConvertMemoryBytes] fail with [ErrConvertInputTooLarge],
 // before any of its pixels is decoded; a TIFF file of more pages than
 // [models.Limits.MaxConvertPages] fails with [ErrConvertTooManyPages].
+// An SVG file whose entities expand past 16 MiB, or that declares more
+// than 4,096 of them, fails with [ErrConvertInputTooLarge] before the
+// expansion is held; one whose entity references set off more than ten
+// expansions from one reference, as one that refers to itself does,
+// fails with [ErrConvertMalformed], as Chromium refuses it.
 func FromImage(src io.Reader, opts ...ImageOption) *Conversion {
 	var cfg convertConfig
 	for _, o := range opts {

@@ -107,12 +107,17 @@
 // textPath, animation, scripting and external style sheets are not
 // supported, nor foreignObject when the caller gives no
 // [Options.Foreign]. Elements written with a namespace prefix are SVG
-// elements only when the prefix is bound to the SVG namespace.
+// elements only when the prefix is bound to the SVG namespace. Of a
+// standalone document's DTD, only the entities of its internal subset
+// are read ([Parse]): external entities are never fetched, and the
+// default attribute values of ATTLIST declarations are not applied.
 //
 // # Limits
 //
-// The source, the elements, their nesting, use instantiations, path
-// segments, gradient stops, text characters and the fragments of one
-// rendering are capped; past a cap the rest is left out with a warning.
-// No input makes the package panic.
+// The source, the entities it declares and their expansion, the
+// elements, their nesting, use instantiations, path segments, gradient
+// stops, text characters and the fragments of one rendering are capped.
+// Past the caps of the source and its entities the drawing is refused;
+// past the others the rest is left out with a warning. No input makes
+// the package panic.
 package svg
