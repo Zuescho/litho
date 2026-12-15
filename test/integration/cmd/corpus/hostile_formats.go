@@ -2,10 +2,12 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"math/rand/v2"
 	"regexp"
 	"sort"
@@ -190,6 +192,9 @@ func docxHostile() []hostileDoc {
 			box := `<w:r><w:fldChar w:fldCharType="begin"><w:ffData><w:checkBox><w:size w:val="6"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
 				`<w:r><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`
 			return repeatBlocks(checkBoxFlood/20, func(int) string { return `<w:p>` + strings.Repeat(box, 20) + `</w:p>` })
+		})},
+		{"emf-world-scale", edited(func(parts map[string][]byte) error {
+			return addPictures(parts, "docx", []picture{{name: "word/media/scale.emf", data: emfWorldScale()}})
 		})},
 		{"field-nesting", withBodyContent("docx", func() string {
 			begin := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF 1 = 1 </w:instrText></w:r>`
@@ -638,4 +643,37 @@ func pptxHostile() []hostileDoc {
 			return t.String()
 		})},
 	}
+}
+
+// emfWorldScale returns an EMF picture whose world transform scales by
+// 3e38, then by 1e10 forty times more, a rectangle of the widest
+// coordinates and an ellipse drawn after each: entries past any finite
+// scale, which map points to infinity.
+func emfWorldScale() []byte {
+	var b []byte
+	rec := func(typ uint32, body ...any) {
+		var r []byte
+		for _, v := range body {
+			r, _ = binary.Append(r, binary.LittleEndian, v) // fixed-size values: no error
+		}
+		b = binary.LittleEndian.AppendUint32(b, typ)
+		b = binary.LittleEndian.AppendUint32(b, uint32(8+len(r))) //nolint:gosec // G115: a short record
+		b = append(b, r...)
+	}
+	// EMR_HEADER: bounds and frame of a 100 by 100 device at 10 pixels a
+	// millimetre, the " EMF" signature, version 1.0.
+	rec(1, [4]int32{0, 0, 99, 99}, [4]int32{0, 0, 1000, 1000}, uint32(0x464D4520), uint32(0x10000), uint32(0), uint32(0),
+		uint16(16), uint16(0), [3]uint32{}, [2]int32{100, 100}, [2]int32{10, 10})
+	rec(38, uint32(1), uint32(0), int32(3), int32(0), uint32(0)) // EMR_CREATEPEN
+	rec(37, uint32(1))                                           // EMR_SELECTOBJECT
+	rec(35, [6]float32{3e38, 0, 0, 3e38, 1, 1})                  // EMR_SETWORLDTRANSFORM
+	for range 40 {
+		rec(36, [6]float32{1e10, 0, 0, 1e10, 0, 0}, uint32(2))                  // EMR_MODIFYWORLDTRANSFORM, left multiply
+		rec(43, int32(math.MinInt32), int32(0), int32(math.MaxInt32), int32(5)) // EMR_RECTANGLE
+		rec(42, int32(0), int32(0), int32(50), int32(50))                       // EMR_ELLIPSE
+	}
+	rec(14, uint32(0), uint32(16), uint32(20))            // EMR_EOF
+	binary.LittleEndian.PutUint32(b[48:], uint32(len(b))) //nolint:gosec // G115: a small file
+	binary.LittleEndian.PutUint32(b[52:], 3+40*3+1)
+	return b
 }

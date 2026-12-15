@@ -28,6 +28,10 @@
     "result": "ErrConvertInputTooLarge",
     "why": "Every XML part inflates to 120 MiB, under the cap on one part: together they pass what one package may inflate to."
   },
+  "hostile-emf-world-scale": {
+    "result": "pdf",
+    "why": "An EMF picture whose world transform scales by 3e38 and then by 1e10 forty times, a rectangle of the widest coordinates and an ellipse after each: a transform past a finite scale draws as the identity, so no point or line width reaches infinity."
+  },
   "hostile-field-nesting": {
     "result": "pdf",
     "why": "5,000 nested IF fields, 1,000 fields never ended and 1,000 ends never begun."
