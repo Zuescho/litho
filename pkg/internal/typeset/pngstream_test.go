@@ -11,7 +11,9 @@ import (
 	"image/png"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // pngChunk returns a PNG chunk of type typ holding body, its CRC computed.
@@ -261,4 +263,16 @@ func TestPNGImage_PadsThePalette(t *testing.T) {
 		t.Fatal(err)
 	}
 	equalPixels(t, pixels, want)
+}
+
+// TestPNGImage_LeavesAPictureOverThePixelCap pins that a picture past the
+// pixel cap of the budget is left to the decoder, which refuses it.
+func TestPNGImage_LeavesAPictureOverThePixelCap(t *testing.T) {
+	t.Parallel()
+	ctx, _, cancel := limits.WithBudget(context.Background(), models.Limits{MaxImagePixels: 61*37 - 1})
+	defer cancel()
+	src, ok, err := typeset.PNGImage(ctx, gradientPNG(t, 61, 37, color.RGBAModel), nil)
+	if src != nil || ok || err != nil {
+		t.Fatalf("PNGImage: %v, %t, %v", src, ok, err)
+	}
 }

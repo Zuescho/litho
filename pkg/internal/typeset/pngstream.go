@@ -11,6 +11,7 @@ import (
 	"io"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // pngSignature opens every PNG file (PNG 3rd edition, 5.2).
@@ -39,7 +40,8 @@ const maxPNGChunk = 1<<31 - 1
 // read through, of the picture's components or, for an indexed picture,
 // of RGB: an ICCBased colour space (8.6.5.5), the source then carrying an
 // [ImageLayout]; it is at most [MaxICCBytes].
-// It reports false, with a nil error, for any other file, and for a file
+// It reports false, with a nil error, for any other file, for a picture
+// past the pixel cap of ctx's budget, and for a file
 // image/png might not read as it reads its header: a chunk out of order or
 // failing its CRC, scanlines that inflate to more or fewer bytes than the
 // header gives the picture, a filter type past 4, a zlib checksum that does
@@ -56,7 +58,9 @@ const maxPNGChunk = 1<<31 - 1
 // [ErrLimitExceeded] for a picture past the pixels a source may hold.
 func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
 	f, ok := readPNGStream(data)
-	if !ok {
+	if !ok || limits.BudgetFrom(ctx).CheckPicture(f.width, f.height) != nil {
+		// A picture past the budget's pixel cap is the decoder's to refuse,
+		// as it refuses it today.
 		return nil, false, nil
 	}
 	if err := checkPixels(f.width, f.height); err != nil {
