@@ -636,6 +636,34 @@ func excelDoc(sh *Sheet) *Document {
 	return doc
 }
 
+// TestConvert_ExcelThickBottomLift locks the bottom-aligned text of a row
+// marked thickBot, 8 printer pixels higher than in a row of the same
+// height without the mark; a row marked thickTop and a top-aligned cell
+// keep their baselines.
+func TestConvert_ExcelThickBottomLift(t *testing.T) {
+	top := &Style{Align: Alignment{Vertical: VTop}}
+	rows := func(mark bool) *Sheet {
+		return &Sheet{Name: "S", Rows: []Row{
+			{Index: 0, Height: 15, CustomHeight: true, ThickTop: mark, Cells: []Cell{textCell(0, "first", nil)}},
+			{Index: 1, Height: 15, CustomHeight: true, ThickBottom: mark, Cells: []Cell{textCell(0, "second", nil), textCell(1, "topped", top)}},
+		}}
+	}
+	baselines := func(sh *Sheet) map[string]float64 {
+		pg := convert(t, excelDoc(sh), office.Options{}).Pages[0]
+		out := map[string]float64{}
+		for _, s := range []string{"first", "second", "topped"} {
+			out[s] = find(t, pg, s).y
+		}
+		return out
+	}
+	plain, marked := baselines(rows(false)), baselines(rows(true))
+	for s, want := range map[string]float64{"first": 0, "second": 8 * excelPixel, "topped": 0} {
+		if got := marked[s] - plain[s]; !near(got, want, 1e-6) {
+			t.Errorf("%q %.3f points higher under the marks, want %.3f", s, got, want)
+		}
+	}
+}
+
 // TestConvert_ExcelBaselines locks where Excel sets a cell's text in its
 // row: a bottom-aligned line on one baseline whatever its font, the
 // standard row less the top padding and the Default font's ascent above

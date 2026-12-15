@@ -658,6 +658,9 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		if st.Align.Vertical == VBottom {
 			// A row Excel measures sets its text above its deepest font.
 			shift -= b.g.drops[u.lastR]
+			if r := b.g.rows[u.lastR]; r != nil && r.ThickBottom {
+				shift -= thickBottomLift
+			}
 		}
 		if len(d.runs) == 0 {
 			// A cell whose own font is a script moves its line: a text node
@@ -689,6 +692,24 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	}
 	return n, cx0, cx1
 }
+
+// thickBottomLift is how much higher Excel sets the bottom-aligned text
+// of a row marked thickBot ([Row] ThickBottom) than in a row of the same
+// height without the mark, in points: 8 printer pixels, whatever the
+// border the mark stands for, custom row height or not.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x58c-thick-rows sets the Calibri 11 labels of rows
+//     marked thickBot 0.96 points higher than those of rows marked
+//     thickTop or not marked, under medium, thick and double bottom
+//     borders, in rows with no height, 15 points stored and 15 points
+//     custom alike.
+//   - libreoffice/xlsx: sc/Test_ThemeColor_Text_Background_Border.xlsx
+//     sets the text of its rows marked thickBot 0.94 points higher, and
+//     litho/xlsx row_heights its row marked thickBot over thin borders
+//     0.93.
+const thickBottomLift = 8 * excelPixel
 
 // keepShownLines keeps, of the wrapped lines of the paragraph para set
 // pitch points apart from the top of a room h points tall, those that
