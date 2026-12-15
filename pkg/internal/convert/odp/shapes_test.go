@@ -431,6 +431,45 @@ func TestRead_ImageOpacity(t *testing.T) {
 	}
 }
 
+// TestRead_SVGPictureByItsContent locks that a picture is told SVG as
+// [imagefile.Sniff] tells it, whatever its opening: an XML declaration,
+// comments and a DOCTYPE whose internal subset declares an entity it
+// uses, before an svg root; and that an XML file of another root holding
+// an svg element is no SVG picture.
+//
+// # Corpus evidence
+//
+//   - probe, svg: LibreOffice in gotenberg/gotenberg:9.10.3 draws each
+//     such SVG in an ODP, whatever its name and manifest media type, and
+//     draws nothing for an XHTML file holding an svg element.
+func TestRead_SVGPictureByItsContent(t *testing.T) {
+	t.Parallel()
+	const root = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="30" height="10" fill="&c;"/></svg>`
+	const subset = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY c "#008000">]>` + "\n"
+	const decl, comment = `<?xml version="1.0" encoding="UTF-8"?>` + "\n", "<!-- Generator: Adobe Illustrator 24.0.0, SVG Export Plug-In -->\n"
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{"declaration, comment, DOCTYPE with an entity", decl + comment + subset + root, true},
+		{"comment first", comment + subset + root, true},
+		{"DOCTYPE first", subset + root, true},
+		{"a long licence comment", decl + "<!-- " + strings.Repeat("licence text ", 400) + "-->\n" + subset + root, true},
+		{"an XHTML root holding an svg", decl + `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + strings.ReplaceAll(root, "&c;", "#008000") + `</body></html>`, false},
+	} {
+		f := flat{body: page(`<draw:frame svg:width="2cm" svg:height="1cm"><draw:image><office:binary-data>` +
+			base64.StdEncoding.EncodeToString([]byte(tc.data)) + `</office:binary-data></draw:image></draw:frame>`)}
+		doc, _ := read(t, f.bytes())
+		got := false
+		for _, s := range doc.Slides[0].Shapes {
+			got = got || s.Kind == slides.KindPicture && s.Picture != nil && s.Picture.Vector != nil
+		}
+		if got != tc.want {
+			t.Errorf("%s: drawn %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestRead_LinkedPictureFrame(t *testing.T) {
 	t.Parallel()
 	f := flat{body: page(`<draw:frame svg:width="2cm" svg:height="2cm"><draw:image xlink:href="../chart.svg"/><draw:image xlink:href="Pictures/x.png"/></draw:frame>` +
