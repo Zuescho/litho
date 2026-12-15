@@ -14,8 +14,8 @@ type emitter struct {
 
 // add appends f under the clip c: fragments drawn one after the other
 // under the same clip share its groups, at most two deep, a rectangle's
-// and a path's.
-func (e *emitter) add(f typeset.Fragment, c *clip) {
+// and a path's. It returns the groups it opened.
+func (e *emitter) add(f typeset.Fragment, c *clip) (groups int) {
 	if c != e.clip {
 		e.clip, e.open = c, nil
 		if c != nil {
@@ -23,9 +23,11 @@ func (e *emitter) add(f typeset.Fragment, c *clip) {
 			if c.rect != nil {
 				outer = &typeset.Group{Transform: typeset.Identity, Clip: &typeset.Path{Ops: rectOps(*c.rect), Fill: &typeset.Fill{}}}
 				inner = outer
+				groups++
 			}
 			if c.path != nil {
 				g := &typeset.Group{Transform: typeset.Identity, Clip: c.path}
+				groups++
 				if outer == nil {
 					outer = g
 				} else {
@@ -39,7 +41,8 @@ func (e *emitter) add(f typeset.Fragment, c *clip) {
 	}
 	if e.open != nil {
 		e.open.Content = append(e.open.Content, f)
-		return
+		return groups
 	}
 	e.frags = append(e.frags, f)
+	return groups
 }

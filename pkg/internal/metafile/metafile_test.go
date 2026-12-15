@@ -3,6 +3,8 @@ package metafile
 import (
 	"context"
 	"errors"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -468,4 +470,67 @@ func TestParse_WorldTransformsThatScaleWithoutBound(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestParse_ChargesWhatItDraws holds [fragmentCost], [clipGroupCost] and
+// the points' cost to what a picture holds on the heap: a picture of many
+// small shapes of each kind weighs no more than the conversion's budget
+// accounts for it.
+func TestParse_ChargesWhatItDraws(t *testing.T) {
+	const n = 50_000
+	for name, add := range map[string]func(e *emfBuilder, i int){
+		"rectangles": func(e *emfBuilder, i int) { e.add(emrRectangle, int32(i%90), int32(0), int32(i%90+5), int32(5)) },
+		"clipped rectangles": func(e *emfBuilder, i int) {
+			e.add(emrIntersectClipRect, int32(i%40), int32(i%40), int32(100-i%40), int32(100-i%40))
+			e.add(emrRectangle, int32(0), int32(0), int32(100), int32(100))
+		},
+		"saved clips": func(e *emfBuilder, i int) {
+			e.add(emrSaveDC)
+			e.add(emrIntersectClipRect, int32(i%40), int32(i%40), int32(100-i%40), int32(100-i%40))
+			e.add(emrRectangle, int32(0), int32(0), int32(100), int32(100))
+			e.add(emrRestoreDC, int32(-1))
+		},
+		"excluded clips": func(e *emfBuilder, i int) {
+			e.add(emrExcludeClipRect, int32(i%40), int32(i%40), int32(i%40+2), int32(i%40+2))
+			e.add(emrRectangle, int32(0), int32(0), int32(100), int32(100))
+		},
+		"lines": func(e *emfBuilder, i int) {
+			e.add(emrMoveToEx, int32(i%90), int32(0))
+			e.add(emrLineTo, int32(0), int32(i%90))
+		},
+		"pixels": func(e *emfBuilder, i int) { e.add(emrSetPixelV, int32(i%90), int32(i%70), uint32(0xff)) },
+		"words": func(e *emfBuilder, i int) {
+			e.add(emrExtTextOutW, extTextOutW(int32(i%90), int32(i%70), "w"+strconv.Itoa(i), nil)...)
+		},
+		"words in fonts of their own": func(e *emfBuilder, i int) {
+			e.add(emrExtCreateFontIndirectW, uint32(1+i%1000), logFont(int32(-8-i%50), int32(400+i%5*100), "Face"+strconv.Itoa(i)))
+			e.add(emrSelectObject, uint32(1+i%1000))
+			e.add(emrExtTextOutW, extTextOutW(int32(i%90), int32(i%70), "w"+strconv.Itoa(i), nil)...)
+		},
+	} {
+		e := newEMF(100, 100)
+		for i := range n {
+			add(e, i)
+		}
+		data := e.bytes()
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		before := liveHeap()
+		pic, err := Parse(ctx, data, Options{Fonts: ahem(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if held := liveHeap() - before; held > mem.Held() {
+			t.Errorf("%s: the picture holds %d bytes, %d a record, past the %d charged", name, held, held/n, mem.Held())
+		}
+		runtime.KeepAlive(pic)
+		done()
+	}
+}
+
+func liveHeap() int64 {
+	runtime.GC()
+	runtime.GC()
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return int64(m.HeapAlloc)
 }

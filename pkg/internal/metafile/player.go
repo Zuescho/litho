@@ -208,6 +208,41 @@ func (p *player) charge(n int) bool {
 	return true
 }
 
+// fragmentCost is the bytes a fragment of the picture costs the
+// conversion's budget while the document holds it, its points aside: the
+// path, its fill or stroke, and its slot in the content that holds it.
+//
+// # Corpus evidence
+//
+//   - probe, emf: 50,000 rectangles hold 502 bytes of live heap a
+//     record, 224 of them in their points (TestParse_ChargesWhatItDraws).
+const fragmentCost = 320
+
+// clipGroupCost is the bytes a group that clips the fragments drawn under
+// one clip costs the conversion's budget, its clip path's points
+// included: a clip changed before each shape opens one a shape.
+//
+// # Corpus evidence
+//
+//   - probe, emf: 50,000 rectangles each under its own clip rectangle
+//     hold 1,019 bytes of live heap a record, 224 of them in the
+//     rectangle's points (TestParse_ChargesWhatItDraws).
+const clipGroupCost = 640
+
+// emit adds f to the picture under the current clip, charging it and the
+// groups its clip opens to the conversion's memory budget; past the
+// budget the picture ends, and the conversion with it.
+func (p *player) emit(f typeset.Fragment) {
+	groups := p.out.add(f, p.dc.clip)
+	if p.fatal != nil {
+		return
+	}
+	b := limits.BudgetFrom(p.ctx)
+	if !b.Take(1, fragmentCost, "metafile paths") || !b.Take(int64(groups), clipGroupCost, "metafile paths") {
+		p.done, p.fatal = true, b.Err()
+	}
+}
+
 // extend grows the drawn area by the device point q.
 func (p *player) extend(q pt) {
 	if !p.any {
@@ -395,7 +430,7 @@ func (p *player) paint(path *typeset.Path) {
 			}
 		}
 	}
-	p.out.add(path, p.dc.clip)
+	p.emit(path)
 }
 
 // polyOps returns the ops of a polyline or polygon through the device
@@ -481,7 +516,7 @@ func (p *player) lineTo(q pt) {
 	}, Stroke: s}
 	p.extend(a)
 	p.extend(b)
-	p.out.add(path, p.dc.clip)
+	p.emit(path)
 	p.stroked, p.strokeA = path, b
 }
 

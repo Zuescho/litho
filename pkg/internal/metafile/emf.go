@@ -859,7 +859,7 @@ func (p *player) blit(a blitArgs) {
 		p.blend(frag, typeset.BlendDifference)
 	default:
 		p.flushStroke()
-		p.out.add(frag, p.dc.clip)
+		p.emit(frag)
 	}
 }
 
@@ -869,7 +869,7 @@ func (p *player) blit(a blitArgs) {
 // for colours.
 func (p *player) blend(f typeset.Fragment, mode typeset.BlendMode) {
 	p.flushStroke()
-	p.out.add(&typeset.Group{Transform: typeset.Identity, Blend: mode, Content: []typeset.Fragment{f}}, p.dc.clip)
+	p.emit(&typeset.Group{Transform: typeset.Identity, Blend: mode, Content: []typeset.Fragment{f}})
 }
 
 // extTextOut plays an EMR_EXTTEXTOUTW or EMR_EXTTEXTOUTA record ([MS-EMF]

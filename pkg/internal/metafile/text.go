@@ -394,10 +394,10 @@ func (p *player) drawText(ref pt, t textRun, opts uint32, rect *box) {
 					}
 				}
 			}
-			p.out.add(c, p.dc.clip)
+			p.emit(c)
 		}
 	} else {
-		p.out.add(&typeset.Group{Transform: g, Content: content}, p.dc.clip)
+		p.emit(&typeset.Group{Transform: g, Content: content})
 	}
 	d.clip = saved
 	if d.textAlign&taUpdateCP != 0 {
