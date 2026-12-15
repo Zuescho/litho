@@ -20,7 +20,10 @@ type placement struct {
 	wrap string
 	// wrapText is the sides of a square, tight or through wrapping the
 	// text takes (20.4.3.7 ST_WrapText), "" for both.
-	wrapText       string
+	wrapText string
+	// liftTop raises a frame positioned from the page by the page's top
+	// margin ([document.placeFrame]).
+	liftTop        bool
 	behind         bool
 	alignH, alignV string
 	posH, posV     float64
@@ -546,7 +549,11 @@ func (a pendingAnchor) resolveWord(s *section) {
 	case !fromPageV(p.relV):
 		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: p.posV, NoOverlap: p.noOverlap}
 	default:
-		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: vPos(s, p) - top, FromPage: true, NoOverlap: p.noOverlap}
+		y := vPos(s, p) - top
+		if p.liftTop {
+			y -= top
+		}
+		st.WordAnchor = css.WordAnchor{Set: true, X: hPos(s, p) - left, Y: y, FromPage: true, NoOverlap: p.noOverlap}
 	}
 	st.WordAnchor.AlignX, st.WordAnchor.AlignY, st.WordAnchor.BreakPastArea = ax, ay, brk
 	if !p.simple && (p.alignH == "inside" || p.alignH == "outside") {
@@ -1031,6 +1038,20 @@ func (d *document) placeFrame(f *ooxml.Element, dir string) *layout.Node {
 	switch a := attrOr(f, "vAnchor"); a {
 	case "margin", "page":
 		p.relV = a
+		// Word 2007 and earlier draw a frame positioned from the page
+		// the page's top margin above its y.
+		//
+		// # Corpus evidence
+		//
+		//   - probe, docx: d65a- to d65e-docx-frame-fdo78590 (variants of
+		//     libreoffice/docx FDO78590, a frame of vAnchor page at y 996
+		//     twips, 49.8 points, holding an inline VML group), printed
+		//     by Word for the web: under compatibility mode 12 the group
+		//     at 22.75 points with a top margin of 540 twips, its own
+		//     group and a plain one alike, at -22.05 with a margin of
+		//     1440; under mode 15 at 49.75. d63d and d63e (mode 15) draw
+		//     every framed group at its frame's y.
+		p.liftTop = a == "page" && d.settings.compat > 0 && d.settings.compat <= 12
 	case "text":
 		p.relV = "paragraph"
 		if p.alignV != "" {

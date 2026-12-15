@@ -1263,3 +1263,39 @@ func TestTables_NilIndent(t *testing.T) {
 		t.Errorf("dxa indent: margin %v, the same as with none", got)
 	}
 }
+
+// TestFrames_LiftedUnderWord2007 places a frame positioned from the page
+// the page's top margin above its y under compatibility mode 12, and at
+// its y under mode 15 or from the margins.
+func TestFrames_LiftedUnderWord2007(t *testing.T) {
+	t.Parallel()
+	settings := func(mode string) string {
+		return `<w:settings ` + nsDecl + `><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="` + mode + `"/></w:compat></w:settings>`
+	}
+	// The default page is Letter with 72-point margins; y 4000 twips is
+	// 200 points, 128 below the top margin.
+	for _, tc := range []struct {
+		name, mode, anchor string
+		y                  float64
+	}{
+		{"mode 12 from the page", "12", "page", 128 - 72},
+		{"mode 15 from the page", "15", "page", 128},
+		{"mode 12 from the margins", "12", "margin", 200},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := `<w:p><w:pPr><w:framePr w:w="2000" w:h="1000" w:hRule="exact" w:wrap="notBeside" w:vAnchor="` + tc.anchor + `" w:hAnchor="page" w:x="3000" w:y="4000"/></w:pPr><w:r><w:t>framed</w:t></w:r></w:p><w:p/>`
+			b := build(t, body, map[string]string{"word/settings.xml": settings(tc.mode)})
+			for _, a := range b.secs[0].pending {
+				a.resolve(b.secs[0])
+			}
+			frames := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.WordAnchor.Set })
+			if len(frames) != 1 {
+				t.Fatalf("%d frames, want 1", len(frames))
+			}
+			if got := frames[0].Style.WordAnchor.Y; math.Abs(got-tc.y) > 1e-9 {
+				t.Errorf("frame at %g below the area's top, want %g", got, tc.y)
+			}
+		})
+	}
+}
