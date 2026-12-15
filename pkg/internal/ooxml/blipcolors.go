@@ -203,7 +203,7 @@ func (m *BlipMemo) Cut() string {
 		return ""
 	}
 	m.warned = true
-	return fmt.Sprintf("pictures recoloured past %d pixels a document are drawn in their own colours", effect.MaxDocumentPixels)
+	return effect.RecolorsCut()
 }
 
 // blipKey names a recoloured picture: its source and its changes, written

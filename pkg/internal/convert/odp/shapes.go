@@ -285,7 +285,10 @@ func (r *reader) frame(el *odf.Element, pc *pageCtx) *slides.Shape {
 				r.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
 			}
 			s.Kind = slides.KindPicture
-			s.Picture = r.cropped(odf.AdjustPicture(r.ctx, pic, ss.graphic), ss.graphic.Get("fo:clip"))
+			s.Picture = r.cropped(odf.AdjustPicture(r.ctx, &r.adjusted, pic, ss.graphic), ss.graphic.Get("fo:clip"))
+			if msg := r.adjusted.Cut(); msg != "" {
+				r.warn("picture-adjust", warn.LimitReached, warn.Omitted, msg)
+			}
 			if v, ok := odf.Percent(ss.graphic.Get("draw:image-opacity")); ok && v < 1 {
 				s.Picture = translucent(s.Picture, max(v, 0))
 			}

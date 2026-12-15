@@ -6,7 +6,9 @@ import (
 	imgcolor "image/color"
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -25,9 +27,11 @@ const (
 // contrast shifts every channel and a channel percentage its own channel,
 // as LibreOffice adjusts a graphic (vcl's Bitmap::Convert to N8BitGreys
 // and N1BitThreshold, then Bitmap::Adjust); pic itself when nothing
-// applies. A raster picture is redrawn; a vector picture has the flat
-// colours of its paths and text mapped alike, its shadings and images
-// kept.
+// applies. A raster picture is redrawn, once for every placement memo
+// has seen under the same adjustments, and drawn in its own colours past
+// the pixels the conversion's recolours may take ([Adjusted.TakePixels]);
+// a vector picture has the flat colours of its paths and text mapped
+// alike, its shadings and images kept.
 //
 // # Corpus evidence
 //
@@ -38,7 +42,7 @@ const (
 //     1.5 (74 at 148, 99 at 197, 186 at 255), and its black-stroked SVG of
 //     luminance 0%, contrast 0% and red 100% stroked red, where
 //     odfexport/DUMMY2.odt prints the same pictures unadjusted.
-func AdjustPicture(ctx context.Context, pic *layout.Picture, p Props) *layout.Picture {
+func AdjustPicture(ctx context.Context, memo *Adjusted, pic *layout.Picture, p Props) *layout.Picture {
 	if pic == nil {
 		return nil
 	}
@@ -96,6 +100,13 @@ func AdjustPicture(ctx context.Context, pic *layout.Picture, p Props) *layout.Pi
 	if pic.Source == nil {
 		return pic
 	}
+	key := adjustKey{src: pic.Source, grey: grey, mono: mode == "mono", lum: lum, con: con, ch: ch}
+	if enc := memo.get(key); enc != nil {
+		return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+	}
+	if !memo.TakePixels(ctx, pic.Source) {
+		return pic
+	}
 	src, err := pic.Source.Decode(ctx)
 	if err != nil {
 		return pic
@@ -119,7 +130,76 @@ func AdjustPicture(ctx context.Context, pic *layout.Picture, p Props) *layout.Pi
 	if err != nil {
 		return pic
 	}
+	memo.keep(key, enc)
 	return &layout.Picture{Width: pic.Width, Height: pic.Height, NoRatio: pic.NoRatio, Source: enc}
+}
+
+// Adjusted remembers the raster pictures [AdjustPicture] redrew for one
+// conversion, each under its adjustments, and counts their pixels. The
+// zero value is ready to use; a nil Adjusted remembers nothing.
+type Adjusted struct {
+	done map[adjustKey]*typeset.ImageSource
+	// cut is set once a picture is drawn in its own colours past the
+	// pixels of the conversion ([Adjusted.TakePixels]), warned once
+	// [Adjusted.Cut] said so.
+	cut, warned bool
+}
+
+// adjustKey names a redrawn picture: its source and the adjustments that
+// set every channel's map, written out after the watermark is folded in.
+type adjustKey struct {
+	src        *typeset.ImageSource
+	grey, mono bool
+	lum, con   float64
+	ch         [3]float64
+}
+
+// TakePixels counts the pixels of a redrawn copy of the picture src
+// against the pixels the effects of the conversion ctx carries may paint
+// ([effect.MaxDocumentPixels]) and reports true, or reports false without
+// counting them past it: the caller then draws src in its own colours,
+// and [Adjusted.Cut] says so once. Each copy decodes the picture and
+// writes a new one into the PDF, so a document that places one large
+// picture under thousands of different adjustments would otherwise take
+// minutes and gigabytes.
+func (m *Adjusted) TakePixels(ctx context.Context, src *typeset.ImageSource) bool {
+	if limits.BudgetFrom(ctx).TakeEffectPixels(int64(src.Width)*int64(src.Height), effect.MaxDocumentPixels) {
+		return true
+	}
+	if m != nil {
+		m.cut = true
+	}
+	return false
+}
+
+// Cut returns the warning that adjusted pictures were drawn in their own
+// colours past the pixels of the conversion ([Adjusted.TakePixels]), the
+// first time it is asked after one was, and "" otherwise.
+func (m *Adjusted) Cut() string {
+	if m == nil || !m.cut || m.warned {
+		return ""
+	}
+	m.warned = true
+	return effect.RecolorsCut()
+}
+
+// get returns the picture of key, nil when m keeps none.
+func (m *Adjusted) get(key adjustKey) *typeset.ImageSource {
+	if m == nil {
+		return nil
+	}
+	return m.done[key]
+}
+
+// keep remembers enc as the picture of key.
+func (m *Adjusted) keep(key adjustKey, enc *typeset.ImageSource) {
+	if m == nil {
+		return
+	}
+	if m.done == nil {
+		m.done = map[adjustKey]*typeset.ImageSource{}
+	}
+	m.done[key] = enc
 }
 
 // recolored returns copies of frags whose flat fill, stroke and text

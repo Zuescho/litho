@@ -57,6 +57,13 @@ func Caps() string {
 	return fmt.Sprintf("%d pixels a page or %d a document", MaxPagePixels, MaxDocumentPixels)
 }
 
+// RecolorsCut is the warning of a conversion that drew recoloured
+// pictures in their own colours once their copies reached
+// [MaxDocumentPixels].
+func RecolorsCut() string {
+	return fmt.Sprintf("pictures recoloured past %d pixels a document are drawn in their own colours", MaxDocumentPixels)
+}
+
 // Resolution is the pixel grid [Plan] chooses for one effect: Scale
 // pixels a point, W by H pixels. Reduced reports that the surface cap
 // lowered the scale under the rule's.

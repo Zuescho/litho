@@ -158,6 +158,8 @@ type builder struct {
 	pdfErr error
 	// formulas reads and lays out the document's formulas.
 	formulas odf.Formulas
+	// adjusted remembers the pictures their graphic styles redrew.
+	adjusted odf.Adjusted
 	// pageOrigin is the first page body's top-left corner on its page,
 	// which the offsets of a header's or footer's page-relative frames
 	// are moved by.

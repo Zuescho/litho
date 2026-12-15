@@ -4,10 +4,14 @@ import (
 	"context"
 	"image"
 	imgcolor "image/color"
+	"strings"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/effect"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestAdjustPicture_ColorModes(t *testing.T) {
@@ -39,7 +43,7 @@ func TestAdjustPicture_ColorModes(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			got := AdjustPicture(t.Context(), pic, PropsOf(root))
+			got := AdjustPicture(t.Context(), nil, pic, PropsOf(root))
 			if got == pic {
 				t.Fatal("not redrawn")
 			}
@@ -51,7 +55,7 @@ func TestAdjustPicture_ColorModes(t *testing.T) {
 			}
 		})
 	}
-	if got := AdjustPicture(t.Context(), pic, Props{}); got != pic {
+	if got := AdjustPicture(t.Context(), nil, pic, Props{}); got != pic {
 		t.Errorf("a standard picture is redrawn")
 	}
 }
@@ -98,7 +102,7 @@ func TestAdjustPicture_Vector(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := AdjustPicture(t.Context(), pic, PropsOf(root))
+	got := AdjustPicture(t.Context(), nil, pic, PropsOf(root))
 	frags := got.Vector(t.Context(), typeset.Rect{Width: 10, Height: 10})
 	p := frags[0].(*typeset.Group).Content[0].(*typeset.Path)
 	if want := (typeset.Color{R: 1, A: 1}); p.Stroke.Color != want {
@@ -110,5 +114,57 @@ func TestAdjustPicture_Vector(t *testing.T) {
 	again := pic.Vector(t.Context(), typeset.Rect{Width: 10, Height: 10})
 	if c := again[0].(*typeset.Group).Content[0].(*typeset.Path).Stroke.Color; c != typeset.Black {
 		t.Errorf("the source picture's stroke changed to %+v", c)
+	}
+}
+
+// TestAdjustPicture_ShareAndCut checks that a raster picture placed again
+// under the same adjustments shares one redrawn copy, other adjustments
+// their own, and that past the pixels the conversion's effects may paint
+// the picture is drawn in its own colours with one warning, a copy
+// already made still shared.
+func TestAdjustPicture_ShareAndCut(t *testing.T) {
+	ctx, mem, done := limits.WithBudget(t.Context(), models.Limits{})
+	defer done()
+	pic := &layout.Picture{Width: 10, Height: 10, Source: source(t, image.NewNRGBA(image.Rect(0, 0, 10, 10)))}
+	props := func(attrs string) Props {
+		root, err := ParseXML(t.Context(), []byte(`<s xmlns:draw="`+NSDraw+`" `+attrs+`/>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return PropsOf(root)
+	}
+	var memo Adjusted
+	first := AdjustPicture(ctx, &memo, pic, props(`draw:luminance="10%"`))
+	again := AdjustPicture(ctx, &memo, pic, props(`draw:luminance="10%"`))
+	other := AdjustPicture(ctx, &memo, pic, props(`draw:luminance="20%"`))
+	if first == pic || again.Source != first.Source || other.Source == first.Source {
+		t.Errorf("sources %p, %p and %p: want the same adjustments to share one, other adjustments their own", first.Source, again.Source, other.Source)
+	}
+	// Greyscale and mono differ from each other and from no mode under
+	// the same luminance.
+	grey := AdjustPicture(ctx, &memo, pic, props(`draw:color-mode="greyscale" draw:luminance="10%"`))
+	mono := AdjustPicture(ctx, &memo, pic, props(`draw:color-mode="mono" draw:luminance="10%"`))
+	if grey.Source == first.Source || mono.Source == grey.Source {
+		t.Error("a colour mode shares the copy of another")
+	}
+	if msg := memo.Cut(); msg != "" {
+		t.Errorf("a warning %q before any cut", msg)
+	}
+	// Leave 99 pixels of the conversion's effects: a picture of 100 is
+	// no longer redrawn.
+	if !mem.TakeEffectPixels(effect.MaxDocumentPixels-4*100-99, effect.MaxDocumentPixels) {
+		t.Fatal("taking the effect pixels")
+	}
+	if got := AdjustPicture(ctx, &memo, pic, props(`draw:contrast="10%"`)); got != pic {
+		t.Error("an adjustment past the pixels was applied")
+	}
+	if msg := memo.Cut(); !strings.Contains(msg, "own colours") {
+		t.Errorf("warning %q, want one saying the pictures keep their colours", msg)
+	}
+	if msg := memo.Cut(); msg != "" {
+		t.Errorf("a second warning %q", msg)
+	}
+	if got := AdjustPicture(ctx, &memo, pic, props(`draw:luminance="10%"`)); got.Source != first.Source {
+		t.Error("a copy already made was not shared past the pixels")
 	}
 }

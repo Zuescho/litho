@@ -113,6 +113,8 @@ type reader struct {
 	pageCount int
 	// formulas reads and lays out the presentation's formulas.
 	formulas odf.Formulas
+	// adjusted remembers the pictures their graphic styles redrew.
+	adjusted odf.Adjusted
 	// locale is office.Options.Locale, and docLang the language the
 	// presentation states, "" for none: a date or time field formats in
 	// the language of its text, else in the locale ([office.TextLocale]).

@@ -1643,7 +1643,10 @@ func (b *builder) frame(c *odf.Element, g frameGeom, depth int) *layout.Node {
 			if pdfErr != nil {
 				b.warn("picture-pdf", warn.PictureUnreadable, warn.Approximated, fmt.Sprintf("an embedded PDF page is drawn as its frame's replacement picture: the PDF does not read (%v)", pdfErr))
 			}
-			pic = odf.AdjustPicture(b.ctx, pic, g.props)
+			pic = odf.AdjustPicture(b.ctx, &b.adjusted, pic, g.props)
+			if msg := b.adjusted.Cut(); msg != "" {
+				b.warn("picture-adjust", warn.LimitReached, warn.Omitted, msg)
+			}
 			if alt == "" {
 				alt = b.captions[c]
 			}
