@@ -2,6 +2,7 @@ package bookmarks
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -28,20 +29,31 @@ type PageTextElements = pageTextElements
 // When PreferStructureTree is set and a structure tree is present, the
 // structure tree source is used. Otherwise, the font size histogram source
 // is used.
+//
+// Once ctx is done it returns ctx's error. Each source skips what a lookup
+// failed and stops where ctx ends, and the callers leave out each page whose
+// text the ended context failed to extract, so what an ended run found is a
+// part of the outline.
 func Generate(ctx context.Context, input Input, opts Options) ([]models.Bookmark, error) {
 	opts.applyDefaults()
 
+	var out []models.Bookmark
 	// Try the structure tree source first if requested.
 	if opts.PreferStructureTree {
 		mcidTextByPage := buildMCIDTextIndex(input.Pages)
 		bookmarks, err := GenerateFromStructTree(ctx, input.Doc, input.PageRefToNum, mcidTextByPage, opts)
 		if err == nil && len(bookmarks) > 0 {
-			return bookmarks, nil
+			out = bookmarks
 		}
 	}
-
 	// Fall back to font-size heuristic.
-	return GenerateFromFontSize(ctx, input.Pages, opts), nil
+	if out == nil {
+		out = GenerateFromFontSize(ctx, input.Pages, opts)
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("generating bookmarks: %w", err)
+	}
+	return out, nil
 }
 
 // buildMCIDTextIndex groups text elements by (pageNum, MCID) and reconstructs
