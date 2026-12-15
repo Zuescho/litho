@@ -118,6 +118,9 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	}
 	used := map[*typeset.StructElem]bool{}
 	res.Pages = e.assemble(disp, canvas, rb, used)
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("laying out: %w", err)
+	}
 	if len(res.Pages) > e.maxPages {
 		return nil, fmt.Errorf("%w: %d, at most %d", limits.ErrTooManyPages, len(res.Pages), e.maxPages)
 	}
@@ -288,7 +291,8 @@ func pathSpan(ops []typeset.PathOp) (float64, float64, bool) {
 // assemble slices the display list into pages: each page paints the canvas,
 // then the part of the flow its page area shows, translated to the page and
 // clipped to the page area. used collects the structure elements the
-// fragments hang from.
+// fragments hang from. It stops at the first page after the context ends,
+// returning the pages before it.
 func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructElem]bool) []*typeset.Page {
 	n := e.pageCount(rb, d)
 	pages := make([]*typeset.Page, n)
@@ -305,6 +309,11 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 	}
 	perPage := e.distribute(d, 0, n, used, free)
 	for k := range n {
+		// A page is the unit between two checks of the context: its
+		// margin content is laid out anew on each.
+		if e.ctx.Err() != nil {
+			return pages[:k]
+		}
 		pb := e.assembledBox(k, fitH)
 		pg := &typeset.Page{Width: pb.Width + 2*pb.Bleed, Height: pb.Height + 2*pb.Bleed, Fitted: e.opts.FittedLimit > 0}
 		if c, ok := colorOf(e.opts.PageColor); ok {
