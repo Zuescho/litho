@@ -708,7 +708,15 @@ type typedRestatement struct {
 // [document.Document.VisitObjectFormatViolations], so an object whose record
 // keeps only some of them is parsed once more and its findings held only as
 // far as the bound.
+//
+// A file holds a typed value for each structure element and page, so it
+// checks ctx before it groups them by object and every [sweepCheckInterval]
+// objects it reads, and returns what it found so far once ctx is done; the
+// caller discards a cancelled run's findings.
 func typedRestatements(ctx context.Context, doc *document.Document, typed []typedValue, profile string) ([]typedRestatement, map[Rule]int) {
+	if ctx.Err() != nil {
+		return nil, nil
+	}
 	byObject := make(map[int][]int)
 	for i, v := range typed {
 		if v.site.objNum != 0 {
@@ -717,7 +725,10 @@ func typedRestatements(ctx context.Context, doc *document.Document, typed []type
 	}
 	kept := make(map[Rule][]typedRestatement)
 	dropped := make(map[Rule]int)
-	for _, objNum := range slices.Sorted(maps.Keys(byObject)) {
+	for k, objNum := range slices.Sorted(maps.Keys(byObject)) {
+		if k%sweepCheckInterval == 0 && ctx.Err() != nil {
+			break
+		}
 		pos := 0
 		doc.VisitObjectFormatViolations(ctx, objNum, func(violation error) {
 			defer func() { pos++ }()

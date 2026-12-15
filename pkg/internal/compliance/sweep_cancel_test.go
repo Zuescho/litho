@@ -156,3 +156,21 @@ func TestStructValueWalk_StopsBetweenKids(t *testing.T) {
 		t.Fatalf("cancelled walk looked at the context %d times after it ended, want it to stop at the next kid", checks-ctx.after)
 	}
 }
+
+// TestTypedRestatements_StopsAmongTypedValues pins that the reading of
+// the typed values, one for each structure element and page of a file, looks
+// at the context before it groups them by object and every
+// sweepCheckInterval objects the values name.
+func TestTypedRestatements_StopsAmongTypedValues(t *testing.T) {
+	t.Parallel()
+	typed := make([]typedValue, 2*sweepCheckInterval+1)
+	doc := sweepDoc(t, fillerObjects(len(typed)), "%d 0 obj")
+	for i := range typed {
+		typed[i].site = propertyListSite{objNum: 3 + i}
+	}
+	ctx := &endingContext{Context: context.Background(), after: 1 << 40}
+	typedRestatements(ctx, doc, typed, "PDF/A-2B")
+	if checks := ctx.checks.Load(); checks != 4 {
+		t.Fatalf("looked at the context %d times over %d typed values, want 4", checks, len(typed))
+	}
+}
