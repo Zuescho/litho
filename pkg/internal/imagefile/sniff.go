@@ -57,9 +57,10 @@ const svgHeadBytes = 4096
 // svgSubsetBytes is how far into a file a document type declaration with
 // an internal subset is read to find its end: a subset declares entities,
 // and a file that keeps its colours, styles or path data in them writes
-// more than [svgHeadBytes] before its root. A sniff window, not a cap:
-// an SVG whose subset runs past it is not told.
-const svgSubsetBytes = 1 << 20
+// more than [svgHeadBytes] before its root. It is the most an SVG
+// drawing may hold (package svg's maxSourceBytes): a subset that runs
+// past it leaves no drawing to tell.
+const svgSubsetBytes = 16 << 20
 
 // jp2Signature is the JPEG 2000 Signature box every JP2 file starts with
 // (ITU-T T.800, I.5.1).
