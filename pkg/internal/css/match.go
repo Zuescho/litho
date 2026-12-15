@@ -33,7 +33,10 @@ type matcher struct {
 	docLang  string
 	steps    int
 	maxSteps int
-	over     bool
+	// passed counts the rules passed over untested, which spend a step
+	// every passedOverPerStep.
+	passed int
+	over   bool
 	// has holds what each :has() found for each element it was tested
 	// on: the subtree it searches is searched once.
 	has map[hasProbe]bool
@@ -96,6 +99,15 @@ func (m *matcher) charge(n int) bool {
 		return false
 	}
 	return true
+}
+
+// passOver counts a rule passed over without a compound test, spending a
+// step for every passedOverPerStep of them.
+func (m *matcher) passOver() {
+	m.passed++
+	if m.passed%passedOverPerStep == 0 {
+		m.charge(1)
+	}
 }
 
 func isElement(n *html.Node) bool { return n != nil && n.Type == html.ElementNode }

@@ -60,12 +60,42 @@ const maxCalcDepth = 16
 const maxVarTokens = 1 << 14
 
 // maxComputeSteps caps the work of one Compute call: 2^27 steps, a step
-// being one compound selector tested against one element, one custom
-// property copied, one token substituted, one keyframe block an animated
-// property is looked up in or one longhand computed for an animation. A document of 50 000 elements
-// against 30 000 indexed rules takes a few million. Anti-DoS guard, not
-// spec-mandated: past it Compute returns [ErrTooComplex].
+// being one compound selector tested against one element,
+// passedOverPerStep rules of an element's index buckets passed over
+// untested, one custom property copied, one token substituted, one
+// keyframe block an animated property is looked up in or one longhand
+// computed for an animation. A document of 50 000 elements against 30 000
+// indexed rules takes a few million. Anti-DoS guard, not spec-mandated:
+// past it Compute returns [ErrTooComplex].
+//
+// # Corpus evidence
+//
+//   - litho/html, wpt, weasyprint: 19,130 Compute calls, at most 105,561
+//     tests and 13,232 rules passed over in one.
+//   - probe, html: the Markdown and HTML report rows of `corpus cost` take
+//     at most 1,632,208 tests and 192,278 rules passed over
+//     (html-report-l); 8,000 rules of attribute selectors on one tag over
+//     20,000 elements of it spend the 2^27 steps in tests in 1.2 s.
 const maxComputeSteps = 1 << 27
+
+// passedOverPerStep is how many rules the cascade passes over without a
+// compound test (the ancestor filter rejects them, or they belong to
+// another tree scope) for one step of maxComputeSteps: 8, what one step
+// costs over what one rule passed over costs, rounded down to a power of
+// two. Rules sharing an index key are looked at for every element of that
+// key, so the steps bound rules times elements at the price of a test.
+//
+// # Corpus evidence
+//
+//   - probe, html: one rule passed over costs 1.95 ns (64,000 rules for
+//     spans under a class no element has, over 64,000 spans: 8.2 billion
+//     passed over in 15.9 s of Compute); one step of an honest page costs
+//     19.2 ns (html-report-l: 31.3 ms of Compute for 1.63 million steps)
+//     and 36.9 ns (md-report-l: 57.2 ms for 1.54 million), 9.8 and 18.9
+//     times as much. The page of 64,000 rules is refused in 2.2 s; a page
+//     of 8,000 attribute selectors on one tag over 20,000 elements of it
+//     spends every step in tests and is refused in 1.2 s.
+const passedOverPerStep = 8
 
 // maxWarnings caps the warnings a Computed or a Stylesheet keeps: 128.
 // Past it a warning says how many were dropped. Anti-DoS guard, not

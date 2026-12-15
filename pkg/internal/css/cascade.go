@@ -1513,10 +1513,11 @@ func (cs *computeState) match(n *html.Node, r *selIndex) []cand {
 				return
 			}
 			rr := &cs.r.rules[ref.rule]
-			if rr.origin == Author && rr.scope != scope {
-				continue
-			}
-			if !cs.anc.admits(ref.anc) {
+			// A rule passed over without a compound test still costs:
+			// rules sharing a key are looked at for every element of that
+			// key, and the step budget bounds rules times elements.
+			if rr.origin == Author && rr.scope != scope || !cs.anc.admits(ref.anc) {
+				cs.m.passOver()
 				continue
 			}
 			if rr.rule.scope != nil {
