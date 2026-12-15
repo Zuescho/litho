@@ -63,6 +63,11 @@ func (b *builder) sphere(s *Shape, box typeset.Rect) []typeset.Fragment {
 	}
 	defer surf.Release()
 	for y := range h {
+		// A row is the unit between two checks of the context: the slide
+		// stops at its next shape, which checks it too.
+		if b.ctx.Err() != nil {
+			return nil
+		}
 		v := 1 - float64(2*(float64(y)+0.5))/float64(h)
 		for x := range w {
 			u := float64(2*(float64(x)+0.5))/float64(w) - 1
