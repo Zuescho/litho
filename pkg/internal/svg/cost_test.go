@@ -75,3 +75,25 @@ func TestParse_ChargesTheTreeBeforeBuildingIt(t *testing.T) {
 	}
 	runtime.KeepAlive(d)
 }
+
+// TestParse_GivesBackTheItemsOfShapedText checks that the drawing's text,
+// shaped into a paragraph whose script changes at every character, keeps
+// no charge for the paragraph's items once its line is read: 800
+// characters in 600 items charge 384 items past those their characters
+// pay for, 196,608 bytes, which the drawing gives back.
+func TestParse_GivesBackTheItemsOfShapedText(t *testing.T) {
+	held := func(s string) int64 {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		d, err := Parse(ctx, []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>`+s+`</text></svg>`), Options{Fonts: ahem(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.KeepAlive(d)
+		return mem.Held()
+	}
+	latin, mixed := held(strings.Repeat("abcd", 200)), held(strings.Repeat("a中1あ", 200))
+	if items := int64(384 * 512); mixed-latin >= items {
+		t.Errorf("the drawing of mixed scripts holds %d bytes, %d past the same length of Latin, the items' %d kept", mixed, mixed-latin, items)
+	}
+}
