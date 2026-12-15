@@ -158,11 +158,21 @@ func (p *player) pageToDevice() typeset.Matrix {
 	return typeset.Matrix{A: sx, D: sy, E: org.X - float64(d.winOrg.X*sx), F: org.Y - float64(d.winOrg.Y*sy)}
 }
 
+// maxScale bounds each entry of the transform from logical to device
+// units: a transform past it draws as the identity, as a transform of no
+// finite value does. Overflow guard, not spec-mandated: logical
+// coordinates are 32-bit integers ([MS-EMF] 2.2.21), so a point mapped by
+// such a transform, its pen width and its arcs stay finite, where world
+// transforms that scale without bound reach infinity in the products;
+// a real picture scales by a few thousand at most.
+const maxScale = 1 << 40
+
 // matrix returns the transform from logical units to device units: the
-// world transform, then the page's mapping ([MS-EMF] 3.1.1.1).
+// world transform, then the page's mapping ([MS-EMF] 3.1.1.1). A
+// transform of an entry past [maxScale] is the identity.
 func (p *player) matrix() typeset.Matrix {
 	m := then(p.dc.world, p.pageToDevice())
-	if !finiteMatrix(m) {
+	if !boundedMatrix(m, maxScale) {
 		return typeset.Identity
 	}
 	return m

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/models"
 )
@@ -436,6 +437,35 @@ func TestParse_SetPixelsCountAgainstThePoints(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("%s: warnings %+v, want the point cap's", name, pic.Warnings())
+		}
+	}
+}
+
+// TestParse_WorldTransformsThatScaleWithoutBound checks that a world
+// transform multiplied by itself record after record draws finite paths:
+// its entries pass any float's range on the way to infinity, and a point
+// mapped by one near the top of that range overflows.
+func TestParse_WorldTransformsThatScaleWithoutBound(t *testing.T) {
+	e := newEMF(100, 100)
+	e.add(emrCreatePen, uint32(1), uint32(0), int32(3), int32(0), uint32(0))
+	e.add(emrSelectObject, uint32(1))
+	e.add(emrSetWorldTransform, float32(3e38), float32(0), float32(0), float32(3e38), float32(1), float32(1))
+	for range 40 {
+		e.add(emrModifyWorldTransform, float32(1e10), float32(0), float32(0), float32(1e10), float32(0), float32(0), uint32(2))
+		e.add(emrRectangle, int32(-2147483648), int32(0), int32(2147483647), int32(5))
+		e.add(emrEllipse, int32(0), int32(0), int32(50), int32(50))
+	}
+	pic := parseOK(t, e.bytes())
+	for _, pa := range paths(pic.Draw(context.Background(), typeset.Rect{Width: 720, Height: 720})) {
+		if s := pa.Stroke; s != nil && !numeric.Finite(s.Width) {
+			t.Fatalf("a stroke %v wide", s.Width)
+		}
+		for _, op := range pa.Ops {
+			for _, q := range op.P {
+				if !numeric.Finite(q.X) || !numeric.Finite(q.Y) {
+					t.Fatalf("a path through %v", q)
+				}
+			}
 		}
 	}
 }

@@ -48,6 +48,17 @@ func meanScale(m typeset.Matrix) float64 { return math.Sqrt(math.Abs(det(m))) }
 // length returns the length of v.
 func length(v pt) float64 { return detmath.Hypot(v.X, v.Y) }
 
+// boundedMatrix reports whether every entry of m is finite and at most
+// limit in magnitude.
+func boundedMatrix(m typeset.Matrix, limit float64) bool {
+	for _, v := range [6]float64{m.A, m.B, m.C, m.D, m.E, m.F} {
+		if !(math.Abs(v) <= limit) {
+			return false
+		}
+	}
+	return true
+}
+
 // finiteMatrix reports whether every entry of m is finite.
 func finiteMatrix(m typeset.Matrix) bool {
 	for _, v := range [6]float64{m.A, m.B, m.C, m.D, m.E, m.F} {
