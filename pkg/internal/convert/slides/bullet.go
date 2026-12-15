@@ -34,7 +34,9 @@ import (
 // The bullet so sits at the larger of 0 and the smaller of the margin and
 // the margin plus the indent, and the text the indent's magnitude past the
 // bullet whatever its sign, as Impress maps a DrawingML margin and indent
-// onto its numbering (TextParagraphProperties::pushToPropSet).
+// onto its numbering (TextParagraphProperties::pushToPropSet). A first line
+// that starts shift points right of where its indent puts it moves its
+// bullet and its text by as much ([powerPointClampsIndent]).
 //
 // # Corpus evidence
 //
@@ -46,7 +48,7 @@ import (
 //     at 18.025 points on the baselines of their lines, 343.76 and 311.31,
 //     8.26 points wide, the text starting 8.24 points after the bullet,
 //     where its margin and indent are both 0.
-func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb lineBox, runLines bool, f fit, number int, indent float64) {
+func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb lineBox, runLines bool, f fit, number int, indent, shift float64) {
 	bu := p.Bullet
 	rel := bu.Scale
 	if !numeric.Positive(rel) || rel > maxBulletScale {
@@ -180,6 +182,7 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		if lw > 0 {
 			bx, from = indent-lw, indent
 		}
+		bx, from = bx+shift, from+shift
 		ms.Display = css.Block
 		ms.Position = css.Absolute
 		// Painted first in its paragraph, which stacks its own content, so
@@ -209,7 +212,7 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 	ms.Display = css.InlineBlock
 	ms.Width = css.Pts(max(bw, -indent))
 	if lw > 0 {
-		st.TextIndent = css.Pts(indent - lw)
+		st.TextIndent = css.Pts(indent - lw + shift)
 		ms.Width = css.Pts(max(bw, lw))
 	}
 	ms.Position = css.Relative

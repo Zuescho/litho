@@ -349,14 +349,28 @@ func TestText_PowerPointClampsIndent(t *testing.T) {
 	if got := lines(text.FallbackLibreOffice); len(got) != 1 {
 		t.Errorf("Impress: lines %+v, want one", got)
 	}
-	// A bullet that would start left of the box pushes the paragraph
-	// right under either rule.
-	p := para("aaaa", arial(20))
-	p.MarginLeft, p.Indent = 0, -25.5
-	p.Bullet = &Bullet{Kind: BulletChar, Char: "•"}
-	d := deck(&Slide{Shapes: []*Shape{box(100, 100, 200, 300, p)}})
-	if got := find(t, convert(t, d, office.Options{}).Pages[0], "aaaa").x; !near(got, 125.5, 0.01) {
-		t.Errorf("PowerPoint: a bulleted paragraph's text at %.2f, want 125.5", got)
+	// A bulleted first line moves right, its bullet at the box's edge and
+	// its text as far past it as the indent says; the other lines keep
+	// their margin under PowerPoint's rules. Impress pushes the paragraph.
+	bulleted := func(fallback text.Fallback) []run {
+		p := para("aaaa bbbb cccc dddd eeee ffff gggg hhhh", arial(20))
+		p.MarginLeft, p.Indent = 36, -100
+		p.Bullet = &Bullet{Kind: BulletChar, Char: "•"}
+		d := deck(&Slide{Shapes: []*Shape{box(100, 100, 200, 300, p)}})
+		d.Fallback = fallback
+		var out []run
+		for _, r := range runs(convert(t, d, office.Options{}).Pages[0]) {
+			if strings.TrimSpace(r.text) != "•" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	if got := bulleted(text.FallbackFontconfig); len(got) < 2 || !near(got[0].x, 200, 0.01) || !near(got[1].x, 136, 0.01) {
+		t.Errorf("PowerPoint: bulleted lines %+v, want the first at 200, the second at 136", got)
+	}
+	if got := bulleted(text.FallbackLibreOffice); len(got) < 2 || !near(got[1].x, 200, 0.01) {
+		t.Errorf("Impress: bulleted lines %+v, want the second at 200", got)
 	}
 }
 

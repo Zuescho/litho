@@ -2130,11 +2130,17 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 	if p.Bullet != nil && numeric.PositiveFinite(p.LabelWidth) {
 		lead = indent - min(p.LabelWidth, maxCoordinate)
 	}
+	// shift moves a bulleted first line, its bullet and its text, right
+	// of where its indent would start it.
+	shift := 0.0
 	if ml+lead < 0 {
-		if p.Bullet == nil && powerPointClampsIndent(b.doc) {
-			indent -= ml + lead
-		} else {
+		switch {
+		case !powerPointClampsIndent(b.doc):
 			ml = -lead
+		case p.Bullet == nil:
+			indent -= ml + lead
+		default:
+			shift = -(ml + lead)
 		}
 	}
 	ml = max(ml, 0)
@@ -2143,7 +2149,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		start, end = css.Right, css.Left
 	}
 	st.Margin[start], st.Margin[end] = css.Pts(ml), css.Pts(mr)
-	st.TextIndent = css.Pts(indent)
+	st.TextIndent = css.Pts(indent + shift)
 	stops := make([]css.TabStop, 0, len(p.TabStops))
 	for _, t := range p.TabStops {
 		if pos := t - ml; pos >= 0 && !math.IsInf(pos, 0) && len(stops) < maxTabStops {
@@ -2351,7 +2357,7 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 		if runLines {
 			lead = b.firstLine(p, runs, boxes, lf, body)
 		}
-		b.bullet(node, p, first, lead, runLines, f, number, indent)
+		b.bullet(node, p, first, lead, runLines, f, number, indent, shift)
 	}
 	return node
 }
@@ -2572,11 +2578,12 @@ func powerPointDropsLigatures(doc *Document) bool {
 }
 
 // powerPointClampsIndent reports whether the first line of a paragraph
-// without a bullet that its indent would start left of the text rectangle
-// starts at the rectangle's edge, the other lines keeping their margin:
-// under PowerPoint's rules, which take the excess off the indent; Impress
-// pushes the whole paragraph right by it instead, and so does PowerPoint
-// for a paragraph whose bullet would start left of the rectangle.
+// that its indent would start left of the text rectangle starts at the
+// rectangle's edge, the other lines keeping their margin: under
+// PowerPoint's rules, which take the excess off the indent of a paragraph
+// without a bullet and move a bulleted first line right by it, its bullet
+// at the edge and its text as far past the bullet as the indent puts it.
+// Impress pushes the whole paragraph right by the excess instead.
 //
 // # Corpus evidence
 //
@@ -2586,7 +2593,14 @@ func powerPointDropsLigatures(doc *Document) bool {
 //     the 36-point margin within the box.
 //   - libreoffice/pptx: sd/bullet-indent.pptx's third paragraph, a bullet,
 //     margin 0 and indent -25.5 points, prints its bullet at the box's
-//     left inset and its text 25.5 points in, the paragraph pushed right.
+//     left inset and its text 25.5 points in.
+//   - probe, pptx: PowerPoint for the web prints a three-line Calibri 18
+//     paragraph with an Arial bullet in a box of 7.2-point insets at
+//     margin 0 and indent -25.5, margin 36 and indent -100, margin 36 and
+//     indent -4,032: the bullet at the inset (79.25), the first line's
+//     text 25.5, 100 and 4,034 points past it, the other lines at the
+//     margin (79.25, 115.25); without a bullet the first line at the inset
+//     and the others at the margin.
 func powerPointClampsIndent(doc *Document) bool {
 	return doc != nil && doc.Fallback != text.FallbackLibreOffice
 }
