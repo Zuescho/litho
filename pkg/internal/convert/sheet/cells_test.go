@@ -1157,3 +1157,35 @@ func TestConvert_StatedZeroPadding(t *testing.T) {
 		})
 	}
 }
+
+// TestConvert_ExcelHeadings locks the room Excel's printed headings take
+// in a Carlito 11 book: the column headings a standard row, 14.52 points;
+// the row headings 173 printer pixels for a sheet of three-digit rows or
+// fewer, 220 for four, three and four digits of 47 pixels and 0.68 of a
+// digit more; and their labels in the Normal font.
+func TestConvert_ExcelHeadings(t *testing.T) {
+	origin := func(last int, headings bool) run {
+		sh := &Sheet{Name: "S", Rows: []Row{
+			{Index: 0, Cells: []Cell{textCell(0, "first", nil)}},
+			{Index: last, Cells: []Cell{textCell(0, "last", nil)}},
+		}}
+		doc := excelDoc(sh)
+		doc.DigitWidth = 47 * excelPixel
+		sh.Page.Headings = headings
+		sh.Page.PrintAreas = []Range{{FirstRow: 0, LastRow: last, FirstColumn: 0, LastColumn: 0}}
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		return find(t, pg, "first")
+	}
+	for _, tc := range []struct {
+		last   int
+		pixels float64
+	}{{19, 173}, {104, 173}, {1004, 220}} {
+		plain, headed := origin(tc.last, false), origin(tc.last, true)
+		if got := math.Round((headed.x - plain.x) / excelPixel); got != tc.pixels {
+			t.Errorf("last row %d: row headings %v printer pixels wide, want %v", tc.last+1, got, tc.pixels)
+		}
+		if got := plain.y - headed.y; !near(got, 14.52, 1e-6) {
+			t.Errorf("last row %d: column headings %.3f points tall, want 14.52", tc.last+1, got)
+		}
+	}
+}

@@ -50,6 +50,11 @@ type Document struct {
 	// pixels times StandardRowHeight over StandardScreenRow
 	// ([builder.screenFit]). 0 when the reader gives none.
 	StandardScreenRow float64
+	// DigitWidth is, under ExcelRules, the widest digit of the Default
+	// font as Excel prints it, in points: what a column's width counts
+	// in, and its printed row headings ([builder.excelHeadings]). 0 when
+	// the reader gives none.
+	DigitWidth float64
 	// FitRows, under ExcelRules, marks a book whose fonts Excel does not
 	// know, which Excel measures as it opens it: every row without a
 	// custom height is fitted to the fonts of its cells, and a row's

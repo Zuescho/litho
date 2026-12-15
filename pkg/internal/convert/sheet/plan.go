@@ -4,6 +4,7 @@ import (
 	"context"
 	"math"
 	"sort"
+	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -18,6 +19,60 @@ const (
 	headingHeight   = 12.8
 	headingFontSize = 10
 )
+
+// excelHeadingDigits is the fewest digits Excel makes room for in its
+// printed row headings, and excelHeadingPad the room it leaves beside
+// them, in digits ([builder.excelHeadings]).
+const (
+	excelHeadingDigits = 3
+	excelHeadingPad    = 0.68
+)
+
+// excelHeadings returns the width of the row headings and the height of
+// the column headings Excel prints for the sheet of g, in points: the
+// column headings a standard row tall; the row headings as wide as the
+// digits of the last row the sheet prints, [excelHeadingDigits] at least,
+// and [excelHeadingPad] of a digit more, a digit being the Normal font's
+// (Document.DigitWidth), the whole rounded to a printer pixel, or Calc's
+// width for a document that gives no digit. The headings' frames take
+// their room from these. single is the conversion's
+// SinglePageSheets ([grid.usedRange]). The specification states no size
+// for them (ECMA-376 Part 1, 18.3.1.70 printOptions headings); the rule
+// is Excel's, measured.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x59a-headings-calibri, in a Calibri 11 book, prints row
+//     headings 173, 220 and 267 printer pixels wide for sheets whose last
+//     rows are 20 or 105, 1005 and 10005, Calibri's digits of 47 pixels,
+//     and column headings 121 pixels tall; x59b, in a Verdana 10 book,
+//     195, 248 and 301 pixels wide, its digits of 53, and 108 pixels
+//     tall, the standard rows.
+//   - litho/xlsx: gridlines_headings and multipage_grid, of 120 rows and
+//     more, print row headings 173 printer pixels wide, as the probe's
+//     three digits.
+func (b *builder) excelHeadings(g *grid, single bool) (float64, float64) {
+	h := headingHeight
+	if std := b.doc.StandardRowHeight; numeric.Positive(std) {
+		h = std
+	}
+	last := -1
+	if areas := g.sh.Page.PrintAreas; len(areas) > 0 {
+		for _, a := range areas {
+			if a = clampRange(a); a.LastRow >= a.FirstRow && a.LastColumn >= a.FirstColumn {
+				last = max(last, a.LastRow)
+			}
+		}
+	} else if u, ok := g.usedRange(single); ok {
+		last = u.LastRow
+	}
+	digit := math.Round(b.doc.DigitWidth / excelPixel)
+	if !numeric.Positive(digit) || digit > maxSide {
+		return headingWidth, h
+	}
+	digits := max(len(strconv.Itoa(last+1)), excelHeadingDigits)
+	return math.Round((float64(digits)+excelHeadingPad)*digit) * excelPixel, h
+}
 
 // excelGridLine is the room Excel gives the grid line beside a page's
 // columns and below its rows, in points: a screen pixel drawn as 8
@@ -141,8 +196,8 @@ func (sp *sheetPlan) docArea(zoom int) (float64, float64) {
 		h -= excelGridLine / z
 	}
 	if sp.g.sh.Page.Headings {
-		w -= headingWidth
-		h -= headingHeight
+		w -= sp.g.headW
+		h -= sp.g.headH
 	}
 	return w, h
 }
@@ -173,7 +228,7 @@ func (sp *sheetPlan) columnCap() float64 {
 	}
 	w := (sp.width - sp.margin[css.Left] - sp.margin[css.Right]) / z
 	if ps.Headings {
-		w -= headingWidth
+		w -= sp.g.headW
 	}
 	return max(w, 0)
 }
@@ -1062,8 +1117,8 @@ func (sp *sheetPlan) singleSize() (float64, float64) {
 		h += sp.g.layoutRowHeight(r)
 	}
 	if sp.g.sh.Page.Headings {
-		w += headingWidth
-		h += headingHeight
+		w += sp.g.headW
+		h += sp.g.headH
 	}
 	return math.Max(w, 1), math.Max(h, 1)
 }

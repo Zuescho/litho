@@ -53,6 +53,10 @@ type grid struct {
 	// drops holds how much higher Excel sets the bottom-aligned text of a
 	// row it measures ([builder.excelDrops]).
 	drops map[int]float64
+	// headW and headH are the width of the row headings and the height of
+	// the column headings a sheet that prints them gives them, in sheet
+	// points ([builder.excelHeadings]).
+	headW, headH float64
 	// merges maps the top-left cell of each merge to it; covered marks
 	// every other cell of a merge.
 	merges  map[[2]int]Range
@@ -98,6 +102,7 @@ func newPlainGrid(ctx context.Context, doc *Document, sh *Sheet) *grid {
 	g := &grid{
 		sh: sh, doc: doc, defW: sh.DefaultColumnWidth, defH: sh.DefaultRowHeight,
 		rows: map[int]*Row{}, heights: map[int]float64{}, drops: map[int]float64{}, overflows: map[[2]int]int{}, merges: map[[2]int]Range{}, covered: map[[2]int][2]int{},
+		headW: headingWidth, headH: headingHeight,
 	}
 	if !numeric.Positive(g.defW) || g.defW > maxSide {
 		g.defW = defaultColumnWidth

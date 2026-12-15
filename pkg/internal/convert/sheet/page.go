@@ -73,7 +73,7 @@ func (b *pageBuilder) layoutRegions() []*region {
 	p := b.p
 	x0, y0 := 0.0, 0.0
 	if g.sh.Page.Headings {
-		x0, y0 = headingWidth, headingHeight
+		x0, y0 = g.headW, g.headH
 	}
 	repW, repH := 0.0, 0.0
 	if p.repCols != nil {
@@ -97,7 +97,7 @@ func (b *pageBuilder) layoutRegions() []*region {
 	out = append(out, &region{rows: p.rows, cols: p.cols, x0: x0 + repW, y0: y0 + repH, w: bandW, h: bandH})
 	b.dataW, b.dataH = x0+repW+bandW, y0+repH+bandH
 	for _, rg := range out {
-		rg.heads = g.sh.Page.Headings && rg.x0 == headingWidth
+		rg.heads = g.sh.Page.Headings && rg.x0 == g.headW
 		if g.mirrored() {
 			rg.rtl = true
 			rg.x0 = b.dataW - rg.x0 - rg.w
@@ -397,7 +397,7 @@ func (b *pageBuilder) grid(rg *region, spans map[int][][2]float64) {
 // headings draws the row numbers and column letters of a page whose
 // sheet prints them: a frame per row and column in black, the label
 // centred in Calc's default font (ScPrintFunc::PrintColHdr,
-// PrintRowHdr).
+// PrintRowHdr), in the Normal font under Excel's rules.
 func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 	g := b.g
 	var out []*layout.Node
@@ -413,6 +413,12 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 		st.Overflow = css.OverflowHidden
 		p := b.style()
 		p.FontSize = headingFontSize
+		if b.doc.ExcelRules {
+			// Excel prints the headings in the Normal font.
+			f := resolveFont(Font{}, b.doc.Default.Font)
+			f.excel = true
+			p.FontFamilies, p.FontSize = f.cssFamilies(true), f.size
+		}
 		p.TextAlign = css.AlignCenter
 		p.WhiteSpace = css.Pre
 		out = append(out, &layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{
@@ -420,21 +426,21 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 		}})
 	}
 	for _, rg := range regs {
-		if rg.y0 == headingHeight {
+		if rg.y0 == g.headH {
 			for c := rg.cols.first; c <= rg.cols.last; c++ {
 				if w := g.colWidth(c); w > 0 {
-					label(rg.x(g, c), 0, w, headingHeight, columnName(c))
+					label(rg.x(g, c), 0, w, g.headH, columnName(c))
 				}
 			}
 		}
 		if rg.heads {
 			x := 0.0
 			if rg.rtl {
-				x = b.dataW - headingWidth
+				x = b.dataW - g.headW
 			}
 			for r := rg.rows.first; r <= rg.rows.last; r++ {
 				if h := g.rowHeight(r); h > 0 {
-					label(x, rg.y(g, r), headingWidth, h, strconv.Itoa(r+1))
+					label(x, rg.y(g, r), g.headW, h, strconv.Itoa(r+1))
 				}
 			}
 		}

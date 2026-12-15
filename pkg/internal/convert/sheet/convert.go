@@ -493,6 +493,9 @@ func (b *builder) planSheet(i int, sh *Sheet) (*sheetPlan, error) {
 		g.cond.setToday(b.opts.PrintDate)
 	}
 	sp := &sheetPlan{g: g, idx: i, zoom: 1, single: b.opts.SinglePageSheets}
+	if b.doc.ExcelRules && sh.Page.Headings {
+		g.headW, g.headH = b.excelHeadings(g, sp.single)
+	}
 	sp.width, sp.height = b.paper(sh)
 	for k, m := range sh.Page.Margin {
 		sp.margin[k] = min(max(m, 0), maxSide)
