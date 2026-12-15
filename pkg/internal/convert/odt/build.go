@@ -239,6 +239,10 @@ type builder struct {
 	lastSpan *textState
 	// meta records the paragraph blocks' spacing properties.
 	meta map[*layout.Node]paraMeta
+	// spaced maps each block [builder.spacing] spaced from the sibling
+	// after it to that sibling: a list hands its items' blocks, spaced
+	// within each item, up to every list it nests in.
+	spaced map[*layout.Node]*layout.Node
 	// listPath maps each block a list built to the lists it sits in,
 	// outermost first, and listNums each list to its numbering, for the
 	// L elements [builder.wrapLists] groups the blocks in.
@@ -476,9 +480,21 @@ func (b *builder) commonStyle(name string) string {
 //     below with contextual spacing, print 3 cm apart (1.5 cm under the
 //     option off) across the start and the end of a section, and with no
 //     space between them inside it.
+//
+// A pair of blocks is spaced once: the blocks of a nested list come up
+// through each list around it, and spacing them again at each level would
+// cost the list's depth for each block and take the leading off a
+// paragraph's top padding once a level.
 func (b *builder) spacing(kids []*layout.Node) {
 	for i := 1; i < len(kids); i++ {
 		prev, cur := kids[i-1], kids[i]
+		if b.spaced[prev] == cur {
+			continue
+		}
+		if b.spaced == nil {
+			b.spaced = map[*layout.Node]*layout.Node{}
+		}
+		b.spaced[prev] = cur
 		if !inFlowBlock(prev) || !inFlowBlock(cur) {
 			continue
 		}
