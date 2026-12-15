@@ -1189,3 +1189,43 @@ func TestConvert_ExcelHeadings(t *testing.T) {
 		}
 	}
 }
+
+// TestConvert_ExcelHeadingFrames locks the frames of Excel's printed
+// headings: bands of 8 printer pixels from each edge right and down, the
+// outermost from the page's printed area, and a frame for the corner
+// where the row and column headings meet.
+func TestConvert_ExcelHeadingFrames(t *testing.T) {
+	sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "first", nil)}}}}
+	doc := excelDoc(sh)
+	sh.Page.Headings = true
+	out := convert(t, doc, office.Options{})
+	band := 8 * excelPixel
+	x0, y0, corner := math.Inf(1), math.Inf(1), false
+	walkPaths(out.Pages[0].Content, func(p *typeset.Path) {
+		if p.Stroke == nil || p.Fill != nil {
+			return
+		}
+		bx0, by0, bx1, by1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		for _, op := range p.Ops {
+			if op.Kind != typeset.ClosePath {
+				bx0, bx1 = min(bx0, op.P[0].X), max(bx1, op.P[0].X)
+				by0, by1 = min(by0, op.P[0].Y), max(by1, op.P[0].Y)
+			}
+		}
+		h := p.Stroke.Width / 2
+		bx0, by0, bx1, by1 = bx0-h, by0-h, bx1+h, by1+h
+		if !near(p.Stroke.Width, band, 1e-9) {
+			t.Errorf("heading frame %.3f wide, want %.3f", p.Stroke.Width, band)
+		}
+		x0, y0 = min(x0, bx0), min(y0, by0)
+		if near(bx0, 0, 1e-6) && near(by0, 0, 1e-6) && near(by1-by0, 14.52+band, 1e-6) && bx1-bx0 < 30 {
+			corner = true
+		}
+	})
+	if !near(x0, 0, 1e-6) || !near(y0, 0, 1e-6) {
+		t.Errorf("frames start %.3f, %.3f from the printed area, want 0, 0", x0, y0)
+	}
+	if !corner {
+		t.Errorf("no frame of the headings' corner")
+	}
+}

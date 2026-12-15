@@ -394,6 +394,21 @@ func (b *pageBuilder) grid(rg *region, spans map[int][][2]float64) {
 	}
 }
 
+// excelHeadingFrame is the width of the frame Excel draws around each of
+// its printed headings, in points: 8 printer pixels, a thin border's band
+// ([excelBandShift]) right of and below each edge.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x59a-headings-calibri and x59b-headings-verdana frame
+//     their row headings from 50.40 to 51.36 points across, the left
+//     margin, and from 71.16 to 72.12 where column A starts, their column
+//     headings from 54.00 to 54.96 down, the top margin, and the corner
+//     where the headings meet alike; the labels' baselines lie within
+//     0.1 point of those of the cells beside them, their centres 0.96
+//     right of their frames' middles.
+const excelHeadingFrame = 8 * excelPixel
+
 // headings draws the row numbers and column letters of a page whose
 // sheet prints them: a frame per row and column in black, the label
 // centred in Calc's default font (ScPrintFunc::PrintColHdr,
@@ -402,11 +417,19 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 	g := b.g
 	var out []*layout.Node
 	stroke := &typeset.Stroke{Color: typeset.Black, Width: gridWidth}
+	d := 0.0
+	if b.doc.ExcelRules {
+		// Excel frames its headings as thin borders ([excelHeadingFrame])
+		// and centres a label a band right of and half a band below its
+		// frame's edges.
+		stroke.Width = excelHeadingFrame
+		d = excelBandShift(excelHeadingFrame)
+	}
 	label := func(x, y, w, h float64, s string) {
-		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: rectOps(x, y, w, h), Stroke: stroke})
+		b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: rectOps(x+d, y+d, w, h), Stroke: stroke})
 		st := b.style()
 		st.Position = css.Absolute
-		st.Left, st.Top, st.Width, st.Height = css.Pts(x), css.Pts(y), css.Pts(max(w, 0.01)), css.Pts(max(h, 0.01))
+		st.Left, st.Top, st.Width, st.Height = css.Pts(x+2*d), css.Pts(y+d), css.Pts(max(w, 0.01)), css.Pts(max(h, 0.01))
 		st.Display = css.Flex
 		st.FlexDirection = css.FlexColumn
 		st.JustifyContent = css.BoxCenter
@@ -442,6 +465,10 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 				if h := g.rowHeight(r); h > 0 {
 					label(x, rg.y(g, r), g.headW, h, strconv.Itoa(r+1))
 				}
+			}
+			if b.doc.ExcelRules && rg.y0 == g.headH {
+				// Excel frames the corner where the headings meet.
+				b.gridPaths = append(b.gridPaths, &typeset.Path{Ops: rectOps(x+d, d, g.headW, g.headH), Stroke: stroke})
 			}
 		}
 	}
