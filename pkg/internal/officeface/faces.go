@@ -20,8 +20,10 @@ import (
 //
 // ulTop and ulThick are the face's single underline, the post table's
 // underlinePosition and underlineThickness (OpenType, post) in ems, and
-// boldTop and boldThick its bold face's. ulThick is 0 for a face whose
-// underline was not measured.
+// boldTop and boldThick its bold face's, where Word draws them: Word
+// draws Calibri Light's bold in its regular face, and Courier New Bold's
+// line higher than that face's post table puts it. ulThick is 0 for a
+// face whose underline was not measured.
 type face struct {
 	family                             string
 	ascent, line, typo                 float64
@@ -82,6 +84,17 @@ type face struct {
 //     Candara 9 and 16, 6 of 6, Trebuchet MS 10, 2 of 2, regular and bold.
 //     The rest are table and paragraph borders under text, Word's thick
 //     and double kinds, and lines under runs of several sizes.
+//   - probe, docx: d59-docx-underline-metrics, single underlines of eight
+//     faces at 8 to 28 points, regular and bold, printed by Word for the
+//     web: Cambria (post 125 and 116, bold 105 and 156), Calibri Light
+//     (261 and 104) and Courier New (477 and 84) lie at the face's values
+//     rounded to a quarter point, 60 of 60 lines (Courier New 12 regular
+//     0.03 off); Calibri Light bold prints in the regular face and its
+//     line; Courier New Bold's line is as thick as its post table says
+//     (205 units) but its top lies 418 units below the baseline, not 477
+//     (9 of 10 sizes; 12 points 2.28 where 418 gives 2.5). Calibri,
+//     Arial, Times New Roman, Georgia and Verdana fit their entries, 100
+//     of 100.
 //   - litho/pptx, libreoffice/pptx, openxmlsdk/pptx, poi/pptx: PowerPoint
 //     rounds the same underlines to its 0.72-point grid: Calibri 6.5 to
 //     44, Tahoma 10.8, Verdana bold 24, Arial bold 18 (litho/pptx
@@ -93,12 +106,12 @@ type face struct {
 //     0.48 thick).
 var faces = [...]face{
 	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048},
-	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048},
+	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 261.0 / 2048, ulThick: 104.0 / 2048, boldTop: 261.0 / 2048, boldThick: 104.0 / 2048},
 	{family: "arial", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922, ulTop: 217.0 / 2048, ulThick: 150.0 / 2048, boldTop: 217.0 / 2048, boldThick: 215.0 / 2048},
 	{family: "helvetica", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922},
 	{family: "times new roman", ascent: 1825.0 / 2048, line: 1825.0 / 2268, typo: 1420.0 / 1862, ulTop: 223.0 / 2048, ulThick: 100.0 / 2048, boldTop: 223.0 / 2048, boldThick: 195.0 / 2048},
 	{family: "aptos", ascent: 1923.0 / 2048, line: 1923.0 / 2500, typo: 1923.0 / 2500},
-	{family: "cambria", ascent: 1946.0 / 2048, line: 1946.0 / 2401, typo: 1593.0 / 2048},
+	{family: "cambria", ascent: 1946.0 / 2048, line: 1946.0 / 2401, typo: 1593.0 / 2048, ulTop: 125.0 / 2048, ulThick: 116.0 / 2048, boldTop: 105.0 / 2048, boldThick: 156.0 / 2048},
 	{family: "candara", ulTop: 133.0 / 2048, ulThick: 20.0 / 2048, boldTop: 133.0 / 2048, boldThick: 20.0 / 2048},
 	{family: "century gothic", ascent: 1989.0 / 2048, line: 1989.0 / 2440, typo: 1536.0 / 1962},
 	{family: "constantia", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1538.0 / 2048},
@@ -111,7 +124,7 @@ var faces = [...]face{
 	{family: "tw cen mt", ascent: 1753.0 / 2048, line: 1753.0 / 2230, typo: 1413.0 / 1800},
 	{family: "verdana", ascent: 2059.0 / 2048, line: 2059.0 / 2489, typo: 1566.0 / 1989, ulTop: 180.0 / 2048, ulThick: 120.0 / 2048, boldTop: 139.0 / 2048, boldThick: 211.0 / 2048},
 	{family: "arial black", ascent: 2254.0 / 2048, line: 2254.0 / 2888, typo: 1466.0 / 1900},
-	{family: "courier new", ascent: 1705.0 / 2048, line: 1705.0 / 2320, typo: 1255.0 / 1641},
+	{family: "courier new", ascent: 1705.0 / 2048, line: 1705.0 / 2320, typo: 1255.0 / 1641, ulTop: 477.0 / 2048, ulThick: 84.0 / 2048, boldTop: 418.0 / 2048, boldThick: 205.0 / 2048},
 	{family: "lucida sans unicode", ascent: 2246.0 / 2048, line: 2246.0 / 3147, typo: 1604.0 / 2023},
 	{family: "rockwell", ascent: 1937.0 / 2048, line: 1937.0 / 2405, typo: 1419.0 / 1875},
 	{family: "segoe ui", ascent: 2210.0 / 2048, line: 2210.0 / 2724, typo: 1491.0 / 1922},

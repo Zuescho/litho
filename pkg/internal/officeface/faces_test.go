@@ -29,6 +29,14 @@ func TestUnderline(t *testing.T) {
 		{"Georgia", false, 11, word, 1.0, 0.5, true},
 		// A line thinner than the grid is one step thick.
 		{"Candara", false, 9, word, 0.5, 0.25, true},
+		// Word's print of Cambria, Calibri Light and Courier New: the
+		// face's post values, Courier New Bold's top 418 units below.
+		{"Cambria", false, 28, word, 1.75, 1.5, true},
+		{"Cambria", true, 12, word, 0.5, 1.0, true},
+		{"Calibri Light", false, 11, word, 1.5, 0.5, true},
+		{"Calibri Light", true, 28, word, 3.5, 1.5, true},
+		{"Courier New", false, 8, word, 1.75, 0.25, true},
+		{"Courier New", true, 28, word, 5.75, 2.75, true},
 		{"Calibri", false, 24, powerPoint, 2.88, 1.44, true},
 		{"Verdana", true, 24, powerPoint, 1.44, 2.16, true},
 		{"Calibri", false, 11, excel, 1.20, 0.72, true},
