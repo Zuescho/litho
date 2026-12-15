@@ -75,11 +75,12 @@ func (p *ifcPara) hyphenBeforeDigit(i int) bool {
 	return isASCIIDigit(c) || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
 
-// wordHyphenBreak reports an opportunity after a hyphen-minus between
-// two ASCII digits, under [css.Style.WordRules]: UAX #14, LB25 keeps the
-// hyphen with the number after it, Word breaks there ("340-" and "349.").
-// Word also breaks after a word-initial hyphen before a letter, which
-// LB20.1 closes; that break is not opened here.
+// wordHyphenBreak reports an opportunity after a hyphen-minus before a
+// letter or a digit that UAX #14 closes, under [css.Style.WordRules]:
+// LB25 keeps a hyphen with the number after it and LB20.1 a word-initial
+// hyphen with the word, and Word breaks after the hyphen in both, whatever
+// stands before it (a letter, a digit, a space, a parenthesis, a full stop
+// or a percent sign). A hyphen first in its paragraph keeps its word.
 //
 // # Corpus evidence
 //
@@ -89,9 +90,19 @@ func (p *ifcPara) hyphenBeforeDigit(i int) bool {
 //     complex_table3 "021-151-" "325", the Outreach fact sheet "1-800-"
 //     "427-2419", bib-chernigovka "(1812-" "1870)") and never start a line
 //     with a word holding such a hyphen whose head fitted on the line
-//     before (22 lines).
+//     before (22 lines); libreoffice/docx FDO76312 breaks "A.L -" before
+//     "Final".
+//   - probe, docx: d58-docx-hyphen-breaks, printed by Word for the web:
+//     with room for the head through the hyphen and not for the token,
+//     Word breaks "COVID-" "19", "ISO-" "9001", "1234-" "5678", "-"
+//     "12345" after a space, "(-" "12345)", "-" "abcdef" after a space,
+//     "v.-" "1234" and "5%-" "1234", 12 of 12 tokens.
 func (p *ifcPara) wordHyphenBreak(i int) bool {
-	return i >= 2 && p.p.Rune(i-1) == '-' && isASCIIDigit(p.p.Rune(i)) && isASCIIDigit(p.p.Rune(i-2)) && p.styleAt(i).WordRules > 0
+	if i < 2 || p.p.Rune(i-1) != '-' {
+		return false
+	}
+	r := p.p.Rune(i)
+	return (unicode.IsLetter(r) || unicode.IsDigit(r)) && p.styleAt(i).WordRules > 0
 }
 
 // isASCIIDigit reports an ASCII digit.

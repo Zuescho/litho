@@ -284,9 +284,9 @@ func TestLineBreak_HyphenBeforeDigit(t *testing.T) {
 }
 
 // TestLineBreak_WordHyphen checks the opportunity Word opens after a
-// hyphen-minus between two digits, which UAX #14, LB25 closes, under
-// Word's rules alone, and that a minus sign after a space stays with its
-// number.
+// hyphen-minus before a letter or a digit, which UAX #14 closes, under
+// Word's rules alone: between digits, after a letter, after a space and
+// after a parenthesis.
 func TestLineBreak_WordHyphen(t *testing.T) {
 	word := sty(func(s *css.Style) { s.WordRules = 15 })
 	tests := []struct {
@@ -296,7 +296,11 @@ func TestLineBreak_WordHyphen(t *testing.T) {
 		want []string
 	}{
 		{"digits", word, "12-34-56", []string{"12-", "34-", "56"}},
-		{"minus sign", word, "a -12", []string{"a ", "-12"}},
+		{"minus sign", word, "a -12", []string{"a -", "12"}},
+		{"letter and digit", word, "ab-12", []string{"ab-", "12"}},
+		{"parenthesis", word, "a(-12", []string{"a(-", "12"}},
+		{"word-initial", word, "a -bc", []string{"a -", "bc"}},
+		{"css minus sign", sty(), "a -12", []string{"a ", "-12"}},
 		{"css digits", sty(), "12-34-56", []string{"12-34-56"}},
 	}
 	for _, tt := range tests {
