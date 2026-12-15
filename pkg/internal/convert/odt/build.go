@@ -244,8 +244,9 @@ type builder struct {
 	// within each item, up to every list it nests in.
 	spaced map[*layout.Node]*layout.Node
 	// listPath maps each block a list built to the lists it sits in,
-	// outermost first, and listNums each list to its numbering, for the
-	// L elements [builder.wrapLists] groups the blocks in.
+	// innermost first, as each list appends itself once its items are
+	// built, and listNums each list to its numbering, for the L elements
+	// [builder.wrapLists] groups the blocks in.
 	listPath map[*layout.Node][]int
 	listNums []typeset.ListNumbering
 	// formFields is office.Options FormFields, and controls the form
@@ -414,10 +415,10 @@ func (b *builder) wrapLists(nodes []*layout.Node, depth int) []*layout.Node {
 			i++
 			continue
 		}
-		id := path[depth]
+		id := path[len(path)-1-depth]
 		j := i + 1
 		for j < len(nodes) {
-			if p := b.listPath[nodes[j]]; len(p) <= depth || p[depth] != id {
+			if p := b.listPath[nodes[j]]; len(p) <= depth || p[len(p)-1-depth] != id {
 				break
 			}
 			j++

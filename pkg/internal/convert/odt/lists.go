@@ -126,7 +126,7 @@ func (b *builder) list(c *odf.Element, ctx *blockCtx) []*layout.Node {
 		id := len(b.listNums)
 		b.listNums = append(b.listNums, listNumbering(lc.style, lc.level))
 		for _, n := range out {
-			b.listPath[n] = append([]int{id}, b.listPath[n]...)
+			b.listPath[n] = append(b.listPath[n], id)
 		}
 	}
 	return out
