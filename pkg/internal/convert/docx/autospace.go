@@ -10,26 +10,21 @@ import (
 // pp: Word puts a space between East Asian text and Latin letters unless
 // autoSpaceDE is off, and between East Asian text and digits unless
 // autoSpaceDN is off, both on when no level states them (ECMA-376 Part
-// 1, 17.3.1.2 and 17.3.1.3). It sets neither in a document that bypasses
-// Word's East Asian layout, one whose compatibility settings leave out
-// useFELayout (17.15.3.3).
+// 1, 17.3.1.2 and 17.3.1.3), in a document whose defaults are East Asian
+// ([document.eastAsianDefaults]).
 //
 // # Corpus evidence
 //
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/columns/columns1.docx
 //     and page_layout/page_layout_big_file/column2.docx, the same text,
-//     under useFELayout: Word sets 778 boundaries between Han and ASCII
+//     of zh-CN defaults: Word sets 778 boundaries between Han and ASCII
 //     digits or letters 2.75 to 2.87 points apart in the first, whose
 //     paragraphs state nothing, and 748 at 0.00 to 0.06 in the second,
 //     whose paragraphs turn autoSpaceDE and autoSpaceDN off.
-//   - litho/docx para-text-alignment, of compatibility mode 15 without
-//     useFELayout: Word sets "中文English混排123数字" alike in a paragraph
-//     of autoSpaceDE and autoSpaceDN on and one of both off, no boundary
-//     wider than 0.25 points.
 //   - poi/docx integration/stress019.docx: Word spaces katakana and
 //     hiragana from Latin letters and digits as Han.
 func (d *document) autospace(pp paraProps) css.TextAutospace {
-	if !d.settings.eastAsianLayout {
+	if !d.eastAsianDefaults() {
 		return 0
 	}
 	var a css.TextAutospace
@@ -40,6 +35,45 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 		a |= css.AutospaceIdeographNumeric
 	}
 	return a
+}
+
+// eastAsianDefaults reports whether Word lays the document's East Asian
+// text out with its East Asian spacing: when the document defaults' run
+// properties state an East Asian language (lang eastAsia, Chinese,
+// Japanese or Korean), or when the document states no run defaults at
+// all, which Word fills with its own. Neither useFELayout (17.15.3.3), the
+// runs' fonts and hints, the runs' own languages, themeFontLang nor
+// characterSpacingControl decides it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d63a- and d63b-docx-autospace-gate, printed by Word for
+//     the web, without run defaults: every case spaced, Han to Latin 2.75
+//     points at 10.5, SimSun, Noto Sans CJK SC and MS Mincho with and
+//     without hint eastAsia, with and without useFELayout.
+//   - probe, docx: d64a- to d64g-docx-autospace (one setting a file, the
+//     runs zh-CN): spaced without run defaults, with doNotCompress,
+//     compressPunctuation or themeFontLang en-US; unspaced (gaps under
+//     0.6 points) with run defaults of eastAsia en-US, or of theme fonts
+//     and no language.
+//   - litho/docx para-text-alignment and intl-cjk-layout, of eastAsia
+//     en-US defaults and mode 15: Word spaces no boundary between Han and
+//     Latin text, none over 0.25 points; the corpus documents of zh-CN,
+//     zh-TW or ja-JP defaults (columns1.docx, A4.docx, stress019.docx,
+//     chtoutline.docx and the rest of the 14) are spaced.
+func (d *document) eastAsianDefaults() bool {
+	if d.styles == nil || !d.styles.runDefaults {
+		return true
+	}
+	l := d.styles.defRun.langEastAsia
+	if l == nil {
+		return false
+	}
+	switch langScript(*l) {
+	case "Hans", "Hant", "Jpan", "Hang":
+		return true
+	}
+	return false
 }
 
 // wordAutospace returns the space, in points, Word puts between East
