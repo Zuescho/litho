@@ -440,6 +440,44 @@ func TestRead_Drawings(t *testing.T) {
 	}
 }
 
+// TestRead_SVGPictureByItsContent locks that a picture is told SVG as
+// [imagefile.Sniff] tells it, whatever its opening: an XML declaration,
+// comments and a DOCTYPE whose internal subset declares an entity it
+// uses, before an svg root; and that an XML file of another root holding
+// an svg element is no SVG picture.
+//
+// # Corpus evidence
+//
+//   - probe, svg: LibreOffice in gotenberg/gotenberg:9.10.3 draws each
+//     such SVG in an ODS, whatever its name and manifest media type, and
+//     draws nothing for an XHTML file holding an svg element.
+func TestRead_SVGPictureByItsContent(t *testing.T) {
+	const root = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="30" height="10" fill="&c;"/></svg>`
+	const subset = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY c "#008000">]>` + "\n"
+	const decl, comment = `<?xml version="1.0" encoding="UTF-8"?>` + "\n", "<!-- Generator: Adobe Illustrator 24.0.0, SVG Export Plug-In -->\n"
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{"declaration, comment, DOCTYPE with an entity", decl + comment + subset + root, true},
+		{"comment first", comment + subset + root, true},
+		{"DOCTYPE first", subset + root, true},
+		{"a long licence comment", decl + "<!-- " + strings.Repeat("licence text ", 400) + "-->\n" + subset + root, true},
+		{"an XHTML root holding an svg", decl + `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + strings.ReplaceAll(root, "&c;", "#008000") + `</body></html>`, false},
+	} {
+		content := `<office:document-content ` + nsDecl + `><office:body><office:spreadsheet><table:table table:name="S"><table:shapes>` +
+			`<draw:frame svg:width="1in" svg:height="1in"><draw:image xlink:href="Pictures/a"/></draw:frame></table:shapes></table:table></office:spreadsheet></office:body></office:document-content>`
+		doc, _ := read(t, zipOf(t, "mimetype", "application/vnd.oasis.opendocument.spreadsheet", "content.xml", content, "Pictures/a", tc.data))
+		ds := doc.Sheets[0].Drawings
+		if len(ds) != 1 {
+			t.Fatalf("%s: drawings %+v", tc.name, ds)
+		}
+		if got := ds[0].Picture != nil && ds[0].Picture.Vector != nil; got != tc.want {
+			t.Errorf("%s: drawn %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestRead_Metafiles locks what each metafile format draws: EMF and WMF
 // as vector pictures, SVM not at all, with a warning, its frame keeping
 // its place.
