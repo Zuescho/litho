@@ -562,7 +562,8 @@ func nameEnd(s []byte, i int) int {
 	for j < len(s) {
 		c := s[j]
 		letter := c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c == '_' || c == ':' || c >= 0x80
-		if !letter && (j == i || !(c >= '0' && c <= '9' || c == '-' || c == '.')) {
+		other := c >= '0' && c <= '9' || c == '-' || c == '.'
+		if !letter && (j == i || !other) {
 			break
 		}
 		j++
