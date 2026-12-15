@@ -190,6 +190,12 @@
     "require": ["Comments at one point."],
     "why": "5,000 comments at one point, written as annotations: the page keeps the 2,048 marks a page holds, with a warning, as sheets and slides do, instead of failing the conversion."
   },
+  "html-fixed-box-pages": {
+    "result": "ErrConvertInputTooLarge",
+    "max_rss_mib": 1792,
+    "max_seconds": 20,
+    "why": "A fixed box of 16,000 small boxes over a document of about 2,000 pages: each page paints copies of them, 32 million fragments in all; the copies are charged as the pages are assembled, so the refusal comes at the budget and the process peaks near 1.4 GiB, not past 2 GiB with the copies made uncharged."
+  },
   "html-coloured-spans": {
     "result": "pdf",
     "require": ["Coloured spans."],

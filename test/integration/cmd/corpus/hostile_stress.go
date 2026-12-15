@@ -96,6 +96,9 @@ const (
 	// frames place, each under a luminance of its own: 3.2 billion pixels
 	// redrawn, six times what a conversion's effects may paint.
 	stressAdjustedSide, stressAdjustedPlaces = 4000, 200
+	// stressFixedBoxes boxes make a fixed box, which every page of a
+	// document stressFixedInches inches tall paints again.
+	stressFixedBoxes, stressFixedInches = 16_000, 20_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -144,6 +147,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-svg-foreign-markers", "index.html", writeStressPage(stressSVGForeignMarkers)},
 		stressDoc{"html-svg-styles", "index.html", writeStressPage(stressSVGStyles)},
 		stressDoc{"html-bordered-spans", "index.html", writeStressPage(stressBorderedSpanPage)},
+		stressDoc{"html-fixed-box-pages", "index.html", writeStressPage(stressFixedBoxPage)},
 		stressDoc{"ods-formula-doubling", "index.ods", writeStressFile("index.ods", stressFormulaDoubling)},
 		stressDoc{"ods-many-sheets", "index.ods", writeStressFile("index.ods", stressManySheets)},
 		stressDoc{"odp-spans-alike", "index.odp", writeStressFile("index.odp", stressSpansAlike)},
@@ -819,6 +823,14 @@ func stressParagraphStylesDocx() ([]byte, error) {
 func stressBorderedSpanPage() string {
 	return `<!doctype html><p>Nested bordered boxes.</p><p>` + strings.Repeat(`<span style="border:1px solid">`, stressBorderedSpans) +
 		strings.Repeat("word<br>", stressBorderedLines) + strings.Repeat(`</span>`, stressBorderedSpans) + "</p>\n"
+}
+
+// stressFixedBoxPage returns a fixed box of stressFixedBoxes small boxes
+// over a document stressFixedInches inches tall: every page paints the
+// box again, about 2,000 copies of each of its boxes.
+func stressFixedBoxPage() string {
+	return fmt.Sprintf(`<!doctype html><style>.f{position:fixed;top:0;left:0;width:300px} .f i{display:inline-block;width:1px;height:1px;background:red}</style>`+
+		`<div class="f">%s</div><p>Fixed boxes.</p><div style="height:%din"></div>`+"\n", strings.Repeat("<i></i>", stressFixedBoxes), stressFixedInches)
 }
 
 // stressODFNS declares the namespaces of the flat OpenDocument probes.
