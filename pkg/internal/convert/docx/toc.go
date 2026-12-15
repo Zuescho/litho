@@ -1083,6 +1083,12 @@ func (d *document) fillTOCs(secs []*section) {
 		f.s.breakNext, f.s.breakColumn, f.s.stray, f.s.open = false, false, nil, nil
 		var blocks []blockNode
 		for _, it := range d.items(f) {
+			// An entry is the unit between two checks of the context: it
+			// may copy a long heading.
+			if err := d.ctx.Err(); err != nil {
+				d.stop(err)
+				break
+			}
 			if t.entries >= office.MaxIndexEntries {
 				d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the tables of contents hold more than %d entries; the rest are left out", office.MaxIndexEntries))
 				break
