@@ -944,6 +944,11 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			}
 			rn.Children = append(rn.Children, cn)
 		}
+		// The margins count before alignRowTops grows a cell's top padding
+		// for its row's borders.
+		if row.props.height != nil && row.props.hRule != "auto" && row.props.hRule != "exact" {
+			d.leastBeyondMargins(rn)
+		}
 		d.alignRowTops(rn.Children, spaced)
 		if isHeader {
 			header = append(header, rn)
@@ -1315,6 +1320,45 @@ func (d *document) alignRowTops(cells []*layout.Node, spaced bool) {
 			c.Style = d.share(&st)
 		}
 	}
+}
+
+// leastBeyondMargins grows the least height of the row rn by the top and
+// bottom margins of its cells: Word reads a trHeight without a rule or of
+// rule atLeast (ECMA-376 Part 1, 17.4.81) as the least height of the
+// row's content, its cells' top and bottom margins standing outside it,
+// with or without borders, in every compatibility mode. The cell whose
+// margins add the most sets it. The row's style is shared: it takes a
+// changed copy.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d60a- and d60b-docx-row-height-margins (compatibility
+//     modes 12 and 15), printed by Word for the web: rows of trHeight 282
+//     twips (14.1 points) holding one 11.5 point line, with top and bottom
+//     margins of 39 twips, step 18.0 points without borders and 18.75 with
+//     0.75 point ones; trHeight 600 with the same margins 33.9; margins of
+//     120 twips 26.0; trHeight 282 atLeast with the margins from
+//     tblCellMar 18.0; rows without trHeight 15.4 (the line and the
+//     margins).
+//   - poi/docx 60329: Word steps its one-line rows of trHeight 282 and
+//     39 twip margins 18.0 points apart, its two-line rows 26.9.
+func (d *document) leastBeyondMargins(rn *layout.Node) {
+	add := 0.0
+	for _, c := range rn.Children {
+		if c.Style == nil {
+			continue
+		}
+		top, bottom := c.Style.Padding[css.Top], c.Style.Padding[css.Bottom]
+		if top.Kind == css.Points && bottom.Kind == css.Points {
+			add = max(add, top.Value+bottom.Value)
+		}
+	}
+	if add <= 0 || rn.Style.Height.Kind != css.Points {
+		return
+	}
+	st := *rn.Style
+	st.Height = css.Pts(st.Height.Value + add)
+	rn.Style = d.share(&st)
 }
 
 // spaceCells separates the cells of the table st by its cell spacing

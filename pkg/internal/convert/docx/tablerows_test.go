@@ -102,3 +102,51 @@ func TestTable_LastRowKeptWithNext(t *testing.T) {
 		}
 	}
 }
+
+// TestRowLeastHeight_BeyondMargins locks that a row's least height leaves
+// its cells' top and bottom margins out: one-line rows of trHeight 282
+// twips (14.1 points), with or without rule atLeast, and margins of 39
+// twips step 14.1 + 3.9 = 18.0 points; an exact row keeps its height.
+func TestRowLeastHeight_BeyondMargins(t *testing.T) {
+	t.Parallel()
+	const mar = `<w:tcMar><w:top w:w="39" w:type="dxa"/><w:bottom w:w="39" w:type="dxa"/></w:tcMar>`
+	for _, tc := range []struct {
+		name, rule string
+		pitch      float64
+	}{
+		{"no rule", "", 18.0},
+		{"at least", ` w:hRule="atLeast"`, 18.0},
+		{"exact", ` w:hRule="exact"`, 14.1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			row := func(text string) string {
+				return `<w:tr><w:trPr><w:trHeight w:val="282"` + tc.rule + `/></w:trPr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/>` + mar +
+					`</w:tcPr><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:rPr><w:sz w:val="20"/></w:rPr><w:t>` + text + `</w:t></w:r></w:p></w:tc></w:tr>`
+			}
+			body := `<w:tbl><w:tblPr><w:tblW w:w="4000" w:type="dxa"/></w:tblPr><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid>` + row("one") + row("two") + `</w:tbl><w:p/>`
+			doc := convertBytes(t, docx(t, body, nil), office.Options{})
+			var ys []float64
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						if len(ys) == 0 || v.Origin.Y != ys[len(ys)-1] {
+							ys = append(ys, v.Origin.Y)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(doc.Pages[0].Content)
+			if len(ys) < 2 {
+				t.Fatalf("%d baselines, want 2", len(ys))
+			}
+			if got := ys[1] - ys[0]; got < tc.pitch-0.06 || got > tc.pitch+0.06 {
+				t.Errorf("rows %.3f points apart, want %.2f", got, tc.pitch)
+			}
+		})
+	}
+}
