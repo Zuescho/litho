@@ -118,3 +118,49 @@ func TestFlattenTagsCommit_StopsAmongOwners(t *testing.T) {
 		t.Fatalf("ended at the first element: %v, want context.DeadlineExceeded", err)
 	}
 }
+
+// TestFlattenForm_DeadlineNeverLeavesAHalfFlattenedTree pins that a flatten
+// whose context ends at any of its checks either fails with the context's
+// error or rewrites every Form element the flatten emptied of its widget. A
+// lookup the deadline failed read as the document's own state: an unreadable
+// structure root as an untagged document, which flattened the widgets and left
+// the Form elements naming them, and an unreadable appearance as a widget
+// litho cannot draw, which failed as the document's fault.
+func TestFlattenForm_DeadlineNeverLeavesAHalfFlattenedTree(t *testing.T) {
+	t.Parallel()
+	const boxes = 4
+	data := taggedCheckBoxesPDF(boxes)
+	sawDeadline := false
+	for after := int64(0); ; after++ {
+		doc, err := document.NewDocument(context.Background(), bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		alloc := writer.NewObjAllocator(doc.HighestObjectNumber(context.Background()))
+		ctx := &endingContext{Context: context.Background(), after: after}
+		err = FlattenFormWith(ctx, alloc, doc, FlattenOptions{})
+		if err != nil {
+			if !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("ending after %d checks: %v, want context.DeadlineExceeded", after, err)
+			}
+			sawDeadline = true
+			continue
+		}
+		for i := range boxes {
+			num := 10 + 2*i
+			elem, ok := alloc.Pending()[num].(ast.PdfDict)
+			if !ok {
+				t.Fatalf("ending after %d checks: the flatten succeeded and left Form element %d unwritten", after, num)
+			}
+			if kid, ok := elem["K"].(ast.PdfDict); ok && kid["Type"] == ast.PdfName("OBJR") {
+				t.Fatalf("ending after %d checks: the flatten succeeded and Form element %d still names its widget", after, num)
+			}
+		}
+		if ctx.checks.Load() <= after {
+			if !sawDeadline {
+				t.Fatal("the flatten never checked its context")
+			}
+			return
+		}
+	}
+}

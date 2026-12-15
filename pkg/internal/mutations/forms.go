@@ -659,7 +659,19 @@ func FlattenForm(ctx context.Context, alloc *writer.ObjAllocator, doc *document.
 // (ISO 32000-1, 12.7.3.3) and the colours its /MK states (12.5.6.19). A value
 // litho cannot draw fails the flatten with [ErrFlattenIncomplete], naming the
 // field: a kept widget would outlive the form it belonged to.
-func FlattenFormWith(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, opts FlattenOptions) error {
+//
+// Once ctx is done it returns ctx's error, whatever the flatten made of the
+// lookups the ended context failed.
+func FlattenFormWith(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, opts FlattenOptions) (err error) {
+	// A lookup the context failed reads as what the document holds: an
+	// unreadable appearance as a widget litho cannot draw, which is the
+	// document's fault, an unreadable structure root as an untagged document,
+	// an unreadable parent tree as appearances to mark as artifacts.
+	defer func() {
+		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+			err = fmt.Errorf("flattening the form: %w", ctxErr)
+		}
+	}()
 	catalogRef, ok := CatalogRef(ctx, doc)
 	if !ok {
 		return fmt.Errorf("trailer missing /Root")
