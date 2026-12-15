@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -347,9 +348,36 @@ func imageFiles() []imageFile {
 // the default memory budget before it is built.
 const svgGroupFlood = 4_000_000
 
+// svgEntityLaughs is an SVG whose internal subset nests ten entities of
+// ten references each, the billion laughs: 10^10 copies of "lol" once
+// expanded.
+func svgEntityLaughs() []byte {
+	var b strings.Builder
+	b.WriteString(`<!DOCTYPE svg [<!ENTITY l0 "lol">`)
+	for i := 1; i <= 10; i++ {
+		fmt.Fprintf(&b, `<!ENTITY l%d "%s">`, i, strings.Repeat(fmt.Sprintf("&l%d;", i-1), 10))
+	}
+	b.WriteString(`]><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text>&l10;</text></svg>`)
+	return []byte(b.String())
+}
+
+// svgEntityDeclarations is an SVG whose internal subset declares 900,000
+// entities of names up to five characters, 16 MB, under the size a
+// drawing may have.
+func svgEntityDeclarations() []byte {
+	var b strings.Builder
+	b.WriteString(`<!DOCTYPE svg [`)
+	for i := range 900_000 {
+		fmt.Fprintf(&b, `<!ENTITY e%s "">`, strconv.FormatInt(int64(i), 36))
+	}
+	b.WriteString(`]><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"/>`)
+	return []byte(b.String())
+}
+
 // imageHostile lists the hostile files of the image corpus: each format's
-// file cut in half, a pixel bomb in each format, a TIFF whose chain of
-// pages loops, an icon whose image lies outside it, the formats litho
+// file cut in half, a pixel bomb in each format, SVG files whose tree or
+// whose entities expand past what a drawing may hold, a TIFF whose chain
+// of pages loops, an icon whose image lies outside it, the formats litho
 // does not read, and decompression bombs inside a TIFF strip and a PNG.
 func imageHostile() []imageFile {
 	cut := func(name, ext string, data func() []byte) imageFile {
@@ -388,6 +416,18 @@ func imageHostile() []imageFile {
 		{name: "svg-group-flood", ext: "svg", data: func() []byte {
 			return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">` + strings.Repeat("<g/>", svgGroupFlood) + `</svg>`)
 		}},
+		{name: "svg-entity-laughs", ext: "svg", data: svgEntityLaughs},
+		{name: "svg-entity-quadratic", ext: "svg", data: func() []byte {
+			return []byte(`<!DOCTYPE svg [<!ENTITY b "` + strings.Repeat("x", 1_000_000) + `">]><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text>` +
+				strings.Repeat("&b;", 10_000) + `</text></svg>`)
+		}},
+		{name: "svg-entity-ring", ext: "svg", data: func() []byte {
+			return []byte(`<!DOCTYPE svg [<!ENTITY a "a&b;"><!ENTITY b "b&a;">]><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text>&a;</text></svg>`)
+		}},
+		{name: "svg-entity-self", ext: "svg", data: func() []byte {
+			return []byte(`<!DOCTYPE svg [<!ENTITY s "s&s;&s;">]><svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><text>&s;</text></svg>`)
+		}},
+		{name: "svg-entity-declarations", ext: "svg", data: svgEntityDeclarations},
 		{name: "tiff-loop", ext: "tif", data: imagetest.LoopingTIFF},
 		{name: "ico-outside", ext: "ico", data: imagetest.ICOOutside},
 		{name: "unsupported-heif", ext: "png", data: func() []byte { return []byte("\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic") }},

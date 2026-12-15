@@ -61,6 +61,31 @@
     "result": "ErrConvertMalformed",
     "why": "Text named as a PNG: the format is read from the bytes, never from the name."
   },
+  "svg-entity-declarations": {
+    "result": "ErrConvertInputTooLarge",
+    "max_seconds": 5,
+    "why": "An SVG whose internal DTD subset declares 900,000 entities in 16 MB: refused at the 4,097th declaration, before the table of names grows."
+  },
+  "svg-entity-laughs": {
+    "result": "ErrConvertMalformed",
+    "max_seconds": 5,
+    "why": "The billion laughs: ten entities of ten references each, 10^10 copies of a word once expanded; refused at the eleventh expansion one reference sets off, as Chromium refuses it (\"Entity too big\")."
+  },
+  "svg-entity-quadratic": {
+    "result": "ErrConvertInputTooLarge",
+    "max_seconds": 5,
+    "why": "One entity of 1,000,000 bytes referenced 10,000 times, 10 GB once expanded: the expansion is measured before it is written and refused past the 16 MiB a drawing may hold, before a byte of it is held."
+  },
+  "svg-entity-ring": {
+    "result": "ErrConvertMalformed",
+    "max_seconds": 5,
+    "why": "Two entities that refer to each other: refused at the eleventh expansion, as Chromium refuses a ring (XML 1.0, 4.1, WFC: No Recursion)."
+  },
+  "svg-entity-self": {
+    "result": "ErrConvertMalformed",
+    "max_seconds": 5,
+    "why": "An entity whose value refers to itself twice: refused at the eleventh expansion, as Chromium refuses it."
+  },
   "svg-group-flood": {
     "result": "ErrConvertInputTooLarge",
     "max_seconds": 5,
