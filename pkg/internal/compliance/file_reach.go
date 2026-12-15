@@ -429,6 +429,12 @@ func (w *structValueWalk) children(ctx context.Context, site propertyListSite, n
 			return
 		}
 		for _, kid := range kids {
+			// An element can list every cell of a large table as its kids,
+			// and a lookup the ended context fails only moves on to the
+			// next one.
+			if ctx.Err() != nil {
+				return
+			}
 			elem, err := document.ResolveDict(ctx, w.doc, kid)
 			if err != nil || elem == nil {
 				continue

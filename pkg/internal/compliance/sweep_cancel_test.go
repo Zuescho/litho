@@ -5,9 +5,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 )
 
@@ -113,5 +115,44 @@ func TestResolveAllObjects_ReportsCancel(t *testing.T) {
 	ctx := &endingContext{Context: context.Background(), after: 3}
 	if err := resolveAllObjects(ctx, doc, newObjectSweep(doc, nil, "PDF/A-2b")); !errors.Is(err, context.Canceled) {
 		t.Fatalf("cancelled sweep: %v, want context.Canceled", err)
+	}
+}
+
+// TestStructValueWalk_StopsBetweenKids pins that the walk of a /K array stops
+// at the first kid after the context ends. A lookup on the ended context
+// fails, so the walk read nothing more, but it went on to try every kid of an
+// element listing every cell of a large table. The test counts the walk's
+// looks at the context, not time.
+func TestStructValueWalk_StopsBetweenKids(t *testing.T) {
+	t.Parallel()
+	const kids = 2000
+	objs := []string{"<< /Type /Catalog /Pages 2 0 R >>", "<< /Type /Pages /Kids [] /Count 0 >>", ""}
+	refs := make([]string, kids)
+	for i := range kids {
+		refs[i] = fmt.Sprintf("%d 0 R", i+4)
+		objs = append(objs, "<< /Type /StructElem /S /TD /P 3 0 R /Lang (en) >>")
+	}
+	objs[2] = fmt.Sprintf("<< /Type /StructElem /S /Table /K [%s] >>", strings.Join(refs, " "))
+	doc := sweepDoc(t, objs, "%d 0 obj")
+	table, err := document.ResolveDict(context.Background(), doc, ast.PdfIndirectRef{ObjectNum: 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	live := &structValueWalk{doc: doc, seen: make(map[int]bool)}
+	live.children(context.Background(), propertyListSite{objNum: 3}, table, 0)
+	if len(live.values) != 2*kids {
+		t.Fatalf("live context: %d values, want %d", len(live.values), 2*kids)
+	}
+	ctx := &endingContext{Context: context.Background(), after: 100}
+	w := &structValueWalk{doc: doc, seen: make(map[int]bool)}
+	w.children(ctx, propertyListSite{objNum: 3}, table, 0)
+	if len(w.values) >= kids {
+		t.Fatalf("cancelled walk: %d values, want it to stop well before %d kids", len(w.values), kids)
+	}
+	// The walk ends at the check that first reports the cancel, and its
+	// callers each look once more on the way out.
+	if checks := ctx.checks.Load(); checks > ctx.after+10 {
+		t.Fatalf("cancelled walk looked at the context %d times after it ended, want it to stop at the next kid", checks-ctx.after)
 	}
 }
