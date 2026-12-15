@@ -170,7 +170,7 @@ func (r *inlineFileSpecAF) repair(_ int, _ string, spec ast.PdfDict) (ast.PdfObj
 // number of repaired dicts and the sorted object numbers of all filespecs.
 func fixAFOnAllFilespecs(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) (int, []int) {
 	var objNums []int
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if ctx.Err() != nil {
 			break
 		}

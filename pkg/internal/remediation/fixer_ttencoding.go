@@ -52,7 +52,7 @@ func fixTrueTypeEncoding(ctx context.Context, alloc *writer.ObjAllocator, doc *d
 
 	count, dropped := 0, 0
 	shown := &shownCodes{alloc: alloc, doc: doc}
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

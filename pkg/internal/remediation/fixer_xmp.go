@@ -191,7 +191,7 @@ func fixComponentMetadata(ctx context.Context, alloc *writer.ObjAllocator, doc *
 	// sweptObjects yields in object-number order, so the emitted fix notes and
 	// the destination object numbering stay deterministic across runs.
 	var fixes []string
-	for objNum := range sweptObjects(doc) {
+	for objNum := range sweptObjects(ctx, doc) {
 		if objNum == 0 || objNum == catalogMetaNum {
 			continue
 		}

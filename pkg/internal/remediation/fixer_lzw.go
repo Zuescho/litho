@@ -90,7 +90,7 @@ func fixLZW(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Docum
 	var count int
 	renamed := make(map[int]string)
 
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

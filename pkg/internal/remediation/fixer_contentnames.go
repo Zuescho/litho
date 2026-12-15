@@ -214,7 +214,7 @@ func (s *objectScan) defaultAppearance(ctx context.Context, alloc *writer.ObjAll
 // its rewrite both take this walk, and see the same objects.
 func everyObject(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, visit func(objNum int, obj ast.PdfObject)) error {
 	defined := make(map[int]bool)
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return err
 		}

@@ -66,7 +66,7 @@ func fixCMapFlatten(ctx context.Context, alloc *writer.ObjAllocator, doc *docume
 	var fixes []string
 	done := make(map[int]bool)
 	embedded := make(map[ast.PdfName]ast.PdfIndirectRef)
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

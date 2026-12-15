@@ -74,7 +74,7 @@ func fixCIDSystemInfo(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	count := 0
 	aligned := 0
 	wmode := 0
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

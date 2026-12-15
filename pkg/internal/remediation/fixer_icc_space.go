@@ -133,7 +133,7 @@ func v2ProfileStream(dict ast.PdfDict, v2 []byte) ast.PdfStream {
 // form.
 func collectICCBasedProfiles(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) ([]ast.PdfIndirectRef, error) {
 	found := make(map[int]ast.PdfIndirectRef)
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

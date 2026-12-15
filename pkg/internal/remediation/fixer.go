@@ -240,7 +240,16 @@ var registry = []fixer{
 //   - All corpora: over the PDF/A-1b and PDF/A-2b remediations, default and
 //     aggressive, of 249 files, among them the 6 whose table leaves out other
 //     objects, no output changes.
-func sweptObjects(doc *document.Document) iter.Seq2[int, xref.XRefEntry] {
+//
+// Once ctx is done the sweep yields nothing: the first range of a Document
+// copies and orders every entry before the loop body can look at ctx, and the
+// fixers run one after the other, each sweeping the whole index. A
+// remediation whose context ended returns its error, whatever the fixers
+// made.
+func sweptObjects(ctx context.Context, doc *document.Document) iter.Seq2[int, xref.XRefEntry] {
+	if ctx.Err() != nil {
+		return func(func(int, xref.XRefEntry) bool) {}
+	}
 	return doc.OpenedXRefEntries()
 }
 
@@ -291,7 +300,7 @@ func walkNumberedObjects(
 	arrayFn func(int, ast.PdfArray) (ast.PdfArray, bool),
 ) (int, error) {
 	count := 0
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return count, err
 		}

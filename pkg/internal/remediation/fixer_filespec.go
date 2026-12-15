@@ -39,7 +39,7 @@ func matchFileSpecFUF(v compliance.Violation) bool {
 //     and kept its ISO 19005-4, 6.9 t2 finding after a PDF/A-4 remediation.
 func fixFileSpecFUF(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, _ Options, _ []compliance.Violation, _ string) ([]string, error) {
 	var count int
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

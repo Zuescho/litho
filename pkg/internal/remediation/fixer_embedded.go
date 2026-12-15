@@ -88,7 +88,7 @@ func fixEmbeddedSubtype(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 			walkEmbeddedFileTree(ctx, alloc, doc, efDict, &count, make(map[int]bool), 0)
 		}
 	}
-	for objNum, entry := range sweptObjects(doc) {
+	for objNum, entry := range sweptObjects(ctx, doc) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}

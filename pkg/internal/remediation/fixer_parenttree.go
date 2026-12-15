@@ -71,7 +71,7 @@ func fixParentTree(ctx context.Context, alloc *writer.ObjAllocator, doc *documen
 	// live outside the reachable /K chains while remediation rounds are in
 	// flight.
 	perPage := make(map[int]map[int]ast.PdfIndirectRef)
-	for objNum := range sweptObjects(doc) {
+	for objNum := range sweptObjects(ctx, doc) {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
