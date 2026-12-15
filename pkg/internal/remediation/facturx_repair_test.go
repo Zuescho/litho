@@ -3,6 +3,7 @@ package remediation
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"testing"
@@ -247,4 +248,58 @@ func cyclePDFRemediation(t *testing.T) []byte {
 	}
 	fmt.Fprintf(&buf, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objs)+1, xref)
 	return buf.Bytes()
+}
+
+// TestRepairHybridInvoice_EndedContextIsNoMissingInvoice pins that a repair
+// whose context ends at any of its checks either repairs the invoice or fails
+// with the context's error. A lookup the ended context failed read as no
+// invoice attachment, which the caller reports as the document's fault.
+func TestRepairHybridInvoice_EndedContextIsNoMissingInvoice(t *testing.T) {
+	t.Parallel()
+	data := repairPDF()
+	for after := int64(0); ; after++ {
+		doc, err := document.NewDocument(context.Background(), bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := &endingContext{Context: context.Background(), after: after}
+		fixes, err := RepairHybridInvoice(ctx, doc, writer.NewObjAllocator(5))
+		if err != nil {
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("context ended after %d checks: err = %v, want context.Canceled", after, err)
+			}
+			continue
+		}
+		if len(fixes) == 0 {
+			t.Fatalf("context ended after %d checks: fixes %q and no error, want the four repairs", after, fixes)
+		}
+		return
+	}
+}
+
+// TestHasHybridInvoice_EndedContextIsNoMissingInvoice pins that the search
+// for the invoice attachment, which a paired repair runs before its PDF/UA
+// pass, finds the attachment or fails with the context's error whatever check
+// the context ends at.
+func TestHasHybridInvoice_EndedContextIsNoMissingInvoice(t *testing.T) {
+	t.Parallel()
+	data := repairPDF()
+	for after := int64(0); ; after++ {
+		doc, err := document.NewDocument(context.Background(), bytes.NewReader(data), int64(len(data)), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx := &endingContext{Context: context.Background(), after: after}
+		found, err := HasHybridInvoice(ctx, doc)
+		if err != nil {
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("context ended after %d checks: err = %v, want context.Canceled", after, err)
+			}
+			continue
+		}
+		if !found {
+			t.Fatalf("context ended after %d checks: no invoice found and no error", after)
+		}
+		return
+	}
 }

@@ -2929,7 +2929,11 @@ func (w *Writer) RepairFacturX(ctx context.Context, opts ...RemediateOption) (_ 
 	// The PDF/UA engine runs first, and would remediate a document the repair
 	// then refuses: the refusal comes before it.
 	pair.first = func(ctx context.Context, doc *document.Document) error {
-		if !remediation.HasHybridInvoice(ctx, doc) {
+		found, err := remediation.HasHybridInvoice(ctx, doc)
+		if err != nil {
+			return err
+		}
+		if !found {
 			return ErrNoInvoiceAttachment
 		}
 		return nil

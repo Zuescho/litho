@@ -3,6 +3,7 @@ package remediation
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -39,19 +40,21 @@ var hybridInvoiceNames = []hybridInvoiceName{
 
 // HasHybridInvoice reports whether doc embeds an attachment named after a
 // known hybrid-invoice convention, the attachment [RepairHybridInvoice]
-// repairs. It writes nothing.
-func HasHybridInvoice(ctx context.Context, doc *document.Document) bool {
-	catalogRef, ok := catalogRefForFixer(ctx, doc)
-	if !ok {
-		return false
+// repairs. It writes nothing. Once ctx is done it returns ctx's error, since a
+// lookup the ended context failed reads as no attachment.
+func HasHybridInvoice(ctx context.Context, doc *document.Document) (bool, error) {
+	found := false
+	if catalogRef, ok := catalogRefForFixer(ctx, doc); ok {
+		alloc := writer.NewObjAllocator(0)
+		if catalogDict := resolveFromAllocOrDoc(ctx, alloc, doc, catalogRef); catalogDict != nil {
+			_, _, specDict := locateInvoiceAttachment(ctx, alloc, doc, catalogDict)
+			found = specDict != nil
+		}
 	}
-	alloc := writer.NewObjAllocator(0)
-	catalogDict := resolveFromAllocOrDoc(ctx, alloc, doc, catalogRef)
-	if catalogDict == nil {
-		return false
+	if err := ctx.Err(); err != nil {
+		return false, fmt.Errorf("looking for the hybrid invoice: %w", err)
 	}
-	_, _, specDict := locateInvoiceAttachment(ctx, alloc, doc, catalogDict)
-	return specDict != nil
+	return found, nil
 }
 
 // RepairHybridInvoice fixes the PDF-container half of a received hybrid
@@ -60,7 +63,16 @@ func HasHybridInvoice(ctx context.Context, doc *document.Document) bool {
 // payload is business data and is never touched; XSD or Schematron
 // violations inside it stay residual. Returns the fix descriptions, or
 // nil when no known invoice attachment exists.
-func RepairHybridInvoice(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) ([]string, error) {
+//
+// Once ctx is done it returns ctx's error: an attachment whose lookup the
+// ended context failed reads as no attachment, which the caller reports as
+// the document's fault.
+func RepairHybridInvoice(ctx context.Context, doc *document.Document, alloc *writer.ObjAllocator) (_ []string, err error) {
+	defer func() {
+		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
+			err = fmt.Errorf("repair hybrid invoice: %w", ctxErr)
+		}
+	}()
 	if err := reserveDefinedObjects(ctx, doc, alloc); err != nil {
 		return nil, fmt.Errorf("repair hybrid invoice: %w", err)
 	}
