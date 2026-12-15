@@ -121,6 +121,9 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("laying out: %w", err)
 	}
+	if e.err != nil {
+		return nil, e.err
+	}
 	if len(res.Pages) > e.maxPages {
 		return nil, fmt.Errorf("%w: %d, at most %d", limits.ErrTooManyPages, len(res.Pages), e.maxPages)
 	}
@@ -308,10 +311,11 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 		defer func() { e.backdropGround = nil }()
 	}
 	perPage := e.distribute(d, 0, n, used, free)
+	e.chargeCopied(0, true)
 	for k := range n {
 		// A page is the unit between two checks of the context: its
 		// margin content is laid out anew on each.
-		if e.ctx.Err() != nil {
+		if e.ctx.Err() != nil || e.err != nil {
 			return pages[:k]
 		}
 		pb := e.assembledBox(k, fitH)
@@ -440,8 +444,15 @@ func (e *engine) distribute(it *ditem, depth, n int, used map[*typeset.StructEle
 			e.repeat(k, depth, n, used, out)
 			continue
 		}
+		if e.err != nil {
+			return out
+		}
 		if k.group {
 			sub := e.distribute(k, depth+1, n, used, free)
+			if len(sub) > 1 {
+				// The group is rebuilt on each page it reaches.
+				e.chargeCopied(int64(len(sub)-1)*groupCopyCost, false)
+			}
 			for _, p := range slices.Sorted(mapKeys(sub)) {
 				frags := sub[p]
 				if depth+1 >= maxGroupDepth {
@@ -485,6 +496,7 @@ func (e *engine) distribute(it *ditem, depth, n int, used map[*typeset.StructEle
 			}
 			if p1 > p0 {
 				f = cloneFragment(f)
+				e.chargeCopied(copyCost(f), false)
 			}
 			markTree(f, used)
 			if depth == 0 && k.page >= 0 {
@@ -579,6 +591,9 @@ func (e *engine) repeat(it *ditem, depth, n int, used map[*typeset.StructElem]bo
 		from = int(it.fx.from)
 	}
 	for p := from; p < n; p++ {
+		if e.err != nil {
+			return
+		}
 		if e.pageFrags[p]+leaves > maxPageFragments {
 			e.warnOnce(warn.LimitReached, warn.Omitted, fmt.Sprintf("a page of more than %d fragments was cut short", maxPageFragments), e.pageTop(p))
 			continue
@@ -600,6 +615,10 @@ func (e *engine) repeat(it *ditem, depth, n int, used map[*typeset.StructElem]bo
 			for _, f := range frags {
 				markTree(f, used)
 			}
+		} else {
+			// Each page past the first paints copies of the box's
+			// fragments that hang from no structure element.
+			e.chargeCopied(groupCopyCost+copiedCost(frags), false)
 		}
 		out[p] = append(out[p], &typeset.Group{
 			Transform: move,

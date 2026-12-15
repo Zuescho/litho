@@ -175,6 +175,9 @@ type engine struct {
 	// (drawcost.go); pending what the painter emitted since its last
 	// charge.
 	drawn, pending int64
+	// copied is what the copies the assembly of the pages made since its
+	// last charge hold (drawcost.go).
+	copied int64
 	// owed is what the engine took over of the charges of the vector
 	// pictures it placed (Picture.Held), each put back on release; taken
 	// is the part of drawn it covers and handover the part the display

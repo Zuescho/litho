@@ -181,3 +181,54 @@ func TestSettleDrawn_GivesBackWhatTheListDoesNotHold(t *testing.T) {
 		t.Errorf("the budget holds %d bytes once the engine is released", b.Held())
 	}
 }
+
+// TestAssemble_ChargesThePagesCopies checks that the copies the assembly
+// of the pages makes are charged as it makes them: the fragments of a
+// fixed box repeated on every page, and boxes taller than many pages
+// copied on each. The same document on one page charges the rest.
+func TestAssemble_ChargesThePagesCopies(t *testing.T) {
+	const pages = 50
+	red := css.Color{R: 1, A: 1}
+	docs := []struct {
+		name string
+		root func(pages int) *Node
+		// copies is what the copies of the document on pages pages
+		// hold past those of its one-page form.
+		copies int64
+	}{
+		{"a fixed box", func(pages int) *Node {
+			fixed := el(sty(width(40), func(s *css.Style) { s.Position = css.Fixed; s.Top = css.Pts(0) }))
+			for range 2000 {
+				fixed.Children = append(fixed.Children, square(1, 1, red, display(css.InlineBlock)))
+			}
+			return doc(fixed, square(10, float64(40*pages), css.Color{}))
+		}, (pages - 1) * 2000 * leafCopyCost},
+		{"tall boxes", func(pages int) *Node {
+			var boxes []*Node
+			for range 200 {
+				boxes = append(boxes, square(1, float64(40*pages), red, abs(0, auto, auto, 0)))
+			}
+			return doc(boxes...)
+		}, (pages - 1) * 200 * leafCopyCost},
+	}
+	fonts := ahem(t)
+	peak := func(t *testing.T, root *Node) int64 {
+		t.Helper()
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		res, err := Layout(ctx, root, fonts, Options{Page: page(40, 40), MaxPages: 2 * pages})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Release()
+		return mem.Peak()
+	}
+	for _, d := range docs {
+		t.Run(d.name, func(t *testing.T) {
+			one, many := peak(t, d.root(1)), peak(t, d.root(pages))
+			if many-one < d.copies {
+				t.Errorf("the layout of %d pages peaked at %d bytes charged, %d past one page, under the %d its pages' copies hold", pages, many, many-one, d.copies)
+			}
+		})
+	}
+}

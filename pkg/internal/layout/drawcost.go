@@ -171,3 +171,55 @@ func (e *engine) settleDrawn(d *ditem) {
 		e.drawn = total
 	}
 }
+
+// Sizes of the fragments a page's assembly copies, in their allocation
+// size classes on a 64-bit platform, with their slot in a page's or a
+// group's content: a [typeset.Path] or a [typeset.Image] of 56 bytes, a
+// [typeset.Text] of 168 and a [typeset.Group] of 104.
+const (
+	leafCopyCost  = 64 + 16
+	textCopyCost  = 176 + 16
+	groupCopyCost = 112 + 16
+)
+
+// copyCost returns what a copy of f that shares what f points to holds:
+// its struct and its slot ([cloneFragment]).
+func copyCost(f typeset.Fragment) int64 {
+	switch f.(type) {
+	case *typeset.Text:
+		return textCopyCost
+	case *typeset.Group:
+		return groupCopyCost
+	}
+	return leafCopyCost
+}
+
+// copiedCost returns what the copies [adopt] or [engine.flatten] made of
+// frags hold: each fragment's struct and slot, groups' content at every
+// depth.
+func copiedCost(frags []typeset.Fragment) int64 {
+	var n int64
+	for _, f := range frags {
+		n += copyCost(f)
+		if g, ok := f.(*typeset.Group); ok {
+			n += copiedCost(g.Content)
+		}
+	}
+	return n
+}
+
+// chargeCopied counts n bytes of the copies the assembly of the pages
+// makes of what the display list already holds (a fragment that reaches
+// several pages, a group rebuilt on each, a fixed box repeated on every
+// page), charging them once they reach [emitChargeStep] and at the end of
+// the assembly (final): the display list is charged once, and a box that
+// reaches thousands of pages is copied on each. The engine holds the
+// charge until the layout drops it.
+func (e *engine) chargeCopied(n int64, final bool) {
+	e.copied += n
+	if e.copied >= emitChargeStep || final && e.copied > 0 {
+		n := e.copied
+		e.copied = 0
+		e.charge(n, "the pages' copies of the display list")
+	}
+}
