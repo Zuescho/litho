@@ -1267,6 +1267,43 @@ func (b *builder) powerPointShrunkAscent(ts text.Style, n, height float64) float
 	return officeGrid(max(height-descent, float64(height*s.typo)))
 }
 
+// spacedAscent is the share of a spaced line PowerPoint puts above its
+// baseline ([powerPointSpacedAscent]).
+const spacedAscent = 0.75
+
+// powerPointSpacedAscent reports whether a line of a body whose lines are
+// 1.2 times their size, spaced over 100% by a percentage or by an exact
+// height (ECMA-376 Part 1, 21.1.2.2.5 lnSpc, spcPct and spcPts), has its
+// baseline where PowerPoint puts it: [spacedAscent] of the line below its
+// top, on [officeGrid], whatever the face and the size; a percentage that
+// a saved reduction takes under 100% shrinks the line from above
+// ([powerPointShrinksFromAbove]). The lines of one size keep their pitch;
+// the first stands lower or higher in the box, and a line of another size
+// moves by a quarter of its own height and three quarters of the next
+// one's. Impress adds the room a spacing adds above the glyphs and takes
+// it off there.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: PowerPoint for the web sets the first of three one-line
+//     paragraphs, the print's scale taken out, round(0.75 x L') hundredths
+//     of an inch below the box's top, L' the spaced line: Calibri 12, 18
+//     and 36 and Arial 18 at 150% 23, 34, 68 and 34 steps; at an exact 20
+//     points 21 steps and an exact 30 points 31 steps in all four, Calibri
+//     36 included, whose single line is taller; at 150% less a saved
+//     reduction of 20% 20, 29, 59 and 29 steps. Arial's typographic share
+//     (0.776) puts 18 points at 150% and an exact 30 points a step lower
+//     (35, 32).
+//   - probe, pptx: a 20-point line, an empty line and two 44-point lines
+//     at 150% stand 104.57, 79.33 and 38.21 points apart, the last to a
+//     14-point line: a quarter of each line's height and three quarters of
+//     the next one's (104.4, 79.2, 38.7).
+//   - litho/pptx: text-spacing prints Calibri 12 at 150% 23 steps down
+//     and at an exact 30 points 31 steps.
+func powerPointSpacedAscent(doc *Document) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice
+}
+
 // officeTextGrid is the step, in points, a hundredth of an inch, PowerPoint
 // places the baseline of a text body's lines on below the line's top.
 const officeTextGrid = 0.72
@@ -1398,6 +1435,9 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 			lb.height = float64(lb.height * sf)
 		}
 		lb.ascent = a + lb.height - n
+		if !fontLines && powerPointSpacedAscent(b.doc) {
+			lb.ascent = officeGrid(float64(lb.height * spacedAscent))
+		}
 	case !numeric.PositiveFinite(prop) || prop == 1:
 		if sf >= 1 && !fontLines && powerPointSingleAscent(b.doc) {
 			lb.ascent = officeGrid(float64(n * b.lineShares(ts).line))
@@ -1424,6 +1464,12 @@ func (b *builder) lines(p *Paragraph, ts text.Style, f fit, fontLines bool, runs
 	default:
 		lb.height = float64(n * scaled(min(prop, maxLineSpacing)))
 		lb.ascent = a - (n - lb.height)
+		if !fontLines && powerPointSpacedAscent(b.doc) {
+			lb.ascent = officeGrid(float64(lb.height * spacedAscent))
+			if lb.height < n && powerPointShrinksFromAbove(b.doc) {
+				lb.ascent = b.powerPointShrunkAscent(ts, n, lb.height)
+			}
+		}
 	}
 	if least := p.LineSpacingAtLeast; least > lb.height && !math.IsInf(least, 0) {
 		// A line shorter than the floor grows to it, the room going above

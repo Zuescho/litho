@@ -42,11 +42,13 @@ func TestText_LinePlacement(t *testing.T) {
 	}{
 		{"single", []Paragraph{para("Hxg one", a20), two, para("Hxg four", a20)}, map[string]float64{"Hxg one": 47.79, "Hxg two": 71.79, "Hxg three": 95.79, "Hxg four": 119.79}},
 		{"forty", []Paragraph{para("Hxg one", arial(40)), para("Hxg four", arial(40))}, map[string]float64{"Hxg one": 67.23, "Hxg four": 115.23}},
-		{"prop150", []Paragraph{lined(para("A1", a20), 1.5, 0), lined(para("A2", a20), 1.5, 0)}, map[string]float64{"A1": 60.32, "A2": 96.32}},
+		// PowerPoint puts a spaced line's baseline three quarters of it
+		// down: 27.36 points at 150% ([powerPointSpacedAscent]).
+		{"prop150", []Paragraph{lined(para("A1", a20), 1.5, 0), lined(para("A2", a20), 1.5, 0)}, map[string]float64{"A1": 55.71, "A2": 91.71}},
 		// PowerPoint keeps the single line's descent at 80%: 15.12 points
 		// down ([powerPointShrinksFromAbove]).
 		{"prop80", []Paragraph{lined(para("A1", a20), 0.8, 0), lined(para("A2", a20), 0.8, 0)}, map[string]float64{"A1": 43.47, "A2": 62.67}},
-		{"exact30", []Paragraph{lined(para("A1", a20), 0, 30), lined(para("A2", a20), 0, 30)}, map[string]float64{"A1": 54.31, "A2": 84.30}},
+		{"exact30", []Paragraph{lined(para("A1", a20), 0, 30), lined(para("A2", a20), 0, 30)}, map[string]float64{"A1": 50.67, "A2": 80.67}},
 		// A closing line break leaves a line as tall as the end mark's
 		// size (sd-data/n759180.pptx: 13 points, end mark 5).
 		{"closing-break", []Paragraph{{Runs: []Run{{Text: "B0", Style: a20}, {Break: true, Style: a20}}, Style: arial(5)}, para("B1", a20)}, map[string]float64{"B0": 47.79, "B1": 77.79}},
@@ -624,6 +626,39 @@ func TestText_PowerPointSubtractsReduction(t *testing.T) {
 	} {
 		if got := pitch(tc.fallback, tc.prop, tc.exact); !near(got, tc.want, 0.01) {
 			t.Errorf("%s: lines %.2f points apart, want %.2f", tc.name, got, tc.want)
+		}
+	}
+}
+
+// TestText_PowerPointSpacedAscent checks where PowerPoint's rules set the
+// baselines of spaced lines, three quarters of each line below its top on
+// the 0.72-point grid: Arial 36 at an exact 20 points 15.12 down, though
+// its single line is taller; Arial 18 at 150% 24.48 down; a 20-point line
+// at 150% and a 44-point line after a break 68.4 apart. Impress puts the
+// room a spacing adds above the glyphs.
+func TestText_PowerPointSpacedAscent(t *testing.T) {
+	lined := func(p Paragraph, prop, pts float64) Paragraph {
+		p.LineSpacing, p.LineSpacingPoints = prop, pts
+		return p
+	}
+	mixed := Paragraph{Runs: []Run{{Text: "Small", Style: arial(20)}, {Break: true, Style: arial(20)}, {Text: "Big", Style: arial(44)}}, Style: arial(20)}
+	for _, tc := range []struct {
+		name     string
+		fallback text.Fallback
+		p        Paragraph
+		word     string
+		below    float64
+	}{
+		{"powerpoint exact", text.FallbackFontconfig, lined(para("Exact", arial(36)), 0, 20), "Exact", 15.12},
+		{"powerpoint 150%", text.FallbackFontconfig, lined(para("Half", arial(18)), 1.5, 0), "Half", 24.48},
+		{"powerpoint mixed", text.FallbackFontconfig, lined(mixed, 1.5, 0), "Big", 27.36 + 68.4},
+		{"impress exact", text.FallbackLibreOffice, lined(para("Exact", arial(36)), 0, 20), "Exact", 36 - 43.2 + 20},
+	} {
+		doc := deck(&Slide{Shapes: []*Shape{box(28.35, 28.35, 340, 340, tc.p)}})
+		doc.Fallback = tc.fallback
+		pg := convert(t, doc, office.Options{}).Pages[0]
+		if got := find(t, pg, tc.word).y - 28.35; !near(got, tc.below, 0.05) {
+			t.Errorf("%s: %s %.2f below the top, want %.2f", tc.name, tc.word, got, tc.below)
 		}
 	}
 }
