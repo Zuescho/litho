@@ -223,8 +223,13 @@ func lineRim(s *Shape, paths []shape.Path) shape.Rim {
 
 // chargedBands returns the bands of a bevel once what they hold is
 // charged to the budget, as the walls of an extrusion are; nil when the
-// budget refuses them.
+// budget refuses them or the context has ended, which stops the
+// conversion alike: the bevel of a text checks it once a glyph's bands,
+// each of which may take a few milliseconds to make.
 func (b *builder) chargedBands(bands []typeset.Fragment) []typeset.Fragment {
+	if b.ctx.Err() != nil {
+		return nil
+	}
 	cost := typeset.ContentCost(bands)
 	if err := b.mem.Charge(cost, "3-D bevel"); err != nil {
 		// The refusal stops the conversion, which reports it.
