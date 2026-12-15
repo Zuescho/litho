@@ -59,6 +59,10 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 //     unspaced, gaps under 0.25 points, with run defaults that are empty,
 //     of a size alone, of eastAsia zh-CN, ja-JP or ko-KR, or of lang
 //     zh-CN alone; d64a, the same file without run defaults, is spaced.
+//   - probe, docx: d68d- to d68f-docx-autospace-fe (d64e, d66a and d66c
+//     under useFELayout): spaced, Han to Latin 2.75 points at 11 and
+//     10.5, with run defaults of eastAsia en-US, of a size alone and of
+//     eastAsia zh-CN alike.
 //   - litho/docx para-text-alignment and intl-cjk-layout, of run defaults
 //     and no useFELayout: Word spaces no boundary between Han and Latin
 //     text, none over 0.25 points; the 14 corpus documents under
