@@ -86,6 +86,9 @@ const (
 	// stressClasses classes name one element, every other one the first
 	// selector of a rule over stressClassSpans spans below it.
 	stressClasses, stressClassSpans = 16_000, 50
+	// stressKeyedRules rules keyed on one tag each ask for an ancestor
+	// class no element has, over stressKeyedSpans elements of that tag.
+	stressKeyedRules, stressKeyedSpans = 64_000, 64_000
 )
 
 // stressDoc is one document of the stress corpus.
@@ -149,6 +152,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-language-spans", "index.html", writeStressPage(stressLanguageSpansPage)},
 		stressDoc{"html-font-families", "index.html", writeStressPage(stressFontFamiliesPage)},
 		stressDoc{"html-class-list", "index.html", writeStressPage(stressClassListPage)},
+		stressDoc{"html-rules-passed-over", "index.html", writeStressPage(stressRulesPassedOverPage)},
 		stressDoc{"docx-paragraph-styles", "index.docx", func(dir string) error {
 			data, err := stressParagraphStylesDocx()
 			if err != nil {
@@ -738,6 +742,21 @@ func stressClassListPage() string {
 	b.WriteString(`">`)
 	b.WriteString(strings.Repeat("<span>s</span>", stressClassSpans))
 	b.WriteString("</div>\n")
+	return b.String()
+}
+
+// stressRulesPassedOverPage returns stressKeyedSpans spans under a style
+// sheet of stressKeyedRules rules for spans, each below a class no element
+// has.
+func stressRulesPassedOverPage() string {
+	var b strings.Builder
+	b.WriteString(`<!doctype html><style>`)
+	for i := range stressKeyedRules {
+		fmt.Fprintf(&b, ".c%d span{color:red}", i)
+	}
+	b.WriteString(`</style><p>Rules passed over.</p><div><div>`)
+	b.WriteString(strings.Repeat("<span>s</span>", stressKeyedSpans))
+	b.WriteString("</div></div>\n")
 	return b.String()
 }
 
