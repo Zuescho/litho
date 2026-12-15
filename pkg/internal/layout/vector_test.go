@@ -285,3 +285,54 @@ func TestVector_ChargesItsCopies(t *testing.T) {
 		t.Errorf("the layout peaked at %d bytes charged, under the %d the picture and its copies hold", mem.Peak(), want)
 	}
 }
+
+// TestVector_CopiesALeafOnce checks that a picture's leaves are copied
+// once a placement, to hang them from the picture's element and to set
+// their place in document order together: a second copy of each would
+// double what a picture of many leaves holds.
+func TestVector_CopiesALeafOnce(t *testing.T) {
+	const leaves = 10_000
+	frags := make([]typeset.Fragment, leaves)
+	for i := range frags {
+		frags[i] = &typeset.Path{Ops: rectOps(typeset.Rect{X: float64(i % 100), Y: float64(i / 100), Width: 1, Height: 1}), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}
+	}
+	pic := &Picture{Width: px(100), Height: px(100),
+		Vector: func(context.Context, typeset.Rect) []typeset.Fragment { return frags },
+	}
+	fonts := ahem(t)
+	var res *Result
+	allocs := testing.AllocsPerRun(1, func() {
+		var err error
+		res, err = Layout(context.Background(), doc(el(sty(), txt(sty(), "a")), &Node{Kind: Replaced, Style: sty(), Picture: pic, Role: "Figure"}), fonts, Options{Page: page(200, 200), MaxPages: 10})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+	defer res.Release()
+	if allocs > 1.5*leaves {
+		t.Errorf("laying out a picture of %d leaves made %.0f allocations, want about one a leaf", leaves, allocs)
+	}
+	var seen int
+	var walk func(fs []typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Group:
+				walk(v.Content)
+			case *typeset.Path:
+				if v.Parent != nil && v.Parent.Role == "Figure" {
+					seen++
+					if v.Order == 0 {
+						t.Fatal("a leaf of the picture has no place in document order")
+					}
+				}
+			}
+		}
+	}
+	for _, pg := range res.Pages {
+		walk(pg.Content)
+	}
+	if seen != leaves {
+		t.Errorf("%d leaves hang from the figure, want %d", seen, leaves)
+	}
+}

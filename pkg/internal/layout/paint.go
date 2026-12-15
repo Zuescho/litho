@@ -602,6 +602,35 @@ func ordered(frag typeset.Fragment, seq, depth int) typeset.Fragment {
 	return frag
 }
 
+// orderOwned sets on frag, in place, the Order [ordered] sets on a copy,
+// where frag and every fragment ordered reaches in it were made for one
+// placement alone: a picture's fragments [engine.pictureFrag] returns,
+// which [adopt] copied to hang them from their element. A second copy
+// would double what a picture of many leaves holds, unaccounted.
+func orderOwned(frag typeset.Fragment, seq, depth int) {
+	switch v := frag.(type) {
+	case *typeset.Text:
+		if v.Parent != nil {
+			v.Order = seq
+		}
+	case *typeset.Image:
+		if v.Parent != nil {
+			v.Order = seq
+		}
+	case *typeset.Path:
+		if v.Parent != nil {
+			v.Order = seq
+		}
+	case *typeset.Group:
+		if depth >= MaxVectorDepth {
+			return
+		}
+		for _, k := range v.Content {
+			orderOwned(k, seq, depth+1)
+		}
+	}
+}
+
 // borderRect returns b's border box with the relative offset in force.
 func (p *painter) borderRect(b *box) typeset.Rect {
 	return typeset.Rect{X: b.x + p.dx, Y: b.y + p.dy, Width: b.borderW(), Height: b.borderH()}
@@ -1488,7 +1517,7 @@ func (p *painter) replaced(b *box) {
 	if b.turn == css.HorizontalTB {
 		p.vectorLinks(b, r, box)
 	}
-	img = ordered(img, p.orderOf(b), 0)
+	orderOwned(img, p.orderOf(b), 0)
 	page := p.e.monoPage(box.Y, box.Height)
 	if r == box {
 		p.emit(b, false, img, r.Y, r.Y+r.Height, page)
@@ -1580,6 +1609,7 @@ func (p *painter) marker(b *box) {
 	if m.picture != nil {
 		r := typeset.Rect{X: m.x + p.dx, Y: m.baseline - m.picture.Height + p.dy, Width: m.picture.Width, Height: m.picture.Height}
 		if f := p.e.pictureFrag(m.picture, r, m.elem); f != nil {
+			orderOwned(f, p.orderOf(b), 0)
 			p.emit(b, true, f, r.Y, r.Y+r.Height, pg)
 		}
 		return

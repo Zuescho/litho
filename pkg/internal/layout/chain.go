@@ -224,6 +224,7 @@ func (p *painter) chainContent(b *box) {
 	}
 	x, y := b.contentX()+p.dx, b.contentY()+p.dy
 	g := &typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: 1, D: 1, E: x, F: y}, Content: adopt(b.chain.frags, b.elem, 0)}
+	orderOwned(g, p.orderOf(b), 0)
 	page := p.e.monoPage(y, b.h)
 	p.emit(b, true, g, y, y+b.h, page)
 	for _, l := range b.chain.links {
