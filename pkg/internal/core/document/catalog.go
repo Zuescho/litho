@@ -366,6 +366,11 @@ func scanObjects(ctx context.Context, doc *Document, match func(ast.PdfDict) boo
 		doc.Logger.Debug("catalog recovery: raw-byte augmentation did not complete", slog.Any("err", err))
 		return ast.PdfIndirectRef{}, nil
 	}
+	// Ranging the index copies and sorts it first, and a lookup of the
+	// trailer's /Root that a cancel made fail brings a caller here.
+	if ctx.Err() != nil {
+		return ast.PdfIndirectRef{}, nil
+	}
 	// The loop calls Resolve, and XRefEntries yields from a copy taken under
 	// the lock.
 	for objNum, entry := range doc.XRefEntries() {
