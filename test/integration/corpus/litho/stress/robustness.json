@@ -164,6 +164,11 @@
     "require": ["Tables of contents."],
     "why": "32 tables of contents updated over a heading of one run of 200,000 texts: each entry copies at most an entry's length of the heading, not the whole run for every table."
   },
+  "odt-deep-lists": {
+    "result": "pdf",
+    "max_seconds": 6,
+    "why": "400 lists, each nesting 120 levels of one paragraph an item: each pair of paragraphs is spaced once and each list appended to its blocks' paths, so a level costs the same at any depth; 7.4 s with the pairs spaced again at every level around them."
+  },
   "odt-paragraph-styles": {
     "result": "ErrConvertInputTooLarge",
     "max_rss_mib": 1300,

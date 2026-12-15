@@ -89,6 +89,9 @@ const (
 	// stressKeyedRules rules keyed on one tag each ask for an ancestor
 	// class no element has, over stressKeyedSpans elements of that tag.
 	stressKeyedRules, stressKeyedSpans = 64_000, 64_000
+	// stressListCopies lists each nest stressListDepth levels, an item
+	// of one paragraph at each.
+	stressListCopies, stressListDepth = 400, 120
 )
 
 // stressDoc is one document of the stress corpus.
@@ -153,6 +156,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-font-families", "index.html", writeStressPage(stressFontFamiliesPage)},
 		stressDoc{"html-class-list", "index.html", writeStressPage(stressClassListPage)},
 		stressDoc{"html-rules-passed-over", "index.html", writeStressPage(stressRulesPassedOverPage)},
+		stressDoc{"odt-deep-lists", "index.odt", writeStressFile("index.odt", stressDeepListsODT)},
 		stressDoc{"docx-paragraph-styles", "index.docx", func(dir string) error {
 			data, err := stressParagraphStylesDocx()
 			if err != nil {
@@ -662,6 +666,16 @@ func stressParagraphStylesODT() string {
 		fmt.Fprintf(&body, `<text:p text:style-name="P%d">P%d.</text:p>`, i, i)
 	}
 	return strings.Replace(stressFlatODT(body.String()), `<office:body>`, `<office:automatic-styles>`+styles.String()+`</office:automatic-styles><office:body>`, 1)
+}
+
+// stressDeepListsODT returns a text of stressListCopies lists, each
+// nesting stressListDepth levels.
+func stressDeepListsODT() string {
+	list := `<text:p>leaf</text:p>`
+	for i := range stressListDepth {
+		list = fmt.Sprintf(`<text:list><text:list-item><text:p>item %d</text:p>%s</text:list-item></text:list>`, i, list)
+	}
+	return stressFlatODT(strings.Repeat(list, stressListCopies))
 }
 
 // stressPointCommentsDoc returns a paragraph whose one point holds
