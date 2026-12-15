@@ -43,7 +43,7 @@ func checkFileStructureGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, checkEmbeddedFiles(ctx, doc, catalog, profile)...)
 	results = append(results, checkFormatViolations(ctx, vctx, profile, twice, typed)...)
 	results = append(results, trailerFormatViolations(doc, profile)...)
-	results = append(results, checkObjHeaderByteFormat(doc, profile)...)
+	results = append(results, checkObjHeaderByteFormat(ctx, doc, profile)...)
 	results = append(results, checkStreamLengths(ctx, doc, profile, twice)...)
 
 	// The content stream checks read each page once, in one page loop, each
@@ -62,7 +62,7 @@ func checkFileStructureGroup(ctx context.Context, vctx *validationCtx) []Violati
 	results = append(results, checkNumericLimits(ctx, doc, profile, twice, typed)...)
 	results = append(results, limits...)
 	results = append(results, checkFunctionLimits(ctx, vctx)...)
-	results = append(results, checkXRefFormat(doc, profile)...)
+	results = append(results, checkXRefFormat(ctx, doc, profile)...)
 	results = append(results, checkXRefTableByteFormat(doc, profile)...)
 
 	if part >= 2 {
@@ -772,14 +772,14 @@ func checkEmbeddedFiles(ctx context.Context, doc *document.Document, catalog ast
 //
 //   - govdocs/pdf thread_400_400545.pdf: a hybrid-reference file litho passed,
 //     for which veraPDF answers containsXRefStream true.
-func checkXRefFormat(doc *document.Document, profile string) []Violation {
+func checkXRefFormat(ctx context.Context, doc *document.Document, profile string) []Violation {
 	if PDFAPart(profile) != 1 {
 		return nil
 	}
 
 	// Detect xref stream usage by checking if any entries use compressed type
 	// (type 2), which is only possible with xref streams.
-	for _, entry := range sweptXRefEntries(doc) {
+	for _, entry := range sweptXRefEntries(ctx, doc) {
 		if entry.Type == xref.XRefTypeCompressed {
 			return fail(xrefStreamForbiddenRule(profile), "document uses xref streams")
 		}
@@ -828,7 +828,7 @@ func checkStreamLengths(ctx context.Context, doc *document.Document, profile str
 	// the entries as they stand now, once the sweep has settled them.
 	lengths := sweptStructureFindings(ctx, doc, profile).streamLengths
 	next := 0
-	for objNum, entry := range sweptXRefEntries(doc) {
+	for objNum, entry := range sweptXRefEntries(ctx, doc) {
 		if ctx.Err() != nil {
 			return results
 		}

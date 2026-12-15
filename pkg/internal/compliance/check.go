@@ -244,7 +244,7 @@ func buildValidationCtx(ctx context.Context, doc *document.Document, catalog ast
 	// Freeze the format violations here, on the single goroutine that
 	// builds the context: every object has been resolved by now, and the
 	// check groups that run next resolve objects of their own.
-	vctx.formatViolations = sweptFormatViolations(doc)
+	vctx.formatViolations = sweptFormatViolations(ctx, doc)
 
 	return vctx
 }
@@ -675,9 +675,23 @@ func resolveAllObjects(ctx context.Context, doc *document.Document, sweep *objec
 //     6.1.7.1 t1 violation on object 5, which the augmentation adds when the
 //     validation resolves the page's /Contents. veraPDF does not open the
 //     file ("Pages not found").
-func sweptXRefEntries(doc *document.Document) iter.Seq2[int, xref.XRefEntry] {
+//
+// Once ctx is done the sweep yields nothing. The first range of a Document
+// copies and sorts every entry before the loop body runs, and several sweeps
+// look at ctx only every so many entries or not at all, so a check started
+// after a cancel went through the whole index first. Nothing a cancelled run
+// finds is reported: [fanOutCheckGroups] returns ctx's error instead.
+func sweptXRefEntries(ctx context.Context, doc *document.Document) iter.Seq2[int, xref.XRefEntry] {
+	if ctx.Err() != nil {
+		return func(func(int, xref.XRefEntry) bool) {}
+	}
 	return doc.OpenedXRefEntries()
 }
+
+// sweepCheckInterval is how many cross-reference entries a sweep whose
+// entries cost little each handles between two checks of its context. A sweep
+// that resolves or reads an object for every entry checks at each one.
+const sweepCheckInterval = 1024
 
 // sweptFormatViolations returns the parser-level format violations recorded
 // on the objects [sweptXRefEntries] yields, ordered by object number as
@@ -686,9 +700,14 @@ func sweptXRefEntries(doc *document.Document) iter.Seq2[int, xref.XRefEntry] {
 // through a reference, and a caller that resolved it before the validation
 // cached it with nothing recorded, so its findings came and went with what
 // ran first.
-func sweptFormatViolations(doc *document.Document) []error {
+func sweptFormatViolations(ctx context.Context, doc *document.Document) []error {
 	var out []error
-	for objNum := range sweptXRefEntries(doc) {
+	count := 0
+	for objNum := range sweptXRefEntries(ctx, doc) {
+		if count%sweepCheckInterval == 0 && ctx.Err() != nil {
+			return out
+		}
+		count++
 		out = append(out, doc.ObjectFormatViolations(objNum)...)
 	}
 	return out

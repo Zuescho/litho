@@ -668,7 +668,7 @@ func checkFormatViolations(ctx context.Context, vctx *validationCtx, profile str
 			}
 		}
 	}
-	for objNum := range sweptXRefEntries(vctx.doc) {
+	for objNum := range sweptXRefEntries(ctx, vctx.doc) {
 		kept, dropped := vctx.doc.ObjectFormatRecord(objNum)
 		for _, violation := range kept {
 			state(violation, "")
@@ -924,7 +924,7 @@ func streamEOLRule(profile string) Rule {
 // among it, was never checked at all, and which objects those were varied with
 // the shape of the file. Iterating the cross-reference entries judges every
 // object, and in object-number order, so the findings are also deterministic.
-func checkObjHeaderByteFormat(doc *document.Document, profile string) []Violation {
+func checkObjHeaderByteFormat(ctx context.Context, doc *document.Document, profile string) []Violation {
 	r := doc.RawReader()
 	if r == nil {
 		return nil
@@ -939,7 +939,7 @@ func checkObjHeaderByteFormat(doc *document.Document, profile string) []Violatio
 	// lazy xref augmentation a concurrent reader can trigger. An object that
 	// augmentation added is never judged, whatever ran before
 	// ([sweptXRefEntries]).
-	for objNum, entry := range sweptXRefEntries(doc) {
+	for objNum, entry := range sweptXRefEntries(ctx, doc) {
 		if entry.Free || entry.Type != xref.XRefTypeNormal {
 			continue
 		}

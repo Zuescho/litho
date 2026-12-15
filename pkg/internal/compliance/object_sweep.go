@@ -137,7 +137,7 @@ func catalogMetadataNum(catalog ast.PdfDict) int {
 func (s *objectSweep) walk(ctx context.Context, checkFormat bool) int {
 	doc := s.doc
 	count := 0
-	for objNum, entry := range sweptXRefEntries(doc) {
+	for objNum, entry := range sweptXRefEntries(ctx, doc) {
 		if ctx.Err() != nil {
 			return count
 		}

@@ -91,7 +91,7 @@ func TestXRefFormatHybridReference(t *testing.T) {
 
 	t.Run("a hybrid trailer reports", func(t *testing.T) {
 		t.Parallel()
-		got := checkXRefFormat(load(t, hybridXRefPDF(true)), "PDF/A-1b")
+		got := checkXRefFormat(t.Context(), load(t, hybridXRefPDF(true)), "PDF/A-1b")
 		if !hasRule(got, Rule_19005_1_6_1_4_t03) {
 			t.Errorf("a /XRefStm trailer must report §6.1.4 t3, got %v", got)
 		}
@@ -99,7 +99,7 @@ func TestXRefFormatHybridReference(t *testing.T) {
 
 	t.Run("the same file without the link stays silent", func(t *testing.T) {
 		t.Parallel()
-		got := checkXRefFormat(load(t, hybridXRefPDF(false)), "PDF/A-1b")
+		got := checkXRefFormat(t.Context(), load(t, hybridXRefPDF(false)), "PDF/A-1b")
 		if hasRule(got, Rule_19005_1_6_1_4_t03) {
 			t.Errorf("a classic table alone must not report §6.1.4 t3, got %v", got)
 		}
@@ -108,7 +108,7 @@ func TestXRefFormatHybridReference(t *testing.T) {
 	t.Run("parts 2 and later permit xref streams", func(t *testing.T) {
 		t.Parallel()
 		for _, profile := range []string{"PDF/A-2b", "PDF/A-4"} {
-			if got := checkXRefFormat(load(t, hybridXRefPDF(true)), profile); len(got) != 0 {
+			if got := checkXRefFormat(t.Context(), load(t, hybridXRefPDF(true)), profile); len(got) != 0 {
 				t.Errorf("%s states no such restriction, got %v", profile, got)
 			}
 		}
