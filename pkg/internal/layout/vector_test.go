@@ -258,3 +258,30 @@ func TestVector_TakesOverTheMakersCharge(t *testing.T) {
 		t.Errorf("%d bytes stay charged after the layout, under the picture's %d", got, made)
 	}
 }
+
+// TestVector_ChargesItsCopies checks that a layout charges the copies it
+// makes of a picture's shared fragments, which live beside the picture's.
+func TestVector_ChargesItsCopies(t *testing.T) {
+	frags := make([]typeset.Fragment, 10_000)
+	for i := range frags {
+		frags[i] = &typeset.Path{Ops: rectOps(typeset.Rect{X: float64(i % 100), Y: float64(i / 100), Width: 1, Height: 1}), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}
+	}
+	made := typeset.ContentCost(frags)
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if err := mem.Charge(made, "the picture"); err != nil {
+		t.Fatal(err)
+	}
+	pic := &Picture{Width: px(100), Height: px(100), Held: new(atomic.Int64),
+		Vector: func(context.Context, typeset.Rect) []typeset.Fragment { return frags },
+	}
+	pic.Held.Store(made)
+	res, err := Layout(ctx, doc(&Node{Kind: Replaced, Style: sty(), Picture: pic}), ahem(t), Options{Page: page(200, 200), MaxPages: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Release()
+	if want := made + adoptedCost(frags); mem.Peak() < want {
+		t.Errorf("the layout peaked at %d bytes charged, under the %d the picture and its copies hold", mem.Peak(), want)
+	}
+}

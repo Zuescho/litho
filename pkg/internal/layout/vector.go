@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"unsafe"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -60,8 +61,32 @@ func (e *engine) pictureFrag(pic *Picture, r typeset.Rect, parent *typeset.Struc
 	g := &typeset.Group{Opacity: 1, Transform: typeset.Identity, Content: adopt(frags, parent, 0)}
 	if pic.Held != nil {
 		e.takeOver(pic.Held, typeset.FragmentCost(g))
+		// The copies hold the fragments' structs a second time, beside
+		// the picture's own.
+		e.charge(adoptedCost(g.Content), "vector pictures")
 	}
 	return g
+}
+
+// adoptedCost returns the bytes the copies [adopt] made of frags hold
+// besides what they share with the originals: each struct, groups' at
+// every depth, and its slot.
+func adoptedCost(frags []typeset.Fragment) int64 {
+	var n int64
+	for _, f := range frags {
+		n += 16
+		switch v := f.(type) {
+		case *typeset.Group:
+			n += int64(unsafe.Sizeof(*v)) + adoptedCost(v.Content)
+		case *typeset.Text:
+			n += int64(unsafe.Sizeof(*v))
+		case *typeset.Image:
+			n += int64(unsafe.Sizeof(*v))
+		case *typeset.Path:
+			n += int64(unsafe.Sizeof(*v))
+		}
+	}
+	return n
 }
 
 // adopt returns a copy of frags whose leaves hang from parent: a vector
