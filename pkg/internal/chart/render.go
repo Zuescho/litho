@@ -349,7 +349,11 @@ func (s *Stroke) compose() *typeset.Stroke {
 	if s == nil || s.None || s.Color.A <= 0 || !numeric.NonNegative(s.Width) {
 		return nil
 	}
-	return &typeset.Stroke{Color: s.Color, Width: min(s.Width, maxStrokeWidth), Dash: s.Dash, Join: typeset.RoundJoin}
+	st := &typeset.Stroke{Color: s.Color, Width: min(s.Width, maxStrokeWidth), Dash: s.Dash, Join: typeset.RoundJoin}
+	if s.Round {
+		st.Cap = typeset.RoundCap
+	}
+	return st
 }
 
 // noticeNarrowing is the width LibreOffice gives a chart's notice text,

@@ -249,7 +249,7 @@ func (p *chartReader) trendline(e *Element) (chart.Trendline, bool) {
 	}
 	t.Name = textOf(e.Child(NSChart, "name"))
 	if ln := e.Child(NSChart, "spPr").Child(NSA, "ln"); ln != nil {
-		t.Line = p.stroke(ln, nil)
+		t.Line = p.seriesLine(ln, nil)
 	}
 	if t.Kind != chart.TrendMovingAverage {
 		t.Equation, t.RSquared = boolVal(e, "dispEq", false), boolVal(e, "dispRSqr", false)
@@ -393,7 +393,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 		}
 	} else {
 		width := p.thinLine() * float64(seriesLineScale(p.style)) / 100
-		s.Border = p.stroke(spPr.Child(NSA, "ln"), &chart.Stroke{Color: p.c.Palette[0], Width: width})
+		s.Border = p.seriesLine(spPr.Child(NSA, "ln"), &chart.Stroke{Color: p.c.Palette[0], Width: width})
 		if spPr.Child(NSA, "ln").Child(NSA, "solidFill") == nil && !s.Border.None {
 			// The automatic colour, from the palette once every series is
 			// known.

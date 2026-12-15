@@ -713,6 +713,8 @@ type Stroke struct {
 	Width float64
 	// Dash is the dash pattern in points, empty for solid.
 	Dash []float64
+	// Round draws the line's ends, and each dash's, round.
+	Round bool
 }
 
 // Frame is the fill and border of a rectangle of the chart: the chart

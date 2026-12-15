@@ -1071,6 +1071,54 @@ func presetDash(name string, w float64) []float64 {
 	return nil
 }
 
+// seriesLine reads the a:ln of a series' or trend line's path over def
+// (stroke), dashed as Office dashes one officeRoundDash wide or wider:
+// with round ends and the preset's lengths in line widths
+// (shape.PresetDash), each dash a width shorter and each gap a width
+// longer, so that the round ends give the preset's lengths: a system dot
+// prints round dots a width apart. A thinner line, and the outline of a
+// box (a title's, the plot area's), keep presetDash's square dashes.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: a 2.25 pt sysDash series prints [4.5 4.5] with round
+//     ends, in the plot and the legend; a 1 pt lgDashDotDot prints
+//     [7 4 0 4 0 4]. probe, xlsx: the same in Excel.
+//   - litho/pptx: chart-line's 4 pt sysDash prints [8 8], round;
+//     chart-scatter-bubble's 1.5 pt sysDot [0 3], round.
+//   - litho/docx: charts-line-area's 2.25 pt dash prints [6.75 9] and its
+//     sysDot [0 4.5], round; charts-trendlines-errorbars' 1.5 pt sysDash
+//     trend lines [3 3]. litho/xlsx: charts_labels_trend_errors' 1.5 pt
+//     sysDash trend line [2.28 2.28] on a page scaled 0.76.
+//   - litho/pptx: chart-line's 0.75 pt dashed drop lines print [3 2.25].
+//     openxmlsdk/xlsx: O14ISOStrict/Graphics/Axis_Title-O12-XL-
+//     ChartProperties.xlsx's axis title boxes, outlined 1.5 pt
+//     lgDashDotDot and 5 pt sysDot, print [12 4.5 1.5 4.5 1.5 4.5] and
+//     [5 5], square.
+func (p *chartReader) seriesLine(ln *Element, def *chart.Stroke) *chart.Stroke {
+	s := p.stroke(ln, def)
+	if s == nil || s.None || s.Width < officeRoundDash {
+		return s
+	}
+	d := shape.PresetDash(attrOr(ln.Child(NSA, "prstDash"), "val"), s.Width)
+	if d == nil {
+		return s
+	}
+	for i := range d {
+		if i%2 == 0 {
+			d[i] -= s.Width
+		} else {
+			d[i] += s.Width
+		}
+	}
+	s.Dash, s.Round = d, true
+	return s
+}
+
+// officeRoundDash is the narrowest line, in points, Office dashes with
+// round ends (seriesLine).
+const officeRoundDash = 1.0
+
 // textProps are character properties read from a text body, each set
 // flag telling whether the file gives it.
 type textProps struct {

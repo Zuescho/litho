@@ -1460,3 +1460,34 @@ func TestChartStrokeLeastLine(t *testing.T) {
 		}
 	}
 }
+
+// TestChartFromElement_RoundDashes dashes an Office chart line of 1 pt or
+// more as Office prints it (presetDash): round ends, each dash a width
+// shorter and each gap a width longer than the preset's lengths; a
+// thinner line keeps square dashes.
+func TestChartFromElement_RoundDashes(t *testing.T) {
+	for _, tc := range []struct {
+		dash, w string
+		want    []float64
+		round   bool
+	}{
+		{"sysDash", "28575", []float64{4.5, 4.5}, true},
+		{"sysDot", "28575", []float64{0, 4.5}, true},
+		{"dash", "28575", []float64{6.75, 9}, true},
+		{"lgDashDotDot", "12700", []float64{7, 4, 0, 4, 0, 4}, true},
+		{"dash", "9525", []float64{3, 2.25}, false},
+	} {
+		plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", `<c:spPr><a:ln w="`+tc.w+`"><a:prstDash val="`+tc.dash+`"/></a:ln></c:spPr>`, "1", "2") + `<c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+		b := readChart(t, chartXML("", "", plot), false).Groups[0].Series[0].Border
+		if b == nil || b.Round != tc.round || len(b.Dash) != len(tc.want) {
+			t.Errorf("%s %s: %+v, want %v round %v", tc.dash, tc.w, b, tc.want, tc.round)
+			continue
+		}
+		for i, v := range tc.want {
+			if math.Abs(b.Dash[i]-v) > 1e-9 {
+				t.Errorf("%s %s: dash %v, want %v", tc.dash, tc.w, b.Dash, tc.want)
+				break
+			}
+		}
+	}
+}
