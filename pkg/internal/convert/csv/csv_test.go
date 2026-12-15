@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -369,5 +370,22 @@ func TestShape_GivesBackTheItems(t *testing.T) {
 	}
 	if held := mem.Held(); held != 0 {
 		t.Errorf("measuring the text left %d bytes charged", held)
+	}
+}
+
+// TestConvert_MixedScriptsStayWithinTheirMeasure checks that a sheet of
+// cells whose script changes at every character keeps no charge for
+// the text its measures shape and drop: 500 rows of 200 such characters
+// convert within 32 MiB, peaking at 25 MB, where the shaped text the
+// measures dropped stayed charged past it.
+func TestConvert_MixedScriptsStayWithinTheirMeasure(t *testing.T) {
+	var b strings.Builder
+	for i := range 500 {
+		b.WriteString(strconv.Itoa(i) + strings.Repeat("a中1あ", 50) + "\n")
+	}
+	ctx, mem, done := budget.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 32 << 20})
+	defer done()
+	if _, err := Convert(ctx, strings.NewReader(b.String()), fixtureFonts(t), office.Options{}); err != nil {
+		t.Fatalf("converting: %v (peak %d)", err, mem.Peak())
 	}
 }

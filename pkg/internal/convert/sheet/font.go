@@ -8,6 +8,7 @@ import (
 	gofont "github.com/go-text/typesetting/font"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/officeface"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -369,8 +370,12 @@ func (m *measurer) remember(k measureKey, v float64) {
 	m.cache[k] = v
 }
 
+// newMeasurer returns a measurer of text in fonts. It keeps no line it
+// shapes, only measures: its lines' glyph runs are laid out uncharged
+// ([limits.WithLayoutRuns]) and each paragraph gives its items back once
+// measured ([text.Paragraph.Release]).
 func newMeasurer(ctx context.Context, fonts *text.Fonts, lang string) *measurer {
-	return &measurer{ctx: ctx, fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
+	return &measurer{ctx: limits.WithLayoutRuns(ctx), fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
 }
 
 // key returns f.key(), written once for each font.
@@ -461,6 +466,7 @@ func (m *measurer) printedWidth(f font, s string) float64 {
 	ts.Size = t.size
 	w := 0.0
 	if p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: ts}}, text.ParagraphOptions{}); err == nil {
+		defer p.Release()
 		for i := range p.Len() {
 			w += float64(math.Round(p.Advance(i)/excelPixel) * excelPixel)
 		}
@@ -600,6 +606,7 @@ func (m *measurer) runsWidth(runs []text.ParagraphRun) float64 {
 		// included.
 		return 0
 	}
+	defer p.Release()
 	return p.MaxContent()
 }
 
@@ -632,6 +639,7 @@ func (m *measurer) textLineHeight(f font, s string) float64 {
 	}
 	p, _, err := m.fonts.Shape(m.ctx, []text.ParagraphRun{{Text: s, Style: f.textStyle(m.lang, m.fallback)}}, text.ParagraphOptions{})
 	if err == nil {
+		defer p.Release()
 		for _, sp := range p.Line(0, p.Len(), false).Spans {
 			h = max(h, sp.Ascent+sp.Descent)
 		}

@@ -3,7 +3,11 @@ package sheet
 import (
 	"context"
 	"strconv"
+	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // TestMeasurer_KeepsTheLatestWidths locks that the width cache keeps
@@ -27,5 +31,24 @@ func TestMeasurer_KeepsTheLatestWidths(t *testing.T) {
 	}
 	if want := m.runsWidth(nil); w <= want {
 		t.Errorf("cached width %.3f, want more than an empty text's %.3f", w, want)
+	}
+}
+
+// TestMeasurer_GivesBackWhatItShapes checks that measuring a cell's text,
+// whose script changes at every character, keeps no charge for the
+// paragraphs it shapes and drops: its width, its printed width and its
+// line height.
+func TestMeasurer_GivesBackWhatItShapes(t *testing.T) {
+	fonts := pinnedFonts(t)
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	m := newMeasurer(ctx, fonts, "")
+	f := font{families: []string{"Liberation Sans"}, size: 10}
+	s := strings.Repeat("a中1あ", 200)
+	m.width(f, s)
+	m.printedWidth(f, s+"b")
+	m.textLineHeight(f, s+"c")
+	if held := mem.Held(); held != 0 {
+		t.Errorf("measuring the text left %d bytes charged", held)
 	}
 }
