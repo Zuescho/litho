@@ -30,7 +30,11 @@ func TestConvert_PNGPictureKeepsItsScanlines(t *testing.T) {
 			palette.SetColorIndex(x, y, uint8((x/7+y/5)%3))                                           //nolint:gosec // G115: the index is below 3
 		}
 	}
-	for kind, pic := range map[string]image.Image{"rgb": rgb, "palette": palette} {
+	gray := image.NewGray(rgb.Rect)
+	for i := range gray.Pix {
+		gray.Pix[i] = uint8(i * 7 % 251) //nolint:gosec // G115: the value is below 256
+	}
+	for kind, pic := range map[string]image.Image{"rgb": rgb, "palette": palette, "gray": gray} {
 		t.Run(kind, func(t *testing.T) {
 			t.Parallel()
 			pngPictureKept(t, fonts, pic)

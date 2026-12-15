@@ -174,7 +174,15 @@ func PNGImage(ctx context.Context, data, icc []byte, pdf14 bool) (*typeset.Image
 		return nil, false, nil //nolint:nilerr // a header that does not read is the decoder's to refuse
 	}
 	p, _ := readProfile(icc, pdf14) // the reason a profile is refused is EncodeProfiled's to report
-	return keptPNG(ctx, data, cfg.ColorModel, p)
+	space := 3
+	if cfg.ColorModel == color.GrayModel {
+		space = 1
+	}
+	src, ok, err := typeset.PNGImage(ctx, data, p.forSpace(space))
+	if err != nil {
+		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)
+	}
+	return src, ok, nil
 }
 
 // keptPNG returns the PNG file data, of colour model m, as
