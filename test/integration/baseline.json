@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-15T01:40:32Z",
+  "captured_at": "2026-12-15T08:48:48Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -55898,7 +55898,7 @@
           }
         },
         "robustness": {
-          "matched": 258,
+          "matched": 259,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -55958,6 +55958,7 @@
             "hostile-deflate-bomb": "pass",
             "hostile-deflate-bomb-lying": "pass",
             "hostile-deflate-bomb-parts": "pass",
+            "hostile-emf-world-scale": "pass",
             "hostile-field-nesting": "pass",
             "hostile-fuzz-1": "pass",
             "hostile-fuzz-2": "pass",
@@ -60532,7 +60533,7 @@
     "litho/html": {
       "features": {
         "diff": {
-          "matched": 236,
+          "matched": 237,
           "mismatched": 0,
           "skipped": 0,
           "metrics": {
@@ -60540,7 +60541,7 @@
             "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 1,
-            "pages_equal": 236,
+            "pages_equal": 237,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -62297,6 +62298,14 @@
               "strict": 1,
               "text_f1": 1
             },
+            "svg-entities": {
+              "layout": 0.9954,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "svg-foreign": {
               "layout": 0.9723,
               "link_recall": 1,
@@ -62437,31 +62446,31 @@
           "score_tolerance": 0.02
         },
         "targets": {
-          "matched": 234,
+          "matched": 235,
           "mismatched": 2,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 475,
-            "pass_a1a": 236,
-            "pass_a1b": 236,
-            "pass_a2a": 236,
-            "pass_a2a+ua1": 234,
-            "pass_a2b": 236,
-            "pass_a2u": 236,
-            "pass_a3a": 236,
-            "pass_a3b": 236,
-            "pass_a3u": 236,
-            "pass_a4": 236,
-            "pass_a4+ua2": 234,
-            "pass_a4e": 236,
-            "pass_ua1": 234,
-            "pass_ua2": 234,
-            "pass_v1.4": 236,
-            "pass_v1.5": 236,
-            "pass_v1.6": 236,
-            "pass_v1.7": 236,
-            "pass_v2.0": 236,
+            "pass_a1a": 237,
+            "pass_a1b": 237,
+            "pass_a2a": 237,
+            "pass_a2a+ua1": 235,
+            "pass_a2b": 237,
+            "pass_a2u": 237,
+            "pass_a3a": 237,
+            "pass_a3b": 237,
+            "pass_a3u": 237,
+            "pass_a4": 237,
+            "pass_a4+ua2": 235,
+            "pass_a4e": 237,
+            "pass_ua1": 235,
+            "pass_ua2": 235,
+            "pass_v1.4": 237,
+            "pass_v1.5": 237,
+            "pass_v1.6": 237,
+            "pass_v1.7": 237,
+            "pass_v2.0": 237,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
@@ -67071,6 +67080,27 @@
               "v1.7": 1,
               "v2.0": 1
             },
+            "svg-entities": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
             "svg-foreign": {
               "a1a": 1,
               "a1b": 1,
@@ -67436,7 +67466,7 @@
     "litho/image": {
       "features": {
         "robustness": {
-          "matched": 61,
+          "matched": 67,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -67478,6 +67508,12 @@
             "png-indexed-alpha": "pass",
             "png-paper-a4-landscape": "pass",
             "png-rgb": "pass",
+            "svg-entity-declarations": "pass",
+            "svg-entity-laughs": "pass",
+            "svg-entity-quadratic": "pass",
+            "svg-entity-ring": "pass",
+            "svg-entity-self": "pass",
+            "svg-group-flood": "pass",
             "svg-text": "pass",
             "svg-viewbox": "pass",
             "tiff-16bit-icc": "pass",
@@ -76350,7 +76386,7 @@
           }
         },
         "robustness": {
-          "matched": 195,
+          "matched": 197,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -76410,6 +76446,7 @@
             "hidden-slides": "pass",
             "hidden-slides-exported": "pass",
             "hostile-autofit-flood": "pass",
+            "hostile-blip-recolours": "pass",
             "hostile-blip-tints": "pass",
             "hostile-deep-groups": "pass",
             "hostile-deflate-bomb": "pass",
@@ -76434,6 +76471,7 @@
             "hostile-no-main-part": "pass",
             "hostile-overlap-bomb": "pass",
             "hostile-path-flood": "pass",
+            "hostile-placeholder-flood": "pass",
             "hostile-rels-cycle": "pass",
             "hostile-rels-external": "pass",
             "hostile-shape-flood": "pass",
@@ -79661,7 +79699,7 @@
     "litho/stress": {
       "features": {
         "robustness": {
-          "matched": 38,
+          "matched": 43,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -79674,7 +79712,9 @@
             "html-1mib": "pass",
             "html-4mib": "pass",
             "html-bordered-spans": "pass",
+            "html-class-list": "pass",
             "html-coloured-spans": "pass",
+            "html-fixed-box-pages": "pass",
             "html-font-families": "pass",
             "html-frames-10000": "pass",
             "html-frames-chain-200": "pass",
@@ -79686,9 +79726,11 @@
             "html-language-spans": "pass",
             "html-png-10": "pass",
             "html-png-50": "pass",
+            "html-rules-passed-over": "pass",
             "html-svg-foreign-markers": "pass",
             "html-svg-foreign-nested": "pass",
             "html-svg-styles": "pass",
+            "odp-picture-adjustments": "pass",
             "odp-spans-alike": "pass",
             "odp-spheres": "pass",
             "ods-formula-doubling": "pass",
@@ -79696,6 +79738,7 @@
             "ods-many-sheets": "pass",
             "odt-comment-ranges": "pass",
             "odt-comments-one-point": "pass",
+            "odt-deep-lists": "pass",
             "odt-paragraph-styles": "pass",
             "odt-toc-ranges": "pass",
             "odt-toc-template": "pass",
