@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>SVG files with entities</title>
+<style>
+  body { font-family: "Liberation Sans", sans-serif; font-size: 12pt; margin: 24px; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  p { margin: 12px 0 6px; }
+  img { display: block; }
+  .tile { width: 300px; height: 180px; background: url("styles.svg") no-repeat; border: 1px solid #ccc; }
+</style>
+</head>
+<body>
+<h1>SVG files that declare entities</h1>
+<p>A logo saved by Adobe Illustrator: its namespaces are entities of the DOCTYPE, its drawing in a switch beside the private data.</p>
+<img src="logo.svg" alt="Harbour and Sons logo">
+<p>A bar chart saved by Illustrator with a style element; the last bar repeats the first through use.</p>
+<img src="chart.svg" alt="Orders by year" width="360" height="200">
+<p>A drawing whose styles are entities, as Illustrator 10 wrote them, in ISO-8859-1, as an image and as a background.</p>
+<img src="styles.svg" alt="Café and Bakery sign">
+<div class="tile"></div>
+</body>
+</html>
