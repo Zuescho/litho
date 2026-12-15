@@ -61,6 +61,9 @@ type settings struct {
 	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
 	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
 	balanceSpaces bool
+	// eastAsianLayout is useFELayout (17.15.3.3): Word lays East Asian
+	// text out by its own rules, the space of [wordAutospace] among them.
+	eastAsianLayout bool
 	// addSpacing is set by doNotUseHTMLParagraphAutoSpacing
 	// ([document.finish]).
 	addSpacing bool
@@ -444,6 +447,9 @@ func (d *document) readSettings(root *ooxml.Element) {
 	compat := root.Child(w, "compat")
 	if b, fe := compat.Child(w, "balanceSingleByteDoubleByteWidth"), compat.Child(w, "useFELayout"); b != nil && fe != nil {
 		d.settings.balanceSpaces = ooxml.Toggle(b) && ooxml.Toggle(fe)
+	}
+	if e := compat.Child(w, "useFELayout"); e != nil {
+		d.settings.eastAsianLayout = ooxml.Toggle(e)
 	}
 	if e := compat.Child(w, "doNotUseHTMLParagraphAutoSpacing"); e != nil {
 		d.settings.addSpacing = ooxml.Toggle(e)

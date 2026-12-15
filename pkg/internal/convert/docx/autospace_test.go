@@ -10,29 +10,32 @@ import (
 
 // TestRuns_WordAutospace spaces East Asian text from Latin letters unless
 // autoSpaceDE is off and from digits unless autoSpaceDN is off, at a
-// paragraph, its style or the document defaults, in a document whose run
-// defaults are East Asian or absent, whatever useFELayout says, by a
-// quarter of the run's size rounded up to a quarter point (see
-// document.autospace, document.eastAsianDefaults and wordAutospace).
+// paragraph, its style or the document defaults, in a document under
+// useFELayout or without run defaults, whatever language its run
+// defaults state, by a quarter of the run's size rounded up to a quarter
+// point (see document.autospace, document.eastAsianSpacing and
+// wordAutospace).
 func TestRuns_WordAutospace(t *testing.T) {
 	t.Parallel()
 	const both = css.AutospaceIdeographAlpha | css.AutospaceIdeographNumeric
+	const fe = `<w:useFELayout/>`
 	const zh = `<w:rPrDefault><w:rPr><w:lang w:val="en-US" w:eastAsia="zh-CN"/></w:rPr></w:rPrDefault>`
 	for _, tc := range []struct {
 		name, compat, run, defaults, style, ppr string
 		want                                    css.TextAutospace
 	}{
-		{"absent", ``, zh, ``, ``, ``, both},
+		{"absent", fe, zh, ``, ``, ``, both},
 		{"no run defaults", ``, ``, ``, ``, ``, both},
-		{"no east asian layout asked", `<w:useFELayout w:val="0"/>`, zh, ``, ``, ``, both},
-		{"japanese defaults", ``, `<w:rPrDefault><w:rPr><w:lang w:eastAsia="ja-JP"/></w:rPr></w:rPrDefault>`, ``, ``, ``, both},
-		{"english defaults", `<w:useFELayout/>`, `<w:rPrDefault><w:rPr><w:lang w:val="en-US" w:eastAsia="en-US"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
+		{"no run defaults, east asian layout off", `<w:useFELayout w:val="0"/>`, ``, ``, ``, ``, both},
+		{"chinese defaults", ``, zh, ``, ``, ``, 0},
+		{"korean defaults", ``, `<w:rPrDefault><w:rPr><w:lang w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
+		{"empty run defaults", ``, `<w:rPrDefault><w:rPr/></w:rPrDefault>`, ``, ``, ``, 0},
 		{"run defaults without a language", ``, `<w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
-		{"letters off", ``, zh, ``, ``, `<w:autoSpaceDE w:val="0"/>`, css.AutospaceIdeographNumeric},
-		{"digits off", ``, zh, ``, ``, `<w:autoSpaceDN w:val="0"/>`, css.AutospaceIdeographAlpha},
-		{"style off", ``, zh, ``, `<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>`, ``, 0},
-		{"defaults off", ``, zh, `<w:autoSpaceDE w:val="0"/>`, ``, ``, css.AutospaceIdeographNumeric},
-		{"paragraph on over style", ``, zh, ``, `<w:autoSpaceDE w:val="0"/>`, `<w:autoSpaceDE/>`, both},
+		{"letters off", fe, zh, ``, ``, `<w:autoSpaceDE w:val="0"/>`, css.AutospaceIdeographNumeric},
+		{"digits off", fe, zh, ``, ``, `<w:autoSpaceDN w:val="0"/>`, css.AutospaceIdeographAlpha},
+		{"style off", fe, zh, ``, `<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>`, ``, 0},
+		{"defaults off", fe, zh, `<w:autoSpaceDE w:val="0"/>`, ``, ``, css.AutospaceIdeographNumeric},
+		{"paragraph on over style", fe, zh, ``, `<w:autoSpaceDE w:val="0"/>`, `<w:autoSpaceDE/>`, both},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
