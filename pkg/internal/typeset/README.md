@@ -384,6 +384,13 @@ so their peak is the layout's; the layout releases a block's shaped text
 once block flow will not lay the block out again, and keeps the glyph
 runs of its lines.
 
+A conversion writes within one bound, `Limits.MaxConvertOutputBytes`,
+on the same budget: each picture is counted as it is encoded, the writer's
+streams once a page and once a font program, and the file again as it is
+copied to its destination, so a source whose file passes the bound stops
+before it encodes another picture or writes another page, and the temp
+files it keeps hold no more than the bound.
+
 ## The public surface
 
 A format has its constructor in `pkg/pdf` (`FromText`, `FromHTML`,

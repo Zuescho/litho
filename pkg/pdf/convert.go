@@ -210,7 +210,11 @@ func (k convertKind) name() string {
 //     than [models.Limits.MaxConvertMemoryBytes]. The error wraps
 //     [ErrConvertMemoryBudget], which wraps [ErrConvertInputTooLarge], and
 //     its message names what was being held. A larger budget converts the
-//     document.
+//     document. The output bound alike: the file would pass
+//     [models.Limits.MaxConvertOutputBytes]; the error wraps
+//     [ErrConvertOutputTooLarge], which wraps [ErrConvertInputTooLarge],
+//     and its message names what was being written. A larger bound
+//     converts the document.
 //   - A cap on the source: its bytes past
 //     [models.Limits.MaxConvertInputBytes], its pages past
 //     [models.Limits.MaxConvertPages] ([ErrConvertTooManyPages]), or a
@@ -724,16 +728,19 @@ func FromImage(src io.Reader, opts ...ImageOption) *Conversion {
 // It reads the source to its end and writes dst; it closes neither.
 // Nothing reaches dst until the whole file is laid out, so a failure before
 // then leaves dst as it was. The file is then copied to dst, and a failure
-// during that copy, dst's own error, ctx ending or a temporary file that
-// does not read back, leaves dst holding part of the file.
+// during that copy, dst's own error, ctx ending, the file passing
+// [models.Limits.MaxConvertOutputBytes] or a temporary file that does not
+// read back, leaves dst holding part of the file; past the output bound,
+// that part is shorter than the bound.
 //
 // It returns an error wrapping [ErrConversionReused] when the conversion
 // already ran, [ErrNilSource] for a nil Conversion or a nil source,
 // [ErrNilDestination] for a nil dst, [ErrInvalidLimits] or
 // [ErrInvalidConvertOptions] for an option out of range, two options that
 // exclude each other or a page range the document has no pages for,
-// [ErrConvertInputTooLarge] past [models.Limits.MaxConvertInputBytes] or
-// [models.Limits.MaxConvertMemoryBytes], or for a document past one of the
+// [ErrConvertInputTooLarge] past [models.Limits.MaxConvertInputBytes],
+// [models.Limits.MaxConvertMemoryBytes] or
+// [models.Limits.MaxConvertOutputBytes], or for a document past one of the
 // converter's caps on its structure (its XML elements and their nesting, its
 // package entries and parts, its cells, its HTML elements, cascade or
 // boxes), [ErrConvertTooManyPages] past

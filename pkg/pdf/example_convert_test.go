@@ -83,9 +83,9 @@ func ExampleFromDOCX() {
 	// Calibri drawn in another family, same widths: false
 }
 
-// ExampleConversion_WriteTo tells the three kinds of refusal apart: the
-// memory budget, which a larger budget lets through, a cap on the source,
-// and a failure of the host, which is no fault of the input.
+// ExampleConversion_WriteTo tells the kinds of refusal apart: the memory
+// budget and the output bound, which a larger bound lets through, a cap on
+// the source, and a failure of the host, which is no fault of the input.
 func ExampleConversion_WriteTo() {
 	explain := func(err error) {
 		switch {
@@ -93,6 +93,8 @@ func ExampleConversion_WriteTo() {
 			fmt.Println("converted")
 		case errors.Is(err, pdf.ErrConvertMemoryBudget):
 			fmt.Println("refused by the memory budget")
+		case errors.Is(err, pdf.ErrConvertOutputTooLarge):
+			fmt.Println("refused by the output bound")
 		case pdf.IsInvalidInput(err):
 			fmt.Println("refused: the input is at fault")
 		default:
@@ -108,6 +110,11 @@ func ExampleConversion_WriteTo() {
 	).WriteTo(context.Background(), io.Discard)
 	explain(err)
 
+	_, err = pdf.FromHTML(strings.NewReader(page), fonts,
+		pdf.WithConvertLimits(models.Limits{MaxConvertOutputBytes: 1 << 10}),
+	).WriteTo(context.Background(), io.Discard)
+	explain(err)
+
 	_, err = pdf.FromHTML(strings.NewReader(src), fonts,
 		pdf.WithConvertLimits(models.Limits{MaxConvertInputBytes: 64 << 10}),
 	).WriteTo(context.Background(), io.Discard)
@@ -120,6 +127,7 @@ func ExampleConversion_WriteTo() {
 	explain(err)
 	// Output:
 	// refused by the memory budget
+	// refused by the output bound
 	// refused: the input is at fault
 	// failed: the host is at fault
 	// converted

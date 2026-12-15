@@ -28,6 +28,7 @@ func TestDefault_PinsTheCaps(t *testing.T) {
 		MaxConvertPages:      10_000,
 
 		MaxConvertMemoryBytes: 1 << 30,
+		MaxConvertOutputBytes: 1 << 30,
 	}
 	if got := limits.Default(); got != want {
 		t.Errorf("Default() = %+v, want %+v", got, want)
@@ -151,6 +152,7 @@ func TestValidate_RefusesNegativeAndPastCeiling(t *testing.T) {
 		MaxConvertPages:      limits.MaxConvertPagesCeiling,
 
 		MaxConvertMemoryBytes: limits.MaxConvertMemoryBytesCeiling,
+		MaxConvertOutputBytes: limits.MaxConvertOutputBytesCeiling,
 	}
 	for _, l := range []models.Limits{{}, limits.Default(), ceilings} {
 		if err := limits.Validate(l); err != nil {
@@ -176,6 +178,8 @@ func TestValidate_RefusesNegativeAndPastCeiling(t *testing.T) {
 		{MaxConvertPages: limits.MaxConvertPagesCeiling + 1},
 		{MaxConvertMemoryBytes: -1},
 		{MaxConvertMemoryBytes: limits.MaxConvertMemoryBytesCeiling + 1},
+		{MaxConvertOutputBytes: -1},
+		{MaxConvertOutputBytes: limits.MaxConvertOutputBytesCeiling + 1},
 	} {
 		if err := limits.Validate(l); !errors.Is(err, limits.ErrInvalid) {
 			t.Errorf("Validate(%+v) = %v, want ErrInvalid", l, err)

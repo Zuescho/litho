@@ -487,9 +487,10 @@ func WithConvertFontDirs(dirs ...string) ConvertOption {
 
 // WithConvertLimits sets the resource budgets of the conversion. It reads
 // [models.Limits.MaxConvertInputBytes], [models.Limits.MaxConvertPages],
-// [models.Limits.MaxConvertMemoryBytes] and [models.Limits.MaxImagePixels]; a
-// zero field keeps its default, and a field out of range fails the conversion
-// with [ErrInvalidLimits] before it reads the source.
+// [models.Limits.MaxConvertMemoryBytes], [models.Limits.MaxConvertOutputBytes]
+// and [models.Limits.MaxImagePixels]; a zero field keeps its default, and a
+// field out of range fails the conversion with [ErrInvalidLimits] before it
+// reads the source.
 func WithConvertLimits(l models.Limits) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.limits = l })
 }
@@ -513,7 +514,9 @@ func WithConvertLogger(logger *slog.Logger) ConvertOption {
 // A conversion whose output passes a few MiB keeps the page contents and
 // font programs it writes there until the file is complete, instead of in
 // memory, and one whose pictures pass 8 MiB, compressed as the file stores
-// them, keeps the rest of them there from the moment it reads them.
+// them, keeps the rest of them there from the moment it reads them. Both
+// count against [models.Limits.MaxConvertOutputBytes], so these files hold
+// no more than it together.
 func WithConvertTempDir(dir string) ConvertOption {
 	return convertOption(func(c *convertConfig) { c.tempDir = dir })
 }
