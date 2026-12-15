@@ -90,7 +90,7 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 			return nil, fmt.Errorf("drawing the %s picture: %w", metafile.Format(data), err)
 		}
 		svg.Collect(ctx, mf, metafile.Label(data, name))
-		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw}, nil
+		return &layout.Picture{Width: max(mf.Width, minPictureSide), Height: max(mf.Height, minPictureSide), Vector: mf.Draw, Held: &mf.Held}, nil
 	case "ico":
 		pic, err := iconPicture(ctx, data)
 		if errors.Is(err, limits.ErrPictureTooLarge) || errors.Is(err, imagefile.ErrUnsupported) {

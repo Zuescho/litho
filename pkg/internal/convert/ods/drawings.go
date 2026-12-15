@@ -538,7 +538,7 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 			return nil
 		}
 		svg.Collect(r.ctx, mf, metafile.Label(data, img.A(odf.NSXLink, "href")))
-		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw}
+		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw, Held: &mf.Held}
 	}
 	if vectorFormat(data) == "SVM" {
 		r.warn("picture-svm", warn.PictureFormatUnsupported, warn.Omitted, "SVM pictures are not drawn")

@@ -57,7 +57,11 @@ func (e *engine) pictureFrag(pic *Picture, r typeset.Rect, parent *typeset.Struc
 	if len(frags) == 0 || depthOf(frags) > MaxVectorDepth {
 		return nil
 	}
-	return &typeset.Group{Opacity: 1, Transform: typeset.Identity, Content: adopt(frags, parent, 0)}
+	g := &typeset.Group{Opacity: 1, Transform: typeset.Identity, Content: adopt(frags, parent, 0)}
+	if pic.Held != nil {
+		e.takeOver(pic.Held, typeset.FragmentCost(g))
+	}
+	return g
 }
 
 // adopt returns a copy of frags whose leaves hang from parent: a vector

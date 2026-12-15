@@ -2,10 +2,13 @@ package layout
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // vec returns a vector picture of natural size w by h px that paints its
@@ -215,5 +218,43 @@ func TestLayout_OuterFragmentsKeepTheFragment(t *testing.T) {
 	}
 	if len(res.Warnings) != 0 {
 		t.Errorf("warnings %v, want none", res.Warnings)
+	}
+}
+
+// TestVector_TakesOverTheMakersCharge checks that a vector picture whose
+// maker charged its shared fragments is charged once throughout: the
+// layout whose display list counts a placement of them takes the maker's
+// charge over in place of charging them again, and puts it back when it
+// gives the display list back.
+func TestVector_TakesOverTheMakersCharge(t *testing.T) {
+	frags := make([]typeset.Fragment, 10_000)
+	for i := range frags {
+		frags[i] = &typeset.Path{Ops: rectOps(typeset.Rect{X: float64(i % 100), Y: float64(i / 100), Width: 1, Height: 1}), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}
+	}
+	made := typeset.ContentCost(frags)
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if err := mem.Charge(made, "the picture"); err != nil {
+		t.Fatal(err)
+	}
+	pic := &Picture{Width: px(100), Height: px(100), Held: new(atomic.Int64),
+		Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+			return []typeset.Fragment{&typeset.Group{Opacity: 1, Transform: typeset.Matrix{A: r.Width / 100, D: r.Height / 100, E: r.X, F: r.Y}, Content: frags}}
+		},
+	}
+	pic.Held.Store(made)
+	res, err := Layout(ctx, doc(&Node{Kind: Replaced, Style: sty(), Picture: pic}), ahem(t), Options{Page: page(200, 200), MaxPages: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Release()
+	if peak := mem.Peak(); peak >= 2*made {
+		t.Errorf("the layout peaked at %d bytes charged, the picture's %d counted twice", peak, made)
+	}
+	if got := pic.Held.Load(); got != made {
+		t.Errorf("the picture holds %d bytes of its charge after the layout, want its %d back", got, made)
+	}
+	if got := mem.Held(); got < made {
+		t.Errorf("%d bytes stay charged after the layout, under the picture's %d", got, made)
 	}
 }

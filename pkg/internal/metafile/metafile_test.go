@@ -560,3 +560,21 @@ func TestParse_GivesBackTheItemsOfShapedText(t *testing.T) {
 		t.Errorf("the picture of mixed scripts holds %d bytes, %d past the same length of Latin, more than its runs' %d", mixed, mixed-latin, runs)
 	}
 }
+
+// TestPicture_HoldsWhatParseCharged checks that a picture holds what
+// Parse charged for its fragments, for the holder that takes it over.
+func TestPicture_HoldsWhatParseCharged(t *testing.T) {
+	e := newEMF(100, 100)
+	for i := range 1000 {
+		e.add(emrRectangle, int32(i%90), int32(i/90), int32(i%90+5), int32(i/90+5))
+	}
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	pic, err := Parse(ctx, e.bytes(), Options{Fonts: ahem(t)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, held := pic.Held.Load(), mem.Held(); got <= 0 || got > held {
+		t.Errorf("the picture holds %d bytes of the %d Parse charged", got, held)
+	}
+}

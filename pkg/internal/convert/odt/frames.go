@@ -159,7 +159,7 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 			return nil
 		}
 		svg.Collect(b.ctx, mf, metafile.Label(data, href))
-		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw}
+		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw, Held: &mf.Held}
 	}
 	if name := vectorFormat(data); name != "" {
 		b.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))

@@ -3,6 +3,7 @@ package metafile
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -16,6 +17,11 @@ type Picture struct {
 	frame         box
 	frags         []typeset.Fragment
 	warns         []typeset.Warning
+	// Held is what [Parse] charged the conversion's budget for frags,
+	// which [Picture.Draw] shares between its calls: the holder that
+	// counts a drawing of them in full may take it over while it does,
+	// and puts it back after.
+	Held atomic.Int64
 }
 
 // Parse plays the EMF or WMF data into a [Picture]. It fails with an
@@ -48,7 +54,9 @@ func Parse(ctx context.Context, data []byte, opts Options) (*Picture, error) {
 	if !(frame.w() > 0) || !(frame.h() > 0) {
 		return nil, fmt.Errorf("%w: a picture of no area", ErrMalformed)
 	}
-	return &Picture{Width: w, Height: h, frame: frame, frags: p.out.frags, warns: p.warns}, nil
+	pic := &Picture{Width: w, Height: h, frame: frame, frags: p.out.frags, warns: p.warns}
+	pic.Held.Store(p.held)
+	return pic, nil
 }
 
 // Warnings returns what the picture could not draw as its records ask.

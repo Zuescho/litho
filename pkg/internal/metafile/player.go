@@ -60,6 +60,9 @@ type Options struct {
 type player struct {
 	ctx  context.Context
 	opts Options
+	// held is what the picture's points, fragments and clip groups were
+	// charged ([Picture.Held]).
+	held int64
 
 	dc    *dc
 	saved []*dc
@@ -205,6 +208,7 @@ func (p *player) charge(n int) bool {
 		return false
 	}
 	p.points += n
+	p.held += int64(n) * pointCost
 	return true
 }
 
@@ -240,7 +244,9 @@ func (p *player) emit(f typeset.Fragment) {
 	b := limits.BudgetFrom(p.ctx)
 	if !b.Take(1, fragmentCost, "metafile paths") || !b.Take(int64(groups), clipGroupCost, "metafile paths") {
 		p.done, p.fatal = true, b.Err()
+		return
 	}
+	p.held += fragmentCost + int64(groups)*clipGroupCost
 }
 
 // extend grows the drawn area by the device point q.

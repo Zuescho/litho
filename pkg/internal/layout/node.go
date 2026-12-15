@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"sync/atomic"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/effect"
@@ -55,6 +56,13 @@ type Picture struct {
 	// before changing it, and calls Vector from its own goroutine with its
 	// context.
 	Vector func(ctx context.Context, r typeset.Rect) []typeset.Fragment
+	// Held, when set, is what the picture's maker charged the
+	// conversion's budget for the fragments Vector shares between
+	// placements. A layout whose display list counts a placement of them
+	// takes that charge over in place of charging them a second time, and
+	// puts it back when it gives its display list back: the fragments stay
+	// charged once throughout.
+	Held *atomic.Int64
 	// NoNaturalWidth and NoNaturalHeight mark a vector picture without a
 	// natural width or height (CSS Images 3, 4.1), as an SVG whose width
 	// or height is a percentage or missing. Width and Height then hold the

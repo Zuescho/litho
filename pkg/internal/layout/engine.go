@@ -175,6 +175,12 @@ type engine struct {
 	// (drawcost.go); pending what the painter emitted since its last
 	// charge.
 	drawn, pending int64
+	// owed is what the engine took over of the charges of the vector
+	// pictures it placed (Picture.Held), each put back on release; taken
+	// is the part of drawn it covers and handover the part the display
+	// list has yet to count (drawcost.go).
+	owed            []heldCharge
+	taken, handover int64
 	// shared holds the styles of the boxes the engine makes of its own
 	// and what it charged for the styles its boxes hold (share.go).
 	shared sharedStyles
@@ -276,8 +282,12 @@ func (e *engine) release() {
 	if e == nil {
 		return
 	}
-	e.mem.Release(e.held)
-	e.held = 0
+	e.mem.Release(e.held - e.taken)
+	e.held, e.taken, e.handover = 0, 0, 0
+	for _, o := range e.owed {
+		o.from.Add(o.n)
+	}
+	e.owed = nil
 }
 
 // fail records the first error; the layout unwinds once it is set.

@@ -2,6 +2,7 @@ package layout
 
 import (
 	"fmt"
+	"sync/atomic"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -91,19 +92,55 @@ func (e *engine) chargeEmitted(d *ditem) {
 // dropDrawn gives back what the engine charged for a display list it
 // paints again.
 func (e *engine) dropDrawn() {
-	e.mem.Release(e.drawn)
+	e.mem.Release(e.drawn - e.taken)
 	e.held -= e.drawn
-	e.drawn, e.pending = 0, 0
+	e.handover += e.taken
+	e.drawn, e.pending, e.taken = 0, 0, 0
 }
 
 // chargeDrawn charges the conversion's budget n bytes of display list
 // items as the painter makes them: a box that paints many items, the tiles
 // of a repeated background, is refused as it paints them rather than once
 // the list is done.
+//
+// What the engine took over of the charges of the vector pictures it
+// placed (handover) counts as part of n: only the rest is charged anew, so
+// a picture's fragments are never charged twice nor, in between, not at
+// all.
 func (e *engine) chargeDrawn(n int64) {
-	e.charge(n, "the display list")
+	k := min(e.handover, n)
+	e.charge(n-k, "the display list")
 	if e.err == nil {
+		e.held += k
+		e.handover -= k
+		e.taken += k
 		e.drawn += n
+	}
+}
+
+// heldCharge is what the engine took over of a vector picture's charge,
+// from the picture's Held.
+type heldCharge struct {
+	from *atomic.Int64
+	n    int64
+}
+
+// takeOver takes over at most n bytes of the charge held, what a placement
+// of the picture counts in the display list, to be counted as part of it
+// ([engine.chargeDrawn]) and put back on held when the engine releases
+// its charge.
+func (e *engine) takeOver(held *atomic.Int64, n int64) {
+	for n > 0 {
+		have := held.Load()
+		k := min(have, n)
+		if k <= 0 {
+			return
+		}
+		if held.CompareAndSwap(have, have-k) {
+			e.owed = append(e.owed, heldCharge{from: held, n: k})
+			e.handover += k
+			return
+		}
 	}
 }
 
@@ -123,8 +160,14 @@ func (e *engine) settleDrawn(d *ditem) {
 	case total > e.drawn:
 		e.chargeDrawn(total - e.drawn)
 	case total < e.drawn:
-		e.mem.Release(e.drawn - total)
-		e.held -= e.drawn - total
+		// The part taken over of the pictures' charges is given back
+		// last, to be counted again.
+		d := e.drawn - total
+		own := min(d, e.drawn-e.taken)
+		e.mem.Release(own)
+		e.taken -= d - own
+		e.handover += d - own
+		e.held -= d
 		e.drawn = total
 	}
 }

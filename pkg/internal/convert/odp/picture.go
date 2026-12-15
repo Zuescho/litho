@@ -112,7 +112,7 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 			return nil
 		}
 		svg.Collect(r.ctx, mf, metafile.Label(data, el.A(odf.NSXLink, "href")))
-		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw}
+		return &layout.Picture{Width: max(mf.Width, minMetafileSide), Height: max(mf.Height, minMetafileSide), Vector: mf.Draw, Held: &mf.Held}
 	}
 	if name := vectorFormat(data); name != "" {
 		r.warn("picture-"+strings.ToLower(name), warn.PictureFormatUnsupported, warn.Omitted, fmt.Sprintf("%s pictures are not drawn", name))
