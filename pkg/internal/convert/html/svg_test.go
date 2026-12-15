@@ -77,6 +77,42 @@ func rectNear(a, b typeset.Rect) bool {
 	return math.Abs(a.X-b.X) < eps && math.Abs(a.Y-b.Y) < eps && math.Abs(a.Width-b.Width) < eps && math.Abs(a.Height-b.Height) < eps
 }
 
+// TestSVG_UntypedPictureByItsContent locks that a picture whose URL and
+// type do not say SVG is told SVG by its content as [imagefile.Sniff]
+// tells it, whatever its opening: an XML declaration, comments and a
+// DOCTYPE whose internal subset declares an entity it uses, before an svg
+// root; and that an XML file of another root holding an svg element is
+// no SVG picture.
+//
+// # Corpus evidence
+//
+//   - probe, svg: Chromium in gotenberg/gotenberg:9.10.3 shows each such
+//     SVG named .svg and as a data:image/svg+xml URL, and never an XHTML
+//     file holding an svg element. Chromium tells no SVG by its content:
+//     litho draws an untyped one as LibreOffice tells it, for every
+//     route to tell an SVG alike.
+func TestSVG_UntypedPictureByItsContent(t *testing.T) {
+	green := typeset.Color{G: 128.0 / 255, A: 1}
+	const root = `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="30" height="10" fill="&c;"/></svg>`
+	const subset = `<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [<!ENTITY c "#008000">]>` + "\n"
+	const decl, comment = `<?xml version="1.0" encoding="UTF-8"?>` + "\n", "<!-- Generator: Adobe Illustrator 24.0.0, SVG Export Plug-In -->\n"
+	for _, tc := range []struct {
+		name, data string
+		want       bool
+	}{
+		{"declaration, comment, DOCTYPE with an entity", decl + comment + subset + root, true},
+		{"comment first", comment + subset + root, true},
+		{"DOCTYPE first", subset + root, true},
+		{"a long licence comment", decl + "<!-- " + strings.Repeat("licence text ", 400) + "-->\n" + subset + root, true},
+		{"an XHTML root holding an svg", decl + `<html xmlns="http://www.w3.org/1999/xhtml"><body>` + strings.ReplaceAll(root, "&c;", "#008000") + `</body></html>`, false},
+	} {
+		doc := svgPage(t, `<!doctype html><img src="a.pic" width="40" height="20" alt="">`, fstest.MapFS{"a.pic": {Data: []byte(tc.data)}})
+		if got := len(filled(doc, green)) > 0; got != tc.want {
+			t.Errorf("%s: drawn %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSVG_Placement(t *testing.T) {
 	full := `<rect width="100%" height="100%" fill="red"/>`
 	fsys := fstest.MapFS{
