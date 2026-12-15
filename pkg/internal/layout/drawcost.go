@@ -1,6 +1,8 @@
 package layout
 
 import (
+	"fmt"
+
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -71,13 +73,18 @@ const emitChargeStep = 64 << 10
 // chargeEmitted counts the display list item d the painter emitted,
 // charging the items counted once they reach [emitChargeStep]: a block of
 // many lines, each painting many fragments, is refused as it paints them
-// rather than once the list is done.
+// rather than once the list is done. The context is checked at each
+// charge, so such a block also stops soon after the conversion is
+// cancelled.
 func (e *engine) chargeEmitted(d *ditem) {
 	e.pending += itemCost(d)
 	if e.pending >= emitChargeStep {
 		n := e.pending
 		e.pending = 0
 		e.chargeDrawn(n)
+		if err := e.ctx.Err(); err != nil {
+			e.fail(fmt.Errorf("laying out: %w", err))
+		}
 	}
 }
 

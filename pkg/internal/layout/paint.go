@@ -1017,6 +1017,9 @@ func (p *painter) unit(b *box, own bool) {
 		p.lifted(c)
 	}
 	for _, k := range blocks {
+		if p.e.err != nil {
+			return
+		}
 		p.linkBox(k)
 		if k == p.canvas {
 			p.borders(k)
@@ -1029,6 +1032,9 @@ func (p *painter) unit(b *box, own bool) {
 	}
 	p.content(b)
 	for _, k := range blocks {
+		if p.e.err != nil {
+			return
+		}
 		p.content(k)
 	}
 	// The outlines of the context's own content paint with it, before
@@ -1740,6 +1746,9 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 	}
 	paintFrags = func(fs []*inlineFrag) {
 		for _, f := range fs {
+			if p.e.err != nil {
+				return
+			}
 			if p.paints(effectOwner(f.box, parent)) {
 				p.lineFrag(l, f, page)
 			}
@@ -1748,6 +1757,9 @@ func (p *painter) line(l *lineBox, fl *firstLine) {
 	paintFrags(before[0])
 	mark := p.e.markItem(l)
 	for i, it := range l.items {
+		if p.e.err != nil {
+			return
+		}
 		if i > 0 {
 			paintFrags(before[i])
 		}
