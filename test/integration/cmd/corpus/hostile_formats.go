@@ -23,8 +23,11 @@ const (
 	condFlood     = 20_000
 	sectionFlood  = 9_000
 	formulaParens = 100_000
-	maxInt32      = "2147483647"
-	minInt32      = "-2147483648"
+	// placeholderFlood body placeholders of a layout, each filled by a
+	// placeholder of the slide of its index.
+	placeholderFlood = 12_000
+	maxInt32         = "2147483647"
+	minInt32         = "-2147483648"
 )
 
 // ensurePart adds part to parts, typed ct, with a typ relationship to it
@@ -595,6 +598,21 @@ func pptxHostile() []hostileDoc {
 				`<a:prstGeom ` + nsA + ` prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:txBody><a:bodyPr ` + nsA + ` wrap="square"><a:scene3d><a:camera prst="orthographicFront"/><a:lightRig rig="threePt" dir="t"/></a:scene3d>` +
 				`<a:sp3d><a:bevelT w="` + maxInt32 + `" h="` + maxInt32 + `"/></a:sp3d></a:bodyPr><a:lstStyle ` + nsA + `/><a:p ` + nsA + `><a:r><a:rPr lang="en-US" sz="2400"/><a:t>` +
 				strings.Repeat("word ", bevelWords) + `</a:t></a:r></a:p></p:txBody></p:sp>`
+		})},
+		{"placeholder-flood", edited(func(parts map[string][]byte) error {
+			layout, err := firstPart(parts, "ppt/slideLayouts/slideLayout")
+			if err != nil {
+				return err
+			}
+			var lay, slide strings.Builder
+			for i := range placeholderFlood {
+				fmt.Fprintf(&lay, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="ph%d"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="%d"/></p:nvPr></p:nvSpPr>`+
+					`<p:spPr><a:xfrm %s><a:off x="%d" y="%d"/><a:ext cx="100000" cy="100000"/></a:xfrm></p:spPr></p:sp>`, 20_000+i, i, i+1, nsA, i%100*100000, i/100%60*100000)
+				fmt.Fprintf(&slide, `<p:sp><p:nvSpPr><p:cNvPr id="%d" name="s%d"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="%d"/></p:nvPr></p:nvSpPr><p:spPr/>`+
+					`<p:txBody><a:bodyPr %s/><a:p %s><a:r><a:t>t</a:t></a:r></a:p></p:txBody></p:sp>`, 2000+i, i, i+1, nsA, nsA)
+			}
+			parts[layout] = []byte(insertBefore(string(parts[layout]), "</p:spTree>", lay.String()))
+			return setBody(parts, "pptx", slide.String())
 		})},
 		{"table-huge", withBodyContent("pptx", func() string {
 			const n = 200

@@ -104,6 +104,11 @@
     "max_rss_mib": 640,
     "why": "One custom geometry of 500,000 segments: the process peaks near 430 MiB."
   },
+  "hostile-placeholder-flood": {
+    "result": "pdf",
+    "max_seconds": 4,
+    "why": "A slide of 12,000 placeholders on a layout of 12,000, each slide placeholder inheriting from the layout placeholder of its index: the layout's placeholders are indexed once; 10.3 s with the layout scanned for each."
+  },
   "hostile-rels-cycle": {
     "result": "pdf",
     "why": "Pictures whose relationships target the main part itself, its relationships part and [Content_Types].xml: not images, dropped."
