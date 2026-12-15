@@ -178,7 +178,11 @@ func subsetTag(keep []uint16) string {
 // d compresses the program and the CIDToGIDMap; a nil d gives Write one
 // of its own. A nil logger discards. Write reads s and leaves it unchanged,
 // so calling it twice writes the same objects twice.
-func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, logger *slog.Logger, ref, vertical ast.PdfIndirectRef) {
+//
+// A program that does not subset is embedded whole, except when ctx ends
+// while it subsets: Write then writes nothing and returns ctx's error,
+// rather than compress the whole program for a file nobody waits for.
+func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *writer.Deflater, logger *slog.Logger, ref, vertical ast.PdfIndirectRef) error {
 	if logger == nil {
 		logger = slog.New(slog.DiscardHandler)
 	}
@@ -213,13 +217,17 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 			}
 		}
 		program := f.cff
-		if subset, err := cff.SubsetInPlace(ctx, f.cff, gids); err == nil {
+		subset, err := cff.SubsetInPlace(ctx, f.cff, gids)
+		switch {
+		case err == nil:
 			program = subset
-		} else {
+		case ctx.Err() != nil:
+			return ctx.Err()
+		default:
 			logger.Debug("text font: subsetting the CFF program failed, embedding it whole", "err", err)
 		}
 		f.writeCFF(alloc, d, name, program, widths, toUnicode, s.vertical, ref, vertical)
-		return
+		return nil
 	}
 
 	// The glyphs of the codes, renumbered by the subset; the identity when
@@ -229,9 +237,13 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 	for _, gid := range gids {
 		remap[gid] = gid
 	}
-	if subset, m, err := truetype.Subset(ctx, f.raw, gids); err == nil {
+	subset, m, err := truetype.Subset(ctx, f.raw, gids)
+	switch {
+	case err == nil:
 		program, remap = subset, m
-	} else {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	default:
 		logger.Debug("text font: subsetting the TrueType program failed, embedding it whole", "err", err)
 	}
 	cidToGID := make([]uint16, len(s.entries)+1)
@@ -248,6 +260,7 @@ func (s *Subset) Write(ctx context.Context, alloc *writer.ObjAllocator, d *write
 		}
 	}
 	f.writeTrueType(alloc, d, name, program, cidToGID, widths, toUnicode, s.vertical, ref, vertical)
+	return nil
 }
 
 // writeTrueType writes the objects of a CIDFontType2 font named name over

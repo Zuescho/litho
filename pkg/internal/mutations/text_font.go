@@ -201,7 +201,9 @@ func (t *textFonts) finish(ctx context.Context, alloc *writer.ObjAllocator, doc 
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		s.sub.Write(ctx, alloc, &d, textFontLogger(doc), s.ref, ast.PdfIndirectRef{})
+		if err := s.sub.Write(ctx, alloc, &d, textFontLogger(doc), s.ref, ast.PdfIndirectRef{}); err != nil {
+			return err
+		}
 	}
 	return nil
 }

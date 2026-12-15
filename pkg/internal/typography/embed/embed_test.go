@@ -104,7 +104,9 @@ func written(t *testing.T, s *Subset, logger *slog.Logger) (*writer.ObjAllocator
 	t.Helper()
 	alloc := writer.NewObjAllocator(0)
 	ref := alloc.Alloc(ast.PdfNull{})
-	s.Write(t.Context(), alloc, nil, logger, ref, ast.PdfIndirectRef{})
+	if err := s.Write(t.Context(), alloc, nil, logger, ref, ast.PdfIndirectRef{}); err != nil {
+		t.Fatal(err)
+	}
 	font, ok := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)
 	if !ok {
 		t.Fatalf("no Type0 font at %d: %v", ref.ObjectNum, alloc.Pending()[ref.ObjectNum])
@@ -237,6 +239,33 @@ func TestSubsetTrueTypeCodesPerGlyphAndText(t *testing.T) {
 	}
 }
 
+// TestSubsetWriteStopsWhenCancelled checks that a Write whose ctx has
+// ended writes nothing and returns ctx's error, for TrueType and CFF
+// programs alike, rather than embed the whole program in place of the
+// subset it did not finish.
+//
+// # Corpus evidence
+//
+//   - litho/stress html-font-families: a cancel came back after up to
+//     175 ms, the whole CJK program deflated; 11 ms at most after.
+func TestSubsetWriteStopsWhenCancelled(t *testing.T) {
+	t.Parallel()
+	for name, program := range map[string][]byte{"TrueType": testTrueType(), "CFF": testOpenTypeCFF(t)} {
+		s := mustLoad(t, program).NewSubset()
+		s.Code(2, "B")
+		alloc := writer.NewObjAllocator(0)
+		ref := alloc.Alloc(ast.PdfNull{})
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if err := s.Write(ctx, alloc, nil, nil, ref, ast.PdfIndirectRef{}); !errors.Is(err, context.Canceled) {
+			t.Errorf("%s: error %v, want context.Canceled", name, err)
+		}
+		if n := len(alloc.Pending()); n != 1 {
+			t.Errorf("%s: %d objects pending, want the reserved one alone", name, n)
+		}
+	}
+}
+
 // TestSubsetWritesTheVerticalMode checks that a second reference asked of
 // Write gets a Type 0 font of the vertical writing mode (ISO 32000-1,
 // 9.7.4.3, 9.7.5.2) over the descendant and ToUnicode CMap of the
@@ -250,7 +279,9 @@ func TestSubsetWritesTheVerticalMode(t *testing.T) {
 		s.Code(2, "B")
 		alloc := writer.NewObjAllocator(0)
 		ref, vref := alloc.Alloc(ast.PdfNull{}), alloc.Alloc(ast.PdfNull{})
-		s.Write(t.Context(), alloc, nil, nil, ref, vref)
+		if err := s.Write(t.Context(), alloc, nil, nil, ref, vref); err != nil {
+			t.Fatal(err)
+		}
 		h, okH := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)
 		v, okV := alloc.Pending()[vref.ObjectNum].(ast.PdfDict)
 		if !okH || !okV {
@@ -307,7 +338,9 @@ func TestSubsetVerticalAdvance(t *testing.T) {
 		if vertical {
 			vref = alloc.Alloc(ast.PdfNull{})
 		}
-		s.Write(t.Context(), alloc, nil, nil, ref, vref)
+		if err := s.Write(t.Context(), alloc, nil, nil, ref, vref); err != nil {
+			t.Fatal(err)
+		}
 		kids, _ := alloc.Pending()[ref.ObjectNum].(ast.PdfDict)["DescendantFonts"].(ast.PdfArray)
 		w2, ok := pendingDict(t, alloc, kids[0])["W2"].(ast.PdfArray)
 		if !vertical {

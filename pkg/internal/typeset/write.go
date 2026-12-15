@@ -394,7 +394,9 @@ func (w *docWriter) finish(ctx context.Context, tail *Document, producer string,
 			return nil, fmt.Errorf("writing fonts: %w", err)
 		}
 		if fe.ref.ObjectNum != 0 {
-			fe.subset.Write(ctx, w.alloc, &w.deflate, w.logger, fe.ref, fe.vref)
+			if err := fe.subset.Write(ctx, w.alloc, &w.deflate, w.logger, fe.ref, fe.vref); err != nil {
+				return nil, fmt.Errorf("writing fonts: %w", err)
+			}
 		}
 		if fe.color != nil {
 			if err := w.writeType3(fe.color); err != nil {
