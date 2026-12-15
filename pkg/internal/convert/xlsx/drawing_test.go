@@ -218,7 +218,7 @@ func TestRead_ShapeTextUnderline(t *testing.T) {
 		gap, thick float64
 	}{
 		{"Calibri", 1.20, 0.72},
-		{"Cambria", 0.105 * 11, 11 * 135.0 / 2048},
+		{"Constantia", 0.105 * 11, 11 * 135.0 / 2048},
 	} {
 		latin := `<a:latin typeface="` + tc.face + `"/>`
 		body := `<a:p><a:r><a:rPr sz="1100">` + latin + `</a:rPr><a:t>my </a:t></a:r><a:r><a:rPr sz="1100" b="1" u="sng">` + latin + `</a:rPr><a:t>styled</a:t></a:r>` +

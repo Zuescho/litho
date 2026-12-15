@@ -27,7 +27,7 @@ func TestFont_ExcelUnderline(t *testing.T) {
 		{"Calibri", 8, false, true, 0.96, 0.48},
 		{"Times New Roman", 10, false, true, 1.08, 0.48},
 		{"Verdana", 10, false, true, 0.84, 0.60},
-		{"Cambria", 11, false, true, 0, 0},
+		{"Constantia", 11, false, true, 0, 0},
 		{"Calibri", 11, false, false, 0, 0},
 	} {
 		f := font{families: []string{tc.family}, size: tc.size, bold: tc.bold, under: Single, excel: tc.excel}
