@@ -625,7 +625,10 @@ func resolveCatalog(ctx context.Context, doc *document.Document) (ast.PdfDict, e
 //     three are rebuilt, which parses their objects while opening, and
 //     veraPDF parses none of the three. poppler-742-0-fuzzed.pdf gains 60
 //     odd-digit and 129 non-hex strings.
-func resolveAllObjects(ctx context.Context, doc *document.Document, sweep *objectSweep) {
+//
+// It returns ctx's error once ctx is done, with the objects it has not reached
+// left unresolved and the sweep incomplete.
+func resolveAllObjects(ctx context.Context, doc *document.Document, sweep *objectSweep) error {
 	doc.Logger.Debug("compliance: resolving all objects for format checks")
 	// The iterator yields from a snapshot: this warming pass resolves each
 	// object, and one whose offset misses its header runs the lazy xref
@@ -638,7 +641,11 @@ func resolveAllObjects(ctx context.Context, doc *document.Document, sweep *objec
 	// document at all. Each object resolved is handed to the checks that judge
 	// every object while it is in hand ([objectSweep]).
 	count := sweep.walk(ctx, true)
+	if !sweep.complete {
+		return fmt.Errorf("compliance: resolving the objects: %w", ctx.Err())
+	}
 	doc.Logger.Debug("compliance: resolved all objects", "count", count)
+	return nil
 }
 
 // sweptXRefEntries returns the cross-reference entries a check that sweeps

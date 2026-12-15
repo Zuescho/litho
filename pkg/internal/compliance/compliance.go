@@ -123,7 +123,11 @@ func runValidationCounted(ctx context.Context, doc *document.Document, profile s
 	}
 
 	sweep := newObjectSweep(doc, catalog, profile)
-	resolveAllObjects(ctx, doc, sweep)
+	// The sweep stops at a cancel, and the check groups would each start on
+	// the ended context and be waited for.
+	if err := resolveAllObjects(ctx, doc, sweep); err != nil {
+		return nil, nil, err
+	}
 	ctx = withSweptObjects(ctx, sweep)
 	ctx = withParentTreeIndexes(ctx, doc)
 

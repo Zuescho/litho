@@ -3,6 +3,7 @@ package compliance
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"sync/atomic"
 	"testing"
@@ -97,5 +98,20 @@ func TestCheckObjHeaderByteFormat_StopsAtCancel(t *testing.T) {
 	got := checkObjHeaderByteFormat(ctx, doc, "PDF/A-2b")
 	if len(got) == 0 || len(got) > sweepCheckInterval {
 		t.Fatalf("cancelled after the first interval: %d violations, want 1 to %d", len(got), sweepCheckInterval)
+	}
+}
+
+// TestResolveAllObjects_ReportsCancel pins that the object sweep reports the
+// cancel that stopped it, so the run returns the context's error before the
+// check groups start on the ended context.
+func TestResolveAllObjects_ReportsCancel(t *testing.T) {
+	t.Parallel()
+	doc := sweepDoc(t, fillerObjects(500), "%d 0 obj")
+	if err := resolveAllObjects(context.Background(), doc, newObjectSweep(doc, nil, "PDF/A-2b")); err != nil {
+		t.Fatalf("live context: %v", err)
+	}
+	ctx := &endingContext{Context: context.Background(), after: 3}
+	if err := resolveAllObjects(ctx, doc, newObjectSweep(doc, nil, "PDF/A-2b")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("cancelled sweep: %v, want context.Canceled", err)
 	}
 }
