@@ -924,6 +924,10 @@ func streamEOLRule(profile string) Rule {
 // among it, was never checked at all, and which objects those were varied with
 // the shape of the file. Iterating the cross-reference entries judges every
 // object, and in object-number order, so the findings are also deterministic.
+//
+// The scan reads the bytes of every object the table lists, so it checks ctx
+// every [sweepCheckInterval] entries and returns what it found so far once ctx
+// is done; the caller discards a cancelled run's findings.
 func checkObjHeaderByteFormat(ctx context.Context, doc *document.Document, profile string) []Violation {
 	r := doc.RawReader()
 	if r == nil {
@@ -939,7 +943,12 @@ func checkObjHeaderByteFormat(ctx context.Context, doc *document.Document, profi
 	// lazy xref augmentation a concurrent reader can trigger. An object that
 	// augmentation added is never judged, whatever ran before
 	// ([sweptXRefEntries]).
+	count := 0
 	for objNum, entry := range sweptXRefEntries(ctx, doc) {
+		if count%sweepCheckInterval == 0 && ctx.Err() != nil {
+			return results
+		}
+		count++
 		if entry.Free || entry.Type != xref.XRefTypeNormal {
 			continue
 		}

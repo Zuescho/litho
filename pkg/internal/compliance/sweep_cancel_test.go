@@ -4,10 +4,26 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 )
+
+// endingContext reports no error for its first after checks of Err, then
+// context.Canceled, so a test can end a run at a chosen checkpoint.
+type endingContext struct {
+	context.Context
+	checks atomic.Int64
+	after  int64
+}
+
+func (c *endingContext) Err() error {
+	if c.checks.Add(1) > c.after {
+		return context.Canceled
+	}
+	return nil
+}
 
 // sweepDoc opens a classic-table file holding objs as objects 1 to n, each
 // header written with header, which takes the object number.
@@ -60,5 +76,26 @@ func TestSweptXRefEntries_NothingOnceDone(t *testing.T) {
 	}
 	if count != 13 {
 		t.Fatalf("yielded %d entries on a live context, want 13", count)
+	}
+}
+
+// TestCheckObjHeaderByteFormat_StopsAtCancel pins that the header scan, which
+// reads the bytes of every listed object, stops within a check interval of a
+// cancel instead of reading the rest of the file.
+func TestCheckObjHeaderByteFormat_StopsAtCancel(t *testing.T) {
+	t.Parallel()
+	const n = 3 * sweepCheckInterval
+	// Two spaces after every object number: each header fails.
+	doc := sweepDoc(t, fillerObjects(n), "%d  0 obj")
+	all := checkObjHeaderByteFormat(context.Background(), doc, "PDF/A-2b")
+	if len(all) != n+2 {
+		t.Fatalf("live context: %d violations, want %d", len(all), n+2)
+	}
+	// The sweep looks at ctx once as it starts and once at its first entry,
+	// so the third look, a check interval in, ends it.
+	ctx := &endingContext{Context: context.Background(), after: 2}
+	got := checkObjHeaderByteFormat(ctx, doc, "PDF/A-2b")
+	if len(got) == 0 || len(got) > sweepCheckInterval {
+		t.Fatalf("cancelled after the first interval: %d violations, want 1 to %d", len(got), sweepCheckInterval)
 	}
 }
