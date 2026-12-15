@@ -181,7 +181,11 @@ func remediate(ctx context.Context, doc *document.Document, alloc *writer.ObjAll
 	// Classify violations by fixer. A disabled fixer claims nothing, so the
 	// violations it would have answered stay in the residual.
 	typed := toViolations(violations)
-	plan := slices.DeleteFunc(classify(typed), func(e planEntry) bool {
+	plan, err := classify(ctx, typed)
+	if err != nil {
+		return nil, err
+	}
+	plan = slices.DeleteFunc(plan, func(e planEntry) bool {
 		return slices.Contains(opts.Disabled, e.f.name)
 	})
 
@@ -406,6 +410,10 @@ type planEntry struct {
 	indices    []int
 }
 
+// classifyCheckInterval is how many violations, or distinct pairs a fixer
+// matches, [classify] reads between two checks of its context.
+const classifyCheckInterval = 1024
+
 // classify returns, for each fixer in registry order that matches any of
 // violations, the violations it matches and their indices, in the order of
 // violations.
@@ -415,11 +423,17 @@ type planEntry struct {
 // page or object that breaks it, and the pairs are far fewer than the
 // violations.
 //
+// A file whose objects each fail a rule holds as many distinct pairs as
+// objects, and every fixer reads every pair, so classify checks ctx every
+// [classifyCheckInterval] violations while it gathers the pairs and every
+// [classifyCheckInterval] pairs a fixer matches, and returns ctx's error once
+// ctx is done.
+//
 // # Corpus evidence
 //
 //   - govdocs/pdf thread_100_100171.pdf: validation against PDF/A-2b returns
 //     749180 violations, whose messages read 5301 distinct texts.
-func classify(violations []compliance.Violation) []planEntry {
+func classify(ctx context.Context, violations []compliance.Violation) ([]planEntry, error) {
 	type pair struct {
 		rule    compliance.Rule
 		context string
@@ -430,6 +444,11 @@ func classify(violations []compliance.Violation) []planEntry {
 	slots := make(map[pair]int)
 	var firsts []int
 	for i, v := range violations {
+		if i%classifyCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("remediation canceled: %w", err)
+			}
+		}
 		k := pair{rule: v.Rule, context: v.Context}
 		slot, ok := slots[k]
 		if !ok {
@@ -444,6 +463,11 @@ func classify(violations []compliance.Violation) []planEntry {
 	for _, f := range registry {
 		found := false
 		for slot, i := range firsts {
+			if slot%classifyCheckInterval == 0 {
+				if err := ctx.Err(); err != nil {
+					return nil, fmt.Errorf("remediation canceled: %w", err)
+				}
+			}
 			matches[slot] = f.matches(violations[i])
 			found = found || matches[slot]
 		}
@@ -464,7 +488,7 @@ func classify(violations []compliance.Violation) []planEntry {
 		}
 		plan = append(plan, planEntry{f: f, violations: matched, indices: indices})
 	}
-	return plan
+	return plan, nil
 }
 
 func toViolations(errors []error) []compliance.Violation {

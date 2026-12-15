@@ -246,7 +246,7 @@ func TestMatchAggressiveLimits_LeavesCIDValuesUnclaimedByTheContentTier(t *testi
 			t.Errorf("%s-t%02d: aggressive-limits claims a CID value it has no repair for",
 				rule.Clause, rule.TestNumber)
 		}
-		plan := classify([]compliance.Violation{v})
+		plan, _ := classify(t.Context(), []compliance.Violation{v})
 		if len(plan) == 0 {
 			t.Errorf("%s-t%02d: no fixer claims the CID value any more, so it moved into "+
 				"the preliminary residual", rule.Clause, rule.TestNumber)

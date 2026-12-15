@@ -167,7 +167,8 @@ func TestClassifyRoutesThePDFUAToUnicodeClauseToTheFontFixer(t *testing.T) {
 		}
 
 		var routed bool
-		for _, entry := range classify([]compliance.Violation{v}) {
+		plan, _ := classify(t.Context(), []compliance.Violation{v})
+		for _, entry := range plan {
 			if entry.f.name == "fonts" {
 				routed = true
 			}

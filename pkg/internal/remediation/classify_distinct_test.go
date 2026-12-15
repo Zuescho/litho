@@ -21,7 +21,10 @@ func TestClassifyMatchesEachViolationAsAlone(t *testing.T) {
 			}
 		}
 	}
-	got := classify(violations)
+	got, err := classify(t.Context(), violations)
+	if err != nil {
+		t.Fatal(err)
+	}
 	var want []planEntry
 	for _, f := range registry {
 		var matched []compliance.Violation
