@@ -534,3 +534,29 @@ func liveHeap() int64 {
 	runtime.ReadMemStats(&m)
 	return int64(m.HeapAlloc)
 }
+
+// TestParse_GivesBackTheItemsOfShapedText checks that a picture's text,
+// shaped into a paragraph whose script changes at every character, keeps
+// no charge for the paragraph's items once its line is read: 800
+// characters in 600 items charge 384 items past those their characters
+// pay for, 196,608 bytes, which the picture gives back. What it keeps
+// past the same length of Latin is its 600 runs, each a fragment and a
+// glyph run, at most [fragmentCost] and 256 bytes.
+func TestParse_GivesBackTheItemsOfShapedText(t *testing.T) {
+	held := func(s string) int64 {
+		e := newEMF(100, 100)
+		e.add(emrExtTextOutW, extTextOutW(0, 50, s, nil)...)
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		pic, err := Parse(ctx, e.bytes(), Options{Fonts: ahem(t)})
+		if err != nil {
+			t.Fatal(err)
+		}
+		runtime.KeepAlive(pic)
+		return mem.Held()
+	}
+	latin, mixed := held(strings.Repeat("abcd", 200)), held(strings.Repeat("a中1あ", 200))
+	if runs := int64(600 * (fragmentCost + 256)); mixed-latin > runs {
+		t.Errorf("the picture of mixed scripts holds %d bytes, %d past the same length of Latin, more than its runs' %d", mixed, mixed-latin, runs)
+	}
+}

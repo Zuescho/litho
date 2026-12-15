@@ -241,6 +241,9 @@ func (p *player) drawText(ref pt, t textRun, opts uint32, rect *box) {
 		p.warn(warn.TextNotLaidOut, warn.Omitted, fmt.Sprintf("text was left out: %v", err))
 		return
 	}
+	// The paragraph is dropped once its line is read: its items' charge
+	// goes back, the line's glyph runs keeping theirs.
+	defer para.Release()
 	line := para.Line(0, para.Len(), false)
 	var asc, desc, ulPos, ulThick, soPos, soThick float64
 	for i, sp := range line.Spans {
