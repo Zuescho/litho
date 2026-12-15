@@ -36,6 +36,36 @@ func TestSniff_TellsAnSVGPastAnInternalSubset(t *testing.T) {
 	}
 }
 
+// TestSniff_TellsAnSVGWhoseRootHasAPrefix locks that an SVG whose root
+// is written with a namespace prefix bound to SVG, <svg:svg>, is told as
+// SVG, and an element whose name only ends in svg is not.
+//
+// # Corpus evidence
+//
+//   - probe, svg: Chromium in gotenberg/gotenberg:9.10.3 shows an
+//     <svg:svg> file named .svg and as a data:image/svg+xml URL, with and
+//     without an XML declaration; LibreOffice in the same image draws it
+//     in an ODT, an ODS and an ODP, whatever its name and manifest type.
+func TestSniff_TellsAnSVGWhoseRootHasAPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		name, in string
+		want     Format
+	}{
+		{"prefixed root", `<svg:svg xmlns:svg="http://www.w3.org/2000/svg"><svg:rect/></svg:svg>`, SVG},
+		{"prefixed root after an XML declaration", "<?xml version=\"1.0\"?>\n<s:svg xmlns:s=\"http://www.w3.org/2000/svg\"/>", SVG},
+		{"plain root", `<svg>`, SVG},
+		{"a name ending in svg", `<mysvg>`, Unknown},
+		{"an empty prefix", `<:svg>`, Unknown},
+		{"two colons", `<a:b:svg>`, Unknown},
+		{"another prefixed root", `<svg:rect>`, Unknown},
+		{"a name past the cap", "<" + strings.Repeat("p", maxTagNameBytes) + ":svg>", Unknown},
+	} {
+		if got := Sniff([]byte(tc.in)); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // FuzzSniff tells attacker-controlled bytes: no panic, and a file told as
 // SVG starts with a byte order mark, white space or markup.
 func FuzzSniff(f *testing.F) {

@@ -54,6 +54,10 @@ func (f Format) String() string {
 // document type declaration: a sniff, not a parse.
 const svgHeadBytes = 4096
 
+// maxTagNameBytes is how far a root's tag name is read: a prefixed svg
+// name longer than it is not told.
+const maxTagNameBytes = 256
+
 // svgSubsetBytes is how far into a file a document type declaration with
 // an internal subset is read to find its end: a subset declares entities,
 // and a file that keeps its colours, styles or path data in them writes
@@ -104,7 +108,8 @@ func Sniff(data []byte) Format {
 }
 
 // isSVG reports a text whose first element, past a byte order mark, an XML
-// declaration, comments and a document type declaration, is svg. The
+// declaration, comments and a document type declaration, is svg, its name
+// prefixed or not ([isSVGRoot]). The
 // root is looked for in the first [svgHeadBytes], or in as many past a
 // document type declaration with an internal subset, which may run to
 // [svgSubsetBytes].
@@ -148,16 +153,28 @@ func isSVG(data []byte) bool {
 			}
 			i += end + 1
 		default:
-			if !bytes.HasPrefix(head, []byte("<svg")) || len(head) < 5 {
-				return false
-			}
-			switch head[4] {
-			case ' ', '\t', '\r', '\n', '>', '/':
-				return true
-			}
-			return false
+			return isSVGRoot(head)
 		}
 	}
+}
+
+// isSVGRoot reports a start tag at the start of s named svg, with or
+// without a prefix, as an SVG file binds one to the SVG namespace to
+// write <svg:svg> (Namespaces in XML 1.0, 4).
+func isSVGRoot(s []byte) bool {
+	if len(s) < 2 || s[0] != '<' {
+		return false
+	}
+	end := bytes.IndexAny(s[1:min(len(s), maxTagNameBytes)], " \t\r\n>/")
+	if end < 0 {
+		return false
+	}
+	name := s[1 : 1+end]
+	if string(name) == "svg" {
+		return true
+	}
+	prefix, ok := bytes.CutSuffix(name, []byte(":svg"))
+	return ok && len(prefix) > 0 && bytes.IndexByte(prefix, ':') < 0
 }
 
 // doctypeEnd returns where the document type declaration of s at i ends,
