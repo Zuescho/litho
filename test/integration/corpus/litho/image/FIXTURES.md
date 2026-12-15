@@ -61,6 +61,7 @@ The sources that state neither a description nor a title fail the PDF/UA targets
 | `deflate-bomb-png`                                                    | `ErrConvertMalformed`: the PNG decoder refuses the data past the image's rows                              |
 | `truncated-png`, `-gif`, `-webp`, `-bmp`, `-tiff`, `-ico`, `-jp2`     | `ErrConvertMalformed`: each format's file cut in half                                                      |
 | `truncated-jpeg`                                                      | A PDF: a JPEG is written as it is, its frame header intact                                                 |
+| `svg-group-flood`                                                     | `ErrConvertInputTooLarge`: 4,000,000 empty groups, their tree charged past the budget before it is built |
 | `tiff-loop`                                                           | A PDF of two pages: the chain's last IFD links back to its first                                           |
 | `ico-outside`                                                         | `ErrConvertMalformed`: the icon's one image lies past the file's end                                       |
 | `unsupported-heif`, `-avif`, `-jxl`, `not-an-image`                   | `ErrConvertMalformed`, the message naming the format the signature tells                                   |

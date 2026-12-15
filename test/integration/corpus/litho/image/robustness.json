@@ -61,6 +61,11 @@
     "result": "ErrConvertMalformed",
     "why": "Text named as a PNG: the format is read from the bytes, never from the name."
   },
+  "svg-group-flood": {
+    "result": "ErrConvertInputTooLarge",
+    "max_seconds": 5,
+    "why": "An SVG of 4,000,000 empty groups in 15.6 MB, under the size a drawing may have: its tree is counted before it is built, 384 bytes an element, past the default memory budget, so it is refused before the parser holds it (the parser builds about 140 bytes of node an element)."
+  },
   "tiff-loop": {
     "result": "pdf",
     "why": "A TIFF of two pages whose last IFD links back to the first: the walk stops at the IFD it meets again, two pages."

@@ -12,6 +12,7 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/gotenberg/litho/internal/imagetest"
 )
@@ -341,6 +342,11 @@ func imageFiles() []imageFile {
 	return files
 }
 
+// svgGroupFlood is the empty groups of the svg-group-flood file: 15.6 MB,
+// under the 16 MiB an SVG drawing may hold, whose tree is charged past
+// the default memory budget before it is built.
+const svgGroupFlood = 4_000_000
+
 // imageHostile lists the hostile files of the image corpus: each format's
 // file cut in half, a pixel bomb in each format, a TIFF whose chain of
 // pages loops, an icon whose image lies outside it, the formats litho
@@ -378,6 +384,9 @@ func imageHostile() []imageFile {
 		{name: "bomb-ico", ext: "ico", data: imagetest.ICOBomb},
 		{name: "bomb-svg", ext: "svg", data: func() []byte {
 			return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100000000" height="100000000"><rect width="10" height="10"/></svg>`)
+		}},
+		{name: "svg-group-flood", ext: "svg", data: func() []byte {
+			return []byte(`<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">` + strings.Repeat("<g/>", svgGroupFlood) + `</svg>`)
 		}},
 		{name: "tiff-loop", ext: "tif", data: imagetest.LoopingTIFF},
 		{name: "ico-outside", ext: "ico", data: imagetest.ICOOutside},
