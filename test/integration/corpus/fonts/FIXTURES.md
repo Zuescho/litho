@@ -15,6 +15,7 @@ The fonts the converter cells and the litho/text builder draw with. `corpus fetc
 | `roboto-flex`             | Roboto Flex, a TrueType variable font: 13 axes, `wght`, `wdth`, `slnt` and `opsz` among them, and 20 named instances    | `ROBOTO_FLEX_COMMIT`, `ROBOTO_FLEX_SHA256`, `ROBOTO_FLEX_LICENSE_SHA256`       | a converter fixture that names it under `installedFonts`, and its reference |
 | `source-sans-3`           | Source Sans 3 upright, a CFF2 variable font: a `wght` axis from 200 to 900 and 7 named instances                        | `SOURCE_SANS_3_COMMIT`, `SOURCE_SANS_3_SHA256`, `SOURCE_SANS_3_LICENSE_SHA256` | a converter fixture that names it under `installedFonts`, and its reference |
 | `corefonts`               | Courier New 2.82 (regular, bold, italic, bold italic) and Webdings 1.03, of Microsoft's TrueType core fonts for the Web | `COREFONTS_URL`, `COREFONTS_*_SHA256`                                          | the converter cells, for DOCX, XLSX and PPTX alone                          |
+| `caladea`                 | Caladea 1.002 (regular, bold, italic, bold italic, Apache License 2.0), of `crosextrafonts-20130214`                    | `CALADEA_URL`, `CALADEA_SHA256`                                                | the converter cells, for DOCX, XLSX and PPTX alone                          |
 
 ## Installed variable fonts
 
@@ -32,3 +33,9 @@ Both are under the SIL Open Font License 1.1. Their licence files, as downloaded
 `corpus fetch` downloads `courie32.exe` and `webdin32.exe` from SourceForge's `corefonts` project, where Debian's `ttf-mscorefonts-installer` reads them, with Go's default User-Agent; each is a self-extracting program holding an LZX cabinet, which the rig unpacks itself (`cmd/corpus/cabinet.go`, `lzx.go`). Each package, each face and the licence are checked against their pins in `versions.env`. The directory holds both packages, whole, beside the faces they unpack to.
 
 The faces are under Microsoft's End-User License Agreement for them, which lets anyone install and use them and redistribute them only as whole, unmodified packages with the agreement. Its text is `Licen.TXT` of `webdin32.exe`, installed in the directory; `courie32.exe` shows the same agreement in its installer. Nothing of either package is committed: no face, no licence text.
+
+## Caladea for Cambria
+
+`caladea` holds Caladea 1.002, the release of `crosextrafonts-20130214.tar.gz` on the Chrome OS mirror. Its faces carry Cambria's advance widths and line (ascent 0.950 em, descent 0.222 em), as Word, Excel and PowerPoint print it; the image's Caladea 1.001 (Debian's `fonts-crosextra-caladea` 20200211) sets Cambria's text up to 5 % narrower, its figures up to 15 %, on a line of 1.15 em. The converter cells convert DOCX, XLSX and PPTX sources with it before the image's fonts, so that its faces win over the image's; ODT, ODS, ODP, CSV and HTML sources convert without it, since LibreOffice drew their references with the image's Caladea. A character it lacks and the image's Caladea has (Ș, ș, Ț, ţ, the combining accents) is drawn from the image's.
+
+`corpus fetch` downloads the archive, checks it against its pin in `versions.env` and installs its four faces. Each face's name table licenses it under the Apache License 2.0; the archive holds no licence text, and nothing of it is committed.

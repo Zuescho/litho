@@ -153,12 +153,13 @@ func (k convertKind) name() string {
 // Caladea for Cambria, Liberation Sans for Arial, Liberation Serif for
 // Times New Roman, Liberation Mono for Courier New and the others
 // [models.MissingFont.Compatible] lists), which keeps its line breaks,
-// else by another family, which does not. Each such family is listed once
-// in [models.ConvertReport.MissingFonts] with the family that drew its
-// text. A character no installed face covers, in the text or in a
-// formula, prints as the missing-glyph box and is reported as
-// [models.WarningMissingGlyph]: Chinese, Japanese
-// and Korean text needs a CJK family such as Noto Sans CJK, and emoji a
+// else by another family, which does not. Caladea 1.002, of 2013, has
+// Cambria's advance widths, and Caladea 1.001, of 2020, narrower ones.
+// Each such family is listed once in [models.ConvertReport.MissingFonts]
+// with the family that drew its text. A character no installed face
+// covers, in the text or in a formula, prints as the missing-glyph box and
+// is reported as [models.WarningMissingGlyph]: Chinese, Japanese and Korean
+// text needs a CJK family such as Noto Sans CJK, and emoji a
 // colour emoji font. An Office document keeps its line breaks where the
 // Microsoft families it names, or their metric-compatible families, are
 // installed.

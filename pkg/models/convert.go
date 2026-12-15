@@ -89,7 +89,8 @@ type MissingFont struct {
 	// The pairs are fontconfig's metric aliases, matched by family name: a
 	// release of the replacement drawn with other advance widths than the
 	// one the pair was made for still reports true, and its text takes
-	// other room.
+	// other room. Caladea 1.002, of 2013, has Cambria's advance widths;
+	// Caladea 1.001, of 2020, sets Cambria's text up to 5 % narrower.
 	Compatible bool `json:"compatible"`
 }
 

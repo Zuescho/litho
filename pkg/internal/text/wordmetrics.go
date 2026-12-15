@@ -21,9 +21,9 @@ type wordFace struct {
 // # Corpus evidence
 //
 //   - litho/docx paper-*: Word's PDFs record Cambria at an ascent of 0.950
-//     em and a descent of 0.222 em, a line of 1.172 em; Caladea's metrics
-//     make one of 1.15 em, and each Cambria heading sits 0.4 to 0.8 point
-//     off Word's.
+//     em and a descent of 0.222 em, a line of 1.172 em; Caladea 1.001's
+//     metrics make one of 1.15 em, and each Cambria heading sits 0.4 to
+//     0.8 point off Word's. Caladea 1.002 records Cambria's.
 //   - poi/docx document/heading123 and document/58067: Word spaces single
 //     spaced Cambria 12 point lines 14.0 to 14.25 points apart, 14.06 on
 //     average, 1.172 em.
