@@ -1,0 +1,310 @@
+package typeset
+
+import (
+	"bytes"
+	"compress/zlib"
+	"context"
+	"encoding/binary"
+	"errors"
+	"fmt"
+	"hash/crc32"
+	"io"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+)
+
+// pngSignature opens every PNG file (PNG 3rd edition, 5.2).
+const pngSignature = "\x89PNG\r\n\x1a\n"
+
+// maxPNGChunk is the largest chunk length a PNG file states (PNG 3rd
+// edition, 5.3: a length is at most 2^31 - 1).
+const maxPNGChunk = 1<<31 - 1
+
+// PNGImage returns the picture of the PNG file data as an [ImageSource]
+// whose samples are the file's own compressed scanlines, written as a
+// FlateDecode stream under the PNG predictors (ISO 32000-1, 7.4.4.4,
+// Table 8: /Predictor 15 reads each row's filter type from its first
+// byte, the PNG filters of PNG 3rd edition, 9). Nothing is decoded or
+// compressed again, so the picture costs the PDF the bytes of its IDAT
+// chunks.
+//
+// It takes a non-interlaced 8-bit grey or RGB picture with no tRNS chunk:
+// the samples are those image/png decodes it to, read as DeviceGray or
+// DeviceRGB, and its other chunks (gAMA, cHRM, sRGB, iCCP, eXIf) are
+// left aside as a converter that decodes it with image/png leaves them.
+// It reports false, with a nil error, for any other file, and for a file
+// image/png might not read as it reads its header: a chunk out of order or
+// failing its CRC, scanlines that inflate to more or fewer bytes than the
+// header gives the picture, a filter type past 4, a zlib checksum that does
+// not match, bytes past the end of the zlib stream. The caller then decodes
+// the file as it would without this, and meets the error image/png
+// returns. It also reports false for a stream that saves less than an
+// eighth of the scanlines it holds ([minPNGSaving]), which is compressed
+// again.
+//
+// Proving the stream whole inflates it once, a row at a time, bounded by
+// the size the header states, and checks ctx once a row. The bytes it keeps
+// are charged and counted as [EncodeImage] counts the ones it compresses;
+// it returns the budget's or ctx's error, and an error wrapping
+// [ErrLimitExceeded] for a picture past the pixels a source may hold.
+func PNGImage(ctx context.Context, data []byte) (*ImageSource, bool, error) {
+	f, ok := readPNGStream(data)
+	if !ok {
+		return nil, false, nil
+	}
+	if err := checkPixels(f.width, f.height); err != nil {
+		return nil, false, err
+	}
+	l := ImageLayout{BitsPerComponent: f.depth, Components: f.channels}
+	stride := l.rowBytes(f.width)
+	inflated := int64(f.height) * (stride + 1)
+	if f.compressed*minPNGSaving > inflated*(minPNGSaving-1) {
+		return nil, false, nil
+	}
+	samples := f.idat()
+	ok, err := checkScanlines(ctx, samples, f.height, stride)
+	if err != nil || !ok {
+		return nil, false, err
+	}
+	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1, Samples: samples, predicted: true}
+	if err := keep(ctx, src); err != nil {
+		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)
+	}
+	return src, true, nil
+}
+
+// minPNGSaving is the share, one part in minPNGSaving, of its inflated
+// scanlines a PNG's zlib stream must save to be written as it is: a
+// stream that saves less is about as long as its samples (a writer that
+// stores its blocks, as at zlib level 0), and compressing the samples
+// again writes them smaller.
+//
+// # Corpus evidence
+//
+//   - wpt: css/css-grid/grid-items/support/200x200-green.png stores its
+//     scanlines, 120,226 bytes of IDAT for 120,200 of scanlines, which litho
+//     compresses to 208 bytes; every other 8-bit grey or RGB picture of the
+//     corpora that holds more than 100 bytes of IDAT saves at least 27 %.
+const minPNGSaving = 8
+
+// pngStream is what [readPNGStream] reads of a PNG file.
+type pngStream struct {
+	width, height int
+	// depth is the bits of a sample and channels the samples of a pixel.
+	depth, channels int
+	// chunks are the data of the IDAT chunks, in order; compressed is the
+	// sum of their lengths.
+	chunks     [][]byte
+	compressed int64
+}
+
+// idat returns the IDAT chunks' data joined, a slice of its own.
+func (f *pngStream) idat() []byte {
+	out := make([]byte, 0, f.compressed)
+	for _, c := range f.chunks {
+		out = append(out, c...)
+	}
+	return out
+}
+
+// readPNGStream walks the chunks of the PNG file data (PNG 3rd edition,
+// 5.3 and 5.6) to its IEND chunk and reports whether it is a picture
+// [PNGImage] writes as it is, at least as strict as image/png is with
+// every chunk: IHDR first and once, its compression, filter and interlace
+// methods 0, its depth 8 and its colour type 0 or 2; the CRC of every
+// chunk; one run of IDAT chunks, after IHDR, none after; IEND empty, after
+// the IDAT run; no PLTE, no tRNS. Data past IEND is not read, as
+// image/png does not read it.
+func readPNGStream(data []byte) (pngStream, bool) {
+	var f pngStream
+	if len(data) < len(pngSignature) || string(data[:len(pngSignature)]) != pngSignature {
+		return f, false
+	}
+	n := int64(len(data))
+	header, idatDone := false, false
+	for i := int64(len(pngSignature)); ; {
+		if i+12 > n {
+			return f, false
+		}
+		length := int64(binary.BigEndian.Uint32(data[i:]))
+		if length > maxPNGChunk || i+12+length > n {
+			return f, false
+		}
+		typ := string(data[i+4 : i+8])
+		body := data[i+8 : i+8+length]
+		if crc32.ChecksumIEEE(data[i+4:i+8+length]) != binary.BigEndian.Uint32(data[i+8+length:]) {
+			return f, false
+		}
+		i += 12 + length
+		if !header && typ != "IHDR" {
+			return f, false
+		}
+		if typ != "IDAT" && len(f.chunks) > 0 {
+			idatDone = true
+		}
+		switch typ {
+		case "IHDR":
+			if header || length != 13 {
+				return f, false
+			}
+			header = true
+			w, h := int32(binary.BigEndian.Uint32(body)), int32(binary.BigEndian.Uint32(body[4:])) //nolint:gosec // G115: a 31-bit field (PNG 3rd edition, 11.2.1); a larger value reads negative and is refused
+			depth, colorType := body[8], body[9]
+			if w <= 0 || h <= 0 || depth != 8 || body[10] != 0 || body[11] != 0 || body[12] != 0 {
+				return f, false
+			}
+			switch colorType {
+			case 0:
+				f.channels = 1
+			case 2:
+				f.channels = 3
+			default:
+				return f, false
+			}
+			f.width, f.height, f.depth = int(w), int(h), int(depth)
+		case "IDAT":
+			if idatDone {
+				return f, false
+			}
+			f.chunks = append(f.chunks, body)
+			f.compressed += length
+		case "IEND":
+			if length != 0 || len(f.chunks) == 0 {
+				return f, false
+			}
+			return f, true
+		case "PLTE", "tRNS":
+			return f, false
+		}
+	}
+}
+
+// checkScanlines reports whether the zlib stream z inflates to rows
+// scanlines of a filter-type byte, at most 4, and stride bytes each, its
+// checksum matching and no byte past its end. It inflates a row at a time
+// into one buffer and stops at the first byte past the rows; it returns
+// ctx's error when ctx ends first.
+func checkScanlines(ctx context.Context, z []byte, rows int, stride int64) (bool, error) {
+	in := bytes.NewReader(z)
+	r, err := zlib.NewReader(in)
+	if err != nil {
+		return false, nil //nolint:nilerr // a stream that does not open is the decoder's to refuse
+	}
+	defer r.Close() // Close reports nothing a read did not
+	row := make([]byte, stride+1)
+	for range rows {
+		if err := ctx.Err(); err != nil {
+			return false, err
+		}
+		if _, err := io.ReadFull(r, row); err != nil || row[0] > 4 {
+			return false, nil //nolint:nilerr // a short or damaged stream is the decoder's to refuse
+		}
+	}
+	var one [1]byte
+	if k, err := r.Read(one[:]); k > 0 || !errors.Is(err, io.EOF) {
+		return false, nil //nolint:nilerr // a byte past the rows, or a checksum that fails, is the decoder's to refuse
+	}
+	return in.Len() == 0, nil
+}
+
+// predictorParms returns the /DecodeParms of samples under the PNG
+// predictors, rows of width pixels of colors samples of bpc bits each
+// (ISO 32000-1, 7.4.4.4, Table 8).
+func predictorParms(width, colors, bpc int) ast.PdfDict {
+	return ast.PdfDict{
+		"Predictor":        ast.PdfInt(15),
+		"Colors":           ast.PdfInt(colors),
+		"BitsPerComponent": ast.PdfInt(bpc),
+		"Columns":          ast.PdfInt(width),
+	}
+}
+
+// unfilter inflates the zlib stream z of rows PNG-filtered scanlines of
+// stride bytes, bpp bytes a pixel for the filters, into dst, stride bytes
+// a row (PNG 3rd edition, 9.2 to 9.4). It returns an error wrapping
+// [ErrInvalidImage] for a stream that is not that.
+func unfilter(z io.Reader, dst []byte, rows, stride, bpp int) error {
+	r, err := zlib.NewReader(z)
+	if err != nil {
+		return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
+	}
+	defer r.Close() // Close reports nothing a read did not
+	prev := make([]byte, stride)
+	var ft [1]byte
+	for y := range rows {
+		cur := dst[y*stride : (y+1)*stride]
+		if _, err := io.ReadFull(r, ft[:]); err != nil {
+			return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
+		}
+		if _, err := io.ReadFull(r, cur); err != nil {
+			return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
+		}
+		if err := unfilterRow(ft[0], cur, prev, bpp); err != nil {
+			return err
+		}
+		prev = cur
+	}
+	var one [1]byte
+	if n, _ := r.Read(one[:]); n > 0 { // only the count matters: a byte past the rows is the fault
+		return fmt.Errorf("%w: samples past %d rows", ErrInvalidImage, rows)
+	}
+	return nil
+}
+
+// unfilterRow undoes the PNG filter ft on cur, whose previous row is prev
+// and whose pixels are bpp bytes apart (PNG 3rd edition, 9.2).
+func unfilterRow(ft byte, cur, prev []byte, bpp int) error {
+	switch ft {
+	case 0:
+	case 1:
+		for i := bpp; i < len(cur); i++ {
+			cur[i] += cur[i-bpp]
+		}
+	case 2:
+		for i := range cur {
+			cur[i] += prev[i]
+		}
+	case 3:
+		for i := range cur {
+			var a int
+			if i >= bpp {
+				a = int(cur[i-bpp])
+			}
+			cur[i] += byte((a + int(prev[i])) / 2) //nolint:gosec // G115: the mean of two bytes is a byte
+		}
+	case 4:
+		for i := range cur {
+			var a, c byte
+			if i >= bpp {
+				a, c = cur[i-bpp], prev[i-bpp]
+			}
+			cur[i] += paeth(a, prev[i], c)
+		}
+	default:
+		return fmt.Errorf("%w: PNG filter type %d", ErrInvalidImage, ft)
+	}
+	return nil
+}
+
+// paeth is the Paeth predictor of PNG 3rd edition, 9.4: of the left, up
+// and upper-left bytes, the one nearest their gradient a + b - c, ties to
+// a, then b.
+func paeth(a, b, c byte) byte {
+	p := int(a) + int(b) - int(c)
+	pa, pb, pc := abs(p-int(a)), abs(p-int(b)), abs(p-int(c))
+	switch {
+	case pa <= pb && pa <= pc:
+		return a
+	case pb <= pc:
+		return b
+	}
+	return c
+}
+
+// abs returns the magnitude of x.
+func abs(x int) int {
+	if x < 0 {
+		return -x
+	}
+	return x
+}

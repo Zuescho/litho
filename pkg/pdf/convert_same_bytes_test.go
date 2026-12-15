@@ -27,8 +27,8 @@ var sameBytesCases = []struct {
 	want   string
 }{
 	{formatHTML, "html/sources/grid-invoice", "bbeeb8f26e10a8824d8bbfed9c2219b76caa0ac1b2e5a4373f97b822e23c232b"},
-	{formatHTML, "html/sources/backgrounds", "ad3d9cb015938c4a8fcc5c80e69b435f51e0b80158c1b7330a8ade04cda9b606"},
-	{formatHTML, "html/sources/images", "143a4af9b84427210710f859bf8c6f21ea29fed7bc26ec453a44bfcd43ca7f66"},
+	{formatHTML, "html/sources/backgrounds", "287c698d7cb7fb342e25f4c79711b8178211ee971ae2d067f1099328836d0555"},
+	{formatHTML, "html/sources/images", "70223522f7b7d8f24e2c8a5cf175c8f80c5219d219aa6634261a71ecc518d3cf"},
 	{formatHTML, "html/sources/svg", "61debb504f9ad692eae2109e3009bf7ed39e7fc48f3119168a6d6b90d244c87e"},
 	{formatHTML, "html/sources/filter-drop-shadow", "5a632d25f3458a092129aa162c9ce41de53546388e32ddc57b190270fce26f01"},
 	{formatHTML, "html/sources/text-shadow-blur", "1cfa09825f827f5eda0701a3d8d03742e50a8b093e7a506287b2f8f5907ca37f"},
@@ -36,7 +36,7 @@ var sameBytesCases = []struct {
 	{formatText, "", "0e4db9f2b09fa9340fbd2159128243e13463cacc2cb782f33da207eb4ce928f6"},
 	{formatCSV, "csv/sources/paper-table", "f73035983761a56c117b0c5a008bfb073d396f7b7f2318e5580dc49e8df98c0d"},
 	{formatDOCX, "docx/parts/charts-line-area", "79d4bb5b751f6c503fb292677a15ba6ec67912e061b9cb913438df1cf024a763"},
-	{formatDOCX, "docx/parts/sink-report", "bd4cbe21f778cb99b26ee69ee61a0a7f9a83b50f3e5a6fe88b7e589c1698a3b7"},
+	{formatDOCX, "docx/parts/sink-report", "e38e47ac06d98f04f750e265022694a0aabad6b199221685c2f4f469a6cd9332"},
 	{formatDOCX, "docx/parts/shapes-effects-3d", "5aab890eea303e46a1c5b178c5e112be447cf1391fd48ce341582536abd0cde2"},
 	{formatXLSX, "xlsx/parts/real_dashboard", "81664339110d89d2845cc24e5e8302c0910f90551477638ab42b584680ed55f2"},
 	{formatXLSX, "xlsx/parts/charts_pie_doughnut", "e4a1e9429f0bfe3c7c72164f9729eae9066b3283107b087792c6c2609de6b9a8"},

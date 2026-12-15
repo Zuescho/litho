@@ -284,7 +284,8 @@ type ImageSource struct {
 	Gray bool
 	// Samples is the zlib stream (RFC 1950), the format FlateDecode reads
 	// (ISO 32000-1, 7.4.4), of the picture's 8-bit samples, row by row from
-	// the top, colours straight, not premultiplied.
+	// the top, colours straight, not premultiplied; in a source of
+	// [PNGImage], each row behind the byte of its PNG filter.
 	Samples []byte
 	// Alpha is the zlib stream of the picture's 8-bit alpha, one sample a
 	// pixel, written as a DeviceGray soft mask (ISO 32000-1, 11.6.5.3); nil
@@ -299,6 +300,9 @@ type ImageSource struct {
 	// stored is where a [PictureStore] keeps the bytes, nil when the
 	// fields above hold them.
 	stored *storedPicture
+	// predicted marks Samples as PNG-filtered rows, written under
+	// /Predictor 15 (ISO 32000-1, 7.4.4.4).
+	predicted bool
 	// page is the embedded PDF page a source of [PDFPageImage] draws, nil
 	// for a picture.
 	page *pdfPage

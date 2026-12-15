@@ -173,6 +173,20 @@ func (r *reader) decodePicture(el *odf.Element) *layout.Picture {
 		pic.Source = src
 		return pic
 	}
+	if format == "png" {
+		src, ok, err := typeset.PNGImage(r.ctx, data)
+		if err != nil {
+			if r.stop(err) {
+				return nil
+			}
+			r.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a png picture does not encode: %v", err))
+			return nil
+		}
+		if ok {
+			pic.Source = src
+			return pic
+		}
+	}
 	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
 	if err != nil {
 		if r.stop(err) {

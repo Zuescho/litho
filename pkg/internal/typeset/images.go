@@ -226,9 +226,15 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		return img, nil
 	}
 	rect := image.Rect(0, 0, s.Width, s.Height)
+	inflate := func(dst []byte, bpp int) error {
+		if s.predicted {
+			return unfilter(s.samplesReader(), dst, s.Height, bpp*s.Width, bpp)
+		}
+		return inflateInto(s.samplesReader(), dst)
+	}
 	if s.Gray {
 		img := image.NewGray(rect)
-		if err := inflateInto(s.samplesReader(), img.Pix); err != nil {
+		if err := inflate(img.Pix, 1); err != nil {
 			return nil, err
 		}
 		return img, nil
@@ -236,7 +242,7 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	img := image.NewNRGBA(rect)
 	n := s.Width * s.Height // fits int: at most maxImagePixels, checked above
 	rgb := make([]byte, 3*n)
-	if err := inflateInto(s.samplesReader(), rgb); err != nil {
+	if err := inflate(rgb, 3); err != nil {
 		return nil, err
 	}
 	for i := range n {
@@ -397,7 +403,8 @@ func jpegColorSpace(m color.Model) (ast.PdfName, error) {
 }
 
 // pictureXObject writes src's samples as an 8-bit FlateDecode image
-// XObject (ISO 32000-1, 8.9.5), DeviceGray or DeviceRGB, with its alpha,
+// XObject (ISO 32000-1, 8.9.5), DeviceGray or DeviceRGB, under the PNG
+// predictors for a source of [PNGImage] (7.4.4.4), with its alpha,
 // when it has one, as a DeviceGray soft mask (11.6.5.3) the image names in
 // /SMask. The streams share the source's bytes, nothing copied, or read
 // them from a [PictureStore]'s file as the file is written.
@@ -415,9 +422,16 @@ func (w *docWriter) pictureXObject(src *ImageSource) ast.PdfStream {
 	}
 	samples := src.loader(src.Samples, func(st *storedPicture) writer.Blob { return st.samples })
 	if src.Gray {
-		return ast.NewLazyStream(dict("DeviceGray"), samples)
+		gray := dict("DeviceGray")
+		if src.predicted {
+			gray["DecodeParms"] = predictorParms(src.Width, 1, 8)
+		}
+		return ast.NewLazyStream(gray, samples)
 	}
 	main := dict("DeviceRGB")
+	if src.predicted {
+		main["DecodeParms"] = predictorParms(src.Width, 3, 8)
+	}
 	if src.hasAlpha() {
 		alpha := src.loader(src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha })
 		mask := w.alloc.Alloc(ast.NewLazyStream(dict("DeviceGray"), alpha))

@@ -66,8 +66,10 @@ func PictureFormat(data []byte) string {
 
 // DecodePicture decodes picture data into a layout picture at its natural
 // size (96 pixels an inch for a raster picture, as Word and LibreOffice
-// size one without a resolution). JPEG pictures keep their bytes, other
-// raster pictures are encoded as they decode and keep no decoded pixels,
+// size one without a resolution). JPEG pictures keep their bytes, a PNG
+// picture its compressed scanlines where [typeset.PNGImage] writes them as
+// they are, other raster pictures are encoded as they decode and keep no
+// decoded pixels,
 // an ICO file draws its largest image (see [iconPicture]), SVG, EMF
 // and WMF draw as vectors with fonts, their drawing added to the
 // conversion's collector of picture warnings (see svg.Collect) under the
@@ -123,6 +125,16 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 		}
 		pic.Source = src
 		return pic, nil
+	}
+	if format == "png" {
+		src, ok, err := typeset.PNGImage(ctx, data)
+		if err != nil {
+			return nil, fmt.Errorf("reading the PNG picture: %w", err)
+		}
+		if ok {
+			pic.Source = src
+			return pic, nil
+		}
 	}
 	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
 	if err != nil {

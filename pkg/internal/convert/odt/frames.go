@@ -214,6 +214,20 @@ func (b *builder) decodePicture(href string, bin *odf.Element) *layout.Picture {
 		pic.Source = src
 		return pic
 	}
+	if format == "png" {
+		src, ok, err := typeset.PNGImage(b.ctx, data)
+		if err != nil {
+			if b.stop(err) {
+				return nil
+			}
+			b.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a png picture does not encode: %v", err))
+			return nil
+		}
+		if ok {
+			pic.Source = src
+			return pic
+		}
+	}
 	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
 	if err != nil {
 		if b.stop(err) {
