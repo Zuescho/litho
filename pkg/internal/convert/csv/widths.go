@@ -181,6 +181,9 @@ func shape(ctx context.Context, fonts *text.Fonts, s string, size float64) ([]fl
 		// cancelled ctx fails the conversion at sheet.Convert's check.
 		return nil, false
 	}
+	// Only the advances are kept: the paragraph's items give their charge
+	// back as it is dropped.
+	defer p.Release()
 	adv := make([]float64, p.Len())
 	for i := range adv {
 		adv[i] = p.Advance(i)

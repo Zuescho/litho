@@ -16,9 +16,11 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/convert/sheet"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	budget "github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 func TestParse_Records(t *testing.T) {
@@ -351,5 +353,21 @@ func TestParity_Gotenberg(t *testing.T) {
 	}
 	if c := doc.Sheets[0].Rows[1].Cells; c[0].Value.Text != "Alice" || c[1].Value.Number != 100 {
 		t.Errorf("sheet.csv = %+v", c)
+	}
+}
+
+// TestShape_GivesBackTheItems checks that measuring a cell's text keeps
+// no charge for the shaped paragraph it drops: text whose script changes
+// at every character holds an item a character or so, charged past those
+// its characters pay for.
+func TestShape_GivesBackTheItems(t *testing.T) {
+	fonts := fixtureFonts(t)
+	ctx, mem, done := budget.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	if _, ok := shape(ctx, fonts, strings.Repeat("a中1あ", 200), screenPPEM); !ok {
+		t.Fatal("the text did not shape")
+	}
+	if held := mem.Held(); held != 0 {
+		t.Errorf("measuring the text left %d bytes charged", held)
 	}
 }
