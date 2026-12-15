@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -45,6 +46,67 @@ func (c *Chart) AutoColor(i, n int) typeset.Color {
 		col.R, col.G, col.B = col.R+float64((1-col.R)*t), col.G+float64((1-col.G)*t), col.B+float64((1-col.B)*t)
 	}
 	return col
+}
+
+// SeriesColor returns the automatic colour of series i of n: AutoColor's,
+// but with PaletteCycleTint as Office varies the cycles of its series
+// colours. Office counts a cycle for every whole palette the series fill,
+// one more than full cycles (n/len), so that six series of six colours
+// take the first cycle's variation; it shades and tints in linear light,
+// from a 70% shade before the first cycle to a 70% tint after the last in
+// equal steps.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: line series without c:spPr in a workbook of Office
+//     2013's theme: three print the six accents plain (4472c4, ed7d31,
+//     a5a5a5); six and seven print the first six 3b64ad, d26e2a, 929292,
+//     e2aa00, 5089bc, 62993e (shaded to 0.767 of their linear light), the
+//     seventh 8fa2d4 (tinted 0.233); nine add f1a78a and bfbfbf; twelve
+//     print the first cycle 375da1 to 5b8e39 (0.65) and the second plain.
+//   - probe, pptx: nine such series print PowerPoint's colours alike.
+//   - probe, docx: nine such series print Word's colours alike (3b64ad,
+//     8fa2d4).
+//   - libreoffice/xlsx: chart2/auto_marker_excel10.xlsx, twelve automatic
+//     series: the first cycle shaded 0.65 in linear light, the second
+//     plain.
+func (c *Chart) SeriesColor(i, n int) typeset.Color {
+	pal := c.Palette
+	if !c.PaletteCycleTint || len(pal) == 0 || n <= 0 {
+		return c.AutoColor(i, n)
+	}
+	i = max(i, 0)
+	col := pal[i%len(pal)]
+	cycle, last := i/len(pal), n/len(pal)
+	t := float64(float64(cycle+1)/float64(last+2)*1.4) - 0.7
+	f := func(v float64) float64 {
+		l := linearLight(v)
+		switch {
+		case t < -1e-9:
+			l *= 1 + t
+		case t > 1e-9:
+			l += float64((1 - l) * t)
+		}
+		return encodeLight(l)
+	}
+	col.R, col.G, col.B = f(col.R), f(col.G), f(col.B)
+	return col
+}
+
+// linearLight and encodeLight convert an sRGB component to and from
+// linear light (IEC 61966-2-1).
+func linearLight(v float64) float64 {
+	if v <= 0.04045 {
+		return v / 12.92
+	}
+	return detmath.Pow((v+0.055)/1.055, 2.4)
+}
+
+func encodeLight(v float64) float64 {
+	if v <= 0.0031308 {
+		return v * 12.92
+	}
+	return float64(1.055*detmath.Pow(v, 1/2.4)) - 0.055
 }
 
 // seriesCount returns the number of series of the chart, for the colour
@@ -95,7 +157,7 @@ func (rd *renderer) fillOf(g *Group, s *Series, j int) *Paint {
 	if s.Fill != nil {
 		return s.Fill
 	}
-	return &Paint{Color: rd.c.AutoColor(s.Index, rd.c.seriesCount())}
+	return &Paint{Color: rd.c.SeriesColor(s.Index, rd.c.seriesCount())}
 }
 
 // borderOf returns the outline of point j of series s, nil for none. A
@@ -108,7 +170,7 @@ func (rd *renderer) borderOf(g *Group, s *Series, j int) *Stroke {
 		return s.Border
 	}
 	if lined(g.Kind) && (g.Kind != Radar || !g.Filled) {
-		return &Stroke{Color: rd.c.AutoColor(s.Index, rd.c.seriesCount()), Width: 1}
+		return &Stroke{Color: rd.c.SeriesColor(s.Index, rd.c.seriesCount()), Width: 1}
 	}
 	return nil
 }

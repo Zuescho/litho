@@ -350,6 +350,31 @@ func TestAutoColor_CyclesTinted(t *testing.T) {
 	}
 }
 
+// TestSeriesColor_OfficeCycles varies Office's series colours by whole
+// palettes and in linear light (SeriesColor): Excel prints 4472c4 plain
+// among three series, 3b64ad among six, 8fa2d4 as the seventh, 375da1
+// among twelve and the thirteenth plain.
+func TestSeriesColor_OfficeCycles(t *testing.T) {
+	pal := []typeset.Color{rgb(0x4472c4), rgb(0xed7d31), rgb(0xa5a5a5), rgb(0xffc000), rgb(0x5b9bd5), rgb(0x70ad47)}
+	c := &Chart{Palette: pal, PaletteCycleTint: true}
+	for _, tc := range []struct {
+		i, n int
+		want uint32
+	}{
+		{0, 3, 0x4472c4},
+		{0, 6, 0x3b64ad},
+		{6, 7, 0x8fa2d4},
+		{0, 12, 0x375da1},
+		{6, 12, 0x4472c4},
+	} {
+		got := c.SeriesColor(tc.i, tc.n)
+		w := rgb(tc.want)
+		if math.Abs(got.R-w.R) > 1.5/255 || math.Abs(got.G-w.G) > 1.5/255 || math.Abs(got.B-w.B) > 1.5/255 {
+			t.Errorf("series %d of %d: %.0f %.0f %.0f, want %06x", tc.i, tc.n, got.R*255, got.G*255, got.B*255, tc.want)
+		}
+	}
+}
+
 func TestRender_VaryColorsKeepsSeriesFill(t *testing.T) {
 	c := barChart(1, 2)
 	c.Palette = []typeset.Color{blue}

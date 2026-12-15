@@ -532,11 +532,11 @@ func (p *chartReader) read(root *Element) {
 	}
 	for _, s := range p.autoLines {
 		b := *s.Border
-		b.Color = c.AutoColor(s.Index, n)
+		b.Color = c.SeriesColor(s.Index, n)
 		s.Border = &b
 	}
 	for _, m := range p.autoMarks {
-		m.stroke.Color = c.AutoColor(m.series.Index, n)
+		m.stroke.Color = c.SeriesColor(m.series.Index, n)
 		if b := m.series.Border; m.line && b != nil && !b.None {
 			m.stroke.Color = b.Color
 		}
