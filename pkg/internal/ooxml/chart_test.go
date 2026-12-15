@@ -77,7 +77,7 @@ func TestChartFromElement_Kinds(t *testing.T) {
 		}},
 		{"line with markers", `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", `<c:marker><c:symbol val="triangle"/><c:size val="7"/></c:marker>`, "1", "2") + `<c:marker val="1"/>` + ids + `</c:lineChart>` + axes, func(t *testing.T, g *chart.Group) {
 			s := g.Series[0]
-			if g.Kind != chart.Line || s.Marker.Symbol != chart.MarkerArrowUp || s.Marker.Size != 7 || s.Border == nil || math.Abs(s.Border.Width-2.25) > 1e-9 || !s.Smooth {
+			if g.Kind != chart.Line || s.Marker.Symbol != chart.MarkerArrowUp || s.Marker.Size != 7 || s.Border == nil || math.Abs(s.Border.Width-1.5) > 1e-9 || !s.Smooth {
 				t.Errorf("series = %+v marker %+v border %+v", s, s.Marker, s.Border)
 			}
 		}},
@@ -1306,7 +1306,7 @@ func TestChartFromElement_OfficeMarkerSize(t *testing.T) {
 	if len(ss) != 4 {
 		t.Fatalf("%d series, want 4", len(ss))
 	}
-	for i, want := range []float64{7, 14.5, 7, 9} {
+	for i, want := range []float64{5.5, 14.5, 7, 9} {
 		if got := ss[i].Marker.Size; math.Abs(got-want) > 1e-9 {
 			t.Errorf("series %d: marker size %g, want %g", i, got, want)
 		}
@@ -1315,8 +1315,8 @@ func TestChartFromElement_OfficeMarkerSize(t *testing.T) {
 
 // TestChartFromElement_OfficeMarkerLine outlines a marker whose file
 // states no line as Office does: 0.5 pt in the series' automatic colour
-// under a c:marker, themeLineWidth in the line's colour without one, and
-// keeps a stated line.
+// under a c:marker, the theme's thinnest line in the line's colour without
+// one, and keeps a stated line.
 func TestChartFromElement_OfficeMarkerLine(t *testing.T) {
 	s := func(idx, extra string) string {
 		return `<c:ser><c:idx val="` + idx + `"/><c:order val="` + idx + `"/>` + extra +
@@ -1337,7 +1337,7 @@ func TestChartFromElement_OfficeMarkerLine(t *testing.T) {
 	}
 	redC := typeset.Color{R: 1, A: 1}
 	for i, want := range []chart.Stroke{
-		{Color: redC, Width: 0.75},
+		{Color: redC, Width: 0.5},
 		{Color: c.AutoColor(1, 5), Width: 0.5},
 		{Color: redC, Width: 1.5},
 		{Color: redC, Width: 0.5},
@@ -1369,6 +1369,37 @@ func TestChartFromElement_ThemelessColours(t *testing.T) {
 	for i, want := range []uint32{0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5, 0x70ad47} {
 		if got, w := c.Palette[i], hexColor(want); got.R != w.R || got.G != w.G || got.B != w.B {
 			t.Errorf("palette %d %+v, want %06x", i, got, want)
+		}
+	}
+}
+
+// TestChartFromElement_ThemeThinLine draws a line series that states no
+// width, and the outline and size of its automatic markers, from the
+// theme's thinnest line (thinLine): 9525 EMUs give 2.25 pt lines, 7 pt
+// markers and 0.75 pt outlines, 6350 EMUs and no theme 1.5, 5.5 and 0.5.
+func TestChartFromElement_ThemeThinLine(t *testing.T) {
+	plot := `<c:lineChart><c:grouping val="standard"/>` + ser(0, "A", "", "1", "2") + `<c:marker val="1"/><c:axId val="1"/><c:axId val="2"/></c:lineChart>` + axes
+	theme := func(w string) *Theme {
+		return ParseTheme(mustParse(t, `<a:theme `+effectNS+`><a:themeElements><a:clrScheme name="c"><a:accent1><a:srgbClr val="4472C4"/></a:accent1></a:clrScheme>`+
+			`<a:fmtScheme name="f"><a:lnStyleLst><a:ln w="`+w+`"/><a:ln w="12700"/><a:ln w="19050"/></a:lnStyleLst></a:fmtScheme></a:themeElements></a:theme>`))
+	}
+	for _, tc := range []struct {
+		name                 string
+		theme                *Theme
+		line, size, markLine float64
+	}{
+		{"9525", theme("9525"), 2.25, 7, 0.75},
+		{"6350", theme("6350"), 1.5, 5.5, 0.5},
+		{"no theme", nil, 1.5, 5.5, 0.5},
+	} {
+		root := mustParse(t, chartXML("", "", plot))
+		c, err := ChartFromElement(root, tc.theme, ChartOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := c.Groups[0].Series[0]
+		if s.Border == nil || math.Abs(s.Border.Width-tc.line) > 1e-9 || math.Abs(s.Marker.Size-tc.size) > 1e-9 || s.Marker.Border == nil || math.Abs(s.Marker.Border.Width-tc.markLine) > 1e-9 {
+			t.Errorf("%s: line %+v, marker %+v outline %+v; want %g, %g, %g", tc.name, s.Border, s.Marker, s.Marker.Border, tc.line, tc.size, tc.markLine)
 		}
 	}
 }

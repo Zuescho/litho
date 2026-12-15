@@ -209,11 +209,14 @@ func chartTheme(ctx context.Context, pkg *Package, part string, theme *Theme) *T
 		return theme
 	}
 	o := ParseTheme(&Element{Space: NSA, Local: "theme", Children: []*Element{{Space: NSA, Local: "themeElements", Children: root.Children}}})
-	out := &Theme{Colors: map[string]css.Color{}, Major: theme.Major, Minor: theme.Minor}
+	out := &Theme{Colors: map[string]css.Color{}, Major: theme.Major, Minor: theme.Minor, LineStyles: theme.LineStyles}
 	maps.Copy(out.Colors, theme.Colors)
 	maps.Copy(out.Colors, o.Colors)
 	if root.Child(NSA, "fontScheme") != nil {
 		out.Major, out.Minor = o.Major, o.Minor
+	}
+	if len(o.LineStyles) > 0 {
+		out.LineStyles = o.LineStyles
 	}
 	return out
 }
@@ -820,6 +823,52 @@ const autoAreaBorder = 0x868686
 // themeLineWidth is the width of the theme's thinnest line, 9525 EMUs in
 // Office's themes (ECMA-376 Part 1, 20.1.4.1.21 lnStyleLst).
 const themeLineWidth = 0.75
+
+// officeThinLine is the width, in points, of the thinnest line of Office
+// 2013's theme, 6350 EMUs, which Office gives a package without a theme
+// part (thinLine).
+const officeThinLine = 0.5
+
+// maxLineWidth is ST_LineWidth's largest value, 20116800 EMUs, in points
+// (ECMA-376 Part 1, 20.1.10.35).
+const maxLineWidth = 1584
+
+// thinLine returns the width, in points, of the thinnest line of the
+// chart's theme, the first of its line style list (ECMA-376 Part 1,
+// 20.1.4.1.21 lnStyleLst): the line a chart style scales for a line
+// series (seriesLineScale) and outlines an automatic marker with. A first
+// line that states no width takes themeLineWidth; a package without a
+// theme part takes Office 2013's theme (officeThinLine).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: a workbook without a theme part, line series without
+//     c:spPr or c:style: Excel draws charts of 6, 7, 9 and 12 such series,
+//     and a scatter and a radar chart of three, with lines 1.5 pt wide and
+//     automatic markers outlined 0.5 pt.
+//   - probe, pptx: a presentation whose theme's thinnest line is 6350
+//     EMUs, line series without c:spPr or c:style: PowerPoint draws their
+//     lines and legend keys 1.5 pt wide.
+//   - libreoffice/xlsx: chart2/auto_marker_excel10.xlsx and openxmlsdk/xlsx
+//     VendorScorecardReport_TP10194032.xltx, themes of 6350 EMUs: automatic
+//     lines 1.5 pt, markers outlined 0.5 pt; chart2/dispBlanksAs_2007.xlsx
+//     and axis_title_default_rotation.xlsx, themes of 9525 EMUs: 2.25 pt,
+//     outlined 0.75 pt. poi/pptx slideshow/scatter-chart.pptx, 9525 EMUs:
+//     2.25 pt. libreoffice/pptx chart2/tdf105517.pptx, whose chart's theme
+//     override states 10000 EMUs: PowerPoint outlines its automatic
+//     markers 0.79 pt.
+//   - probe, docx: nine line series without c:spPr or c:style in a
+//     document whose theme's thinnest line is 6350 EMUs: Word draws them
+//     1.5 pt wide.
+func (p *chartReader) thinLine() float64 {
+	if p.theme == officeTheme || len(p.theme.LineStyles) == 0 {
+		return officeThinLine
+	}
+	if w, ok := EMU(attrOr(p.theme.LineStyles[0], "w")); ok && w > 0 {
+		return math.Min(w, maxLineWidth)
+	}
+	return themeLineWidth
+}
 
 // autoLine returns the automatic axis and gridline colour: the text colour
 // tinted to 75% (oox's spAxisLines and spMajorGridLines).

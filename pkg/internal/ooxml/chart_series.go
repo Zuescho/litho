@@ -392,7 +392,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 			s.Border = nil
 		}
 	} else {
-		width := themeLineWidth * float64(seriesLineScale(p.style)) / 100
+		width := p.thinLine() * float64(seriesLineScale(p.style)) / 100
 		s.Border = p.stroke(spPr.Child(NSA, "ln"), &chart.Stroke{Color: p.c.Palette[0], Width: width})
 		if spPr.Child(NSA, "ln").Child(NSA, "solidFill") == nil && !s.Border.None {
 			// The automatic colour, from the palette once every series is
@@ -406,7 +406,7 @@ func (p *chartReader) series(e *Element, g *chart.Group, scatterLines, lineMarke
 			s.Fill = f
 		}
 	}
-	autoSize := officeMarkerSize(themeLineWidth * float64(seriesLineScale(p.style)) / 100)
+	autoSize := officeMarkerSize(p.thinLine() * float64(seriesLineScale(p.style)) / 100)
 	if w, ok := EMU(attrOr(spPr.Child(NSA, "ln"), "w")); ok && w >= 0 {
 		autoSize = officeMarkerSize(w)
 	}
@@ -487,7 +487,7 @@ func (p *chartReader) marker(e *Element, show bool, autoSize float64, s *chart.S
 		m.Symbol = chart.MarkerNone
 	}
 	if e == nil {
-		m.Border = &chart.Stroke{Width: themeLineWidth}
+		m.Border = &chart.Stroke{Width: p.thinLine()}
 		p.autoMarks = append(p.autoMarks, autoMark{stroke: m.Border, series: s, line: true})
 		return m
 	}
@@ -519,8 +519,8 @@ func (p *chartReader) marker(e *Element, show bool, autoSize float64, s *chart.S
 // officeMarkerLine is the width, in points, of the outline Office draws
 // around a marker whose c:marker states no line width, in the series'
 // automatic colour when it states no line colour either. A series without
-// c:marker outlines its automatic markers in its line's colour,
-// themeLineWidth wide.
+// c:marker outlines its automatic markers in its line's colour, as wide
+// as the theme's thinnest line (thinLine).
 //
 // # Corpus evidence
 //
