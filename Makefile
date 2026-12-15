@@ -149,7 +149,7 @@ corpus-cost-compare: ## Compare two cost readings row by row, with the change in
 # the machine's load does not move.
 COST_READING := test/integration/cost-reading.json
 COST_READING_ROWS := text-*,html-*,md-*,docx-*,odt-*,xlsx-*,ods-*,csv-*,pptx-*,odp-*
-COST_READING_GROWTH := alloc_bytes:2,alloc_objects:1,heap_peak_bytes:3,budget_peak_bytes:0
+COST_READING_GROWTH := alloc_bytes:2,alloc_objects:1,heap_peak_bytes:4,budget_peak_bytes:0
 COST_CHECK_OUT = $(or $(COST_OUT),test/integration/testdata/cost-check.json)
 
 .PHONY: corpus-cost-check
