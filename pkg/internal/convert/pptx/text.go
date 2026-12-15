@@ -1031,7 +1031,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 			s.Size = min(float64(n)/100, maxTextSize)
 		}
 	}
-	s.NoKerning = unkerned(c, s.Size)
+	s.NoKerning = unkerned(c, s.Size, r.defaultText == nil)
 	if v, ok := c.attr("b"); ok {
 		s.Bold = ooxml.OnOff(v, true)
 	}
@@ -1113,11 +1113,20 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	return s
 }
 
+// builtInKern is the kern, in hundredths of a point, PowerPoint gives a
+// run of a presentation that has no default text style and states no
+// kern ([unkerned]).
+const builtInKern = 1200
+
 // unkerned reports whether a run of size points is set without the
 // font's pair kerning: kern along c, the least size in hundredths of a
-// point that kerns, is stated and above size (ECMA-376 Part 1, 21.1.2.3.9
-// rPr kern). Kerning stays on where no kern is stated, at every size, as
-// the clause has it. The stated size decides, before any autofit scale.
+// point that kerns (ECMA-376 Part 1, 21.1.2.3.9 rPr kern), is above size
+// or 0. Where no kern is stated along the chain (run, paragraph, list
+// styles, master, the presentation's default text style), the clause
+// kerns every size; PowerPoint kerns none when the presentation has a
+// default text style (19.2.1.8 defaultTextStyle), and gives the run
+// [builtInKern] when it has none (builtIn). The stated size decides,
+// before any autofit scale.
 //
 // # Corpus evidence
 //
@@ -1131,15 +1140,27 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 //     kerned.
 //   - probe, pptx: 14 pt Arial text boxes with kern 1200 in 24 decks, 93
 //     words holding a pair, take 0.96 of Arial's kerning.
+//   - probe, pptx: PowerPoint for the web prints a text box of pair-heavy
+//     words at 18 and 10 points, in Calibri and Arial, its presentation's
+//     default text style, master and layouts stating no kern: at kern 1200
+//     its 18-point line kerned ("AVATAR" 55.18 points in Calibri, 66.98 in
+//     Arial) and its 10-point line not; at kern 0 and with no kern stated
+//     both lines word for word as wide as at kern 2400, unkerned
+//     ("AVATAR" 60.14 and 72.00 points; 16 words a line).
 //   - litho/pptx text-autofit: 20 pt text shrunk to 5 pt by its autofit
 //     scale stays kerned.
-func unkerned(c chain, size float64) bool {
-	v, ok := c.attr("kern")
-	if !ok {
-		return false
+func unkerned(c chain, size float64, builtIn bool) bool {
+	n := builtInKern
+	if v, ok := c.attr("kern"); ok {
+		k, ok := ooxml.Int(v)
+		if !ok {
+			return true
+		}
+		n = k
+	} else if !builtIn {
+		return true
 	}
-	n, ok := ooxml.Int(v)
-	return ok && float64(n)/100 > size
+	return n == 0 || float64(n)/100 > size
 }
 
 // underlineApart reads the underline's own fill and line along c

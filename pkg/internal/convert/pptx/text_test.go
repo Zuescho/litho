@@ -73,9 +73,9 @@ func TestText_RunStyleResolution(t *testing.T) {
 				t.Errorf("a 10 pt run under its list style's kern 1200 kerns")
 			}
 		}},
-		{"no kern value kerns every size", body(`<a:bodyPr/><a:p><a:r><a:rPr sz="600"/><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
-			if r.Style.NoKerning {
-				t.Errorf("a run without kern is not kerned")
+		{"kern 0 kerns no size", body(`<a:bodyPr/><a:p><a:r><a:rPr sz="2000" kern="0"/><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
+			if !r.Style.NoKerning {
+				t.Errorf("a 20 pt run at kern 0 kerns")
 			}
 		}},
 		{"text of no fill", body(`<a:bodyPr/><a:p><a:r><a:rPr><a:noFill/></a:rPr><a:t>x</a:t></a:r></a:p>`), func(t *testing.T, r slides.Run) {
@@ -2000,6 +2000,32 @@ func TestText_InsetsFitTheBox(t *testing.T) {
 				if d := got[i] - tc.want[i]; d > 1e-6 || d < -1e-6 {
 					t.Fatalf("insets %v, want %v", got, tc.want)
 				}
+			}
+		})
+	}
+}
+
+// TestText_UnstatedKern checks the kerning of a text box run that states
+// no kern: none where the presentation has a default text style that
+// states none, PowerPoint's built-in kern of 12 points where it has no
+// default text style.
+func TestText_UnstatedKern(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, presExtra string
+		size            int
+		unkerned        bool
+	}{
+		{"default text style, 20 pt", `<p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr></p:defaultTextStyle>`, 2000, true},
+		{"no default text style, 20 pt", "", 2000, false},
+		{"no default text style, 10 pt", "", 1000, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := fmt.Sprintf(`<a:bodyPr/><a:p><a:r><a:rPr sz="%d"/><a:t>x</a:t></a:r></a:p>`, tc.size)
+			doc, _ := readDeck(t, testDeck{presExtra: tc.presExtra, slides: []testSlide{{tree: textBox("TB", 0, 0, 914400, 914400, body)}}})
+			if got := doc.Slides[0].Shapes[0].Text.Paragraphs[0].Runs[0].Style.NoKerning; got != tc.unkerned {
+				t.Errorf("unkerned %v, want %v", got, tc.unkerned)
 			}
 		})
 	}
