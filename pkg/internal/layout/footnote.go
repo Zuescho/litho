@@ -86,6 +86,10 @@ type footState struct {
 	// area takes in such a container's columns ([FootnoteRule.Columns]).
 	sets      map[*box]*box
 	colStyles map[colStyleKey]*css.Style
+	// spans maps an outermost column set to its container and the flow
+	// positions it starts and ends at, the end +Inf while it is laid out
+	// ([engine.ruleSet]).
+	spans map[*colSet]colSpan
 	// order maps a call to its index in calls, and memo keeps the heights
 	// of the areas set in columns ([engine.measureArea]).
 	order map[*box]int
@@ -98,7 +102,7 @@ type footState struct {
 
 // colStyleKey names the style of a footnote area of style area laid out in
 // the columns of the container of style set.
-type colStyleKey struct{ area, set *css.Style }
+type colStyleKey struct{ area, set, rule *css.Style }
 
 // genFootnote generates the body of the footnote call b, whose node n
 // carries it, out of the flow (CSS GCPM 3, 3.2).
@@ -193,7 +197,7 @@ func (e *engine) areaStyle(p int) *css.Style {
 // calls, styled st, at the origin, off the page cuts, and returns it.
 func (e *engine) layoutArea(p int, calls []*box, st *css.Style) *box {
 	if set := e.areaSet(p, calls); set != nil {
-		st = e.columnedArea(st, set)
+		st = e.columnedArea(st, set, e.ruleSet(p))
 		// The area's own column set balances off the footnote state: its
 		// trials neither place nor restore bodies. Its layouts count
 		// against budgets of their own, as large as the flow's, so that
@@ -327,15 +331,24 @@ func (e *engine) areaSet(p int, calls []*box) *box {
 //     353.55 pt wide with a rule: Word prints six notes as one of 4 lines
 //     in the narrow column and five of 1 line in the wide one, an area 5
 //     lines tall, its rule 61 pt from 724.45 pt down the page.
-func (e *engine) columnedArea(st *css.Style, set *box) *css.Style {
+func (e *engine) columnedArea(st *css.Style, set, rule *box) *css.Style {
 	f := e.foot
-	k := colStyleKey{st, set.st}
+	k := colStyleKey{st, set.st, nil}
+	if rule != nil {
+		k.rule = rule.st
+	}
 	if c, ok := f.colStyles[k]; ok {
 		return c
 	}
 	c := *st
 	c.Columns = set.st.Columns
 	c.Columns.Fill, c.Columns.SpanAll = css.FillBalance, false
+	// The rule between the area's columns is the page's first section's.
+	c.Columns.RuleStyle, c.Columns.RuleWidth, c.Columns.RuleColor = css.BorderNone, 0, css.Color{}
+	if rule != nil {
+		r := &rule.st.Columns
+		c.Columns.RuleStyle, c.Columns.RuleWidth, c.Columns.RuleColor = r.RuleStyle, r.RuleWidth, r.RuleColor
+	}
 	c.ColumnGap, c.Direction = set.st.ColumnGap, set.st.Direction
 	// The area balances unequal columns as the set's rules balance its
 	// own (layoutColumnSet).
@@ -348,6 +361,49 @@ func (e *engine) columnedArea(st *css.Style, set *box) *css.Style {
 		f.colStyles[k] = &c
 	}
 	return &c
+}
+
+// ruleSet returns the container of the outermost column set the top of
+// page p lies in, the page's first section, nil when the page starts
+// outside column sets: Word draws the rule between the columns of a
+// page's footnotes as that section draws its own, whatever the section of
+// the calls, whose columns the area takes ([engine.columnedArea]).
+//
+// # Corpus evidence
+//
+//   - probe, docx: n2-docx-footnote-rule, printed by Word for the web:
+//     page 1, a one-column section without a rule then a three-column
+//     section with one calling the notes: the notes in three columns, no
+//     rule; page 2, a two-column section with a rule and no notes then a
+//     three-column section without one calling them: three columns, a
+//     0.75 point rule at x 212.3 and 382.4; pages 3 to 5, the calling
+//     section first, its rule.
+func (e *engine) ruleSet(p int) *box {
+	f := e.foot
+	if f == nil || len(f.spans) == 0 {
+		return nil
+	}
+	cols := e.cols
+	e.cols = nil
+	top := e.pageTop(p) + eps
+	e.cols = cols
+	var best colSpan
+	for _, sp := range f.spans {
+		// Sets laid out apart do not overlap; of a set laid out again
+		// the last layout counts. The latest start wins a tie of nested
+		// trials.
+		if sp.start <= top && top < sp.end && (best.owner == nil || sp.start > best.start || sp.start == best.start && sp.end < best.end) {
+			best = sp
+		}
+	}
+	return best.owner
+}
+
+// colSpan is where an outermost column set of the container owner lies in
+// the flow.
+type colSpan struct {
+	owner      *box
+	start, end float64
 }
 
 // noteSet records the container of the outermost column set the footnote
@@ -1020,4 +1076,14 @@ func (e *engine) restoreNotes(s *footSnapshot, y float64) {
 	f.pending = slices.Clone(s.pending)
 	f.where, f.deferred, f.tried = maps.Clone(s.where), maps.Clone(s.deferred), maps.Clone(s.tried)
 	e.geom.recut(e.pageOf(y))
+}
+
+// noteSpan records that the outermost column set s of the container b runs
+// from the flow position start to end ([engine.ruleSet]).
+func (e *engine) noteSpan(s *colSet, b *box, start, end float64) {
+	f := e.foot
+	if f.spans == nil {
+		f.spans = map[*colSet]colSpan{}
+	}
+	f.spans[s] = colSpan{b, start, end}
 }

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestFootnote_BalancedColumnsKeepBodiesOnTheirPage puts the bodies of the
@@ -121,4 +122,92 @@ func TestFootnote_AreaInUnequalWordColumns(t *testing.T) {
 	if s := strings.Join(got, " "); len(res.Pages) != 1 || s != want {
 		t.Errorf("%d pages, bodies by column %q, want 1 page and %q", len(res.Pages), s, want)
 	}
+}
+
+// TestFootnote_AreaRuleOfThePagesFirstSection draws the rule between the
+// columns of a page's footnote area as the column set at the page's top
+// draws its own, whatever the calling set draws, and none when the page
+// starts outside column sets (Word, the n2-docx-footnote-rule print).
+func TestFootnote_AreaRuleOfThePagesFirstSection(t *testing.T) {
+	t.Parallel()
+	cols := func(n int, rule bool, more ...func(*css.Style)) *css.Style {
+		return sty(append([]func(*css.Style){func(s *css.Style) {
+			s.Columns.Count, s.ColumnGap = n, css.Pts(px(10))
+			if rule {
+				s.Columns.RuleWidth, s.Columns.RuleStyle, s.Columns.RuleColor = px(1), css.Solid, red
+			}
+		}}, more...)...)
+	}
+	newPage := func(s *css.Style) { s.BreakBefore = css.Page }
+	calls := func(tag string) []*Node {
+		var paras []*Node
+		for i := range 3 {
+			paras = append(paras, el(sty(), txt(sty(), "x"), call("c", fmt.Sprintf("%s%d", tag, i))))
+		}
+		return paras
+	}
+	tests := []struct {
+		name string
+		root *Node
+		want bool
+	}{
+		{"one column first, calls ruled", doc(el(sty(), txt(sty(), "x")), el(cols(3, true), calls("n")...)), false},
+		{"ruled first, calls not", doc(el(cols(2, true), el(sty(), txt(sty(), "x")), el(sty(), txt(sty(), "x"))), el(cols(3, false), calls("n")...)), true},
+		{"calls first and ruled", doc(el(cols(3, true, newPage), calls("n")...)), true},
+		{"calls first, no rule", doc(el(cols(3, false), calls("n")...)), false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			pb := page(300, 400)
+			pb.FootnoteRule = &FootnoteRule{Columns: true}
+			res := run(t, tt.root, pb)
+			var noteTop float64
+			for _, r := range texts(res, 1) {
+				if strings.HasPrefix(r.text, "n") && (noteTop == 0 || r.y < noteTop) {
+					noteTop = r.y
+				}
+			}
+			if noteTop == 0 {
+				t.Fatal("no footnote body on page 1")
+			}
+			got := false
+			for _, y := range redYs(res, 1) {
+				if y > noteTop-px(20) {
+					got = true
+				}
+			}
+			if got != tt.want {
+				t.Errorf("rule in the footnote area %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+// redYs returns the vertical positions, in page coordinates, of the
+// points of the paths of page n of res filled or stroked red.
+func redYs(res *Result, n int) []float64 {
+	isRed := func(c typeset.Color) bool { return c.R > 0.99 && c.G < 0.01 && c.B < 0.01 }
+	var out []float64
+	var walk func([]typeset.Fragment, typeset.Matrix)
+	walk = func(fs []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if v.Fill != nil && isRed(v.Fill.Color) || v.Stroke != nil && isRed(v.Stroke.Color) {
+					for _, op := range v.Ops {
+						out = append(out, m.F+op.P[0].Y)
+					}
+				}
+			case *typeset.Group:
+				tm := v.Transform
+				if tm == (typeset.Matrix{}) {
+					tm = typeset.Identity
+				}
+				walk(v.Content, typeset.Matrix{A: 1, D: 1, E: m.E + tm.E, F: m.F + tm.F})
+			}
+		}
+	}
+	walk(res.Pages[n-1].Content, typeset.Identity)
+	return out
 }

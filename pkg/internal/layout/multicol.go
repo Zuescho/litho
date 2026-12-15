@@ -606,7 +606,14 @@ func (multicolFormatter) layout(e *engine, b *box, cb cblock, bc *bfc, cursor fl
 		}
 		sizePieces(s.kids, pieces, kcb)
 		spanned := i+1 < len(sets)
+		outer := e.cols == nil && e.foot != nil
+		if outer {
+			e.noteSpan(s, b, top, math.Inf(1))
+		}
 		end, empty := e.layoutColumnSet(b, s, kcb, top, limit, spanned)
+		if outer {
+			e.noteSpan(s, b, top, end)
+		}
 		if empty && spanned {
 			// Nothing between two spanners, white space alone: their
 			// margins adjoin and collapse.
