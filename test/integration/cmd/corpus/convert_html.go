@@ -243,10 +243,12 @@ func fixtureFontDirs(root, target string, extra ...string) ([]string, error) {
 }
 
 // sourceFontDirs returns, in a new slice, the font directories a source of
-// format is converted with: fonts, the directories every fixture is
-// converted with; then [coreFontsDir] when Microsoft Office judges the
-// format ([judgedByMicrosoft]); then the fixture font directories installed
-// lists ([fixture.Options.InstalledFonts]), the source's own. A nil fonts
+// format is converted with. When Microsoft Office judges the format
+// ([judgedByMicrosoft]), [caladeaDir] comes first, so that its Caladea,
+// which carries Cambria's advances, wins over the one of fonts, the
+// directories every fixture is converted with, and [coreFontsDir] follows
+// fonts; then come the fixture font directories installed lists
+// ([fixture.Options.InstalledFonts]), the source's own. A nil fonts
 // converts with the system's fonts (corpus system-fonts) and is returned as
 // it is. It fails, naming the command that fetches it, when a directory is
 // missing.
@@ -254,9 +256,12 @@ func sourceFontDirs(fonts []string, format fixture.Format, installed []string) (
 	if fonts == nil {
 		return nil, nil
 	}
+	// names holds the directories before fonts, then those after them.
 	var names []string
+	before := 0
 	if judgedByMicrosoft(format) {
-		names = append(names, coreFontsDir)
+		names = append(names, caladeaDir, coreFontsDir)
+		before = 1
 	}
 	names = append(names, installed...)
 	if len(names) == 0 {
@@ -269,13 +274,14 @@ func sourceFontDirs(fonts []string, format fixture.Format, installed []string) (
 			return nil, fmt.Errorf("%w: no %s directory under %s (run go run ./test/integration/cmd/corpus fetch --corpus=fonts/%s)", errFontsMissing, names[i], root, names[i])
 		}
 	}
-	return slices.Concat(fonts, dirs), nil
+	return slices.Concat(dirs[:before], fonts, dirs[before:]), nil
 }
 
 // judgedByMicrosoft reports whether Microsoft Office prints the references
 // of a format: DOCX, XLSX and PPTX (see "The application a conversion is
 // judged against" in test/integration/README.md). Those are converted with
-// the faces Office has and the Gotenberg image lacks, [coreFontsDir]; the
+// the faces Office has and the Gotenberg image lacks, [coreFontsDir], and
+// with the Caladea that sets Cambria as Office does, [caladeaDir]; the
 // others are judged by engines of the image, which draw with its fonts
 // alone.
 func judgedByMicrosoft(format fixture.Format) bool {

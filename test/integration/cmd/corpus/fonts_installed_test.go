@@ -51,16 +51,22 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 		t.Errorf("missing directory: %v", err)
 	}
 
-	// The formats Microsoft Office judges take the core fonts before their
-	// own; the others never do.
+	// The formats Microsoft Office judges take the 2013 Caladea before
+	// every other directory and the core fonts after the image's; the
+	// others never take either.
+	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatXLSX, nil); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "--corpus=fonts/"+caladeaDir) {
+		t.Errorf("no Caladea: %v, want the command that fetches it", err)
+	}
+	writeFiles(t, fonts, map[string]string{caladeaDir + "/Caladea-Regular.ttf": "caladea"})
 	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatXLSX, nil); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "--corpus=fonts/"+coreFontsDir) {
 		t.Errorf("no core fonts: %v, want the command that fetches them", err)
 	}
 	writeFiles(t, fonts, map[string]string{coreFontsDir + "/cour.ttf": "courier"})
 	core := filepath.Join(fixtureFontsRoot(), coreFontsDir)
+	caladea := filepath.Join(fixtureFontsRoot(), caladeaDir)
 	for _, format := range []fixture.Format{fixture.FormatDOCX, fixture.FormatXLSX, fixture.FormatPPTX} {
 		got, err := sourceFontDirs([]string{"image"}, format, []string{"a"})
-		want := []string{"image", core, filepath.Join(fixtureFontsRoot(), "a")}
+		want := []string{caladea, "image", core, filepath.Join(fixtureFontsRoot(), "a")}
 		if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("%s: %v, %v; want %v", format, got, err, want)
 		}
