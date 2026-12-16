@@ -738,6 +738,18 @@ const (
 	// sizes: the line lies at the mean of their tops and thicknesses, each
 	// run counting by its width, rounded to Word's quarter-point grid.
 	OfficeLineWord
+	// OfficeLinePowerPoint also joins the runs of one face whatever their
+	// underline's place and thickness, as PowerPoint does under runs of
+	// several sizes: the line's unit ([Office.OfficeUnderlineUnit]) is the
+	// mean of their units, and its top the mean of their tops, each run
+	// counting by its width, rounded to PowerPoint's grid of 0.72 points;
+	// the line is a unit thick.
+	OfficeLinePowerPoint
+	// OfficeLinePowerPointHeavy joins as [OfficeLinePowerPoint] the runs
+	// of a heavy underline, which lies a unit above the single
+	// underline's top, one and a half units thick, rounded up for a solid
+	// line and down for a dotted or dashed one.
+	OfficeLinePowerPointHeavy
 )
 
 // OfficeUnderline is an underline kind of an Office application

@@ -2163,7 +2163,7 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 				// first run's start.
 				dl.x0 = j.start
 				if j.moved {
-					dl.y, dl.thick = it.baseline+j.top, j.thick
+					dl.y, dl.thick, dl.unit = it.baseline+j.top, j.thick, j.unit
 				}
 			}
 			switch {
@@ -2747,11 +2747,13 @@ func dashPhase(dash []float64, at float64) float64 {
 // officeJoin is the underline a glyph run draws joined to the runs beside
 // it ([css.Office.OfficeUnderlineLine]): start, the left edge of the line
 // relative to the line box, where its pattern starts; top, its top below
-// the baseline, and thick, its thickness, in points, which the run takes
-// when moved reports them other than its own.
+// the baseline, thick, its thickness, in points, and unit the unit its
+// pattern is measured in, which the run takes when moved reports them
+// other than its own.
 type officeJoin struct {
 	origin            *box
 	start, top, thick float64
+	unit              float32
 	moved             bool
 }
 
@@ -2772,6 +2774,47 @@ func (p *painter) officeUnderline(it *lineItem, l *lineBox, d deco) (officeJoin,
 // thickness of an underline to.
 const wordUnderlineGrid = 0.25
 
+// powerPointJoin returns the top below the baseline, the thickness and
+// the unit of the line PowerPoint draws under runs it joins
+// ([css.OfficeLinePowerPoint]), from the means, each run counting by its
+// width, of their single underlines' tops, of their lines' thicknesses
+// and of their units, and the decoration d of the first run: the unit and
+// the single top are the means on PowerPoint's grid; a heavy line
+// ([css.OfficeLinePowerPointHeavy]) lies a unit above that top, one and a
+// half units thick, rounded up for a solid line and down for another, and
+// any other line is a unit thick.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: u03-pptx-underline-mixed: under Calibri runs of 28 and
+//     18 points (118.6 and 70.3 wide; single underlines 2.88 below the
+//     baseline and 2.16 thick, and 2.16 and 1.44), and of 18 and 28 (76.7
+//     and 109.0), PowerPoint draws one sng line 2.88 below and 2.16 thick,
+//     one dash of 6.48 and 4.32 and one heavy line 3.6 thick: means of
+//     2.61 and 1.89, and 2.58 and 1.86, rounded to 2.88 and 2.16. Under
+//     18, 28 and 18 (50.1, 47.4 and 43.7) and 28 and 11 (118.6 and 88.1;
+//     1.44 and 0.72 at 11), means of 2.40 and 1.68, and 2.27 and 1.55: one
+//     line 2.16 below and 1.44 thick, dashes of 4.32 and 2.88, heavy 2.16;
+//     12 of 12. The mean size, 24.4, would give 28's lines 1.44 thick.
+func powerPointJoin(top, thick, unit float64, d deco) (float64, float64, float32) {
+	snap := func(v float64) float64 { return float64(math.Round(v/zigzagGrid) * zigzagGrid) }
+	u := max(snap(unit), zigzagGrid)
+	top = snap(top)
+	if d.line != css.OfficeLinePowerPointHeavy {
+		if !(unit > 0) {
+			return top, max(snap(thick), zigzagGrid), 0
+		}
+		return top, u, float32(u)
+	}
+	steps := float64(1.5 * math.Round(u/zigzagGrid))
+	if d.style == css.DecorationSolid {
+		steps = math.Ceil(steps)
+	} else {
+		steps = math.Floor(steps)
+	}
+	return top - u, float64(steps * zigzagGrid), float32(u)
+}
+
 // sameFace reports two styles that ask for one face, at any size: one
 // first family, weight and style.
 func sameFace(a, b *css.Style) bool {
@@ -2788,8 +2831,10 @@ func sameFace(a, b *css.Style) bool {
 // OfficeLineWord of one face. Their line starts at the first run's left
 // edge; under OfficeLineWord it lies at the mean of their tops and of
 // their thicknesses, each run counting by its width, rounded to Word's
-// quarter-point grid, at least a step thick. It returns nil when no run
-// joins another.
+// quarter-point grid, at least a step thick; under OfficeLinePowerPoint
+// and OfficeLinePowerPointHeavy its unit and single underline's top are
+// the means of the runs', on PowerPoint's grid ([powerPointJoin]). It
+// returns nil when no run joins another.
 //
 // # Corpus evidence
 //
@@ -2807,6 +2852,9 @@ func sameFace(a, b *css.Style) bool {
 //   - probe, pptx: u02-pptx-underline-patterns: PowerPoint draws dash,
 //     dotDash and dashLong under "Under" and "line underline" in two runs
 //     as under one run: one pattern from the first run's start.
+//   - probe, pptx: u03-pptx-underline-mixed: PowerPoint draws sng, dash
+//     and heavy under Calibri runs of 28 and 18, 18 and 28, 18, 28 and 18,
+//     and 28 and 11 points as one line each, 12 of 12 ([powerPointJoin]).
 func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 	type run struct {
 		at         int
@@ -2814,6 +2862,9 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 		d          deco
 		color      typeset.Color
 		top, thick float64
+	}
+	powerPoint := func(l css.OfficeUnderlineLine) bool {
+		return l == css.OfficeLinePowerPoint || l == css.OfficeLinePowerPointHeavy
 	}
 	join := func(i int, it *lineItem) (run, bool) {
 		if it.text == nil || it.text.Face == nil || it.box == nil || it.box.hidden || transposed(p.e.frameOf(it.box)) {
@@ -2845,7 +2896,7 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 		if near(a.top, b.top) && near(a.thick, b.thick) && a.d.unit == b.d.unit {
 			return true
 		}
-		return a.d.line == css.OfficeLineWord && sameFace(a.it.box.st, b.it.box.st)
+		return (a.d.line == css.OfficeLineWord || powerPoint(a.d.line)) && sameFace(a.it.box.st, b.it.box.st)
 	}
 	var out map[*lineItem]officeJoin
 	var group []run
@@ -2854,22 +2905,31 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 			group = group[:0]
 			return
 		}
-		j := officeJoin{start: group[0].it.x, top: group[0].top, thick: group[0].thick}
-		var w, top, thick float64
+		j := officeJoin{start: group[0].it.x, top: group[0].top, thick: group[0].thick, unit: group[0].d.unit}
+		var w, top, thick, unit float64
 		for _, r := range group {
 			j.start = min(j.start, r.it.x)
-			if !near(r.top, j.top) || !near(r.thick, j.thick) {
+			if !near(r.top, j.top) || !near(r.thick, j.thick) || r.d.unit != j.unit {
 				j.moved = true
 			}
 			w += r.it.w
 			top += float64(r.top * r.it.w)
 			thick += float64(r.thick * r.it.w)
+			u := float64(r.d.unit)
+			unit += float64(u * r.it.w)
+			if r.d.line == css.OfficeLinePowerPointHeavy {
+				// The mean runs over the single underlines' tops.
+				top += float64(u * r.it.w)
+			}
 		}
-		if j.moved && w > 0 {
+		switch {
+		case !j.moved || !(w > 0):
+			j.moved = false
+		case powerPoint(group[0].d.line):
+			j.top, j.thick, j.unit = powerPointJoin(top/w, thick/w, unit/w, group[0].d)
+		default:
 			snap := func(v float64) float64 { return float64(math.Round(v/wordUnderlineGrid) * wordUnderlineGrid) }
 			j.top, j.thick = snap(top/w), max(snap(thick/w), wordUnderlineGrid)
-		} else {
-			j.moved = false
 		}
 		if out == nil {
 			out = make(map[*lineItem]officeJoin, len(group))

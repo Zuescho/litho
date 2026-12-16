@@ -2026,7 +2026,41 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 		// line, their pattern running on ([css.OfficeLineJoined]).
 		st.OfficeUnderlineLine = css.OfficeLineJoined
 	}
+	if line := b.powerPointUnderlineLine(rs, st); line != css.OfficeLineNone {
+		st.OfficeUnderlineUnit = float32(powerPointUnderlineUnit(st, rs.Bold))
+		st.OfficeUnderlineLine = line
+	}
 	return st
+}
+
+// powerPointUnderlineLine returns how PowerPoint joins the underline of
+// run style rs, set in style st, to those of the runs beside it
+// ([css.Office.OfficeUnderlineLine]): a single, patterned or wavy
+// underline of a face whose underline was measured ([officeface.Underline])
+// joins the runs of its face at their mean unit and place
+// ([css.OfficeLinePowerPoint]), a heavy one as a heavy line
+// ([css.OfficeLinePowerPointHeavy]). A double or wavy underline, one with
+// a line of its own (uLn), one of a face not measured and Impress's join
+// none at another place.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: u03-pptx-underline-mixed: sng, dash and heavy under
+//     Calibri runs of 28 and 18, 18 and 28, 18, 28 and 18, and 28 and 11
+//     points draw one line each at the runs' mean unit and place, 12 of
+//     12.
+func (b *builder) powerPointUnderlineLine(rs *RunStyle, st *css.Style) css.OfficeUnderlineLine {
+	single, heavy := b.powerPointSingleUnderline(rs), b.powerPointHeavyUnderline(rs)
+	if !single && !heavy || rs.UnderlineStyle == css.DecorationWavy || len(st.FontFamilies) == 0 {
+		return css.OfficeLineNone
+	}
+	if _, _, ok := officeface.Underline(st.FontFamilies[0], rs.Bold, st.FontSize, officeTextGrid); !ok {
+		return css.OfficeLineNone
+	}
+	if heavy {
+		return css.OfficeLinePowerPointHeavy
+	}
+	return css.OfficeLinePowerPoint
 }
 
 // powerPointUnderlineUnit returns the thickness, in points, of the single

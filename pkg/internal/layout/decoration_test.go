@@ -800,3 +800,107 @@ func TestTextDecoration_OfficeUnderlineLine(t *testing.T) {
 		})
 	}
 }
+
+// TestPowerPointJoin checks the line PowerPoint draws under runs of
+// several sizes ([powerPointJoin]) on u03's Calibri runs: the means of
+// their single underlines' tops and units, counted by width, on the
+// 0.72-point grid, a heavy line a unit above that top and one and a half
+// units thick, rounded up when solid and down when dashed.
+func TestPowerPointJoin(t *testing.T) {
+	mean := func(w []float64, v []float64) float64 {
+		var s, n float64
+		for i := range w {
+			s += w[i] * v[i]
+			n += w[i]
+		}
+		return s / n
+	}
+	for _, tc := range []struct {
+		name             string
+		widths, tops, us []float64
+		line             css.OfficeUnderlineLine
+		style            css.DecorationStyle
+		top, thick, unit float64
+	}{
+		{"sng 28 and 18", []float64{118.6, 70.3}, []float64{2.88, 2.16}, []float64{2.16, 1.44}, css.OfficeLinePowerPoint, css.DecorationSolid, 2.88, 2.16, 2.16},
+		{"dash 18 and 28", []float64{76.7, 109.0}, []float64{2.16, 2.88}, []float64{1.44, 2.16}, css.OfficeLinePowerPoint, css.DecorationDashed, 2.88, 2.16, 2.16},
+		{"sng 18, 28 and 18", []float64{50.1, 47.4, 43.7}, []float64{2.16, 2.88, 2.16}, []float64{1.44, 2.16, 1.44}, css.OfficeLinePowerPoint, css.DecorationSolid, 2.16, 1.44, 1.44},
+		{"sng 28 and 11", []float64{118.6, 88.1}, []float64{2.88, 1.44}, []float64{2.16, 0.72}, css.OfficeLinePowerPoint, css.DecorationSolid, 2.16, 1.44, 1.44},
+		{"heavy 28 and 18", []float64{118.6, 70.3}, []float64{2.88, 2.16}, []float64{2.16, 1.44}, css.OfficeLinePowerPointHeavy, css.DecorationSolid, 0.72, 3.6, 2.16},
+		{"heavy 18, 28 and 18", []float64{50.1, 47.4, 43.7}, []float64{2.16, 2.88, 2.16}, []float64{1.44, 2.16, 1.44}, css.OfficeLinePowerPointHeavy, css.DecorationSolid, 0.72, 2.16, 1.44},
+		{"dashHeavy 28 and 18", []float64{118.6, 70.3}, []float64{2.88, 2.16}, []float64{2.16, 1.44}, css.OfficeLinePowerPointHeavy, css.DecorationDashed, 0.72, 2.88, 2.16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			top, thick, unit := powerPointJoin(mean(tc.widths, tc.tops), mean(tc.widths, tc.us), mean(tc.widths, tc.us), deco{line: tc.line, style: tc.style})
+			if !near(top, tc.top) || !near(thick, tc.thick) || !near(float64(unit), tc.unit) {
+				t.Errorf("top %v thick %v unit %v, want %v %v %v", top, thick, unit, tc.top, tc.thick, tc.unit)
+			}
+		})
+	}
+}
+
+// TestTextDecoration_PowerPointLine checks that inline boxes of one face
+// under css.OfficeLinePowerPoint draw one line at the mean of their units
+// and tops on PowerPoint's grid, where css.OfficeLineJoined keeps each
+// box's own.
+func TestTextDecoration_PowerPointLine(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	for _, tc := range []struct {
+		name  string
+		line  css.OfficeUnderlineLine
+		thick [2]float64
+	}{
+		// Equal widths: units 2.16 and 0.72 give 1.44; tops 3 and 5 give
+		// 4, 4.32 on the grid.
+		{"powerpoint", css.OfficeLinePowerPoint, [2]float64{1.44, 1.44}},
+		{"joined", css.OfficeLineJoined, [2]float64{2.16, 0.72}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := func(offset, unit float64) func(*css.Style) {
+				return func(s *css.Style) {
+					s.TextDecoration = css.Underline
+					s.TextDecorationColor = lime
+					s.TextDecorationThickness = css.Pts(unit)
+					s.TextUnderlineOffset = css.Pts(offset)
+					s.TextDecorationSkipInk = css.SkipInkNone
+					s.OfficeUnderlineUnit = float32(unit)
+					s.OfficeUnderlineLine = tc.line
+				}
+			}
+			a, b := inlineSty(mod(3, 2.16)), inlineSty(mod(5, 0.72))
+			res := runWith(t, doc(el(sty(), el(a, txt(a, "aaaa")), el(b, txt(b, "aaaa")))), Options{Page: page(200, 60)})
+			var base float64
+			var lines []*typeset.Path
+			var walk func([]typeset.Fragment)
+			walk = func(fs []typeset.Fragment) {
+				for _, f := range fs {
+					switch v := f.(type) {
+					case *typeset.Text:
+						base = v.Origin.Y
+					case *typeset.Path:
+						if v.Fill != nil && v.Fill.Color == (typeset.Color{G: 1, A: 1}) {
+							lines = append(lines, v)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(res.Pages[0].Content)
+			if len(lines) != 2 {
+				t.Fatalf("%d lines, want one a box", len(lines))
+			}
+			for i, l := range lines {
+				lo, hi := math.Inf(1), math.Inf(-1)
+				for _, op := range l.Ops {
+					if op.Kind != typeset.ClosePath {
+						lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+					}
+				}
+				if !near(hi-lo, tc.thick[i]) || tc.line == css.OfficeLinePowerPoint && !near(lo-base, 4.32) {
+					t.Errorf("line %d %v below the baseline, %v thick; want %v thick", i, lo-base, hi-lo, tc.thick[i])
+				}
+			}
+		})
+	}
+}

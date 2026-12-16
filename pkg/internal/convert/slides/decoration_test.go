@@ -101,8 +101,9 @@ func sameDim(a, b css.Dimension) bool {
 // its pattern is measured in, the single underline's thickness on the
 // 0.72-point grid, heavy or not, and that a kind that is not heavy lies at
 // the single underline's place, its line joining those of the runs beside
-// it of one place and thickness; Impress keeps the decoration style's
-// pattern and each run's own line.
+// it of its face at their mean unit and place, heavy or not, a wave or a
+// face not measured those of one place and thickness; Impress keeps the
+// decoration style's pattern and each run's own line.
 func TestInline_PowerPointUnderlineKind(t *testing.T) {
 	t.Parallel()
 	ps := css.Initial()
@@ -127,8 +128,18 @@ func TestInline_PowerPointUnderlineKind(t *testing.T) {
 		if st.OfficeUnderline != tc.kind || math.Abs(float64(st.OfficeUnderlineUnit-tc.unit)) > 1e-5 || !sameDim(st.TextUnderlineOffset, tc.top) {
 			t.Errorf("%s: kind %v unit %v offset %+v, want %v %v %+v", tc.name, st.OfficeUnderline, st.OfficeUnderlineUnit, st.TextUnderlineOffset, tc.kind, tc.unit, tc.top)
 		}
-		if want := css.OfficeLineJoined; (tc.kind == css.OfficeUnderlineNone) != (st.OfficeUnderlineLine != want) {
-			t.Errorf("%s: underline line %v, want %v for an Office kind and none otherwise", tc.name, st.OfficeUnderlineLine, want)
+		want := css.OfficeLineNone
+		switch {
+		case tc.b == impress:
+		case tc.rs.UnderlineStyle == css.DecorationWavy || tc.rs.Families[0] != "Calibri":
+			want = css.OfficeLineJoined
+		case tc.rs.UnderlineHeavy:
+			want = css.OfficeLinePowerPointHeavy
+		default:
+			want = css.OfficeLinePowerPoint
+		}
+		if st.OfficeUnderlineLine != want {
+			t.Errorf("%s: underline line %v, want %v", tc.name, st.OfficeUnderlineLine, want)
 		}
 	}
 }

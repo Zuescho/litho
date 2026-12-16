@@ -176,7 +176,7 @@ func newDeco(origin *box, st *css.Style) deco {
 		d.through, d.throughThick = float64(st.LineThroughOffset), float64(t)
 	}
 	d.line = st.OfficeUnderlineLine
-	if st.OfficeUnderline != css.OfficeUnderlineNone {
+	if st.OfficeUnderline != css.OfficeUnderlineNone || d.line != css.OfficeLineNone {
 		d.office = st.OfficeUnderline
 		if u := st.OfficeUnderlineUnit; u > 0 && u < maxFontSize {
 			d.unit = u
