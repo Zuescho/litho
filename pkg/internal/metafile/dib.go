@@ -1,14 +1,13 @@
 package metafile
 
 import (
-	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
-	_ "image/jpeg" // registers JPEG with image.Decode, for BI_JPEG bitmaps
-	_ "image/png"  // registers PNG with image.Decode, for BI_PNG bitmaps
 
+	"github.com/gotenberg/litho/pkg/internal/imagefile"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
@@ -146,21 +145,26 @@ func (d *dib) stride() int64 {
 }
 
 // decode returns the bitmap's pixels, top row first. Its caller has
-// charged the conversion's budget for them.
-func (d *dib) decode(alpha bool) (*image.NRGBA, error) {
+// charged ctx's budget for them; an embedded JPEG or PNG picture is
+// charged while it decodes and is copied.
+func (d *dib) decode(ctx context.Context, alpha bool) (*image.NRGBA, error) {
 	switch d.compress {
 	case biJPEG, biPNG:
-		cfg, _, err := image.DecodeConfig(bytes.NewReader(d.bits))
+		cfg, _, err := imagefile.DecodeConfig(d.bits)
 		if err != nil {
 			return nil, fmt.Errorf("%w: %w", errBitmap, err)
 		}
 		if cfg.Width != d.w || cfg.Height != d.h {
 			return nil, fmt.Errorf("%w: an embedded picture of another size than its header", errBitmap)
 		}
-		img, _, err := image.Decode(bytes.NewReader(d.bits))
+		img, err := imagefile.Decode(ctx, d.bits)
 		if err != nil {
+			if limits.Stops(err) {
+				return nil, err
+			}
 			return nil, fmt.Errorf("%w: %w", errBitmap, err)
 		}
+		defer typeset.ReleaseImage(ctx, img)
 		b := img.Bounds()
 		if b.Dx() != d.w || b.Dy() != d.h {
 			return nil, fmt.Errorf("%w: an embedded picture of another size than its header", errBitmap)
@@ -373,7 +377,7 @@ func (p *player) bitmap(bmi, bits []byte, usage uint32, src *image.Rectangle, op
 	if err != nil {
 		return nil, err
 	}
-	img, err := d.decode(ops.alpha)
+	img, err := d.decode(p.ctx, ops.alpha)
 	if err != nil {
 		mem.Release(charged)
 		return nil, err
