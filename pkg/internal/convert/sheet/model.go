@@ -1041,6 +1041,13 @@ type Drawing struct {
 	// that box, as it reaches Painted, and every page it reaches prints
 	// the drawing. ctx is the conversion's.
 	Reach func(ctx context.Context, box typeset.Rect) (typeset.Rect, bool)
+	// Draw, when not nil, draws the drawing as its Picture's Vector does
+	// into r, and charges the conversion's budget the glyph runs it
+	// returns ([typeset.TextHeld]) as it lays them out, so that what it
+	// lays out uncharged ([limits.WithLayoutRuns]) is held uncharged a
+	// part at a time, not whole: a page gives back the charge of the runs
+	// it leaves out.
+	Draw func(ctx context.Context, r typeset.Rect) []typeset.Fragment
 	// Field, when not nil, is the interactive form field the drawing, a
 	// form control, becomes when the conversion writes them (office.Options
 	// FormFields); without, Picture draws it whole.

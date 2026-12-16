@@ -812,7 +812,11 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 		}
 	}
 	d.Reach = reach(leaves, grow)
-	out.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+	// draw draws the leaves into rect; with mem, it charges each leaf's
+	// glyph runs once the leaf is drawn ([typeset.TextHeld]) and stops at
+	// the first that passes the budget, so that text laid out uncharged
+	// ([limits.WithLayoutRuns]) is held uncharged one leaf at a time.
+	draw := func(ctx context.Context, rect typeset.Rect, mem *limits.Budget) []typeset.Fragment {
 		// The leaves are clipped to the anchor's box and their outlines'
 		// outer half, but a turned one, which Excel draws whole about the
 		// centre of the box its anchor holds ([leaf.whole]); each keeps its
@@ -831,6 +835,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			if l.whole() {
 				flush()
 			}
+			start := len(frags)
 			outer, box := l.outer(rect), l.box(rect)
 			var content, upright, own []typeset.Fragment
 			if l.pic != nil {
@@ -878,16 +883,24 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			frags = append(frags, own...)
 			frags = append(frags, sol.Over...)
 			frags = append(frags, upright...)
+			if mem != nil && !mem.Take(1, typeset.TextHeld(&typeset.Page{Content: frags[start:]}), "glyph runs") {
+				frags = frags[:start]
+				break
+			}
 			if l.whole() {
 				drawn, frags = append(drawn, frags...), nil
 			}
 		}
 		flush()
-		if !fx {
+		if !fx || mem != nil && mem.Err() != nil {
 			return drawn
 		}
 		// The effects reach past the anchor's box, outside its clip.
 		return append(underEffects(ctx, leaves, rect, pixels, late), drawn...)
+	}
+	out.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment { return draw(ctx, rect, nil) }
+	d.Draw = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+		return draw(ctx, rect, limits.BudgetFrom(ctx))
 	}
 	return out
 }
