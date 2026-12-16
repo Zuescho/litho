@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T16:43:28Z",
+  "captured_at": "2026-12-16T18:09:33Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -80241,7 +80241,7 @@
     "litho/xlsx": {
       "features": {
         "diff": {
-          "matched": 160,
+          "matched": 161,
           "mismatched": 1,
           "skipped": 9,
           "metrics": {
@@ -80249,7 +80249,7 @@
             "dead_end": 1,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 1,
-            "pages_equal": 161,
+            "pages_equal": 162,
             "reference_fonts_missing": 8,
             "reference_undrawn": 0
           },
@@ -80485,6 +80485,14 @@
               "pages": 1,
               "strict": 1,
               "text_f1": 1
+            },
+            "drawings_painted_extent_rest": {
+              "layout": 0.9315,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 0.9286,
+              "text_f1": 0.9991
             },
             "dynamic_arrays": {
               "layout": 0.9718,
@@ -81557,7 +81565,7 @@
           }
         },
         "robustness": {
-          "matched": 222,
+          "matched": 223,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -81594,6 +81602,7 @@
             "dates_1904": "pass",
             "defined_names": "pass",
             "drawings_painted_extent": "pass",
+            "drawings_painted_extent_rest": "pass",
             "dynamic_arrays": "pass",
             "external_links": "pass",
             "fills_gradient": "pass",
@@ -81786,36 +81795,36 @@
           }
         },
         "targets": {
-          "matched": 173,
+          "matched": 174,
           "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "oracle_targets": 456,
-            "pass_a1a": 174,
-            "pass_a1b": 174,
-            "pass_a2a": 174,
-            "pass_a2a+ua1": 173,
-            "pass_a2b": 174,
-            "pass_a2u": 174,
-            "pass_a3a": 174,
-            "pass_a3b": 174,
-            "pass_a3u": 174,
-            "pass_a4": 174,
-            "pass_a4+ua2": 173,
-            "pass_a4e": 174,
-            "pass_ua1": 173,
-            "pass_ua2": 173,
-            "pass_v1.4": 174,
-            "pass_v1.5": 174,
-            "pass_v1.6": 174,
-            "pass_v1.7": 174,
-            "pass_v2.0": 174,
+            "pass_a1a": 175,
+            "pass_a1b": 175,
+            "pass_a2a": 175,
+            "pass_a2a+ua1": 174,
+            "pass_a2b": 175,
+            "pass_a2u": 175,
+            "pass_a3a": 175,
+            "pass_a3b": 175,
+            "pass_a3u": 175,
+            "pass_a4": 175,
+            "pass_a4+ua2": 174,
+            "pass_a4e": 175,
+            "pass_ua1": 174,
+            "pass_ua2": 174,
+            "pass_v1.4": 175,
+            "pass_v1.5": 175,
+            "pass_v1.6": 175,
+            "pass_v1.7": 175,
+            "pass_v2.0": 175,
             "pdfcpu_unavailable": 0,
             "poppler_unavailable": 0,
             "renderer_disagrees": 0,
             "report_disagrees": 0,
-            "ua_pass_stated": 173,
+            "ua_pass_stated": 174,
             "verapdf_disagrees": 0,
             "verapdf_unavailable": 0,
             "version_strict_failed": 0
@@ -82494,6 +82503,27 @@
               "v2.0": 1
             },
             "drawings_painted_extent": {
+              "a1a": 1,
+              "a1b": 1,
+              "a2a": 1,
+              "a2a+ua1": 1,
+              "a2b": 1,
+              "a2u": 1,
+              "a3a": 1,
+              "a3b": 1,
+              "a3u": 1,
+              "a4": 1,
+              "a4+ua2": 1,
+              "a4e": 1,
+              "ua1": 1,
+              "ua2": 1,
+              "v1.4": 1,
+              "v1.5": 1,
+              "v1.6": 1,
+              "v1.7": 1,
+              "v2.0": 1
+            },
+            "drawings_painted_extent_rest": {
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
