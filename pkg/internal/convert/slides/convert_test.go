@@ -626,7 +626,7 @@ func TestConvert_PictureGeometryIsFigure(t *testing.T) {
 		Fill: Fill{Kind: FillPicture, Picture: tinyPicture(t)},
 		Line: Line{Width: 6, Color: css.Color{R: 1, G: 1, B: 1, A: 1}},
 	}
-	shape := &Shape{Kind: KindGeometry, Name: "Frame", Alt: "ignored", Box: typeset.Rect{X: 200, Y: 10, Width: 100, Height: 75}, Fill: Fill{Kind: FillPicture, Picture: tinyPicture(t)}}
+	shape := &Shape{Kind: KindGeometry, Name: "Frame", Box: typeset.Rect{X: 200, Y: 10, Width: 100, Height: 75}, Fill: Fill{Kind: FillPicture, Picture: tinyPicture(t)}}
 	out := convert(t, deck(&Slide{Shapes: []*Shape{pic, shape}}), office.Options{})
 	kids := out.Structure.Kids[0].Kids
 	if len(kids) != 1 || kids[0].Role != "Figure" || kids[0].Alt != "Morning" {
@@ -657,6 +657,51 @@ func TestConvert_PictureGeometryIsFigure(t *testing.T) {
 	walk(out.Pages[0].Content)
 	if held != 1 || free != 1 || edges != 1 {
 		t.Errorf("%d images in the Figure, %d artifacts, %d lines in the Figure; want 1, 1 and 1", held, free, edges)
+	}
+}
+
+// TestConvert_DescribedShapeIsFigure holds that a shape its source
+// describes (PowerPoint's Alt Text, cNvPr descr; Impress's Description,
+// svg:desc) and that holds no text is a Figure carrying the description
+// over its fill and line, where an undescribed shape stays an artifact, a
+// described one with text is read by its text, and a decorative one is
+// an artifact whatever it says (ISO 14289-1, 7.1 and 7.3).
+func TestConvert_DescribedShapeIsFigure(t *testing.T) {
+	at := func(y float64) typeset.Rect { return typeset.Rect{X: 10, Y: y, Width: 100, Height: 40} }
+	red := Fill{Kind: FillSolid, Color: css.Color{R: 1, A: 1}}
+	arrow := &Shape{Kind: KindGeometry, Name: "Right Arrow 4", Alt: "Next step", Box: at(0), Fill: red}
+	plain := &Shape{Kind: KindGeometry, Name: "Rectangle 5", Box: at(50), Fill: red}
+	deco := &Shape{Kind: KindGeometry, Name: "Line 6", Alt: "A rule", Decorative: true, Box: at(100), Fill: red}
+	worded := &Shape{Kind: KindGeometry, Name: "TextBox 7", Alt: "Said again", Box: at(150), Fill: red, Text: &TextBody{Paragraphs: []Paragraph{para("Hello", arial(12))}}}
+	out := convert(t, deck(&Slide{Shapes: []*Shape{arrow, plain, deco, worded}}), office.Options{})
+	var got []string
+	for _, k := range out.Structure.Kids[0].Kids {
+		got = append(got, k.Role+":"+k.Alt)
+	}
+	if want := "Figure:Next step|P:"; strings.Join(got, "|") != want {
+		t.Fatalf("structure %q, want %q", strings.Join(got, "|"), want)
+	}
+	fig := out.Structure.Kids[0].Kids[0]
+	var held, free int
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				switch v.Parent {
+				case fig:
+					held++
+				case nil:
+					free++
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(out.Pages[0].Content)
+	if held != 1 || free != 3 {
+		t.Errorf("%d fills in the Figure, %d artifacts; want 1 and 3", held, free)
 	}
 }
 

@@ -304,11 +304,13 @@ func (b *builder) geometry(s *Shape, m typeset.Matrix, parent *typeset.StructEle
 			}
 		}
 	}
-	if s.Figure && parent != nil {
-		// A picture drawn as a geometry is a Figure as any picture is: its
-		// fill paints the picture, its line edges it (ISO 32000-1,
-		// 14.8.4.5; ISO 14289-1, 7.1 and 7.3). The effects under it stay
-		// artifacts, as a picture's do.
+	// A picture drawn as a geometry is a Figure as any picture is: its fill
+	// paints the picture, its line edges it. So is a shape its author
+	// describes and that holds no text to read: the description is what a
+	// reader hears of it (ISO 32000-1, 14.8.4.5; ISO 14289-1, 7.1 and
+	// 7.3). The effects under it stay artifacts, as a picture's do.
+	described := s.Alt != "" && (txt == nil || len(txt.structure) == 0)
+	if (s.Figure || described) && parent != nil {
 		fig := &typeset.StructElem{Role: "Figure", Alt: s.Alt}
 		adopt(frags[under:], fig)
 		adopt(lines, fig)

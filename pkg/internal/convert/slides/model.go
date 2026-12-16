@@ -283,7 +283,8 @@ type Shape struct {
 	// 1.3 Part 3, 10.3.17 svg:desc, else 10.3.16 svg:title), "" when it
 	// states nothing. A picture or a chart with an Alt is a Figure that
 	// carries it; one without stays a Figure without a description, which
-	// only the source's author can give.
+	// only the source's author can give. A geometry with an Alt and no
+	// text is a Figure that carries it; one with text is read by its text.
 	Alt string
 	// Formula marks a KindPicture shape that draws a formula: its
 	// structure element is a Formula over every fragment it draws, with
