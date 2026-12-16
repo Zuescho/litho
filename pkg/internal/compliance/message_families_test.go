@@ -675,3 +675,31 @@ func TestNumericLimitMessages(t *testing.T) {
 		})
 	}
 }
+
+// TestCatalogVersionAndSubtypeMessages pins the PDF/A-4 /Version and the
+// embedded file /Subtype the rules state.
+//
+// # Corpus evidence
+//
+//   - verapdf: "The Version key with value 1.6 does not match the pattern
+//     2.n", and "MIME type null of an embedded file is missing or invalid".
+func TestCatalogVersionAndSubtypeMessages(t *testing.T) {
+	const version = "The Version key with value 1.6 does not match the pattern 2.n, where 'n' is a single digit number between 0 and 9"
+	if got, _ := messageOf(checkVersionPart4(ast.PdfDict{"Version": ast.PdfName("1.6")}), Rule_19005_4_6_1_12_t01); got != version {
+		t.Errorf("Version: got %q, want %q", got, version)
+	}
+	ctx := context.Background()
+	for _, tc := range []struct {
+		dict ast.PdfDict
+		want string
+	}{
+		{ast.PdfDict{}, "MIME type null of an embedded file is missing or invalid"},
+		{ast.PdfDict{"Subtype": ast.PdfName("plain")}, "MIME type plain of an embedded file is missing or invalid"},
+		{ast.PdfDict{"Subtype": ast.PdfString("text/plain")}, ""},
+	} {
+		v := Violation{Rule: Rule_19005_3_6_8_t01, values: []any{embeddedSubtypeValue(ctx, nopDoc(), tc.dict)}}
+		if got := v.Structured().Message; got != tc.want {
+			t.Errorf("%v: got %q, want %q", tc.dict, got, tc.want)
+		}
+	}
+}

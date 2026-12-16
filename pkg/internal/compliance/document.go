@@ -110,7 +110,7 @@ func checkVersionPart4(catalog ast.PdfDict) []Violation {
 		return nil
 	}
 
-	return failf(Rule_19005_4_6_1_12_t01, "PDF version %s is not 2.0", version)
+	return withValues(failf(Rule_19005_4_6_1_12_t01, "PDF version %s is not 2.0", version), nameEntryValue(catalog, "Version"))
 }
 
 // catalogVersion extracts the /Version name from the catalog dictionary.
@@ -525,7 +525,7 @@ func checkEmbeddedFileMIME(ctx context.Context, doc *document.Document, catalog 
 				continue
 			}
 			if defect := embeddedSubtypeDefect(ctx, doc, stream.Dict); defect != "" {
-				results = append(results, failf(Rule_19005_4_6_9_t01, "%s: embedded file %s", fs.label(), defect)...)
+				results = append(results, withValues(failf(Rule_19005_4_6_9_t01, "%s: embedded file %s", fs.label(), defect), embeddedSubtypeValue(ctx, doc, stream.Dict))...)
 				break
 			}
 		}

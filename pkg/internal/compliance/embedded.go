@@ -180,7 +180,7 @@ func checkEmbeddedSubtypeMIME(ctx context.Context, doc *document.Document, fs fi
 			continue
 		}
 		if defect := embeddedSubtypeDefect(ctx, doc, stream.Dict); defect != "" {
-			results = append(results, failf(Rule_19005_3_6_8_t01, "%s: embedded file %s", fs.label(), defect)...)
+			results = append(results, withValues(failf(Rule_19005_3_6_8_t01, "%s: embedded file %s", fs.label(), defect), embeddedSubtypeValue(ctx, doc, stream.Dict))...)
 		}
 	}
 	return results
@@ -213,6 +213,23 @@ func embeddedSubtypeDefect(ctx context.Context, doc *document.Document, dict ast
 		return ""
 	}
 	return fmt.Sprintf("/Subtype %q is not a valid MIME type", string(subtype))
+}
+
+// embeddedSubtypeValue returns the /Subtype of an embedded file stream as
+// the MIME type rules state it: null when absent, the name it holds, and a
+// value [argumentText] refuses for any other object.
+func embeddedSubtypeValue(ctx context.Context, doc *document.Document, dict ast.PdfDict) any {
+	resolved, err := document.ResolveObject(ctx, doc, dict["Subtype"])
+	if err != nil {
+		return unstated{}
+	}
+	if isNullObject(resolved) {
+		return nil
+	}
+	if name, ok := resolved.(ast.PdfName); ok {
+		return name
+	}
+	return unstated{}
 }
 
 // resolveNamesDict resolves the /Names dict from the catalog.
