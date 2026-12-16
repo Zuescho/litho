@@ -49,6 +49,18 @@ func (d *document) blockStyle() *css.Style {
 //     inside a line; landScape.docx draws "，《" and "》，" each 6 points
 //     narrow at 12 on a line that does not fill its width, and
 //     Indent_Spacing.docx "。”", "”。" and "”、" each half an em narrow.
+//   - litho/docx intl-cjk-layout, compressPunctuation without useFELayout:
+//     Word draws "「括弧」、（括弧）。【括弧】" of MS Mincho 11 points
+//     with every pair full width, and ends the lines "…标点挤压和字符间距。
+//     文字处理软件需要正" and "…カタカナとひらがなを含み" with the next
+//     ideograph 0.45 em past the line, the line's commas and full stops
+//     left whole.
+//   - probe, docx: d70a-docx-compress-room and d70c-docx-compress-need,
+//     compressPunctuation without useFELayout: Word draws the same 39
+//     SimSun 10.5-point characters a line as under doNotCompress
+//     (d70b-docx-compress-room-nocompress), the 40th needing 0.2 to 1.0
+//     em with one to four fullwidth commas in the line, and no comma
+//     narrowed.
 func (d *document) blockOf() css.Style {
 	st := css.InitialValue()
 	st.Display = css.Block
@@ -57,10 +69,12 @@ func (d *document) blockOf() css.Style {
 	st.FontSize = defaultFontSize
 	st.TabSize = css.Pts(d.settings.defaultTab)
 	st.OverflowWrap = css.BreakWord
-	// Word trims the blank half of adjacent fullwidth punctuation, as CSS
-	// text-spacing-trim does, only where it compresses punctuation.
-	st.CompressPunctuation = d.settings.compressPunct
-	st.NoSpacingTrim = !d.settings.compressPunct
+	// Word compresses punctuation only under its East Asian layout, and
+	// trims the blank half of adjacent fullwidth punctuation, as CSS
+	// text-spacing-trim does, only where it compresses.
+	compress := d.settings.compressPunct && d.settings.eastAsianLayout
+	st.CompressPunctuation = compress
+	st.NoSpacingTrim = !compress
 	// Word sizes a line from its runs and keeps a paragraph's widows and
 	// orphans its own way.
 	st.WordRules = max(d.settings.compat, earliestCompat)
