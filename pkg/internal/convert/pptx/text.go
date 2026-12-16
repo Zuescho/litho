@@ -1002,6 +1002,8 @@ func underlineKind(v string) css.OfficeUnderline {
 		return css.PowerPointDash
 	case "dashLong", "dashLongHeavy":
 		return css.PowerPointDashLong
+	case "dotDash", "dotDashHeavy":
+		return css.PowerPointDotDash
 	}
 	return css.OfficeUnderlineNone
 }
@@ -1058,7 +1060,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 		s.Underline, s.UnderlineStyle, s.UnderlineHeavy = underline(v)
 		s.UnderlineOffice = underlineKind(v)
 		switch v {
-		case "dotDash", "dotDashHeavy", "dotDotDash", "dotDotDashHeavy":
+		case "dotDotDash", "dotDotDashHeavy":
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a "+v+" underline is drawn dashed")
 		case "wavyDbl":
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a double wavy underline is drawn as one wavy line")

@@ -742,4 +742,10 @@ const (
 	// PowerPointDashLong is PowerPoint's dashLong and dashLongHeavy:
 	// dashes of seven units and gaps of four.
 	PowerPointDashLong
+	// WordDotDash is Word's dotDash and dashDotHeavy: a dash of three
+	// points, then a dot of one, each followed by a gap of one.
+	WordDotDash
+	// PowerPointDotDash is PowerPoint's dotDash and dotDashHeavy: a dash
+	// of three units, then a dot of one, each followed by a gap of two.
+	PowerPointDotDash
 )
