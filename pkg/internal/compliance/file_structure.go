@@ -284,7 +284,7 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 			results = append(results, headerFail(
 				"header version not followed by EOL marker (buffer ends after the version)")...)
 		}
-		return append(results, failf(fileBinaryCommentRule(profile), "missing %% binary comment after header")...)
+		return append(results, withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...)...)
 	}
 	if buf[eol] != '\n' && buf[eol] != '\r' {
 		if part >= 2 {
@@ -314,7 +314,7 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 	}
 
 	if commentStart >= len(buf) || buf[commentStart] != '%' {
-		return append(results, failf(fileBinaryCommentRule(profile), "missing %% binary comment after header")...)
+		return append(results, withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...)...)
 	}
 
 	// Check the 4 bytes after the %.
@@ -329,11 +329,35 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 			return append(results, Violation{
 				Rule:    fileBinaryCommentRule(profile),
 				Context: fmt.Sprintf("binary comment byte %d has value %d (must be > 127)", i, b),
+				values:  headerByteValues(buf[binaryStart : binaryStart+minBinaryBytes]),
 			})
 		}
 	}
 
 	return results
+}
+
+// noHeaderBytes are the four bytes the binary comment rule states for a file
+// with no comment after its header: veraPDF reads each as 0.
+var noHeaderBytes = []any{int64(0), int64(0), int64(0), int64(0)}
+
+// headerByteValues returns the first four bytes of the binary comment as the
+// binary comment rule states them, each as its unsigned value. A comment
+// line shorter than four bytes states [noHeaderBytes], as veraPDF does.
+//
+// # Corpus evidence
+//
+//   - verapdf: PDF_A-2b__veraPDF_test_suite_6-1-2-t02-fail-a.pdf writes a
+//     three-byte comment, and veraPDF states "0, 0, 0, 0" at every part.
+func headerByteValues(b []byte) []any {
+	if bytes.ContainsAny(b, "\r\n") {
+		return noHeaderBytes
+	}
+	values := make([]any, len(b))
+	for i, c := range b {
+		values[i] = int64(c)
+	}
+	return values
 }
 
 // checkTrailerID validates §6.1.3: trailer must contain /ID key.
@@ -614,7 +638,7 @@ func streamLZWAt(ctx context.Context, doc *document.Document, objNum int, stream
 	if !hasLZWFilter(ctx, doc, stream.Dict) {
 		return nil
 	}
-	return failf(lzwFilterRule(profile), "object %d uses LZWDecode filter", objNum)
+	return withValues(failf(lzwFilterRule(profile), "object %d uses LZWDecode filter", objNum), ast.PdfName("LZWDecode"))
 }
 
 // hasLZWFilter checks if a stream dictionary's /Filter contains LZWDecode.
@@ -695,8 +719,8 @@ func nonStandardFiltersAt(ctx context.Context, doc *document.Document, objNum in
 	// Single filter name.
 	if name, err := document.ResolveName(ctx, doc, filterObj); err == nil && name != "" {
 		if !standardFilters[string(name)] {
-			results = append(results, failf(rule,
-				"object %d uses non-standard filter /%s", objNum, name)...)
+			results = append(results, withValues(failf(rule,
+				"object %d uses non-standard filter /%s", objNum, name), name)...)
 		}
 		return results
 	}
@@ -705,8 +729,8 @@ func nonStandardFiltersAt(ctx context.Context, doc *document.Document, objNum in
 		for _, elem := range arr {
 			if n, err := document.ResolveName(ctx, doc, elem); err == nil && n != "" {
 				if !standardFilters[string(n)] {
-					results = append(results, failf(rule,
-						"object %d uses non-standard filter /%s", objNum, n)...)
+					results = append(results, withValues(failf(rule,
+						"object %d uses non-standard filter /%s", objNum, n), n)...)
 				}
 			}
 		}

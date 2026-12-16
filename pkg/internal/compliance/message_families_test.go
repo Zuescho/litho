@@ -603,3 +603,42 @@ func TestTrueTypeEncodingMessage(t *testing.T) {
 		})
 	}
 }
+
+// TestHeaderByteValues pins the bytes the binary comment rule states.
+//
+// # Corpus evidence
+//
+//   - verapdf: "(first four bytes = 76, 73, 84, 72)" for a comment of text,
+//     and "0, 0, 0, 0" for a comment line shorter than four bytes.
+func TestHeaderByteValues(t *testing.T) {
+	tests := []struct {
+		name, comment, want string
+	}{
+		{"text", "LITH", "76, 73, 84, 72"},
+		{"short line", "\xf6\xe4\xfc\n", "0, 0, 0, 0"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			v := Violation{Rule: Rule_19005_2_6_1_2_t02, values: headerByteValues([]byte(tc.comment))}
+			want := "Binary comment in the file header is missing or does not start with 4 bytes with byte values above 127 (first four bytes = " + tc.want + ")"
+			if got := v.Structured().Message; got != want {
+				t.Errorf("got %q, want %q", got, want)
+			}
+		})
+	}
+}
+
+// TestStreamFilterMessage pins the filter the stream filter rule states:
+// the name as written.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Unknown or not permitted Stream filter Flatedecode is used".
+func TestStreamFilterMessage(t *testing.T) {
+	stream := ast.PdfStream{Dict: ast.PdfDict{"Filter": ast.PdfArray{ast.PdfName("Flatedecode")}}}
+	vs := nonStandardFiltersAt(context.Background(), nopDoc(), 4, stream, 2, "PDF/A-2b")
+	const want = "Unknown or not permitted Stream filter Flatedecode is used"
+	if got, _ := messageOf(vs, Rule_19005_2_6_1_7_2_t01); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
