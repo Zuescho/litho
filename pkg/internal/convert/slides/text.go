@@ -2117,6 +2117,10 @@ func (b *builder) powerPointHeavyUnderline(rs *RunStyle) bool {
 //     their tops a single thickness above the single's.
 //   - litho/pptx: text-character-format: Calibri 14 heavy 1.44 thick,
 //     dashHeavy and dottedHeavy 0.72.
+//   - probe, pptx: u03-pptx-underline-mixed: at Calibri 66, 72 and 80
+//     points, over single underlines of 6, 7 and 7 steps, heavy 6.48, 7.92
+//     and 7.92 thick, dashHeavy and dottedHeavy 6.48, 7.2 and 7.2, all
+//     nine a single underline's thickness above the single's top.
 func powerPointHeavy(family string, bold bool, size float64, solid bool) (top, thick float64, ok bool) {
 	top, unit, ok := officeface.Underline(family, bold, size, officeTextGrid)
 	if !ok {
