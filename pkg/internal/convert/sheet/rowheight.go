@@ -417,10 +417,65 @@ func (b *builder) screenFit(f font) float64 {
 // is not the one Excel measures, take the standard row.
 func (b *builder) screenPixels(f font) (float64, bool) {
 	def := resolveFont(Font{}, b.doc.Default.Font)
-	if b.m.key(f) == b.m.key(def) || !b.m.served(f) {
+	if b.m.key(f) == b.m.key(def) {
+		return b.doc.StandardScreenRow, false
+	}
+	if px, ok := b.m.fittedRow(f); ok {
+		return px, true
+	}
+	if !b.m.served(f) {
 		return b.doc.StandardScreenRow, false
 	}
 	return b.m.screenLine(f), true
+}
+
+// excelFace names a font Excel fits a row to by its family, lower case,
+// and its size in points.
+type excelFace struct {
+	family string
+	size   float64
+}
+
+// excelFittedRows are the rows, in screen pixels with the cell's 2 pixels
+// of insets, Excel fits to a line of a regular Microsoft family at the
+// sizes a print measured: 10, 11, 12 and 20 points. GDI sizes those faces
+// from their own pixel extents and metrics, which the faces litho draws
+// them with do not carry. Where the face served is the Microsoft one, its
+// own line wins ([measurer.screenLine]), as its VDMX extents win for the
+// standard row (xlsx pixelStandardRow); a size or style outside the table
+// is fitted as before.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: line-pitch-excel, one row per family and size, heights
+//     left to Excel, printed with gridlines: every row is a whole number
+//     of screen pixels at 121 printer pixels for 20. The table holds the
+//     rows taller than the book's standard row of 20 pixels, which a
+//     shorter line cannot show; the faces litho draws them in fit them 1
+//     to 24 pixels off, and 2 plus the Microsoft faces' win ascent and
+//     descent rounded at the screen size misses most of them.
+//   - poi/xlsx: NumberFormatApproxTests.xlsx and three more books whose
+//     Normal font is Verdana 10 (standard row 18 pixels) print their
+//     Lucida Sans Typewriter 10 rows as litho fits them: a row the print
+//     shows at the standard row is not in the table.
+//     Century and Century Schoolbook, drawn in C059, fit Excel's rows;
+//     Tahoma, drawn in Wine's Tahoma, is the family itself and keeps its
+//     line, 35 pixels at 20 points where Excel prints 34.
+var excelFittedRows = map[excelFace]float64{
+	{"comic sans ms", 10}: 21, {"comic sans ms", 11}: 22, {"comic sans ms", 12}: 26, {"comic sans ms", 20}: 42,
+	{"century gothic", 11}: 22, {"century gothic", 12}: 23, {"century gothic", 20}: 35,
+	{"bookman old style", 10}: 21, {"bookman old style", 12}: 21, {"bookman old style", 20}: 34,
+	{"arial narrow", 11}: 22, {"arial narrow", 12}: 21, {"arial narrow", 20}: 34,
+	{"lucida sans typewriter", 12}: 21, {"lucida sans typewriter", 20}: 34,
+	{"lucida console", 12}: 21, {"lucida console", 20}: 34,
+	{"georgia", 12}: 21, {"georgia", 20}: 34,
+	{"segoe ui", 11}: 22, {"segoe ui", 12}: 23, {"segoe ui", 20}: 41,
+	{"ms mincho", 12}: 21, {"ms mincho", 20}: 32,
+	{"ms gothic", 12}: 21, {"ms gothic", 20}: 32,
+	{"simsun", 12}: 21, {"simsun", 20}: 34,
+	{"microsoft jhenghei", 12}: 21, {"microsoft jhenghei", 20}: 35,
+	{"yu gothic", 10}: 22, {"yu gothic", 11}: 25, {"yu gothic", 12}: 26, {"yu gothic", 20}: 44,
+	{"pmingliu", 11}: 21, {"pmingliu", 12}: 22, {"pmingliu", 20}: 37,
 }
 
 // thickHeight returns the height Excel gives the row ri of a book it fits

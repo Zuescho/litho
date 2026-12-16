@@ -737,6 +737,24 @@ func (m *measurer) screenLine(f font) float64 {
 	return h
 }
 
+// fittedRow returns the row Excel fits to a line of f, in screen pixels,
+// where [excelFittedRows] lists f's first family at its size and another
+// face draws it; false otherwise.
+func (m *measurer) fittedRow(f font) (float64, bool) {
+	if f.bold || f.italic || len(f.families) == 0 {
+		return 0, false
+	}
+	family := strings.ToLower(strings.TrimSpace(f.families[0]))
+	px, ok := excelFittedRows[excelFace{family, f.size}]
+	if !ok {
+		return 0, false
+	}
+	if fc := m.fonts.Match(f.textStyle(m.lang, m.fallback)); fc != nil && strings.EqualFold(fc.Family(), family) {
+		return 0, false
+	}
+	return px, true
+}
+
 // served reports a font a face serves: one that falls through to
 // [substituteFamily] without asking for it is not, and its measures are
 // not the ones of the face the book names, whatever face draws it.

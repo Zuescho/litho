@@ -287,3 +287,30 @@ func TestOptimalHeights_CalcStandard(t *testing.T) {
 		}
 	}
 }
+
+// TestFittedRow locks that Excel's fitted rows of a Microsoft family drawn
+// by another face come from the table at the sizes it lists, for a family
+// some face serves and one none does, and nowhere else.
+func TestFittedRow(t *testing.T) {
+	t.Parallel()
+	m := newMeasurer(t.Context(), pinnedFonts(t), "")
+	tests := []struct {
+		name   string
+		f      font
+		want   float64
+		wantOK bool
+	}{
+		{"comic sans ms by comic relief", font{families: []string{"Comic Sans MS"}, size: 20}, 42, true},
+		{"case and spaces", font{families: []string{" comic SANS ms "}, size: 10}, 21, true},
+		{"yu gothic served by none", font{families: []string{"Yu Gothic"}, size: 20}, 44, true},
+		{"size outside", font{families: []string{"Comic Sans MS"}, size: 16}, 0, false},
+		{"bold", font{families: []string{"Comic Sans MS"}, size: 20, bold: true}, 0, false},
+		{"family outside", font{families: []string{"Calibri"}, size: 20}, 0, false},
+	}
+	for _, tt := range tests {
+		got, ok := m.fittedRow(tt.f)
+		if got != tt.want || ok != tt.wantOK {
+			t.Errorf("%s: %v, %v, want %v, %v", tt.name, got, ok, tt.want, tt.wantOK)
+		}
+	}
+}
