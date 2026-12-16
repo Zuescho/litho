@@ -4,6 +4,7 @@ import (
 	"context"
 	"image"
 	"image/color"
+	"runtime"
 	"testing"
 )
 
@@ -94,5 +95,30 @@ func TestEncode_ReadsPixelsWithoutBoxingThem(t *testing.T) {
 		if allocs > side*side/16 {
 			t.Errorf("%T: writing a %d-pixel picture allocates %.0f values", img, side*side, allocs)
 		}
+	}
+}
+
+// TestEncode_WritesA16BitGrayOfWidenedLevelsInPlace locks that a 16-bit
+// gray picture whose samples are 8-bit levels widened is written at 8 bits
+// from its own samples, copied into no picture of its own.
+func TestEncode_WritesA16BitGrayOfWidenedLevelsInPlace(t *testing.T) {
+	const side = 2048
+	g := image.NewGray16(image.Rect(0, 0, side, side))
+	for i := range g.Pix {
+		g.Pix[i] = byte(i / 2 % 251) //nolint:gosec // below 251
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	src, err := encode(context.Background(), g, encodeOptions{})
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Layout == nil || src.Layout.BitsPerComponent != 8 {
+		t.Fatalf("layout %+v, want 8 bits", src.Layout)
+	}
+	if grew := after.TotalAlloc - before.TotalAlloc; grew > side*side/2 {
+		t.Errorf("encoding allocated %d bytes beside a picture of %d", grew, side*side*2)
 	}
 }

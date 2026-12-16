@@ -34,7 +34,10 @@ func encode(ctx context.Context, img image.Image, o encodeOptions) (*typeset.Ima
 	case *image.Paletted:
 		return encodePaletted(ctx, p, o)
 	case *image.Gray:
-		return encodeGray(ctx, p, o)
+		return encodeGray(ctx, b.Dx(), b.Dy(), func(y int) []byte {
+			off := p.PixOffset(b.Min.X, b.Min.Y+y)
+			return p.Pix[off : off+b.Dx()]
+		}, o)
 	case *image.Gray16:
 		if !o.no16 && !widened(p.Pix) {
 			return typeset.EncodeLayout(ctx, b.Dx(), b.Dy(), typeset.ImageLayout{BitsPerComponent: 16, Components: 1, ICC: o.icc.forSpace(1)},
@@ -43,11 +46,15 @@ func encode(ctx context.Context, img image.Image, o encodeOptions) (*typeset.Ima
 					return put(p.Pix[off : off+2*b.Dx()])
 				}, nil)
 		}
-		gray := image.NewGray(b)
-		for i := range gray.Pix {
-			gray.Pix[i] = p.Pix[2*i]
-		}
-		return encodeGray(ctx, gray, o)
+		// Each sample's high byte, row by row, the picture copied nowhere.
+		levels := make([]byte, b.Dx())
+		return encodeGray(ctx, b.Dx(), b.Dy(), func(y int) []byte {
+			off := p.PixOffset(b.Min.X, b.Min.Y+y)
+			for x := range levels {
+				levels[x] = p.Pix[off+2*x]
+			}
+			return levels
+		}, o)
 	case *image.CMYK:
 		return typeset.EncodeLayout(ctx, b.Dx(), b.Dy(), typeset.ImageLayout{BitsPerComponent: 8, Components: 4, ICC: o.icc.forSpace(4)},
 			func(y int, put func([]byte) error) error {
@@ -149,17 +156,15 @@ func encodePaletted(ctx context.Context, p *image.Paletted, o encodeOptions) (*t
 	return typeset.EncodeLayout(ctx, w, h, l, rows, alphaRows)
 }
 
-// encodeGray writes g at the fewest bits, 1, 2, 4 or 8, that hold each of
-// its levels exactly: a level of a d-bit picture widened to 8 bits is a
+// encodeGray writes the w by h gray picture whose 8-bit levels levels
+// returns row by row, at the fewest bits, 1, 2, 4 or 8, that hold each of
+// them exactly: a level of a d-bit picture widened to 8 bits is a
 // multiple of 255 / (2^d - 1) (ISO 32000-1, 8.9.5.2 reads a d-bit sample v
 // as v / (2^d - 1)).
-func encodeGray(ctx context.Context, g *image.Gray, o encodeOptions) (*typeset.ImageSource, error) {
-	b := g.Bounds()
-	w, h := b.Dx(), b.Dy()
+func encodeGray(ctx context.Context, w, h int, levels func(y int) []byte, o encodeOptions) (*typeset.ImageSource, error) {
 	bits := 1
 	for y := range h {
-		off := g.PixOffset(b.Min.X, b.Min.Y+y)
-		for _, v := range g.Pix[off : off+w] {
+		for _, v := range levels(y) {
 			for bits < 8 && v%byte(255/(1<<bits-1)) != 0 {
 				bits *= 2
 			}
@@ -170,14 +175,13 @@ func encodeGray(ctx context.Context, g *image.Gray, o encodeOptions) (*typeset.I
 	}
 	step := byte(255 / (1<<bits - 1))
 	row := make([]byte, (w*bits+7)/8) // fits int: w is bounded by the pixel cap
-	levels := make([]byte, w)
+	scaled := make([]byte, w)
 	return typeset.EncodeLayout(ctx, w, h, typeset.ImageLayout{BitsPerComponent: bits, Components: 1, ICC: o.icc.forSpace(1)},
 		func(y int, put func([]byte) error) error {
-			off := g.PixOffset(b.Min.X, b.Min.Y+y)
-			for x, v := range g.Pix[off : off+w] {
-				levels[x] = v / step
+			for x, v := range levels(y) {
+				scaled[x] = v / step
 			}
-			pack(row, levels, bits)
+			pack(row, scaled, bits)
 			return put(row)
 		}, nil)
 }
