@@ -402,6 +402,36 @@ func TestCIDSystemInfoValues(t *testing.T) {
 		t.Errorf("got %q, want %q", m, msg)
 	}
 }
+
+// TestXMPEncodingMessage pins the encoding the XMP encoding rule states: a
+// UTF-16 one by name, null for a packet whose encoding cannot be read, and
+// none for UTF-32.
+//
+// # Corpus evidence
+//
+//   - verapdf: "The XMP package uses encoding UTF-16BE different from
+//     UTF-8", and "encoding null" for a packet that is not well-formed.
+func TestXMPEncodingMessage(t *testing.T) {
+	const format = "The XMP package uses encoding %s different from UTF-8"
+	tests := []struct {
+		name string
+		vs   []Violation
+		want string
+	}{
+		{"UTF-16", xmpEncodingRule(2, "UTF-16BE"), fmt.Sprintf(format, "UTF-16BE")},
+		{"UTF-32", xmpEncodingRule(2, "UTF-32BE"), ""},
+		{"not well-formed", xmpPacketSerializationValidity([]byte("<x:xmpmeta"), 2), fmt.Sprintf(format, "null")},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := messageOf(tc.vs, Rule_19005_2_6_6_2_1_t05)
+			if !ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
+			}
+		})
+	}
+}
+
 // TestUnmappedTypeMessage pins the type the unmapped structure type rules
 // state: the element's /S, and none under PDF/UA-2, whose message states
 // the namespace with it.

@@ -763,12 +763,12 @@ func xmpPacketSerializationValidity(xmpData []byte, part int) []Violation {
 	}
 	if xmpWellFormed(xmpData) {
 		if !xmpHoldsRDF(xmpData) {
-			return failf(t5, "XMP packet encoding cannot be determined: packet holds no rdf:RDF element")
+			return withValues(failf(t5, "XMP packet encoding cannot be determined: packet holds no rdf:RDF element"), nil)
 		}
 		return nil
 	}
 	results := failf(t4, "XMP packet is not well-formed XML")
-	return append(results, failf(t5, "XMP packet encoding cannot be determined: packet is not well-formed XML")...)
+	return append(results, withValues(failf(t5, "XMP packet encoding cannot be determined: packet is not well-formed XML"), nil)...)
 }
 
 // xmpHoldsRDF reports whether a well-formed packet holds an rdf:RDF element in
@@ -1154,13 +1154,20 @@ func xmpDecodeToUTF8(data []byte, enc string) ([]byte, error) {
 // not mandate UTF-8 explicitly, so part 1 returns nil and the caller
 // suppresses the violation.
 func xmpEncodingRule(part int, encoding string) []Violation {
+	// veraPDF names a UTF-16 packet's encoding as litho does. Its names for
+	// UTF-32 depend on how its XML reader detects one, which no measurement
+	// settles, so those are not stated.
+	var actual any = unstated{}
+	if encoding == "UTF-16BE" || encoding == "UTF-16LE" {
+		actual = encoding
+	}
 	switch part {
 	case 2:
-		return failf(Rule_19005_2_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding)
+		return withValues(failf(Rule_19005_2_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
 	case 3:
-		return failf(Rule_19005_3_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding)
+		return withValues(failf(Rule_19005_3_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
 	case 4:
-		return failf(Rule_19005_4_6_7_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding)
+		return withValues(failf(Rule_19005_4_6_7_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
 	}
 	return nil
 }
