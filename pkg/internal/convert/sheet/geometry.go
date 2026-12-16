@@ -209,6 +209,11 @@ func clampSide(v float64) float64 {
 //     shadow or inside a 24-point outline, and when turned 30 degrees
 //     beside a column break (14 pages): the second page shows 3.5 to
 //     35.2 points of it, as far as the geometry reaches.
+//   - probe, xlsx: x62a-painted-extent-rest's fitwidth, values A2:L40
+//     fitted to one A4 page across and a rectangle turned 30 degrees
+//     whose corners reach 16.6 points into M, prints columns 37.68 points
+//     apart: the zoom that fits A to M, the cell holding the corner, not
+//     A to L (about 40.8) nor A to the corner (about 39.8).
 func (g *grid) drawingCells(ctx context.Context, d *Drawing) (Range, bool) {
 	rc := g.drawingRect(d)
 	if rc.Width <= 0 && rc.Height <= 0 {
