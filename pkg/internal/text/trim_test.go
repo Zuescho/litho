@@ -236,7 +236,7 @@ func TestShape_WideLetterSpacing(t *testing.T) {
 // TestShape_PairTrimKeepsAfterIdeographicSpace trims an opening
 // punctuation after an ideographic space by class, and keeps it full
 // width under Style.PairTrim, which trims it after another punctuation
-// still.
+// still, an opening quotation mark excepted.
 func TestShape_PairTrimKeepsAfterIdeographicSpace(t *testing.T) {
 	f := newTestFonts(t, fontFile{name: "cjk.ttf", data: testCJK()})
 	s := Style{Families: []string{"Test CJK"}, Size: 10}
@@ -248,6 +248,8 @@ func TestShape_PairTrimKeepsAfterIdeographicSpace(t *testing.T) {
 		{"漢　「漢", false, 5},
 		{"漢　「漢", true, 10},
 		{"漢、「漢", true, 5},
+		{"漢、“漢", false, 5},
+		{"漢、“漢", true, 10},
 	}
 	for _, tt := range tests {
 		st := s
