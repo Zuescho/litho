@@ -138,11 +138,11 @@ type standIn struct {
 //     1/1000 em. Gelasio 1.008 equals Georgia regular 89 of 89, bold 59 of
 //     59, bold italic 45 of 45, italic 57 of 58 (Ö); Selawik 1.01 Segoe UI
 //     64 of 64, bold 17 of 17, light 4 of 4, semilight 1 of 1; Wine's
-//     Tahoma 77 of 77 and bold 49 of 49, lacking the 40 Thai characters
-//     two references draw; Comic Relief 1.300 Comic Sans MS 32 of 32; URW
+//     Tahoma 77 of 77, lacking the 40 Thai characters two references
+//     draw; Comic Relief 1.300 Comic Sans MS 32 of 32; URW
 //     Gothic Century Gothic 48 of 48, bold 35 of 36 (#); C059 Century
-//     Schoolbook 58 of 58 and bold 27 of 27, Century 55 of 55; URW Bookman
-//     for Bookman Old Style 26 of 26 and bold 17 of 17; Nimbus Sans Narrow
+//     Schoolbook 58 of 58 and bold 27 of 27; URW Bookman for Bookman Old
+//     Style 26 of 26 and bold 17 of 17; Nimbus Sans Narrow
 //     Arial Narrow 1 of 1 and bold 29 of 29; DejaVu Sans Mono Lucida Sans
 //     Typewriter 71 of 71 and Lucida Console 86 of 86 (each glyph 0.5/1000
 //     em narrower); IPAMincho MS Mincho 692 of 692; Noto Sans Mono CJK JP
@@ -158,9 +158,18 @@ type standIn struct {
 //     macOS ships, which give every character the prints draw in them the
 //     prints' advances, against their stand-ins on every character both
 //     map: the differ lists of Georgia (69, 51, 63 and 63 characters, none
-//     ASCII), Tahoma (387 and 382: Tahoma Bold's z, Arabic, a few Latin
-//     Extended and Cyrillic letters), Comic Sans MS (6 and 4) and Arial
+//     ASCII), Tahoma (387: Arabic, a few Latin Extended and Cyrillic
+//     letters), Comic Sans MS (6 and 4) and Arial
 //     Narrow (228 and 236, Greek and Cyrillic among them).
+//   - libreoffice/pptx sd/bnc870233_1 and openxmlsdk/docx
+//     O12_templates/RoomForRentFlyer: Wine's Tahoma Bold sets Tahoma
+//     Bold's advances (49 of 49) with the regular's outlines, so its text
+//     inks thinner and narrower than Office's: Tahoma Bold takes no
+//     stand-in.
+//   - openxmlsdk/docx O15Conformance/WD/CommentExTest Comment013 to 016
+//     and 048: Windows ships Century in one style, and Word draws its bold
+//     runs by emboldening it at the regular's advances under the regular's
+//     name, where C059 Bold sets its own: Century takes no stand-in.
 var standIns = map[string]standIn{
 	"calibri": {family: "carlito", styles: fourStyles},
 	"cambria": {family: "caladea", styles: fourStyles, differ: map[string]coverage{
@@ -195,18 +204,13 @@ var standIns = map[string]standIn{
 			"20AB 20B4 20B9 2105 2153-2154 215B-215E 2215"),
 	}},
 	"segoeui": {family: "selawik", styles: []string{"", "bold", "light", "semilight"}},
-	"tahoma": {family: "winetahoma", styles: []string{"", "bold"}, differ: map[string]coverage{
+	"tahoma": {family: "winetahoma", styles: []string{""}, differ: map[string]coverage{
 		"": parseRanges("00B7 010B 0110-0111 0126-0127 013E 0141 0165 01A0 0326 " +
 			"041A 044F 049A-049B 04A2-04A3 04BA 04D8-04D9 060C 061B " +
 			"061F 0621-063A 0640-064A 0654-0655 065A 0660-066C " +
 			"066E-066F 0674 0679-06BF 06C6 06CC 06CE 06D5 06F0-06F9 " +
 			"2116 215E FB52-FBA3 FBAA-FBAD FBD3-FBD6 FBD9-FBDA " +
 			"FBE8-FBE9 FBFC-FBFF FE80-FECB FECD-FECF FED1-FEFC"),
-		"bold": parseRanges("007A 00B8 02C9 041A 049A-049B 04A2-04A3 04AF 04B1 04BA " +
-			"04D9 060C 061B 061F 0621-063A 0640-064A 0654-0655 065A " +
-			"0660-066F 0674 0679-06BF 06C6 06CC 06CE 06D5 06F0-06F9 " +
-			"2116 2219 FB52-FBA3 FBAA-FBAD FBD3-FBD6 FBD9-FBDA " +
-			"FBE8-FBE9 FBFC-FBFF FE80-FEFC"),
 	}},
 	"comicsansms": {family: "comicrelief", styles: []string{"", "bold"}, differ: map[string]coverage{
 		"":     parseRanges("00BA 00FF 010D 0161 02C6 038F"),
@@ -214,7 +218,6 @@ var standIns = map[string]standIn{
 	}},
 	"centurygothic":     {family: "urwgothic", styles: []string{"", "bold"}, differ: map[string]coverage{"bold": parseRanges("0023")}},
 	"centuryschoolbook": {family: "c059", styles: []string{"", "bold"}},
-	"century":           {family: "c059", styles: []string{""}},
 	"bookmanoldstyle":   {family: "urwbookman", styles: []string{"", "bold"}},
 	"arialnarrow": {family: "nimbussansnarrow", styles: []string{"", "bold"}, differ: map[string]coverage{
 		"": parseRanges("00AF-00B1 00B5 00B7 00F7 010F 0111 0129 0132-0133 0138 " +
