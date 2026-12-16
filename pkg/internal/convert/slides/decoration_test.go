@@ -131,3 +131,29 @@ func TestInline_PowerPointUnderlineKind(t *testing.T) {
 		}
 	}
 }
+
+// TestInline_TranslucentBoldUnsynthesised checks that a bold run of a
+// translucent colour in a presentation PowerPoint draws forbids a
+// synthetic bold, and that an opaque one, and Impress's, allow it.
+func TestInline_TranslucentBoldUnsynthesised(t *testing.T) {
+	t.Parallel()
+	ps := css.Initial()
+	powerPoint := &builder{doc: &Document{}}
+	impress := &builder{doc: &Document{Fallback: text.FallbackLibreOffice}}
+	translucent := css.Color{R: 0.5, A: 0.2}
+	for _, tc := range []struct {
+		name string
+		b    *builder
+		c    css.Color
+		want bool
+	}{
+		{"translucent", powerPoint, translucent, true},
+		{"opaque", powerPoint, css.Color{R: 0.5, A: 1}, false},
+		{"Impress", impress, translucent, false},
+	} {
+		rs := RunStyle{Families: []string{"Arial Black"}, Size: 36, Bold: true, Color: tc.c}
+		if got := tc.b.inline(ps, &rs, 1).NoSynthesizeWeight; got != tc.want {
+			t.Errorf("%s: no synthetic bold %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}

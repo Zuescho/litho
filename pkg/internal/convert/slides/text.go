@@ -1838,6 +1838,24 @@ func (b *builder) textStyle(rs *RunStyle, k float64) text.Style {
 	return text.Style{Families: families(rs.Families), Weight: w, Italic: rs.Italic, Size: scaledSize(rs.Size, k), Lang: lang, Color: colorOf(textColor(rs.Color)), NoKerning: rs.NoKerning}
 }
 
+// powerPointPlainTranslucent reports a run of a presentation PowerPoint
+// draws, of the translucent colour c, which PowerPoint fills without the
+// synthetic bold of a face with no bold of its own: it emboldens the same
+// run drawn opaque.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: n63b, four 36 point lines; Arial Black of b 1 is
+//     stroked 1.03 points wide (text rendering mode 2), its H stems 9.0
+//     points thick, Arial Black of b 0 drawn plain at 8.0, Arial Black of
+//     b 1 at alpha 20 % filled as outlines without a stroke, its stems
+//     8.0, and Arial of b 1 in Arial Bold.
+//   - libreoffice/pptx oox/tdf139618_ThemeColorTransparency.pptx: the
+//     lower Happy, Arial Black of b 1 at alpha 20 %, prints filled alone.
+func powerPointPlainTranslucent(doc *Document, c css.Color) bool {
+	return doc != nil && doc.Fallback != text.FallbackLibreOffice && c.A < 1
+}
+
 // textColor returns the colour text of colour c is drawn in: black for
 // the zero colour.
 func textColor(c css.Color) css.Color {
@@ -1880,6 +1898,7 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 		st.FontStyle = css.FontItalic
 	}
 	st.Color = textColor(rs.Color)
+	st.NoSynthesizeWeight = powerPointPlainTranslucent(b.doc, st.Color)
 	st.TextDecorationColor = st.Color
 	if rs.Highlight.A > 0 {
 		st.BackgroundColor = rs.Highlight
