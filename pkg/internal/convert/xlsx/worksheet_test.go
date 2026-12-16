@@ -782,3 +782,25 @@ func TestRead_ZeroHeight(t *testing.T) {
 		}
 	}
 }
+
+// TestCell_NoStyleInFormattedRow checks that a cell of a formatted row
+// that names no style takes style 0, as Excel prints it, and not the
+// row's fill, which the row's cells without a record keep.
+func TestCell_NoStyleInFormattedRow(t *testing.T) {
+	t.Parallel()
+	styles := strings.Replace(strings.Replace(minimalStyles,
+		`</fills>`, `<fill><patternFill patternType="solid"><fgColor rgb="FFFFCC99"/></patternFill></fill></fills>`, 1),
+		`</cellXfs>`, `<xf numFmtId="0" fontId="0" fillId="2" borderId="0" xfId="0" applyFill="1"/></cellXfs>`, 1)
+	xml := `<sheetData><row r="1" spans="1:3" s="1" customFormat="1"><c r="A1"><v>1</v></c><c r="C1" s="1"><v>2</v></c></row></sheetData>`
+	doc, _ := readBytes(t, zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: xml}}, styles, "", "", nil)))
+	sh := doc.Sheets[0]
+	if sh.Rows[0].Style == nil || sh.Rows[0].Style.Fill.Color.A == 0 {
+		t.Fatalf("the row's format holds no fill")
+	}
+	if c, ok := cellAt(sh, 0, 0); !ok || c.Style == nil || c.Style.Fill.Color.A != 0 {
+		t.Errorf("A1, naming no style, takes the row's fill, want style 0")
+	}
+	if c, ok := cellAt(sh, 0, 2); !ok || c.Style == nil || c.Style.Fill.Color.A == 0 {
+		t.Errorf("C1 of style 1 loses its fill")
+	}
+}

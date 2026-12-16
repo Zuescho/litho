@@ -492,6 +492,16 @@ func dedupCells(cells []sheet.Cell) []sheet.Cell {
 // formula's other cells excepted. That is models.RecalculateAsNeeded;
 // [reader.recalculation] may keep every formula or none. It reports false
 // for a cell without a value, a formula or a style.
+//
+// A cell of a formatted row that names no style takes the first, 0
+// (18.3.1.4 s), and not the row's format: Excel paints a formatted row's
+// fill in the cells without a record alone.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: n63a, row 1 of fill FFCC99 (customFormat, spans 1:14)
+//     with A1 holding a value and naming no style, prints the fill from
+//     column B to N, A1 white.
 func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cell, bool) {
 	r := w.r
 	cell := sheet.Cell{Column: col}
@@ -499,6 +509,8 @@ func (w *sheetReader) cell(c *ooxml.Element, col int, row *sheet.Row) (sheet.Cel
 		if i, ok := ooxml.Int(s); ok {
 			cell.Style = r.style(i)
 		}
+	} else if row.Style != nil {
+		cell.Style = r.style(0)
 	}
 	v := c.Child(nsMain, "v")
 	if f := c.Child(nsMain, "f"); attr(f, "t") == "array" && len(w.arrays) < maxArrayFormulas {
