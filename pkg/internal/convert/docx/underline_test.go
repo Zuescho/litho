@@ -213,6 +213,8 @@ func TestUnderline_WordPatterns(t *testing.T) {
 	}{
 		{"dotted Calibri 11", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dotted"/>`, []float64{1.5, 1.5}},
 		{"dottedHeavy Calibri 28", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="56"/><w:u w:val="dottedHeavy"/>`, []float64{1.5, 1.5}},
+		{"dash Arial 8", `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="16"/><w:u w:val="dash"/>`, []float64{4, 2}},
+		{"dashedHeavy Times New Roman 20", `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="40"/><w:u w:val="dashedHeavy"/>`, []float64{4, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

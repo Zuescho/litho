@@ -185,6 +185,8 @@ func wordUnderlineKind(style string) css.OfficeUnderline {
 	switch style {
 	case "dotted", "dottedHeavy":
 		return css.WordDotted
+	case "dash", "dashedHeavy":
+		return css.WordDash
 	}
 	return css.OfficeUnderlineNone
 }

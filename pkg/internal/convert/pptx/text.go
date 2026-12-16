@@ -998,6 +998,8 @@ func underlineKind(v string) css.OfficeUnderline {
 	switch v {
 	case "dotted", "dottedHeavy":
 		return css.PowerPointDotted
+	case "dash", "dashHeavy":
+		return css.PowerPointDash
 	}
 	return css.OfficeUnderlineNone
 }

@@ -2617,6 +2617,15 @@ func (p *painter) decoLine(dl decoLine) {
 //   - openxmlsdk/pptx: O14ISOStrict uDottedHeavy_rprU_UnderlineDottedHeavy
 //     prints its Calibri 18 dottedHeavy underline in dots and gaps of
 //     1.44 points, its single underline's thickness, 2.16 thick.
+//   - probe, docx: d59b-docx-underline-kinds: Word draws dashedHeavy
+//     underlines in Calibri, Times New Roman and Arial at 8 to 28 points,
+//     regular and bold, 1.25 to 3 points thick, as dashes of 4 points and
+//     gaps of 2, 42 of 42 runs; litho/docx run-underline draws Calibri 11
+//     dash the same.
+//   - probe, pptx: p58-pptx-underline-kinds: PowerPoint draws Calibri 36
+//     dash underlines as dashes of 6.48 points and gaps of 4.32, three and
+//     two of its single underline's 2.16; litho/pptx text-character-format
+//     draws Calibri 14 dash and dashHeavy as 2.16 and 1.44.
 func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 	if unit <= 0 {
 		unit = thick
@@ -2626,6 +2635,10 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 		return []float64{1.5, 1.5}
 	case css.PowerPointDotted:
 		return []float64{unit, unit}
+	case css.WordDash:
+		return []float64{4, 2}
+	case css.PowerPointDash:
+		return []float64{3 * unit, 2 * unit}
 	case css.OfficeUnderlineNone:
 	}
 	return nil

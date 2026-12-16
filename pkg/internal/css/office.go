@@ -730,4 +730,10 @@ const (
 	// PowerPointDotted is PowerPoint's dotted and dottedHeavy: dots and
 	// gaps of one unit ([Office.OfficeUnderlineUnit]).
 	PowerPointDotted
+	// WordDash is Word's dash and dashedHeavy: dashes of four points
+	// and gaps of two, whatever the size.
+	WordDash
+	// PowerPointDash is PowerPoint's dash and dashHeavy: dashes of three
+	// units and gaps of two.
+	PowerPointDash
 )
