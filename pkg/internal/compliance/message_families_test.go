@@ -760,3 +760,17 @@ func TestICCHeaderValues(t *testing.T) {
 		})
 	}
 }
+
+// TestInlineImageFilterMessage pins the filter the inline image filter rule
+// states: the name as written, abbreviation or not.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Inline image uses not permitted or unknown filter LZW".
+func TestInlineImageFilterMessage(t *testing.T) {
+	ops := []content.Operation{{Operator: "BI", Operands: []ast.PdfObject{ast.PdfDict{"F": ast.PdfName("LZW")}}}}
+	const want = "Inline image uses not permitted or unknown filter LZW"
+	if got, _ := messageOf(checkInlineImageFilters(ops, 2, 1), Rule_19005_2_6_1_10_t01); got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

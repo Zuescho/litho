@@ -171,7 +171,7 @@ func checkContentStreamResourcesOps(
 		// undefined operator answers once per use.
 		if content.IsUndefined(op.Operator) {
 			if reportUndefinedOps && undefinedRule.Specification != "" {
-				results.addf(undefinedRule, "page %d: undefined operator %q", pageNum, op.Operator)
+				results.addValuesf(undefinedRule, []any{op.Operator}, "page %d: undefined operator %q", pageNum, op.Operator)
 			}
 			// No undefined operator carries a resource category, so nothing
 			// below applies to it.
