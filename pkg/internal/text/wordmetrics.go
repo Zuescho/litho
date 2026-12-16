@@ -58,9 +58,15 @@ type wordFace struct {
 //     records a win ascent and descent of 1989 and 451 of 2048, a line of
 //     1.191 em: Word adds the rest above, its descent the win one. URW
 //     Gothic's line is 1.200 em, its ascent 0.939.
+//   - probe, docx: line-pitch-word: Century lines 1.202 em apart (12.0,
+//     13.25, 14.44 and 24.07 points at 10, 11, 12 and 20), the win ascent
+//     and descent of the program the print embeds, 2019 and 442 of 2048,
+//     1.202 em; C059's line is 1.200 em but its ascent 0.937 where
+//     Century's is 0.986.
 var wordFaces = map[string]wordFace{
 	familyKey("Comic Sans MS"):  {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
 	familyKey("Century Gothic"): {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
+	familyKey("Century"):        {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
 	familyKey("Cambria"):        {ascent: 0.950, descent: 0.222},
 	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
