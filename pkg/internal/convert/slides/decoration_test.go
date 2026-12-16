@@ -53,8 +53,11 @@ func TestInline_DecorationStyles(t *testing.T) {
 // TestInline_PowerPointUnderline locks that a plain single underline of a
 // face Office was measured on lies at the face's metrics on PowerPoint's
 // 0.72-point grid under PowerPoint's rules: Calibri 24 2.88 points below
-// the baseline, 1.44 thick. Heavy, double and stroked underlines keep
-// their own thickness, and Impress the face's own metrics.
+// the baseline, 1.44 thick. A heavy underline is one and a half single
+// thicknesses thick, rounded up for a solid line and down for a dashed or
+// dotted one, a single thickness above the single's top. wavyHeavy,
+// double and stroked underlines keep their own thickness, and Impress the
+// face's own metrics.
 func TestInline_PowerPointUnderline(t *testing.T) {
 	t.Parallel()
 	ps := css.Initial()
@@ -68,7 +71,14 @@ func TestInline_PowerPointUnderline(t *testing.T) {
 	}{
 		{"Calibri 24", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true}, css.Pts(2.88), css.Pts(1.44)},
 		{"Verdana bold 24", powerPoint, RunStyle{Families: []string{"Verdana"}, Size: 24, Bold: true, Underline: true}, css.Pts(1.44), css.Pts(2.16)},
-		{"heavy", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true, UnderlineHeavy: true}, css.Initial().TextUnderlineOffset, css.Pts(2.4)},
+		{"heavy Calibri 24", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true, UnderlineHeavy: true}, css.Pts(1.44), css.Pts(2.16)},
+		{"heavy Calibri 28", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 28, Underline: true, UnderlineHeavy: true}, css.Pts(0.72), css.Pts(3.6)},
+		{"dashHeavy Calibri 28", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 28, Underline: true, UnderlineStyle: css.DecorationDashed, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDash}, css.Pts(0.72), css.Pts(2.88)},
+		{"heavy Calibri 14", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 14, Underline: true, UnderlineHeavy: true}, css.Pts(0.72), css.Pts(1.44)},
+		{"dottedHeavy Calibri 14", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 14, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDotted}, css.Pts(0.72), css.Pts(0.72)},
+		{"heavy, unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 24, Underline: true, UnderlineHeavy: true}, css.Initial().TextUnderlineOffset, css.Pts(2.4)},
+		{"wavyHeavy", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true, UnderlineStyle: css.DecorationWavy, UnderlineHeavy: true}, css.Initial().TextUnderlineOffset, css.Pts(2.4)},
+		{"heavy, Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true, UnderlineHeavy: true}, css.Initial().TextUnderlineOffset, css.Pts(2.4)},
 		{"double", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 25, Underline: true, UnderlineStyle: css.DecorationDouble}, css.Initial().TextUnderlineOffset, css.Pts(1)},
 		{"unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 24, Underline: true}, css.Initial().TextUnderlineOffset, css.Initial().TextDecorationThickness},
 		{"Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 24, Underline: true}, css.Initial().TextUnderlineOffset, css.Initial().TextDecorationThickness},
@@ -106,7 +116,7 @@ func TestInline_PowerPointUnderlineKind(t *testing.T) {
 		top  css.Dimension
 	}{
 		{"dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Pts(2.16)},
-		{"heavy dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Initial().TextUnderlineOffset},
+		{"heavy dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Pts(0.72)},
 		{"dotted, unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 30, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 2.16, css.Initial().TextUnderlineOffset},
 		{"wavyDbl Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationWavy, UnderlineOffice: css.PowerPointWavyDouble}, css.PowerPointWavyDouble, 1.44, css.Pts(2.16)},
 		{"Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.OfficeUnderlineNone, 0, css.Initial().TextUnderlineOffset},

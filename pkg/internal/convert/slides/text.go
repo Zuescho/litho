@@ -1995,6 +1995,11 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
 		}
 	}
+	if b.powerPointHeavyUnderline(rs) && len(st.FontFamilies) > 0 {
+		if top, thick, ok := powerPointHeavy(st.FontFamilies[0], rs.Bold, st.FontSize, rs.UnderlineStyle == css.DecorationSolid); ok {
+			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
+		}
+	}
 	if rs.Underline && rs.UnderlineOffice != css.OfficeUnderlineNone && b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice {
 		st.OfficeUnderline = rs.UnderlineOffice
 		st.OfficeUnderlineUnit = float32(powerPointUnderlineUnit(st, rs.Bold))
@@ -2048,6 +2053,60 @@ func powerPointUnderlineUnit(st *css.Style, bold bool) float64 {
 func (b *builder) powerPointSingleUnderline(rs *RunStyle) bool {
 	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && !rs.UnderlineHeavy &&
 		(rs.UnderlineStyle == css.DecorationSolid || rs.UnderlineOffice != css.OfficeUnderlineNone) && !numeric.PositiveFinite(rs.UnderlineWidth)
+}
+
+// powerPointHeavyUnderline reports whether run style rs draws a heavy
+// underline under PowerPoint's rules ([powerPointHeavy]): heavy, dottedHeavy
+// and the dashed heavy kinds (ECMA-376 Part 1, 20.1.10.82
+// ST_TextUnderlineType), without a line of their own (uLn). wavyHeavy keeps
+// its own geometry, and Impress the decoration's.
+func (b *builder) powerPointHeavyUnderline(rs *RunStyle) bool {
+	if b.doc == nil || b.doc.Fallback == text.FallbackLibreOffice || !rs.Underline || !rs.UnderlineHeavy || numeric.PositiveFinite(rs.UnderlineWidth) {
+		return false
+	}
+	switch rs.UnderlineStyle {
+	case css.DecorationSolid, css.DecorationDotted, css.DecorationDashed:
+		return true
+	case css.DecorationDouble, css.DecorationWavy:
+	}
+	return false
+}
+
+// powerPointHeavy returns where PowerPoint draws a heavy underline of text
+// in family at size points, bold or not: the top of the line below the
+// baseline and its thickness, in points. Its thickness is one and a half
+// times the single underline's, in steps of PowerPoint's grid
+// ([officeface.Underline], [officeTextGrid]), rounded up for a solid line
+// and down for a dotted or dashed one; its top lies the single
+// underline's thickness above the single underline's top. ok is false for
+// a family whose underline was not measured.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: u02-pptx-underline-patterns: PowerPoint draws Calibri
+//     heavy underlines at 10, 14, 20, 24, 28, 44 and 60 points 1.44, 1.44,
+//     2.16, 2.16, 3.6, 4.32 and 5.76 thick, over single underlines of 1,
+//     1, 2, 2, 3, 4 and 5 steps of 0.72; dashHeavy and dottedHeavy 0.72,
+//     0.72, 2.16, 2.16, 2.88, 4.32 and 5.04; the heavy line's top a single
+//     underline's thickness above the single's top, 13 of 14 lines
+//     (dashHeavy at 60 points a step lower).
+//   - probe, pptx: p58-pptx-underline-kinds: the dashed heavy kinds at
+//     Calibri 12, 18, 36 and 54 points 0.72, 2.16, 2.88 and 5.04 thick,
+//     their tops a single thickness above the single's.
+//   - litho/pptx: text-character-format: Calibri 14 heavy 1.44 thick,
+//     dashHeavy and dottedHeavy 0.72.
+func powerPointHeavy(family string, bold bool, size float64, solid bool) (top, thick float64, ok bool) {
+	top, unit, ok := officeface.Underline(family, bold, size, officeTextGrid)
+	if !ok {
+		return 0, 0, false
+	}
+	steps := float64(1.5 * math.Round(unit/officeTextGrid))
+	if solid {
+		steps = math.Ceil(steps)
+	} else {
+		steps = math.Floor(steps)
+	}
+	return top - unit, steps * officeTextGrid, true
 }
 
 // paragraph returns the block of the i-th of n paragraphs of body at the
