@@ -411,34 +411,49 @@ func TestImageSourceDecode_AllocatesThePictureAlone(t *testing.T) {
 type hidden struct{ image.Image }
 
 // TestEncodeImage_WritesAPalettedPictureIndexed locks that a paletted
-// picture is written as indices into the entries it uses, at the fewest
-// bits that hold them, every pixel's colour and alpha those of the same
-// picture written as RGB samples.
+// picture is written as indices into the distinct colours of the entries
+// it uses, at the fewest bits that hold them, every pixel's colour and
+// alpha those of the same picture written as RGB samples.
 func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 	t.Parallel()
-	r := image.Rect(3, 1, 40, 21)
+	r := image.Rect(3, 1, 60, 41)
 	gifLike := color.Palette{color.RGBA{R: 10, G: 20, B: 30, A: 255}, color.RGBA{R: 255, G: 255, B: 255, A: 255}, color.RGBA{}}
 	translucent := color.Palette{color.NRGBA{R: 200, G: 100, B: 50, A: 3}, color.NRGBA{R: 5, A: 0}, color.NRGBA{R: 9, G: 8, B: 7, A: 255}, color.NRGBA64{R: 0x1234, G: 0xFFFF, A: 0x8000}}
 	full := make(color.Palette, 256)
 	for i := range full {
 		full[i] = color.RGBA{R: uint8(i), G: uint8(255 - i), B: uint8(i / 2), A: 255} //nolint:gosec // i < 256
 	}
+	// sparse is mostly black: its pixels use two colours, at indices 0,
+	// 3 (black again), 200 and 255 (white, opaque and half transparent),
+	// and 7, past a palette of 4 entries in short.
+	sparse := make(color.Palette, 256)
+	for i := range sparse {
+		sparse[i] = color.Black
+	}
+	sparse[200], sparse[255] = color.White, color.NRGBA{R: 255, G: 255, B: 255, A: 0x80}
 	for _, tc := range []struct {
 		name    string
 		palette color.Palette
-		uses    int
+		indices []uint8
+		entries int
 		bits    int
 		alpha   bool
 	}{
-		{"two of a GIF's entries", gifLike, 2, 1, false},
-		{"a transparent entry", gifLike, 3, 2, true},
-		{"translucent entries", translucent, 4, 2, true},
-		{"five of 256", full, 5, 4, false},
-		{"256", full, 256, 8, false},
+		{"two of a GIF's entries", gifLike, []uint8{0, 1}, 2, 1, false},
+		{"a transparent entry", gifLike, []uint8{0, 1, 2}, 3, 2, true},
+		{"translucent entries", translucent, []uint8{0, 1, 2, 3}, 4, 2, true},
+		{"five of 256", full, []uint8{0, 1, 2, 3, 4}, 5, 4, false},
+		{"256", full, nil, 256, 8, false},
+		{"entries of one colour", sparse, []uint8{0, 3, 200, 255}, 2, 1, true},
+		{"an index past the palette", sparse[:4], []uint8{0, 7, 2}, 1, 1, false},
 	} {
 		p := image.NewPaletted(r, tc.palette)
 		for i := range p.Pix {
-			p.Pix[i] = uint8(i * 7 % tc.uses) //nolint:gosec // below 256
+			if tc.indices == nil {
+				p.Pix[i] = uint8(i * 7 % 256) //nolint:gosec // below 256
+			} else {
+				p.Pix[i] = tc.indices[i*7%len(tc.indices)]
+			}
 		}
 		ctx := context.Background()
 		src, err := typeset.EncodeImage(ctx, p)
@@ -446,10 +461,16 @@ func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		l := src.Layout
-		if l == nil || l.BitsPerComponent != tc.bits || len(l.Palette) != 3*tc.uses || (l.AlphaBits == 8) != tc.alpha {
-			t.Fatalf("%s: layout %+v, want %d bits over %d entries, alpha %t", tc.name, l, tc.bits, tc.uses, tc.alpha)
+		if l == nil || l.BitsPerComponent != tc.bits || len(l.Palette) != 3*tc.entries || (l.AlphaBits == 8) != tc.alpha {
+			t.Fatalf("%s: layout %+v, want %d bits over %d entries, alpha %t", tc.name, l, tc.bits, tc.entries, tc.alpha)
 		}
-		rgb, err := typeset.EncodeImage(ctx, hidden{p})
+		// The reference reads an index past the palette as opaque black,
+		// which At, short of an entry, cannot.
+		ref := *p
+		for len(ref.Palette) < 256 {
+			ref.Palette = append(ref.Palette, color.Black)
+		}
+		rgb, err := typeset.EncodeImage(ctx, hidden{&ref})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -467,5 +488,15 @@ func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 		if !bytes.Equal(got.(*image.NRGBA).Pix, want.(*image.NRGBA).Pix) { //nolint:forcetypeassert // Decode returns NRGBA for colour samples
 			t.Errorf("%s: pixels differ from the RGB picture's", tc.name)
 		}
+	}
+	// A picture of 32 by 32 pixels or fewer stays RGB: its palette would
+	// cost more than the samples it saves.
+	small := image.NewPaletted(image.Rect(0, 0, 32, 32), gifLike)
+	src, err := typeset.EncodeImage(context.Background(), small)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if src.Layout != nil {
+		t.Errorf("a picture of 32 by 32 pixels: layout %+v, want RGB samples", src.Layout)
 	}
 }

@@ -55,7 +55,7 @@ func encodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {
 	if err := checkPixels(width, height); err != nil {
 		return nil, err
 	}
-	if p, ok := img.(*image.Paletted); ok {
+	if p, ok := img.(*image.Paletted); ok && width*height > maxRGBPaletted {
 		return encodePaletted(ctx, p)
 	}
 	src := &ImageSource{Width: width, Height: height}

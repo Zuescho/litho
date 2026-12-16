@@ -165,46 +165,67 @@ func PackSamples(row, values []byte, bits int) {
 	}
 }
 
+// maxRGBPaletted is the most pixels of a paletted picture [EncodeImage]
+// writes as RGB samples, whose palette would cost more than the samples it
+// saves: of the 91 paletted GIF, PNG and BMP pictures of the conversion
+// corpora, the 35 that grew written as indices, by at most 116 bytes, hold
+// at most this many pixels.
+const maxRGBPaletted = 32 * 32
+
 // encodePaletted writes p as an Indexed image (ISO 32000-1, 8.6.6.3) over
-// the entries of its palette up to the last a pixel uses, each the colour
-// [EncodeImage] reads that entry's pixels as, at the fewest bits, 1, 2, 4
-// or 8, that hold the indices: the colour of every pixel is the one the
-// same picture written as RGB samples has. The alpha of the entries is an
-// 8-bit soft mask when a pixel's is not opaque, its rows the ones written
-// beside RGB samples. An index past the palette reads as opaque black.
+// the distinct colours of the palette entries its pixels use, each the
+// colour [EncodeImage] reads that entry's pixels as, in the order of the
+// entries, at the fewest bits, 1, 2, 4 or 8, that hold the indices: the
+// colour of every pixel is the one the same picture written as RGB samples
+// has. Entries of one colour and different alphas share an index, their
+// alphas an 8-bit soft mask when a pixel's is not opaque, its rows the
+// ones written beside RGB samples. An index past the palette reads as
+// opaque black.
 func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error) {
 	b := p.Bounds()
 	w, h := b.Dx(), b.Dy()
 	var used [maxPaletteColors]bool
-	n := 1
 	for y := range h {
 		off := p.PixOffset(b.Min.X, b.Min.Y+y)
 		for _, v := range p.Pix[off : off+w] {
 			used[v] = true
-			n = max(n, int(v)+1)
 		}
 	}
-	palette := make([]byte, 3*n)
-	alpha := make([]byte, n)
+	var index, alpha [maxPaletteColors]byte
+	palette := make([]byte, 0, 3*maxPaletteColors)
 	translucent := false
-	for i := range n {
-		alpha[i] = 0xFF
-		if i >= len(p.Palette) {
+	for i, u := range used {
+		if !u {
 			continue
 		}
-		c := unpremultiply(p.Palette[i].RGBA())
-		palette[3*i], palette[3*i+1], palette[3*i+2], alpha[i] = c.R, c.G, c.B, c.A
-		translucent = translucent || used[i] && c.A != 0xFF
+		c := color.NRGBA{A: 0xFF}
+		if i < len(p.Palette) {
+			c = unpremultiply(p.Palette[i].RGBA())
+		}
+		alpha[i] = c.A
+		translucent = translucent || c.A != 0xFF
+		k := 0
+		for k < len(palette) && [3]byte(palette[k:k+3]) != [3]byte{c.R, c.G, c.B} {
+			k += 3
+		}
+		if k == len(palette) {
+			palette = append(palette, c.R, c.G, c.B)
+		}
+		index[i] = byte(k / 3) //nolint:gosec // G115: at most maxPaletteColors entries
 	}
 	bits := 1
-	for 1<<bits < n {
+	for 3<<bits < len(palette) {
 		bits *= 2
 	}
 	l := ImageLayout{BitsPerComponent: bits, Components: 1, Palette: palette}
 	row := make([]byte, l.rowBytes(w))
+	indices := make([]byte, w)
 	rows := func(y int, put func([]byte) error) error {
 		off := p.PixOffset(b.Min.X, b.Min.Y+y)
-		PackSamples(row, p.Pix[off:off+w], bits)
+		for x, v := range p.Pix[off : off+w] {
+			indices[x] = index[v]
+		}
+		PackSamples(row, indices, bits)
 		return put(row)
 	}
 	var alphaRows func(int, func([]byte) error) error
