@@ -305,7 +305,7 @@ func unpackedBits(raw []byte) int64 {
 		case code >= 0:
 			run := min(code+1, int64(len(raw)-i))
 			n += run
-			i += int(run)
+			i += int(run) // fits int: at most len(raw) - i
 		case code != -128 && i < len(raw):
 			n += 1 - code
 			i++
