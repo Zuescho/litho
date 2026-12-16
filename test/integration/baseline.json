@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T21:19:26Z",
+  "captured_at": "2026-12-16T21:45:19Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -86359,7 +86359,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/ForTestCase/header.docx": {
-              "layout": 0.9538,
+              "layout": 0.9535,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86439,7 +86439,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/normalized.docx": {
-              "layout": 0.9197,
+              "layout": 0.9214,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86623,7 +86623,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Toc/TOC2.docx": {
-              "layout": 0.9197,
+              "layout": 0.9214,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86671,12 +86671,12 @@
               "text_f1": 0.9811
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-picture.docx": {
-              "layout": 0.8019,
+              "layout": 0.7975,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8467
+              "text_f1": 0.846
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple.docx": {
               "layout": 0.9698,
@@ -86687,12 +86687,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple1.docx": {
-              "layout": 0.9468,
+              "layout": 0.9501,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9883
+              "text_f1": 0.9953
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-symbol.docx": {
               "layout": 0.9462,
@@ -87095,7 +87095,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/mixed_languages/Unit1Translation.docx": {
-              "layout": 0.8843,
+              "layout": 0.8845,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87151,15 +87151,15 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/landScape.docx": {
-              "layout": 0.9205,
+              "layout": 0.9326,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9259
+              "text_f1": 0.963
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/margin.docx": {
-              "layout": 0.9437,
+              "layout": 0.9487,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87267,15 +87267,15 @@
             "v2FxTestFiles/wordprocessing/O12_templates/RoomForRentFlyer_TP10220233.dotx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.723, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanFax_TP10192755.dotx": "unscored: the reference draws GillSansMT, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/TextRun/test.docx": "unscored: the reference draws Gulim, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.772, link recall 1.000, layout 0.597, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.786, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/columns/columns2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/equation/equation.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.726, link recall 1.000, layout 0.042, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/footer_header/Business_Plan_for_a_Startup_Business_July.docx": "unscored: the reference draws Garamond-Bold, PalatinoLinotype-Bold, PalatinoLinotype-Italic, PalatinoLinotype-Roman, which no fixture font draws as it does; pages 30 against 31, text F1 0.528, link recall 0.500, layout 0.350, strict 0.032, outline recall 0.410",
             "v2FxTestFiles/wordprocessing/hyperlink/Hyperlink_-_internal.docx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A4.docx": "unscored: the reference draws ArialUnicodeMS, Calibri, LiSu, STKaiti, STSong, STXihei, SimHei, SimSun, which no fixture font draws as it does; pages 7 against 7, text F1 0.782, link recall 1.000, layout 0.665, strict 0.143, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A4.docx": "unscored: the reference draws ArialUnicodeMS, Calibri, LiSu, STKaiti, STSong, STXihei, SimHei, SimSun, which no fixture font draws as it does; pages 6 against 7, text F1 0.748, link recall 1.000, layout 0.663, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.521, link recall 1.000, layout 0.702, strict 0.000, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx": "unscored: the reference draws SimHei, SimSun, which no fixture font draws as it does; pages 3 against 3, text F1 0.839, link recall 1.000, layout 0.807, strict 0.000, outline recall 1.000"
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.526, link recall 1.000, layout 0.702, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx": "unscored: the reference draws SimHei, SimSun, which no fixture font draws as it does"
           }
         },
         "targets": {
