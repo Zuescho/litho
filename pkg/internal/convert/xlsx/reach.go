@@ -223,7 +223,9 @@ func glows(g *css.OfficeGlow) bool {
 //     the zoom that fits A to M, which the whole radius reaches.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for a
 //     red glow of 20 points round the same rectangle: its ink reaches 7.8
-//     points below the second page's top margin.
+//     points below the second page's top margin. x63a-painted-extent-bounds
+//     prints one for the glow round a rectangle ending 12 points above the
+//     break, which the whole radius passes and half of it does not reach.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for a
 //     full reflection under the same rectangle, mirrored about its bottom
 //     edge and fading from 52 % to 0.3 % opacity: its ink reaches 86
