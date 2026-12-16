@@ -2055,9 +2055,10 @@ func powerPointUnderlineUnit(st *css.Style, bold bool) float64 {
 // single underline under PowerPoint's rules, which PowerPoint places at
 // the face's own metrics on its grid ([officeface.Underline],
 // [officeTextGrid]): solid, or of a kind PowerPoint draws in a pattern of
-// its own ([RunStyle.UnderlineOffice]), not heavy, without a line of its
-// own (uLn). Impress keeps the face's metrics, and the other kinds their
-// own geometry.
+// its own ([RunStyle.UnderlineOffice]), not heavy but for wavyHeavy,
+// whose wave starts where wavy's does, without a line of its own (uLn).
+// Impress keeps the face's metrics, and the other kinds their own
+// geometry.
 //
 // # Corpus evidence
 //
@@ -2073,7 +2074,7 @@ func powerPointUnderlineUnit(st *css.Style, bold bool) float64 {
 //     single underline's place and thickness, and its wavyDbl underline's
 //     lower strip at the single underline's top.
 func (b *builder) powerPointSingleUnderline(rs *RunStyle) bool {
-	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && !rs.UnderlineHeavy &&
+	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && (!rs.UnderlineHeavy || rs.UnderlineOffice == css.PowerPointWavyHeavy) &&
 		(rs.UnderlineStyle == css.DecorationSolid || rs.UnderlineOffice != css.OfficeUnderlineNone) && !numeric.PositiveFinite(rs.UnderlineWidth)
 }
 

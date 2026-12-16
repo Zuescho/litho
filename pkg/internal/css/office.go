@@ -793,4 +793,9 @@ const (
 	// unit, rounded up to the grid, above the underline's top. It applies
 	// to a wavy underline.
 	PowerPointWavy
+	// PowerPointWavyHeavy is PowerPoint's wavyHeavy: a zigzag strip of
+	// half a unit, at least two grid steps, zigzagging at 45 degrees over
+	// a band of two units, at least a step taller than the strip, which
+	// starts where [PowerPointWavy]'s does. It applies to a wavy underline.
+	PowerPointWavyHeavy
 )

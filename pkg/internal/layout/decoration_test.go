@@ -616,7 +616,8 @@ func TestTextDecoration_PowerPointWavyDouble(t *testing.T) {
 // ([css.PowerPointWavy]): one strip a grid step thick zigzagging by two
 // units less a step, over a band of two units that starts half a unit,
 // rounded up to the grid, above the single underline's top (the top of
-// a wavyDbl's lower strip).
+// a wavyDbl's lower strip); and its wavyHeavy ([css.PowerPointWavyHeavy]),
+// from the same place.
 func TestTextDecoration_PowerPointWavy(t *testing.T) {
 	lime := css.Color{G: 1, A: 1}
 	fills := func(t *testing.T, kind css.OfficeUnderline, unit float32) []*typeset.Path {
@@ -687,6 +688,39 @@ func TestTextDecoration_PowerPointWavy(t *testing.T) {
 			first, last := ops[0].P[0], ops[len(ops)-2].P[0]
 			if moves != 1 || !near(lo, single-tc.lift) || !near(hi-lo, tc.amplitude+zigzagGrid) || !near(first.X, last.X) || !near(last.Y-first.Y, zigzagGrid) {
 				t.Errorf("band %v to %v, strip from %+v to %+v; want a %v strip over %v from %v", lo, hi, first, last, zigzagGrid, tc.amplitude+zigzagGrid, single-tc.lift)
+			}
+		})
+	}
+	// wavyHeavy: a strip of half a unit, at least two steps, over a band
+	// of two units, at least a step taller, from wavy's band top.
+	for _, tc := range []struct {
+		name                   string
+		unit                   float32
+		amplitude, strip, lift float64
+	}{
+		{"heavy, Calibri 12", 0.72, 0.72, 1.44, 0.72},
+		{"heavy, Calibri 18", 1.44, 1.44, 1.44, 0.72},
+		{"heavy, Calibri 36", 2.16, 2.88, 1.44, 1.44},
+		{"heavy, Calibri 44", 2.88, 4.32, 1.44, 1.44},
+		{"heavy, Calibri 54", 3.6, 5.04, 2.16, 2.16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var single float64
+			for _, op := range fills(t, css.PowerPointWavyDouble, tc.unit)[0].Ops {
+				if op.Kind == typeset.MoveTo {
+					single = op.P[0].Y
+				}
+			}
+			ops := fills(t, css.PowerPointWavyHeavy, tc.unit)[0].Ops
+			lo, hi := math.Inf(1), math.Inf(-1)
+			for _, op := range ops {
+				if op.Kind == typeset.MoveTo || op.Kind == typeset.LineTo {
+					lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+				}
+			}
+			first, last := ops[0].P[0], ops[len(ops)-2].P[0]
+			if !near(lo, single-tc.lift) || !near(hi-lo, tc.amplitude+tc.strip) || !near(first.X, last.X) || !near(last.Y-first.Y, tc.strip) {
+				t.Errorf("band %v to %v, strip from %+v to %+v; want a %v strip over %v from %v", lo, hi, first, last, tc.strip, tc.amplitude+tc.strip, single-tc.lift)
 			}
 		})
 	}

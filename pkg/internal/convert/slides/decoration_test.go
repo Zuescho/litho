@@ -120,6 +120,7 @@ func TestInline_PowerPointUnderlineKind(t *testing.T) {
 		{"heavy dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Pts(0.72)},
 		{"dotted, unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 30, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 2.16, css.Initial().TextUnderlineOffset},
 		{"wavyDbl Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationWavy, UnderlineOffice: css.PowerPointWavyDouble}, css.PowerPointWavyDouble, 1.44, css.Pts(2.16)},
+		{"wavyHeavy Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationWavy, UnderlineHeavy: true, UnderlineOffice: css.PowerPointWavyHeavy}, css.PowerPointWavyHeavy, 1.44, css.Pts(2.16)},
 		{"Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.OfficeUnderlineNone, 0, css.Initial().TextUnderlineOffset},
 	} {
 		st := tc.b.inline(ps, &tc.rs, 1)
