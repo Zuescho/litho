@@ -240,11 +240,11 @@ var metricAliasGroups = [][][]string{
 	{{"Calibri", "Carlito"}},
 	{{"Symbol", "Standard Symbols PS", "Standard Symbols L", "SymbolNeu"}},
 	{{"Zapf Dingbats", "ITC Zapf Dingbats", "D050000L", "Dingbats"}},
-	{{"ITC Avant Garde Gothic", "URW Gothic", "URW Gothic L", "TeX Gyre Adventor"}},
-	{{"ITC Bookman", "Bookman URW", "URW Bookman L", "TeX Gyre Bonum"}},
-	{{"ITC Zapf Chancery", "Z003", "URW Chancery L", "TeX Gyre Chorus"}},
-	{{"Palatino", "P052", "URW Palladio L", "TeX Gyre Pagella"}},
-	{{"New Century Schoolbook", "C059", "Century Schoolbook URW", "Century Schoolbook L", "TeX Gyre Schola"}},
+	{{"ITC Avant Garde Gothic", "Avant Garde", "URW Gothic", "URW Gothic L", "TeX Gyre Adventor"}},
+	{{"ITC Bookman", "Bookman", "Bookman Old Style", "URW Bookman", "Bookman URW", "URW Bookman L", "TeX Gyre Bonum"}},
+	{{"ITC Zapf Chancery", "Zapf Chancery", "Z003", "Chancery URW", "URW Chancery L", "TeX Gyre Chorus"}},
+	{{"Palatino", "Palatino Linotype", "P052", "Palladio URW", "URW Palladio L", "TeX Gyre Pagella"}},
+	{{"New Century Schoolbook", "Century Schoolbook", "C059", "Century Schoolbook URW", "Century Schoolbook L", "TeX Gyre Schola"}},
 }
 
 // metricAliases maps a family key to the keys of its metric-compatible

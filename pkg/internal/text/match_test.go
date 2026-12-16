@@ -62,6 +62,39 @@ func TestMatch_MetricAliases(t *testing.T) {
 	}
 }
 
+// TestMatch_FontconfigAliasNames checks the names fontconfig's
+// conf.d/30-metric-aliases.conf gives the URW base 35 families, the
+// image's URW Bookman among them, and the Microsoft families it puts in
+// their groups.
+func TestMatch_FontconfigAliasNames(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t,
+		fontFile{name: "a_dejavu.ttf", data: familyFace("DejaVu Sans", "Regular", 400, false)},
+		fontFile{name: "bookman.ttf", data: familyFace("URW Bookman", "Light", 300, false)},
+		fontFile{name: "gothic.ttf", data: familyFace("URW Gothic", "Book", 400, false)},
+		fontFile{name: "chancery.ttf", data: familyFace("Z003", "Medium Italic", 500, true)},
+		fontFile{name: "palatino.ttf", data: familyFace("P052", "Roman", 400, false)},
+		fontFile{name: "schoolbook.ttf", data: familyFace("C059", "Roman", 400, false)},
+	)
+	for _, tc := range []struct {
+		family, want string
+	}{
+		{"ITC Bookman", "URW Bookman"},
+		{"Bookman", "URW Bookman"},
+		{"Bookman Old Style", "URW Bookman"},
+		{"Avant Garde", "URW Gothic"},
+		{"Zapf Chancery", "Z003"},
+		{"Chancery URW", "Z003"},
+		{"Palladio URW", "P052"},
+		{"Palatino Linotype", "P052"},
+		{"Century Schoolbook", "C059"},
+	} {
+		if got := f.Match(Style{Families: []string{tc.family}, Size: 10}).Family(); got != tc.want {
+			t.Errorf("Match(%s) = %s, want %s", tc.family, got, tc.want)
+		}
+	}
+}
+
 func TestMatch_GenericOrder(t *testing.T) {
 	t.Parallel()
 	// Liberation Serif sorts first, but 60-latin.conf lists DejaVu Serif
