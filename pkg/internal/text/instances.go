@@ -120,6 +120,7 @@ func (fc *Face) namedFaces() []*Face {
 		}
 		if in.name != "" {
 			nf.fullName = fc.family + " " + in.name
+			nf.officeKey = officeStyleKey(fc.family, in.name)
 		}
 		nf.setInstanceAspect()
 		out = append(out, nf)
@@ -347,6 +348,7 @@ func (f *Fonts) overlayWith(set *FaceSet, plain bool, inst *instanceStore) *Font
 		set:            set,
 		inst:           inst,
 		plain:          plain,
+		office:         f.office,
 		subs:           f.subs,
 	}
 }

@@ -615,7 +615,7 @@ func TestMatchFamiliesLeavesTheRequestedListAlone(t *testing.T) {
 	st := Style{Families: []string{"Liberation Sans", "serif"}}
 	want := slices.Clone(requestedFamilies(st))
 	for range 2 {
-		if m := matchFamilies(st); len(m) <= len(want) {
+		if m := matchFamilies(st, false); len(m) <= len(want) {
 			t.Fatalf("matchFamilies = %q, no fallback after %q", m, want)
 		}
 	}
@@ -693,5 +693,5 @@ func TestMatch_GenericMath(t *testing.T) {
 // [resolvedFamilies] lists them. The list is shared: the caller reads it
 // and never writes it.
 func requestedFamilies(style Style) []string {
-	return resolvedFamilies(style).requested
+	return resolvedFamilies(style, false).requested
 }

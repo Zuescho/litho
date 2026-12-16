@@ -451,7 +451,7 @@ func newLayoutState(f *Fonts, runs []Run) (*layoutState, error) {
 			prev := &st.styles[j]
 			s.families, s.primary, s.refs, s.missing, s.clone = prev.families, prev.primary, prev.refs, prev.missing, prev.clone
 		} else {
-			lists := resolvedFamilies(r.Style)
+			lists := resolvedFamilies(r.Style, f.office)
 			s.families = lists.requested
 			if s.refs = f.familyRefs(r.Style); s.refs != nil {
 				s.families = indexKeys(s.refs)

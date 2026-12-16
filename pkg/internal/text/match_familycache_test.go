@@ -23,8 +23,8 @@ func familyCacheLen() int {
 func TestResolvedFamilies_BoundsWhatADocumentParks(t *testing.T) {
 	long := Style{Families: []string{strings.Repeat("x", maxFamilyKeyBytes), "serif"}}
 	before := familyCacheLen()
-	first := resolvedFamilies(long)
-	second := resolvedFamilies(long)
+	first := resolvedFamilies(long, false)
+	second := resolvedFamilies(long, false)
 	if familyCacheLen() != before {
 		t.Errorf("a list of %d bytes of names was kept", maxFamilyKeyBytes+len("serif"))
 	}
@@ -33,14 +33,14 @@ func TestResolvedFamilies_BoundsWhatADocumentParks(t *testing.T) {
 	}
 
 	for i := range 2*maxFamilyCache + 10 {
-		resolvedFamilies(Style{Families: []string{"family-" + strconv.Itoa(i)}})
+		resolvedFamilies(Style{Families: []string{"family-" + strconv.Itoa(i)}}, false)
 		if n := familyCacheLen(); n > maxFamilyCache {
 			t.Fatalf("the table holds %d lists, past its cap of %d", n, maxFamilyCache)
 		}
 	}
 	kept := Style{Families: []string{"Liberation Sans", "sans-serif"}, Lang: "en"}
-	want := resolvedFamilies(kept)
-	if got := resolvedFamilies(kept); !slices.Equal(got.match, want.match) {
+	want := resolvedFamilies(kept, false)
+	if got := resolvedFamilies(kept, false); !slices.Equal(got.match, want.match) {
 		t.Errorf("a kept list resolves to %v then %v", want.match, got.match)
 	}
 }

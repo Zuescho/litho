@@ -401,7 +401,7 @@ func (l *familyList) addGeneric(g generic, region string) {
 // CJK region region, in preference order: each concrete family followed by
 // its metric-compatible aliases, each generic family replaced by its
 // preference list. An empty list asks for sans-serif.
-func buildRequested(families []string, region string) []string {
+func buildRequested(families []string, region string, office bool) []string {
 	var l familyList
 	if len(families) == 0 {
 		l.addGeneric(genericSansSerif, region)
@@ -413,6 +413,9 @@ func buildRequested(families []string, region string) []string {
 			continue
 		}
 		l.addWithAliases(name)
+		if office {
+			l.addOfficeStyled(name)
+		}
 	}
 	return l.keys
 }
@@ -453,12 +456,13 @@ var familyCache = struct {
 
 // resolvedFamilies returns the family lists of style's families and
 // language.
-func resolvedFamilies(style Style) familyLists {
+func resolvedFamilies(style Style, office bool) familyLists {
 	// The key is built on the stack and looked up without a copy: a
 	// paragraph whose list was resolved before allocates nothing here.
 	// Each name is written after its length, so that no two lists, nor a
 	// list and its language, write one key. A key under Chromium's rule
-	// starts with a letter, any other with a digit.
+	// starts with c, one under [Fonts.WithOfficeFamilies] with o, any
+	// other with a digit.
 	//
 	// Under Chromium's rule the language reaches the families through
 	// [BrowserFamilies] alone: a generic family keeps fontconfig's list
@@ -468,6 +472,9 @@ func resolvedFamilies(style Style) familyLists {
 	kb := buf[:0]
 	if chromium {
 		kb = append(kb, 'c')
+	}
+	if office {
+		kb = append(kb, 'o')
 	}
 	kb = strconv.AppendInt(kb, int64(len(style.Lang)), 10)
 	kb = append(kb, ':')
@@ -490,7 +497,7 @@ func resolvedFamilies(style Style) familyLists {
 	if chromium {
 		region = ""
 	}
-	requested := slices.Clip(buildRequested(style.Families, region))
+	requested := slices.Clip(buildRequested(style.Families, region, office))
 	m := familyList{keys: requested}
 	m.addGeneric(genericSansSerif, region)
 	l := familyLists{requested: requested, match: slices.Clip(m.keys), source: sourceFamilies(style.Families)}
@@ -925,8 +932,8 @@ func libreOfficeFamilies(named []string) ([]string, generic) {
 
 // matchFamilies returns the families [Fonts.Match] tries for style: the
 // requested ones, then sans-serif, which takes an unknown family.
-func matchFamilies(style Style) []string {
-	return resolvedFamilies(style).match
+func matchFamilies(style Style, office bool) []string {
+	return resolvedFamilies(style, office).match
 }
 
 // firstGeneric returns the first generic family style names, sans-serif

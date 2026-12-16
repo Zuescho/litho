@@ -125,6 +125,10 @@ type Fonts struct {
 	// plain is set on an overlay [Fonts.WithPlainGlyphs] returned, and on
 	// the overlays made from it: the conversion draws no colour glyph.
 	plain bool
+	// office is set on an overlay [Fonts.WithOfficeFamilies] returned, and
+	// on the overlays made from it: a family no face answers to resolves
+	// as Office resolves a legacy family name ([officeStyleKey]).
+	office bool
 	// subs records the families laid out that no face drew, nil when the
 	// index records none (see [Fonts.Recording]).
 	subs *Substitutions
@@ -284,10 +288,13 @@ type Face struct {
 	fullName string
 	// keys are the [familyKey] forms of the typographic family and the
 	// family the name table records.
-	keys   []string
-	weight int
-	slant  uint8
-	width  int
+	keys []string
+	// officeKey is the key the face answers to under
+	// [Fonts.WithOfficeFamilies], "" for none ([officeStyleKey]).
+	officeKey string
+	weight    int
+	slant     uint8
+	width     int
 	// ascent, descent and lineGap are in font units, descent positive below
 	// the baseline.
 	ascent, descent, lineGap float64
@@ -540,6 +547,9 @@ func (f *Fonts) add(fc *Face) {
 	for _, k := range fc.keys {
 		f.byFamily[k] = append(f.byFamily[k], fc)
 	}
+	if fc.officeKey != "" {
+		f.byFamily[fc.officeKey] = append(f.byFamily[fc.officeKey], fc)
+	}
 }
 
 // Len returns the number of indexed faces.
@@ -579,7 +589,7 @@ func (f *Fonts) Match(style Style) *Face {
 		return f.matchRefs(style, refs)
 	}
 	req := requestOf(style)
-	for _, key := range matchFamilies(style) {
+	for _, key := range matchFamilies(style, f.office) {
 		if fc := f.bestInFamily(key, req, ' '); fc != nil {
 			return fc
 		}

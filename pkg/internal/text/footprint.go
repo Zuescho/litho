@@ -393,6 +393,9 @@ const (
 	nameFull              tables.NameID = 4
 	namePostScript        tables.NameID = 6
 	nameTypographicFamily tables.NameID = 16
+	// nameTypographicSubfamily is the style name within the typographic
+	// family.
+	nameTypographicSubfamily tables.NameID = 17
 )
 
 // setNames records the face's family names: the typographic family (name ID
@@ -411,6 +414,11 @@ func (fc *Face) setNames(names tables.Name) {
 	}
 	fc.postScript = names.Name(namePostScript)
 	fc.fullName = names.Name(nameFull)
+	sub := strings.TrimSpace(names.Name(nameTypographicSubfamily))
+	if sub == "" {
+		sub = names.Name(nameSubfamily)
+	}
+	fc.officeKey = officeStyleKey(fc.family, sub)
 }
 
 // OS/2 fsSelection bits (ISO/IEC 14496-22, OS/2 table, fsSelection).
