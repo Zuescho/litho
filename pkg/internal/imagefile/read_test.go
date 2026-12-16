@@ -2,9 +2,11 @@ package imagefile
 
 import (
 	"bytes"
+	"compress/zlib"
 	"context"
 	"encoding/binary"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -395,6 +397,22 @@ func TestRead_KeepsAPNGsScanlines(t *testing.T) {
 			t.Errorf("%s: layout %+v", tc.name, l)
 		}
 	}
+	wide := image.NewPaletted(image.Rect(0, 0, 60, 40), make(color.Palette, 200))
+	for i := range wide.Palette {
+		wide.Palette[i] = color.NRGBA{R: uint8(i), G: 9, B: 99, A: 0xFF}
+	}
+	for i := range wide.Pix {
+		wide.Pix[i] = uint8(i % 200)
+	}
+	if data := pngOf(t, wide); !bytes.Equal(readOne(t, data, Options{}).Source.Samples, idatOf(data)) {
+		t.Error("palette of 200: the samples are not the file's IDAT data")
+	}
+	// Three colours in 8-bit samples: written at 2 bits a sample.
+	rows := bytes.Repeat(append([]byte{0}, bytes.Repeat([]byte{0, 1, 2}, 20)...), 40)
+	deep := imagetest.PNGChunk{Type: "PLTE", Data: []byte{0, 0, 0, 0xFF, 0, 0, 0, 0xFF, 0}}
+	if l := readOne(t, rawIndexedPNG(t, 60, 40, rows, deep), Options{}).Source.Layout; l == nil || l.BitsPerComponent != 2 {
+		t.Errorf("8-bit samples of 3 colours: layout %+v, want 2 bits a sample", l)
+	}
 	levels := image.NewGray(image.Rect(0, 0, 60, 40))
 	for i := range levels.Pix {
 		levels.Pix[i] = uint8(0x55 * (i % 4 / 2))
@@ -415,4 +433,31 @@ func idatOf(data []byte) []byte {
 		i += 12 + n
 	}
 	return out
+}
+
+// rawIndexedPNG returns a PNG file of w by h 8-bit indices, rows its
+// filtered scanlines, with the given PLTE chunk.
+func rawIndexedPNG(t *testing.T, w, h int, rows []byte, plte imagetest.PNGChunk) []byte {
+	t.Helper()
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	if _, err := zw.Write(rows); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	chunk := func(typ string, data []byte) []byte {
+		c := binary.BigEndian.AppendUint32(nil, uint32(len(data))) //nolint:gosec // G115: test chunks are small
+		c = append(c, typ...)
+		c = append(c, data...)
+		return binary.BigEndian.AppendUint32(c, crc32.ChecksumIEEE(c[4:]))
+	}
+	ihdr := binary.BigEndian.AppendUint32(nil, uint32(w)) //nolint:gosec // G115: a test size
+	ihdr = binary.BigEndian.AppendUint32(ihdr, uint32(h)) //nolint:gosec // G115: a test size
+	ihdr = append(ihdr, 8, 3, 0, 0, 0)
+	out := append([]byte("\x89PNG\r\n\x1a\n"), chunk("IHDR", ihdr)...)
+	out = append(out, chunk(plte.Type, plte.Data)...)
+	out = append(out, chunk("IDAT", z.Bytes())...)
+	return append(out, chunk("IEND", nil)...)
 }

@@ -61,6 +61,20 @@ const maxPNGChunk = 1<<31 - 1
 // it returns the budget's or ctx's error, and an error wrapping
 // [ErrLimitExceeded] for a picture past the pixels a source may hold.
 func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
+	return pngImage(ctx, data, icc, false)
+}
+
+// PNGImageAtFewestBits is [PNGImage] for a writer that stores an indexed
+// picture at the fewest bits its palette needs: it reports false for an
+// indexed file whose samples are deeper than the palette, padded to the
+// highest index they hold, needs (1, 2, 4 or 8 bits for up to 2, 4, 16 or
+// 256 entries), which that writer stores in fewer bytes.
+func PNGImageAtFewestBits(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
+	return pngImage(ctx, data, icc, true)
+}
+
+// pngImage is [PNGImage], and with fewest [PNGImageAtFewestBits].
+func pngImage(ctx context.Context, data, icc []byte, fewest bool) (*ImageSource, bool, error) {
 	f, ok := readPNGStream(data)
 	if !ok || limits.BudgetFrom(ctx).CheckPicture(f.width, f.height) != nil {
 		return nil, false, nil //nolint:nilerr // a picture past the budget's pixel cap is the decoder's to refuse, as it refuses it today
@@ -85,6 +99,16 @@ func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error)
 	top, ok, err := checkScanlines(ctx, &chunkReader{chunks: slices.Clone(f.chunks)}, f.width, f.height, stride, bits)
 	if err != nil || !ok {
 		return nil, false, err
+	}
+	if fewest && f.palette != nil {
+		n := max(len(f.palette)/3, top+1)
+		bits := 1
+		for 1<<bits < n {
+			bits *= 2
+		}
+		if bits < f.depth {
+			return nil, false, nil
+		}
 	}
 	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1 && f.palette == nil, Samples: f.idat(), predicted: true}
 	if f.palette != nil {

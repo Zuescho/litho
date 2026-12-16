@@ -186,14 +186,15 @@ func PNGImage(ctx context.Context, data, icc []byte, pdf14 bool) (*typeset.Image
 }
 
 // keptPNG returns the PNG file data, of colour model m, as
-// [typeset.PNGImage] keeps it, read through p where p is a profile of RGB,
-// as [encode] applies it. A gray picture is left to [encode], which writes
-// it at the fewest bits that hold its levels, where its file may spend 8.
+// [typeset.PNGImageAtFewestBits] keeps it, read through p where p is a
+// profile of RGB, as [encode] applies it. A gray picture is left to
+// [encode], which writes it at the fewest bits that hold its levels, where
+// its file may spend 8, as is an indexed one deeper than its palette.
 func keptPNG(ctx context.Context, data []byte, m color.Model, p *profile) (*typeset.ImageSource, bool, error) {
 	if m == color.GrayModel {
 		return nil, false, nil
 	}
-	src, ok, err := typeset.PNGImage(ctx, data, p.forSpace(3))
+	src, ok, err := typeset.PNGImageAtFewestBits(ctx, data, p.forSpace(3))
 	if err != nil {
 		return nil, false, fmt.Errorf("keeping the PNG picture: %w", err)
 	}
