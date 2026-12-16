@@ -80,6 +80,17 @@ type ruleData struct {
 	Arguments []string
 
 	messageConflict bool
+	// flavourMessages are the message and arguments of each profile that
+	// states the rule, in profile order: the generated table of a rule
+	// whose profiles word it differently.
+	flavourMessages []flavourMessage
+}
+
+// flavourMessage is the message and arguments one profile gives a rule.
+type flavourMessage struct {
+	Flavour   string
+	Message   string
+	Arguments []string
 }
 
 type profileEntry struct {
@@ -297,7 +308,12 @@ func parseProfiles(profilesDir string) (map[ruleKey]*ruleData, []profileEntry, e
 			desc := normalizeWhitespace(r.Description)
 			msg, args := errorOf(r)
 
+			if len(args) > maxMessageArguments {
+				return nil, nil, fmt.Errorf("%s: rule %s has %d message arguments, more than %d", path, makeVarName(key), len(args), maxMessageArguments)
+			}
+			own := flavourMessage{Flavour: profile.Flavour, Message: msg, Arguments: args}
 			if existing, ok := allRules[key]; ok {
+				existing.flavourMessages = append(existing.flavourMessages, own)
 				if existing.Object != r.Object {
 					fmt.Fprintf(os.Stderr, "WARNING: rule %s has different objects: %q vs %q\n",
 						existing.VarName, existing.Object, r.Object)
@@ -307,16 +323,14 @@ func parseProfiles(profilesDir string) (map[ruleKey]*ruleData, []profileEntry, e
 					existing.Message, existing.Arguments = "", nil
 				}
 			} else {
-				if len(args) > maxMessageArguments {
-					return nil, nil, fmt.Errorf("%s: rule %s has %d message arguments, more than %d", path, makeVarName(key), len(args), maxMessageArguments)
-				}
 				allRules[key] = &ruleData{
-					Key:         key,
-					Object:      r.Object,
-					Description: desc,
-					VarName:     makeVarName(key),
-					Message:     msg,
-					Arguments:   args,
+					Key:             key,
+					Object:          r.Object,
+					Description:     desc,
+					VarName:         makeVarName(key),
+					Message:         msg,
+					Arguments:       args,
+					flavourMessages: []flavourMessage{own},
 				}
 			}
 
@@ -360,7 +374,8 @@ func generate(allRules map[ruleKey]*ruleData, profiles []profileEntry) ([]byte, 
 	buf.WriteString("\t// Message is the error message of the veraPDF profile the rule comes\n")
 	buf.WriteString("\t// from: what a failing object did wrong, with %1, %2... standing for\n")
 	buf.WriteString("\t// the values of Arguments. It is empty when the profiles that share the\n")
-	buf.WriteString("\t// rule give it different messages.\n")
+	buf.WriteString("\t// rule give it different messages: [flavourMessages] then holds each\n")
+	buf.WriteString("\t// profile's.\n")
 	buf.WriteString("\tMessage string\n\n")
 	buf.WriteString("\t// Arguments are the profile's expressions whose values fill Message's\n")
 	buf.WriteString("\t// %1, %2..., in order, the unused entries empty.\n")
@@ -388,6 +403,31 @@ func generate(allRules map[ruleKey]*ruleData, profiles []profileEntry) ([]byte, 
 	}
 
 	buf.WriteString(")\n\n")
+
+	buf.WriteString("// flavourMessage is the message and arguments one profile gives a rule,\n")
+	buf.WriteString("// as [Rule.Message] and [Rule.Arguments] give those every profile shares.\n")
+	buf.WriteString("type flavourMessage struct {\n")
+	buf.WriteString("\tMessage   string\n")
+	buf.WriteString("\tArguments [maxMessageArguments]string\n")
+	buf.WriteString("}\n\n")
+	buf.WriteString("// flavourMessages holds, for each rule whose profiles give it different\n")
+	buf.WriteString("// messages, the message of each profile, keyed by the profile's name.\n")
+	buf.WriteString("var flavourMessages = map[Rule]map[string]flavourMessage{\n")
+	for _, r := range sortedRules {
+		if !r.messageConflict {
+			continue
+		}
+		fmt.Fprintf(&buf, "\t%s: {\n", r.VarName)
+		for _, fm := range r.flavourMessages {
+			fmt.Fprintf(&buf, "\t\t%q: {Message: %q", flavourLabel(fm.Flavour), fm.Message)
+			if lit := argumentsLiteral(fm.Arguments); lit != "" {
+				fmt.Fprintf(&buf, ", Arguments: %s", lit)
+			}
+			buf.WriteString("},\n")
+		}
+		buf.WriteString("\t},\n")
+	}
+	buf.WriteString("}\n\n")
 
 	for _, p := range profiles {
 		fmt.Fprintf(&buf, "// %s returns the rule set for %s (%d rules).\n", p.FuncName, flavourLabel(p.Flavour), len(p.RuleKeys))

@@ -22,7 +22,8 @@ type Rule struct {
 	// Message is the error message of the veraPDF profile the rule comes
 	// from: what a failing object did wrong, with %1, %2... standing for
 	// the values of Arguments. It is empty when the profiles that share the
-	// rule give it different messages.
+	// rule give it different messages: [flavourMessages] then holds each
+	// profile's.
 	Message string
 
 	// Arguments are the profile's expressions whose values fill Message's
@@ -7219,6 +7220,37 @@ var (
 		Message:       "A PDF/A-4f conforming file does not contain an EmbeddedFiles key in the name dictionary of the document catalog dictionary",
 	}
 )
+
+// flavourMessage is the message and arguments one profile gives a rule,
+// as [Rule.Message] and [Rule.Arguments] give those every profile shares.
+type flavourMessage struct {
+	Message   string
+	Arguments [maxMessageArguments]string
+}
+
+// flavourMessages holds, for each rule whose profiles give it different
+// messages, the message of each profile, keyed by the profile's name.
+var flavourMessages = map[Rule]map[string]flavourMessage{
+	Rule_19005_1_6_7_11_t03: {
+		"PDF/A-1a": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"A\" for PDF/A-1a conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-1b": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"B\" for PDF/A-1b conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+	},
+	Rule_19005_2_6_6_4_t03: {
+		"PDF/A-2a": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"A\" for PDF/A-2a conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-2b": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"B\" for PDF/A-2b conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-2u": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"U\" for PDF/A-2u conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+	},
+	Rule_19005_3_6_6_4_t03: {
+		"PDF/A-3a": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"A\" for PDF/A-3a conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-3b": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"B\" for PDF/A-3b conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-3u": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"U\" for PDF/A-3u conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+	},
+	Rule_19005_4_6_7_3_t03: {
+		"PDF/A-4":  {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of null for PDF/A-4 conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-4e": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"E\" for PDF/A-4e conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+		"PDF/A-4f": {Message: "The \"conformance\" property of the PDF/A Identification Schema is %1 instead of \"F\" for PDF/A-4f conforming file", Arguments: [maxMessageArguments]string{"conformance"}},
+	},
+}
 
 // PDFA1aRules returns the rule set for PDF/A-1a (135 rules).
 func PDFA1aRules() []Rule {

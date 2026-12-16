@@ -1671,6 +1671,10 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 	// form, an empty one included, which the message of a violation tells
 	// apart from an absent one.
 	var sawPart, sawRev bool
+	// confs are the pdfaid:conformance values written, as veraPDF states
+	// them: the conformance message argument is null for none and stated
+	// for one alone.
+	var confs []any
 	var wrongPrefixPart, wrongPrefixConf, wrongPrefixRev bool
 	var wrongPrefixAmd, wrongPrefixCorr bool
 
@@ -1719,6 +1723,7 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 			case "conformance":
 				hasConf = true
 				confValue = attr.Value
+				confs = append(confs, attr.Value)
 			case "rev":
 				sawRev = true
 				revValue = attr.Value
@@ -1735,10 +1740,17 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 				sawPart = true
 			case "rev":
 				sawRev = true
+			case "conformance":
+				// An element whose text is not its trimmed value, or that
+				// holds none, is not stated: no veraPDF report shows one.
+				confs = append(confs, unstated{})
 			}
 			if charTok, charErr := decoder.Token(); charErr == nil {
 				if charData, ok := charTok.(xml.CharData); ok {
 					val := strings.TrimSpace(string(charData))
+					if t.Name.Local == "conformance" && val == string(charData) {
+						confs[len(confs)-1] = val
+					}
 					switch t.Name.Local {
 					case "part":
 						hasPart = true
@@ -1846,13 +1858,13 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 			satisfied = false
 		}
 		if !satisfied {
-			*results = append(*results, xmpPDFAConformanceRule(part, confValue)...)
+			*results = append(*results, withValues(xmpPDFAConformanceRule(part, confValue), xmpSingleValue(confs))...)
 		}
 	}
 
 	// Part 4 conformance validation depends on the sub-profile.
 	if part == 4 {
-		xmpCheckPart4Conformance(profile, hasConf, confValue, results)
+		xmpCheckPart4Conformance(profile, hasConf, confValue, xmpSingleValue(confs), results)
 
 		// Part 4: validate pdfaid:rev (must be present and "2020").
 		if revValue == "" {
@@ -1871,23 +1883,25 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 //   - PDF/A-4 (plain): conformance must be absent or empty.
 //   - PDF/A-4e: conformance must be absent/empty or "E".
 //   - PDF/A-4f: conformance must be absent/empty or "F".
-func xmpCheckPart4Conformance(profile string, hasConf bool, confValue string, results *[]Violation) {
+//
+// confArg is the conformance message argument ([xmpSingleValue]).
+func xmpCheckPart4Conformance(profile string, hasConf bool, confValue string, confArg any, results *[]Violation) {
 	switch profile {
 	case "PDF/A-4":
 		// Plain PDF/A-4: conformance must be absent entirely.
 		// An empty conformance attribute is still a violation.
 		if hasConf {
-			*results = append(*results, failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be absent for plain PDF/A-4", confValue)...)
+			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be absent for plain PDF/A-4", confValue), confArg)...)
 		}
 	case "PDF/A-4e":
 		// PDF/A-4e: conformance MUST be exactly "E" (case-sensitive).
 		if confValue != "E" {
-			*results = append(*results, failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'E' for PDF/A-4e", confValue)...)
+			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'E' for PDF/A-4e", confValue), confArg)...)
 		}
 	case "PDF/A-4f":
 		// PDF/A-4f: conformance MUST be exactly "F" (case-sensitive).
 		if confValue != "F" {
-			*results = append(*results, failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'F' for PDF/A-4f", confValue)...)
+			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'F' for PDF/A-4f", confValue), confArg)...)
 		}
 	}
 }
@@ -1978,6 +1992,19 @@ func xmpIntegerValue(saw, has bool, value string) any {
 	}
 	if n, err := intconv.Atoi32(value); has && err == nil && strconv.Itoa(n) == value {
 		return n
+	}
+	return unstated{}
+}
+
+// xmpSingleValue returns the message argument of a property written as
+// values: null when the packet writes none, the value when it writes one,
+// and a value [argumentText] refuses when it writes several.
+func xmpSingleValue(values []any) any {
+	switch len(values) {
+	case 0:
+		return nil
+	case 1:
+		return values[0]
 	}
 	return unstated{}
 }

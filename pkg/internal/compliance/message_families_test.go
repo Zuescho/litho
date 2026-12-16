@@ -290,3 +290,44 @@ func TestXMPPredefinedTypeValue(t *testing.T) {
 		})
 	}
 }
+
+// TestConformanceMessages pins the pdfaid:conformance value the conformance
+// rules state, in the message of the profile validated against.
+//
+// # Corpus evidence
+//
+//   - verapdf: "is B instead of \"A\" for PDF/A-2a conforming file" and
+//     "is null instead of \"B\" for PDF/A-1b conforming file", and "is B
+//     instead of null for PDF/A-4 conforming file".
+func TestConformanceMessages(t *testing.T) {
+	ctx := context.Background()
+	packet := func(props string) string {
+		return `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfaid="http://www.aiim.org/pdfa/ns/id/" ` + props + `/></rdf:RDF></x:xmpmeta>`
+	}
+	tests := []struct {
+		name, xmp, profile string
+		part               int
+		rule               Rule
+		want               string
+	}{
+		{"wrong level", packet(`pdfaid:part="2" pdfaid:conformance="B"`), "PDF/A-2a", 2, Rule_19005_2_6_6_4_t03, `The "conformance" property of the PDF/A Identification Schema is B instead of "A" for PDF/A-2a conforming file`},
+		{"absent", packet(`pdfaid:part="1"`), "PDF/A-1b", 1, Rule_19005_1_6_7_11_t03, `The "conformance" property of the PDF/A Identification Schema is null instead of "B" for PDF/A-1b conforming file`},
+		{"plain part 4", packet(`pdfaid:part="4" pdfaid:rev="2020" pdfaid:conformance="B"`), "PDF/A-4", 4, Rule_19005_4_6_7_3_t03, `The "conformance" property of the PDF/A Identification Schema is B instead of null for PDF/A-4 conforming file`},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var vs []Violation
+			xmpCheckPDFAIdentification(ctx, []byte(tc.xmp), tc.profile, tc.part, &vs)
+			for i := range vs {
+				vs[i].flavour = tc.profile
+			}
+			got, ok := messageOf(vs, tc.rule)
+			if !ok {
+				t.Fatalf("no violation of %v in %v", tc.rule, vs)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

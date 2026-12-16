@@ -152,6 +152,9 @@ func runValidationCounted(ctx context.Context, doc *document.Document, profile s
 	})
 
 	violations, found := boundViolations(violations, tally, instanceClassFrom(ctx), doc.Logger)
+	for i := range violations {
+		violations[i].flavour = profile
+	}
 
 	doc.Logger.Debug("compliance: validation complete",
 		"profile", profile,
@@ -177,6 +180,11 @@ type Violation struct {
 	// ones it lists. [boundViolations] sets it on the last listed violation
 	// of a rule it cut; it is 0 on every other.
 	Omitted int
+
+	// flavour is the name of the profile the run that found the violation
+	// validated against, such as "PDF/A-2b": it picks the message of a rule
+	// whose profiles word it differently ([flavourMessages]).
+	flavour string
 
 	// values are the values the check found for the arguments of its rule's
 	// message, in order, one per argument: see [Violation.message] for what

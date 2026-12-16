@@ -63,10 +63,10 @@ func directNumberValue(obj ast.PdfObject) any {
 	return unstated{}
 }
 
-// argumentCount returns how many values r's message takes.
-func (r Rule) argumentCount() int {
+// argumentCount returns how many values a message of arguments takes.
+func argumentCount(arguments [maxMessageArguments]string) int {
 	n := 0
-	for n < len(r.Arguments) && r.Arguments[n] != "" {
+	for n < len(arguments) && arguments[n] != "" {
 		n++
 	}
 	return n
@@ -79,13 +79,17 @@ func (r Rule) argumentCount() int {
 // carries one [argumentText] cannot write as veraPDF does: a message never
 // shows an unfilled placeholder or a value litho did not find.
 func (v Violation) message() string {
-	r := v.Rule
-	if r.Message == "" {
-		return ""
+	msg, arguments := v.Rule.Message, v.Rule.Arguments
+	if msg == "" {
+		own, ok := flavourMessages[v.Rule][v.flavour]
+		if !ok {
+			return ""
+		}
+		msg, arguments = own.Message, own.Arguments
 	}
-	n := r.argumentCount()
+	n := argumentCount(arguments)
 	if n == 0 {
-		return r.Message
+		return msg
 	}
 	if len(v.values) != n {
 		return ""
@@ -98,7 +102,7 @@ func (v Violation) message() string {
 		}
 		texts[i] = t
 	}
-	return fillMessage(r.Message, texts)
+	return fillMessage(msg, texts)
 }
 
 // fillMessage writes texts[i] in place of each %<i+1> of msg. A placeholder

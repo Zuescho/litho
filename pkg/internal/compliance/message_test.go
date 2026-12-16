@@ -203,3 +203,70 @@ func TestFillMessage(t *testing.T) {
 		t.Errorf("a value is not read again: got %q, want %q", got, want)
 	}
 }
+
+// TestFlavourMessagesFollowTheirProfile pins that a violation of a rule
+// whose profiles word its message differently carries the message of the
+// profile its run validated against, and that every such rule has the
+// message of each profile that states it.
+func TestFlavourMessagesFollowTheirProfile(t *testing.T) {
+	_, conflicts := readProfileMessages(t)
+	files, err := filepath.Glob(filepath.Join("profiles", "PDF_*", "*.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	byKey := make(map[[3]string]Rule)
+	for _, r := range generatedRules() {
+		byKey[[3]string{r.Specification, r.Clause, strconv.Itoa(r.TestNumber)}] = r
+	}
+	checked := 0
+	for _, f := range files {
+		// PDFA-2B.xml names PDF/A-2b, PDFUA-1.xml PDF/UA-1.
+		base := strings.TrimSuffix(filepath.Base(f), ".xml")
+		if strings.HasPrefix(base, "ISO-") {
+			continue
+		}
+		family, level, _ := strings.Cut(base, "-")
+		flavour := "PDF/" + strings.TrimPrefix(family, "PDF") + "-" + level[:1] + strings.ToLower(level[1:])
+		data, err := os.ReadFile(f) //nolint:gosec // A committed profile of the package.
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p struct {
+			Rules []struct {
+				ID struct {
+					Specification string `xml:"specification,attr"`
+					Clause        string `xml:"clause,attr"`
+					TestNumber    string `xml:"testNumber,attr"`
+				} `xml:"id"`
+				Message   string   `xml:"error>message"`
+				Arguments []string `xml:"error>arguments>argument"`
+			} `xml:"rules>rule"`
+		}
+		if err := xml.Unmarshal(data, &p); err != nil {
+			t.Fatal(err)
+		}
+		for _, r := range p.Rules {
+			key := [3]string{r.ID.Specification, r.ID.Clause, r.ID.TestNumber}
+			if !conflicts[key] {
+				continue
+			}
+			rule, ok := byKey[key]
+			if !ok {
+				t.Fatalf("%v: not generated", key)
+			}
+			values, texts := make([]any, len(r.Arguments)), make([]string, len(r.Arguments))
+			for i := range values {
+				values[i], texts[i] = "X", "X"
+			}
+			want := fillMessage(strings.Join(strings.Fields(r.Message), " "), texts)
+			got := Violation{Rule: rule, flavour: flavour, values: values}.Structured().Message
+			if got != want {
+				t.Errorf("%v at %s: message %q, want %q", key, flavour, got, want)
+			}
+			checked++
+		}
+	}
+	if checked == 0 {
+		t.Error("no rule whose profiles disagree was checked")
+	}
+}

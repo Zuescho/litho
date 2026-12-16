@@ -238,6 +238,16 @@ func TestParseProfiles_ReadsErrorMessages(t *testing.T) {
 	if conformance == nil || conformance.Message != "" || conformance.Arguments != nil {
 		t.Errorf("ISO_19005_2 6.6.4 t3: got %+v, want no message", conformance)
 	}
+	var flavours []string
+	for _, fm := range conformance.flavourMessages {
+		flavours = append(flavours, fm.Flavour)
+		if want := "for " + flavourLabel(fm.Flavour) + " conforming file"; !strings.HasSuffix(fm.Message, want) {
+			t.Errorf("ISO_19005_2 6.6.4 t3 at %s: message %q, want one ending %q", fm.Flavour, fm.Message, want)
+		}
+	}
+	if !slices.Equal(flavours, []string{"PDFA_2_A", "PDFA_2_B", "PDFA_2_U"}) {
+		t.Errorf("ISO_19005_2 6.6.4 t3: flavours %v", flavours)
+	}
 }
 
 func TestArgumentsLiteral(t *testing.T) {
