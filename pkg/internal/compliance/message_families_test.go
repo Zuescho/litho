@@ -376,3 +376,28 @@ func TestGlyphWidthMessage(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestCIDSystemInfoValues pins the CIDSystemInfo values the CIDFont and
+// CMap compatibility rules state.
+//
+// # Corpus evidence
+//
+//   - verapdf: "CIDSystemInfo Ordering = Korea1, CMap Ordering = Korea1,
+//     CIDSystemInfo Registry = adobe, CMap Registry = Adobe, CIDSystemInfo
+//     Supplement = 2, CMap Supplement = 2" for a Registry written in lower
+//     case.
+func TestCIDSystemInfoValues(t *testing.T) {
+	got := cidSystemInfoValues(context.Background(), nopDoc(), ast.PdfDict{
+		"Registry": ast.PdfString("adobe"),
+		"Ordering": ast.PdfName("Korea1"),
+	})
+	want := [3]any{"adobe", unstated{}, nil}
+	if got != want {
+		t.Errorf("got %v, want %v", got, want)
+	}
+	v := Violation{Rule: Rule_19005_2_6_2_11_3_1_t01, values: []any{"Korea1", "Korea1", "adobe", "Adobe", int64(2), int64(2)}}
+	const msg = "CIDSystemInfo entries the CIDFont and CMap dictionaries of a Type 0 font are not compatible (CIDSystemInfo Ordering = Korea1, CMap Ordering = Korea1, CIDSystemInfo Registry = adobe, CMap Registry = Adobe, CIDSystemInfo Supplement = 2, CMap Supplement = 2)"
+	if m := v.Structured().Message; m != msg {
+		t.Errorf("got %q, want %q", m, msg)
+	}
+}

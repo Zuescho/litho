@@ -302,6 +302,7 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 	cidRegistry, _ := document.ResolveString(ctx, doc, cidSysInfo["Registry"])
 	cidOrdering, _ := document.ResolveString(ctx, doc, cidSysInfo["Ordering"])
 	cidSupplement, _ := document.ResolveInt(ctx, doc, cidSysInfo["Supplement"])
+	cidInfo := cidSystemInfoValues(ctx, doc, cidSysInfo)
 
 	// Get CMap CIDSystemInfo from either the embedded CMap stream or a predefined CMap name.
 	encObj, ok := type0Dict["Encoding"]
@@ -311,6 +312,9 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 
 	var cmapRegistry, cmapOrdering ast.PdfString
 	var cmapSupplement ast.PdfInt
+	// cmapInfo is the CMap's Registry, Ordering and Supplement as the
+	// message arguments of the rule.
+	var cmapInfo [3]any
 
 	cmapStream, err := document.ResolveStream(ctx, doc, encObj)
 	if err == nil {
@@ -323,6 +327,7 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 		cmapRegistry, _ = document.ResolveString(ctx, doc, cmapSysInfo["Registry"])  // Best-effort: empty string on failure triggers mismatch below.
 		cmapOrdering, _ = document.ResolveString(ctx, doc, cmapSysInfo["Ordering"])  // Best-effort: empty string on failure triggers mismatch below.
 		cmapSupplement, _ = document.ResolveInt(ctx, doc, cmapSysInfo["Supplement"]) // Best-effort: zero on failure triggers mismatch below.
+		cmapInfo = cidSystemInfoValues(ctx, doc, cmapSysInfo)
 	} else {
 		// Named (predefined) CMap: its CIDSystemInfo (Registry, Ordering,
 		// Supplement) is fixed by ISO 32000-1 Table 118 and Adobe's registered
@@ -355,18 +360,24 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 		}
 		reg, ord, sup, ok := cmap.PredefinedCMapCIDSystemInfo(string(encName), pdf20)
 		if !ok {
-			return failf(rule, "font %s on page %d: encoding %q is neither embedded nor a predefined CMap",
-				fontName, pageNum, string(encName))
+			// veraPDF reads no CIDSystemInfo for a CMap it does not know, and
+			// states its Supplement 0.
+			return withValues(failf(rule, "font %s on page %d: encoding %q is neither embedded nor a predefined CMap",
+				fontName, pageNum, string(encName)), cidInfo[1], nil, cidInfo[0], nil, cidInfo[2], int64(0))
 		}
 		cmapRegistry = ast.PdfString(reg)
 		cmapOrdering = ast.PdfString(ord)
 		cmapSupplement = ast.PdfInt(sup)
+		cmapInfo = [3]any{reg, ord, int64(sup)}
+	}
+	stated := func(vs []Violation) []Violation {
+		return withValues(vs, cidInfo[1], cmapInfo[1], cidInfo[0], cmapInfo[0], cidInfo[2], cmapInfo[2])
 	}
 
 	// Registry and Ordering must match.
 	if string(cidRegistry) != string(cmapRegistry) || string(cidOrdering) != string(cmapOrdering) {
-		return failf(rule, "font %s on page %d (CIDFont Registry=%s Ordering=%s, CMap Registry=%s Ordering=%s)",
-			fontName, pageNum, cidRegistry, cidOrdering, cmapRegistry, cmapOrdering)
+		return stated(failf(rule, "font %s on page %d (CIDFont Registry=%s Ordering=%s, CMap Registry=%s Ordering=%s)",
+			fontName, pageNum, cidRegistry, cidOrdering, cmapRegistry, cmapOrdering))
 	}
 
 	// CIDFont Supplement must be ≤ CMap Supplement (parts 2+ only;
@@ -375,11 +386,36 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 	part := PDFAPart(profile)
 	checkSupplement := part >= 2 || IsPDFUA(profile)
 	if checkSupplement && cidSupplement > cmapSupplement {
-		return failf(rule, "font %s on page %d: CIDFont Supplement (%d) > CMap Supplement (%d)",
-			fontName, pageNum, cidSupplement, cmapSupplement)
+		return stated(failf(rule, "font %s on page %d: CIDFont Supplement (%d) > CMap Supplement (%d)",
+			fontName, pageNum, cidSupplement, cmapSupplement))
 	}
 
 	return nil
+}
+
+// cidSystemInfoValues returns the Registry, Ordering and Supplement of a
+// CIDSystemInfo dictionary as message arguments: null for an absent entry,
+// the value for a string or integer, and a value [argumentText] refuses
+// for an entry of another type.
+func cidSystemInfoValues(ctx context.Context, doc *document.Document, info ast.PdfDict) [3]any {
+	var out [3]any
+	for i, key := range []ast.PdfName{"Registry", "Ordering"} {
+		obj, ok := info[key]
+		if !ok {
+			continue
+		}
+		out[i] = unstated{}
+		if v, err := document.ResolveString(ctx, doc, obj); err == nil {
+			out[i] = string(v)
+		}
+	}
+	if obj, ok := info["Supplement"]; ok {
+		out[2] = unstated{}
+		if v, err := document.ResolveInt(ctx, doc, obj); err == nil {
+			out[2] = int64(v)
+		}
+	}
+	return out
 }
 
 // checkCMapEmbedding validates CMap-related rules for Type0 fonts:
