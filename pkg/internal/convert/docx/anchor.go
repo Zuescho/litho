@@ -857,6 +857,9 @@ func (d *document) frame(n *layout.Node, st *css.Style, pp paraProps) {
 			return
 		}
 	}
+	if d.inlineFrame(f) {
+		return
+	}
 	st.Float = css.FloatLeft
 	switch attrOr(f, "xAlign") {
 	case "right", "outside":
@@ -921,6 +924,22 @@ func (d *document) framePlaced(f *ooxml.Element) bool {
 		}
 	}
 	return false
+}
+
+// inlineFrame reports a text frame of the body of properties f, no drop
+// cap, of yAlign inline (17.18.104 ST_YAlign) naming no vertical anchor:
+// Word prints it as a plain paragraph, where the paragraph stands, the
+// next paragraph below it and not beside it.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx
+//     v2FxTestFiles/wordprocessing/O12_templates/UrbanLetter_TP10192756.dotx:
+//     Word prints the salutation, a frame of hAnchor text, xAlign left and
+//     yAlign inline, on a line of its own, the letter's first paragraph
+//     below it at the margin.
+func (d *document) inlineFrame(f *ooxml.Element) bool {
+	return d.pageAnchors() && attrOr(f, "dropCap") == "" && attrOr(f, "yAlign") == "inline" && !hasAttr(f, "vAnchor")
 }
 
 // bandFrame reports a text frame of properties f in a header or footer,

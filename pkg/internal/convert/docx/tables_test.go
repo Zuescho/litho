@@ -522,10 +522,13 @@ func TestFrames_Placed(t *testing.T) {
 		}
 	}
 	// A frame of yAlign inline naming no vertical anchor stays at its
-	// paragraph.
+	// paragraph, a plain paragraph.
 	b := build(t, para(`<w:framePr w:wrap="auto" w:hAnchor="text" w:xAlign="left" w:yAlign="inline"/>`, "inline")+`<w:p/>`, nil)
 	if frames := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.WordAnchor.Set }); len(frames) != 0 {
 		t.Errorf("yAlign inline: %d frames placed, want none", len(frames))
+	}
+	if floats := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Float != css.FloatNone }); len(floats) != 0 {
+		t.Errorf("yAlign inline: %d floats, want the frame a plain paragraph", len(floats))
 	}
 	f := `<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="3000" w:y="4000"/>`
 	other := `<w:framePr w:wrap="around" w:vAnchor="page" w:hAnchor="page" w:x="3000" w:y="9000"/>`
