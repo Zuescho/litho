@@ -27,6 +27,15 @@ import (
 // The reading prints the median of the runs and their spread. It decides
 // nothing: a reading depends on the machine. A comparison of two readings
 // fails only past the bounds --max-growth sets.
+//
+// With --alloc-runs the allocation columns come from runs of their own, with
+// the collector off and one processor ([costAllocEnv]): the shaping kits and
+// encoders the library keeps in sync.Pool are emptied by every collection,
+// and a pool's per-processor slot is out of reach of a goroutine scheduled on
+// another processor, so under a collector or several processors how much a
+// conversion builds again follows when collections and goroutines happen to
+// fall. Without either, two runs of one binary allocate the same to within a
+// few objects.
 
 // costColumn is one measured quantity of a run.
 type costColumn struct {
@@ -100,6 +109,11 @@ type costRowReading struct {
 	Min    map[string]float64 `json:"min"`
 	Max    map[string]float64 `json:"max"`
 	Runs   []costRun          `json:"runs"`
+	// AllocRuns are the runs of the allocation pass, when the reading took
+	// one: they give Median, Min and Max their alloc_bytes and
+	// alloc_objects, and alloc_gc_count, the collections the memory limit
+	// forced.
+	AllocRuns []costRun `json:"alloc_runs,omitempty"`
 	// Profile is the directory of the row's profiles, when a run wrote them.
 	Profile string `json:"profile,omitempty"`
 }
@@ -107,16 +121,75 @@ type costRowReading struct {
 // costReading is what `corpus cost` prints as JSON.
 type costReading struct {
 	// Taken is when the reading began, for the reader: nothing compares it.
-	Taken      string           `json:"taken"`
-	GOOS       string           `json:"goos"`
-	GOARCH     string           `json:"goarch"`
-	CPUs       int              `json:"cpus"`
-	GoVersion  string           `json:"go_version"`
-	GOGC       string           `json:"gogc,omitempty"`
-	GOMEMLIMIT string           `json:"gomemlimit,omitempty"`
-	Runs       int              `json:"runs"`
-	Copies     int              `json:"copies"`
-	Rows       []costRowReading `json:"rows"`
+	Taken      string `json:"taken"`
+	GOOS       string `json:"goos"`
+	GOARCH     string `json:"goarch"`
+	CPUs       int    `json:"cpus"`
+	GoVersion  string `json:"go_version"`
+	GOGC       string `json:"gogc,omitempty"`
+	GOMEMLIMIT string `json:"gomemlimit,omitempty"`
+	Runs       int    `json:"runs"`
+	Copies     int    `json:"copies"`
+	// Alloc describes the allocation pass, when the reading took one.
+	Alloc *costAllocPass   `json:"alloc,omitempty"`
+	Rows  []costRowReading `json:"rows"`
+}
+
+// costAllocPass is the setting of the runs that read the allocation columns.
+type costAllocPass struct {
+	Runs       int    `json:"runs"`
+	GOGC       string `json:"gogc"`
+	GOMAXPROCS string `json:"gomaxprocs"`
+	GOMEMLIMIT string `json:"gomemlimit"`
+}
+
+// costAllocColumns are the columns the allocation pass reads.
+var costAllocColumns = []string{"alloc_bytes", "alloc_objects"}
+
+// costAllocGC is the key of the collections an allocation run made: none
+// for a row whose allocations fit under the memory limit.
+const costAllocGC = "alloc_gc_count"
+
+// costAllocMemLimitDefault is the memory limit of an allocation run unless
+// --alloc-memlimit names another. All but seven conversion rows allocate
+// less in all and never collect; those seven collect one to five times and
+// still read the same to three hundredths of a percent, since a collection
+// rebuilds a few hundred objects of millions. A higher limit buys no
+// precision, and this one keeps a run's resident memory near 2 GiB beside
+// whatever else the machine runs.
+const costAllocMemLimitDefault = "2GiB"
+
+// costAllocMemLimitMax caps --alloc-memlimit: a run holds about its limit
+// resident, and the reading must leave the machine room to work.
+const costAllocMemLimitMax = 6 << 30
+
+// costAllocEnv returns the environment an allocation run adds to the
+// child's: the collector off, so that no collection empties a pool; one
+// processor, so that every goroutine reaches the pool's one per-processor
+// slot; the memory limit, so that a row that does not fit is collected only
+// near it, not killed.
+func costAllocEnv(memLimit string) []string {
+	return []string{"GOGC=off", "GOMAXPROCS=1", "GOMEMLIMIT=" + memLimit}
+}
+
+// parseMemLimit reads a GOMEMLIMIT value: a byte count with an optional
+// B, KiB, MiB, GiB or TiB suffix.
+func parseMemLimit(v string) (int64, error) {
+	num, unit := v, int64(1)
+	for _, u := range []struct {
+		suffix string
+		scale  int64
+	}{{"KiB", 1 << 10}, {"MiB", 1 << 20}, {"GiB", 1 << 30}, {"TiB", 1 << 40}, {"B", 1}} {
+		if strings.HasSuffix(v, u.suffix) {
+			num, unit = strings.TrimSuffix(v, u.suffix), u.scale
+			break
+		}
+	}
+	n, err := strconv.ParseInt(num, 10, 64)
+	if err != nil || n <= 0 || n > math.MaxInt64/unit {
+		return 0, fmt.Errorf("%q is not a memory limit (as 2GiB)", v)
+	}
+	return n * unit, nil
 }
 
 // costDefaultInputs is where the generated inputs are built, under the
@@ -137,6 +210,8 @@ func runCost(ctx context.Context, args []string) int {
 	maxHeap := fs.Float64("max-heap-per-budget", 0, "Fail when a conversion's heap growth at its peak passes this many times its budget's peak (0: no bound)")
 	compare := fs.Bool("compare", false, "Compare two JSON readings, BEFORE and AFTER, row by row")
 	maxGrowth := fs.String("max-growth", "", "With --compare: COLUMN:PERCENT pairs, comma-separated; fail when a row's median grows past them (as alloc_bytes:2,heap_peak_bytes:4)")
+	allocRuns := fs.Int("alloc-runs", 0, "Runs of each row with the collector off and one processor, which then give the allocation columns (0: the columns come from the runs)")
+	allocMemLimit := fs.String("alloc-memlimit", costAllocMemLimitDefault, "GOMEMLIMIT of the --alloc-runs runs: a row that allocates more is collected near it")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -160,8 +235,12 @@ func runCost(ctx context.Context, args []string) int {
 		}
 		return 0
 	}
-	if fs.NArg() != 0 || *runs < 1 || *copies < 1 || (*format != "text" && *format != "json") || !(*maxHeap >= 0) {
-		fmt.Fprintln(os.Stderr, "usage: corpus cost [--rows=GLOBS] [--runs=N] [--copies=N] [--format=text|json] [--out=FILE] [--profile=DIR] [--inputs=DIR] [--max-heap-per-budget=R] [--list]")
+	if fs.NArg() != 0 || *runs < 1 || *copies < 1 || *allocRuns < 0 || (*format != "text" && *format != "json") || !(*maxHeap >= 0) {
+		fmt.Fprintln(os.Stderr, "usage: corpus cost [--rows=GLOBS] [--runs=N] [--copies=N] [--alloc-runs=N] [--alloc-memlimit=LIMIT] [--format=text|json] [--out=FILE] [--profile=DIR] [--inputs=DIR] [--max-heap-per-budget=R] [--list]")
+		return 2
+	}
+	if limit, err := parseMemLimit(*allocMemLimit); err != nil || limit > costAllocMemLimitMax {
+		fmt.Fprintf(os.Stderr, "cost: --alloc-memlimit: %q is not a memory limit of at most 6GiB\n", *allocMemLimit)
 		return 2
 	}
 	selected, err := selectCostRows(costRows(), *rows)
@@ -206,6 +285,9 @@ func runCost(ctx context.Context, args []string) int {
 		Taken: time.Now().UTC().Format(time.RFC3339), GOOS: runtime.GOOS, GOARCH: runtime.GOARCH, CPUs: runtime.NumCPU(),
 		GoVersion: runtime.Version(), GOGC: os.Getenv("GOGC"), GOMEMLIMIT: os.Getenv("GOMEMLIMIT"), Runs: *runs, Copies: *copies,
 	}
+	if *allocRuns > 0 {
+		reading.Alloc = &costAllocPass{Runs: *allocRuns, GOGC: "off", GOMAXPROCS: "1", GOMEMLIMIT: *allocMemLimit}
+	}
 	readings := make([]costRowReading, len(selected))
 	for i, r := range selected {
 		in := byName[r.input]
@@ -222,6 +304,19 @@ func runCost(ctx context.Context, args []string) int {
 			fmt.Fprintf(os.Stderr, "run %d/%d: %s\n", run+1, *runs, r.name())
 			res, proc, err := m.run(ctx, r, costSource(byName[r.input], *inputs, testdata), "")
 			readings[i].add(res, proc, err)
+		}
+	}
+	am := m
+	am.env = costAllocEnv(*allocMemLimit)
+	for run := range *allocRuns {
+		for i, r := range selected {
+			if err := ctx.Err(); err != nil {
+				fmt.Fprintf(os.Stderr, "cost: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(os.Stderr, "alloc run %d/%d: %s\n", run+1, *allocRuns, r.name())
+			res, proc, err := am.run(ctx, r, costSource(byName[r.input], *inputs, testdata), "")
+			readings[i].addAlloc(res, proc, err)
 		}
 	}
 	if *profile != "" {
@@ -318,6 +413,8 @@ type costMeasurer struct {
 	exe    string
 	fonts  []string
 	copies int
+	// env is added to the child's environment, after the parent's.
+	env []string
 }
 
 // errCostCrash reports a child that ended without a result: a fatal error
@@ -342,8 +439,9 @@ func (m costMeasurer) run(ctx context.Context, r costRow, src, profileDir string
 		args = append(args, "--profile="+profileDir)
 	}
 	cmd := exec.CommandContext(ctx, m.exe, append(args, src)...) //nolint:gosec // this binary, a measurement input
-	// os.TempDir reads TMPDIR on Unix and TMP on Windows.
-	cmd.Env = append(os.Environ(), "TMPDIR="+tmp, "TMP="+tmp)
+	// os.TempDir reads TMPDIR on Unix and TMP on Windows. Of two values of
+	// one variable the child sees the later.
+	cmd.Env = append(append(os.Environ(), "TMPDIR="+tmp, "TMP="+tmp), m.env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	start := time.Now()
@@ -393,25 +491,39 @@ func (rr *costRowReading) add(res convertOneResult, proc costProcess, err error)
 	rr.Runs = append(rr.Runs, costRun{costSample: *c, RSSPeakBytes: proc.rss, ProcessSeconds: proc.seconds})
 }
 
-// summarize fills the median, minimum and maximum of every column, and the
-// ratios of a conversion.
+// addAlloc records one run of the allocation pass. A run that fails or
+// ends otherwise than the row's runs makes the row's result say so.
+func (rr *costRowReading) addAlloc(res convertOneResult, proc costProcess, err error) {
+	switch {
+	case err != nil:
+		rr.Result, rr.Detail = "crash", "allocation run: "+err.Error()
+		return
+	case res.Result != rr.Result && rr.Result == "pdf":
+		rr.Result, rr.Detail = res.Result, "allocation run: "+res.Detail
+	}
+	if res.Cost != nil {
+		rr.AllocRuns = append(rr.AllocRuns, costRun{costSample: *res.Cost, RSSPeakBytes: proc.rss, ProcessSeconds: proc.seconds})
+	}
+}
+
+// summarize fills the median, minimum and maximum of every column, the
+// allocation columns from the allocation pass when the reading took one,
+// and the ratios of a conversion.
 func (rr *costRowReading) summarize() {
 	if len(rr.Runs) == 0 {
 		return
 	}
 	rr.Median, rr.Min, rr.Max = map[string]float64{}, map[string]float64{}, map[string]float64{}
 	for _, c := range costColumns {
-		v := make([]float64, len(rr.Runs))
-		for i, r := range rr.Runs {
-			v[i] = c.get(r)
+		rr.summarizeColumn(c.key, rr.Runs, c.get)
+	}
+	if len(rr.AllocRuns) > 0 {
+		for _, c := range costColumns {
+			if slices.Contains(costAllocColumns, c.key) {
+				rr.summarizeColumn(c.key, rr.AllocRuns, c.get)
+			}
 		}
-		slices.Sort(v)
-		rr.Min[c.key], rr.Max[c.key] = v[0], v[len(v)-1]
-		if n := len(v); n%2 == 1 {
-			rr.Median[c.key] = v[n/2]
-		} else {
-			rr.Median[c.key] = (v[n/2-1] + v[n/2]) / 2
-		}
+		rr.summarizeColumn(costAllocGC, rr.AllocRuns, func(r costRun) float64 { return float64(r.GCCount) })
 	}
 	if rr.Op != "convert" && rr.Op != "cold" {
 		return
@@ -427,6 +539,21 @@ func (rr *costRowReading) summarize() {
 		if d := values[r.den]; d > 0 {
 			rr.Median[r.key] = values[r.num] / d
 		}
+	}
+}
+
+// summarizeColumn fills the median, minimum and maximum of key over runs.
+func (rr *costRowReading) summarizeColumn(key string, runs []costRun, get func(costRun) float64) {
+	v := make([]float64, len(runs))
+	for i, r := range runs {
+		v[i] = get(r)
+	}
+	slices.Sort(v)
+	rr.Min[key], rr.Max[key] = v[0], v[len(v)-1]
+	if n := len(v); n%2 == 1 {
+		rr.Median[key] = v[n/2]
+	} else {
+		rr.Median[key] = (v[n/2-1] + v[n/2]) / 2
 	}
 }
 
@@ -449,6 +576,9 @@ func printCost(w io.Writer, reading costReading) {
 	}
 	if reading.GOMEMLIMIT != "" {
 		fmt.Fprintf(w, ", GOMEMLIMIT=%s", reading.GOMEMLIMIT)
+	}
+	if a := reading.Alloc; a != nil {
+		fmt.Fprintf(w, "; allocations from %d runs at GOGC=%s, GOMAXPROCS=%s, GOMEMLIMIT=%s", a.Runs, a.GOGC, a.GOMAXPROCS, a.GOMEMLIMIT)
 	}
 	fmt.Fprintln(w)
 	tw := tabwriter.NewWriter(w, 0, 0, 2, ' ', tabwriter.AlignRight)

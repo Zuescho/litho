@@ -120,6 +120,50 @@ func TestCostMeasuresEachFormat(t *testing.T) {
 	}
 }
 
+// costAllocObjectsAgree is how many objects two allocation runs of one
+// small row may differ by: the goroutines a conversion starts still
+// interleave on the one processor at moments the scheduler picks.
+const costAllocObjectsAgree = 32
+
+// TestCostAllocRunsAgree runs the noisiest small rows in the allocation
+// pass's environment and checks that the child kept the collector off and
+// that its runs allocate the same to within [costAllocObjectsAgree].
+func TestCostAllocRunsAgree(t *testing.T) {
+	t.Chdir(filepath.Join("..", "..", "..", ".."))
+
+	fonts, err := fixtureFontDirs(fixtureFontsRoot(), diffFontsTarget)
+	if err != nil {
+		t.Skipf("fixture fonts: %v", err)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	inputs := costInputs()
+	dir := t.TempDir()
+	want := []costInput{inputs["pptx-20slides"], inputs["html-report-s"]}
+	if err := buildCostInputs(dir, want, func(string) {}); err != nil {
+		t.Fatal(err)
+	}
+	m := costMeasurer{exe: exe, fonts: fonts, copies: 1, env: costAllocEnv(costAllocMemLimitDefault)}
+	for _, in := range want {
+		var objects []uint64
+		for range 3 {
+			res, _, err := m.run(t.Context(), costRow{op: "convert", input: in.name}, costSource(in, dir, ""), "")
+			if err != nil {
+				t.Fatalf("%s: %v", in.name, err)
+			}
+			if res.Cost.GCCount != 0 {
+				t.Errorf("%s: %d collections with the collector off", in.name, res.Cost.GCCount)
+			}
+			objects = append(objects, res.Cost.AllocObjects)
+		}
+		if lo, hi := slices.Min(objects), slices.Max(objects); hi-lo > costAllocObjectsAgree {
+			t.Errorf("%s: allocated objects %v differ by %d", in.name, objects, hi-lo)
+		}
+	}
+}
+
 // TestCostMeasuresAPDFOperation runs the PDF operations on a PDF the test
 // converts, writing profiles for one.
 func TestCostMeasuresAPDFOperation(t *testing.T) {
@@ -267,6 +311,48 @@ func TestCostReadingSummarizes(t *testing.T) {
 	failed.summarize()
 	if failed.Result != "crash" || failed.Median != nil {
 		t.Errorf("a crashed run: %+v", failed)
+	}
+}
+
+// TestCostAllocPassSummarizes checks the allocation pass gives the
+// allocation columns and its collections, and leaves the others to the runs.
+func TestCostAllocPassSummarizes(t *testing.T) {
+	t.Parallel()
+
+	rr := costRowReading{Row: "x", Op: "convert", InputBytes: 100}
+	for _, alloc := range []uint64{500, 400, 450} {
+		rr.add(convertOneResult{Result: "pdf", Cost: &costSample{AllocBytes: alloc, AllocObjects: 9, HeapPeakBytes: 7, InputBytes: 100}}, costProcess{}, nil)
+	}
+	for _, alloc := range []uint64{420, 420, 421} {
+		rr.addAlloc(convertOneResult{Result: "pdf", Cost: &costSample{AllocBytes: alloc, AllocObjects: 5, GCCount: 1}}, costProcess{}, nil)
+	}
+	rr.summarize()
+	if rr.Median["alloc_bytes"] != 420 || rr.Max["alloc_bytes"] != 421 || rr.Median["alloc_objects"] != 5 || rr.Median[costAllocGC] != 1 {
+		t.Errorf("allocation columns: median %v, max %v", rr.Median, rr.Max)
+	}
+	if rr.Median["heap_peak_bytes"] != 7 || rr.Median["alloc_per_input"] != 4.2 {
+		t.Errorf("other columns: %v", rr.Median)
+	}
+	if got := costSpread(rr, "alloc_bytes"); got != 1.0/420 {
+		t.Errorf("spread %v", got)
+	}
+
+	// A failed allocation run makes the row's result say so.
+	failed := rr
+	failed.addAlloc(convertOneResult{}, costProcess{}, errCostCrash)
+	if failed.Result != "crash" || !strings.HasPrefix(failed.Detail, "allocation run: ") {
+		t.Errorf("a crashed allocation run: %s %s", failed.Result, failed.Detail)
+	}
+
+	for v, want := range map[string]int64{"2GiB": 2 << 30, "512MiB": 512 << 20, "4096": 4096, "7B": 7} {
+		if got, err := parseMemLimit(v); err != nil || got != want {
+			t.Errorf("parseMemLimit(%q) = %d, %v", v, got, err)
+		}
+	}
+	for _, v := range []string{"", "GiB", "-1GiB", "2GB", "off", "99999999999TiB"} {
+		if _, err := parseMemLimit(v); err == nil {
+			t.Errorf("parseMemLimit(%q) was accepted", v)
+		}
 	}
 }
 
