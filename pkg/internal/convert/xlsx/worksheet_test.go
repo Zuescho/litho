@@ -582,7 +582,8 @@ func TestCell_FormulaCapCountsCharacters(t *testing.T) {
 // screen pixels times the standard row's printer pixels over its screen
 // ones, truncated: 116.56 for 14.45 points of Calibri, 102.85 for 12.75,
 // 103 for 12.75 points of Arial 10; Arial 11, Times New Roman 12 and
-// Courier New 10 at the standard rows Excel measures from those faces.
+// Courier New 10 at the standard rows Excel measures from those faces;
+// Trebuchet MS 11 at its VDMX extents.
 func TestRead_StandardRowHeights(t *testing.T) {
 	t.Parallel()
 	fonts := pinnedFonts(t)
@@ -600,6 +601,9 @@ func TestRead_StandardRowHeights(t *testing.T) {
 		{"Arial", "11", "15", 114, []float64{12.75, 20}, []float64{102, 160}},
 		{"Times New Roman", "12", "15.75", 126, []float64{15, 20}, []float64{120, 160}},
 		{"Courier New", "10", "13.2", 96, []float64{12.75, 15}, []float64{90, 106}},
+		// A face whose VDMX table records its pixel extents
+		// ([pixelStandardRow]): 124 printer and 22 screen pixels.
+		{"Trebuchet MS", "11", "16.5", 124, []float64{12.75, 18}, []float64{95, 135}},
 	} {
 		styles := strings.Replace(strings.Replace(minimalStyles, "Test Sans", tc.family, 1), `<sz val="11"/>`, `<sz val="`+tc.size+`"/>`, 1)
 		var rows strings.Builder

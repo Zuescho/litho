@@ -351,6 +351,7 @@ func (r *reader) measureNormalFont() {
 	}
 	if face := r.fonts.Match(style); face != nil {
 		r.standardPrinted, r.standardScreen = standardRow(face.Metrics(1), f.Size)
+		r.standardPrinted, r.standardScreen = pixelStandardRow(face, f.Size, r.standardPrinted, r.standardScreen)
 	}
 	if len(f.Families) > 0 && !f.Bold && !f.Italic {
 		if row, ok := deviceStandardRows[deviceFace{strings.ToLower(f.Families[0]), f.Size}]; ok {
@@ -452,6 +453,35 @@ func standardRow(m text.Metrics, size float64) (float64, float64) {
 	screen := 2 + math.Round(float64(m.Ascent*em)) + math.Round(float64(m.Descent*em)) + math.Floor(float64(m.LineGap*em)+1e-9)
 	if !numeric.Positive(printed) || !numeric.Positive(screen) {
 		return calibriStandardPrinted, calibriStandardScreen
+	}
+	return printed, screen
+}
+
+// pixelStandardRow returns the standard row height, in printer and screen
+// pixels, of a Normal font of size points drawn with face: on each device
+// for which the face records its pixel extent at the font's size in that
+// device's pixels ([text.Face.PixelExtent]), that extent plus the cell's
+// insets, 8 printer pixels and 2 screen ones; printed and screen, what
+// [standardRow] gives from the face's metrics, elsewhere. GDI sizes a
+// font from the extent, and Excel's row from GDI's height.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/xlsx: Styles.xlsx, Normal font Trebuchet MS 11, prints its
+//     rows without a height 124 printer pixels apart, 8 plus the 91 and 25
+//     pixels of Trebuchet MS's VDMX entry at 92 pixels an em, where the
+//     rule from its metrics gives 132.
+//   - probe, xlsx: Courier New 10's 96 printer and 18 screen pixels, which
+//     Excel prints ([deviceStandardRows]), are 8 plus 65 and 23, and 2 plus
+//     12 and 4, its VDMX entries at 83 and 13 pixels an em.
+//   - poi/xlsx: DateFormatTests.xlsx, Normal font Verdana 10, prints 108,
+//     8 plus Verdana's 83 and 17 at 83 pixels an em.
+func pixelStandardRow(face *text.Face, size, printed, screen float64) (float64, float64) {
+	if yMax, yMin, ok := face.PixelExtent(int(math.Round(size / printerPixel))); ok && yMax-yMin > 0 {
+		printed = float64(8 + yMax - yMin)
+	}
+	if yMax, yMin, ok := face.PixelExtent(int(math.Round(float64(size * screenPixelsPerPoint)))); ok && yMax-yMin > 0 {
+		screen = float64(2 + yMax - yMin)
 	}
 	return printed, screen
 }
