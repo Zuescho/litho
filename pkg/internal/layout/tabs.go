@@ -273,18 +273,43 @@ func (e *engine) tabLeader(p *ifcPara, it *lineItem, word bool) *typeset.Text {
 		t.Glyphs = append(t.Glyphs, g)
 	}
 	if word && !it.rtl {
-		it.word = e.wordLeader(&t, it, cw, twip/twips)
+		it.word = e.wordLeader(&t, it, cw, wordLeaderPitch(cw))
 	}
 	return &t
 }
 
-// wordLeader is how Word sets the copies of a tab leader: pitch apart,
-// the advance of the leader's character truncated to a twip, on a grid
-// that starts at the page's left edge, so that the copies of the lines of
-// a table of contents stand in columns. The first copy stands on the
-// first grid point at or after the tab's start and the last on the last
-// grid point a pitch or more before the tab's end. A space of the leader's face opens
-// the copies at the tab's start and another follows the last: the leader
+// wordLeaderGrid is the step, in points, Word rounds the advance of a
+// leader's character to for the pitch of its copies ([wordLeaderPitch]).
+const wordLeaderGrid = 0.25
+
+// wordLeaderPitch returns the pitch Word sets the copies of a tab leader
+// at, for a character that advances adv points: the advance rounded to
+// the nearest quarter point, at least one quarter.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/TOC_field_f.docx and litho/docx
+//     fields-toc: Calibri 11, a period of 2.772 points, dots 2.75 apart.
+//   - openxmlsdk/docx Toc/TOC2.docx: Calibri 10.5, a period of 2.646
+//     points, dots 2.75 apart, where a twip-truncated pitch is 2.6.
+//   - libreoffice/docx ooxmlexport/FDO77715.docx: Georgia 11, 2.970
+//     points, dots 3.00 apart; fdo77129.docx: Segoe UI 12, 2.604 points,
+//     dots 2.50 apart; fdo69649.docx: Times New Roman 12, 3.000 points,
+//     dots 3.00 apart.
+//   - poi/docx stress011.docx: Times New Roman 14, 3.5 points, 3.5 apart.
+//   - libreoffice/docx ooxmlexport/fdo69649.docx: Lucida Sans Unicode 12,
+//     a period of 3.792 points, dots 4.00 apart, the one face whose pitch
+//     is not its rounded advance.
+func wordLeaderPitch(adv float64) float64 {
+	return max(math.Round(adv/wordLeaderGrid), 1) * wordLeaderGrid
+}
+
+// wordLeader is how Word sets the copies of a tab leader: pitch apart
+// ([wordLeaderPitch]), on a grid that starts at the page's left edge, so
+// that the copies of the lines of a table of contents stand in columns.
+// The first copy stands on the first grid point at or after the tab's
+// start and the last on the last grid point a pitch or more before the
+// tab's end. A space of the leader's face opens the copies at the tab's start and another follows the last: the leader
 // reads as a word of its own between the text on either side, as Word's
 // text does. ISO 32000-1, 14.8.2.5 asks for word breaks stated by space
 // characters. Writer spreads the copies over the whole tab and states no
@@ -314,9 +339,8 @@ type wordLeader struct {
 }
 
 // wordLeader returns how Word sets the copies of t, the leader run of the
-// tab item it, whose character advances adv points and pitch once
-// truncated to a twip; nil when the leader's face has no space, t then
-// keeping Writer's copies.
+// tab item it, whose character advances adv points, pitch apart; nil when
+// the leader's face has no space, t then keeping Writer's copies.
 func (e *engine) wordLeader(t *typeset.Text, it *lineItem, adv, pitch float64) *wordLeader {
 	para, _, err := e.shape([]text.ParagraphRun{{Text: " ", Style: e.textStyle(it.box.st, it.box.lang)}}, text.ParagraphOptions{})
 	if err != nil {

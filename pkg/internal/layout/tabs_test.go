@@ -321,6 +321,35 @@ func TestTabs_WordLeaders(t *testing.T) {
 	}
 }
 
+// TestTabs_WordLeaderPitch sets the copies of a Word leader a pitch of
+// the character's advance rounded to the nearest quarter point apart
+// ([wordLeaderPitch]): an Ahem period of 7.95 points, which a twip keeps
+// whole, stands 8 points from the next.
+func TestTabs_WordLeaderPitch(t *testing.T) {
+	st := officeSty([]css.TabStop{stop(145, css.TabRight, css.TabLeaderDots)}, func(s *css.Style) {
+		s.WordRules = 15
+		s.FontSize = 7.95
+	})
+	res := run(t, doc(el(st, txt(st, "T\t9"))), page(203, 50))
+	var dots []float64
+	for _, g := range glyphsOf(res, 1) {
+		if g.text == "." {
+			dots = append(dots, g.x*css.Pt)
+		}
+	}
+	if len(dots) < 2 {
+		t.Fatalf("%d copies, want several", len(dots))
+	}
+	for i := 1; i < len(dots); i++ {
+		if d := dots[i] - dots[i-1]; math.Abs(d-8) > 1e-6 {
+			t.Fatalf("copies %v points apart at %d, want 8", d, i)
+		}
+	}
+	if math.Abs(math.Mod(dots[0], 8)) > 1e-6 && math.Abs(math.Mod(dots[0], 8)-8) > 1e-6 {
+		t.Errorf("first copy at %v points, want a multiple of the pitch", dots[0])
+	}
+}
+
 // TestTabs_Bar draws a bar stop as Word does: a rule barRuleWidth wide,
 // centred barRuleOffset past the stop, down each line, the paragraph's
 // last line's on through the space after the paragraph; the tab goes on
