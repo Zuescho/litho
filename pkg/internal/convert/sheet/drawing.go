@@ -11,6 +11,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/chart"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -107,15 +108,15 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 				// reaches the page ([chart.RenderPart]).
 				content, culled = pageCull{pad: pad}.part(chart.RenderPart(b.ctx, b.fonts, d.Chart, r, shown), typeset.Identity, shown)
 				if o := d.Overlay; o != nil && o.Vector != nil {
-					over, c := pageCull{text: true, pad: pad}.part(o.Vector(b.ctx, r), typeset.Identity, shown)
+					over, c := b.vector(o, r, shown, pageCull{text: true, pad: pad})
 					content, culled = append(content, over...), culled || c
 				}
 			case pic.Vector != nil && d.Chart == nil:
 				// A shape's text cut by the page's edge is written on the
 				// pages it shows on, and only there ([pageCull]).
-				content, culled = pageCull{text: true, pad: pad}.part(pic.Vector(b.ctx, r), typeset.Identity, shown)
+				content, culled = b.vector(pic, r, shown, pageCull{text: true, pad: pad})
 			case pic.Vector != nil:
-				content, culled = pageCull{pad: pad}.part(pic.Vector(b.ctx, r), typeset.Identity, shown)
+				content, culled = b.vector(pic, r, shown, pageCull{pad: pad})
 			default:
 				content = []typeset.Fragment{&typeset.Image{Rect: r, Source: pic.Source}}
 			}
@@ -155,6 +156,30 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		}
 	}
 	return out, figs, links
+}
+
+// vector returns the fragments of the vector picture pic drawn into r,
+// for a region that shows shown, without what c leaves out of them, and
+// reports whether c left anything out ([pageCull.part]).
+//
+// The picture lays its text out uncharged ([limits.WithLayoutRuns]), and
+// the page is charged the glyph runs it keeps ([typeset.TextHeld]), which
+// it gives back as it is handed over: a picture drawn on each page it
+// reaches lays all its text out on each, and the runs a page leaves out
+// would otherwise stay charged until the conversion ends. A refused
+// charge stops the conversion at its next checkpoint.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: 1,000 text boxes 400 rows tall, each holding 40
+//     paragraphs that fit it, over 14 pages, each page laying out the
+//     text of every box, were refused at the default budget, charged for
+//     every run a page left out; charged for the runs each page keeps,
+//     they print, in 26.6 s.
+func (b *pageBuilder) vector(pic *layout.Picture, r, shown typeset.Rect, c pageCull) ([]typeset.Fragment, bool) {
+	content, culled := c.part(pic.Vector(limits.WithLayoutRuns(b.ctx), r), typeset.Identity, shown)
+	limits.BudgetFrom(b.ctx).Take(1, typeset.TextHeld(&typeset.Page{Content: content}), "glyph runs")
+	return content, culled
 }
 
 // inBlackAndWhite returns copies of the fragments of a shape as a sheet
