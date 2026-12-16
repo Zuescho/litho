@@ -180,12 +180,13 @@ func clampSide(v float64) float64 {
 }
 
 // drawingCells returns the cells a drawing's box covers, its painted box
-// when it has one (Drawing.Painted), as Calc extends the print range to a
-// drawing's bounding box (ScDrawLayer::GetPrintArea); false for an empty
-// box. Under Excel's rules the box covers the cell its bottom-right
-// corner touches too, at that cell's top or left edge: Excel extends a
-// sheet's print range to a drawing's end cell even when the drawing stops
-// at its edge. A drawing that fills its cell (Drawing.InCell) covers
+// when it has one (Drawing.Painted, Drawing.Reach, [grid.paintedBox]), as
+// Calc extends the print range to a drawing's bounding box
+// (ScDrawLayer::GetPrintArea) and Excel to what a drawing paints past its
+// anchors; false for an empty box. Under Excel's rules the box covers the
+// cell its bottom-right corner touches too, at that cell's top or left
+// edge: Excel extends a sheet's print range to a drawing's end cell even
+// when the drawing stops at its edge. A drawing that fills its cell (Drawing.InCell) covers
 // that cell alone.
 //
 // # Corpus evidence
@@ -200,6 +201,13 @@ func clampSide(v float64) float64 {
 //     from D5 to F14 and turned so it paints within columns B to D,
 //     prints columns A to E on one A4 page: column F, which its anchors
 //     reach, would take a second.
+//   - probe, xlsx: x61a-painted-extent, seven sheets of one rectangle
+//     anchored about 5 points above a page break, prints a second page
+//     holding what the rectangle paints past the break when it is turned
+//     30 or 60 degrees, under an isometric camera, over a 40-point hard
+//     shadow or inside a 24-point outline, and when turned 30 degrees
+//     beside a column break (14 pages): the second page shows 3.5 to
+//     35.2 points of it, as far as the geometry reaches.
 func (g *grid) drawingCells(d *Drawing) (Range, bool) {
 	rc := g.drawingRect(d)
 	if rc.Width <= 0 && rc.Height <= 0 {
@@ -210,12 +218,12 @@ func (g *grid) drawingCells(d *Drawing) (Range, bool) {
 		return Range{FirstRow: r, LastRow: r, FirstColumn: c, LastColumn: c}, true
 	}
 	var limit int
+	p, painted := g.paintedBox(d, rc)
+	if painted {
+		rc = p
+	}
 	switch {
-	case d.Painted != nil && !d.Absolute && numeric.Finite(d.Painted.X) && numeric.Finite(d.Painted.Y):
-		x, y := g.anchorPoint(d.From, d.Unbounded)
-		p := d.Painted
-		dx, dy := min(max(p.X, -maxSide), maxSide), min(max(p.Y, -maxSide), maxSide)
-		rc = typeset.Rect{X: max(x+dx, 0), Y: max(y+dy, 0), Width: clampSide(p.Width), Height: clampSide(p.Height)}
+	case painted && !d.Absolute:
 		limit = min(max(d.From.Row, 0)+maxDrawingRows, maxRows-1)
 	case d.Absolute:
 		// A bottom edge past the sheet, infinite or not a number looks
@@ -239,6 +247,43 @@ func (g *grid) drawingCells(d *Drawing) (Range, bool) {
 	r.LastRow = max(r.LastRow, r.FirstRow)
 	r.LastColumn = max(r.LastColumn, r.FirstColumn)
 	return r, true
+}
+
+// paintedBox returns the box a drawing whose anchors' box is rc paints
+// on the sheet, in layout coordinates, where it differs from rc: its
+// Painted box from the point From places, or the box its Reach returns
+// for rc, kept from the last call for the same rc. False for a drawing
+// that paints within rc.
+func (g *grid) paintedBox(d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
+	switch {
+	case d.Painted != nil && !d.Absolute && numeric.Finite(d.Painted.X) && numeric.Finite(d.Painted.Y):
+		p := d.Painted
+		dx, dy := min(max(p.X, -maxSide), maxSide), min(max(p.Y, -maxSide), maxSide)
+		return typeset.Rect{X: max(rc.X+dx, 0), Y: max(rc.Y+dy, 0), Width: clampSide(p.Width), Height: clampSide(p.Height)}, true
+	case d.Painted != nil || d.Reach == nil:
+		return typeset.Rect{}, false
+	}
+	if m, ok := g.reached[d]; ok && m.box == rc {
+		return m.out, m.ok
+	}
+	out, ok := d.Reach(rc)
+	if ok && numeric.Finite(out.X) && numeric.Finite(out.Y) {
+		x, y := min(max(out.X, 0), maxSide), min(max(out.Y, 0), maxSide)
+		out = typeset.Rect{X: x, Y: y, Width: clampSide(out.X + out.Width - x), Height: clampSide(out.Y + out.Height - y)}
+	} else {
+		out, ok = typeset.Rect{}, false
+	}
+	if g.reached == nil {
+		g.reached = map[*Drawing]reachedBox{}
+	}
+	g.reached[d] = reachedBox{box: rc, out: out, ok: ok}
+	return out, ok
+}
+
+// reachedBox is the box a drawing's Reach returned for its anchors' box.
+type reachedBox struct {
+	box, out typeset.Rect
+	ok       bool
 }
 
 // maxDrawingRows bounds how many rows below its anchor a one-cell

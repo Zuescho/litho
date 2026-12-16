@@ -330,3 +330,70 @@ func TestPageCull(t *testing.T) {
 		}
 	})
 }
+
+// TestPlan_DrawingReach locks the pages of a drawing that paints past its
+// anchors ([Drawing.Reach]): a page its painted box reaches past a manual
+// break prints, and draws the drawing in the anchors' box it is given;
+// one that paints within its anchors prints a page alone.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x61a-painted-extent prints a second page for each of
+//     six rectangles anchored above a page break that paint past it.
+func TestPlan_DrawingReach(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		reach float64
+		want  int
+	}{{"within", 0, 1}, {"past", 20, 2}} {
+		t.Run(tc.name, func(t *testing.T) {
+			var drawn []typeset.Rect
+			pic := &layout.Picture{Width: 40, Height: 20, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+				drawn = append(drawn, r)
+				return []typeset.Fragment{&typeset.Path{Ops: rectOps(r.X, r.Y+r.Height, r.Width, tc.reach), Fill: &typeset.Fill{Color: typeset.Color{A: 1}}}}
+			}}
+			sh := &Sheet{Name: "S", Page: a4(), Rows: []Row{{Index: 0, Cells: []Cell{numCell(0, 1, nil)}}}}
+			sh.Page.RowBreaks = []int{16}
+			d := Drawing{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1, DY: 5}, Shape: true, Picture: pic}
+			if tc.reach > 0 {
+				d.Reach = func(box typeset.Rect) (typeset.Rect, bool) {
+					return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + tc.reach}, true
+				}
+			}
+			sh.Drawings = []Drawing{d}
+			doc := newDoc(sh)
+			doc.ExcelRules = true
+			if n := len(convert(t, doc, office.Options{}).Pages); n != tc.want || len(drawn) != tc.want {
+				t.Errorf("%d pages, drawn %d times, want %d", n, len(drawn), tc.want)
+			}
+		})
+	}
+}
+
+// TestDrawingCells_Reach locks the cells a drawing with a Reach covers:
+// the rows its painted box reaches, on a sheet printed at its scale and
+// on one fitted to a page across, whose fit counts them.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: shapes_textboxes, fitted to a page, prints its turned
+//     box whole below the last row its cells and anchors reach.
+func TestDrawingCells_Reach(t *testing.T) {
+	for _, fit := range []bool{false, true} {
+		sh := &Sheet{Name: "S", Page: a4()}
+		if fit {
+			sh.Page.Scale, sh.Page.FitWidth = 0, 1
+		}
+		sh.Drawings = []Drawing{{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1}, Shape: true, Reach: func(box typeset.Rect) (typeset.Rect, bool) {
+			return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + 20}, true
+		}}}
+		doc := newDoc(sh)
+		doc.ExcelRules = true
+		g := newGrid(t.Context(), doc, sh)
+		// The anchors end at the top of row 15; 20 points more, at
+		// 12.78-point rows, reach into row 16.
+		if r, ok := g.drawingCells(&sh.Drawings[0]); !ok || r.LastRow != 16 {
+			t.Errorf("fitted %t: cells %+v %t, want last row 16", fit, r, ok)
+		}
+	}
+}

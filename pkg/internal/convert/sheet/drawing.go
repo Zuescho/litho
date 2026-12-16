@@ -73,6 +73,12 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		}
 		drawn, linked := false, false
 		pad := drawnPad(b.p.sp.zoom)
+		// reach is how far past its anchors' box the drawing paints, so
+		// a region its painted box reaches prints it.
+		var reach [4]float64
+		if p, ok := g.paintedBox(d, rc); ok {
+			reach = [4]float64{max(rc.X-p.X, 0), max(rc.Y-p.Y, 0), max(p.X+p.Width-rc.X-rc.Width, 0), max(p.Y+p.Height-rc.Y-rc.Height, 0)}
+		}
 		for _, rg := range regs {
 			// The drawing's box in the region's coordinates.
 			x := rg.x0 + rc.X - g.layoutColX(rg.cols.first)
@@ -87,7 +93,8 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 				x = rg.x0 + rg.w - (left + width - g.layoutColX(rg.cols.first)) - (left - rc.X)
 			}
 			y := rg.y0 + rc.Y - g.layoutRowY(rg.rows.first)
-			if x >= rg.x0+rg.w || y >= rg.y0+rg.h || before(x+rc.Width, rg.x0, rc.Width) || before(y+rc.Height, rg.y0, rc.Height) {
+			if x-reach[0] >= rg.x0+rg.w || y-reach[1] >= rg.y0+rg.h ||
+				before(x+rc.Width+reach[2], rg.x0, rc.Width+reach[0]+reach[2]) || before(y+rc.Height+reach[3], rg.y0, rc.Height+reach[1]+reach[3]) {
 				continue
 			}
 			r := typeset.Rect{X: x, Y: y, Width: rc.Width, Height: rc.Height}

@@ -85,6 +85,9 @@ type grid struct {
 	overflowBudget int
 	// overflows caches the last column each text cell reaches.
 	overflows map[[2]int]int
+	// reached caches the box each drawing's Reach returned
+	// ([grid.paintedBox]), nil until the first.
+	reached map[*Drawing]reachedBox
 }
 
 // newGrid indexes the sheet sh of doc, with its conditional formats,

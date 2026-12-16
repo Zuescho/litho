@@ -1033,6 +1033,13 @@ type Drawing struct {
 	// a shape its anchors size unturned and its transform turns. The
 	// print range reaches the painted box, not the anchors'.
 	Painted *typeset.Rect
+	// Reach, when not nil and Painted is nil, returns the box a drawing
+	// whose anchors place it at box covers, in box's coordinates: box and
+	// what the drawing paints past it, a shape turned, projected by a 3-D
+	// camera, outlined or shadowed past its anchors. False when it paints
+	// nothing past box. The print range reaches that box, as it reaches
+	// Painted, and every page it reaches prints the drawing.
+	Reach func(box typeset.Rect) (typeset.Rect, bool)
 	// Field, when not nil, is the interactive form field the drawing, a
 	// form control, becomes when the conversion writes them (office.Options
 	// FormFields); without, Picture draws it whole.
