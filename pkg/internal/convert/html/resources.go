@@ -501,26 +501,33 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 			return pic, nil
 		}
 	}
-	// A turned picture is encoded from the copy imagefile.OrientImage
-	// draws, gray for a gray one and RGBA otherwise, which EncodeImage
-	// releases.
-	model := cfg.ColorModel
-	if orient > 1 && model != color.GrayModel {
-		model = color.RGBAModel
-	}
-	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, model)
+	img, err := imagefile.Decode(ctx, data)
 	if err != nil {
-		return nil, err
-	}
-	img, _, err := imagefile.Decode(data)
-	if err != nil {
-		mem.Release(charged)
+		if limits.Stops(err) {
+			return nil, err
+		}
 		return nil, pictureDataError{fmt.Errorf("decoding the %s image: %w", format, err)}
 	}
-	oriented, err := imagefile.OrientImage(ctx, img, orient)
-	if err != nil {
-		mem.Release(charged)
-		return nil, err
+	oriented := img
+	if orient > 1 {
+		// A turned picture is encoded from the copy imagefile.OrientImage
+		// draws, gray for a gray one and RGBA otherwise, which EncodeImage
+		// releases; the decoded picture is given back once it is copied.
+		model := color.Model(color.RGBAModel)
+		if _, gray := img.(*image.Gray); gray {
+			model = color.GrayModel
+		}
+		charged, err := mem.ChargePicture(cfg.Width, cfg.Height, model)
+		if err != nil {
+			typeset.ReleaseImage(ctx, img)
+			return nil, err
+		}
+		oriented, err = imagefile.OrientImage(ctx, img, orient)
+		typeset.ReleaseImage(ctx, img)
+		if err != nil {
+			mem.Release(charged)
+			return nil, err
+		}
 	}
 	var src *typeset.ImageSource
 	if icc != nil {

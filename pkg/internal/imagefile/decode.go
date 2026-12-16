@@ -2,6 +2,7 @@ package imagefile
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"image"
 	_ "image/gif"  // registers GIF with image.Decode
@@ -12,6 +13,8 @@ import (
 	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
 	"golang.org/x/image/tiff"   // registers TIFF with image.Decode
 	_ "golang.org/x/image/webp" // registers WebP with image.Decode
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // DecodeConfig returns the colour model and size of the picture data and
@@ -22,30 +25,69 @@ func DecodeConfig(data []byte) (image.Config, string, error) {
 }
 
 // Decode decodes the picture data as image.Decode does, through the
-// decoders [DecodeConfig] names, its size checked by the caller first. A
-// TIFF file is decoded through the guard of its first page: a strip of
+// decoders [DecodeConfig] names, charging ctx's memory budget for it
+// before a byte of it is decoded. The picture returned stays charged, by
+// the layout of its colour model ([limits.PixelCost]), for the caller to
+// give back with typeset.EncodeImage or typeset.ReleaseImage once it drops
+// it; on an error nothing stays charged. It returns the budget's refusal
+// as it is and a decoder's error as the decoder words it.
+//
+// A TIFF file is decoded through the guard of its first page: a strip of
 // more rows than the page is read as the page's rows, which TIFF 6.0,
 // section 8 makes the same image, so that golang.org/x/image/tiff bounds
 // what one strip inflates to by the page's pixels; a tile far larger than
 // the page is refused.
-func Decode(data []byte) (image.Image, string, error) {
+func Decode(ctx context.Context, data []byte) (image.Image, error) {
+	cfg, _, err := DecodeConfig(data)
+	if err != nil {
+		return nil, err
+	}
+	mem := limits.BudgetFrom(ctx)
+	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
+	if err != nil {
+		return nil, err
+	}
+	img, err := decode(data)
+	if err != nil {
+		mem.Release(charged)
+		return nil, err
+	}
+	// The charge stays at what the picture's own layout costs, the bytes
+	// ReleaseImage gives back: a frame's palette, not the file's, says
+	// what a GIF picture holds.
+	b := img.Bounds()
+	held := int64(b.Dx()) * int64(b.Dy()) * limits.PixelCost(img.ColorModel())
+	switch {
+	case held < charged:
+		mem.Release(charged - held)
+	case held > charged:
+		if err := mem.Charge(held-charged, "decoded pictures"); err != nil {
+			mem.Release(charged)
+			return nil, err
+		}
+	}
+	return img, nil
+}
+
+// decode is [Decode] without the budget.
+func decode(data []byte) (image.Image, error) {
 	if Sniff(data) != TIFF {
-		return image.Decode(bytes.NewReader(data))
+		img, _, err := image.Decode(bytes.NewReader(data))
+		return img, err
 	}
 	t, err := readTIFFHeader(data)
 	if err != nil {
-		return nil, "", malformed("TIFF header", err)
+		return nil, malformed("TIFF header", err)
 	}
 	entries, _, err := t.ifd(t.first)
 	if err != nil {
-		return nil, "", malformed("TIFF", err)
+		return nil, malformed("TIFF", err)
 	}
 	view, err := t.guardedView(t.first, entries)
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	img, err := tiff.Decode(view)
-	return img, "tiff", err
+	return tiff.Decode(view)
 }
 
 // guardedView returns [tiffData.blockView]'s view of the page whose IFD

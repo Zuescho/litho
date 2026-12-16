@@ -603,17 +603,11 @@ func (r *reader) decodePicture(img *odf.Element) *layout.Picture {
 			return pic
 		}
 	}
-	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
+	im, err := imagefile.Decode(r.ctx, data)
 	if err != nil {
 		if r.stop(err) {
 			return nil
 		}
-		r.warn("picture-pixels", warn.LimitReached, warn.Omitted, fmt.Sprintf("a picture is not drawn: %v", err))
-		return nil
-	}
-	im, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		mem.Release(charged)
 		r.warn("picture-decode", warn.PictureUnreadable, warn.Omitted, fmt.Sprintf("a %s picture does not decode", format))
 		return nil
 	}

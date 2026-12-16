@@ -136,13 +136,11 @@ func DecodePicture(ctx context.Context, data []byte, fonts *text.Fonts, name str
 			return pic, nil
 		}
 	}
-	charged, err := mem.ChargePicture(cfg.Width, cfg.Height, cfg.ColorModel)
+	img, err := imagefile.Decode(ctx, data)
 	if err != nil {
-		return nil, err
-	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		mem.Release(charged)
+		if limits.Stops(err) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("decoding the %s picture: %w", format, err)
 	}
 	src, err := typeset.EncodeImage(ctx, img)

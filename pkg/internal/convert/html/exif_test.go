@@ -2,6 +2,7 @@ package html
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"image"
 	"image/jpeg"
@@ -10,8 +11,10 @@ import (
 
 	"github.com/gotenberg/litho/internal/imagetest"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 // exifSegment returns an APP1 segment whose IFD0 holds the orientation o,
@@ -115,5 +118,27 @@ func TestPrepare_DrawsTheLargestIcon(t *testing.T) {
 	}
 	if !hasWarning(p.warnings, warn.LimitReached, "bomb.ico") || !hasWarning(p.warnings, warn.PictureUnreadable, "outside.ico") {
 		t.Errorf("warnings %+v, want the bomb at the cap and the other unreadable", p.warnings)
+	}
+}
+
+// TestDecodePicture_ChargesATurnedPictureBesideItsCopy locks that a
+// picture turned by its EXIF orientation is charged while it decodes and
+// while its turned copy is drawn, both pictures live at once.
+func TestDecodePicture_ChargesATurnedPictureBesideItsCopy(t *testing.T) {
+	t.Parallel()
+	const w, h = 256, 128
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewYCbCr(image.Rect(0, 0, w, h), image.YCbCrSubsampleRatio444), nil); err != nil {
+		t.Fatal(err)
+	}
+	ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+	defer done()
+	r := newResources(fstest.MapFS{"t.jpg": {Data: withEXIF(buf.Bytes(), exifSegment(binary.BigEndian, 6))}})
+	if _, err := r.decodePicture(ctx, rootPrefix+"t.jpg"); err != nil {
+		t.Fatal(err)
+	}
+	// Y'CbCr decodes at three bytes a pixel and the RGBA copy takes four.
+	if peak := mem.Peak(); peak < 7*w*h {
+		t.Errorf("a turned picture of %d pixels peaks at %d bytes charged", w*h, peak)
 	}
 }
