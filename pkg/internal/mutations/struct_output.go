@@ -590,6 +590,10 @@ func kidsValue(kids ast.PdfArray) ast.PdfObject {
 // the output does not hold describes nothing in it. Copying an entry's
 // elements can copy content naming a key of its own, an object reference's
 // annotation or XObject, so the keys are read again until none is new.
+//
+// Each reading lists and orders every object copied for s, a million for a
+// large source, so settle checks ctx before each and returns ctx's error once
+// ctx is done.
 func (t *structOutput) settle(ctx context.Context, s *structSource) error {
 	base := t.nextKey
 
@@ -608,6 +612,9 @@ func (t *structOutput) settle(ctx context.Context, s *structSource) error {
 	seen := make(map[int]bool)
 	maxKey := s.nextKey - 1
 	for range maxStructTreeDepth {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("carrying the parent tree: %w", err)
+		}
 		var fresh []int
 		for _, num := range copiedObjects(s.copier, s.pageRefs) {
 			dict := structKeysOf(t.alloc, num)
@@ -649,6 +656,9 @@ func (t *structOutput) settle(ctx context.Context, s *structSource) error {
 		if base+key <= maxStructKey {
 			t.parentTree[base+key] = value
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("renumbering the structure keys: %w", err)
 	}
 	for _, num := range copiedObjects(s.copier, s.pageRefs) {
 		dict := structKeysOf(t.alloc, num)
