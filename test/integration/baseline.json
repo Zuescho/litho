@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T15:01:34Z",
+  "captured_at": "2026-12-16T16:43:28Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -37309,8 +37309,8 @@
     "libreoffice/pptx": {
       "features": {
         "diff": {
-          "matched": 276,
-          "mismatched": 5,
+          "matched": 278,
+          "mismatched": 3,
           "skipped": 30,
           "metrics": {
             "convert_error": 0,
@@ -37835,7 +37835,7 @@
               "text_f1": 1
             },
             "oox/tdf139618_ThemeColorTransparency.pptx": {
-              "layout": 0.5989,
+              "layout": 0.6113,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -38467,7 +38467,7 @@
               "text_f1": 1
             },
             "sd/multicol.pptx": {
-              "layout": 0.5702,
+              "layout": 0.804,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -38539,12 +38539,12 @@
               "text_f1": 1
             },
             "sd/n862510_4.pptx": {
-              "layout": 0.9381,
+              "layout": 0.9837,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0
+              "text_f1": 1
             },
             "sd/n90190.pptx": {
               "layout": 0.994,
@@ -46398,7 +46398,7 @@
               "text_f1": 1
             },
             "chart2/barchart_outend.xlsx": {
-              "layout": 0.9417,
+              "layout": 0.9821,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46494,7 +46494,7 @@
               "text_f1": 1
             },
             "chart2/chart_label_text_break.xlsx": {
-              "layout": 0.421,
+              "layout": 0.563,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -46550,11 +46550,11 @@
               "text_f1": 0.9615
             },
             "chart2/combined_chart_secondary_axis.xlsx": {
-              "layout": 0.8695,
+              "layout": 0.9714,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 1
             },
             "chart2/custom_data_label.xlsx": {
@@ -55881,12 +55881,12 @@
               "text_f1": 0.9406
             },
             "para-text-alignment": {
-              "layout": 0.4686,
+              "layout": 0.4744,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.8804
+              "text_f1": 0.8995
             },
             "run-highlight-shading": {
               "layout": 0.8563,
@@ -56263,7 +56263,7 @@
             "equations-basic": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.854, link recall 1.000, layout 0.180, strict 0.000, outline recall 1.000",
             "equations-structures": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.822, link recall 1.000, layout 0.664, strict 0.000, outline recall 1.000",
             "images-svg-linked": "unscored (dead end, web): Word for the web prints the PNG fallback of each SVG picture where Word shows the SVG, which litho draws",
-            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.835, link recall 1.000, layout 0.433, strict 0.000, outline recall 1.000",
+            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.901, link recall 1.000, layout 0.635, strict 0.000, outline recall 1.000",
             "intl-rtl-arabic": "unscored: the reference draws Arial-BoldMT, ArialMT, Calibri, Mangal, SakkalMajalla, TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.327, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "intl-rtl-hebrew": "unscored: the reference draws Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 0.250, link recall 1.000, layout 0.748, strict 0.000, outline recall 1.000",
             "intl-scripts": "unscored: the reference draws BrowalliaNew, Calibri, CambriaMath, SegoeUIEmoji, Verdana, which no fixture font draws as it does",
@@ -85483,8 +85483,8 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 209,
-          "mismatched": 5,
+          "matched": 211,
+          "mismatched": 3,
           "skipped": 35,
           "metrics": {
             "convert_error": 0,
@@ -86329,7 +86329,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/ForTestCase/header.docx": {
-              "layout": 0.9149,
+              "layout": 0.9326,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86489,7 +86489,7 @@
               "text_f1": 0.9014
             },
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanLetter_TP10192756.dotx": {
-              "layout": 0.5287,
+              "layout": 0.9296,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86641,11 +86641,11 @@
               "text_f1": 0.9811
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-picture.docx": {
-              "layout": 0.7057,
+              "layout": 0.8044,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 0.8467
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple.docx": {
@@ -86657,12 +86657,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple1.docx": {
-              "layout": 0.7259,
+              "layout": 0.9468,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
-              "text_f1": 0.8545
+              "strict": 1,
+              "text_f1": 0.9883
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-symbol.docx": {
               "layout": 0.9462,
@@ -87065,7 +87065,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/mixed_languages/Unit1Translation.docx": {
-              "layout": 0.8845,
+              "layout": 0.8843,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87105,7 +87105,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A5.docx": {
-              "layout": 0.9566,
+              "layout": 0.9509,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87121,7 +87121,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/landScape.docx": {
-              "layout": 0.9233,
+              "layout": 0.9205,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87129,7 +87129,7 @@
               "text_f1": 0.9259
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/margin.docx": {
-              "layout": 0.949,
+              "layout": 0.9437,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97756,8 +97756,8 @@
     "openxmlsdk/xlsx": {
       "features": {
         "diff": {
-          "matched": 50,
-          "mismatched": 2,
+          "matched": 51,
+          "mismatched": 1,
           "skipped": 2,
           "metrics": {
             "convert_error": 0,
@@ -97882,12 +97882,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/asSources/spreadsheet/Styles.xlsx": {
-              "layout": 0.6403,
+              "layout": 0.9746,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.75,
-              "text_f1": 0.9193
+              "strict": 1,
+              "text_f1": 0.9942
             },
             "v2FxTestFiles/asSources/spreadsheet/table.xlsx": {
               "layout": 0.9899,
@@ -98189,7 +98189,7 @@
           "score_tolerance": 0.02,
           "unscored": {
             "v2FxTestFiles/spreadsheet/O12_templates/DonutChart_TP10214150.xltx": "unscored: the reference draws TwCenMT-Bold, TwCenMT-Regular, which no fixture font draws as it does; pages 1 against 1, text F1 0.722, link recall 1.000, layout 0.507, strict 0.000, outline recall 1.000",
-            "v2FxTestFiles/spreadsheet/O12_templates/SimpleInvoice_TP10188486.xltx": "unscored: the reference draws Constantia, Constantia-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.959, link recall 1.000, layout 0.713, strict 0.000, outline recall 1.000"
+            "v2FxTestFiles/spreadsheet/O12_templates/SimpleInvoice_TP10188486.xltx": "unscored: the reference draws Constantia, Constantia-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.959, link recall 1.000, layout 0.718, strict 0.000, outline recall 1.000"
           }
         },
         "targets": {
@@ -115860,12 +115860,12 @@
               "text_f1": 1
             },
             "spreadsheet/54206.xlsx": {
-              "layout": 0.8706,
+              "layout": 0.9113,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.9795
+              "text_f1": 0.9865
             },
             "spreadsheet/54288-ref.xlsx": {
               "layout": 0.9907,
