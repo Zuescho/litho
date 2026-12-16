@@ -214,8 +214,13 @@ func glows(g *css.OfficeGlow) bool {
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for an
 //     outer shadow blurred 40 points and not moved, under a rectangle that
 //     ends 5.5 points above the break: its ink reaches 8.5 points below
-//     the second page's top margin. How far past the ink Excel counts is
-//     not measured; litho counts the whole radius it draws.
+//     the second page's top margin.
+//   - probe, xlsx: x63a-painted-extent-bounds prints a second page for the
+//     same shadow under a rectangle ending 30 points above the break, which
+//     the whole radius passes by 10 points and half of it does not reach;
+//     its fitblur, fitted to a page across with such a shadow 25 points
+//     left of column L's right edge, prints columns 37.68 points apart,
+//     the zoom that fits A to M, which the whole radius reaches.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for a
 //     red glow of 20 points round the same rectangle: its ink reaches 7.8
 //     points below the second page's top margin.
