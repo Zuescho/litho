@@ -37,6 +37,25 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 	return a
 }
 
+// overflowPunctuation reports whether the punctuation that ends a line of
+// a paragraph of the properties pp hangs past its end when it does not
+// fit ([css.Style.OverflowPunctuation]): unless overflowPunct is off
+// (ECMA-376 Part 1, 17.3.1.21), on when no level states it.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx,
+//     doNotCompress, no paragraph stating overflowPunct: Word ends a
+//     justified SimSun 12-point line with a fullwidth comma drawn whole
+//     past the right margin, 517.34 against 505.30 points, the text
+//     before it justified to the margin.
+//   - openxmlsdk/docx bullet/bullet-simple1.docx: a line ending in a
+//     fullwidth semicolon takes it although it needs 1.03 ems more than
+//     the line holds.
+func overflowPunctuation(pp paraProps) bool {
+	return pp.overflowPunct == nil || *pp.overflowPunct
+}
+
 // eastAsianSpacing reports whether Word puts its East Asian spacing in
 // the document: under useFELayout (17.15.3.3), or when the document
 // states no run defaults (rPrDefault), which Word fills with its own. Run

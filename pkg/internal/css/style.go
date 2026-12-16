@@ -2029,6 +2029,13 @@ type Style struct {
 	// of a run (see text.Style.WideLetterSpacing). It applies to the
 	// characters of the inline box that sets it. No CSS property sets it.
 	WideLetterSpacing bool
+	// OverflowPunctuation lets a fullwidth or ideographic comma or full
+	// stop, or a fullwidth colon or semicolon, that ends a line and does
+	// not fit on it hang past the line's end, drawn but neither fitted nor
+	// aligned, as Word lets the punctuation of a paragraph of
+	// w:overflowPunct hang (ECMA-376 Part 1, 17.3.1.21). It applies to the
+	// lines of a block container. No CSS property sets it.
+	OverflowPunctuation bool
 }
 
 // MakesListItem reports a style whose box is a list item, which has a

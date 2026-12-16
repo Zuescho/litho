@@ -566,9 +566,12 @@ type paraProps struct {
 	// between East Asian text and Latin letters, and digits
 	// ([wordAutospace]).
 	autoSpaceDE, autoSpaceDN *bool
-	borders                  map[string]*borderSpec
-	shading                  *css.Color
-	noShading                bool
+	// overflowPunct is 17.3.1.21: whether punctuation may hang past the
+	// end of a line ([css.Style.OverflowPunctuation]).
+	overflowPunct *bool
+	borders       map[string]*borderSpec
+	shading       *css.Color
+	noShading     bool
 	// tabsCut records that tab stops past [maxTabStops] were left out,
 	// here or in the properties merged into these.
 	tabsCut bool
@@ -630,6 +633,7 @@ func (p paraProps) merge(o *paraProps) paraProps {
 		{&p.snapToGrid, &o.snapToGrid},
 		{&p.autoSpaceDE, &o.autoSpaceDE},
 		{&p.autoSpaceDN, &o.autoSpaceDN},
+		{&p.overflowPunct, &o.overflowPunct},
 	} {
 		if *f.src != nil {
 			*f.dst = *f.src
@@ -767,6 +771,8 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 			p.autoSpaceDE = new(ooxml.Toggle(c))
 		case "autoSpaceDN":
 			p.autoSpaceDN = new(ooxml.Toggle(c))
+		case "overflowPunct":
+			p.overflowPunct = new(ooxml.Toggle(c))
 		case "pBdr":
 			p.borders = map[string]*borderSpec{}
 			for _, b := range c.Kids() {

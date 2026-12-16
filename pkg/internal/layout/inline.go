@@ -452,18 +452,24 @@ func keptAfterSolidus(st *css.Style, a rune) bool {
 }
 
 // hangsPunct reports whether character i of p is punctuation that may
-// hang past the end of a line of the block container root
-// ([css.Office.HangPunctuation]): an ideographic comma or full stop, or
-// a fullwidth comma or full stop, after which the line may break.
+// hang past the end of a line of the block container root, after which
+// the line may break: an ideographic comma or full stop, or a fullwidth
+// comma or full stop ([css.Office.HangPunctuation]), and under
+// [css.Style.OverflowPunctuation] a fullwidth colon or semicolon too.
 func (p *ifcPara) hangsPunct(root *box, i int) bool {
-	if root == nil || !root.st.HangPunctuation {
+	if root == nil || !root.st.HangPunctuation && !root.st.OverflowPunctuation {
 		return false
 	}
 	switch p.p.Rune(i) {
 	case '、', '。', '，', '．':
-		return i+1 >= p.p.Len() || p.allowed(i+1)
+	case '：', '；':
+		if !root.st.OverflowPunctuation {
+			return false
+		}
+	default:
+		return false
 	}
-	return false
+	return i+1 >= p.p.Len() || p.allowed(i+1)
 }
 
 // isPreservedSpace reports a space or tab that break-spaces keeps and

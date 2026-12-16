@@ -112,6 +112,39 @@ func TestLineBreak_HangPunctuation(t *testing.T) {
 	}
 }
 
+// TestLineBreak_OverflowPunctuation checks that, in a container of
+// css.Style.OverflowPunctuation, a fullwidth comma, full stop, colon or
+// semicolon that ends a line and does not fit on it hangs past the
+// line's end, where it would otherwise take the character before it to
+// the next line, and that Writer's css.Office.HangPunctuation hangs no
+// colon or semicolon. The DOCX converter's overflowPunctuation holds
+// Word's prints.
+func TestLineBreak_OverflowPunctuation(t *testing.T) {
+	overflow := func(s *css.Style) { s.OverflowPunctuation = true }
+	hang := func(s *css.Style) { s.HangPunctuation = true }
+	tests := []struct {
+		name string
+		st   *css.Style
+		text string
+		want []string
+	}{
+		{"hangs a fullwidth comma", sty(overflow), "漢字漢，漢", []string{"漢字漢，", "漢"}},
+		{"hangs a semicolon", sty(overflow), "漢字漢；漢", []string{"漢字漢；", "漢"}},
+		{"hangs a colon", sty(overflow), "漢字漢：漢", []string{"漢字漢：", "漢"}},
+		{"Writer hangs no semicolon", sty(hang), "漢字漢；漢", []string{"漢字", "漢；漢"}},
+		{"hangs no bracket", sty(overflow), "漢字漢）漢", []string{"漢字", "漢）漢"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := run(t, doc(el(tt.st, txt(tt.st, tt.text))), page(30, 100))
+			got, _ := lineTexts(res, 1)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("lines %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestLineBreak_KeepHangul checks that css.Office.KeepHangul keeps two
 // Hangul syllables on one line, Korean breaking at its spaces alone,
 // while ideographs still break between each other.
