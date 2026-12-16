@@ -151,6 +151,16 @@ func shadow(ctx context.Context, src *Source, sh *css.OfficeShadow, pixels *effe
 	return f, notes, err
 }
 
+// ShadowMap returns the map through which an outer shadow sh draws the
+// silhouette of a source whose bounds are b, before its blur ([Under]);
+// false for a shadow too transparent to draw.
+func ShadowMap(sh *css.OfficeShadow, b typeset.Rect) (typeset.Matrix, bool) {
+	if _, ok := opaqueEnough(sh.Color); !ok {
+		return typeset.Matrix{}, false
+	}
+	return shadowMatrix(sh, b), true
+}
+
 // glow draws a glow: the silhouette made opaque, grown and blurred by
 // rules ([Rules.GlowMask]), in its colour.
 func glow(ctx context.Context, src *Source, g *css.OfficeGlow, rules *Rules, pixels *effect.Page) (typeset.Fragment, Notes, error) {

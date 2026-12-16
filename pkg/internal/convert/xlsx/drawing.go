@@ -811,6 +811,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			grow = max(grow, l.style.LineWidth/2)
 		}
 	}
+	d.Reach = reach(leaves, grow)
 	out.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
 		// The leaves are clipped to the anchor's box and their outlines'
 		// outer half, but a turned one, which Excel draws whole about the
