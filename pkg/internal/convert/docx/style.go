@@ -60,7 +60,9 @@ func (d *document) blockStyle() *css.Style {
 //     SimSun 10.5-point characters a line as under doNotCompress
 //     (d70b-docx-compress-room-nocompress), the 40th needing 0.2 to 1.0
 //     em with one to four fullwidth commas in the line, and no comma
-//     narrowed.
+//     narrowed. d71a-docx-compress-room-fe and d71c-docx-compress-need-fe,
+//     the same under useFELayout in compatibility mode 15, print the same
+//     lines.
 func (d *document) blockOf() css.Style {
 	st := css.InitialValue()
 	st.Display = css.Block
@@ -69,10 +71,11 @@ func (d *document) blockOf() css.Style {
 	st.FontSize = defaultFontSize
 	st.TabSize = css.Pts(d.settings.defaultTab)
 	st.OverflowWrap = css.BreakWord
-	// Word compresses punctuation only under its East Asian layout, and
-	// trims the blank half of adjacent fullwidth punctuation, as CSS
-	// text-spacing-trim does, only where it compresses.
-	compress := d.settings.compressPunct && d.settings.eastAsianLayout
+	// Word compresses punctuation only under its East Asian layout in a
+	// compatibility mode before Word 2013's, and trims the blank half of
+	// adjacent fullwidth punctuation, as CSS text-spacing-trim does, only
+	// where it compresses.
+	compress := d.settings.compressPunct && d.settings.eastAsianLayout && d.settings.compat < 15
 	st.CompressPunctuation = compress
 	st.NoSpacingTrim = !compress
 	// Word sizes a line from its runs and keeps a paragraph's widows and

@@ -109,6 +109,10 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 // 17.15.3.3), Word's East Asian layout.
 const feLayout = `<w:compat><w:useFELayout/></w:compat>`
 
+// feLayout15 is useFELayout in Word 2013's compatibility mode (MS-DOCX,
+// 2.3.4 compatibilityMode 15).
+const feLayout15 = `<w:compat><w:useFELayout/><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>`
+
 // TestRuns_FullwidthPunctuation keeps adjacent fullwidth punctuation full
 // width in a Word document unless characterSpacingControl compresses
 // punctuation under useFELayout (see document.blockOf).
@@ -122,6 +126,7 @@ func TestRuns_FullwidthPunctuation(t *testing.T) {
 		{"doNotCompress", `<w:characterSpacingControl w:val="doNotCompress"/>`, true},
 		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout, false},
 		{"compressPunctuation without useFELayout", `<w:characterSpacingControl w:val="compressPunctuation"/>`, true},
+		{"compressPunctuation in mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -140,9 +145,9 @@ func TestRuns_FullwidthPunctuation(t *testing.T) {
 
 // TestParagraphs_CompressPunctuation narrows punctuation to fit a line
 // under characterSpacingControl compressPunctuation or
-// compressPunctuationAndJapaneseKana with useFELayout, and not under
-// doNotCompress, without the setting or without useFELayout (see
-// document.blockOf).
+// compressPunctuationAndJapaneseKana with useFELayout before compatibility
+// mode 15, and not under doNotCompress, without the setting, without
+// useFELayout or in mode 15 (see document.blockOf).
 func TestParagraphs_CompressPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -154,6 +159,7 @@ func TestParagraphs_CompressPunctuation(t *testing.T) {
 		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout, true},
 		{"and kana", `<w:characterSpacingControl w:val="compressPunctuationAndJapaneseKana"/>` + feLayout, true},
 		{"without useFELayout", `<w:characterSpacingControl w:val="compressPunctuation"/>`, false},
+		{"compatibility mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
