@@ -1921,10 +1921,20 @@ func checkTrueTypeEncoding(ctx context.Context, doc *document.Document, fontDict
 
 		// Non-symbolic TrueType must use MacRomanEncoding or WinAnsiEncoding.
 		rule := trueTypeEncodingNonSymbolicRule(profile)
+		// part1Values states the Encoding and containsDifferences arguments of
+		// ISO 19005-1, 6.3.7 t1. The later parts' message also states whether
+		// the differences are Unicode compliant, which veraPDF reports false
+		// for some fonts with no /Differences at all, so it is not stated.
+		part1Values := func(encoding any, differences bool) []any {
+			if PDFAPart(profile) != 1 || IsPDFUA(profile) {
+				return []any{unstated{}}
+			}
+			return []any{encoding, differences}
+		}
 		if rule.Specification != "" {
 			encObj, hasEnc := fontDict["Encoding"]
 			if !hasEnc {
-				results = append(results, failf(rule, "font %s on page %d has no Encoding", fontName, pageNum)...)
+				results = append(results, withValues(failf(rule, "font %s on page %d has no Encoding", fontName, pageNum), part1Values(nil, false)...)...)
 			} else {
 				// Encoding may be a name (direct) or dict with BaseEncoding.
 				encName, _ := document.ResolveName(ctx, doc, encObj)
@@ -1941,12 +1951,12 @@ func checkTrueTypeEncoding(ctx context.Context, doc *document.Document, fontDict
 						// base encoding and /Differences both fail it is reported once.
 						baseEnc, _ := document.ResolveName(ctx, doc, encDict["BaseEncoding"])
 						if baseEnc != "MacRomanEncoding" && baseEnc != "WinAnsiEncoding" {
-							results = append(results, failf(rule, "font %s on page %d BaseEncoding=%s", fontName, pageNum, baseEnc)...)
+							results = append(results, withValues(failf(rule, "font %s on page %d BaseEncoding=%s", fontName, pageNum, baseEnc), part1Values(nameEntryValue(encDict, "BaseEncoding"), knownKey(encDict, "Differences"))...)...)
 						} else if diffObj, hasDiff := encDict["Differences"]; hasDiff {
 							// Part 1: Differences is forbidden entirely. Parts 2+ allow
 							// it on the terms [nonSymbolicDifferencesProblem] checks.
 							if PDFAPart(profile) == 1 {
-								results = append(results, failf(rule, "font %s on page %d has Differences in encoding dict", fontName, pageNum)...)
+								results = append(results, withValues(failf(rule, "font %s on page %d has Differences in encoding dict", fontName, pageNum), part1Values(nameEntryValue(encDict, "BaseEncoding"), true)...)...)
 							} else if diffArr, diffErr := document.ResolveArray(ctx, doc, diffObj); diffErr == nil {
 								if problem := nonSymbolicDifferencesProblem(ctx, doc, fd, diffArr); problem != "" {
 									results = append(results, failf(rule, "font %s on page %d: %s", fontName, pageNum, problem)...)
@@ -1956,7 +1966,7 @@ func checkTrueTypeEncoding(ctx context.Context, doc *document.Document, fontDict
 					}
 				default:
 					// Invalid encoding name.
-					results = append(results, failf(rule, "font %s on page %d encoding=%s", fontName, pageNum, encName)...)
+					results = append(results, withValues(failf(rule, "font %s on page %d encoding=%s", fontName, pageNum, encName), part1Values(nameEntryValue(fontDict, "Encoding"), false)...)...)
 				}
 			}
 		}

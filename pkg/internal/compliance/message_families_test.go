@@ -570,3 +570,36 @@ func TestStreamRealLength(t *testing.T) {
 		})
 	}
 }
+
+// TestTrueTypeEncodingMessage pins the arguments the non-symbolic TrueType
+// encoding rule states under ISO 19005-1, and that the later parts, whose
+// message also judges the differences, state none.
+//
+// # Corpus evidence
+//
+//   - verapdf: "(Encoding = WinAnsiEncoding, Encoding entry contains a
+//     Differences = true)" and "(Encoding = null, ...= false)" at PDF/A-1b.
+func TestTrueTypeEncodingMessage(t *testing.T) {
+	ctx := context.Background()
+	const format = "A non-symbolic TrueType font encoding does not define a correct mapping to the Adobe Glyph List (Encoding = %s, Encoding entry contains a Differences = %s)"
+	tests := []struct {
+		name    string
+		font    ast.PdfDict
+		profile string
+		want    string
+	}{
+		{"no Encoding", ast.PdfDict{}, "PDF/A-1b", fmt.Sprintf(format, "null", "false")},
+		{"named", ast.PdfDict{"Encoding": ast.PdfName("Identity")}, "PDF/A-1b", fmt.Sprintf(format, "Identity", "false")},
+		{"Differences", ast.PdfDict{"Encoding": ast.PdfDict{"BaseEncoding": ast.PdfName("WinAnsiEncoding"), "Differences": ast.PdfArray{ast.PdfInt(32), ast.PdfName("space")}}}, "PDF/A-1b", fmt.Sprintf(format, "WinAnsiEncoding", "true")},
+		{"later part", ast.PdfDict{}, "PDF/A-2b", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			rule := trueTypeEncodingNonSymbolicRule(tc.profile)
+			got, ok := messageOf(checkTrueTypeEncoding(ctx, nopDoc(), tc.font, "F1", 1, tc.profile), rule)
+			if !ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
+			}
+		})
+	}
+}
