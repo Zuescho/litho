@@ -78,6 +78,13 @@ func TestRead_DrawingReach(t *testing.T) {
 			want:  &typeset.Rect{X: -20, Y: -20, Width: w + 40, Height: h + 40},
 		},
 		{
+			// A full reflection mirrors the shape about its bottom edge,
+			// grown by its 4-point blur.
+			name: "reflection", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
+			extra: `<a:effectLst><a:reflection blurRad="50800" stA="52000" endA="300" endPos="100000" dist="0" dir="5400000" sy="-100000" algn="bl" rotWithShape="0"/></a:effectLst>`,
+			want:  &typeset.Rect{X: -4, Y: 0, Width: w + 8, Height: 2*h + 4},
+		},
+		{
 			name: "transparent glow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
 			extra: `<a:effectLst><a:glow rad="254000"><a:srgbClr val="FF0000"><a:alpha val="0"/></a:srgbClr></a:glow></a:effectLst>`,
 		},

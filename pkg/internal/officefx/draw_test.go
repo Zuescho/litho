@@ -141,3 +141,16 @@ func TestUnder_ShadowSkewsBeforeScaling(t *testing.T) {
 		t.Errorf("shadow's top edge at %.2f, want 25, a quarter of the square above its bottom", top)
 	}
 }
+
+// TestReflectionMap locks the map of a full reflection aligned bottom
+// left: the bounds mirrored about their bottom edge, then moved dist down.
+func TestReflectionMap(t *testing.T) {
+	t.Parallel()
+	b := typeset.Rect{X: 10, Y: 10, Width: 40, Height: 20}
+	m := ReflectionMap(&css.OfficeReflection{SX: 1, SY: -1, Dist: 5, Dir: 90, Align: css.RectAlign{X: 0, Y: 1}}, b)
+	for _, c := range [][4]float64{{10, 10, 10, 55}, {50, 30, 50, 35}} {
+		if x, y := apply(m, c[0], c[1]); math.Abs(x-c[2]) > 1e-9 || math.Abs(y-c[3]) > 1e-9 {
+			t.Errorf("(%g, %g) maps to (%g, %g), want (%g, %g)", c[0], c[1], x, y, c[2], c[3])
+		}
+	}
+}

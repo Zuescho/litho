@@ -161,6 +161,13 @@ func ShadowMap(sh *css.OfficeShadow, b typeset.Rect) (typeset.Matrix, bool) {
 	return shadowMatrix(sh, b), true
 }
 
+// ReflectionMap returns the map through which a reflection r draws the
+// content of a source whose bounds are b, before its blur and its fade
+// ([Under]).
+func ReflectionMap(r *css.OfficeReflection, b typeset.Rect) typeset.Matrix {
+	return reflectionMatrix(r, b)
+}
+
 // glow draws a glow: the silhouette made opaque, grown and blurred by
 // rules ([Rules.GlowMask]), in its colour.
 func glow(ctx context.Context, src *Source, g *css.OfficeGlow, rules *Rules, pixels *effect.Page) (typeset.Fragment, Notes, error) {
