@@ -512,3 +512,28 @@ func TestRenderingIntentMessage(t *testing.T) {
 		t.Errorf("inline image: got %q, want %q", got, want)
 	}
 }
+
+// TestLangMessage pins the value the Language-Tag rules state: the /Lang
+// text as written, and "" for an empty one.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Value -pt of the Lang entry is not a Language-Tag" and
+//     "Value \"\" of the Lang entry is not a Language-Tag".
+func TestLangMessage(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct{ lang, want string }{
+		{"(-pt)", "Value -pt of the Lang entry is not a Language-Tag"},
+		{"()", `Value "" of the Lang entry is not a Language-Tag`},
+	} {
+		doc, cat := objsDocPDF(t,
+			"<< /Type /Catalog /Lang (en) /StructTreeRoot 2 0 R >>",
+			"<< /Type /StructTreeRoot /K 3 0 R >>",
+			"<< /Type /StructElem /S /P /P 2 0 R /Lang "+tc.lang+" >>",
+		)
+		got, ok := messageOf(validateStructureLangs(ctx, doc, cat, Rule_14289_1_7_2_t29), Rule_14289_1_7_2_t29)
+		if !ok || got != tc.want {
+			t.Errorf("%s: got %q, %v, want %q", tc.lang, got, ok, tc.want)
+		}
+	}
+}

@@ -40,6 +40,7 @@ func pdfaMarkedContentLang(ctx context.Context, doc *document.Document, catalog 
 			results = append(results, Violation{
 				Rule:    rule,
 				Context: fmt.Sprintf("lang=%s, page %d %s", strings.TrimSpace(document.DecodePdfString(lang)), pageNum, origin),
+				values:  []any{langValue(lang)},
 			})
 		}
 	})

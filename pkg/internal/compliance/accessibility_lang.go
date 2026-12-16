@@ -67,15 +67,19 @@ func markedContentLangCheck(ctx context.Context, doc *document.Document, profile
 		// Best-effort: a /Lang that resolves to a non-string is reported as the
 		// empty tag it decodes to, which fails the Language-Tag grammar just as
 		// the malformed value does.
-		lang, _ := document.ResolveString(ctx, doc, langObj)
+		lang, langErr := document.ResolveString(ctx, doc, langObj)
+		var value any = unstated{}
+		if langErr == nil {
+			value = langValue(lang)
+		}
 		// A /Lang present on a marked-content sequence must be a valid
 		// Language-Tag; for PDF/UA an empty value is invalid (UA-1 §7.2 t29
 		// / UA-2 §8.4.4 t2), unlike PDF/A where an empty text string is
 		// permitted. This pass runs only under PDF/UA (guarded above).
 		tag := strings.TrimSpace(document.DecodePdfString(lang))
 		if tag == "" || !IsValidUALangTag(lang) {
-			*results = append(*results, failf(rule,
-				"page %d: marked-content /Lang %q is not a valid language tag", pageNum, tag)...)
+			*results = append(*results, withValues(failf(rule,
+				"page %d: marked-content /Lang %q is not a valid language tag", pageNum, tag), value)...)
 		}
 	})}, true
 }
@@ -531,7 +535,7 @@ func langRequiredCheck(ctx context.Context, doc *document.Document, catalog ast.
 		// not the undeterminable-language path. Only a genuinely absent /Lang
 		// takes the determinability path below.
 		if langPresentButEmpty(ctx, doc, catalog) {
-			*results = failf(validRule, "catalog /Lang is empty")
+			*results = withValues(failf(validRule, "catalog /Lang is empty"), langEntryValue(ctx, doc, catalog))
 			return nil
 		}
 
@@ -556,7 +560,7 @@ func langRequiredCheck(ctx context.Context, doc *document.Document, catalog ast.
 	}
 
 	if !langEntryValid(ctx, doc, catalog) {
-		*results = failf(validRule, "lang=%s", catalogLang)
+		*results = withValues(failf(validRule, "lang=%s", catalogLang), langEntryValue(ctx, doc, catalog))
 		return nil
 	}
 
@@ -669,6 +673,22 @@ func langString(ctx context.Context, doc *document.Document, dict ast.PdfDict) (
 	}
 	str, isStr := resolved.(ast.PdfString)
 	return str, isStr
+}
+
+// langValue returns a /Lang text string as the message argument of the
+// Language-Tag rules: the text the string decodes to, as written.
+func langValue(s ast.PdfString) any {
+	return document.DecodePdfString(s)
+}
+
+// langEntryValue is [langValue] for the /Lang entry of dict, and a value
+// [argumentText] refuses when the entry is no string.
+func langEntryValue(ctx context.Context, doc *document.Document, dict ast.PdfDict) any {
+	s, ok := langString(ctx, doc, dict)
+	if !ok {
+		return unstated{}
+	}
+	return langValue(s)
 }
 
 // langPresentButEmpty reports whether dict carries a /Lang key that resolves to
@@ -864,7 +884,7 @@ func structureTreeLangCoverageCheck(ctx context.Context, doc *document.Document,
 	// Structure tree root /Lang provides fallback for all elements.
 	rootLang := resolveNonEmptyLang(ctx, doc, treeRoot)
 	if rootLang != "" && !langEntryValid(ctx, doc, treeRoot) {
-		*results = failf(validRule, "lang=%s, StructTreeRoot", rootLang)
+		*results = withValues(failf(validRule, "lang=%s, StructTreeRoot", rootLang), langEntryValue(ctx, doc, treeRoot))
 		return nil
 	}
 
@@ -900,7 +920,7 @@ func judgeStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 			// absent one. Report it and stop, so the element is not also counted
 			// toward the undeterminable-language path below.
 			if langPresentButEmpty(ctx, doc, elem) {
-				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("empty /Lang, %s", path)})
+				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("empty /Lang, %s", path), values: []any{langEntryValue(ctx, doc, elem)}})
 				return
 			}
 			elemLang := resolveNonEmptyLang(ctx, doc, elem)
@@ -908,7 +928,7 @@ func judgeStructureTreeLangCoverage(ctx context.Context, doc *document.Document,
 				// Validate format of this element's own /Lang. A malformed tag is
 				// still a present one, so it determines the language for veraPDF
 				// (Lang != null) and only the format rule fires.
-				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("lang=%s, %s", elemLang, path)})
+				results.add(Violation{Rule: validRule, Context: fmt.Sprintf("lang=%s, %s", elemLang, path), values: []any{langEntryValue(ctx, doc, elem)}})
 				return
 			}
 			if ancestorLang || elemLang != "" {
@@ -1552,11 +1572,11 @@ func validateStructureLangs(ctx context.Context, doc *document.Document, catalog
 			// A present-but-empty /Lang is an invalid Language-Tag for PDF/UA
 			// (this walk runs only under PDF/UA via checkAccessibilityGroup).
 			// UA-1 §7.2 t29 / UA-2 §8.4.4 t2.
-			results.add(Violation{Rule: rule, Context: fmt.Sprintf("empty /Lang, %s", path)})
+			results.add(Violation{Rule: rule, Context: fmt.Sprintf("empty /Lang, %s", path), values: []any{langValue(langStr)}})
 			return
 		}
 		if !IsValidUALangTag(langStr) {
-			results.add(Violation{Rule: rule, Context: fmt.Sprintf("lang=%s, %s", trimmed, path)})
+			results.add(Violation{Rule: rule, Context: fmt.Sprintf("lang=%s, %s", trimmed, path), values: []any{langValue(langStr)}})
 		}
 	})
 
@@ -1593,7 +1613,7 @@ func structParentLangViolations(ctx context.Context, vctx *validationCtx, rule R
 		if !ok || !invalid(s) {
 			continue
 		}
-		results = append(results, failf(rule, "lang=%s, %s", strings.TrimSpace(document.DecodePdfString(s)), v.where)...)
+		results = append(results, withValues(failf(rule, "lang=%s, %s", strings.TrimSpace(document.DecodePdfString(s)), v.where), langValue(s))...)
 	}
 	return results
 }

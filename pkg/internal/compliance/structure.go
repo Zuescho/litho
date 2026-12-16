@@ -2223,6 +2223,7 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 			results.add(Violation{
 				Rule:    rule,
 				Context: fmt.Sprintf("catalog lang=%s", strings.TrimSpace(document.DecodePdfString(langStr))),
+				values:  []any{langValue(langStr)},
 			})
 		}
 	}
@@ -2244,6 +2245,7 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 				results.add(Violation{
 					Rule:    rule,
 					Context: fmt.Sprintf("lang=%s, %s", strings.TrimSpace(document.DecodePdfString(langStr)), path),
+					values:  []any{langValue(langStr)},
 				})
 			}
 		})
