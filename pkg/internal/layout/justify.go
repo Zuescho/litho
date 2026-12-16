@@ -260,6 +260,41 @@ func punctRoom(p *ifcPara, w []float64, from, to int) float64 {
 	return min(room, most)
 }
 
+// pullsIn reports whether the punctuation that ends the line of
+// characters [start, end) of p, over points past its end, stays inside
+// it rather than hanging (css.Style.CompressPunctuation): when its own
+// blank half does not hold the overflow, the compressible punctuation
+// before it gives up the overflow, half an em of each at most, no cap a
+// line applying.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d72a-docx-hang-legacy, SimSun 10.5 points under
+//     useFELayout with no compatibility mode: a line of 39 ideographs'
+//     room holding two fullwidth commas and ending its 40th character
+//     with 。 narrows each comma by 5.25 points and ends 。 at the
+//     margin; with ” of Times New Roman, 4.66 points over, each comma by
+//     2.25. With half an em more room Word narrows neither comma, 。
+//     reaching past the margin by its blank half; with no comma, or a
+//     quarter of an em more room and no comma, the mark hangs whole.
+func pullsIn(p *ifcPara, start, end int, over float64, root *box) bool {
+	if root == nil || !root.st.CompressPunctuation {
+		return false
+	}
+	last := end - 1
+	size := p.styleAt(last).FontSize
+	if compressible(p.p.Rune(last), p.p.Advance(last), size) && over <= float64(size/2)+eps {
+		return false
+	}
+	room := 0.0
+	for i := start; i < last; i++ {
+		if size := p.styleAt(i).FontSize; compressible(p.p.Rune(i), p.p.Advance(i), size) {
+			room += float64(size / 2)
+		}
+	}
+	return room > 0 && over <= room+eps
+}
+
 // compressBreak returns where the line from start breaks when its
 // punctuation may narrow (css.Style.CompressPunctuation), end being
 // where it breaks at natural widths. The line takes more text when what

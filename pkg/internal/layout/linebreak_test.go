@@ -151,6 +151,41 @@ func TestLineBreak_OverflowPunctuation(t *testing.T) {
 	}
 }
 
+// TestLineBreak_PullIn checks that, in a container of
+// css.Style.CompressPunctuation and css.Style.OverflowPunctuation, the
+// punctuation that ends a line past its end stays inside when the
+// punctuation before it gives up the overflow, and hangs when it cannot
+// or its own blank half holds the overflow (see pullsIn).
+func TestLineBreak_PullIn(t *testing.T) {
+	both := func(s *css.Style) { s.CompressPunctuation, s.OverflowPunctuation, s.NoSpacingTrim = true, true, true }
+	tests := []struct {
+		name  string
+		width float64
+		text  string
+		// at is the position of the first line's last glyph, in px.
+		at float64
+	}{
+		{"two commas give an em", 50, "漢，漢，漢。漢", 40},
+		{"one comma gives too little", 50, "漢，漢漢漢。漢", 50},
+		{"own half holds the overflow", 55, "漢，漢，漢。漢", 50},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := sty(both)
+			res := run(t, doc(el(st, txt(st, tt.text))), page(tt.width, 100))
+			got, _ := lineTexts(res, 1)
+			if len(got) != 2 || got[1] != "漢" {
+				t.Fatalf("lines %q, want the last ideograph alone on the second", got)
+			}
+			first := texts(res, 1)[0]
+			gs := first.run.Glyphs
+			if x := (first.x + gs[len(gs)-1].X) / css.Pt; math.Abs(x-tt.at) > 0.01 {
+				t.Errorf("last glyph at %v px, want %v", x, tt.at)
+			}
+		})
+	}
+}
+
 // TestLineBreak_CompressPunctuation checks that, in a container of
 // css.Style.CompressPunctuation, a line takes the next ideograph when
 // the fullwidth closing punctuation before its end gives up the room it

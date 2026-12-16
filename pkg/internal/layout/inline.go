@@ -2207,7 +2207,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 		for i := start; i < end; i++ {
 			w += p.p.Advance(i)
 		}
-		if w > l.w+eps {
+		if w > l.w+eps && !pullsIn(p, start, end, w-l.w, s.root) {
 			l.hangW += p.p.Advance(end - 1)
 		}
 	}
