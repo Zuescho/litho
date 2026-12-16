@@ -512,6 +512,8 @@ func TestTextDecoration_OfficeUnderline(t *testing.T) {
 		{"powerpoint dotted of the thickness", css.DecorationDotted, css.PowerPointDotted, 0, css.Underline, []float64{2, 2}},
 		{"word dash", css.DecorationDashed, css.WordDash, 0, css.Underline, []float64{4, 2}},
 		{"powerpoint dash", css.DecorationDashed, css.PowerPointDash, 2.16, css.Underline, []float64{6.48, 4.32}},
+		{"word dash long", css.DecorationDashed, css.WordDashLong, 0, css.Underline, []float64{8, 4}},
+		{"powerpoint dash long", css.DecorationDashed, css.PowerPointDashLong, 3.6, css.Underline, []float64{25.2, 14.4}},
 		{"overline", css.DecorationDotted, css.WordDotted, 0, css.Overline, []float64{2, 2}},
 		{"none", css.DecorationDotted, css.OfficeUnderlineNone, 0, css.Underline, []float64{2, 2}},
 	}

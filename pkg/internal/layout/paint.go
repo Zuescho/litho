@@ -2626,6 +2626,12 @@ func (p *painter) decoLine(dl decoLine) {
 //     dash underlines as dashes of 6.48 points and gaps of 4.32, three and
 //     two of its single underline's 2.16; litho/pptx text-character-format
 //     draws Calibri 14 dash and dashHeavy as 2.16 and 1.44.
+//   - litho/docx: run-underline: Word draws Calibri 11 dashLong and
+//     dashLongHeavy as dashes of 8 points and gaps of 4.
+//   - probe, pptx: p58-pptx-underline-kinds: PowerPoint draws dashLong and
+//     dashLongHeavy at Calibri 12, 18, 36 and 54 points as dashes of seven
+//     units of its single underline and gaps of four (54 points: 25.2 and
+//     14.4); litho/pptx text-character-format at 14 points 5.04 and 2.88.
 func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 	if unit <= 0 {
 		unit = thick
@@ -2639,6 +2645,10 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 		return []float64{4, 2}
 	case css.PowerPointDash:
 		return []float64{3 * unit, 2 * unit}
+	case css.WordDashLong:
+		return []float64{8, 4}
+	case css.PowerPointDashLong:
+		return []float64{7 * unit, 4 * unit}
 	case css.OfficeUnderlineNone:
 	}
 	return nil
