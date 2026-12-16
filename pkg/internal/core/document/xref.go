@@ -112,7 +112,9 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 			section := make(map[int]xref.XRefEntry)
 			trailerDict, p, trailerViolations, err := xref.ParseXRefTable(ctx, lex, section, d.objectLimit())
 			if err != nil {
-				d.mergeSection(section)
+				// The table's own error says why the parse stopped; a merge
+				// the context cut short adds nothing to it.
+				_ = d.mergeSection(ctx, section)
 				return fmt.Errorf("parsing xref table at offset %d: %w", currentOffset, err)
 			}
 			prev = p
@@ -137,12 +139,15 @@ func (d *Document) parseXRefChain(ctx context.Context) error {
 			if xRefStmObj, ok := trailerDict["XRefStm"]; ok {
 				if xRefStmOffset, ok := xRefStmObj.(ast.PdfInt); ok {
 					if err := d.parseHybridXRefStream(ctx, int64(xRefStmOffset), section); err != nil {
-						d.mergeSection(section)
+						// As above: the stream's error says why.
+						_ = d.mergeSection(ctx, section)
 						return fmt.Errorf("hybrid /XRefStm: %w", err)
 					}
 				}
 			}
-			d.mergeSection(section)
+			if err := d.mergeSection(ctx, section); err != nil {
+				return err
+			}
 		case tok.Type == lexer.TokenNumber:
 			lex = lexer.NewLexer(ioat.NewReader(d.r, d.size, currentOffset))
 			// The newest section's dictionary holds the file's trailer
@@ -477,13 +482,30 @@ func (d *Document) parseHybridXRefStream(ctx context.Context, offset int64, sect
 
 // mergeSection adds to the index the entries of section, one classic
 // cross-reference section, for object numbers no newer section defines.
-func (d *Document) mergeSection(section map[int]xref.XRefEntry) {
+//
+// A section lists every object of a file, a million for a large one, and
+// writing them into the index takes a large share of the open, so it checks
+// ctx every [mergeCheckInterval] entries and returns ctx's error once ctx is
+// done, with the index holding part of the section.
+func (d *Document) mergeSection(ctx context.Context, section map[int]xref.XRefEntry) error {
+	seen := 0
 	for objNum, entry := range section {
+		if seen%mergeCheckInterval == 0 {
+			if err := ctx.Err(); err != nil {
+				return fmt.Errorf("merging an xref section: %w", err)
+			}
+		}
+		seen++
 		if _, newer := d.xrefEntries[objNum]; !newer {
 			d.xrefEntries[objNum] = entry
 		}
 	}
+	return nil
 }
+
+// mergeCheckInterval is how many entries [Document.mergeSection] writes into
+// the index between two checks of its context.
+const mergeCheckInterval = 1024
 
 // ValidateObjectHeaderFormat performs raw-byte validation of the indirect
 // object header at offset, reporting the violations found in byte order.
