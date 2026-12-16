@@ -22,7 +22,7 @@ func TestRead_DrawingReach(t *testing.T) {
 	for _, tc := range []struct {
 		name, xfrm, extra, geom string
 		line, tol               float64
-		want                    *typeset.Rect
+		box, want               *typeset.Rect
 	}{
 		{name: "plain", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`},
 		{name: "flipped", xfrm: `<a:xfrm flipH="1" flipV="1"><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`},
@@ -31,12 +31,21 @@ func TestRead_DrawingReach(t *testing.T) {
 			want: &typeset.Rect{X: (w - tw) / 2, Y: (h - th) / 2, Width: tw, Height: th},
 		},
 		{
-			// The curve's own extent, not its turned box's: an ellipse
-			// of semi-axes 72 and 57 turned 30 degrees reaches 61.1
-			// points above and below its centre, within the anchors'
-			// box across.
+			// The curve's own extent, not its turned box's nor the
+			// anchors': an ellipse of semi-axes 72 and 57 turned 30
+			// degrees reaches 68.6 points left and right of its centre
+			// and 61.1 above and below.
 			name: "turned ellipse", xfrm: `<a:xfrm rot="1800000"><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`, geom: "ellipse",
-			want: &typeset.Rect{Y: h/2 - 61.10, Width: w, Height: 2 * 61.10}, tol: 0.05,
+			want: &typeset.Rect{X: w/2 - 68.60, Y: h/2 - 61.10, Width: 2 * 68.60, Height: 2 * 61.10}, tol: 0.05,
+		},
+		{
+			// A quarter turn's anchor holds the box turned a quarter, 20
+			// by 200 for a rectangle of 200 by 20: turned 45 degrees the
+			// rectangle paints 155.6 points down, within the anchor's
+			// 200, and that is the reach.
+			name: "anchor past the paint", xfrm: `<a:xfrm rot="2700000"><a:off x="0" y="0"/><a:ext cx="2540000" cy="254000"/></a:xfrm>`,
+			box:  &typeset.Rect{Width: 20, Height: 200},
+			want: &typeset.Rect{X: 10 - 110/math.Sqrt2, Y: 100 - 110/math.Sqrt2, Width: 220 / math.Sqrt2, Height: 220 / math.Sqrt2}, tol: 1e-6,
 		},
 		{
 			name: "shadow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
@@ -67,6 +76,9 @@ func TestRead_DrawingReach(t *testing.T) {
 				`<a:prstGeom prst="` + cmp.Or(tc.geom, "rect") + `"><a:avLst/></a:prstGeom><a:solidFill><a:srgbClr val="4472C4"/></a:solidFill>` + ln + tc.extra + `</xdr:spPr></xdr:sp>`
 			d := readDrawing(t, sp)
 			box := typeset.Rect{Width: w, Height: h}
+			if tc.box != nil {
+				box = *tc.box
+			}
 			if tc.want == nil {
 				if d.Reach != nil {
 					if got, ok := d.Reach(box); ok {

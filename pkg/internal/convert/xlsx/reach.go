@@ -20,10 +20,20 @@ import (
 // under the leaf's turn or its camera, the leaves that are not drawn whole
 // within their clip; an outer shadow is that silhouette through the
 // shadow's map before its blur. A shape's text, a glow, a soft edge, a
-// reflection, a preset shadow and a shadow's blur are not counted.
+// reflection, a preset shadow and a shadow's blur are not counted. The
+// anchors' box itself is not: a turned shape's anchor holds its unturned
+// box, which can end past a break that nothing it paints reaches, and a
+// turned ellipse counts by its curve, not by its turned box.
 //
 // # Corpus evidence
 //
+//   - probe, xlsx: x62a-painted-extent-rest prints one page for a
+//     rectangle of 200 by 20 points turned 45 degrees whose anchor, the
+//     20 by 200 box a quarter turn stores, ends 10 points past the break
+//     and whose turned outline ends 12.2 points above it (litho printed a
+//     second, empty page), and one page for an ellipse of 200 by 60
+//     turned 30 degrees whose curve ends 9.7 points above the break and
+//     whose turned box ends 10 points past it.
 //   - probe, xlsx: x61a-painted-extent prints on a second page what a
 //     rectangle with a 1-point outline, anchored about 5 points above a
 //     page break, paints past it, to the edge of its geometry: below the
@@ -56,7 +66,6 @@ func reach(leaves []leaf, grow float64) func(typeset.Rect) (typeset.Rect, bool) 
 	}
 	return func(rect typeset.Rect) (typeset.Rect, bool) {
 		b := newInk()
-		b.box(typeset.Identity, rect.X, rect.Y, rect.X+rect.Width, rect.Y+rect.Height)
 		clip := typeset.Rect{X: rect.X - grow, Y: rect.Y - grow, Width: float64(rect.Width + 2*grow), Height: float64(rect.Height + 2*grow)}
 		for i := range leaves {
 			leaves[i].paintedInk(&b, rect, clip)
