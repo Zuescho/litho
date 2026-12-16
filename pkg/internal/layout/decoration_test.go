@@ -546,3 +546,68 @@ func TestTextDecoration_OfficeUnderline(t *testing.T) {
 		})
 	}
 }
+
+// TestTextDecoration_PowerPointWavyDouble checks that a wavy underline of
+// css.PowerPointWavyDouble draws as two filled zigzag strips, each 0.72
+// points thick zigzagging by the unit less 0.72, the lower one's top at
+// the underline's top and the upper one a strip's height above.
+func TestTextDecoration_PowerPointWavyDouble(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	for _, tc := range []struct {
+		name      string
+		unit      float32
+		amplitude float64
+	}{
+		{"Calibri 36", 2.16, 1.44},
+		{"Calibri 12", 0.72, 0.72},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			st := sty(func(s *css.Style) {
+				s.FontSize = 20
+				s.TextDecoration = css.Underline
+				s.TextDecorationStyle = css.DecorationWavy
+				s.TextDecorationColor = lime
+				s.TextDecorationThickness = css.Pts(float64(tc.unit))
+				s.TextUnderlineOffset = css.Pts(3)
+				s.TextDecorationSkipInk = css.SkipInkNone
+				s.ZigzagWave = true
+				s.OfficeUnderline = css.PowerPointWavyDouble
+				s.OfficeUnderlineUnit = tc.unit
+			})
+			res := runWith(t, doc(el(st, txt(st, "aaaa"))), Options{Page: page(200, 60)})
+			var fills []*typeset.Path
+			var walk func([]typeset.Fragment)
+			walk = func(fs []typeset.Fragment) {
+				for _, fr := range fs {
+					switch v := fr.(type) {
+					case *typeset.Path:
+						if v.Fill != nil && v.Fill.Color.G == 1 && v.Fill.Color.R == 0 {
+							fills = append(fills, v)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(res.Pages[0].Content)
+			if len(fills) != 1 {
+				t.Fatalf("%d filled paths, want one of two strips", len(fills))
+			}
+			var tops []float64
+			lo, hi := math.Inf(1), math.Inf(-1)
+			for _, op := range fills[0].Ops {
+				switch op.Kind {
+				case typeset.MoveTo:
+					tops = append(tops, op.P[0].Y)
+					fallthrough
+				case typeset.LineTo:
+					lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+				}
+			}
+			strip := tc.amplitude + zigzagGrid
+			if len(tops) != 2 || !near(tops[1]-tops[0], strip) || !near(hi-lo, 2*strip) {
+				t.Errorf("strips starting at %v over %v to %v, want two %v-point strips one above the other", tops, lo, hi, strip)
+			}
+		})
+	}
+}

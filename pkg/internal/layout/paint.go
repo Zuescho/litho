@@ -2152,7 +2152,10 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 			if line == css.LineThrough && g.throughThick > 0 {
 				dl.thick = g.throughThick
 			}
-			if d.style == css.DecorationWavy && it.box.st.ZigzagWave && dl.under && it.ulThick > 0 {
+			if d.style == css.DecorationWavy && d.office == css.PowerPointWavyDouble && dl.under {
+				// The strips hang from the underline's own top.
+				dl.zigzag = true
+			} else if d.style == css.DecorationWavy && it.box.st.ZigzagWave && dl.under && it.ulThick > 0 {
 				// The strip starts at the face's underline position and
 				// is as tall as its underline thickness.
 				dl.zigzag = true
@@ -2493,6 +2496,10 @@ func (p *painter) decoLine(dl decoLine) {
 		b0, b1 = top-thick, top+2*thick
 		if dl.zigzag {
 			b0, b1 = top, top+float64(2*zigzagUnit(thick))
+			if dl.office == css.PowerPointWavyDouble {
+				a := doubleWaveAmplitude(dl.unit, thick)
+				b0, b1 = top-a-zigzagGrid, top+a+zigzagGrid
+			}
 		}
 		if p.blink() {
 			w := blinkWave(thick, dl.under, dl.through)
@@ -2581,7 +2588,13 @@ func (p *painter) decoLine(dl decoLine) {
 			return
 		}
 		if dl.zigzag {
-			path := &typeset.Path{Ops: zigzagOps(l.x+dl.x0+p.dx+dl.dx, x0, x0+w, top, zigzagUnit(thick)), Fill: &typeset.Fill{Color: col}}
+			origin := l.x + dl.x0 + p.dx + dl.dx
+			ops := zigzagOps(origin, x0, x0+w, top, zigzagUnit(thick))
+			if dl.office == css.PowerPointWavyDouble {
+				a := doubleWaveAmplitude(dl.unit, thick)
+				ops = append(zigzagStripOps(origin, x0, x0+w, top-a-zigzagGrid, a, zigzagGrid), zigzagStripOps(origin, x0, x0+w, top, a, zigzagGrid)...)
+			}
+			path := &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: col}}
 			if keep == nil {
 				emit(path)
 				return
@@ -2673,7 +2686,7 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 		return []float64{2.25, 0.75, 0.75, 0.75, 0.75, 0.75}
 	case css.PowerPointDotDotDash:
 		return []float64{3 * unit, 2 * unit, unit, 2 * unit, unit, 2 * unit}
-	case css.OfficeUnderlineNone:
+	case css.OfficeUnderlineNone, css.PowerPointWavyDouble:
 	}
 	return nil
 }
@@ -2788,6 +2801,29 @@ func zigzagUnit(thick float64) float64 {
 // zigzagGrid is PowerPoint's grid of a hundredth of an inch, in points.
 const zigzagGrid = 0.72
 
+// doubleWaveAmplitude returns how far each strip of a PowerPoint wavyDbl
+// underline zigzags down and up ([css.PowerPointWavyDouble]): its unit,
+// the single underline's thickness unit points or else thick, less a
+// grid step, at least a step.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: p58-pptx-underline-kinds: PowerPoint draws Calibri 12,
+//     18, 36 and 54 wavyDbl underlines as two strips 0.72 points thick
+//     zigzagging by 0.72, 0.72, 1.44 and 2.88 points, their single
+//     underlines 0.72, 1.44, 2.16 and 3.6 thick; the lower strip's top at
+//     the single underline's top, the upper one 1.44, 1.44, 2.16 and 3.6
+//     points higher.
+//   - openxmlsdk/pptx: O14ISOStrict main_rpr_u_wavydbl prints its Calibri
+//     44 run's strips zigzagging by 2.16 points every 2.16, 0.72 thick,
+//     under a single underline 2.88 thick.
+func doubleWaveAmplitude(unit, thick float64) float64 {
+	if unit <= 0 {
+		unit = thick
+	}
+	return max(unit-zigzagGrid, zigzagGrid)
+}
+
 // zigzagOps returns the outline of a PowerPoint wave from x0 to x1, its
 // phase starting at origin: a strip u tall whose top lies at top where
 // the phase is an even number of units from origin and u lower an odd
@@ -2802,23 +2838,31 @@ const zigzagGrid = 0.72
 //   - openxmlsdk/pptx: O14ISOStrict/PowerPoint/uWavy_rprU_UnderlineWavy
 //     prints its Calibri 18 run's wave 2.88 points tall.
 func zigzagOps(origin, x0, x1, top, u float64) []typeset.PathOp {
+	return zigzagStripOps(origin, x0, x1, top, u, u)
+}
+
+// zigzagStripOps returns the outline of a zigzag strip from x0 to x1, its
+// phase starting at origin: strip tall, its top at top where the phase is
+// an even number of amp from origin and amp lower an odd number, straight
+// between.
+func zigzagStripOps(origin, x0, x1, top, amp, strip float64) []typeset.PathOp {
 	at := func(x float64) float64 {
-		t := math.Mod((x-origin)/u, 2)
+		t := math.Mod((x-origin)/amp, 2)
 		if t < 0 {
 			t += 2
 		}
 		if t > 1 {
 			t = 2 - t
 		}
-		return top + float64(t*u)
+		return top + float64(t*amp)
 	}
 	xs := []float64{x0}
 	k := 0
 	if x0 > origin {
-		k = numeric.ClampInt((x0-origin)/u, 0, maxWaveSegments)
+		k = numeric.ClampInt((x0-origin)/amp, 0, maxWaveSegments)
 	}
 	for n := 0; n < maxWaveSegments; n, k = n+1, k+1 {
-		v := origin + float64(float64(k)*u)
+		v := origin + float64(float64(k)*amp)
 		if v >= x1 {
 			break
 		}
@@ -2836,7 +2880,7 @@ func zigzagOps(origin, x0, x1, top, u float64) []typeset.PathOp {
 		ops = append(ops, typeset.PathOp{Kind: kind, P: [3]typeset.Point{{X: x, Y: at(x)}}})
 	}
 	for i := len(xs) - 1; i >= 0; i-- {
-		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: xs[i], Y: at(xs[i]) + u}}})
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{{X: xs[i], Y: at(xs[i]) + strip}}})
 	}
 	return append(ops, typeset.PathOp{Kind: typeset.ClosePath})
 }

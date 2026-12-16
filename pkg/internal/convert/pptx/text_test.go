@@ -2102,7 +2102,7 @@ func TestText_UnderlineAndStrikeStyles(t *testing.T) {
 		{"dotDotDashHeavy", true, css.DecorationDashed, true, css.PowerPointDotDotDash},
 		{"wavy", true, css.DecorationWavy, false, css.OfficeUnderlineNone},
 		{"wavyHeavy", true, css.DecorationWavy, true, css.OfficeUnderlineNone},
-		{"wavyDbl", true, css.DecorationWavy, false, css.OfficeUnderlineNone},
+		{"wavyDbl", true, css.DecorationWavy, false, css.PowerPointWavyDouble},
 	} {
 		on, style, heavy := underline(tc.u)
 		if on != tc.on || style != tc.style || heavy != tc.heavy {

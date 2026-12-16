@@ -2043,7 +2043,8 @@ func powerPointUnderlineUnit(st *css.Style, bold bool) float64 {
 //     0.72 point thick and stand whole steps below the baseline.
 //   - litho/pptx: text-character-format: PowerPoint draws Calibri 14
 //     dotted, dash, dashLong, dotDash and dotDotDash underlines at its
-//     single underline's place and thickness.
+//     single underline's place and thickness, and its wavyDbl underline's
+//     lower strip at the single underline's top.
 func (b *builder) powerPointSingleUnderline(rs *RunStyle) bool {
 	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && !rs.UnderlineHeavy &&
 		(rs.UnderlineStyle == css.DecorationSolid || rs.UnderlineOffice != css.OfficeUnderlineNone) && !numeric.PositiveFinite(rs.UnderlineWidth)

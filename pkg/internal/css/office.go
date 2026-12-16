@@ -755,4 +755,10 @@ const (
 	// dotDotDashHeavy: a dash of three units, then two dots of one, each
 	// followed by a gap of two.
 	PowerPointDotDotDash
+	// PowerPointWavyDouble is PowerPoint's wavyDbl: two zigzag strips
+	// one grid step of 0.72 points thick, each zigzagging down and up by
+	// the unit less a step, at least a step, at 45 degrees; the lower
+	// strip's top at the underline's top, the upper one a strip's height
+	// above it. It applies to a wavy underline.
+	PowerPointWavyDouble
 )
