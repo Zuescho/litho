@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"context"
 	"math"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -52,7 +53,7 @@ import (
 //     pixels at 144 dpi where it ends, against 1,454 cut at that row and
 //     7,902 drawn whole; litho/xlsx: shapes_textboxes its turned box whole
 //     below its last row (4,528 pixels, 3,188 cut, 4,527 whole).
-func reach(leaves []leaf, grow float64) func(typeset.Rect) (typeset.Rect, bool) {
+func reach(leaves []leaf, grow float64) func(context.Context, typeset.Rect) (typeset.Rect, bool) {
 	paints := false
 	for i := range leaves {
 		l := &leaves[i]
@@ -64,7 +65,7 @@ func reach(leaves []leaf, grow float64) func(typeset.Rect) (typeset.Rect, bool) 
 	if !paints {
 		return nil
 	}
-	return func(rect typeset.Rect) (typeset.Rect, bool) {
+	return func(_ context.Context, rect typeset.Rect) (typeset.Rect, bool) {
 		b := newInk()
 		clip := typeset.Rect{X: rect.X - grow, Y: rect.Y - grow, Width: float64(rect.Width + 2*grow), Height: float64(rect.Height + 2*grow)}
 		for i := range leaves {

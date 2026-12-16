@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"context"
 	"slices"
 	"sort"
 
@@ -208,7 +209,7 @@ func clampSide(v float64) float64 {
 //     shadow or inside a 24-point outline, and when turned 30 degrees
 //     beside a column break (14 pages): the second page shows 3.5 to
 //     35.2 points of it, as far as the geometry reaches.
-func (g *grid) drawingCells(d *Drawing) (Range, bool) {
+func (g *grid) drawingCells(ctx context.Context, d *Drawing) (Range, bool) {
 	rc := g.drawingRect(d)
 	if rc.Width <= 0 && rc.Height <= 0 {
 		return Range{}, false
@@ -218,7 +219,7 @@ func (g *grid) drawingCells(d *Drawing) (Range, bool) {
 		return Range{FirstRow: r, LastRow: r, FirstColumn: c, LastColumn: c}, true
 	}
 	var limit int
-	p, painted := g.paintedBox(d, rc)
+	p, painted := g.paintedBox(ctx, d, rc)
 	if painted {
 		rc = p
 	}
@@ -252,9 +253,9 @@ func (g *grid) drawingCells(d *Drawing) (Range, bool) {
 // paintedBox returns the box a drawing whose anchors' box is rc paints
 // on the sheet, in layout coordinates, where it differs from rc: its
 // Painted box from the point From places, or the box its Reach returns
-// for rc, kept from the last call for the same rc. False for a drawing
-// that paints within rc.
-func (g *grid) paintedBox(d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
+// for rc under ctx, kept from the last call for the same rc. False for a
+// drawing that paints within rc.
+func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
 	switch {
 	case d.Painted != nil && !d.Absolute && numeric.Finite(d.Painted.X) && numeric.Finite(d.Painted.Y):
 		p := d.Painted
@@ -266,7 +267,7 @@ func (g *grid) paintedBox(d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
 	if m, ok := g.reached[d]; ok && m.box == rc {
 		return m.out, m.ok
 	}
-	out, ok := d.Reach(rc)
+	out, ok := d.Reach(ctx, rc)
 	if ok && numeric.Finite(out.X) && numeric.Finite(out.Y) {
 		x, y := min(max(out.X, 0), maxSide), min(max(out.Y, 0), maxSide)
 		out = typeset.Rect{X: x, Y: y, Width: clampSide(out.X + out.Width - x), Height: clampSide(out.Y + out.Height - y)}

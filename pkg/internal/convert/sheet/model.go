@@ -1039,8 +1039,8 @@ type Drawing struct {
 	// painting effects past its anchors, which can also end within box.
 	// False when it paints just box or nothing. The print range reaches
 	// that box, as it reaches Painted, and every page it reaches prints
-	// the drawing.
-	Reach func(box typeset.Rect) (typeset.Rect, bool)
+	// the drawing. ctx is the conversion's.
+	Reach func(ctx context.Context, box typeset.Rect) (typeset.Rect, bool)
 	// Field, when not nil, is the interactive form field the drawing, a
 	// form control, becomes when the conversion writes them (office.Options
 	// FormFields); without, Picture draws it whole.

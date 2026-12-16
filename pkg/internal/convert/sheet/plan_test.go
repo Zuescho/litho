@@ -431,7 +431,7 @@ func TestDrawingCells_ExcelEndCell(t *testing.T) {
 		sh := &Sheet{Name: "S", Drawings: []Drawing{{From: Anchor{}, To: &Anchor{Row: 2, Column: 3}}}}
 		doc := newDoc(sh)
 		doc.ExcelRules = tc.excel
-		r, ok := newGrid(t.Context(), doc, sh).drawingCells(&sh.Drawings[0])
+		r, ok := newGrid(t.Context(), doc, sh).drawingCells(t.Context(), &sh.Drawings[0])
 		if !ok || r.LastRow != tc.lastR || r.LastColumn != tc.lastC {
 			t.Errorf("Excel's rules %v: cells %+v, want to row %d and column %d", tc.excel, r, tc.lastR, tc.lastC)
 		}
@@ -445,7 +445,7 @@ func TestDrawingCells_InCell(t *testing.T) {
 	sh := &Sheet{Name: "S", Drawings: []Drawing{{From: Anchor{Row: 4, Column: 6}, To: &Anchor{Row: 5, Column: 7}, InCell: true}}}
 	doc := newDoc(sh)
 	doc.ExcelRules = true
-	r, ok := newGrid(t.Context(), doc, sh).drawingCells(&sh.Drawings[0])
+	r, ok := newGrid(t.Context(), doc, sh).drawingCells(t.Context(), &sh.Drawings[0])
 	if want := (Range{FirstRow: 4, LastRow: 4, FirstColumn: 6, LastColumn: 6}); !ok || r != want {
 		t.Errorf("cells %+v, want %+v", r, want)
 	}

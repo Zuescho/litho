@@ -74,7 +74,7 @@ func (sp *sheetPlan) contentPages(ctx context.Context, c *cut) ([]pageKey, error
 		}
 	}
 	for k := 0; !full && k < len(g.sh.Drawings); k++ {
-		d, ok := g.drawingCells(&g.sh.Drawings[k])
+		d, ok := g.drawingCells(ctx, &g.sh.Drawings[k])
 		if !ok {
 			continue
 		}

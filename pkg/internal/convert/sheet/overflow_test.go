@@ -43,7 +43,7 @@ func TestUsedRange_Overflow(t *testing.T) {
 				return 0
 			}
 			g.overflowBudget = maxOverflowCells
-			u, ok := g.usedRange(tc.single)
+			u, ok := g.usedRange(t.Context(), tc.single)
 			if !ok || u.LastColumn != tc.want {
 				t.Errorf("used range %+v, want last column %d", u, tc.want)
 			}
@@ -84,7 +84,7 @@ func TestUsedRange_TurnedOverflow(t *testing.T) {
 			b := newBuilder(t.Context(), doc, pinnedFonts(t), office.Options{})
 			g := newGrid(t.Context(), doc, sh)
 			g.need, g.overflowBudget = b.textNeed(g), maxOverflowCells
-			if u, ok := g.usedRange(false); !ok || u.LastColumn != tc.want {
+			if u, ok := g.usedRange(t.Context(), false); !ok || u.LastColumn != tc.want {
 				t.Errorf("used range %+v, want last column %d", u, tc.want)
 			}
 		})

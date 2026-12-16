@@ -356,7 +356,7 @@ func TestPlan_DrawingReach(t *testing.T) {
 			sh.Page.RowBreaks = []int{16}
 			d := Drawing{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1, DY: 5}, Shape: true, Picture: pic}
 			if tc.reach > 0 {
-				d.Reach = func(box typeset.Rect) (typeset.Rect, bool) {
+				d.Reach = func(_ context.Context, box typeset.Rect) (typeset.Rect, bool) {
 					return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + tc.reach}, true
 				}
 			}
@@ -384,7 +384,7 @@ func TestDrawingCells_Reach(t *testing.T) {
 		if fit {
 			sh.Page.Scale, sh.Page.FitWidth = 0, 1
 		}
-		sh.Drawings = []Drawing{{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1}, Shape: true, Reach: func(box typeset.Rect) (typeset.Rect, bool) {
+		sh.Drawings = []Drawing{{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1}, Shape: true, Reach: func(_ context.Context, box typeset.Rect) (typeset.Rect, bool) {
 			return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + 20}, true
 		}}}
 		doc := newDoc(sh)
@@ -392,7 +392,7 @@ func TestDrawingCells_Reach(t *testing.T) {
 		g := newGrid(t.Context(), doc, sh)
 		// The anchors end at the top of row 15; 20 points more, at
 		// 12.78-point rows, reach into row 16.
-		if r, ok := g.drawingCells(&sh.Drawings[0]); !ok || r.LastRow != 16 {
+		if r, ok := g.drawingCells(t.Context(), &sh.Drawings[0]); !ok || r.LastRow != 16 {
 			t.Errorf("fitted %t: cells %+v %t, want last row 16", fit, r, ok)
 		}
 	}

@@ -77,7 +77,7 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 		// reach is how far past its anchors' box the drawing paints, so
 		// a region its painted box reaches prints it.
 		var reach [4]float64
-		if p, ok := g.paintedBox(d, rc); ok {
+		if p, ok := g.paintedBox(b.ctx, d, rc); ok {
 			reach = [4]float64{max(rc.X-p.X, 0), max(rc.Y-p.Y, 0), max(p.X+p.Width-rc.X-rc.Width, 0), max(p.Y+p.Height-rc.Y-rc.Height, 0)}
 		}
 		for _, rg := range regs {

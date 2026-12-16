@@ -480,7 +480,7 @@ func lined(st *Style) bool {
 //     empty paragraph and a formula computing "". Calc prints it as long
 //     as those cells hold the formula or the empty paragraph (probe, ods:
 //     either alone), and one page when they hold neither, styled or not.
-func (g *grid) usedRange(single bool) (Range, bool) {
+func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 	u := Range{FirstRow: math.MaxInt32, FirstColumn: math.MaxInt32, LastRow: -1, LastColumn: -1}
 	add := func(r, c int) {
 		u.FirstRow, u.LastRow = min(u.FirstRow, r), max(u.LastRow, r)
@@ -525,7 +525,7 @@ func (g *grid) usedRange(single bool) (Range, bool) {
 		u.LastColumn = max(u.LastColumn, g.attrColumns(dataLast, attrLast))
 	}
 	for i := range g.sh.Drawings {
-		if r, ok := g.drawingCells(&g.sh.Drawings[i]); ok {
+		if r, ok := g.drawingCells(ctx, &g.sh.Drawings[i]); ok {
 			add(r.FirstRow, r.FirstColumn)
 			add(r.LastRow, r.LastColumn)
 		}

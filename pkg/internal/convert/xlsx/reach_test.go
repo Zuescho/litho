@@ -104,7 +104,7 @@ func TestRead_DrawingReach(t *testing.T) {
 			}
 			if tc.want == nil {
 				if d.Reach != nil {
-					if got, ok := d.Reach(box); ok {
+					if got, ok := d.Reach(t.Context(), box); ok {
 						t.Errorf("reach %+v, want none", got)
 					}
 				}
@@ -113,7 +113,7 @@ func TestRead_DrawingReach(t *testing.T) {
 			if d.Reach == nil {
 				t.Fatal("no reach")
 			}
-			got, ok := d.Reach(box)
+			got, ok := d.Reach(t.Context(), box)
 			tol := cmp.Or(tc.tol, 1e-6)
 			if !ok || math.Abs(got.X-tc.want.X) > tol || math.Abs(got.Y-tc.want.Y) > tol || math.Abs(got.Width-tc.want.Width) > tol || math.Abs(got.Height-tc.want.Height) > tol {
 				t.Errorf("reach %+v %t, want %+v", got, ok, *tc.want)
@@ -136,7 +136,7 @@ func TestRead_DrawingReachCamera(t *testing.T) {
 	if d.Reach == nil {
 		t.Fatal("no reach")
 	}
-	got, ok := d.Reach(box)
+	got, ok := d.Reach(t.Context(), box)
 	if !ok || got.Y+got.Height <= box.Height || got.Y >= 0 {
 		t.Errorf("reach %+v %t, want past the box's top and bottom", got, ok)
 	}

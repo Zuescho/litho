@@ -63,7 +63,7 @@ func (b *builder) excelHeadings(g *grid, single bool) (float64, float64) {
 				last = max(last, a.LastRow)
 			}
 		}
-	} else if u, ok := g.usedRange(single); ok {
+	} else if u, ok := g.usedRange(b.ctx, single); ok {
 		last = u.LastRow
 	}
 	digit := math.Round(b.doc.DigitWidth / excelPixel)
@@ -377,11 +377,11 @@ func (sp *sheetPlan) layoutPages(ctx context.Context, a Range, zoom int) ([]band
 			rows = append(rows, b)
 			return
 		}
-		if !sp.g.empty(Range{FirstRow: b.first, LastRow: b.last, FirstColumn: a.FirstColumn, LastColumn: a.LastColumn}) {
+		if !sp.g.empty(ctx, Range{FirstRow: b.first, LastRow: b.last, FirstColumn: a.FirstColumn, LastColumn: a.LastColumn}) {
 			h := make([]bool, len(cols))
 			leftEmpty := false
 			for i, cb := range cols {
-				h[i] = sp.g.empty(Range{FirstRow: b.first, LastRow: b.last, FirstColumn: cb.first, LastColumn: cb.last})
+				h[i] = sp.g.empty(ctx, Range{FirstRow: b.first, LastRow: b.last, FirstColumn: cb.first, LastColumn: cb.last})
 				// A page that text overflows into from the left prints,
 				// unless the page left of it does not (ScDocument::IsPrintEmpty).
 				if h[i] && !leftEmpty && cb.first > 0 && (sp.g.extendPrint(cb.first-1, b.first, b.last) >= cb.first || mergeInRows(crossing[i], b)) {
@@ -570,7 +570,7 @@ const epsilon = 1e-6
 //   - probe, ods: a value in A1, J1 and J2 with a border, M6 with one,
 //     on A4 at seven columns a page, prints the bordered cells on a second
 //     page; with a fill in J1 and J2 in place of the borders, one page.
-func (g *grid) empty(a Range) bool {
+func (g *grid) empty(ctx context.Context, a Range) bool {
 	i := sort.SearchInts(g.rowOrder, a.FirstRow)
 	for ; i < len(g.rowOrder) && g.rowOrder[i] <= a.LastRow; i++ {
 		row := g.rows[g.rowOrder[i]]
@@ -586,7 +586,7 @@ func (g *grid) empty(a Range) bool {
 		}
 	}
 	for k := range g.sh.Drawings {
-		if r, ok := g.drawingCells(&g.sh.Drawings[k]); ok && r.FirstRow <= a.LastRow && r.LastRow >= a.FirstRow &&
+		if r, ok := g.drawingCells(ctx, &g.sh.Drawings[k]); ok && r.FirstRow <= a.LastRow && r.LastRow >= a.FirstRow &&
 			r.FirstColumn <= a.LastColumn && r.LastColumn >= a.FirstColumn {
 			return false
 		}
@@ -695,16 +695,16 @@ func (sp *sheetPlan) lastHolding(ctx context.Context, a Range, rows, cols []band
 	// first shows. A band that runs the whole range stands for a strip of
 	// pages.
 	holds := func(rb, cb band) bool {
-		if !g.empty(Range{FirstRow: rb.first, LastRow: rb.last, FirstColumn: cb.first, LastColumn: cb.last}) {
+		if !g.empty(ctx, Range{FirstRow: rb.first, LastRow: rb.last, FirstColumn: cb.first, LastColumn: cb.last}) {
 			return true
 		}
 		if cb.first > 0 && g.extendPrint(cb.first-1, rb.first, rb.last) >= cb.first {
 			return true
 		}
-		if repR != nil && rb.last > repR.FirstRow && !g.empty(Range{FirstRow: repR.FirstRow, LastRow: repR.LastRow, FirstColumn: cb.first, LastColumn: cb.last}) {
+		if repR != nil && rb.last > repR.FirstRow && !g.empty(ctx, Range{FirstRow: repR.FirstRow, LastRow: repR.LastRow, FirstColumn: cb.first, LastColumn: cb.last}) {
 			return true
 		}
-		return repC != nil && cb.last > repC.FirstColumn && !g.empty(Range{FirstRow: rb.first, LastRow: rb.last, FirstColumn: repC.FirstColumn, LastColumn: repC.LastColumn})
+		return repC != nil && cb.last > repC.FirstColumn && !g.empty(ctx, Range{FirstRow: rb.first, LastRow: rb.last, FirstColumn: repC.FirstColumn, LastColumn: repC.LastColumn})
 	}
 	allRows, allCols := band{a.FirstRow, a.LastRow}, band{a.FirstColumn, a.LastColumn}
 	if ps.Order == OverThenDown {
@@ -853,7 +853,7 @@ func (sp *sheetPlan) plan(ctx context.Context) error {
 				areas = append(areas, a)
 			}
 		}
-	} else if u, ok := g.usedRange(sp.single); ok {
+	} else if u, ok := g.usedRange(ctx, sp.single); ok {
 		areas = []Range{u}
 	}
 	for _, a := range areas {
