@@ -20,7 +20,11 @@ const MaxAltText = 4096
 // the alt of a Figure that shows text, such as a text box. A text node
 // with an ActualText reads as it, not as the characters it draws: a
 // symbol font's codes drawn in OpenSymbol are private-use characters,
-// which no Alt may hold (ISO 14289-2, 8.4.3).
+// which no Alt may hold (ISO 14289-2, 8.4.3). A replaced node reads as
+// its Alt, what a reader is told of it: the string a WordArt draws as
+// outlines, a picture's description; the Figure's Alt stands for all it
+// encloses (ISO 32000-1, 14.9.3), so a picture's description must not be
+// lost to it.
 func ShownText(nodes []*layout.Node) string {
 	var sb strings.Builder
 	stack := slices.Clone(nodes)
@@ -34,6 +38,13 @@ func ShownText(nodes []*layout.Node) string {
 			sb.WriteString(n.ActualText)
 		case n.Kind == layout.Text:
 			sb.WriteString(n.Text)
+		case n.Kind == layout.Replaced:
+			if n.Alt != "" {
+				if sb.Len() > 0 {
+					sb.WriteByte(' ')
+				}
+				sb.WriteString(n.Alt)
+			}
 		case n.Kind == layout.LineBreak:
 			sb.WriteByte(' ')
 		default:

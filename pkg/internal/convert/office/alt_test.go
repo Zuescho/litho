@@ -28,6 +28,15 @@ func TestShownText(t *testing.T) {
 	if got := ShownText([]*layout.Node{p(txt("phone "), sym, txt(" mail"))}); got != "phone \ufffd mail" {
 		t.Errorf("ShownText of a symbol run = %q, want its ActualText", got)
 	}
+	// A text box holding a WordArt, whose string is drawn as outlines,
+	// and a described picture reads as the string and the description;
+	// an undescribed picture adds nothing.
+	art := &layout.Node{Kind: layout.Replaced, Style: inline, Alt: "Homer was sleeping"}
+	pic := &layout.Node{Kind: layout.Replaced, Style: inline, Role: "Figure", Alt: "A red square"}
+	bare := &layout.Node{Kind: layout.Replaced, Style: inline, Role: "Figure"}
+	if got := ShownText([]*layout.Node{p(art), p(bare), p(txt("see"), pic)}); got != "Homer was sleeping see A red square" {
+		t.Errorf("ShownText of replaced nodes = %q, want their Alt", got)
+	}
 	long := ShownText([]*layout.Node{p(txt(strings.Repeat("é", MaxAltText)))})
 	if len(long) > MaxAltText || !strings.HasPrefix(long, "éé") || strings.ContainsRune(long, '�') {
 		t.Errorf("long text cut to %d bytes", len(long))
