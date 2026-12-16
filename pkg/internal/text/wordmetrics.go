@@ -50,7 +50,32 @@ var wordFaces = map[string]wordFace{
 	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
 	familyKey("Lucida Console"): {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
+	familyKey("SimSun"):         {ascent: simSunAscent, descent: simSunDescent},
+	familyKey("宋体"):             {ascent: simSunAscent, descent: simSunDescent},
 }
+
+// simSunAscent and simSunDescent are the line Word lays SimSun out on, in
+// em: its usWinAscent and usWinDescent, 220 and 36 of 256, with the hhea
+// line gap of 36 shared above and below, a line of 1.141 em. AR PL UMing
+// CN, its stand-in, makes one of 1.053 em.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bullet/bullet-simple1:
+//     the SimSun program Word's PDF embeds records win 220 and 36, hhea
+//     220, -36 and a line gap of 36; on a document grid of 15.6 point
+//     lines Word sets the 14 point SimSun title on two lines of the grid,
+//     its line of 15.97 points past one, its baseline 20.78 points below
+//     the top of the 31.2 point line, where the line centred between the
+//     shares of the gap puts it at 20.63.
+//   - openxmlsdk/docx v2FxTestFiles/ForTestCase/header.docx and
+//     page_layout_big_file/Indent_Spacing.docx: Word's SimSun lines sit
+//     1.6 to 6.7 points lower than UMing's line puts them, 0.4 to 2.4
+//     nearer on Word's line.
+const (
+	simSunAscent  = (220.0 + 18) / 256
+	simSunDescent = (36.0 + 18) / 256
+)
 
 // wordMetrics returns the vertical metrics Word lays a line of fc out with
 // at size points when style asks for them ([Style.WordMetrics]) and fc
