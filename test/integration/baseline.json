@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-15T22:41:41Z",
+  "captured_at": "2026-12-16T00:39:17Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9674,7 +9674,7 @@
               "text_f1": 1
             },
             "ooxmlexport/2-id.docx": {
-              "layout": 0.8938,
+              "layout": 0.9422,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9778,7 +9778,7 @@
               "text_f1": 0.9605
             },
             "ooxmlexport/FDO76248.docx": {
-              "layout": 0.9729,
+              "layout": 0.9733,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9786,12 +9786,12 @@
               "text_f1": 1
             },
             "ooxmlexport/FDO76312.docx": {
-              "layout": 0.8909,
+              "layout": 0.9174,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.878
+              "text_f1": 0.9934
             },
             "ooxmlexport/FDO78590.docx": {
               "layout": 0.9858,
@@ -9858,7 +9858,7 @@
               "text_f1": 1
             },
             "ooxmlexport/PreserveWfieldTOC.docx": {
-              "layout": 0.9227,
+              "layout": 0.9326,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9866,7 +9866,7 @@
               "text_f1": 1
             },
             "ooxmlexport/PreserveXfieldTOC.docx": {
-              "layout": 0.9227,
+              "layout": 0.9326,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9874,7 +9874,7 @@
               "text_f1": 1
             },
             "ooxmlexport/SdtContent.docx": {
-              "layout": 0.9615,
+              "layout": 0.9729,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9938,7 +9938,7 @@
               "text_f1": 1
             },
             "ooxmlexport/TOC_field_b.docx": {
-              "layout": 0.8987,
+              "layout": 0.9112,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -9946,7 +9946,7 @@
               "text_f1": 1
             },
             "ooxmlexport/TOC_field_f.docx": {
-              "layout": 0.9222,
+              "layout": 0.9331,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10802,7 +10802,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo67013.docx": {
-              "layout": 0.97,
+              "layout": 0.9771,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10842,7 +10842,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo69636.docx": {
-              "layout": 0.8959,
+              "layout": 0.9081,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11050,7 +11050,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo76016.docx": {
-              "layout": 0.974,
+              "layout": 0.9784,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11082,7 +11082,7 @@
               "text_f1": 1
             },
             "ooxmlexport/fdo76587.docx": {
-              "layout": 0.8816,
+              "layout": 0.9319,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11226,7 +11226,7 @@
               "text_f1": 1
             },
             "ooxmlimport/btlr-frame-vml.docx": {
-              "layout": 0.9366,
+              "layout": 0.9659,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -11362,7 +11362,7 @@
               "text_f1": 1
             },
             "ooxmlimport/n757890.docx": {
-              "layout": 0.9351,
+              "layout": 0.9438,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -39075,12 +39075,12 @@
               "text_f1": 1
             },
             "sd/tdf114848.pptx": {
-              "layout": 0.884,
+              "layout": 0.8878,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.6667,
-              "text_f1": 0.9544
+              "text_f1": 0.9744
             },
             "sd/tdf114913.pptx": {
               "layout": 0.9446,
@@ -47698,7 +47698,7 @@
               "text_f1": 1
             },
             "sc/tdf151755_stylesLostOnXLSXExport.xlsx": {
-              "layout": 0.9562,
+              "layout": 0.9564,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54985,7 +54985,7 @@
               "text_f1": 0.9963
             },
             "numbering-suffix-alignment": {
-              "layout": 0.9695,
+              "layout": 0.9696,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55033,7 +55033,7 @@
               "text_f1": 1
             },
             "paper-a3-landscape": {
-              "layout": 0.9595,
+              "layout": 0.9627,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55041,7 +55041,7 @@
               "text_f1": 1
             },
             "paper-a3-portrait": {
-              "layout": 0.9604,
+              "layout": 0.9638,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55049,7 +55049,7 @@
               "text_f1": 1
             },
             "paper-a4-landscape": {
-              "layout": 0.9583,
+              "layout": 0.9621,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55057,7 +55057,7 @@
               "text_f1": 1
             },
             "paper-a4-portrait": {
-              "layout": 0.9603,
+              "layout": 0.964,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55065,15 +55065,15 @@
               "text_f1": 1
             },
             "paper-a5-landscape": {
-              "layout": 0.9566,
+              "layout": 0.9612,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8,
+              "strict": 1,
               "text_f1": 1
             },
             "paper-a5-portrait": {
-              "layout": 0.9503,
+              "layout": 0.9547,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55081,7 +55081,7 @@
               "text_f1": 1
             },
             "paper-b5-landscape": {
-              "layout": 0.9606,
+              "layout": 0.9648,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55089,7 +55089,7 @@
               "text_f1": 1
             },
             "paper-b5-portrait": {
-              "layout": 0.9469,
+              "layout": 0.9511,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55097,7 +55097,7 @@
               "text_f1": 1
             },
             "paper-base": {
-              "layout": 0.9615,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55105,7 +55105,7 @@
               "text_f1": 1
             },
             "paper-default-portrait": {
-              "layout": 0.9615,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55113,7 +55113,7 @@
               "text_f1": 1
             },
             "paper-executive-landscape": {
-              "layout": 0.9591,
+              "layout": 0.964,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55121,7 +55121,7 @@
               "text_f1": 1
             },
             "paper-executive-portrait": {
-              "layout": 0.9598,
+              "layout": 0.9635,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55129,7 +55129,7 @@
               "text_f1": 1
             },
             "paper-legal-landscape": {
-              "layout": 0.9603,
+              "layout": 0.9649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55137,7 +55137,7 @@
               "text_f1": 1
             },
             "paper-legal-portrait": {
-              "layout": 0.9601,
+              "layout": 0.9642,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55145,7 +55145,7 @@
               "text_f1": 1
             },
             "paper-letter-landscape": {
-              "layout": 0.9623,
+              "layout": 0.9658,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55153,7 +55153,7 @@
               "text_f1": 1
             },
             "paper-letter-portrait": {
-              "layout": 0.9615,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55161,7 +55161,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a3-landscape": {
-              "layout": 0.9623,
+              "layout": 0.9659,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55169,7 +55169,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a3-portrait": {
-              "layout": 0.9648,
+              "layout": 0.9682,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55177,15 +55177,15 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a5-landscape": {
-              "layout": 0.9529,
+              "layout": 0.9568,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.75,
+              "strict": 1,
               "text_f1": 1
             },
             "paper-margins-narrow-a5-portrait": {
-              "layout": 0.956,
+              "layout": 0.9629,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55193,7 +55193,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-letter-landscape": {
-              "layout": 0.963,
+              "layout": 0.9668,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55201,7 +55201,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-letter-portrait": {
-              "layout": 0.9591,
+              "layout": 0.963,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55209,7 +55209,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a3-landscape": {
-              "layout": 0.9591,
+              "layout": 0.9627,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55217,7 +55217,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a3-portrait": {
-              "layout": 0.9652,
+              "layout": 0.9688,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55225,15 +55225,15 @@
               "text_f1": 1
             },
             "paper-margins-none-a5-landscape": {
-              "layout": 0.9522,
+              "layout": 0.9568,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.3333,
+              "strict": 1,
               "text_f1": 1
             },
             "paper-margins-none-a5-portrait": {
-              "layout": 0.961,
+              "layout": 0.965,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55241,7 +55241,7 @@
               "text_f1": 1
             },
             "paper-margins-none-letter-landscape": {
-              "layout": 0.9653,
+              "layout": 0.969,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55249,7 +55249,7 @@
               "text_f1": 1
             },
             "paper-margins-none-letter-portrait": {
-              "layout": 0.9603,
+              "layout": 0.9647,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55257,7 +55257,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a3-landscape": {
-              "layout": 0.9623,
+              "layout": 0.9658,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55265,7 +55265,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a3-portrait": {
-              "layout": 0.9648,
+              "layout": 0.9682,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55273,7 +55273,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a5-landscape": {
-              "layout": 0.9596,
+              "layout": 0.9645,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55281,7 +55281,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a5-portrait": {
-              "layout": 0.9594,
+              "layout": 0.9639,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55289,7 +55289,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-letter-landscape": {
-              "layout": 0.8088,
+              "layout": 0.8123,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55297,7 +55297,7 @@
               "text_f1": 0.9076
             },
             "paper-margins-uneven-letter-portrait": {
-              "layout": 0.9637,
+              "layout": 0.9673,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55305,7 +55305,7 @@
               "text_f1": 1
             },
             "paper-mixed-orientation": {
-              "layout": 0.9624,
+              "layout": 0.9658,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55313,7 +55313,7 @@
               "text_f1": 1
             },
             "paper-mixed-sizes": {
-              "layout": 0.9099,
+              "layout": 0.9139,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55321,7 +55321,7 @@
               "text_f1": 0.9826
             },
             "paper-option-a3-landscape": {
-              "layout": 0.9595,
+              "layout": 0.9627,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55329,7 +55329,7 @@
               "text_f1": 1
             },
             "paper-option-a3-portrait": {
-              "layout": 0.9604,
+              "layout": 0.9638,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55337,7 +55337,7 @@
               "text_f1": 1
             },
             "paper-option-a4-landscape": {
-              "layout": 0.9583,
+              "layout": 0.9621,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55345,7 +55345,7 @@
               "text_f1": 1
             },
             "paper-option-a4-portrait": {
-              "layout": 0.9603,
+              "layout": 0.964,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55353,15 +55353,15 @@
               "text_f1": 1
             },
             "paper-option-a5-landscape": {
-              "layout": 0.9565,
+              "layout": 0.9612,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8,
+              "strict": 1,
               "text_f1": 1
             },
             "paper-option-a5-portrait": {
-              "layout": 0.9502,
+              "layout": 0.9547,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55369,7 +55369,7 @@
               "text_f1": 1
             },
             "paper-option-b5-landscape": {
-              "layout": 0.9606,
+              "layout": 0.9647,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55377,7 +55377,7 @@
               "text_f1": 1
             },
             "paper-option-b5-portrait": {
-              "layout": 0.9468,
+              "layout": 0.9511,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55385,7 +55385,7 @@
               "text_f1": 1
             },
             "paper-option-executive-landscape": {
-              "layout": 0.9591,
+              "layout": 0.964,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55393,7 +55393,7 @@
               "text_f1": 1
             },
             "paper-option-executive-portrait": {
-              "layout": 0.9598,
+              "layout": 0.9635,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55401,7 +55401,7 @@
               "text_f1": 1
             },
             "paper-option-legal-landscape": {
-              "layout": 0.9603,
+              "layout": 0.9649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55409,7 +55409,7 @@
               "text_f1": 1
             },
             "paper-option-legal-portrait": {
-              "layout": 0.9601,
+              "layout": 0.9642,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55417,7 +55417,7 @@
               "text_f1": 1
             },
             "paper-option-letter-landscape": {
-              "layout": 0.9623,
+              "layout": 0.9658,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55425,7 +55425,7 @@
               "text_f1": 1
             },
             "paper-option-letter-portrait": {
-              "layout": 0.9615,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55433,7 +55433,7 @@
               "text_f1": 1
             },
             "paper-option-tabloid-landscape": {
-              "layout": 0.9594,
+              "layout": 0.9632,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55441,7 +55441,7 @@
               "text_f1": 1
             },
             "paper-option-tabloid-portrait": {
-              "layout": 0.9644,
+              "layout": 0.9678,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55449,7 +55449,7 @@
               "text_f1": 1
             },
             "paper-tabloid-landscape": {
-              "layout": 0.9594,
+              "layout": 0.9632,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55457,7 +55457,7 @@
               "text_f1": 1
             },
             "paper-tabloid-portrait": {
-              "layout": 0.9644,
+              "layout": 0.9678,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55473,7 +55473,7 @@
               "text_f1": 1
             },
             "para-dropcap-frames": {
-              "layout": 0.8479,
+              "layout": 0.857,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55689,7 +55689,7 @@
               "text_f1": 0.8571
             },
             "sink-newsletter": {
-              "layout": 0.9159,
+              "layout": 0.9178,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55713,7 +55713,7 @@
               "text_f1": 1
             },
             "styles-custom-theme": {
-              "layout": 0.9264,
+              "layout": 0.938,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55721,7 +55721,7 @@
               "text_f1": 1
             },
             "styles-inheritance": {
-              "layout": 0.942,
+              "layout": 0.9692,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55874,7 +55874,7 @@
             "images-svg-linked": "unscored (dead end, web): Word for the web prints the PNG fallback of each SVG picture where Word shows the SVG, which litho draws",
             "intl-cjk-layout": "unscored: the reference draws MS-Mincho, MalgunGothic, MicrosoftJhengHeiBold, MicrosoftJhengHeiRegular, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.901, link recall 1.000, layout 0.626, strict 0.000, outline recall 1.000",
             "intl-rtl-arabic": "unscored: the reference draws Arial-BoldMT, ArialMT, Calibri, Mangal, SakkalMajalla, TimesNewRomanPSMT, Verdana, Verdana-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.327, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
-            "intl-rtl-hebrew": "unscored: the reference draws Verdana, Verdana-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.251, link recall 1.000, layout 0.747, strict 0.000, outline recall 1.000",
+            "intl-rtl-hebrew": "unscored: the reference draws Verdana, Verdana-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.250, link recall 1.000, layout 0.748, strict 0.000, outline recall 1.000",
             "intl-ruby": "unscored: the reference draws MS-Mincho, which no fixture font draws as it does; pages 1 against 1, text F1 0.792, link recall 1.000, layout 0.573, strict 0.000, outline recall 1.000",
             "intl-scripts": "unscored: the reference draws BrowalliaNew, Calibri, CambriaMath, SegoeUIEmoji, Verdana, which no fixture font draws as it does",
             "intl-vertical-text": "unscored: the reference draws MS-Mincho, which no fixture font draws as it does; pages 2 against 2, text F1 0.513, link recall 1.000, layout 0.239, strict 0.500, outline recall 1.000",
@@ -75814,11 +75814,11 @@
               "text_f1": 1
             },
             "multiple-masters": {
-              "layout": 0.9582,
+              "layout": 0.9629,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.75,
+              "strict": 1,
               "text_f1": 1
             },
             "notes-not-exported": {
@@ -76246,7 +76246,7 @@
               "text_f1": 1
             },
             "table-styles": {
-              "layout": 0.9192,
+              "layout": 0.9201,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -80158,7 +80158,7 @@
               "text_f1": 1
             },
             "headers_footers_offsets": {
-              "layout": 0.9297,
+              "layout": 0.9299,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -80998,7 +80998,7 @@
               "text_f1": 1
             },
             "shapes_textboxes": {
-              "layout": 0.9849,
+              "layout": 0.9851,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -81078,7 +81078,7 @@
               "text_f1": 1
             },
             "theme_custom": {
-              "layout": 0.9638,
+              "layout": 0.9644,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85023,8 +85023,8 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 193,
-          "mismatched": 2,
+          "matched": 194,
+          "mismatched": 1,
           "skipped": 54,
           "metrics": {
             "convert_error": 0,
@@ -85309,7 +85309,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/rFonts-Run_Fonts-hAnsiTheme-majorHAnsi.docx": {
-              "layout": 0.8837,
+              "layout": 0.8723,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85837,7 +85837,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/ForTestCase/Bug201775_testfile.docx": {
-              "layout": 0.8858,
+              "layout": 0.8859,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85925,7 +85925,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/p_in_sdt.docx": {
-              "layout": 0.9645,
+              "layout": 0.9652,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85989,7 +85989,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/ParaPr/parabidi.docx": {
-              "layout": 0.951,
+              "layout": 0.9724,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85997,7 +85997,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/ParaPr/paraind.docx": {
-              "layout": 0.9551,
+              "layout": 0.9774,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86221,7 +86221,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/coverpage1.docx": {
-              "layout": 0.9871,
+              "layout": 0.9906,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86229,7 +86229,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/coverpage2.docx": {
-              "layout": 0.9743,
+              "layout": 0.9818,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86237,12 +86237,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/coverpage3.docx": {
-              "layout": 0.9088,
+              "layout": 0.9661,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.6538
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/covwepage4.docx": {
               "layout": 0.9729,
@@ -86285,7 +86285,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/footer_header/footer_header-fisrt.docx": {
-              "layout": 0.9623,
+              "layout": 0.989,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86612,12 +86612,12 @@
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment016.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.674, strict 1.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment028.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment041.docx": "unscored: the reference draws Arial-Black, Calibri, which no fixture font draws as it does; pages 2 against 2, text F1 0.868, link recall 1.000, layout 0.556, strict 0.000, outline recall 1.000",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment044.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.915, link recall 1.000, layout 0.644, strict 0.000, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment044.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.915, link recall 1.000, layout 0.659, strict 0.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment045.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment048.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.671, strict 1.000, outline recall 1.000",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment066.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does; pages 3 against 3, text F1 0.972, link recall 1.000, layout 0.719, strict 0.333, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment066.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
             "v2FxTestFiles/ForTestCase/header.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/Normalize/normalized.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 0.760, link recall 1.000, layout 0.911, strict 1.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/Normalize/normalized.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 0.760, link recall 1.000, layout 0.913, strict 1.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/Normalize/sym_sym.docx": "unscored (dead end, invisible): Word's PDF reads Webdings symbols (w:sym) as their Private Use codes and litho's draws the same glyphs with other text; the pages draw alike",
             "v2FxTestFiles/wordprocessing/Normalize/text_sym.docx": "unscored (dead end, invisible): Word's PDF reads Webdings symbols as their Private Use codes and litho's draws the same glyphs with other text; the pages draw alike",
             "v2FxTestFiles/wordprocessing/O12_templates/EquityFax_TP10192740.dotx": "unscored: the reference draws FranklinGothic-Book, Perpetua, Perpetua-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.971, link recall 1.000, layout 0.585, strict 0.000, outline recall 1.000",
@@ -86632,7 +86632,7 @@
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanFax_TP10192755.dotx": "unscored: the reference draws Georgia, Georgia-Bold, GillSansMT, TrebuchetMS, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.739, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanLetter_TP10192756.dotx": "unscored: the reference draws Georgia, Georgia-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.680, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/TextRun/test.docx": "unscored: the reference draws Gulim, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/Toc/TOC2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 0.760, link recall 1.000, layout 0.911, strict 1.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/Toc/TOC2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 0.760, link recall 1.000, layout 0.913, strict 1.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/bookmark/bookmark.docx": "unscored: the reference draws LucidaConsole, which no fixture font draws as it does; pages 30 against 30, text F1 0.704, link recall 0.462, layout 0.364, strict 0.133, outline recall 0.483",
             "v2FxTestFiles/wordprocessing/bullet/bullet-picture.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 1 against 1, text F1 0.000, link recall 1.000, layout 0.653, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 2 against 2, text F1 0.007, link recall 1.000, layout 0.574, strict 0.500, outline recall 1.000",
@@ -92883,11 +92883,11 @@
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/O12_templates/CertExcEmp_TP10164190.potx": {
-              "layout": 0.9613,
+              "layout": 0.9767,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "v2FxTestFiles/presentation/O12_templates/CompBckgrndPres_TP10220211.potx": {
@@ -101630,7 +101630,7 @@
               "text_f1": 1
             },
             "document/55733.docx": {
-              "layout": 0.9261,
+              "layout": 0.9687,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101662,7 +101662,7 @@
               "text_f1": 1
             },
             "document/58067.docx": {
-              "layout": 0.897,
+              "layout": 0.9688,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101742,7 +101742,7 @@
               "text_f1": 1
             },
             "document/Bug54771a.docx": {
-              "layout": 0.9303,
+              "layout": 0.9295,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101750,7 +101750,7 @@
               "text_f1": 1
             },
             "document/Bug54771b.docx": {
-              "layout": 0.9361,
+              "layout": 0.9511,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101838,7 +101838,7 @@
               "text_f1": 1
             },
             "document/DiffFirstPageHeadFoot.docx": {
-              "layout": 0.954,
+              "layout": 0.9561,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101862,7 +101862,7 @@
               "text_f1": 1
             },
             "document/FancyFoot.docx": {
-              "layout": 0.9585,
+              "layout": 0.9789,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101902,7 +101902,7 @@
               "text_f1": 1
             },
             "document/NoHeadFoot.docx": {
-              "layout": 0.9537,
+              "layout": 0.9574,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101934,7 +101934,7 @@
               "text_f1": 1
             },
             "document/PageSpecificHeadFoot.docx": {
-              "layout": 0.8968,
+              "layout": 0.8976,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101942,7 +101942,7 @@
               "text_f1": 1
             },
             "document/SimpleHeadThreeColFoot.docx": {
-              "layout": 0.955,
+              "layout": 0.9571,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101950,7 +101950,7 @@
               "text_f1": 1
             },
             "document/Styles.docx": {
-              "layout": 0.9632,
+              "layout": 0.9785,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101982,7 +101982,7 @@
               "text_f1": 1
             },
             "document/ThreeColFoot.docx": {
-              "layout": 0.9519,
+              "layout": 0.9544,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101990,7 +101990,7 @@
               "text_f1": 1
             },
             "document/ThreeColHead.docx": {
-              "layout": 0.9534,
+              "layout": 0.9559,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -101998,7 +101998,7 @@
               "text_f1": 1
             },
             "document/ThreeColHeadFoot.docx": {
-              "layout": 0.953,
+              "layout": 0.9552,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -102030,12 +102030,12 @@
               "text_f1": 1
             },
             "document/bib-chernigovka.netdo.ru_download_docs_17459.docx": {
-              "layout": 0.9586,
+              "layout": 0.9771,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.8,
-              "text_f1": 0.9674
+              "strict": 1,
+              "text_f1": 0.9733
             },
             "document/bookmarks.docx": {
               "layout": 0.8354,
@@ -102126,7 +102126,7 @@
               "text_f1": 1
             },
             "document/documentProperties.docx": {
-              "layout": 0.9285,
+              "layout": 0.9703,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -102206,7 +102206,7 @@
               "text_f1": 0.9777
             },
             "document/headerFooter.docx": {
-              "layout": 0.9056,
+              "layout": 0.966,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -102222,7 +102222,7 @@
               "text_f1": 1
             },
             "document/heading123.docx": {
-              "layout": 0.9181,
+              "layout": 0.9617,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -102424,7 +102424,7 @@
           },
           "score_tolerance": 0.02,
           "unscored": {
-            "document/60316b.dotx": "unscored: the reference draws LucidaCalligraphy-Italic, Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 0.000, layout 0.871, strict 1.000, outline recall 1.000",
+            "document/60316b.dotx": "unscored: the reference draws LucidaCalligraphy-Italic, Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 0.000, layout 0.870, strict 1.000, outline recall 1.000",
             "document/61470.docx": "unscored: the reference draws MS-Mincho, SimSun, which no fixture font draws as it does",
             "document/IllustrativeCases.docx": "unscored: the reference draws ErasITC-Medium, Perpetua, which no fixture font draws as it does",
             "document/MultipleBodyBug.docx": "unscored (dead end, malformed): The document part holds three w:body elements, where it holds one; Word prints all three",
@@ -102437,8 +102437,8 @@
             "document/table-alignment.docx": "unscored: the reference draws Aptos, Aptos-Bold, Aptos-BoldItalic, which no fixture font draws as it does",
             "integration/stress007.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 2 against 1, text F1 0.500, link recall 1.000, layout 0.436, strict 0.000, outline recall 1.000",
             "integration/stress011.docx": "unscored: the reference draws TraditionalArabic, TraditionalArabic-Bold, which no fixture font draws as it does; pages 42 against 27, text F1 0.089, link recall 0.000, layout 0.198, strict 0.000, outline recall 1.000",
-            "integration/stress012.docx": "unscored: the reference draws Georgia, Georgia-Bold, Georgia-BoldItalic, Georgia-Italic, which no fixture font draws as it does; pages 5 against 3, text F1 0.263, link recall 0.000, layout 0.133, strict 0.000, outline recall 0.000",
-            "integration/stress016.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 5 against 5, text F1 0.937, link recall 1.000, layout 0.573, strict 0.000, outline recall 1.000",
+            "integration/stress012.docx": "unscored: the reference draws Georgia, Georgia-Bold, Georgia-BoldItalic, Georgia-Italic, which no fixture font draws as it does; pages 5 against 3, text F1 0.261, link recall 0.000, layout 0.124, strict 0.000, outline recall 0.000",
+            "integration/stress016.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 5 against 5, text F1 0.937, link recall 1.000, layout 0.580, strict 0.200, outline recall 1.000",
             "integration/stress019.docx": "unscored: the reference draws Century, MS-Mincho, which no fixture font draws as it does; pages 9 against 9, text F1 0.842, link recall 1.000, layout 0.757, strict 0.444, outline recall 1.000"
           }
         },
