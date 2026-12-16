@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -203,5 +204,47 @@ func TestFlavourLabel(t *testing.T) {
 	}
 	if got := flavourLabel("UNKNOWN"); got != "UNKNOWN" {
 		t.Errorf("flavourLabel(UNKNOWN): got %q, want %q", got, "UNKNOWN")
+	}
+}
+
+// TestParseProfiles_ReadsErrorMessages pins that a rule carries its
+// profile's error message and argument expressions, and that a rule whose
+// profiles disagree on them carries neither.
+func TestParseProfiles_ReadsErrorMessages(t *testing.T) {
+	allRules, _, err := parseProfiles(findRepoProfilesDir(t))
+	if err != nil {
+		t.Fatalf("parseProfiles: %v", err)
+	}
+
+	header := allRules[ruleKey{Specification: "ISO_19005_2", Clause: "6.1.2", TestNumber: 1}]
+	if header == nil {
+		t.Fatal("ISO_19005_2 6.1.2 t1 missing")
+	}
+	wantMsg := "File header %1 (offset = %2) starts at non-zero offset or does not match the pattern %PDF-1.n, where 'n' is a single digit number between 0 and 7"
+	if header.Message != wantMsg {
+		t.Errorf("message: got %q, want %q", header.Message, wantMsg)
+	}
+	if want := []string{"header", "headerOffset"}; !slices.Equal(header.Arguments, want) {
+		t.Errorf("arguments: got %q, want %q", header.Arguments, want)
+	}
+
+	trailer := allRules[ruleKey{Specification: "ISO_19005_2", Clause: "6.1.3", TestNumber: 2}]
+	if trailer == nil || trailer.Message != "Encrypt keyword is present in the trailer dictionary" || len(trailer.Arguments) != 0 {
+		t.Errorf("ISO_19005_2 6.1.3 t2: got %+v", trailer)
+	}
+
+	// PDFA-2A, 2B and 2U state 6.6.4 t3 for their own conformance level.
+	conformance := allRules[ruleKey{Specification: "ISO_19005_2", Clause: "6.6.4", TestNumber: 3}]
+	if conformance == nil || conformance.Message != "" || conformance.Arguments != nil {
+		t.Errorf("ISO_19005_2 6.6.4 t3: got %+v, want no message", conformance)
+	}
+}
+
+func TestArgumentsLiteral(t *testing.T) {
+	if got := argumentsLiteral(nil); got != "" {
+		t.Errorf("no arguments: got %q", got)
+	}
+	if got, want := argumentsLiteral([]string{"a", `b == "c"`}), `[maxMessageArguments]string{"a", "b == \"c\""}`; got != want {
+		t.Errorf("got %s, want %s", got, want)
 	}
 }

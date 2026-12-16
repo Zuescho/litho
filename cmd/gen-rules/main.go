@@ -12,7 +12,9 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -44,6 +46,14 @@ type xmlRule struct {
 	ID          xmlRuleID `xml:"id"`
 	Description string    `xml:"description"`
 	Test        string    `xml:"test"`
+	Error       xmlError  `xml:"error"`
+}
+
+// xmlError is a rule's error report: the message veraPDF prints for a
+// failed check, and the expressions whose values fill its %1, %2...
+type xmlError struct {
+	Message   string   `xml:"message"`
+	Arguments []string `xml:"arguments>argument"`
 }
 
 type xmlRuleID struct {
@@ -63,6 +73,13 @@ type ruleData struct {
 	Object      string
 	Description string
 	VarName     string
+	// Message and Arguments are the rule's error message and argument
+	// expressions, both empty when two profiles give the rule different
+	// ones: a Rule shared by those profiles has no single message.
+	Message   string
+	Arguments []string
+
+	messageConflict bool
 }
 
 type profileEntry struct {
@@ -117,6 +134,35 @@ var flavourToFuncName = map[string]string{
 }
 
 var whitespaceRE = regexp.MustCompile(`\s+`)
+
+// maxMessageArguments is the most argument expressions a rule's error
+// message may take: the size of the generated Rule.Arguments array, which
+// keeps Rule comparable. The profiles use at most 6; a profile that uses
+// more fails the generation rather than losing an argument.
+const maxMessageArguments = 8
+
+// errorOf returns r's error message and argument expressions, their
+// whitespace collapsed as the description's is.
+func errorOf(r xmlRule) (string, []string) {
+	args := make([]string, 0, len(r.Error.Arguments))
+	for _, a := range r.Error.Arguments {
+		args = append(args, normalizeWhitespace(a))
+	}
+	return normalizeWhitespace(r.Error.Message), args
+}
+
+// argumentsLiteral returns the Go literal of args as a Rule.Arguments
+// value, or "" for none.
+func argumentsLiteral(args []string) string {
+	if len(args) == 0 {
+		return ""
+	}
+	quoted := make([]string, len(args))
+	for i, a := range args {
+		quoted[i] = strconv.Quote(a)
+	}
+	return "[maxMessageArguments]string{" + strings.Join(quoted, ", ") + "}"
+}
 
 func main() {
 	download := flag.Bool("download", false, "download profiles from the VeraPDF GitHub repository before generating")
@@ -249,18 +295,28 @@ func parseProfiles(profilesDir string) (map[ruleKey]*ruleData, []profileEntry, e
 			}
 
 			desc := normalizeWhitespace(r.Description)
+			msg, args := errorOf(r)
 
 			if existing, ok := allRules[key]; ok {
 				if existing.Object != r.Object {
 					fmt.Fprintf(os.Stderr, "WARNING: rule %s has different objects: %q vs %q\n",
 						existing.VarName, existing.Object, r.Object)
 				}
+				if !existing.messageConflict && (existing.Message != msg || !slices.Equal(existing.Arguments, args)) {
+					existing.messageConflict = true
+					existing.Message, existing.Arguments = "", nil
+				}
 			} else {
+				if len(args) > maxMessageArguments {
+					return nil, nil, fmt.Errorf("%s: rule %s has %d message arguments, more than %d", path, makeVarName(key), len(args), maxMessageArguments)
+				}
 				allRules[key] = &ruleData{
 					Key:         key,
 					Object:      r.Object,
 					Description: desc,
 					VarName:     makeVarName(key),
+					Message:     msg,
+					Arguments:   args,
 				}
 			}
 
@@ -300,8 +356,18 @@ func generate(allRules map[ruleKey]*ruleData, profiles []profileEntry) ([]byte, 
 	buf.WriteString("\t// Object is the VeraPDF object type (e.g., \"CosDocument\").\n")
 	buf.WriteString("\tObject string\n\n")
 	buf.WriteString("\t// Description is the normative requirement text from the ISO standard.\n")
-	buf.WriteString("\tDescription string\n")
+	buf.WriteString("\tDescription string\n\n")
+	buf.WriteString("\t// Message is the error message of the veraPDF profile the rule comes\n")
+	buf.WriteString("\t// from: what a failing object did wrong, with %1, %2... standing for\n")
+	buf.WriteString("\t// the values of Arguments. It is empty when the profiles that share the\n")
+	buf.WriteString("\t// rule give it different messages.\n")
+	buf.WriteString("\tMessage string\n\n")
+	buf.WriteString("\t// Arguments are the profile's expressions whose values fill Message's\n")
+	buf.WriteString("\t// %1, %2..., in order, the unused entries empty.\n")
+	buf.WriteString("\tArguments [maxMessageArguments]string\n")
 	buf.WriteString("}\n\n")
+	buf.WriteString("// maxMessageArguments is the size of [Rule.Arguments].\n")
+	fmt.Fprintf(&buf, "const maxMessageArguments = %d\n\n", maxMessageArguments)
 
 	buf.WriteString("var (\n")
 
@@ -312,6 +378,12 @@ func generate(allRules map[ruleKey]*ruleData, profiles []profileEntry) ([]byte, 
 		fmt.Fprintf(&buf, "\t\tTestNumber:    %d,\n", r.Key.TestNumber)
 		fmt.Fprintf(&buf, "\t\tObject:        %q,\n", r.Object)
 		fmt.Fprintf(&buf, "\t\tDescription:   %q,\n", r.Description)
+		if r.Message != "" {
+			fmt.Fprintf(&buf, "\t\tMessage: %q,\n", r.Message)
+		}
+		if lit := argumentsLiteral(r.Arguments); lit != "" {
+			fmt.Fprintf(&buf, "\t\tArguments: %s,\n", lit)
+		}
 		buf.WriteString("\t}\n\n")
 	}
 
@@ -392,6 +464,8 @@ type iso32005Entry struct {
 	TestNumber  int
 	Object      string
 	Description string
+	Message     string
+	Arguments   []string
 	Kind        string // forbiddenParent, forbiddenParentHn, kidZeroUnlessGrouping, kidMaxOne, kidMaxOneIfGrouping, kidZeroUnlessGroupingHn, kidExactlyOne, noContent
 	Parent      string // standard type from the clause's "Parent-Child" pair ("Hn" for numbered headings)
 	Child       string // "" for noContent; "Hn" for numbered headings; "content" for content rules
@@ -456,7 +530,13 @@ func generateISO32005(profilePath, outPath string) (int, error) {
 			skipped++
 			continue
 		}
+		msg, args := errorOf(r)
+		if len(args) > maxMessageArguments {
+			return 0, fmt.Errorf("%s: rule %q has %d message arguments, more than %d", profilePath, r.ID.Clause, len(args), maxMessageArguments)
+		}
 		entries = append(entries, iso32005Entry{
+			Message:     msg,
+			Arguments:   args,
 			Clause:      r.ID.Clause,
 			TestNumber:  r.ID.TestNumber,
 			Object:      r.Object,
@@ -491,8 +571,15 @@ func generateISO32005(profilePath, outPath string) (int, error) {
 	buf.WriteString("}\n\n")
 	buf.WriteString("var iso32005Entries = []iso32005Entry{\n")
 	for _, e := range entries {
-		fmt.Fprintf(&buf, "\t{Kind: %q, Parent: %q, Child: %q, Rule: Rule{Specification: %q, Clause: %q, TestNumber: %d, Object: %q, Description: %q}},\n",
-			e.Kind, e.Parent, e.Child, "ISO_32005", e.Clause, e.TestNumber, e.Object, e.Description)
+		extra := ""
+		if e.Message != "" {
+			extra += fmt.Sprintf(", Message: %q", e.Message)
+		}
+		if lit := argumentsLiteral(e.Arguments); lit != "" {
+			extra += ", Arguments: " + lit
+		}
+		fmt.Fprintf(&buf, "\t{Kind: %q, Parent: %q, Child: %q, Rule: Rule{Specification: %q, Clause: %q, TestNumber: %d, Object: %q, Description: %q%s}},\n",
+			e.Kind, e.Parent, e.Child, "ISO_32005", e.Clause, e.TestNumber, e.Object, e.Description, extra)
 	}
 	buf.WriteString("}\n")
 
