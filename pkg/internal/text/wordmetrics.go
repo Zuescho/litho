@@ -327,3 +327,30 @@ func segoeTextAdvances(glyphs []shapedGlyph, text []rune, w float64) bool {
 	}
 	return set
 }
+
+// wordBoldWidening is the share of its size by which Word widens an
+// ideograph it emboldens with a stroke ([Style.WordBold]).
+const wordBoldWidening = 1.0 / 256
+
+// widenBold adds [wordBoldWidening] of size to the advance of the last
+// glyph of every cluster of glyphs whose character in text is an
+// ideograph.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d71f-docx-bold-simsun-sizes, SimSun bold drawn with a
+//     stroke against regular: Word moves the ideographs of a line by 0.24
+//     point steps, 4 over 29 gaps at 9 points, 5 at 10.5, 6 at 12, 7
+//     over 24 and 1 over 4 at 16, 6 over 17 and 4 over 11 at 22, each
+//     within one step of 1/256 of the size a gap (4.3, 5.0, 5.7, 6.3 and
+//     1.0, 6.1 and 3.9 steps); d70f-docx-bold-simsun, 5 over 29 at 10
+//     (4.7).
+func widenBold(glyphs []shapedGlyph, text []rune, size float64) {
+	for k := range glyphs {
+		c := glyphs[k].cluster()
+		last := k == len(glyphs)-1 || glyphs[k+1].cluster() != c
+		if last && c < len(text) && unicode.Is(unicode.Han, text[c]) {
+			glyphs[k].advance += float64(size * wordBoldWidening)
+		}
+	}
+}

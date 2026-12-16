@@ -804,6 +804,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		doc.override(&m, style.Size)
 		it.ascent, it.descent, it.gap = m.Ascent, m.Descent, m.LineGap
 	}
+	// syntheticBold is the run drawn bold by a stroke its face lacks a
+	// bold for ([synthesis]).
+	var syntheticBold bool
 	if fc != nil {
 		// Metrics applies the rule's size-adjust, which style.Size holds
 		// already.
@@ -817,6 +820,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		it.palette = st.palette(fc, cf, &style)
 		it.plain = st.fonts.plain && fc.colourTables() != 0
 		it.stroke, it.skew = synthesis(requestOf(style), fc, style.Size)
+		syntheticBold = it.stroke > 0
 		if m, ok := fc.wordMetrics(style, style.Size); ok {
 			it.ascent, it.descent, it.gap = m.Ascent, m.Descent, m.LineGap
 		}
@@ -939,6 +943,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 				}
 			}
 		}
+	}
+	if style.WordBold && syntheticBold {
+		widenBold(it.glyphs, p.text, style.Size)
 	}
 	for k := range it.glyphs {
 		g := &it.glyphs[k]
@@ -1398,7 +1405,7 @@ func shapesTogether(a, b Style) bool {
 		a.NoSpacingTrim == b.NoSpacingTrim && a.PairTrim == b.PairTrim && a.Size == b.Size && a.Lang == b.Lang &&
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
-		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing &&
+		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&
 		a.Orientation == b.Orientation && a.Orientation != OrientCombine && sameShaping(a.Settings, b.Settings) &&
 		(a.OfficeEmoji || a.Settings.emoji() == b.Settings.emoji())
 }

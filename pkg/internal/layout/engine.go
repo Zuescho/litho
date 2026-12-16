@@ -619,6 +619,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		OfficeEmoji:        st.OfficeEmoji,
 		NonNegativeAdvance: st.NonNegativeAdvance,
 		WideLetterSpacing:  st.WideLetterSpacing,
+		WordBold:           st.WordRules > 0,
 		Stacked:            st.Stacked,
 		Orientation:        e.orientation(st),
 	}

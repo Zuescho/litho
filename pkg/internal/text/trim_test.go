@@ -258,3 +258,26 @@ func TestShape_PairTrimKeepsAfterIdeographicSpace(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_WordBold widens an ideograph of a run in synthetic bold by
+// 1/256 of its size under Style.WordBold, and leaves a Latin letter, a
+// fullwidth comma and a regular run alone.
+func TestShape_WordBold(t *testing.T) {
+	f := newTestFonts(t, append(sansFamily(), fontFile{name: "cjk.ttf", data: testCJK()})...)
+	s := Style{Families: []string{"Test Sans", "Test CJK"}, Size: 25.6, Weight: 700}
+	const text = "漢A、漢"
+	plain := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	s.WordBold = true
+	bold := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	for i, extra := range []float64{0.1, 0, 0, 0.1} {
+		if got, want := bold.Advance(i), plain.Advance(i)+extra; math.Abs(got-want) > 1e-6 {
+			t.Errorf("character %d advance %v, want %v", i, got, want)
+		}
+	}
+	s.Weight = 400
+	regular := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	s.WordBold = false
+	if got, want := regular.Advance(0), shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{}).Advance(0); got != want {
+		t.Errorf("regular ideograph advance %v, want %v", got, want)
+	}
+}

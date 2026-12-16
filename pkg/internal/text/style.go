@@ -152,6 +152,10 @@ type Style struct {
 	// the characters of a run: once after any other (see wideCluster).
 	// [Fonts.Layout] ignores it.
 	WideLetterSpacing bool
+	// WordBold widens each ideograph of a run drawn in synthetic bold by
+	// [wordBoldWidening] of its size, as Word sets the bold it synthesises
+	// (see widenBold). [Fonts.Layout] ignores it.
+	WordBold bool
 	// Stacked sets each upright glyph of a vertical line in a cell of its
 	// face's ascent and descent plus [stackedGap] ems, its baseline the
 	// gap and the ascent below the cell's top, as PowerPoint stacks the
