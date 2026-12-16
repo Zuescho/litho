@@ -72,24 +72,26 @@ func TestWordAutospace(t *testing.T) {
 }
 
 // TestParagraphs_OverflowPunctuation lets a paragraph's line-ending
-// punctuation hang unless overflowPunct is off, at the paragraph or its
-// style (see overflowPunctuation).
+// punctuation hang under useFELayout unless overflowPunct is off, at the
+// paragraph or its style (see document.overflowPunctuation).
 func TestParagraphs_OverflowPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, style, ppr string
-		want             bool
+		name, compat, style, ppr string
+		want                     bool
 	}{
-		{"absent", ``, ``, true},
-		{"off", ``, `<w:overflowPunct w:val="0"/>`, false},
-		{"style off", `<w:overflowPunct w:val="0"/>`, ``, false},
-		{"paragraph on over style", `<w:overflowPunct w:val="0"/>`, `<w:overflowPunct/>`, true},
+		{"absent", feLayout, ``, ``, true},
+		{"off", feLayout, ``, `<w:overflowPunct w:val="0"/>`, false},
+		{"style off", feLayout, `<w:overflowPunct w:val="0"/>`, ``, false},
+		{"paragraph on over style", feLayout, `<w:overflowPunct w:val="0"/>`, `<w:overflowPunct/>`, true},
+		{"without useFELayout", ``, ``, `<w:overflowPunct/>`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			styles := `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:styleId="P"><w:pPr>` + tc.style + `</w:pPr></w:style></w:styles>`
 			body := `<w:p><w:pPr><w:pStyle w:val="P"/>` + tc.ppr + `</w:pPr><w:r><w:t>中文，中文</w:t></w:r></w:p>`
-			b := build(t, body, map[string]string{"word/styles.xml": styles})
+			settings := `<w:settings ` + nsDecl + `>` + tc.compat + `</w:settings>`
+			b := build(t, body, map[string]string{"word/styles.xml": styles, "word/settings.xml": settings})
 			paras := find(b.root, func(n *layout.Node) bool {
 				return n.Kind == layout.Element && n.Style != nil && len(find(n, func(c *layout.Node) bool { return c.Kind == layout.Text })) > 0 && n.Style.Display == css.Block
 			})

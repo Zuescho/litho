@@ -39,8 +39,9 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 
 // overflowPunctuation reports whether the punctuation that ends a line of
 // a paragraph of the properties pp hangs past its end when it does not
-// fit ([css.Style.OverflowPunctuation]): unless overflowPunct is off
-// (ECMA-376 Part 1, 17.3.1.21), on when no level states it.
+// fit ([css.Style.OverflowPunctuation]): under useFELayout (ECMA-376 Part
+// 1, 17.15.3.3) unless overflowPunct is off (17.3.1.21), on when no level
+// states it.
 //
 // # Corpus evidence
 //
@@ -52,8 +53,14 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 //   - openxmlsdk/docx bullet/bullet-simple1.docx: a line ending in a
 //     fullwidth semicolon takes it although it needs 1.03 ems more than
 //     the line holds.
-func overflowPunctuation(pp paraProps) bool {
-	return pp.overflowPunct == nil || *pp.overflowPunct
+//   - probe, docx: d70a-docx-compress-room and
+//     d70b-docx-compress-room-nocompress, without useFELayout: Word moves
+//     a fullwidth comma, full stop, semicolon, closing bracket or closing
+//     corner bracket that would end a line 0.45 em past it to the next
+//     line with the ideograph before it, under compressPunctuation and
+//     doNotCompress alike.
+func (d *document) overflowPunctuation(pp paraProps) bool {
+	return d.settings.eastAsianLayout && (pp.overflowPunct == nil || *pp.overflowPunct)
 }
 
 // eastAsianSpacing reports whether Word puts its East Asian spacing in
