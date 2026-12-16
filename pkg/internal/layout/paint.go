@@ -2162,6 +2162,9 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 				// One line under the runs it joins, its pattern from the
 				// first run's start.
 				dl.x0 = j.start
+				if j.moved {
+					dl.y, dl.thick = it.baseline+j.top, j.thick
+				}
 			}
 			switch {
 			case d.style == css.DecorationWavy && d.office == css.PowerPointWavyDouble && dl.under:
@@ -2735,13 +2738,15 @@ func dashPhase(dash []float64, at float64) float64 {
 	return math.Mod(at, period)
 }
 
-// officeJoin is the underline a glyph run of the decorating box origin
-// draws joined to the runs beside it ([css.Office.OfficeUnderlineLine]):
-// start is the left edge of the line relative to the line box, where its
-// pattern starts.
+// officeJoin is the underline a glyph run draws joined to the runs beside
+// it ([css.Office.OfficeUnderlineLine]): start, the left edge of the line
+// relative to the line box, where its pattern starts; top, its top below
+// the baseline, and thick, its thickness, in points, which the run takes
+// when moved reports them other than its own.
 type officeJoin struct {
-	origin *box
-	start  float64
+	origin            *box
+	start, top, thick float64
+	moved             bool
 }
 
 // officeUnderline returns the underline item it of line l draws with
@@ -2757,17 +2762,42 @@ func (p *painter) officeUnderline(it *lineItem, l *lineBox, d deco) (officeJoin,
 	return j, ok && j.origin == d.origin
 }
 
+// wordUnderlineGrid is the grid, in points, Word rounds the top and the
+// thickness of an underline to.
+const wordUnderlineGrid = 0.25
+
+// sameFace reports two styles that ask for one face, at any size: one
+// first family, weight and style.
+func sameFace(a, b *css.Style) bool {
+	if len(a.FontFamilies) == 0 || len(b.FontFamilies) == 0 {
+		return len(a.FontFamilies) == len(b.FontFamilies) && a.FontWeight == b.FontWeight && a.FontStyle == b.FontStyle
+	}
+	return a.FontFamilies[0] == b.FontFamilies[0] && a.FontWeight == b.FontWeight && a.FontStyle == b.FontStyle
+}
+
 // officeJoins returns, by glyph run, the underlines of line l that join
 // the runs beside them ([css.Office.OfficeUnderlineLine]): runs that touch,
-// of one baseline, one Office underline kind, style, colour and rule, and
-// one place, thickness and unit. Their pattern starts at the first run's
-// left edge. It returns nil when no run joins another.
+// of one baseline and one Office underline kind, style, colour and rule,
+// each set by the same rule, of one place, thickness and unit, or under
+// OfficeLineWord of one face. Their line starts at the first run's left
+// edge; under OfficeLineWord it lies at the mean of their tops and of
+// their thicknesses, each run counting by its width, rounded to Word's
+// quarter-point grid, at least a step thick. It returns nil when no run
+// joins another.
 //
 // # Corpus evidence
 //
 //   - probe, docx: u01-docx-underline-patterns: Word draws dash, dashLong
 //     and dotDash under "Lin" and "ed HHxx" in two runs as one pattern
-//     from the first run's start.
+//     from the first run's start, and under "Lined" at Calibri 11 and
+//     " HHxx" at 16 as one pattern across both runs, one line 1.5 points
+//     below the baseline and 1.0 thick: Calibri's single underline at
+//     their mean size counted by width, 14.03 points (11's 1.25 and 0.75,
+//     16's 1.75 and 1.0).
+//   - litho/docx: run-underline: Word draws one single underline 2.25
+//     points below the baseline, 1.25 thick, under "large" at Calibri 24
+//     (48.0 wide; 2.75 and 1.5 alone) and " run." at 11 (20.8; 1.25 and
+//     0.75), the mean of 20.07 points.
 //   - probe, pptx: u02-pptx-underline-patterns: PowerPoint draws dash,
 //     dotDash and dashLong under "Under" and "line underline" in two runs
 //     as under one run: one pattern from the first run's start.
@@ -2806,7 +2836,10 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 		if a.d.line != b.d.line || a.d.office != b.d.office || a.d.style != b.d.style || a.color != b.color {
 			return false
 		}
-		return near(a.top, b.top) && near(a.thick, b.thick) && a.d.unit == b.d.unit
+		if near(a.top, b.top) && near(a.thick, b.thick) && a.d.unit == b.d.unit {
+			return true
+		}
+		return a.d.line == css.OfficeLineWord && sameFace(a.it.box.st, b.it.box.st)
 	}
 	var out map[*lineItem]officeJoin
 	var group []run
@@ -2815,9 +2848,22 @@ func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
 			group = group[:0]
 			return
 		}
-		j := officeJoin{start: group[0].it.x}
+		j := officeJoin{start: group[0].it.x, top: group[0].top, thick: group[0].thick}
+		var w, top, thick float64
 		for _, r := range group {
 			j.start = min(j.start, r.it.x)
+			if !near(r.top, j.top) || !near(r.thick, j.thick) {
+				j.moved = true
+			}
+			w += r.it.w
+			top += float64(r.top * r.it.w)
+			thick += float64(r.thick * r.it.w)
+		}
+		if j.moved && w > 0 {
+			snap := func(v float64) float64 { return float64(math.Round(v/wordUnderlineGrid) * wordUnderlineGrid) }
+			j.top, j.thick = snap(top/w), max(snap(thick/w), wordUnderlineGrid)
+		} else {
+			j.moved = false
 		}
 		if out == nil {
 			out = make(map[*lineItem]officeJoin, len(group))

@@ -247,7 +247,10 @@ func TestUnderline_WordPatterns(t *testing.T) {
 
 // TestUnderline_WordJoinsRuns locks how Word joins the underlines of runs
 // that touch ([wordUnderlineLine]): a dash pattern runs on from the first
-// run's start across the second.
+// run's start across the second, and a single underline under Calibri 11
+// and 16 runs lies at the mean of their places and thicknesses counted by
+// width, 1.5 points below the baseline, 1.0 thick, under both. A thick
+// underline keeps each run's own, and so do runs of two faces.
 func TestUnderline_WordJoinsRuns(t *testing.T) {
 	t.Parallel()
 	run := func(rpr, text string) string {
@@ -284,4 +287,56 @@ func TestUnderline_WordJoinsRuns(t *testing.T) {
 			t.Errorf("phases %v and %v at %v and %v, want 0 and the second run's distance from the first in the 6-point pattern", s[0].Stroke.DashPhase, s[1].Stroke.DashPhase, x0, x1)
 		}
 	})
+	for _, tc := range []struct {
+		name       string
+		u          string
+		top, thick [2]float64
+	}{
+		{"single under two sizes", `<w:u w:val="single"/>`, [2]float64{1.5, 1.5}, [2]float64{1, 1}},
+		{"thick under two sizes", `<w:u w:val="thick"/>`, [2]float64{}, [2]float64{1.1, 1.6}},
+		// Times New Roman 24: regular 1.25 thick, bold 2.25; no print shows
+		// the two in one line.
+		{"single under regular and bold", `<w:u w:val="single"/>`, [2]float64{}, [2]float64{1.25, 2.25}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			first, second := run(`<w:sz w:val="22"/>`+tc.u, "Lined"), run(`<w:sz w:val="32"/>`+tc.u, " HHxx")
+			if tc.thick[0] == 1.25 {
+				tnr := func(rpr, text string) string {
+					return `<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/>` + rpr + `<w:sz w:val="48"/>` + tc.u + `</w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r>`
+				}
+				first, second = tnr("", "Lined"), tnr(`<w:b/>`, " HHxx")
+			}
+			body := `<w:p>` + first + second + `</w:p>`
+			doc := convertBytes(t, docx(t, body, nil), office.Options{})
+			var base float64
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						base = v.Origin.Y
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(doc.Pages[0].Content)
+			paths := filledPaths(doc.Pages[0].Content)
+			if len(paths) != 2 {
+				t.Fatalf("%d filled paths, want one a run", len(paths))
+			}
+			for i, p := range paths {
+				lo, hi := math.Inf(1), math.Inf(-1)
+				for _, op := range p.Ops {
+					if op.Kind != typeset.ClosePath {
+						lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+					}
+				}
+				if math.Abs(hi-lo-tc.thick[i]) > 1e-6 || tc.top[i] > 0 && math.Abs(lo-base-tc.top[i]) > 1e-6 {
+					t.Errorf("run %d: underline %.3f below the baseline, %.3f thick; want %.2f and %.2f", i, lo-base, hi-lo, tc.top[i], tc.thick[i])
+				}
+			}
+		})
+	}
 }

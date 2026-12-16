@@ -695,8 +695,10 @@ func TestTextDecoration_PowerPointWavy(t *testing.T) {
 // TestTextDecoration_OfficeUnderlineLine checks that the underlines of
 // inline boxes that touch join into one line under
 // css.Office.OfficeUnderlineLine: the pattern runs on from the first
-// box's start, which the second box's dash phase states; only boxes of one
-// place and thickness join.
+// box's start, which the second box's dash phase states; under
+// OfficeLineJoined only boxes of one place and thickness join, and under
+// OfficeLineWord boxes of any, at the mean of their tops and thicknesses
+// counted by width, on Word's quarter-point grid.
 func TestTextDecoration_OfficeUnderlineLine(t *testing.T) {
 	lime := css.Color{G: 1, A: 1}
 	for _, tc := range []struct {
@@ -710,6 +712,10 @@ func TestTextDecoration_OfficeUnderlineLine(t *testing.T) {
 		{"joined", css.OfficeLineJoined, 3, math.Mod(30, 10.8), 2.16, true},
 		{"joined, another place", css.OfficeLineJoined, 4, 0, 0, false},
 		{"none", css.OfficeLineNone, 3, 0, 0, false},
+		// Ahem 10px is 7.5pt a glyph: 30 points of each box at 3 and 5
+		// points below the baseline give one line at 4, 2.16 thick
+		// rounded to 2.25.
+		{"word", css.OfficeLineWord, 5, math.Mod(30, 10.8), 2.25, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod := func(offset float64) func(*css.Style) {

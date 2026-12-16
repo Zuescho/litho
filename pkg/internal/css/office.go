@@ -733,6 +733,11 @@ const (
 	// OfficeLineJoined joins the runs that draw their underline at one
 	// place and thickness.
 	OfficeLineJoined
+	// OfficeLineWord also joins the runs of one face whatever their
+	// underline's place and thickness, as Word does under runs of several
+	// sizes: the line lies at the mean of their tops and thicknesses, each
+	// run counting by its width, rounded to Word's quarter-point grid.
+	OfficeLineWord
 )
 
 // OfficeUnderline is an underline kind of an Office application

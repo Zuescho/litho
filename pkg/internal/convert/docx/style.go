@@ -199,16 +199,26 @@ func wordUnderlineKind(style string) css.OfficeUnderline {
 
 // wordUnderlineLine returns how Word joins an underline of style
 // (ECMA-376 Part 1, 17.18.99 ST_Underline) to the underlines of the runs
-// beside it ([css.Office.OfficeUnderlineLine]): the dotted and dashed
-// kinds join runs of one place and thickness, their pattern running on.
+// beside it ([css.Office.OfficeUnderlineLine]): the kinds at the face's
+// single underline join whatever their size, the line at the runs' mean
+// place and thickness; the heavy dotted and dashed kinds join runs of one
+// place and thickness, their pattern running on; thick, double and wavy
+// underlines draw each run's own.
 //
 // # Corpus evidence
 //
 //   - probe, docx: u01-docx-underline-patterns: dash, dashLong and dotDash
 //     under two runs of one style draw one pattern from the first run's
-//     start.
+//     start; under Calibri 11 and 16 runs one line at 1.5 points below
+//     the baseline, 1.0 thick, neither size's single underline.
+//   - litho/docx: run-underline: one single underline under Calibri 24
+//     and 11 runs, 2.25 below and 1.25 thick (24: 2.75 and 1.5; 11: 1.25
+//     and 0.75).
 func wordUnderlineLine(style string) css.OfficeUnderlineLine {
-	if wordUnderlineKind(style) != css.OfficeUnderlineNone {
+	switch {
+	case wordSingleUnderline(style):
+		return css.OfficeLineWord
+	case wordUnderlineKind(style) != css.OfficeUnderlineNone:
 		return css.OfficeLineJoined
 	}
 	return css.OfficeLineNone
