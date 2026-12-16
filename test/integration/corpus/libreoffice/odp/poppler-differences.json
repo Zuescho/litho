@@ -1,0 +1,10 @@
+{
+  "differences": [
+    {
+      "fixture": "sd/LineStylesOwn.odp",
+      "page": 1,
+      "pixels": 11641,
+      "reason": "Lines 28.35 points wide whose dash patterns hold dashes and gaps of 1.45 points (ISO 32000-1, 8.4.3.6). poppler moves each short dash's edges to whole device pixels at 72 dpi, so a 1.45-pixel dash draws one or two pixels wide and the row turns uneven; litho and PDF.js draw each dash at its place, anti-aliased, and match under the render rule, and macOS Quick Look draws nearer litho than poppler. The two rows of 1.45-point dashes carry most of the pixels."
+    }
+  ]
+}

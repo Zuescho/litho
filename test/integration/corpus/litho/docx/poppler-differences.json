@@ -1,0 +1,10 @@
+{
+  "differences": [
+    {
+      "fixture": "doc-background-picture",
+      "page": 1,
+      "pixels": 6727,
+      "reason": "A 16 by 16 picture drawn 3,366 times at 12 by 12 points, each on whole device pixels at 72 dpi (ISO 32000-1, 8.9.4: the image's unit square maps to the CTM). poppler's downscaler places sample edges a pixel off the 12-pixel boundaries; litho and PDF.js draw the texture alike and match under the render rule, and macOS Quick Look draws nearer litho than poppler. No tiling pattern is involved."
+    }
+  ]
+}

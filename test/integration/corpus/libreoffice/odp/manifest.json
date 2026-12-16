@@ -17,5 +17,8 @@
   "fetch": {
     "github": "LibreOffice/core",
     "pin": "LIBREOFFICE_CORE_COMMIT"
+  },
+  "golden_overrides": {
+    "targets": "poppler-differences.json"
   }
 }
