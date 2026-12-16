@@ -120,6 +120,21 @@ type face struct {
 //     underlines, Calibri 8 to 18, Arial 7.5 to 11, Times New Roman 10,
 //     Verdana 10, regular and bold (Calibri 8 0.96 below the baseline,
 //     0.48 thick).
+//   - probe, pptx: line-pitch-powerpoint, text boxes of five single
+//     spaced paragraphs at 12, 18 and 24 points without insets, printed by
+//     PowerPoint, which embeds Comic Sans MS (win 2257 and 597, typo 1638
+//     and -564 of 2048), Century and Century Schoolbook (2019, 442; 1516,
+//     -399), Bookman Old Style (1831, 473; 1467, -461), Arial Narrow
+//     (1888, 431; 1491, -431), Lucida Sans Typewriter (1900, 420; 1579 and
+//     a descender recorded as +420), Microsoft JhengHei (2203, 521; 1823,
+//     -225), Yu Gothic (2017, 619; 1802, -246), MS Mincho and MS Gothic
+//     (220 and 36 of 256, typo the same) and PMingLiU (820 and 204 of
+//     1024, typo the same): with these shares the first baselines of the
+//     33 boxes fall on PowerPoint's, where the faces litho draws them in
+//     put 24 of them one to four 0.72-point steps off (Comic Relief, C059,
+//     URW Bookman, Nimbus Sans Narrow, DejaVu Sans Mono, IPAMincho, Noto
+//     Sans Mono CJK JP, and Noto Sans for Microsoft JhengHei, Yu Gothic
+//     and PMingLiU).
 var faces = [...]face{
 	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048, stTop: 512.0 / 2048, stThick: 134.0 / 2048, boldStTop: 512.0 / 2048, boldStThick: 186.0 / 2048},
 	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 261.0 / 2048, ulThick: 104.0 / 2048, boldTop: 261.0 / 2048, boldThick: 104.0 / 2048},
@@ -150,6 +165,19 @@ var faces = [...]face{
 	{family: "poppins", ascent: 1050.0 / 1000, line: 1050.0 / 1400, typo: 1050.0 / 1400},
 	{family: "liberation sans", ascent: 1854.0 / 2048, line: 1854.0 / 2288, typo: 1491.0 / 1922},
 	{family: "dejavu sans mono", ascent: 2059.0 / 2048, line: 2059.0 / 2489, typo: 1566.0 / 1989},
+	{family: "comic sans ms", ascent: 2257.0 / 2048, line: 2257.0 / 2854, typo: 1638.0 / 2202},
+	{family: "century", ascent: 2019.0 / 2048, line: 2019.0 / 2461, typo: 1516.0 / 1915},
+	{family: "century schoolbook", ascent: 2019.0 / 2048, line: 2019.0 / 2461, typo: 1516.0 / 1915},
+	{family: "bookman old style", ascent: 1831.0 / 2048, line: 1831.0 / 2304, typo: 1467.0 / 1928},
+	{family: "arial narrow", ascent: 1888.0 / 2048, line: 1888.0 / 2319, typo: 1491.0 / 1922},
+	{family: "lucida sans typewriter", ascent: 1900.0 / 2048, line: 1900.0 / 2320, typo: 1579.0 / 1999},
+	{family: "microsoft jhenghei", ascent: 2203.0 / 2048, line: 2203.0 / 2724, typo: 1823.0 / 2048},
+	{family: "yu gothic", ascent: 2017.0 / 2048, line: 2017.0 / 2636, typo: 1802.0 / 2048},
+	{family: "ms mincho", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
+	{family: "ｍｓ 明朝", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
+	{family: "ms gothic", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
+	{family: "ｍｓ ゴシック", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
+	{family: "pmingliu", ascent: 820.0 / 1024, line: 820.0 / 1024, typo: 820.0 / 1024},
 }
 
 // faceOf returns the entry of family in [faces], nil for none.

@@ -109,3 +109,41 @@ func TestLineShares(t *testing.T) {
 		t.Errorf("Liberation Sans: %v, %v", line, ok)
 	}
 }
+
+// TestLineShares_FirstBaselines locks that the line shares of the families
+// of the line pitch probe put the first baseline of a single spaced box,
+// 1.2 times the size times the line share rounded to PowerPoint's
+// 0.72-point grid, where PowerPoint printed it at 12, 18 and 24 points.
+func TestLineShares_FirstBaselines(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		family string
+		want   [3]float64
+	}{
+		{"Comic Sans MS", [3]float64{11.52, 17.28, 23.04}},
+		{"Century", [3]float64{11.52, 18.0, 23.76}},
+		{"Century Schoolbook", [3]float64{11.52, 18.0, 23.76}},
+		{"Bookman Old Style", [3]float64{11.52, 17.28, 23.04}},
+		{"Arial Narrow", [3]float64{11.52, 17.28, 23.76}},
+		{"Lucida Sans Typewriter", [3]float64{11.52, 18.0, 23.76}},
+		{"Microsoft JhengHei", [3]float64{11.52, 17.28, 23.04}},
+		{"Yu Gothic", [3]float64{10.80, 16.56, 22.32}},
+		{"MS Mincho", [3]float64{12.24, 18.72, 24.48}},
+		{"ＭＳ 明朝", [3]float64{12.24, 18.72, 24.48}},
+		{"MS Gothic", [3]float64{12.24, 18.72, 24.48}},
+		{"PMingLiU", [3]float64{11.52, 17.28, 23.04}},
+	}
+	for _, tt := range tests {
+		line, _, ok := LineShares(tt.family)
+		if !ok {
+			t.Errorf("%s has no shares", tt.family)
+			continue
+		}
+		for i, size := range []float64{12, 18, 24} {
+			got := math.Round(1.2*size*line/0.72) * 0.72
+			if math.Abs(got-tt.want[i]) > 1e-9 {
+				t.Errorf("%s %v points: first baseline %.2f, want %.2f", tt.family, size, got, tt.want[i])
+			}
+		}
+	}
+}
