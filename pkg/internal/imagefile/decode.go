@@ -8,13 +8,13 @@ import (
 	_ "image/gif"  // registers GIF with image.Decode
 	_ "image/jpeg" // registers JPEG with image.Decode
 	_ "image/png"  // registers PNG with image.Decode
-	"io"
 
 	_ "golang.org/x/image/bmp"  // registers BMP with image.Decode
 	"golang.org/x/image/tiff"   // registers TIFF with image.Decode
 	_ "golang.org/x/image/webp" // registers WebP with image.Decode
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // DecodeConfig returns the colour model and size of the picture data and
@@ -25,14 +25,16 @@ func DecodeConfig(data []byte) (image.Config, string, error) {
 }
 
 // Decode decodes the picture data as image.Decode does, through the
-// decoders [DecodeConfig] names, charging ctx's memory budget for it
-// before a byte of it is decoded. The picture returned stays charged, by
+// decoders [DecodeConfig] names, charging ctx's memory budget for it, and
+// for what the decoder holds beside it while it decodes, before a byte of
+// it is decoded. The picture returned stays charged, by
 // the layout of its colour model ([limits.PixelCost]), for the caller to
 // give back with typeset.EncodeImage or typeset.ReleaseImage once it drops
 // it; on an error nothing stays charged. It returns the budget's refusal
 // as it is and a decoder's error as the decoder words it.
 //
-// A TIFF file is decoded through the guard of its first page: a strip of
+// A TIFF file's first page is decoded through the guard of its blocks
+// ([tiffData.blockView]), charged for what its decoder holds: a strip of
 // more rows than the page is read as the page's rows, which TIFF 6.0,
 // section 8 makes the same image, so that golang.org/x/image/tiff bounds
 // what one strip inflates to by the page's pixels; a tile far larger than
@@ -47,7 +49,15 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 	if err != nil {
 		return nil, err
 	}
-	img, err := decode(data)
+	// What the decoder holds beside the picture while it decodes
+	// (typeset.DecoderScratch) is charged for that while.
+	scratch := typeset.DecoderScratch(data, cfg.Width, cfg.Height, cfg.ColorModel)
+	if err := mem.Charge(scratch, "picture decoders"); err != nil {
+		mem.Release(charged)
+		return nil, err
+	}
+	img, err := decode(mem, data)
+	mem.Release(scratch)
 	if err != nil {
 		mem.Release(charged)
 		return nil, err
@@ -69,8 +79,10 @@ func Decode(ctx context.Context, data []byte) (image.Image, error) {
 	return img, nil
 }
 
-// decode is [Decode] without the budget.
-func decode(data []byte) (image.Image, error) {
+// decode is [Decode] without the picture's charge: mem is charged only
+// for the blocks a TIFF file's decoder holds while it decodes
+// ([tiffData.blockBuffer]).
+func decode(mem *limits.Budget, data []byte) (image.Image, error) {
 	if Sniff(data) != TIFF {
 		img, _, err := image.Decode(bytes.NewReader(data))
 		return img, err
@@ -83,20 +95,17 @@ func decode(data []byte) (image.Image, error) {
 	if err != nil {
 		return nil, malformed("TIFF", err)
 	}
-	view, err := t.guardedView(t.first, entries)
-	if err != nil {
-		return nil, err
-	}
-	return tiff.Decode(view)
-}
-
-// guardedView returns [tiffData.blockView]'s view of the page whose IFD
-// lies at off.
-func (t *tiffData) guardedView(off int64, entries []ifdEntry) (*io.SectionReader, error) {
 	w, h := int(t.value(entries, tagImageWidth, 0)), int(t.value(entries, tagImageLength, 0)) // fits int: 32-bit values, checked positive next
 	if w <= 0 || h <= 0 {
 		return nil, malformed("TIFF", fmt.Errorf("a page of %d by %d pixels", w, h))
 	}
-	view, _, err := t.blockView(off, entries, w, h)
-	return view, err
+	view, held, err := t.blockView(t.first, entries, w, h)
+	if err != nil {
+		return nil, err
+	}
+	if err := mem.Charge(held, "TIFF blocks"); err != nil {
+		return nil, err
+	}
+	defer mem.Release(held)
+	return tiff.Decode(view)
 }

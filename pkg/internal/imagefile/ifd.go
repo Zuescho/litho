@@ -27,6 +27,8 @@ const (
 	tagResolutionUnit   = 296
 	tagTileWidth        = 322
 	tagTileLength       = 323
+	tagTileOffsets      = 324
+	tagTileByteCounts   = 325
 	tagInkSet           = 332
 	tagICCProfile       = 34675
 )

@@ -1,6 +1,7 @@
 package typeset
 
 import (
+	"bufio"
 	"bytes"
 	"compress/zlib"
 	"context"
@@ -199,7 +200,19 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if err := ChargeImage(ctx, s.Width, s.Height, model); err != nil {
 		return nil, err
 	}
+	var scratch int64
+	if s.IsJPEG() {
+		// A progressive JPEG's coefficients live beside the picture
+		// while it decodes ([DecoderScratch]).
+		scratch = jpegScratch(bufio.NewReader(s.jpegReader()))
+	}
+	mem := limits.BudgetFrom(ctx)
+	if err := mem.Charge(scratch, "picture decoders"); err != nil {
+		mem.Release(int64(s.Width) * int64(s.Height) * limits.PixelCost(model))
+		return nil, fmt.Errorf("decoding image: %w", err)
+	}
 	img, err := s.decode(ctx)
+	mem.Release(scratch)
 	if err != nil {
 		limits.BudgetFrom(ctx).Release(int64(s.Width) * int64(s.Height) * limits.PixelCost(model))
 		return nil, err

@@ -1,6 +1,8 @@
 package imagefile
 
 import (
+	"bytes"
+	"compress/zlib"
 	"context"
 	"errors"
 	"fmt"
@@ -9,6 +11,7 @@ import (
 	"io"
 
 	"golang.org/x/image/tiff"
+	"golang.org/x/image/tiff/lzw"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
 )
@@ -39,7 +42,7 @@ var tiffCompressions = map[uint32]string{
 }
 
 // tiffBlockCost is the bytes a pixel of one strip or tile golang.org/x/image/tiff
-// reads a compressed block into at most: eight, an RGBA64 pixel.
+// inflates a Deflate or LZW block to at most: eight, an RGBA64 pixel.
 const tiffBlockCost = 8
 
 // readTIFF reads every page of a TIFF file (TIFF 6.0): each IFD of its
@@ -163,7 +166,7 @@ func (t *tiffData) page(ctx context.Context, off int64, entries []ifdEntry, o *O
 		return nil, err
 	}
 	mem := limits.BudgetFrom(ctx)
-	if err := mem.Charge(block, "TIFF strip"); err != nil {
+	if err := mem.Charge(block, "TIFF blocks"); err != nil {
 		return nil, err
 	}
 	defer mem.Release(block)
@@ -210,27 +213,132 @@ func (t *tiffData) page(ctx context.Context, off int64, entries []ifdEntry, o *O
 }
 
 // blockView returns the file as golang.org/x/image/tiff reads the page of w
-// by h pixels whose IFD lies at off, and the bytes the decoder's buffer
-// for one strip or tile holds at most: eight a pixel of the block. A
+// by h pixels whose IFD lies at off, and the bytes the decoder holds at
+// most for the compressed blocks it reads ([tiffData.blockBuffer]). A
 // block past the page is bounded to it: a strip of RowsPerStrip past the
 // page's rows is rewritten to the page's rows, which TIFF 6.0, section 8
 // makes the same image, and a tile wider or taller than the page and its
 // padding to a multiple of 16 holds nothing of it and is refused.
 func (t *tiffData) blockView(off int64, entries []ifdEntry, w, h int) (*io.SectionReader, int64, error) {
 	bw, bh := int64(w), min(int64(t.value(entries, tagRowsPerStrip, uint32(h))), int64(h)) //nolint:gosec // G115: h is positive
+	offsets, counts := uint16(tagStripOffsets), uint16(tagStripByteCounts)
 	if tw := int64(t.value(entries, tagTileWidth, 0)); tw > 0 {
 		th := int64(t.value(entries, tagTileLength, 0))
 		if tw > int64(w)+15 || th > int64(h)+15 {
 			return nil, 0, malformed("TIFF", fmt.Errorf("tiles of %d by %d pixels on a page of %d by %d", tw, th, w, h))
 		}
 		bw, bh = tw, th
+		offsets, counts = tagTileOffsets, tagTileByteCounts
 	}
 	bh = max(bh, 1)
 	view, err := t.view(off, uint32(bh)) //nolint:gosec // G115: bh is at most the page's rows, a 32-bit value
 	if err != nil {
 		return nil, 0, malformed("TIFF", err)
 	}
-	return view, bw * bh * tiffBlockCost, nil
+	blocks := ((int64(w) + bw - 1) / bw) * ((int64(h) + bh - 1) / bh)
+	held := t.blockBuffer(t.value(entries, tagCompression, 1), t.values(entries, offsets, blocks), t.values(entries, counts, blocks), bw, bh)
+	return view, held, nil
+}
+
+// blockBuffer returns the bytes golang.org/x/image/tiff holds at most for
+// the blocks of bw by bh pixels at offsets, of the byte counts counts,
+// in compression c, while it reads them one after another: three times
+// those of the block that decompresses to the most bytes, which it reads
+// into a buffer that doubles as it grows, the bytes it held and the bytes
+// it grows into both live while it copies. It reads a Deflate, LZW or
+// PackBits block's bytes to count them, a Deflate or LZW one only up to
+// the decoder's bound of [tiffBlockCost] bytes a pixel of the block,
+// PackBits holding none (TIFF 6.0, section 9: one header byte may repeat
+// the next byte 128 times); a CCITT block holds a bit a pixel, and an
+// uncompressed one the bytes its count names, read at once up to 10 MiB,
+// past that in chunks of the file's own bytes.
+func (t *tiffData) blockBuffer(c uint32, offsets, counts []int64, bw, bh int64) int64 {
+	limit := bw * bh * tiffBlockCost
+	var most int64
+	for i := range min(len(offsets), len(counts)) {
+		at, n := offsets[i], counts[i]
+		raw := t.data[min(at, int64(len(t.data))):]
+		raw = raw[:min(n, int64(len(raw)))]
+		var held int64
+		switch c {
+		case 1:
+			held = n
+			if n >= tiffChunk {
+				held = 3 * int64(len(raw))
+			}
+		case 3, 4:
+			held = 3 * (bw + 7) / 8 * bh
+		case 5:
+			r := lzw.NewReader(bytes.NewReader(raw), lzw.MSB, 8)
+			got, _ := io.Copy(io.Discard, io.LimitReader(r, limit)) // a block that stops short holds what it gave
+			_ = r.Close()
+			held = 3 * got
+		case 8, 32946:
+			if r, err := zlib.NewReader(bytes.NewReader(raw)); err == nil {
+				got, _ := io.Copy(io.Discard, io.LimitReader(r, limit)) // as LZW
+				_ = r.Close()
+				held = 3 * got
+			}
+		case 32773:
+			held = 3 * unpackedBits(raw)
+		}
+		most = max(most, held)
+	}
+	return most
+}
+
+// tiffChunk is the bytes past which golang.org/x/image/tiff reads an
+// uncompressed block in chunks instead of at once.
+const tiffChunk = 10 << 20
+
+// unpackedBits returns the bytes the PackBits data raw unpacks to (TIFF
+// 6.0, section 9), counted from its header bytes alone: n+1 literal bytes
+// for a header n from 0 to 127, 1-n copies of the next byte for one from
+// -127 to -1, none for -128. A literal run cut short counts the bytes it
+// holds.
+func unpackedBits(raw []byte) int64 {
+	var n int64
+	for i := 0; i < len(raw); {
+		code := int64(int8(raw[i]))
+		i++
+		switch {
+		case code >= 0:
+			run := min(code+1, int64(len(raw)-i))
+			n += run
+			i += int(run)
+		case code != -128 && i < len(raw):
+			n += 1 - code
+			i++
+		}
+	}
+	return n
+}
+
+// values returns the first count values of the BYTE, SHORT or LONG entry
+// of tag, as many as it holds.
+func (t *tiffData) values(entries []ifdEntry, tag uint16, count int64) []int64 {
+	e, ok := find(entries, tag)
+	if !ok {
+		return nil
+	}
+	size := typeSize(e.typ)
+	if e.typ != typeByte && e.typ != typeShort && e.typ != typeLong {
+		return nil
+	}
+	n := min(count, int64(len(e.values))/size)
+	out := make([]int64, n)
+	for i := range n {
+		v := e.values[i*size:]
+		switch e.typ {
+		case typeByte:
+			out[i] = int64(v[0])
+		case typeShort:
+			out[i] = int64(t.bo.Uint16(v))
+		default:
+			out[i] = int64(t.bo.Uint32(v))
+		}
+	}
+	return out
 }
 
 // view returns the file as golang.org/x/image/tiff reads the page whose IFD

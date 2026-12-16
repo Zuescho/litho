@@ -12,6 +12,7 @@ import (
 	"io"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -221,6 +222,14 @@ func readPNG(ctx context.Context, data []byte, m pngMeta, o *Options) (*Picture,
 	if ok {
 		return &Picture{Source: src, Width: cfg.Width, Height: cfg.Height, XDPI: m.xdpi, YDPI: m.ydpi, Orientation: m.orientation}, nil
 	}
+	// An interlaced picture's largest pass lives beside it as it decodes
+	// (typeset.DecoderScratch).
+	mem := limits.BudgetFrom(ctx)
+	scratch := typeset.DecoderScratch(data, cfg.Width, cfg.Height, cfg.ColorModel)
+	if err := mem.Charge(scratch, "picture decoders"); err != nil {
+		return nil, err
+	}
+	defer mem.Release(scratch)
 	src, err = decoded(ctx, cfg.Width, cfg.Height, cfg.ColorModel, func() (image.Image, error) {
 		img, err := png.Decode(bytes.NewReader(data))
 		if err != nil {

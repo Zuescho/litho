@@ -5,6 +5,8 @@ import (
 	"compress/zlib"
 	"context"
 	"encoding/binary"
+	"errors"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/gif"
@@ -35,16 +37,22 @@ func bombTIFF(t *testing.T, rows uint32, n int) []byte {
 	if err := zw.Close(); err != nil {
 		t.Fatal(err)
 	}
+	return stripTIFF(rows, 8, z.Bytes())
+}
+
+// stripTIFF returns a 100 by 100 gray TIFF whose one strip, of rows rows
+// in compression c, holds the bytes strip.
+func stripTIFF(rows, c uint32, strip []byte) []byte {
 	le := binary.LittleEndian
-	entries := [][3]uint32{{256, 4, 100}, {257, 4, 100}, {258, 3, 8}, {259, 3, 8}, {262, 3, 1}, {273, 4, 0}, {277, 3, 1}, {278, 4, rows}, {279, 4, uint32(z.Len())}}
+	entries := [][3]uint32{{256, 4, 100}, {257, 4, 100}, {258, 3, 8}, {259, 3, c}, {262, 3, 1}, {273, 4, 0}, {277, 3, 1}, {278, 4, rows}, {279, 4, uint32(len(strip))}} //nolint:gosec // a test file
 	ifd := 8
 	data := le.AppendUint32([]byte("II*\x00"), uint32(ifd))
 	data = le.AppendUint16(data, uint16(len(entries)))
-	strip := ifd + 2 + 12*len(entries) + 4
+	at := ifd + 2 + 12*len(entries) + 4
 	for _, e := range entries {
 		v := e[2]
 		if e[0] == 273 {
-			v = uint32(strip)
+			v = uint32(at)
 		}
 		data = le.AppendUint16(data, uint16(e[0]))
 		data = le.AppendUint16(data, uint16(e[1]))
@@ -56,7 +64,7 @@ func bombTIFF(t *testing.T, rows uint32, n int) []byte {
 		}
 	}
 	data = append(data, 0, 0, 0, 0)
-	return append(data, z.Bytes()...)
+	return append(data, strip...)
 }
 
 // TestDecode_BoundsATIFFStripByItsPage checks that a strip whose
@@ -121,6 +129,111 @@ func TestDecode_ChargesThePictureItReturns(t *testing.T) {
 		typeset.ReleaseImage(ctx, img)
 		if got := mem.Held(); got != 0 {
 			t.Errorf("%s: %d bytes held once released", tc.name, got)
+		}
+		done()
+	}
+}
+
+// interlacedPNG returns a w by h 8-bit RGBA Adam7 PNG of zero samples.
+func interlacedPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+	var raw bytes.Buffer
+	for _, p := range [7][4]int{{0, 0, 8, 8}, {4, 0, 8, 8}, {0, 4, 4, 8}, {2, 0, 4, 4}, {0, 2, 2, 4}, {1, 0, 2, 2}, {0, 1, 1, 2}} {
+		pw, ph := (w-p[0]+p[2]-1)/p[2], (h-p[1]+p[3]-1)/p[3]
+		if pw <= 0 || ph <= 0 {
+			continue
+		}
+		raw.Write(make([]byte, ph*(1+4*pw)))
+	}
+	var z bytes.Buffer
+	zw := zlib.NewWriter(&z)
+	if _, err := zw.Write(raw.Bytes()); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	chunk := func(out []byte, typ string, body []byte) []byte {
+		out = binary.BigEndian.AppendUint32(out, uint32(len(body))) //nolint:gosec // a test picture
+		start := len(out)
+		out = append(append(out, typ...), body...)
+		return binary.BigEndian.AppendUint32(out, crc32.ChecksumIEEE(out[start:]))
+	}
+	ihdr := binary.BigEndian.AppendUint32(nil, uint32(w)) //nolint:gosec // a test picture
+	ihdr = binary.BigEndian.AppendUint32(ihdr, uint32(h)) //nolint:gosec // a test picture
+	ihdr = append(ihdr, 8, 6, 0, 0, 1)
+	out := chunk([]byte("\x89PNG\r\n\x1a\n"), "IHDR", ihdr)
+	out = chunk(out, "IDAT", z.Bytes())
+	return chunk(out, "IEND", nil)
+}
+
+// TestDecode_ChargesWhatTheDecoderHoldsBesideThePicture locks that an
+// interlaced PNG's largest pass and a progressive JPEG's coefficients are
+// charged while they decode: under a budget that holds the picture but
+// not them, the picture is refused, and a picture that fits leaves only
+// itself charged.
+func TestDecode_ChargesWhatTheDecoderHoldsBesideThePicture(t *testing.T) {
+	t.Parallel()
+	png := interlacedPNG(t, 512, 512)
+	for _, tc := range []struct {
+		name   string
+		data   []byte
+		budget int64
+		held   int64
+	}{
+		// 1 MiB of pixels and half of it for the seventh pass.
+		{"interlaced PNG within", png, 2 << 20, 512 * 512 * 4},
+		{"interlaced PNG past", png, 1<<20 + 1<<19 - 1, 0},
+	} {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: tc.budget})
+		img, err := Decode(ctx, tc.data)
+		if tc.held == 0 != errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if got := mem.Held(); got != tc.held {
+			t.Errorf("%s: %d bytes held, want %d", tc.name, got, tc.held)
+		}
+		typeset.ReleaseImage(ctx, img)
+		done()
+		// Read, through which a PNG file becomes a picture of its own,
+		// charges the same.
+		ctx, _, done = limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: tc.budget})
+		_, err = Read(ctx, tc.data, PNG, Options{}, func(*Picture) error { return nil })
+		if tc.held == 0 != errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: reading: %v", tc.name, err)
+		}
+		done()
+	}
+}
+
+// TestDecode_ChargesWhatATIFFStripUnpacksTo locks that the bytes a TIFF
+// strip decompresses to are charged before golang.org/x/image/tiff holds
+// them: a PackBits strip of 2 MiB, every two bytes repeating a byte 128
+// times, unpacks to 128 MiB, which golang.org/x/image/tiff appends into
+// one buffer whatever the page needs. Under a budget of 64 MiB the page is
+// refused, by Decode and by Read, having allocated little.
+func TestDecode_ChargesWhatATIFFStripUnpacksTo(t *testing.T) {
+	data := stripTIFF(100, 32773, bytes.Repeat([]byte{0x81, 0}, 1<<20))
+	for _, route := range []string{"Decode", "Read"} {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: 64 << 20})
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		var err error
+		if route == "Decode" {
+			_, err = Decode(ctx, data)
+		} else {
+			_, err = Read(ctx, data, TIFF, Options{}, func(*Picture) error { return nil })
+		}
+		runtime.ReadMemStats(&after)
+		if !errors.Is(err, limits.ErrMemoryBudget) {
+			t.Errorf("%s: %v, want the budget's refusal", route, err)
+		}
+		if grew := after.TotalAlloc - before.TotalAlloc; grew > 16<<20 {
+			t.Errorf("%s allocated %d bytes", route, grew)
+		}
+		if held := mem.Held(); held != 0 {
+			t.Errorf("%s: %d bytes held", route, held)
 		}
 		done()
 	}
