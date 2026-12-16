@@ -132,6 +132,9 @@ func TestLineShares_FirstBaselines(t *testing.T) {
 		{"ＭＳ 明朝", [3]float64{12.24, 18.72, 24.48}},
 		{"MS Gothic", [3]float64{12.24, 18.72, 24.48}},
 		{"PMingLiU", [3]float64{11.52, 17.28, 23.04}},
+		{"微軟正黑體", [3]float64{11.52, 17.28, 23.04}},
+		{"游ゴシック", [3]float64{10.80, 16.56, 22.32}},
+		{"新細明體", [3]float64{11.52, 17.28, 23.04}},
 	}
 	for _, tt := range tests {
 		line, _, ok := LineShares(tt.family)

@@ -111,8 +111,11 @@ var wordFaces = map[string]wordFace{
 	familyKey("Segoe UI"):               {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
 	familyKey("Lucida Console"):         {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
 	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, anyFace: true},
+	familyKey("微軟正黑體"):                  {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, anyFace: true},
 	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, anyFace: true},
+	familyKey("游ゴシック"):                  {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, anyFace: true},
 	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, anyFace: true},
+	familyKey("新細明體"):                   {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, anyFace: true},
 	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent},
 	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent},
 }
@@ -136,7 +139,8 @@ var wordFaces = map[string]wordFace{
 //     2048), Yu Gothic (2017 and 619) and PMingLiU (820 and 204 of 1024)
 //     take the same rule, whatever face draws them: no free face carries
 //     their advances, and litho draws them in a fallback face, Noto Sans
-//     at 1.445 em.
+//     at 1.445 em. Each family is also listed by the name Windows gives it
+//     in its own script.
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bullet/bullet-simple1:
 //     on a document grid of 15.6 point lines Word sets the 14 point SimSun
 //     title on two lines of the grid, its baseline 20.78 points below the

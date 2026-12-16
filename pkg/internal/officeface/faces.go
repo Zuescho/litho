@@ -134,7 +134,8 @@ type face struct {
 //     put 24 of them one to four 0.72-point steps off (Comic Relief, C059,
 //     URW Bookman, Nimbus Sans Narrow, DejaVu Sans Mono, IPAMincho, Noto
 //     Sans Mono CJK JP, and Noto Sans for Microsoft JhengHei, Yu Gothic
-//     and PMingLiU).
+//     and PMingLiU). Each family is also listed by the name Windows gives it
+//     in its own script.
 var faces = [...]face{
 	{family: "calibri", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 232.0 / 2048, ulThick: 134.0 / 2048, boldTop: 232.0 / 2048, boldThick: 134.0 / 2048, stTop: 512.0 / 2048, stThick: 134.0 / 2048, boldStTop: 512.0 / 2048, boldStThick: 186.0 / 2048},
 	{family: "calibri light", ascent: 1950.0 / 2048, line: 1950.0 / 2500, typo: 1536.0 / 2048, ulTop: 261.0 / 2048, ulThick: 104.0 / 2048, boldTop: 261.0 / 2048, boldThick: 104.0 / 2048},
@@ -172,12 +173,15 @@ var faces = [...]face{
 	{family: "arial narrow", ascent: 1888.0 / 2048, line: 1888.0 / 2319, typo: 1491.0 / 1922},
 	{family: "lucida sans typewriter", ascent: 1900.0 / 2048, line: 1900.0 / 2320, typo: 1579.0 / 1999},
 	{family: "microsoft jhenghei", ascent: 2203.0 / 2048, line: 2203.0 / 2724, typo: 1823.0 / 2048},
+	{family: "微軟正黑體", ascent: 2203.0 / 2048, line: 2203.0 / 2724, typo: 1823.0 / 2048},
 	{family: "yu gothic", ascent: 2017.0 / 2048, line: 2017.0 / 2636, typo: 1802.0 / 2048},
+	{family: "游ゴシック", ascent: 2017.0 / 2048, line: 2017.0 / 2636, typo: 1802.0 / 2048},
 	{family: "ms mincho", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
 	{family: "ｍｓ 明朝", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
 	{family: "ms gothic", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
 	{family: "ｍｓ ゴシック", ascent: 220.0 / 256, line: 220.0 / 256, typo: 220.0 / 256},
 	{family: "pmingliu", ascent: 820.0 / 1024, line: 820.0 / 1024, typo: 820.0 / 1024},
+	{family: "新細明體", ascent: 820.0 / 1024, line: 820.0 / 1024, typo: 820.0 / 1024},
 }
 
 // faceOf returns the entry of family in [faces], nil for none.
