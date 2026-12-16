@@ -472,9 +472,18 @@ func (w *docWriter) pictureXObject(src *ImageSource) ast.PdfStream {
 	return ast.NewLazyStream(main, samples)
 }
 
-// straight returns the pixel of img at (x, y) with straight alpha.
+// straight returns the pixel of img at (x, y) with straight alpha. It
+// reads a picture that offers it through RGBA64At, the value At's colour
+// gives without the colour boxed: a picture of millions of pixels read
+// through At allocates one value a pixel.
 func straight(img image.Image, x, y int) color.NRGBA {
-	r, g, b, a := img.At(x, y).RGBA()
+	var r, g, b, a uint32
+	if p, ok := img.(image.RGBA64Image); ok {
+		c := p.RGBA64At(x, y)
+		r, g, b, a = uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)
+	} else {
+		r, g, b, a = img.At(x, y).RGBA()
+	}
 	if a == 0 {
 		return color.NRGBA{}
 	}

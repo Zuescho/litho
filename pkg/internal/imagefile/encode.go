@@ -254,7 +254,7 @@ func encodeRGB16(ctx context.Context, img image.Image, o encodeOptions) (*typese
 	row := func(y int) {
 		y += b.Min.Y
 		for x := range w {
-			c := color.NRGBA64Model.Convert(img.At(b.Min.X+x, y)).(color.NRGBA64) //nolint:forcetypeassert // NRGBA64Model returns color.NRGBA64
+			c := straight16(img, b.Min.X+x, y)
 			put16(rgb[6*x:], c.R)
 			put16(rgb[6*x+2:], c.G)
 			put16(rgb[6*x+4:], c.B)
@@ -298,6 +298,40 @@ func put16(b []byte, v uint16) {
 	binary.BigEndian.PutUint16(b, v)
 }
 
+// straight16 returns the pixel of img at (x, y) as 16-bit straight colour,
+// as color.NRGBA64Model converts the colour At gives: read from the
+// picture's own layout for an [*image.NRGBA64], from the palette for an
+// [*image.Paletted], else through RGBA64At,
+// which gives At's colour without boxing it.
+func straight16(img image.Image, x, y int) color.NRGBA64 {
+	switch p := img.(type) {
+	case *image.NRGBA64:
+		s := p.Pix[p.PixOffset(x, y):]
+		return color.NRGBA64{R: binary.BigEndian.Uint16(s), G: binary.BigEndian.Uint16(s[2:]), B: binary.BigEndian.Uint16(s[4:]), A: binary.BigEndian.Uint16(s[6:])}
+	case *image.Paletted:
+		// The palette holds colour values already: At boxes nothing.
+		return color.NRGBA64Model.Convert(p.At(x, y)).(color.NRGBA64) //nolint:forcetypeassert // NRGBA64Model returns color.NRGBA64
+	}
+	p, ok := img.(image.RGBA64Image)
+	if !ok {
+		return color.NRGBA64Model.Convert(img.At(x, y)).(color.NRGBA64) //nolint:forcetypeassert // NRGBA64Model returns color.NRGBA64
+	}
+	c := p.RGBA64At(x, y)
+	return unpremultiply16(uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A))
+}
+
+// unpremultiply16 returns the premultiplied 16-bit colour r, g, b, a as
+// straight colour, as color.NRGBA64Model converts it.
+func unpremultiply16(r, g, b, a uint32) color.NRGBA64 {
+	switch a {
+	case 0xFFFF:
+		return color.NRGBA64{R: uint16(r), G: uint16(g), B: uint16(b), A: 0xFFFF} //nolint:gosec // G115: 16-bit channels
+	case 0:
+		return color.NRGBA64{}
+	}
+	return color.NRGBA64{R: uint16(r * 0xFFFF / a), G: uint16(g * 0xFFFF / a), B: uint16(b * 0xFFFF / a), A: uint16(a)} //nolint:gosec // G115: a premultiplied channel is at most a, so the quotient is at most 0xFFFF
+}
+
 // straight8 returns the pixel of img at (x, y) as 8-bit straight colour:
 // read from the picture's own layout where it stores one, else converted
 // through its premultiplied 16-bit value.
@@ -319,6 +353,18 @@ func straight8(img image.Image, x, y int) color.NRGBA {
 		if p.Pix[i+3] == 0xFF {
 			return color.NRGBA{R: p.Pix[i], G: p.Pix[i+1], B: p.Pix[i+2], A: 0xFF}
 		}
+	case *image.Paletted:
+		// The palette holds colour values already: At boxes nothing, and
+		// an entry that is a color.NRGBA converts as it is.
+		return color.NRGBAModel.Convert(p.At(x, y)).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel returns color.NRGBA
 	}
-	return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel returns color.NRGBA
+	q, ok := img.(image.RGBA64Image)
+	if !ok {
+		return color.NRGBAModel.Convert(img.At(x, y)).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel returns color.NRGBA
+	}
+	// RGBA64At gives At's colour without boxing it, converted as
+	// color.NRGBAModel converts a colour that is not a color.NRGBA.
+	c := q.RGBA64At(x, y)
+	n := unpremultiply16(uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A))
+	return color.NRGBA{R: uint8(n.R >> 8), G: uint8(n.G >> 8), B: uint8(n.B >> 8), A: uint8(n.A >> 8)}
 }

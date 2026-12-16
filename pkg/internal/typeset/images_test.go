@@ -202,3 +202,127 @@ func TestEncodeImageBudget(t *testing.T) {
 		t.Errorf("decode past the budget: %v", err)
 	}
 }
+
+// TestEncodeImage_ReadsPixelsWithoutBoxingThem locks that encoding a
+// picture allocates a bounded number of values, not one a pixel: a 16-bit
+// picture read through At boxes each colour, which for a picture at the
+// pixel cap is gigabytes of garbage beside the charged picture.
+func TestEncodeImage_ReadsPixelsWithoutBoxingThem(t *testing.T) {
+	const side = 128
+	deep := image.NewRGBA64(image.Rect(0, 0, side, side))
+	for i := range deep.Pix {
+		deep.Pix[i] = uint8(i * 7) // test values wrap on purpose
+	}
+	for i := 6; i < len(deep.Pix); i += 8 {
+		deep.Pix[i], deep.Pix[i+1] = 0xFF, 0xFF
+	}
+	allocs := testing.AllocsPerRun(3, func() {
+		if _, err := typeset.EncodeImage(context.Background(), deep); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if allocs > side*side/16 {
+		t.Errorf("encoding a %d-pixel picture allocates %.0f values", side*side, allocs)
+	}
+}
+
+// TestEncodeImage_ReadsEveryLayoutAsAtDoes locks that the samples written
+// for a picture of each layout the Go decoders return are the ones its
+// colours, read through At, give.
+func TestEncodeImage_ReadsEveryLayoutAsAtDoes(t *testing.T) {
+	t.Parallel()
+	r := image.Rect(1, 2, 18, 13)
+	pal := color.Palette{color.NRGBA{R: 200, G: 100, B: 50, A: 3}, color.RGBA{R: 9, G: 8, B: 7, A: 255}, color.NRGBA64{R: 0x1234, G: 0xFFFF, B: 0, A: 0x8000}, color.Alpha{A: 77}}
+	pics := map[string]image.Image{
+		"RGBA64": image.NewRGBA64(r), "NRGBA64": image.NewNRGBA64(r), "RGBA": image.NewRGBA(r), "CMYK": image.NewCMYK(r),
+		"YCbCr": image.NewYCbCr(r, image.YCbCrSubsampleRatio420), "NYCbCrA": image.NewNYCbCrA(r, image.YCbCrSubsampleRatio444),
+		"Paletted": image.NewPaletted(r, pal), "Gray16": image.NewGray16(r), "Alpha": image.NewAlpha(r),
+	}
+	fill := func(img image.Image) {
+		seed := uint32(1)
+		next := func() uint8 { seed = seed*1664525 + 1013904223; return uint8(seed >> 24) }
+		switch p := img.(type) {
+		case *image.YCbCr:
+			for i := range p.Y {
+				p.Y[i] = next()
+			}
+			for i := range p.Cb {
+				p.Cb[i], p.Cr[i] = next(), next()
+			}
+		case *image.NYCbCrA:
+			for i := range p.Y {
+				p.Y[i] = next()
+			}
+			for i := range p.Cb {
+				p.Cb[i], p.Cr[i] = next(), next()
+			}
+			for i := range p.A {
+				p.A[i] = next()
+			}
+		case *image.Paletted:
+			for i := range p.Pix {
+				p.Pix[i] = next() % uint8(len(pal)) //nolint:gosec // a palette of four
+			}
+		default:
+			v := reflectPix(img)
+			for i := range v {
+				v[i] = next()
+			}
+		}
+	}
+	for name, img := range pics {
+		fill(img)
+		var rgb, alpha []byte
+		translucent := false
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				c := oldStraight(img.At(x, y))
+				rgb = append(rgb, c.R, c.G, c.B)
+				alpha = append(alpha, c.A)
+				translucent = translucent || c.A != 0xFF
+			}
+		}
+		src, err := typeset.EncodeImage(context.Background(), img)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if src.Gray {
+			continue
+		}
+		if !bytes.Equal(src.Samples, oneShot(t, rgb)) {
+			t.Errorf("%s: colour samples differ from At's", name)
+		}
+		if translucent && !bytes.Equal(src.Alpha, oneShot(t, alpha)) {
+			t.Errorf("%s: alpha differs from At's", name)
+		}
+	}
+}
+
+// oldStraight is the straight colour of c as At's colour gives it.
+func oldStraight(c color.Color) color.NRGBA {
+	r, g, b, a := c.RGBA()
+	if a == 0 {
+		return color.NRGBA{}
+	}
+	un := func(v uint32) uint8 { return uint8((v * 0xFFFF / a) >> 8) } //nolint:gosec // v <= a
+	return color.NRGBA{R: un(r), G: un(g), B: un(b), A: uint8(a >> 8)} //nolint:gosec // a <= 0xFFFF
+}
+
+// reflectPix returns the Pix slice of a picture of one plane.
+func reflectPix(img image.Image) []uint8 {
+	switch p := img.(type) {
+	case *image.RGBA64:
+		return p.Pix
+	case *image.NRGBA64:
+		return p.Pix
+	case *image.RGBA:
+		return p.Pix
+	case *image.CMYK:
+		return p.Pix
+	case *image.Gray16:
+		return p.Pix
+	case *image.Alpha:
+		return p.Pix
+	}
+	return nil
+}
