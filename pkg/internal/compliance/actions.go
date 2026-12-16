@@ -441,13 +441,13 @@ func checkWidgetActions(ctx context.Context, doc *document.Document, annotDict a
 		// §6.4.1 test 1: Widget must not contain /A or /AA.
 		if hasA || hasAA {
 			keys := actionKeysPresent(hasA, hasAA)
-			results = append(results, failf(Rule_19005_2_6_4_1_t01, "%s", keys)...)
+			results = append(results, withValues(failf(Rule_19005_2_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA))...)
 		}
 	case 3:
 		// §6.4.1 test 1: Widget must not contain /A or /AA.
 		if hasA || hasAA {
 			keys := actionKeysPresent(hasA, hasAA)
-			results = append(results, failf(Rule_19005_3_6_4_1_t01, "%s", keys)...)
+			results = append(results, withValues(failf(Rule_19005_3_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA))...)
 		}
 	case 4:
 		// §6.4.1 test 1: Widget must not contain /A (AA is allowed in part 4).
@@ -655,6 +655,20 @@ func checkAAKeyRestrictions(_ context.Context, _ *document.Document, aaDict ast.
 	slices.Sort(forbidden) // deterministic message order
 
 	return failf(Rule_19005_4_6_6_3_t01, "%v at %s", forbidden, location)
+}
+
+// widgetActionKeysValue returns the action keys of a Widget annotation as
+// the message of ISO 19005-2/3, 6.4.1 t1 states them. veraPDF lists the
+// keys in the order the file writes them, which the parsed dictionary does
+// not keep, so only a single key is stated.
+func widgetActionKeysValue(hasA, hasAA bool) any {
+	switch {
+	case hasA && hasAA:
+		return unstated{}
+	case hasA:
+		return "A"
+	}
+	return "AA"
 }
 
 // forbiddenActionTypeRule returns the appropriate Rule for forbidden action

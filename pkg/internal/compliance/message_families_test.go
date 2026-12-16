@@ -463,3 +463,32 @@ func TestUnmappedTypeMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestAnnotationKeyMessages pins the keys the annotation colour and Widget
+// action rules state.
+//
+// # Corpus evidence
+//
+//   - verapdf: "C present = true) or interior color (IC present = false)",
+//     and "A Widget annotation contains AA key(s)".
+func TestAnnotationKeyMessages(t *testing.T) {
+	ctx := context.Background()
+	vs := checkAnnotColorArrays(ctx, nopDoc(), ast.PdfDict{"C": ast.PdfArray{ast.PdfInt(1), ast.PdfInt(0), ast.PdfInt(0)}}, "", false, "annot")
+	const colour = "Annotation's color (C present = true) or interior color (IC present = false) is used without specifying RGB-based destination output profile"
+	if got, _ := messageOf(vs, Rule_19005_1_6_5_3_t03); got != colour {
+		t.Errorf("colour: got %q, want %q", got, colour)
+	}
+	for _, tc := range []struct {
+		a, aa bool
+		want  string
+	}{
+		{false, true, "A Widget annotation contains AA key(s)"},
+		{true, false, "A Widget annotation contains A key(s)"},
+		{true, true, ""},
+	} {
+		v := Violation{Rule: Rule_19005_2_6_4_1_t01, values: []any{widgetActionKeysValue(tc.a, tc.aa)}}
+		if got := v.Structured().Message; got != tc.want {
+			t.Errorf("A=%v AA=%v: got %q, want %q", tc.a, tc.aa, got, tc.want)
+		}
+	}
+}

@@ -658,8 +658,8 @@ func checkAnnotColorArrays(ctx context.Context, doc *document.Document, annot as
 	if !hasC && !hasIC {
 		return nil
 	}
-	return failf(Rule_19005_1_6_5_3_t03,
-		"%s: /C or /IC colour array not permitted unless the OutputIntent colour space is RGB", loc)
+	return withValues(failf(Rule_19005_1_6_5_3_t03,
+		"%s: /C or /IC colour array not permitted unless the OutputIntent colour space is RGB", loc), hasC, hasIC)
 }
 
 // checkAnnotOpacity validates that /CA is 1.0 if present (§6.5.3 test 1, PDF/A-1 only).
