@@ -465,7 +465,7 @@ func stripBombTIFF(n int) []byte {
 	return stripTIFF(1<<31-1, 8, zlibZeros(n))
 }
 
-// stripTIFF returns a 100 by 100 gray TIFF whose one strip, of rows rows
+// stripTIFF returns a 100 by 100 gray TIFF whose one strip, of the given rows
 // in compression c, holds the bytes z.
 func stripTIFF(rows, c uint32, z []byte) []byte {
 	le := binary.LittleEndian

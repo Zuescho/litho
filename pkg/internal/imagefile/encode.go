@@ -156,8 +156,8 @@ func encodePaletted(ctx context.Context, p *image.Paletted, o encodeOptions) (*t
 	return typeset.EncodeLayout(ctx, w, h, l, rows, alphaRows)
 }
 
-// encodeGray writes the w by h gray picture whose 8-bit levels levels
-// returns row by row, at the fewest bits, 1, 2, 4 or 8, that hold each of
+// encodeGray writes the w by h gray picture of the 8-bit levels, which
+// levels returns row by row, at the fewest bits, 1, 2, 4 or 8, that hold each of
 // them exactly: a level of a d-bit picture widened to 8 bits is a
 // multiple of 255 / (2^d - 1) (ISO 32000-1, 8.9.5.2 reads a d-bit sample v
 // as v / (2^d - 1)).

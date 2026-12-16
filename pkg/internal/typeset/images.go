@@ -297,7 +297,7 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	return img, nil
 }
 
-// inflateRows decompresses the zlib stream z, rows rows of stride bytes,
+// inflateRows decompresses the zlib stream z, the given rows of stride bytes,
 // handing each row to use in one buffer of its own, which use may not
 // keep; the stream must hold exactly those rows.
 func inflateRows(z io.Reader, rows, stride int, use func(y int, row []byte) error) error {

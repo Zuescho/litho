@@ -160,7 +160,7 @@ func encodeLayout(ctx context.Context, width, height int, l ImageLayout, rows, a
 	return src, nil
 }
 
-// PackSamples packs values, one sample of bits bits each (1, 2, 4 or 8),
+// PackSamples packs values, one sample each of the given bits (1, 2, 4 or 8),
 // into row, most significant bits first, as an image's samples lie in a
 // row (ISO 32000-1, 8.9.3); row holds (len(values) * bits + 7) / 8 bytes.
 func PackSamples(row, values []byte, bits int) {

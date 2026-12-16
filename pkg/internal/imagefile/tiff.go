@@ -299,7 +299,7 @@ const tiffChunk = 10 << 20
 func unpackedBits(raw []byte) int64 {
 	var n int64
 	for i := 0; i < len(raw); {
-		code := int64(int8(raw[i]))
+		code := int64(int8(raw[i])) //nolint:gosec // G115: a PackBits header is a signed byte
 		i++
 		switch {
 		case code >= 0:

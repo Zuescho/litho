@@ -12,6 +12,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/gotenberg/litho/internal/imagetest"
@@ -973,7 +974,7 @@ func writeStressPictureDecoders(dir string) error {
 	binary.BigEndian.PutUint16(jpg[sof+5:], 4000)
 	binary.BigEndian.PutUint16(jpg[sof+7:], 4000)
 	scanEnd := sos + 2 + int(binary.BigEndian.Uint16(jpg[sos+2:]))
-	cut := append(jpg[:scanEnd:scanEnd], 0xFF, 0xD9)
+	cut := append(slices.Clip(jpg[:scanEnd]), 0xFF, 0xD9)
 	wide := image.NewNRGBA64(image.Rect(0, 0, 2000, 1500))
 	for i := range wide.Pix {
 		wide.Pix[i] = byte(i * 7 % 251) //nolint:gosec // below 251

@@ -155,7 +155,7 @@ func newResources(fsys fs.FS) *resources {
 	return &resources{fsys: fsys, resourceAccount: newResourceAccount(0)}
 }
 
-// newResourceAccount returns an account that has read read bytes, bounded
+// newResourceAccount returns an account that has read the given bytes, bounded
 // to [maxTotalResourceBytes], and decoded nothing.
 func newResourceAccount(read int64) *resourceAccount {
 	return &resourceAccount{read: min(max(read, 0), maxTotalResourceBytes), pictures: map[string]pictureResult{}, network: map[string]networkResult{}}
@@ -519,7 +519,7 @@ func (r *resources) decodePicture(ctx context.Context, u string) (*layout.Pictur
 		// A turned picture is encoded from the copy imagefile.OrientImage
 		// draws, gray for a gray one and RGBA otherwise, which EncodeImage
 		// releases; the decoded picture is given back once it is copied.
-		model := color.Model(color.RGBAModel)
+		model := color.RGBAModel
 		if _, gray := img.(*image.Gray); gray {
 			model = color.GrayModel
 		}
