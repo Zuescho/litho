@@ -730,3 +730,33 @@ func TestPageBoundaryMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestICCHeaderValues pins the header the output intent profile rule states.
+func TestICCHeaderValues(t *testing.T) {
+	header := func(version []byte, class, space string) []byte {
+		data := make([]byte, iccHeaderSize)
+		copy(data[8:10], version)
+		copy(data[12:16], class)
+		copy(data[16:20], space)
+		return data
+	}
+	const format = "The embedded PDF/A Output Intent colour profile has invalid header (Device Class = %s, color space = %s, version = %s)"
+	tests := []struct {
+		name string
+		data []byte
+		want string
+	}{
+		{"minor version", header([]byte{2, 0x10}, "scnr", "RGB "), fmt.Sprintf(format, "scnr", "RGB ", "2.1")},
+		{"major version", header([]byte{5, 0}, "mntr", "GRAY"), fmt.Sprintf(format, "mntr", "GRAY", "5")},
+		{"bug-fix digit", header([]byte{2, 0x11}, "scnr", "RGB "), ""},
+		{"binary signature", header([]byte{2, 0}, "\x00\x00\x00\x00", "RGB "), ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			v := Violation{Rule: Rule_19005_2_6_2_3_t01, values: iccHeaderValues(tc.data)}
+			if got := v.Structured().Message; got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}

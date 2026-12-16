@@ -3,6 +3,7 @@ package compliance
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -236,14 +237,15 @@ func checkICCOutputProfileHeader(ctx context.Context, doc *document.Document, de
 		return iccProfileHeader{}, false
 	}
 
+	values := iccHeaderValues(data)
 	if !validICCDeviceClasses[hdr.deviceClass] {
-		*results = append(*results, failf(outputIntentICCRule(part),
-			"%s: invalid device class %q (expected prtr or mntr)", label, hdr.deviceClass)...)
+		*results = append(*results, withValues(failf(outputIntentICCRule(part),
+			"%s: invalid device class %q (expected prtr or mntr)", label, hdr.deviceClass), values...)...)
 	}
 
 	if !validICCColorSpaces[hdr.colorSpace] {
-		*results = append(*results, failf(outputIntentICCRule(part),
-			"%s: invalid colour space %q (expected GRAY, RGB  or CMYK)", label, hdr.colorSpace)...)
+		*results = append(*results, withValues(failf(outputIntentICCRule(part),
+			"%s: invalid colour space %q (expected GRAY, RGB  or CMYK)", label, hdr.colorSpace), values...)...)
 	}
 
 	// PDF/A-1 rests on PDF 1.4, which predates ICC v4, so ISO 19005-1, 6.2.2
@@ -252,14 +254,44 @@ func checkICCOutputProfileHeader(ctx context.Context, doc *document.Document, de
 	// later parts admit v4 ([iccVersionExceedsCeiling]).
 	switch {
 	case iccVersionExceedsCeiling(hdr.version, part):
-		*results = append(*results, failf(outputIntentICCRule(part),
-			"%s: ICC profile version %d exceeds the PDF/A-%d ceiling", label, hdr.version, part)...)
+		*results = append(*results, withValues(failf(outputIntentICCRule(part),
+			"%s: ICC profile version %d exceeds the PDF/A-%d ceiling", label, hdr.version, part), values...)...)
 	case hdr.version != 2 && hdr.version != 4:
-		*results = append(*results, failf(outputIntentICCRule(part),
-			"%s: invalid ICC profile version %d (expected 2 or 4)", label, hdr.version)...)
+		*results = append(*results, withValues(failf(outputIntentICCRule(part),
+			"%s: invalid ICC profile version %d (expected 2 or 4)", label, hdr.version), values...)...)
 	}
 
 	return hdr, true
+}
+
+// iccHeaderValues returns the device class, colour space and version of an
+// ICC profile header as the output intent profile rule states them: the two
+// signatures as written, and the version as its major number and the minor
+// digit of byte 9, 2.1 for 02 10 and 5 for 05 00. A signature of bytes other
+// than printable ASCII, or a version with a bug-fix digit, is not stated:
+// how veraPDF writes either was not measured.
+//
+// # Corpus evidence
+//
+//   - verapdf: "(Device Class = scnr, color space = RGB , version = 2.1)"
+//     and "(Device Class = mntr, color space = GRAY, version = 5)".
+func iccHeaderValues(data []byte) []any {
+	printable := func(b []byte) any {
+		for _, c := range b {
+			if c < 0x20 || c > 0x7e {
+				return unstated{}
+			}
+		}
+		return string(b)
+	}
+	if data[9]&0x0f != 0 {
+		return []any{unstated{}}
+	}
+	version, err := strconv.ParseFloat(fmt.Sprintf("%d.%d", data[8], data[9]>>4), 64)
+	if err != nil {
+		return []any{unstated{}}
+	}
+	return []any{printable(data[12:16]), printable(data[16:20]), version}
 }
 
 // checkPageOutputIntents applies ISO 19005-4 §6.2.3 to page-level
