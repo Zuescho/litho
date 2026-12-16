@@ -101,6 +101,97 @@ func TestFaceCovered(t *testing.T) {
 	}
 }
 
+// TestFaceCovered_FreeEquivalents checks the stand-ins of the free faces
+// that carry Microsoft faces' advances: each in the styles it was proven
+// in, for the characters it holds, never for one it sets otherwise, and
+// the East Asian ones for wide characters alone.
+func TestFaceCovered_FreeEquivalents(t *testing.T) {
+	latin := coverage{{' ', '~'}, {0xA0, 0x17F}}
+	cjk := coverage{{' ', '~'}, {0x3000, 0x30FF}, {0x4E00, 0x9FFF}}
+	f := &fixtureFaces{byFamily: map[string]map[string]coverage{}}
+	for _, family := range []string{"caladea", "gelasio", "selawik", "winetahoma", "comicrelief", "urwgothic", "c059", "urwbookman", "nimbussansnarrow", "dejavusansmono", "liberationsans"} {
+		f.byFamily[family] = map[string]coverage{"": latin, "bold": latin, "italic": latin, "bolditalic": latin, "light": latin, "semilight": latin}
+	}
+	for _, family := range []string{"ipamincho", "notosansmonocjkjp", "umingcn", "notosanscjktc", "notosanscjkjp", "notoserifcjktc"} {
+		f.byFamily[family] = map[string]coverage{"": cjk}
+	}
+	f.byFamily["umingcn"][""] = append(cjk, runeRange{0x2022, 0x2022})
+	for _, tc := range []struct {
+		name, drawn string
+		want        bool
+	}{
+		{"Georgia", "Hello, world", true},
+		{"Georgia-BoldItalic", "Hello", true},
+		{"Georgia-Italic", "Öl", false},
+		{"Georgia-Bold", "Σ", false},
+		{"SegoeUI", "Hello", true},
+		{"SegoeUI-Light", "Hello", true},
+		{"SegoeUI-Semibold", "Hello", false},
+		{"SegoeUI-Italic", "Hello", false},
+		{"Tahoma", "Hello", true},
+		{"Tahoma-Bold", "Hello", true},
+		{"Tahoma-Bold", "zebra", false},
+		{"Tahoma-Italic", "Hello", false},
+		{"ComicSansMS", "Hello", true},
+		{"ComicSansMS", "š", false},
+		{"CenturyGothic-Bold", "No. 1", true},
+		{"CenturyGothic-Bold", "#1", false},
+		{"CenturySchoolbook-Bold", "Hello", true},
+		{"Century", "Hello", true},
+		{"BookmanOldStyle", "Hello", true},
+		{"ArialNarrow-Bold", "Hello", true},
+		{"ArialNarrow", "±1", false},
+		{"LucidaSans-Typewriter", "x = 1", true},
+		{"LucidaSans-TypewriterBold", "x = 1", true},
+		{"LucidaConsole", "x = 1", true},
+		{"LucidaSans", "x = 1", false},
+		{"MS-Mincho", "日本語 です", true},
+		{"MS-Gothic", "日本語", true},
+		{"MS Gothic", "日本語", true},
+		{"MS-Gothic", "☐", false},
+		{"MS-PGothic", "日本語", false},
+		{"SimSun", "中文 text", true},
+		{"SimSun", "中文•", false},
+		{"MicrosoftJhengHeiRegular", "中文 字", true},
+		{"MicrosoftJhengHeiRegular", "中文A", false},
+		{"MicrosoftJhengHeiBold", "中文", false},
+		{"YuGothic-Regular", "日本", true},
+		{"PMingLiU", "中文", true},
+		{"PMingLiU", "中文 2568", false},
+		{"Arial Cyr", "Hello", true},
+		{"Cambria-BoldItalic", "Hello", true},
+		{"Cambria-BoldItalic", "$5", false},
+		{"Cambria", "ƒ", false},
+		{"Cambria-Italic", "Ŀ", false},
+	} {
+		if got := faceCovered(tc.name, []rune(tc.drawn), f); got != tc.want {
+			t.Errorf("faceCovered(%q, %q) = %v, want %v", tc.name, tc.drawn, got, tc.want)
+		}
+	}
+}
+
+func TestFoldFace(t *testing.T) {
+	for name, want := range map[string][2]string{
+		"Calibri-Bold":              {"calibri", "bold"},
+		"TimesNewRomanPS-BoldMT":    {"timesnewroman", "bold"},
+		"Arial,BoldItalic":          {"arial", "bolditalic"},
+		"MS-Mincho":                 {"msmincho", ""},
+		"MS-PGothic":                {"mspgothic", ""},
+		"MS Gothic":                 {"msgothic", ""},
+		"LucidaSans-TypewriterBold": {"lucidasanstypewriter", "bold"},
+		"LucidaSans":                {"lucidasans", ""},
+		"MicrosoftJhengHeiRegular":  {"microsoftjhenghei", ""},
+		"MicrosoftJhengHeiBold":     {"microsoftjhenghei", "bold"},
+		"Arial Cyr":                 {"arial", ""},
+		"Times New Roman CE":        {"timesnewroman", ""},
+		"Wingdings-Regular":         {"wingdings", ""},
+	} {
+		if family, style := foldFace(name); family != want[0] || style != want[1] {
+			t.Errorf("foldFace(%q) = %q, %q; want %q, %q", name, family, style, want[0], want[1])
+		}
+	}
+}
+
 func TestStripSubsetTagAndDecodeName(t *testing.T) {
 	for in, want := range map[string]string{
 		"BCDEEE+Calibri-Light": "Calibri-Light",
