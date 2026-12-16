@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 )
 
 // messageOf returns the message of the first violation of rule in vs, and
@@ -490,5 +491,24 @@ func TestAnnotationKeyMessages(t *testing.T) {
 		if got := v.Structured().Message; got != tc.want {
 			t.Errorf("A=%v AA=%v: got %q, want %q", tc.a, tc.aa, got, tc.want)
 		}
+	}
+}
+
+// TestRenderingIntentMessage pins the intent the rendering intent rules
+// state: the name as written.
+//
+// # Corpus evidence
+//
+//   - verapdf: "A rendering intent with non-standard value BadIntent is
+//     used".
+func TestRenderingIntentMessage(t *testing.T) {
+	const want = "A rendering intent with non-standard value BadIntent is used"
+	vs := checkRenderingIntent(context.Background(), nopDoc(), ast.PdfDict{"RI": ast.PdfName("BadIntent")}, "", 2, 1, "GS0")
+	if got, _ := messageOf(vs, Rule_19005_2_6_2_6_t01); got != want {
+		t.Errorf("ExtGState: got %q, want %q", got, want)
+	}
+	vs = checkInlineImageIntent([]content.Operation{{Operator: "BI", Operands: []ast.PdfObject{ast.PdfDict{"Intent": ast.PdfName("BadIntent")}}}}, 2, 1)
+	if got, _ := messageOf(vs, Rule_19005_2_6_2_6_t01); got != want {
+		t.Errorf("inline image: got %q, want %q", got, want)
 	}
 }

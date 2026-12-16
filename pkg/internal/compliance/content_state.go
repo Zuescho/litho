@@ -162,7 +162,7 @@ func checkContentStreamResourcesOps(
 
 		if op.Operator == "ri" && len(op.Operands) >= 1 && riRule.Specification != "" {
 			if riName, ok := op.Operands[0].(ast.PdfName); ok && !validRenderingIntents[string(riName)] {
-				results.addf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName))
+				results.add(withValues(failf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName)), riName)...)
 			}
 		}
 
@@ -320,7 +320,7 @@ func checkInlineImageIntent(ops []content.Operation, part int, pageNum int) []Vi
 				continue
 			}
 			if !validRenderingIntents[string(intentName)] {
-				results = append(results, failf(riRule, "page %d: inline image uses invalid intent %q", pageNum, string(intentName))...)
+				results = append(results, withValues(failf(riRule, "page %d: inline image uses invalid intent %q", pageNum, string(intentName)), intentName)...)
 				return results
 			}
 		}

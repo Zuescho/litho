@@ -515,8 +515,8 @@ func checkImageXObjectPart1(
 	// parts 2-4 enforce in checkImageXObject.
 	if intentObj, hasIntent := imgDict["Intent"]; hasIntent {
 		if what := invalidImageIntent(ctx, doc, intentObj); what != "" {
-			results = append(results, failf(renderingIntentRule(1),
-				"page %d, XObject %s: %s", pageNum, name, what)...)
+			results = append(results, withValues(failf(renderingIntentRule(1),
+				"page %d, XObject %s: %s", pageNum, name, what), nameEntryValue(imgDict, "Intent"))...)
 		}
 	}
 
@@ -617,8 +617,8 @@ func checkImageXObject(
 	// /Intent must be a valid rendering intent (§6.2.6).
 	if intentObj, hasIntent := imgDict["Intent"]; hasIntent {
 		if what := invalidImageIntent(ctx, doc, intentObj); what != "" {
-			results = append(results, failf(renderingIntentRule(part),
-				"page %d, XObject %s: %s", pageNum, name, what)...)
+			results = append(results, withValues(failf(renderingIntentRule(part),
+				"page %d, XObject %s: %s", pageNum, name, what), nameEntryValue(imgDict, "Intent"))...)
 		}
 	}
 

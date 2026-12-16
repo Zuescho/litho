@@ -758,7 +758,7 @@ func checkRenderingIntent(ctx context.Context, doc *document.Document, gs ast.Pd
 	}
 
 	if !validRenderingIntents[string(ri)] {
-		return failf(renderingIntentRule(part), "page %d, ExtGState %s, intent %s", pageNum, gsName, ri)
+		return withValues(failf(renderingIntentRule(part), "page %d, ExtGState %s, intent %s", pageNum, gsName, ri), nameEntryValue(gs, "RI"))
 	}
 	return nil
 }
