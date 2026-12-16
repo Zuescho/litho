@@ -2113,13 +2113,21 @@ func checkUnmappedStructTypes(ctx context.Context, doc *document.Document, struc
 		return
 	}
 
+	// The PDF/UA-2 rule states the namespace with the type
+	// (namespaceAndTag), in a form no veraPDF report shows.
+	typeValue := func(elem ast.PdfDict) any {
+		if rule == Rule_14289_2_8_2_4_t01 {
+			return unstated{}
+		}
+		return nameEntryValue(elem, "S")
+	}
 	walkStructureElements(ctx, doc, structTreeRoot, func(elem ast.PdfDict, _ string) {
 		typeName, _ := document.ResolveName(ctx, doc, elem["S"])
 		if typeName == "" {
 			// An element whose /S is missing, null or no name has no structure
 			// type (ISO 32000-1, Table 323 makes /S required), so it reaches no
 			// standard type: veraPDF's SENonStandard reports it. Measured.
-			*results = append(*results, failf(rule, "structure element has no structure type")...)
+			*results = append(*results, withValues(failf(rule, "structure element has no structure type"), typeValue(elem))...)
 			return
 		}
 		if isStandardStructType(typeName, profile) {
@@ -2130,8 +2138,8 @@ func checkUnmappedStructTypes(ctx context.Context, doc *document.Document, struc
 		if classifyRoleChain(typeName, roleMap, profile) != roleChainUnmapped {
 			return
 		}
-		*results = append(*results, failf(rule,
-			"non-standard structure type %s is not mapped to a standard type", typeName)...)
+		*results = append(*results, withValues(failf(rule,
+			"non-standard structure type %s is not mapped to a standard type", typeName), typeValue(elem))...)
 	})
 }
 

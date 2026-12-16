@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 )
 
 // messageOf returns the message of the first violation of rule in vs, and
@@ -399,5 +400,36 @@ func TestCIDSystemInfoValues(t *testing.T) {
 	const msg = "CIDSystemInfo entries the CIDFont and CMap dictionaries of a Type 0 font are not compatible (CIDSystemInfo Ordering = Korea1, CMap Ordering = Korea1, CIDSystemInfo Registry = adobe, CMap Registry = Adobe, CIDSystemInfo Supplement = 2, CMap Supplement = 2)"
 	if m := v.Structured().Message; m != msg {
 		t.Errorf("got %q, want %q", m, msg)
+	}
+}
+// TestUnmappedTypeMessage pins the type the unmapped structure type rules
+// state: the element's /S, and none under PDF/UA-2, whose message states
+// the namespace with it.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Non-standard structure type FENote is not mapped to a
+//     standard type" under PDF/UA-1 and PDF/A-1a.
+func TestUnmappedTypeMessage(t *testing.T) {
+	ctx := context.Background()
+	doc, _ := objsDocPDF(t,
+		"<< /Type /Catalog /StructTreeRoot 2 0 R >>",
+		"<< /Type /StructTreeRoot /K 3 0 R >>",
+		"<< /Type /StructElem /S /Panel /P 2 0 R >>",
+	)
+	root, err := document.ResolveDict(ctx, doc, ast.PdfIndirectRef{ObjectNum: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ profile, want string }{
+		{"PDF/A-2a", "Non-standard structure type Panel is not mapped to a standard type"},
+		{"PDF/UA-2", ""},
+	} {
+		var vs []Violation
+		checkUnmappedStructTypes(ctx, doc, root, tc.profile, &vs)
+		got, ok := messageOf(vs, roleMapNonStandardRule(tc.profile))
+		if !ok || got != tc.want {
+			t.Errorf("%s: got %q, %v, want %q", tc.profile, got, ok, tc.want)
+		}
 	}
 }
