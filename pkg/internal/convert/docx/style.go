@@ -257,6 +257,16 @@ func wordUnderlineLine(style string) css.OfficeUnderlineLine {
 // applyRun sets the character properties of r on st (ECMA-376 Part 1,
 // 17.3.2), which already holds the paragraph's inherited properties.
 // lineMult is the paragraph's proportional line spacing, 0 for none.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d70d-docx-wide-spacing, without useFELayout: Word
+//     spaces four SimSun 12-point ideographs, fullwidth commas or
+//     fullwidth Latin letters of w:spacing 40 twips 14 points apart, the
+//     run's 2 points once; d70e-docx-wide-spacing-fe, with useFELayout and
+//     balanceSingleByteDoubleByteWidth, 16 points apart, and the Latin,
+//     Cyrillic, halfwidth katakana, №, ※ and ○ of both files 2 points
+//     past their advance.
 func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.FontFamilies = d.families(r)
 	st.FontSize = defaultFontSize
@@ -345,8 +355,8 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 		st.LetterSpacing = css.Pts(*r.spacing)
 	}
 	// Word spaces a double-byte character by twice the run's w:spacing
-	// (17.3.2.35).
-	st.WideLetterSpacing = true
+	// (17.3.2.35) under its East Asian layout.
+	st.WideLetterSpacing = d.settings.eastAsianLayout
 	// LibreOffice kerns a run only when its kern property is set and its
 	// size reaches it (17.3.2.19), the document default included: every
 	// other run is set without the font's kerning.

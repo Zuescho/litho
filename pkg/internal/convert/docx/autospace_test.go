@@ -169,3 +169,29 @@ func TestParagraphs_CompressPunctuation(t *testing.T) {
 		})
 	}
 }
+
+// TestRuns_WideLetterSpacing spaces a run's double-byte characters twice
+// by its w:spacing under useFELayout only (see document.applyRun).
+func TestRuns_WideLetterSpacing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, compat string
+		want         bool
+	}{
+		{"useFELayout", feLayout, true},
+		{"absent", ``, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settings := `<w:settings ` + nsDecl + `>` + tc.compat + `</w:settings>`
+			b := build(t, `<w:p><w:r><w:rPr><w:spacing w:val="40"/></w:rPr><w:t>汉字排版</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
+			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
+			if len(texts) != 1 {
+				t.Fatalf("%d texts, want 1", len(texts))
+			}
+			if got := texts[0].Style.WideLetterSpacing; got != tc.want {
+				t.Errorf("wide letter spacing %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
