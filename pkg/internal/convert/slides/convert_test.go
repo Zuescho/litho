@@ -540,6 +540,81 @@ func TestConvert_Describe(t *testing.T) {
 	}
 }
 
+// TestConvert_PictureDrawingInFigure holds that a picture's Figure encloses
+// all it draws: the paths of a vector picture and an image inside the
+// clip that crops it, not the top-level images alone, so that no part of
+// the picture is an artifact and its Figure is not empty (ISO 14289-1,
+// 7.1 and 7.3).
+func TestConvert_PictureDrawingInFigure(t *testing.T) {
+	img := tinyPicture(t)
+	vector := &layout.Picture{Width: 2, Height: 2, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{
+			&typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}},
+			&typeset.Group{Opacity: 1, Clip: &typeset.Path{Ops: rectOps(r)}, Content: []typeset.Fragment{&typeset.Image{Rect: r, Source: img.Source}}},
+		}
+	}}
+	pic := &Shape{Kind: KindPicture, Name: "Logo", Alt: "Company logo", Box: typeset.Rect{Width: 100, Height: 50}, Picture: vector}
+	out := convert(t, deck(&Slide{Shapes: []*Shape{pic}}), office.Options{})
+	kids := out.Structure.Kids[0].Kids
+	if len(kids) != 1 || kids[0].Role != "Figure" || kids[0].Alt != "Company logo" {
+		t.Fatalf("structure %v, want one Figure with the picture's description", kids)
+	}
+	fig := kids[0]
+	paths, images := 0, 0
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Path:
+				paths++
+				if v.Parent != fig {
+					t.Errorf("a path of the picture hangs from %v, want its Figure", v.Parent)
+				}
+			case *typeset.Image:
+				images++
+				if v.Parent != fig {
+					t.Errorf("the cropped image hangs from %v, want its Figure", v.Parent)
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(out.Pages[0].Content)
+	if paths != 1 || images != 1 {
+		t.Errorf("%d paths and %d images drawn, want 1 and 1", paths, images)
+	}
+
+	// A soft edge draws a picture of paths alone again as a bitmap,
+	// which stays the Figure's content.
+	soft := *pic
+	soft.SoftEdge = 5
+	soft.Picture = &layout.Picture{Width: 2, Height: 2, Vector: func(_ context.Context, r typeset.Rect) []typeset.Fragment {
+		return []typeset.Fragment{&typeset.Path{Ops: rectOps(r), Fill: &typeset.Fill{Color: typeset.Color{R: 1, A: 1}}}}
+	}}
+	d := deck(&Slide{Shapes: []*Shape{&soft}})
+	d.Effects = EffectsPowerPoint
+	out = convert(t, d, office.Options{})
+	fig = out.Structure.Kids[0].Kids[0]
+	held := 0
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Image:
+				if v.Parent == fig {
+					held++
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(out.Pages[0].Content)
+	if held == 0 {
+		t.Error("no bitmap of the soft-edged picture hangs from its Figure")
+	}
+}
+
 // TestConvert_DerivedAltText holds what office.Options.DerivedAltText
 // changes on a slide: a chart its source does not describe takes the
 // description chart.AltText derives, its title first, the Figure stating

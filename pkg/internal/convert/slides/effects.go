@@ -344,24 +344,33 @@ func (b *builder) contentEffects(s *Shape, frags []typeset.Fragment, m typeset.M
 	sm := shapeMatrix(s, s.Box)
 	under, drawn := b.paintEffects(&t, withoutText(frags, 0), nil, s.Box, then(sm, m), false)
 	if drawn != nil {
-		adopt(drawn, figureOf(frags, 0))
+		adopt(drawn, figureOf(frags, s.Kind == KindPicture, 0))
 		return append(under, drawn...)
 	}
 	return append(under, frags...)
 }
 
 // figureOf returns the structure element the first picture of frags hangs
-// from, nil for none.
-func figureOf(frags []typeset.Fragment, depth int) *typeset.StructElem {
+// from, nil for none. With vector set, frags are a picture shape's and a
+// path or text its vector drawing paints names the picture's Figure too.
+func figureOf(frags []typeset.Fragment, vector bool, depth int) *typeset.StructElem {
 	for _, f := range frags {
 		switch f := f.(type) {
 		case *typeset.Image:
 			if f.Parent != nil {
 				return f.Parent
 			}
+		case *typeset.Path:
+			if vector && f.Parent != nil {
+				return f.Parent
+			}
+		case *typeset.Text:
+			if vector && f.Parent != nil {
+				return f.Parent
+			}
 		case *typeset.Group:
 			if depth < maxRecolorDepth {
-				if p := figureOf(f.Content, depth+1); p != nil {
+				if p := figureOf(f.Content, vector, depth+1); p != nil {
 					return p
 				}
 			}

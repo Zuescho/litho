@@ -52,16 +52,14 @@ func (b *builder) shape(s *Shape, m typeset.Matrix, depth int, parent *typeset.S
 			return nil
 		}
 		fig := &typeset.StructElem{Role: "Figure", Alt: s.Alt}
-		frags := b.picture(s.Picture, box)
 		if s.Formula {
 			fig.Role = "Formula"
-			adopt(frags, fig)
 		}
-		for _, f := range frags {
-			if img, ok := f.(*typeset.Image); ok {
-				img.Parent = fig
-			}
-		}
+		// Everything the picture draws is the Figure's content: the image,
+		// the clip that crops it, the paths and text of a vector picture
+		// (ISO 32000-1, 14.8.4.5, Table 340; ISO 14289-1, 7.1 and 7.3).
+		frags := b.picture(s.Picture, box)
+		adopt(frags, fig)
 		if len(frags) > 0 {
 			parent.Kids = append(parent.Kids, fig)
 		}
