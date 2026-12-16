@@ -330,7 +330,7 @@ func TestShapes_BackgroundGroupPictureConnector(t *testing.T) {
 	if w := p.Picture.Width; w < 2.24 || w > 2.26 {
 		t.Errorf("cropped width %v", w)
 	}
-	if r := shapeNamed(s.Shapes, "Round"); r == nil || r.Kind != slides.KindGeometry || r.Fill.Kind != slides.FillPicture || r.Geometry.Preset != "ellipse" {
+	if r := shapeNamed(s.Shapes, "Round"); r == nil || r.Kind != slides.KindGeometry || !r.Figure || r.Fill.Kind != slides.FillPicture || r.Geometry.Preset != "ellipse" {
 		t.Errorf("round picture %+v", r)
 	}
 	g := shapeNamed(s.Shapes, "G")
@@ -371,7 +371,7 @@ func TestShapes_PictureTiledOrInset(t *testing.T) {
 		t.Errorf("inset picture width %v, want %v", w, want)
 	}
 	tiled := shapeNamed(s.Shapes, "Tiled")
-	if tiled == nil || tiled.Kind != slides.KindGeometry || tiled.Fill.Kind != slides.FillPicture || !tiled.Fill.Tile || tiled.Fill.TileRule == nil || tiled.Fill.TileRule.ScaleX != 0.5 || tiled.Fill.TileRule.AlignX != 0.5 {
+	if tiled == nil || tiled.Kind != slides.KindGeometry || !tiled.Figure || tiled.Fill.Kind != slides.FillPicture || !tiled.Fill.Tile || tiled.Fill.TileRule == nil || tiled.Fill.TileRule.ScaleX != 0.5 || tiled.Fill.TileRule.AlignX != 0.5 {
 		t.Errorf("tiled picture %+v", tiled)
 	}
 }

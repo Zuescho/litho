@@ -615,6 +615,51 @@ func TestConvert_PictureDrawingInFigure(t *testing.T) {
 	}
 }
 
+// TestConvert_PictureGeometryIsFigure holds that a picture drawn as a
+// geometry, for the line or the outline of its picture fill, is a Figure
+// carrying its description over the picture and its line, not an
+// artifact like the fill of a shape (ISO 14289-1, 7.1 and 7.3).
+func TestConvert_PictureGeometryIsFigure(t *testing.T) {
+	pic := &Shape{
+		Kind: KindGeometry, Figure: true, Name: "album1.jpeg", Alt: "Morning",
+		Box:  typeset.Rect{X: 10, Y: 10, Width: 100, Height: 75},
+		Fill: Fill{Kind: FillPicture, Picture: tinyPicture(t)},
+		Line: Line{Width: 6, Color: css.Color{R: 1, G: 1, B: 1, A: 1}},
+	}
+	shape := &Shape{Kind: KindGeometry, Name: "Frame", Alt: "ignored", Box: typeset.Rect{X: 200, Y: 10, Width: 100, Height: 75}, Fill: Fill{Kind: FillPicture, Picture: tinyPicture(t)}}
+	out := convert(t, deck(&Slide{Shapes: []*Shape{pic, shape}}), office.Options{})
+	kids := out.Structure.Kids[0].Kids
+	if len(kids) != 1 || kids[0].Role != "Figure" || kids[0].Alt != "Morning" {
+		t.Fatalf("structure %v, want one Figure carrying the picture's description", kids)
+	}
+	fig := kids[0]
+	var held, free, edges int
+	var walk func([]typeset.Fragment)
+	walk = func(frags []typeset.Fragment) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Image:
+				switch v.Parent {
+				case fig:
+					held++
+				case nil:
+					free++
+				}
+			case *typeset.Path:
+				if v.Stroke != nil && v.Parent == fig {
+					edges++
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(out.Pages[0].Content)
+	if held != 1 || free != 1 || edges != 1 {
+		t.Errorf("%d images in the Figure, %d artifacts, %d lines in the Figure; want 1, 1 and 1", held, free, edges)
+	}
+}
+
 // TestConvert_DerivedAltText holds what office.Options.DerivedAltText
 // changes on a slide: a chart its source does not describe takes the
 // description chart.AltText derives, its title first, the Figure stating

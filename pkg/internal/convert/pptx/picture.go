@@ -47,8 +47,9 @@ func asPicture(el *ooxml.Element) *ooxml.Element {
 // placeholder's transform. A tiled blip fill (20.1.8.58 tile) repeats the
 // picture over the box as a shape's tiled fill does; a stretched one
 // draws it into its fill rectangle (20.1.8.30 fillRect). A picture with a geometry other than a
-// rectangle, or with an outline, is a geometry filled with the picture.
-// The poster frame of a video or a sound prints as any picture,
+// rectangle, or with an outline, is a geometry filled with the picture;
+// tiled or filled, it stays a picture, a Figure carrying its description
+// ([slides.Shape.Figure]). The poster frame of a video or a sound prints as any picture,
 // stretched over its box. A picture that does not load, a linked one,
 // prints the shape without it: its fill, its style's fill reference
 // included, its line and its effects, as PowerPoint prints it.
@@ -105,13 +106,13 @@ func (r *reader) picture(c *shapeCtx, el *ooxml.Element) *slides.Shape {
 	}
 	pic = ooxml.Cropped(pic, ref.Crop)
 	if t := kid(el, "blipFill").Child(ooxml.NSA, "tile"); t != nil {
-		s.Kind = slides.KindGeometry
+		s.Kind, s.Figure = slides.KindGeometry, true
 		s.Fill = slides.Fill{Kind: slides.FillPicture, Picture: pic, Tile: true, TileRule: tileRule(t)}
 		return s
 	}
 	pic = ooxml.Cropped(pic, fillRectCrop(kid(el, "blipFill").Child(ooxml.NSA, "stretch").Child(ooxml.NSA, "fillRect")))
 	if s.Geometry != nil || s.Line.Width > 0 {
-		s.Kind = slides.KindGeometry
+		s.Kind, s.Figure = slides.KindGeometry, true
 		s.Fill = slides.Fill{Kind: slides.FillPicture, Picture: pic}
 		return s
 	}

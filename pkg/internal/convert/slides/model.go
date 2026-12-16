@@ -289,6 +289,12 @@ type Shape struct {
 	// structure element is a Formula over every fragment it draws, with
 	// Alt as its alternate description (ISO 32000-1, 14.8.4.5).
 	Formula bool
+	// Figure marks a KindGeometry shape that is a picture of the source,
+	// drawn as a geometry for the outline, the line or the tiling of its
+	// picture fill: its structure element is a Figure over its fill and
+	// its line, with Alt as its alternate description (ISO 32000-1,
+	// 14.8.4.5; ISO 14289-1, 7.3), as a KindPicture shape's is.
+	Figure bool
 	// Decorative marks a shape the source says carries no meaning (the
 	// decorative flag of Office 2019, adec:decorative): it is drawn as an
 	// artifact, outside the structure tree.
