@@ -174,3 +174,22 @@ func TestTypedRestatements_StopsAmongTypedValues(t *testing.T) {
 		t.Fatalf("looked at the context %d times over %d typed values, want 4", checks, len(typed))
 	}
 }
+
+// TestCheckFormatViolations_StopsAmongRecordedObjects pins that the reading
+// of the format record, one entry for every object the file lists, looks at
+// the context every sweepCheckInterval objects: a million objects read with
+// no check, and the typed values grouped after them, held a cancelled
+// validation for up to 80 ms.
+func TestCheckFormatViolations_StopsAmongRecordedObjects(t *testing.T) {
+	t.Parallel()
+	checks := func(objects int) int64 {
+		doc := sweepDoc(t, fillerObjects(objects), "%d 0 obj")
+		ctx := &endingContext{Context: context.Background(), after: 1 << 40}
+		checkFormatViolations(ctx, &validationCtx{doc: doc}, "PDF/A-2B", nil, nil)
+		return ctx.checks.Load()
+	}
+	// fillerObjects(n) lists n+2 objects and the free entry 0.
+	if few, many := checks(0), checks(2*sweepCheckInterval); many-few != 2 {
+		t.Fatalf("looked at the context %d times over 3 entries and %d over %d, want 2 more", few, many, 2*sweepCheckInterval+3)
+	}
+}

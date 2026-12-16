@@ -668,7 +668,14 @@ func checkFormatViolations(ctx context.Context, vctx *validationCtx, profile str
 			}
 		}
 	}
+	// The record holds an entry for every object of the file, and reading
+	// one takes the Document's lock.
+	read := 0
 	for objNum := range sweptXRefEntries(ctx, vctx.doc) {
+		if read%sweepCheckInterval == 0 && ctx.Err() != nil {
+			return sink.violations()
+		}
+		read++
 		kept, dropped := vctx.doc.ObjectFormatRecord(objNum)
 		for _, violation := range kept {
 			state(violation, "")
