@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T14:23:10Z",
+  "captured_at": "2026-12-16T15:01:34Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9834,12 +9834,12 @@
               "text_f1": 0.9934
             },
             "ooxmlexport/FDO77715.docx": {
-              "layout": 0.9654,
+              "layout": 0.9655,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0.9565,
-              "text_f1": 0.9958
+              "text_f1": 0.9996
             },
             "ooxmlexport/FDO78590.docx": {
               "layout": 0.9863,
@@ -11282,12 +11282,12 @@
               "text_f1": 0.9143
             },
             "ooxmlexport/fdo77129.docx": {
-              "layout": 0.9725,
+              "layout": 0.972,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8889
+              "text_f1": 1
             },
             "ooxmlexport/fdo77716.docx": {
               "layout": 0.9638,
@@ -55873,15 +55873,15 @@
               "text_f1": 1
             },
             "para-tabs": {
-              "layout": 0.9035,
+              "layout": 0.9019,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8768
+              "text_f1": 0.9406
             },
             "para-text-alignment": {
-              "layout": 0.4635,
+              "layout": 0.4686,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56263,7 +56263,7 @@
             "equations-basic": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.854, link recall 1.000, layout 0.180, strict 0.000, outline recall 1.000",
             "equations-structures": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.822, link recall 1.000, layout 0.664, strict 0.000, outline recall 1.000",
             "images-svg-linked": "unscored (dead end, web): Word for the web prints the PNG fallback of each SVG picture where Word shows the SVG, which litho draws",
-            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.901, link recall 1.000, layout 0.626, strict 0.000, outline recall 1.000",
+            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.835, link recall 1.000, layout 0.433, strict 0.000, outline recall 1.000",
             "intl-rtl-arabic": "unscored: the reference draws Arial-BoldMT, ArialMT, Calibri, Mangal, SakkalMajalla, TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.327, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "intl-rtl-hebrew": "unscored: the reference draws Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 0.250, link recall 1.000, layout 0.748, strict 0.000, outline recall 1.000",
             "intl-scripts": "unscored: the reference draws BrowalliaNew, Calibri, CambriaMath, SegoeUIEmoji, Verdana, which no fixture font draws as it does",
@@ -85483,15 +85483,15 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 204,
-          "mismatched": 10,
+          "matched": 209,
+          "mismatched": 5,
           "skipped": 35,
           "metrics": {
             "convert_error": 0,
             "dead_end": 4,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 19,
-            "pages_equal": 213,
+            "pages_equal": 214,
             "reference_fonts_missing": 31,
             "reference_undrawn": 0
           },
@@ -86409,12 +86409,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Normalize/normalized.docx": {
-              "layout": 0.9178,
+              "layout": 0.9209,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.76
+              "text_f1": 0.898
             },
             "v2FxTestFiles/wordprocessing/Normalize/p_in_sdt.docx": {
               "layout": 0.9652,
@@ -86593,12 +86593,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/Toc/TOC2.docx": {
-              "layout": 0.9178,
+              "layout": 0.9209,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.76
+              "text_f1": 0.898
             },
             "v2FxTestFiles/wordprocessing/bookmark/bookmark-p12.docx": {
               "layout": 0.9635,
@@ -86641,12 +86641,12 @@
               "text_f1": 0.9811
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-picture.docx": {
-              "layout": 0.5585,
+              "layout": 0.7057,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0
+              "text_f1": 0.8467
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple.docx": {
               "layout": 0.9698,
@@ -86657,12 +86657,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-simple1.docx": {
-              "layout": 0.306,
+              "layout": 0.7259,
               "link_recall": 1,
               "outline_recall": 1,
-              "pages": 0.5,
-              "strict": 0,
-              "text_f1": 0.0066
+              "pages": 1,
+              "strict": 0.5,
+              "text_f1": 0.8545
             },
             "v2FxTestFiles/wordprocessing/bullet/bullet-symbol.docx": {
               "layout": 0.9462,
@@ -87065,12 +87065,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/mixed_languages/Unit1Translation.docx": {
-              "layout": 0.7387,
+              "layout": 0.8845,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.9747
+              "strict": 0.5,
+              "text_f1": 0.9879
             },
             "v2FxTestFiles/wordprocessing/numbering/numbering-list.docx": {
               "layout": 0.9563,
@@ -87105,12 +87105,12 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A5.docx": {
-              "layout": 0.7897,
+              "layout": 0.9566,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.0476
+              "strict": 1,
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.Template.docx": {
               "layout": 0.9615,
@@ -87121,20 +87121,20 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/landScape.docx": {
-              "layout": 0.8409,
-              "link_recall": 1,
-              "outline_recall": 1,
-              "pages": 1,
-              "strict": 0.5,
-              "text_f1": 0.908
-            },
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/margin.docx": {
-              "layout": 0.848,
+              "layout": 0.9233,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.3333
+              "text_f1": 0.9259
+            },
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/margin.docx": {
+              "layout": 0.949,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/page_layout/pagelayout_simple/Columns-Right.docx": {
               "layout": 0.9601,
@@ -87237,15 +87237,15 @@
             "v2FxTestFiles/wordprocessing/O12_templates/RoomForRentFlyer_TP10220233.dotx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.722, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanFax_TP10192755.dotx": "unscored: the reference draws GillSansMT, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/TextRun/test.docx": "unscored: the reference draws Gulim, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.287, link recall 1.000, layout 0.548, strict 0.000, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/columns/columns2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 18 against 18, text F1 0.965, link recall 1.000, layout 0.641, strict 0.167, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.772, link recall 1.000, layout 0.597, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/columns/columns2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/equation/equation.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.726, link recall 1.000, layout 0.042, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/footer_header/Business_Plan_for_a_Startup_Business_July.docx": "unscored: the reference draws Garamond-Bold, PalatinoLinotype-Bold, PalatinoLinotype-Italic, PalatinoLinotype-Roman, which no fixture font draws as it does; pages 30 against 31, text F1 0.528, link recall 0.500, layout 0.350, strict 0.032, outline recall 0.410",
             "v2FxTestFiles/wordprocessing/hyperlink/Hyperlink_-_internal.docx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A4.docx": "unscored: the reference draws ArialUnicodeMS, Calibri, LiSu, STKaiti, STSong, STXihei, SimHei, SimSun, which no fixture font draws as it does; pages 7 against 7, text F1 0.693, link recall 1.000, layout 0.531, strict 0.143, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 3 against 3, text F1 0.671, link recall 1.000, layout 0.870, strict 0.333, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.469, link recall 1.000, layout 0.657, strict 0.000, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx": "unscored: the reference draws SimHei, SimSun, which no fixture font draws as it does; pages 3 against 3, text F1 0.771, link recall 1.000, layout 0.901, strict 0.333, outline recall 1.000"
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A4.docx": "unscored: the reference draws ArialUnicodeMS, Calibri, LiSu, STKaiti, STSong, STXihei, SimHei, SimSun, which no fixture font draws as it does; pages 7 against 7, text F1 0.782, link recall 1.000, layout 0.665, strict 0.143, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.521, link recall 1.000, layout 0.702, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx": "unscored: the reference draws SimHei, SimSun, which no fixture font draws as it does; pages 3 against 3, text F1 0.839, link recall 1.000, layout 0.807, strict 0.000, outline recall 1.000"
           }
         },
         "targets": {
@@ -103193,7 +103193,7 @@
             "integration/stress007.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 2 against 1, text F1 0.500, link recall 1.000, layout 0.436, strict 0.000, outline recall 1.000",
             "integration/stress011.docx": "unscored: the reference draws TraditionalArabic, TraditionalArabic-Bold, which no fixture font draws as it does; pages 42 against 27, text F1 0.089, link recall 0.000, layout 0.198, strict 0.000, outline recall 1.000",
             "integration/stress016.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 5 against 5, text F1 0.937, link recall 1.000, layout 0.580, strict 0.200, outline recall 1.000",
-            "integration/stress019.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 9 against 9, text F1 0.811, link recall 1.000, layout 0.425, strict 0.111, outline recall 1.000"
+            "integration/stress019.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 9 against 9, text F1 0.858, link recall 1.000, layout 0.398, strict 0.111, outline recall 1.000"
           }
         },
         "targets": {
