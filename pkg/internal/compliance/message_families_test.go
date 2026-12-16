@@ -357,3 +357,22 @@ func TestXMPDateValue(t *testing.T) {
 		})
 	}
 }
+
+// TestGlyphWidthMessage pins the widths the glyph width rules state: the
+// font program's, then the font dictionary's.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Glyph width 556.15234375 in the embedded font program is
+//     not consistent with the Widths entry of the font dictionary (value
+//     550)" for an advance of 1139 in an em of 2048.
+func TestGlyphWidthMessage(t *testing.T) {
+	faults := newGlyphFaults(Rule_19005_2_6_2_11_5_t01)
+	faults.addWidth(65, 1139*1000.0/2048, 550, "char %d", 65)
+	faults.addWidth(65, 1, 2, "char %d again", 65)
+	got, _ := messageOf(faults.violations(), Rule_19005_2_6_2_11_5_t01)
+	const want = "Glyph width 556.15234375 in the embedded font program is not consistent with the Widths entry of the font dictionary (value 550)"
+	if got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

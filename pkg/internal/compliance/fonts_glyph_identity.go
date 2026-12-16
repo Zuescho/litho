@@ -52,6 +52,17 @@ func (g *glyphFaults) add(code uint32, format string, args ...any) {
 	g.byCode[code] = glyphFailf(g.rule, code, format, args...)[0]
 }
 
+// addWidth is [glyphFaults.add] for a glyph width rule: the failure states
+// the width the font program gives and the width the font dictionary
+// declares, the arguments of the rule's message.
+func (g *glyphFaults) addWidth(code uint32, program, declared float64, format string, args ...any) {
+	g.add(code, format, args...)
+	if v := g.byCode[code]; v.values == nil {
+		v.values = []any{program, declared}
+		g.byCode[code] = v
+	}
+}
+
 // violations returns the recorded failures in ascending code order.
 func (g *glyphFaults) violations() []Violation {
 	if len(g.byCode) == 0 {

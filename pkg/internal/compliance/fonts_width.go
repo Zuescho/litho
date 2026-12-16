@@ -607,7 +607,7 @@ func checkType1FontWidths(ctx context.Context, doc *document.Document, fontDict 
 			continue
 		}
 		if widthsInconsistent(pdfWidth, expected) {
-			faults.add(uint32(code), "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f%s, font=%.1f)",
+			faults.addWidth(uint32(code), expected, pdfWidth, "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f%s, font=%.1f)",
 				fontName, pageNum, code, pdfWidth, source, expected)
 		}
 	}
@@ -787,7 +787,7 @@ func checkSimpleFontWidths(ctx context.Context, doc *document.Document, fontDict
 		}
 		expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 		if widthsInconsistent(pdfWidth, expectedWidth) {
-			faults.add(uint32(charCode), "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: charCode is bounded to 0..255 by the guard above.
+			faults.addWidth(uint32(charCode), expectedWidth, pdfWidth, "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: charCode is bounded to 0..255 by the guard above.
 				fontName, pageNum, charCode, pdfWidth, expectedWidth)
 		}
 	}
@@ -841,7 +841,7 @@ func checkSimpleFontUncoveredWidths(ctx context.Context, doc *document.Document,
 		}
 		expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 		if widthsInconsistent(missingWidth, expectedWidth) {
-			faults.add(uint32(code), "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f from /MissingWidth, font=%.1f)",
+			faults.addWidth(uint32(code), expectedWidth, missingWidth, "font %s on page %d: char %d "+WidthMismatchContext+" (PDF=%.1f from /MissingWidth, font=%.1f)",
 				fontName, pageNum, code, missingWidth, expectedWidth)
 		}
 	}
@@ -896,8 +896,8 @@ func checkSimpleFontCode0Width(ctx context.Context, doc *document.Document, font
 
 	expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 	if widthsInconsistent(pdfWidth, expectedWidth) {
-		return glyphFailf(rule, 0, "font %s on page %d: char 0 "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)",
-			fontName, pageNum, pdfWidth, expectedWidth)
+		return withValues(glyphFailf(rule, 0, "font %s on page %d: char 0 "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)",
+			fontName, pageNum, pdfWidth, expectedWidth), expectedWidth, pdfWidth)
 	}
 	return nil
 }
@@ -1448,7 +1448,7 @@ func checkCIDFontWidths(ctx context.Context, doc *document.Document, cidFontDict
 				}
 				expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 				if widthsInconsistent(pdfWidth, expectedWidth) {
-					faults.add(uint32(cid), "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: guarded by the 16-bit range check above.
+					faults.addWidth(uint32(cid), expectedWidth, pdfWidth, "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: guarded by the 16-bit range check above.
 						fontName, pageNum, cid, pdfWidth, expectedWidth)
 				}
 			}
@@ -1510,7 +1510,7 @@ func checkCIDFontWidths(ctx context.Context, doc *document.Document, cidFontDict
 				}
 				expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 				if widthsInconsistent(pdfWidth, expectedWidth) {
-					faults.add(uint32(cid), "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: lo and hi are bounded to the 16-bit CID space above.
+					faults.addWidth(uint32(cid), expectedWidth, pdfWidth, "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)", //nolint:gosec // G115: lo and hi are bounded to the 16-bit CID space above.
 						fontName, pageNum, cid, pdfWidth, expectedWidth)
 				}
 			}
@@ -1591,7 +1591,7 @@ func checkCIDDefaultWidths(ctx context.Context, doc *document.Document, cidFontD
 		}
 		expectedWidth := bw * 1000.0 / float64(unitsPerEm)
 		if widthsInconsistent(dw, expectedWidth) {
-			faults.add(uint32(cid), "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)",
+			faults.addWidth(uint32(cid), expectedWidth, dw, "font %s on page %d: CID %d "+WidthMismatchContext+" (PDF=%.1f, font=%.1f)",
 				fontName, pageNum, cid, dw, expectedWidth)
 		}
 	}
@@ -1641,7 +1641,7 @@ func checkType2MissingGlyphWidths(ctx context.Context, doc *document.Document, c
 		}
 		declared := lookupCIDWidth(ctx, doc, cidFontDict, cid)
 		if widthsInconsistent(declared, expected) {
-			faults.add(uint32(cid), "font %s on page %d: CID %d names no glyph, "+WidthMismatchContext+" against glyph 0 (PDF=%.1f, font=%.1f)",
+			faults.addWidth(uint32(cid), expected, declared, "font %s on page %d: CID %d names no glyph, "+WidthMismatchContext+" against glyph 0 (PDF=%.1f, font=%.1f)",
 				fontName, pageNum, cid, declared, expected)
 		}
 	}
@@ -1780,7 +1780,7 @@ func checkCFFMissingGlyphWidths(ctx context.Context, doc *document.Document, cid
 			continue
 		}
 		if widthsInconsistent(declared, expected) {
-			faults.add(uint32(cid), "font %s on page %d: CID %d is not in the font charset, "+WidthMismatchContext+" against the default width (PDF=%.1f, font=%.1f)",
+			faults.addWidth(uint32(cid), expected, declared, "font %s on page %d: CID %d is not in the font charset, "+WidthMismatchContext+" against the default width (PDF=%.1f, font=%.1f)",
 				fontName, pageNum, cid, declared, expected)
 		}
 	}
