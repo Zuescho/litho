@@ -729,7 +729,7 @@ func xmpCheckExtensionValueTypes(packet []byte, part int, inherited map[string]*
 		}
 		stated[key] = true
 		*results = append(*results, xmpPropertyTypeRule(part, n.NS, n.Name,
-			fmt.Sprintf("value does not match its declared type %q", typ))...)
+			fmt.Sprintf("value does not match its declared type %q", typ), unstated{})...)
 	}
 }
 

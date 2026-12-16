@@ -3191,12 +3191,13 @@ func xmpCheckUndeclaredExtensionProperties(data []byte, part int, extraExtension
 		if XMPPredefinedProperty(part, n.NS, n.Name) {
 			details := xmpPropertyTypeDetails(part, n.NS, n.Name, observed[n.NS][n.Name], xmpPropertyRegistry[n.NS])
 			if len(details) > 0 {
-				*results = append(*results, xmpPropertyTypeRule(part, n.NS, n.Name, strings.Join(details, "; "))...)
+				*results = append(*results, xmpPropertyTypeRule(part, n.NS, n.Name, strings.Join(details, "; "),
+					xmpPredefinedTypeValue(part, n.NS, n.Name, details))...)
 			}
 			continue
 		}
 		*results = append(*results, xmpPropertyTypeRule(part, n.NS, n.Name,
-			"value type not resolvable: no extension schema entry declares the property with a type it knows")...)
+			"value type not resolvable: no extension schema entry declares the property with a type it knows", nil)...)
 	}
 }
 
@@ -3307,7 +3308,8 @@ func xmpCheckPropertyTypes(data []byte, part int, _ ast.PdfStream, extraExtensio
 			// `isValueTypeCorrect`, so however many ways a property fails its
 			// predefined type, the rule answers for it once.
 			if details := xmpPropertyTypeDetails(part, ns, prop, pv, registry); len(details) > 0 {
-				*results = append(*results, xmpPropertyTypeRule(part, ns, prop, strings.Join(details, "; "))...)
+				*results = append(*results, xmpPropertyTypeRule(part, ns, prop, strings.Join(details, "; "),
+					xmpPredefinedTypeValue(part, ns, prop, details))...)
 			}
 		}
 	}
@@ -3323,7 +3325,8 @@ func xmpCheckPropertyTypes(data []byte, part int, _ ast.PdfStream, extraExtensio
 		for _, name := range slices.Sorted(maps.Keys(topLevel[xmpRDFNamespace])) {
 			if details := xmpPropertyTypeDetails(part, xmpRDFNamespace, name, xmpPropertyValue{}, nil); len(details) > 0 {
 				*results = append(*results,
-					xmpPropertyTypeRule(part, xmpRDFNamespace, name, strings.Join(details, "; "))...)
+					xmpPropertyTypeRule(part, xmpRDFNamespace, name, strings.Join(details, "; "),
+						xmpPredefinedTypeValue(part, xmpRDFNamespace, name, details))...)
 			}
 		}
 	}
@@ -3381,7 +3384,7 @@ func xmpPropertyTypeDetails(part int, ns, prop string, pv xmpPropertyValue, regi
 		}
 	}
 	if !known {
-		return []string{"unknown property name"}
+		return []string{xmpUnknownPropertyDetail}
 	}
 
 	// xmpPropAny matches anything.
@@ -3487,22 +3490,46 @@ func propTypeToContainerType(t xmpPropType) xmpContainerType {
 	return xmpContSimple
 }
 
+// xmpUnknownPropertyDetail is the detail [xmpPropertyTypeDetails] gives a
+// property the predefined schemas do not define.
+const xmpUnknownPropertyDetail = "unknown property name"
+
 // xmpPropertyTypeRule returns the appropriate violation for a property type
-// mismatch in the given part.
-func xmpPropertyTypeRule(part int, ns, prop, detail string) []Violation {
+// mismatch in the given part. predefined is the predefined type the message
+// states ([xmpPredefinedTypeValue]).
+func xmpPropertyTypeRule(part int, ns, prop, detail string, predefined any) []Violation {
 	ctx := fmt.Sprintf("%s:%s %s", ns, prop, detail)
 	switch part {
 	case 1:
-		return fail(Rule_19005_1_6_7_9_t03, ctx)
+		return withValues(fail(Rule_19005_1_6_7_9_t03, ctx), predefined)
 	case 2:
-		return fail(Rule_19005_2_6_6_2_3_1_t02, ctx)
+		return withValues(fail(Rule_19005_2_6_6_2_3_1_t02, ctx), predefined)
 	case 3:
-		return fail(Rule_19005_3_6_6_2_3_1_t02, ctx)
+		return withValues(fail(Rule_19005_3_6_6_2_3_1_t02, ctx), predefined)
 	case 4:
 		// ISO 19005-4 drops the extension-schema requirements of parts 1-3.
 		return nil
 	}
 	return nil
+}
+
+// xmpPredefinedTypeValue returns the predefined type of the property prop
+// of ns as the message of ISO 19005-1, 6.7.9 t3 and ISO 19005-2/3,
+// 6.6.2.3.1 t2 states it, from the XMP catalog of the part, given the
+// details [xmpPropertyTypeDetails] found: null for a property the catalog
+// does not define and litho judges unknown, the catalog's type for one it
+// defines and litho judges known, and a value [argumentText] refuses where
+// the two disagree.
+func xmpPredefinedTypeValue(part int, ns, prop string, details []string) any {
+	typ, defined := xmpPredefinedPropertyCatalog(part)[ns][prop]
+	unknown := len(details) > 0 && details[0] == xmpUnknownPropertyDetail
+	switch {
+	case !defined && unknown:
+		return nil
+	case defined && !unknown:
+		return typ
+	}
+	return unstated{}
 }
 
 // xmpStructTypeFields maps each standard XMP structured value type namespace to
@@ -3607,7 +3634,8 @@ func xmpCheckStructFieldNames(data []byte, part int, declared func(ns, name stri
 		}
 		flagged[key] = true
 		*results = append(*results, xmpPropertyTypeRule(part, ns, local,
-			fmt.Sprintf("structured value contains field %s not defined by its value type", field))...)
+			fmt.Sprintf("structured value contains field %s not defined by its value type", field),
+			xmpPredefinedTypeValue(part, ns, local, nil))...)
 	}
 
 	// A struct written with RDF/XML property attributes carries its fields

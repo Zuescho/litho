@@ -258,3 +258,35 @@ func TestAnnotFlagValues(t *testing.T) {
 		})
 	}
 }
+
+// TestXMPPredefinedTypeValue pins the predefined type the XMP value type
+// rules state: the catalog's for a property it defines, null for one it
+// does not.
+//
+// # Corpus evidence
+//
+//   - verapdf: "XMP property does not correspond to type seq propername"
+//     for a dc:creator that is no Seq, and "type null" for a property of a
+//     namespace no schema defines.
+func TestXMPPredefinedTypeValue(t *testing.T) {
+	const dc = "http://purl.org/dc/elements/1.1/"
+	unknown := []string{xmpUnknownPropertyDetail}
+	tests := []struct {
+		name, ns, prop string
+		details        []string
+		want           string
+		ok             bool
+	}{
+		{"predefined", dc, "creator", []string{"observed=Simple expected=Seq"}, "seq propername", true},
+		{"undefined", "http://example.com/ns/", "x", unknown, "null", true},
+		{"catalog and litho disagree", dc, "creator", unknown, "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := argumentText(xmpPredefinedTypeValue(2, tc.ns, tc.prop, tc.details))
+			if ok != tc.ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
