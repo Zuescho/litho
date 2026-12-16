@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T03:49:15Z",
+  "captured_at": "2026-12-16T05:12:36Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -55898,7 +55898,7 @@
           }
         },
         "robustness": {
-          "matched": 259,
+          "matched": 260,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -55987,6 +55987,7 @@
             "hostile-style-cycle": "pass",
             "hostile-styleref-flood": "pass",
             "hostile-tab-stops": "pass",
+            "hostile-tiff-tile-past-page": "pass",
             "hostile-xml-billion-laughs": "pass",
             "hostile-xml-deep-nesting": "pass",
             "hostile-xml-external-entity": "pass",
@@ -67466,7 +67467,7 @@
     "litho/image": {
       "features": {
         "robustness": {
-          "matched": 67,
+          "matched": 68,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -67498,6 +67499,7 @@
             "jpeg-progressive-cmyk": "pass",
             "jpeg-progressive-gray": "pass",
             "not-an-image": "pass",
+            "packbits-bomb-tiff-strip": "pass",
             "png-16bit": "pass",
             "png-1bit": "pass",
             "png-alpha": "pass",
@@ -79699,7 +79701,7 @@
     "litho/stress": {
       "features": {
         "robustness": {
-          "matched": 43,
+          "matched": 44,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -79724,6 +79726,7 @@
             "html-jpeg-10": "pass",
             "html-jpeg-50": "pass",
             "html-language-spans": "pass",
+            "html-picture-decoders": "pass",
             "html-png-10": "pass",
             "html-png-50": "pass",
             "html-rules-passed-over": "pass",
