@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -333,8 +334,8 @@ func TestCostAllocPassSummarizes(t *testing.T) {
 	if rr.Median["heap_peak_bytes"] != 7 || rr.Median["alloc_per_input"] != 4.2 {
 		t.Errorf("other columns: %v", rr.Median)
 	}
-	if got := costSpread(rr, "alloc_bytes"); got != 1.0/420 {
-		t.Errorf("spread %v", got)
+	if got := costSpreadText(rr, "alloc_bytes"); got != "0.24 % over 3" {
+		t.Errorf("spread %q", got)
 	}
 
 	// A failed allocation run makes the row's result say so.
@@ -353,6 +354,76 @@ func TestCostAllocPassSummarizes(t *testing.T) {
 		if _, err := parseMemLimit(v); err == nil {
 			t.Errorf("parseMemLimit(%q) was accepted", v)
 		}
+	}
+}
+
+// TestCostCompareSettings checks a comparison refuses readings taken with
+// different settings, warns of different Go versions, and names the spread
+// of a row past its bound.
+func TestCostCompareSettings(t *testing.T) {
+	t.Parallel()
+
+	row := func(alloc ...uint64) costRowReading {
+		rr := costRowReading{Row: "x", Op: "convert", InputBytes: 1}
+		for _, a := range alloc {
+			rr.add(convertOneResult{Result: "pdf", Cost: &costSample{AllocBytes: a}}, costProcess{}, nil)
+			rr.addAlloc(convertOneResult{Result: "pdf", Cost: &costSample{AllocBytes: a}}, costProcess{}, nil)
+		}
+		rr.summarize()
+		return rr
+	}
+	pass := &costAllocPass{Runs: 3, GOGC: "off", GOMAXPROCS: "1", GOMEMLIMIT: "2GiB"}
+	base := costReading{GOOS: "linux", GOARCH: "amd64", CPUs: 4, GoVersion: "go1", GOGC: "10", Copies: 1, Alloc: pass, Rows: []costRowReading{row(1000, 1001, 1002)}}
+	dir := t.TempDir()
+	write := func(name string, r costReading) string {
+		data, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, data, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	before := write("before.json", base)
+	limits := costGrowth{"alloc_bytes": 0.3}
+
+	same := base
+	same.Runs, same.Taken = 9, "later"
+	if over, err := compareCost(io.Discard, before, write("same.json", same), limits); err != nil || len(over) != 0 {
+		t.Errorf("the same settings: %v, %v", over, err)
+	}
+
+	for name, change := range map[string]func(*costReading){
+		"GOGC":          func(r *costReading) { r.GOGC = "100" },
+		"GOMEMLIMIT":    func(r *costReading) { r.GOMEMLIMIT = "1GiB" },
+		"CPUs":          func(r *costReading) { r.CPUs = 8 },
+		"copies":        func(r *costReading) { r.Copies = 2 },
+		"GOARCH":        func(r *costReading) { r.GOARCH = "arm64" },
+		"no alloc pass": func(r *costReading) { r.Alloc = nil },
+		"alloc limit":   func(r *costReading) { a := *pass; a.GOMEMLIMIT = "4GiB"; r.Alloc = &a },
+	} {
+		other := base
+		change(&other)
+		if _, err := compareCost(io.Discard, before, write(name+".json", other), limits); !errors.Is(err, errCostSettings) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+
+	grown := base
+	grown.GoVersion = "go2"
+	grown.Rows = []costRowReading{row(1010, 1004, 1005)}
+	var out bytes.Buffer
+	over, err := compareCost(&out, before, write("grown.json", grown), limits)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "go1 and go2") {
+		t.Errorf("no warning of the Go versions:\n%s", out.String())
+	}
+	if len(over) != 1 || !strings.Contains(over[0], "+0.40 %") || !strings.Contains(over[0], "runs spread 0.20 % over 3 recorded, 0.60 % over 3 now") {
+		t.Errorf("over the bound: %q", over)
 	}
 }
 

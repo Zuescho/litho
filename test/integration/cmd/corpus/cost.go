@@ -209,7 +209,7 @@ func runCost(ctx context.Context, args []string) int {
 	list := fs.Bool("list", false, "List the rows and their inputs, and measure nothing")
 	maxHeap := fs.Float64("max-heap-per-budget", 0, "Fail when a conversion's heap growth at its peak passes this many times its budget's peak (0: no bound)")
 	compare := fs.Bool("compare", false, "Compare two JSON readings, BEFORE and AFTER, row by row")
-	maxGrowth := fs.String("max-growth", "", "With --compare: COLUMN:PERCENT pairs, comma-separated; fail when a row's median grows past them (as alloc_bytes:2,heap_peak_bytes:4)")
+	maxGrowth := fs.String("max-growth", "", "With --compare: COLUMN:PERCENT pairs, comma-separated; fail when a row's median grows past them (as alloc_bytes:0.3,heap_peak_bytes:4)")
 	allocRuns := fs.Int("alloc-runs", 0, "Runs of each row with the collector off and one processor, which then give the allocation columns (0: the columns come from the runs)")
 	allocMemLimit := fs.String("alloc-memlimit", costAllocMemLimitDefault, "GOMEMLIMIT of the --alloc-runs runs: a row that allocates more is collected near it")
 	if err := fs.Parse(args); err != nil {
@@ -654,9 +654,27 @@ func parseCostGrowth(spec string) (costGrowth, error) {
 	return g, nil
 }
 
+// errCostSettings reports two readings taken with different settings,
+// whose medians a comparison cannot hold against each other.
+var errCostSettings = errors.New("the readings were taken with different settings")
+
+// costSettings returns what of a reading's setting moves its medians: the
+// machine's kind and processors, the copies, the collector's setting and the
+// allocation pass's. The runs are left out: they change how far a median
+// can stray, not where it lies.
+func costSettings(r costReading) string {
+	s := fmt.Sprintf("%s/%s, %d CPUs, %d copies, GOGC=%q, GOMEMLIMIT=%q", r.GOOS, r.GOARCH, r.CPUs, r.Copies, r.GOGC, r.GOMEMLIMIT)
+	if a := r.Alloc; a != nil {
+		return s + fmt.Sprintf(", allocations at GOGC=%s, GOMAXPROCS=%s, GOMEMLIMIT=%s", a.GOGC, a.GOMAXPROCS, a.GOMEMLIMIT)
+	}
+	return s + ", allocations from the runs"
+}
+
 // compareCost prints, for each row two readings share, every column's
 // median before and after and its change, and returns a line for each
-// median that grew past its bound in limits.
+// median that grew past its bound in limits, with the spread the row's
+// runs showed in each reading. It refuses readings taken with different
+// settings ([costSettings]) and warns of different Go versions.
 func compareCost(w io.Writer, beforePath, afterPath string, limits costGrowth) ([]string, error) {
 	before, err := readCostReading(beforePath)
 	if err != nil {
@@ -665,6 +683,12 @@ func compareCost(w io.Writer, beforePath, afterPath string, limits costGrowth) (
 	after, err := readCostReading(afterPath)
 	if err != nil {
 		return nil, err
+	}
+	if b, a := costSettings(before), costSettings(after); b != a {
+		return nil, fmt.Errorf("%w: %s: %s; %s: %s", errCostSettings, beforePath, b, afterPath, a)
+	}
+	if before.GoVersion != after.GoVersion {
+		fmt.Fprintf(w, "the readings were taken with %s and %s: a Go release moves allocations and heaps\n", before.GoVersion, after.GoVersion)
 	}
 	var over []string
 	prev := map[string]costRowReading{}
@@ -704,10 +728,11 @@ func compareCost(w io.Writer, beforePath, afterPath string, limits costGrowth) (
 			}
 			change := ""
 			if bv != 0 {
-				change = fmt.Sprintf("%+.1f", 100*(av-bv)/math.Abs(bv))
+				change = fmt.Sprintf("%+.2f", 100*(av-bv)/math.Abs(bv))
 			}
 			if bound, ok := limits[k]; ok && costGrew(bv, av, bound) {
-				over = append(over, fmt.Sprintf("%s %s: "+formats[k]+" to "+formats[k]+" (%s %%, bound %+g %%)", a.Row, titles[k], bv/scales[k], av/scales[k], change, bound))
+				over = append(over, fmt.Sprintf("%s %s: %.6g to %.6g (%s %%, bound %+g %%); runs spread %s recorded, %s now",
+					a.Row, titles[k], bv/scales[k], av/scales[k], change, bound, costSpreadText(b, k), costSpreadText(a, k)))
 			}
 			fmt.Fprintf(tw, "%s\t%s\t"+formats[k]+"\t"+formats[k]+"\t%s\t\n", a.Row, titles[k], bv/scales[k], av/scales[k], change)
 		}
@@ -721,11 +746,21 @@ func compareCost(w io.Writer, beforePath, afterPath string, limits costGrowth) (
 	if len(missing) > 0 {
 		fmt.Fprintf(w, "not compared: %s\n", strings.Join(missing, ", "))
 	}
-	if before.Copies != after.Copies || before.GOGC != after.GOGC || before.GOMEMLIMIT != after.GOMEMLIMIT || before.CPUs != after.CPUs {
-		fmt.Fprintf(w, "the readings differ in setting: copies %d and %d, GOGC %q and %q, GOMEMLIMIT %q and %q, %d and %d CPUs\n",
-			before.Copies, after.Copies, before.GOGC, after.GOGC, before.GOMEMLIMIT, after.GOMEMLIMIT, before.CPUs, after.CPUs)
-	}
 	return over, nil
+}
+
+// costSpreadText says how far a row's runs lay apart in column key, as a
+// share of their median, and over how many runs: "-" for a ratio, which
+// has no runs.
+func costSpreadText(rr costRowReading, key string) string {
+	if _, ok := rr.Min[key]; !ok {
+		return "-"
+	}
+	n := len(rr.Runs)
+	if len(rr.AllocRuns) > 0 && slices.Contains(costAllocColumns, key) {
+		n = len(rr.AllocRuns)
+	}
+	return fmt.Sprintf("%.2f %% over %d", 100*costSpread(rr, key), n)
 }
 
 // costGrew reports whether after is more than bound percent over before.
