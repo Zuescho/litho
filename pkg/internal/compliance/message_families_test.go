@@ -537,3 +537,36 @@ func TestLangMessage(t *testing.T) {
 		}
 	}
 }
+
+// TestStreamRealLength pins the real length the stream length rules state:
+// the data up to the EOL before endstream, and -1 for an endstream at the
+// start of the data.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Actual length of the stream (5 byte(s)) does not match the
+//     value of the Length key in the Stream dictionary (6 byte(s))", and
+//     "(-1 byte(s))" against a /Length 0 for an empty stream.
+func TestStreamRealLength(t *testing.T) {
+	tests := []struct {
+		name      string
+		win       string
+		winStart  int64
+		dataStart int64
+		want      int64
+	}{
+		{"LF", "abcde\nendstream", 100, 100, 5},
+		{"CRLF", "abcde\r\nendstream", 100, 100, 5},
+		{"CR", "abcde\rendstream", 100, 100, 5},
+		{"window after the data start", "de\nendstream", 103, 100, 5},
+		{"empty", "endstream", 100, 100, -1},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			esRel := strings.Index(tc.win, "endstream")
+			if got := streamRealLength([]byte(tc.win), tc.winStart, esRel, tc.dataStart); got != tc.want {
+				t.Errorf("got %d, want %d", got, tc.want)
+			}
+		})
+	}
+}

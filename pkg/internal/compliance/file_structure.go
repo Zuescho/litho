@@ -895,8 +895,12 @@ func checkStreamLengths(ctx context.Context, doc *document.Document, profile str
 		if esRel < 0 || !streamLengthMatches(win, expOff, esRel) {
 			// endstream is not one valid EOL past the declared end (or not within
 			// the window at all): the /Length does not match the real length.
-			found = append(found, failf(rule,
-				"object %d: declared /Length=%d does not match the stream data extent", objNum, declaredLen)...)
+			mismatch := failf(rule,
+				"object %d: declared /Length=%d does not match the stream data extent", objNum, declaredLen)
+			if esRel >= 0 {
+				mismatch = withValues(mismatch, streamRealLength(win, winStart, esRel, absDataStart), int64(declaredLen))
+			}
+			found = append(found, mismatch...)
 		}
 
 		// §6.1.7 t2 / §6.1.7.1 t2: the endstream keyword shall be immediately
@@ -1091,6 +1095,28 @@ func streamLengthMatches(win []byte, expOff, esRel int) bool {
 		return expOff+1 < len(win) && win[expOff] == '\r' && win[expOff+1] == '\n'
 	}
 	return false
+}
+
+// streamRealLength returns the length ISO 19005-2, 6.1.7.1 t1 states a
+// stream at: the bytes from dataStart to the EOL marker before the endstream
+// keyword found at esRel in win, which starts at winStart in the file. An
+// endstream at the very start of the data measures -1, as veraPDF takes the
+// EOL that ends the stream keyword for the one before endstream
+// ([streamLengthMatches]).
+func streamRealLength(win []byte, winStart int64, esRel int, dataStart int64) int64 {
+	end := winStart + int64(esRel)
+	if end == dataStart {
+		return -1
+	}
+	if esRel >= 1 && win[esRel-1] == '\n' {
+		end--
+		if esRel >= 2 && win[esRel-2] == '\r' {
+			end--
+		}
+	} else if esRel >= 1 && win[esRel-1] == '\r' {
+		end--
+	}
+	return end - dataStart
 }
 
 // streamLengthRule returns the rule for stream length mismatch.
