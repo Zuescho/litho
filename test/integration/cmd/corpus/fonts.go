@@ -248,6 +248,21 @@ func coreFontsRelease(pin func(string) string) fontRelease {
 			{"Webdings.TTF", "COREFONTS_WEBDINGS_TTF_SHA256"},
 			{"Licen.TXT", "COREFONTS_LICENSE_SHA256"},
 		}},
+		{fontDownload{base + "verdan32.exe", "COREFONTS_VERDANA_SHA256", "verdan32.exe"}, []fontMember{
+			{"Verdana.TTF", "COREFONTS_VERDANA_TTF_SHA256"},
+			{"Verdanab.TTF", "COREFONTS_VERDANAB_SHA256"},
+			{"Verdanai.TTF", "COREFONTS_VERDANAI_SHA256"},
+			{"Verdanaz.TTF", "COREFONTS_VERDANAZ_SHA256"},
+		}},
+		{fontDownload{base + "arialb32.exe", "COREFONTS_ARIALBLACK_SHA256", "arialb32.exe"}, []fontMember{
+			{"AriBlk.TTF", "COREFONTS_ARIBLK_SHA256"},
+		}},
+		{fontDownload{base + "trebuc32.exe", "COREFONTS_TREBUCHET_SHA256", "trebuc32.exe"}, []fontMember{
+			{"trebuc.ttf", "COREFONTS_TREBUC_SHA256"},
+			{"Trebucbd.ttf", "COREFONTS_TREBUCBD_SHA256"},
+			{"trebucbi.ttf", "COREFONTS_TREBUCBI_SHA256"},
+			{"trebucit.ttf", "COREFONTS_TREBUCIT_SHA256"},
+		}},
 	} {
 		r.stamp += " " + pin(p.shaPin)
 		for _, m := range p.members {

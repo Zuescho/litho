@@ -81,6 +81,22 @@ func TestFaceCovered(t *testing.T) {
 	if !faceCovered("Webdings", []rune{0xF045}, core) || faceCovered("Webdings", []rune{0xF045}, fixture) {
 		t.Error("a Webdings code is drawn from Webdings alone")
 	}
+	// Arial Black, which the core fonts hold under the family Arial, draws
+	// its own style alone: Liberation Sans draws Arial's others.
+	core.byFamily["arial"] = map[string]coverage{"black": {{' ', '~'}}}
+	core.byFamily["liberationsans"] = map[string]coverage{"": {{' ', '~'}, {0x5D0, 0x5EA}}}
+	for _, tc := range []struct {
+		name, drawn string
+		want        bool
+	}{
+		{"ArialMT", "Hi שלום", true},
+		{"Arial-Black", "Hi", true},
+		{"Arial-Black", "Hi שלום", false},
+	} {
+		if got := faceCovered(tc.name, []rune(tc.drawn), core); got != tc.want {
+			t.Errorf("with Arial Black, faceCovered(%q, %q) = %v, want %v", tc.name, tc.drawn, got, tc.want)
+		}
+	}
 	for _, tc := range []struct {
 		name  string
 		drawn string

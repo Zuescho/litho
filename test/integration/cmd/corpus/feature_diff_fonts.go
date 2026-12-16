@@ -404,14 +404,16 @@ func faceCovered(name string, drawn []rune, fixture *fixtureFaces) bool {
 	if slices.Contains(symbolFaces, family) {
 		return true
 	}
+	// A stand-in draws the styles of its family the fixture fonts lack:
+	// with the core fonts they hold Arial Black, under the family Arial,
+	// whose other faces Liberation Sans draws.
 	var in standIn
-	if !fixture.has(family) {
-		var ok bool
-		in, ok = standIns[family]
-		if !ok || !slices.Contains(in.styles, style) || !fixture.has(in.family) {
+	if _, own := fixture.byFamily[family][style]; !own {
+		if s, ok := standIns[family]; ok && slices.Contains(s.styles, style) && fixture.has(s.family) {
+			in, family = s, s.family
+		} else if !fixture.has(family) {
 			return false
 		}
-		family = in.family
 	}
 	cover := fixture.face(family, style)
 	for _, r := range drawn {

@@ -11,15 +11,54 @@ import (
 	"testing"
 )
 
-// TestFetchFonts_CoreFontsFromTheirPackages serves two test packages under
+// TestFetchFonts_CoreFontsFromTheirPackages serves test packages under
 // the names of the corefonts release and checks that the fetch installs
 // each package whole with the members of its cabinet, refuses a member of
 // another hash, and sends Go's default User-Agent.
 func TestFetchFonts_CoreFontsFromTheirPackages(t *testing.T) {
 	t.Parallel()
 	packed, want := testLZXStream()
-	courier := testCabinet(packed, len(want), "cour.ttf", "courbd.ttf", "courbi.ttf", "couri.ttf", "fontinst.exe")
-	webdings := testCabinet(packed, len(want), "Webdings.TTF", "Licen.TXT", "fontinst.inf")
+	// Each package's members by the pins of their hashes, in cabinet order:
+	// member i holds want's ith thousand bytes.
+	type member struct{ name, pin string }
+	packages := []struct {
+		name, pin string
+		members   []member
+		extra     string
+	}{
+		{"courie32.exe", "COREFONTS_COURIER_SHA256", []member{
+			{"cour.ttf", "COREFONTS_COUR_SHA256"}, {"courbd.ttf", "COREFONTS_COURBD_SHA256"},
+			{"courbi.ttf", "COREFONTS_COURBI_SHA256"}, {"couri.ttf", "COREFONTS_COURI_SHA256"},
+		}, "fontinst.exe"},
+		{"webdin32.exe", "COREFONTS_WEBDINGS_SHA256", []member{
+			{"Webdings.TTF", "COREFONTS_WEBDINGS_TTF_SHA256"}, {"Licen.TXT", "COREFONTS_LICENSE_SHA256"},
+		}, "fontinst.inf"},
+		{"verdan32.exe", "COREFONTS_VERDANA_SHA256", []member{
+			{"Verdana.TTF", "COREFONTS_VERDANA_TTF_SHA256"}, {"Verdanab.TTF", "COREFONTS_VERDANAB_SHA256"},
+			{"Verdanai.TTF", "COREFONTS_VERDANAI_SHA256"}, {"Verdanaz.TTF", "COREFONTS_VERDANAZ_SHA256"},
+		}, "fontinst.exe"},
+		{"arialb32.exe", "COREFONTS_ARIALBLACK_SHA256", []member{
+			{"AriBlk.TTF", "COREFONTS_ARIBLK_SHA256"},
+		}, "fontinst.exe"},
+		{"trebuc32.exe", "COREFONTS_TREBUCHET_SHA256", []member{
+			{"trebuc.ttf", "COREFONTS_TREBUC_SHA256"}, {"Trebucbd.ttf", "COREFONTS_TREBUCBD_SHA256"},
+			{"trebucbi.ttf", "COREFONTS_TREBUCBI_SHA256"}, {"trebucit.ttf", "COREFONTS_TREBUCIT_SHA256"},
+		}, "fontinst.exe"},
+	}
+	pins := variableFontPins(nil)
+	served := map[string][]byte{}
+	installed := map[string][]byte{}
+	for _, p := range packages {
+		var names []string
+		for i, m := range p.members {
+			names = append(names, m.name)
+			pins[m.pin] = sha(want[1000*i : 1000*i+1000])
+			installed[m.name] = want[1000*i : 1000*i+1000]
+		}
+		cab := testCabinet(packed, len(want), append(names, p.extra)...)
+		served["/corefonts/"+p.name], installed[p.name] = cab, cab
+		pins[p.pin] = sha(cab)
+	}
 	var (
 		mu     sync.Mutex
 		agents []string
@@ -28,35 +67,21 @@ func TestFetchFonts_CoreFontsFromTheirPackages(t *testing.T) {
 		mu.Lock()
 		agents = append(agents, r.UserAgent())
 		mu.Unlock()
-		switch r.URL.Path {
-		case "/corefonts/courie32.exe":
-			_, _ = w.Write(courier) //nolint:errcheck // the client reports a short body
-		case "/corefonts/webdin32.exe":
-			_, _ = w.Write(webdings) //nolint:errcheck // the client reports a short body
-		default:
+		data, ok := served[r.URL.Path]
+		if !ok {
 			http.NotFound(w, r)
+			return
 		}
+		_, _ = w.Write(data) //nolint:errcheck // the client reports a short body
 	}))
 	t.Cleanup(srv.Close)
-
-	pins := variableFontPins(nil)
 	pins["COREFONTS_URL"] = srv.URL + "/corefonts/"
-	pins["COREFONTS_COURIER_SHA256"], pins["COREFONTS_WEBDINGS_SHA256"] = sha(courier), sha(webdings)
-	for key, i := range map[string]int{
-		"COREFONTS_COUR_SHA256": 0, "COREFONTS_COURBD_SHA256": 1, "COREFONTS_COURBI_SHA256": 2, "COREFONTS_COURI_SHA256": 3,
-		"COREFONTS_WEBDINGS_TTF_SHA256": 0, "COREFONTS_LICENSE_SHA256": 1,
-	} {
-		pins[key] = sha(want[1000*i : 1000*i+1000])
-	}
 
 	dir := t.TempDir()
 	if err := fetchFonts(t.Context(), srv.Client(), pins, dir, []string{coreFontsDir}); err != nil {
 		t.Fatal(err)
 	}
-	for name, data := range map[string][]byte{
-		"courie32.exe": courier, "webdin32.exe": webdings,
-		"cour.ttf": want[:1000], "couri.ttf": want[3000:4000], "Webdings.TTF": want[:1000], "Licen.TXT": want[1000:2000],
-	} {
+	for name, data := range installed {
 		if got, err := os.ReadFile(filepath.Join(dir, coreFontsDir, name)); err != nil || string(got) != string(data) {
 			t.Errorf("%s: %d bytes, %v", name, len(got), err)
 		}

@@ -104,6 +104,18 @@ var localToolPins = map[string]bool{
 	"COREFONTS_WEBDINGS_SHA256":     true,
 	"COREFONTS_WEBDINGS_TTF_SHA256": true,
 	"COREFONTS_LICENSE_SHA256":      true,
+	"COREFONTS_VERDANA_SHA256":      true,
+	"COREFONTS_VERDANA_TTF_SHA256":  true,
+	"COREFONTS_VERDANAB_SHA256":     true,
+	"COREFONTS_VERDANAI_SHA256":     true,
+	"COREFONTS_VERDANAZ_SHA256":     true,
+	"COREFONTS_ARIALBLACK_SHA256":   true,
+	"COREFONTS_ARIBLK_SHA256":       true,
+	"COREFONTS_TREBUCHET_SHA256":    true,
+	"COREFONTS_TREBUC_SHA256":       true,
+	"COREFONTS_TREBUCBD_SHA256":     true,
+	"COREFONTS_TREBUCBI_SHA256":     true,
+	"COREFONTS_TREBUCIT_SHA256":     true,
 
 	// The free equivalents of Microsoft faces the formats Microsoft
 	// Office judge convert with, fetched by `corpus fetch` on the host.
