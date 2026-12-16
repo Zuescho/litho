@@ -2458,13 +2458,13 @@ type decoLine struct {
 	// zigzag draws a wavy line as PowerPoint does ([css.Office.ZigzagWave]),
 	// thick then being the face's underline thickness.
 	zigzag bool
-	// skip are the glyph runs whose ink the line skips, nil for none.
-	skip []*lineItem
 	// office is the Office underline kind of the decorating box and unit
 	// the length its pattern is measured in, 0 for thick
-	// ([css.Office.OfficeUnderline]).
+	// ([css.Office.OfficeUnderline]), in the flags' padding.
 	office css.OfficeUnderline
-	unit   float64
+	unit   float32
+	// skip are the glyph runs whose ink the line skips, nil for none.
+	skip []*lineItem
 }
 
 // decoLine paints one decoration line (CSS Text Decoration 3, 2.3): a
@@ -2497,7 +2497,7 @@ func (p *painter) decoLine(dl decoLine) {
 		if dl.zigzag {
 			b0, b1 = top, top+float64(2*zigzagUnit(thick))
 			if dl.office == css.PowerPointWavyDouble {
-				a := doubleWaveAmplitude(dl.unit, thick)
+				a := doubleWaveAmplitude(float64(dl.unit), thick)
 				b0, b1 = top-a-zigzagGrid, top+a+zigzagGrid
 			}
 		}
@@ -2569,7 +2569,7 @@ func (p *painter) decoLine(dl decoLine) {
 				dash = blinkDashes(w, thick)
 			}
 		}
-		if od := officeDashes(dl.office, dl.unit, thick); dl.under && od != nil {
+		if od := officeDashes(dl.office, float64(dl.unit), thick); dl.under && od != nil {
 			dash = od
 		}
 		mid := top + float64(thick/2)
@@ -2591,7 +2591,7 @@ func (p *painter) decoLine(dl decoLine) {
 			origin := l.x + dl.x0 + p.dx + dl.dx
 			ops := zigzagOps(origin, x0, x0+w, top, zigzagUnit(thick))
 			if dl.office == css.PowerPointWavyDouble {
-				a := doubleWaveAmplitude(dl.unit, thick)
+				a := doubleWaveAmplitude(float64(dl.unit), thick)
 				ops = append(zigzagStripOps(origin, x0, x0+w, top-a-zigzagGrid, a, zigzagGrid), zigzagStripOps(origin, x0, x0+w, top, a, zigzagGrid)...)
 			}
 			path := &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: col}}
