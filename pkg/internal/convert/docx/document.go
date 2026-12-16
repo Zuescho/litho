@@ -61,6 +61,10 @@ type settings struct {
 	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
 	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
 	balanceSpaces bool
+	// compressPunct is set by characterSpacingControl compressPunctuation
+	// or compressPunctuationAndJapaneseKana (17.15.1.18), doNotCompress
+	// being its default: [css.Style.CompressPunctuation].
+	compressPunct bool
 	// eastAsianLayout is useFELayout (17.15.3.3): Word lays East Asian
 	// text out by its own rules, the space of [wordAutospace] among them.
 	eastAsianLayout bool
@@ -443,6 +447,10 @@ func (d *document) readSettings(root *ooxml.Element) {
 		d.settings.lang = attrOr(t, "val")
 		d.settings.langEastAsia = attrOr(t, "eastAsia")
 		d.settings.langBidi = attrOr(t, "bidi")
+	}
+	switch attrOr(root.Child(w, "characterSpacingControl"), "val") {
+	case "compressPunctuation", "compressPunctuationAndJapaneseKana":
+		d.settings.compressPunct = true
 	}
 	compat := root.Child(w, "compat")
 	if b, fe := compat.Child(w, "balanceSingleByteDoubleByteWidth"), compat.Child(w, "useFELayout"); b != nil && fe != nil {

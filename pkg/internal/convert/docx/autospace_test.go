@@ -102,3 +102,33 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 		})
 	}
 }
+
+// TestParagraphs_CompressPunctuation narrows punctuation to fit a line
+// under characterSpacingControl compressPunctuation or
+// compressPunctuationAndJapaneseKana, and not under doNotCompress or
+// without the setting (see document.readSettings).
+func TestParagraphs_CompressPunctuation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, settings string
+		want           bool
+	}{
+		{"absent", ``, false},
+		{"doNotCompress", `<w:characterSpacingControl w:val="doNotCompress"/>`, false},
+		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>`, true},
+		{"and kana", `<w:characterSpacingControl w:val="compressPunctuationAndJapaneseKana"/>`, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settings := `<w:settings ` + nsDecl + `>` + tc.settings + `</w:settings>`
+			b := build(t, `<w:p><w:r><w:t>中文，中文</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
+			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
+			if len(texts) != 1 {
+				t.Fatalf("%d texts, want 1", len(texts))
+			}
+			if got := texts[0].Style.CompressPunctuation; got != tc.want {
+				t.Errorf("compress punctuation %v, want %v", got, tc.want)
+			}
+		})
+	}
+}

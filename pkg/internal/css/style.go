@@ -2036,6 +2036,13 @@ type Style struct {
 	// w:overflowPunct hang (ECMA-376 Part 1, 17.3.1.21). It applies to the
 	// lines of a block container. No CSS property sets it.
 	OverflowPunctuation bool
+	// CompressPunctuation lets a line take more text by narrowing the
+	// fullwidth closing punctuation before its end, by up to half an em in
+	// all, as Word compresses punctuation under
+	// w:characterSpacingControl compressPunctuation (ECMA-376 Part 1,
+	// 17.15.1.18). It applies to the lines of a block container that do
+	// not end its paragraph. No CSS property sets it.
+	CompressPunctuation bool
 }
 
 // MakesListItem reports a style whose box is a list item, which has a

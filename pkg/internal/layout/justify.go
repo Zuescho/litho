@@ -137,11 +137,19 @@ func (s *inlineState) justifyAs(l *lineBox, free float64, mode css.TextJustify) 
 		cls = afterLastTab(l, cls, s.root.st.Direction == css.RTL)
 	}
 	cls, opp, count := opportunities(cls, mode)
-	n := len(cls)
 	if count == 0 {
 		return false
 	}
 	add := shares(cls, opp, count, free, mode)
+	spreadExtras(l, cls, opp, add, mode != css.JustifyDistributeCapped || free <= 0)
+	return true
+}
+
+// spreadExtras adds add[k] after each cluster k of cls that opp marks,
+// moving the glyphs, items and inline box fragments of l after it. even
+// reports that every extra is the same.
+func spreadExtras(l *lineBox, cls []jcluster, opp []bool, add []float64, even bool) {
+	n := len(cls)
 	// at holds where each opportunity lies before justification, with its
 	// extra, for the inline box fragments: an edge moves by the extra of
 	// the opportunities before it.
@@ -157,7 +165,6 @@ func (s *inlineState) justifyAs(l *lineBox, free float64, mode css.TextJustify) 
 			at = append(at, mark{x, add[k]})
 		}
 	}
-	even := mode != css.JustifyDistributeCapped || free <= 0
 	moved := func(x float64) float64 {
 		m, d := 0, 0.0
 		for _, a := range at {
@@ -203,6 +210,125 @@ func (s *inlineState) justifyAs(l *lineBox, free float64, mode css.TextJustify) 
 		it.w += local
 		acc += local
 	}
+}
+
+// closingPunct reports a fullwidth or ideographic closing punctuation or
+// quotation mark, whose blank half Word narrows under
+// css.Style.CompressPunctuation.
+func closingPunct(r rune) bool {
+	switch r {
+	case '，', '。', '、', '；', '：', '？', '！', '）', '」', '』', '》', '〉', '】', '”', '’', '．':
+		return true
+	}
+	return false
+}
+
+// compressible reports whether a character of rune r, advance adv and
+// size points narrows under css.Style.CompressPunctuation: a closing
+// punctuation drawn at least nine tenths of an em wide, a quotation mark
+// a Latin face draws proportional being none.
+func compressible(r rune, adv, size float64) bool {
+	return closingPunct(r) && size > 0 && adv >= 0.9*size
+}
+
+// punctRoom returns the room, in points, the compressible punctuation of
+// characters [from, to) of p gives up: half an em of each, half an em in
+// all at most, Word narrowing the punctuation of a line by no more.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A5.docx
+//     and margin.docx, SimSun 10.5 points: Word ends 30 of their 36
+//     lines one ideograph later than their natural widths allow, the
+//     line needing 0.11 to 0.50 ems more room than it holds and holding
+//     a fullwidth comma or full stop before its end.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bullet/bullet-simple1.docx
+//     and bullet-picture.docx, SimSun 9 points spaced 1.5: of the 66 lines
+//     of these four documents and Unit1Translation.docx, a room of half
+//     an em a punctuation and 0.5 to 0.65 ems a line breaks 64 as Word
+//     does; a room of 0.45 ems a punctuation with no cap per line, or of
+//     a whole em, breaks fewer.
+func punctRoom(p *ifcPara, w []float64, from, to int) float64 {
+	room, most := 0.0, 0.0
+	for i := from; i < to; i++ {
+		size := p.styleAt(i).FontSize
+		if compressible(p.p.Rune(i), w[i], size) {
+			room += float64(size / 2)
+			most = max(most, size/2)
+		}
+	}
+	return min(room, most)
+}
+
+// compressBreak returns where the line from start breaks when its
+// punctuation may narrow (css.Style.CompressPunctuation), end being
+// where it breaks at natural widths. The line takes more text when what
+// it then holds past avail, the spaces and punctuation that hang aside,
+// fits in the room the punctuation before its last character gives up
+// ([punctRoom]). It takes none for a line holding a tab.
+func (e *engine) compressBreak(p *ifcPara, w []float64, start, end int, x0, avail float64, root *box, org float64) int {
+	most := 0.0
+	for i := start; i < end; i++ {
+		if p.infos[p.p.RunOf(i)].kind == runTab {
+			return end
+		}
+		most = max(most, p.styleAt(i).FontSize/2)
+	}
+	more, fits := e.breakLineIn(p, w, start, x0, avail+most, root, org)
+	if !fits || more <= end {
+		return end
+	}
+	last := more
+	for last > start && p.hangs(last-1) {
+		last--
+	}
+	if last > start && p.hangsPunct(root, last-1) {
+		last--
+	}
+	x := x0
+	for i := start; i < more; i++ {
+		if p.infos[p.p.RunOf(i)].kind == runTab {
+			return end
+		}
+		if i < last {
+			x += w[i]
+		}
+	}
+	if last <= start || x-avail > punctRoom(p, w, start, last-1)+eps {
+		return end
+	}
+	return more
+}
+
+// compress narrows the compressible punctuation of l before its last
+// character by need points in all, in equal parts of at most half an em
+// each (css.Style.CompressPunctuation), and reports whether it found
+// any.
+func (s *inlineState) compress(l *lineBox, need float64) bool {
+	cls := lineClusters(l)
+	last := len(cls) - 1
+	for last >= 0 && cls[last].sep {
+		last--
+	}
+	opp := make([]bool, len(cls))
+	count := 0
+	for k := range max(last, 0) {
+		c := cls[k]
+		if c.it.text != nil && !c.sep && c.g0 == c.g1 && compressible(c.r, clusterWidth(c), c.it.text.Size) {
+			opp[k] = true
+			count++
+		}
+	}
+	if count == 0 {
+		return false
+	}
+	add := make([]float64, len(cls))
+	for k := range cls {
+		if opp[k] {
+			add[k] = -min(need/float64(count), cls[k].it.text.Size/2)
+		}
+	}
+	spreadExtras(l, cls, opp, add, false)
 	return true
 }
 

@@ -544,7 +544,15 @@ func (e *engine) tabWidth(b *box, x float64) float64 {
 // measured from.
 func (e *engine) breakLine(p *ifcPara, w []float64, start int, x0, avail float64, root *box, org float64) (int, bool) {
 	end, fits := e.breakLineIn(p, w, start, x0, avail, root, org)
-	if !fits || end >= p.p.Len() || root == nil || root.st.JustifyShrink <= 0 || lineAlign(root.st, false) != css.AlignJustify {
+	if !fits || end >= p.p.Len() || root == nil {
+		return end, fits
+	}
+	if root.st.CompressPunctuation {
+		if more := e.compressBreak(p, w, start, end, x0, avail, root, org); more > end {
+			return more, true
+		}
+	}
+	if root.st.JustifyShrink <= 0 || lineAlign(root.st, false) != css.AlignJustify {
 		return end, fits
 	}
 	return e.shrinkBreak(p, w, start, end, x0, avail, root, org), true
@@ -2964,7 +2972,14 @@ func (s *inlineState) align(l *lineBox, indent float64, last bool) {
 			}
 		}
 	}
-	if free < -eps && st.JustifyShrink > 0 && s.justify(l, free) {
+	if free < -eps && st.CompressPunctuation && s.compress(l, -free) {
+		// A line that took more text by narrowing its punctuation narrows
+		// it to fit (css.Style.CompressPunctuation).
+		off = indent
+		if !ltr {
+			off = 0
+		}
+	} else if free < -eps && st.JustifyShrink > 0 && s.justify(l, free) {
 		// A line that took more text by shrinking its word separators
 		// shrinks them to fit (css.Style.JustifyShrink).
 		off = indent

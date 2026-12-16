@@ -876,6 +876,9 @@ func equalStyle(a, b *Style) bool {
 	if a.OverflowPunctuation != b.OverflowPunctuation {
 		return false
 	}
+	if a.CompressPunctuation != b.CompressPunctuation {
+		return false
+	}
 	return true
 }
 
@@ -1217,6 +1220,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mixBool(h, x.ListItemRoot)
 	h = mixBool(h, x.WideLetterSpacing)
 	h = mixBool(h, x.OverflowPunctuation)
+	h = mixBool(h, x.CompressPunctuation)
 	return h
 }
 

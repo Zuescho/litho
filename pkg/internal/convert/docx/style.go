@@ -45,6 +45,7 @@ func (d *document) blockOf() css.Style {
 	st.FontSize = defaultFontSize
 	st.TabSize = css.Pts(d.settings.defaultTab)
 	st.OverflowWrap = css.BreakWord
+	st.CompressPunctuation = d.settings.compressPunct
 	// Word sizes a line from its runs and keeps a paragraph's widows and
 	// orphans its own way.
 	st.WordRules = max(d.settings.compat, earliestCompat)

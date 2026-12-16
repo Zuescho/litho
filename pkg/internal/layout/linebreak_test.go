@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"strings"
 	"testing"
 
@@ -140,6 +141,48 @@ func TestLineBreak_OverflowPunctuation(t *testing.T) {
 			got, _ := lineTexts(res, 1)
 			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
 				t.Errorf("lines %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+// TestLineBreak_CompressPunctuation checks that, in a container of
+// css.Style.CompressPunctuation, a line takes the next ideograph when
+// the fullwidth closing punctuation before its end gives up the room it
+// lacks, half an em at most, and narrows that punctuation to fit; a line
+// with no such punctuation, or lacking more, breaks at natural widths
+// (see punctRoom).
+func TestLineBreak_CompressPunctuation(t *testing.T) {
+	// Word keeps adjacent punctuation full width.
+	word := func(s *css.Style) { s.NoSpacingTrim = true }
+	compress := func(s *css.Style) { s.CompressPunctuation, s.NoSpacingTrim = true, true }
+	tests := []struct {
+		name  string
+		st    *css.Style
+		width float64
+		text  string
+		want  []string
+		// at is the position of the first line's last glyph, in px.
+		at float64
+	}{
+		{"takes an ideograph", sty(compress), 35, "漢，漢漢漢", []string{"漢，漢漢", "漢"}, 25},
+		{"natural without the flag", sty(word), 35, "漢，漢漢漢", []string{"漢，漢", "漢漢"}, 20},
+		{"no punctuation", sty(compress), 35, "漢漢漢漢漢", []string{"漢漢漢", "漢漢"}, 20},
+		{"lacking more than half an em", sty(compress), 34, "漢，漢漢漢", []string{"漢，漢", "漢漢"}, 20},
+		{"half an em in all", sty(compress), 34, "漢，，漢漢", []string{"漢，，", "漢漢"}, 20},
+		{"not from the last character", sty(compress), 35, "漢漢漢）漢", []string{"漢漢", "漢）漢"}, 10},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := run(t, doc(el(tt.st, txt(tt.st, tt.text))), page(tt.width, 100))
+			got, _ := lineTexts(res, 1)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Fatalf("lines %q, want %q", got, tt.want)
+			}
+			first := texts(res, 1)[0]
+			gs := first.run.Glyphs
+			if x := (first.x + gs[len(gs)-1].X) / css.Pt; math.Abs(x-tt.at) > 0.01 {
+				t.Errorf("last glyph at %v px, want %v", x, tt.at)
 			}
 		})
 	}
