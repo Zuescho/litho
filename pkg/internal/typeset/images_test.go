@@ -251,7 +251,14 @@ func TestEncodeImage_ReadsEveryLayoutAsAtDoes(t *testing.T) {
 				translucent = translucent || c.A != 0xFF
 			}
 		}
-		src, err := typeset.EncodeImage(context.Background(), img)
+		// A paletted picture is written indexed
+		// (TestEncodeImage_WritesAPalettedPictureIndexed): here its pixels
+		// are read as RGB samples.
+		var in image.Image = img
+		if _, ok := img.(*image.Paletted); ok {
+			in = hidden{img}
+		}
+		src, err := typeset.EncodeImage(context.Background(), in)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
@@ -396,5 +403,69 @@ func TestImageSourceDecode_AllocatesThePictureAlone(t *testing.T) {
 	picture := uint64(4 * side * side)
 	if spent := after.TotalAlloc - before.TotalAlloc; spent > picture+picture/4 {
 		t.Errorf("decoding a picture of %d bytes allocates %d", picture, spent)
+	}
+}
+
+// hidden hides the layout of the picture it holds, which EncodeImage then
+// reads pixel by pixel as RGB samples.
+type hidden struct{ image.Image }
+
+// TestEncodeImage_WritesAPalettedPictureIndexed locks that a paletted
+// picture is written as indices into the entries it uses, at the fewest
+// bits that hold them, every pixel's colour and alpha those of the same
+// picture written as RGB samples.
+func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
+	t.Parallel()
+	r := image.Rect(3, 1, 40, 21)
+	gifLike := color.Palette{color.RGBA{R: 10, G: 20, B: 30, A: 255}, color.RGBA{R: 255, G: 255, B: 255, A: 255}, color.RGBA{}}
+	translucent := color.Palette{color.NRGBA{R: 200, G: 100, B: 50, A: 3}, color.NRGBA{R: 5, A: 0}, color.NRGBA{R: 9, G: 8, B: 7, A: 255}, color.NRGBA64{R: 0x1234, G: 0xFFFF, A: 0x8000}}
+	full := make(color.Palette, 256)
+	for i := range full {
+		full[i] = color.RGBA{R: uint8(i), G: uint8(255 - i), B: uint8(i / 2), A: 255} //nolint:gosec // i < 256
+	}
+	for _, tc := range []struct {
+		name    string
+		palette color.Palette
+		uses    int
+		bits    int
+		alpha   bool
+	}{
+		{"two of a GIF's entries", gifLike, 2, 1, false},
+		{"a transparent entry", gifLike, 3, 2, true},
+		{"translucent entries", translucent, 4, 2, true},
+		{"five of 256", full, 5, 4, false},
+		{"256", full, 256, 8, false},
+	} {
+		p := image.NewPaletted(r, tc.palette)
+		for i := range p.Pix {
+			p.Pix[i] = uint8(i * 7 % tc.uses) //nolint:gosec // below 256
+		}
+		ctx := context.Background()
+		src, err := typeset.EncodeImage(ctx, p)
+		if err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		l := src.Layout
+		if l == nil || l.BitsPerComponent != tc.bits || len(l.Palette) != 3*tc.uses || (l.AlphaBits == 8) != tc.alpha {
+			t.Fatalf("%s: layout %+v, want %d bits over %d entries, alpha %t", tc.name, l, tc.bits, tc.uses, tc.alpha)
+		}
+		rgb, err := typeset.EncodeImage(ctx, hidden{p})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.alpha && !bytes.Equal(src.Alpha, rgb.Alpha) {
+			t.Errorf("%s: the soft mask differs from the RGB picture's", tc.name)
+		}
+		got, err := src.Decode(ctx)
+		if err != nil {
+			t.Fatalf("%s: decoding: %v", tc.name, err)
+		}
+		want, err := rgb.Decode(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got.(*image.NRGBA).Pix, want.(*image.NRGBA).Pix) { //nolint:forcetypeassert // Decode returns NRGBA for colour samples
+			t.Errorf("%s: pixels differ from the RGB picture's", tc.name)
+		}
 	}
 }

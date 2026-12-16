@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"image"
 	"image/color"
 	"image/jpeg"
 	"io"
@@ -108,6 +109,18 @@ func (l *ImageLayout) rowBytes(width int) int64 {
 // for a picture past the pixels a source may hold, and one wrapping
 // ctx.Err() when ctx ends first.
 func EncodeLayout(ctx context.Context, width, height int, l ImageLayout, rows, alpha func(y int, put func([]byte) error) error) (*ImageSource, error) {
+	src, err := encodeLayout(ctx, width, height, l, rows, alpha)
+	if err != nil {
+		return nil, err
+	}
+	if err := keep(ctx, src); err != nil {
+		return nil, fmt.Errorf("encoding image: %w", err)
+	}
+	return src, nil
+}
+
+// encodeLayout is [EncodeLayout] without the samples kept.
+func encodeLayout(ctx context.Context, width, height int, l ImageLayout, rows, alpha func(y int, put func([]byte) error) error) (*ImageSource, error) {
 	if err := checkPixels(width, height); err != nil {
 		return nil, err
 	}
@@ -133,10 +146,80 @@ func EncodeLayout(ctx context.Context, width, height int, l ImageLayout, rows, a
 		}
 		src.Alpha = a
 	}
-	if err := keep(ctx, src); err != nil {
-		return nil, fmt.Errorf("encoding image: %w", err)
-	}
 	return src, nil
+}
+
+// PackSamples packs values, one sample of bits bits each (1, 2, 4 or 8),
+// into row, most significant bits first, as an image's samples lie in a
+// row (ISO 32000-1, 8.9.3); row holds (len(values) * bits + 7) / 8 bytes.
+func PackSamples(row, values []byte, bits int) {
+	if bits == 8 {
+		copy(row, values)
+		return
+	}
+	clear(row)
+	per := 8 / bits
+	for i, v := range values {
+		shift := 8 - bits*(i%per+1)
+		row[i/per] |= v << shift
+	}
+}
+
+// encodePaletted writes p as an Indexed image (ISO 32000-1, 8.6.6.3) over
+// the entries of its palette up to the last a pixel uses, each the colour
+// [EncodeImage] reads that entry's pixels as, at the fewest bits, 1, 2, 4
+// or 8, that hold the indices: the colour of every pixel is the one the
+// same picture written as RGB samples has. The alpha of the entries is an
+// 8-bit soft mask when a pixel's is not opaque, its rows the ones written
+// beside RGB samples. An index past the palette reads as opaque black.
+func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error) {
+	b := p.Bounds()
+	w, h := b.Dx(), b.Dy()
+	var used [maxPaletteColors]bool
+	n := 1
+	for y := range h {
+		off := p.PixOffset(b.Min.X, b.Min.Y+y)
+		for _, v := range p.Pix[off : off+w] {
+			used[v] = true
+			n = max(n, int(v)+1)
+		}
+	}
+	palette := make([]byte, 3*n)
+	alpha := make([]byte, n)
+	translucent := false
+	for i := range n {
+		alpha[i] = 0xFF
+		if i >= len(p.Palette) {
+			continue
+		}
+		c := unpremultiply(p.Palette[i].RGBA())
+		palette[3*i], palette[3*i+1], palette[3*i+2], alpha[i] = c.R, c.G, c.B, c.A
+		translucent = translucent || used[i] && c.A != 0xFF
+	}
+	bits := 1
+	for 1<<bits < n {
+		bits *= 2
+	}
+	l := ImageLayout{BitsPerComponent: bits, Components: 1, Palette: palette}
+	row := make([]byte, l.rowBytes(w))
+	rows := func(y int, put func([]byte) error) error {
+		off := p.PixOffset(b.Min.X, b.Min.Y+y)
+		PackSamples(row, p.Pix[off:off+w], bits)
+		return put(row)
+	}
+	var alphaRows func(int, func([]byte) error) error
+	if translucent {
+		l.AlphaBits = 8
+		arow := make([]byte, w)
+		alphaRows = func(y int, put func([]byte) error) error {
+			off := p.PixOffset(b.Min.X, b.Min.Y+y)
+			for x, v := range p.Pix[off : off+w] {
+				arow[x] = alpha[v]
+			}
+			return put(arow)
+		}
+	}
+	return encodeLayout(ctx, w, h, l, rows, alphaRows)
 }
 
 // sized wraps rows so that a row of other than n bytes fails.

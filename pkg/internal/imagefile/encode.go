@@ -138,7 +138,7 @@ func encodePaletted(ctx context.Context, p *image.Paletted, o encodeOptions) (*t
 	row := make([]byte, (w*bits+7)/8) // fits int: w is bounded by the pixel cap
 	rows := func(y int, put func([]byte) error) error {
 		off := p.PixOffset(b.Min.X, b.Min.Y+y)
-		pack(row, p.Pix[off:off+w], bits)
+		typeset.PackSamples(row, p.Pix[off:off+w], bits)
 		return put(row)
 	}
 	var alphaRows func(int, func([]byte) error) error
@@ -181,25 +181,9 @@ func encodeGray(ctx context.Context, w, h int, levels func(y int) []byte, o enco
 			for x, v := range levels(y) {
 				scaled[x] = v / step
 			}
-			pack(row, scaled, bits)
+			typeset.PackSamples(row, scaled, bits)
 			return put(row)
 		}, nil)
-}
-
-// pack packs values of the given bits each, 1, 2, 4 or 8, into row, most
-// significant bits first, the last byte padded with zeros (ISO 32000-1,
-// 8.9.3).
-func pack(row, values []byte, bits int) {
-	if bits == 8 {
-		copy(row, values)
-		return
-	}
-	clear(row)
-	per := 8 / bits
-	for i, v := range values {
-		shift := 8 - bits*(i%per+1)
-		row[i/per] |= v << shift
-	}
 }
 
 // encodeRGB writes img as 8-bit RGB samples, its alpha, when a pixel is

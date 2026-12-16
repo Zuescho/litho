@@ -55,6 +55,9 @@ func encodeImage(ctx context.Context, img image.Image) (*ImageSource, error) {
 	if err := checkPixels(width, height); err != nil {
 		return nil, err
 	}
+	if p, ok := img.(*image.Paletted); ok {
+		return encodePaletted(ctx, p)
+	}
 	src := &ImageSource{Width: width, Height: height}
 	if gray, ok := img.(*image.Gray); ok {
 		src.Gray = true
@@ -178,7 +181,7 @@ func (s *ImageSource) Decode(ctx context.Context) (image.Image, error) {
 	if err := checkPixels(s.Width, s.Height); err != nil {
 		return nil, err
 	}
-	if s.Layout != nil && !s.predicted {
+	if l := s.Layout; l != nil && !s.predicted && !l.indexed() {
 		return nil, fmt.Errorf("%w: a source with a layout is written, not decoded", ErrInvalidImage)
 	}
 	if s.page != nil {
@@ -319,16 +322,16 @@ func inflateRows(z io.Reader, rows, stride int, use func(y int, row []byte) erro
 	return nil
 }
 
-// decodeIndexed decodes the indexed samples of s, a source of [PNGImage],
-// into img, each index looked up in l's palette, every pixel opaque.
+// decodeIndexed decodes the samples of s, indices into the palette of its
+// layout l, and the 8-bit alpha beside them, into img.
 func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
-	if l.Palette == nil || l.Components != 1 || l.ICC != nil || l.AlphaBits != 0 || l.Invert || l.BitsPerComponent > 8 {
+	if !l.indexed() {
 		return fmt.Errorf("%w: a layout of %d components of %d bits is written, not decoded", ErrInvalidImage, l.Components, l.BitsPerComponent)
 	}
 	stride := int(l.rowBytes(s.Width)) // fits int: at most the samples of maxImagePixels pixels
 	bits := l.BitsPerComponent
 	colors := len(l.Palette) / 3
-	return unfilter(s.samplesReader(), s.Height, stride, 1, func(y int, row []byte) error {
+	row := func(y int, row []byte) error {
 		pix := img.Pix[y*img.Stride:]
 		for x := range s.Width {
 			bit := x * bits
@@ -340,7 +343,29 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 			pix[4*x+3] = 0xFF
 		}
 		return nil
+	}
+	var err error
+	if s.predicted {
+		err = unfilter(s.samplesReader(), s.Height, stride, 1, row)
+	} else {
+		err = inflateRows(s.samplesReader(), s.Height, stride, row)
+	}
+	if err != nil || l.AlphaBits == 0 || !s.hasAlpha() {
+		return err
+	}
+	return inflateRows(s.alphaReader(), s.Height, s.Width, func(y int, row []byte) error {
+		pix := img.Pix[y*img.Stride:]
+		for x, a := range row {
+			pix[4*x+3] = a
+		}
+		return nil
 	})
+}
+
+// indexed reports whether l lays out indices into an RGB palette, with an
+// 8-bit alpha or none, which [ImageSource.Decode] reads back.
+func (l *ImageLayout) indexed() bool {
+	return l.Palette != nil && l.Components == 1 && l.ICC == nil && !l.Invert && l.BitsPerComponent <= 8 && (l.AlphaBits == 0 || l.AlphaBits == 8)
 }
 
 // checkPixels checks that a picture of width by height pixels has pixels
@@ -545,13 +570,16 @@ func NRGBAAt(img image.Image, x, y int) color.NRGBA {
 // gives without the colour boxed: a picture of millions of pixels read
 // through At allocates one value a pixel.
 func straight(img image.Image, x, y int) color.NRGBA {
-	var r, g, b, a uint32
 	if p, ok := img.(image.RGBA64Image); ok {
 		c := p.RGBA64At(x, y)
-		r, g, b, a = uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A)
-	} else {
-		r, g, b, a = img.At(x, y).RGBA()
+		return unpremultiply(uint32(c.R), uint32(c.G), uint32(c.B), uint32(c.A))
 	}
+	return unpremultiply(img.At(x, y).RGBA())
+}
+
+// unpremultiply returns the 16-bit premultiplied channels of a colour, as
+// color.Color's RGBA returns them, with straight alpha at 8 bits.
+func unpremultiply(r, g, b, a uint32) color.NRGBA {
 	if a == 0 {
 		return color.NRGBA{}
 	}
