@@ -3,6 +3,7 @@ package xlsx
 import (
 	"math"
 
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/text"
@@ -19,8 +20,7 @@ import (
 // shape's geometry and outline, a picture's box, an extrusion's walls,
 // under the leaf's turn or its camera, the leaves that are not drawn whole
 // within their clip, and what their effects paint ([leaf.effectInk]). A
-// shape's text, a glow, a soft edge and a reflection are not counted.
-// The
+// shape's text, a soft edge and a reflection are not counted. The
 // anchors' box itself is not: a turned shape's anchor holds its unturned
 // box, which can end past a break that nothing it paints reaches, and a
 // turned ellipse counts by its curve, not by its turned box.
@@ -121,17 +121,24 @@ func (l *leaf) paintedInk(b *ink, rect, clip typeset.Rect) {
 }
 
 // paintsEffects reports a leaf whose effects paint past its silhouette:
-// an outer shadow or a preset shadow.
+// an outer shadow, a preset shadow or a glow.
 func (l *leaf) paintsEffects() bool {
-	return l.fx != nil && (l.fx.Shadow != nil || l.fx.Preset != nil)
+	return l.fx != nil && (l.fx.Shadow != nil || l.fx.Preset != nil || glows(l.fx.Glow))
+}
+
+// glows reports a glow that is drawn: of a colour not fully transparent
+// and a radius above 0.
+func glows(g *css.OfficeGlow) bool {
+	return g != nil && g.Color.A > 0 && effectRadius(g.Radius) > 0
 }
 
 // effectInk adds to b the bounds of what the effects of a leaf whose box
 // is box and whose content is content paint under the leaf's transform
 // m, past the clip, as [underEffects] draws them: an outer shadow's
 // silhouette through the shadow's map, grown by its blur radius, as far
-// as the Gaussian of a third of that radius draws its bitmap, and the
-// copies of a preset shadow through theirs ([officefx.PresetMaps]).
+// as the Gaussian of a third of that radius draws its bitmap; the copies
+// of a preset shadow through theirs ([officefx.PresetMaps]); and the
+// silhouette grown by a glow's radius, the box of the glow's bitmap.
 //
 // # Corpus evidence
 //
@@ -140,6 +147,9 @@ func (l *leaf) paintsEffects() bool {
 //     ends 5.5 points above the break: its ink reaches 8.5 points below
 //     the second page's top margin. How far past the ink Excel counts is
 //     not measured; litho counts the whole radius it draws.
+//   - probe, xlsx: x62a-painted-extent-rest prints a second page for a
+//     red glow of 20 points round the same rectangle: its ink reaches 7.8
+//     points below the second page's top margin.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for
 //     the preset shadow shdw1 moved 40 points down from a rectangle that
 //     ends 5.5 points above the break: its ink reaches 35.2 points below
@@ -154,6 +164,12 @@ func (l *leaf) effectInk(b *ink, content []typeset.Fragment, box typeset.Rect, m
 			sh.grow(effectRadius(fx.Shadow.Blur))
 			b.join(sh)
 		}
+	}
+	if glows(fx.Glow) {
+		g := newInk()
+		g.add(content, m, 0)
+		g.grow(effectRadius(fx.Glow.Radius))
+		b.join(g)
 	}
 	if fx.Preset != nil {
 		src := l.effectSource(box)

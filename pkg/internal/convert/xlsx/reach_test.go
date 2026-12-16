@@ -75,6 +75,11 @@ func TestRead_DrawingReach(t *testing.T) {
 		{
 			name: "glow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
 			extra: `<a:effectLst><a:glow rad="254000"><a:srgbClr val="FF0000"/></a:glow></a:effectLst>`,
+			want:  &typeset.Rect{X: -20, Y: -20, Width: w + 40, Height: h + 40},
+		},
+		{
+			name: "transparent glow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
+			extra: `<a:effectLst><a:glow rad="254000"><a:srgbClr val="FF0000"><a:alpha val="0"/></a:srgbClr></a:glow></a:effectLst>`,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
