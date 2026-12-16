@@ -230,7 +230,11 @@ func glows(g *css.OfficeGlow) bool {
 //     full reflection under the same rectangle, mirrored about its bottom
 //     edge and fading from 52 % to 0.3 % opacity: its ink reaches 86
 //     points below the second page's top margin, of the 109 the mirrored
-//     rectangle reaches past the break.
+//     rectangle reaches past the break. x63a-painted-extent-bounds prints
+//     one for a rectangle 165 points tall ending 120 points above the
+//     break whose reflection fades to nothing at half its height: the
+//     mirrored rectangle passes the break by 45 points, what the fade
+//     leaves ends 37.5 points above it.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for
 //     the preset shadow shdw1 moved 40 points down from a rectangle that
 //     ends 5.5 points above the break: its ink reaches 35.2 points below
