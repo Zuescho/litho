@@ -270,6 +270,11 @@ func wordUnderlineLine(style string) css.OfficeUnderlineLine {
 //     balanceSingleByteDoubleByteWidth, 16 points apart, and the Latin,
 //     Cyrillic, halfwidth katakana, №, ※ and ○ of both files 2 points
 //     past their advance.
+//   - probe, docx: d71e-docx-wide-spacing-balance, under
+//     balanceSingleByteDoubleByteWidth alone: SimSun 12-point ideographs,
+//     fullwidth commas, quotation marks, ※ and fullwidth Latin letters 16
+//     points apart; d71d-docx-wide-spacing-felayout, under useFELayout
+//     alone, 14.
 func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.FontFamilies = d.families(r)
 	st.FontSize = defaultFontSize
@@ -358,8 +363,8 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 		st.LetterSpacing = css.Pts(*r.spacing)
 	}
 	// Word spaces a double-byte character by twice the run's w:spacing
-	// (17.3.2.35) under its East Asian layout.
-	st.WideLetterSpacing = d.settings.eastAsianLayout
+	// (17.3.2.35) where it balances single-byte and double-byte widths.
+	st.WideLetterSpacing = d.settings.balanceWidth
 	// LibreOffice kerns a run only when its kern property is set and its
 	// size reaches it (17.3.2.19), the document default included: every
 	// other run is set without the font's kerning.

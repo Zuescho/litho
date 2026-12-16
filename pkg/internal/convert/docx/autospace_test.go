@@ -179,14 +179,16 @@ func TestParagraphs_CompressPunctuation(t *testing.T) {
 }
 
 // TestRuns_WideLetterSpacing spaces a run's double-byte characters twice
-// by its w:spacing under useFELayout only (see document.applyRun).
+// by its w:spacing under balanceSingleByteDoubleByteWidth only (see
+// document.applyRun).
 func TestRuns_WideLetterSpacing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		name, compat string
 		want         bool
 	}{
-		{"useFELayout", feLayout, true},
+		{"balanceSingleByteDoubleByteWidth", `<w:compat><w:balanceSingleByteDoubleByteWidth/></w:compat>`, true},
+		{"useFELayout alone", feLayout, false},
 		{"absent", ``, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

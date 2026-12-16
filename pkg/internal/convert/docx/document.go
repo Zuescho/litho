@@ -61,6 +61,9 @@ type settings struct {
 	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
 	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
 	balanceSpaces bool
+	// balanceWidth is balanceSingleByteDoubleByteWidth (17.15.3.1), with
+	// or without useFELayout: [css.Style.WideLetterSpacing].
+	balanceWidth bool
 	// compressPunct is set by characterSpacingControl compressPunctuation
 	// or compressPunctuationAndJapaneseKana (17.15.1.18), doNotCompress
 	// being its default: [css.Style.CompressPunctuation].
@@ -453,6 +456,9 @@ func (d *document) readSettings(root *ooxml.Element) {
 		d.settings.compressPunct = true
 	}
 	compat := root.Child(w, "compat")
+	if b := compat.Child(w, "balanceSingleByteDoubleByteWidth"); b != nil {
+		d.settings.balanceWidth = ooxml.Toggle(b)
+	}
 	if b, fe := compat.Child(w, "balanceSingleByteDoubleByteWidth"), compat.Child(w, "useFELayout"); b != nil && fe != nil {
 		d.settings.balanceSpaces = ooxml.Toggle(b) && ooxml.Toggle(fe)
 	}
