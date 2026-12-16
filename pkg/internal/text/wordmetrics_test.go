@@ -58,6 +58,8 @@ func TestWordMetrics(t *testing.T) {
 		{"lucida sans typewriter by dejavu sans mono", standIns, "Lucida Sans Typewriter", true, 1.175 - 420.0/2048, 420.0 / 2048},
 		{"ms mincho by ipamincho", standIns, "MS Mincho", true, 258.4 / 256, 74.4 / 256},
 		{"ms gothic by noto sans mono cjk jp", standIns, "ＭＳ ゴシック", true, 258.4 / 256, 74.4 / 256},
+		{"yu gothic by any face", standIns, "Yu Gothic", true, (2017 + 0.15*2636) / 2048, (619 + 0.15*2636) / 2048},
+		{"pmingliu by any face", standIns, "PMingLiU", true, (820 + 0.15*1024) / 1024, (204 + 0.15*1024) / 1024},
 		{"calibri by carlito", standIns, "Calibri", true, 0, 0},
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},

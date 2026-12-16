@@ -6,9 +6,11 @@ import (
 )
 
 // wordFace is the vertical metrics, in em, Word lays the lines of a
-// Microsoft face out with.
+// Microsoft face out with. anyFace applies them whatever face draws the
+// family, for a family no metric-compatible face stands in for.
 type wordFace struct {
 	ascent, descent float64
+	anyFace         bool
 }
 
 // wordFaces maps the family key of a Microsoft face to the vertical metrics
@@ -108,6 +110,9 @@ var wordFaces = map[string]wordFace{
 	familyKey("Georgia"):                {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):               {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
 	familyKey("Lucida Console"):         {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
+	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, anyFace: true},
+	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, anyFace: true},
+	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, anyFace: true},
 	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent},
 	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent},
 }
@@ -127,7 +132,11 @@ var wordFaces = map[string]wordFace{
 //     the first line of a page lies the win ascent plus 0.15 of the win
 //     line below its top: MS Gothic 10 1.008 em (0.859 + 0.150), SimSun 12
 //     1.007, Microsoft JhengHei 20 1.279 (1.076 + 0.200), PMingLiU 11
-//     0.962 (0.801 + 0.150).
+//     0.962 (0.801 + 0.150). Microsoft JhengHei (win 2203 and 521 of
+//     2048), Yu Gothic (2017 and 619) and PMingLiU (820 and 204 of 1024)
+//     take the same rule, whatever face draws them: no free face carries
+//     their advances, and litho draws them in a fallback face, Noto Sans
+//     at 1.445 em.
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bullet/bullet-simple1:
 //     on a document grid of 15.6 point lines Word sets the 14 point SimSun
 //     title on two lines of the grid, its baseline 20.78 points below the
@@ -146,8 +155,9 @@ const (
 // wordMetrics returns the vertical metrics Word lays a line of fc out with
 // at size points when style asks for them ([Style.WordMetrics]) and fc
 // stands in for the Microsoft face style names: the first family of the
-// style that fc is, or is a metric alias of, decides. ok is false when fc
-// is the named face itself or Word records the stand-in's own metrics.
+// style that fc is, or is a metric alias of, or whose entry applies to any
+// face (wordFace anyFace), decides. ok is false when fc is the named face
+// itself or Word records the stand-in's own metrics.
 func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
 	if !style.WordMetrics || fc == nil {
 		return Metrics{}, false
@@ -162,11 +172,11 @@ func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
 		if slices.Contains(fc.keys, key) {
 			return Metrics{}, false
 		}
+		w, found := wordFaces[key]
 		aliases := metricAliases[key]
-		if !slices.ContainsFunc(fc.keys, func(k string) bool { return slices.Contains(aliases, k) }) {
+		if !w.anyFace && !slices.ContainsFunc(fc.keys, func(k string) bool { return slices.Contains(aliases, k) }) {
 			continue
 		}
-		w, found := wordFaces[key]
 		if !found {
 			return Metrics{}, false
 		}
