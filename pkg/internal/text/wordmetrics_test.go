@@ -23,6 +23,7 @@ func TestWordMetrics(t *testing.T) {
 		fontFile{name: "selawik.ttf", data: familyFace("Selawik", "Regular", 400, false)},
 		fontFile{name: "mono.ttf", data: familyFace("DejaVu Sans Mono", "Book", 400, false)},
 		fontFile{name: "uming.ttf", data: familyFace("AR PL UMing CN", "Light", 400, false)},
+		fontFile{name: "comic.ttf", data: familyFace("Comic Relief", "Regular", 400, false)},
 	)
 	real := newTestFonts(t,
 		fontFile{name: "cambria.ttf", data: familyFace("Cambria", "Regular", 400, false)},
@@ -42,6 +43,7 @@ func TestWordMetrics(t *testing.T) {
 		{"segoe ui by selawik", standIns, "Segoe UI", true, 2210.0 / 2048, 514.0 / 2048},
 		{"lucida console by dejavu sans mono", standIns, "Lucida Console", true, 1616.0 / 2048, 432.0 / 2048},
 		{"simsun by ar pl uming cn", standIns, "SimSun", true, 238.0 / 256, 54.0 / 256},
+		{"comic sans ms by comic relief", standIns, "Comic Sans MS", true, 2257.0 / 2048, 597.0 / 2048},
 		{"calibri by carlito", standIns, "Calibri", true, 0, 0},
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},

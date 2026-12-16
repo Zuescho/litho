@@ -45,7 +45,15 @@ type wordFace struct {
 //     Word spaces the lines of single spaced Lucida Console 10 point
 //     paragraphs 10.0 points apart (229 lines), 1.0 em, Lucida Console
 //     5.01's 1616 and 432 of 2048; DejaVu Sans Mono's line is 1.164 em.
+//   - probe, docx: line-pitch-word, single spaced paragraphs of five
+//     lines at 10, 11, 12 and 20 points printed by Word: Comic Sans MS
+//     lines 1.393 em apart and the first line of a page 1.108 em below
+//     its top, the win ascent and descent of the program the print embeds
+//     (2257 and 597 of 2048, 1.102 and 0.292 em); Comic Relief's line is
+//     1.395 em but its ascent 1.055, each baseline 0.5 point high at 10
+//     points.
 var wordFaces = map[string]wordFace{
+	familyKey("Comic Sans MS"):  {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
 	familyKey("Cambria"):        {ascent: 0.950, descent: 0.222},
 	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
