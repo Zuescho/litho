@@ -523,6 +523,23 @@ func (w *docWriter) pictureXObject(src *ImageSource) ast.PdfStream {
 	return ast.NewLazyStream(main, samples)
 }
 
+// NRGBAAt returns the pixel of img at (x, y) as color.NRGBAModel converts
+// the colour At returns, without the colour boxed: a picture of millions of
+// pixels read through At allocates one value a pixel.
+func NRGBAAt(img image.Image, x, y int) color.NRGBA {
+	switch p := img.(type) {
+	case *image.NRGBA:
+		return p.NRGBAAt(x, y)
+	case *image.Gray:
+		v := p.GrayAt(x, y).Y
+		return color.NRGBA{R: v, G: v, B: v, A: 0xFF}
+	case *image.Paletted:
+		// The model returns an entry that is a color.NRGBA as it is.
+		return color.NRGBAModel.Convert(p.At(x, y)).(color.NRGBA) //nolint:forcetypeassert // NRGBAModel returns color.NRGBA
+	}
+	return straight(img, x, y)
+}
+
 // straight returns the pixel of img at (x, y) with straight alpha. It
 // reads a picture that offers it through RGBA64At, the value At's colour
 // gives without the colour boxed: a picture of millions of pixels read

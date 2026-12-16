@@ -154,7 +154,7 @@ func blipEffects(ctx context.Context, memo *ooxml.BlipMemo, pic *layout.Picture,
 			return pic
 		}
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := tone(imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA))
+			c := tone(typeset.NRGBAAt(src, x, y))
 			out.SetNRGBA(x-b.Min.X, y-b.Min.Y, c)
 		}
 	}

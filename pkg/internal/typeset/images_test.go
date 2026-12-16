@@ -239,40 +239,8 @@ func TestEncodeImage_ReadsEveryLayoutAsAtDoes(t *testing.T) {
 		"YCbCr": image.NewYCbCr(r, image.YCbCrSubsampleRatio420), "NYCbCrA": image.NewNYCbCrA(r, image.YCbCrSubsampleRatio444),
 		"Paletted": image.NewPaletted(r, pal), "Gray16": image.NewGray16(r), "Alpha": image.NewAlpha(r),
 	}
-	fill := func(img image.Image) {
-		seed := uint32(1)
-		next := func() uint8 { seed = seed*1664525 + 1013904223; return uint8(seed >> 24) }
-		switch p := img.(type) {
-		case *image.YCbCr:
-			for i := range p.Y {
-				p.Y[i] = next()
-			}
-			for i := range p.Cb {
-				p.Cb[i], p.Cr[i] = next(), next()
-			}
-		case *image.NYCbCrA:
-			for i := range p.Y {
-				p.Y[i] = next()
-			}
-			for i := range p.Cb {
-				p.Cb[i], p.Cr[i] = next(), next()
-			}
-			for i := range p.A {
-				p.A[i] = next()
-			}
-		case *image.Paletted:
-			for i := range p.Pix {
-				p.Pix[i] = next() % uint8(len(pal)) //nolint:gosec // a palette of four
-			}
-		default:
-			v := reflectPix(img)
-			for i := range v {
-				v[i] = next()
-			}
-		}
-	}
 	for name, img := range pics {
-		fill(img)
+		fillPicture(img)
 		var rgb, alpha []byte
 		translucent := false
 		for y := r.Min.Y; y < r.Max.Y; y++ {
@@ -299,6 +267,75 @@ func TestEncodeImage_ReadsEveryLayoutAsAtDoes(t *testing.T) {
 	}
 }
 
+// fillPicture fills img with pseudo-random samples, the indices of a
+// paletted one within its palette.
+func fillPicture(img image.Image) {
+	seed := uint32(1)
+	next := func() uint8 { seed = seed*1664525 + 1013904223; return uint8(seed >> 24) }
+	switch p := img.(type) {
+	case *image.YCbCr:
+		for i := range p.Y {
+			p.Y[i] = next()
+		}
+		for i := range p.Cb {
+			p.Cb[i], p.Cr[i] = next(), next()
+		}
+	case *image.NYCbCrA:
+		for i := range p.Y {
+			p.Y[i] = next()
+		}
+		for i := range p.Cb {
+			p.Cb[i], p.Cr[i] = next(), next()
+		}
+		for i := range p.A {
+			p.A[i] = next()
+		}
+	case *image.Paletted:
+		for i := range p.Pix {
+			p.Pix[i] = next() % uint8(len(p.Palette)) //nolint:gosec // a palette of a few entries
+		}
+	default:
+		v := reflectPix(img)
+		for i := range v {
+			v[i] = next()
+		}
+	}
+}
+
+// TestNRGBAAt_ReadsAsTheColourModelConverts locks that NRGBAAt reads each
+// layout's pixels as color.NRGBAModel converts the colours At returns.
+func TestNRGBAAt_ReadsAsTheColourModelConverts(t *testing.T) {
+	r := image.Rect(1, 2, 18, 13)
+	pal := color.Palette{color.NRGBA{R: 200, G: 100, B: 50, A: 3}, color.RGBA{R: 9, G: 8, B: 7, A: 255}, color.NRGBA64{R: 0x1234, G: 0xFFFF, B: 0, A: 0x8000}, color.Alpha{A: 77}}
+	pics := map[string]image.Image{
+		"NRGBA": image.NewNRGBA(r), "Gray": image.NewGray(r), "RGBA64": image.NewRGBA64(r), "NRGBA64": image.NewNRGBA64(r),
+		"RGBA": image.NewRGBA(r), "CMYK": image.NewCMYK(r), "YCbCr": image.NewYCbCr(r, image.YCbCrSubsampleRatio420),
+		"NYCbCrA": image.NewNYCbCrA(r, image.YCbCrSubsampleRatio444), "Paletted": image.NewPaletted(r, pal),
+		"Gray16": image.NewGray16(r), "Alpha": image.NewAlpha(r),
+	}
+	for name, img := range pics {
+		fillPicture(img)
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				if got, want := typeset.NRGBAAt(img, x, y), color.NRGBAModel.Convert(img.At(x, y)); got != want {
+					t.Fatalf("%s at %d, %d: %v, want %v", name, x, y, got, want)
+				}
+			}
+		}
+	}
+	// The pixels are read without a value allocated for each.
+	img := pics["NRGBA64"]
+	if n := testing.AllocsPerRun(10, func() {
+		for y := r.Min.Y; y < r.Max.Y; y++ {
+			for x := r.Min.X; x < r.Max.X; x++ {
+				_ = typeset.NRGBAAt(img, x, y)
+			}
+		}
+	}); n != 0 {
+		t.Errorf("%v allocations", n)
+	}
+}
+
 // oldStraight is the straight colour of c as At's colour gives it.
 func oldStraight(c color.Color) color.NRGBA {
 	r, g, b, a := c.RGBA()
@@ -312,6 +349,10 @@ func oldStraight(c color.Color) color.NRGBA {
 // reflectPix returns the Pix slice of a picture of one plane.
 func reflectPix(img image.Image) []uint8 {
 	switch p := img.(type) {
+	case *image.NRGBA:
+		return p.Pix
+	case *image.Gray:
+		return p.Pix
 	case *image.RGBA64:
 		return p.Pix
 	case *image.NRGBA64:

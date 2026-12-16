@@ -153,7 +153,7 @@ func BlipTones(ctx context.Context, memo *BlipMemo, pic *layout.Picture, blip *E
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA)
+			c := typeset.NRGBAAt(src, x, y)
 			for _, step := range steps {
 				c = step(c)
 			}

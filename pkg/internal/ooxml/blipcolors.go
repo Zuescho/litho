@@ -133,7 +133,7 @@ func BlipColors(ctx context.Context, memo *BlipMemo, pic *layout.Picture, blip *
 			return pic
 		}
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA)
+			c := typeset.NRGBAAt(src, x, y)
 			for _, step := range steps {
 				c = step(c)
 			}

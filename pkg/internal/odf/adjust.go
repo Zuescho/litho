@@ -120,7 +120,7 @@ func AdjustPicture(ctx context.Context, memo *Adjusted, pic *layout.Picture, p P
 	out := image.NewNRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			c := imgcolor.NRGBAModel.Convert(src.At(x, y)).(imgcolor.NRGBA)
+			c := typeset.NRGBAAt(src, x, y)
 			c.R, c.G, c.B = mapRGB(c.R, c.G, c.B)
 			out.SetNRGBA(x-b.Min.X, y-b.Min.Y, c)
 		}
