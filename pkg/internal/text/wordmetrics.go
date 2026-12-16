@@ -75,7 +75,13 @@ type wordFace struct {
 //     lies 33.77 points below the 12 point one's last, 12 of spacing after,
 //     which puts the descent within 0.03 em of the win one and the rest
 //     above. URW Bookman's line is 1.200 em.
+//   - probe, docx: line-pitch-word: Arial Narrow lines 1.132 em apart
+//     (11.31, 12.5, 13.63 and 22.63 points at 10, 11, 12 and 20), the first
+//     line of a page 0.933 em below its top at 10 points, the win ascent
+//     and descent of the program the print embeds, 1888 and 431 of 2048
+//     (0.922 and 0.210 em); Nimbus Sans Narrow's line is 1.200 em.
 var wordFaces = map[string]wordFace{
+	familyKey("Arial Narrow"):       {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
 	familyKey("Bookman Old Style"):  {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
 	familyKey("Century Schoolbook"): {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
 	familyKey("Comic Sans MS"):      {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
