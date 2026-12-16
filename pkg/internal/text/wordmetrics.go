@@ -52,8 +52,15 @@ type wordFace struct {
 //     (2257 and 597 of 2048, 1.102 and 0.292 em); Comic Relief's line is
 //     1.395 em but its ascent 1.055, each baseline 0.5 point high at 10
 //     points.
+//   - probe, docx: line-pitch-word: Century Gothic lines 1.225 em apart
+//     (12.25 points at 10, four of four; 24.5 at 20), the first line of a
+//     page 1.004 em below its top, where the program the print embeds
+//     records a win ascent and descent of 1989 and 451 of 2048, a line of
+//     1.191 em: Word adds the rest above, its descent the win one. URW
+//     Gothic's line is 1.200 em, its ascent 0.939.
 var wordFaces = map[string]wordFace{
 	familyKey("Comic Sans MS"):  {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
+	familyKey("Century Gothic"): {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
 	familyKey("Cambria"):        {ascent: 0.950, descent: 0.222},
 	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
