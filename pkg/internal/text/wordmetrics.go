@@ -32,8 +32,24 @@ type wordFace struct {
 //     10 point lines as Liberation Sans's 1.15 em with its line gap, Times
 //     New Roman 12 point lines as Liberation Serif's 1.15 em, Courier New
 //     10 point lines 1.125 to 1.15 em apart as Liberation Mono's 1.133.
+//   - libreoffice/docx ooxmlexport/FDO77715 and poi/docx
+//     integration/stress012: Word spaces single spaced Georgia 11 point
+//     lines 12.5 points apart (90 lines), 1.136 em, the usWinAscent and
+//     usWinDescent of Georgia 5.59 (1878 and 449 of 2048); Gelasio's line
+//     is 1.270 em.
+//   - libreoffice/docx ooxmlexport/fdo73550 and ooxmlexport/fdo77129:
+//     single spaced Segoe UI 11 point lines 14.5 and 14.75 points apart,
+//     12 point ones 16.0 (three), 1.33 em, Segoe UI 5.62's 2210 and 514
+//     of 2048; Selawik's line is 1.200 em.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bookmark/bookmark:
+//     Word spaces the lines of single spaced Lucida Console 10 point
+//     paragraphs 10.0 points apart (229 lines), 1.0 em, Lucida Console
+//     5.01's 1616 and 432 of 2048; DejaVu Sans Mono's line is 1.164 em.
 var wordFaces = map[string]wordFace{
-	familyKey("Cambria"): {ascent: 0.950, descent: 0.222},
+	familyKey("Cambria"):        {ascent: 0.950, descent: 0.222},
+	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
+	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
+	familyKey("Lucida Console"): {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
 }
 
 // wordMetrics returns the vertical metrics Word lays a line of fc out with
