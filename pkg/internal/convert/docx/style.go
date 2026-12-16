@@ -314,6 +314,9 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	if r.spacing != nil && *r.spacing != 0 {
 		st.LetterSpacing = css.Pts(*r.spacing)
 	}
+	// Word spaces a double-byte character by twice the run's w:spacing
+	// (17.3.2.35).
+	st.WideLetterSpacing = true
 	// LibreOffice kerns a run only when its kern property is set and its
 	// size reaches it (17.3.2.19), the document default included: every
 	// other run is set without the font's kerning.

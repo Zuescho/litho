@@ -272,6 +272,38 @@ func (p *Paragraph) classOf(i int, wide bool) punct {
 	return punctNone
 }
 
+// wideCluster reports whether the cluster that starts with r, whose last
+// glyph advances adv at size, is a double-byte character to Word, which
+// spaces such a character twice ([Style.WideLetterSpacing]): one of East
+// Asian Width wide or fullwidth (UAX #11), an ideograph, a kana or a
+// fullwidth punctuation, or a punctuation of ambiguous width, as a
+// quotation mark, that its face draws one em wide, as an East Asian face
+// draws it. A letter or symbol of ambiguous width, as a Cyrillic letter
+// or "№", is spaced once.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx bullet/bullet-simple1.docx and bullet-picture.docx:
+//     SimSun 9 and 14 points under a w:spacing of 15 twips; Word sets
+//     each ideograph, each fullwidth comma and the quotation mark “ 1.5
+//     points past its advance.
+//   - poi/docx stress019.docx: MS Mincho 12 points under w:spacing 60
+//     and 120; Word's text matrix spaces the characters by 6 and 12
+//     points.
+//   - openxmlsdk/docx format/format-font2.docx: Times New Roman 10.5
+//     points under w:spacing 20; Word sets each letter and space 1 point
+//     past its advance.
+func wideCluster(r rune, adv, size float64) bool {
+	switch width.LookupRune(r).Kind() {
+	case width.EastAsianWide, width.EastAsianFullwidth:
+		return true
+	case width.EastAsianAmbiguous:
+		return unicode.IsPunct(r) && fullwidthGlyph(adv, size)
+	case width.Neutral, width.EastAsianNarrow, width.EastAsianHalfwidth:
+	}
+	return false
+}
+
 // fullwidthGlyph reports an advance of one em at size, give or take the
 // rounding of a face's units.
 func fullwidthGlyph(advance, size float64) bool {

@@ -2024,6 +2024,11 @@ type Style struct {
 	// an inline-level block container with a marker (see
 	// [Style.MakesListItem]).
 	ListItemRoot bool
+	// WideLetterSpacing adds the letter spacing twice after a character
+	// of East Asian Width wide or fullwidth, as Word spaces the characters
+	// of a run (see text.Style.WideLetterSpacing). It applies to the
+	// characters of the inline box that sets it. No CSS property sets it.
+	WideLetterSpacing bool
 }
 
 // MakesListItem reports a style whose box is a list item, which has a

@@ -207,3 +207,28 @@ func TestShape_SeparatorsAsSpaces(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_WideLetterSpacing spaces a double-byte character twice under
+// Style.WideLetterSpacing (see wideCluster): the ideograph, the fullwidth
+// comma and a quotation mark drawn one em wide take 2 points of a 1-point
+// spacing, the Latin letter and a quotation mark drawn half an em wide 1.
+func TestShape_WideLetterSpacing(t *testing.T) {
+	quotes := fontbuild.TrueType{
+		PostScriptName: "TestQuotes",
+		Family:         "Test Quotes",
+		Subfamily:      "Regular",
+		NotdefAdvance:  1000,
+		Glyphs:         []fontbuild.Glyph{{Name: "quoteleft", Unicode: '“', Advance: 1000}},
+	}.Build()
+	f := newTestFonts(t, append(sansFamily(), fontFile{name: "cjk.ttf", data: testCJK()}, fontFile{name: "q.ttf", data: quotes})...)
+	s := Style{Families: []string{"Test Sans", "Test CJK", "Test Quotes"}, Size: 10, LetterSpacing: 1}
+	const text = "漢A、”“"
+	plain := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	s.WideLetterSpacing = true
+	wide := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	for i, extra := range []float64{1, 0, 1, 0, 1} {
+		if got, want := wide.Advance(i), plain.Advance(i)+extra; math.Abs(got-want) > 1e-6 {
+			t.Errorf("character %d advance %v, want %v", i, got, want)
+		}
+	}
+}

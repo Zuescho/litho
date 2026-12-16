@@ -870,6 +870,9 @@ func equalStyle(a, b *Style) bool {
 	if a.ListItemRoot != b.ListItemRoot {
 		return false
 	}
+	if a.WideLetterSpacing != b.WideLetterSpacing {
+		return false
+	}
 	return true
 }
 
@@ -1209,6 +1212,7 @@ func hashStyle(h uint64, x *Style) uint64 {
 	h = mixBool(h, x.colorExprs != nil)
 	h = mixBool(h, x.flexOrGrid)
 	h = mixBool(h, x.ListItemRoot)
+	h = mixBool(h, x.WideLetterSpacing)
 	return h
 }
 

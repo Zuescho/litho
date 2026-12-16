@@ -143,6 +143,11 @@ type Style struct {
 	// the next glyph then starts where this one does. [Fonts.Layout]
 	// ignores it.
 	NonNegativeAdvance bool
+	// WideLetterSpacing adds LetterSpacing twice after a character
+	// cluster that starts with a double-byte character, as Word spaces
+	// the characters of a run: once after any other (see wideCluster).
+	// [Fonts.Layout] ignores it.
+	WideLetterSpacing bool
 	// Stacked sets each upright glyph of a vertical line in a cell of its
 	// face's ascent and descent plus [stackedGap] ems, its baseline the
 	// gap and the ascent below the cell's top, as PowerPoint stacks the
