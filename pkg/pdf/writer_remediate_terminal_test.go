@@ -95,6 +95,9 @@ func refusedCalls(t *testing.T) []refusedCall {
 		{"StampPDF", func(ctx context.Context, t *testing.T, w *Writer) error {
 			return w.StampPDF(PDFStamp{Source: openSource(ctx, t), Page: 1, Scale: 0.2})
 		}},
+		{"AddMissingLinks", func(ctx context.Context, t *testing.T, w *Writer) error {
+			return w.AddMissingLinks(openSource(ctx, t))
+		}},
 		{"AddAttachment", func(_ context.Context, _ *testing.T, w *Writer) error {
 			w.AddAttachment("late.txt", []byte("late"), "text/plain")
 			return nil

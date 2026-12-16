@@ -142,6 +142,11 @@ var (
 	// others document an empty list as every page.
 	ErrEmptyPageList = errors.New("empty page list")
 
+	// ErrPageCountMismatch is returned, wrapped, by [Writer.WriteTo] when the
+	// layout [Writer.AddMissingLinks] was given has another page count than
+	// the document.
+	ErrPageCountMismatch = mutations.ErrPageCountMismatch
+
 	// ErrNilSource is returned when a nil [Reader] is passed where a
 	// source document is required.
 	ErrNilSource = errors.New("source reader is nil")
@@ -963,6 +968,7 @@ var invalidInputErrors = []error{
 	ErrInvalidPageRange,
 	ErrInvalidRotation,
 	ErrEmptyPageList,
+	ErrPageCountMismatch,
 	ErrEmptyText,
 	ErrEmptyData,
 	ErrUnsupportedMimeType,

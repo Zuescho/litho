@@ -47,6 +47,7 @@ var notARedactionRefusal = map[string]string{
 	"ErrSeedValueUnmet":                "WriteWithSignature",
 	"ErrSubFilterUnwritable":           "the Signer WriteWithSignature calls",
 	"ErrInvalidAnnotation":             "BakeAnnotations",
+	"ErrPageCountMismatch":             "AddMissingLinks",
 }
 
 // TestRedactPageRegionsDocNamesEveryRefusal pins the refusal list on

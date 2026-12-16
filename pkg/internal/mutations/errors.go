@@ -569,3 +569,7 @@ var ErrSubFilterUnwritable = errors.New("the signer cannot write the signature's
 // ErrInvalidAnnotation reports an annotation [BakeAnnotations] was asked to
 // bake that the page's /Annots array does not hold as a dictionary.
 var ErrInvalidAnnotation = errors.New("annotation is not a dictionary of the page")
+
+// ErrPageCountMismatch reports a layout document whose page count differs
+// from the document [AddMissingLinks] edits, so its pages cannot be paired.
+var ErrPageCountMismatch = errors.New("page counts differ")

@@ -2395,6 +2395,60 @@ func textStampToOptions(s TextStamp) mutations.TextStampOptions {
 	return opts
 }
 
+// AddMissingLinks adds to each page the internal links the page of the same
+// position in layout has and the page lacks. layout is the same document laid
+// out the same way, page for page, such as the whole-document export of a
+// document [Merge] joined from parts: the links that pointed from one part to
+// another are the ones each part lost. Uses incremental update. The mutation
+// is queued and applied when [Writer.WriteTo] is called, which fails with
+// [ErrPageCountMismatch] when layout has another page count than the Writer
+// holds then.
+//
+// An internal link is a Link annotation whose destination names a page of
+// layout (ISO 32000-1, 12.5.6.5). The added link covers the same rectangle
+// and points at the page of the same position as its target, at the same
+// place. A page already holds a link when one of its links covers the same
+// rectangle. Links to a URI, to another file or to a named destination layout
+// does not define are not added.
+//
+// A tagged document gets a link only where one of its Link structure elements
+// (ISO 32000-1, 14.8.4.4.2) holds no annotation and marks the same content as
+// the layout link's element: the same page and the same marked-content
+// identifiers. The link joins that element, so the output keeps its
+// ISO 14289-1, 7.18.5 conformance, and its page tabs in structure order
+// (7.18.3). A layout link with no such element is skipped: a tagged document
+// never gets an untagged link.
+//
+// layout must stay open until [Writer.WriteTo] returns. A nil layout returns
+// [ErrNilSource] at once and queues nothing.
+func (w *Writer) AddMissingLinks(layout *Reader) error {
+	if err := w.refuseAfterRemediation("AddMissingLinks"); err != nil {
+		return err
+	}
+	if layout == nil {
+		return ErrNilSource
+	}
+	w.queue("AddMissingLinks", mutation{
+		apply: func(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document) error {
+			resolvedPages, err := w.reader.resolvePages(ctx)
+			if err != nil {
+				return fmt.Errorf("resolving pages: %w", err)
+			}
+			layoutPages, err := layout.resolvePages(ctx)
+			if err != nil {
+				return fmt.Errorf("resolving layout pages: %w", err)
+			}
+			added, err := mutations.AddMissingLinks(ctx, alloc, doc, resolvedPages, layout.doc, layoutPages)
+			if err != nil {
+				return err
+			}
+			doc.Logger.Debug("added missing links", slog.Int("count", added))
+			return nil
+		},
+	})
+	return nil
+}
+
 // AddAttachment embeds a file in the document's /EmbeddedFiles name
 // tree. This is the generic attachment API suitable for most use
 // cases. The mutation is queued and applied when [Writer.WriteTo] is
