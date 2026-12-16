@@ -642,3 +642,36 @@ func TestStreamFilterMessage(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestNumericLimitMessages pins the values the implementation limit rules
+// state: the integer, the real and the string length found.
+//
+// # Corpus evidence
+//
+//   - verapdf: "Integer value 2147483648 out of range", "Real value 40000.5
+//     out of range" and "String length (32768) exceeded 32767".
+func TestNumericLimitMessages(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name    string
+		obj     ast.PdfObject
+		profile string
+		rule    Rule
+		want    string
+	}{
+		{"integer", ast.PdfInt(2147483648), "PDF/A-2b", Rule_19005_2_6_1_13_t01, "Integer value 2147483648 out of range"},
+		{"integer past 2^53", ast.PdfInt(1 << 60), "PDF/A-2b", Rule_19005_2_6_1_13_t01, ""},
+		{"real", ast.PdfReal(40000.5), "PDF/A-1b", Rule_19005_1_6_1_12_t02, "Real value 40000.5 out of range"},
+		{"string", ast.PdfString(strings.Repeat("H", 32768)), "PDF/A-2b", Rule_19005_2_6_1_13_t03, "String length (32768) exceeded 32767"},
+		{"Unicode string", ast.PdfString("\xfe\xff" + strings.Repeat("H", 32768)), "PDF/A-2b", Rule_19005_2_6_1_13_t03, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			vs := checkObjectNumericLimits(ctx, tc.obj, "object 1", PDFAPart(tc.profile), tc.profile, nil)
+			got, ok := messageOf(vs, tc.rule)
+			if !ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
+			}
+		})
+	}
+}

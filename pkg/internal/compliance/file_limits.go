@@ -6,6 +6,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -580,7 +581,7 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 		}
 	case ast.PdfString:
 		if len(v) > l.maxStr {
-			l.results.addf(stringLengthRule(l.profile), "%s: string length %d exceeds %d", l.where, len(v), l.maxStr)
+			l.results.addValuesf(stringLengthRule(l.profile), []any{stringLengthValue(v)}, "%s: string length %d exceeds %d", l.where, len(v), l.maxStr)
 		}
 	case ast.PdfInt:
 		val := int64(v)
@@ -592,6 +593,7 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 			l.results.add(noteSaturated([]Violation{{
 				Rule:    integerRangeRule(l.profile),
 				Context: fmt.Sprintf("%s: integer %d out of range", l.where, val),
+				values:  []any{integerValue(val)},
 			}}, v)...)
 		}
 	case ast.PdfReal:
@@ -606,6 +608,36 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 			l.judge(v[key])
 		}
 	}
+}
+
+// integerValue returns an integer as the integer range rule states it.
+// veraPDF hands the value to its rule as a JavaScript number, which holds an
+// integer exactly only up to 2^53, so a larger one is not stated.
+func integerValue(v int64) any {
+	const exact = 1 << 53
+	if v > exact || v < -exact {
+		return unstated{}
+	}
+	return v
+}
+
+// stringLengthValue returns the length the string length rule states: the
+// count of bytes of a string veraPDF reads one character per byte. A string
+// that opens with a byte order mark is read as Unicode text (ISO 32000-1,
+// 7.9.2.2), whose length in characters is not stated. Nor is a length past
+// 65536: veraPDF states that length for a longer string, and what it reads
+// of one was not measured.
+//
+// # Corpus evidence
+//
+//   - verapdf: PDF_A-1b__veraPDF_test_suite_6-1-12-t03-fail-a.pdf writes a
+//     /Title of 65827 bytes, and veraPDF states "String length (65536)".
+func stringLengthValue(s ast.PdfString) any {
+	const longestStated = 65536
+	if len(s) > longestStated || strings.HasPrefix(string(s), "\xfe\xff") || strings.HasPrefix(string(s), "\xef\xbb\xbf") {
+		return unstated{}
+	}
+	return int64(len(s))
 }
 
 // countOverflows counts, by value, the integer literals past the 64-bit range
@@ -640,6 +672,7 @@ func checkNumberLimits(fval float64, part int, profile, where string, overflow m
 	return []Violation{{
 		Rule:    integerRangeRule(profile),
 		Context: fmt.Sprintf("%s: integer %g out of range", where, fval),
+		values:  []any{unstated{}},
 	}}
 }
 
@@ -654,6 +687,7 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 			results = append(results, Violation{
 				Rule:    realRangeRule(profile),
 				Context: fmt.Sprintf("%s: real %g exceeds +/-%g", where, fval, maxRealAbs1),
+				values:  []any{fval},
 			})
 		}
 	case 2, 3:
@@ -661,6 +695,7 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 			results = append(results, Violation{
 				Rule:    realRangeRule(profile),
 				Context: fmt.Sprintf("%s: real %g exceeds +/-%g", where, fval, maxRealAbs2),
+				values:  []any{fval},
 			})
 		}
 		// A magnitude below the smallest normal IEEE single is a denormal,
@@ -672,6 +707,7 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 			results = append(results, Violation{
 				Rule:    realDenormalRule(profile),
 				Context: fmt.Sprintf("%s: real %g is closer to zero than +/-%g", where, fval, minRealAbs2),
+				values:  []any{fval},
 			})
 		}
 	}
@@ -698,7 +734,7 @@ func objectNumericLimits(found *violationSink, obj ast.PdfObject, where string, 
 	case ast.PdfInt:
 		val := int64(v)
 		if val > maxIntegerValue || val < minIntegerValue {
-			found.addf(integerRangeRule(profile), "%s: integer %d out of range", where, val)
+			found.addValuesf(integerRangeRule(profile), []any{integerValue(val)}, "%s: integer %d out of range", where, val)
 		}
 
 	case ast.PdfReal:
@@ -710,7 +746,7 @@ func objectNumericLimits(found *violationSink, obj ast.PdfObject, where string, 
 			maxStr = maxStringBytes2
 		}
 		if len(v) > maxStr {
-			found.addf(stringLengthRule(profile), "%s: string length %d exceeds %d", where, len(v), maxStr)
+			found.addValuesf(stringLengthRule(profile), []any{stringLengthValue(v)}, "%s: string length %d exceeds %d", where, len(v), maxStr)
 		}
 
 	case ast.PdfName:
