@@ -103,6 +103,34 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 	}
 }
 
+// TestRuns_FullwidthPunctuation keeps adjacent fullwidth punctuation full
+// width in a Word document unless characterSpacingControl compresses
+// punctuation (see document.blockOf).
+func TestRuns_FullwidthPunctuation(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, settings string
+		full           bool
+	}{
+		{"absent", ``, true},
+		{"doNotCompress", `<w:characterSpacingControl w:val="doNotCompress"/>`, true},
+		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			settings := `<w:settings ` + nsDecl + `>` + tc.settings + `</w:settings>`
+			b := build(t, `<w:p><w:r><w:t>“引号”、（括号）</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
+			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
+			if len(texts) != 1 {
+				t.Fatalf("%d texts, want 1", len(texts))
+			}
+			if got := texts[0].Style.NoSpacingTrim; got != tc.full {
+				t.Errorf("full width %v, want %v", got, tc.full)
+			}
+		})
+	}
+}
+
 // TestParagraphs_CompressPunctuation narrows punctuation to fit a line
 // under characterSpacingControl compressPunctuation or
 // compressPunctuationAndJapaneseKana, and not under doNotCompress or

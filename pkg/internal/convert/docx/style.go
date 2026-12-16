@@ -37,6 +37,18 @@ func (d *document) blockStyle() *css.Style {
 //     of no compatibility mode: Word ends "Microsoft Confidential" of the
 //     footer at its right tab stop, 37 points past the right margin, on
 //     the line of the text before the tab.
+//   - litho/docx para-text-alignment and openxmlsdk/docx
+//     v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx,
+//     doNotCompress: Word draws "在行首。“引号”、（括号）和" of Noto Sans
+//     CJK SC 11 points 154.29 points wide, 14 characters of 11.02, the
+//     pairs "。“" and "”、（" full width, and every pair of pageBorders'
+//     SimSun 12 points ("，“", "），", "”，", "”。") unnarrowed.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/columns/columns1.docx,
+//     compressPunctuation: Word narrows by half an em, a TJ adjustment of
+//     500 or more, every one of the 392 pairs of fullwidth punctuation
+//     inside a line; landScape.docx draws "，《" and "》，" each 6 points
+//     narrow at 12 on a line that does not fill its width, and
+//     Indent_Spacing.docx "。”", "”。" and "”、" each half an em narrow.
 func (d *document) blockOf() css.Style {
 	st := css.InitialValue()
 	st.Display = css.Block
@@ -45,7 +57,10 @@ func (d *document) blockOf() css.Style {
 	st.FontSize = defaultFontSize
 	st.TabSize = css.Pts(d.settings.defaultTab)
 	st.OverflowWrap = css.BreakWord
+	// Word trims the blank half of adjacent fullwidth punctuation, as CSS
+	// text-spacing-trim does, only where it compresses punctuation.
 	st.CompressPunctuation = d.settings.compressPunct
+	st.NoSpacingTrim = !d.settings.compressPunct
 	// Word sizes a line from its runs and keeps a paragraph's widows and
 	// orphans its own way.
 	st.WordRules = max(d.settings.compat, earliestCompat)
