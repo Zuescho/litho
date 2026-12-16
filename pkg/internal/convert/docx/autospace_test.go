@@ -72,8 +72,9 @@ func TestWordAutospace(t *testing.T) {
 }
 
 // TestParagraphs_OverflowPunctuation lets a paragraph's line-ending
-// punctuation hang under useFELayout unless overflowPunct is off, at the
-// paragraph or its style (see document.overflowPunctuation).
+// punctuation hang under useFELayout before compatibility mode 15 unless
+// overflowPunct is off, at the paragraph or its style (see
+// document.overflowPunctuation).
 func TestParagraphs_OverflowPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -85,6 +86,7 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 		{"style off", feLayout, `<w:overflowPunct w:val="0"/>`, ``, false},
 		{"paragraph on over style", feLayout, `<w:overflowPunct w:val="0"/>`, `<w:overflowPunct/>`, true},
 		{"without useFELayout", ``, ``, `<w:overflowPunct/>`, false},
+		{"compatibility mode 15", feLayout15, ``, `<w:overflowPunct/>`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
