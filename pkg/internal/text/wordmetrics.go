@@ -68,7 +68,15 @@ type wordFace struct {
 //     points, the win ascent and descent of the program the print embeds,
 //     2019 and 442 of 2048 (0.986 and 0.216 em); C059's ascent is 0.937,
 //     each 20 point baseline 1.1 points high.
+//   - probe, docx: line-pitch-word: Bookman Old Style lines 1.175 em apart
+//     (11.75 points at 10, four of four; 23.5 at 20), where the program the
+//     print embeds records a win ascent and descent of 1831 and 473 of
+//     2048, a line of 1.125 em; the 20 point paragraph's first baseline
+//     lies 33.77 points below the 12 point one's last, 12 of spacing after,
+//     which puts the descent within 0.03 em of the win one and the rest
+//     above. URW Bookman's line is 1.200 em.
 var wordFaces = map[string]wordFace{
+	familyKey("Bookman Old Style"):  {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
 	familyKey("Century Schoolbook"): {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
 	familyKey("Comic Sans MS"):      {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
 	familyKey("Century Gothic"):     {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
