@@ -468,16 +468,25 @@ func typesetColor(c css.Color) typeset.Color {
 // lay out draws nothing.
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
 	lay, ins, m, turned := st.vert.turned(box, st.insets)
-	out := st.drawIn(ctx, fonts, lay, ins, pixels, late)
+	out := st.drawIn(ctx, st.layout(ctx, fonts, lay, ins), pixels, late)
 	if !turned || len(out) == 0 {
 		return out
 	}
 	return []typeset.Fragment{&typeset.Group{Transform: m, Content: out}}
 }
 
-// drawIn lays the text out in box inside the insets ins, as [shapeText.draw]
-// does, unturned.
-func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
+// placedLine is a line of a shape's text where [shapeText.layout] sets
+// it: its start x and its baseline y, the paragraph it belongs to.
+type placedLine struct {
+	line text.Line
+	para int
+	x, y float64
+}
+
+// layout lays the text out in box inside the insets ins, each paragraph's
+// lines aligned and the whole anchored to the top, middle or bottom,
+// unturned. Text that does not lay out sets no line.
+func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64) []placedLine {
 	avail := box.Width - ins[css.Left] - ins[css.Right]
 	w := avail
 	if !st.wrap || w <= 0 {
@@ -512,15 +521,8 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 	case "b":
 		top += inner - height
 	}
-	var out []typeset.Fragment
-	// outlines reads the glyphs of the runs whose line strokes them or
-	// whose effects are drawn from them.
-	var outlines text.Outlines
-	effects := true
+	out := make([]placedLine, 0, len(lines))
 	y := top
-	// cursor is how far into its paragraph's text the underlined runs are
-	// read, by paragraph.
-	var cursor []int
 	for _, pl := range lines {
 		l := pl.line
 		y += l.Ascent
@@ -531,6 +533,26 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 		case "r":
 			x += avail - l.Width
 		}
+		out = append(out, placedLine{line: l, para: pl.para, x: x, y: y})
+		y += l.Descent + l.LineGap
+	}
+	return out
+}
+
+// drawIn returns the glyph runs of the lines [shapeText.layout] set, as
+// [shapeText.draw] does, unturned.
+func (st *shapeText) drawIn(ctx context.Context, lines []placedLine, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
+	var out []typeset.Fragment
+	// outlines reads the glyphs of the runs whose line strokes them or
+	// whose effects are drawn from them.
+	var outlines text.Outlines
+	effects := true
+	// cursor is how far into its paragraph's text the underlined runs are
+	// read, by paragraph.
+	var cursor []int
+	for _, pl := range lines {
+		l := pl.line
+		x, y := pl.x, pl.y
 		if p := &st.paras[pl.para]; p.under != nil {
 			if cursor == nil {
 				cursor = make([]int, len(st.paras))
@@ -562,7 +584,6 @@ func (st *shapeText) drawIn(ctx context.Context, fonts *text.Fonts, box typeset.
 				out = append(out, paint.overGlyphs(&outlines, &t, box)...)
 			}
 		}
-		y += l.Descent + l.LineGap
 	}
 	return out
 }
