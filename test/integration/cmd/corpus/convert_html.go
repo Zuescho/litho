@@ -246,9 +246,10 @@ func fixtureFontDirs(root, target string, extra ...string) ([]string, error) {
 // format is converted with. When Microsoft Office judges the format
 // ([judgedByMicrosoft]), [caladeaDir] comes first, so that its Caladea,
 // which carries Cambria's advances, wins over the one of fonts, the
-// directories every fixture is converted with, and [coreFontsDir] follows
-// fonts; then come the fixture font directories installed lists
-// ([fixture.Options.InstalledFonts]), the source's own. A nil fonts
+// directories every fixture is converted with, and [coreFontsDir] and
+// [officeEquivalentDirs] follow fonts; then come the fixture font
+// directories installed lists ([fixture.Options.InstalledFonts]), the
+// source's own. A nil fonts
 // converts with the system's fonts (corpus system-fonts) and is returned as
 // it is. It fails, naming the command that fetches it, when a directory is
 // missing.
@@ -260,7 +261,7 @@ func sourceFontDirs(fonts []string, format fixture.Format, installed []string) (
 	var names []string
 	before := 0
 	if judgedByMicrosoft(format) {
-		names = append(names, caladeaDir, coreFontsDir)
+		names = append(append(names, caladeaDir, coreFontsDir), officeEquivalentDirs...)
 		before = 1
 	}
 	names = append(names, installed...)
@@ -280,8 +281,9 @@ func sourceFontDirs(fonts []string, format fixture.Format, installed []string) (
 // judgedByMicrosoft reports whether Microsoft Office prints the references
 // of a format: DOCX, XLSX and PPTX (see "The application a conversion is
 // judged against" in test/integration/README.md). Those are converted with
-// the faces Office has and the Gotenberg image lacks, [coreFontsDir], and
-// with the Caladea that sets Cambria as Office does, [caladeaDir]; the
+// the faces Office has and the Gotenberg image lacks, [coreFontsDir], with
+// free faces that carry the advances of others, [officeEquivalentDirs],
+// and with the Caladea that sets Cambria as Office does, [caladeaDir]; the
 // others are judged by engines of the image, which draw with its fonts
 // alone.
 func judgedByMicrosoft(format fixture.Format) bool {

@@ -105,6 +105,36 @@ var localToolPins = map[string]bool{
 	"COREFONTS_WEBDINGS_TTF_SHA256": true,
 	"COREFONTS_LICENSE_SHA256":      true,
 
+	// The free equivalents of Microsoft faces the formats Microsoft
+	// Office judge convert with, fetched by `corpus fetch` on the host.
+	"GELASIO_COMMIT":            true,
+	"GELASIO_REGULAR_SHA256":    true,
+	"GELASIO_BOLD_SHA256":       true,
+	"GELASIO_ITALIC_SHA256":     true,
+	"GELASIO_BOLDITALIC_SHA256": true,
+	"GELASIO_LICENSE_SHA256":    true,
+	"SELAWIK_URL":               true,
+	"SELAWIK_SHA256":            true,
+	"SELAWIK_LICENSE_URL":       true,
+	"SELAWIK_LICENSE_SHA256":    true,
+	"COMIC_RELIEF_URL":          true,
+	"COMIC_RELIEF_SHA256":       true,
+	"WINE_COMMIT":               true,
+	"WINE_TAHOMA_SHA256":        true,
+	"WINE_TAHOMABD_SHA256":      true,
+	"WINE_LICENSE_SHA256":       true,
+	"IPAMINCHO_URL":             true,
+	"IPAMINCHO_SHA256":          true,
+	"ARPHIC_UMING_URL":          true,
+	"ARPHIC_UMING_SHA256":       true,
+	"GOOGLE_FONTS_COMMIT":       true,
+	"POPPINS_REGULAR_SHA256":    true,
+	"POPPINS_LIGHT_SHA256":      true,
+	"POPPINS_MEDIUM_SHA256":     true,
+	"POPPINS_LICENSE_SHA256":    true,
+	"WORK_SANS_SHA256":          true,
+	"WORK_SANS_LICENSE_SHA256":  true,
+
 	// The converter oracles: the web-platform-tests commit `make corpus-fetch CORPUS=wpt`
 	// downloads, the WeasyPrint release `make corpus-update CORPUS=weasyprint`
 	// extracts, and the Gotenberg image `make corpus-references` converts

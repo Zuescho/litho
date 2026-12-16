@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"archive/zip"
 	"bytes"
 	"compress/bzip2"
 	"compress/gzip"
@@ -55,11 +56,16 @@ type fontRelease struct {
 }
 
 // fontArchive is a release archive, of which every TrueType and OpenType
-// face and LICENSE file is kept, each installed by its base name.
+// face, collection and LICENSE file is kept, each installed by its base
+// name.
 type fontArchive struct {
 	url, sha256, shaPin string
-	// kind is "tar.gz" or "tar.bz2".
+	// kind is "tar.gz", "tar.bz2" or "zip".
 	kind string
+	// members, when set, are the paths in the archive kept in place of the
+	// faces and the licence, each installed by its base name: the archive
+	// must hold every one.
+	members []string
 }
 
 // fontPackage is a self-extracting program holding a Microsoft cabinet
@@ -93,8 +99,8 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 		}
 		return v
 	}
-	archive := func(dir, key, kind string) fontRelease {
-		a := &fontArchive{url: pin(key + "_URL"), sha256: pin(key + "_SHA256"), shaPin: key + "_SHA256", kind: kind}
+	archive := func(dir, key, kind string, members ...string) fontRelease {
+		a := &fontArchive{url: pin(key + "_URL"), sha256: pin(key + "_SHA256"), shaPin: key + "_SHA256", kind: kind, members: members}
 		return fontRelease{dir: dir, stamp: a.url + " " + a.sha256, archive: a}
 	}
 	noto := pin("NOTO_CJK_SANS_VERSION")
@@ -149,12 +155,69 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 		cjk,
 		otc,
 		weasy,
-	}, variable, []fontRelease{coreFontsRelease(pin), archive(caladeaDir, "CALADEA", "tar.gz")})
+	}, variable, []fontRelease{coreFontsRelease(pin), archive(caladeaDir, "CALADEA", "tar.gz")},
+		officeEquivalents(pin, archive))
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("not pinned: %s", strings.Join(missing, ", "))
 	}
 	return out, nil
 }
+
+// officeEquivalents are the releases of [officeEquivalentDirs], in its
+// order: the free faces that carry the advances of Microsoft faces the
+// Gotenberg image lacks (Gelasio for Georgia, Selawik for Segoe UI, Comic
+// Relief for Comic Sans MS, Wine's Tahoma, IPAMincho for MS Mincho, AR PL
+// UMing for SimSun), and two families a user may install, Poppins and Work
+// Sans. pin reads a pin and records the missing ones; archive builds an
+// archive release.
+func officeEquivalents(pin func(string) string, archive func(dir, key, kind string, members ...string) fontRelease) []fontRelease {
+	files := func(dir string, downloads ...fontDownload) fontRelease {
+		r := pinnedFiles(dir, downloads...)
+		for _, f := range downloads {
+			r.stamp += " " + pin(f.shaPin)
+		}
+		return r
+	}
+	gelasio := githubRaw + "SorkinType/Gelasio/" + pin("GELASIO_COMMIT") + "/"
+	wine := githubRaw + "wine-mirror/wine/" + pin("WINE_COMMIT") + "/"
+	googleFonts := githubRaw + "google/fonts/" + pin("GOOGLE_FONTS_COMMIT") + "/ofl/"
+	selawik := archive("selawik", "SELAWIK", "zip", "selawk.ttf", "selawkb.ttf", "selawkl.ttf", "selawksb.ttf", "selawksl.ttf")
+	selawik.files = []fontDownload{{pin("SELAWIK_LICENSE_URL"), "SELAWIK_LICENSE_SHA256", "LICENSE.txt"}}
+	selawik.stamp += " " + pin("SELAWIK_LICENSE_SHA256")
+	selawik.plainAgent = true
+	comic := "Comic-Relief-v1.300/"
+	uming := "ttf-arphic-uming-0.2.20080216.2/"
+	return []fontRelease{
+		files("gelasio",
+			fontDownload{gelasio + "fonts/ttf/Gelasio-Regular.ttf", "GELASIO_REGULAR_SHA256", "Gelasio-Regular.ttf"},
+			fontDownload{gelasio + "fonts/ttf/Gelasio-Bold.ttf", "GELASIO_BOLD_SHA256", "Gelasio-Bold.ttf"},
+			fontDownload{gelasio + "fonts/ttf/Gelasio-Italic.ttf", "GELASIO_ITALIC_SHA256", "Gelasio-Italic.ttf"},
+			fontDownload{gelasio + "fonts/ttf/Gelasio-BoldItalic.ttf", "GELASIO_BOLDITALIC_SHA256", "Gelasio-BoldItalic.ttf"},
+			fontDownload{gelasio + "OFL.txt", "GELASIO_LICENSE_SHA256", "OFL.txt"}),
+		selawik,
+		archive("comic-relief", "COMIC_RELIEF", "zip", comic+"fonts/ttf/ComicRelief-Regular.ttf", comic+"fonts/ttf/ComicRelief-Bold.ttf", comic+"OFL.txt"),
+		files("wine-tahoma",
+			fontDownload{wine + "fonts/tahoma.ttf", "WINE_TAHOMA_SHA256", "tahoma.ttf"},
+			fontDownload{wine + "fonts/tahomabd.ttf", "WINE_TAHOMABD_SHA256", "tahomabd.ttf"},
+			fontDownload{wine + "COPYING.LIB", "WINE_LICENSE_SHA256", "COPYING.LIB"}),
+		archive("ipamincho", "IPAMINCHO", "tar.gz", "IPAfont00303/ipam.ttf", "IPAfont00303/IPA_Font_License_Agreement_v1.0.txt"),
+		archive("arphic-uming", "ARPHIC_UMING", "tar.bz2", uming+"uming.ttc", uming+"license/english/ARPHICPL.TXT"),
+		files("poppins",
+			fontDownload{googleFonts + "poppins/Poppins-Regular.ttf", "POPPINS_REGULAR_SHA256", "Poppins-Regular.ttf"},
+			fontDownload{googleFonts + "poppins/Poppins-Light.ttf", "POPPINS_LIGHT_SHA256", "Poppins-Light.ttf"},
+			fontDownload{googleFonts + "poppins/Poppins-Medium.ttf", "POPPINS_MEDIUM_SHA256", "Poppins-Medium.ttf"},
+			fontDownload{googleFonts + "poppins/OFL.txt", "POPPINS_LICENSE_SHA256", "OFL.txt"}),
+		files("work-sans",
+			fontDownload{googleFonts + "worksans/WorkSans%5Bwght%5D.ttf", "WORK_SANS_SHA256", "WorkSans.ttf"},
+			fontDownload{googleFonts + "worksans/OFL.txt", "WORK_SANS_LICENSE_SHA256", "OFL.txt"}),
+	}
+}
+
+// officeEquivalentDirs are the directories of [officeEquivalents], which
+// the formats Microsoft Office judges are converted with after the core
+// fonts ([sourceFontDirs]): none holds a family the image or the core
+// fonts hold, so their order decides nothing.
+var officeEquivalentDirs = []string{"gelasio", "selawik", "comic-relief", "wine-tahoma", "ipamincho", "arphic-uming", "poppins", "work-sans"}
 
 // caladeaDir is the directory of the Caladea the formats Microsoft Office
 // judges are converted with ([sourceFontDirs]): the 2013 release, whose
@@ -377,24 +440,71 @@ func unpackPackage(ctx context.Context, client *http.Client, pins map[string]str
 	return nil
 }
 
-// unpackFonts adds to files, by base name, the archive's faces and licence.
+// unpackFonts adds to files, by base name, the archive's faces and licence,
+// or the members it names.
 func unpackFonts(a *fontArchive, data []byte, files map[string][]byte) error {
 	keep := func(name string) (string, bool) {
 		base := path.Base(name)
+		if len(a.members) > 0 {
+			return base, slices.Contains(a.members, name)
+		}
 		ext := strings.ToLower(path.Ext(base))
-		return base, ext == ".ttf" || ext == ".otf" || base == "LICENSE"
+		return base, ext == ".ttf" || ext == ".otf" || ext == ".ttc" || base == "LICENSE"
 	}
+	var err error
 	switch a.kind {
 	case "tar.gz":
-		r, err := gzip.NewReader(bytes.NewReader(data))
-		if err != nil {
-			return err
+		var r *gzip.Reader
+		if r, err = gzip.NewReader(bytes.NewReader(data)); err == nil {
+			err = unpackTar(r, keep, files)
 		}
-		return unpackTar(r, keep, files)
 	case "tar.bz2":
-		return unpackTar(bzip2.NewReader(bytes.NewReader(data)), keep, files)
+		err = unpackTar(bzip2.NewReader(bytes.NewReader(data)), keep, files)
+	case "zip":
+		err = unpackZip(data, keep, files)
+	default:
+		return fmt.Errorf("unknown archive kind %q", a.kind)
 	}
-	return fmt.Errorf("unknown archive kind %q", a.kind)
+	if err != nil {
+		return err
+	}
+	for _, m := range a.members {
+		if _, ok := files[path.Base(m)]; !ok {
+			return fmt.Errorf("the archive holds no %s", m)
+		}
+	}
+	return nil
+}
+
+// unpackZip adds to files the members of a zip archive keep accepts.
+func unpackZip(data []byte, keep func(string) (string, bool), files map[string][]byte) error {
+	zr, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		return fmt.Errorf("read the zip archive: %w", err)
+	}
+	if len(zr.File) > maxFontFiles {
+		return fmt.Errorf("more than %d archive members", maxFontFiles)
+	}
+	for _, f := range zr.File {
+		if f.FileInfo().IsDir() {
+			continue
+		}
+		name, ok := keep(f.Name)
+		if !ok {
+			continue
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("open %s: %w", f.Name, err)
+		}
+		body, err := io.ReadAll(io.LimitReader(rc, maxFetchBytes))
+		rc.Close() //nolint:errcheck,gosec // a read-only member; ReadAll reported any read error
+		if err != nil {
+			return fmt.Errorf("read %s: %w", f.Name, err)
+		}
+		files[name] = body
+	}
+	return nil
 }
 
 func unpackTar(r io.Reader, keep func(string) (string, bool), files map[string][]byte) error {
