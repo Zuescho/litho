@@ -12,6 +12,8 @@ import (
 	"image/gif"
 
 	"golang.org/x/image/bmp"
+
+	"github.com/gotenberg/litho/pkg/internal/limits"
 )
 
 // readGIF reads the first image of a GIF file (GIF89a, 20 to 22), composed
@@ -29,11 +31,14 @@ func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
 	if err := checkSize(ctx, w, h); err != nil {
 		return err
 	}
-	// The frame decodes into a picture of its own rectangle, which the
-	// decoder bounds by the screen, and the screen is composed beside it,
-	// indexed or, with a full palette, in straight colour: four bytes a
-	// pixel cover both.
-	src, err := decoded(ctx, w, h, color.NRGBAModel, func() (image.Image, error) {
+	// The frame decodes into a picture of its own rectangle, a byte a
+	// pixel, which the decoder bounds by the screen; a frame smaller than
+	// the screen is composed on a screen beside it, indexed or, with a
+	// full palette, in straight colour, charged once the frame says which.
+	mem := limits.BudgetFrom(ctx)
+	var screen int64
+	defer func() { mem.Release(screen) }()
+	src, err := decoded(ctx, w, h, color.Palette{}, func() (image.Image, error) {
 		frame, err := gif.Decode(bytes.NewReader(data))
 		if err != nil {
 			return nil, malformed("GIF", err)
@@ -41,6 +46,16 @@ func readGIF(ctx context.Context, data []byte, fn func(*Picture) error) error {
 		p, ok := frame.(*image.Paletted)
 		if !ok {
 			return nil, malformed("GIF", errors.New("the first frame is not indexed"))
+		}
+		if p.Rect != image.Rect(0, 0, w, h) {
+			var cost int64 = 1
+			if gifClear(p.Palette) < 0 && len(p.Palette) == 256 {
+				cost = limits.PixelCost(color.NRGBAModel)
+			}
+			if err := mem.ChargeUnits(int64(w)*int64(h), cost, "decoded pictures"); err != nil {
+				return nil, err
+			}
+			screen = int64(w) * int64(h) * cost
 		}
 		return composeGIF(p, w, h), nil
 	}, encodeOptions{})
@@ -59,13 +74,7 @@ func composeGIF(p *image.Paletted, w, h int) image.Image {
 	if p.Rect == screen {
 		return p
 	}
-	clear := -1
-	for i, c := range p.Palette {
-		if _, _, _, a := c.RGBA(); a == 0 {
-			clear = i
-			break
-		}
-	}
+	clear := gifClear(p.Palette)
 	palette := p.Palette
 	if clear < 0 && len(palette) < 256 {
 		palette = append(append(color.Palette{}, palette...), color.NRGBA{})
@@ -85,6 +94,17 @@ func composeGIF(p *image.Paletted, w, h int) image.Image {
 		copy(out.Pix[out.PixOffset(r.Min.X, y):out.PixOffset(r.Max.X, y)], p.Pix[p.PixOffset(r.Min.X, y):p.PixOffset(r.Max.X, y)])
 	}
 	return out
+}
+
+// gifClear returns the index of palette's first transparent entry, -1 for
+// none.
+func gifClear(palette color.Palette) int {
+	for i, c := range palette {
+		if _, _, _, a := c.RGBA(); a == 0 {
+			return i
+		}
+	}
+	return -1
 }
 
 // bmpInfoOffset is where a BMP's DIB header starts, past its 14-byte file

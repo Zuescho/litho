@@ -238,3 +238,42 @@ func TestDecode_ChargesWhatATIFFStripUnpacksTo(t *testing.T) {
 		done()
 	}
 }
+
+// TestRead_ChargesAGIFByWhatItsFrameAndScreenHold locks the charge of a
+// GIF's first frame, a byte a pixel, and of the screen it is composed on
+// when smaller than it: a byte a pixel more over a palette with room for a
+// transparent entry, four over a full one of opaque colours.
+func TestRead_ChargesAGIFByWhatItsFrameAndScreenHold(t *testing.T) {
+	t.Parallel()
+	const w, h = 256, 256
+	full := make(color.Palette, 256)
+	for i := range full {
+		full[i] = color.NRGBA{R: uint8(i), A: 0xFF} //nolint:gosec // i < 256
+	}
+	encode := func(r image.Rectangle, p color.Palette) []byte {
+		var b bytes.Buffer
+		frame := image.NewPaletted(r, p)
+		if err := gif.EncodeAll(&b, &gif.GIF{Image: []*image.Paletted{frame}, Delay: []int{0}, Config: image.Config{Width: w, Height: h, ColorModel: p}}); err != nil {
+			t.Fatal(err)
+		}
+		return b.Bytes()
+	}
+	for _, tc := range []struct {
+		name     string
+		data     []byte
+		min, max int64
+	}{
+		{"whole screen", encode(image.Rect(0, 0, w, h), full), w * h, 2 * w * h},
+		{"smaller, room in the palette", encode(image.Rect(8, 8, w, h), full[:16]), 2 * w * h, 3 * w * h},
+		{"smaller, a full palette", encode(image.Rect(8, 8, w, h), full), 5 * w * h, 6 * w * h},
+	} {
+		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})
+		if _, err := Read(ctx, tc.data, GIF, Options{}, func(*Picture) error { return nil }); err != nil {
+			t.Fatalf("%s: %v", tc.name, err)
+		}
+		if peak := mem.Peak(); peak < tc.min || peak >= tc.max {
+			t.Errorf("%s: peak of %d bytes charged, want from %d to %d", tc.name, peak, tc.min, tc.max)
+		}
+		done()
+	}
+}
