@@ -1036,18 +1036,26 @@ type Drawing struct {
 	// Reach, when not nil and Painted is nil, returns the box a drawing
 	// whose anchors place it at box covers, in box's coordinates: what it
 	// paints, a shape turned, projected by a 3-D camera, outlined or
-	// painting effects past its anchors, which can also end within box.
-	// False when it paints just box or nothing. The print range reaches
-	// that box, as it reaches Painted, and every page it reaches prints
-	// the drawing. ctx is the conversion's.
+	// painting effects past its anchors, or its text running past them,
+	// which can also end within box. False when it paints just box or
+	// nothing. The print range reaches that box, as it reaches Painted,
+	// and every page it reaches prints the drawing. ctx is the
+	// conversion's. The function may hold the conversion's fonts, to lay
+	// out the text that runs past the box: it does not outlive the
+	// conversion.
 	Reach func(ctx context.Context, box typeset.Rect) (typeset.Rect, bool)
 	// Draw, when not nil, draws the drawing as its Picture's Vector does
-	// into r, and charges the conversion's budget the glyph runs it
-	// returns ([typeset.TextHeld]) as it lays them out, so that what it
-	// lays out uncharged ([limits.WithLayoutRuns]) is held uncharged a
-	// part at a time, not whole: a page gives back the charge of the runs
-	// it leaves out.
-	Draw func(ctx context.Context, r typeset.Rect) []typeset.Fragment
+	// into r, for a page region that culls what it draws to area, the
+	// region grown by the margin it culls within ([pageCull]), and
+	// charges the conversion's budget the glyph runs it returns
+	// ([typeset.TextHeld]) as it lays them out, so that what it lays out
+	// uncharged ([limits.WithLayoutRuns]) is held uncharged a part at a
+	// time, not whole: a page gives back the charge of the runs it leaves
+	// out. It may leave out what lies wholly outside area, as the region
+	// would, so that a page lays out no more of a large drawing than it
+	// shows. area is in r's coordinates, infinite for a region that culls
+	// nothing.
+	Draw func(ctx context.Context, r, area typeset.Rect) []typeset.Fragment
 	// Field, when not nil, is the interactive form field the drawing, a
 	// form control, becomes when the conversion writes them (office.Options
 	// FormFields); without, Picture draws it whole.

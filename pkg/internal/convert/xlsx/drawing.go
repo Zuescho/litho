@@ -811,12 +811,13 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			grow = max(grow, l.style.LineWidth/2)
 		}
 	}
-	d.Reach = reach(leaves, grow)
-	// draw draws the leaves into rect; with mem, it charges each leaf's
-	// glyph runs once the leaf is drawn ([typeset.TextHeld]) and stops at
-	// the first that passes the budget, so that text laid out uncharged
+	d.Reach = reach(fonts, leaves, grow)
+	// draw draws the leaves into rect, for a region that culls them to
+	// area ([sheet.Drawing.Draw]); with mem, it charges each leaf's glyph
+	// runs once the leaf is drawn ([typeset.TextHeld]) and stops at the
+	// first that passes the budget, so that text laid out uncharged
 	// ([limits.WithLayoutRuns]) is held uncharged one leaf at a time.
-	draw := func(ctx context.Context, rect typeset.Rect, mem *limits.Budget) []typeset.Fragment {
+	draw := func(ctx context.Context, rect, area typeset.Rect, mem *limits.Budget) []typeset.Fragment {
 		// The leaves are clipped to the anchor's box and their outlines'
 		// outer half, but a turned one, which Excel draws whole about the
 		// centre of the box its anchor holds ([leaf.whole]); each keeps its
@@ -837,7 +838,7 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			}
 			start := len(frags)
 			outer, box := l.outer(rect), l.box(rect)
-			var content, upright, own []typeset.Fragment
+			var content, upright, own, over []typeset.Fragment
 			if l.pic != nil {
 				pic := ooxml.Cropped(l.pic, l.crop)
 				if pic.Vector != nil {
@@ -862,7 +863,22 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 						own = append(own, walls.Over...)
 					}
 				case l.text != nil:
-					content = append(content, l.text.draw(ctx, fonts, shape.TextRect(l.geom, box), pixels, late)...)
+					tb := shape.TextRect(l.geom, box)
+					m, ok := l.matrix(box)
+					if !ok {
+						m = typeset.Identity
+					}
+					b := everything
+					if l.scene == nil {
+						// A 3-D camera projects the text, which no band maps.
+						b = l.text.bandIn(tb, m, area)
+					}
+					txt, ext, ok := l.text.drawSpan(ctx, fonts, tb, b, pixels, late)
+					if ok && l.overflows(ext, box, clip) {
+						over = txt
+					} else {
+						content = append(content, txt...)
+					}
 				}
 			}
 			sol := l.solid(box)
@@ -883,12 +899,20 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 			frags = append(frags, own...)
 			frags = append(frags, sol.Over...)
 			frags = append(frags, upright...)
-			if mem != nil && !mem.Take(1, typeset.TextHeld(&typeset.Page{Content: frags[start:]}), "glyph runs") {
+			if mem != nil && !mem.Take(1, typeset.TextHeld(&typeset.Page{Content: frags[start:]})+typeset.TextHeld(&typeset.Page{Content: over}), "glyph runs") {
 				frags = frags[:start]
 				break
 			}
 			if l.whole() {
 				drawn, frags = append(drawn, frags...), nil
+			}
+			if len(over) > 0 {
+				flush()
+				if m, ok := l.matrix(box); ok {
+					drawn = append(drawn, &typeset.Group{Transform: m, Content: over})
+				} else {
+					drawn = append(drawn, over...)
+				}
 			}
 		}
 		flush()
@@ -898,11 +922,38 @@ func (r *reader) composite(leaves []leaf, d *sheet.Drawing) *layout.Picture {
 		// The effects reach past the anchor's box, outside its clip.
 		return append(underEffects(ctx, leaves, rect, pixels, late), drawn...)
 	}
-	out.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment { return draw(ctx, rect, nil) }
-	d.Draw = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
-		return draw(ctx, rect, limits.BudgetFrom(ctx))
+	out.Vector = func(ctx context.Context, rect typeset.Rect) []typeset.Fragment {
+		return draw(ctx, rect, typeset.Rect{X: math.Inf(-1), Y: math.Inf(-1), Width: math.Inf(1), Height: math.Inf(1)}, nil)
+	}
+	d.Draw = func(ctx context.Context, rect, area typeset.Rect) []typeset.Fragment {
+		return draw(ctx, rect, area, limits.BudgetFrom(ctx))
 	}
 	return out
+}
+
+// overflows reports a leaf whose text runs past the clip its shape is
+// drawn within: lines whose box ext, for the shape's box at box, passes
+// clip, in a shape whose text does not clip ([shapeText.clips]) and that
+// is not drawn whole already. Excel draws such text whole, past the box
+// (ECMA-376 Part 1, 21.1.2.1.1 bodyPr vertOverflow and horzOverflow,
+// overflow by default), and prints the pages it reaches ([reach]).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x62a-painted-extent-rest prints the 28 lines of a
+//     borderless text box anchored B12:E16, which hold four of them,
+//     whole: from 219.5 points down its first page to that page's bottom,
+//     then on a second page from its top margin to 314.5.
+func (l *leaf) overflows(ext, box, clip typeset.Rect) bool {
+	if l.text == nil || l.text.clips || l.whole() {
+		return false
+	}
+	if m, ok := l.matrix(box); ok {
+		b := newInk()
+		b.box(m, ext.X, ext.Y, ext.X+ext.Width, ext.Y+ext.Height)
+		ext, _ = b.rect()
+	}
+	return ext.X < clip.X || ext.Y < clip.Y || ext.X+ext.Width > clip.X+clip.Width || ext.Y+ext.Height > clip.Y+clip.Height
 }
 
 // whole reports a leaf drawn whole, past its anchor's box: a turned shape

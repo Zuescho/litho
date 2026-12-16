@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -49,11 +50,21 @@ type shapeText struct {
 	// upright keeps the text horizontal when the shape turns (bodyPr
 	// upright).
 	upright bool
+	// clips keeps the text within the shape's box: bodyPr vertOverflow
+	// or horzOverflow clip, or ellipsis, which litho draws as a clip. By
+	// default text that does not fit its box runs past it.
+	clips bool
 	// vert is the direction of the text's lines ([textVertical]).
 	vert textVertical
 	// scene is the text's own 3-D scene (bodyPr scene3d), nil for none or
 	// a camera that is not parallel.
 	scene *shape.Scene
+	// index is where its paragraphs sit ([textIndex]); reach is how far
+	// past its lines' box a paragraph draws, banded set when that is
+	// bounded ([shapeText.pad]).
+	index  indexed
+	reach  float64
+	banded bool
 }
 
 // shapePara is one paragraph of a shape's text with its alignment, "l",
@@ -119,6 +130,11 @@ func (r *reader) shapeTextOf(tb, style *ooxml.Element) *shapeText {
 	}
 	st.wrap = attr(body, "wrap") != "none"
 	st.upright = boolAttr(body, "upright")
+	for _, name := range [2]string{"vertOverflow", "horzOverflow"} {
+		if v := attr(body, name); v == "clip" || v == "ellipsis" {
+			st.clips = true
+		}
+	}
 	st.vert = r.textVerticalOf(attr(body, "vert"))
 	st.scene = r.textScene3D(body)
 	base := text.Style{Families: r.themeFont("+mn-lt"), Size: shapeTextSize, Color: typeset.Color{A: 1}}
@@ -175,6 +191,12 @@ paras:
 		}
 		st.paras = append(st.paras, para)
 	}
+	if len(st.paras) > maxIndexedParagraphs {
+		// Too many paragraphs to index: the text keeps to its box, laid
+		// out whole on each page that shows it.
+		st.clips = true
+	}
+	st.reach, st.banded = st.pad()
 	return st
 }
 
@@ -467,12 +489,66 @@ func typesetColor(c css.Color) typeset.Color {
 // the box its direction turns ([textVertical.turned]). Text that does not
 // lay out draws nothing.
 func (st *shapeText) draw(ctx context.Context, fonts *text.Fonts, box typeset.Rect, pixels *effect.Page, late *lateWarnings) []typeset.Fragment {
+	out, _, _ := st.drawSpan(ctx, fonts, box, everything, pixels, late)
+	return out
+}
+
+// drawSpan returns what [shapeText.draw] returns, of the paragraphs that
+// reach b alone, and the box all its lines take ([shapeText.extent]).
+// [shapeText.bandIn] gives b for a page.
+func (st *shapeText) drawSpan(ctx context.Context, fonts *text.Fonts, box typeset.Rect, b band, pixels *effect.Page, late *lateWarnings) ([]typeset.Fragment, typeset.Rect, bool) {
 	lay, ins, m, turned := st.vert.turned(box, st.insets)
-	out := st.drawIn(ctx, st.layout(ctx, fonts, lay, ins), pixels, late)
+	lines, idx, top := st.layout(ctx, fonts, lay, ins, b)
+	ext, ok := idx.extent(lay, ins, top, m, turned)
+	out := st.drawIn(ctx, lines, pixels, late)
 	if !turned || len(out) == 0 {
-		return out
+		return out, ext, ok
 	}
-	return []typeset.Fragment{&typeset.Group{Transform: m, Content: out}}
+	return []typeset.Fragment{&typeset.Group{Transform: m, Content: out}}, ext, ok
+}
+
+// bandIn returns the band of the text laid out in box that a page region
+// showing area needs, area in the coordinates the text's box, carried
+// through outer, lands in: everything for text whose effects reach
+// without bound ([shapeText.pad]).
+func (st *shapeText) bandIn(box typeset.Rect, outer typeset.Matrix, area typeset.Rect) band {
+	if !st.banded {
+		return everything
+	}
+	_, _, m, turned := st.vert.turned(box, st.insets)
+	if !turned {
+		m = typeset.Identity
+	}
+	return bandOf(area, mulMatrix(outer, m))
+}
+
+// extent returns the box the lines of the text laid out in box take, as
+// [shapeText.draw] sets them: each line from its start to the end of its
+// advance, from the top of its ascent to the bottom of its descent, under
+// the text's turn; false for text that sets no line. The lines are
+// measured and dropped, so their glyph runs are laid out uncharged
+// ([limits.WithLayoutRuns]): charged, they would stay held until the
+// document is written.
+func (st *shapeText) extent(ctx context.Context, fonts *text.Fonts, box typeset.Rect) (typeset.Rect, bool) {
+	lay, ins, m, turned := st.vert.turned(box, st.insets)
+	_, idx, top := st.layout(limits.WithLayoutRuns(ctx), fonts, lay, ins, nothing)
+	return idx.extent(lay, ins, top, m, turned)
+}
+
+// extent returns the box the lines of a text indexed by x take, laid out
+// in box inside ins from top, under m when turned ([shapeText.extent]).
+func (x *textIndex) extent(box typeset.Rect, ins [4]float64, top float64, m typeset.Matrix, turned bool) (typeset.Rect, bool) {
+	if x == nil || !x.lines {
+		return typeset.Rect{}, false
+	}
+	t := typeset.Identity
+	if turned {
+		t = m
+	}
+	left := box.X + ins[css.Left]
+	b := newInk()
+	b.box(t, left+x.x0, top, left+x.x1, top+x.y1)
+	return b.rect()
 }
 
 // placedLine is a line of a shape's text where [shapeText.layout] sets
@@ -485,8 +561,17 @@ type placedLine struct {
 
 // layout lays the text out in box inside the insets ins, each paragraph's
 // lines aligned and the whole anchored to the top, middle or bottom,
-// unturned. Text that does not lay out sets no line.
-func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64) []placedLine {
+// unturned, and returns the lines of the paragraphs that reach b, the
+// text's index and the top its lines start from. Text that does not lay
+// out sets no line.
+//
+// The first layout at a width lays every paragraph out and indexes where
+// each sits ([textIndex]); a later one lays out only the paragraphs that
+// reach b, each from where the index puts it, so that a text drawn on
+// each of many pages is laid out about once, not once a page. Every
+// layout places a paragraph's lines from its indexed start, so a page
+// sets the lines it shares with another alike.
+func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.Rect, ins [4]float64, b band) ([]placedLine, *textIndex, float64) {
 	avail := box.Width - ins[css.Left] - ins[css.Right]
 	w := avail
 	if !st.wrap || w <= 0 {
@@ -498,45 +583,99 @@ func (st *shapeText) layout(ctx context.Context, fonts *text.Fonts, box typeset.
 		para  int
 	}
 	var lines []placed
-	height := 0.0
-	for pi, p := range st.paras {
+	lay := func(pi int) []text.Line {
+		p := &st.paras[pi]
 		runs := p.runs
 		if len(runs) == 0 || allEmpty(runs) {
 			runs = []text.Run{{Text: " ", Style: text.Style{Size: p.size, Families: []string{"Calibri"}}}}
 		}
 		ls, _, err := fonts.Layout(ctx, runs, w, text.Options{Whitespace: text.Preserve})
 		if err != nil {
-			continue
+			return nil
 		}
 		for _, l := range ls {
 			lines = append(lines, placed{l, p.align, pi})
-			height += l.Ascent + l.Descent + l.LineGap
+		}
+		return ls
+	}
+	// laid is set once every paragraph is laid out.
+	laid := b.all
+	idx := st.index.get(w, avail)
+	if idx == nil {
+		idx = &textIndex{width: w, avail: avail, at: make([]float64, len(st.paras)+1), x0: math.Inf(1), x1: math.Inf(-1)}
+		cursor := 0.0
+		for pi := range st.paras {
+			if ctx.Err() != nil {
+				return nil, nil, 0
+			}
+			idx.at[pi] = cursor
+			for _, l := range lay(pi) {
+				idx.height += l.Ascent + l.Descent + l.LineGap
+				x := lineShift(st.paras[pi].align, avail, l.Width)
+				idx.x0, idx.x1 = min(idx.x0, x), max(idx.x1, x+l.Width)
+				idx.y1 = cursor + l.Ascent + l.Descent
+				cursor += l.Ascent + l.Descent + l.LineGap
+				idx.lines = true
+			}
+		}
+		idx.at[len(st.paras)] = cursor
+		if mem := limits.BudgetFrom(ctx); len(st.paras) <= maxIndexedParagraphs && mem.Take(int64(len(idx.at)), 8, "shape text index") && mem.Take(1, textIndexCost, "shape text index") {
+			st.index.put(idx)
+		}
+		laid = true
+	} else if b.all {
+		for pi := range st.paras {
+			if ctx.Err() != nil {
+				return nil, idx, 0
+			}
+			lay(pi)
 		}
 	}
 	top := box.Y + ins[css.Top]
 	inner := box.Height - ins[css.Top] - ins[css.Bottom]
 	switch st.anchor {
 	case "ctr":
-		top += float64((inner - height) / 2)
+		top += float64((inner - idx.height) / 2)
 	case "b":
-		top += inner - height
+		top += inner - idx.height
+	}
+	if !laid {
+		// The paragraphs that reach the band, found by where the index
+		// puts them: their starts grow down the text.
+		n := len(st.paras)
+		first := sort.Search(n, func(p int) bool { return top+idx.at[p+1]+st.reach >= b.y0 })
+		for pi := first; pi < n && top+idx.at[pi]-st.reach <= b.y1; pi++ {
+			if ctx.Err() != nil {
+				return nil, idx, top
+			}
+			lay(pi)
+		}
 	}
 	out := make([]placedLine, 0, len(lines))
-	y := top
+	para, y := -1, top
 	for _, pl := range lines {
 		l := pl.line
-		y += l.Ascent
-		x := box.X + ins[css.Left]
-		switch pl.align {
-		case "ctr":
-			x += float64((avail - l.Width) / 2)
-		case "r":
-			x += avail - l.Width
+		if pl.para != para {
+			para, y = pl.para, top+idx.at[pl.para]
 		}
+		y += l.Ascent
+		x := box.X + ins[css.Left] + lineShift(pl.align, avail, l.Width)
 		out = append(out, placedLine{line: l, para: pl.para, x: x, y: y})
 		y += l.Descent + l.LineGap
 	}
-	return out
+	return out, idx, top
+}
+
+// lineShift returns how far right of the left inset a line width wide
+// starts, aligned by align in avail.
+func lineShift(align string, avail, width float64) float64 {
+	switch align {
+	case "ctr":
+		return float64((avail - width) / 2)
+	case "r":
+		return avail - width
+	}
+	return 0
 }
 
 // drawIn returns the glyph runs of the lines [shapeText.layout] set, as

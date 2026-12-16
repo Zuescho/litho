@@ -190,7 +190,7 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 //   - probe, xlsx: a chart whose drawing part groups 5,000 such text boxes
 //     in one anchor, laid out uncharged, took 2.9 GB before it was
 //     refused; charged by the text stack, it is refused at 1.6 GB.
-func (b *pageBuilder) vector(pic *layout.Picture, draw func(context.Context, typeset.Rect) []typeset.Fragment, r, shown typeset.Rect, c pageCull) ([]typeset.Fragment, bool) {
+func (b *pageBuilder) vector(pic *layout.Picture, draw func(context.Context, typeset.Rect, typeset.Rect) []typeset.Fragment, r, shown typeset.Rect, c pageCull) ([]typeset.Fragment, bool) {
 	mem := limits.BudgetFrom(b.ctx)
 	if draw == nil {
 		var laid limits.RunTally
@@ -199,7 +199,7 @@ func (b *pageBuilder) vector(pic *layout.Picture, draw func(context.Context, typ
 		mem.Take(1, typeset.TextHeld(&typeset.Page{Content: content}), "glyph runs")
 		return content, culled
 	}
-	frags := draw(limits.WithLayoutRuns(b.ctx), r)
+	frags := draw(limits.WithLayoutRuns(b.ctx), r, grow(shown, c.pad))
 	content, culled := c.part(frags, typeset.Identity, shown)
 	if culled {
 		mem.Release(typeset.TextHeld(&typeset.Page{Content: frags}) - typeset.TextHeld(&typeset.Page{Content: content}))

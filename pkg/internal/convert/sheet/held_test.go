@@ -60,7 +60,7 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 		}
 		d := Drawing{From: Anchor{}, Width: 300, Height: 12 * 300, Name: "Box", Alt: "Box", Picture: &layout.Picture{Width: 1, Height: 1, Vector: vector}, Shape: true}
 		if charged {
-			d.Draw = vector
+			d.Draw = func(ctx context.Context, r, _ typeset.Rect) []typeset.Fragment { return vector(ctx, r) }
 		}
 		sh := &Sheet{Name: "S", Drawings: []Drawing{d}}
 		ctx, mem, done := limits.WithBudget(context.Background(), models.Limits{})

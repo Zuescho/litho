@@ -7,24 +7,29 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // reach returns the [sheet.Drawing.Reach] of a drawing of leaves, nil when
-// none of them paints past the anchor's box: a turned leaf or one under a
-// 3-D camera ([leaf.whole]), an outlined shape, whose outline's outer half
-// Excel prints past the box, and an outer or a preset shadow. Excel
-// prints every page these reach, as far as they paint.
+// none of them can paint past the anchor's box: a turned leaf or one
+// under a 3-D camera ([leaf.whole]), an outlined shape, whose outline's
+// outer half Excel prints past the box, a leaf with effects that paint
+// outside it ([leaf.paintsEffects]) and a shape whose text can run past
+// it ([leaf.runsOver]). The reach lays that text out with fonts under the
+// context it is called with: it holds fonts, and so does not outlive the
+// conversion. Excel prints every page these reach, as far as they paint.
 //
 // The box is what the leaves paint, as [reader.composite] draws them: a
 // shape's geometry and outline, a picture's box, an extrusion's walls,
-// under the leaf's turn or its camera, the leaves that are not drawn whole
-// within their clip, and what their effects paint ([leaf.effectInk]). A
-// shape's text and a soft edge are not counted. The
-// anchors' box itself is not: a turned shape's anchor holds its unturned
-// box, which can end past a break that nothing it paints reaches, and a
-// turned ellipse counts by its curve, not by its turned box.
+// under the leaf's turn or its camera, the leaves that are not drawn
+// whole within their clip, what their effects paint ([leaf.effectInk])
+// and text that runs past its box ([leaf.textInk]). A soft edge, which
+// paints within the shape, is not counted. The anchors' box itself is
+// not: a turned shape's anchor holds its unturned box, which can end past
+// a break that nothing it paints reaches, and a turned ellipse counts by
+// its curve, not by its turned box.
 //
 // # Corpus evidence
 //
@@ -53,11 +58,11 @@ import (
 //     pixels at 144 dpi where it ends, against 1,454 cut at that row and
 //     7,902 drawn whole; litho/xlsx: shapes_textboxes its turned box whole
 //     below its last row (4,528 pixels, 3,188 cut, 4,527 whole).
-func reach(leaves []leaf, grow float64) func(context.Context, typeset.Rect) (typeset.Rect, bool) {
+func reach(fonts *text.Fonts, leaves []leaf, grow float64) func(context.Context, typeset.Rect) (typeset.Rect, bool) {
 	paints := false
 	for i := range leaves {
 		l := &leaves[i]
-		if l.whole() || l.paintsEffects() || (l.geom != nil && grow > 0) {
+		if l.whole() || l.paintsEffects() || (l.geom != nil && grow > 0) || l.runsOver() {
 			paints = true
 			break
 		}
@@ -65,11 +70,12 @@ func reach(leaves []leaf, grow float64) func(context.Context, typeset.Rect) (typ
 	if !paints {
 		return nil
 	}
-	return func(_ context.Context, rect typeset.Rect) (typeset.Rect, bool) {
+	return func(ctx context.Context, rect typeset.Rect) (typeset.Rect, bool) {
 		b := newInk()
 		clip := typeset.Rect{X: rect.X - grow, Y: rect.Y - grow, Width: float64(rect.Width + 2*grow), Height: float64(rect.Height + 2*grow)}
 		for i := range leaves {
 			leaves[i].paintedInk(&b, rect, clip)
+			leaves[i].textInk(ctx, fonts, &b, rect, clip)
 		}
 		out, ok := b.rect()
 		if !ok || out == rect {
@@ -119,6 +125,47 @@ func (l *leaf) paintedInk(b *ink, rect, clip typeset.Rect) {
 	if l.fx != nil {
 		l.effectInk(b, content, box, m)
 	}
+}
+
+// runsOver reports a leaf whose text may run past its box: a shape's
+// text that does not clip, laid out flat ([leaf.overflows]).
+func (l *leaf) runsOver() bool {
+	return l.geom != nil && l.text != nil && !l.text.clips && !l.text.upright && l.text.scene == nil && l.scene == nil
+}
+
+// textInk adds to b the box of the lines of the leaf's text and the
+// leaf's own box, under the leaf's transform, where the lines pass clip
+// for the anchor's box rect: Excel prints the pages text running past its
+// box reaches ([leaf.overflows]). A turned leaf's text counts where it
+// runs past its box, as the text of one drawn within its clip does. The
+// leaf's box counts with the lines, as the anchors' box counts for a
+// drawing without a reach: how far across Excel's range reaches for an
+// unfilled box whose lines are narrower than it is not measured.
+func (l *leaf) textInk(ctx context.Context, fonts *text.Fonts, b *ink, rect, clip typeset.Rect) {
+	if !l.runsOver() {
+		return
+	}
+	box := l.box(rect)
+	ext, ok := l.text.extent(ctx, fonts, shape.TextRect(l.geom, box))
+	if !ok {
+		return
+	}
+	m, turned := l.matrix(box)
+	if !turned {
+		m = typeset.Identity
+	}
+	if l.whole() && within(ext, box) || !l.whole() && !l.overflows(ext, box, clip) {
+		return
+	}
+	t := newInk()
+	t.box(m, ext.X, ext.Y, ext.X+ext.Width, ext.Y+ext.Height)
+	t.box(m, box.X, box.Y, box.X+box.Width, box.Y+box.Height)
+	b.join(t)
+}
+
+// within reports whether r lies within o.
+func within(r, o typeset.Rect) bool {
+	return r.X >= o.X && r.Y >= o.Y && r.X+r.Width <= o.X+o.Width && r.Y+r.Height <= o.Y+o.Height
 }
 
 // paintsEffects reports a leaf whose effects paint past its silhouette:
