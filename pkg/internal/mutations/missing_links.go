@@ -41,24 +41,24 @@ const linkRectTolerance = 0.01
 // layout link is skipped, so a tagged document never gets an untagged
 // annotation.
 //
-// It returns how many links it added. A layout of another page count fails
-// with [ErrPageCountMismatch].
-func AddMissingLinks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, readerPages []*document.Page, layoutDoc *document.Document, layoutPages []*document.Page) (int, error) {
+// It returns how many links it added, and how many it skipped for want of an
+// element. A layout of another page count fails with [ErrPageCountMismatch].
+func AddMissingLinks(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, readerPages []*document.Page, layoutDoc *document.Document, layoutPages []*document.Page) (MissingLinks, error) {
 	pages := StagedPages(ctx, alloc, doc, readerPages)
 	if len(pages) != len(layoutPages) {
-		return 0, fmt.Errorf("%w: the document has %d pages, the layout %d", ErrPageCountMismatch, len(pages), len(layoutPages))
+		return MissingLinks{}, fmt.Errorf("%w: the document has %d pages, the layout %d", ErrPageCountMismatch, len(pages), len(layoutPages))
 	}
 	layoutPageMap := document.BuildPageMap(layoutPages)
 
 	tags, err := readLinkTags(ctx, alloc, doc, layoutDoc)
 	if err != nil {
-		return 0, err
+		return MissingLinks{}, err
 	}
 
-	added := 0
+	var result MissingLinks
 	for i, page := range pages {
 		if err := ctx.Err(); err != nil {
-			return added, err
+			return result, err
 		}
 		pageDict := latestPageDict(alloc, page)
 		annotsObj := pageDict["Annots"]
@@ -91,6 +91,7 @@ func AddMissingLinks(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 			}
 			elemRef, ok := tags.claim(ctx, layoutDoc, layoutAnnot, layoutPages[i].Ref, page.Ref)
 			if !ok {
+				result.Skipped++
 				continue
 			}
 			annot["StructParent"] = ast.PdfInt(tags.nextKey)
@@ -114,12 +115,20 @@ func AddMissingLinks(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 			updated["Tabs"] = ast.PdfName("S")
 		}
 		alloc.AllocAt(page.Ref.ObjectNum, updated)
-		added += len(newAnnots)
+		result.Added += len(newAnnots)
 	}
-	if tags != nil && added > 0 {
+	if tags != nil && result.Added > 0 {
 		tags.write(alloc)
 	}
-	return added, nil
+	return result, nil
+}
+
+// MissingLinks counts what [AddMissingLinks] did: the links it added, and
+// those a tagged document lacked but got none, as it has no Link element
+// waiting for them.
+type MissingLinks struct {
+	Added   int
+	Skipped int
 }
 
 // layoutAnnots returns a layout page's /Annots, nil when it has none or they

@@ -54,14 +54,23 @@ func pageLinks(t *testing.T, r *Reader) [][]string {
 	return out
 }
 
-func addMissingLinks(t *testing.T, doc, layout *Reader) *Reader {
+func addMissingLinks(t *testing.T, doc, layout *Reader, want MissingLinksReport) *Reader {
 	t.Helper()
 	ctx := context.Background()
 	w := NewWriter(doc)
 	t.Cleanup(func() { _ = w.Close() })
-	if err := w.AddMissingLinks(layout); err != nil {
+	report, err := w.AddMissingLinks(layout)
+	if err != nil {
 		t.Fatalf("AddMissingLinks: %v", err)
 	}
+	if *report != (MissingLinksReport{}) {
+		t.Errorf("report before WriteTo = %+v, want zero", *report)
+	}
+	defer func() {
+		if *report != want {
+			t.Errorf("report = %+v, want %+v", *report, want)
+		}
+	}()
 	var out bytes.Buffer
 	if err := w.WriteTo(ctx, &out); err != nil {
 		t.Fatalf("WriteTo: %v", err)
@@ -83,7 +92,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 			if slices.EqualFunc(pageLinks(t, parts), want, slices.Equal) {
 				t.Fatal("the parts fixture lost no link")
 			}
-			got := pageLinks(t, addMissingLinks(t, parts, whole))
+			got := pageLinks(t, addMissingLinks(t, parts, whole, MissingLinksReport{Applied: true, Added: 2}))
 			if !slices.EqualFunc(got, want, slices.Equal) {
 				t.Errorf("links = %v, want %v", got, want)
 			}
@@ -91,7 +100,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 		t.Run(prefix+"whole", func(t *testing.T) {
 			whole := openLinksFixture(t, prefix+"whole.pdf")
 			want := pageLinks(t, whole)
-			got := pageLinks(t, addMissingLinks(t, whole, openLinksFixture(t, prefix+"whole.pdf")))
+			got := pageLinks(t, addMissingLinks(t, whole, openLinksFixture(t, prefix+"whole.pdf"), MissingLinksReport{Applied: true}))
 			if !slices.EqualFunc(got, want, slices.Equal) {
 				t.Errorf("links = %v, want %v", got, want)
 			}
@@ -105,7 +114,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 func TestWriter_AddMissingLinks_Tagged(t *testing.T) {
 	ctx := context.Background()
 	whole := openLinksFixture(t, "tagged-whole.pdf")
-	fixed := addMissingLinks(t, openLinksFixture(t, "tagged-parts.pdf"), whole)
+	fixed := addMissingLinks(t, openLinksFixture(t, "tagged-parts.pdf"), whole, MissingLinksReport{Applied: true, Added: 2})
 	rules := func(r *Reader) map[string]bool {
 		violations, err := r.ValidatePDFUAReport(ctx, models.PDFUA1)
 		if err != nil {
@@ -131,7 +140,7 @@ func TestWriter_AddMissingLinks_Tagged(t *testing.T) {
 func TestWriter_AddMissingLinks_TaggedNeedsElements(t *testing.T) {
 	parts := openLinksFixture(t, "tagged-parts.pdf")
 	want := pageLinks(t, parts)
-	got := pageLinks(t, addMissingLinks(t, parts, openLinksFixture(t, "whole.pdf")))
+	got := pageLinks(t, addMissingLinks(t, parts, openLinksFixture(t, "whole.pdf"), MissingLinksReport{Applied: true, Skipped: 2}))
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("links = %v, want %v", got, want)
 	}
@@ -143,8 +152,8 @@ func TestWriter_AddMissingLinks_Errors(t *testing.T) {
 
 	w := NewWriter(parts)
 	defer func() { _ = w.Close() }()
-	if err := w.AddMissingLinks(nil); !errors.Is(err, ErrNilSource) {
-		t.Errorf("AddMissingLinks(nil) = %v, want ErrNilSource", err)
+	if report, err := w.AddMissingLinks(nil); report != nil || !errors.Is(err, ErrNilSource) {
+		t.Errorf("AddMissingLinks(nil) = %v, %v, want ErrNilSource", report, err)
 	}
 
 	w = NewWriter(parts)
@@ -152,11 +161,15 @@ func TestWriter_AddMissingLinks_Errors(t *testing.T) {
 	if err := w.DeletePages(6); err != nil {
 		t.Fatalf("DeletePages: %v", err)
 	}
-	if err := w.AddMissingLinks(openLinksFixture(t, "whole.pdf")); err != nil {
+	report, err := w.AddMissingLinks(openLinksFixture(t, "whole.pdf"))
+	if err != nil {
 		t.Fatalf("AddMissingLinks: %v", err)
 	}
-	err := w.WriteTo(ctx, &bytes.Buffer{})
+	err = w.WriteTo(ctx, &bytes.Buffer{})
 	if !errors.Is(err, ErrPageCountMismatch) || !IsInvalidInput(err) {
 		t.Errorf("WriteTo = %v, want an invalid-input ErrPageCountMismatch", err)
+	}
+	if report.Applied {
+		t.Error("the report says the failed edit applied")
 	}
 }
