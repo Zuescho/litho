@@ -691,3 +691,72 @@ func TestTextDecoration_PowerPointWavy(t *testing.T) {
 		})
 	}
 }
+
+// TestTextDecoration_OfficeUnderlineLine checks that the underlines of
+// inline boxes that touch join into one line under
+// css.Office.OfficeUnderlineLine: the pattern runs on from the first
+// box's start, which the second box's dash phase states; only boxes of one
+// place and thickness join.
+func TestTextDecoration_OfficeUnderlineLine(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	for _, tc := range []struct {
+		name         string
+		line         css.OfficeUnderlineLine
+		offset2      float64
+		phase        float64
+		thick        float64
+		joinedGeomOK bool
+	}{
+		{"joined", css.OfficeLineJoined, 3, math.Mod(30, 10.8), 2.16, true},
+		{"joined, another place", css.OfficeLineJoined, 4, 0, 0, false},
+		{"none", css.OfficeLineNone, 3, 0, 0, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			mod := func(offset float64) func(*css.Style) {
+				return func(s *css.Style) {
+					s.TextDecoration = css.Underline
+					s.TextDecorationStyle = css.DecorationDashed
+					s.TextDecorationColor = lime
+					s.TextDecorationThickness = css.Pts(2.16)
+					s.TextUnderlineOffset = css.Pts(offset)
+					s.TextDecorationSkipInk = css.SkipInkNone
+					s.OfficeUnderline = css.PowerPointDash
+					s.OfficeUnderlineUnit = 2.16
+					s.OfficeUnderlineLine = tc.line
+				}
+			}
+			a, b := inlineSty(mod(3)), inlineSty(mod(tc.offset2))
+			res := runWith(t, doc(el(sty(), el(a, txt(a, "aaaa")), el(b, txt(b, "aaaa")))), Options{Page: page(200, 60)})
+			want := typeset.Color{G: 1, A: 1}
+			var lines []*typeset.Path
+			var walk func([]typeset.Fragment)
+			walk = func(fs []typeset.Fragment) {
+				for _, f := range fs {
+					switch v := f.(type) {
+					case *typeset.Path:
+						if v.Stroke != nil && v.Stroke.Color == want {
+							lines = append(lines, v)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(res.Pages[0].Content)
+			if len(lines) != 2 {
+				t.Fatalf("%d lines, want one a box", len(lines))
+			}
+			if lines[0].Stroke.DashPhase != 0 || !near(lines[1].Stroke.DashPhase, tc.phase) {
+				t.Errorf("dash phases %v and %v, want 0 and %v", lines[0].Stroke.DashPhase, lines[1].Stroke.DashPhase, tc.phase)
+			}
+			if tc.joinedGeomOK {
+				for i, l := range lines {
+					mid := l.Ops[0].P[0].Y
+					if !near(l.Stroke.Width, tc.thick) || !near(mid-l.Stroke.Width/2, lines[0].Ops[0].P[0].Y-lines[0].Stroke.Width/2) {
+						t.Errorf("line %d %v thick, its top at %v; want one line %v thick", i, l.Stroke.Width, mid-l.Stroke.Width/2, tc.thick)
+					}
+				}
+			}
+		})
+	}
+}

@@ -197,6 +197,23 @@ func wordUnderlineKind(style string) css.OfficeUnderline {
 	return css.OfficeUnderlineNone
 }
 
+// wordUnderlineLine returns how Word joins an underline of style
+// (ECMA-376 Part 1, 17.18.99 ST_Underline) to the underlines of the runs
+// beside it ([css.Office.OfficeUnderlineLine]): the dotted and dashed
+// kinds join runs of one place and thickness, their pattern running on.
+//
+// # Corpus evidence
+//
+//   - probe, docx: u01-docx-underline-patterns: dash, dashLong and dotDash
+//     under two runs of one style draw one pattern from the first run's
+//     start.
+func wordUnderlineLine(style string) css.OfficeUnderlineLine {
+	if wordUnderlineKind(style) != css.OfficeUnderlineNone {
+		return css.OfficeLineJoined
+	}
+	return css.OfficeLineNone
+}
+
 // applyRun sets the character properties of r on st (ECMA-376 Part 1,
 // 17.3.2), which already holds the paragraph's inherited properties.
 // lineMult is the paragraph's proportional line spacing, 0 for none.
@@ -229,10 +246,11 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.TextDecorationThickness = css.Dimension{Kind: css.Auto}
 	st.TextUnderlineOffset = css.Dimension{Kind: css.Auto}
 	st.LineThroughOffset, st.LineThroughThickness = 0, 0
-	st.OfficeUnderline, st.OfficeUnderlineUnit = css.OfficeUnderlineNone, 0
+	st.OfficeUnderline, st.OfficeUnderlineUnit, st.OfficeUnderlineLine = css.OfficeUnderlineNone, 0, css.OfficeLineNone
 	if u := r.underline; u != nil && u.style != "none" && u.style != "" {
 		st.TextDecoration |= css.Underline
 		st.OfficeUnderline = wordUnderlineKind(u.style)
+		st.OfficeUnderlineLine = wordUnderlineLine(u.style)
 		switch {
 		case strings.HasPrefix(u.style, "double"):
 			st.TextDecorationStyle = css.DecorationDouble

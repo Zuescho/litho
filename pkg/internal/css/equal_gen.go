@@ -2351,6 +2351,9 @@ func equalOffice(a, b *Office) bool {
 	if a.OfficeUnderline != b.OfficeUnderline {
 		return false
 	}
+	if a.OfficeUnderlineLine != b.OfficeUnderlineLine {
+		return false
+	}
 	if uint64(math.Float32bits(a.OfficeUnderlineUnit)) != uint64(math.Float32bits(b.OfficeUnderlineUnit)) {
 		return false
 	}
@@ -2486,6 +2489,7 @@ func equalOffice(a, b *Office) bool {
 func hashOffice(h uint64, x *Office) uint64 {
 	h = mix(h, uint64(x.FrameWrap))
 	h = mix(h, uint64(x.OfficeUnderline))
+	h = mix(h, uint64(x.OfficeUnderlineLine))
 	h = mix(h, uint64(math.Float32bits(x.OfficeUnderlineUnit)))
 	for i1 := range x.WrapGap {
 		h = mix(h, math.Float64bits(x.WrapGap[i1]))

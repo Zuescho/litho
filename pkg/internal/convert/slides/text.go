@@ -2003,6 +2003,9 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 	if rs.Underline && rs.UnderlineOffice != css.OfficeUnderlineNone && b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice {
 		st.OfficeUnderline = rs.UnderlineOffice
 		st.OfficeUnderlineUnit = float32(powerPointUnderlineUnit(st, rs.Bold))
+		// The runs of one kind, place and thickness that touch draw one
+		// line, their pattern running on ([css.OfficeLineJoined]).
+		st.OfficeUnderlineLine = css.OfficeLineJoined
 	}
 	return st
 }

@@ -244,3 +244,44 @@ func TestUnderline_WordPatterns(t *testing.T) {
 		})
 	}
 }
+
+// TestUnderline_WordJoinsRuns locks how Word joins the underlines of runs
+// that touch ([wordUnderlineLine]): a dash pattern runs on from the first
+// run's start across the second.
+func TestUnderline_WordJoinsRuns(t *testing.T) {
+	t.Parallel()
+	run := func(rpr, text string) string {
+		return `<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>` + rpr + `</w:rPr><w:t xml:space="preserve">` + text + `</w:t></w:r>`
+	}
+	strokes := func(frags []typeset.Fragment) []*typeset.Path {
+		var out []*typeset.Path
+		var collect func([]typeset.Fragment)
+		collect = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Path:
+					if v.Stroke != nil {
+						out = append(out, v)
+					}
+				case *typeset.Group:
+					collect(v.Content)
+				}
+			}
+		}
+		collect(frags)
+		return out
+	}
+	t.Run("dash phase", func(t *testing.T) {
+		t.Parallel()
+		u := `<w:sz w:val="22"/><w:u w:val="dash"/>`
+		doc := convertBytes(t, docx(t, `<w:p>`+run(u, "Lin")+run(u, "ed HHxx")+`</w:p>`, nil), office.Options{})
+		s := strokes(doc.Pages[0].Content)
+		if len(s) != 2 {
+			t.Fatalf("%d strokes, want one a run", len(s))
+		}
+		x0, x1 := s[0].Ops[0].P[0].X, s[1].Ops[0].P[0].X
+		if s[0].Stroke.DashPhase != 0 || x1 <= x0 || math.Abs(s[1].Stroke.DashPhase-math.Mod(x1-x0, 6)) > 1e-9 {
+			t.Errorf("phases %v and %v at %v and %v, want 0 and the second run's distance from the first in the 6-point pattern", s[0].Stroke.DashPhase, s[1].Stroke.DashPhase, x0, x1)
+		}
+	})
+}

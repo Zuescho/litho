@@ -283,6 +283,11 @@ type Office struct {
 	// The underline keeps its place and thickness; the zero value draws
 	// it by its decoration style.
 	OfficeUnderline OfficeUnderline
+	// OfficeUnderlineLine joins the underline of the inline box that sets
+	// it to the underlines of the glyph runs beside it on its line into one
+	// line, as the Office application it names draws them
+	// ([OfficeUnderlineLine]); the zero value draws each glyph run's own.
+	OfficeUnderlineLine OfficeUnderlineLine
 	// OfficeUnderlineUnit is the length, in points, the kinds of
 	// OfficeUnderline that PowerPoint measures in its single underline's
 	// thickness are measured in. It is positive and finite for those
@@ -712,6 +717,22 @@ const (
 	// wrapText bothSides (ECMA-376 Part 1, 20.4.3.7 ST_WrapText): a line
 	// beside the box breaks into a piece on each side.
 	FrameWrapBoth
+)
+
+// OfficeUnderlineLine is how an Office application joins the underlines
+// of the glyph runs that touch on a line ([Office.OfficeUnderlineLine]):
+// the runs of one Office underline kind, colour and baseline, each set by
+// the same rule, draw one line, whose dash or zigzag pattern runs on from
+// the first run's start across the others.
+type OfficeUnderlineLine uint8
+
+// The Office underline joins.
+const (
+	// OfficeLineNone draws each glyph run's own underline.
+	OfficeLineNone OfficeUnderlineLine = iota
+	// OfficeLineJoined joins the runs that draw their underline at one
+	// place and thickness.
+	OfficeLineJoined
 )
 
 // OfficeUnderline is an underline kind of an Office application

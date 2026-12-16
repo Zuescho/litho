@@ -100,8 +100,9 @@ func sameDim(a, b css.Dimension) bool {
 // underline kind reaches the layout under PowerPoint's rules with the unit
 // its pattern is measured in, the single underline's thickness on the
 // 0.72-point grid, heavy or not, and that a kind that is not heavy lies at
-// the single underline's place; Impress keeps the decoration style's
-// pattern.
+// the single underline's place, its line joining those of the runs beside
+// it of one place and thickness; Impress keeps the decoration style's
+// pattern and each run's own line.
 func TestInline_PowerPointUnderlineKind(t *testing.T) {
 	t.Parallel()
 	ps := css.Initial()
@@ -124,6 +125,9 @@ func TestInline_PowerPointUnderlineKind(t *testing.T) {
 		st := tc.b.inline(ps, &tc.rs, 1)
 		if st.OfficeUnderline != tc.kind || math.Abs(float64(st.OfficeUnderlineUnit-tc.unit)) > 1e-5 || !sameDim(st.TextUnderlineOffset, tc.top) {
 			t.Errorf("%s: kind %v unit %v offset %+v, want %v %v %+v", tc.name, st.OfficeUnderline, st.OfficeUnderlineUnit, st.TextUnderlineOffset, tc.kind, tc.unit, tc.top)
+		}
+		if want := css.OfficeLineJoined; (tc.kind == css.OfficeUnderlineNone) != (st.OfficeUnderlineLine != want) {
+			t.Errorf("%s: underline line %v, want %v for an Office kind and none otherwise", tc.name, st.OfficeUnderlineLine, want)
 		}
 	}
 }

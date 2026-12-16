@@ -178,6 +178,10 @@ type painter struct {
 	// fragments that paint before it, nil for none: a decoration line
 	// spanning several runs does not cross them (decoRun).
 	cuts []bool
+	// joinLine is the line whose joined Office underlines joins holds,
+	// by glyph run ([painter.officeUnderline]).
+	joinLine *lineBox
+	joins    map[*lineItem]officeJoin
 	// effectPixels counts the pixels of the Office text effects and the
 	// blurred shadows drawn, against effect.MaxPagePixels.
 	effectPixels effect.Page
@@ -2122,7 +2126,8 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 		if !ok {
 			continue
 		}
-		dl := decoLine{it: it, l: l, page: page, style: d.style, color: g.color, thick: g.thick, x0: p.decoStart(it, l, d), x: it.x, w: it.w, office: d.office, unit: d.unit}
+		start := p.decoStart(it, l, d)
+		dl := decoLine{it: it, l: l, page: page, style: d.style, color: g.color, thick: g.thick, x0: start, x: it.x, w: it.w, office: d.office, unit: d.unit}
 		if sh != nil {
 			dl.dx, dl.dy = sh.x, sh.y
 		}
@@ -2151,6 +2156,12 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 			dl.zigzag, dl.thick = false, g.thick
 			if line == css.LineThrough && g.throughThick > 0 {
 				dl.thick = g.throughThick
+			}
+			dl.x0 = start
+			if j, ok := p.officeUnderline(it, l, d); ok && dl.under {
+				// One line under the runs it joins, its pattern from the
+				// first run's start.
+				dl.x0 = j.start
 			}
 			switch {
 			case d.style == css.DecorationWavy && d.office == css.PowerPointWavyDouble && dl.under:
@@ -2578,14 +2589,16 @@ func (p *painter) decoLine(dl decoLine) {
 				dash = blinkDashes(w, thick)
 			}
 		}
+		phase := 0.0
 		if od := officeDashes(dl.office, float64(dl.unit), thick); dl.under && od != nil {
 			dash = od
+			phase = dashPhase(od, dl.x-dl.x0)
 		}
 		mid := top + float64(thick/2)
 		stroke([]typeset.PathOp{
 			{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0, Y: mid}}},
 			{Kind: typeset.LineTo, P: [3]typeset.Point{{X: x0 + w, Y: mid}}},
-		}, &typeset.Stroke{Color: col, Width: thick, Dash: dash})
+		}, &typeset.Stroke{Color: col, Width: thick, Dash: dash, DashPhase: phase})
 	case css.DecorationWavy:
 		if p.blink() {
 			bw := blinkWave(thick, dl.under, dl.through)
@@ -2707,6 +2720,127 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 	case css.OfficeUnderlineNone, css.PowerPointWavyDouble, css.PowerPointWavy:
 	}
 	return nil
+}
+
+// dashPhase returns how far into dash pattern dash a line starts that
+// lies at from the start of the pattern, 0 for none.
+func dashPhase(dash []float64, at float64) float64 {
+	var period float64
+	for _, v := range dash {
+		period += v
+	}
+	if !(at > 0) || !(period > 0) {
+		return 0
+	}
+	return math.Mod(at, period)
+}
+
+// officeJoin is the underline a glyph run of the decorating box origin
+// draws joined to the runs beside it ([css.Office.OfficeUnderlineLine]):
+// start is the left edge of the line relative to the line box, where its
+// pattern starts.
+type officeJoin struct {
+	origin *box
+	start  float64
+}
+
+// officeUnderline returns the underline item it of line l draws with
+// decoration d joined to the runs beside it, false when it draws its own.
+func (p *painter) officeUnderline(it *lineItem, l *lineBox, d deco) (officeJoin, bool) {
+	if d.line == css.OfficeLineNone {
+		return officeJoin{}, false
+	}
+	if p.joinLine != l {
+		p.joinLine, p.joins = l, p.officeJoins(l)
+	}
+	j, ok := p.joins[it]
+	return j, ok && j.origin == d.origin
+}
+
+// officeJoins returns, by glyph run, the underlines of line l that join
+// the runs beside them ([css.Office.OfficeUnderlineLine]): runs that touch,
+// of one baseline, one Office underline kind, style, colour and rule, and
+// one place, thickness and unit. Their pattern starts at the first run's
+// left edge. It returns nil when no run joins another.
+//
+// # Corpus evidence
+//
+//   - probe, docx: u01-docx-underline-patterns: Word draws dash, dashLong
+//     and dotDash under "Lin" and "ed HHxx" in two runs as one pattern
+//     from the first run's start.
+//   - probe, pptx: u02-pptx-underline-patterns: PowerPoint draws dash,
+//     dotDash and dashLong under "Under" and "line underline" in two runs
+//     as under one run: one pattern from the first run's start.
+func (p *painter) officeJoins(l *lineBox) map[*lineItem]officeJoin {
+	type run struct {
+		at         int
+		it         *lineItem
+		d          deco
+		color      typeset.Color
+		top, thick float64
+	}
+	join := func(i int, it *lineItem) (run, bool) {
+		if it.text == nil || it.text.Face == nil || it.box == nil || it.box.hidden || transposed(p.e.frameOf(it.box)) {
+			return run{}, false
+		}
+		for _, d := range it.box.decos {
+			if d.lines&css.Underline == 0 || d.line == css.OfficeLineNone {
+				continue
+			}
+			g, ok := p.decoGeom(it, l, d, nil)
+			if !ok {
+				return run{}, false
+			}
+			return run{at: i, it: it, d: d, color: g.color, top: g.y[0] - it.baseline, thick: g.thick}, true
+		}
+		return run{}, false
+	}
+	near := func(a, b float64) bool { return math.Abs(a-b) <= 1e-6 }
+	joins := func(a, b run) bool {
+		if b.at < len(p.cuts) && p.cuts[b.at] {
+			return false
+		}
+		if math.Abs(a.it.x+a.it.w-b.it.x) > metricSlack || !near(a.it.baseline, b.it.baseline) {
+			return false
+		}
+		if a.d.line != b.d.line || a.d.office != b.d.office || a.d.style != b.d.style || a.color != b.color {
+			return false
+		}
+		return near(a.top, b.top) && near(a.thick, b.thick) && a.d.unit == b.d.unit
+	}
+	var out map[*lineItem]officeJoin
+	var group []run
+	flush := func() {
+		if len(group) < 2 {
+			group = group[:0]
+			return
+		}
+		j := officeJoin{start: group[0].it.x}
+		for _, r := range group {
+			j.start = min(j.start, r.it.x)
+		}
+		if out == nil {
+			out = make(map[*lineItem]officeJoin, len(group))
+		}
+		for _, r := range group {
+			j.origin = r.d.origin
+			out[r.it] = j
+		}
+		group = group[:0]
+	}
+	for i, it := range l.items {
+		r, ok := join(i, it)
+		if !ok {
+			flush()
+			continue
+		}
+		if len(group) > 0 && !joins(group[len(group)-1], r) {
+			flush()
+		}
+		group = append(group, r)
+	}
+	flush()
+	return out
 }
 
 // blinkDashes returns the dash array of a dashed decoration line w long
