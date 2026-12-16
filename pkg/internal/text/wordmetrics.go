@@ -86,7 +86,17 @@ type wordFace struct {
 //     the program the print embeds records a win ascent and descent of
 //     1900 and 420 of 2048, a line of 1.133 em: Word adds the rest above.
 //     DejaVu Sans Mono's line is 1.164 em, its ascent 0.928.
+//   - probe, docx: line-pitch-word: MS Mincho and MS Gothic lines 1.30 em
+//     apart at 10, 11, 12 and 20 points, the first line of a page 1.008 em
+//     below its top (MS Gothic 10), where the programs the print embeds
+//     record a win ascent and descent of 220 and 36 of 256, a line of 1.0
+//     em ([msAscent]). IPAMincho's line is 1.0 em, Noto Sans Mono
+//     CJK JP's 1.45.
 var wordFaces = map[string]wordFace{
+	familyKey("MS Mincho"):              {ascent: msAscent, descent: msDescent},
+	familyKey("ＭＳ 明朝"):                  {ascent: msAscent, descent: msDescent},
+	familyKey("MS Gothic"):              {ascent: msAscent, descent: msDescent},
+	familyKey("ＭＳ ゴシック"):                {ascent: msAscent, descent: msDescent},
 	familyKey("Lucida Sans Typewriter"): {ascent: 1.175 - 420.0/2048, descent: 420.0 / 2048},
 	familyKey("Arial Narrow"):           {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
 	familyKey("Bookman Old Style"):      {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
@@ -101,6 +111,27 @@ var wordFaces = map[string]wordFace{
 	familyKey("SimSun"):                 {ascent: simSunAscent, descent: simSunDescent},
 	familyKey("宋体"):                     {ascent: simSunAscent, descent: simSunDescent},
 }
+
+// msAscent and msDescent are the line Word lays MS Mincho and MS Gothic
+// out on, in em: their usWinAscent and usWinDescent, 220 and 36 of 256,
+// with three tenths of their sum, the leading Word adds to an East Asian
+// face, shared above and below, a line of 1.3 em.
+//
+// # Corpus evidence
+//
+//   - probe, docx: line-pitch-word, single spaced paragraphs of five lines
+//     at 10, 11, 12 and 20 points printed by Word, without a document grid:
+//     the lines of each East Asian face lie 1.3 times its win line apart,
+//     MS Mincho, MS Gothic, SimSun and PMingLiU 1.30 em (win 1.0),
+//     Microsoft JhengHei 1.729 (win 1.330), Yu Gothic 1.676 (win 1.287);
+//     the first line of a page lies the win ascent plus 0.15 of the win
+//     line below its top: MS Gothic 10 1.008 em (0.859 + 0.150), SimSun 12
+//     1.007, Microsoft JhengHei 20 1.279 (1.076 + 0.200), PMingLiU 11
+//     0.962 (0.801 + 0.150).
+const (
+	msAscent  = (220.0 + 0.15*256) / 256
+	msDescent = (36.0 + 0.15*256) / 256
+)
 
 // simSunAscent and simSunDescent are the line Word lays SimSun out on, in
 // em: its usWinAscent and usWinDescent, 220 and 36 of 256, with the hhea

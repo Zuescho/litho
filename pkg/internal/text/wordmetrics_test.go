@@ -28,6 +28,8 @@ func TestWordMetrics(t *testing.T) {
 		fontFile{name: "c059.ttf", data: familyFace("C059", "Roman", 400, false)},
 		fontFile{name: "bookman.ttf", data: familyFace("URW Bookman", "Light", 400, false)},
 		fontFile{name: "narrow.ttf", data: familyFace("Nimbus Sans Narrow", "Regular", 400, false)},
+		fontFile{name: "ipamincho.ttf", data: familyFace("IPAMincho", "Regular", 400, false)},
+		fontFile{name: "monocjk.ttf", data: familyFace("Noto Sans Mono CJK JP", "Regular", 400, false)},
 	)
 	real := newTestFonts(t,
 		fontFile{name: "cambria.ttf", data: familyFace("Cambria", "Regular", 400, false)},
@@ -54,6 +56,8 @@ func TestWordMetrics(t *testing.T) {
 		{"bookman old style by urw bookman", standIns, "Bookman Old Style", true, 1.175 - 473.0/2048, 473.0 / 2048},
 		{"arial narrow by nimbus sans narrow", standIns, "Arial Narrow", true, 1888.0 / 2048, 431.0 / 2048},
 		{"lucida sans typewriter by dejavu sans mono", standIns, "Lucida Sans Typewriter", true, 1.175 - 420.0/2048, 420.0 / 2048},
+		{"ms mincho by ipamincho", standIns, "MS Mincho", true, 258.4 / 256, 74.4 / 256},
+		{"ms gothic by noto sans mono cjk jp", standIns, "ＭＳ ゴシック", true, 258.4 / 256, 74.4 / 256},
 		{"calibri by carlito", standIns, "Calibri", true, 0, 0},
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},
