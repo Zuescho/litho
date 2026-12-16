@@ -2674,6 +2674,11 @@ func (p *painter) decoLine(dl decoLine) {
 //     and dotDotDashHeavy at Calibri 12, 18, 36 and 54 points as a dash of
 //     three units and two dots of one, each followed by a gap of two;
 //     litho/pptx text-character-format at 14 points the same.
+//   - probe, docx: u01-docx-underline-patterns: Word draws dotted (1.5,
+//     1.5), dash (4, 2), dashLong (8, 4), dotDash (3, 1, 1, 1) and
+//     dotDotDash (2.25, then 0.75 five times), and each of their heavy
+//     kinds, at the same lengths in points under Calibri 8, 16 and 28 and
+//     Times New Roman 16, regular and bold.
 func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 	if unit <= 0 {
 		unit = thick
