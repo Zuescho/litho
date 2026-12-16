@@ -53,6 +53,7 @@ func TestWordMetrics(t *testing.T) {
 		{"century schoolbook by c059", standIns, "Century Schoolbook", true, 2019.0 / 2048, 442.0 / 2048},
 		{"bookman old style by urw bookman", standIns, "Bookman Old Style", true, 1.175 - 473.0/2048, 473.0 / 2048},
 		{"arial narrow by nimbus sans narrow", standIns, "Arial Narrow", true, 1888.0 / 2048, 431.0 / 2048},
+		{"lucida sans typewriter by dejavu sans mono", standIns, "Lucida Sans Typewriter", true, 1.175 - 420.0/2048, 420.0 / 2048},
 		{"calibri by carlito", standIns, "Calibri", true, 0, 0},
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},

@@ -80,19 +80,26 @@ type wordFace struct {
 //     line of a page 0.933 em below its top at 10 points, the win ascent
 //     and descent of the program the print embeds, 1888 and 431 of 2048
 //     (0.922 and 0.210 em); Nimbus Sans Narrow's line is 1.200 em.
+//   - probe, docx: line-pitch-word: Lucida Sans Typewriter lines 1.175 em
+//     apart (11.75 points at 10, four of four; 23.5 at 20, six of six),
+//     the first line of a page 0.979 em below its top at 20 points, where
+//     the program the print embeds records a win ascent and descent of
+//     1900 and 420 of 2048, a line of 1.133 em: Word adds the rest above.
+//     DejaVu Sans Mono's line is 1.164 em, its ascent 0.928.
 var wordFaces = map[string]wordFace{
-	familyKey("Arial Narrow"):       {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
-	familyKey("Bookman Old Style"):  {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
-	familyKey("Century Schoolbook"): {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
-	familyKey("Comic Sans MS"):      {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
-	familyKey("Century Gothic"):     {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
-	familyKey("Century"):            {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
-	familyKey("Cambria"):            {ascent: 0.950, descent: 0.222},
-	familyKey("Georgia"):            {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
-	familyKey("Segoe UI"):           {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
-	familyKey("Lucida Console"):     {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
-	familyKey("SimSun"):             {ascent: simSunAscent, descent: simSunDescent},
-	familyKey("宋体"):                 {ascent: simSunAscent, descent: simSunDescent},
+	familyKey("Lucida Sans Typewriter"): {ascent: 1.175 - 420.0/2048, descent: 420.0 / 2048},
+	familyKey("Arial Narrow"):           {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
+	familyKey("Bookman Old Style"):      {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
+	familyKey("Century Schoolbook"):     {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
+	familyKey("Comic Sans MS"):          {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
+	familyKey("Century Gothic"):         {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
+	familyKey("Century"):                {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
+	familyKey("Cambria"):                {ascent: 0.950, descent: 0.222},
+	familyKey("Georgia"):                {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
+	familyKey("Segoe UI"):               {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
+	familyKey("Lucida Console"):         {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
+	familyKey("SimSun"):                 {ascent: simSunAscent, descent: simSunDescent},
+	familyKey("宋体"):                     {ascent: simSunAscent, descent: simSunDescent},
 }
 
 // simSunAscent and simSunDescent are the line Word lays SimSun out on, in
