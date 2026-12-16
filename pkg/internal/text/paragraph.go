@@ -201,6 +201,9 @@ type Paragraph struct {
 	// ([limits.WithLayoutRuns]).
 	mem        *limits.Budget
 	layoutRuns bool
+	// tally counts the glyph runs its lines charge, nil for none
+	// ([limits.WithRunTally]).
+	tally *limits.RunTally
 	// freeItems is how many items the paragraph holds before each more is
 	// charged to mem ([Paragraph.addItem]).
 	freeItems int
@@ -417,6 +420,7 @@ func (f *Fonts) Shape(ctx context.Context, runs []ParagraphRun, opts ParagraphOp
 	p := &Paragraph{
 		mem:        st.mem,
 		layoutRuns: st.layoutRuns,
+		tally:      limits.RunTallyFrom(ctx),
 		text:       make([]rune, 0, total),
 		runOf:      make([]uint16, 0, total),
 		objects:    make([]*Object, len(runs)),
@@ -1238,8 +1242,8 @@ func (p *Paragraph) glyphRun(sp *Span, it *shapedItem, start, end, hangFrom int)
 		// A run drawn at size 0, as font-size-adjust: 0 draws one, takes
 		// its place and draws nothing. A refusal sticks and cancels the conversion, which stops at its
 		// next checkpoint: a line has no error to return.
-		if !p.layoutRuns {
-			p.mem.Take(1, limits.TextCost(1, int64(len(t.Glyphs))), "glyph runs")
+		if cost := limits.TextCost(1, int64(len(t.Glyphs))); !p.layoutRuns && p.mem.Take(1, cost, "glyph runs") {
+			p.tally.Add(cost)
 		}
 		sp.Text = t
 	}

@@ -447,6 +447,57 @@ func TestLayout_ChargesTheShapingStateWhileItRuns(t *testing.T) {
 	}
 }
 
+// TestLayout_RunTallyCountsTheRunsCharged pins [limits.WithRunTally]: a
+// tally counts what a layout charges for its glyph runs, that of a
+// paragraph's lines included, and nothing under [limits.WithLayoutRuns],
+// which charges none.
+func TestLayout_RunTallyCountsTheRunsCharged(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t, sansFamily()...)
+	text := strings.Repeat("AB ", 1000)
+	for _, uncharged := range []bool{false, true} {
+		ctx, _, done := limits.WithBudget(context.Background(), models.Limits{})
+		defer done()
+		if uncharged {
+			ctx = limits.WithLayoutRuns(ctx)
+		}
+		var tally limits.RunTally
+		ctx = limits.WithRunTally(ctx, &tally)
+		lines, _, err := f.Layout(ctx, []Run{{Text: text, Style: style()}}, 100, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var runs, glyphs int64
+		for _, l := range lines {
+			for _, r := range l.Runs {
+				if len(r.Glyphs) > 0 {
+					runs, glyphs = runs+1, glyphs+int64(len(r.Glyphs))
+				}
+			}
+		}
+		p, _, err := f.Shape(ctx, []ParagraphRun{{Text: text, Style: style()}}, ParagraphOptions{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		// A line tried and dropped is charged as one kept.
+		for range 2 {
+			for _, sp := range p.Line(0, p.Len(), false).Spans {
+				if sp.Text != nil && len(sp.Text.Glyphs) > 0 {
+					runs, glyphs = runs+1, glyphs+int64(len(sp.Text.Glyphs))
+				}
+			}
+		}
+		p.Release()
+		want := limits.TextCost(runs, glyphs)
+		if uncharged {
+			want = 0
+		}
+		if got := tally.Charged(); got != want {
+			t.Errorf("uncharged %v: tally %d bytes, want %d", uncharged, got, want)
+		}
+	}
+}
+
 // TestLayout_ChargeCoversShortRuns holds [limits.TextCost] to what the
 // runs of one-word lines hold: a run of two or three glyphs holds more in
 // its typeset.Text than in its glyphs, and the charge covers both.

@@ -163,15 +163,18 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 // without what c leaves out of them, and reports whether c left anything
 // out ([pageCull.part]).
 //
-// The picture lays its text out uncharged ([limits.WithLayoutRuns]), and
-// the page is charged the glyph runs it keeps ([typeset.TextHeld]), which
-// it gives back as it is handed over: a picture drawn on each page it
-// reaches lays all its text out on each, and the runs a page leaves out
-// would otherwise stay charged until the conversion ends. draw charges
-// the runs a part at a time as it lays them out, and the page gives back
-// the charge of those it leaves out, so that the text of a large drawing
-// is not held whole uncharged. A refused charge stops the conversion at
-// its next checkpoint.
+// The page ends charged for the glyph runs it keeps ([typeset.TextHeld]),
+// which it gives back as it is handed over: a picture drawn on each page
+// it reaches lays all its text out on each, and the runs a page leaves
+// out would otherwise stay charged until the conversion ends. The runs
+// are charged as they are laid out, so that a large drawing's text is
+// never held uncharged, and a refused charge stops the conversion at its
+// next checkpoint. draw charges the runs it returns, and the page gives
+// back the charge of those it leaves out. A picture's runs the text stack
+// charges; the page counts those charges ([limits.WithRunTally]), gives
+// them back and takes the charge of the runs it keeps instead: a picture
+// drawn from its cache lays nothing out, and a layout that tries lines
+// charges the runs it drops.
 //
 // # Corpus evidence
 //
@@ -184,14 +187,19 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 //     over one page, laid out whole uncharged, took 2.9 GB of memory
 //     before it was refused; charged a box at a time, it is refused at
 //     1.6 GB, as when every run stayed charged.
+//   - probe, xlsx: a chart whose drawing part groups 5,000 such text boxes
+//     in one anchor, laid out uncharged, took 2.9 GB before it was
+//     refused; charged by the text stack, it is refused at 1.6 GB.
 func (b *pageBuilder) vector(pic *layout.Picture, draw func(context.Context, typeset.Rect) []typeset.Fragment, r, shown typeset.Rect, c pageCull) ([]typeset.Fragment, bool) {
-	ctx, mem := limits.WithLayoutRuns(b.ctx), limits.BudgetFrom(b.ctx)
+	mem := limits.BudgetFrom(b.ctx)
 	if draw == nil {
-		content, culled := c.part(pic.Vector(ctx, r), typeset.Identity, shown)
+		var laid limits.RunTally
+		content, culled := c.part(pic.Vector(limits.WithRunTally(b.ctx, &laid), r), typeset.Identity, shown)
+		mem.Release(laid.Charged())
 		mem.Take(1, typeset.TextHeld(&typeset.Page{Content: content}), "glyph runs")
 		return content, culled
 	}
-	frags := draw(ctx, r)
+	frags := draw(limits.WithLayoutRuns(b.ctx), r)
 	content, culled := c.part(frags, typeset.Identity, shown)
 	if culled {
 		mem.Release(typeset.TextHeld(&typeset.Page{Content: frags}) - typeset.TextHeld(&typeset.Page{Content: content}))

@@ -25,13 +25,19 @@ func (s *pageSink) Page(context.Context, *typeset.Page) error { s.pages++; retur
 // a text box drawn on each of the pages it crosses lays all its lines out
 // on each, and a page that leaves out the lines it does not show gives
 // their charge back, so a conversion that hands its pages over holds
-// nothing of the text once it ends, as if the box held no text. A box
-// drawn by a function that charges its runs as it lays them out
-// ([Drawing.Draw]) gives the same back.
+// nothing of the text once it ends, as if the box held no text: a box
+// whose text the text stack charges, one drawn by a function that charges
+// its runs as it lays them out ([Drawing.Draw]), and one that draws its
+// runs from a cache, laying out nothing after the first page.
 func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 	fonts := pinnedFonts(t)
-	held := func(lines int, charged bool) (int64, int) {
+	held := func(lines int, mode string) (int64, int) {
+		charged := mode == "charged as drawn"
+		var cache []typeset.Fragment
 		vector := func(ctx context.Context, r typeset.Rect) []typeset.Fragment {
+			if mode == "cached" && cache != nil {
+				return cache
+			}
 			var out []typeset.Fragment
 			for i := range lines {
 				ls, _, err := fonts.Layout(ctx, []text.Run{{Text: fmt.Sprintf("Line %d of the box", i), Style: text.Style{Size: 10, Families: []string{"Liberation Sans"}, Color: typeset.Black}}}, r.Width, text.Options{})
@@ -49,6 +55,7 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 					}
 				}
 			}
+			cache = out
 			return out
 		}
 		d := Drawing{From: Anchor{}, Width: 300, Height: 12 * 300, Name: "Box", Alt: "Box", Picture: &layout.Picture{Width: 1, Height: 1, Vector: vector}, Shape: true}
@@ -64,14 +71,14 @@ func TestConvert_ShapeTextHeldByThePagesItShows(t *testing.T) {
 		}
 		return mem.Held(), sink.pages
 	}
-	for _, charged := range []bool{false, true} {
-		empty, _ := held(0, charged)
-		got, pages := held(300, charged)
+	for _, mode := range []string{"laid out", "charged as drawn", "cached"} {
+		empty, _ := held(0, mode)
+		got, pages := held(300, mode)
 		if pages < 4 {
 			t.Fatalf("%d pages, want the box across 4 or more", pages)
 		}
 		if got != empty {
-			t.Errorf("charged as drawn %v: %d bytes held after the conversion, %d without the box's text", charged, got, empty)
+			t.Errorf("%s: %d bytes held after the conversion, %d without the box's text", mode, got, empty)
 		}
 	}
 }
