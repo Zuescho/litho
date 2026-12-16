@@ -223,6 +223,27 @@ func closingPunct(r rune) bool {
 	return false
 }
 
+// narrowsBefore reports whether an opening quotation mark of rune r,
+// advance adv and size points, not the first of its line, gives up the
+// blank half before its glyph under css.Style.CompressPunctuation, as
+// a closing punctuation gives up its own ([compressible]): one drawn at
+// least nine tenths of an em wide.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d72b-docx-open-quote-legacy, SimSun 10.5 points under
+//     useFELayout with no compatibility mode: a line of 40 ems in a room
+//     1.75, 3.5 or 5.25 points short, its one punctuation “ or ‘ of
+//     SimSun (w:hint eastAsia) after an ideograph, keeps its 40th
+//     character and draws the quotation mark 1.69 to 5.25 points left of
+//     its natural place; after a fullwidth comma the pair narrows by 5.25
+//     points; one that starts the line narrows not, the line breaking
+//     before its 40th character. Short lines draw “ and ‘ full width
+//     after an ideograph, a comma, a full stop or another quotation mark.
+func narrowsBefore(r rune, adv, size float64) bool {
+	return (r == '“' || r == '‘') && size > 0 && adv >= 0.9*size
+}
+
 // compressible reports whether a character of rune r, advance adv and
 // size points narrows under css.Style.CompressPunctuation: a closing
 // punctuation drawn at least nine tenths of an em wide, a quotation mark
@@ -252,7 +273,7 @@ func punctRoom(p *ifcPara, w []float64, from, to int) float64 {
 	room, most := 0.0, 0.0
 	for i := from; i < to; i++ {
 		size := p.styleAt(i).FontSize
-		if compressible(p.p.Rune(i), w[i], size) {
+		if compressible(p.p.Rune(i), w[i], size) || i > from && narrowsBefore(p.p.Rune(i), w[i], size) {
 			room += float64(size / 2)
 			most = max(most, size/2)
 		}
@@ -288,7 +309,7 @@ func pullsIn(p *ifcPara, start, end int, over float64, root *box) bool {
 	}
 	room := 0.0
 	for i := start; i < last; i++ {
-		if size := p.styleAt(i).FontSize; compressible(p.p.Rune(i), p.p.Advance(i), size) {
+		if size := p.styleAt(i).FontSize; compressible(p.p.Rune(i), p.p.Advance(i), size) || i > start && narrowsBefore(p.p.Rune(i), p.p.Advance(i), size) {
 			room += float64(size / 2)
 		}
 	}
@@ -336,9 +357,10 @@ func (e *engine) compressBreak(p *ifcPara, w []float64, start, end int, x0, avai
 }
 
 // compress narrows the compressible punctuation of l before its last
-// character by need points in all, in equal parts of at most half an em
-// each (css.Style.CompressPunctuation), and reports whether it found
-// any.
+// character, and the blank before an opening quotation mark that does
+// not start it ([narrowsBefore]), by need points in all, in equal parts
+// of at most half an em each (css.Style.CompressPunctuation), and
+// reports whether it found any.
 func (s *inlineState) compress(l *lineBox, need float64) bool {
 	cls := lineClusters(l)
 	last := len(cls) - 1
@@ -346,11 +368,28 @@ func (s *inlineState) compress(l *lineBox, need float64) bool {
 		last--
 	}
 	opp := make([]bool, len(cls))
+	// half holds the most each narrowing gives up, at the cluster after
+	// which it narrows: a closing punctuation's own, an opening quotation
+	// mark's the one before it.
+	half := make([]float64, len(cls))
+	n := make([]float64, len(cls))
 	count := 0
 	for k := range max(last, 0) {
 		c := cls[k]
-		if c.it.text != nil && !c.sep && c.g0 == c.g1 && compressible(c.r, clusterWidth(c), c.it.text.Size) {
-			opp[k] = true
+		if c.it.text == nil || c.sep || c.g0 != c.g1 {
+			continue
+		}
+		size := c.it.text.Size
+		at := -1
+		if compressible(c.r, clusterWidth(c), size) {
+			at = k
+		} else if k > 0 && narrowsBefore(c.r, clusterWidth(c), size) {
+			at = k - 1
+		}
+		if at >= 0 {
+			opp[at] = true
+			half[at] += float64(size / 2)
+			n[at]++
 			count++
 		}
 	}
@@ -360,7 +399,7 @@ func (s *inlineState) compress(l *lineBox, need float64) bool {
 	add := make([]float64, len(cls))
 	for k := range cls {
 		if opp[k] {
-			add[k] = -min(need/float64(count), cls[k].it.text.Size/2)
+			add[k] = -min(need/float64(count)*n[k], half[k])
 		}
 	}
 	spreadExtras(l, cls, opp, add, false)

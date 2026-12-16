@@ -211,6 +211,8 @@ func TestLineBreak_CompressPunctuation(t *testing.T) {
 		{"lacking more than half an em", sty(compress), 34, "漢，漢漢漢", []string{"漢，漢", "漢漢"}, 20},
 		{"half an em in all", sty(compress), 34, "漢，，漢漢", []string{"漢，，", "漢漢"}, 20},
 		{"not from the last character", sty(compress), 35, "漢漢漢）漢", []string{"漢漢", "漢）漢"}, 10},
+		{"from an opening quotation mark", sty(compress), 35, "漢“漢漢漢", []string{"漢“漢漢", "漢"}, 25},
+		{"not from one that starts the line", sty(compress), 35, "“漢漢漢漢", []string{"“漢漢", "漢漢"}, 20},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
