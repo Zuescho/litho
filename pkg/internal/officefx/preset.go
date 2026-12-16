@@ -188,6 +188,25 @@ func PresetUnder(src *Source, p *css.OfficePreset) (copies []typeset.Fragment, o
 	return copies, true
 }
 
+// PresetMaps returns the maps through which [PresetUnder] draws the
+// copies of the preset shadow p of src, in paint order: none for a source
+// of no silhouette or a preset [PresetCopies] does not know.
+func PresetMaps(src *Source, p *css.OfficePreset) []typeset.Matrix {
+	shadows, _, ok := PresetCopies(p)
+	if !ok || len(src.Paths) == 0 {
+		return nil
+	}
+	b := pathBounds(src.Paths)
+	if !usable(b) {
+		return nil
+	}
+	out := make([]typeset.Matrix, len(shadows))
+	for i := range shadows {
+		out[i] = shadowMatrix(&shadows[i], b)
+	}
+	return out
+}
+
 // maxRecolorDepth bounds the groups [Recolor] descends. Anti-DoS guard,
 // not spec-mandated: the converters nest groups
 // [limits.MaxSourceGroupDepth] deep, and a shape adds a few of its own.

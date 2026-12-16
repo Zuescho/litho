@@ -102,33 +102,7 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 			continue
 		}
 		box := l.box(rect)
-		var content []typeset.Fragment
-		var paths []effect.Path
-		if l.pic != nil {
-			if l.pic.Source != nil {
-				content = []typeset.Fragment{&typeset.Image{Rect: box, Source: l.pic.Source}}
-			}
-			paths = []effect.Path{{Ops: ooxml.RectPath(box).Ops}}
-		} else {
-			for _, f := range opaque(l.style.Paint(l.geom, box)) {
-				p, ok := f.(*typeset.Path)
-				if !ok {
-					continue
-				}
-				content = append(content, p)
-				if p.Fill != nil {
-					rule := effect.NonZero
-					if p.Fill.Rule == typeset.EvenOdd {
-						rule = effect.EvenOdd
-					}
-					paths = append(paths, effect.Path{Ops: p.Ops, Rule: rule})
-				}
-				if p.Stroke != nil {
-					paths = append(paths, effect.Path{Ops: p.Ops, Width: max(p.Stroke.Width, 0.1)})
-				}
-			}
-		}
-		src := &officefx.Source{Paths: paths, Bounds: box, Content: content}
+		src := l.effectSource(box)
 		frags, notes, err := officefx.Under(ctx, src, l.fx, pixels)
 		if l.fx.Preset != nil && err == nil {
 			copies, _ := officefx.PresetUnder(src, l.fx.Preset)
@@ -162,4 +136,37 @@ func underEffects(ctx context.Context, leaves []leaf, rect typeset.Rect, pixels 
 		}
 	}
 	return out
+}
+
+// effectSource returns what the effects of a leaf whose box is box are
+// drawn from ([underEffects]): a picture's box, or a shape's fills and
+// outlines, as its silhouette and its content.
+func (l *leaf) effectSource(box typeset.Rect) *officefx.Source {
+	var content []typeset.Fragment
+	var paths []effect.Path
+	if l.pic != nil {
+		if l.pic.Source != nil {
+			content = []typeset.Fragment{&typeset.Image{Rect: box, Source: l.pic.Source}}
+		}
+		paths = []effect.Path{{Ops: ooxml.RectPath(box).Ops}}
+	} else {
+		for _, f := range opaque(l.style.Paint(l.geom, box)) {
+			p, ok := f.(*typeset.Path)
+			if !ok {
+				continue
+			}
+			content = append(content, p)
+			if p.Fill != nil {
+				rule := effect.NonZero
+				if p.Fill.Rule == typeset.EvenOdd {
+					rule = effect.EvenOdd
+				}
+				paths = append(paths, effect.Path{Ops: p.Ops, Rule: rule})
+			}
+			if p.Stroke != nil {
+				paths = append(paths, effect.Path{Ops: p.Ops, Width: max(p.Stroke.Width, 0.1)})
+			}
+		}
+	}
+	return &officefx.Source{Paths: paths, Bounds: box, Content: content}
 }

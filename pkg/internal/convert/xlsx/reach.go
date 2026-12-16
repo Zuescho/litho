@@ -12,15 +12,15 @@ import (
 // reach returns the [sheet.Drawing.Reach] of a drawing of leaves, nil when
 // none of them paints past the anchor's box: a turned leaf or one under a
 // 3-D camera ([leaf.whole]), an outlined shape, whose outline's outer half
-// Excel prints past the box, and an outer shadow. Excel prints every page
-// these reach, as far as they paint.
+// Excel prints past the box, and an outer or a preset shadow. Excel
+// prints every page these reach, as far as they paint.
 //
 // The box is what the leaves paint, as [reader.composite] draws them: a
 // shape's geometry and outline, a picture's box, an extrusion's walls,
 // under the leaf's turn or its camera, the leaves that are not drawn whole
-// within their clip; an outer shadow is that silhouette through the
-// shadow's map before its blur. A shape's text, a glow, a soft edge, a
-// reflection, a preset shadow and a shadow's blur are not counted. The
+// within their clip, and what their effects paint ([leaf.effectInk]). A
+// shape's text, a glow, a soft edge, a reflection and a shadow's blur are
+// not counted. The
 // anchors' box itself is not: a turned shape's anchor holds its unturned
 // box, which can end past a break that nothing it paints reaches, and a
 // turned ellipse counts by its curve, not by its turned box.
@@ -56,7 +56,7 @@ func reach(leaves []leaf, grow float64) func(typeset.Rect) (typeset.Rect, bool) 
 	paints := false
 	for i := range leaves {
 		l := &leaves[i]
-		if l.whole() || (l.fx != nil && l.fx.Shadow != nil) || (l.geom != nil && grow > 0) {
+		if l.whole() || l.paintsEffects() || (l.geom != nil && grow > 0) {
 			paints = true
 			break
 		}
@@ -115,10 +115,41 @@ func (l *leaf) paintedInk(b *ink, rect, clip typeset.Rect) {
 		painted.cut(clip)
 	}
 	b.join(painted)
-	// The effects are drawn past the clip ([underEffects]).
-	if l.fx != nil && l.fx.Shadow != nil {
-		if sm, ok := officefx.ShadowMap(l.fx.Shadow, box); ok {
+	if l.fx != nil {
+		l.effectInk(b, content, box, m)
+	}
+}
+
+// paintsEffects reports a leaf whose effects paint past its silhouette:
+// an outer shadow or a preset shadow.
+func (l *leaf) paintsEffects() bool {
+	return l.fx != nil && (l.fx.Shadow != nil || l.fx.Preset != nil)
+}
+
+// effectInk adds to b the bounds of what the effects of a leaf whose box
+// is box and whose content is content paint under the leaf's transform
+// m, past the clip, as [underEffects] draws them: an outer shadow's
+// silhouette through the shadow's map before its blur, and the copies of
+// a preset shadow through theirs ([officefx.PresetMaps]).
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x62a-painted-extent-rest prints a second page for
+//     the preset shadow shdw1 moved 40 points down from a rectangle that
+//     ends 5.5 points above the break: its ink reaches 35.2 points below
+//     the second page's top margin, as a hard outer shadow moved 40
+//     points does in x61a-painted-extent.
+func (l *leaf) effectInk(b *ink, content []typeset.Fragment, box typeset.Rect, m typeset.Matrix) {
+	fx := l.fx
+	if fx.Shadow != nil {
+		if sm, ok := officefx.ShadowMap(fx.Shadow, box); ok {
 			b.add(content, mulMatrix(m, sm), 0)
+		}
+	}
+	if fx.Preset != nil {
+		src := l.effectSource(box)
+		for _, pm := range officefx.PresetMaps(src, fx.Preset) {
+			b.add(src.Content, mulMatrix(m, pm), 0)
 		}
 	}
 }

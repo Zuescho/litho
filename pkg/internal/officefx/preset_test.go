@@ -197,3 +197,38 @@ func TestPresetUnder_PaintsVectorCopies(t *testing.T) {
 		t.Errorf("no silhouette: %d copies, ok %v, want none, ok", len(copies), ok)
 	}
 }
+
+// TestPresetMaps locks the maps of a preset's copies to those PresetUnder
+// draws them through: shdw20 mirrors about the bottom of the bounds, the
+// line's outer edge at 31; shdw13 has two copies; an unknown preset and a
+// source of no silhouette have none.
+func TestPresetMaps(t *testing.T) {
+	t.Parallel()
+	rect := []typeset.PathOp{
+		{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: 10, Y: 10}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50, Y: 10}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 50, Y: 30}}},
+		{Kind: typeset.LineTo, P: [3]typeset.Point{{X: 10, Y: 30}}},
+		{Kind: typeset.ClosePath},
+	}
+	src := &Source{Paths: []effect.Path{{Ops: rect}, {Ops: rect, Width: 2}}, Bounds: typeset.Rect{X: 10, Y: 10, Width: 40, Height: 20}}
+	red := css.Color{R: 1, A: 1}
+	maps := PresetMaps(src, &css.OfficePreset{Name: "shdw20", Color: red})
+	if len(maps) != 1 {
+		t.Fatalf("%d maps, want 1", len(maps))
+	}
+	for _, c := range [][3]float64{{10, 10, 52}, {50, 30, 32}} {
+		if _, y := apply(maps[0], c[0], c[1]); math.Abs(y-c[2]) > 1e-9 {
+			t.Errorf("(%g, %g) maps to y %g, want %g", c[0], c[1], y, c[2])
+		}
+	}
+	if got := len(PresetMaps(src, &css.OfficePreset{Name: "shdw13", Color: red, Dist: 2})); got != 2 {
+		t.Errorf("shdw13: %d maps, want 2", got)
+	}
+	if got := PresetMaps(src, &css.OfficePreset{Name: "shdw99", Color: red}); got != nil {
+		t.Errorf("unknown preset: %v, want none", got)
+	}
+	if got := PresetMaps(&Source{}, &css.OfficePreset{Name: "shdw1", Color: red}); got != nil {
+		t.Errorf("no silhouette: %v, want none", got)
+	}
+}

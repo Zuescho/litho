@@ -58,6 +58,17 @@ func TestRead_DrawingReach(t *testing.T) {
 			want:  &typeset.Rect{Width: w, Height: h + 40},
 		},
 		{
+			name: "preset shadow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
+			extra: `<a:effectLst><a:prstShdw prst="shdw1" dist="508000" dir="5400000"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>`,
+			want:  &typeset.Rect{Width: w, Height: h + 40},
+		},
+		{
+			// shdw20 mirrors the shape about its bottom edge.
+			name: "mirrored preset shadow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
+			extra: `<a:effectLst><a:prstShdw prst="shdw20" dist="0" dir="0"><a:srgbClr val="000000"/></a:prstShdw></a:effectLst>`,
+			want:  &typeset.Rect{Width: w, Height: 2 * h},
+		},
+		{
 			name: "outline", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`, line: 24,
 			want: &typeset.Rect{X: -12, Y: -12, Width: w + 24, Height: h + 24},
 		},
