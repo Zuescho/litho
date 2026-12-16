@@ -2348,6 +2348,12 @@ func equalOffice(a, b *Office) bool {
 	if a.FrameWrap != b.FrameWrap {
 		return false
 	}
+	if a.OfficeUnderline != b.OfficeUnderline {
+		return false
+	}
+	if uint64(math.Float32bits(a.OfficeUnderlineUnit)) != uint64(math.Float32bits(b.OfficeUnderlineUnit)) {
+		return false
+	}
 	for i1 := range a.WrapGap {
 		if math.Float64bits(a.WrapGap[i1]) != math.Float64bits(b.WrapGap[i1]) {
 			return false
@@ -2479,6 +2485,8 @@ func equalOffice(a, b *Office) bool {
 // hashOffice folds every field of x into h.
 func hashOffice(h uint64, x *Office) uint64 {
 	h = mix(h, uint64(x.FrameWrap))
+	h = mix(h, uint64(x.OfficeUnderline))
+	h = mix(h, uint64(math.Float32bits(x.OfficeUnderlineUnit)))
 	for i1 := range x.WrapGap {
 		h = mix(h, math.Float64bits(x.WrapGap[i1]))
 	}

@@ -948,6 +948,10 @@ type RunStyle struct {
 	Underline      bool
 	UnderlineStyle css.DecorationStyle
 	UnderlineHeavy bool
+	// UnderlineOffice is the PowerPoint kind the underline is drawn in
+	// under PowerPoint's rules ([css.Office.OfficeUnderline]), none for
+	// the geometry of its style.
+	UnderlineOffice css.OfficeUnderline
 	// UnderlineColor fills the underline apart from the text, a zero
 	// alpha for the text's colour (ECMA-376 Part 1, 21.1.2.3 uFill);
 	// UnderlineWidth and UnderlineLineColor are the line drawn around it,

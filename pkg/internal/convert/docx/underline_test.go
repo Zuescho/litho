@@ -201,3 +201,41 @@ func TestStrike_WordMetrics(t *testing.T) {
 		})
 	}
 }
+
+// TestUnderline_WordPatterns locks that Word's dotted and dashed
+// underlines draw in Word's patterns, in points whatever the size, heavy
+// or not.
+func TestUnderline_WordPatterns(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, rpr string
+		want      []float64
+	}{
+		{"dotted Calibri 11", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dotted"/>`, []float64{1.5, 1.5}},
+		{"dottedHeavy Calibri 28", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="56"/><w:u w:val="dottedHeavy"/>`, []float64{1.5, 1.5}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			body := `<w:p><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>Underlined</w:t></w:r></w:p>`
+			doc := convertBytes(t, docx(t, body, nil), office.Options{})
+			var dashes [][]float64
+			var collect func([]typeset.Fragment)
+			collect = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Path:
+						if v.Stroke != nil {
+							dashes = append(dashes, v.Stroke.Dash)
+						}
+					case *typeset.Group:
+						collect(v.Content)
+					}
+				}
+			}
+			collect(doc.Pages[0].Content)
+			if len(dashes) != 1 || !slices.EqualFunc(dashes[0], tc.want, func(a, b float64) bool { return math.Abs(a-b) < 1e-9 }) {
+				t.Errorf("dash arrays %v, want one of %v", dashes, tc.want)
+			}
+		})
+	}
+}

@@ -277,6 +277,17 @@ type Office struct {
 	// [FrameWrapThrough], lets the text run under or over the box, the
 	// box taking no room. See [FrameWrap] for the modes.
 	FrameWrap FrameWrap
+	// OfficeUnderline draws the underline of the inline box that sets it
+	// in the geometry an Office application gives the kind it names,
+	// where [Style.TextDecorationStyle] otherwise takes the user agent's.
+	// The underline keeps its place and thickness; the zero value draws
+	// it by its decoration style.
+	OfficeUnderline OfficeUnderline
+	// OfficeUnderlineUnit is the length, in points, the kinds of
+	// OfficeUnderline that PowerPoint measures in its single underline's
+	// thickness are measured in. It is positive and finite for those
+	// kinds; 0 takes the decoration's thickness.
+	OfficeUnderlineUnit float32
 	// WrapGap is the room the text keeps from the border box of a
 	// wrapped box ([Office.FrameWrap]), in points, indexed by [Side],
 	// each finite and at least 0: the frame's fo:margin (ODF 1.3 Part 3,
@@ -701,4 +712,22 @@ const (
 	// wrapText bothSides (ECMA-376 Part 1, 20.4.3.7 ST_WrapText): a line
 	// beside the box breaks into a piece on each side.
 	FrameWrapBoth
+)
+
+// OfficeUnderline is an underline kind of an Office application
+// ([Office.OfficeUnderline]), named by the application and the kind:
+// Word's ST_Underline (ECMA-376 Part 1, 17.18.99) and PowerPoint's
+// ST_TextUnderlineType (20.1.10.82) share names whose geometry differs.
+type OfficeUnderline uint8
+
+// The Office underline kinds.
+const (
+	// OfficeUnderlineNone draws the underline by its decoration style.
+	OfficeUnderlineNone OfficeUnderline = iota
+	// WordDotted is Word's dotted and dottedHeavy: dots and gaps of a
+	// point and a half, whatever the size.
+	WordDotted
+	// PowerPointDotted is PowerPoint's dotted and dottedHeavy: dots and
+	// gaps of one unit ([Office.OfficeUnderlineUnit]).
+	PowerPointDotted
 )

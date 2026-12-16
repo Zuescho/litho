@@ -140,6 +140,11 @@ type deco struct {
 	// throughThick its thickness, in points, valid when throughThick is
 	// positive ([css.Style.LineThroughOffset]).
 	through, throughThick float64
+	// office is the decorating box's Office underline kind and unit the
+	// length its pattern is measured in, in points, 0 for the
+	// decoration's thickness ([css.Office.OfficeUnderline]).
+	office css.OfficeUnderline
+	unit   float64
 }
 
 // The keyword thicknesses of a [deco].
@@ -165,6 +170,12 @@ func newDeco(origin *box, st *css.Style) deco {
 	}
 	if t := st.LineThroughThickness; t > 0 {
 		d.through, d.throughThick = float64(st.LineThroughOffset), float64(t)
+	}
+	if st.OfficeUnderline != css.OfficeUnderlineNone {
+		d.office = st.OfficeUnderline
+		if u := float64(st.OfficeUnderlineUnit); u > 0 && u < maxFontSize {
+			d.unit = u
+		}
 	}
 	return d
 }

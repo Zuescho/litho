@@ -2122,7 +2122,7 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 		if !ok {
 			continue
 		}
-		dl := decoLine{it: it, l: l, page: page, style: d.style, color: g.color, thick: g.thick, x0: p.decoStart(it, l, d), x: it.x, w: it.w}
+		dl := decoLine{it: it, l: l, page: page, style: d.style, color: g.color, thick: g.thick, x0: p.decoStart(it, l, d), x: it.x, w: it.w, office: d.office, unit: d.unit}
 		if sh != nil {
 			dl.dx, dl.dy = sh.x, sh.y
 		}
@@ -2457,6 +2457,11 @@ type decoLine struct {
 	zigzag bool
 	// skip are the glyph runs whose ink the line skips, nil for none.
 	skip []*lineItem
+	// office is the Office underline kind of the decorating box and unit
+	// the length its pattern is measured in, 0 for thick
+	// ([css.Office.OfficeUnderline]).
+	office css.OfficeUnderline
+	unit   float64
 }
 
 // decoLine paints one decoration line (CSS Text Decoration 3, 2.3): a
@@ -2557,6 +2562,9 @@ func (p *painter) decoLine(dl decoLine) {
 				dash = blinkDashes(w, thick)
 			}
 		}
+		if od := officeDashes(dl.office, dl.unit, thick); dl.under && od != nil {
+			dash = od
+		}
 		mid := top + float64(thick/2)
 		stroke([]typeset.PathOp{
 			{Kind: typeset.MoveTo, P: [3]typeset.Point{{X: x0, Y: mid}}},
@@ -2589,6 +2597,38 @@ func (p *painter) decoLine(dl decoLine) {
 	case css.DecorationSolid:
 		rect(top, thick)
 	}
+}
+
+// officeDashes returns the dash array, in points, of an underline of
+// Office kind k, thick points thick: Word's patterns in points whatever
+// the size and the thickness, PowerPoint's in units of its single
+// underline's thickness, unit points, or of thick for a unit of 0. The
+// pattern starts with a dash at the underline's start and is cut where
+// the underline ends. It returns nil for a kind of no dash pattern.
+//
+// # Corpus evidence
+//
+//   - litho/docx: run-underline, custom-xml-binding: Word draws Calibri
+//     11 dotted and dottedHeavy underlines as dots and gaps of 1.5
+//     points, the first dot at the run's start, the last cut at its end.
+//   - litho/pptx: text-character-format: PowerPoint draws Calibri 14
+//     dotted and dottedHeavy underlines as dots and gaps of 0.72 points,
+//     its single underline's thickness.
+//   - openxmlsdk/pptx: O14ISOStrict uDottedHeavy_rprU_UnderlineDottedHeavy
+//     prints its Calibri 18 dottedHeavy underline in dots and gaps of
+//     1.44 points, its single underline's thickness, 2.16 thick.
+func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
+	if unit <= 0 {
+		unit = thick
+	}
+	switch k {
+	case css.WordDotted:
+		return []float64{1.5, 1.5}
+	case css.PowerPointDotted:
+		return []float64{unit, unit}
+	case css.OfficeUnderlineNone:
+	}
+	return nil
 }
 
 // blinkDashes returns the dash array of a dashed decoration line w long

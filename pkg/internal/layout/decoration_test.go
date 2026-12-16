@@ -468,3 +468,73 @@ func TestTextDecoration_LineThroughIsBlinks(t *testing.T) {
 		}
 	}
 }
+
+// decoDashes returns the dash arrays of the paths of res's first page
+// stroked in c.
+func decoDashes(res *Result, c css.Color) [][]float64 {
+	want := typeset.Color{R: c.R, G: c.G, B: c.B, A: c.A}
+	var out [][]float64
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if v.Stroke != nil && v.Stroke.Color == want {
+					out = append(out, v.Stroke.Dash)
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(res.Pages[0].Content)
+	return out
+}
+
+// TestTextDecoration_OfficeUnderline checks that css.Office.OfficeUnderline
+// draws a dotted or dashed underline in its application's pattern: Word's
+// in points whatever the thickness, PowerPoint's in units of
+// OfficeUnderlineUnit, else of the thickness; an overline keeps the
+// decoration style's pattern.
+func TestTextDecoration_OfficeUnderline(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	tests := []struct {
+		name  string
+		style css.DecorationStyle
+		kind  css.OfficeUnderline
+		unit  float32
+		line  css.TextDecoration
+		want  []float64
+	}{
+		{"word dotted", css.DecorationDotted, css.WordDotted, 0, css.Underline, []float64{1.5, 1.5}},
+		{"word dotted heavy", css.DecorationDotted, css.WordDotted, 0.5, css.Underline, []float64{1.5, 1.5}},
+		{"powerpoint dotted", css.DecorationDotted, css.PowerPointDotted, 0.72, css.Underline, []float64{0.72, 0.72}},
+		{"powerpoint dotted of the thickness", css.DecorationDotted, css.PowerPointDotted, 0, css.Underline, []float64{2, 2}},
+		{"overline", css.DecorationDotted, css.WordDotted, 0, css.Overline, []float64{2, 2}},
+		{"none", css.DecorationDotted, css.OfficeUnderlineNone, 0, css.Underline, []float64{2, 2}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			st := sty(func(s *css.Style) {
+				s.FontSize = 20
+				s.TextDecoration = tt.line
+				s.TextDecorationStyle = tt.style
+				s.TextDecorationColor = lime
+				s.TextDecorationThickness = css.Pts(2)
+				s.TextDecorationSkipInk = css.SkipInkNone
+				s.OfficeUnderline = tt.kind
+				s.OfficeUnderlineUnit = tt.unit
+			})
+			res := runWith(t, doc(el(st, txt(st, "aaaa"))), Options{Page: page(200, 60)})
+			got := decoDashes(res, lime)
+			if len(got) != 1 || len(got[0]) != len(tt.want) {
+				t.Fatalf("dash arrays %v, want one of %v", got, tt.want)
+			}
+			for i := range tt.want {
+				if !near(got[0][i], tt.want[i]) {
+					t.Fatalf("dash array %v, want %v", got[0], tt.want)
+				}
+			}
+		})
+	}
+}

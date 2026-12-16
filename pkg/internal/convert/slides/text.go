@@ -1995,15 +1995,42 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 			st.TextUnderlineOffset, st.TextDecorationThickness = css.Pts(top), css.Pts(thick)
 		}
 	}
+	if rs.Underline && rs.UnderlineOffice != css.OfficeUnderlineNone && b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice {
+		st.OfficeUnderline = rs.UnderlineOffice
+		st.OfficeUnderlineUnit = float32(powerPointUnderlineUnit(st, rs.Bold))
+	}
 	return st
+}
+
+// powerPointUnderlineUnit returns the thickness, in points, of the single
+// underline PowerPoint draws under text of style st, bold or not: its
+// face's on
+// PowerPoint's grid ([officeface.Underline]), else a fifteenth of the
+// size on that grid. PowerPoint measures the patterns of its other
+// underline kinds in it, heavy or not.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: p58-pptx-underline-kinds: Calibri 12, 18, 36 and 54
+//     points draw dotDash, dotDotDash and dashLong and their heavy forms
+//     in units of 0.72, 1.44, 2.16 and 3.6 points, the thickness of the
+//     single underline at each size, the heavy lines thicker.
+func powerPointUnderlineUnit(st *css.Style, bold bool) float64 {
+	if len(st.FontFamilies) > 0 {
+		if _, thick, ok := officeface.Underline(st.FontFamilies[0], bold, st.FontSize, officeTextGrid); ok {
+			return thick
+		}
+	}
+	return max(officeGrid(st.FontSize/singleUnderline), officeTextGrid)
 }
 
 // powerPointSingleUnderline reports whether run style rs draws a plain
 // single underline under PowerPoint's rules, which PowerPoint places at
 // the face's own metrics on its grid ([officeface.Underline],
-// [officeTextGrid]): solid, neither heavy nor double nor wavy, without a
-// line of its own (uLn). Impress keeps the face's metrics, and the other
-// kinds their own geometry.
+// [officeTextGrid]): solid, or of a kind PowerPoint draws in a pattern of
+// its own ([RunStyle.UnderlineOffice]), not heavy, without a line of its
+// own (uLn). Impress keeps the face's metrics, and the other kinds their
+// own geometry.
 //
 // # Corpus evidence
 //
@@ -2014,9 +2041,11 @@ func (b *builder) inline(ps *css.Style, rs *RunStyle, k float64) *css.Style {
 //   - openxmlsdk/pptx, libreoffice/pptx: Calibri 6.5 to 44, Tahoma 10.8,
 //     Verdana bold 24 and Arial bold 18 underlines are whole steps of
 //     0.72 point thick and stand whole steps below the baseline.
+//   - litho/pptx: text-character-format: PowerPoint draws Calibri 14
+//     dotted underlines at its single underline's place and thickness.
 func (b *builder) powerPointSingleUnderline(rs *RunStyle) bool {
 	return b.doc != nil && b.doc.Fallback != text.FallbackLibreOffice && rs.Underline && !rs.UnderlineHeavy &&
-		rs.UnderlineStyle == css.DecorationSolid && !numeric.PositiveFinite(rs.UnderlineWidth)
+		(rs.UnderlineStyle == css.DecorationSolid || rs.UnderlineOffice != css.OfficeUnderlineNone) && !numeric.PositiveFinite(rs.UnderlineWidth)
 }
 
 // paragraph returns the block of the i-th of n paragraphs of body at the

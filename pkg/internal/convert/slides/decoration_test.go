@@ -85,3 +85,34 @@ func TestInline_PowerPointUnderline(t *testing.T) {
 func sameDim(a, b css.Dimension) bool {
 	return a.Kind == b.Kind && math.Abs(a.Value-b.Value) < 1e-6
 }
+
+// TestInline_PowerPointUnderlineKind locks that a run's PowerPoint
+// underline kind reaches the layout under PowerPoint's rules with the unit
+// its pattern is measured in, the single underline's thickness on the
+// 0.72-point grid, heavy or not, and that a kind that is not heavy lies at
+// the single underline's place; Impress keeps the decoration style's
+// pattern.
+func TestInline_PowerPointUnderlineKind(t *testing.T) {
+	t.Parallel()
+	ps := css.Initial()
+	powerPoint := &builder{doc: &Document{}}
+	impress := &builder{doc: &Document{Fallback: text.FallbackLibreOffice}}
+	for _, tc := range []struct {
+		name string
+		b    *builder
+		rs   RunStyle
+		kind css.OfficeUnderline
+		unit float32
+		top  css.Dimension
+	}{
+		{"dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Pts(2.16)},
+		{"heavy dotted Calibri 18", powerPoint, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineHeavy: true, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 1.44, css.Initial().TextUnderlineOffset},
+		{"dotted, unmeasured face", powerPoint, RunStyle{Families: []string{"Carlito"}, Size: 30, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.PowerPointDotted, 2.16, css.Initial().TextUnderlineOffset},
+		{"Impress", impress, RunStyle{Families: []string{"Calibri"}, Size: 18, Underline: true, UnderlineStyle: css.DecorationDotted, UnderlineOffice: css.PowerPointDotted}, css.OfficeUnderlineNone, 0, css.Initial().TextUnderlineOffset},
+	} {
+		st := tc.b.inline(ps, &tc.rs, 1)
+		if st.OfficeUnderline != tc.kind || math.Abs(float64(st.OfficeUnderlineUnit-tc.unit)) > 1e-5 || !sameDim(st.TextUnderlineOffset, tc.top) {
+			t.Errorf("%s: kind %v unit %v offset %+v, want %v %v %+v", tc.name, st.OfficeUnderline, st.OfficeUnderlineUnit, st.TextUnderlineOffset, tc.kind, tc.unit, tc.top)
+		}
+	}
+}

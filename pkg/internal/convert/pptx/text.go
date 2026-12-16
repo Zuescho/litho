@@ -990,6 +990,18 @@ func underline(v string) (bool, css.DecorationStyle, bool) {
 	return true, css.DecorationSolid, false
 }
 
+// underlineKind returns the PowerPoint underline kind of an
+// ST_TextUnderlineType (ECMA-376 Part 1, 20.1.10.82) whose geometry is
+// PowerPoint's own ([slides.RunStyle.UnderlineOffice]): its pattern is the
+// same, heavy or not.
+func underlineKind(v string) css.OfficeUnderline {
+	switch v {
+	case "dotted", "dottedHeavy":
+		return css.PowerPointDotted
+	}
+	return css.OfficeUnderlineNone
+}
+
 // hasText reports whether a run holds text.
 func hasText(runs []slides.Run) bool {
 	for _, r := range runs {
@@ -1040,6 +1052,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	}
 	if v, ok := c.attr("u"); ok {
 		s.Underline, s.UnderlineStyle, s.UnderlineHeavy = underline(v)
+		s.UnderlineOffice = underlineKind(v)
 		switch v {
 		case "dashLong", "dashLongHeavy", "dotDash", "dotDashHeavy", "dotDotDash", "dotDotDashHeavy":
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a "+v+" underline is drawn dashed")

@@ -178,6 +178,17 @@ func wordSingleUnderline(style string) bool {
 	return false
 }
 
+// wordUnderlineKind returns the Word underline kind of an ST_Underline
+// (ECMA-376 Part 1, 17.18.99) whose geometry is Word's own
+// ([css.Office.OfficeUnderline]): its pattern is the same, heavy or not.
+func wordUnderlineKind(style string) css.OfficeUnderline {
+	switch style {
+	case "dotted", "dottedHeavy":
+		return css.WordDotted
+	}
+	return css.OfficeUnderlineNone
+}
+
 // applyRun sets the character properties of r on st (ECMA-376 Part 1,
 // 17.3.2), which already holds the paragraph's inherited properties.
 // lineMult is the paragraph's proportional line spacing, 0 for none.
@@ -210,8 +221,10 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	st.TextDecorationThickness = css.Dimension{Kind: css.Auto}
 	st.TextUnderlineOffset = css.Dimension{Kind: css.Auto}
 	st.LineThroughOffset, st.LineThroughThickness = 0, 0
+	st.OfficeUnderline, st.OfficeUnderlineUnit = css.OfficeUnderlineNone, 0
 	if u := r.underline; u != nil && u.style != "none" && u.style != "" {
 		st.TextDecoration |= css.Underline
+		st.OfficeUnderline = wordUnderlineKind(u.style)
 		switch {
 		case strings.HasPrefix(u.style, "double"):
 			st.TextDecorationStyle = css.DecorationDouble

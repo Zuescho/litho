@@ -2083,29 +2083,33 @@ func TestText_UnderlineAndStrikeStyles(t *testing.T) {
 		on    bool
 		style css.DecorationStyle
 		heavy bool
+		kind  css.OfficeUnderline
 	}{
-		{"none", false, css.DecorationSolid, false},
-		{"sng", true, css.DecorationSolid, false},
-		{"words", true, css.DecorationSolid, false},
-		{"dbl", true, css.DecorationDouble, false},
-		{"heavy", true, css.DecorationSolid, true},
-		{"dotted", true, css.DecorationDotted, false},
-		{"dottedHeavy", true, css.DecorationDotted, true},
-		{"dash", true, css.DecorationDashed, false},
-		{"dashHeavy", true, css.DecorationDashed, true},
-		{"dashLong", true, css.DecorationDashed, false},
-		{"dashLongHeavy", true, css.DecorationDashed, true},
-		{"dotDash", true, css.DecorationDashed, false},
-		{"dotDashHeavy", true, css.DecorationDashed, true},
-		{"dotDotDash", true, css.DecorationDashed, false},
-		{"dotDotDashHeavy", true, css.DecorationDashed, true},
-		{"wavy", true, css.DecorationWavy, false},
-		{"wavyHeavy", true, css.DecorationWavy, true},
-		{"wavyDbl", true, css.DecorationWavy, false},
+		{"none", false, css.DecorationSolid, false, css.OfficeUnderlineNone},
+		{"sng", true, css.DecorationSolid, false, css.OfficeUnderlineNone},
+		{"words", true, css.DecorationSolid, false, css.OfficeUnderlineNone},
+		{"dbl", true, css.DecorationDouble, false, css.OfficeUnderlineNone},
+		{"heavy", true, css.DecorationSolid, true, css.OfficeUnderlineNone},
+		{"dotted", true, css.DecorationDotted, false, css.PowerPointDotted},
+		{"dottedHeavy", true, css.DecorationDotted, true, css.PowerPointDotted},
+		{"dash", true, css.DecorationDashed, false, css.OfficeUnderlineNone},
+		{"dashHeavy", true, css.DecorationDashed, true, css.OfficeUnderlineNone},
+		{"dashLong", true, css.DecorationDashed, false, css.OfficeUnderlineNone},
+		{"dashLongHeavy", true, css.DecorationDashed, true, css.OfficeUnderlineNone},
+		{"dotDash", true, css.DecorationDashed, false, css.OfficeUnderlineNone},
+		{"dotDashHeavy", true, css.DecorationDashed, true, css.OfficeUnderlineNone},
+		{"dotDotDash", true, css.DecorationDashed, false, css.OfficeUnderlineNone},
+		{"dotDotDashHeavy", true, css.DecorationDashed, true, css.OfficeUnderlineNone},
+		{"wavy", true, css.DecorationWavy, false, css.OfficeUnderlineNone},
+		{"wavyHeavy", true, css.DecorationWavy, true, css.OfficeUnderlineNone},
+		{"wavyDbl", true, css.DecorationWavy, false, css.OfficeUnderlineNone},
 	} {
 		on, style, heavy := underline(tc.u)
 		if on != tc.on || style != tc.style || heavy != tc.heavy {
 			t.Errorf("u=%s: %v %v %v, want %v %v %v", tc.u, on, style, heavy, tc.on, tc.style, tc.heavy)
+		}
+		if kind := underlineKind(tc.u); kind != tc.kind {
+			t.Errorf("u=%s: kind %v, want %v", tc.u, kind, tc.kind)
 		}
 	}
 	doc, _ := readDeck(t, testDeck{slides: []testSlide{{
