@@ -247,15 +247,47 @@ var metricAliasGroups = [][][]string{
 	{{"New Century Schoolbook", "Century Schoolbook", "C059", "Century Schoolbook URW", "Century Schoolbook L", "TeX Gyre Schola"}},
 }
 
+// equivalentGroups are, as clusters of [metricAliasGroups], the Microsoft
+// families fontconfig gives no metric alias and the free families that
+// carry their advance widths: text set in the free face breaks its lines
+// where Office breaks them in the Microsoft face.
+//
+// # Corpus evidence
+//
+//   - The Office references of litho/docx, libreoffice/docx,
+//     openxmlsdk/docx, poi/docx and the pptx and xlsx corpora: every
+//     character a print draws in the Microsoft face, its advance read from
+//     the program the print embeds, against the free face's, within 1/1000
+//     em. URW Gothic sets Century Gothic's 48 characters of 48 and bold 35
+//     of 36 (# 600 against 560); C059 Century's 55 of 55; Selawik 1.01
+//     Segoe UI's 64 of 64, bold 17 of 17, light 4 of 4; Comic Relief 1.300
+//     Comic Sans MS's 32 of 32; DejaVu Sans Mono Lucida Sans Typewriter's 71
+//     of 71 and Lucida Console's 86 of 86, each 0.5/1000 em narrower;
+//     IPAMincho 003.03 MS Mincho's 692 of 692; Noto Sans Mono CJK JP MS
+//     Gothic's 316 of 316, lacking ☐ and ☒; AR PL UMing CN SimSun's 2445
+//     of 2447, · and • a half em off.
+var equivalentGroups = [][][]string{
+	{{"Century Gothic"}, {"URW Gothic"}},
+	{{"Century"}, {"C059"}},
+	{{"Segoe UI", "Selawik"}},
+	{{"Comic Sans MS", "Comic Relief"}},
+	{{"Lucida Sans Typewriter", "Lucida Console"}, {"DejaVu Sans Mono"}},
+	{{"MS Mincho", "ＭＳ 明朝"}, {"IPAMincho"}},
+	{{"MS Gothic", "ＭＳ ゴシック"}, {"Noto Sans Mono CJK JP"}},
+	{{"SimSun", "宋体"}, {"AR PL UMing CN"}},
+}
+
 // metricAliases maps a family key to the keys of its metric-compatible
-// families, in preference order, built from [metricAliasGroups].
+// families, in preference order, built from [metricAliasGroups] and
+// [equivalentGroups].
 var metricAliases = buildMetricAliases()
 
-// buildMetricAliases flattens [metricAliasGroups]. A family listed in two
-// groups keeps the aliases of the first.
+// buildMetricAliases flattens [metricAliasGroups], then
+// [equivalentGroups]. A family listed in two groups keeps the aliases of
+// the first.
 func buildMetricAliases() map[string][]string {
 	out := make(map[string][]string)
-	for _, group := range metricAliasGroups {
+	for _, group := range slices.Concat(metricAliasGroups, equivalentGroups) {
 		for ci, cluster := range group {
 			for fi, family := range cluster {
 				key := familyKey(family)

@@ -95,6 +95,56 @@ func TestMatch_FontconfigAliasNames(t *testing.T) {
 	}
 }
 
+// TestMatch_Equivalents checks the free families that stand in for
+// Microsoft families fontconfig does not alias, and that a document whose
+// family is installed keeps it.
+func TestMatch_Equivalents(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t,
+		fontFile{name: "a_dejavu.ttf", data: familyFace("DejaVu Sans", "Regular", 400, false)},
+		fontFile{name: "gothic.ttf", data: familyFace("URW Gothic", "Book", 400, false)},
+		fontFile{name: "c059.ttf", data: familyFace("C059", "Roman", 400, false)},
+		fontFile{name: "selawik.ttf", data: familyFace("Selawik", "Regular", 400, false)},
+		fontFile{name: "comic.ttf", data: familyFace("Comic Relief", "Regular", 400, false)},
+		fontFile{name: "mono.ttf", data: familyFace("DejaVu Sans Mono", "Book", 400, false)},
+		fontFile{name: "ipam.ttf", data: familyFace("IPAMincho", "Regular", 400, false)},
+		fontFile{name: "notomono.ttf", data: familyFace("Noto Sans Mono CJK JP", "Regular", 400, false)},
+		fontFile{name: "uming.ttf", data: familyFace("AR PL UMing CN", "Light", 300, false)},
+		fontFile{name: "gelasio.ttf", data: familyFace("Gelasio", "Regular", 400, false)},
+	)
+	for _, tc := range []struct {
+		family, want string
+	}{
+		{"Century Gothic", "URW Gothic"},
+		{"Century", "C059"},
+		{"Segoe UI", "Selawik"},
+		{"Comic Sans MS", "Comic Relief"},
+		{"Lucida Sans Typewriter", "DejaVu Sans Mono"},
+		{"Lucida Console", "DejaVu Sans Mono"},
+		{"MS Mincho", "IPAMincho"},
+		{"ＭＳ 明朝", "IPAMincho"},
+		{"MS Gothic", "Noto Sans Mono CJK JP"},
+		{"SimSun", "AR PL UMing CN"},
+		{"宋体", "AR PL UMing CN"},
+		{"Georgia", "Gelasio"},
+	} {
+		if got := f.Match(Style{Families: []string{tc.family}, Size: 10}).Family(); got != tc.want {
+			t.Errorf("Match(%s) = %s, want %s", tc.family, got, tc.want)
+		}
+	}
+	withGeorgia := newTestFonts(t,
+		fontFile{name: "a_gelasio.ttf", data: familyFace("Gelasio", "Regular", 400, false)},
+		fontFile{name: "b_georgia.ttf", data: familyFace("Georgia", "Regular", 400, false)},
+		fontFile{name: "c_selawik.ttf", data: familyFace("Selawik", "Regular", 400, false)},
+		fontFile{name: "d_segoe.ttf", data: familyFace("Segoe UI", "Regular", 400, false)},
+	)
+	for _, family := range []string{"Georgia", "Segoe UI"} {
+		if got := withGeorgia.Match(Style{Families: []string{family}, Size: 10}).Family(); got != family {
+			t.Errorf("with %s installed, Match(%s) = %s", family, family, got)
+		}
+	}
+}
+
 func TestMatch_GenericOrder(t *testing.T) {
 	t.Parallel()
 	// Liberation Serif sorts first, but 60-latin.conf lists DejaVu Serif
