@@ -455,14 +455,27 @@ func keptAfterSolidus(st *css.Style, a rune) bool {
 // hang past the end of a line of the block container root, after which
 // the line may break: an ideographic comma or full stop, or a fullwidth
 // comma or full stop ([css.Office.HangPunctuation]), and under
-// [css.Style.OverflowPunctuation] a fullwidth colon or semicolon too.
+// [css.Style.OverflowPunctuation] a fullwidth colon or semicolon, a
+// fullwidth closing parenthesis, a closing corner bracket and a closing
+// quotation mark too.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d72a-docx-hang-legacy, SimSun 10.5 points under
+//     useFELayout with no compatibility mode: Word ends a line of 39
+//     ideographs' room with a 40th character of ” ’ 。 ， 、 ： ； ） or 」
+//     drawn whole past the margin, ” and ’ of Times New Roman, and with
+//     overflowPunct off takes each to the next line with the ideograph
+//     before it; d72e-docx-compress-cap-nocompress hangs ” and 。 alike
+//     under doNotCompress, d72g-docx-legacy-mode14 ” 。 and ， in
+//     compatibility mode 14.
 func (p *ifcPara) hangsPunct(root *box, i int) bool {
 	if root == nil || !root.st.HangPunctuation && !root.st.OverflowPunctuation {
 		return false
 	}
 	switch p.p.Rune(i) {
 	case '、', '。', '，', '．':
-	case '：', '；':
+	case '：', '；', '）', '」', '”', '’':
 		if !root.st.OverflowPunctuation {
 			return false
 		}
