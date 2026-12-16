@@ -1036,11 +1036,15 @@ func (d *document) textBox(s *story, content *ooxml.Element, w, h float64, ss oo
 		d.nested--
 	}
 	n := &layout.Node{Kind: layout.Element, Style: bs, Children: kids}
-	if len(kids) > 0 {
+	if alt == "" {
+		alt = office.ShownText(kids)
+	}
+	if len(kids) > 0 && alt != "" {
+		// A box that shows nothing to read, such as one holding an
+		// undescribed picture alone, is no Figure: one with no Alt says
+		// nothing (ISO 14289-1, 7.3), and the picture's own Figure is
+		// what wants a description.
 		n.Role, n.Alt = "Figure", alt
-		if alt == "" {
-			n.Alt = office.ShownText(kids)
-		}
 	}
 	return n
 }
