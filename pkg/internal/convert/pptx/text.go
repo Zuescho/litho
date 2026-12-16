@@ -953,8 +953,9 @@ func fieldOf(typ string) slides.Field {
 
 // underline maps an ST_TextUnderlineType (ECMA-376 Part 1, 20.1.10.82)
 // onto whether the run is underlined, the line's style and whether it is
-// heavy. The long dashes and the dash-dot patterns draw as dashes and the
-// double wavy line as one wavy line, the closest of the layout's styles.
+// heavy. The long dashes and the dash-dot patterns draw as dashes, in
+// PowerPoint's patterns ([underlineKind]), and the double wavy line as one
+// wavy line, the closest of the layout's styles.
 // words underlines the spaces too: PowerPoint draws it as sng, against
 // the clause's "just the words and not the spaces between them".
 //
@@ -1004,6 +1005,8 @@ func underlineKind(v string) css.OfficeUnderline {
 		return css.PowerPointDashLong
 	case "dotDash", "dotDashHeavy":
 		return css.PowerPointDotDash
+	case "dotDotDash", "dotDotDashHeavy":
+		return css.PowerPointDotDotDash
 	}
 	return css.OfficeUnderlineNone
 }
@@ -1059,10 +1062,7 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	if v, ok := c.attr("u"); ok {
 		s.Underline, s.UnderlineStyle, s.UnderlineHeavy = underline(v)
 		s.UnderlineOffice = underlineKind(v)
-		switch v {
-		case "dotDotDash", "dotDotDashHeavy":
-			r.warn(warn.ContentUnsupported, warn.Approximated, "a "+v+" underline is drawn dashed")
-		case "wavyDbl":
+		if v == "wavyDbl" {
 			r.warn(warn.ContentUnsupported, warn.Approximated, "a double wavy underline is drawn as one wavy line")
 		}
 	}

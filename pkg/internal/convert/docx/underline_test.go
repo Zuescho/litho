@@ -216,6 +216,7 @@ func TestUnderline_WordPatterns(t *testing.T) {
 		{"dash Arial 8", `<w:rFonts w:ascii="Arial" w:hAnsi="Arial"/><w:sz w:val="16"/><w:u w:val="dash"/>`, []float64{4, 2}},
 		{"dashLong Calibri 11", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dashLong"/>`, []float64{8, 4}},
 		{"dashDotHeavy Calibri 11", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dashDotHeavy"/>`, []float64{3, 1, 1, 1}},
+		{"dotDotDash Calibri 11", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/><w:sz w:val="22"/><w:u w:val="dotDotDash"/>`, []float64{2.25, 0.75, 0.75, 0.75, 0.75, 0.75}},
 		{"dashedHeavy Times New Roman 20", `<w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman"/><w:sz w:val="40"/><w:u w:val="dashedHeavy"/>`, []float64{4, 2}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

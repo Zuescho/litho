@@ -2640,6 +2640,14 @@ func (p *painter) decoLine(dl decoLine) {
 //     units and a dot of one, each followed by a gap of two;
 //     openxmlsdk/pptx O14ISOStrict main_rpr_u_dotdash at 44 points 8.64,
 //     5.76, 2.88 and 5.76.
+//   - litho/docx: run-underline: Word draws Calibri 11 dotDotDash and
+//     dashDotDotHeavy as a dash of 2.25 points and two dots of 0.75, each
+//     followed by a gap of 0.75: dotDash's period of 6 points in eight
+//     steps.
+//   - probe, pptx: p58-pptx-underline-kinds: PowerPoint draws dotDotDash
+//     and dotDotDashHeavy at Calibri 12, 18, 36 and 54 points as a dash of
+//     three units and two dots of one, each followed by a gap of two;
+//     litho/pptx text-character-format at 14 points the same.
 func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 	if unit <= 0 {
 		unit = thick
@@ -2661,6 +2669,10 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 		return []float64{3, 1, 1, 1}
 	case css.PowerPointDotDash:
 		return []float64{3 * unit, 2 * unit, unit, 2 * unit}
+	case css.WordDotDotDash:
+		return []float64{2.25, 0.75, 0.75, 0.75, 0.75, 0.75}
+	case css.PowerPointDotDotDash:
+		return []float64{3 * unit, 2 * unit, unit, 2 * unit, unit, 2 * unit}
 	case css.OfficeUnderlineNone:
 	}
 	return nil
