@@ -232,3 +232,29 @@ func TestShape_WideLetterSpacing(t *testing.T) {
 		}
 	}
 }
+
+// TestShape_PairTrimKeepsAfterIdeographicSpace trims an opening
+// punctuation after an ideographic space by class, and keeps it full
+// width under Style.PairTrim, which trims it after another punctuation
+// still.
+func TestShape_PairTrimKeepsAfterIdeographicSpace(t *testing.T) {
+	f := newTestFonts(t, fontFile{name: "cjk.ttf", data: testCJK()})
+	s := Style{Families: []string{"Test CJK"}, Size: 10}
+	tests := []struct {
+		text string
+		pair bool
+		want float64
+	}{
+		{"漢　「漢", false, 5},
+		{"漢　「漢", true, 10},
+		{"漢、「漢", true, 5},
+	}
+	for _, tt := range tests {
+		st := s
+		st.PairTrim = tt.pair
+		p := shape(t, f, []ParagraphRun{{Text: tt.text, Style: st}}, ParagraphOptions{})
+		if got := p.Advance(2); math.Abs(got-tt.want) > 1e-6 {
+			t.Errorf("%q pair %v: advance of 「 %v, want %v", tt.text, tt.pair, got, tt.want)
+		}
+	}
+}

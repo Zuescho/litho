@@ -90,6 +90,10 @@ type Style struct {
 	// trimmed as Chromium's text-spacing-trim: normal does (see
 	// [Fonts.Shape]).
 	NoSpacingTrim bool
+	// PairTrim trims, where the trim applies, a fullwidth punctuation next
+	// to another punctuation alone, not one beside an ideographic space,
+	// as Word compresses adjacent punctuation (see [Paragraph.trimByClass]).
+	PairTrim bool
 	// Size is the font size in points, greater than 0 and at most 1000.
 	Size float64
 	// Lang is the BCP 47 language tag of the text, "" when unknown. It

@@ -187,7 +187,16 @@ func (p *Paragraph) trimAdjacent() {
 // punctuation after an opening or closing punctuation, a middle dot or an
 // ideographic space, a closing punctuation before a closing punctuation or
 // a middle dot. The runs of the converters that follow no browser take
-// this rule.
+// this rule. Under Style.PairTrim an opening punctuation keeps its width
+// after an ideographic space.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/landScape.docx,
+//     compressPunctuation: Word starts the paragraphs "　　“同一个世界" with
+//     the quotation mark 24 points past the indent, two ideographic
+//     spaces of 12, and narrows "，《" and "》，" by 6 points on their
+//     lines.
 func (p *Paragraph) trimByClass(it *shapedItem) {
 	n := len(p.text)
 	for gi := range it.glyphs {
@@ -198,7 +207,7 @@ func (p *Paragraph) trimByClass(it *shapedItem) {
 		}
 		c := p.text[i]
 		switch {
-		case strings.ContainsRune(fullwidthOpening, c) && i > 0 && trimsBefore(p.text[i-1]):
+		case strings.ContainsRune(fullwidthOpening, c) && i > 0 && trimsBefore(p.text[i-1]) && (!it.style.PairTrim || p.text[i-1] != '\u3000'):
 			// The glyph moves left over the half it loses.
 			half := float64(g.advance / 2)
 			g.advance -= half
