@@ -703,3 +703,30 @@ func TestCatalogVersionAndSubtypeMessages(t *testing.T) {
 		}
 	}
 }
+
+// TestPageBoundaryMessage pins the size the page boundary rule states, and
+// that a box with a corner written by reference states none.
+//
+// # Corpus evidence
+//
+//   - verapdf: "(valid range: 3 - 14400, height = 14405, width = 14405)".
+func TestPageBoundaryMessage(t *testing.T) {
+	ctx := context.Background()
+	for _, tc := range []struct {
+		box, want string
+	}{
+		{"[0 0 612 40000.5]", "One of the page boundaries is out of range (valid range: 3 - 14400, height = 40000.5, width = 612)"},
+		{"[0 0 612 4 0 R]", ""},
+	} {
+		doc, cat := objsDocPDF(t,
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			"<< /Type /Page /Parent 2 0 R /MediaBox "+tc.box+" >>",
+			"40000.5",
+		)
+		got, ok := messageOf(checkPageBoundaries(ctx, doc, cat, "PDF/A-2b"), Rule_19005_2_6_1_13_t11)
+		if !ok || got != tc.want {
+			t.Errorf("%s: got %q, %v, want %q", tc.box, got, ok, tc.want)
+		}
+	}
+}

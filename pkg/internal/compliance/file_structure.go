@@ -1218,9 +1218,20 @@ func checkPageBoundaries(ctx context.Context, doc *document.Document, catalog as
 			height := math.Abs(y2 - y1)
 
 			if width < minPageBound || width > maxPageBound || height < minPageBound || height > maxPageBound {
+				// A corner written by reference reads as 0 to veraPDF and as
+				// its number here ([pageBoxCorner]), so such a box's size is
+				// not stated.
+				values := []any{height, width}
+				if slices.ContainsFunc(arr[:min(len(arr), 4)], func(o ast.PdfObject) bool {
+					_, ref := o.(ast.PdfIndirectRef)
+					return ref
+				}) {
+					values = []any{unstated{}}
+				}
 				results = append(results, Violation{
 					Rule:    rule,
 					Context: fmt.Sprintf("page %d /%s: width=%.1f height=%.1f (valid: %.0f-%.0f)", pageIdx+1, string(box.key), width, height, minPageBound, maxPageBound),
+					values:  values,
 				})
 			}
 		}
