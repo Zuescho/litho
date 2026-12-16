@@ -331,3 +331,29 @@ func TestConformanceMessages(t *testing.T) {
 		})
 	}
 }
+
+// TestXMPDateValue pins the form the Info and XMP date rules state an XMP
+// date in: the instant in UTC, to the millisecond.
+func TestXMPDateValue(t *testing.T) {
+	tests := []struct {
+		in, want string
+		ok       bool
+	}{
+		{"2015-03-10T17:19:21+01:00", "2015-03-10T16:19:21.000Z", true},
+		{"2022-11-18T10:42:46.729+03", "2022-11-18T07:42:46.729Z", true},
+		{"2024-01-15T10:30:00Z", "2024-01-15T10:30:00.000Z", true},
+		{"2024-01-15T10:30:00.5-05:00", "2024-01-15T15:30:00.500Z", true},
+		{"2024-01-15T10:30:00.1234Z", "", false},
+		{"2024-01-15T10:30:00", "", false},
+		{"2024-01-15", "", false},
+		{"", "", false},
+	}
+	for _, tc := range tests {
+		t.Run(tc.in, func(t *testing.T) {
+			got, ok := argumentText(xmpDateValue(tc.in))
+			if ok != tc.ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}

@@ -73,18 +73,19 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 			continue
 		}
 		infoVal := entry.text
-		// stated returns the violations of a text entry with the Info value
-		// and the XMP value as their message arguments, the XMP one null
-		// when the packet does not write the property. A date entry is not
-		// stated: veraPDF writes its XMP side in a form of its own.
-		stated := func(vs []Violation, xmpVal any) []Violation {
-			if isDateField {
-				return vs
+		// stated returns the violations of an entry with the Info value and
+		// the XMP value as their message arguments, the XMP one null when
+		// the packet does not write the property, and a date in the form
+		// veraPDF writes it ([xmpDateValue]).
+		stated := func(vs []Violation, xmpVal string) []Violation {
+			var xmpArg any = xmpVal
+			switch {
+			case !syncResult.present[pair.xmpKey]:
+				xmpArg = nil
+			case isDateField:
+				xmpArg = xmpDateValue(xmpVal)
 			}
-			if !syncResult.present[pair.xmpKey] {
-				xmpVal = nil
-			}
-			return withValues(vs, infoVal, xmpVal)
+			return withValues(vs, infoVal, xmpArg)
 		}
 		if infoVal == "" {
 			// An Info entry that is present but empty is still present: every
@@ -145,7 +146,7 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 		// A date in non-D: format (e.g., raw ISO 8601) is malformed and
 		// considered non-equivalent even if the time value matches.
 		if !strings.HasPrefix(normInfo, "D:") {
-			*results = append(*results, xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal)...)
+			*results = append(*results, stated(xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal), xmpVal)...)
 			continue
 		}
 		normInfo = xmpNormalizePDFDate(normInfo)
@@ -175,9 +176,41 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 		}
 
 		if normInfo != normXMP {
-			*results = append(*results, xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal)...)
+			*results = append(*results, stated(xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal), xmpVal)...)
 		}
 	}
+}
+
+// xmpDateValue returns an XMP date as the message of ISO 19005-1, 6.7.3
+// t1 and t8 states it: the instant in UTC to the millisecond,
+// "2015-03-10T16:19:21.000Z". Only a date with seconds, at most three
+// digits of fraction and a zone is stated; any other form gives a value
+// [argumentText] refuses, which no veraPDF report shows.
+//
+// # Corpus evidence
+//
+//   - verapdf PDF_A-1b__veraPDF_test_suite_6-1-5-t01-fail-g.pdf:
+//     2015-03-10T17:19:21+01:00 is stated 2015-03-10T16:19:21.000Z.
+//   - verapdf PDF_UA-1__7.1-t06-fail-a.pdf: 2022-11-18T10:42:46.729+03 is
+//     stated 2022-11-18T07:42:46.729Z.
+//   - litho/pdf docinfo_1b.pdf: 2024-02-20T15:45:00-05:00 is stated
+//     2024-02-20T20:45:00.000Z.
+func xmpDateValue(value string) any {
+	for _, layout := range []string{"2006-01-02T15:04:05Z07:00", "2006-01-02T15:04:05Z07"} {
+		t, err := time.Parse(layout, value)
+		if err != nil {
+			continue
+		}
+		// time.Parse reads a fraction the layout does not name; veraPDF's
+		// rounding of a fourth digit was not measured.
+		if fraction, ok := strings.CutPrefix(value[len("2006-01-02T15:04:05"):], "."); ok {
+			if digits := len(fraction) - len(strings.TrimLeft(fraction, "0123456789")); digits > 3 {
+				return unstated{}
+			}
+		}
+		return t.UTC().Format("2006-01-02T15:04:05.000Z")
+	}
+	return unstated{}
 }
 
 // xmpCreatorSizeWrong reports whether a present /Author fails ISO 19005-1,
