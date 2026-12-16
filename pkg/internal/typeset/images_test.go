@@ -7,6 +7,7 @@ import (
 	"errors"
 	"image"
 	"image/color"
+	"runtime"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -325,4 +326,34 @@ func reflectPix(img image.Image) []uint8 {
 		return p.Pix
 	}
 	return nil
+}
+
+// TestImageSourceDecode_AllocatesThePictureAlone locks that decoding an
+// RGB source, its alpha too, allocates the picture it returns, the memory
+// its charge covers, and no copy of its samples beside it.
+func TestImageSourceDecode_AllocatesThePictureAlone(t *testing.T) {
+	const side = 512
+	img := image.NewNRGBA(image.Rect(0, 0, side, side))
+	for i := range img.Pix {
+		img.Pix[i] = uint8(i * 31) // test values wrap on purpose
+	}
+	src, err := typeset.EncodeImage(context.Background(), img)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var before, after runtime.MemStats
+	runtime.GC()
+	runtime.ReadMemStats(&before)
+	got, err := src.Decode(context.Background())
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got.(*image.NRGBA).Pix, img.Pix) { //nolint:forcetypeassert // Decode returns an NRGBA for colour samples
+		t.Fatal("the decoded picture differs from the encoded one")
+	}
+	picture := uint64(4 * side * side)
+	if spent := after.TotalAlloc - before.TotalAlloc; spent > picture+picture/4 {
+		t.Errorf("decoding a picture of %d bytes allocates %d", picture, spent)
+	}
 }

@@ -226,19 +226,18 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 		return img, nil
 	}
 	rect := image.Rect(0, 0, s.Width, s.Height)
-	inflate := func(dst []byte, bpp int) error {
-		if s.predicted {
-			stride := bpp * s.Width
-			return unfilter(s.samplesReader(), s.Height, stride, bpp, func(y int, row []byte) error {
-				copy(dst[y*stride:], row)
-				return nil
-			})
-		}
-		return inflateInto(s.samplesReader(), dst)
-	}
 	if s.Gray {
 		img := image.NewGray(rect)
-		if err := inflate(img.Pix, 1); err != nil {
+		var err error
+		if s.predicted {
+			err = unfilter(s.samplesReader(), s.Height, s.Width, 1, func(y int, row []byte) error {
+				copy(img.Pix[y*img.Stride:], row)
+				return nil
+			})
+		} else {
+			err = inflateInto(s.samplesReader(), img.Pix)
+		}
+		if err != nil {
 			return nil, err
 		}
 		return img, nil
@@ -247,25 +246,64 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	if l := s.Layout; l != nil {
 		return img, decodeIndexed(s, l, img)
 	}
-	n := s.Width * s.Height // fits int: at most maxImagePixels, checked above
-	rgb := make([]byte, 3*n)
-	if err := inflate(rgb, 3); err != nil {
+	// The samples are read a row at a time into the picture, which is
+	// the memory charged for the decode: a scratch copy of every sample
+	// would be three more bytes a pixel, charged to nothing.
+	rgb := func(y int, row []byte) error {
+		pix := img.Pix[y*img.Stride:]
+		for x := range s.Width {
+			copy(pix[4*x:4*x+3], row[3*x:3*x+3])
+			pix[4*x+3] = 0xFF
+		}
+		return nil
+	}
+	var err error
+	if s.predicted {
+		err = unfilter(s.samplesReader(), s.Height, 3*s.Width, 3, rgb)
+	} else {
+		err = inflateRows(s.samplesReader(), s.Height, 3*s.Width, rgb)
+	}
+	if err != nil {
 		return nil, err
 	}
-	for i := range n {
-		copy(img.Pix[4*i:4*i+3], rgb[3*i:3*i+3])
-		img.Pix[4*i+3] = 0xFF
-	}
 	if s.hasAlpha() {
-		alpha := rgb[:n]
-		if err := inflateInto(s.alphaReader(), alpha); err != nil {
+		err := inflateRows(s.alphaReader(), s.Height, s.Width, func(y int, row []byte) error {
+			pix := img.Pix[y*img.Stride:]
+			for x, a := range row {
+				pix[4*x+3] = a
+			}
+			return nil
+		})
+		if err != nil {
 			return nil, err
-		}
-		for i, a := range alpha {
-			img.Pix[4*i+3] = a
 		}
 	}
 	return img, nil
+}
+
+// inflateRows decompresses the zlib stream z, rows rows of stride bytes,
+// handing each row to use in one buffer of its own, which use may not
+// keep; the stream must hold exactly those rows.
+func inflateRows(z io.Reader, rows, stride int, use func(y int, row []byte) error) error {
+	r, err := zlib.NewReader(z)
+	if err != nil {
+		return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
+	}
+	defer r.Close() // Close reports nothing a read did not
+	row := make([]byte, stride)
+	for y := range rows {
+		if _, err := io.ReadFull(r, row); err != nil {
+			return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
+		}
+		if err := use(y, row); err != nil {
+			return err
+		}
+	}
+	var one [1]byte
+	if n, _ := r.Read(one[:]); n > 0 { // only the count matters: a byte past the size is the fault
+		return fmt.Errorf("%w: samples past %d bytes", ErrInvalidImage, int64(rows)*int64(stride))
+	}
+	return nil
 }
 
 // decodeIndexed decodes the indexed samples of s, a source of [PNGImage],
