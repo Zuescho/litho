@@ -408,11 +408,17 @@ type deviceFace struct {
 //     Courier New: 19, 21 and 18 screen pixels a standard row.
 //   - libreoffice/xlsx, poi/xlsx: Arial 11 and Liberation Sans 11 print 114
 //     (sc/tdf145054.xlsx, 49325.xlsx), Times New Roman 12 126 (56315.xlsx).
+//   - probe, xlsx: Comic Sans MS 16 prints its default rows 206 printer
+//     pixels apart, and rows of 12.75, 15, 20 and 46.8 points 109, 128,
+//     172 and 402: 32 screen pixels a standard row gives 109, 128, 171 and
+//     401, the nearest fit. libreoffice/xlsx chart2/chart_label_text_break,
+//     barchart_outend and combined_chart_secondary_axis print 206.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
 	{"times new roman", 12}: {126, 21},
 	{"courier new", 10}:     {96, 18},
+	{"comic sans ms", 16}:   {206, 32},
 }
 
 // screenPixelsPerPoint is the screen Excel lays a sheet out on: 96 pixels
