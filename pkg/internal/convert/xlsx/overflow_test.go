@@ -74,7 +74,7 @@ func TestRead_ShapeTextOverflow(t *testing.T) {
 			var got typeset.Rect
 			ok := false
 			if d.Reach != nil {
-				got, ok = d.Reach(t.Context(), box)
+				got, ok = reached(t.Context(), d, box)
 			}
 			switch {
 			case tc.over && (!ok || got.Y+got.Height < last || got.Y > 0 || got.Width < box.Width):
@@ -83,6 +83,32 @@ func TestRead_ShapeTextOverflow(t *testing.T) {
 				t.Errorf("reach %+v, want none", got)
 			}
 		})
+	}
+}
+
+// TestRead_ShapeTextOverflowReachesApart locks that an unfilled text box
+// whose lines run past it, narrower than it, reaches its box and its
+// lines as two boxes, not the box grown to the lines: Excel prints a page
+// beside the lines, below the box, that neither reaches, only when
+// something else does.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x63a-painted-extent-bounds's textwide prints three
+//     pages of the four its box grown to its lines would reach.
+func TestRead_ShapeTextOverflowReachesApart(t *testing.T) {
+	t.Parallel()
+	d := readDrawing(t, overflowBox(`wrap="square"`, 10))
+	box := typeset.Rect{Width: 144, Height: 30}
+	parts := d.Reach(t.Context(), box)
+	if len(parts) != 2 {
+		t.Fatalf("reach %+v, want the box and the lines", parts)
+	}
+	if b := parts[0]; b != box {
+		t.Errorf("first box %+v, want the text box %+v", b, box)
+	}
+	if l := parts[1]; l.Width >= box.Width/2 || l.Y+l.Height <= box.Height {
+		t.Errorf("lines %+v, want narrower than half the box and past its bottom", l)
 	}
 }
 
@@ -112,11 +138,11 @@ func TestRead_ShapeTextOverflowReachHoldsNothing(t *testing.T) {
 		t.Fatal("no reach")
 	}
 	box := typeset.Rect{Width: 144, Height: 30}
-	if _, ok := d.Reach(t.Context(), box); !ok {
+	if _, ok := reached(t.Context(), d, box); !ok {
 		t.Fatal("no reach past the box")
 	}
 	before := mem.Held()
-	if _, ok := d.Reach(t.Context(), box); !ok {
+	if _, ok := reached(t.Context(), d, box); !ok {
 		t.Fatal("no reach past the box")
 	}
 	if held := mem.Held(); held != before {
@@ -184,7 +210,7 @@ func TestRead_ShapeTextPastIndexKeepsToItsBox(t *testing.T) {
 	if d.Reach == nil {
 		return
 	}
-	if got, ok := d.Reach(t.Context(), typeset.Rect{Width: 144, Height: 30}); ok {
+	if got, ok := reached(t.Context(), d, typeset.Rect{Width: 144, Height: 30}); ok {
 		t.Errorf("reach %+v, want none", got)
 	}
 }

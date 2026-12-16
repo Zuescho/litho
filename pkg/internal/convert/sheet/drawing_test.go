@@ -356,8 +356,8 @@ func TestPlan_DrawingReach(t *testing.T) {
 			sh.Page.RowBreaks = []int{16}
 			d := Drawing{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1, DY: 5}, Shape: true, Picture: pic}
 			if tc.reach > 0 {
-				d.Reach = func(_ context.Context, box typeset.Rect) (typeset.Rect, bool) {
-					return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + tc.reach}, true
+				d.Reach = func(_ context.Context, box typeset.Rect) []typeset.Rect {
+					return []typeset.Rect{{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + tc.reach}}
 				}
 			}
 			sh.Drawings = []Drawing{d}
@@ -367,6 +367,31 @@ func TestPlan_DrawingReach(t *testing.T) {
 				t.Errorf("%d pages, drawn %d times, want %d", n, len(drawn), tc.want)
 			}
 		})
+	}
+}
+
+// TestPlan_DrawingReachesApart locks the pages of a drawing that reaches
+// two boxes ([Drawing.Reach]): a page beside one, below the other, that
+// their union alone reaches does not print.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x63a-painted-extent-bounds's textwide, an unfilled
+//     text box B12:H16 whose lines run in column B past a row break, with
+//     a column break after E, prints three pages: not F to H below the
+//     break.
+func TestPlan_DrawingReachesApart(t *testing.T) {
+	pic := &layout.Picture{Width: 40, Height: 20, Vector: func(context.Context, typeset.Rect) []typeset.Fragment { return nil }}
+	sh := &Sheet{Name: "S", Page: a4(), Rows: []Row{{Index: 0, Cells: []Cell{numCell(0, 1, nil)}}}}
+	sh.Page.RowBreaks, sh.Page.ColumnBreaks = []int{19}, []int{5}
+	sh.Drawings = []Drawing{{From: Anchor{Row: 11, Column: 1}, To: &Anchor{Row: 16, Column: 8}, Shape: true, Picture: pic,
+		Reach: func(_ context.Context, box typeset.Rect) []typeset.Rect {
+			return []typeset.Rect{box, {X: box.X, Y: box.Y, Width: 20, Height: box.Height + 100}}
+		}}}
+	doc := newDoc(sh)
+	doc.ExcelRules = true
+	if n := len(convert(t, doc, office.Options{}).Pages); n != 3 {
+		t.Errorf("%d pages, want 3", n)
 	}
 }
 
@@ -384,8 +409,8 @@ func TestDrawingCells_Reach(t *testing.T) {
 		if fit {
 			sh.Page.Scale, sh.Page.FitWidth = 0, 1
 		}
-		sh.Drawings = []Drawing{{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1}, Shape: true, Reach: func(_ context.Context, box typeset.Rect) (typeset.Rect, bool) {
-			return typeset.Rect{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + 20}, true
+		sh.Drawings = []Drawing{{From: Anchor{Row: 10}, To: &Anchor{Row: 15, Column: 1}, Shape: true, Reach: func(_ context.Context, box typeset.Rect) []typeset.Rect {
+			return []typeset.Rect{{X: box.X, Y: box.Y, Width: box.Width, Height: box.Height + 20}}
 		}}}
 		doc := newDoc(sh)
 		doc.ExcelRules = true

@@ -223,11 +223,44 @@ func (g *grid) drawingCells(ctx context.Context, d *Drawing) (Range, bool) {
 		r, c := min(max(d.From.Row, 0), maxRows-1), min(max(d.From.Column, 0), maxColumns-1)
 		return Range{FirstRow: r, LastRow: r, FirstColumn: c, LastColumn: c}, true
 	}
-	var limit int
 	p, painted := g.paintedBox(ctx, d, rc)
 	if painted {
 		rc = p
 	}
+	return g.boxCells(d, rc, painted), true
+}
+
+// drawingParts returns, for each box a drawing reaches, the cells it covers
+// ([Drawing.Reach]), as [grid.drawingCells] returns those of their union:
+// a page prints the drawing where one of them reaches it.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x63a-painted-extent-bounds's textwide, an unfilled
+//     borderless text box B12:H16 whose 14 one-word lines run in column B
+//     past a row break after row 19, with a column break after E, prints
+//     three pages: the page below the break and right of the column break
+//     holds neither the box nor its lines, and does not print.
+func (g *grid) drawingParts(ctx context.Context, d *Drawing) []Range {
+	all, ok := g.drawingCells(ctx, d)
+	if !ok {
+		return nil
+	}
+	parts := g.reachedParts(d)
+	if len(parts) < 2 {
+		return []Range{all}
+	}
+	out := make([]Range, 0, len(parts))
+	for _, p := range parts {
+		out = append(out, g.boxCells(d, p, true))
+	}
+	return out
+}
+
+// boxCells returns the cells a drawing's box rc covers, its painted box
+// when painted ([grid.drawingCells]).
+func (g *grid) boxCells(d *Drawing, rc typeset.Rect, painted bool) Range {
+	var limit int
 	switch {
 	case painted && !d.Absolute:
 		limit = min(max(d.From.Row, 0)+maxDrawingRows, maxRows-1)
@@ -252,14 +285,15 @@ func (g *grid) drawingCells(ctx context.Context, d *Drawing) (Range, bool) {
 	r.LastColumn = g.colAt(rc.X + rc.Width + end)
 	r.LastRow = max(r.LastRow, r.FirstRow)
 	r.LastColumn = max(r.LastColumn, r.FirstColumn)
-	return r, true
+	return r
 }
 
 // paintedBox returns the box a drawing whose anchors' box is rc paints
 // on the sheet, in layout coordinates, where it differs from rc: its
-// Painted box from the point From places, or the box its Reach returns
-// for rc under ctx, kept from the last call for the same rc. False for a
-// drawing that paints within rc.
+// Painted box from the point From places, or the union of the boxes its
+// Reach returns for rc under ctx, kept from the last call for the same
+// rc with the boxes ([grid.reachedParts]). False for a drawing that
+// paints within rc.
 func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typeset.Rect, bool) {
 	switch {
 	case d.Painted != nil && !d.Absolute && numeric.Finite(d.Painted.X) && numeric.Finite(d.Painted.Y):
@@ -270,26 +304,52 @@ func (g *grid) paintedBox(ctx context.Context, d *Drawing, rc typeset.Rect) (typ
 		return typeset.Rect{}, false
 	}
 	if m, ok := g.reached[d]; ok && m.box == rc {
-		return m.out, m.ok
+		return m.out, len(m.parts) > 0
 	}
-	out, ok := d.Reach(ctx, rc)
-	if ok && numeric.Finite(out.X) && numeric.Finite(out.Y) {
-		x, y := min(max(out.X, 0), maxSide), min(max(out.Y, 0), maxSide)
-		out = typeset.Rect{X: x, Y: y, Width: clampSide(out.X + out.Width - x), Height: clampSide(out.Y + out.Height - y)}
-	} else {
-		out, ok = typeset.Rect{}, false
+	var parts []typeset.Rect
+	var out typeset.Rect
+	for _, p := range d.Reach(ctx, rc) {
+		if !numeric.Finite(p.X) || !numeric.Finite(p.Y) {
+			parts = nil
+			break
+		}
+		x, y := min(max(p.X, 0), maxSide), min(max(p.Y, 0), maxSide)
+		p = typeset.Rect{X: x, Y: y, Width: clampSide(p.X + p.Width - x), Height: clampSide(p.Y + p.Height - y)}
+		if len(parts) == 0 {
+			out = p
+		} else {
+			out = unionRect(out, p)
+		}
+		parts = append(parts, p)
+	}
+	if len(parts) == 0 {
+		out = typeset.Rect{}
 	}
 	if g.reached == nil {
 		g.reached = map[*Drawing]reachedBox{}
 	}
-	g.reached[d] = reachedBox{box: rc, out: out, ok: ok}
-	return out, ok
+	g.reached[d] = reachedBox{box: rc, out: out, parts: parts}
+	return out, len(parts) > 0
 }
 
-// reachedBox is the box a drawing's Reach returned for its anchors' box.
+// reachedParts returns the boxes the last [grid.paintedBox] of a drawing
+// kept from its Reach, nil when it kept none.
+func (g *grid) reachedParts(d *Drawing) []typeset.Rect {
+	return g.reached[d].parts
+}
+
+// unionRect returns the smallest box holding a and b.
+func unionRect(a, b typeset.Rect) typeset.Rect {
+	x0, y0 := min(a.X, b.X), min(a.Y, b.Y)
+	x1, y1 := max(a.X+a.Width, b.X+b.Width), max(a.Y+a.Height, b.Y+b.Height)
+	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+}
+
+// reachedBox is what a drawing's Reach returned for its anchors' box:
+// its boxes and their union.
 type reachedBox struct {
 	box, out typeset.Rect
-	ok       bool
+	parts    []typeset.Rect
 }
 
 // maxDrawingRows bounds how many rows below its anchor a one-cell

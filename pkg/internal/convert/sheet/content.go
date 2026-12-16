@@ -74,17 +74,15 @@ func (sp *sheetPlan) contentPages(ctx context.Context, c *cut) ([]pageKey, error
 		}
 	}
 	for k := 0; !full && k < len(g.sh.Drawings); k++ {
-		d, ok := g.drawingCells(ctx, &g.sh.Drawings[k])
-		if !ok {
-			continue
-		}
-		r0 := sort.Search(len(c.rows), func(j int) bool { return c.rows[j].last >= d.FirstRow })
-		c0 := sort.Search(len(c.cols), func(j int) bool { return c.cols[j].last >= d.FirstColumn })
-		for ri := r0; !full && ri < len(c.rows) && c.rows[ri].first <= d.LastRow; ri++ {
-			for ci := c0; ci < len(c.cols) && c.cols[ci].first <= d.LastColumn; ci++ {
-				if !mark(ri, ci) {
-					full = true
-					break
+		for _, d := range g.drawingParts(ctx, &g.sh.Drawings[k]) {
+			r0 := sort.Search(len(c.rows), func(j int) bool { return c.rows[j].last >= d.FirstRow })
+			c0 := sort.Search(len(c.cols), func(j int) bool { return c.cols[j].last >= d.FirstColumn })
+			for ri := r0; !full && ri < len(c.rows) && c.rows[ri].first <= d.LastRow; ri++ {
+				for ci := c0; ci < len(c.cols) && c.cols[ci].first <= d.LastColumn; ci++ {
+					if !mark(ri, ci) {
+						full = true
+						break
+					}
 				}
 			}
 		}

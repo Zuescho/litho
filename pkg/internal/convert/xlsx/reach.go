@@ -25,7 +25,8 @@ import (
 // shape's geometry and outline, a picture's box, an extrusion's walls,
 // under the leaf's turn or its camera, the leaves that are not drawn
 // whole within their clip, what their effects paint ([leaf.effectInk])
-// and text that runs past its box ([leaf.textInk]). A soft edge, which
+// and the box of a shape whose text runs past it; the lines of that text
+// are a box of their own ([leaf.textInk]). A soft edge, which
 // paints within the shape, is not counted. The anchors' box itself is
 // not: a turned shape's anchor holds its unturned box, which can end past
 // a break that nothing it paints reaches, and a turned ellipse counts by
@@ -58,7 +59,7 @@ import (
 //     pixels at 144 dpi where it ends, against 1,454 cut at that row and
 //     7,902 drawn whole; litho/xlsx: shapes_textboxes its turned box whole
 //     below its last row (4,528 pixels, 3,188 cut, 4,527 whole).
-func reach(fonts *text.Fonts, leaves []leaf, grow float64) func(context.Context, typeset.Rect) (typeset.Rect, bool) {
+func reach(fonts *text.Fonts, leaves []leaf, grow float64) func(context.Context, typeset.Rect) []typeset.Rect {
 	paints := false
 	for i := range leaves {
 		l := &leaves[i]
@@ -70,18 +71,28 @@ func reach(fonts *text.Fonts, leaves []leaf, grow float64) func(context.Context,
 	if !paints {
 		return nil
 	}
-	return func(ctx context.Context, rect typeset.Rect) (typeset.Rect, bool) {
-		b := newInk()
+	return func(ctx context.Context, rect typeset.Rect) []typeset.Rect {
+		b, all := newInk(), newInk()
+		var lines []typeset.Rect
 		clip := typeset.Rect{X: rect.X - grow, Y: rect.Y - grow, Width: float64(rect.Width + 2*grow), Height: float64(rect.Height + 2*grow)}
 		for i := range leaves {
 			leaves[i].paintedInk(&b, rect, clip)
-			leaves[i].textInk(ctx, fonts, &b, rect, clip)
+			if t, ok := leaves[i].textInk(ctx, fonts, &b, rect, clip); ok {
+				all.join(t)
+				if r, ok := t.rect(); ok {
+					lines = append(lines, r)
+				}
+			}
 		}
-		out, ok := b.rect()
-		if !ok || out == rect {
-			return typeset.Rect{}, false
+		all.join(b)
+		if out, ok := all.rect(); !ok || out == rect {
+			return nil
 		}
-		return out, true
+		var parts []typeset.Rect
+		if r, ok := b.rect(); ok {
+			parts = append(parts, r)
+		}
+		return append(parts, lines...)
 	}
 }
 
@@ -133,34 +144,42 @@ func (l *leaf) runsOver() bool {
 	return l.geom != nil && l.text != nil && !l.text.clips && !l.text.upright && l.text.scene == nil && l.scene == nil
 }
 
-// textInk adds to b the box of the lines of the leaf's text and the
-// leaf's own box, under the leaf's transform, where the lines pass clip
-// for the anchor's box rect: Excel prints the pages text running past its
-// box reaches ([leaf.overflows]). A turned leaf's text counts where it
-// runs past its box, as the text of one drawn within its clip does. The
-// leaf's box counts with the lines, as the anchors' box counts for a
-// drawing without a reach: how far across Excel's range reaches for an
-// unfilled box whose lines are narrower than it is not measured.
-func (l *leaf) textInk(ctx context.Context, fonts *text.Fonts, b *ink, rect, clip typeset.Rect) {
+// textInk returns the box of the lines of the leaf's text, under the
+// leaf's transform, where they pass clip for the anchor's box rect, and
+// adds the leaf's own box to b: Excel prints the pages text running past
+// its box reaches ([leaf.overflows]), and those the box reaches, but not
+// those the box would reach grown to the lines. A turned leaf's text
+// counts where it runs past its box, as the text of one drawn within its
+// clip does. False for text that stays within.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x63a-painted-extent-bounds's textwide, an unfilled
+//     borderless text box B12:H16 whose 14 one-word lines run in column B
+//     past a row break after row 19, with a column break after E, prints
+//     three pages: above the break A to E and F to H, which the box
+//     reaches, and below it A to E, which the lines reach; not F to H
+//     below the break, which the box grown to its lines would reach.
+func (l *leaf) textInk(ctx context.Context, fonts *text.Fonts, b *ink, rect, clip typeset.Rect) (ink, bool) {
 	if !l.runsOver() {
-		return
+		return ink{}, false
 	}
 	box := l.box(rect)
 	ext, ok := l.text.extent(ctx, fonts, shape.TextRect(l.geom, box))
 	if !ok {
-		return
+		return ink{}, false
 	}
 	m, turned := l.matrix(box)
 	if !turned {
 		m = typeset.Identity
 	}
 	if l.whole() && within(ext, box) || !l.whole() && !l.overflows(ext, box, clip) {
-		return
+		return ink{}, false
 	}
 	t := newInk()
 	t.box(m, ext.X, ext.Y, ext.X+ext.Width, ext.Y+ext.Height)
-	t.box(m, box.X, box.Y, box.X+box.Width, box.Y+box.Height)
-	b.join(t)
+	b.box(m, box.X, box.Y, box.X+box.Width, box.Y+box.Height)
+	return t, true
 }
 
 // within reports whether r lies within o.

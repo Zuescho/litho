@@ -2,6 +2,7 @@ package xlsx
 
 import (
 	"cmp"
+	"context"
 	"math"
 	"strconv"
 	"testing"
@@ -104,7 +105,7 @@ func TestRead_DrawingReach(t *testing.T) {
 			}
 			if tc.want == nil {
 				if d.Reach != nil {
-					if got, ok := d.Reach(t.Context(), box); ok {
+					if got, ok := reached(t.Context(), d, box); ok {
 						t.Errorf("reach %+v, want none", got)
 					}
 				}
@@ -113,7 +114,7 @@ func TestRead_DrawingReach(t *testing.T) {
 			if d.Reach == nil {
 				t.Fatal("no reach")
 			}
-			got, ok := d.Reach(t.Context(), box)
+			got, ok := reached(t.Context(), d, box)
 			tol := cmp.Or(tc.tol, 1e-6)
 			if !ok || math.Abs(got.X-tc.want.X) > tol || math.Abs(got.Y-tc.want.Y) > tol || math.Abs(got.Width-tc.want.Width) > tol || math.Abs(got.Height-tc.want.Height) > tol {
 				t.Errorf("reach %+v %t, want %+v", got, ok, *tc.want)
@@ -136,10 +137,26 @@ func TestRead_DrawingReachCamera(t *testing.T) {
 	if d.Reach == nil {
 		t.Fatal("no reach")
 	}
-	got, ok := d.Reach(t.Context(), box)
+	got, ok := reached(t.Context(), d, box)
 	if !ok || got.Y+got.Height <= box.Height || got.Y >= 0 {
 		t.Errorf("reach %+v %t, want past the box's top and bottom", got, ok)
 	}
+}
+
+// reached returns the union of the boxes d's Reach returns for box,
+// false for none.
+func reached(ctx context.Context, d sheet.Drawing, box typeset.Rect) (typeset.Rect, bool) {
+	parts := d.Reach(ctx, box)
+	if len(parts) == 0 {
+		return typeset.Rect{}, false
+	}
+	out := parts[0]
+	for _, p := range parts[1:] {
+		x0, y0 := min(out.X, p.X), min(out.Y, p.Y)
+		x1, y1 := max(out.X+out.Width, p.X+p.Width), max(out.Y+out.Height, p.Y+p.Height)
+		out = typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+	}
+	return out, true
 }
 
 // readDrawing reads a workbook of one sheet whose drawing anchors obj from

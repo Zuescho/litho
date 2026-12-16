@@ -586,9 +586,10 @@ func (g *grid) empty(ctx context.Context, a Range) bool {
 		}
 	}
 	for k := range g.sh.Drawings {
-		if r, ok := g.drawingCells(ctx, &g.sh.Drawings[k]); ok && r.FirstRow <= a.LastRow && r.LastRow >= a.FirstRow &&
-			r.FirstColumn <= a.LastColumn && r.LastColumn >= a.FirstColumn {
-			return false
+		for _, r := range g.drawingParts(ctx, &g.sh.Drawings[k]) {
+			if r.FirstRow <= a.LastRow && r.LastRow >= a.FirstRow && r.FirstColumn <= a.LastColumn && r.LastColumn >= a.FirstColumn {
+				return false
+			}
 		}
 	}
 	return true
