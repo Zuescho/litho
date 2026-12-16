@@ -54,7 +54,7 @@ const headerVersionWindow = 8
 //   - litho/pdf: veraPDF 1.30.3 fails it on 214 of the 257 fixtures at PDF/UA-2,
 //     and litho on the same 214.
 func checkUA2VersionGroup(ctx context.Context, vctx *validationCtx) []Violation {
-	line, ok := readUAHeaderLine(ctx, vctx.doc)
+	line, headerArg, ok := readUAHeaderLine(ctx, vctx.doc)
 	if !ok {
 		return nil
 	}
@@ -71,7 +71,14 @@ func checkUA2VersionGroup(ctx context.Context, vctx *validationCtx) []Violation 
 	if header > 2.0 || math.IsNaN(float64(header)) {
 		msg += ": " + UA2LaterHeaderContext
 	}
-	return fail(Rule_14289_2_6_1_t01, msg)
+	// veraPDF's Version argument is the catalog's entry. No document of
+	// the corpora writes one where the rule fails, so only its absence,
+	// null, is stated.
+	versionArg := any(unstated{})
+	if _, ok := vctx.catalog["Version"]; !ok {
+		versionArg = nil
+	}
+	return withValues(fail(Rule_14289_2_6_1_t01, msg), headerArg, versionArg)
 }
 
 // UA2LaterHeaderContext ends the context of an ISO 14289-2, 6.1 t1 finding

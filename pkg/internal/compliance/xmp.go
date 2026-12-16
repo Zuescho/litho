@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/encoding/unicode"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 )
 
 // knownXMPNamespaces lists the predefined XMP namespace URIs that do not
@@ -1664,6 +1666,10 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 	hasPart := false
 	hasConf := false
 	var hasAmd, hasCorr bool
+	// sawPart and sawRev record a pdfaid:part or pdfaid:rev written in any
+	// form, an empty one included, which the message of a violation tells
+	// apart from an absent one.
+	var sawPart, sawRev bool
 	var wrongPrefixPart, wrongPrefixConf, wrongPrefixRev bool
 	var wrongPrefixAmd, wrongPrefixCorr bool
 
@@ -1707,12 +1713,13 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 			}
 			switch attr.Name.Local {
 			case "part":
-				hasPart = true
+				hasPart, sawPart = true, true
 				partValue = attr.Value
 			case "conformance":
 				hasConf = true
 				confValue = attr.Value
 			case "rev":
+				sawRev = true
 				revValue = attr.Value
 			case "amd":
 				hasAmd = true
@@ -1722,6 +1729,12 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 		}
 		// Check element form: read text content.
 		if t.Name.Space == xmpPdfaIDNamespace {
+			switch t.Name.Local {
+			case "part":
+				sawPart = true
+			case "rev":
+				sawRev = true
+			}
 			if charTok, charErr := decoder.Token(); charErr == nil {
 				if charData, ok := charTok.(xml.CharData); ok {
 					val := strings.TrimSpace(string(charData))
@@ -1814,7 +1827,7 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 	// `part == expected` test just as a wrong value does. Absent conformance for
 	// parts 1-3 fails the ConformanceSatisfies check below (t3).
 	if !hasPart || (partValue != "" && partValue != expectedPart) {
-		*results = append(*results, xmpPDFAPartRule(part, partValue)...)
+		*results = append(*results, withValues(xmpPDFAPartRule(part, partValue), xmpIntegerValue(sawPart, hasPart, partValue))...)
 	}
 
 	// Validate pdfaid:conformance value (parts 1-3). Per ISO 19005 the
@@ -1842,9 +1855,13 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 
 		// Part 4: validate pdfaid:rev (must be present and "2020").
 		if revValue == "" {
-			*results = append(*results, failf(Rule_19005_4_6_7_3_t05, "rev missing (must be 2020)")...)
+			missing := failf(Rule_19005_4_6_7_3_t05, "rev missing (must be 2020)")
+			if !sawRev {
+				missing = withValues(missing, nil)
+			}
+			*results = append(*results, missing...)
 		} else if revValue != "2020" {
-			*results = append(*results, failf(Rule_19005_4_6_7_3_t05, "rev=%s", revValue)...)
+			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t05, "rev=%s", revValue), revValue)...)
 		}
 	}
 }
@@ -1946,6 +1963,22 @@ func xmpPDFAIdMissingRule(part int) []Violation {
 		return fail(Rule_19005_4_6_7_3_t01, "missing PDF/A Identification Schema")
 	}
 	return nil
+}
+
+// xmpIntegerValue returns the value veraPDF reads from an identification
+// property holding an integer, as a message argument: nil for a property
+// the packet does not write, the integer for one written in canonical
+// decimal. Any other value, an empty or a malformed one, has no argument
+// value litho can state, and xmpIntegerValue returns a value
+// [argumentText] refuses.
+func xmpIntegerValue(saw, has bool, value string) any {
+	if !saw {
+		return nil
+	}
+	if n, err := intconv.Atoi32(value); has && err == nil && strconv.Itoa(n) == value {
+		return n
+	}
+	return unstated{}
 }
 
 func xmpPDFAPartRule(part int, actual string) []Violation {

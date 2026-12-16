@@ -9,6 +9,19 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
 
+// unstated stands for an argument value litho cannot state as veraPDF
+// does: a violation carrying one has no message.
+type unstated struct{}
+
+// withValues sets values as the message argument values of each of vs, and
+// returns vs.
+func withValues(vs []Violation, values ...any) []Violation {
+	for i := range vs {
+		vs[i].values = values
+	}
+	return vs
+}
+
 // argumentCount returns how many values r's message takes.
 func (r Rule) argumentCount() int {
 	n := 0

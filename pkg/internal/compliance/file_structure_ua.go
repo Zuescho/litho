@@ -41,24 +41,25 @@ var ua1HeaderRe = regexp.MustCompile(`^%PDF-1\.[0-7]$`)
 //     a space or binary bytes before %PDF- on the same line, which veraPDF
 //     reports.
 func checkUAHeaderGroup(ctx context.Context, vctx *validationCtx) []Violation {
-	line, ok := readUAHeaderLine(ctx, vctx.doc)
+	line, header, ok := readUAHeaderLine(ctx, vctx.doc)
 	if !ok {
 		return nil
 	}
 	if ua1HeaderRe.Match(line) {
 		return nil
 	}
-	return fail(Rule_14289_1_6_1_t01,
-		fmt.Sprintf("header %q does not match %%PDF-1.[0-7]", string(line)))
+	return withValues(fail(Rule_14289_1_6_1_t01,
+		fmt.Sprintf("header %q does not match %%PDF-1.[0-7]", string(line))), header)
 }
 
 // readUAHeaderLine reads the leading bytes of the file and returns the line
-// veraPDF takes for the header ([ua1HeaderLine]). ok is false when the bytes
-// cannot be read, which judges nothing.
-func readUAHeaderLine(ctx context.Context, doc *document.Document) (line []byte, ok bool) {
+// veraPDF takes for the header ([ua1HeaderLine]), and that line as veraPDF's
+// header argument ([headerValue]). ok is false when the bytes cannot be
+// read, which judges nothing.
+func readUAHeaderLine(ctx context.Context, doc *document.Document) (line []byte, header any, ok bool) {
 	if doc.RawReader() == nil {
 		doc.Logger.Debug("compliance.file_structure_ua: cannot read header: nil reader")
-		return nil, false
+		return nil, nil, false
 	}
 	// HeaderOffset lies within the document's header scan window, so the read
 	// is bounded; the file size bounds it again for a file shorter than that.
@@ -66,9 +67,10 @@ func readUAHeaderLine(ctx context.Context, doc *document.Document) (line []byte,
 	buf, err := doc.ReadFileBytes(ctx, 0, n)
 	if err != nil {
 		doc.Logger.Debug("compliance.file_structure_ua: cannot read header", "error", err)
-		return nil, false
+		return nil, nil, false
 	}
-	return ua1HeaderLine(buf), true
+	header, _ = headerValue(buf)
+	return ua1HeaderLine(buf), header, true
 }
 
 // ua1HeaderLine returns the line of buf, the leading bytes of the file, that
@@ -77,20 +79,54 @@ func readUAHeaderLine(ctx context.Context, doc *document.Document) (line []byte,
 // starts with a digit, whole, leading bytes included. A line ends at a CR or
 // an LF. It returns nil when no line qualifies, which fails the header rule.
 func ua1HeaderLine(buf []byte) []byte {
+	line, _ := ua1HeaderLineAt(buf)
+	return line
+}
+
+// ua1HeaderLineAt returns the line [ua1HeaderLine] returns and the offset
+// in buf where it starts.
+func ua1HeaderLineAt(buf []byte) (line []byte, start int) {
 	for first := true; ; first = false {
 		line, rest, found := buf, []byte(nil), false
 		if i := bytes.IndexAny(buf, "\r\n"); i >= 0 {
 			line, rest, found = buf[:i], buf[i+1:], true
 		}
 		if first && bytes.Contains(line, []byte("%PDF-")) {
-			return line
+			return line, start
 		}
 		if !first && (bytes.Contains(line, []byte("PDF-")) || len(line) > 0 && line[0] >= '0' && line[0] <= '9') {
-			return line
+			return line, start
 		}
 		if !found {
-			return nil
+			return nil, 0
 		}
+		start += len(line) + 1
 		buf = rest
 	}
+}
+
+// headerValue returns the header line of buf, the leading bytes of the
+// file, as veraPDF's header argument, and the offset of its "%PDF-" as its
+// headerOffset argument ([ua1HeaderLine]). A line that does not end within
+// buf, holds no "%PDF-", or holds a byte outside printable ASCII gives
+// values [argumentText] refuses: veraPDF may read more of it, or decode it
+// otherwise.
+func headerValue(buf []byte) (header, offset any) {
+	line, start := ua1HeaderLineAt(buf)
+	at := bytes.Index(line, []byte("%PDF-"))
+	if line == nil || at < 0 || start+len(line) >= len(buf) || !printableASCII(line) {
+		return unstated{}, unstated{}
+	}
+	return string(line), start + at
+}
+
+// printableASCII reports whether every byte of b is printable ASCII, a
+// space included.
+func printableASCII(b []byte) bool {
+	for _, c := range b {
+		if c < 0x20 || c > 0x7e {
+			return false
+		}
+	}
+	return true
 }

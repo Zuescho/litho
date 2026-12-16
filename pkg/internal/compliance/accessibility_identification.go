@@ -171,7 +171,7 @@ func checkPDFUAIdentificationIn(ctx context.Context, xmpData []byte, profile str
 			return fail(Rule_14289_1_5_t01, "pdfuaid:part missing from XMP")
 		}
 		if !containsPDFUAIDPart(ctx, xmpData, "1") {
-			return fail(Rule_14289_1_5_t02, "pdfuaid:part is not 1")
+			return withValues(fail(Rule_14289_1_5_t02, "pdfuaid:part is not 1"), pdfuaIDPartValue(ctx, xmpData))
 		}
 	case "PDF/UA-2":
 		if !containsPDFUAIDProperty(ctx, xmpData) {
@@ -184,12 +184,12 @@ func checkPDFUAIdentificationIn(ctx context.Context, xmpData []byte, profile str
 		// only the part rule.
 		var violations []Violation
 		if !containsPDFUAIDPart(ctx, xmpData, "2") {
-			violations = append(violations, fail(Rule_14289_2_5_t02, "pdfuaid:part is not 2")...)
+			violations = append(violations, withValues(fail(Rule_14289_2_5_t02, "pdfuaid:part is not 2"), pdfuaIDPartValue(ctx, xmpData))...)
 		}
 		// A present-but-wrong pdfuaid:rev is reported by checkPDFUAIDPrefixes
 		// (t05); detect the missing case here.
 		if !containsPDFUAIDRev(ctx, xmpData) {
-			violations = append(violations, fail(Rule_14289_2_5_t05, "pdfuaid:rev missing")...)
+			violations = append(violations, withValues(fail(Rule_14289_2_5_t05, "pdfuaid:rev missing"), nil)...)
 		}
 		return violations
 	}
@@ -277,8 +277,11 @@ func checkPDFUAIDPrefixesIn(ctx context.Context, xmpData []byte, profile string)
 		// pdfaid:rev (under a different namespace URI) is never
 		// consulted.
 		if revValue := pdfuaIDRev(props); revValue != "" && revValue != pdfua2ExpectedRev {
-			results = append(results, failf(Rule_14289_2_5_t05,
-				"pdfuaid:rev=%q must be %q", revValue, pdfua2ExpectedRev)...)
+			rev := failf(Rule_14289_2_5_t05, "pdfuaid:rev=%q must be %q", revValue, pdfua2ExpectedRev)
+			if revs := pdfuaIDPropertyValues(props, "rev"); len(revs) == 1 {
+				rev = withValues(rev, revs[0])
+			}
+			results = append(results, rev...)
 		}
 	}
 
@@ -307,4 +310,38 @@ func pdfuaIDRev(props []xmpScopedProperty) string {
 		}
 	}
 	return ""
+}
+
+// pdfuaIDPartValue returns the pdfuaid:part of xmpData as the argument value
+// of a message: the integer a single part property writes in canonical
+// decimal, or a value [argumentText] refuses for several part properties or
+// another value, which veraPDF may read otherwise.
+func pdfuaIDPartValue(ctx context.Context, xmpData []byte) any {
+	var parts []string
+	for _, p := range xmpScopedProperties(ctx, xmpData, xmpPdfuaIDNamespace) {
+		if p.local == "part" {
+			parts = append(parts, p.value)
+		}
+	}
+	if len(parts) != 1 {
+		return unstated{}
+	}
+	return xmpIntegerValue(true, true, parts[0])
+}
+
+// pdfuaIDPropertyValues returns the values of the properties named local
+// among props, read as [pdfuaIDRev] reads them.
+func pdfuaIDPropertyValues(props []xmpScopedProperty, local string) []string {
+	var values []string
+	for _, p := range props {
+		if p.local != local {
+			continue
+		}
+		if p.attr {
+			values = append(values, p.value)
+		} else {
+			values = append(values, strings.TrimSpace(p.value))
+		}
+	}
+	return values
 }

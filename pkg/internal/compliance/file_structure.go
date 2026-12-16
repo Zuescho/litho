@@ -214,10 +214,14 @@ func checkFileHeader(ctx context.Context, doc *document.Document, profile string
 // comment check run.
 func checkHeaderBytes(buf []byte, profile string) []Violation {
 	part := PDFAPart(profile)
+	header, offset := headerValue(buf)
+	headerFail := func(context string) []Violation {
+		return withValues(fail(fileHeaderRule(profile), context), header, offset)
+	}
 
 	// Check that file starts with %PDF-.
 	if !bytes.HasPrefix(buf, []byte("%PDF-")) {
-		return fail(fileHeaderRule(profile), "header does not start with %PDF-")
+		return headerFail("header does not start with %PDF-")
 	}
 
 	// Validate version pattern.
@@ -225,7 +229,7 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 	// PDF/A-2/3: %PDF-1.n where n is 0-7.
 	// PDF/A-4: %PDF-2.n where n is 0-9.
 	if len(buf) < 8 {
-		return fail(fileHeaderRule(profile), "header too short")
+		return headerFail("header too short")
 	}
 	version := string(buf[5:8]) // e.g., "1.4" or "2.0"
 
@@ -244,7 +248,7 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 
 	var results []Violation
 	if !valid {
-		results = append(results, fail(fileHeaderRule(profile),
+		results = append(results, headerFail(
 			fmt.Sprintf("header %q does not match required pattern", "%PDF-"+version))...)
 		// The §6.1.2 t2 binary comment on the next line is an independent check
 		// veraPDF evaluates even when the version VALUE is wrong for the profile
@@ -277,14 +281,14 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 		// header line, so a missing EOL fails §6.1.2 t1 there, and the comment
 		// is absent for every profile.
 		if part >= 2 {
-			results = append(results, fail(fileHeaderRule(profile),
+			results = append(results, headerFail(
 				"header version not followed by EOL marker (buffer ends after the version)")...)
 		}
 		return append(results, failf(fileBinaryCommentRule(profile), "missing %% binary comment after header")...)
 	}
 	if buf[eol] != '\n' && buf[eol] != '\r' {
 		if part >= 2 {
-			results = append(results, fail(fileHeaderRule(profile),
+			results = append(results, headerFail(
 				fmt.Sprintf("header version not immediately followed by EOL marker (byte 8 = 0x%02X)", buf[8]))...)
 		}
 		for eol < len(buf) && buf[eol] != '\n' && buf[eol] != '\r' {
