@@ -55,7 +55,7 @@ func TestRead_DrawingReach(t *testing.T) {
 		{
 			name: "blurred shadow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,
 			extra: `<a:effectLst><a:outerShdw blurRad="254000" dist="508000" dir="5400000" algn="t" rotWithShape="0"><a:srgbClr val="000000"/></a:outerShdw></a:effectLst>`,
-			want:  &typeset.Rect{Width: w, Height: h + 40},
+			want:  &typeset.Rect{X: -20, Y: 0, Width: w + 40, Height: h + 60},
 		},
 		{
 			name: "preset shadow", xfrm: `<a:xfrm><a:off x="0" y="0"/><a:ext cx="1828800" cy="1447800"/></a:xfrm>`,

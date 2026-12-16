@@ -19,8 +19,8 @@ import (
 // shape's geometry and outline, a picture's box, an extrusion's walls,
 // under the leaf's turn or its camera, the leaves that are not drawn whole
 // within their clip, and what their effects paint ([leaf.effectInk]). A
-// shape's text, a glow, a soft edge, a reflection and a shadow's blur are
-// not counted. The
+// shape's text, a glow, a soft edge and a reflection are not counted.
+// The
 // anchors' box itself is not: a turned shape's anchor holds its unturned
 // box, which can end past a break that nothing it paints reaches, and a
 // turned ellipse counts by its curve, not by its turned box.
@@ -129,11 +129,17 @@ func (l *leaf) paintsEffects() bool {
 // effectInk adds to b the bounds of what the effects of a leaf whose box
 // is box and whose content is content paint under the leaf's transform
 // m, past the clip, as [underEffects] draws them: an outer shadow's
-// silhouette through the shadow's map before its blur, and the copies of
-// a preset shadow through theirs ([officefx.PresetMaps]).
+// silhouette through the shadow's map, grown by its blur radius, as far
+// as the Gaussian of a third of that radius draws its bitmap, and the
+// copies of a preset shadow through theirs ([officefx.PresetMaps]).
 //
 // # Corpus evidence
 //
+//   - probe, xlsx: x62a-painted-extent-rest prints a second page for an
+//     outer shadow blurred 40 points and not moved, under a rectangle that
+//     ends 5.5 points above the break: its ink reaches 8.5 points below
+//     the second page's top margin. How far past the ink Excel counts is
+//     not measured; litho counts the whole radius it draws.
 //   - probe, xlsx: x62a-painted-extent-rest prints a second page for
 //     the preset shadow shdw1 moved 40 points down from a rectangle that
 //     ends 5.5 points above the break: its ink reaches 35.2 points below
@@ -143,7 +149,10 @@ func (l *leaf) effectInk(b *ink, content []typeset.Fragment, box typeset.Rect, m
 	fx := l.fx
 	if fx.Shadow != nil {
 		if sm, ok := officefx.ShadowMap(fx.Shadow, box); ok {
-			b.add(content, mulMatrix(m, sm), 0)
+			sh := newInk()
+			sh.add(content, mulMatrix(m, sm), 0)
+			sh.grow(effectRadius(fx.Shadow.Blur))
+			b.join(sh)
 		}
 	}
 	if fx.Preset != nil {
@@ -152,6 +161,16 @@ func (l *leaf) effectInk(b *ink, content []typeset.Fragment, box typeset.Rect, m
 			b.add(src.Content, mulMatrix(m, pm), 0)
 		}
 	}
+}
+
+// effectRadius returns an effect's radius r within [0,
+// officefx.MaxRadius], as the effects are drawn, 0 for a value that is
+// not finite.
+func effectRadius(r float64) float64 {
+	if !numeric.PositiveFinite(r) {
+		return 0
+	}
+	return min(r, officefx.MaxRadius)
 }
 
 // ink is a growing bounding box of what fragments paint.
@@ -177,6 +196,14 @@ func (b *ink) join(o ink) {
 	}
 	b.x0, b.y0 = math.Min(b.x0, o.x0), math.Min(b.y0, o.y0)
 	b.x1, b.y1 = math.Max(b.x1, o.x1), math.Max(b.y1, o.y1)
+}
+
+// grow grows a non-empty b by d on every side.
+func (b *ink) grow(d float64) {
+	if !(b.x0 <= b.x1 && b.y0 <= b.y1) || !(d > 0) {
+		return
+	}
+	b.x0, b.y0, b.x1, b.y1 = b.x0-d, b.y0-d, b.x1+d, b.y1+d
 }
 
 // cut keeps b within r.
