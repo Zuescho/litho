@@ -228,7 +228,11 @@ func (s *ImageSource) decode(ctx context.Context) (image.Image, error) {
 	rect := image.Rect(0, 0, s.Width, s.Height)
 	inflate := func(dst []byte, bpp int) error {
 		if s.predicted {
-			return unfilter(s.samplesReader(), dst, s.Height, bpp*s.Width, bpp)
+			stride := bpp * s.Width
+			return unfilter(s.samplesReader(), s.Height, stride, bpp, func(y int, row []byte) error {
+				copy(dst[y*stride:], row)
+				return nil
+			})
 		}
 		return inflateInto(s.samplesReader(), dst)
 	}
@@ -271,14 +275,9 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 		return fmt.Errorf("%w: a layout of %d components of %d bits is written, not decoded", ErrInvalidImage, l.Components, l.BitsPerComponent)
 	}
 	stride := int(l.rowBytes(s.Width)) // fits int: at most the samples of maxImagePixels pixels
-	rows := make([]byte, stride*s.Height)
-	if err := unfilter(s.samplesReader(), rows, s.Height, stride, 1); err != nil {
-		return err
-	}
 	bits := l.BitsPerComponent
 	colors := len(l.Palette) / 3
-	for y := range s.Height {
-		row := rows[y*stride : (y+1)*stride]
+	return unfilter(s.samplesReader(), s.Height, stride, 1, func(y int, row []byte) error {
 		pix := img.Pix[y*img.Stride:]
 		for x := range s.Width {
 			bit := x * bits
@@ -289,8 +288,8 @@ func decodeIndexed(s *ImageSource, l *ImageLayout, img *image.NRGBA) error {
 			copy(pix[4*x:4*x+3], l.Palette[3*v:3*v+3])
 			pix[4*x+3] = 0xFF
 		}
-	}
-	return nil
+		return nil
+	})
 }
 
 // checkPixels checks that a picture of width by height pixels has pixels

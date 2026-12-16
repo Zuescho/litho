@@ -9,6 +9,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"runtime"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -281,5 +282,47 @@ func TestPNGImage_LeavesAPictureOverThePixelCap(t *testing.T) {
 	src, ok, err := typeset.PNGImage(ctx, gradientPNG(t, 61, 37, color.RGBAModel), nil)
 	if src != nil || ok || err != nil {
 		t.Fatalf("PNGImage: %v, %t, %v", src, ok, err)
+	}
+}
+
+// TestPNGImage_ProvesAWideRowInFixedMemory pins that proving the scanlines
+// of a grey or an RGB picture one row of 16 Mpx wide allocates no row,
+// and that an indexed one charges its two rows to the budget, released
+// after, and is left to the decoder when the budget refuses them. It runs
+// alone, not in parallel, so that the counter reads its allocations only.
+func TestPNGImage_ProvesAWideRowInFixedMemory(t *testing.T) {
+	const width = 1 << 24
+	for _, tc := range []struct {
+		name      string
+		colorType byte
+		channels  int
+	}{{"gray", 0, 1}, {"rgb", 2, 3}} {
+		data := rawPNG(width, 1, 8, tc.colorType, 0, zlibOf(t, make([]byte, 1+tc.channels*width), zlib.BestCompression))
+		var before, after runtime.MemStats
+		runtime.GC()
+		runtime.ReadMemStats(&before)
+		src, ok, err := typeset.PNGImage(context.Background(), data, nil)
+		runtime.ReadMemStats(&after)
+		if err != nil || !ok {
+			t.Fatalf("%s: PNGImage: %v, %t", tc.name, err, ok)
+		}
+		runtime.KeepAlive(src)
+		if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+			t.Errorf("%s: proving a row of %d bytes allocates %d bytes", tc.name, tc.channels*width, n)
+		}
+	}
+	data := rawPNG(width, 1, 8, 3, 0, zlibOf(t, make([]byte, 1+width), zlib.BestCompression), pngChunk("PLTE", []byte{0xFF, 0, 0}))
+	ctx, budget, cancel := limits.WithBudget(context.Background(), models.Limits{})
+	defer cancel()
+	if _, ok, err := typeset.PNGImage(ctx, data, nil); err != nil || !ok {
+		t.Fatalf("indexed: PNGImage: %v, %t", err, ok)
+	}
+	if budget.Peak() < 2*(width+1) || budget.Held() > 1<<20 {
+		t.Errorf("indexed: budget peak %d, held %d, want the two rows charged then released", budget.Peak(), budget.Held())
+	}
+	small, budget, cancel := limits.WithBudget(context.Background(), models.Limits{MaxConvertMemoryBytes: width})
+	defer cancel()
+	if src, ok, err := typeset.PNGImage(small, data, nil); src != nil || ok || err != nil || budget.Held() != 0 {
+		t.Errorf("indexed under a small budget: source %t, %t, %v, held %d, want it left to the decoder", src != nil, ok, err, budget.Held())
 	}
 }

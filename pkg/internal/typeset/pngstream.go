@@ -1,7 +1,6 @@
 package typeset
 
 import (
-	"bytes"
 	"compress/zlib"
 	"context"
 	"encoding/binary"
@@ -9,6 +8,7 @@ import (
 	"fmt"
 	"hash/crc32"
 	"io"
+	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -51,9 +51,13 @@ const maxPNGChunk = 1<<31 - 1
 // eighth of the scanlines it holds ([minPNGSaving]), which is compressed
 // again.
 //
-// Proving the stream whole inflates it once, a row at a time, bounded by
-// the size the header states, and checks ctx once a row. The bytes it keeps
-// are charged and counted as [EncodeImage] counts the ones it compresses;
+// Proving the stream whole inflates it once through a buffer of at most
+// [pngCheckBuffer] bytes, bounded by the size the header states, and checks
+// ctx at each buffer; an indexed picture also needs two rows to undo the
+// filters and read its indices, charged to ctx's budget while they live,
+// and a picture whose rows the budget refuses is left to the decoder. The
+// IDAT data is copied once the stream is proved. The bytes it keeps are
+// charged and counted as [EncodeImage] counts the ones it compresses;
 // it returns the budget's or ctx's error, and an error wrapping
 // [ErrLimitExceeded] for a picture past the pixels a source may hold.
 func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
@@ -65,21 +69,24 @@ func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error)
 		return nil, false, err
 	}
 	l := ImageLayout{BitsPerComponent: f.depth, Components: f.channels}
+	// checkPixels bounds width x height by maxImagePixels, 2^30, so a row
+	// holds at most 3 x 2^30 bytes and the scanlines, with a filter byte a
+	// row, at most 2^32 + 2^30: far inside an int64, as is the product
+	// with minPNGSaving below.
 	stride := l.rowBytes(f.width)
 	inflated := int64(f.height) * (stride + 1)
 	if f.compressed*minPNGSaving > inflated*(minPNGSaving-1) {
 		return nil, false, nil
 	}
-	samples := f.idat()
 	bits := 0
 	if f.palette != nil {
 		bits = f.depth
 	}
-	top, ok, err := checkScanlines(ctx, samples, f.width, f.height, stride, bits)
+	top, ok, err := checkScanlines(ctx, &chunkReader{chunks: slices.Clone(f.chunks)}, f.width, f.height, stride, bits)
 	if err != nil || !ok {
 		return nil, false, err
 	}
-	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1 && f.palette == nil, Samples: samples, predicted: true}
+	src := &ImageSource{Width: f.width, Height: f.height, Gray: f.channels == 1 && f.palette == nil, Samples: f.idat(), predicted: true}
 	if f.palette != nil {
 		palette := make([]byte, max(len(f.palette), 3*(top+1)))
 		copy(palette, f.palette)
@@ -217,20 +224,75 @@ func readPNGStream(data []byte) (pngStream, bool) {
 	}
 }
 
+// pngCheckBuffer is the most bytes [checkScanlines] inflates into at
+// once for a grey or RGB picture, whatever its rows hold.
+const pngCheckBuffer = 32 << 10
+
 // checkScanlines reports whether the zlib stream z inflates to rows
 // scanlines of a filter-type byte, at most 4, and stride bytes each, its
-// checksum matching and no byte past its end. With bits set, the samples
-// are indices of that many bits, width a row, and it returns the highest
-// one, undoing the filters to read them. It inflates a row at a time into
-// two buffers and stops at the first byte past the rows; it returns ctx's
-// error when ctx ends first.
-func checkScanlines(ctx context.Context, z []byte, width, rows int, stride int64, bits int) (top int, ok bool, err error) {
-	in := bytes.NewReader(z)
-	r, err := zlib.NewReader(in)
+// checksum matching and no byte past its end. Without bits, it reads them
+// through one buffer of at most [pngCheckBuffer] bytes. With bits set, the
+// samples are indices of that many bits, width a row, and it returns the
+// highest one, undoing the filters to read them in two rows charged to
+// ctx's budget; it reports false when the budget refuses them, the
+// decoder's to refuse in turn, as it charges the picture's every pixel. It
+// returns ctx's error when ctx ends first.
+func checkScanlines(ctx context.Context, z *chunkReader, width, rows int, stride int64, bits int) (top int, ok bool, err error) {
+	r, err := zlib.NewReader(z)
 	if err != nil {
 		return 0, false, nil //nolint:nilerr // a stream that does not open is the decoder's to refuse
 	}
 	defer r.Close() // Close reports nothing a read did not
+	if bits == 0 {
+		ok, err = skipRows(ctx, r, rows, stride)
+	} else {
+		top, ok, err = readIndices(ctx, r, width, rows, stride, bits)
+	}
+	if err != nil || !ok {
+		return 0, false, err
+	}
+	var one [1]byte
+	if k, err := r.Read(one[:]); k > 0 || !errors.Is(err, io.EOF) {
+		return 0, false, nil //nolint:nilerr // a byte past the rows, or a checksum that fails, is the decoder's to refuse
+	}
+	return top, z.Len() == 0, nil
+}
+
+// skipRows reads rows scanlines of a filter-type byte and stride bytes from
+// r through one buffer of at most [pngCheckBuffer] bytes, reporting false
+// for a short stream or a filter type past 4.
+func skipRows(ctx context.Context, r io.Reader, rows int, stride int64) (bool, error) {
+	buf := make([]byte, min(stride+1, pngCheckBuffer))
+	for range rows {
+		for left := stride + 1; left > 0; {
+			if err := ctx.Err(); err != nil {
+				return false, err
+			}
+			k := min(left, int64(len(buf)))
+			if _, err := io.ReadFull(r, buf[:k]); err != nil {
+				return false, nil //nolint:nilerr // a short or damaged stream is the decoder's to refuse
+			}
+			if left == stride+1 && buf[0] > 4 {
+				return false, nil
+			}
+			left -= k
+		}
+	}
+	return true, nil
+}
+
+// readIndices reads rows scanlines of a filter-type byte and stride bytes
+// of indices of bits bits, width a row, from r, undoing the filters in two
+// rows charged to ctx's budget, and returns the highest index. It reports
+// false for a short stream, a filter type past 4 or rows the budget
+// refuses.
+func readIndices(ctx context.Context, r io.Reader, width, rows int, stride int64, bits int) (top int, ok bool, err error) {
+	held := 2 * (stride + 1)
+	mem := limits.BudgetFrom(ctx)
+	if mem.ChargeUnits(held, 1, "decoded pictures") != nil {
+		return 0, false, nil // the decoder charges every pixel, at least these rows, and refuses the picture with its own error
+	}
+	defer mem.Release(held)
 	row, prev := make([]byte, stride+1), make([]byte, stride+1)
 	for range rows {
 		if err := ctx.Err(); err != nil {
@@ -239,17 +301,50 @@ func checkScanlines(ctx context.Context, z []byte, width, rows int, stride int64
 		if _, err := io.ReadFull(r, row); err != nil || row[0] > 4 {
 			return 0, false, nil //nolint:nilerr // a short or damaged stream is the decoder's to refuse
 		}
-		if bits > 0 {
-			_ = unfilterRow(row[0], row[1:], prev[1:], 1) // the filter type is checked above
-			top = max(top, topIndex(row[1:], width, bits))
-			row, prev = prev, row
-		}
+		_ = unfilterRow(row[0], row[1:], prev[1:], 1) // the filter type is checked above
+		top = max(top, topIndex(row[1:], width, bits))
+		row, prev = prev, row
 	}
-	var one [1]byte
-	if k, err := r.Read(one[:]); k > 0 || !errors.Is(err, io.EOF) {
-		return 0, false, nil //nolint:nilerr // a byte past the rows, or a checksum that fails, is the decoder's to refuse
+	return top, true, nil
+}
+
+// chunkReader reads the IDAT chunks of a PNG file as one stream, without
+// joining them; as an [io.ByteReader] it lets the inflater read no byte
+// past the zlib stream, so Len tells what follows it. It advances its own
+// slices of the chunks: give it a copy of the list it may not change.
+type chunkReader struct {
+	chunks [][]byte
+}
+
+// Read implements [io.Reader].
+func (c *chunkReader) Read(p []byte) (int, error) {
+	for len(c.chunks) > 0 && len(c.chunks[0]) == 0 {
+		c.chunks = c.chunks[1:]
 	}
-	return top, in.Len() == 0, nil
+	if len(c.chunks) == 0 {
+		return 0, io.EOF
+	}
+	n := copy(p, c.chunks[0])
+	c.chunks[0] = c.chunks[0][n:]
+	return n, nil
+}
+
+// ReadByte implements [io.ByteReader].
+func (c *chunkReader) ReadByte() (byte, error) {
+	var b [1]byte
+	if _, err := c.Read(b[:]); err != nil {
+		return 0, err
+	}
+	return b[0], nil
+}
+
+// Len returns the bytes left to read.
+func (c *chunkReader) Len() int64 {
+	var n int64
+	for _, b := range c.chunks {
+		n += int64(len(b))
+	}
+	return n
 }
 
 // topIndex returns the highest of the width indices that row holds, each
@@ -283,19 +378,19 @@ func predictorParms(width, colors, bpc int) ast.PdfDict {
 }
 
 // unfilter inflates the zlib stream z of rows PNG-filtered scanlines of
-// stride bytes, bpp bytes a pixel for the filters, into dst, stride bytes
-// a row (PNG 3rd edition, 9.2 to 9.4). It returns an error wrapping
-// [ErrInvalidImage] for a stream that is not that.
-func unfilter(z io.Reader, dst []byte, rows, stride, bpp int) error {
+// stride bytes, bpp bytes a pixel for the filters (PNG 3rd edition, 9.2 to
+// 9.4), and hands each row, filters undone, to use, in two rows of its own:
+// use may not keep the row. It returns an error wrapping [ErrInvalidImage]
+// for a stream that is not that, and use's error.
+func unfilter(z io.Reader, rows, stride, bpp int, use func(y int, row []byte) error) error {
 	r, err := zlib.NewReader(z)
 	if err != nil {
 		return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
 	}
 	defer r.Close() // Close reports nothing a read did not
-	prev := make([]byte, stride)
+	cur, prev := make([]byte, stride), make([]byte, stride)
 	var ft [1]byte
 	for y := range rows {
-		cur := dst[y*stride : (y+1)*stride]
 		if _, err := io.ReadFull(r, ft[:]); err != nil {
 			return fmt.Errorf("%w: samples: %w", ErrInvalidImage, err)
 		}
@@ -305,7 +400,10 @@ func unfilter(z io.Reader, dst []byte, rows, stride, bpp int) error {
 		if err := unfilterRow(ft[0], cur, prev, bpp); err != nil {
 			return err
 		}
-		prev = cur
+		if err := use(y, cur); err != nil {
+			return err
+		}
+		cur, prev = prev, cur
 	}
 	var one [1]byte
 	if n, _ := r.Read(one[:]); n > 0 { // only the count matters: a byte past the rows is the fault
