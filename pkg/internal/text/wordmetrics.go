@@ -63,16 +63,22 @@ type wordFace struct {
 //     and descent of the program the print embeds, 2019 and 442 of 2048,
 //     1.202 em; C059's line is 1.200 em but its ascent 0.937 where
 //     Century's is 0.986.
+//   - probe, docx: line-pitch-word: Century Schoolbook lines 1.202 em
+//     apart, the first line of a page 0.991 em below its top at 20
+//     points, the win ascent and descent of the program the print embeds,
+//     2019 and 442 of 2048 (0.986 and 0.216 em); C059's ascent is 0.937,
+//     each 20 point baseline 1.1 points high.
 var wordFaces = map[string]wordFace{
-	familyKey("Comic Sans MS"):  {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
-	familyKey("Century Gothic"): {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
-	familyKey("Century"):        {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
-	familyKey("Cambria"):        {ascent: 0.950, descent: 0.222},
-	familyKey("Georgia"):        {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
-	familyKey("Segoe UI"):       {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
-	familyKey("Lucida Console"): {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
-	familyKey("SimSun"):         {ascent: simSunAscent, descent: simSunDescent},
-	familyKey("宋体"):             {ascent: simSunAscent, descent: simSunDescent},
+	familyKey("Century Schoolbook"): {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
+	familyKey("Comic Sans MS"):      {ascent: 2257.0 / 2048, descent: 597.0 / 2048},
+	familyKey("Century Gothic"):     {ascent: 1.225 - 451.0/2048, descent: 451.0 / 2048},
+	familyKey("Century"):            {ascent: 2019.0 / 2048, descent: 442.0 / 2048},
+	familyKey("Cambria"):            {ascent: 0.950, descent: 0.222},
+	familyKey("Georgia"):            {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
+	familyKey("Segoe UI"):           {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
+	familyKey("Lucida Console"):     {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
+	familyKey("SimSun"):             {ascent: simSunAscent, descent: simSunDescent},
+	familyKey("宋体"):                 {ascent: simSunAscent, descent: simSunDescent},
 }
 
 // simSunAscent and simSunDescent are the line Word lays SimSun out on, in
