@@ -22,6 +22,47 @@ func withValues(vs []Violation, values ...any) []Violation {
 	return vs
 }
 
+// dictionaryValue is a dictionary as a message argument value, which
+// veraPDF writes by its entry count alone.
+type dictionaryValue struct{ size int }
+
+// directDictValue returns obj as a message argument value: a dictionary
+// written in place, or a value [argumentText] refuses for anything else,
+// an indirect reference to a dictionary included, which no veraPDF report
+// shows.
+func directDictValue(obj ast.PdfObject) any {
+	if d, ok := obj.(ast.PdfDict); ok {
+		return dictionaryValue{size: len(d)}
+	}
+	return unstated{}
+}
+
+// nameEntryValue returns the entry key of d as a message argument value:
+// null when absent, the name when it is one written in place, and a value
+// [argumentText] refuses otherwise, which no veraPDF report shows.
+func nameEntryValue(d ast.PdfDict, key ast.PdfName) any {
+	obj, ok := d[key]
+	if !ok {
+		return nil
+	}
+	if name, ok := obj.(ast.PdfName); ok {
+		return name
+	}
+	return unstated{}
+}
+
+// directNumberValue returns obj as a message argument value when it is a
+// number written in place, and a value [argumentText] refuses otherwise.
+func directNumberValue(obj ast.PdfObject) any {
+	switch v := obj.(type) {
+	case ast.PdfInt:
+		return int64(v)
+	case ast.PdfReal:
+		return float64(v)
+	}
+	return unstated{}
+}
+
 // argumentCount returns how many values r's message takes.
 func (r Rule) argumentCount() int {
 	n := 0
@@ -93,6 +134,7 @@ func fillMessage(msg string, texts []string) string {
 //     marks). A string that is not valid UTF-8 is refused.
 //   - An [ast.PdfName] is written as the string of its bytes, without the
 //     solidus.
+//   - A dictionary is written as "dictionary(size = n)", n its entry count.
 //
 // # Corpus evidence
 //
@@ -100,7 +142,9 @@ func fillMessage(msg string, texts []string) string {
 //     booleans true and false (containsDifferences); integral reals without
 //     a fraction (Real value 60000), others as written (0.399994,
 //     277.83203125); names without the solidus (Link, JavaScript); every
-//     empty string argument as "" (Keywords, Lang, pdfaid:conformance).
+//     empty string argument as "" (Keywords, Lang, pdfaid:conformance);
+//     a /MarkInfo or /ViewerPreferences dictionary as "dictionary(size =
+//     0)" or "dictionary(size = 1)".
 func argumentText(x any) (string, bool) {
 	switch v := x.(type) {
 	case nil:
@@ -117,6 +161,8 @@ func argumentText(x any) (string, bool) {
 		return stringText(v)
 	case ast.PdfName:
 		return stringText(string(v))
+	case dictionaryValue:
+		return "dictionary(size = " + strconv.Itoa(v.size) + ")", true
 	}
 	return "", false
 }

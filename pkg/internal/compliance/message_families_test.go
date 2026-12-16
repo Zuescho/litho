@@ -2,7 +2,11 @@ package compliance
 
 import (
 	"context"
+	"fmt"
+	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
 )
 
 // messageOf returns the message of the first violation of rule in vs, and
@@ -91,5 +95,166 @@ func TestIdentificationMessages(t *testing.T) {
 	got, _ = messageOf(checkPDFUAIdentificationIn(ctx, ua(`pdfuaid:part="2"`), "PDF/UA-2"), Rule_14289_2_5_t05)
 	if want := `The value of "pdfuaid:rev" (null) is not "2024"`; got != want {
 		t.Errorf("PDF/UA-2 rev: got %q, want %q", got, want)
+	}
+}
+
+// TestCatalogFlagMessages pins the MarkInfo and ViewerPreferences values
+// the catalog flag rules state.
+//
+// # Corpus evidence
+//
+//   - verapdf, litho/pdf: "MarkInfo = null, Marked = null" for a catalog
+//     with no /MarkInfo, "MarkInfo = dictionary(size = 1), Marked = false"
+//     for << /Marked false >>, and the same forms for DisplayDocTitle.
+func TestCatalogFlagMessages(t *testing.T) {
+	ctx := context.Background()
+	const markInfo = "MarkInfo dictionary is not present in the document catalog, or Marked entry is set to false or is not present in the MarkInfo dictionary (MarkInfo = %s, Marked = %s)"
+	const viewer = "ViewerPreferences dictionary is not present in the document Catalog, or DisplayDocTitle key is set to false or is not present in the ViewerPreferences dictionary (ViewerPreferences = %s, DisplayDocTitle = %s)"
+	tests := []struct {
+		name  string
+		entry ast.PdfObject
+		inner ast.PdfName
+		want  [2]string
+	}{
+		{"absent", nil, "", [2]string{"null", "null"}},
+		{"no flag", ast.PdfDict{"Other": ast.PdfInt(1)}, "", [2]string{"dictionary(size = 1)", "null"}},
+		{"flag false", nil, "false", [2]string{"dictionary(size = 3)", "false"}},
+		{"flag by reference", nil, "ref", [2]string{}},
+		{"dictionary by reference", ast.PdfIndirectRef{ObjectNum: 9}, "", [2]string{}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			build := func(key ast.PdfName) ast.PdfDict {
+				catalog := ast.PdfDict{}
+				switch {
+				case tc.inner == "false":
+					catalog[key] = ast.PdfDict{"Other": ast.PdfInt(1), "Marked": ast.PdfBool(false), "DisplayDocTitle": ast.PdfBool(false)}
+				case tc.inner == "ref":
+					catalog[key] = ast.PdfDict{"Marked": ast.PdfIndirectRef{ObjectNum: 9}, "DisplayDocTitle": ast.PdfIndirectRef{ObjectNum: 9}}
+				case tc.entry != nil:
+					catalog[key] = tc.entry
+				}
+				return catalog
+			}
+			want := func(format string) string {
+				if tc.want[0] == "" {
+					return ""
+				}
+				return fmt.Sprintf(format, tc.want[0], tc.want[1])
+			}
+
+			var vs []Violation
+			checkMarkInfo(ctx, nopDoc(), build("MarkInfo"), "PDF/UA-1", 0, &vs)
+			if got, _ := messageOf(vs, markInfoRule("PDF/UA-1", 0)); got != want(markInfo) {
+				t.Errorf("MarkInfo: got %q, want %q", got, want(markInfo))
+			}
+			vs = checkDisplayDocTitle(ctx, nopDoc(), build("ViewerPreferences"), "PDF/UA-1")
+			if got, _ := messageOf(vs, displayDocTitleRule("PDF/UA-1")); got != want(viewer) {
+				t.Errorf("ViewerPreferences: got %q, want %q", got, want(viewer))
+			}
+		})
+	}
+}
+
+// TestInfoKeysMessage pins the key ISO 19005-4, 6.1.3 t5 states: one key
+// alone, since the parsed dictionary keeps no key order.
+func TestInfoKeysMessage(t *testing.T) {
+	ctx := context.Background()
+	tests := []struct {
+		name, info, want string
+	}{
+		{"one key", "<< /Producer (Acme) >>", "Document information dictionary is present and contains Producer key(s), but allowed only ModDate"},
+		{"two keys", "<< /ModDate (D:20200101000000Z) /Creator (Acme) >>", ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, cat := objsDocPDF(t, "<< /Type /Catalog >>", tc.info)
+			doc.Index.Trailer["Info"] = ast.PdfIndirectRef{ObjectNum: 2}
+			got, ok := messageOf(checkInfoDictPart4(ctx, doc, cat), Rule_19005_4_6_1_3_t05)
+			if !ok {
+				t.Fatal("no t5 violation")
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestEntryValues pins the values the entry helpers give the message of a
+// rule: what veraPDF prints for an entry written in place, null for an
+// absent one, and nothing for one behind a reference.
+func TestEntryValues(t *testing.T) {
+	d := ast.PdfDict{
+		"S":    ast.PdfName("JavaScript"),
+		"Ref":  ast.PdfIndirectRef{ObjectNum: 3},
+		"CA":   ast.PdfReal(0.5),
+		"ca":   ast.PdfInt(0),
+		"Dict": ast.PdfDict{"A": ast.PdfInt(1), "B": ast.PdfInt(2)},
+	}
+	tests := []struct {
+		name  string
+		value any
+		want  string
+		ok    bool
+	}{
+		{"name", nameEntryValue(d, "S"), "JavaScript", true},
+		{"absent name", nameEntryValue(d, "Tabs"), "null", true},
+		{"name by reference", nameEntryValue(d, "Ref"), "", false},
+		{"real", directNumberValue(d["CA"]), "0.5", true},
+		{"integer", directNumberValue(d["ca"]), "0", true},
+		{"number by reference", directNumberValue(d["Ref"]), "", false},
+		{"dictionary", directDictValue(d["Dict"]), "dictionary(size = 2)", true},
+		{"dictionary by reference", directDictValue(d["Ref"]), "", false},
+		{"namespace", documentNamespaceValue(""), "http://iso.org/pdf/ssn", true},
+		{"PDF 2.0 namespace", documentNamespaceValue(pdf2NamespaceURI), pdf2NamespaceURI, true},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, ok := argumentText(tc.value)
+			if ok != tc.ok || got != tc.want {
+				t.Errorf("got %q, %v, want %q, %v", got, ok, tc.want, tc.ok)
+			}
+		})
+	}
+}
+
+// TestAnnotFlagValues pins the flag values of the annotation flag rules:
+// F, then the Print, Hidden, Invisible and NoView bits, and ToggleNoView
+// for the six-argument rules.
+//
+// # Corpus evidence
+//
+//   - verapdf: "F = 0, Print = 0, Hidden = 0, Invisible = 0, NoView = 0"
+//     for an annotation with /F 0.
+func TestAnnotFlagValues(t *testing.T) {
+	tests := []struct {
+		name  string
+		obj   ast.PdfObject
+		flags int64
+		n     int
+		want  string
+	}{
+		{"print only", ast.PdfInt(4), 4, 5, "4 1 0 0 0"},
+		{"hidden and noview", ast.PdfInt(34), 34, 5, "34 0 1 0 1"},
+		{"toggle", ast.PdfInt(260), 260, 6, "260 1 0 0 0 1"},
+		{"by reference", ast.PdfIndirectRef{ObjectNum: 4}, 4, 5, ""},
+		{"negative", ast.PdfInt(-1), -1, 5, ""},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			var texts []string
+			for _, v := range annotFlagValues(tc.obj, tc.flags, tc.n) {
+				text, ok := argumentText(v)
+				if !ok {
+					texts = nil
+					break
+				}
+				texts = append(texts, text)
+			}
+			if got := strings.Join(texts, " "); got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

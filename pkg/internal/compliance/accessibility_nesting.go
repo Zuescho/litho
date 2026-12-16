@@ -59,6 +59,7 @@ func checkAnnotationNesting(ctx context.Context, doc *document.Document, catalog
 		// auxiliary to its markup annotation, which the clause does not say.
 
 		parentType, nestType := annotStructParentTypes(ctx, typeState, treeRoot, annot)
+		parentArg, standardArg := annotNestingValues(ctx, doc, treeRoot, annot, parentType, nestType)
 
 		switch subtype {
 		case "TrapNet":
@@ -68,8 +69,8 @@ func checkAnnotationNesting(ctx context.Context, doc *document.Document, catalog
 			// §7.18.1 t01: TrapNet is not exempt from the Annot-nesting
 			// requirement; veraPDF exempts only Widget, PrinterMark and Link.
 			if nestType != "Annot" {
-				results = append(results, failf(Rule_14289_1_7_18_1_t01,
-					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType))...)
+				results = append(results, withValues(failf(Rule_14289_1_7_18_1_t01,
+					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg)...)
 			}
 
 		case "PrinterMark":
@@ -83,27 +84,44 @@ func checkAnnotationNesting(ctx context.Context, doc *document.Document, catalog
 		case "Widget":
 			// §7.18.4: Widget must be nested within Form tag.
 			if nestType != "Form" {
-				results = append(results, failf(Rule_14289_1_7_18_4_t01,
-					"Widget annotation nested within %s instead of Form", nestingDesc(nestType))...)
+				results = append(results, withValues(failf(Rule_14289_1_7_18_4_t01,
+					"Widget annotation nested within %s instead of Form", nestingDesc(nestType)), parentArg, standardArg)...)
 			}
 
 		case "Link":
 			// §7.18.5: Link must be nested within Link tag.
 			if nestType != "Link" {
-				results = append(results, failf(Rule_14289_1_7_18_5_t01,
-					"Link annotation nested within %s instead of Link", nestingDesc(nestType))...)
+				results = append(results, withValues(failf(Rule_14289_1_7_18_5_t01,
+					"Link annotation nested within %s instead of Link", nestingDesc(nestType)), parentArg, standardArg)...)
 			}
 
 		default:
 			// §7.18.1: All other annotations must be nested within Annot tag.
 			if nestType != "Annot" {
-				results = append(results, failf(Rule_14289_1_7_18_1_t01,
-					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType))...)
+				results = append(results, withValues(failf(Rule_14289_1_7_18_1_t01,
+					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg)...)
 			}
 		}
 	}
 
 	return results
+}
+
+// annotNestingValues returns the structParentType and
+// structParentStandardType message arguments of an annotation whose
+// enclosing element is of type parentType and standard type nestType
+// ([annotStructParentTypes]): both null for an annotation with no
+// enclosing element, both the type for an element of a standard type, and
+// values [argumentText] refuses for a role-mapped type or an element with
+// no /S, which no veraPDF report shows.
+func annotNestingValues(ctx context.Context, doc *document.Document, treeRoot, annot ast.PdfDict, parentType ast.PdfName, nestType string) (parent, standard any) {
+	if annotStructParent(ctx, doc, treeRoot, annot) == nil {
+		return nil, nil
+	}
+	if parentType != "" && string(parentType) == nestType {
+		return parentType, parentType
+	}
+	return unstated{}, unstated{}
 }
 
 // nestingDesc returns a human-readable description for the annotation's

@@ -73,6 +73,19 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 			continue
 		}
 		infoVal := entry.text
+		// stated returns the violations of a text entry with the Info value
+		// and the XMP value as their message arguments, the XMP one null
+		// when the packet does not write the property. A date entry is not
+		// stated: veraPDF writes its XMP side in a form of its own.
+		stated := func(vs []Violation, xmpVal any) []Violation {
+			if isDateField {
+				return vs
+			}
+			if !syncResult.present[pair.xmpKey] {
+				xmpVal = nil
+			}
+			return withValues(vs, infoVal, xmpVal)
+		}
 		if infoVal == "" {
 			// An Info entry that is present but empty is still present: every
 			// §6.7.3 test reads "Key == null || Key == XMPKey", and an empty
@@ -83,7 +96,11 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 			// tools; an empty /Title against an empty dc:title passes on both.
 			xmpVal := syncResult.values[pair.xmpKey]
 			if !syncResult.present[pair.xmpKey] || xmpVal != "" || xmpCreatorSizeWrong(part, pair.infoKey, syncResult) {
-				*results = append(*results, xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, "(empty)", pair.xmpKey, xmpVal)...)
+				found := xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, "(empty)", pair.xmpKey, xmpVal)
+				if !xmpCreatorSizeWrong(part, pair.infoKey, syncResult) {
+					found = stated(found, xmpVal)
+				}
+				*results = append(*results, found...)
 			}
 			continue
 		}
@@ -93,7 +110,7 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 		// If Info dict has a non-empty entry but XMP is missing the
 		// corresponding property, that is a sync violation.
 		if !hasXMP || xmpVal == "" {
-			*results = append(*results, xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, "")...)
+			*results = append(*results, stated(xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, ""), xmpVal)...)
 			continue
 		}
 
@@ -117,7 +134,7 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 		// drive D ("D:\...") equals its own copy.
 		if !isDateField {
 			if infoVal != xmpVal {
-				*results = append(*results, xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal)...)
+				*results = append(*results, stated(xmpDocInfoSyncRule(part, pair.testNum, pair.infoKey, infoVal, pair.xmpKey, xmpVal), xmpVal)...)
 			}
 			continue
 		}

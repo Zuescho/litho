@@ -562,7 +562,7 @@ func walkActionChain(ctx context.Context, doc *document.Document, action ast.Pdf
 	actionType := resolveActionType(ctx, doc, action)
 	if isForbiddenAction(actionType, profile) {
 		rule := forbiddenActionTypeRule(part)
-		results = append(results, failf(rule, "%s at %s", actionTypeLabel(actionType), location)...)
+		results = append(results, withValues(failf(rule, "%s at %s", actionTypeLabel(actionType), location), nameEntryValue(action, "S"))...)
 	}
 
 	// Check named actions (§6.6.1 test 2).

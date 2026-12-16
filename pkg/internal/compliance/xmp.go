@@ -1326,7 +1326,8 @@ func xmpExtractNamespaces(data []byte) (used map[string]bool, extensions map[str
 }
 
 // xmpSchemaRule reports a property whose namespace is neither predefined nor
-// declared by an extension schema.
+// declared by an extension schema. A property outside the predefined
+// schemas has no predefined type: the second test's message states null.
 //
 // It answers both tests of the clause. veraPDF splits them as
 // "isPredefinedInXMP2005 || isDefinedInMainPackage || isDefinedInCurrentPackage"
@@ -1344,15 +1345,15 @@ func xmpSchemaRule(part int, ns string) []Violation {
 	case 1:
 		return append(
 			failf(Rule_19005_1_6_7_9_t02, undeclared, ns),
-			failf(Rule_19005_1_6_7_9_t03, undeclared, ns)...)
+			withValues(failf(Rule_19005_1_6_7_9_t03, undeclared, ns), nil)...)
 	case 2:
 		return append(
 			failf(Rule_19005_2_6_6_2_3_1_t01, undeclared, ns),
-			failf(Rule_19005_2_6_6_2_3_1_t02, undeclared, ns)...)
+			withValues(failf(Rule_19005_2_6_6_2_3_1_t02, undeclared, ns), nil)...)
 	case 3:
 		return append(
 			failf(Rule_19005_3_6_6_2_3_1_t01, undeclared, ns),
-			failf(Rule_19005_3_6_6_2_3_1_t02, undeclared, ns)...)
+			withValues(failf(Rule_19005_3_6_6_2_3_1_t02, undeclared, ns), nil)...)
 	case 4:
 		// ISO 19005-4 drops the extension-schema requirements of parts
 		// 1-3 (XMP 2010 packets are self-describing); its §6.6.1 covers

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -229,7 +230,7 @@ var pdfa1AnnotWhitelist = map[ast.PdfName]bool{
 
 // checkForbiddenAnnotType validates that the annotation subtype is permitted
 // for the given PDF/A part and level (§6.5.2 for part 1, §6.3.1 for parts 2+).
-func checkForbiddenAnnotType(_ context.Context, _ *document.Document, _ ast.PdfDict, subtype ast.PdfName, part int, level byte, loc string) []Violation {
+func checkForbiddenAnnotType(_ context.Context, _ *document.Document, annot ast.PdfDict, subtype ast.PdfName, part int, level byte, loc string) []Violation {
 	var whitelist map[ast.PdfName]bool
 	switch part {
 	case 1:
@@ -254,7 +255,7 @@ func checkForbiddenAnnotType(_ context.Context, _ *document.Document, _ ast.PdfD
 	}
 
 	rule := forbiddenAnnotTypeRule(part)
-	return failf(rule, "%s: forbidden annotation type %s", loc, subtype)
+	return withValues(failf(rule, "%s: forbidden annotation type %s", loc, subtype), nameEntryValue(annot, "Subtype"))
 }
 
 // forbiddenAnnotTypeRule returns the appropriate Rule for forbidden annotation
@@ -304,8 +305,8 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 	if part == 1 {
 		// PDF/A-1: /F key is mandatory, combined with flag value check.
 		if !hasF {
-			return failf(Rule_19005_1_6_5_3_t02,
-				"%s: annotation flags missing (F absent)", loc)
+			return withValues(failf(Rule_19005_1_6_5_3_t02,
+				"%s: annotation flags missing (F absent)", loc), nil, nil, nil, nil, nil)
 		}
 
 		flags, err := document.ResolveInt(ctx, doc, fObj)
@@ -315,7 +316,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 		}
 
 		f := intconv.Clamp(flags)
-		return checkFlagValues1(f, loc)
+		return withValues(checkFlagValues1(f, loc), annotFlagValues(fObj, int64(flags), 5)...)
 	}
 
 	// Parts 2, 3, 4: Popup annotations may omit /F.
@@ -325,7 +326,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 		}
 
 		rule := flagFKeyRule(part)
-		return failf(rule, "%s: annotation missing /F key", loc)
+		return withValues(failf(rule, "%s: annotation missing /F key", loc), nameEntryValue(annot, "Subtype"))
 	}
 
 	flags, err := document.ResolveInt(ctx, doc, fObj)
@@ -335,7 +336,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 	}
 
 	f := intconv.Clamp(flags)
-	return checkFlagValues2Plus(f, part, loc)
+	return withValues(checkFlagValues2Plus(f, part, loc), annotFlagValues(fObj, int64(flags), 6)...)
 }
 
 // checkFlagValues1 checks annotation flag values for PDF/A-1 (§6.5.3 test 2).
@@ -703,4 +704,30 @@ func apExtraKeys(ap ast.PdfDict) string {
 	// dictionary printed the same extras in a different order on every run.
 	slices.Sort(extras)
 	return fmt.Sprintf("%v", extras)
+}
+
+// annotFlagValues returns the message argument values of the annotation
+// flag rules for an /F of flags: F, then its Print, Hidden, Invisible and
+// NoView bits, and its ToggleNoView bit when n is 6, each 0 or 1 as the
+// profiles' expressions ((F & 4) >> 2 and the like) give them. An /F not
+// written in place as an integer, or past the 32 bits JavaScript's bit
+// operators read, gives values [argumentText] refuses.
+func annotFlagValues(fObj ast.PdfObject, flags int64, n int) []any {
+	values := make([]any, n)
+	if _, direct := fObj.(ast.PdfInt); !direct || flags < 0 || flags > math.MaxInt32 {
+		for i := range values {
+			values[i] = unstated{}
+		}
+		return values
+	}
+	bit := func(mask int64) any { return (flags & mask) / mask }
+	values[0] = flags
+	values[1] = bit(annotFlagPrint)
+	values[2] = bit(annotFlagHidden)
+	values[3] = bit(annotFlagInvisible)
+	values[4] = bit(annotFlagNoView)
+	if n == 6 {
+		values[5] = bit(annotFlagToggleNoView)
+	}
+	return values
 }

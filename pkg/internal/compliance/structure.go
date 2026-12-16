@@ -309,7 +309,7 @@ func checkStructureGroup(ctx context.Context, vctx *validationCtx) []Violation {
 func checkMarkInfo(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string, part int, results *[]Violation) {
 	markInfoObj, ok := catalog["MarkInfo"]
 	if !ok {
-		*results = append(*results, fail(markInfoRule(profile, part), "catalog missing /MarkInfo")...)
+		*results = append(*results, withValues(fail(markInfoRule(profile, part), "catalog missing /MarkInfo"), nil, nil)...)
 		return
 	}
 
@@ -322,14 +322,18 @@ func checkMarkInfo(ctx context.Context, doc *document.Document, catalog ast.PdfD
 
 	markedObj, ok := markInfo["Marked"]
 	if !ok {
-		*results = append(*results, fail(markInfoRule(profile, part), "/MarkInfo missing /Marked entry")...)
+		*results = append(*results, withValues(fail(markInfoRule(profile, part), "/MarkInfo missing /Marked entry"), directDictValue(markInfoObj), nil)...)
 		return
 	}
 
 	marked, err := document.ResolveBool(ctx, doc, markedObj)
 	if err != nil || !marked {
 		doc.Logger.Debug("compliance.structure: /Marked is not true", "marked", marked, "error", err)
-		*results = append(*results, fail(markInfoRule(profile, part), "/Marked is not true")...)
+		v := fail(markInfoRule(profile, part), "/Marked is not true")
+		if _, direct := markedObj.(ast.PdfBool); direct && err == nil {
+			v = withValues(v, directDictValue(markInfoObj), false)
+		}
+		*results = append(*results, v...)
 	}
 }
 
@@ -2166,10 +2170,29 @@ func checkSingleDocumentRoot(ctx context.Context, doc *document.Document, struct
 	// t2 scopes to the first structurally significant child, which the t1
 	// verdict above has established is the single Document.
 	if kids[0].stdNS != pdf2NamespaceURI {
-		*results = append(*results, failf(Rule_14289_2_8_2_5_2_t02,
+		found := failf(Rule_14289_2_8_2_5_2_t02,
 			"Document structure element is in namespace %q, not the PDF 2.0 namespace",
-			kids[0].stdNS)...)
+			kids[0].stdNS)
+		*results = append(*results, withValues(found, documentNamespaceValue(kids[0].stdNS))...)
 	}
+}
+
+// documentNamespaceValue returns the namespace of the standard type of the
+// root's Document, stdNS ([nsRoleResolver.elementStandardType]), as the
+// namespace URI ISO 14289-2, 8.2.5.2 t2's message states. veraPDF states
+// the PDF 1.7 namespace for a type of no namespace, the one ISO 32000-2,
+// 14.8.6 gives an element that declares none.
+//
+// # Corpus evidence
+//
+//   - verapdf, litho/pdf: veraPDF states http://iso.org/pdf/ssn in all 461
+//     of its 8.2.5.2 t2 messages, and the Document of 460 of them declares
+//     no namespace.
+func documentNamespaceValue(stdNS string) string {
+	if stdNS == "" {
+		return pdf1NamespaceURI
+	}
+	return stdNS
 }
 
 // pdf2NamespaceURI is the PDF 2.0 standard structure namespace (ISO 32000-2

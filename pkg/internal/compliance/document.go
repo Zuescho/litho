@@ -274,8 +274,15 @@ func checkInfoDictPart4(ctx context.Context, doc *document.Document, catalog ast
 			if !hasModDate {
 				detail = "missing required ModDate; only ModDate allowed"
 			}
-			results = append(results, failf(Rule_19005_4_6_1_3_t05,
-				"Info dictionary contains keys [%s] (%s)", strings.Join(badKeys, ", "), detail)...)
+			found := failf(Rule_19005_4_6_1_3_t05,
+				"Info dictionary contains keys [%s] (%s)", strings.Join(badKeys, ", "), detail)
+			// veraPDF lists the keys in the order the file writes them,
+			// which the parsed dictionary does not keep: only a single key
+			// is stated.
+			if len(infoDict) == 1 && len(badKeys) == 1 && badKeys[0] != "" {
+				found = withValues(found, badKeys[0])
+			}
+			results = append(results, found...)
 		}
 	}
 
