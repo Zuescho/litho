@@ -153,6 +153,11 @@
     "max_seconds": 10,
     "why": "A paragraph style and its paragraph each of 100,000 tab stops over 20,000 tabs: each keeps its first 64 stops, so the runs' styles stay small; 36 s with every stop kept."
   },
+  "hostile-tiff-tile-past-page": {
+    "result": "pdf",
+    "max_rss_mib": 256,
+    "why": "A 64-pixel TIFF picture drawn by one tile of 65,520 pixels a side whose stream inflates to 32 MiB: a tile far larger than its page is refused before a byte of it is inflated, and the picture is left out with a warning."
+  },
   "hostile-xml-billion-laughs": {
     "result": "ErrConvertMalformed",
     "forbid": ["lollollol"],

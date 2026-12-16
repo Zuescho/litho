@@ -61,6 +61,11 @@
     "result": "ErrConvertMalformed",
     "why": "Text named as a PNG: the format is read from the bytes, never from the name."
   },
+  "packbits-bomb-tiff-strip": {
+    "result": "pdf",
+    "max_rss_mib": 512,
+    "why": "A 100 by 100 TIFF whose one PackBits strip of 2 MiB unpacks to 128 MiB, a byte repeated 128 times every two: the decoder holds every unpacked byte in a buffer that doubles as it grows, which the budget is charged for before the strip is read."
+  },
   "svg-entity-declarations": {
     "result": "ErrConvertInputTooLarge",
     "max_seconds": 5,

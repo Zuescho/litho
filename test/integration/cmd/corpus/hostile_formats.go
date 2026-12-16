@@ -201,6 +201,12 @@ func docxHostile() []hostileDoc {
 		{"emf-world-scale", edited(func(parts map[string][]byte) error {
 			return addPictures(parts, "docx", []picture{{name: "word/media/scale.emf", data: emfWorldScale()}})
 		})},
+		// A 64-pixel TIFF drawn by one tile of 65,520 pixels a side, whose
+		// stream inflates to 32 MiB: a picture of a few kilobytes that the
+		// TIFF decoder reads into a buffer of its tile, not its page.
+		{"tiff-tile-past-page", edited(func(parts map[string][]byte) error {
+			return addPictures(parts, "docx", []picture{{name: "word/media/tiles.tiff", data: tiledTIFF(64, 65520, 32<<20)}})
+		})},
 		{"field-nesting", withBodyContent("docx", func() string {
 			begin := `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF 1 = 1 </w:instrText></w:r>`
 			end := `<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>x</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`

@@ -30,6 +30,11 @@
     "max_seconds": 20,
     "why": "16 MiB of paragraphs: the glyph runs of the laid-out lines alone would hold over 1 GiB, and the budget refuses them during the layout. The shaped paragraphs are given back to the account as the flow settles, so the refusal comes once the lines themselves pass the budget, and the process peaks near 1.4 GiB, under twice the budget."
   },
+  "html-picture-decoders": {
+    "result": "pdf",
+    "max_rss_mib": 768,
+    "why": "Pictures whose decoders hold more than their pixels: a progressive JPEG turned by its orientation that claims 4,000 by 4,000 pixels and ends after its first scan's header, a 100 by 100 TIFF whose PackBits strip unpacks to 128 MiB, and a 16-bit PNG wider than the page, laid out twice. Each decoder's buffers are charged before they are allocated, and the page's layouts share each picture."
+  },
   "html-png-10": {
     "result": "pdf",
     "max_seconds": 20,

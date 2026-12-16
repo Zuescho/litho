@@ -378,7 +378,7 @@ func svgEntityDeclarations() []byte {
 // file cut in half, a pixel bomb in each format, SVG files whose tree or
 // whose entities expand past what a drawing may hold, a TIFF whose chain
 // of pages loops, an icon whose image lies outside it, the formats litho
-// does not read, and decompression bombs inside a TIFF strip and a PNG.
+// does not read, and decompression bombs inside TIFF strips and a PNG.
 func imageHostile() []imageFile {
 	cut := func(name, ext string, data func() []byte) imageFile {
 		return imageFile{name: "truncated-" + name, ext: ext, data: func() []byte {
@@ -436,7 +436,15 @@ func imageHostile() []imageFile {
 		{name: "not-an-image", ext: "png", data: func() []byte { return []byte("This is a text file named as a PNG.\n") }},
 		{name: "deflate-bomb-tiff-strip", ext: "tif", data: func() []byte { return stripBombTIFF(64 << 20) }},
 		{name: "deflate-bomb-png", ext: "png", data: func() []byte { return idatBombPNG(64 << 20) }},
+		{name: "packbits-bomb-tiff-strip", ext: "tif", data: func() []byte { return packBitsBombTIFF(2 << 20) }},
 	}
+}
+
+// packBitsBombTIFF returns a 100 by 100 gray TIFF whose one PackBits strip
+// of n bytes repeats a zero byte 128 times every two bytes (TIFF 6.0,
+// section 9), unpacking to 64 times n, far past the 10,000 its page holds.
+func packBitsBombTIFF(n int) []byte {
+	return stripTIFF(1<<31-1, 32773, bytes.Repeat([]byte{0x81, 0}, n/2))
 }
 
 // zlibZeros returns n zero bytes zlib-compressed at the best ratio.
@@ -454,9 +462,14 @@ func zlibZeros(n int) []byte {
 // stripBombTIFF returns a 100 by 100 gray TIFF whose one Deflate strip
 // claims 2^31 - 1 rows and inflates to n zero bytes.
 func stripBombTIFF(n int) []byte {
-	z := zlibZeros(n)
+	return stripTIFF(1<<31-1, 8, zlibZeros(n))
+}
+
+// stripTIFF returns a 100 by 100 gray TIFF whose one strip, of rows rows
+// in compression c, holds the bytes z.
+func stripTIFF(rows, c uint32, z []byte) []byte {
 	le := binary.LittleEndian
-	entries := [][3]uint32{{256, 4, 100}, {257, 4, 100}, {258, 3, 8}, {259, 3, 8}, {262, 3, 1}, {273, 4, 0}, {277, 3, 1}, {278, 4, 1<<31 - 1}, {279, 4, uint32(len(z))}} //nolint:gosec // G115: a small strip
+	entries := [][3]uint32{{256, 4, 100}, {257, 4, 100}, {258, 3, 8}, {259, 3, c}, {262, 3, 1}, {273, 4, 0}, {277, 3, 1}, {278, 4, rows}, {279, 4, uint32(len(z))}} //nolint:gosec // G115: a small strip
 	data := le.AppendUint32([]byte("II*\x00"), 8)
 	data = le.AppendUint16(data, uint16(len(entries))) //nolint:gosec // G115: nine entries
 	strip := 8 + 2 + 12*len(entries) + 4
@@ -464,6 +477,33 @@ func stripBombTIFF(n int) []byte {
 		v := e[2]
 		if e[0] == 273 {
 			v = uint32(strip) //nolint:gosec // G115: a small offset
+		}
+		data = le.AppendUint16(data, uint16(e[0])) //nolint:gosec // G115: a tag
+		data = le.AppendUint16(data, uint16(e[1])) //nolint:gosec // G115: a type
+		data = le.AppendUint32(data, 1)
+		if e[1] == 3 {
+			v &= 0xFFFF
+		}
+		data = le.AppendUint32(data, v)
+	}
+	data = append(data, 0, 0, 0, 0)
+	return append(data, z...)
+}
+
+// tiledTIFF returns a gray TIFF of a page side pixels square drawn by one
+// Deflate tile of tile pixels square whose stream inflates to n zero
+// bytes (TIFF 6.0, section 15).
+func tiledTIFF(side, tile uint32, n int) []byte {
+	z := zlibZeros(n)
+	le := binary.LittleEndian
+	entries := [][3]uint32{{256, 4, side}, {257, 4, side}, {258, 3, 8}, {259, 3, 8}, {262, 3, 1}, {277, 3, 1}, {322, 4, tile}, {323, 4, tile}, {324, 4, 0}, {325, 4, uint32(len(z))}} //nolint:gosec // G115: a small tile stream
+	data := le.AppendUint32([]byte("II*\x00"), 8)
+	data = le.AppendUint16(data, uint16(len(entries))) //nolint:gosec // G115: ten entries
+	at := 8 + 2 + 12*len(entries) + 4
+	for _, e := range entries {
+		v := e[2]
+		if e[0] == 324 {
+			v = uint32(at) //nolint:gosec // G115: a small offset
 		}
 		data = le.AppendUint16(data, uint16(e[0])) //nolint:gosec // G115: a tag
 		data = le.AppendUint16(data, uint16(e[1])) //nolint:gosec // G115: a type

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"image"
 	"image/color"
@@ -143,6 +144,7 @@ func stressDocs() []stressDoc {
 		stressDoc{"html-frames-documents", "index.html", writeStressFrameDocuments},
 	)
 	docs = append(docs,
+		stressDoc{"html-picture-decoders", "index.html", writeStressPictureDecoders},
 		stressDoc{"html-svg-foreign-nested", "index.html", writeStressPage(stressSVGForeignNested)},
 		stressDoc{"html-svg-foreign-markers", "index.html", writeStressPage(stressSVGForeignMarkers)},
 		stressDoc{"html-svg-styles", "index.html", writeStressPage(stressSVGStyles)},
@@ -951,4 +953,41 @@ func stressSVGForeignMarkers() string {
 func stressSVGStyles() string {
 	one := `<svg width="10" height="10"><style>rect { fill: red } /*` + strings.Repeat("x", 20_000) + `*/</style><rect width="5" height="5"/></svg>`
 	return `<!doctype html><p>Drawings sharing their styles.</p>` + strings.Repeat(one, 700) + "\n"
+}
+
+// writeStressPictureDecoders writes a page of pictures whose decoders hold
+// more than the picture while they decode, sized by headers the bytes do
+// not justify: a progressive JPEG turned by its EXIF orientation that
+// claims 4,000 by 4,000 pixels and ends after its first scan's header,
+// whose coefficients take 12 bytes a pixel; a TIFF of 100 by 100 pixels
+// whose PackBits strip of 2 MiB unpacks to 128 MiB; and a 16-bit RGB PNG
+// wider than the page, which the page lays out twice.
+func writeStressPictureDecoders(dir string) error {
+	jpg := imagetest.JPEG(image.NewNRGBA(image.Rect(0, 0, 16, 16)), imagetest.JPEGOptions{Components: 3, Progressive: true, EXIF: imagetest.EXIF(imagetest.EXIFOptions{Orientation: 6})})
+	sof := bytes.Index(jpg, []byte{0xFF, 0xC2})
+	sos := bytes.Index(jpg, []byte{0xFF, 0xDA})
+	if sof < 0 || sos < sof {
+		return fmt.Errorf("the progressive JPEG has no frame or scan")
+	}
+	// The frame header's height and width (ITU-T T.81, B.2.2).
+	binary.BigEndian.PutUint16(jpg[sof+5:], 4000)
+	binary.BigEndian.PutUint16(jpg[sof+7:], 4000)
+	scanEnd := sos + 2 + int(binary.BigEndian.Uint16(jpg[sos+2:]))
+	cut := append(jpg[:scanEnd:scanEnd], 0xFF, 0xD9)
+	wide := image.NewNRGBA64(image.Rect(0, 0, 2000, 1500))
+	for i := range wide.Pix {
+		wide.Pix[i] = byte(i * 7 % 251) //nolint:gosec // below 251
+	}
+	var png16 bytes.Buffer
+	if err := (&png.Encoder{CompressionLevel: png.BestSpeed}).Encode(&png16, wide); err != nil {
+		return err
+	}
+	for name, data := range map[string][]byte{"cut.jpg": cut, "packbits.tif": packBitsBombTIFF(2 << 20), "wide16.png": png16.Bytes()} {
+		if err := os.WriteFile(filepath.Join(dir, name), data, 0o644); err != nil { //nolint:gosec // testdata is world-readable
+			return err
+		}
+	}
+	page := `<!doctype html><html><body><p>Pictures whose decoders hold more than their pixels.</p>` +
+		`<p><img src="cut.jpg" style="width:200px"></p><p><img src="packbits.tif" style="width:200px"></p><p><img src="wide16.png"></p></body></html>` + "\n"
+	return os.WriteFile(filepath.Join(dir, "index.html"), []byte(page), 0o644) //nolint:gosec // testdata is world-readable
 }
