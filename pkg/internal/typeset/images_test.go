@@ -8,6 +8,7 @@ import (
 	"image"
 	"image/color"
 	"runtime"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/limits"
@@ -412,8 +413,9 @@ type hidden struct{ image.Image }
 
 // TestEncodeImage_WritesAPalettedPictureIndexed locks that a paletted
 // picture is written as indices into the distinct colours of the entries
-// it uses, at the fewest bits that hold them, every pixel's colour and
-// alpha those of the same picture written as RGB samples.
+// it uses, at the fewest bits that hold them, its transparent entries a
+// colour key when every other is opaque, every pixel's colour and alpha
+// those of the same picture written as RGB samples.
 func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 	t.Parallel()
 	r := image.Rect(3, 1, 60, 41)
@@ -431,6 +433,9 @@ func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 		sparse[i] = color.Black
 	}
 	sparse[200], sparse[255] = color.White, color.NRGBA{R: 255, G: 255, B: 255, A: 0x80}
+	// keyed holds opaque black and two transparent entries, which read as
+	// transparent black.
+	keyed := color.Palette{color.NRGBA{R: 1, A: 0}, color.Black, color.NRGBA{G: 9, A: 0}, color.White}
 	for _, tc := range []struct {
 		name    string
 		palette color.Palette
@@ -438,14 +443,16 @@ func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 		entries int
 		bits    int
 		alpha   bool
+		key     []int
 	}{
-		{"two of a GIF's entries", gifLike, []uint8{0, 1}, 2, 1, false},
-		{"a transparent entry", gifLike, []uint8{0, 1, 2}, 3, 2, true},
-		{"translucent entries", translucent, []uint8{0, 1, 2, 3}, 4, 2, true},
-		{"five of 256", full, []uint8{0, 1, 2, 3, 4}, 5, 4, false},
-		{"256", full, nil, 256, 8, false},
-		{"entries of one colour", sparse, []uint8{0, 3, 200, 255}, 2, 1, true},
-		{"an index past the palette", sparse[:4], []uint8{0, 7, 2}, 1, 1, false},
+		{"two of a GIF's entries", gifLike, []uint8{0, 1}, 2, 1, false, nil},
+		{"a transparent entry", gifLike, []uint8{0, 1, 2}, 3, 2, true, []int{2, 2}},
+		{"transparent entries", keyed, []uint8{0, 1, 2, 3}, 3, 2, true, []int{2, 2}},
+		{"translucent entries", translucent, []uint8{0, 1, 2, 3}, 4, 2, true, nil},
+		{"five of 256", full, []uint8{0, 1, 2, 3, 4}, 5, 4, false, nil},
+		{"256", full, nil, 256, 8, false, nil},
+		{"entries of one colour", sparse, []uint8{0, 3, 200, 255}, 2, 1, true, nil},
+		{"an index past the palette", sparse[:4], []uint8{0, 7, 2}, 1, 1, false, nil},
 	} {
 		p := image.NewPaletted(r, tc.palette)
 		for i := range p.Pix {
@@ -461,8 +468,8 @@ func TestEncodeImage_WritesAPalettedPictureIndexed(t *testing.T) {
 			t.Fatalf("%s: %v", tc.name, err)
 		}
 		l := src.Layout
-		if l == nil || l.BitsPerComponent != tc.bits || len(l.Palette) != 3*tc.entries || (l.AlphaBits == 8) != tc.alpha {
-			t.Fatalf("%s: layout %+v, want %d bits over %d entries, alpha %t", tc.name, l, tc.bits, tc.entries, tc.alpha)
+		if l == nil || l.BitsPerComponent != tc.bits || len(l.Palette) != 3*tc.entries || (l.AlphaBits == 8) != tc.alpha || !slices.Equal(l.Transparent, tc.key) {
+			t.Fatalf("%s: layout %+v, want %d bits over %d entries, alpha %t, transparent %v", tc.name, l, tc.bits, tc.entries, tc.alpha, tc.key)
 		}
 		// The reference reads an index past the palette as opaque black,
 		// which At, short of an entry, cannot.

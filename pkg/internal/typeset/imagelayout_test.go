@@ -18,14 +18,14 @@ func rowsOf(samples []byte, n int) func(int, func([]byte) error) error {
 
 // TestEncodeLayout_WritesTheImageDictionaryOfTheLayout checks the image
 // dictionary each layout writes (ISO 32000-1, 8.9.5.1, Table 89): its
-// depth, its colour space, its soft mask's depth, its profile, written
-// once for two images.
+// depth, its colour space, its soft mask's depth or its colour key mask,
+// its profile, written once for two images.
 func TestEncodeLayout_WritesTheImageDictionaryOfTheLayout(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	icc := imagetest.ICCProfile("RGB ", 2)
-	indexed, err := typeset.EncodeLayout(ctx, 9, 2, typeset.ImageLayout{BitsPerComponent: 2, Components: 1, Palette: []byte{255, 0, 0, 0, 255, 0, 0, 0, 255}, ICC: icc},
-		rowsOf(make([]byte, 6), 3), nil)
+	indexed, err := typeset.EncodeLayout(ctx, 9, 2, typeset.ImageLayout{BitsPerComponent: 2, Components: 1, Palette: []byte{255, 0, 0, 0, 255, 0, 0, 0, 255}, ICC: icc, AlphaBits: 8, Transparent: []int{1, 2}},
+		rowsOf(make([]byte, 6), 3), rowsOf(make([]byte, 18), 9))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,7 +39,7 @@ func TestEncodeLayout_WritesTheImageDictionaryOfTheLayout(t *testing.T) {
 		&typeset.Image{Rect: typeset.Rect{X: 50, Width: 50, Height: 50}, Source: deep},
 	}}}}
 	out := write(t, doc)
-	for _, want := range []string{"/Indexed", "/ICCBased", "/BitsPerComponent 2", "/BitsPerComponent 16", "/SMask"} {
+	for _, want := range []string{"/Indexed", "/ICCBased", "/BitsPerComponent 2", "/BitsPerComponent 16", "/SMask", "/Mask [1 2]"} {
 		if !bytes.Contains(out, []byte(want)) {
 			t.Errorf("the PDF lacks %s", want)
 		}
@@ -51,7 +51,8 @@ func TestEncodeLayout_WritesTheImageDictionaryOfTheLayout(t *testing.T) {
 
 // TestEncodeLayout_RefusesALayoutNoDictionaryDescribes checks the layouts
 // refused: a depth Table 89 does not list, a palette over colours, a row
-// of the wrong length, a JPEG 2000 layout over samples.
+// of the wrong length, a JPEG 2000 layout over samples, transparent
+// indices with no palette or past it.
 func TestEncodeLayout_RefusesALayoutNoDictionaryDescribes(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -64,6 +65,9 @@ func TestEncodeLayout_RefusesALayoutNoDictionaryDescribes(t *testing.T) {
 		{"palette over rgb", typeset.ImageLayout{BitsPerComponent: 8, Components: 3, Palette: []byte{1, 2, 3}}, 6},
 		{"short row", typeset.ImageLayout{BitsPerComponent: 8, Components: 3}, 5},
 		{"jpx over samples", typeset.ImageLayout{BitsPerComponent: 8, Components: 1, JPX: true}, 2},
+		{"transparent without a palette", typeset.ImageLayout{BitsPerComponent: 8, Components: 1, AlphaBits: 8, Transparent: []int{0, 0}}, 2},
+		{"transparent past the palette", typeset.ImageLayout{BitsPerComponent: 8, Components: 1, Palette: []byte{1, 2, 3}, AlphaBits: 8, Transparent: []int{0, 1}}, 2},
+		{"transparent without an alpha", typeset.ImageLayout{BitsPerComponent: 8, Components: 1, Palette: []byte{1, 2, 3}, Transparent: []int{0, 0}}, 2},
 	} {
 		_, err := typeset.EncodeLayout(ctx, 2, 1, tc.l, rowsOf(make([]byte, tc.row), tc.row), nil)
 		if !errors.Is(err, typeset.ErrInvalidImage) {

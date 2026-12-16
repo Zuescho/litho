@@ -53,6 +53,12 @@ type ImageLayout struct {
 	// AlphaBits is the depth of Alpha, 8 or 16, and 0 when the source has
 	// no alpha.
 	AlphaBits int
+	// Transparent, with Palette and an 8-bit alpha that is 0 on the
+	// pixels of these indices and 255 on every other, is the range of
+	// indices, first and last, the alpha leaves transparent: the image is
+	// written with a colour key mask over them (8.9.6.4) in place of the
+	// soft mask, which reads the same.
+	Transparent []int
 	// JPX marks a source whose JPEG field holds a JP2 file decoded by
 	// JPXDecode (7.4.9), its colour space the one the file specifies when
 	// ICC is unset (Table 89).
@@ -86,6 +92,11 @@ func (l *ImageLayout) check(samples bool) error {
 	case 0, 8, 16:
 	default:
 		return fmt.Errorf("%w: %d bits of alpha", ErrInvalidImage, l.AlphaBits)
+	}
+	if t := l.Transparent; t != nil {
+		if l.Palette == nil || l.AlphaBits != 8 || len(t) != 2 || t[0] < 0 || t[0] > t[1] || t[1] >= len(l.Palette)/3 {
+			return fmt.Errorf("%w: transparent indices %v over a palette of %d bytes and %d bits of alpha", ErrInvalidImage, t, len(l.Palette), l.AlphaBits)
+		}
 	}
 	return nil
 }
@@ -177,10 +188,11 @@ const maxRGBPaletted = 32 * 32
 // colour [EncodeImage] reads that entry's pixels as, in the order of the
 // entries, at the fewest bits, 1, 2, 4 or 8, that hold the indices: the
 // colour of every pixel is the one the same picture written as RGB samples
-// has. Entries of one colour and different alphas share an index, their
-// alphas an 8-bit soft mask when a pixel's is not opaque, its rows the
-// ones written beside RGB samples. An index past the palette reads as
-// opaque black.
+// has. Its alpha, when a pixel's is not opaque, is the 8-bit alpha written
+// beside RGB samples. When every entry a pixel uses is opaque or
+// transparent, the transparent ones come last, written as a colour key
+// mask; otherwise entries of one colour and different alphas share an
+// index. An index past the palette reads as opaque black.
 func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error) {
 	b := p.Bounds()
 	w, h := b.Dx(), b.Dy()
@@ -191,9 +203,8 @@ func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error
 			used[v] = true
 		}
 	}
-	var index, alpha [maxPaletteColors]byte
-	palette := make([]byte, 0, 3*maxPaletteColors)
-	translucent := false
+	var colors [maxPaletteColors]color.NRGBA
+	translucent, keyed := false, true
 	for i, u := range used {
 		if !u {
 			continue
@@ -202,22 +213,45 @@ func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error
 		if i < len(p.Palette) {
 			c = unpremultiply(p.Palette[i].RGBA())
 		}
-		alpha[i] = c.A
+		colors[i] = c
 		translucent = translucent || c.A != 0xFF
-		k := 0
-		for k < len(palette) && [3]byte(palette[k:k+3]) != [3]byte{c.R, c.G, c.B} {
-			k += 3
+		keyed = keyed && (c.A == 0xFF || c.A == 0)
+	}
+	keyed = keyed && translucent
+	var index [maxPaletteColors]byte
+	palette := make([]byte, 0, 3*maxPaletteColors)
+	// add gives the entries of alpha a (any alpha when a is -1) an index,
+	// one a colour, after the ones palette holds from first on.
+	add := func(a int, first int) {
+		for i, u := range used {
+			c := colors[i]
+			if !u || a >= 0 && int(c.A) != a {
+				continue
+			}
+			k := first
+			for k < len(palette) && [3]byte(palette[k:k+3]) != [3]byte{c.R, c.G, c.B} {
+				k += 3
+			}
+			if k == len(palette) {
+				palette = append(palette, c.R, c.G, c.B)
+			}
+			index[i] = byte(k / 3) //nolint:gosec // G115: at most maxPaletteColors entries
 		}
-		if k == len(palette) {
-			palette = append(palette, c.R, c.G, c.B)
-		}
-		index[i] = byte(k / 3) //nolint:gosec // G115: at most maxPaletteColors entries
+	}
+	var transparent []int
+	if keyed {
+		add(0xFF, 0)
+		opaque := len(palette)
+		add(0, opaque)
+		transparent = []int{opaque / 3, len(palette)/3 - 1}
+	} else {
+		add(-1, 0)
 	}
 	bits := 1
 	for 3<<bits < len(palette) {
 		bits *= 2
 	}
-	l := ImageLayout{BitsPerComponent: bits, Components: 1, Palette: palette}
+	l := ImageLayout{BitsPerComponent: bits, Components: 1, Palette: palette, Transparent: transparent}
 	row := make([]byte, l.rowBytes(w))
 	indices := make([]byte, w)
 	rows := func(y int, put func([]byte) error) error {
@@ -235,7 +269,7 @@ func encodePaletted(ctx context.Context, p *image.Paletted) (*ImageSource, error
 		alphaRows = func(y int, put func([]byte) error) error {
 			off := p.PixOffset(b.Min.X, b.Min.Y+y)
 			for x, v := range p.Pix[off : off+w] {
-				arow[x] = alpha[v]
+				arow[x] = colors[v].A
 			}
 			return put(arow)
 		}
@@ -381,7 +415,9 @@ func (w *docWriter) layoutXObject(src *ImageSource) (ast.PdfStream, error) {
 	if src.predicted {
 		dict["DecodeParms"] = predictorParms(src.Width, l.Components, l.BitsPerComponent)
 	}
-	if src.hasAlpha() {
+	if t := l.Transparent; t != nil {
+		dict["Mask"] = ast.PdfArray{ast.PdfInt(t[0]), ast.PdfInt(t[1])}
+	} else if src.hasAlpha() {
 		alpha := src.loader(src.Alpha, func(st *storedPicture) writer.Blob { return st.alpha })
 		mask := w.alloc.Alloc(ast.NewLazyStream(ast.PdfDict{
 			"Type":             ast.PdfName("XObject"),
