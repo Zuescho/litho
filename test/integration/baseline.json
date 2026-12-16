@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T12:29:59Z",
+  "captured_at": "2026-12-16T14:23:10Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -55913,7 +55913,7 @@
               "text_f1": 1
             },
             "run-underline": {
-              "layout": 0.9405,
+              "layout": 0.9444,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -93156,7 +93156,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/PowerPoint/uWavy_rprU_UnderlineWavy.pptx": {
-              "layout": 0.7896,
+              "layout": 0.9406,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
