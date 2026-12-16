@@ -761,4 +761,10 @@ const (
 	// strip's top at the underline's top, the upper one a strip's height
 	// above it. It applies to a wavy underline.
 	PowerPointWavyDouble
+	// PowerPointWavy is PowerPoint's wavy: a zigzag strip one grid step
+	// of 0.72 points thick zigzagging down and up by two units less a
+	// step at 45 degrees, over a band of two units whose top lies half a
+	// unit, rounded up to the grid, above the underline's top. It applies
+	// to a wavy underline.
+	PowerPointWavy
 )

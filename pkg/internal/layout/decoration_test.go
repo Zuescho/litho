@@ -611,3 +611,83 @@ func TestTextDecoration_PowerPointWavyDouble(t *testing.T) {
 		})
 	}
 }
+
+// TestTextDecoration_PowerPointWavy locks PowerPoint's wavy underline
+// ([css.PowerPointWavy]): one strip a grid step thick zigzagging by two
+// units less a step, over a band of two units that starts half a unit,
+// rounded up to the grid, above the single underline's top (the top of
+// a wavyDbl's lower strip).
+func TestTextDecoration_PowerPointWavy(t *testing.T) {
+	lime := css.Color{G: 1, A: 1}
+	fills := func(t *testing.T, kind css.OfficeUnderline, unit float32) []*typeset.Path {
+		t.Helper()
+		st := sty(func(s *css.Style) {
+			s.FontSize = 20
+			s.TextDecoration = css.Underline
+			s.TextDecorationStyle = css.DecorationWavy
+			s.TextDecorationColor = lime
+			s.TextDecorationThickness = css.Pts(float64(unit))
+			s.TextUnderlineOffset = css.Pts(3)
+			s.TextDecorationSkipInk = css.SkipInkNone
+			s.ZigzagWave = true
+			s.OfficeUnderline = kind
+			s.OfficeUnderlineUnit = unit
+		})
+		res := runWith(t, doc(el(st, txt(st, "aaaa"))), Options{Page: page(200, 60)})
+		var out []*typeset.Path
+		var walk func([]typeset.Fragment)
+		walk = func(fs []typeset.Fragment) {
+			for _, fr := range fs {
+				switch v := fr.(type) {
+				case *typeset.Path:
+					if v.Fill != nil && v.Fill.Color.G == 1 && v.Fill.Color.R == 0 {
+						out = append(out, v)
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(res.Pages[0].Content)
+		if len(out) != 1 {
+			t.Fatalf("%d filled paths, want one", len(out))
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name            string
+		unit            float32
+		amplitude, lift float64
+	}{
+		{"Calibri 12", 0.72, 0.72, 0.72},
+		{"Calibri 18", 1.44, 2.16, 0.72},
+		{"Calibri 36", 2.16, 3.6, 1.44},
+		{"Calibri 54", 3.6, 6.48, 2.16},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			// The lower strip of a wavyDbl starts at the single top.
+			var single float64
+			for _, op := range fills(t, css.PowerPointWavyDouble, tc.unit)[0].Ops {
+				if op.Kind == typeset.MoveTo {
+					single = op.P[0].Y
+				}
+			}
+			ops := fills(t, css.PowerPointWavy, tc.unit)[0].Ops
+			lo, hi := math.Inf(1), math.Inf(-1)
+			var moves int
+			for _, op := range ops {
+				switch op.Kind {
+				case typeset.MoveTo:
+					moves++
+					fallthrough
+				case typeset.LineTo:
+					lo, hi = min(lo, op.P[0].Y), max(hi, op.P[0].Y)
+				}
+			}
+			first, last := ops[0].P[0], ops[len(ops)-2].P[0]
+			if moves != 1 || !near(lo, single-tc.lift) || !near(hi-lo, tc.amplitude+zigzagGrid) || !near(first.X, last.X) || !near(last.Y-first.Y, zigzagGrid) {
+				t.Errorf("band %v to %v, strip from %+v to %+v; want a %v strip over %v from %v", lo, hi, first, last, zigzagGrid, tc.amplitude+zigzagGrid, single-tc.lift)
+			}
+		})
+	}
+}

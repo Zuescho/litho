@@ -2152,10 +2152,15 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 			if line == css.LineThrough && g.throughThick > 0 {
 				dl.thick = g.throughThick
 			}
-			if d.style == css.DecorationWavy && d.office == css.PowerPointWavyDouble && dl.under {
+			switch {
+			case d.style == css.DecorationWavy && d.office == css.PowerPointWavyDouble && dl.under:
 				// The strips hang from the underline's own top.
 				dl.zigzag = true
-			} else if d.style == css.DecorationWavy && it.box.st.ZigzagWave && dl.under && it.ulThick > 0 {
+			case d.style == css.DecorationWavy && d.office == css.PowerPointWavy && dl.under:
+				// The band is centred on the underline, rounded up.
+				dl.zigzag = true
+				dl.y -= wavyLift(float64(dl.unit), dl.thick)
+			case d.style == css.DecorationWavy && it.box.st.ZigzagWave && dl.under && it.ulThick > 0:
 				// The strip starts at the face's underline position and
 				// is as tall as its underline thickness.
 				dl.zigzag = true
@@ -2496,9 +2501,13 @@ func (p *painter) decoLine(dl decoLine) {
 		b0, b1 = top-thick, top+2*thick
 		if dl.zigzag {
 			b0, b1 = top, top+float64(2*zigzagUnit(thick))
-			if dl.office == css.PowerPointWavyDouble {
+			switch dl.office {
+			case css.PowerPointWavyDouble:
 				a := doubleWaveAmplitude(float64(dl.unit), thick)
 				b0, b1 = top-a-zigzagGrid, top+a+zigzagGrid
+			case css.PowerPointWavy:
+				b0, b1 = top, top+wavyAmplitude(float64(dl.unit), thick)+zigzagGrid
+			case css.OfficeUnderlineNone, css.WordDotted, css.PowerPointDotted, css.WordDash, css.PowerPointDash, css.WordDashLong, css.PowerPointDashLong, css.WordDotDash, css.PowerPointDotDash, css.WordDotDotDash, css.PowerPointDotDotDash:
 			}
 		}
 		if p.blink() {
@@ -2590,9 +2599,13 @@ func (p *painter) decoLine(dl decoLine) {
 		if dl.zigzag {
 			origin := l.x + dl.x0 + p.dx + dl.dx
 			ops := zigzagOps(origin, x0, x0+w, top, zigzagUnit(thick))
-			if dl.office == css.PowerPointWavyDouble {
+			switch dl.office {
+			case css.PowerPointWavyDouble:
 				a := doubleWaveAmplitude(float64(dl.unit), thick)
 				ops = append(zigzagStripOps(origin, x0, x0+w, top-a-zigzagGrid, a, zigzagGrid), zigzagStripOps(origin, x0, x0+w, top, a, zigzagGrid)...)
+			case css.PowerPointWavy:
+				ops = zigzagStripOps(origin, x0, x0+w, top, wavyAmplitude(float64(dl.unit), thick), zigzagGrid)
+			case css.OfficeUnderlineNone, css.WordDotted, css.PowerPointDotted, css.WordDash, css.PowerPointDash, css.WordDashLong, css.PowerPointDashLong, css.WordDotDash, css.PowerPointDotDash, css.WordDotDotDash, css.PowerPointDotDotDash:
 			}
 			path := &typeset.Path{Ops: ops, Fill: &typeset.Fill{Color: col}}
 			if keep == nil {
@@ -2686,7 +2699,7 @@ func officeDashes(k css.OfficeUnderline, unit, thick float64) []float64 {
 		return []float64{2.25, 0.75, 0.75, 0.75, 0.75, 0.75}
 	case css.PowerPointDotDotDash:
 		return []float64{3 * unit, 2 * unit, unit, 2 * unit, unit, 2 * unit}
-	case css.OfficeUnderlineNone, css.PowerPointWavyDouble:
+	case css.OfficeUnderlineNone, css.PowerPointWavyDouble, css.PowerPointWavy:
 	}
 	return nil
 }
@@ -2822,6 +2835,47 @@ func doubleWaveAmplitude(unit, thick float64) float64 {
 		unit = thick
 	}
 	return max(unit-zigzagGrid, zigzagGrid)
+}
+
+// wavyAmplitude returns how far the strip of a PowerPoint wavy underline
+// zigzags down and up ([css.PowerPointWavy]): twice its unit, the single
+// underline's thickness unit points or else thick, less a grid step, the
+// strip one step thick over a band of two units.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: u02-pptx-underline-patterns: PowerPoint draws Calibri
+//     12, 14, 18, 36 and 54 wavy underlines as one strip 0.72 points thick
+//     zigzagging by 0.72, 0.72, 2.16, 3.6 and 6.48 points at 45 degrees,
+//     over bands of 1.44, 1.44, 2.88, 4.32 and 7.2, their single
+//     underlines 0.72, 0.72, 1.44, 2.16 and 3.6 thick; litho/pptx
+//     text-character-format draws its Calibri 14 wavy strip 1.44 tall.
+//   - openxmlsdk/pptx: O14ISOStrict uWavy_rprU_UnderlineWavy prints its
+//     Calibri 18 wave 2.88 points tall.
+func wavyAmplitude(unit, thick float64) float64 {
+	if unit <= 0 {
+		unit = thick
+	}
+	return max(float64(2*zigzagUnit(unit))-zigzagGrid, zigzagGrid)
+}
+
+// wavyLift returns how far above the single underline's top the band of
+// a PowerPoint wavy underline starts ([css.PowerPointWavy]): half its unit,
+// the single underline's thickness unit points or else thick, rounded up
+// to the grid, which centres the band of two units on the single line.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: u02-pptx-underline-patterns: the bands of Calibri 12,
+//     14, 18, 36 and 54 wavy underlines start 1, 1, 1, 2 and 3 steps of
+//     0.72 above the single underline's top at each size (2, 2, 3, 6 and
+//     8 steps below the baseline), over single underlines of 1, 1, 2, 3
+//     and 5 steps, 5 of 5; wavyHeavy's band starts at the same place.
+func wavyLift(unit, thick float64) float64 {
+	if unit <= 0 {
+		unit = thick
+	}
+	return float64(math.Ceil(math.Round(zigzagUnit(unit)/zigzagGrid)/2) * zigzagGrid)
 }
 
 // zigzagOps returns the outline of a PowerPoint wave from x0 to x1, its

@@ -1009,6 +1009,8 @@ func underlineKind(v string) css.OfficeUnderline {
 		return css.PowerPointDotDotDash
 	case "wavyDbl":
 		return css.PowerPointWavyDouble
+	case "wavy":
+		return css.PowerPointWavy
 	}
 	return css.OfficeUnderlineNone
 }
