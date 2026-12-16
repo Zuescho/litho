@@ -59,9 +59,7 @@ const maxPNGChunk = 1<<31 - 1
 func PNGImage(ctx context.Context, data, icc []byte) (*ImageSource, bool, error) {
 	f, ok := readPNGStream(data)
 	if !ok || limits.BudgetFrom(ctx).CheckPicture(f.width, f.height) != nil {
-		// A picture past the budget's pixel cap is the decoder's to refuse,
-		// as it refuses it today.
-		return nil, false, nil
+		return nil, false, nil //nolint:nilerr // a picture past the budget's pixel cap is the decoder's to refuse, as it refuses it today
 	}
 	if err := checkPixels(f.width, f.height); err != nil {
 		return nil, false, err
@@ -254,8 +252,9 @@ func checkScanlines(ctx context.Context, z []byte, width, rows int, stride int64
 	return top, in.Len() == 0, nil
 }
 
-// topIndex returns the highest of the width indices of bits bits each,
-// most significant first, that row holds (PNG 3rd edition, 7.2).
+// topIndex returns the highest of the width indices that row holds, each
+// of the given number of bits, most significant first (PNG 3rd edition,
+// 7.2).
 func topIndex(row []byte, width, bits int) int {
 	top := 0
 	if bits == 8 {
