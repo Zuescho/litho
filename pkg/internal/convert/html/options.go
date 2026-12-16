@@ -219,6 +219,10 @@ type Options struct {
 	// frames lays out the documents of the conversion's frames; [convert]
 	// sets it, nil loads none. It does not outlive the call.
 	frames *frameSet
+	// account holds what the document's layout passes read and decode,
+	// each resource once for all of them; [convert] sets it, nil gives
+	// each pass an account of its own. It does not outlive the call.
+	account *resourceAccount
 	// frame, when set, makes the document the one of a frame, laid out on
 	// its viewport ([builder.frame]).
 	frame *frameDoc

@@ -152,7 +152,13 @@ type pictureResult struct {
 }
 
 func newResources(fsys fs.FS) *resources {
-	return &resources{fsys: fsys, resourceAccount: &resourceAccount{pictures: map[string]pictureResult{}, network: map[string]networkResult{}}}
+	return &resources{fsys: fsys, resourceAccount: newResourceAccount(0)}
+}
+
+// newResourceAccount returns an account that has read read bytes, bounded
+// to [maxTotalResourceBytes], and decoded nothing.
+func newResourceAccount(read int64) *resourceAccount {
+	return &resourceAccount{read: min(max(read, 0), maxTotalResourceBytes), pictures: map[string]pictureResult{}, network: map[string]networkResult{}}
 }
 
 // forFrame returns the resources of the document of a frame of r's

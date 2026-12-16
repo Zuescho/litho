@@ -1,11 +1,17 @@
 package html
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/png"
+	"io/fs"
 	"math"
 	"strings"
+	"sync"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -308,4 +314,37 @@ func prepare(ctx context.Context, data []byte, o Options, fonts *text.Fonts) (*p
 	}
 	o.mode, o.shadows = mode, shadows
 	return prepareDoc(ctx, doc, o, fonts, newPrintSetup(o))
+}
+
+// openCounter is a file system that counts the opens of each name.
+type openCounter struct {
+	fs.FS
+	mu    sync.Mutex
+	opens map[string]int
+}
+
+func (c *openCounter) Open(name string) (fs.File, error) {
+	c.mu.Lock()
+	c.opens[name]++
+	c.mu.Unlock()
+	return c.FS.Open(name)
+}
+
+// TestConvert_DecodesAPictureOnceForEveryLayout locks that a document laid
+// out again, wider than its page, reads and decodes its picture once: the
+// layouts share it, so a large picture is not held twice.
+func TestConvert_DecodesAPictureOnceForEveryLayout(t *testing.T) {
+	t.Parallel()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewNRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	files := &openCounter{FS: fstest.MapFS{"p.png": {Data: buf.Bytes()}}, opens: map[string]int{}}
+	doc := conv(t, `<body style="margin:0"><div style="width:800pt;height:5pt"></div><img src=p.png>`, Options{Resources: files})
+	if m := placementOf(doc.Pages[0]); near6(m.A, 1) {
+		t.Fatal("the document is not laid out again")
+	}
+	if n := files.opens["p.png"]; n != 1 {
+		t.Errorf("the picture is read %d times", n)
+	}
 }

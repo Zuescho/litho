@@ -60,6 +60,7 @@ func convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts Options
 	ctx, o, done := requireResources(ctx, o)
 	defer done()
 	o.frames = newFrameSet(fonts, lay)
+	o.account = newResourceAccount(o.ResourcesRead)
 	out, err := convertChecked(ctx, src, fonts, o, lay)
 	if failure := resourceFailure(ctx); failure != nil {
 		// The context ended at a required resource: its error, not the
@@ -323,7 +324,11 @@ func prepareDoc(ctx context.Context, doc *dom.Node, o Options, fonts *text.Fonts
 		}
 	} else {
 		res = newResources(o.Resources)
-		res.read = min(max(o.ResourcesRead, 0), maxTotalResourceBytes)
+		if o.account != nil {
+			res.resourceAccount = o.account
+		} else {
+			res.resourceAccount = newResourceAccount(o.ResourcesRead)
+		}
 	}
 	res.svg.fonts = fonts
 	res.svg.foreignImage = func(ctx context.Context, doc *dom.Node, u string) *foreignSet {
