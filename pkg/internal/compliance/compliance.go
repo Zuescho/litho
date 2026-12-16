@@ -178,6 +178,12 @@ type Violation struct {
 	// of a rule it cut; it is 0 on every other.
 	Omitted int
 
+	// values are the values the check found for the arguments of its rule's
+	// message, in order, one per argument: see [Violation.message] for what
+	// a value may be. A violation of a rule whose message takes arguments
+	// and that carries no values has no message.
+	values []any
+
 	// glyph names the glyph a glyph-level font rule failed for, so the font
 	// group can state that rule once per glyph; see [fontJudgements.glyphs].
 	// The group clears it before its violations leave it.
@@ -225,7 +231,8 @@ func SeverityOf(v Violation) string {
 }
 
 // Structured returns r as a [models.Violation]: its rule's specification,
-// clause, test number and description, its context, and
+// clause, test number and description, its message (see
+// [Violation.message]), its context, and
 // [models.SeverityWarning] for a rule [SeverityOf] classifies as a warning,
 // [models.SeverityFatal] otherwise.
 func (r Violation) Structured() models.Violation {
@@ -238,6 +245,7 @@ func (r Violation) Structured() models.Violation {
 		Clause:        r.Rule.Clause,
 		TestNumber:    r.Rule.TestNumber,
 		Description:   r.Rule.Description,
+		Message:       r.message(),
 		Context:       r.Context,
 		Severity:      sev,
 		Omitted:       r.Omitted,

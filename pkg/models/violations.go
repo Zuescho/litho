@@ -105,6 +105,11 @@ type Violation struct {
 	TestNumber int `json:"testNumber"`
 	// Description is the normative requirement text.
 	Description string `json:"description"`
+	// Message says what failed, in the words of the veraPDF validation
+	// profile the rule comes from, with the values found in the document
+	// filled in. It is empty for a rule no veraPDF profile states, and for
+	// a rule whose message needs a value the validation does not report.
+	Message string `json:"message,omitempty"`
 	// Context describes where the violation occurred (page, object, font).
 	Context string `json:"context"`
 	// Severity grades the violation.

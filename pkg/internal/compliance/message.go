@@ -1,0 +1,136 @@
+package compliance
+
+import (
+	"math"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/gotenberg/litho/pkg/internal/core/ast"
+)
+
+// argumentCount returns how many values r's message takes.
+func (r Rule) argumentCount() int {
+	n := 0
+	for n < len(r.Arguments) && r.Arguments[n] != "" {
+		n++
+	}
+	return n
+}
+
+// message returns what v failed in the words of its rule's veraPDF profile:
+// the rule's message, with the values v carries written in place of %1,
+// %2... It returns "" for a rule without a message, and for a rule whose
+// message takes values when v does not carry one for each argument, or
+// carries one [argumentText] cannot write as veraPDF does: a message never
+// shows an unfilled placeholder or a value litho did not find.
+func (v Violation) message() string {
+	r := v.Rule
+	if r.Message == "" {
+		return ""
+	}
+	n := r.argumentCount()
+	if n == 0 {
+		return r.Message
+	}
+	if len(v.values) != n {
+		return ""
+	}
+	texts := make([]string, n)
+	for i, x := range v.values {
+		t, ok := argumentText(x)
+		if !ok {
+			return ""
+		}
+		texts[i] = t
+	}
+	return fillMessage(r.Message, texts)
+}
+
+// fillMessage writes texts[i] in place of each %<i+1> of msg. A placeholder
+// is a percent sign and one digit from 1 to len(texts); any other percent
+// sign stays, such as the one of "%PDF-1.n".
+func fillMessage(msg string, texts []string) string {
+	var b strings.Builder
+	for i := 0; i < len(msg); i++ {
+		if msg[i] == '%' && i+1 < len(msg) {
+			if d := int(msg[i+1]) - '0'; d >= 1 && d <= len(texts) {
+				b.WriteString(texts[d-1])
+				i++
+				continue
+			}
+		}
+		b.WriteByte(msg[i])
+	}
+	return b.String()
+}
+
+// argumentText writes a value of a message argument as veraPDF's reports
+// do, and reports false for a value it cannot: veraPDF evaluates each
+// argument as a JavaScript expression and prints the result as JavaScript
+// does.
+//
+//   - nil, an absent value, is null.
+//   - A bool is true or false.
+//   - An integer is written in decimal.
+//   - A float64 is written as JavaScript writes a number: no fraction for an
+//     integral value, the shortest decimal that reads back otherwise.
+//     Exponent forms, NaN and the infinities are refused.
+//   - A string is written as it is, and the empty string as "" (two quotation
+//     marks). A string that is not valid UTF-8 is refused.
+//   - An [ast.PdfName] is written as the string of its bytes, without the
+//     solidus.
+//
+// # Corpus evidence
+//
+//   - verapdf: absent values print null (pdfaid:rev, MarkInfo, Tabs);
+//     booleans true and false (containsDifferences); integral reals without
+//     a fraction (Real value 60000), others as written (0.399994,
+//     277.83203125); names without the solidus (Link, JavaScript); every
+//     empty string argument as "" (Keywords, Lang, pdfaid:conformance).
+func argumentText(x any) (string, bool) {
+	switch v := x.(type) {
+	case nil:
+		return "null", true
+	case bool:
+		return strconv.FormatBool(v), true
+	case int:
+		return strconv.Itoa(v), true
+	case int64:
+		return strconv.FormatInt(v, 10), true
+	case float64:
+		return numberText(v)
+	case string:
+		return stringText(v)
+	case ast.PdfName:
+		return stringText(string(v))
+	}
+	return "", false
+}
+
+// numberText writes f as JavaScript's Number::toString does in the range
+// it uses no exponent, from 1e-6 up to 1e21, and refuses the rest.
+func numberText(f float64) (string, bool) {
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return "", false
+	}
+	a := math.Abs(f)
+	if a != 0 && (a < 1e-6 || a >= 1e21) {
+		return "", false
+	}
+	if f == 0 {
+		return "0", true
+	}
+	return strconv.FormatFloat(f, 'f', -1, 64), true
+}
+
+// stringText writes s as veraPDF prints a string value.
+func stringText(s string) (string, bool) {
+	if !utf8.ValidString(s) {
+		return "", false
+	}
+	if s == "" {
+		return `""`, true
+	}
+	return s, true
+}

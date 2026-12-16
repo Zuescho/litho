@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"reflect"
 	"slices"
 	"testing"
 
@@ -161,7 +162,7 @@ func TestCheckSignatureByteRangeJudgesASharedSignatureOnce(t *testing.T) {
 		t.Errorf("the second field reports %d violations, want the first field's %d and the marker", len(twice), len(once))
 	}
 	for i, v := range once {
-		if twice[i] != v {
+		if !reflect.DeepEqual(twice[i], v) {
 			t.Errorf("violation %d of the second field is %v, want %v", i, twice[i], v)
 		}
 	}
