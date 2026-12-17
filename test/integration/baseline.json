@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T14:01:45Z",
+  "captured_at": "2026-12-17T15:38:27Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -10434,7 +10434,7 @@
               "text_f1": 1
             },
             "ooxmlexport/date_field_in_shape.docx": {
-              "layout": 0.9182,
+              "layout": 0.922,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -10522,7 +10522,7 @@
               "text_f1": 1
             },
             "ooxmlexport/dml-groupshape-paraspacing.docx": {
-              "layout": 0.9971,
+              "layout": 0.997,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56025,7 +56025,7 @@
               "text_f1": 1
             },
             "shapes-groups-canvas": {
-              "layout": 0.9359,
+              "layout": 0.9367,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56193,7 +56193,7 @@
               "text_f1": 1
             },
             "tables-text-direction-valign": {
-              "layout": 0.9,
+              "layout": 0.9146,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86151,7 +86151,7 @@
               "text_f1": 1
             },
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment035.docx": {
-              "layout": 0.9725,
+              "layout": 0.9732,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86199,7 +86199,7 @@
               "text_f1": 1
             },
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment042.docx": {
-              "layout": 0.9621,
+              "layout": 0.9634,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86815,7 +86815,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/wordprocessing/cover_page/coverpage3.docx": {
-              "layout": 0.9661,
+              "layout": 0.9663,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87248,13 +87248,13 @@
             "O14ISOStrict/Word/top-Table_Top_Border-sz-255.docx": "unscored (dead end, other): a table border of 31.9 points where ECMA-376 allows 12 (w:sz 255, at most 96): Word restarts its dashes at each cell and draws the cells' text over them",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment013.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.736, strict 0.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment014.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 2 against 1, text F1 0.500, link recall 1.000, layout 0.372, strict 0.000, outline recall 1.000",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment015.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.673, strict 1.000, outline recall 1.000",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment016.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.703, strict 1.000, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment015.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.725, strict 1.000, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment016.docx": "unscored: the reference draws Century, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment028.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment041.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 2 against 2, text F1 0.868, link recall 1.000, layout 0.548, strict 0.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment044.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.915, link recall 1.000, layout 0.659, strict 0.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment045.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment048.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.698, strict 1.000, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment048.docx": "unscored: the reference draws Century, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment066.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/Normalize/sym_sym.docx": "unscored (dead end, invisible): Word's PDF reads Webdings symbols (w:sym) as their Private Use codes and litho's draws the same glyphs with other text; the pages draw alike",
             "v2FxTestFiles/wordprocessing/Normalize/text_sym.docx": "unscored (dead end, invisible): Word's PDF reads Webdings symbols as their Private Use codes and litho's draws the same glyphs with other text; the pages draw alike",
@@ -103090,7 +103090,7 @@
               "text_f1": 1
             },
             "integration/stress003.docx": {
-              "layout": 0.9369,
+              "layout": 0.937,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
