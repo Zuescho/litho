@@ -4035,7 +4035,7 @@ func TestReader_ValidateFacturX_XRechnungVersion(t *testing.T) {
 		t.Fatalf("Open: %v", err)
 	}
 	w := NewWriter(r)
-	if _, err := w.RemediateFacturX(ctx, FacturXConfig{
+	if _, err := w.RemediateFacturX(ctx, models.FacturXConfig{
 		InvoiceXML: []byte(facturXSampleCIIAt(models.FacturXXRechnung)),
 		Level:      models.FacturXXRechnung,
 	}); err != nil {
