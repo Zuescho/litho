@@ -608,6 +608,8 @@ func TestRead_StandardRowHeights(t *testing.T) {
 		{"SimSun", "12", "14.25", 122, []float64{30}, []float64{256}},
 		{"宋体", "20", "25.5", 202, []float64{30}, []float64{237}},
 		{"Aptos Narrow", "11", "15", 127, []float64{15, 30}, []float64{127, 254}},
+		{"Malgun Gothic", "11", "16.5", 139, []float64{30}, []float64{252}},
+		{"맑은 고딕", "11", "16.5", 139, nil, nil},
 		{"MS PGothic", "11", "13.5", 102, []float64{13.5, 15}, []float64{102, 113}},
 		{"ＭＳ Ｐゴシック", "11", "13.5", 102, []float64{15}, []float64{113}},
 		{"MS Gothic", "11", "13.5", 102, []float64{15}, []float64{113}},

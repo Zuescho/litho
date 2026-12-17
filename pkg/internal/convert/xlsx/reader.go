@@ -439,6 +439,9 @@ type deviceFace struct {
 //     103, 113, 122 and 202 printer pixels apart at 10, 11, 12 and 20
 //     points, and its custom rows of 30 points, 40 screen pixels, 257,
 //     251, 256 and 237: 16, 18, 19 and 34 screen pixels a standard row.
+//   - probe, xlsx: x74, Malgun Gothic 11 (embedded), prints rows without a
+//     height 139 printer pixels apart and custom rows of 30 points 252:
+//     22 screen pixels; its metrics give 130.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
@@ -455,6 +458,8 @@ var deviceStandardRows = map[deviceFace][2]float64{
 	{"宋体", 11}:              {113, 18},
 	{"宋体", 12}:              {122, 19},
 	{"宋体", 20}:              {202, 34},
+	{"malgun gothic", 11}:   {139, 22},
+	{"맑은 고딕", 11}:           {139, 22},
 	{"ms pgothic", 11}:      {102, 18},
 	{"ｍｓ ｐゴシック", 11}:        {102, 18},
 	{"ms gothic", 11}:       {102, 18},
