@@ -22,13 +22,14 @@ func TestSetWritingMode_TurnsCellsAndTextBoxes(t *testing.T) {
 		`<w:tc><w:tcPr><w:textDirection w:val="tbRlV"/></w:tcPr><w:p><w:r><w:t>down</w:t></w:r></w:p></w:tc>` +
 		`<w:tc><w:tcPr><w:textDirection w:val="lrTbV"/></w:tcPr><w:p><w:r><w:t>across</w:t></w:r></w:p></w:tc>` +
 		`<w:tc><w:tcPr><w:textDirection w:val="tbLrV"/></w:tcPr><w:p><w:r><w:t>down, lines left to right</w:t></w:r></w:p></w:tc>` +
-		`<w:tc><w:p><w:r><w:t>flat</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
+		`<w:tc><w:p><w:r><w:t>flat</w:t></w:r></w:p></w:tc>` +
+		`<w:tc><w:tcPr><w:textDirection w:val="tbRl"/></w:tcPr><w:p><w:r><w:t>down, all turned</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
 	b := build(t, body, nil)
 	cells := role(b.root, "TD")
-	if len(cells) != 5 {
-		t.Fatalf("%d cells, want 5", len(cells))
+	if len(cells) != 6 {
+		t.Fatalf("%d cells, want 6", len(cells))
 	}
-	for i, want := range []css.WritingMode{css.SidewaysLR, css.VerticalRL, css.HorizontalTB, css.VerticalLR, css.HorizontalTB} {
+	for i, want := range []css.WritingMode{css.SidewaysLR, css.VerticalRL, css.HorizontalTB, css.VerticalLR, css.HorizontalTB, css.SidewaysRL} {
 		if cells[i].Style.WritingMode != want {
 			t.Errorf("cell %d writing mode %v, want %v", i, cells[i].Style.WritingMode, want)
 		}

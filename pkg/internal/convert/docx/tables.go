@@ -1596,7 +1596,7 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 	// page.
 	st.BoxDecorationBreak = css.DecorationCloneAll
 	d.warnTextDirection(cp.textDir)
-	setWritingMode(st, textDirection(cp.textDir))
+	setWritingMode(st, cellTextDirection(cp.textDir))
 	return sv
 }
 

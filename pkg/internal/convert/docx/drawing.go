@@ -763,6 +763,26 @@ func textDirection(v string) string {
 	return "tbRl"
 }
 
+// cellTextDirection maps a table cell's w:textDirection (17.4.72) onto
+// the directions [setWritingMode] reads as [textDirection] does, but for
+// tbRl and rl, which turn every character of a cell, East Asian ones
+// included ("vert"): the V of tbRlV and rlV sets those upright. A section
+// and a frame of tbRl set them upright ([sectionWritingMode]).
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-cell-box-m15 (compatibility mode 15) prints in
+//     Word "縦書きWord 2026 年１２月" in its tbRl cell with every character
+//     on its side, 149.6 to 152.9 points across, and in its tbRlV cell
+//     with the ideographs and full-width digits upright; vert-cell-box,
+//     without a settings part, the same.
+func cellTextDirection(v string) string {
+	if v == "tbRl" || v == "rl" {
+		return "vert"
+	}
+	return textDirection(v)
+}
+
 // warnTextDirection warns of what a text direction of 17.18.93 draws
 // approximately: the turned East Asian characters of tbV and lrTbV are
 // drawn upright.

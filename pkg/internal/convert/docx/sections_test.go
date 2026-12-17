@@ -521,6 +521,11 @@ func TestTextDirections(t *testing.T) {
 			t.Errorf("bodyVert(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
+	for _, tc := range []struct{ in, want string }{{"tbRl", "vert"}, {"rl", "vert"}, {"tbRlV", "tbRl"}, {"rlV", "tbRl"}, {"btLr", "btLr"}, {"tbLrV", "tbLrV"}, {"lrTb", ""}} {
+		if got := cellTextDirection(tc.in); got != tc.want {
+			t.Errorf("cellTextDirection(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
 }
 
 // TestHeadersFooters_UndefinedFirst checks which header and footer a
