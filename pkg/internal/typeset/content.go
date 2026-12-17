@@ -504,9 +504,9 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			// the next glyph down by adj/1000 of the text space unit
 			// (9.4.3), and one across it a text matrix of its own.
 			x = t.Origin.X + g.X
-			if step != 0 {
-				vadvance = fe.subset.VerticalAdvance(fe.subset.Code(g.GID, gt.texts[i]), float64((size+step)/size))
-			}
+			// Every glyph asks its code's advance, an em one included:
+			// one W2 entry serves each column the code stands in.
+			vadvance = fe.subset.VerticalAdvance(fe.subset.Code(g.GID, gt.texts[i]), float64((size+step)/size))
 			ox, oy := float64(x-float64(size*columnOriginY)), float64(y-float64(size*mirror*advance/2))
 			if !started || round(oy) != round(baseline) {
 				tj.end()

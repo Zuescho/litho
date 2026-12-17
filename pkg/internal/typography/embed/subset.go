@@ -40,8 +40,8 @@ type Subset struct {
 	texts     map[uint16]string
 	differing []glyphText
 	// vertical holds the vertical advance, in thousandths of an em, of
-	// each code whose advance down a column is not the default em
-	// ([Subset.VerticalAdvance]).
+	// each code a column has set ([Subset.VerticalAdvance]), the default
+	// em included.
 	vertical map[uint16]int
 }
 
@@ -108,16 +108,15 @@ const maxVerticalAdvance = 1000
 // returns the advance the code takes, rounded to the thousandths of an em
 // its W2 entry is written in (ISO 32000-1, 9.7.4.3): a code given another
 // advance before keeps that one, and the caller moves the glyph by the
-// difference. An advance of one em, the default, is not recorded. em is
-// held to [0, maxVerticalAdvance].
+// difference. One W2 entry serves every column the code stands in, so the
+// default em is recorded too: a column that sets the code at an em keeps
+// it there when a later column steps by more. em is held to [0,
+// maxVerticalAdvance].
 func (s *Subset) VerticalAdvance(code uint16, em float64) float64 {
 	if v, ok := s.vertical[code]; ok {
 		return float64(v) / 1000
 	}
 	v := int(math.Round(min(max(em, 0), maxVerticalAdvance) * 1000))
-	if v == 1000 {
-		return 1
-	}
 	if s.vertical == nil {
 		s.vertical = make(map[uint16]int)
 	}
@@ -288,8 +287,10 @@ func (f *Font) writeTrueType(alloc *writer.ObjAllocator, d *writer.Deflater, nam
 		"CIDToGIDMap":    cidToGIDRef,
 		"W":              cidWidthArray(widths, upe),
 	}
-	if vertical.ObjectNum != 0 && len(vadvances) > 0 {
-		cid["W2"] = cidVerticalArray(vadvances, widths, upe)
+	if vertical.ObjectNum != 0 {
+		if w2 := cidVerticalArray(vadvances, widths, upe); len(w2) > 0 {
+			cid["W2"] = w2
+		}
 	}
 	cidFontRef := alloc.Alloc(cid)
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))
@@ -315,8 +316,10 @@ func (f *Font) writeCFF(alloc *writer.ObjAllocator, d *writer.Deflater, name str
 		"FontDescriptor": descriptorRef,
 		"W":              cidWidthArray(widths, upe),
 	}
-	if vertical.ObjectNum != 0 && len(vadvances) > 0 {
-		cid["W2"] = cidVerticalArray(vadvances, widths, upe)
+	if vertical.ObjectNum != 0 {
+		if w2 := cidVerticalArray(vadvances, widths, upe); len(w2) > 0 {
+			cid["W2"] = w2
+		}
 	}
 	cidFontRef := alloc.Alloc(cid)
 	cmapRef := alloc.Alloc(toUnicodeCMap(toUnicode))

@@ -142,14 +142,17 @@ func cidWidthArray(widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
 }
 
 // cidVerticalArray emits the /W2 array of a CIDFont (ISO 32000-1,
-// 9.7.4.3), one "c [w1y vx vy]" run per code of vadvances, in code order:
-// the code's advance down the column, negative, in thousandths of an em,
-// and its vertical origin half its /W width across and 880 up, as the
-// default DW2 sets the others.
+// 9.7.4.3), one "c [w1y vx vy]" run per code of vadvances whose advance
+// is not the default em, in code order: the code's advance down the
+// column, negative, in thousandths of an em, and its vertical origin half
+// its /W width across and 880 up, as the default DW2 sets the others. It
+// is empty when every code steps by the default.
 func cidVerticalArray(vadvances map[uint16]int, widths map[uint16]uint16, unitsPerEm float64) ast.PdfArray {
 	codes := make([]int, 0, len(vadvances))
-	for code := range vadvances {
-		codes = append(codes, int(code))
+	for code, v := range vadvances {
+		if v != 1000 {
+			codes = append(codes, int(code))
+		}
 	}
 	sort.Ints(codes)
 	result := make(ast.PdfArray, 0, len(codes)*2)

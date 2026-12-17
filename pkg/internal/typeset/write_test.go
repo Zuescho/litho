@@ -739,6 +739,49 @@ func TestWriteStackedColumn(t *testing.T) {
 	}
 }
 
+// TestWriteColumnsShareAdvances writes on one page a column whose glyphs
+// step down by an em and a stacked one of the same codes, in both orders:
+// one W2 entry serves every column a code stands in (ISO 32000-1,
+// 9.7.4.3), so the code keeps the advance the first column gave it and the
+// other column moves its glyphs by the difference, each column drawing
+// its glyphs where it set them.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: text-vertical sets an eaVert body before a wordArtVert
+//     one, of the same characters: the stacked advance written for every
+//     code drew the eaVert column's ideographs 1.64 em apart, overlapping
+//     the text after them.
+func TestWriteColumnsShareAdvances(t *testing.T) {
+	t.Parallel()
+	column := func(x, step float64) *typeset.Text {
+		txt := run(t, sans, 20, typeset.Point{X: x, Y: 100}, "AB")
+		for i := range txt.Glyphs {
+			txt.Glyphs[i].X, txt.Glyphs[i].Y = float64(i)*step, 5+float64(i)/2
+		}
+		txt.Upright = true
+		return txt
+	}
+	for _, stackedFirst := range []bool{false, true} {
+		em, stacked := column(10, 20), column(110, 28.4)
+		first, second := em, stacked
+		adj := "> 420 <"
+		if stackedFirst {
+			first, second = stacked, em
+			adj = "> -420 <"
+		}
+		turned := &typeset.Group{Transform: typeset.Matrix{A: 0, B: 1, C: -1, D: 0, E: 200, F: 0}, Content: []typeset.Fragment{first, second}}
+		out := write(t, &typeset.Document{Pages: []*typeset.Page{{Width: 200, Height: 200, Content: []typeset.Fragment{turned}}}})
+		content := inflated(t, out)
+		if !bytes.Contains(content, []byte(adj)) || bytes.Count(content, []byte(" Tm")) != 2 {
+			t.Errorf("stacked first %v: the second column does not move its glyph by the difference (%s):\n%s", stackedFirst, adj, content)
+		}
+		if w2 := bytes.Contains(out, []byte("/W2")); w2 != stackedFirst {
+			t.Errorf("stacked first %v: W2 written %v, want only when the stacked column sets the codes", stackedFirst, w2)
+		}
+	}
+}
+
 // TestWriteMirroredRun reflects the glyphs of a mirrored run across its
 // baseline: the y components of its text matrix are negated, so a glyph
 // reaches below its origin.
