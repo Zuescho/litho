@@ -10,7 +10,11 @@ import (
 // family, for a family no metric-compatible face stands in for.
 type wordFace struct {
 	ascent, descent float64
-	anyFace         bool
+	// column, when not 0, is the line Word sets a column of the face's
+	// upright glyphs on, in em, against ascent plus descent in a
+	// horizontal line.
+	column  float64
+	anyFace bool
 }
 
 // wordFaces maps the family key of a Microsoft face to the vertical metrics
@@ -95,8 +99,8 @@ type wordFace struct {
 //     em ([eastAsianAscent]). IPAMincho's line is 1.0 em, Noto Sans Mono
 //     CJK JP's 1.45.
 var wordFaces = map[string]wordFace{
-	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent},
-	familyKey("ＭＳ 明朝"):                  {ascent: eastAsianAscent, descent: eastAsianDescent},
+	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent, column: eastAsianColumn},
+	familyKey("ＭＳ 明朝"):                  {ascent: eastAsianAscent, descent: eastAsianDescent, column: eastAsianColumn},
 	familyKey("MS Gothic"):              {ascent: eastAsianAscent, descent: eastAsianDescent},
 	familyKey("ＭＳ ゴシック"):                {ascent: eastAsianAscent, descent: eastAsianDescent},
 	familyKey("Lucida Sans Typewriter"): {ascent: 1.175 - 420.0/2048, descent: 420.0 / 2048},
@@ -119,6 +123,23 @@ var wordFaces = map[string]wordFace{
 	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent},
 	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent},
 }
+
+// eastAsianColumn is the line Word sets a column of MS Mincho's upright
+// glyphs on, in em: wider than the 1.3 em of its horizontal line
+// ([eastAsianAscent]), at every size, ascent and descent in the same
+// proportion.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-pitch-sizes-m15 and vert-header-footer-m15
+//     (compatibility mode 15) print in Word the single spaced columns of
+//     a tbRl section of MS Mincho 13.44 points apart at 10 points, 14.79
+//     at 11, 16.14 at 12 and 26.91 at 20, 1.344 to 1.346 em, the first
+//     column's ink centred 713.75, 713.05, 712.50 and 707.25 points across
+//     a page whose right margin is at 720; vert-header-footer, without a
+//     settings part, the same 14.79. vert-autospace-control-m15 lays the
+//     same face's horizontal lines 14.25 points apart, 1.3 em.
+const eastAsianColumn = 1.345
 
 // eastAsianAscent and eastAsianDescent are the line Word lays MS Mincho, MS
 // Gothic and SimSun out on, in em: their usWinAscent and usWinDescent, 220
@@ -163,18 +184,40 @@ const (
 // face (wordFace anyFace), decides. ok is false when fc is the named face
 // itself or Word records the stand-in's own metrics.
 func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
+	m, _, ok = fc.wordLine(style, size)
+	return m, ok
+}
+
+// wordColumn returns the metrics Word lays a column of the face's upright
+// glyphs out with, at size points, when style asks for Word's metrics:
+// those of [Face.wordMetrics], their ascent and descent stretched in
+// proportion to the face's column line where Word records one.
+func (fc *Face) wordColumn(style Style, size float64) (Metrics, bool) {
+	m, column, ok := fc.wordLine(style, size)
+	if ok && column > 0 {
+		if line := m.Ascent + m.Descent; line > 0 {
+			k := column * size / line
+			m.Ascent, m.Descent = m.Ascent*k, m.Descent*k
+		}
+	}
+	return m, ok
+}
+
+// wordLine returns the metrics of [Face.wordMetrics] and the face's
+// column line in em, 0 for none.
+func (fc *Face) wordLine(style Style, size float64) (m Metrics, column float64, ok bool) {
 	if !style.WordMetrics || fc == nil {
-		return Metrics{}, false
+		return Metrics{}, 0, false
 	}
 	if style.OfficeEmoji && fc.colourTables() != 0 {
 		m = fc.Metrics(size)
 		m.Ascent, m.Descent, m.LineGap = segoeEmojiAscent*size, segoeEmojiDescent*size, 0
-		return m, true
+		return m, 0, true
 	}
 	for _, f := range style.Families {
 		key := familyKey(f)
 		if slices.Contains(fc.keys, key) {
-			return Metrics{}, false
+			return Metrics{}, 0, false
 		}
 		w, found := wordFaces[key]
 		aliases := metricAliases[key]
@@ -182,13 +225,13 @@ func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
 			continue
 		}
 		if !found {
-			return Metrics{}, false
+			return Metrics{}, 0, false
 		}
 		m = fc.Metrics(size)
 		m.Ascent, m.Descent, m.LineGap = w.ascent*size, w.descent*size, 0
-		return m, true
+		return m, w.column, true
 	}
-	return Metrics{}, false
+	return Metrics{}, 0, false
 }
 
 // MetricsFor returns the face's vertical metrics at the size of style, as

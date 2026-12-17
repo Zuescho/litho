@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/png"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/typeset"
@@ -13,7 +14,9 @@ import (
 
 // TestWordMetrics gives the line box of a stand-in for a Microsoft face
 // the metrics Word lays that face out with, when the style asks for them,
-// and leaves every other face, and the named face itself, its own.
+// in a horizontal line and in a column of upright glyphs alike, MS
+// Mincho's column stretched to its column line ([eastAsianColumn]), and
+// leaves every other face, and the named face itself, its own.
 func TestWordMetrics(t *testing.T) {
 	t.Parallel()
 	standIns := newTestFonts(t,
@@ -87,6 +90,16 @@ func TestWordMetrics(t *testing.T) {
 			sp := p.Line(0, 2, false).Spans[0]
 			if math.Abs(sp.Ascent-want.Ascent) > 1e-6 || math.Abs(sp.Descent-want.Descent) > 1e-6 {
 				t.Errorf("span ascent %v descent %v, want %v and %v", sp.Ascent, sp.Descent, want.Ascent, want.Descent)
+			}
+			if strings.HasPrefix(tt.name, "ms mincho") {
+				k := eastAsianColumn * 20 / (want.Ascent + want.Descent)
+				want.Ascent, want.Descent = want.Ascent*k, want.Descent*k
+			}
+			up := st
+			up.Orientation = OrientUpright
+			p = shape(t, tt.f, []ParagraphRun{{Text: "AB", Style: up}}, ParagraphOptions{})
+			if sp := p.Line(0, 2, false).Spans[0]; !sp.Text.Upright || math.Abs(sp.Ascent-want.Ascent) > 1e-6 || math.Abs(sp.Descent-want.Descent) > 1e-6 {
+				t.Errorf("upright span ascent %v descent %v, want %v and %v", sp.Ascent, sp.Descent, want.Ascent, want.Descent)
 			}
 		})
 	}

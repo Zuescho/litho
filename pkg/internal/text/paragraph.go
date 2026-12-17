@@ -826,10 +826,15 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		}
 	}
 	if it.upright = out.Direction.IsVertical() && !out.Direction.IsSideways(); it.upright && fc != nil {
-		// The line box of upright glyphs is the face's horizontal one: the
-		// vertical font extents HarfBuzz reports measure across the
+		// The line box of upright glyphs is the face's horizontal one, or
+		// Word's for a stand-in as in a horizontal line, stretched to the
+		// face's column line where Word records one ([Face.wordColumn]):
+		// the vertical font extents HarfBuzz reports measure across the
 		// column.
 		m := fc.Metrics(style.Size / doc.sizeAdjust())
+		if wm, ok := fc.wordColumn(style, style.Size); ok {
+			m = wm
+		}
 		it.ascent, it.descent, it.gap = m.Ascent, m.Descent, m.LineGap
 	}
 	// center is the distance from the alphabetic baseline down to the
