@@ -91,10 +91,8 @@ var localToolPins = map[string]bool{
 	"SOURCE_SANS_3_SHA256":         true,
 	"SOURCE_SANS_3_LICENSE_SHA256": true,
 
-	// The core fonts and the Caladea the formats Microsoft Office judges
-	// convert with, fetched by `corpus fetch` on the host.
-	"CALADEA_URL":                   true,
-	"CALADEA_SHA256":                true,
+	// The core fonts the formats Microsoft Office judges convert with,
+	// fetched by `corpus fetch` on the host.
 	"COREFONTS_URL":                 true,
 	"COREFONTS_COURIER_SHA256":      true,
 	"COREFONTS_COUR_SHA256":         true,

@@ -51,13 +51,8 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 		t.Errorf("missing directory: %v", err)
 	}
 
-	// The formats Microsoft Office judges take the 2013 Caladea before
-	// every other directory and the core fonts and the equivalents after
-	// the image's; the others never take any of them.
-	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatXLSX, nil); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "--corpus=fonts/"+caladeaDir) {
-		t.Errorf("no Caladea: %v, want the command that fetches it", err)
-	}
-	writeFiles(t, fonts, map[string]string{caladeaDir + "/Caladea-Regular.ttf": "caladea"})
+	// The formats Microsoft Office judges take the core fonts and the
+	// equivalents after the image's; the others never take any of them.
 	if _, err := sourceFontDirs([]string{"image"}, fixture.FormatXLSX, nil); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "--corpus=fonts/"+coreFontsDir) {
 		t.Errorf("no core fonts: %v, want the command that fetches them", err)
 	}
@@ -66,7 +61,6 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 		t.Errorf("no equivalents: %v, want the command that fetches them", err)
 	}
 	core := filepath.Join(fixtureFontsRoot(), coreFontsDir)
-	caladea := filepath.Join(fixtureFontsRoot(), caladeaDir)
 	equivalents := make([]string, 0, len(officeEquivalentDirs))
 	for _, d := range officeEquivalentDirs {
 		writeFiles(t, fonts, map[string]string{d + "/face.ttf": d})
@@ -74,7 +68,7 @@ func TestInstalledFontsDigest_NamesTheFilesOfEachDirectory(t *testing.T) {
 	}
 	for _, format := range []fixture.Format{fixture.FormatDOCX, fixture.FormatXLSX, fixture.FormatPPTX} {
 		got, err := sourceFontDirs([]string{"image"}, format, []string{"a"})
-		want := slices.Concat([]string{caladea, "image", core}, equivalents, []string{filepath.Join(fixtureFontsRoot(), "a")})
+		want := slices.Concat([]string{"image", core}, equivalents, []string{filepath.Join(fixtureFontsRoot(), "a")})
 		if err != nil || strings.Join(got, ",") != strings.Join(want, ",") {
 			t.Errorf("%s: %v, %v; want %v", format, got, err, want)
 		}

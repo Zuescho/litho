@@ -87,8 +87,8 @@ type fontMember struct {
 // there for what each draws): the faces the litho/text builder converts
 // with, the WeasyPrint test font, the variable families a converter
 // fixture installs by name (installedFonts in its options.json), and the
-// core fonts and the Caladea the formats Microsoft Office judges convert
-// with. The converter features draw with the Gotenberg image's fonts
+// core fonts and the free equivalents the formats Microsoft Office judges
+// convert with. The converter features draw with the Gotenberg image's fonts
 // otherwise (see [fetchImageFonts]).
 func fontReleases(pins map[string]string) ([]fontRelease, error) {
 	var missing []string
@@ -155,8 +155,7 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 		cjk,
 		otc,
 		weasy,
-	}, variable, []fontRelease{coreFontsRelease(pin), archive(caladeaDir, "CALADEA", "tar.gz")},
-		officeEquivalents(pin, archive))
+	}, variable, []fontRelease{coreFontsRelease(pin)}, officeEquivalents(pin, archive))
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("not pinned: %s", strings.Join(missing, ", "))
 	}
@@ -218,12 +217,6 @@ func officeEquivalents(pin func(string) string, archive func(dir, key, kind stri
 // fonts ([sourceFontDirs]): none holds a family the image or the core
 // fonts hold, so their order decides nothing.
 var officeEquivalentDirs = []string{"gelasio", "selawik", "comic-relief", "wine-tahoma", "ipamincho", "arphic-uming", "poppins", "work-sans"}
-
-// caladeaDir is the directory of the Caladea the formats Microsoft Office
-// judges are converted with ([sourceFontDirs]): the 2013 release, whose
-// faces carry Cambria's advances, where the Gotenberg image's carry
-// others.
-const caladeaDir = "caladea"
 
 // coreFontsDir is the directory of the faces of Microsoft's TrueType core
 // fonts for the Web that the formats Microsoft Office judges are converted
