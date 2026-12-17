@@ -40,6 +40,10 @@ type rubyCol struct {
 	// under them is room an annotation of the line before or after may
 	// take.
 	textAbove, textBelow float64
+	// raised reports a column of [css.Office.RubyRaise], whose box spans
+	// the base's glyph runs and its raised annotation, and counts in its
+	// line's height as a glyph run does.
+	raised bool
 }
 
 // genRuby generates the boxes of a ruby container n of style st (CSS Ruby
@@ -266,6 +270,10 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 		}
 	}
 	overTop, underBottom := inTop, inBottom
+	if raise := float64(r.container.st.RubyRaise); raise > 0 && r.ann != nil && len(r.ann.lines) > 0 {
+		e.raiseRuby(a, r, bl, raise)
+		return
+	}
 	if ann := r.ann; ann != nil && len(ann.lines) > 0 {
 		am := e.faceMetrics(ann.st, ann.lang)
 		abl, _ := firstBaseline(ann)
@@ -301,6 +309,51 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 	a.y = top
 	a.h = max(bottom-top, 0)
 	a.baseline, a.hasBaseline = bl-top, true
+}
+
+// raiseRuby places the annotation of the ruby column a, laid out and
+// with its base's baseline at bl below its top, raise points above the
+// base's baseline, as Word places a phonetic guide (ECMA-376 Part 1,
+// 17.3.3 hpsRaise), and sizes the column to the base's glyph runs and the
+// annotation's above that baseline: the line holding it counts it as a
+// glyph run of that extent ([inlineState.naturalExtent]).
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-ruby, in Word's print (compatibility mode 15),
+//     sets each guide's baseline hpsRaise/2 points above its base's: 10
+//     points at hpsRaise 20, 23 at 46. Its lines of 259/240 holding 11
+//     point bases under 5.5 point MS Mincho guides raised 10 points put
+//     their baselines 15.55 points below their tops, the guide's ascent
+//     of 1.009 em over the raise, and space the next line as a line of
+//     that ascent and the base's descent, 1.079 times their sum (the
+//     line after the first 28.25 points lower, 28.23 by the rule); the
+//     24 point base under a 10 point guide raised 23 points, 33.09.
+//   - poi/docx: document/61470.docx, on a grid of 18 point lines, sets an
+//     11 point base under a guide raised 10 points on two pitches, its
+//     baseline 24.28 points below the line's top (24.18 by the rule):
+//     the guide counts in the line's height. integration/stress019.docx
+//     (compatibility mode 14) raises its 5 point guides 9 points.
+func (e *engine) raiseRuby(a *box, r *rubyCol, bl, raise float64) {
+	ann := r.ann
+	abl, _ := firstBaseline(ann)
+	ann.shift(0, bl-raise-abl)
+	up := 0.0
+	for _, it := range ann.lines[0].items {
+		if it.text != nil && !it.blank {
+			up = max(up, it.ascent+max(it.gap, 0))
+		}
+	}
+	if up == 0 {
+		up = e.faceMetrics(ann.st, ann.lang).Ascent
+	}
+	above, below := max(r.textAbove, raise+up), r.textBelow
+	r.raised = true
+	r.over, r.under = false, false
+	r.overTop, r.underBottom = 0, 0
+	a.y = bl - above
+	a.h = above + below
+	a.baseline, a.hasBaseline = above, true
 }
 
 // baseText returns the extent of the content of the ruby base b above and

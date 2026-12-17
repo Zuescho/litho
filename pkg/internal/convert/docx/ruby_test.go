@@ -1,6 +1,8 @@
 package docx
 
 import (
+	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -81,5 +83,53 @@ func TestRuby_TextTakesHps(t *testing.T) {
 		if got := sizes[text]; got != want {
 			t.Errorf("%q at %v points, want %v", text, got, want)
 		}
+	}
+}
+
+// TestRuby_RaisesTextByHpsRaise locks Word's placement of ruby text: its
+// baseline w:hpsRaise above its base's, and the line holding it as high
+// as a run raised so far: a guide raised 5 points more puts its line's
+// baseline 5 points lower below the line before, and on double spaced
+// lines the line after 10 points lower, the guide's room doubled with
+// the line's.
+func TestRuby_RaisesTextByHpsRaise(t *testing.T) {
+	rpr := func(hps int) string {
+		return `<w:rPr><w:rFonts w:ascii="Test Sans" w:hAnsi="Test Sans" w:eastAsia="Test Sans"/><w:sz w:val="` + strconv.Itoa(hps) + `"/></w:rPr>`
+	}
+	para := func(content string) string {
+		return `<w:p><w:pPr><w:spacing w:after="0" w:line="480" w:lineRule="auto"/>` + rpr(20) + `</w:pPr>` + content + `</w:p>`
+	}
+	placed := func(raise int) map[string]float64 {
+		body := para(`<w:r>`+rpr(20)+`<w:t>ab</w:t></w:r>`) +
+			para(`<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="10"/><w:hpsRaise w:val="`+strconv.Itoa(raise)+`"/><w:hpsBaseText w:val="20"/></w:rubyPr>`+
+				`<w:rt><w:r>`+rpr(10)+`<w:t>xy</w:t></w:r></w:rt>`+
+				`<w:rubyBase><w:r>`+rpr(20)+`<w:t>XY</w:t></w:r></w:rubyBase></w:ruby></w:r>`) +
+			para(`<w:r>`+rpr(20)+`<w:t>cd</w:t></w:r>`)
+		doc := convertBytes(t, docx(t, body, nil), office.Options{})
+		y := map[string]float64{}
+		for _, pt := range placedTexts(doc.Pages[0].Content, 0) {
+			y[glyphText(pt.text)] = pt.y
+		}
+		for _, s := range []string{"ab", "XY", "xy", "cd"} {
+			if _, ok := y[s]; !ok {
+				t.Fatalf("no run reads %q in %v", s, y)
+			}
+		}
+		return y
+	}
+	low, high := placed(20), placed(30)
+	for _, c := range []struct {
+		y    map[string]float64
+		want float64
+	}{{low, 10}, {high, 15}} {
+		if got := c.y["XY"] - c.y["xy"]; math.Abs(got-c.want) > 0.01 {
+			t.Errorf("ruby text %.2f points above its base, want %g", got, c.want)
+		}
+	}
+	if got := (high["XY"] - high["ab"]) - (low["XY"] - low["ab"]); math.Abs(got-5) > 0.06 {
+		t.Errorf("raising the ruby text 5 points more lowers its line by %.2f points, want 5", got)
+	}
+	if got := (high["cd"] - high["ab"]) - (low["cd"] - low["ab"]); math.Abs(got-10) > 0.06 {
+		t.Errorf("raising the ruby text 5 points more lowers the next line by %.2f points, want 10", got)
 	}
 }

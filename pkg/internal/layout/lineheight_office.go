@@ -392,6 +392,11 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			up, down = m.Ascent+max(m.LineGap, 0), m.Descent
 			textAbove = max(textAbove, up-textShift)
 			textBelow = max(textBelow, down+textShift)
+		case st.WordRules > 0 && it.atomic.ruby != nil && it.atomic.ruby.raised:
+			// A column of a raised annotation counts as a glyph run of
+			// its extent ([engine.raiseRuby]).
+			textAbove = max(textAbove, up)
+			textBelow = max(textBelow, down)
 		case st.WriterLines && it.atomic.ruby != nil:
 			// A ruby column counts its base's line, which is text: the
 			// room of its annotations is added over and under the line
@@ -484,8 +489,9 @@ func (s *inlineState) runEdges(b *box) (above, below float64) {
 // run's size, the face the paragraph's line is measured in: the run's own
 // face may be a stand-in of other metrics, a fallback face for its script
 // among them, whose height would grow lines Word lays out in the face the
-// document names. A run of spaces counts for nothing, and neither does
-// ruby, whose annotation Word sets in the grid line's room.
+// document names. A run of spaces counts for nothing. A ruby column
+// counts its base and its raised annotation ([engine.raiseRuby]), one
+// placed by the CSS rules nothing.
 //
 // # Corpus evidence
 //
@@ -494,7 +500,10 @@ func (s *inlineState) runEdges(b *box) (above, below float64) {
 //     in a fallback face taller than a pitch, on lines of one pitch of a
 //     15.6-point grid.
 //   - poi/docx: integration/stress019.docx prints 12-point ruby bases
-//     with 5-point annotations on lines of one 18-point pitch.
+//     with 5-point annotations raised 9 points on lines of one 18-point
+//     pitch (17.5 points of ascent and descent); document/61470.docx an
+//     11-point base under a 5.5-point annotation raised 10 points on two
+//     (18.75).
 //   - probe, docx: on a grid of 15.6 points, Word prints the lines of
 //     36-point text in a paragraph whose mark is 48 points three pitches
 //     apart, its last line too, and an empty paragraph of a 48-point mark
@@ -514,7 +523,7 @@ func (s *inlineState) gridExtent(l *lineBox) (above, below float64) {
 	for _, it := range l.items {
 		shift := it.baseline - l.baseline
 		switch {
-		case it.atomic != nil && it.atomic.ruby == nil:
+		case it.atomic != nil && (it.atomic.ruby == nil || it.atomic.ruby.raised):
 			above = max(above, it.ascent-shift)
 			below = max(below, it.descent+shift)
 			held = true
