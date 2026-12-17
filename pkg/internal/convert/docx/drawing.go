@@ -132,7 +132,8 @@ func (d *document) drawing(s *story, c *ooxml.Element, st *css.Style, sink *inli
 		}
 		alt, decorative := ooxml.Describe(k.Child(ooxml.NSWP, "docPr"))
 		data := k.Child(ooxml.NSA, "graphic").Child(ooxml.NSA, "graphicData")
-		n := d.graphic(s, data, st, max(wpt, 0), max(hpt, 0), alt, depth)
+		_, alignH, _ := position(k.Child(ooxml.NSWP, "positionH"))
+		n := d.graphic(s, data, st, max(wpt, 0), max(hpt, 0), alt, !inline && alignH == "", depth)
 		if n == nil {
 			continue
 		}
@@ -278,7 +279,9 @@ func (d *document) relativeSize(k *ooxml.Element, w, h float64) (float64, float6
 }
 
 // graphic builds the content of a graphic frame of size w by h points.
-func (d *document) graphic(s *story, data *ooxml.Element, st *css.Style, w, h float64, alt string, depth int) *layout.Node {
+// fitLine lets a text box that does not wrap its text take the width of
+// its lines ([fitLineWidth]): an anchored one positioned by an offset.
+func (d *document) graphic(s *story, data *ooxml.Element, st *css.Style, w, h float64, alt string, fitLine bool, depth int) *layout.Node {
 	if data == nil {
 		return nil
 	}
@@ -293,7 +296,7 @@ func (d *document) graphic(s *story, data *ooxml.Element, st *css.Style, w, h fl
 		}
 	case uriShape:
 		if sp := data.Child(ooxml.NSWPS, "wsp"); sp != nil {
-			return d.shape(s, sp, st, w, h, alt, depth)
+			return d.shape(s, sp, st, w, h, alt, fitLine, depth)
 		}
 	case uriGroup:
 		if g := data.Child(ooxml.NSWPG, "wgp"); g != nil {
@@ -515,8 +518,9 @@ func (d *document) boxTextColor(style *ooxml.Element) *css.Color {
 // shape builds a wps:wsp (MS-ODRAWXML, 2.3.4): a text box as a block of
 // its content over the shape's fill, any other shape as a vector picture
 // of its preset or custom geometry. alt describes the shape, "" to read
-// its own non-visual properties.
-func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float64, alt string, depth int) *layout.Node {
+// its own non-visual properties. fitLine lets a text box that does not
+// wrap its text take the width of its lines ([fitLineWidth]).
+func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float64, alt string, fitLine bool, depth int) *layout.Node {
 	if alt == "" {
 		alt, _ = ooxml.Describe(sp.Child(ooxml.NSWPS, "cNvPr"))
 	}
@@ -564,6 +568,9 @@ func (d *document) shape(s *story, sp *ooxml.Element, st *css.Style, w, h float6
 		} else if vert := bodyVert(attrOr(bodyPr, "vert")); vert == "" {
 			g := ooxml.ParseGeometry(spPr)
 			d.checkGeometry(g)
+			if fitLine && attrOr(bodyPr, "wrap") == "none" && fx == nil && !pathOutline(ss) && plainRect(g) && !turned(spPr) {
+				fitLineWidth(n)
+			}
 			d.shapeTextBox(n, g, ss, fx, w, h, attrOr(bodyPr, "anchor"), bodyPr.Child(ooxml.NSA, "spAutoFit") != nil)
 		} else {
 			d.textBoxEffectsOmitted(fx)
@@ -961,6 +968,48 @@ func (d *document) anchorVertical(n *layout.Node, dir, anchor string, h float64)
 //     points marked mso-fit-shape-to-text prints one line tall.
 func fitToText(n *layout.Node) {
 	n.Style.MinHeight = css.Pts(0)
+}
+
+// fitLineWidth makes the text box n, built by [document.textBox], as wide
+// as its longest line and its left and right insets, its left edge where
+// its position puts it: the text of a box that does not wrap it (ECMA-376
+// Part 1, 21.1.2.1.1 bodyPr wrap none; VML mso-wrap-style none, Part 4,
+// 14.1.2.19) runs on one line a paragraph, and Word sizes the box to it,
+// narrower or wider than its extent, its height kept. The callers leave
+// out the boxes whose width this would move: one aligned in its area, a
+// shape of a group, a turned box, one drawn as another geometry.
+//
+// # Corpus evidence
+//
+//   - litho/docx shapes-textboxes: Word sets "No wrap inside: this line
+//     does not wrap at the box edge and overflows" on one line, x 79.78
+//     to 390.46, in a 158.4 by 100.8 point box of bodyPr wrap none and
+//     noAutofit at the column's left edge, and prints the box from 72 to
+//     398 points, 100.8 tall: 7.2 + 310.7 + 7.2. The paragraph anchoring
+//     it wraps at 407.67, the box's right edge and its 9-point distR.
+//   - libreoffice/docx ooxmlimport/n758883.docx: Word prints a VML text
+//     box of width 447.15pt and mso-wrap-style none holding "second
+//     textbox text" from 108 to 217.75 points, its text from 115.55 to
+//     210.52: the line and the 7.2-point insets.
+func fitLineWidth(n *layout.Node) {
+	n.Style.Width = css.Dimension{Kind: css.MaxContent}
+}
+
+// plainRect reports whether the geometry g is a rectangle, drawn as a
+// box's own fill and outline.
+func plainRect(g *shape.Geometry) bool {
+	return g == nil || g.Custom == nil && (g.Preset == "" || g.Preset == "rect")
+}
+
+// turned reports whether the shape properties spPr turn the shape
+// (20.1.7.6 xfrm rot).
+func turned(spPr *ooxml.Element) bool {
+	xfrm := spPr.Child(ooxml.NSA, "xfrm")
+	if xfrm == nil {
+		return false
+	}
+	rot, _, _ := ooxml.Transform2D(xfrm)
+	return rot != 0
 }
 
 // keepExtent keeps the text box n, built by [document.textBox], at the h

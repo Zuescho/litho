@@ -906,6 +906,49 @@ func TestTextBox_FitToText(t *testing.T) {
 	}
 }
 
+// TestTextBox_FitLineWidth checks that an anchored text box that does not
+// wrap its text, in DrawingML (bodyPr wrap none) or VML (mso-wrap-style
+// none), takes the width of its lines when an offset positions it, and
+// keeps its extent when aligned, wrapping, or turned (see fitLineWidth).
+func TestTextBox_FitLineWidth(t *testing.T) {
+	t.Parallel()
+	dml := func(pos, wrap, xfrm string) string {
+		return `<w:p><w:r><w:drawing><wp:anchor behindDoc="0" distT="0" distB="0" distL="0" distR="0"><wp:simplePos x="0" y="0"/>` +
+			`<wp:positionH relativeFrom="column">` + pos + `</wp:positionH><wp:positionV relativeFrom="paragraph"><wp:posOffset>0</wp:posOffset></wp:positionV>` +
+			`<wp:extent cx="2540000" cy="1270000"/><wp:wrapSquare wrapText="bothSides"/><wp:docPr id="4" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+			`<wps:wsp><wps:spPr>` + xfrm + `<a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="` + wrap + `"/></wps:wsp>` +
+			`</a:graphicData></a:graphic></wp:anchor></w:drawing></w:r><w:r><w:t>text</w:t></w:r></w:p>`
+	}
+	vml := func(style string) string {
+		return `<w:p><w:r><w:pict><v:shape type="#_x0000_t202" style="position:absolute;margin-left:10pt;width:200pt;height:100pt;` + style + `"><v:textbox><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></v:textbox><w10:wrap type="square"/></v:shape></w:pict></w:r><w:r><w:t>text</w:t></w:r></w:p>`
+	}
+	offset := `<wp:posOffset>0</wp:posOffset>`
+	for _, tc := range []struct {
+		name, body string
+		fitted     bool
+	}{
+		{"drawingml", dml(offset, "none", ""), true},
+		{"drawingml wrapping", dml(offset, "square", ""), false},
+		{"drawingml aligned", dml(`<wp:align>right</wp:align>`, "none", ""), false},
+		{"drawingml turned", dml(offset, "none", `<a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm>`), false},
+		{"vml", vml("mso-wrap-style:none"), true},
+		{"vml wrapping", vml(""), false},
+		{"vml aligned", vml("mso-wrap-style:none;mso-position-horizontal:center"), false},
+	} {
+		figs := role(build(t, tc.body, nil).root, "Figure")
+		if len(figs) != 1 {
+			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
+		}
+		w := figs[0].Style.Width
+		if tc.fitted && w.Kind != css.MaxContent {
+			t.Errorf("%s: width %v, want max-content", tc.name, w)
+		}
+		if !tc.fitted && w != css.Pts(200) {
+			t.Errorf("%s: width %v, want 200 points", tc.name, w)
+		}
+	}
+}
+
 // TestPicture_LinkPlaceholder checks that a picture that only links to its
 // file prints Word's placeholder, its extent framed, and that an embedded
 // picture whose part is missing keeps its room unframed.

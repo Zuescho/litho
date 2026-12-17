@@ -48,6 +48,9 @@ func (d *document) vml(s *story, c *ooxml.Element, st *css.Style, sink *inlineSi
 		}
 		if vs["position"] == "absolute" {
 			p := vmlPlacement(k, vs, w, h)
+			if p.alignH == "" && d.vmlLineBox(k, vs) {
+				fitLineWidth(n)
+			}
 			alignTurned(&p, n, vmlRotation(vs))
 			d.place(p, n, sink)
 		}
@@ -56,6 +59,25 @@ func (d *document) vml(s *story, c *ooxml.Element, st *css.Style, sink *inlineSi
 	if !drawn && c.Local == "object" {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an embedded object without a picture is left out")
 	}
+}
+
+// vmlLineBox reports whether the VML shape k of style vs is a text box
+// whose text runs on one line a paragraph (Part 4, 14.1.2.19 style
+// mso-wrap-style none) and whose width can follow it ([fitLineWidth]):
+// unturned, left to right, a rectangle without a shadow.
+func (d *document) vmlLineBox(k *ooxml.Element, vs ooxml.VMLStyle) bool {
+	tb := k.Child(ooxml.NSV, "textbox")
+	if tb == nil || tb.Child(ooxml.NSW, "txbxContent") == nil || vs["mso-wrap-style"] != "none" || vmlRotation(vs) != 0 {
+		return false
+	}
+	if vmlFlow(ooxml.ParseVMLStyle(attrOr(tb, "style"))) != "" {
+		return false
+	}
+	if geom := d.vmlGeometry(k); geom != "" && geom != "rect" {
+		return false
+	}
+	col, _, _ := vmlShadow(k)
+	return col == nil
 }
 
 // readShapeTypes records the shape type numbers of the v:shapetype

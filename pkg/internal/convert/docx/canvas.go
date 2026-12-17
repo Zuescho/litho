@@ -66,7 +66,7 @@ func (d *document) canvas(s *story, c *ooxml.Element, st *css.Style, w, h float6
 		var kid *layout.Node
 		switch {
 		case k.Is(ooxml.NSWPS, "wsp"):
-			kid = d.shape(s, k, st, b[2], b[3], "", depth+1)
+			kid = d.shape(s, k, st, b[2], b[3], "", false, depth+1)
 		case k.Is(ooxml.NSPic, "pic"):
 			kid = d.picture(s, ooxml.ParsePicture(k), st, b[2], b[3], "")
 		default:
