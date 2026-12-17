@@ -173,7 +173,9 @@ type Violation struct {
 	Rule Rule
 
 	// Context describes where the violation occurred (e.g., page number,
-	// object reference, font name).
+	// object reference, font name) and what the check found there. It is the
+	// whole text the check wrote, which remediation reads; a caller reads
+	// [Violation.shownContext].
 	Context string
 
 	// Omitted counts the violations of the same rule the run found past the
@@ -192,18 +194,23 @@ type Violation struct {
 	// and that carries no values has no message.
 	values []any
 
+	// where is where the violation is, in the words Context says it, without
+	// the values its message states, and located says a check set it: see
+	// [locatedAt] and [Violation.shownContext].
+	where   string
+	located bool
+
 	// glyph names the glyph a glyph-level font rule failed for, so the font
 	// group can state that rule once per glyph; see [fontJudgements.glyphs].
 	// The group clears it before its violations leave it.
 	glyph glyphRef
 }
 
-// Error implements the error interface.
+// Error implements the error interface with the text of
+// [models.Violation.Error] for [Violation.Structured], so the flat and the
+// structured results read the same.
 func (r Violation) Error() string {
-	if r.Context != "" {
-		return fmt.Sprintf("clause %s test %d: %s [%s]", r.Rule.Clause, r.Rule.TestNumber, r.Rule.Description, r.Context)
-	}
-	return fmt.Sprintf("clause %s test %d: %s", r.Rule.Clause, r.Rule.TestNumber, r.Rule.Description)
+	return r.Structured().Error()
 }
 
 // String returns a human-readable description of the violation.
@@ -240,7 +247,7 @@ func SeverityOf(v Violation) string {
 
 // Structured returns r as a [models.Violation]: its rule's specification,
 // clause, test number and description, its message (see
-// [Violation.message]), its context, and
+// [Violation.message]), its context (see [Violation.shownContext]), and
 // [models.SeverityWarning] for a rule [SeverityOf] classifies as a warning,
 // [models.SeverityFatal] otherwise.
 func (r Violation) Structured() models.Violation {
@@ -248,13 +255,14 @@ func (r Violation) Structured() models.Violation {
 	if SeverityOf(r) == SeverityWarning {
 		sev = models.SeverityWarning
 	}
+	msg := r.message()
 	return models.Violation{
 		Specification: r.Rule.Specification,
 		Clause:        r.Rule.Clause,
 		TestNumber:    r.Rule.TestNumber,
 		Description:   r.Rule.Description,
-		Message:       r.message(),
-		Context:       r.Context,
+		Message:       msg,
+		Context:       r.shownContext(msg),
 		Severity:      sev,
 		Omitted:       r.Omitted,
 	}

@@ -173,8 +173,8 @@ func checkAnnotationAltText(ctx context.Context, doc *document.Document, catalog
 			continue
 		}
 
-		loc := fmt.Sprintf("page %d, annot %d (/%s)", pa.pageIdx, pa.annotIdx, subtype)
-		results = append(results, Violation{Rule: rule, Context: loc, values: []any{nameEntryValue(annot, "Subtype")}})
+		at := fmt.Sprintf("page %d, annot %d", pa.pageIdx, pa.annotIdx)
+		results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("%s (/%s)", at, subtype), values: []any{nameEntryValue(annot, "Subtype")}, where: at, located: true})
 	}
 
 	return results

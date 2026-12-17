@@ -171,7 +171,7 @@ func checkPDFUAIdentificationIn(ctx context.Context, xmpData []byte, profile str
 			return fail(Rule_14289_1_5_t01, "pdfuaid:part missing from XMP")
 		}
 		if !containsPDFUAIDPart(ctx, xmpData, "1") {
-			return withValues(fail(Rule_14289_1_5_t02, "pdfuaid:part is not 1"), pdfuaIDPartValue(ctx, xmpData))
+			return locatedAt(withValues(fail(Rule_14289_1_5_t02, "pdfuaid:part is not 1"), pdfuaIDPartValue(ctx, xmpData)), "")
 		}
 	case "PDF/UA-2":
 		if !containsPDFUAIDProperty(ctx, xmpData) {
@@ -184,12 +184,12 @@ func checkPDFUAIdentificationIn(ctx context.Context, xmpData []byte, profile str
 		// only the part rule.
 		var violations []Violation
 		if !containsPDFUAIDPart(ctx, xmpData, "2") {
-			violations = append(violations, withValues(fail(Rule_14289_2_5_t02, "pdfuaid:part is not 2"), pdfuaIDPartValue(ctx, xmpData))...)
+			violations = append(violations, locatedAt(withValues(fail(Rule_14289_2_5_t02, "pdfuaid:part is not 2"), pdfuaIDPartValue(ctx, xmpData)), "")...)
 		}
 		// A present-but-wrong pdfuaid:rev is reported by checkPDFUAIDPrefixes
 		// (t05); detect the missing case here.
 		if !containsPDFUAIDRev(ctx, xmpData) {
-			violations = append(violations, withValues(fail(Rule_14289_2_5_t05, "pdfuaid:rev missing"), nil)...)
+			violations = append(violations, locatedAt(withValues(fail(Rule_14289_2_5_t05, "pdfuaid:rev missing"), nil), "")...)
 		}
 		return violations
 	}
@@ -280,6 +280,9 @@ func checkPDFUAIDPrefixesIn(ctx context.Context, xmpData []byte, profile string)
 			rev := failf(Rule_14289_2_5_t05, "pdfuaid:rev=%q must be %q", revValue, pdfua2ExpectedRev)
 			if revs := pdfuaIDPropertyValues(props, "rev"); len(revs) == 1 {
 				rev = withValues(rev, revs[0])
+				if revs[0] == revValue {
+					rev = locatedAt(rev, "")
+				}
 			}
 			results = append(results, rev...)
 		}

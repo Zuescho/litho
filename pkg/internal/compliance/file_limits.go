@@ -78,13 +78,15 @@ func saturatedNumber(obj ast.PdfObject) bool {
 }
 
 // noteSaturated ends the context of each of vs with [SaturatedNumberNote] when
-// num is a number it describes, and returns vs.
+// num is a number it describes, and returns vs. No message states the note,
+// so the context keeps it whole.
 func noteSaturated(vs []Violation, num ast.PdfObject) []Violation {
 	if !saturatedNumber(num) {
 		return vs
 	}
 	for i := range vs {
 		vs[i].Context += ", " + SaturatedNumberNote
+		vs[i].located = false
 	}
 	return vs
 }
@@ -581,7 +583,7 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 		}
 	case ast.PdfString:
 		if len(v) > l.maxStr {
-			l.results.addValuesf(stringLengthRule(l.profile), []any{stringLengthValue(v)}, "%s: string length %d exceeds %d", l.where, len(v), l.maxStr)
+			l.results.addLocatedf(stringLengthRule(l.profile), []any{stringLengthValue(v)}, l.where, "%s: string length %d exceeds %d", l.where, len(v), l.maxStr)
 		}
 	case ast.PdfInt:
 		val := int64(v)
@@ -594,6 +596,8 @@ func (l *operandLimits) judge(obj ast.PdfObject) {
 				Rule:    integerRangeRule(l.profile),
 				Context: fmt.Sprintf("%s: integer %d out of range", l.where, val),
 				values:  []any{integerValue(val)},
+				where:   l.where,
+				located: true,
 			}}, v)...)
 		}
 	case ast.PdfReal:
@@ -678,7 +682,8 @@ func checkNumberLimits(fval float64, part int, profile, where string, overflow m
 
 // checkRealLimits checks one real against the magnitude cap its part states,
 // and against the denormal floor parts 2 and 3 add. where names the carrier
-// for the violation context.
+// for the violation context. The message states the real, and the rule's
+// description the bound it passes, so where alone locates it.
 func checkRealLimits(fval float64, part int, profile, where string) []Violation {
 	var results []Violation
 	switch part {
@@ -688,6 +693,8 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 				Rule:    realRangeRule(profile),
 				Context: fmt.Sprintf("%s: real %g exceeds +/-%g", where, fval, maxRealAbs1),
 				values:  []any{fval},
+				where:   where,
+				located: true,
 			})
 		}
 	case 2, 3:
@@ -696,6 +703,8 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 				Rule:    realRangeRule(profile),
 				Context: fmt.Sprintf("%s: real %g exceeds +/-%g", where, fval, maxRealAbs2),
 				values:  []any{fval},
+				where:   where,
+				located: true,
 			})
 		}
 		// A magnitude below the smallest normal IEEE single is a denormal,
@@ -708,6 +717,8 @@ func checkRealLimits(fval float64, part int, profile, where string) []Violation 
 				Rule:    realDenormalRule(profile),
 				Context: fmt.Sprintf("%s: real %g is closer to zero than +/-%g", where, fval, minRealAbs2),
 				values:  []any{fval},
+				where:   where,
+				located: true,
 			})
 		}
 	}
@@ -734,7 +745,7 @@ func objectNumericLimits(found *violationSink, obj ast.PdfObject, where string, 
 	case ast.PdfInt:
 		val := int64(v)
 		if val > maxIntegerValue || val < minIntegerValue {
-			found.addValuesf(integerRangeRule(profile), []any{integerValue(val)}, "%s: integer %d out of range", where, val)
+			found.addLocatedf(integerRangeRule(profile), []any{integerValue(val)}, where, "%s: integer %d out of range", where, val)
 		}
 
 	case ast.PdfReal:
@@ -746,7 +757,7 @@ func objectNumericLimits(found *violationSink, obj ast.PdfObject, where string, 
 			maxStr = maxStringBytes2
 		}
 		if len(v) > maxStr {
-			found.addValuesf(stringLengthRule(profile), []any{stringLengthValue(v)}, "%s: string length %d exceeds %d", where, len(v), maxStr)
+			found.addLocatedf(stringLengthRule(profile), []any{stringLengthValue(v)}, where, "%s: string length %d exceeds %d", where, len(v), maxStr)
 		}
 
 	case ast.PdfName:

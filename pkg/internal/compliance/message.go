@@ -22,6 +22,51 @@ func withValues(vs []Violation, values ...any) []Violation {
 	return vs
 }
 
+// locatedAt sets where as what each of vs shows of its Context once its
+// message is filled, and returns vs. where is the place the violation is,
+// in the words and the order of Context, with anything else Context says
+// that neither the message nor the rule's description states; it leaves out
+// the values the message states. A check calls it only where it knows the
+// message states those values as Context writes them: one whose Context
+// writes a value in another form, or one the message leaves out, does not.
+func locatedAt(vs []Violation, where string) []Violation {
+	for i := range vs {
+		vs[i].where, vs[i].located = where, true
+	}
+	return vs
+}
+
+// printedAs reports whether a message writes value, one of its arguments,
+// as printed, the text a context gives the same value. An empty printed
+// text stands for an absent value, which a message writes null, and for the
+// empty string, which it writes "".
+func printedAs(value any, printed string) bool {
+	t, ok := argumentText(value)
+	if !ok {
+		return false
+	}
+	return t == printed || printed == "" && (t == "null" || t == `""`)
+}
+
+// quotesPlainly reports whether %q writes s as s between quotation marks,
+// with no escape: a context that quotes a value with an escape states a text
+// the message, which writes the value as it is, does not.
+func quotesPlainly(s string) bool {
+	return strconv.Quote(s) == `"`+s+`"`
+}
+
+// shownContext returns the context a caller reads of v, whose message is
+// msg: where alone when a check set it ([locatedAt]) and msg is filled,
+// Context otherwise. A context so says only where the violation is once the
+// message states what was found there, and keeps what the check found when
+// there is no message to state it.
+func (v Violation) shownContext(msg string) string {
+	if v.located && msg != "" {
+		return v.where
+	}
+	return v.Context
+}
+
 // dictionaryValue is a dictionary as a message argument value, which
 // veraPDF writes by its entry count alone.
 type dictionaryValue struct{ size int }

@@ -2,6 +2,8 @@ package compliance
 
 import (
 	"context"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
@@ -374,10 +376,16 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 		return withValues(vs, cidInfo[1], cmapInfo[1], cidInfo[0], cmapInfo[0], cidInfo[2], cmapInfo[2])
 	}
 
-	// Registry and Ordering must match.
+	// Registry and Ordering must match. The message states all four when
+	// each is the string the context prints, and the font then locates it.
 	if string(cidRegistry) != string(cmapRegistry) || string(cidOrdering) != string(cmapOrdering) {
-		return stated(failf(rule, "font %s on page %d (CIDFont Registry=%s Ordering=%s, CMap Registry=%s Ordering=%s)",
+		found := stated(failf(rule, "font %s on page %d (CIDFont Registry=%s Ordering=%s, CMap Registry=%s Ordering=%s)",
 			fontName, pageNum, cidRegistry, cidOrdering, cmapRegistry, cmapOrdering))
+		if printedAs(cidInfo[0], string(cidRegistry)) && printedAs(cidInfo[1], string(cidOrdering)) &&
+			printedAs(cmapInfo[0], string(cmapRegistry)) && printedAs(cmapInfo[1], string(cmapOrdering)) {
+			found = locatedAt(found, fmt.Sprintf("font %s on page %d", fontName, pageNum))
+		}
+		return found
 	}
 
 	// CIDFont Supplement must be ≤ CMap Supplement (parts 2+ only;
@@ -386,8 +394,12 @@ func checkCIDSystemInfo(ctx context.Context, doc *document.Document, type0Dict, 
 	part := PDFAPart(profile)
 	checkSupplement := part >= 2 || IsPDFUA(profile)
 	if checkSupplement && cidSupplement > cmapSupplement {
-		return stated(failf(rule, "font %s on page %d: CIDFont Supplement (%d) > CMap Supplement (%d)",
+		found := stated(failf(rule, "font %s on page %d: CIDFont Supplement (%d) > CMap Supplement (%d)",
 			fontName, pageNum, cidSupplement, cmapSupplement))
+		if printedAs(cidInfo[2], strconv.FormatInt(int64(cidSupplement), 10)) && printedAs(cmapInfo[2], strconv.FormatInt(int64(cmapSupplement), 10)) {
+			found = locatedAt(found, fmt.Sprintf("font %s on page %d", fontName, pageNum))
+		}
+		return found
 	}
 
 	return nil

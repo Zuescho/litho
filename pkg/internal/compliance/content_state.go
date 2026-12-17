@@ -3,6 +3,7 @@ package compliance
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 
@@ -162,7 +163,11 @@ func checkContentStreamResourcesOps(
 
 		if op.Operator == "ri" && len(op.Operands) >= 1 && riRule.Specification != "" {
 			if riName, ok := op.Operands[0].(ast.PdfName); ok && !validRenderingIntents[string(riName)] {
-				results.add(withValues(failf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName)), riName)...)
+				found := withValues(failf(riRule, "page %d: ri operator uses invalid intent %q", pageNum, string(riName)), riName)
+				if quotesPlainly(string(riName)) {
+					found = locatedAt(found, fmt.Sprintf("page %d: ri operator", pageNum))
+				}
+				results.add(found...)
 			}
 		}
 
@@ -171,7 +176,11 @@ func checkContentStreamResourcesOps(
 		// undefined operator answers once per use.
 		if content.IsUndefined(op.Operator) {
 			if reportUndefinedOps && undefinedRule.Specification != "" {
-				results.addValuesf(undefinedRule, []any{op.Operator}, "page %d: undefined operator %q", pageNum, op.Operator)
+				if at := fmt.Sprintf("page %d", pageNum); quotesPlainly(op.Operator) {
+					results.addLocatedf(undefinedRule, []any{op.Operator}, at, "%s: undefined operator %q", at, op.Operator)
+				} else {
+					results.addValuesf(undefinedRule, []any{op.Operator}, "%s: undefined operator %q", at, op.Operator)
+				}
 			}
 			// No undefined operator carries a resource category, so nothing
 			// below applies to it.
@@ -320,7 +329,11 @@ func checkInlineImageIntent(ops []content.Operation, part int, pageNum int) []Vi
 				continue
 			}
 			if !validRenderingIntents[string(intentName)] {
-				results = append(results, withValues(failf(riRule, "page %d: inline image uses invalid intent %q", pageNum, string(intentName)), intentName)...)
+				found := withValues(failf(riRule, "page %d: inline image uses invalid intent %q", pageNum, string(intentName)), intentName)
+				if quotesPlainly(string(intentName)) {
+					found = locatedAt(found, fmt.Sprintf("page %d: inline image", pageNum))
+				}
+				results = append(results, found...)
 				return results
 			}
 		}

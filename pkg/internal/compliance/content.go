@@ -121,8 +121,11 @@ func checkPageContent(ctx context.Context, doc *document.Document, page *pageCtx
 
 		// Check for unknown operators.
 		if content.IsUndefined(op.Operator) {
-			results.addValuesf(unknownOperatorRule(part), []any{op.Operator},
-				"page %d: operator %q", pageNum, op.Operator)
+			if at := fmt.Sprintf("page %d", pageNum); quotesPlainly(op.Operator) {
+				results.addLocatedf(unknownOperatorRule(part), []any{op.Operator}, at, "%s: operator %q", at, op.Operator)
+			} else {
+				results.addValuesf(unknownOperatorRule(part), []any{op.Operator}, "%s: operator %q", at, op.Operator)
+			}
 		}
 	}
 
@@ -532,8 +535,12 @@ func checkInlineImageFilters(ops []content.Operation, part, pageNum int) []Viola
 				forbidden = !known || !allowed
 			}
 			if forbidden {
-				results = append(results, withValues(failf(inlineImageFilterRule(part),
-					"page %d: inline image uses forbidden filter %q", pageNum, filterVal), ast.PdfName(filterVal))...)
+				found := withValues(failf(inlineImageFilterRule(part),
+					"page %d: inline image uses forbidden filter %q", pageNum, filterVal), ast.PdfName(filterVal))
+				if quotesPlainly(filterVal) {
+					found = locatedAt(found, fmt.Sprintf("page %d: inline image", pageNum))
+				}
+				results = append(results, found...)
 				break
 			}
 		}

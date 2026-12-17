@@ -98,10 +98,10 @@ func TestGluedOperatorsStayUndefinedForCompliance(t *testing.T) {
 	var undefined []string
 	for _, v := range violations {
 		if v.Clause == "6.2.2" && v.TestNumber == 1 {
-			undefined = append(undefined, v.Context)
+			undefined = append(undefined, v.Message)
 		}
 	}
-	if len(undefined) != 1 || !strings.Contains(undefined[0], `"ETBT"`) {
+	if len(undefined) != 1 || !strings.Contains(undefined[0], "operator ETBT ") {
 		t.Errorf("ISO 19005-2, 6.2.2 t1 violations = %q, want one for ETBT", undefined)
 	}
 }

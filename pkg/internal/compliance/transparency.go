@@ -267,15 +267,16 @@ func checkExtGStateTransparency1(ctx context.Context, doc *document.Document, re
 			}
 		}
 
+		where := fmt.Sprintf("page %d, ExtGState %s", pageNum, string(gsName))
 		if bm, ok := blendModeForbidden1(ctx, doc, gs); ok {
-			found = append(found, withValues(failf(Rule_19005_1_6_4_t04, "page %d, ExtGState %s, %s", pageNum, string(gsName), bm), nameEntryValue(gs, "BM"))...)
+			found = append(found, locatedAt(withValues(failf(Rule_19005_1_6_4_t04, "%s, %s", where, bm), nameEntryValue(gs, "BM")), where)...)
 		}
 
 		// CA (stroke alpha) must be 1.0.
 		if caObj, hasCA := gs["CA"]; hasCA {
 			ca := document.Float(caObj)
 			if !floatEquals1(ca) {
-				found = append(found, withValues(failf(Rule_19005_1_6_4_t05, "page %d, ExtGState %s, CA=%g", pageNum, string(gsName), ca), directNumberValue(caObj))...)
+				found = append(found, locatedAt(withValues(failf(Rule_19005_1_6_4_t05, "%s, CA=%g", where, ca), directNumberValue(caObj)), where)...)
 			}
 		}
 
@@ -283,7 +284,7 @@ func checkExtGStateTransparency1(ctx context.Context, doc *document.Document, re
 		if caObj, hasCa := gs["ca"]; hasCa {
 			ca := document.Float(caObj)
 			if !floatEquals1(ca) {
-				found = append(found, withValues(failf(Rule_19005_1_6_4_t06, "page %d, ExtGState %s, ca=%g", pageNum, string(gsName), ca), directNumberValue(caObj))...)
+				found = append(found, locatedAt(withValues(failf(Rule_19005_1_6_4_t06, "%s, ca=%g", where, ca), directNumberValue(caObj)), where)...)
 			}
 		}
 		for range times {

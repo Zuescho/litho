@@ -69,8 +69,8 @@ func checkAnnotationNesting(ctx context.Context, doc *document.Document, catalog
 			// §7.18.1 t01: TrapNet is not exempt from the Annot-nesting
 			// requirement; veraPDF exempts only Widget, PrinterMark and Link.
 			if nestType != "Annot" {
-				results = append(results, withValues(failf(Rule_14289_1_7_18_1_t01,
-					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg)...)
+				results = append(results, locatedAt(withValues(failf(Rule_14289_1_7_18_1_t01,
+					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg), "")...)
 			}
 
 		case "PrinterMark":
@@ -84,22 +84,22 @@ func checkAnnotationNesting(ctx context.Context, doc *document.Document, catalog
 		case "Widget":
 			// §7.18.4: Widget must be nested within Form tag.
 			if nestType != "Form" {
-				results = append(results, withValues(failf(Rule_14289_1_7_18_4_t01,
-					"Widget annotation nested within %s instead of Form", nestingDesc(nestType)), parentArg, standardArg)...)
+				results = append(results, locatedAt(withValues(failf(Rule_14289_1_7_18_4_t01,
+					"Widget annotation nested within %s instead of Form", nestingDesc(nestType)), parentArg, standardArg), "")...)
 			}
 
 		case "Link":
 			// §7.18.5: Link must be nested within Link tag.
 			if nestType != "Link" {
-				results = append(results, withValues(failf(Rule_14289_1_7_18_5_t01,
-					"Link annotation nested within %s instead of Link", nestingDesc(nestType)), parentArg, standardArg)...)
+				results = append(results, locatedAt(withValues(failf(Rule_14289_1_7_18_5_t01,
+					"Link annotation nested within %s instead of Link", nestingDesc(nestType)), parentArg, standardArg), "")...)
 			}
 
 		default:
 			// §7.18.1: All other annotations must be nested within Annot tag.
 			if nestType != "Annot" {
-				results = append(results, withValues(failf(Rule_14289_1_7_18_1_t01,
-					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg)...)
+				results = append(results, locatedAt(withValues(failf(Rule_14289_1_7_18_1_t01,
+					"%s annotation nested within %s instead of Annot", subtype, nestingDesc(nestType)), nameEntryValue(annot, "Subtype"), parentArg, standardArg), "")...)
 			}
 		}
 	}

@@ -48,8 +48,12 @@ func checkUAHeaderGroup(ctx context.Context, vctx *validationCtx) []Violation {
 	if ua1HeaderRe.Match(line) {
 		return nil
 	}
-	return withValues(fail(Rule_14289_1_6_1_t01,
+	found := withValues(fail(Rule_14289_1_6_1_t01,
 		fmt.Sprintf("header %q does not match %%PDF-1.[0-7]", string(line))), header)
+	if headerStated(header, line) {
+		found = locatedAt(found, "")
+	}
+	return found
 }
 
 // readUAHeaderLine reads the leading bytes of the file and returns the line
@@ -103,6 +107,13 @@ func ua1HeaderLineAt(buf []byte) (line []byte, start int) {
 		start += len(line) + 1
 		buf = rest
 	}
+}
+
+// headerStated reports whether header, the header argument [headerValue]
+// gives, is line as a context quotes it.
+func headerStated(header any, line []byte) bool {
+	s, ok := header.(string)
+	return ok && s == string(line) && quotesPlainly(s)
 }
 
 // headerValue returns the header line of buf, the leading bytes of the

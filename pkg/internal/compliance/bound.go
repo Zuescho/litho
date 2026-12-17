@@ -210,6 +210,16 @@ func (s *violationSink) addValuesf(rule Rule, values []any, format string, args 
 	s.keep(Violation{Rule: rule, Context: fmt.Sprintf(format, args...), values: values})
 }
 
+// addLocatedf is [violationSink.addValuesf] for a violation located at where
+// ([locatedAt]).
+func (s *violationSink) addLocatedf(rule Rule, values []any, where, format string, args ...any) {
+	if s.skips(rule) {
+		s.drop(rule)
+		return
+	}
+	s.keep(Violation{Rule: rule, Context: fmt.Sprintf(format, args...), values: values, where: where, located: true})
+}
+
 // keep keeps v while its rule is under the cap, then the first violation of
 // each class past it, and counts the others. A class kept under the cap may
 // be kept once more past it, which the run's bound drops again.

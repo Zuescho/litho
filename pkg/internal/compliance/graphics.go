@@ -179,6 +179,7 @@ func checkDrawnStream(ctx context.Context, doc *document.Document, s *drawnStrea
 	if s.kind == drawnAppearance {
 		for i := range results {
 			results[i].Context += " in annotation appearance"
+			results[i].where += " in annotation appearance"
 		}
 	}
 	return results
@@ -758,7 +759,8 @@ func checkRenderingIntent(ctx context.Context, doc *document.Document, gs ast.Pd
 	}
 
 	if !validRenderingIntents[string(ri)] {
-		return withValues(failf(renderingIntentRule(part), "page %d, ExtGState %s, intent %s", pageNum, gsName, ri), nameEntryValue(gs, "RI"))
+		at := fmt.Sprintf("page %d, ExtGState %s", pageNum, gsName)
+		return locatedAt(withValues(failf(renderingIntentRule(part), "%s, intent %s", at, ri), nameEntryValue(gs, "RI")), at)
 	}
 	return nil
 }

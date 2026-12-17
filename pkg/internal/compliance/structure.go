@@ -309,7 +309,7 @@ func checkStructureGroup(ctx context.Context, vctx *validationCtx) []Violation {
 func checkMarkInfo(ctx context.Context, doc *document.Document, catalog ast.PdfDict, profile string, part int, results *[]Violation) {
 	markInfoObj, ok := catalog["MarkInfo"]
 	if !ok {
-		*results = append(*results, withValues(fail(markInfoRule(profile, part), "catalog missing /MarkInfo"), nil, nil)...)
+		*results = append(*results, locatedAt(withValues(fail(markInfoRule(profile, part), "catalog missing /MarkInfo"), nil, nil), "")...)
 		return
 	}
 
@@ -322,7 +322,7 @@ func checkMarkInfo(ctx context.Context, doc *document.Document, catalog ast.PdfD
 
 	markedObj, ok := markInfo["Marked"]
 	if !ok {
-		*results = append(*results, withValues(fail(markInfoRule(profile, part), "/MarkInfo missing /Marked entry"), directDictValue(markInfoObj), nil)...)
+		*results = append(*results, locatedAt(withValues(fail(markInfoRule(profile, part), "/MarkInfo missing /Marked entry"), directDictValue(markInfoObj), nil), "")...)
 		return
 	}
 
@@ -331,7 +331,7 @@ func checkMarkInfo(ctx context.Context, doc *document.Document, catalog ast.PdfD
 		doc.Logger.Debug("compliance.structure: /Marked is not true", "marked", marked, "error", err)
 		v := fail(markInfoRule(profile, part), "/Marked is not true")
 		if _, direct := markedObj.(ast.PdfBool); direct && err == nil {
-			v = withValues(v, directDictValue(markInfoObj), false)
+			v = locatedAt(withValues(v, directDictValue(markInfoObj), false), "")
 		}
 		*results = append(*results, v...)
 	}
@@ -2127,7 +2127,7 @@ func checkUnmappedStructTypes(ctx context.Context, doc *document.Document, struc
 			// An element whose /S is missing, null or no name has no structure
 			// type (ISO 32000-1, Table 323 makes /S required), so it reaches no
 			// standard type: veraPDF's SENonStandard reports it. Measured.
-			*results = append(*results, withValues(failf(rule, "structure element has no structure type"), typeValue(elem))...)
+			*results = append(*results, locatedAt(withValues(failf(rule, "structure element has no structure type"), typeValue(elem)), "")...)
 			return
 		}
 		if isStandardStructType(typeName, profile) {
@@ -2138,8 +2138,8 @@ func checkUnmappedStructTypes(ctx context.Context, doc *document.Document, struc
 		if classifyRoleChain(typeName, roleMap, profile) != roleChainUnmapped {
 			return
 		}
-		*results = append(*results, withValues(failf(rule,
-			"non-standard structure type %s is not mapped to a standard type", typeName), typeValue(elem))...)
+		*results = append(*results, locatedAt(withValues(failf(rule,
+			"non-standard structure type %s is not mapped to a standard type", typeName), typeValue(elem)), "")...)
 	})
 }
 
@@ -2181,7 +2181,13 @@ func checkSingleDocumentRoot(ctx context.Context, doc *document.Document, struct
 		found := failf(Rule_14289_2_8_2_5_2_t02,
 			"Document structure element is in namespace %q, not the PDF 2.0 namespace",
 			kids[0].stdNS)
-		*results = append(*results, withValues(found, documentNamespaceValue(kids[0].stdNS))...)
+		found = withValues(found, documentNamespaceValue(kids[0].stdNS))
+		// A Document of no namespace is quoted as "" here and stated as the
+		// PDF 1.7 namespace by the message, so its context keeps it.
+		if kids[0].stdNS != "" && quotesPlainly(kids[0].stdNS) {
+			found = locatedAt(found, "")
+		}
+		*results = append(*results, found...)
 	}
 }
 
@@ -2220,10 +2226,13 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 	if langObj, ok := catalog["Lang"]; ok {
 		langStr, err := document.ResolveString(ctx, doc, langObj)
 		if err == nil && pdfaLangTagInvalid(langStr, part) {
+			trimmed := strings.TrimSpace(document.DecodePdfString(langStr))
 			results.add(Violation{
 				Rule:    rule,
-				Context: fmt.Sprintf("catalog lang=%s", strings.TrimSpace(document.DecodePdfString(langStr))),
+				Context: "catalog lang=" + trimmed,
 				values:  []any{langValue(langStr)},
+				where:   "catalog",
+				located: langStated(langStr, trimmed),
 			})
 		}
 	}
@@ -2242,10 +2251,13 @@ func checkPDFALangValid(ctx context.Context, doc *document.Document, catalog ast
 				return
 			}
 			if pdfaLangTagInvalid(langStr, part) {
+				trimmed := strings.TrimSpace(document.DecodePdfString(langStr))
 				results.add(Violation{
 					Rule:    rule,
-					Context: fmt.Sprintf("lang=%s, %s", strings.TrimSpace(document.DecodePdfString(langStr)), path),
+					Context: fmt.Sprintf("lang=%s, %s", trimmed, path),
 					values:  []any{langValue(langStr)},
+					where:   path,
+					located: langStated(langStr, trimmed),
 				})
 			}
 		})

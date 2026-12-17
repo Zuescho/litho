@@ -632,12 +632,20 @@ func xmpMetadataStream(ctx context.Context, doc *document.Document, objNum int) 
 // xmpPacketViolation names the metadata stream a packet violation came from,
 // so a report covering several packets stays traceable to an object.
 func xmpPacketViolation(v Violation, objNum int) Violation {
-	if v.Context == "" {
-		v.Context = fmt.Sprintf("object %d: XMP packet", objNum)
-		return v
+	if v.located {
+		v.where = xmpPacketPlace(v.where, objNum)
 	}
-	v.Context = fmt.Sprintf("object %d: %s", objNum, v.Context)
+	v.Context = xmpPacketPlace(v.Context, objNum)
 	return v
+}
+
+// xmpPacketPlace returns text, a context or its place, preceded by the
+// metadata stream objNum, or that stream alone for an empty text.
+func xmpPacketPlace(text string, objNum int) string {
+	if text == "" {
+		return fmt.Sprintf("object %d: XMP packet", objNum)
+	}
+	return fmt.Sprintf("object %d: %s", objNum, text)
 }
 
 // xmpMetadataRule returns the correct rule for the missing/invalid metadata
@@ -1163,11 +1171,11 @@ func xmpEncodingRule(part int, encoding string) []Violation {
 	}
 	switch part {
 	case 2:
-		return withValues(failf(Rule_19005_2_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
+		return locatedAt(withValues(failf(Rule_19005_2_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual), "")
 	case 3:
-		return withValues(failf(Rule_19005_3_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
+		return locatedAt(withValues(failf(Rule_19005_3_6_6_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual), "")
 	case 4:
-		return withValues(failf(Rule_19005_4_6_7_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual)
+		return locatedAt(withValues(failf(Rule_19005_4_6_7_2_1_t05, "XMP encoded as %s, must be UTF-8", encoding), actual), "")
 	}
 	return nil
 }
@@ -1847,7 +1855,11 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 	// `part == expected` test just as a wrong value does. Absent conformance for
 	// parts 1-3 fails the ConformanceSatisfies check below (t3).
 	if !hasPart || (partValue != "" && partValue != expectedPart) {
-		*results = append(*results, withValues(xmpPDFAPartRule(part, partValue), xmpIntegerValue(sawPart, hasPart, partValue))...)
+		found := withValues(xmpPDFAPartRule(part, partValue), xmpIntegerValue(sawPart, hasPart, partValue))
+		if printedAs(xmpIntegerValue(sawPart, hasPart, partValue), partValue) {
+			found = locatedAt(found, "")
+		}
+		*results = append(*results, found...)
 	}
 
 	// Validate pdfaid:conformance value (parts 1-3). Per ISO 19005 the
@@ -1865,7 +1877,11 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 			satisfied = false
 		}
 		if !satisfied {
-			*results = append(*results, withValues(xmpPDFAConformanceRule(part, confValue), xmpSingleValue(confs))...)
+			found := withValues(xmpPDFAConformanceRule(part, confValue), xmpSingleValue(confs))
+			if printedAs(xmpSingleValue(confs), confValue) {
+				found = locatedAt(found, "")
+			}
+			*results = append(*results, found...)
 		}
 	}
 
@@ -1877,11 +1893,11 @@ func xmpCheckPDFAIdentification(ctx context.Context, data []byte, profile string
 		if revValue == "" {
 			missing := failf(Rule_19005_4_6_7_3_t05, "rev missing (must be 2020)")
 			if !sawRev {
-				missing = withValues(missing, nil)
+				missing = locatedAt(withValues(missing, nil), "")
 			}
 			*results = append(*results, missing...)
 		} else if revValue != "2020" {
-			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t05, "rev=%s", revValue), revValue)...)
+			*results = append(*results, locatedAt(withValues(failf(Rule_19005_4_6_7_3_t05, "rev=%s", revValue), revValue), "")...)
 		}
 	}
 }
@@ -1898,19 +1914,31 @@ func xmpCheckPart4Conformance(profile string, hasConf bool, confValue string, co
 		// Plain PDF/A-4: conformance must be absent entirely.
 		// An empty conformance attribute is still a violation.
 		if hasConf {
-			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be absent for plain PDF/A-4", confValue), confArg)...)
+			*results = append(*results, part4ConformanceViolation(confArg, confValue, "conformance=%q but must be absent for plain PDF/A-4")...)
 		}
 	case "PDF/A-4e":
 		// PDF/A-4e: conformance MUST be exactly "E" (case-sensitive).
 		if confValue != "E" {
-			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'E' for PDF/A-4e", confValue), confArg)...)
+			*results = append(*results, part4ConformanceViolation(confArg, confValue, "conformance=%q but must be 'E' for PDF/A-4e")...)
 		}
 	case "PDF/A-4f":
 		// PDF/A-4f: conformance MUST be exactly "F" (case-sensitive).
 		if confValue != "F" {
-			*results = append(*results, withValues(failf(Rule_19005_4_6_7_3_t03, "conformance=%q but must be 'F' for PDF/A-4f", confValue), confArg)...)
+			*results = append(*results, part4ConformanceViolation(confArg, confValue, "conformance=%q but must be 'F' for PDF/A-4f")...)
 		}
 	}
+}
+
+// part4ConformanceViolation states ISO 19005-4, 6.7.3 t3 for the
+// conformance confValue, whose message argument is confArg, with the context
+// format writes of it. The message states the level the profile requires, so
+// the context says nothing more when the message states confValue as it is.
+func part4ConformanceViolation(confArg any, confValue, format string) []Violation {
+	found := withValues(failf(Rule_19005_4_6_7_3_t03, format, confValue), confArg)
+	if printedAs(confArg, confValue) && quotesPlainly(confValue) {
+		found = locatedAt(found, "")
+	}
+	return found
 }
 
 // xmpHasWrongPdfaidPrefix scans raw XMP bytes to check if a pdfaid-namespace

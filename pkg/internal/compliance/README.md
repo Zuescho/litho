@@ -32,7 +32,7 @@ Profile-to-group mappings live in `check.go`.
 
 `Rule` identifies a single veraPDF validation rule by `(Specification, Clause, TestNumber)`. `cmd/gen-rules` generates the PDF/A and PDF/UA rules from XML profiles into `rules.go`, and the ISO/TS 32005 Table 5 inclusion matrix (1,636 entries, PDF/UA-2 only) from the vendored `PDF_UA/ISO-32005-Tagged.xml` into `rules_iso32005.go`, mirroring veraPDF's combined PDFUA-2-ISO32005 profile. Hand-maintained extras live in `rules_extra.go`.
 
-`Violation` records a rule violation with context (page, object, font). Implements the `error` interface.
+`Violation` records a rule violation with the context its check wrote (page, object, font and the values found there), which remediation reads. `Structured` and `Error` give veraPDF's message and the place, with the values the message does not state. Implements the `error` interface.
 
 ## Violations kept
 

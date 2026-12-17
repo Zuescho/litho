@@ -3,6 +3,7 @@ package compliance
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -2589,12 +2590,13 @@ func checkType0NotdefWidth(ctx context.Context, doc *document.Document, fontDict
 	}
 	// A code that does not decode names no CID of its own to be judged once
 	// for; a shown CID 0 is that glyph.
+	at := fmt.Sprintf("font %s on page %d: .notdef glyph", fontName, pageNum)
 	if notdef {
-		return withValues(failf(rule, "font %s on page %d: .notdef glyph "+WidthMismatchContext+" (declared=%.1f, font=%.1f)",
-			fontName, pageNum, declared, expected), expected, declared)
+		return locatedAt(withValues(failf(rule, "%s "+WidthMismatchContext+" (declared=%.1f, font=%.1f)",
+			at, declared, expected), expected, declared), at)
 	}
-	return withValues(glyphFailf(rule, 0, "font %s on page %d: .notdef glyph "+WidthMismatchContext+" (declared=%.1f, font=%.1f)",
-		fontName, pageNum, declared, expected), expected, declared)
+	return locatedAt(withValues(glyphFailf(rule, 0, "%s "+WidthMismatchContext+" (declared=%.1f, font=%.1f)",
+		at, declared, expected), expected, declared), at)
 }
 
 // judgeMalformedCodes selects whether [checkType0NotdefGlyph] may conclude

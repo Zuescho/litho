@@ -180,7 +180,7 @@ func checkEmbeddedSubtypeMIME(ctx context.Context, doc *document.Document, fs fi
 			continue
 		}
 		if defect := embeddedSubtypeDefect(ctx, doc, stream.Dict); defect != "" {
-			results = append(results, withValues(failf(Rule_19005_3_6_8_t01, "%s: embedded file %s", fs.label(), defect), embeddedSubtypeValue(ctx, doc, stream.Dict))...)
+			results = append(results, embeddedSubtypeViolation(ctx, doc, Rule_19005_3_6_8_t01, fs, defect, stream.Dict)...)
 		}
 	}
 	return results
@@ -213,6 +213,19 @@ func embeddedSubtypeDefect(ctx context.Context, doc *document.Document, dict ast
 		return ""
 	}
 	return fmt.Sprintf("/Subtype %q is not a valid MIME type", string(subtype))
+}
+
+// embeddedSubtypeViolation states rule for the embedded file stream of fs
+// whose dictionary is dict and whose /Subtype has defect
+// ([embeddedSubtypeDefect]), at the file specification, with the /Subtype
+// its message states.
+func embeddedSubtypeViolation(ctx context.Context, doc *document.Document, rule Rule, fs fileSpecEntry, defect string, dict ast.PdfDict) []Violation {
+	value := embeddedSubtypeValue(ctx, doc, dict)
+	found := withValues(failf(rule, "%s: embedded file %s", fs.label(), defect), value)
+	if name, ok := value.(ast.PdfName); value == nil || ok && quotesPlainly(string(name)) {
+		found = locatedAt(found, fs.label())
+	}
+	return found
 }
 
 // embeddedSubtypeValue returns the /Subtype of an embedded file stream as

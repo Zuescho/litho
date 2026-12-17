@@ -13,7 +13,7 @@ func checkDisplayDocTitle(ctx context.Context, doc *document.Document, catalog a
 
 	vpObj, ok := catalog["ViewerPreferences"]
 	if !ok {
-		return withValues(fail(rule, "ViewerPreferences missing"), nil, nil)
+		return locatedAt(withValues(fail(rule, "ViewerPreferences missing"), nil, nil), "")
 	}
 
 	vp, err := document.ResolveDict(ctx, doc, vpObj)
@@ -24,14 +24,14 @@ func checkDisplayDocTitle(ctx context.Context, doc *document.Document, catalog a
 
 	ddtObj, ok := vp["DisplayDocTitle"]
 	if !ok {
-		return withValues(fail(rule, "DisplayDocTitle missing"), directDictValue(vpObj), nil)
+		return locatedAt(withValues(fail(rule, "DisplayDocTitle missing"), directDictValue(vpObj), nil), "")
 	}
 
 	ddt, err := document.ResolveBool(ctx, doc, ddtObj)
 	if err != nil || !ddt {
 		v := fail(rule, "DisplayDocTitle=false")
 		if _, direct := ddtObj.(ast.PdfBool); direct && err == nil {
-			v = withValues(v, directDictValue(vpObj), false)
+			v = locatedAt(withValues(v, directDictValue(vpObj), false), "")
 		}
 		return v
 	}
@@ -106,13 +106,14 @@ func checkTabOrder(ctx context.Context, doc *document.Document, catalog ast.PdfD
 			continue
 		}
 
+		at := fmt.Sprintf("page %d", pageIdx)
 		tabsObj, ok := page["Tabs"]
 		if !ok {
 			if isPDFUA1 {
 				// PDF/UA-1 §7.18.3: every page with annotations must have /Tabs = /S.
-				results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("page %d, Tabs missing", pageIdx), values: []any{nil}})
+				results = append(results, Violation{Rule: rule, Context: at + ", Tabs missing", values: []any{nil}, where: at, located: true})
 			} else if isPDFUA2 {
-				results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("page %d, Tabs missing", pageIdx), values: []any{nil}})
+				results = append(results, Violation{Rule: rule, Context: at + ", Tabs missing", values: []any{nil}, where: at, located: true})
 			}
 			continue
 		}
@@ -125,9 +126,9 @@ func checkTabOrder(ctx context.Context, doc *document.Document, catalog ast.PdfD
 
 		tabs := nameEntryValue(page, "Tabs")
 		if isPDFUA1 && tabsName != "S" {
-			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("page %d, Tabs=%s", pageIdx, tabsName), values: []any{tabs}})
+			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("%s, Tabs=%s", at, tabsName), values: []any{tabs}, where: at, located: true})
 		} else if isPDFUA2 && hasAnnots && tabsName != "S" && tabsName != "A" && tabsName != "W" {
-			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("page %d, Tabs=%s", pageIdx, tabsName), values: []any{tabs}})
+			results = append(results, Violation{Rule: rule, Context: fmt.Sprintf("%s, Tabs=%s", at, tabsName), values: []any{tabs}, where: at, located: true})
 		}
 	}
 

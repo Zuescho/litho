@@ -70,7 +70,7 @@ func TestCheckCIDFontWidths_LegalCIDStillReported(t *testing.T) {
 			if len(got) != 1 {
 				t.Fatalf("CID 1 produced %d violation(s), want 1: the bound rejects a legal CID", len(got))
 			}
-			if msg := got[0].Error(); !strings.Contains(msg, "CID 1 ") {
+			if msg := got[0].Context; !strings.Contains(msg, "CID 1 ") {
 				t.Errorf("violation names the wrong CID: %s", msg)
 			}
 		})

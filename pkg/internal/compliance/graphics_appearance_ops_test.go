@@ -148,9 +148,9 @@ func TestUndefinedOperatorInAppearanceReachesValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ValidatePDFA: %v", err)
 	}
-	for _, v := range violations {
-		if strings.Contains(v.Error(), "undefined operator") &&
-			strings.Contains(v.Error(), "appearance") {
+	for _, e := range violations {
+		if v, ok := e.(Violation); ok && strings.Contains(v.Context, "undefined operator") &&
+			strings.Contains(v.Context, "appearance") {
 			return
 		}
 	}

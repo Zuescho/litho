@@ -237,15 +237,27 @@ func checkICCOutputProfileHeader(ctx context.Context, doc *document.Document, de
 		return iccProfileHeader{}, false
 	}
 
+	// The message states the device class and the colour space as the
+	// header writes them, and the description of the rule past PDF/A-1 the
+	// ones it admits, so there the output intent locates either when the
+	// message states it as the context does.
 	values := iccHeaderValues(data)
 	if !validICCDeviceClasses[hdr.deviceClass] {
-		*results = append(*results, withValues(failf(outputIntentICCRule(part),
-			"%s: invalid device class %q (expected prtr or mntr)", label, hdr.deviceClass), values...)...)
+		found := withValues(failf(outputIntentICCRule(part),
+			"%s: invalid device class %q (expected prtr or mntr)", label, hdr.deviceClass), values...)
+		if part != 1 && printedAs(values[0], hdr.deviceClass) && quotesPlainly(hdr.deviceClass) {
+			found = locatedAt(found, label)
+		}
+		*results = append(*results, found...)
 	}
 
 	if !validICCColorSpaces[hdr.colorSpace] {
-		*results = append(*results, withValues(failf(outputIntentICCRule(part),
-			"%s: invalid colour space %q (expected GRAY, RGB  or CMYK)", label, hdr.colorSpace), values...)...)
+		found := withValues(failf(outputIntentICCRule(part),
+			"%s: invalid colour space %q (expected GRAY, RGB  or CMYK)", label, hdr.colorSpace), values...)
+		if part != 1 && printedAs(values[1], hdr.colorSpace) && quotesPlainly(hdr.colorSpace) {
+			found = locatedAt(found, label)
+		}
+		*results = append(*results, found...)
 	}
 
 	// PDF/A-1 rests on PDF 1.4, which predates ICC v4, so ISO 19005-1, 6.2.2

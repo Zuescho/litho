@@ -441,13 +441,13 @@ func checkWidgetActions(ctx context.Context, doc *document.Document, annotDict a
 		// §6.4.1 test 1: Widget must not contain /A or /AA.
 		if hasA || hasAA {
 			keys := actionKeysPresent(hasA, hasAA)
-			results = append(results, withValues(failf(Rule_19005_2_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA))...)
+			results = append(results, locatedAt(withValues(failf(Rule_19005_2_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA)), "")...)
 		}
 	case 3:
 		// §6.4.1 test 1: Widget must not contain /A or /AA.
 		if hasA || hasAA {
 			keys := actionKeysPresent(hasA, hasAA)
-			results = append(results, withValues(failf(Rule_19005_3_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA))...)
+			results = append(results, locatedAt(withValues(failf(Rule_19005_3_6_4_1_t01, "%s", keys), widgetActionKeysValue(hasA, hasAA)), "")...)
 		}
 	case 4:
 		// §6.4.1 test 1: Widget must not contain /A (AA is allowed in part 4).
@@ -562,7 +562,7 @@ func walkActionChain(ctx context.Context, doc *document.Document, action ast.Pdf
 	actionType := resolveActionType(ctx, doc, action)
 	if isForbiddenAction(actionType, profile) {
 		rule := forbiddenActionTypeRule(part)
-		results = append(results, withValues(failf(rule, "%s at %s", actionTypeLabel(actionType), location), nameEntryValue(action, "S"))...)
+		results = append(results, locatedAt(withValues(failf(rule, "%s at %s", actionTypeLabel(actionType), location), nameEntryValue(action, "S")), location)...)
 	}
 
 	// Check named actions (§6.6.1 test 2).

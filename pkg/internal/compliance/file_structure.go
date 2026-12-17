@@ -215,8 +215,10 @@ func checkFileHeader(ctx context.Context, doc *document.Document, profile string
 func checkHeaderBytes(buf []byte, profile string) []Violation {
 	part := PDFAPart(profile)
 	header, offset := headerValue(buf)
+	// Every context but the one naming the byte after the version states
+	// only what the header and offset of the message state.
 	headerFail := func(context string) []Violation {
-		return withValues(fail(fileHeaderRule(profile), context), header, offset)
+		return locatedAt(withValues(fail(fileHeaderRule(profile), context), header, offset), "")
 	}
 
 	// Check that file starts with %PDF-.
@@ -284,12 +286,12 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 			results = append(results, headerFail(
 				"header version not followed by EOL marker (buffer ends after the version)")...)
 		}
-		return append(results, withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...)...)
+		return append(results, locatedAt(withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...), "")...)
 	}
 	if buf[eol] != '\n' && buf[eol] != '\r' {
 		if part >= 2 {
-			results = append(results, headerFail(
-				fmt.Sprintf("header version not immediately followed by EOL marker (byte 8 = 0x%02X)", buf[8]))...)
+			results = append(results, withValues(fail(fileHeaderRule(profile),
+				fmt.Sprintf("header version not immediately followed by EOL marker (byte 8 = 0x%02X)", buf[8])), header, offset)...)
 		}
 		for eol < len(buf) && buf[eol] != '\n' && buf[eol] != '\r' {
 			eol++
@@ -314,7 +316,7 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 	}
 
 	if commentStart >= len(buf) || buf[commentStart] != '%' {
-		return append(results, withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...)...)
+		return append(results, locatedAt(withValues(failf(fileBinaryCommentRule(profile), "missing %% binary comment after header"), noHeaderBytes...), "")...)
 	}
 
 	// Check the 4 bytes after the %.
@@ -326,10 +328,14 @@ func checkHeaderBytes(buf []byte, profile string) []Violation {
 	for i := range minBinaryBytes {
 		b := buf[binaryStart+i]
 		if b <= 127 {
+			comment := buf[binaryStart : binaryStart+minBinaryBytes]
 			return append(results, Violation{
 				Rule:    fileBinaryCommentRule(profile),
 				Context: fmt.Sprintf("binary comment byte %d has value %d (must be > 127)", i, b),
-				values:  headerByteValues(buf[binaryStart : binaryStart+minBinaryBytes]),
+				values:  headerByteValues(comment),
+				// The message states the byte when it states the comment's
+				// bytes, not the four zeros of a comment with a line end.
+				located: !bytes.ContainsAny(comment, "\r\n"),
 			})
 		}
 	}
@@ -638,7 +644,7 @@ func streamLZWAt(ctx context.Context, doc *document.Document, objNum int, stream
 	if !hasLZWFilter(ctx, doc, stream.Dict) {
 		return nil
 	}
-	return withValues(failf(lzwFilterRule(profile), "object %d uses LZWDecode filter", objNum), ast.PdfName("LZWDecode"))
+	return locatedAt(withValues(failf(lzwFilterRule(profile), "object %d uses LZWDecode filter", objNum), ast.PdfName("LZWDecode")), fmt.Sprintf("object %d", objNum))
 }
 
 // hasLZWFilter checks if a stream dictionary's /Filter contains LZWDecode.
@@ -719,8 +725,8 @@ func nonStandardFiltersAt(ctx context.Context, doc *document.Document, objNum in
 	// Single filter name.
 	if name, err := document.ResolveName(ctx, doc, filterObj); err == nil && name != "" {
 		if !standardFilters[string(name)] {
-			results = append(results, withValues(failf(rule,
-				"object %d uses non-standard filter /%s", objNum, name), name)...)
+			results = append(results, locatedAt(withValues(failf(rule,
+				"object %d uses non-standard filter /%s", objNum, name), name), fmt.Sprintf("object %d", objNum))...)
 		}
 		return results
 	}
@@ -729,8 +735,8 @@ func nonStandardFiltersAt(ctx context.Context, doc *document.Document, objNum in
 		for _, elem := range arr {
 			if n, err := document.ResolveName(ctx, doc, elem); err == nil && n != "" {
 				if !standardFilters[string(n)] {
-					results = append(results, withValues(failf(rule,
-						"object %d uses non-standard filter /%s", objNum, n), n)...)
+					results = append(results, locatedAt(withValues(failf(rule,
+						"object %d uses non-standard filter /%s", objNum, n), n), fmt.Sprintf("object %d", objNum))...)
 				}
 			}
 		}
@@ -922,7 +928,7 @@ func checkStreamLengths(ctx context.Context, doc *document.Document, profile str
 			mismatch := failf(rule,
 				"object %d: declared /Length=%d does not match the stream data extent", objNum, declaredLen)
 			if esRel >= 0 {
-				mismatch = withValues(mismatch, streamRealLength(win, winStart, esRel, absDataStart), int64(declaredLen))
+				mismatch = locatedAt(withValues(mismatch, streamRealLength(win, winStart, esRel, absDataStart), int64(declaredLen)), fmt.Sprintf("object %d", objNum))
 			}
 			found = append(found, mismatch...)
 		}
@@ -1228,10 +1234,13 @@ func checkPageBoundaries(ctx context.Context, doc *document.Document, catalog as
 				}) {
 					values = []any{unstated{}}
 				}
+				at := fmt.Sprintf("page %d /%s", pageIdx+1, string(box.key))
 				results = append(results, Violation{
 					Rule:    rule,
-					Context: fmt.Sprintf("page %d /%s: width=%.1f height=%.1f (valid: %.0f-%.0f)", pageIdx+1, string(box.key), width, height, minPageBound, maxPageBound),
+					Context: fmt.Sprintf("%s: width=%.1f height=%.1f (valid: %.0f-%.0f)", at, width, height, minPageBound, maxPageBound),
 					values:  values,
+					where:   at,
+					located: true,
 				})
 			}
 		}

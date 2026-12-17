@@ -110,7 +110,7 @@ func checkVersionPart4(catalog ast.PdfDict) []Violation {
 		return nil
 	}
 
-	return withValues(failf(Rule_19005_4_6_1_12_t01, "PDF version %s is not 2.0", version), nameEntryValue(catalog, "Version"))
+	return locatedAt(withValues(failf(Rule_19005_4_6_1_12_t01, "PDF version %s is not 2.0", version), nameEntryValue(catalog, "Version")), "")
 }
 
 // catalogVersion extracts the /Version name from the catalog dictionary.
@@ -279,8 +279,10 @@ func checkInfoDictPart4(ctx context.Context, doc *document.Document, catalog ast
 			// veraPDF lists the keys in the order the file writes them,
 			// which the parsed dictionary does not keep: only a single key
 			// is stated.
+			// The single key the message states is the whole dictionary,
+			// so the message also says it holds no ModDate.
 			if len(infoDict) == 1 && len(badKeys) == 1 && badKeys[0] != "" {
-				found = withValues(found, badKeys[0])
+				found = locatedAt(withValues(found, badKeys[0]), "")
 			}
 			results = append(results, found...)
 		}
@@ -525,7 +527,7 @@ func checkEmbeddedFileMIME(ctx context.Context, doc *document.Document, catalog 
 				continue
 			}
 			if defect := embeddedSubtypeDefect(ctx, doc, stream.Dict); defect != "" {
-				results = append(results, withValues(failf(Rule_19005_4_6_9_t01, "%s: embedded file %s", fs.label(), defect), embeddedSubtypeValue(ctx, doc, stream.Dict))...)
+				results = append(results, embeddedSubtypeViolation(ctx, doc, Rule_19005_4_6_9_t01, fs, defect, stream.Dict)...)
 				break
 			}
 		}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strings"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
@@ -187,7 +188,7 @@ func checkAnnotationGroup(ctx context.Context, vctx *validationCtx) []Violation 
 			subtype, _ := document.ResolveName(ctx, doc, annot["Subtype"])
 			// Pages read 1-based everywhere else a violation names one, so the
 			// zero-based loop index is not what goes into the context.
-			loc := fmt.Sprintf("page %d, annot %d (%s)", pageIdx+1, pa.annotIdx, subtype)
+			loc := annotLoc(fmt.Sprintf("page %d, annot %d", pageIdx+1, pa.annotIdx), subtype)
 
 			// Forbidden annotation types.
 			results = append(results, checkForbiddenAnnotType(ctx, doc, annot, subtype, part, level, loc)...)
@@ -255,7 +256,20 @@ func checkForbiddenAnnotType(_ context.Context, _ *document.Document, annot ast.
 	}
 
 	rule := forbiddenAnnotTypeRule(part)
-	return withValues(failf(rule, "%s: forbidden annotation type %s", loc, subtype), nameEntryValue(annot, "Subtype"))
+	return locatedAt(withValues(failf(rule, "%s: forbidden annotation type %s", loc, subtype), nameEntryValue(annot, "Subtype")), annotAt(loc, subtype))
+}
+
+// annotLoc is how a violation names an annotation: at, its page and index,
+// then its subtype.
+func annotLoc(at string, subtype ast.PdfName) string {
+	return fmt.Sprintf("%s (%s)", at, subtype)
+}
+
+// annotAt returns the page and index loc names, without the subtype
+// [annotLoc] writes after them: the place of a violation whose message states
+// the subtype.
+func annotAt(loc string, subtype ast.PdfName) string {
+	return strings.TrimSuffix(loc, fmt.Sprintf(" (%s)", subtype))
 }
 
 // forbiddenAnnotTypeRule returns the appropriate Rule for forbidden annotation
@@ -305,8 +319,8 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 	if part == 1 {
 		// PDF/A-1: /F key is mandatory, combined with flag value check.
 		if !hasF {
-			return withValues(failf(Rule_19005_1_6_5_3_t02,
-				"%s: annotation flags missing (F absent)", loc), nil, nil, nil, nil, nil)
+			return locatedAt(withValues(failf(Rule_19005_1_6_5_3_t02,
+				"%s: annotation flags missing (F absent)", loc), nil, nil, nil, nil, nil), loc)
 		}
 
 		flags, err := document.ResolveInt(ctx, doc, fObj)
@@ -316,7 +330,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 		}
 
 		f := intconv.Clamp(flags)
-		return withValues(checkFlagValues1(f, loc), annotFlagValues(fObj, int64(flags), 5)...)
+		return locatedAt(withValues(checkFlagValues1(f, loc), annotFlagValues(fObj, int64(flags), 5)...), loc)
 	}
 
 	// Parts 2, 3, 4: Popup annotations may omit /F.
@@ -326,7 +340,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 		}
 
 		rule := flagFKeyRule(part)
-		return withValues(failf(rule, "%s: annotation missing /F key", loc), nameEntryValue(annot, "Subtype"))
+		return locatedAt(withValues(failf(rule, "%s: annotation missing /F key", loc), nameEntryValue(annot, "Subtype")), annotAt(loc, subtype))
 	}
 
 	flags, err := document.ResolveInt(ctx, doc, fObj)
@@ -336,7 +350,7 @@ func checkAnnotFlags(ctx context.Context, doc *document.Document, annot ast.PdfD
 	}
 
 	f := intconv.Clamp(flags)
-	return withValues(checkFlagValues2Plus(f, part, loc), annotFlagValues(fObj, int64(flags), 6)...)
+	return locatedAt(withValues(checkFlagValues2Plus(f, part, loc), annotFlagValues(fObj, int64(flags), 6)...), loc)
 }
 
 // checkFlagValues1 checks annotation flag values for PDF/A-1 (§6.5.3 test 2).
@@ -658,8 +672,8 @@ func checkAnnotColorArrays(ctx context.Context, doc *document.Document, annot as
 	if !hasC && !hasIC {
 		return nil
 	}
-	return withValues(failf(Rule_19005_1_6_5_3_t03,
-		"%s: /C or /IC colour array not permitted unless the OutputIntent colour space is RGB", loc), hasC, hasIC)
+	return locatedAt(withValues(failf(Rule_19005_1_6_5_3_t03,
+		"%s: /C or /IC colour array not permitted unless the OutputIntent colour space is RGB", loc), hasC, hasIC), loc)
 }
 
 // checkAnnotOpacity validates that /CA is 1.0 if present (§6.5.3 test 1, PDF/A-1 only).

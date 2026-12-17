@@ -37,10 +37,14 @@ func pdfaMarkedContentLang(ctx context.Context, doc *document.Document, catalog 
 			return
 		}
 		if pdfaLangTagInvalid(lang, part) {
+			trimmed := strings.TrimSpace(document.DecodePdfString(lang))
+			where := fmt.Sprintf("page %d %s", pageNum, origin)
 			results = append(results, Violation{
 				Rule:    rule,
-				Context: fmt.Sprintf("lang=%s, page %d %s", strings.TrimSpace(document.DecodePdfString(lang)), pageNum, origin),
+				Context: fmt.Sprintf("lang=%s, %s", trimmed, where),
 				values:  []any{langValue(lang)},
+				where:   where,
+				located: langStated(lang, trimmed),
 			})
 		}
 	})

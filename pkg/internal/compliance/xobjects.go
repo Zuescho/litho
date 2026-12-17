@@ -515,8 +515,7 @@ func checkImageXObjectPart1(
 	// parts 2-4 enforce in checkImageXObject.
 	if intentObj, hasIntent := imgDict["Intent"]; hasIntent {
 		if what := invalidImageIntent(ctx, doc, intentObj); what != "" {
-			results = append(results, withValues(failf(renderingIntentRule(1),
-				"page %d, XObject %s: %s", pageNum, name, what), nameEntryValue(imgDict, "Intent"))...)
+			results = append(results, imageIntentViolation(renderingIntentRule(1), imgDict, pageNum, name, what)...)
 		}
 	}
 
@@ -617,8 +616,7 @@ func checkImageXObject(
 	// /Intent must be a valid rendering intent (§6.2.6).
 	if intentObj, hasIntent := imgDict["Intent"]; hasIntent {
 		if what := invalidImageIntent(ctx, doc, intentObj); what != "" {
-			results = append(results, withValues(failf(renderingIntentRule(part),
-				"page %d, XObject %s: %s", pageNum, name, what), nameEntryValue(imgDict, "Intent"))...)
+			results = append(results, imageIntentViolation(renderingIntentRule(part), imgDict, pageNum, name, what)...)
 		}
 	}
 
@@ -691,6 +689,19 @@ func bpcMaskRule(part int) Rule {
 // when it is one. A name is quoted without the solidus [ast.PdfName.String]
 // writes: %q of the resolved name printed a null or non-name value, which
 // resolves to the empty name, as "/".
+// imageIntentViolation states rule for the image XObject name on page pageNum
+// whose /Intent of imgDict has the defect what ([invalidImageIntent]), with
+// the intent its message states.
+func imageIntentViolation(rule Rule, imgDict ast.PdfDict, pageNum int, name ast.PdfName, what string) []Violation {
+	at := fmt.Sprintf("page %d, XObject %s", pageNum, name)
+	value := nameEntryValue(imgDict, "Intent")
+	found := withValues(failf(rule, "%s: %s", at, what), value)
+	if intent, ok := value.(ast.PdfName); ok && quotesPlainly(string(intent)) {
+		found = locatedAt(found, at)
+	}
+	return found
+}
+
 func invalidImageIntent(ctx context.Context, doc *document.Document, obj ast.PdfObject) string {
 	resolved, err := document.ResolveObject(ctx, doc, obj)
 	intent, isName := resolved.(ast.PdfName)

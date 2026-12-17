@@ -76,7 +76,10 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 		// stated returns the violations of an entry with the Info value and
 		// the XMP value as their message arguments, the XMP one null when
 		// the packet does not write the property, and a date in the form
-		// veraPDF writes it ([xmpDateValue]).
+		// veraPDF writes it ([xmpDateValue]). The message names both keys
+		// and states both values, so the context, which quotes them, says
+		// nothing more, unless it quotes one with an escape or the XMP date
+		// in a form the message rewrites.
 		stated := func(vs []Violation, xmpVal string) []Violation {
 			var xmpArg any = xmpVal
 			switch {
@@ -85,7 +88,11 @@ func xmpCheckDocInfoSync(ctx context.Context, doc *document.Document, xmpData []
 			case isDateField:
 				xmpArg = xmpDateValue(xmpVal)
 			}
-			return withValues(vs, infoVal, xmpArg)
+			vs = withValues(vs, infoVal, xmpArg)
+			if quotesPlainly(infoVal) && quotesPlainly(xmpVal) && (!isDateField || xmpArg == nil) {
+				vs = locatedAt(vs, "")
+			}
+			return vs
 		}
 		if infoVal == "" {
 			// An Info entry that is present but empty is still present: every

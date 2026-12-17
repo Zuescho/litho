@@ -66,7 +66,8 @@ func checkUA2VersionGroup(ctx context.Context, vctx *validationCtx) []Violation 
 	if version == 2.0 {
 		return nil
 	}
-	msg := fmt.Sprintf("file version %s is not 2.0 (header %q)", strconv.FormatFloat(float64(version), 'f', -1, 32), string(line))
+	versionText := strconv.FormatFloat(float64(version), 'f', -1, 32)
+	msg := fmt.Sprintf("file version %s is not 2.0 (header %q)", versionText, string(line))
 	// A NaN header takes this branch too: no catalog entry replaces it.
 	if header > 2.0 || math.IsNaN(float64(header)) {
 		msg += ": " + UA2LaterHeaderContext
@@ -78,7 +79,22 @@ func checkUA2VersionGroup(ctx context.Context, vctx *validationCtx) []Violation 
 	if _, ok := vctx.catalog["Version"]; !ok {
 		versionArg = nil
 	}
-	return withValues(fail(Rule_14289_2_6_1_t01, msg), headerArg, versionArg)
+	found := withValues(fail(Rule_14289_2_6_1_t01, msg), headerArg, versionArg)
+	// The message states the header, and the catalog's /Version as null when
+	// there is none. The version the context reads from a header that holds
+	// no readable number, and the later-header note, are stated by no
+	// message, and are all the context then says besides.
+	if versionArg == nil && headerStated(headerArg, line) {
+		where := ""
+		if !bytes.Contains(line, []byte("%PDF-"+versionText)) {
+			where = fmt.Sprintf("file version %s is not 2.0", versionText)
+		}
+		if strings.HasSuffix(msg, UA2LaterHeaderContext) {
+			where = strings.TrimPrefix(where+": "+UA2LaterHeaderContext, ": ")
+		}
+		found = locatedAt(found, where)
+	}
+	return found
 }
 
 // UA2LaterHeaderContext ends the context of an ISO 14289-2, 6.1 t1 finding

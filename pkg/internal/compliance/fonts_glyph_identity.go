@@ -63,6 +63,20 @@ func (g *glyphFaults) addWidth(code uint32, program, declared float64, format st
 	}
 }
 
+// addWidthAt is [glyphFaults.addWidth] for a failure whose context is at,
+// where the glyph is, then what format and args write, which states only the
+// two widths the message states: at alone locates the failure
+// ([locatedAt]).
+func (g *glyphFaults) addWidthAt(code uint32, program, declared float64, at, format string, args ...any) {
+	if _, ok := g.byCode[code]; ok {
+		return
+	}
+	g.addWidth(code, program, declared, "%s"+format, append([]any{at}, args...)...)
+	v := g.byCode[code]
+	v.where, v.located = at, true
+	g.byCode[code] = v
+}
+
 // violations returns the recorded failures in ascending code order.
 func (g *glyphFaults) violations() []Violation {
 	if len(g.byCode) == 0 {
@@ -508,7 +522,9 @@ func (j *fontJudgements) glyphs(ctx context.Context, doc *document.Document, fon
 		for _, g := range fresh {
 			w := v
 			if len(fresh) > 1 {
-				w.Context += g.describe()
+				d := g.describe()
+				w.Context += d
+				w.where += d
 			}
 			out = append(out, w)
 		}
