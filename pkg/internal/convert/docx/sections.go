@@ -582,12 +582,20 @@ func isArtBorder(val string) bool {
 
 // linePitch returns the line pitch in points of the document grid of the
 // section sp (17.6.5 docGrid), 0 when its lines keep no grid: a grid of
-// type lines or linesAndChars spaces them, the default and snapToChars
-// grids do not.
+// type lines, linesAndChars or snapToChars spaces them (17.18.14
+// ST_DocGrid), the default grid does not.
+//
+// # Corpus evidence
+//
+//   - litho/docx sections-docgrid: Word sets the lines of a snapToChars
+//     section of linePitch 360 two pitches, 36 points, apart, and those of
+//     its paragraph of snapToGrid 0, 20.5 points of the face's natural
+//     height at the 1.079 multiple apart: a line of 20.5 points takes two
+//     18-point pitches.
 func linePitch(sp *ooxml.Element) float64 {
 	g := sp.Child(w, "docGrid")
 	switch attrOr(g, "type") {
-	case "lines", "linesAndChars":
+	case "lines", "linesAndChars", "snapToChars":
 	default:
 		return 0
 	}

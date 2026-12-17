@@ -596,6 +596,29 @@ func TestSections_DocGridSpacesLines(t *testing.T) {
 	}
 }
 
+func TestSections_DocGridTypesSpaceLines(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		grid  string
+		pitch float64
+	}{
+		{`<w:docGrid w:type="lines" w:linePitch="360"/>`, 18},
+		{`<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, 20},
+		{`<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, 18},
+		{`<w:docGrid w:linePitch="360"/>`, 0},
+		{`<w:docGrid w:type="default" w:linePitch="360"/>`, 0},
+	} {
+		body := `<w:p><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:t>Text</w:t></w:r></w:p><w:sectPr>` + tc.grid + `</w:sectPr>`
+		ps := role(build(t, body, nil).root, "P")
+		if len(ps) != 1 {
+			t.Fatalf("%s: %d paragraphs", tc.grid, len(ps))
+		}
+		if got := ps[0].Style.GridPitch; got != tc.pitch {
+			t.Errorf("%s: grid pitch %v, want %v", tc.grid, got, tc.pitch)
+		}
+	}
+}
+
 func TestSections_GutterPlacement(t *testing.T) {
 	t.Parallel()
 	body := `<w:p><w:r><w:t>s</w:t></w:r></w:p><w:sectPr><w:pgMar w:top="1440" w:right="720" w:bottom="1440" w:left="1440" w:gutter="720"/>%s</w:sectPr>`
