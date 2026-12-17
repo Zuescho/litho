@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T15:38:27Z",
+  "captured_at": "2026-12-17T16:37:12Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -54881,7 +54881,7 @@
               "text_f1": 1
             },
             "altchunks": {
-              "layout": 0.3586,
+              "layout": 0.6149,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -103106,12 +103106,12 @@
               "text_f1": 0.995
             },
             "integration/stress012.docx": {
-              "layout": 0.1244,
-              "link_recall": 0,
+              "layout": 0.3002,
+              "link_recall": 1,
               "outline_recall": 0,
-              "pages": 0.6,
+              "pages": 0.75,
               "strict": 0,
-              "text_f1": 0.2605
+              "text_f1": 0.6323
             },
             "integration/stress017.docx": {
               "layout": 0.9445,
