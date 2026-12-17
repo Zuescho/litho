@@ -41,8 +41,11 @@ func findSource(dir, name string) string {
 // # Corpus evidence
 //
 //   - gotenberg/docx: page_1, pages_3, pages_12, Special_Chars_ß, i18n, memo-lo and
-//     tracked print on 1, 3, 12, 1, 1, 1 and 1 pages and contract on 10
-//     through Gotenberg 9.0.0's LibreOffice route.
+//     tracked print on 1, 3, 12, 1, 1, 1 and 1 pages through Gotenberg
+//     9.0.0's LibreOffice route.
+//   - gotenberg/docx: contract, set in Cambria, prints on 11 pages through
+//     Gotenberg 9.15.0's LibreOffice route, whose Caladea has Cambria's
+//     advances, and on 10 through 9.14.0's, whose Caladea is narrower.
 func TestParity_GotenbergDocuments(t *testing.T) {
 	t.Parallel()
 	fonts := pinnedFonts(t)
@@ -58,7 +61,7 @@ func TestParity_GotenbergDocuments(t *testing.T) {
 		{"i18n.docx", 1, []string{"Multilingual document", "ZH:", "你好", "JA:", "KO:", "RU:", "Привет", "MATH:"}},
 		{"memo-lo.docx", 1, []string{"Northwind internal", "Page", "Purpose", "bold text", "Decisions", "Budget", "R1C1", "R3C3", "MEMO-END-MARKER", "FOOTNOTE-MARKER"}},
 		{"tracked.docx", 1, []string{"Start of sentence.", "INSERTED-TEXT", "End of sentence."}},
-		{"contract.docx", 10, []string{"Master Services Agreement", "1. Definitions", "Term", "Confidential Information", "8. Governing Law", "Schedule A lists"}},
+		{"contract.docx", 11, []string{"Master Services Agreement", "1. Definitions", "Term", "Confidential Information", "8. Governing Law", "Schedule A lists"}},
 	} {
 		t.Run(tc.file, func(t *testing.T) {
 			t.Parallel()
