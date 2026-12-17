@@ -17,7 +17,9 @@ type NumberedLine struct {
 
 // numberedLines returns the line boxes of the blocks CountLines holds, in
 // tree order, for a document of n pages; an anonymous block inside such
-// a block counts as part of it. A hidden block's lines are left out.
+// a block counts as part of it. A hidden block's lines are left out, and
+// so are those of a page [Options.PageModes] turns, as every line of a
+// turned flow is.
 func (e *engine) numberedLines(rb *box, n int) []NumberedLine {
 	var out []NumberedLine
 	var walk func(b *box, counted *Node, depth int)
@@ -42,7 +44,7 @@ func (e *engine) numberedLines(rb *box, n int) []NumberedLine {
 			for _, l := range b.lines {
 				x, y := toFlow(b, x0, l.y+l.baseline)
 				d := e.dest(x, y)
-				if d.Page < 1 || d.Page > n {
+				if d.Page < 1 || d.Page > n || e.pageTurn(d.Page-1) != css.HorizontalTB {
 					continue
 				}
 				right := w

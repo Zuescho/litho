@@ -64,3 +64,32 @@ func TestLinesPlaced_Columns(t *testing.T) {
 		}
 	}
 }
+
+// TestLinesPlaced_TurnedPages leaves out the lines of a page that
+// [Options.PageModes] turns, as it leaves out every line of a turned
+// flow, and reports those of a horizontal page before it.
+func TestLinesPlaced_TurnedPages(t *testing.T) {
+	flat := el(sty(func(s *css.Style) { s.Page = "h" }), txt(inlineSty(), "aa"))
+	turned := el(sty(func(s *css.Style) { s.Page = "v"; s.WritingMode = css.VerticalRL }), txt(inlineSty(), "bb"))
+	pf := func(info PageInfo) PageBox {
+		pb := page(40, 30)
+		if info.Name == "v" {
+			pb.WritingMode = css.VerticalRL
+		}
+		return pb
+	}
+	var got []NumberedLine
+	res := runWith(t, el(sty(), flat, turned), Options{
+		Page:        pf(PageInfo{Name: "h"}),
+		PageFor:     pf,
+		PageModes:   true,
+		CountLines:  map[*Node]bool{flat: true, turned: true},
+		LinesPlaced: func(lines []NumberedLine) { got = lines },
+	})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	if len(got) != 1 || got[0].Node != flat || got[0].Page != 0 {
+		t.Errorf("lines %+v, want the horizontal page's alone", got)
+	}
+}

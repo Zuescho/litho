@@ -515,7 +515,8 @@ type Options struct {
 	// MarginContent call, in tree order ([NumberedLine]): the lines a
 	// converter numbers in the margin, as Word's and Writer's line
 	// numbering does. Layout calls it once, from its own goroutine, and
-	// not at all for a turned flow.
+	// not at all for a turned flow; it leaves out the lines of a page
+	// [Options.PageModes] turns.
 	CountLines  map[*Node]bool
 	LinesPlaced func(lines []NumberedLine)
 	// PositionChoices holds, for the anchored boxes of an earlier layout
