@@ -468,6 +468,65 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 	}
 }
 
+// office3DPie renders a workbook's three-dimensional pie (rotX 30, depth
+// 100) of the values vs with best-fit percent labels in a 400 by 300 pt
+// frame, and returns the box of its top, the foot of its side and the
+// centre of each label by its text.
+func office3DPie(t *testing.T, vs ...float64) (top typeset.Rect, foot float64, labels map[string][2]float64) {
+	t.Helper()
+	return office3DPieSeen(t, &View3D{RotX: 30, Depth: 100, RightAngle: true}, vs...)
+}
+
+// office3DPieSeen is office3DPie seen by v.
+func office3DPieSeen(t *testing.T, v *View3D, vs ...float64) (top typeset.Rect, foot float64, labels map[string][2]float64) {
+	t.Helper()
+	s := &Series{Values: Data{Values: nums(vs...), Cached: true}, Fill: &Paint{Color: red},
+		Labels: Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+	c := &Chart{Rules: OfficeRules, View3D: v, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 400, Height: 300})
+	for i, p := range paths(frags, red) {
+		if i == 0 {
+			top = bounds(p)
+		} else {
+			top = union(top, bounds(p))
+		}
+	}
+	foot = math.Inf(-1)
+	for _, p := range paths(frags, shade(red, pieRim)) {
+		b := bounds(p)
+		foot = math.Max(foot, b.Y+b.Height)
+	}
+	_, _, _, labels = officePieGeometry(frags, 10)
+	return top, foot, labels
+}
+
+// TestRender_Office3DPieLabels holds a workbook's best-fit labels of a
+// three-dimensional pie to Excel's flat rules taken in the pie's plane: a
+// label that fits its sector stands near the rim (officeRimReach), and a
+// point of zero is labelled (officeZeroLabel). A pie drawn with
+// perspective keeps its labels at 0.6 of the radius, its zero unlabelled.
+func TestRender_Office3DPieLabels(t *testing.T) {
+	// Two halves: the left half's label near the rim, where LibreOffice's
+	// 0.6 of the radius would set it.
+	top, _, labels := office3DPie(t, 1, 1)
+	cx, rx := top.X+top.Width/2, top.Width/2
+	if at := labels["50%"]; (cx-at[0])/rx < 0.7 || at[0]-15 < cx-rx {
+		t.Errorf("label of the left half centred %.3f of the radius out, want it near the rim, inside", (cx-at[0])/rx)
+	}
+	if _, _, labels := office3DPie(t, 3, 2, 5, 0, 2); labels["0%"] == [2]float64{} {
+		t.Errorf("labels %v, want one for the zero point", labels)
+	}
+	seen := &View3D{RotX: 30, Depth: 100, Perspective: 30}
+	top, _, labels = office3DPieSeen(t, seen, 1, 1)
+	cx, rx = top.X+top.Width/2, top.Width/2
+	if at := labels["50%"]; math.Abs((cx-at[0])/rx-0.6) > 0.01 {
+		t.Errorf("perspective 30: label of the left half centred %.3f of the radius out, want 0.6", (cx-at[0])/rx)
+	}
+	if _, _, labels := office3DPieSeen(t, seen, 3, 2, 5, 0, 2); labels["0%"] != [2]float64{} {
+		t.Errorf("perspective 30: labels %v, want none for the zero point", labels)
+	}
+}
+
 // TestRender_OfficeCentredLabel holds a workbook's centred pie label to
 // officeCentreReach of the radius, a presentation's to 0.6.
 func TestRender_OfficeCentredLabel(t *testing.T) {

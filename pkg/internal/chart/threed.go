@@ -1458,9 +1458,11 @@ func (rd *renderer) rowLabelStep(p *projection, g *Group, a *Axis, edge float64,
 }
 
 // pie3D is the tilt of a three-dimensional pie: its height over its width
-// and its rim's thickness over its radius.
+// and its rim's thickness over its radius, and the perspective it is drawn
+// with, 0 with right-angled axes.
 type pie3D struct {
-	tilt, rim float64
+	tilt, rim   float64
+	perspective float64
 }
 
 // pieView returns the tilt of a three-dimensional pie group, nil for a
@@ -1487,8 +1489,9 @@ func (rd *renderer) pieView(g *Group) *pie3D {
 	}
 	a := rx * math.Pi / 180
 	return &pie3D{
-		tilt: detmath.Sin(a) * (1 - persp/600),
-		rim:  pieHeight * detmath.Cos(a) * v.depthPercent() / 100,
+		tilt:        detmath.Sin(a) * (1 - persp/600),
+		rim:         pieHeight * detmath.Cos(a) * v.depthPercent() / 100,
+		perspective: persp,
 	}
 }
 

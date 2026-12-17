@@ -74,6 +74,10 @@ type pieLabel struct {
 	// tilt squeezes the label's offset from the centre vertically on a
 	// three-dimensional pie, 0 on a flat one.
 	tilt float64
+	// plane reports a three-dimensional pie drawn without perspective,
+	// whose labels a workbook sets by Excel's flat rules taken in the
+	// pie's plane (officeNearRim).
+	plane bool
 	// parts counts the label's parts, the lines it takes unwrapped.
 	parts int
 }
@@ -262,6 +266,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			l := pieLabel{b: b, lb: lb, mid: mid, half: math.Abs(sweep) / 2, r0: r0, r1: r1, cx: pcx, cy: pcy, parts: strings.Count(txt, "\n") + 1}
 			if t != nil {
 				l.tilt = t.tilt
+				l.plane = t.perspective == 0
 			}
 			labels = append(labels, l)
 		}
@@ -310,14 +315,17 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 	return false
 }
 
-// officeOutside reports a label l of a flat pie in a workbook or a
-// document that Excel and Word set outside its sector at best fit
-// (officeNearRim): the label of a point of zero (officeZeroLabel), and a
-// label set on a line per part whose box, at its place near the rim
-// (officeRimReach), crosses a radial edge of its sector by more than
-// officeEdgeSlack. Office wraps a label it keeps inside narrower than
-// litho does, inside words, so a label litho wraps keeps the half-diagonal
-// test of placePieLabel.
+// officeOutside reports a label l of a pie in a workbook or a document
+// that Excel and Word set outside its sector at best fit (officeNearRim):
+// the label of a point of zero (officeZeroLabel), and a label set on a
+// line per part whose box, at its place near the rim (officeRimReach),
+// crosses a radial edge of its sector by more than officeEdgeSlack. Office
+// wraps a label it keeps inside narrower than litho does, inside words, so
+// on a flat pie a label litho wraps keeps the half-diagonal test of
+// placePieLabel. On a workbook's three-dimensional pie drawn without
+// perspective (officeNearRim) the box is set in the pie's plane, its
+// height divided by the tilt, wrapped labels included, and how far it
+// crosses the edge is measured on the page.
 //
 // # Corpus evidence
 //
@@ -339,6 +347,15 @@ func (rd *renderer) powerPointOutside(l pieLabel) bool {
 //   - litho/docx: charts-pie-doughnut's 8 per cent label prints outside in
 //     Word 1.0 pt past an edge, its 12 per cent one inside within it: not
 //     separated, left inside.
+//   - poi/xlsx: spreadsheet/45544.xlsx's first pie (rotX 15, perspective
+//     0): the seven labels, two to five lines of 12 pt, cross an edge by 2
+//     to 117 pt in the plane and Excel sets all seven outside.
+//   - probe, xlsx: x28's copies of 45544's pie at rotX 30, perspective 0:
+//     Excel sets the seven labels of the 57.6 pt pie outside; of the 119.7
+//     pt pie it keeps "Marketing 10%" inside, 3.7 pt past an edge in the
+//     plane and under 3 on the page, and "Finance - Investment Banking 22%",
+//     wrapped on four lines, which crosses by 8.3 in the plane: litho sets
+//     that one outside.
 func (rd *renderer) officeOutside(l pieLabel) bool {
 	if !rd.officeNearRim(l) {
 		return false
@@ -346,10 +363,13 @@ func (rd *renderer) officeOutside(l pieLabel) bool {
 	if l.half == 0 {
 		return true
 	}
-	if l.half >= math.Pi/2 || len(l.b.lines) > l.parts {
+	if l.half >= math.Pi/2 || (len(l.b.lines) > l.parts && l.tilt == 0) {
 		return false
 	}
 	w, h := l.b.rotated()
+	if l.tilt > 0 {
+		h /= l.tilt
+	}
 	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
 	d := officeRimReach(l.r1, w, h, c, s)
 	x, y := float64(d*c), float64(d*s)
@@ -361,7 +381,15 @@ func (rd *renderer) officeOutside(l pieLabel) bool {
 		if a >= math.Pi/2+l.half {
 			return true
 		}
-		if float64(detmath.Hypot(px, py)*detmath.Sin(l.half-a)) < -officeEdgeSlack {
+		past := float64(detmath.Hypot(px, py) * detmath.Sin(l.half-a))
+		if l.tilt > 0 {
+			// The distance on the page: the plane's squeezed by the tilt
+			// across the nearer edge.
+			e := l.mid + math.Copysign(l.half, math.Remainder(detmath.Atan2(py, px)-l.mid, 2*math.Pi))
+			ce, se := detmath.Cos(e), float64(detmath.Sin(e)*l.tilt)
+			past = float64(past*l.tilt) / detmath.Hypot(ce, se)
+		}
+		if past < -officeEdgeSlack {
 			return true
 		}
 	}
@@ -375,8 +403,8 @@ func (rd *renderer) officeOutside(l pieLabel) bool {
 // pt of the nearest it sets outside.
 const officeEdgeSlack = 3.0
 
-// officeZeroLabel reports a flat pie group g of a workbook, its view t,
-// that labels a point of zero: Excel sets its label outside the pie where
+// officeZeroLabel reports a pie group g of a workbook, flat or seen
+// without perspective (t), that labels a point of zero: Excel sets its label outside the pie where
 // the point's empty sector stands (officeOutside); an empty cell has no
 // label.
 //
@@ -387,8 +415,13 @@ const officeEdgeSlack = 3.0
 //     cell for the zero labels four points.
 //   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823's
 //     three-dimensional pie labels its zero point outside with a leader.
+//   - probe, xlsx: x43's five-sector pie with a zero fourth, made
+//     three-dimensional (rotX 30, perspective 30), labels it "Strong 0%"
+//     outside, up and left of the pie; litho, which keeps the pies it
+//     draws with perspective to 0.6 of the radius, leaves it unlabelled
+//     there.
 func (rd *renderer) officeZeroLabel(g *Group, t *pie3D) bool {
-	return rd.office() && !rd.c.PowerPoint && !rd.c.Word && g.Kind == Pie && t == nil && rd.officeLabelledPie(g)
+	return rd.office() && !rd.c.PowerPoint && !rd.c.Word && g.Kind == Pie && (t == nil || t.perspective == 0) && rd.officeLabelledPie(g)
 }
 
 // powerPointOutsideLabels sets the labels ls of a pie outside its sectors
@@ -563,7 +596,11 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 		}
 	}
 	if inside && rd.officeNearRim(l) {
-		rm = officeRimReach(l.r1, w, h, c, s)
+		if l.tilt > 0 {
+			rm = officeRimReach(l.r1, w, h/l.tilt, c, s/l.tilt)
+		} else {
+			rm = officeRimReach(l.r1, w, h, c, s)
+		}
 	}
 	var lx, ly float64
 	if inside {
@@ -638,10 +675,18 @@ const (
 	officeOutsideHeight = 0.07
 )
 
-// officeNearRim reports a label l that Excel and Word set inside a flat
-// pie's sector near its rim (officeRimReach): one at best fit or the
-// kind's default, of a sector short of the whole pie. A doughnut's labels
-// stay in the middle of their ring, a presentation's at
+// officeNearRim reports a label l that Excel and Word set inside a pie's
+// sector near its rim (officeRimReach): one at best fit or the kind's
+// default, of a sector short of the whole pie, flat, or three-dimensional
+// in a workbook and drawn without perspective (perspective 0, or
+// right-angled axes), where Excel takes the reach in the pie's plane. The
+// prints measured carry perspective 0 with rAngAx 0 or absent; none
+// carries right-angled axes, which litho draws without perspective too. A
+// pie drawn with perspective keeps 0.6 of the radius: on the prints at
+// perspective 30 the rule in the plane puts some labels on the wrong side
+// of the rim, those of the pie's back half most, as perspective shrinks
+// it. A doughnut's labels stay in the middle of their ring, a
+// presentation's and a document's three-dimensional pie's at
 // LibreOffice's distance.
 //
 // # Corpus evidence
@@ -660,9 +705,20 @@ const (
 //     frames, at 0.57 to 0.86 of radii of 65 to 124 pt, a 57 per cent
 //     sector's at 0.78: within 4 pt of officeRimReach but for two that
 //     Excel slides 8 to 10 degrees off their sector's middle.
+//   - poi/xlsx: spreadsheet/45544.xlsx's first pie (rotX 15, perspective
+//     0) and x28's at rotX 30, perspective 0: Excel sets their labels by
+//     the rules in the plane (officeOutside).
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823's
+//     pie (rotX 30, perspective 30): in the plane its front 17 per cent
+//     label goes outside and its back 25 per cent one stays inside, where
+//     Excel does the reverse; its labels stand 473 pt from Excel's in all,
+//     against 411 at 0.6 of the radius.
+//   - probe, xlsx: x43's five-sector pies at perspective 30 gain in the
+//     plane in all (581 to 325 pt) but lose on their back half ("Poor
+//     23%" at rotX 30, 19.1 to 26.7 pt).
 func (rd *renderer) officeNearRim(l pieLabel) bool {
 	pl := l.lb.Placement
-	return rd.office() && !rd.c.PowerPoint && l.r0 == 0 && l.tilt == 0 && l.half < math.Pi && (pl == LabelAuto || pl == LabelBestFit)
+	return rd.office() && !rd.c.PowerPoint && l.r0 == 0 && (l.tilt == 0 || (l.plane && !rd.c.Word)) && l.half < math.Pi && (pl == LabelAuto || pl == LabelBestFit)
 }
 
 // officeRimReach returns how far from a pie's centre Office sets a label
