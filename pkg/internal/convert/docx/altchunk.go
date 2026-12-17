@@ -46,13 +46,14 @@ const maxWordChunks = 32
 // A chunk of another kind (MHTML, RTF, plain text) is left out with a
 // warning that names it.
 //
-// The HTML becomes what Word's import makes of it, its style sheets left
-// out: a heading h1 to h6 a paragraph of the document's heading 1 to 6
-// style, a p or a pre one in Times New Roman of 12 points with 14 points
-// before and after, a list item a Normal paragraph indented 0.5 inch
-// behind its bullet or number, a table one of single borders whose
-// cells hold Normal paragraphs, b, strong, i, em, u, s, sub, sup and code
-// their run properties, a link blue and underlined.
+// The HTML becomes what Word's import makes of it: a heading h1 to h6 a
+// paragraph of the document's heading 1 to 6 style, a p or a pre one in
+// Times New Roman of 12 points with 14 points before and after, a list
+// item a Normal paragraph indented 0.5 inch behind its bullet or number, a
+// table one of single borders whose cells hold Normal paragraphs, b,
+// strong, i, em, u, s, sub, sup and code their run properties, a link
+// blue and underlined. What the chunk's style elements, style attributes
+// and presentational attributes set overrides that ([chunkCSS]).
 //
 // # Corpus evidence
 //
@@ -95,7 +96,7 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 		d.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("an imported HTML chunk does not parse: %v", err))
 		return
 	}
-	hb := &htmlBody{d: d, body: &ooxml.Element{Space: w, Local: "body"}}
+	hb := &htmlBody{d: d, body: &ooxml.Element{Space: w, Local: "body"}, css: d.chunkCascade(root)}
 	hb.walk(root, 0)
 	hb.flush()
 	if hb.full {
@@ -274,6 +275,10 @@ type htmlBody struct {
 	// it.
 	link    *ooxml.Element
 	linkRun int
+	// css is the chunk's styling, nil for none; at the element whose
+	// text is being added.
+	css *chunkCSS
+	at  *dom.Node
 }
 
 // listLevel is an open ul or ol, with the number of its next item.
@@ -382,7 +387,7 @@ func (hb *htmlBody) textRun(txt string, run []*ooxml.Element) *ooxml.Element {
 	t.Attrs = append(t.Attrs, xml.Attr{Name: xml.Name{Space: "http://www.w3.org/XML/1998/namespace", Local: "space"}, Value: "preserve"})
 	t.Text = txt
 	rpr := hb.el("rPr")
-	rpr.Children = append(append(rpr.Children, hb.rPr...), run...)
+	rpr.Children = append(append(append(rpr.Children, hb.rPr...), run...), hb.authorRun(hb.at)...)
 	return with(hb.el("r"), rpr, t)
 }
 
@@ -408,6 +413,7 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 	}
 	switch n.Type { //nolint:exhaustive // comments, doctypes and raw nodes draw nothing
 	case dom.TextNode:
+		hb.at = n.Parent
 		hb.text(n.Data)
 		return
 	case dom.ElementNode, dom.DocumentNode:
@@ -466,7 +472,7 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 	case atom.A:
 		hb.anchor(n, kids)
 	default:
-		if props := hb.inline(n.DataAtom); props != nil {
+		if props := append(hb.inline(n.DataAtom), hb.ownRun(n)...); len(props) > 0 {
 			hb.run = append(hb.run, props...)
 			kids()
 			hb.run = hb.run[:len(hb.run)-len(props)]
@@ -493,7 +499,7 @@ func (hb *htmlBody) anchor(n *dom.Node, kids func()) {
 			href = strings.TrimSpace(a.Val)
 		}
 	}
-	props := hb.inline(atom.A)
+	props := append(hb.inline(atom.A), hb.ownRun(n)...)
 	outside := len(hb.run)
 	hb.run = append(hb.run, props...)
 	defer func() { hb.run = hb.run[:len(hb.run)-len(props)] }()

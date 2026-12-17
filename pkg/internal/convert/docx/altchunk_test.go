@@ -391,3 +391,63 @@ func TestAltChunk_DropsEmptyBlocks(t *testing.T) {
 		t.Errorf("paragraphs %q, want %q: the empty ones dropped", got, want)
 	}
 }
+
+// TestAltChunk_StyleSheets checks that the style elements and style
+// attributes of an HTML chunk style its text as Word imports it: the
+// family, size, weight, style and colour text inherits, a span's
+// background as shading, a link's own colour; text the author does not
+// style keeps Word's import (Times New Roman 12 for a p).
+func TestAltChunk_StyleSheets(t *testing.T) {
+	t.Parallel()
+	html := `<html><head><style>body{font-family:sans-serif,Arial;font-size:9pt;color:#333}` +
+		`.ed{font-family:georgia,serif;font-size:11pt} h1{font-family:Arial;font-size:15pt} h5{font-weight:normal;font-size:13pt}` +
+		`.mark{background-color:rgb(211,211,211)} a{color:#0782C1}</style></head>` +
+		`<body class="ed"><h1>Head</h1><p>para <span class="mark">grey</span> <a href="u">link</a></p>` +
+		`<h5><em>small</em></h5><p style="font-style:italic">slanted</p></body></html>`
+	b := htmlChunk(t, html, nil)
+	grey := css.Color{R: 0x33 / 255.0, G: 0x33 / 255.0, B: 0x33 / 255.0, A: 1}
+	for _, tc := range []struct {
+		text   string
+		family string
+		size   float64
+		bold   bool
+		italic bool
+		color  css.Color
+	}{
+		{"Head", "Arial", 15, true, false, grey},
+		{"para", "georgia", 11, false, false, grey},
+		{"link", "georgia", 11, false, false, css.Color{R: 0x07 / 255.0, G: 0x82 / 255.0, B: 0xC1 / 255.0, A: 1}},
+		{"small", "georgia", 13, false, true, grey},
+		{"slanted", "georgia", 11, false, true, grey},
+	} {
+		st := runWith(t, b.root, tc.text).Style
+		if len(st.FontFamilies) == 0 || !strings.EqualFold(st.FontFamilies[0], tc.family) || st.FontSize != tc.size ||
+			(st.FontWeight >= 600) != tc.bold || (st.FontStyle != css.FontNormal) != tc.italic || st.Color != tc.color {
+			t.Errorf("%s: %v %v weight %d style %d colour %v, want %s %v bold %v italic %v %v", tc.text, st.FontFamilies, st.FontSize, st.FontWeight, st.FontStyle, st.Color, tc.family, tc.size, tc.bold, tc.italic, tc.color)
+		}
+	}
+	if st := runWith(t, b.root, "grey").Style; st.BackgroundColor != (css.Color{R: 211 / 255.0, G: 211 / 255.0, B: 211 / 255.0, A: 1}) {
+		t.Errorf("grey: background %v, want the span's rgb(211, 211, 211)", st.BackgroundColor)
+	}
+	if st := runWith(t, b.root, "Before.").Style; st.FontSize == 11 || st.Color == grey {
+		t.Errorf("the document's own paragraph takes the chunk's styling: %v %v", st.FontSize, st.Color)
+	}
+}
+
+// TestWordFamily locks the face Word sets for a CSS family list.
+func TestWordFamily(t *testing.T) {
+	t.Parallel()
+	for in, want := range map[string]string{
+		"georgia,serif":             "georgia",
+		"sans-serif,Arial,Verdana":  "Arial",
+		"serif":                     "Times New Roman",
+		"sans-serif":                "Arial",
+		"monospace,serif":           "Courier New",
+		"cursive":                   "",
+		`"Trebuchet MS",sans-serif`: "Trebuchet MS",
+	} {
+		if got := wordFamily(strings.Split(in, ",")); got != want {
+			t.Errorf("wordFamily(%s) = %q, want %q", in, got, want)
+		}
+	}
+}
