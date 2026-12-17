@@ -15,6 +15,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -27,11 +28,11 @@ const maxChunkSheets = 64
 // chunkCSS is the author's styling of an HTML chunk: the styles the
 // cascade computes over the chunk with its style elements, its style
 // attributes and its presentational attributes (auth), and those it
-// computes with the user agent sheet alone (base). A property whose two
-// values differ on an element is one the author set on it or on an
-// ancestor it inherits from; where they are equal Word's own import of
-// the element stands. Nothing is fetched: a link element and an @import
-// load no sheet.
+// computes with the user agent sheet alone over the bare elements (base).
+// A property whose two values differ on an element is one the author set
+// on it or on an ancestor it inherits from; where they are equal Word's
+// own import of the element stands. Nothing is fetched: a link element
+// and an @import load no sheet.
 type chunkCSS struct {
 	auth, base *css.Computed
 }
@@ -81,9 +82,13 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 	media := css.Media{Type: "screen"}
 	auth, err := css.NewResolver(media, sheets).Compute(d.ctx, root, css.ComputeOptions{Hints: css.HTMLHints})
 	if err == nil {
-		// The user agent's styles read no style attribute: the cascade
-		// reads them from the tree, so they are set aside while it runs.
-		restore := stripStyleAttrs(root, 0)
+		// The user agent's styles are those of the bare elements: the
+		// cascade reads style attributes and the user agent sheet's
+		// attribute selectors (a table's border, a cell's nowrap) from
+		// the tree, so the attributes are set aside while it runs, but an
+		// href, which makes an a element a link (:link) rather than
+		// styling it.
+		restore := stripAttrs(root, 0)
 		var base *css.Computed
 		base, err = css.NewResolver(media, []css.Sheet{ua}).Compute(d.ctx, root, css.ComputeOptions{})
 		restore()
@@ -101,9 +106,9 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 	return nil
 }
 
-// stripStyleAttrs removes the style attributes of the elements under n
-// and returns the function that puts them back.
-func stripStyleAttrs(n *dom.Node, depth int) func() {
+// stripAttrs removes the attributes of the elements under n but their
+// href and returns the function that puts them back.
+func stripAttrs(n *dom.Node, depth int) func() {
 	type held struct {
 		n     *dom.Node
 		attrs []dom.Attribute
@@ -114,9 +119,9 @@ func stripStyleAttrs(n *dom.Node, depth int) func() {
 		if depth > maxChunkDepth {
 			return
 		}
-		if n.Type == dom.ElementNode && slices.ContainsFunc(n.Attr, func(a dom.Attribute) bool { return a.Namespace == "" && a.Key == "style" }) {
+		if n.Type == dom.ElementNode && len(n.Attr) > 0 {
 			all = append(all, held{n, n.Attr})
-			n.Attr = slices.DeleteFunc(slices.Clone(n.Attr), func(a dom.Attribute) bool { return a.Namespace == "" && a.Key == "style" })
+			n.Attr = slices.DeleteFunc(slices.Clone(n.Attr), func(a dom.Attribute) bool { return a.Namespace != "" || a.Key != "href" })
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			visit(c, depth+1)
@@ -447,4 +452,173 @@ func setChild(hb *htmlBody, e *ooxml.Element, local, key, val string) {
 		}
 	}
 	c.Attrs = append(c.Attrs, xml.Attr{Name: xml.Name{Space: w, Local: key}, Value: val})
+}
+
+// maxColSpan caps the columns an HTML cell spans, the HTML Standard's own
+// limit (4.9.11, colspan clamped to 1000).
+const maxColSpan = 1000
+
+// tableProps returns the table properties of the HTML table n: its
+// width, the borders the author's styling or its border attribute give
+// it, its cell spacing in the separated borders model (half the CSS
+// border spacing: Word keeps the spacing on each side of a cell,
+// 17.4.45 tblCellSpacing), and the indent of its containers.
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012's tables of style="width:647px" print 485.25
+//     points wide, starting at the body's 15-point indent; of border="1"
+//     and cellspacing="0", with 0.75-point 3-D borders (outset around the
+//     table, inset around each cell) and no space between the cells.
+//   - litho/docx: altchunks's table of no border attribute and cells of
+//     border: 1px solid prints no border of its own, each cell boxed
+//     apart from the next by HTML's default 2-pixel spacing.
+func (hb *htmlBody) tableProps(n *dom.Node) []*ooxml.Element {
+	out := []*ooxml.Element{hb.el("tblW", "w", "0", "type", "auto")}
+	a, b := hb.css.styles(n)
+	if a != nil {
+		if kind, v := cssWidth(a.Width, b.Width); kind != "" {
+			out[0] = hb.el("tblW", "w", v, "type", kind)
+		}
+		if borders := hb.borders("tblBorders", a, b); borders != nil {
+			out = append(out, borders)
+		}
+		if a.BorderCollapse == css.SeparateBorders && a.BorderSpacing[0] > 0 {
+			out = append(out, hb.el("tblCellSpacing", "w", strconv.Itoa(twips(a.BorderSpacing[0]/2)), "type", "dxa"))
+		}
+	}
+	if hb.indent[0] != 0 {
+		out = append(out, hb.el("tblInd", "w", strconv.Itoa(hb.indent[0]), "type", "dxa"))
+	}
+	return out
+}
+
+// cellProps returns the cell properties of the HTML cell c and the least
+// height its styling asks of its row, in twips: its width, the columns
+// it spans, its borders and padding where the author's styling or the
+// table's attributes set them, and its vertical alignment, centred by
+// default as HTML centres a cell's content (td and th inherit
+// vertical-align: middle from their row).
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012's cells of style="width:95px" and the like are
+//     71.25 points wide; its first row's cells of height:73px make a row
+//     54.75 points high; a cell's one line prints centred in a row two
+//     lines high; cellpadding="0" leaves no margin in its cells; a cell
+//     of colspan="2" spans two columns.
+func (hb *htmlBody) cellProps(c *dom.Node) (*ooxml.Element, int) {
+	tcPr := hb.el("tcPr")
+	if span, err := intconv.Atoi(strings.TrimSpace(attrOf(c, "colspan"))); err == nil && span > 1 {
+		with(tcPr, hb.el("gridSpan", "val", strconv.Itoa(min(span, maxColSpan))))
+	}
+	a, b := hb.css.styles(c)
+	if a == nil {
+		return tcPr, 0
+	}
+	if kind, v := cssWidth(a.Width, b.Width); kind != "" {
+		tcPr.Children = append([]*ooxml.Element{hb.el("tcW", "w", v, "type", kind)}, tcPr.Children...)
+	}
+	if borders := hb.borders("tcBorders", a, b); borders != nil {
+		with(tcPr, borders)
+	}
+	var mar []*ooxml.Element
+	for _, side := range [4]css.Side{css.Top, css.Left, css.Bottom, css.Right} {
+		if a.Padding[side] != b.Padding[side] && a.Padding[side].Kind == css.Points {
+			mar = append(mar, hb.el(sideNames[side], "w", strconv.Itoa(twips(max(0, a.Padding[side].Value))), "type", "dxa"))
+		}
+	}
+	if len(mar) > 0 {
+		with(tcPr, with(hb.el("tcMar"), mar...))
+	}
+	switch a.VerticalAlign.Kind { //nolint:exhaustive // the others align to the top
+	case css.Middle:
+		with(tcPr, hb.el("vAlign", "val", "center"))
+	case css.AlignBottom, css.TextBottom:
+		with(tcPr, hb.el("vAlign", "val", "bottom"))
+	}
+	height := 0
+	if a.Height != b.Height && a.Height.Kind == css.Points {
+		height = twips(max(0, a.Height.Value))
+	}
+	return tcPr, height
+}
+
+// rowHeight returns the least height the styling of the HTML row r asks,
+// in twips, 0 for none.
+func (hb *htmlBody) rowHeight(r *dom.Node) int {
+	a, b := hb.css.styles(r)
+	if a == nil || a.Height == b.Height || a.Height.Kind != css.Points {
+		return 0
+	}
+	return twips(max(0, a.Height.Value))
+}
+
+// sideNames names the sides of a box as WordprocessingML border and
+// margin elements do.
+var sideNames = [4]string{css.Top: "top", css.Right: "right", css.Bottom: "bottom", css.Left: "left"}
+
+// cssWidth returns the ST_TblWidth type and value of the CSS width a
+// where the author's styling moves it from b: dxa for points, pct for a
+// percentage in fiftieths of a percent; "" for none.
+func cssWidth(a, b css.Dimension) (kind, val string) {
+	if a == b {
+		return "", ""
+	}
+	switch a.Kind { //nolint:exhaustive // auto and the content keywords leave the width to the content
+	case css.Points:
+		return "dxa", strconv.Itoa(twips(max(0, a.Value)))
+	case css.Percent:
+		// fits int: clamped to ten times the width.
+		return "pct", strconv.Itoa(int(math.Round(max(0, min(a.Value, 10)) * 5000)))
+	}
+	return "", ""
+}
+
+// borders returns the element local (tblBorders or tcBorders) of the
+// borders the author's styling a gives a table or a cell where it moves
+// them from the user agent's b, nil for none. An inset or outset border,
+// which the border attribute gives a table and its cells, keeps Word's
+// automatic colour, from which Word draws its light and dark sides.
+func (hb *htmlBody) borders(local string, a, b *css.Style) *ooxml.Element {
+	var sides []*ooxml.Element
+	for _, side := range [4]css.Side{css.Top, css.Left, css.Bottom, css.Right} {
+		bd := a.Border[side]
+		if bd == b.Border[side] || bd.Width <= 0 {
+			continue
+		}
+		val := ""
+		switch bd.Style { //nolint:exhaustive // none and hidden draw nothing
+		case css.Solid:
+			val = "single"
+		case css.Dotted:
+			val = "dotted"
+		case css.Dashed:
+			val = "dashed"
+		case css.Double:
+			val = "double"
+		case css.Groove:
+			val = "threeDEngrave"
+		case css.Ridge:
+			val = "threeDEmboss"
+		case css.Inset:
+			val = "inset"
+		case css.Outset:
+			val = "outset"
+		}
+		if val == "" {
+			continue
+		}
+		// ST_EighthPointMeasure, 2 to 96 (17.18.2); fits int: clamped.
+		sz := strconv.Itoa(int(math.Round(max(2, min(bd.Width*8, 96)))))
+		color := "auto"
+		if val != "inset" && val != "outset" && bd.Color.A > 0 {
+			color = hexColor(bd.Color)
+		}
+		sides = append(sides, hb.el(sideNames[side], "val", val, "sz", sz, "space", "0", "color", color))
+	}
+	if len(sides) == 0 {
+		return nil
+	}
+	return with(hb.el(local), sides...)
 }

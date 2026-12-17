@@ -89,12 +89,20 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("an imported HTML chunk past %d bytes is left out", maxChunkBytes))
 		return
 	}
+	if body := d.htmlChunk(data); body != nil {
+		d.blocksInto(s, c, body, depth+1, out)
+	}
+}
+
+// htmlChunk returns the WordprocessingML body Word's import makes of the
+// HTML chunk data, nil when it does not parse.
+func (d *document) htmlChunk(data []byte) *ooxml.Element {
 	// The chunk is an HTML document of its own: its byte order mark and
 	// the charset it declares say how its bytes read, as a page's do.
 	root, err := dom.Parse(strings.NewReader(html.Decode(data)))
 	if err != nil {
 		d.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("an imported HTML chunk does not parse: %v", err))
-		return
+		return nil
 	}
 	hb := &htmlBody{d: d, body: &ooxml.Element{Space: w, Local: "body"}, css: d.chunkCascade(root), after: -1}
 	hb.walk(root, 0)
@@ -102,7 +110,7 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 	if hb.full {
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("an imported HTML chunk past %d elements is cut", maxChunkElements))
 	}
-	d.blocksInto(s, c, hb.body, depth+1, out)
+	return hb.body
 }
 
 // wordChunk imports the WordprocessingML document of part name, a chunk
@@ -600,14 +608,13 @@ func (hb *htmlBody) item(n *dom.Node, kids func()) {
 }
 
 // table converts a table: a row each tr of its own, its row groups' and
-// a cell each td or th, the cells' content Normal paragraphs, every
-// border single.
+// a cell each td or th, the cells' content Normal paragraphs; its width,
+// borders, cell spacing and its cells' widths, borders, padding, heights
+// and vertical alignment from its styling ([htmlBody.tableProps],
+// [htmlBody.cellProps]).
 func (hb *htmlBody) table(n *dom.Node, depth int) {
 	hb.flush()
-	border := func(side string) *ooxml.Element { return hb.el(side, "val", "single", "sz", "4", "color", "auto") }
-	tbl := with(hb.el("tbl"), with(hb.el("tblPr"),
-		hb.el("tblW", "w", "0", "type", "auto"),
-		with(hb.el("tblBorders"), border("top"), border("left"), border("bottom"), border("right"), border("insideH"), border("insideV"))))
+	tbl := with(hb.el("tbl"), with(hb.el("tblPr"), hb.tableProps(n)...))
 	var rows func(*dom.Node, int)
 	rows = func(p *dom.Node, dd int) {
 		if dd > maxChunkDepth {
@@ -619,11 +626,14 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 				rows(r, dd+1)
 			case atom.Tr:
 				tr := hb.el("tr")
+				height := hb.rowHeight(r)
 				for c := r.FirstChild; c != nil && !hb.full; c = c.NextSibling {
 					if c.DataAtom != atom.Td && c.DataAtom != atom.Th {
 						continue
 					}
-					tc := hb.el("tc")
+					tcPr, h := hb.cellProps(c)
+					height = max(height, h)
+					tc := with(hb.el("tc"), tcPr)
 					hb.into = append(hb.into, tc)
 					keepAfter, keepPending, keepIndent, keepBox := hb.after, hb.pending, hb.indent, hb.box
 					hb.after, hb.pending, hb.indent, hb.box = -1, 0, [2]int{}, c
@@ -639,21 +649,21 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 					hb.flush()
 					hb.after, hb.pending, hb.indent, hb.box = keepAfter, keepPending, keepIndent, keepBox
 					hb.into = hb.into[:len(hb.into)-1]
-					if len(tc.Children) == 0 {
+					if len(tc.Children) == 1 {
 						with(tc, hb.el("p"))
 					}
 					with(tr, tc)
 				}
 				if len(tr.Children) > 0 {
+					if height > 0 {
+						tr.Children = append([]*ooxml.Element{with(hb.el("trPr"), hb.el("trHeight", "val", strconv.Itoa(height), "hRule", "atLeast"))}, tr.Children...)
+					}
 					with(tbl, tr)
 				}
 			}
 		}
 	}
 	rows(n, depth+1)
-	if hb.indent[0] != 0 {
-		with(tbl.Children[0], hb.el("tblInd", "w", strconv.Itoa(hb.indent[0]), "type", "dxa"))
-	}
 	with(hb.container(), tbl)
 	// A table has no margins of its own: the paragraph after it keeps
 	// its space before whole.

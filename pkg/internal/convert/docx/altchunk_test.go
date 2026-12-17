@@ -528,3 +528,67 @@ func TestAltChunk_InheritedParagraphProperties(t *testing.T) {
 		t.Errorf("plain takes another paragraph's properties")
 	}
 }
+
+// chunkXML returns the WordprocessingML Word's import makes of the HTML
+// chunk html, serialized with its namespace prefixes dropped.
+func chunkXML(t testing.TB, html string) string {
+	t.Helper()
+	b := htmlChunk(t, "<p>x</p>", nil)
+	body := b.d.htmlChunk([]byte(html))
+	if body == nil {
+		t.Fatal("no body")
+	}
+	var sb strings.Builder
+	var write func(e *ooxml.Element)
+	write = func(e *ooxml.Element) {
+		sb.WriteString("<" + e.Local)
+		for _, a := range e.Attrs {
+			sb.WriteString(" " + a.Name.Local + `="` + a.Value + `"`)
+		}
+		sb.WriteString(">")
+		sb.WriteString(e.Text)
+		for _, k := range e.Children {
+			write(k)
+		}
+		sb.WriteString("</" + e.Local + ">")
+	}
+	write(body)
+	return sb.String()
+}
+
+// TestAltChunk_Tables checks that an HTML chunk's table takes its width,
+// borders, cell spacing, cell widths, heights, padding, spans and
+// vertical alignment from its styling and attributes as Word imports it.
+func TestAltChunk_Tables(t *testing.T) {
+	t.Parallel()
+	got := chunkXML(t, `<table border="1" cellpadding="0" cellspacing="0" style="width:647px"><tr><td style="height:73px;width:95px">a</td><td colspan="2">b</td></tr></table>`+
+		`<style>td.s{border:1px solid #888;padding:4px}</style><table><tr><td class="s">c</td></tr></table>`)
+	for _, want := range []string{
+		`<tblW w="9705" type="dxa">`,
+		`<tblBorders><top val="outset" sz="6" space="0" color="auto">`,
+		`<trPr><trHeight val="1095" hRule="atLeast">`,
+		`<tcPr><tcW w="1425" type="dxa"></tcW><tcBorders><top val="inset" sz="6" space="0" color="auto">`,
+		`<tcMar><top w="0" type="dxa"></top><left w="0" type="dxa"></left><bottom w="0" type="dxa"></bottom><right w="0" type="dxa"></right></tcMar><vAlign val="center">`,
+		`<gridSpan val="2">`,
+		`<tblCellSpacing w="15" type="dxa">`,
+		`<tcBorders><top val="single" sz="6" space="0" color="888888">`,
+		`<tcMar><top w="60" type="dxa">`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("chunk %s lacks %s", got, want)
+		}
+	}
+	if strings.Count(got, "<tblCellSpacing") != 1 {
+		t.Errorf("chunk %s: want cell spacing on the table of the default spacing alone", got)
+	}
+}
+
+// TestAltChunk_LinkKeepsWordsBlue checks that a link the author does not
+// colour keeps Word's blue, not the user agent's.
+func TestAltChunk_LinkKeepsWordsBlue(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, `<p>a <a href="u">link</a></p>`, nil)
+	if c := runWith(t, b.root, "link").Style.Color; c != (css.Color{B: 1, A: 1}) {
+		t.Errorf("link colour %v, want Word's 0000FF", c)
+	}
+}
