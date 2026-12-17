@@ -50,7 +50,7 @@ func TestOverflowClip_Margin(t *testing.T) {
 			________
 			________
 			________`},
-		{"padding box and a margin",css.ClipMargin{Margin: px(1)}, false, `
+		{"padding box and a margin", css.ClipMargin{Margin: px(1)}, false, `
 			________
 			BBBBBB__
 			BBBBBB__
