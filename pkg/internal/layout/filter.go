@@ -172,7 +172,7 @@ func (e *engine) filtered(it *ditem, frags []typeset.Fragment, band *typeset.Rec
 // keeps whole pixels a CSS pixel and its edges land where the unfiltered
 // element's would (see [cssPixelGrid]).
 func (e *engine) filterWindow(band *typeset.Rect, p int) *typeset.Rect {
-	if band != nil || p < 0 || e.cols != nil || e.turn != css.HorizontalTB {
+	if band != nil || p < 0 || e.cols != nil || e.pageTurn(p) != css.HorizontalTB {
 		return band
 	}
 	levels := e.backdropLevels

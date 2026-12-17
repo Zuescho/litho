@@ -453,6 +453,18 @@ type Options struct {
 	// and Page under PageAt's rules, except that Layout may call it again
 	// for an index whose name or blankness a later break decided.
 	PageFor func(PageInfo) PageBox
+	// PageModes lays each page's slice of the flow in the writing mode of
+	// its page box ([PageBox.WritingMode]), as a word processor lays out
+	// each section of a document in the text direction the section states
+	// (ECMA-376 Part 1, 17.6.20 textDirection): a page of a vertical mode
+	// is laid out turned and turned back onto the paper, as the pages of
+	// a document of that principal writing mode are, and one of
+	// horizontal-tb on the paper as it is. A block whose style names a
+	// page ([css.Style.Page]) lays its content in its own writing mode,
+	// the one the pages it names state. The principal writing mode then
+	// turns no page. A single page ([Options.FitFirstPage]) ignores it.
+	// Off, every page takes the principal writing mode.
+	PageModes bool
 	// MarginContent, when not nil, returns what is painted in the margins
 	// of a page, in page coordinates, over the page box's background and
 	// the canvas and under the page area's content (CSS Page 3, 5: the
@@ -689,6 +701,9 @@ type PageBox struct {
 	// pgBorders, ODF page-layout borders), over the page background and
 	// under the margin content and the page area's content.
 	Frame *PageFrame
+	// WritingMode is the writing mode of the flow on the page under
+	// [Options.PageModes]; other layouts ignore it.
+	WritingMode css.WritingMode
 	// FootnoteRule, when not nil, is the separator drawn above the page's
 	// footnote area when the area holds a note, as Word and Writer draw
 	// one. nil draws none; the area's borders come from Footnote.

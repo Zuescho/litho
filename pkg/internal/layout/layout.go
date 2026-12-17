@@ -29,7 +29,12 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 		return nil, err
 	}
 	turn := principalMode(root, opts)
-	if turn.Vertical() {
+	// A single page takes the principal writing mode.
+	opts.PageModes = opts.PageModes && !opts.FitFirstPage
+	switch {
+	case opts.PageModes:
+		opts = pageModeOptions(opts)
+	case turn.Vertical():
 		opts = turnedOptions(opts, turn)
 	}
 	if opts.PageAt != nil {
@@ -111,7 +116,7 @@ func layout(ctx context.Context, root *Node, fonts *text.Fonts, opts Options) (*
 		}
 	}
 	res := &Result{Structure: e.root, ContentWidth: e.overflowRight(rb), PositionChoices: e.choices, PositionOptions: e.options}
-	if e.turn != css.HorizontalTB {
+	if e.turn != css.HorizontalTB || opts.PageModes {
 		// A turned flow overflows along the paper's height, which no
 		// shrink to fit the paper's width answers.
 		res.ContentWidth = 0
@@ -333,14 +338,15 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 		info := e.infoOf(k)
 		pg.Blank = info.Blank
 		info.Width, info.Height = pb.Width, pb.Height
-		if e.turn != css.HorizontalTB {
+		turn := e.pageTurn(k)
+		if turn != css.HorizontalTB {
 			// The page-margin content is laid out on the paper, whose
 			// width and height are the turned box's height and width.
 			info.Width, info.Height = pb.Height, pb.Width
 		}
 		if e.opts.MarginContent != nil {
 			mc := e.opts.MarginContent(info, n)
-			if e.turn != css.HorizontalTB {
+			if turn != css.HorizontalTB {
 				paper = make(map[typeset.Fragment]bool, len(mc))
 				for _, f := range mc {
 					paper[f] = true
@@ -411,7 +417,7 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 		e.assembleNotes(pg, k, pb, used)
 		if e.opts.MarginFront != nil {
 			front := e.opts.MarginFront(info)
-			if e.turn != css.HorizontalTB && len(front) > 0 {
+			if turn != css.HorizontalTB && len(front) > 0 {
 				if paper == nil {
 					paper = make(map[typeset.Fragment]bool, len(front))
 				}
@@ -421,9 +427,9 @@ func (e *engine) assemble(d *ditem, canvas, rb *box, used map[*typeset.StructEle
 			}
 			pg.Content = append(pg.Content, front...)
 		}
-		if e.turn != css.HorizontalTB {
-			e.turnPage(pg, pb, sheet, paper)
-			pb = paperBox(pb, e.turn)
+		if turn != css.HorizontalTB {
+			e.turnPage(pg, pb, turn, sheet, paper)
+			pb = paperBox(pb, turn)
 		}
 		trim(pg, pb, sheet)
 		pages[k] = pg
@@ -786,9 +792,10 @@ func (e *engine) paintCanvas(pg *typeset.Page, canvas, rb *box, pb PageBox, k in
 	whole := typeset.Rect{X: pb.Margin[css.Left], Y: pb.Margin[css.Top], Width: w, Height: h}
 	upright := func(r typeset.Rect) typeset.Rect { return r }
 	cx, cy := whole.X+float64(whole.Width/2), whole.Y+float64(whole.Height/2)
-	turned := e.turn != css.HorizontalTB
+	turn := e.pageTurn(k)
+	turned := turn != css.HorizontalTB
 	if turned {
-		upright = func(r typeset.Rect) typeset.Rect { return uprightRect(e.turn, cx, cy, r) }
+		upright = func(r typeset.Rect) typeset.Rect { return uprightRect(turn, cx, cy, r) }
 	}
 	mark := len(pg.Content)
 	e.paintPageLayers(pg, canvas.st, upright(whole), func(l *css.BackgroundLayer) typeset.Rect {
@@ -796,7 +803,7 @@ func (e *engine) paintCanvas(pg *typeset.Page, canvas, rb *box, pb PageBox, k in
 	})
 	if turned && len(pg.Content) > mark {
 		content := slices.Clone(pg.Content[mark:])
-		pg.Content = append(pg.Content[:mark], &typeset.Group{Transform: uprightTurn(e.turn, cx, cy), Opacity: 1, Content: content})
+		pg.Content = append(pg.Content[:mark], &typeset.Group{Transform: uprightTurn(turn, cx, cy), Opacity: 1, Content: content})
 	}
 }
 
@@ -933,8 +940,8 @@ func (e *engine) paintPageBackground(pg *typeset.Page, pb PageBox) {
 // turned flow.
 func (e *engine) dest(x, y float64) typeset.Dest {
 	d := e.flowDest(x, y)
-	if e.turn != css.HorizontalTB {
-		d.X, d.Y = turnPoint(e.box(d.Page-1), e.turn, d.X, d.Y)
+	if turn := e.pageTurn(d.Page - 1); turn != css.HorizontalTB {
+		d.X, d.Y = turnPoint(e.box(d.Page-1), turn, d.X, d.Y)
 	}
 	return d
 }
@@ -1021,8 +1028,8 @@ func (e *engine) pageRect(p int, r typeset.Rect) (typeset.Rect, bool) {
 		return typeset.Rect{}, false
 	}
 	rect := typeset.Rect{X: pb.Bleed + pb.Margin[css.Left] + r.X, Y: pb.Bleed + pb.Margin[css.Top] + y0 - top + e.pageAlignShift(p), Width: r.Width, Height: y1 - y0}
-	if e.turn != css.HorizontalTB {
-		rect = turnRect(pb, e.turn, rect)
+	if turn := e.pageTurn(p); turn != css.HorizontalTB {
+		rect = turnRect(pb, turn, rect)
 	}
 	return rect, true
 }

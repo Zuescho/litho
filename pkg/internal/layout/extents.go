@@ -28,8 +28,8 @@ func (e *engine) extents(rb *box, n int) (map[string]typeset.Rect, map[string]fl
 						Width:  max(b.borderW()-b.pd[css.Left]-b.pd[css.Right], 0),
 						Height: max(b.borderH()-b.pd[css.Top]-b.pd[css.Bottom], 0),
 					}
-					if e.turn != css.HorizontalTB {
-						r = turnRect(e.box(d.Page-1), e.turn, r)
+					if turn := e.pageTurn(d.Page - 1); turn != css.HorizontalTB {
+						r = turnRect(e.box(d.Page-1), turn, r)
 					}
 					out[b.id] = r
 					if sl := trailingSlack(b); sl > 0 {

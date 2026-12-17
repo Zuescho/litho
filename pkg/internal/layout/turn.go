@@ -179,6 +179,38 @@ func turnedOptions(opts Options, wm css.WritingMode) Options {
 	return opts
 }
 
+// pageModeOptions returns opts for a document whose pages state the
+// writing mode of their flow ([Options.PageModes]): each page box of a
+// vertical writing mode is turned as [turnBox] turns it, its page laid
+// out as a horizontal one and turned back onto the paper once laid out
+// ([engine.turnPage]); a page box of horizontal-tb is the paper as it is.
+func pageModeOptions(opts Options) Options {
+	turn := func(pb PageBox) PageBox {
+		if pb.WritingMode.Vertical() {
+			return turnBox(pb, pb.WritingMode)
+		}
+		return pb
+	}
+	opts.Page = turn(opts.Page)
+	if at := opts.PageAt; at != nil {
+		opts.PageAt = func(i int) PageBox { return turn(at(i)) }
+	}
+	if pf := opts.PageFor; pf != nil {
+		opts.PageFor = func(info PageInfo) PageBox { return turn(pf(info)) }
+	}
+	return opts
+}
+
+// pageTurn returns the writing mode page p turns its flow by onto the
+// paper: its box's under [Options.PageModes], the document's principal
+// one otherwise; HorizontalTB for a page laid out on the paper as it is.
+func (e *engine) pageTurn(p int) css.WritingMode {
+	if !e.opts.PageModes {
+		return e.turn
+	}
+	return e.box(p).WritingMode
+}
+
 // turnBox returns the page box pb of the paper as the flow of a document
 // of the vertical writing mode wm lays out on it: its sides turned as
 // [turnSides] turns a box's.
@@ -238,20 +270,20 @@ func turnRect(pb PageBox, wm css.WritingMode, r typeset.Rect) typeset.Rect {
 	return typeset.Rect{X: min(x0, x1), Y: min(y0, y1), Width: math.Abs(x1 - x0), Height: math.Abs(y1 - y0)}
 }
 
-// turnPage turns the page pg, laid out on the turned page box pb, onto
-// the paper: the sheet's background and marks before index from, drawn
-// on the turned sheet, and the content from that index on, drawn on the
-// turned page box, go into groups that turn them, but the page-margin
-// content in paper, laid out on the paper itself; the page takes the
-// paper's size.
-func (e *engine) turnPage(pg *typeset.Page, pb PageBox, from int, paper map[typeset.Fragment]bool) {
+// turnPage turns the page pg, laid out on the page box pb turned for the
+// writing mode wm, onto the paper: the sheet's background and marks
+// before index from, drawn on the turned sheet, and the content from that
+// index on, drawn on the turned page box, go into groups that turn them,
+// but the page-margin content in paper, laid out on the paper itself; the
+// page takes the paper's size.
+func (e *engine) turnPage(pg *typeset.Page, pb PageBox, wm css.WritingMode, from int, paper map[typeset.Fragment]bool) {
 	sheet := pb
 	sheet.Width, sheet.Height = pb.Width+float64(2*pb.Bleed), pb.Height+float64(2*pb.Bleed)
 	out := make([]typeset.Fragment, 0, len(pg.Content))
 	if from > 0 {
-		out = append(out, &typeset.Group{Transform: turnMatrix(sheet, e.turn), Opacity: 1, Content: pg.Content[:from:from]})
+		out = append(out, &typeset.Group{Transform: turnMatrix(sheet, wm), Opacity: 1, Content: pg.Content[:from:from]})
 	}
-	m := turnMatrix(pb, e.turn)
+	m := turnMatrix(pb, wm)
 	for i := from; i < len(pg.Content); {
 		if paper[pg.Content[i]] {
 			out = append(out, pg.Content[i])

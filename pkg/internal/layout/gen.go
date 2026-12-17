@@ -343,6 +343,11 @@ func itemBody(l *typeset.StructElem) *typeset.StructElem {
 // wraps its runs of table boxes in anonymous tables and its inline runs in
 // anonymous blocks.
 func (e *engine) genChildren(b *box, children []*Node, ctx genCtx) {
+	if e.opts.PageModes && b.st.Page != "" {
+		// A block that names its pages lays its content in its own
+		// writing mode, which its pages turn ([Options.PageModes]).
+		ctx.vertical, ctx.frame = b.st.WritingMode.Vertical(), b.st.WritingMode
+	}
 	ortho := !ctx.vertical && b.st.WritingMode.Vertical() && orthoEligible(b)
 	if ctx.vertical && e.opts.BrowserRules && b.st.WritingMode == css.HorizontalTB && orthoEligible(b) {
 		// A horizontal box inside a vertical flow roots an orthogonal flow

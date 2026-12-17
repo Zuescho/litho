@@ -70,6 +70,62 @@ func TestTurn_OfficeVerticalRoot(t *testing.T) {
 	}
 }
 
+// TestTurn_PageModes lays each named page out in the writing mode its
+// page box states ([Options.PageModes]), as a word processor lays each
+// section in its own text direction: the vertical-rl section's block
+// flow runs from the right edge of a turned page, the horizontal one
+// after it down a page of the paper as it is, whatever the root's mode.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-vertical-text prints in Word its tbRl section on a
+//     landscape page in columns from the right, and the lrTb section after
+//     it on a portrait page in horizontal lines.
+func TestTurn_PageModes(t *testing.T) {
+	t.Parallel()
+	named := func(name string) func(*css.Style) { return func(s *css.Style) { s.Page = name } }
+	section := func(mode css.WritingMode, name string, c css.Color) *Node {
+		st := sty(named(name))
+		st.WritingMode = mode
+		return el(st, el(sty(height(2), bg(c))))
+	}
+	for _, rootMode := range []css.WritingMode{css.VerticalRL, css.HorizontalTB} {
+		root := el(sty(func(s *css.Style) { s.WritingMode = rootMode }),
+			section(css.VerticalRL, "v", lime), section(css.HorizontalTB, "h", blue), section(css.VerticalRL, "v2", lime))
+		pf := func(info PageInfo) PageBox {
+			pb := page(6, 4)
+			if info.Name != "h" {
+				pb.WritingMode = css.VerticalRL
+			}
+			return pb
+		}
+		res := runWith(t, root, Options{Page: pf(PageInfo{Name: "v"}), PageFor: pf, PageModes: true})
+		if len(res.Pages) != 3 {
+			t.Fatalf("root %v: %d pages, want 3", rootMode, len(res.Pages))
+		}
+		for i, pg := range res.Pages {
+			if pg.Width != px(6) || pg.Height != px(4) {
+				t.Errorf("root %v: page %d of %v by %v, want the paper's", rootMode, i+1, pg.Width, pg.Height)
+			}
+		}
+		assertPixels(t, res, 1, `
+			____GG
+			____GG
+			____GG
+			____GG`)
+		assertPixels(t, res, 2, `
+			BBBBBB
+			BBBBBB
+			______
+			______`)
+		assertPixels(t, res, 3, `
+			____GG
+			____GG
+			____GG
+			____GG`)
+	}
+}
+
 // TestSetWritingMode checks that SetWritingMode gives a tree the writing
 // mode of its pages and of its turned boxes: horizontal nodes, a marker's
 // included, take a copy of their style in the mode around them, one copy
