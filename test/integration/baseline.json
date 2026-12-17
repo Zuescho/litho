@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T16:37:12Z",
+  "captured_at": "2026-12-17T18:37:43Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -46264,8 +46264,8 @@
     "libreoffice/xlsx": {
       "features": {
         "diff": {
-          "matched": 231,
-          "mismatched": 4,
+          "matched": 232,
+          "mismatched": 3,
           "skipped": 17,
           "metrics": {
             "convert_error": 0,
@@ -46494,11 +46494,11 @@
               "text_f1": 1
             },
             "chart2/chart_label_text_break.xlsx": {
-              "layout": 0.563,
+              "layout": 0.9569,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 1
             },
             "chart2/chart_pie2007.xlsx": {
@@ -47406,7 +47406,7 @@
               "text_f1": 1
             },
             "sc/preserve-whitespace.xlsx": {
-              "layout": 0.8685,
+              "layout": 0.852,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -48162,7 +48162,7 @@
           "unscored": {
             "chart2/invertIfNeg_bubble.xlsx": "unscored (dead end, other): A bubble series with sizes and no x or y values: Excel draws no bubble, and only the scales of the empty axes differ",
             "sc/MissingPathExternal.xlsx": "unscored: the reference draws Consolas-Bold, which no fixture font draws as it does",
-            "sc/NamedSheetViews.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.686, strict 1.000, outline recall 1.000",
+            "sc/NamedSheetViews.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.740, strict 1.000, outline recall 1.000",
             "sc/TableStyleTest.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does",
             "sc/bnc762542.xlsx": "unscored (dead end, invisible): A frame, three swatches and three labels on an otherwise empty A3 page, each within half a point of Excel's",
             "sc/cell-anchored-hidden-shapes.xlsx": "unscored: the reference draws PalatinoLinotype-BoldItalic, which no fixture font draws as it does",
@@ -48171,12 +48171,12 @@
             "sc/tdf130959.xlsx": "unscored (dead end, web): Excel for the web rewrites the workbook's links to URIs of its own, which litho does not copy",
             "sc/tdf137543.xlsx": "unscored: the reference draws Aptos-Narrow-Italic, which no fixture font draws as it does",
             "sc/tdf156814.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does",
-            "sc/tdf157689.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 2 against 2, text F1 1.000, link recall 1.000, layout 0.745, strict 1.000, outline recall 1.000",
+            "sc/tdf157689.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does",
             "sc/tdf161301.xlsx": "unscored: the reference draws PMingLiU, which no fixture font draws as it does; pages 2 against 2, text F1 0.000, link recall 1.000, layout 0.897, strict 1.000, outline recall 1.000",
-            "sc/tdf162093.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does; pages 2 against 2, text F1 1.000, link recall 1.000, layout 0.497, strict 0.500, outline recall 1.000",
-            "sc/tdf162948.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.636, strict 1.000, outline recall 1.000",
+            "sc/tdf162093.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does; pages 2 against 2, text F1 1.000, link recall 1.000, layout 0.642, strict 0.500, outline recall 1.000",
+            "sc/tdf162948.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.652, strict 1.000, outline recall 1.000",
             "sc/tdf162963_TableWithTotalsEnabled.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does",
-            "sc/tdf165180_date1904.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 0.857, link recall 1.000, layout 0.725, strict 1.000, outline recall 1.000"
+            "sc/tdf165180_date1904.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does"
           }
         },
         "targets": {
@@ -54851,8 +54851,8 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 169,
-          "mismatched": 5,
+          "matched": 170,
+          "mismatched": 4,
           "skipped": 21,
           "metrics": {
             "convert_error": 0,
@@ -55881,7 +55881,7 @@
               "text_f1": 0.9406
             },
             "para-text-alignment": {
-              "layout": 0.4744,
+              "layout": 0.6294,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55937,12 +55937,12 @@
               "text_f1": 1
             },
             "sections-docgrid": {
-              "layout": 0.368,
+              "layout": 0.962,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.3333,
-              "text_f1": 0.566
+              "strict": 1,
+              "text_f1": 0.9367
             },
             "sections-gutter-top-rtl": {
               "layout": 0.9832,
@@ -115460,8 +115460,8 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 169,
-          "mismatched": 6,
+          "matched": 171,
+          "mismatched": 4,
           "skipped": 10,
           "metrics": {
             "convert_error": 0,
@@ -115474,11 +115474,11 @@
           },
           "scores": {
             "integration/stress020.xlsx": {
-              "layout": 0.6216,
+              "layout": 0.854,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 0.5,
               "text_f1": 1
             },
             "openxml4j/50154.xlsx": {
@@ -115650,12 +115650,12 @@
               "text_f1": 0.9762
             },
             "spreadsheet/49273.xlsx": {
-              "layout": 0.8453,
+              "layout": 0.851,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8435
+              "text_f1": 0.8652
             },
             "spreadsheet/49325.xlsx": {
               "layout": 0.9467,
