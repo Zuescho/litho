@@ -11,7 +11,7 @@ import (
 
 func TestSetWritingMode_TurnsCellsAndTextBoxes(t *testing.T) {
 	t.Parallel()
-	for dir, want := range map[string]css.WritingMode{"btLr": css.SidewaysLR, "tbRl": css.VerticalRL, "tbLrV": css.VerticalLR, "lrTb": css.HorizontalTB, "": css.HorizontalTB} {
+	for dir, want := range map[string]css.WritingMode{"btLr": css.SidewaysLR, "tbRl": css.VerticalRL, "vert": css.SidewaysRL, "tbLrV": css.VerticalLR, "lrTb": css.HorizontalTB, "": css.HorizontalTB} {
 		st := css.Initial()
 		setWritingMode(st, dir)
 		if st.WritingMode != want {
