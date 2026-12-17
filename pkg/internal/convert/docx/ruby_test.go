@@ -63,3 +63,23 @@ func TestRuby_DrawsBaseAndAnnotation(t *testing.T) {
 		}
 	}
 }
+
+// TestRuby_TextTakesHps locks that the runs of ruby text take the size
+// w:hps states, whatever their own w:sz says, and that the base keeps its
+// runs' size.
+func TestRuby_TextTakesHps(t *testing.T) {
+	body := `<w:p><w:r><w:ruby><w:rubyPr><w:hps w:val="10"/><w:hpsRaise w:val="18"/><w:hpsBaseText w:val="24"/></w:rubyPr>` +
+		`<w:rt><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>ab</w:t></w:r></w:rt>` +
+		`<w:rubyBase><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>XY</w:t></w:r></w:rubyBase></w:ruby></w:r>` +
+		`<w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>after</w:t></w:r></w:p>`
+	b := build(t, body, nil)
+	sizes := map[string]float64{}
+	for _, n := range find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+		sizes[n.Text] = n.Style.FontSize
+	}
+	for text, want := range map[string]float64{"ab": 5, "XY": 12, "after": 12} {
+		if got := sizes[text]; got != want {
+			t.Errorf("%q at %v points, want %v", text, got, want)
+		}
+	}
+}

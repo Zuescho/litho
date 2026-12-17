@@ -1800,6 +1800,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		props = props.merge(new(d.styles.charStyle(direct.style)))
 	}
 	props = props.merge(direct)
+	if d.rubySize != nil {
+		props = props.merge(&runProps{size: d.rubySize, sizeCs: d.rubySize})
+	}
 	hidden := boolOf(props.vanish)
 	rs := inlineOf(ps)
 	d.applyRun(&rs, props, lineMult)
@@ -2036,12 +2039,16 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 // says (17.3.3.26, 17.18.73 ST_RubyAlign): centred by default and under
 // center, its gaps spread under distributeLetter, its gaps and half a
 // gap at each end under distributeSpace, from the start under left; right
-// and rightVertical are centred. The runs keep their own sizes: w:hps and
-// w:hpsBaseText repeat them, and w:hpsRaise, the annotation's distance
-// above the base, is not applied.
+// and rightVertical are centred. The runs of the annotation take the size
+// w:hps states (17.3.3, Phonetic Guide Text Font Size), whatever their
+// own w:sz says; those of the
+// base keep their own sizes, which w:hpsBaseText repeats. w:hpsRaise, the
+// annotation's distance above the base, is not applied.
 //
 // # Corpus evidence
 //
+//   - poi/docx: integration/stress019.docx prints its ruby text of runs
+//     of 12 points at the w:hps of 5 points.
 //   - litho/docx: intl-ruby prints its annotations over their bases,
 //     centred under center and distributeSpace, spread under
 //     distributeLetter, from the start under left.
@@ -2063,7 +2070,13 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	if len(base) == 0 {
 		return
 	}
+	pr := c.Child(w, "rubyPr")
+	outer := d.rubySize
+	if v, ok := ooxml.Measure(attrOr(pr.Child(w, "hps"), "val"), 0.5); ok && v > 0 {
+		d.rubySize = new(min(v, maxFontSize))
+	}
 	annot := collect(c.Child(w, "rt"))
+	d.rubySize = outer
 	if len(annot) == 0 {
 		for _, n := range base {
 			sink.add(n)
@@ -2071,7 +2084,7 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 		return
 	}
 	align := css.RubyCenter
-	switch attrOr(c.Child(w, "rubyPr").Child(w, "rubyAlign"), "val") {
+	switch attrOr(pr.Child(w, "rubyAlign"), "val") {
 	case "distributeLetter":
 		align = css.RubySpaceBetween
 	case "distributeSpace":

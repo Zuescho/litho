@@ -258,6 +258,10 @@ type document struct {
 	// to its cell margins are built ([fixedFloor]): their text breaks
 	// between its letters, a letter alone on a line.
 	narrow bool
+	// rubySize is the font size in points of the ruby text being built,
+	// its w:hps, which every run of the w:rt takes ([document.ruby]); nil
+	// outside ruby text and for a ruby that states none.
+	rubySize *float64
 	// runSeq counts the runs built, which places a run among them
 	// ([document.recordRunRef]).
 	runSeq int
