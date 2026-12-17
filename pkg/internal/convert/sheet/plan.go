@@ -579,10 +579,16 @@ func (g *grid) empty(ctx context.Context, a Range) bool {
 		}
 		cells := row.Cells
 		j := sort.Search(len(cells), func(j int) bool { return cells[j].Column >= a.FirstColumn })
+		from := j
 		for ; j < len(cells) && cells[j].Column <= a.LastColumn; j++ {
 			if c := &cells[j]; g.shows(c) && !g.colHidden(c.Column) {
 				return false
 			}
+		}
+		if g.doc.ExcelRules && visible(row.Style) && j-from < a.LastColumn-a.FirstColumn+1 {
+			// Excel paints a formatted row's fill or border in the cells
+			// without a record ([grid.paintedRowAbove]).
+			return false
 		}
 	}
 	for k := range g.sh.Drawings {

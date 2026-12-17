@@ -1,6 +1,7 @@
 package sheet
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -17,6 +18,7 @@ import (
 func TestUsedRange_FormattedColumns(t *testing.T) {
 	fill := &Style{Fill: Fill{Color: css.Color{R: 1, G: 1, A: 1}}}
 	border := &Style{Border: [4]Border{{Line: LineSolid, Width: 1}}}
+	top := &Style{Align: Alignment{Vertical: VTop}}
 	run := func(from, to int, st *Style) []Cell {
 		var cells []Cell
 		for c := from; c <= to; c++ {
@@ -40,10 +42,15 @@ func TestUsedRange_FormattedColumns(t *testing.T) {
 		{"fills in the first row, Excel", append([]Cell{numCell(0, 1, nil)}, run(1, 5, fill)...), nil, true, 5},
 		{"an empty string, Excel", []Cell{numCell(0, 1, nil), {Column: 7, EmptyText: true}}, nil, true, 7},
 		{"an empty string, Calc", []Cell{numCell(0, 1, nil), {Column: 7, EmptyText: true}}, nil, false, 7},
+		{"an empty top-aligned cell, Excel", []Cell{numCell(0, 1, nil)}, []Cell{{Column: 13, Style: top}}, true, 0},
+		{"an empty top-aligned cell under a filled row, Excel", []Cell{numCell(0, 1, nil)}, []Cell{{Column: 13, Style: top}}, true, 13},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: tc.first}}}
+			if strings.Contains(tc.name, "filled row") {
+				sh.Rows[0].Style = fill
+			}
 			if tc.second != nil {
 				sh.Rows = append(sh.Rows, Row{Index: 1, Cells: tc.second})
 			}
@@ -136,5 +143,36 @@ func TestUsedRange_EmptyMerges(t *testing.T) {
 		if ok != excel || excel && (u.LastRow != 2 || u.LastColumn != 4) {
 			t.Errorf("Excel rules %t: used range %+v, %t", excel, u, ok)
 		}
+	}
+}
+
+// TestConvert_FilledRowPrintsItsColumns locks the pages of a sheet whose
+// first row has a filled format, under Excel's rules: an empty formatted
+// cell right of the values takes the range to its column, and the pages
+// of those columns print, blank but for the row's fill
+// ([grid.paintedRowAbove]). Without the fill they do not.
+func TestConvert_FilledRowPrintsItsColumns(t *testing.T) {
+	fill := &Style{Fill: Fill{Color: css.Color{R: 1, G: 1, A: 1}}}
+	top := &Style{Align: Alignment{Vertical: VTop}}
+	for _, tc := range []struct {
+		name  string
+		style *Style
+		want  int
+	}{
+		{"filled", fill, 2},
+		{"plain", nil, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sh := &Sheet{Name: "S", Rows: []Row{
+				{Index: 0, Style: tc.style, Cells: []Cell{numCell(0, 1, nil)}},
+				{Index: 6, Cells: []Cell{numCell(0, 7, nil), {Column: 13, Style: top}}},
+			}}
+			doc := newDoc(sh)
+			doc.ExcelRules = true
+			out := convert(t, doc, office.Options{})
+			if len(out.Pages) != tc.want {
+				t.Errorf("%d pages, want %d", len(out.Pages), tc.want)
+			}
+		})
 	}
 }

@@ -500,7 +500,7 @@ func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 			}
 		}
 	}
-	dataLast, attrLast := -1, -1
+	dataLast, attrLast, recordLast := -1, -1, -1
 	for _, ri := range g.rowOrder {
 		row := g.rows[ri]
 		for i := range row.Cells {
@@ -508,6 +508,7 @@ func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 			if c.Column < 0 || c.Column >= maxColumns {
 				continue
 			}
+			recordLast = max(recordLast, c.Column)
 			switch {
 			case hasContent(c) || c.EmptyText:
 				dataLast = max(dataLast, c.Column)
@@ -523,6 +524,9 @@ func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 	}
 	if attrLast > dataLast {
 		u.LastColumn = max(u.LastColumn, g.attrColumns(dataLast, attrLast))
+	}
+	if excel && recordLast > u.LastColumn && g.paintedRowAbove(u.LastRow) {
+		u.LastColumn = recordLast
 	}
 	for i := range g.sh.Drawings {
 		if r, ok := g.drawingCells(ctx, &g.sh.Drawings[i]); ok {
@@ -551,6 +555,31 @@ func (g *grid) usedRange(ctx context.Context, single bool) (Range, bool) {
 		u.LastColumn = g.extendPrint(u.LastColumn, 0, u.LastRow)
 	}
 	return u, true
+}
+
+// paintedRowAbove reports a row at or above last whose format paints its
+// cells, a fill or a border, as Excel prints them across the columns of
+// the used range: Excel then takes the range to the last cell the sheet
+// stores, empty ones with a format included ([grid.usedRange]), the row's
+// paint making the pages of those columns hold something.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x72 and x75, A1 and A7 holding values, print columns J
+//     to N on a second page, blank but for row 1's fill, when row 1 has a
+//     filled row format and N7 or N9 is an empty cell of a top-aligned
+//     format; the empty N7 without the fill, the fill without a cell past
+//     A, and the empty A60 under the fill print column A, rows 1 to 7.
+//   - poi/xlsx: spreadsheet/FormatConditionTests.xlsx prints its Tests
+//     sheet, row 1 filled, values to D and an empty top-aligned H7, on a
+//     fourth page of columns E to H, blank but for row 1's fill.
+func (g *grid) paintedRowAbove(last int) bool {
+	for _, ri := range g.rowOrder {
+		if ri <= last && visible(g.rows[ri].Style) {
+			return true
+		}
+	}
+	return false
 }
 
 // columnsStop is the run of columns formatted alike right of the last
