@@ -10,6 +10,11 @@ const (
 	ClipPaddingBox ClipBox = iota
 	ClipBorderBox
 	ClipContentBox
+	// ClipContentTopBottom is the content box at the top and bottom and
+	// the padding box at the sides, which no keyword names: where Word
+	// cuts the text a text box has no room for, at its top and bottom
+	// insets and at its sides' borders.
+	ClipContentTopBottom
 )
 
 // ClipMargin is the overflow-clip-margin property (CSS Overflow 4, 3.2):

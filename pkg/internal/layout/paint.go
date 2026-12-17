@@ -478,10 +478,13 @@ func (p *painter) clipPath(b *box) *typeset.Path {
 	switch cm.Box {
 	case css.ClipPaddingBox:
 		pr, pradii = insetRect(r, radii, b.bd)
-	case css.ClipContentBox:
+	case css.ClipContentBox, css.ClipContentTopBottom:
 		var d [4]float64
 		for i := range d {
 			d[i] = b.bd[i] + b.pd[i]
+		}
+		if cm.Box == css.ClipContentTopBottom {
+			d[css.Left], d[css.Right] = b.bd[css.Left], b.bd[css.Right]
 		}
 		pr, pradii = insetRect(r, radii, d)
 	case css.ClipBorderBox:
