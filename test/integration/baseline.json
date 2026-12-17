@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T20:25:08Z",
+  "captured_at": "2026-12-17T22:18:40Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -54881,7 +54881,7 @@
               "text_f1": 1
             },
             "altchunks": {
-              "layout": 0.6149,
+              "layout": 0.6152,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56283,7 +56283,7 @@
           }
         },
         "robustness": {
-          "matched": 260,
+          "matched": 261,
           "mismatched": 0,
           "skipped": 0,
           "outcomes": {
@@ -56336,6 +56336,7 @@
             "glossary-document": "pass",
             "headers-content": "pass",
             "headers-first-even-odd": "pass",
+            "hostile-altchunk-data-pictures": "pass",
             "hostile-binding-visits": "pass",
             "hostile-check-boxes": "pass",
             "hostile-deep-content-controls": "pass",
@@ -102356,7 +102357,7 @@
             "dead_end": 1,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 12,
-            "pages_equal": 105,
+            "pages_equal": 106,
             "reference_fonts_missing": 11,
             "reference_undrawn": 0
           },
@@ -103106,12 +103107,12 @@
               "text_f1": 0.995
             },
             "integration/stress012.docx": {
-              "layout": 0.3002,
+              "layout": 0.4753,
               "link_recall": 1,
               "outline_recall": 0,
-              "pages": 0.75,
+              "pages": 1,
               "strict": 0,
-              "text_f1": 0.6323
+              "text_f1": 0.9184
             },
             "integration/stress017.docx": {
               "layout": 0.9445,
@@ -115460,8 +115461,8 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 172,
-          "mismatched": 3,
+          "matched": 173,
+          "mismatched": 2,
           "skipped": 10,
           "metrics": {
             "convert_error": 0,
@@ -115554,7 +115555,7 @@
               "text_f1": 0.9091
             },
             "spreadsheet/45544.xlsx": {
-              "layout": 0.7332,
+              "layout": 0.7573,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
