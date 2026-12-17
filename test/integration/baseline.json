@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T18:37:43Z",
+  "captured_at": "2026-12-17T19:49:24Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -115460,15 +115460,15 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 171,
-          "mismatched": 4,
+          "matched": 172,
+          "mismatched": 3,
           "skipped": 10,
           "metrics": {
             "convert_error": 0,
             "dead_end": 2,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 8,
-            "pages_equal": 174,
+            "pages_equal": 175,
             "reference_fonts_missing": 8,
             "reference_undrawn": 0
           },
@@ -116658,12 +116658,12 @@
               "text_f1": 1
             },
             "spreadsheet/ElapsedFormatTests.xlsx": {
-              "layout": 0.9315,
+              "layout": 0.9312,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9924
+              "text_f1": 0.9993
             },
             "spreadsheet/ExcelPivotTableSample.xlsx": {
               "layout": 0.9865,
@@ -116698,20 +116698,20 @@
               "text_f1": 1
             },
             "spreadsheet/FormatChoiceTests.xlsx": {
-              "layout": 0.9222,
+              "layout": 0.9241,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9795
+              "text_f1": 1
             },
             "spreadsheet/FormatConditionTests.xlsx": {
-              "layout": 0.6969,
+              "layout": 0.9351,
               "link_recall": 1,
               "outline_recall": 1,
-              "pages": 0.75,
-              "strict": 0.75,
-              "text_f1": 0.7444
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
             },
             "spreadsheet/FormatKM.xlsx": {
               "layout": 0.9617,
@@ -116746,12 +116746,12 @@
               "text_f1": 1
             },
             "spreadsheet/GeneralFormatTests.xlsx": {
-              "layout": 0.9456,
+              "layout": 0.945,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9917
+              "text_f1": 1
             },
             "spreadsheet/GroupTest.xlsx": {
               "layout": 0.9738,
@@ -116818,12 +116818,12 @@
               "text_f1": 0.9906
             },
             "spreadsheet/NumberFormatTests.xlsx": {
-              "layout": 0.9522,
+              "layout": 0.9537,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9919
+              "text_f1": 1
             },
             "spreadsheet/RepeatingRowsCols.xlsx": {
               "layout": 0.9627,
