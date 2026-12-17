@@ -81,14 +81,34 @@ func setWrapGap(st *css.Style, dist [4]float64) {
 // text boxes id (MS-ODRAWXML, 2.3.4: wps:txbx id holds the chain's
 // content, link 0; wps:linkedTxbx id and seq name the others). A link
 // is h tall, its content never growing it, as Writer imports a linked
-// box, and cuts the text that overflows it, as Word prints the last
-// link of a chain.
+// box, and cuts the text that overflows it ([cutAtInsets]), as Word
+// prints the last link of a chain.
 func setChain(st *css.Style, id string, seq int, h float64) {
 	st.Chain = id
 	st.ChainIndex = max(seq, 0)
 	st.Height = css.Pts(max(h, 0))
 	st.MinHeight = css.Pts(0)
-	st.Overflow = css.OverflowHidden
+	cutAtInsets(st)
+}
+
+// cutAtInsets makes the text box st cut the text it has no room for at
+// its top and bottom insets and at its sides' borders, as Word prints a
+// text box of a fixed height.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx O15Conformance/WD/CommentExTest/.../Comment042.docx:
+//     Word cuts the dozen lines of a text box from 99.01 to 155.26
+//     points, of insets 3.6 points at its top and bottom and 7.2 at its
+//     sides and a 0.75-point outline, between 102.77 and 151.55, and
+//     at 112.05 where the box starts at 111.75.
+//   - probe, docx: Word cuts the text a chain of three linked 100-point
+//     boxes of 20-point bottom insets cannot hold at 172.05 points in the
+//     last link, which runs from 92.5 to 192.5, a 14-point line from
+//     165.8 drawn in part above the cut.
+func cutAtInsets(st *css.Style) {
+	st.SetClipOnly()
+	st.OverflowClipMargin = css.ClipMargin{Box: css.ClipContentTopBottom}
 }
 
 // strokeBorders paints the borders of st as Writer prints them, each

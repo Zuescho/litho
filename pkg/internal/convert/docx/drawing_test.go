@@ -900,8 +900,8 @@ func TestTextBox_FitToText(t *testing.T) {
 		if tc.fitted && (st.Height.Kind == css.Points || st.Overflow != css.OverflowVisible) {
 			t.Errorf("%s: height %v, overflow %v, want auto and visible", tc.name, st.Height, st.Overflow)
 		}
-		if !tc.fitted && (st.Height != css.Pts(100) || st.Overflow != css.OverflowHidden) {
-			t.Errorf("%s: height %v, overflow %v, want 100 points and hidden", tc.name, st.Height, st.Overflow)
+		if !tc.fitted && (st.Height != css.Pts(100) || !st.ClipOnly() || st.OverflowClipMargin.Box != css.ClipContentTopBottom) {
+			t.Errorf("%s: height %v, clip %v at %v, want 100 points and a clip at the top and bottom insets", tc.name, st.Height, st.ClipOnly(), st.OverflowClipMargin)
 		}
 	}
 }

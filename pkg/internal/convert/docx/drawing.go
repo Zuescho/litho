@@ -1028,14 +1028,14 @@ func turned(spPr *ooxml.Element) bool {
 //   - openxmlsdk/docx O15Conformance/WD/CommentExTest/.../Comment042.docx:
 //     Word prints two text boxes of 56.25 points, holding a dozen lines
 //     and stating vertOverflow overflow, at that height, their text cut
-//     at their bottom border.
+//     at their bottom inset ([cutAtInsets]).
 //   - libreoffice/docx layout/tdf124600.docx: Word prints a text box of
 //     21 points, whose one line and space after it take 32.6, 21 points
 //     tall.
 func keepExtent(n *layout.Node, h float64) {
 	n.Style.MinHeight = css.Pts(0)
 	n.Style.Height = css.Pts(max(h, 0))
-	n.Style.Overflow = css.OverflowHidden
+	cutAtInsets(n.Style)
 }
 
 // textBox builds a text box of w by h points: an inline block holding the
