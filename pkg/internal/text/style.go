@@ -110,6 +110,17 @@ type Style struct {
 	// NO-BREAK SPACE and a few script-specific separators), in points. It
 	// may be negative; its magnitude is at most 1000.
 	WordSpacing float64
+	// GridSpace is added after every character cluster, in points, once,
+	// whatever its width, as Word spaces the characters of a document grid
+	// of lines and characters. It may be negative; its magnitude is at
+	// most 1000. [Fonts.Layout] ignores it.
+	GridSpace float64
+	// GridCell sets every character cluster that starts with a wide or
+	// fullwidth character in the whole cells of this width, in points, its
+	// drawing centred in them, as Word snaps characters to a character
+	// grid (see snapToCells), in a horizontal line; 0 for none, else at
+	// most 1000. [Fonts.Layout] ignores it.
+	GridCell float64
 	// Scale scales the glyphs horizontally, the Office formats' text
 	// scale: [Fonts.Shape] shapes at the natural advances, lays the
 	// paragraph out at the scaled ones and writes each run's glyph
@@ -118,14 +129,14 @@ type Style struct {
 	// natural width; otherwise it lies in [typeset.MinHScale,
 	// typeset.MaxHScale]. [Fonts.Layout] ignores it.
 	Scale float64
+	// Settings holds the font settings few runs set, nil for none: a
+	// style that sets none costs no more than a pointer.
+	Settings *FontSettings
 	// NoKerning shapes the run without the font's kerning, CSS
 	// font-kerning: none (CSS Fonts 4, 6.3): the shaper is handed the kern
 	// feature at 0, which turns off the GPOS kern feature and the kern
 	// table alike. The default kerns.
 	NoKerning bool
-	// Settings holds the font settings few runs set, nil for none: a
-	// style that sets none costs no more than a pointer.
-	Settings *FontSettings
 	// WordMetrics gives the line box of a run the vertical metrics Word
 	// lays a Microsoft face out with when a metric-compatible stand-in
 	// draws the face the style names, as Word prints WordprocessingML:
@@ -152,17 +163,6 @@ type Style struct {
 	// the characters of a run: once after any other (see wideCluster).
 	// [Fonts.Layout] ignores it.
 	WideLetterSpacing bool
-	// GridSpace is added after every character cluster, in points, once,
-	// whatever its width, as Word spaces the characters of a document grid
-	// of lines and characters. It may be negative; its magnitude is at
-	// most 1000. [Fonts.Layout] ignores it.
-	GridSpace float64
-	// GridCell sets every character cluster that starts with a wide or
-	// fullwidth character in the whole cells of this width, in points, its
-	// drawing centred in them, as Word snaps characters to a character
-	// grid (see snapToCells), in a horizontal line; 0 for none, else at
-	// most 1000. [Fonts.Layout] ignores it.
-	GridCell float64
 	// WordBold widens each ideograph of a run drawn in synthetic bold by
 	// [wordBoldWidening] of its size, as Word sets the bold it synthesises
 	// (see widenBold). [Fonts.Layout] ignores it.
