@@ -634,3 +634,31 @@ func TestAltChunk_ListSpacing(t *testing.T) {
 		t.Errorf("items %v missing", want)
 	}
 }
+
+// TestAltChunk_NamesItsOwnDocument checks that a chunk whose part is the
+// document that imports it is left out with a warning, not imported
+// again and again.
+func TestAltChunk_NamesItsOwnDocument(t *testing.T) {
+	t.Parallel()
+	files := pkgFiles(`<w:p><w:r><w:t>once</w:t></w:r></w:p><w:altChunk r:id="rIdS"/>`, nil)
+	files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="document.xml"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range d.body(d.root) {
+		root.Children = append(root.Children, d.sectionNode(s, nil))
+	}
+	if n := strings.Count(textOf(root), "once"); n != 1 {
+		t.Errorf("document printed %d times, want once", n)
+	}
+	if len(d.warnings) == 0 {
+		t.Errorf("no warning of the chunk left out")
+	}
+}
