@@ -1,0 +1,162 @@
+ruby-position above, 12 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
+ruby-position above, 20 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
+ruby-position below, 12 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
+ruby-position below, 20 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
+ruby-position inter-character, 12 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
+ruby-position inter-character, 20 pt
+left
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+center
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+right
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-letter
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+distribute-space
+前東京と東京都と上の後。
+とうきょう とう ㄕㄤˋ
+前HTMLとinternationalの後。
+HyperText Markup Language i18n
+比較の行です。
