@@ -605,16 +605,16 @@ func linePitch(sp *ooxml.Element) float64 {
 	return 0
 }
 
-// charGrid returns how the document grid of the section sp sets the
-// characters of its lines (17.6.5 docGrid, 17.18.14 ST_DocGrid), on a
-// text area width points wide, for a document of default run size base:
-// space, the room added after every character of a linesAndChars grid,
-// and cell, the width of a cell of a snapToChars grid, in points, both 0
-// for a grid of lines alone or none. charSpace adds 4096ths of a point
-// to base for the pitch of a character. A linesAndChars grid adds that
-// room, the charSpace alone, after every character, whatever its size; a
-// snapToChars line holds the whole number of such pitches that fit, and
-// its cells share its width equally.
+// sectionCharGrid returns how the document grid of the section sp sets
+// the characters of its lines (17.6.5 docGrid, 17.18.14 ST_DocGrid), on
+// a text area width points wide, for a document of default run size
+// base ([charGrid]), all 0 for a grid of lines alone or none. charSpace
+// adds 4096ths of a point to base for the pitch of a character, the
+// width an indent in character units counts on either grid. A
+// linesAndChars grid adds that room, the charSpace alone, after every
+// character, whatever its size; a snapToChars line holds the whole
+// number of such pitches that fit, and its cells share its width
+// equally.
 //
 // # Corpus evidence
 //
@@ -638,26 +638,48 @@ func linePitch(sp *ooxml.Element) float64 {
 //     apart at charSpace -1024 (45 cells of 10.40), 16-point ones 21.256
 //     at charSpace 0 (44 of 10.64), and 10.5-point ones one cell, 10.64,
 //     at charSpace 0, each centred in its cells.
-func charGrid(sp *ooxml.Element, width, base float64) (space, cell float64) {
+//   - probe, docx: grid-lac-pos, grid-lac-neg and grid-snap, leftChars 200
+//     and firstLineChars 100 at a default run size of 10.5 points: Word
+//     starts the first line 33.0, 30.5 and 30.75 points from the margin
+//     and the next 22.0, 20.25 and 20.8 at charSpace 2048, -1536 and
+//     -1024, three and two characters of 11.0, 10.125 and 10.25 points,
+//     not of 10.5; the snapped ideograph of grid-snap sits in the cells
+//     past the indent.
+func sectionCharGrid(sp *ooxml.Element, width, base float64) charGrid {
 	g := sp.Child(w, "docGrid")
 	kind := attrOr(g, "type")
 	if kind != "linesAndChars" && kind != "snapToChars" {
-		return 0, 0
+		return charGrid{}
 	}
 	cs, _ := ooxml.Int(attrOr(g, "charSpace"))
-	space = float64(float64(cs) / 4096)
+	space := float64(float64(cs) / 4096)
 	pitch := base + space
 	if !(pitch >= minGridPitch) || !(width >= pitch) {
-		return 0, 0
+		return charGrid{}
 	}
 	if kind == "linesAndChars" {
-		return space, 0
+		return charGrid{space: space, char: pitch}
 	}
-	return 0, width / math.Floor(width/pitch+1e-9)
+	return charGrid{cell: width / math.Floor(width/pitch+1e-9), char: pitch}
+}
+
+// charGrid is how a document grid sets the characters of a line, in
+// points, each 0 for none.
+type charGrid struct {
+	// space is the room added after every character of a linesAndChars
+	// grid ([css.Office.GridSpace]).
+	space float64
+	// cell is the width of a cell of a snapToChars grid
+	// ([css.Office.GridCell]).
+	cell float64
+	// char is the width of the character an indent in character units
+	// counts hundredths of on either grid (17.3.1.12 ind leftChars), in
+	// place of the default run size.
+	char float64
 }
 
 // minGridPitch is the narrowest character pitch, in points, a character
-// grid is laid out with ([charGrid]); a charSpace that takes the pitch
+// grid is laid out with ([sectionCharGrid]); a charSpace that takes the pitch
 // below it leaves the characters as they are. Anti-DoS guard, not
 // spec-mandated: a pitch near zero would set a line of thousands of
 // cells.
@@ -731,14 +753,14 @@ func (d *document) body(root *ooxml.Element) []*section {
 		sects = append(sects, body.Child(w, "sectPr"))
 		next := func() {
 			d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
-			d.gridSpace, d.gridCell = 0, 0
+			d.charGrid = charGrid{}
 			d.noteSects = closed
 			if closed < len(grids) {
 				d.linePitch = grids[closed]
 				d.page = d.pageOf(sects[closed])
 				d.columned = columned(sects[closed])
 				d.noteSect = sects[closed]
-				d.gridSpace, d.gridCell = charGrid(sects[closed], d.page.contentWidth(), d.charUnit)
+				d.charGrid = sectionCharGrid(sects[closed], d.page.contentWidth(), d.charUnit)
 			}
 		}
 		next()
@@ -775,7 +797,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 	d.fillTOCs(secs)
 	d.inBody = false
 	d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
-	d.gridSpace, d.gridCell = 0, 0
+	d.charGrid = charGrid{}
 	// Name the pages: a continuous break keeps the page when its size
 	// does not change; any other break starts a page, where the first
 	// paragraph keeps only the part of its space before that the last

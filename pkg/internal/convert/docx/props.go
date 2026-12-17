@@ -565,9 +565,15 @@ type tabSpec struct {
 // paraProps are the paragraph properties the converter reads (ECMA-376
 // Part 1, 17.3.1), each nil when not specified at their level.
 type paraProps struct {
-	style                                     string
-	jc                                        *string
-	indLeft, indRight, firstLine              *float64
+	style                        string
+	jc                           *string
+	indLeft, indRight, firstLine *float64
+	// leftChars, rightChars and firstChars are indLeft, indRight and
+	// firstLine in hundredths of a character when the indent is in
+	// character units (17.3.1.12 ind leftChars), nil when it is in twips:
+	// a document grid sets the width of that character
+	// ([charGrid]).
+	leftChars, rightChars, firstChars         *float64
 	before, after, line                       *float64
 	beforeAuto, afterAuto                     *bool
 	lineRule                                  *string
@@ -622,10 +628,16 @@ func (p paraProps) merge(o *paraProps) paraProps {
 	if o.style != "" {
 		p.style = o.style
 	}
+	for _, f := range []struct{ dst, src, dstChars, srcChars **float64 }{
+		{&p.indLeft, &o.indLeft, &p.leftChars, &o.leftChars},
+		{&p.indRight, &o.indRight, &p.rightChars, &o.rightChars},
+		{&p.firstLine, &o.firstLine, &p.firstChars, &o.firstChars},
+	} {
+		if *f.src != nil {
+			*f.dst, *f.dstChars = *f.src, *f.srcChars
+		}
+	}
 	for _, f := range []struct{ dst, src **float64 }{
-		{&p.indLeft, &o.indLeft},
-		{&p.indRight, &o.indRight},
-		{&p.firstLine, &o.firstLine},
 		{&p.before, &o.before},
 		{&p.after, &o.after},
 		{&p.line, &o.line},
@@ -888,12 +900,12 @@ func (d *document) setCharUnit(size *float64) {
 //     22 and 33 points, which its twips state too.
 func (d *document) parseInd(c *ooxml.Element, p *paraProps) {
 	for _, a := range []struct {
-		names []string
-		dst   **float64
-	}{{[]string{"start", "left"}, &p.indLeft}, {[]string{"end", "right"}, &p.indRight}} {
+		names     []string
+		dst, hund **float64
+	}{{[]string{"start", "left"}, &p.indLeft, &p.leftChars}, {[]string{"end", "right"}, &p.indRight, &p.rightChars}} {
 		for _, n := range a.names {
 			if v, ok := ooxml.Twips(attrOr(c, n)); ok {
-				*a.dst = new(v)
+				*a.dst, *a.hund = new(v), nil
 				break
 			}
 		}
@@ -905,29 +917,29 @@ func (d *document) parseInd(c *ooxml.Element, p *paraProps) {
 	chars := func(names ...string) (float64, bool) {
 		for _, n := range names {
 			if v, ok := ooxml.Int(attrOr(c, n)); ok && v != 0 {
-				v = max(-maxIndentChars, min(maxIndentChars, v))
-				return float64(float64(v)*unit) / 100, true
+				return float64(max(-maxIndentChars, min(maxIndentChars, v))), true
 			}
 		}
 		return 0, false
 	}
+	pts := func(v float64) *float64 { return new(float64(v*unit) / 100) }
 	if v, ok := chars("startChars", "leftChars"); ok {
-		p.indLeft = new(v)
+		p.indLeft, p.leftChars = pts(v), new(v)
 	}
 	if v, ok := chars("endChars", "rightChars"); ok {
-		p.indRight = new(v)
+		p.indRight, p.rightChars = pts(v), new(v)
 	}
 	if v, ok := ooxml.Twips(attrOr(c, "firstLine")); ok {
-		p.firstLine = new(v)
+		p.firstLine, p.firstChars = new(v), nil
 	}
 	if v, ok := chars("firstLineChars"); ok {
-		p.firstLine = new(v)
+		p.firstLine, p.firstChars = pts(v), new(v)
 	}
 	if v, ok := ooxml.Twips(attrOr(c, "hanging")); ok {
-		p.firstLine = new(-v)
+		p.firstLine, p.firstChars = new(-v), nil
 	}
 	if v, ok := chars("hangingChars"); ok {
-		p.firstLine = new(-v)
+		p.firstLine, p.firstChars = pts(-v), new(-v)
 	}
 }
 

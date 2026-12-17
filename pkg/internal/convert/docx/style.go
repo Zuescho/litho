@@ -370,7 +370,7 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	// keeps its lines off the line grid alone (17.3.1.32).
 	st.GridSpace, st.GridCell = 0, 0
 	if r.snapToGrid == nil || *r.snapToGrid {
-		st.GridSpace, st.GridCell = float32(d.gridSpace), float32(d.gridCell)
+		st.GridSpace, st.GridCell = float32(d.charGrid.space), float32(d.charGrid.cell)
 	}
 	// LibreOffice kerns a run only when its kern property is set and its
 	// size reaches it (17.3.2.19), the document default included: every

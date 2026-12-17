@@ -620,6 +620,15 @@ func (d *document) resolvePara(direct *paraProps, c *cond) resolvedPara {
 		}
 	}
 	pp = pp.merge(direct)
+	// An indent in character units counts the characters of the
+	// section's document grid ([charGrid]).
+	if u := d.charGrid.char; u > 0 {
+		for _, f := range []struct{ dst, hund **float64 }{{&pp.indLeft, &pp.leftChars}, {&pp.indRight, &pp.rightChars}, {&pp.firstLine, &pp.firstChars}} {
+			if *f.hund != nil {
+				*f.dst = new(float64(**f.hund*u) / 100)
+			}
+		}
+	}
 	rp.pp = pp
 	rp.run = run
 	rp.mark = run.merge(pp.mark)

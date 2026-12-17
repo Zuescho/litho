@@ -911,3 +911,33 @@ func TestSections_CharGrid(t *testing.T) {
 		}
 	}
 }
+
+func TestSections_CharGridIndents(t *testing.T) {
+	t.Parallel()
+	// The document's default run size is 11 points; a style indents by
+	// characters and a paragraph by twips.
+	styles := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>` +
+		`<w:style w:type="paragraph" w:styleId="Chars"><w:pPr><w:ind w:leftChars="200" w:left="440" w:firstLineChars="100" w:firstLine="220"/></w:pPr></w:style></w:styles>`}
+	sect := func(grid string) string {
+		return `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>` + grid + `</w:sectPr>`
+	}
+	for _, tc := range []struct {
+		name, grid, ind string
+		left, first     float64
+	}{
+		{"no character grid", `<w:docGrid w:type="lines" w:linePitch="360"/>`, ``, 22, 11},
+		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="2048"/>`, ``, 23, 11.5},
+		{"characters snapped", `<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, ``, 21.5, 10.75},
+		{"twips over the style's characters", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="2048"/>`, `<w:ind w:left="300"/>`, 15, 11.5},
+	} {
+		body := `<w:p><w:pPr><w:pStyle w:val="Chars"/>` + tc.ind + `</w:pPr><w:r><w:t>漢字</w:t></w:r></w:p>` + sect(tc.grid)
+		ps := role(build(t, body, styles).root, "P")
+		if len(ps) != 1 {
+			t.Fatalf("%s: %d paragraphs", tc.name, len(ps))
+		}
+		st := ps[0].Style
+		if math.Abs(st.Margin[css.Left].Value-tc.left) > 1e-9 || math.Abs(st.TextIndent.Value-tc.first) > 1e-9 {
+			t.Errorf("%s: indent %v first line %v, want %v and %v", tc.name, st.Margin[css.Left], st.TextIndent, tc.left, tc.first)
+		}
+	}
+}
