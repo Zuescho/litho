@@ -751,14 +751,11 @@ func textDirection(v string) string {
 
 // warnTextDirection warns of what a text direction of 17.18.93 draws
 // approximately: the turned East Asian characters of tbV and lrTbV are
-// drawn upright, and the lines of lrV and tbLrV flow right to left as
-// the layout stacks every vertical flow.
+// drawn upright.
 func (d *document) warnTextDirection(v string) {
 	switch v {
 	case "tbV", "lrTbV":
 		d.warn(warn.ContentUnsupported, warn.Approximated, "East Asian characters of text direction "+v+" are drawn upright")
-	case "lrV", "tbLrV":
-		d.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
 }
 

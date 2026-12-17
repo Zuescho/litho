@@ -39,8 +39,8 @@ func TestSetWritingMode_TurnsCellsAndTextBoxes(t *testing.T) {
 			approximated++
 		}
 	}
-	if approximated != 2 {
-		t.Errorf("warnings %v, want the upright East Asian characters of lrTbV and the line order of tbLrV approximated", b.d.warnings)
+	if approximated != 1 {
+		t.Errorf("warnings %v, want the upright East Asian characters of lrTbV approximated alone: tbLrV stacks its lines left to right", b.d.warnings)
 	}
 	n := &layout.Node{Kind: layout.Element, Style: css.Initial()}
 	b.d.turn(n, "btLr")

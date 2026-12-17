@@ -13,8 +13,24 @@ import (
 // TestWritingMode_Orthogonal lays the text of a box of a vertical writing
 // mode along its height, turned a quarter turn: reading bottom to top,
 // lines stacking left to right in sideways-lr; top to bottom, lines
-// stacking right to left otherwise; the box's width from its line count
-// when auto, as Word and Writer draw a cell or a frame of vertical text.
+// stacking left to right in vertical-lr, its runs reflected back across
+// their line; top to bottom, lines stacking right to left otherwise; the
+// box's width from its line count when auto, as Word and Writer draw a
+// cell or a frame of vertical text.
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment016.docx,
+//     of compatibility mode 15: Word sets the line of its mongolianVert
+//     text box at the box's left, 67.4 to 77.1 points across, the box
+//     starting at 57.2; Comment015.docx and Comment048.docx hold the same
+//     box.
+//   - litho/docx: tables-text-direction-valign, of compatibility mode 15,
+//     prints in Word its tbLrV cell top to bottom at the cell's left edge.
+//   - probe, docx: vert-cell-box prints in Word its tbLrV cell's line at
+//     the cell's left edge, 255.1 to 265.2 points across, its ideographs
+//     upright and its Latin on its side, and its mongolianVert text box's
+//     at the box's left, 298.2 to 308.3 points across.
 func TestWritingMode_Orthogonal(t *testing.T) {
 	t.Parallel()
 	wm := func(m css.WritingMode) func(*css.Style) { return func(s *css.Style) { s.WritingMode = m } }
@@ -46,6 +62,14 @@ func TestWritingMode_Orthogonal(t *testing.T) {
 			____RR
 			____RR
 			______`},
+		{"vertical-lr", doc(two(css.VerticalLR, width(6), height(6))), `
+			RRBB__
+			RRBB__
+			RRBB__
+			RRBB__
+			RR____
+			RR____
+			______`},
 		{"sideways-rl", doc(two(css.SidewaysRL, width(6), height(6))), `
 			__BBRR
 			__BBRR
@@ -76,6 +100,11 @@ func TestWritingMode_Orthogonal(t *testing.T) {
 			t.Parallel()
 			assertPixels(t, run(t, tt.root, page(6, 7)), 1, tt.want)
 		})
+	}
+	for _, r := range texts(run(t, doc(two(css.VerticalLR, width(6), height(6))), page(6, 7)), 1) {
+		if strings.TrimSpace(r.text) != "" && !r.run.Mirror {
+			t.Errorf("run %q of vertical-lr not reflected back", r.text)
+		}
 	}
 }
 

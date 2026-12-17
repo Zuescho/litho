@@ -167,13 +167,13 @@ func (orthoFormatter) layout(e *engine, b *box, cb cblock, _ *bfc, cursor float6
 			mode = css.SidewaysLR
 		}
 	}
-	switch {
-	case mode == css.VerticalLR && e.opts.BrowserRules:
+	switch mode { //nolint:exhaustive // every other mode turns clockwise
+	case css.VerticalLR:
 		// Lines stacking left to right with text reading top to bottom
 		// are the horizontal layout reflected across its diagonal: its
 		// top on the left, its left on the top (see [transposed]).
 		in.st.Transform = []css.TransformFunc{{Kind: css.TransformMatrix, V: [6]float64{0, 1, 1, 0, 0, 0}}}
-	case mode == css.SidewaysLR:
+	case css.SidewaysLR:
 		in.st.Transform = []css.TransformFunc{
 			{Kind: css.TransformTranslate, X: css.Pts(0), Y: css.Pts(l)},
 			{Kind: css.TransformRotate, V: [6]float64{-math.Pi / 2}},
@@ -434,15 +434,21 @@ func (e *engine) uprightPicture(b *box, box typeset.Rect) (typeset.Fragment, typ
 
 // frameOf returns the writing mode of the turned flow the box b is laid
 // out in under the browser rules, HorizontalTB for a box on the page as
-// it is.
+// it is. Without them, only an orthogonal flow of vertical-lr is a frame
+// of its own: its lines, which stack left to right, are the horizontal
+// layout reflected across its diagonal ([transposed]); the others turn
+// with their content.
 func (e *engine) frameOf(b *box) css.WritingMode {
-	if !e.opts.BrowserRules {
-		return css.HorizontalTB
-	}
 	for a, depth := b.parent, 0; a != nil && depth <= maxTreeDepth; a, depth = a.parent, depth+1 {
 		if a.ortho {
+			if !e.opts.BrowserRules && a.st.WritingMode != css.VerticalLR {
+				return css.HorizontalTB
+			}
 			return a.st.WritingMode
 		}
+	}
+	if !e.opts.BrowserRules {
+		return css.HorizontalTB
 	}
 	return e.turn
 }
