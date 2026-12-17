@@ -3,7 +3,10 @@ package ooxml
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,6 +14,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/shape"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 	"github.com/gotenberg/litho/pkg/internal/warn"
 )
@@ -1489,5 +1493,98 @@ func TestChartFromElement_RoundDashes(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// TestParseChart_PieLabelsInFrame renders the workbook pies of the
+// corpora whose best-fit labels Excel sets outside, in the frames their
+// sheets give them and with the metric twins of their fonts, and holds
+// every text's box inside the frame: a label set outside the pie stays in
+// the chart (chart's officeInFrame). A source or a font the checkout lacks
+// is skipped.
+func TestParseChart_PieLabelsInFrame(t *testing.T) {
+	const corpora = "../../../test/integration"
+	for _, tc := range []struct {
+		source, part  string
+		width, height float64
+	}{
+		{"corpus/litho/xlsx/parts/charts_pie_doughnut", "xl/charts/chart1.xml", 361, 204.3},
+		{"testdata/openxmlsdk/xlsx/sources/v2FxTestFiles/spreadsheet/O12_templates/ProductCompetitiveAnalysis_TP10186503.xltx", "xl/charts/chart1.xml", 676.7, 489},
+		{"testdata/poi/xlsx/sources/spreadsheet/45544.xlsx", "xl/charts/chart1.xml", 587.6, 332.6},
+	} {
+		t.Run(filepath.Base(tc.source), func(t *testing.T) {
+			path := filepath.Join(corpora, tc.source)
+			info, err := os.Stat(path)
+			if err != nil {
+				t.Skipf("no source: %v", err)
+			}
+			var data []byte
+			if info.IsDir() {
+				files := map[string]string{}
+				err = filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+					if err != nil || d.IsDir() {
+						return err
+					}
+					rel, err := filepath.Rel(path, p)
+					if err != nil {
+						return err
+					}
+					b, err := os.ReadFile(p)
+					files[filepath.ToSlash(rel)] = string(b)
+					return err
+				})
+				data = buildZip(t, files)
+			} else {
+				data, err = os.ReadFile(path)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx := context.Background()
+			pkg, err := Open(ctx, data)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c, err := ParseChart(ctx, pkg, tc.part, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fontDirs := []string{filepath.Join(corpora, "testdata", "fonts", "liberation-2.1.5"), filepath.Join(corpora, "testdata", "fonts", "carlito-20230309")}
+			for _, d := range fontDirs {
+				if _, err := os.Stat(d); err != nil {
+					t.Skipf("no fonts: %v", err)
+				}
+			}
+			fonts, err := text.NewFonts(ctx, nil, fontDirs)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var outlines text.Outlines
+			frame := typeset.Rect{Width: tc.width, Height: tc.height}
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, fr := range frags {
+					switch f := fr.(type) {
+					case *typeset.Group:
+						walk(f.Content)
+					case *typeset.Text:
+						if len(f.Glyphs) == 0 {
+							continue
+						}
+						// The advances across, the size above and a
+						// quarter of it below the baseline.
+						x0, x1 := math.Inf(1), math.Inf(-1)
+						for i, g := range f.Glyphs {
+							x0, x1 = math.Min(x0, f.Origin.X+g.X), math.Max(x1, f.Origin.X+g.X+outlines.Advance(f, i))
+						}
+						y0, y1 := f.Origin.Y-f.Size, f.Origin.Y+0.25*f.Size
+						if x0 < frame.X-0.01 || x1 > frame.X+frame.Width+0.01 || y0 < frame.Y-0.01 || y1 > frame.Y+frame.Height+0.01 {
+							t.Errorf("text %q spans %.1f,%.1f to %.1f,%.1f, out of the frame %.1f by %.1f", f.Glyphs[0].Text, x0, y0, x1, y1, frame.Width, frame.Height)
+						}
+					}
+				}
+			}
+			walk(chart.Render(ctx, fonts, c, frame))
+		})
 	}
 }

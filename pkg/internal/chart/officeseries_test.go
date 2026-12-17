@@ -1075,3 +1075,24 @@ func TestOfficeRadarName(t *testing.T) {
 		}
 	}
 }
+
+// TestRender_OfficePieLabelInFrame holds a workbook's best-fit pie label
+// that Excel sets outside to officeFrameInset inside the chart's frame:
+// the 24 pt label of a 2 per cent sector at twelve o'clock, whose place
+// past the rim would cross the frame's top, stops officeFrameInset under
+// it.
+func TestRender_OfficePieLabelInFrame(t *testing.T) {
+	s := &Series{Values: Data{Values: nums(2, 98), Cached: true}, Fill: &Paint{Color: red},
+		Labels: Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: 24, Color: typeset.Black}}}
+	c := &Chart{Rules: OfficeRules, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+	frame := typeset.Rect{X: 20, Y: 30, Width: 300, Height: 200}
+	top := math.Inf(1)
+	walk(Render(context.Background(), ahem(t), c, frame), 0, func(fr typeset.Fragment, _ int) {
+		if tx, ok := fr.(*typeset.Text); ok && len(tx.Glyphs) == 2 {
+			top = math.Min(top, tx.Origin.Y-0.8*tx.Size)
+		}
+	})
+	if want := frame.Y + officeFrameInset; math.Abs(top-want) > 0.5 {
+		t.Errorf("label's top at %.2f, want %.2f, officeFrameInset under the frame's top", top, want)
+	}
+}

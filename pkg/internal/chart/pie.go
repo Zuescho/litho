@@ -463,7 +463,11 @@ func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
 				ps[i].ly = top
 			}
 		}
-		for _, p := range ps {
+		for i, p := range ps {
+			if rd.officeFramed(p.l) {
+				p.lx, p.ly = rd.officeInFrame(p.lx, p.ly, p.w, p.h)
+				ps[i] = p
+			}
 			if p.l.lb.Leaders && p.ly != p.ny {
 				rd.officeLeader(p.px, p.py, p.lx, p.ly, p.w)
 			}
@@ -471,6 +475,40 @@ func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
 		}
 	}
 }
+
+// officeFramed reports a label l of a pie in a workbook that Excel sets
+// outside its sector at best fit (officeNearRim) and keeps inside the
+// chart's frame (officeInFrame).
+func (rd *renderer) officeFramed(l pieLabel) bool {
+	return !rd.c.Word && rd.officeNearRim(l)
+}
+
+// officeInFrame returns the centre (x, y) of a box w by h points moved the
+// least that keeps it officeFrameInset inside each edge of the chart's
+// frame, or centred across a frame too small for it.
+func (rd *renderer) officeInFrame(x, y, w, h float64) (float64, float64) {
+	pg := rd.page
+	fit := func(v, half, lo, size float64) float64 {
+		a, b := lo+officeFrameInset+half, lo+size-officeFrameInset-half
+		if a > b {
+			return lo + float64(size/2)
+		}
+		return math.Max(a, math.Min(v, b))
+	}
+	return fit(x, w/2, pg.X, pg.Width), fit(y, h/2, pg.Y, pg.Height)
+}
+
+// officeFrameInset is how far inside the chart's frame Excel keeps the box
+// of a pie label it sets outside, in points. The top is measured; the
+// other three sides take the same inset unmeasured.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x57's two-sector pies of 6 to 12 per cent with wrapped
+//     names and x43's of 2 and 4 per cent, sectors at twelve o'clock: Excel
+//     stops their labels' boxes 5.8 pt under the frame's top, where the
+//     place past the rim would cross it.
+const officeFrameInset = 5.8
 
 // officeTiltedOutside returns the centre (x, y) of the box, w by h points,
 // of a label l that Excel sets outside a three-dimensional pie, and the
@@ -672,6 +710,9 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 		lx, ly = ex+float64(c*w/2), ey-float64(s*h/2)
 		if l.tilt > 0 && rd.officeNearRim(l) {
 			lx, ly, _, _ = officeTiltedOutside(l, w, h)
+		}
+		if rd.officeFramed(l) {
+			lx, ly = rd.officeInFrame(lx, ly, w, h)
 		}
 	}
 	if lay := l.lb.Layout; lay != nil && rd.office() {
