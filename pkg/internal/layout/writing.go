@@ -434,23 +434,31 @@ func (e *engine) uprightPicture(b *box, box typeset.Rect) (typeset.Fragment, typ
 
 // frameOf returns the writing mode of the turned flow the box b is laid
 // out in under the browser rules, HorizontalTB for a box on the page as
-// it is. Without them, only an orthogonal flow of vertical-lr is a frame
-// of its own: its lines, which stack left to right, are the horizontal
-// layout reflected across its diagonal ([transposed]); the others turn
-// with their content.
+// it is. Under [Options.PageModes] a box that names a page is in the
+// frame of its own writing mode, which its pages turn. Without the
+// browser rules, only a flow of vertical-lr, orthogonal or a page's, is
+// a frame of its own: its lines, which stack left to right, are the
+// horizontal layout reflected across its diagonal ([transposed]); the
+// others turn with their content.
 func (e *engine) frameOf(b *box) css.WritingMode {
-	for a, depth := b.parent, 0; a != nil && depth <= maxTreeDepth; a, depth = a.parent, depth+1 {
-		if a.ortho {
-			if !e.opts.BrowserRules && a.st.WritingMode != css.VerticalLR {
-				return css.HorizontalTB
-			}
-			return a.st.WritingMode
+	office := func(m css.WritingMode) css.WritingMode {
+		if e.opts.BrowserRules || m == css.VerticalLR {
+			return m
 		}
-	}
-	if !e.opts.BrowserRules {
 		return css.HorizontalTB
 	}
-	return e.turn
+	for a, depth := b, 0; a != nil && depth <= maxTreeDepth; a, depth = a.parent, depth+1 {
+		if a.ortho {
+			if a != b {
+				return office(a.st.WritingMode)
+			}
+			continue
+		}
+		if e.opts.PageModes && a.st.Page != "" {
+			return office(a.st.WritingMode)
+		}
+	}
+	return office(e.turn)
 }
 
 // uprightTurn returns the transform that turns content drawn upright

@@ -2,6 +2,7 @@ package layout
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -123,6 +124,52 @@ func TestTurn_PageModes(t *testing.T) {
 			____GG
 			____GG
 			____GG`)
+	}
+}
+
+// TestTurn_PageModesVerticalLR lays a page of vertical-lr out under
+// [Options.PageModes] without the browser rules as a word processor lays
+// a section of text direction tbLrV out: its lines stack from the left
+// margin, and its glyph runs are reflected back so that they read top to
+// bottom.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-other-directions prints in Word its tbLrV section
+//     on a landscape page in a column at the left margin, 74.2 to 84.6
+//     points across, read top to bottom from the top margin, the
+//     ideographs upright and the Latin on its side; vert-other-directions-m15,
+//     in compatibility mode 15, in columns at 74.2 to 84.6 and 89.0 to
+//     99.0, the second to the right of the first.
+func TestTurn_PageModesVerticalLR(t *testing.T) {
+	t.Parallel()
+	lr := func(s *css.Style) { s.WritingMode = css.VerticalLR; s.Page = "lr" }
+	flat := func(s *css.Style) { s.Page = "h" }
+	red := sty(lr, font(2), fg(red))
+	root := el(sty(), el(sty(flat), el(sty(height(2), bg(blue)))), el(sty(lr, font(2)), txt(red, "XX XXX")))
+	pf := func(info PageInfo) PageBox {
+		pb := page(6, 7)
+		if info.Name == "lr" {
+			pb.WritingMode = css.VerticalLR
+		}
+		return pb
+	}
+	res := runWith(t, root, Options{Page: pf(PageInfo{Name: "h"}), PageFor: pf, PageModes: true})
+	if len(res.Pages) != 2 {
+		t.Fatalf("%d pages, want 2", len(res.Pages))
+	}
+	assertPixels(t, res, 2, `
+		RRRR__
+		RRRR__
+		RRRR__
+		RRRR__
+		__RR__
+		__RR__
+		______`)
+	for _, r := range texts(res, 2) {
+		if strings.TrimSpace(r.text) != "" && !r.run.Mirror {
+			t.Errorf("run %q not reflected back", r.text)
+		}
 	}
 }
 

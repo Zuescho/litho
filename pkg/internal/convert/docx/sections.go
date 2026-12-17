@@ -113,8 +113,9 @@ type section struct {
 // in: tbRl and tbRlV, and their Strict names rl and rlV, set lines top to
 // bottom stacking right to left, East Asian characters upright and the
 // others sideways; btLr, and its Strict name lr, which Word lays out on
-// a section top to bottom as well, every character turned; every other
-// value sets them horizontally.
+// a section top to bottom as well, every character turned; tbLrV and lrV
+// as tbRl, but stacking left to right; every other value sets them
+// horizontally.
 //
 // # Corpus evidence
 //
@@ -125,13 +126,20 @@ type section struct {
 //   - probe, docx: vert-other-directions prints in Word its btLr section's
 //     line "btLr 縦書き Word 2026" at the landscape page's right margin,
 //     read top to bottom from its top margin, the ideographs on their
-//     side with the Latin.
+//     side with the Latin, and its tbLrV section's from the left margin,
+//     74.2 to 84.6 points across, the ideographs upright.
+//   - probe, docx: vert-other-directions-m15, in compatibility mode 15,
+//     prints the same: the btLr line at 707.8 to 717.9 points across, y
+//     72.8 to 177.5, and the tbLrV text in columns at 74.2 to 84.6 and
+//     89.0 to 99.0 from the left margin.
 func sectionWritingMode(v string) css.WritingMode {
 	switch v {
 	case "tbRl", "tbRlV", "rl", "rlV":
 		return css.VerticalRL
 	case "btLr", "lr":
 		return css.SidewaysRL
+	case "tbLrV", "lrV":
+		return css.VerticalLR
 	}
 	return css.HorizontalTB
 }

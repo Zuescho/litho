@@ -861,6 +861,21 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 	}
 }
 
+// TestSectionWritingMode locks the writing mode each section text
+// direction lays its section out in ([sectionWritingMode]).
+func TestSectionWritingMode(t *testing.T) {
+	t.Parallel()
+	for v, want := range map[string]css.WritingMode{
+		"tbRl": css.VerticalRL, "tbRlV": css.VerticalRL, "rl": css.VerticalRL, "rlV": css.VerticalRL,
+		"btLr": css.SidewaysRL, "lr": css.SidewaysRL, "tbLrV": css.VerticalLR, "lrV": css.VerticalLR,
+		"lrTb": css.HorizontalTB, "lrTbV": css.HorizontalTB, "tbV": css.HorizontalTB, "": css.HorizontalTB,
+	} {
+		if got := sectionWritingMode(v); got != want {
+			t.Errorf("sectionWritingMode(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
 // TestSections_SidewaysTextDirection checks that a section of text
 // direction btLr lays its text out as Word does on a section: top to
 // bottom from the page's right, every character on its side, the
