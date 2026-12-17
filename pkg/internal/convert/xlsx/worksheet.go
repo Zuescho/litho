@@ -47,7 +47,12 @@ const baseColumnStep = 8
 //     prints its columns without a width 89.78 points apart, 748 printer
 //     pixels: 120 screen pixels, 8 digits of 13 and 9 of padding rounded
 //     up to the step. A padding of 5 gives 112 screen pixels, 698 printer
-//     pixels. Digits of 8 to 12 pixels are not measured.
+//     pixels.
+//   - probe, xlsx: Normal font Calibri 18 (digits of 12 screen and 76
+//     printer pixels) prints columns without a width 79.1 points apart,
+//     104 screen pixels: 8 digits and 7 of padding; a padding of
+//     round(5 × 12 / 7) = 9 rounds up to 112. Calibri 16, 20, 22 and 26
+//     print 70.2, 93.2, 101.2 and 117.4 points, as the rule gives.
 func baseColumnPadding(digit float64) float64 {
 	return 2*math.Ceil(digit/4) + 1
 }
