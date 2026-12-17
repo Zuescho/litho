@@ -1,6 +1,7 @@
 package odt
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -213,6 +214,60 @@ func TestConvert_LabelWidthAndPosition(t *testing.T) {
 			}
 			if !near(body.x-label.x, tc.text, 0.2) {
 				t.Errorf("text %.2f past the label, want %.2f", body.x-label.x, tc.text)
+			}
+		})
+	}
+}
+
+// TestConvert_JustifyLinesWithShrinking takes one more word on a justified
+// line by narrowing its spaces under JustifyLinesWithShrinking: within a
+// quarter of a space each, and on a line that does not end its paragraph
+// only when Writer's weighing prefers the narrowing to the widening.
+// Lines of Liberation Mono 10 points, a character 6.001 points wide, the
+// line's width set to reach over points short of the word's end.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, Writer takes the
+//     word on 4-space lines up to 25% of the spaces, and on an 8-space
+//     line before a one-letter word up to an overflow of 4.4 to 4.7
+//     points (layout.writerShrinks).
+func TestConvert_JustifyLinesWithShrinking(t *testing.T) {
+	const char = 1229.0 / 2048 * 10
+	on := configItem("JustifyLinesWithShrinking", true)
+	tail := " " + strings.Repeat("z", 30)
+	cases := []struct {
+		name  string
+		items *string
+		words string
+		last  bool
+		over  float64
+		first string
+	}{
+		{"within the limit", &on, "000 abc abc abc cccccccc", false, 5.5, "000 abc abc abc cccccccc"},
+		{"past the limit", &on, "000 abc abc abc cccccccc", false, 6.3, "000 abc abc abc"},
+		{"weighed in", &on, "000 abc abc abc abc abc abc abc c", false, 4.4, "000 abc abc abc abc abc abc abc c"},
+		{"weighed out", &on, "000 abc abc abc abc abc abc abc c", false, 4.8, "000 abc abc abc abc abc abc abc"},
+		{"last line", &on, "000 abc abc abc abc abc abc abc c", true, 4.8, "000 abc abc abc abc abc abc abc c"},
+		{"option off", nil, "000 abc abc abc cccccccc", false, 1, "000 abc abc abc"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			width := float64(len(tc.words))*char - tc.over
+			text := tc.words
+			if !tc.last {
+				text += tail
+			}
+			d := doc{
+				styles: `<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify" ` +
+					`fo:margin-right="` + strconv.FormatFloat(481.8898-width, 'f', 4, 64) + `pt"/>` +
+					`<style:text-properties style:font-name="Liberation Mono" fo:font-size="10pt"/></style:style>`,
+				body: `<text:p text:style-name="J">` + text + `</text:p>`,
+			}
+			res := convertDoc(t, withSettings(d.flat(), tc.items), office.Options{})
+			ls := lines(res.Pages[0])
+			if len(ls) == 0 || strings.Join(strings.Fields(ls[0].text), " ") != tc.first {
+				t.Errorf("lines = %+v, want the first %q", ls, tc.first)
 			}
 		})
 	}

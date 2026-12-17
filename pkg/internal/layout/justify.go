@@ -500,8 +500,10 @@ const shrinkWordOverflow = 1.0 / 3
 // breaks at natural spacing. The line takes the next word when the part
 // of it past avail fits in the room the separators give up, that is
 // JustifyShrink of each, and is at most shrinkWordOverflow of the width
-// of the word and the spaces before it. It takes one word at most, and
-// none from a line holding a tab.
+// of the word and the spaces before it, or under Writer's rules
+// (css.Office.WriterLines) when Writer's weighing takes it
+// ([writerShrinks]). It takes one word at most, and none from a line
+// holding a tab.
 func (e *engine) shrinkBreak(p *ifcPara, w []float64, start, end int, x0, avail float64, root *box, org float64) int {
 	spaces, space := 0, 0.0
 	for i := start; i < end; i++ {
@@ -548,8 +550,76 @@ func (e *engine) shrinkBreak(p *ifcPara, w []float64, start, end int, x0, avail 
 			word += w[i]
 		}
 	}
+	if root.st.WriterLines {
+		if !writerShrinks(x-avail, word, space, spaces, p.endsAt(next)) {
+			return end
+		}
+		return next
+	}
 	if x-avail > float64(shrinkWordOverflow*word)+eps {
 		return end
 	}
 	return next
+}
+
+// endsAt reports whether only hanging spaces follow character i of p.
+func (p *ifcPara) endsAt(i int) bool {
+	for ; i < p.p.Len(); i++ {
+		if !p.hangs(i) {
+			return false
+		}
+	}
+	return true
+}
+
+// writerExpansionWeight is the weight Writer gives the widening of a
+// line's spaces against the narrowing that takes one more word on it.
+//
+// # Corpus evidence
+//
+//   - probe, odt: 5,287 justified paragraphs of Liberation Mono 10
+//     points (2 to 16 spaces before a word of 1 to 12 letters, the
+//     overflow in 0.1-point steps) printed with JustifyLinesWithShrinking
+//     true, measured in Writer's advances: a weight of 1/1.7 with the
+//     25% space limit takes or leaves the word as Writer does in 5,270;
+//     the 17 others lie within the probe's 0.1-point step of the space
+//     limit. Without the weighing the word is taken in 991 lines more
+//     than Writer takes it.
+const writerExpansionWeight = 1 / 1.7
+
+// writerShrinks reports whether Writer takes one more word on a justified
+// line by narrowing its spaces, the shrink limit being met
+// (css.Style.JustifyShrink): over is how far the line with the word
+// reaches past the line's end, word the width of the word and the space
+// before it, space the width of a space and spaces the count of spaces
+// between the line's words without it. Writer compares the narrowing,
+// the ratio of a space to its narrowed width, with the widening of the
+// line's spaces that leaving the word out needs, weighted by
+// writerExpansionWeight, and narrows when the widening is not less. The
+// line that ends its paragraph takes the word whenever the limit is met.
+// LibreOffice writes JustifyLinesWithShrinking true when it saves a
+// document of Word 2013's compatibility mode (MS-DOCX, 2.3.4
+// compatibilityMode 15) as ODF, and false in a new document.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt layout/crashHyphen.fodt: the last line of a
+//     justified paragraph in 14-point Liberation Sans keeps "behind;",
+//     3.3 points past the line's end, by narrowing its 4 spaces from 3.89
+//     to 3.03 points; nothing is hyphenated.
+//   - probe, odt: 678 last lines of justified paragraphs of 2 to 20
+//     spaces in Liberation Mono 10 points: 674 take the word whenever 25%
+//     of their spaces give the room, whatever the weighing says; the 4
+//     others lie within the probe's 0.075-point step of the limit.
+func writerShrinks(over, word, space float64, spaces int, last bool) bool {
+	if last {
+		return true
+	}
+	n := float64(spaces)
+	normal := space + (word-over)/n
+	shrunk := space - over/(n+1)
+	if shrunk <= 0 {
+		return false
+	}
+	return 1+float64(writerExpansionWeight*(normal-space)/space) >= space/shrunk-eps
 }

@@ -1808,7 +1808,10 @@ type Style struct {
 	// thirds of the word and its separator fit before them, and
 	// justification shrinks them to fit, as Word lays out
 	// WordprocessingML of Word 2013's compatibility mode and later
-	// (MS-DOCX, 2.3.4 compatibilityMode 15). A line holding a tab does not
+	// (MS-DOCX, 2.3.4 compatibilityMode 15). Under [Office.WriterLines]
+	// Writer's weighing of the narrowing against the widening decides
+	// instead of the two thirds, as Writer lays out ODF text under its
+	// JustifyLinesWithShrinking setting. A line holding a tab does not
 	// shrink. No CSS property sets it.
 	JustifyShrink float64
 	// WordRules lays a block container out by Word's rules where they

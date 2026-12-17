@@ -184,6 +184,10 @@ type builder struct {
 	// header or a footer wraps around the frames anchored in it
 	// ([builder.place]).
 	formerWrap bool
+	// shrinkSpaces lets a justified line narrow its spaces to take one
+	// more word, under settings.xml's JustifyLinesWithShrinking
+	// ([writerJustifyShrink]).
+	shrinkSpaces bool
 	// spaceMax spaces two paragraphs by the larger of their margins, not
 	// their sum, under settings.xml's AddParaTableSpacing false
 	// ([builder.spacing]); noTopAtStart drops the top margin of the

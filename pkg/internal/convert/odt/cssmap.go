@@ -443,6 +443,24 @@ func (b *builder) lineControl(p paraState) (widows, orphans int) {
 	return max(p.widows, 1), max(p.orphans, 1)
 }
 
+// writerJustifyShrink is the share of a space Writer lets a justified line
+// narrow to take one more word under settings.xml's
+// JustifyLinesWithShrinking, the only word spacing option the document
+// states; Writer then also weighs the narrowing against the widening
+// leaving the word out needs ([layout] takes that rule under
+// css.Office.WriterLines). ODF leaves the line breaking of justified text
+// to the application (ODF 1.3, Part 3, 20.216 fo:text-align).
+//
+// # Corpus evidence
+//
+//   - probe, odt: 5,287 justified paragraphs of 2 to 16 spaces in
+//     Liberation Mono 10 points: the overflow Writer takes is at most
+//     0.243 to 0.248 of a space times the spaces of the line with the
+//     word, 25% within the 0.1-point steps of the probe.
+//   - libreoffice/odt layout/crashHyphen.fodt: 4 spaces of 3.89 points
+//     narrow to 3.03 to keep a word 3.3 points past the line's end.
+const writerJustifyShrink = 0.25
+
 // applyPara sets the paragraph properties p gives on the block st, whose
 // text properties t are already set. A right-to-left paragraph runs
 // right to left with its margins mirrored.
@@ -495,6 +513,9 @@ func (b *builder) applyPara(st *css.Style, p paraState, t textState) {
 			st.TextAlignLast = css.AlignCenter
 		default:
 			st.TextAlignLast = css.AlignStart
+		}
+		if b.shrinkSpaces {
+			st.JustifyShrink = writerJustifyShrink
 		}
 	}
 	b.lineRule(st, p, t)

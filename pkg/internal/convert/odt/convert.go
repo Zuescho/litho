@@ -69,6 +69,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		tabsRelative:  configBool(pkg.Settings, "TabsRelativeToIndent", true),
 		tabOverMargin: configBool(pkg.Settings, "TabOverMargin", false),
 		formerWrap:    configBool(pkg.Settings, "UseFormerTextWrapping", false),
+		shrinkSpaces:  setBool(configSet(pkg.Settings), "JustifyLinesWithShrinking", false),
 		noLineGap:     !externalLeading(pkg.Settings),
 		cellSlackOut:  configSet(pkg.Settings) != nil,
 		spaceMax:      !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
