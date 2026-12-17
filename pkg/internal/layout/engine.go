@@ -620,6 +620,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		NonNegativeAdvance: st.NonNegativeAdvance,
 		WideLetterSpacing:  st.WideLetterSpacing,
 		GridSpace:          spacing(css.Pts(float64(st.GridSpace))),
+		GridCell:           max(spacing(css.Pts(float64(st.GridCell))), 0),
 		WordBold:           st.WordRules > 0,
 		Stacked:            st.Stacked,
 		Orientation:        e.orientation(st),

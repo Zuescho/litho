@@ -157,6 +157,12 @@ type Style struct {
 	// of lines and characters. It may be negative; its magnitude is at
 	// most 1000. [Fonts.Layout] ignores it.
 	GridSpace float64
+	// GridCell sets every character cluster that starts with a wide or
+	// fullwidth character in the whole cells of this width, in points, its
+	// drawing centred in them, as Word snaps characters to a character
+	// grid (see snapToCells), in a horizontal line; 0 for none, else at
+	// most 1000. [Fonts.Layout] ignores it.
+	GridCell float64
 	// WordBold widens each ideograph of a run drawn in synthetic bold by
 	// [wordBoldWidening] of its size, as Word sets the bold it synthesises
 	// (see widenBold). [Fonts.Layout] ignores it.
@@ -375,8 +381,8 @@ func (s Style) validate() error {
 	if !finiteWithin(s.Autospace, maxFontSize) {
 		return fmt.Errorf("%w: autospace %v outside [-%d, %d]", ErrInvalidStyle, s.Autospace, maxFontSize, maxFontSize)
 	}
-	if !finiteWithin(s.GridSpace, maxFontSize) {
-		return fmt.Errorf("%w: grid spacing %v outside [-%d, %d]", ErrInvalidStyle, s.GridSpace, maxFontSize, maxFontSize)
+	if !finiteWithin(s.GridSpace, maxFontSize) || !finiteWithin(s.GridCell, maxFontSize) || s.GridCell < 0 {
+		return fmt.Errorf("%w: grid spacing %v or cell %v out of range", ErrInvalidStyle, s.GridSpace, s.GridCell)
 	}
 	if !finiteWithin(s.WordSpacing, maxFontSize) {
 		return fmt.Errorf("%w: word spacing %v outside [-%d, %d]", ErrInvalidStyle, s.WordSpacing, maxFontSize, maxFontSize)

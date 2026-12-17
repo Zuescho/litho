@@ -250,6 +250,39 @@ func TestShape_GridSpace(t *testing.T) {
 	}
 }
 
+// TestShape_GridCell sets a wide or fullwidth character in the whole cells
+// of Style.GridCell its advance needs, its drawing centred, and leaves a
+// Latin letter and a space alone.
+func TestShape_GridCell(t *testing.T) {
+	f := newTestFonts(t, append(sansFamily(), fontFile{name: "cjk.ttf", data: testCJK()})...)
+	s := Style{Families: []string{"Test Sans", "Test CJK"}, Size: 10}
+	const text = "漢A 、"
+	plain := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	for _, tc := range []struct {
+		cell float64
+		want []float64
+	}{
+		{6, []float64{12, plain.Advance(1), plain.Advance(2), 12}},
+		{10, []float64{10, plain.Advance(1), plain.Advance(2), 10}},
+		{9.96, []float64{19.92, plain.Advance(1), plain.Advance(2), 19.92}},
+		{12, []float64{12, plain.Advance(1), plain.Advance(2), 12}},
+	} {
+		st := s
+		st.GridCell = tc.cell
+		grid := shape(t, f, []ParagraphRun{{Text: text, Style: st}}, ParagraphOptions{})
+		for i, want := range tc.want {
+			if got := grid.Advance(i); math.Abs(got-want) > 1e-6 {
+				t.Errorf("cell %v: character %d advance %v, want %v", tc.cell, i, got, want)
+			}
+		}
+	}
+	glyphs := []shapedGlyph{{advance: 10}}
+	snapToCells(glyphs, []rune("漢"), 6, 10)
+	if g := glyphs[0]; g.advance != 12 || g.xoff != 1 {
+		t.Errorf("advance %v offset %v, want 12 and 1", g.advance, g.xoff)
+	}
+}
+
 // TestShape_PairTrimKeepsAfterIdeographicSpace trims an opening
 // punctuation after an ideographic space by class, and keeps it full
 // width under Style.PairTrim, which trims it after another punctuation

@@ -919,6 +919,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		p.combine(&it, style.Size)
 		return it, nil
 	}
+	if style.GridCell > 0 && style.Orientation == OrientNone {
+		snapToCells(it.glyphs, p.text, style.GridCell, style.Size)
+	}
 	if style.LetterSpacing != 0 || style.GridSpace != 0 {
 		// CSS Text 3, 7.2: the spacing goes after every typographic
 		// character unit, which is the visually last glyph of a cluster in
@@ -1407,7 +1410,7 @@ func shapesTogether(a, b Style) bool {
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
 		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&
-		a.GridSpace == b.GridSpace &&
+		a.GridSpace == b.GridSpace && a.GridCell == b.GridCell &&
 		a.Orientation == b.Orientation && a.Orientation != OrientCombine && sameShaping(a.Settings, b.Settings) &&
 		(a.OfficeEmoji || a.Settings.emoji() == b.Settings.emoji())
 }

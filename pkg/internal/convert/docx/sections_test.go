@@ -892,20 +892,22 @@ func TestSections_CharGrid(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name, grid, ppr, rpr string
-		space                float64
+		space, cell          float64
 	}{
-		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, ``, 1},
-		{"pitch to fill the line", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="2048"/>`, ``, ``, 468.0/40 - 11},
-		{"narrower pitch", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="-1024"/>`, ``, ``, 468.0/43 - 11},
-		{"paragraph off the line grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, `<w:snapToGrid w:val="0"/>`, ``, 1},
-		{"run off the grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, `<w:snapToGrid w:val="0"/>`, 0},
-		{"lines alone", `<w:docGrid w:type="lines" w:linePitch="360" w:charSpace="4096"/>`, ``, ``, 0},
-		{"pitch below a point", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="-45056"/>`, ``, ``, 0},
+		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, ``, 1, 0},
+		{"pitch to fill the line", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="2048"/>`, ``, ``, 468.0/40 - 11, 0},
+		{"narrower pitch", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="-1024"/>`, ``, ``, 468.0/43 - 11, 0},
+		{"paragraph off the line grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, `<w:snapToGrid w:val="0"/>`, ``, 1, 0},
+		{"run off the grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, `<w:snapToGrid w:val="0"/>`, 0, 0},
+		{"characters snapped", `<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, ``, ``, 0, 468.0 / 43},
+		{"run off the snapping grid", `<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, ``, `<w:snapToGrid w:val="0"/>`, 0, 0},
+		{"lines alone", `<w:docGrid w:type="lines" w:linePitch="360" w:charSpace="4096"/>`, ``, ``, 0, 0},
+		{"pitch below a point", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="-45056"/>`, ``, ``, 0, 0},
 	} {
 		body := `<w:p><w:pPr>` + tc.ppr + `</w:pPr><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>漢字 text</w:t></w:r></w:p>` + sect(tc.grid)
 		st := runWith(t, build(t, body, styles).root, "漢字").Style
-		if math.Abs(float64(st.GridSpace)-tc.space) > 1e-5 {
-			t.Errorf("%s: grid space %v, want %v", tc.name, st.GridSpace, tc.space)
+		if math.Abs(float64(st.GridSpace)-tc.space) > 1e-5 || math.Abs(float64(st.GridCell)-tc.cell) > 1e-5 {
+			t.Errorf("%s: grid space %v cell %v, want %v and %v", tc.name, st.GridSpace, st.GridCell, tc.space, tc.cell)
 		}
 	}
 }

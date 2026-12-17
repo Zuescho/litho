@@ -390,6 +390,13 @@ type Office struct {
 	// box. Word places a drawing that does not wrap the text so (ECMA-376
 	// Part 1, 20.4.2.3 anchor with 20.4.2.15 wrapNone).
 	PageCut bool
+	// GridCell is the width, in points, of a cell of a document grid that
+	// snaps characters to it (17.18.14 ST_DocGrid snapToChars), 0 for
+	// none: every wide or fullwidth character of the run takes the whole
+	// cells its advance needs, its glyph centred in them. No CSS property
+	// sets it. It is a float32, placed in the padding after PageCut, to
+	// keep Style in its size class.
+	GridCell float32
 	// PageTop, when greater than 0, is how far below the top edge of its
 	// page's page box an in-flow table, or any block-level box that
 	// starts a block formatting context, starts at the least, in points:

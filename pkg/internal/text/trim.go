@@ -1,6 +1,7 @@
 package text
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"unicode"
@@ -410,3 +411,46 @@ func autospaced(a, b rune, st Style) bool {
 func isIdeograph(r rune) bool {
 	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Bopomofo)
 }
+
+// snapToCells sets every character cluster of glyphs that starts with a
+// wide or fullwidth character of text (see wideCluster) in the whole
+// cells of width cell its advance needs, its drawing moved by half the
+// change so that it stays centred, as Word snaps the characters of a
+// section of a character grid to it (ECMA-376 Part 1, 17.6.5 docGrid,
+// 17.18.14 ST_DocGrid snapToChars). Other characters keep their advance.
+//
+// # Corpus evidence
+//
+//   - litho/docx sections-docgrid: in a snapToChars section of charSpace
+//     -1024 on a 468-point line, of a default run size of 11 points, Word
+//     sets the 11-point ideographs and the ideographic full stop 21.75
+//     to 21.79 points apart, 21 a line, two of the 43 cells of 10.88 the
+//     line holds (10.75 points a character makes 43.5), the first glyph
+//     5.5 points into its two cells; the Latin letters of its paragraph
+//     of snapToGrid 0 keep their advances.
+func snapToCells(glyphs []shapedGlyph, text []rune, cell, size float64) {
+	for k := 0; k < len(glyphs); {
+		c := glyphs[k].cluster()
+		end := k + 1
+		for end < len(glyphs) && glyphs[end].cluster() == c {
+			end++
+		}
+		adv := 0.0
+		for j := k; j < end; j++ {
+			adv += glyphs[j].advance
+		}
+		if c < len(text) && adv > 0 && wideCluster(text[c], adv, size) {
+			// The cells it needs, an advance a rounding error past a
+			// whole number of cells taking that number.
+			w := float64(math.Ceil(adv/cell-cellSlack) * cell)
+			glyphs[k].xoff += float64((w - adv) / 2)
+			glyphs[end-1].advance += w - adv
+		}
+		k = end
+	}
+}
+
+// cellSlack is the share of a grid cell an advance may pass a whole number
+// of cells by and still take that number ([snapToCells]): the error of
+// the division, not of the face's design.
+const cellSlack = 1e-9
