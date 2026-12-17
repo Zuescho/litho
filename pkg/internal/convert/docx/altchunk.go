@@ -15,6 +15,7 @@ import (
 	"golang.org/x/text/encoding/charmap"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/html"
+	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -707,6 +708,32 @@ func siblingItem(n *dom.Node, next func(*dom.Node) *dom.Node) *dom.Node {
 	return nil
 }
 
+// bullet returns the bullet of the item n of a list nested lvl deep and
+// its run properties, by the item's list-style-type, else by its depth as
+// HTML's own style sheet sets it (a disc, then a circle, then a square):
+// a 10-point disc, a 10-point "o" of Courier New for a circle, a 10-point
+// small square.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints the items of a list in a list with a
+//     10-point Courier New "o" before them, those of the outer list a
+//     10-point Symbol bullet.
+func (hb *htmlBody) bullet(n *dom.Node, lvl int) (string, []*ooxml.Element) {
+	kind := [3]css.ListStyleType{css.Disc, css.Circle, css.Square}[min(lvl, 3)-1]
+	if a, _ := hb.css.styles(n); a != nil {
+		kind = a.ListStyleType
+	}
+	size := []*ooxml.Element{hb.el("sz", "val", "20"), hb.el("szCs", "val", "20")}
+	switch kind { //nolint:exhaustive // every other kind takes the disc
+	case css.Circle:
+		return "o", append([]*ooxml.Element{hb.el("rFonts", "ascii", "Courier New", "hAnsi", "Courier New", "cs", "Courier New")}, size...)
+	case css.Square:
+		return "\u25AA", size
+	}
+	return "•", size
+}
+
 // item converts a list item: a Normal paragraph of single line spacing
 // indented 0.5 inch, its bullet or number hanging 0.25 inch before it, a
 // level deeper each list it is nested in. The items of a list are not
@@ -720,12 +747,12 @@ func siblingItem(n *dom.Node, next func(*dom.Node) *dom.Node) *dom.Node {
 //     points below the p before the list, the table after the list 14
 //     points below the last item's line.
 func (hb *htmlBody) item(n *dom.Node, kids func()) {
-	mark := "•"
 	lvl := max(len(hb.list), 1)
+	mark, markPr := hb.bullet(n, lvl)
 	if len(hb.list) > 0 {
 		l := &hb.list[len(hb.list)-1]
 		if l.ordered {
-			mark = strconv.Itoa(l.next) + "."
+			mark, markPr = strconv.Itoa(l.next)+".", nil
 		}
 		l.next++
 	}
@@ -743,7 +770,7 @@ func (hb *htmlBody) item(n *dom.Node, kids func()) {
 	hb.ownPara(n, before, after)
 	t := hb.el("t")
 	t.Text = mark
-	with(hb.cur, with(hb.el("r"), t), with(hb.el("r"), hb.el("tab")))
+	with(hb.cur, with(hb.el("r"), with(hb.el("rPr"), markPr...), t), with(hb.el("r"), hb.el("tab")))
 	kids()
 	hb.flush()
 }

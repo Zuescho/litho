@@ -753,3 +753,30 @@ func TestAltChunk_PlainText(t *testing.T) {
 		}
 	}
 }
+
+// TestAltChunk_Bullets checks that a list's bullets follow its
+// list-style-type, a list in a list taking a 10-point Courier New "o".
+func TestAltChunk_Bullets(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, `<ul><li>one<ul><li>inner<ul><li>deep</li></ul></li></ul></li></ul><ul style="list-style-type:square"><li>sq</li></ul>`, nil)
+	for _, c := range []struct{ text, mark, family string }{
+		{"one", "•", ""}, {"inner", "o", "Courier New"}, {"deep", "▪", ""}, {"sq", "▪", ""},
+	} {
+		var item *layout.Node
+		for _, p := range role(b.root, "P") {
+			if strings.HasSuffix(textOf(p), c.text) {
+				item = p
+			}
+		}
+		if item == nil {
+			t.Fatalf("no item %s", c.text)
+		}
+		mark := runWith(t, item, c.mark)
+		if !strings.HasPrefix(textOf(item), c.mark) || mark.Style.FontSize != 10 {
+			t.Errorf("%s: item %q, mark at %v points, want %q at 10", c.text, textOf(item), mark.Style.FontSize, c.mark)
+		}
+		if c.family != "" && (len(mark.Style.FontFamilies) == 0 || mark.Style.FontFamilies[0] != c.family) {
+			t.Errorf("%s: mark in %v, want %s", c.text, mark.Style.FontFamilies, c.family)
+		}
+	}
+}
