@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T13:03:57Z",
+  "captured_at": "2026-12-17T14:01:45Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9348,8 +9348,8 @@
     "libreoffice/docx": {
       "features": {
         "diff": {
-          "matched": 298,
-          "mismatched": 2,
+          "matched": 299,
+          "mismatched": 1,
           "skipped": 41,
           "metrics": {
             "convert_error": 0,
@@ -10242,12 +10242,12 @@
               "text_f1": 1
             },
             "ooxmlexport/cell-grid-span.docx": {
-              "layout": 0.7886,
+              "layout": 0.9845,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
-              "text_f1": 0.7489
+              "strict": 1,
+              "text_f1": 1
             },
             "ooxmlexport/cell-sdt-redline.docx": {
               "layout": 0.9806,
@@ -11546,7 +11546,7 @@
               "text_f1": 1
             },
             "ooxmlimport/n758883.docx": {
-              "layout": 0.7968,
+              "layout": 0.8821,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54851,8 +54851,8 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 168,
-          "mismatched": 6,
+          "matched": 169,
+          "mismatched": 5,
           "skipped": 21,
           "metrics": {
             "convert_error": 0,
@@ -55281,7 +55281,7 @@
               "text_f1": 0.7925
             },
             "intl-vertical-text": {
-              "layout": 0.2394,
+              "layout": 0.6672,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56049,11 +56049,11 @@
               "text_f1": 1
             },
             "shapes-textboxes": {
-              "layout": 0.7122,
+              "layout": 0.9671,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 0.9937
             },
             "shapes-vml": {
@@ -76737,12 +76737,12 @@
               "text_f1": 1
             },
             "text-vertical": {
-              "layout": 0.953,
+              "layout": 0.9533,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.6771
+              "text_f1": 0.722
             },
             "text-warp-wordart": {
               "layout": 0.9332,
