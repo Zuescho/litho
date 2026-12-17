@@ -79,11 +79,7 @@ func run(ctx context.Context, args []string) (bool, error) {
 
 	fmt.Printf("%d page(s), %d fix(es)\n", result.Stages[0].Conversion.Pages, len(report.Fixed))
 	for _, v := range report.ResidualViolations() {
-		text := v.Message
-		if text == "" {
-			text = v.Description
-		}
-		fmt.Printf("%s %s: %s [%s]\n", v.Specification, v.Clause, text, v.Context)
+		fmt.Printf("%s %s\n", v.Specification, v.Error())
 	}
 	return len(report.Residual) == 0, nil
 }

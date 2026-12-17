@@ -42,13 +42,9 @@ func run(ctx context.Context, args []string) (bool, error) {
 		return false, err
 	}
 	for _, v := range violations {
-		// Message says what failed with the values found; a rule that
-		// states none falls back to what the clause requires.
-		text := v.Message
-		if text == "" {
-			text = v.Description
-		}
-		fmt.Printf("[%s] clause %s test %d: %s\n", v.Severity, v.Clause, v.TestNumber, text)
+		// Error says what failed with the values found, or what the clause
+		// requires for a rule that states none, then where in brackets.
+		fmt.Printf("[%s] %s\n", v.Severity, v.Error())
 	}
 	return len(violations) == 0, nil
 }
