@@ -914,6 +914,9 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 				bs = bs[:n-1]
 			}
 			kids := d.finish(bs, true)
+			if c.props.hideMark && markOnly(c.xml) {
+				kids = nil
+			}
 			d.cellPad, d.inFixed = cellPad, inFixed
 			d.inCell--
 			d.nested--
@@ -974,6 +977,44 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 		tableSt.BreakAfter = css.BreakAvoidPage
 	}
 	return tbl
+}
+
+// markOnly reports whether the cell tc holds nothing but empty
+// paragraphs: under hideMark (ECMA-376 Part 1, 17.4.20) Word leaves the
+// end-of-cell mark out of its row's height, and such a cell gives the row
+// none.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/cell-grid-span.docx: between a
+//     paragraph of afterAutospacing and one of beforeAutospacing, Trebuchet
+//     MS 10 on a 11.75-point pitch, Word leaves a one-row table of five
+//     empty hideMark cells, then an empty paragraph whose mark is hidden,
+//     and sets the next line 39.75 points below the last one: 11.75 and
+//     the two 14-point spaces; the row takes nothing.
+func markOnly(tc *ooxml.Element) bool {
+	for _, k := range tc.Kids() {
+		switch {
+		case k.Is(w, "tcPr"):
+		case k.Is(w, "p"):
+			for _, x := range k.Kids() {
+				switch {
+				case x.Space == w && (x.Local == "pPr" || x.Local == "bookmarkStart" || x.Local == "bookmarkEnd" || x.Local == "proofErr"):
+				case x.Is(w, "r"):
+					for _, y := range x.Kids() {
+						if !y.Is(w, "rPr") {
+							return false
+						}
+					}
+				default:
+					return false
+				}
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // keptWithNext reports a paragraph of a table cell that keeps with the

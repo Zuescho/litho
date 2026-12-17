@@ -1266,3 +1266,33 @@ func TestTables_NilIndent(t *testing.T) {
 		t.Errorf("dxa indent: margin %v, the same as with none", got)
 	}
 }
+
+// TestTables_HideMarkEmptyCell checks that a cell of hideMark holding
+// nothing but an empty paragraph lays out no content, so that its row takes
+// no height from it, and that a cell with text, or an empty one without
+// hideMark, keeps its paragraph (see markOnly).
+func TestTables_HideMarkEmptyCell(t *testing.T) {
+	t.Parallel()
+	cell := func(hide bool, text string) string {
+		pr := `<w:tcPr><w:tcW w:w="1000" w:type="dxa"/></w:tcPr>`
+		if hide {
+			pr = `<w:tcPr><w:tcW w:w="1000" w:type="dxa"/><w:hideMark/></w:tcPr>`
+		}
+		run := ""
+		if text != "" {
+			run = `<w:r><w:t>` + text + `</w:t></w:r>`
+		}
+		return `<w:tc>` + pr + `<w:p><w:pPr><w:rPr><w:sz w:val="20"/></w:rPr></w:pPr><w:proofErr w:type="spellStart"/>` + run + `</w:p></w:tc>`
+	}
+	body := `<w:tbl><w:tblGrid><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/><w:gridCol w:w="1000"/></w:tblGrid><w:tr>` +
+		cell(true, "") + cell(true, "text") + cell(false, "") + `</w:tr></w:tbl>`
+	tds := role(build(t, body, nil).root, "TD")
+	if len(tds) != 3 {
+		t.Fatalf("%d cells, want 3", len(tds))
+	}
+	for i, want := range []bool{false, true, true} {
+		if got := len(tds[i].Children) > 0; got != want {
+			t.Errorf("cell %d: content %v, want %v", i, got, want)
+		}
+	}
+}
