@@ -426,6 +426,14 @@ type deviceFace struct {
 //     points), and sc/tdf162948.xlsx, Aptos Narrow 12, 137; Excel 16
 //     stores their default rows as 15 and 15.75 points, 20 and 21 screen
 //     pixels. No font of the image serves Aptos Narrow.
+//   - probe, xlsx: x71, Normal fonts drawn with their own faces (the print
+//     embeds them), prints rows without a height 113 printer pixels apart
+//     for SimSun 11, 127 and 137 for Aptos Narrow 11 and 12, and 102 for
+//     MS PGothic 11 and MS Gothic 11, whose metrics give 100.
+//   - poi/xlsx: 57826.xlsx and 57482-OnlyNumeric.xlsx, saved by Excel with
+//     the Normal font ＭＳ Ｐゴシック 11, store their default rows as 13.5
+//     points, 18 screen pixels; MS Gothic has MS PGothic's vertical
+//     metrics and printed row.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
@@ -436,6 +444,10 @@ var deviceStandardRows = map[deviceFace][2]float64{
 	{"aptos narrow", 12}:    {137, 21},
 	{"simsun", 11}:          {113, 18},
 	{"宋体", 11}:              {113, 18},
+	{"ms pgothic", 11}:      {102, 18},
+	{"ｍｓ ｐゴシック", 11}:        {102, 18},
+	{"ms gothic", 11}:       {102, 18},
+	{"ｍｓ ゴシック", 11}:         {102, 18},
 }
 
 // screenPixelsPerPoint is the screen Excel lays a sheet out on: 96 pixels

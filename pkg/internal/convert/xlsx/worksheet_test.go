@@ -605,6 +605,9 @@ func TestRead_StandardRowHeights(t *testing.T) {
 		{"宋体", "11", "13.5", 113, []float64{14.25, 25.5}, []float64{119, 213}},
 		{"SimSun", "11", "13.5", 113, []float64{14.25}, []float64{119}},
 		{"Aptos Narrow", "11", "15", 127, []float64{15, 30}, []float64{127, 254}},
+		{"MS PGothic", "11", "13.5", 102, []float64{13.5, 15}, []float64{102, 113}},
+		{"ＭＳ Ｐゴシック", "11", "13.5", 102, []float64{15}, []float64{113}},
+		{"MS Gothic", "11", "13.5", 102, []float64{15}, []float64{113}},
 		{"Aptos Narrow", "12", "15.75", 137, []float64{15.75}, []float64{137}},
 		// A face whose VDMX table records its pixel extents
 		// ([pixelStandardRow]): 124 printer and 22 screen pixels.
