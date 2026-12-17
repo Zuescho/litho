@@ -413,12 +413,20 @@ type deviceFace struct {
 //     172 and 402: 32 screen pixels a standard row gives 109, 128, 171 and
 //     401, the nearest fit. libreoffice/xlsx chart2/chart_label_text_break,
 //     barchart_outend and combined_chart_secondary_axis print 206.
+//   - poi/xlsx: integration/stress020.xlsx, Normal font 宋体 (SimSun) 11,
+//     prints its rows without a height, of Times New Roman 11 and 宋体 10
+//     and 11 text, 113 printer pixels apart (rows 12 to 20 108.5 points
+//     apart), and its rows stored 14.25 points tall, 19 screen pixels,
+//     119: 18 screen pixels a standard row. UMing, its stand-in, gives 104
+//     and 17 by [standardRow].
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
 	{"times new roman", 12}: {126, 21},
 	{"courier new", 10}:     {96, 18},
 	{"comic sans ms", 16}:   {206, 32},
+	{"simsun", 11}:          {113, 18},
+	{"宋体", 11}:              {113, 18},
 }
 
 // screenPixelsPerPoint is the screen Excel lays a sheet out on: 96 pixels
