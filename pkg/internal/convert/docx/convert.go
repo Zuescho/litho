@@ -14,7 +14,6 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/svg"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
-	"github.com/gotenberg/litho/pkg/internal/warn"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -122,17 +121,11 @@ func (d *document) convert() (*typeset.Document, error) {
 		// of its runs state (layout.StatedLang).
 		d.stated = layout.StatedLang(tree)
 	}
-	// The document is laid out in its first section's writing mode
-	// (17.6.20 textDirection), on pages turned a quarter turn when it is
-	// vertical, and the content of a turned table cell or text box in the
-	// cell's or the box's.
-	layout.SetWritingMode(d.ctx, tree, secs[0].mode)
-	for _, s := range secs[1:] {
-		if s.mode != secs[0].mode {
-			d.warn(warn.PageSetupUnsupported, warn.Approximated, "a section of another text direction than the first one's is laid out in the first one's")
-			break
-		}
-	}
+	// Each section is laid out in its writing mode (17.6.20
+	// textDirection), on pages turned a quarter turn when it is vertical,
+	// and the content of a turned table cell or text box in the cell's or
+	// the box's.
+	pageModes := d.sectionModes(tree, secs)
 	// The tree is finished: its paragraphs and runs styled alike share
 	// one style.
 	layout.ShareStyles(d.ctx, tree, d.shared)
@@ -162,6 +155,7 @@ func (d *document) convert() (*typeset.Document, error) {
 			Image:          d.loadShade,
 			MaxPages:       d.opts.MaxPages,
 			CellMarks:      true,
+			PageModes:      pageModes,
 			Logger:         d.opts.Logger,
 		})
 	}

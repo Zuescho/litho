@@ -128,6 +128,41 @@ func sectionWritingMode(v string) css.WritingMode {
 	return css.HorizontalTB
 }
 
+// sectionModes gives the sections of tree, one child of its root a
+// section of secs in order, the writing modes of their text directions
+// ([sectionWritingMode]), and reports whether they differ: each section is
+// then laid out in its own, on its own pages ([layout.Options.PageModes]),
+// the root taking the first section's. Sections of one writing mode, and
+// a single page, lay the document out in the first section's.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-vertical-text prints in Word its tbRl section on a
+//     landscape page in columns from the right, and the lrTb section after
+//     it on a portrait page in horizontal lines, its Japanese upright.
+func (d *document) sectionModes(tree *layout.Node, secs []*section) bool {
+	differ := false
+	for _, s := range secs[1:] {
+		differ = differ || s.mode != secs[0].mode
+	}
+	if !differ || d.opts.SinglePage || len(tree.Children) != len(secs) {
+		layout.SetWritingMode(d.ctx, tree, secs[0].mode)
+		if differ {
+			d.warn(warn.PageSetupUnsupported, warn.Approximated, "a section of another text direction than the first one's is laid out in the first one's")
+		}
+		return false
+	}
+	if secs[0].mode != tree.Style.WritingMode {
+		st := *tree.Style
+		st.WritingMode = secs[0].mode
+		tree.Style = &st
+	}
+	for i, k := range tree.Children {
+		layout.SetWritingMode(d.ctx, k, secs[i].mode)
+	}
+	return true
+}
+
 // readPage reads the page size and margins of the sectPr e (17.6.13
 // pgSz, 17.6.11 pgMar) over those s holds.
 func (s *section) readPage(e *ooxml.Element) {
@@ -689,7 +724,9 @@ func (d *document) body(root *ooxml.Element) []*section {
 				d.warn(warn.PageSetupUnsupported, warn.Approximated, fmt.Sprintf("section %d, %.1f points wide, is laid out at the %.1f points of the first section on the single page", i+1, s.width, secs[0].width))
 			}
 		case i > 0 && s.breakType == "continuous":
-			if samePage(secs[i-1], s) {
+			// A page lays its text out in one direction: a section of
+			// another starts its own page.
+			if samePage(secs[i-1], s) && secs[i-1].mode == s.mode {
 				s.name = secs[i-1].name
 				secs[i-1].balance = true
 			}

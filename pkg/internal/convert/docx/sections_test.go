@@ -760,7 +760,8 @@ func TestSections_NextColumn(t *testing.T) {
 // vertical lines on its pages: the paragraph a column read top to bottom
 // from the page's right, the characters Unicode stands upright (§, ×)
 // upright and the Latin ones sideways; a later section of another
-// direction is laid out in the first one's, with a warning.
+// direction is laid out in its own on its own page, horizontally, and a
+// single page lays it out in the first one's, with a warning.
 //
 // # Corpus evidence
 //
@@ -776,27 +777,34 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 		x, y    float64
 		upright bool
 	}
-	at := map[string]glyph{}
-	var walk func(frags []typeset.Fragment, m typeset.Matrix)
-	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
-		for _, f := range frags {
-			switch v := f.(type) {
-			case *typeset.Text:
-				for _, g := range v.Glyphs {
-					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
-					at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+	glyphs := func(pg *typeset.Page) map[string]glyph {
+		at := map[string]glyph{}
+		var walk func(frags []typeset.Fragment, m typeset.Matrix)
+		walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					for _, g := range v.Glyphs {
+						x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
+						at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+					}
+				case *typeset.Group:
+					tm := v.Transform
+					walk(v.Content, typeset.Matrix{
+						A: m.A*tm.A + m.C*tm.B, B: m.B*tm.A + m.D*tm.B,
+						C: m.A*tm.C + m.C*tm.D, D: m.B*tm.C + m.D*tm.D,
+						E: m.A*tm.E + m.C*tm.F + m.E, F: m.B*tm.E + m.D*tm.F + m.F,
+					})
 				}
-			case *typeset.Group:
-				tm := v.Transform
-				walk(v.Content, typeset.Matrix{
-					A: m.A*tm.A + m.C*tm.B, B: m.B*tm.A + m.D*tm.B,
-					C: m.A*tm.C + m.C*tm.D, D: m.B*tm.C + m.D*tm.D,
-					E: m.A*tm.E + m.C*tm.F + m.E, F: m.B*tm.E + m.D*tm.F + m.F,
-				})
 			}
 		}
+		walk(pg.Content, typeset.Identity)
+		return at
 	}
-	walk(doc.Pages[0].Content, typeset.Identity)
+	if len(doc.Pages) != 2 {
+		t.Fatalf("%d pages, want the vertical section's and the horizontal one's", len(doc.Pages))
+	}
+	at := glyphs(doc.Pages[0])
 	s, a, x := at["§"], at["A"], at["×"]
 	if !s.upright || a.upright || !x.upright {
 		t.Errorf("upright §, A, ×: %v %v %v, want true false true", s.upright, a.upright, x.upright)
@@ -804,12 +812,24 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 	if s.x < doc.Pages[0].Width/2 || !(s.y < a.y && a.y < x.y) {
 		t.Errorf("§ at (%.1f, %.1f), A at (%.1f, %.1f), × at (%.1f, %.1f): want one column on the right, top to bottom", s.x, s.y, a.x, a.y, x.x, x.y)
 	}
-	warned := false
-	for _, w := range doc.Warnings {
-		warned = warned || strings.Contains(w.Message, "text direction")
+	flat := glyphs(doc.Pages[1])
+	f, l := flat["f"], flat["l"]
+	if f.upright || f.y != l.y || !(f.x < l.x) || f.y > doc.Pages[1].Height/2 {
+		t.Errorf("f at (%.1f, %.1f), l at (%.1f, %.1f): want one horizontal line at the top of the second page", f.x, f.y, l.x, l.y)
 	}
-	if !warned {
-		t.Errorf("warnings %v, want the horizontal section reported", doc.Warnings)
+	warned := func(doc *typeset.Document) bool {
+		for _, w := range doc.Warnings {
+			if strings.Contains(w.Message, "text direction") {
+				return true
+			}
+		}
+		return false
+	}
+	if warned(doc) {
+		t.Errorf("warnings %v, want none of the horizontal section", doc.Warnings)
+	}
+	if single := convertBytes(t, docx(t, body, nil), office.Options{SinglePage: true}); !warned(single) {
+		t.Errorf("single page warnings %v, want the horizontal section reported", single.Warnings)
 	}
 }
 

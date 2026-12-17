@@ -447,6 +447,7 @@ func (p *pages) sectionBox(s *section, index int, titlePage bool) layout.PageBox
 		Background:    p.d.background,
 		FootnoteRule:  footnoteRule(s.contentWidth(), p.notices[s.contentWidth()], p.d.blankSeparator),
 		Exclusions:    areas,
+		WritingMode:   s.mode,
 	}
 }
 
