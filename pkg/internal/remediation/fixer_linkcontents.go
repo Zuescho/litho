@@ -140,7 +140,7 @@ func textInRect(ctx context.Context, doc *document.Document, elements []models.T
 	minY, maxY := math.Min(c[1], c[3]), math.Max(c[1], c[3])
 	var inside []models.TextElement
 	for _, el := range elements {
-		cx, cy := el.X+el.Width/2, el.Y+el.FontSize/3
+		cx, cy := el.X+float64(el.Width/2), el.Y+el.FontSize/3
 		if el.InkBox != [4]float64{} {
 			cx, cy = (el.InkBox[0]+el.InkBox[2])/2, (el.InkBox[1]+el.InkBox[3])/2
 		}
