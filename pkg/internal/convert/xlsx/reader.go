@@ -419,12 +419,21 @@ type deviceFace struct {
 //     apart), and its rows stored 14.25 points tall, 19 screen pixels,
 //     119: 18 screen pixels a standard row. UMing, its stand-in, gives 104
 //     and 17 by [standardRow].
+//   - libreoffice/xlsx: sc/NamedSheetViews.xlsx, sc/TableStyleTest.xlsx,
+//     sc/tdf157689.xlsx, sc/tdf162093.xlsx, sc/tdf162963_TableWithTotalsEnabled.xlsx
+//     and sc/tdf165180_date1904.xlsx, Normal font Aptos Narrow 11, print
+//     their rows without a height 127 printer pixels apart (15.24
+//     points), and sc/tdf162948.xlsx, Aptos Narrow 12, 137; Excel 16
+//     stores their default rows as 15 and 15.75 points, 20 and 21 screen
+//     pixels. No font of the image serves Aptos Narrow.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
 	{"times new roman", 12}: {126, 21},
 	{"courier new", 10}:     {96, 18},
 	{"comic sans ms", 16}:   {206, 32},
+	{"aptos narrow", 11}:    {127, 20},
+	{"aptos narrow", 12}:    {137, 21},
 	{"simsun", 11}:          {113, 18},
 	{"宋体", 11}:              {113, 18},
 }
