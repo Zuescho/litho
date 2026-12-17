@@ -516,7 +516,7 @@ func TestTextDirections(t *testing.T) {
 			t.Errorf("textDirection(%q) = %q, want %q", tc.in, got, tc.want)
 		}
 	}
-	for _, tc := range []struct{ in, want string }{{"", ""}, {"horz", ""}, {"vert270", "btLr"}, {"vert", "vert"}, {"eaVert", "tbRl"}, {"mongolianVert", "tbLrV"}} {
+	for _, tc := range []struct{ in, want string }{{"", ""}, {"horz", ""}, {"vert270", "btLr"}, {"vert", "vert"}, {"eaVert", "tbRl"}, {"mongolianVert", "tbLrV"}, {"wordArtVert", "tbLrV"}, {"wordArtVertRtl", "tbRl"}} {
 		if got := bodyVert(tc.in); got != tc.want {
 			t.Errorf("bodyVert(%q) = %q, want %q", tc.in, got, tc.want)
 		}

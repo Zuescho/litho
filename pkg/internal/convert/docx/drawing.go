@@ -709,13 +709,13 @@ func (d *document) vectorShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeS
 }
 
 // bodyVert maps a text box's bodyPr vert (20.1.10.83 ST_TextVerticalType)
-// onto a text direction: vert270 reads bottom to top, mongolianVert top
-// to bottom with its lines flowing left to right, vert top to bottom
-// with every character turned ("vert"), as the type defines it (each
-// line rotated 90 degrees clockwise, where eaVert sets East Asian
-// characters upright) and as a slide's text box turns, the other
-// vertical types top to bottom with their lines flowing right to left,
-// horz none.
+// onto a text direction: vert270 reads bottom to top, mongolianVert and
+// wordArtVert top to bottom with their lines flowing left to right, Word
+// stacking no letters, vert top to bottom with every character turned
+// ("vert"), as the type defines it (each line rotated 90 degrees
+// clockwise, where eaVert sets East Asian characters upright) and as a
+// slide's text box turns, the other vertical types top to bottom with
+// their lines flowing right to left, horz none.
 //
 // # Corpus evidence
 //
@@ -723,7 +723,12 @@ func (d *document) vectorShape(st *css.Style, g *shape.Geometry, ss ooxml.ShapeS
 //     年１２月" of its vert text box with every character on its side,
 //     the ideographs and full-width digits included, and that of its
 //     eaVert box with them upright, both in a column 142.3 or 250.3 to
-//     152.4 or 260.4 points across, 2.4 points in from the inset.
+//     152.4 or 260.4 points across, 2.4 points in from the inset; that of
+//     its mongolianVert and wordArtVert boxes alike, the ideographs
+//     upright and the Latin on its side, in a column at the box's left,
+//     298.2 and 406.2 to 308.3 and 416.3 points across, 3.0 points in
+//     from the inset; vert-cell-box-m15, in compatibility mode 15, the
+//     same, its wordArtVert box at 406.2 to 416.3.
 func bodyVert(v string) string {
 	switch v {
 	case "", "horz":
@@ -732,7 +737,7 @@ func bodyVert(v string) string {
 		return "vert"
 	case "vert270":
 		return "btLr"
-	case "mongolianVert":
+	case "mongolianVert", "wordArtVert":
 		return "tbLrV"
 	}
 	return "tbRl"
