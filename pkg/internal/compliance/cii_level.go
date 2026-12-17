@@ -2,6 +2,7 @@ package compliance
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/gotenberg/litho/pkg/models"
@@ -55,4 +56,28 @@ func levelOfGuideline(guideline string) models.FacturXLevel {
 		return models.FacturXExtended
 	}
 	return ""
+}
+
+// xrechnungVersionPattern captures the Major.Minor version an XRechnung CIUS
+// identifier ends its name with: xrechnung_3.0 in
+// urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0.
+var xrechnungVersionPattern = regexp.MustCompile(`(?i)xrechnung_(\d+\.\d+)`)
+
+// InvoiceXRechnungVersion returns the Major.Minor version of the XRechnung
+// CIUS a Cross-Industry Invoice payload declares in its specification
+// identifier (BT-24), such as "3.0", or "" when the identifier names no
+// XRechnung version. Factur-X 1.07.2, 7.7 (reference profile XRECHNUNG) sets
+// fx:Version to this version, where every other level carries "1.0".
+func InvoiceXRechnungVersion(payload []byte) string {
+	return xrechnungVersion(scanCIIProfileID(payload))
+}
+
+// xrechnungVersion returns the version an XRechnung CIUS identifier names,
+// or "".
+func xrechnungVersion(guideline string) string {
+	m := xrechnungVersionPattern.FindStringSubmatch(guideline)
+	if m == nil {
+		return ""
+	}
+	return m[1]
 }

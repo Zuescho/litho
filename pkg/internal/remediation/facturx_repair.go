@@ -93,7 +93,7 @@ func RepairHybridInvoice(ctx context.Context, doc *document.Document, alloc *wri
 	got, _ := document.ResolveName(ctx, doc, specDict["AFRelationship"])
 	want, admitted := name.relationship, []string{string(name.relationship)}
 	if want == "" {
-		e := compliance.FacturXEmbeddingFor(inferFacturXLevel(ctx, alloc, doc, specDict))
+		e := compliance.FacturXEmbeddingFor(inferFacturXLevel(embeddedInvoiceXML(ctx, alloc, doc, specDict)))
 		want, admitted = ast.PdfName(e.Relationship), e.Relationships
 	}
 	if !slices.Contains(admitted, string(got)) {
@@ -140,9 +140,10 @@ func RepairHybridInvoice(ctx context.Context, doc *document.Document, alloc *wri
 
 // repairInvoiceXMP synthesizes or corrects the four fx: properties for a
 // received invoice. DocumentFileName comes from the attachment itself,
-// DocumentType and Version are spec-fixed, and ConformanceLevel is
-// inferred from the CII guideline URN inside the invoice XML; when the
-// URN is unknown the property is left absent rather than guessed.
+// DocumentType is spec-fixed, ConformanceLevel is inferred from the CII
+// guideline URN inside the invoice XML, and Version follows the level
+// ([facturXVersion]); a value the URN cannot tell is left absent rather
+// than guessed.
 func repairInvoiceXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, catalogRef ast.PdfIndirectRef, catalogDict ast.PdfDict, name hybridInvoiceName, specDict ast.PdfDict) []string {
 	metaObj, ok := catalogDict["Metadata"]
 	if !ok {
@@ -156,8 +157,9 @@ func repairInvoiceXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		return nil
 	}
 
-	level := inferFacturXLevel(ctx, alloc, doc, specDict)
-	buf, fixes, err := patchFacturXXMP(xmp, level, name.fileName, "INVOICE")
+	invoiceXML := embeddedInvoiceXML(ctx, alloc, doc, specDict)
+	level := inferFacturXLevel(invoiceXML)
+	buf, fixes, err := patchFacturXXMP(xmp, level, facturXVersion(level, invoiceXML), name.fileName, "INVOICE")
 	if err != nil {
 		doc.Logger.Debug("repair hybrid invoice: fx XMP patch failed", "err", err)
 		return nil
@@ -182,30 +184,36 @@ func repairInvoiceXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	return fixes
 }
 
-// inferFacturXLevel maps the CII GuidelineSpecifiedDocumentContextParameter
-// URN inside the embedded invoice to a Factur-X conformance level
-// (Factur-X 1.0.07 §4.3 guideline identifiers). Returns "" when the
-// invoice cannot be read or the URN is unknown.
-func inferFacturXLevel(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, specDict ast.PdfDict) models.FacturXLevel {
+// embeddedInvoiceXML returns the decoded invoice XML the file specification
+// specDict embeds, or nil when it cannot be read.
+func embeddedInvoiceXML(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, specDict ast.PdfDict) []byte {
 	efDict, err := document.ResolveDict(ctx, doc, specDict["EF"])
 	if err != nil || efDict == nil {
-		return ""
+		return nil
 	}
 	streamRef, ok := efDict["F"].(ast.PdfIndirectRef)
 	if !ok {
-		return ""
+		return nil
 	}
 	stream, ok2 := resolveStreamFromAllocOrDoc(ctx, alloc, doc, streamRef, efDict["F"])
 	if !ok2 {
-		return ""
+		return nil
 	}
 	data, err := doc.DecodeStream(ctx, stream)
 	if err != nil {
 		if data, err = stream.Bytes(ctx); err != nil {
-			return ""
+			return nil
 		}
 	}
-	urn := strings.ToLower(string(data))
+	return data
+}
+
+// inferFacturXLevel maps the CII GuidelineSpecifiedDocumentContextParameter
+// URN inside the embedded invoice XML to a Factur-X conformance level
+// (Factur-X 1.0.07 §4.3 guideline identifiers). Returns "" when the
+// URN is unknown.
+func inferFacturXLevel(invoiceXML []byte) models.FacturXLevel {
+	urn := strings.ToLower(string(invoiceXML))
 	switch {
 	case strings.Contains(urn, "xrechnung"):
 		return models.FacturXXRechnung

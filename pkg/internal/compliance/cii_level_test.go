@@ -46,3 +46,26 @@ func TestInvoiceLevel(t *testing.T) {
 		}
 	}
 }
+
+// TestInvoiceXRechnungVersion pins the version read from the XRechnung CIUS
+// identifiers of the KoSIT releases, and "" for identifiers that name none.
+func TestInvoiceXRechnungVersion(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		guideline, want string
+	}{
+		{"urn:cen.eu:en16931:2017#compliant#urn:xeinkauf.de:kosit:xrechnung_3.0", "3.0"},
+		{"urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_2.3", "2.3"},
+		{"urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung_1.2", "1.2"},
+		{"urn:cen.eu:en16931:2017#conformant#urn:xeinkauf.de:kosit:extension:xrechnung_3.0", "3.0"},
+		{"urn:cen.eu:en16931:2017#compliant#urn:xoev-de:kosit:standard:xrechnung", ""},
+		{"urn:cen.eu:en16931:2017", ""},
+		{"", ""},
+	} {
+		payload := strings.Replace(ciiInvoiceXML, "urn:cen.eu:en16931:2017", tc.guideline, 1)
+		if got := InvoiceXRechnungVersion([]byte(payload)); got != tc.want {
+			t.Errorf("%q: version %q, want %q", tc.guideline, got, tc.want)
+		}
+	}
+}

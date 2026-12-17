@@ -257,6 +257,20 @@ func (v hybridInvoiceVariant) atLevel(level models.FacturXLevel) hybridInvoiceVa
 	return v
 }
 
+// withXRechnungVersion returns v expecting the XRechnung version as its XMP
+// Version: Factur-X 1.07.2, 7.7 (reference profile XRECHNUNG) sets fx:Version to
+// the version of the XRechnung the invoice follows, not to the "1.0" of the
+// other levels. The "1.0" earlier producers wrote stays tolerated. An empty
+// version, from a payload that names none, leaves v as it is.
+func (v hybridInvoiceVariant) withXRechnungVersion(version string) hybridInvoiceVariant {
+	if version == "" {
+		return v
+	}
+	v.documentVersion = version
+	v.altVersions = []string{"1.0"}
+	return v
+}
+
 //nolint:gochecknoglobals // immutable variant descriptors.
 var (
 	variantFacturX = hybridInvoiceVariant{
@@ -379,12 +393,16 @@ func validateHybridInvoice(ctx context.Context, doc *document.Document, v hybrid
 	if err != nil {
 		return nil, fmt.Errorf("resolving catalog: %w", err)
 	}
+	var level models.FacturXLevel
 	if v.byLevel {
-		level := decodeHybridInvoiceXMP(readInvoiceXMP(ctx, doc, catalog), v).conformanceLevel
-		v = v.atLevel(models.FacturXLevel(level))
+		level = models.FacturXLevel(decodeHybridInvoiceXMP(readInvoiceXMP(ctx, doc, catalog), v).conformanceLevel)
+		v = v.atLevel(level)
 	}
 
 	invoice := locateInvoiceFileSpec(ctx, doc, catalog, v)
+	if level == models.FacturXXRechnung {
+		v = v.withXRechnungVersion(InvoiceXRechnungVersion(invoicePayload(ctx, doc, invoice)))
+	}
 	hybrid := make([]Violation, 0, 8)
 	hybrid = append(hybrid, checkInvoiceAF(catalog, invoice, v)...)
 	hybrid = append(hybrid, checkInvoiceAFRelationship(ctx, doc, invoice, v, cfg.lenient)...)

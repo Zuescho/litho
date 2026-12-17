@@ -524,15 +524,11 @@ func pickXSD(ctx context.Context, doc *document.Document, catalog ast.PdfDict, v
 // spec targets: Factur-X / XRechnung / other CIUS profiles rely on
 // their own per-profile bundle.
 func invoiceClaimsPlainEN16931(ctx context.Context, doc *document.Document, invoice invoiceFileSpec, v hybridInvoiceVariant) bool {
-	if !variantHasCIIv100Payload(v) || !invoice.found || invoice.streamDict == nil {
+	if !variantHasCIIv100Payload(v) {
 		return false
 	}
-	stream, err := document.ResolveStream(ctx, doc, invoice.streamRef)
-	if err != nil {
-		return false
-	}
-	data, err := doc.DecodeStream(ctx, stream)
-	if err != nil || len(data) == 0 {
+	data := invoicePayload(ctx, doc, invoice)
+	if len(data) == 0 {
 		return false
 	}
 	id := scanCIIProfileID(data)
@@ -546,15 +542,11 @@ func invoiceClaimsPlainEN16931(ctx context.Context, doc *document.Document, invo
 // marker, applying the XRechnung schematron as an advisory overlay
 // regardless of the XMP claim.
 func invoiceClaimsXRechnungCIUS(ctx context.Context, doc *document.Document, invoice invoiceFileSpec, v hybridInvoiceVariant) bool {
-	if !variantHasCIIv100Payload(v) || !invoice.found || invoice.streamDict == nil {
+	if !variantHasCIIv100Payload(v) {
 		return false
 	}
-	stream, err := document.ResolveStream(ctx, doc, invoice.streamRef)
-	if err != nil {
-		return false
-	}
-	data, err := doc.DecodeStream(ctx, stream)
-	if err != nil || len(data) == 0 {
+	data := invoicePayload(ctx, doc, invoice)
+	if len(data) == 0 {
 		return false
 	}
 	id := scanCIIProfileID(data)
@@ -562,6 +554,23 @@ func invoiceClaimsXRechnungCIUS(ctx context.Context, doc *document.Document, inv
 		return false
 	}
 	return strings.Contains(strings.ToLower(id), "xrechnung")
+}
+
+// invoicePayload returns the decoded bytes of the embedded invoice stream, or
+// nil when the invoice is absent or its stream does not decode.
+func invoicePayload(ctx context.Context, doc *document.Document, invoice invoiceFileSpec) []byte {
+	if !invoice.found || invoice.streamDict == nil {
+		return nil
+	}
+	stream, err := document.ResolveStream(ctx, doc, invoice.streamRef)
+	if err != nil {
+		return nil
+	}
+	data, err := doc.DecodeStream(ctx, stream)
+	if err != nil {
+		return nil
+	}
+	return data
 }
 
 // scanCIIProfileID extracts the

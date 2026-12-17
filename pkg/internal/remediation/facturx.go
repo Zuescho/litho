@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/gotenberg/litho/pkg/internal/compliance"
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
@@ -187,7 +188,7 @@ func injectFacturXXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 		docType = "INVOICE"
 	}
 
-	buf, fixes, err := patchFacturXXMP(xmp, cfg.Level, cfg.FileName, docType)
+	buf, fixes, err := patchFacturXXMP(xmp, cfg.Level, facturXVersion(cfg.Level, cfg.InvoiceXML), cfg.FileName, docType)
 	if err != nil {
 		return nil, err
 	}
@@ -207,9 +208,20 @@ func injectFacturXXMP(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	return fixes, nil
 }
 
+// facturXVersion returns the fx:Version of an invoice at level. Factur-X
+// fixes it at "1.0"; for the XRECHNUNG level, Factur-X 1.07.2, 7.7 sets it
+// to the Major.Minor version of the XRechnung the invoice XML declares in its
+// specification identifier (BT-24), and to "" when it declares none.
+func facturXVersion(level models.FacturXLevel, invoiceXML []byte) string {
+	if level == models.FacturXXRechnung {
+		return compliance.InvoiceXRechnungVersion(invoiceXML)
+	}
+	return "1.0"
+}
+
 // patchFacturXXMP splices the four Factur-X properties into xmp and
 // refreshes the extension schema block. Exposed for unit testing.
-func patchFacturXXMP(xmp []byte, level models.FacturXLevel, fileName, docType string) ([]byte, []string, error) {
+func patchFacturXXMP(xmp []byte, level models.FacturXLevel, version, fileName, docType string) ([]byte, []string, error) {
 	var fixes []string
 	buf := xmp
 
@@ -225,7 +237,7 @@ func patchFacturXXMP(xmp []byte, level models.FacturXLevel, fileName, docType st
 	}{
 		{"DocumentType", docType},
 		{"DocumentFileName", fileName},
-		{"Version", "1.0"},
+		{"Version", version},
 		{"ConformanceLevel", string(level)},
 	}
 	for _, p := range properties {

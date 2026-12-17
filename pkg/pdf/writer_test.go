@@ -3976,6 +3976,83 @@ func TestWriter_RemediateFacturX_XRechnungLevel(t *testing.T) {
 	if !strings.Contains(string(xmpBytes), "<fx:ConformanceLevel>XRECHNUNG</fx:ConformanceLevel>") {
 		t.Errorf("XMP missing XRECHNUNG conformance level:\n%s", xmpBytes)
 	}
+	// Factur-X 1.07.2, 7.7: fx:Version carries the XRechnung version the
+	// invoice declares (xrechnung_3.0), not the "1.0" of the other levels.
+	if !strings.Contains(string(xmpBytes), "<fx:Version>3.0</fx:Version>") {
+		t.Errorf("XMP missing fx:Version 3.0:\n%s", xmpBytes)
+	}
+}
+
+// TestReader_ValidateFacturX_XRechnungVersion pins the fx:Version an XRECHNUNG
+// invoice must carry (Factur-X 1.07.2, 7.7): the XRechnung version its
+// invoice declares passes, the "1.0" of the other levels is tolerated only in
+// lenient mode, and another version fails.
+func TestReader_ValidateFacturX_XRechnungVersion(t *testing.T) {
+	ctx := context.Background()
+	data := writerTestPDF()
+	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	w := NewWriter(r)
+	if _, err := w.RemediateFacturX(ctx, FacturXConfig{
+		InvoiceXML: []byte(facturXSampleCIIAt(models.FacturXXRechnung)),
+		Level:      models.FacturXXRechnung,
+	}); err != nil {
+		t.Fatalf("RemediateFacturX: %v", err)
+	}
+	var out bytes.Buffer
+	if err := w.WriteTo(ctx, &out); err != nil {
+		t.Fatalf("WriteTo: %v", err)
+	}
+	const written = "<fx:Version>3.0</fx:Version>"
+	if bytes.Count(out.Bytes(), []byte(written)) != 1 {
+		t.Fatalf("output does not carry %s once in plain text", written)
+	}
+
+	for _, tc := range []struct {
+		version         string
+		strict, lenient string
+	}{
+		{"3.0", "", ""},
+		{"1.0", "is tolerated but the spec fixes", ""},
+		{"2.3", `want "3.0"`, `want "3.0"`},
+	} {
+		t.Run(tc.version, func(t *testing.T) {
+			// Same length, so the cross-reference offsets stay valid.
+			pdf := bytes.Replace(out.Bytes(), []byte(written), []byte("<fx:Version>"+tc.version+"</fx:Version>"), 1)
+			for _, mode := range []struct {
+				name string
+				opts []OpenOption
+				want string
+			}{
+				{"strict", nil, tc.strict},
+				{"lenient", []OpenOption{WithLenient()}, tc.lenient},
+			} {
+				r2, err := Open(ctx, bytes.NewReader(pdf), int64(len(pdf)), mode.opts...)
+				if err != nil {
+					t.Fatalf("reopen: %v", err)
+				}
+				violations, err := r2.ValidateFacturX(ctx)
+				r2.Close()
+				if err != nil {
+					t.Fatalf("ValidateFacturX: %v", err)
+				}
+				var got []string
+				for _, v := range violations {
+					if msg := v.Error(); strings.Contains(msg, "fx:Version") {
+						got = append(got, msg)
+					}
+				}
+				switch {
+				case mode.want == "" && len(got) > 0:
+					t.Errorf("%s: unexpected fx:Version violations: %q", mode.name, got)
+				case mode.want != "" && (len(got) != 1 || !strings.Contains(got[0], mode.want)):
+					t.Errorf("%s: fx:Version violations %q, want one containing %q", mode.name, got, mode.want)
+				}
+			}
+		})
+	}
 }
 
 // TestWriter_RemediateFacturX_AppliesDefaults pins the file name and

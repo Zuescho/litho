@@ -33,7 +33,7 @@ func baselineXMP() string {
 }
 
 func TestPatchFacturXXMP_InjectsAllProperties(t *testing.T) {
-	out, fixes, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXEN16931, "factur-x.xml", "INVOICE")
+	out, fixes, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXEN16931, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("patchFacturXXMP: %v", err)
 	}
@@ -55,7 +55,7 @@ func TestPatchFacturXXMP_InjectsAllProperties(t *testing.T) {
 }
 
 func TestPatchFacturXXMP_DeclaresExtensionSchema(t *testing.T) {
-	out, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasic, "factur-x.xml", "INVOICE")
+	out, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasic, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("patchFacturXXMP: %v", err)
 	}
@@ -74,11 +74,11 @@ func TestPatchFacturXXMP_DeclaresExtensionSchema(t *testing.T) {
 }
 
 func TestPatchFacturXXMP_Idempotent(t *testing.T) {
-	once, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXMinimum, "factur-x.xml", "INVOICE")
+	once, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXMinimum, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("first pass: %v", err)
 	}
-	twice, _, err := patchFacturXXMP(once, models.FacturXMinimum, "factur-x.xml", "INVOICE")
+	twice, _, err := patchFacturXXMP(once, models.FacturXMinimum, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
@@ -101,11 +101,11 @@ func TestPatchFacturXXMP_Idempotent(t *testing.T) {
 }
 
 func TestPatchFacturXXMP_UpdatesExistingValues(t *testing.T) {
-	first, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasicWL, "factur-x.xml", "INVOICE")
+	first, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasicWL, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("first pass: %v", err)
 	}
-	second, _, err := patchFacturXXMP(first, models.FacturXExtended, "factur-x.xml", "INVOICE")
+	second, _, err := patchFacturXXMP(first, models.FacturXExtended, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("second pass: %v", err)
 	}
@@ -118,7 +118,7 @@ func TestPatchFacturXXMP_UpdatesExistingValues(t *testing.T) {
 }
 
 func TestPatchFacturXXMP_EscapesXMLSpecials(t *testing.T) {
-	out, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasic, "weird&name<.xml", "INVOICE")
+	out, _, err := patchFacturXXMP([]byte(baselineXMP()), models.FacturXBasic, "1.0", "weird&name<.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("patchFacturXXMP: %v", err)
 	}
@@ -143,7 +143,7 @@ func TestPatchFacturXXMP_PreservesExistingExtensionSchema(t *testing.T) {
 		"  <pdfaid:conformance>B</pdfaid:conformance>\n",
 		"  <pdfaid:conformance>B</pdfaid:conformance>\n  <myns:foo>bar</myns:foo>\n",
 		1)
-	out, _, err := patchFacturXXMP([]byte(seeded), models.FacturXEN16931, "factur-x.xml", "INVOICE")
+	out, _, err := patchFacturXXMP([]byte(seeded), models.FacturXEN16931, "1.0", "factur-x.xml", "INVOICE")
 	if err != nil {
 		t.Fatalf("patchFacturXXMP: %v", err)
 	}
