@@ -96,7 +96,18 @@ func prepareChains(ctx context.Context, root *Node, fonts *text.Fonts, opts Opti
 }
 
 // layoutChain lays the content of the chain whose links are links, in
-// order, out across them and records what each paints in out.
+// order, out across them and records what each paints in out. Under
+// [css.Style.WordRules] the last link holds all the content the links
+// before it have no room for, laid out past its bottom: the link's box
+// cuts what overflows it, as Word prints a chain of linked text boxes.
+//
+// # Corpus evidence
+//
+//   - litho/docx shapes-textboxes: Word sets the first of six paragraphs
+//     in the first of two linked 158.4 by 100.8 point text boxes, the
+//     second and third in the second box, and cuts the third after its
+//     second line at that box's bottom; the PDF holds the rest of the
+//     text under the cut.
 func layoutChain(ctx context.Context, links []linkNode, fonts *text.Fonts, opts Options, out map[*Node]*chainLink) {
 	first := links[0].n
 	var boxes []PageBox
@@ -126,6 +137,11 @@ func layoutChain(ctx context.Context, links []linkNode, fonts *text.Fonts, opts 
 		}
 		boxes = append(boxes, PageBox{Width: max(w, 1), Height: max(h, 1)})
 		nodes = append(nodes, l.n)
+	}
+	if k := len(nodes) - 1; k >= 0 && nodes[k].Style.WordRules > 0 {
+		// Word lays the content its last link has no room for out below
+		// the link's bottom, where the link's box cuts it.
+		boxes[k].Height = autoLinkHeight
 	}
 	st := *first.Style
 	st.Office = css.Office{}

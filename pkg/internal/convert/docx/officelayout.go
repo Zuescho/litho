@@ -81,12 +81,14 @@ func setWrapGap(st *css.Style, dist [4]float64) {
 // text boxes id (MS-ODRAWXML, 2.3.4: wps:txbx id holds the chain's
 // content, link 0; wps:linkedTxbx id and seq name the others). A link
 // is h tall, its content never growing it, as Writer imports a linked
-// box.
+// box, and cuts the text that overflows it, as Word prints the last
+// link of a chain.
 func setChain(st *css.Style, id string, seq int, h float64) {
 	st.Chain = id
 	st.ChainIndex = max(seq, 0)
 	st.Height = css.Pts(max(h, 0))
 	st.MinHeight = css.Pts(0)
+	st.Overflow = css.OverflowHidden
 }
 
 // strokeBorders paints the borders of st as Writer prints them, each

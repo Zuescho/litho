@@ -114,6 +114,9 @@ func TestSetChain_LinksTextBoxes(t *testing.T) {
 		if want.chain != "" && (st.Height.Kind != css.Points || st.Height.Value != 50) {
 			t.Errorf("box %d: height %v, want 50pt", i, st.Height)
 		}
+		if want.chain != "" && st.Overflow != css.OverflowHidden || want.chain != "" && st.WordRules == 0 {
+			t.Errorf("box %d: overflow %v, Word rules %d, want hidden and set", i, st.Overflow, st.WordRules)
+		}
 	}
 }
 

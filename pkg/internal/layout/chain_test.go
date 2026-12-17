@@ -55,6 +55,10 @@ func TestChain(t *testing.T) {
 			chained(0, 0, 0, 50, 10, p("a"), p("b")),
 			chained(1, 0, 50, 50, 10),
 		}, "a@0,8 b@0,58 "},
+		{"Word's last link holds the rest", []*Node{
+			chained(0, 0, 0, 50, 10, p("a"), p("b"), p("c"), p("d")),
+			wordLink(chained(1, 0, 50, 50, 10)),
+		}, "a@0,8 b@0,58 c@0,68 d@0,78 "},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -64,6 +68,14 @@ func TestChain(t *testing.T) {
 			}
 		})
 	}
+}
+
+// wordLink makes the link n one Word lays out ([css.Style.WordRules]), its
+// overflow hidden, and returns it.
+func wordLink(n *Node) *Node {
+	n.Style.WordRules = 15
+	n.Style.Overflow = css.OverflowHidden
+	return n
 }
 
 // flowLink returns an in-flow link of the chain "c" at index i, 50 px wide
