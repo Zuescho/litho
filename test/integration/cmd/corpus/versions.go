@@ -410,8 +410,13 @@ func loadPins() (*resolvedPins, error) {
 	if root == "" {
 		return nil, errors.New("no corpus directory found")
 	}
-	p := filepath.Join(root, versionsFileName)
-	f, err := os.Open(p) //nolint:gosec // fixed file under the corpus directory
+	return loadPinsFrom(filepath.Join(root, versionsFileName))
+}
+
+// loadPinsFrom reads the pins of the versions file at p, with the
+// environment's overrides applied.
+func loadPinsFrom(p string) (*resolvedPins, error) {
+	f, err := os.Open(p) //nolint:gosec // the versions file under a corpus directory
 	if err != nil {
 		return nil, fmt.Errorf("open %s: %w", p, err)
 	}

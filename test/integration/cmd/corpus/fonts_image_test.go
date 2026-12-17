@@ -3,9 +3,13 @@ package main
 import (
 	"archive/tar"
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/gotenberg/litho/test/integration/fixture"
 )
 
 func TestUntarImageFonts_KeepsTheFontFilesUnderTheTop(t *testing.T) {
@@ -71,5 +75,77 @@ func TestUntarImageFonts_KeepsTheFontFilesUnderTheTop(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape.ttf")); err == nil {
 		t.Error("a member outside the top was written")
+	}
+}
+
+func TestCheckImageFonts_RefusesACopyOfAnotherImage(t *testing.T) {
+	t.Parallel()
+
+	const image = "gotenberg/gotenberg:9.15.0"
+	ref := "gotenberg/gotenberg@sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		name   string
+		record *string
+		ok     bool
+	}{
+		{"the pinned tag", new(imageFontsStamp(image, ref)), true},
+		{"another tag", new(imageFontsStamp("gotenberg/gotenberg:9.14.0", ref)), false},
+		{"a record without a tag", new(ref + " /usr/share/fonts .ttf,.otf,.ttc,.otc"), false},
+		{"an empty record", new(""), false},
+		{"no record", nil, false},
+	} {
+		dir := t.TempDir()
+		if tc.record != nil {
+			if err := os.WriteFile(filepath.Join(dir, fontPinnedFile), []byte(*tc.record), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		err := checkImageFonts(dir, image)
+		if tc.ok != (err == nil) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+		if err != nil && (!errors.Is(err, errImageFontsStale) || !strings.Contains(err.Error(), diffFontsTarget)) {
+			t.Errorf("%s: %v, want the stale-copy error naming %s", tc.name, err, diffFontsTarget)
+		}
+	}
+}
+
+func TestFixtureFontDirs_RefusesAStaleImageCopy(t *testing.T) {
+	t.Parallel()
+
+	// A tree laid out as test/integration: the corpus's versions file beside
+	// the testdata's fonts.
+	const image = "gotenberg/gotenberg:9.15.0"
+	tree := t.TempDir()
+	root := filepath.Join(tree, "testdata", "fonts")
+	copyDir := filepath.Join(root, fixture.ImageFontsDir)
+	if err := os.MkdirAll(copyDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(tree, "corpus"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, "corpus", versionsFileName), []byte("GOTENBERG_IMAGE="+image+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	record := func(stamp string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(copyDir, fontPinnedFile), []byte(stamp), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(imageFontsStamp(image, "gotenberg/gotenberg@sha256:"+strings.Repeat("b", 64)))
+	if dirs, err := fixtureFontDirs(root, diffFontsTarget); err != nil || len(dirs) != 1 || dirs[0] != copyDir {
+		t.Errorf("current copy: %v, %v", dirs, err)
+	}
+	record(imageFontsStamp(image+"-other", "gotenberg/gotenberg@sha256:"+strings.Repeat("b", 64)))
+	if _, err := fixtureFontDirs(root, diffFontsTarget); !errors.Is(err, errImageFontsStale) {
+		t.Errorf("stale copy: %v, want errImageFontsStale", err)
+	}
+	if err := os.MkdirAll(filepath.Join(tree, "testdata", "empty"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fixtureFontDirs(filepath.Join(tree, "testdata", "empty"), diffFontsTarget); !errors.Is(err, errFontsMissing) {
+		t.Errorf("no copy: %v, want errFontsMissing", err)
 	}
 }

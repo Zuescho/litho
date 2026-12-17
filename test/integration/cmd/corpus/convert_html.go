@@ -218,6 +218,19 @@ func fixtureFontsRoot() string {
 	return filepath.Join("test", "integration", "testdata", "fonts")
 }
 
+// fontPins returns the pins of the corpus whose testdata holds the fixture
+// fonts root: the versions file of test/integration/corpus beside
+// test/integration/testdata/fonts, so that a test run from its package
+// directory reads the same pins as the rig run from the repository's root;
+// the pins [loadPins] finds when root has no such neighbour.
+func fontPins(root string) (*resolvedPins, error) {
+	p := filepath.Join(root, "..", "..", "corpus", versionsFileName)
+	if _, err := os.Stat(p); err == nil {
+		return loadPinsFrom(p)
+	}
+	return loadPins()
+}
+
 // errFontsMissing reports a font directory a converter feature needs and
 // the testdata lacks.
 var errFontsMissing = errors.New("fixture fonts missing")
@@ -225,8 +238,14 @@ var errFontsMissing = errors.New("fixture fonts missing")
 // fixtureFontDirs returns the font directories under root a converter
 // feature converts with: the Gotenberg image's fonts
 // (fixture.ImageFontsDir), then each extra directory (a test font). It
-// fails, naming the make target that fetches them, when one is missing.
+// fails, naming the make target that fetches them, when one is missing or
+// when the image's fonts are not those of the pinned GOTENBERG_IMAGE
+// ([checkImageFonts]).
 func fixtureFontDirs(root, target string, extra ...string) ([]string, error) {
+	pins, err := fontPins(root)
+	if err != nil {
+		return nil, err
+	}
 	var dirs []string
 	for _, name := range append([]string{fixture.ImageFontsDir}, extra...) {
 		p := filepath.Join(root, name)
@@ -236,6 +255,11 @@ func fixtureFontDirs(root, target string, extra ...string) ([]string, error) {
 				fetch = diffFontsTarget
 			}
 			return nil, fmt.Errorf("%w: no %s directory under %s (run %s)", errFontsMissing, name, root, fetch)
+		}
+		if name == fixture.ImageFontsDir {
+			if err := checkImageFonts(p, pins.Values["GOTENBERG_IMAGE"]); err != nil {
+				return nil, err
+			}
 		}
 		dirs = append(dirs, p)
 	}

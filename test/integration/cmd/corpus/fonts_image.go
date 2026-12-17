@@ -26,9 +26,11 @@ const imageFontsPath = "/usr/share/fonts"
 var imageFontExtensions = []string{".ttf", ".otf", ".ttc", ".otc"}
 
 // fetchImageFonts copies the font files of the image GOTENBERG_IMAGE names
-// into dir/[fixture.ImageFontsDir], unless the directory records that
-// image's digest. A pin that moves to another image, or a tag pushed again,
-// replaces the directory whole.
+// into dir/[fixture.ImageFontsDir], unless the directory records that tag
+// and the digest it resolves to. A pin that moves to another image, or a
+// tag pushed again, replaces the directory whole. The record starts with
+// the tag, which [checkImageFonts] compares with the pin when a feature
+// draws with the copy.
 func fetchImageFonts(ctx context.Context, pins map[string]string, dir string) error {
 	image := pins["GOTENBERG_IMAGE"]
 	if image == "" {
@@ -38,7 +40,7 @@ func fetchImageFonts(ctx context.Context, pins map[string]string, dir string) er
 	if err != nil {
 		return err
 	}
-	stamp := ref + " " + imageFontsPath + " " + strings.Join(imageFontExtensions, ",")
+	stamp := imageFontsStamp(image, ref)
 	target := filepath.Join(dir, fixture.ImageFontsDir)
 	if got, err := os.ReadFile(filepath.Join(target, fontPinnedFile)); err == nil && string(got) == stamp { //nolint:gosec // the fonts directory's own record
 		fmt.Printf("  fonts: %s already holds the fonts of %s\n", fixture.ImageFontsDir, ref)
@@ -69,6 +71,39 @@ func fetchImageFonts(ctx context.Context, pins map[string]string, dir string) er
 		return fmt.Errorf("%s: %w", fixture.ImageFontsDir, err)
 	}
 	fmt.Printf("  fonts: %s holds the %d font files of %s\n", fixture.ImageFontsDir, faces, ref)
+	return nil
+}
+
+// imageFontsStamp is the record a copy of the fonts of image, resolved to
+// the digest reference ref, keeps in its [fontPinnedFile]: the tag, the
+// digest, the directory copied and the extensions kept.
+func imageFontsStamp(image, ref string) string {
+	return image + " " + ref + " " + imageFontsPath + " " + strings.Join(imageFontExtensions, ",")
+}
+
+// errImageFontsStale reports a copy of the Gotenberg image's fonts that was
+// not fetched for the pinned image.
+var errImageFontsStale = errors.New("fixture fonts of another Gotenberg image")
+
+// checkImageFonts returns an error wrapping [errImageFontsStale], naming the
+// command that replaces the copy, when the copy of the image's fonts at dir
+// does not record image, the pinned GOTENBERG_IMAGE, as its tag: a copy
+// fetched for another pin, or one whose record names no tag. It reads the
+// record alone, so it needs no Docker; a tag pushed again under the same
+// name is caught by the next fetch, which compares the digest.
+func checkImageFonts(dir, image string) error {
+	data, err := os.ReadFile(filepath.Join(dir, fontPinnedFile)) //nolint:gosec // the fonts directory's own record
+	if err != nil {
+		return fmt.Errorf("%w: %s records no image (run %s): %w", errImageFontsStale, dir, diffFontsTarget, err)
+	}
+	fields := strings.Fields(string(data))
+	if len(fields) == 0 || fields[0] != image {
+		held := "nothing"
+		if len(fields) > 0 {
+			held = fields[0]
+		}
+		return fmt.Errorf("%w: %s holds the fonts of %s, the pin is %s (run %s)", errImageFontsStale, dir, held, image, diffFontsTarget)
+	}
 	return nil
 }
 
