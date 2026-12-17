@@ -442,14 +442,20 @@ type deviceFace struct {
 //   - probe, xlsx: x74, Malgun Gothic 11 (embedded), prints rows without a
 //     height 139 printer pixels apart and custom rows of 30 points 252:
 //     22 screen pixels; its metrics give 130.
+//   - probe, xlsx: x74, Aptos Narrow (embedded) prints rows without a
+//     height 116, 127 and 225 printer pixels apart at 10, 11 and 20
+//     points, and custom rows of 30 points 257, 254 and 257: 18, 20 and
+//     35 screen pixels a standard row.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
 	{"times new roman", 12}: {126, 21},
 	{"courier new", 10}:     {96, 18},
 	{"comic sans ms", 16}:   {206, 32},
+	{"aptos narrow", 10}:    {116, 18},
 	{"aptos narrow", 11}:    {127, 20},
 	{"aptos narrow", 12}:    {137, 21},
+	{"aptos narrow", 20}:    {225, 35},
 	{"simsun", 10}:          {103, 16},
 	{"simsun", 11}:          {113, 18},
 	{"simsun", 12}:          {122, 19},
