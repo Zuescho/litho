@@ -919,7 +919,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		p.combine(&it, style.Size)
 		return it, nil
 	}
-	if style.LetterSpacing != 0 {
+	if style.LetterSpacing != 0 || style.GridSpace != 0 {
 		// CSS Text 3, 7.2: the spacing goes after every typographic
 		// character unit, which is the visually last glyph of a cluster in
 		// a left-to-right run and the visually first in a right-to-left one.
@@ -938,6 +938,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 				if style.WideLetterSpacing && wideCluster(p.text[c], it.glyphs[k].advance-style.LetterSpacing, style.Size) {
 					it.glyphs[k].advance += style.LetterSpacing
 				}
+				it.glyphs[k].advance += style.GridSpace
 				if style.NonNegativeAdvance {
 					it.glyphs[k].advance = max(it.glyphs[k].advance, 0)
 				}
@@ -1406,6 +1407,7 @@ func shapesTogether(a, b Style) bool {
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
 		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&
+		a.GridSpace == b.GridSpace &&
 		a.Orientation == b.Orientation && a.Orientation != OrientCombine && sameShaping(a.Settings, b.Settings) &&
 		(a.OfficeEmoji || a.Settings.emoji() == b.Settings.emoji())
 }

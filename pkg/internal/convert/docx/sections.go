@@ -605,6 +605,43 @@ func linePitch(sp *ooxml.Element) float64 {
 	return 0
 }
 
+// charGrid returns how the document grid of the section sp sets the
+// characters of its lines (17.6.5 docGrid, 17.18.14 ST_DocGrid), on a
+// text area width points wide, for a document of default run size base:
+// space, the room added after every character of a linesAndChars grid,
+// in points, 0 for a grid of lines alone or none. charSpace adds 4096ths
+// of a point to base for the pitch of a character; the line holds the
+// whole number of such pitches that fit, and its cells share its width
+// equally.
+//
+// # Corpus evidence
+//
+//   - litho/docx sections-docgrid, of a default run size of 11 points, on
+//     468-point lines: Word sets the ideographs of a linesAndChars section
+//     of charSpace 4096 12.00 points apart, 39 a line, and spaces each
+//     Latin letter and space of its 11-point text and of its 16-point
+//     heading by about a point past its advance, 0.86 to 1.11 points a
+//     character.
+func charGrid(sp *ooxml.Element, width, base float64) (space float64) {
+	g := sp.Child(w, "docGrid")
+	if attrOr(g, "type") != "linesAndChars" {
+		return 0
+	}
+	cs, _ := ooxml.Int(attrOr(g, "charSpace"))
+	pitch := base + float64(float64(cs)/4096)
+	if !(pitch >= minGridPitch) || !(width >= pitch) {
+		return 0
+	}
+	return width/math.Floor(width/pitch+1e-9) - base
+}
+
+// minGridPitch is the narrowest character pitch, in points, a character
+// grid is laid out with ([charGrid]); a charSpace that takes the pitch
+// below it leaves the characters as they are. Anti-DoS guard, not
+// spec-mandated: a pitch near zero would set a line of thousands of
+// cells.
+const minGridPitch = 1.0
+
 // body builds the document body (17.2.2) into its sections.
 func (d *document) body(root *ooxml.Element) []*section {
 	body := root.Child(w, "body")
@@ -673,12 +710,14 @@ func (d *document) body(root *ooxml.Element) []*section {
 		sects = append(sects, body.Child(w, "sectPr"))
 		next := func() {
 			d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
+			d.gridSpace = 0
 			d.noteSects = closed
 			if closed < len(grids) {
 				d.linePitch = grids[closed]
 				d.page = d.pageOf(sects[closed])
 				d.columned = columned(sects[closed])
 				d.noteSect = sects[closed]
+				d.gridSpace = charGrid(sects[closed], d.page.contentWidth(), d.charUnit)
 			}
 		}
 		next()
@@ -715,6 +754,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 	d.fillTOCs(secs)
 	d.inBody = false
 	d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
+	d.gridSpace = 0
 	// Name the pages: a continuous break keeps the page when its size
 	// does not change; any other break starts a page, where the first
 	// paragraph keeps only the part of its space before that the last

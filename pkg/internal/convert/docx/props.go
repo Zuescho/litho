@@ -73,6 +73,9 @@ type runProps struct {
 	textSolid *css.Color
 	// border is the run's border (17.3.2.4 bdr), nil when unset.
 	border *borderSpec
+	// snapToGrid false keeps the run's characters off the character grid
+	// of its section (17.3.2.34 snapToGrid).
+	snapToGrid *bool
 }
 
 // merge returns r with the properties o sets laid over it.
@@ -110,6 +113,7 @@ func (r runProps) merge(o *runProps) runProps {
 		{&r.boldCs, &o.boldCs},
 		{&r.italicCs, &o.italicCs},
 		{&r.cs, &o.cs},
+		{&r.snapToGrid, &o.snapToGrid},
 	} {
 		if *p.src != nil {
 			*p.dst = *p.src
@@ -210,6 +214,8 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 			r.imprint = new(ooxml.Toggle(c))
 		case "rtl":
 			r.rtl = new(ooxml.Toggle(c))
+		case "snapToGrid":
+			r.snapToGrid = new(ooxml.Toggle(c))
 		case "sz":
 			// ST_HpsMeasure, half-points (17.3.2.38).
 			if v, ok := ooxml.Measure(val, 0.5); ok && v > 0 {

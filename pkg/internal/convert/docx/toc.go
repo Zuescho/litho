@@ -84,6 +84,8 @@ type tocField struct {
 // tocPlace is the state of the section a table stands in.
 type tocPlace struct {
 	linePitch float64
+	// gridSpace is the section's character grid ([charGrid]).
+	gridSpace float64
 	page      *section
 	columned  bool
 	noteSect  *ooxml.Element
@@ -514,7 +516,7 @@ func (d *document) tocBlock(s *story, c *cond, p *ooxml.Element, depth int, out 
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document holds more than %d tables of contents to update; the rest print as stored", maxTOCFields))
 		return false
 	}
-	f := &tocField{sw: parseTOC(instr), s: s, at: tocPlace{linePitch: d.linePitch, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}}
+	f := &tocField{sw: parseTOC(instr), s: s, at: tocPlace{linePitch: d.linePitch, gridSpace: d.gridSpace, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}}
 	if head := lead(p, top); prints(head) {
 		d.addParagraph(s, c, head, depth, out)
 	}
@@ -1071,12 +1073,13 @@ func (d *document) fillTOCs(secs []*section) {
 		return
 	}
 	t.filling = true
-	saved := tocPlace{linePitch: d.linePitch, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}
+	saved := tocPlace{linePitch: d.linePitch, gridSpace: d.gridSpace, page: d.page, columned: d.columned, noteSect: d.noteSect, noteSects: d.noteSects}
 	inBody, refs := d.inBody, d.refs
 	// The entries are no running heads.
 	d.inBody, d.refs = true, nil
 	for _, f := range t.fields {
 		d.linePitch, d.page, d.columned, d.noteSect, d.noteSects = f.at.linePitch, f.at.page, f.at.columned, f.at.noteSect, f.at.noteSects
+		d.gridSpace = f.at.gridSpace
 		// The entries take nothing of where the body's story ended: no
 		// break deferred to the next paragraph, no field left open.
 		st := *f.s
@@ -1117,6 +1120,7 @@ func (d *document) fillTOCs(secs []*section) {
 		splice(secs, f.ph, blocks)
 	}
 	d.linePitch, d.page, d.columned, d.noteSect, d.noteSects = saved.linePitch, saved.page, saved.columned, saved.noteSect, saved.noteSects
+	d.gridSpace = saved.gridSpace
 	d.inBody, d.refs = inBody, refs
 	t.filling = false
 }

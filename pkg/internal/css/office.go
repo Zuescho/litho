@@ -313,6 +313,13 @@ type Office struct {
 	// not follow the text flow (ODF 1.3 Part 3, 20.267
 	// style:flow-with-text false), standing where its offsets put it.
 	FloatOverflows bool
+	// GridSpace is the room, in points, added after every character of a
+	// run set on a document grid of lines and characters, once, whatever
+	// the character's width or size (ECMA-376 Part 1, 17.6.5 docGrid,
+	// 17.18.14 ST_DocGrid linesAndChars), 0 for none. It may be negative.
+	// No CSS property sets it. It is a float32, placed in the padding
+	// after FloatOverflows, to keep Style in its size class.
+	GridSpace float32
 	// WrapPolygon is the contour the text wraps along beside a box of
 	// [Office.WordAnchor] (ECMA-376 Part 1, 20.4.2.16 wrapPolygon, the
 	// contour of wrapTight and wrapThrough), its points in fractions of

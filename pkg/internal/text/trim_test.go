@@ -233,6 +233,23 @@ func TestShape_WideLetterSpacing(t *testing.T) {
 	}
 }
 
+// TestShape_GridSpace spaces every character once under Style.GridSpace,
+// a double-byte one under WideLetterSpacing included, past what its
+// letter spacing gives it.
+func TestShape_GridSpace(t *testing.T) {
+	f := newTestFonts(t, append(sansFamily(), fontFile{name: "cjk.ttf", data: testCJK()})...)
+	s := Style{Families: []string{"Test Sans", "Test CJK"}, Size: 10, LetterSpacing: 1, WideLetterSpacing: true}
+	const text = "漢A 、"
+	plain := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	s.GridSpace = 0.75
+	grid := shape(t, f, []ParagraphRun{{Text: text, Style: s}}, ParagraphOptions{})
+	for i := range len([]rune(text)) {
+		if got, want := grid.Advance(i), plain.Advance(i)+0.75; math.Abs(got-want) > 1e-6 {
+			t.Errorf("character %d advance %v, want %v", i, got, want)
+		}
+	}
+}
+
 // TestShape_PairTrimKeepsAfterIdeographicSpace trims an opening
 // punctuation after an ideographic space by class, and keeps it full
 // width under Style.PairTrim, which trims it after another punctuation

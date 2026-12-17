@@ -2380,6 +2380,9 @@ func equalOffice(a, b *Office) bool {
 	if a.FloatOverflows != b.FloatOverflows {
 		return false
 	}
+	if uint64(math.Float32bits(a.GridSpace)) != uint64(math.Float32bits(b.GridSpace)) {
+		return false
+	}
 	if (a.WrapPolygon == nil) != (b.WrapPolygon == nil) || len(a.WrapPolygon) != len(b.WrapPolygon) {
 		return false
 	}
@@ -2508,6 +2511,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	}
 	h = hashWordAnchor(h, &x.WordAnchor)
 	h = mixBool(h, x.FloatOverflows)
+	h = mix(h, uint64(math.Float32bits(x.GridSpace)))
 	h = mixBool(h, x.WrapPolygon == nil)
 	h = mix(h, uint64(len(x.WrapPolygon)))
 	for i1 := range x.WrapPolygon {

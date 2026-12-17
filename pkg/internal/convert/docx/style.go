@@ -365,6 +365,13 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	// Word spaces a double-byte character by twice the run's w:spacing
 	// (17.3.2.35) where it balances single-byte and double-byte widths.
 	st.WideLetterSpacing = d.settings.balanceWidth
+	// A run keeps to the character grid of its section unless it says
+	// otherwise (17.3.2.34 snapToGrid); a paragraph's own snapToGrid
+	// keeps its lines off the line grid alone (17.3.1.32).
+	st.GridSpace = 0
+	if r.snapToGrid == nil || *r.snapToGrid {
+		st.GridSpace = float32(d.gridSpace)
+	}
 	// LibreOffice kerns a run only when its kern property is set and its
 	// size reaches it (17.3.2.19), the document default included: every
 	// other run is set without the font's kerning.

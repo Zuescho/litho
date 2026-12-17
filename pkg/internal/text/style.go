@@ -152,6 +152,11 @@ type Style struct {
 	// the characters of a run: once after any other (see wideCluster).
 	// [Fonts.Layout] ignores it.
 	WideLetterSpacing bool
+	// GridSpace is added after every character cluster, in points, once,
+	// whatever its width, as Word spaces the characters of a document grid
+	// of lines and characters. It may be negative; its magnitude is at
+	// most 1000. [Fonts.Layout] ignores it.
+	GridSpace float64
 	// WordBold widens each ideograph of a run drawn in synthetic bold by
 	// [wordBoldWidening] of its size, as Word sets the bold it synthesises
 	// (see widenBold). [Fonts.Layout] ignores it.
@@ -369,6 +374,9 @@ func (s Style) validate() error {
 	}
 	if !finiteWithin(s.Autospace, maxFontSize) {
 		return fmt.Errorf("%w: autospace %v outside [-%d, %d]", ErrInvalidStyle, s.Autospace, maxFontSize, maxFontSize)
+	}
+	if !finiteWithin(s.GridSpace, maxFontSize) {
+		return fmt.Errorf("%w: grid spacing %v outside [-%d, %d]", ErrInvalidStyle, s.GridSpace, maxFontSize, maxFontSize)
 	}
 	if !finiteWithin(s.WordSpacing, maxFontSize) {
 		return fmt.Errorf("%w: word spacing %v outside [-%d, %d]", ErrInvalidStyle, s.WordSpacing, maxFontSize, maxFontSize)

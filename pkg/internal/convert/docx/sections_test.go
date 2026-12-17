@@ -881,3 +881,31 @@ func TestSections_BlankSeparator(t *testing.T) {
 		}
 	}
 }
+
+func TestSections_CharGrid(t *testing.T) {
+	t.Parallel()
+	// Letter paper and inch margins leave 468-point lines; the document's
+	// default run size is 11 points.
+	styles := map[string]string{"word/styles.xml": `<w:styles ` + nsDecl + `><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`}
+	sect := func(grid string) string {
+		return `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>` + grid + `</w:sectPr>`
+	}
+	for _, tc := range []struct {
+		name, grid, ppr, rpr string
+		space                float64
+	}{
+		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, ``, 1},
+		{"pitch to fill the line", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="2048"/>`, ``, ``, 468.0/40 - 11},
+		{"narrower pitch", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="-1024"/>`, ``, ``, 468.0/43 - 11},
+		{"paragraph off the line grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, `<w:snapToGrid w:val="0"/>`, ``, 1},
+		{"run off the grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, `<w:snapToGrid w:val="0"/>`, 0},
+		{"lines alone", `<w:docGrid w:type="lines" w:linePitch="360" w:charSpace="4096"/>`, ``, ``, 0},
+		{"pitch below a point", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="-45056"/>`, ``, ``, 0},
+	} {
+		body := `<w:p><w:pPr>` + tc.ppr + `</w:pPr><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>漢字 text</w:t></w:r></w:p>` + sect(tc.grid)
+		st := runWith(t, build(t, body, styles).root, "漢字").Style
+		if math.Abs(float64(st.GridSpace)-tc.space) > 1e-5 {
+			t.Errorf("%s: grid space %v, want %v", tc.name, st.GridSpace, tc.space)
+		}
+	}
+}
