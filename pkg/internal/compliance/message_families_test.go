@@ -12,11 +12,12 @@ import (
 )
 
 // messageOf returns the message of the first violation of rule in vs, and
-// whether vs holds one.
-func messageOf(vs []Violation, rule Rule) (string, bool) {
+// whether vs holds one, after [statedMessage] has checked its context.
+func messageOf(t *testing.T, vs []Violation, rule Rule) (string, bool) {
+	t.Helper()
 	for _, v := range vs {
 		if v.Rule == rule {
-			return v.Structured().Message, true
+			return statedMessage(t, v), true
 		}
 	}
 	return "", false
@@ -43,7 +44,7 @@ func TestHeaderMessages(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := messageOf(checkHeaderBytes([]byte(tc.buf), tc.profile), fileHeaderRule(tc.profile))
+			got, ok := messageOf(t, checkHeaderBytes([]byte(tc.buf), tc.profile), fileHeaderRule(tc.profile))
 			if !ok {
 				t.Fatal("no header violation")
 			}
@@ -77,7 +78,7 @@ func TestIdentificationMessages(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var vs []Violation
 			xmpCheckPDFAIdentification(ctx, []byte(tc.xmp), tc.profile, tc.part, &vs)
-			got, ok := messageOf(vs, tc.rule)
+			got, ok := messageOf(t, vs, tc.rule)
 			if !ok {
 				t.Fatalf("no violation of the rule in %v", vs)
 			}
@@ -90,11 +91,11 @@ func TestIdentificationMessages(t *testing.T) {
 	ua := func(props string) []byte {
 		return []byte(`<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:pdfuaid="http://www.aiim.org/pdfua/ns/id/" ` + props + `/></rdf:RDF></x:xmpmeta>`)
 	}
-	got, _ := messageOf(checkPDFUAIdentificationIn(ctx, ua(`pdfuaid:part="1"`), "PDF/UA-2"), Rule_14289_2_5_t02)
+	got, _ := messageOf(t, checkPDFUAIdentificationIn(ctx, ua(`pdfuaid:part="1"`), "PDF/UA-2"), Rule_14289_2_5_t02)
 	if want := `The "part" property of the PDF/UA Identification Schema is 1 instead of 2 for PDF/UA-2 conforming file`; got != want {
 		t.Errorf("PDF/UA-2 part: got %q, want %q", got, want)
 	}
-	got, _ = messageOf(checkPDFUAIdentificationIn(ctx, ua(`pdfuaid:part="2"`), "PDF/UA-2"), Rule_14289_2_5_t05)
+	got, _ = messageOf(t, checkPDFUAIdentificationIn(ctx, ua(`pdfuaid:part="2"`), "PDF/UA-2"), Rule_14289_2_5_t05)
 	if want := `The value of "pdfuaid:rev" (null) is not "2024"`; got != want {
 		t.Errorf("PDF/UA-2 rev: got %q, want %q", got, want)
 	}
@@ -147,11 +148,11 @@ func TestCatalogFlagMessages(t *testing.T) {
 
 			var vs []Violation
 			checkMarkInfo(ctx, nopDoc(), build("MarkInfo"), "PDF/UA-1", 0, &vs)
-			if got, _ := messageOf(vs, markInfoRule("PDF/UA-1", 0)); got != want(markInfo) {
+			if got, _ := messageOf(t, vs, markInfoRule("PDF/UA-1", 0)); got != want(markInfo) {
 				t.Errorf("MarkInfo: got %q, want %q", got, want(markInfo))
 			}
 			vs = checkDisplayDocTitle(ctx, nopDoc(), build("ViewerPreferences"), "PDF/UA-1")
-			if got, _ := messageOf(vs, displayDocTitleRule("PDF/UA-1")); got != want(viewer) {
+			if got, _ := messageOf(t, vs, displayDocTitleRule("PDF/UA-1")); got != want(viewer) {
 				t.Errorf("ViewerPreferences: got %q, want %q", got, want(viewer))
 			}
 		})
@@ -172,7 +173,7 @@ func TestInfoKeysMessage(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			doc, cat := objsDocPDF(t, "<< /Type /Catalog >>", tc.info)
 			doc.Index.Trailer["Info"] = ast.PdfIndirectRef{ObjectNum: 2}
-			got, ok := messageOf(checkInfoDictPart4(ctx, doc, cat), Rule_19005_4_6_1_3_t05)
+			got, ok := messageOf(t, checkInfoDictPart4(ctx, doc, cat), Rule_19005_4_6_1_3_t05)
 			if !ok {
 				t.Fatal("no t5 violation")
 			}
@@ -323,7 +324,7 @@ func TestConformanceMessages(t *testing.T) {
 			for i := range vs {
 				vs[i].flavour = tc.profile
 			}
-			got, ok := messageOf(vs, tc.rule)
+			got, ok := messageOf(t, vs, tc.rule)
 			if !ok {
 				t.Fatalf("no violation of %v in %v", tc.rule, vs)
 			}
@@ -372,7 +373,7 @@ func TestGlyphWidthMessage(t *testing.T) {
 	faults := newGlyphFaults(Rule_19005_2_6_2_11_5_t01)
 	faults.addWidth(65, 1139*1000.0/2048, 550, "char %d", 65)
 	faults.addWidth(65, 1, 2, "char %d again", 65)
-	got, _ := messageOf(faults.violations(), Rule_19005_2_6_2_11_5_t01)
+	got, _ := messageOf(t, faults.violations(), Rule_19005_2_6_2_11_5_t01)
 	const want = "Glyph width 556.15234375 in the embedded font program is not consistent with the Widths entry of the font dictionary (value 550)"
 	if got != want {
 		t.Errorf("got %q, want %q", got, want)
@@ -399,7 +400,7 @@ func TestCIDSystemInfoValues(t *testing.T) {
 	}
 	v := Violation{Rule: Rule_19005_2_6_2_11_3_1_t01, values: []any{"Korea1", "Korea1", "adobe", "Adobe", int64(2), int64(2)}}
 	const msg = "CIDSystemInfo entries the CIDFont and CMap dictionaries of a Type 0 font are not compatible (CIDSystemInfo Ordering = Korea1, CMap Ordering = Korea1, CIDSystemInfo Registry = adobe, CMap Registry = Adobe, CIDSystemInfo Supplement = 2, CMap Supplement = 2)"
-	if m := v.Structured().Message; m != msg {
+	if m := statedMessage(t, v); m != msg {
 		t.Errorf("got %q, want %q", m, msg)
 	}
 }
@@ -425,7 +426,7 @@ func TestXMPEncodingMessage(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, ok := messageOf(tc.vs, Rule_19005_2_6_6_2_1_t05)
+			got, ok := messageOf(t, tc.vs, Rule_19005_2_6_6_2_1_t05)
 			if !ok || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
 			}
@@ -458,7 +459,7 @@ func TestUnmappedTypeMessage(t *testing.T) {
 	} {
 		var vs []Violation
 		checkUnmappedStructTypes(ctx, doc, root, tc.profile, &vs)
-		got, ok := messageOf(vs, roleMapNonStandardRule(tc.profile))
+		got, ok := messageOf(t, vs, roleMapNonStandardRule(tc.profile))
 		if !ok || got != tc.want {
 			t.Errorf("%s: got %q, %v, want %q", tc.profile, got, ok, tc.want)
 		}
@@ -476,7 +477,7 @@ func TestAnnotationKeyMessages(t *testing.T) {
 	ctx := context.Background()
 	vs := checkAnnotColorArrays(ctx, nopDoc(), ast.PdfDict{"C": ast.PdfArray{ast.PdfInt(1), ast.PdfInt(0), ast.PdfInt(0)}}, "", false, "annot")
 	const colour = "Annotation's color (C present = true) or interior color (IC present = false) is used without specifying RGB-based destination output profile"
-	if got, _ := messageOf(vs, Rule_19005_1_6_5_3_t03); got != colour {
+	if got, _ := messageOf(t, vs, Rule_19005_1_6_5_3_t03); got != colour {
 		t.Errorf("colour: got %q, want %q", got, colour)
 	}
 	for _, tc := range []struct {
@@ -488,7 +489,7 @@ func TestAnnotationKeyMessages(t *testing.T) {
 		{true, true, ""},
 	} {
 		v := Violation{Rule: Rule_19005_2_6_4_1_t01, values: []any{widgetActionKeysValue(tc.a, tc.aa)}}
-		if got := v.Structured().Message; got != tc.want {
+		if got := statedMessage(t, v); got != tc.want {
 			t.Errorf("A=%v AA=%v: got %q, want %q", tc.a, tc.aa, got, tc.want)
 		}
 	}
@@ -504,11 +505,11 @@ func TestAnnotationKeyMessages(t *testing.T) {
 func TestRenderingIntentMessage(t *testing.T) {
 	const want = "A rendering intent with non-standard value BadIntent is used"
 	vs := checkRenderingIntent(context.Background(), nopDoc(), ast.PdfDict{"RI": ast.PdfName("BadIntent")}, "", 2, 1, "GS0")
-	if got, _ := messageOf(vs, Rule_19005_2_6_2_6_t01); got != want {
+	if got, _ := messageOf(t, vs, Rule_19005_2_6_2_6_t01); got != want {
 		t.Errorf("ExtGState: got %q, want %q", got, want)
 	}
 	vs = checkInlineImageIntent([]content.Operation{{Operator: "BI", Operands: []ast.PdfObject{ast.PdfDict{"Intent": ast.PdfName("BadIntent")}}}}, 2, 1)
-	if got, _ := messageOf(vs, Rule_19005_2_6_2_6_t01); got != want {
+	if got, _ := messageOf(t, vs, Rule_19005_2_6_2_6_t01); got != want {
 		t.Errorf("inline image: got %q, want %q", got, want)
 	}
 }
@@ -531,7 +532,7 @@ func TestLangMessage(t *testing.T) {
 			"<< /Type /StructTreeRoot /K 3 0 R >>",
 			"<< /Type /StructElem /S /P /P 2 0 R /Lang "+tc.lang+" >>",
 		)
-		got, ok := messageOf(validateStructureLangs(ctx, doc, cat, Rule_14289_1_7_2_t29), Rule_14289_1_7_2_t29)
+		got, ok := messageOf(t, validateStructureLangs(ctx, doc, cat, Rule_14289_1_7_2_t29), Rule_14289_1_7_2_t29)
 		if !ok || got != tc.want {
 			t.Errorf("%s: got %q, %v, want %q", tc.lang, got, ok, tc.want)
 		}
@@ -596,7 +597,7 @@ func TestTrueTypeEncodingMessage(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			rule := trueTypeEncodingNonSymbolicRule(tc.profile)
-			got, ok := messageOf(checkTrueTypeEncoding(ctx, nopDoc(), tc.font, "F1", 1, tc.profile), rule)
+			got, ok := messageOf(t, checkTrueTypeEncoding(ctx, nopDoc(), tc.font, "F1", 1, tc.profile), rule)
 			if !ok || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
 			}
@@ -621,7 +622,7 @@ func TestHeaderByteValues(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			v := Violation{Rule: Rule_19005_2_6_1_2_t02, values: headerByteValues([]byte(tc.comment))}
 			want := "Binary comment in the file header is missing or does not start with 4 bytes with byte values above 127 (first four bytes = " + tc.want + ")"
-			if got := v.Structured().Message; got != want {
+			if got := statedMessage(t, v); got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		})
@@ -638,7 +639,7 @@ func TestStreamFilterMessage(t *testing.T) {
 	stream := ast.PdfStream{Dict: ast.PdfDict{"Filter": ast.PdfArray{ast.PdfName("Flatedecode")}}}
 	vs := nonStandardFiltersAt(context.Background(), nopDoc(), 4, stream, 2, "PDF/A-2b")
 	const want = "Unknown or not permitted Stream filter Flatedecode is used"
-	if got, _ := messageOf(vs, Rule_19005_2_6_1_7_2_t01); got != want {
+	if got, _ := messageOf(t, vs, Rule_19005_2_6_1_7_2_t01); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
@@ -668,7 +669,7 @@ func TestNumericLimitMessages(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			vs := checkObjectNumericLimits(ctx, tc.obj, "object 1", PDFAPart(tc.profile), tc.profile, nil)
-			got, ok := messageOf(vs, tc.rule)
+			got, ok := messageOf(t, vs, tc.rule)
 			if !ok || got != tc.want {
 				t.Errorf("got %q, %v, want %q", got, ok, tc.want)
 			}
@@ -685,7 +686,7 @@ func TestNumericLimitMessages(t *testing.T) {
 //     2.n", and "MIME type null of an embedded file is missing or invalid".
 func TestCatalogVersionAndSubtypeMessages(t *testing.T) {
 	const version = "The Version key with value 1.6 does not match the pattern 2.n, where 'n' is a single digit number between 0 and 9"
-	if got, _ := messageOf(checkVersionPart4(ast.PdfDict{"Version": ast.PdfName("1.6")}), Rule_19005_4_6_1_12_t01); got != version {
+	if got, _ := messageOf(t, checkVersionPart4(ast.PdfDict{"Version": ast.PdfName("1.6")}), Rule_19005_4_6_1_12_t01); got != version {
 		t.Errorf("Version: got %q, want %q", got, version)
 	}
 	ctx := context.Background()
@@ -698,7 +699,7 @@ func TestCatalogVersionAndSubtypeMessages(t *testing.T) {
 		{ast.PdfDict{"Subtype": ast.PdfString("text/plain")}, ""},
 	} {
 		v := Violation{Rule: Rule_19005_3_6_8_t01, values: []any{embeddedSubtypeValue(ctx, nopDoc(), tc.dict)}}
-		if got := v.Structured().Message; got != tc.want {
+		if got := statedMessage(t, v); got != tc.want {
 			t.Errorf("%v: got %q, want %q", tc.dict, got, tc.want)
 		}
 	}
@@ -724,7 +725,7 @@ func TestPageBoundaryMessage(t *testing.T) {
 			"<< /Type /Page /Parent 2 0 R /MediaBox "+tc.box+" >>",
 			"40000.5",
 		)
-		got, ok := messageOf(checkPageBoundaries(ctx, doc, cat, "PDF/A-2b"), Rule_19005_2_6_1_13_t11)
+		got, ok := messageOf(t, checkPageBoundaries(ctx, doc, cat, "PDF/A-2b"), Rule_19005_2_6_1_13_t11)
 		if !ok || got != tc.want {
 			t.Errorf("%s: got %q, %v, want %q", tc.box, got, ok, tc.want)
 		}
@@ -754,7 +755,7 @@ func TestICCHeaderValues(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			v := Violation{Rule: Rule_19005_2_6_2_3_t01, values: iccHeaderValues(tc.data)}
-			if got := v.Structured().Message; got != tc.want {
+			if got := statedMessage(t, v); got != tc.want {
 				t.Errorf("got %q, want %q", got, tc.want)
 			}
 		})
@@ -770,7 +771,7 @@ func TestICCHeaderValues(t *testing.T) {
 func TestInlineImageFilterMessage(t *testing.T) {
 	ops := []content.Operation{{Operator: "BI", Operands: []ast.PdfObject{ast.PdfDict{"F": ast.PdfName("LZW")}}}}
 	const want = "Inline image uses not permitted or unknown filter LZW"
-	if got, _ := messageOf(checkInlineImageFilters(ops, 2, 1), Rule_19005_2_6_1_10_t01); got != want {
+	if got, _ := messageOf(t, checkInlineImageFilters(ops, 2, 1), Rule_19005_2_6_1_10_t01); got != want {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
