@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-16T21:45:19Z",
+  "captured_at": "2026-12-17T13:03:57Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -19639,7 +19639,7 @@
               "text_f1": 1
             },
             "sd/numfmt.odp": {
-              "layout": 0.974,
+              "layout": 0.9615,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -19711,7 +19711,7 @@
               "text_f1": 1
             },
             "sd/slide-bitmap-background.odp": {
-              "layout": 0.9845,
+              "layout": 0.9847,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -25331,7 +25331,7 @@
               "text_f1": 1
             },
             "sc/rich-text-cells.ods": {
-              "layout": 0.975,
+              "layout": 0.9762,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -25822,7 +25822,7 @@
               "text_f1": 1
             },
             "sc/tdf130556.ods": {
-              "layout": 0.96,
+              "layout": 0.9602,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31961,7 +31961,7 @@
               "text_f1": 1
             },
             "layout/tdf116848.odt": {
-              "layout": 0.838,
+              "layout": 0.8371,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32817,7 +32817,7 @@
               "text_f1": 1
             },
             "odfimport/annotation-formatting.odt": {
-              "layout": 0.9955,
+              "layout": 0.9959,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32874,7 +32874,7 @@
               "text_f1": 1
             },
             "odfimport/empty-svg-family-name.odt": {
-              "layout": 0.9819,
+              "layout": 0.9826,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -60949,7 +60949,7 @@
               "text_f1": 1
             },
             "animation-fill-and-delay": {
-              "layout": 0.9901,
+              "layout": 0.9498,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -68845,7 +68845,7 @@
               "text_f1": 1
             },
             "locale-fields": {
-              "layout": 0.9585,
+              "layout": 0.9591,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72807,7 +72807,7 @@
               "text_f1": 1
             },
             "paper-a3-landscape": {
-              "layout": 0.98,
+              "layout": 0.981,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72815,7 +72815,7 @@
               "text_f1": 1
             },
             "paper-a3-portrait": {
-              "layout": 0.9848,
+              "layout": 0.9858,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72823,7 +72823,7 @@
               "text_f1": 1
             },
             "paper-a4-landscape": {
-              "layout": 0.9866,
+              "layout": 0.9858,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72831,7 +72831,7 @@
               "text_f1": 1
             },
             "paper-a4-portrait": {
-              "layout": 0.9898,
+              "layout": 0.9899,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72839,7 +72839,7 @@
               "text_f1": 1
             },
             "paper-a5-landscape": {
-              "layout": 0.9891,
+              "layout": 0.9886,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72863,7 +72863,7 @@
               "text_f1": 1
             },
             "paper-b5-portrait": {
-              "layout": 0.9903,
+              "layout": 0.9911,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72879,7 +72879,7 @@
               "text_f1": 1
             },
             "paper-default-landscape": {
-              "layout": 0.9898,
+              "layout": 0.9899,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72887,7 +72887,7 @@
               "text_f1": 1
             },
             "paper-default-portrait": {
-              "layout": 0.9898,
+              "layout": 0.9899,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72903,7 +72903,7 @@
               "text_f1": 1
             },
             "paper-executive-portrait": {
-              "layout": 0.9913,
+              "layout": 0.9908,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72911,7 +72911,7 @@
               "text_f1": 1
             },
             "paper-legal-landscape": {
-              "layout": 0.9851,
+              "layout": 0.985,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72919,7 +72919,7 @@
               "text_f1": 1
             },
             "paper-legal-portrait": {
-              "layout": 0.9889,
+              "layout": 0.9879,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72927,7 +72927,7 @@
               "text_f1": 1
             },
             "paper-letter-landscape": {
-              "layout": 0.987,
+              "layout": 0.9869,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72943,7 +72943,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a3-landscape": {
-              "layout": 0.9803,
+              "layout": 0.9774,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72959,7 +72959,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a4-landscape": {
-              "layout": 0.9856,
+              "layout": 0.9847,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72967,7 +72967,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a4-portrait": {
-              "layout": 0.9895,
+              "layout": 0.9894,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72975,7 +72975,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a5-landscape": {
-              "layout": 0.9898,
+              "layout": 0.989,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72983,7 +72983,7 @@
               "text_f1": 1
             },
             "paper-margins-narrow-a5-portrait": {
-              "layout": 0.9904,
+              "layout": 0.9896,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72991,7 +72991,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a3-landscape": {
-              "layout": 0.9805,
+              "layout": 0.9806,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73007,7 +73007,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a4-landscape": {
-              "layout": 0.9879,
+              "layout": 0.9854,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73015,7 +73015,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a4-portrait": {
-              "layout": 0.9889,
+              "layout": 0.9877,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73031,7 +73031,7 @@
               "text_f1": 1
             },
             "paper-margins-none-a5-portrait": {
-              "layout": 0.9905,
+              "layout": 0.9896,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73039,7 +73039,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a3-landscape": {
-              "layout": 0.9837,
+              "layout": 0.9804,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73055,7 +73055,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a4-landscape": {
-              "layout": 0.9812,
+              "layout": 0.9824,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73063,7 +73063,7 @@
               "text_f1": 1
             },
             "paper-margins-uneven-a4-portrait": {
-              "layout": 0.9897,
+              "layout": 0.9873,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73095,7 +73095,7 @@
               "text_f1": 1
             },
             "paper-mixed-sizes": {
-              "layout": 0.9925,
+              "layout": 0.9921,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73103,7 +73103,7 @@
               "text_f1": 1
             },
             "paper-option-a3-landscape": {
-              "layout": 0.98,
+              "layout": 0.981,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73111,7 +73111,7 @@
               "text_f1": 1
             },
             "paper-option-a3-portrait": {
-              "layout": 0.9848,
+              "layout": 0.9858,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73119,7 +73119,7 @@
               "text_f1": 1
             },
             "paper-option-a4-landscape": {
-              "layout": 0.9866,
+              "layout": 0.9858,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73135,7 +73135,7 @@
               "text_f1": 1
             },
             "paper-option-a5-landscape": {
-              "layout": 0.9891,
+              "layout": 0.9886,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73151,7 +73151,7 @@
               "text_f1": 0.9991
             },
             "paper-option-b5-landscape": {
-              "layout": 0.9838,
+              "layout": 0.9839,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73159,7 +73159,7 @@
               "text_f1": 1
             },
             "paper-option-b5-portrait": {
-              "layout": 0.9903,
+              "layout": 0.9911,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73175,7 +73175,7 @@
               "text_f1": 1
             },
             "paper-option-executive-portrait": {
-              "layout": 0.9913,
+              "layout": 0.9908,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73183,7 +73183,7 @@
               "text_f1": 1
             },
             "paper-option-legal-landscape": {
-              "layout": 0.9851,
+              "layout": 0.985,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73191,7 +73191,7 @@
               "text_f1": 1
             },
             "paper-option-legal-portrait": {
-              "layout": 0.9889,
+              "layout": 0.9879,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73199,7 +73199,7 @@
               "text_f1": 1
             },
             "paper-option-letter-landscape": {
-              "layout": 0.987,
+              "layout": 0.9869,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73215,15 +73215,15 @@
               "text_f1": 1
             },
             "paper-option-tabloid-landscape": {
-              "layout": 0.9738,
+              "layout": 0.984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9938
+              "text_f1": 1
             },
             "paper-option-tabloid-portrait": {
-              "layout": 0.9851,
+              "layout": 0.9842,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -73231,15 +73231,15 @@
               "text_f1": 1
             },
             "paper-tabloid-landscape": {
-              "layout": 0.9738,
+              "layout": 0.984,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9938
+              "text_f1": 1
             },
             "paper-tabloid-portrait": {
-              "layout": 0.9851,
+              "layout": 0.9842,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
