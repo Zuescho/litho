@@ -59,6 +59,9 @@ type runProps struct {
 	kern                                    *float64
 	vertAlign, lang, langEastAsia, langBidi *string
 	specVanish                              *bool
+	// combine sets the run's text, in a vertical line, as one character
+	// standing upright (17.3.2.10 eastAsianLayout vert).
+	combine *bool
 	// glow, textShadow and reflection are the run's text effects (MS-DOCX,
 	// 2.6.1 w14:glow, w14:shadow, w14:reflection), each nil when unset.
 	glow       *css.OfficeGlow
@@ -103,6 +106,7 @@ func (r runProps) merge(o *runProps) runProps {
 		{&r.imprint, &o.imprint},
 		{&r.rtl, &o.rtl},
 		{&r.specVanish, &o.specVanish},
+		{&r.combine, &o.combine},
 		{&r.boldCs, &o.boldCs},
 		{&r.italicCs, &o.italicCs},
 		{&r.cs, &o.cs},
@@ -260,6 +264,10 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 			}
 		case "vertAlign":
 			r.vertAlign = new(val)
+		case "eastAsianLayout":
+			if v, ok := c.Attr("vert"); ok {
+				r.combine = new(ooxml.OnOff(v, true))
+			}
 		case "lang":
 			if hasVal {
 				r.lang = new(val)

@@ -376,6 +376,19 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	if r.scale != nil && *r.scale != 1 {
 		st.TextScale = *r.scale
 	}
+	// A run Word sets horizontal in vertical text stands upright as one
+	// character an em high; in a horizontal line it changes nothing.
+	//
+	// # Corpus evidence
+	//
+	//   - litho/docx: intl-vertical-text prints in Word, in its tbRl
+	//     section, the run "12" of eastAsianLayout vert as one upright
+	//     character between 和 and 年, its two digits side by side in one
+	//     em of the column.
+	st.TextCombineUpright = css.CombineNone
+	if boolOf(r.combine) {
+		st.TextCombineUpright = css.CombineAll
+	}
 	st.VerticalAlign = css.VerticalAlign{}
 	if r.vertAlign != nil {
 		switch *r.vertAlign {

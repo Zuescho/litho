@@ -20,9 +20,10 @@
 // their tint and shade), size, highlight and shading, caps and small caps,
 // hidden text, letter spacing, horizontal scale, raised and lowered text,
 // superscript and subscript (58% of the size, as LibreOffice draws them),
-// language, and shadow, emboss and imprint as a grey text shadow are read;
-// outline text draws as plain text. A run is kerned only at or above the
-// size its kern property sets, as LibreOffice kerns.
+// language, horizontal-in-vertical runs (eastAsianLayout vert) set upright
+// as one character, and shadow, emboss and imprint as a grey text shadow
+// are read; outline text draws as plain text. A run is kerned only at or
+// above the size its kern property sets, as LibreOffice kerns.
 //
 // Paragraphs read their alignment, indents with first-line and hanging
 // indents, spacing (the space between two paragraphs is the larger of

@@ -564,6 +564,37 @@ func TestRunKerning(t *testing.T) {
 	}
 }
 
+// TestRunCombine checks that a run of eastAsianLayout vert (17.3.2.10)
+// combines its text upright, its style's own or its paragraph style's,
+// and that vert off or another attribute alone combines nothing.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-vertical-text prints in Word, in its tbRl
+//     section, the run "12" of eastAsianLayout vert as one upright
+//     character between 和 and 年.
+func TestRunCombine(t *testing.T) {
+	t.Parallel()
+	styles := `<w:styles ` + nsDecl + `><w:style w:type="character" w:styleId="TCY"><w:rPr><w:eastAsianLayout w:id="1" w:vert="1"/></w:rPr></w:style></w:styles>`
+	for _, tc := range []struct {
+		name, rpr string
+		want      css.TextCombine
+	}{
+		{"none", ``, css.CombineNone},
+		{"vert", `<w:eastAsianLayout w:id="10" w:vert="1"/>`, css.CombineAll},
+		{"vert on", `<w:eastAsianLayout w:vert="on"/>`, css.CombineAll},
+		{"vert off", `<w:eastAsianLayout w:vert="0"/>`, css.CombineNone},
+		{"combine alone", `<w:eastAsianLayout w:id="2" w:combine="1"/>`, css.CombineNone},
+		{"style", `<w:rStyle w:val="TCY"/>`, css.CombineAll},
+		{"style turned off", `<w:rStyle w:val="TCY"/><w:eastAsianLayout w:vert="false"/>`, css.CombineNone},
+	} {
+		b := build(t, `<w:p><w:r><w:rPr>`+tc.rpr+`</w:rPr><w:t>12</w:t></w:r></w:p>`, map[string]string{"word/styles.xml": styles})
+		if got := runWith(t, b.root, "12").Style.TextCombineUpright; got != tc.want {
+			t.Errorf("%s: text-combine-upright %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestRunKerningWithoutDefaults kerns the runs of a document that states no
 // default run properties, as Word and LibreOffice do, and leaves a stated
 // default and a run's own w:kern in charge.
