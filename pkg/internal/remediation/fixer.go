@@ -94,6 +94,10 @@ var registry = []fixer{
 	// already hold marked content: it runs after auto-tag and content-tag so
 	// it closes what their rewrites leave open, not the source's content.
 	{name: "marked-content-close", safety: safetyStructural, matches: matchContentTag, apply: fixMarkedContentClose},
+	// content-artifact marks as artifacts what tagged pages paint outside
+	// every sequence: it reads the pages content-tag and marked-content-close
+	// left, so it runs after both.
+	{name: "content-artifact", safety: safetyStructural, matches: matchContentTag, apply: fixContentArtifact},
 	// parent-tree runs after every structure-producing fixer: marked content
 	// links to a structure element only through the page's /StructParents key
 	// indexing into the structure tree's /ParentTree, so structure they create
