@@ -895,8 +895,8 @@ func TestSections_CharGrid(t *testing.T) {
 		space, cell          float64
 	}{
 		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, ``, 1, 0},
-		{"pitch to fill the line", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="2048"/>`, ``, ``, 468.0/40 - 11, 0},
-		{"narrower pitch", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="-1024"/>`, ``, ``, 468.0/43 - 11, 0},
+		{"charSpace alone, not the line shared out", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="2048"/>`, ``, ``, 0.5, 0},
+		{"narrower pitch", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="-1024"/>`, ``, ``, -0.25, 0},
 		{"paragraph off the line grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, `<w:snapToGrid w:val="0"/>`, ``, 1, 0},
 		{"run off the grid", `<w:docGrid w:type="linesAndChars" w:linePitch="400" w:charSpace="4096"/>`, ``, `<w:snapToGrid w:val="0"/>`, 0, 0},
 		{"characters snapped", `<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, ``, ``, 0, 468.0 / 43},

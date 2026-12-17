@@ -611,19 +611,33 @@ func linePitch(sp *ooxml.Element) float64 {
 // space, the room added after every character of a linesAndChars grid,
 // and cell, the width of a cell of a snapToChars grid, in points, both 0
 // for a grid of lines alone or none. charSpace adds 4096ths of a point
-// to base for the pitch of a character; the line holds the whole number
-// of such pitches that fit, and its cells share its width equally.
+// to base for the pitch of a character. A linesAndChars grid adds that
+// room, the charSpace alone, after every character, whatever its size; a
+// snapToChars line holds the whole number of such pitches that fit, and
+// its cells share its width equally.
 //
 // # Corpus evidence
 //
+//   - probe, docx: grid-lac-pos, grid-lac-neg and grid-line-heights, MS
+//     Mincho and Calibri at a default run size of 10.5 points on 468-point
+//     lines: Word sets ideographs of a linesAndChars grid 11.00 points
+//     apart at charSpace 2048, 10.125 at -1536 and 10.50 at 0, not
+//     11.14, 10.17 and 10.64 of the line shared out, 42, 46 and 44 to a
+//     line left-aligned; ideographs of 16 and 8 points 16.5 and 8.5
+//     apart, and Latin letters 0.52 points a character past their
+//     advances at charSpace 2048. Two columns of 223.4 points keep the
+//     11.00 (grid-lac-columns).
 //   - litho/docx sections-docgrid, of a default run size of 11 points, on
 //     468-point lines: Word sets the ideographs of a linesAndChars section
-//     of charSpace 4096 12.00 points apart, 39 a line, and spaces each
-//     Latin letter and space of its 11-point text and of its 16-point
-//     heading by about a point past its advance, 0.86 to 1.11 points a
-//     character; its snapToChars section of charSpace -1024 holds 43
-//     cells of 10.88 points a line ([css.Office.GridCell]), not 10.75,
-//     and its paragraph of snapToGrid 0 sets its ideographs in them too.
+//     of charSpace 4096 12.00 points apart, 39 a line; its snapToChars
+//     section of charSpace -1024 holds 43 cells of 10.88 points a line
+//     ([css.Office.GridCell]), not 10.75, and its paragraph of snapToGrid
+//     0 sets its ideographs in them too.
+//   - probe, docx: grid-snap and grid-line-heights, snapToChars at 10.5
+//     points: Word sets 10.5-point ideographs two cells, 20.785 points,
+//     apart at charSpace -1024 (45 cells of 10.40), 16-point ones 21.256
+//     at charSpace 0 (44 of 10.64), and 10.5-point ones one cell, 10.64,
+//     at charSpace 0, each centred in its cells.
 func charGrid(sp *ooxml.Element, width, base float64) (space, cell float64) {
 	g := sp.Child(w, "docGrid")
 	kind := attrOr(g, "type")
@@ -631,15 +645,15 @@ func charGrid(sp *ooxml.Element, width, base float64) (space, cell float64) {
 		return 0, 0
 	}
 	cs, _ := ooxml.Int(attrOr(g, "charSpace"))
-	pitch := base + float64(float64(cs)/4096)
+	space = float64(float64(cs) / 4096)
+	pitch := base + space
 	if !(pitch >= minGridPitch) || !(width >= pitch) {
 		return 0, 0
 	}
-	cell = width / math.Floor(width/pitch+1e-9)
-	if kind == "snapToChars" {
-		return 0, cell
+	if kind == "linesAndChars" {
+		return space, 0
 	}
-	return cell - base, 0
+	return 0, width / math.Floor(width/pitch+1e-9)
 }
 
 // minGridPitch is the narrowest character pitch, in points, a character
