@@ -107,10 +107,16 @@ type Violation struct {
 	Description string `json:"description"`
 	// Message says what failed, in the words of the veraPDF validation
 	// profile the rule comes from, with the values found in the document
-	// filled in. It is empty for a rule no veraPDF profile states, and for
-	// a rule whose message needs a value the validation does not report.
+	// filled in, so that Context need not state them again. It is empty for
+	// a rule no veraPDF profile states, and for a rule whose message needs a
+	// value the validation does not report.
 	Message string `json:"message,omitempty"`
-	// Context describes where the violation occurred (page, object, font).
+	// Context says where the violation occurred: the page, object,
+	// annotation, font, resource name or key path, in the validator's own
+	// words. Where Message is empty, or does not state every value found,
+	// Context also states the values found there. It is empty for a
+	// violation of the document as a whole whose Message states what was
+	// found.
 	Context string `json:"context"`
 	// Severity grades the violation.
 	Severity Severity `json:"severity"`
@@ -124,12 +130,20 @@ type Violation struct {
 }
 
 // Error implements the error interface with the same text as the flat
-// validation results, so structured and flat forms compare equal.
+// validation results, so structured and flat forms compare equal: the
+// clause and test number, then Message, or Description when Message is
+// empty, then Context in brackets when it is not empty, as in
+// "clause 6.4 test 6: An ExtGState dictionary contains the ca key (fill
+// alpha) with value 0.5 other than 1.0 [page 1, ExtGState H]".
 func (v Violation) Error() string {
-	if v.Context != "" {
-		return fmt.Sprintf("clause %s test %d: %s [%s]", v.Clause, v.TestNumber, v.Description, v.Context)
+	text := v.Message
+	if text == "" {
+		text = v.Description
 	}
-	return fmt.Sprintf("clause %s test %d: %s", v.Clause, v.TestNumber, v.Description)
+	if v.Context != "" {
+		return fmt.Sprintf("clause %s test %d: %s [%s]", v.Clause, v.TestNumber, text, v.Context)
+	}
+	return fmt.Sprintf("clause %s test %d: %s", v.Clause, v.TestNumber, text)
 }
 
 // structuredViolation is an error that carries a [Violation]: a violation
