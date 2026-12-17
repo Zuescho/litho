@@ -2,6 +2,7 @@ package docx
 
 import (
 	"cmp"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"math"
@@ -12,6 +13,7 @@ import (
 	dom "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -261,4 +263,138 @@ func wordFamily(fams []string) string {
 		}
 	}
 	return generic
+}
+
+// twips returns the length v points in twips, clamped to the longest page
+// side: fits int.
+func twips(v float64) int {
+	return int(math.Round(max(-office.MaxPageSide, min(v, office.MaxPageSide)) * 20))
+}
+
+// movedLength returns, in twips, the length a where the author's styling
+// moves it from the user agent's b, and whether it does: a length in
+// points alone, a negative one read as zero.
+func movedLength(a, b css.Dimension) (int, bool) {
+	if a == b || a.Kind != css.Points {
+		return 0, false
+	}
+	return twips(max(0, a.Value)), true
+}
+
+// margins returns the space before and after the open paragraph, in
+// twips: the margins of its element where the author's styling sets
+// them, else Word's import's; -1 for what the paragraph's style decides.
+func (hb *htmlBody) margins() (before, after int) {
+	before, after = hb.mt, hb.mb
+	if !hb.own {
+		return before, after
+	}
+	a, b := hb.css.styles(hb.from)
+	if a == nil {
+		return before, after
+	}
+	if v, ok := movedLength(a.Margin[css.Top], b.Margin[css.Top]); ok {
+		before = v
+	}
+	if v, ok := movedLength(a.Margin[css.Bottom], b.Margin[css.Bottom]); ok {
+		after = v
+	}
+	return before, after
+}
+
+// contain walks the block container n through kids: the margins and
+// padding the author's styling gives its sides indent the paragraphs
+// inside it, and its top and bottom margins collapse with theirs.
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012's body, of margin: 20px, sets every paragraph
+//     15 points in from both margins: the text starts at 87, and its
+//     right-aligned heading ends at 525.2 on a page whose margins are at
+//     72 and 540.
+func (hb *htmlBody) contain(n *dom.Node, kids func()) {
+	keepIndent, keepBox := hb.indent, hb.box
+	hb.box = n
+	a, b := hb.css.styles(n)
+	var mb int
+	if a != nil {
+		for i, side := range [2]css.Side{css.Left, css.Right} {
+			m, _ := movedLength(a.Margin[side], b.Margin[side])
+			p, _ := movedLength(a.Padding[side], b.Padding[side])
+			hb.indent[i] += m + p
+		}
+		if v, ok := movedLength(a.Margin[css.Top], b.Margin[css.Top]); ok {
+			hb.pending = max(hb.pending, v)
+		}
+		mb, _ = movedLength(a.Margin[css.Bottom], b.Margin[css.Bottom])
+	}
+	kids()
+	hb.flush()
+	hb.pending = max(hb.pending, mb)
+	hb.indent, hb.box = keepIndent, keepBox
+}
+
+// paraStyle sets the paragraph properties of the open paragraph by the
+// author's styling and the paragraphs before it: its space before
+// collapses with the space after the paragraph before it and the margins
+// pending, as adjoining margins collapse (CSS 2.1, 8.3.1); its side
+// indents are its containers' and, for an element's own paragraph, its
+// element's.
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012's paragraphs of margin: 8px 0 print 6 points
+//     apart (18.5 between baselines of 12.5-point lines), its h1 of
+//     margin: 10px 0 7.5 points above the paragraph after it, an h2 of
+//     margin: 8px 0 after an h1 24.0 points below it (3.18 + 7.5 +
+//     13.24), not 6 more.
+func (hb *htmlBody) paraStyle() {
+	pPr := hb.cur.Children[0]
+	before, after := hb.margins()
+	if before >= 0 || hb.pending > 0 {
+		v := max(before, hb.pending)
+		if hb.after > 0 {
+			v = max(0, v-hb.after)
+		}
+		setChild(hb, pPr, "spacing", "before", strconv.Itoa(v))
+	}
+	if after >= 0 {
+		setChild(hb, pPr, "spacing", "after", strconv.Itoa(after))
+	}
+	hb.after, hb.pending = after, 0
+	a, b := hb.css.styles(hb.from)
+	left, right := hb.indent[0], hb.indent[1]
+	if a != nil {
+		if hb.own {
+			m, _ := movedLength(a.Margin[css.Left], b.Margin[css.Left])
+			p, _ := movedLength(a.Padding[css.Left], b.Padding[css.Left])
+			left += m + p
+			m, _ = movedLength(a.Margin[css.Right], b.Margin[css.Right])
+			p, _ = movedLength(a.Padding[css.Right], b.Padding[css.Right])
+			right += m + p
+		}
+	}
+	if ind := pPr.Child(w, "ind"); left != 0 && (ind == nil || !hasAttr(ind, "left")) {
+		setChild(hb, pPr, "ind", "left", strconv.Itoa(left))
+	}
+	if right != 0 {
+		setChild(hb, pPr, "ind", "right", strconv.Itoa(right))
+	}
+}
+
+// setChild sets the attribute key of the child local of e to val, adding
+// the child when e has none.
+func setChild(hb *htmlBody, e *ooxml.Element, local, key, val string) {
+	c := e.Child(w, local)
+	if c == nil {
+		c = hb.el(local)
+		with(e, c)
+	}
+	for i, a := range c.Attrs {
+		if a.Name.Local == key {
+			c.Attrs[i].Value = val
+			return
+		}
+	}
+	c.Attrs = append(c.Attrs, xml.Attr{Name: xml.Name{Space: w, Local: key}, Value: val})
 }

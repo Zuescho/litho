@@ -96,7 +96,7 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 		d.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("an imported HTML chunk does not parse: %v", err))
 		return
 	}
-	hb := &htmlBody{d: d, body: &ooxml.Element{Space: w, Local: "body"}, css: d.chunkCascade(root)}
+	hb := &htmlBody{d: d, body: &ooxml.Element{Space: w, Local: "body"}, css: d.chunkCascade(root), after: -1}
 	hb.walk(root, 0)
 	hb.flush()
 	if hb.full {
@@ -279,6 +279,25 @@ type htmlBody struct {
 	// text is being added.
 	css *chunkCSS
 	at  *dom.Node
+	// box is the innermost block container open, whose inherited
+	// properties a paragraph it opens for its text takes.
+	box *dom.Node
+	// from is the element of the open paragraph, own whether the
+	// paragraph is that element's own (its margins are the paragraph's)
+	// rather than one its container opens for its text, and mt and mb
+	// the space Word's import puts before and after it, in twips, -1 for
+	// what its style decides.
+	from   *dom.Node
+	own    bool
+	mt, mb int
+	// after is the space after the last paragraph of the container, in
+	// twips, -1 for none or unknown; pending the margins of the empty
+	// blocks and the containers since, which collapse with the next
+	// paragraph's (CSS 2.1, 8.3.1).
+	after, pending int
+	// indent is the left and right indentation of the containers open,
+	// in twips.
+	indent [2]int
 }
 
 // listLevel is an open ul or ol, with the number of its next item.
@@ -324,8 +343,15 @@ func (hb *htmlBody) container() *ooxml.Element {
 //   - poi/docx: stress012's h2 elements follow an empty p, an h1's
 //     baseline 24 points above the h2's, as without it.
 func (hb *htmlBody) flush() {
-	if hb.cur != nil && len(hb.cur.Children) > 1 {
-		with(hb.container(), hb.cur)
+	if hb.cur != nil {
+		if len(hb.cur.Children) > 1 {
+			hb.paraStyle()
+			with(hb.container(), hb.cur)
+		} else {
+			// An empty block's margins collapse through it.
+			before, after := hb.margins()
+			hb.pending = max(hb.pending, before, after)
+		}
 	}
 	hb.cur, hb.space, hb.link = nil, false, nil
 }
@@ -336,6 +362,14 @@ func (hb *htmlBody) para(pPr, rPr []*ooxml.Element) {
 	hb.flush()
 	hb.rPr = rPr
 	hb.cur = with(hb.el("p"), with(hb.el("pPr"), pPr...))
+	hb.from, hb.own, hb.mt, hb.mb = hb.box, false, -1, -1
+}
+
+// ownPara marks the open paragraph as the element n's, Word's import putting
+// before and after twips before and after it, -1 for what its style
+// decides.
+func (hb *htmlBody) ownPara(n *dom.Node, before, after int) {
+	hb.from, hb.own, hb.mt, hb.mb = n, true, before, after
 }
 
 // text adds the characters s to the open paragraph, opening a Normal one
@@ -437,6 +471,7 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 			rPr = []*ooxml.Element{hb.el("b"), hb.el("sz", "val", strconv.Itoa(max(20, 40-4*level)))}
 		}
 		hb.para(pPr, rPr)
+		hb.ownPara(n, -1, -1)
 		kids()
 		hb.flush()
 	case atom.P, atom.Pre, atom.Address:
@@ -445,20 +480,21 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 			rPr = []*ooxml.Element{hb.el("rFonts", "ascii", "Courier New", "hAnsi", "Courier New"), hb.el("sz", "val", "20")}
 		}
 		hb.para(pPr, rPr)
+		hb.ownPara(n, 280, 280)
 		kids()
 		hb.flush()
 	case atom.Div, atom.Section, atom.Article, atom.Header, atom.Footer, atom.Main, atom.Nav, atom.Aside, atom.Blockquote, atom.Center, atom.Form, atom.Fieldset, atom.Figure, atom.Body, atom.Html:
 		hb.flush()
-		kids()
+		hb.contain(n, kids)
 		hb.flush()
 	case atom.Ul, atom.Ol:
 		hb.flush()
 		hb.list = append(hb.list, listLevel{ordered: n.DataAtom == atom.Ol, next: 1})
-		kids()
+		hb.contain(n, kids)
 		hb.list = hb.list[:len(hb.list)-1]
 		hb.flush()
 	case atom.Li:
-		hb.item(kids)
+		hb.item(n, kids)
 	case atom.Table:
 		hb.table(n, depth)
 	case atom.Br:
@@ -543,7 +579,7 @@ func (hb *htmlBody) inline(a atom.Atom) []*ooxml.Element {
 // item converts a list item: a Normal paragraph indented 0.5 inch, its
 // bullet or number hanging 0.25 inch before it, a level deeper each list
 // it is nested in.
-func (hb *htmlBody) item(kids func()) {
+func (hb *htmlBody) item(n *dom.Node, kids func()) {
 	mark := "•"
 	lvl := max(len(hb.list), 1)
 	if len(hb.list) > 0 {
@@ -553,8 +589,9 @@ func (hb *htmlBody) item(kids func()) {
 		}
 		l.next++
 	}
-	left := strconv.Itoa(720 * lvl)
+	left := strconv.Itoa(hb.indent[0] + 720*lvl)
 	hb.para([]*ooxml.Element{hb.el("spacing", "before", "0", "after", "0"), hb.el("ind", "left", left, "hanging", "360"), with(hb.el("tabs"), hb.el("tab", "val", "left", "pos", left))}, nil)
+	hb.ownPara(n, 0, 0)
 	t := hb.el("t")
 	t.Text = mark
 	with(hb.cur, with(hb.el("r"), t), with(hb.el("r"), hb.el("tab")))
@@ -588,6 +625,8 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 					}
 					tc := hb.el("tc")
 					hb.into = append(hb.into, tc)
+					keepAfter, keepPending, keepIndent, keepBox := hb.after, hb.pending, hb.indent, hb.box
+					hb.after, hb.pending, hb.indent, hb.box = -1, 0, [2]int{}, c
 					var bold []*ooxml.Element
 					if c.DataAtom == atom.Th {
 						bold = []*ooxml.Element{hb.el("b")}
@@ -598,6 +637,7 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 					}
 					hb.run = hb.run[:len(hb.run)-len(bold)]
 					hb.flush()
+					hb.after, hb.pending, hb.indent, hb.box = keepAfter, keepPending, keepIndent, keepBox
 					hb.into = hb.into[:len(hb.into)-1]
 					if len(tc.Children) == 0 {
 						with(tc, hb.el("p"))
@@ -611,5 +651,11 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 		}
 	}
 	rows(n, depth+1)
+	if hb.indent[0] != 0 {
+		with(tbl.Children[0], hb.el("tblInd", "w", strconv.Itoa(hb.indent[0]), "type", "dxa"))
+	}
 	with(hb.container(), tbl)
+	// A table has no margins of its own: the paragraph after it keeps
+	// its space before whole.
+	hb.after, hb.pending = 0, 0
 }

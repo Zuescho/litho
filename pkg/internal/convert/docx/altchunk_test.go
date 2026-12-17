@@ -451,3 +451,44 @@ func TestWordFamily(t *testing.T) {
 		}
 	}
 }
+
+// TestAltChunk_Margins checks that the margins of an HTML chunk's blocks
+// space and indent its paragraphs as Word imports them: adjoining
+// margins collapse (CSS 2.1, 8.3.1), a container's top margin with its
+// first paragraph's, and the side margins of the body indent every
+// paragraph; a p without margins of the author's keeps Word's 14 points.
+func TestAltChunk_Margins(t *testing.T) {
+	t.Parallel()
+	html := `<html><head><style>body{margin:20px} p{margin:8px 0} h1{margin:10px 0}</style></head>` +
+		`<body><h1>H</h1><p>one</p><p>two</p><p></p><div style="margin-top:30px"><p>three</p></div></body></html>`
+	b := htmlChunk(t, html, nil)
+	want := map[string][4]float64{ // before, after, left, right
+		"H":     {15, 7.5, 15, 15},
+		"one":   {0, 6, 15, 15},
+		"two":   {0, 6, 15, 15},
+		"three": {16.5, 6, 15, 15},
+	}
+	for _, p := range role(b.root, "P") {
+		w, ok := want[textOf(p)]
+		if !ok {
+			continue
+		}
+		delete(want, textOf(p))
+		m := p.Style.Margin
+		if got := [4]float64{m[css.Top].Value, m[css.Bottom].Value, m[css.Left].Value, m[css.Right].Value}; got != w {
+			t.Errorf("%s: before, after, left, right %v, want %v", textOf(p), got, w)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("paragraphs %v missing", want)
+	}
+	b = htmlChunk(t, "<p>one</p><p>two</p>", nil)
+	for _, p := range role(b.root, "P") {
+		if textOf(p) == "two" && p.Style.Margin[css.Top].Value != 0 {
+			t.Errorf("two: before %v, want 0: Word's 14 points after one and before two collapse", p.Style.Margin[css.Top].Value)
+		}
+		if textOf(p) == "one" && (p.Style.Margin[css.Top].Value != 14 || p.Style.Margin[css.Bottom].Value != 14) {
+			t.Errorf("one: before %v after %v, want Word's 14 and 14", p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value)
+		}
+	}
+}
