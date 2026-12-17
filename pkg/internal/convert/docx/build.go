@@ -1013,10 +1013,19 @@ func hasLine(nodes []*layout.Node) bool {
 // properties and the run properties of its mark, and the proportional line
 // spacing its runs scale (0 for none). In a right-to-left paragraph
 // (17.3.1.6 bidi) Word reads left and right, of the indents and of the
-// justification alike, as its start and end.
+// justification alike, as its start and end. A justified paragraph of a
+// section whose document grid snaps characters to its cells keeps its
+// lines unjustified.
 //
 // # Corpus evidence
 //
+//   - probe, docx: grid-snap and grid-line-heights, justified paragraphs
+//     of MS Mincho and Calibri on a snapToChars grid, that of snapToGrid 0
+//     too: Word ends their lines where their last cell or letter ends,
+//     524.3 to 535.2 points against a margin at 540, every cell of a line
+//     20.785 points apart; a linesAndChars grid's lines are justified
+//     (grid-lac-pos, 11.14 points apart against 11.00 in a left-aligned
+//     paragraph).
 //   - litho/docx intl-rtl-hebrew: a right-to-left paragraph of jc left
 //     prints flush against the right margin (its lines end at 504.4).
 //   - libreoffice/docx ooxmlexport/endingSectionProps.docx: a
@@ -1095,7 +1104,13 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 			st.TextAlign = css.AlignCenter
 		case "right", "end":
 			st.TextAlign = css.AlignEnd
-		case "both", "lowKashida", "mediumKashida", "highKashida", "thaiDistribute":
+		case "both":
+			// Word leaves the lines of a section that snaps characters to
+			// its grid's cells as they fall (snapToChars).
+			if d.charGrid.cell == 0 {
+				st.TextAlign = css.AlignJustify
+			}
+		case "lowKashida", "mediumKashida", "highKashida", "thaiDistribute":
 			st.TextAlign = css.AlignJustify
 		case "distribute":
 			// Word justifies every line, the last one too, at its spaces,

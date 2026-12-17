@@ -941,3 +941,24 @@ func TestSections_CharGridIndents(t *testing.T) {
 		}
 	}
 }
+
+func TestSections_SnapToCharsUnjustified(t *testing.T) {
+	t.Parallel()
+	sect := func(grid string) string {
+		return `<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>` + grid + `</w:sectPr>`
+	}
+	for _, tc := range []struct {
+		name, grid string
+		want       css.TextAlign
+	}{
+		{"characters snapped", `<w:docGrid w:type="snapToChars" w:linePitch="360" w:charSpace="-1024"/>`, css.AlignStart},
+		{"lines and characters", `<w:docGrid w:type="linesAndChars" w:linePitch="360" w:charSpace="2048"/>`, css.AlignJustify},
+		{"no grid", ``, css.AlignJustify},
+	} {
+		body := `<w:p><w:pPr><w:jc w:val="both"/></w:pPr><w:r><w:t>漢字</w:t></w:r></w:p>` + sect(tc.grid)
+		ps := role(build(t, body, nil).root, "P")
+		if len(ps) != 1 || ps[0].Style.TextAlign != tc.want {
+			t.Errorf("%s: %d paragraphs, alignment %v, want %v", tc.name, len(ps), ps[0].Style.TextAlign, tc.want)
+		}
+	}
+}
