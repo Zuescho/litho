@@ -432,8 +432,9 @@ type deviceFace struct {
 //     MS PGothic 11 and MS Gothic 11, whose metrics give 100.
 //   - poi/xlsx: 57826.xlsx and 57482-OnlyNumeric.xlsx, saved by Excel with
 //     the Normal font ＭＳ Ｐゴシック 11, store their default rows as 13.5
-//     points, 18 screen pixels; MS Gothic has MS PGothic's vertical
-//     metrics and printed row.
+//     points, 18 screen pixels. probe, xlsx: x74, MS Gothic 11 and MS
+//     PGothic 11 (embedded) print custom rows of 30 points 226 printer
+//     pixels apart: 18 screen pixels a standard row of 102.
 //   - probe, xlsx: x74, a book with x14ac:knownFonts whose Normal font is
 //     SimSun (embedded in the print), prints its rows without a height
 //     103, 113, 122 and 202 printer pixels apart at 10, 11, 12 and 20

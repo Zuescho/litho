@@ -612,7 +612,7 @@ func TestRead_StandardRowHeights(t *testing.T) {
 		{"맑은 고딕", "11", "16.5", 139, nil, nil},
 		{"MS PGothic", "11", "13.5", 102, []float64{13.5, 15}, []float64{102, 113}},
 		{"ＭＳ Ｐゴシック", "11", "13.5", 102, []float64{15}, []float64{113}},
-		{"MS Gothic", "11", "13.5", 102, []float64{15}, []float64{113}},
+		{"MS Gothic", "11", "13.5", 102, []float64{15, 30}, []float64{113, 226}},
 		{"Aptos Narrow", "12", "15.75", 137, []float64{15.75}, []float64{137}},
 		{"Aptos Narrow", "10", "13.5", 116, []float64{30}, []float64{257}},
 		{"Aptos Narrow", "20", "26.25", 225, []float64{30}, []float64{257}},
