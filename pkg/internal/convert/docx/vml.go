@@ -253,6 +253,23 @@ func vmlRel(v string, vertical bool) string {
 	return "column"
 }
 
+// vmlWrapDistance is the room, top, right, bottom and left, in points,
+// the text keeps from a VML shape that states no mso-wrap-distance
+// (Part 4, 14.1.2.19): 9 points at its sides, none above and below it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: beside a 200-point VML text box of w10:wrap square
+//     at the right margin, its left edge at 339 points, Word ends the
+//     lines of 2.73-point "l " cells at 327.5: within 9 points of the
+//     edge and the next cell, where a DrawingML box of distL 0 at 340
+//     lets them run to 338.22.
+//   - litho/docx shapes-vml: beside a right-aligned VML text box of
+//     square wrap whose left edge Word prints at 338.75 points, Word
+//     moves "leading" to the next line, where it would end at 330.2,
+//     past 329.75.
+var vmlWrapDistance = [4]float64{0, 9, 0, 9}
+
 // vmlPlacement returns the placement of an absolutely positioned VML
 // shape: its margin-left and margin-top (with left and top) offsets, a
 // line's from the nearer of its end points (Part 4, 14.1.2.12 from and
@@ -291,6 +308,7 @@ func vmlPlacement(k *ooxml.Element, vs ooxml.VMLStyle, w, h float64) placement {
 	if v, ok := ooxml.Int(vs["z-index"]); ok {
 		p.z = max(0, min(v, maxZ))
 	}
+	p.dist = vmlWrapDistance
 	for i, name := range []string{"mso-wrap-distance-top", "mso-wrap-distance-right", "mso-wrap-distance-bottom", "mso-wrap-distance-left"} {
 		if v, ok := vs.Length(name, pxPt); ok {
 			p.dist[i] = max(0, v)

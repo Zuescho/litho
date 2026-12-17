@@ -630,3 +630,28 @@ func TestVML_FramedGroupLiftedUnderWord2010(t *testing.T) {
 		})
 	}
 }
+
+// TestVMLWrapDistance checks that the text keeps 9 points from the sides
+// of a VML shape that wraps it and states no distance, and the distances
+// a shape states (see vmlWrapDistance).
+func TestVMLWrapDistance(t *testing.T) {
+	t.Parallel()
+	shape := func(style string) string {
+		return `<w:p><w:r><w:pict><v:shape type="#_x0000_t202" style="position:absolute;margin-left:10pt;width:200pt;height:100pt;` + style + `"><v:textbox><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></v:textbox><w10:wrap type="square"/></v:shape></w:pict></w:r><w:r><w:t>text</w:t></w:r></w:p>`
+	}
+	for _, tc := range []struct {
+		name, style string
+		want        [4]float64
+	}{
+		{"default", "", [4]float64{0, 9, 0, 9}},
+		{"stated", "mso-wrap-distance-left:2pt;mso-wrap-distance-right:0;mso-wrap-distance-top:3pt", [4]float64{3, 0, 0, 2}},
+	} {
+		figs := role(build(t, shape(tc.style), nil).root, "Figure")
+		if len(figs) != 1 {
+			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
+		}
+		if got := figs[0].Style.WrapGap; got != tc.want {
+			t.Errorf("%s: wrap gap %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
