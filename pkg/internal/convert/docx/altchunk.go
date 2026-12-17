@@ -296,6 +296,9 @@ func chunkKind(contentType, name string) string {
 type htmlBody struct {
 	d    *document
 	body *ooxml.Element
+	// heading is the heading element being walked whose level the
+	// document's own heading style styles, nil for none ([htmlBody.authorRun]).
+	heading *dom.Node
 	// cur is the paragraph inline content goes into, nil for none yet;
 	// rPr the run properties every run of it takes.
 	cur  *ooxml.Element
@@ -509,8 +512,13 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		}
 		hb.para(pPr, rPr)
 		hb.ownPara(n, -1, -1)
+		keep := hb.heading
+		if pPr != nil {
+			hb.heading = n
+		}
 		kids()
 		hb.flush()
+		hb.heading = keep
 	case atom.P, atom.Pre, atom.Address:
 		pPr, rPr := hb.webPara()
 		if n.DataAtom == atom.Pre {

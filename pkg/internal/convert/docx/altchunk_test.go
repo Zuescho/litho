@@ -682,3 +682,26 @@ func TestAltChunk_TablesRestartFromTypeRules(t *testing.T) {
 		}
 	}
 }
+
+// TestAltChunk_HeadingStyleKeepsItsOwn checks that in a heading of a level
+// the document's own heading style styles, the values the heading's own
+// rules set are left to the style and those it inherits stand; without
+// such a style, the heading's rules stand.
+func TestAltChunk_HeadingStyleKeepsItsOwn(t *testing.T) {
+	t.Parallel()
+	html := `<html><head><style>body{color:#333333;font-size:9pt} h1{font-size:15pt;font-style:italic} h2{font-size:13pt}</style></head>` +
+		`<body><h1>One <span style="font-size:20pt">big</span></h1><h2>Two</h2></body></html>`
+	styles := stylesPart(`<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:sz w:val="32"/><w:color w:val="2F5496"/></w:rPr></w:style>`)
+	b := htmlChunk(t, html, map[string]string{"word/styles.xml": styles})
+	gray := css.Color{R: 0x33 / 255.0, G: 0x33 / 255.0, B: 0x33 / 255.0, A: 1}
+	for _, c := range []struct {
+		text   string
+		size   float64
+		italic bool
+	}{{"One", 16, false}, {"big", 20, false}, {"Two", 13, false}} {
+		st := runWith(t, b.root, c.text).Style
+		if st.FontSize != c.size || (st.FontStyle != css.FontNormal) != c.italic || st.Color != gray {
+			t.Errorf("%s: %v points, style %v, colour %v; want %v points, italic %v, the body's #333", c.text, st.FontSize, st.FontStyle, st.Color, c.size, c.italic)
+		}
+	}
+}

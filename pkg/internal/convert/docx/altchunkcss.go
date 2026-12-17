@@ -239,7 +239,10 @@ func (c *chunkCSS) styles(n *dom.Node) (auth, base *css.Style) {
 // authorRun returns the run properties the author's styling gives the
 // text of the element n, by the properties text inherits: the font
 // family, size, weight and style, and the colour; nil for none. They
-// override what Word's import of the element gives its runs.
+// override what Word's import of the element gives its runs, but in a
+// heading of a level the document's own heading style styles: there the
+// values the heading's own rules set (h1 { font-size: 15pt }) are left
+// to the document's style, and those the heading inherits stand.
 //
 // # Corpus evidence
 //
@@ -247,32 +250,48 @@ func (c *chunkCSS) styles(n *dom.Node) (auth, base *css.Style) {
 //     family and size of the body's .cke_editable rule and the colour of
 //     the body rule; its h1 in Arial Bold 15, its h4 in Georgia Bold
 //     Italic 15, its h5 in Georgia Italic 13 (font-weight: normal), its
-//     links #0782C1 (the a rule).
+//     links #0782C1 (the a rule). The document has no styles part.
+//   - probe, docx: a chunk's h1 of Arial 15 under a body of colour #333
+//     prints in the document's Heading 1, Calibri 16, in #333.
 func (hb *htmlBody) authorRun(n *dom.Node) []*ooxml.Element {
 	a, b := hb.css.styles(n)
 	if a == nil {
 		return nil
 	}
+	// A property the heading's own rules set has the heading's value on n
+	// and another value on the heading's parent.
+	var ownFamily, ownSize, ownBold, ownItalic, ownColor bool
+	if h := hb.heading; h != nil {
+		hs, _ := hb.css.styles(h)
+		ps, _ := hb.css.styles(h.Parent)
+		if hs != nil && ps != nil {
+			ownFamily = slices.Equal(a.FontFamilies, hs.FontFamilies) && !slices.Equal(hs.FontFamilies, ps.FontFamilies)
+			ownSize = a.FontSize == hs.FontSize && hs.FontSize != ps.FontSize
+			ownBold = a.FontWeight == hs.FontWeight && hs.FontWeight != ps.FontWeight
+			ownItalic = a.FontStyle == hs.FontStyle && hs.FontStyle != ps.FontStyle
+			ownColor = a.Color == hs.Color && hs.Color != ps.Color
+		}
+	}
 	var out []*ooxml.Element
-	if !slices.Equal(a.FontFamilies, b.FontFamilies) {
+	if !slices.Equal(a.FontFamilies, b.FontFamilies) && !ownFamily {
 		if f := wordFamily(a.FontFamilies); f != "" {
 			out = append(out, hb.el("rFonts", "ascii", f, "hAnsi", f, "cs", f))
 		}
 	}
-	if a.FontSize != b.FontSize && a.FontSize > 0 {
+	if a.FontSize != b.FontSize && a.FontSize > 0 && !ownSize {
 		// ST_HpsMeasure, half-points (17.3.2.38); fits int: clamped.
 		hp := strconv.Itoa(int(math.Round(min(a.FontSize, maxFontSize) * 2)))
 		out = append(out, hb.el("sz", "val", hp), hb.el("szCs", "val", hp))
 	}
-	if bold := a.FontWeight >= 600; bold != (b.FontWeight >= 600) {
+	if bold := a.FontWeight >= 600; bold != (b.FontWeight >= 600) && !ownBold {
 		v := onOff(bold)
 		out = append(out, hb.el("b", "val", v), hb.el("bCs", "val", v))
 	}
-	if italic := a.FontStyle != css.FontNormal; italic != (b.FontStyle != css.FontNormal) {
+	if italic := a.FontStyle != css.FontNormal; italic != (b.FontStyle != css.FontNormal) && !ownItalic {
 		v := onOff(italic)
 		out = append(out, hb.el("i", "val", v), hb.el("iCs", "val", v))
 	}
-	if a.Color != b.Color && a.Color.A > 0 {
+	if a.Color != b.Color && a.Color.A > 0 && !ownColor {
 		out = append(out, hb.el("color", "val", hexColor(a.Color)))
 	}
 	return out
