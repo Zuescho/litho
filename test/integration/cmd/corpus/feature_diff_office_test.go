@@ -49,7 +49,9 @@ func officeCorpusFeature(t *testing.T, corpus string) (*diffFeature, []Fixture) 
 	f := newDiffFeature()
 	m.Name = corpus
 	f.m, f.testdataRoot, f.office, f.pins = &m, root, true, pins.Values
-	if err := f.LoadGoldens(goldens); err != nil {
+	if err := f.LoadGoldens(goldens); errors.Is(err, errFontsMissing) {
+		t.Skip(err)
+	} else if err != nil {
 		t.Fatal(err)
 	}
 	var fixtures []Fixture

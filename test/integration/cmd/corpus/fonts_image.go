@@ -81,11 +81,7 @@ func imageFontsStamp(image, ref string) string {
 	return image + " " + ref + " " + imageFontsPath + " " + strings.Join(imageFontExtensions, ",")
 }
 
-// errImageFontsStale reports a copy of the Gotenberg image's fonts that was
-// not fetched for the pinned image.
-var errImageFontsStale = errors.New("fixture fonts of another Gotenberg image")
-
-// checkImageFonts returns an error wrapping [errImageFontsStale], naming the
+// checkImageFonts returns an error wrapping [errFontsMissing], naming the
 // command that replaces the copy, when the copy of the image's fonts at dir
 // does not record image, the pinned GOTENBERG_IMAGE, as its tag: a copy
 // fetched for another pin, or one whose record names no tag. It reads the
@@ -94,7 +90,7 @@ var errImageFontsStale = errors.New("fixture fonts of another Gotenberg image")
 func checkImageFonts(dir, image string) error {
 	data, err := os.ReadFile(filepath.Join(dir, fontPinnedFile)) //nolint:gosec // the fonts directory's own record
 	if err != nil {
-		return fmt.Errorf("%w: %s records no image (run %s): %w", errImageFontsStale, dir, diffFontsTarget, err)
+		return fmt.Errorf("%w: %s records no image (run %s): %w", errFontsMissing, dir, diffFontsTarget, err)
 	}
 	fields := strings.Fields(string(data))
 	if len(fields) == 0 || fields[0] != image {
@@ -102,7 +98,7 @@ func checkImageFonts(dir, image string) error {
 		if len(fields) > 0 {
 			held = fields[0]
 		}
-		return fmt.Errorf("%w: %s holds the fonts of %s, the pin is %s (run %s)", errImageFontsStale, dir, held, image, diffFontsTarget)
+		return fmt.Errorf("%w: %s holds the fonts of %s, not of the pinned %s (run %s)", errFontsMissing, dir, held, image, diffFontsTarget)
 	}
 	return nil
 }

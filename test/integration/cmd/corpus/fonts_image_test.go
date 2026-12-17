@@ -104,8 +104,8 @@ func TestCheckImageFonts_RefusesACopyOfAnotherImage(t *testing.T) {
 		if tc.ok != (err == nil) {
 			t.Errorf("%s: %v", tc.name, err)
 		}
-		if err != nil && (!errors.Is(err, errImageFontsStale) || !strings.Contains(err.Error(), diffFontsTarget)) {
-			t.Errorf("%s: %v, want the stale-copy error naming %s", tc.name, err, diffFontsTarget)
+		if err != nil && (!errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), diffFontsTarget)) {
+			t.Errorf("%s: %v, want errFontsMissing naming %s", tc.name, err, diffFontsTarget)
 		}
 	}
 }
@@ -139,8 +139,8 @@ func TestFixtureFontDirs_RefusesAStaleImageCopy(t *testing.T) {
 		t.Errorf("current copy: %v, %v", dirs, err)
 	}
 	record(imageFontsStamp(image+"-other", "gotenberg/gotenberg@sha256:"+strings.Repeat("b", 64)))
-	if _, err := fixtureFontDirs(root, diffFontsTarget); !errors.Is(err, errImageFontsStale) {
-		t.Errorf("stale copy: %v, want errImageFontsStale", err)
+	if _, err := fixtureFontDirs(root, diffFontsTarget); !errors.Is(err, errFontsMissing) || !strings.Contains(err.Error(), "not of the pinned "+image) {
+		t.Errorf("stale copy: %v, want errFontsMissing naming the pin", err)
 	}
 	if err := os.MkdirAll(filepath.Join(tree, "testdata", "empty"), 0o750); err != nil {
 		t.Fatal(err)
