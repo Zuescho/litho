@@ -629,6 +629,33 @@ func TestRead_StandardRowHeights(t *testing.T) {
 	}
 }
 
+// TestRead_BaseColumnPadding checks the width of a column without one in
+// a sheet that states no default width: 8 digits of the Normal font and
+// Excel's padding, which widens with the digit ([baseColumnPadding]).
+func TestRead_BaseColumnPadding(t *testing.T) {
+	t.Parallel()
+	fonts := pinnedFonts(t)
+	for _, tc := range []struct {
+		family, size string
+		width        float64
+	}{
+		// Digits of 7 screen pixels: 64 pixels, 430 printer pixels.
+		{"Carlito", "11", 430},
+		// Digits of 13 screen and 81 printer pixels: 120 pixels.
+		{"Comic Sans MS", "16", 748},
+	} {
+		styles := strings.Replace(strings.Replace(minimalStyles, "Test Sans", tc.family, 1), `<sz val="11"/>`, `<sz val="`+tc.size+`"/>`, 1)
+		data := zipFiles(t, workbookFiles([]testSheet{{name: "S", xml: `<sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData>`}}, styles, "", "", nil))
+		doc, _, err := load(context.Background(), bytes.NewReader(data), fonts, office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := math.Round(doc.Sheets[0].DefaultColumnWidth / printerPixel); got != tc.width {
+			t.Errorf("%s %s: a column without a width prints %v printer pixels, want %v", tc.family, tc.size, got, tc.width)
+		}
+	}
+}
+
 // TestRead_RowTallerThanTheDialogAllows checks that a row stored taller
 // than the 409 points of Excel's row height dialog keeps its height, as
 // Excel prints it, and that a height past any page stays bounded.

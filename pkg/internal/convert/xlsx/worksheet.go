@@ -26,19 +26,31 @@ import (
 // baseColWidth defaults to 8 characters).
 const defaultBaseColumn = 8
 
-// The screen padding Excel adds to a base column width (ECMA-376 Part 1,
-// 18.3.1.81 baseColWidth: two pixels a side and a pixel of grid line) and
-// the pixel step it rounds the sum up to, at 96 to the inch.
+// baseColumnStep is the pixel step Excel rounds a base column width and
+// its padding up to, at 96 to the inch ([reader.baseColumnWidth]).
+const baseColumnStep = 8
+
+// baseColumnPadding returns the screen padding Excel adds to a base column
+// width for a Normal font whose widest digit is digit screen pixels: a
+// margin a side of a quarter of the digit, rounded up, and a pixel of grid
+// line. ECMA-376 Part 1, 18.3.1.81 baseColWidth states two pixels a side
+// and the grid line, the padding of a digit of 7 pixels; a wider digit
+// widens the margins.
 //
 // # Corpus evidence
 //
 //   - litho/xlsx: minimal, without a width, prints Calibri 11 columns 51.6
-//     points wide: 64 screen pixels of 8 digits of 7 and the padding,
+//     points wide: 64 screen pixels of 8 digits of 7 and 5 of padding,
 //     9.14 characters of 47 printer pixels.
-const (
-	baseColumnPadding = 5
-	baseColumnStep    = 8
-)
+//   - libreoffice/xlsx: chart2/chart_label_text_break.xlsx, Normal font
+//     Comic Sans MS 16 (digits of 13 screen and 81 printer pixels),
+//     prints its columns without a width 89.78 points apart, 748 printer
+//     pixels: 120 screen pixels, 8 digits of 13 and 9 of padding rounded
+//     up to the step. A padding of 5 gives 112 screen pixels, 698 printer
+//     pixels. Digits of 8 to 12 pixels are not measured.
+func baseColumnPadding(digit float64) float64 {
+	return 2*math.Ceil(digit/4) + 1
+}
 
 // worksheet reads the worksheet part name into sh, the index-th sheet of
 // the book (ECMA-376 Part 1, 18.3.1.99 worksheet).
@@ -242,7 +254,7 @@ func (r *reader) columnWidth(chars float64) float64 {
 // stores a width, then printed as any width.
 func (r *reader) baseColumnWidth(base int) float64 {
 	d := max(r.screenDigit, 1)
-	px := math.Ceil((float64(float64(base)*d)+baseColumnPadding)/baseColumnStep) * baseColumnStep
+	px := math.Ceil((float64(float64(base)*d)+baseColumnPadding(d))/baseColumnStep) * baseColumnStep
 	return r.columnWidth(math.Floor(px/d*256) / 256)
 }
 
