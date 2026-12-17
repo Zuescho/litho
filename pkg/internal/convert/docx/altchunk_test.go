@@ -592,3 +592,20 @@ func TestAltChunk_LinkKeepsWordsBlue(t *testing.T) {
 		t.Errorf("link colour %v, want Word's 0000FF", c)
 	}
 }
+
+// TestAltChunk_EndsTableWithParagraph checks that a chunk ending with a
+// table leaves an empty paragraph after it, and one ending with a
+// paragraph none.
+func TestAltChunk_EndsTableWithParagraph(t *testing.T) {
+	t.Parallel()
+	count := func(html string) int {
+		b := htmlChunk(t, html, nil)
+		return len(role(b.root, "P"))
+	}
+	if got, base := count(`<table><tr><td>a</td></tr></table>`), count(`<table><tr><td>a</td></tr></table><p>b</p>`); got != base {
+		t.Errorf("chunk ending with a table: %d paragraphs, want %d (an empty one in place of b)", got, base)
+	}
+	if got := count(`<p>b</p>`); got != 3 {
+		t.Errorf("chunk ending with a paragraph: %d paragraphs, want 3", got)
+	}
+}

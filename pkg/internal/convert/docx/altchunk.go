@@ -50,10 +50,11 @@ const maxWordChunks = 32
 // paragraph of the document's heading 1 to 6 style, a p or a pre one in
 // Times New Roman of 12 points with 14 points before and after, a list
 // item a Normal paragraph indented 0.5 inch behind its bullet or number, a
-// table one of single borders whose cells hold Normal paragraphs, b,
-// strong, i, em, u, s, sub, sup and code their run properties, a link
-// blue and underlined. What the chunk's style elements, style attributes
-// and presentational attributes set overrides that ([chunkCSS]).
+// table one whose cells hold Normal paragraphs, b, strong, i, em, u, s,
+// sub, sup and code their run properties, a link blue and underlined.
+// What the chunk's style elements, style attributes and presentational
+// attributes set overrides that ([chunkCSS]). A chunk whose body ends with
+// a table ends with an empty Normal paragraph ([closeChunk]).
 //
 // # Corpus evidence
 //
@@ -91,7 +92,33 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 	}
 	if body := d.htmlChunk(data); body != nil {
 		d.blocksInto(s, c, body, depth+1, out)
+		d.closeChunk(s, c, body, depth, out)
 	}
+}
+
+// closeChunk ends a chunk with an empty Normal paragraph when the last
+// block of its body is a table, as Word's import keeps a paragraph
+// after a chunk's last table: the blocks after the chunk start one
+// paragraph lower.
+//
+// # Corpus evidence
+//
+//   - litho/docx: altchunks prints "After all chunks." 36.6 points below
+//     the last row of its DOCX chunk's table, 13.9 plus a Normal line and
+//     its 8 points after; "Before the RTF chunk." 50.3 points below its
+//     HTML chunk's last cell.
+func (d *document) closeChunk(s *story, c *cond, body *ooxml.Element, depth int, out *[]blockNode) {
+	var last *ooxml.Element
+	for _, k := range body.Children {
+		if k.Space == w && k.Local != "sectPr" && k.Local != "bookmarkStart" && k.Local != "bookmarkEnd" {
+			last = k
+		}
+	}
+	if last == nil || !last.Is(w, "tbl") {
+		return
+	}
+	end := &ooxml.Element{Space: w, Local: "body", Children: []*ooxml.Element{{Space: w, Local: "p"}}}
+	d.blocksInto(s, c, end, depth+1, out)
 }
 
 // htmlChunk returns the WordprocessingML body Word's import makes of the
@@ -196,7 +223,9 @@ func (d *document) wordChunk(s *story, c *cond, name string, depth int, out *[]b
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an imported chunk without a document body is left out")
 		return
 	}
-	d.blocksInto(&story{part: main, fields: s.fields, note: s.note}, c, body, depth+1, out)
+	cs := &story{part: main, fields: s.fields, note: s.note}
+	d.blocksInto(cs, c, body, depth+1, out)
+	d.closeChunk(cs, c, body, depth, out)
 }
 
 // chunkStyles adds to the document's styles those of the styles part
