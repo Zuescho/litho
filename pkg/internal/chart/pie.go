@@ -74,6 +74,8 @@ type pieLabel struct {
 	// tilt squeezes the label's offset from the centre vertically on a
 	// three-dimensional pie, 0 on a flat one.
 	tilt float64
+	// depth is the height of a three-dimensional pie's rim, in points.
+	depth float64
 	// plane reports a three-dimensional pie drawn without perspective,
 	// whose labels a workbook sets by Excel's flat rules taken in the
 	// pie's plane (officeNearRim).
@@ -266,6 +268,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			l := pieLabel{b: b, lb: lb, mid: mid, half: math.Abs(sweep) / 2, r0: r0, r1: r1, cx: pcx, cy: pcy, parts: strings.Count(txt, "\n") + 1}
 			if t != nil {
 				l.tilt = t.tilt
+				l.depth = float64(t.rim * r)
 				l.plane = t.perspective == 0
 			}
 			labels = append(labels, l)
@@ -443,6 +446,9 @@ func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
 		d := l.r1 + labelSpacing
 		ex, ey := l.cx+float64(d*c), l.cy-float64(d*s)
 		p := placed{l: l, lx: ex + float64(c*w/2), ly: ey - float64(s*h/2), w: w, h: h, px: l.cx + float64(l.r1*c), py: l.cy - float64(l.r1*s)}
+		if l.tilt > 0 {
+			p.lx, p.ly, p.px, p.py = officeTiltedOutside(l, w, h)
+		}
 		p.ny = p.ly
 		side := 0
 		if c < 0 {
@@ -464,6 +470,45 @@ func (rd *renderer) powerPointOutsideLabels(ls []pieLabel) {
 			rd.labelFrame(p.l.b, p.l.lb, p.lx, p.ly)
 		}
 	}
+}
+
+// officeTiltedOutside returns the centre (x, y) of the box, w by h points,
+// of a label l that Excel sets outside a three-dimensional pie, and the
+// point (px, py) of the rim its leader starts from. The point is the rim's
+// on the sector's middle, at the foot of the pie's side on its front half.
+// The box stands past it along the direction the middle takes on the page,
+// its corner or edge facing the pie officeOutsideGap away, counted with one
+// line of the label.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/45544.xlsx's first pie (rotX 15, perspective
+//     0, 94 pt in radius, labels of 12 pt Arial in two to five lines) moves
+//     its labels by hand from where Excel sets them at best fit: less the
+//     moves, the seven labels stand outside the pie, the five beside it
+//     5.6 to 8.3 pt past the rim and level with its foot in front, within
+//     2 pt of this place; the two below it within 6 pt.
+//   - probe, xlsx: 45544's pie at rotX 30 in a placed plot 56 pt in
+//     radius: Excel sets the seven labels outside; "Consulting 16%" stands
+//     6.1 pt past the rim, level with the foot of the side.
+func officeTiltedOutside(l pieLabel, w, h float64) (x, y, px, py float64) {
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	px, py = l.cx+float64(l.r1*c), l.cy-float64(l.r1*s*l.tilt)
+	if s < 0 {
+		py += l.depth
+	}
+	dx, dy := c, float64(s*l.tilt)
+	n := detmath.Hypot(dx, dy)
+	if n == 0 {
+		return px, py, px, py
+	}
+	dx, dy = dx/n, dy/n
+	line := h
+	if k := len(l.b.lines); k > 0 {
+		line = h / float64(k)
+	}
+	g := officeOutsideGap(l.r1, line)
+	return px + float64(dx*(float64(w/2)+g)), py - float64(dy*(float64(h/2)+g)), px, py
 }
 
 // pieSector paints a sector's outline ops with fill and border, its
@@ -613,6 +658,9 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 		d := l.r1 + gap
 		ex, ey := l.cx+float64(d*c), l.cy-float64(d*s)
 		lx, ly = ex+float64(c*w/2), ey-float64(s*h/2)
+		if l.tilt > 0 && rd.officeNearRim(l) {
+			lx, ly, _, _ = officeTiltedOutside(l, w, h)
+		}
 	}
 	if lay := l.lb.Layout; lay != nil && rd.office() {
 		lx, ly = rd.officeLabelPlace(lay, w, h, lx, ly)
@@ -707,7 +755,7 @@ const (
 //     Excel slides 8 to 10 degrees off their sector's middle.
 //   - poi/xlsx: spreadsheet/45544.xlsx's first pie (rotX 15, perspective
 //     0) and x28's at rotX 30, perspective 0: Excel sets their labels by
-//     the rules in the plane (officeOutside).
+//     the rules in the plane (officeOutside, officeTiltedOutside).
 //   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823's
 //     pie (rotX 30, perspective 30): in the plane its front 17 per cent
 //     label goes outside and its back 25 per cent one stays inside, where

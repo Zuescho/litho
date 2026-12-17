@@ -527,6 +527,21 @@ func TestRender_Office3DPieLabels(t *testing.T) {
 	}
 }
 
+// TestRender_Office3DPieLabelOutside holds a workbook's best-fit label
+// that does not fit its sector of a three-dimensional pie to
+// officeTiltedOutside: a 1 per cent sector at six o'clock has its label
+// officeOutsideGap under the foot of the pie's side.
+func TestRender_Office3DPieLabelOutside(t *testing.T) {
+	top, foot, labels := office3DPie(t, 49.5, 1, 49.5)
+	at, ok := labels["1%"]
+	if !ok {
+		t.Fatalf("no label 1%% in %v", labels)
+	}
+	if want := foot + officeOutsideGap(top.Width/2, 10) + 5; math.Abs(at[1]-want) > 0.5 {
+		t.Errorf("label of the small front sector centred %.2f down, want %.2f, officeOutsideGap under the foot at %.2f", at[1], want, foot)
+	}
+}
+
 // TestRender_OfficeCentredLabel holds a workbook's centred pie label to
 // officeCentreReach of the radius, a presentation's to 0.6.
 func TestRender_OfficeCentredLabel(t *testing.T) {
