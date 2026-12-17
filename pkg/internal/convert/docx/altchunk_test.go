@@ -578,8 +578,11 @@ func TestAltChunk_Tables(t *testing.T) {
 			t.Errorf("chunk %s lacks %s", got, want)
 		}
 	}
-	if strings.Count(got, "<tblCellSpacing") != 1 {
-		t.Errorf("chunk %s: want cell spacing on the table of the default spacing alone", got)
+	if !strings.Contains(got, `<tblCellSpacing w="1" type="dxa">`) {
+		t.Errorf("chunk %s: want the table of cellspacing 0 to keep its cells apart by a twip", got)
+	}
+	if got := chunkXML(t, `<table style="border-collapse:collapse" border="1"><tr><td>a</td></tr></table>`); strings.Contains(got, "<tblCellSpacing") {
+		t.Errorf("chunk %s: a table of collapsed borders spaces its cells", got)
 	}
 }
 

@@ -559,7 +559,11 @@ const maxColSpan = 1000
 // width, the borders the author's styling or its border attribute give
 // it, its cell spacing in the separated borders model (half the CSS
 // border spacing: Word keeps the spacing on each side of a cell,
-// 17.4.45 tblCellSpacing), and the indent of its containers.
+// 17.4.45 tblCellSpacing), and the indent of its containers. A table in
+// the separated model keeps a cell spacing of at least a twip, so that
+// the table's borders and its cells' are drawn apart, a 3-D border in
+// Word's two shades, as Word draws a table of cellspacing="0": a table
+// of no cell spacing would collapse them into one line.
 //
 // # Corpus evidence
 //
@@ -567,6 +571,12 @@ const maxColSpan = 1000
 //     points wide, starting at the body's 15-point indent; of border="1"
 //     and cellspacing="0", with 0.75-point 3-D borders (outset around the
 //     table, inset around each cell) and no space between the cells.
+//   - probe, docx: a table of border="1" and cellspacing="0" prints its
+//     own border and each cell's side by side, 0.75 points each, the
+//     table's FFFFE1 on its top and left and A0A0A0 on its bottom and
+//     right, each cell's the other way round; of border="3" and
+//     cellspacing="4", a 2.25-point table border and 0.75-point cell
+//     borders in the same shades, the cells 3 points apart.
 //   - litho/docx: altchunks's table of no border attribute and cells of
 //     border: 1px solid prints no border of its own, each cell boxed
 //     apart from the next by HTML's default 2-pixel spacing.
@@ -580,8 +590,8 @@ func (hb *htmlBody) tableProps(n *dom.Node) []*ooxml.Element {
 		if borders := hb.borders("tblBorders", a, b); borders != nil {
 			out = append(out, borders)
 		}
-		if a.BorderCollapse == css.SeparateBorders && a.BorderSpacing[0] > 0 {
-			out = append(out, hb.el("tblCellSpacing", "w", strconv.Itoa(twips(a.BorderSpacing[0]/2)), "type", "dxa"))
+		if a.BorderCollapse == css.SeparateBorders {
+			out = append(out, hb.el("tblCellSpacing", "w", strconv.Itoa(max(1, twips(a.BorderSpacing[0]/2))), "type", "dxa"))
 		}
 	}
 	if hb.indent[0] != 0 {
