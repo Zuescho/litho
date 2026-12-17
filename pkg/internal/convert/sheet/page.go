@@ -436,12 +436,18 @@ func (b *pageBuilder) headings(regs []*region) []*layout.Node {
 		st.Overflow = css.OverflowHidden
 		p := b.style()
 		p.FontSize = headingFontSize
+		size := float64(headingFontSize)
 		if b.doc.ExcelRules {
 			// Excel prints the headings in the Normal font.
 			f := resolveFont(Font{}, b.doc.Default.Font)
 			f.excel = true
 			p.FontFamilies, p.FontSize = f.cssFamilies(true), f.size
+			size = f.size
 		}
+		// A label's line, centred, may run past a row lower than it; the
+		// layout moves a line that crosses its page's bottom off the page
+		// ([pageBuilder.layoutHeight]), and the label's box clips it.
+		b.textBottom = max(b.textBottom, y+d+h+size)
 		p.TextAlign = css.AlignCenter
 		p.WhiteSpace = css.Pre
 		out = append(out, &layout.Node{Kind: layout.Element, Style: st, Children: []*layout.Node{

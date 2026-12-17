@@ -1190,6 +1190,31 @@ func TestConvert_ExcelHeadings(t *testing.T) {
 	}
 }
 
+// TestConvert_LastRowHeading locks the heading of the last row of a page
+// whose rows are lower than the heading's line: its number prints, the
+// line clipped to the row's frame, as the rows above it.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/FormatConditionTests.xlsx prints its Tests
+//     sheet's rows 12.96 points tall under headings in Verdana 10, whose
+//     line is 12.15 points, rows 49 to 54 on the third page, 54's heading
+//     and frame last.
+func TestConvert_LastRowHeading(t *testing.T) {
+	sh := &Sheet{Name: "S"}
+	for r := range 2 {
+		sh.Rows = append(sh.Rows, Row{Index: r, Cells: []Cell{numCell(0, float64(r), nil)}})
+	}
+	sh.Rows = append(sh.Rows, Row{Index: 2, Cells: []Cell{{Column: 0, EmptyText: true}}})
+	doc := excelDoc(sh)
+	doc.StandardRowHeight, sh.DefaultRowHeight = 12.96, 12.96
+	sh.Page.Headings = true
+	out := convert(t, doc, office.Options{})
+	if got := texts(out.Pages[0]); !slices.Contains(got, "3") {
+		t.Errorf("texts %q, want the last row's heading 3", got)
+	}
+}
+
 // TestConvert_ExcelHeadingFrames locks the frames of Excel's printed
 // headings: bands of 8 printer pixels from each edge right and down, the
 // outermost from the page's printed area, and a frame for the corner
