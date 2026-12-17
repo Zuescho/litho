@@ -32,6 +32,20 @@ const (
 	// RubySpaceBetween spreads the extra room over the content's
 	// justification opportunities alone.
 	RubySpaceBetween
+	// RubyEnd puts the content at the end. No CSS value sets it: it is
+	// Word's right ruby alignment (ECMA-376 Part 1, 17.18.73 ST_RubyAlign
+	// right).
+	RubyEnd
+	// RubyDistributeLetter spreads the extra room between every two
+	// characters of the content, a character alone centred. No CSS value
+	// sets it: it is Word's distributeLetter ruby alignment (ECMA-376
+	// Part 1, 17.18.73 ST_RubyAlign).
+	RubyDistributeLetter
+	// RubyDistributeSpace spreads the extra room between every two
+	// characters of the content and half as much at each end. No CSS
+	// value sets it: it is Word's distributeSpace ruby alignment
+	// (ECMA-376 Part 1, 17.18.73 ST_RubyAlign).
+	RubyDistributeSpace
 )
 
 // RubyOverhang is the ruby-overhang property (CSS Ruby 1, 4.3, in the

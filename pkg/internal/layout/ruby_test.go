@@ -464,3 +464,46 @@ func TestRubyOverhangTabs(t *testing.T) {
 		t.Errorf("y at %g, want 160, where the annotation ends", x)
 	}
 }
+
+// glyphStarts returns the left edge of each glyph of the run of res's
+// first page that reads s, in CSS pixels, and fails when there is none.
+func glyphStarts(t *testing.T, res *Result, s string) []float64 {
+	t.Helper()
+	for _, p := range texts(res, 1) {
+		if p.text == s {
+			xs := make([]float64, 0, len(p.run.Glyphs))
+			for _, g := range p.run.Glyphs {
+				xs = append(xs, (p.x+g.X)/css.Pt)
+			}
+			return xs
+		}
+	}
+	t.Fatalf("no run reads %q in %v", s, texts(res, 1))
+	return nil
+}
+
+// TestRubyAlignWord locks Word's ruby alignments, which no CSS value
+// sets, on a 40px Ahem base "AB" under a 160px annotation: at the end,
+// the room between the two letters, and the room shared out with half a
+// share at each end, Latin letters spread as ideographs are; and
+// space-around, which leaves Latin letters as they are, centring them.
+func TestRubyAlignWord(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		align css.RubyAlign
+		want  []float64
+	}{
+		{css.RubyEnd, []float64{80, 120}},
+		{css.RubyDistributeLetter, []float64{0, 120}},
+		{css.RubyDistributeSpace, []float64{20, 100}},
+		{css.RubySpaceAround, []float64{40, 80}},
+	}
+	for _, c := range cases {
+		block, ruby, rt := rubyDoc(1, func(s *css.Style) { s.RubyAlign = c.align })
+		root := el(block, el(ruby, txt(ruby, "AB"), el(rt, txt(rt, "abcdefgh"))))
+		got := glyphStarts(t, run(t, root, page(600, 300)), "AB")
+		if len(got) != 2 || !near(got[0], c.want[0]) || !near(got[1], c.want[1]) {
+			t.Errorf("ruby-align %d: base letters at %v, want %v", c.align, got, c.want)
+		}
+	}
+}

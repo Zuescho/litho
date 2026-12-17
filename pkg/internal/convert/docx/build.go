@@ -2035,23 +2035,26 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 // ruby builds a w:ruby (ECMA-376 Part 1, 17.3.3.25): the runs of its
 // w:rubyBase in line, those of its w:rt as their annotation over them,
 // laid out as a CSS ruby (CSS Ruby 1, 2) whose annotation sits on the
-// em box of the base's first run. The annotation spreads over its base as w:rubyAlign
-// says (17.3.3.26, 17.18.73 ST_RubyAlign): centred by default and under
-// center, its gaps spread under distributeLetter, its gaps and half a
-// gap at each end under distributeSpace, from the start under left; right
-// and rightVertical are centred. The runs of the annotation take the size
-// w:hps states (17.3.3, Phonetic Guide Text Font Size), whatever their
-// own w:sz says; those of the
-// base keep their own sizes, which w:hpsBaseText repeats. w:hpsRaise, the
-// annotation's distance above the base, is not applied.
+// em box of the base's first run. The narrower of the base and the
+// annotation spreads over the other as w:rubyAlign says (17.3.3.26,
+// 17.18.73 ST_RubyAlign), as Word spreads it: centred by default and
+// under center, from the start under left, to the end under right, the
+// room shared between every two of its characters under distributeLetter
+// and with half a share at each end under distributeSpace, Latin letters
+// as ideographs; rightVertical is centred. The runs of the annotation
+// take the size w:hps states (17.3.3, Phonetic Guide Text Font Size),
+// whatever their own w:sz says; those of the base keep their own sizes,
+// which w:hpsBaseText repeats. w:hpsRaise, the annotation's distance
+// above the base, is not applied.
 //
 // # Corpus evidence
 //
 //   - poi/docx: integration/stress019.docx prints its ruby text of runs
 //     of 12 points at the w:hps of 5 points.
 //   - litho/docx: intl-ruby prints its annotations over their bases,
-//     centred under center and distributeSpace, spread under
-//     distributeLetter, from the start under left.
+//     centred under center, spread under distributeLetter and
+//     distributeSpace, from the start under left, to the end under
+//     right.
 //   - poi/docx: document/61470.docx prints a ruby nested in a run.
 func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float64, c *ooxml.Element, sink *inlineSink, depth int) {
 	collect := func(e *ooxml.Element) []*layout.Node {
@@ -2086,11 +2089,13 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	align := css.RubyCenter
 	switch attrOr(pr.Child(w, "rubyAlign"), "val") {
 	case "distributeLetter":
-		align = css.RubySpaceBetween
+		align = css.RubyDistributeLetter
 	case "distributeSpace":
-		align = css.RubySpaceAround
+		align = css.RubyDistributeSpace
 	case "left":
 		align = css.RubyStart
+	case "right":
+		align = css.RubyEnd
 	}
 	// The ruby takes its base's first run's font, whose em box the
 	// annotation sits on.

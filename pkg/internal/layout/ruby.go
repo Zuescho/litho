@@ -341,31 +341,53 @@ func lineInsets(b *box, w float64) (float64, float64) {
 // over the justification opportunities alone (space-between) or with
 // half as much at each end (space-around), centred where the content has
 // no opportunity. Chromium caps the room at each end of space-around at
-// the font size of the content.
+// the font size of the content. Word's alignments, which no CSS value
+// sets, put the content at the end (css.RubyEnd) or spread the room
+// between every two characters, Latin letters as ideographs, alone
+// (css.RubyDistributeLetter) or with half as much at each end and no cap
+// (css.RubyDistributeSpace).
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-ruby, in Word's print, ends 東京 under a wider
+//     とうきょう of right alignment at the annotation's end (190.58 and
+//     185.08 points, both ending at 212.58); under distributeSpace
+//     spreads pīnyīn (16.9 points) over 拼音 (22) 0.85 points a
+//     character, half of it at each end, and the 12 point base HTML
+//     (28.6 points) under a 58.2 point annotation 7.2 points a letter.
+//   - poi/docx: integration/stress019.docx, in Word's print, spreads two
+//     5 point characters over a 54 point base 22 points apart, 11 from
+//     each end, and over a 30 point base 10 apart, 5 from each end.
 func (s *inlineState) rubyAlign(l *lineBox, free float64, ltr bool) float64 {
 	st := s.root.st
 	center := float64(free / 2)
+	mode, most := css.JustifyAuto, s.e.fontSize(st)
 	switch st.RubyAlign {
-	case css.RubyStart:
-		if ltr {
+	case css.RubyStart, css.RubyEnd:
+		if ltr == (st.RubyAlign == css.RubyStart) {
 			return 0
 		}
 		return free
 	case css.RubyCenter:
 		return center
-	case css.RubySpaceBetween:
-		if s.justifyAs(l, free, css.JustifyAuto) {
+	case css.RubySpaceBetween, css.RubyDistributeLetter:
+		if st.RubyAlign == css.RubyDistributeLetter {
+			mode = css.JustifyInterCharacter
+		}
+		if s.justifyAs(l, free, mode) {
 			return 0
 		}
 		return center
+	case css.RubyDistributeSpace:
+		mode, most = css.JustifyInterCharacter, math.Inf(1)
 	case css.RubySpaceAround:
 	}
-	n := justifyCount(l, css.JustifyAuto)
+	n := justifyCount(l, mode)
 	if n == 0 {
 		return center
 	}
-	inset := min(free/float64(n+1)/2, s.e.fontSize(st))
-	if s.justifyAs(l, free-2*inset, css.JustifyAuto) {
+	inset := min(free/float64(n+1)/2, most)
+	if s.justifyAs(l, free-2*inset, mode) {
 		return inset
 	}
 	return center

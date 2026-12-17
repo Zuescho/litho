@@ -25,8 +25,8 @@ func TestRuby_DrawsBaseAndAnnotation(t *testing.T) {
 	if len(rubies) != 1 {
 		t.Fatalf("%d rubies, want 1", len(rubies))
 	}
-	if got := rubies[0].Style.RubyAlign; got != css.RubySpaceBetween {
-		t.Errorf("ruby-align %v, want space-between for distributeLetter", got)
+	if got := rubies[0].Style.RubyAlign; got != css.RubyDistributeLetter {
+		t.Errorf("ruby-align %v, want Word's distributeLetter", got)
 	}
 	ann := find(rubies[0], func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.RubyText })
 	if len(ann) != 1 || textOf(ann[0]) != "abcdef" {
