@@ -708,3 +708,48 @@ func TestAltChunk_HeadingStyleKeepsItsOwn(t *testing.T) {
 		}
 	}
 }
+
+// TestAltChunk_PlainText checks that a plain text chunk becomes a
+// paragraph a line, its tabs tabs, its bytes read as UTF-8, UTF-16 after
+// a byte order mark or Windows-1252, with a warning that the import is
+// approximate.
+func TestAltChunk_PlainText(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, data, want string
+	}{
+		{"utf-8", "one\r\ntwo\tthree\r\n\r\nfour\n", "Before.|one|two\tthree||four|After."},
+		{"windows-1252", "caf\xe9\rend", "Before.|café|end|After."},
+		{"utf-16", "\xff\xfeh\x00i\x00\n\x00o\x00k\x00", "Before.|hi|ok|After."},
+	} {
+		files := pkgFiles(`<w:p><w:r><w:t>Before.</w:t></w:r></w:p><w:altChunk r:id="rIdT"/><w:p><w:r><w:t>After.</w:t></w:r></w:p>`, map[string]string{"word/chunk.txt": c.data})
+		files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+			`<Relationship Id="rIdT" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.txt"/></Relationships>`, 1)
+		pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+		for _, s := range d.body(d.root) {
+			root.Children = append(root.Children, d.sectionNode(s, nil))
+		}
+		var got []string
+		for _, p := range role(root, "P") {
+			got = append(got, textOf(p))
+		}
+		if strings.Join(got, "|") != c.want {
+			t.Errorf("%s: paragraphs %q, want %q", c.name, got, c.want)
+		}
+		warned := false
+		for _, w := range d.warnings {
+			warned = warned || strings.Contains(w.Message, "plain text chunk")
+		}
+		if !warned {
+			t.Errorf("%s: no warning that the import is approximate", c.name)
+		}
+	}
+}

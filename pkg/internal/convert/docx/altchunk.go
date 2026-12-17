@@ -1,14 +1,18 @@
 package docx
 
 import (
+	"bytes"
 	"encoding/xml"
 	"fmt"
 	"path"
 	"strconv"
 	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	dom "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+	"golang.org/x/text/encoding/charmap"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/html"
 	"github.com/gotenberg/litho/pkg/internal/layout"
@@ -42,9 +46,9 @@ const maxWordChunks = 32
 // application/xhtml+xml or text/html, or an .htm, .html or .xhtml name)
 // becomes WordprocessingML paragraphs and tables that flow in the body
 // with the document's page geometry and styles, as Word imports it; a
-// WordprocessingML document flows in the same way ([document.wordChunk]).
-// A chunk of another kind (MHTML, RTF, plain text) is left out with a
-// warning that names it.
+// WordprocessingML document flows in the same way ([document.wordChunk]);
+// a plain text part becomes paragraphs, one a line ([textChunk]). A chunk
+// of another kind (MHTML, RTF) is left out with a warning that names it.
 //
 // The HTML becomes what Word's import makes of it: a heading h1 to h6 a
 // paragraph of the document's heading 1 to 6 style, a p or a pre one in
@@ -74,7 +78,7 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 		d.wordChunk(s, c, rel.Target, depth, out)
 		return
 	}
-	if kind != "HTML" {
+	if kind != "HTML" && kind != "plain text" {
 		d.warn(warn.ContentUnsupported, warn.Omitted, "an imported chunk (altChunk) of "+kind+" is left out")
 		return
 	}
@@ -83,17 +87,88 @@ func (d *document) altChunk(s *story, c *cond, e *ooxml.Element, depth int, out 
 		if d.stop(err) {
 			return
 		}
-		d.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("an imported HTML chunk cannot be read: %v", err))
+		d.warn(warn.ContentUnsupported, warn.Omitted, fmt.Sprintf("an imported %s chunk cannot be read: %v", kind, err))
 		return
 	}
 	if len(data) > maxChunkBytes {
-		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("an imported HTML chunk past %d bytes is left out", maxChunkBytes))
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("an imported %s chunk past %d bytes is left out", kind, maxChunkBytes))
+		return
+	}
+	if kind == "plain text" {
+		d.blocksInto(s, c, d.textChunk(data), depth+1, out)
 		return
 	}
 	if body := d.htmlChunk(data); body != nil {
 		d.blocksInto(s, c, body, depth+1, out)
 		d.closeChunk(s, c, body, depth, out)
 	}
+}
+
+// textChunk returns the WordprocessingML body of the plain text chunk
+// data: a paragraph of the document's default style a line, a tab a tab.
+// Its bytes read as UTF-8, as UTF-16 after a byte order mark, and as
+// Windows-1252 where they are not UTF-8. Word's import of a text chunk is
+// application-defined (17.17.2.1) and no Office print shows it: this is
+// the least wrong reading, warned as approximate. At most
+// [maxChunkElements] lines are read.
+func (d *document) textChunk(data []byte) *ooxml.Element {
+	d.warn(warn.ContentUnsupported, warn.Approximated, "an imported plain text chunk (altChunk) is laid out as paragraphs of the default style, one a line")
+	body := &ooxml.Element{Space: w, Local: "body"}
+	text := decodeText(data)
+	el := func(local string) *ooxml.Element { return &ooxml.Element{Space: w, Local: local} }
+	lines := strings.Split(strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\r", "\n"), "\n")
+	if len(lines) > 1 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if len(lines) > maxChunkElements {
+		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("an imported plain text chunk past %d lines is cut", maxChunkElements))
+		lines = lines[:maxChunkElements]
+	}
+	for _, line := range lines {
+		p := el("p")
+		if line != "" {
+			r := el("r")
+			for i, part := range strings.Split(line, "\t") {
+				if i > 0 {
+					with(r, el("tab"))
+				}
+				if part != "" {
+					t := el("t")
+					t.Text = part
+					with(r, t)
+				}
+			}
+			with(p, r)
+		}
+		with(body, p)
+	}
+	return body
+}
+
+// decodeText returns the text of the bytes data: UTF-16 after its byte
+// order mark, UTF-8 (its byte order mark dropped) where they are UTF-8,
+// else Windows-1252.
+func decodeText(data []byte) string {
+	switch {
+	case bytes.HasPrefix(data, []byte{0xFF, 0xFE}), bytes.HasPrefix(data, []byte{0xFE, 0xFF}):
+		big := data[0] == 0xFE
+		u := make([]uint16, 0, len(data)/2)
+		for i := 2; i+1 < len(data); i += 2 {
+			if big {
+				u = append(u, uint16(data[i])<<8|uint16(data[i+1]))
+			} else {
+				u = append(u, uint16(data[i+1])<<8|uint16(data[i]))
+			}
+		}
+		return string(utf16.Decode(u))
+	case utf8.Valid(data):
+		return strings.TrimPrefix(string(data), "\uFEFF")
+	}
+	s, err := charmap.Windows1252.NewDecoder().Bytes(data)
+	if err != nil {
+		return strings.ToValidUTF8(string(data), "\uFFFD")
+	}
+	return string(s)
 }
 
 // closeChunk ends a chunk with an empty Normal paragraph when the last
