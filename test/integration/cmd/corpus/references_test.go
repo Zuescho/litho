@@ -5,8 +5,10 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/test/integration/fixture"
@@ -103,5 +105,58 @@ func TestConvert_PostsAMarkdownPageAsItIs(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("posts %+v, want %+v", got, want)
+	}
+}
+
+// TestConvert_PostsLibreOfficesOwnDefaults pins the fields a LibreOffice
+// reference posts: the export filter's own defaults the route turns off,
+// beside what options.json sets and the locale.
+func TestConvert_PostsLibreOfficesOwnDefaults(t *testing.T) {
+	t.Parallel()
+	var got [][][2]string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := r.ParseMultipartForm(1 << 20); err != nil {
+			t.Error(err)
+			return
+		}
+		if r.URL.Path != "/forms/libreoffice/convert" {
+			t.Errorf("posted to %s", r.URL.Path)
+		}
+		var fields [][2]string
+		for k, vs := range r.MultipartForm.Value {
+			for _, v := range vs {
+				fields = append(fields, [2]string{k, v})
+			}
+		}
+		slices.SortFunc(fields, func(a, b [2]string) int { return strings.Compare(a[0], b[0]) })
+		got = append(got, fields)
+		if _, err := w.Write([]byte("%PDF-1.4")); err != nil {
+			t.Error(err)
+		}
+	}))
+	defer srv.Close()
+	g := &gotenberg{url: srv.URL, client: srv.Client()}
+
+	plain := filepath.Join(t.TempDir(), "plain.odt")
+	writeFiles(t, filepath.Dir(plain), map[string]string{"plain.odt": "odt"})
+	set := t.TempDir()
+	writeFiles(t, set, map[string]string{
+		"source.odt":        "odt",
+		fixture.OptionsFile: `{"exportNotesInMargin": true}`,
+	})
+	for _, j := range []referenceJob{
+		{name: "plain", path: plain},
+		{name: "set", path: set, options: filepath.Join(set, fixture.OptionsFile), locale: "fr-FR"},
+	} {
+		if _, _, err := g.convert(t.Context(), "libreoffice", j); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := [][][2]string{
+		{{"exportNotes", "true"}, {"skipEmptyPages", "true"}},
+		{{"exportNotes", "true"}, {"exportNotesInMargin", "true"}, {fixture.LocaleName, "fr-FR"}, {"skipEmptyPages", "true"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("fields %v, want %v", got, want)
 	}
 }

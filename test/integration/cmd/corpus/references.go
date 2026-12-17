@@ -441,6 +441,20 @@ var chromiumDefaults = [][2]string{
 	{"preferCssPageSize", "true"},
 }
 
+// libreOfficeDefaults are the fields every LibreOffice reference posts
+// first, none of which an options.json sets: an OpenDocument or CSV
+// reference is LibreOffice's own PDF export, so these fields put back the
+// export filter's own default where the route's differs. The route sends
+// every export option, its default included: comments as annotations
+// (ExportNotes) and blank pages left out (IsSkipEmptyPages) are the
+// filter's defaults, and the route turns both off. The route's other
+// defaults are the filter's, but for two the references have always
+// carried: form fields exported and images kept at their resolution.
+var libreOfficeDefaults = [][2]string{
+	{"exportNotes", "true"},
+	{"skipEmptyPages", "true"},
+}
+
 // chromiumOptional are the fields posted only when options.json sets them.
 var chromiumOptional = []string{
 	"marginTop", "marginRight", "marginBottom", "marginLeft", "landscape", "scale",
@@ -597,7 +611,7 @@ func (g *gotenberg) convert(ctx context.Context, engine string, j referenceJob) 
 		if err != nil {
 			return 0, nil, err
 		}
-		var fields [][2]string
+		fields := slices.Clone(libreOfficeDefaults)
 		for _, k := range fixture.OfficeOptionNames {
 			if raw, ok := opts[k]; ok {
 				if v := formValue(raw); v != "" {
