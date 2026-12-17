@@ -906,10 +906,11 @@ func TestTextBox_FitToText(t *testing.T) {
 	}
 }
 
-// TestTextBox_FitLineWidth checks that an anchored text box that does not
-// wrap its text, in DrawingML (bodyPr wrap none) or VML (mso-wrap-style
-// none), takes the width of its lines when an offset positions it, and
-// keeps its extent when aligned, wrapping, or turned (see fitLineWidth).
+// TestTextBox_FitLineWidth checks that a text box that does not wrap its
+// text, in DrawingML (bodyPr wrap none) or VML (mso-wrap-style none),
+// takes the width of its lines, inline, at an offset or aligned centre or
+// right, aligned by that width, and keeps its extent when it wraps, is
+// turned or is aligned inside or outside (see fitLineWidth).
 func TestTextBox_FitLineWidth(t *testing.T) {
 	t.Parallel()
 	dml := func(pos, wrap, xfrm string) string {
@@ -922,29 +923,39 @@ func TestTextBox_FitLineWidth(t *testing.T) {
 	vml := func(style string) string {
 		return `<w:p><w:r><w:pict><v:shape type="#_x0000_t202" style="position:absolute;margin-left:10pt;width:200pt;height:100pt;` + style + `"><v:textbox><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></v:textbox><w10:wrap type="square"/></v:shape></w:pict></w:r><w:r><w:t>text</w:t></w:r></w:p>`
 	}
+	inline := `<w:p><w:r><w:t>Before</w:t></w:r><w:r><w:drawing><wp:inline><wp:extent cx="2540000" cy="1270000"/><wp:docPr id="5" name="t"/><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape">` +
+		`<wps:wsp><wps:spPr><a:prstGeom prst="rect"/></wps:spPr><wps:txbx><w:txbxContent><w:p><w:r><w:t>Boxed</w:t></w:r></w:p></w:txbxContent></wps:txbx><wps:bodyPr wrap="none"/></wps:wsp>` +
+		`</a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`
 	offset := `<wp:posOffset>0</wp:posOffset>`
 	for _, tc := range []struct {
 		name, body string
 		fitted     bool
+		alignX     float64
 	}{
-		{"drawingml", dml(offset, "none", ""), true},
-		{"drawingml wrapping", dml(offset, "square", ""), false},
-		{"drawingml aligned", dml(`<wp:align>right</wp:align>`, "none", ""), false},
-		{"drawingml turned", dml(offset, "none", `<a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm>`), false},
-		{"vml", vml("mso-wrap-style:none"), true},
-		{"vml wrapping", vml(""), false},
-		{"vml aligned", vml("mso-wrap-style:none;mso-position-horizontal:center"), false},
+		{"drawingml", dml(offset, "none", ""), true, 0},
+		{"drawingml wrapping", dml(offset, "square", ""), false, 0},
+		{"drawingml aligned right", dml(`<wp:align>right</wp:align>`, "none", ""), true, 1},
+		{"drawingml aligned center", dml(`<wp:align>center</wp:align>`, "none", ""), true, 0.5},
+		{"drawingml aligned outside", dml(`<wp:align>outside</wp:align>`, "none", ""), false, 0},
+		{"drawingml inline", inline, true, 0},
+		{"drawingml turned", dml(offset, "none", `<a:xfrm rot="5400000"><a:off x="0" y="0"/><a:ext cx="2540000" cy="1270000"/></a:xfrm>`), false, 0},
+		{"vml", vml("mso-wrap-style:none"), true, 0},
+		{"vml wrapping", vml(""), false, 0},
+		{"vml aligned", vml("mso-wrap-style:none;mso-position-horizontal:center"), true, 0.5},
 	} {
 		figs := role(build(t, tc.body, nil).root, "Figure")
 		if len(figs) != 1 {
 			t.Fatalf("%s: %d text boxes", tc.name, len(figs))
 		}
-		w := figs[0].Style.Width
-		if tc.fitted && w.Kind != css.MaxContent {
-			t.Errorf("%s: width %v, want max-content", tc.name, w)
+		st := figs[0].Style
+		if tc.fitted && st.Width.Kind != css.MaxContent {
+			t.Errorf("%s: width %v, want max-content", tc.name, st.Width)
 		}
-		if !tc.fitted && w != css.Pts(200) {
-			t.Errorf("%s: width %v, want 200 points", tc.name, w)
+		if !tc.fitted && st.Width != css.Pts(200) {
+			t.Errorf("%s: width %v, want 200 points", tc.name, st.Width)
+		}
+		if st.WordAnchor.AlignX != tc.alignX {
+			t.Errorf("%s: aligned by %v of its width, want %v", tc.name, st.WordAnchor.AlignX, tc.alignX)
 		}
 	}
 }

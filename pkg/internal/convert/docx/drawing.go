@@ -132,8 +132,7 @@ func (d *document) drawing(s *story, c *ooxml.Element, st *css.Style, sink *inli
 		}
 		alt, decorative := ooxml.Describe(k.Child(ooxml.NSWP, "docPr"))
 		data := k.Child(ooxml.NSA, "graphic").Child(ooxml.NSA, "graphicData")
-		_, alignH, _ := position(k.Child(ooxml.NSWP, "positionH"))
-		n := d.graphic(s, data, st, max(wpt, 0), max(hpt, 0), alt, !inline && alignH == "", depth)
+		n := d.graphic(s, data, st, max(wpt, 0), max(hpt, 0), alt, true, depth)
 		if n == nil {
 			continue
 		}
@@ -280,7 +279,7 @@ func (d *document) relativeSize(k *ooxml.Element, w, h float64) (float64, float6
 
 // graphic builds the content of a graphic frame of size w by h points.
 // fitLine lets a text box that does not wrap its text take the width of
-// its lines ([fitLineWidth]): an anchored one positioned by an offset.
+// its lines ([fitLineWidth]): one that is not a shape of a group.
 func (d *document) graphic(s *story, data *ooxml.Element, st *css.Style, w, h float64, alt string, fitLine bool, depth int) *layout.Node {
 	if data == nil {
 		return nil
@@ -975,9 +974,11 @@ func fitToText(n *layout.Node) {
 // its position puts it: the text of a box that does not wrap it (ECMA-376
 // Part 1, 21.1.2.1.1 bodyPr wrap none; VML mso-wrap-style none, Part 4,
 // 14.1.2.19) runs on one line a paragraph, and Word sizes the box to it,
-// narrower or wider than its extent, its height kept. The callers leave
-// out the boxes whose width this would move: one aligned in its area, a
-// shape of a group, a turned box, one drawn as another geometry.
+// narrower or wider than its extent, its height kept, inline or
+// anchored. The callers leave out a shape of a group, whose box Word
+// draws that wide but whose text it wraps at the extent, a turned box,
+// and one drawn as another geometry; [document.place] keeps the extent of
+// a box aligned where only the extent places it.
 //
 // # Corpus evidence
 //
@@ -991,6 +992,9 @@ func fitToText(n *layout.Node) {
 //     box of width 447.15pt and mso-wrap-style none holding "second
 //     textbox text" from 108 to 217.75 points, its text from 115.55 to
 //     210.52: the line and the 7.2-point insets.
+//   - probe, docx: Word prints an inline text box of bodyPr wrap none,
+//     extent 150 by 60 points, holding a line 320 points long, 334.4
+//     points wide after "Before", and "after." past it on the line.
 func fitLineWidth(n *layout.Node) {
 	n.Style.Width = css.Dimension{Kind: css.MaxContent}
 }

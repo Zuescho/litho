@@ -173,9 +173,23 @@ func fromPageV(rel string) bool {
 //     366.85 points tall.
 func (d *document) place(p placement, n *layout.Node, sink *inlineSink) {
 	st := n.Style
+	// A box as wide as its lines aligned by its right edge or its
+	// middle is placed by the width it is laid out at in Word's floats
+	// alone; elsewhere it keeps its extent.
+	fitted := fitsLine(n) && p.alignH != "" && p.alignH != "left"
 	if d.pageAnchors() && wordWraps(p.wrap) {
+		if fitted && (p.alignH == "center" || p.alignH == "right") {
+			d.alignFitted(&p, n)
+			return
+		}
+		if fitted {
+			st.Width = css.Pts(max(p.w, 1))
+		}
 		d.placeWord(p, n)
 		return
+	}
+	if fitted {
+		st.Width = css.Pts(max(p.w, 1))
 	}
 	pageH := fromPageH(p.relH) && d.pageAnchors()
 	// A drawing of a header or footer that wraps the text sits at its
@@ -378,6 +392,35 @@ func (d *document) placeWord(p placement, n *layout.Node) {
 	if p.relV == "paragraph" {
 		d.fromPara = append(d.fromPara, n)
 	}
+}
+
+// alignFitted places, as [document.placeWord] does, the text box n of
+// placement p that is as wide as its lines ([fitLineWidth]), aligned
+// centre or right in its area: Word aligns the width it lays the box out
+// at, where p's width is the box's extent.
+//
+// # Corpus evidence
+//
+//   - probe, docx: Word prints a text box of bodyPr wrap none whose
+//     extent is 150 by 60 points, holding a line 320 points long, 334.4
+//     points wide; aligned centre in the column from 72 to 540 points it
+//     spans 138.8 to 473.2, aligned right 205.6 to 540; a VML one of
+//     mso-wrap-style none aligned right 204.8 to 539.25.
+func (d *document) alignFitted(p *placement, n *layout.Node) {
+	align := 0.5
+	if p.alignH == "right" {
+		align = 1
+	}
+	q := *p
+	q.w = 0
+	d.placeWord(q, n)
+	n.Style.WordAnchor.AlignX = align
+}
+
+// fitsLine reports whether the box n is as wide as its lines
+// ([fitLineWidth]).
+func fitsLine(n *layout.Node) bool {
+	return n.Style != nil && n.Style.Width.Kind == css.MaxContent
 }
 
 // wordFrameWrap returns the sides of a drawing of placement p that wraps

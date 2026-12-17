@@ -48,7 +48,7 @@ func (d *document) vml(s *story, c *ooxml.Element, st *css.Style, sink *inlineSi
 		}
 		if vs["position"] == "absolute" {
 			p := vmlPlacement(k, vs, w, h)
-			if p.alignH == "" && d.vmlLineBox(k, vs) {
+			if d.vmlLineBox(k, vs) {
 				fitLineWidth(n)
 			}
 			alignTurned(&p, n, vmlRotation(vs))
