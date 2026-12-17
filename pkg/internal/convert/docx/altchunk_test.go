@@ -662,3 +662,23 @@ func TestAltChunk_NamesItsOwnDocument(t *testing.T) {
 		t.Errorf("no warning of the chunk left out")
 	}
 }
+
+// TestAltChunk_TablesRestartFromTypeRules checks that a table's text
+// takes the type rules of the elements around the table, not their
+// class rules or style attributes, and the paragraphs outside it both.
+func TestAltChunk_TablesRestartFromTypeRules(t *testing.T) {
+	t.Parallel()
+	html := `<html><head><style>body{font-family:Georgia;font-size:11pt;color:#333} .k{font-family:'Courier New';font-size:14pt}</style></head>` +
+		`<body class="k"><p>outside</p><div style="font-size:20pt"><table><tr><td>inside</td><td style="font-size:8pt">own</td></tr></table></div></body></html>`
+	b := htmlChunk(t, html, nil)
+	for _, c := range []struct {
+		text   string
+		family string
+		size   float64
+	}{{"outside", "Courier New", 14}, {"inside", "Georgia", 11}, {"own", "Georgia", 8}} {
+		st := runWith(t, b.root, c.text).Style
+		if len(st.FontFamilies) == 0 || st.FontFamilies[0] != c.family || st.FontSize != c.size {
+			t.Errorf("%s: %v %v, want %s %v", c.text, st.FontFamilies, st.FontSize, c.family, c.size)
+		}
+	}
+}

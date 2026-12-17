@@ -33,8 +33,24 @@ const maxChunkSheets = 64
 // on it or on an ancestor it inherits from; where they are equal Word's
 // own import of the element stands. Nothing is fetched: a link element
 // and an @import load no sheet.
+//
+// A table and what it holds take their author's styling from the cascade
+// over the chunk with the class, id and style attributes of the
+// elements around the table set aside (cells), nil when none of them
+// has one: Word's import starts a table's text again from the type rules
+// of the elements around it (body { font-family: Georgia }), not from
+// their class rules (.cke_editable { font-family: Courier New }).
+//
+// # Corpus evidence
+//
+//   - probe, docx: a chunk whose body rule sets Georgia 11 and whose
+//     body's class rule Courier New 14 prints its paragraphs in Courier
+//     New 14 and the text of its table's cells in Georgia 11.
+//   - poi/docx: stress012's table cells print in Arial 9, the family and
+//     size of its body rule, under a body whose class rule sets Georgia
+//     11 for every paragraph outside the tables.
 type chunkCSS struct {
-	auth, base *css.Computed
+	auth, base, cells *css.Computed
 }
 
 // chunkCascade computes the styling of the HTML chunk root, nil when it
@@ -89,11 +105,17 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 		// href, which makes an a element a link (:link) rather than
 		// styling it.
 		restore := stripAttrs(root, 0)
-		var base *css.Computed
+		var base, cells *css.Computed
 		base, err = css.NewResolver(media, []css.Sheet{ua}).Compute(d.ctx, root, css.ComputeOptions{})
 		restore()
 		if err == nil {
-			return &chunkCSS{auth: auth, base: base}
+			if restore := stripTableAncestors(root); restore != nil {
+				cells, err = css.NewResolver(media, sheets).Compute(d.ctx, root, css.ComputeOptions{Hints: css.HTMLHints})
+				restore()
+			}
+		}
+		if err == nil {
+			return &chunkCSS{auth: auth, base: base, cells: cells}
 		}
 	}
 	if errors.Is(err, css.ErrTooComplex) {
@@ -135,6 +157,59 @@ func stripAttrs(n *dom.Node, depth int) func() {
 	}
 }
 
+// stripTableAncestors removes the class, id and style attributes of the
+// elements around the tables under root and returns the function that
+// puts them back, nil when none of them has one.
+func stripTableAncestors(root *dom.Node) func() {
+	type held struct {
+		n     *dom.Node
+		attrs []dom.Attribute
+	}
+	var all []held
+	seen := map[*dom.Node]bool{}
+	var visit func(n *dom.Node, depth int)
+	visit = func(n *dom.Node, depth int) {
+		if depth > maxChunkDepth {
+			return
+		}
+		if n.Type == dom.ElementNode && n.DataAtom == atom.Table {
+			for p := n.Parent; p != nil && !seen[p]; p = p.Parent {
+				seen[p] = true
+				kept := slices.DeleteFunc(slices.Clone(p.Attr), func(a dom.Attribute) bool {
+					return a.Namespace == "" && (a.Key == "class" || a.Key == "id" || a.Key == "style")
+				})
+				if len(kept) != len(p.Attr) {
+					all = append(all, held{p, p.Attr})
+					p.Attr = kept
+				}
+			}
+			return
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			visit(c, depth+1)
+		}
+	}
+	visit(root, 0)
+	if len(all) == 0 {
+		return nil
+	}
+	return func() {
+		for _, h := range all {
+			h.n.Attr = h.attrs
+		}
+	}
+}
+
+// inTable reports whether n is a table or inside one.
+func inTable(n *dom.Node) bool {
+	for depth := 0; n != nil && depth <= maxChunkDepth; n, depth = n.Parent, depth+1 {
+		if n.Type == dom.ElementNode && n.DataAtom == atom.Table {
+			return true
+		}
+	}
+	return false
+}
+
 // attrOf returns the value of the attribute key of n, "" when absent.
 func attrOf(n *dom.Node, key string) string {
 	for _, a := range n.Attr {
@@ -152,6 +227,9 @@ func (c *chunkCSS) styles(n *dom.Node) (auth, base *css.Style) {
 		return nil, nil
 	}
 	a, b := c.auth.Style(n), c.base.Style(n)
+	if c.cells != nil && inTable(n) {
+		a = c.cells.Style(n)
+	}
 	if a == nil || b == nil {
 		return nil, nil
 	}
