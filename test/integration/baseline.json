@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T19:49:24Z",
+  "captured_at": "2026-12-17T20:25:08Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -85895,7 +85895,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/textDirection-Paragraph_Text_Flow_Direction-val-tbRl.docx": {
-              "layout": 0.7998,
+              "layout": 0.8007,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
