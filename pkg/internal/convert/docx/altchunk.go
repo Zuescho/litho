@@ -613,9 +613,29 @@ func (hb *htmlBody) inline(a atom.Atom) []*ooxml.Element {
 	return nil
 }
 
-// item converts a list item: a Normal paragraph indented 0.5 inch, its
-// bullet or number hanging 0.25 inch before it, a level deeper each list
-// it is nested in.
+// siblingItem returns the li element next to n in the direction next
+// goes, nil for none.
+func siblingItem(n *dom.Node, next func(*dom.Node) *dom.Node) *dom.Node {
+	for k := next(n); k != nil; k = next(k) {
+		if k.Type == dom.ElementNode && k.DataAtom == atom.Li {
+			return k
+		}
+	}
+	return nil
+}
+
+// item converts a list item: a Normal paragraph of single line spacing
+// indented 0.5 inch, its bullet or number hanging 0.25 inch before it, a
+// level deeper each list it is nested in. The items of a list are not
+// spaced apart; the first item of a list nested in none has 14 points
+// before it and the last 14 points after, as Word spaces a p.
+//
+// # Corpus evidence
+//
+//   - litho/docx: altchunks prints its HTML chunk's two list items 13.5
+//     points apart, Calibri 11 single spaced, the first a line and 14
+//     points below the p before the list, the table after the list 14
+//     points below the last item's line.
 func (hb *htmlBody) item(n *dom.Node, kids func()) {
 	mark := "•"
 	lvl := max(len(hb.list), 1)
@@ -627,8 +647,17 @@ func (hb *htmlBody) item(n *dom.Node, kids func()) {
 		l.next++
 	}
 	left := strconv.Itoa(hb.indent[0] + 720*lvl)
-	hb.para([]*ooxml.Element{hb.el("spacing", "before", "0", "after", "0"), hb.el("ind", "left", left, "hanging", "360"), with(hb.el("tabs"), hb.el("tab", "val", "left", "pos", left))}, nil)
-	hb.ownPara(n, 0, 0)
+	hb.para([]*ooxml.Element{hb.el("spacing", "before", "0", "after", "0", "line", "240", "lineRule", "auto"), hb.el("ind", "left", left, "hanging", "360"), with(hb.el("tabs"), hb.el("tab", "val", "left", "pos", left))}, nil)
+	before, after := 0, 0
+	if len(hb.list) <= 1 {
+		if siblingItem(n, func(k *dom.Node) *dom.Node { return k.PrevSibling }) == nil {
+			before = 280
+		}
+		if siblingItem(n, func(k *dom.Node) *dom.Node { return k.NextSibling }) == nil {
+			after = 280
+		}
+	}
+	hb.ownPara(n, before, after)
 	t := hb.el("t")
 	t.Text = mark
 	with(hb.cur, with(hb.el("r"), t), with(hb.el("r"), hb.el("tab")))
