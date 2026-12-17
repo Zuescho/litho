@@ -624,7 +624,9 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		}
 		with(hb.cur, with(hb.el("r"), hb.el("br")))
 		hb.space = false
-	case atom.Hr, atom.Img, atom.Input, atom.Select, atom.Button, atom.Textarea, atom.Iframe, atom.Object, atom.Svg:
+	case atom.Img:
+		hb.image(n)
+	case atom.Hr, atom.Input, atom.Select, atom.Button, atom.Textarea, atom.Iframe, atom.Object, atom.Svg:
 		return
 	case atom.A:
 		hb.anchor(n, kids)

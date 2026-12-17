@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/binary"
 	"fmt"
 	"image"
@@ -114,6 +115,9 @@ const (
 	// mixedScriptGroups groups of six characters of four scripts make
 	// one paragraph, its script changing at every character.
 	mixedScriptGroups = 50_000
+	// chunkPictures distinct small pictures an HTML chunk carries in
+	// data: URLs.
+	chunkPictures = 1_000
 )
 
 var reSectPr = regexp.MustCompile(`<w:sectPr>`)
@@ -276,6 +280,35 @@ func docxHostile() []hostileDoc {
 		})},
 		{"mixed-scripts", withBodyContent("docx", func() string {
 			return para("", hostileMarker) + `<w:p><w:r><w:t>` + strings.Repeat("漢a1かZ9", mixedScriptGroups) + `</w:t></w:r></w:p>`
+		})},
+		{"altchunk-data-pictures", edited(func(parts map[string][]byte) error {
+			src := func(mime string, data []byte) string {
+				return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(data)
+			}
+			var html strings.Builder
+			html.WriteString("<p>")
+			for _, s := range []string{
+				src("image/png", pngImage(100_000, 100_000, 4)),
+				src("image/gif", gifImage(65_535, 65_535)),
+				src("image/jpeg", jpegImage(65_500, 65_500)),
+				src("image/png", pngImage(1, 1<<31-1, 4)),
+				src("image/png", pixelPNG()[:20]),
+				src("image/gif", pixelPNG()),
+				"data:image/png;base64,%%%not base64",
+				"data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(`<svg xmlns="http://www.w3.org/2000/svg"/>`)),
+				"http://127.0.0.1:9/hostile.png",
+				"file:///etc/passwd",
+			} {
+				fmt.Fprintf(&html, `<img width="48" height="48" src="%s">`, s)
+			}
+			for i := range chunkPictures {
+				fmt.Fprintf(&html, `<img src="%s">`, src("image/png", pngImage(1, uint32(i+1), i+1)))
+			}
+			html.WriteString("</p>")
+			parts["word/chunk.htm"] = []byte(html.String())
+			addOverride(parts, "word/chunk.htm", "text/html")
+			id := addRel(parts, main, "http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk", "chunk.htm", false)
+			return setBody(parts, "docx", para("", hostileMarker)+`<w:altChunk r:id="`+id+`" `+nsR+`/>`)
 		})},
 		{"section-flood", withBodyContent("docx", func() string {
 			return repeatBlocks(sectionFlood, func(i int) string {

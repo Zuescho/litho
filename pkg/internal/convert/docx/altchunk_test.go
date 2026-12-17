@@ -1,7 +1,13 @@
 package docx
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
+	"fmt"
+	"image"
+	"image/color"
+	"image/gif"
 	"maps"
 	"strconv"
 	"strings"
@@ -11,7 +17,9 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
+	"github.com/gotenberg/litho/pkg/internal/warn"
 )
 
 // TestAltChunk locks ECMA-376 Part 1, 17.17.2.1 altChunk: an HTML chunk
@@ -779,4 +787,65 @@ func TestAltChunk_Bullets(t *testing.T) {
 			t.Errorf("%s: mark in %v, want %s", c.text, mark.Style.FontFamilies, c.family)
 		}
 	}
+}
+
+func TestAltChunk_DataPictures(t *testing.T) {
+	t.Parallel()
+	url := func(mime, data string) string {
+		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString([]byte(data))
+	}
+	wide := url("image/png", pngData(t, 64, 32))
+	html := `<p>` +
+		`<img src="` + wide + `">` +
+		`<img width="48" height="48" src="` + wide + `">` +
+		`<img style="width:96px" src="` + wide + `">` +
+		`<img height="16" src="` + wide + `">` +
+		`<img src="https://example.invalid/remote.png" width="48" height="48">` +
+		`<img src="data:image/png;base64,AAAA">` +
+		`<img src="` + url("image/gif", pngData(t, 2, 2)) + `">` +
+		`<img src="data:image/png,raw">` +
+		`</p>`
+	b := htmlChunk(t, html, nil)
+	pics := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Replaced && n.Picture != nil })
+	var got []string
+	for _, p := range pics {
+		got = append(got, fmt.Sprintf("%vx%v", p.Style.Width.Value, p.Style.Height.Value))
+	}
+	// 96 pixels to the inch: 64 by 32 pixels are 48 by 24 points.
+	if want := "48x24 36x36 72x36 24x12"; strings.Join(got, " ") != want {
+		t.Errorf("pictures %v, want %v", got, want)
+	}
+	if len(pics) == 4 && pics[0].Picture != pics[1].Picture {
+		t.Error("one data: URL decoded twice")
+	}
+	if len(b.d.warnings) != 4 {
+		t.Errorf("warnings %+v, want the remote, malformed, mislabelled and unencoded pictures", b.d.warnings)
+	}
+}
+
+func TestAltChunk_DataPicturesCount(t *testing.T) {
+	t.Parallel()
+	var html strings.Builder
+	html.WriteString("<p>")
+	for i := range limits.MaxConvertPictures + 10 {
+		fmt.Fprintf(&html, `<img src="data:image/gif;base64,%s">`, base64.StdEncoding.EncodeToString([]byte(gifData(i))))
+	}
+	html.WriteString("</p>")
+	b := htmlChunk(t, html.String(), nil)
+	if n := len(b.d.pictures); n != limits.MaxConvertPictures {
+		t.Errorf("%d pictures decoded, want %d", n, limits.MaxConvertPictures)
+	}
+	if len(b.d.warnings) == 0 || b.d.warnings[len(b.d.warnings)-1].Code != warn.LimitReached {
+		t.Errorf("no warning past the cap: %+v", b.d.warnings)
+	}
+}
+
+// gifData returns a 1 by 1 GIF that differs for each i.
+func gifData(i int) string {
+	var buf bytes.Buffer
+	img := image.NewPaletted(image.Rect(0, 0, 1, 1), color.Palette{color.Gray{Y: uint8(i)}, color.Gray{Y: uint8(i >> 8)}})
+	if err := gif.Encode(&buf, img, nil); err != nil {
+		panic(err)
+	}
+	return buf.String()
 }

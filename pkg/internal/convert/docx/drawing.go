@@ -447,6 +447,10 @@ func setTransform(st *css.Style, rot float64, flipH, flipV bool) {
 // loadPicture decodes the picture the relationship id of part names,
 // once per target, nil with a warning when it cannot be drawn.
 func (d *document) loadPicture(part, id string) *layout.Picture {
+	if strings.HasPrefix(id, chunkPicturePrefix) {
+		// An HTML chunk's picture, decoded as the chunk was read.
+		return d.pictures[id]
+	}
 	rel, ok := d.pkg.RelationshipByID(d.ctx, part, id)
 	if !ok || rel.External {
 		if ok {

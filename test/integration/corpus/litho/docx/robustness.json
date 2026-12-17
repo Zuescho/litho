@@ -1,4 +1,9 @@
 {
+  "hostile-altchunk-data-pictures": {
+    "result": "pdf",
+    "require": ["Hostile marker text"],
+    "why": "An HTML chunk's data: pictures: a PNG of 100,000 by 100,000 pixels, a GIF and a JPEG of about 65,500 square, a PNG 2^31 pixels tall, a truncated PNG, a PNG labelled GIF, a URL that is not base64, an SVG, an http: and a file: URL, then 1,000 distinct small PNGs: the bombs and the broken ones are dropped, no URL is fetched, the small ones are drawn."
+  },
   "hostile-binding-visits": {
     "result": "pdf",
     "require": ["Hostile marker text"],
