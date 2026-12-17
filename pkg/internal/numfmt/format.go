@@ -179,11 +179,43 @@ func (f *Format) Excel() *Format {
 	g.sections = make([]*section, len(f.sections))
 	for i, s := range f.sections {
 		c := *s
+		if c.system != 0 {
+			code := excelSystemLongDate
+			if c.system == sysTime {
+				code = excelSystemLongTime
+			}
+			if ns, err := scanSection(code); err == nil {
+				ns.color, ns.op, ns.limit, ns.explicitCond = c.color, c.op, c.limit, c.explicitCond
+				ns.system = c.system
+				c = *ns
+			}
+		}
 		c.excel = true
 		g.sections[i] = &c
 	}
 	return &g
 }
+
+// The system date and time formats Excel for the web prints a section
+// tagged [$-F800] or [$-F400] in ([Format.Excel]), whatever else it says,
+// in the default locale: the long date and the long time of the invariant
+// culture, the day of the month in two digits and the hours of a 24-hour
+// clock, where Calc prints the en-US ones ([systemLongDate],
+// [systemLongTime]). Another locale's system formats replace them
+// ([Format.WithLocale]).
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: 49273.xlsx prints "[$-F800]dddd\,\ mmmm\ dd\,\ yyyy" of
+//     March 21, 2010 as "Sunday, 21 March 2010".
+//   - libreoffice/xlsx: sc/tdf165180_date1904.xlsx prints the same code of
+//     March 1, 1904 as "Tuesday, 01 March 1904".
+//   - litho/xlsx: numfmt_custom prints "[$-x-systime]h:mm:ss AM/PM" of
+//     1234.5 and 0 as "12:00:00" and "00:00:00".
+const (
+	excelSystemLongDate = "dddd, dd mmmm yyyy"
+	excelSystemLongTime = "hh:mm:ss"
+)
 
 // HangingBlanks returns f, a format of [Format.Excel], measuring a value
 // as Excel does in a cell that wraps its text: the spaces and "_x" blanks
@@ -317,9 +349,10 @@ func (f *Format) pick(v float64) int {
 }
 
 // The en-US system date and time formats a section tagged [$-F800] or
-// [$-F400] stands for, whatever else it says (ECMA-376 Part 1, 18.8.31;
-// LibreOffice's SvNumberFormatter maps the tags to NF_DATE_SYSTEM_LONG,
-// "NNNNMMMM D, YYYY", and NF_TIME_HHMMSSAMPM).
+// [$-F400] stands for in Calc, whatever else it says (ECMA-376 Part 1,
+// 18.8.31; LibreOffice's SvNumberFormatter maps the tags to
+// NF_DATE_SYSTEM_LONG, "NNNNMMMM D, YYYY", and NF_TIME_HHMMSSAMPM).
+// Excel's are [excelSystemLongDate] and [excelSystemLongTime].
 const (
 	systemLongDate = "dddd, mmmm d, yyyy"
 	systemLongTime = "h:mm:ss AM/PM"
@@ -331,9 +364,10 @@ const (
 //
 // # Corpus evidence
 //
-//   - libreoffice/xlsx: sc/tdf165180_date1904.xlsx, "[$-F800]dddd\,\ mmmm\ dd\,\
-//     yyyy", prints "Tuesday, March 1, 1904", the day unpadded; the
-//     tag alone prints 45000 as 45000 (TestApply_Calc).
+//   - libreoffice/xlsx: sc/tdf165180_date1904.xlsx holds "[$-F800]dddd\,\
+//     mmmm\ dd\,\ yyyy", which Calc's mapping prints "Tuesday, March 1,
+//     1904", the day unpadded, and Excel otherwise ([excelSystemLongDate]);
+//     the tag alone prints 45000 as 45000 (TestApply_Calc).
 func systemFormat(p string) (string, byte) {
 	u := strings.ToUpper(p)
 	if strings.HasPrefix(u, "[") && strings.Index(u, "]") == len(u)-1 {

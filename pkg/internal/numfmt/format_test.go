@@ -421,6 +421,11 @@ func TestFormat_Excel(t *testing.T) {
 		{"# ?/?", 0.4567, " 4/9", " 1/2"},
 		{"# ??/??", 0.4567, " 37/81", " 37/81"},
 		{"# ??/??", 1234.567, "1234 55/97", "1234 55/97"},
+		// The system long date and time ([excelSystemLongDate]).
+		{`[$-F800]dddd\,\ mmmm\ dd\,\ yyyy`, 40258, "Sunday, March 21, 2010", "Sunday, 21 March 2010"},
+		{"[$-x-sysdate]dddd, mmmm dd, yyyy", 40258, "Sunday, March 21, 2010", "Sunday, 21 March 2010"},
+		{"[$-F400]h:mm:ss AM/PM", 1234.5, "12:00:00 PM", "12:00:00"},
+		{"[$-x-systime]h:mm:ss AM/PM", 0.25, "6:00:00 AM", "06:00:00"},
 	} {
 		f, err := Parse(tc.code)
 		if err != nil {
