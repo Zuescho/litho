@@ -188,6 +188,10 @@ type builder struct {
 	// more word, under settings.xml's JustifyLinesWithShrinking
 	// ([writerJustifyShrink]).
 	shrinkSpaces bool
+	// compTrailingBlanks and ulTrailSpace are settings.xml's
+	// MsWordCompTrailingBlanks and MsWordUlTrailSpace: the spaces that end
+	// a line draw their decorations as Word does ([builder.trailingBlanks]).
+	compTrailingBlanks, ulTrailSpace bool
 	// spaceMax spaces two paragraphs by the larger of their margins, not
 	// their sum, under settings.xml's AddParaTableSpacing false
 	// ([builder.spacing]); noTopAtStart drops the top margin of the
@@ -972,6 +976,7 @@ func (b *builder) paragraph(el *odf.Element, isHeading bool, ctx *blockCtx) *lay
 		kids = b.dropCap(kids, runs, p.dropCap, strings.HasPrefix(p.writing, "rl"))
 	}
 	kids = b.splitScripts(kids, runs, strings.HasPrefix(p.writing, "rl"))
+	kids = b.trailingBlanks(kids, st.TextAlign, endAligned(st.TextAlign, strings.HasPrefix(p.writing, "rl")))
 	if b.comments != nil {
 		kids = b.wrapComments(kids, 0)
 	}

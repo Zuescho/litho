@@ -2155,6 +2155,10 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 				}
 				dl.x, dl.w = lo, hi-lo
 			}
+			if writerInline(it.box) {
+				lo, hi := l.writerDecoBounds()
+				dl.x, dl.w = max(dl.x, lo), min(dl.x+dl.w, hi)-max(dl.x, lo)
+			}
 			dl.y, dl.under, dl.through = g.y[k], line == css.Underline, line == css.LineThrough
 			dl.zigzag, dl.thick = false, g.thick
 			if line == css.LineThrough && g.throughThick > 0 {
@@ -2192,6 +2196,53 @@ func (p *painter) textDecorations(it *lineItem, l *lineBox, page int, which css.
 			p.decoLine(dl)
 		}
 	}
+}
+
+// writerDecoBounds returns how far the decorations of line l reach
+// under Writer's rules ([css.Office.WriterLines]), from its start: to the
+// line box's edges, or to the content that runs past them, the spaces that
+// hang at its end left out. Writer draws no decoration past the line under
+// the spaces that end it, which litho hangs there.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/UnderlineTrailingSpace.fodt ends a
+//     justified paragraph with 1,000 underlined spaces; LibreOffice
+//     underlines 2.9 pt of them, where the line box ends the underline
+//     the face's advances would run 2,917 pt past the page.
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, 100 and 200
+//     underlined spaces after a word in start-, centre- and end-aligned
+//     paragraphs 415 pt wide, MsWordCompTrailingBlanks false, underline
+//     291 pt when they fit the line and 2.9 or 5.8 pt when they do not.
+func (l *lineBox) writerDecoBounds() (lo, hi float64) {
+	lo, hi = 0, l.w
+	if len(l.items) == 0 {
+		return lo, hi
+	}
+	x0, x1 := math.Inf(1), math.Inf(-1)
+	for _, it := range l.items {
+		x0, x1 = min(x0, it.x), max(x1, it.x+it.w)
+	}
+	if l.hangLeft {
+		x0 += l.hangW
+	} else {
+		x1 -= l.hangW
+	}
+	return min(lo, x0), max(hi, x1)
+}
+
+// writerInline reports an inline box b laid out on lines of Writer's
+// ([css.Office.WriterLines]), which its block container sets.
+func writerInline(b *box) bool {
+	for x := b; x != nil; x = x.parent {
+		if x.st.WriterLines {
+			return true
+		}
+		if x.st.Display != css.Inline {
+			return false
+		}
+	}
+	return false
 }
 
 // decoIndex returns the index of the decoration line among the positions

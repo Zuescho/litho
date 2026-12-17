@@ -1,11 +1,15 @@
 package odt
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // withSettings returns the flat document data with a set of compatibility
@@ -268,6 +272,113 @@ func TestConvert_JustifyLinesWithShrinking(t *testing.T) {
 			ls := lines(res.Pages[0])
 			if len(ls) == 0 || strings.Join(strings.Fields(ls[0].text), " ") != tc.first {
 				t.Errorf("lines = %+v, want the first %q", ls, tc.first)
+			}
+		})
+	}
+}
+
+// TestConvert_MsWordCompTrailingBlanks takes the decorations off the
+// spaces that end a line of a paragraph that is not justified, under
+// MsWordCompTrailingBlanks: one space keeps the decorations it shares
+// with the letter before it, and a line of spaces alone keeps them under
+// two, one when end-aligned, under MsWordUlTrailSpace; without it such a
+// line keeps them under one.
+func TestConvert_MsWordCompTrailingBlanks(t *testing.T) {
+	const auto = `<style:style style:name="U" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>` +
+		`<style:style style:name="S" style:family="text"><style:text-properties style:text-line-through-style="solid"/></style:style>` +
+		`<style:style style:name="L" style:family="paragraph"><style:paragraph-properties fo:text-align="start"/></style:style>` +
+		`<style:style style:name="C" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>` +
+		`<style:style style:name="E" style:family="paragraph"><style:paragraph-properties fo:text-align="end"/></style:style>` +
+		`<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>`
+	spaces := `<text:s text:c="5"/>`
+	cases := []struct {
+		name         string
+		comp, ul     bool
+		para, inline string
+		want         string
+	}{
+		{"after a word", true, true, "L", `abc <text:span text:style-name="U">` + spaces + `</text:span>`, "abc      "},
+		{"line-through", true, true, "L", `abc <text:span text:style-name="S">` + spaces + `</text:span>`, "abc      "},
+		{"same run", true, true, "L", `<text:span text:style-name="U">abc` + spaces + `</text:span>`, "ABC_    "},
+		{"same run without the option", true, false, "L", `<text:span text:style-name="U">abc` + spaces + `</text:span>`, "ABC     "},
+		{"before a line break", true, true, "C", `abc<text:span text:style-name="U">` + spaces + `</text:span><text:line-break/>def`, "abc     def"},
+		{"spaces alone", true, true, "L", `<text:span text:style-name="U">` + spaces + `</text:span>`, "__   "},
+		{"spaces alone, end-aligned", true, true, "E", `<text:span text:style-name="U">` + spaces + `</text:span>`, "_    "},
+		{"spaces alone without the option", true, false, "C", `<text:span text:style-name="U">` + spaces + `</text:span>`, "_    "},
+		{"followed by a word", true, true, "L", `abc<text:span text:style-name="U">` + spaces + `</text:span>def`, "abc_____def"},
+		{"justified", true, true, "J", `abc<text:span text:style-name="U">` + spaces + `</text:span>`, "abc_____"},
+		{"setting off", false, false, "L", `abc<text:span text:style-name="U">` + spaces + `</text:span>`, "abc_____"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			b := newTestBuilder(t, doc{contentAuto: auto, body: `<text:p text:style-name="` + tc.para + `">` + tc.inline + `</text:p>`})
+			b.compTrailingBlanks, b.ulTrailSpace = tc.comp, tc.ul
+			root, _ := b.document(odfBody(b))
+			var sb strings.Builder
+			walkNodes(root, func(n *layout.Node) {
+				if n.Kind != layout.Text {
+					return
+				}
+				for _, r := range n.Text {
+					switch {
+					case n.Style.TextDecoration == 0:
+						sb.WriteRune(r)
+					case r == ' ':
+						sb.WriteByte('_')
+					default:
+						sb.WriteRune(unicode.ToUpper(r))
+					}
+				}
+			})
+			if got := sb.String(); got != tc.want {
+				t.Errorf("decorated text = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+// TestConvert_TrailingSpaceUnderlineInLine draws the underline of a
+// justified line's trailing spaces up to the line box's end, as Writer
+// draws none past it, under MsWordCompTrailingBlanks or not.
+func TestConvert_TrailingSpaceUnderlineInLine(t *testing.T) {
+	const width = 481.8898
+	for _, on := range []bool{true, false} {
+		t.Run(strconv.FormatBool(on), func(t *testing.T) {
+			items := configItem("MsWordCompTrailingBlanks", on) + configItem("MsWordUlTrailSpace", on)
+			d := doc{
+				contentAuto: `<style:style style:name="U" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>` +
+					`<style:style style:name="J" style:family="paragraph"><style:paragraph-properties fo:text-align="justify"/></style:style>`,
+				body: `<text:p text:style-name="J">abc<text:span text:style-name="U"><text:s text:c="1000"/></text:span></text:p>`,
+			}
+			res := convertDoc(t, withSettings(d.flat(), &items), office.Options{})
+			pg := res.Pages[0]
+			ls := lines(pg)
+			if len(ls) == 0 {
+				t.Fatal("no line")
+			}
+			right := ls[0].x + width
+			n := 0
+			for _, p := range paths(pg) {
+				if p.Fill == nil {
+					continue
+				}
+				x0, x1, y0, y1 := math.Inf(1), math.Inf(-1), math.Inf(1), math.Inf(-1)
+				for _, op := range p.Ops {
+					if op.Kind != typeset.MoveTo && op.Kind != typeset.LineTo {
+						continue
+					}
+					x0, x1, y0, y1 = min(x0, op.P[0].X), max(x1, op.P[0].X), min(y0, op.P[0].Y), max(y1, op.P[0].Y)
+				}
+				if y1-y0 > 2 {
+					continue
+				}
+				n++
+				if x1 > right+0.01 {
+					t.Errorf("underline %.2f to %.2f, past the line's end %.2f", x0, x1, right)
+				}
+			}
+			if n == 0 {
+				t.Error("no underline")
 			}
 		})
 	}
