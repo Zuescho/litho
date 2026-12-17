@@ -337,9 +337,13 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 // paraStyle sets the paragraph properties of the open paragraph by the
 // author's styling and the paragraphs before it: its space before
 // collapses with the space after the paragraph before it and the margins
-// pending, as adjoining margins collapse (CSS 2.1, 8.3.1); its side
-// indents are its containers' and, for an element's own paragraph, its
-// element's.
+// pending, as adjoining margins collapse (CSS 2.1, 8.3.1); its line
+// height, alignment, first-line indent and side indents come from its
+// element, or from its container's inherited properties for a paragraph
+// a container opens for its text.
+//
+// A line-height of a length is a least line height (17.3.1.33 spacing,
+// lineRule atLeast), of a number a multiple of single spacing.
 //
 // # Corpus evidence
 //
@@ -347,7 +351,9 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 //     apart (18.5 between baselines of 12.5-point lines), its h1 of
 //     margin: 10px 0 7.5 points above the paragraph after it, an h2 of
 //     margin: 8px 0 after an h1 24.0 points below it (3.18 + 7.5 +
-//     13.24), not 6 more.
+//     13.24), not 6 more; its headings of line-height: 16pt print
+//     Georgia 15 lines 17 points apart and Georgia 13 lines 16 apart; its
+//     h3 of text-align: right ends at the right indent.
 func (hb *htmlBody) paraStyle() {
 	pPr := hb.cur.Children[0]
 	before, after := hb.margins()
@@ -373,6 +379,29 @@ func (hb *htmlBody) paraStyle() {
 			p, _ = movedLength(a.Padding[css.Right], b.Padding[css.Right])
 			right += m + p
 		}
+		if a.LineHeight != b.LineHeight {
+			switch a.LineHeight.Kind { //nolint:exhaustive // normal keeps the style's spacing
+			case css.Points:
+				setChild(hb, pPr, "spacing", "line", strconv.Itoa(max(1, twips(a.LineHeight.Value))))
+				setChild(hb, pPr, "spacing", "lineRule", "atLeast")
+			case css.Number:
+				// fits int: a multiple of a 240th of a line, clamped.
+				setChild(hb, pPr, "spacing", "line", strconv.Itoa(int(math.Round(max(0.01, min(a.LineHeight.Value, 100))*240))))
+				setChild(hb, pPr, "spacing", "lineRule", "auto")
+			}
+		}
+		if a.TextAlign != b.TextAlign {
+			if jc := wordAlign(a.TextAlign, a.Direction); jc != "" {
+				setChild(hb, pPr, "jc", "val", jc)
+			}
+		}
+		if a.TextIndent != b.TextIndent && a.TextIndent.Kind == css.Points {
+			if v := twips(a.TextIndent.Value); v >= 0 {
+				setChild(hb, pPr, "ind", "firstLine", strconv.Itoa(v))
+			} else {
+				setChild(hb, pPr, "ind", "hanging", strconv.Itoa(-v))
+			}
+		}
 	}
 	if ind := pPr.Child(w, "ind"); left != 0 && (ind == nil || !hasAttr(ind, "left")) {
 		setChild(hb, pPr, "ind", "left", strconv.Itoa(left))
@@ -380,6 +409,27 @@ func (hb *htmlBody) paraStyle() {
 	if right != 0 {
 		setChild(hb, pPr, "ind", "right", strconv.Itoa(right))
 	}
+}
+
+// wordAlign returns the ST_Jc value of the CSS text alignment ta in the
+// direction dir, "" for one Word's default stands for.
+func wordAlign(ta css.TextAlign, dir css.Direction) string {
+	switch ta { //nolint:exhaustive // the others keep the default
+	case css.AlignLeft:
+		return "left"
+	case css.AlignRight:
+		return "right"
+	case css.AlignStart, css.AlignEnd:
+		if (ta == css.AlignEnd) != (dir == css.RTL) {
+			return "right"
+		}
+		return "left"
+	case css.AlignCenter:
+		return "center"
+	case css.AlignJustify, css.AlignJustifyAll:
+		return "both"
+	}
+	return ""
 }
 
 // setChild sets the attribute key of the child local of e to val, adding

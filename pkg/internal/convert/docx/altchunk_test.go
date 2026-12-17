@@ -492,3 +492,39 @@ func TestAltChunk_Margins(t *testing.T) {
 		}
 	}
 }
+
+// TestAltChunk_InheritedParagraphProperties checks that the line
+// height, alignment and first-line indent of an HTML chunk's elements set
+// its paragraphs: a length a least line height, as Word imports it.
+func TestAltChunk_InheritedParagraphProperties(t *testing.T) {
+	t.Parallel()
+	html := `<html><head><style>h1{line-height:16pt} .r{text-align:right} .j{text-align:justify;text-indent:12pt} div{line-height:2}</style></head>` +
+		`<body><h1>H</h1><p class="r">right</p><p class="j">just</p><div>loose</div><p>plain</p></body></html>`
+	b := htmlChunk(t, html, nil)
+	var plain *layout.Node
+	for _, p := range role(b.root, "P") {
+		switch textOf(p) {
+		case "H":
+			if p.Style.MinLineHeight != 16 {
+				t.Errorf("H: least line height %v, want 16 points", p.Style.MinLineHeight)
+			}
+		case "right":
+			if p.Style.TextAlign != css.AlignEnd && p.Style.TextAlign != css.AlignRight {
+				t.Errorf("right: alignment %v", p.Style.TextAlign)
+			}
+		case "just":
+			if p.Style.TextAlign != css.AlignJustify || p.Style.TextIndent.Value != 12 {
+				t.Errorf("just: alignment %v indent %v, want justified, 12", p.Style.TextAlign, p.Style.TextIndent)
+			}
+		case "loose":
+			if p.Style.LineHeight != (css.Dimension{Kind: css.Number, Value: 2}) {
+				t.Errorf("loose: line height %v, want double", p.Style.LineHeight)
+			}
+		case "plain":
+			plain = p
+		}
+	}
+	if plain == nil || plain.Style.TextAlign == css.AlignJustify || plain.Style.TextIndent.Value != 0 {
+		t.Errorf("plain takes another paragraph's properties")
+	}
+}
