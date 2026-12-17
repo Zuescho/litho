@@ -112,7 +112,9 @@ type section struct {
 // v (17.6.20 textDirection, 17.18.93 ST_TextDirection) lays its text out
 // in: tbRl and tbRlV, and their Strict names rl and rlV, set lines top to
 // bottom stacking right to left, East Asian characters upright and the
-// others sideways; every other value sets them horizontally.
+// others sideways; btLr, and its Strict name lr, which Word lays out on
+// a section top to bottom as well, every character turned; every other
+// value sets them horizontally.
 //
 // # Corpus evidence
 //
@@ -120,10 +122,16 @@ type section struct {
 //     columns from the page's right, Japanese upright and Latin sideways.
 //   - litho/docx: tables-text-direction-valign prints in Word the
 //     Chinese of its tbRlV cell upright.
+//   - probe, docx: vert-other-directions prints in Word its btLr section's
+//     line "btLr 縦書き Word 2026" at the landscape page's right margin,
+//     read top to bottom from its top margin, the ideographs on their
+//     side with the Latin.
 func sectionWritingMode(v string) css.WritingMode {
 	switch v {
 	case "tbRl", "tbRlV", "rl", "rlV":
 		return css.VerticalRL
+	case "btLr", "lr":
+		return css.SidewaysRL
 	}
 	return css.HorizontalTB
 }

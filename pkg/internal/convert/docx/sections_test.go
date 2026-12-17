@@ -861,6 +861,49 @@ func TestSections_VerticalTextDirection(t *testing.T) {
 	}
 }
 
+// TestSections_SidewaysTextDirection checks that a section of text
+// direction btLr lays its text out as Word does on a section: top to
+// bottom from the page's right, every character on its side, the
+// ideographs included ([sectionWritingMode]).
+func TestSections_SidewaysTextDirection(t *testing.T) {
+	t.Parallel()
+	body := `<w:p><w:r><w:t>A日</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/><w:textDirection w:val="btLr"/></w:sectPr>`
+	doc := convertBytes(t, docx(t, body, nil), office.Options{})
+	type glyph struct {
+		x, y    float64
+		upright bool
+	}
+	at := map[string]glyph{}
+	var walk func(frags []typeset.Fragment, m typeset.Matrix)
+	walk = func(frags []typeset.Fragment, m typeset.Matrix) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				for _, g := range v.Glyphs {
+					x, y := v.Origin.X+g.X, v.Origin.Y+g.Y
+					at[g.Text] = glyph{m.A*x + m.C*y + m.E, m.B*x + m.D*y + m.F, v.Upright}
+				}
+			case *typeset.Group:
+				tm := v.Transform
+				walk(v.Content, typeset.Matrix{
+					A: m.A*tm.A + m.C*tm.B, B: m.B*tm.A + m.D*tm.B,
+					C: m.A*tm.C + m.C*tm.D, D: m.B*tm.C + m.D*tm.D,
+					E: m.A*tm.E + m.C*tm.F + m.E, F: m.B*tm.E + m.D*tm.F + m.F,
+				})
+			}
+		}
+	}
+	pg := doc.Pages[0]
+	walk(pg.Content, typeset.Identity)
+	a, ideo := at["A"], at["日"]
+	if a.upright || ideo.upright {
+		t.Errorf("upright A, 日: %v %v, want both on their side", a.upright, ideo.upright)
+	}
+	if pg.Width < pg.Height || a.x < pg.Width/2 || !(a.y < ideo.y) {
+		t.Errorf("page %v by %v, A at (%.1f, %.1f), 日 at (%.1f, %.1f): want a line down the right of a landscape page", pg.Width, pg.Height, a.x, a.y, ideo.x, ideo.y)
+	}
+}
+
 // TestSections_BlankSeparator locks that a footnote separator note of no
 // separator mark and no text draws no rule above the notes and keeps the
 // rule's room, and that one holding the mark draws the rule.
