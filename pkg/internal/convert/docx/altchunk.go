@@ -332,13 +332,15 @@ func (hb *htmlBody) text(s string) {
 	if hb.full {
 		return
 	}
-	isSpace := func(c byte) bool { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' }
-	words := strings.Fields(s)
+	// White space is ASCII white space (HTML Standard, 2.3.4.2): a
+	// no-break space is a character of the text, kept.
+	isSpace := func(r rune) bool { return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' }
+	words := strings.FieldsFunc(s, isSpace)
 	if len(words) == 0 {
 		hb.space = hb.space || len(s) > 0 && hb.cur != nil
 		return
 	}
-	lead := hb.space || isSpace(s[0])
+	lead := hb.space || isSpace(rune(s[0]))
 	if hb.cur == nil {
 		hb.para(nil, nil)
 		lead = false
@@ -358,7 +360,7 @@ func (hb *htmlBody) text(s string) {
 	if lead {
 		txt = " " + txt
 	}
-	hb.space = isSpace(s[len(s)-1])
+	hb.space = isSpace(rune(s[len(s)-1]))
 	into := hb.cur
 	if hb.link != nil {
 		into = hb.link

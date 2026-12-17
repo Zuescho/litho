@@ -2,6 +2,7 @@ package docx
 
 import (
 	"context"
+	"maps"
 	"strconv"
 	"strings"
 	"testing"
@@ -332,5 +333,46 @@ func TestAltChunk_HeadingStylesFoundOnce(t *testing.T) {
 		if got := s.headingStyle(n); got != "" {
 			t.Errorf("heading %d takes %q, want none", n, got)
 		}
+	}
+}
+
+// htmlChunk builds a document whose body is the paragraph "Before.",
+// the HTML chunk html and the paragraph "After.", with the parts extra.
+func htmlChunk(t testing.TB, html string, extra map[string]string) *built {
+	t.Helper()
+	files := map[string]string{"word/chunk.htm": html}
+	maps.Copy(files, extra)
+	body := `<w:p><w:r><w:t>Before.</w:t></w:r></w:p><w:altChunk r:id="rIdH"/><w:p><w:r><w:t>After.</w:t></w:r></w:p>`
+	all := pkgFiles(body, files)
+	all["word/_rels/document.xml.rels"] = strings.Replace(all["word/_rels/document.xml.rels"], `</Relationships>`,
+		`<Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.htm"/></Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &built{d: d, secs: d.body(d.root)}
+	b.root = &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range b.secs {
+		b.root.Children = append(b.root.Children, d.sectionNode(s, nil))
+	}
+	return b
+}
+
+// TestAltChunk_KeepsNoBreakSpaces checks that an HTML chunk collapses
+// ASCII white space alone (HTML Standard, 2.3.4.2): its no-break spaces
+// are text, and a paragraph of them prints.
+func TestAltChunk_KeepsNoBreakSpaces(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, "<p>a&nbsp;&nbsp;b</p><p>&nbsp;</p><p>c</p>", nil)
+	got := textOf(b.root)
+	if !strings.Contains(got, "a  b") {
+		t.Errorf("text %q lacks the no-break spaces between a and b", got)
+	}
+	if !strings.Contains(got, "b c") {
+		t.Errorf("text %q lacks the paragraph of a no-break space", got)
 	}
 }
