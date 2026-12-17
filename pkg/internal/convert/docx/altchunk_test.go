@@ -376,3 +376,18 @@ func TestAltChunk_KeepsNoBreakSpaces(t *testing.T) {
 		t.Errorf("text %q lacks the paragraph of a no-break space", got)
 	}
 }
+
+// TestAltChunk_DropsEmptyBlocks checks that an element of an HTML chunk
+// that holds no text makes no paragraph: an empty p, and the one an HTML
+// parser makes of a stray end tag.
+func TestAltChunk_DropsEmptyBlocks(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, "<h2>A</h2><p></p><p> </p></p><h2>B</h2>", nil)
+	var got []string
+	for _, p := range role(b.root, "P") {
+		got = append(got, textOf(p))
+	}
+	if want := "Before.|A|B|After."; strings.Join(got, "|") != want {
+		t.Errorf("paragraphs %q, want %q: the empty ones dropped", got, want)
+	}
+}

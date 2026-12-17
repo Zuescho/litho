@@ -310,9 +310,16 @@ func (hb *htmlBody) container() *ooxml.Element {
 	return hb.body
 }
 
-// flush closes the open paragraph.
+// flush closes the open paragraph. A paragraph that holds nothing, the
+// element it comes from no text, no break and no list mark, is dropped:
+// an empty block has no line box (CSS 2.1, 9.4.2), and Word imports none.
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012's h2 elements follow an empty p, an h1's
+//     baseline 24 points above the h2's, as without it.
 func (hb *htmlBody) flush() {
-	if hb.cur != nil {
+	if hb.cur != nil && len(hb.cur.Children) > 1 {
 		with(hb.container(), hb.cur)
 	}
 	hb.cur, hb.space, hb.link = nil, false, nil
