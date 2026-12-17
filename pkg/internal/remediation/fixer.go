@@ -163,6 +163,7 @@ var registry = []fixer{
 	{name: "filespec-fuf", safety: safetyResource, matches: matchFileSpecFUF, apply: fixFileSpecFUF},
 	{name: "page-tabs", safety: safetyResource, matches: matchPageTabs, apply: fixPageTabs},
 	{name: "form-tooltip", safety: safetyResource, matches: matchFormTooltip, apply: fixFormTooltip},
+	{name: "link-contents", safety: safetyResource, matches: matchLinkContents, apply: fixLinkContents},
 	{name: "javascript", safety: safetyResource, matches: matchJavaScript, apply: fixJavaScript},
 	{name: "xfa", safety: safetyResource, matches: matchXFA, apply: fixXFA},
 	{name: "pressteps", safety: safetyResource, matches: matchPresSteps, apply: fixPresSteps},
