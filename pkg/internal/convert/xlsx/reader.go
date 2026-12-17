@@ -434,6 +434,11 @@ type deviceFace struct {
 //     the Normal font ＭＳ Ｐゴシック 11, store their default rows as 13.5
 //     points, 18 screen pixels; MS Gothic has MS PGothic's vertical
 //     metrics and printed row.
+//   - probe, xlsx: x74, a book with x14ac:knownFonts whose Normal font is
+//     SimSun (embedded in the print), prints its rows without a height
+//     103, 113, 122 and 202 printer pixels apart at 10, 11, 12 and 20
+//     points, and its custom rows of 30 points, 40 screen pixels, 257,
+//     251, 256 and 237: 16, 18, 19 and 34 screen pixels a standard row.
 var deviceStandardRows = map[deviceFace][2]float64{
 	{"arial", 11}:           {114, 19},
 	{"liberation sans", 11}: {114, 19},
@@ -442,8 +447,14 @@ var deviceStandardRows = map[deviceFace][2]float64{
 	{"comic sans ms", 16}:   {206, 32},
 	{"aptos narrow", 11}:    {127, 20},
 	{"aptos narrow", 12}:    {137, 21},
+	{"simsun", 10}:          {103, 16},
 	{"simsun", 11}:          {113, 18},
+	{"simsun", 12}:          {122, 19},
+	{"simsun", 20}:          {202, 34},
+	{"宋体", 10}:              {103, 16},
 	{"宋体", 11}:              {113, 18},
+	{"宋体", 12}:              {122, 19},
+	{"宋体", 20}:              {202, 34},
 	{"ms pgothic", 11}:      {102, 18},
 	{"ｍｓ ｐゴシック", 11}:        {102, 18},
 	{"ms gothic", 11}:       {102, 18},
