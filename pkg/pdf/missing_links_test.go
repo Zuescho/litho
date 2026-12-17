@@ -54,7 +54,7 @@ func pageLinks(t *testing.T, r *Reader) [][]string {
 	return out
 }
 
-func addMissingLinks(t *testing.T, doc, layout *Reader, want MissingLinksReport) *Reader {
+func addMissingLinks(t *testing.T, doc, layout *Reader, want models.MissingLinksReport) *Reader {
 	t.Helper()
 	ctx := context.Background()
 	w := NewWriter(doc)
@@ -63,7 +63,7 @@ func addMissingLinks(t *testing.T, doc, layout *Reader, want MissingLinksReport)
 	if err != nil {
 		t.Fatalf("AddMissingLinks: %v", err)
 	}
-	if *report != (MissingLinksReport{}) {
+	if *report != (models.MissingLinksReport{}) {
 		t.Errorf("report before WriteTo = %+v, want zero", *report)
 	}
 	defer func() {
@@ -92,7 +92,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 			if slices.EqualFunc(pageLinks(t, parts), want, slices.Equal) {
 				t.Fatal("the parts fixture lost no link")
 			}
-			got := pageLinks(t, addMissingLinks(t, parts, whole, MissingLinksReport{Applied: true, Added: 2}))
+			got := pageLinks(t, addMissingLinks(t, parts, whole, models.MissingLinksReport{Applied: true, Added: 2}))
 			if !slices.EqualFunc(got, want, slices.Equal) {
 				t.Errorf("links = %v, want %v", got, want)
 			}
@@ -100,7 +100,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 		t.Run(prefix+"whole", func(t *testing.T) {
 			whole := openLinksFixture(t, prefix+"whole.pdf")
 			want := pageLinks(t, whole)
-			got := pageLinks(t, addMissingLinks(t, whole, openLinksFixture(t, prefix+"whole.pdf"), MissingLinksReport{Applied: true}))
+			got := pageLinks(t, addMissingLinks(t, whole, openLinksFixture(t, prefix+"whole.pdf"), models.MissingLinksReport{Applied: true}))
 			if !slices.EqualFunc(got, want, slices.Equal) {
 				t.Errorf("links = %v, want %v", got, want)
 			}
@@ -114,7 +114,7 @@ func TestWriter_AddMissingLinks(t *testing.T) {
 func TestWriter_AddMissingLinks_Tagged(t *testing.T) {
 	ctx := context.Background()
 	whole := openLinksFixture(t, "tagged-whole.pdf")
-	fixed := addMissingLinks(t, openLinksFixture(t, "tagged-parts.pdf"), whole, MissingLinksReport{Applied: true, Added: 2})
+	fixed := addMissingLinks(t, openLinksFixture(t, "tagged-parts.pdf"), whole, models.MissingLinksReport{Applied: true, Added: 2})
 	rules := func(r *Reader) map[string]bool {
 		violations, err := r.ValidatePDFUAReport(ctx, models.PDFUA1)
 		if err != nil {
@@ -140,7 +140,7 @@ func TestWriter_AddMissingLinks_Tagged(t *testing.T) {
 func TestWriter_AddMissingLinks_TaggedNeedsElements(t *testing.T) {
 	parts := openLinksFixture(t, "tagged-parts.pdf")
 	want := pageLinks(t, parts)
-	got := pageLinks(t, addMissingLinks(t, parts, openLinksFixture(t, "whole.pdf"), MissingLinksReport{Applied: true, Skipped: 2}))
+	got := pageLinks(t, addMissingLinks(t, parts, openLinksFixture(t, "whole.pdf"), models.MissingLinksReport{Applied: true, Skipped: 2}))
 	if !slices.EqualFunc(got, want, slices.Equal) {
 		t.Errorf("links = %v, want %v", got, want)
 	}
