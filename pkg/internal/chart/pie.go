@@ -277,7 +277,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 	rd.out = append(rd.out, tops...)
 	var out []pieLabel
 	for _, l := range labels {
-		if rd.powerPointOutside(l) || rd.officeOutside(l) {
+		if (rd.powerPointOutside(l) || rd.officeOutside(l)) && l.lb.Layout == nil {
 			out = append(out, l)
 			continue
 		}
@@ -616,7 +616,15 @@ func (rd *renderer) powerPointBestFit(lb Labels) bool {
 
 // placePieLabel draws a sector's label: inside the sector, at the middle
 // of its radius, when it fits or is asked there; else outside the edge
-// with a leader line.
+// with a leader line. A label the file places (officeLabelPlace) is
+// placed from where Office sets it, outside when officeOutside says so.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: spreadsheet/45544.xlsx's first pie moves its seven
+//     best-fit labels by factor offsets of 0.03 to 0.19 of the chart from
+//     Excel's places outside the pie: offset from the outside place they
+//     print 6.5 pt from Excel's in all, offset from a place inside 441.9.
 func (rd *renderer) placePieLabel(l pieLabel) {
 	w, h := l.b.rotated()
 	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
@@ -639,6 +647,10 @@ func (rd *renderer) placePieLabel(l pieLabel) {
 		if detmath.Hypot(w, h)/2 > float64((l.r1-l.r0)/2)+float64(l.r0*0.4) {
 			inside = false
 		}
+	}
+	if inside && l.lb.Layout != nil && rd.officeOutside(l) {
+		// A label the file moves from where Excel sets it outside.
+		inside = false
 	}
 	if inside && rd.officeNearRim(l) {
 		if l.tilt > 0 {

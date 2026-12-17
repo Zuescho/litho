@@ -468,6 +468,31 @@ func TestRender_OfficePieLabelOutside(t *testing.T) {
 	}
 }
 
+// TestRender_OfficePlacedLabelOutside holds a workbook's best-fit pie label
+// that Excel sets outside (officeOutside) and the file places at an edge of
+// the chart to that place: the place the file gives wins over the outside
+// one.
+func TestRender_OfficePlacedLabelOutside(t *testing.T) {
+	s := &Series{Values: Data{Values: nums(2, 98), Cached: true}, Fill: &Paint{Color: red},
+		Labels: Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black}}}
+	s.Points = []Point{{Index: 0, HasLabels: true, Labels: Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: 10, Color: typeset.Black},
+		Layout: &LabelLayout{X: 0.1, Y: 0.8, EdgeX: true, EdgeY: true}}}}
+	c := &Chart{Rules: OfficeRules, Groups: []*Group{{Kind: Pie, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+	_, _, _, labels := officePieGeometry(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}), 10)
+	at, ok := labels["2%"]
+	if !ok {
+		t.Fatalf("no label 2%% in %v", labels)
+	}
+	// The box's left edge at a tenth of the width, its top at eight tenths
+	// of the height, the text inset by officeLabelInsetX and Y.
+	if want := 30 + officeLabelInsetX + 10; math.Abs(at[0]-want) > 0.5 {
+		t.Errorf("label centred at x %.2f, want %.2f", at[0], want)
+	}
+	if at[1] < 160 {
+		t.Errorf("label centred at y %.2f, want it below 160", at[1])
+	}
+}
+
 // office3DPie renders a workbook's three-dimensional pie (rotX 30, depth
 // 100) of the values vs with best-fit percent labels in a 400 by 300 pt
 // frame, and returns the box of its top, the foot of its side and the
