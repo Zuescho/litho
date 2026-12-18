@@ -541,6 +541,12 @@ func (hb *htmlBody) textRun(txt string, run []*ooxml.Element) *ooxml.Element {
 	return with(hb.el("r"), rpr, t)
 }
 
+// webSpacing is the space, in twips, Word's import puts before and after
+// a p and around a list: 14 points, the automatic spacing of
+// beforeAutospacing and afterAutospacing (17.3.1.33), which it marks the
+// paragraph with.
+const webSpacing = 280
+
 // webPara returns the paragraph and run properties Word's import gives a
 // p: 14 points before and after, single line spacing whatever the
 // document's default, Times New Roman 12.
@@ -553,7 +559,7 @@ func (hb *htmlBody) textRun(txt string, run []*ooxml.Element) *ooxml.Element {
 //     in a document whose default spacing is 1.08 lines; the host
 //     paragraph after the last one is 27.2 points below it.
 func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
-	return []*ooxml.Element{hb.el("spacing", "before", "280", "after", "280", "line", "240", "lineRule", "auto")},
+	return []*ooxml.Element{hb.el("spacing", "before", strconv.Itoa(webSpacing), "after", strconv.Itoa(webSpacing), "line", "240", "lineRule", "auto")},
 		[]*ooxml.Element{hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"), hb.el("sz", "val", "24"), hb.el("szCs", "val", "24")}
 }
 
@@ -611,7 +617,7 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 			rPr = []*ooxml.Element{hb.el("rFonts", "ascii", "Courier New", "hAnsi", "Courier New"), hb.el("sz", "val", "20")}
 		}
 		hb.para(pPr, rPr)
-		hb.ownPara(n, 280, 280)
+		hb.ownPara(n, webSpacing, webSpacing)
 		kids()
 		hb.flush()
 	case atom.Div, atom.Section, atom.Article, atom.Header, atom.Footer, atom.Main, atom.Nav, atom.Aside, atom.Blockquote, atom.Center, atom.Form, atom.Fieldset, atom.Figure, atom.Body, atom.Html:
@@ -773,10 +779,10 @@ func (hb *htmlBody) item(n *dom.Node, kids func()) {
 	before, after := 0, 0
 	if len(hb.list) <= 1 {
 		if siblingItem(n, func(k *dom.Node) *dom.Node { return k.PrevSibling }) == nil {
-			before = 280
+			before = webSpacing
 		}
 		if siblingItem(n, func(k *dom.Node) *dom.Node { return k.NextSibling }) == nil {
-			after = 280
+			after = webSpacing
 		}
 	}
 	hb.ownPara(n, before, after)

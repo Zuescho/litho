@@ -439,7 +439,8 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 // paraStyle sets the paragraph properties of the open paragraph by the
 // author's styling and the paragraphs before it: its space before
 // collapses with the space after the paragraph before it and the margins
-// pending, as adjoining margins collapse (CSS 2.1, 8.3.1); its line
+// pending, as adjoining margins collapse (CSS 2.1, 8.3.1), marked
+// automatic where it is the import's [webSpacing]; its line
 // height, alignment, first-line indent and side indents come from its
 // element, or from its container's inherited properties for a paragraph
 // a container opens for its text.
@@ -456,6 +457,12 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 //     13.24), not 6 more; its headings of line-height: 16pt print
 //     Georgia 15 lines 17 points apart and Georgia 13 lines 16 apart; its
 //     h3 of text-align: right ends at the right indent.
+//   - probe, docx: altchunk-edges.docx, printed by Word for the web: the
+//     first p of an HTML chunk that opens the document sits on the top
+//     margin, its 14 points before dropped as automatic spacing is at the
+//     start of a document; between host paragraphs stating no space, the
+//     same chunk's first p is 14 points below the one before it and its
+//     last p 14 points above the one after it.
 func (hb *htmlBody) paraStyle() {
 	pPr := hb.cur.Children[0]
 	before, after := hb.margins()
@@ -465,9 +472,15 @@ func (hb *htmlBody) paraStyle() {
 			v = max(0, v-hb.after)
 		}
 		setChild(hb, pPr, "spacing", "before", strconv.Itoa(v))
+		if v == webSpacing && before == hb.mt {
+			setChild(hb, pPr, "spacing", "beforeAutospacing", "1")
+		}
 	}
 	if after >= 0 {
 		setChild(hb, pPr, "spacing", "after", strconv.Itoa(after))
+		if hb.mb == webSpacing && after == hb.mb {
+			setChild(hb, pPr, "spacing", "afterAutospacing", "1")
+		}
 	}
 	hb.after, hb.pending = after, 0
 	a, b := hb.css.styles(hb.from)

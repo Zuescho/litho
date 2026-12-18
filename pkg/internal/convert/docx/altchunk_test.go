@@ -859,3 +859,48 @@ func TestAltChunk_ParagraphsSingleSpaced(t *testing.T) {
 		}
 	}
 }
+
+func TestAltChunk_FirstInFlowNoSpaceBefore(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, body string
+		want       float64
+	}{
+		{"first in the body", `<w:altChunk r:id="rIdH"/><w:p><w:r><w:t>After.</w:t></w:r></w:p>`, 0},
+		{"after a paragraph", `<w:p><w:pPr><w:spacing w:after="0"/></w:pPr><w:r><w:t>Before.</w:t></w:r></w:p><w:altChunk r:id="rIdH"/>`, 14},
+	} {
+		files := pkgFiles(c.body, map[string]string{"word/chunk.htm": `<p>first</p><p style="margin-top:20pt">second</p>`})
+		files["word/_rels/document.xml.rels"] = strings.Replace(files["word/_rels/document.xml.rels"], `</Relationships>`,
+			`<Relationship Id="rIdH" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="chunk.htm"/></Relationships>`, 1)
+		pkg, err := ooxml.Open(t.Context(), zipFiles(t, files))
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		root := &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+		for _, s := range d.body(d.root) {
+			root.Children = append(root.Children, d.sectionNode(s, nil))
+		}
+		var first, second *layout.Node
+		for _, p := range role(root, "P") {
+			switch textOf(p) {
+			case "first":
+				first = p
+			case "second":
+				second = p
+			}
+		}
+		if first == nil || second == nil {
+			t.Fatalf("%s: chunk paragraphs missing", c.name)
+		}
+		if got := first.Style.Margin[css.Top].Value; got != c.want {
+			t.Errorf("%s: first p %v points before, want %v", c.name, got, c.want)
+		}
+		if second.Style.Margin[css.Top].Value == 0 {
+			t.Errorf("%s: the second p lost the space its author sets before it", c.name)
+		}
+	}
+}
