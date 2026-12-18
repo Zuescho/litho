@@ -94,6 +94,13 @@ type Style struct {
 	// to another punctuation alone, not one beside an ideographic space,
 	// as Word compresses adjacent punctuation (see [Paragraph.trimByClass]).
 	PairTrim bool
+	// PrinterMetrics lays the run out at the advances of its faces at Size
+	// rounded to whole pixels of a 600 dpi device, the glyphs drawn at
+	// Size, as Writer lays out a document at printer metrics (see
+	// [printerScale]). Letter spacing is added unscaled. A run with a
+	// Scale other than 1 keeps its scaled advances. [Fonts.Layout] ignores
+	// it.
+	PrinterMetrics bool
 	// Size is the font size in points, greater than 0 and at most 1000.
 	Size float64
 	// Lang is the BCP 47 language tag of the text, "" when unknown. It
@@ -365,6 +372,53 @@ func (s Style) scale() float64 {
 		return 1
 	}
 	return s.Scale
+}
+
+// advanceScale returns the factor the advances of s are laid out at: its
+// horizontal scale, or [printerScale] of its size under PrinterMetrics
+// when it has none. Writer measures a scaled run on a printer face whose
+// width it rounds in a way no rule of the size and the scale alone
+// reproduces, so a scaled run keeps its scaled advances.
+func (s Style) advanceScale() float64 {
+	if s.PrinterMetrics && s.scale() == 1 {
+		return printerScale(s.Size)
+	}
+	return s.scale()
+}
+
+// printerDPI is the resolution of the device Writer lays a document out on
+// at printer metrics.
+const printerDPI = 600
+
+// printerScale returns the factor that takes the advances of a face at
+// size points to those of the face at that size rounded to whole pixels of
+// a printerDPI device, halves rounded up, as Writer measures text on its
+// printer: a face at 10 points, 83.33 pixels, advances as at 83 pixels.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a word of 40
+//     letters that Writer breaks at the width of the line, in Liberation
+//     Sans and Serif at 5 to 24 points, 7.5, 10.5 and 15.5 among them,
+//     and in Liberation Mono and DejaVu Sans at 8 to 14 points, starts
+//     its second line at 40 advances times
+//     this factor, to within 0.025 %, under settings that leave out
+//     PrinterIndependentLayout or set it to low-resolution or disabled,
+//     with letter spacing as well, added unscaled.
+//   - probe, odt: in those prints the glyphs advance by the advances
+//     times this factor to within 0.019 points, 0.006 on average, where
+//     the face's own advances miss them by up to 0.048 points: Writer
+//     draws the text where it laid it out.
+//   - probe, odt: libreoffice/odt and litho/odt documents saved with
+//     settings that leave PrinterIndependentLayout out: the justified
+//     lines of layout/drop_fly_overlap.fodt match Writer's 6 of 6, and
+//     those of litho/odt paper-base gain 18 lines.
+func printerScale(size float64) float64 {
+	px := float64(size * printerDPI / 72)
+	if !(px > 0) {
+		return 1
+	}
+	return max(math.Floor(px+0.5), 1) / px
 }
 
 // validate reports whether s can be laid out.

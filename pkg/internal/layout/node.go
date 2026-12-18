@@ -416,6 +416,12 @@ type Options struct {
 	// proportional line spacing adds under that line, as Writer sizes the
 	// cells of a document that states its settings. Off, the room counts.
 	CellSlackOut bool
+	// PrinterMetrics lays all text out at the advances of its faces at
+	// their sizes rounded to whole pixels of a 600 dpi device, the glyphs
+	// drawn at their sizes, as Writer lays out a document at printer
+	// metrics ([text.Style.PrinterMetrics]). Off, the faces' advances
+	// apply.
+	PrinterMetrics bool
 	// BrowserRules applies the rendering rules of the browser engine the
 	// HTML converter follows, Blink, where CSS leaves the drawing to the
 	// user agent: the shades of the groove, ridge, inset and outset borders

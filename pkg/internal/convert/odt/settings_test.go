@@ -227,8 +227,10 @@ func TestConvert_LabelWidthAndPosition(t *testing.T) {
 // line by narrowing its spaces under JustifyLinesWithShrinking: within a
 // quarter of a space each, and on a line that does not end its paragraph
 // only when Writer's weighing prefers the narrowing to the widening.
-// Lines of Liberation Mono 10 points, a character 6.001 points wide, the
-// line's width set to reach over points short of the word's end.
+// Lines of Liberation Mono 10 points, a character 6.001 points wide, 5.977
+// at the printer metrics a set of options without PrinterIndependentLayout
+// lays it out at, the line's width set to reach over points short of the
+// word's end.
 //
 // # Corpus evidence
 //
@@ -237,7 +239,7 @@ func TestConvert_LabelWidthAndPosition(t *testing.T) {
 //     line before a one-letter word up to an overflow of 4.4 to 4.7
 //     points (layout.writerShrinks).
 func TestConvert_JustifyLinesWithShrinking(t *testing.T) {
-	const char = 1229.0 / 2048 * 10
+	const face = 1229.0 / 2048 * 10
 	on := configItem("JustifyLinesWithShrinking", true)
 	tail := " " + strings.Repeat("z", 30)
 	cases := []struct {
@@ -257,6 +259,10 @@ func TestConvert_JustifyLinesWithShrinking(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			char := face
+			if tc.items != nil {
+				char = face * 83 / (10 * 600.0 / 72)
+			}
 			width := float64(len(tc.words))*char - tc.over
 			text := tc.words
 			if !tc.last {
@@ -379,6 +385,72 @@ func TestConvert_TrailingSpaceUnderlineInLine(t *testing.T) {
 			}
 			if n == 0 {
 				t.Error("no underline")
+			}
+		})
+	}
+}
+
+// TestConvert_PrinterMetrics lays out a 10-point Liberation Sans run at
+// 0.996 of its advances, 83 pixels of a 600 dpi printer for 83.33, when
+// the document's compatibility options leave PrinterIndependentLayout out
+// or state it low-resolution or disabled, and at its advances under no
+// options, high-resolution, or a text scale.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a 40-letter word
+//     in 10-point Liberation Sans breaks at 40 advances times 0.996 under
+//     options that leave PrinterIndependentLayout out or state it
+//     low-resolution or disabled, at 40 advances under no options or
+//     high-resolution.
+func TestConvert_PrinterMetrics(t *testing.T) {
+	const adv = 1139.0 / 2048 * 10 // the advance of n in Liberation Sans at 10 points
+	item := func(v string) string {
+		return `<config:config-item config:name="PrinterIndependentLayout" config:type="string">` + v + `</config:config-item>`
+	}
+	other := configItem("PrintTables", true)
+	high, low, disabled := item("high-resolution"), item("low-resolution"), item("disabled")
+	cases := []struct {
+		name  string
+		items *string
+		scale string
+		want  float64
+	}{
+		{"no settings", nil, "100%", adv},
+		{"high-resolution", &high, "100%", adv},
+		{"left out", &other, "100%", adv * 83 / (10 * 600.0 / 72)},
+		{"low-resolution", &low, "100%", adv * 83 / (10 * 600.0 / 72)},
+		{"disabled", &disabled, "100%", adv * 83 / (10 * 600.0 / 72)},
+		{"text scale", &other, "80%", adv * 0.8},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := doc{
+				contentAuto: `<style:style style:name="T" style:family="text"><style:text-properties fo:font-family="'Liberation Sans'" fo:font-size="10pt" style:text-scale="` + tc.scale + `" style:letter-kerning="false"/></style:style>`,
+				body:        `<text:p><text:span text:style-name="T">nnnnnnnnnnn</text:span></text:p>`,
+			}
+			res := convertDoc(t, withSettings(d.flat(), tc.items), office.Options{})
+			var got []float64
+			var walk func([]typeset.Fragment)
+			walk = func(frags []typeset.Fragment) {
+				for _, f := range frags {
+					switch v := f.(type) {
+					case *typeset.Text:
+						if len(v.Glyphs) == 11 {
+							hs := v.HScale
+							if hs == 0 {
+								hs = 1
+							}
+							got = append(got, (v.Glyphs[10].X-v.Glyphs[0].X)*hs/10)
+						}
+					case *typeset.Group:
+						walk(v.Content)
+					}
+				}
+			}
+			walk(res.Pages[0].Content)
+			if len(got) != 1 || !near(got[0], tc.want, 1e-6) {
+				t.Errorf("advances = %v, want [%.6f]", got, tc.want)
 			}
 		})
 	}

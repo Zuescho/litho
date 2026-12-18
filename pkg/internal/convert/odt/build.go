@@ -213,6 +213,9 @@ type builder struct {
 	// cell's last line out of the cell, as Writer does in a document that
 	// states its settings ([layout.Options.CellSlackOut]).
 	cellSlackOut bool
+	// printerMetrics lays the text out at Writer's printer metrics
+	// ([printerMetrics]).
+	printerMetrics bool
 	// absoluteAlign reads fo:text-align start and end as left and right
 	// in every writing mode ([odf.AbsoluteStartEnd]).
 	absoluteAlign bool

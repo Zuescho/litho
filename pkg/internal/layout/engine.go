@@ -624,6 +624,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		WordBold:           st.WordRules > 0,
 		Stacked:            st.Stacked,
 		Orientation:        e.orientation(st),
+		PrinterMetrics:     e.opts.PrinterMetrics,
 	}
 	ts.Settings = e.fontSettings(st, &ts)
 	return ts

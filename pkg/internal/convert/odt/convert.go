@@ -74,6 +74,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		ulTrailSpace:       setBool(configSet(pkg.Settings), "MsWordUlTrailSpace", false),
 		noLineGap:          !externalLeading(pkg.Settings),
 		cellSlackOut:       configSet(pkg.Settings) != nil,
+		printerMetrics:     printerMetrics(pkg.Settings),
 		spaceMax:           !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
 		noTopAtStart:       !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
 		// A set of options that leaves IgnoreFirstLineIndentInNumbering out
@@ -166,6 +167,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Image:          b.loadPicture,
 			NoLineGap:      b.noLineGap,
 			CellSlackOut:   b.cellSlackOut,
+			PrinterMetrics: b.printerMetrics,
 			MaxPages:       opts.MaxPages,
 			Logger:         opts.Logger,
 		})
@@ -448,6 +450,39 @@ func externalLeading(settings *odf.Element) bool {
 		return true
 	}
 	return setBool(set, "AddExternalLeading", false)
+}
+
+// printerMetrics reports whether Writer lays out the text of the document
+// whose settings are settings at the metrics of its printer
+// ([layout.Options.PrinterMetrics]): when the document states compatibility
+// options without PrinterIndependentLayout high-resolution, that is, leaves
+// it out or states it low-resolution or disabled. A document that states
+// no options is laid out independently of the printer.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a 40-letter word that
+//     Writer breaks at the width of a line, in Liberation Sans at 10
+//     points, starts its second line at 40 advances times 0.996 under
+//     options that leave PrinterIndependentLayout out or state it
+//     low-resolution or disabled, and at 40 advances under options that
+//     state it high-resolution or under no options.
+//   - libreoffice/odt: odfimport/fdo53210.odt, odfimport/ooo32780-1.odt and
+//     odfimport/ooo77837-1.odt state it disabled; odfimport/fdo60842.odt,
+//     odfimport/chained-boxes-in-min-height-cells.fodt,
+//     odfexport/UnderlineTrailingSpace.fodt and layout/crashHyphen.fodt
+//     leave it out.
+func printerMetrics(settings *odf.Element) bool {
+	set := configSet(settings)
+	if set == nil {
+		return false
+	}
+	for _, c := range set.All(configNS, "config-item") {
+		if c.A(configNS, "name") == "PrinterIndependentLayout" {
+			return strings.TrimSpace(c.TextContent()) != "high-resolution"
+		}
+	}
+	return true
 }
 
 // setBool returns the boolean configuration item name of the item set

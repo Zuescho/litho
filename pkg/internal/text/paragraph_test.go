@@ -318,6 +318,45 @@ func TestShape_Scale(t *testing.T) {
 	}
 }
 
+func TestShape_PrinterMetrics(t *testing.T) {
+	f := newTestFonts(t, sansFamily()...)
+	st := style()
+	st.PrinterMetrics = true
+	st.LetterSpacing = 1
+	p := shape(t, f, []ParagraphRun{{Text: "AB", Style: st}}, ParagraphOptions{})
+	// At 10 points, 83.33 pixels of a 600 dpi printer, A and B advance as
+	// at 83 pixels, then are spaced by a point; the run is drawn at 10
+	// points, unscaled.
+	k := 83 / (10 * 600.0 / 72)
+	for i, w := range []float64{5*k + 1, 6*k + 1} {
+		if math.Abs(p.Advance(i)-w) > 1e-6 {
+			t.Errorf("advance %d = %v, want %v", i, p.Advance(i), w)
+		}
+	}
+	run := p.Line(0, 2, false).Spans[0].Text
+	if run.HScale != 0 || run.Size != 10 || math.Abs(run.Glyphs[1].X-(5*k+1)) > 1e-6 {
+		t.Errorf("HScale %v, size %v, B at %v: want 0, 10 and %v", run.HScale, run.Size, run.Glyphs[1].X, 5*k+1)
+	}
+	st.Scale = 0.5
+	p = shape(t, f, []ParagraphRun{{Text: "AB", Style: st}}, ParagraphOptions{})
+	if math.Abs(p.Advance(0)-3.5) > 1e-6 {
+		t.Errorf("scaled advance = %v, want 3.5: a scaled run keeps its scaled advances", p.Advance(0))
+	}
+}
+
+func TestPrinterScale(t *testing.T) {
+	// The sizes of the probes, in points, and the pixels of a 600 dpi
+	// printer their advances are laid out at.
+	for _, c := range []struct{ size, px float64 }{
+		{5, 42}, {7, 58}, {7.5, 63}, {8, 67}, {9, 75}, {10, 83}, {10.5, 88}, {11, 92},
+		{12, 100}, {13, 108}, {14, 117}, {15.5, 129}, {16, 133}, {20, 167}, {0.01, 1},
+	} {
+		if got, want := printerScale(c.size), c.px/(c.size*600/72); math.Abs(got-want) > 1e-12 {
+			t.Errorf("printerScale(%v) = %v, want %v", c.size, got, want)
+		}
+	}
+}
+
 func TestLine_GlyphRunsTakeNoSpareCapacity(t *testing.T) {
 	f := newTestFonts(t, sansFamily()...)
 	p := shape(t, f, []ParagraphRun{{Text: strings.Repeat("AB C\x01", 40), Style: style()}}, ParagraphOptions{})

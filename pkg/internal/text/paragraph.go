@@ -865,9 +865,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 			gid = blankEmoji(out.Face, p.text[start:end])
 		}
 		it.glyphs[k] = shapedGlyph{
-			xoff:    st.toPoints(g.XOffset) * style.scale(),
+			xoff:    st.toPoints(g.XOffset) * style.advanceScale(),
 			yoff:    st.toPoints(-g.YOffset),
-			advance: st.toPoints(g.Advance) * style.scale(),
+			advance: st.toPoints(g.Advance) * style.advanceScale(),
 			packed:  packGlyph(gid, start, end-start),
 		}
 		if it.upright {
@@ -1412,7 +1412,7 @@ func shapesTogether(a, b Style) bool {
 		a.NoSyntheticBold == b.NoSyntheticBold && a.NoSyntheticItalic == b.NoSyntheticItalic &&
 		a.Autospace == b.Autospace && a.AutospaceAlpha == b.AutospaceAlpha && a.AutospaceNumeric == b.AutospaceNumeric &&
 		a.NoSpacingTrim == b.NoSpacingTrim && a.PairTrim == b.PairTrim && a.Size == b.Size && a.Lang == b.Lang &&
-		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale &&
+		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale && a.PrinterMetrics == b.PrinterMetrics &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
 		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&
 		a.GridSpace == b.GridSpace && a.GridCell == b.GridCell &&
