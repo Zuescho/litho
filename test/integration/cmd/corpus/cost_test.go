@@ -96,6 +96,9 @@ func TestCostMeasuresEachFormat(t *testing.T) {
 	dir := t.TempDir()
 	var want []costInput
 	for _, name := range costSmallInputs {
+		if raceEnabled && !costRaceSample[name] {
+			continue
+		}
 		want = append(want, inputs[name])
 	}
 	if err := buildCostInputs(dir, want, func(string) {}); err != nil {
@@ -120,6 +123,13 @@ func TestCostMeasuresEachFormat(t *testing.T) {
 		}
 	}
 }
+
+// costRaceSample names the small inputs [TestCostMeasuresEachFormat]
+// converts under the race detector: the cold row, an HTML report and the
+// deck whose budget is not read. Each input is a child process of the
+// race-built test binary, whose readings are never taken, and the
+// converters run under the detector in their own packages.
+var costRaceSample = map[string]bool{"text-line": true, "html-report-s": true, "pptx-20slides": true}
 
 // costAllocObjectsAgree is how many objects two allocation runs of one
 // small row may differ by: the goroutines a conversion starts still
@@ -209,6 +219,12 @@ func TestCostMeasuresAPDFOperation(t *testing.T) {
 	m := costMeasurer{exe: exe, fonts: fonts, copies: 1}
 	ops := make([]string, 0, len(costOps))
 	for op := range costOps {
+		// Under the race detector only the rewrite runs, the one operation
+		// that writes profiles: each operation is a child process of the
+		// race-built test binary, whose readings are never taken.
+		if raceEnabled && op != "rewrite" {
+			continue
+		}
 		ops = append(ops, op)
 	}
 	slices.Sort(ops)

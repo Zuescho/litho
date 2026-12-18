@@ -104,7 +104,8 @@ func officeCorpusFeature(t *testing.T, corpus string) (*diffFeature, []Fixture) 
 // Under the race detector it scores one reference in
 // [officeReferenceRaceSample] and every reference listed under the bars:
 // drawing all of them takes each corpus eight minutes of the package's ten
-// there, and the detector has nothing to find in a score.
+// there, one in four two minutes, and the detector has nothing to find in a
+// score.
 //
 // # Corpus evidence
 //
@@ -193,7 +194,7 @@ func TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens(t *testing.T) {
 // officeReferenceRaceSample is the share of each corpus's references
 // [TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens] scores under
 // the race detector: one in this many.
-const officeReferenceRaceSample = 4
+const officeReferenceRaceSample = 16
 
 func TestDiffFeature_PrepareRefusesStaleReferences(t *testing.T) {
 	t.Parallel()

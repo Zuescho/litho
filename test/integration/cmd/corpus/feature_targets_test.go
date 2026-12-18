@@ -444,6 +444,13 @@ func TestTargets_Oracles(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// Under the race detector two cases run, the oracles agreeing
+			// and missing: each case converts and draws the fixture, seconds
+			// under the detector, and the others vary only what the oracles
+			// answer, which the comparison reads in one goroutine.
+			if raceEnabled && name != "agreeing" && name != "oracles missing" {
+				t.Skip("left out of the race detector's sample")
+			}
 			f := newTestTargets(t)
 			f.SetRunOptions(2, 1)
 			f.vera, f.veraFound = compliantVeraPDF, func() error { return nil }

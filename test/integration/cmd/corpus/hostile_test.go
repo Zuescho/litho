@@ -16,12 +16,17 @@ func cheapHostile(name string) bool {
 	return !strings.Contains(name, "bomb") && !strings.Contains(name, "flood") && name != "hostile-long-word"
 }
 
+// hostileBuildRaceSample is the share of the cheap hostile documents
+// [TestHostileDocsBuild] builds under the race detector: one in this many.
+const hostileBuildRaceSample = 4
+
 // TestHostileDocsBuild checks every hostile document of each build corpus
 // has a unique valid fixture ID, and builds the cheap ones from the
 // corpus's committed base twice: each builds, to the same bytes.
 func TestHostileDocsBuild(t *testing.T) {
 	t.Chdir(filepath.Join("..", "..", "..", ".."))
 	for _, format := range []string{"docx", "xlsx", "pptx"} {
+		built := 0
 		base, err := readParts(filepath.Join(corpusRoot(), "litho", format, "parts", hostileBase))
 		if err != nil {
 			t.Fatalf("%s: %v", format, err)
@@ -33,6 +38,13 @@ func TestHostileDocsBuild(t *testing.T) {
 			}
 			seen[h.name] = true
 			if !cheapHostile(h.name) {
+				continue
+			}
+			// Under the race detector one cheap document in
+			// hostileBuildRaceSample builds: the builds run in one goroutine,
+			// and all of them take twelve seconds under it.
+			built++
+			if raceEnabled && built%hostileBuildRaceSample != 1 {
 				continue
 			}
 			a, err := h.build(base)
