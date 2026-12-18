@@ -104,8 +104,7 @@ func officeCorpusFeature(t *testing.T, corpus string) (*diffFeature, []Fixture) 
 // Under the race detector it scores one reference in
 // [officeReferenceRaceSample] and every reference listed under the bars:
 // drawing all of them takes each corpus eight minutes of the package's ten
-// there, one in four two minutes, and the detector has nothing to find in a
-// score.
+// there, and the detector has nothing to find in a score.
 //
 // # Corpus evidence
 //
@@ -146,7 +145,7 @@ func TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens(t *testing.T) {
 				if !f.HasGolden(fx.ID) {
 					continue // refused by Microsoft: no reference to score
 				}
-				if raceEnabled && i%officeReferenceRaceSample != 0 && !underBars[format][fx.ID] {
+				if raceEnabled && (i%officeReferenceRaceSample != 0 && !underBars[format][fx.ID] || officeReferenceRaceTooLarge[fx.ID]) {
 					continue
 				}
 				f.mu.RLock()
@@ -190,6 +189,12 @@ func TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens(t *testing.T) {
 		})
 	}
 }
+
+// officeReferenceRaceTooLarge names the references left out of the race
+// detector's sample whatever their place: drawing a page of their size takes
+// past the draw deadline under the detector on a machine running other
+// packages beside this one, and the score is then never taken.
+var officeReferenceRaceTooLarge = map[string]bool{"size-custom-large": true}
 
 // officeReferenceRaceSample is the share of each corpus's references
 // [TestDiffFeature_OfficeReferencesScoreOneAgainstTheirGoldens] scores under
