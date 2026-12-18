@@ -120,6 +120,9 @@ type section struct {
 	// native is the zero of the digits a locale tag's number system
 	// writes under excel ([excelDigitZero]), 0 for Western digits.
 	native rune
+	// buddhist counts the years of the Thai Buddhist calendar under excel
+	// ([excelBuddhist]).
+	buddhist bool
 }
 
 // decimal returns the decimal separator the section writes.
@@ -395,6 +398,7 @@ func (s *section) bracket(b string, lit func(string)) error {
 				s.loc, s.tagged = d, true
 			}
 			s.native = excelDigitZero(n >> 24)
+			s.buddhist = excelBuddhist(n >> 16 & 0xFF)
 		}
 		return nil
 	case u[0] == '<' || u[0] == '>' || u[0] == '=':

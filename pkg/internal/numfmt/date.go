@@ -216,6 +216,21 @@ func clockSeconds(x, raw float64) float64 {
 	return math.Floor(t)
 }
 
+// excelBuddhist reports the Thai Buddhist calendar, 07, as the calendar
+// byte of [$-NNCCLLLL]: Excel counts its years from 543 BC.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: intl_scripts prints November 9, 2026 in
+//     [$-D07041E]d mmmm yyyy as ๙ พฤศจิกายน ๒๕๖๙, the
+//     year 2569.
+func excelBuddhist(calendar uint64) bool {
+	return calendar == 0x07
+}
+
+// buddhistEra is what the Thai Buddhist calendar adds to a Gregorian year.
+const buddhistEra = 543
+
 // date formats the serial number x by a date or time section. A time
 // that shows whole seconds is cut to the second, one that shows fractions
 // of a second or no seconds is rounded.
@@ -360,6 +375,9 @@ func (s *section) date(x float64, first bool) Result {
 			switch t.key {
 			case kYear:
 				y := int64(year)
+				if s.excel && s.buddhist {
+					y += buddhistEra
+				}
 				if t.n <= 2 {
 					pad(y%100, 2)
 				} else {

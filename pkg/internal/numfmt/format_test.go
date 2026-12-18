@@ -730,3 +730,20 @@ func TestFormat_ExcelNativeDigits(t *testing.T) {
 		t.Errorf("fill and blanks: %q at %d, %+v", r.Text, r.FillAt, r.Blanks)
 	}
 }
+
+func TestFormat_ExcelBuddhistYears(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{
+		{"[$-7041E]d/m/yyyy", "9/11/2569"},
+		{"[$-7041E]d/m/yy", "9/11/69"},
+		{"[$-D07041E]yyyy", "๒๕๖๙"},
+		{"[$-41E]yyyy", "2026"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: 46335}).Text; got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.code, got, tc.want)
+		}
+	}
+}
