@@ -281,6 +281,41 @@ func TestTwoLines_Brackets(t *testing.T) {
 	}
 }
 
+// TestTwoLines_AcrossRuns locks two lines in one over runs that share one
+// eastAsianLayout id: one block, cut over the whole text, each piece in
+// its own run's style, one pair of brackets; a run of another id stays a
+// block of its own.
+func TestTwoLines_AcrossRuns(t *testing.T) {
+	t.Parallel()
+	layout1 := `<w:eastAsianLayout w:id="7" w:combine="1" w:combineBrackets="round"/>`
+	body := `<w:p><w:r><w:rPr>` + layout1 + `</w:rPr><w:t>二行</w:t></w:r>` +
+		`<w:r><w:rPr><w:b/>` + layout1 + `</w:rPr><w:t>合一文</w:t></w:r>` +
+		`<w:r><w:rPr><w:eastAsianLayout w:id="8" w:combine="1"/></w:rPr><w:t>甲乙</w:t></w:r></w:p>`
+	root := build(t, body, nil).root
+	rubies := find(root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Ruby })
+	if len(rubies) != 2 {
+		t.Fatalf("%d rubies, want 2", len(rubies))
+	}
+	ann := find(rubies[0], func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.RubyText })
+	if len(ann) != 1 || textOf(ann[0]) != "二行合" || textOf(rubies[0]) != "一文二行合" {
+		t.Fatalf("ruby %q, want 一文 under 二行合", textOf(rubies[0]))
+	}
+	bold := map[string]bool{}
+	for _, n := range find(rubies[0], func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+		bold[n.Text] = n.Style.FontWeight >= 700
+	}
+	if bold["二行"] || !bold["合"] || !bold["一文"] {
+		t.Errorf("weights %v, want 合 and 一文 bold, 二行 not", bold)
+	}
+	if spans := find(root, func(n *layout.Node) bool { return n.ActualText != "" }); len(spans) != 2 || spans[0].ActualText != "(二行合一文)" || spans[1].ActualText != "甲乙" {
+		t.Errorf("actual texts %v, want (二行合一文) and 甲乙", spans)
+	}
+	brackets := find(root, func(n *layout.Node) bool { return n.Kind == layout.Text && strings.ContainsAny(n.Text, "()") })
+	if len(brackets) != 2 {
+		t.Errorf("%d brackets, want one pair", len(brackets))
+	}
+}
+
 // TestRuby_RightVertical locks Word's rightVertical phonetic guide in
 // horizontal text: each base character condensed by a fifth of the
 // guide's size in whole half-points, the guide an upright column of

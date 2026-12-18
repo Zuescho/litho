@@ -262,6 +262,11 @@ type document struct {
 	// its w:hps, which every run of the w:rt takes ([document.ruby]); nil
 	// outside ruby text and for a ruby that states none.
 	rubySize *float64
+	// combineWith holds, while a run is built, the runs after it that
+	// share its two lines in one ([combinedRuns]); combined reports that
+	// the run took them ([document.twoLines]).
+	combineWith []*ooxml.Element
+	combined    bool
 	// runSeq counts the runs built, which places a run among them
 	// ([document.recordRunRef]).
 	runSeq int

@@ -1723,12 +1723,20 @@ func (d *document) inlines(s *story, rp resolvedPara, ps *css.Style, lineMult fl
 	if depth > maxNesting {
 		return
 	}
-	for _, e := range parent.Kids() {
+	kids := parent.Kids()
+	for i := 0; i < len(kids); i++ {
+		e := kids[i]
 		switch {
 		case e.Is(w, "r"):
 			was := sink.changed
 			sink.changed = was || d.revisions.changed(e)
+			n := combinedRuns(kids[i:])
+			d.combineWith, d.combined = kids[i+1:i+n], false
 			d.run(s, rp, ps, lineMult, e, sink, depth)
+			if d.combined {
+				i += n - 1
+			}
+			d.combineWith, d.combined = nil, false
 			sink.changed = was
 		case e.Is(w, "hyperlink"):
 			href := d.hyperlink(s, e)
@@ -1797,21 +1805,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		d.warn(warn.LimitReached, warn.Omitted, fmt.Sprintf("the document builds more than %d nodes; the rest is left out", maxNodes))
 		return
 	}
-	direct := d.parseRunProps(r.Child(w, "rPr"))
-	props := rp.run
-	if direct.style != "" && s.inTOC() && d.styles.isHyperlink(direct.style) {
-		// LibreOffice imports a table of contents as an index whose
-		// entries link without the Hyperlink character style: they print
-		// in the entry's paragraph style.
-		direct.style = ""
-	}
-	if direct.style != "" {
-		props = props.merge(new(d.styles.charStyle(direct.style)))
-	}
-	props = props.merge(direct)
-	if d.rubySize != nil {
-		props = props.merge(&runProps{size: d.rubySize, sizeCs: d.rubySize, spacing: new(0.0)})
-	}
+	props, charStyle := d.runPropsOf(s, rp, r)
 	hidden := boolOf(props.vanish)
 	rs := inlineOf(ps)
 	d.applyRun(&rs, props, lineMult)
@@ -1827,7 +1821,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	if props.lang != nil {
 		lang = *props.lang
 	}
-	if boolOf(props.twoLines) && !hidden && !s.hiding() && d.twoLines(r, props, ps, lineMult, st, lang, sink) {
+	if boolOf(props.twoLines) && !hidden && !s.hiding() && d.twoLines(s, rp, r, props, ps, lineMult, st, lang, sink) {
 		return
 	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
@@ -1892,8 +1886,8 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	emit := func() {
 		flush()
 		if len(el.Children) > 0 {
-			if direct.style != "" {
-				d.recordRunRef(s, el, direct.style, sink)
+			if charStyle != "" {
+				d.recordRunRef(s, el, charStyle, sink)
 			}
 			sink.markRun(el, props, ps)
 			sink.add(el)
@@ -2080,6 +2074,73 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	emit()
 }
 
+// runPropsOf returns the properties of the run r in a paragraph of the
+// resolved properties rp: its paragraph's, its character style's and its
+// own, merged in that order, and the id of the character style it takes.
+func (d *document) runPropsOf(s *story, rp resolvedPara, r *ooxml.Element) (runProps, string) {
+	direct := d.parseRunProps(r.Child(w, "rPr"))
+	props := rp.run
+	if direct.style != "" && s.inTOC() && d.styles.isHyperlink(direct.style) {
+		// LibreOffice imports a table of contents as an index whose
+		// entries link without the Hyperlink character style: they print
+		// in the entry's paragraph style.
+		direct.style = ""
+	}
+	if direct.style != "" {
+		props = props.merge(new(d.styles.charStyle(direct.style)))
+	}
+	props = props.merge(direct)
+	if d.rubySize != nil {
+		props = props.merge(&runProps{size: d.rubySize, sizeCs: d.rubySize, spacing: new(0.0)})
+	}
+	return props, direct.style
+}
+
+// combinedRuns returns how many runs from the first of kids Word sets as
+// one two lines in one: the first and the runs right after it whose own
+// eastAsianLayout states combine and the first's w:id (ECMA-376 Part 1,
+// 17.3.2.10: runs of one id are one layout); 1 for a run that states no
+// id or no combine.
+//
+// # Corpus evidence
+//
+//   - probe, docx: combine-sizes (compatibility mode 15), printed by Word
+//     for the web: 二行 and a bold 合一文, two runs of one id, print as
+//     one block of 二行合 over 一文 in one pair of brackets, 合 bold; two
+//     plain runs of one id alike, at 9, 11, 14 and 20 points.
+func combinedRuns(kids []*ooxml.Element) int {
+	id, ok := combineID(kids[0])
+	if !ok {
+		return 1
+	}
+	n := 1
+	for n < len(kids) && kids[n].Is(w, "r") {
+		if next, ok := combineID(kids[n]); !ok || next != id {
+			break
+		}
+		n++
+	}
+	return n
+}
+
+// combineID returns the w:id of the run e's own eastAsianLayout when it
+// states combine on, false otherwise.
+func combineID(e *ooxml.Element) (string, bool) {
+	if !e.Is(w, "r") {
+		return "", false
+	}
+	l := e.Child(w, "rPr").Child(w, "eastAsianLayout")
+	if l == nil {
+		return "", false
+	}
+	id, ok := l.Attr("id")
+	v, on := l.Attr("combine")
+	if !ok || !on || !ooxml.OnOff(v, true) {
+		return "", false
+	}
+	return id, true
+}
+
 // twoLinesDrop returns how far below the line's baseline Word sets the
 // baseline of the second of two lines in one at size points: the East
 // Asian face's descent at that size, MS Mincho's and SimSun's 36/256 em,
@@ -2137,35 +2198,70 @@ var twoLinesBrackets = map[string][2]string{
 // the brackets combineBrackets names at the run's full size, in its East
 // Asian face ([twoLinesBrackets]). In a vertical line the first stands at the right.
 // The run's text, in its order, is the actual text a reader reads. st is
-// the run's style. Each run is two lines of its own, runs that share the
-// layout's id included. It reports false, building nothing, for a run of
-// anything but text or of a single character.
-func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lineMult float64, st *css.Style, lang string, sink *inlineSink) bool {
-	var text strings.Builder
-	for _, c := range r.Kids() {
-		switch {
-		case c.Is(w, "rPr"):
-		case c.Is(w, "t"):
-			text.WriteString(wordText(c))
-		default:
-			return false
-		}
+// the run's style. The runs after it that share its layout
+// ([document.combineWith]) join it, each piece in its own style; it
+// reports taking them in [document.combined]. It reports false, building
+// nothing, for a run of anything but text or of a single character.
+func (d *document) twoLines(s *story, rp resolvedPara, r *ooxml.Element, props runProps, ps *css.Style, lineMult float64, st *css.Style, lang string, sink *inlineSink) bool {
+	// Each run of the layout gives its text, at half its own size in its
+	// own style.
+	type piece struct {
+		runes []rune
+		style *css.Style
 	}
-	runes := []rune(strings.ToValidUTF8(text.String(), "�"))
-	if len(runes) < 2 {
+	var pieces []piece
+	total := 0
+	var hs css.Style
+	for k, run := range append([]*ooxml.Element{r}, d.combineWith...) {
+		var text strings.Builder
+		for _, c := range run.Kids() {
+			switch {
+			case c.Is(w, "rPr"):
+			case c.Is(w, "t"):
+				text.WriteString(wordText(c))
+			default:
+				return false
+			}
+		}
+		half := props
+		if k > 0 {
+			half, _ = d.runPropsOf(s, rp, run)
+		}
+		size := st.FontSize / 2
+		half.size, half.sizeCs = &size, &size
+		own := inlineOf(ps)
+		d.applyRun(&own, half, lineMult)
+		own.TextCombineUpright = css.CombineNone
+		if k == 0 {
+			hs = own
+		}
+		runes := []rune(strings.ToValidUTF8(text.String(), "�"))
+		pieces = append(pieces, piece{runes: runes, style: d.share(&own)})
+		total += len(runes)
+	}
+	if total < 2 {
 		return false
 	}
-	half := props
-	size := st.FontSize / 2
-	half.size, half.sizeCs = &size, &size
-	hs := inlineOf(ps)
-	d.applyRun(&hs, half, lineMult)
-	hs.TextCombineUpright = css.CombineNone
-	small := d.share(&hs)
+	d.combined = true
 	if props.langEastAsia != nil {
 		lang = *props.langEastAsia
 	}
-	cut := (len(runes) + 1) / 2
+	// lines cuts the pieces' text at cut into the first line's nodes and
+	// the second's.
+	cut := (total + 1) / 2
+	var lines [2][]*layout.Node
+	var all []rune
+	at := 0
+	for _, p := range pieces {
+		all = append(all, p.runes...)
+		if n := min(max(cut-at, 0), len(p.runes)); n > 0 {
+			lines[0] = append(lines[0], &layout.Node{Kind: layout.Text, Style: p.style, Text: string(p.runes[:n])})
+		}
+		if n := min(max(cut-at, 0), len(p.runes)); n < len(p.runes) {
+			lines[1] = append(lines[1], &layout.Node{Kind: layout.Text, Style: p.style, Text: string(p.runes[n:])})
+		}
+		at += len(p.runes)
+	}
 	rs := hs
 	rs.Display = css.Ruby
 	rs.RubyAlign = css.RubyStart
@@ -2174,12 +2270,9 @@ func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lin
 	rs.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(-drop)}
 	ts := hs
 	ts.Display = css.RubyText
-	first := &layout.Node{Kind: layout.Text, Style: small, Text: string(runes[:cut])}
-	second := &layout.Node{Kind: layout.Text, Style: small, Text: string(runes[cut:])}
-	ruby := &layout.Node{Kind: layout.Element, Style: d.share(&rs), Lang: lang, Children: []*layout.Node{
-		second,
-		{Kind: layout.Element, Style: d.share(&ts), Role: "RT", Children: []*layout.Node{first}},
-	}}
+	ruby := &layout.Node{Kind: layout.Element, Style: d.share(&rs), Lang: lang, Children: append(lines[1],
+		&layout.Node{Kind: layout.Element, Style: d.share(&ts), Role: "RT", Children: lines[0]},
+	)}
 	// A reader reads the run's text in its order, which the ruby's base
 	// before its annotation is not.
 	el := &layout.Node{Kind: layout.Element, Style: st, Lang: lang}
@@ -2201,7 +2294,7 @@ func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lin
 	if bracketed {
 		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: bs, Text: pair[1]})
 	}
-	el.ActualText = pair[0] + string(runes) + pair[1]
+	el.ActualText = pair[0] + string(all) + pair[1]
 	sink.markRun(el, props, ps)
 	sink.add(el)
 	return true
