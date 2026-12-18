@@ -155,9 +155,9 @@ func (p *painter) runOutlines(it *lineItem, l *lineBox, what string) ([]typeset.
 // when they are unfilled or filled with a gradient or a pattern, so the
 // text is extracted and tagged once while its outlines show it, then the
 // gradient or the pattern filling their outlines over their ink's box,
-// then the outlines stroked, dashed when the outline says so, all
-// artifacts. It paints nothing and reports false for a run without
-// one, which the caller paints.
+// then the outlines stroked at their own colour's alpha, dashed when the
+// outline says so, all artifacts. It paints nothing and reports false
+// for a run without one, which the caller paints.
 //
 // # Corpus evidence
 //
@@ -172,6 +172,9 @@ func (p *painter) runOutlines(it *lineItem, l *lineBox, what string) ([]typeset.
 //     run no longer a transparency to flatten.
 //   - litho/docx run-effects: Word strokes the outlines of a run of
 //     w:outline 0.25 point wide in black, unfilled.
+//   - libreoffice/pptx oox/tdf139618_ThemeColorTransparency: PowerPoint
+//     fills "Happy" at alpha 0.349 and strokes its 8.5 point outline at
+//     its own 0.251, not at their product.
 func (p *painter) textPaint(it *lineItem, l *lineBox, page int, c *typeset.Text, top, bottom float64) bool {
 	tp := it.box.st.TextPaint
 	if tp == nil {
@@ -221,8 +224,7 @@ func (p *painter) textPaint(it *lineItem, l *lineBox, page int, c *typeset.Text,
 		}
 	}
 	if o := tp.Outline; o != nil && numeric.PositiveFinite(o.Width) {
-		if col, ok := colorOf(o.Color); ok && col.A*alpha > 0 {
-			col.A *= alpha
+		if col, ok := colorOf(o.Color); ok && col.A > 0 {
 			st := &typeset.Stroke{Color: col, Width: min(o.Width, c.Size), Join: typeset.RoundJoin}
 			if dashable(o.Dash) {
 				st.Dash = o.Dash

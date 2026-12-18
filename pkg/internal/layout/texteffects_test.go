@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"math"
 	"slices"
 	"testing"
 
@@ -80,6 +81,35 @@ func TestTextPaint_KeepsTheTextUnderItsOutline(t *testing.T) {
 	}
 	if stroke == nil || stroke.Parent != nil || stroke.Stroke.Color.R != 1 || stroke.Stroke.Width != 0.75 {
 		t.Errorf("outline %+v, want a red 0.75 point artifact stroke", stroke)
+	}
+}
+
+// TestTextPaint_OutlineKeepsItsOwnAlpha checks that a translucent run's
+// outline is stroked at its own colour's alpha, not times the fill's, as
+// PowerPoint prints "Happy" filled at 35 per cent, outlined at 25.
+func TestTextPaint_OutlineKeepsItsOwnAlpha(t *testing.T) {
+	st := sty(func(s *css.Style) {
+		s.Color = css.Color{R: 1, A: 0.35}
+		s.TextPaint = &css.OfficeTextPaint{Outline: &css.OfficeOutline{Color: css.Color{A: 0.25}, Width: 2}}
+	})
+	res := run(t, doc(el(st, txt(st, "ab"))), page(200, 100))
+	var stroke *typeset.Path
+	var walk func([]typeset.Fragment)
+	walk = func(fs []typeset.Fragment) {
+		for _, f := range fs {
+			switch v := f.(type) {
+			case *typeset.Path:
+				if v.Stroke != nil {
+					stroke = v
+				}
+			case *typeset.Group:
+				walk(v.Content)
+			}
+		}
+	}
+	walk(res.Pages[0].Content)
+	if stroke == nil || math.Abs(stroke.Stroke.Color.A-0.25) > 1e-9 {
+		t.Errorf("outline %+v, want it at alpha 0.25", stroke)
 	}
 }
 
