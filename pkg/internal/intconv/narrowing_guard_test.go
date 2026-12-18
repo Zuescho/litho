@@ -109,7 +109,12 @@ func checkedModule(t *testing.T) *module {
 
 // typeCheckModule fills m with the packages under pkg/.
 func typeCheckModule(m *module) error {
-	imp := importer.ForCompiler(m.fset, "source", nil)
+	im := &moduleImporter{
+		fset:    m.fset,
+		others:  importer.ForCompiler(m.fset, "source", nil).(types.ImporterFrom),
+		checked: map[string]*checkedPackage{},
+		outside: map[string]*types.Package{},
+	}
 	root := filepath.Join(moduleRoot, "pkg")
 	return filepath.WalkDir(root, func(dir string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -121,39 +126,99 @@ func typeCheckModule(m *module) error {
 		if name := d.Name(); dir != root && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 			return filepath.SkipDir
 		}
-		bp, err := build.Default.ImportDir(dir, 0)
-		if _, ok := errors.AsType[*build.NoGoError](err); ok {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		rel, err := filepath.Rel(moduleRoot, dir)
 		if err != nil {
 			return err
 		}
-		importPath := path.Join(modulePath, filepath.ToSlash(rel))
-
-		var files []*goast.File
-		for _, name := range bp.GoFiles {
-			f, err := parser.ParseFile(m.fset, filepath.Join(dir, name), nil, parser.ParseComments)
-			if err != nil {
-				return err
-			}
-			files = append(files, f)
+		pkg, err := im.check(path.Join(modulePath, filepath.ToSlash(rel)))
+		if err != nil || pkg == nil {
+			return err
 		}
-		info := &types.Info{
-			Types:      map[goast.Expr]types.TypeAndValue{},
-			Uses:       map[*goast.Ident]types.Object{},
-			Selections: map[*goast.SelectorExpr]*types.Selection{},
-		}
-		conf := types.Config{Importer: imp}
-		if _, err := conf.Check(importPath, m.fset, files, info); err != nil {
-			return fmt.Errorf("type-check %s: %w", importPath, err)
-		}
-		m.packages = append(m.packages, checkedPackage{name: bp.Name, files: files, info: info})
+		m.packages = append(m.packages, *pkg)
 		return nil
 	})
+}
+
+// moduleImporter type-checks each package of the module once, from source
+// and with its [types.Info], whether a guard walks to it or a package
+// imports it; it reads every other package through others, once a path.
+// A source importer alone would type-check the module's packages a second
+// time, without their Info, and resolve each import of each package anew.
+type moduleImporter struct {
+	fset    *token.FileSet
+	others  types.ImporterFrom
+	checked map[string]*checkedPackage
+	outside map[string]*types.Package
+	// types holds the checked packages of the module by import path.
+	types map[string]*types.Package
+}
+
+// Import implements [types.Importer].
+func (im *moduleImporter) Import(importPath string) (*types.Package, error) {
+	return im.ImportFrom(importPath, "", 0)
+}
+
+// ImportFrom implements [types.ImporterFrom]: the module's packages are
+// checked by [moduleImporter.check], the others read once a path, the
+// module holding one version of each.
+func (im *moduleImporter) ImportFrom(importPath, dir string, mode types.ImportMode) (*types.Package, error) {
+	if importPath == modulePath || strings.HasPrefix(importPath, modulePath+"/") {
+		if _, err := im.check(importPath); err != nil {
+			return nil, err
+		}
+		return im.types[importPath], nil
+	}
+	if p, ok := im.outside[importPath]; ok {
+		return p, nil
+	}
+	p, err := im.others.ImportFrom(importPath, dir, mode)
+	if err != nil {
+		return nil, err
+	}
+	im.outside[importPath] = p
+	return p, nil
+}
+
+// check parses and type-checks the non-test files of the module's package
+// importPath, once; it returns nil for a directory without Go files.
+func (im *moduleImporter) check(importPath string) (*checkedPackage, error) {
+	if pkg, ok := im.checked[importPath]; ok {
+		return pkg, nil
+	}
+	dir := filepath.Join(moduleRoot, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(importPath, modulePath), "/")))
+	bp, err := build.Default.ImportDir(dir, 0)
+	if _, ok := errors.AsType[*build.NoGoError](err); ok {
+		im.checked[importPath] = nil
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []*goast.File
+	for _, name := range bp.GoFiles {
+		f, err := parser.ParseFile(im.fset, filepath.Join(dir, name), nil, parser.ParseComments)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	info := &types.Info{
+		Types:      map[goast.Expr]types.TypeAndValue{},
+		Uses:       map[*goast.Ident]types.Object{},
+		Selections: map[*goast.SelectorExpr]*types.Selection{},
+	}
+	conf := types.Config{Importer: im}
+	tp, err := conf.Check(importPath, im.fset, files, info)
+	if err != nil {
+		return nil, fmt.Errorf("type-check %s: %w", importPath, err)
+	}
+	if im.types == nil {
+		im.types = map[string]*types.Package{}
+	}
+	im.types[importPath] = tp
+	pkg := &checkedPackage{name: bp.Name, files: files, info: info}
+	im.checked[importPath] = pkg
+	return pkg, nil
 }
 
 // narrowingConversions returns how many narrowing conversions and
