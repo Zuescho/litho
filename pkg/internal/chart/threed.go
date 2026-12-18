@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"cmp"
 	"math"
 	"slices"
 	"sort"
@@ -1597,16 +1598,19 @@ const (
 )
 
 // fit sizes and places Office's pie in room under its camera, its slices
-// sl being moved out by their explosion, and reports whether it could.
+// being moved out by their explosion and the pie sized as if each moved
+// out by the largest, ex radii, and reports whether it could.
 //
 // The camera is the turned view's (turn): it looks at the middle of room
 // from the distance at which its field of view, half the perspective,
 // spans room's height. Its axis passes through the slab's middle, which it
 // tilts by rotX; the view is then moved up by tan(fov/2) times the depth,
-// towards the viewer, of the front of the slab's base, in radii: cos rotX
-// - sin rotX slab/2. A pie seen from straight above is not moved. The
-// projection is scaled to fill officeBoxFill of room's width or height,
-// whichever binds. The side wall shows where the camera sees it.
+// towards the viewer, of the front of the slab's base, ex radii further
+// out, in radii: cos rotX (1 + ex) - sin rotX slab/2. A pie seen from
+// straight above is not moved. The projection is scaled to fill
+// officeBoxFill of room's width or height, whichever binds. The side wall
+// shows where the camera sees it, and an exploded slice's cut faces where
+// it stands apart from its neighbour.
 //
 // # Corpus evidence
 //
@@ -1628,6 +1632,15 @@ const (
 //     27.8.
 //   - probe, xlsx: rotX 90 at perspective 30, the view unmoved: top face
 //     0.10 pt rms; moved by the rule of rotX 30 and 60, 0.96 pt.
+//   - probe, xlsx and pptx: x64 and p64's exploded pies, Excel and
+//     PowerPoint: every slice moved out by 15 % within 0.76 to 0.89 pt rms
+//     of the print's top face at perspective 0 and 1.38 to 2.02 at 30; one
+//     slice moved out by 25 % within 0.92 to 1.13 and 1.47 to 2.05, where
+//     the pie sized for its slices as they stand missed it by 10.9 to 12.5
+//     and 10.0 to 11.9, and the tilted drawing by 19.3 to 20.8.
+//   - litho/docx: charts-pie-doughnut's three-dimensional pie, one slice
+//     moved out by 15 %: outline 13.8 to 8.2 pt rms from the reference's;
+//     its cut faces show where Word's do.
 //   - litho/pptx: chart-pie's pie (rotX 30, perspective 30), PowerPoint:
 //     outline 1.87 to 0.66 pt rms from the reference's, sector boundaries
 //     9.54 to 1.38 pt, the floor of a 144 dpi measure.
@@ -1636,7 +1649,7 @@ const (
 //   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content's pies at
 //     rotX 50, perspective 30, on pages 5 and 6: outlines 0.96 to 0.18 and
 //     1.67 to 0.37 pt rms.
-func (t *pie3D) fit(room typeset.Rect, sl []pieSlice) bool {
+func (t *pie3D) fit(room typeset.Rect, sl []pieSlice, ex float64) bool {
 	p := &t.cam
 	p.origin = typeset.Point{X: room.X + float64(room.Width/2), Y: room.Y + float64(room.Height/2)}
 	p.cx, p.cy = p.origin.X, p.origin.Y
@@ -1651,7 +1664,7 @@ func (t *pie3D) fit(room typeset.Rect, sl []pieSlice) bool {
 	}
 	shift := 0.0
 	if p.cosX > 1e-9 {
-		shift = float64(tf * (p.cosX - float64(float64(t.slab/2)*p.sinX)))
+		shift = float64(tf * (float64((1+ex)*p.cosX) - float64(float64(t.slab/2)*p.sinX)))
 	}
 	// The points the fit bounds, in radii right of and behind the axis,
 	// on the top and on the base.
@@ -1664,7 +1677,7 @@ func (t *pie3D) fit(room typeset.Rect, sl []pieSlice) bool {
 	}
 	pts := make([][2]float64, 0, size)
 	for _, s := range sl {
-		du, dv := s.shift()
+		du, dv := float64(ex*s.c), float64(ex*s.s)
 		n := ring(s)
 		pts = append(pts, [2]float64{du, dv})
 		for i := range n + 1 {
@@ -1906,15 +1919,43 @@ func (t *pie3D) eyeFrom(s pieSlice) (float64, float64) {
 	return (e[0]-t.cam.cx)/t.r - u, (e[2]-t.r)/t.r - v
 }
 
-// sideOps returns the page outline of the parts of slice s's side wall
-// the camera sees, empty when it sees none: the rim's points whose outward
-// normal leans towards the camera's foot on the pie's plane by more than
-// the radius over the foot's distance.
-func (t *pie3D) sideOps(s pieSlice) []typeset.PathOp {
+// sideOps returns the page outline of the sides of slice s the camera
+// sees, empty when it sees none: its cut face at lo when lo is set and at
+// hi when hi is, where it faces the camera, then the parts of its side
+// wall the camera sees, the rim's points whose outward normal leans
+// towards the camera's foot on the pie's plane by more than the radius
+// over the foot's distance. Each part runs the same way about its outward
+// normal, so parts that overlap on the page fill as one.
+func (t *pie3D) sideOps(s pieSlice, lo, hi bool) []typeset.PathOp {
 	eu, ev := t.eyeFrom(s)
 	u, v := s.shift()
 	h := t.slab / 2
-	ops := make([]typeset.PathOp, 0, 8+8*pieArcs(s.lo, s.hi))
+	ops := make([]typeset.PathOp, 0, 16+8*pieArcs(s.lo, s.hi))
+	// A cut face's outward normal turns away from the slice: back from lo,
+	// on from hi.
+	for _, c := range [2]struct {
+		on   bool
+		a, n float64
+	}{{lo, s.lo, 1}, {hi, s.hi, -1}} {
+		sn, cs := detmath.Sincos(c.a)
+		if !c.on || float64(float64(c.n*sn)*eu)-float64(float64(c.n*cs)*ev) <= 0 {
+			continue
+		}
+		// The middle's and the rim's top and bottom, round the face the way
+		// the wall runs about its normal.
+		ct, cb := t.point(u, v, h), t.point(u, v, -h)
+		rt, rb := t.point(u+cs, v+sn, h), t.point(u+cs, v+sn, -h)
+		if c.n < 0 {
+			rt, cb = cb, rt
+		}
+		ops = append(ops,
+			typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{ct}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{rt}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{rb}},
+			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{cb}},
+			typeset.PathOp{Kind: typeset.ClosePath},
+		)
+	}
 	d := detmath.Hypot(eu, ev)
 	if d <= 1 {
 		return ops
@@ -1935,4 +1976,20 @@ func (t *pie3D) sideOps(s pieSlice) []typeset.PathOp {
 		ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
 	}
 	return ops
+}
+
+// farFirst returns the order in which the walls of slices are painted:
+// the slice whose middle, half way out, lies farther from the camera's
+// foot first. A wall never hides a top face, which the camera sees from
+// above, so the tops are painted after every wall.
+func (t *pie3D) farFirst(sl []pieSlice) []int {
+	order := make([]int, len(sl))
+	key := make([]float64, len(sl))
+	for i, s := range sl {
+		order[i] = i
+		eu, ev := t.eyeFrom(s)
+		key[i] = detmath.Hypot(eu-float64(s.c/2), ev-float64(s.s/2))
+	}
+	slices.SortStableFunc(order, func(a, b int) int { return cmp.Compare(key[b], key[a]) })
+	return order
 }

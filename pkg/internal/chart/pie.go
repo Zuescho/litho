@@ -188,7 +188,11 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			room = typeset.Rect{X: plot.X + mw, Y: plot.Y + maxH, Width: plot.Width - float64(2*mw), Height: plot.Height - float64(2*maxH)}
 		}
 		cut = rd.pieSlices(series[0], start, dir)
-		if !t.fit(room, cut) {
+		ex := 0.0
+		for _, c := range cut {
+			ex = math.Max(ex, c.ex)
+		}
+		if !t.fit(room, cut, ex) {
 			return
 		}
 		r = t.face.Width / 2
@@ -305,7 +309,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		}
 	}
 	if cut != nil {
-		rd.cameraSlices(g, series[0], t, cut)
+		rd.cameraSlices(g, series[0], t, cut, dir)
 	}
 	rd.out = append(rd.out, tops...)
 	var out []pieLabel
@@ -354,11 +358,23 @@ func (rd *renderer) pieSlices(s *Series, start, dir float64) []pieSlice {
 }
 
 // cameraSlices draws the slices cut of series s of pie group g under
-// Office's camera t: the parts of their side walls the camera sees, shaded
-// by pieRim, then their top faces.
-func (rd *renderer) cameraSlices(g *Group, s *Series, t *pie3D, cut []pieSlice) {
-	for _, c := range cut {
-		if ops := t.sideOps(c); len(ops) > 0 {
+// Office's camera t, turning by dir: the walls the camera sees, farther
+// slices first, the side wall and the cut faces where a slice stands apart
+// from its neighbour, shaded by pieRim; then the top faces.
+func (rd *renderer) cameraSlices(g *Group, s *Series, t *pie3D, cut []pieSlice, dir float64) {
+	n := len(cut)
+	for _, i := range t.farFirst(cut) {
+		c := cut[i]
+		lo, hi := false, false
+		if n > 1 {
+			// Turning clockwise, the slice after this one meets it at lo.
+			atLo, atHi := cut[(i+n-1)%n], cut[(i+1)%n]
+			if dir < 0 {
+				atLo, atHi = atHi, atLo
+			}
+			lo, hi = c.ex > 0 || atLo.ex > 0, c.ex > 0 || atHi.ex > 0
+		}
+		if ops := t.sideOps(c, lo, hi); len(ops) > 0 {
 			rd.add(paintPath(ops, shaded(rd.fillOf(g, s, c.j), pieRim), rd.borderOf(g, s, c.j)))
 		}
 	}
