@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T05:16:28Z",
+  "captured_at": "2026-12-18T06:35:35Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -54851,8 +54851,8 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 170,
-          "mismatched": 4,
+          "matched": 171,
+          "mismatched": 3,
           "skipped": 21,
           "metrics": {
             "convert_error": 0,
@@ -55273,7 +55273,7 @@
               "text_f1": 1
             },
             "intl-ruby": {
-              "layout": 0.7233,
+              "layout": 0.8821,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
