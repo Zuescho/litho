@@ -180,3 +180,46 @@ func TestRuby_TextDropsLetterSpacing(t *testing.T) {
 		t.Errorf("ruby base spaced %v, want its 3 points", got)
 	}
 }
+
+// TestTwoLines_BuildsRubyOfHalves locks Word's two lines in one
+// (eastAsianLayout combine): the run's text cut in two, the longer half
+// first, both at half the run's size, the first as the annotation over
+// the second, raised by twoLinesPitch and lowered by twoLinesDrop of the
+// run's size, from the start, between the brackets combineBrackets names
+// at the run's own size, the run's text in its order its actual text; a
+// run of no combine stays plain.
+func TestTwoLines_BuildsRubyOfHalves(t *testing.T) {
+	body := `<w:p><w:r><w:rPr><w:sz w:val="22"/><w:eastAsianLayout w:id="1" w:combine="1" w:combineBrackets="round"/></w:rPr><w:t>二行で一行</w:t></w:r>` +
+		`<w:r><w:rPr><w:sz w:val="22"/></w:rPr><w:t>plain</w:t></w:r></w:p>`
+	b := build(t, body, nil)
+	rubies := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Ruby })
+	if len(rubies) != 1 {
+		t.Fatalf("%d rubies, want 1", len(rubies))
+	}
+	rs := rubies[0].Style
+	if rs.RubyAlign != css.RubyStart || !rs.RubyRaised || math.Abs(float64(rs.RubyRaise)-7) > 1e-6 {
+		t.Errorf("ruby align %v raised %v by %v, want from the start, raised 7", rs.RubyAlign, rs.RubyRaised, rs.RubyRaise)
+	}
+	if v := rs.VerticalAlign; v.Kind != css.AlignLength || math.Abs(v.Length.Value+1.5) > 1e-6 {
+		t.Errorf("ruby lowered by %v, want 1.5", v)
+	}
+	ann := find(rubies[0], func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.RubyText })
+	if len(ann) != 1 || textOf(ann[0]) != "二行で" || textOf(rubies[0]) != "一行二行で" {
+		t.Fatalf("ruby %q, annotation %v, want 一行 under 二行で", textOf(rubies[0]), ann)
+	}
+	if spans := find(b.root, func(n *layout.Node) bool { return n.ActualText != "" }); len(spans) != 1 || spans[0].ActualText != "(二行で一行)" {
+		t.Errorf("actual text %v, want (二行で一行) once", spans)
+	}
+	sizes := map[string]float64{}
+	for _, n := range find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+		sizes[n.Text] = n.Style.FontSize
+		if n.Style.TextCombineUpright != css.CombineNone {
+			t.Errorf("%q combined upright", n.Text)
+		}
+	}
+	for text, want := range map[string]float64{"二行で": 5.5, "一行": 5.5, "(": 11, ")": 11, "plain": 11} {
+		if got := sizes[text]; got != want {
+			t.Errorf("%q at %v points, want %v", text, got, want)
+		}
+	}
+}

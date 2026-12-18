@@ -1827,6 +1827,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	if props.lang != nil {
 		lang = *props.lang
 	}
+	if boolOf(props.twoLines) && !hidden && !s.hiding() && d.twoLines(r, props, ps, lineMult, st, lang, sink) {
+		return
+	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
 	var buf runPieces
 	// csSt is the style of the text of a run marked cs or rtl, complex
@@ -2075,6 +2078,109 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		st = spread
 	}
 	emit()
+}
+
+// twoLinesPitch and twoLinesDrop, in ems of a run's size, are how far
+// apart Word sets the baselines of the two lines of a run of two lines in
+// one, and how far below the line's baseline the second one.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-cjk-layout prints its runs of eastAsianLayout
+//     combine at 11 points as two lines of 5.5 points in MS Mincho, their
+//     baselines 5.5 points above and 1.5 below the line's.
+//   - probe, docx: vert-horizontal-in-vertical-m15 (compatibility mode
+//     15), printed by Word for the web, sets "二行で一行" of combine at 11
+//     points in a tbRl section as two columns of 5.5 points 7.0 apart,
+//     the first, "二行で", at the right, about the column's middle.
+const (
+	twoLinesPitch = 7.0 / 11
+	twoLinesDrop  = 1.5 / 11
+)
+
+// twoLinesBrackets are the characters Word sets around two lines in one
+// (17.18.8 ST_CombineBrackets), by the value that names them.
+//
+// # Corpus evidence
+//
+//   - litho/docx: intl-cjk-layout prints combineBrackets round, square
+//     and curly as "(" and ")", "[" and "]", "{" and "}" in the run's
+//     Latin face at its full size, about the two lines.
+var twoLinesBrackets = map[string][2]string{
+	"round":  {"(", ")"},
+	"square": {"[", "]"},
+	"curly":  {"{", "}"},
+}
+
+// twoLines builds the run r of eastAsianLayout combine (ECMA-376 Part 1,
+// 17.3.2.10) as Word sets two lines in one: its text cut in two, the first
+// half the longer by a character when the count is odd, each at half the
+// run's size, the first over the second as a ruby's annotation over its
+// base, from the start of both ([twoLinesPitch], [twoLinesDrop]), between
+// the brackets combineBrackets names at the run's full size
+// ([twoLinesBrackets]). In a vertical line the first stands at the right.
+// The run's text, in its order, is the actual text a reader reads. st is
+// the run's style. Each run is two lines of its own, runs that share the
+// layout's id included. It reports false, building nothing, for a run of
+// anything but text or of a single character.
+func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lineMult float64, st *css.Style, lang string, sink *inlineSink) bool {
+	var text strings.Builder
+	for _, c := range r.Kids() {
+		switch {
+		case c.Is(w, "rPr"):
+		case c.Is(w, "t"):
+			text.WriteString(wordText(c))
+		default:
+			return false
+		}
+	}
+	runes := []rune(strings.ToValidUTF8(text.String(), "�"))
+	if len(runes) < 2 {
+		return false
+	}
+	half := props
+	size := st.FontSize / 2
+	half.size, half.sizeCs = &size, &size
+	hs := inlineOf(ps)
+	d.applyRun(&hs, half, lineMult)
+	hs.TextCombineUpright = css.CombineNone
+	small := d.share(&hs)
+	if props.langEastAsia != nil {
+		lang = *props.langEastAsia
+	}
+	cut := (len(runes) + 1) / 2
+	rs := hs
+	rs.Display = css.Ruby
+	rs.RubyAlign = css.RubyStart
+	rs.RubyRaised, rs.RubyRaise = true, float32(twoLinesPitch*st.FontSize)
+	rs.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(-twoLinesDrop * st.FontSize)}
+	ts := hs
+	ts.Display = css.RubyText
+	first := &layout.Node{Kind: layout.Text, Style: small, Text: string(runes[:cut])}
+	second := &layout.Node{Kind: layout.Text, Style: small, Text: string(runes[cut:])}
+	ruby := &layout.Node{Kind: layout.Element, Style: d.share(&rs), Lang: lang, Children: []*layout.Node{
+		second,
+		{Kind: layout.Element, Style: d.share(&ts), Role: "RT", Children: []*layout.Node{first}},
+	}}
+	// A reader reads the run's text in its order, which the ruby's base
+	// before its annotation is not.
+	el := &layout.Node{Kind: layout.Element, Style: st, Lang: lang}
+	var pair [2]string
+	bracketed := false
+	if props.brackets != nil {
+		pair, bracketed = twoLinesBrackets[*props.brackets]
+	}
+	if bracketed {
+		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: st, Text: pair[0]})
+	}
+	el.Children = append(el.Children, ruby)
+	if bracketed {
+		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: st, Text: pair[1]})
+	}
+	el.ActualText = pair[0] + string(runes) + pair[1]
+	sink.markRun(el, props, ps)
+	sink.add(el)
+	return true
 }
 
 // ruby builds a w:ruby (ECMA-376 Part 1, 17.3.3.25): the runs of its

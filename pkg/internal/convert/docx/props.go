@@ -63,6 +63,11 @@ type runProps struct {
 	// combine sets the run's text, in a vertical line, as one character
 	// standing upright (17.3.2.10 eastAsianLayout vert).
 	combine *bool
+	// twoLines sets the run's text as two lines in one (17.3.2.10
+	// eastAsianLayout combine), brackets the brackets around them
+	// (combineBrackets, 17.18.8 ST_CombineBrackets).
+	twoLines *bool
+	brackets *string
 	// glow, textShadow and reflection are the run's text effects (MS-DOCX,
 	// 2.6.1 w14:glow, w14:shadow, w14:reflection), each nil when unset.
 	glow       *css.OfficeGlow
@@ -112,6 +117,7 @@ func (r runProps) merge(o *runProps) runProps {
 		{&r.rtl, &o.rtl},
 		{&r.specVanish, &o.specVanish},
 		{&r.combine, &o.combine},
+		{&r.twoLines, &o.twoLines},
 		{&r.boldCs, &o.boldCs},
 		{&r.italicCs, &o.italicCs},
 		{&r.cs, &o.cs},
@@ -129,7 +135,7 @@ func (r runProps) merge(o *runProps) runProps {
 		}
 	}
 	for _, p := range []struct{ dst, src **string }{
-		{&r.vertAlign, &o.vertAlign}, {&r.lang, &o.lang}, {&r.langEastAsia, &o.langEastAsia}, {&r.langBidi, &o.langBidi},
+		{&r.vertAlign, &o.vertAlign}, {&r.brackets, &o.brackets}, {&r.lang, &o.lang}, {&r.langEastAsia, &o.langEastAsia}, {&r.langBidi, &o.langBidi},
 	} {
 		if *p.src != nil {
 			*p.dst = *p.src
@@ -275,6 +281,12 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 		case "eastAsianLayout":
 			if v, ok := c.Attr("vert"); ok {
 				r.combine = new(ooxml.OnOff(v, true))
+			}
+			if v, ok := c.Attr("combine"); ok {
+				r.twoLines = new(ooxml.OnOff(v, true))
+			}
+			if v, ok := c.Attr("combineBrackets"); ok {
+				r.brackets = new(v)
 			}
 		case "lang":
 			if hasVal {

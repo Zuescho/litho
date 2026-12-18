@@ -566,7 +566,8 @@ func TestRunKerning(t *testing.T) {
 
 // TestRunCombine checks that a run of eastAsianLayout vert (17.3.2.10)
 // combines its text upright, its style's own or its paragraph style's,
-// and that vert off or another attribute alone combines nothing.
+// and that vert off combines nothing (combine alone: see
+// TestTwoLines_BuildsRubyOfHalves).
 //
 // # Corpus evidence
 //
@@ -584,7 +585,6 @@ func TestRunCombine(t *testing.T) {
 		{"vert", `<w:eastAsianLayout w:id="10" w:vert="1"/>`, css.CombineAll},
 		{"vert on", `<w:eastAsianLayout w:vert="on"/>`, css.CombineAll},
 		{"vert off", `<w:eastAsianLayout w:vert="0"/>`, css.CombineNone},
-		{"combine alone", `<w:eastAsianLayout w:id="2" w:combine="1"/>`, css.CombineNone},
 		{"style", `<w:rStyle w:val="TCY"/>`, css.CombineAll},
 		{"style turned off", `<w:rStyle w:val="TCY"/><w:eastAsianLayout w:vert="false"/>`, css.CombineNone},
 	} {
