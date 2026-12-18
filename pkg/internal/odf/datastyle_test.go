@@ -159,3 +159,27 @@ func TestDataStyles_LocaleDecides(t *testing.T) {
 		}
 	}
 }
+
+func TestDataStyles_NatNum(t *testing.T) {
+	tests := []struct{ name, xml, want string }{
+		{"T1", `<number:number-style style:name="T1" number:language="th" number:country="TH" number:transliteration-format="๑" number:transliteration-language="th" number:transliteration-country="TH" number:transliteration-style="short"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`, "[NatNum1][$-41E]0.00"},
+		{"T2", `<number:number-style style:name="T2" number:transliteration-format="1" number:transliteration-language="th" number:transliteration-country="TH"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`, "0.00"},
+		{"T3", `<number:number-style style:name="T3" number:transliteration-format="๑" number:transliteration-language="xx" number:transliteration-country="YY"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`, "0.00"},
+		{"T4", `<number:number-style style:name="T4" number:transliteration-format="一" number:transliteration-language="ja" number:transliteration-country="JP"><number:number number:decimal-places="2" number:min-integer-digits="1"/></number:number-style>`, "0.00"},
+	}
+	var styles string
+	for _, tt := range tests {
+		styles += tt.xml
+	}
+	doc := `<office:document ` + ns + ` xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"><office:styles>` + styles + `</office:styles></office:document>`
+	p, err := Open(context.Background(), []byte(doc), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := NewDataStyles(p)
+	for _, tt := range tests {
+		if got := ds.Code(ScopeContent, tt.name); got != tt.want {
+			t.Errorf("%s = %s, want %s", tt.name, got, tt.want)
+		}
+	}
+}

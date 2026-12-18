@@ -29,6 +29,21 @@ func excelDigitZero(system uint64) rune {
 	return 0
 }
 
+// calcNatNumZero returns the zero of the digits Calc writes a section of
+// [NatNum level] in, in the locale of Windows identifier lcid; 0 for the
+// Western digits and for a pair no reference prints.
+//
+// # Corpus evidence
+//
+//   - libreoffice/ods: sc/bug-fixes.ods prints 1 in a style of two decimals
+//     whose transliteration-format is ๑ in th-TH as ๑.๐๐.
+func calcNatNumZero(level uint8, lcid uint16) rune {
+	if level == 1 && lcid == 0x041E {
+		return '๐'
+	}
+	return 0
+}
+
 // nativeDigits writes r's ASCII digits as the digits from zero, moving
 // its fill and blanks with the bytes they gain.
 func (r *Result) nativeDigits(zero rune) {

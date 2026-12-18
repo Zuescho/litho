@@ -813,3 +813,22 @@ func TestFormat_JapaneseEra(t *testing.T) {
 		t.Errorf("Calc: %q, want Gge 2026", got)
 	}
 }
+
+func TestFormat_CalcNatNum(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{
+		{"[NatNum1][$-41E]0.00", "๑.๐๐"},
+		{"[NatNum1][$-411]0.00", "1.00"},
+		{"[NatNum1]0.00", "1.00"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Apply(Value{Kind: Number, Number: 1}).Text; got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.code, got, tc.want)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: 1}).Text; got != "1.00" {
+			t.Errorf("%s by Excel: %q, want 1.00", tc.code, got)
+		}
+	}
+}

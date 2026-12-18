@@ -125,6 +125,9 @@ type section struct {
 	// native is the zero of the digits a locale tag's number system
 	// writes under excel ([excelDigitZero]), 0 for Western digits.
 	native rune
+	// natnum is the N of a [NatNumN] tag, 0 for none: Calc writes the
+	// section in native digits by it ([calcNatNumZero]).
+	natnum uint8
 	// buddhist counts the years of the Thai Buddhist calendar under excel
 	// ([excelBuddhist]).
 	buddhist bool
@@ -446,7 +449,12 @@ func (s *section) bracket(b string, lit func(string)) error {
 			s.dbnum = n[0] - '0'
 		}
 		return nil
-	case u[0] == '~' || strings.HasPrefix(u, "NATNUM"):
+	case strings.HasPrefix(u, "NATNUM"):
+		if n := u[len("NATNUM"):]; len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
+			s.natnum = n[0] - '0'
+		}
+		return nil
+	case u[0] == '~':
 		return nil
 	}
 	if c, ok := namedColors[u]; ok {

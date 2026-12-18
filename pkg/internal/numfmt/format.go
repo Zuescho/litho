@@ -473,6 +473,8 @@ func (f *Format) Apply(v Value) Result {
 	r := s.number(x, i == 0)
 	if s.excel {
 		r.nativeDigits(s.native)
+	} else if s.natnum != 0 && s.loc != nil {
+		r.nativeDigits(calcNatNumZero(s.natnum, s.loc.lcid))
 	}
 	if s.color != nil {
 		r.Color, r.HasColor = *s.color, true

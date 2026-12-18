@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/numfmt"
@@ -285,6 +287,7 @@ func (d *DataStyles) sectionCode(el *Element) string {
 	if kind == "boolean-style" {
 		return `"TRUE";"TRUE";"FALSE"`
 	}
+	b.WriteString(natNumCode(el))
 	if index, ok := defaultDateIndex(el); ok {
 		if code := numfmt.FormatIndexCode(d.styleLocale(el), index); code != "" {
 			return code
@@ -711,6 +714,26 @@ var lcids = map[string]int{
 	"pl-PL": 0x415, "cs-CZ": 0x405, "hu-HU": 0x40e, "ru-RU": 0x419, "uk-UA": 0x422, "tr-TR": 0x41f,
 	"el-GR": 0x408, "ja-JP": 0x411, "zh-CN": 0x804, "zh-TW": 0x404, "ko-KR": 0x412, "he-IL": 0x40d,
 	"ar-SA": 0x401, "hi-IN": 0x439, "th-TH": 0x41e,
+}
+
+// natNumCode translates the number:transliteration-format of a data
+// style (ODF 1.3, Part 3, 19.360) that names a script's own digit one,
+// "๑", to Calc's [NatNum1], the native digits, and the locale tag of its
+// number:transliteration-language and number:transliteration-country:
+// "[NatNum1][$-41E]". "" for a style that keeps its digits ("1"), one
+// whose format names another numeral system, and one whose
+// transliteration locale the table lacks.
+func natNumCode(el *Element) string {
+	r, size := utf8.DecodeRuneInString(el.A(NSNumber, "transliteration-format"))
+	if size == 0 || r < utf8.RuneSelf || r == '１' || !unicode.IsDigit(r) || !unicode.IsDigit(r-1) || unicode.IsDigit(r-2) {
+		return ""
+	}
+	tag := el.A(NSNumber, "transliteration-language") + "-" + el.A(NSNumber, "transliteration-country")
+	id, ok := lcids[tag]
+	if !ok {
+		return ""
+	}
+	return "[NatNum1][$-" + strings.ToUpper(strconv.FormatInt(int64(id), 16)) + "]"
 }
 
 // currencyCode translates number:currency-symbol (ODF 1.3, Part 3,
