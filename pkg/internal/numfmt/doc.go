@@ -48,8 +48,9 @@
 // East Asian numerals Excel prints for that tag and the section's locale;
 // the number system byte of a locale tag ([$-2000000]) writes its native
 // digits, its calendar byte the Thai Buddhist years ([$-7041E]); and a
-// section in ja-JP or in no locale of its own reads g, gg, ggg, e and ee
-// as the Japanese era and the year in it. Elsewhere, [NatNum1] writes a
+// section in ja-JP or under a [$] tag reads g, gg, ggg, e and ee as the
+// Japanese era and the year in it, where another section writes no era
+// and the year. Elsewhere, [NatNum1] writes a
 // th-TH section in Thai digits.
 //
 // Not supported: the calendar and numeral system tags ([~buddhist],

@@ -895,8 +895,10 @@ func TestFormat_JapaneseEra(t *testing.T) {
 		{"[$-411]ggge", 4594, "明治45"},
 		{"[$-411]ggge", 4595, "大正1"},
 		{`[$]ggge"年"m"月"d"日"`, 45440, "令和6年5月28日"},
-		// In another locale, g and e are literals.
-		{"[$-409]ge yyyy", 46335, "ge 2026"},
+		// In another locale, g writes nothing and e the year.
+		{"[$-404]e", 1, "1900"},
+		{"[$-412]e", 1, "1900"},
+		{"ge", 1, "1900"},
 	} {
 		f, err := Parse(tc.code)
 		if err != nil {

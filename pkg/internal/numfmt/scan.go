@@ -60,7 +60,8 @@ const (
 	kElapsedSecond
 	// kEra is the Japanese era, g its letter, gg the first character of
 	// its name, ggg its name; kEraYear the year in the era, ee in two
-	// digits ([japaneseEras]).
+	// digits ([japaneseEras]). Outside the era's sections, Excel writes
+	// no era and the year ([section.eraSection]).
 	kEra
 	kEraYear
 )
@@ -110,6 +111,8 @@ type section struct {
 	// [Format.WithLocale] keeps.
 	loc    *localeData
 	tagged bool
+	// bareTag reports a [$] tag, which names no locale.
+	bareTag bool
 	// system is the system format its tag stands for, [$-F800] or
 	// [$-F400], 0 for none: [Format.WithLocale] replaces it by the
 	// locale's.
@@ -357,7 +360,7 @@ func scanSection(src string) (*section, error) {
 			}
 			s.toks = append(s.toks, token{kind: tDate, key: k, n: n})
 			i += n
-		case (upper[i] == 'G' || upper[i] == 'E') && s.eraSection():
+		case upper[i] == 'G' || upper[i] == 'E':
 			n := 1
 			for i+n < len(src) && upper[i+n] == upper[i] {
 				n++
@@ -420,6 +423,8 @@ func (s *section) bracket(b string, lit func(string)) error {
 		sym, id, _ := strings.Cut(b[strings.IndexByte(b, '$')+1:], "-")
 		if sym != "" {
 			lit(sym)
+		} else if strings.TrimSpace(id) == "" {
+			s.bareTag = true
 		} else if n, err := strconv.ParseUint(strings.TrimSpace(id), 16, 32); err == nil {
 			if d := localeOfLCID(n); d != nil {
 				s.loc, s.tagged = d, true

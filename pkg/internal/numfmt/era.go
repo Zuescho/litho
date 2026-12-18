@@ -39,7 +39,8 @@ func eraOf(year int, month time.Month, day int) (japaneseEra, int, bool) {
 }
 
 // eraSection reports a section where Excel reads g and e as the Japanese
-// era keywords: one in the ja-JP locale, or in no locale of its own.
+// era keywords: one in the ja-JP locale, or under a [$] tag naming no
+// locale. Elsewhere g writes nothing and e the Gregorian year.
 //
 // # Corpus evidence
 //
@@ -47,6 +48,8 @@ func eraOf(year int, month time.Month, day int) (japaneseEra, int, bool) {
 //     [$-ja-JP]ggge"年"m"月"d"日" as 令和8年11月9日.
 //   - libreoffice/xlsx: sc/tdf161301.xlsx prints May 28, 2024 in
 //     [$]ggge"年"m"月"d"日" as 令和6年5月28日.
+//   - probe, xlsx: x79-era prints January 1, 1900 in [$-404]e, [$-412]e
+//     and ge, the last with no locale tag, as 1900.
 func (s *section) eraSection() bool {
-	return s.loc == nil || s.loc.lcid == 0x0411
+	return s.bareTag || s.loc != nil && s.loc.lcid == 0x0411
 }

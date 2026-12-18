@@ -393,6 +393,10 @@ func (s *section) date(x float64, first bool) Result {
 					// names, which numfmt does not follow: the letters
 					// stay as written.
 					b.WriteString(t.text)
+				case !s.eraSection():
+					if t.key == kEraYear {
+						pad(int64(year), 4)
+					}
 				case !ok:
 				case t.key == kEraYear:
 					pad(int64(ey), min(t.n, 2))
