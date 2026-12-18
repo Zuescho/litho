@@ -2044,11 +2044,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 // as ideographs; rightVertical is centred. The runs of the annotation
 // take the size w:hps states (17.3.3, Phonetic Guide Text Font Size),
 // whatever their own w:sz says; those of the base keep their own sizes,
-// which w:hpsBaseText repeats. The annotation's baseline sits w:hpsRaise
-// above the base's (17.3.3, Distance Between Phonetic Guide Text and
-// Phonetic Guide Base Text), and the line holds it as a run raised so far
-// ([css.Office.RubyRaise]); without w:hpsRaise it sits on the base's em
-// box, as CSS places it.
+// which w:hpsBaseText repeats. The annotation's baseline sits the raise
+// [rubyRaise] returns above the base's, and the line holds it as a run
+// raised so far ([css.Office.RubyRaised]).
 //
 // # Corpus evidence
 //
@@ -2109,15 +2107,43 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	}
 	rs.Display = css.Ruby
 	rs.RubyAlign = align
-	if v, ok := ooxml.Measure(attrOr(pr.Child(w, "hpsRaise"), "val"), 0.5); ok && v > 0 {
-		rs.RubyRaise = float32(min(v, maxFontSize))
-	}
+	rs.RubyRaised, rs.RubyRaise = true, float32(rubyRaise(pr, rs.FontSize))
 	ts := rs
 	ts.Display = css.RubyText
 	// The annotation is an RT, so that its runs tag inside it and not as
 	// Spans of the Ruby (ISO 32005, Table 5).
 	base = append(base, &layout.Node{Kind: layout.Element, Style: d.share(&ts), Role: "RT", Children: annot})
 	sink.add(&layout.Node{Kind: layout.Element, Style: d.share(&rs), Children: base})
+}
+
+// rubyRaise returns the raise in points of the phonetic guide of the
+// w:rubyPr pr over a base of size points (ECMA-376 Part 1, 17.3.3,
+// Distance Between Phonetic Guide Text and Phonetic Guide Base Text): its
+// w:hpsRaise, in half-points, or without one 2 half-points below the
+// w:hpsBaseText, the base's size where that is missing too, as Word's
+// dialog writes it; Word raises a guide by whole points, the half-point
+// of an odd value dropped.
+//
+// # Corpus evidence
+//
+//   - probe, docx: ruby-lines.docx, printed by Word for the web
+//     (compatibility mode 15): a guide of hpsRaise 19 sits 9 points above
+//     its 10.5 point base on every spacing, hpsRaise 30 and 38 15 and 19
+//     points above theirs.
+//   - probe, docx: ruby-faces.docx, same print: hpsRaise 0 puts the guide
+//     on the base's baseline, 60 30 points up, and a ruby stating no
+//     hpsRaise over a 10.5 point base, hpsBaseText 21, sits 9 up.
+//   - litho/docx: intl-ruby, hpsRaise 20 and 46 under hpsBaseText 22 and
+//     48, 10 and 23 points up.
+func rubyRaise(pr *ooxml.Element, size float64) float64 {
+	raise, ok := ooxml.Measure(attrOr(pr.Child(w, "hpsRaise"), "val"), 0.5)
+	if !ok {
+		if v, ok := ooxml.Measure(attrOr(pr.Child(w, "hpsBaseText"), "val"), 0.5); ok && v > 0 {
+			size = v
+		}
+		raise = size - 1
+	}
+	return min(math.Floor(max(raise, 0)), maxFontSize)
 }
 
 // symbol returns the character of a w:sym (17.3.3.30): its char in its

@@ -2426,6 +2426,9 @@ func equalOffice(a, b *Office) bool {
 	if a.ExactOpenSides != b.ExactOpenSides {
 		return false
 	}
+	if a.RubyRaised != b.RubyRaised {
+		return false
+	}
 	if uint64(math.Float32bits(a.RubyRaise)) != uint64(math.Float32bits(b.RubyRaise)) {
 		return false
 	}
@@ -2534,6 +2537,7 @@ func hashOffice(h uint64, x *Office) uint64 {
 	h = mix(h, math.Float64bits(x.PageTop))
 	h = mixBool(h, x.ExactHeight)
 	h = mixBool(h, x.ExactOpenSides)
+	h = mixBool(h, x.RubyRaised)
 	h = mix(h, uint64(math.Float32bits(x.RubyRaise)))
 	for i1 := range x.BreakBorders {
 		h = hashBorder(h, &x.BreakBorders[i1])

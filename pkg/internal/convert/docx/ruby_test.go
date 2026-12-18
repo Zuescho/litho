@@ -133,3 +133,32 @@ func TestRuby_RaisesTextByHpsRaise(t *testing.T) {
 		t.Errorf("raising the ruby text 5 points more lowers the next line by %.2f points, want 10", got)
 	}
 }
+
+// TestRuby_RaiseInWholePoints locks the raise of Word's ruby text: its
+// w:hpsRaise in whole points, an odd half-point dropped, 0 on the base's
+// baseline, and without w:hpsRaise 2 half-points below w:hpsBaseText, or
+// below the base's size when that is missing too.
+func TestRuby_RaiseInWholePoints(t *testing.T) {
+	for _, c := range []struct {
+		pr   string
+		want float32
+	}{
+		{`<w:hpsRaise w:val="19"/><w:hpsBaseText w:val="21"/>`, 9},
+		{`<w:hpsRaise w:val="30"/>`, 15},
+		{`<w:hpsRaise w:val="0"/>`, 0},
+		{`<w:hpsBaseText w:val="21"/>`, 9},
+		{`<w:hpsBaseText w:val="30"/>`, 14},
+		{``, 11},
+	} {
+		body := `<w:p><w:r><w:ruby><w:rubyPr><w:hps w:val="10"/>` + c.pr + `</w:rubyPr>` +
+			`<w:rt><w:r><w:t>ab</w:t></w:r></w:rt>` +
+			`<w:rubyBase><w:r><w:rPr><w:sz w:val="24"/></w:rPr><w:t>XY</w:t></w:r></w:rubyBase></w:ruby></w:r></w:p>`
+		rubies := find(build(t, body, nil).root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Ruby })
+		if len(rubies) != 1 {
+			t.Fatalf("%s: %d ruby containers, want 1", c.pr, len(rubies))
+		}
+		if st := rubies[0].Style; !st.RubyRaised || st.RubyRaise != c.want {
+			t.Errorf("%s: raised %v by %v points, want true and %v", c.pr, st.RubyRaised, st.RubyRaise, c.want)
+		}
+	}
+}

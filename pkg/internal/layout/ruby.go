@@ -40,7 +40,7 @@ type rubyCol struct {
 	// under them is room an annotation of the line before or after may
 	// take.
 	textAbove, textBelow float64
-	// raised reports a column of [css.Office.RubyRaise], whose box spans
+	// raised reports a column of [css.Office.RubyRaised], whose box spans
 	// the base's glyph runs and its raised annotation, and counts in its
 	// line's height as a glyph run does.
 	raised bool
@@ -270,8 +270,8 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 		}
 	}
 	overTop, underBottom := inTop, inBottom
-	if raise := float64(r.container.st.RubyRaise); raise > 0 && r.ann != nil && len(r.ann.lines) > 0 {
-		e.raiseRuby(a, r, bl, raise)
+	if st := r.container.st; st.RubyRaised && r.ann != nil && len(r.ann.lines) > 0 {
+		e.raiseRuby(a, r, bl, float64(st.RubyRaise))
 		return
 	}
 	if ann := r.ann; ann != nil && len(ann.lines) > 0 {
@@ -334,6 +334,12 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 //     baseline 24.28 points below the line's top (24.18 by the rule):
 //     the guide counts in the line's height. integration/stress019.docx
 //     (compatibility mode 14) raises its 5 point guides 9 points.
+//   - probe, docx: ruby-faces.docx, printed by Word for the web
+//     (compatibility mode 15): a guide of hpsRaise 0 sits on its base's
+//     baseline and leaves its line as tall as a plain one (13.5 points
+//     from the plain line before, as between plain lines); one of
+//     hpsRaise 60 sits 30 points up and its line 38.3 points below the
+//     plain line before (litho 38.2).
 func (e *engine) raiseRuby(a *box, r *rubyCol, bl, raise float64) {
 	ann := r.ann
 	abl, _ := firstBaseline(ann)

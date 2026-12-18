@@ -422,15 +422,19 @@ type Office struct {
 	// content at its top and bottom alone, their text running past their
 	// sides, as Word prints a row of an exact height.
 	ExactOpenSides bool
-	// RubyRaise, set on a ruby container, places its annotations as Word
+	// RubyRaised, set on a ruby container, places its annotations as Word
 	// places a phonetic guide (ECMA-376 Part 1, 17.3.3 hpsRaise): the
-	// annotation's baseline RubyRaise points above the base's, and the
-	// column counting in its line's height as a glyph run raised so far
-	// would, the annotation's ascent above that baseline, the base's
-	// glyph runs below it, where a line of Word's rules is spaced in
-	// proportion to it. 0 places the annotations by the CSS rules. No CSS
-	// property sets it. It is a float32, placed in the padding after
+	// annotation's baseline [Office.RubyRaise] points above the base's, on
+	// it at 0, and the column counting in its line's height as a glyph run
+	// raised so far would, the annotation's ascent above that baseline,
+	// the base's glyph runs below it, where a line of Word's rules is
+	// spaced in proportion to it. False places the annotations by the CSS
+	// rules. No CSS property sets it; it sits in the padding after
 	// ExactOpenSides, to keep Style in its size class.
+	RubyRaised bool
+	// RubyRaise is the raise of [Office.RubyRaised] in points. It is a
+	// float32, placed in the padding after ExactOpenSides, to keep Style
+	// in its size class.
 	RubyRaise float32
 	// BreakBorders are the top and bottom borders, index 0 and 1, a table
 	// cell takes where a page break between rows cuts its table: Word
