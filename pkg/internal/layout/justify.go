@@ -556,7 +556,19 @@ const shrinkWordOverflow = 1.0 / 3
 // of the word and the spaces before it, or under Writer's rules
 // (css.Office.WriterLines) when Writer's weighing takes it
 // ([writerShrinks]). It takes one word at most, and none from a line
-// holding a tab.
+// holding a tab. The separators that give up room are those inside the
+// line, with the one before the next word when the line breaks at a
+// separator; under Writer's rules that one always counts.
+//
+// # Corpus evidence
+//
+//   - probe, docx: cjk-justify (compatibility mode 15), justified lines
+//     of Calibri 11 words and SimSun 11 ideographs, which break between
+//     ideographs: Word takes one more ideograph that reaches 0.76 and
+//     0.8 points past the line's end beside four 2.49-point spaces
+//     ("B. lines grid, distribute:", "A. lines grid, both:"), and none
+//     that reaches 2.72 or 2.75 past ("B. no grid, distribute:", "A. no
+//     grid, both:"), more than the 2.19 their four spaces give up.
 func (e *engine) shrinkBreak(p *ifcPara, w []float64, start, end int, x0, avail float64, root *box, org float64) int {
 	spaces, space := 0, 0.0
 	for i := start; i < end; i++ {
@@ -568,13 +580,21 @@ func (e *engine) shrinkBreak(p *ifcPara, w []float64, start, end int, x0, avail 
 			space = w[i]
 		}
 	}
+	atSpace := false
 	for i := end - 1; i >= start && p.p.Rune(i) == ' '; i-- {
 		spaces--
+		atSpace = true
 	}
 	if spaces <= 0 || space <= 0 {
 		return end
 	}
-	more := float64(root.st.JustifyShrink * space * float64(spaces+1))
+	// The separator the break follows comes inside the line with the next
+	// word.
+	give := spaces
+	if atSpace || root.st.WriterLines {
+		give++
+	}
+	more := float64(root.st.JustifyShrink * space * float64(give))
 	end2, fits := e.breakLineIn(p, w, start, x0, avail+more, root, org)
 	if !fits || end2 <= end {
 		return end

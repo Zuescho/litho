@@ -7,7 +7,8 @@ import (
 )
 
 // TestJustifyShrink lets a justified line take the word that fits once its
-// spaces, and the one before that word, give up their JustifyShrink share,
+// spaces, and the one before that word if the line breaks at it, give up
+// their JustifyShrink share,
 // when no more than a third of the word and its space reaches past the
 // line's end, and
 // shrinks the spaces to fit; a line with no room even so, a word reaching
@@ -32,6 +33,10 @@ func TestJustifyShrink(t *testing.T) {
 		{"word fits", "a a a a a a bb cc", 131, css.AlignJustify, "a a a a a a bb", nil},
 		{"word reaches", "a a a a a a bb cc", 129, css.AlignJustify, "a a a a a a", nil},
 		{"tab", "aa\tbb cc dd", 76, css.AlignJustify, "aabb", nil},
+		// "a 一二" is 40px: a break between ideographs has no space before
+		// the next unit, and the one inner space gives up 2.5px.
+		{"ideograph within the inner spaces", "a \u4e00\u4e8c\u4e09", 38, css.AlignJustify, "a \u4e00\u4e8c", nil},
+		{"ideograph past the inner spaces", "a \u4e00\u4e8c\u4e09", 37, css.AlignJustify, "a \u4e00", nil},
 		{"start", "aa bb cc dd", 76, css.AlignStart, "aa bb", nil},
 	}
 	for _, tt := range tests {
