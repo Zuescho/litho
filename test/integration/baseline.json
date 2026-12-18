@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T10:27:05Z",
+  "captured_at": "2026-12-18T11:41:17Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -32457,7 +32457,7 @@
               "text_f1": 1
             },
             "odfexport/ruby-position.odt": {
-              "layout": 0.902,
+              "layout": 0.9292,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54851,8 +54851,8 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 171,
-          "mismatched": 3,
+          "matched": 172,
+          "mismatched": 2,
           "skipped": 21,
           "metrics": {
             "convert_error": 0,
@@ -55881,12 +55881,12 @@
               "text_f1": 0.9406
             },
             "para-text-alignment": {
-              "layout": 0.6294,
+              "layout": 0.9429,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.8995
+              "strict": 1,
+              "text_f1": 0.9858
             },
             "run-highlight-shading": {
               "layout": 0.8563,
