@@ -90,7 +90,9 @@ func TestPageRangeOrder_WritesWhatTheCountResolves(t *testing.T) {
 func TestConvert_TextSelectionHoldsOnlyWhatItsOrderNeeds(t *testing.T) {
 	t.Parallel()
 	dir := convertFontDir(t)
-	src := strings.Repeat(strings.Repeat("The committee discusses the annual budget in great detail. ", 10)+"\n", 2000)
+	// Three hundred paragraphs lay out 47 pages: a selection that holds
+	// every page holds six times what the conversion without one does.
+	src := strings.Repeat(strings.Repeat("The committee discusses the annual budget in great detail. ", 10)+"\n", 300)
 	peakOf := func(opts ...TextOption) (int64, int) {
 		peak, pages := budgetPeak(t, func(l *slog.Logger) *Conversion {
 			return FromText(strings.NewReader(src), append([]TextOption{WithConvertFontDirs(dir), WithConvertLogger(l)}, opts...)...)
