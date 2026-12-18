@@ -190,7 +190,8 @@ func TestFormatNumber(t *testing.T) {
 		{"hindiAlpha1Period", 4, "घ.", true},
 		{"hindiNumPeriod", 4, "४.", true},
 		{"circleNumDbPlain", 4, "④", true},
-		{"circleNumDbPlain", 11, "11", true},
+		{"circleNumDbPlain", 11, "⑪", true},
+		{"circleNumDbPlain", 21, "21", true},
 		{"arabicDbPeriod", 4, "４．", true},
 		{"arabicDbPlain", 12, "１２", true},
 		{"ea1ChsPeriod", 4, "四.", true},
@@ -199,7 +200,7 @@ func TestFormatNumber(t *testing.T) {
 		{"ea1JpnKorPeriod", 9, "九.", true},
 		{"ea1JpnKorPeriod", 10, "一○.", true},
 		{"ea1ChtPlain", 20, "二○", true},
-		{"circleNumWdBlackPlain", 11, "11", false},
+		{"circleNumWdBlackPlain", 11, "\uf08c", true},
 		{"unknownScheme", 2, "2.", false},
 	} {
 		if got, ok := formatNumber(tc.format, tc.n); got != tc.want || ok != tc.ok {
@@ -463,7 +464,8 @@ func TestText_LabelBox(t *testing.T) {
 }
 
 // TestWingdingsCircle checks the Wingdings codes of the circled number
-// schemes, 1 to 10, and none past.
+// schemes, and the circle of each number of the ea-numbering probe as
+// PowerPoint prints it.
 func TestWingdingsCircle(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -476,11 +478,22 @@ func TestWingdingsCircle(t *testing.T) {
 		{"circleNumWdBlackPlain", 4, 0xF08F, true},
 		{"circleNumWdWhitePlain", 1, 0xF081, true},
 		{"circleNumWdWhitePlain", 10, 0xF08A, true},
-		{"circleNumWdWhitePlain", 11, 0, false},
+		{"circleNumWdWhitePlain", 11, 0xF081, true},
+		{"circleNumWdWhitePlain", 0, 0, false},
 		{"circleNumDbPlain", 1, 0, false},
 	} {
 		if got, ok := wingdingsCircle(tc.format, tc.n); got != tc.want || ok != tc.ok {
 			t.Errorf("wingdingsCircle(%q, %d) = %U, %v; want %U, %v", tc.format, tc.n, got, ok, tc.want, tc.ok)
+		}
+	}
+	at := []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 99, 100, 101, 1000, 10000}
+	printed := []rune{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5, 9, 10, 1, 10, 10}
+	for i, n := range at {
+		if got, _ := wingdingsCircle("circleNumWdBlackPlain", n); got != 0xF08B+printed[i] {
+			t.Errorf("black circle of %d is %U, want %U", n, got, 0xF08B+printed[i])
+		}
+		if got, _ := wingdingsCircle("circleNumWdWhitePlain", n); got != 0xF080+printed[i] {
+			t.Errorf("white circle of %d is %U, want %U", n, got, 0xF080+printed[i])
 		}
 	}
 }

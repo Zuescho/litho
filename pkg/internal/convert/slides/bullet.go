@@ -510,9 +510,9 @@ func isASCII(s string) bool {
 //     romanUc;
 //   - arabicDb: Arabic numbers in full-width digits, as Word's
 //     decimalFullWidth (17.18.59);
-//   - circleNumDb: the circled numbers ① to ⑩ (U+2460), Arabic numbers
-//     from 11; circleNumWdBlack and circleNumWdWhite are Wingdings'
-//     circled numbers ([wingdingsCircle]);
+//   - circleNumDb: the circled numbers ① to ⑳, Arabic numbers from 21
+//     ([office.Autonumber]); circleNumWdBlack and circleNumWdWhite are
+//     Wingdings' circled numbers ([wingdingsCircle]);
 //   - ea1Chs, ea1Cht, ea1JpnKor and ea1JpnChs: Simplified Chinese,
 //     Traditional Chinese and Japanese or Korean numbers, as PowerPoint
 //     prints them ([office.Autonumber]);
@@ -600,14 +600,9 @@ var autonumSystems = []autonumSystem{
 	{"arabic1", alphabetNumber("arabicAlpha")},
 	{"arabic2", alphabetNumber("arabicAbjad")},
 	{"arabic", func(n int) (string, bool) { return itoa(n), true }},
-	{"circleNumDb", func(n int) (string, bool) {
-		if n >= 1 && n <= 10 {
-			return office.Numeral(n, "decimalEnclosedCircle")
-		}
-		return itoa(n), true
-	}},
-	{"circleNumWdBlack", wingdingsNumber},
-	{"circleNumWdWhite", wingdingsNumber},
+	{"circleNumDb", officeAutonumber("circleNumDb")},
+	{"circleNumWdBlack", wingdingsNumber("circleNumWdBlack")},
+	{"circleNumWdWhite", wingdingsNumber("circleNumWdWhite")},
 	{"ea1Chs", officeAutonumber("ea1Chs")},
 	{"ea1Cht", officeAutonumber("ea1Cht")},
 	{"ea1JpnKor", officeAutonumber("ea1JpnKor")},
@@ -649,19 +644,25 @@ func officeAutonumber(system string) func(int) (string, bool) {
 	return func(n int) (string, bool) { return office.Autonumber(n, system) }
 }
 
-// wingdingsNumber writes the number of a Wingdings circled scheme in
-// Arabic digits, the form it takes where [wingdingsCircle] has no
-// circle for it.
-func wingdingsNumber(n int) (string, bool) {
-	return itoa(n), false
+// wingdingsNumber writes n in the Wingdings circled scheme that starts
+// with system as the private-use code of its circle ([wingdingsCircle]).
+func wingdingsNumber(system string) func(int) (string, bool) {
+	return func(n int) (string, bool) {
+		c, ok := wingdingsCircle(system, n)
+		if !ok {
+			return "", false
+		}
+		return string(c), true
+	}
 }
 
 // wingdingsCircle returns the Wingdings code of the circled number n of
 // the scheme format, circleNumWdBlackPlain or circleNumWdWhitePlain
 // (21.1.10.62): Wingdings' white circled 1 to 10 at 0x81 to 0x8A and
 // black at 0x8C to 0x95, in the private use area at U+F000, as
-// PowerPoint writes them; false past 10, which the clause leaves open,
-// and for other schemes.
+// PowerPoint writes them; past 10 the circles start again, 11 drawn as
+// 1 and 20 as 10, as PowerPoint prints them, where the clause leaves the
+// numbers open. False for n below 1 and for other schemes.
 //
 // # Corpus evidence
 //
@@ -669,10 +670,14 @@ func wingdingsNumber(n int) (string, bool) {
 //     at 1 and 4 as Wingdings' black circled 1 and 4, U+F08C and U+F08F
 //     in the text, circleNumWdWhitePlain as its white ones, U+F081 and
 //     U+F084.
+//   - probe, pptx: ea-numbering prints in PowerPoint both schemes at 11
+//     to 20 as their circled 1 to 10, at 21 to 25 as 1 to 5, at 99, 100,
+//     101, 1000 and 10000 as 9, 10, 1, 10 and 10.
 func wingdingsCircle(format string, n int) (rune, bool) {
-	if n < 1 || n > 10 {
+	if n < 1 {
 		return 0, false
 	}
+	n = (n-1)%10 + 1
 	switch {
 	case strings.HasPrefix(format, "circleNumWdBlack"):
 		return 0xF08B + rune(n), true
