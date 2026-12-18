@@ -388,6 +388,28 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	}
 }
 
+// TestRender_Office3DPieRightAngle holds an Office pie to ignoring
+// right-angled axes: it is drawn with its perspective all the same.
+func TestRender_Office3DPieRightAngle(t *testing.T) {
+	var got [2]typeset.Rect
+	for i, ra := range []bool{false, true} {
+		s := &Series{Values: Data{Values: nums(3, 1), Cached: true}, Fill: &Paint{Color: red}}
+		c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, Depth: 100, Perspective: 120, RightAngle: ra}, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200})
+		for j, p := range paths(frags, red) {
+			if j == 0 {
+				got[i] = drawnBounds(p)
+			} else {
+				got[i] = union(got[i], drawnBounds(p))
+			}
+		}
+	}
+	a, b := got[0], got[1]
+	if math.Abs(a.X-b.X) > 0.01 || math.Abs(a.Y-b.Y) > 0.01 || math.Abs(a.Width-b.Width) > 0.01 || math.Abs(a.Height-b.Height) > 0.01 {
+		t.Errorf("right-angled pie's top %+v, want the perspective pie's %+v", b, a)
+	}
+}
+
 // TestRender_WordCameraPieLabels holds a document's three-dimensional
 // pie, seen without perspective, to wordPieLabel: centred labels
 // officeCentreReach of the radius out along their sector's middle in the

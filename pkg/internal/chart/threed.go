@@ -1466,7 +1466,8 @@ func (rd *renderer) rowLabelStep(p *projection, g *Group, a *Axis, edge float64,
 // Office's camera (cam): the pie is a slab in the turned view's box, seen
 // in perspective. Otherwise it is the tilt: the pie's height over its width
 // and its rim's thickness over its radius, an affine drawing. perspective is
-// the perspective it is drawn with, 0 with right-angled axes.
+// the perspective it is drawn with: Office's pie ignores right-angled axes,
+// the tilt takes them as perspective 0.
 type pie3D struct {
 	tilt, rim   float64
 	perspective float64
@@ -1496,6 +1497,11 @@ type pie3D struct {
 //   - litho/pptx: chart-pie (rotX 30, perspective 30): 0.469; rim 0.233.
 //   - openxmlsdk/pptx: 3D_Pie-O12-PPT-Charts.pptx (rotX 30, perspective 30):
 //     0.478; rim 0.22.
+//   - probe, xlsx and pptx: x65 and p65's pies with right-angled axes at
+//     perspective 0, 30 and 120, Excel and PowerPoint: their silhouettes
+//     139, 135 and 92 pt high, as the same pies' without; drawn with
+//     perspective their top faces lie within 0.10 to 0.72 pt rms of the
+//     print's, without it within 0.10 to 20.6.
 func (rd *renderer) pieView(g *Group) *pie3D {
 	v := rd.c.View3D
 	if v == nil || !g.ThreeD || g.Kind != Pie {
@@ -1503,7 +1509,7 @@ func (rd *renderer) pieView(g *Group) *pie3D {
 	}
 	rx := clampFinite(v.RotX, 0, 90)
 	persp := 0.0
-	if !v.RightAngle {
+	if !v.RightAngle || rd.office() {
 		persp = clampFinite(v.Perspective, 0, 240)
 	}
 	a := rx * math.Pi / 180
