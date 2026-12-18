@@ -370,6 +370,21 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 			t.Errorf("word %v: labelled pie %.2f wide, middle at %.2f; the share gives %.2f at %.2f", word, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
 		}
 	}
+	// A presentation's pie with best-fit labels takes the same share,
+	// whatever the labels' size.
+	c.Word, c.PowerPoint = false, true
+	for _, size := range []float64{10, 18} {
+		c.Groups[0].Series[0].Labels = Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: size, Color: typeset.Black}}
+		frags = Render(context.Background(), ahem(t), c, r)
+		top, rim = paths(frags, red), paths(frags, shade(red, pieRim))
+		if len(top) != 1 || len(rim) != 1 {
+			t.Fatalf("presentation, %v pt: got %d tops and %d rims, want 1 each", size, len(top), len(rim))
+		}
+		lb := union(bounds(top[0]), bounds(rim[0]))
+		if math.Abs(lb.Width-officeLabelledShare*room.Width) > 0.05 || math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) > 0.05 {
+			t.Errorf("presentation, %v pt: labelled pie %.2f wide, middle at %.2f; want %.2f at %.2f", size, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
+		}
+	}
 }
 
 // TestRender_OfficePieLabelNearRim holds a workbook's best-fit pie label to

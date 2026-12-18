@@ -139,11 +139,12 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		// A tilted pie is an ellipse on its rim: its height is its
 		// width times the tilt, plus the rim, so the plot's width bounds
 		// it before its height does.
-		w := plot.Width / 2
+		w, h := float64(plot.Width/2), float64(plot.Height/2)
 		if outside {
 			w = float64((plot.Width-2*maxW)/2) - labelSpacing
+			h -= maxH
 		}
-		r = math.Min(w, (float64(plot.Height/2)-maxH)/(t.tilt+float64(t.rim/2)))
+		r = math.Min(w, h/(t.tilt+float64(t.rim/2)))
 	}
 	r /= 1 + maxExpl
 	if !above(r, 1) {

@@ -138,9 +138,8 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // plane and depth fitted in that room), a pie or doughnut without data
 // labels (officePie, officePie3DRoom: in Excel and PowerPoint for a
 // three-dimensional one), a flat one with labels in a presentation
-// (powerPointPie), or one of a workbook or a document whose labels
-// Office sizes it for (officeLabelledPie) or keeps at its unlabelled size
-// (officeInsidePie). Other labelled pies, Word's
+// (powerPointPie), or one whose labels Office sizes it for
+// (officeLabelledPie) or keeps at its unlabelled size (officeInsidePie). Other labelled pies, Word's
 // three-dimensional pies and radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
@@ -207,12 +206,14 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 }
 
 // officeLabelledPie reports a labelled pie or doughnut group g of a
-// workbook or a document that Office draws at officeLabelledShare of the
-// pie its frame leaves an unlabelled one, centred where that one is:
-// every label the file does not place stands at best fit, at the kind's
-// default or, on a flat pie, outside its end, and one at least does. A
-// label the file places takes no room. Pies of pie and bars of pie keep
-// their own layout; Word's three-dimensional pies keep LibreOffice's.
+// workbook, a document or, three-dimensional, a presentation that Office
+// draws at officeLabelledShare of the pie its frame leaves an unlabelled
+// one, centred where that one is: every label the file does not place
+// stands at best fit, at the kind's default or, on a flat pie, outside
+// its end, and one at least does. A label the file places takes no room.
+// Pies of pie and bars of pie keep their own layout, a presentation's
+// flat pies theirs (powerPointPie), Word's three-dimensional pies
+// LibreOffice's.
 //
 // # Corpus evidence
 //
@@ -231,9 +232,19 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 //   - probe, xlsx: best-fit pies in four frames, 65.2 to 124.5 pt in
 //     radius in Excel, 0.857 to 0.865 of their unlabelled twins; a
 //     three-dimensional one 0.871.
+//   - probe, pptx: eighteen two-sector three-dimensional pies (rotX 30)
+//     in frames 3.0 in square, name and percent labels at best fit in 18
+//     and 10 pt: PowerPoint draws every one 162.4 pt wide, whatever the
+//     labels' size, 0.865 of the 187.8 pt litho draws the unlabelled
+//     pie of the frame; litho shrank them for the labels to 133.8 and
+//     159.0 pt.
+//   - litho/pptx: chart-pie's three-dimensional pie, its labels at best
+//     fit, spans 342.7 to 477.0 pt down the slide in PowerPoint; the
+//     share gives 343.5 to 476.7, where LibreOffice's layout gave 349.2
+//     to 482.1.
 func (rd *renderer) officeLabelledPie(g *Group) bool {
 	c := rd.c
-	if !rd.office() || c.PowerPoint || g.OfPie != nil || (c.Word && rd.pieView(g) != nil) {
+	if !rd.office() || (c.PowerPoint && rd.pieView(g) == nil) || g.OfPie != nil || (c.Word && rd.pieView(g) != nil) {
 		return false
 	}
 	series := g.Series
