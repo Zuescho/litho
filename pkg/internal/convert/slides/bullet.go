@@ -130,7 +130,11 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		var ok bool
 		label, ok = formatNumber(bu.Format, max(number, 1))
 		if !ok {
-			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+" is drawn in Arabic numbers")
+			msg := " is drawn in Arabic numbers"
+			if !isASCII(label) {
+				msg = " is approximated at " + itoa(max(number, 1))
+			}
+			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+msg)
 		}
 		if len(bu.Families) > 0 && !isASCII(label) {
 			rs.Families = numberFamilies(bu.Families, first.Families)
@@ -500,9 +504,8 @@ func isASCII(s string) bool {
 // autonumber scheme format (ECMA-376 Part 1, 21.1.10.62
 // ST_TextAutonumberScheme): the scheme's numeral system, then its
 // punctuation. It reports false for a scheme it does not know, which
-// takes arabicPeriod, and for a number its system writes in a way the
-// clause leaves open, which takes Arabic numbers with the scheme's
-// punctuation.
+// takes arabicPeriod, and for a number whose form PowerPoint's print
+// does not settle, which the scheme's rule writes on.
 //
 // The systems are the clause's:
 //
@@ -516,11 +519,10 @@ func isASCII(s string) bool {
 //   - ea1Chs, ea1Cht, ea1JpnKor and ea1JpnChs: Simplified Chinese,
 //     Traditional Chinese and Japanese or Korean numbers, as PowerPoint
 //     prints them ([office.Autonumber]);
-//   - arabic1 and arabic2: the Arabic alphabet and abjad orders, Word's
-//     arabicAlpha and arabicAbjad; hebrew2: the Hebrew alphabet, Word's
-//     hebrew2; thaiAlpha: the Thai alphabet, Word's thaiLetters;
-//     hindiAlpha and hindiAlpha1: the Hindi vowels and consonants, Word's
-//     sets of अ and क; each open past its alphabet's end;
+//   - arabic1 and arabic2: the Arabic alphabet and abjad orders; hebrew2:
+//     the Hebrew alphabet; thaiAlpha: the Thai alphabet; hindiAlpha and
+//     hindiAlpha1: the Hindi vowels and consonants; each as PowerPoint
+//     prints it ([office.Autonumber]);
 //   - thaiNum and hindiNum: Thai and Devanagari digits.
 //
 // The punctuation: Period a full stop, ParenR a closing parenthesis,
@@ -576,10 +578,10 @@ func formatNumber(format string, n int) (string, bool) {
 	if strings.HasPrefix(rest, "Db") && system.prefix == "arabic" {
 		s, ok = office.Numeral(n, "decimalFullWidth")
 	}
-	if !ok || s == "" {
-		return open + itoa(n) + punct, false
+	if s == "" {
+		s, ok = itoa(n), false
 	}
-	return open + s + punct, true
+	return open + s + punct, ok
 }
 
 // autonumSystem is the numeral system of the autonumber schemes whose
@@ -597,8 +599,8 @@ var autonumSystems = []autonumSystem{
 	{"alphaUc", func(n int) (string, bool) { return letters(n, 'A'), true }},
 	{"romanLc", func(n int) (string, bool) { return strings.ToLower(roman(n)), true }},
 	{"romanUc", func(n int) (string, bool) { return roman(n), true }},
-	{"arabic1", alphabetNumber("arabicAlpha")},
-	{"arabic2", alphabetNumber("arabicAbjad")},
+	{"arabic1", officeAutonumber("arabic1")},
+	{"arabic2", officeAutonumber("arabic2")},
 	{"arabic", func(n int) (string, bool) { return itoa(n), true }},
 	{"circleNumDb", officeAutonumber("circleNumDb")},
 	{"circleNumWdBlack", wingdingsNumber("circleNumWdBlack")},
@@ -607,24 +609,12 @@ var autonumSystems = []autonumSystem{
 	{"ea1Cht", officeAutonumber("ea1Cht")},
 	{"ea1JpnKor", officeAutonumber("ea1JpnKor")},
 	{"ea1JpnChs", officeAutonumber("ea1JpnChs")},
-	{"hebrew2", alphabetNumber("hebrew2")},
-	{"thaiAlpha", alphabetNumber("thaiLetters")},
+	{"hebrew2", officeAutonumber("hebrew2")},
+	{"thaiAlpha", officeAutonumber("thaiAlpha")},
 	{"thaiNum", digitsNumber("thaiNumbers")},
-	{"hindiAlpha1", alphabetNumber("hindiVowels")},
-	{"hindiAlpha", alphabetNumber("hindiConsonants")},
+	{"hindiAlpha1", officeAutonumber("hindiAlpha1")},
+	{"hindiAlpha", officeAutonumber("hindiAlpha")},
 	{"hindiNum", digitsNumber("hindiNumbers")},
-}
-
-// alphabetNumber writes n as the nth letter of Word's alphabetic format,
-// open past the alphabet's end.
-func alphabetNumber(format string) func(int) (string, bool) {
-	return func(n int) (string, bool) {
-		set := office.Alphabet(format)
-		if n < 1 || n > len(set) {
-			return "", false
-		}
-		return set[n-1], true
-	}
 }
 
 // digitsNumber writes n in the decimal digits of Word's positional

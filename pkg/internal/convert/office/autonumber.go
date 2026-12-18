@@ -1,6 +1,10 @@
 package office
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+	"strings"
+)
 
 // Autonumber writes n in the numeral system of the DrawingML automatic
 // numbering schemes whose names start with system (ECMA-376 Part 1,
@@ -24,6 +28,16 @@ import "strconv"
 //     from 21, as Word's decimalEnclosedCircle, where the clause shows ①
 //     to ⑩ alone.
 //
+// The alphabetic systems write the nth letter of their alphabet, then,
+// past its end, the letter once more for each pass through it
+// ([powerPointLetters]): arabic1 and arabic2 Word's arabicAlpha and
+// arabicAbjad, thaiAlpha Word's thaiLetters, hindiAlpha the sixteen
+// Devanagari vowels अ to औ, without Word's अं and अः, hindiAlpha1 the
+// consonants क to ह without the nukta letters ऩ, ऱ and ऴ, which Word's
+// set holds. hebrew2 writes the nth of the 22 letters after one ת for
+// each pass, where Word's hebrew2 writes the ת after the letter. The
+// clause leaves them open past the alphabet's end.
+//
 // # Corpus evidence
 //
 //   - probe, pptx: ea-numbering prints in PowerPoint ea1ChsPlain at 10,
@@ -35,6 +49,11 @@ import "strconv"
 //   - probe, pptx: ea-numbering prints in PowerPoint circleNumDbPlain at 1
 //     to 20 as ① to ⑳, at 21 to 25, 99, 100, 101, 1000 and 10000 in
 //     decimal digits.
+//   - probe, pptx: ea-numbering prints in PowerPoint thaiAlphaPeriod,
+//     arabic1Minus and arabic2Minus at 1 to 25 as the first 25 letters of
+//     Word's sets, at 99 as ดดด, ضضضض and سسسس; hindiAlphaPeriod at 17,
+//     18 and 99 as अअ, आआ and इइइइइइइ; hindiAlpha1Period at 21 and 99 as प
+//     and शशश; hebrew2Minus at 23, 24 and 99 as תא, תב and תתתתכ.
 func Autonumber(n int, system string) (string, bool) {
 	if n < 1 {
 		return "", false
@@ -46,6 +65,8 @@ func Autonumber(n int, system string) (string, bool) {
 		return traditionalChineseAutonumber(n), true
 	case "ea1JpnKor", "ea1JpnChs":
 		return digitByDigit(n, ideographDigits('○')), true
+	case "arabic1", "arabic2", "hebrew2", "thaiAlpha", "hindiAlpha", "hindiAlpha1":
+		return powerPointLetters(n, system), n <= lettersPrinted
 	case "circleNumDb":
 		if n <= 20 {
 			return enclosed(n, 0x2460), true
@@ -68,3 +89,52 @@ func traditionalChineseAutonumber(n int) string {
 	}
 	return digitByDigit(n, digits)
 }
+
+// lettersPrinted is the largest number PowerPoint's print shows in every
+// alphabetic system but 1000 and 10000, which take the wrap of
+// [powerPointLetters]: past it the wrap rests on those two numbers alone.
+const lettersPrinted = 101
+
+// powerPointLetters writes n >= 1 in the alphabetic system of
+// [Autonumber]: the letter (n-1) mod L of its alphabet of L letters,
+// (n-1)/L + 1 times, hebrew2's ת (n-1)/L times before the letter.
+// PowerPoint first takes n past 780, for Thai and Devanagari, or 392,
+// for Arabic and Hebrew, back to the start, as its print of 1000 and
+// 10000 shows: 1000 as the 220th and 216th label, 10000 as the 640th and
+// 200th. 780 is also the last number Word writes in letters (30 times z).
+//
+// # Corpus evidence
+//
+//   - probe, pptx: ea-numbering prints in PowerPoint thaiAlphaPeriod at
+//     1000 and 10000 as ฒฒฒฒฒฒ and 16 times ผ, hindiAlphaPeriod as 14
+//     times ऐ and 40 times औ, hindiAlpha1Period as 7 times त and 19 times
+//     ल; arabic1Minus as 8 times ف and 8 times ث, arabic2Minus as 8 times
+//     ر and 8 times د, hebrew2Minus as 9 times ת and צ, 9 times ת and ב.
+func powerPointLetters(n int, system string) string {
+	set, wrap := repeatingSets["thaiLetters"], 780
+	switch system {
+	case "arabic1":
+		set, wrap = repeatingSets["arabicAlpha"], 392
+	case "arabic2":
+		set, wrap = repeatingSets["arabicAbjad"], 392
+	case "hebrew2":
+		set, wrap = hebrewLetters, 392
+	case "hindiAlpha":
+		set = powerPointHindiVowels
+	case "hindiAlpha1":
+		set = powerPointHindiConsonants
+	}
+	n = (n-1)%wrap + 1
+	letter, passes := set[(n-1)%len(set)], (n-1)/len(set)
+	if system == "hebrew2" {
+		return strings.Repeat("ת", passes) + letter
+	}
+	return strings.Repeat(letter, passes+1)
+}
+
+// The Devanagari alphabets of hindiAlpha and hindiAlpha1, as PowerPoint
+// prints them.
+var (
+	powerPointHindiVowels     = runeRange(0x0905, 0x0914)
+	powerPointHindiConsonants = slices.DeleteFunc(runeRange(0x0915, 0x0939), func(s string) bool { return s == "ऩ" || s == "ऱ" || s == "ऴ" })
+)

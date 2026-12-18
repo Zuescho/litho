@@ -3,7 +3,7 @@
 // csv.Convert take, the errors they return, and the caps their package
 // readers hold a zip archive to ([MaxPackageEntries], [MaxPackageBytes],
 // [InflateLimit]), and the numeral systems of Office's list numbering
-// ([Numeral]). A converter reads its document model, builds a
+// ([Numeral], [Autonumber]). A converter reads its document model, builds a
 // layout.Node tree in the vocabulary of css.Style, and lays it out with
 // layout.Layout; it never touches CSS syntax. The spreadsheet converters
 // share the model and the builder of the sheet package.

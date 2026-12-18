@@ -227,19 +227,6 @@ func Numeral(n int, format string) (string, bool) {
 	return scriptFormat(n, format)
 }
 
-// Alphabet returns the letters of the alphabetic ST_NumberFormat value
-// format, in order, nil for a format that is no alphabet: the first pass
-// of [Numeral] through them.
-func Alphabet(format string) []string {
-	if set, ok := repeatingSets[format]; ok {
-		return set
-	}
-	if format == "hebrew2" {
-		return hebrewLetters
-	}
-	return cyclingSets[format]
-}
-
 // scriptFormat writes n in the ST_NumberFormat format of 17.18.59 that is
 // neither Latin nor East Asian counting, and reports whether format is
 // one; "" when the format has no form for n, which then prints in
