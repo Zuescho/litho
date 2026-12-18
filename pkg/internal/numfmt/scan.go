@@ -114,6 +114,9 @@ type section struct {
 	// signed writes a negative date or time signed under excel
 	// ([Format.SignedDates]).
 	signed bool
+	// dbnum is the N of a [DBNumN] tag, 0 for none: Excel writes a
+	// General number in East Asian numerals by it ([excelDBNum]).
+	dbnum uint8
 }
 
 // decimal returns the decimal separator the section writes.
@@ -404,7 +407,12 @@ func (s *section) bracket(b string, lit func(string)) error {
 		k := map[byte]dateKey{'H': kElapsedHour, 'M': kElapsedMinute, 'S': kElapsedSecond}[u[0]]
 		s.toks = append(s.toks, token{kind: tDate, key: k, n: len(u)})
 		return nil
-	case u[0] == '~' || strings.HasPrefix(u, "NATNUM") || strings.HasPrefix(u, "DBNUM"):
+	case strings.HasPrefix(u, "DBNUM"):
+		if n := u[len("DBNUM"):]; len(n) == 1 && n[0] >= '1' && n[0] <= '9' {
+			s.dbnum = n[0] - '0'
+		}
+		return nil
+	case u[0] == '~' || strings.HasPrefix(u, "NATNUM"):
 		return nil
 	}
 	if c, ok := namedColors[u]; ok {

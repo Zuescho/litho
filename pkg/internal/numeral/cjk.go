@@ -63,6 +63,14 @@ var (
 	}
 )
 
+// FullWidthCounting is the set of Excel's Japanese [DBNum3] format:
+// full-width digits between the counting units, the one before a unit
+// dropped.
+var FullWidthCounting = CJK{
+	Digits: [10]string{"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"},
+	Units:  [3]string{"十", "百", "千"}, Myriad: "万", DropAll: true,
+}
+
 // Count writes 1 to 99,999,999 in the numeral set c, "" outside: each
 // group of four digits with its units, the zeros inside the number as one
 // zero character where c writes them, the upper group followed by the

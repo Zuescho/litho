@@ -44,8 +44,11 @@
 //     LibreOffice and Excel decide, and the month otherwise.
 //   - @, the text of a text value, and General, Calc's standard format.
 //
+// Under [Format.Excel], a [DBNumN] tag writes a General number in the
+// East Asian numerals Excel prints for that tag and the section's locale.
+//
 // Not supported: the calendar and numeral system tags ([~buddhist],
-// [NatNum1], [DBNum1]), which are ignored, a locale's default calendar
+// [NatNum1], [DBNum1] elsewhere), which are ignored, a locale's default calendar
 // when it is not the Gregorian one (fa-IR) and its native digits, the era
 // and quarter keywords, and Japanese and Chinese date keywords.
 package numfmt

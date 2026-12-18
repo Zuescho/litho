@@ -563,7 +563,7 @@ func (s *section) general(x float64, first bool) Result {
 	}
 	var g string
 	if s.excel {
-		g = excelNarrow(x, excelGeneralChars)
+		g = s.dbnumGeneral(excelNarrow(x, excelGeneralChars))
 	} else {
 		g = generalString(x)
 	}

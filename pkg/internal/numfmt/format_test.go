@@ -664,3 +664,36 @@ func TestFormat_ZeroSection(t *testing.T) {
 		}
 	}
 }
+
+func TestFormat_ExcelDBNum(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"[DBNum1][$-804]General", 1234.5, "一千二百三十四.五"},
+		{"[DBNum1][$-804]General", -1234.5, "-一千二百三十四.五"},
+		{"[DBNum1][$-804]General", 0, "○"},
+		{"[DBNum1][$-804]General", 12323, "一万二千三百二十三"},
+		{"[DBNum2][$-804]General", 1234.5, "壹仟贰佰叁拾肆.伍"},
+		{"[DBNum2][$-804]General", 0, "零"},
+		{"[DBNum3][$-411]General", 1234.5, "千２百３十４.５"},
+		{"[DBNum3][$-411]General", 0, "０"},
+		{"[DBNum1][$-411]General", 12345, "一万二千三百四十五"},
+		// No reference prints these: they keep their digits.
+		{"[DBNum4][$-412]General", 12, "12"},
+		{"[DBNum1]General", 12, "12"},
+		{"[DBNum1][$-804]General", 1e20, "1E+20"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("%s of %v: %q, want %q", tc.code, tc.v, got, tc.want)
+		}
+		if c := f.Apply(Value{Kind: Number, Number: 12}).Text; c != "12" {
+			t.Errorf("%s of 12 by Calc: %q, want 12", tc.code, c)
+		}
+	}
+}
