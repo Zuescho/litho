@@ -95,18 +95,20 @@ func (t textState) families() []string {
 		}
 	}
 	add(t.lead)
+	// One return: a second one would keep the compiler from growing out
+	// on the stack, and each call would allocate at every growth.
 	if t.leadSubstitute != "" {
 		add(t.leadSubstitute)
-		return out
-	}
-	for i, f := range t.family {
-		add(f)
-		if i == 0 && f != "" {
-			add(text.LibreOfficeSubstitute(f, t.fixed, odf.GenericFamily(t.generic)))
-			add(odf.GenericFamily(t.generic))
+	} else {
+		for i, f := range t.family {
+			add(f)
+			if i == 0 && f != "" {
+				add(text.LibreOfficeSubstitute(f, t.fixed, odf.GenericFamily(t.generic)))
+				add(odf.GenericFamily(t.generic))
+			}
 		}
+		add(odf.GenericFamily(t.generic))
 	}
-	add(odf.GenericFamily(t.generic))
 	if len(out) == 0 {
 		out = []string{"serif"}
 	}
