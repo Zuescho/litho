@@ -43,6 +43,12 @@ func TestRuby_Properties(t *testing.T) {
 		{"ruby-align: start", func(s *Style) bool { return s.RubyAlign == RubyStart }},
 		{"ruby-align: center", func(s *Style) bool { return s.RubyAlign == RubyCenter }},
 		{"ruby-align: space-between", func(s *Style) bool { return s.RubyAlign == RubySpaceBetween }},
+		// The Office alignments no CSS keyword names stay out of reach.
+		{"ruby-align: start; ruby-align: end", func(s *Style) bool { return s.RubyAlign == RubyStart }},
+		{"ruby-align: start; ruby-align: right", func(s *Style) bool { return s.RubyAlign == RubyStart }},
+		{"ruby-align: start; ruby-align: distribute-letter", func(s *Style) bool { return s.RubyAlign == RubyStart }},
+		{"ruby-align: start; ruby-align: distribute-space", func(s *Style) bool { return s.RubyAlign == RubyStart }},
+		{"ruby-align: start; ruby-align: distributeSpace", func(s *Style) bool { return s.RubyAlign == RubyStart }},
 		{"", func(s *Style) bool {
 			return s.RubyAlign == RubySpaceAround && s.RubyPosition == RubyOver && s.RubyOverhang == RubyOverhangAuto
 		}},
