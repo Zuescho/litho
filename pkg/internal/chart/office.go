@@ -136,11 +136,11 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // whose file does not place its plot area, a three-dimensional one, whose
 // plot area Office lays out as a flat one's (its oblique view's front
 // plane and depth fitted in that room), a pie or doughnut without data
-// labels (officePie, officePie3DRoom: in Excel and PowerPoint for a
-// three-dimensional one), a flat one with labels in a presentation
-// (powerPointPie), or one whose labels Office sizes it for
-// (officeLabelledPie) or keeps at its unlabelled size (officeInsidePie). Other labelled pies, Word's
-// three-dimensional pies and radar charts keep LibreOffice's layout.
+// labels (officePie, officePieRoom for a three-dimensional one), a flat
+// one with labels in a presentation (powerPointPie), or one whose labels
+// Office sizes it for (officeLabelledPie) or keeps at its unlabelled size
+// (officeInsidePie). Other labelled pies, Word's three-dimensional pies
+// and radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -358,17 +358,11 @@ func officePie(plot typeset.Rect) typeset.Rect {
 // officePieRoom returns the room a pie takes in the rectangle plot that
 // Office's layout leaves it (officePlot): plot less officeMinLabelRoom/2
 // at its top and officePieInset at its other sides. A flat pie is the
-// square centred in it (officePie).
+// square centred in it (officePie), a three-dimensional pie its camera's
+// fit in it (pie3D.fit).
 func officePieRoom(plot typeset.Rect) typeset.Rect {
 	top := float64(officeMinLabelRoom / 2)
 	return typeset.Rect{X: plot.X + officePieInset, Y: plot.Y + top, Width: plot.Width - 2*officePieInset, Height: plot.Height - top - officePieInset}
-}
-
-// officePie3DRoom returns the room a three-dimensional pie takes in plot:
-// officePieRoom's, scaled by officePie3DShare about its middle. The pie
-// is the ellipse on its rim as large as fits it, centred in it.
-func officePie3DRoom(plot typeset.Rect) typeset.Rect {
-	return scaleRect(officePieRoom(plot), officePie3DShare)
 }
 
 // scaleRect returns r scaled by k about its middle.
@@ -376,24 +370,6 @@ func scaleRect(r typeset.Rect, k float64) typeset.Rect {
 	w, h := float64(r.Width*k), float64(r.Height*k)
 	return typeset.Rect{X: r.X + float64((r.Width-w)/2), Y: r.Y + float64((r.Height-h)/2), Width: w, Height: h}
 }
-
-// officePie3DShare is the share of the room a three-dimensional pie takes
-// in Office, in width and in height (officePie3DRoom).
-//
-// # Corpus evidence
-//
-//   - openxmlsdk/pptx: 3D_Pie-O12-PPT-Charts.pptx's pie (rotX 30,
-//     perspective 30, an 18 pt title and a right legend) is 360.5 pt wide
-//     and 211.5 pt high in PowerPoint, 0.969 of its room's 372 pt, its
-//     middle 283.75 pt under the page's top.
-//   - litho/xlsx: charts_pie_doughnut's 3-D pie (rotX 30, perspective
-//     30, a title and a right legend), which its room's height bounds, is
-//     192.5 by 112.5 pt in Excel, 0.967 and 0.974 of the 199 by 115.5 pt
-//     the room gives it.
-//   - litho/docx: charts-pie-doughnut's 3-D pie, its series exploded 15
-//     per cent, is 220 by 130.5 pt in Word, 0.82 of the room this share
-//     fills: Word's three-dimensional pies keep LibreOffice's layout.
-const officePie3DShare = 0.968
 
 // officePieInset is the least distance from a flat pie to the sides and
 // bottom of the room Office's layout leaves it (officePie).

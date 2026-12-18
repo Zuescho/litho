@@ -333,8 +333,9 @@ func TestRender_OfficePieLayout(t *testing.T) {
 }
 
 // TestRender_Office3DPieLayout holds an unlabelled three-dimensional
-// Office pie to the room officePie3DRoom leaves it: as wide as the room
-// in a wide frame, its top and rim centred in the room's height.
+// Office pie to the room officePieRoom leaves it: seen without
+// perspective, officeBoxFill of the room's width in a wide frame, its top
+// and rim centred in the room's height (pie3D.fit).
 func TestRender_Office3DPieLayout(t *testing.T) {
 	c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, Depth: 100, RightAngle: true}, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{
 		{Values: Data{Values: nums(1), Cached: true}, Fill: &Paint{Color: red}},
@@ -345,10 +346,11 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	if len(top) != 1 || len(rim) != 1 {
 		t.Fatalf("got %d tops and %d rims, want 1 each", len(top), len(rim))
 	}
-	b := union(bounds(top[0]), bounds(rim[0]))
-	room := officePie3DRoom(typeset.Rect{X: officePad, Y: officeTopPad, Width: 300 - 2*officePad, Height: 200 - officeTopPad - officePad})
+	b := union(drawnBounds(top[0]), drawnBounds(rim[0]))
+	room := officePieRoom(typeset.Rect{X: officePad, Y: officeTopPad, Width: 300 - 2*officePad, Height: 200 - officeTopPad - officePad})
+	room = scaleRect(room, officeBoxFill)
 	if math.Abs(b.Width-room.Width) > 0.05 {
-		t.Errorf("pie %.2f wide, want the room's %.2f", b.Width, room.Width)
+		t.Errorf("pie %.2f wide, want %.2f", b.Width, room.Width)
 	}
 	if cy, want := b.Y+b.Height/2, room.Y+room.Height/2; math.Abs(cy-want) > 0.05 {
 		t.Errorf("pie's middle at %.2f, want the room's %.2f", cy, want)
@@ -364,7 +366,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 		if len(top) != 1 || len(rim) != 1 {
 			t.Fatalf("word %v: got %d tops and %d rims, want 1 each", word, len(top), len(rim))
 		}
-		lb := union(bounds(top[0]), bounds(rim[0]))
+		lb := union(drawnBounds(top[0]), drawnBounds(rim[0]))
 		shared := math.Abs(lb.Width-officeLabelledShare*room.Width) < 0.05 && math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) < 0.05
 		if shared == word {
 			t.Errorf("word %v: labelled pie %.2f wide, middle at %.2f; the share gives %.2f at %.2f", word, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
@@ -380,7 +382,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 		if len(top) != 1 || len(rim) != 1 {
 			t.Fatalf("presentation, %v pt: got %d tops and %d rims, want 1 each", size, len(top), len(rim))
 		}
-		lb := union(bounds(top[0]), bounds(rim[0]))
+		lb := union(drawnBounds(top[0]), drawnBounds(rim[0]))
 		if math.Abs(lb.Width-officeLabelledShare*room.Width) > 0.05 || math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) > 0.05 {
 			t.Errorf("presentation, %v pt: labelled pie %.2f wide, middle at %.2f; want %.2f at %.2f", size, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
 		}

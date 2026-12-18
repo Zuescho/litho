@@ -27,16 +27,20 @@ type View3D struct {
 	RotY float64
 	// Depth is the depth of a bar, or of a pie's slab, as a percentage of
 	// its width, 20 to 2000, 100 by default (21.2.2.41 depthPercent).
+	// Office's pie does not read it (pieSlab).
 	Depth float64
 	// Perspective is twice the camera's field of view in degrees, 0 to
-	// 240 (21.2.2.136 perspective, as [MS-OI29500] reads it). A pie is
-	// drawn a little flatter with it.
+	// 240 (21.2.2.136 perspective, as [MS-OI29500] reads it). Under
+	// [OfficeRules] a pie is seen through the turned view's camera
+	// (pie3D.fit); otherwise it is drawn a little flatter with it.
 	Perspective float64
 	// Height is the height of the plot's box as a percentage of its width,
 	// 5 to 500 (21.2.2.83 hPercent): under [OfficeRules] the turned box's,
 	// and the right-angled box's, whose value axis takes that share of the
 	// category axis's length. 0 scales the box to the plot area, as Office
-	// does when the file leaves it out. LibreOffice's rules do not read it.
+	// does when the file leaves it out. Office's pie takes its thickness
+	// from it, 100 when it is 0 (pieSlab). LibreOffice's rules do not read
+	// it.
 	Height float64
 	// RightAngle draws the axes at right angles, without perspective
 	// (21.2.2.155 rAngAx).
@@ -1457,18 +1461,32 @@ func (rd *renderer) rowLabelStep(p *projection, g *Group, a *Axis, edge float64,
 	return len(g.Series)
 }
 
-// pie3D is the tilt of a three-dimensional pie: its height over its width
-// and its rim's thickness over its radius, and the perspective it is drawn
-// with, 0 with right-angled axes.
+// pie3D is the view of a three-dimensional pie. Under [OfficeRules] it is
+// Office's camera (cam): the pie is a slab in the turned view's box, seen
+// in perspective. Otherwise it is the tilt: the pie's height over its width
+// and its rim's thickness over its radius, an affine drawing. perspective is
+// the perspective it is drawn with, 0 with right-angled axes.
 type pie3D struct {
 	tilt, rim   float64
 	perspective float64
+	// cam is the turned view of Office's pie, cam.turned false for the
+	// tilt. The slab is slab radii thick and, once fitted (fit), r
+	// front-plane points in radius, its axis on the middle of cam's box.
+	// face is then the page box of its top face, unexploded, and wall the
+	// page height of its side wall at the front; tilt is face's height over
+	// its width, what the labels read.
+	cam     projection
+	slab, r float64
+	face    typeset.Rect
+	wall    float64
 }
 
-// pieView returns the tilt of a three-dimensional pie group, nil for a
-// flat one. A pie seen at rotX degrees is an ellipse whose height is the
+// pieView returns the view of a three-dimensional pie group, nil for a
+// flat one. A pie tilted by rotX degrees is an ellipse whose height is the
 // width times the sine of rotX, and its rim pieHeight of the radius times
 // the cosine; a perspective flattens the ellipse by a twentieth at 30.
+// Under [OfficeRules] the pie takes Office's camera (pieSlab) and the tilt
+// is set when it is fitted.
 //
 // # Corpus evidence
 //
@@ -1488,11 +1506,21 @@ func (rd *renderer) pieView(g *Group) *pie3D {
 		persp = clampFinite(v.Perspective, 0, 240)
 	}
 	a := rx * math.Pi / 180
-	return &pie3D{
+	t := &pie3D{
 		tilt:        detmath.Sin(a) * (1 - persp/600),
 		rim:         pieHeight * detmath.Cos(a) * v.depthPercent() / 100,
 		perspective: persp,
 	}
+	if rd.office() {
+		h := 100.0
+		if numeric.Positive(v.Height) {
+			h = clampFinite(v.Height, 5, 500)
+		}
+		t.cam = projection{turned: true, cosY: 1}
+		t.cam.sinX, t.cam.cosX = detmath.Sincos(a)
+		t.slab = float64(pieSlab*h) / 100
+	}
+	return t
 }
 
 // tiltOps returns ops squeezed vertically by k about the line y = cy.
@@ -1531,4 +1559,380 @@ func (t *pie3D) rimOps(cx, cy, r, a0, a1 float64) [][]typeset.PathOp {
 		out = append(out, append(up, typeset.PathOp{Kind: typeset.ClosePath}))
 	}
 	return out
+}
+
+// pieSlab is the thickness of Office's three-dimensional pie over its
+// radius at hPercent 100: the slab grows with the view's height percentage
+// and keeps its thickness whatever its depth percentage or tilt.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x64-pie-camera's 32 pies, Excel, each fitted with a
+//     camera of its own: 0.241 to 0.244 of the radius at perspectives 0 to
+//     120, rotX 30 and 60, rotY 0 to 200, depthPercent 50 to 200 and in
+//     frames 2.5 to 1 wide to 1 to 2 high; 0.122 at hPercent 50, 0.482 at
+//     200.
+//   - probe, pptx and docx: p64 and d64, the same pies printed by PowerPoint
+//     and Word: 0.242 to 0.244, 0.124 and 0.481.
+const pieSlab = 0.242
+
+// pieSlice is a sector of a pie under Office's camera: from angle lo to hi
+// counter-clockwise, y up, in radians, moved out along its middle, whose
+// cosine and sine are c and s, by ex radii.
+type pieSlice struct {
+	lo, hi, ex, c, s float64
+	// j is the slice's point.
+	j int
+}
+
+// pieRingSteps is how many points of a turn the camera's fit samples on a
+// rim of the pie. pieArcStep is the longest arc, in radians of the rim's
+// image, a cubic draws; pieEdgeStep the longest, in radians of the rim,
+// when that image is no ellipse: the cubic through the projections of
+// its control points, which perspective bends away from the arc.
+const (
+	pieRingSteps = 96
+	pieArcStep   = math.Pi / 2
+	pieEdgeStep  = math.Pi / 8
+)
+
+// fit sizes and places Office's pie in room under its camera, its slices
+// sl being moved out by their explosion, and reports whether it could.
+//
+// The camera is the turned view's (turn): it looks at the middle of room
+// from the distance at which its field of view, half the perspective,
+// spans room's height. Its axis passes through the slab's middle, which it
+// tilts by rotX; the view is then moved up by tan(fov/2) times the depth,
+// towards the viewer, of the front of the slab's base, in radii: cos rotX
+// - sin rotX slab/2. A pie seen from straight above is not moved. The
+// projection is scaled to fill officeBoxFill of room's width or height,
+// whichever binds. The side wall shows where the camera sees it.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x64-pie-camera's 27 unexploded pies, Excel, at
+//     perspectives 0 to 120, rotX 15 to 90, rotY 0, 90 and 200, hPercent
+//     50 to 200, depthPercent 50 to 200, in frames 2.5 to 1 wide and 1 to
+//     2 high: litho's top faces within 0.09 to 0.55 pt rms of the print's
+//     (0.73 at perspective 120), its silhouettes within 0.15 to 0.52
+//     (0.63), where the tilted drawing missed them by 0.46 to 16.3 and 0.29
+//     to 21.8; its sector boundaries within 0.86 to 1.09 pt rms, the white
+//     border's floor, where the tilted drawing missed them by up to 29.6.
+//     Each pie fitted with a camera of its own looks at the chart image's
+//     middle within 2.1 pt. At rotX 15 the measure of the top face takes in
+//     the side wall.
+//   - probe, pptx: p64, PowerPoint: the top faces within 0.14 to 0.45 pt
+//     rms (2.41 at rotX 60, where the measure takes in the side wall), the
+//     silhouettes 0.38 to 0.68, the boundaries 0.87 to 1.06, where the
+//     tilted drawing missed them by 0.47 to 19.2, 0.55 to 21.5 and 0.93 to
+//     27.8.
+//   - probe, xlsx: rotX 90 at perspective 30, the view unmoved: top face
+//     0.10 pt rms; moved by the rule of rotX 30 and 60, 0.96 pt.
+//   - litho/pptx: chart-pie's pie (rotX 30, perspective 30), PowerPoint:
+//     outline 1.87 to 0.66 pt rms from the reference's, sector boundaries
+//     9.54 to 1.38 pt, the floor of a 144 dpi measure.
+//   - litho/xlsx: charts_pie_doughnut's pie (30, 30): boundaries 6.91 to
+//     1.40 pt rms.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content's pies at
+//     rotX 50, perspective 30, on pages 5 and 6: outlines 0.96 to 0.18 and
+//     1.67 to 0.37 pt rms.
+func (t *pie3D) fit(room typeset.Rect, sl []pieSlice) bool {
+	p := &t.cam
+	p.origin = typeset.Point{X: room.X + float64(room.Width/2), Y: room.Y + float64(room.Height/2)}
+	p.cx, p.cy = p.origin.X, p.origin.Y
+	fov := t.perspective / 2
+	if fov <= 0 {
+		fov = officeNoFieldOfView
+	}
+	tf := detmath.Tan(fov / 2 * math.Pi / 180)
+	p.cam = room.Height / 2 / tf
+	if !above(room.Width, 0) || !above(room.Height, 0) || !numeric.Finite(p.cam) || len(sl) == 0 {
+		return false
+	}
+	shift := 0.0
+	if p.cosX > 1e-9 {
+		shift = float64(tf * (p.cosX - float64(float64(t.slab/2)*p.sinX)))
+	}
+	// The points the fit bounds, in radii right of and behind the axis,
+	// on the top and on the base.
+	ring := func(s pieSlice) int {
+		return numeric.ClampInt(math.Ceil((s.hi-s.lo)/(2*math.Pi/pieRingSteps)), 1, 2*pieRingSteps)
+	}
+	size := 0
+	for _, s := range sl {
+		size += ring(s) + 2
+	}
+	pts := make([][2]float64, 0, size)
+	for _, s := range sl {
+		du, dv := s.shift()
+		n := ring(s)
+		pts = append(pts, [2]float64{du, dv})
+		for i := range n + 1 {
+			sn, c := detmath.Sincos(s.lo + float64((s.hi-s.lo)*float64(i)/float64(n)))
+			pts = append(pts, [2]float64{du + c, dv + sn})
+		}
+	}
+	h := t.slab / 2
+	t.r = math.Min(room.Width, room.Height) / 2
+	for range turnPasses {
+		p.depth, p.ox, p.oy = 2*t.r, 0, float64(shift*t.r)
+		x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+		near := 0.0
+		for _, q := range pts {
+			for _, z := range [2]float64{h, -h} {
+				x, y, d := p.cx+float64(q[0]*t.r), p.cy-float64(z*t.r), t.r+float64(q[1]*t.r)
+				pt := p.at(x, y, d)
+				x0, y0, x1, y1 = math.Min(x0, pt.X), math.Min(y0, pt.Y), math.Max(x1, pt.X), math.Max(y1, pt.Y)
+				near = math.Min(near, p.view(x, y, d)[2])
+			}
+		}
+		if !above(x1-x0, 0) || !above(y1-y0, 0) {
+			return false
+		}
+		s := math.Min(float64(officeBoxFill*room.Width)/(x1-x0), float64(officeBoxFill*room.Height)/(y1-y0))
+		if near < 0 {
+			s = math.Min(s, float64((1-nearestCamera)*p.cam)/-near)
+		}
+		t.r *= s
+	}
+	p.depth, p.oy = 2*t.r, float64(shift*t.r)
+	p.eyeAt = p.camera()
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for i := range pieRingSteps {
+		s, c := detmath.Sincos(2 * math.Pi * float64(i) / pieRingSteps)
+		pt := t.point(c, s, h)
+		x0, y0, x1, y1 = math.Min(x0, pt.X), math.Min(y0, pt.Y), math.Max(x1, pt.X), math.Max(y1, pt.Y)
+	}
+	t.face = typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+	if !above(t.face.Width, 0) {
+		return false
+	}
+	t.tilt = t.face.Height / t.face.Width
+	t.wall = t.point(0, -1, -h).Y - t.point(0, -1, h).Y
+	return true
+}
+
+// point returns the page point of the pie's point u radii right of its
+// axis and v behind it, at height h radii above the slab's middle.
+func (t *pie3D) point(u, v, h float64) typeset.Point {
+	p := &t.cam
+	return p.at(p.cx+float64(u*t.r), p.cy-float64(h*t.r), t.r+float64(v*t.r))
+}
+
+// shift returns the move of slice s out of the pie, in radii right and
+// behind.
+func (s pieSlice) shift() (float64, float64) {
+	return float64(s.ex * s.c), float64(s.ex * s.s)
+}
+
+// rimImage is the page image of a rim of the pie: the ellipse c + e1 cos t
+// + e2 sin t, e1 and e2 its semi-axes, e2 a quarter turn on from e1; turn
+// is 1 when it runs the way of the rim's angle, -1 against it.
+type rimImage struct {
+	c, e1, e2 typeset.Point
+	turn      float64
+}
+
+// rimAt returns the page image of the pie's rim at height h about the point
+// (u, v), and false when it is no ellipse, the rim seen edge on. A circle
+// seen by the camera is a conic: the rim's points (cos a, sin a, 1) go to
+// the page through the matrix m, so its image is the conic n^T q n, n the
+// inverse of m and q the unit circle's.
+func (t *pie3D) rimAt(u, v, h float64) (rimImage, bool) {
+	p := &t.cam
+	at := func(du, dv float64) [3]float64 {
+		return p.view(p.cx+float64((u+du)*t.r), p.cy-float64(h*t.r), t.r+float64((v+dv)*t.r))
+	}
+	o, x, z := at(0, 0), at(1, 0), at(0, 1)
+	// The rows give the page's right, down and scale, the columns the
+	// rim's cos a, sin a and 1.
+	m := [3][3]float64{
+		{x[0] - o[0], z[0] - o[0], o[0]},
+		{o[1] - x[1], o[1] - z[1], -o[1]},
+		{(x[2] - o[2]) / p.cam, (z[2] - o[2]) / p.cam, 1 + o[2]/p.cam},
+	}
+	var n [3][3]float64
+	for i := range 3 {
+		for j := range 3 {
+			a, b := m[(j+1)%3], m[(j+2)%3]
+			n[i][j] = float64(a[(i+1)%3]*b[(i+2)%3]) - float64(a[(i+2)%3]*b[(i+1)%3])
+		}
+	}
+	det := float64(float64(m[0][0]*n[0][0])+float64(m[0][1]*n[1][0])) + float64(m[0][2]*n[2][0])
+	if det == 0 {
+		return rimImage{}, false
+	}
+	var q [3][3]float64
+	for i := range 3 {
+		for j := range 3 {
+			q[i][j] = float64(float64(n[0][i]*n[0][j])+float64(n[1][i]*n[1][j])) - float64(n[2][i]*n[2][j])
+		}
+	}
+	a, b, c, d, e, f := q[0][0], q[0][1], q[1][1], q[0][2], q[1][2], q[2][2]
+	k := float64(a*c) - float64(b*b)
+	if !above(k, float64(1e-9*float64(float64(a*a)+float64(c*c)))) {
+		return rimImage{}, false
+	}
+	cx := (float64(b*e) - float64(c*d)) / k
+	cy := (float64(b*d) - float64(a*e)) / k
+	g := float64(float64(d*cx)+float64(e*cy)) + f
+	phi := detmath.Atan2(2*b, a-c) / 2
+	sn, cs := detmath.Sincos(phi)
+	l1 := float64(float64(a*float64(cs*cs))+float64(float64(2*b)*float64(sn*cs))) + float64(c*float64(sn*sn))
+	l2 := float64(float64(a*float64(sn*sn))-float64(float64(2*b)*float64(sn*cs))) + float64(c*float64(cs*cs))
+	if !above(-g/l1, 0) || !above(-g/l2, 0) {
+		return rimImage{}, false
+	}
+	r1, r2 := math.Sqrt(-g/l1), math.Sqrt(-g/l2)
+	turn := 1.0
+	if det < 0 {
+		turn = -1
+	}
+	return rimImage{
+		c:    typeset.Point{X: p.origin.X + cx, Y: p.origin.Y + cy},
+		e1:   typeset.Point{X: float64(r1 * cs), Y: float64(r1 * sn)},
+		e2:   typeset.Point{X: float64(-r2 * sn), Y: float64(r2 * cs)},
+		turn: turn,
+	}, true
+}
+
+// at returns the page point of the ellipse at its angle a.
+func (e rimImage) at(a float64) typeset.Point {
+	sn, cs := detmath.Sincos(a)
+	return typeset.Point{X: float64(e.c.X+float64(e.e1.X*cs)) + float64(e.e2.X*sn), Y: float64(e.c.Y+float64(e.e1.Y*cs)) + float64(e.e2.Y*sn)}
+}
+
+// angle returns the ellipse's angle of its page point q.
+func (e rimImage) angle(q typeset.Point) float64 {
+	dx, dy := q.X-e.c.X, q.Y-e.c.Y
+	l1 := float64(e.e1.X*e.e1.X) + float64(e.e1.Y*e.e1.Y)
+	l2 := float64(e.e2.X*e.e2.X) + float64(e.e2.Y*e.e2.Y)
+	return detmath.Atan2((float64(dx*e.e2.X)+float64(dy*e.e2.Y))/l2, (float64(dx*e.e1.X)+float64(dy*e.e1.Y))/l1)
+}
+
+// arcOps appends to ops the page image of the pie's rim at height h about
+// the point (u, v) from angle a0 to a1: arcs of its ellipse (rimAt) in
+// cubics of at most pieArcStep, or of the rim seen edge on in cubics of
+// at most pieEdgeStep through the projections of their control points.
+// The arc ends on the projection of the rim's point at a1.
+func (t *pie3D) arcOps(ops []typeset.PathOp, u, v, h, a0, a1 float64) []typeset.PathOp {
+	s1, c1 := detmath.Sincos(a1)
+	end := t.point(u+c1, v+s1, h)
+	e, ok := t.rimAt(u, v, h)
+	if !ok {
+		n := numeric.ClampInt(math.Ceil(math.Abs(a1-a0)/pieEdgeStep), 1, int(4*math.Pi/pieEdgeStep))
+		step := (a1 - a0) / float64(n)
+		k := 4.0 / 3 * detmath.Tan(step/4)
+		for i := range n {
+			s, f := a0+float64(float64(i)*step), a0+float64(float64(i+1)*step)
+			ss, cs := detmath.Sincos(s)
+			sf, cf := detmath.Sincos(f)
+			q := end
+			if i < n-1 {
+				q = t.point(u+cf, v+sf, h)
+			}
+			ops = append(ops, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{
+				t.point(u+cs-float64(k*ss), v+ss+float64(k*cs), h),
+				t.point(u+cf+float64(k*sf), v+sf-float64(k*cf), h),
+				q,
+			}})
+		}
+		return ops
+	}
+	s0, c0 := detmath.Sincos(a0)
+	t0 := e.angle(t.point(u+c0, v+s0, h))
+	dir := e.turn
+	if a1 < a0 {
+		dir = -dir
+	}
+	// The ellipse's sweep, the way the rim runs, a whole turn for a whole
+	// rim.
+	sweep := math.Mod(float64(dir*(e.angle(end)-t0)), 2*math.Pi)
+	if sweep < 0 {
+		sweep += 2 * math.Pi
+	}
+	if sweep < 1e-9 && math.Abs(a1-a0) > math.Pi {
+		sweep = 2 * math.Pi
+	}
+	sweep = float64(dir * sweep)
+	n := pieArcs(0, sweep)
+	step := sweep / float64(n)
+	k := 4.0 / 3 * detmath.Tan(step/4)
+	for i := range n {
+		s, f := t0+float64(float64(i)*step), t0+float64(float64(i+1)*step)
+		ss, cs := detmath.Sincos(s)
+		sf, cf := detmath.Sincos(f)
+		p, q := e.at(s), end
+		if i < n-1 {
+			q = e.at(f)
+		}
+		// The tangents at s and f, k long.
+		ds := typeset.Point{X: float64(e.e2.X*cs) - float64(e.e1.X*ss), Y: float64(e.e2.Y*cs) - float64(e.e1.Y*ss)}
+		df := typeset.Point{X: float64(e.e2.X*cf) - float64(e.e1.X*sf), Y: float64(e.e2.Y*cf) - float64(e.e1.Y*sf)}
+		ops = append(ops, typeset.PathOp{Kind: typeset.CurveTo, P: [3]typeset.Point{
+			{X: p.X + float64(k*ds.X), Y: p.Y + float64(k*ds.Y)},
+			{X: q.X - float64(k*df.X), Y: q.Y - float64(k*df.Y)},
+			q,
+		}})
+	}
+	return ops
+}
+
+// pieArcs returns the number of cubics of at most pieArcStep from angle
+// a0 to a1.
+func pieArcs(a0, a1 float64) int {
+	return numeric.ClampInt(math.Ceil(math.Abs(a1-a0)/pieArcStep), 1, int(4*math.Pi/pieArcStep))
+}
+
+// topOps returns the page outline of slice s's top face.
+func (t *pie3D) topOps(s pieSlice) []typeset.PathOp {
+	u, v := s.shift()
+	h := t.slab / 2
+	sn, c := detmath.Sincos(s.lo)
+	ops := make([]typeset.PathOp, 1, 2*pieArcs(s.lo, s.hi)+3)
+	ops[0] = typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{t.point(u+c, v+sn, h)}}
+	ops = t.arcOps(ops, u, v, h, s.lo, s.hi)
+	if s.hi-s.lo < 2*math.Pi-1e-9 {
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{t.point(u, v, h)}})
+	}
+	return append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+}
+
+// eyeFrom returns the camera's foot on the pie's plane from the axis of
+// slice s, in radii right and behind.
+func (t *pie3D) eyeFrom(s pieSlice) (float64, float64) {
+	u, v := s.shift()
+	e := t.cam.eyeAt
+	return (e[0]-t.cam.cx)/t.r - u, (e[2]-t.r)/t.r - v
+}
+
+// sideOps returns the page outline of the parts of slice s's side wall
+// the camera sees, empty when it sees none: the rim's points whose outward
+// normal leans towards the camera's foot on the pie's plane by more than
+// the radius over the foot's distance.
+func (t *pie3D) sideOps(s pieSlice) []typeset.PathOp {
+	eu, ev := t.eyeFrom(s)
+	u, v := s.shift()
+	h := t.slab / 2
+	ops := make([]typeset.PathOp, 0, 8+8*pieArcs(s.lo, s.hi))
+	d := detmath.Hypot(eu, ev)
+	if d <= 1 {
+		return ops
+	}
+	mid, half := detmath.Atan2(ev, eu), detmath.Acos(1/d)
+	for m := math.Floor((s.lo-mid-half)/(2*math.Pi)) - 1; m <= math.Ceil((s.hi-mid+half)/(2*math.Pi))+1; m++ {
+		a0 := math.Max(s.lo, mid-half+float64(2*math.Pi*m))
+		a1 := math.Min(s.hi, mid+half+float64(2*math.Pi*m))
+		if a1-a0 < 1e-9 {
+			continue
+		}
+		s0, c0 := detmath.Sincos(a0)
+		s1, c1 := detmath.Sincos(a1)
+		ops = append(ops, typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{t.point(u+c0, v+s0, h)}})
+		ops = t.arcOps(ops, u, v, h, a0, a1)
+		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{t.point(u+c1, v+s1, -h)}})
+		ops = t.arcOps(ops, u, v, -h, a1, a0)
+		ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+	}
+	return ops
 }

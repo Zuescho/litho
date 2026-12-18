@@ -174,9 +174,26 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		// A three-dimensional pie turns by its view's rotY: its group has
 		// no first slice angle (ECMA-376 Part 1, 21.2.2.140 pie3DChart).
 		first += rd.c.View3D.RotY
-		cy -= float64(t.rim * r / 2)
+		if !t.cam.turned {
+			cy -= float64(t.rim * r / 2)
+		}
 	}
 	start := float64((90 - first) * math.Pi / 180)
+	var cut []pieSlice
+	if t != nil && t.cam.turned {
+		// Office's camera fills the room the labels outside leave.
+		room := plot
+		if outside && rd.fixed == nil {
+			mw := maxW + labelSpacing
+			room = typeset.Rect{X: plot.X + mw, Y: plot.Y + maxH, Width: plot.Width - float64(2*mw), Height: plot.Height - float64(2*maxH)}
+		}
+		cut = rd.pieSlices(series[0], start, dir)
+		if !t.fit(room, cut) {
+			return
+		}
+		r = t.face.Width / 2
+		cx, cy = t.face.X+float64(t.face.Width/2), t.face.Y+float64(t.face.Height/2)
+	}
 	ringW := (r - hole) / float64(len(series))
 	var labels []pieLabel
 	var tops []typeset.Fragment
@@ -217,6 +234,14 @@ func (rd *renderer) pies(plot typeset.Rect) {
 				ex = 0
 			}
 			pcx, pcy := cx+float64(ex*detmath.Cos(mid)), cy-float64(ex*detmath.Sin(mid))
+			if t != nil && t.cam.turned {
+				// The label follows its slice's top out of the pie.
+				sn, c := detmath.Sincos(mid)
+				e := ex / r
+				h := t.slab / 2
+				at, o := t.point(float64(e*c), float64(e*sn), h), t.point(0, 0, h)
+				pcx, pcy = cx+(at.X-o.X), cy+(at.Y-o.Y)
+			}
 			lo, hi := math.Min(a0, a1), math.Max(a0, a1)
 			ops := sector(pcx, pcy, r0, r1, hi, lo)
 			if math.Abs(sweep) >= 2*math.Pi-1e-9 {
@@ -227,8 +252,9 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			}
 			fill := rd.fillOf(g, s, j)
 			switch {
-			case v == 0:
-				// A point of zero has no sector, only its label.
+			case v == 0, t != nil && t.cam.turned:
+				// A point of zero has no sector, only its label; Office's
+				// camera draws the slices once their order is known.
 			case t != nil:
 				// The rims in front are drawn first, the tops over them.
 				for _, rim := range t.rimOps(pcx, pcy, r1, lo, hi) {
@@ -270,10 +296,16 @@ func (rd *renderer) pies(plot typeset.Rect) {
 			if t != nil {
 				l.tilt = t.tilt
 				l.depth = float64(t.rim * r)
+				if t.cam.turned {
+					l.depth = t.wall
+				}
 				l.plane = t.perspective == 0
 			}
 			labels = append(labels, l)
 		}
+	}
+	if cut != nil {
+		rd.cameraSlices(g, series[0], t, cut)
 	}
 	rd.out = append(rd.out, tops...)
 	var out []pieLabel
@@ -285,6 +317,54 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		rd.placePieLabel(l)
 	}
 	rd.powerPointOutsideLabels(out)
+}
+
+// pieSlices returns the slices of pie series s under Office's camera, the
+// first from angle start, turning by dir, each moved out by its explosion.
+func (rd *renderer) pieSlices(s *Series, start, dir float64) []pieSlice {
+	vals := rd.data(s.Values)
+	n := min(vals.Len(), MaxPoints)
+	total := 0.0
+	for j := range n {
+		if v, ok := vals.number(j); ok {
+			total += math.Abs(v)
+		}
+	}
+	if total <= 0 {
+		return nil
+	}
+	out := make([]pieSlice, 0, n)
+	a := start
+	for j := range n {
+		v, ok := vals.number(j)
+		if !ok || v == 0 {
+			continue
+		}
+		sweep := float64(dir * math.Abs(v) / total * 2 * math.Pi)
+		a0, a1 := a, a+sweep
+		a = a1
+		ex := s.Explosion
+		if p := rd.point(s, j); p != nil && p.HasExplosion {
+			ex = p.Explosion
+		}
+		sn, c := detmath.Sincos((a0 + a1) / 2)
+		out = append(out, pieSlice{lo: math.Min(a0, a1), hi: math.Max(a0, a1), ex: math.Max(0, math.Min(ex, maxExplosion)) / 100, c: c, s: sn, j: j})
+	}
+	return out
+}
+
+// cameraSlices draws the slices cut of series s of pie group g under
+// Office's camera t: the parts of their side walls the camera sees, shaded
+// by pieRim, then their top faces.
+func (rd *renderer) cameraSlices(g *Group, s *Series, t *pie3D, cut []pieSlice) {
+	for _, c := range cut {
+		if ops := t.sideOps(c); len(ops) > 0 {
+			rd.add(paintPath(ops, shaded(rd.fillOf(g, s, c.j), pieRim), rd.borderOf(g, s, c.j)))
+		}
+	}
+	for _, c := range cut {
+		rd.pieSector(t.topOps(c), rd.fillOf(g, s, c.j), rd.borderOf(g, s, c.j))
+	}
 }
 
 // powerPointOutside reports a best-fit label of a flat pie in a

@@ -156,7 +156,7 @@ func (rd *renderer) render(r typeset.Rect) {
 			sq := officePie(plot)
 			switch {
 			case rd.pieView(c.Groups[0]) != nil:
-				sq = officePie3DRoom(plot)
+				sq = officePieRoom(plot)
 			case c.PowerPoint:
 				sq = rd.powerPointPie(plot)
 			}

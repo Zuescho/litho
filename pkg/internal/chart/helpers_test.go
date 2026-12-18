@@ -80,6 +80,31 @@ func bounds(p *typeset.Path) typeset.Rect {
 	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
 }
 
+// drawnBounds returns the bounding box of what a path draws: its cubics
+// sampled, not their control points.
+func drawnBounds(p *typeset.Path) typeset.Rect {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	add := func(pt typeset.Point) {
+		x0, y0, x1, y1 = math.Min(x0, pt.X), math.Min(y0, pt.Y), math.Max(x1, pt.X), math.Max(y1, pt.Y)
+	}
+	var at typeset.Point
+	for _, op := range p.Ops {
+		switch op.Kind {
+		case typeset.MoveTo, typeset.LineTo:
+			at = op.P[0]
+			add(at)
+		case typeset.CurveTo:
+			for i := 1; i <= 64; i++ {
+				u := float64(i) / 64
+				a, b, c, d := (1-u)*(1-u)*(1-u), 3*(1-u)*(1-u)*u, 3*(1-u)*u*u, u*u*u
+				add(typeset.Point{X: a*at.X + b*op.P[0].X + c*op.P[1].X + d*op.P[2].X, Y: a*at.Y + b*op.P[0].Y + c*op.P[1].Y + d*op.P[2].Y})
+			}
+			at = op.P[2]
+		}
+	}
+	return typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}
+}
+
 // texts returns the characters of the text runs of frags, a string per run.
 func texts(frags []typeset.Fragment) []string {
 	var out []string
