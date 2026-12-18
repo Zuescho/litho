@@ -173,16 +173,6 @@ var hostileFormCases = map[string]struct {
 	}, "9"},
 }
 
-// hostileFormsRaceSkipped names the hostile forms whose run the race
-// detector skips: a hundred thousand failing fields take three times the
-// wall bound under it, and its memory beside the heap blurs the peak they
-// measure. The interpreter and the reasons they reach run under the race
-// detector in the unit tests of formcalc and annotation.
-var hostileFormsRaceSkipped = map[string]bool{
-	"a hundred thousand throwing fields": true,
-	"fifty thousand refused fields":      true,
-}
-
 // hostileQuietSuffix names the run of a hostile form without its calculate
 // actions.
 const hostileQuietSuffix = " (no scripts)"
@@ -217,8 +207,8 @@ func TestFormFieldsHostileFormsStayInTheirBudget(t *testing.T) {
 
 	for name, tc := range hostileFormCases {
 		t.Run(name, func(t *testing.T) {
-			if raceEnabled && hostileFormsRaceSkipped[name] {
-				t.Skip("too slow under the race detector to hold the wall bound")
+			if raceEnabled && !calculationRaceSample[name] {
+				t.Skip("left out of the race detector's sample")
 			}
 			quiet := runCalculationChild(t, name+hostileQuietSuffix)
 			res := runCalculationChild(t, name)

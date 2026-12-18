@@ -122,6 +122,9 @@ func TestFormFieldsListHostileFormsWithinTheirBudget(t *testing.T) {
 
 	for name, lc := range hostileListingCases {
 		t.Run(name, func(t *testing.T) {
+			if raceEnabled && !calculationRaceSample[name] {
+				t.Skip("left out of the race detector's sample")
+			}
 			res := runCalculationChild(t, name)
 			t.Logf("%s: returned=%v wall=%v value=%q fields=%d peak=%d MiB killed=%q err=%q",
 				name, res.Returned, res.Wall, res.Value, res.Fields, res.PeakTotal>>20, res.Killed, res.Err)

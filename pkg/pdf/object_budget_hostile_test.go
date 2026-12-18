@@ -117,8 +117,10 @@ type objectBudgetCase struct {
 	want    string
 	// memoryBound is the case's bound on what the process maps more while
 	// the call runs, objectBudgetMemoryBound when 0, and race marks a case
-	// the race detector skips: too slow under it, or 25 s of the package's
-	// CI budget for nothing the one-object case does not exercise.
+	// the race detector skips. Under the detector the two cheap validations
+	// run and the other cases do not: the detector reports accesses from two
+	// goroutines, ValidatePDFA is the one call here that starts any, and a
+	// child under it measures nothing the run without it does not.
 	memoryBound uint64
 	race        bool
 	// timeBound, when not 0, is the most the call may take.
@@ -210,6 +212,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		},
 		call: formFieldsCall,
 		want: "0 fields",
+		race: true,
 	},
 	// The same object inside an object stream of a 2.3 MB file, decoded to
 	// 33 MB.
@@ -219,6 +222,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		},
 		call: formFieldsCall,
 		want: "0 fields",
+		race: true,
 	},
 	// A page tree root of a million direct kids, a 41 MB file: no page tree
 	// is reachable.
@@ -237,6 +241,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 			return fmt.Sprintf("%d pages", n), err
 		},
 		refused: true,
+		race:    true,
 	},
 	// Forty objects just under the 16 MiB bound, each holding 14.7 MB
 	// parsed, in one object stream of a small file: a validation resolves
@@ -252,6 +257,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		opts: objectBudgetLimits,
 		call: validateCall,
 		want: "validated",
+		race: true,
 	},
 	// Objects of 1.3 million odd hex strings, validated: the record of their
 	// format violations held every one, 348 MiB for one object, 1.2 GiB for
@@ -264,6 +270,7 @@ var objectBudgetCases = map[string]objectBudgetCase{
 		build: func() []byte { return oddHexStrings(1) },
 		call:  oddHexCount,
 		want:  "1300000 odd hex strings",
+		race:  true,
 	},
 	"four objects of odd hex strings, ValidatePDFA": {
 		build:       func() []byte { return oddHexStrings(4) },
@@ -452,7 +459,7 @@ func TestHostileObjectsStayInTheirBudget(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			tc := objectBudgetCases[name]
 			if tc.race && raceEnabled {
-				t.Skip("too slow under the race detector")
+				t.Skip("left out of the race detector's sample")
 			}
 			res := runObjectBudgetChild(t, name)
 			t.Logf("input=%d KiB returned=%v wall=%v peak=%d MiB killed=%q result=%q err=%q",

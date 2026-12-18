@@ -248,6 +248,22 @@ const calculationReasonBound = 1 << 10
 // and the reason of a field left out past it.
 const calculationReasonTextBound = 1<<20 + calculationReasonBound
 
+// calculationRaceSample names the cases of the form tests run in child
+// processes, calculations, hostile forms and listings, that the race
+// detector runs. FormFields runs the calculations and the listing in the
+// calling goroutine, where the detector has no second goroutine to report,
+// and under it a case takes several times the wall bound it is held to: a
+// hundred thousand failing fields take three times that bound. The run
+// without the detector holds every case to its bounds; the interpreter and
+// the reasons it reaches run under the detector in the unit tests of
+// formcalc and annotation.
+var calculationRaceSample = map[string]bool{
+	"control":                    true,
+	"endless loop":               true,
+	"a million names":            true,
+	"XFA paths over many leaves": true,
+}
+
 // TestFormFieldsCalculationsStayInTheirBudget pins that the calculation
 // scripts of a hostile form cost what the godoc of FormFields promises: the
 // call returns within the budget, leaves no goroutine running script code,
@@ -262,6 +278,9 @@ func TestFormFieldsCalculationsStayInTheirBudget(t *testing.T) {
 
 	for name, tc := range calculationBudgetCases {
 		t.Run(name, func(t *testing.T) {
+			if raceEnabled && !calculationRaceSample[name] {
+				t.Skip("left out of the race detector's sample")
+			}
 			res := runCalculationChild(t, name)
 			t.Logf("%s: returned=%v wall=%v value=%q reason=%q lingering=%d peak=%d MiB stacks=%d MiB killed=%q err=%q",
 				name, res.Returned, res.Wall, res.Value, res.Reason, res.Lingering, res.PeakTotal>>20, res.PeakStacks>>20, res.Killed, res.Err)

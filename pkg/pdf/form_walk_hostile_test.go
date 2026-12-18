@@ -576,6 +576,15 @@ func TestFormWalksStayInTheirBudget(t *testing.T) {
 
 	for _, tc := range hostileFormWalks {
 		t.Run(fmt.Sprintf("%s on %s of %d", tc.call, tc.shape, tc.n), func(t *testing.T) {
+			// Under the race detector one validation runs: ValidatePDFA is
+			// the one call here that starts goroutines, the detector reports
+			// accesses from two, and each case is a child process of the
+			// race-built test binary. The detector slows a walk several
+			// times over, so the wall bound is held in the run without it,
+			// as the allocation bound is.
+			if raceEnabled && (tc.call != "ValidatePDFA" || tc.shape != "signed below the depth") {
+				t.Skip("left out of the race detector's sample")
+			}
 			res := runFormWalkChild(t, tc.call, tc.shape, tc.n)
 			t.Logf("input=%d KiB returned=%v wall=%v allocated=%d MiB peak=%d MiB stacks=%d KiB killed=%q err=%q",
 				res.Input>>10, res.Returned, res.Wall, res.Allocated>>20, res.PeakTotal>>20, res.PeakStacks>>10, res.Killed, res.Err)
@@ -591,7 +600,7 @@ func TestFormWalksStayInTheirBudget(t *testing.T) {
 			case !tc.tooLarge && res.Err != "":
 				t.Errorf("%s: %s", tc.call, res.Err)
 			}
-			if res.Wall > calculationWallBound {
+			if !raceEnabled && res.Wall > calculationWallBound {
 				t.Errorf("%s returned after %v, past %v", tc.call, res.Wall, calculationWallBound)
 			}
 			if res.PeakTotal > calculationMemoryBound {
