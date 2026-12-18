@@ -82,8 +82,8 @@ const (
 // RunAlign is how the glyph runs of different sizes on one line of a
 // block container of [Style.WordRules] lie against its tallest run, as
 // Word aligns them (ECMA-376 Part 1, 17.3.1.39 textAlignment): on its
-// baseline, their tops at its top, or their middles on its middle. The
-// line keeps its height and its tallest run its baseline.
+// baseline, their tops at its top, their middles on its middle, or lower
+// towards its bottom. That run keeps its baseline.
 type RunAlign uint8
 
 // The alignments of [RunAlign].
@@ -96,6 +96,9 @@ const (
 	// RunAlignCenter raises each run by half the difference of its
 	// ascent less its descent from the tallest run's.
 	RunAlignCenter
+	// RunAlignBottom lowers each run by half the difference of its
+	// descent from the deepest run's.
+	RunAlignBottom
 )
 
 // AbsoluteTab is a tab that goes to a place of its own on the line, not to

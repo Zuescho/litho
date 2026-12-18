@@ -2592,9 +2592,8 @@ const xmlNS = "http://www.w3.org/XML/1998/namespace"
 
 // runAlign returns how the runs of a paragraph of textAlignment val lie on
 // their lines (ECMA-376 Part 1, 17.3.1.39; css.Office.RunAlign): top and
-// center as they say, auto, baseline and any other value on the baseline.
-// Word lowers the smaller runs of a bottom-aligned line by an amount no
-// metric of the face explains: they stay on the baseline.
+// center and bottom as they say, auto, baseline and any other value on
+// the baseline.
 //
 // # Corpus evidence
 //
@@ -2612,6 +2611,8 @@ func runAlign(val *string) css.RunAlign {
 		return css.RunAlignTop
 	case "center":
 		return css.RunAlignCenter
+	case "bottom":
+		return css.RunAlignBottom
 	}
 	return css.RunAlignBaseline
 }

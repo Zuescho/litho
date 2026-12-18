@@ -476,8 +476,9 @@ func TestWordRules_GridLinesFromRuns(t *testing.T) {
 
 // TestWordRules_RunAlign aligns a 10px run beside a 20px one on a line of
 // Word's rules (css.Office.RunAlign), Ahem's ascent 0.8 em and descent
-// 0.2: on the baseline, raised 8px under top, the tops level, and 3px
-// under center, the middles of ascent and descent level; the 20px run
+// 0.2: on the baseline, raised 8px under top, the tops level, 3px
+// under center, the middles of ascent and descent level, and lowered 1px
+// under bottom, half the descents' difference; the 20px run
 // keeps its baseline and the line its height. A line of an exact height
 // keeps them on the baseline.
 func TestWordRules_RunAlign(t *testing.T) {
@@ -493,6 +494,7 @@ func TestWordRules_RunAlign(t *testing.T) {
 		{"baseline", css.RunAlignBaseline, nil, 16},
 		{"top", css.RunAlignTop, nil, 8},
 		{"center", css.RunAlignCenter, nil, 13},
+		{"bottom", css.RunAlignBottom, nil, 17},
 		{"exact", css.RunAlignTop, []func(*css.Style){exact}, 24},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -507,8 +509,12 @@ func TestWordRules_RunAlign(t *testing.T) {
 					s = pxOf(p.y)
 				}
 			}
-			if b != max(16, tc.small) || s != tc.small {
-				t.Errorf("baselines B %v s %v, want B %v s %v", b, s, max(16, tc.small), tc.small)
+			big := 16.0
+			if tc.name == "exact" {
+				big = 24
+			}
+			if b != big || s != tc.small {
+				t.Errorf("baselines B %v s %v, want B %v s %v", b, s, big, tc.small)
 			}
 		})
 	}
@@ -578,7 +584,8 @@ func TestWordRules_RunAlignGrowsTheLine(t *testing.T) {
 // TestWordRunAlign_EastAsianLead aligns the tops of runs of textAlignment
 // top on their faces' own ascents: an East Asian run whose line box Word
 // raises by a lead of 3 points rises to its glyphs' top, its line box
-// reaching above the tallest run's; under center the lead cancels.
+// reaching above the tallest run's; under center the lead cancels, and
+// under bottom half of it counts below the run's glyphs.
 //
 // # Corpus evidence
 //
@@ -594,6 +601,8 @@ func TestWordRunAlign_EastAsianLead(t *testing.T) {
 		// with a lead of 3, descent 5.82.
 		{css.RunAlignTop, 100 - (22.85 - 17.18)},
 		{css.RunAlignCenter, 100 - ((22.85-6.46)-(20.18-5.82))/2},
+		// Bottom: half of 6.46 less 5.82 less half the lead.
+		{css.RunAlignBottom, 100 + (6.46-(5.82-1.5))/2},
 	} {
 		st := &css.Style{}
 		st.WordRules = 15

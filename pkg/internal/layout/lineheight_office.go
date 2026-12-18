@@ -207,18 +207,21 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 }
 
 // wordRunAlign moves the glyph runs on the baseline of the line l of a
-// block container of css.Office.RunAlign top or center against the run
-// that reaches highest among them, as Word aligns the runs of a paragraph
-// of textAlignment top or center (ECMA-376 Part 1, 17.3.1.39): each run
-// rises by the difference of its ascent from that run's, or by half the
-// difference of its ascent less its descent. Top aligns the faces' own
-// ascents, without the room Word adds above an East Asian face's glyphs
-// (text.Span Lead); center, where that room cancels, the line's. That run
-// keeps its baseline, and a run moved counts in the line's height as a
-// raised run does ([inlineState.naturalExtent]): its line box, the room
-// above an East Asian face's glyphs included, may reach past the line's.
-// A run shifted off the baseline, a superscript, stays where it is, and
-// so does a line of an exact height.
+// block container of css.Office.RunAlign top, center or bottom against
+// one run of the line, as Word aligns the runs of a paragraph of that
+// textAlignment (ECMA-376 Part 1, 17.3.1.39). Top raises each run by the
+// difference of its ascent from that of the run that reaches highest,
+// center by half the difference of its ascent less its descent, bottom
+// lowers it by half the difference of its descent from that of the run
+// that reaches lowest. Top aligns the faces' own ascents, without the
+// room Word adds above an East Asian face's glyphs (text.Span Lead);
+// bottom counts half the room Word adds below them, the same again;
+// center the line's, where that room cancels. That run keeps its
+// baseline, and a run moved counts in the line's height as a raised run
+// does ([inlineState.naturalExtent]): its line box, the room around an
+// East Asian face's glyphs included, may reach past the line's. A run
+// shifted off the baseline, a superscript, stays where it is, and so
+// does a line of an exact height.
 //
 // # Corpus evidence
 //
@@ -226,7 +229,9 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 //     raises the 11-point run 20.03 points under top (21 points of
 //     Calibri's ascent of 0.952 em) and 7.25 under center (0.342 em,
 //     half of 0.952 less the descent of 0.269), the 20-point run 11.53
-//     and 4.00; the 32-point run and the line's pitch stay.
+//     and 4.00, and lowers the 11-point run 2.75 under bottom (half of
+//     21 points of the descent: 2.82); the 32-point run and the line's
+//     pitch stay.
 //   - litho/docx para-text-alignment, Calibri 8, 11, 14 and 24 and SimSun
 //     20 on lines of 259/240: under top Word raises the Calibri runs
 //     15.3, 12.3 and 9.5 points against the 24-point one, and the SimSun
@@ -235,25 +240,48 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 //     (2.67); that line's baseline lies 2.9 points lower than the line
 //     before puts it, the SimSun run's line box reaching 2.83 points above
 //     the 24-point run's. Under center the runs rise 5.5, 4.5, 3.5 and
-//     1.0, and the line keeps its height.
+//     1.0, and the line keeps its height. Under bottom the Calibri runs
+//     fall 2.2, 1.7 and 1.5 (half the descents' differences: 2.15, 1.75,
+//     1.35) and the SimSun run 1.2 (half of 6.46 less 0.216 em of 20:
+//     1.07).
 //   - probe, docx: textalign-runs: under top MS Mincho 20 and SimSun 20
 //     rise 5.5 points against Calibri 24 and Calibri 8, 11 and 14 15.25,
 //     12.25 and 9.5; against MS Mincho 28, 16.5, 13.5 and 10.75, and MS
 //     Mincho 20 6.75 (0.859 em of 28 less 0.859 em of 20).
+//   - probe, docx: textalign-bottom, runs of 24, 16, 11 and 8 points
+//     beside an H of 40 under bottom: Calibri falls 2.0, 3.2, 3.7 and 4.2
+//     points against a Calibri H (half of Calibri's descent of 0.269 em:
+//     2.15, 3.23, 3.9, 4.3), Times New Roman 1.7, 2.7, 3.2 and 3.5 (0.216
+//     em: 1.73, 2.6, 3.13, 3.46), Arial 1.7, 2.5, 3.0 and 3.5 (0.212 em:
+//     1.7, 2.54, 3.07, 3.39); MS Mincho, MS Gothic and SimSun 1.5, 2.5,
+//     3.0 and 3.2 to 3.3 against an H of their face, 0.10 to 0.11 em of
+//     the sizes' difference: half of Word's descent of 0.291 em less half
+//     its 0.15 em of room, 0.108 em (1.73, 2.59, 3.13, 3.46). Against a
+//     Calibri H, Times New Roman, Arial and the three East Asian faces
+//     fall 2.5 to 2.7, 3.5, 4.0 and 4.2 to 4.5 (Times New Roman: 2.79,
+//     3.65, 4.19, 4.51). The line's pitch stays: the runs' boxes stay
+//     within the H's.
 func (s *inlineState) wordRunAlign(l *lineBox) {
 	st := s.root.st
 	if st.RunAlign == css.RunAlignBaseline || st.WordRules == 0 || exactLines(st.LineRule) {
 		return
 	}
-	up := func(it *lineItem) float64 {
-		if st.RunAlign == css.RunAlignTop {
+	// reach is how far a run reaches the way the runs align: up, from
+	// its face's own ascent or the line's, or down, from its descent less
+	// half the room below an East Asian face's glyphs.
+	reach := func(it *lineItem) float64 {
+		switch st.RunAlign {
+		case css.RunAlignTop:
 			return it.ascent - float64(it.lead)
+		case css.RunAlignBottom:
+			return it.descent - float64(float64(it.lead)/2)
+		case css.RunAlignBaseline, css.RunAlignCenter:
 		}
 		return it.ascent
 	}
 	var tall *lineItem
 	for _, it := range l.items {
-		if it.text != nil && it.atomic == nil && math.Abs(it.baseline-l.baseline) <= eps && (tall == nil || up(it) > up(tall)) {
+		if it.text != nil && it.atomic == nil && math.Abs(it.baseline-l.baseline) <= eps && (tall == nil || reach(it) > reach(tall)) {
 			tall = it
 		}
 	}
@@ -264,11 +292,15 @@ func (s *inlineState) wordRunAlign(l *lineBox) {
 		if it.text == nil || it.atomic != nil || math.Abs(it.baseline-l.baseline) > eps {
 			continue
 		}
-		d := up(tall) - up(it)
-		if st.RunAlign == css.RunAlignCenter {
-			d = float64((tall.ascent - tall.descent - (it.ascent - it.descent)) / 2)
+		switch st.RunAlign {
+		case css.RunAlignTop:
+			it.baseline -= max(reach(tall)-reach(it), 0)
+		case css.RunAlignCenter:
+			it.baseline -= max(float64((tall.ascent-tall.descent-(it.ascent-it.descent))/2), 0)
+		case css.RunAlignBottom:
+			it.baseline += max(float64((reach(tall)-reach(it))/2), 0)
+		case css.RunAlignBaseline:
 		}
-		it.baseline -= max(d, 0)
 	}
 }
 
