@@ -103,13 +103,23 @@ var (
 	}
 )
 
-// FullWidthCounting is the set of Excel's Japanese [DBNum3] format:
-// full-width digits between the counting units, the one before a unit
-// dropped.
-var FullWidthCounting = CJK{
-	Digits: [10]string{"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"},
-	Units:  [3]string{"十", "百", "千"}, Myriad: "万", DropAll: true,
-}
+// The numeral sets of Excel's [DBNum3] format: full-width digits between
+// the counting units. The Japanese and Korean one drops the one before a
+// unit and writes no zero inside the number; the Chinese ones keep both.
+var (
+	FullWidthCounting = CJK{
+		Digits: [10]string{"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "万", DropAll: true,
+	}
+	FullWidthSimplified = CJK{
+		Digits: [10]string{"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "万", Zero: true,
+	}
+	FullWidthTraditional = CJK{
+		Digits: [10]string{"０", "１", "２", "３", "４", "５", "６", "７", "８", "９"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "萬", Zero: true,
+	}
+)
 
 // Count writes 1 to 99,999,999 in the numeral set c, "" outside: each
 // group of four digits with its units, the zeros inside the number as one

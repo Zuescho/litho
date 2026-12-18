@@ -35,6 +35,10 @@ import (
 //     壱百壱, 壱萬, 壱萬弐阡参百四拾伍 and 壱阡弐百参拾四.伍六; under
 //     [$-412] as 零, 壹拾, 壹百壹, 壹萬, 壹萬貳阡參百四拾伍 and 壹阡貳百參拾四.伍六
 //     (零 U+F9B2, 參 U+F96B, 六 U+F9D1, 拾 U+F973).
+//   - probe, xlsx: x79-dbnum prints 10, 101, 1000, 10000 and 0.5 in
+//     [DBNum3][$-804]General as １十, １百０１, １千, １万 and ０.５; under
+//     [$-404] as １十, １百０１, １千, １萬 and ０.５; under [$-411] and
+//     [$-412] as 十, 百１, 千, １万 and ０.５.
 func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 	switch {
 	case level == 1 && lcid == 0x0804:
@@ -53,7 +57,11 @@ func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 		return numeral.ExcelLegalJapanese, true
 	case level == 2 && lcid == 0x0412:
 		return numeral.ExcelLegalKorean, true
-	case level == 3 && lcid == 0x0411:
+	case level == 3 && lcid == 0x0804:
+		return numeral.FullWidthSimplified, true
+	case level == 3 && lcid == 0x0404:
+		return numeral.FullWidthTraditional, true
+	case level == 3 && (lcid == 0x0411 || lcid == 0x0412):
 		return numeral.FullWidthCounting, true
 	}
 	return numeral.CJK{}, false
