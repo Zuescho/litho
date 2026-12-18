@@ -15,12 +15,15 @@ import (
 
 // zlibEndingIn returns zlib data (RFC 1950) whose last byte, the low byte of
 // its Adler-32 checksum, is last. The payload varies until the checksum
-// cooperates, which takes a few hundred tries at most.
+// cooperates, which takes a few hundred tries at most. The tries share one
+// compressor, whose state is the cost of a try.
 func zlibEndingIn(t *testing.T, last byte) []byte {
 	t.Helper()
+	var buf bytes.Buffer
+	zw := zlib.NewWriter(&buf)
 	for i := range 1 << 16 {
-		var buf bytes.Buffer
-		zw := zlib.NewWriter(&buf)
+		buf.Reset()
+		zw.Reset(&buf)
 		if _, err := fmt.Fprintf(zw, "0 0 1 rg %d 10 50 50 re f\n", i); err != nil {
 			t.Fatalf("compressing: %v", err)
 		}
@@ -28,7 +31,7 @@ func zlibEndingIn(t *testing.T, last byte) []byte {
 			t.Fatalf("closing: %v", err)
 		}
 		if b := buf.Bytes(); b[len(b)-1] == last {
-			return b
+			return bytes.Clone(b)
 		}
 	}
 	t.Fatalf("no payload yields zlib data ending in %#x", last)
