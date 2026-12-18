@@ -234,14 +234,19 @@ func (s *section) writeInt(b *strings.Builder, r *Result, ip string, from, to in
 // between each group of three digits from the right when group is set, or
 // in a locale that groups by three then two, between the first group of
 // three and each group of two after it (LibreOffice's digit grouping,
-// utl::DigitGroupingIterator).
+// utl::DigitGroupingIterator). Excel groups by three in every locale.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: intl_scripts prints 1234567.89 in
+//     [$-4000439]#,##,##0.00, a hi-IN section, as १,२३४,५६७.८९.
 func (s *section) writeGrouped(b *strings.Builder, d string, group bool) {
 	if !group {
 		b.WriteString(d)
 		return
 	}
 	sep := s.group()
-	indian := s.loc != nil && s.loc.indian
+	indian := s.loc != nil && s.loc.indian && !s.excel
 	digits := 0
 	for _, c := range d {
 		if c >= '0' && c <= '9' {

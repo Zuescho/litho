@@ -747,3 +747,17 @@ func TestFormat_ExcelBuddhistYears(t *testing.T) {
 		}
 	}
 }
+
+func TestFormat_ExcelGroupsByThree(t *testing.T) {
+	f, err := Parse("[$-439]#,##,##0.00")
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := Value{Kind: Number, Number: 1234567.891}
+	if got := f.Excel().Apply(v).Text; got != "1,234,567.89" {
+		t.Errorf("Excel: %q, want 1,234,567.89", got)
+	}
+	if got := f.Apply(v).Text; got != "12,34,567.89" {
+		t.Errorf("Calc: %q, want 12,34,567.89", got)
+	}
+}
