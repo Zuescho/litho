@@ -38,13 +38,15 @@ func eraOf(year int, month time.Month, day int) (japaneseEra, int, bool) {
 	return japaneseEra{}, 0, false
 }
 
-// japaneseSection reports a section in the ja-JP locale, where Excel reads
-// g and e as the Japanese era keywords.
+// eraSection reports a section where Excel reads g and e as the Japanese
+// era keywords: one in the ja-JP locale, or in no locale of its own.
 //
 // # Corpus evidence
 //
 //   - litho/xlsx: dates_1900 prints November 9, 2026 in
 //     [$-ja-JP]ggge"年"m"月"d"日" as 令和8年11月9日.
-func (s *section) japaneseSection() bool {
-	return s.loc != nil && s.loc.lcid == 0x0411
+//   - libreoffice/xlsx: sc/tdf161301.xlsx prints May 28, 2024 in
+//     [$]ggge"年"m"月"d"日" as 令和6年5月28日.
+func (s *section) eraSection() bool {
+	return s.loc == nil || s.loc.lcid == 0x0411
 }

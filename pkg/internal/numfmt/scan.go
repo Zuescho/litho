@@ -354,7 +354,7 @@ func scanSection(src string) (*section, error) {
 			}
 			s.toks = append(s.toks, token{kind: tDate, key: k, n: n})
 			i += n
-		case (upper[i] == 'G' || upper[i] == 'E') && s.japaneseSection():
+		case (upper[i] == 'G' || upper[i] == 'E') && s.eraSection():
 			n := 1
 			for i+n < len(src) && upper[i+n] == upper[i] {
 				n++
