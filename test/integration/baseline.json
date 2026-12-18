@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T01:46:50Z",
+  "captured_at": "2026-12-18T02:29:40Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -31721,7 +31721,7 @@
               "text_f1": 1
             },
             "layout/crashHyphen.fodt": {
-              "layout": 0.9976,
+              "layout": 0.9964,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -32906,7 +32906,7 @@
               "text_f1": 1
             },
             "odfimport/fdo53210.odt": {
-              "layout": 0.9607,
+              "layout": 0.9601,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -33114,7 +33114,7 @@
               "text_f1": 1
             },
             "odfimport/ooo77837-1.odt": {
-              "layout": 0.9825,
+              "layout": 0.9827,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72736,7 +72736,7 @@
               "text_f1": 1
             },
             "justify-shrinking": {
-              "layout": 0.9612,
+              "layout": 0.9629,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -72744,7 +72744,7 @@
               "text_f1": 1
             },
             "justify-shrinking-off": {
-              "layout": 0.9644,
+              "layout": 0.9659,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
