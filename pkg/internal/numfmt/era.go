@@ -1,0 +1,50 @@
+package numfmt
+
+import "time"
+
+// japaneseEra is an era of the Japanese calendar: the Gregorian day it
+// starts, the letter g writes, the first character of its name gg writes,
+// and the name ggg writes.
+type japaneseEra struct {
+	year          int
+	month         time.Month
+	day           int
+	letter, short string
+	name          string
+}
+
+// japaneseEras are the eras of the Japanese calendar from Meiji, as
+// Windows lists them (the registry key
+// HKLM\SYSTEM\CurrentControlSet\Control\Nls\Calendars\Japanese\Eras),
+// Meiji counted from the start of 1868. Excel's dates start in 1900 or
+// 1904, so every date it formats falls in one of them.
+var japaneseEras = [...]japaneseEra{
+	{1868, time.January, 1, "M", "明", "明治"},
+	{1912, time.July, 30, "T", "大", "大正"},
+	{1926, time.December, 25, "S", "昭", "昭和"},
+	{1989, time.January, 8, "H", "平", "平成"},
+	{2019, time.May, 1, "R", "令", "令和"},
+}
+
+// eraOf returns the era of the Gregorian day year-month-day and its year
+// in that era, counted from 1; false before Meiji.
+func eraOf(year int, month time.Month, day int) (japaneseEra, int, bool) {
+	for i := len(japaneseEras) - 1; i >= 0; i-- {
+		e := japaneseEras[i]
+		if year > e.year || year == e.year && (month > e.month || month == e.month && day >= e.day) {
+			return e, year - e.year + 1, true
+		}
+	}
+	return japaneseEra{}, 0, false
+}
+
+// japaneseSection reports a section in the ja-JP locale, where Excel reads
+// g and e as the Japanese era keywords.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: dates_1900 prints November 9, 2026 in
+//     [$-ja-JP]ggge"年"m"月"d"日" as 令和8年11月9日.
+func (s *section) japaneseSection() bool {
+	return s.loc != nil && s.loc.lcid == 0x0411
+}

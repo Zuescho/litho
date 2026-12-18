@@ -777,3 +777,38 @@ func TestParse_LanguageTag(t *testing.T) {
 		}
 	}
 }
+
+func TestFormat_JapaneseEra(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{`[$-ja-JP]ggge"年"m"月"d"日"`, 46335, "令和8年11月9日"},
+		{"[$-411]gge", 46335, "令8"},
+		{"[$-411]gee", 46335, "R08"},
+		{"[$-411]ggg ee/m/d", 43585, "平成 31/4/30"},
+		{"[$-411]ggg ee/m/d", 43586, "令和 01/5/1"},
+		{"[$-411]ggge", 1, "明治33"},
+		{"[$-411]ggge", 4594, "明治45"},
+		{"[$-411]ggge", 4595, "大正1"},
+		// Outside ja-JP, g and e are literals.
+		{"ge yyyy", 46335, "ge 2026"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("%s of %v: %q, want %q", tc.code, tc.v, got, tc.want)
+		}
+	}
+	// Calc writes the letters.
+	f, err := Parse("[$-411]Gge yyyy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.Apply(Value{Kind: Number, Number: 46335}).Text; got != "Gge 2026" {
+		t.Errorf("Calc: %q, want Gge 2026", got)
+	}
+}

@@ -58,6 +58,11 @@ const (
 	kElapsedHour
 	kElapsedMinute
 	kElapsedSecond
+	// kEra is the Japanese era, g its letter, gg the first character of
+	// its name, ggg its name; kEraYear the year in the era, ee in two
+	// digits ([japaneseEras]).
+	kEra
+	kEraYear
 )
 
 // token is one piece of a section.
@@ -65,7 +70,7 @@ type token struct {
 	kind tokKind
 	// text is a literal's text, the placeholder character of a digit,
 	// the sign of an exponent ('+' or '-'), the repeated character of a
-	// fill.
+	// fill, the letters of a Japanese era keyword.
 	text string
 	// key and n are a date keyword and its letter count; n is the digit
 	// count of a fraction of a second.
@@ -349,6 +354,17 @@ func scanSection(src string) (*section, error) {
 			}
 			s.toks = append(s.toks, token{kind: tDate, key: k, n: n})
 			i += n
+		case (upper[i] == 'G' || upper[i] == 'E') && s.japaneseSection():
+			n := 1
+			for i+n < len(src) && upper[i+n] == upper[i] {
+				n++
+			}
+			k := kEra
+			if upper[i] == 'E' {
+				k = kEraYear
+			}
+			s.toks = append(s.toks, token{kind: tDate, key: k, n: n, text: src[i : i+n]})
+			i += n
 		default:
 			r, sz := utf8.DecodeRuneInString(src[i:])
 			lit(string(r))
@@ -576,7 +592,7 @@ func (s *section) resolveDate() {
 				timeSeen = false
 				haveMinute = true
 			}
-		case kYear, kDay, kMinute, kElapsedHour, kElapsedMinute, kElapsedSecond:
+		case kYear, kDay, kMinute, kElapsedHour, kElapsedMinute, kElapsedSecond, kEra, kEraYear:
 		}
 	}
 	var out []token

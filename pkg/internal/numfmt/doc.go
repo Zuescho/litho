@@ -45,12 +45,15 @@
 //   - @, the text of a text value, and General, Calc's standard format.
 //
 // Under [Format.Excel], a [DBNumN] tag writes a General number in the
-// East Asian numerals Excel prints for that tag and the section's locale,
-// and the number system byte of a locale tag ([$-2000000]) its native
-// digits.
+// East Asian numerals Excel prints for that tag and the section's locale;
+// the number system byte of a locale tag ([$-2000000]) writes its native
+// digits, its calendar byte the Thai Buddhist years ([$-7041E]); and a
+// ja-JP section reads g, gg, ggg, e and ee as the Japanese era and the
+// year in it.
 //
 // Not supported: the calendar and numeral system tags ([~buddhist],
-// [NatNum1], [DBNum1] elsewhere), which are ignored, a locale's default calendar
-// when it is not the Gregorian one (fa-IR) and its native digits, the era
-// and quarter keywords, and Japanese and Chinese date keywords.
+// [NatNum1], [DBNum1] outside the cases above), which are ignored, a
+// locale's default calendar when it is not the Gregorian one (fa-IR) and
+// its native digits, the era and quarter keywords elsewhere, and the
+// other Japanese and Chinese date keywords.
 package numfmt

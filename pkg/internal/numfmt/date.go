@@ -247,7 +247,7 @@ func (s *section) date(x float64, first bool) Result {
 		switch t.kind {
 		case tDate:
 			switch t.key {
-			case kYear, kMonth, kDay:
+			case kYear, kMonth, kDay, kEra, kEraYear:
 				hasDate = true
 			case kElapsedHour, kElapsedMinute:
 				elapsed = true
@@ -382,6 +382,24 @@ func (s *section) date(x float64, first bool) Result {
 					pad(y%100, 2)
 				} else {
 					pad(y, 4)
+				}
+			case kEra, kEraYear:
+				era, ey, ok := eraOf(year, month, mday)
+				switch {
+				case !s.excel:
+					// Calc's era comes from the calendar a data style
+					// names, which numfmt does not follow: the letters
+					// stay as written.
+					b.WriteString(t.text)
+				case !ok:
+				case t.key == kEraYear:
+					pad(int64(ey), min(t.n, 2))
+				case t.n == 1:
+					b.WriteString(era.letter)
+				case t.n == 2:
+					b.WriteString(era.short)
+				default:
+					b.WriteString(era.name)
 				}
 			case kMonth:
 				mo := month
