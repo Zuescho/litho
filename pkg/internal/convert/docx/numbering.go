@@ -328,16 +328,12 @@ func (d *document) checkNumberFormat(format string) {
 // knownNumberFormat reports whether [formatNumber] writes the
 // ST_NumberFormat format, rather than falling back to decimal.
 func knownNumberFormat(format string) bool {
-	if _, ok := cjkFormat(1, format); ok {
-		return true
-	}
-	if _, ok := scriptFormat(1, format); ok {
+	if _, ok := office.Numeral(1, format); ok {
 		return true
 	}
 	switch format {
 	case "decimal", "none", "bullet", "decimalZero", "upperRoman", "lowerRoman", "upperLetter", "lowerLetter",
-		"ordinal", "cardinalText", "ordinalText", "decimalEnclosedCircle", "decimalEnclosedCircleChinese",
-		"decimalEnclosedFullstop", "decimalEnclosedParen", "russianLower", "russianUpper":
+		"ordinal", "cardinalText", "ordinalText", "russianLower", "russianUpper":
 		return true
 	}
 	return false
@@ -353,11 +349,7 @@ var romanNumerals = []struct {
 // 17.18.59); a format the converter does not write falls back to decimal
 // ([knownNumberFormat] names those it writes).
 func formatNumber(n int, format string) string {
-	s, ok := cjkFormat(n, format)
-	if !ok {
-		s, ok = scriptFormat(n, format)
-	}
-	if ok {
+	if s, ok := office.Numeral(n, format); ok {
 		if s == "" {
 			return strconv.Itoa(n)
 		}
@@ -404,18 +396,6 @@ func formatNumber(n int, format string) string {
 	case "ordinalText":
 		if s := ordinalWords(n); s != "" {
 			return strings.ToUpper(s[:1]) + s[1:]
-		}
-	case "decimalEnclosedCircle", "decimalEnclosedCircleChinese":
-		if n >= 1 && n <= 20 {
-			return string(rune(0x2460 + n - 1))
-		}
-	case "decimalEnclosedFullstop":
-		if n >= 1 && n <= 20 {
-			return string(rune(0x2488 + n - 1))
-		}
-	case "decimalEnclosedParen":
-		if n >= 1 && n <= 20 {
-			return string(rune(0x2474 + n - 1))
 		}
 	case "russianLower", "russianUpper":
 		if n > 0 && n <= 29*28 {

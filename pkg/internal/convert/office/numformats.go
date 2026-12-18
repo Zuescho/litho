@@ -1,4 +1,4 @@
-package docx
+package office
 
 import (
 	"strconv"
@@ -211,6 +211,30 @@ func chineseCounting(n int) string {
 	return b.String()
 }
 
+// Numeral writes n in the numeral system the ST_NumberFormat value
+// format names (ECMA-376 Part 1, 17.18.59), for a system other than
+// decimal, Roman, Latin and Cyrillic letters and English words, and
+// reports whether format names one; "" when the system has no form for
+// n, which then prints in decimal digits. The Word converter numbers its
+// lists, notes and fields by it, the presentation converter its
+// automatic numbering in the same systems.
+func Numeral(n int, format string) (string, bool) {
+	if s, ok := cjkFormat(n, format); ok {
+		return s, true
+	}
+	return scriptFormat(n, format)
+}
+
+// Alphabet returns the letters of the alphabetic ST_NumberFormat value
+// format, in order, nil for a format that is no alphabet: the first pass
+// of [Numeral] through them.
+func Alphabet(format string) []string {
+	if set, ok := repeatingSets[format]; ok {
+		return set
+	}
+	return cyclingSets[format]
+}
+
 // scriptFormat writes n in the ST_NumberFormat format of 17.18.59 that is
 // neither Latin nor East Asian counting, and reports whether format is
 // one; "" when the format has no form for n, which then prints in
@@ -254,6 +278,21 @@ func scriptFormat(n int, format string) (string, bool) {
 			return string(rune(0x3220 + n - 1)), true
 		}
 		return "", true
+	case "decimalEnclosedCircle", "decimalEnclosedCircleChinese":
+		return enclosed(n, 0x2460), true
+	case "decimalEnclosedFullstop":
+		return enclosed(n, 0x2488), true
+	case "decimalEnclosedParen":
+		return enclosed(n, 0x2474), true
 	}
 	return "", false
+}
+
+// enclosed writes 1 to 20 as the enclosed digit of Unicode's run of
+// twenty from first, "" outside.
+func enclosed(n int, first rune) string {
+	if n < 1 || n > 20 {
+		return ""
+	}
+	return string(first + rune(n-1))
 }
