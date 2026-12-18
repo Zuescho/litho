@@ -1801,7 +1801,7 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	}
 	props = props.merge(direct)
 	if d.rubySize != nil {
-		props = props.merge(&runProps{size: d.rubySize, sizeCs: d.rubySize})
+		props = props.merge(&runProps{size: d.rubySize, sizeCs: d.rubySize, spacing: new(0.0)})
 	}
 	hidden := boolOf(props.vanish)
 	rs := inlineOf(ps)
@@ -2044,9 +2044,10 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 // as ideographs; rightVertical is centred. The runs of the annotation
 // take the size w:hps states (17.3.3, Phonetic Guide Text Font Size),
 // whatever their own w:sz says; those of the base keep their own sizes,
-// which w:hpsBaseText repeats. The annotation's baseline sits the raise
-// [rubyRaise] returns above the base's, and the line holds it as a run
-// raised so far ([css.Office.RubyRaised]).
+// which w:hpsBaseText repeats, and no letter spacing of their own. The
+// annotation's baseline sits the raise [rubyRaise] returns above the
+// base's, and the line holds it as a run raised so far
+// ([css.Office.RubyRaised]).
 //
 // # Corpus evidence
 //
@@ -2058,6 +2059,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 //     right, each guide's baseline hpsRaise/2 above its base's (10 and
 //     23 points).
 //   - poi/docx: document/61470.docx prints a ruby nested in a run.
+//   - probe, docx: ruby-faces.docx, printed by Word for the web
+//     (compatibility mode 15): guide runs of 3 point letter spacing print
+//     as wide as without it, かんじ 15 points at 5 points.
 func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float64, c *ooxml.Element, sink *inlineSink, depth int) {
 	collect := func(e *ooxml.Element) []*layout.Node {
 		if e == nil {

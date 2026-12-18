@@ -162,3 +162,21 @@ func TestRuby_RaiseInWholePoints(t *testing.T) {
 		}
 	}
 }
+
+// TestRuby_TextDropsLetterSpacing locks that the runs of Word's ruby text
+// print without the letter spacing they state, as Word prints them.
+func TestRuby_TextDropsLetterSpacing(t *testing.T) {
+	body := `<w:p><w:r><w:ruby><w:rubyPr><w:hps w:val="10"/><w:hpsRaise w:val="18"/></w:rubyPr>` +
+		`<w:rt><w:r><w:rPr><w:spacing w:val="60"/></w:rPr><w:t>ab</w:t></w:r></w:rt>` +
+		`<w:rubyBase><w:r><w:rPr><w:spacing w:val="60"/></w:rPr><w:t>XY</w:t></w:r></w:rubyBase></w:ruby></w:r></w:p>`
+	spacing := map[string]css.Dimension{}
+	for _, n := range find(build(t, body, nil).root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+		spacing[n.Text] = n.Style.LetterSpacing
+	}
+	if got := spacing["ab"]; got.Value != 0 {
+		t.Errorf("ruby text spaced %v, want none", got)
+	}
+	if got := spacing["XY"]; got.Value != 3 {
+		t.Errorf("ruby base spaced %v, want its 3 points", got)
+	}
+}
