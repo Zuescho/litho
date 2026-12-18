@@ -366,7 +366,7 @@ func (rd *renderer) pieSlices(s *Series, start, dir float64) []pieSlice {
 // cameraSlices draws the slices cut of series s of pie group g under
 // Office's camera t, turning by dir: the walls the camera sees, farther
 // slices first, the side wall and the cut faces where a slice stands apart
-// from its neighbour, shaded by pieRim; then the top faces.
+// from its neighbour, shaded by officeLight; then the top faces.
 func (rd *renderer) cameraSlices(g *Group, s *Series, t *pie3D, cut []pieSlice, dir float64) {
 	n := len(cut)
 	for _, i := range t.farFirst(cut) {
@@ -380,8 +380,9 @@ func (rd *renderer) cameraSlices(g *Group, s *Series, t *pie3D, cut []pieSlice, 
 			}
 			lo, hi = c.ex > 0 || atLo.ex > 0, c.ex > 0 || atHi.ex > 0
 		}
-		if ops := t.sideOps(c, lo, hi); len(ops) > 0 {
-			rd.add(paintPath(ops, shaded(rd.fillOf(g, s, c.j), pieRim), rd.borderOf(g, s, c.j)))
+		u, v := c.shift()
+		for _, sd := range t.sides(c, lo, hi) {
+			rd.paint(sd.ops, t.sidePaint(rd.fillOf(g, s, c.j), sd, u, v), rd.borderOf(g, s, c.j))
 		}
 	}
 	for _, c := range cut {

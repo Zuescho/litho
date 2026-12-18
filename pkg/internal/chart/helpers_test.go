@@ -56,6 +56,18 @@ func paths(frags []typeset.Fragment, col typeset.Color) []*typeset.Path {
 	return out
 }
 
+// shadedPaths returns the paths of frags filled with a shading: the side
+// walls of an Office pie (pie3D.sidePaint).
+func shadedPaths(frags []typeset.Fragment) []*typeset.Path {
+	var out []*typeset.Path
+	walk(frags, 0, func(fr typeset.Fragment, _ int) {
+		if p, ok := fr.(*typeset.Path); ok && p.Fill != nil && p.Fill.Shading != nil {
+			out = append(out, p)
+		}
+	})
+	return out
+}
+
 // near compares colours.
 func near(a, b typeset.Color) bool {
 	return math.Abs(a.R-b.R)+math.Abs(a.G-b.G)+math.Abs(a.B-b.B)+math.Abs(a.A-b.A) < 1e-6

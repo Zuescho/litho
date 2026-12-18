@@ -8,6 +8,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/detmath"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
+	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -1925,18 +1926,26 @@ func (t *pie3D) eyeFrom(s pieSlice) (float64, float64) {
 	return (e[0]-t.cam.cx)/t.r - u, (e[2]-t.r)/t.r - v
 }
 
-// sideOps returns the page outline of the sides of slice s the camera
-// sees, empty when it sees none: its cut face at lo when lo is set and at
-// hi when hi is, where it faces the camera, then the parts of its side
-// wall the camera sees, the rim's points whose outward normal leans
-// towards the camera's foot on the pie's plane by more than the radius
-// over the foot's distance. Each part runs the same way about its outward
-// normal, so parts that overlap on the page fill as one.
-func (t *pie3D) sideOps(s pieSlice, lo, hi bool) []typeset.PathOp {
+// pieSide is a side of a slice the camera sees: its page outline, and the
+// angles on the pie's plane of the normal Office lights it by
+// (officeLight), from a0 to a1 along a stretch of side wall, outward, and
+// a0 alone on a flat cut face, into the slice.
+type pieSide struct {
+	ops    []typeset.PathOp
+	a0, a1 float64
+	wall   bool
+}
+
+// sides returns the sides of slice s the camera sees, none when it sees
+// none: its cut face at lo when lo is set and at hi when hi is, where it
+// faces the camera, then the stretches of its side wall the camera sees,
+// the rim's points whose outward normal leans towards the camera's foot on
+// the pie's plane by more than the radius over the foot's distance.
+func (t *pie3D) sides(s pieSlice, lo, hi bool) []pieSide {
 	eu, ev := t.eyeFrom(s)
 	u, v := s.shift()
 	h := t.slab / 2
-	ops := make([]typeset.PathOp, 0, 16+8*pieArcs(s.lo, s.hi))
+	var out []pieSide
 	// A cut face's outward normal turns away from the slice: back from lo,
 	// on from hi.
 	for _, c := range [2]struct {
@@ -1954,17 +1963,17 @@ func (t *pie3D) sideOps(s pieSlice, lo, hi bool) []typeset.PathOp {
 		if c.n < 0 {
 			rt, cb = cb, rt
 		}
-		ops = append(ops,
-			typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{ct}},
-			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{rt}},
-			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{rb}},
-			typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{cb}},
-			typeset.PathOp{Kind: typeset.ClosePath},
-		)
+		out = append(out, pieSide{ops: []typeset.PathOp{
+			{Kind: typeset.MoveTo, P: [3]typeset.Point{ct}},
+			{Kind: typeset.LineTo, P: [3]typeset.Point{rt}},
+			{Kind: typeset.LineTo, P: [3]typeset.Point{rb}},
+			{Kind: typeset.LineTo, P: [3]typeset.Point{cb}},
+			{Kind: typeset.ClosePath},
+		}, a0: c.a + float64(c.n*math.Pi/2)})
 	}
 	d := detmath.Hypot(eu, ev)
 	if d <= 1 {
-		return ops
+		return out
 	}
 	mid, half := detmath.Atan2(ev, eu), detmath.Acos(1/d)
 	for m := math.Floor((s.lo-mid-half)/(2*math.Pi)) - 1; m <= math.Ceil((s.hi-mid+half)/(2*math.Pi))+1; m++ {
@@ -1975,14 +1984,125 @@ func (t *pie3D) sideOps(s pieSlice, lo, hi bool) []typeset.PathOp {
 		}
 		s0, c0 := detmath.Sincos(a0)
 		s1, c1 := detmath.Sincos(a1)
+		ops := make([]typeset.PathOp, 0, 4+2*pieArcs(a0, a1))
 		ops = append(ops, typeset.PathOp{Kind: typeset.MoveTo, P: [3]typeset.Point{t.point(u+c0, v+s0, h)}})
 		ops = t.arcOps(ops, u, v, h, a0, a1)
 		ops = append(ops, typeset.PathOp{Kind: typeset.LineTo, P: [3]typeset.Point{t.point(u+c1, v+s1, -h)}})
 		ops = t.arcOps(ops, u, v, -h, a1, a0)
 		ops = append(ops, typeset.PathOp{Kind: typeset.ClosePath})
+		out = append(out, pieSide{ops: ops, a0: a0, a1: a1, wall: true})
 	}
-	return ops
+	return out
 }
+
+// officeLight is the light Office shades the sides of a three-dimensional
+// pie by, in the camera's frame (right, up, away from the camera): a side
+// whose outward normal n makes the dot product d with it is its fill
+// scaled by officeAmbient plus d where d is positive, each channel at most
+// full. The light comes from the upper left, in front, and turns with the
+// camera, so a pie turned by rotY is lit as one that is not; the top face
+// it would light to within 0.07 of the fill keeps the fill. A cut face is
+// lit by the normal that points into its slice: one facing left and in
+// front stays dark, one facing right is lit.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x64's pies at rotX 15, 30 and 60, perspective 30, the
+//     fill's share on the front wall by its angle on the page (270 degrees
+//     at the front): 0.93, 0.86 and 0.73 at the left, falling to 0.40
+//     from 316, 296 and 250 degrees on; the light fits the 62 samples
+//     within 0.012 rms, 0.042 at worst, the grey, orange, blue, light blue
+//     and yellow fills alike.
+//   - probe, xlsx: x64's pies at perspective 0 to 120, rotY 0, 90 and 200,
+//     depth 50 to 200 and the wide and tall rooms: the same shares within
+//     0.035 at every angle, the light fixed to the camera; at heights of
+//     50 and 200 per cent within 0.06.
+//   - probe, pptx and docx: p65 and d64's pies at rotX 30: the same shares
+//     as Excel's, 0.842 to 0.855 at the left, 0.40 from 296 degrees on.
+//   - openxmlsdk/pptx: O14ISOStrict/Graphics/3D_Pie-O12-PPT-Charts.pptx
+//     (rotX 30, perspective 30): the blue wall 0.70 of the top's at 216
+//     degrees, 0.39 from 320 on.
+//   - probe, xlsx: x65's pie with every slice moved out by its radius: the
+//     cut faces that face left, in front and right in front at 0.40 of
+//     their fill, as the normal into the slice gives; the outward normal
+//     would light the first two to about 0.8 and 0.55.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content_TP10209823.xltx
+//     (rotX 30, perspective 10, every slice moved out by a quarter): the
+//     top slice's cut faces at 0.39 on the left and 0.74 on the right of
+//     its fill; the normal into the slice gives 0.40 and 0.75.
+var officeLight = [3]float64{-0.420, 0.455, -0.434}
+
+// officeAmbient is the share of its fill a side of an Office pie keeps
+// that officeLight does not reach (officeLight).
+const officeAmbient = 0.404
+
+// sideLight returns the light's dot product with the outward normal at
+// angle a on the pie's plane as p cos a + q sin a (officeLight).
+func (t *pie3D) sideLight() (p, q float64) {
+	c := &t.cam
+	z := float64(officeLight[1]*c.sinX) + float64(officeLight[2]*c.cosX)
+	return float64(officeLight[0]*c.cosY) - float64(z*c.sinY), float64(officeLight[0]*c.sinY) + float64(z*c.cosY)
+}
+
+// sideShade returns the share of its fill a side of the pie keeps whose
+// outward normal lies on the pie's plane at angle a (officeLight).
+func (t *pie3D) sideShade(a float64) float64 {
+	p, q := t.sideLight()
+	sn, c := detmath.Sincos(a)
+	return officeAmbient + math.Max(0, float64(p*c)+float64(q*sn))
+}
+
+// sidePaint returns the paint of side s of a slice moved out by (u, v)
+// radii and filled with fill: a cut face its fill shaded by sideShade; a
+// stretch of side wall the light does not reach its fill at
+// officeAmbient, and one it reaches a gradient across the page from its
+// left to its right edge through the shade of its rim's points, at most
+// pieShadeStep apart and where the light leaves the wall.
+func (t *pie3D) sidePaint(fill *Paint, s pieSide, u, v float64) *Paint {
+	if fill == nil || fill.None {
+		return fill
+	}
+	lit := func(f float64) typeset.Color {
+		c := fill.Color
+		return typeset.Color{R: math.Min(1, float64(c.R*f)), G: math.Min(1, float64(c.G*f)), B: math.Min(1, float64(c.B*f)), A: c.A}
+	}
+	if !s.wall {
+		return &Paint{Color: lit(t.sideShade(s.a0))}
+	}
+	box := opsBounds(s.ops)
+	n := numeric.ClampInt(math.Ceil((s.a1-s.a0)/pieShadeStep), 1, int(2*math.Pi/pieShadeStep))
+	var at [int(2*math.Pi/pieShadeStep) + 4]float64
+	angles := at[:0]
+	for k := 0; k <= n; k++ {
+		angles = append(angles, s.a0+float64((s.a1-s.a0)*float64(k)/float64(n)))
+	}
+	p, q := t.sideLight()
+	dark := detmath.Atan2(-p, q)
+	for m := math.Floor((s.a0-dark)/math.Pi) + 1; dark+float64(m*math.Pi) < s.a1; m++ {
+		angles = append(angles, dark+float64(m*math.Pi))
+	}
+	reached := false
+	for _, a := range angles {
+		reached = reached || t.sideShade(a) > officeAmbient+1e-9
+	}
+	if !reached || box.Width <= 0 {
+		return &Paint{Color: lit(t.sideShade((s.a0 + s.a1) / 2))}
+	}
+	stops := make([]typeset.ColorStop, 0, len(angles))
+	for _, a := range angles {
+		sn, c := detmath.Sincos(a)
+		x := t.point(u+c, v+sn, 0).X
+		stops = append(stops, typeset.ColorStop{Offset: (x - box.X) / box.Width, Color: lit(t.sideShade(a))})
+	}
+	return &Paint{Color: lit(t.sideShade((s.a0 + s.a1) / 2)), Shape: &shape.Paint{Kind: shape.PaintGradient, Stops: stops}}
+}
+
+// pieShadeStep is the widest arc of the rim, in radians, between two
+// stops of a side wall's gradient (sidePaint): with a stop where the
+// light leaves the wall, the shade then departs from the light's by under
+// 0.02 of the fill at rotX 30 to 60, 0.03 at 15, the most within a few
+// points of the silhouette's edge.
+const pieShadeStep = math.Pi / 8
 
 // farFirst returns the order in which the walls of slices are painted:
 // the slice whose middle, half way out, lies farther from the camera's

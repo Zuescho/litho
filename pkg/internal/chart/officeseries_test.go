@@ -1,6 +1,7 @@
 package chart
 
 import (
+	"cmp"
 	"context"
 	"math"
 	"slices"
@@ -342,7 +343,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	}}}}
 	r := typeset.Rect{Width: 300, Height: 200}
 	frags := Render(context.Background(), ahem(t), c, r)
-	top, rim := paths(frags, red), paths(frags, shade(red, pieRim))
+	top, rim := paths(frags, red), shadedPaths(frags)
 	if len(top) != 1 || len(rim) != 1 {
 		t.Fatalf("got %d tops and %d rims, want 1 each", len(top), len(rim))
 	}
@@ -361,7 +362,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 		c.Word = word
 		c.Groups[0].Series[0].Labels = Labels{ShowPercent: true, Style: TextStyle{Size: 10, Color: typeset.Black}}
 		frags = Render(context.Background(), ahem(t), c, r)
-		top, rim = paths(frags, red), paths(frags, shade(red, pieRim))
+		top, rim = paths(frags, red), shadedPaths(frags)
 		if len(top) != 1 || len(rim) != 1 {
 			t.Fatalf("word %v: got %d tops and %d rims, want 1 each", word, len(top), len(rim))
 		}
@@ -377,7 +378,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	for _, size := range []float64{10, 18} {
 		c.Groups[0].Series[0].Labels = Labels{ShowPercent: true, Placement: LabelBestFit, Style: TextStyle{Size: size, Color: typeset.Black}}
 		frags = Render(context.Background(), ahem(t), c, r)
-		top, rim = paths(frags, red), paths(frags, shade(red, pieRim))
+		top, rim = paths(frags, red), shadedPaths(frags)
 		if len(top) != 1 || len(rim) != 1 {
 			t.Fatalf("presentation, %v pt: got %d tops and %d rims, want 1 each", size, len(top), len(rim))
 		}
@@ -407,6 +408,51 @@ func TestRender_Office3DPieRightAngle(t *testing.T) {
 	a, b := got[0], got[1]
 	if math.Abs(a.X-b.X) > 0.01 || math.Abs(a.Y-b.Y) > 0.01 || math.Abs(a.Width-b.Width) > 0.01 || math.Abs(a.Height-b.Height) > 0.01 {
 		t.Errorf("right-angled pie's top %+v, want the perspective pie's %+v", b, a)
+	}
+}
+
+// TestRender_Office3DPieSideLight holds the side wall of an Office pie to
+// officeLight: lit to 0.82 of its fill or more at its left edge, the
+// ambient 0.404 from a third of the way right of its front on, and lit
+// the same with the pie turned by rotY, the light turning with the camera.
+func TestRender_Office3DPieSideLight(t *testing.T) {
+	for _, rotY := range []float64{0, 90} {
+		s := &Series{Values: Data{Values: nums(1), Cached: true}, Fill: &Paint{Color: red}}
+		c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, RotY: rotY, Depth: 100, Perspective: 30}, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		walls := shadedPaths(Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200}))
+		if len(walls) != 1 {
+			t.Fatalf("rotY %g: %d shaded walls, want 1", rotY, len(walls))
+		}
+		st := walls[0].Fill.Shading.Stops
+		left, right := st[0].Color.R, st[len(st)-1].Color.R
+		if left < 0.82 || left > 0.87 || math.Abs(right-officeAmbient) > 0.005 {
+			t.Errorf("rotY %g: wall %.3f of its fill at the left, %.3f at the right; want 0.82 to 0.87 and %.3f", rotY, left, right, officeAmbient)
+		}
+	}
+}
+
+// TestRender_Office3DPieCutFaceLight holds the cut faces of an Office pie
+// to officeLight's normal into the slice: two halves moved apart, the
+// right half's face that looks left is dark, the left half's that looks
+// right is lit.
+func TestRender_Office3DPieCutFaceLight(t *testing.T) {
+	s := &Series{Values: Data{Values: nums(1, 1), Cached: true}, Fill: &Paint{Color: red}, Explosion: 20}
+	c := &Chart{Rules: OfficeRules, View3D: &View3D{RotX: 30, Depth: 100, Perspective: 30}, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+	frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200})
+	var faces []*typeset.Path
+	walk(frags, 0, func(fr typeset.Fragment, _ int) {
+		if p, ok := fr.(*typeset.Path); ok && p.Fill != nil && p.Fill.Shading == nil && p.Fill.Color.R < 0.9 && p.Fill.Color.R > 0.3 {
+			faces = append(faces, p)
+		}
+	})
+	if len(faces) != 4 {
+		t.Fatalf("%d cut faces, want 4", len(faces))
+	}
+	slices.SortFunc(faces, func(a, b *typeset.Path) int { return cmp.Compare(bounds(a).X, bounds(b).X) })
+	for i, f := range faces {
+		if right := i >= 2; right && math.Abs(f.Fill.Color.R-officeAmbient) > 0.005 || !right && f.Fill.Color.R < 0.8 {
+			t.Errorf("face %d from the left %.3f of its fill; want %.3f on the right half, over 0.8 on the left", i, f.Fill.Color.R, officeAmbient)
+		}
 	}
 }
 
@@ -612,7 +658,7 @@ func office3DPieSeen(t *testing.T, v *View3D, vs ...float64) (top typeset.Rect, 
 		}
 	}
 	foot = math.Inf(-1)
-	for _, p := range paths(frags, shade(red, pieRim)) {
+	for _, p := range shadedPaths(frags) {
 		b := bounds(p)
 		foot = math.Max(foot, b.Y+b.Height)
 	}
@@ -984,9 +1030,9 @@ func TestRender_PieOfAHugeFirstSliceAngleEnds(t *testing.T) {
 			return nil
 		}
 	}
-	want := len(paths(pie(40), shade(red, pieRim)))
+	want := len(shadedPaths(pie(40)))
 	for _, first := range []float64{1e20, -1e300, 360*1e15 + 40, math.Inf(1), math.NaN()} {
-		if got := len(paths(pie(first), shade(red, pieRim))); got == 0 || got > want+2 {
+		if got := len(shadedPaths(pie(first))); got == 0 || got > want+2 {
 			t.Errorf("first slice angle %g: %d rims, want about %d", first, got, want)
 		}
 	}
