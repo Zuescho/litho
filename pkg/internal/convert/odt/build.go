@@ -213,6 +213,9 @@ type builder struct {
 	// cell's last line out of the cell, as Writer does in a document that
 	// states its settings ([layout.Options.CellSlackOut]).
 	cellSlackOut bool
+	// plain is the shared [baseStyle] of the inline elements that set no
+	// style of their own, nil until [builder.plainStyle] first shares it.
+	plain *css.Style
 	// printerMetrics lays the text out at Writer's printer metrics
 	// ([printerMetrics]).
 	printerMetrics bool
@@ -1744,8 +1747,18 @@ const maxSpaces = 10_000
 
 // anchor returns an empty inline node carrying the link target name.
 func (b *builder) anchor(name string) *layout.Node {
-	st := baseStyle()
-	return b.node(&layout.Node{Kind: layout.Element, Style: st, ID: name})
+	return b.node(&layout.Node{Kind: layout.Element, Style: b.plainStyle(), ID: name})
+}
+
+// plainStyle returns [baseStyle] shared ([builder.share]), one value for
+// every link and anchor of the document: an updated index of thousands of
+// entries holds one style for their links, not one each.
+func (b *builder) plainStyle() *css.Style {
+	if b.plain == nil {
+		st := baseValue()
+		b.plain = b.share(&st)
+	}
+	return b.plain
 }
 
 // link appends a text:a (ODF 1.3, Part 3, 6.1.8): its content as a link
@@ -1766,8 +1779,7 @@ func (b *builder) link(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 			href = href[:i]
 		}
 	}
-	st := baseStyle()
-	n := b.node(&layout.Node{Kind: layout.Element, Style: st, Href: href, Role: "Link", Children: kids})
+	n := b.node(&layout.Node{Kind: layout.Element, Style: b.plainStyle(), Href: href, Role: "Link", Children: kids})
 	*out = append(*out, n)
 }
 

@@ -702,10 +702,18 @@ func textFollows(rest []*odf.Element) bool {
 //   - libreoffice/odt: layout/abi11870-2.odt: the entries of levels 2
 //     and 3, indented 0.499 and 0.998 cm, end their page numbers at the
 //     page area's right edge, as level 1's do.
+//
+// The entries of one level share their paragraph style, so each style
+// gains its stop once and its entries share the result ([builder.share]).
 func (b *builder) rightTabs(kids []*layout.Node) {
 	area := b.areaWidth()
+	done := map[*css.Style]*css.Style{}
 	for _, n := range kids {
 		if !hasRightTab(n) {
+			continue
+		}
+		if st, ok := done[n.Style]; ok {
+			n.Style = st
 			continue
 		}
 		st := *n.Style
@@ -718,7 +726,9 @@ func (b *builder) rightTabs(kids []*layout.Node) {
 		}
 		stops = append(stops, css.TabStop{Pos: pos, Align: css.TabRight, Leader: css.TabLeaderDots})
 		st.TabStops = stops
-		n.Style = &st
+		shared := b.share(&st)
+		done[n.Style] = shared
+		n.Style = shared
 	}
 }
 
