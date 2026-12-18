@@ -8,6 +8,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/shape"
 	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
+	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
 )
 
 // lanesOf returns the lanes of a warp of straight paths from (l, y) to
@@ -80,6 +81,29 @@ func TestWarpText_StretchesTheInkBetweenTwoPaths(t *testing.T) {
 	}
 	if run.Invisible {
 		t.Error("the laid-out run was changed in place")
+	}
+}
+
+// TestWarpText_StretchesATrailingSpaceWithTheInk checks that a blank
+// glyph's advance widens the ink box an envelope stretches: a line of a
+// glyph and a space fills the box with the glyph over its first part, as
+// PowerPoint prints "Happy " on textInflate.
+func TestWarpText_StretchesATrailingSpaceWithTheInk(t *testing.T) {
+	box := typeset.Rect{X: 200, Y: 300, Width: 100, Height: 50}
+	w := &Warp{Lanes: lanesOf(box, "t", "b")}
+	prog := fontbuild.TrueType{Glyphs: []fontbuild.Glyph{{Name: "a", Unicode: 'a', Advance: 600}, {Name: "space", Unicode: ' ', Advance: 600, Empty: true}}}.Build()
+	run := &typeset.Text{
+		Face: &typeset.Face{Program: prog, Key: "spaced"}, Size: 10, Color: typeset.Color{A: 1},
+		Origin: typeset.Point{X: 10, Y: 100}, Glyphs: []typeset.Glyph{{GID: 1, Text: "a"}, {GID: 2, X: 6, Text: " "}},
+	}
+	out, _, err := WarpText(context.Background(), []typeset.Fragment{run}, typeset.Identity, w, &text.Outlines{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x0, _, x1, _, n := warpedBounds(out)
+	// The glyph's ink spans its 6 point advance; the space's 6 more.
+	if n != 1 || math.Abs(x0-200) > 1e-6 || math.Abs(x1-250) > 0.01 {
+		t.Errorf("outlines %d, from %v to %v, want one from 200 to 250", n, x0, x1)
 	}
 }
 

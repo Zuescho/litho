@@ -81,7 +81,8 @@ const pathOffset = 0.154
 // WarpText returns the fragments of a body's laid-out text frags, mapped
 // by m into the box the warp's lanes are fitted to, warped as w says. A
 // line takes the lane of its rank, the lines past the last lane the last
-// one. In an envelope lane the ink box of its lines is stretched between
+// one. In an envelope lane the ink box of its lines, widened by the
+// advances of their blank glyphs, is stretched between
 // the lane's paths (ECMA-376 Part 1, 20.1.9.19): each outline point is
 // moved, its segments cut and bent, the glyphs drawn as their outlines
 // in their run's colour, artifacts, over the text kept invisible where it
@@ -104,6 +105,10 @@ const pathOffset = 0.154
 //     moved, its lines drawn as cubic Béziers; it turns and scales the
 //     glyphs whole on the presets of one path. The text stays in the page,
 //     invisible, at its unwarped place.
+//   - libreoffice/pptx oox/tdf139618_ThemeColorTransparency: PowerPoint
+//     stretches "Happy " on textInflate with its trailing space: the ink
+//     ends 27.5 points short of the box's right edge, the space's share of
+//     the line, and starts at its left edge.
 //   - libreoffice/pptx sd/tdf116350-texteffects: a body not from WordArt
 //     follows textArchUp at its 18 point size from the path's start, each
 //     glyph text with its own turned matrix; on the arcs shorter than its
@@ -167,6 +172,9 @@ type laneText struct {
 	box   typeset.Rect
 	ink   bool
 	cells []glyphCell
+	// blank holds the ends of the advances of an envelope's blank glyphs,
+	// which widen its ink box.
+	blank []float64
 }
 
 // glyphCell is the place of one glyph of a lane of one path: its advance
@@ -249,11 +257,25 @@ func (wp *warper) prepare(ctx context.Context) error {
 		if !lt.lane.Envelope() {
 			continue
 		}
-		ops := wp.outlines.Run(nil, r.t)
-		for _, op := range ops {
-			for _, p := range op.P[:opPoints(op.Kind)] {
-				q := mapPoint(r.m, p)
-				lt.addInk(q)
+		for gi := range r.t.Glyphs {
+			ops := wp.outlines.Glyph(nil, r.t, gi)
+			if len(ops) == 0 {
+				// A blank glyph has no ink, but its advance spans the line.
+				x := mapPoint(r.m, typeset.Point{X: r.t.Origin.X + float64(r.t.Glyphs[gi].X*runHScale(r.t)), Y: r.t.Origin.Y})
+				lt.blank = append(lt.blank, x.X, x.X+float64(wp.outlines.Advance(r.t, gi)*r.m.A))
+				continue
+			}
+			for _, op := range ops {
+				for _, p := range op.P[:opPoints(op.Kind)] {
+					lt.addInk(mapPoint(r.m, p))
+				}
+			}
+		}
+	}
+	for i := range wp.lanes {
+		if lt := &wp.lanes[i]; lt.ink {
+			for _, x := range lt.blank {
+				lt.addInk(typeset.Point{X: x, Y: lt.box.Y})
 			}
 		}
 	}
