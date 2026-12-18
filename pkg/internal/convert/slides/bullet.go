@@ -6,6 +6,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/gotenberg/litho/pkg/internal/convert/office"
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/numeric"
@@ -91,15 +92,21 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 	var bw float64
 	symbol, office := true, false
 	marker := &layout.Node{Kind: layout.Element, Style: ms, Role: "Lbl"}
-	switch bu.Kind {
+	kind, char := bu.Kind, bu.Char
+	if c, ok := wingdingsCircle(bu.Format, max(number, 1)); ok && kind == BulletNumber {
+		// PowerPoint draws the Wingdings circled numbers as it draws a
+		// Wingdings bullet.
+		kind, char, rs.Families = BulletChar, string(c), []string{"Wingdings"}
+	}
+	switch kind {
 	case BulletChar:
 		var txt string
 		fams := rs.Families
-		label, txt, rs.Families = symbolfont.Recode(bu.Char, rs.Families)
+		label, txt, rs.Families = symbolfont.Recode(char, rs.Families)
 		if label == "" {
 			return
 		}
-		if u, ok := powerPointBullet(bu.Char, fams); ok && !b.doc.ImpressBullets {
+		if u, ok := powerPointBullet(char, fams); ok && !b.doc.ImpressBullets {
 			txt = u
 		}
 		ms.FontFamilies = families(rs.Families)
@@ -108,7 +115,7 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		rec := recoded{text: txt}
 		if !b.doc.ImpressBullets {
 			office = true
-			if w, ok := officeAdvance(bu.Char, fams); ok {
+			if w, ok := officeAdvance(char, fams); ok {
 				if numeric.Positive(bw) && math.Abs(w-bw/size) > officeAdvanceTolerance {
 					rec.scale = w * size / bw
 				}
@@ -122,7 +129,7 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		var ok bool
 		label, ok = formatNumber(bu.Format, max(number, 1))
 		if !ok {
-			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+" is drawn as Arabic numbers with a full stop")
+			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+" is drawn in Arabic numbers")
 		}
 		marker.Children = []*layout.Node{{Kind: layout.Text, Style: ms, Text: label}}
 		bw = b.width(label, b.textStyle(&rs, 1))
@@ -155,7 +162,7 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		// face's ascent plus descent tall, centred on the line's natural
 		// height, which sits at the bottom of the spaced line.
 		bh, bd := size, 0.0
-		if bu.Kind == BulletChar {
+		if kind == BulletChar {
 			m := b.faceMetrics(b.textStyle(&rs, 1))
 			bh, bd = m.Ascent+m.Descent, m.Descent
 		}
@@ -451,43 +458,192 @@ const maxBulletScale = 4
 
 // formatNumber returns the label of the number n in the DrawingML
 // autonumber scheme format (ECMA-376 Part 1, 21.1.10.62
-// ST_TextAutonumberScheme), false for a scheme it does not know, which
-// takes arabicPeriod.
+// ST_TextAutonumberScheme): the scheme's numeral system, then its
+// punctuation. It reports false for a scheme it does not know, which
+// takes arabicPeriod, and for a number its system writes in a way the
+// clause leaves open, which takes Arabic numbers with the scheme's
+// punctuation.
+//
+// The systems are the clause's:
+//
+//   - arabic, alphaLc and alphaUc (a to z, then aa, bb), romanLc and
+//     romanUc;
+//   - arabicDb: Arabic numbers in full-width digits, as Word's
+//     decimalFullWidth (17.18.59);
+//   - circleNumDb: the circled numbers ① to ⑩ (U+2460), Arabic numbers
+//     from 11; circleNumWdBlack and circleNumWdWhite are Wingdings'
+//     circled numbers ([wingdingsCircle]);
+//   - ea1Chs, ea1Cht, ea1JpnKor and ea1JpnChs: Simplified Chinese,
+//     Traditional Chinese and Japanese or Korean numbers, whose forms
+//     past 9 the clause names as types it does not define: 一 to 九 for 1
+//     to 9, open past;
+//   - arabic1 and arabic2: the Arabic alphabet and abjad orders, Word's
+//     arabicAlpha and arabicAbjad; hebrew2: the Hebrew alphabet, Word's
+//     hebrew2; thaiAlpha: the Thai alphabet, Word's thaiLetters;
+//     hindiAlpha and hindiAlpha1: the Hindi vowels and consonants, Word's
+//     sets of अ and क; each open past its alphabet's end;
+//   - thaiNum and hindiNum: Thai and Devanagari digits.
+//
+// The punctuation: Period a full stop, ParenR a closing parenthesis,
+// ParenBoth both, Plain none, Minus a hyphen-minus after the number, Db
+// in DbPeriod and DbPlain full-width digits and a full-width full stop
+// (U+FF0E).
+//
+// # Corpus evidence
+//
+//   - litho/pptx: bullets-autonumber prints in PowerPoint each scheme at
+//     1 and 4: ① and ④ for circleNumDbPlain, １． ４． and １ ４ for
+//     arabicDbPeriod and arabicDbPlain, 一. 四. for ea1ChsPeriod,
+//     ea1ChtPeriod and ea1JpnKorPeriod, 一 四 for their Plain schemes,
+//     一． 四． for ea1JpnChsDbPeriod; أ- ث- for arabic1Minus, أ- د- for
+//     arabic2Minus, א- ד- for hebrew2Minus, ก. ง. ก) ง) (ก) (ง) for the
+//     thaiAlpha schemes, ๑. ๔. for thaiNumPeriod, अ. ई. for
+//     hindiAlphaPeriod, क. घ. for hindiAlpha1Period, १. ४. for
+//     hindiNumPeriod.
+//   - openxmlsdk/pptx: O14ISOStrict/PowerPoint/main_buautonum_type_ea1jpnkorperiod.pptx
+//     prints 一. in PowerPoint.
 func formatNumber(format string, n int) (string, bool) {
-	kinds := []string{"arabic", "alphaLc", "alphaUc", "romanLc", "romanUc"}
-	kind, rest := "", ""
-	for _, k := range kinds {
-		if after, ok := strings.CutPrefix(format, k); ok {
-			kind, rest = k, after
+	var system autonumSystem
+	rest := ""
+	for _, sys := range autonumSystems {
+		if after, ok := strings.CutPrefix(format, sys.prefix); ok {
+			system, rest = sys, after
+			break
 		}
 	}
-	var s string
-	ok := kind != ""
-	switch kind {
-	case "alphaLc":
-		s = letters(n, 'a')
-	case "alphaUc":
-		s = letters(n, 'A')
-	case "romanLc":
-		s = strings.ToLower(roman(n))
-	case "romanUc":
-		s = roman(n)
-	default:
-		s = itoa(n)
-	}
+	open, punct := "", "."
+	known := system.prefix != ""
 	switch rest {
-	case "Period", "DbPeriod":
-		return s + ".", ok
-	case "ParenR", "DbParenR":
-		return s + ")", ok
-	case "ParenBoth", "DbParenBoth":
-		return "(" + s + ")", ok
-	case "Plain", "DbPlain":
-		return s, ok
+	case "Period":
+	case "ParenR":
+		punct = ")"
+	case "ParenBoth":
+		open, punct = "(", ")"
+	case "Plain":
+		punct = ""
 	case "Minus":
-		return "- " + s + " -", ok
+		punct = "-"
+	case "DbPeriod":
+		punct = "\uff0e"
+	case "DbPlain":
+		punct = ""
+	default:
+		known = false
 	}
-	return s + ".", false
+	if !known {
+		return itoa(n) + ".", false
+	}
+	s, ok := system.write(n)
+	if strings.HasPrefix(rest, "Db") && system.prefix == "arabic" {
+		s, ok = office.Numeral(n, "decimalFullWidth")
+	}
+	if !ok || s == "" {
+		return open + itoa(n) + punct, false
+	}
+	return open + s + punct, true
+}
+
+// autonumSystem is the numeral system of the autonumber schemes whose
+// names start with prefix: write returns n's numeral, false where the
+// clause leaves it open.
+type autonumSystem struct {
+	prefix string
+	write  func(n int) (string, bool)
+}
+
+// autonumSystems are the numeral systems of ST_TextAutonumberScheme
+// (21.1.10.62), a longer prefix before the shorter one it starts with.
+var autonumSystems = []autonumSystem{
+	{"alphaLc", func(n int) (string, bool) { return letters(n, 'a'), true }},
+	{"alphaUc", func(n int) (string, bool) { return letters(n, 'A'), true }},
+	{"romanLc", func(n int) (string, bool) { return strings.ToLower(roman(n)), true }},
+	{"romanUc", func(n int) (string, bool) { return roman(n), true }},
+	{"arabic1", alphabetNumber("arabicAlpha")},
+	{"arabic2", alphabetNumber("arabicAbjad")},
+	{"arabic", func(n int) (string, bool) { return itoa(n), true }},
+	{"circleNumDb", func(n int) (string, bool) {
+		if n >= 1 && n <= 10 {
+			return office.Numeral(n, "decimalEnclosedCircle")
+		}
+		return itoa(n), true
+	}},
+	{"circleNumWdBlack", wingdingsNumber},
+	{"circleNumWdWhite", wingdingsNumber},
+	{"ea1Chs", eastAsianDigit},
+	{"ea1Cht", eastAsianDigit},
+	{"ea1JpnKor", eastAsianDigit},
+	{"ea1JpnChs", eastAsianDigit},
+	{"hebrew2", alphabetNumber("hebrew2")},
+	{"thaiAlpha", alphabetNumber("thaiLetters")},
+	{"thaiNum", digitsNumber("thaiNumbers")},
+	{"hindiAlpha1", alphabetNumber("hindiVowels")},
+	{"hindiAlpha", alphabetNumber("hindiConsonants")},
+	{"hindiNum", digitsNumber("hindiNumbers")},
+}
+
+// alphabetNumber writes n as the nth letter of Word's alphabetic format,
+// open past the alphabet's end.
+func alphabetNumber(format string) func(int) (string, bool) {
+	return func(n int) (string, bool) {
+		set := office.Alphabet(format)
+		if n < 1 || n > len(set) {
+			return "", false
+		}
+		return set[n-1], true
+	}
+}
+
+// digitsNumber writes n in the decimal digits of Word's positional
+// format.
+func digitsNumber(format string) func(int) (string, bool) {
+	return func(n int) (string, bool) {
+		if n < 1 {
+			return "", false
+		}
+		return office.Numeral(n, format)
+	}
+}
+
+// eastAsianDigit writes 1 to 9 as the ideographs 一 to 九, which every
+// East Asian scheme writes alike; other numbers are open.
+func eastAsianDigit(n int) (string, bool) {
+	if n < 1 || n > 9 {
+		return "", false
+	}
+	return office.Numeral(n, "ideographDigital")
+}
+
+// wingdingsNumber writes the number of a Wingdings circled scheme in
+// Arabic digits, the form it takes where [wingdingsCircle] has no
+// circle for it.
+func wingdingsNumber(n int) (string, bool) {
+	return itoa(n), false
+}
+
+// wingdingsCircle returns the Wingdings code of the circled number n of
+// the scheme format, circleNumWdBlackPlain or circleNumWdWhitePlain
+// (21.1.10.62): Wingdings' white circled 1 to 10 at 0x81 to 0x8A and
+// black at 0x8C to 0x95, in the private use area at U+F000, as
+// PowerPoint writes them; false past 10, which the clause leaves open,
+// and for other schemes.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: bullets-autonumber prints in PowerPoint circleNumWdBlackPlain
+//     at 1 and 4 as Wingdings' black circled 1 and 4, U+F08C and U+F08F
+//     in the text, circleNumWdWhitePlain as its white ones, U+F081 and
+//     U+F084.
+func wingdingsCircle(format string, n int) (rune, bool) {
+	if n < 1 || n > 10 {
+		return 0, false
+	}
+	switch {
+	case strings.HasPrefix(format, "circleNumWdBlack"):
+		return 0xF08B + rune(n), true
+	case strings.HasPrefix(format, "circleNumWdWhite"):
+		return 0xF080 + rune(n), true
+	}
+	return 0, false
 }
 
 // itoa writes n in decimal.

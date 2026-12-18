@@ -165,6 +165,7 @@ func TestText_PowerPointPictureBullet(t *testing.T) {
 }
 
 func TestFormatNumber(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		format string
 		n      int
@@ -178,7 +179,26 @@ func TestFormatNumber(t *testing.T) {
 		{"alphaUcParenR", 1, "A)", true},
 		{"romanLcPeriod", 9, "ix.", true},
 		{"romanUcPlain", 2024, "MMXXIV", true},
-		{"hebrew2Minus", 5, "5.", false},
+		{"hebrew2Minus", 4, "ד-", true},
+		{"hebrew2Minus", 23, "23-", false},
+		{"arabic1Minus", 4, "ث-", true},
+		{"arabic2Minus", 4, "د-", true},
+		{"thaiAlphaParenBoth", 4, "(ง)", true},
+		{"thaiNumParenR", 14, "๑๔)", true},
+		{"hindiAlphaPeriod", 4, "ई.", true},
+		{"hindiAlpha1Period", 4, "घ.", true},
+		{"hindiNumPeriod", 4, "४.", true},
+		{"circleNumDbPlain", 4, "④", true},
+		{"circleNumDbPlain", 11, "11", true},
+		{"arabicDbPeriod", 4, "４．", true},
+		{"arabicDbPlain", 12, "１２", true},
+		{"ea1ChsPeriod", 4, "四.", true},
+		{"ea1ChtPlain", 1, "一", true},
+		{"ea1JpnChsDbPeriod", 4, "四．", true},
+		{"ea1JpnKorPeriod", 9, "九.", true},
+		{"ea1JpnKorPeriod", 10, "10.", false},
+		{"circleNumWdBlackPlain", 11, "11", false},
+		{"unknownScheme", 2, "2.", false},
 	} {
 		if got, ok := formatNumber(tc.format, tc.n); got != tc.want || ok != tc.ok {
 			t.Errorf("formatNumber(%q, %d) = %q, %v; want %q, %v", tc.format, tc.n, got, ok, tc.want, tc.ok)
@@ -437,5 +457,28 @@ func TestText_LabelBox(t *testing.T) {
 	}
 	if !near(wrapped.x, 190, 0.05) {
 		t.Errorf("wrapped line %q at %.2f, want 190", wrapped.text, wrapped.x)
+	}
+}
+
+// TestWingdingsCircle checks the Wingdings codes of the circled number
+// schemes, 1 to 10, and none past.
+func TestWingdingsCircle(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		format string
+		n      int
+		want   rune
+		ok     bool
+	}{
+		{"circleNumWdBlackPlain", 1, 0xF08C, true},
+		{"circleNumWdBlackPlain", 4, 0xF08F, true},
+		{"circleNumWdWhitePlain", 1, 0xF081, true},
+		{"circleNumWdWhitePlain", 10, 0xF08A, true},
+		{"circleNumWdWhitePlain", 11, 0, false},
+		{"circleNumDbPlain", 1, 0, false},
+	} {
+		if got, ok := wingdingsCircle(tc.format, tc.n); got != tc.want || ok != tc.ok {
+			t.Errorf("wingdingsCircle(%q, %d) = %U, %v; want %U, %v", tc.format, tc.n, got, ok, tc.want, tc.ok)
+		}
 	}
 }

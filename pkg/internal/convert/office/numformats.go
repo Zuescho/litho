@@ -151,12 +151,14 @@ func hebrewNumeral(n int) string {
 // hebrewAlphabet writes n in hebrew2 (17.18.59): the nth of the 22
 // letters, followed by ת once for each pass through them.
 func hebrewAlphabet(n int) string {
-	letters := append(runeRange(0x05D0, 0x05D9), runes(0x05DB, 0x05DC, 0x05DE, 0x05E0, 0x05E1, 0x05E2, 0x05E4, 0x05E6, 0x05E7, 0x05E8, 0x05E9, 0x05EA)...)
-	if n < 1 || (n-1)/len(letters) > maxLetterRepeat {
+	if n < 1 || (n-1)/len(hebrewLetters) > maxLetterRepeat {
 		return ""
 	}
-	return letters[(n-1)%len(letters)] + strings.Repeat("ת", (n-1)/len(letters))
+	return hebrewLetters[(n-1)%len(hebrewLetters)] + strings.Repeat("ת", (n-1)/len(hebrewLetters))
 }
+
+// hebrewLetters are the 22 letters of hebrew2 (17.18.59).
+var hebrewLetters = append(runeRange(0x05D0, 0x05D9), runes(0x05DB, 0x05DC, 0x05DE, 0x05E0, 0x05E1, 0x05E2, 0x05E4, 0x05E6, 0x05E7, 0x05E8, 0x05E9, 0x05EA)...)
 
 // japaneseLegal writes 1 to 99,999 in japaneseLegal (17.18.59): each
 // non-zero digit followed by its unit, 萬, 阡, 百 and 拾, the ones last;
@@ -231,6 +233,9 @@ func Numeral(n int, format string) (string, bool) {
 func Alphabet(format string) []string {
 	if set, ok := repeatingSets[format]; ok {
 		return set
+	}
+	if format == "hebrew2" {
+		return hebrewLetters
 	}
 	return cyclingSets[format]
 }
