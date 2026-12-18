@@ -6,18 +6,9 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/numeral"
 )
 
-// dbnumSystem is the numerals Excel writes a General number in under a
-// [DBNumN] tag: the set its whole part is counted in and its decimals
-// written digit by digit, and zero, the sign of zero, "" where no
-// reference shows it.
-type dbnumSystem struct {
-	set  numeral.CJK
-	zero string
-}
-
-// excelDBNum returns the numerals of [DBNum level] in the locale of
-// Windows identifier lcid, false for a pair no reference prints: those
-// keep their decimal digits.
+// excelDBNum returns the numeral set Excel writes a General number in
+// under [DBNum level] in the locale of Windows identifier lcid, false for
+// a pair that keeps its decimal digits.
 //
 // # Corpus evidence
 //
@@ -30,30 +21,42 @@ type dbnumSystem struct {
 //     一万二千三百四十五.
 //   - poi/xlsx: 49273.xlsx prints 12323 in [DBNum1][$-804]General as
 //     一万二千三百二十三.
-func excelDBNum(level uint8, lcid uint16) (dbnumSystem, bool) {
+//   - probe, xlsx: x79-dbnum prints 0, 10, 11, 101, 10000, 0.5 and 1234.56
+//     in [DBNum1][$-804]General as ○, 一十, 一十一, 一百○一, 一万, ○.五 and
+//     一千二百三十四.五六; under [$-404] as ○, 一十, 一十一, 一百○一, 一萬,
+//     ○.五 and 一千二百三十四.五六; under [$-411] as 〇 (U+3007), 十, 十一,
+//     百一, 一万, 〇.五 and 千二百三十四.五六; under [$-412] as ０, 一十,
+//     一十一, 一百一, 一万, ０.五 and 一千二百三十四.五六 (六 U+F9D1); with
+//     no locale tag, and in [DBNum4] under each, in decimal digits.
+func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 	switch {
 	case level == 1 && lcid == 0x0804:
-		return dbnumSystem{numeral.ChineseCountingThousand, "○"}, true
+		return numeral.ExcelCountingSimplified, true
+	case level == 1 && lcid == 0x0404:
+		return numeral.ExcelCountingTraditional, true
 	case level == 1 && lcid == 0x0411:
-		return dbnumSystem{numeral.JapaneseCounting, ""}, true
+		return numeral.JapaneseCounting, true
+	case level == 1 && lcid == 0x0412:
+		return numeral.ExcelCountingKorean, true
 	case level == 2 && lcid == 0x0804:
-		return dbnumSystem{numeral.LegalSimplified, "零"}, true
+		return numeral.LegalSimplified, true
 	case level == 3 && lcid == 0x0411:
-		return dbnumSystem{numeral.FullWidthCounting, "０"}, true
+		return numeral.FullWidthCounting, true
 	}
-	return dbnumSystem{}, false
+	return numeral.CJK{}, false
 }
 
 // dbnumGeneral writes g, a General number of Excel's without its sign and
 // with "." for its decimal point, in the numerals of the section's
-// [DBNum] tag: its whole part counted, its decimals digit by digit. g is
-// returned as it is when the section has no such numerals, and when g is
-// in scientific notation or its whole part past what the set counts.
+// [DBNum] tag: its whole part counted, zero as the set's zero, its
+// decimals digit by digit. g is returned as it is when the section has no
+// such numerals, and when g is in scientific notation or its whole part
+// past what the set counts.
 func (s *section) dbnumGeneral(g string) string {
 	if s.dbnum == 0 || s.loc == nil {
 		return g
 	}
-	sys, ok := excelDBNum(s.dbnum, s.loc.lcid)
+	set, ok := excelDBNum(s.dbnum, s.loc.lcid)
 	if !ok {
 		return g
 	}
@@ -66,22 +69,15 @@ func (s *section) dbnumGeneral(g string) string {
 		n = n*10 + int(ip[i]-'0')
 	}
 	var b strings.Builder
-	switch {
-	case n > 0:
-		b.WriteString(sys.set.Count(n))
-	case sys.zero != "":
-		b.WriteString(sys.zero)
-	default:
-		b.WriteString(ip)
+	if n > 0 {
+		b.WriteString(set.Count(n))
+	} else {
+		b.WriteString(set.Digits[0])
 	}
 	if len(fp) > 0 {
 		b.WriteByte('.')
 		for i := range len(fp) {
-			if fp[i] == '0' && sys.zero != "" {
-				b.WriteString(sys.zero)
-				continue
-			}
-			b.WriteString(sys.set.Digits[fp[i]-'0'])
+			b.WriteString(set.Digits[fp[i]-'0'])
 		}
 	}
 	return b.String()

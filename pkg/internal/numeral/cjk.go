@@ -63,6 +63,26 @@ var (
 	}
 )
 
+// The numeral sets of Excel's [DBNum1] format where Word's counting
+// formats write other characters: the Chinese ones keep the one before
+// every unit and write zero ○ (U+25CB), the Korean one keeps the one,
+// writes no zero inside the number, and writes zero ０ (U+FF10) and six
+// 六 (U+F9D1).
+var (
+	ExcelCountingSimplified = CJK{
+		Digits: [10]string{"○", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "万", Zero: true,
+	}
+	ExcelCountingTraditional = CJK{
+		Digits: [10]string{"○", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "萬", Zero: true,
+	}
+	ExcelCountingKorean = CJK{
+		Digits: [10]string{"０", "一", "二", "三", "四", "五", "\uf9d1", "七", "八", "九"},
+		Units:  [3]string{"十", "百", "千"}, Myriad: "万",
+	}
+)
+
 // FullWidthCounting is the set of Excel's Japanese [DBNum3] format:
 // full-width digits between the counting units, the one before a unit
 // dropped.
