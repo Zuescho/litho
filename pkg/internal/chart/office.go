@@ -139,8 +139,8 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // labels (officePie, officePieRoom for a three-dimensional one), a flat
 // one with labels in a presentation (powerPointPie), or one whose labels
 // Office sizes it for (officeLabelledPie) or keeps at its unlabelled size
-// (officeInsidePie). Other labelled pies, Word's three-dimensional pies
-// and radar charts keep LibreOffice's layout.
+// (officeInsidePie). Other labelled pies, Word's labelled
+// three-dimensional pies and radar charts keep LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -159,6 +159,14 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 //     left edge, 15.8 pt from its top and 39.9 pt from its bottom, the
 //     room of a flat chart's 18 pt value and category labels by Office's
 //     distances (32.3, 15.8 and 39.8 pt).
+//   - probe, docx: d64-docx-pie-camera's 28 unexploded three-dimensional
+//     pies, Word: in Office's layout litho's top faces lie within 0.05 to
+//     0.17 pt rms of the print's (0.55 at perspective 120; at rotX 15 and
+//     60 the measure takes in the side wall, and the silhouettes lie within
+//     0.16 and 0.19), in LibreOffice's within 0.63 to 1.24 pt (1.22); its
+//     four exploded pies within 0.89 to 1.74 pt, against 1.63 to 2.52.
+//   - litho/docx: charts-pie-doughnut's three-dimensional pie: outline
+//     8.2 to 7.0 pt rms from the reference's.
 func (rd *renderer) officeLayout() bool {
 	if rd.laidOut == 0 {
 		rd.laidOut = 1
@@ -179,7 +187,7 @@ func (rd *renderer) findOfficeLayout() bool {
 	g0 := c.Groups[0]
 	if g0.Kind == Pie || g0.Kind == Doughnut {
 		if rd.pieView(g0) != nil {
-			return !c.Word && (!rd.pieLabelled(g0) || rd.officeLabelledPie(g0))
+			return !rd.pieLabelled(g0) || rd.officeLabelledPie(g0)
 		}
 		return !rd.pieLabelled(g0) || c.PowerPoint || rd.officeLabelledPie(g0) || rd.officeInsidePie(g0)
 	}
