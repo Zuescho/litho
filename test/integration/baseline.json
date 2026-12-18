@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T11:41:17Z",
+  "captured_at": "2026-12-18T13:20:55Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -37827,7 +37827,7 @@
               "text_f1": 1
             },
             "oox/tdf139618_ImportWordArtGradient.pptx": {
-              "layout": 0.82,
+              "layout": 0.8238,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -37835,11 +37835,11 @@
               "text_f1": 1
             },
             "oox/tdf139618_ThemeColorTransparency.pptx": {
-              "layout": 0.6113,
+              "layout": 0.9787,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
+              "strict": 1,
               "text_f1": 0.6667
             },
             "oox/tdf139618_WordArtBitmapFill.pptx": {
@@ -39323,7 +39323,7 @@
               "text_f1": 1
             },
             "sd/tdf114848.pptx": {
-              "layout": 0.8878,
+              "layout": 0.8925,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55273,19 +55273,19 @@
               "text_f1": 1
             },
             "intl-ruby": {
-              "layout": 0.8821,
+              "layout": 0.9143,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9123
+              "text_f1": 0.9661
             },
             "intl-vertical-text": {
-              "layout": 0.6672,
+              "layout": 0.8919,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.5,
+              "strict": 1,
               "text_f1": 0.5126
             },
             "locale-date-fields": {
@@ -56263,7 +56263,7 @@
             "equations-basic": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.854, link recall 1.000, layout 0.180, strict 0.000, outline recall 1.000",
             "equations-structures": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.822, link recall 1.000, layout 0.664, strict 0.000, outline recall 1.000",
             "images-svg-linked": "unscored (dead end, web): Word for the web prints the PNG fallback of each SVG picture where Word shows the SVG, which litho draws",
-            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.901, link recall 1.000, layout 0.635, strict 0.000, outline recall 1.000",
+            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.937, link recall 1.000, layout 0.641, strict 0.000, outline recall 1.000",
             "intl-rtl-arabic": "unscored: the reference draws Arial-BoldMT, ArialMT, Calibri, Mangal, SakkalMajalla, TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.327, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "intl-rtl-hebrew": "unscored: the reference draws Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 0.250, link recall 1.000, layout 0.748, strict 0.000, outline recall 1.000",
             "intl-scripts": "unscored: the reference draws BrowalliaNew, Calibri, CambriaMath, SegoeUIEmoji, Verdana, which no fixture font draws as it does",
