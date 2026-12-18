@@ -56,9 +56,9 @@ func opportunities(cls []jcluster, mode css.TextJustify) ([]jcluster, []bool, in
 		switch mode {
 		case css.JustifyInterCharacter, css.JustifyDistributeCapped:
 			opp[k] = true
-		case css.JustifyInterWord, css.JustifyWordsElseCharacters:
+		case css.JustifyInterWord:
 			opp[k] = a.sep
-		case css.JustifyAuto, css.JustifyNone:
+		case css.JustifyAuto, css.JustifyNone, css.JustifyWordEastAsian, css.JustifyWordsElseCharacters:
 			opp[k] = a.sep || isCJKIdeographOrSymbol(a.r) || isCJKIdeographOrSymbol(b.r)
 		}
 		if opp[k] {
@@ -71,20 +71,30 @@ func opportunities(cls []jcluster, mode css.TextJustify) ([]jcluster, []bool, in
 	return cls, opp, count
 }
 
-// shares returns the extra each opportunity of opp takes from free: an
-// equal part, or under [css.JustifyDistributeCapped] the word
-// separators' parts first, each at most [css.DistributeSpaceGrowth]
-// times its separator's width, and the rest in equal parts.
-func shares(cls []jcluster, opp []bool, count int, free float64, mode css.TextJustify) []float64 {
+// shares returns the extra each opportunity of opp takes from free, and
+// whether every extra is the same: an equal part, or under
+// [css.JustifyDistributeCapped] the word separators' parts first, each at
+// most [css.DistributeSpaceGrowth] times its separator's width, and the
+// rest in equal parts, or under Word's modes ([wordEastAsian]) the
+// separators' parts first, each at most [css.WordSpaceGrowth] times its
+// separator's width, and the rest in equal parts to the opportunities
+// beside an East Asian character.
+func shares(cls []jcluster, opp []bool, count int, free float64, mode css.TextJustify) ([]float64, bool) {
 	add := make([]float64, len(cls))
 	even := free / float64(count)
 	seps := 0
-	if mode == css.JustifyDistributeCapped && free > 0 {
+	if (mode == css.JustifyDistributeCapped || wordEastAsian(mode)) && free > 0 {
 		for k := range cls {
 			if opp[k] && cls[k].sep {
 				seps++
 			}
 		}
+	}
+	if seps > 0 && wordEastAsian(mode) {
+		if eastAsian := eastAsianOpportunities(cls, opp); eastAsian > 0 {
+			return wordShares(cls, opp, add, free, seps, eastAsian), false
+		}
+		seps = 0
 	}
 	if seps == 0 {
 		for k := range add {
@@ -92,7 +102,7 @@ func shares(cls []jcluster, opp []bool, count int, free float64, mode css.TextJu
 				add[k] = even
 			}
 		}
-		return add
+		return add, mode != css.JustifyDistributeCapped || free <= 0
 	}
 	part := free / float64(seps)
 	given := 0.0
@@ -106,6 +116,49 @@ func shares(cls []jcluster, opp []bool, count int, free float64, mode css.TextJu
 		each := rest / float64(count)
 		for k := range add {
 			if opp[k] {
+				add[k] += each
+			}
+		}
+	}
+	return add, false
+}
+
+// wordEastAsian reports Word's justification modes, which share a line's
+// free space as [css.JustifyWordEastAsian] says.
+func wordEastAsian(mode css.TextJustify) bool {
+	return mode == css.JustifyWordEastAsian || mode == css.JustifyWordsElseCharacters
+}
+
+// eastAsianOpportunities returns the count of the opportunities of opp
+// beside an East Asian character.
+func eastAsianOpportunities(cls []jcluster, opp []bool) int {
+	n := 0
+	for k := range cls {
+		if opp[k] && (isCJKIdeographOrSymbol(cls[k].r) || k+1 < len(cls) && isCJKIdeographOrSymbol(cls[k+1].r)) {
+			n++
+		}
+	}
+	return n
+}
+
+// wordShares fills add with Word's shares of free over a line holding
+// seps word separators and eastAsian opportunities beside an East Asian
+// character ([css.JustifyWordEastAsian]): each separator takes an equal
+// part, at most [css.WordSpaceGrowth] times its width, and the rest goes
+// in equal parts to the East Asian opportunities.
+func wordShares(cls []jcluster, opp []bool, add []float64, free float64, seps, eastAsian int) []float64 {
+	part := free / float64(seps)
+	given := 0.0
+	for k := range cls {
+		if opp[k] && cls[k].sep {
+			add[k] = min(part, float64(css.WordSpaceGrowth*clusterWidth(cls[k])))
+			given += add[k]
+		}
+	}
+	if rest := free - given; rest > eps {
+		each := rest / float64(eastAsian)
+		for k := range cls {
+			if opp[k] && (isCJKIdeographOrSymbol(cls[k].r) || k+1 < len(cls) && isCJKIdeographOrSymbol(cls[k+1].r)) {
 				add[k] += each
 			}
 		}
@@ -140,8 +193,8 @@ func (s *inlineState) justifyAs(l *lineBox, free float64, mode css.TextJustify) 
 	if count == 0 {
 		return false
 	}
-	add := shares(cls, opp, count, free, mode)
-	spreadExtras(l, cls, opp, add, mode != css.JustifyDistributeCapped || free <= 0)
+	add, even := shares(cls, opp, count, free, mode)
+	spreadExtras(l, cls, opp, add, even)
 	return true
 }
 

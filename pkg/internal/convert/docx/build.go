@@ -1118,6 +1118,12 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 			// its grid's cells as they fall (snapToChars).
 			if d.charGrid.cell == 0 {
 				st.TextAlign = css.AlignJustify
+				// Word 2013's mode shares a line's room between its spaces
+				// and its ideographs its own way; the modes before it are
+				// not measured.
+				if d.settings.compat >= 15 {
+					st.TextJustify = css.JustifyWordEastAsian
+				}
 			}
 		case "lowKashida", "mediumKashida", "highKashida", "thaiDistribute":
 			st.TextAlign = css.AlignJustify

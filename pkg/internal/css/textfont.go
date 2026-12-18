@@ -18,10 +18,11 @@ const (
 	// JustifyInterCharacter justifies between every two typographic
 	// character units (distribute computes to it).
 	JustifyInterCharacter
-	// JustifyWordsElseCharacters justifies at word separators, and a line
-	// that holds none between every two typographic character units, as
-	// Word distributes a paragraph (ECMA-376 Part 1, 17.18.44 ST_Jc
-	// distribute). No CSS keyword computes to it.
+	// JustifyWordsElseCharacters justifies at word separators and around
+	// the characters of the East Asian scripts as [JustifyWordEastAsian]
+	// does, and a line that holds neither between every two typographic
+	// character units, as Word distributes a paragraph (ECMA-376 Part 1,
+	// 17.18.44 ST_Jc distribute). No CSS keyword computes to it.
 	JustifyWordsElseCharacters
 	// JustifyDistributeCapped gives the free space of a line to its word
 	// separators until each has grown by [DistributeSpaceGrowth] times
@@ -30,7 +31,34 @@ const (
 	// Part 1, 21.1.2.1.25 ST_TextAlignType dist). No CSS keyword computes
 	// to it.
 	JustifyDistributeCapped
+	// JustifyWordEastAsian justifies at word separators and around the
+	// characters of the scripts that set no space between words, as
+	// [JustifyAuto] does, sharing the free space as Word justifies a
+	// paragraph (ECMA-376 Part 1, 17.18.44 ST_Jc both): a line that holds
+	// both kinds gives it to its word separators until each has grown by
+	// [WordSpaceGrowth] times its own width, and the rest in equal parts
+	// to the opportunities beside an East Asian character. No CSS keyword
+	// computes to it.
+	JustifyWordEastAsian
 )
+
+// WordSpaceGrowth is how much a word separator of a line that also holds
+// East Asian characters grows, as a multiple of its own width, before
+// [JustifyWordEastAsian] gives the line's free space to the opportunities
+// beside those characters.
+//
+// # Corpus evidence
+//
+//   - probe, docx: cjk-justify (compatibility mode 15, doNotCompress),
+//     justified lines of SimSun 11 ideographs and Calibri 11 words: the
+//     2.49-point spaces of "A. no grid, both:" grow by 1.23 to 1.25 and
+//     the gaps between its 35 ideographs by 0.24 at a time; the one space
+//     of a line of 42 ideographs by 1.26, the rest going between the
+//     ideographs; the six spaces of "C. no grid, both, spaces:", whose
+//     line has 4.3 points to spare, by 0.72 each and the ideographs by
+//     none; Latin letters take nothing. Distributed lines (jc
+//     distribute) share theirs the same way.
+const WordSpaceGrowth = 0.5
 
 // DistributeSpaceGrowth is how much a word separator grows, as a
 // multiple of its own width, before [JustifyDistributeCapped] spreads a
