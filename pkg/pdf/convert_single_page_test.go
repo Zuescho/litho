@@ -136,6 +136,12 @@ func TestWithSinglePage_TallPageIsWhole(t *testing.T) {
 		},
 	}
 	for name, src := range sources {
+		// Under the race detector the HTML source alone runs: each source
+		// lays out a page past 30,000 points twice, seconds under the
+		// detector, and the converters run under it in their own packages.
+		if raceEnabled && name != "HTML" {
+			continue
+		}
 		for _, version := range []string{"1.7", "1.4"} {
 			var out bytes.Buffer
 			report, err := src(WithSinglePage(true), WithConvertVersion(version)).WriteTo(ctx, &out)

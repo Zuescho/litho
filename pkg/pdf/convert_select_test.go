@@ -103,7 +103,15 @@ func TestConvert_TextSelectionHoldsOnlyWhatItsOrderNeeds(t *testing.T) {
 	if pages < 40 {
 		t.Fatalf("%d pages, want a long document", pages)
 	}
-	for _, spec := range []string{"1", "2-5", "odd", "last", "!1", fmt.Sprintf("%d,1", pages/2), "3-,1"} {
+	specs := []string{"1", "2-5", "odd", "last", "!1", fmt.Sprintf("%d,1", pages/2), "3-,1"}
+	if raceEnabled {
+		// The account a conversion logs is the same without the race
+		// detector, and a conversion takes a second under it: under the
+		// detector two selections run, one in order and the one that holds
+		// a page while later ones are written.
+		specs = []string{"odd", "3-,1"}
+	}
+	for _, spec := range specs {
 		peak, _ := peakOf(WithPageRanges(spec))
 		if peak > whole+whole/2 {
 			t.Errorf("%q: peak %d, want about the %d of the conversion without a selection", spec, peak, whole)

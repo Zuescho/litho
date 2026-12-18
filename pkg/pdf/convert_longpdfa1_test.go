@@ -101,6 +101,14 @@ func TestConvert_LongDocumentsReachPDFA1(t *testing.T) {
 		{"xlsx", formatXLSX, longXLSX(t, 2600), 45},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			// Under the race detector one document runs, the one in
+			// columns: each converts, remediates, validates and extracts
+			// every page twice, a quarter of a minute under the detector,
+			// and the conversions and the remediation run under it in the
+			// tests of their own packages.
+			if raceEnabled && tc.name != "html in columns" {
+				t.Skip("left out of the race detector's sample")
+			}
 			t.Parallel()
 			ctx := context.Background()
 			conversion := func(opts ...ConvertOption) *Conversion {

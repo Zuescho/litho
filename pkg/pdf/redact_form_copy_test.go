@@ -262,12 +262,16 @@ func TestWriter_Redact_FormCopyIsDeterministic(t *testing.T) {
 // rather than copying without bound, and leaves the document as it was.
 func TestWriter_Redact_FormCopiesPastTheCapRefuse(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 
-	// At the cap every placement gets its copy.
-	atCap := formImageDoc([]string{strings.Repeat(placeFormLeft+" ", 1024), placeFormLeft})
-	if _, report, err := redactWith(t, atCap, []models.RedactRegion{{Page: 1, Rect: wholeLeft}}); err != nil || report.FormsCopied[1] != 1024 {
-		t.Fatalf("Redact at the cap = %v, %v, want 1024 forms copied on page 1", err, report)
+	// At the cap every placement gets its copy. Under the race detector the
+	// redaction past the cap alone runs: each copies a thousand forms, and
+	// the run without the detector holds the cap where it is.
+	if !raceEnabled {
+		atCap := formImageDoc([]string{strings.Repeat(placeFormLeft+" ", 1024), placeFormLeft})
+		if _, report, err := redactWith(t, atCap, []models.RedactRegion{{Page: 1, Rect: wholeLeft}}); err != nil || report.FormsCopied[1] != 1024 {
+			t.Fatalf("Redact at the cap = %v, %v, want 1024 forms copied on page 1", err, report)
+		}
 	}
 
 	page1 := strings.Repeat(placeFormLeft+" ", 1025)

@@ -90,6 +90,12 @@ func TestConvert_MemoryBudget(t *testing.T) {
 			if out.Len() != 0 {
 				t.Errorf("wrote %d bytes, want none", out.Len())
 			}
+			// The conversion under the default budget is a whole conversion,
+			// seconds under the race detector, where the refusal stops at
+			// the lowered budget: under the detector only the text runs it.
+			if raceEnabled && name != "text shaping" {
+				return
+			}
 			if _, err := conversion().WriteTo(context.Background(), &out); err != nil {
 				t.Errorf("under the default budget: %v", err)
 			}
@@ -126,6 +132,9 @@ func TestConvert_PagesLeaveTheBudgetOnceWritten(t *testing.T) {
 // time, not every byte it reads: the same lines with CR LF endings, a
 // byte longer each, lay out alike and peak at the same charge.
 func TestConvert_TextChargesThePieceItHolds(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	peak := func(src string) string {
@@ -195,6 +204,12 @@ func TestConvert_JustOverTheBudget(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			// The search converts a dozen documents, seconds under the race
+			// detector, and the account that refuses them is the same
+			// without it: under the detector the text alone runs.
+			if raceEnabled && name != "text lines" {
+				t.Skip("left out of the race detector's sample")
+			}
 			t.Parallel()
 			convert := func(n int) error {
 				opts := []ConvertOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: tc.limit})}

@@ -42,6 +42,9 @@ func budgetPeak(t *testing.T, c func(logger *slog.Logger) *Conversion) (int64, i
 // one out of its band changes what the documentation promises, and the
 // documentation with it.
 func TestConvert_BudgetFiguresHold(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector, and its five conversions take half a minute under it")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	sentence := "The quick brown fox jumps over the lazy dog while the committee discusses the annual budget in great detail. "
