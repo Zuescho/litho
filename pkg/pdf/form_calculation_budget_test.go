@@ -250,18 +250,17 @@ const calculationReasonTextBound = 1<<20 + calculationReasonBound
 
 // calculationRaceSample names the cases of the form tests run in child
 // processes, calculations, hostile forms and listings, that the race
-// detector runs. FormFields runs the calculations and the listing in the
-// calling goroutine, where the detector has no second goroutine to report,
-// and under it a case takes several times the wall bound it is held to: a
+// detector runs: a calculation that finishes and one the budget stops.
+// FormFields runs the calculations and the listing in the calling
+// goroutine, where the detector has no second goroutine to report, and
+// under it a case takes several times the wall bound it is held to: a
 // hundred thousand failing fields take three times that bound. The run
 // without the detector holds every case to its bounds; the interpreter and
 // the reasons it reaches run under the detector in the unit tests of
 // formcalc and annotation.
 var calculationRaceSample = map[string]bool{
-	"control":                    true,
-	"endless loop":               true,
-	"a million names":            true,
-	"XFA paths over many leaves": true,
+	"control":      true,
+	"endless loop": true,
 }
 
 // TestFormFieldsCalculationsStayInTheirBudget pins that the calculation
