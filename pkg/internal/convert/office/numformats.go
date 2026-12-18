@@ -252,11 +252,16 @@ func Numeral(n int, format string) (string, bool) {
 //
 // numberInDash writes the number between two hyphen-minus signs, -1-, as
 // Word prints it; the clause's example sets them apart with spaces.
+// decimalEnclosedCircle writes ① to ⑳, decimalEnclosedCircleChinese ①
+// to ⑩ alone, decimal digits past them.
 //
 // # Corpus evidence
 //
 //   - litho/docx: numbering-formats prints in Word numberInDash as -1-,
 //     -2-, -3- and decimalHalfWidth as 1, 2, 3.
+//   - probe, docx: ea-numbering prints in Word decimalEnclosedCircle at 11
+//     to 20 as ⑪ to ⑳ and at 21 as 21, decimalEnclosedCircleChinese at 10
+//     as ⑩ and at 11 as 11.
 func scriptFormat(n int, format string) (string, bool) {
 	if set, ok := repeatingSets[format]; ok {
 		return alphabetic(n, set, true), true
@@ -288,7 +293,12 @@ func scriptFormat(n int, format string) (string, bool) {
 			return string(rune(0x3220 + n - 1)), true
 		}
 		return "", true
-	case "decimalEnclosedCircle", "decimalEnclosedCircleChinese":
+	case "decimalEnclosedCircle":
+		return enclosed(n, 0x2460), true
+	case "decimalEnclosedCircleChinese":
+		if n > 10 {
+			return "", true
+		}
 		return enclosed(n, 0x2460), true
 	case "decimalEnclosedFullstop":
 		return enclosed(n, 0x2488), true
