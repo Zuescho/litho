@@ -138,6 +138,52 @@ func TestShape_CombineUpright(t *testing.T) {
 	}
 }
 
+// TestShape_WordCombine sets a run of horizontal in vertical text as Word
+// does under WordMetrics: upright and combined, at its full width where
+// text-combine-upright narrows it to the em, its span as long along the
+// line as the face's line box, centred across the line on the middle of an
+// ideograph's em box and as wide as the run.
+func TestShape_WordCombine(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(fixtureNotoSansJP)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	f := newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSansJP), data: data})
+	st := style()
+	st.Families = []string{"Noto Sans JP"}
+	st.Size = 20
+	st.Orientation = OrientCombine
+	st.WordMetrics = true
+	m := f.Match(st).Metrics(st.Size)
+	for _, s := range []string{"12", "2026"} {
+		p := shape(t, f, []ParagraphRun{{Text: s, Style: st}}, ParagraphOptions{})
+		l := p.Line(0, p.Len(), false)
+		if len(l.Spans) != 1 || !l.Spans[0].Text.Upright || !l.Spans[0].Text.Combined {
+			t.Fatalf("%s: %d spans, want one upright combined span", s, len(l.Spans))
+		}
+		sp := l.Spans[0]
+		if math.Abs(l.Width-(m.Ascent+m.Descent)) > 1e-3 {
+			t.Errorf("%s: %v along the line, want the line box %v", s, l.Width, m.Ascent+m.Descent)
+		}
+		if h := sp.Text.HScale; h != 0 && h != 1 {
+			t.Errorf("%s: glyphs scaled by %v, want their width", s, h)
+		}
+		g := sp.Text.Glyphs
+		width := g[0].Y - g[len(g)-1].Y
+		if len(s) == 4 && width <= st.Size {
+			t.Errorf("%s: glyphs across %v, want wider than the em", s, width)
+		}
+		if math.Abs(g[0].X-m.Ascent) > 1e-3 {
+			t.Errorf("%s: baseline %v along the line, want the ascent %v", s, g[0].X, m.Ascent)
+		}
+		center := (ideographicEmDescent - ideographicEmAscent) * st.Size / 2
+		if across := sp.Ascent + sp.Descent; across < width || math.Abs(sp.Descent-sp.Ascent-2*center) > 1e-3 {
+			t.Errorf("%s: span %v above and %v below, want the run's width about %v", s, sp.Ascent, sp.Descent, center)
+		}
+	}
+}
+
 // TestShape_Stacked sets each upright glyph of a run with a stacked gap in
 // a cell of its face's ascent and descent plus the gap, its baseline the
 // gap and the ascent below the cell's top, as PowerPoint stacks the

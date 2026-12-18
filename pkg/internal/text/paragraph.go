@@ -761,7 +761,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 				out := st.kit.shape(in)
 				rescale(&out, in.Size)
 				st.instanceAdvances(&out, in.Size)
-				if ss.style.Orientation == OrientCombine {
+				if ss.style.Orientation == OrientCombine && !ss.style.WordMetrics {
 					out = st.combineWidth(in, out)
 				}
 				st.collectMissing(&out, text)
@@ -934,6 +934,10 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		}
 	}
 	if style.Orientation == OrientCombine {
+		if style.WordMetrics {
+			p.wordCombine(&it, style.Size)
+			return it, nil
+		}
 		p.combine(&it, style.Size)
 		return it, nil
 	}

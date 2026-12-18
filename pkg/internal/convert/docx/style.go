@@ -384,15 +384,22 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	if r.scale != nil && *r.scale != 1 {
 		st.TextScale = *r.scale
 	}
-	// A run Word sets horizontal in vertical text stands upright as one
-	// character an em high; in a horizontal line it changes nothing.
+	// A run Word sets horizontal in vertical text stands upright across
+	// the column, at its full width whether or not vertCompress asks to
+	// compress it (text.OrientCombine under Word's metrics); in a
+	// horizontal line it changes nothing.
 	//
 	// # Corpus evidence
 	//
 	//   - litho/docx: intl-vertical-text prints in Word, in its tbRl
 	//     section, the run "12" of eastAsianLayout vert as one upright
-	//     character between 和 and 年, its two digits side by side in one
-	//     em of the column.
+	//     character between 和 and 年, its two digits side by side across
+	//     the column.
+	//   - probe, docx: vert-horizontal-in-vertical-m15 (compatibility mode
+	//     15) prints "2026" under vert and vertCompress alike 22 points
+	//     wide across a widened column.
+	//   - litho/docx: intl-cjk-layout prints "12" of vert and "34" of vert
+	//     and vertCompress in a horizontal line as plain digits.
 	st.TextCombineUpright = css.CombineNone
 	if boolOf(r.combine) {
 		st.TextCombineUpright = css.CombineAll

@@ -32,7 +32,9 @@ const (
 	// OrientCombine sets the run as one upright character one em high,
 	// CSS text-combine-upright: all (CSS Writing Modes 4, 9.1): its
 	// characters side by side as a horizontal line, narrowed to fit the
-	// em, with no break between them.
+	// em, with no break between them. Under [Style.WordMetrics] the run
+	// keeps its width and takes its line box along the line, as Word sets
+	// horizontal in vertical text ([Paragraph.wordCombine]).
 	OrientCombine
 )
 
@@ -159,8 +161,23 @@ func (p *Paragraph) combine(it *shapedItem, em float64) {
 		pen += g.advance
 		g.advance = 0
 	}
+	p.combined(it, em)
+}
+
+// ideographicEmAscent and ideographicEmDescent are the em box of an
+// ideograph of a CJK face in em, above and below the alphabetic baseline:
+// those of Noto CJK, which stands in for the Microsoft CJK faces.
+const (
+	ideographicEmAscent  = 0.88
+	ideographicEmDescent = 0.12
+)
+
+// combined marks it, a run set as one upright character, combined, its
+// advance along the line, adv, on its last glyph and character, and its
+// characters break nowhere.
+func (p *Paragraph) combined(it *shapedItem, adv float64) {
 	if n := len(it.glyphs); n > 0 {
-		it.glyphs[n-1].advance = em
+		it.glyphs[n-1].advance = adv
 	}
 	it.upright, it.combined = true, true
 	for i := it.start; i < it.end && i < len(p.adv); i++ {
@@ -171,7 +188,51 @@ func (p *Paragraph) combine(it *shapedItem, em float64) {
 	}
 	if n := len(it.glyphs); n > 0 {
 		if c := it.glyphs[n-1].cluster(); c < len(p.adv) {
-			p.adv[c] = em
+			p.adv[c] = adv
 		}
 	}
+}
+
+// wordCombine sets the glyphs of it, a run of horizontal in vertical text
+// shaped as a horizontal line, as Word sets one (ECMA-376 Part 1,
+// 17.3.2.10 eastAsianLayout vert): upright, at its full width whatever
+// vertCompress says, centred across the vertical line on the central
+// baseline, which it widens to hold the run; along the line it takes its
+// face's line box, its baseline the ascent below the top.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-horizontal-in-vertical-m15 (compatibility mode
+//     15), printed by Word for the web: "12", "2026" and "2026" under
+//     vertCompress in Calibri 11 in a tbRl section of MS Mincho are set
+//     upright at their width, 11.0 and 22.0 points, across columns that
+//     widen to hold them (pitches 18.5, 22.5 and 18.25 against 15.0), and
+//     13.52 points along the column, 年 following 13.52 below 和 and the
+//     run's baseline 10.47 points (Calibri's ascent) below 和.
+//   - litho/docx: intl-vertical-text prints "12" so, 13.55 points along
+//     its column between 和 and 年.
+//   - probe, docx: vert-horizontal-in-vertical-m15 centres "12" and
+//     "2026" on the middle of the em box of the column's MS Mincho, 712.73
+//     and 694.0 points against 712.73 and 694.23.
+func (p *Paragraph) wordCombine(it *shapedItem, size float64) {
+	width := 0.0
+	for _, g := range it.glyphs {
+		width += g.advance
+	}
+	// The central baseline is that of the ideographs around the run, the
+	// middle of their em box, and not of the run's own, Latin, face.
+	center := float64((ideographicEmDescent - ideographicEmAscent) * size / 2)
+	left := center + float64(width/2)
+	pen := 0.0
+	for i := range it.glyphs {
+		g := &it.glyphs[i]
+		x := pen + g.xoff
+		g.xoff, g.yoff = it.ascent+g.yoff, left-x
+		pen += g.advance
+		g.advance = 0
+	}
+	adv := it.ascent + it.descent
+	half := float64(width / 2)
+	it.ascent, it.descent, it.gap, it.lead = half-center, half+center, 0, 0
+	p.combined(it, adv)
 }
