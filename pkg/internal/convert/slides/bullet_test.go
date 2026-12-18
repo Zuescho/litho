@@ -2,6 +2,7 @@ package slides
 
 import (
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -480,5 +481,15 @@ func TestWingdingsCircle(t *testing.T) {
 		if got, ok := wingdingsCircle(tc.format, tc.n); got != tc.want || ok != tc.ok {
 			t.Errorf("wingdingsCircle(%q, %d) = %U, %v; want %U, %v", tc.format, tc.n, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// TestNumberFamilies checks that a number in a bullet face falls back to
+// its run's faces, each once.
+func TestNumberFamilies(t *testing.T) {
+	t.Parallel()
+	got := numberFamilies([]string{"Calibri Light"}, []string{"Noto Sans CJK JP", "Calibri Light", "Noto Sans Thai"})
+	if want := []string{"Calibri Light", "Noto Sans CJK JP", "Noto Sans Thai"}; !slices.Equal(got, want) {
+		t.Errorf("families %v, want %v", got, want)
 	}
 }

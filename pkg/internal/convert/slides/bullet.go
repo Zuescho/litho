@@ -2,6 +2,7 @@ package slides
 
 import (
 	"math"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -130,6 +131,10 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		label, ok = formatNumber(bu.Format, max(number, 1))
 		if !ok {
 			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+" is drawn in Arabic numbers")
+		}
+		if len(bu.Families) > 0 && !isASCII(label) {
+			rs.Families = numberFamilies(bu.Families, first.Families)
+			ms.FontFamilies = families(rs.Families)
 		}
 		marker.Children = []*layout.Node{{Kind: layout.Text, Style: ms, Text: label}}
 		bw = b.width(label, b.textStyle(&rs, 1))
@@ -455,6 +460,41 @@ func powerPointRoundsBullet(doc *Document) bool {
 // not spec-mandated: DrawingML allows 25% to 400% (21.1.10.29
 // ST_TextBulletSizePercent).
 const maxBulletScale = 4
+
+// numberFamilies returns the faces of a number label beyond ASCII whose
+// bullet face is bu, in a paragraph whose first run's faces are run: the
+// bullet's face, then the run's, for the characters the bullet's face
+// lacks, as PowerPoint
+// draws the East Asian numerals of a bullet face that has none in a face
+// of the text's East Asian kind.
+//
+// # Corpus evidence
+//
+//   - litho/pptx: bullets-autonumber, bullet face +mj-lt (Calibri) and
+//     runs of East Asian face Noto Sans CJK JP, prints its 一, 四, １
+//     and ４ in a gothic face (MS Gothic, for the Noto Sans CJK JP the
+//     printer lacks), where the face that would replace Calibri for
+//     them is a Mincho.
+func numberFamilies(bu, run []string) []string {
+	out := make([]string, 0, len(bu)+len(run))
+	out = append(out, bu...)
+	for _, f := range run {
+		if !slices.Contains(out, f) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// isASCII reports whether s is all ASCII, which a bullet face writes.
+func isASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
 
 // formatNumber returns the label of the number n in the DrawingML
 // autonumber scheme format (ECMA-376 Part 1, 21.1.10.62
