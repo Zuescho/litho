@@ -629,6 +629,15 @@ func (d *document) resolvePara(direct *paraProps, c *cond) resolvedPara {
 			}
 		}
 	}
+	// A spacing in lines counts the lines of the section's document grid
+	// ([spacingLines]).
+	if d.linePitch > 0 {
+		for _, f := range []struct{ dst, lines **float64 }{{&pp.before, &pp.beforeLines}, {&pp.after, &pp.afterLines}} {
+			if *f.lines != nil {
+				*f.dst = new(spacingLines(**f.lines, d.linePitch))
+			}
+		}
+	}
 	rp.pp = pp
 	rp.run = run
 	rp.mark = run.merge(pp.mark)

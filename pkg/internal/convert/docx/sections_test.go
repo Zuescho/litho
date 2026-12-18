@@ -1025,3 +1025,36 @@ func TestSections_SnapToCharsUnjustified(t *testing.T) {
 		}
 	}
 }
+
+// TestSections_SpacingInLinesCountsTheGrid locks the line w:beforeLines
+// and w:afterLines count hundredths of: the line pitch of a section of a
+// lines grid, 12 points without one or under the default grid, whatever
+// its linePitch, and that they win over the twips they sit beside.
+func TestSections_SpacingInLinesCountsTheGrid(t *testing.T) {
+	for _, c := range []struct {
+		grid          string
+		before, after float64
+	}{
+		{``, 6, 12},
+		{`<w:docGrid w:linePitch="480"/>`, 6, 12},
+		{`<w:docGrid w:type="lines" w:linePitch="360"/>`, 9, 18},
+		{`<w:docGrid w:type="linesAndChars" w:linePitch="480" w:charSpace="0"/>`, 12, 24},
+	} {
+		body := `<w:p><w:r><w:t>plain</w:t></w:r></w:p>` +
+			`<w:p><w:pPr><w:snapToGrid w:val="0"/><w:spacing w:before="480" w:beforeLines="50" w:afterLines="100"/></w:pPr><w:r><w:t>spaced</w:t></w:r></w:p>` +
+			`<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/>` + c.grid + `</w:sectPr>`
+		var found bool
+		for _, p := range role(build(t, body, nil).root, "P") {
+			if textOf(p) != "spaced" {
+				continue
+			}
+			found = true
+			if m := p.Style.Margin; m[css.Top].Value != c.before || m[css.Bottom].Value != c.after {
+				t.Errorf("%s: before %v, after %v, want %v and %v", c.grid, m[css.Top].Value, m[css.Bottom].Value, c.before, c.after)
+			}
+		}
+		if !found {
+			t.Fatalf("%s: no paragraph reads spaced", c.grid)
+		}
+	}
+}

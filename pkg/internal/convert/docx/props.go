@@ -573,8 +573,13 @@ type paraProps struct {
 	// character units (17.3.1.12 ind leftChars), nil when it is in twips:
 	// a document grid sets the width of that character
 	// ([charGrid]).
-	leftChars, rightChars, firstChars         *float64
-	before, after, line                       *float64
+	leftChars, rightChars, firstChars *float64
+	before, after, line               *float64
+	// beforeLines and afterLines are before and after in hundredths of a
+	// line when the spacing is in lines (17.3.1.33 spacing beforeLines),
+	// nil when it is in twips: a document grid sets that line
+	// ([spacingLines]).
+	beforeLines, afterLines                   *float64
 	beforeAuto, afterAuto                     *bool
 	lineRule                                  *string
 	contextual, keepNext, keepLines, widow    *bool
@@ -637,14 +642,16 @@ func (p paraProps) merge(o *paraProps) paraProps {
 			*f.dst, *f.dstChars = *f.src, *f.srcChars
 		}
 	}
-	for _, f := range []struct{ dst, src **float64 }{
-		{&p.before, &o.before},
-		{&p.after, &o.after},
-		{&p.line, &o.line},
+	for _, f := range []struct{ dst, src, dstLines, srcLines **float64 }{
+		{&p.before, &o.before, &p.beforeLines, &o.beforeLines},
+		{&p.after, &o.after, &p.afterLines, &o.afterLines},
 	} {
 		if *f.src != nil {
-			*f.dst = *f.src
+			*f.dst, *f.dstLines = *f.src, *f.srcLines
 		}
+	}
+	if o.line != nil {
+		p.line = o.line
 	}
 	for _, f := range []struct{ dst, src **bool }{
 		{&p.beforeAuto, &o.beforeAuto},
@@ -755,12 +762,15 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 				}
 			}
 			// beforeLines and afterLines are hundredths of a line, which
-			// Word sizes as 12 points (17.3.1.33).
-			if v, ok := ooxml.Int(attrOr(c, "beforeLines")); ok {
-				p.before = new(max(0, float64(v)*0.12))
-			}
-			if v, ok := ooxml.Int(attrOr(c, "afterLines")); ok {
-				p.after = new(max(0, float64(v)*0.12))
+			// win over the twips ([spacingLines]).
+			for _, a := range []struct {
+				name       string
+				dst, lines **float64
+			}{{"beforeLines", &p.before, &p.beforeLines}, {"afterLines", &p.after, &p.afterLines}} {
+				if v, ok := ooxml.Int(attrOr(c, a.name)); ok {
+					*a.lines = new(float64(max(0, v)))
+					*a.dst = new(spacingLines(**a.lines, 0))
+				}
 			}
 			if v, ok := c.Attr("beforeAutospacing"); ok {
 				p.beforeAuto = new(ooxml.OnOff(v, true))
@@ -858,6 +868,31 @@ func (d *document) parseParaProps(e *ooxml.Element) *paraProps {
 		}
 	}
 	return p
+}
+
+// spacingLines returns the space in points of a count of hundredths of
+// a line (17.3.1.33 spacing beforeLines, afterLines) in a section whose
+// document grid spaces its lines pitch points apart ([linePitch]), 0
+// for none: a line is the grid's pitch, or 12 points without a grid, the
+// default grid's w:linePitch unused, even for a paragraph of snapToGrid
+// 0.
+//
+// # Corpus evidence
+//
+//   - probe, docx: grid-beforelines.docx, printed by Word for the web
+//     (compatibility mode 15): beforeLines and afterLines of 50 and 100
+//     add 6 and 12 points with no w:docGrid and with a default one of
+//     linePitch 360 or 480; 9 and 18 points on a lines grid of pitch
+//     360, 12 and 24 on one of 480, a paragraph of snapToGrid 0
+//     included; beforeLines 50 beside before 480 adds 9 points on the
+//     360 grid, the lines winning over the twips.
+//   - poi/docx: integration/stress019.docx (compatibility mode 14),
+//     beforeLines 50 on a grid of pitch 360, 9 points.
+func spacingLines(hundredths, pitch float64) float64 {
+	if pitch <= 0 {
+		pitch = 12
+	}
+	return hundredths * pitch / 100
 }
 
 // defaultCharUnit is the width in points of the character an indent in
