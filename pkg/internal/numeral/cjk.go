@@ -83,6 +83,26 @@ var (
 	}
 )
 
+// The numeral sets of Excel's [DBNum2] format where Word's legal formats
+// write other characters: the simplified Chinese one writes ten thousand
+// 万; the Japanese and Korean ones write no zero inside the number, and
+// the Korean one writes zero 零 (U+F9B2), three 參 (U+F96B), six 六
+// (U+F9D1) and ten 拾 (U+F973).
+var (
+	ExcelLegalSimplified = CJK{
+		Digits: [10]string{"零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"},
+		Units:  [3]string{"拾", "佰", "仟"}, Myriad: "万", Zero: true,
+	}
+	ExcelLegalJapanese = CJK{
+		Digits: [10]string{"〇", "壱", "弐", "参", "四", "伍", "六", "七", "八", "九"},
+		Units:  [3]string{"拾", "百", "阡"}, Myriad: "萬",
+	}
+	ExcelLegalKorean = CJK{
+		Digits: [10]string{"\uf9b2", "壹", "貳", "\uf96b", "四", "伍", "\uf9d1", "七", "八", "九"},
+		Units:  [3]string{"\uf973", "百", "阡"}, Myriad: "萬",
+	}
+)
+
 // FullWidthCounting is the set of Excel's Japanese [DBNum3] format:
 // full-width digits between the counting units, the one before a unit
 // dropped.

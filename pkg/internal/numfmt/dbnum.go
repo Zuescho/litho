@@ -28,6 +28,13 @@ import (
 //     百一, 一万, 〇.五 and 千二百三十四.五六; under [$-412] as ０, 一十,
 //     一十一, 一百一, 一万, ０.五 and 一千二百三十四.五六 (六 U+F9D1); with
 //     no locale tag, and in [DBNum4] under each, in decimal digits.
+//   - probe, xlsx: x79-dbnum prints 0, 10, 101, 10000, 12345 and 1234.56
+//     in [DBNum2][$-804]General as 零, 壹拾, 壹佰零壹, 壹万, 壹万贰仟叁佰肆拾伍
+//     and 壹仟贰佰叁拾肆.伍陆; under [$-404] as 零, 壹拾, 壹佰零壹, 壹萬,
+//     壹萬貳仟參佰肆拾伍 and 壹仟貳佰參拾肆.伍陸; under [$-411] as 〇, 壱拾,
+//     壱百壱, 壱萬, 壱萬弐阡参百四拾伍 and 壱阡弐百参拾四.伍六; under
+//     [$-412] as 零, 壹拾, 壹百壹, 壹萬, 壹萬貳阡參百四拾伍 and 壹阡貳百參拾四.伍六
+//     (零 U+F9B2, 參 U+F96B, 六 U+F9D1, 拾 U+F973).
 func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 	switch {
 	case level == 1 && lcid == 0x0804:
@@ -39,7 +46,13 @@ func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 	case level == 1 && lcid == 0x0412:
 		return numeral.ExcelCountingKorean, true
 	case level == 2 && lcid == 0x0804:
-		return numeral.LegalSimplified, true
+		return numeral.ExcelLegalSimplified, true
+	case level == 2 && lcid == 0x0404:
+		return numeral.LegalTraditional, true
+	case level == 2 && lcid == 0x0411:
+		return numeral.ExcelLegalJapanese, true
+	case level == 2 && lcid == 0x0412:
+		return numeral.ExcelLegalKorean, true
 	case level == 3 && lcid == 0x0411:
 		return numeral.FullWidthCounting, true
 	}
