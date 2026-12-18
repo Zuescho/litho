@@ -219,9 +219,9 @@ func TestConvert_UpdatedTOCKeepsUnendedField(t *testing.T) {
 	}
 }
 
-// TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
-// office.MaxIndexEntries out of a document of one heading more, with a
-// warning.
+// TestConvert_UpdatedTOCCapsItsEntries takes the entries of a table of
+// contents from the first office.MaxIndexEntries headings of a document of
+// one heading more, with the warning of that cap.
 func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lays out a long document")
@@ -241,11 +241,75 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true, MaxPages: 100_000})
 	found := false
 	for _, w := range doc.Warnings {
-		found = found || w.Code == warn.LimitReached && strings.Contains(w.Message, "tables of contents")
+		found = found || w.Code == warn.LimitReached && strings.Contains(w.Message, "take entries from")
 	}
 	if !found {
-		t.Error("no warning of the cap")
+		t.Error("no warning of the cap on the paragraphs entries come from")
 	}
+	if n := tocEntries(doc); n != office.MaxIndexEntries {
+		t.Errorf("%d entries, want %d", n, office.MaxIndexEntries)
+	}
+}
+
+// TestConvert_UpdatedTOCCapsEntriesInAll stops the entries of the tables
+// of contents at office.MaxIndexEntries in all, with the warning of that
+// cap: two tables over half as many headings and one more, each source
+// under the cap, hold one entry past it twice over.
+func TestConvert_UpdatedTOCCapsEntriesInAll(t *testing.T) {
+	if testing.Short() {
+		t.Skip("lays out a long document")
+	}
+	// As in TestConvert_UpdatedTOCCapsItsEntries: the pages are held at
+	// once. Not parallel: the setting is the process's.
+	defer runtime.GC()
+	defer debug.SetGCPercent(debug.SetGCPercent(20))
+	var body strings.Builder
+	body.WriteString(staleTOC(`TOC \o "1-1"`) + staleTOC(`TOC \o "1-1"`))
+	for i := range office.MaxIndexEntries/2 + 1 {
+		fmt.Fprintf(&body, `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>H%d</w:t></w:r></w:p>`, i)
+	}
+	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true, MaxPages: 100_000})
+	found := false
+	for _, w := range doc.Warnings {
+		found = found || w.Code == warn.LimitReached && strings.Contains(w.Message, "hold more than")
+	}
+	if !found {
+		t.Error("no warning of the cap on the entries")
+	}
+	if n := tocEntries(doc); n != office.MaxIndexEntries {
+		t.Errorf("%d entries, want %d", n, office.MaxIndexEntries)
+	}
+}
+
+// TestTOCReadStoredCapsThePages keeps the page numbers of the first
+// office.MaxIndexEntries PAGEREF fields of a stored table of one more. The
+// cap shows in no output: the update writes every entry's page number from
+// the layout, the stored one only starting it.
+func TestTOCReadStoredCapsThePages(t *testing.T) {
+	t.Parallel()
+	ev := make([]fieldEvent, 0, 5*(office.MaxIndexEntries+1))
+	for i := range office.MaxIndexEntries + 1 {
+		ev = append(ev,
+			fieldEvent{kind: 'b'},
+			fieldEvent{kind: 'i', text: fmt.Sprintf(" PAGEREF _Toc%d \\h ", i)},
+			fieldEvent{kind: 's'},
+			fieldEvent{kind: 't', text: "7"},
+			fieldEvent{kind: 'e'},
+		)
+	}
+	var tc tocs
+	tc.readStored(ev)
+	if len(tc.stored) != office.MaxIndexEntries {
+		t.Errorf("%d page numbers kept, want %d", len(tc.stored), office.MaxIndexEntries)
+	}
+	if got := tc.stored["_Toc0"]; got != "7" {
+		t.Errorf("_Toc0 kept %q, want %q", got, "7")
+	}
+}
+
+// tocEntries counts the lines of doc with a dot leader, the entries of
+// its tables of contents.
+func tocEntries(doc *typeset.Document) int {
 	n := 0
 	for _, pg := range doc.Pages {
 		for _, l := range strings.Split(pageText(pg), "\n") {
@@ -254,9 +318,7 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 			}
 		}
 	}
-	if n != office.MaxIndexEntries {
-		t.Errorf("%d entries, want %d", n, office.MaxIndexEntries)
-	}
+	return n
 }
 
 // TestConvert_NoTOCSameUnderUpdate converts a document without a table
