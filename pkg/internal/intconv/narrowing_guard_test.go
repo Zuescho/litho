@@ -51,9 +51,8 @@ func TestNarrowingConversionsAreClampedOrBounded(t *testing.T) {
 		if pkg.name == "intconv" {
 			continue
 		}
-		n, found := narrowingConversions(mod.fset, pkg.files, pkg.info)
-		covered += n
-		offenders = append(offenders, found...)
+		covered += pkg.narrowing.n
+		offenders = append(offenders, pkg.narrowing.found...)
 	}
 
 	slices.Sort(offenders)
@@ -68,12 +67,25 @@ func TestNarrowingConversionsAreClampedOrBounded(t *testing.T) {
 	}
 }
 
-// checkedPackage is one package of the shipped code under pkg/, parsed with
-// its comments and type-checked from source.
+// checkedPackage is what the guards found in one package of the shipped
+// code under pkg/, parsed with its comments and type-checked from source.
+// The guards read each package as it is checked, so that the syntax and
+// type information of one package at a time are held, not the module's.
 type checkedPackage struct {
-	name  string
-	files []*goast.File
-	info  *types.Info
+	name string
+	// firstFile names the package's first file, "" when it has none.
+	firstFile string
+	// narrowing, bounded and parses are what [narrowingConversions],
+	// [boundedAfterNarrowing] and [widthDependentParses] return for the
+	// package's files.
+	narrowing, bounded, parses guardResult
+}
+
+// guardResult is what one guard counted in a package and the offenders it
+// found there.
+type guardResult struct {
+	n     int
+	found []string
 }
 
 // module is every package under pkg/, type-checked once for the guards of
@@ -216,7 +228,13 @@ func (im *moduleImporter) check(importPath string) (*checkedPackage, error) {
 		im.types = map[string]*types.Package{}
 	}
 	im.types[importPath] = tp
-	pkg := &checkedPackage{name: bp.Name, files: files, info: info}
+	pkg := &checkedPackage{name: bp.Name}
+	if len(files) > 0 {
+		pkg.firstFile = im.fset.Position(files[0].Pos()).Filename
+	}
+	pkg.narrowing.n, pkg.narrowing.found = narrowingConversions(im.fset, files, info)
+	pkg.bounded.n, pkg.bounded.found = boundedAfterNarrowing(im.fset, files, info)
+	pkg.parses.n, pkg.parses.found = widthDependentParses(im.fset, files, info)
 	im.checked[importPath] = pkg
 	return pkg, nil
 }

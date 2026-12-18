@@ -27,12 +27,11 @@ func TestFloatsClampBeforeTheyNarrow(t *testing.T) {
 	var covered int
 	var offenders []string
 	for _, pkg := range mod.packages {
-		if len(pkg.files) == 0 || !conversionPackage(mod.fset.Position(pkg.files[0].Pos()).Filename) {
+		if pkg.firstFile == "" || !conversionPackage(pkg.firstFile) {
 			continue
 		}
-		n, found := boundedAfterNarrowing(mod.fset, pkg.files, pkg.info)
-		covered += n
-		offenders = append(offenders, found...)
+		covered += pkg.bounded.n
+		offenders = append(offenders, pkg.bounded.found...)
 	}
 
 	slices.Sort(offenders)

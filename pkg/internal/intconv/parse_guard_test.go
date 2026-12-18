@@ -39,9 +39,8 @@ func TestParsesReadTheSameOnEveryWidth(t *testing.T) {
 	var covered int
 	var offenders []string
 	for _, pkg := range mod.packages {
-		n, found := widthDependentParses(mod.fset, pkg.files, pkg.info)
-		covered += n
-		offenders = append(offenders, found...)
+		covered += pkg.parses.n
+		offenders = append(offenders, pkg.parses.found...)
 	}
 
 	slices.Sort(offenders)
