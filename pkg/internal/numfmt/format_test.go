@@ -761,3 +761,19 @@ func TestFormat_ExcelGroupsByThree(t *testing.T) {
 		t.Errorf("Calc: %q, want 12,34,567.89", got)
 	}
 }
+
+func TestParse_LanguageTag(t *testing.T) {
+	for _, tc := range []struct{ code, want string }{
+		{"[$-th-TH]d mmmm yyyy", "9 พฤศจิกายน 2026"},
+		{"[$-fr-FR]dddd d mmmm yyyy", "lundi 9 novembre 2026"},
+		{"[$-zz-ZZ]d mmmm yyyy", "9 November 2026"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: 46335}).Text; got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.code, got, tc.want)
+		}
+	}
+}

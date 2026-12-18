@@ -378,7 +378,15 @@ func (s *section) plainSpaces() {
 }
 
 // bracket reads the content of a [...] group: a colour, a condition, a
-// locale or currency tag, or an elapsed time keyword.
+// locale or currency tag, or an elapsed time keyword. A locale tag names
+// its locale by Windows identifier ([$-407]) or by language tag
+// ([$-de-DE]), as Excel writes it.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: dates_1900 prints November 9, 2026 in
+//     [$-th-TH]d mmmm yyyy as 9 พฤศจิกายน 2026 and in
+//     [$-fr-FR]dddd d mmmm yyyy as lundi 9 novembre 2026.
 func (s *section) bracket(b string, lit func(string)) error {
 	u := strings.ToUpper(strings.TrimSpace(b))
 	switch {
@@ -399,6 +407,8 @@ func (s *section) bracket(b string, lit func(string)) error {
 			}
 			s.native = excelDigitZero(n >> 24)
 			s.buddhist = excelBuddhist(n >> 16 & 0xFF)
+		} else if d := lookup(LocaleOf(id)); d != nil {
+			s.loc, s.tagged = d, true
 		}
 		return nil
 	case u[0] == '<' || u[0] == '>' || u[0] == '=':
