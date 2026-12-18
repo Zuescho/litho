@@ -392,7 +392,7 @@ func TestAltChunk_DropsEmptyBlocks(t *testing.T) {
 	t.Parallel()
 	b := htmlChunk(t, "<h2>A</h2><p></p><p> </p></p><h2>B</h2>", nil)
 	var got []string
-	for _, p := range role(b.root, "P") {
+	for _, p := range find(b.root, func(n *layout.Node) bool { return n.Role == "P" || n.Role == "H1" || n.Role == "H2" }) {
 		got = append(got, textOf(p))
 	}
 	if want := "Before.|A|B|After."; strings.Join(got, "|") != want {
@@ -476,7 +476,7 @@ func TestAltChunk_Margins(t *testing.T) {
 		"two":   {0, 6, 15, 15},
 		"three": {16.5, 15, 15, 15}, // the body's bottom margin collapses into it
 	}
-	for _, p := range role(b.root, "P") {
+	for _, p := range append(role(b.root, "H1"), role(b.root, "P")...) {
 		w, ok := want[textOf(p)]
 		if !ok {
 			continue
@@ -923,5 +923,17 @@ func TestAltChunk_BodyMarginAfterLastParagraph(t *testing.T) {
 	}
 	if got := last.Style.Margin[css.Bottom].Value; got != 15 {
 		t.Errorf("last p %v points after, want the body's 15", got)
+	}
+}
+
+func TestAltChunk_HeadingsOutlined(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, `<h1>one</h1><h3>three</h3><h4>four</h4><p>text</p>`, nil)
+	var got []string
+	for _, h := range b.d.headings {
+		got = append(got, fmt.Sprintf("%d %s", h.level, textOf(h.node)))
+	}
+	if want := "1 one|3 three|4 four"; strings.Join(got, "|") != want {
+		t.Errorf("outlined headings %q, want %q", got, want)
 	}
 }

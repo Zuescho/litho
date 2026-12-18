@@ -566,6 +566,25 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 		[]*ooxml.Element{hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"), hb.el("sz", "val", "24"), hb.el("szCs", "val", "24")}
 }
 
+// headingPara returns the paragraph and run properties of an HTML heading
+// of the given level: the document's own heading style where it defines
+// one, else bold text of a size by level, outlined to its level, as the
+// heading style Word's import adds would outline it.
+//
+// # Corpus evidence
+//
+//   - poi/docx: stress012, whose document defines no style, has Word's
+//     PDF outline every heading of its chunk at its level and page: its
+//     h3 and four h1 at the top, three h2 under the second h1, an h4
+//     under the last and two h5 under that.
+func (hb *htmlBody) headingPara(level int) (pPr, rPr []*ooxml.Element) {
+	if id := hb.headingStyle(level); id != "" {
+		return []*ooxml.Element{hb.el("pStyle", "val", id)}, nil
+	}
+	return []*ooxml.Element{hb.el("outlineLvl", "val", strconv.Itoa(level-1))},
+		[]*ooxml.Element{hb.el("b"), hb.el("sz", "val", strconv.Itoa(max(20, 40-4*level)))}
+}
+
 // headingStyle returns the id of the document's paragraph style named
 // "heading n", the least id of several, "" for none.
 func (hb *htmlBody) headingStyle(n int) string {
@@ -599,16 +618,12 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		return
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		level := int(n.Data[1] - '0')
-		var pPr, rPr []*ooxml.Element
-		if id := hb.headingStyle(level); id != "" {
-			pPr = []*ooxml.Element{hb.el("pStyle", "val", id)}
-		} else {
-			rPr = []*ooxml.Element{hb.el("b"), hb.el("sz", "val", strconv.Itoa(max(20, 40-4*level)))}
-		}
+		pPr, rPr := hb.headingPara(level)
 		hb.para(pPr, rPr)
 		hb.ownPara(n, -1, -1)
 		keep := hb.heading
-		if pPr != nil {
+		if rPr == nil {
+			// The document's own heading style sets it.
 			hb.heading = n
 		}
 		kids()
