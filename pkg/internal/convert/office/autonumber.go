@@ -4,6 +4,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/numeral"
 )
 
 // Autonumber writes n in the numeral system of the DrawingML automatic
@@ -64,7 +66,7 @@ func Autonumber(n int, system string) (string, bool) {
 	case "ea1Cht":
 		return traditionalChineseAutonumber(n), true
 	case "ea1JpnKor", "ea1JpnChs":
-		return digitByDigit(n, ideographDigits('○')), true
+		return numeral.DigitByDigit(n, ideographDigits('○')), true
 	case "arabic1", "arabic2", "hebrew2", "thaiAlpha", "hindiAlpha", "hindiAlpha1":
 		return powerPointLetters(n, system), n <= lettersPrinted
 	case "circleNumDb":
@@ -87,7 +89,7 @@ func traditionalChineseAutonumber(n int) string {
 	if n == 10 {
 		return "十"
 	}
-	return digitByDigit(n, digits)
+	return numeral.DigitByDigit(n, digits)
 }
 
 // lettersPrinted is the largest number PowerPoint's print shows in every

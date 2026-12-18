@@ -3,6 +3,8 @@ package office
 import (
 	"strconv"
 	"strings"
+
+	"github.com/gotenberg/litho/pkg/internal/numeral"
 )
 
 // runeRange returns the characters from lo to hi inclusive, each a string.
@@ -203,7 +205,7 @@ func chineseCounting(n int) string {
 	}
 	digits := ideographDigits('○')
 	if n >= 100 {
-		return digitByDigit(n, digits)
+		return numeral.DigitByDigit(n, digits)
 	}
 	var b strings.Builder
 	if t := n / 10; t > 0 {
@@ -270,7 +272,7 @@ func scriptFormat(n int, format string) (string, bool) {
 		return alphabetic(n, set, false), true
 	}
 	if digits, ok := digitSets[format]; ok {
-		return digitByDigit(n, digits), true
+		return numeral.DigitByDigit(n, digits), true
 	}
 	switch format {
 	case "decimalHalfWidth":
