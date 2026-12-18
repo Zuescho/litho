@@ -29,9 +29,10 @@ type underlineSpec struct {
 
 // fontSpec is a w:rFonts value (ECMA-376 Part 1, 17.3.2.26), each slot
 // set or empty: the typefaces of the four script classes, each possibly
-// named through the theme.
+// named through the theme, and the hint that sends the characters the
+// classes share to one of them (ST_Hint: default, eastAsia, cs).
 type fontSpec struct {
-	ascii, hAnsi, eastAsia, cs string
+	ascii, hAnsi, eastAsia, cs, hint string
 }
 
 // runProps are the run properties the converter reads (ECMA-376 Part 1,
@@ -95,6 +96,7 @@ func (r runProps) merge(o *runProps) runProps {
 	setStr(&r.fonts.hAnsi, o.fonts.hAnsi)
 	setStr(&r.fonts.eastAsia, o.fonts.eastAsia)
 	setStr(&r.fonts.cs, o.fonts.cs)
+	setStr(&r.fonts.hint, o.fonts.hint)
 	for _, p := range []struct{ dst, src **bool }{
 		{&r.bold, &o.bold},
 		{&r.italic, &o.italic},
@@ -411,6 +413,7 @@ func (d *document) parseFonts(e *ooxml.Element) fontSpec {
 		hAnsi:    pick("hAnsi", "hAnsiTheme"),
 		eastAsia: pick("eastAsia", "eastAsiaTheme"),
 		cs:       pick("cs", "cstheme"),
+		hint:     attrOr(e, "hint"),
 	}
 }
 

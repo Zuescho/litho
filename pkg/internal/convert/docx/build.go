@@ -1835,6 +1835,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	// spaced is the style of the runs of spaces Word balances
 	// ([document.balancedSpaces]), made at the first.
 	var spaced *css.Style
+	// eaSt is the style of the punctuation a hint sets in the run's East
+	// Asian face ([hintedEastAsian]), made at the first.
+	var eaSt *css.Style
 	forced := boolOf(props.cs) || boolOf(props.rtl)
 	// flushAs makes the text buffered so far text nodes, set by mark.
 	flushAs := func(mark func(tn *layout.Node)) {
@@ -1911,7 +1914,40 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		}
 		switch {
 		case c.Is(w, "t"):
-			buf.add(wordText(c))
+			t := wordText(c)
+			if forced || !hinted(props.fonts) {
+				buf.add(t)
+				break
+			}
+			// The punctuation the script classes share is set in the
+			// run's East Asian face ([hintedEastAsian]).
+			for len(t) > 0 {
+				n := strings.IndexFunc(t, hintedEastAsian)
+				if n != 0 {
+					if n < 0 {
+						n = len(t)
+					}
+					buf.add(t[:n])
+					t = t[n:]
+					continue
+				}
+				n = strings.IndexFunc(t, func(r rune) bool { return !hintedEastAsian(r) })
+				if n < 0 {
+					n = len(t)
+				}
+				flush()
+				if eaSt == nil {
+					own := *st
+					own.FontFamilies = append([]string{props.fonts.eastAsia}, st.FontFamilies...)
+					eaSt = d.share(&own)
+				}
+				runStyle := st
+				st = eaSt
+				buf.add(t[:n])
+				flush()
+				st = runStyle
+				t = t[n:]
+			}
 		case c.Is(w, "tab"):
 			buf.addByte('\t')
 		case c.Is(w, "ptab"):

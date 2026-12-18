@@ -3,6 +3,7 @@ package docx
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 	"unsafe"
@@ -171,6 +172,32 @@ func TestParagraph_TextAlignment(t *testing.T) {
 	for i, p := range ps {
 		if p.Style.RunAlign != want[i] {
 			t.Errorf("paragraph %d: %v, want %v", i, p.Style.RunAlign, want[i])
+		}
+	}
+}
+
+// TestRun_HintEastAsian sets the General Punctuation of a run whose
+// w:rFonts hints eastAsia (17.3.2.26) in its East Asian face, the rest of
+// its text in its Latin one; a run without the hint, or whose East Asian
+// face is its Latin one, keeps every character in its Latin face.
+func TestRun_HintEastAsian(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		fonts string
+		// want is the run's text nodes, each its text and first face.
+		want []string
+	}{
+		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun" w:hint="eastAsia"`, []string{"a ", "Calibri", "“", "SimSun", "引", "Calibri", "”…", "SimSun", " b", "Calibri"}},
+		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun"`, []string{"a “引”… b", "Calibri"}},
+		{`w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="SimSun" w:hint="eastAsia"`, []string{"a “引”… b", "SimSun"}},
+	} {
+		b := build(t, `<w:p><w:r><w:rPr><w:rFonts `+tc.fonts+`/></w:rPr><w:t xml:space="preserve">a “引”… b</w:t></w:r></w:p>`, nil)
+		var got []string
+		for _, n := range find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+			got = append(got, n.Text, n.Style.FontFamilies[0])
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %q, want %q", tc.fonts, got, tc.want)
 		}
 	}
 }
