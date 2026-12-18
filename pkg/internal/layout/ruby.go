@@ -6,6 +6,7 @@ import (
 	"unicode"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/text"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -143,7 +144,23 @@ func (e *engine) rubyColumn(rb *box, base []*Node, ann *Node, ctx genCtx) *box {
 		ast := *ann.Style
 		ast.TextIndent = css.Dimension{}
 		ast.TextIndentHanging, ast.TextIndentEachLine = false, false
-		ast.WhiteSpace = nowrapOf(ast.WhiteSpace)
+		switch {
+		case !besideBase(rb.st):
+			ast.WhiteSpace = nowrapOf(ast.WhiteSpace)
+		case ast.TextOrientation == css.OrientSideways:
+			// A column of sideways text is its one line turned a quarter
+			// turn clockwise about its top left corner.
+			ast.WhiteSpace = nowrapOf(ast.WhiteSpace)
+			ast.Transform = []css.TransformFunc{{Kind: css.TransformRotate, V: [6]float64{math.Pi / 2}}}
+			ast.TransformOrigin = [2]css.Dimension{css.Pts(0), css.Pts(0)}
+			ast.RubyAlign = css.RubyStart
+		default:
+			// An upright column holds a character a line, besideRuby
+			// stacking the lines an em apart.
+			ast.WhiteSpace, ast.LineBreak = css.PreWrap, css.LineBreakAnywhere
+			ast.Width = css.Pts(ast.FontSize)
+			ast.RubyAlign = css.RubyStart
+		}
 		a := e.newBox(ann, e.shareStyle(&ast), kindBlock, ctx)
 		a.rubyLine, a.rubyAnn = true, true
 		an := ann
@@ -223,7 +240,8 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 	resolveEdges(a, lcb.w)
 	r := a.ruby
 	_, w := e.intrinsic(r.base)
-	if r.ann != nil {
+	beside := besideBase(r.container.st) && r.ann != nil
+	if r.ann != nil && !beside {
 		_, aw := e.intrinsic(r.ann)
 		w = max(w, aw)
 	}
@@ -231,6 +249,17 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 	a.x, a.y = a.m[css.Left], a.m[css.Top]
 	e.noPaginate++
 	e.layoutOwnContext(a, cblock{w: w})
+	natural := w
+	if beside {
+		// The base spreads over the room the annotation would take in a
+		// line less the column's own width.
+		m := e.columnFace(r.ann)
+		if field := lineLength(r.ann) - (m.Ascent + m.Descent + max(m.LineGap, 0)); field > w+eps {
+			w = field
+			a.w = w
+			e.layoutOwnContext(a, cblock{w: w})
+		}
+	}
 	e.noPaginate--
 	m := e.faceMetrics(a.st, a.lang)
 	var bl float64
@@ -270,6 +299,10 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 		}
 	}
 	overTop, underBottom := inTop, inBottom
+	if beside {
+		e.besideRuby(a, r, natural, bl)
+		return
+	}
 	if st := r.container.st; st.RubyRaised && r.ann != nil && len(r.ann.lines) > 0 {
 		e.raiseRuby(a, r, bl, float64(st.RubyRaise))
 		return
@@ -360,6 +393,131 @@ func (e *engine) raiseRuby(a *box, r *rubyCol, bl, raise float64) {
 	a.y = bl - above
 	a.h = above + below
 	a.baseline, a.hasBaseline = above, true
+}
+
+// besideBase reports a ruby of style st whose annotations stand beside
+// their bases, an upright column after each: css.RubyInterCharacter in a
+// horizontal writing mode. In a vertical one the annotation stands over
+// the base, as Writer sets it.
+func besideBase(st *css.Style) bool {
+	return st.RubyPosition == css.RubyInterCharacter && !st.WritingMode.Vertical()
+}
+
+// besideRuby sets the annotation of the ruby column a, laid out under its
+// base, as a column after the base's last character, and sizes the
+// column to the em boxes of the base's text, its baseline at bl. An
+// upright annotation stacks its characters an em apart, each em box in
+// its cell, spread as [spreadGap] says; a sideways one is its line
+// turned a quarter turn, its baseline on the base's end. The column
+// stands in the middle of the em boxes of the base's text, from their
+// top when longer; w wide with its base alone, the ruby column takes the
+// annotation's line height after it, wherever the alignment put the base
+// ([css.RubyAlign] over the room the annotation would take in a line less
+// that height), and counts nothing in the line's height. Writer draws an
+// upright column a fifteenth of its em into the base's last cell.
+//
+// # Corpus evidence
+//
+//   - probe, odt: ic-horizontal.fodt, through gotenberg/gotenberg:9.15.0,
+//     sets 1 to 18 kana of 6 points beside bases of 1 to 6 ideographs at
+//     10.5, 14 and 20 points 6 points apart, at x 0.4 points short of the
+//     base's end, the text after the ruby 8.7 points later than without
+//     it (Noto Sans CJK's line height at 6 points), the line no taller;
+//     the column centred on the base's line (first baseline 2.3 points
+//     above the base's for one kana at 10.5 points, 6.5 at 20), from its
+//     top when longer (6.9, 11.0 and 17.95 points above); a column wider
+//     in a line than the base and the column (b2g6 at 10.5 points) moves
+//     the base 3.15 points on under center alignment, the text after it
+//     where it was. litho sets every case within 0.1 points.
+//   - litho/odt: ruby-align-position sets HyperText Markup Language and
+//     i18n sideways beside HTML and international, their baselines on the
+//     base's end; HTML 18.8 points on under center and 37.5 under right,
+//     the text after it where it is under left; とう spread 38.7 and
+//     22.35 points apart over 東京都 at 12 points under distribute-letter
+//     and distribute-space, と where it stands unspread, 2.7 points below
+//     the base's ascent.
+func (e *engine) besideRuby(a *box, r *rubyCol, w, bl float64) {
+	ann := r.ann
+	am := e.columnFace(ann)
+	textTop, textBottom := bl-r.textAbove, bl+r.textBelow
+	end := a.w - r.inEnd
+	if ann.st.TextOrientation == css.OrientSideways {
+		y := max(textTop, (textTop+textBottom-lineLength(ann))/2)
+		abl, _ := firstBaseline(ann)
+		ann.shift(end+abl-ann.y-ann.x, y-ann.y)
+	} else {
+		em := e.fontSize(ann.st)
+		dx := end - ann.x
+		if r.container.st.WriterLines {
+			dx -= em / 15
+		}
+		ann.shift(dx, 0)
+		length := float64(em * float64(len(ann.lines)))
+		y := max(textTop, (textTop+textBottom-length)/2)
+		gap := em
+		if col := w + am.Ascent + am.Descent + max(am.LineGap, 0); col > length+eps {
+			gap += spreadGap(len(ann.lines), r.container.st.RubyAlign, col-length)
+		}
+		for i, l := range ann.lines {
+			l.y = y + float64(float64(i)*gap) + am.EmAscent - l.baseline
+		}
+		ann.y, ann.h = y, length+float64(float64(max(len(ann.lines)-1, 0))*(gap-em))
+	}
+	r.over, r.under = false, false
+	r.overTop, r.underBottom = 0, 0
+	r.inStart, r.inEnd = 0, 0
+	// The line counts the base as the text it is, without the leading of
+	// its own line.
+	r.baseAbove, r.baseBelow = r.textAbove, r.textBelow
+	a.w = w + am.Ascent + am.Descent + max(am.LineGap, 0)
+	a.y = textTop
+	a.h = max(textBottom-textTop, 0)
+	a.baseline, a.hasBaseline = r.textAbove, true
+}
+
+// spreadGap returns the room Writer adds between every two of the n
+// characters of an upright column shorter than its ruby is wide, by free
+// points: all of it under css.RubyDistributeLetter, its nth part under
+// css.RubyDistributeSpace, none under the other alignments. The column
+// keeps its first character where it stood unspread.
+func spreadGap(n int, align css.RubyAlign, free float64) float64 {
+	switch {
+	case n > 1 && align == css.RubyDistributeLetter:
+		return free / float64(n-1)
+	case n > 1 && align == css.RubyDistributeSpace:
+		return free / float64(n)
+	}
+	return 0
+}
+
+// columnFace returns the metrics of the face of the first text of the
+// annotation ann, those of its own style for one with no text.
+func (e *engine) columnFace(ann *box) text.Metrics {
+	for _, l := range ann.lines {
+		for _, it := range l.items {
+			if it.text != nil && !it.blank && it.box != nil {
+				return e.faceMetrics(it.box.st, ann.lang)
+			}
+		}
+	}
+	return e.faceMetrics(ann.st, ann.lang)
+}
+
+// lineLength returns the length of the content of the lines of b set end
+// to end.
+func lineLength(b *box) float64 {
+	n := 0.0
+	for _, l := range b.lines {
+		if len(l.items) == 0 {
+			continue
+		}
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, it := range l.items {
+			lo, hi = min(lo, it.x), max(hi, it.x+it.w)
+		}
+		n += hi - lo
+	}
+	return n
 }
 
 // baseText returns the extent of the content of the ruby base b above and

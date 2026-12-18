@@ -12,6 +12,11 @@ const (
 	RubyOver RubyPosition = iota
 	// RubyUnder puts the annotation under its base.
 	RubyUnder
+	// RubyInterCharacter sets the annotation as an upright column after
+	// its base, on the base's line. No CSS value sets it: it is Writer's
+	// loext:ruby-position inter-character, which CSS Ruby 1, 4.1 names
+	// too but Chromium refuses.
+	RubyInterCharacter
 )
 
 // RubyAlign is the ruby-align property (CSS Ruby 1, 4.2): how the
