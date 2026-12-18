@@ -41,7 +41,21 @@ func (e *engine) emphasis(b *box) *emphasisMark {
 	}
 	ts.LetterSpacing, ts.WordSpacing = 0, 0
 	if ts.Size > 0 {
-		mp, _, err := e.shape([]text.ParagraphRun{{Text: st.TextEmphasisMark, Style: ts}}, text.ParagraphOptions{Direction: text.LeftToRight})
+		runs := []text.ParagraphRun{{Text: st.TextEmphasisMark, Style: ts}}
+		opts := text.ParagraphOptions{Direction: text.LeftToRight}
+		var mp *text.Paragraph
+		var err error
+		if wm != nil {
+			// Word's face for the mark is Word's choice, not the
+			// document's: a missing one is no family the document set
+			// its text in ([text.Substitutions]).
+			mp, _, err = e.fonts.Unrecorded().Shape(e.ctx, runs, opts)
+			if err == nil {
+				e.held += mp.TakeCharge()
+			}
+		} else {
+			mp, _, err = e.shape(runs, opts)
+		}
 		if err != nil {
 			e.shapeFailed(err, "emphasis mark", -1)
 		} else if mp.Len() > 0 {
