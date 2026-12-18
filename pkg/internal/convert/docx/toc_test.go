@@ -5,6 +5,8 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"testing"
@@ -224,6 +226,13 @@ func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lays out a long document")
 	}
+	// The pages of twenty thousand lines are held at once; a collection
+	// at a fifth of the live heap keeps the heap, and the race detector's
+	// shadow of it, near what the pages hold, and a collection once done
+	// hands the next tests an empty heap. Not parallel: the setting is the
+	// process's.
+	defer runtime.GC()
+	defer debug.SetGCPercent(debug.SetGCPercent(20))
 	var body strings.Builder
 	body.WriteString(staleTOC(`TOC \o "1-1"`))
 	for i := range office.MaxIndexEntries + 1 {
