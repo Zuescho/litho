@@ -25,6 +25,7 @@ import (
 // setting the square opaque, the repair that ran before, painted it pure red.
 func TestRemediatePDFA1FlattensTransparency(t *testing.T) {
 	t.Parallel()
+	oneHeavyAtATime(t)
 	ctx := context.Background()
 	in := transparentPDF()
 	src := openColorPDF(t, in)
@@ -209,6 +210,7 @@ func TestRemediatePDFA1CountsACompositeAsTheImagesItReplaced(t *testing.T) {
 // refused.
 func TestFlattenTransparencyJPEGQuality(t *testing.T) {
 	t.Parallel()
+	oneHeavyAtATime(t)
 	in := photoPDF()
 	src := openColorPDF(t, in)
 	for _, tc := range []struct {
@@ -248,6 +250,7 @@ func TestFlattenTransparencyJPEGQuality(t *testing.T) {
 // engine here drops page 1's content after a run that flattened it.
 func TestRemediateFlatteningFallsBackOnALoss(t *testing.T) {
 	t.Parallel()
+	oneHeavyAtATime(t)
 	ctx := context.Background()
 	w := NewWriter(openColorPDF(t, transparentPDF()))
 	t.Cleanup(func() { _ = w.Close() })

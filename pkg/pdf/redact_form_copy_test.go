@@ -262,6 +262,7 @@ func TestWriter_Redact_FormCopyIsDeterministic(t *testing.T) {
 // rather than copying without bound, and leaves the document as it was.
 func TestWriter_Redact_FormCopiesPastTheCapRefuse(t *testing.T) {
 	t.Parallel()
+	oneHeavyAtATime(t)
 
 	// At the cap every placement gets its copy.
 	atCap := formImageDoc([]string{strings.Repeat(placeFormLeft+" ", 1024), placeFormLeft})

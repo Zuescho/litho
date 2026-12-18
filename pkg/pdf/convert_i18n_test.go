@@ -18,6 +18,7 @@ import (
 // may differ, so that line is compared without its spaces.
 func TestConvert_I18nTextExtractsInSourceOrder(t *testing.T) {
 	t.Parallel()
+	oneHeavyAtATime(t)
 	root := filepath.Join("..", "..", "test", "integration")
 	fonts := filepath.Join(root, "testdata", "fonts")
 	src, err := os.ReadFile(filepath.Join("testdata", "gotenberg-i18n", "index.html"))
