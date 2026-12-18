@@ -849,3 +849,13 @@ func gifData(i int) string {
 	}
 	return buf.String()
 }
+
+func TestAltChunk_ParagraphsSingleSpaced(t *testing.T) {
+	t.Parallel()
+	got := chunkXML(t, `<p>a</p><p style="line-height:2">b</p>`)
+	for _, want := range []string{`line="240" lineRule="auto"`, `line="480" lineRule="auto"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no %s in %s", want, got)
+		}
+	}
+}

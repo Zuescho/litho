@@ -541,9 +541,19 @@ func (hb *htmlBody) textRun(txt string, run []*ooxml.Element) *ooxml.Element {
 	return with(hb.el("r"), rpr, t)
 }
 
-// The run and paragraph properties of the HTML elements Word imports.
+// webPara returns the paragraph and run properties Word's import gives a
+// p: 14 points before and after, single line spacing whatever the
+// document's default, Times New Roman 12.
+//
+// # Corpus evidence
+//
+//   - probe, docx: altchunk-edges.docx, printed by Word for the web: three
+//     p of an HTML chunk print 27.75 points apart, the 13.75 points of a
+//     single-spaced Times New Roman 12 line and 14 points between them,
+//     in a document whose default spacing is 1.08 lines; the host
+//     paragraph after the last one is 27.2 points below it.
 func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
-	return []*ooxml.Element{hb.el("spacing", "before", "280", "after", "280")},
+	return []*ooxml.Element{hb.el("spacing", "before", "280", "after", "280", "line", "240", "lineRule", "auto")},
 		[]*ooxml.Element{hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"), hb.el("sz", "val", "24"), hb.el("szCs", "val", "24")}
 }
 
