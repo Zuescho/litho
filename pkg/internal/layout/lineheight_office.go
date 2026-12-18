@@ -206,13 +206,15 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 }
 
 // wordRunAlign moves the glyph runs on the baseline of the line l of a
-// block container of css.Office.RunAlign top or center against the run of
-// the greatest ascent among them, as Word aligns the runs of a paragraph
+// block container of css.Office.RunAlign top or center against the run
+// that reaches highest among them, as Word aligns the runs of a paragraph
 // of textAlignment top or center (ECMA-376 Part 1, 17.3.1.39): each run
 // rises by the difference of its ascent from that run's, or by half the
-// difference of its ascent less its descent. The line keeps its height
-// and that run its baseline. A run shifted off the baseline, a
-// superscript, stays where it is, and so does a line of an exact height.
+// difference of its ascent less its descent. Top aligns the faces' own
+// ascents, without the room Word adds above an East Asian face's glyphs
+// (text.Span Lead); center, where that room cancels, the line's. The line
+// keeps its height and that run its baseline. A run shifted off the baseline, a superscript, stays where it is, and
+// so does a line of an exact height.
 //
 // # Corpus evidence
 //
@@ -221,14 +223,30 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 //     Calibri's ascent of 0.952 em) and 7.25 under center (0.342 em,
 //     half of 0.952 less the descent of 0.269), the 20-point run 11.53
 //     and 4.00; the 32-point run and the line's pitch stay.
+//   - litho/docx para-text-alignment, Calibri 8, 11, 14 and 24 and SimSun
+//     20 on lines of 259/240: under top Word raises the Calibri runs
+//     15.3, 12.3 and 9.5 points against the 24-point one, and the SimSun
+//     run 5.5, the difference of 0.952 em of 24 points and of SimSun's win
+//     ascent, 0.859 em of 20 (5.67), not of Word's 1.009 em line ascent
+//     (2.67). Under center the runs rise 5.5, 4.5, 3.5 and 1.0.
+//   - probe, docx: textalign-runs: under top MS Mincho 20 and SimSun 20
+//     rise 5.5 points against Calibri 24 and Calibri 8, 11 and 14 15.25,
+//     12.25 and 9.5; against MS Mincho 28, 16.5, 13.5 and 10.75, and MS
+//     Mincho 20 6.75 (0.859 em of 28 less 0.859 em of 20).
 func (s *inlineState) wordRunAlign(l *lineBox) {
 	st := s.root.st
 	if st.RunAlign == css.RunAlignBaseline || st.WordRules == 0 || exactLines(st.LineRule) {
 		return
 	}
+	up := func(it *lineItem) float64 {
+		if st.RunAlign == css.RunAlignTop {
+			return it.ascent - float64(it.lead)
+		}
+		return it.ascent
+	}
 	var tall *lineItem
 	for _, it := range l.items {
-		if it.text != nil && it.atomic == nil && math.Abs(it.baseline-l.baseline) <= eps && (tall == nil || it.ascent > tall.ascent) {
+		if it.text != nil && it.atomic == nil && math.Abs(it.baseline-l.baseline) <= eps && (tall == nil || up(it) > up(tall)) {
 			tall = it
 		}
 	}
@@ -239,7 +257,7 @@ func (s *inlineState) wordRunAlign(l *lineBox) {
 		if it.text == nil || it.atomic != nil || math.Abs(it.baseline-l.baseline) > eps {
 			continue
 		}
-		d := tall.ascent - it.ascent
+		d := up(tall) - up(it)
 		if st.RunAlign == css.RunAlignCenter {
 			d = float64((tall.ascent - tall.descent - (it.ascent - it.descent)) / 2)
 		}

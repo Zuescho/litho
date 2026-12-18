@@ -10,6 +10,10 @@ import (
 // family, for a family no metric-compatible face stands in for.
 type wordFace struct {
 	ascent, descent float64
+	// lead is the room, in em, Word adds above the glyphs of an East
+	// Asian face and includes in ascent, the same again in descent
+	// ([eastAsianAscent]).
+	lead float64
 	// column, when not 0, is the line Word sets a column of the face's
 	// upright glyphs on, in em, against ascent plus descent in a
 	// horizontal line.
@@ -99,10 +103,10 @@ type wordFace struct {
 //     em ([eastAsianAscent]). IPAMincho's line is 1.0 em, Noto Sans Mono
 //     CJK JP's 1.45.
 var wordFaces = map[string]wordFace{
-	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent, column: eastAsianColumn},
-	familyKey("ＭＳ 明朝"):                  {ascent: eastAsianAscent, descent: eastAsianDescent, column: eastAsianColumn},
-	familyKey("MS Gothic"):              {ascent: eastAsianAscent, descent: eastAsianDescent},
-	familyKey("ＭＳ ゴシック"):                {ascent: eastAsianAscent, descent: eastAsianDescent},
+	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, column: eastAsianColumn},
+	familyKey("ＭＳ 明朝"):                  {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, column: eastAsianColumn},
+	familyKey("MS Gothic"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
+	familyKey("ＭＳ ゴシック"):                {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
 	familyKey("Lucida Sans Typewriter"): {ascent: 1.175 - 420.0/2048, descent: 420.0 / 2048},
 	familyKey("Arial Narrow"):           {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
 	familyKey("Bookman Old Style"):      {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
@@ -114,14 +118,14 @@ var wordFaces = map[string]wordFace{
 	familyKey("Georgia"):                {ascent: 1878.0 / 2048, descent: 449.0 / 2048},
 	familyKey("Segoe UI"):               {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
 	familyKey("Lucida Console"):         {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
-	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, anyFace: true},
-	familyKey("微軟正黑體"):                  {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, anyFace: true},
-	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, anyFace: true},
-	familyKey("游ゴシック"):                  {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, anyFace: true},
-	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, anyFace: true},
-	familyKey("新細明體"):                   {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, anyFace: true},
-	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent},
-	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent},
+	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
+	familyKey("微軟正黑體"):                  {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
+	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
+	familyKey("游ゴシック"):                  {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
+	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
+	familyKey("新細明體"):                   {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
+	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
+	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
 }
 
 // eastAsianColumn is the line Word sets a column of MS Mincho's upright
@@ -173,8 +177,11 @@ const eastAsianColumn = 1.345
 //     page_layout_big_file/Indent_Spacing.docx: Word's SimSun lines sit
 //     1.6 to 6.7 points lower than UMing's line puts them.
 const (
-	eastAsianAscent  = (220.0 + 0.15*256) / 256
-	eastAsianDescent = (36.0 + 0.15*256) / 256
+	eastAsianAscent  = 220.0/256 + eastAsianLead
+	eastAsianDescent = 36.0/256 + eastAsianLead
+	// eastAsianLead is the share of their win line, 1 em, Word adds above
+	// and below the glyphs of MS Mincho, MS Gothic and SimSun.
+	eastAsianLead = 0.15
 )
 
 // wordMetrics returns the vertical metrics Word lays a line of fc out with
@@ -183,9 +190,9 @@ const (
 // style that fc is, or is a metric alias of, or whose entry applies to any
 // face (wordFace anyFace), decides. ok is false when fc is the named face
 // itself or Word records the stand-in's own metrics.
-func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
-	m, _, ok = fc.wordLine(style, size)
-	return m, ok
+func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, lead float64, ok bool) {
+	m, w, ok := fc.wordLine(style, size)
+	return m, float64(w.lead * size), ok
 }
 
 // wordColumn returns the metrics Word lays a column of the face's upright
@@ -193,8 +200,8 @@ func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, ok bool) {
 // those of [Face.wordMetrics], their ascent and descent stretched in
 // proportion to the face's column line where Word records one.
 func (fc *Face) wordColumn(style Style, size float64) (Metrics, bool) {
-	m, column, ok := fc.wordLine(style, size)
-	if ok && column > 0 {
+	m, w, ok := fc.wordLine(style, size)
+	if column := w.column; ok && column > 0 {
 		if line := m.Ascent + m.Descent; line > 0 {
 			k := column * size / line
 			m.Ascent, m.Descent = m.Ascent*k, m.Descent*k
@@ -203,21 +210,21 @@ func (fc *Face) wordColumn(style Style, size float64) (Metrics, bool) {
 	return m, ok
 }
 
-// wordLine returns the metrics of [Face.wordMetrics] and the face's
-// column line in em, 0 for none.
-func (fc *Face) wordLine(style Style, size float64) (m Metrics, column float64, ok bool) {
+// wordLine returns the metrics of [Face.wordMetrics] and the entry of
+// [wordFaces] they come from, the zero entry for none.
+func (fc *Face) wordLine(style Style, size float64) (m Metrics, wf wordFace, ok bool) {
 	if !style.WordMetrics || fc == nil {
-		return Metrics{}, 0, false
+		return Metrics{}, wordFace{}, false
 	}
 	if style.OfficeEmoji && fc.colourTables() != 0 {
 		m = fc.Metrics(size)
 		m.Ascent, m.Descent, m.LineGap = segoeEmojiAscent*size, segoeEmojiDescent*size, 0
-		return m, 0, true
+		return m, wordFace{}, true
 	}
 	for _, f := range style.Families {
 		key := familyKey(f)
 		if slices.Contains(fc.keys, key) {
-			return Metrics{}, 0, false
+			return Metrics{}, wordFace{}, false
 		}
 		w, found := wordFaces[key]
 		aliases := metricAliases[key]
@@ -225,13 +232,13 @@ func (fc *Face) wordLine(style Style, size float64) (m Metrics, column float64, 
 			continue
 		}
 		if !found {
-			return Metrics{}, 0, false
+			return Metrics{}, wordFace{}, false
 		}
 		m = fc.Metrics(size)
 		m.Ascent, m.Descent, m.LineGap = w.ascent*size, w.descent*size, 0
-		return m, w.column, true
+		return m, w, true
 	}
-	return Metrics{}, 0, false
+	return Metrics{}, wordFace{}, false
 }
 
 // MetricsFor returns the face's vertical metrics at the size of style, as
@@ -239,7 +246,7 @@ func (fc *Face) wordLine(style Style, size float64) (m Metrics, column float64, 
 // ([Style.WordMetrics]) and the face stands in for a Microsoft face the
 // style names, the ones Word lays that face's lines out with.
 func (fc *Face) MetricsFor(style Style) Metrics {
-	if m, ok := fc.wordMetrics(style, style.Size); ok {
+	if m, _, ok := fc.wordMetrics(style, style.Size); ok {
 		return m
 	}
 	if style.settings().SizeAdjust.Value > 0 {

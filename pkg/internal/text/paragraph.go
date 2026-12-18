@@ -150,6 +150,11 @@ type Span struct {
 	StrikeoutPosition, StrikeoutThickness float64
 	// RTL reports a piece drawn right to left.
 	RTL bool
+	// Lead is the room Word adds above the glyphs of an East Asian face
+	// and includes in Ascent, under [Style.WordMetrics]: the face's own
+	// ascent is Ascent less Lead. 0 for any other face. A float32 in the
+	// padding after RTL, to keep the span in its size class.
+	Lead float32
 }
 
 // ParagraphLine is one line of a [Paragraph].
@@ -234,12 +239,13 @@ type shapedItem struct {
 	plain  bool
 	style  Style
 	glyphs []shapedGlyph
-	// ascent, descent and gap are the face's line bounds at the size;
-	// underline and strike its decoration metrics.
-	ascent, descent, gap   float64
-	emAscent, emDescent    float64
-	ulPos, ulThick         float64
-	strikePos, strikeThick float64
+	// ascent, descent and gap are the face's line bounds at the size,
+	// lead the room of ascent Word adds above an East Asian face's
+	// glyphs ([Span] Lead); underline and strike its decoration metrics.
+	ascent, descent, gap, lead float64
+	emAscent, emDescent        float64
+	ulPos, ulThick             float64
+	strikePos, strikeThick     float64
 	// stroke and skew synthesise the bold and italic the face lacks.
 	stroke, skew float64
 	object       bool
@@ -821,8 +827,8 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		it.plain = st.fonts.plain && fc.colourTables() != 0
 		it.stroke, it.skew = synthesis(requestOf(style), fc, style.Size)
 		syntheticBold = it.stroke > 0
-		if m, ok := fc.wordMetrics(style, style.Size); ok {
-			it.ascent, it.descent, it.gap = m.Ascent, m.Descent, m.LineGap
+		if m, lead, ok := fc.wordMetrics(style, style.Size); ok {
+			it.ascent, it.descent, it.gap, it.lead = m.Ascent, m.Descent, m.LineGap, lead
 		}
 	}
 	if it.upright = out.Direction.IsVertical() && !out.Direction.IsSideways(); it.upright && fc != nil {
@@ -835,7 +841,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		if wm, ok := fc.wordColumn(style, style.Size); ok {
 			m = wm
 		}
-		it.ascent, it.descent, it.gap = m.Ascent, m.Descent, m.LineGap
+		it.ascent, it.descent, it.gap, it.lead = m.Ascent, m.Descent, m.LineGap, 0
 	}
 	// center is the distance from the alphabetic baseline down to the
 	// central one, the middle of the em box, on which an upright glyph is
@@ -908,7 +914,7 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 				break
 			}
 			if style.WordMetrics {
-				it.ascent, it.descent, it.gap = float64(segoeEmojiAscent*style.Size), float64(segoeEmojiDescent*style.Size), 0
+				it.ascent, it.descent, it.gap, it.lead = float64(segoeEmojiAscent*style.Size), float64(segoeEmojiDescent*style.Size), 0, 0
 			}
 			if style.weight() >= syntheticBoldThreshold {
 				it.stroke = min(style.Size/wordEmojiBold, style.Size)
@@ -1160,7 +1166,7 @@ func (p *Paragraph) LineTrimmed(start, end, trim int) ParagraphLine {
 		it := pc.item
 		sp := Span{
 			Run: it.run, Start: pc.start, End: pc.end, X: x,
-			Ascent: it.ascent, Descent: it.descent, LineGap: it.gap,
+			Ascent: it.ascent, Descent: it.descent, LineGap: it.gap, Lead: float32(it.lead),
 			EmAscent: it.emAscent, EmDescent: it.emDescent,
 			UnderlinePosition: it.ulPos, UnderlineThickness: it.ulThick,
 			StrikeoutPosition: it.strikePos, StrikeoutThickness: it.strikeThick,

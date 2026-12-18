@@ -70,6 +70,13 @@ func TestWordMetrics(t *testing.T) {
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},
 	}
+	// leads is the room in em Word adds above an East Asian face's
+	// glyphs, by test; 0 for the others.
+	leads := map[string]float64{
+		"simsun by ar pl uming cn": 0.15, "ms mincho by ipamincho": 0.15, "ms gothic by noto sans mono cjk jp": 0.15,
+		"yu gothic by any face": 0.15 * 2636 / 2048, "游ゴシック by any face": 0.15 * 2636 / 2048,
+		"pmingliu by any face": 0.15, "新細明體 by any face": 0.15, "微軟正黑體 by any face": 0.15 * 2724 / 2048,
+	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
@@ -91,6 +98,9 @@ func TestWordMetrics(t *testing.T) {
 			if math.Abs(sp.Ascent-want.Ascent) > 1e-6 || math.Abs(sp.Descent-want.Descent) > 1e-6 {
 				t.Errorf("span ascent %v descent %v, want %v and %v", sp.Ascent, sp.Descent, want.Ascent, want.Descent)
 			}
+			if lead := leads[tt.name] * 20; !tt.word && sp.Lead != 0 || tt.word && math.Abs(float64(sp.Lead)-lead) > 1e-5 {
+				t.Errorf("span lead %v, want %v", sp.Lead, lead)
+			}
 			if strings.HasPrefix(tt.name, "ms mincho") {
 				k := eastAsianColumn * 20 / (want.Ascent + want.Descent)
 				want.Ascent, want.Descent = want.Ascent*k, want.Descent*k
@@ -98,7 +108,7 @@ func TestWordMetrics(t *testing.T) {
 			up := st
 			up.Orientation = OrientUpright
 			p = shape(t, tt.f, []ParagraphRun{{Text: "AB", Style: up}}, ParagraphOptions{})
-			if sp := p.Line(0, 2, false).Spans[0]; !sp.Text.Upright || math.Abs(sp.Ascent-want.Ascent) > 1e-6 || math.Abs(sp.Descent-want.Descent) > 1e-6 {
+			if sp := p.Line(0, 2, false).Spans[0]; !sp.Text.Upright || sp.Lead != 0 || math.Abs(sp.Ascent-want.Ascent) > 1e-6 || math.Abs(sp.Descent-want.Descent) > 1e-6 {
 				t.Errorf("upright span ascent %v descent %v, want %v and %v", sp.Ascent, sp.Descent, want.Ascent, want.Descent)
 			}
 		})

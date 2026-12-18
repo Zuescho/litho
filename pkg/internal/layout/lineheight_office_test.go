@@ -2,9 +2,11 @@ package layout
 
 import (
 	"image/color"
+	"math"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestLineRule_Office lays line boxes out under the Office line rules and
@@ -509,6 +511,40 @@ func TestWordRules_RunAlign(t *testing.T) {
 				t.Errorf("baselines B %v s %v, want B %v s %v", b, s, max(16, tc.small), tc.small)
 			}
 		})
+	}
+}
+
+// TestWordRunAlign_EastAsianLead aligns the tops of runs of textAlignment
+// top on their faces' own ascents: an East Asian run whose line box Word
+// raises by a lead of 3 points rises to its glyphs' top, its line box
+// reaching above the tallest run's; under center the lead cancels.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-text-alignment: under top Word raises a SimSun 20
+//     run 5.5 points against a Calibri 24 one, its win ascent of 0.859
+//     em against Calibri's 0.952 ([inlineState.wordRunAlign]).
+func TestWordRunAlign_EastAsianLead(t *testing.T) {
+	for _, tc := range []struct {
+		align css.RunAlign
+		want  float64
+	}{
+		// Calibri 24: ascent 22.85, descent 6.46; SimSun 20: ascent 20.18
+		// with a lead of 3, descent 5.82.
+		{css.RunAlignTop, 100 - (22.85 - 17.18)},
+		{css.RunAlignCenter, 100 - ((22.85-6.46)-(20.18-5.82))/2},
+	} {
+		st := &css.Style{}
+		st.WordRules = 15
+		st.RunAlign = tc.align
+		s := &inlineState{root: &box{st: st}}
+		latin := &lineItem{text: &typeset.Text{}, baseline: 100, ascent: 22.85, descent: 6.46}
+		cjk := &lineItem{text: &typeset.Text{}, baseline: 100, ascent: 20.18, descent: 5.82, lead: 3}
+		l := &lineBox{baseline: 100, items: []*lineItem{latin, cjk}}
+		s.wordRunAlign(l)
+		if latin.baseline != 100 || math.Abs(cjk.baseline-tc.want) > 1e-9 {
+			t.Errorf("align %v: baselines %v and %v, want 100 and %v", tc.align, latin.baseline, cjk.baseline, tc.want)
+		}
 	}
 }
 

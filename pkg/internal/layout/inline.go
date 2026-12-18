@@ -109,6 +109,10 @@ type lineItem struct {
 	// blank reports a glyph run of spaces alone in a block container laid
 	// out by Word's rules, which grows no line ([lineSpaces]).
 	blank bool
+	// lead is the room of ascent Word adds above an East Asian face's
+	// glyphs (text.Span Lead); a float32 in the padding after the flags,
+	// to keep the item in its size class.
+	lead float32
 	// word, for a tab leader set by Word's rules, places the leader's
 	// glyphs once the line's place on the page is known; nil otherwise.
 	word *wordLeader
@@ -2264,7 +2268,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 				gap = 0
 			}
 			it := &lineItem{
-				box: b, text: &t, x: x + hs.X, w: hs.Width, ascent: ascent, descent: descent, gap: gap,
+				box: b, text: &t, x: x + hs.X, w: hs.Width, ascent: ascent, descent: descent, gap: gap, lead: hs.Lead,
 				ulPos: hs.UnderlinePosition, ulThick: hs.UnderlineThickness, stPos: hs.StrikeoutPosition, stThick: hs.StrikeoutThickness,
 				start: end, end: end, rtl: hs.RTL,
 			}
@@ -2308,7 +2312,7 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 			addHyphen(info.box)
 		}
 		it := &lineItem{
-			box: info.box, x: x, w: sp.Width, ascent: ascent, descent: descent, gap: gap,
+			box: info.box, x: x, w: sp.Width, ascent: ascent, descent: descent, gap: gap, lead: sp.Lead,
 			ulPos: sp.UnderlinePosition, ulThick: sp.UnderlineThickness, stPos: sp.StrikeoutPosition, stThick: sp.StrikeoutThickness,
 			start: sp.Start, end: sp.End, rtl: sp.RTL, hang: max(sp.End-max(sp.Start, hangFrom), 0),
 		}
