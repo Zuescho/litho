@@ -2080,23 +2080,33 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	emit()
 }
 
-// twoLinesPitch and twoLinesDrop, in ems of a run's size, are how far
-// apart Word sets the baselines of the two lines of a run of two lines in
-// one, and how far below the line's baseline the second one.
+// twoLinesDrop returns how far below the line's baseline Word sets the
+// baseline of the second of two lines in one at size points: the East
+// Asian face's descent at that size, MS Mincho's and SimSun's 36/256 em,
+// to the nearest half point. The first line's baseline stands half the
+// size above the line's.
 //
 // # Corpus evidence
 //
-//   - litho/docx: intl-cjk-layout prints its runs of eastAsianLayout
-//     combine at 11 points as two lines of 5.5 points in MS Mincho, their
-//     baselines 5.5 points above and 1.5 below the line's.
-//   - probe, docx: vert-horizontal-in-vertical-m15 (compatibility mode
-//     15), printed by Word for the web, sets "二行で一行" of combine at 11
-//     points in a tbRl section as two columns of 5.5 points 7.0 apart,
-//     the first, "二行で", at the right, about the column's middle.
-const (
-	twoLinesPitch = 7.0 / 11
-	twoLinesDrop  = 1.5 / 11
-)
+//   - probe, docx: combine-sizes (compatibility mode 15), printed by Word
+//     for the web, sets runs of eastAsianLayout combine at 9, 11, 14 and
+//     20 points, in MS Mincho and SimSun alike, as two lines of half the
+//     size, their baselines 4.5, 5.5, 7.0 and 10.0 points above the
+//     line's and 1.5, 1.5, 2.0 and 3.0 below it; in a tbRl section the
+//     two columns stand 6.0, 7.0, 9.0 and 13.0 apart.
+//   - litho/docx: intl-cjk-layout prints its runs at 11 points as two
+//     lines of 5.5 points in MS Mincho, their baselines 5.5 points above
+//     and 1.5 below the line's.
+//   - probe, docx: vert-horizontal-in-vertical-m15 sets "二行で一行" at
+//     11 points in a tbRl section as two columns of 5.5 points 7.0 apart,
+//     the first, "二行で", at the right.
+func twoLinesDrop(size float64) float64 {
+	return float64(math.Round(float64(size*twoLinesDescent)*2) / 2)
+}
+
+// twoLinesDescent is the descent, in ems, of the East Asian faces Word
+// sets two lines in one in ([twoLinesDrop]).
+const twoLinesDescent = 36.0 / 256
 
 // twoLinesBrackets are the characters Word sets around two lines in one
 // (17.18.8 ST_CombineBrackets), by the value that names them.
@@ -2116,7 +2126,7 @@ var twoLinesBrackets = map[string][2]string{
 // 17.3.2.10) as Word sets two lines in one: its text cut in two, the first
 // half the longer by a character when the count is odd, each at half the
 // run's size, the first over the second as a ruby's annotation over its
-// base, from the start of both ([twoLinesPitch], [twoLinesDrop]), between
+// base, from the start of both ([twoLinesDrop]), between
 // the brackets combineBrackets names at the run's full size
 // ([twoLinesBrackets]). In a vertical line the first stands at the right.
 // The run's text, in its order, is the actual text a reader reads. st is
@@ -2152,8 +2162,9 @@ func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lin
 	rs := hs
 	rs.Display = css.Ruby
 	rs.RubyAlign = css.RubyStart
-	rs.RubyRaised, rs.RubyRaise = true, float32(twoLinesPitch*st.FontSize)
-	rs.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(-twoLinesDrop * st.FontSize)}
+	drop := twoLinesDrop(st.FontSize)
+	rs.RubyRaised, rs.RubyRaise = true, float32(float64(st.FontSize/2)+drop)
+	rs.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(-drop)}
 	ts := hs
 	ts.Display = css.RubyText
 	first := &layout.Node{Kind: layout.Text, Style: small, Text: string(runes[:cut])}

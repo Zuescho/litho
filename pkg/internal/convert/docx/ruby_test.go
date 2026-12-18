@@ -184,8 +184,8 @@ func TestRuby_TextDropsLetterSpacing(t *testing.T) {
 // TestTwoLines_BuildsRubyOfHalves locks Word's two lines in one
 // (eastAsianLayout combine): the run's text cut in two, the longer half
 // first, both at half the run's size, the first as the annotation over
-// the second, raised by twoLinesPitch and lowered by twoLinesDrop of the
-// run's size, from the start, between the brackets combineBrackets names
+// the second, lowered by twoLinesDrop and raised by half the size more,
+// from the start, between the brackets combineBrackets names
 // at the run's own size, the run's text in its order its actual text; a
 // run of no combine stays plain.
 func TestTwoLines_BuildsRubyOfHalves(t *testing.T) {
@@ -221,6 +221,27 @@ func TestTwoLines_BuildsRubyOfHalves(t *testing.T) {
 		if got := sizes[text]; got != want {
 			t.Errorf("%q at %v points, want %v", text, got, want)
 		}
+	}
+}
+
+// TestTwoLinesDrop locks where Word sets the baselines of two lines in one
+// at the sizes combine-sizes printed: the first half the size above the
+// line's, the second the face's descent below it, to the nearest half
+// point.
+func TestTwoLinesDrop(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ size, drop float64 }{{9, 1.5}, {11, 1.5}, {14, 2}, {20, 3}, {10.5, 1.5}} {
+		if got := twoLinesDrop(tc.size); got != tc.drop {
+			t.Errorf("at %v points: second line %v below, want %v", tc.size, got, tc.drop)
+		}
+	}
+	body := `<w:p><w:r><w:rPr><w:sz w:val="40"/><w:eastAsianLayout w:id="1" w:combine="1"/></w:rPr><w:t>一二三四</w:t></w:r></w:p>`
+	rubies := find(build(t, body, nil).root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Ruby })
+	if len(rubies) != 1 {
+		t.Fatalf("%d rubies, want 1", len(rubies))
+	}
+	if rs := rubies[0].Style; rs.RubyRaise != 13 || rs.VerticalAlign.Length.Value != -3 {
+		t.Errorf("at 20 points raised %v, lowered %v, want 13 and 3", rs.RubyRaise, rs.VerticalAlign.Length.Value)
 	}
 }
 
