@@ -471,6 +471,9 @@ func (f *Format) Apply(v Value) Result {
 		x = -x
 	}
 	r := s.number(x, i == 0)
+	if s.excel {
+		r.nativeDigits(s.native)
+	}
 	if s.color != nil {
 		r.Color, r.HasColor = *s.color, true
 	}

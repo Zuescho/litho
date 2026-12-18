@@ -697,3 +697,36 @@ func TestFormat_ExcelDBNum(t *testing.T) {
 		}
 	}
 }
+
+func TestFormat_ExcelNativeDigits(t *testing.T) {
+	for _, tc := range []struct {
+		code string
+		v    float64
+		want string
+	}{
+		{"[$-2000000]0", 1234.5, "١٢٣٥"},
+		{"[$-2000000]0", -1234.5, "-١٢٣٥"},
+		{"[$-2000000]0", 0, "٠"},
+		{"[$-4000409]#,##0.00", 1234567.891, "१,२३४,५६७.८९"},
+		{"[$-D000409]d mmmm yyyy", 46335, "๙ November ๒๐๒๖"},
+		// A system no reference prints keeps the Western digits.
+		{"[$-3000000]0", 12, "12"},
+	} {
+		f, err := Parse(tc.code)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("%s of %v: %q, want %q", tc.code, tc.v, got, tc.want)
+		}
+	}
+	// The fill and the blanks move with the bytes the digits gain.
+	f, err := Parse(`[$-2000000]0_)* "x"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := f.Excel().Apply(Value{Kind: Number, Number: 12})
+	if r.Text != "١٢ x" || r.FillAt != len("١٢ ") || len(r.Blanks) != 1 || r.Blanks[0].Start != len("١٢") || r.Blanks[0].End != len("١٢ ") {
+		t.Errorf("fill and blanks: %q at %d, %+v", r.Text, r.FillAt, r.Blanks)
+	}
+}

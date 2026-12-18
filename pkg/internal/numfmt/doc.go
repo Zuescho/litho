@@ -45,7 +45,9 @@
 //   - @, the text of a text value, and General, Calc's standard format.
 //
 // Under [Format.Excel], a [DBNumN] tag writes a General number in the
-// East Asian numerals Excel prints for that tag and the section's locale.
+// East Asian numerals Excel prints for that tag and the section's locale,
+// and the number system byte of a locale tag ([$-2000000]) its native
+// digits.
 //
 // Not supported: the calendar and numeral system tags ([~buddhist],
 // [NatNum1], [DBNum1] elsewhere), which are ignored, a locale's default calendar

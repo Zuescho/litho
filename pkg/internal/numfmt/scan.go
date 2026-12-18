@@ -117,6 +117,9 @@ type section struct {
 	// dbnum is the N of a [DBNumN] tag, 0 for none: Excel writes a
 	// General number in East Asian numerals by it ([excelDBNum]).
 	dbnum uint8
+	// native is the zero of the digits a locale tag's number system
+	// writes under excel ([excelDigitZero]), 0 for Western digits.
+	native rune
 }
 
 // decimal returns the decimal separator the section writes.
@@ -391,6 +394,7 @@ func (s *section) bracket(b string, lit func(string)) error {
 			if d := localeOfLCID(n); d != nil {
 				s.loc, s.tagged = d, true
 			}
+			s.native = excelDigitZero(n >> 24)
 		}
 		return nil
 	case u[0] == '<' || u[0] == '>' || u[0] == '=':
