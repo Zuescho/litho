@@ -444,15 +444,14 @@ func fullGrid() *box {
 	return &box{st: gridBox(cols(ts...), rowsT(ts...), flow(css.GridFlowDense))}
 }
 
-// checkerItems returns items taking every other cell of every other row
-// of a full grid, then n auto-placed items of column spans from 2 to 1000,
-// which fit nowhere among them.
+// checkerItems returns items taking every other column of a full grid
+// from its first row to its last, then n auto-placed items of column
+// spans from 2 to 1000, which fit nowhere among them. One item a column
+// keeps the fixture to a few thousand styles.
 func checkerItems(n int) []*box {
 	var items []*box
-	for r := 1; r <= MaxTracksPerAxis; r += 2 {
-		for c := 1; c <= MaxTracksPerAxis; c += 2 {
-			items = append(items, &box{st: sty(gridAt(r, r+1, c, c+1))})
-		}
+	for c := 1; c <= MaxTracksPerAxis; c += 2 {
+		items = append(items, &box{st: sty(gridAt(1, MaxTracksPerAxis+1, c, c+1))})
 	}
 	for k := range n {
 		span := k%(MaxTracksPerAxis-1) + 2
@@ -482,8 +481,10 @@ func checkPlaced(t *testing.T, p *gridPlacement) {
 func TestGrid_DensePlacementResumes(t *testing.T) {
 	t.Parallel()
 	items := make([]*box, 100_000)
+	// The items share one style: placement only reads it.
+	st := sty()
 	for i := range items {
-		items[i] = &box{st: sty()}
+		items[i] = &box{st: st}
 	}
 	p, err := placeGrid(t.Context(), fullGrid(), items, [2]int{})
 	if err != nil || p.overBudget {
@@ -519,8 +520,10 @@ func TestGrid_PlacementStopsOnCancel(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
 	items := make([]*box, 100_000)
+	// The items share one style: placement only reads it.
+	st := sty()
 	for i := range items {
-		items[i] = &box{st: sty()}
+		items[i] = &box{st: st}
 	}
 	p, err := placeGrid(ctx, fullGrid(), items, [2]int{})
 	if !errors.Is(err, context.Canceled) {
