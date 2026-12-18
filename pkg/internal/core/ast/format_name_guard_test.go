@@ -2,6 +2,7 @@ package ast
 
 import (
 	"errors"
+	"fmt"
 	goast "go/ast"
 	"go/build"
 	"go/constant"
@@ -36,8 +37,20 @@ func TestFormatQuoteNeverTakesPdfName(t *testing.T) {
 	t.Parallel()
 
 	fset := token.NewFileSet()
-	imp := importer.ForCompiler(fset, "source", nil)
 	var packages, formatCalls, nameOperands int
+	im := &guardImporter{
+		fset:    fset,
+		others:  importer.ForCompiler(fset, "source", nil).(types.ImporterFrom),
+		checked: map[string]*types.Package{},
+		empty:   map[string]bool{},
+		outside: map[string]*types.Package{},
+		guard: func(files []*goast.File, info *types.Info) {
+			packages++
+			calls, operands := checkFormatCalls(t, fset, files, info)
+			formatCalls += calls
+			nameOperands += operands
+		},
+	}
 	err := filepath.WalkDir(pkgRoot, func(dir string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -48,37 +61,12 @@ func TestFormatQuoteNeverTakesPdfName(t *testing.T) {
 		if name := d.Name(); dir != pkgRoot && (name == "testdata" || strings.HasPrefix(name, ".") || strings.HasPrefix(name, "_")) {
 			return filepath.SkipDir
 		}
-		bp, err := build.Default.ImportDir(dir, 0)
-		if _, ok := errors.AsType[*build.NoGoError](err); ok {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
 		rel, err := filepath.Rel(pkgRoot, dir)
 		if err != nil {
 			return err
 		}
-		importPath := path.Join(pkgImportPath, filepath.ToSlash(rel))
-
-		var files []*goast.File
-		for _, name := range bp.GoFiles {
-			f, err := parser.ParseFile(fset, filepath.Join(dir, name), nil, 0)
-			if err != nil {
-				return err
-			}
-			files = append(files, f)
-		}
-		info := &types.Info{Types: map[goast.Expr]types.TypeAndValue{}}
-		conf := types.Config{Importer: imp}
-		if _, err := conf.Check(importPath, fset, files, info); err != nil {
-			t.Fatalf("type-check %s: %v", importPath, err)
-		}
-		packages++
-		calls, operands := checkFormatCalls(t, fset, files, info)
-		formatCalls += calls
-		nameOperands += operands
-		return nil
+		_, err = im.check(path.Join(pkgImportPath, filepath.ToSlash(rel)))
+		return err
 	})
 	if err != nil {
 		t.Fatalf("walking %s: %v", pkgRoot, err)
@@ -91,6 +79,77 @@ func TestFormatQuoteNeverTakesPdfName(t *testing.T) {
 		t.Fatalf("guard saw %d packages, %d format calls and %d PdfName operands; it no longer inspects pkg/",
 			packages, formatCalls, nameOperands)
 	}
+}
+
+// guardImporter type-checks each package under pkg/ once, from source, and
+// runs guard on it, whether the walk reaches it or a package imports it; it
+// reads every other package through others, once a path. A source importer
+// alone would type-check the packages under pkg/ a second time and resolve
+// each import of each package anew, a look-up of the module each.
+type guardImporter struct {
+	fset    *token.FileSet
+	others  types.ImporterFrom
+	checked map[string]*types.Package
+	empty   map[string]bool
+	outside map[string]*types.Package
+	guard   func(files []*goast.File, info *types.Info)
+}
+
+// Import implements [types.Importer].
+func (im *guardImporter) Import(importPath string) (*types.Package, error) {
+	return im.ImportFrom(importPath, "", 0)
+}
+
+// ImportFrom implements [types.ImporterFrom].
+func (im *guardImporter) ImportFrom(importPath, dir string, mode types.ImportMode) (*types.Package, error) {
+	if importPath == pkgImportPath || strings.HasPrefix(importPath, pkgImportPath+"/") {
+		return im.check(importPath)
+	}
+	if p, ok := im.outside[importPath]; ok {
+		return p, nil
+	}
+	p, err := im.others.ImportFrom(importPath, dir, mode)
+	if err != nil {
+		return nil, err
+	}
+	im.outside[importPath] = p
+	return p, nil
+}
+
+// check parses and type-checks the non-test files of the package importPath
+// under pkg/ and runs the guard on them, once; it returns nil for a
+// directory without Go files. A failed type check fails the guard: it would
+// leave every operand untyped and let the guard pass silently.
+func (im *guardImporter) check(importPath string) (*types.Package, error) {
+	if p, ok := im.checked[importPath]; ok || im.empty[importPath] {
+		return p, nil
+	}
+	dir := filepath.Join(pkgRoot, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(importPath, pkgImportPath), "/")))
+	bp, err := build.Default.ImportDir(dir, 0)
+	if _, ok := errors.AsType[*build.NoGoError](err); ok {
+		im.empty[importPath] = true
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []*goast.File
+	for _, name := range bp.GoFiles {
+		f, err := parser.ParseFile(im.fset, filepath.Join(dir, name), nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, f)
+	}
+	info := &types.Info{Types: map[goast.Expr]types.TypeAndValue{}}
+	conf := types.Config{Importer: im}
+	p, err := conf.Check(importPath, im.fset, files, info)
+	if err != nil {
+		return nil, fmt.Errorf("type-check %s: %w", importPath, err)
+	}
+	im.checked[importPath] = p
+	im.guard(files, info)
+	return p, nil
 }
 
 // checkFormatCalls reports each operand of a format call in files that quotes
