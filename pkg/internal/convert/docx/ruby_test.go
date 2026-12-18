@@ -223,3 +223,81 @@ func TestTwoLines_BuildsRubyOfHalves(t *testing.T) {
 		}
 	}
 }
+
+// TestRuby_RightVertical locks Word's rightVertical phonetic guide in
+// horizontal text: each base character condensed by a fifth of the
+// guide's size in whole half-points, the guide an upright column of
+// characters an em apart that quarter point less after the base, the
+// text after the ruby as far after the column, and the line no taller
+// for a column shorter than it, taller by the rest of a longer one.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-horizontal.docx, printed by Word for the web
+//     (compatibility mode 15): 東京 of 10.5 points under あい of 5 points
+//     step 9.5 points, the column 0.75 points after them and の 0.75
+//     points after the column, the lines 13.5 and 13.75 points apart as
+//     plain ones; under あいうえおか the line after it 12 points lower.
+func TestRuby_RightVertical(t *testing.T) {
+	rpr := func(hps int) string {
+		return `<w:rPr><w:rFonts w:ascii="Test Sans" w:hAnsi="Test Sans" w:eastAsia="Test Sans"/><w:sz w:val="` + strconv.Itoa(hps) + `"/></w:rPr>`
+	}
+	para := func(content string) string {
+		return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>` + rpr(40) + `</w:pPr>` + content + `</w:p>`
+	}
+	ruby := func(guide string) string {
+		return para(`<w:r>` + rpr(40) + `<w:t>P</w:t></w:r><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="rightVertical"/><w:hps w:val="10"/><w:hpsRaise w:val="38"/><w:hpsBaseText w:val="40"/></w:rubyPr>` +
+			`<w:rt><w:r>` + rpr(10) + `<w:t>` + guide + `</w:t></w:r></w:rt>` +
+			`<w:rubyBase><w:r>` + rpr(40) + `<w:t>XYZ</w:t></w:r></w:rubyBase></w:ruby></w:r><w:r>` + rpr(40) + `<w:t>Q</w:t></w:r>`)
+	}
+	plain := para(`<w:r>` + rpr(40) + `<w:t>PXYZQ</w:t></w:r>`)
+	type glyph struct{ x, y float64 }
+	place := func(body string) map[string][]glyph {
+		doc := convertBytes(t, docx(t, body, nil), office.Options{})
+		at := map[string][]glyph{}
+		var walk func(frags []typeset.Fragment, dx, dy float64)
+		walk = func(frags []typeset.Fragment, dx, dy float64) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					for _, g := range v.Glyphs {
+						at[g.Text] = append(at[g.Text], glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy})
+					}
+				case *typeset.Group:
+					walk(v.Content, dx+v.Transform.E, dy+v.Transform.F)
+				}
+			}
+		}
+		walk(doc.Pages[0].Content, 0, 0)
+		return at
+	}
+	short := place(plain + ruby("あい") + plain)
+	long := place(plain + ruby("あいうえおか") + plain)
+	if len(short["X"]) != 3 || len(short["あ"]) != 1 || len(long["か"]) != 1 {
+		t.Fatalf("glyphs %v", short)
+	}
+	x, y, z, q, p := short["X"][1], short["Y"][1], short["Z"][1], short["Q"][1], short["P"][1]
+	if !within(y.x-x.x, 9, 0.01) || !within(z.x-y.x, 9, 0.01) {
+		t.Errorf("base steps %.2f and %.2f, want 9: 10 less a fifth of the 5 point guide", y.x-x.x, z.x-y.x)
+	}
+	a, b := short["あ"][0], short["い"][0]
+	if col := z.x + 9 + 0.75; !within(a.x, col, 0.01) || !within(b.x, a.x, 0.01) || !within(b.y-a.y, 5, 0.01) {
+		t.Errorf("guide at %.2f, %.2f and %.2f, %.2f, want x %.2f, 5 points apart", a.x, a.y, b.x, b.y, col)
+	}
+	if want := a.x + 5 + 0.75; !within(q.x, want, 0.01) {
+		t.Errorf("text after the ruby at %.2f, want %.2f", q.x, want)
+	}
+	if a.y >= x.y || b.y <= a.y {
+		t.Errorf("guide baselines %.2f and %.2f beside a base on %.2f", a.y, b.y, x.y)
+	}
+	step := short["P"][2].y - short["P"][1].y
+	if plainStep := p.y - short["P"][0].y; !within(step, plainStep, 0.06) {
+		t.Errorf("the line after a two-character column %.2f points lower, want %.2f as plain lines", step, plainStep)
+	}
+	if grown := long["P"][2].y - long["P"][1].y; grown <= step+0.01 {
+		t.Errorf("the line after a six-character column %.2f points lower, want more than %.2f", grown, step)
+	}
+}
+
+// within reports a within tol of b.
+func within(a, b, tol float64) bool { return math.Abs(a-b) <= tol }

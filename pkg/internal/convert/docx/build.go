@@ -2192,10 +2192,13 @@ func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lin
 // under center, from the start under left, to the end under right, the
 // room shared between every two of its characters under distributeLetter
 // and with half a share at each end under distributeSpace, Latin letters
-// as ideographs; rightVertical is centred. The runs of the annotation
-// take the size w:hps states (17.3.3, Phonetic Guide Text Font Size),
-// whatever their own w:sz says; those of the base keep their own sizes,
-// which w:hpsBaseText repeats, and no letter spacing of their own. The
+// as ideographs. Under rightVertical the annotation stands as an upright
+// column after its condensed base, on the base's line
+// ([css.RubyInterCharacter], [rightVerticalCondense]). The runs of the
+// annotation take the size w:hps states (17.3.3, Phonetic Guide Text
+// Font Size), whatever their own w:sz says; those of the base keep their
+// own sizes, which w:hpsBaseText repeats, and no letter spacing of their
+// own. The
 // annotation's baseline sits the raise [rubyRaise] returns above the
 // base's, and the line holds it as a run raised so far
 // ([css.Office.RubyRaised]).
@@ -2254,6 +2257,12 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	case "right":
 		align = css.RubyEnd
 	}
+	beside := attrOr(pr.Child(w, "rubyAlign"), "val") == "rightVertical"
+	var condense, guide float64
+	if beside {
+		guide = guideSize(annot)
+		condense = rightVerticalCondense(guide)
+	}
 	// The ruby takes its base's first run's font, whose em box the
 	// annotation sits on.
 	rs := inlineOf(ps)
@@ -2263,12 +2272,66 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	rs.Display = css.Ruby
 	rs.RubyAlign = align
 	rs.RubyRaised, rs.RubyRaise = true, float32(rubyRaise(pr, rs.FontSize))
+	if beside {
+		rs.RubyPosition = css.RubyInterCharacter
+		d.restyle(base, func(st *css.Style) { st.LetterSpacing = css.Pts(-condense) })
+	}
 	ts := rs
 	ts.Display = css.RubyText
+	if beside {
+		// The column's characters stand an em of the guide apart.
+		ts.FontSize = guide
+		ts.Margin[css.Left] = css.Pts(condense - 0.25)
+	}
 	// The annotation is an RT, so that its runs tag inside it and not as
 	// Spans of the Ruby (ISO 32005, Table 5).
 	base = append(base, &layout.Node{Kind: layout.Element, Style: d.share(&ts), Role: "RT", Children: annot})
 	sink.add(&layout.Node{Kind: layout.Element, Style: d.share(&rs), Children: base})
+}
+
+// rightVerticalCondense returns by how many points Word condenses each
+// character of the base of a rightVertical phonetic guide of size guide:
+// a fifth of the guide's size, in whole half-points. The guide's column
+// stands that less a quarter point after the base, and the text after the
+// ruby as far after the column.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-horizontal.docx, printed by Word for the web
+//     (compatibility mode 15): bases of 10.5, 14 and 20 points under
+//     guides of 5, 7 and 10 points step 9.5, 12.5 and 18 points a
+//     character, the column 0.5 to 0.75, 1.25 and 1.75 points after the
+//     base and the text after it as far after the column.
+//   - litho/docx: intl-ruby steps 東京 of 11 points 10 points a character
+//     under a guide of 5.5 points.
+func rightVerticalCondense(guide float64) float64 {
+	return math.Round(guide*2/5) / 2
+}
+
+// guideSize returns the font size of the first run of the guide annot, 0
+// for none.
+func guideSize(annot []*layout.Node) float64 {
+	for _, n := range annot {
+		if n.Style != nil && n.Style.FontSize > 0 && n.Kind == layout.Text {
+			return n.Style.FontSize
+		}
+		if size := guideSize(n.Children); size > 0 {
+			return size
+		}
+	}
+	return 0
+}
+
+// restyle applies set to the styles of nodes and their descendants.
+func (d *document) restyle(nodes []*layout.Node, set func(*css.Style)) {
+	for _, n := range nodes {
+		if n.Style != nil {
+			st := *n.Style
+			set(&st)
+			n.Style = d.share(&st)
+		}
+		d.restyle(n.Children, set)
+	}
 }
 
 // rubyRaise returns the raise in points of the phonetic guide of the

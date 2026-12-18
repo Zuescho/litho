@@ -119,7 +119,7 @@ func docx(t testing.TB, body string, extra map[string]string) []byte {
 }
 
 // testSans builds a "Test Sans" face covering printable ASCII, every glyph
-// half an em wide.
+// half an em wide, and the kana あいうえおか an em wide.
 func testSans() []byte {
 	glyphs := []fontbuild.Glyph{{Name: "space", Unicode: ' ', Advance: 500, Empty: true}}
 	for r := rune('!'); r <= '~'; r++ {
@@ -127,6 +127,9 @@ func testSans() []byte {
 	}
 	for _, r := range []rune{'•', '​', ' ', '‑'} {
 		glyphs = append(glyphs, fontbuild.Glyph{Name: fmt.Sprintf("uni%04X", r), Unicode: r, Advance: 500})
+	}
+	for _, r := range "あいうえおか" {
+		glyphs = append(glyphs, fontbuild.Glyph{Name: fmt.Sprintf("uni%04X", r), Unicode: r, Advance: 1000})
 	}
 	return fontbuild.TrueType{
 		PostScriptName: "TestSans-Regular",
