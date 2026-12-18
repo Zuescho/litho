@@ -1040,13 +1040,19 @@ func hasText(runs []slides.Run) bool {
 //     descent, as wide as the run.
 func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 	s := slides.RunStyle{Size: defaultTextSize}
-	seen := map[string]bool{}
+	// seen numbers each face from 1 in the order of Families.
+	seen := map[string]uint8{}
+	var n uint8
 	for _, script := range []string{"latin", "ea", "cs", "sym"} {
 		if f := c.child(script); f != nil {
 			name := sc.theme.font(attr(f, "typeface"))
-			if name != "" && !seen[name] {
-				seen[name] = true
+			if name != "" && seen[name] == 0 {
+				n++
+				seen[name] = n
 				s.Families = append(s.Families, name)
+			}
+			if script == "ea" {
+				s.EastAsian = seen[name]
 			}
 		}
 	}

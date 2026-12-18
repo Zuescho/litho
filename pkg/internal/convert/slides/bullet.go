@@ -138,6 +138,9 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		}
 		if len(bu.Families) > 0 && !isASCII(label) {
 			rs.Families = numberFamilies(bu.Families, first.Families)
+			if ea := int(first.EastAsian) - 1; ea >= 0 && ea < len(first.Families) && !hasASCII(label) {
+				rs.Families = numberFamilies(first.Families[ea:ea+1], rs.Families)
+			}
 			ms.FontFamilies = families(rs.Families)
 		}
 		marker.Children = []*layout.Node{{Kind: layout.Text, Style: ms, Text: label}}
@@ -465,12 +468,13 @@ func powerPointRoundsBullet(doc *Document) bool {
 // ST_TextBulletSizePercent).
 const maxBulletScale = 4
 
-// numberFamilies returns the faces of a number label beyond ASCII whose
-// bullet face is bu, in a paragraph whose first run's faces are run: the
-// bullet's face, then the run's, for the characters the bullet's face
-// lacks, as PowerPoint
-// draws the East Asian numerals of a bullet face that has none in a face
-// of the text's East Asian kind.
+// numberFamilies returns first's faces, then those of then that first
+// lacks: the faces of a number label beyond ASCII, whose bullet face is
+// bu, in a paragraph whose first run's faces are run, are
+// numberFamilies(bu, run), the run's for the characters the bullet's
+// face lacks. PowerPoint draws an East Asian numeral in the run's East
+// Asian face, the ASCII punctuation after it in the bullet face: a label
+// of no ASCII character takes that face first, where the run names one.
 //
 // # Corpus evidence
 //
@@ -478,16 +482,31 @@ const maxBulletScale = 4
 //     runs of East Asian face Noto Sans CJK JP, prints its 一, 四, １
 //     and ４ in a gothic face (MS Gothic, for the Noto Sans CJK JP the
 //     printer lacks), where the face that would replace Calibri for
-//     them is a Mincho.
-func numberFamilies(bu, run []string) []string {
-	out := make([]string, 0, len(bu)+len(run))
-	out = append(out, bu...)
-	for _, f := range run {
+//     them is a Mincho, and the full stop after 一 in Calibri.
+//   - probe, pptx: ea-numbering, bullet face +mj-lt and runs of East
+//     Asian face MS Gothic, prints in PowerPoint ① to ⑳, １ to
+//     １００００, 一○○, and 一○． with its full-width full stop in MS
+//     Gothic, where Calibri has ①; the full stop after क and अ in
+//     Calibri.
+func numberFamilies(first, then []string) []string {
+	out := make([]string, 0, len(first)+len(then))
+	out = append(out, first...)
+	for _, f := range then {
 		if !slices.Contains(out, f) {
 			out = append(out, f)
 		}
 	}
 	return out
+}
+
+// hasASCII reports whether s holds an ASCII character.
+func hasASCII(s string) bool {
+	for i := range len(s) {
+		if s[i] < utf8.RuneSelf {
+			return true
+		}
+	}
+	return false
 }
 
 // isASCII reports whether s is all ASCII, which a bullet face writes.

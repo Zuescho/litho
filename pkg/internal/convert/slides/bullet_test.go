@@ -508,3 +508,42 @@ func TestNumberFamilies(t *testing.T) {
 		t.Errorf("families %v, want %v", got, want)
 	}
 }
+
+// TestText_NumberLabelFaces checks that a label of no ASCII character
+// draws in its text's East Asian face, though its bullet face and its
+// text's Latin face have the character, and that the ASCII full stop
+// after an ideograph draws in the bullet face (probe, pptx: ea-numbering).
+func TestText_NumberLabelFaces(t *testing.T) {
+	label := func(format string) map[string]string {
+		p := para("一二三", RunStyle{Families: []string{"Carlito", "Noto Sans CJK JP"}, EastAsian: 2, Size: 18})
+		p.MarginLeft, p.Indent = 36, -36
+		p.Bullet = &Bullet{Kind: BulletNumber, Format: format, Families: []string{"Carlito"}}
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{box(10, 10, 300, 100, p)}}), office.Options{}).Pages[0]
+		faces := map[string]string{}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					for _, g := range v.Glyphs {
+						if g.Text != "" && v.Face != nil {
+							faces[g.Text] = v.Face.Key
+						}
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(pg.Content)
+		return faces
+	}
+	f := label("circleNumDbPlain")
+	if f["①"] == "" || f["①"] != f["一"] {
+		t.Errorf("① in %q, want the text's face %q", f["①"], f["一"])
+	}
+	f = label("ea1ChsPeriod")
+	if f["."] == "" || f["."] == f["一"] {
+		t.Errorf("full stop in %q, want the bullet face, not the text's %q", f["."], f["一"])
+	}
+}

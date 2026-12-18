@@ -944,7 +944,10 @@ type Formula interface {
 type RunStyle struct {
 	// Families lists the typefaces in order of preference: the Latin,
 	// then the East Asian and complex script faces, theme fonts resolved.
-	Families []string
+	// EastAsian is one more than the index in Families of the East Asian
+	// face, 0 when the run names none.
+	Families  []string
+	EastAsian uint8
 	// Size is the font size in points, positive.
 	Size float64
 	// Bold and Italic select the face.
