@@ -514,9 +514,8 @@ func isASCII(s string) bool {
 //     from 11; circleNumWdBlack and circleNumWdWhite are Wingdings'
 //     circled numbers ([wingdingsCircle]);
 //   - ea1Chs, ea1Cht, ea1JpnKor and ea1JpnChs: Simplified Chinese,
-//     Traditional Chinese and Japanese or Korean numbers, whose forms
-//     past 9 the clause names as types it does not define: 一 to 九 for 1
-//     to 9, open past;
+//     Traditional Chinese and Japanese or Korean numbers, as PowerPoint
+//     prints them ([office.Autonumber]);
 //   - arabic1 and arabic2: the Arabic alphabet and abjad orders, Word's
 //     arabicAlpha and arabicAbjad; hebrew2: the Hebrew alphabet, Word's
 //     hebrew2; thaiAlpha: the Thai alphabet, Word's thaiLetters;
@@ -609,10 +608,10 @@ var autonumSystems = []autonumSystem{
 	}},
 	{"circleNumWdBlack", wingdingsNumber},
 	{"circleNumWdWhite", wingdingsNumber},
-	{"ea1Chs", eastAsianDigit},
-	{"ea1Cht", eastAsianDigit},
-	{"ea1JpnKor", eastAsianDigit},
-	{"ea1JpnChs", eastAsianDigit},
+	{"ea1Chs", officeAutonumber("ea1Chs")},
+	{"ea1Cht", officeAutonumber("ea1Cht")},
+	{"ea1JpnKor", officeAutonumber("ea1JpnKor")},
+	{"ea1JpnChs", officeAutonumber("ea1JpnChs")},
 	{"hebrew2", alphabetNumber("hebrew2")},
 	{"thaiAlpha", alphabetNumber("thaiLetters")},
 	{"thaiNum", digitsNumber("thaiNumbers")},
@@ -644,13 +643,10 @@ func digitsNumber(format string) func(int) (string, bool) {
 	}
 }
 
-// eastAsianDigit writes 1 to 9 as the ideographs 一 to 九, which every
-// East Asian scheme writes alike; other numbers are open.
-func eastAsianDigit(n int) (string, bool) {
-	if n < 1 || n > 9 {
-		return "", false
-	}
-	return office.Numeral(n, "ideographDigital")
+// officeAutonumber writes n in the numeral system of the schemes that
+// start with system, as [office.Autonumber] holds it.
+func officeAutonumber(system string) func(int) (string, bool) {
+	return func(n int) (string, bool) { return office.Autonumber(n, system) }
 }
 
 // wingdingsNumber writes the number of a Wingdings circled scheme in

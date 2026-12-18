@@ -197,7 +197,8 @@ func TestFormatNumber(t *testing.T) {
 		{"ea1ChtPlain", 1, "一", true},
 		{"ea1JpnChsDbPeriod", 4, "四．", true},
 		{"ea1JpnKorPeriod", 9, "九.", true},
-		{"ea1JpnKorPeriod", 10, "10.", false},
+		{"ea1JpnKorPeriod", 10, "一○.", true},
+		{"ea1ChtPlain", 20, "二○", true},
 		{"circleNumWdBlackPlain", 11, "11", false},
 		{"unknownScheme", 2, "2.", false},
 	} {
