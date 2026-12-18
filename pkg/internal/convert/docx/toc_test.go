@@ -218,15 +218,15 @@ func TestConvert_UpdatedTOCKeepsUnendedField(t *testing.T) {
 }
 
 // TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
-// office.MaxIndexEntries out of a document of a hundred thousand headings, with
-// a warning.
+// office.MaxIndexEntries out of a document of one heading more, with a
+// warning.
 func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lays out a long document")
 	}
 	var body strings.Builder
 	body.WriteString(staleTOC(`TOC \o "1-1"`))
-	for i := range 100_000 {
+	for i := range office.MaxIndexEntries + 1 {
 		fmt.Fprintf(&body, `<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>H%d</w:t></w:r></w:p>`, i)
 	}
 	doc := convertBytes(t, docx(t, body.String(), map[string]string{"word/styles.xml": tocStyles}), office.Options{UpdateIndexes: true, MaxPages: 100_000})
