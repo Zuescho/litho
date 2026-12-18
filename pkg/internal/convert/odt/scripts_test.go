@@ -7,6 +7,8 @@ import (
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -311,6 +313,38 @@ func TestRuby_Align(t *testing.T) {
 		}
 		if w := want[a]; !near(got[0], w[0], 0.05) || !near(got[1], w[1], 0.05) {
 			t.Errorf("%s: base letters %.2f and %.2f points into the annotation, want %v", a, got[0], got[1], w)
+		}
+	}
+}
+
+// TestRubyAutospace checks the space Writer puts before a ruby: the
+// autospace of an ideograph before it, nested or not, from a base that
+// starts with a letter or a digit, 0.2 em of the ideograph's size; none
+// from a base of ideographs, after a letter, or under
+// style:text-autospace none.
+func TestRubyAutospace(t *testing.T) {
+	txt := func(s string, size float64) *layout.Node {
+		return &layout.Node{Kind: layout.Text, Text: s, Style: &css.Style{FontSize: size}}
+	}
+	span := func(kids ...*layout.Node) *layout.Node {
+		return &layout.Node{Kind: layout.Element, Style: &css.Style{}, Children: kids}
+	}
+	for _, c := range []struct {
+		name         string
+		before, base []*layout.Node
+		off          bool
+		want         float64
+	}{
+		{"letter base", []*layout.Node{txt("ab前", 12)}, []*layout.Node{txt("HTML", 12)}, false, 2.4},
+		{"digit base in a span", []*layout.Node{span(txt("前", 20))}, []*layout.Node{span(txt("18", 12))}, false, 4},
+		{"ideograph base", []*layout.Node{txt("前", 12)}, []*layout.Node{txt("東京", 12)}, false, 0},
+		{"after a letter", []*layout.Node{txt("ab", 12)}, []*layout.Node{txt("HTML", 12)}, false, 0},
+		{"after a space", []*layout.Node{txt("前 ", 12)}, []*layout.Node{txt("HTML", 12)}, false, 0},
+		{"autospace none", []*layout.Node{txt("前", 12)}, []*layout.Node{txt("HTML", 12)}, true, 0},
+		{"first in its paragraph", nil, []*layout.Node{txt("HTML", 12)}, false, 0},
+	} {
+		if got := rubyAutospace(c.before, c.base, textState{noAutospace: c.off}); !near(got, c.want, 1e-9) {
+			t.Errorf("%s: %v points, want %v", c.name, got, c.want)
 		}
 	}
 }

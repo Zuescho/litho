@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/formfield"
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -1734,6 +1735,7 @@ func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	}
 	cs.RubyOverhang = css.RubyOverhangNone
 	cs.WriterLines = true
+	cs.Margin[css.Left] = css.Pts(rubyAutospace(*out, base, t))
 	// The annotation's block takes the annotation's font, so that no
 	// strut of the body's size lowers its line.
 	ts := baseValue()
@@ -1744,6 +1746,65 @@ func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	ts.WriterLines = true
 	base = append(base, b.node(&layout.Node{Kind: layout.Element, Style: b.share(&ts), Role: "RT", Children: annotNodes}))
 	*out = append(*out, b.node(&layout.Node{Kind: layout.Element, Style: b.share(&cs), Children: base}))
+}
+
+// rubyAutospace returns the space Writer puts before a ruby whose nodes
+// base follow the nodes before in a paragraph of text properties t: the
+// autospace of the ideograph before it from the letter or digit its base
+// starts with ([writerAutospace]), in ems of the ideograph's size, 0
+// for none. Writer puts none between a base's last character and the
+// text after the ruby.
+//
+// # Corpus evidence
+//
+//   - litho/odt: ruby-align-position, in LibreOffice's print, sets
+//     "HTML" and "international" under their annotations 2.4 points after
+//     the 12 point ideographs before them, whatever the alignment, and the
+//     ideograph after each 0.05 points or less after the ruby's end.
+func rubyAutospace(before, base []*layout.Node, t textState) float64 {
+	if t.noAutospace {
+		return 0
+	}
+	prev := lastText(before)
+	next := firstText(base)
+	if prev == nil || next == nil || prev.Style == nil {
+		return 0
+	}
+	a, _ := utf8.DecodeLastRuneInString(prev.Text)
+	z, _ := utf8.DecodeRuneInString(next.Text)
+	if !text.Autospaced(a, z, true, true) {
+		return 0
+	}
+	return writerAutospace * prev.Style.FontSize
+}
+
+// lastText returns the last text node of nodes and their descendants, nil
+// for none.
+func lastText(nodes []*layout.Node) *layout.Node {
+	for i := len(nodes) - 1; i >= 0; i-- {
+		n := nodes[i]
+		if n.Kind == layout.Text && n.Text != "" {
+			return n
+		}
+		if t := lastText(n.Children); t != nil {
+			return t
+		}
+	}
+	return nil
+}
+
+// firstText returns the first text node of nodes and their descendants,
+// nil for none.
+func firstText(nodes []*layout.Node) *layout.Node {
+	for _, n := range nodes {
+		if n.Kind == layout.Text && n.Text != "" {
+			return n
+		}
+		if t := firstText(n.Children); t != nil {
+			return t
+		}
+	}
+	return nil
 }
 
 // scriptParts returns the run nodes of the text s in the text properties

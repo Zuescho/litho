@@ -384,6 +384,13 @@ func (p *Paragraph) autospace() {
 
 // autospaced reports whether st puts the autospace between a and b.
 func autospaced(a, b rune, st Style) bool {
+	return Autospaced(a, b, st.AutospaceAlpha, st.AutospaceNumeric)
+}
+
+// Autospaced reports whether text-autospace puts its space between a and
+// b, an ideograph and a letter, alpha set, or a digit, numeric set, of
+// another script (CSS Text 4, 6.4).
+func Autospaced(a, b rune, alpha, numeric bool) bool {
 	ia, ib := isIdeograph(a), isIdeograph(b)
 	if ia == ib {
 		return false
@@ -399,9 +406,9 @@ func autospaced(a, b rune, st Style) bool {
 	}
 	switch {
 	case unicode.IsDigit(other):
-		return st.AutospaceNumeric
+		return numeric
 	case unicode.IsLetter(other):
-		return st.AutospaceAlpha
+		return alpha
 	}
 	return false
 }
