@@ -521,7 +521,7 @@ func TestRemediatePDFAWithPDFUARewritesWhatThePDFUARoundLeft(t *testing.T) {
 // before it repaired nothing, and ended the remediation with the arrays left.
 func TestRemediatePDFAWithPDFUAGivesEachEngineATurn(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 
 	ctx := context.Background()
 	data, err := os.ReadFile("../../test/integration/corpus/litho/pdf/pdfs/complex_1b.pdf")
@@ -621,7 +621,7 @@ func TestRemediatePDFA1WithPDFUAKeepsFlattening(t *testing.T) {
 // whose PDF/UA profile the document already meets.
 func TestRemediatePDFA1WithPDFUAFlatteningFallsBackOnALoss(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	ctx := context.Background()
 	w := NewWriter(openColorPDF(t, transparentPDF()))
 	t.Cleanup(func() { _ = w.Close() })

@@ -343,7 +343,7 @@ func TestWriterLeavesItsReaderUntouched(t *testing.T) {
 // trailer both read.
 func TestWritersShareOneReader(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 
 	data := richReaderPDF(t)
 	ctx := context.Background()

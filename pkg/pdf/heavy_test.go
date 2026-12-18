@@ -2,27 +2,46 @@ package pdf
 
 import (
 	"runtime/debug"
+	"sync"
 	"testing"
 )
 
-// heavyTests is the slot the tests that composite or rasterise whole
-// pages take while they run: each holds a few hundred megabytes alone and
-// up to 1.8 GB under the race detector, and two of them beside the
-// package's other parallel tests passed 4 GB.
-var heavyTests = make(chan struct{}, 1)
+// heavyTests holds the slots the tests that composite or rasterise whole
+// pages take while they run, two: each holds a few hundred megabytes alone
+// and up to 1.8 GB under the race detector, and with no bound on them the
+// package passed 4 GB at the default parallelism.
+var heavyTests = make(chan struct{}, 2)
 
-// oneHeavyAtATime makes t, a parallel test, wait for [heavyTests] and give
-// the slot back when it ends. While t holds it, the collector runs at a
-// quarter of the live heap rather than at all of it: the heap, and the race
-// detector's shadow of it, stay near what the tests hold. t starts no
-// parallel subtest: one would wait for a slot of -parallel that the tests
+// heavyGC counts the tests holding a slot of [heavyTests], and keeps the
+// collector's setting from before the first of them took one.
+var heavyGC struct {
+	sync.Mutex
+	holders int
+	percent int
+}
+
+// takeHeavySlot makes t, a parallel test, wait for a slot of [heavyTests]
+// and give it back when it ends. While any test holds a slot, the collector
+// runs at a quarter of the live heap rather than at all of it: the heap, and
+// the race detector's shadow of it, stay near what the tests hold. t starts
+// no parallel subtest: one would wait for a slot of -parallel that the tests
 // waiting here hold.
-func oneHeavyAtATime(t *testing.T) {
+func takeHeavySlot(t *testing.T) {
 	t.Helper()
 	heavyTests <- struct{}{}
-	gc := debug.SetGCPercent(25)
+	heavyGC.Lock()
+	if heavyGC.holders == 0 {
+		heavyGC.percent = debug.SetGCPercent(25)
+	}
+	heavyGC.holders++
+	heavyGC.Unlock()
 	t.Cleanup(func() {
-		debug.SetGCPercent(gc)
+		heavyGC.Lock()
+		heavyGC.holders--
+		if heavyGC.holders == 0 {
+			debug.SetGCPercent(heavyGC.percent)
+		}
+		heavyGC.Unlock()
 		<-heavyTests
 	})
 }

@@ -85,7 +85,7 @@ func flattenPDF(t *testing.T, data []byte, opts ...FlattenOption) (*models.Flatt
 
 func TestFlattenTransparency(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	ctx := context.Background()
 	in := transparentPDF()
 	report, out := flattenPDF(t, in)
@@ -175,7 +175,7 @@ func TestFlattenTransparencyLeavesOpaqueDocumentsAlone(t *testing.T) {
 
 func TestFlattenTransparencyAfterStagedEdits(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	ctx := context.Background()
 	w := NewWriter(openColorPDF(t, transparentPDF()))
 	t.Cleanup(func() { _ = w.Close() })

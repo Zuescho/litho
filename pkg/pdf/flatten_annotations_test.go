@@ -142,7 +142,7 @@ func transparentSignatureObjs(page bool) []string {
 // draws its appearance all the same (see [Writer.DroppedSignatures]).
 func TestFlattenTransparencyDrawsTransparentSignatures(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	ctx := context.Background()
 	in := buildPDF(transparentSignatureObjs(true))
 	out, dropped := writeSigned(ctx, t, in, func(w *Writer) []WriteOption {

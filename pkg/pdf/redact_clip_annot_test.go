@@ -37,7 +37,7 @@ func clippedLinkDoc(shared bool) []byte {
 // check: the part of its look outside stays, and nothing of it is inside.
 func TestWriter_Redact_FallbackDrawsAStraddlingAnnotationIntoThePage(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	const square = "8 0 obj\n<< /Type /Annot /Subtype /Square /Rect [100 600 300 700] /AP << /N 9 0 R >>" +
 		" /Contents (a comment) /Popup 20 0 R >>\nendobj\n" +
 		"9 0 obj\n<< /Type /XObject /Subtype /Form /BBox [0 0 200 100] /Length 25 >>\nstream\n1 0 0 rg 0 0 200 100 re f\nendstream\nendobj\n" +

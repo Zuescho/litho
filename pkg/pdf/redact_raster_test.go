@@ -32,7 +32,7 @@ func formTextPDF() []byte {
 // edit queued before the redaction, which the fallback writes out first.
 func TestWriterRedactRasterFallback(t *testing.T) {
 	t.Parallel()
-	oneHeavyAtATime(t)
+	takeHeavySlot(t)
 	ctx := context.Background()
 	data := formTextPDF()
 	region := []models.RedactRegion{{Page: 1, Rect: [4]float64{390, 690, 500, 720}}}
