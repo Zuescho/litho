@@ -761,6 +761,45 @@ func TestFormat_ExcelDBNum(t *testing.T) {
 	}
 }
 
+func TestFormat_ExcelDBNumDates(t *testing.T) {
+	const ymd = `yyyy"年"m"月"d"日"`
+	for _, tc := range []struct {
+		tag  string
+		v    float64
+		want string
+	}{
+		{"[DBNum1][$-804]", 0, "一九○○年一月○日"},
+		{"[DBNum1][$-804]", 10, "一九○○年一月十日"},
+		{"[DBNum1][$-804]", 20, "一九○○年一月二十日"},
+		{"[DBNum1][$-804]", 46335, "二○二六年十一月九日"},
+		{"[DBNum1][$-404]", 11, "一九○○年一月十一日"},
+		{"[DBNum1][$-411]", 36526, "二〇〇〇年一月一日"},
+		{"[DBNum1][$-412]", 0, "一九００年一月０日"},
+		{"[DBNum1][$-412]", 10, "一九００年一月十日"},
+		{"[DBNum1][$-412]", 46335, "二０二\uf9d1年十一月九日"},
+		{"[DBNum2][$-804]", 0, "壹玖零零年壹月零日"},
+		{"[DBNum2][$-804]", 10, "壹玖零零年壹月壹拾日"},
+		{"[DBNum2][$-804]", 20, "壹玖零零年壹月贰拾日"},
+		{"[DBNum2][$-404]", 20, "壹玖零零年壹月貳拾日"},
+		{"[DBNum2][$-411]", 10, "壱九〇〇年壱月壱拾日"},
+		{"[DBNum2][$-411]", 36526, "弐〇〇〇年壱月壱日"},
+		{"[DBNum2][$-412]", 43586, "貳\uf9b2壹九年伍月壹日"},
+		{"[DBNum3][$-804]", 10, "１９００年１月１０日"},
+		{"[DBNum3][$-411]", 0, "１９００年１月０日"},
+		{"[DBNum3][$-412]", 46335, "２０２６年１１月９日"},
+		{"[DBNum1]", 10, "1900年1月10日"},
+		{"[DBNum4][$-804]", 10, "1900年1月10日"},
+	} {
+		f, err := Parse(tc.tag + ymd)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("%s of %v: %q, want %q", tc.tag+ymd, tc.v, got, tc.want)
+		}
+	}
+}
+
 func TestFormat_ExcelNativeDigits(t *testing.T) {
 	for _, tc := range []struct {
 		code string

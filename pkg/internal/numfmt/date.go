@@ -374,14 +374,16 @@ func (s *section) date(x float64, first bool) Result {
 		case tDate:
 			switch t.key {
 			case kYear:
-				y := int64(year)
+				y := year
 				if s.excel && s.buddhist {
 					y += buddhistEra
 				}
 				if t.n <= 2 {
-					pad(y%100, 2)
+					pad(int64(y%100), 2)
+				} else if d, ok := s.dbnumDate(y, true); ok {
+					b.WriteString(d)
 				} else {
-					pad(y, 4)
+					pad(int64(y), 4)
 				}
 			case kEra, kEraYear:
 				era, ey, ok := eraOf(year, month, mday)
@@ -405,7 +407,11 @@ func (s *section) date(x float64, first bool) Result {
 				mo := month
 				switch t.n {
 				case 1:
-					pad(int64(mo), 1)
+					if d, ok := s.dbnumDate(int(mo), false); ok {
+						b.WriteString(d)
+					} else {
+						pad(int64(mo), 1)
+					}
 				case 2:
 					pad(int64(mo), 2)
 				default:
@@ -413,8 +419,14 @@ func (s *section) date(x float64, first bool) Result {
 				}
 			case kDay:
 				switch t.n {
-				case 1, 2:
-					pad(int64(mday), t.n)
+				case 1:
+					if d, ok := s.dbnumDate(mday, false); ok {
+						b.WriteString(d)
+					} else {
+						pad(int64(mday), 1)
+					}
+				case 2:
+					pad(int64(mday), 2)
 				default:
 					b.WriteString(s.dayName(weekday, t.n))
 				}

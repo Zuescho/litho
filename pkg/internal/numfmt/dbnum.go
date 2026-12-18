@@ -111,6 +111,43 @@ func (s *section) dbnumGeneral(g string) string {
 	return b.String()
 }
 
+// dbnumDate writes v, a year or a month or day of the month, in the
+// numerals of the section's [DBNum] tag under excel, and reports whether
+// the section has such numerals. A year is written digit by digit, and
+// in [DBNum3] a month and a day too; in [DBNum1] and [DBNum2] they are
+// counted, a ten that opens them dropping its one in [DBNum1]. Zero is
+// the set's zero.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x79-dbnum prints the days 0, 10, 20 and November 9,
+//     2026 in [DBNum1][$-804]yyyy"年"m"月"d"日" as 一九○○年一月○日,
+//     一九○○年一月十日, 一九○○年一月二十日 and 二○二六年十一月九日; under
+//     [$-412] as 一九００年一月０日, 一九００年一月十日, 一九００年一月二十日 and
+//     二０二六年十一月九日 (六 U+F9D1); in [DBNum2][$-804] as 壹玖零零年壹月零日,
+//     壹玖零零年壹月壹拾日 and 壹玖零零年壹月贰拾日; under [$-411] as
+//     壱九〇〇年壱月〇日, 壱九〇〇年壱月壱拾日 and 壱九〇〇年壱月弐拾日; in
+//     [DBNum3] under each locale as １９００年１月０日, １９００年１月１０日,
+//     １９００年１月２０日 and ２０２６年１１月９日; with no locale tag, and in
+//     [DBNum4], in decimal digits.
+func (s *section) dbnumDate(v int, year bool) (string, bool) {
+	if !s.excel || s.dbnum == 0 || s.loc == nil {
+		return "", false
+	}
+	set, ok := excelDBNum(s.dbnum, s.loc.lcid)
+	switch {
+	case !ok:
+		return "", false
+	case v == 0:
+		return set.Digits[0], true
+	case year || s.dbnum == 3:
+		return numeral.DigitByDigit(v, set.Digits), true
+	case s.dbnum == 1:
+		set.DropOne = true
+	}
+	return set.Count(v), true
+}
+
 // hundredMillion returns the unit of a hundred million Excel writes in
 // a [DBNum] number of the locale of Windows identifier lcid: 亿 in
 // simplified Chinese, 億 elsewhere. The numbers below it follow the unit
