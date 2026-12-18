@@ -458,6 +458,12 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			if st.WordRules > 0 {
 				a, b := officefx.WordRunReach(it.box.st.TextEffects, it.text.Size, it.descent)
 				up, down = up+a, down+b
+				// Word's emphasis marks reach past the glyphs ([wordMark]).
+				if ext, over, ok := s.emphasisExtent(it); ok && over {
+					up = max(up, ext)
+				} else if ok {
+					down = max(down, ext)
+				}
 			}
 			if st.WriterLines || wordBorderedLines(st) {
 				a, b := s.runEdges(it.box)

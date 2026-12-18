@@ -349,6 +349,11 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	if bg := runBackground(r); bg != nil {
 		st.BackgroundColor = *bg
 	}
+	st.TextEmphasisMark, st.TextEmphasisPosition = "", css.EmphasisOver
+	if r.emphasis != nil {
+		st.TextEmphasisMark, st.TextEmphasisPosition = emphasisMark(*r.emphasis)
+	}
+	st.TextEmphasisColor = st.Color
 	st.TextTransform = css.TransformNone
 	if boolOf(r.caps) {
 		st.TextTransform = css.Uppercase
@@ -729,4 +734,35 @@ func runBorder(st *css.Style, b *borderSpec) {
 		st.Border[side] = b.Border
 		st.Padding[side] = css.Pts(b.space)
 	}
+}
+
+// emphasisMark returns the mark a run of w:em val (ECMA-376 Part 1,
+// 17.3.2.12, 17.18.24 ST_Em) draws over or under each of its characters
+// (css.Style TextEmphasisMark), "" for none and an unknown value: the
+// characters Word draws, a fullwidth full stop over (dot), an
+// ideographic comma over (comma), a ring above over (circle) and a
+// fullwidth full stop under (underDot), which the layout draws with
+// Word's faces and geometry under Word's rules.
+//
+// # Corpus evidence
+//
+//   - probe, docx: emphasis-marks, runs of Calibri, Times New Roman, MS
+//     Mincho and SimSun at 8 to 32 points: Word draws U+FF0E over the
+//     characters of dot, U+3001 over those of comma, U+02DA over those
+//     of circle and U+FF0E under those of underDot, and they stand in
+//     the PDF's text as those characters.
+//   - libreoffice/docx ooxmlexport/em.docx and litho/docx run-effects:
+//     the same four marks; none draws nothing.
+func emphasisMark(val string) (string, css.EmphasisPosition) {
+	switch val {
+	case "dot":
+		return "．", css.EmphasisOver
+	case "comma":
+		return "、", css.EmphasisOver
+	case "circle":
+		return "˚", css.EmphasisOver
+	case "underDot":
+		return "．", css.EmphasisUnder
+	}
+	return "", css.EmphasisOver
 }

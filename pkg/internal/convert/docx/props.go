@@ -68,6 +68,9 @@ type runProps struct {
 	// (combineBrackets, 17.18.8 ST_CombineBrackets).
 	twoLines *bool
 	brackets *string
+	// emphasis is the run's emphasis mark (17.3.2.12 em, 17.18.24
+	// ST_Em), "none" for none.
+	emphasis *string
 	// glow, textShadow and reflection are the run's text effects (MS-DOCX,
 	// 2.6.1 w14:glow, w14:shadow, w14:reflection), each nil when unset.
 	glow       *css.OfficeGlow
@@ -135,7 +138,7 @@ func (r runProps) merge(o *runProps) runProps {
 		}
 	}
 	for _, p := range []struct{ dst, src **string }{
-		{&r.vertAlign, &o.vertAlign}, {&r.brackets, &o.brackets}, {&r.lang, &o.lang}, {&r.langEastAsia, &o.langEastAsia}, {&r.langBidi, &o.langBidi},
+		{&r.vertAlign, &o.vertAlign}, {&r.brackets, &o.brackets}, {&r.emphasis, &o.emphasis}, {&r.lang, &o.lang}, {&r.langEastAsia, &o.langEastAsia}, {&r.langBidi, &o.langBidi},
 	} {
 		if *p.src != nil {
 			*p.dst = *p.src
@@ -278,6 +281,8 @@ func (d *document) parseRunProps(e *ooxml.Element) *runProps {
 			}
 		case "vertAlign":
 			r.vertAlign = new(val)
+		case "em":
+			r.emphasis = new(val)
 		case "eastAsianLayout":
 			if v, ok := c.Attr("vert"); ok {
 				r.combine = new(ooxml.OnOff(v, true))

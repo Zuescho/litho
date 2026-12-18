@@ -16,6 +16,9 @@ type emphasisMark struct {
 	spans               []text.Span
 	width               float64
 	emAscent, emDescent float64
+	// word holds the geometry of a mark Word draws ([wordMarkOf]), nil
+	// for a mark set by CSS's rules.
+	word *wordMark
 }
 
 // emphasis returns the emphasis mark of the text of box b, nil for none.
@@ -31,6 +34,11 @@ func (e *engine) emphasis(b *box) *emphasisMark {
 	var m *emphasisMark
 	ts := e.textStyle(st, b.lang)
 	ts.Size = e.fontSize(st) / 2
+	wm := wordMarkOf(st)
+	if wm != nil {
+		ts.Size = e.fontSize(st)
+		ts.Families = []string{wm.face}
+	}
 	ts.LetterSpacing, ts.WordSpacing = 0, 0
 	if ts.Size > 0 {
 		mp, _, err := e.shape([]text.ParagraphRun{{Text: st.TextEmphasisMark, Style: ts}}, text.ParagraphOptions{Direction: text.LeftToRight})
@@ -39,7 +47,10 @@ func (e *engine) emphasis(b *box) *emphasisMark {
 		} else if mp.Len() > 0 {
 			ml := mp.Line(0, mp.Len(), false)
 			// The em box is that of the face that draws the mark.
-			m = &emphasisMark{spans: ml.Spans, width: ml.Width, emAscent: 0.8 * ts.Size, emDescent: 0.2 * ts.Size}
+			m = &emphasisMark{spans: ml.Spans, width: ml.Width, emAscent: 0.8 * ts.Size, emDescent: 0.2 * ts.Size, word: wm}
+			if wm != nil {
+				m.width = float64(wm.centre * ts.Size)
+			}
 			for _, sp := range ml.Spans {
 				if sp.Text != nil && sp.EmAscent+sp.EmDescent > 0 {
 					m.emAscent, m.emDescent = sp.EmAscent, sp.EmDescent
@@ -70,6 +81,9 @@ func (s *inlineState) emphasisExtent(it *lineItem) (float64, bool, bool) {
 	m := s.e.emphasis(it.box)
 	if m == nil {
 		return 0, false, false
+	}
+	if w := m.word; w != nil && !it.text.Upright {
+		return float64(w.reach * it.text.Size), !w.under, true
 	}
 	if it.text.Upright {
 		// Upright glyphs stand on the central line of their face's
@@ -106,6 +120,9 @@ func (e *engine) markRuns(it *lineItem) []typeset.Text {
 	base := it.baseline - em.EmAscent - m.emDescent
 	if st.TextEmphasisPosition == css.EmphasisUnder {
 		base = it.baseline + em.EmDescent + m.emAscent
+	}
+	if w := m.word; w != nil {
+		base = it.baseline - w.rise(t.Size)
 	}
 	hs := hscale(t)
 	// An upright glyph's X holds its vertical origin past its pen: the

@@ -929,3 +929,30 @@ func TestParagraphBorders_WaveGroupsBySize(t *testing.T) {
 		}
 	}
 }
+
+// TestRunEmphasisMarks maps w:em onto the emphasis mark of each value
+// ([emphasisMark]), in the run's colour, and none or an unknown value
+// onto none.
+func TestRunEmphasisMarks(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		val, mark string
+		pos       css.EmphasisPosition
+	}{
+		{"dot", "．", css.EmphasisOver},
+		{"comma", "、", css.EmphasisOver},
+		{"circle", "˚", css.EmphasisOver},
+		{"underDot", "．", css.EmphasisUnder},
+		{"none", "", css.EmphasisOver},
+		{"sesame", "", css.EmphasisOver},
+	} {
+		b := build(t, `<w:p><w:r><w:rPr><w:color w:val="FF0000"/><w:em w:val="`+tc.val+`"/></w:rPr><w:t>強調</w:t></w:r></w:p>`, nil)
+		st := runWith(t, b.root, "強調").Style
+		if st.TextEmphasisMark != tc.mark || st.TextEmphasisPosition != tc.pos {
+			t.Errorf("%s: mark %q %v, want %q %v", tc.val, st.TextEmphasisMark, st.TextEmphasisPosition, tc.mark, tc.pos)
+		}
+		if st.TextEmphasisColor != st.Color {
+			t.Errorf("%s: mark colour %v, want the run's %v", tc.val, st.TextEmphasisColor, st.Color)
+		}
+	}
+}

@@ -2708,9 +2708,13 @@ func (s *inlineState) vertical(l *lineBox) {
 			// Emphasis marks over the text take the room above the line
 			// as a ruby annotation does (rubyRoom); marks under it grow
 			// the line.
-			if over {
+			switch {
+			case wordMarkOf(it.box.st) != nil:
+				// Word's marks reach into the line's own height
+				// ([inlineState.naturalExtent]).
+			case over:
 				annTop = min(annTop, v.shift-ext)
-			} else {
+			default:
 				include(v, v.shift, v.shift+ext)
 			}
 		}
