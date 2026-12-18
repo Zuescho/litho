@@ -813,6 +813,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 	// syntheticBold is the run drawn bold by a stroke its face lacks a
 	// bold for ([synthesis]).
 	var syntheticBold bool
+	// halved holds the characters the face draws twice as wide as the
+	// Microsoft face it stands for ([halveAdvances]).
+	var halved string
 	if fc != nil {
 		// Metrics applies the rule's size-adjust, which style.Size holds
 		// already.
@@ -827,8 +830,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		it.plain = st.fonts.plain && fc.colourTables() != 0
 		it.stroke, it.skew = synthesis(requestOf(style), fc, style.Size)
 		syntheticBold = it.stroke > 0
-		if m, lead, ok := fc.wordMetrics(style, style.Size); ok {
-			it.ascent, it.descent, it.gap, it.lead = m.Ascent, m.Descent, m.LineGap, lead
+		if m, w, ok := fc.wordMetrics(style, style.Size); ok {
+			it.ascent, it.descent, it.gap, it.lead = m.Ascent, m.Descent, m.LineGap, float64(w.lead*style.Size)
+			halved = w.halved
 		}
 	}
 	if it.upright = out.Direction.IsVertical() && !out.Direction.IsSideways(); it.upright && fc != nil {
@@ -903,6 +907,9 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 				p.ink[start] = inkClass(float64(g.XOffset+g.XBearing+g.Width/2), float64(g.Advance))
 			}
 		}
+	}
+	if halved != "" && !it.upright {
+		halveAdvances(it.glyphs, p.text, halved)
 	}
 	if style.OfficeEmoji && fc != nil {
 		w := float64(float64(segoeEmojiAdvance*style.Size) * style.scale())

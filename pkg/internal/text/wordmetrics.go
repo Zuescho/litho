@@ -2,6 +2,7 @@ package text
 
 import (
 	"slices"
+	"strings"
 	"unicode"
 )
 
@@ -14,6 +15,10 @@ type wordFace struct {
 	// Asian face and includes in ascent, the same again in descent
 	// ([eastAsianAscent]).
 	lead float64
+	// halved holds the characters the stand-in draws twice as wide as
+	// the face: Word sets them at half the stand-in's advance
+	// ([halveAdvances]).
+	halved string
 	// column, when not 0, is the line Word sets a column of the face's
 	// upright glyphs on, in em, against ascent plus descent in a
 	// horizontal line.
@@ -124,8 +129,8 @@ var wordFaces = map[string]wordFace{
 	familyKey("游ゴシック"):                  {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
 	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
 	familyKey("新細明體"):                   {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
-	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
-	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
+	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, halved: "•"},
+	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, halved: "•"},
 }
 
 // eastAsianColumn is the line Word sets a column of MS Mincho's upright
@@ -190,9 +195,8 @@ const (
 // style that fc is, or is a metric alias of, or whose entry applies to any
 // face (wordFace anyFace), decides. ok is false when fc is the named face
 // itself or Word records the stand-in's own metrics.
-func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, lead float64, ok bool) {
-	m, w, ok := fc.wordLine(style, size)
-	return m, float64(w.lead * size), ok
+func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, w wordFace, ok bool) {
+	return fc.wordLine(style, size)
 }
 
 // wordColumn returns the metrics Word lays a column of the face's upright
@@ -376,6 +380,28 @@ func segoeTextAdvances(glyphs []shapedGlyph, text []rune, w float64) bool {
 		}
 	}
 	return set
+}
+
+// halveAdvances halves the advance of every glyph of glyphs whose
+// cluster in text is one character of chars, its drawing moved back by
+// half the change: the characters a stand-in draws twice as wide as the
+// Microsoft face it stands for ([wordFace] halved).
+//
+// # Corpus evidence
+//
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.docx:
+//     Word draws • in SimSun at 11.5 points 5.75 wide, half an em, on
+//     every line of the name 乔• 吉拉德; AR PL UMing CN advances it a full
+//     em.
+func halveAdvances(glyphs []shapedGlyph, text []rune, chars string) {
+	for k := range glyphs {
+		g := &glyphs[k]
+		c := g.cluster()
+		if g.advance > 0 && c < len(text) && g.clusterLen() == 1 && strings.ContainsRune(chars, text[c]) {
+			g.xoff -= float64(g.advance / 4)
+			g.advance /= 2
+		}
+	}
 }
 
 // wordBoldWidening is the share of its size by which Word widens an

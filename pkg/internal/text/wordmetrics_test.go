@@ -298,3 +298,23 @@ func TestShapesTogether_OfficeEmojiPresentation(t *testing.T) {
 		t.Error("Office runs of two feature sets shape together, want apart")
 	}
 }
+
+// TestHalveAdvances halves the advance of a glyph of one of the given
+// characters, its drawing moved back by a quarter of the advance, and
+// leaves the others, and a cluster of more than one character, alone.
+func TestHalveAdvances(t *testing.T) {
+	t.Parallel()
+	text := []rune("中•中•́")
+	glyphs := []shapedGlyph{
+		{advance: 20, packed: packGlyph(1, 0, 1)},
+		{advance: 20, packed: packGlyph(2, 1, 1)},
+		{advance: 20, packed: packGlyph(1, 2, 1)},
+		{advance: 20, packed: packGlyph(2, 3, 2)},
+	}
+	halveAdvances(glyphs, text, "•")
+	for k, want := range [][2]float64{{20, 0}, {10, -5}, {20, 0}, {20, 0}} {
+		if g := glyphs[k]; g.advance != want[0] || g.xoff != want[1] {
+			t.Errorf("glyph %d: advance %v offset %v, want %v and %v", k, g.advance, g.xoff, want[0], want[1])
+		}
+	}
+}
