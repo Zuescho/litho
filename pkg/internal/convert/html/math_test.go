@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -17,19 +18,26 @@ import (
 // provisioned with the corpus fonts.
 const fixtureGotenbergFonts = "../../../../test/integration/testdata/fonts/gotenberg"
 
-// gotenbergFonts indexes the fonts of the reference image, skipping the
-// test when the fixture fonts are absent.
+// gotenbergFonts returns the index of the fonts of the reference image,
+// skipping the test when the fixture fonts are absent.
 func gotenbergFonts(t *testing.T) *text.Fonts {
 	t.Helper()
 	if _, err := os.Stat(fixtureGotenbergFonts); err != nil {
 		t.Skipf("fixture fonts absent: %v", err)
 	}
-	f, err := text.NewFonts(context.Background(), nil, []string{fixtureGotenbergFonts})
+	f, err := sharedGotenbergFonts()
 	if err != nil {
 		t.Fatal(err)
 	}
 	return f
 }
+
+// sharedGotenbergFonts indexes the fonts of the reference image once for
+// the package, as testFonts does the test face: an index a call would
+// read and load the faces again for every conversion of every test.
+var sharedGotenbergFonts = sync.OnceValues(func() (*text.Fonts, error) {
+	return text.NewFonts(context.Background(), nil, []string{fixtureGotenbergFonts})
+})
 
 // TestMath_InlineAndBlock builds an inline formula as a replaced box
 // with a baseline of its own, and a block formula as such a box centred
