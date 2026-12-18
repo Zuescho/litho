@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T19:47:29Z",
+  "captured_at": "2026-12-18T20:17:57Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9355,7 +9355,7 @@
             "convert_error": 0,
             "dead_end": 7,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 28,
+            "missing_fonts_incompatible": 29,
             "pages_equal": 300,
             "reference_fonts_missing": 34,
             "reference_undrawn": 0
@@ -11786,7 +11786,7 @@
             "ooxmlexport/dkvert.docx": "unscored (dead end, rig): Both sides fill the shape with the same dark vertical pattern, paths, colours and pitch; the rig's renderer draws Word's tiling pattern otherwise",
             "ooxmlexport/dont-add-new-styles.docx": "unscored (dead end, invisible): Word sets the third label 0.36 point narrower than its face's advances, its text 0.48 point past it where litho's is 0.07 past: a gap no reader sees, which only Word's extraction reads as a word break",
             "ooxmlexport/effect-extent-line-width.docx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
-            "ooxmlexport/em.docx": "unscored: the reference draws Batang, which no fixture font draws as it does; pages 1 against 1, text F1 0.000, link recall 1.000, layout 0.892, strict 1.000, outline recall 1.000",
+            "ooxmlexport/em.docx": "unscored: the reference draws Batang, which no fixture font draws as it does",
             "ooxmlexport/fdo47669.docx": "unscored: the reference draws YuMincho-Regular, which no fixture font draws as it does",
             "ooxmlexport/fdo64350.docx": "unscored (dead end, invisible): A shadowed dashed page border on a page with no other ink: Word draws it half a point inside where litho does, the same dashes at the same pitch",
             "ooxmlexport/fdo66688.docx": "unscored: the reference draws Calibri-Light, which no fixture font draws as it does",
@@ -54858,7 +54858,7 @@
             "convert_error": 0,
             "dead_end": 2,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 8,
+            "missing_fonts_incompatible": 9,
             "pages_equal": 174,
             "reference_fonts_missing": 19,
             "reference_undrawn": 0
@@ -55881,7 +55881,7 @@
               "text_f1": 0.9406
             },
             "para-text-alignment": {
-              "layout": 0.9429,
+              "layout": 0.9519,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85719,7 +85719,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/eastAsianLayout-East_Asian_Typography_Settings-vert-1.docx": {
-              "layout": 0.7934,
+              "layout": 0.9445,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
