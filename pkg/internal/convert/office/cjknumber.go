@@ -8,23 +8,42 @@ import (
 // cjkNumerals are the characters a positional East Asian number format
 // writes: the digits 0 to 9, the units of a group of four digits (ten,
 // hundred, thousand), the unit of ten thousand, whether a ten that opens
-// the number drops its one, whether every unit does, and whether a zero
-// inside the number is written.
+// the number drops its one, whether every unit of a group does, whether
+// the unit of ten thousand does too, and whether a zero inside the
+// number is written.
 type cjkNumerals struct {
-	digits  [10]string
-	units   [3]string
-	myriad  string
-	dropOne bool
-	dropAll bool
-	zero    bool
+	digits     [10]string
+	units      [3]string
+	myriad     string
+	dropOne    bool
+	dropAll    bool
+	dropMyriad bool
+	zero       bool
 }
 
 // The numeral sets of the counting and legal formats of ECMA-376 Part 1,
-// 17.18.59 ST_NumberFormat, as LibreOffice writes them.
+// 17.18.59 ST_NumberFormat, as Word prints them.
+//
+// # Corpus evidence
+//
+//   - probe, docx: ea-numbering prints in Word chineseCountingThousand at
+//     100, 101, 1000 and 10000 as 一百, 一百〇一 (U+3007), 一千 and 一万;
+//     taiwaneseCountingThousand as 一百, 一百零一, 一千 and 一萬;
+//     japaneseCounting as 百, 百一, 千 and 一万; chineseLegalSimplified
+//     as 壹佰, 壹佰零壹, 壹仟 and 壹萬; koreanCounting as 백, 백일, 천 and 만;
+//     each at 10, 11 and 20 as 十, 十一 and 二十 in its digits and units.
 var (
-	cjkCounting = cjkNumerals{
-		digits: [10]string{"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
+	chineseCountingThousand = cjkNumerals{
+		digits: [10]string{"〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
 		units:  [3]string{"十", "百", "千"}, myriad: "万", dropOne: true, zero: true,
+	}
+	taiwaneseCountingThousand = cjkNumerals{
+		digits: [10]string{"零", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
+		units:  [3]string{"十", "百", "千"}, myriad: "萬", dropOne: true, zero: true,
+	}
+	japaneseCounting = cjkNumerals{
+		digits: [10]string{"〇", "一", "二", "三", "四", "五", "六", "七", "八", "九"},
+		units:  [3]string{"十", "百", "千"}, myriad: "万", dropAll: true,
 	}
 	cjkLegalTraditional = cjkNumerals{
 		digits: [10]string{"零", "壹", "貳", "參", "肆", "伍", "陸", "柒", "捌", "玖"},
@@ -32,11 +51,11 @@ var (
 	}
 	cjkLegalSimplified = cjkNumerals{
 		digits: [10]string{"零", "壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖"},
-		units:  [3]string{"拾", "佰", "仟"}, myriad: "万", zero: true,
+		units:  [3]string{"拾", "佰", "仟"}, myriad: "萬", zero: true,
 	}
 	koreanCounting = cjkNumerals{
 		digits: [10]string{"영", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"},
-		units:  [3]string{"십", "백", "천"}, myriad: "만", dropAll: true,
+		units:  [3]string{"십", "백", "천"}, myriad: "만", dropAll: true, dropMyriad: true,
 	}
 )
 
@@ -51,7 +70,7 @@ func (c cjkNumerals) count(n int) string {
 	var b strings.Builder
 	hi, lo := n/10000, n%10000
 	if hi > 0 {
-		if hi > 1 || !c.dropAll {
+		if hi > 1 || !c.dropMyriad {
 			c.group(&b, hi, true)
 		}
 		b.WriteString(c.myriad)
@@ -136,9 +155,7 @@ func koreanNative(n int) string {
 // cjkFormat writes n in the East Asian ST_NumberFormat format (ECMA-376
 // Part 1, 17.18.59), and reports whether format is one; "" when the
 // format has no form for n, which then prints in decimal digits.
-// chineseCounting and taiwaneseCounting follow the clause, as Word
-// prints them; the other formats print as LibreOffice prints them, which
-// the Word references below do not contradict.
+// Each prints as Word prints it.
 //
 // # Corpus evidence
 //
@@ -147,17 +164,19 @@ func koreanNative(n int) string {
 //   - litho/docx: numbering-formats prints in Word every one of these
 //     formats as the probe at 1 to 3, and chineseCounting at 99 to 101 as
 //     九十九, 一○○ and 一○一, where the probe prints 一百 and 一百零一.
-//   - probe, docx: in LibreOffice, every format at 1, 9 to 12, 20, 21, 99
-//     to 101, 110, 1000 and 10000: chineseCountingThousand,
-//     japaneseCounting and taiwaneseCountingThousand print 十, 十一,
-//     一百零一, 一百一十, 一万; the legal ones 壹拾, 壹佰零壹;
-//     koreanDigital2 一零; the stems and branches stop after 癸 and 亥.
+//   - probe, docx: ea-numbering prints in Word every one of these
+//     formats at 1 to 25, 99, 100, 101, 1000 and 10000 as they write it;
+//     the stems and branches stop after 癸 and 亥, decimal digits after.
 func cjkFormat(n int, format string) (string, bool) {
 	switch format {
 	case "chineseCounting", "taiwaneseCounting":
 		return chineseCounting(n), true
-	case "chineseCountingThousand", "japaneseCounting", "taiwaneseCountingThousand":
-		return cjkCounting.count(n), true
+	case "chineseCountingThousand":
+		return chineseCountingThousand.count(n), true
+	case "taiwaneseCountingThousand":
+		return taiwaneseCountingThousand.count(n), true
+	case "japaneseCounting":
+		return japaneseCounting.count(n), true
 	case "ideographLegalTraditional":
 		return cjkLegalTraditional.count(n), true
 	case "chineseLegalSimplified":

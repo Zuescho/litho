@@ -350,9 +350,6 @@ var romanNumerals = []struct {
 // ([knownNumberFormat] names those it writes).
 func formatNumber(n int, format string) string {
 	if s, ok := office.Numeral(n, format); ok {
-		if s == "" {
-			return strconv.Itoa(n)
-		}
 		return s
 	}
 	switch format {

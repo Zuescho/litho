@@ -216,15 +216,28 @@ func chineseCounting(n int) string {
 // Numeral writes n in the numeral system the ST_NumberFormat value
 // format names (ECMA-376 Part 1, 17.18.59), for a system other than
 // decimal, Roman, Latin and Cyrillic letters and English words, and
-// reports whether format names one; "" when the system has no form for
-// n, which then prints in decimal digits. The Word converter numbers its
-// lists, notes and fields by it, the presentation converter its
-// automatic numbering in the same systems.
+// reports whether format names one; in decimal digits where the system
+// has no form for n. japaneseDigitalTenThousand writes nothing from
+// 10,000, as Word prints it. The Word converter numbers its lists, notes
+// and fields by it, the presentation converter its automatic numbering
+// in the same systems.
+//
+// # Corpus evidence
+//
+//   - probe, docx: ea-numbering prints in Word japaneseDigitalTenThousand
+//     at 1000 as 一〇〇〇 and at 10000 as its full stop alone.
 func Numeral(n int, format string) (string, bool) {
-	if s, ok := cjkFormat(n, format); ok {
-		return s, true
+	if format == "japaneseDigitalTenThousand" && n >= 10_000 {
+		return "", true
 	}
-	return scriptFormat(n, format)
+	s, ok := cjkFormat(n, format)
+	if !ok {
+		s, ok = scriptFormat(n, format)
+	}
+	if ok && s == "" {
+		s = strconv.Itoa(n)
+	}
+	return s, ok
 }
 
 // scriptFormat writes n in the ST_NumberFormat format of 17.18.59 that is
