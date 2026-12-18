@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T08:44:15Z",
+  "captured_at": "2026-12-18T10:27:05Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -31619,8 +31619,8 @@
     "libreoffice/odt": {
       "features": {
         "diff": {
-          "matched": 186,
-          "mismatched": 5,
+          "matched": 187,
+          "mismatched": 4,
           "skipped": 4,
           "metrics": {
             "convert_error": 0,
@@ -32457,12 +32457,12 @@
               "text_f1": 1
             },
             "odfexport/ruby-position.odt": {
-              "layout": 0.6666,
+              "layout": 0.902,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.5714
+              "text_f1": 1
             },
             "odfexport/section-columns-separator.fodt": {
               "layout": 0.9965,
@@ -73264,12 +73264,12 @@
               "text_f1": 1
             },
             "ruby-align-position": {
-              "layout": 0.7964,
+              "layout": 0.9757,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6667,
-              "text_f1": 0.736
+              "strict": 1,
+              "text_f1": 0.8382
             },
             "th-line-break": {
               "layout": 0.9965,
