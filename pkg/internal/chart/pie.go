@@ -500,8 +500,9 @@ func (rd *renderer) officeInFrame(x, y, w, h float64) (float64, float64) {
 }
 
 // officeFrameInset is how far inside the chart's frame Excel keeps the box
-// of a pie label it sets outside, in points. The top is measured; the
-// other three sides take the same inset unmeasured.
+// of a pie label it sets outside, in points. The top is measured; no
+// print sets a label against the other three sides, which take the same
+// inset.
 //
 // # Corpus evidence
 //
@@ -509,6 +510,10 @@ func (rd *renderer) officeInFrame(x, y, w, h float64) (float64, float64) {
 //     names and x43's of 2 and 4 per cent, sectors at twelve o'clock: Excel
 //     stops their labels' boxes 5.8 pt under the frame's top, where the
 //     place past the rim would cross it.
+//   - probe, xlsx: x63's pies with a 6 per cent sector at twelve o'clock,
+//     its 10 pt name wrapped, in frames 7 columns by 12, 16 and 24 rows
+//     and 5 and 10 columns by 16 (65.3 to 141.5 pt in radius): the box
+//     stops 5.8 pt under the top in all five; at 14 pt, 6.6 pt.
 const officeFrameInset = 5.8
 
 // officeTiltedOutside returns the centre (x, y) of the box, w by h points,
