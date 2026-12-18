@@ -740,6 +740,12 @@ func TestFormat_ExcelDBNum(t *testing.T) {
 		{"[DBNum4][$-412]General", 12, "12"},
 		{"[DBNum1]General", 12, "12"},
 		{"[DBNum4][$-804]General", 12, "12"},
+		{"[DBNum1][$-804]General", 100000000, "一亿"},
+		{"[DBNum2][$-804]General", 100000000, "壹亿"},
+		{"[DBNum3][$-804]General", 100000000, "１亿"},
+		{"[DBNum1][$-404]General", 100000000, "一億"},
+		{"[DBNum2][$-411]General", 100000000, "壱億"},
+		{"[DBNum3][$-412]General", 100000000, "１億"},
 		{"[DBNum1][$-804]General", 1e20, "1E+20"},
 	} {
 		f, err := Parse(tc.code)

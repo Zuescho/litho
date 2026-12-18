@@ -71,8 +71,7 @@ func excelDBNum(level uint8, lcid uint16) (numeral.CJK, bool) {
 // with "." for its decimal point, in the numerals of the section's
 // [DBNum] tag: its whole part counted, zero as the set's zero, its
 // decimals digit by digit. g is returned as it is when the section has no
-// such numerals, and when g is in scientific notation or its whole part
-// past what the set counts.
+// such numerals, and when g is in scientific notation.
 func (s *section) dbnumGeneral(g string) string {
 	if s.dbnum == 0 || s.loc == nil {
 		return g
@@ -82,17 +81,25 @@ func (s *section) dbnumGeneral(g string) string {
 		return g
 	}
 	ip, fp, _ := strings.Cut(g, ".")
-	if !allDigits(ip) || !allDigits(fp) || len(ip) > 8 {
+	if !allDigits(ip) || !allDigits(fp) || len(ip) > 12 {
 		return g
 	}
-	n := 0
-	for i := range len(ip) {
-		n = n*10 + int(ip[i]-'0')
-	}
+	// The upper digits count the hundred millions, the lower eight the
+	// rest, each within an int of 32 bits.
+	split := max(len(ip)-8, 0)
+	hi, lo := decimalInt(ip[:split]), decimalInt(ip[split:])
 	var b strings.Builder
-	if n > 0 {
-		b.WriteString(set.Count(n))
-	} else {
+	if hi > 0 {
+		b.WriteString(set.Count(hi))
+		b.WriteString(hundredMillion(s.loc.lcid))
+		if lo > 0 && lo < 10_000_000 && set.Zero {
+			b.WriteString(set.Digits[0])
+		}
+	}
+	switch {
+	case lo > 0:
+		b.WriteString(set.Count(lo))
+	case hi == 0:
 		b.WriteString(set.Digits[0])
 	}
 	if len(fp) > 0 {
@@ -102,6 +109,33 @@ func (s *section) dbnumGeneral(g string) string {
 		}
 	}
 	return b.String()
+}
+
+// hundredMillion returns the unit of a hundred million Excel writes in
+// a [DBNum] number of the locale of Windows identifier lcid: 亿 in
+// simplified Chinese, 億 elsewhere. The numbers below it follow the unit
+// as they follow the unit of ten thousand.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x79-dbnum prints 100000000 in [DBNum1], [DBNum2] and
+//     [DBNum3] General under [$-804] as 一亿, 壹亿 and １亿; under [$-404] as
+//     一億, 壹億 and １億; under [$-411] as 一億, 壱億 and １億; under [$-412]
+//     as 一億, 壹億 and １億.
+func hundredMillion(lcid uint16) string {
+	if lcid == 0x0804 {
+		return "亿"
+	}
+	return "億"
+}
+
+// decimalInt returns the value of a string of at most nine ASCII digits.
+func decimalInt(digits string) int {
+	n := 0
+	for i := range len(digits) {
+		n = n*10 + int(digits[i]-'0')
+	}
+	return n
 }
 
 // allDigits reports a string of ASCII digits alone, "" included.
