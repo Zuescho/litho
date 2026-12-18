@@ -799,6 +799,7 @@ func TestAltChunk_DataPictures(t *testing.T) {
 		`<img src="` + wide + `">` +
 		`<img width="48" height="48" src="` + wide + `">` +
 		`<img style="width:96px" src="` + wide + `">` +
+		`<img width="96px" src="` + wide + `">` +
 		`<img height="16" src="` + wide + `">` +
 		`<img src="https://example.invalid/remote.png" width="48" height="48">` +
 		`<img src="data:image/png;base64,AAAA">` +
@@ -812,10 +813,10 @@ func TestAltChunk_DataPictures(t *testing.T) {
 		got = append(got, fmt.Sprintf("%vx%v", p.Style.Width.Value, p.Style.Height.Value))
 	}
 	// 96 pixels to the inch: 64 by 32 pixels are 48 by 24 points.
-	if want := "48x24 36x36 72x36 24x12"; strings.Join(got, " ") != want {
+	if want := "48x24 36x36 48x24 72x36 24x12"; strings.Join(got, " ") != want {
 		t.Errorf("pictures %v, want %v", got, want)
 	}
-	if len(pics) == 4 && pics[0].Picture != pics[1].Picture {
+	if len(pics) == 5 && pics[0].Picture != pics[1].Picture {
 		t.Error("one data: URL decoded twice")
 	}
 	if len(b.d.warnings) != 4 {

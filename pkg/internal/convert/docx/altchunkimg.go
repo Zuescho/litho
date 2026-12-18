@@ -35,9 +35,9 @@ var chunkPictureFormats = map[string]string{
 // image converts the img element n of an HTML chunk: a picture its src
 // carries as a base64 data: URL of a PNG, JPEG or GIF, inline where it
 // stands, as Word imports it. It is as wide and high as the img's width
-// and height (its attributes or its CSS), one scaled to keep the
-// picture's proportions when the other is not given, else the picture's
-// pixels at 96 to the inch. A src of any other URL is left out with a
+// and height attributes say, one scaled to keep the picture's
+// proportions when the other is not given, else the picture's pixels at
+// 96 to the inch; Word's import leaves a CSS width or height aside. A src of any other URL is left out with a
 // warning: no URL is fetched.
 //
 // The picture's bytes come from the chunk, itself at most
@@ -50,6 +50,10 @@ var chunkPictureFormats = map[string]string{
 //   - probe, docx: Word prints a 1-pixel PNG of width="48"
 //     height="48" as a 36-point square at the left margin, the text after
 //     it starting at its right edge.
+//   - probe, docx: altchunk-edges.docx, printed by Word for the web: a
+//     PNG of 64 by 32 pixels prints 48 by 24 points with no size given
+//     and with style="width:96px" alike; a GIF of width="20" height="10"
+//     prints 15 by 7.5 points.
 func (hb *htmlBody) image(n *dom.Node) {
 	src := strings.TrimSpace(attrOf(n, "src"))
 	if src == "" {
@@ -60,17 +64,15 @@ func (hb *htmlBody) image(n *dom.Node) {
 		return
 	}
 	width, height := pic.Width, pic.Height
-	if a, b := hb.css.styles(n); a != nil {
-		w, wok := movedLength(a.Width, b.Width)
-		h, hok := movedLength(a.Height, b.Height)
-		switch {
-		case wok && hok:
-			width, height = float64(w)/20, float64(h)/20
-		case wok && pic.Width > 0:
-			width, height = float64(w)/20, float64(w)/20*pic.Height/pic.Width
-		case hok && pic.Height > 0:
-			width, height = float64(h)/20*pic.Width/pic.Height, float64(h)/20
-		}
+	w, wok := pixelsAttr(attrOf(n, "width"))
+	h, hok := pixelsAttr(attrOf(n, "height"))
+	switch {
+	case wok && hok:
+		width, height = w, h
+	case wok && pic.Width > 0:
+		width, height = w, w*pic.Height/pic.Width
+	case hok && pic.Height > 0:
+		width, height = h*pic.Width/pic.Height, h
 	}
 	emu := func(v float64) string {
 		// fits int64: clamped to the longest page side.
@@ -161,4 +163,24 @@ func (d *document) chunkPicture(src string) (*layout.Picture, string) {
 	}
 	d.pictures[key] = pic
 	return pic, key
+}
+
+// pixelsAttr returns the length in points of the HTML dimension v, a
+// number of CSS pixels (HTML Standard, 2.3.4.4), and whether v is one: a
+// percentage or no number is not. It is clamped to the longest page
+// side.
+func pixelsAttr(v string) (float64, bool) {
+	v = strings.TrimSpace(v)
+	end := strings.IndexFunc(v, func(r rune) bool { return (r < '0' || r > '9') && r != '.' })
+	if end < 0 {
+		end = len(v)
+	}
+	if end < len(v) && v[end] == '%' {
+		return 0, false
+	}
+	px, err := strconv.ParseFloat(v[:end], 64)
+	if err != nil || px <= 0 {
+		return 0, false
+	}
+	return min(px*0.75, office.MaxPageSide), true
 }
