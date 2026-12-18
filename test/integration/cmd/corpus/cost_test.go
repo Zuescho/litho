@@ -128,8 +128,14 @@ const costAllocObjectsAgree = 32
 
 // TestCostAllocRunsAgree runs the noisiest small rows in the allocation
 // pass's environment and checks that the child kept the collector off and
-// that its runs allocate the same to within [costAllocObjectsAgree].
+// that its runs allocate the same to within [costAllocObjectsAgree]. The
+// child is this test binary: under the race detector, whose scheduler
+// picks goroutines at random, its runs differ by thousands of objects, and
+// no reading is ever taken from such a build.
 func TestCostAllocRunsAgree(t *testing.T) {
+	if raceEnabled {
+		t.Skip("the race detector's scheduler is random: allocation runs do not agree")
+	}
 	t.Chdir(filepath.Join("..", "..", "..", ".."))
 
 	fonts, err := fixtureFontDirs(fixtureFontsRoot(), diffFontsTarget)
