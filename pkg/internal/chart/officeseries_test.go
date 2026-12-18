@@ -355,9 +355,8 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 	if cy, want := b.Y+b.Height/2, room.Y+room.Height/2; math.Abs(cy-want) > 0.05 {
 		t.Errorf("pie's middle at %.2f, want the room's %.2f", cy, want)
 	}
-	// A workbook's pie labelled at the default takes officeLabelledShare
-	// of that room about its middle (officeLabelledPie); a document's
-	// keeps LibreOffice's layout.
+	// A workbook's or a document's pie labelled at the default takes
+	// officeLabelledShare of that room about its middle (officeLabelledPie).
 	for _, word := range []bool{false, true} {
 		c.Word = word
 		c.Groups[0].Series[0].Labels = Labels{ShowPercent: true, Style: TextStyle{Size: 10, Color: typeset.Black}}
@@ -368,7 +367,7 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 		}
 		lb := union(drawnBounds(top[0]), drawnBounds(rim[0]))
 		shared := math.Abs(lb.Width-officeLabelledShare*room.Width) < 0.05 && math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) < 0.05
-		if shared == word {
+		if !shared {
 			t.Errorf("word %v: labelled pie %.2f wide, middle at %.2f; the share gives %.2f at %.2f", word, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
 		}
 	}
@@ -385,6 +384,63 @@ func TestRender_Office3DPieLayout(t *testing.T) {
 		lb := union(drawnBounds(top[0]), drawnBounds(rim[0]))
 		if math.Abs(lb.Width-officeLabelledShare*room.Width) > 0.05 || math.Abs(lb.Y+lb.Height/2-(room.Y+room.Height/2)) > 0.05 {
 			t.Errorf("presentation, %v pt: labelled pie %.2f wide, middle at %.2f; want %.2f at %.2f", size, lb.Width, lb.Y+lb.Height/2, officeLabelledShare*room.Width, room.Y+room.Height/2)
+		}
+	}
+}
+
+// TestRender_WordCameraPieLabels holds a document's three-dimensional
+// pie, seen without perspective, to wordPieLabel: centred labels
+// officeCentreReach of the radius out along their sector's middle in the
+// pie's plane; at best fit, the label of a large sector inside its top
+// face and that of a sector too small for it outside the pie (wordFit).
+func TestRender_WordCameraPieLabels(t *testing.T) {
+	const size = 10
+	view := &View3D{RotX: 30, Depth: 100, Perspective: 0}
+	for _, pl := range []LabelPlacement{LabelCenter, LabelBestFit} {
+		a, b := 3.0, 1.0
+		if pl == LabelBestFit {
+			a = 99
+		}
+		s := &Series{Values: Data{Values: nums(a, b), Cached: true}, Fill: &Paint{Color: red},
+			Labels: Labels{ShowValue: true, Placement: pl, Style: TextStyle{Size: size, Color: typeset.Black}}}
+		c := &Chart{Rules: OfficeRules, Word: true, View3D: view, Groups: []*Group{{Kind: Pie, ThreeD: true, XAxis: -1, YAxis: -1, Series: []*Series{s}}}}
+		frags := Render(context.Background(), ahem(t), c, typeset.Rect{Width: 300, Height: 200})
+		_, _, _, labels := officePieGeometry(frags, size)
+		var face typeset.Rect
+		for i, p := range paths(frags, red) {
+			if i == 0 {
+				face = drawnBounds(p)
+			} else {
+				face = union(face, drawnBounds(p))
+			}
+		}
+		cx, cy, r, tilt := face.X+face.Width/2, face.Y+face.Height/2, face.Width/2, face.Height/face.Width
+		// The first sector turns clockwise from twelve o'clock; its middle
+		// and the second's, as angles from three o'clock, y up.
+		big, small := math.Pi/2-math.Pi*a/(a+b), math.Pi/2-math.Pi*(2*a+b)/(a+b)
+		in := func(p [2]float64) float64 {
+			dx, dy := (p[0]-cx)/r, (p[1]-cy)/(r*tilt)
+			return math.Hypot(dx, dy)
+		}
+		switch pl {
+		case LabelCenter:
+			for _, k := range []struct {
+				text string
+				a    float64
+			}{{"3", big}, {"1", small}} {
+				got, ok := labels[k.text]
+				wx, wy := cx+officeCentreReach*r*math.Cos(k.a), cy-officeCentreReach*r*math.Sin(k.a)*tilt
+				if !ok || math.Hypot(got[0]-wx, got[1]-wy) > 0.5 {
+					t.Errorf("centred label %q at %v, want (%.2f, %.2f)", k.text, got, wx, wy)
+				}
+			}
+		default:
+			if got, ok := labels["99"]; !ok || in(got) > 1 {
+				t.Errorf("best-fit label of 99 per cent at %v, %.2f of the radius out; want it inside", got, in(got))
+			}
+			if got, ok := labels["1"]; !ok || in(got) < 1 {
+				t.Errorf("best-fit label of 1 per cent at %v, %.2f of the radius out; want it outside", got, in(got))
+			}
 		}
 	}
 }

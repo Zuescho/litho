@@ -139,8 +139,8 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 // labels (officePie, officePieRoom for a three-dimensional one), a flat
 // one with labels in a presentation (powerPointPie), or one whose labels
 // Office sizes it for (officeLabelledPie) or keeps at its unlabelled size
-// (officeInsidePie). Other labelled pies, Word's labelled
-// three-dimensional pies and radar charts keep LibreOffice's layout.
+// (officeInsidePie). Other labelled pies and radar charts keep
+// LibreOffice's layout.
 //
 // # Corpus evidence
 //
@@ -167,6 +167,11 @@ func (rd *renderer) office() bool { return rd.c.Rules == OfficeRules }
 //     four exploded pies within 0.89 to 1.74 pt, against 1.63 to 2.52.
 //   - litho/docx: charts-pie-doughnut's three-dimensional pie: outline
 //     8.2 to 7.0 pt rms from the reference's.
+//   - probe, docx: d65-docx-pie-labels' 25 labelled three-dimensional pies,
+//     Word, legends at each side and none, perspective 0 to 120: litho's
+//     silhouettes lie within 0.1 to 0.5 pt of the print's on each side
+//     (1.3 to 1.4 for the exploded ones), where LibreOffice's layout missed
+//     them by 2.7 to 40.4 pt.
 func (rd *renderer) officeLayout() bool {
 	if rd.laidOut == 0 {
 		rd.laidOut = 1
@@ -187,7 +192,7 @@ func (rd *renderer) findOfficeLayout() bool {
 	g0 := c.Groups[0]
 	if g0.Kind == Pie || g0.Kind == Doughnut {
 		if rd.pieView(g0) != nil {
-			return !rd.pieLabelled(g0) || rd.officeLabelledPie(g0)
+			return !rd.pieLabelled(g0) || rd.officeLabelledPie(g0) || rd.officeInsidePie(g0)
 		}
 		return !rd.pieLabelled(g0) || c.PowerPoint || rd.officeLabelledPie(g0) || rd.officeInsidePie(g0)
 	}
@@ -217,11 +222,10 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 // workbook, a document or, three-dimensional, a presentation that Office
 // draws at officeLabelledShare of the pie its frame leaves an unlabelled
 // one, centred where that one is: every label the file does not place
-// stands at best fit, at the kind's default or, on a flat pie, outside
-// its end, and one at least does. A label the file places takes no room.
-// Pies of pie and bars of pie keep their own layout, a presentation's
-// flat pies theirs (powerPointPie), Word's three-dimensional pies
-// LibreOffice's.
+// stands at best fit, at the kind's default or, on a flat pie or in a
+// document, outside its end, and one at least does. A label the file
+// places takes no room. Pies of pie and bars of pie keep their own
+// layout, a presentation's flat pies theirs (powerPointPie).
 //
 // # Corpus evidence
 //
@@ -250,9 +254,14 @@ func (rd *renderer) pieLabelled(g *Group) bool {
 //     fit, spans 342.7 to 477.0 pt down the slide in PowerPoint; the
 //     share gives 343.5 to 476.7, where LibreOffice's layout gave 349.2
 //     to 482.1.
+//   - probe, docx: d65-docx-pie-labels' three-dimensional pies, Word, best
+//     fit and outside the end, beside a right or left legend: 120.9 pt
+//     wide, 0.858 of the 140.9 of the same pies with centred labels, 182.9
+//     over a bottom or top legend and with none; the share gives 121.2 and
+//     182.3.
 func (rd *renderer) officeLabelledPie(g *Group) bool {
 	c := rd.c
-	if !rd.office() || (c.PowerPoint && rd.pieView(g) == nil) || g.OfPie != nil || (c.Word && rd.pieView(g) != nil) {
+	if !rd.office() || (c.PowerPoint && rd.pieView(g) == nil) || g.OfPie != nil {
 		return false
 	}
 	series := g.Series
@@ -268,7 +277,7 @@ func (rd *renderer) officeLabelledPie(g *Group) bool {
 			}
 			switch {
 			case lb.Placement == LabelAuto || lb.Placement == LabelBestFit:
-			case lb.Placement == LabelOutsideEnd && rd.pieView(g) == nil:
+			case lb.Placement == LabelOutsideEnd && (rd.pieView(g) == nil || c.Word):
 			default:
 				return false
 			}
@@ -278,10 +287,11 @@ func (rd *renderer) officeLabelledPie(g *Group) bool {
 	return sized
 }
 
-// officeInsidePie reports a labelled flat pie group g of a workbook or a
-// document whose labels all stand inside their sectors, centred or at
-// their inside end: Excel draws it as large as the same pie unlabelled
-// (officePie).
+// officeInsidePie reports a labelled pie group g of a workbook or a
+// document, flat or, in a document, three-dimensional, whose labels all
+// stand inside their sectors, centred or at their inside end: Excel and
+// Word draw it as large as the same pie unlabelled (officePie,
+// officePieRoom).
 //
 // # Corpus evidence
 //
@@ -289,9 +299,12 @@ func (rd *renderer) officeLabelledPie(g *Group) bool {
 //     centred, at the inside end and unlabelled, in frames 7 columns by
 //     16 rows, prints 210.4 pt across in Excel all three times; LibreOffice's
 //     layout gave the labelled ones 212.5.
+//   - probe, docx: d65-docx-pie-labels' three-dimensional pies, Word,
+//     centred and at the inside end, beside a right legend: 140.9 pt wide
+//     at perspective 0 and 30; the unlabelled pie's room gives 140.9.
 func (rd *renderer) officeInsidePie(g *Group) bool {
 	c := rd.c
-	if !rd.office() || c.PowerPoint || g.Kind != Pie || g.OfPie != nil || rd.pieView(g) != nil || len(g.Series) == 0 {
+	if !rd.office() || c.PowerPoint || g.Kind != Pie || g.OfPie != nil || (rd.pieView(g) != nil && !c.Word) || len(g.Series) == 0 {
 		return false
 	}
 	s := g.Series[0]

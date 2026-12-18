@@ -82,6 +82,11 @@ type pieLabel struct {
 	plane bool
 	// parts counts the label's parts, the lines it takes unwrapped.
 	parts int
+	// cam is the camera of a three-dimensional pie Office draws
+	// (pie3D.fit), nil otherwise, and ex how far its sector is moved out,
+	// in radii.
+	cam *pie3D
+	ex  float64
 }
 
 // pies draws a pie or doughnut group into plot: the sectors of the first
@@ -302,6 +307,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 				l.depth = float64(t.rim * r)
 				if t.cam.turned {
 					l.depth = t.wall
+					l.cam, l.ex = t, ex/r
 				}
 				l.plane = t.perspective == 0
 			}
@@ -766,6 +772,10 @@ func (rd *renderer) powerPointBestFit(lb Labels) bool {
 //     Excel's places outside the pie: offset from the outside place they
 //     print 6.5 pt from Excel's in all, offset from a place inside 441.9.
 func (rd *renderer) placePieLabel(l pieLabel) {
+	if rd.wordCamera(l) {
+		rd.wordPieLabel(l)
+		return
+	}
 	w, h := l.b.rotated()
 	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
 	if l.tilt > 0 {
@@ -981,6 +991,259 @@ func (rd *renderer) officeLeader(px, py, lx, ly, w float64) {
 	}
 	ops := polyline([]typeset.Point{{X: px, Y: py}, {X: stub, Y: ly}, {X: end, Y: ly}}, false)
 	rd.emit(&typeset.Path{Ops: ops, Stroke: (&Stroke{Color: typeset.Black, Width: officeLeaderWidth}).compose()})
+}
+
+// wordCamera reports a label l of a three-dimensional pie in a document
+// that Word sets on its camera's drawing (wordPieLabel): one the file does
+// not place.
+func (rd *renderer) wordCamera(l pieLabel) bool {
+	return rd.office() && rd.c.Word && l.cam != nil && l.r0 == 0 && l.lb.Layout == nil
+}
+
+// wordPieLabel draws label l of a three-dimensional pie in a document as
+// Word sets it on the pie its camera draws: a centred label officeCentreReach
+// of the radius out in the pie's plane; a label at the inside end where its
+// box, taken in the plane at the face's tilt, reaches the rim along the
+// sector's middle; one outside the end officeOutsideGap past the rim along
+// the middle's direction on the page (wordOutside); a best-fit label inside
+// where its box fits the sector's top face (wordFit), else with its corner
+// on the rim (wordBeside).
+//
+// # Corpus evidence
+//
+//   - probe, docx: d65-docx-pie-labels' five-sector pies, labels of name and
+//     percent: centred labels print 0.49 to 0.50 of the middle's length out
+//     on the page at perspective 0 and 30, where LibreOffice's 0.6 is; at
+//     the inside end their boxes reach the rim along the middle within 0.5
+//     pt in the plane; outside the end within 0.6 to 2.7 pt of wordOutside's
+//     place on the right and 3.4 to 5.0 on the left (Strong 8 per cent's box
+//     stopped by the frame).
+func (rd *renderer) wordPieLabel(l pieLabel) {
+	w, h := l.b.rotated()
+	t := l.cam
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	u, v, top := float64(l.ex*c), float64(l.ex*s), t.slab/2
+	var x, y float64
+	switch l.lb.Placement {
+	case LabelCenter:
+		p := t.point(u+float64(officeCentreReach*c), v+float64(officeCentreReach*s), top)
+		x, y = p.X, p.Y
+	case LabelInsideEnd:
+		// The box in the plane: its height over the face's tilt, in radii.
+		d := 1 - (float64(math.Abs(c)*w/2)+float64(math.Abs(s)*h/2/t.tilt))/t.r
+		p := t.point(u+float64(d*c), v+float64(d*s), top)
+		x, y = p.X, p.Y
+	case LabelOutsideEnd:
+		x, y = rd.wordOutside(l, w, h)
+	case LabelAuto, LabelBestFit, LabelInsideBase, LabelAbove, LabelBelow, LabelLeft, LabelRight:
+		var ok bool
+		if x, y, ok = wordFit(l, w, h); !ok {
+			x, y = rd.wordBeside(l, w, h)
+		}
+	}
+	rd.labelFrame(l.b, l.lb, x, y)
+}
+
+// wordRim returns the page point of the rim of l's sector on its middle,
+// at its top on the pie's back half and at the foot of its side on the
+// front, and the unit direction the middle takes there on the page.
+func wordRim(l pieLabel) (p typeset.Point, dx, dy float64) {
+	t := l.cam
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	u, v, top := float64(l.ex*c), float64(l.ex*s), t.slab/2
+	o, rim := t.point(u, v, top), t.point(u+c, v+s, top)
+	dx, dy = rim.X-o.X, rim.Y-o.Y
+	n := detmath.Hypot(dx, dy)
+	if n > 0 {
+		dx, dy = dx/n, dy/n
+	}
+	if s < 0 {
+		rim = t.point(u+c, v+s, -top)
+	}
+	return rim, dx, dy
+}
+
+// wordOutside returns the centre of the box, w by h points, of a label l
+// that Word sets outside the end of its sector: past the rim (wordRim)
+// along the middle's direction on the page, its corner or edge facing the
+// pie officeOutsideGap away, counted with one line of the label, and kept
+// wordFrameInset inside the chart's frame.
+func (rd *renderer) wordOutside(l pieLabel, w, h float64) (float64, float64) {
+	p, dx, dy := wordRim(l)
+	line := h
+	if k := len(l.b.lines); k > 0 {
+		line = h / float64(k)
+	}
+	g := officeOutsideGap(l.cam.r, line)
+	return rd.wordInFrame(p.X+float64(dx*(float64(w/2)+g)), p.Y+float64(dy*(float64(h/2)+g)), w, h)
+}
+
+// wordBeside returns the centre of the box, w by h points, of a best-fit
+// label l that Word sets outside its sector: its corner facing the pie on
+// the rim (wordRim), on the side the middle faces, kept wordFrameInset
+// inside the chart's frame.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d65-docx-pie-labels' best-fit labels outside, leader
+//     lines off: the box's corner facing the pie within 0.7 to 2.7 pt of
+//     the rim's point on the sector's middle, at its top on the back half
+//     and at the foot of the side in front.
+func (rd *renderer) wordBeside(l pieLabel, w, h float64) (float64, float64) {
+	p, dx, dy := wordRim(l)
+	x, y := p.X+float64(math.Copysign(w/2, dx)), p.Y+float64(math.Copysign(h/2, dy))
+	return rd.wordInFrame(x, y, w, h)
+}
+
+// wordInFrame returns the centre (x, y) of a box w by h points moved the
+// least that keeps it wordFrameInset inside each edge of the chart's frame.
+func (rd *renderer) wordInFrame(x, y, w, h float64) (float64, float64) {
+	pg := rd.page
+	fit := func(v, half, lo, size float64) float64 {
+		a, b := lo+wordFrameInset+half, lo+size-wordFrameInset-half
+		if a > b {
+			return lo + float64(size/2)
+		}
+		return math.Max(a, math.Min(v, b))
+	}
+	return fit(x, w/2, pg.X, pg.Width), fit(y, h/2, pg.Y, pg.Height)
+}
+
+// wordFrameInset is how far inside the chart's frame Word keeps the box
+// of a pie label it sets outside, in points.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d65-docx-pie-labels' "Strong 8%" outside the left of
+//     pies 121 pt across, at the end and at best fit: its box stops 3.3 and
+//     3.9 pt inside the frame's left edge, where the rule's place lies past
+//     it.
+const wordFrameInset = 3.5
+
+// wordFit returns the centre of the box, w by h points, of a best-fit
+// label l that Word keeps inside its sector's top face on the page, and
+// whether it does: the box goes where it reaches officeRimInset inside the
+// face along the sector's middle when it stands there wordFitMargin inside
+// the sector, else where it stands deepest inside the sector, if that is
+// wordFitMargin; otherwise it goes outside.
+//
+// # Corpus evidence
+//
+//   - probe, docx: d65-docx-pie-labels' five-sector pies 121 and 182 pt
+//     across, best fit: the labels Word keeps inside stand 1.1 to 10.4 pt
+//     inside their sector's top face where they fit deepest, those it sets
+//     outside 0.3 pt inside or past it; the 39 per cent sector's label goes
+//     inside at perspective 30, outside at 0, the 23 per cent one the
+//     reverse, as perspective swells the pie's front. On the large pies the
+//     labels stand at the rim's reach (2.2 to 3.4 pt from it), on the small
+//     ones where they fit deepest (1.9 and 2.3 pt).
+func wordFit(l pieLabel, w, h float64) (float64, float64, bool) {
+	t := l.cam
+	c, s := detmath.Cos(l.mid), detmath.Sin(l.mid)
+	u, v, top := float64(l.ex*c), float64(l.ex*s), t.slab/2
+	lo, hi := l.mid-l.half, l.mid+l.half
+	n := numeric.ClampInt(math.Ceil((hi-lo)/(2*math.Pi/pieRingSteps)), 1, pieRingSteps)
+	sector := make([]typeset.Point, 0, n+2)
+	for i := range n + 1 {
+		sn, cs := detmath.Sincos(lo + float64((hi-lo)*float64(i)/float64(n)))
+		sector = append(sector, t.point(u+cs, v+sn, top))
+	}
+	sector = append(sector, t.point(u, v, top))
+	margin := func(x, y float64) float64 {
+		m := math.Inf(1)
+		for _, k := range [4][2]float64{{-1, -1}, {-1, 1}, {1, -1}, {1, 1}} {
+			m = math.Min(m, polygonDepth(sector, x+float64(k[0]*w/2), y+float64(k[1]*h/2)))
+		}
+		return m
+	}
+	// Along the middle, from the rim in, the first place whose box stands
+	// officeRimInset inside the rim.
+	for i := wordFitSteps; i >= 0; i-- {
+		f := float64(i) / wordFitSteps
+		p := t.point(u+float64(f*c), v+float64(f*s), top)
+		if m, rim := margin(p.X, p.Y), wordRimDepth(t, u, v, top, p.X, p.Y, w, h); rim >= officeRimInset {
+			if m >= wordFitMargin {
+				return p.X, p.Y, true
+			}
+			break
+		}
+	}
+	// Where the box stands deepest: a grid over the sector, then finer.
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, q := range sector {
+		x0, y0, x1, y1 = math.Min(x0, q.X), math.Min(y0, q.Y), math.Max(x1, q.X), math.Max(y1, q.Y)
+	}
+	bx, by, best := 0.0, 0.0, math.Inf(-1)
+	for y := y0; y <= y1; y += wordFitGrid {
+		for x := x0; x <= x1; x += wordFitGrid {
+			if m := margin(x, y); m > best {
+				bx, by, best = x, y, m
+			}
+		}
+	}
+	for step := wordFitGrid / 2; step >= wordFitGrid/8; step /= 2 {
+		cx, cy := bx, by
+		for _, d := range [8][2]float64{{-1, -1}, {-1, 0}, {-1, 1}, {0, -1}, {0, 1}, {1, -1}, {1, 0}, {1, 1}} {
+			x, y := cx+float64(d[0]*step), cy+float64(d[1]*step)
+			if m := margin(x, y); m > best {
+				bx, by, best = x, y, m
+			}
+		}
+	}
+	return bx, by, best >= wordFitMargin
+}
+
+// wordRimDepth returns how far inside the rim of the top face, about the
+// point (u, v), the box w by h points centred at (x, y) stands, in points
+// on the page: the least of its corners', each measured along the face's
+// radius through it.
+func wordRimDepth(t *pie3D, u, v, top, x, y, w, h float64) float64 {
+	o := t.point(u, v, top)
+	m := math.Inf(1)
+	for _, k := range [4][2]float64{{-1, -1}, {-1, 1}, {1, -1}, {1, 1}} {
+		px, py := x+float64(k[0]*w/2), y+float64(k[1]*h/2)
+		// The rim's point the corner's direction from the middle meets,
+		// sought on the rim by its angle in the plane.
+		a := detmath.Atan2(-(py-o.Y)/t.tilt, px-o.X)
+		sn, cs := detmath.Sincos(a)
+		r := t.point(u+cs, v+sn, top)
+		m = math.Min(m, detmath.Hypot(r.X-o.X, r.Y-o.Y)-detmath.Hypot(px-o.X, py-o.Y))
+	}
+	return m
+}
+
+// wordFitMargin is how far inside its sector's top face a best-fit label's
+// box must stand for Word to keep it inside (wordFit), in points.
+// wordFitSteps is how many places along the sector's middle wordFit tries,
+// wordFitGrid the step of its grid, in points.
+const (
+	wordFitMargin = 0.7
+	wordFitSteps  = 100
+	wordFitGrid   = 1.0
+)
+
+// polygonDepth returns how far inside the closed polygon ps the point (x,
+// y) stands, in points: its distance from the nearest edge, negative
+// outside.
+func polygonDepth(ps []typeset.Point, x, y float64) float64 {
+	in := false
+	d := math.Inf(1)
+	for i := range ps {
+		a, b := ps[i], ps[(i+len(ps)-1)%len(ps)]
+		if (a.Y > y) != (b.Y > y) && x < a.X+float64((y-a.Y)*(b.X-a.X))/(b.Y-a.Y) {
+			in = !in
+		}
+		dx, dy := b.X-a.X, b.Y-a.Y
+		k := 0.0
+		if l := float64(dx*dx) + float64(dy*dy); l > 0 {
+			k = math.Max(0, math.Min(1, (float64((x-a.X)*dx)+float64((y-a.Y)*dy))/l))
+		}
+		d = math.Min(d, detmath.Hypot(x-a.X-float64(k*dx), y-a.Y-float64(k*dy)))
+	}
+	if !in {
+		return -d
+	}
+	return d
 }
 
 // radar draws a radar group into avail: a spoke per category clockwise
