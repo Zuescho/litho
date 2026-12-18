@@ -61,6 +61,9 @@ type settings struct {
 	// balanceSpaces is set by balanceSingleByteDoubleByteWidth with
 	// useFELayout (17.15.3.1, 17.15.3.3): [document.balancedSpaces].
 	balanceSpaces bool
+	// cellGrid is adjustLineHeightInTable (17.15.3.1): the lines of a
+	// table cell lie on the section's line grid ([document.onGrid]).
+	cellGrid bool
 	// balanceWidth is balanceSingleByteDoubleByteWidth (17.15.3.1), with
 	// or without useFELayout: [css.Style.WideLetterSpacing].
 	balanceWidth bool
@@ -468,6 +471,9 @@ func (d *document) readSettings(root *ooxml.Element) {
 		d.settings.compressPunct = true
 	}
 	compat := root.Child(w, "compat")
+	if b := compat.Child(w, "adjustLineHeightInTable"); b != nil {
+		d.settings.cellGrid = ooxml.Toggle(b)
+	}
 	if b := compat.Child(w, "balanceSingleByteDoubleByteWidth"); b != nil {
 		d.settings.balanceWidth = ooxml.Toggle(b)
 	}

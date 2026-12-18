@@ -1080,7 +1080,7 @@ func (d *document) paraStyle(pp paraProps, mark runProps) (css.Style, float64) {
 	if rule == css.LineRuleMultiple {
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: lineMult}
 	}
-	if d.linePitch > 0 && rule != css.LineRuleExact && (pp.snapToGrid == nil || *pp.snapToGrid) {
+	if d.onGrid() && rule != css.LineRuleExact && (pp.snapToGrid == nil || *pp.snapToGrid) {
 		d.snapLines(st, d.linePitch, lineMult)
 	}
 	st.TextDecoration = 0
@@ -2615,4 +2615,27 @@ func runAlign(val *string) css.RunAlign {
 		return css.RunAlignBottom
 	}
 	return css.RunAlignBaseline
+}
+
+// onGrid reports whether the lines of the paragraph being built lie on
+// the section's line grid (17.6.5 docGrid): there is one, and the
+// paragraph is outside a table cell or the document sets
+// adjustLineHeightInTable (17.15.3.1), which puts the lines of cells on
+// it too. A cell's characters keep to the character grid either way.
+//
+// # Corpus evidence
+//
+//   - probe, docx: grid-cell (compatibility mode 15, no
+//     adjustLineHeightInTable), six lines of MS Mincho 10.5 in a one-cell
+//     table under a lines grid of 18 and under a linesAndChars grid of 18
+//     with charSpace 2048: Word sets them 13.5 to 14.5 points apart, off
+//     the grid, in a tbRl, a btLr and a horizontal cell alike, and the
+//     lines before and after the table 18 apart; under linesAndChars the
+//     cell's characters take the grid's widened pitch, as in the body.
+//   - probe, docx: rv-cell-grid and rv-cell, a tbRl cell of ruby lines
+//     of MS Mincho 10.5, 14 and 20 with a lines grid of 18 and without:
+//     Word sets every column of the eleven pages at the same x in both,
+//     14.0 points apart for the 10.5-point lines.
+func (d *document) onGrid() bool {
+	return d.linePitch > 0 && (d.inCell == 0 || d.settings.cellGrid)
 }

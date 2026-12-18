@@ -1059,31 +1059,37 @@ func TestSections_SpacingInLinesCountsTheGrid(t *testing.T) {
 	}
 }
 
-// TestSections_VerticalCellOffGrid lays the paragraphs of a tbRl table
-// cell off the section's line grid ([cellOffGrid]), and those of a
-// horizontal cell and of the body on it.
-func TestSections_VerticalCellOffGrid(t *testing.T) {
+// TestSections_CellsOffGrid lays the paragraphs of table cells of every
+// text direction off the section's line grid, and the body's on it
+// ([document.onGrid]), unless adjustLineHeightInTable puts the cells on
+// it too.
+func TestSections_CellsOffGrid(t *testing.T) {
 	t.Parallel()
 	cell := func(dir, text string) string {
 		return `<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/>` + dir + `</w:tcPr><w:p><w:r><w:t>` + text + `</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
 	}
-	body := `<w:p><w:r><w:t>body</w:t></w:r></w:p>` + cell(`<w:textDirection w:val="tbRl"/>`, "vertical") + cell(``, "horizontal") +
+	body := `<w:p><w:r><w:t>body</w:t></w:r></w:p>` + cell(`<w:textDirection w:val="tbRl"/>`, "tbRl") + cell(`<w:textDirection w:val="btLr"/>`, "btLr") + cell(``, "horizontal") +
 		`<w:p><w:r><w:t>after</w:t></w:r></w:p><w:sectPr><w:docGrid w:type="lines" w:linePitch="360"/></w:sectPr>`
-	want := map[string]float64{"body": 18, "vertical": 0, "horizontal": 18, "after": 18}
-	ps := role(build(t, body, nil).root, "P")
-	if len(ps) < len(want) {
-		t.Fatalf("%d paragraphs", len(ps))
-	}
-	for _, p := range ps {
-		text := textOf(p)
-		if w, ok := want[text]; ok {
-			if p.Style.GridPitch != w {
-				t.Errorf("%s: grid pitch %v, want %v", text, p.Style.GridPitch, w)
+	for _, tc := range []struct {
+		name  string
+		files map[string]string
+		cells float64
+	}{
+		{"default", nil, 0},
+		{"adjustLineHeightInTable", map[string]string{"word/settings.xml": `<w:settings ` + nsDecl + `><w:compat><w:adjustLineHeightInTable/></w:compat></w:settings>`}, 18},
+	} {
+		want := map[string]float64{"body": 18, "tbRl": tc.cells, "btLr": tc.cells, "horizontal": tc.cells, "after": 18}
+		for _, p := range role(build(t, body, tc.files).root, "P") {
+			text := textOf(p)
+			if w, ok := want[text]; ok {
+				if p.Style.GridPitch != w {
+					t.Errorf("%s: %s: grid pitch %v, want %v", tc.name, text, p.Style.GridPitch, w)
+				}
+				delete(want, text)
 			}
-			delete(want, text)
 		}
-	}
-	if len(want) > 0 {
-		t.Errorf("paragraphs not found: %v", want)
+		if len(want) > 0 {
+			t.Errorf("%s: paragraphs not found: %v", tc.name, want)
+		}
 	}
 }
