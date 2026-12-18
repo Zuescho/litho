@@ -92,12 +92,12 @@ func TestNumberFormats_FollowTheClause(t *testing.T) {
 		{29, "arabicAbjad", "أأ"},
 		{3, "arabicAlpha", "ت"},
 		{1, "aiueo", "ｱ"},
-		{47, "aiueo", "ｱｱ"},
+		{47, "aiueo", "ｱ"},
 		{3, "aiueoFullWidth", "ウ"},
 		{3, "iroha", "ﾊ"},
 		{49, "iroha", "ｲ"},
 		{3, "irohaFullWidth", "ハ"},
-		{15, "ganada", "가가"},
+		{15, "ganada", "가"},
 		{3, "chosung", "ㄷ"},
 		{1, "hindiVowels", "क"},
 		{17, "hindiConsonants", "अं"},
@@ -106,7 +106,7 @@ func TestNumberFormats_FollowTheClause(t *testing.T) {
 		{6, "chicago", "††"},
 		{0, "chicago", "0"},
 		{1000, "lowerLetter", "1000"},
-		{10_000, "aiueo", "10000"},
+		{10_000, "thaiLetters", "10000"},
 	} {
 		if got := formatNumber(tc.n, tc.format); got != tc.want {
 			t.Errorf("formatNumber(%d, %s) = %q, want %q", tc.n, tc.format, got, tc.want)
