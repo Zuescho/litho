@@ -904,7 +904,12 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			}
 			narrow := d.narrow
 			d.narrow = c.col < len(widened) && slices.Contains(widened[c.col:min(c.col+span, len(widened))], true)
+			vertical := d.vertical
+			if cp.textDir != "" {
+				d.vertical = cellTextDirection(cp.textDir) != ""
+			}
 			bs := d.blocks(s, cc, c.xml, depth+1)
+			d.vertical = vertical
 			if last && !floating && len(bs) > 0 && keptWithNext(bs[0]) {
 				keepsNext = true
 			}

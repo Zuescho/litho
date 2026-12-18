@@ -198,6 +198,10 @@ type document struct {
 	// footnoteNumber and endnoteNumber count the footnotes and endnotes
 	// numbered so far.
 	footnoteNumber, endnoteNumber int
+	// vertical reports that the text being built is set in vertical lines:
+	// those of its section ([sectionWritingMode]) or of the table cell
+	// that holds it ([cellTextDirection]).
+	vertical bool
 	// noteSect is the section properties of the section whose body is
 	// being built, nil outside the body, and noteSects its index;
 	// footSect and endSect the section the last footnote and endnote

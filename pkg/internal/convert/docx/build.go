@@ -1824,6 +1824,9 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	if boolOf(props.twoLines) && !hidden && !s.hiding() && d.twoLines(s, rp, r, props, ps, lineMult, st, lang, sink) {
 		return
 	}
+	if boolOf(props.combine) && !d.vertical && !hidden && !s.hiding() && d.turnedRun(r, props, ps, st, lang, sink) {
+		return
+	}
 	el := &layout.Node{Kind: layout.Element, Style: st}
 	var buf runPieces
 	// csSt is the style of the text of a run marked cs or rtl, complex
@@ -2295,6 +2298,55 @@ func (d *document) twoLines(s *story, rp resolvedPara, r *ooxml.Element, props r
 		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: bs, Text: pair[1]})
 	}
 	el.ActualText = pair[0] + string(all) + pair[1]
+	sink.markRun(el, props, ps)
+	sink.add(el)
+	return true
+}
+
+// turnedRun builds the run r of eastAsianLayout vert (ECMA-376 Part 1,
+// 17.3.2.10) in a horizontal line as Word sets it: its text turned a
+// quarter turn counter-clockwise, its first character at the bottom, in
+// a box as wide as the run's line and as tall as its text, its middle
+// on the middle of the line's text; vertCompress changes nothing. st is
+// the run's style. It reports false, building nothing, for a run of
+// anything but text.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-in-horizontal, 12, 2026 and 縦中横 in Calibri and
+//     MS Mincho at 11 and 20 points, with and without vertCompress: Word
+//     draws each run turned counter-clockwise (text matrix 0 1 -1 0), its
+//     characters an advance apart up the page, the first lowest; the run
+//     takes 13.91 points of the line for Calibri 11 (1.26 em) and 14.91
+//     for MS Mincho 11 (1.36 em); its middle lies 3.5 to 3.7 points over
+//     the baseline at 11 points and 6.8 to 7.0 at 20, where litho's
+//     vertical-align middle puts it 1.2 lower at 11; vertCompress prints
+//     the same.
+//   - litho/docx intl-cjk-layout: "12" of vert and "34" of vert and
+//     vertCompress print turned in their horizontal line.
+func (d *document) turnedRun(r *ooxml.Element, props runProps, ps, st *css.Style, lang string, sink *inlineSink) bool {
+	var text strings.Builder
+	for _, c := range r.Kids() {
+		switch {
+		case c.Is(w, "rPr"):
+		case c.Is(w, "t"):
+			text.WriteString(wordText(c))
+		default:
+			return false
+		}
+	}
+	if text.Len() == 0 {
+		return false
+	}
+	ts := *st
+	ts.TextCombineUpright = css.CombineNone
+	bs := ts
+	bs.Display = css.InlineBlock
+	bs.WritingMode = css.SidewaysLR
+	bs.VerticalAlign = css.VerticalAlign{Kind: css.Middle}
+	el := &layout.Node{Kind: layout.Element, Style: d.share(&bs), Lang: lang, Children: []*layout.Node{
+		{Kind: layout.Text, Style: d.share(&ts), Text: strings.ToValidUTF8(text.String(), "\uFFFD")},
+	}}
 	sink.markRun(el, props, ps)
 	sink.add(el)
 	return true

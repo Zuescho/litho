@@ -565,8 +565,10 @@ func TestRunKerning(t *testing.T) {
 }
 
 // TestRunCombine checks that a run of eastAsianLayout vert (17.3.2.10)
-// combines its text upright, its style's own or its paragraph style's,
-// and that vert off combines nothing (combine alone: see
+// combines its text upright in a vertical section, its style's own or its
+// paragraph style's, that in a horizontal line it is turned a quarter
+// turn counter-clockwise in a box of its own ([document.turnedRun]), and
+// that vert off does neither (combine alone: see
 // TestTwoLines_BuildsRubyOfHalves).
 //
 // # Corpus evidence
@@ -579,18 +581,28 @@ func TestRunCombine(t *testing.T) {
 	styles := `<w:styles ` + nsDecl + `><w:style w:type="character" w:styleId="TCY"><w:rPr><w:eastAsianLayout w:id="1" w:vert="1"/></w:rPr></w:style></w:styles>`
 	for _, tc := range []struct {
 		name, rpr string
-		want      css.TextCombine
+		vert      bool
 	}{
-		{"none", ``, css.CombineNone},
-		{"vert", `<w:eastAsianLayout w:id="10" w:vert="1"/>`, css.CombineAll},
-		{"vert on", `<w:eastAsianLayout w:vert="on"/>`, css.CombineAll},
-		{"vert off", `<w:eastAsianLayout w:vert="0"/>`, css.CombineNone},
-		{"style", `<w:rStyle w:val="TCY"/>`, css.CombineAll},
-		{"style turned off", `<w:rStyle w:val="TCY"/><w:eastAsianLayout w:vert="false"/>`, css.CombineNone},
+		{"none", ``, false},
+		{"vert", `<w:eastAsianLayout w:id="10" w:vert="1"/>`, true},
+		{"vert on", `<w:eastAsianLayout w:vert="on"/>`, true},
+		{"vert off", `<w:eastAsianLayout w:vert="0"/>`, false},
+		{"style", `<w:rStyle w:val="TCY"/>`, true},
+		{"style turned off", `<w:rStyle w:val="TCY"/><w:eastAsianLayout w:vert="false"/>`, false},
 	} {
-		b := build(t, `<w:p><w:r><w:rPr>`+tc.rpr+`</w:rPr><w:t>12</w:t></w:r></w:p>`, map[string]string{"word/styles.xml": styles})
-		if got := runWith(t, b.root, "12").Style.TextCombineUpright; got != tc.want {
-			t.Errorf("%s: text-combine-upright %v, want %v", tc.name, got, tc.want)
+		run := `<w:p><w:r><w:rPr>` + tc.rpr + `</w:rPr><w:t>12</w:t></w:r></w:p>`
+		b := build(t, run+`<w:sectPr><w:textDirection w:val="tbRl"/></w:sectPr>`, map[string]string{"word/styles.xml": styles})
+		want := css.CombineNone
+		if tc.vert {
+			want = css.CombineAll
+		}
+		if got := runWith(t, b.root, "12").Style.TextCombineUpright; got != want {
+			t.Errorf("%s: text-combine-upright %v, want %v", tc.name, got, want)
+		}
+		b = build(t, run, map[string]string{"word/styles.xml": styles})
+		st := runWith(t, b.root, "12").Style
+		if turned := st.Display == css.InlineBlock && st.WritingMode == css.SidewaysLR; turned != tc.vert || st.TextCombineUpright != css.CombineNone {
+			t.Errorf("%s: horizontal line: display %v writing mode %v combine %v, want turned %v", tc.name, st.Display, st.WritingMode, st.TextCombineUpright, tc.vert)
 		}
 	}
 }

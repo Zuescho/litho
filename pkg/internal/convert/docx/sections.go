@@ -769,6 +769,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 		sects = append(sects, body.Child(w, "sectPr"))
 		next := func() {
 			d.linePitch, d.page, d.columned, d.noteSect = 0, nil, false, nil
+			d.vertical = false
 			d.charGrid = charGrid{}
 			d.noteSects = closed
 			if closed < len(grids) {
@@ -776,6 +777,7 @@ func (d *document) body(root *ooxml.Element) []*section {
 				d.page = d.pageOf(sects[closed])
 				d.columned = columned(sects[closed])
 				d.noteSect = sects[closed]
+				d.vertical = sectionWritingMode(attrOr(sects[closed].Child(w, "textDirection"), "val")) != css.HorizontalTB
 				d.charGrid = sectionCharGrid(sects[closed], d.page.contentWidth(), d.charUnit)
 			}
 		}
