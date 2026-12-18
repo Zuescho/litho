@@ -53,6 +53,12 @@ var (
 //     and MS Mincho it lies 0.13 em further right, where centring the
 //     mark over the glyph's cluster puts it too (1.48 points against
 //     Word's 1.50).
+//   - probe, docx: emphasis-more, 強調、。「括弧」（）, . ! ? 12 ab under
+//     dot, comma, circle and underDot in Calibri and MS Mincho 11: Word
+//     sets 18 marks a line, one over each character but the spaces,
+//     ideographic and ASCII punctuation included; in a tbRl section the
+//     marks stand right of the column beside every character, the
+//     sideways Latin letters and digits included.
 //   - probe, docx: emphasis-marks: a line with marks over and under its
 //     runs reaches 1.33 to 1.36 em over its baseline (Calibri 8, 11 and
 //     20, Times New Roman 20, MS Mincho 11) and 0.59 to 0.62 em under it

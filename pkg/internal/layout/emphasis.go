@@ -66,6 +66,7 @@ func (e *engine) emphasis(b *box) *emphasisMark {
 // takesMark reports whether the character r takes an emphasis mark: not
 // a separator (Zs, Zl, Zp), a control or format character (Cc, Cf) or
 // punctuation (P*) (CSS Text Decoration 3, 3.1), as Chromium draws them.
+// Word's marks ([wordMark]) go over punctuation too.
 func takesMark(r rune) bool {
 	return !unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf, unicode.P)
 }
@@ -141,7 +142,7 @@ func (e *engine) markRuns(it *lineItem) []typeset.Text {
 			j++
 		}
 		r, _ := utf8.DecodeRuneInString(gs[i].Text)
-		if gs[i].Text != "" && takesMark(r) {
+		if gs[i].Text != "" && (takesMark(r) || m.word != nil && unicode.IsPunct(r)) {
 			x0, x1 := float64(gs[i].X*hs)-vo, it.w
 			if j < len(gs) {
 				x1 = float64(gs[j].X*hs) - vo

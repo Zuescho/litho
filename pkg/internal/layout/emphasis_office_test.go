@@ -36,3 +36,34 @@ func TestWordMarkOf(t *testing.T) {
 		t.Errorf("dot rise at 20: %v, want 20.25", got)
 	}
 }
+
+// TestWordMarks_OverPunctuation sets Word's marks over every character
+// but the spaces, the full stop included, where CSS's rules skip
+// punctuation ([takesMark]).
+func TestWordMarks_OverPunctuation(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		rules int
+		want  string
+	}{
+		{"word", 15, "．．．．"},
+		{"css", 0, "．．．"},
+	} {
+		block := sty(func(s *css.Style) {
+			s.FontSize = px(40)
+			s.WordRules = c.rules
+			s.TextEmphasisMark, s.TextEmphasisPosition = "．", css.EmphasisOver
+		})
+		res := run(t, el(sty(), el(block, txt(block, "XX X."))), page(600, 300))
+		found := false
+		for _, p := range texts(res, 1) {
+			if p.text == c.want {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("%s: no mark run %q in %v", c.name, c.want, texts(res, 1))
+		}
+	}
+}
