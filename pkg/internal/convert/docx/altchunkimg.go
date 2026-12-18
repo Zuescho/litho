@@ -60,7 +60,9 @@ var chunkPictureFormats = map[string]string{
 //   - probe, docx: altchunk-edges.docx, printed by Word for the web: a
 //     PNG of 64 by 32 pixels prints 48 by 24 points with no size given
 //     and with style="width:96px" alike; a GIF of width="20" height="10"
-//     prints 15 by 7.5 points.
+//     prints 15 by 7.5 points; in "A <img ...> B" the picture starts at
+//     83.7 points, past "A" and the space after it, and the line is
+//     70.8 points wide.
 //   - probe, docx: altchunk-edges.docx: an img of width="48"
 //     height="48" whose src is an https: URL, and one whose data: URL
 //     does not decode, each print a white 36-point box edged by a
@@ -124,6 +126,9 @@ func (hb *htmlBody) image(n *dom.Node) {
 		with(el(ooxml.NSA, "graphic"), data))
 	if hb.cur == nil {
 		hb.para(nil, nil)
+	} else if hb.space && len(hb.cur.Children) > 1 {
+		// The white space before the picture separates it from the text.
+		with(hb.cur, hb.textRun(" ", hb.run))
 	}
 	with(hb.cur, with(hb.el("r"), with(hb.el("drawing"), inline)))
 	hb.space = false

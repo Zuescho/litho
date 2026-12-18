@@ -795,8 +795,7 @@ func TestAltChunk_DataPictures(t *testing.T) {
 		return "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString([]byte(data))
 	}
 	wide := url("image/png", pngData(t, 64, 32))
-	html := `<p>` +
-		`<img src="` + wide + `">` +
+	html := `<p>A <img src="` + wide + `">B` +
 		`<img width="48" height="48" src="` + wide + `">` +
 		`<img style="width:96px" src="` + wide + `">` +
 		`<img width="96px" src="` + wide + `">` +
@@ -819,6 +818,9 @@ func TestAltChunk_DataPictures(t *testing.T) {
 	}
 	if len(pics) > 1 && pics[0].Picture != pics[1].Picture {
 		t.Error("one data: URL decoded twice")
+	}
+	if got := textOf(role(b.root, "P")[1]); !strings.HasPrefix(got, "A B") {
+		t.Errorf("text around the pictures %q, want the space before the first kept", got)
 	}
 	if len(b.d.warnings) != 4 {
 		t.Errorf("warnings %+v, want the remote, malformed, mislabelled and unencoded pictures", b.d.warnings)
