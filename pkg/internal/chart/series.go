@@ -940,6 +940,7 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 	blanks := rd.blanks(g)
 	for _, s := range g.Series {
 		cats, vals, sizes := rd.data(s.Categories), rd.data(s.Values), rd.data(s.Sizes)
+		xAt := xValues(cats)
 		var pts []typeset.Point
 		var idx []int
 		// breaks are the indexes into pts where a line starts again after
@@ -960,7 +961,7 @@ func (rd *renderer) scatter(g *Group, x, y *dim) []func() {
 					continue
 				}
 			}
-			xv, ok := xValue(cats, j)
+			xv, ok := xAt(j)
 			if !ok {
 				continue
 			}

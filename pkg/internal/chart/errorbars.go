@@ -168,12 +168,13 @@ func (rd *renderer) groupErrorBars(g *Group, x, y *dim) {
 	if g.Kind == Scatter || g.Kind == Bubble {
 		for _, s := range g.Series {
 			cats, vals := rd.data(s.Categories), rd.data(s.Values)
+			xAt := xValues(cats)
 			rd.errorBars(g, s, x, y, func(j int) (float64, float64, bool) {
 				yv, ok := vals.number(j)
 				if !ok {
 					return 0, 0, false
 				}
-				xv, ok := xValue(cats, j)
+				xv, ok := xAt(j)
 				return xv, yv, ok
 			})
 		}
@@ -232,6 +233,7 @@ func (rd *renderer) officeErrorRange(g *Group, x, y *dim) {
 			continue
 		}
 		vals, cats := rd.data(s.Values), rd.data(s.Categories)
+		xAt := xValues(cats)
 		for _, e := range s.ErrorBars {
 			d, data := y, vals
 			if e.X {
@@ -250,7 +252,7 @@ func (rd *renderer) officeErrorRange(g *Group, x, y *dim) {
 					}
 				case e.X:
 					if _, vok := vals.number(j); vok {
-						at, ok = xValue(cats, j)
+						at, ok = xAt(j)
 					}
 				default:
 					at, ok = vals.number(j)

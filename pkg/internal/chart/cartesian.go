@@ -723,8 +723,9 @@ func (rd *renderer) dims(g0 *Group) (*dim, []*dim, map[*Group]*dim) {
 				if x.format == "" && cats.numeric() {
 					x.format = cats.Format
 				}
+				xAt := xValues(cats)
 				for i := range min(vals.Len(), MaxPoints) {
-					xv, ok := xValue(cats, i)
+					xv, ok := xAt(i)
 					if _, vok := vals.number(i); ok && vok {
 						x.lo, x.hi = math.Min(x.lo, xv), math.Max(x.hi, xv)
 					}
@@ -875,13 +876,14 @@ func officeRightAxisRoom(ys []*dim, inner typeset.Rect) float64 {
 // secondary, as Office and LibreOffice offer.
 const maxValueAxes = 2
 
-// xValue returns the x value of point i of a scatter series: the number,
-// or the 1-based index when the x data is not numeric.
-func xValue(cats Data, i int) (float64, bool) {
+// xValues returns the x value of point i of a scatter series whose x data
+// is cats: the number, or the 1-based index when the x data is not
+// numeric. Whether it is numeric is read once, not once a point.
+func xValues(cats Data) func(i int) (float64, bool) {
 	if cats.numeric() {
-		return cats.number(i)
+		return cats.number
 	}
-	return float64(i + 1), true
+	return func(i int) (float64, bool) { return float64(i + 1), true }
 }
 
 // data returns d with its values filled by the chart's resolver when the

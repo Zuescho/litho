@@ -89,6 +89,40 @@ func TestRender_SeriesWideErrorBarsStayLinear(t *testing.T) {
 	}
 }
 
+// TestRender_ScatterXValuesStayLinear draws a scatter series of
+// [MaxPoints] points with error bars both ways and a trend line: whether
+// the x data is numeric is read once a series, where once a point is about
+// 10^9 reads in each of the axes, the series, the error bars and the trend
+// line, seconds where once a series takes milliseconds.
+func TestRender_ScatterXValuesStayLinear(t *testing.T) {
+	vals := make([]Value, MaxPoints)
+	for i := range vals {
+		vals[i] = Num(float64(i%97) + 1)
+	}
+	bars := func(x bool) ErrorBars {
+		return ErrorBars{X: x, Kind: ErrorFixed, Plus: 1, Minus: 1, Up: true, Down: true, Line: &Stroke{Color: red, Width: 1}}
+	}
+	axes := plainAxes()
+	axes[0].Kind, axes[0].BetweenCategories = ValueAxis, false
+	c := &Chart{Axes: axes, Rules: OfficeRules, Groups: []*Group{{Kind: Scatter, XAxis: 0, YAxis: 1, Series: []*Series{{
+		Name: "R", Categories: Data{Values: vals, Cached: true}, Values: Data{Values: vals, Cached: true},
+		Border:     &Stroke{Color: red, Width: 1},
+		ErrorBars:  []ErrorBars{bars(false), bars(true)},
+		Trendlines: []Trendline{{Kind: TrendLinear, Line: &Stroke{Color: red, Width: 1}}},
+	}}}}}
+	fonts := ahem(t)
+	done := make(chan []typeset.Fragment, 1)
+	go func() { done <- Render(context.Background(), fonts, c, chartRect) }()
+	select {
+	case frags := <-done:
+		if len(frags) == 0 {
+			t.Error("nothing drawn")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("Render does not return within 3 seconds")
+	}
+}
+
 // TestOfficeErrorRange holds an Office value axis to reach the ends of
 // its error bars (officeErrorRange): columns up to 40 with bars of 4 above
 // range to 44 and with bars of 3 below from 17; LibreOffice's range keeps

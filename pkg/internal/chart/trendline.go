@@ -362,6 +362,7 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 			continue
 		}
 		vals, cats := rd.data(s.Values), rd.data(s.Categories)
+		xAt := xValues(cats)
 		n := min(vals.Len(), MaxPoints)
 		xs, ys := make([]float64, n), make([]float64, n)
 		for j := range n {
@@ -371,7 +372,7 @@ func (rd *renderer) trendlines(g *Group, x, y *dim) {
 			}
 			xs[j] = float64(j + 1)
 			if xy {
-				if xv, ok := xValue(cats, j); ok {
+				if xv, ok := xAt(j); ok {
 					xs[j] = xv
 				} else {
 					xs[j] = math.NaN()
@@ -435,12 +436,13 @@ func officeTrendRange(s *Series, vals, cats Data, x, y *dim) {
 	}
 	n := min(vals.Len(), MaxPoints)
 	xs, ys := make([]float64, n), make([]float64, n)
+	xAt := xValues(cats)
 	for j := range n {
 		xs[j], ys[j] = math.NaN(), math.NaN()
 		if v, ok := vals.number(j); ok {
 			ys[j] = v
 		}
-		if xv, ok := xValue(cats, j); ok {
+		if xv, ok := xAt(j); ok {
 			xs[j] = xv
 		}
 	}
