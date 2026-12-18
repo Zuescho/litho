@@ -245,6 +245,42 @@ func TestTwoLinesDrop(t *testing.T) {
 	}
 }
 
+// TestTwoLines_Brackets locks the brackets Word sets around two lines in
+// one: each combineBrackets value's pair, angle included, in the run's
+// East Asian face before its Latin one, and none for none or no value.
+func TestTwoLines_Brackets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ attr, open, close string }{
+		{` w:combineBrackets="round"`, "(", ")"},
+		{` w:combineBrackets="square"`, "[", "]"},
+		{` w:combineBrackets="angle"`, "<", ">"},
+		{` w:combineBrackets="curly"`, "{", "}"},
+		{` w:combineBrackets="none"`, "", ""},
+		{``, "", ""},
+	} {
+		body := `<w:p><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="MS Mincho"/><w:eastAsianLayout w:id="1" w:combine="1"` + tc.attr + `/></w:rPr><w:t>二行合一</w:t></w:r></w:p>`
+		root := build(t, body, nil).root
+		var marks []*layout.Node
+		for _, n := range find(root, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+			if strings.ContainsAny(n.Text, "()[]<>{}") {
+				marks = append(marks, n)
+			}
+		}
+		if tc.open == "" {
+			if len(marks) != 0 {
+				t.Errorf("%q: brackets %v, want none", tc.attr, marks)
+			}
+			continue
+		}
+		if len(marks) != 2 || marks[0].Text != tc.open || marks[1].Text != tc.close {
+			t.Fatalf("%q: brackets %v, want %s and %s", tc.attr, marks, tc.open, tc.close)
+		}
+		if f := marks[0].Style.FontFamilies; len(f) == 0 || f[0] != "MS Mincho" {
+			t.Errorf("%q: brackets in %v, want MS Mincho first", tc.attr, f)
+		}
+	}
+}
+
 // TestRuby_RightVertical locks Word's rightVertical phonetic guide in
 // horizontal text: each base character condensed by a fifth of the
 // guide's size in whole half-points, the guide an upright column of

@@ -2109,16 +2109,23 @@ func twoLinesDrop(size float64) float64 {
 const twoLinesDescent = 36.0 / 256
 
 // twoLinesBrackets are the characters Word sets around two lines in one
-// (17.18.8 ST_CombineBrackets), by the value that names them.
+// (17.18.8 ST_CombineBrackets), by the value that names them, in the
+// run's East Asian face at its full size.
 //
 // # Corpus evidence
 //
-//   - litho/docx: intl-cjk-layout prints combineBrackets round, square
-//     and curly as "(" and ")", "[" and "]", "{" and "}" in the run's
-//     Latin face at its full size, about the two lines.
+//   - probe, docx: combine-sizes (compatibility mode 15), printed by Word
+//     for the web: combineBrackets round, square, angle and curly as "("
+//     and ")", "[" and "]", "<" and ">", "{" and "}" in MS Mincho, or
+//     SimSun, the runs' East Asian face, at 9, 11, 14 and 20 points,
+//     each half an em wide; none, and no attribute, as nothing.
+//   - litho/docx: intl-cjk-layout prints round, square and curly about
+//     the two lines at the run's full size, in Calibri where Word lacks
+//     the run's East Asian face, Noto Sans CJK SC.
 var twoLinesBrackets = map[string][2]string{
 	"round":  {"(", ")"},
 	"square": {"[", "]"},
+	"angle":  {"<", ">"},
 	"curly":  {"{", "}"},
 }
 
@@ -2127,8 +2134,8 @@ var twoLinesBrackets = map[string][2]string{
 // half the longer by a character when the count is odd, each at half the
 // run's size, the first over the second as a ruby's annotation over its
 // base, from the start of both ([twoLinesDrop]), between
-// the brackets combineBrackets names at the run's full size
-// ([twoLinesBrackets]). In a vertical line the first stands at the right.
+// the brackets combineBrackets names at the run's full size, in its East
+// Asian face ([twoLinesBrackets]). In a vertical line the first stands at the right.
 // The run's text, in its order, is the actual text a reader reads. st is
 // the run's style. Each run is two lines of its own, runs that share the
 // layout's id included. It reports false, building nothing, for a run of
@@ -2181,12 +2188,18 @@ func (d *document) twoLines(r *ooxml.Element, props runProps, ps *css.Style, lin
 	if props.brackets != nil {
 		pair, bracketed = twoLinesBrackets[*props.brackets]
 	}
+	bs := st
+	if ea := props.fonts.eastAsia; bracketed && ea != "" {
+		own := *st
+		own.FontFamilies = append([]string{ea}, st.FontFamilies...)
+		bs = d.share(&own)
+	}
 	if bracketed {
-		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: st, Text: pair[0]})
+		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: bs, Text: pair[0]})
 	}
 	el.Children = append(el.Children, ruby)
 	if bracketed {
-		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: st, Text: pair[1]})
+		el.Children = append(el.Children, &layout.Node{Kind: layout.Text, Style: bs, Text: pair[1]})
 	}
 	el.ActualText = pair[0] + string(runes) + pair[1]
 	sink.markRun(el, props, ps)
