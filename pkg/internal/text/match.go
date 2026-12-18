@@ -316,28 +316,43 @@ func buildMetricAliases() map[string][]string {
 }
 
 // cjkRegion names the Noto CJK variant a language reads: JP, SC, TC, HK or
-// KR, "" for a language that is not Chinese, Japanese or Korean.
+// KR, "" for a language that is not Chinese, Japanese or Korean. It
+// allocates nothing.
 func cjkRegion(lang string) string {
-	parts := strings.FieldsFunc(strings.ToLower(lang), func(r rune) bool { return r == '-' || r == '_' })
-	if len(parts) == 0 {
-		return ""
-	}
-	switch parts[0] {
-	case "ja":
-		return "JP"
-	case "ko":
-		return "KR"
-	case "zh":
-		for _, p := range parts[1:] {
-			switch p {
-			case "hk", "mo":
-				return "HK"
-			case "tw", "hant":
-				return "TC"
-			case "cn", "sg", "hans":
-				return "SC"
-			}
+	first, zh := true, false
+	for lang != "" {
+		part := lang
+		if i := strings.IndexAny(lang, "-_"); i >= 0 {
+			part, lang = lang[:i], lang[i+1:]
+		} else {
+			lang = ""
 		}
+		if part == "" {
+			continue
+		}
+		if first {
+			first = false
+			switch {
+			case strings.EqualFold(part, "ja"):
+				return "JP"
+			case strings.EqualFold(part, "ko"):
+				return "KR"
+			case strings.EqualFold(part, "zh"):
+				zh = true
+				continue
+			}
+			return ""
+		}
+		switch {
+		case strings.EqualFold(part, "hk"), strings.EqualFold(part, "mo"):
+			return "HK"
+		case strings.EqualFold(part, "tw"), strings.EqualFold(part, "hant"):
+			return "TC"
+		case strings.EqualFold(part, "cn"), strings.EqualFold(part, "sg"), strings.EqualFold(part, "hans"):
+			return "SC"
+		}
+	}
+	if zh {
 		return "SC"
 	}
 	return ""
@@ -791,9 +806,21 @@ func LibreOfficeFallback(named []string) Fallback {
 }
 
 // fontconfigGenerics are the generic families fontconfig gives the families
-// it knows, by family key: the defaults of conf.d/45-latin.conf and of the
-// URW base 35 files conf.d/61-urw-*.conf. fontconfig appends sans-serif to
-// a pattern that names none of them (conf.d/49-sansserif.conf).
+// it knows, by family key: the defaults of conf.d/40-nonlatin.conf, of
+// conf.d/45-latin.conf and of the URW base 35 files conf.d/61-urw-*.conf;
+// ZYSong18030, which 40-nonlatin.conf gives all three, takes serif, the
+// first. ＭＳ 明朝 and ＭＳ ゴシック are left out: [familyGeneric] would
+// lend their generic families to MS Mincho and MS Gothic through
+// [equivalentGroups], which fontconfig does not, and fontconfig gives
+// those two sans-serif. fontconfig appends sans-serif to a pattern that
+// names none of them (conf.d/49-sansserif.conf).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, Writer prints Latin
+//     text under the missing families SimSun and FreeSerif in Noto Serif,
+//     NSimSun and NanumGothicCoding in DejaVu Sans Mono, Kochi Gothic in
+//     Noto Sans.
 var fontconfigGenerics = func() map[string]generic {
 	m := make(map[string]generic)
 	for g, names := range map[generic][]string{
@@ -802,6 +829,10 @@ var fontconfigGenerics = func() map[string]generic {
 			"Georgia", "Liberation Serif", "Luxi Serif", "MS Serif", "Nimbus Roman No9 L", "Nimbus Roman",
 			"Palatino Linotype", "Thorndale AMT", "Thorndale", "Times New Roman", "Times",
 			"C059", "P052", "Standard Symbols PS", "URW Bookman",
+			"Nazli", "Lotoos", "Mitra", "Ferdosi", "Badr", "Zar", "Titr", "Jadid", "Kochi Mincho",
+			"AR PL SungtiL GB", "AR PL Mingti2L Big5", "NanumMyeongjo", "UnBatang",
+			"Baekmuk Batang", "MgOpen Canonica", "Sazanami Mincho", "AR PL ZenKai Uni", "ZYSong18030",
+			"FreeSerif", "SimSun",
 		},
 		genericSansSerif: {
 			"Albany AMT", "Albany", "Arial Unicode MS", "Arial", "Bitstream Vera Sans", "Britannic",
@@ -809,11 +840,16 @@ var fontconfigGenerics = func() map[string]generic {
 			"Helvetica", "Haettenschweiler", "Liberation Sans", "MS Sans Serif", "Nimbus Sans L",
 			"Nimbus Sans", "Luxi Sans", "Tahoma", "Trebuchet MS", "Twentieth Century", "Verdana",
 			"Nimbus Sans Narrow", "URW Gothic",
+			"Arshia", "Elham", "Farnaz", "Nasim", "Sina", "Roya", "Koodak", "Terafik", "Kochi Gothic",
+			"AR PL KaitiM GB", "AR PL KaitiM Big5", "NanumGothic", "UnDotum",
+			"Baekmuk Dotum", "MgOpen Moderna", "MgOpen Modata", "MgOpen Cosmetica", "Sazanami Gothic",
+			"AR PL ShanHeiSun Uni", "FreeSans",
 		},
 		genericMonospace: {
 			"Andale Mono", "Bitstream Vera Sans Mono", "Consolas", "Courier New", "Courier Std",
 			"Courier", "Cumberland AMT", "Cumberland", "DejaVu Sans Mono", "Fixedsys", "Inconsolata",
 			"Liberation Mono", "Luxi Mono", "Nimbus Mono L", "Nimbus Mono", "Nimbus Mono PS", "Terminal",
+			"NSimSun", "NanumGothicCoding", "FreeMono",
 		},
 		genericFantasy:  {"Bauhaus Std", "Cooper Std", "Copperplate Gothic Std", "Impact"},
 		genericCursive:  {"Comic Sans MS", "ITC Zapf Chancery Std", "Zapfino", "Z003"},

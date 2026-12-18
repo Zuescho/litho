@@ -795,6 +795,45 @@ func TestFamilies_GenericBeforeAsian(t *testing.T) {
 	}
 }
 
+// TestFamilies_AsianPart checks that a part of a run in Asian text lists
+// its Asian family, then the Noto CJK face LibreOffice draws it with when
+// no font serves that family ([text.LibreOfficeAsianSubstitute]), and no
+// Western family; under language none, or with no Asian family, the part
+// lists the run's families as Western text does.
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt: odfexport/ruby-position.odt, under the Asian family
+//     Noto Sans CJK SC Regular, which the image lacks, and Liberation
+//     Serif, prints the U+02CB of its zh-CN annotation in Noto Sans CJK SC
+//     with the Bopomofo before it.
+func TestFamilies_AsianPart(t *testing.T) {
+	t.Parallel()
+	zhTW := [2]scriptText{{lang: "zh", country: "TW"}}
+	for _, tc := range []struct {
+		name string
+		t    textState
+		want string
+	}{
+		{"missing family", textState{family: [3]string{"Liberation Serif", "Noto Sans CJK SC Regular", ""}, generic: "roman", scripts: zhTW}, "Noto Sans CJK SC Regular Noto Sans CJK TC"},
+		{"declared roman", textState{family: [3]string{"Liberation Serif", "Imaginary", ""}, asianGeneric: "roman", scripts: [2]scriptText{{lang: "ja", country: "JP"}}}, "Imaginary Noto Serif CJK JP"},
+		{"no language", textState{family: [3]string{"Liberation Serif", "SimSun", ""}}, "SimSun Noto Serif CJK SC"},
+		{"language none", textState{family: [3]string{"Liberation Serif", "Imaginary", ""}, generic: "roman", scripts: [2]scriptText{{lang: "none", country: "none"}}}, "Imaginary Liberation Serif Noto Serif serif"},
+		{"no Asian family", textState{family: [3]string{"Liberation Serif", "", ""}, generic: "roman", scripts: zhTW}, "Liberation Serif Noto Serif serif"},
+	} {
+		if got := strings.Join(tc.t.forScript(odf.Asian).families(), " "); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+	b := newTestBuilder(t, doc{styles: `<style:style style:name="P1" style:family="paragraph"><style:text-properties style:font-name-asian="Liberation Serif" style:language-asian="ja" style:country-asian="JP"/></style:style>` +
+		`<style:style style:name="P2" style:family="paragraph"><style:text-properties style:font-family-asian="Imaginary" style:font-family-generic-asian="roman"/></style:style>`})
+	for name, want := range map[string]string{"P1": "Liberation Serif Noto Serif CJK JP", "P2": "Imaginary Noto Serif CJK SC"} {
+		if got := strings.Join(b.paraText(name).forScript(odf.Asian).families(), " "); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
 func TestApplyExactHeight_Rows(t *testing.T) {
 	t.Parallel()
 	auto := `<style:style style:name="R1" style:family="table-row"><style:table-row-properties style:row-height="1cm"/></style:style>` +

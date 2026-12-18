@@ -7,6 +7,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/odf"
+	"github.com/gotenberg/litho/pkg/internal/text"
 )
 
 // decoLine is one text decoration line of style:text-properties (ODF
@@ -27,17 +28,22 @@ type decoLine struct {
 type textState struct {
 	// family holds the western, asian and complex family names, generic
 	// the western family's style:font-family-generic and fixed whether
-	// its style:font-pitch is fixed.
-	family  [3]string
-	generic string
-	fixed   bool
+	// its style:font-pitch is fixed, asianGeneric the asian family's
+	// style:font-family-generic.
+	family       [3]string
+	generic      string
+	fixed        bool
+	asianGeneric string
 	// lead is the family listed before the others: the family of the
 	// script a part of a run is drawn in ([textState.forScript]), "" for
-	// Western text.
-	lead   string
-	size   float64
-	weight int
-	italic bool
+	// Western text; leadSubstitute the face LibreOffice draws Asian text
+	// with when no font serves lead
+	// ([text.LibreOfficeAsianSubstitute]), "" for other text.
+	lead           string
+	leadSubstitute string
+	size           float64
+	weight         int
+	italic         bool
 	// color is nil for the automatic colour, black on white paper.
 	color      *css.Color
 	background css.Color
@@ -260,6 +266,13 @@ func (t textState) forScript(sc odf.Script) textState {
 	t.italic = s.italic
 	t.lang, t.country = s.lang, s.country
 	t.lead = t.family[sc]
+	if sc == odf.Asian && t.lead != "" && t.lang != "none" && t.lang != "zxx" {
+		lang := t.lang
+		if t.country != "" && t.country != "none" {
+			lang += "-" + t.country
+		}
+		t.leadSubstitute = text.LibreOfficeAsianSubstitute(t.lead, odf.GenericFamily(t.asianGeneric), lang)
+	}
 	return t
 }
 
@@ -288,16 +301,25 @@ func (b *builder) foldText(t textState, layer odf.Props, pct percentRule) textSt
 		if name, ok := layer.Lookup("style:font-name" + suffix); ok {
 			if ff, ok := b.styles.Fonts[name]; ok {
 				t.family[i] = ff.Family
-				if i == 0 {
+				switch i {
+				case 0:
 					t.generic, t.fixed = ff.Generic, ff.Pitch == "fixed"
+				case 1:
+					t.asianGeneric = ff.Generic
 				}
 			} else {
 				t.family[i] = name
+				if i == 1 {
+					t.asianGeneric = ""
+				}
 			}
 		} else if fam, ok := layer.Lookup(fontFamilyKey(suffix)); ok {
 			t.family[i] = odf.Unquote(fam)
-			if i == 0 {
+			switch i {
+			case 0:
 				t.generic, t.fixed = layer.Get("style:font-family-generic"), layer.Get("style:font-pitch") == "fixed"
+			case 1:
+				t.asianGeneric = layer.Get("style:font-family-generic-asian")
 			}
 		}
 	}

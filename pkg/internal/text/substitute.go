@@ -91,6 +91,77 @@ func LibreOfficeSubstitute(family string, fixed bool, declared string) string {
 	return libreOfficeSansSerif
 }
 
+// LibreOfficeAsianSubstitute returns the face LibreOffice draws the Asian
+// text of a run with when no installed font serves family, the run's
+// Asian family: the Noto CJK family of the region of lang, the run's
+// Asian language ([cjkRegion]; Simplified Chinese for a language of no
+// region), serif for a family declared serif (declared, as for
+// [LibreOfficeSubstitute]) or that fontconfig gives serif, monospace for one
+// fontconfig gives monospace, sans-serif otherwise. That face draws every
+// character of the Asian text it covers, the punctuation, symbols and
+// spaces the Asian text takes from around it included.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a run of Asian text
+//     under an Asian family the image lacks (Noto Sans CJK SC Regular, a
+//     family of no generic, MS Mincho, MS Gothic, Microsoft YaHei) prints
+//     its ideographs, kana, Bopomofo, Hangul, ideographic punctuation,
+//     fullwidth forms, U+2010 to U+2032, U+02C7 to U+02D9, spaces, ²,
+//     ★, → and € in Noto Sans CJK SC, TC, JP or KR for
+//     style:language-asian zh-CN, zh-TW, ja-JP or ko-KR; a run that sets
+//     no language in the face of the default style's language, SC where
+//     the default style sets none either; under SimSun or a family
+//     declared roman in Noto Serif CJK of the same region. U+205E, which no
+//     Noto CJK face covers, prints in Noto Sans, or Noto Serif. Digits,
+//     Latin letters, U+00B7 and Greek, Western text, print in the run's
+//     Western face.
+//   - probe, odt: through the same image, ideographs and quotation marks
+//     under the Asian family NSimSun or NanumGothicCoding print in Noto
+//     Sans Mono CJK SC, under FreeSerif in Noto Serif CJK SC, under Kochi
+//     Gothic in Noto Sans CJK SC.
+func LibreOfficeAsianSubstitute(family, declared, lang string) string {
+	region := cjkRegion(lang)
+	if region == "" {
+		region = "SC"
+	}
+	g := genericOf(declared)
+	if g != genericSerif && g != genericSansSerif {
+		var buf [64]byte
+		key := asciiFamilyKey(buf[:0], family)
+		if key == nil {
+			key = []byte(familyKey(family))
+		}
+		g = familyGeneric(string(key))
+	}
+	if g != genericSerif && g != genericMonospace {
+		g = genericSansSerif
+	}
+	if name, ok := asianSubstitutes[asianSubstituteKey{g, region}]; ok {
+		return name
+	}
+	return cjkFamily(g, region)
+}
+
+// asianSubstituteKey names an entry of [asianSubstitutes].
+type asianSubstituteKey struct {
+	g      generic
+	region string
+}
+
+// asianSubstitutes holds the [cjkFamily] of each generic family
+// [LibreOfficeAsianSubstitute] returns and region, so that a converter,
+// which asks once a run, allocates nothing.
+var asianSubstitutes = func() map[asianSubstituteKey]string {
+	m := make(map[asianSubstituteKey]string)
+	for _, g := range []generic{genericSerif, genericSansSerif, genericMonospace} {
+		for _, region := range cjkRegions {
+			m[asianSubstituteKey{g, region}] = cjkFamily(g, region)
+		}
+	}
+	return m
+}()
+
 // asciiFamilyKey appends to dst the [familyKey] of an ASCII name and
 // returns it; nil for a name of other bytes, or one longer than dst can
 // hold.

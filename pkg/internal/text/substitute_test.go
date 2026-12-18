@@ -58,3 +58,57 @@ func TestLibreOfficeSubstitute_AllocatesNothing(t *testing.T) {
 		}
 	}
 }
+
+func TestLibreOfficeAsianSubstitute(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		family, declared, lang, want string
+	}{
+		{"Noto Sans CJK SC Regular", "", "zh-CN", "Noto Sans CJK SC"},
+		{"Noto Sans CJK SC Regular", "", "zh-TW", "Noto Sans CJK TC"},
+		{"Noto Sans CJK SC Regular", "", "zh-HK", "Noto Sans CJK HK"},
+		{"Noto Sans CJK SC Regular", "", "ja-JP", "Noto Sans CJK JP"},
+		{"Noto Sans CJK SC Regular", "", "ko-KR", "Noto Sans CJK KR"},
+		// A language of no region takes Simplified Chinese.
+		{"Noto Sans CJK SC Regular", "", "", "Noto Sans CJK SC"},
+		{"Noto Sans CJK SC Regular", "", "en-US", "Noto Sans CJK SC"},
+		// fontconfig gives SimSun serif and NSimSun monospace
+		// (conf.d/40-nonlatin.conf), MS Mincho and MS Gothic none.
+		{"SimSun", "", "zh-CN", "Noto Serif CJK SC"},
+		{"NSimSun", "", "zh-CN", "Noto Sans Mono CJK SC"},
+		{"MS Mincho", "", "ja-JP", "Noto Sans CJK JP"},
+		{"MS Gothic", "", "ja-JP", "Noto Sans CJK JP"},
+		// A declared serif or sans-serif generic replaces the family's own;
+		// monospace and the others do not.
+		{"Imaginary", "serif", "ja-JP", "Noto Serif CJK JP"},
+		{"SimSun", "sans-serif", "zh-CN", "Noto Sans CJK SC"},
+		{"Imaginary", "monospace", "zh-CN", "Noto Sans CJK SC"},
+		{"Imaginary", "cursive", "zh-CN", "Noto Sans CJK SC"},
+	} {
+		if got := LibreOfficeAsianSubstitute(tc.family, tc.declared, tc.lang); got != tc.want {
+			t.Errorf("LibreOfficeAsianSubstitute(%q, %q, %q) = %q, want %q", tc.family, tc.declared, tc.lang, got, tc.want)
+		}
+	}
+}
+
+func TestLibreOfficeAsianSubstitute_AllocatesNothing(t *testing.T) {
+	if n := testing.AllocsPerRun(100, func() {
+		substituteSink = LibreOfficeAsianSubstitute("Noto Sans CJK SC Regular", "", "zh-TW")
+		substituteSink = LibreOfficeAsianSubstitute("SimSun", "serif", "ja-JP")
+	}); n != 0 {
+		t.Errorf("%v allocations a call, want 0", n)
+	}
+}
+
+func TestCJKRegion(t *testing.T) {
+	t.Parallel()
+	for lang, want := range map[string]string{
+		"": "", "en": "", "en-US": "", "ja": "JP", "JA-jp": "JP", "ko_KR": "KR",
+		"zh": "SC", "zh-CN": "SC", "zh-SG": "SC", "zh-Hans": "SC", "zh-TW": "TC", "zh-Hant-HK": "TC",
+		"zh-HK": "HK", "zh--mo": "HK", "zh-Latn": "SC", "-ja": "JP", "zhx": "", "none": "",
+	} {
+		if got := cjkRegion(lang); got != want {
+			t.Errorf("cjkRegion(%q) = %q, want %q", lang, got, want)
+		}
+	}
+}

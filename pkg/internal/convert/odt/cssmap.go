@@ -62,8 +62,13 @@ func baseValue() css.Style {
 // one, 1.25 cm, LibreOffice's default.
 const defaultTabDistance = 1.25 * 72 / 2.54
 
-// families returns the font family list of t: for a part of a run in
-// Asian or complex text, the family of its script first; then the
+// families returns the font family list of t. A part of a run in Asian
+// text under an Asian family lists that family and the Noto CJK face
+// LibreOffice draws the part with when no font serves it
+// ([text.LibreOfficeAsianSubstitute]) alone: that face draws every
+// character of the part it covers, the punctuation and spaces the part
+// takes from around it included, never the western face. Other text lists
+// the family of its script first, for a part in complex text; then the
 // western family, the face LibreOffice substitutes for it when no font
 // serves it ([text.LibreOfficeSubstitute], from its pitch and its
 // generic family) and the generic family, then the asian and complex
@@ -77,6 +82,9 @@ const defaultTabDistance = 1.25 * 72 / 2.54
 //     generic) prints in Noto Sans.
 //   - libreoffice/docx: ooxmlexport/fdo73550.docx (Segoe UI, roman)
 //     prints in Noto Serif.
+//   - libreoffice/odt: odfexport/ruby-position.odt (Noto Sans CJK SC
+//     Regular, which the image lacks, as the Asian family under Liberation
+//     Serif) prints the U+02CB of its zh-CN annotation in Noto Sans CJK SC.
 func (t textState) families() []string {
 	var out []string
 	seen := map[string]bool{}
@@ -87,6 +95,10 @@ func (t textState) families() []string {
 		}
 	}
 	add(t.lead)
+	if t.leadSubstitute != "" {
+		add(t.leadSubstitute)
+		return out
+	}
 	for i, f := range t.family {
 		add(f)
 		if i == 0 && f != "" {
