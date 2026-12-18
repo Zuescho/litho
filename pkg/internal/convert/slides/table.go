@@ -89,7 +89,7 @@ func (b *builder) table(s *Shape, parent *typeset.StructElem) []typeset.Fragment
 				continue
 			}
 			w := xs[min(c+max(cell.ColSpan, 1), len(cols))] - xs[c]
-			inner := insetRect(typeset.Rect{Width: w, Height: max(hs[r], 1)}, cell.Text.Insets)
+			inner := b.insetRect(typeset.Rect{Width: w, Height: max(hs[r], 1)}, cell.Text.Insets)
 			tb := side(cell.Text.Insets[css.Top]) + side(cell.Text.Insets[css.Bottom])
 			if cell.Text.Vertical.Vertical() {
 				if !t.VerticalFitsRow {

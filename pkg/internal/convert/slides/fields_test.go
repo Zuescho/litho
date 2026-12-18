@@ -458,7 +458,8 @@ func TestTable_VerticalCellsFitTheRow(t *testing.T) {
 }
 
 // TestInsetRect checks the text rectangle of insets that overlap, exceed
-// the box or are negative (sd-data/TextDistancesInsets3.pptx).
+// the box or are negative, under Impress's rule and PowerPoint's
+// (sd-data/TextDistancesInsets3.pptx, slideshow/with_japanese.pptx).
 func TestInsetRect(t *testing.T) {
 	box := typeset.Rect{X: 0, Y: 100, Width: 200, Height: 56.69}
 	ins := func(top, bottom float64) [4]float64 {
@@ -469,15 +470,25 @@ func TestInsetRect(t *testing.T) {
 	for _, tc := range []struct {
 		name         string
 		in           [4]float64
+		impress      bool
 		wantY, wantH float64
 	}{
-		{"fits", ins(10, 10), 110, 36.69},
-		{"bottom past the top", ins(0, 113.39), 71.65, 0},
-		{"top past the bottom", ins(113.39, 0), 156.69, 0},
-		{"overlap", ins(28.35, 56.69), 114.17, 0},
-		{"negative", ins(-10, -10), 90, 76.69},
+		{"fits", ins(10, 10), true, 110, 36.69},
+		{"bottom past the top", ins(0, 113.39), true, 71.65, 0},
+		{"top past the bottom", ins(113.39, 0), true, 156.69, 0},
+		{"overlap", ins(28.35, 56.69), true, 114.17, 0},
+		{"negative", ins(-10, -10), true, 90, 76.69},
+		{"powerpoint fits", ins(10, 10), false, 110, 36.69},
+		{"powerpoint bottom past the top", ins(0, 113.39), false, 71.65, 0},
+		{"powerpoint top past the bottom", ins(113.39, 0), false, 185.04, 0},
+		{"powerpoint top inset of 1.5 cm", ins(42.52, 0), false, 142.52, 14.17},
+		{"powerpoint no height", ins(72, 72), false, 100, 0},
 	} {
-		got := insetRect(box, tc.in)
+		r := box
+		if tc.name == "powerpoint no height" {
+			r.Height = 0
+		}
+		got := insetRect(r, tc.in, tc.impress)
 		if !near(got.Y, tc.wantY, 0.01) || !near(got.Height, tc.wantH, 0.01) || got.Width != 200 {
 			t.Errorf("%s: %+v, want y %v height %v", tc.name, got, tc.wantY, tc.wantH)
 		}

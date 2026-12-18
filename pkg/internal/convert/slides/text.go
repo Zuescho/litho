@@ -205,21 +205,38 @@ type laidBody struct {
 	height    float64
 }
 
-// insetRect returns r less the insets, indexed by css.Side, as Impress
-// places a text frame's text rectangle (SdrTextObj::AdjustRectToTextDistance):
-// a negative inset widens the rectangle; an inset larger than the box
-// stops at the box's opposite edge; when the two insets of an axis
+// insetRect returns r less the insets, indexed by css.Side, as the
+// application of b's document places a text frame's text rectangle: a
+// negative inset widens the rectangle; when the two insets of an axis
 // overlap, the rectangle shrinks to nothing at the middle of its two
-// edges.
+// edges. Impress stops an inset larger than the box at the box's
+// opposite edge first (SdrTextObj::AdjustRectToTextDistance); PowerPoint
+// takes every inset whole.
 //
 // # Corpus evidence
 //
-//   - libreoffice/pptx: sd-data/TextDistancesInsets3.pptx's 56.7-point boxes with top
-//     and bottom insets of 0 and 4, 4 and 0, 1 and 2, 2 and 1, 2 and 2
-//     centimetres print their top-anchored text at 28.35 points above the
-//     box, at its bottom edge, and 14.17 points below, 42.52 below and
-//     28.35 below its top.
-func insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
+//   - libreoffice/pptx: sd-data/TextDistancesInsets3.pptx, printed by
+//     PowerPoint: in 56.7-point boxes, top-anchored text with top and
+//     bottom insets of 0 and 4, 0 and 3, 0 and 2.5 centimetres starts
+//     28.35, 14.17 and 7.09 points above that of 0 and 2 (at the middle
+//     of the two overlapping edges), of 4 and 0, 3 and 0 85.05 and 70.87
+//     points below its box's top (the same middle, the top inset whole),
+//     of 1.5 and 0 at its 42.52-point inset.
+//   - poi/pptx: slideshow/with_japanese.pptx's box of no height at 36
+//     points, insets of 72 points, anchored at the middle, centres its
+//     29 paragraphs on 36 points: PowerPoint prints "Subject is here" to
+//     "Row 2 column 2" from -3 to 188 points, the lines above off the
+//     page.
+//
+// OpenDocument presentations keep Impress's rule, which its source
+// states.
+func (b *builder) insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
+	return insetRect(r, in, b.doc == nil || b.doc.Fallback == text.FallbackLibreOffice)
+}
+
+// insetRect is [builder.insetRect], an inset larger than the box stopping
+// at its opposite edge when impress is set.
+func insetRect(r typeset.Rect, in [4]float64, impress bool) typeset.Rect {
 	side := func(v float64) float64 {
 		if !numeric.Finite(v) {
 			return 0
@@ -227,7 +244,10 @@ func insetRect(r typeset.Rect, in [4]float64) typeset.Rect {
 		return min(max(v, -maxCoordinate), maxCoordinate)
 	}
 	axis := func(start, size, a, b float64) (float64, float64) {
-		lo := start + min(a, size)
+		lo := start + a
+		if impress {
+			lo = start + min(a, size)
+		}
 		hi := start + size - b
 		if hi < lo {
 			mid := (lo + hi) / 2
@@ -291,7 +311,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 			body = &nb
 		}
 	}
-	inner := insetRect(shape.TextRect(g, box), body.Insets)
+	inner := b.insetRect(shape.TextRect(g, box), body.Insets)
 	if body.Vertical == css.VerticalLR && !body.Stacked {
 		b.warn(warn.ContentUnsupported, warn.Approximated, "vertical text with lines from left to right is laid out as from right to left")
 	}
@@ -367,7 +387,7 @@ func (b *builder) shapeText(body *TextBody, g *shape.Geometry, box typeset.Rect)
 		}
 		box.Height += grow
 		res.box = box
-		inner = insetRect(shape.TextRect(g, box), body.Insets)
+		inner = b.insetRect(shape.TextRect(g, box), body.Insets)
 		lh = inner.Height
 	}
 	dy := 0.0
@@ -2952,7 +2972,7 @@ func (b *builder) groupFits(shapes []*Shape) map[int]fit {
 			if s.Kind != KindGeometry || t == nil || t.ShrinkGroup == 0 || t.Autofit != AutofitShrink || len(t.Paragraphs) == 0 {
 				continue
 			}
-			inner := insetRect(shape.TextRect(s.Geometry, s.Box), t.Insets)
+			inner := b.insetRect(shape.TextRect(s.Geometry, s.Box), t.Insets)
 			w, h := inner.Width, inner.Height
 			if t.Vertical.Vertical() {
 				w, h = h, w

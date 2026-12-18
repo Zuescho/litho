@@ -29,7 +29,7 @@ func TextFits(ctx context.Context, fonts *text.Fonts, s *Shape) bool {
 		return true
 	}
 	b := &builder{ctx: ctx, mem: limits.BudgetFrom(ctx), doc: &Document{}, fonts: fonts, symbols: office.NewSymbolCodes(), warned: map[string]bool{}, metrics: map[string]faceEntry{}}
-	inner := insetRect(shape.TextRect(s.Geometry, s.Box), body.Insets)
+	inner := b.insetRect(shape.TextRect(s.Geometry, s.Box), body.Insets)
 	w, h := inner.Width, inner.Height
 	if body.Vertical.Vertical() {
 		w, h = h, w
