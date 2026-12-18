@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T22:18:40Z",
+  "captured_at": "2026-12-17T23:33:52Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -55273,12 +55273,12 @@
               "text_f1": 1
             },
             "intl-ruby": {
-              "layout": 0.5726,
+              "layout": 0.7233,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0,
-              "text_f1": 0.7925
+              "strict": 1,
+              "text_f1": 0.9123
             },
             "intl-vertical-text": {
               "layout": 0.6672,
@@ -72562,14 +72562,14 @@
       "features": {
         "diff": {
           "matched": 95,
-          "mismatched": 0,
+          "mismatched": 1,
           "skipped": 0,
           "metrics": {
             "convert_error": 0,
             "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 1,
-            "pages_equal": 95,
+            "pages_equal": 96,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -73246,6 +73246,14 @@
               "pages": 1,
               "strict": 1,
               "text_f1": 1
+            },
+            "ruby-align-position": {
+              "layout": 0.7544,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 0.3333,
+              "text_f1": 0.6391
             },
             "th-line-break": {
               "layout": 0.9965,
@@ -102483,7 +102491,7 @@
               "text_f1": 1
             },
             "document/61470.docx": {
-              "layout": 0.8432,
+              "layout": 0.8431,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -103224,7 +103232,7 @@
             "integration/stress007.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 2 against 1, text F1 0.500, link recall 1.000, layout 0.436, strict 0.000, outline recall 1.000",
             "integration/stress011.docx": "unscored: the reference draws TraditionalArabic, TraditionalArabic-Bold, which no fixture font draws as it does; pages 42 against 27, text F1 0.089, link recall 0.000, layout 0.198, strict 0.000, outline recall 1.000",
             "integration/stress016.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 5 against 5, text F1 0.937, link recall 1.000, layout 0.580, strict 0.200, outline recall 1.000",
-            "integration/stress019.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 9 against 9, text F1 0.877, link recall 1.000, layout 0.539, strict 0.444, outline recall 1.000"
+            "integration/stress019.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 9 against 9, text F1 0.877, link recall 1.000, layout 0.539, strict 0.333, outline recall 1.000"
           }
         },
         "targets": {
