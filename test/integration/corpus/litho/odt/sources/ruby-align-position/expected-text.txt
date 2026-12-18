@@ -1,162 +1,469 @@
 ruby-position above, 12 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京 と
+とう
+東京都と
+ㄕㄤˋ
+上 の後。
+前
+HyperText Markup Language
+HTML と
+i18n
+internationalの後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京 と
+とう
+東京都と
+ㄕㄤˋ
+上 の後。
+前
+HyperText Markup Language
+HTML と
+i18n
+internationalの後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京と
+とう
+東京都と
+ㄕㄤˋ
+上の後。
+前
+HyperText Markup Language
+HTMLと
+i18n
+internationalの後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東 京と
+と う
+東京都と
+ㄕㄤˋ
+上 の後。
+前
+HyperText Markup Language
+H T M Lと
+i 1 8 n
+internationalの後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東 京 と
+と う
+東京都と
+ㄕㄤˋ
+上 の後。
+前
+HyperText Markup Language
+H T M L と
+i 1 8 n
+internationalの後。
 比較の行です。
 ruby-position above, 20 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京と
+とう
+東京都と
+ㄕㄤˋ
+上の後。
+前
+HyperText Markup Language
+HTML と
+i18n
+internationalの後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京と
+とう
+東京都と
+ㄕㄤˋ
+上の後。
+前
+HyperText Markup Language
+HTML と
+i18n
+internationalの後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+とうきょう
+東京と
+とう
+東京都と
+ㄕㄤˋ
+上の後。
+前
+HyperText Markup Language
+HTMLと
+i18n
+internationalの後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+と う き ょ う
+東京と
+と う
+東京都と
+ㄕ ㄤ ˋ
+上の後。
+前
+HyperText Markup Language
+H T M Lと
+i 1 8 n
+internationalの後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前
+と う き ょ う
+東京と
+と う
+東京都と
+ㄕ ㄤ ˋ
+上の後。
+前
+HyperText Markup Language
+H T M L と
+i 1 8 n
+internationalの後。
 比較の行です。
 ruby-position below, 12 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+とうきょう
+と東京都
+とう
+と上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前 東京
+とうきょう
+と東京都
+とう
+と 上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前 東京
+とうきょう
+と東京都
+とう
+と 上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東 京
+とうきょう
+と東京都
+と う
+と 上
+ㄕㄤˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前 東 京
+とうきょう
+と東京都
+と う
+と 上
+ㄕㄤˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 比較の行です。
 ruby-position below, 20 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+とうきょう
+と東京都
+とう
+と上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+とうきょう
+と東京都
+とう
+と上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+とうきょう
+と東京都
+とう
+と上
+ㄕㄤˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と う き ょ う
+と東京都
+と う
+と上
+ㄕ ㄤ ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と う き ょ う
+と東京都
+と う
+と上
+ㄕ ㄤ ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 比較の行です。
 ruby-position inter-character, 12 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 比較の行です。
 ruby-position inter-character, 20 pt
 left
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 center
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 right
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 HTML
+HyperText Markup Language
+と international
+i18n
+の後。
 distribute-letter
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 distribute-space
-前東京と東京都と上の後。
-とうきょう とう ㄕㄤˋ
-前HTMLとinternationalの後。
-HyperText Markup Language i18n
+前東京
+と
+う
+き
+ょ
+う
+と東京都
+と
+う
+と上
+ㄕ
+ㄤ
+ˋ
+の後。
+前 H T M L
+HyperText Markup Language
+と international
+i 1 8 n
+の後。
 比較の行です。
