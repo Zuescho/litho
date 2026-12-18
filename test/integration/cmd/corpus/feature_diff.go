@@ -20,6 +20,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -271,7 +273,8 @@ func flattenOutline(marks []models.Bookmark) []diffOutlineItem {
 //     the reference's: 1 when the counts and every size agree.
 //   - text_f1: the token F1 of each page's text, litho's extraction of its
 //     PDF against PDF.js's of Chromium's, NFKC-normalised and split at
-//     whitespace, averaged over the pages either has. A source whose
+//     whitespace and at every character of the East Asian scripts written
+//     without spaces ([textTokens]), averaged over the pages either has. A source whose
 //     options name an expected text (fixture.ExpectedTextName) scores the
 //     token F1 of litho's text, every page in order, against that file
 //     instead, and the reference's text is not read.
@@ -1024,9 +1027,56 @@ func pageCountScore(got, want int) float64 {
 }
 
 // textTokens splits a page's text into the tokens text F1 counts:
-// NFKC-normalised, split at whitespace.
+// NFKC-normalised, split at whitespace, and every character of a script
+// written without spaces between words its own token ([unspacedRune]).
+// Such text holds no word boundary an extractor could find, so how one
+// groups its characters says how the PDF drew them, not what it reads:
+// PDF.js reads each glyph Word or PowerPoint draws alone as a token, where
+// litho's extraction reads a column of the same characters as one.
 func textTokens(s string) []string {
-	return strings.Fields(norm.NFKC.String(s))
+	fields := strings.Fields(norm.NFKC.String(s))
+	out := fields[:0:0]
+	for _, f := range fields {
+		start := 0
+		for i, r := range f {
+			if !unspacedRune(r) {
+				continue
+			}
+			if start < i {
+				out = append(out, f[start:i])
+			}
+			start = i + utf8.RuneLen(r)
+			out = append(out, f[i:start])
+		}
+		if start < len(f) {
+			out = append(out, f[start:])
+		}
+	}
+	return out
+}
+
+// unspacedRune reports whether text F1 counts r, after NFKC, as a token
+// of its own: a character of the East Asian scripts written without
+// spaces between words, and the punctuation set with them.
+//
+//   - Han, Hiragana, Katakana, Bopomofo and Hangul (the Unicode Script
+//     property): ideographs of every block and extension, the kana and
+//     their iteration marks, 々, 〆 and 〇, the Hangul syllables and
+//     Jamo. Korean spaces its words, but an extractor that reads a word
+//     drawn in pieces as several still parts it at no space.
+//   - The CJK Symbols and Punctuation block (U+3001 to U+303F: 、。「」
+//     and the rest), and ・ and ー (U+30FB, U+30FC), whose script is
+//     Common: they sit between the characters above with no space.
+//
+// NFKC has already turned the full-width forms of ASCII and the
+// half-width kana into ASCII and full-width kana, the vertical
+// presentation forms into the horizontal ones and the ideographic space
+// into a space, so they need no set of their own.
+func unspacedRune(r rune) bool {
+	if r >= 0x3001 && r <= 0x303F || r == 0x30FB || r == 0x30FC {
+		return true
+	}
+	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Bopomofo, unicode.Hangul)
 }
 
 // tokenF1 is the F1 score of the token multisets of two texts: the harmonic

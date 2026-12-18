@@ -404,6 +404,16 @@ func TestTokenF1(t *testing.T) {
 		{"a a b", "a b b", 2.0 / 3},
 		{"ﬁne", "fine", 1},
 		{"x y", "a b", 0},
+		// A script written without spaces counts each character alone,
+		// however an extractor groups them; the rest stays as it was.
+		{"縦 書 き Word 2026 年", "縦書きWord2026年", 8.0 / 11},
+		{"縦 書 き の 文 章 は 、 右", "縦書きの文章は、右", 1},
+		{"한 국 어", "한국어", 1},
+		{"ｶﾀｶﾅ・ー", "カ タ カ ナ ・ ー", 1},
+		{"ㄅㄆ", "ㄅ ㄆ", 1},
+		{"2026年12月", "2026 年 12 月", 1},
+		{"Word2026", "Word 2026", 0},
+		{"ภาษาไทย", "ภาษา ไทย", 0},
 	}
 	for _, tc := range tests {
 		if got := tokenF1(tc.golden, tc.got); fmt.Sprintf("%.6f", got) != fmt.Sprintf("%.6f", tc.want) {
