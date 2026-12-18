@@ -41,6 +41,9 @@ func withEntries(t *testing.T, pkg []byte, n int) []byte {
 // of 20,000 entries converts, one of 70,000 fails with
 // [ErrConvertInputTooLarge].
 func TestConvert_PackageEntryCapIsOneForEveryFormat(t *testing.T) {
+	if raceEnabled {
+		t.Skip("runs in one goroutine, where the race detector has nothing to report")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	for _, tc := range []struct {

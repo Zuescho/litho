@@ -34,6 +34,9 @@ func fewWrites(t *testing.T, what string, dst *countedWrites) {
 // and a split hand their file to the caller's writer in buffers, not one
 // write a token: on a file each write is a system call.
 func TestWrites_ReachTheDestinationBuffered(t *testing.T) {
+	if raceEnabled {
+		t.Skip("runs in one goroutine, where the race detector has nothing to report")
+	}
 	t.Parallel()
 	ctx := t.Context()
 	fonts := WithConvertFontDirs(convertFontDir(t))

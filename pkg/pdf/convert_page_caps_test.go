@@ -14,6 +14,9 @@ import (
 // states of a page of a text document: past 2,048 comments on one page the
 // rest are left out with a warning, and the conversion goes on.
 func TestConvert_CommentsPastThePageCapOfAText(t *testing.T) {
+	if raceEnabled {
+		t.Skip("runs in one goroutine, where the race detector has nothing to report")
+	}
 	t.Parallel()
 	const n = 2049
 	var body, notes strings.Builder
@@ -59,6 +62,9 @@ func TestConvert_CommentsPastThePageCapOfAText(t *testing.T) {
 // states of a text document: past 4,096 fields on one page the rest print
 // without their fields, with a warning, and the conversion goes on.
 func TestConvert_FormFieldsPastThePageCapOfAText(t *testing.T) {
+	if raceEnabled {
+		t.Skip("runs in one goroutine, where the race detector has nothing to report")
+	}
 	t.Parallel()
 	box := `<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val=""/><w:enabled/>` +
 		`<w:checkBox><w:size w:val="6"/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>` +

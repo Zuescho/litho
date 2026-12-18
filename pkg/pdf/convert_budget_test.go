@@ -109,6 +109,9 @@ func TestConvert_MemoryBudget(t *testing.T) {
 // written, with or without a page selection, which holds a page only
 // until the pages it lists before it are written.
 func TestConvert_PagesLeaveTheBudgetOnceWritten(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	// 4000 lines of 39 characters fill 77 pages and hold about 7 MiB of
@@ -164,6 +167,9 @@ func TestConvert_TextChargesThePieceItHolds(t *testing.T) {
 // it fails with [ErrConvertInputTooLarge] from the memory budget, whose
 // refusal names the memory it would pass the limit with.
 func TestConvert_JustOverTheBudget(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	for name, tc := range map[string]struct {
@@ -204,12 +210,6 @@ func TestConvert_JustOverTheBudget(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
-			// The search converts a dozen documents, seconds under the race
-			// detector, and the account that refuses them is the same
-			// without it: under the detector the text alone runs.
-			if raceEnabled && name != "text lines" {
-				t.Skip("left out of the race detector's sample")
-			}
 			t.Parallel()
 			convert := func(n int) error {
 				opts := []ConvertOption{WithConvertFontDirs(dir), WithConvertLimits(models.Limits{MaxConvertMemoryBytes: tc.limit})}

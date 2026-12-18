@@ -88,6 +88,9 @@ func TestPageRangeOrder_WritesWhatTheCountResolves(t *testing.T) {
 // holds about what the conversion without a selection holds, where a
 // selection that writes a page later than it comes holds that page alone.
 func TestConvert_TextSelectionHoldsOnlyWhatItsOrderNeeds(t *testing.T) {
+	if raceEnabled {
+		t.Skip("measures the memory account, not races: the account is the same without the detector")
+	}
 	t.Parallel()
 	dir := convertFontDir(t)
 	// Three hundred paragraphs lay out 47 pages: a selection that holds
@@ -103,15 +106,7 @@ func TestConvert_TextSelectionHoldsOnlyWhatItsOrderNeeds(t *testing.T) {
 	if pages < 40 {
 		t.Fatalf("%d pages, want a long document", pages)
 	}
-	specs := []string{"1", "2-5", "odd", "last", "!1", fmt.Sprintf("%d,1", pages/2), "3-,1"}
-	if raceEnabled {
-		// The account a conversion logs is the same without the race
-		// detector, and a conversion takes a second under it: under the
-		// detector two selections run, one in order and the one that holds
-		// a page while later ones are written.
-		specs = []string{"odd", "3-,1"}
-	}
-	for _, spec := range specs {
+	for _, spec := range []string{"1", "2-5", "odd", "last", "!1", fmt.Sprintf("%d,1", pages/2), "3-,1"} {
 		peak, _ := peakOf(WithPageRanges(spec))
 		if peak > whole+whole/2 {
 			t.Errorf("%q: peak %d, want about the %d of the conversion without a selection", spec, peak, whole)

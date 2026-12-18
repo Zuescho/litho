@@ -18,6 +18,9 @@ import (
 // tree root holds 60,000 direct pages, about 30 MB parsed, past the 16 MiB
 // bound of a 64 MiB stream budget.
 func TestRefusedObjectIsReachableFromEveryFailingCall(t *testing.T) {
+	if raceEnabled {
+		t.Skip("runs in one goroutine, where the race detector has nothing to report")
+	}
 	t.Parallel()
 	pages := "<< /Type /Pages /Count 60000 /Kids [" + strings.Repeat("<< /Type /Page /MediaBox [0 0 100 100] >>", 60000) + "] >>"
 	data := objectBudgetPDF("", pages, nil, nil)
