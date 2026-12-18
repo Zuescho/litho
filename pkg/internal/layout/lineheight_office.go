@@ -82,6 +82,7 @@ func (s *inlineState) officeLine(l *lineBox) {
 			}
 		}
 		base = above + float64((h-above-below)/2)
+		l.slack = gridSlack(h, above, below)
 	case css.LineRuleMultiple:
 		f := 1.0
 		if st.LineHeight.Kind == css.Number && st.LineHeight.Value > 0 {
@@ -204,6 +205,30 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 		below = max(below, it.descent+shift)
 	}
 	return base + below, base
+}
+
+// gridSlack returns the slack of a line of a document grid h tall whose
+// runs reach above and below its baseline, centred in it: the room under
+// its glyphs, half of what its natural height leaves, which may hang past
+// a page's foot as the room an Office proportional spacing adds does
+// ([lineBox.slack]), as Word keeps such a line on the page when its
+// glyphs end above the foot.
+//
+// # Corpus evidence
+//
+//   - probe, docx: grid-cell, lines grid of 18, Calibri 10.5 (a natural
+//     line of 12.81 points, 2.6 points of room under it): Word keeps a
+//     table's last two lines, an empty paragraph and a line of text, on
+//     the page when they end 0.48, 0.73, 1.23 and 2.23 points past the
+//     foot, and moves the text line to the next page at 4.23; a paragraph
+//     holding only a page break 4.23 points past moves too, and leaves a
+//     blank page.
+//   - probe, docx: rv-cell-grid, lines grid of 18, MS Mincho 10.5 (13.65,
+//     2.17 of room): Word keeps an empty paragraph and a page-break
+//     paragraph that end 0.7 points past the foot on each of its 11
+//     pages.
+func gridSlack(h, above, below float64) float64 {
+	return max(float64((h-above-below)/2), 0)
 }
 
 // wordRunAlign moves the glyph runs on the baseline of the line l of a

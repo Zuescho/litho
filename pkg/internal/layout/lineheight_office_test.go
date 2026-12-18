@@ -685,3 +685,19 @@ func TestWordRules_ListLabelStandsForAFace(t *testing.T) {
 		}
 	}
 }
+
+// TestGridSlack lets the room under a grid line's glyphs, half of what
+// their natural height leaves, hang past a page's foot ([gridSlack]).
+func TestGridSlack(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ h, above, below, want float64 }{
+		{18, 10, 2.81, 2.595},
+		{18, 11.11, 2.54, 2.175},
+		{36, 20, 6, 5},
+		{10, 9, 3, 0},
+	} {
+		if got := gridSlack(tc.h, tc.above, tc.below); math.Abs(got-tc.want) > 1e-9 {
+			t.Errorf("gridSlack(%v, %v, %v) = %v, want %v", tc.h, tc.above, tc.below, got, tc.want)
+		}
+	}
+}
