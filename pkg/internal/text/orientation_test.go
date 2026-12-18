@@ -184,6 +184,36 @@ func TestShape_WordCombine(t *testing.T) {
 	}
 }
 
+// TestShape_WordCombineUnspaced puts no autospace beside a run Word sets
+// horizontally in vertical text, in a paragraph that spaces ideographs
+// from digits: the line is the ideographs' advances and the run's line
+// box, as without the autospace.
+func TestShape_WordCombineUnspaced(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(fixtureNotoSansJP)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	f := newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSansJP), data: data})
+	st := style()
+	st.Families = []string{"Noto Sans JP"}
+	st.Size = 20
+	st.WordMetrics = true
+	st.Orientation = OrientUpright
+	tcy := st
+	tcy.Orientation = OrientCombine
+	runs := []ParagraphRun{{Text: "年", Style: st}, {Text: "12", Style: tcy}, {Text: "年", Style: st}}
+	plain := shape(t, f, runs, ParagraphOptions{})
+	want := plain.Line(0, plain.Len(), false).Width
+	for i := range runs {
+		runs[i].Style.Autospace, runs[i].Style.AutospaceNumeric = 5, true
+	}
+	p := shape(t, f, runs, ParagraphOptions{})
+	if got := p.Line(0, p.Len(), false).Width; math.Abs(got-want) > 1e-6 {
+		t.Errorf("line %v long, want %v: no autospace beside the run", got, want)
+	}
+}
+
 // TestShape_Stacked sets each upright glyph of a run with a stacked gap in
 // a cell of its face's ascent and descent plus the gap, its baseline the
 // gap and the ascent below the cell's top, as PowerPoint stacks the

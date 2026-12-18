@@ -348,7 +348,8 @@ func alternateWidths(st Style) bool {
 // Katakana and Bopomofo characters, letters those of the other scripts
 // and digits the decimal digits, neither East Asian wide nor fullwidth
 // (UAX #11). Punctuation takes none. The run of the
-// first character decides whether and how much.
+// first character decides whether and how much. Word puts none beside
+// its horizontal in vertical text ([wordCombined]).
 func (p *Paragraph) autospace() {
 	n := len(p.text)
 	if n < 2 || !slices.ContainsFunc(p.items, func(it shapedItem) bool { return it.style.Autospace != 0 }) || !slices.ContainsFunc(p.text, isIdeograph) {
@@ -373,13 +374,29 @@ func (p *Paragraph) autospace() {
 		}
 		if prev >= 0 {
 			st := lastItem[prev].style
-			if st.Autospace != 0 && autospaced(p.text[prev], p.text[i], st) {
+			if st.Autospace != 0 && autospaced(p.text[prev], p.text[i], st) && !wordCombined(lastItem[prev]) && !wordCombined(lastItem[i]) {
 				last[prev].advance += st.Autospace
 				p.adv[prev] += st.Autospace
 			}
 		}
 		prev = i
 	}
+}
+
+// wordCombined reports a run Word sets horizontally in vertical text
+// ([Paragraph.wordCombine]), which takes no autospace on either side: it
+// reads as one upright character, neither ideograph nor letter.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-sizes (compatibility mode 15, run defaults naming
+//     MS Mincho, which Word spaces), printed by Word for the web: runs of
+//     eastAsianLayout vert of 1 to 6 digits or letters between 年 at 9,
+//     11, 14 and 20 points, in tbRl sections and cells, take the line of
+//     their own face along the column and nothing more, 年 to 年 31.1
+//     points at 14 (14 and 17.1) and 44.7 at 20 (20 and 24.4).
+func wordCombined(it *shapedItem) bool {
+	return it.style.Orientation == OrientCombine && it.style.WordMetrics
 }
 
 // autospaced reports whether st puts the autospace between a and b.
