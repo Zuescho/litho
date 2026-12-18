@@ -514,6 +514,67 @@ func TestWordRules_RunAlign(t *testing.T) {
 	}
 }
 
+// TestWordRules_RunAlignGrowsTheLine top-aligns a 10px run of Word's Yu
+// Gothic metrics beside a 20px Ahem one on a line of Word's rules: the
+// run rises to the tops of its glyphs, its face's ascent of 2017/2048 em
+// against Ahem's 0.8, and its line box, 0.15 of 2636/2048 em of room
+// above the glyphs, reaches past the 20px run's, so the line grows by
+// that room, unscaled by a proportional spacing; under center the run's
+// box stays within the line's.
+//
+// # Corpus evidence
+//
+//   - litho/docx para-text-alignment: under top the baseline of a line
+//     of Calibri 24 and SimSun 20 lies 2.9 points lower than the line
+//     before puts it, the SimSun run's line box, raised 5.5 points,
+//     reaching 2.83 points above the Calibri run's (0.15 em of 20 points
+//     less 0.17); scaled by the spacing of 259/240 it would be 3.05.
+func TestWordRules_RunAlignGrowsTheLine(t *testing.T) {
+	lead := 0.15 * 2636 / 2048 * 10
+	for _, tc := range []struct {
+		name     string
+		align    css.RunAlign
+		multiple float64
+		big      float64
+		small    float64
+	}{
+		{"top", css.RunAlignTop, 0, 16 + lead, 16 + lead - (16 - 2017.0/2048*10)},
+		{"top spaced", css.RunAlignTop, 1.5, 16 + lead, 16 + lead - (16 - 2017.0/2048*10)},
+		{"center", css.RunAlignCenter, 0, 16, 16 - ((16-4)-((2017+0.15*2636)/2048*10-(619+0.15*2636)/2048*10))/2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			small := inlineSty(func(s *css.Style) {
+				s.FontSize = px(10)
+				s.FontFamilies = []string{"Yu Gothic", "Ahem"}
+				s.WordRules = 15
+			})
+			big := inlineSty(func(s *css.Style) { s.FontSize = px(20) })
+			st := sty(func(s *css.Style) {
+				s.FontSize = px(10)
+				s.WordRules = 15
+				s.RunAlign = tc.align
+				if tc.multiple > 0 {
+					s.LineRule = css.LineRuleMultiple
+					s.LineHeight = css.Dimension{Kind: css.Number, Value: tc.multiple}
+				}
+			})
+			res := run(t, doc(el(st, el(big, txt(big, "B")), el(small, txt(small, "s")))), page(100, 200))
+			var b, s float64
+			for _, p := range texts(res, 1) {
+				switch p.text {
+				case "B":
+					b = pxOf(p.y)
+				case "s":
+					s = pxOf(p.y)
+				}
+			}
+			if math.Abs(b-tc.big) > 0.01 || math.Abs(s-tc.small) > 0.01 {
+				t.Errorf("baselines B %v s %v, want B %v s %v", b, s, tc.big, tc.small)
+			}
+		})
+	}
+}
+
 // TestWordRunAlign_EastAsianLead aligns the tops of runs of textAlignment
 // top on their faces' own ascents: an East Asian run whose line box Word
 // raises by a lead of 3 points rises to its glyphs' top, its line box

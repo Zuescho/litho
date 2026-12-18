@@ -43,6 +43,8 @@ func (s *inlineState) officeLine(l *lineBox) {
 	if st.WordRules >= wordPictureStrut {
 		s.dropPictures(l)
 	}
+	// The runs a textAlignment moves grow the line as a raised run does.
+	s.wordRunAlign(l)
 	h, base := l.h, l.baseline
 	switch st.LineRule {
 	case css.LineRuleExact:
@@ -139,7 +141,6 @@ func (s *inlineState) officeLine(l *lineBox) {
 	if s.writerVertical() {
 		s.writerCentre(l)
 	}
-	s.wordRunAlign(l)
 }
 
 // runLine returns the height and the baseline of the line l of a block
@@ -212,8 +213,11 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 // rises by the difference of its ascent from that run's, or by half the
 // difference of its ascent less its descent. Top aligns the faces' own
 // ascents, without the room Word adds above an East Asian face's glyphs
-// (text.Span Lead); center, where that room cancels, the line's. The line
-// keeps its height and that run its baseline. A run shifted off the baseline, a superscript, stays where it is, and
+// (text.Span Lead); center, where that room cancels, the line's. That run
+// keeps its baseline, and a run moved counts in the line's height as a
+// raised run does ([inlineState.naturalExtent]): its line box, the room
+// above an East Asian face's glyphs included, may reach past the line's.
+// A run shifted off the baseline, a superscript, stays where it is, and
 // so does a line of an exact height.
 //
 // # Corpus evidence
@@ -228,7 +232,10 @@ func runLine(l *lineBox, own css.RunLine) (h, base float64) {
 //     15.3, 12.3 and 9.5 points against the 24-point one, and the SimSun
 //     run 5.5, the difference of 0.952 em of 24 points and of SimSun's win
 //     ascent, 0.859 em of 20 (5.67), not of Word's 1.009 em line ascent
-//     (2.67). Under center the runs rise 5.5, 4.5, 3.5 and 1.0.
+//     (2.67); that line's baseline lies 2.9 points lower than the line
+//     before puts it, the SimSun run's line box reaching 2.83 points above
+//     the 24-point run's. Under center the runs rise 5.5, 4.5, 3.5 and
+//     1.0, and the line keeps its height.
 //   - probe, docx: textalign-runs: under top MS Mincho 20 and SimSun 20
 //     rise 5.5 points against Calibri 24 and Calibri 8, 11 and 14 15.25,
 //     12.25 and 9.5; against MS Mincho 28, 16.5, 13.5 and 10.75, and MS
