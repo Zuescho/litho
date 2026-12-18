@@ -11,8 +11,8 @@ import (
 // TestRuns_WordAutospace spaces East Asian text from Latin letters unless
 // autoSpaceDE is off and from digits unless autoSpaceDN is off, at a
 // paragraph, its style or the document defaults, in a document under
-// useFELayout or without run defaults, whatever language its run
-// defaults state, by a quarter of the run's size rounded up to a quarter
+// useFELayout, without run defaults or with run defaults naming an East
+// Asian face, whatever language its run defaults state, by a quarter of the run's size rounded up to a quarter
 // point (see document.autospace, document.eastAsianSpacing and
 // wordAutospace).
 func TestRuns_WordAutospace(t *testing.T) {
@@ -31,6 +31,9 @@ func TestRuns_WordAutospace(t *testing.T) {
 		{"korean defaults", ``, `<w:rPrDefault><w:rPr><w:lang w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
 		{"empty run defaults", ``, `<w:rPrDefault><w:rPr/></w:rPrDefault>`, ``, ``, ``, 0},
 		{"run defaults without a language", ``, `<w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
+		{"run defaults naming an east asian face", ``, `<w:rPrDefault><w:rPr><w:rFonts w:eastAsia="MS Mincho"/><w:lang w:eastAsia="ja-JP"/></w:rPr></w:rPrDefault>`, ``, ``, ``, both},
+		{"run defaults naming a latin face", ``, `<w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri"/><w:lang w:eastAsia="ja-JP"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
+		{"run defaults naming a theme face", ``, `<w:rPrDefault><w:rPr><w:rFonts w:eastAsiaTheme="minorHAnsi"/></w:rPr></w:rPrDefault>`, ``, ``, ``, 0},
 		{"letters off", fe, zh, ``, ``, `<w:autoSpaceDE w:val="0"/>`, css.AutospaceIdeographNumeric},
 		{"digits off", fe, zh, ``, ``, `<w:autoSpaceDN w:val="0"/>`, css.AutospaceIdeographAlpha},
 		{"style off", fe, zh, ``, `<w:autoSpaceDE w:val="0"/><w:autoSpaceDN w:val="0"/>`, ``, 0},

@@ -73,8 +73,10 @@ type styleSheet struct {
 	// each type (17.7.4.17, the default attribute).
 	defaultPara, defaultChar, defaultTable string
 	// absent reports a document without a styles part, and runDefaults
-	// one whose document defaults state run properties (rPrDefault).
-	absent, runDefaults bool
+	// one whose document defaults state run properties (rPrDefault);
+	// eastAsianDefaults one whose run defaults name an East Asian face
+	// (rFonts eastAsia, not through the theme).
+	absent, runDefaults, eastAsianDefaults bool
 	// headings holds the paragraph style named "heading n" at n, for the
 	// headings of imported HTML, found once a set of styles; nil until
 	// asked, and again once styles are added.
@@ -157,6 +159,7 @@ func (d *document) parseStyles(root *ooxml.Element) *styleSheet {
 			s.runDefaults = true
 			if r := rd.Child(w, "rPr"); r != nil {
 				s.defRun = *d.parseRunProps(r)
+				_, s.eastAsianDefaults = r.Child(w, "rFonts").Attr("eastAsia")
 			}
 		}
 	}

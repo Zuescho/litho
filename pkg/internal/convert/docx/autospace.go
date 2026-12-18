@@ -67,11 +67,13 @@ func (d *document) overflowPunctuation(pp paraProps) bool {
 }
 
 // eastAsianSpacing reports whether Word puts its East Asian spacing in
-// the document: under useFELayout (17.15.3.3), or when the document
-// states no run defaults (rPrDefault), which Word fills with its own. Run
+// the document: under useFELayout (17.15.3.3), when the document states
+// no run defaults (rPrDefault), which Word fills with its own, or when
+// its run defaults name an East Asian face (rFonts eastAsia). Other run
 // defaults, even empty, turn it off without useFELayout, whatever
-// language they state; the runs' fonts, hints and languages, themeFontLang
-// and characterSpacingControl do not decide it.
+// language they state or Latin face they name, and an East Asian face
+// named through the theme (eastAsiaTheme) too; the runs' fonts, hints and
+// languages, themeFontLang and characterSpacingControl do not decide it.
 //
 // # Corpus evidence
 //
@@ -92,13 +94,21 @@ func (d *document) overflowPunctuation(pp paraProps) bool {
 //     under useFELayout): spaced, Han to Latin 2.75 points at 11 and
 //     10.5, with run defaults of eastAsia en-US, of a size alone and of
 //     eastAsia zh-CN alike.
+//   - probe, docx: autospace-d66d-eastasia-mincho and
+//     autospace-d66d-ascii-calibri (compatibility mode 15), d66d with
+//     rFonts eastAsia MS Mincho, or ascii Calibri alone, added to its run
+//     defaults: Word for the web spaces the first, 中文 to English 2.75
+//     points at 11 (76.03 to 78.78), and not the second, whose lines
+//     print as d66d's.
+//   - probe, docx: vert-autospace-control-m15, run defaults of ascii
+//     Calibri and eastAsia MS Mincho: spaced, 2.75 at 11.
 //   - litho/docx para-text-alignment and intl-cjk-layout, of run defaults
 //     and no useFELayout: Word spaces no boundary between Han and Latin
 //     text, none over 0.25 points; the 14 corpus documents under
 //     useFELayout (columns1.docx, A4.docx, stress019.docx, chtoutline.docx
 //     and the rest), all of zh-CN, zh-TW or ja-JP run defaults, are spaced.
 func (d *document) eastAsianSpacing() bool {
-	return d.settings.eastAsianLayout || d.styles == nil || !d.styles.runDefaults
+	return d.settings.eastAsianLayout || d.styles == nil || !d.styles.runDefaults || d.styles.eastAsianDefaults
 }
 
 // wordAutospace returns the space, in points, Word puts between East
