@@ -173,7 +173,18 @@ func cjkFormat(n int, format string) (string, bool) {
 	case "ideographTraditional":
 		return cycle(n, []string{"甲", "乙", "丙", "丁", "戊", "己", "庚", "辛", "壬", "癸"}), true
 	case "ideographZodiac":
-		return cycle(n, []string{"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戌", "亥"}), true
+		return cycle(n, zodiac), true
 	}
 	return "", false
 }
+
+// zodiac are the earthly branches of ideographZodiac (17.18.59) as Word
+// writes them: the eleventh is 戍 (U+620D), where the branch is 戌
+// (U+620C).
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx: ooxmlexport/cjklist31.docx, printed by Word, numbers
+//     its eleventh item 戍. and the other eleven of the first twelve with
+//     the branches.
+var zodiac = []string{"子", "丑", "寅", "卯", "辰", "巳", "午", "未", "申", "酉", "戍", "亥"}

@@ -8,13 +8,14 @@ import (
 
 // TestCJKFormat_MatchesLibreOffice checks the East Asian formats against
 // what LibreOffice printed for a probe document listing each at 1, 9,
-// 10, 11, 12, 20, 21, 99, 100, 101, 110, 1000 and 10000.
+// 10, 11, 12, 20, 21, 99, 100, 101, 110, 1000 and 10000, the eleventh
+// earthly branch as Word prints it (ooxmlexport/cjklist31.docx).
 func TestCJKFormat_MatchesLibreOffice(t *testing.T) {
 	t.Parallel()
 	at := []int{1, 9, 10, 11, 12, 20, 21, 99, 100, 101, 110, 1000, 10000}
 	for _, tc := range []struct{ format, want string }{
 		{"ideographTraditional", "甲 壬 癸 11 12 20 21 99 100 101 110 1000 10000"},
-		{"ideographZodiac", "子 申 酉 戌 亥 20 21 99 100 101 110 1000 10000"},
+		{"ideographZodiac", "子 申 酉 戍 亥 20 21 99 100 101 110 1000 10000"},
 		{"ideographLegalTraditional", "壹 玖 壹拾 壹拾壹 壹拾貳 貳拾 貳拾壹 玖拾玖 壹佰 壹佰零壹 壹佰壹拾 壹仟 壹萬"},
 		{"chineseLegalSimplified", "壹 玖 壹拾 壹拾壹 壹拾贰 贰拾 贰拾壹 玖拾玖 壹佰 壹佰零壹 壹佰壹拾 壹仟 壹万"},
 		{"taiwaneseCountingThousand", "一 九 十 十一 十二 二十 二十一 九十九 一百 一百零一 一百一十 一千 一万"},
