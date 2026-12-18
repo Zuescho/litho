@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T01:18:00Z",
+  "captured_at": "2026-12-18T01:46:50Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -75681,55 +75681,55 @@
           }
         },
         "remediation": {
-          "matched": 1568,
-          "mismatched": 1799,
+          "matched": 1574,
+          "mismatched": 1793,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1568,
-            "fully_fixed_stated": 207,
-            "litho_fixed": 16342,
-            "litho_post": 3518,
+            "fully_fixed": 1574,
+            "fully_fixed_stated": 213,
+            "litho_fixed": 16363,
+            "litho_post": 3497,
             "litho_pre": 19860,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16323,
-            "verapdf_post": 3507,
+            "verapdf_fixed": 16344,
+            "verapdf_post": 3486,
             "verapdf_pre": 19830,
             "verapdf_regressed": 0
           }
         },
         "remediation-aggressive": {
-          "matched": 1659,
-          "mismatched": 1708,
+          "matched": 1665,
+          "mismatched": 1702,
           "skipped": 0,
           "metrics": {
             "disagreement": 11,
-            "fully_fixed": 1659,
-            "fully_fixed_stated": 213,
-            "litho_fixed": 16819,
-            "litho_post": 3041,
+            "fully_fixed": 1665,
+            "fully_fixed_stated": 219,
+            "litho_fixed": 16840,
+            "litho_post": 3020,
             "litho_pre": 19860,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 16800,
-            "verapdf_post": 3030,
+            "verapdf_fixed": 16821,
+            "verapdf_post": 3009,
             "verapdf_pre": 19830,
             "verapdf_regressed": 0
           }
         },
         "remediation-pair": {
-          "matched": 106,
-          "mismatched": 153,
+          "matched": 109,
+          "mismatched": 150,
           "skipped": 0,
           "metrics": {
             "disagreement": 1,
-            "fully_fixed": 106,
-            "fully_fixed_stated": 85,
-            "litho_post": 582,
+            "fully_fixed": 109,
+            "fully_fixed_stated": 88,
+            "litho_post": 570,
             "litho_pre": 2889,
             "parse_failed": 0,
-            "verapdf_post": 581
+            "verapdf_post": 569
           }
         },
         "render": {
@@ -121683,39 +121683,39 @@
           }
         },
         "remediation": {
-          "matched": 33509,
-          "mismatched": 5506,
+          "matched": 33531,
+          "mismatched": 5484,
           "skipped": 0,
           "metrics": {
             "disagreement": 2,
-            "fully_fixed": 33509,
+            "fully_fixed": 33531,
             "fully_fixed_stated": 8161,
-            "litho_fixed": 169968,
-            "litho_post": 6106,
+            "litho_fixed": 169996,
+            "litho_post": 6078,
             "litho_pre": 176074,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 169888,
-            "verapdf_post": 6108,
+            "verapdf_fixed": 169916,
+            "verapdf_post": 6080,
             "verapdf_pre": 175996,
             "verapdf_regressed": 0
           }
         },
         "remediation-aggressive": {
-          "matched": 34384,
-          "mismatched": 4631,
+          "matched": 34406,
+          "mismatched": 4609,
           "skipped": 0,
           "metrics": {
             "disagreement": 2,
-            "fully_fixed": 34384,
+            "fully_fixed": 34406,
             "fully_fixed_stated": 8254,
-            "litho_fixed": 171062,
-            "litho_post": 5012,
+            "litho_fixed": 171090,
+            "litho_post": 4984,
             "litho_pre": 176074,
             "litho_regressed": 0,
             "parse_failed": 0,
-            "verapdf_fixed": 170982,
-            "verapdf_post": 5014,
+            "verapdf_fixed": 171010,
+            "verapdf_post": 4986,
             "verapdf_pre": 175996,
             "verapdf_regressed": 0
           }
