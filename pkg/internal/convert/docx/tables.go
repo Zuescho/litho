@@ -904,7 +904,12 @@ func (d *document) table(s *story, t *ooxml.Element, depth int) *layout.Node {
 			}
 			narrow := d.narrow
 			d.narrow = c.col < len(widened) && slices.Contains(widened[c.col:min(c.col+span, len(widened))], true)
+			pitch := d.linePitch
+			if cellOffGrid(cp.textDir) {
+				d.linePitch = 0
+			}
 			bs := d.blocks(s, cc, c.xml, depth+1)
+			d.linePitch = pitch
 			if last && !floating && len(bs) > 0 && keptWithNext(bs[0]) {
 				keepsNext = true
 			}
@@ -1598,6 +1603,23 @@ func (d *document) cellOf(cp cellProps, tableMar map[string]float64, tb map[stri
 	d.warnTextDirection(cp.textDir)
 	setWritingMode(st, cellTextDirection(cp.textDir))
 	return sv
+}
+
+// cellOffGrid reports a cell whose text direction w:textDirection
+// (17.4.72) turns its lines into columns from top to bottom, right to
+// left (tbRl, rl): Word sets its columns off the section's line grid
+// (17.6.5 docGrid), at the spacing of the cell's paragraphs, as if the
+// section had none.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-cell-grid and rv-cell, a tbRl cell of ruby lines
+//     of MS Mincho 10.5, 14 and 20 in a section with a lines grid of 18
+//     points and in one without: Word sets every column of the eleven
+//     pages at the same x in both, 14.0 points apart for the 10.5-point
+//     lines, where a column of the grid would take 18.
+func cellOffGrid(textDir string) bool {
+	return cellTextDirection(textDir) == "vert"
 }
 
 // floatTable floats a table with a w:tblpPr (17.4.58) on the side its
