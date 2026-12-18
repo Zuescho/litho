@@ -30,6 +30,7 @@ func openPixelCheck(t *testing.T, data []byte, opts ...OpenOption) *Reader {
 }
 
 func TestRedactPixelCheckPassesAnExactRedaction(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r := openPixelCheck(t, plantedPDF(pixelCheckBody, plant{}))
 	w := NewWriter(r)
@@ -51,6 +52,7 @@ func TestRedactPixelCheckPassesAnExactRedaction(t *testing.T) {
 }
 
 func TestRedactPixelCheckFindsContentLeftInsideARegion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, plantedPDF(pixelCheckBody, plant{}))
 	// The "redacted" document still draws the word: what a redaction that
@@ -70,6 +72,7 @@ func TestRedactPixelCheckFindsContentLeftInsideARegion(t *testing.T) {
 }
 
 func TestRedactPixelCheckFindsAChangeOutsideTheRegions(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, plantedPDF(pixelCheckBody, plant{}))
 	// The word is gone, and so is the square no region covers.
@@ -89,6 +92,7 @@ func TestRedactPixelCheckFindsAChangeOutsideTheRegions(t *testing.T) {
 }
 
 func TestRedactPixelCheckIgnoresRemovedGlyphsReachingPastTheRegion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, plantedPDF(pixelCheckBody, plant{}))
 	after := openPixelCheck(t, plantedPDF("q 0 0 1 rg 300 300 100 100 re f Q BT /F1 24 Tf 100 100 Td (Keep) Tj ET", plant{}))
@@ -105,6 +109,7 @@ func TestRedactPixelCheckIgnoresRemovedGlyphsReachingPastTheRegion(t *testing.T)
 }
 
 func TestRedactPixelCheckRefusesAPageItCannotRenderAndLeavesTheWriter(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src := plantedPDF(pixelCheckBody, plant{})
 	r := openPixelCheck(t, src, WithLimits(models.Limits{MaxRenderPixels: 1000}))
@@ -140,6 +145,7 @@ var placeholderRemoved = redactedGlyphs{
 }
 
 func TestRedactPixelCheckClearsWhatAPlaceholderDrewForARemovedGlyph(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, plantedPDF(placeholderBody, plant{}))
 	after := openPixelCheck(t, plantedPDF("", plant{}))
@@ -162,6 +168,7 @@ func TestRedactPixelCheckClearsWhatAPlaceholderDrewForARemovedGlyph(t *testing.T
 }
 
 func TestRedactPixelCheckFindsAKeptGlyphOverlappingARemovedPlaceholder(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	// A negative character spacing draws the K over the S's box; the
 	// "redaction" removed both, though only the S met the region.
@@ -175,6 +182,7 @@ func TestRedactPixelCheckFindsAKeptGlyphOverlappingARemovedPlaceholder(t *testin
 }
 
 func TestRedactPixelCheckKeepsAGlyphDrawnAtARemovedOriginInTheCheck(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	// The I is overstruck at the S's origin and kept: what is drawn there
 	// cannot be told apart, so none of it is cleared, and the "redaction"
@@ -208,6 +216,7 @@ func transferPDF(samples string) []byte {
 var transferRegion = models.RedactRegion{Page: 1, Rect: [4]float64{80, 380, 320, 620}}
 
 func TestRedactPixelCheckReadsABlankedImageBeforeItsTransfer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, transferPDF("\x00\xff\x80\x40"))
 	// Blanked to black, which the transfer paints near white.
@@ -218,6 +227,7 @@ func TestRedactPixelCheckReadsABlankedImageBeforeItsTransfer(t *testing.T) {
 }
 
 func TestRedactPixelCheckFindsAnImageLeftUnderATransfer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	before := openPixelCheck(t, transferPDF("\x00\xff\x80\x40"))
 	// The "redaction" left the picture, which the transfer turns pale.
@@ -272,12 +282,14 @@ var type3ShadingRegion = models.RedactRegion{Page: 1, Rect: [4]float64{250, 550,
 // A glyph declaring a d1 box it paints far past is bounded the same way:
 // ISO 32000-1, 9.6.5 does not clip it, and litho's renderer draws it whole.
 func TestRedactRemovesAType3GlyphByWhatItPaints(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, src := range map[string][]byte{
 		"shading over its own clip": type3ShadingPDF(),
 		"fill past its d1 box":      type3GlyphPDF("1000 0 0 0 10 10 d1 0 0 3000 3000 re f", ""),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
 			report, err := w.Redact(ctx, []models.RedactRegion{type3ShadingRegion})
@@ -320,6 +332,7 @@ func resourcelessType3PDF() []byte {
 // the bar it paints there, not by the page, so the region removes the one
 // glyph under it and keeps the two beside it, and the pixel check passes.
 func TestRedactBoundsAResourcelessType3GlyphWhereShown(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := NewWriter(openPixelCheck(t, resourcelessType3PDF()))
 	defer w.Close()
@@ -352,12 +365,14 @@ var strokedTextRegion = models.RedactRegion{Page: 1, Rect: [4]float64{100, 432, 
 // region selects it and no ink is left, under a round join and a miter join
 // (8.4.3.5) alike.
 func TestRedactRemovesStrokedTextByItsStroke(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, joins := range map[string]string{
 		"miter join": "",
 		"round join": "1 j",
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			src := strokedTextPDF(joins)
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
@@ -386,6 +401,7 @@ func TestRedactRemovesStrokedTextByItsStroke(t *testing.T) {
 // half its pen past its box under either join: a region past that keeps
 // the glyph, and the pixel check finds nothing of it there.
 func TestRedactBoundsAStrokeByHalfItsPen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	// The outline's box tops out at 400 + 24, an em above the baseline; half
 	// the pen reaches 20 above that.
@@ -422,6 +438,7 @@ var inheritedPenRegion = models.RedactRegion{Page: 1, Rect: [4]float64{120, 520,
 // it and no ink is left, whether w or a gs (8.4.5, Table 58, /LW) sets the
 // width there.
 func TestRedactBoundsAType3StrokeByTheShowingPen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, src := range map[string][]byte{
 		"inherited width": inheritedPenPDF("4000 w "),
@@ -429,6 +446,7 @@ func TestRedactBoundsAType3StrokeByTheShowingPen(t *testing.T) {
 			"/Resources << /Font << /T3 4 0 R >> >>", "/Resources << /Font << /T3 4 0 R >> /ExtGState << /GS1 << /LW 4000 >> >> >>", 1)),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
 			report, err := w.Redact(ctx, []models.RedactRegion{inheritedPenRegion}, WithoutRedactionPixelCheck())
@@ -455,12 +473,14 @@ func TestRedactBoundsAType3StrokeByTheShowingPen(t *testing.T) {
 // description replaces with its own: the line paints nowhere near it, so the
 // glyph stays.
 func TestRedactKeepsAType3StrokeUnderAThinShowingPen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, src := range map[string][]byte{
 		"initial pen":                  inheritedPenPDF(""),
 		"description sets its own pen": type3GlyphShownPDF("1000 0 d0 10 w 0 500 m 1000 500 l S", "", "4000 w "),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
 			report, err := w.Redact(ctx, []models.RedactRegion{inheritedPenRegion})
@@ -503,6 +523,7 @@ func nestedPenPDF(outer, before string) []byte {
 // no ink is left, whether the outer description leaves the width unset or
 // sets only another parameter.
 func TestRedactBoundsANestedType3StrokeByTheShowingPen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, src := range map[string][]byte{
 		"outer sets nothing":      nestedPenPDF("", "4000 w "),
@@ -511,6 +532,7 @@ func TestRedactBoundsANestedType3StrokeByTheShowingPen(t *testing.T) {
 		"outer cm scales the pen": nestedPenPDF("2 0 0 2 0 -500 cm ", "2000 w "),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
 			report, err := w.Redact(ctx, []models.RedactRegion{inheritedPenRegion}, WithoutRedactionPixelCheck())
@@ -538,6 +560,7 @@ func TestRedactBoundsANestedType3StrokeByTheShowingPen(t *testing.T) {
 // stroke inherits the outer description's width, not the page's (ISO
 // 32000-1, 9.6.5), and paints nowhere near the region, so the glyph stays.
 func TestRedactKeepsANestedType3StrokeUnderTheOuterPen(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, src := range map[string][]byte{
 		"outer sets its own width": nestedPenPDF("10 w ", "4000 w "),
@@ -545,6 +568,7 @@ func TestRedactKeepsANestedType3StrokeUnderTheOuterPen(t *testing.T) {
 		"initial pen":              nestedPenPDF("", ""),
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
 			report, err := w.Redact(ctx, []models.RedactRegion{inheritedPenRegion})
@@ -565,6 +589,7 @@ func TestRedactKeepsANestedType3StrokeUnderTheOuterPen(t *testing.T) {
 var placeholderLeakRegion = models.RedactRegion{Page: 1, Rect: [4]float64{120, 348, 180, 356}}
 
 func TestRedactRefusesALeakTheTokenScanCannotSeeByDefault(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for name, opts := range map[string][]RedactOption{
 		"default": nil,
@@ -572,6 +597,7 @@ func TestRedactRefusesALeakTheTokenScanCannotSeeByDefault(t *testing.T) {
 		"WithRedactionPixelCheck": {WithRedactionPixelCheck()},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Parallel()
 			src := plantedPDF(placeholderBody, plant{})
 			w := NewWriter(openPixelCheck(t, src))
 			defer w.Close()
@@ -592,6 +618,7 @@ func TestRedactRefusesALeakTheTokenScanCannotSeeByDefault(t *testing.T) {
 }
 
 func TestRedactWithoutPixelCheckSkipsIt(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	w := NewWriter(openPixelCheck(t, plantedPDF(placeholderBody, plant{})))
 	defer w.Close()
@@ -616,6 +643,7 @@ func TestRedactWithoutPixelCheckSkipsIt(t *testing.T) {
 // FOSDEM14_HPC_devroom_14_GoCUDA). The pixel check holds the redaction to
 // drawing the rectangle outside the region as before.
 func TestRedactKeepsTheSnapOfASplitRectangle(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	body := "0 g 81.871 204.344 454.406 -137.238 re f"
 	r := openPixelCheck(t, plantedPDF(body, plant{}))
@@ -632,6 +660,7 @@ func TestRedactKeepsTheSnapOfASplitRectangle(t *testing.T) {
 // rows to one solid row (govdocs thread_000_000753). The pixel check holds
 // the redaction to drawing the rule outside the region as before.
 func TestRedactKeepsACutStrokeUnadjusted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	body := "0 G 0 J 1 j 1.5 w 473.4 302.58 m 444.6 302.58 l 426.18 284.52 l S"
 	r := openPixelCheck(t, plantedPDF(body, plant{}))
@@ -664,6 +693,7 @@ func cutCellPDF(grey byte, interpolate bool) []byte {
 // now cleared with the samples whose centres the region holds, so the region
 // shows the blank alone, interpolated or not.
 func TestRedactClearsTheSampleWhoseCellTheRegionEdgeCuts(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	for _, grey := range []byte{0xff, 0x80} {
 		for _, interpolate := range []bool{false, true} {
@@ -685,6 +715,7 @@ func TestRedactClearsTheSampleWhoseCellTheRegionEdgeCuts(t *testing.T) {
 // of its centre: samples 2 and 3 cleared, black as they were, and sample 1's
 // grey kept. The check sees the grey inside the region.
 func TestRedactPixelCheckFindsTheCutCellLeftPainting(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	region := models.RedactRegion{Page: 1, Rect: [4]float64{180, 250, 400, 450}}
 	before := openPixelCheck(t, cutCellPDF(0x80, false))

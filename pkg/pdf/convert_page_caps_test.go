@@ -14,6 +14,7 @@ import (
 // states of a page of a text document: past 2,048 comments on one page the
 // rest are left out with a warning, and the conversion goes on.
 func TestConvert_CommentsPastThePageCapOfAText(t *testing.T) {
+	t.Parallel()
 	const n = 2049
 	var body, notes strings.Builder
 	body.WriteString(`<w:p><w:pPr><w:spacing w:after="0" w:line="60" w:lineRule="exact"/></w:pPr>`)
@@ -58,6 +59,7 @@ func TestConvert_CommentsPastThePageCapOfAText(t *testing.T) {
 // states of a text document: past 4,096 fields on one page the rest print
 // without their fields, with a warning, and the conversion goes on.
 func TestConvert_FormFieldsPastThePageCapOfAText(t *testing.T) {
+	t.Parallel()
 	box := `<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:fldChar w:fldCharType="begin"><w:ffData><w:name w:val=""/><w:enabled/>` +
 		`<w:checkBox><w:size w:val="6"/><w:default w:val="0"/></w:checkBox></w:ffData></w:fldChar></w:r>` +
 		`<w:r><w:rPr><w:sz w:val="6"/></w:rPr><w:instrText xml:space="preserve"> FORMCHECKBOX </w:instrText></w:r>` +

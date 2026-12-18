@@ -61,6 +61,7 @@ func samePageCopyPDF(copy string) []byte {
 }
 
 func TestWriter_Redact_WarnsAboutVisibleCopiesOnTheRedactedPage(t *testing.T) {
+	t.Parallel()
 	report, out, err := redactOtherPageCopy(t, samePageCopyPDF("visible"))
 	if err != nil {
 		t.Fatalf("Redact: %v", err)
@@ -101,6 +102,7 @@ func TestWriter_Redact_WarnsAboutVisibleCopiesOnTheRedactedPage(t *testing.T) {
 // of the copy, its ink none of them, so the copy shows and the redaction
 // succeeds, reporting it, with and without the pixel check.
 func TestWriter_Redact_JudgesASamePageCopyByItsOwnInk(t *testing.T) {
+	t.Parallel()
 	for _, opts := range [][]RedactOption{nil, {WithoutRedactionPixelCheck()}} {
 		report, _, err := redactOtherPageCopy(t, samePageCopyPDF("besidebig"), opts...)
 		if err != nil {
@@ -116,6 +118,7 @@ func TestWriter_Redact_JudgesASamePageCopyByItsOwnInk(t *testing.T) {
 // stroked black in mode 2 (ISO 32000-1, 9.3.6, Table 106): its outline shows,
 // so it is visible text outside the region, reported and kept.
 func TestWriter_Redact_ToleratesAnOutlinedWhiteCopy(t *testing.T) {
+	t.Parallel()
 	for _, opts := range [][]RedactOption{nil, {WithoutRedactionPixelCheck()}} {
 		report, _, err := redactOtherPageCopy(t, samePageCopyPDF("outlined"), opts...)
 		if err != nil {
@@ -128,6 +131,7 @@ func TestWriter_Redact_ToleratesAnOutlinedWhiteCopy(t *testing.T) {
 }
 
 func TestWriter_Redact_StrictRefusesVisibleCopiesOnTheRedactedPage(t *testing.T) {
+	t.Parallel()
 	report, _, err := redactOtherPageCopy(t, samePageCopyPDF("visible"), WithStrictRedaction())
 	if !errors.Is(err, ErrRedactionIncomplete) {
 		t.Fatalf("err = %v, want ErrRedactionIncomplete", err)
@@ -175,6 +179,7 @@ func numberCopyPDF(tail string) []byte {
 // coordinate happens to spell is no copy, while the same digits in a marked
 // content property list still refuse: /ActualText is text a reader extracts.
 func TestWriter_Redact_NumbersAreNoCopy(t *testing.T) {
+	t.Parallel()
 	if _, _, err := redactOtherPageCopy(t, numberCopyPDF("q 1 0 0 1 2004 0 cm Q")); err != nil {
 		t.Fatalf("Redact with 2004 in a cm: %v", err)
 	}
@@ -188,6 +193,7 @@ func TestWriter_Redact_NumbersAreNoCopy(t *testing.T) {
 // re-application: auto-tagging rebuilds the page from the source, so WriteTo
 // redacts it again, and the visible copy must stay tolerated there.
 func TestWriter_Redact_VisibleSamePageCopyHoldsThroughAutoTag(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src := samePageCopyPDF("visible")
 	r, err := Open(ctx, bytes.NewReader(src), int64(len(src)))

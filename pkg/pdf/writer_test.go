@@ -137,6 +137,7 @@ func (m *mockSigner) EstimatedSize() int {
 }
 
 func TestWriter_SetMetadata(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -176,6 +177,7 @@ func TestWriter_SetMetadata(t *testing.T) {
 }
 
 func TestWriter_RotatePages(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -214,6 +216,7 @@ func TestWriter_RotatePages(t *testing.T) {
 }
 
 func TestWriter_RotatePages_InvalidAngle(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 	r, _ := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -224,6 +227,7 @@ func TestWriter_RotatePages_InvalidAngle(t *testing.T) {
 }
 
 func TestWriter_SetBookmarks(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -274,6 +278,7 @@ func TestWriter_SetBookmarks(t *testing.T) {
 }
 
 func TestWriter_NoMutations(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -332,6 +337,7 @@ func danglingRefPDF() []byte {
 //     errored instead of producing a valid output until the copier tolerated
 //     the absent object.
 func TestWriter_FullRewrite_ToleratesDanglingRef(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := danglingRefPDF()
 
@@ -388,6 +394,7 @@ func garbageObjectPDF() []byte {
 // the entire copy (qpdf issue-117/bad25/name-pound-images), so UA-1 remediation
 // of any file with a garbage object rolled back and errored.
 func TestWriter_FullRewrite_ToleratesUnparseableObject(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := garbageObjectPDF()
 
@@ -447,6 +454,7 @@ func freeCatalogPDF() []byte {
 // /Root points at an object the xref wrongly marks free, a full rewrite must
 // copy the recovered catalog dict instead of a null, so the page survives.
 func TestWriter_FullRewrite_RecoversFreedCatalog(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := freeCatalogPDF()
 
@@ -512,6 +520,7 @@ func rootlessTrailerPDF() []byte {
 //     rewrite with "trailer missing /Root indirect reference" before the
 //     fallback.
 func TestWriter_FullRewrite_RecoversRootlessTrailer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := rootlessTrailerPDF()
 
@@ -537,6 +546,7 @@ func TestWriter_FullRewrite_RecoversRootlessTrailer(t *testing.T) {
 }
 
 func TestWriter_MultipleMutations(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -618,6 +628,7 @@ func headingPDF() []byte {
 }
 
 func TestReader_GenerateBookmarks(t *testing.T) {
+	t.Parallel()
 	data := headingPDF()
 	ctx := context.Background()
 
@@ -645,6 +656,7 @@ func TestReader_GenerateBookmarks(t *testing.T) {
 }
 
 func TestWriter_GenerateBookmarks(t *testing.T) {
+	t.Parallel()
 	data := headingPDF()
 	ctx := context.Background()
 
@@ -682,6 +694,7 @@ func TestWriter_GenerateBookmarks(t *testing.T) {
 }
 
 func TestWriter_AddAttachment(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -718,6 +731,7 @@ func TestWriter_AddAttachment(t *testing.T) {
 }
 
 func TestWriter_AddMultipleAttachments(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -751,6 +765,7 @@ func TestWriter_AddMultipleAttachments(t *testing.T) {
 }
 
 func TestWriter_Encrypt_AES256(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -808,6 +823,7 @@ func TestWriter_Encrypt_AES256(t *testing.T) {
 }
 
 func TestWriter_Encrypt_AES128(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -845,6 +861,7 @@ func TestWriter_Encrypt_AES128(t *testing.T) {
 }
 
 func TestWriter_Decrypt(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -895,6 +912,7 @@ func TestWriter_Decrypt(t *testing.T) {
 }
 
 func TestWriter_EncryptAndModify(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -927,6 +945,7 @@ func TestWriter_EncryptAndModify(t *testing.T) {
 }
 
 func TestWriter_SetFormField(t *testing.T) {
+	t.Parallel()
 	data := formPDF()
 	ctx := context.Background()
 
@@ -997,6 +1016,7 @@ func TestWriter_SetFormField_NotFound(t *testing.T) {
 }
 
 func TestWriter_FlattenForm(t *testing.T) {
+	t.Parallel()
 	data := formPDF()
 	ctx := context.Background()
 
@@ -1076,6 +1096,7 @@ func buildFormPDFWithAppearances(t *testing.T) []byte {
 }
 
 func TestWriter_FlattenForm_XObjectAndContentsSurvive(t *testing.T) {
+	t.Parallel()
 	// Regression guard for the flattenPageAnnotations write-overlap bug.
 	// Before the fix, addXObjectToPage, appendToPageContents, and the
 	// /Annots update each wrote a fresh page dict derived from the
@@ -1125,6 +1146,7 @@ func TestWriter_FlattenForm_XObjectAndContentsSurvive(t *testing.T) {
 }
 
 func TestMerge_TwoDocuments(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -1202,6 +1224,7 @@ func inlinePagePDF() []byte {
 // /Kids preserves every page. Before the fix, an inline page had no indirect
 // reference to copy, so the merged output had a null page and reported 0 pages.
 func TestMerge_InlinePages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inlinePagePDF()
 
@@ -1235,6 +1258,7 @@ func TestMerge_InlinePages(t *testing.T) {
 // /Kids preserves the page. Before the fix, the inline page had no indirect
 // reference to copy, so the split output reported 0 pages.
 func TestSplit_InlinePages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inlinePagePDF()
 
@@ -1300,6 +1324,7 @@ func inheritedResourcesPDF() []byte {
 // tree had no ancestor to inherit from, so the fonts vanished and text became
 // unextractable.
 func TestSplit_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1339,6 +1364,7 @@ func TestSplit_InheritedResources(t *testing.T) {
 // TestMerge_InheritedResources pins the same inheritance fix for merge: pages
 // that inherit /Resources keep their fonts in the merged output.
 func TestMerge_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1379,6 +1405,7 @@ func TestMerge_InheritedResources(t *testing.T) {
 // node; before the fix that node dropped the /Resources the old tree carried,
 // so the survivors lost their fonts and their text became unextractable.
 func TestDeletePages_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1417,6 +1444,7 @@ func TestDeletePages_InheritedResources(t *testing.T) {
 // both the inserted and the existing pages inherited. InsertPages flattens the
 // target tree; before the fix that dropped the /Resources on every page.
 func TestInsertPages_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1506,6 +1534,7 @@ func firstPageRawFontNames(t *testing.T, ctx context.Context, data []byte) []str
 // would hide the loss, so the test inspects the raw page dict a conforming
 // reader consults.
 func TestStampText_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1601,6 +1630,7 @@ func formXObjectFontNames(t *testing.T, ctx context.Context, data []byte) []stri
 // Before the fix, the XObject was built from the raw page dict's (absent)
 // /Resources, so the overlay declared no fonts and rendered blank.
 func TestStampPDF_InheritedResources(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	target := writerTestPDF()
 	source := inheritedResourcesPDF()
@@ -1672,6 +1702,7 @@ func firstPageContentsNested(t *testing.T, ctx context.Context, data []byte) boo
 // nesting it, so a conforming reader dropped both the original content and the
 // first stamp.
 func TestStampText_MultipleStampsPreserveContents(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := inheritedResourcesPDF()
 
@@ -1718,6 +1749,7 @@ func TestStampText_MultipleStampsPreserveContents(t *testing.T) {
 }
 
 func TestMerge_PreservesMetadata(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -1744,6 +1776,7 @@ func TestMerge_PreservesMetadata(t *testing.T) {
 }
 
 func TestMerge_SingleDocument(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -1769,6 +1802,7 @@ func TestMerge_SingleDocument(t *testing.T) {
 }
 
 func TestMerge_Empty(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	var out bytes.Buffer
 	if err := Merge(ctx, []*Reader{}, &out); err == nil {
@@ -1777,6 +1811,7 @@ func TestMerge_Empty(t *testing.T) {
 }
 
 func TestWriter_RemediatePDFA_BasicFixes(t *testing.T) {
+	t.Parallel()
 	// This PDF is non-compliant: no XMP metadata, no OutputIntent, no MarkInfo,
 	// no StructTreeRoot, no ID, no ViewerPreferences.
 	data := writerTestPDF()
@@ -1836,6 +1871,7 @@ func TestWriter_RemediatePDFA_BasicFixes(t *testing.T) {
 }
 
 func TestWriter_RemediatePDFA_ReportContents(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -1866,6 +1902,7 @@ func TestWriter_RemediatePDFA_ReportContents(t *testing.T) {
 }
 
 func TestWriter_RemediatePDFA_Idempotent(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -1898,6 +1935,7 @@ func TestWriter_RemediatePDFA_Idempotent(t *testing.T) {
 }
 
 func TestWriter_RemediatePDFUA_BasicFixes(t *testing.T) {
+	t.Parallel()
 	// writerTestPDF is missing the basic accessibility metadata needed for
 	// PDF/UA conformance: no MarkInfo, no XMP metadata, no document Lang.
 	data := writerTestPDF()
@@ -1948,6 +1986,7 @@ func TestWriter_RemediatePDFUA_BasicFixes(t *testing.T) {
 }
 
 func TestWithFigureAltText_ThreadsIntoOptions(t *testing.T) {
+	t.Parallel()
 	// The public WithFigureAltText option must reach the internal remediation
 	// Options the PDF/A and PDF/UA entry points share, and must default to empty
 	// so litho never fabricates alt text unless the caller asks for it.
@@ -1963,6 +2002,7 @@ func TestWithFigureAltText_ThreadsIntoOptions(t *testing.T) {
 }
 
 func TestPipeline_RemediatePDFUA(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -1993,6 +2033,7 @@ func TestPipeline_RemediatePDFUA(t *testing.T) {
 }
 
 func TestWriter_Sign(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2081,6 +2122,7 @@ func TestWriter_XRefStream_RoundTrips(t *testing.T) {
 }
 
 func TestWriter_SingleUse_SecondWriteReturnsErrWriterConsumed(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2108,6 +2150,7 @@ func TestWriter_SingleUse_SecondWriteReturnsErrWriterConsumed(t *testing.T) {
 }
 
 func TestWriter_FailedWriteDoesNotConsume(t *testing.T) {
+	t.Parallel()
 	// A write that fails before producing output must leave the Writer
 	// usable so the caller can retry.
 	data := writerTestPDF()
@@ -2200,6 +2243,7 @@ func TestWriter_SignWithFullRewriteOps_ReturnsIncompatible(t *testing.T) {
 }
 
 func TestSigner_ExtractedSignatureFieldsArePopulated(t *testing.T) {
+	t.Parallel()
 	// Regression guard that pins down the end-to-end sign → extract
 	// round trip: after signing a minimal PDF with the mockSigner, the
 	// extracted signature must have a non-zero byte range, non-empty
@@ -2262,6 +2306,7 @@ func TestSigner_ExtractedSignatureFieldsArePopulated(t *testing.T) {
 }
 
 func TestVerifySignatures_CallableAfterRoundTrip(t *testing.T) {
+	t.Parallel()
 	// Signing with mockSigner produces a fake PKCS7 blob, so actual
 	// cryptographic validation will fail, but VerifySignatures itself
 	// must return a non-nil result slice without panicking, and the
@@ -2310,6 +2355,7 @@ func TestVerifySignatures_CallableAfterRoundTrip(t *testing.T) {
 // which nothing asserted: if the ordering ever became load-bearing, the title
 // would be dropped here while that test kept passing.
 func TestWriter_SignThenModify(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2351,6 +2397,7 @@ func TestWriter_SignThenModify(t *testing.T) {
 }
 
 func TestWriter_SignAndModify(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2391,6 +2438,7 @@ func TestWriter_SignAndModify(t *testing.T) {
 }
 
 func TestWriter_Sign_ByteRangeValid(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2433,6 +2481,7 @@ func TestWriter_Sign_ByteRangeValid(t *testing.T) {
 }
 
 func TestSplit_SinglePage(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -2470,6 +2519,7 @@ func TestSplit_SinglePage(t *testing.T) {
 }
 
 func TestSplit_MultiplePages(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -2516,6 +2566,7 @@ func TestSplit_MultiplePages(t *testing.T) {
 }
 
 func TestSplit_PreservesMetadata(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -2544,6 +2595,7 @@ func TestSplit_PreservesMetadata(t *testing.T) {
 }
 
 func TestSplit_InvalidPage(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, _ := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -2555,6 +2607,7 @@ func TestSplit_InvalidPage(t *testing.T) {
 }
 
 func TestSplit_EmptyPages(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, _ := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -2587,6 +2640,7 @@ func pdfWithBookmarks(t *testing.T, marks []models.Bookmark) []byte {
 }
 
 func TestSplit_BookmarkUpdate_DropOrphans(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	// Bookmarks: A→p1, B→p2, C→p3
 	data := pdfWithBookmarks(t, []models.Bookmark{
@@ -2626,6 +2680,7 @@ func TestSplit_BookmarkUpdate_DropOrphans(t *testing.T) {
 }
 
 func TestSplit_BookmarkNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := pdfWithBookmarks(t, []models.Bookmark{
 		{Title: "A", PageNumber: 1},
@@ -2646,6 +2701,7 @@ func TestSplit_BookmarkNone(t *testing.T) {
 }
 
 func TestSplit_BookmarkOrphanRemap(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := pdfWithBookmarks(t, []models.Bookmark{
 		{Title: "Skipped", PageNumber: 2}, // dropped
@@ -2677,6 +2733,7 @@ func TestSplit_BookmarkOrphanRemap(t *testing.T) {
 }
 
 func TestMerge_BookmarkUpdate_OffsetPages(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src1 := pdfWithBookmarks(t, []models.Bookmark{
 		{Title: "Doc1 A", PageNumber: 1},
@@ -2707,6 +2764,7 @@ func TestMerge_BookmarkUpdate_OffsetPages(t *testing.T) {
 }
 
 func TestMerge_BookmarkWrapEachSource(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src1 := pdfWithBookmarks(t, []models.Bookmark{
 		{Title: "Section", PageNumber: 1},
@@ -2741,6 +2799,7 @@ func TestMerge_BookmarkWrapEachSource(t *testing.T) {
 }
 
 func TestMerge_BookmarkNone(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src := pdfWithBookmarks(t, []models.Bookmark{{Title: "X", PageNumber: 1}})
 	r1, _ := Open(ctx, bytes.NewReader(src), int64(len(src)))
@@ -2760,6 +2819,7 @@ func TestMerge_BookmarkNone(t *testing.T) {
 }
 
 func TestWriter_StampText(t *testing.T) {
+	t.Parallel()
 	data := writerTestPDF()
 	ctx := context.Background()
 
@@ -2803,6 +2863,7 @@ func TestWriter_StampText(t *testing.T) {
 }
 
 func TestWriter_StampText_AllPages(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 
@@ -2845,6 +2906,7 @@ func TestWriter_StampText_AllPages(t *testing.T) {
 }
 
 func TestWriter_StampText_StandardFont(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -2874,6 +2936,7 @@ func TestWriter_StampText_StandardFont(t *testing.T) {
 }
 
 func TestWriter_StampText_Opacity_EmitsExtGState(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -2907,6 +2970,7 @@ func TestWriter_StampText_Opacity_EmitsExtGState(t *testing.T) {
 }
 
 func TestWriter_StampText_Rotation(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -2937,12 +3001,14 @@ func TestWriter_StampText_Rotation(t *testing.T) {
 }
 
 func TestNewTTFFont_RejectsShort(t *testing.T) {
+	t.Parallel()
 	if _, err := NewTTFFont(t.Context(), []byte{0, 1, 2}); err == nil {
 		t.Error("expected error for short TTF data")
 	}
 }
 
 func TestWriter_StampText_CustomTTF(t *testing.T) {
+	t.Parallel()
 	ttf := minimalTTF(t)
 	font, err := NewTTFFont(t.Context(), ttf)
 	if err != nil {
@@ -2988,6 +3054,7 @@ func TestWriter_StampText_CustomTTF(t *testing.T) {
 }
 
 func TestWriter_StampImage_JPEG(t *testing.T) {
+	t.Parallel()
 	jpeg := minimalJPEG(t)
 
 	data := threePagePDF()
@@ -3024,6 +3091,7 @@ func TestWriter_StampImage_JPEG(t *testing.T) {
 }
 
 func TestWriter_StampImage_PNGNoAlpha(t *testing.T) {
+	t.Parallel()
 	pngData := buildPNG(t, false)
 
 	data := threePagePDF()
@@ -3058,6 +3126,7 @@ func TestWriter_StampImage_PNGNoAlpha(t *testing.T) {
 }
 
 func TestWriter_StampImage_PNGWithAlpha(t *testing.T) {
+	t.Parallel()
 	pngData := buildPNG(t, true)
 
 	data := threePagePDF()
@@ -3089,6 +3158,7 @@ func TestWriter_StampImage_PNGWithAlpha(t *testing.T) {
 }
 
 func TestWriter_StampImage_UnsupportedMime(t *testing.T) {
+	t.Parallel()
 	data := threePagePDF()
 	ctx := context.Background()
 	r, _ := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -3101,6 +3171,7 @@ func TestWriter_StampImage_UnsupportedMime(t *testing.T) {
 }
 
 func TestWriter_StampPDF(t *testing.T) {
+	t.Parallel()
 	// Use a copy of threePagePDF as both the target and the stamp source.
 	targetData := threePagePDF()
 	stampData := threePagePDF()
@@ -3140,6 +3211,7 @@ func TestWriter_StampPDF(t *testing.T) {
 }
 
 func TestWriter_StampPDF_InvalidPage(t *testing.T) {
+	t.Parallel()
 	targetData := threePagePDF()
 	stampData := threePagePDF()
 	ctx := context.Background()
@@ -3648,6 +3720,7 @@ func TestWriter_RemediatePDFA_IntegrityProbe_HappyPath(t *testing.T) {
 // because the check matched any ":rev" local name regardless of namespace URI.
 // The fixture shows an unembedded font, so other residuals remain.
 func TestRemediate_Pages12_PDFA4_then_PDFUA2(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := pages12PDF()
 
@@ -3702,6 +3775,7 @@ func TestRemediate_Pages12_PDFA4_then_PDFUA2(t *testing.T) {
 // succeeds, rolls nothing back, keeps the strip in Fixed, and the output keeps
 // every page and all but that character of the text.
 func TestWriter_RemediatePDFA_Pages12_NoSilentBreakage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := pages12PDF()
 
@@ -3773,6 +3847,7 @@ func TestWriter_RemediatePDFA_Pages12_NoSilentBreakage(t *testing.T) {
 // [TestWriterRemediateRollbackReportsTheOutput] pins the report against the
 // output.
 func TestWriter_RemediatePDFA_Pages12_StrictTolerance(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := pages12PDF()
 
@@ -3877,6 +3952,7 @@ func facturXSampleCIIAt(level models.FacturXLevel) string {
 }
 
 func TestWriter_RemediateFacturX_RoundTrip(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 
@@ -3976,6 +4052,7 @@ func TestWriter_RemediateFacturX_RoundTrip(t *testing.T) {
 }
 
 func TestWriter_RemediateFacturX_XRechnungLevel(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -4164,6 +4241,7 @@ func TestWriter_RemediateFacturX_AppliesDefaults(t *testing.T) {
 // invoice embedded as factur-x.xml fails validation: Factur-X 1.07.2, 7.7
 // requires xrechnung.xml and forbids a factur-x.xml.
 func TestReader_ValidateFacturX_XRechnungFileName(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -4204,6 +4282,7 @@ func TestReader_ValidateFacturX_XRechnungFileName(t *testing.T) {
 }
 
 func TestReader_ValidateFacturX_RoundTrip(t *testing.T) {
+	t.Parallel()
 	// Writer.RemediateFacturX output must satisfy Reader.ValidateFacturX
 	// without raising any hybrid-invoice (INVOICE.*) violations. The
 	// PDF/A-3 archival base may still surface residual violations on
@@ -4254,6 +4333,7 @@ func TestReader_ValidateFacturX_RoundTrip(t *testing.T) {
 }
 
 func TestReader_ValidateZUGFeRD_VersionMismatch(t *testing.T) {
+	t.Parallel()
 	// A document produced as Factur-X (filename factur-x.xml, fx
 	// namespace) must NOT validate as ZUGFeRD 1.0 or 2.0: the legacy
 	// filename is absent so the variant-specific filespec check fires.
@@ -4314,6 +4394,7 @@ const facturXTestXSD = `<?xml version="1.0" encoding="UTF-8"?>
 </xs:schema>`
 
 func TestReader_ValidateFacturX_WithXSD(t *testing.T) {
+	t.Parallel()
 	// Round-trip: produce a Factur-X PDF, open the result with the
 	// CII schema option set, validate, and confirm no CII_XSD
 	// violations surface against a passing fixture. A wholly missing
@@ -4374,6 +4455,7 @@ const facturXTestSchematron = `<?xml version="1.0" encoding="UTF-8"?>
 </sch:schema>`
 
 func TestReader_ValidateFacturX_WithSchematron_HappyPath(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -4412,6 +4494,7 @@ func TestReader_ValidateFacturX_WithSchematron_HappyPath(t *testing.T) {
 }
 
 func TestReader_ValidateFacturX_WithSchematron_AssertFires(t *testing.T) {
+	t.Parallel()
 	// Build a Schematron rule whose context exists in the fixture
 	// but whose assertion fails: every Invoice must declare a
 	// nonsensical "Foo" attribute. CII_SCH violation expected.
@@ -4466,6 +4549,7 @@ func TestReader_ValidateFacturX_WithSchematron_AssertFires(t *testing.T) {
 }
 
 func TestReader_ValidateFacturX_WithSchematron_SkippedAdvisory(t *testing.T) {
+	t.Parallel()
 	// A Schematron rule using XPath 2.0 tokenize() must surface as an
 	// advisory wrapping ErrSchematronRuleSkipped, not as a violation
 	// and not swallowed silently. Anything else would let unsupported
@@ -4524,6 +4608,7 @@ func TestReader_ValidateFacturX_WithSchematron_SkippedAdvisory(t *testing.T) {
 }
 
 func TestReader_ValidateFacturXReport_PartitionsAdvisories(t *testing.T) {
+	t.Parallel()
 	// The structured report should land the tokenize() advisory in
 	// Advisories and any other entries in Violations. The flat
 	// ValidateFacturX call returns both in one slice; the report
@@ -4584,6 +4669,7 @@ func TestReader_ValidateFacturXReport_PartitionsAdvisories(t *testing.T) {
 }
 
 func TestReader_ValidateFacturX_BundledXSDDefault(t *testing.T) {
+	t.Parallel()
 	// No WithCIISchemas override: ValidateFacturX should still run
 	// the bundled XSD pass without surfacing bogus CII_XSD violations
 	// on a valid fixture. The fixture is the MINIMUM-profile shape
@@ -4628,6 +4714,7 @@ func TestReader_ValidateFacturX_BundledXSDDefault(t *testing.T) {
 }
 
 func TestReader_ValidateFacturX_XSDBadSchema(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 	schemaFS := fstest.MapFS{"missing.xsd": &fstest.MapFile{Data: []byte("not an xsd")}}
@@ -4639,6 +4726,7 @@ func TestReader_ValidateFacturX_XSDBadSchema(t *testing.T) {
 }
 
 func TestReader_ValidateZUGFeRD_BadVersion(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := writerTestPDF()
 	r, err := Open(ctx, bytes.NewReader(data), int64(len(data)))
@@ -4703,6 +4791,7 @@ func TestWriter_RemediateFacturX_RejectsBadConfig(t *testing.T) {
 // into the broken original offsets, a mixed-convention file conforming
 // readers reject.
 func TestWriter_RebuiltSourceForcesFullRewrite(t *testing.T) {
+	t.Parallel()
 	data := append([]byte("JUNK"), writerTestPDF()...)
 	ctx := context.Background()
 
@@ -4745,6 +4834,7 @@ func TestWriter_RebuiltSourceForcesFullRewrite(t *testing.T) {
 // garbage. An edit on an encrypted source must produce a full rewrite of
 // the decrypted object graph instead.
 func TestWriter_EncryptedSourceRewrittenDecrypted(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 
 	// Build an encrypted document first.
@@ -4802,6 +4892,7 @@ func TestWriter_EncryptedSourceRewrittenDecrypted(t *testing.T) {
 // no error is refused through WriteTo, which writes nothing rather than the
 // remediated file without the edit.
 func TestWriter_MutationAfterRemediationNotDropped(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, err := Open(ctx, bytes.NewReader(writerTestPDF()), int64(len(writerTestPDF())))
 	if err != nil {
@@ -4829,6 +4920,7 @@ func TestWriter_MutationAfterRemediationNotDropped(t *testing.T) {
 // document lacking a trailer /ID with a pinned ID must produce that ID in
 // the output, and two runs with the same pin must produce identical bytes.
 func TestWriter_WithDocumentID(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	pinned := bytes.Repeat([]byte{0xAB}, 16)
 
@@ -4870,6 +4962,7 @@ func TestWriter_WithDocumentID(t *testing.T) {
 // TestRemediationReport_ResidualViolations pins the structured residual
 // view: clause and test number must be programmatically accessible.
 func TestRemediationReport_ResidualViolations(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	r, err := Open(ctx, bytes.NewReader(writerTestPDF()), int64(len(writerTestPDF())))
 	if err != nil {

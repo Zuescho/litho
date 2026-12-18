@@ -107,6 +107,7 @@ func redactAndWrite(t *testing.T, src []byte, regions []models.RedactRegion) []b
 // on a page the caller did not name is a worse failure than clearing nothing:
 // it destroys data while reporting success.
 func TestWriter_Redact_RoutesARegionToThePageItNames(t *testing.T) {
+	t.Parallel()
 	out := redactAndWrite(t, twoPageRedactablePDF(),
 		[]models.RedactRegion{{Page: 2, Rect: [4]float64{90, 690, 300, 730}}})
 
@@ -121,6 +122,7 @@ func TestWriter_Redact_RoutesARegionToThePageItNames(t *testing.T) {
 // TestWriter_Redact_ClearsSeveralPagesInOneCall covers the per-page loop and the
 // ascending page order groupRedactRegions imposes, which one page cannot reach.
 func TestWriter_Redact_ClearsSeveralPagesInOneCall(t *testing.T) {
+	t.Parallel()
 	// Deliberately out of order: the grouping sorts, so the same input must
 	// drive the same sequence of edits whichever order the caller passes.
 	out := redactAndWrite(t, twoPageRedactablePDF(), []models.RedactRegion{
@@ -139,6 +141,7 @@ func TestWriter_Redact_ClearsSeveralPagesInOneCall(t *testing.T) {
 // naming a page the document does not have is a caller error, and silently
 // ignoring it would report a redaction that never happened.
 func TestWriter_Redact_RejectsAPageOutOfRange(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := twoPageRedactablePDF()
 
@@ -167,6 +170,7 @@ func TestWriter_Redact_RejectsAPageOutOfRange(t *testing.T) {
 // trailer. Searching the written file answers the question a reader of the
 // file would ask.
 func TestWriter_Redact_RemovesTheCoveredTextFromTheOutput(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableTextPDF("")
 
@@ -215,6 +219,7 @@ func TestWriter_Redact_RemovesTheCoveredTextFromTheOutput(t *testing.T) {
 // fails closed with ErrRedactionIncomplete. Either way the file is never
 // written dirty, which is the property, not the particular outcome.
 func TestWriter_Redact_ClearsTheMetadataCopy(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableTextPDF("<< /Title (SECRET) >>")
 
@@ -278,6 +283,7 @@ func redactableWithCollectionPDF() []byte {
 // /Collection copy remained. Two copies going in and two coming out is what
 // shows the page edit was rolled back rather than partially applied.
 func TestWriter_Redact_FailsClosedWhenACopySurvives(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableWithCollectionPDF()
 
@@ -329,6 +335,7 @@ func TestWriter_Redact_FailsClosedWhenACopySurvives(t *testing.T) {
 // The run is drawn in text rendering mode 7, which adds its glyphs to the
 // clipping path, so the run cannot be split at its glyphs.
 func TestWriter_Redact_RefusesPartialCoverage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableBodyPDF("BT 7 Tr /F1 12 Tf 100 700 Td (SECRET) Tj ET BT /F1 12 Tf 100 600 Td (KEEP) Tj ET", "")
 
@@ -364,6 +371,7 @@ var clipsSecret = models.RedactRegion{Page: 1, Rect: [4]float64{90, 690, 110, 73
 // run removes the glyphs it covers and keeps the rest, through the public
 // boundary and its verification scan.
 func TestWriter_Redact_SplitsPartialCoverage(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableTextPDF("")
 
@@ -396,6 +404,7 @@ func TestWriter_Redact_SplitsPartialCoverage(t *testing.T) {
 // TestWriter_Redact_NoRegionsIsANoOp is the control that stops the tests above
 // passing for an implementation that simply removes everything.
 func TestWriter_Redact_NoRegionsIsANoOp(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	data := redactableTextPDF("")
 

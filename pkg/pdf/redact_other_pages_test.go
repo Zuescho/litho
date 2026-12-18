@@ -186,6 +186,7 @@ func TestWriter_Redact_WarnsAboutCopiesOtherPagesDraw(t *testing.T) {
 }
 
 func TestWriter_Redact_StrictRefusesCopiesOtherPagesDraw(t *testing.T) {
+	t.Parallel()
 	report, _, err := redactOtherPageCopy(t, otherPageCopyPDF("content"), WithStrictRedaction())
 	if !errors.Is(err, ErrRedactionIncomplete) {
 		t.Fatalf("err = %v, want ErrRedactionIncomplete", err)
@@ -226,6 +227,7 @@ func TestWriter_Redact_RefusesCopiesBeyondOtherPagesContent(t *testing.T) {
 // redacts it again and sanitizes once more, and the copy page 2 draws must stay
 // tolerated there as it was in Redact. Under strict, Redact refuses first.
 func TestWriter_Redact_CopiesOnOtherPagesHoldThroughAutoTag(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	src := otherPageCopyPDF("content")
 	r, err := Open(ctx, bytes.NewReader(src), int64(len(src)))
@@ -268,6 +270,7 @@ func TestWriter_Redact_CopiesOnOtherPagesHoldThroughAutoTag(t *testing.T) {
 // samples do, are pixels, not a copy a reader extracts (ISO 32000-1, 8.9.5,
 // 9.10.2). Both refused the redaction with ErrRedactionIncomplete before.
 func TestWriter_Redact_IgnoresImageBytesSpellingTheText(t *testing.T) {
+	t.Parallel()
 	report, out, err := redactOtherPageCopy(t, otherPageCopyPDF("images"))
 	if err != nil {
 		t.Fatalf("Redact: %v (surviving %+v)", err, report)
@@ -295,6 +298,7 @@ func TestWriter_Redact_IgnoresImageBytesSpellingTheText(t *testing.T) {
 // 8.9.7), are not searched for removed text, on the redacted page or another,
 // while the text drawn again next to one still refuses the redaction.
 func TestWriter_Redact_IgnoresInlineImageSamplesSpellingTheText(t *testing.T) {
+	t.Parallel()
 	report, out, err := redactOtherPageCopy(t, otherPageCopyPDF("inline"))
 	if err != nil {
 		t.Fatalf("Redact: %v (surviving %+v)", err, report)
@@ -327,6 +331,7 @@ func TestWriter_Redact_IgnoresInlineImageSamplesSpellingTheText(t *testing.T) {
 // text the description draws is still a copy page 2 draws, which
 // [WithStrictRedaction] refuses.
 func TestWriter_Redact_IgnoresInlineImageSamplesInGlyphs(t *testing.T) {
+	t.Parallel()
 	for _, opts := range [][]RedactOption{nil, {WithStrictRedaction()}} {
 		report, _, err := redactOtherPageCopy(t, otherPageCopyPDF("t3inline"), opts...)
 		if err != nil {
