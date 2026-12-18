@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T20:17:57Z",
+  "captured_at": "2026-12-18T23:19:43Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -47294,7 +47294,7 @@
               "text_f1": 1
             },
             "sc/orderOfCNumFmtElements.xlsx": {
-              "layout": 0.9551,
+              "layout": 0.9596,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54945,7 +54945,7 @@
               "text_f1": 1
             },
             "charts-pie-doughnut": {
-              "layout": 0.9404,
+              "layout": 0.9441,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75937,7 +75937,7 @@
               "text_f1": 1
             },
             "chart-pie": {
-              "layout": 0.8098,
+              "layout": 0.8113,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -80479,7 +80479,7 @@
               "text_f1": 0.978
             },
             "charts_pie_doughnut": {
-              "layout": 0.9006,
+              "layout": 0.9089,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -92682,7 +92682,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Graphics/3D_Pie-O12-PPT-Charts.pptx": {
-              "layout": 0.955,
+              "layout": 0.9737,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97912,7 +97912,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/xl8galry.xlsx": {
-              "layout": 0.9123,
+              "layout": 0.9124,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -98136,7 +98136,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx": {
-              "layout": 0.8753,
+              "layout": 0.8807,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -98176,7 +98176,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/VendorScorecardReport_TP10194032.xltx": {
-              "layout": 0.9464,
+              "layout": 0.947,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -115626,7 +115626,7 @@
               "text_f1": 1
             },
             "spreadsheet/45540_classic_Footer.xlsx": {
-              "layout": 0.7746,
+              "layout": 0.7802,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -115634,7 +115634,7 @@
               "text_f1": 0.9091
             },
             "spreadsheet/45540_classic_Header.xlsx": {
-              "layout": 0.773,
+              "layout": 0.7787,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -115642,7 +115642,7 @@
               "text_f1": 0.9091
             },
             "spreadsheet/45544.xlsx": {
-              "layout": 0.7589,
+              "layout": 0.7651,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
