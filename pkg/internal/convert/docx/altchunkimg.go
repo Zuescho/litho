@@ -26,6 +26,10 @@ import (
 // XML attribute holds, so no relationship id of a document names one.
 const chunkPicturePrefix = "\x00html-picture-"
 
+// placeholderLine is the width, in EMUs, of the edge of the box Word
+// prints in place of a picture it cannot show: a quarter of a point.
+const placeholderLine = 3175
+
 // chunkPictureFormats are the media types of the data: URLs an HTML
 // chunk's pictures are read from, and the format each must sniff as.
 var chunkPictureFormats = map[string]string{
@@ -37,8 +41,11 @@ var chunkPictureFormats = map[string]string{
 // stands, as Word imports it. It is as wide and high as the img's width
 // and height attributes say, one scaled to keep the picture's
 // proportions when the other is not given, else the picture's pixels at
-// 96 to the inch; Word's import leaves a CSS width or height aside. A src of any other URL is left out with a
-// warning: no URL is fetched.
+// 96 to the inch; Word's import leaves a CSS width or height aside. A
+// picture of a src of any other URL, or that does not decode, is left out
+// with a warning: no URL is fetched. Word prints a white box edged by a
+// hairline in its place, which litho draws where the width and height
+// attributes size it.
 //
 // The picture's bytes come from the chunk, itself at most
 // [maxChunkBytes]; its pixels are checked against the conversion's
@@ -54,29 +61,20 @@ var chunkPictureFormats = map[string]string{
 //     PNG of 64 by 32 pixels prints 48 by 24 points with no size given
 //     and with style="width:96px" alike; a GIF of width="20" height="10"
 //     prints 15 by 7.5 points.
+//   - probe, docx: altchunk-edges.docx: an img of width="48"
+//     height="48" whose src is an https: URL, and one whose data: URL
+//     does not decode, each print a white 36-point box edged by a
+//     quarter-point black line, a 52.5-point line around it.
 func (hb *htmlBody) image(n *dom.Node) {
 	src := strings.TrimSpace(attrOf(n, "src"))
 	if src == "" {
 		return
 	}
 	pic, key := hb.d.chunkPicture(src)
-	if pic == nil {
-		return
-	}
-	width, height := pic.Width, pic.Height
 	w, wok := pixelsAttr(attrOf(n, "width"))
 	h, hok := pixelsAttr(attrOf(n, "height"))
-	switch {
-	case wok && hok:
-		width, height = w, h
-	case wok && pic.Width > 0:
-		width, height = w, w*pic.Height/pic.Width
-	case hok && pic.Height > 0:
-		width, height = h*pic.Width/pic.Height, h
-	}
-	emu := func(v float64) string {
-		// fits int64: clamped to the longest page side.
-		return strconv.FormatInt(int64(math.Round(max(0, min(v, office.MaxPageSide))*12700)), 10)
+	if pic == nil && (!wok || !hok) {
+		return
 	}
 	el := func(space, local string, kv ...string) *ooxml.Element {
 		hb.n++
@@ -89,14 +87,41 @@ func (hb *htmlBody) image(n *dom.Node) {
 		}
 		return e
 	}
-	blip := el(ooxml.NSA, "blip")
-	blip.Attrs = append(blip.Attrs, xml.Attr{Name: xml.Name{Space: ooxml.NSR, Local: "embed"}, Value: key})
+	emu := func(v float64) string {
+		// fits int64: clamped to the longest page side.
+		return strconv.FormatInt(int64(math.Round(max(0, min(v, office.MaxPageSide))*12700)), 10)
+	}
+	width, height := w, h
+	var data *ooxml.Element
+	if pic == nil {
+		data = with(el(ooxml.NSA, "graphicData", "uri", ooxml.NSWPS),
+			with(el(ooxml.NSWPS, "wsp"), el(ooxml.NSWPS, "cNvSpPr"),
+				with(el(ooxml.NSWPS, "spPr"),
+					with(el(ooxml.NSA, "xfrm"), el(ooxml.NSA, "off", "x", "0", "y", "0"), el(ooxml.NSA, "ext", "cx", emu(width), "cy", emu(height))),
+					with(el(ooxml.NSA, "prstGeom", "prst", "rect"), el(ooxml.NSA, "avLst")),
+					with(el(ooxml.NSA, "solidFill"), el(ooxml.NSA, "srgbClr", "val", "FFFFFF")),
+					with(el(ooxml.NSA, "ln", "w", strconv.Itoa(placeholderLine)), with(el(ooxml.NSA, "solidFill"), el(ooxml.NSA, "srgbClr", "val", "000000")))),
+				el(ooxml.NSWPS, "bodyPr")))
+	} else {
+		switch {
+		case wok && hok:
+		case wok && pic.Width > 0:
+			height = w * pic.Height / pic.Width
+		case hok && pic.Height > 0:
+			width = h * pic.Width / pic.Height
+		default:
+			width, height = pic.Width, pic.Height
+		}
+		blip := el(ooxml.NSA, "blip")
+		blip.Attrs = append(blip.Attrs, xml.Attr{Name: xml.Name{Space: ooxml.NSR, Local: "embed"}, Value: key})
+		data = with(el(ooxml.NSA, "graphicData", "uri", ooxml.NSPic),
+			with(el(ooxml.NSPic, "pic"), with(el(ooxml.NSPic, "blipFill"), blip),
+				with(el(ooxml.NSPic, "spPr"), with(el(ooxml.NSA, "xfrm"), el(ooxml.NSA, "ext", "cx", emu(width), "cy", emu(height))))))
+	}
 	inline := with(el(ooxml.NSWP, "inline"),
 		el(ooxml.NSWP, "extent", "cx", emu(width), "cy", emu(height)),
 		el(ooxml.NSWP, "docPr", "id", "1", "name", "Picture", "descr", attrOf(n, "alt")),
-		with(el(ooxml.NSA, "graphic"), with(el(ooxml.NSA, "graphicData", "uri", ooxml.NSPic),
-			with(el(ooxml.NSPic, "pic"), with(el(ooxml.NSPic, "blipFill"), blip),
-				with(el(ooxml.NSPic, "spPr"), with(el(ooxml.NSA, "xfrm"), el(ooxml.NSA, "ext", "cx", emu(width), "cy", emu(height))))))))
+		with(el(ooxml.NSA, "graphic"), data))
 	if hb.cur == nil {
 		hb.para(nil, nil)
 	}

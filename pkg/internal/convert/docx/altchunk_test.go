@@ -812,11 +812,12 @@ func TestAltChunk_DataPictures(t *testing.T) {
 	for _, p := range pics {
 		got = append(got, fmt.Sprintf("%vx%v", p.Style.Width.Value, p.Style.Height.Value))
 	}
-	// 96 pixels to the inch: 64 by 32 pixels are 48 by 24 points.
-	if want := "48x24 36x36 48x24 72x36 24x12"; strings.Join(got, " ") != want {
+	// 96 pixels to the inch: 64 by 32 pixels are 48 by 24 points; the
+	// remote picture of 48 by 48 pixels is Word's placeholder box.
+	if want := "48x24 36x36 48x24 72x36 24x12 36x36"; strings.Join(got, " ") != want {
 		t.Errorf("pictures %v, want %v", got, want)
 	}
-	if len(pics) == 5 && pics[0].Picture != pics[1].Picture {
+	if len(pics) > 1 && pics[0].Picture != pics[1].Picture {
 		t.Error("one data: URL decoded twice")
 	}
 	if len(b.d.warnings) != 4 {
