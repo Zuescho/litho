@@ -9,6 +9,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
+	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -48,18 +49,21 @@ func flattenWith(t *testing.T, data []byte, lim models.Limits) (*Report, error) 
 // rather than refused. The page is smaskbudget_2b.pdf's first: a 4000 pt
 // page, red through a luminosity mask white in a square and grey 0.5 in a
 // band, over blue, whose mask group needs 80 million pixels at 72 dpi.
+// The test draws it a quarter of the size under a sixteenth of the default
+// budget: every resolution flattening tries and every reduction of the
+// mask is the same, at a sixteenth of the pixels.
 func TestFlattenAcceptsCoarseMasks(t *testing.T) {
 	t.Parallel()
-	data := pagePDF(4000, "/ExtGState << /M << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
-		"0 0 1 rg 0 0 4000 4000 re f /M gs 1 0 0 rg 0 0 4000 4000 re f",
-		stream("/Type /XObject /Subtype /Form /BBox [0 0 4000 4000] /Group << /S /Transparency /CS /DeviceGray >>",
-			"1 g 1000 1500 2000 2000 re f 0.5 g 1000 500 2000 800 re f"))
-	out, report := flattenBytes(t, data, Options{})
+	data := pagePDF(1000, "/ExtGState << /M << /SMask << /S /Luminosity /G 5 0 R >> >> >>",
+		"0 0 1 rg 0 0 1000 1000 re f /M gs 1 0 0 rg 0 0 1000 1000 re f",
+		stream("/Type /XObject /Subtype /Form /BBox [0 0 1000 1000] /Group << /S /Transparency /CS /DeviceGray >>",
+			"1 g 250 375 500 500 re f 0.5 g 250 125 500 200 re f"))
+	out, report := flattenBytesUnder(t, data, Options{}, models.Limits{MaxRenderPixels: limits.DefaultMaxRenderPixels / 16})
 	if len(report.Pages) != 1 || report.Pages[0].CoarseMasks == 0 || report.Pages[0].Regions == 0 {
 		t.Fatalf("report %+v, want one page composited with coarse masks", report.Pages)
 	}
-	// One pixel per 100 points, at the centre of each area.
-	before, after := renderAt(t, data, 0.72), renderAt(t, out, 0.72)
+	// One pixel per 25 points, at the centre of each area.
+	before, after := renderAt(t, data, 2.88), renderAt(t, out, 2.88)
 	if share := differing(before, after, 64); share > 0.01 {
 		t.Errorf("%.2f%% of pixels differ from the source, want at most 1%%", share*100)
 	}

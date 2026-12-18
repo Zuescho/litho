@@ -67,11 +67,11 @@ func buildPDF(objs []string) []byte {
 	return buf.Bytes()
 }
 
-// open parses data and returns its first page.
-func open(t testing.TB, data []byte) (*document.Document, *document.Page) {
+// open parses data under opts and returns its first page.
+func open(t testing.TB, data []byte, opts ...document.Option) (*document.Document, *document.Page) {
 	t.Helper()
 	ctx := context.Background()
-	doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil)
+	doc, err := document.NewDocument(ctx, bytes.NewReader(data), int64(len(data)), nil, opts...)
 	if err != nil {
 		t.Fatalf("NewDocument: %v", err)
 	}

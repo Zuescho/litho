@@ -16,6 +16,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/render/page"
 	"github.com/gotenberg/litho/pkg/internal/typography"
+	"github.com/gotenberg/litho/pkg/models"
 )
 
 var startXRef = regexp.MustCompile(`startxref\s+(\d+)\s+%%EOF\s*$`)
@@ -23,8 +24,15 @@ var startXRef = regexp.MustCompile(`startxref\s+(\d+)\s+%%EOF\s*$`)
 // flattenBytes runs [Document] over data and returns the updated file.
 func flattenBytes(t testing.TB, data []byte, opts Options) ([]byte, *Report) {
 	t.Helper()
+	return flattenBytesUnder(t, data, opts, models.Limits{})
+}
+
+// flattenBytesUnder runs [Document] over data under lim and returns the
+// updated file.
+func flattenBytesUnder(t testing.TB, data []byte, opts Options, lim models.Limits) ([]byte, *Report) {
+	t.Helper()
 	ctx := context.Background()
-	doc, pg := open(t, data)
+	doc, pg := open(t, data, document.WithLimits(lim))
 	alloc := writer.NewObjAllocator(doc.HighestObjectNumber(ctx))
 	report, err := Document(ctx, alloc, doc, []*document.Page{pg}, opts)
 	if err != nil {
