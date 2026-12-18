@@ -34,17 +34,19 @@ const (
 	RubySpaceBetween
 	// RubyEnd puts the content at the end. No CSS value sets it: it is
 	// Word's right ruby alignment (ECMA-376 Part 1, 17.18.73 ST_RubyAlign
-	// right).
+	// right) and Writer's (ODF 1.3 Part 3, 20.342 style:ruby-align right).
 	RubyEnd
 	// RubyDistributeLetter spreads the extra room between every two
 	// characters of the content, a character alone centred. No CSS value
 	// sets it: it is Word's distributeLetter ruby alignment (ECMA-376
-	// Part 1, 17.18.73 ST_RubyAlign).
+	// Part 1, 17.18.73 ST_RubyAlign) and Writer's distribute-letter (ODF
+	// 1.3 Part 3, 20.342).
 	RubyDistributeLetter
 	// RubyDistributeSpace spreads the extra room between every two
 	// characters of the content and half as much at each end. No CSS
 	// value sets it: it is Word's distributeSpace ruby alignment
-	// (ECMA-376 Part 1, 17.18.73 ST_RubyAlign).
+	// (ECMA-376 Part 1, 17.18.73 ST_RubyAlign) and Writer's
+	// distribute-space (ODF 1.3 Part 3, 20.342).
 	RubyDistributeSpace
 )
 

@@ -1,10 +1,13 @@
 package odt
 
 import (
+	"fmt"
+	"sort"
 	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestScriptTextProperties checks that each script of a paragraph prints
@@ -244,5 +247,70 @@ func TestRuby_TaggedAndVertical(t *testing.T) {
 	}
 	if at["§"].x <= at["×"].x+1 {
 		t.Errorf("§ at x %.2f, base at %.2f: want the line's text centred right of the base", at["§"].x, at["×"].x)
+	}
+}
+
+// TestRuby_Align checks that the narrower of a ruby's base and annotation
+// spreads over the other as style:ruby-align says, as Writer spreads it:
+// a 12 point base "xx", 12 points wide in Liberation Serif, under the 24
+// points of "yyyyyyyy" at 6 points starts 0, 6 and 12 points into it
+// under left, center and right, its letters 18 points apart under
+// distribute-letter and 6 points apart 3 points in under
+// distribute-space.
+//
+// # Corpus evidence
+//
+//   - litho/odt: ruby-align-position sets 東京 under とうきょう at 0, 3
+//     and 6 points into it under left, center and right, its ideographs
+//     at 0 and 18 under distribute-letter, and at 1.5 and 16.5 under
+//     distribute-space.
+func TestRuby_Align(t *testing.T) {
+	want := map[string][2]float64{"left": {0, 6}, "center": {6, 12}, "right": {12, 18}, "distribute-letter": {0, 18}, "distribute-space": {3, 15}}
+	var auto, body strings.Builder
+	order := []string{"left", "center", "right", "distribute-letter", "distribute-space"}
+	for i, a := range order {
+		fmt.Fprintf(&auto, `<style:style style:name="R%d" style:family="ruby"><style:ruby-properties style:ruby-align="%s"/></style:style>`, i, a)
+		fmt.Fprintf(&body, `<text:p>ab<text:ruby text:style-name="R%d"><text:ruby-base>xx</text:ruby-base><text:ruby-text>yyyyyyyy</text:ruby-text></text:ruby>cd</text:p>`, i)
+	}
+	out := convertDoc(t, doc{contentAuto: auto.String(), body: body.String()}.pack(t), office.Options{})
+	type glyph struct{ x, y float64 }
+	var xs, ys []glyph
+	var walk func(frags []typeset.Fragment, dx, dy float64)
+	walk = func(frags []typeset.Fragment, dx, dy float64) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				for _, g := range v.Glyphs {
+					at := glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy}
+					switch g.Text {
+					case "x":
+						xs = append(xs, at)
+					case "y":
+						ys = append(ys, at)
+					}
+				}
+			case *typeset.Group:
+				walk(v.Content, dx+v.Transform.E, dy+v.Transform.F)
+			}
+		}
+	}
+	walk(out.Pages[0].Content, 0, 0)
+	if len(xs) != 2*len(order) || len(ys) != 8*len(order) {
+		t.Fatalf("%d base and %d annotation glyphs, want %d and %d", len(xs), len(ys), 2*len(order), 8*len(order))
+	}
+	sort.SliceStable(xs, func(i, j int) bool { return xs[i].y < xs[j].y })
+	sort.SliceStable(ys, func(i, j int) bool { return ys[i].y < ys[j].y })
+	for i, a := range order {
+		start := ys[8*i].x
+		for _, y := range ys[8*i : 8*i+8] {
+			start = min(start, y.x)
+		}
+		got := [2]float64{xs[2*i].x - start, xs[2*i+1].x - start}
+		if got[0] > got[1] {
+			got[0], got[1] = got[1], got[0]
+		}
+		if w := want[a]; !near(got[0], w[0], 0.05) || !near(got[1], w[1], 0.05) {
+			t.Errorf("%s: base letters %.2f and %.2f points into the annotation, want %v", a, got[0], got[1], w)
+		}
 	}
 }

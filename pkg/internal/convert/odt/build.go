@@ -1669,8 +1669,12 @@ const rubySize = 6
 // ruby appends a text:ruby (ODF 1.3, Part 3, 6.4) as a CSS ruby (CSS
 // Ruby 1, 2): its base in line, its annotation in the text style
 // text:ruby-text names, Writer's 6 points by default, above the base, or
-// below it under style:ruby-position below (20.343), centred on it, or
-// from its start under style:ruby-align left (20.342). Writer sets the
+// below it under style:ruby-position below (20.343). The narrower of the
+// base and the annotation spreads over the other as style:ruby-align says
+// (20.342), as Word spreads it: centred by default, from the start under
+// left, to the end under right, the room shared between every two of its
+// characters under distribute-letter and with half a share at each end
+// under distribute-space, Latin letters as ideographs. Writer sets the
 // annotation's line on the base's line and widens the base to an
 // annotation wider than it, overhanging nothing (css.Office.WriterLines on
 // the ruby). The ruby is tagged Ruby, its base RB and its annotation RT
@@ -1683,6 +1687,13 @@ const rubySize = 6
 //     point bases, centred on the base, "びょうどう" widening "平等" by 3
 //     points on each side, the ruby's descent on the base's ascent (15.65
 //     points above a 12 point Noto Sans CJK base line).
+//   - litho/odt: ruby-align-position sets the narrower of base and
+//     annotation at the start, the centre and the end, spread between
+//     its characters, and with half a share at each end under left,
+//     center, right, distribute-letter and distribute-space, above and
+//     below the base: とう over 東京都 at 110.80, 122.80, 134.80, 110.80
+//     and 140.79, 116.80 and 134.79; 東京 under とうきょう at 68.80,
+//     71.80, 74.80, 68.80 and 86.79, 70.30 and 85.29.
 func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsState, depth int) {
 	base := make([]*layout.Node, 0, 1)
 	b.inline(c.Child(odf.NSText, "ruby-base"), t, &base, ws, depth)
@@ -1706,9 +1717,17 @@ func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	cs := baseValue()
 	applyText(&cs, t, false)
 	cs.Display = css.Ruby
-	cs.RubyAlign = css.RubyCenter
-	if props.Get("style:ruby-align") == "left" {
+	switch props.Get("style:ruby-align") {
+	case "left":
 		cs.RubyAlign = css.RubyStart
+	case "right":
+		cs.RubyAlign = css.RubyEnd
+	case "distribute-letter":
+		cs.RubyAlign = css.RubyDistributeLetter
+	case "distribute-space":
+		cs.RubyAlign = css.RubyDistributeSpace
+	default:
+		cs.RubyAlign = css.RubyCenter
 	}
 	if props.Get("style:ruby-position") == "below" {
 		cs.RubyPosition = css.RubyUnder
