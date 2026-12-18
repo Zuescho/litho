@@ -474,7 +474,7 @@ func TestAltChunk_Margins(t *testing.T) {
 		"H":     {15, 7.5, 15, 15},
 		"one":   {0, 6, 15, 15},
 		"two":   {0, 6, 15, 15},
-		"three": {16.5, 6, 15, 15},
+		"three": {16.5, 15, 15, 15}, // the body's bottom margin collapses into it
 	}
 	for _, p := range role(b.root, "P") {
 		w, ok := want[textOf(p)]
@@ -906,5 +906,22 @@ func TestAltChunk_FirstInFlowNoSpaceBefore(t *testing.T) {
 		if second.Style.Margin[css.Top].Value == 0 {
 			t.Errorf("%s: the second p lost the space its author sets before it", c.name)
 		}
+	}
+}
+
+func TestAltChunk_BodyMarginAfterLastParagraph(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, `<style>body{margin:20px}</style><p>first</p><p>last</p>`, nil)
+	var last *layout.Node
+	for _, p := range role(b.root, "P") {
+		if textOf(p) == "last" {
+			last = p
+		}
+	}
+	if last == nil {
+		t.Fatal("no last paragraph")
+	}
+	if got := last.Style.Margin[css.Bottom].Value; got != 15 {
+		t.Errorf("last p %v points after, want the body's 15", got)
 	}
 }

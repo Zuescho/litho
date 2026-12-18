@@ -411,6 +411,9 @@ type htmlBody struct {
 	// blocks and the containers since, which collapse with the next
 	// paragraph's (CSS 2.1, 8.3.1).
 	after, pending int
+	// last is the paragraph properties of the last paragraph laid out,
+	// nil after a table.
+	last *ooxml.Element
 	// indent is the left and right indentation of the containers open,
 	// in twips.
 	indent [2]int
@@ -853,5 +856,5 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 	with(hb.container(), tbl)
 	// A table has no margins of its own: the paragraph after it keeps
 	// its space before whole.
-	hb.after, hb.pending = 0, 0
+	hb.after, hb.pending, hb.last = 0, 0, nil
 }

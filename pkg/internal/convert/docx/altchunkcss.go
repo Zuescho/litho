@@ -414,6 +414,11 @@ func (hb *htmlBody) margins() (before, after int) {
 //     15 points in from both margins: the text starts at 87, and its
 //     right-aligned heading ends at 525.2 on a page whose margins are at
 //     72 and 540.
+//   - probe, docx: altchunk-edges2.docx, printed by Word for the web: a
+//     chunk of body{margin:20px} sets its two p 15 points in, the first
+//     15 points below the host paragraph before it, and the host
+//     paragraph after it 15 points below the last, where a p alone
+//     spaces 14.
 func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 	keepIndent, keepBox := hb.indent, hb.box
 	hb.box = n
@@ -430,9 +435,19 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 		}
 		mb, _ = movedLength(a.Margin[css.Bottom], b.Margin[css.Bottom])
 	}
+	last := hb.last
 	kids()
 	hb.flush()
-	hb.pending = max(hb.pending, mb)
+	if hb.last != nil && hb.last != last && mb > hb.after {
+		// The bottom margin collapses with the space after the last
+		// paragraph inside: it takes the larger, the chunk's last
+		// paragraph too.
+		setChild(hb, hb.last, "spacing", "after", strconv.Itoa(mb))
+		setChild(hb, hb.last, "spacing", "afterAutospacing", "0")
+		hb.after = mb
+	} else {
+		hb.pending = max(hb.pending, mb)
+	}
 	hb.indent, hb.box = keepIndent, keepBox
 }
 
@@ -482,7 +497,7 @@ func (hb *htmlBody) paraStyle() {
 			setChild(hb, pPr, "spacing", "afterAutospacing", "1")
 		}
 	}
-	hb.after, hb.pending = after, 0
+	hb.after, hb.pending, hb.last = after, 0, pPr
 	a, b := hb.css.styles(hb.from)
 	left, right := hb.indent[0], hb.indent[1]
 	if a != nil {
