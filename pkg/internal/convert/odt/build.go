@@ -1730,7 +1730,10 @@ func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	default:
 		cs.RubyAlign = css.RubyCenter
 	}
-	if props.Get("style:ruby-position") == "below" {
+	switch {
+	case props.Get("loext:ruby-position") == "inter-character":
+		cs.RubyPosition = css.RubyInterCharacter
+	case props.Get("style:ruby-position") == "below":
 		cs.RubyPosition = css.RubyUnder
 	}
 	cs.RubyOverhang = css.RubyOverhangNone
@@ -1744,8 +1747,37 @@ func (b *builder) ruby(c *odf.Element, t textState, out *[]*layout.Node, ws *wsS
 	ts.WhiteSpace = css.Pre
 	ts.RubyPosition, ts.RubyAlign = cs.RubyPosition, cs.RubyAlign
 	ts.WriterLines = true
+	if cs.RubyPosition == css.RubyInterCharacter && sidewaysRuby(annot) {
+		// Writer sets the annotation's one line sideways.
+		ts.TextOrientation = css.OrientSideways
+		b.restyle(annotNodes, func(st *css.Style) { st.WhiteSpace = css.Pre })
+	}
 	base = append(base, b.node(&layout.Node{Kind: layout.Element, Style: b.share(&ts), Role: "RT", Children: annotNodes}))
 	*out = append(*out, b.node(&layout.Node{Kind: layout.Element, Style: b.share(&cs), Children: base}))
+}
+
+// sidewaysRuby reports an annotation Writer sets sideways beside its
+// base: one that holds a letter of the Latin, Greek or Cyrillic script or
+// a digit.
+func sidewaysRuby(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unicode.Latin, unicode.Greek, unicode.Cyrillic) || unicode.IsDigit(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// restyle applies set to the styles of nodes and their descendants.
+func (b *builder) restyle(nodes []*layout.Node, set func(*css.Style)) {
+	for _, n := range nodes {
+		if n.Style != nil {
+			st := *n.Style
+			set(&st)
+			n.Style = b.share(&st)
+		}
+		b.restyle(n.Children, set)
+	}
 }
 
 // rubyAutospace returns the space Writer puts before a ruby whose nodes

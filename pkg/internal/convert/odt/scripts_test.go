@@ -348,3 +348,96 @@ func TestRubyAutospace(t *testing.T) {
 		}
 	}
 }
+
+// TestRuby_InterCharacter checks that an annotation of
+// loext:ruby-position inter-character stands as an upright column after
+// its base: its 6 point characters an em apart on one x, a fifteenth of
+// an em into the base's last cell, the text after the ruby moved by the
+// line height of the annotation's face, the lines as far apart as plain
+// ones; and that a column longer in a line than its base and itself
+// moves the base on by none of the difference under left, half under
+// center and all of it under right, the text after it staying.
+//
+// # Corpus evidence
+//
+//   - probe, odt: ic-horizontal.fodt, through gotenberg/gotenberg:9.15.0,
+//     sets あい beside 東京 at 10.5 points 0.4 points short of the base's
+//     end, its first baseline 5.3 points above the base's, 6 points
+//     apart, の 8.7 points later than without the ruby (Noto Sans CJK's
+//     line height at 6 points), the lines 15.2 points apart as plain
+//     ones; あいうえおか beside 東京 3.15 points on, の 8.7 points on.
+//   - litho/odt: ruby-align-position moves HTML on by 0, 18.75 and 37.45
+//     points beside HyperText Markup Language under left, center and
+//     right.
+func TestRuby_InterCharacter(t *testing.T) {
+	var auto string
+	for _, a := range []string{"left", "center", "right"} {
+		auto += `<style:style style:name="` + a + `" style:family="ruby"><style:ruby-properties style:ruby-position="above" loext:ruby-position="inter-character" style:ruby-align="` + a + `"/></style:style>`
+	}
+	ruby := func(align, annot string) string {
+		return `<text:p>q <text:ruby text:style-name="` + align + `"><text:ruby-base>xx</text:ruby-base><text:ruby-text>` + annot + `</text:ruby-text></text:ruby> yz</text:p>`
+	}
+	// DejaVu Sans draws the stars upright: the fixture fonts hold no kana.
+	long := strings.Repeat("★", 8)
+	body := `<text:p>q xx yz</text:p>` + ruby("center", "★☆") + ruby("left", long) + ruby("center", long) + ruby("right", long) + `<text:p>q xx yz</text:p>`
+	out := convertDoc(t, doc{contentAuto: auto, body: body}.pack(t), office.Options{})
+	if len(out.Warnings) != 0 {
+		t.Errorf("warnings = %+v, want none", out.Warnings)
+	}
+	type glyph struct{ x, y float64 }
+	var xs, ys, stars []glyph
+	var walk func(frags []typeset.Fragment, dx, dy float64)
+	walk = func(frags []typeset.Fragment, dx, dy float64) {
+		for _, f := range frags {
+			switch v := f.(type) {
+			case *typeset.Text:
+				for _, g := range v.Glyphs {
+					at := glyph{v.Origin.X + dx + g.X, v.Origin.Y + dy}
+					switch {
+					case g.Text == "x":
+						xs = append(xs, at)
+					case g.Text == "y":
+						ys = append(ys, at)
+					case v.Size == rubySize:
+						stars = append(stars, at)
+					}
+				}
+			case *typeset.Group:
+				walk(v.Content, dx+v.Transform.E, dy+v.Transform.F)
+			}
+		}
+	}
+	walk(out.Pages[0].Content, 0, 0)
+	if len(xs) != 12 || len(ys) != 6 || len(stars) != 2+3*8 {
+		t.Fatalf("%d x, %d y and %d annotation glyphs, want 12, 6 and 26", len(xs), len(ys), len(stars))
+	}
+	sort.SliceStable(xs, func(i, j int) bool { return xs[i].y < xs[j].y })
+	sort.SliceStable(ys, func(i, j int) bool { return ys[i].y < ys[j].y })
+	sort.SliceStable(stars, func(i, j int) bool { return stars[i].y < stars[j].y })
+	step := ys[5].y - ys[4].y
+	for i := 1; i < 6; i++ {
+		if d := ys[i].y - ys[i-1].y; !near(d, step, 0.05) {
+			t.Errorf("line %d %.2f points below the one before, want %.2f as plain lines", i, d, step)
+		}
+	}
+	adv := xs[1].x - xs[0].x
+	end := xs[3].x + adv
+	a, b := stars[0], stars[1]
+	if !near(a.x, end-rubySize/15.0, 0.05) || !near(b.x, a.x, 0.01) || !near(b.y-a.y, rubySize, 0.01) {
+		t.Errorf("annotation at %.2f, %.2f and %.2f, %.2f beside a base ending at %.2f, want x %.2f, %v points apart", a.x, a.y, b.x, b.y, end, end-rubySize/15.0, rubySize)
+	}
+	col := ys[1].x - ys[0].x
+	if col <= rubySize {
+		t.Errorf("text after the ruby %.2f points later than without it, want the annotation's line height", col)
+	}
+	var on [3]float64
+	for i := range on {
+		on[i] = xs[2*(i+2)].x - xs[0].x
+		if d := ys[i+2].x - ys[0].x; !near(d, col, 0.01) {
+			t.Errorf("text after column %d %.2f points on, want %.2f", i, d, col)
+		}
+	}
+	if !near(on[0], 0, 0.01) || on[1] <= 0 || !near(on[2], 2*on[1], 0.05) {
+		t.Errorf("base on by %.2f, %.2f and %.2f under left, center and right, want 0, d and 2d", on[0], on[1], on[2])
+	}
+}
