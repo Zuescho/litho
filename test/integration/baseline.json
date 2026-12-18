@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-17T23:33:52Z",
+  "captured_at": "2026-12-18T01:18:00Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -31619,8 +31619,8 @@
     "libreoffice/odt": {
       "features": {
         "diff": {
-          "matched": 185,
-          "mismatched": 6,
+          "matched": 186,
+          "mismatched": 5,
           "skipped": 4,
           "metrics": {
             "convert_error": 0,
@@ -31721,12 +31721,12 @@
               "text_f1": 1
             },
             "layout/crashHyphen.fodt": {
-              "layout": 0.6718,
+              "layout": 0.9976,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.7273
+              "text_f1": 1
             },
             "layout/drop_asian_word.fodt": {
               "layout": 0.9519,
@@ -72561,7 +72561,7 @@
     "litho/odt": {
       "features": {
         "diff": {
-          "matched": 95,
+          "matched": 97,
           "mismatched": 1,
           "skipped": 0,
           "metrics": {
@@ -72569,7 +72569,7 @@
             "dead_end": 0,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 1,
-            "pages_equal": 96,
+            "pages_equal": 98,
             "reference_fonts_missing": 0,
             "reference_undrawn": 0
           },
@@ -72729,6 +72729,22 @@
             },
             "ja-vertical": {
               "layout": 0.9789,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "justify-shrinking": {
+              "layout": 0.9612,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "justify-shrinking-off": {
+              "layout": 0.9644,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
