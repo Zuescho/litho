@@ -250,7 +250,7 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 	e.noPaginate++
 	e.layoutOwnContext(a, cblock{w: w})
 	natural := w
-	if beside {
+	if beside && r.container.st.WriterLines {
 		// The base spreads over the room the annotation would take in a
 		// line less the column's own width.
 		m := e.columnFace(r.ann)
@@ -299,6 +299,10 @@ func (e *engine) layoutRuby(a *box, lcb cblock) {
 		}
 	}
 	overTop, underBottom := inTop, inBottom
+	if beside && !r.container.st.WriterLines {
+		e.wordBesideRuby(a, r, bl)
+		return
+	}
 	if beside {
 		e.besideRuby(a, r, natural, bl)
 		return
@@ -473,6 +477,53 @@ func (e *engine) besideRuby(a *box, r *rubyCol, w, bl float64) {
 	a.y = textTop
 	a.h = max(textBottom-textTop, 0)
 	a.baseline, a.hasBaseline = r.textAbove, true
+}
+
+// wordBesideRuby sets the annotation of the ruby column a as Word sets
+// a rightVertical phonetic guide (ECMA-376 Part 1, 17.18.73
+// ST_RubyAlign): an upright column after the base, its characters an em
+// apart, centred between the base's text ascent and descent over the
+// baseline bl, each character's ascent and descent centred in its em.
+// The column stands the annotation's left margin after the base, as the
+// Word converter sets it, and the text after the ruby as far after the
+// column. The line holds the ruby as reaching above the baseline by the
+// larger of the base's ascent and half the column, and below it by the
+// rest of the column, the base's descent at least.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-horizontal.docx, printed by Word for the web
+//     (compatibility mode 15): guides at half of bases of 10.5, 14 and 20
+//     points stand 5, 7 and 10 points apart, the baseline of a one-kana
+//     guide 2.0, 2.5 and 3.75 points above the base's, each kana more
+//     raising the first half an em; after a 10.5-point line 13.5 points
+//     apart, the line after a ruby of 2, 3, 4 and 6 kana stands 13.5,
+//     15.0, 20.0 and 25.5 points lower, and the ruby line of 6 kana 18.25
+//     points below the line before it; hpsRaise 0 to 40 moves nothing.
+//   - litho/docx: intl-ruby, とうきょう of 5.5 points beside 東京 of 11
+//     points, its baselines 13.0 points above to 9.0 below the base's.
+func (e *engine) wordBesideRuby(a *box, r *rubyCol, bl float64) {
+	ann := r.ann
+	em := e.fontSize(ann.st)
+	am := e.columnFace(ann)
+	end := a.w - r.inEnd
+	ann.shift(end+ann.m[css.Left]-ann.x, 0)
+	length := float64(em * float64(len(ann.lines)))
+	y := bl - float64((r.textAbove-r.textBelow+length)/2)
+	for i, l := range ann.lines {
+		l.y = y + float64(float64(i)*em) + float64((em+am.Ascent-am.Descent)/2) - l.baseline
+	}
+	ann.y, ann.h = y, length
+	r.over, r.under = false, false
+	r.overTop, r.underBottom = 0, 0
+	r.inStart, r.inEnd = 0, 0
+	up := max(r.textAbove, length/2)
+	down := max(r.textBelow, length-up)
+	r.baseAbove, r.baseBelow = up, down
+	a.w = end + 2*ann.m[css.Left] + em
+	a.y = bl - up
+	a.h = up + down
+	a.baseline, a.hasBaseline = up, true
 }
 
 // spreadGap returns the room Writer adds between every two of the n

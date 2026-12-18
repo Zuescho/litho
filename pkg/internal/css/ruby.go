@@ -15,7 +15,7 @@ const (
 	// RubyInterCharacter sets the annotation as an upright column after
 	// its base, on the base's line. No CSS value sets it: it is Writer's
 	// loext:ruby-position inter-character, which CSS Ruby 1, 4.1 names
-	// too but Chromium refuses.
+	// too but Chromium refuses, and Word's rightVertical alignment.
 	RubyInterCharacter
 )
 
