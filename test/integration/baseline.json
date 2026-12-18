@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T17:12:25Z",
+  "captured_at": "2026-12-18T19:47:29Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -24627,7 +24627,7 @@
               "text_f1": 1
             },
             "sc/bug-fixes.ods": {
-              "layout": 0.9813,
+              "layout": 0.9971,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -48172,7 +48172,7 @@
             "sc/tdf137543.xlsx": "unscored: the reference draws Aptos-Narrow-Italic, which no fixture font draws as it does",
             "sc/tdf156814.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does",
             "sc/tdf157689.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does",
-            "sc/tdf161301.xlsx": "unscored: the reference draws PMingLiU, which no fixture font draws as it does; pages 2 against 2, text F1 0.357, link recall 1.000, layout 0.897, strict 1.000, outline recall 1.000",
+            "sc/tdf161301.xlsx": "unscored: the reference draws PMingLiU, which no fixture font draws as it does; pages 2 against 2, text F1 0.500, link recall 1.000, layout 0.905, strict 1.000, outline recall 1.000",
             "sc/tdf162093.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does; pages 2 against 2, text F1 1.000, link recall 1.000, layout 0.642, strict 0.500, outline recall 1.000",
             "sc/tdf162948.xlsx": "unscored: the reference draws Aptos-Narrow, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.652, strict 1.000, outline recall 1.000",
             "sc/tdf162963_TableWithTotalsEnabled.xlsx": "unscored: the reference draws Aptos-Narrow, Aptos-Narrow-Bold, which no fixture font draws as it does",
@@ -56263,7 +56263,7 @@
             "equations-basic": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.854, link recall 1.000, layout 0.180, strict 0.000, outline recall 1.000",
             "equations-structures": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.822, link recall 1.000, layout 0.664, strict 0.000, outline recall 1.000",
             "images-svg-linked": "unscored (dead end, web): Word for the web prints the PNG fallback of each SVG picture where Word shows the SVG, which litho draws",
-            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, MicrosoftJhengHeiBold, MingLiU-ExtB, which no fixture font draws as it does; pages 1 against 1, text F1 0.996, link recall 1.000, layout 0.648, strict 0.000, outline recall 1.000",
+            "intl-cjk-layout": "unscored: the reference draws MalgunGothic, PMingLiU-ExtB, which no fixture font draws as it does",
             "intl-rtl-arabic": "unscored: the reference draws Arial-BoldMT, ArialMT, Calibri, Mangal, SakkalMajalla, TimesNewRomanPSMT, which no fixture font draws as it does; pages 1 against 1, text F1 0.327, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "intl-rtl-hebrew": "unscored: the reference draws Verdana, which no fixture font draws as it does; pages 1 against 1, text F1 0.250, link recall 1.000, layout 0.748, strict 0.000, outline recall 1.000",
             "intl-scripts": "unscored: the reference draws BrowalliaNew, Calibri, CambriaMath, SegoeUIEmoji, Verdana, which no fixture font draws as it does",
@@ -61099,7 +61099,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9829
+              "text_f1": 0.9976
             },
             "cjk-han-variants": {
               "layout": 0.9873,
@@ -61107,7 +61107,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.984
+              "text_f1": 0.9942
             },
             "cjk-spacing": {
               "layout": 0.955,
@@ -61115,7 +61115,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9592
+              "text_f1": 1
             },
             "clip-path-shapes": {
               "layout": 0.9939,
@@ -61363,7 +61363,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9167
+              "text_f1": 0.9853
             },
             "ja-ruby": {
               "layout": 0.9849,
@@ -61371,7 +61371,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.9783
+              "text_f1": 0.9955
             },
             "ja-vertical": {
               "layout": 0.9937,
@@ -61411,7 +61411,7 @@
               "outline_recall": 1,
               "pages": 1,
               "strict": 0,
-              "text_f1": 0.9883
+              "text_f1": 1
             },
             "lists": {
               "layout": 0.9714,
@@ -81645,8 +81645,8 @@
             "comments_as_displayed": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
             "dates_1900": "unscored: the reference draws Tahoma, which no fixture font draws as it does",
             "intl_cjk": "unscored: the reference draws Gulim, MalgunGothic, which no fixture font draws as it does",
-            "intl_scripts": "unscored: the reference draws Arial, CambriaMath, SegoeUIEmoji, SegoeUISymbol, Tahoma, which no fixture font draws as it does; pages 1 against 1, text F1 0.843, link recall 1.000, layout 0.869, strict 0.000, outline recall 1.000",
-            "numfmt_custom": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 1 against 1, text F1 0.846, link recall 1.000, layout 0.880, strict 1.000, outline recall 1.000",
+            "intl_scripts": "unscored: the reference draws Arial, CambriaMath, SegoeUIEmoji, SegoeUISymbol, Tahoma, which no fixture font draws as it does",
+            "numfmt_custom": "unscored: the reference draws Calibri, which no fixture font draws as it does",
             "rich_text": "unscored: the reference draws MS PGothic, which no fixture font draws as it does",
             "rtl_sheet": "unscored: the reference draws Arial, Arial,Bold, Calibri, which no fixture font draws as it does; pages 2 against 2, text F1 0.415, link recall 1.000, layout 0.842, strict 1.000, outline recall 1.000",
             "wide_columns": "unscored (dead end, invisible): Excel writes 48 x in a 255-character column, the last cut at its edge, where litho writes 47; the pages draw alike"
@@ -115548,8 +115548,8 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 172,
-          "mismatched": 3,
+          "matched": 173,
+          "mismatched": 2,
           "skipped": 10,
           "metrics": {
             "convert_error": 0,
@@ -115738,12 +115738,12 @@
               "text_f1": 0.9762
             },
             "spreadsheet/49273.xlsx": {
-              "layout": 0.851,
+              "layout": 0.8779,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
               "strict": 1,
-              "text_f1": 0.8074
+              "text_f1": 0.9297
             },
             "spreadsheet/49325.xlsx": {
               "layout": 0.9467,
