@@ -38,6 +38,18 @@ func eraOf(year int, month time.Month, day int) (japaneseEra, int, bool) {
 	return japaneseEra{}, 0, false
 }
 
+// gannen is the first year of a Japanese era as Excel writes it in e
+// under a [$-ja-JP-x-gannen] tag, where it writes the other years in
+// digits.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x79-era prints July 30, 1912, December 25, 1926,
+//     January 8, 1989, May 1, 2019 and January 1, 2020 in
+//     [$-ja-JP-x-gannen]ggge"年" as 大正元年, 昭和元年, 平成元年, 令和元年 and
+//     令和2年, where [$-411]ggge"年"m"月"d"日" prints 大正1年7月30日.
+const gannen = "元"
+
 // eraSection reports a section where Excel reads g and e as the Japanese
 // era keywords: one in the ja-JP locale, or under a [$] tag naming no
 // locale. Elsewhere g writes nothing and e the Gregorian year.

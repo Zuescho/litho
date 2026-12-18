@@ -398,6 +398,8 @@ func (s *section) date(x float64, first bool) Result {
 						pad(int64(year), 4)
 					}
 				case !ok:
+				case t.key == kEraYear && t.n == 1 && ey == 1 && s.gannen:
+					b.WriteString(gannen)
 				case t.key == kEraYear:
 					pad(int64(ey), min(t.n, 2))
 				case t.n == 1:

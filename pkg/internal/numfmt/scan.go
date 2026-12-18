@@ -113,6 +113,10 @@ type section struct {
 	tagged bool
 	// bareTag reports a [$] tag, which names no locale.
 	bareTag bool
+	// gannen reports a locale tag of the private use subtag x-gannen
+	// ([$-ja-JP-x-gannen]), under which Excel writes the first year of an
+	// era 元 ([gannen]).
+	gannen bool
 	// system is the system format its tag stands for, [$-F800] or
 	// [$-F400], 0 for none: [Format.WithLocale] replaces it by the
 	// locale's.
@@ -433,6 +437,7 @@ func (s *section) bracket(b string, lit func(string)) error {
 			s.buddhist = excelBuddhist(n >> 16 & 0xFF)
 		} else if d := lookup(LocaleOf(id)); d != nil {
 			s.loc, s.tagged = d, true
+			s.gannen = strings.Contains(strings.ToLower(id), "-x-gannen")
 		}
 		return nil
 	case u[0] == '<' || u[0] == '>' || u[0] == '=':

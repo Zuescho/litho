@@ -895,6 +895,9 @@ func TestFormat_JapaneseEra(t *testing.T) {
 		{"[$-411]ggge", 4594, "明治45"},
 		{"[$-411]ggge", 4595, "大正1"},
 		{`[$]ggge"年"m"月"d"日"`, 45440, "令和6年5月28日"},
+		{`[$-ja-JP-x-gannen]ggge"年"`, 4595, "大正元年"},
+		{`[$-ja-JP-x-gannen]ggge"年"`, 43586, "令和元年"},
+		{`[$-ja-JP-x-gannen]ggge"年"`, 43831, "令和2年"},
 		// In another locale, g writes nothing and e the year.
 		{"[$-404]e", 1, "1900"},
 		{"[$-412]e", 1, "1900"},
