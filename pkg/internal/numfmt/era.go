@@ -18,6 +18,15 @@ type japaneseEra struct {
 // HKLM\SYSTEM\CurrentControlSet\Control\Nls\Calendars\Japanese\Eras),
 // Meiji counted from the start of 1868. Excel's dates start in 1900 or
 // 1904, so every date it formats falls in one of them.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: x79-era prints in [$-411] g, gg, ggg and e the last
+//     and first days of each era from Taisho: July 29 and 30, 1912 as M 明
+//     明治 45 and T 大 大正 1; December 24 and 25, 1926 as T 大 大正 15 and S
+//     昭 昭和 1; January 7 and 8, 1989 as S 昭 昭和 64 and H 平 平成 1; April
+//     30 and May 1, 2019 as H 平 平成 31 and R 令 令和 1; the first year in ee
+//     as 01.
 var japaneseEras = [...]japaneseEra{
 	{1868, time.January, 1, "M", "明", "明治"},
 	{1912, time.July, 30, "T", "大", "大正"},

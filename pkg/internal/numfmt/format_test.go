@@ -921,6 +921,32 @@ func TestFormat_JapaneseEra(t *testing.T) {
 	}
 }
 
+func TestFormat_JapaneseEraBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		v    float64
+		want string
+	}{
+		{1, "M 明 明治 33 33"},
+		{4594, "M 明 明治 45 45"},
+		{4595, "T 大 大正 1 01"},
+		{9855, "T 大 大正 15 15"},
+		{9856, "S 昭 昭和 1 01"},
+		{32515, "S 昭 昭和 64 64"},
+		{32516, "H 平 平成 1 01"},
+		{43585, "H 平 平成 31 31"},
+		{43586, "R 令 令和 1 01"},
+		{43831, "R 令 令和 2 02"},
+	} {
+		f, err := Parse("[$-411]g gg ggg e ee")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := f.Excel().Apply(Value{Kind: Number, Number: tc.v}).Text; got != tc.want {
+			t.Errorf("%v: %q, want %q", tc.v, got, tc.want)
+		}
+	}
+}
+
 func TestFormat_CalcNatNum(t *testing.T) {
 	for _, tc := range []struct{ code, want string }{
 		{"[NatNum1][$-41E]0.00", "๑.๐๐"},
