@@ -148,15 +148,15 @@ func TestConvert_NoIndexSameUnderUpdate(t *testing.T) {
 }
 
 // TestConvert_UpdatedTOCCapsItsEntries leaves the entries past
-// office.MaxIndexEntries out of the updated indexes of a document of a hundred
-// thousand headings, with a warning.
+// office.MaxIndexEntries out of the updated indexes of a document of one
+// heading more, with a warning.
 func TestConvert_UpdatedTOCCapsItsEntries(t *testing.T) {
 	if testing.Short() {
 		t.Skip("lays out a long document")
 	}
 	var body bytes.Buffer
 	body.WriteString(`<text:table-of-content text:name="T"><text:table-of-content-source text:outline-level="1"/><text:index-body/></text:table-of-content>`)
-	for i := range 100_000 {
+	for i := range office.MaxIndexEntries + 1 {
 		fmt.Fprintf(&body, `<text:h text:outline-level="1">H%d</text:h>`, i)
 	}
 	res := convertDoc(t, doc{body: body.String()}.pack(t), office.Options{UpdateIndexes: true, MaxPages: 100_000})
