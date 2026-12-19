@@ -411,6 +411,27 @@ func TestRender_Office3DPieRightAngle(t *testing.T) {
 	}
 }
 
+// TestPie3DFitExploded holds pie3D.fit to sizing an exploded pie for the
+// whole ring moved out over the slab as it stands. In a room its height
+// binds, at rotX 30, a pie whose slices move out by their radius is
+// (2 sin + slab cos) / (4 sin + slab cos) of the unexploded one: 0.547,
+// where the unexploded pie divided by two is 0.5 and the four quarters
+// as they stand 0.631.
+func TestPie3DFitExploded(t *testing.T) {
+	sin, cos := math.Sincos(30 * math.Pi / 180)
+	face := func(ex float64) float64 {
+		p := &pie3D{cam: projection{turned: true, cosY: 1, sinX: sin, cosX: cos}, slab: pieSlab}
+		if !p.fit(typeset.Rect{Width: 300, Height: 100}, ex) {
+			t.Fatalf("pie of explosion %v did not fit", ex)
+		}
+		return p.face.Width
+	}
+	got := face(1) / face(0)
+	if want := (float64(2*sin) + float64(pieSlab*cos)) / (float64(4*sin) + float64(pieSlab*cos)); math.Abs(got-want) > 0.005 {
+		t.Errorf("exploded pie %.4f of the unexploded, want %.4f", got, want)
+	}
+}
+
 // TestRender_Office3DPieSideLight holds the side wall of an Office pie to
 // officeLight: lit to 0.82 of its fill or more at its left edge, the
 // ambient 0.404 from a third of the way right of its front on, and lit

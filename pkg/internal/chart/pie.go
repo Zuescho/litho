@@ -197,7 +197,7 @@ func (rd *renderer) pies(plot typeset.Rect) {
 		for _, c := range cut {
 			ex = math.Max(ex, c.ex)
 		}
-		if !t.fit(room, cut, ex) {
+		if len(cut) == 0 || !t.fit(room, ex) {
 			return
 		}
 		r = t.face.Width / 2

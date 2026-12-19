@@ -1604,9 +1604,11 @@ const (
 	pieEdgeStep  = math.Pi / 8
 )
 
-// fit sizes and places Office's pie in room under its camera, its slices
-// being moved out by their explosion and the pie sized as if each moved
-// out by the largest, ex radii, and reports whether it could.
+// fit sizes and places Office's pie in room under its camera and reports
+// whether it could. The pie is sized for a whole ring moved out by the
+// largest explosion, ex radii: the rim one plus ex radii from the axis all
+// round, whichever slices stand there, over the slab of the pie as it
+// stands.
 //
 // The camera is the turned view's (turn): it looks at the middle of room
 // from the distance at which its field of view, half the perspective,
@@ -1639,12 +1641,32 @@ const (
 //     27.8.
 //   - probe, xlsx: rotX 90 at perspective 30, the view unmoved: top face
 //     0.10 pt rms; moved by the rule of rotX 30 and 60, 0.96 pt.
-//   - probe, xlsx and pptx: x64 and p64's exploded pies, Excel and
-//     PowerPoint: every slice moved out by 15 % within 0.76 to 0.89 pt rms
-//     of the print's top face at perspective 0 and 1.38 to 2.02 at 30; one
-//     slice moved out by 25 % within 0.92 to 1.13 and 1.47 to 2.05, where
-//     the pie sized for its slices as they stand missed it by 10.9 to 12.5
-//     and 10.0 to 11.9, and the tilted drawing by 19.3 to 20.8.
+//   - probe, xlsx and pptx: x66 and p66's 144 exploded pies each, Excel
+//     and PowerPoint, every slice moved out by 10 to 100 % at perspective
+//     absent, 0, 2, 15, 30 and 60, rotY 0 and 30, rotX 15, 40 and 75: the
+//     silhouettes within 0.11 to 0.39 pt rms of the print's and 0.31 to
+//     0.70, where the pie sized to fill the room with its slices as they
+//     stand missed them by up to 5.9 and 5.8, and the pie sized unexploded
+//     with its radius divided by one plus the explosion, its slab thinned
+//     with it, by up to 1.6 and 1.9. At perspective 120 within 0.58 and
+//     0.48 at rotX 40 and 2.3 and 2.6 at 75, against up to 4.4 and 7.4;
+//     at rotX 15 the pie stands some 35 pt above the print's whichever
+//     size it takes.
+//   - probe, xlsx and pptx: x66 and p66's pies under
+//     BusinessPerformancetest21's chart 6 view (rotX 40, rotY 30,
+//     perspective 2, legend right), the plot area automatic or stated,
+//     every slice or one moved out by 25 %: within 0.19 to 0.26 and 0.54
+//     to 0.69 pt rms, against 1.01 to 1.23 and 0.62 to 0.87.
+//   - probe, xlsx, pptx and docx: x64, p64 and d64's exploded pies at
+//     perspective 0 and 30, every slice moved out by 15 % or one by 25 %:
+//     top faces within 0.07 to 0.15 pt rms in Excel and Word and 0.35 to
+//     0.39 in PowerPoint, against 0.76 to 2.05 sized for the slices as
+//     they stand; x65 and p65's, moved out by 5 to 100 % at rotX 15 to
+//     75: silhouettes within 0.15 to 0.47 and 0.42 to 0.69.
+//   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content's chart 6
+//     (rotX 40, rotY 30, perspective 2, every slice moved out by 25 %):
+//     the pie 210.2 pt wide against the reference's 211.0, where sized
+//     unexploded and divided it was 204.8.
 //   - litho/docx: charts-pie-doughnut's three-dimensional pie, one slice
 //     moved out by 15 %: outline 13.8 to 8.2 pt rms from the reference's;
 //     its cut faces show where Word's do.
@@ -1656,7 +1678,7 @@ const (
 //   - openxmlsdk/xlsx: BusinessPerformancetest21_with_content's pies at
 //     rotX 50, perspective 30, on pages 5 and 6: outlines 0.96 to 0.18 and
 //     1.67 to 0.37 pt rms.
-func (t *pie3D) fit(room typeset.Rect, sl []pieSlice, ex float64) bool {
+func (t *pie3D) fit(room typeset.Rect, ex float64) bool {
 	p := &t.cam
 	p.origin = typeset.Point{X: room.X + float64(room.Width/2), Y: room.Y + float64(room.Height/2)}
 	p.cx, p.cy = p.origin.X, p.origin.Y
@@ -1666,31 +1688,19 @@ func (t *pie3D) fit(room typeset.Rect, sl []pieSlice, ex float64) bool {
 	}
 	tf := detmath.Tan(fov / 2 * math.Pi / 180)
 	p.cam = room.Height / 2 / tf
-	if !above(room.Width, 0) || !above(room.Height, 0) || !numeric.Finite(p.cam) || len(sl) == 0 {
+	if !above(room.Width, 0) || !above(room.Height, 0) || !numeric.Finite(p.cam) {
 		return false
 	}
 	shift := 0.0
 	if p.cosX > 1e-9 {
 		shift = float64(tf * (float64((1+ex)*p.cosX) - float64(float64(t.slab/2)*p.sinX)))
 	}
-	// The points the fit bounds, in radii right of and behind the axis,
-	// on the top and on the base.
-	ring := func(s pieSlice) int {
-		return numeric.ClampInt(math.Ceil((s.hi-s.lo)/(2*math.Pi/pieRingSteps)), 1, 2*pieRingSteps)
-	}
-	size := 0
-	for _, s := range sl {
-		size += ring(s) + 2
-	}
-	pts := make([][2]float64, 0, size)
-	for _, s := range sl {
-		du, dv := float64(ex*s.c), float64(ex*s.s)
-		n := ring(s)
-		pts = append(pts, [2]float64{du, dv})
-		for i := range n + 1 {
-			sn, c := detmath.Sincos(s.lo + float64((s.hi-s.lo)*float64(i)/float64(n)))
-			pts = append(pts, [2]float64{du + c, dv + sn})
-		}
+	// The rim's points the fit bounds, in radii right of and behind the
+	// axis, on the top and on the base.
+	var pts [pieRingSteps][2]float64
+	for i := range pts {
+		sn, c := detmath.Sincos(2 * math.Pi * float64(i) / pieRingSteps)
+		pts[i] = [2]float64{float64((1 + ex) * c), float64((1 + ex) * sn)}
 	}
 	h := t.slab / 2
 	t.r = math.Min(room.Width, room.Height) / 2
