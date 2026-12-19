@@ -580,46 +580,8 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 	if err != nil {
 		return nil, nil, err
 	}
-	ps := &sp.g.sh.Page
 	z := sp.zoom
-	areaW := sp.width - sp.margin[css.Left] - sp.margin[css.Right]
-	areaH := sp.height - sp.margin[css.Top] - sp.margin[css.Bottom]
-	ox, oy := sp.margin[css.Left], sp.margin[css.Top]
-	// The header's and the footer's room in the margins shrinks with the
-	// print scale, as Calc adds their height in zoomed units to the page
-	// margins (ScPrintFunc::GetDocPageSize): the cells start that much
-	// higher, and the room below them grows as much. Excel keeps the
-	// margins whole (sheetPlan.docArea).
-	hf := &sp.g.sh.HeaderFooter
-	if z != 1 && !sp.single && !sp.g.doc.ExcelRules {
-		if headerShown(hf, false) && ps.HeaderTop >= 0 && ps.HeaderTop < sp.margin[css.Top] {
-			shrink := float64((sp.margin[css.Top] - ps.HeaderTop) * (1 - z))
-			oy -= shrink
-			areaH += shrink
-		}
-		if headerShown(hf, true) && ps.FooterBottom >= 0 && ps.FooterBottom < sp.margin[css.Bottom] {
-			areaH += float64((sp.margin[css.Bottom] - ps.FooterBottom) * (1 - z))
-		}
-	}
-	// Excel centres the cells with the grid line that closes them in the
-	// area less the grid line's room ([excelCentring]).
-	centring := 0.0
-	if sp.g.doc.ExcelRules {
-		centring = excelCentring
-	}
-	switch {
-	case ps.CenterHorizontally:
-		ox += float64((areaW-float64(pb.dataW*z))/2) - centring
-	case sp.g.mirrored():
-		// The columns run from the area's right edge ([grid.mirrored]).
-		ox += areaW - float64(pb.dataW*z)
-	}
-	if ps.CenterVertically {
-		oy += float64((areaH-float64(pb.dataH*z))/2) - centring
-	}
-	if !sp.single && !sp.g.doc.ExcelRules {
-		ox, oy = calcOrigin(ox, z), calcOrigin(oy, z)
-	}
+	ox, oy := cellsOrigin(sp, pb.dataW, pb.dataH)
 	pg := &typeset.Page{Width: sp.width, Height: sp.height}
 	if !sp.single {
 		pg.Content = append(pg.Content, b.margins(p, first, p.number, total, sp.width, sp.height)...)
@@ -647,6 +609,55 @@ func (b *builder) renderPage(p *pagePlan, first bool, total int) (*typeset.Page,
 	pg.Comments = placeMarks(pb.marks, z, ox, oy, sp.g.mirrored())
 	pg.Fields = placeFields(pb.fields, z, ox, oy)
 	return pg, st, nil
+}
+
+// cellsOrigin returns where the cells of a page of sp start, in page
+// points from the paper's top-left corner, for cells of dataW by dataH
+// sheet points, headings included: the top-left margin corner, moved by
+// the header's room under Calc's rules and by the centring the page
+// setup asks.
+func cellsOrigin(sp *sheetPlan, dataW, dataH float64) (ox, oy float64) {
+	ps := &sp.g.sh.Page
+	z := sp.zoom
+	areaW := sp.width - sp.margin[css.Left] - sp.margin[css.Right]
+	areaH := sp.height - sp.margin[css.Top] - sp.margin[css.Bottom]
+	ox, oy = sp.margin[css.Left], sp.margin[css.Top]
+	// The header's and the footer's room in the margins shrinks with the
+	// print scale, as Calc adds their height in zoomed units to the page
+	// margins (ScPrintFunc::GetDocPageSize): the cells start that much
+	// higher, and the room below them grows as much. Excel keeps the
+	// margins whole (sheetPlan.docArea).
+	hf := &sp.g.sh.HeaderFooter
+	if z != 1 && !sp.single && !sp.g.doc.ExcelRules {
+		if headerShown(hf, false) && ps.HeaderTop >= 0 && ps.HeaderTop < sp.margin[css.Top] {
+			shrink := float64((sp.margin[css.Top] - ps.HeaderTop) * (1 - z))
+			oy -= shrink
+			areaH += shrink
+		}
+		if headerShown(hf, true) && ps.FooterBottom >= 0 && ps.FooterBottom < sp.margin[css.Bottom] {
+			areaH += float64((sp.margin[css.Bottom] - ps.FooterBottom) * (1 - z))
+		}
+	}
+	// Excel centres the cells with the grid line that closes them in the
+	// area less the grid line's room ([excelCentring]).
+	centring := 0.0
+	if sp.g.doc.ExcelRules {
+		centring = excelCentring
+	}
+	switch {
+	case ps.CenterHorizontally:
+		ox += float64((areaW-float64(dataW*z))/2) - centring
+	case sp.g.mirrored():
+		// The columns run from the area's right edge ([grid.mirrored]).
+		ox += areaW - float64(dataW*z)
+	}
+	if ps.CenterVertically {
+		oy += float64((areaH-float64(dataH*z))/2) - centring
+	}
+	if !sp.single && !sp.g.doc.ExcelRules {
+		ox, oy = calcOrigin(ox, z), calcOrigin(oy, z)
+	}
+	return ox, oy
 }
 
 // calcOrigin returns where Calc starts a page's cells, v page points from

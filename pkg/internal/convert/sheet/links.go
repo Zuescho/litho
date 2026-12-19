@@ -110,8 +110,11 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 			links = append(links, l)
 			continue
 		}
-		if page := targetPage(sl.doc, target, sl.pages); page > 0 {
+		if page, r, c, cell := targetPage(sl.doc, target, sl.pages); page > 0 {
 			d := &typeset.Dest{Page: page}
+			if cell && sl.doc.ExcelRules {
+				d.X, d.Y = cellCorner(sl.pages[page-1], r, c)
+			}
 			if page <= len(sl.tables) {
 				d.Elem = sl.tables[page-1]
 			} else {
@@ -125,7 +128,8 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 }
 
 // targetPage returns the 1-based page that prints the link target in the
-// book target, 0 for none. Under Calc's rules a target on a sheet that
+// book target, 0 for none, with the cell it names and whether it prints
+// on that page. Under Calc's rules a target on a sheet that
 // prints no page, hidden or empty, leads to the first page: LibreOffice
 // exports such a link as a link to the document itself, which opens at
 // its start.
@@ -137,13 +141,13 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 //     exports both as links to the uploaded file.
 //   - litho/ods: sheet-selection links "#Data.A1" on a hidden sheet, which
 //     LibreOffice exports as a link to the uploaded file.
-func targetPage(doc *Document, target string, pages []*pagePlan) int {
+func targetPage(doc *Document, target string, pages []*pagePlan) (page, row, col int, onPage bool) {
 	si, r, c, cell, ok := sheetTarget(doc, target)
 	if !ok {
-		return 0
+		return 0, 0, 0, false
 	}
 	if !doc.ExcelRules && len(pages) > 0 && !slices.ContainsFunc(pages, func(p *pagePlan) bool { return p.sp.idx == si }) {
-		return 1
+		return 1, 0, 0, false
 	}
 	first := 0
 	for k, p := range pages {
@@ -153,9 +157,31 @@ func targetPage(doc *Document, target string, pages []*pagePlan) int {
 		if first == 0 {
 			first = k + 1
 		}
-		if cell && r >= p.rows.first && r <= p.rows.last && c >= p.cols.first && c <= p.cols.last {
-			return k + 1
+		if cell && p.notes == nil && r >= p.rows.first && r <= p.rows.last && c >= p.cols.first && c <= p.cols.last {
+			return k + 1, r, c, true
 		}
 	}
-	return first
+	return first, 0, 0, false
+}
+
+// cellCorner returns the top-left corner of cell (r, c) on page p, which
+// prints it in its band, in page points: where a link to the cell opens
+// the page, so that a reader lands on the cell rather than at the top of
+// the page.
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: openxml4j/50154.xlsx links a picture to
+//     #'Апаче ПОИ'!A1, spreadsheet/47504.xlsx a rectangle to #Sheet1!A1,
+//     and libreoffice/xlsx: sc/hyperlinks.xlsx cells to Offering!$B$2,
+//     $G$3 and $B$4: Excel writes each as a URI of the location, which
+//     no reader can follow, and LibreOffice as a link to the sheet's first
+//     page; the link goes to the cell, as following it in Excel shows it.
+func cellCorner(p *pagePlan, r, c int) (x, y float64) {
+	sp := p.sp
+	pb := pageBuilder{g: sp.g, p: p}
+	regs := pb.layoutRegions()
+	rg := regs[len(regs)-1]
+	ox, oy := cellsOrigin(sp, pb.dataW, pb.dataH)
+	return ox + float64(rg.left(sp.g, c, c)*sp.zoom), oy + float64(rg.y(sp.g, r)*sp.zoom)
 }
