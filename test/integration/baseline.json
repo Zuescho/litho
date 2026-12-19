@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T02:56:46Z",
+  "captured_at": "2026-12-19T06:15:36Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9355,7 +9355,7 @@
             "convert_error": 0,
             "dead_end": 7,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 29,
+            "missing_fonts_incompatible": 34,
             "pages_equal": 300,
             "reference_fonts_missing": 34,
             "reference_undrawn": 0
@@ -10258,7 +10258,7 @@
               "text_f1": 1
             },
             "ooxmlexport/chtoutline.docx": {
-              "layout": 0.8934,
+              "layout": 0.8935,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55281,7 +55281,7 @@
               "text_f1": 1
             },
             "intl-vertical-text": {
-              "layout": 0.8919,
+              "layout": 0.892,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55321,7 +55321,7 @@
               "text_f1": 1
             },
             "numbering-headings": {
-              "layout": 0.9635,
+              "layout": 0.9649,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55345,7 +55345,7 @@
               "text_f1": 0.9963
             },
             "numbering-suffix-alignment": {
-              "layout": 0.9696,
+              "layout": 0.97,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -55985,7 +55985,7 @@
               "text_f1": 1
             },
             "sections-page-numbers": {
-              "layout": 0.9664,
+              "layout": 0.9669,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -56193,7 +56193,7 @@
               "text_f1": 1
             },
             "tables-text-direction-valign": {
-              "layout": 0.9146,
+              "layout": 0.9508,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85983,7 +85983,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Word/textDirection-Paragraph_Text_Flow_Direction-val-tbRl.docx": {
-              "layout": 0.8007,
+              "layout": 0.8006,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86599,7 +86599,7 @@
               "text_f1": 0.7052
             },
             "v2FxTestFiles/wordprocessing/O12_templates/OrielLetter_TP10192748.dotx": {
-              "layout": 0.9267,
+              "layout": 0.9269,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87352,7 +87352,7 @@
             "v2FxTestFiles/wordprocessing/O12_templates/MedianLetter_TP10192744.dotx": "unscored: the reference draws TwCenMT-Bold, TwCenMT-Regular, which no fixture font draws as it does; pages 2 against 1, text F1 0.492, link recall 1.000, layout 0.278, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/OriginFax_TP10192751.dotx": "unscored: the reference draws GillSansMT, GillSansMT-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.722, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/OriginLetter_TP10192752.dotx": "unscored: the reference draws GillSansMT, GillSansMT-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.994, link recall 1.000, layout 0.468, strict 0.000, outline recall 1.000",
-            "v2FxTestFiles/wordprocessing/O12_templates/RoomForRentFlyer_TP10220233.dotx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.723, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/O12_templates/RoomForRentFlyer_TP10220233.dotx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanFax_TP10192755.dotx": "unscored: the reference draws GillSansMT, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/TextRun/test.docx": "unscored: the reference draws Gulim, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.890, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
