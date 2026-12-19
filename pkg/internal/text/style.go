@@ -94,6 +94,12 @@ type Style struct {
 	// to another punctuation alone, not one beside an ideographic space,
 	// as Word compresses adjacent punctuation (see [Paragraph.trimByClass]).
 	PairTrim bool
+	// CloseTrim takes the blank half a closing punctuation and an opening
+	// one after it lose, where the trim applies, from the closing one,
+	// which no line starts with, rather than from the opening one, as Word
+	// 2013 kerns the pair: an opening punctuation that starts a line keeps
+	// its width (see [Paragraph.trimByClass]).
+	CloseTrim bool
 	// PrinterMetrics lays the run out at the advances of its faces at Size
 	// rounded to whole pixels of a 600 dpi device, the glyphs drawn at
 	// Size, as Writer lays out a document at printer metrics (see

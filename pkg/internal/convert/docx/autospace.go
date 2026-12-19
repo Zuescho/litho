@@ -41,8 +41,9 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 // a paragraph of the properties pp hangs past its end when it does not
 // fit ([css.Style.OverflowPunctuation]): under useFELayout (ECMA-376 Part
 // 1, 17.15.3.3) in a compatibility mode before Word 2013's (MS-DOCX, 2.3.4
-// compatibilityMode), unless overflowPunct is off (17.3.1.21), on when no
-// level states it.
+// compatibilityMode), and from that mode under Word's East Asian spacing
+// unless punctuation compresses (17.15.1.18), unless overflowPunct is off
+// (17.3.1.21), on when no level states it.
 //
 // # Corpus evidence
 //
@@ -61,9 +62,26 @@ func (d *document) autospace(pp paraProps) css.TextAutospace {
 //     line with the ideograph before it, under compressPunctuation and
 //     doNotCompress alike; d71a-docx-compress-room-fe and
 //     d71b-docx-compress-room-nocompress-fe, the same under useFELayout in
-//     compatibility mode 15, move them too.
+//     compatibility mode 15, left-aligned, move them too.
+//   - probe, docx: cjk-compress-none, compatibility mode 15 under Word's
+//     East Asian spacing without useFELayout, MS Mincho 11 points: the
+//     justified lines end with 。 and 】 drawn from 539.9 points, past
+//     the margin at 540, the text before them justified to it; the
+//     left-aligned lines move the ideograph before the punctuation to the
+//     next line, which the layout's rule for this mode follows. Under
+//     compressPunctuation (cjk-compress-punct) no line hangs: the
+//     justified ones narrow their punctuation to take it or move it.
 func (d *document) overflowPunctuation(pp paraProps) bool {
-	return d.settings.eastAsianLayout && d.settings.compat < 15 && (pp.overflowPunct == nil || *pp.overflowPunct)
+	on := d.settings.eastAsianLayout && d.settings.compat < 15 || d.word2013EastAsian() && !d.settings.compressPunct
+	return on && (pp.overflowPunct == nil || *pp.overflowPunct)
+}
+
+// word2013EastAsian reports a document of Word 2013's compatibility mode
+// or later under Word's East Asian spacing ([document.eastAsianSpacing]),
+// whose justified lines hang and compress punctuation by Word 2013's rule
+// and whose kerned runs trim adjacent punctuation.
+func (d *document) word2013EastAsian() bool {
+	return d.settings.compat >= 15 && d.eastAsianSpacing()
 }
 
 // eastAsianSpacing reports whether Word puts its East Asian spacing in

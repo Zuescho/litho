@@ -376,6 +376,9 @@ func pullsIn(p *ifcPara, start, end int, over float64, root *box) bool {
 // fits in the room the punctuation before its last character gives up
 // ([punctRoom]). It takes none for a line holding a tab.
 func (e *engine) compressBreak(p *ifcPara, w []float64, start, end int, x0, avail float64, root *box, org float64) int {
+	if root.st.WordRules >= wordJustifiedCompression {
+		return justifiedBreak(p, w, start, end, x0, avail, root)
+	}
 	most := 0.0
 	for i := start; i < end; i++ {
 		if p.infos[p.p.RunOf(i)].kind == runTab {
@@ -415,6 +418,9 @@ func (e *engine) compressBreak(p *ifcPara, w []float64, start, end int, x0, avai
 // of at most half an em each (css.Style.CompressPunctuation), and
 // reports whether it found any.
 func (s *inlineState) compress(l *lineBox, need float64) bool {
+	if s.root.st.WordRules >= wordJustifiedCompression {
+		return s.compressJustified(l, need)
+	}
 	cls := lineClusters(l)
 	last := len(cls) - 1
 	for last >= 0 && cls[last].sep {
@@ -453,6 +459,184 @@ func (s *inlineState) compress(l *lineBox, need float64) bool {
 	for k := range cls {
 		if opp[k] {
 			add[k] = -min(need/float64(count)*n[k], half[k])
+		}
+	}
+	spreadExtras(l, cls, opp, add, false)
+	return true
+}
+
+// wordJustifiedCompression is the first compatibility mode in which Word
+// compresses punctuation by its Word 2013 rule (css.Style.WordRules):
+// the justified lines alone, every fullwidth punctuation by at most a
+// quarter of an em, after the spaces.
+//
+// # Corpus evidence
+//
+//   - probe, docx: cjk-compress-punct and cjk-compress-kana (identical
+//     prints), compatibility mode 15, East Asian spacing on, MS Mincho 11
+//     points: the justified lines take one or two characters more than
+//     under doNotCompress (cjk-compress-none), their spaces narrowing to
+//     about four fifths and each blank half of a fullwidth punctuation
+//     (the closing ones' after the glyph, the opening ones' before it)
+//     by an equal part, 0.75 to 2.5 points, the ideographs keeping their
+//     11 points; a line that would take a further character at half an
+//     em a blank half, but not at a quarter, does not; the lines that end
+//     a paragraph and the left-aligned lines print as under doNotCompress.
+//   - probe, docx: d71a-docx-compress-room-fe and d71c-docx-compress-need-fe,
+//     mode 15 under useFELayout, left-aligned: no line takes more text.
+const wordJustifiedCompression = 15
+
+// openingPunct reports a fullwidth opening bracket or quotation mark,
+// whose blank half before its glyph Word narrows on a justified line
+// under its Word 2013 rule ([wordJustifiedCompression]).
+func openingPunct(r rune) bool {
+	switch r {
+	case '（', '「', '『', '【', '〔', '《', '〈', '［', '｛', '“', '‘':
+		return true
+	}
+	return false
+}
+
+// justifiedNarrows reports whether character i of p, not the first of
+// its line (first), narrows on a justified line under Word's 2013 rule:
+// a closing punctuation drawn at least nine tenths of an em wide, or an
+// opening one so drawn that does not start the line.
+func justifiedNarrows(r rune, adv, size float64, first bool) bool {
+	if size <= 0 || adv < 0.9*size {
+		return false
+	}
+	return closingPunct(r) || !first && openingPunct(r)
+}
+
+// justifiedRoom returns the room, in points, a justified line of
+// characters [from, to) of p gives up under Word's 2013 rule
+// ([wordJustifiedCompression]): its spaces' share of
+// css.Style.JustifyShrink and a quarter of an em a narrowing
+// punctuation, no cap a line applying.
+func justifiedRoom(p *ifcPara, from, to int, root *box) float64 {
+	room := 0.0
+	for i := from; i < to; i++ {
+		size := p.styleAt(i).FontSize
+		switch r, adv := p.p.Rune(i), p.p.Advance(i); {
+		case r == ' ':
+			room += float64(root.st.JustifyShrink * adv)
+		case justifiedNarrows(r, adv, size, i == from):
+			room += float64(size / 4)
+		}
+	}
+	return room
+}
+
+// justifiedBreak returns where the justified line from start breaks
+// under Word's 2013 rule ([wordJustifiedCompression]), end being where it
+// breaks at natural widths: at each next opportunity while the line then
+// holds past avail no more than the room it gives up ([justifiedRoom]),
+// its last character and what hangs aside not narrowing. A line that is
+// not justified, or holds a tab, takes no more.
+func justifiedBreak(p *ifcPara, w []float64, start, end int, x0, avail float64, root *box) int {
+	if lineAlign(root.st, false) != css.AlignJustify {
+		return end
+	}
+	n := p.p.Len()
+	best := end
+	for cand := end; cand < n; {
+		next := cand + 1
+		for next < n && !p.allowed(next) {
+			next++
+		}
+		last := next
+		for last > start && p.hangs(last-1) {
+			last--
+		}
+		if last > start && p.hangsPunct(root, last-1) {
+			last--
+		}
+		if last <= start {
+			return best
+		}
+		x := x0
+		for i := start; i < next; i++ {
+			if p.infos[p.p.RunOf(i)].kind == runTab {
+				return end
+			}
+			if i < last {
+				x += w[i]
+			}
+		}
+		if x-avail > justifiedRoom(p, start, last-1, root)+eps {
+			return best
+		}
+		best, cand = next, next
+	}
+	return best
+}
+
+// compressJustified narrows l by need points under Word's 2013 rule
+// ([wordJustifiedCompression]): its spaces first, each by its share of
+// css.Style.JustifyShrink at most, then the blank halves of its fullwidth
+// punctuation before its last character in equal parts of at most a
+// quarter of an em each, and reports whether it found any to narrow. A
+// line that is not justified narrows nothing.
+func (s *inlineState) compressJustified(l *lineBox, need float64) bool {
+	if lineAlign(s.root.st, false) != css.AlignJustify {
+		return false
+	}
+	cls := lineClusters(l)
+	last := len(cls) - 1
+	for last >= 0 && cls[last].sep {
+		last--
+	}
+	opp := make([]bool, len(cls))
+	// space holds the most each space gives up, quarter the most each
+	// punctuation's narrowing does at the cluster after which it narrows,
+	// n their count there.
+	space := make([]float64, len(cls))
+	quarter := make([]float64, len(cls))
+	n := make([]float64, len(cls))
+	spaces, count := 0.0, 0
+	for k := range max(last, 0) {
+		c := cls[k]
+		if c.it.text == nil || c.g0 != c.g1 {
+			continue
+		}
+		if c.sep {
+			if c.r == ' ' {
+				space[k] = float64(s.root.st.JustifyShrink * clusterWidth(c))
+				spaces += space[k]
+				opp[k] = true
+			}
+			continue
+		}
+		size := c.it.text.Size
+		at := -1
+		switch {
+		case closingPunct(c.r) && justifiedNarrows(c.r, clusterWidth(c), size, false):
+			at = k
+		case k > 0 && justifiedNarrows(c.r, clusterWidth(c), size, false):
+			at = k - 1
+		}
+		if at >= 0 {
+			opp[at] = true
+			quarter[at] += float64(size / 4)
+			n[at]++
+			count++
+		}
+	}
+	if count == 0 && spaces <= 0 {
+		return false
+	}
+	fromSpaces := min(need, spaces)
+	rest := need - fromSpaces
+	add := make([]float64, len(cls))
+	for k := range cls {
+		if !opp[k] {
+			continue
+		}
+		if space[k] > 0 {
+			add[k] -= fromSpaces * space[k] / spaces
+		}
+		if n[k] > 0 && count > 0 {
+			add[k] -= min(rest/float64(count)*n[k], quarter[k])
 		}
 	}
 	spreadExtras(l, cls, opp, add, false)

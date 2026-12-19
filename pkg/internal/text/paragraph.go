@@ -1428,7 +1428,7 @@ func shapesTogether(a, b Style) bool {
 		a.Fallback == b.Fallback && a.Oblique == b.Oblique && a.Stretch == b.Stretch &&
 		a.NoSyntheticBold == b.NoSyntheticBold && a.NoSyntheticItalic == b.NoSyntheticItalic &&
 		a.Autospace == b.Autospace && a.AutospaceAlpha == b.AutospaceAlpha && a.AutospaceNumeric == b.AutospaceNumeric &&
-		a.NoSpacingTrim == b.NoSpacingTrim && a.PairTrim == b.PairTrim && a.Size == b.Size && a.Lang == b.Lang &&
+		a.NoSpacingTrim == b.NoSpacingTrim && a.PairTrim == b.PairTrim && a.CloseTrim == b.CloseTrim && a.Size == b.Size && a.Lang == b.Lang &&
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale && a.PrinterMetrics == b.PrinterMetrics &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
 		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&

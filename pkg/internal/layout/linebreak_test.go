@@ -230,6 +230,39 @@ func TestLineBreak_CompressPunctuation(t *testing.T) {
 	}
 }
 
+// TestLineBreak_JustifiedCompression checks Word 2013's rule for
+// css.Style.CompressPunctuation (css.Style.WordRules 15): a justified line
+// takes more text while the blank halves of its fullwidth punctuation,
+// a quarter of an em each, give up the room it lacks, an opening one's
+// before its glyph too; a left-aligned line breaks at natural widths
+// (see justifiedBreak).
+func TestLineBreak_JustifiedCompression(t *testing.T) {
+	justified := func(s *css.Style) {
+		s.CompressPunctuation, s.NoSpacingTrim, s.WordRules, s.TextAlign = true, true, 15, css.AlignJustify
+	}
+	left := func(s *css.Style) { s.CompressPunctuation, s.NoSpacingTrim, s.WordRules = true, true, 15 }
+	tests := []struct {
+		name string
+		st   *css.Style
+		text string
+		want []string
+	}{
+		{"three commas give half an em", sty(justified), "漢，漢，漢，漢漢漢", []string{"漢，漢，漢，漢漢", "漢"}},
+		{"left-aligned", sty(left), "漢，漢，漢，漢漢漢", []string{"漢，漢，漢，漢", "漢漢"}},
+		{"one comma gives a quarter", sty(justified), "漢，漢漢漢漢漢漢", []string{"漢，漢漢漢漢漢", "漢"}},
+		{"opening brackets give theirs", sty(justified), "漢（漢（漢漢漢漢漢", []string{"漢（漢（漢漢漢漢", "漢"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			res := run(t, doc(el(tt.st, txt(tt.st, tt.text))), page(75, 100))
+			got, _ := lineTexts(res, 1)
+			if strings.Join(got, "|") != strings.Join(tt.want, "|") {
+				t.Errorf("lines %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 // TestLineBreak_KeepHangul checks that css.Office.KeepHangul keeps two
 // Hangul syllables on one line, Korean breaking at its spaces alone,
 // while ideographs still break between each other.

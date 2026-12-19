@@ -311,6 +311,36 @@ func TestShape_PairTrimKeepsAfterIdeographicSpace(t *testing.T) {
 	}
 }
 
+// TestShape_CloseTrimTrimsTheClosingSide takes the blank half a closing
+// and an opening punctuation lose from the closing one under
+// Style.CloseTrim, the opening one keeping its width, and trims a pair of
+// closing punctuation as by class.
+func TestShape_CloseTrimTrimsTheClosingSide(t *testing.T) {
+	f := newTestFonts(t, fontFile{name: "cjk.ttf", data: testCJK()})
+	s := Style{Families: []string{"Test CJK"}, Size: 10}
+	tests := []struct {
+		text         string
+		close        bool
+		first, after float64
+	}{
+		{"漢。「漢", false, 10, 5},
+		{"漢。「漢", true, 5, 10},
+		{"漢」、漢", true, 5, 10},
+		{"漢「（漢", true, 10, 5},
+	}
+	for _, tt := range tests {
+		st := s
+		st.CloseTrim = tt.close
+		p := shape(t, f, []ParagraphRun{{Text: tt.text, Style: st}}, ParagraphOptions{})
+		if got := p.Advance(1); math.Abs(got-tt.first) > 1e-6 {
+			t.Errorf("%q close %v: advance of the first punctuation %v, want %v", tt.text, tt.close, got, tt.first)
+		}
+		if got := p.Advance(2); math.Abs(got-tt.after) > 1e-6 {
+			t.Errorf("%q close %v: advance of the second punctuation %v, want %v", tt.text, tt.close, got, tt.after)
+		}
+	}
+}
+
 // TestShape_WordBold widens an ideograph of a run in synthetic bold by
 // 1/256 of its size under Style.WordBold, and leaves a Latin letter, a
 // fullwidth comma and a regular run alone.

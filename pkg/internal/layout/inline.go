@@ -467,10 +467,17 @@ func keptAfterSolidus(st *css.Style, a rune) bool {
 // comma or full stop ([css.Office.HangPunctuation]), and under
 // [css.Style.OverflowPunctuation] a fullwidth colon or semicolon, a
 // fullwidth closing parenthesis, a closing corner bracket and a closing
-// quotation mark too.
+// quotation mark too. Under Word 2013's rules ([css.Style.WordRules] 15)
+// the punctuation of a justified line alone hangs, a closing lenticular
+// bracket too.
 //
 // # Corpus evidence
 //
+//   - probe, docx: cjk-compress-none, compatibility mode 15, MS Mincho 11
+//     points under doNotCompress: Word ends two justified lines with 。
+//     and 】 drawn from 539.9 points, past the margin at 540; the
+//     left-aligned lines move the ideograph before the punctuation to the
+//     next line.
 //   - probe, docx: d72a-docx-hang-legacy, SimSun 10.5 points under
 //     useFELayout with no compatibility mode: Word ends a line of 39
 //     ideographs' room with a 40th character of ” ’ 。 ， 、 ： ； ） or 」
@@ -483,10 +490,19 @@ func (p *ifcPara) hangsPunct(root *box, i int) bool {
 	if root == nil || !root.st.HangPunctuation && !root.st.OverflowPunctuation {
 		return false
 	}
+	word2013 := !root.st.HangPunctuation && root.st.WordRules >= wordJustifiedCompression
+	if word2013 && lineAlign(root.st, false) != css.AlignJustify {
+		// Word 2013 hangs the punctuation of its justified lines alone.
+		return false
+	}
 	switch p.p.Rune(i) {
 	case '、', '。', '，', '．':
 	case '：', '；', '）', '」', '”', '’':
 		if !root.st.OverflowPunctuation {
+			return false
+		}
+	case '】':
+		if !word2013 {
 			return false
 		}
 	default:

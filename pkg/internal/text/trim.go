@@ -190,7 +190,9 @@ func (p *Paragraph) trimAdjacent() {
 // a middle dot. The runs of the converters that follow no browser take
 // this rule. Under Style.PairTrim an opening punctuation keeps its width
 // after an ideographic space, and an opening quotation mark keeps it
-// everywhere.
+// everywhere. Under Style.CloseTrim a closing punctuation before an
+// opening one loses its blank half in place of the opening one, which
+// keeps its width after a closing punctuation.
 //
 // # Corpus evidence
 //
@@ -213,13 +215,14 @@ func (p *Paragraph) trimByClass(it *shapedItem) {
 		}
 		c := p.text[i]
 		switch {
-		case strings.ContainsRune(fullwidthOpening, c) && i > 0 && trimsBefore(p.text[i-1]) && (!it.style.PairTrim || p.text[i-1] != '\u3000' && c != '“' && c != '‘'):
+		case strings.ContainsRune(fullwidthOpening, c) && i > 0 && trimsBefore(p.text[i-1]) && (!it.style.PairTrim || p.text[i-1] != '\u3000' && c != '“' && c != '‘') &&
+			(!it.style.CloseTrim || !strings.ContainsRune(fullwidthClosing, p.text[i-1])):
 			// The glyph moves left over the half it loses.
 			half := float64(g.advance / 2)
 			g.advance -= half
 			g.xoff -= half
 			p.adv[i] -= half
-		case strings.ContainsRune(fullwidthClosing, c) && i+1 < n && trimsAfter(p.text[i+1]):
+		case strings.ContainsRune(fullwidthClosing, c) && i+1 < n && (trimsAfter(p.text[i+1]) || it.style.CloseTrim && strings.ContainsRune(fullwidthOpening, p.text[i+1])):
 			half := float64(g.advance / 2)
 			g.advance -= half
 			p.adv[i] -= half

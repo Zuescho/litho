@@ -71,13 +71,15 @@ func (d *document) blockOf() css.Style {
 	st.FontSize = defaultFontSize
 	st.TabSize = css.Pts(d.settings.defaultTab)
 	st.OverflowWrap = css.BreakWord
-	// Word compresses punctuation only under its East Asian layout in a
-	// compatibility mode before Word 2013's, and trims the blank half of
-	// adjacent fullwidth punctuation, as CSS text-spacing-trim does, only
-	// where it compresses.
-	compress := d.settings.compressPunct && d.settings.eastAsianLayout && d.settings.compat < 15
-	st.CompressPunctuation = compress
-	st.NoSpacingTrim = !compress
+	// Word compresses punctuation under its East Asian layout in a
+	// compatibility mode before Word 2013's, where it also trims the blank
+	// half of adjacent fullwidth punctuation, as CSS text-spacing-trim
+	// does; from Word 2013's mode under its East Asian spacing, on the
+	// justified lines alone, trimming adjacent punctuation only where a
+	// run kerns ([document.runStyle]).
+	legacy := d.settings.compressPunct && d.settings.eastAsianLayout && d.settings.compat < 15
+	st.CompressPunctuation = legacy || d.settings.compressPunct && d.word2013EastAsian()
+	st.NoSpacingTrim = !legacy
 	// Word sizes a line from its runs and keeps a paragraph's widows and
 	// orphans its own way.
 	st.WordRules = max(d.settings.compat, earliestCompat)
@@ -381,8 +383,28 @@ func (d *document) applyRun(st *css.Style, r runProps, lineMult float64) {
 	// size reaches it (17.3.2.19), the document default included: every
 	// other run is set without the font's kerning.
 	st.FontKerning = css.KerningNone
-	if r.kern != nil && *r.kern > 0 && st.FontSize >= *r.kern {
+	kerned := r.kern != nil && *r.kern > 0 && st.FontSize >= *r.kern
+	if kerned {
 		st.FontKerning = css.KerningNormal
+	}
+	if d.word2013EastAsian() {
+		// Word 2013 trims the blank half of adjacent fullwidth
+		// punctuation in the runs it kerns, under its East Asian
+		// spacing, whatever characterSpacingControl says.
+		//
+		// # Corpus evidence
+		//
+		//   - probe, docx: cjk-compress-none, -punct and -kana,
+		//     compatibility mode 15, MS Mincho 11 points: with w:kern
+		//     2 every pair of 。「, 」、, 、（, ）。 and 。【 is 5.5
+		//     points narrow under the three settings, justified or
+		//     left-aligned, the line's first and last punctuation
+		//     whole; with w:kern 0 every pair is full width.
+		//   - litho/docx intl-cjk-layout, compatibility mode 15 with
+		//     w:kern 2 and Word's East Asian spacing off: every pair
+		//     full width.
+		st.NoSpacingTrim = !kerned
+		st.NoSpacingTrim = !kerned
 	}
 	st.TextScale = 0
 	if r.scale != nil && *r.scale != 1 {

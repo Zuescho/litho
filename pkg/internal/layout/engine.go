@@ -604,6 +604,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		NoSyntheticItalic:  st.NoSynthesizeStyle,
 		NoSpacingTrim:      st.NoSpacingTrim,
 		PairTrim:           st.CompressPunctuation,
+		CloseTrim:          st.WordRules >= wordJustifiedCompression,
 		Autospace:          autospace(st, size),
 		AutospaceAlpha:     st.TextAutospace&css.AutospaceIdeographAlpha != 0,
 		AutospaceNumeric:   st.TextAutospace&css.AutospaceIdeographNumeric != 0,

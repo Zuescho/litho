@@ -80,9 +80,10 @@ func TestWordAutospace(t *testing.T) {
 }
 
 // TestParagraphs_OverflowPunctuation lets a paragraph's line-ending
-// punctuation hang under useFELayout before compatibility mode 15 unless
-// overflowPunct is off, at the paragraph or its style (see
-// document.overflowPunctuation).
+// punctuation hang under useFELayout before compatibility mode 15, and
+// from mode 15 under Word's East Asian spacing unless punctuation
+// compresses, unless overflowPunct is off, at the paragraph or its style
+// (see document.overflowPunctuation).
 func TestParagraphs_OverflowPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -94,7 +95,8 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 		{"style off", feLayout, `<w:overflowPunct w:val="0"/>`, ``, false},
 		{"paragraph on over style", feLayout, `<w:overflowPunct w:val="0"/>`, `<w:overflowPunct/>`, true},
 		{"without useFELayout", ``, ``, `<w:overflowPunct/>`, false},
-		{"compatibility mode 15", feLayout15, ``, `<w:overflowPunct/>`, false},
+		{"compatibility mode 15", feLayout15, ``, `<w:overflowPunct/>`, true},
+		{"mode 15 compressing", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, ``, ``, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -119,29 +121,38 @@ func TestParagraphs_OverflowPunctuation(t *testing.T) {
 // 17.15.3.3), Word's East Asian layout.
 const feLayout = `<w:compat><w:useFELayout/></w:compat>`
 
+// compatMode15 is Word 2013's compatibility mode (MS-DOCX, 2.3.4
+// compatibilityMode 15).
+const compatMode15 = `<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>`
+
 // feLayout15 is useFELayout in Word 2013's compatibility mode (MS-DOCX,
 // 2.3.4 compatibilityMode 15).
 const feLayout15 = `<w:compat><w:useFELayout/><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>`
 
 // TestRuns_FullwidthPunctuation keeps adjacent fullwidth punctuation full
 // width in a Word document unless characterSpacingControl compresses
-// punctuation under useFELayout (see document.blockOf).
+// punctuation under useFELayout before compatibility mode 15, or from
+// mode 15 under Word's East Asian spacing in a run it kerns (see
+// document.blockOf and document.runStyle).
 func TestRuns_FullwidthPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name, settings string
-		full           bool
+		name, settings, rpr string
+		full                bool
 	}{
-		{"absent", ``, true},
-		{"doNotCompress", `<w:characterSpacingControl w:val="doNotCompress"/>`, true},
-		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout, false},
-		{"compressPunctuation without useFELayout", `<w:characterSpacingControl w:val="compressPunctuation"/>`, true},
-		{"compressPunctuation in mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, true},
+		{"absent", ``, ``, true},
+		{"doNotCompress", `<w:characterSpacingControl w:val="doNotCompress"/>`, ``, true},
+		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout, ``, false},
+		{"compressPunctuation without useFELayout", `<w:characterSpacingControl w:val="compressPunctuation"/>`, ``, true},
+		{"compressPunctuation in mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, `<w:kern w:val="0"/>`, true},
+		{"kerned in mode 15", `<w:characterSpacingControl w:val="doNotCompress"/>` + feLayout15, `<w:kern w:val="2"/>`, false},
+		{"kerned below its size in mode 15", feLayout15, `<w:kern w:val="40"/>`, true},
+		{"kerned before mode 15", feLayout, `<w:kern w:val="2"/>`, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			settings := `<w:settings ` + nsDecl + `>` + tc.settings + `</w:settings>`
-			b := build(t, `<w:p><w:r><w:t>“引号”、（括号）</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
+			b := build(t, `<w:p><w:r><w:rPr>`+tc.rpr+`</w:rPr><w:t>“引号”、（括号）</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
 			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
 			if len(texts) != 1 {
 				t.Fatalf("%d texts, want 1", len(texts))
@@ -156,8 +167,9 @@ func TestRuns_FullwidthPunctuation(t *testing.T) {
 // TestParagraphs_CompressPunctuation narrows punctuation to fit a line
 // under characterSpacingControl compressPunctuation or
 // compressPunctuationAndJapaneseKana with useFELayout before compatibility
-// mode 15, and not under doNotCompress, without the setting, without
-// useFELayout or in mode 15 (see document.blockOf).
+// mode 15, or under Word's East Asian spacing from mode 15, and not under
+// doNotCompress, without the setting, or without either (see
+// document.blockOf).
 func TestParagraphs_CompressPunctuation(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -169,12 +181,16 @@ func TestParagraphs_CompressPunctuation(t *testing.T) {
 		{"compressPunctuation", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout, true},
 		{"and kana", `<w:characterSpacingControl w:val="compressPunctuationAndJapaneseKana"/>` + feLayout, true},
 		{"without useFELayout", `<w:characterSpacingControl w:val="compressPunctuation"/>`, false},
-		{"compatibility mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, false},
+		{"compatibility mode 15", `<w:characterSpacingControl w:val="compressPunctuation"/>` + feLayout15, true},
+		{"mode 15 without East Asian spacing", `<w:characterSpacingControl w:val="compressPunctuation"/>` + compatMode15, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			settings := `<w:settings ` + nsDecl + `>` + tc.settings + `</w:settings>`
-			b := build(t, `<w:p><w:r><w:t>中文，中文</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings})
+			// Run defaults that name no East Asian typeface turn Word's
+			// East Asian spacing off without useFELayout.
+			styles := `<w:styles ` + nsDecl + `><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults></w:styles>`
+			b := build(t, `<w:p><w:r><w:t>中文，中文</w:t></w:r></w:p>`, map[string]string{"word/settings.xml": settings, "word/styles.xml": styles})
 			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
 			if len(texts) != 1 {
 				t.Fatalf("%d texts, want 1", len(texts))
