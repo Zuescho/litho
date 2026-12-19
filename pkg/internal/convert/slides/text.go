@@ -2492,9 +2492,16 @@ func (b *builder) paragraph(p *Paragraph, i, n int, body *TextBody, f fit, numbe
 				c.Direction, c.UnicodeBidi = css.LTR, css.BidiNormal
 				ps = &c
 			}
-			tn := &layout.Node{Kind: layout.Text, Style: ps, Text: pt.text}
-			office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
-			run := &layout.Node{Kind: layout.Element, Style: ps, Lang: r.Style.Lang, Href: href, Children: []*layout.Node{tn}}
+			// PowerPoint sets a run's East Asian characters in its East
+			// Asian typeface and the others in its Latin one.
+			kids := slotNodes(ps, pt.text, &r.Style, cmp.Or(r.Style.Lang, b.lang))
+			if kids == nil {
+				kids = []*layout.Node{{Kind: layout.Text, Style: ps, Text: pt.text}}
+			}
+			for _, tn := range kids {
+				office.SymbolNode(tn, b.fonts, b.symbolRule(), b.symbols)
+			}
+			run := &layout.Node{Kind: layout.Element, Style: ps, Lang: r.Style.Lang, Href: href, Children: kids}
 			if href != "" {
 				run.Role = "Link"
 			}
