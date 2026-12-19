@@ -6,6 +6,7 @@ import (
 	"github.com/gotenberg/litho/pkg/internal/css"
 	"github.com/gotenberg/litho/pkg/internal/officefx"
 	"github.com/gotenberg/litho/pkg/internal/text"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // exactAscent is the share of an exact or shrunk line height above the
@@ -413,7 +414,8 @@ func (s *inlineState) wordExactCentre(l *lineBox) float64 {
 // ideographs stand on, whatever their size or the run's, where a
 // horizontal line aligns their baselines. A line without upright text
 // keeps its baseline: a column of Latin alone is a horizontal line
-// turned.
+// turned. Upright runs of the largest one's face, of any size, are
+// centred on that middle too ([inlineState.wordCentreUpright]).
 //
 // # Corpus evidence
 //
@@ -436,11 +438,46 @@ func (s *inlineState) wordCentre(l *lineBox) {
 	}
 	mid := l.upright.baseline + l.uprightMid
 	for _, it := range l.items {
-		if it.text == nil || it.text.Upright || it.atomic != nil || it.tab {
+		if it.text == nil || it.atomic != nil || it.tab {
+			continue
+		}
+		if it.text.Upright {
+			s.wordCentreUpright(l, it, mid)
 			continue
 		}
 		it.baseline = mid + float64((it.ascent-it.descent)/2)
 	}
+}
+
+// wordCentreUpright centres the upright run it of the vertical line l on
+// mid, the middle of the em box of the line's largest upright run, when
+// it is of that run's face: Word keeps one centre line down a column,
+// where a horizontal line aligns the runs' baselines. Its em box splits
+// as the largest run's does, scaled to its size. A combined run, and a
+// run of another face, keep their baselines.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vertical-mixed, printed by Word for the web, centres
+//     the MS Mincho runs of 7, 10.5, 14, 20 and 28 points of each column
+//     of a tbRl section within 0.02 points of one another, in pairs and
+//     triples, auto, exact and at least, with and without a lines grid;
+//     litho put the smaller runs 1.33 to 7.98 points off the largest,
+//     on its baseline.
+func (s *inlineState) wordCentreUpright(l *lineBox, it *lineItem, mid float64) {
+	if l.upright == nil {
+		return
+	}
+	big := l.upright.text
+	if it.text.Combined || big.Size <= 0 || !oneProgram(it.text.Face, big.Face) {
+		return
+	}
+	it.baseline = mid - l.uprightMid*it.text.Size/big.Size
+}
+
+// oneProgram reports two faces of one font program.
+func oneProgram(a, b *typeset.Face) bool {
+	return a == b || a != nil && b != nil && a.Key != "" && a.Key == b.Key
 }
 
 // naturalExtent returns the extent of l above and below its baseline as

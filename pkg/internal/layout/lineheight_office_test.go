@@ -761,3 +761,30 @@ func TestWordExactCentre_UprightMiddleFourFifthsIn(t *testing.T) {
 		}
 	}
 }
+
+// TestWordCentreUpright_SizesShareTheCentreLine centres the upright runs
+// of every size of a vertical line laid out by Word's rules on one line
+// ([inlineState.wordCentreUpright]): a 10px square of Ahem after a 20px
+// one takes columns 17 to 26 of the 12 to 31 the larger takes, its
+// middle on the larger's, where the CSS rules align their baselines and
+// put it at columns 14 to 23.
+func TestWordCentreUpright_SizesShareTheCentreLine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rules int
+		want  string
+	}{
+		{15, "_________________BBBBBBBBBB_____"},
+		{0, "______________BBBBBBBBBB________"},
+	} {
+		block := sty(func(s *css.Style) { s.WordRules = tc.rules; s.FontSize = px(10) })
+		big := inlineSty(fg(red), func(s *css.Style) { s.FontSize = px(20); s.TextOrientation = css.OrientUpright; s.WordRules = tc.rules })
+		small := inlineSty(fg(blue), func(s *css.Style) { s.FontSize = px(10); s.TextOrientation = css.OrientUpright; s.WordRules = tc.rules })
+		root := el(sty(), el(block, el(big, txt(big, "X")), el(small, txt(small, "X"))))
+		SetWritingMode(context.Background(), root, css.VerticalRL)
+		rows := grid(render(t, runWith(t, root, Options{Page: page(32, 40)}), 1))
+		if got := rows[25]; got != tc.want {
+			t.Errorf("rules %d: row 25 %q, want %q", tc.rules, got, tc.want)
+		}
+	}
+}
