@@ -626,6 +626,10 @@ func (hb *htmlBody) margins() (before, after int) {
 //     15 points below the host paragraph before it, and the host
 //     paragraph after it 15 points below the last, where a p alone
 //     spaces 14.
+//   - probe, docx: altchunk-next-ghost.docx, printed by Word for the web:
+//     a chunk holding a div alone, with no margin of the author's, prints
+//     its text with the 8 points after of the document's Normal style
+//     above the host paragraph after it.
 func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 	keepIndent, keepBox := hb.indent, hb.box
 	hb.box = n
@@ -645,7 +649,7 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 	last := hb.last
 	kids()
 	hb.flush()
-	if hb.last != nil && hb.last != last && mb > hb.after {
+	if hb.last != nil && hb.last != last && mb > 0 && mb > hb.after {
 		// The bottom margin collapses with the space after the last
 		// paragraph inside: it takes the larger, the chunk's last
 		// paragraph too.

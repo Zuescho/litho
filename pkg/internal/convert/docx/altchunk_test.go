@@ -1186,6 +1186,21 @@ func TestAltChunk_RulesWithoutElements(t *testing.T) {
 	})
 }
 
+// TestAltChunk_ContainerKeepsStyleSpacing checks that a container with no
+// margins of the author's leaves its last paragraph the space after its
+// style gives it.
+func TestAltChunk_ContainerKeepsStyleSpacing(t *testing.T) {
+	t.Parallel()
+	normal := map[string]string{"word/styles.xml": strings.Replace(stylesPart(""), `<w:name w:val="Normal"/></w:style>`,
+		`<w:name w:val="Normal"/><w:pPr><w:spacing w:after="160"/></w:pPr></w:style>`, 1)}
+	b := htmlChunk(t, "<div>div text</div>", normal)
+	for _, p := range role(b.root, "P") {
+		if textOf(p) == "div text" && p.Style.Margin[css.Bottom].Value != 8 {
+			t.Errorf("div text: after %v, want Normal's 8", p.Style.Margin[css.Bottom].Value)
+		}
+	}
+}
+
 // TestAltChunk_HostNormalWeb checks that the p of every HTML chunk take
 // the document's own Normal (Web) style, the chunks' p rules left out.
 func TestAltChunk_HostNormalWeb(t *testing.T) {
