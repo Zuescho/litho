@@ -354,8 +354,8 @@ type measurer struct {
 	// cache holds the width and the line height of each text measured, by
 	// its font's key.
 	cache map[measureKey]float64
-	// lineCache holds the line height of each font.
-	lineCache map[string]float64
+	// lineCache holds the line measures of each font.
+	lineCache map[lineKey]float64
 	// keys holds the key of each font measured ([font.key]), so a cell
 	// does not write its font's key again.
 	keys map[fontID]string
@@ -404,7 +404,7 @@ func (m *measurer) remember(k measureKey, v float64) {
 // ([limits.WithLayoutRuns]) and each paragraph gives its items back once
 // measured ([text.Paragraph.Release]).
 func newMeasurer(ctx context.Context, fonts *text.Fonts, lang string) *measurer {
-	return &measurer{ctx: limits.WithLayoutRuns(ctx), fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[string]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
+	return &measurer{ctx: limits.WithLayoutRuns(ctx), fonts: fonts, lang: lang, cache: map[measureKey]float64{}, lineCache: map[lineKey]float64{}, keys: map[fontID]string{}, prints: map[string]*printTable{}}
 }
 
 // key returns f.key(), written once for each font.
@@ -680,7 +680,7 @@ func (m *measurer) textLineHeight(f font, s string) float64 {
 // lineHeight returns the height of a line of f: its face's ascent plus
 // descent, as Calc sizes a cell's text line.
 func (m *measurer) lineHeight(f font) float64 {
-	k := m.key(f)
+	k := lineKey{'h', m.key(f)}
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
@@ -701,7 +701,7 @@ func (m *measurer) lineHeight(f font) float64 {
 // descent returns the descent of a line of f, the part of
 // [measurer.lineHeight] below the baseline.
 func (m *measurer) descent(f font) float64 {
-	k := "d\x00" + m.key(f)
+	k := lineKey{'d', m.key(f)}
 	if d, ok := m.lineCache[k]; ok {
 		return d
 	}
@@ -723,7 +723,7 @@ func (m *measurer) descent(f font) float64 {
 // size in whole pixels, and its line gap truncated, as the standard row
 // sums them (xlsx standardRow).
 func (m *measurer) printedLine(f font) float64 {
-	k := "p\x00" + m.key(f)
+	k := lineKey{'p', m.key(f)}
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
@@ -747,7 +747,7 @@ func (m *measurer) printedLine(f font) float64 {
 // and descent each rounded to a pixel at f's size in whole pixels, and its
 // line gap truncated, as the standard row sums them (xlsx standardRow).
 func (m *measurer) screenLine(f font) float64 {
-	k := "s\x00" + m.key(f)
+	k := lineKey{'s', m.key(f)}
 	if h, ok := m.lineCache[k]; ok {
 		return h
 	}
@@ -799,7 +799,7 @@ func (m *measurer) served(f font) bool {
 // leading GDI adds above a line's ascent, which Excel sets above the text
 // of a cell and of a header part ([pageBuilder.excelShift]).
 func (m *measurer) lineGap(f font) float64 {
-	k := "g\x00" + m.key(f)
+	k := lineKey{'g', m.key(f)}
 	if g, ok := m.lineCache[k]; ok {
 		return g
 	}
@@ -812,6 +812,13 @@ func (m *measurer) lineGap(f font) float64 {
 		m.lineCache[k] = g
 	}
 	return g
+}
+
+// lineKey keys [measurer.lineCache]: which measure of a line, and the
+// font's key ([measurer.key]), so that a lookup builds no string.
+type lineKey struct {
+	measure byte
+	font    string
 }
 
 // formatSize writes a font size for a cache key.
