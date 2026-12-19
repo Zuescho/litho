@@ -1046,6 +1046,25 @@ func TestAltChunk_ImportedStyles(t *testing.T) {
 	checkChunkParas(t, b, map[string]chunkPara{"body p8": {six, black}, "after body": {six, black}, "after body cls": {nil, red}})
 }
 
+// TestAltChunk_ClassParagraphLeavesCarriedP checks that a p of a later
+// HTML chunk whose class names a style an earlier chunk defined takes
+// Word's 14 points, not the p rule the earlier chunk hands on, while its
+// class rule stands.
+func TestAltChunk_ClassParagraphLeavesCarriedP(t *testing.T) {
+	t.Parallel()
+	black, red := css.Color{A: 1}, css.Color{R: 1, A: 1}
+	b := htmlChunks(t, nil,
+		chunkPage("p{margin:8px 0} .cls{color:#f00}", `<p>first</p><p class="cls">first cls</p>`),
+		chunkPage("", `<p>plain a</p><p class="cls">class b</p><p>plain c</p>`),
+	)
+	checkChunkParas(t, b, map[string]chunkPara{
+		"first cls": {&[2]float64{0, 6}, red},
+		"plain a":   {&[2]float64{6, 6}, black},
+		"class b":   {&[2]float64{8, 14}, red},
+		"plain c":   {&[2]float64{0, 6}, black},
+	})
+}
+
 // TestAltChunk_HostNormalWeb checks that the p of every HTML chunk take
 // the document's own Normal (Web) style, the chunks' p rules left out.
 func TestAltChunk_HostNormalWeb(t *testing.T) {

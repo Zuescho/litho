@@ -49,8 +49,17 @@ const maxChunkSheets = 64
 //   - poi/docx: stress012's table cells print in Arial 9, the family and
 //     size of its body rule, under a body whose class rule sets Georgia
 //     11 for every paragraph outside the tables.
+//
+// A p of a later chunk whose class names a style an earlier chunk defined
+// takes its author's styling from the cascade without the p rules the
+// earlier chunks hand on (classP), as Word gives it that class's style
+// rather than Normal (Web) ([document.chunkCascade]).
 type chunkCSS struct {
 	auth, base, cells *css.Computed
+	// classP is the cascade without the carried p rules and plain the p
+	// elements that take it; nil for none.
+	classP *css.Computed
+	plain  map[*dom.Node]bool
 }
 
 // maxCarriedSheets caps the style sheets the HTML chunks of a document
@@ -80,6 +89,16 @@ func wordStyleKeys(keys []string) bool {
 		}
 	}
 	return true
+}
+
+// pRule reports whether keys are those of a rule that selects p alone.
+func pRule(keys []string) bool {
+	for _, k := range keys {
+		if k != "p" {
+			return false
+		}
+	}
+	return len(keys) > 0
 }
 
 // headingKey reports whether k is the style key of a heading, h1 to h6.
@@ -127,6 +146,11 @@ func headingKey(k string) bool {
 //     h2 rules are blue and whose .later and h4 rules purple prints its
 //     p.cls red, its h2 green and its p.later and h4 purple; a third
 //     chunk with no sheet prints the same and its h3 black.
+//   - probe, docx: after a chunk whose sheet sets p{margin:8px 0} and a
+//     red .cls rule, a chunk with no sheet prints its plain p 6 points
+//     apart and its p.cls 14 points from the plain p around it, in red;
+//     a later chunk opening with a p.cls prints it 14 points below the
+//     host paragraph before it, where the first chunk's plain p is 6.
 func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 	cs := d.imported
 	first := cs == nil
@@ -153,6 +177,7 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 		return len(keys) > 0
 	}
 	var held [7]bool // the heading levels the chunk holds
+	var plain map[*dom.Node]bool
 	var newKeys []string
 	read := 0
 	var visit func(n *dom.Node, depth int)
@@ -164,6 +189,16 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 			switch n.DataAtom { //nolint:exhaustive // the headings and style elements alone
 			case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 				held[n.Data[1]-'0'] = true
+			case atom.P:
+				for _, c := range strings.Fields(attrOf(n, "class")) {
+					if cs.keys["."+c] {
+						if plain == nil {
+							plain = map[*dom.Node]bool{}
+						}
+						plain[n] = true
+						break
+					}
+				}
 			case atom.Style:
 				if read >= maxChunkSheets {
 					return
@@ -193,6 +228,7 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 		}
 	}
 	visit(root, 0)
+	carriedBefore := len(cs.rules)
 	// The chunk's rules that define a style are handed on once the chunk
 	// is read whole: a heading rule needs a heading of its level in it.
 	for _, sh := range sheets[1+len(cs.rules):] {
@@ -240,8 +276,23 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 				restore()
 			}
 		}
+		var classP *css.Computed
+		if err == nil && plain != nil && carriedBefore > 0 {
+			noP := make([]css.Sheet, 0, len(sheets))
+			for i, sh := range sheets {
+				if i >= 1 && i <= carriedBefore {
+					sh.Sheet = sh.Sheet.Filter(func(keys []string) bool { return !pRule(keys) })
+				}
+				noP = append(noP, sh)
+			}
+			classP, err = css.NewResolver(media, noP).Compute(d.ctx, root, css.ComputeOptions{Hints: css.HTMLHints})
+		}
 		if err == nil {
-			return &chunkCSS{auth: auth, base: base, cells: cells}
+			c := &chunkCSS{auth: auth, base: base, cells: cells}
+			if classP != nil {
+				c.classP, c.plain = classP, plain
+			}
+			return c
 		}
 	}
 	if errors.Is(err, css.ErrTooComplex) {
@@ -353,8 +404,11 @@ func (c *chunkCSS) styles(n *dom.Node) (auth, base *css.Style) {
 		return nil, nil
 	}
 	a, b := c.auth.Style(n), c.base.Style(n)
-	if c.cells != nil && inTable(n) {
+	switch {
+	case c.cells != nil && inTable(n):
 		a = c.cells.Style(n)
+	case c.plain[n]:
+		a = c.classP.Style(n)
 	}
 	if a == nil || b == nil {
 		return nil, nil
