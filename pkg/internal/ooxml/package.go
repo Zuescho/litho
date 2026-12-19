@@ -86,6 +86,10 @@ type Relationship struct {
 	Target string
 	// External marks a target outside the package (TargetMode External).
 	External bool
+	// Fragment is what an internal target names after its #, "" for
+	// none: a place in a part rather than the part, as a hyperlink to a
+	// place in a workbook names it (Target="#Sheet2!A1").
+	Fragment string
 }
 
 // Open opens the package data holds. It fails with office.ErrEncrypted
@@ -307,6 +311,9 @@ func (p *Package) Relationships(ctx context.Context, source string) ([]Relations
 		if strings.EqualFold(attrOr(c, "TargetMode"), "External") {
 			r.External = true
 		} else {
+			if _, frag, ok := strings.Cut(r.Target, "#"); ok {
+				r.Fragment = frag
+			}
 			r.Target = ResolveTarget(source, r.Target)
 		}
 		rels = append(rels, r)

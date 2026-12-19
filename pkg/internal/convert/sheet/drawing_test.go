@@ -126,6 +126,26 @@ func TestConvert_DrawingLinks(t *testing.T) {
 	}
 }
 
+// TestConvert_DrawingLinkIntoTheBook locks that a drawing linked to a place
+// in the book links to the page that prints it, as a cell's link does.
+func TestConvert_DrawingLinkIntoTheBook(t *testing.T) {
+	a := &Sheet{Name: "A", Drawings: []Drawing{{
+		From: Anchor{}, Width: 100, Height: 50, Name: "Picture 1", Href: "#Other!A1",
+		Picture: &layout.Picture{Width: 1, Height: 1, Source: &typeset.ImageSource{Width: 1, Height: 1}},
+	}}}
+	b := &Sheet{Name: "Other", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "target", nil)}}}}
+	doc := excelDoc(a)
+	b.DefaultColumnWidth, b.DefaultRowHeight, b.Page = 64, 12.78, a4()
+	doc.Sheets = append(doc.Sheets, b)
+	out := convert(t, doc, office.Options{})
+	if len(out.Pages) != 2 || len(out.Pages[0].Links) != 1 {
+		t.Fatalf("%d pages, first with %d links, want 2 and 1", len(out.Pages), len(out.Pages[0].Links))
+	}
+	if l := out.Pages[0].Links[0]; l.URI != "" || l.Dest == nil || l.Dest.Page != 2 || l.Contents != "Other!A1" {
+		t.Errorf("link %+v, want one to page 2 described Other!A1", l)
+	}
+}
+
 // TestConvert_ShapeTextOnThePagesItShows locks that a shape cut by a page
 // break writes on each page only the text that shows there: a run under a
 // clip that ends before the break is written on the first page alone, a

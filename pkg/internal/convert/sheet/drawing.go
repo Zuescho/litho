@@ -130,7 +130,7 @@ func (b *pageBuilder) drawings(regs []*region) ([]typeset.Fragment, []*typeset.S
 				x0, y0 := max(x, rg.x0), max(y, rg.y0)
 				x1, y1 := min(x+rc.Width, rg.x0+rg.w), min(y+rc.Height, rg.y0+rg.h)
 				if x1 > x0 && y1 > y0 {
-					links = append(links, typeset.Link{Rect: typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}, URI: d.Href, Parent: link, Contents: cmp.Or(d.Alt, d.Href)})
+					links = append(links, typeset.Link{Rect: typeset.Rect{X: x0, Y: y0, Width: x1 - x0, Height: y1 - y0}, URI: cellHref(d.Href), Parent: link, Contents: cmp.Or(d.Alt, strings.TrimPrefix(d.Href, "#"))})
 					linked = true
 				}
 			}

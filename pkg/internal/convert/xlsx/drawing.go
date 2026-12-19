@@ -354,10 +354,13 @@ func printsWithSheet(a *ooxml.Element) bool {
 	return !ok || ooxml.OnOff(v, true)
 }
 
-// drawingLink returns the external target of the hyperlink a drawing's
-// cNvPr carries (ECMA-376 Part 1, 20.1.2.2.23 hlinkClick, its r:id naming
-// a relationship of the drawing part), as Excel writes it ([linkURL]), ""
-// for none or for a place in the workbook.
+// drawingLink returns the target of the hyperlink a drawing's cNvPr
+// carries (ECMA-376 Part 1, 20.1.2.2.23 hlinkClick, its r:id naming a
+// relationship of the drawing part): an external one as Excel writes it
+// ([linkURL]), a place in the workbook, which its internal relationship
+// names after a # ("#Sheet2!A1"), as # and the location, which the builder
+// resolves to the page that cell prints on as it resolves a cell's; ""
+// for none.
 //
 // # Corpus evidence
 //
@@ -365,13 +368,24 @@ func printsWithSheet(a *ooxml.Element) bool {
 //     https://www.google.com/ over the picture that carries it;
 //     sc/chart_hyperlink.xlsx: one over each chart frame, on every page a
 //     chart split by a page break prints on.
+//   - libreoffice/xlsx: sc/hyperlink.xlsx links a shape to #Sheet2!A1, and
+//     poi/xlsx: openxml4j/50154.xlsx three pictures to #ThirdSheet!A1,
+//     #'Another Sheet'!A1 and #'Апаче ПОИ'!A1, spreadsheet/47504.xlsx one
+//     to #Sheet1!A1: Excel writes each as a URI of the location, which no
+//     reader can follow.
 func (w *sheetReader) drawingLink(part string, nv *ooxml.Element) string {
 	id, ok := nv.Child(ooxml.NSA, "hlinkClick").AttrNS(ooxml.NSR, "id")
 	if !ok {
 		return ""
 	}
-	if rel, ok := w.r.pkg.RelationshipByID(w.r.ctx, part, id); ok && rel.External {
+	rel, ok := w.r.pkg.RelationshipByID(w.r.ctx, part, id)
+	switch {
+	case !ok:
+		return ""
+	case rel.External:
 		return linkURL(rel.Target)
+	case rel.Fragment != "":
+		return "#" + rel.Fragment
 	}
 	return ""
 }

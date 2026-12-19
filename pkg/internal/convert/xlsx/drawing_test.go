@@ -37,8 +37,8 @@ const drawingNS = `xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/s
 // TestRead_Drawings checks the three anchors, a picture, a chart frame,
 // shapes and a group drawn as one picture, a hidden shape left out, and
 // what each says to a reader: a description, else a title, and the
-// decorative flag; and an external link a drawing carries, a link to a
-// place in the workbook left out.
+// decorative flag; and the link a drawing carries, external or to a place
+// in the workbook.
 func TestRead_Drawings(t *testing.T) {
 	t.Parallel()
 	pic := `<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo" descr="Company logo" title="Logo"><a:hlinkClick r:id="rIdLink"/></xdr:cNvPr><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rIdImg"/></xdr:blipFill>` +
@@ -95,8 +95,8 @@ func TestRead_Drawings(t *testing.T) {
 	if ds[0].Alt != "Company logo" || ds[0].Decorative || ds[1].Alt != "Sales" || ds[2].Alt != "" || !ds[3].Decorative {
 		t.Errorf("descriptions %q %q %q, decorative %v %v", ds[0].Alt, ds[1].Alt, ds[2].Alt, ds[0].Decorative, ds[3].Decorative)
 	}
-	if ds[0].Href != "file:///C:/TEMP/a.xlsx" || ds[1].Href != "" {
-		t.Errorf("links %q %q, want the picture's external one alone", ds[0].Href, ds[1].Href)
+	if ds[0].Href != "file:///C:/TEMP/a.xlsx" || ds[1].Href != "#S!A1" {
+		t.Errorf("links %q %q, want the picture's external one and the chart's place", ds[0].Href, ds[1].Href)
 	}
 	if d := ds[3]; d.Name != "Group" || d.Picture == nil {
 		t.Errorf("group %+v", d)
