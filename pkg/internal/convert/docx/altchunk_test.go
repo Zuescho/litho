@@ -1065,6 +1065,18 @@ func TestAltChunk_ClassParagraphLeavesCarriedP(t *testing.T) {
 	})
 }
 
+// TestAltChunk_HeadingSpacing checks that a heading of an HTML chunk the
+// document gives no style takes Word's automatic 14 points before and
+// after, as a p does.
+func TestAltChunk_HeadingSpacing(t *testing.T) {
+	t.Parallel()
+	b := htmlChunks(t, nil, chunkPage("", "<h2>opening h2</h2><p>after</p>"))
+	checkChunkParas(t, b, map[string]chunkPara{
+		"opening h2": {&[2]float64{14, 14}, css.Color{A: 1}},
+		"after":      {&[2]float64{0, 14}, css.Color{A: 1}},
+	})
+}
+
 // TestAltChunk_HostNormalWeb checks that the p of every HTML chunk take
 // the document's own Normal (Web) style, the chunks' p rules left out.
 func TestAltChunk_HostNormalWeb(t *testing.T) {

@@ -575,10 +575,16 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 // headingPara returns the paragraph and run properties of an HTML heading
 // of the given level: the document's own heading style where it defines
 // one, else bold text of a size by level, outlined to its level, as the
-// heading style Word's import adds would outline it.
+// heading style Word's import adds would outline it, with Word's
+// automatic 14 points before and after, as a p has ([webSpacing]).
 //
 // # Corpus evidence
 //
+//   - probe, docx: a chunk opening with an h2 or an h3, in a document
+//     that defines no style of either, prints it 14 points below the
+//     host paragraph before it, which states no space after, and on the
+//     top margin as the document's first block; after a chunk's p, 14
+//     points below it.
 //   - poi/docx: stress012, whose document defines no style, has Word's
 //     PDF outline every heading of its chunk at its level and page: its
 //     h3 and four h1 at the top, three h2 under the second h1, an h4
@@ -626,7 +632,11 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		level := int(n.Data[1] - '0')
 		pPr, rPr := hb.headingPara(level)
 		hb.para(pPr, rPr)
-		hb.ownPara(n, -1, -1)
+		if rPr == nil {
+			hb.ownPara(n, -1, -1)
+		} else {
+			hb.ownPara(n, webSpacing, webSpacing)
+		}
 		keep := hb.heading
 		if rPr == nil {
 			// The document's own heading style sets it.
