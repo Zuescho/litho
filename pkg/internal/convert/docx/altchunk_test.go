@@ -630,7 +630,8 @@ func TestAltChunk_EndsTableWithParagraph(t *testing.T) {
 }
 
 // TestAltChunk_ListSpacing checks that a list's items are single spaced
-// and not spaced apart, the list 14 points from the blocks around it.
+// and not spaced apart, the list 14 points from the blocks around it,
+// below a list nested in its last item too.
 func TestAltChunk_ListSpacing(t *testing.T) {
 	t.Parallel()
 	b := htmlChunk(t, `<ul><li>one</li><li>two</li><li>three</li></ul>`, nil)
@@ -651,6 +652,21 @@ func TestAltChunk_ListSpacing(t *testing.T) {
 	}
 	if len(want) > 0 {
 		t.Errorf("items %v missing", want)
+	}
+	// The last item's 14 points go after the list nested in it.
+	b = htmlChunk(t, `<ul><li>item<ul><li>inner</li></ul></li></ul>`, nil)
+	want = map[string][2]float64{"item": {14, 0}, "inner": {0, 14}}
+	for _, p := range role(b.root, "P") {
+		text := strings.TrimSpace(strings.TrimLeft(textOf(p), "•o\t "))
+		if w, ok := want[text]; ok {
+			delete(want, text)
+			if got := [2]float64{p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value}; got != w {
+				t.Errorf("nested %s: before, after %v, want %v", text, got, w)
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("nested items %v missing", want)
 	}
 }
 

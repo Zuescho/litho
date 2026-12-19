@@ -16,6 +16,7 @@ import (
 
 	"github.com/gotenberg/litho/pkg/internal/convert/html"
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/intconv"
 	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/ooxml"
 	"github.com/gotenberg/litho/pkg/internal/warn"
@@ -824,11 +825,60 @@ func (hb *htmlBody) item(n *dom.Node, kids func()) {
 		}
 	}
 	hb.ownPara(n, before, after)
+	own := hb.cur.Children[0]
 	t := hb.el("t")
 	t.Text = mark
 	with(hb.cur, with(hb.el("r"), with(hb.el("rPr"), markPr...), t), with(hb.el("r"), hb.el("tab")))
 	kids()
 	hb.flush()
+	if hb.last != nil && hb.last != own && nestsList(n) {
+		hb.moveAfter(own)
+	}
+}
+
+// moveAfter moves the space after the paragraph whose properties are pPr
+// to the last paragraph since, where it is larger: the space after a list
+// item goes after the list nested in it, not between the item's text and
+// that list.
+//
+// # Corpus evidence
+//
+//   - probe, docx: altchunk-open-edges.docx, printed by Word for the web:
+//     a list's one item holding a nested list prints the nested item a
+//     line below the item's text, 13.5 points, and the table after the
+//     list 14 points below the nested item.
+func (hb *htmlBody) moveAfter(pPr *ooxml.Element) {
+	sp := pPr.Child(w, "spacing")
+	if sp == nil {
+		return
+	}
+	v, err := intconv.Atoi32(attrOr(sp, "after"))
+	if err != nil || v <= 0 {
+		return
+	}
+	auto := attrOr(sp, "afterAutospacing") == "1"
+	setChild(hb, pPr, "spacing", "after", "0")
+	setChild(hb, pPr, "spacing", "afterAutospacing", "0")
+	if last := hb.last.Child(w, "spacing"); last != nil {
+		if cur, err := intconv.Atoi32(attrOr(last, "after")); err == nil && cur >= v {
+			return
+		}
+	}
+	setChild(hb, hb.last, "spacing", "after", strconv.Itoa(v))
+	if auto {
+		setChild(hb, hb.last, "spacing", "afterAutospacing", "1")
+	}
+	hb.after = v
+}
+
+// nestsList reports whether the list item n holds a list of its own.
+func nestsList(n *dom.Node) bool {
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		if c.Type == dom.ElementNode && (c.DataAtom == atom.Ul || c.DataAtom == atom.Ol) {
+			return true
+		}
+	}
+	return false
 }
 
 // table converts a table: a row each tr of its own, its row groups' and
