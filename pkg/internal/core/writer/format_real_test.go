@@ -34,3 +34,13 @@ func TestFormatReal_NeverExponential(t *testing.T) {
 		}
 	}
 }
+
+// TestAppendReal_MatchesFormatReal pins that the appending form writes what
+// [FormatReal] returns, the out-of-range whole numbers' point included.
+func TestAppendReal_MatchesFormatReal(t *testing.T) {
+	for _, v := range []float64{0, 1, -1, 11, -11, 11.04, -11.04, 0.5, 1e-7, 1e15, -1e15, 1e20, -1e20, 9.3e18, 595.276} {
+		if got, want := string(AppendReal([]byte("x "), v)), "x "+FormatReal(v); got != want {
+			t.Errorf("AppendReal(%v) = %q, want %q", v, got, want)
+		}
+	}
+}

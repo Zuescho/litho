@@ -94,6 +94,11 @@ func num(f float64) string {
 	return writer.FormatReal(round(f))
 }
 
+// appendNum appends f to b as [num] formats it.
+func appendNum(b []byte, f float64) []byte {
+	return writer.AppendReal(b, round(f))
+}
+
 // round rounds f to [precision], turning a negative zero into zero.
 func round(f float64) float64 {
 	r := math.Round(f*precision) / precision

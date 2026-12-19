@@ -123,6 +123,19 @@ func FormatReal(f float64) string {
 	return formatReal(f)
 }
 
+// AppendReal appends f to b as [FormatReal] renders it, for a writer that
+// builds its content stream in place and would otherwise allocate a string
+// for each number.
+func AppendReal(b []byte, f float64) []byte {
+	n := len(b)
+	b = strconv.AppendFloat(b, f, 'f', -1, 64)
+	// The point formatReal keeps on a whole number beyond the 64-bit range.
+	if (f >= math.MaxInt64 || f <= math.MinInt64) && !strings.ContainsRune(string(b[n:]), '.') {
+		b = append(b, ".0"...)
+	}
+	return b
+}
+
 // SerializeName writes name to w in the spelling [Serialize] gives it and
 // returns the number of bytes written. Content-stream writers outside this
 // package serialise their operands one by one and need the same spelling: a

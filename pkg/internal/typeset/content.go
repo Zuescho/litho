@@ -530,7 +530,17 @@ func (p *pageWriter) text(ctx context.Context, t *Text, opacity float64) error {
 			started, penX, baseline = !column, x, y
 		} else if !started || round(y) != round(baseline) {
 			tj.end()
-			fmt.Fprintf(&p.buf, "%s 0 %s %s %s %s Tm\n", num(size), num(size*t.Skew), num(-size*mirror), num(x+p.off.X), num(y+p.off.Y))
+			// Written in place: a text object sets a matrix for each line.
+			b := appendNum(p.buf.AvailableBuffer(), size)
+			b = append(b, " 0 "...)
+			b = appendNum(b, size*t.Skew)
+			b = append(b, ' ')
+			b = appendNum(b, -size*mirror)
+			b = append(b, ' ')
+			b = appendNum(b, x+p.off.X)
+			b = append(b, ' ')
+			b = appendNum(b, y+p.off.Y)
+			p.buf.Write(append(b, " Tm\n"...))
 			started, penX, baseline = true, x, y
 		} else if adj := round((penX - x) / (size * hs) * 1000); adj != 0 {
 			// A positive adjustment moves the next glyph left (9.4.3, the
@@ -662,7 +672,7 @@ func (t *tjWriter) number(adj float64) {
 	if t.elements > 0 {
 		t.buf.WriteByte(' ')
 	}
-	t.buf.WriteString(writer.FormatReal(adj))
+	t.buf.Write(writer.AppendReal(t.buf.AvailableBuffer(), adj))
 	t.buf.WriteByte(' ')
 	t.elements++
 	if t.elements >= maxTJElements {
