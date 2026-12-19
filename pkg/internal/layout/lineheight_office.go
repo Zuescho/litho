@@ -389,7 +389,11 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // first line counts above the baseline ([inlineState.wordMarkerAbove]),
 // not in the text's height.
 // Under css.Style.WordRules a character box (css.Office.CharacterBox) is
-// a glyph run of its face. Under css.Office.WriterLines the strut counts on an empty line alone,
+// a glyph run of its face, and a phonetic guide set as a column beside its
+// base ([engine.wordBesideRuby]) is text as long as the column: above the
+// baseline by its reach, below it by the rest of its length past the
+// line's ascent, so that a proportional spacing scales it. Under
+// css.Office.WriterLines the strut counts on an empty line alone,
 // and in text on a line of pictures alone (see [writerStrut]), and each
 // glyph run and the strut take Writer's whole twips ([writerRun]).
 // Under css.Style.WordRules the text's height counts each glyph run at
@@ -409,6 +413,15 @@ func (s *inlineState) writerCentre(l *lineBox) {
 //     openxmlsdk/docx v2FxTestFiles/wordprocessing/bookmark/bookmark.docx
 //     (a 72 point run raised 24 points beside a 96 point one) keep
 //     their baselines within 0.25 points either way.
+//   - probe, docx: ruby-spacing.docx, printed by Word for the web
+//     (compatibility mode 15): 東京 of 10.5 points beside a column of 4
+//     kana of 5 points, on lines of 240, 259, 360 and 480 twentieths,
+//     puts the line after it 20.0, 21.5, 30.25 and 40.25 points lower,
+//     plain lines stepping 13.5, 14.75, 20.25 and 27.25; 6 kana, 25.5,
+//     28.0, 40.75 and 55.75.
+//   - litho/docx: intl-ruby, とうきょう of 5.5 points beside 東京 of 11
+//     points on a line of 259 twentieths that also holds guides raised
+//     over their bases, sets the line after it 37.75 points lower.
 func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 	st := s.root.st
 	m := s.e.faceMetrics(st, s.root.lang)
@@ -440,6 +453,9 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			above = max(above, a)
 		}
 	}
+	// colUp and colLen are the reach above the baseline and the length of
+	// the longest Word column beside its base ([engine.wordBesideRuby]).
+	var colUp, colLen float64
 	for _, it := range l.items {
 		shift := it.baseline - l.baseline
 		textShift := shift
@@ -480,6 +496,9 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 			up, down = m.Ascent+max(m.LineGap, 0), m.Descent
 			textAbove = max(textAbove, up-textShift)
 			textBelow = max(textBelow, down+textShift)
+		case st.WordRules > 0 && it.atomic.ruby != nil && besideBase(it.atomic.ruby.container.st):
+			colUp, colLen = max(colUp, up-shift), max(colLen, up+down)
+			continue
 		case st.WordRules > 0 && it.atomic.ruby != nil && it.atomic.ruby.raised:
 			// A column of a raised annotation counts as a glyph run of
 			// its extent ([engine.raiseRuby]).
@@ -495,6 +514,13 @@ func (s *inlineState) naturalExtent(l *lineBox) (above, below, text float64) {
 		}
 		above = max(above, up-shift)
 		below = max(below, down+shift)
+	}
+	if colLen > 0 {
+		// A column is text: it reaches above the baseline as far as it
+		// reaches, and below it by the rest of its length past the line's
+		// ascent.
+		above, textAbove = max(above, colUp), max(textAbove, colUp)
+		below, textBelow = max(below, colLen-above), max(textBelow, colLen-textAbove)
 	}
 	return above, below, textAbove + textBelow
 }
