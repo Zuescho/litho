@@ -937,3 +937,123 @@ func TestAltChunk_HeadingsOutlined(t *testing.T) {
 		t.Errorf("outlined headings %q, want %q", got, want)
 	}
 }
+
+// htmlChunks builds a document holding the HTML chunks htmls in order,
+// each after a paragraph of its own, with the extra parts files.
+func htmlChunks(t testing.TB, extra map[string]string, htmls ...string) *built {
+	t.Helper()
+	files := maps.Clone(extra)
+	if files == nil {
+		files = map[string]string{}
+	}
+	body, rels := "", ""
+	for i, html := range htmls {
+		name := fmt.Sprintf("chunk%d.htm", i)
+		files["word/"+name] = html
+		body += fmt.Sprintf(`<w:p><w:r><w:t>Before %d.</w:t></w:r></w:p><w:altChunk r:id="rIdH%d"/>`, i, i)
+		rels += fmt.Sprintf(`<Relationship Id="rIdH%d" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/aFChunk" Target="%s"/>`, i, name)
+	}
+	all := pkgFiles(body+`<w:p><w:r><w:t>After.</w:t></w:r></w:p>`, files)
+	all["word/_rels/document.xml.rels"] = strings.Replace(all["word/_rels/document.xml.rels"], `</Relationships>`, rels+`</Relationships>`, 1)
+	pkg, err := ooxml.Open(t.Context(), zipFiles(t, all))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := load(context.Background(), pkg, testFonts(t), office.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := &built{d: d, secs: d.body(d.root)}
+	b.root = &layout.Node{Kind: layout.Element, Style: d.blockStyle()}
+	for _, s := range b.secs {
+		b.root.Children = append(b.root.Children, d.sectionNode(s, nil))
+	}
+	return b
+}
+
+// chunkPage returns an HTML chunk of the style sheet sheet and the body
+// body.
+func chunkPage(sheet, body string) string {
+	return `<html><head><style>` + sheet + `</style></head><body>` + body + `</body></html>`
+}
+
+// checkChunkParas checks the space before and after and the text colour
+// of the paragraphs and h2 headings of b by their text.
+func checkChunkParas(t *testing.T, b *built, want map[string]chunkPara) {
+	t.Helper()
+	for _, p := range append(role(b.root, "P"), role(b.root, "H2")...) {
+		w, ok := want[textOf(p)]
+		if !ok {
+			continue
+		}
+		delete(want, textOf(p))
+		if got := [2]float64{p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value}; w.space != nil && got != *w.space {
+			t.Errorf("%s: before, after %v, want %v", textOf(p), got, *w.space)
+		}
+		color := ""
+		for _, r := range find(p, func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+			color = fmt.Sprint(r.Style.Color)
+		}
+		if want := fmt.Sprint(w.color); color != want {
+			t.Errorf("%s: colour %s, want %s", textOf(p), color, want)
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("paragraphs %v missing", want)
+	}
+}
+
+// chunkPara is what checkChunkParas checks of a paragraph: its space
+// before and after, unchecked when nil, and its text colour.
+type chunkPara struct {
+	space *[2]float64
+	color css.Color
+}
+
+// TestAltChunk_ImportedStyles checks that the rules of the first HTML
+// chunk that select p, a heading or a class alone style the elements of
+// the later chunks, while its other rules stay with it; that the later
+// chunks' p rules are left out and their heading and class rules apply to
+// them alone; and that the first chunk defines the p style even with no
+// p rule.
+func TestAltChunk_ImportedStyles(t *testing.T) {
+	t.Parallel()
+	black, red, green, blue := css.Color{A: 1}, css.Color{R: 1, A: 1}, css.Color{G: 1, A: 1}, css.Color{B: 1, A: 1}
+	six, fourteen := &[2]float64{6, 6}, &[2]float64{14, 14}
+	b := htmlChunks(t, nil,
+		chunkPage("p{margin:8px 0} .cls{color:#f00} #ident{color:#00f} h2{color:#0f0} li{color:#00f}", `<p>p8</p>`),
+		chunkPage("", `<p>bare</p><p class="cls">bare cls</p><p id="ident">bare ident</p><h2>bare h2</h2>`),
+		chunkPage("p{margin:20px 0;color:#00f} .cls{color:#0f0} .new{color:#00f}", `<p>own</p><p class="cls">own cls</p><p class="new">own new</p>`),
+		chunkPage("", `<p class="new">later new</p>`),
+	)
+	checkChunkParas(t, b, map[string]chunkPara{
+		"p8":         {six, black},
+		"bare":       {six, black},
+		"bare cls":   {nil, red},
+		"bare ident": {nil, black},
+		"bare h2":    {nil, green},
+		"own":        {six, black},
+		"own cls":    {nil, green},
+		"own new":    {nil, blue},
+		"later new":  {nil, black},
+	})
+	b = htmlChunks(t, nil, chunkPage("", "<p>plain</p>"), chunkPage("p{margin:8px 0}", "<p>p8a</p><p>p8b</p>"))
+	checkChunkParas(t, b, map[string]chunkPara{"plain": {fourteen, black}, "p8a": {fourteen, black}})
+	b = htmlChunks(t, nil, chunkPage("body{color:#000} p{margin:8px 0} .cls{color:#f00}", "<p>body p8</p>"),
+		chunkPage("p{margin:20px 0}", `<p>after body</p><p class="cls">after body cls</p>`))
+	checkChunkParas(t, b, map[string]chunkPara{"body p8": {six, black}, "after body": {six, black}, "after body cls": {nil, red}})
+}
+
+// TestAltChunk_HostNormalWeb checks that the p of every HTML chunk take
+// the document's own Normal (Web) style, the chunks' p rules left out.
+func TestAltChunk_HostNormalWeb(t *testing.T) {
+	t.Parallel()
+	styles := `<w:styles ` + nsDecl + `><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
+		`<w:style w:type="paragraph" w:styleId="NormalWeb"><w:name w:val="Normal (Web)"/><w:basedOn w:val="Normal"/>` +
+		`<w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:rPr><w:color w:val="00FF00"/></w:rPr></w:style></w:styles>`
+	b := htmlChunks(t, map[string]string{"word/styles.xml": styles},
+		chunkPage("p{margin:8px 0;color:#f00}", "<p>first</p>"), chunkPage("", "<p>second</p>"))
+	zero := &[2]float64{0, 0}
+	green := css.Color{G: 1, A: 1}
+	checkChunkParas(t, b, map[string]chunkPara{"first": {zero, green}, "second": {zero, green}})
+}

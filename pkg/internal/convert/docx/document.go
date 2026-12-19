@@ -105,6 +105,10 @@ type document struct {
 	// wordChunks counts the WordprocessingML chunks imported
 	// ([maxWordChunks]).
 	wordChunks int
+	// imported holds the document styles Word's import makes of the
+	// HTML chunks imported so far, nil before the first
+	// ([document.chunkCascade]).
+	imported *importedStyles
 	// outlines reads the glyph outlines of warped text.
 	outlines text.Outlines
 	pkg      *ooxml.Package

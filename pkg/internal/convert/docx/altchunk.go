@@ -552,7 +552,8 @@ const webSpacing = 280
 
 // webPara returns the paragraph and run properties Word's import gives a
 // p: 14 points before and after, single line spacing whatever the
-// document's default, Times New Roman 12.
+// document's default, Times New Roman 12. In a document that defines a
+// paragraph style named Normal (Web), a p takes that style alone.
 //
 // # Corpus evidence
 //
@@ -561,6 +562,11 @@ const webSpacing = 280
 //     single-spaced Times New Roman 12 line and 14 points between them,
 //     in a document whose default spacing is 1.08 lines; the host
 //     paragraph after the last one is 27.2 points below it.
+//   - probe, docx: in a document whose Normal (Web) style, based on its
+//     Normal of Calibri 11 and 1.08 lines, states green and no space
+//     before or after, the p of a chunk whose sheet is p{margin:8px 0}
+//     and of a chunk with no sheet print green Calibri 11, 14.5 points
+//     apart, with no space beside the host paragraphs.
 func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 	return []*ooxml.Element{hb.el("spacing", "before", strconv.Itoa(webSpacing), "after", strconv.Itoa(webSpacing), "line", "240", "lineRule", "auto")},
 		[]*ooxml.Element{hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"), hb.el("sz", "val", "24"), hb.el("szCs", "val", "24")}
@@ -631,11 +637,15 @@ func (hb *htmlBody) walk(n *dom.Node, depth int) {
 		hb.heading = keep
 	case atom.P, atom.Pre, atom.Address:
 		pPr, rPr := hb.webPara()
-		if n.DataAtom == atom.Pre {
+		mt, mb := webSpacing, webSpacing
+		switch {
+		case n.DataAtom == atom.Pre:
 			rPr = []*ooxml.Element{hb.el("rFonts", "ascii", "Courier New", "hAnsi", "Courier New"), hb.el("sz", "val", "20")}
+		case n.DataAtom == atom.P && hb.d.imported != nil && hb.d.imported.web != "":
+			pPr, rPr, mt, mb = []*ooxml.Element{hb.el("pStyle", "val", hb.d.imported.web)}, nil, -1, -1
 		}
 		hb.para(pPr, rPr)
-		hb.ownPara(n, webSpacing, webSpacing)
+		hb.ownPara(n, mt, mb)
 		kids()
 		hb.flush()
 	case atom.Div, atom.Section, atom.Article, atom.Header, atom.Footer, atom.Main, atom.Nav, atom.Aside, atom.Blockquote, atom.Center, atom.Form, atom.Fieldset, atom.Figure, atom.Body, atom.Html:

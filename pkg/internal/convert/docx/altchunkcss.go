@@ -53,15 +53,83 @@ type chunkCSS struct {
 	auth, base, cells *css.Computed
 }
 
+// importedStyles is what Word's import of the HTML chunks of a document
+// makes document styles of: the style rules of the first chunk that
+// select p, a heading or a class alone (rules), and the id of the
+// document's own Normal (Web) paragraph style, "" for none.
+type importedStyles struct {
+	rules []css.Sheet
+	web   string
+}
+
+// wordStyleKeys reports whether every key of keys is a style key Word's
+// import makes a document style of: p (Normal (Web)), a heading (heading
+// n) or a class.
+func wordStyleKeys(keys []string) bool {
+	for _, k := range keys {
+		if k != "p" && !strings.HasPrefix(k, ".") && (len(k) != 2 || k[0] != 'h' || k[1] < '1' || k[1] > '6') {
+			return false
+		}
+	}
+	return true
+}
+
+// pRule reports whether keys are those of a rule that selects p alone.
+func pRule(keys []string) bool {
+	for _, k := range keys {
+		if k != "p" {
+			return false
+		}
+	}
+	return len(keys) > 0
+}
+
 // chunkCascade computes the styling of the HTML chunk root, nil when it
 // cannot: a cascade past its step budget is reported and the chunk takes
 // Word's import alone.
 //
 // Word's import is not a print: the sheets are read for a screen, as the
 // chunk shows in Word.
+//
+// Word's import makes the rules of the first HTML chunk that select p, a
+// heading or a class alone document styles: the elements of the later
+// chunks take them. The first chunk defines the p style even with no p
+// rule, as Word's own Normal (Web), and the p rules of the later chunks
+// are left out; a document that defines Normal (Web) itself defines it
+// for every chunk (see [htmlBody.webPara]). Rules of any other selector
+// (an id, body, li, td) and @page rules stay with their chunk, and a
+// later chunk's own heading and class rules apply to it. A DOCX chunk
+// between two HTML chunks changes nothing.
+//
+// # Corpus evidence
+//
+//   - probe, docx: after a chunk whose sheet is p{margin:8px 0}, a chunk
+//     with no sheet and one whose sheet is p{margin:20px 0;color:#c00000}
+//     print their paragraphs 6 points apart and in black, as the first
+//     chunk does; so does a chunk with no sheet after a DOCX chunk, and
+//     after a first chunk whose sheet adds a body, .cls, #ident, li, td
+//     or @page rule to p{margin:8px 0}, or whose body opens with an h2.
+//     After a first chunk with no sheet, a chunk whose sheet is
+//     p{margin:8px 0} prints its paragraphs 14 points apart.
+//   - probe, docx: after a chunk whose .cls rule is red, whose #ident
+//     rule blue, whose h2 rule green, whose li rule olive and whose body
+//     rule Courier New, a chunk with no sheet prints its p.cls red and
+//     its h2 green, its p#ident and its li black and its text in Times
+//     New Roman. A chunk's td{padding:0} sets its cells after a chunk
+//     whose rule is td{padding:4px}. No page takes the first chunk's
+//     @page margin.
 func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
+	cs := d.imported
+	first := cs == nil
+	if first {
+		cs = &importedStyles{}
+		if d.styles != nil {
+			cs.web = d.styles.paragraphStyleNamed("Normal (Web)")
+		}
+		d.imported = cs
+	}
 	ua := css.Sheet{Sheet: css.HTMLUserAgent(), Origin: css.UserAgent}
-	sheets := []css.Sheet{ua}
+	sheets := append([]css.Sheet{ua}, cs.rules...)
 	read := 0
 	var visit func(n *dom.Node, depth int)
 	visit = func(n *dom.Node, depth int) {
@@ -86,6 +154,22 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 			s, err := css.Parse(d.ctx, []byte(b.String()), css.ParseOptions{})
 			if err != nil {
 				return
+			}
+			if !first || cs.web != "" {
+				s = s.Filter(func(keys []string) bool { return !pRule(keys) })
+			}
+			if first {
+				carried := 0
+				c := s.Filter(func(keys []string) bool {
+					ok := len(keys) > 0 && wordStyleKeys(keys)
+					if ok {
+						carried++
+					}
+					return ok
+				})
+				if carried > 0 {
+					cs.rules = append(cs.rules, css.Sheet{Sheet: c, Origin: css.Author})
+				}
 			}
 			sheets = append(sheets, css.Sheet{Sheet: s, Origin: css.Author, Owner: n})
 			return

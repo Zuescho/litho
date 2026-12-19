@@ -83,6 +83,18 @@ type styleSheet struct {
 	headings []string
 }
 
+// paragraphStyleNamed returns the id of the paragraph style named name,
+// case ignored, the least id of several, "" for none.
+func (s *styleSheet) paragraphStyleNamed(name string) string {
+	found := ""
+	for id, st := range s.byID {
+		if st.typ == "paragraph" && strings.EqualFold(st.name, name) && (found == "" || id < found) {
+			found = id
+		}
+	}
+	return found
+}
+
 // headingStyle returns the id of the paragraph style named "heading n",
 // n 1 to 6, the least id of several, "" for none. One pass over the
 // styles finds all six: a chunk's every heading asking would cost the
