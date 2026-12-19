@@ -126,6 +126,9 @@ func (d *document) convert() (*typeset.Document, error) {
 	// and the content of a turned table cell or text box in the cell's or
 	// the box's.
 	pageModes := d.sectionModes(tree, secs)
+	if d.rightVertical {
+		d.uprightRubies(tree)
+	}
 	// The tree is finished: its paragraphs and runs styled alike share
 	// one style.
 	layout.ShareStyles(d.ctx, tree, d.shared)

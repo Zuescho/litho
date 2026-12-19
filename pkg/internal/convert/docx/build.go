@@ -2449,7 +2449,8 @@ func (d *document) ruby(s *story, rp resolvedPara, ps *css.Style, lineMult float
 	rs.RubyRaised, rs.RubyRaise = true, float32(rubyRaise(pr, rs.FontSize))
 	if beside {
 		rs.RubyPosition = css.RubyInterCharacter
-		d.restyle(base, func(st *css.Style) { st.LetterSpacing = css.Pts(-condense) })
+		d.restyle(base, func(st *css.Style) { st.LetterSpacing = css.Pts(st.LetterSpacing.Value - condense) })
+		d.rightVertical = true
 	}
 	ts := rs
 	ts.Display = css.RubyText
@@ -2495,6 +2496,50 @@ func guideSize(annot []*layout.Node) float64 {
 		}
 	}
 	return 0
+}
+
+// uprightRubies sets the rightVertical rubies of tree that a section of
+// upright vertical text holds as Word sets them there: over their bases,
+// which keep their spacing, as other rubies in vertical text
+// ([document.ruby]). It runs once the writing modes are set
+// ([document.sectionModes]); a turned table cell keeps them beside their
+// bases.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-tbrl.docx, printed by Word for the web: in a tbRl
+//     section, 東京 of 10.5 points steps 10.5 points a character under
+//     guides of 1 to 18 kana of 5 points, which stand right of its
+//     column, centred along it.
+func (d *document) uprightRubies(n *layout.Node) {
+	st := n.Style
+	if st == nil || st.Display != css.Ruby || st.RubyPosition != css.RubyInterCharacter {
+		for _, k := range n.Children {
+			d.uprightRubies(k)
+		}
+		return
+	}
+	if st.WritingMode != css.VerticalRL && st.WritingMode != css.VerticalLR {
+		return
+	}
+	rs := *st
+	rs.RubyPosition = css.RubyOver
+	n.Style = d.share(&rs)
+	var guide float64
+	for _, k := range n.Children {
+		if k.Style != nil && k.Style.Display == css.RubyText {
+			ts := *k.Style
+			ts.Margin[css.Left] = css.Dimension{}
+			k.Style = d.share(&ts)
+			guide = ts.FontSize
+		}
+	}
+	condense := rightVerticalCondense(guide)
+	for _, k := range n.Children {
+		if k.Style == nil || k.Style.Display != css.RubyText {
+			d.restyle([]*layout.Node{k}, func(st *css.Style) { st.LetterSpacing = css.Pts(st.LetterSpacing.Value + condense) })
+		}
+	}
 }
 
 // restyle applies set to the styles of nodes and their descendants.

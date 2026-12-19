@@ -87,6 +87,9 @@ type settings struct {
 // document is one conversion's state: the package, its resolved parts
 // and what the build collects.
 type document struct {
+	// rightVertical reports a rightVertical ruby built
+	// ([document.uprightRubies]).
+	rightVertical bool
 	// stated is the language most of the document's runs state, taken when
 	// its styles state none ([document.lang]); set once the tree is built.
 	stated string

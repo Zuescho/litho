@@ -320,8 +320,10 @@ func TestTwoLines_AcrossRuns(t *testing.T) {
 // horizontal text: each base character condensed by a fifth of the
 // guide's size in whole half-points, the guide an upright column of
 // characters an em apart that quarter point less after the base, the
-// text after the ruby as far after the column, and the line no taller
-// for a column shorter than it, taller by the rest of a longer one.
+// text after the ruby as far after the column, a tone mark beside the
+// letter before it, the line no taller for a column shorter than it,
+// taller by the rest of a longer one, and a proportional spacing scaling
+// the column's line with the column.
 //
 // # Corpus evidence
 //
@@ -334,8 +336,9 @@ func TestRuby_RightVertical(t *testing.T) {
 	rpr := func(hps int) string {
 		return `<w:rPr><w:rFonts w:ascii="Test Sans" w:hAnsi="Test Sans" w:eastAsia="Test Sans"/><w:sz w:val="` + strconv.Itoa(hps) + `"/></w:rPr>`
 	}
+	line := "240"
 	para := func(content string) string {
-		return `<w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>` + rpr(40) + `</w:pPr>` + content + `</w:p>`
+		return `<w:p><w:pPr><w:spacing w:after="0" w:line="` + line + `" w:lineRule="auto"/>` + rpr(40) + `</w:pPr>` + content + `</w:p>`
 	}
 	ruby := func(guide string) string {
 		return para(`<w:r>` + rpr(40) + `<w:t>P</w:t></w:r><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="rightVertical"/><w:hps w:val="10"/><w:hpsRaise w:val="38"/><w:hpsBaseText w:val="40"/></w:rubyPr>` +
@@ -386,10 +389,64 @@ func TestRuby_RightVertical(t *testing.T) {
 	if plainStep := p.y - short["P"][0].y; !within(step, plainStep, 0.06) {
 		t.Errorf("the line after a two-character column %.2f points lower, want %.2f as plain lines", step, plainStep)
 	}
-	if grown := long["P"][2].y - long["P"][1].y; grown <= step+0.01 {
+	// A tone mark takes no cell: the column stands as without it, the
+	// mark beside its last letter.
+	toned := place(plain + ruby("あいˊ") + plain)
+	if a2, b2, m := toned["あ"][0], toned["い"][0], toned["ˊ"]; len(m) != 1 || !within(a2.y, a.y, 0.01) || !within(b2.y, b.y, 0.01) ||
+		!within(m[0].x, b.x+3, 0.01) || !within(m[0].y, b.y-float64(5*2)/3, 0.01) {
+		t.Errorf("toned guide at %v, %v and %v, want the column of あい and the mark 3 points right of い and 3.33 above it", a2, b2, m)
+	}
+	grown := long["P"][2].y - long["P"][1].y
+	if grown <= step+0.01 {
 		t.Errorf("the line after a six-character column %.2f points lower, want more than %.2f", grown, step)
+	}
+	// Double spacing doubles the column's line, the column included.
+	line = "480"
+	double := place(plain + ruby("あいうえおか") + plain)
+	if got := (double["P"][2].y - double["P"][1].y) - grown; !within(got, 30, 0.06) {
+		t.Errorf("double spacing lowers the line after a 30-point column %.2f points more, want 30", got)
 	}
 }
 
 // within reports a within tol of b.
 func within(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
+
+// TestRuby_RightVerticalInVerticalText locks Word's rightVertical ruby in
+// vertical text: in a tbRl section it stands over its base, the base
+// keeping its spacing, and in a tbRl table cell of a horizontal section,
+// whose lines are horizontal ones turned, it stays beside its condensed
+// base.
+func TestRuby_RightVerticalInVerticalText(t *testing.T) {
+	ruby := `<w:p><w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="rightVertical"/><w:hps w:val="10"/><w:hpsRaise w:val="19"/><w:hpsBaseText w:val="21"/></w:rubyPr>` +
+		`<w:rt><w:r><w:rPr><w:sz w:val="10"/></w:rPr><w:t>ab</w:t></w:r></w:rt>` +
+		`<w:rubyBase><w:r><w:rPr><w:sz w:val="21"/></w:rPr><w:t>XY</w:t></w:r></w:rubyBase></w:ruby></w:r></w:p>`
+	cell := `<w:tbl><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc><w:tcPr><w:tcW w:w="4000" w:type="dxa"/><w:textDirection w:val="tbRl"/></w:tcPr>` + ruby + `</w:tc></w:tr></w:tbl><w:p/>`
+	for _, c := range []struct {
+		name, body string
+		want       css.RubyPosition
+		spacing    float64
+	}{
+		{"tbRl section", ruby + `<w:sectPr><w:textDirection w:val="tbRl"/></w:sectPr>`, css.RubyOver, 0},
+		{"tbRl cell", cell, css.RubyInterCharacter, -1},
+	} {
+		b := build(t, c.body, nil)
+		b.d.sectionModes(b.root, b.secs)
+		b.d.uprightRubies(b.root)
+		rubies := find(b.root, func(n *layout.Node) bool { return n.Style != nil && n.Style.Display == css.Ruby })
+		if len(rubies) != 1 {
+			t.Fatalf("%s: %d rubies, want 1", c.name, len(rubies))
+		}
+		if got := rubies[0].Style.RubyPosition; got != c.want {
+			t.Errorf("%s: ruby-position %v, want %v", c.name, got, c.want)
+		}
+		for _, n := range find(rubies[0], func(n *layout.Node) bool { return n.Kind == layout.Text }) {
+			want := c.spacing
+			if n.Text == "ab" {
+				want = 0
+			}
+			if got := n.Style.LetterSpacing.Value; got != want {
+				t.Errorf("%s: %q spaced %v, want %v", c.name, n.Text, got, want)
+			}
+		}
+	}
+}
