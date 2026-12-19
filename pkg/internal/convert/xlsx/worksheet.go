@@ -1,6 +1,7 @@
 package xlsx
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"sort"
@@ -773,6 +774,9 @@ func (w *sheetReader) hyperlinks(e *ooxml.Element) {
 			}
 		}
 		if loc := decodeXString(attr(h, "location")); loc != "" {
+			if target == "" {
+				loc = w.namedPlace(loc)
+			}
 			target += "#" + loc
 		}
 		if target == "" {
@@ -791,6 +795,38 @@ func (w *sheetReader) hyperlinks(e *ooxml.Element) {
 			}
 		}
 	}
+}
+
+// namedPlace returns the place in the workbook a hyperlink's location
+// names: the area of the defined name loc, the sheet's own name before the
+// workbook's (ECMA-376 Part 1, 18.2.5 localSheetId), when it names one
+// area of a sheet; loc itself otherwise, a cell or a range of a sheet
+// ("Sheet2!A1") or a name that names no single area, which then links
+// nowhere.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: hyperlinks links B8 to MyAnchor, a name of Target!$B$5,
+//     which printed without a link; Excel writes the link as the URI
+//     MyAnchor, which no reader can follow, and following it in Excel
+//     selects Target!B5.
+func (w *sheetReader) namedPlace(loc string) string {
+	if strings.Contains(loc, "!") {
+		return loc
+	}
+	found := ""
+	for _, d := range w.r.allNames {
+		if !strings.EqualFold(d.name, loc) || (d.local >= 0 && d.local != w.index) {
+			continue
+		}
+		if sheets, areas := sheetAreas(d.formula); len(areas) == 1 && sheets[0] != "" {
+			if d.local == w.index {
+				return d.formula
+			}
+			found = d.formula
+		}
+	}
+	return cmp.Or(found, loc)
 }
 
 // maxHyperlinkRows caps the rows a sheet's hyperlinks visit in all.

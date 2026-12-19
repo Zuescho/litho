@@ -385,7 +385,7 @@ func (w *sheetReader) drawingLink(part string, nv *ooxml.Element) string {
 	case rel.External:
 		return linkURL(rel.Target)
 	case rel.Fragment != "":
-		return "#" + rel.Fragment
+		return "#" + w.namedPlace(rel.Fragment)
 	}
 	return ""
 }

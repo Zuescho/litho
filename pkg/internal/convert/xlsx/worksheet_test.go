@@ -212,6 +212,27 @@ func TestRead_Hyperlinks(t *testing.T) {
 	}
 }
 
+// TestRead_HyperlinksToNames links a location that is a defined name to
+// the area it names, the sheet's own name before the workbook's, and
+// keeps a name of no single area as it is.
+func TestRead_HyperlinksToNames(t *testing.T) {
+	t.Parallel()
+	names := `<definedNames><definedName name="Spot">'T 2'!$B$5</definedName><definedName name="Mine">T!$C$3</definedName>` +
+		`<definedName name="Mine" localSheetId="0">T!$D$4:$E$6</definedName><definedName name="Two">T!$A$1,T!$B$2</definedName></definedNames>`
+	files := workbookFiles([]testSheet{{
+		name: "S",
+		xml: `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><v>2</v></c><c r="C1"><v>3</v></c><c r="D1"><v>4</v></c></row></sheetData>` +
+			`<hyperlinks><hyperlink ref="A1" location="spot"/><hyperlink ref="B1" location="Mine"/><hyperlink ref="C1" location="Two"/><hyperlink ref="D1" location="T!A1"/></hyperlinks>`,
+	}, {name: "T"}, {name: "T 2"}}, minimalStyles, "", names, nil)
+	doc, _ := readBytes(t, zipFiles(t, files))
+	sh := doc.Sheets[0]
+	for col, want := range []string{"#'T 2'!$B$5", "#T!$D$4:$E$6", "#Two", "#T!A1"} {
+		if c, _ := cellAt(sh, 0, col); c.Href != want {
+			t.Errorf("column %d links %q, want %q", col, c.Href, want)
+		}
+	}
+}
+
 // TestRead_HyperlinkFormulas links a cell whose formula calls HYPERLINK
 // with a string literal for its link_location (ECMA-376 Part 1,
 // 18.17.7.170), and leaves a computed location or another formula
