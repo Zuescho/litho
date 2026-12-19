@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T08:42:51Z",
+  "captured_at": "2026-12-19T11:04:41Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -47294,7 +47294,7 @@
               "text_f1": 1
             },
             "sc/orderOfCNumFmtElements.xlsx": {
-              "layout": 0.9596,
+              "layout": 0.9703,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -54945,7 +54945,7 @@
               "text_f1": 1
             },
             "charts-pie-doughnut": {
-              "layout": 0.9441,
+              "layout": 0.942,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -75937,7 +75937,7 @@
               "text_f1": 1
             },
             "chart-pie": {
-              "layout": 0.8113,
+              "layout": 0.8112,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87334,8 +87334,8 @@
             "O14ISOStrict/Word/pgNumType-Page_Numbering_Settings-fmt-thaiNumbers.docx": "unscored: the reference draws CordiaNew, which no fixture font draws as it does",
             "O14ISOStrict/Word/rSp-Row_Spacing_Equation-Array_Function_-val-1080.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does",
             "O14ISOStrict/Word/top-Table_Top_Border-sz-255.docx": "unscored (dead end, other): a table border of 31.9 points where ECMA-376 allows 12 (w:sz 255, at most 96): Word restarts its dashes at each cell and draws the cells' text over them",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment013.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.736, strict 0.000, outline recall 1.000",
-            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment014.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 2 against 1, text F1 0.500, link recall 1.000, layout 0.372, strict 0.000, outline recall 1.000",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment013.docx": "unscored: the reference draws Century, which no fixture font draws as it does",
+            "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment014.docx": "unscored: the reference draws Century, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment015.docx": "unscored: the reference draws Century, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.725, strict 1.000, outline recall 1.000",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment016.docx": "unscored: the reference draws Century, which no fixture font draws as it does",
             "O15Conformance/WD/CommentExTest/Comments-Sample-15-12-01/Comment028.docx": "unscored: the reference draws TimesNewRomanPSMT, which no fixture font draws as it does",
@@ -92682,7 +92682,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Graphics/3D_Pie-O12-PPT-Charts.pptx": {
-              "layout": 0.9737,
+              "layout": 0.9742,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -97912,7 +97912,7 @@
               "text_f1": 1
             },
             "O14ISOStrict/Excel/xl8galry.xlsx": {
-              "layout": 0.9124,
+              "layout": 0.9125,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -98136,7 +98136,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/BusinessPerformancetest21_with_content_TP10209823.xltx": {
-              "layout": 0.8807,
+              "layout": 0.8809,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -98176,7 +98176,7 @@
               "text_f1": 1
             },
             "v2FxTestFiles/spreadsheet/O12_templates/VendorScorecardReport_TP10194032.xltx": {
-              "layout": 0.947,
+              "layout": 0.9486,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
