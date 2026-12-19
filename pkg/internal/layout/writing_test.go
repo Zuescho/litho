@@ -369,6 +369,53 @@ func TestWritingMode_OrthogonalCellAlignsInItsOwnBlockAxis(t *testing.T) {
 		R`)
 }
 
+// TestWritingMode_TurnedCellAlignsItsBlocks aligns the blocks a table cell
+// of a vertical or sideways writing mode holds by its vertical-align,
+// across its lines in its own block axis, as it aligns its lines (CSS
+// Writing Modes 4, 7.5; CSS Align 3, 5.1): a 1px line of a paragraph in a
+// sideways-lr cell 7px wide stands in its middle column.
+//
+// # Corpus evidence
+//
+//   - litho/docx: tables-text-direction-valign prints in Word its btLr
+//     cell of vAlign center with the line's baseline 413.68 points across,
+//     the middle of the cell's 75 points from 375; litho put it at 388.12,
+//     on the cell's start.
+func TestWritingMode_TurnedCellAlignsItsBlocks(t *testing.T) {
+	t.Parallel()
+	for _, browser := range []bool{false, true} {
+		p := sty(font(1), fg(red))
+		cell := el(sty(display(css.TableCell), font(1), width(7), valign(css.Middle), func(s *css.Style) { s.WritingMode = css.SidewaysLR }), el(p, txt(p, "X")))
+		root := doc(table(mods(font(1)), tr(mods(height(2)), cell)))
+		rows := grid(render(t, runWith(t, root, Options{Page: page(9, 3), BrowserRules: browser}), 1))
+		if got := rows[1]; got != "___R_____" {
+			t.Errorf("browser rules %v: row 1 %q, want the line in the cell's middle column", browser, got)
+		}
+	}
+}
+
+// TestWritingMode_OfficeCellAlignsSafely starts the turned content of a
+// table cell of vertical-align middle at the cell's start under the Office
+// rules when it is wider than the cell, where a centred flow would
+// overflow it on both sides.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx: layout/tdf127118.docx prints in Word the two
+//     columns of a btLr cell of vAlign center, wider than the cell, from
+//     the cell's start.
+func TestWritingMode_OfficeCellAlignsSafely(t *testing.T) {
+	t.Parallel()
+	p := sty(font(1), fg(red))
+	cell := el(sty(display(css.TableCell), font(1), width(2), valign(css.Middle), func(s *css.Style) { s.WritingMode = css.SidewaysLR }),
+		el(p, txt(p, "X")), el(p, txt(p, "X")), el(p, txt(p, "X")), el(p, txt(p, "X")))
+	root := doc(el(sty(margin(0, 0, 0, 2)), table(mods(font(1), fixedLayout, width(2)), tr(mods(height(2)), cell))))
+	rows := grid(render(t, runWith(t, root, Options{Page: page(9, 3)}), 1))
+	if got := rows[1]; got != "__RRRR___" {
+		t.Errorf("row 1 %q, want the four columns from the cell's start", got)
+	}
+}
+
 // TestWritingMode_TwoToneBordersLitFromThePage shades the outset border of
 // a box inside a vertical flow by the page side each border lies on: light
 // on the top and the left of the page, dark on the bottom and the right,

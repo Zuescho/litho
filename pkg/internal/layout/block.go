@@ -1109,7 +1109,7 @@ func (e *engine) layoutBlock(b *box, cb cblock, bc *bfc, cursor float64, mc *mar
 		// child do not collapse through its bottom.
 		b.h = e.fillTo(b, cb, fill)
 	}
-	if isControl(b) {
+	if isControl(b) || b.turner() {
 		e.alignContent(b, e.placeholderLine(b, content))
 	}
 	e.cloneEdges(b, hSet)
@@ -1385,7 +1385,10 @@ func (e *engine) layoutOwnContext(b *box, cb cblock) {
 // both ways or the start, as unsafe asks (4.4). Only a box laid out whole,
 // an inline-block, a float or an absolutely positioned box, or a form
 // control, whose one line no page break cuts, moves its content: a block a
-// page break cuts keeps its content at its start.
+// page break cuts keeps its content at its start. A block container moves
+// the blocks it holds only as a form control or as the turned flow of an
+// orthogonal flow root, which a table cell aligns by its vertical-align
+// ([cellAlignContent]); any other aligns its lines alone.
 //
 // # Corpus evidence
 //
@@ -1393,6 +1396,10 @@ func (e *engine) layoutOwnContext(b *box, cb cblock) {
 //     of an input, a button and a select 40 or 50 pixels tall, which the
 //     user agent sheet aligns with align-content: center, inline-level or
 //     display: block.
+//   - litho/docx: tables-text-direction-valign prints in Word the
+//     paragraph of its btLr cell of vAlign center with its baseline 413.68
+//     points across, the middle of the cell's 75 points from 375; litho
+//     put it at 388.12, on the cell's start.
 func (e *engine) alignContent(b *box, content float64) {
 	k := b.st.AlignContent.Keyword()
 	if k != css.BoxCenter && k != css.BoxEnd && k != css.BoxFlexEnd || e.noPaginate == 0 && !isControl(b) ||

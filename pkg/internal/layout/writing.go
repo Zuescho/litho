@@ -143,7 +143,7 @@ func (orthoFormatter) layout(e *engine, b *box, cb cblock, _ *bfc, cursor float6
 			// Writing Modes 4, 7.5; CSS Align 3, 5.1 maps vertical-align
 			// on a cell to align-content): the turned flow's, which the
 			// table's flow does not see.
-			in.st.AlignContent = cellAlignContent(b.st)
+			in.st.AlignContent = cellAlignContent(b.st, !e.opts.BrowserRules)
 		}
 	}
 	hc := e.layoutOrtho(b, in, cb, cursor, l)
@@ -190,15 +190,31 @@ func (orthoFormatter) layout(e *engine, b *box, cb cblock, _ *bfc, cursor float6
 // cellAlignContent returns the align-content a table cell of style st
 // gives the content it lays out in an orthogonal flow: middle centres it,
 // bottom puts it at the end, every other value at the start, a baseline
-// shared with no row of the turned flow (CSS 2.1, 17.5.3).
-func cellAlignContent(st *css.Style) css.BoxAlign {
+// shared with no row of the turned flow (CSS 2.1, 17.5.3). Under the
+// Office rules (office) the alignment is safe: content wider than the
+// cell starts at the cell's start.
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx: layout/tdf127118.docx prints in Word the two
+//     columns of its btLr cell of vAlign center, 28.5 points across in a
+//     cell 22 points wide inside, from the cell's start, the first
+//     baseline at 81.03 points; centred, it would start 3.2 points left
+//     of it.
+func cellAlignContent(st *css.Style, office bool) css.BoxAlign {
+	var a css.BoxAlign
 	switch vaKind(st) { //nolint:exhaustive // the other values align at the start
 	case css.Middle:
-		return css.BoxCenter
+		a = css.BoxCenter
 	case css.AlignBottom:
-		return css.BoxEnd
+		a = css.BoxEnd
+	default:
+		return css.BoxNormal
 	}
-	return css.BoxNormal
+	if office {
+		a |= css.BoxSafe
+	}
+	return a
 }
 
 // contentBlockSize reports an orthogonal flow root b whose width, its
