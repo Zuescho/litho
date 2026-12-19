@@ -561,3 +561,26 @@ func TestTable_WordTurnedSpanTakesItsRows(t *testing.T) {
 			________`)
 	})
 }
+
+// TestWritingMode_WordCombinesInSidewaysLines sets a run of
+// text-combine-upright: all in a sideways line as one upright character
+// by Word's rules, as text-combine-upright has no effect there by CSS's.
+func TestWritingMode_WordCombinesInSidewaysLines(t *testing.T) {
+	t.Parallel()
+	for _, wm := range []css.WritingMode{css.SidewaysRL, css.SidewaysLR} {
+		for _, rules := range []int{0, 15} {
+			mode := func(s *css.Style) { s.WritingMode, s.WordRules = wm, rules }
+			tcy := inlineSty(font(2), mode, func(s *css.Style) { s.TextCombineUpright = css.CombineAll })
+			root := doc(el(sty(font(2), mode, width(6), height(6)), txt(sty(font(2), mode), "X"), el(tcy, txt(tcy, "12"))))
+			combined := false
+			for _, r := range texts(run(t, root, page(6, 7)), 1) {
+				if r.text == "12" && r.run.Combined {
+					combined = true
+				}
+			}
+			if combined != (rules > 0) {
+				t.Errorf("writing mode %v, Word rules %d: combined %v", wm, rules, combined)
+			}
+		}
+	}
+}

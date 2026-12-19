@@ -637,9 +637,25 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 // text-orientation (CSS Writing Modes 4, 9.1 and 5.1); in the sideways
 // and horizontal writing modes, every character as in a horizontal line.
 // An Office converter writes a vertical text that turns every character
-// sideways in a sideways writing mode.
+// sideways in a sideways writing mode, where Word still sets a run of
+// horizontal in vertical text (text-combine-upright: all) as one upright
+// character: turned a quarter turn counter-clockwise against its line.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-runs, printed by Word for the web, sets the vert
+//     runs of 1 to 4 digits and Latin letters at 10.5 and 20 points in
+//     tbRl cells across the page, reading left to right, and in btLr
+//     cells upside down, each its face's line box along the line
+//     between 東 and 京 or ab and cd, overlapping the lines beside it,
+//     vertCompress alike; litho sets the 1,257 glyphs of those cells
+//     within 2.0 points of Word's across the lines and 0.4 along them,
+//     where it set the runs on their side, in line.
 func (e *engine) orientation(st *css.Style) text.Orientation {
 	if st.WritingMode != css.VerticalRL && st.WritingMode != css.VerticalLR {
+		if st.WordRules > 0 && st.TextCombineUpright == css.CombineAll && st.WritingMode != css.HorizontalTB {
+			return text.OrientCombine
+		}
 		return text.OrientNone
 	}
 	if st.TextCombineUpright == css.CombineAll {
