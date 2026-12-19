@@ -95,6 +95,24 @@ func TestFont_Substitute(t *testing.T) {
 			t.Errorf("%v: %v, want %v", tc.families, got, tc.want)
 		}
 	}
+	// Under Excel's rules a font of the theme's scheme sets its East Asian
+	// characters in MS Gothic, after the Latin faces; Calc's rules and a
+	// named font keep theirs.
+	themed := []struct {
+		f     font
+		excel bool
+		want  []string
+	}{
+		{font{families: []string{"Calibri"}, theme: true}, true, []string{"Calibri", "Arial", "MS Gothic"}},
+		{font{families: []string{"Calibri"}}, true, []string{"Calibri", "Arial"}},
+		{font{families: []string{"Calibri"}, theme: true}, false, []string{"Calibri", "Noto Sans"}},
+	}
+	for _, tc := range themed {
+		got := tc.f.cssFamilies(tc.excel)
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("theme %v, excel %v: %v, want %v", tc.f.theme, tc.excel, got, tc.want)
+		}
+	}
 	m := newMeasurer(context.Background(), pinnedFonts(t), "")
 	m.fallback = text.FallbackLibreOffice
 	unknown := font{families: []string{"Aptos Narrow"}, size: 11}

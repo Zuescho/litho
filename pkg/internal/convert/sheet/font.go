@@ -186,12 +186,33 @@ func ExcelSubstitute(family string) string {
 	return "Arial"
 }
 
+// themeEastAsianFamily is the face Excel prints the East Asian characters
+// of a font of the theme's scheme in, whatever the theme's script fonts
+// (a:font script="Jpan", "Hans" and the others) and the font record's
+// name and charset say. Characters it lacks fall back further.
+//
+// # Corpus evidence
+//
+//   - litho/xlsx: dates_1900 prints the 年月日 and 令和 of its Calibri
+//     cells of the minor scheme, under a theme whose Jpan face is 游ゴシック,
+//     in MS Gothic.
+//   - poi/xlsx: spreadsheet/49273.xlsx prints the simplified Chinese of
+//     its cells named 宋体 (charset 134) in the minor scheme, under a theme
+//     whose Hans face is 宋体, in MS Gothic, and the characters MS Gothic
+//     lacks in Microsoft JhengHei; its rich run and cell named 宋体 outside
+//     the scheme in SimSun. spreadsheet/55745.xlsx (宋体, charset 134),
+//     51519.xlsx (宋体, charset 128) and 50299.xlsx (ＭＳ Ｐゴシック,
+//     charset 128), all of the minor scheme under a theme whose Jpan face
+//     is ＭＳ Ｐゴシック, print their Japanese and Chinese in MS Gothic.
+const themeEastAsianFamily = "MS Gothic"
+
 // cssFamilies returns f's family list with fontconfig's aliases resolved,
 // then the substitute of an unknown family: Excel's ([ExcelSubstitute])
 // when excel is set, LibreOffice's otherwise, the face the style names
-// ([Font.Substitute]) before [substituteFamily].
+// ([Font.Substitute]) before [substituteFamily]. Under Excel's rules a
+// font of the theme's scheme then takes [themeEastAsianFamily].
 func (f font) cssFamilies(excel bool) []string {
-	out := make([]string, 0, len(f.families)+2)
+	out := make([]string, 0, len(f.families)+3)
 	for _, fam := range f.families {
 		if g, ok := fontconfigAliases[strings.ToLower(strings.TrimSpace(fam))]; ok {
 			fam = g
@@ -200,7 +221,11 @@ func (f font) cssFamilies(excel bool) []string {
 	}
 	if excel && len(f.families) > 0 {
 		if sub := ExcelSubstitute(f.families[0]); sub != "" {
-			return append(out, sub)
+			out = append(out, sub)
+			if f.theme {
+				out = append(out, themeEastAsianFamily)
+			}
+			return out
 		}
 	}
 	if f.substitute != "" {
