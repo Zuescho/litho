@@ -109,9 +109,7 @@ type wordFace struct {
 //     CJK JP's 1.45.
 var wordFaces = map[string]wordFace{
 	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, column: eastAsianColumn},
-	familyKey("ＭＳ 明朝"):                  {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, column: eastAsianColumn},
 	familyKey("MS Gothic"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
-	familyKey("ＭＳ ゴシック"):                {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
 	familyKey("Lucida Sans Typewriter"): {ascent: 1.175 - 420.0/2048, descent: 420.0 / 2048},
 	familyKey("Arial Narrow"):           {ascent: 1888.0 / 2048, descent: 431.0 / 2048},
 	familyKey("Bookman Old Style"):      {ascent: 1.175 - 473.0/2048, descent: 473.0 / 2048},
@@ -124,13 +122,9 @@ var wordFaces = map[string]wordFace{
 	familyKey("Segoe UI"):               {ascent: 2210.0 / 2048, descent: 514.0 / 2048},
 	familyKey("Lucida Console"):         {ascent: 1616.0 / 2048, descent: 432.0 / 2048},
 	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
-	familyKey("微軟正黑體"):                  {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
 	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
-	familyKey("游ゴシック"):                  {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
 	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
-	familyKey("新細明體"):                   {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
 	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, halved: "•"},
-	familyKey("宋体"):                     {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, halved: "•"},
 }
 
 // eastAsianColumn is the line Word sets a column of MS Mincho's upright
@@ -169,8 +163,8 @@ const eastAsianColumn = 1.345
 //     2048), Yu Gothic (2017 and 619) and PMingLiU (820 and 204 of 1024)
 //     take the same rule, whatever face draws them: no free face carries
 //     their advances, and litho draws them in a fallback face, Noto Sans
-//     at 1.445 em. Each family is also listed by the name Windows gives it
-//     in its own script.
+//     at 1.445 em. A family named in its own script takes the entry of
+//     its English name ([localizedFamilies]).
 //   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bullet/bullet-simple1:
 //     on a document grid of 15.6 point lines Word sets the 14 point SimSun
 //     title on two lines of the grid, its baseline 20.78 points below the
@@ -230,7 +224,7 @@ func (fc *Face) wordLine(style Style, size float64) (m Metrics, wf wordFace, ok 
 		if slices.Contains(fc.keys, key) {
 			return Metrics{}, wordFace{}, false
 		}
-		w, found := wordFaces[key]
+		w, found := wordFaces[englishFamilyKey(key)]
 		aliases := metricAliases[key]
 		if !w.anyFace && !slices.ContainsFunc(fc.keys, func(k string) bool { return slices.Contains(aliases, k) }) {
 			continue

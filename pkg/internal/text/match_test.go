@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 
 	"github.com/gotenberg/litho/pkg/internal/typography/fontbuild"
 )
@@ -694,4 +695,86 @@ func TestMatch_GenericMath(t *testing.T) {
 // and never writes it.
 func requestedFamilies(style Style) []string {
 	return resolvedFamilies(style, false).requested
+}
+
+// TestMatch_LocalizedFamilies locks that a Windows face named in its own
+// script resolves as its English name does: to an installed face of the
+// family, to the family's metric-compatible faces, and to a face that
+// records the localized name itself.
+func TestMatch_LocalizedFamilies(t *testing.T) {
+	t.Parallel()
+	f := newTestFonts(t,
+		fontFile{name: "a_dejavu.ttf", data: familyFace("DejaVu Sans", "Regular", 400, false)},
+		fontFile{name: "dotum.ttf", data: familyFace("Dotum", "Regular", 400, false)},
+		fontFile{name: "ipamincho.ttf", data: familyFace("IPAMincho", "Regular", 400, false)},
+		fontFile{name: "uming.ttf", data: familyFace("AR PL UMing CN", "Light", 400, false)},
+		fontFile{name: "yahei.ttf", data: familyFace("微软雅黑", "Regular", 400, false)},
+	)
+	for _, tc := range []struct {
+		family, want string
+	}{
+		{"돋움", "Dotum"},
+		{"Dotum", "Dotum"},
+		{"ＭＳ 明朝", "IPAMincho"},
+		{"MS Mincho", "IPAMincho"},
+		{"宋体", "AR PL UMing CN"},
+		{"굴림", "DejaVu Sans"},
+		{"微软雅黑", "微软雅黑"},
+	} {
+		if got := f.Match(Style{Families: []string{tc.family}, Size: 10}).Family(); got != tc.want {
+			t.Errorf("Match(%s) = %s, want %s", tc.family, got, tc.want)
+		}
+	}
+	if !f.Covers("돋움", true, 'A') || f.Covers("돋움", false, 'A') {
+		t.Error("Covers(돋움): want Dotum's coverage through the aliases alone")
+	}
+	if got := metricAliases[familyKey("IPAMincho")]; strings.Join(got, ",") != "msmincho,ｍｓ明朝" {
+		t.Errorf("IPAMincho's aliases %q, want MS Mincho then ＭＳ 明朝", got)
+	}
+}
+
+// TestLocalizedNames reads the family names a name table records in
+// Chinese, Japanese or Korean on the Windows platform, and leaves the
+// other languages, the other name IDs, the other platforms and a record
+// past the table's end.
+func TestLocalizedNames(t *testing.T) {
+	t.Parallel()
+	type rec struct {
+		platform, encoding, lang, id uint16
+		s                            string
+	}
+	recs := []rec{
+		{3, 1, 0x0409, 1, "Malgun Gothic"},
+		{3, 1, 0x0412, 1, "맑은 고딕"},
+		{3, 1, 0x0412, 4, "맑은 고딕 Bold"},
+		{3, 1, 0x0411, 16, "游ゴシック"},
+		{3, 1, 0x0804, 1, "맑은 고딕"},
+		{3, 1, 0x040c, 1, "Gothique"},
+		{3, 1, 0x0c04, 1, "微軟正黑體"},
+		{1, 0, 0, 1, "Mac"},
+		{3, 1, 0x0412, 1, "\U0001F600"},
+	}
+	var strs []byte
+	table := []byte{0, 0, 0, byte(len(recs)), 0, byte(6 + 12*len(recs))}
+	for _, r := range recs {
+		var enc []byte
+		for _, u := range utf16.Encode([]rune(r.s)) {
+			enc = append(enc, byte(u>>8), byte(u))
+		}
+		off := len(strs)
+		strs = append(strs, enc...)
+		for _, v := range []uint16{r.platform, r.encoding, r.lang, r.id, uint16(len(enc)), uint16(off)} {
+			table = append(table, byte(v>>8), byte(v))
+		}
+	}
+	raw := append(table, strs...)
+	if got := localizedNames(raw); strings.Join(got, "|") != "맑은 고딕|游ゴシック|微軟正黑體|\U0001F600" {
+		t.Errorf("localizedNames = %q", got)
+	}
+	if got := localizedNames(raw[:6+12*3]); strings.Join(got, "|") != "" {
+		t.Errorf("records with no strings: %q, want none", got)
+	}
+	if got := localizedNames(raw[:4]); got != nil {
+		t.Errorf("a cut header: %q, want nil", got)
+	}
 }

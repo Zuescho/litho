@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"unicode/utf16"
 
 	"github.com/go-text/typesetting/font"
 	ot "github.com/go-text/typesetting/font/opentype"
@@ -367,7 +368,7 @@ func readFootprint(ld *ot.Loader, records []truetype.TableRecord) (*Face, error)
 		size:     total,
 		colour:   colour,
 	}
-	fc.setNames(names)
+	fc.setNames(names, rawName)
 	fc.setAspect(hasOS2, os2, headTable.MacStyle, names.Name(nameSubfamily))
 	rawFvar, err := readTable(ld, records, "fvar", maxFvarTableBytes)
 	if err != nil {
@@ -399,15 +400,18 @@ const (
 )
 
 // setNames records the face's family names: the typographic family (name ID
-// 16) and the family (name ID 1), both matched by [Fonts.Match].
-func (fc *Face) setNames(names tables.Name) {
+// 16) and the family (name ID 1), both matched by [Fonts.Match], in English
+// and in the East Asian languages raw, the face's name table, records them
+// for ([localizedNames]), as fontconfig matches a family by any of its
+// names: a face of Windows answers to 맑은 고딕 as to Malgun Gothic.
+func (fc *Face) setNames(names tables.Name, raw []byte) {
 	typographic := strings.TrimSpace(names.Name(nameTypographicFamily))
 	family := strings.TrimSpace(names.Name(nameFamily))
 	fc.family = typographic
 	if fc.family == "" {
 		fc.family = family
 	}
-	for _, name := range []string{typographic, family} {
+	for _, name := range append([]string{typographic, family}, localizedNames(raw)...) {
 		if k := familyKey(name); k != "" && !slices.Contains(fc.keys, k) {
 			fc.keys = append(fc.keys, k)
 		}
@@ -419,6 +423,63 @@ func (fc *Face) setNames(names tables.Name) {
 		sub = names.Name(nameSubfamily)
 	}
 	fc.officeKey = officeStyleKey(fc.family, sub)
+}
+
+// maxLocalizedNames bounds the family names in East Asian languages
+// [localizedNames] reads from one face. Memory guard, not spec-mandated:
+// a face of Windows records its family in one East Asian language beside
+// English.
+const maxLocalizedNames = 4
+
+// eastAsianLanguage reports whether lang, a Windows language ID, is
+// Chinese, Japanese or Korean in any region: its primary language, the low
+// ten bits, 0x04, 0x11 or 0x12 (MS-LCID). A document written on a Windows
+// of those languages names its faces in them.
+func eastAsianLanguage(lang uint16) bool {
+	switch lang & 0x3ff {
+	case 0x04, 0x11, 0x12:
+		return true
+	}
+	return false
+}
+
+// localizedNames returns the family and typographic family names (name IDs
+// 1 and 16) that raw, a name table, records in Chinese, Japanese or Korean
+// ([eastAsianLanguage]) for the Windows platform in UTF-16 (ISO/IEC
+// 14496-22, name table, platform 3, encodings 1 and 10), nil for none. A
+// malformed table or record gives what it holds up to it.
+func localizedNames(raw []byte) []string {
+	if len(raw) < 6 {
+		return nil
+	}
+	count := int(binary.BigEndian.Uint16(raw[2:4]))
+	strs := int(binary.BigEndian.Uint16(raw[4:6]))
+	var out []string
+	for i := range count {
+		rec := 6 + 12*i
+		if rec+12 > len(raw) || len(out) >= maxLocalizedNames {
+			break
+		}
+		r := raw[rec : rec+12]
+		platform, encoding, lang := binary.BigEndian.Uint16(r[0:2]), binary.BigEndian.Uint16(r[2:4]), binary.BigEndian.Uint16(r[4:6])
+		id := tables.NameID(binary.BigEndian.Uint16(r[6:8]))
+		if platform != 3 || encoding != 1 && encoding != 10 || !eastAsianLanguage(lang) || id != nameFamily && id != nameTypographicFamily {
+			continue
+		}
+		start := strs + int(binary.BigEndian.Uint16(r[10:12]))
+		end := start + int(binary.BigEndian.Uint16(r[8:10]))
+		if end > len(raw) || (end-start)%2 != 0 {
+			continue
+		}
+		u := make([]uint16, 0, (end-start)/2)
+		for j := start; j < end; j += 2 {
+			u = append(u, binary.BigEndian.Uint16(raw[j:j+2]))
+		}
+		if name := strings.TrimSpace(string(utf16.Decode(u))); name != "" && !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // OS/2 fsSelection bits (ISO/IEC 14496-22, OS/2 table, fsSelection).

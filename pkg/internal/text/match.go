@@ -272,19 +272,87 @@ var equivalentGroups = [][][]string{
 	{{"Segoe UI", "Selawik"}},
 	{{"Comic Sans MS", "Comic Relief"}},
 	{{"Lucida Sans Typewriter", "Lucida Console"}, {"DejaVu Sans Mono"}},
-	{{"MS Mincho", "ＭＳ 明朝"}, {"IPAMincho"}},
-	{{"MS Gothic", "ＭＳ ゴシック"}, {"Noto Sans Mono CJK JP"}},
-	{{"SimSun", "宋体"}, {"AR PL UMing CN"}},
+	{{"MS Mincho"}, {"IPAMincho"}},
+	{{"MS Gothic"}, {"Noto Sans Mono CJK JP"}},
+	{{"SimSun"}, {"AR PL UMing CN"}},
+}
+
+// localizedFamilies are the Windows faces Office documents written on
+// Chinese, Japanese or Korean Windows name in that language, each as the
+// face names itself in English and in its own script: the family records
+// (name ID 1, and 16 where the face has one) for language 0x0409 and for
+// the face's other language, as the font programs Office's prints embed
+// record them. A document's name in either form is the same face, so each form is
+// the other's first metric-compatible family ([buildMetricAliases]) and
+// takes its aliases; [englishFamilyKey] reads a localized name as the
+// English one.
+//
+// # Corpus evidence
+//
+//   - The name tables of the font programs the Office references of
+//     litho/docx, libreoffice/docx, openxmlsdk/docx, poi/docx and the pptx
+//     and xlsx corpora embed: Batang 바탕, Dotum 돋움, Gulim 굴림 and
+//     Malgun Gothic 맑은 고딕 (0x0412; poi/xlsx spreadsheet/1_NoIden.xlsx,
+//     libreoffice/docx ooxmlexport/em.docx, litho/xlsx intl_cjk); MS Gothic
+//     ＭＳ ゴシック, MS Mincho ＭＳ 明朝, MS PGothic ＭＳ Ｐゴシック, Yu
+//     Gothic 游ゴシック, Yu Gothic Light 游ゴシック Light and Yu Mincho 游明朝
+//     (0x0411); SimSun 宋体, SimHei 黑体, DengXian 等线, LiSu 隶书, STKaiti
+//     华文楷体, STSong 华文宋体 and STXihei 华文细黑 (0x0804); Microsoft
+//     JhengHei 微軟正黑體, MingLiU 細明體, PMingLiU 新細明體 and
+//     PMingLiU-ExtB 新細明體-ExtB (0x0404).
+var localizedFamilies = [][2]string{
+	{"Batang", "바탕"},
+	{"Dotum", "돋움"},
+	{"Gulim", "굴림"},
+	{"Malgun Gothic", "맑은 고딕"},
+	{"MS Gothic", "ＭＳ ゴシック"},
+	{"MS Mincho", "ＭＳ 明朝"},
+	{"MS PGothic", "ＭＳ Ｐゴシック"},
+	{"Yu Gothic", "游ゴシック"},
+	{"Yu Gothic Light", "游ゴシック Light"},
+	{"Yu Mincho", "游明朝"},
+	{"SimSun", "宋体"},
+	{"SimHei", "黑体"},
+	{"DengXian", "等线"},
+	{"LiSu", "隶书"},
+	{"STKaiti", "华文楷体"},
+	{"STSong", "华文宋体"},
+	{"STXihei", "华文细黑"},
+	{"Microsoft JhengHei", "微軟正黑體"},
+	{"MingLiU", "細明體"},
+	{"PMingLiU", "新細明體"},
+	{"PMingLiU-ExtB", "新細明體-ExtB"},
+}
+
+// englishFamilies maps the key of each localized name of
+// [localizedFamilies] to the key of the face's English name.
+var englishFamilies = func() map[string]string {
+	m := make(map[string]string, len(localizedFamilies))
+	for _, p := range localizedFamilies {
+		m[familyKey(p[1])] = familyKey(p[0])
+	}
+	return m
+}()
+
+// englishFamilyKey returns the key of the English name of the face whose
+// localized name has key ([localizedFamilies]), key itself for any other.
+func englishFamilyKey(key string) string {
+	if en, ok := englishFamilies[key]; ok {
+		return en
+	}
+	return key
 }
 
 // metricAliases maps a family key to the keys of its metric-compatible
-// families, in preference order, built from [metricAliasGroups] and
-// [equivalentGroups].
+// families, in preference order, built from [metricAliasGroups],
+// [equivalentGroups] and [localizedFamilies].
 var metricAliases = buildMetricAliases()
 
 // buildMetricAliases flattens [metricAliasGroups], then
 // [equivalentGroups]. A family listed in two groups keeps the aliases of
-// the first.
+// the first. Each name of [localizedFamilies] then takes the English
+// name and its aliases, and stands right after the English name in every
+// list that holds it.
 func buildMetricAliases() map[string][]string {
 	out := make(map[string][]string)
 	for _, group := range slices.Concat(metricAliasGroups, equivalentGroups) {
@@ -311,6 +379,16 @@ func buildMetricAliases() map[string][]string {
 				out[key] = aliases
 			}
 		}
+	}
+	for _, p := range localizedFamilies {
+		en, loc := familyKey(p[0]), familyKey(p[1])
+		for k, aliases := range out {
+			if i := slices.Index(aliases, en); i >= 0 && k != loc {
+				out[k] = slices.Insert(aliases, i+1, loc)
+			}
+		}
+		out[loc] = append([]string{en}, out[en]...)
+		out[en] = append([]string{loc}, out[en]...)
 	}
 	return out
 }
