@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-18T23:19:43Z",
+  "captured_at": "2026-12-18T23:52:54Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9355,7 +9355,7 @@
             "convert_error": 0,
             "dead_end": 7,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 29,
+            "missing_fonts_incompatible": 28,
             "pages_equal": 300,
             "reference_fonts_missing": 34,
             "reference_undrawn": 0
@@ -54858,7 +54858,7 @@
             "convert_error": 0,
             "dead_end": 2,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 9,
+            "missing_fonts_incompatible": 8,
             "pages_equal": 174,
             "reference_fonts_missing": 19,
             "reference_undrawn": 0
