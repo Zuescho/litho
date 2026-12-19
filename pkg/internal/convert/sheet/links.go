@@ -24,6 +24,27 @@ func cellHref(href string) string {
 	return href
 }
 
+// linkHref returns the link target a cell's or a drawing's Href is laid
+// out with ([cellHref]), "" for none: a target in the book that leads to
+// no page links nowhere, and its text or picture is no Link element, which
+// would name no link annotation (ISO 14289-1, 7.18.5).
+//
+// # Corpus evidence
+//
+//   - libreoffice/xlsx: sc/hyperlink.xlsx links a shape to Sheet2!A1, a
+//     sheet that prints nothing: its Figure stood in a Link element
+//     without an annotation; litho/xlsx: options_hidden_sheets links
+//     cells to hidden sheets alike.
+func (b *builder) linkHref(href string) string {
+	h := cellHref(href)
+	if target, ok := strings.CutPrefix(h, sheetLink); ok && b.links != nil {
+		if page, _, _, _ := b.links.pageIndex().targetPage(b.doc, target, b.links.pages); page == 0 {
+			return ""
+		}
+	}
+	return h
+}
+
 // sheetTarget reads a link target in the book: a sheet's name, quoted or
 // not, then optionally "!" (a workbook's) or "." (an OpenDocument's) and
 // an A1 cell, its "$" signs ignored (ECMA-376 Part 1, 18.3.1.47 location;
@@ -183,6 +204,14 @@ type sheetLinker struct {
 	index *pageIndex
 }
 
+// pageIndex returns the index of the pages, built at the first call.
+func (sl *sheetLinker) pageIndex() *pageIndex {
+	if sl.index == nil {
+		sl.index = newPageIndex(sl.doc, sl.pages)
+	}
+	return sl.index
+}
+
 // table records t as the Table element of the next page laid out and
 // gives it to the destinations waiting for that page.
 func (sl *sheetLinker) table(t *typeset.StructElem) {
@@ -203,10 +232,7 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 			links = append(links, l)
 			continue
 		}
-		if sl.index == nil {
-			sl.index = newPageIndex(sl.doc, sl.pages)
-		}
-		if page, r, c, cell := sl.index.targetPage(sl.doc, target, sl.pages); page > 0 {
+		if page, r, c, cell := sl.pageIndex().targetPage(sl.doc, target, sl.pages); page > 0 {
 			d := &typeset.Dest{Page: page}
 			if cell && sl.doc.ExcelRules {
 				d.X, d.Y = cellCorner(sl.pages[page-1], r, c)

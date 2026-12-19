@@ -61,6 +61,8 @@ type builder struct {
 	// traces holds the arrows of the sheets' formula traces, made at the
 	// first page of a sheet that has some ([builder.traceArrows]).
 	traces *traceIndex
+	// links resolves the links into the book once the pages are planned.
+	links *sheetLinker
 }
 
 // newBuilder returns the builder of one conversion.
@@ -265,6 +267,7 @@ func Convert(ctx context.Context, doc *Document, fonts *text.Fonts, opts office.
 		opts.Sink.Expect(max(len(pages), 1))
 	}
 	links := &sheetLinker{doc: doc, pages: pages, waiting: map[int][]*typeset.Dest{}}
+	b.links = links
 	for k, p := range pages {
 		if err := ctx.Err(); err != nil {
 			return nil, err

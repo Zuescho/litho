@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
@@ -137,5 +138,42 @@ func TestSheetLinker_ManyLinks(t *testing.T) {
 		if l.Dest == nil || l.Dest.Page != want[i] {
 			t.Fatalf("link %d (%s): destination %+v, want page %d", i, l.Contents, l.Dest, want[i])
 		}
+	}
+}
+
+// TestConvert_LinkNowhereUntagged locks that a cell or a drawing linked
+// to a place in the book that prints on no page is no Link element, which
+// would name no link annotation, and writes no link (see
+// [builder.linkHref]).
+func TestConvert_LinkNowhereUntagged(t *testing.T) {
+	a := &Sheet{Name: "A", Rows: []Row{{Index: 0, Cells: []Cell{
+		{Column: 0, Value: Value{Kind: Text, Text: "x"}, Href: "#Empty!B2"},
+	}}}, Drawings: []Drawing{{
+		From: Anchor{Row: 2}, Width: 100, Height: 50, Name: "Picture 1", Alt: "Logo", Href: "#Empty!A1",
+		Picture: &layout.Picture{Width: 1, Height: 1, Source: &typeset.ImageSource{Width: 1, Height: 1}},
+	}}}
+	b := &Sheet{Name: "Other", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "target", nil)}}}}
+	doc := excelDoc(a)
+	b.DefaultColumnWidth, b.DefaultRowHeight, b.Page = 64, 12.78, a4()
+	doc.Sheets = append(doc.Sheets, b, &Sheet{Name: "Empty", DefaultColumnWidth: 64, DefaultRowHeight: 12.78, Page: a4()})
+	out := convert(t, doc, office.Options{})
+	if len(out.Pages) != 2 || len(out.Pages[0].Links) != 0 {
+		t.Fatalf("%d pages, first with links %+v, want 2 and none", len(out.Pages), out.Pages[0].Links)
+	}
+	links, figures := 0, 0
+	stack := []*typeset.StructElem{out.Structure}
+	for len(stack) > 0 {
+		e := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		switch e.Role {
+		case "Link":
+			links++
+		case "Figure":
+			figures++
+		}
+		stack = append(stack, e.Kids...)
+	}
+	if links != 0 || figures != 1 {
+		t.Errorf("%d Link and %d Figure elements, want none and the picture", links, figures)
 	}
 }

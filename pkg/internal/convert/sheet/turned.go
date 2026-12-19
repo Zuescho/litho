@@ -371,8 +371,8 @@ func (b *pageBuilder) excelTurned(rg *region, u *unit, d *display, f font) (*lay
 		inner.Height = css.Pts(lineH)
 		inner.TransformOrigin = [2]css.Dimension{{Kind: css.Percent}, {Kind: css.Percent}}
 		inner.Transform = []css.TransformFunc{{Kind: css.TransformRotate, V: [6]float64{-theta}}}
-		if u.cell.Href != "" {
-			para.Href = cellHref(u.cell.Href)
+		if href := b.linkHref(u.cell.Href); href != "" {
+			para.Href = href
 			para.Role = "Link"
 		}
 		n0.Children = append(n0.Children, &layout.Node{Kind: layout.Element, Style: inner, Children: []*layout.Node{para}})
