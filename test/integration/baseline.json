@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T06:15:36Z",
+  "captured_at": "2026-12-19T08:42:51Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -102436,8 +102436,8 @@
     "poi/docx": {
       "features": {
         "diff": {
-          "matched": 105,
-          "mismatched": 1,
+          "matched": 106,
+          "mismatched": 0,
           "skipped": 12,
           "metrics": {
             "convert_error": 0,
@@ -103196,7 +103196,7 @@
             "integration/stress012.docx": {
               "layout": 0.9201,
               "link_recall": 1,
-              "outline_recall": 0,
+              "outline_recall": 1,
               "pages": 1,
               "strict": 0.3333,
               "text_f1": 1
@@ -103315,8 +103315,8 @@
           }
         },
         "targets": {
-          "matched": 120,
-          "mismatched": 9,
+          "matched": 119,
+          "mismatched": 10,
           "skipped": 0,
           "metrics": {
             "convert_error": 1,
@@ -103324,7 +103324,7 @@
             "pass_a1a": 128,
             "pass_a1b": 128,
             "pass_a2a": 127,
-            "pass_a2a+ua1": 120,
+            "pass_a2a+ua1": 119,
             "pass_a2b": 128,
             "pass_a2u": 128,
             "pass_a3a": 127,
@@ -103333,7 +103333,7 @@
             "pass_a4": 128,
             "pass_a4+ua2": 124,
             "pass_a4e": 128,
-            "pass_ua1": 120,
+            "pass_ua1": 119,
             "pass_ua2": 124,
             "pass_v1.4": 128,
             "pass_v1.5": 128,
@@ -105580,7 +105580,7 @@
               "a1a": 1,
               "a1b": 1,
               "a2a": 1,
-              "a2a+ua1": 1,
+              "a2a+ua1": 0,
               "a2b": 1,
               "a2u": 1,
               "a3a": 1,
@@ -105589,7 +105589,7 @@
               "a4": 1,
               "a4+ua2": 1,
               "a4e": 1,
-              "ua1": 1,
+              "ua1": 0,
               "ua2": 1,
               "v1.4": 1,
               "v1.5": 1,
