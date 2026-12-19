@@ -572,7 +572,7 @@ func TestConvert_ExcelHashes(t *testing.T) {
 	pg := convert(t, doc, office.Options{}).Pages[0]
 	x0 := find(t, pg, "x").x - inset
 	m := newMeasurer(context.Background(), fixtureFonts, "")
-	w := m.width(font{families: []string{"Carlito"}, size: 11}, "#########")
+	w := m.width(printed(font{families: []string{"Carlito"}, size: 11}), "#########")
 	var hashes []run
 	for _, r := range runs(pg) {
 		if strings.Trim(r.text, "#") == "" {
@@ -701,11 +701,11 @@ func TestConvert_ExcelBaselines(t *testing.T) {
 	if got, want := baseline("tall"), 36+14.52+30-above; !near(got, want, 0.01) {
 		t.Errorf("36 point text in a custom row: baseline %.3f, want %.3f", got, want)
 	}
-	if got, want := baseline("topped"), 36+14.52+0.96+ascent(cal11); !near(got, want, 0.01) {
+	if got, want := baseline("topped"), 36+14.52+0.96+ascent(printed(cal11)); !near(got, want, 0.01) {
 		t.Errorf("top-aligned baseline %.3f, want %.3f", got, want)
 	}
-	line14 := m.lineHeight(cal14)
-	if got, want := baseline("centred"), 36+14.52+30+0.96+(30-0.96-0.12-line14)/2+ascent(cal14); !near(got, want, 0.01) {
+	line14 := m.lineHeight(printed(cal14))
+	if got, want := baseline("centred"), 36+14.52+30+0.96+(30-0.96-0.12-line14)/2+ascent(printed(cal14)); !near(got, want, 0.01) {
 		t.Errorf("centred baseline %.3f, want %.3f", got, want)
 	}
 	one, two := baseline("one "), baseline("two ")
@@ -716,7 +716,7 @@ func TestConvert_ExcelBaselines(t *testing.T) {
 		t.Errorf("last wrapped line's baseline %.3f, want %.3f", got, want)
 	}
 	// A face with a line gap sets it above its ascent, as GDI sets a line.
-	ser := font{families: []string{"Liberation Serif"}, size: 11}
+	ser := printed(font{families: []string{"Liberation Serif"}, size: 11})
 	gap := m.lineGap(ser)
 	if gap < 0.3 {
 		t.Fatalf("Liberation Serif 11's line gap %.3f, want one to measure", gap)
@@ -752,6 +752,7 @@ func TestConvert_ExcelHeaderFooterInsets(t *testing.T) {
 		text string
 		f    font
 	}{{"left", font{families: []string{"Carlito"}, size: 11}}, {"centre", font{families: []string{"Carlito"}, size: 20}}, {"serif", ser}} {
+		tc.f = printed(tc.f)
 		// A face's line gap sits above its ascent.
 		if got, want := baseline(tc.text), 21.6+0.96+m.lineGap(tc.f)+m.lineHeight(tc.f)-m.descent(tc.f); !near(got, want, 0.01) {
 			t.Errorf("header part %q: baseline %.3f from the top, want %.3f", tc.text, got, want)
@@ -761,7 +762,7 @@ func TestConvert_ExcelHeaderFooterInsets(t *testing.T) {
 		text string
 		f    font
 	}{{"foot", font{families: []string{"Carlito"}, size: 11}}, {"serif foot", ser}, {"small", font{families: []string{"Carlito"}, size: 8}}} {
-		f := tc.f
+		f := printed(tc.f)
 		if got, want := baseline(tc.text), pg.Height-21.6-1.8-m.descent(f); !near(got, want, 0.01) {
 			t.Errorf("footer part %q: baseline %.3f from the top, want %.3f", tc.text, got, want)
 		}
@@ -770,7 +771,8 @@ func TestConvert_ExcelHeaderFooterInsets(t *testing.T) {
 
 // TestConvert_ExcelHeaderScale locks the size of a footer on a sheet Excel
 // prints at 50%: half its own when the sheet's scaleWithDoc is set, its
-// own when it is not; Calc scales it whatever the flag says.
+// own when it is not, each in whole printer pixels; Calc scales it
+// whatever the flag says.
 //
 // # Corpus evidence
 //
@@ -780,7 +782,7 @@ func TestConvert_ExcelHeaderScale(t *testing.T) {
 	for _, tc := range []struct {
 		excel, scale bool
 		want         float64
-	}{{true, true, 5.5}, {true, false, 11}, {false, false, 5.5}} {
+	}{{true, true, 5.52}, {true, false, 11.04}, {false, false, 5.5}} {
 		sh := &Sheet{Name: "S", Rows: []Row{{Index: 0, Cells: []Cell{textCell(0, "cell", nil)}}}}
 		doc := newDoc(sh)
 		if tc.excel {
@@ -884,8 +886,8 @@ func TestConvert_ExcelScripts(t *testing.T) {
 	if got := baseline("lowered") - plain; !near(got, 2.2, 0.01) {
 		t.Errorf("subscript cell lowered %.3f, want a fifth of 11 points", got)
 	}
-	if r := find(t, pg, "raised"); !near(r.size, 11*2.0/3, 0.01) {
-		t.Errorf("superscript at %.3f points, want two thirds of 11", r.size)
+	if r := find(t, pg, "raised"); !near(r.size, 7.32, 0.001) {
+		t.Errorf("superscript at %.3f points, want two thirds of 11 in printer pixels, 7.32", r.size)
 	}
 	line := baseline("H")
 	if !near(line, plain+14.52, 0.01) {
@@ -898,7 +900,7 @@ func TestConvert_ExcelScripts(t *testing.T) {
 	// a subscript sits a fifth of the size below the full-size top
 	// baseline.
 	m := newMeasurer(context.Background(), pinnedFonts(t), "")
-	full := font{families: []string{"Carlito"}, size: 11}
+	full := printed(font{families: []string{"Carlito"}, size: 11})
 	ascent := func(f font) float64 { return m.lineHeight(f) - m.descent(f) }
 	supTop := &Style{Font: sup.Font, Align: Alignment{Vertical: VTop}}
 	subTop := &Style{Font: sub.Font, Align: Alignment{Vertical: VTop}}
@@ -1253,4 +1255,11 @@ func TestConvert_ExcelHeadingFrames(t *testing.T) {
 	if !corner {
 		t.Errorf("no frame of the headings' corner")
 	}
+}
+
+// printed is f under Excel's rules on an unscaled sheet, set at the
+// printer's size ([font.printedSize]).
+func printed(f font) font {
+	f.excel, f.zoom = true, 1
+	return f
 }

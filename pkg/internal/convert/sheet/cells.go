@@ -214,6 +214,7 @@ func (b *pageBuilder) display(u *unit) (display, bool) {
 	st := u.st
 	d := display{font: resolveFont(st.Font, b.doc.Default.Font), hAlign: st.Align.Horizontal, padding: b.padding(st)}
 	d.font.excel = b.doc.ExcelRules
+	d.font.zoom = b.g.printZoom()
 	if (c.Value.Kind == Number && c.Value.Number == 0 && b.hidesZero(st)) || st.Unprinted {
 		return display{}, false
 	}
@@ -381,7 +382,7 @@ func (b *pageBuilder) excelHashes(f font, room float64) (string, bool) {
 	if !ok {
 		// The face draws no "#": the face the text falls back to does.
 		g := f
-		g.size = math.Round(g.size/excelPixel) * excelPixel
+		g.size, g.zoom = math.Round(g.size/excelPixel)*excelPixel, 0
 		fw = b.m.width(g, "#")
 	}
 	if fw <= 0 || room < fw {
@@ -579,6 +580,8 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 		}
 		f.size *= scale
 		d.textW *= scale
+		// The shrunk size is set as computed ([font.printedSize]).
+		f.zoom = 0
 	}
 	lineH := b.m.lineHeight(f)
 	// The text box, positioned in the region by the alignment.
@@ -606,6 +609,7 @@ func (b *pageBuilder) textNode(rg *region, u *unit) (*layout.Node, float64, floa
 	}
 	if d.wrap {
 		boxX = u.x + left
+		boxW *= d.font.wrapScale()
 	}
 	if !b.doc.ExcelRules && !d.wrap && !d.value && len(d.runs) == 0 && !strings.Contains(d.text, "\n") && d.textW > 0 {
 		// A clipped text is shortened as LibreOffice shortens it

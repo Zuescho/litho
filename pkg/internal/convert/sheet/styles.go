@@ -68,6 +68,7 @@ type paraKey struct {
 	color    css.Color
 	script   Script
 	excel    bool
+	zoom     float64
 	lineH    float64
 	align    css.TextAlign
 	wrap     bool
@@ -151,7 +152,7 @@ func (b *pageBuilder) newInnerStyle(k innerKey) *css.Style {
 func (b *pageBuilder) paraStyle(f font, lineH float64, align css.TextAlign, wrap bool, t paraTurn) *css.Style {
 	k := paraKey{
 		n: len(f.families), size: f.size, bold: f.bold, italic: f.italic, under: f.under, strike: f.strike,
-		color: f.color, script: f.script, excel: f.excel, lineH: lineH, align: align, wrap: wrap, turn: t,
+		color: f.color, script: f.script, excel: f.excel, zoom: f.zoom, lineH: lineH, align: align, wrap: wrap, turn: t,
 	}
 	if len(f.families) > 0 {
 		k.families = &f.families[0]
@@ -168,9 +169,9 @@ func (b *pageBuilder) paraStyle(f font, lineH float64, align css.TextAlign, wrap
 		}
 		size := f.size
 		if f.excel {
-			// The line is the script's own, at the size it is set in.
-			scale, _ := f.scriptShape()
-			size *= scale
+			// The line is the script's own, at the size it is set in,
+			// the printer's ([font.printedSize]).
+			size = st.FontSize
 		}
 		st.LineHeight = css.Dimension{Kind: css.Number, Value: lineH / math.Max(size, 0.01)}
 		st.WhiteSpace = css.Pre

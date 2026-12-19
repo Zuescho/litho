@@ -43,6 +43,9 @@ type font struct {
 	excel bool
 	// theme marks a font of the theme's scheme ([Font.Theme]).
 	theme bool
+	// zoom, when positive, is the print scale the text is set at under
+	// Excel's rules, which sets it in whole printer pixels ([font.apply]).
+	zoom float64
 }
 
 // zeroFont reports a font that names nothing, which takes the default.
@@ -237,7 +240,7 @@ func (f font) cssFamilies(excel bool) []string {
 // apply sets the font of st.
 func (f font) apply(st *css.Style) {
 	st.FontFamilies = f.cssFamilies(f.excel)
-	st.FontSize = f.size
+	st.FontSize = f.printedSize(f.size)
 	st.FontWeight = 400
 	if f.bold {
 		st.FontWeight = 700
@@ -268,9 +271,64 @@ func (f font) apply(st *css.Style) {
 	st.TextDecorationColor = f.color
 	if f.script != Baseline {
 		scale, shift := f.scriptShape()
-		st.FontSize = f.size * scale
+		st.FontSize = f.printedSize(f.size * scale)
 		st.VerticalAlign = css.VerticalAlign{Kind: css.AlignLength, Length: css.Pts(f.size * shift)}
 	}
+}
+
+// printedSize returns the size text of size points is set at: under
+// Excel's rules, with a print scale ([font.zoom]), the size whose printed
+// height at that scale is a whole number of printer pixels, the nearest
+// ([excelPixel]), half a pixel rounding up; size otherwise.
+//
+// # Corpus evidence
+//
+//   - The Excel references of litho/xlsx, libreoffice/xlsx,
+//     openxmlsdk/xlsx and poi/xlsx: of 14,409 cell texts and rich text
+//     runs matched in their prints on sheets at 100%, 14,408 print at that
+//     size: 7 at 6.96, 8 at 8.04, 9 at 9.00, 10 at 9.96 (1,359 runs), 11
+//     at 11.04 (12,748 runs of 299 books), 12 at 12.00, 13 at 12.96, 14 at
+//     14.04, 15 at 15.00, 16 at 15.96, 18 at 18.00, 20 at 20.04, 22 at
+//     21.96, 24 at 24.00, 28 at 27.96 (the one other is the shrunk cell of
+//     poi/xlsx ShrinkToFit.xlsx).
+//   - litho/xlsx: scale_percent prints 14 points at 10, 50, 200 and 400%
+//     at 1.44, 6.96, 27.96 and 56.04; poi/xlsx 45540_classic_Header.xlsx
+//     10 points at 70, 80 and 90% at 6.96, 8.04 and 9.00; 47737.xlsx 10
+//     points at 63% at 6.36 (52.5 pixels, up); the paper-fit sheets 11
+//     points fitted to their papers at 4.08 to 11.04.
+//   - poi/xlsx: 51519.xlsx, 200 columns of Calibri 11 on Letter, cuts its
+//     third and fifth pages at the columns Excel cuts them at (48 and 179,
+//     where text at 11 points cuts at 49 and 180).
+//   - The headers and footers of the same references: &12 at 12.00, the
+//     Normal 10 and 11 at 9.96 and 11.04, &14 at 14.04, and scaled with
+//     the sheet (47737.xlsx &12 at 63%, 7.56; the paper-fit sheets).
+//
+// A cell shrunk to fit keeps the size it is shrunk to: poi/xlsx
+// ShrinkToFit.xlsx prints at 2.16 points, which no stated size explains.
+// Chart text is not cell text and keeps its own size: the charts of the
+// same references print at 6.55, 6.58 and 10.66 points, off the grid.
+func (f font) printedSize(size float64) float64 {
+	if !f.excel || !numeric.Positive(f.zoom) {
+		return size
+	}
+	return math.Round(size*f.zoom/excelPixel) * excelPixel / f.zoom
+}
+
+// wrapScale returns how much wider than its cell Excel lays out the
+// wrapped text of font f set at the printer's size: it breaks the lines
+// where the text set at its own size breaks ([font.printedSize]).
+//
+// # Corpus evidence
+//
+//   - poi/xlsx: 52716.xlsx breaks its wrapped Calibri 11 addresses
+//     where they break at 11 points ("benjamin.ach|zet@wzu.uni-",
+//     "mann@biblio|thek.uni-"), not at the 11.04 points it prints them
+//     at, and fits its rows to those lines.
+func (f font) wrapScale() float64 {
+	if !numeric.Positive(f.size) {
+		return 1
+	}
+	return f.printedSize(f.size) / f.size
 }
 
 // excelUnderline returns where Excel draws the single underline of a cell
@@ -326,7 +384,7 @@ func (f font) textStyle(lang string, fallback text.Fallback) text.Style {
 		w = 700
 	}
 	scale, _ := f.scriptShape()
-	size := f.size * scale
+	size := f.printedSize(f.size * scale)
 	ts := text.Style{
 		Families: text.BrowserFamilies(f.cssFamilies(f.excel || fallback == text.FallbackFontconfig), ""),
 		Weight:   w,
@@ -382,6 +440,7 @@ type fontID struct {
 	italic   bool
 	script   bool
 	excel    bool
+	zoom     float64
 }
 
 // maxMeasureCache caps the cached widths. Anti-DoS guard, not
@@ -409,7 +468,7 @@ func newMeasurer(ctx context.Context, fonts *text.Fonts, lang string) *measurer 
 
 // key returns f.key(), written once for each font.
 func (m *measurer) key(f font) string {
-	id := fontID{n: len(f.families), size: f.size, bold: f.bold, italic: f.italic, script: f.script != Baseline, excel: f.excel}
+	id := fontID{n: len(f.families), size: f.size, bold: f.bold, italic: f.italic, script: f.script != Baseline, excel: f.excel, zoom: f.zoom}
 	if len(f.families) > 0 {
 		id.families = &f.families[0]
 	}
@@ -433,6 +492,10 @@ func (f font) key() string {
 	}
 	b.WriteByte('|')
 	b.WriteString(strings.TrimRight(strings.TrimRight(formatSize(f.size), "0"), "."))
+	if f.excel && f.zoom > 0 {
+		b.WriteString("|z")
+		b.WriteString(formatSize(f.zoom))
+	}
 	if f.bold {
 		b.WriteString("|b")
 	}
@@ -513,6 +576,9 @@ func (m *measurer) printedAdvance(f font, r rune) (float64, bool) {
 // printTable returns the advances Excel's printer sets the characters of
 // f at, read once from the face of f.
 func (m *measurer) printTable(f font) *printTable {
+	// The table rounds the size to the printer's grid itself, at the
+	// sheet's own scale.
+	f.zoom = 0
 	k := m.key(f)
 	if t, ok := m.prints[k]; ok {
 		return t
@@ -723,6 +789,9 @@ func (m *measurer) descent(f font) float64 {
 // size in whole pixels, and its line gap truncated, as the standard row
 // sums them (xlsx standardRow).
 func (m *measurer) printedLine(f font) float64 {
+	// The line rounds the size to the printer's grid itself, at the
+	// sheet's own scale.
+	f.zoom = 0
 	k := lineKey{'p', m.key(f)}
 	if h, ok := m.lineCache[k]; ok {
 		return h

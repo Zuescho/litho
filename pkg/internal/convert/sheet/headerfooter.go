@@ -121,13 +121,15 @@ func Wrap32(v int64) int {
 
 // partNode returns the block of one header or footer part, nil when it
 // shows nothing; def is the font of its spans that name none
-// (HeaderFooter.Font).
-func (b *builder) partNode(spans []Span, f hfFields, align css.TextAlign, def Font) *layout.Node {
+// (HeaderFooter.Font), and zoom the scale it prints at under Excel's
+// rules ([font.zoom]), 0 for none.
+func (b *builder) partNode(spans []Span, f hfFields, align css.TextAlign, def Font, zoom float64) *layout.Node {
 	if len(spans) == 0 {
 		return nil
 	}
 	base := resolveFont(def, Font{Families: []string{headerFamily}, Size: headerSize})
 	base.excel = b.doc.ExcelRules
+	base.zoom = zoom
 	st := b.style()
 	base.apply(st)
 	st.TextAlign = align
@@ -150,7 +152,7 @@ func (b *builder) partNode(spans []Span, f hfFields, align css.TextAlign, def Fo
 		fnt := base
 		if s.Font != nil {
 			fnt = resolveFont(*s.Font, Font{Families: base.families, Size: base.size})
-			fnt.excel = base.excel
+			fnt.excel, fnt.zoom = base.excel, base.zoom
 		}
 		fnt.apply(rs)
 		rs.Display = css.Inline
@@ -159,7 +161,7 @@ func (b *builder) partNode(spans []Span, f hfFields, align css.TextAlign, def Fo
 		if b.doc.ExcelRules {
 			// Excel sets a header line by the fonts of its runs alone, the
 			// largest line gap of its faces above it ([excelHeaderInset]).
-			rs.LineHeight = css.Dimension{Kind: css.Number, Value: b.m.lineHeight(fnt) / math.Max(fnt.size, 0.01)}
+			rs.LineHeight = css.Dimension{Kind: css.Number, Value: b.m.lineHeight(fnt) / math.Max(rs.FontSize, 0.01)}
 			gap = max(gap, b.m.lineGap(fnt))
 		}
 		n.Children = append(n.Children, &layout.Node{
@@ -215,7 +217,7 @@ func (b *builder) margins(p *pagePlan, first bool, number, total int, width, hei
 	place := func(parts [3][]Span, top float64, fromBottom bool, minH float64, fill *BandFill) {
 		var nodes []*layout.Node
 		for _, bl := range partBlocks(parts) {
-			if n := b.partNode(bl.spans, f, bl.align, hf.Font); n != nil {
+			if n := b.partNode(bl.spans, f, bl.align, hf.Font, z); n != nil {
 				nodes = append(nodes, n)
 			}
 		}
@@ -501,7 +503,7 @@ func (b *builder) growMargins(sp *sheetPlan) {
 				parts = m.Footer
 			}
 			for _, bl := range partBlocks(parts) {
-				if n := b.partNode(bl.spans, f, bl.align, hf.Font); n != nil {
+				if n := b.partNode(bl.spans, f, bl.align, hf.Font, 0); n != nil {
 					h = max(h, b.measureBlock(n, areaW))
 				}
 			}

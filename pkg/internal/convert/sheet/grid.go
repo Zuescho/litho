@@ -232,6 +232,15 @@ func (g *grid) rowHeight(r int) float64 {
 	return g.printed(g.layoutRowHeight(r))
 }
 
+// printZoom returns the scale the sheet prints at: its print zoom, 1 at
+// 100%.
+func (g *grid) printZoom() float64 {
+	if g.zoom > 0 {
+		return g.zoom
+	}
+	return 1
+}
+
 // setZoom prints the rows and columns at the scale z under Excel's rules,
 // which round each to a printer pixel at it ([excelZoomed]), and forgets
 // the running sums taken at another.
