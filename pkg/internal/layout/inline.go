@@ -62,6 +62,12 @@ type lineBox struct {
 	// annEnd is how far the block grows under the line, its last, for
 	// the annotations under the line (rubyEnd).
 	annEnd float64
+	// upright is the largest glyph run of a vertical line laid out by
+	// Word's rules that stands upright, and uprightMid how far the
+	// middle of its em box, where its glyphs are centred, lies below its
+	// baseline ([inlineState.wordCentre]); nil on any other line.
+	upright    *lineItem
+	uprightMid float64
 	// trimmedOver and trimmedUnder report a line whose over or under
 	// edge a block container already trimmed by text-box-trim: the
 	// innermost one that asks decides (CSS Inline 3, 6.2).
@@ -2333,6 +2339,9 @@ func (s *inlineState) buildLine(p *ifcPara, start, end int, left, right float64)
 				}
 				if sp.Text.Upright && d != 0 {
 					it.text = shiftedRun(sp.Text, d)
+				}
+				if sp.Text.Upright && !sp.Text.Combined && s.wordVertical() && (l.upright == nil || sp.Text.Size > l.upright.text.Size) {
+					l.upright, l.uprightMid = it, float64((sp.EmDescent-sp.EmAscent)/2)
 				}
 				s.glyphs += len(sp.Text.Glyphs)
 			} else if sp.Text != nil {

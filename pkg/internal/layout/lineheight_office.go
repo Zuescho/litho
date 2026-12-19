@@ -142,6 +142,9 @@ func (s *inlineState) officeLine(l *lineBox) {
 	if s.writerVertical() {
 		s.writerCentre(l)
 	}
+	if s.wordVertical() {
+		s.wordCentre(l)
+	}
 }
 
 // runLine returns the height and the baseline of the line l of a block
@@ -369,6 +372,49 @@ func (s *inlineState) writerCentre(l *lineBox) {
 			continue
 		}
 		it.baseline += float64((it.ascent+max(it.gap, 0)-it.descent)/2) - mid
+	}
+}
+
+// wordVertical reports a line laid out by Word's rules
+// (css.Style.WordRules) in a vertical writing mode whose text stands
+// upright ([engine.centralLine]).
+func (s *inlineState) wordVertical() bool {
+	return s.root.st.WordRules > 0 && s.e.centralLine(s.root)
+}
+
+// wordCentre centres each sideways glyph run of the vertical line l on
+// the middle of the em box of its largest upright run, as Word sets a
+// column: the middle of the run's ascent and descent on the axis its
+// ideographs stand on, whatever their size or the run's, where a
+// horizontal line aligns their baselines. A line without upright text
+// keeps its baseline: a column of Latin alone is a horizontal line
+// turned.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-sizes, printed by Word for the web, sets the
+//     baseline of a 7 point Calibri label 2.45 to 2.55 points beside the
+//     centre of the ideographs of its column, MS Mincho and SimSun of 9,
+//     11, 14 and 20 points (Calibri's (a - d) / 2 at 7 points is 2.39,
+//     a and d its ascent and descent); litho put it 3.40 to 7.61 points
+//     off, on the ideographs' baseline.
+//   - litho/docx: intl-vertical-text prints its Calibri 11 runs 3.75
+//     points beside the centre of the MS Mincho 11 of their columns,
+//     where litho put them 4.18 points off.
+//   - probe, docx: vert-alignment-m15 (compatibility mode 15) prints the
+//     same 3.75 points at 11 points, and vert-cell-box-m15 3.70 to 3.78
+//     in its tbRlV, tbLrV and eaVert cells and boxes, where litho put
+//     them 4.13 to 4.19 points off.
+func (s *inlineState) wordCentre(l *lineBox) {
+	if l.upright == nil {
+		return
+	}
+	mid := l.upright.baseline + l.uprightMid
+	for _, it := range l.items {
+		if it.text == nil || it.text.Upright || it.atomic != nil || it.tab {
+			continue
+		}
+		it.baseline = mid + float64((it.ascent-it.descent)/2)
 	}
 }
 

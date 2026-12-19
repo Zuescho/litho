@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"context"
 	"image/color"
 	"math"
 	"testing"
@@ -698,6 +699,33 @@ func TestGridSlack(t *testing.T) {
 	} {
 		if got := gridSlack(tc.h, tc.above, tc.below); math.Abs(got-tc.want) > 1e-9 {
 			t.Errorf("gridSlack(%v, %v, %v) = %v, want %v", tc.h, tc.above, tc.below, got, tc.want)
+		}
+	}
+}
+
+// TestWordCentre_SidewaysRunOnTheUprightAxis centres a sideways run of a
+// vertical line laid out by Word's rules on the middle of the em box of
+// the line's upright glyphs ([inlineState.wordCentre]): a 4px square of
+// Ahem beside an 8px upright one sits across the column at its middle,
+// columns 10 to 13 of the 8 to 15 it takes, where the CSS rules put it on
+// the line's alphabetic baseline.
+func TestWordCentre_SidewaysRunOnTheUprightAxis(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rules int
+		want  string
+	}{
+		{15, "__________BBBB__"},
+		{0, "________?BBB?___"},
+	} {
+		block := sty(func(s *css.Style) { s.WordRules = tc.rules; s.FontSize = px(8) })
+		up := inlineSty(fg(red), func(s *css.Style) { s.FontSize = px(8); s.TextOrientation = css.OrientUpright; s.WordRules = tc.rules })
+		side := inlineSty(fg(blue), func(s *css.Style) { s.FontSize = px(4); s.WordRules = tc.rules })
+		root := el(sty(), el(block, el(up, txt(up, "X")), el(side, txt(side, "X"))))
+		SetWritingMode(context.Background(), root, css.VerticalRL)
+		rows := grid(render(t, runWith(t, root, Options{Page: page(16, 30)}), 1))
+		if got := rows[9]; got != tc.want {
+			t.Errorf("rules %d: row 9 %q, want %q", tc.rules, got, tc.want)
 		}
 	}
 }
