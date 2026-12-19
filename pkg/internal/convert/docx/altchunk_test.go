@@ -670,6 +670,29 @@ func TestAltChunk_ListSpacing(t *testing.T) {
 	}
 }
 
+// TestAltChunk_TableAfterList checks that the first cell of a table that
+// follows a list keeps no space after in its first paragraph, its other
+// cells and a table after a p keeping Normal's.
+func TestAltChunk_TableAfterList(t *testing.T) {
+	t.Parallel()
+	normal := map[string]string{"word/styles.xml": strings.Replace(stylesPart(""), `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>`,
+		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="160"/></w:pPr></w:style>`, 1)}
+	b := htmlChunk(t, `<ul><li>item</li></ul><table><tr><td>a</td><td>b</td></tr><tr><td>c</td></tr></table>`+
+		`<p>p</p><table><tr><td>m</td><td>n</td></tr></table>`, normal)
+	want := map[string]float64{"a": 0, "b": 8, "c": 8, "m": 8, "n": 8}
+	for _, p := range role(b.root, "P") {
+		if w, ok := want[textOf(p)]; ok {
+			delete(want, textOf(p))
+			if got := p.Style.Margin[css.Bottom].Value; got != w {
+				t.Errorf("%s: after %v, want %v", textOf(p), got, w)
+			}
+		}
+	}
+	if len(want) > 0 {
+		t.Errorf("cells %v missing", want)
+	}
+}
+
 // TestAltChunk_NamesItsOwnDocument checks that a chunk whose part is the
 // document that imports it is left out with a warning, not imported
 // again and again.

@@ -871,6 +871,25 @@ func (hb *htmlBody) moveAfter(pPr *ooxml.Element) {
 	hb.after = v
 }
 
+// followsList reports whether the element n follows a list, with
+// nothing but white space between them.
+func followsList(n *dom.Node) bool {
+	for k := n.PrevSibling; k != nil; k = k.PrevSibling {
+		switch k.Type { //nolint:exhaustive // the others end the search
+		case dom.CommentNode:
+			continue
+		case dom.TextNode:
+			if strings.TrimSpace(k.Data) == "" {
+				continue
+			}
+		case dom.ElementNode:
+			return k.Namespace == "" && (k.DataAtom == atom.Ul || k.DataAtom == atom.Ol)
+		}
+		return false
+	}
+	return false
+}
+
 // nestsList reports whether the list item n holds a list of its own.
 func nestsList(n *dom.Node) bool {
 	for c := n.FirstChild; c != nil; c = c.NextSibling {
@@ -885,10 +904,23 @@ func nestsList(n *dom.Node) bool {
 // a cell each td or th, the cells' content Normal paragraphs; its width,
 // borders, cell spacing and its cells' widths, borders, padding, heights
 // and vertical alignment from its styling ([htmlBody.tableProps],
-// [htmlBody.cellProps]).
+// [htmlBody.cellProps]). In a table that follows a list, the first
+// paragraph of the first cell has no space after.
+//
+// # Corpus evidence
+//
+//   - probe, docx: altchunk-next-tablelist.docx, printed by Word for the
+//     web: in a table after a ul, under a Normal of 8 points after, the
+//     first cell's text prints 4 points below the second's in a centred
+//     row, level with it in a top-aligned row and 8 below it in a
+//     bottom-aligned one; a table of one-cell rows has its first row 8
+//     points shorter than the same table after a p.
+//     altchunk-next-tablelist-after0.docx, under a Normal of 0 after,
+//     prints both cells level and both tables alike.
 func (hb *htmlBody) table(n *dom.Node, depth int) {
 	hb.flush()
 	tbl := with(hb.el("tbl"), with(hb.el("tblPr"), hb.tableProps(n)...))
+	afterList := followsList(n)
 	var rows func(*dom.Node, int)
 	rows = func(p *dom.Node, dd int) {
 		if dd > maxChunkDepth {
@@ -925,6 +957,17 @@ func (hb *htmlBody) table(n *dom.Node, depth int) {
 					hb.into = hb.into[:len(hb.into)-1]
 					if len(tc.Children) == 1 {
 						with(tc, hb.el("p"))
+					}
+					if afterList {
+						// The table's first cell: its first paragraph
+						// keeps no space after.
+						afterList = false
+						if p := tc.Children[1]; p.Local == "p" {
+							if len(p.Children) == 0 || p.Children[0].Local != "pPr" {
+								p.Children = append([]*ooxml.Element{hb.el("pPr")}, p.Children...)
+							}
+							setChild(hb, p.Children[0], "spacing", "after", "0")
+						}
 					}
 					with(tr, tc)
 				}
