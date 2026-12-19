@@ -43,3 +43,30 @@ func TestAutonumber_AsPowerPointPrints(t *testing.T) {
 		t.Errorf("alphaLc = %q, %v; want no system", s, ok)
 	}
 }
+
+// TestAutonumber_PowerPointAlphabetEnds checks the last letters of the
+// alphabets and their wrap against PowerPoint's print of the ea-alpha-wrap
+// probe.
+func TestAutonumber_PowerPointAlphabetEnds(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		system string
+		from   int
+		want   string
+	}{
+		{"arabic2", 390, "ضضضضضضضضضضضضضض غغغغغغغغغغغغغغ ظظظظظظظظظظظظظظ أ"},
+		{"arabic2", 1174, "ضضضضضضضضضضضضضض غغغغغغغغغغغغغغ ظظظظظظظظظظظظظظ أ"},
+		{"hindiAlpha1", 28, "ल ळ व श ष स ह कक"},
+		{"thaiAlpha", 780, "กกกกกกกกกกกกกกกกกกกก ก ข ค"},
+	} {
+		n := len(strings.Fields(tc.want))
+		got := make([]string, 0, n)
+		for i := range n {
+			s, _ := Autonumber(tc.from+i, tc.system)
+			got = append(got, s)
+		}
+		if g := strings.Join(got, " "); g != tc.want {
+			t.Errorf("%s from %d:\n got %s\nwant %s", tc.system, tc.from, g, tc.want)
+		}
+	}
+}

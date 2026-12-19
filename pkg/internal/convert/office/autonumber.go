@@ -32,11 +32,11 @@ import (
 //
 // The alphabetic systems write the nth letter of their alphabet, then,
 // past its end, the letter once more for each pass through it
-// ([powerPointLetters]): arabic1 and arabic2 Word's arabicAlpha and
-// arabicAbjad, thaiAlpha Word's thaiLetters, hindiAlpha the sixteen
-// Devanagari vowels अ to औ, without Word's अं and अः, hindiAlpha1 the
-// consonants क to ह without the nukta letters ऩ, ऱ and ऴ, which Word's
-// set holds. hebrew2 writes the nth of the 22 letters after one ת for
+// ([powerPointLetters]): arabic1 Word's arabicAlpha, arabic2 Word's
+// arabicAbjad with its last two letters swapped, thaiAlpha Word's
+// thaiLetters, hindiAlpha the sixteen Devanagari vowels अ to औ, without
+// Word's अं and अः, hindiAlpha1 the consonants क to ह without the nukta
+// letters ऩ, ऱ and ऴ, which Word's set holds. hebrew2 writes the nth of the 22 letters after one ת for
 // each pass, where Word's hebrew2 writes the ת after the letter. The
 // clause leaves them open past the alphabet's end.
 //
@@ -118,7 +118,7 @@ func powerPointLetters(n int, system string) string {
 	case "arabic1":
 		set, wrap = repeatingSets["arabicAlpha"], 392
 	case "arabic2":
-		set, wrap = repeatingSets["arabicAbjad"], 392
+		set, wrap = powerPointAbjad, 392
 	case "hebrew2":
 		set, wrap = hebrewLetters, 392
 	case "hindiAlpha":
@@ -134,9 +134,18 @@ func powerPointLetters(n int, system string) string {
 	return strings.Repeat(letter, passes+1)
 }
 
-// The Devanagari alphabets of hindiAlpha and hindiAlpha1, as PowerPoint
-// prints them.
+// The Devanagari alphabets of hindiAlpha and hindiAlpha1, and the abjad
+// order of arabic2, as PowerPoint prints them: the abjad ends غ ظ, where
+// Word's arabicAbjad ends ظ غ.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: ea-alpha-wrap prints in PowerPoint arabic2Minus at 390,
+//     391 and 392 as 14 times ض, غ and ظ, and the same at 782 to 784 and
+//     1174 to 1176; hindiAlpha1Period at 25 to 35 as म य र ल ळ व श ष स ह
+//     कक.
 var (
 	powerPointHindiVowels     = runeRange(0x0905, 0x0914)
 	powerPointHindiConsonants = slices.DeleteFunc(runeRange(0x0915, 0x0939), func(s string) bool { return s == "ऩ" || s == "ऱ" || s == "ऴ" })
+	powerPointAbjad           = runes(0x0623, 0x0628, 0x062C, 0x062F, 0x0647, 0x0648, 0x0632, 0x062D, 0x0637, 0x064A, 0x0643, 0x0644, 0x0645, 0x0646, 0x0633, 0x0639, 0x0641, 0x0635, 0x0642, 0x0631, 0x0634, 0x062A, 0x062B, 0x062E, 0x0630, 0x0636, 0x063A, 0x0638)
 )
