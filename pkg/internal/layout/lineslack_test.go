@@ -167,3 +167,23 @@ func TestTableCell_WriterCellLineSpacing(t *testing.T) {
 		})
 	}
 }
+
+// TestTableCell_WriterCellMarginOut sizes a cell without the bottom
+// margin of its last block under Options.CellMarginOut, that margin
+// collapsed with the bottom margin of the block it ends in, and keeps the
+// margins between its blocks.
+func TestTableCell_WriterCellMarginOut(t *testing.T) {
+	cellH := func(out bool) float64 {
+		mb := func(v float64) func(*css.Style) { return func(s *css.Style) { s.Margin[css.Bottom] = css.Pts(v) } }
+		first := el(sty(width(4), mb(3)), txt(sty(), "a"))
+		// The last paragraph ends a list whose own margin is smaller.
+		last := el(sty(mb(2)), el(sty(width(4), mb(5)), txt(sty(), "b")))
+		c := part(css.TableCell, nil, first, last)
+		c.ID = "c"
+		return runWith(t, doc(table(nil, tr(nil, c))), Options{Page: page(40, 100), CellMarginOut: out}).Extents["c"].Height
+	}
+	kept, out := cellH(false), cellH(true)
+	if !near(kept-out, 5) {
+		t.Errorf("cell %v under the option, %v without: want the last 5 pt margin left out alone", out, kept)
+	}
+}

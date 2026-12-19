@@ -74,6 +74,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		ulTrailSpace:       setBool(configSet(pkg.Settings), "MsWordUlTrailSpace", false),
 		noLineGap:          !externalLeading(pkg.Settings),
 		cellLineSpacing:    cellLineSpacing(pkg.Settings),
+		cellMarginOut:      cellMarginOut(pkg.Settings),
 		printerMetrics:     printerMetrics(pkg.Settings),
 		spaceMax:           !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
 		noTopAtStart:       !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
@@ -166,7 +167,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Fallback:       text.FallbackLibreOffice,
 			Image:          b.loadPicture,
 			NoLineGap:      b.noLineGap,
-			CellSlackOut:   true, CellLineSpacing: b.cellLineSpacing,
+			CellSlackOut:   true, CellLineSpacing: b.cellLineSpacing, CellMarginOut: b.cellMarginOut,
 			PrinterMetrics: b.printerMetrics,
 			MaxPages:       opts.MaxPages,
 			Logger:         opts.Logger,
@@ -447,6 +448,24 @@ func configSet(settings *odf.Element) *odf.Element {
 func cellLineSpacing(settings *odf.Element) bool {
 	set := configSet(settings)
 	return setBool(set, "AddParaSpacingToTableCells", set == nil) && setBool(set, "AddParaLineSpacingToTableCells", set == nil)
+}
+
+// cellMarginOut reports whether Writer leaves the bottom margin of a table
+// cell's last paragraph or table out of the cell
+// ([layout.Options.CellMarginOut]): when the document states
+// AddParaSpacingToTableCells false or a set of compatibility options that
+// leaves it out (SwFlowFrame::CalcAddLowerSpaceAsLastInTableCell,
+// SwXMLImport::SetConfigurationSettings).
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a one-cell table
+//     whose paragraph has a 0.5 cm bottom margin ends 0.5 cm higher under
+//     a set of options that leaves the item out than under the item true
+//     or without settings.
+func cellMarginOut(settings *odf.Element) bool {
+	set := configSet(settings)
+	return set != nil && !setBool(set, "AddParaSpacingToTableCells", false)
 }
 
 // externalLeading reports whether Writer adds each face's external

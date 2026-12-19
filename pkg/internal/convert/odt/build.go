@@ -210,6 +210,9 @@ type builder struct {
 	// does when the settings leave its external leading out
 	// ([externalLeading]).
 	noLineGap bool
+	// cellMarginOut leaves the bottom margin of a table cell's last block
+	// out of the cell ([cellMarginOut]).
+	cellMarginOut bool
 	// cellLineSpacing adds under a table cell's last paragraph the space
 	// Writer gives its proportional line spacing ([cellLineSpacing]).
 	cellLineSpacing bool

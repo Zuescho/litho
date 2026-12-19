@@ -978,6 +978,12 @@ func (e *engine) layoutCell(td *tableData, c *box, cbw, fixedH float64) {
 		// start or the end of its content (HTML Standard, 15.3.3).
 		mc.strut.quirky = 0
 	}
+	if e.opts.CellMarginOut {
+		// Writer gives the cell's last paragraph or table its bottom
+		// margin only under AddParaSpacingToTableCells
+		// (SwFlowFrame::CalcAddLowerSpaceAsLastInTableCell).
+		mc.strut = strut{}
+	}
 	end += mc.strut.sum()
 	mc.commitEnd(end)
 	end = max(end, own.bottom(), c.contentY())

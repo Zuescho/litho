@@ -190,6 +190,51 @@ func TestConvert_CellLineSpacing(t *testing.T) {
 	}
 }
 
+// TestConvert_CellMarginOut ends a table cell after its last paragraph's
+// bottom margin without settings or under AddParaSpacingToTableCells
+// true, and before it under the item false or a set of options that
+// leaves it out.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a one-cell table
+//     of a 12 pt paragraph with a 0.5 cm bottom margin ends 0.5 cm higher
+//     under settings that leave the item out than under the item true.
+func TestConvert_CellMarginOut(t *testing.T) {
+	auto := `<style:style style:name="M" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="0.5cm"/></style:style>`
+	body := `<table:table table:name="T"><table:table-column/><table:table-row><table:table-cell office:value-type="string">` +
+		`<text:p text:style-name="M">a</text:p></table:table-cell></table:table-row></table:table><text:p>b</text:p>`
+	leading := configItem("AddExternalLeading", true)
+	on, off := leading+configItem("AddParaSpacingToTableCells", true), leading+configItem("AddParaSpacingToTableCells", false)
+	cases := []struct {
+		name   string
+		items  *string
+		margin bool
+	}{
+		{"no settings", nil, true},
+		{"item true", &on, true},
+		{"item false", &off, false},
+		{"item left out", &leading, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			res := convertDoc(t, withSettings(doc{contentAuto: auto, body: body}.flat(), tc.items), office.Options{})
+			ls := lines(res.Pages[0])
+			if len(ls) != 2 {
+				t.Fatalf("lines = %+v, want 2", ls)
+			}
+			// A 12 pt Liberation Serif line, with the face's line gap.
+			want := 13.79
+			if tc.margin {
+				want += 0.5 * 72 / 2.54
+			}
+			if got := ls[1].y - ls[0].y; !near(got, want, 0.06) {
+				t.Errorf("cell to next line %.2f, want %.2f", got, want)
+			}
+		})
+	}
+}
+
 // TestConvert_IndexWithoutMarks prints an alphabetical index or a
 // bibliography of a document that holds no mark of its kind as its title
 // alone when the indexes are updated, as Writer updates it, and keeps the

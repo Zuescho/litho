@@ -858,7 +858,7 @@ func (f *pageFlow) measure(g *hfGeom, pages int) float64 {
 	box := &layout.Node{Kind: layout.Element, Style: st, ID: "odt-hf-measure", Children: nodes}
 	res, err := layout.Layout(f.b.ctx, wrap(box), f.b.fonts, layout.Options{
 		Page: layout.PageBox{Width: g.w + 2, Height: office.MaxPageSide}, MaxPages: maxSubLayoutPages,
-		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, PrinterMetrics: f.b.printerMetrics,
+		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, CellMarginOut: f.b.cellMarginOut, PrinterMetrics: f.b.printerMetrics,
 	})
 	defer res.Release()
 	if err != nil {
@@ -940,7 +940,7 @@ func (f *pageFlow) marginContent(info layout.PageInfo, pages int) []typeset.Frag
 	}
 	opts := layout.Options{
 		Page: layout.PageBox{Width: e.box.Width, Height: pageH}, MaxPages: maxSubLayoutPages,
-		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, PrinterMetrics: f.b.printerMetrics,
+		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, CellMarginOut: f.b.cellMarginOut, PrinterMetrics: f.b.printerMetrics,
 	}
 	front := f.hfFront
 	f.hfFront = nil
@@ -1073,7 +1073,7 @@ func (f *pageFlow) hfExclusions(g *pageGeom) *[]layout.PageExclusion {
 	}
 	res, err := layout.Layout(f.b.ctx, rn, f.b.fonts, layout.Options{
 		Page: layout.PageBox{Width: g.box.Width, Height: g.box.Height}, MaxPages: maxSubLayoutPages,
-		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, PrinterMetrics: f.b.printerMetrics,
+		Image: f.b.loadPicture, Fallback: text.FallbackLibreOffice, NoLineGap: f.b.noLineGap, CellSlackOut: true, CellLineSpacing: f.b.cellLineSpacing, CellMarginOut: f.b.cellMarginOut, PrinterMetrics: f.b.printerMetrics,
 	})
 	defer res.Release()
 	if err != nil {

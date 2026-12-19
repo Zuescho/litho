@@ -416,6 +416,24 @@ type Options struct {
 	// proportional line spacing adds under that line, as Writer sizes the
 	// cells of a text document. Off, the room counts.
 	CellSlackOut bool
+	// CellMarginOut sizes a table cell without the bottom margin of its
+	// last block, collapsed with those of the blocks it ends in, as
+	// Writer sizes the cells of a text document whose settings leave
+	// AddParaSpacingToTableCells out.
+	//
+	// # Corpus evidence
+	//
+	//   - probe, odt: through gotenberg/gotenberg:9.15.0, under settings
+	//     that leave AddParaSpacingToTableCells out a one-cell table ends
+	//     0.5 cm higher when its last paragraph has a 0.5 cm bottom
+	//     margin, whether that paragraph follows others (whose margins
+	//     stay), is a list item or is empty, with the cell's padding or
+	//     without; a nested table drops its own 0.4 cm bottom margin and
+	//     its cell its paragraph's; a row of two cells drops the larger of
+	//     their margins; a header's table drops it too; a row of a minimum
+	//     height its content passes ends higher, one of an exact height
+	//     does not move. Under the item true all keep the margin.
+	CellMarginOut bool
 	// CellLineSpacing adds under such a cell's last paragraph the space
 	// Writer gives its proportional line spacing in place of the room,
 	// as it does under AddParaLineSpacingToTableCells.
