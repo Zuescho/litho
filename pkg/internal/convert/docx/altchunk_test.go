@@ -693,6 +693,25 @@ func TestAltChunk_TableAfterList(t *testing.T) {
 	}
 }
 
+// TestAltChunk_WebHeadings checks that the h1 to h4 of a chunk in a
+// document with no heading style print in Times New Roman bold of 24, 18,
+// 13.5 and 12 points, and a lower heading keeps its size by level.
+func TestAltChunk_WebHeadings(t *testing.T) {
+	t.Parallel()
+	b := htmlChunk(t, "<h1>One</h1><h2>Two</h2><h3>Three</h3><h4>Four</h4><h5>Five</h5>", nil)
+	for _, tc := range []struct {
+		text  string
+		times bool
+		size  float64
+	}{{"One", true, 24}, {"Two", true, 18}, {"Three", true, 13.5}, {"Four", true, 12}, {"Five", false, 10}} {
+		st := runWith(t, b.root, tc.text).Style
+		times := len(st.FontFamilies) > 0 && st.FontFamilies[0] == "Times New Roman"
+		if times != tc.times || st.FontSize != tc.size || st.FontWeight < 700 {
+			t.Errorf("%s: %v %v points, weight %v; want Times New Roman %v, %v points, bold", tc.text, st.FontFamilies, st.FontSize, st.FontWeight, tc.times, tc.size)
+		}
+	}
+}
+
 // TestAltChunk_NamesItsOwnDocument checks that a chunk whose part is the
 // document that imports it is left out with a warning, not imported
 // again and again.

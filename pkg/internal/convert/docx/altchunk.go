@@ -575,9 +575,11 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 
 // headingPara returns the paragraph and run properties of an HTML heading
 // of the given level: the document's own heading style where it defines
-// one, else bold text of a size by level, outlined to its level, as the
-// heading style Word's import adds would outline it, with Word's
-// automatic 14 points before and after, as a p has ([webSpacing]).
+// one, else bold text outlined to its level, as the heading style Word's
+// import adds would outline it, with Word's automatic 14 points before
+// and after, as a p has ([webSpacing]): an h1, h2, h3 or h4 in Times New
+// Roman of 24, 18, 13.5 and 12 points ([webHeadingSizes]), a lower one of
+// a size by level.
 //
 // # Corpus evidence
 //
@@ -590,13 +592,32 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 //     PDF outline every heading of its chunk at its level and page: its
 //     h3 and four h1 at the top, three h2 under the second h1, an h4
 //     under the last and two h5 under that.
+//   - probe, docx: altchunk-next-h1-none-norule.docx and
+//     altchunk-open-edges.docx, printed by Word for the web: in a
+//     document that defines no heading style, a chunk's h1 prints in
+//     Times New Roman bold 24, its h2 18 and its h3 13.5, and
+//     altchunk-open-later.docx its h4 12;
+//     altchunk-next-h1-none-rule.docx prints an h1 of a 20pt rule in
+//     Times New Roman bold 20.
 func (hb *htmlBody) headingPara(level int) (pPr, rPr []*ooxml.Element) {
 	if id := hb.headingStyle(level); id != "" {
 		return []*ooxml.Element{hb.el("pStyle", "val", id)}, nil
 	}
-	return []*ooxml.Element{hb.el("outlineLvl", "val", strconv.Itoa(level-1))},
-		[]*ooxml.Element{hb.el("b"), hb.el("sz", "val", strconv.Itoa(max(20, 40-4*level)))}
+	pPr = []*ooxml.Element{hb.el("outlineLvl", "val", strconv.Itoa(level-1))}
+	if level <= len(webHeadingSizes) {
+		sz := strconv.Itoa(webHeadingSizes[level-1])
+		return pPr, []*ooxml.Element{
+			hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"),
+			hb.el("b"), hb.el("sz", "val", sz), hb.el("szCs", "val", sz),
+		}
+	}
+	return pPr, []*ooxml.Element{hb.el("b"), hb.el("sz", "val", strconv.Itoa(max(20, 40-4*level)))}
 }
+
+// webHeadingSizes are the sizes in half points of the h1 to h4 Word's
+// import prints in Times New Roman bold where the document gives them no
+// style of its own.
+var webHeadingSizes = [...]int{48, 36, 27, 24}
 
 // headingStyle returns the id of the document's paragraph style named
 // "heading n", the least id of several, "" for none.
