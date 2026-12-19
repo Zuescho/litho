@@ -32,3 +32,18 @@ func TestGroupFx_FitsItsCost(t *testing.T) {
 		t.Errorf("backdropFx is %d bytes, past its cost of %d", size, backdropCost)
 	}
 }
+
+// lineBoxClass is the size class of the Go allocator a [lineBox] stays
+// within, in bytes: the next class is 320.
+const lineBoxClass = 288
+
+// TestLineBox_FitsItsSizeClass locks a line box within [lineBoxClass]
+// bytes. Every line of every document allocates one: a line box of 289
+// bytes takes 320, a tenth more for each line. What few lines need goes
+// into the padding between the fields or behind a pointer.
+func TestLineBox_FitsItsSizeClass(t *testing.T) {
+	t.Parallel()
+	if size := unsafe.Sizeof(lineBox{}); size > lineBoxClass {
+		t.Errorf("lineBox is %d bytes, past its size class of %d: pack a field into the padding or move it behind a pointer", size, lineBoxClass)
+	}
+}

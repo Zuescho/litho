@@ -83,8 +83,8 @@ type lineBox struct {
 	// the linked inline box the line begins inside, begun on an earlier
 	// line; 0 for none. fieldBreak reports a line that a forced break
 	// ends right after such a box, a field that wrapped.
-	fieldPitch float64
 	fieldBreak bool
+	fieldPitch float64
 	// brk is the forced break that ends a line holding nothing else,
 	// whose css.Office.RunLine sizes the line; nil for any other line.
 	brk *box
