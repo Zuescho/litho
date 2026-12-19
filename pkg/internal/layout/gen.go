@@ -793,6 +793,7 @@ func (e *engine) genMarker(n *Node, b *box, ctx genCtx, ordinal int, inside bool
 	st := b.st
 	var pic *Picture
 	var label, alt string
+	var parts []markerPart
 	// authored is set for a marker of authored text whose Alt names what
 	// its characters stand for.
 	authored := false
@@ -812,6 +813,9 @@ func (e *engine) genMarker(n *Node, b *box, ctx genCtx, ordinal int, inside bool
 		}
 		label, alt = sb.String(), m.Alt
 		authored = pic == nil && alt != ""
+		if pic == nil && !e.opts.BrowserRules {
+			parts = markerParts(m, st)
+		}
 		if pic != nil && alt == "" {
 			alt = label
 		}
@@ -864,11 +868,20 @@ func (e *engine) genMarker(n *Node, b *box, ctx genCtx, ordinal int, inside bool
 			var prev rune
 			label = transform(label, st.TextTransform, b.lang, &prev)
 		}
-		b.outside = &markerBox{text: label, picture: pic, elem: markerElem, st: st, boxW: boxW, symbol: symbol}
+		b.outside = &markerBox{text: label, parts: parts, picture: pic, elem: markerElem, st: st, boxW: boxW, symbol: symbol}
 		return ctx
 	}
 	mctx := ctx
 	mctx.elem = markerElem
+	if parts != nil {
+		for _, pt := range parts {
+			m := e.newBox(nil, e.markerOf(pt.st, cascaded), kindText, mctx)
+			m.text = pt.text
+			m.inline, m.marker, m.parent = true, true, b
+			b.kids = append(b.kids, m)
+		}
+		return ctx
+	}
 	var m *box
 	switch {
 	case pic != nil:
@@ -886,6 +899,23 @@ func (e *engine) genMarker(n *Node, b *box, ctx genCtx, ordinal int, inside bool
 	m.parent = b
 	b.kids = append(b.kids, m)
 	return ctx
+}
+
+// markerParts returns the runs of the text nodes of the Office marker m
+// of style st when any of them takes a style other than st, as a label
+// whose characters take the typefaces of their font slots does; nil when
+// every one is in st.
+func markerParts(m *Node, st *css.Style) []markerPart {
+	if !slices.ContainsFunc(m.Children, func(c *Node) bool { return c.Kind == Text && c.Style != nil && c.Style != st }) {
+		return nil
+	}
+	parts := make([]markerPart, 0, len(m.Children))
+	for _, c := range m.Children {
+		if c.Kind == Text && c.Text != "" {
+			parts = append(parts, markerPart{text: c.Text, st: cmp.Or(c.Style, st)})
+		}
+	}
+	return parts
 }
 
 // listNumbering returns the ListNumbering attribute (ISO 32000-1, 14.8.5.5,

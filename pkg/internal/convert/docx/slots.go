@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
+	"github.com/gotenberg/litho/pkg/internal/layout"
 )
 
 // fontSlot is the w:rFonts slot a character of a run is set in (ECMA-376
@@ -119,6 +120,9 @@ func latin1Chinese(r rune) bool {
 type runSlots struct {
 	hAnsi, eastAsia string
 	hint, chinese   bool
+	// enclosed sets the circled numbers ① to ⑳ in the East Asian slot, as
+	// Word sets the number of a decimalEnclosedCircle label ([labelSlots]).
+	enclosed bool
 }
 
 // slotsOf returns the slots of run properties props: none where every
@@ -140,14 +144,18 @@ func slotsOf(props runProps) runSlots {
 		s.eastAsia = ea
 	}
 	s.hint = f.hint == "eastAsia"
-	s.chinese = props.langEastAsia != nil && strings.HasPrefix(strings.ToLower(*props.langEastAsia), "zh")
+	s.chinese = langIs(props.langEastAsia, "zh")
 	return s
 }
 
 // of returns the slot r is set in, the ASCII one for a slot that names
 // the ASCII typeface.
 func (s runSlots) of(r rune) fontSlot {
-	switch sl := wordSlot(r, s.hint, s.chinese); {
+	sl := wordSlot(r, s.hint, s.chinese)
+	if s.enclosed && r >= 0x2460 && r <= 0x2473 {
+		sl = slotEastAsia
+	}
+	switch {
 	case sl == slotHAnsi && s.hAnsi != "", sl == slotEastAsia && s.eastAsia != "":
 		return sl
 	}
@@ -183,6 +191,85 @@ func (s runSlots) span(t string) (fontSlot, int) {
 func joinsPrevious(r rune) bool {
 	return unicode.In(r, unicode.Mn, unicode.Me, unicode.Mc, unicode.Variation_Selector) ||
 		r == '‌' || r == '‍' || r >= 0x1f3fb && r <= 0x1f3ff
+}
+
+// labelSlots returns the slots of a list label of run properties props
+// (its paragraph mark's, merged with its level's) and number format
+// format. Word sets a label's characters as it sets a run's, with two
+// differences:
+//
+//   - an East Asian slot the label leaves unnamed takes MS Mincho unless
+//     the label's East Asian language is Chinese or Korean, where a run
+//     sets those characters in its ASCII typeface;
+//   - the numbers of decimalEnclosedCircle, ① to ⑳, are East Asian text,
+//     whatever the hint (decimalEnclosedCircleChinese's are not).
+//
+// # Corpus evidence
+//
+//   - probe, docx: enclosed-face prints the 64 decimalEnclosedCircle
+//     labels of Calibri, Arial, Times New Roman and MS Mincho, with and
+//     without hint eastAsia and w:lang eastAsia ja-JP, in MS Mincho where
+//     no East Asian typeface is named and in MS Gothic where it is, their
+//     period in the ASCII typeface; the bullets ○, ※, Ⅰ and ★ under hint
+//     eastAsia in MS Mincho where none is named, in MS Gothic where it is,
+//     and without the hint in the high ANSI typeface (or a fallback where
+//     it lacks the character); its running text in the same runs keeps ①
+//     and ○ in Calibri under the hint.
+//   - probe, docx: ea-numbering prints decimalEnclosedCircle ① to ⑳ in MS
+//     Mincho, the run's East Asian typeface, and decimalEnclosedCircleChinese
+//     ① and ② in Calibri, its ASCII and high ANSI one.
+//   - litho/docx, libreoffice/docx, openxmlsdk/docx, poi/docx: no label
+//     of East Asian text leaves its East Asian typeface unnamed, nor does
+//     any run of East Asian text.
+func labelSlots(props runProps, format string) runSlots {
+	if strings.TrimSpace(props.fonts.eastAsia) == "" && !chineseOrKorean(props.langEastAsia) {
+		props.fonts.eastAsia = "MS Mincho"
+	}
+	s := slotsOf(props)
+	s.enclosed = format == "decimalEnclosedCircle"
+	return s
+}
+
+// chineseOrKorean reports an East Asian language of Chinese or Korean
+// text, whose default East Asian typeface no print shows.
+func chineseOrKorean(lang *string) bool {
+	return langIs(lang, "zh") || langIs(lang, "ko")
+}
+
+// langIs reports whether the BCP 47 tag lang names the language code, in
+// any case, without allocating.
+func langIs(lang *string, code string) bool {
+	if lang == nil || len(*lang) < len(code) || !strings.EqualFold((*lang)[:len(code)], code) {
+		return false
+	}
+	return len(*lang) == len(code) || (*lang)[len(code)] == '-' || (*lang)[len(code)] == '_'
+}
+
+// slotNodes returns the text nodes of t in style st, one per stretch of
+// characters of one slot ([runSlots.span]), each in its slot's typeface.
+func (d *document) slotNodes(st *css.Style, t string, s runSlots) []*layout.Node {
+	var out []*layout.Node
+	var hSt, eaSt *css.Style
+	for t != "" {
+		sl, n := s.span(t)
+		ns := st
+		switch sl {
+		case slotHAnsi:
+			if hSt == nil {
+				hSt = d.slotStyle(st, s.hAnsi)
+			}
+			ns = hSt
+		case slotEastAsia:
+			if eaSt == nil {
+				eaSt = d.slotStyle(st, s.eastAsia)
+			}
+			ns = eaSt
+		case slotASCII:
+		}
+		out = append(out, &layout.Node{Kind: layout.Text, Style: ns, Text: t[:n]})
+		t = t[n:]
+	}
+	return out
 }
 
 // slotStyle returns the style of st whose first family is face.

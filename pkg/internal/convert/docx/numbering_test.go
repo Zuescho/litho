@@ -2,6 +2,7 @@ package docx
 
 import (
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -114,6 +115,44 @@ func TestNumbering_Labels(t *testing.T) {
 	}
 	if items[8].Numbering != typeset.NumberingDisc || items[1].Numbering != typeset.NumberingLowerAlpha {
 		t.Errorf("bullet numbering %d, letter %d", items[8].Numbering, items[1].Numbering)
+	}
+}
+
+// TestNumbering_LabelSlots sets a label's characters in the typefaces of
+// their slots, as Word prints them: the number of decimalEnclosedCircle
+// and a bullet under hint eastAsia in the East Asian typeface, MS Mincho
+// where none is named.
+func TestNumbering_LabelSlots(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		format, text, rpr string
+		// want is the label's text nodes, each its text and first face.
+		want []string
+	}{
+		{"decimalEnclosedCircle", "%1.", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>`, []string{"③", "MS Mincho", ".", "Calibri"}},
+		{"decimalEnclosedCircle", "%1", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="MS Gothic"/>`, []string{"③", "MS Gothic"}},
+		{"decimalEnclosedCircleChinese", "%1", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>`, []string{"③", "Calibri"}},
+		{"bullet", "○", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:hint="eastAsia"/>`, []string{"○", "MS Mincho"}},
+		{"bullet", "○", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>`, []string{"○", "Calibri"}},
+		{"bullet", "○", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:hint="eastAsia"/><w:lang w:eastAsia="zh-CN"/>`, []string{"○", "Calibri"}},
+		{"decimal", "%1.", `<w:rFonts w:ascii="Calibri" w:hAnsi="Calibri"/>`, []string{"3.", "Calibri"}},
+	} {
+		numbering := `<w:numbering ` + nsDecl + `><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="3"/><w:numFmt w:val="` + tc.format +
+			`"/><w:lvlText w:val="` + tc.text + `"/><w:pPr><w:ind w:left="720" w:hanging="360"/></w:pPr><w:rPr>` + tc.rpr +
+			`</w:rPr></w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`
+		b := build(t, `<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>item</w:t></w:r></w:p>`,
+			map[string]string{"word/numbering.xml": numbering})
+		items := role(b.root, "LI")
+		if len(items) != 1 || items[0].Marker == nil {
+			t.Fatalf("%s %s: no label", tc.format, tc.rpr)
+		}
+		var got []string
+		for _, n := range items[0].Marker.Children {
+			got = append(got, n.Text, n.Style.FontFamilies[0])
+		}
+		if !slices.Equal(got, tc.want) {
+			t.Errorf("%s %s: %q, want %q", tc.format, tc.rpr, got, tc.want)
+		}
 	}
 }
 

@@ -61,6 +61,22 @@ func TestRunSlots_OneSlotAllocatesNothing(t *testing.T) {
 	}
 }
 
+// TestLabelSlots_OneSlotAllocatesNothing finds a label of one slot, under
+// an East Asian language and with no East Asian typeface, without
+// allocating.
+func TestLabelSlots_OneSlotAllocatesNothing(t *testing.T) {
+	lang := "ja-JP"
+	props := runProps{fonts: fontSpec{ascii: "Calibri", hAnsi: "Calibri"}, langEastAsia: &lang}
+	if n := testing.AllocsPerRun(100, func() {
+		s := labelSlots(props, "decimal")
+		if sl, n := s.span("12."); sl != slotASCII || n != 3 {
+			t.Fatalf("span %d %d", sl, n)
+		}
+	}); n != 0 {
+		t.Errorf("%v allocations", n)
+	}
+}
+
 // TestRunSlots_ClustersKept keeps a combining mark, a joiner and a
 // variation selector in the slot of the character before them.
 func TestRunSlots_ClustersKept(t *testing.T) {

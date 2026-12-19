@@ -436,7 +436,11 @@ func (b *box) inColumn() bool { return b.monoCol || b.colPin() > 0 }
 
 // markerBox is the outside marker of a list item (CSS 2.1, 12.5).
 type markerBox struct {
-	text    string
+	text string
+	// parts are the runs of text, each in a style of its own, of an
+	// Office marker whose text nodes differ in style ([markerParts]); nil
+	// for a marker of one style, st.
+	parts   []markerPart
 	picture *Picture
 	elem    *typeset.StructElem
 	// st is the marker's style: the ::marker's, else the item's.
@@ -458,6 +462,12 @@ type markerBox struct {
 	width  float64
 	ascent float64
 	placed bool
+}
+
+// markerPart is a run of a marker's text in a style of its own.
+type markerPart struct {
+	text string
+	st   *css.Style
 }
 
 // contentX returns the left edge of the content box.

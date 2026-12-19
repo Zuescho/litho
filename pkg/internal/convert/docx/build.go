@@ -1277,6 +1277,9 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	ms := &mv
 	d.applyRun(ms, mr, 0)
 	ms.LineHeight = st.LineHeight
+	// slots are the typefaces of the label's characters ([labelSlots]);
+	// a label of a symbol face keeps the mark's faces.
+	var slots runSlots
 	if fam := d.families(mr); len(fam) > 0 {
 		if mapped, drop := mapSymbolText(label, fam[0]); drop {
 			label = mapped
@@ -1284,6 +1287,21 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 			// The label's line stands as tall as Word sets it in the
 			// symbol face it names.
 			ms.LabelAscent, _ = symbolfont.OfficeAscent(fam[0])
+		} else {
+			slots = labelSlots(mr, lv.format)
+		}
+	}
+	// A label of one slot takes its typeface; one of more is a text node
+	// per slot.
+	split := false
+	if slots.split() && label != "" {
+		switch sl, n := slots.span(label); {
+		case n < len(label):
+			split = true
+		case sl == slotHAnsi:
+			ms.FontFamilies = append([]string{slots.hAnsi}, ms.FontFamilies...)
+		case sl == slotEastAsia:
+			ms.FontFamilies = append([]string{slots.eastAsia}, ms.FontFamilies...)
 		}
 	}
 	pst.Display = css.ListItem
@@ -1301,6 +1319,18 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	labelW := func() float64 { return d.textWidth(label, ms) }
 	labelKids := func(shared *css.Style, text string) []*layout.Node {
 		return []*layout.Node{{Kind: layout.Text, Style: shared, Text: text}}
+	}
+	if split {
+		labelW = func() float64 {
+			w := 0.0
+			for _, k := range d.slotNodes(ms, label, slots) {
+				w += d.textWidth(k.Text, k.Style)
+			}
+			return w
+		}
+		labelKids = func(shared *css.Style, text string) []*layout.Node {
+			return d.slotNodes(shared, text, slots)
+		}
 	}
 	if lv.pic != nil && label != "" {
 		pw, pk := bulletPicture(lv, ms)
@@ -1345,7 +1375,24 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	}
 	pst.ListStylePosition = css.Inside
 	shared := d.share(ms)
-	n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: labelKids(shared, label+suffix)}
+	kids := labelKids(shared, label+suffix)
+	if suffix == " " && d.settings.compat >= 14 {
+		// Word 2010 and later set the space after a label in Arial, in
+		// the label's size, weight and slant, whatever its typeface.
+		//
+		// # Corpus evidence
+		//
+		//   - litho/docx numbering-suffix-alignment, numbering-headings and
+		//     sections-page-numbers (compatibilityMode 15) and
+		//     libreoffice/docx ooxmlexport/chtoutline (14): every space
+		//     after a label prints in Arial or Arial Bold, 0.278 em wide,
+		//     after labels of Calibri, Cambria Bold and PMingLiU.
+		//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/bookmark/bookmark.docx
+		//     (no compatibilityMode): the space prints in the label's Times
+		//     New Roman.
+		kids = append(labelKids(shared, label), &layout.Node{Kind: layout.Text, Style: d.slotStyle(shared, "Arial"), Text: suffix})
+	}
+	n.Marker = &layout.Node{Kind: layout.Element, Style: shared, Children: kids}
 }
 
 // bulletPicture returns the width and the node of the picture bullet of

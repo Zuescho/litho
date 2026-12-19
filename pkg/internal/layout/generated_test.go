@@ -96,6 +96,26 @@ func TestListMarkers_MarkerStyleColour(t *testing.T) {
 		"________________________________________\n")
 }
 
+// TestListMarkers_TextRunsInTheirStyles draws each text node of an Office
+// marker in its own style, inside and outside the item, as a label whose
+// characters take the typefaces of their font slots needs.
+func TestListMarkers_TextRunsInTheirStyles(t *testing.T) {
+	ms := sty(fg(css.Color{R: 1, A: 1}))
+	black := sty(fg(css.Color{A: 1}))
+	for _, pos := range []css.ListStylePosition{css.Inside, css.Outside} {
+		st := sty(display(css.ListItem), func(s *css.Style) { s.ListStylePosition = pos })
+		li := el(st, txt(st, "x"))
+		li.Marker = el(ms, txt(ms, "M"), txt(black, "M"))
+		root := doc(li)
+		if pos == css.Outside {
+			root = doc(el(sty(padding(0, 0, 0, 20)), li))
+		}
+		// The red M, the black M, then the item's x.
+		row := "RRRRRRRRRRKKKKKKKKKKKKKKKKKKKK__________\n"
+		assertPixels(t, run(t, root, page(40, 20)), 1, "\n"+strings.Repeat(row, 10)+strings.Repeat(strings.Repeat("_", 40)+"\n", 10))
+	}
+}
+
 func TestListMarkers_InlineListItem(t *testing.T) {
 	st := inlineSty(display(css.InlineListItem), func(s *css.Style) { s.ListStyleType = css.Decimal })
 	a := el(st, txt(st, "a"))
