@@ -53,12 +53,20 @@ type chunkCSS struct {
 	auth, base, cells *css.Computed
 }
 
+// maxCarriedSheets caps the style sheets the HTML chunks of a document
+// hand on to the chunks after them. Anti-DoS guard, not spec-mandated:
+// each later chunk's cascade reads them all, and a document may hold any
+// number of chunks; past it a chunk's rules stay with it.
+const maxCarriedSheets = 64
+
 // importedStyles is what Word's import of the HTML chunks of a document
-// makes document styles of: the style rules of the first chunk that
-// select p, a heading or a class alone (rules), and the id of the
-// document's own Normal (Web) paragraph style, "" for none.
+// makes document styles of: the style rules of the chunks so far that
+// defined a style (rules), the style keys defined ("p", "h2", ".note"),
+// and the id of the document's own Normal (Web) paragraph style, "" for
+// none.
 type importedStyles struct {
 	rules []css.Sheet
+	keys  map[string]bool
 	web   string
 }
 
@@ -67,21 +75,16 @@ type importedStyles struct {
 // n) or a class.
 func wordStyleKeys(keys []string) bool {
 	for _, k := range keys {
-		if k != "p" && !strings.HasPrefix(k, ".") && (len(k) != 2 || k[0] != 'h' || k[1] < '1' || k[1] > '6') {
+		if k != "p" && !strings.HasPrefix(k, ".") && !headingKey(k) {
 			return false
 		}
 	}
 	return true
 }
 
-// pRule reports whether keys are those of a rule that selects p alone.
-func pRule(keys []string) bool {
-	for _, k := range keys {
-		if k != "p" {
-			return false
-		}
-	}
-	return len(keys) > 0
+// headingKey reports whether k is the style key of a heading, h1 to h6.
+func headingKey(k string) bool {
+	return len(k) == 2 && k[0] == 'h' && k[1] >= '1' && k[1] <= '6'
 }
 
 // chunkCascade computes the styling of the HTML chunk root, nil when it
@@ -91,15 +94,16 @@ func pRule(keys []string) bool {
 // Word's import is not a print: the sheets are read for a screen, as the
 // chunk shows in Word.
 //
-// Word's import makes the rules of the first HTML chunk that select p, a
-// heading or a class alone document styles: the elements of the later
-// chunks take them. The first chunk defines the p style even with no p
-// rule, as Word's own Normal (Web), and the p rules of the later chunks
-// are left out; a document that defines Normal (Web) itself defines it
-// for every chunk (see [htmlBody.webPara]). Rules of any other selector
-// (an id, body, li, td) and @page rules stay with their chunk, and a
-// later chunk's own heading and class rules apply to it. A DOCX chunk
-// between two HTML chunks changes nothing.
+// Word's import makes the rules of an HTML chunk that select p, a heading
+// or a class alone document styles, each defined once, by the first
+// chunk whose rules state it: the elements of the later chunks take its
+// rules, and their own rules for it are left out. A heading rule defines
+// its style only in a chunk that holds such a heading. The first chunk
+// defines the p style even with no p rule, as Word's own Normal (Web); a
+// document that defines Normal (Web) itself defines it for every chunk
+// (see [htmlBody.webPara]). Rules of any other selector (an id, body, li,
+// td) and @page rules stay with their chunk. A DOCX chunk between two
+// HTML chunks changes nothing.
 //
 // # Corpus evidence
 //
@@ -118,67 +122,105 @@ func pRule(keys []string) bool {
 //     New Roman. A chunk's td{padding:0} sets its cells after a chunk
 //     whose rule is td{padding:4px}. No page takes the first chunk's
 //     @page margin.
+//   - probe, docx: after a chunk whose .cls rule is red and whose h2 and
+//     h3 rules green, holding a p.cls and an h2, a chunk whose .cls and
+//     h2 rules are blue and whose .later and h4 rules purple prints its
+//     p.cls red, its h2 green and its p.later and h4 purple; a third
+//     chunk with no sheet prints the same and its h3 black.
 func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 	cs := d.imported
 	first := cs == nil
 	if first {
-		cs = &importedStyles{}
+		cs = &importedStyles{keys: map[string]bool{}}
 		if d.styles != nil {
 			cs.web = d.styles.paragraphStyleNamed("Normal (Web)")
+		}
+		if cs.web != "" {
+			cs.keys["p"] = true
 		}
 		d.imported = cs
 	}
 	ua := css.Sheet{Sheet: css.HTMLUserAgent(), Origin: css.UserAgent}
 	sheets := append([]css.Sheet{ua}, cs.rules...)
+	// defined reports whether every key of a rule names a style an
+	// earlier chunk or the document defined.
+	defined := func(keys []string) bool {
+		for _, k := range keys {
+			if !cs.keys[k] {
+				return false
+			}
+		}
+		return len(keys) > 0
+	}
+	var held [7]bool // the heading levels the chunk holds
+	var newKeys []string
 	read := 0
 	var visit func(n *dom.Node, depth int)
 	visit = func(n *dom.Node, depth int) {
 		if depth > maxChunkDepth || d.ctx.Err() != nil {
 			return
 		}
-		if n.Type == dom.ElementNode && n.Namespace == "" && n.DataAtom == atom.Style {
-			if read >= maxChunkSheets {
-				return
-			}
-			read++
-			if t := attrOf(n, "type"); t != "" && !strings.EqualFold(strings.TrimSpace(t), "text/css") {
-				return
-			}
-			var b strings.Builder
-			for c := n.FirstChild; c != nil; c = c.NextSibling {
-				if c.Type == dom.TextNode {
-					b.WriteString(c.Data)
+		if n.Type == dom.ElementNode && n.Namespace == "" {
+			switch n.DataAtom { //nolint:exhaustive // the headings and style elements alone
+			case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
+				held[n.Data[1]-'0'] = true
+			case atom.Style:
+				if read >= maxChunkSheets {
+					return
 				}
-			}
-			// No Fetch: an @import loads nothing.
-			s, err := css.Parse(d.ctx, []byte(b.String()), css.ParseOptions{})
-			if err != nil {
-				return
-			}
-			if !first || cs.web != "" {
-				s = s.Filter(func(keys []string) bool { return !pRule(keys) })
-			}
-			if first {
-				carried := 0
-				c := s.Filter(func(keys []string) bool {
-					ok := len(keys) > 0 && wordStyleKeys(keys)
-					if ok {
-						carried++
+				read++
+				if t := attrOf(n, "type"); t != "" && !strings.EqualFold(strings.TrimSpace(t), "text/css") {
+					return
+				}
+				var b strings.Builder
+				for c := n.FirstChild; c != nil; c = c.NextSibling {
+					if c.Type == dom.TextNode {
+						b.WriteString(c.Data)
 					}
-					return ok
-				})
-				if carried > 0 {
-					cs.rules = append(cs.rules, css.Sheet{Sheet: c, Origin: css.Author})
 				}
+				// No Fetch: an @import loads nothing.
+				s, err := css.Parse(d.ctx, []byte(b.String()), css.ParseOptions{})
+				if err != nil {
+					return
+				}
+				s = s.Filter(func(keys []string) bool { return !defined(keys) })
+				sheets = append(sheets, css.Sheet{Sheet: s, Origin: css.Author, Owner: n})
+				return
 			}
-			sheets = append(sheets, css.Sheet{Sheet: s, Origin: css.Author, Owner: n})
-			return
 		}
 		for c := n.FirstChild; c != nil; c = c.NextSibling {
 			visit(c, depth+1)
 		}
 	}
 	visit(root, 0)
+	// The chunk's rules that define a style are handed on once the chunk
+	// is read whole: a heading rule needs a heading of its level in it.
+	for _, sh := range sheets[1+len(cs.rules):] {
+		if len(cs.rules) >= maxCarriedSheets {
+			break
+		}
+		carried := 0
+		c := sh.Sheet.Filter(func(keys []string) bool {
+			if len(keys) == 0 || !wordStyleKeys(keys) {
+				return false
+			}
+			for _, k := range keys {
+				if headingKey(k) && !held[k[1]-'0'] {
+					return false
+				}
+			}
+			carried++
+			newKeys = append(newKeys, keys...)
+			return true
+		})
+		if carried > 0 {
+			cs.rules = append(cs.rules, css.Sheet{Sheet: c, Origin: css.Author})
+		}
+	}
+	for _, k := range newKeys {
+		cs.keys[k] = true
+	}
+	cs.keys["p"] = true
 	media := css.Media{Type: "screen"}
 	auth, err := css.NewResolver(media, sheets).Compute(d.ctx, root, css.ComputeOptions{Hints: css.HTMLHints})
 	if err == nil {

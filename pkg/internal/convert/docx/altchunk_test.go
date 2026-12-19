@@ -981,7 +981,7 @@ func chunkPage(sheet, body string) string {
 // of the paragraphs and h2 headings of b by their text.
 func checkChunkParas(t *testing.T, b *built, want map[string]chunkPara) {
 	t.Helper()
-	for _, p := range append(role(b.root, "P"), role(b.root, "H2")...) {
+	for _, p := range append(append(role(b.root, "P"), role(b.root, "H2")...), role(b.root, "H3")...) {
 		w, ok := want[textOf(p)]
 		if !ok {
 			continue
@@ -1010,19 +1010,19 @@ type chunkPara struct {
 	color css.Color
 }
 
-// TestAltChunk_ImportedStyles checks that the rules of the first HTML
-// chunk that select p, a heading or a class alone style the elements of
-// the later chunks, while its other rules stay with it; that the later
-// chunks' p rules are left out and their heading and class rules apply to
-// them alone; and that the first chunk defines the p style even with no
-// p rule.
+// TestAltChunk_ImportedStyles checks that the rules of an HTML chunk
+// that select p, a heading or a class alone style the elements of the
+// later chunks, a heading rule only where its chunk holds such a heading,
+// while its other rules stay with it; that a later chunk's own rules for
+// a style an earlier chunk defined are left out; and that the first chunk
+// defines the p style even with no p rule.
 func TestAltChunk_ImportedStyles(t *testing.T) {
 	t.Parallel()
 	black, red, green, blue := css.Color{A: 1}, css.Color{R: 1, A: 1}, css.Color{G: 1, A: 1}, css.Color{B: 1, A: 1}
 	six, fourteen := &[2]float64{6, 6}, &[2]float64{14, 14}
 	b := htmlChunks(t, nil,
-		chunkPage("p{margin:8px 0} .cls{color:#f00} #ident{color:#00f} h2{color:#0f0} li{color:#00f}", `<p>p8</p>`),
-		chunkPage("", `<p>bare</p><p class="cls">bare cls</p><p id="ident">bare ident</p><h2>bare h2</h2>`),
+		chunkPage("p{margin:8px 0} .cls{color:#f00} #ident{color:#00f} h2{color:#0f0} h3{color:#0f0} li{color:#00f}", `<p>p8</p><h2>first h2</h2>`),
+		chunkPage("", `<p>bare</p><p class="cls">bare cls</p><p id="ident">bare ident</p><h2>bare h2</h2><h3>bare h3</h3>`),
 		chunkPage("p{margin:20px 0;color:#00f} .cls{color:#0f0} .new{color:#00f}", `<p>own</p><p class="cls">own cls</p><p class="new">own new</p>`),
 		chunkPage("", `<p class="new">later new</p>`),
 	)
@@ -1031,11 +1031,13 @@ func TestAltChunk_ImportedStyles(t *testing.T) {
 		"bare":       {six, black},
 		"bare cls":   {nil, red},
 		"bare ident": {nil, black},
+		"first h2":   {nil, green},
 		"bare h2":    {nil, green},
+		"bare h3":    {nil, black},
 		"own":        {six, black},
-		"own cls":    {nil, green},
+		"own cls":    {nil, red},
 		"own new":    {nil, blue},
-		"later new":  {nil, black},
+		"later new":  {nil, blue},
 	})
 	b = htmlChunks(t, nil, chunkPage("", "<p>plain</p>"), chunkPage("p{margin:8px 0}", "<p>p8a</p><p>p8b</p>"))
 	checkChunkParas(t, b, map[string]chunkPara{"plain": {fourteen, black}, "p8a": {fourteen, black}})
