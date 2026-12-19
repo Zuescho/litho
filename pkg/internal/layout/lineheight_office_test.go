@@ -729,3 +729,35 @@ func TestWordCentre_SidewaysRunOnTheUprightAxis(t *testing.T) {
 		}
 	}
 }
+
+// TestWordExactCentre_UprightMiddleFourFifthsIn sets the middle of the em
+// box of a vertical line's upright glyphs, laid out by Word's rules, four
+// fifths of an exact line height from the line's start
+// ([inlineState.wordExactCentre]): an 8px square of Ahem in a 20px
+// column of the right of a 24px page takes columns 4 to 11, its middle
+// 16px from the page's right edge, where the CSS rules put the alphabetic
+// baseline there and the square 2.4px further right.
+func TestWordExactCentre_UprightMiddleFourFifthsIn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		rules int
+		want  string
+	}{
+		{15, "____RRRRRRRR____________"},
+		{0, "______?RRRRRRR?_________"},
+	} {
+		block := sty(func(s *css.Style) {
+			s.WordRules = tc.rules
+			s.FontSize = px(8)
+			s.LineRule = css.LineRuleExact
+			s.LineHeight = css.Pts(px(20))
+		})
+		up := inlineSty(fg(red), func(s *css.Style) { s.FontSize = px(8); s.TextOrientation = css.OrientUpright; s.WordRules = tc.rules })
+		root := el(sty(), el(block, el(up, txt(up, "X"))))
+		SetWritingMode(context.Background(), root, css.VerticalRL)
+		rows := grid(render(t, runWith(t, root, Options{Page: page(24, 30)}), 1))
+		if got := rows[4]; got != tc.want {
+			t.Errorf("rules %d: row 4 %q, want %q", tc.rules, got, tc.want)
+		}
+	}
+}

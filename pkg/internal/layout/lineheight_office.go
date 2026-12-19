@@ -55,6 +55,8 @@ func (s *inlineState) officeLine(l *lineBox) {
 		}
 		if st.RunLine.Height > 0 {
 			h, base = runLine(l, st.RunLine)
+		} else if s.wordVertical() {
+			base -= s.wordExactCentre(l)
 		}
 	case css.LineRuleExactFields, css.LineRuleExactFieldsBreak:
 		h = s.e.lineHeight(st, s.root.lang)
@@ -380,6 +382,29 @@ func (s *inlineState) writerCentre(l *lineBox) {
 // upright ([engine.centralLine]).
 func (s *inlineState) wordVertical() bool {
 	return s.root.st.WordRules > 0 && s.e.centralLine(s.root)
+}
+
+// wordExactCentre returns how far the middle of the em box of the
+// largest upright run of the vertical line l, laid out by Word's rules,
+// lies below the line's baseline, negative above it, 0 for a line with
+// no upright run: Word puts that middle, not the baseline, four fifths
+// of an exact column from its start.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vertical-page prints in Word the MS Mincho 10.5 point
+//     columns of a tbRl section spaced exactly 20 and 12 points with
+//     their ideographs' centres 16.0 and 9.5 points from the column's
+//     start, under a lines grid and without one (the steps between
+//     single, 1.5, exact and at least groups, 29.5 to 29.78 from 1.5 to
+//     exact 20 and 13.5 from exact 12 to at least 20 points); litho put
+//     them 12.08 and 5.68 points in, the alphabetic baseline four fifths
+//     in.
+func (s *inlineState) wordExactCentre(l *lineBox) float64 {
+	if l.upright == nil {
+		return 0
+	}
+	return l.upright.baseline + l.uprightMid - l.baseline
 }
 
 // wordCentre centres each sideways glyph run of the vertical line l on
