@@ -718,6 +718,21 @@ func TestAltChunk_WebHeadings(t *testing.T) {
 	}
 }
 
+// TestAltChunk_HostHeadingMargins checks that a heading the document's own
+// heading style styles keeps that style's spacing, its own margin rules
+// left out.
+func TestAltChunk_HostHeadingMargins(t *testing.T) {
+	t.Parallel()
+	styles := map[string]string{"word/styles.xml": stylesPart(`<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/>` +
+		`<w:pPr><w:spacing w:before="240" w:after="0"/><w:outlineLvl w:val="0"/></w:pPr></w:style>`)}
+	b := htmlChunk(t, `<html><head><style>h1{margin:6px 0}</style></head><body><h1>Head</h1><p>after</p></body></html>`, styles)
+	for _, p := range role(b.root, "H1") {
+		if got := [2]float64{p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value}; got != [2]float64{12, 0} {
+			t.Errorf("Head: before, after %v, want the style's [12 0]", got)
+		}
+	}
+}
+
 // TestAltChunk_NamesItsOwnDocument checks that a chunk whose part is the
 // document that imports it is left out with a warning, not imported
 // again and again.

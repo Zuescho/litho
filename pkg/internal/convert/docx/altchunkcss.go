@@ -566,9 +566,19 @@ func movedLength(a, b css.Dimension) (int, bool) {
 // margins returns the space before and after the open paragraph, in
 // twips: the margins of its element where the author's styling sets
 // them, else Word's import's; -1 for what the paragraph's style decides.
+// The margins of a heading the document's own heading style styles are
+// that style's.
+//
+// # Corpus evidence
+//
+//   - probe, docx: altchunk-next-h1-font-rule.docx and
+//     altchunk-next-h1-bare-rule.docx, printed by Word for the web: under
+//     a heading 1 style of 12 points before, a chunk's h1 of
+//     h1{margin:6px 0} prints 24.2 and 26.5 points below the host
+//     paragraph before it, as the h1 of a chunk with no sheet does.
 func (hb *htmlBody) margins() (before, after int) {
 	before, after = hb.mt, hb.mb
-	if !hb.own {
+	if !hb.own || hb.from == hb.heading {
 		return before, after
 	}
 	a, b := hb.css.styles(hb.from)
