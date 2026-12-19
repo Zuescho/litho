@@ -682,6 +682,36 @@ func (p *Paragraph) addItem(it shapedItem) error {
 	return nil
 }
 
+// joinCombined moves the characters of a combined run
+// ([OrientCombine]) that end an item into the next item, where the run
+// goes on at the same level: the run is set as one upright character,
+// which the segmenter, keeping a Common character such as a digit with
+// the text before it, would cut where its script starts.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vert-runs, printed by Word for the web, sets the vert
+//     run "1A2" after 東 in a tbRl section of 10.5 and 20 points across
+//     its column as one run, its three characters side by side on one
+//     baseline; litho set "1" and "A2" one under the other.
+func (p *Paragraph) joinCombined(st *layoutState, items []shaping.Input) {
+	for i := 0; i+1 < len(items); i++ {
+		a, b := &items[i], &items[i+1]
+		if a.RunEnd != b.RunStart || a.RunEnd == a.RunStart || b.RunEnd == b.RunStart {
+			continue
+		}
+		r := p.runOf[b.RunStart]
+		if p.runOf[a.RunEnd-1] != r || p.level[a.RunEnd-1] != p.level[b.RunStart] || st.styles[r].style.Orientation != OrientCombine {
+			continue
+		}
+		k := a.RunEnd
+		for k > a.RunStart && p.runOf[k-1] == r && p.level[k-1] == p.level[b.RunStart] {
+			k--
+		}
+		a.RunEnd, b.RunStart = k, k
+	}
+}
+
 // shapeSegment shapes text[start:end], which holds no object. ctx's
 // error stops it between two items.
 func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []rune, start, end int, baseDir di.Direction) error {
@@ -698,6 +728,7 @@ func (p *Paragraph) shapeSegment(ctx context.Context, st *layoutState, text []ru
 	if err != nil {
 		return fmt.Errorf("shaping text: %w", err)
 	}
+	p.joinCombined(st, items)
 	if extra := int64(len(items) - p.freeItems); extra > 0 {
 		// The pieces past those the characters pay for are held while
 		// they are shaped, as their items are ([itemCost]).

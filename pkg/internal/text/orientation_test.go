@@ -184,6 +184,37 @@ func TestShape_WordCombine(t *testing.T) {
 	}
 }
 
+// TestShape_CombineAcrossScripts sets a combined run that starts with a
+// digit after an ideograph and goes on in Latin letters as one upright
+// character: one span, not one for the digit and one for the letters.
+func TestShape_CombineAcrossScripts(t *testing.T) {
+	t.Parallel()
+	data, err := os.ReadFile(fixtureNotoSansJP)
+	if err != nil {
+		t.Skipf("fixture fonts absent: %v", err)
+	}
+	f := newTestFonts(t, fontFile{name: filepath.Base(fixtureNotoSansJP), data: data})
+	st := style()
+	st.Families = []string{"Noto Sans JP"}
+	st.Size = 20
+	st.Orientation = OrientUpright
+	for _, metrics := range []bool{false, true} {
+		st.WordMetrics = metrics
+		tcy := st
+		tcy.Orientation = OrientCombine
+		p := shape(t, f, []ParagraphRun{{Text: "東", Style: st}, {Text: "1A2", Style: tcy}, {Text: "京", Style: st}}, ParagraphOptions{})
+		var combined []int
+		for _, sp := range p.Line(0, p.Len(), false).Spans {
+			if sp.Text.Combined {
+				combined = append(combined, len(sp.Text.Glyphs))
+			}
+		}
+		if len(combined) != 1 || combined[0] != 3 {
+			t.Errorf("word metrics %v: combined spans of %v glyphs, want one of 3", metrics, combined)
+		}
+	}
+}
+
 // TestShape_WordCombineUnspaced puts no autospace beside a run Word sets
 // horizontally in vertical text, in a paragraph that spaces ideographs
 // from digits: the line is the ideographs' advances and the run's line
