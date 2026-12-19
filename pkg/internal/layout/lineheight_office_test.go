@@ -788,3 +788,43 @@ func TestWordCentreUpright_SizesShareTheCentreLine(t *testing.T) {
 		}
 	}
 }
+
+// TestWordMid_LargestRunSetsTheCentreLine centres a vertical line laid
+// out by Word's rules on its largest run, upright or sideways ([wordMid]):
+// beside a 20px sideways square of Ahem, a 10px upright one and a 10px
+// sideways one both take columns 17 to 26 of the 12 to 31 the larger
+// takes. Centred on the upright run, the line put the larger at 9 to 28
+// and the upright at 14 to 23; without upright text, the CSS rules and
+// the tip align the baselines.
+func TestWordMid_LargestRunSetsTheCentreLine(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		rules    int
+		upright  bool
+		big, sml string
+	}{
+		{"upright beside sideways", 15, true, "____________RRRRRRRRRRRRRRRRRRRR", "_________________BBBBBBBBBB_____"},
+		{"sideways alone", 15, false, "____________RRRRRRRRRRRRRRRRRRRR", "_________________BBBBBBBBBB_____"},
+		{"sideways alone, CSS rules", 0, false, "____________RRRRRRRRRRRRRRRRRRRR", "______________BBBBBBBBBB________"},
+	} {
+		block := sty(func(s *css.Style) { s.WordRules = tc.rules; s.FontSize = px(10) })
+		big := inlineSty(fg(red), func(s *css.Style) { s.FontSize = px(20); s.WordRules = tc.rules })
+		small := inlineSty(fg(blue), func(s *css.Style) {
+			s.FontSize = px(10)
+			s.WordRules = tc.rules
+			if tc.upright {
+				s.TextOrientation = css.OrientUpright
+			}
+		})
+		root := el(sty(), el(block, el(big, txt(big, "X")), el(small, txt(small, "X"))))
+		SetWritingMode(context.Background(), root, css.VerticalRL)
+		rows := grid(render(t, runWith(t, root, Options{Page: page(32, 40)}), 1))
+		if got := rows[5]; got != tc.big {
+			t.Errorf("%s: row 5 %q, want %q", tc.name, got, tc.big)
+		}
+		if got := rows[25]; got != tc.sml {
+			t.Errorf("%s: row 25 %q, want %q", tc.name, got, tc.sml)
+		}
+	}
+}

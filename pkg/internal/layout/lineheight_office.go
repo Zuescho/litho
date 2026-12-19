@@ -385,11 +385,11 @@ func (s *inlineState) wordVertical() bool {
 	return s.root.st.WordRules > 0 && s.e.centralLine(s.root)
 }
 
-// wordExactCentre returns how far the middle of the em box of the
-// largest upright run of the vertical line l, laid out by Word's rules,
-// lies below the line's baseline, negative above it, 0 for a line with
-// no upright run: Word puts that middle, not the baseline, four fifths
-// of an exact column from its start.
+// wordExactCentre returns how far the centre line of the vertical line
+// l, laid out by Word's rules ([inlineState.wordMid]), lies below the
+// line's baseline, negative above it, 0 for a line with no glyph run:
+// Word puts that line, not the baseline, four fifths of an exact column
+// from its start.
 //
 // # Corpus evidence
 //
@@ -402,20 +402,61 @@ func (s *inlineState) wordVertical() bool {
 //     them 12.08 and 5.68 points in, the alphabetic baseline four fifths
 //     in.
 func (s *inlineState) wordExactCentre(l *lineBox) float64 {
-	if l.upright == nil {
+	mid, _, ok := wordMid(l)
+	if !ok {
 		return 0
 	}
-	return l.upright.baseline + l.uprightMid - l.baseline
+	return mid - l.baseline
+}
+
+// wordMid returns the centre line of the vertical line l laid out by
+// Word's rules, on which Word centres every run of a column: the middle
+// of the em box of its largest upright run, or the middle of the ascent
+// and descent of a sideways run that takes more room across the column
+// than that run, the largest of them, which ref returns; false for a
+// line with neither.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vertical-mixed, printed by Word for the web, centres
+//     the MS Mincho runs of 7 to 20 points of a tbRl column holding a
+//     Calibri run of 10.5 to 28 points on the middle of the Calibri
+//     run's ascent and descent, in the middle of the column: within
+//     0.17 points auto, at least and exact, and in the middle of the
+//     lines grid's column; litho put it 2.95 to 7.08 points toward the
+//     column's end, on the ideographs' baseline. A column of Calibri
+//     alone, one size or several, has the middle of its largest run's
+//     ascent and descent where an MS Mincho column has its ideographs'
+//     centre, four fifths of an exact column from its start (within
+//     0.11 points), where litho put the baseline.
+func wordMid(l *lineBox) (mid float64, ref *lineItem, ok bool) {
+	var side *lineItem
+	for _, it := range l.items {
+		if it.text == nil || it.text.Upright || it.atomic != nil || it.tab || it.blank {
+			continue
+		}
+		if side == nil || it.ascent+it.descent > side.ascent+side.descent {
+			side = it
+		}
+	}
+	up := l.upright
+	switch {
+	case side != nil && (up == nil || side.ascent+side.descent > up.ascent+up.descent):
+		return side.baseline - float64((side.ascent-side.descent)/2), side, true
+	case up != nil:
+		return up.baseline + l.uprightMid, up, true
+	}
+	return 0, nil, false
 }
 
 // wordCentre centres each sideways glyph run of the vertical line l on
-// the middle of the em box of its largest upright run, as Word sets a
-// column: the middle of the run's ascent and descent on the axis its
-// ideographs stand on, whatever their size or the run's, where a
-// horizontal line aligns their baselines. A line without upright text
-// keeps its baseline: a column of Latin alone is a horizontal line
-// turned. Upright runs of the largest one's face, of any size, are
-// centred on that middle too ([inlineState.wordCentreUpright]).
+// its centre line ([wordMid]), as Word sets a column: the middle of the
+// run's ascent and descent on the axis its ideographs stand on, whatever
+// their size or the run's, where a horizontal line aligns their
+// baselines; on a line without upright text, the runs of its largest
+// run's face alone. Upright runs of the largest upright one's face, of
+// any size, are centred on that line too
+// ([inlineState.wordCentreUpright]).
 //
 // # Corpus evidence
 //
@@ -433,10 +474,10 @@ func (s *inlineState) wordExactCentre(l *lineBox) float64 {
 //     in its tbRlV, tbLrV and eaVert cells and boxes, where litho put
 //     them 4.13 to 4.19 points off.
 func (s *inlineState) wordCentre(l *lineBox) {
-	if l.upright == nil {
+	mid, ref, ok := wordMid(l)
+	if !ok {
 		return
 	}
-	mid := l.upright.baseline + l.uprightMid
 	for _, it := range l.items {
 		if it.text == nil || it.atomic != nil || it.tab {
 			continue
@@ -445,13 +486,18 @@ func (s *inlineState) wordCentre(l *lineBox) {
 			s.wordCentreUpright(l, it, mid)
 			continue
 		}
+		if l.upright == nil && !oneProgram(it.text.Face, ref.text.Face) {
+			// A line of sideways runs alone centres those of its
+			// largest run's face.
+			continue
+		}
 		it.baseline = mid + float64((it.ascent-it.descent)/2)
 	}
 }
 
 // wordCentreUpright centres the upright run it of the vertical line l on
-// mid, the middle of the em box of the line's largest upright run, when
-// it is of that run's face: Word keeps one centre line down a column,
+// mid, the line's centre line ([wordMid]), when it is of the face of the
+// line's largest upright run: Word keeps one centre line down a column,
 // where a horizontal line aligns the runs' baselines. Its em box splits
 // as the largest run's does, scaled to its size. A combined run, and a
 // run of another face, keep their baselines.
