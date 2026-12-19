@@ -483,7 +483,8 @@ func (e *engine) besideRuby(a *box, r *rubyCol, w, bl float64) {
 // a rightVertical phonetic guide (ECMA-376 Part 1, 17.18.73
 // ST_RubyAlign): an upright column after the base, its characters an em
 // apart, centred between the base's text ascent and descent over the
-// baseline bl, each character's ascent and descent centred in its em.
+// baseline bl, each character's ascent and descent centred in its em; a
+// tone mark after a letter takes no cell ([toneLine]).
 // The column stands the annotation's left margin after the base, as the
 // Word converter sets it, and the text after the ruby as far after the
 // column. The line holds the ruby as reaching above the baseline by the
@@ -502,16 +503,38 @@ func (e *engine) besideRuby(a *box, r *rubyCol, w, bl float64) {
 //     points below the line before it; hpsRaise 0 to 40 moves nothing.
 //   - litho/docx: intl-ruby, とうきょう of 5.5 points beside 東京 of 11
 //     points, its baselines 13.0 points above to 9.0 below the base's.
+//   - probe, docx: ruby-tones.docx, printed by Word for the web: in
+//     SimSun, ㄇㄚ with ˊ, ˇ or ˋ beside 麻, 馬 and 罵 of 10.5 points
+//     stand where ㄇㄚ alone stand beside 媽, the mark 3.0 points right
+//     of the column and 3.25 above ㄚ's baseline; at 20 points, 6.0 and
+//     6.75. ˙ before ㄇㄚ takes a cell of its own.
 func (e *engine) wordBesideRuby(a *box, r *rubyCol, bl float64) {
 	ann := r.ann
 	em := e.fontSize(ann.st)
 	am := e.columnFace(ann)
 	end := a.w - r.inEnd
 	ann.shift(end+ann.m[css.Left]-ann.x, 0)
-	length := float64(em * float64(len(ann.lines)))
-	y := bl - float64((r.textAbove-r.textBelow+length)/2)
+	cells := 0
 	for i, l := range ann.lines {
-		l.y = y + float64(float64(i)*em) + float64((em+am.Ascent-am.Descent)/2) - l.baseline
+		if i == 0 || !toneLine(l) {
+			cells++
+		}
+	}
+	length := float64(em * float64(cells))
+	y := bl - float64((r.textAbove-r.textBelow+length)/2)
+	cell := 0
+	var prev *lineBox
+	for i, l := range ann.lines {
+		if i > 0 && toneLine(l) {
+			// A tone mark takes no cell: it stands beside the letter
+			// before it, right of the column and raised.
+			l.x += float64(0.6 * em)
+			l.y = prev.y + prev.baseline - float64(em*2/3) - l.baseline
+			continue
+		}
+		l.y = y + float64(float64(cell)*em) + float64((em+am.Ascent-am.Descent)/2) - l.baseline
+		cell++
+		prev = l
 	}
 	ann.y, ann.h = y, length
 	r.over, r.under = false, false
@@ -524,6 +547,29 @@ func (e *engine) wordBesideRuby(a *box, r *rubyCol, bl float64) {
 	a.y = bl - up
 	a.h = up + down
 	a.baseline, a.hasBaseline = up, true
+}
+
+// toneLine reports a line of an upright column holding a bopomofo tone
+// mark alone, the second, third or fourth tone's (U+02CA, U+02C7,
+// U+02CB): Word sets it beside the letter before it
+// ([engine.wordBesideRuby]).
+func toneLine(l *lineBox) bool {
+	tone := false
+	for _, it := range l.items {
+		if it.text == nil || it.blank {
+			continue
+		}
+		for _, g := range it.text.Glyphs {
+			switch g.Text {
+			case "\u02ca", "\u02c7", "\u02cb":
+				tone = true
+			case "":
+			default:
+				return false
+			}
+		}
+	}
+	return tone
 }
 
 // spreadGap returns the room Writer adds between every two of the n
