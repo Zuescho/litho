@@ -1108,7 +1108,7 @@ func TestAltChunk_ImportedStyles(t *testing.T) {
 	black, red, green, blue := css.Color{A: 1}, css.Color{R: 1, A: 1}, css.Color{G: 1, A: 1}, css.Color{B: 1, A: 1}
 	six, fourteen := &[2]float64{6, 6}, &[2]float64{14, 14}
 	b := htmlChunks(t, nil,
-		chunkPage("p{margin:8px 0} .cls{color:#f00} #ident{color:#00f} h2{color:#0f0} h3{color:#0f0} li{color:#00f}", `<p>p8</p><h2>first h2</h2>`),
+		chunkPage("p{margin:8px 0} .cls{color:#f00} #ident{color:#00f} h2{color:#0f0} h3{color:#0f0} li{color:#00f}", `<p>p8</p><p class="cls">first cls</p><h2>first h2</h2>`),
 		chunkPage("", `<p>bare</p><p class="cls">bare cls</p><p id="ident">bare ident</p><h2>bare h2</h2><h3>bare h3</h3>`),
 		chunkPage("p{margin:20px 0;color:#00f} .cls{color:#0f0} .new{color:#00f}", `<p>own</p><p class="cls">own cls</p><p class="new">own new</p>`),
 		chunkPage("", `<p class="new">later new</p>`),
@@ -1128,7 +1128,7 @@ func TestAltChunk_ImportedStyles(t *testing.T) {
 	})
 	b = htmlChunks(t, nil, chunkPage("", "<p>plain</p>"), chunkPage("p{margin:8px 0}", "<p>p8a</p><p>p8b</p>"))
 	checkChunkParas(t, b, map[string]chunkPara{"plain": {fourteen, black}, "p8a": {fourteen, black}})
-	b = htmlChunks(t, nil, chunkPage("body{color:#000} p{margin:8px 0} .cls{color:#f00}", "<p>body p8</p>"),
+	b = htmlChunks(t, nil, chunkPage("body{color:#000} p{margin:8px 0} .cls{color:#f00}", `<p>body p8</p><p class="cls">body cls</p>`),
 		chunkPage("p{margin:20px 0}", `<p>after body</p><p class="cls">after body cls</p>`))
 	checkChunkParas(t, b, map[string]chunkPara{"body p8": {six, black}, "after body": {six, black}, "after body cls": {nil, red}})
 }
@@ -1162,6 +1162,27 @@ func TestAltChunk_HeadingSpacing(t *testing.T) {
 	checkChunkParas(t, b, map[string]chunkPara{
 		"opening h2": {&[2]float64{14, 14}, css.Color{A: 1}},
 		"after":      {&[2]float64{14, 14}, css.Color{A: 1}},
+	})
+}
+
+// TestAltChunk_RulesWithoutElements checks that a chunk's p and class
+// rules define no style where the chunk holds no p or no element of the
+// class: a later chunk's own rules for them apply, and carry on.
+func TestAltChunk_RulesWithoutElements(t *testing.T) {
+	t.Parallel()
+	black, blue := css.Color{A: 1}, css.Color{B: 1, A: 1}
+	b := htmlChunks(t, nil,
+		chunkPage("p{margin:30px 0;color:#000} .ghost{color:#f00}", `<div>div</div>`),
+		chunkPage("p{color:#00f} .ghost{color:#00f} .ghost2{color:#f00}", `<p>two a</p><p>two b</p><p class="ghost">two ghost</p>`),
+		chunkPage(".ghost2{color:#000}", `<p class="ghost2">three ghost2</p><p class="ghost">three ghost</p><p>three a</p>`),
+	)
+	fourteen := &[2]float64{14, 14}
+	checkChunkParas(t, b, map[string]chunkPara{
+		"two a":        {fourteen, blue},
+		"two ghost":    {nil, blue},
+		"three ghost2": {nil, black},
+		"three ghost":  {nil, blue},
+		"three a":      {fourteen, blue},
 	})
 }
 

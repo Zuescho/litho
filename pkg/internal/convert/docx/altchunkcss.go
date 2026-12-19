@@ -116,8 +116,9 @@ func headingKey(k string) bool {
 // Word's import makes the rules of an HTML chunk that select p, a heading
 // or a class alone document styles, each defined once, by the first
 // chunk whose rules state it: the elements of the later chunks take its
-// rules, and their own rules for it are left out. A heading rule defines
-// its style only in a chunk that holds such a heading. The first chunk
+// rules, and their own rules for it are left out. A rule defines its
+// style only in a chunk that holds such an element: a heading of its
+// level, a p, an element of its class. The first chunk that holds a p
 // defines the p style even with no p rule, as Word's own Normal (Web); a
 // document that defines Normal (Web) itself defines it for every chunk
 // (see [htmlBody.webPara]). Rules of any other selector (an id, body, li,
@@ -146,6 +147,13 @@ func headingKey(k string) bool {
 //     h2 rules are blue and whose .later and h4 rules purple prints its
 //     p.cls red, its h2 green and its p.later and h4 purple; a third
 //     chunk with no sheet prints the same and its h3 black.
+//   - probe, docx: after a chunk holding a div alone, whose sheet is
+//     p{color:#008000;margin:30px 0} .ghost{color:#c00000}, a chunk whose
+//     sheet is .ghost{color:#0000c0} .ghost2{color:#c000c0}
+//     p{color:#c08000} prints its p in orange 14 points apart and its
+//     p.ghost in blue; a third chunk whose sheet is .ghost2{color:#00a0a0}
+//     prints its p.ghost2 in teal, its p.ghost in blue and its p in
+//     orange.
 //   - probe, docx: after a chunk whose sheet sets p{margin:8px 0} and a
 //     red .cls rule, a chunk with no sheet prints its plain p 6 points
 //     apart and its p.cls 14 points from the plain p around it, in red;
@@ -177,6 +185,8 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 		return len(keys) > 0
 	}
 	var held [7]bool // the heading levels the chunk holds
+	heldP := false
+	classes := map[string]bool{} // the classes the chunk's elements carry
 	var plain map[*dom.Node]bool
 	var newKeys []string
 	read := 0
@@ -186,10 +196,14 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 			return
 		}
 		if n.Type == dom.ElementNode && n.Namespace == "" {
+			for _, c := range strings.Fields(attrOf(n, "class")) {
+				classes["."+c] = true
+			}
 			switch n.DataAtom { //nolint:exhaustive // the headings and style elements alone
 			case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 				held[n.Data[1]-'0'] = true
 			case atom.P:
+				heldP = true
 				for _, c := range strings.Fields(attrOf(n, "class")) {
 					if cs.keys["."+c] {
 						if plain == nil {
@@ -241,7 +255,8 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 				return false
 			}
 			for _, k := range keys {
-				if headingKey(k) && !held[k[1]-'0'] {
+				switch {
+				case headingKey(k) && !held[k[1]-'0'], k == "p" && !heldP, k[0] == '.' && !classes[k]:
 					return false
 				}
 			}
@@ -256,7 +271,9 @@ func (d *document) chunkCascade(root *dom.Node) *chunkCSS {
 	for _, k := range newKeys {
 		cs.keys[k] = true
 	}
-	cs.keys["p"] = true
+	if heldP {
+		cs.keys["p"] = true
+	}
 	media := css.Media{Type: "screen"}
 	auth, err := css.NewResolver(media, sheets).Compute(d.ctx, root, css.ComputeOptions{Hints: css.HTMLHints})
 	if err == nil {
