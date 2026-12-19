@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T17:06:09Z",
+  "captured_at": "2026-12-19T19:40:11Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9554,7 +9554,7 @@
               "text_f1": 1
             },
             "layout/tdf127118.docx": {
-              "layout": 0.8203,
+              "layout": 0.9493,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31696,12 +31696,12 @@
               "text_f1": 1
             },
             "layout/abi11870-2.odt": {
-              "layout": 0.8733,
-              "link_recall": 0.9733,
-              "outline_recall": 0.973,
+              "layout": 0.8716,
+              "link_recall": 0.9467,
+              "outline_recall": 1,
               "pages": 1,
-              "strict": 0.6486,
-              "text_f1": 0.9545
+              "strict": 0.7027,
+              "text_f1": 0.9411
             },
             "layout/btlr-cell.odt": {
               "layout": 0.9914,
@@ -31872,7 +31872,7 @@
               "text_f1": 1
             },
             "layout/in_056132_mod.odt": {
-              "layout": 0.9148,
+              "layout": 0.9876,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -31952,7 +31952,7 @@
               "text_f1": 1
             },
             "layout/tdf116501.odt": {
-              "layout": 0.1641,
+              "layout": 0.162,
               "link_recall": 1,
               "outline_recall": 0.8333,
               "pages": 0.6667,
