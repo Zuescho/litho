@@ -17,7 +17,8 @@ import (
 // in a horizontal line and in a column of upright glyphs alike, MS
 // Mincho's column stretched to its column line ([eastAsianColumn]), a
 // sideways run of a vertical flow (Style.WordColumn) by its descent, and
-// leaves every other face, and the named face itself, its own.
+// leaves every other face, and the named face itself, its own, but for
+// the East Asian faces whose line Word sets whatever face draws them.
 //
 // # Corpus evidence
 //
@@ -46,6 +47,7 @@ func TestWordMetrics(t *testing.T) {
 	real := newTestFonts(t,
 		fontFile{name: "cambria.ttf", data: familyFace("Cambria", "Regular", 400, false)},
 		fontFile{name: "caladea.ttf", data: familyFace("Caladea", "Regular", 400, false)},
+		fontFile{name: "batang.ttf", data: familyFace("Batang", "Regular", 400, false)},
 	)
 	tests := []struct {
 		name   string
@@ -78,6 +80,10 @@ func TestWordMetrics(t *testing.T) {
 		{"calibri by carlito", standIns, "Calibri", true, 0, 0},
 		{"caladea named", standIns, "Caladea", true, 0, 0},
 		{"cambria installed", real, "Cambria", true, 0, 0},
+		{"batang installed", real, "Batang", true, (879 + 0.15*1024) / 1024, (145 + 0.15*1024) / 1024},
+		{"바탕 by batang", real, "바탕", true, (879 + 0.15*1024) / 1024, (145 + 0.15*1024) / 1024},
+		{"malgun gothic by any face", standIns, "Malgun Gothic", true, (2229 + 0.15*2724) / 2048, (495 + 0.15*2724) / 2048},
+		{"맑은 고딕 by any face", standIns, "맑은 고딕", true, (2229 + 0.15*2724) / 2048, (495 + 0.15*2724) / 2048},
 	}
 	// leads is the room in em Word adds above an East Asian face's
 	// glyphs, by test; 0 for the others.
@@ -85,6 +91,8 @@ func TestWordMetrics(t *testing.T) {
 		"simsun by ar pl uming cn": 0.15, "ms mincho by ipamincho": 0.15, "ms gothic by noto sans mono cjk jp": 0.15,
 		"yu gothic by any face": 0.15 * 2636 / 2048, "游ゴシック by any face": 0.15 * 2636 / 2048,
 		"pmingliu by any face": 0.15, "新細明體 by any face": 0.15, "微軟正黑體 by any face": 0.15 * 2724 / 2048,
+		"batang installed": 0.15, "바탕 by batang": 0.15,
+		"malgun gothic by any face": 0.15 * 2724 / 2048, "맑은 고딕 by any face": 0.15 * 2724 / 2048,
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

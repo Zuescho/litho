@@ -8,7 +8,9 @@ import (
 
 // wordFace is the vertical metrics, in em, Word lays the lines of a
 // Microsoft face out with. anyFace applies them whatever face draws the
-// family, for a family no metric-compatible face stands in for.
+// family, the face itself included: the East Asian faces whose line Word
+// sets 1.3 times their win line, whether or not a face of the family is
+// installed.
 type wordFace struct {
 	ascent, descent float64
 	// lead is the room, in em, Word adds above the glyphs of an East
@@ -107,6 +109,17 @@ type wordFace struct {
 //     record a win ascent and descent of 220 and 36 of 256, a line of 1.0
 //     em ([eastAsianAscent]). IPAMincho's line is 1.0 em, Noto Sans Mono
 //     CJK JP's 1.45.
+//   - probe, docx: korean-faces-word (compatibility mode 15), single
+//     spaced paragraphs of five lines at 10, 11, 12 and 20 points printed
+//     by Word: Batang, Gulim and Dotum lines 1.30 em apart (13.0 points at
+//     10, 26.0 at 20), 1.3 times the win line of the programs the print
+//     embeds (879 and 145 of 1024, 1.0 em), the first line of a page
+//     1.008 em below its top (Batang and Dotum 10); Malgun Gothic lines
+//     1.725 to 1.730 em apart (17.25, 19.0, 20.75 and 34.5 points), 1.3
+//     times its win line (2229 and 495 of 2048, 1.330 em), the first line
+//     1.283 em below the top. Batang, Gulim and Dotum 2.21, the same
+//     faces, record that win line and an hhea line of 1.148 em with its
+//     gap; Noto Sans CJK KR, which draws Malgun Gothic, 1.448 em.
 var wordFaces = map[string]wordFace{
 	familyKey("MS Mincho"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, column: eastAsianColumn},
 	familyKey("MS Gothic"):              {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead},
@@ -124,6 +137,10 @@ var wordFaces = map[string]wordFace{
 	familyKey("Microsoft JhengHei"):     {ascent: (2203 + 0.15*2724) / 2048, descent: (521 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
 	familyKey("Yu Gothic"):              {ascent: (2017 + 0.15*2636) / 2048, descent: (619 + 0.15*2636) / 2048, lead: 0.15 * 2636 / 2048, anyFace: true},
 	familyKey("PMingLiU"):               {ascent: (820 + 0.15*1024) / 1024, descent: (204 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
+	familyKey("Malgun Gothic"):          {ascent: (2229 + 0.15*2724) / 2048, descent: (495 + 0.15*2724) / 2048, lead: 0.15 * 2724 / 2048, anyFace: true},
+	familyKey("Batang"):                 {ascent: (879 + 0.15*1024) / 1024, descent: (145 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
+	familyKey("Gulim"):                  {ascent: (879 + 0.15*1024) / 1024, descent: (145 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
+	familyKey("Dotum"):                  {ascent: (879 + 0.15*1024) / 1024, descent: (145 + 0.15*1024) / 1024, lead: 0.15, anyFace: true},
 	familyKey("SimSun"):                 {ascent: eastAsianAscent, descent: eastAsianDescent, lead: eastAsianLead, halved: "•"},
 }
 
@@ -188,7 +205,8 @@ const (
 // stands in for the Microsoft face style names: the first family of the
 // style that fc is, or is a metric alias of, or whose entry applies to any
 // face (wordFace anyFace), decides. ok is false when fc is the named face
-// itself or Word records the stand-in's own metrics.
+// itself, unless its entry applies to any face, or Word records the
+// stand-in's own metrics.
 func (fc *Face) wordMetrics(style Style, size float64) (m Metrics, w wordFace, ok bool) {
 	return fc.wordLine(style, size)
 }
@@ -221,10 +239,10 @@ func (fc *Face) wordLine(style Style, size float64) (m Metrics, wf wordFace, ok 
 	}
 	for _, f := range style.Families {
 		key := familyKey(f)
-		if slices.Contains(fc.keys, key) {
+		w, found := wordFaces[englishFamilyKey(key)]
+		if !w.anyFace && slices.Contains(fc.keys, key) {
 			return Metrics{}, wordFace{}, false
 		}
-		w, found := wordFaces[englishFamilyKey(key)]
 		aliases := metricAliases[key]
 		if !w.anyFace && !slices.ContainsFunc(fc.keys, func(k string) bool { return slices.Contains(aliases, k) }) {
 			continue
