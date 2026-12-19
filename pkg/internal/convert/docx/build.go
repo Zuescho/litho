@@ -1322,9 +1322,21 @@ func (d *document) number(n *layout.Node, pst *css.Style, rp resolvedPara, st *c
 	}
 	if split {
 		labelW = func() float64 {
+			// Measured a stretch at a time, ms building no node, which
+			// would keep it on the heap.
 			w := 0.0
-			for _, k := range d.slotNodes(ms, label, slots) {
-				w += d.textWidth(k.Text, k.Style)
+			for t := label; t != ""; {
+				sl, n := slots.span(t)
+				ts := ms
+				switch sl {
+				case slotHAnsi:
+					ts = d.slotStyle(ms, slots.hAnsi)
+				case slotEastAsia:
+					ts = d.slotStyle(ms, slots.eastAsia)
+				case slotASCII:
+				}
+				w += d.textWidth(t[:n], ts)
+				t = t[n:]
 			}
 			return w
 		}
