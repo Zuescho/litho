@@ -816,6 +816,7 @@ func (e *engine) layoutTableOnce(t *box, cb cblock, y float64) {
 		end, _ = e.placeRows(td, rowH, t.contentY())
 	}
 	rowH = td.rowH
+	e.layoutTurnedSpans(td, t.w)
 	for r, row := range td.rows {
 		rb := row.box
 		rb.laidOut = true
@@ -1296,6 +1297,11 @@ func (e *engine) rowHeights(td *tableData, cb cblock) ([]float64, []float64, []b
 	slices.SortStableFunc(spans, func(a, b *box) int { return cmp.Compare(a.cell.rowSpan, b.cell.rowSpan) })
 	for _, c := range spans {
 		cd := c.cell
+		if wordTurnedSpan(c) {
+			// Its rows keep their heights: its lines take their length
+			// from them ([engine.layoutTurnedSpans]).
+			continue
+		}
 		hs := rowH[cd.row : cd.row+cd.rowSpan]
 		have := float64(cd.rowSpan-1) * vs
 		for _, h := range hs {
@@ -2148,6 +2154,87 @@ func (td *tableData) exactRow(r int) bool {
 	}
 	st := td.rows[r].box.st
 	return st.ExactHeight && st.Height.Kind == css.Points
+}
+
+// wordTurnedSpan reports a cell laid out by Word's rules that spans rows
+// and turns its text a quarter turn ([css.SidewaysRL],
+// [css.SidewaysLR]): its content takes no part in its rows' heights
+// ([engine.layoutTurnedSpans]).
+func wordTurnedSpan(c *box) bool {
+	wm := c.st.WritingMode
+	return c.cell.rowSpan > 1 && c.ortho && c.st.WordRules > 0 && (wm == css.SidewaysRL || wm == css.SidewaysLR)
+}
+
+// layoutTurnedSpans lays out again each cell of td that turns its text
+// across rows it spans by Word's rules ([wordTurnedSpan]), once the rows
+// are placed, at the length Word gives its lines: the height of the
+// rows it spans that lie on the page its first row does, which is the
+// whole of them on one page. Its text then wraps onto further lines
+// across the cell, which neither grows its rows nor reaches past the
+// page; the part of the cell past a page break holds none of it. Its
+// content keeps to the top of that length under every vertical
+// alignment but center and bottom, which place it in that length.
+//
+// # Corpus evidence
+//
+//   - probe, docx: turned-merged, printed by Word for the web, sets the
+//     MS Mincho 10.5 point text of tbRl and btLr cells merged down 2, 5
+//     and 12 rows of auto (13.27 points), at least 20 and exact 20
+//     point rows in lines as long as the merged height holds (2 and 3
+//     characters over 2 rows, 5 to 9 over 5, 14 to 23 over 12), its
+//     longer texts on further lines across the cell, overflowing it,
+//     every row at its own height; merged down 40 rows from 4 inches
+//     down a page, its 120 characters on 4 lines of 39 (37 under a
+//     repeated header row), the height of the 34 rows on that page, and
+//     nothing on the next, with and without cantSplit. litho laid the
+//     lines at the first row's height, a character a line, running off
+//     the page, and grew auto rows to the text's length.
+func (e *engine) layoutTurnedSpans(td *tableData, cbw float64) {
+	paginate := e.paginating()
+	e.noPaginate++
+	defer func() { e.noPaginate-- }()
+	for _, c := range td.cells {
+		if e.err != nil {
+			return
+		}
+		if !wordTurnedSpan(c) {
+			continue
+		}
+		cd := c.cell
+		top := td.rows[cd.row].box.y
+		page := e.pageOf(top)
+		end := top
+		for r := cd.row; r < cd.row+cd.rowSpan && r < len(td.rows); r++ {
+			rb := td.rows[r].box
+			if td.rowCollapsed(r) {
+				continue
+			}
+			if paginate && r > cd.row && e.pageOf(rb.y) != page {
+				break
+			}
+			end = rb.y + td.rowH[r]
+		}
+		if paginate {
+			// A row the page's end cuts gives the lines no more than
+			// what is left of the page.
+			end = min(end, e.pageTop(page+1))
+		}
+		last := min(cd.row+cd.rowSpan, len(td.rows)) - 1
+		cut := end < td.rows[last].box.y+td.rowH[last]-eps
+		e.layoutCell(td, c, cbw, max(end-top-vEdges(c), 0))
+		cd.struts = nil
+		if cut {
+			off := 0.0
+			switch vaKind(c.st) {
+			case css.Middle:
+				off = (end - top - cd.alignH) / 2
+			case css.AlignBottom:
+				off = end - top - cd.alignH
+			case css.AlignTop, css.Baseline, css.Sub, css.Super, css.TextTop, css.TextBottom, css.AlignLength:
+			}
+			cd.split, cd.off = true, max(off, 0)
+		}
+	}
 }
 
 // exactCell reports a cell of td whose rows are all exact

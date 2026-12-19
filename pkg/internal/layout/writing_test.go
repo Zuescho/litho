@@ -509,3 +509,55 @@ func TestWritingMode_TurnedFlowPaintsUnderPositionedBoxes(t *testing.T) {
 		GG
 		GG`)
 }
+
+// TestTable_WordTurnedSpanTakesItsRows lays the lines of a cell that
+// turns its text across rows it spans by Word's rules at the height of
+// those rows on its first page, its rows keeping their heights and the
+// part past a page break holding none of its text.
+func TestTable_WordTurnedSpanTakesItsRows(t *testing.T) {
+	t.Parallel()
+	turned := func(s *css.Style) { s.WritingMode, s.WordRules = css.SidewaysLR, 15 }
+	tbl := func(n int, text string) *Node {
+		rows := make([]*Node, n)
+		for i := range rows {
+			kids := []*Node{td(mods(height(2), width(1), bg(blue)), "")}
+			if i == 0 {
+				kids = append([]*Node{spans(td(mods(font(2), fg(red), turned), text), 1, n)}, kids...)
+			}
+			rows[i] = tr(mods(height(2)), kids...)
+		}
+		return table(mods(spacing(0, 0), font(2)), rows...)
+	}
+	t.Run("within a page", func(t *testing.T) {
+		t.Parallel()
+		assertPixels(t, run(t, doc(tbl(3, "XXX XXX")), page(6, 7)), 1, `
+			RRRRB_
+			RRRRB_
+			RRRRB_
+			RRRRB_
+			RRRRB_
+			RRRRB_
+			______`)
+	})
+	t.Run("across a page break", func(t *testing.T) {
+		t.Parallel()
+		res := run(t, doc(tbl(5, "XXX XXX XXX")), page(8, 6))
+		if len(res.Pages) != 2 {
+			t.Fatalf("%d pages, want 2", len(res.Pages))
+		}
+		assertPixels(t, res, 1, `
+			RRRRRRB_
+			RRRRRRB_
+			RRRRRRB_
+			RRRRRRB_
+			RRRRRRB_
+			RRRRRRB_`)
+		assertPixels(t, res, 2, `
+			______B_
+			______B_
+			______B_
+			______B_
+			________
+			________`)
+	})
+}

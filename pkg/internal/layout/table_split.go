@@ -1145,7 +1145,9 @@ func (td *tableData) spanParts(r int, rowTop float64, blank bool) []*splitCell {
 	var out []*splitCell
 	for _, c := range td.cells {
 		cd := c.cell
-		if cd.rowSpan < 2 || cd.row > r || cd.row+cd.rowSpan <= r || td.exactCell(c) {
+		if cd.rowSpan < 2 || cd.row > r || cd.row+cd.rowSpan <= r || td.exactCell(c) || wordTurnedSpan(c) {
+			// A cell turning its text by Word's rules breaks nowhere: its
+			// lines lie on its first page ([engine.layoutTurnedSpans]).
 			continue
 		}
 		top := rowTop
@@ -1215,6 +1217,13 @@ func (td *tableData) cutSpans(r int, limit, at float64, rowH []float64, gap floa
 			continue
 		}
 		top := td.rows[cd.row].box.y
+		if wordTurnedSpan(c) {
+			// Its lines lie on its first page ([engine.layoutTurnedSpans]):
+			// the cut ends its box under the rows above r and grows none.
+			end := td.rows[r-1].box.y + rowH[r-1]
+			cd.cuts = append(cd.cuts, spanCut{end: end, at: at})
+			continue
+		}
 		from := top
 		if n := len(cd.cuts); n > 0 {
 			from = cd.cuts[n-1].at
