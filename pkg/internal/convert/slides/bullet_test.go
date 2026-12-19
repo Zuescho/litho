@@ -3,6 +3,7 @@ package slides
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
@@ -545,5 +546,44 @@ func TestText_NumberLabelFaces(t *testing.T) {
 	f = label("ea1ChsPeriod")
 	if f["."] == "" || f["."] == f["一"] {
 		t.Errorf("full stop in %q, want the bullet face, not the text's %q", f["."], f["一"])
+	}
+}
+
+// TestText_ComplexScriptLabelFaces checks that a complex script label
+// draws in its text's complex script face, not the bullet face, and that
+// a Devanagari label's full stop draws in its text's Latin face (probe,
+// pptx: ea-punct-face).
+func TestText_ComplexScriptLabelFaces(t *testing.T) {
+	label := func(format string) map[string]string {
+		p := para("text", RunStyle{Families: []string{"Carlito", "Liberation Sans"}, ComplexScript: 2, Size: 18})
+		p.MarginLeft, p.Indent = 36, -36
+		p.Bullet = &Bullet{Kind: BulletNumber, Format: format, Families: []string{"Noto Sans CJK JP"}}
+		pg := convert(t, deck(&Slide{Shapes: []*Shape{box(10, 10, 300, 100, p)}}), office.Options{}).Pages[0]
+		faces := map[string]string{}
+		var walk func([]typeset.Fragment)
+		walk = func(frags []typeset.Fragment) {
+			for _, f := range frags {
+				switch v := f.(type) {
+				case *typeset.Text:
+					for _, g := range v.Glyphs {
+						if g.Text != "" && v.Face != nil {
+							faces[g.Text] = v.Face.Key
+						}
+					}
+				case *typeset.Group:
+					walk(v.Content)
+				}
+			}
+		}
+		walk(pg.Content)
+		return faces
+	}
+	f := label("thaiAlphaPeriod")
+	if f["."] == "" || f["."] == f["t"] || strings.Contains(f["."], "CJK") {
+		t.Errorf("full stop after ก in %q, want the complex script face, not the Latin %q or the bullet face", f["."], f["t"])
+	}
+	f = label("hindiAlphaPeriod")
+	if f["."] == "" || f["."] != f["t"] {
+		t.Errorf("full stop after अ in %q, want the Latin face %q", f["."], f["t"])
 	}
 }

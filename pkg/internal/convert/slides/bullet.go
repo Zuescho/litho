@@ -136,6 +136,11 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 			}
 			b.warn(warn.ValueFormatUnsupported, warn.Approximated, "the number format "+quote(bu.Format)+msg)
 		}
+		symbol = false
+		if script, latinPunct := complexScriptScheme(bu.Format); script && !b.doc.ImpressBullets {
+			marker.Children, bw = b.complexScriptLabel(node.Style, label, rs, first, latinPunct)
+			break
+		}
 		if len(bu.Families) > 0 && !isASCII(label) {
 			rs.Families = numberFamilies(bu.Families, first.Families)
 			if ea := int(first.EastAsian) - 1; ea >= 0 && ea < len(first.Families) && !hasASCII(label) {
@@ -145,7 +150,6 @@ func (b *builder) bullet(node *layout.Node, p *Paragraph, first *RunStyle, lb li
 		}
 		marker.Children = []*layout.Node{{Kind: layout.Text, Style: ms, Text: label}}
 		bw = b.width(label, b.textStyle(&rs, 1))
-		symbol = false
 	case BulletPicture:
 		pic := bu.Picture
 		if pic == nil || (pic.Source == nil && pic.Vector == nil) || !numeric.Positive(pic.Width) || !numeric.Positive(pic.Height) {
@@ -497,6 +501,72 @@ func numberFamilies(first, then []string) []string {
 		}
 	}
 	return out
+}
+
+// complexScriptScheme reports an autonumber scheme of format written in
+// a complex script, Thai, Arabic, Hebrew or Devanagari, and whether its
+// punctuation, Devanagari's, takes the run's Latin face
+// ([builder.complexScriptLabel]).
+func complexScriptScheme(format string) (script, latinPunct bool) {
+	for _, p := range []string{"thai", "arabic1", "arabic2", "hebrew", "hindi"} {
+		if strings.HasPrefix(format, p) {
+			return true, p == "hindi"
+		}
+	}
+	return false, false
+}
+
+// powerPointComplexScriptFace is the face PowerPoint draws a complex
+// script label in when its paragraph's first run names no complex script
+// face.
+const powerPointComplexScriptFace = "Arial"
+
+// complexScriptLabel returns the text of the label of a complex script
+// scheme ([complexScriptScheme]) drawn under PowerPoint's rules, and its
+// width: PowerPoint draws it in the complex script face of the first run
+// first, whatever the bullet's face, and Arial where the run names none;
+// the punctuation of a Devanagari scheme in the run's Latin face. rs is
+// the label's run style, ps the paragraph's style.
+//
+// # Corpus evidence
+//
+//   - probe, pptx: ea-punct-face prints in PowerPoint thaiAlpha, thaiNum,
+//     arabic1Minus, arabic2Minus and hebrew2Minus labels, letters and
+//     punctuation, in Tahoma for runs of complex script face Tahoma, in
+//     Arial for runs that name Arial or none (the Thai letters, which
+//     Arial lacks, in Browallia New); the hindiAlpha, hindiAlpha1 and
+//     hindiNum letters in Mangal and their full stop and parenthesis in
+//     the run's Latin face, Calibri or Times New Roman; the same with no
+//     bullet face and with a bullet face of Calibri, Times New Roman or
+//     Courier New.
+func (b *builder) complexScriptLabel(ps *css.Style, label string, rs RunStyle, first *RunStyle, latinPunct bool) ([]*layout.Node, float64) {
+	cs := powerPointComplexScriptFace
+	if i := int(first.ComplexScript) - 1; i >= 0 && i < len(first.Families) {
+		cs = first.Families[i]
+	}
+	scriptStyle, latinStyle := rs, rs
+	scriptStyle.Families = numberFamilies([]string{cs}, first.Families)
+	latinStyle.Families = first.Families
+	var out []*layout.Node
+	w := 0.0
+	for label != "" {
+		latin := latinPunct && label[0] < utf8.RuneSelf
+		n := 0
+		for n < len(label) && (latinPunct && label[n] < utf8.RuneSelf) == latin {
+			_, size := utf8.DecodeRuneInString(label[n:])
+			n += size
+		}
+		part := &scriptStyle
+		if latin {
+			part = &latinStyle
+		}
+		st := b.inline(ps, part, 1)
+		st.WhiteSpace = css.Pre
+		out = append(out, &layout.Node{Kind: layout.Text, Style: st, Text: label[:n]})
+		w += b.width(label[:n], b.textStyle(part, 1))
+		label = label[n:]
+	}
+	return out, w
 }
 
 // hasASCII reports whether s holds an ASCII character.

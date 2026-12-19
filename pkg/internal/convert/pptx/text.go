@@ -1051,8 +1051,11 @@ func (r *reader) runStyle(c chain, sc scope) slides.RunStyle {
 				seen[name] = n
 				s.Families = append(s.Families, name)
 			}
-			if script == "ea" {
+			switch script {
+			case "ea":
 				s.EastAsian = seen[name]
+			case "cs":
+				s.ComplexScript = seen[name]
 			}
 		}
 	}
