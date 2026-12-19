@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T19:40:11Z",
+  "captured_at": "2026-12-19T21:44:55Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -54888,7 +54888,7 @@
               "text_f1": 1
             },
             "altchunks": {
-              "layout": 0.6156,
+              "layout": 0.6164,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -115569,8 +115569,8 @@
     "poi/xlsx": {
       "features": {
         "diff": {
-          "matched": 173,
-          "mismatched": 2,
+          "matched": 174,
+          "mismatched": 1,
           "skipped": 10,
           "metrics": {
             "convert_error": 0,
@@ -115759,7 +115759,7 @@
               "text_f1": 0.9762
             },
             "spreadsheet/49273.xlsx": {
-              "layout": 0.8779,
+              "layout": 0.917,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -115871,7 +115871,7 @@
               "text_f1": 1
             },
             "spreadsheet/51519.xlsx": {
-              "layout": 0.681,
+              "layout": 0.9229,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -116055,7 +116055,7 @@
               "text_f1": 1
             },
             "spreadsheet/55745.xlsx": {
-              "layout": 0.9784,
+              "layout": 0.9826,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
