@@ -1,6 +1,8 @@
 package sheet
 
 import (
+	"cmp"
+	"math"
 	"slices"
 	"strings"
 
@@ -25,10 +27,10 @@ func cellHref(href string) string {
 // sheetTarget reads a link target in the book: a sheet's name, quoted or
 // not, then optionally "!" (a workbook's) or "." (an OpenDocument's) and
 // an A1 cell, its "$" signs ignored (ECMA-376 Part 1, 18.3.1.47 location;
-// ODF 1.3 Part 3, 19.910 xlink:href). It returns the sheet's index in doc,
-// the cell, whether a cell is named, and false when no sheet has that
-// name.
-func sheetTarget(doc *Document, target string) (sheet, row, col int, cell, ok bool) {
+// ODF 1.3 Part 3, 19.910 xlink:href). It returns the index sheetIndex
+// gives the sheet's name, the cell, whether a cell is named, and false
+// when no sheet has that name.
+func sheetTarget(sheetIndex func(string) int, target string) (sheet, row, col int, cell, ok bool) {
 	name, ref := target, ""
 	if strings.HasPrefix(target, "'") {
 		if end := strings.Index(target[1:], "'"); end >= 0 {
@@ -36,11 +38,11 @@ func sheetTarget(doc *Document, target string) (sheet, row, col int, cell, ok bo
 		}
 	} else if i := strings.LastIndexAny(target, "!."); i >= 0 {
 		name, ref = target[:i], target[i+1:]
-		if sheetIndex(doc, name) < 0 && sheetIndex(doc, target) >= 0 {
+		if sheetIndex(name) < 0 && sheetIndex(target) >= 0 {
 			name, ref = target, ""
 		}
 	}
-	sheet = sheetIndex(doc, name)
+	sheet = sheetIndex(name)
 	if sheet < 0 {
 		return 0, 0, 0, false, false
 	}
@@ -53,12 +55,101 @@ func sheetTarget(doc *Document, target string) (sheet, row, col int, cell, ok bo
 	return sheet, 0, 0, false, true
 }
 
-// sheetIndex returns the index of the sheet of doc named name, ignoring
-// case, -1 for none.
-func sheetIndex(doc *Document, name string) int {
+// pageIndex finds the page that prints a cell in a time that does not
+// grow with the pages: a book of thousands of pages and a hundred
+// thousand links into it resolves each link in a few steps rather than a
+// walk of every page and every sheet name.
+//
+// # Corpus evidence
+//
+//   - probe, xlsx: 100,000 cells linked each to a cell of a second sheet
+//     print on 4,256 pages in 9.8 seconds and 1.0 GB at most, where the
+//     same cells without links take 6.7 seconds and 0.61 GB: the links'
+//     annotations and Link elements, not their resolution; a walk of
+//     every page per link takes 6.8 seconds for 100,000 links into the
+//     last of four sheets of 16,384 pages, the index 0.07.
+type pageIndex struct {
+	// sheets maps each sheet's name, lower-cased, to its index, the
+	// first sheet of a name standing.
+	sheets map[string]int
+	// first is the first page, 1-based, of each sheet that prints.
+	first map[int]int
+	// runs holds, by sheet, the runs of the sheet's pages of cells that
+	// follow one another in one print area, each ordered by its row band
+	// and then its column band: the bands of one area do not overlap.
+	runs map[int][][]int
+}
+
+// newPageIndex indexes the sheets of doc and the pages planned for it.
+func newPageIndex(doc *Document, pages []*pagePlan) *pageIndex {
+	ix := &pageIndex{sheets: make(map[string]int, len(doc.Sheets)), first: map[int]int{}, runs: map[int][][]int{}}
 	for i, sh := range doc.Sheets {
-		if sh != nil && strings.EqualFold(sh.Name, name) {
-			return i
+		if sh == nil {
+			continue
+		}
+		if _, ok := ix.sheets[strings.ToLower(sh.Name)]; !ok {
+			ix.sheets[strings.ToLower(sh.Name)] = i
+		}
+	}
+	for k, p := range pages {
+		si := p.sp.idx
+		if _, ok := ix.first[si]; !ok {
+			ix.first[si] = k + 1
+		}
+		if p.notes != nil {
+			continue
+		}
+		runs := ix.runs[si]
+		if n := len(runs); n > 0 {
+			if prev := pages[runs[n-1][len(runs[n-1])-1]]; prev.area == p.area && k > 0 && pages[k-1] == prev {
+				runs[n-1] = append(runs[n-1], k)
+				continue
+			}
+		}
+		ix.runs[si] = append(runs, []int{k})
+	}
+	for _, runs := range ix.runs {
+		for _, run := range runs {
+			slices.SortFunc(run, func(a, b int) int {
+				return cmp.Or(cmp.Compare(pages[a].rows.first, pages[b].rows.first), cmp.Compare(pages[a].cols.first, pages[b].cols.first))
+			})
+		}
+	}
+	return ix
+}
+
+// sheetIndex returns the index of the sheet named name, ignoring case, -1
+// for none.
+func (ix *pageIndex) sheetIndex(name string) int {
+	if i, ok := ix.sheets[strings.ToLower(name)]; ok {
+		return i
+	}
+	return -1
+}
+
+// cellPage returns the 0-based page of pages that prints cell (r, c) of
+// sheet si in its bands, the first in page order, -1 for none.
+func (ix *pageIndex) cellPage(pages []*pagePlan, si, r, c int) int {
+	at := func(run []int, r, c int) int {
+		i, _ := slices.BinarySearchFunc(run, [2]int{r, c}, func(k int, at [2]int) int {
+			return cmp.Or(cmp.Compare(pages[k].rows.first, at[0]), cmp.Compare(pages[k].cols.first, at[1]))
+		})
+		return i
+	}
+	for _, run := range ix.runs[si] {
+		// The row band is the last that starts at or before r, the page
+		// the last of that band whose columns start at or before c.
+		end := at(run, r+1, math.MinInt)
+		if end == 0 {
+			continue
+		}
+		rows := pages[run[end-1]].rows
+		i := at(run[:end], rows.first, c+1)
+		if i == 0 {
+			continue
+		}
+		if p := pages[run[i-1]]; p.rows == rows && r <= rows.last && c >= p.cols.first && c <= p.cols.last {
+			return run[i-1]
 		}
 	}
 	return -1
@@ -88,6 +179,8 @@ type sheetLinker struct {
 	// waiting holds, by 1-based page, the destinations to that page made
 	// before it was laid out.
 	waiting map[int][]*typeset.Dest
+	// index finds the pages of the links' targets, built for the first.
+	index *pageIndex
 }
 
 // table records t as the Table element of the next page laid out and
@@ -110,7 +203,10 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 			links = append(links, l)
 			continue
 		}
-		if page, r, c, cell := targetPage(sl.doc, target, sl.pages); page > 0 {
+		if sl.index == nil {
+			sl.index = newPageIndex(sl.doc, sl.pages)
+		}
+		if page, r, c, cell := sl.index.targetPage(sl.doc, target, sl.pages); page > 0 {
 			d := &typeset.Dest{Page: page}
 			if cell && sl.doc.ExcelRules {
 				d.X, d.Y = cellCorner(sl.pages[page-1], r, c)
@@ -141,23 +237,17 @@ func (sl *sheetLinker) resolve(pg *typeset.Page) {
 //     exports both as links to the uploaded file.
 //   - litho/ods: sheet-selection links "#Data.A1" on a hidden sheet, which
 //     LibreOffice exports as a link to the uploaded file.
-func targetPage(doc *Document, target string, pages []*pagePlan) (page, row, col int, onPage bool) {
-	si, r, c, cell, ok := sheetTarget(doc, target)
+func (ix *pageIndex) targetPage(doc *Document, target string, pages []*pagePlan) (page, row, col int, onPage bool) {
+	si, r, c, cell, ok := sheetTarget(ix.sheetIndex, target)
 	if !ok {
 		return 0, 0, 0, false
 	}
-	if !doc.ExcelRules && len(pages) > 0 && !slices.ContainsFunc(pages, func(p *pagePlan) bool { return p.sp.idx == si }) {
+	first, prints := ix.first[si]
+	if !doc.ExcelRules && len(pages) > 0 && !prints {
 		return 1, 0, 0, false
 	}
-	first := 0
-	for k, p := range pages {
-		if p.sp.idx != si {
-			continue
-		}
-		if first == 0 {
-			first = k + 1
-		}
-		if cell && p.notes == nil && r >= p.rows.first && r <= p.rows.last && c >= p.cols.first && c <= p.cols.last {
+	if cell {
+		if k := ix.cellPage(pages, si, r, c); k >= 0 {
 			return k + 1, r, c, true
 		}
 	}

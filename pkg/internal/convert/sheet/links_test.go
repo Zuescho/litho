@@ -1,10 +1,13 @@
 package sheet
 
 import (
+	"fmt"
 	"math"
 	"testing"
+	"time"
 
 	"github.com/gotenberg/litho/pkg/internal/convert/office"
+	"github.com/gotenberg/litho/pkg/internal/typeset"
 )
 
 // TestConvert_SheetLinks locks the links into the book: to the page that
@@ -44,7 +47,7 @@ func TestConvert_SheetLinks(t *testing.T) {
 
 // TestConvert_LinkToSheetNotPrinted locks that under Calc's rules a link
 // to a cell of a sheet that prints no page leads to the first page, and
-// that under Excel's it is dropped (see [targetPage]).
+// that under Excel's it is dropped (see [pageIndex.targetPage]).
 func TestConvert_LinkToSheetNotPrinted(t *testing.T) {
 	for _, excel := range []bool{false, true} {
 		a := &Sheet{Name: "A", Rows: []Row{{Index: 0, Cells: []Cell{
@@ -92,6 +95,47 @@ func TestConvert_LinkToCellCorner(t *testing.T) {
 		}
 		if math.Abs(d.X-wantX) > 0.01 || math.Abs(d.Y-wantY) > 0.01 {
 			t.Errorf("Excel's rules %v: destination (%.2f, %.2f), want (%.2f, %.2f)", excel, d.X, d.Y, wantX, wantY)
+		}
+	}
+}
+
+// TestSheetLinker_ManyLinks locks the cost of links into a book of many
+// pages: a hundred thousand links into the last of four sheets of 16,384
+// pages each resolve in a few steps each, where a walk of every page per
+// link takes billions of steps ([pageIndex]).
+func TestSheetLinker_ManyLinks(t *testing.T) {
+	const sheets, bands, size, links = 4, 128, 10, 100_000
+	doc := &Document{}
+	var pages []*pagePlan
+	for s := range sheets {
+		doc.Sheets = append(doc.Sheets, &Sheet{Name: fmt.Sprintf("S%d", s+1)})
+		sp := &sheetPlan{idx: s}
+		area := Range{LastRow: bands*size - 1, LastColumn: bands*size - 1}
+		for cb := range bands {
+			for rb := range bands {
+				pages = append(pages, &pagePlan{sp: sp, area: area, rows: band{first: rb * size, last: rb*size + size - 1}, cols: band{first: cb * size, last: cb*size + size - 1}})
+			}
+		}
+	}
+	pg := &typeset.Page{}
+	want := make([]int, links)
+	for i := range links {
+		r, c := (i*7919)%(bands*size), (i*104729)%(bands*size)
+		pg.Links = append(pg.Links, typeset.Link{URI: sheetLink + "S4!" + cellName(r, c)})
+		want[i] = (sheets-1)*bands*bands + (c/size)*bands + r/size + 1
+	}
+	sl := &sheetLinker{doc: doc, pages: pages, waiting: map[int][]*typeset.Dest{}}
+	start := time.Now()
+	sl.resolve(pg)
+	if took := time.Since(start); took > 3*time.Second {
+		t.Errorf("%d links took %v", links, took)
+	}
+	if len(pg.Links) != links {
+		t.Fatalf("%d links resolved, want %d", len(pg.Links), links)
+	}
+	for i, l := range pg.Links {
+		if l.Dest == nil || l.Dest.Page != want[i] {
+			t.Fatalf("link %d (%s): destination %+v, want page %d", i, l.Contents, l.Dest, want[i])
 		}
 	}
 }
