@@ -116,3 +116,54 @@ func TestTableCell_WriterLeavesOutTrailingSlack(t *testing.T) {
 		t.Errorf("Writer cells %v and %v (%v without the option), CSS cells %v and %v", one, two, kept, css1, css2)
 	}
 }
+
+// TestTableCell_WriterCellLineSpacing sizes a cell whose last line is a
+// Writer paragraph's at a proportional spacing, with a bottom margin or
+// none, without the room the spacing adds under that line under
+// Options.CellSlackOut, the margin kept, and with Writer's own space for
+// the spacing in its place under Options.CellLineSpacing: the font size
+// times the percent above 100 times 1.15, in whole twips. A bottom
+// padding keeps the room.
+func TestTableCell_WriterCellLineSpacing(t *testing.T) {
+	cellH := func(opts Options, prop float64, edge func(*css.Style)) float64 {
+		m := func(s *css.Style) {
+			s.LineRule = css.LineRuleMultiple
+			s.LineHeight = css.Dimension{Kind: css.Number, Value: prop}
+			s.WriterLines = true
+		}
+		c := part(css.TableCell, nil, el(sty(m, width(4), edge), txt(sty(m), "a")))
+		c.ID = "c"
+		opts.Page = page(40, 100)
+		return runWith(t, doc(table(nil, tr(nil, c))), opts).Extents["c"].Height
+	}
+	none := func(*css.Style) {}
+	margin := func(s *css.Style) { s.Margin[css.Bottom] = css.Pts(5) }
+	padding := func(s *css.Style) { s.Padding[css.Bottom] = css.Pts(5) }
+	out := Options{CellSlackOut: true}
+	spaced := Options{CellSlackOut: true, CellLineSpacing: true}
+	// The test font is 7.5 pt, 150 twips: at 200 % Writer adds
+	// 150 × 100 × 1.15 / 100 = 172.5 twips, 172 whole, 8.6 pt.
+	single := cellH(Options{}, 1, none)
+	cases := []struct {
+		name string
+		opts Options
+		prop float64
+		edge func(*css.Style)
+		want float64
+	}{
+		{"room kept", Options{}, 2, none, 2 * single},
+		{"room out", out, 2, none, single},
+		{"room out over a margin", out, 2, margin, single + 5},
+		{"room kept over a padding", out, 2, padding, 2*single + 5},
+		{"Writer's spacing", spaced, 2, none, single + 8.6},
+		{"Writer's spacing over a margin", spaced, 2, margin, single + 8.6 + 5},
+		{"no spacing at 100 %", spaced, 1, none, single},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := cellH(tc.opts, tc.prop, tc.edge); !near(got, tc.want) {
+				t.Errorf("cell %v, want %v (%v at 100 %%)", got, tc.want, single)
+			}
+		})
+	}
+}

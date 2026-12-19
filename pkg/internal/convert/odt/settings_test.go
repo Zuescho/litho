@@ -133,6 +133,63 @@ func TestConvert_SpacingOptions(t *testing.T) {
 	})
 }
 
+// TestConvert_CellLineSpacing sizes a table cell whose paragraph is at
+// 150 % as one at 100 % under compatibility options, and adds Writer's
+// space for the spacing, 1.15 times the font size per percent above 100,
+// under AddParaSpacingToTableCells and AddParaLineSpacingToTableCells
+// true or without options.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a one-cell table
+//     of a 12 pt Liberation Serif paragraph at 150 % is 6.85 pt taller
+//     than at 100 % without settings or under both items true, and as
+//     tall under settings that leave either out or state it false.
+func TestConvert_CellLineSpacing(t *testing.T) {
+	auto := `<style:style style:name="N" style:family="paragraph"><style:paragraph-properties fo:line-height="150%"/></style:style>`
+	body := func(style string) string {
+		return `<table:table table:name="T"><table:table-column/><table:table-row><table:table-cell office:value-type="string">` +
+			`<text:p text:style-name="` + style + `">a</text:p></table:table-cell></table:table-row></table:table><text:p>b</text:p>`
+	}
+	leading := configItem("AddExternalLeading", true)
+	para, line := configItem("AddParaSpacingToTableCells", true), configItem("AddParaLineSpacingToTableCells", true)
+	both, paraOnly, lineOnly := leading+para+line, leading+para, leading+line
+	gap := func(t *testing.T, style string, items *string) float64 {
+		t.Helper()
+		res := convertDoc(t, withSettings(doc{contentAuto: auto, body: body(style)}.flat(), items), office.Options{})
+		ls := lines(res.Pages[0])
+		if len(ls) != 2 {
+			t.Fatalf("lines = %+v, want 2", ls)
+		}
+		return ls[1].y - ls[0].y
+	}
+	cases := []struct {
+		name  string
+		items *string
+		space bool
+	}{
+		{"no settings", nil, true},
+		{"both items", &both, true},
+		{"items left out", &leading, false},
+		{"paragraph spacing alone", &paraOnly, false},
+		{"line spacing alone", &lineOnly, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			single := gap(t, "Standard", tc.items)
+			want := single
+			if tc.space {
+				// 240 twips × 50 × 1.15 / 100 = 138 twips, to the twip the
+				// lines round to.
+				want += 6.9
+			}
+			if got := gap(t, "N", tc.items); !near(got, want, 0.06) {
+				t.Errorf("cell to next line %.2f, want %.2f (%.2f at 100 %%)", got, want, single)
+			}
+		})
+	}
+}
+
 // TestConvert_IndexWithoutMarks prints an alphabetical index or a
 // bibliography of a document that holds no mark of its kind as its title
 // alone when the indexes are updated, as Writer updates it, and keeps the

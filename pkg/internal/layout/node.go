@@ -414,8 +414,12 @@ type Options struct {
 	// CellSlackOut sizes a table cell whose last line is a Writer
 	// paragraph's ([css.Office.WriterLines]) without the room a
 	// proportional line spacing adds under that line, as Writer sizes the
-	// cells of a document that states its settings. Off, the room counts.
+	// cells of a text document. Off, the room counts.
 	CellSlackOut bool
+	// CellLineSpacing adds under such a cell's last paragraph the space
+	// Writer gives its proportional line spacing in place of the room,
+	// as it does under AddParaLineSpacingToTableCells.
+	CellLineSpacing bool
 	// PrinterMetrics lays all text out at the advances of its faces at
 	// their sizes rounded to whole pixels of a 600 dpi device, the glyphs
 	// drawn at their sizes, as Writer lays out a document at printer

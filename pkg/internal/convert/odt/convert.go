@@ -73,7 +73,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 		compTrailingBlanks: setBool(configSet(pkg.Settings), "MsWordCompTrailingBlanks", false),
 		ulTrailSpace:       setBool(configSet(pkg.Settings), "MsWordUlTrailSpace", false),
 		noLineGap:          !externalLeading(pkg.Settings),
-		cellSlackOut:       configSet(pkg.Settings) != nil,
+		cellLineSpacing:    cellLineSpacing(pkg.Settings),
 		printerMetrics:     printerMetrics(pkg.Settings),
 		spaceMax:           !setBool(configSet(pkg.Settings), "AddParaTableSpacing", true),
 		noTopAtStart:       !setBool(configSet(pkg.Settings), "AddParaTableSpacingAtStart", true),
@@ -166,7 +166,7 @@ func Convert(ctx context.Context, src io.Reader, fonts *text.Fonts, opts office.
 			Fallback:       text.FallbackLibreOffice,
 			Image:          b.loadPicture,
 			NoLineGap:      b.noLineGap,
-			CellSlackOut:   b.cellSlackOut,
+			CellSlackOut:   true, CellLineSpacing: b.cellLineSpacing,
 			PrinterMetrics: b.printerMetrics,
 			MaxPages:       opts.MaxPages,
 			Logger:         opts.Logger,
@@ -423,6 +423,30 @@ func configSet(settings *odf.Element) *odf.Element {
 		}
 	}
 	return nil
+}
+
+// cellLineSpacing reports whether Writer adds the space of a proportional
+// line spacing under a table cell's last paragraph, in place of the room
+// it leaves out ([layout.Options.CellLineSpacing]): under the settings
+// AddParaSpacingToTableCells and AddParaLineSpacingToTableCells, both
+// true in a document that states no compatibility options and false
+// when a set of options leaves them out (SwXMLImport::
+// SetConfigurationSettings).
+//
+// # Corpus evidence
+//
+//   - libreoffice/odt layout/abi11870-2.odt: its settings leave
+//     AddParaLineSpacingToTableCells out, and its Legende table's rows
+//     of 150 % lines print 27.85 pt apart, as at 100 %.
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, those rows print
+//     6.85 pt further apart with the item added true or the settings
+//     removed, and so does a one-cell table of a 12 pt paragraph at
+//     150 %; under AddParaSpacingToTableCells false or left out with
+//     AddParaLineSpacingToTableCells true the cell is as tall as at
+//     100 %.
+func cellLineSpacing(settings *odf.Element) bool {
+	set := configSet(settings)
+	return setBool(set, "AddParaSpacingToTableCells", set == nil) && setBool(set, "AddParaLineSpacingToTableCells", set == nil)
 }
 
 // externalLeading reports whether Writer adds each face's external

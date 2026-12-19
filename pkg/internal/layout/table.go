@@ -2,6 +2,7 @@ package layout
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/css"
@@ -979,8 +980,11 @@ func (e *engine) layoutCell(td *tableData, c *box, cbw, fixedH float64) {
 	end += mc.strut.sum()
 	mc.commitEnd(end)
 	end = max(end, own.bottom(), c.contentY())
-	if sl := writerCellSlack(c, end); sl > 0 && e.opts.CellSlackOut {
-		end = max(end-sl, own.bottom(), c.contentY())
+	if sl, add := writerCellSlack(c, end); sl > 0 && e.opts.CellSlackOut {
+		if !e.opts.CellLineSpacing {
+			add = 0
+		}
+		end = max(end-sl+add, own.bottom(), c.contentY())
 	}
 	h := end - c.contentY()
 	cd.contentEnd = end
@@ -1006,35 +1010,71 @@ func (e *engine) layoutCell(td *tableData, c *box, cbw, fixedH float64) {
 
 // writerCellSlack returns the room a proportional line spacing adds under
 // the last line of the cell c, whose content ends at end, when that line
-// is a Writer paragraph's ([css.Office.WriterLines]) and ends the cell:
-// under [Options.CellSlackOut] Writer sizes a cell without it, the room
-// hanging into the cell's padding.
+// is a Writer paragraph's ([css.Office.WriterLines]) and ends the cell,
+// the paragraph's bottom margin alone after it, and the space Writer adds
+// for that spacing in its place under [Options.CellLineSpacing]
+// ([writerCellLineSpacing]): under [Options.CellSlackOut] Writer sizes a
+// cell without the room, which hangs into the margin or the cell's
+// padding.
 //
 // # Corpus evidence
 //
-//   - probe, odt: through gotenberg/gotenberg:9.10.3, a one-cell table
-//     of a 12 pt paragraph at 150 % or 200 % is as tall as at 100 %, one
-//     of two such paragraphs a line at that spacing and a line at 100 %,
-//     at the top and in the middle alike.
 //   - libreoffice/odt layout/footer-fly-table.fodt: the empty 11 pt
-//     paragraphs at 150 % of a form's cells make rows of 18 pt.
-//   - probe, odt: a document with no settings at all counts the room:
-//     its cell at 150 % is a line and a half tall; the settings items
-//     AddParaLineSpacingToTableCells, UseFormerLineSpacing,
-//     AddParaSpacingToTableCells, PropLineSpacingShrinksFirstLine,
-//     AddParaTableSpacing and UseFormerTextWrapping set true change
-//     nothing.
-func writerCellSlack(c *box, end float64) float64 {
+//     paragraphs at 150 % of a form's cells make rows of 18 pt, its
+//     settings stating AddParaSpacingToTableCells alone.
+//   - libreoffice/odt layout/abi11870-2.odt: the one-line cells of its
+//     Legende table, paragraphs at 150 % with a 0.212 cm bottom margin
+//     and 0.097 cm of padding, make rows 27.85 pt apart, a line at 100 %
+//     and the margin, its settings stating AddParaSpacingToTableCells
+//     alone.
+//   - libreoffice/odt odfimport/incorrectsum.odt: cells of 12 pt lines at
+//     115 % under AddParaLineSpacingToTableCells make rows 28.35 pt
+//     apart, 2.05 pt more than at 100 %.
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a one-cell table
+//     of a 12 pt Liberation Serif paragraph at 150 % is as tall as at
+//     100 % under settings that leave AddParaLineSpacingToTableCells out
+//     or false, and 6.85 pt taller under AddParaSpacingToTableCells and
+//     AddParaLineSpacingToTableCells true or without settings.
+func writerCellSlack(c *box, end float64) (room, spacing float64) {
 	// c.h is not yet the content's height: measure against end.
 	saved := c.h
 	c.h = end - c.contentY()
-	l, p := trailingLine(c)
+	l, p := trailingLine(c, true)
 	c.h = saved
 	if l == nil || !p.st.WriterLines {
+		return 0, 0
+	}
+	return min(l.slack, l.h), writerCellLineSpacing(p.st)
+}
+
+// writerCellLineSpacing returns the space Writer adds under the last
+// paragraph of a table cell, of style st, for its proportional line
+// spacing above 100 %: the font size times the percent above 100 times
+// [writerLineSpacingFactor], in whole twips (SwBorderAttrs::
+// CalcLineSpacing_), whatever the paragraph's faces.
+//
+// # Corpus evidence
+//
+//   - probe, odt: through gotenberg/gotenberg:9.15.0, a 20 pt paragraph
+//     of Noto Sans, DejaVu Sans or Carlito at 150 % or 200 % ends its
+//     cell 11.5 pt or 23 pt lower than at 100 % under
+//     AddParaLineSpacingToTableCells, though the three faces' lines
+//     differ in height.
+func writerCellLineSpacing(st *css.Style) float64 {
+	if st.LineRule != css.LineRuleMultiple || st.LineHeight.Kind != css.Number {
 		return 0
 	}
-	return min(l.slack, l.h)
+	prop := math.Round(st.LineHeight.Value * 100)
+	if prop <= 100 {
+		return 0
+	}
+	return math.Trunc(math.Round(st.FontSize*20)*(prop-100)*writerLineSpacingFactor/100) / 20
 }
+
+// writerLineSpacingFactor is the factor of a font's size Writer takes for
+// the height of its line when it adds a proportional spacing under a
+// table cell's last paragraph ([writerCellLineSpacing]).
+const writerLineSpacingFactor = 1.15
 
 // inFlowContent reports a box c holding a block-level box in its flow,
 // neither absolutely positioned nor floated, an anonymous one counting by

@@ -210,10 +210,9 @@ type builder struct {
 	// does when the settings leave its external leading out
 	// ([externalLeading]).
 	noLineGap bool
-	// cellSlackOut leaves the room a proportional spacing adds under a
-	// cell's last line out of the cell, as Writer does in a document that
-	// states its settings ([layout.Options.CellSlackOut]).
-	cellSlackOut bool
+	// cellLineSpacing adds under a table cell's last paragraph the space
+	// Writer gives its proportional line spacing ([cellLineSpacing]).
+	cellLineSpacing bool
 	// plain is the shared [baseStyle] of the inline elements that set no
 	// style of their own, nil until [builder.plainStyle] first shares it.
 	plain *css.Style

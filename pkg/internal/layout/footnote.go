@@ -495,7 +495,7 @@ func (e *engine) shownH(fp *footPage, h float64) float64 {
 //     layout/abi11870-2.odt with one note and a body of 39 lines print 27
 //     body lines above the note, the note's line 20.45 pt tall at 741.1.
 func writerNoteSlack(a *box) float64 {
-	l, p := trailingLine(a)
+	l, p := trailingLine(a, false)
 	if l == nil || !p.st.WriterLines {
 		return 0
 	}
