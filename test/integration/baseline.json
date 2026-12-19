@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T01:37:44Z",
+  "captured_at": "2026-12-19T02:56:46Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9355,7 +9355,7 @@
             "convert_error": 0,
             "dead_end": 7,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 28,
+            "missing_fonts_incompatible": 29,
             "pages_equal": 300,
             "reference_fonts_missing": 34,
             "reference_undrawn": 0
@@ -54858,7 +54858,7 @@
             "convert_error": 0,
             "dead_end": 2,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 8,
+            "missing_fonts_incompatible": 9,
             "pages_equal": 174,
             "reference_fonts_missing": 19,
             "reference_undrawn": 0
@@ -55273,7 +55273,7 @@
               "text_f1": 1
             },
             "intl-ruby": {
-              "layout": 0.9237,
+              "layout": 0.9319,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -85608,7 +85608,7 @@
             "convert_error": 0,
             "dead_end": 4,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 19,
+            "missing_fonts_incompatible": 20,
             "pages_equal": 214,
             "reference_fonts_missing": 31,
             "reference_undrawn": 0
@@ -87362,7 +87362,7 @@
             "v2FxTestFiles/wordprocessing/hyperlink/Hyperlink_-_internal.docx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/A4.docx": "unscored: the reference draws ArialUnicodeMS, Calibri, LiSu, STKaiti, STSong, STXihei, SimHei, SimSun, which no fixture font draws as it does; pages 6 against 7, text F1 0.850, link recall 1.000, layout 0.663, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/Indent_Spacing.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.963, link recall 1.000, layout 0.702, strict 0.000, outline recall 1.000",
+            "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/column2.docx": "unscored: the reference draws Calibri, which no fixture font draws as it does; pages 12 against 12, text F1 0.963, link recall 1.000, layout 0.704, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/page_layout/page_layout_big_file/pageBorders.docx": "unscored: the reference draws SimHei, SimSun, which no fixture font draws as it does"
           }
         },
