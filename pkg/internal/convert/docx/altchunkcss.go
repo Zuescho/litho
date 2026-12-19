@@ -634,11 +634,13 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 // paraStyle sets the paragraph properties of the open paragraph by the
 // author's styling and the paragraphs before it: its space before
 // collapses with the space after the paragraph before it and the margins
-// pending, as adjoining margins collapse (CSS 2.1, 8.3.1), marked
-// automatic where it is the import's [webSpacing]; its line
-// height, alignment, first-line indent and side indents come from its
-// element, or from its container's inherited properties for a paragraph
-// a container opens for its text.
+// pending, as adjoining margins collapse (CSS 2.1, 8.3.1), and is marked
+// automatic where it is the import's [webSpacing]. The layout keeps the
+// larger of the two spaces, but in a document that adds them
+// (doNotUseHTMLParagraphAutoSpacing) the space before keeps only what
+// passes the space after. Its line height, alignment, first-line indent
+// and side indents come from its element, or from its container's
+// inherited properties for a paragraph a container opens for its text.
 //
 // A line-height of a length is a least line height (17.3.1.33 spacing,
 // lineRule atLeast), of a number a multiple of single spacing.
@@ -658,12 +660,17 @@ func (hb *htmlBody) contain(n *dom.Node, kids func()) {
 //     start of a document; between host paragraphs stating no space, the
 //     same chunk's first p is 14 points below the one before it and its
 //     last p 14 points above the one after it.
+//   - probe, docx: an h2 of margin: 4px after a p of margin: 8px 0, and
+//     a p of 8px after it, print the p 6 points below the h2, the larger
+//     space, not 3.
 func (hb *htmlBody) paraStyle() {
 	pPr := hb.cur.Children[0]
 	before, after := hb.margins()
 	if before >= 0 || hb.pending > 0 {
 		v := max(before, hb.pending)
-		if hb.after > 0 {
+		if hb.d.settings.addSpacing && hb.after > 0 {
+			// The layout adds the two spaces there: the collapse is
+			// made here.
 			v = max(0, v-hb.after)
 		}
 		setChild(hb, pPr, "spacing", "before", strconv.Itoa(v))

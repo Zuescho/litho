@@ -465,6 +465,8 @@ func TestWordFamily(t *testing.T) {
 // margins collapse (CSS 2.1, 8.3.1), a container's top margin with its
 // first paragraph's, and the side margins of the body indent every
 // paragraph; a p without margins of the author's keeps Word's 14 points.
+// The layout collapses a paragraph's space before with the space after
+// the one before it, so each keeps its own.
 func TestAltChunk_Margins(t *testing.T) {
 	t.Parallel()
 	html := `<html><head><style>body{margin:20px} p{margin:8px 0} h1{margin:10px 0}</style></head>` +
@@ -472,9 +474,9 @@ func TestAltChunk_Margins(t *testing.T) {
 	b := htmlChunk(t, html, nil)
 	want := map[string][4]float64{ // before, after, left, right
 		"H":     {15, 7.5, 15, 15},
-		"one":   {0, 6, 15, 15},
-		"two":   {0, 6, 15, 15},
-		"three": {16.5, 15, 15, 15}, // the body's bottom margin collapses into it
+		"one":   {6, 6, 15, 15},
+		"two":   {6, 6, 15, 15},
+		"three": {22.5, 15, 15, 15}, // the body's bottom margin collapses into it
 	}
 	for _, p := range append(role(b.root, "H1"), role(b.root, "P")...) {
 		w, ok := want[textOf(p)]
@@ -492,11 +494,17 @@ func TestAltChunk_Margins(t *testing.T) {
 	}
 	b = htmlChunk(t, "<p>one</p><p>two</p>", nil)
 	for _, p := range role(b.root, "P") {
-		if textOf(p) == "two" && p.Style.Margin[css.Top].Value != 0 {
-			t.Errorf("two: before %v, want 0: Word's 14 points after one and before two collapse", p.Style.Margin[css.Top].Value)
+		if textOf(p) == "two" && p.Style.Margin[css.Top].Value != 14 {
+			t.Errorf("two: before %v, want 14, collapsed by the layout with the 14 after one", p.Style.Margin[css.Top].Value)
 		}
 		if textOf(p) == "one" && (p.Style.Margin[css.Top].Value != 14 || p.Style.Margin[css.Bottom].Value != 14) {
 			t.Errorf("one: before %v after %v, want Word's 14 and 14", p.Style.Margin[css.Top].Value, p.Style.Margin[css.Bottom].Value)
+		}
+	}
+	b = htmlChunk(t, `<html><head><style>h2{margin:4px 0} p{margin:8px 0}</style></head><body><h2>h</h2><p>below</p></body></html>`, nil)
+	for _, p := range role(b.root, "P") {
+		if textOf(p) == "below" && p.Style.Margin[css.Top].Value != 6 {
+			t.Errorf("below: before %v, want 6, the larger of the h2's 3 after and its own 6", p.Style.Margin[css.Top].Value)
 		}
 	}
 }
@@ -1053,15 +1061,16 @@ func TestAltChunk_ImportedStyles(t *testing.T) {
 func TestAltChunk_ClassParagraphLeavesCarriedP(t *testing.T) {
 	t.Parallel()
 	black, red := css.Color{A: 1}, css.Color{R: 1, A: 1}
+	six := &[2]float64{6, 6}
 	b := htmlChunks(t, nil,
 		chunkPage("p{margin:8px 0} .cls{color:#f00}", `<p>first</p><p class="cls">first cls</p>`),
 		chunkPage("", `<p>plain a</p><p class="cls">class b</p><p>plain c</p>`),
 	)
 	checkChunkParas(t, b, map[string]chunkPara{
-		"first cls": {&[2]float64{0, 6}, red},
+		"first cls": {six, red},
 		"plain a":   {&[2]float64{6, 6}, black},
-		"class b":   {&[2]float64{8, 14}, red},
-		"plain c":   {&[2]float64{0, 6}, black},
+		"class b":   {&[2]float64{14, 14}, red},
+		"plain c":   {six, black},
 	})
 }
 
@@ -1073,7 +1082,7 @@ func TestAltChunk_HeadingSpacing(t *testing.T) {
 	b := htmlChunks(t, nil, chunkPage("", "<h2>opening h2</h2><p>after</p>"))
 	checkChunkParas(t, b, map[string]chunkPara{
 		"opening h2": {&[2]float64{14, 14}, css.Color{A: 1}},
-		"after":      {&[2]float64{0, 14}, css.Color{A: 1}},
+		"after":      {&[2]float64{14, 14}, css.Color{A: 1}},
 	})
 }
 
