@@ -577,9 +577,9 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 // of the given level: the document's own heading style where it defines
 // one, else bold text outlined to its level, as the heading style Word's
 // import adds would outline it, with Word's automatic 14 points before
-// and after, as a p has ([webSpacing]): an h1, h2, h3 or h4 in Times New
-// Roman of 24, 18, 13.5 and 12 points ([webHeadingSizes]), a lower one of
-// a size by level.
+// and after, as a p has ([webSpacing]): an h1, h2, h3 or h4 single spaced
+// in Times New Roman of 24, 18, 13.5 and 12 points ([webHeadingSizes]), a
+// lower one of a size by level in the document's line spacing.
 //
 // # Corpus evidence
 //
@@ -596,7 +596,8 @@ func (hb *htmlBody) webPara() ([]*ooxml.Element, []*ooxml.Element) {
 //     altchunk-open-edges.docx, printed by Word for the web: in a
 //     document that defines no heading style, a chunk's h1 prints in
 //     Times New Roman bold 24, its h2 18 and its h3 13.5, and
-//     altchunk-open-later.docx its h4 12;
+//     altchunk-open-later.docx its h4 12, each a single line of its
+//     size above the paragraph after it under a Normal of 1.08 lines;
 //     altchunk-next-h1-none-rule.docx prints an h1 of a 20pt rule in
 //     Times New Roman bold 20.
 func (hb *htmlBody) headingPara(level int) (pPr, rPr []*ooxml.Element) {
@@ -606,6 +607,7 @@ func (hb *htmlBody) headingPara(level int) (pPr, rPr []*ooxml.Element) {
 	pPr = []*ooxml.Element{hb.el("outlineLvl", "val", strconv.Itoa(level-1))}
 	if level <= len(webHeadingSizes) {
 		sz := strconv.Itoa(webHeadingSizes[level-1])
+		pPr = append(pPr, hb.el("spacing", "line", "240", "lineRule", "auto"))
 		return pPr, []*ooxml.Element{
 			hb.el("rFonts", "ascii", "Times New Roman", "hAnsi", "Times New Roman", "cs", "Times New Roman"),
 			hb.el("b"), hb.el("sz", "val", sz), hb.el("szCs", "val", sz),
