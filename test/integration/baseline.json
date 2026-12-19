@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "captured_at": "2026-12-19T11:04:41Z",
+  "captured_at": "2026-12-19T17:06:09Z",
   "corpora": {
     "facturx": {
       "features": {
@@ -9348,16 +9348,16 @@
     "libreoffice/docx": {
       "features": {
         "diff": {
-          "matched": 299,
+          "matched": 300,
           "mismatched": 1,
-          "skipped": 41,
+          "skipped": 40,
           "metrics": {
             "convert_error": 0,
             "dead_end": 7,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 34,
-            "pages_equal": 300,
-            "reference_fonts_missing": 34,
+            "pages_equal": 301,
+            "reference_fonts_missing": 33,
             "reference_undrawn": 0
           },
           "scores": {
@@ -10689,6 +10689,14 @@
               "strict": 0,
               "text_f1": 1
             },
+            "ooxmlexport/em.docx": {
+              "layout": 0.9285,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
             "ooxmlexport/empty-annotation-mark.docx": {
               "layout": 0.9557,
               "link_recall": 1,
@@ -11786,7 +11794,6 @@
             "ooxmlexport/dkvert.docx": "unscored (dead end, rig): Both sides fill the shape with the same dark vertical pattern, paths, colours and pitch; the rig's renderer draws Word's tiling pattern otherwise",
             "ooxmlexport/dont-add-new-styles.docx": "unscored (dead end, invisible): Word sets the third label 0.36 point narrower than its face's advances, its text 0.48 point past it where litho's is 0.07 past: a gap no reader sees, which only Word's extraction reads as a word break",
             "ooxmlexport/effect-extent-line-width.docx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
-            "ooxmlexport/em.docx": "unscored: the reference draws Batang, which no fixture font draws as it does",
             "ooxmlexport/fdo47669.docx": "unscored: the reference draws YuMincho-Regular, which no fixture font draws as it does",
             "ooxmlexport/fdo64350.docx": "unscored (dead end, invisible): A shadowed dashed page border on a page with no other ink: Word draws it half a point inside where litho does, the same dashes at the same pitch",
             "ooxmlexport/fdo66688.docx": "unscored: the reference draws Calibri-Light, which no fixture font draws as it does",
@@ -54851,16 +54858,16 @@
     "litho/docx": {
       "features": {
         "diff": {
-          "matched": 173,
+          "matched": 174,
           "mismatched": 1,
-          "skipped": 21,
+          "skipped": 20,
           "metrics": {
             "convert_error": 0,
             "dead_end": 2,
             "dead_end_passes": 0,
             "missing_fonts_incompatible": 9,
-            "pages_equal": 174,
-            "reference_fonts_missing": 19,
+            "pages_equal": 175,
+            "reference_fonts_missing": 18,
             "reference_undrawn": 0
           },
           "scores": {
@@ -55888,6 +55895,14 @@
               "strict": 1,
               "text_f1": 0.9969
             },
+            "run-effects": {
+              "layout": 0.9342,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 0.9753
+            },
             "run-highlight-shading": {
               "layout": 0.8563,
               "link_recall": 1,
@@ -56271,7 +56286,6 @@
             "numbering-formats": "unscored: the reference draws AngsanaNew, Calibri, MalgunGothic, Mangal, TimesNewRomanPSMT, which no fixture font draws as it does; pages 3 against 4, text F1 0.721, link recall 1.000, layout 0.371, strict 0.000, outline recall 1.000",
             "para-alignment": "unscored: the reference draws ArialMT, BrowalliaNew, which no fixture font draws as it does; pages 1 against 1, text F1 0.831, link recall 1.000, layout 0.788, strict 0.000, outline recall 1.000",
             "run-bold-italic": "unscored: the reference draws SakkalMajalla-Bold, which no fixture font draws as it does",
-            "run-effects": "unscored: the reference draws Batang, which no fixture font draws as it does",
             "run-font-slots": "unscored: the reference draws ArialMT, MalgunGothic, Mangal, which no fixture font draws as it does",
             "run-fonts-fallback": "unscored: the reference draws CambriaMath, SegoeUISymbol, which no fixture font draws as it does; pages 1 against 1, text F1 0.987, link recall 1.000, layout 0.616, strict 0.000, outline recall 1.000",
             "sink-contract": "unscored: the reference draws MS-Gothic, which no fixture font draws as it does",
@@ -81644,7 +81658,7 @@
             "alignment": "unscored: the reference draws Calibri, which no fixture font draws as it does",
             "comments_as_displayed": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
             "dates_1900": "unscored: the reference draws Tahoma, which no fixture font draws as it does",
-            "intl_cjk": "unscored: the reference draws Gulim, MalgunGothic, which no fixture font draws as it does",
+            "intl_cjk": "unscored: the reference draws MalgunGothic, which no fixture font draws as it does",
             "intl_scripts": "unscored: the reference draws Arial, CambriaMath, SegoeUIEmoji, SegoeUISymbol, Tahoma, which no fixture font draws as it does",
             "numfmt_custom": "unscored: the reference draws Calibri, which no fixture font draws as it does",
             "rich_text": "unscored: the reference draws MS PGothic, which no fixture font draws as it does",
@@ -85601,16 +85615,16 @@
     "openxmlsdk/docx": {
       "features": {
         "diff": {
-          "matched": 212,
+          "matched": 213,
           "mismatched": 2,
-          "skipped": 35,
+          "skipped": 34,
           "metrics": {
             "convert_error": 0,
             "dead_end": 4,
             "dead_end_passes": 0,
-            "missing_fonts_incompatible": 20,
-            "pages_equal": 214,
-            "reference_fonts_missing": 31,
+            "missing_fonts_incompatible": 19,
+            "pages_equal": 215,
+            "reference_fonts_missing": 30,
             "reference_undrawn": 0
           },
           "scores": {
@@ -86599,7 +86613,7 @@
               "text_f1": 0.7052
             },
             "v2FxTestFiles/wordprocessing/O12_templates/OrielLetter_TP10192748.dotx": {
-              "layout": 0.9269,
+              "layout": 0.9267,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -86704,6 +86718,14 @@
             },
             "v2FxTestFiles/wordprocessing/SDT/sdtContent.docx": {
               "layout": 0.9518,
+              "link_recall": 1,
+              "outline_recall": 1,
+              "pages": 1,
+              "strict": 1,
+              "text_f1": 1
+            },
+            "v2FxTestFiles/wordprocessing/TextRun/test.docx": {
+              "layout": 0.95,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
@@ -87354,7 +87376,6 @@
             "v2FxTestFiles/wordprocessing/O12_templates/OriginLetter_TP10192752.dotx": "unscored: the reference draws GillSansMT, GillSansMT-Bold, which no fixture font draws as it does; pages 1 against 1, text F1 0.994, link recall 1.000, layout 0.468, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/O12_templates/RoomForRentFlyer_TP10220233.dotx": "unscored: the reference draws Tahoma-Bold, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/O12_templates/UrbanFax_TP10192755.dotx": "unscored: the reference draws GillSansMT, which no fixture font draws as it does",
-            "v2FxTestFiles/wordprocessing/TextRun/test.docx": "unscored: the reference draws Gulim, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/columns/columns1.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does; pages 20 against 19, text F1 0.890, link recall 1.000, layout 0.598, strict 0.000, outline recall 1.000",
             "v2FxTestFiles/wordprocessing/columns/columns2.docx": "unscored: the reference draws SimSun, which no fixture font draws as it does",
             "v2FxTestFiles/wordprocessing/equation/equation.docx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 0.811, link recall 1.000, layout 0.042, strict 0.000, outline recall 1.000",
@@ -103194,11 +103215,11 @@
               "text_f1": 0.995
             },
             "integration/stress012.docx": {
-              "layout": 0.9201,
+              "layout": 0.9301,
               "link_recall": 1,
               "outline_recall": 1,
               "pages": 1,
-              "strict": 0.3333,
+              "strict": 0.6667,
               "text_f1": 1
             },
             "integration/stress017.docx": {
@@ -116964,7 +116985,7 @@
           },
           "score_tolerance": 0.02,
           "unscored": {
-            "spreadsheet/1_NoIden.xlsx": "unscored: the reference draws Dotum, MalgunGothic, MalgunGothicBold, which no fixture font draws as it does",
+            "spreadsheet/1_NoIden.xlsx": "unscored: the reference draws MalgunGothic, MalgunGothicBold, which no fixture font draws as it does",
             "spreadsheet/47504.xlsx": "unscored (dead end, web): Excel for the web writes a picture's link to Sheet1!A1 as a URI that leads nowhere, and litho writes no dead link",
             "spreadsheet/50299.xlsx": "unscored: the reference draws MS-PGothic, which no fixture font draws as it does",
             "spreadsheet/54084_-_Greek_-_beyond_BMP.xlsx": "unscored: the reference draws CambriaMath, which no fixture font draws as it does; pages 1 against 1, text F1 1.000, link recall 1.000, layout 0.669, strict 1.000, outline recall 1.000",
