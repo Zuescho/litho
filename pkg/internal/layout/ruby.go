@@ -401,10 +401,29 @@ func (e *engine) raiseRuby(a *box, r *rubyCol, bl, raise float64) {
 
 // besideBase reports a ruby of style st whose annotations stand beside
 // their bases, an upright column after each: css.RubyInterCharacter in a
-// horizontal writing mode. In a vertical one the annotation stands over
-// the base, as Writer sets it.
+// horizontal writing mode, and outside Writer's lines in a sideways one,
+// whose lines are horizontal ones turned, as Word turns a tbRl table
+// cell. In an upright vertical mode the annotation stands over the base,
+// as Writer and Word set it.
+//
+// # Corpus evidence
+//
+//   - probe, docx: rv-cell.docx, printed by Word for the web: in a tbRl
+//     cell, rightVertical guides of 1 to 18 kana stand as in horizontal
+//     text turned a quarter turn, the column across the line after the
+//     condensed base, the lines further apart for longer columns.
 func besideBase(st *css.Style) bool {
-	return st.RubyPosition == css.RubyInterCharacter && !st.WritingMode.Vertical()
+	if st.RubyPosition != css.RubyInterCharacter {
+		return false
+	}
+	switch st.WritingMode {
+	case css.HorizontalTB:
+		return true
+	case css.SidewaysRL, css.SidewaysLR:
+		return !st.WriterLines
+	case css.VerticalRL, css.VerticalLR:
+	}
+	return false
 }
 
 // besideRuby sets the annotation of the ruby column a, laid out under its
