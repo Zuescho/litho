@@ -15,8 +15,17 @@ import (
 // TestWordMetrics gives the line box of a stand-in for a Microsoft face
 // the metrics Word lays that face out with, when the style asks for them,
 // in a horizontal line and in a column of upright glyphs alike, MS
-// Mincho's column stretched to its column line ([eastAsianColumn]), and
+// Mincho's column stretched to its column line ([eastAsianColumn]), a
+// sideways run of a vertical flow (Style.WordColumn) by its descent, and
 // leaves every other face, and the named face itself, its own.
+//
+// # Corpus evidence
+//
+//   - probe, docx: vertical-page prints in Word the sideways lines of
+//     MS Mincho and Calibri 10.5 points in its tbRl and btLr table cells
+//     14.09 points apart on average, single and at least 8 points, 21.17
+//     at 1.5 lines, as the columns of its tbRl section (14.10); litho
+//     spaced them 13.65 and 20.45, Word's horizontal line.
 func TestWordMetrics(t *testing.T) {
 	t.Parallel()
 	standIns := newTestFonts(t,
@@ -100,6 +109,16 @@ func TestWordMetrics(t *testing.T) {
 			}
 			if lead := leads[tt.name] * 20; !tt.word && sp.Lead != 0 || tt.word && math.Abs(float64(sp.Lead)-lead) > 1e-5 {
 				t.Errorf("span lead %v, want %v", sp.Lead, lead)
+			}
+			side := st
+			side.WordColumn = true
+			sideAscent, sideDescent := want.Ascent, want.Descent
+			if strings.HasPrefix(tt.name, "ms mincho") {
+				sideDescent = eastAsianColumn*20 - want.Ascent
+			}
+			p = shape(t, tt.f, []ParagraphRun{{Text: "AB", Style: side}}, ParagraphOptions{})
+			if sp := p.Line(0, 2, false).Spans[0]; math.Abs(sp.Ascent-sideAscent) > 1e-6 || math.Abs(sp.Descent-sideDescent) > 1e-6 {
+				t.Errorf("sideways column span ascent %v descent %v, want %v and %v", sp.Ascent, sp.Descent, sideAscent, sideDescent)
 			}
 			if strings.HasPrefix(tt.name, "ms mincho") {
 				k := eastAsianColumn * 20 / (want.Ascent + want.Descent)

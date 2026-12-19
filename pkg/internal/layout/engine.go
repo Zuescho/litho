@@ -624,6 +624,7 @@ func (e *engine) textStyle(st *css.Style, lang string) text.Style {
 		GridCell:           max(spacing(css.Pts(float64(st.GridCell))), 0),
 		WordBold:           st.WordRules > 0,
 		Stacked:            st.Stacked,
+		WordColumn:         st.WordRules > 0 && st.WritingMode != css.HorizontalTB,
 		Orientation:        e.orientation(st),
 		PrinterMetrics:     e.opts.PrinterMetrics,
 	}

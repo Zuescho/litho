@@ -833,6 +833,11 @@ func (p *Paragraph) convert(ctx context.Context, st *layoutState, out *shaping.O
 		if m, w, ok := fc.wordMetrics(style, style.Size); ok {
 			it.ascent, it.descent, it.gap, it.lead = m.Ascent, m.Descent, m.LineGap, float64(w.lead*style.Size)
 			halved = w.halved
+			if style.WordColumn {
+				if wm, ok := fc.wordColumn(style, style.Size); ok {
+					it.descent = wm.Ascent + wm.Descent - it.ascent
+				}
+			}
 		}
 	}
 	if it.upright = out.Direction.IsVertical() && !out.Direction.IsSideways(); it.upright && fc != nil {
@@ -1431,7 +1436,7 @@ func shapesTogether(a, b Style) bool {
 		a.NoSpacingTrim == b.NoSpacingTrim && a.PairTrim == b.PairTrim && a.CloseTrim == b.CloseTrim && a.Size == b.Size && a.Lang == b.Lang &&
 		a.LetterSpacing == b.LetterSpacing && a.WordSpacing == b.WordSpacing && a.Scale == b.Scale && a.PrinterMetrics == b.PrinterMetrics &&
 		a.NoKerning == b.NoKerning && a.WordMetrics == b.WordMetrics && a.OfficeEmoji == b.OfficeEmoji && a.Stacked == b.Stacked &&
-		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold &&
+		a.NonNegativeAdvance == b.NonNegativeAdvance && a.WideLetterSpacing == b.WideLetterSpacing && a.WordBold == b.WordBold && a.WordColumn == b.WordColumn &&
 		a.GridSpace == b.GridSpace && a.GridCell == b.GridCell &&
 		a.Orientation == b.Orientation && a.Orientation != OrientCombine && sameShaping(a.Settings, b.Settings) &&
 		(a.OfficeEmoji || a.Settings.emoji() == b.Settings.emoji())

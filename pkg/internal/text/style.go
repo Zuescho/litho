@@ -107,6 +107,13 @@ type Style struct {
 	// Scale other than 1 keeps its scaled advances. [Fonts.Layout] ignores
 	// it.
 	PrinterMetrics bool
+	// WordColumn gives a run Word sets in a vertical flow, with
+	// WordMetrics, its face's column line ([Face.wordColumn]) when its
+	// glyphs lie sideways too, the room past its horizontal line below
+	// the baseline: Word spaces the sideways lines of a tbRl or btLr
+	// table cell as the columns of a vertical section. [Fonts.Layout]
+	// ignores it.
+	WordColumn bool
 	// Size is the font size in points, greater than 0 and at most 1000.
 	Size float64
 	// Lang is the BCP 47 language tag of the text, "" when unknown. It
