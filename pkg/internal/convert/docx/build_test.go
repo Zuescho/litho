@@ -176,20 +176,23 @@ func TestParagraph_TextAlignment(t *testing.T) {
 	}
 }
 
-// TestRun_HintEastAsian sets the General Punctuation of a run whose
-// w:rFonts hints eastAsia (17.3.2.26) in its East Asian face, the rest of
-// its text in its Latin one; a run without the hint, or whose East Asian
-// face is its Latin one, keeps every character in its Latin face.
-func TestRun_HintEastAsian(t *testing.T) {
+// TestRun_FontSlots sets each character of a run in the typeface of its
+// w:rFonts slot (17.3.2.26): the ideograph in the East Asian one, the
+// General Punctuation in the high ANSI one, or the East Asian one under
+// hint eastAsia, the spaces and Basic Latin in the ASCII one. A run whose
+// slots name one face keeps its text whole.
+func TestRun_FontSlots(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		fonts string
 		// want is the run's text nodes, each its text and first face.
 		want []string
 	}{
-		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun" w:hint="eastAsia"`, []string{"a ", "Calibri", "“", "SimSun", "引", "Calibri", "”…", "SimSun", " b", "Calibri"}},
-		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun"`, []string{"a “引”… b", "Calibri"}},
+		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun" w:hint="eastAsia"`, []string{"a ", "Calibri", "“引”…", "SimSun", " b", "Calibri"}},
+		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="SimSun"`, []string{"a “", "Calibri", "引", "SimSun", "”… b", "Calibri"}},
+		{`w:ascii="Calibri" w:hAnsi="Georgia" w:eastAsia="SimSun"`, []string{"a ", "Calibri", "“", "Georgia", "引", "SimSun", "”…", "Georgia", " b", "Calibri"}},
 		{`w:ascii="SimSun" w:hAnsi="SimSun" w:eastAsia="SimSun" w:hint="eastAsia"`, []string{"a “引”… b", "SimSun"}},
+		{`w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="Times New Roman"`, []string{"a “引”… b", "Calibri"}},
 	} {
 		b := build(t, `<w:p><w:r><w:rPr><w:rFonts `+tc.fonts+`/></w:rPr><w:t xml:space="preserve">a “引”… b</w:t></w:r></w:p>`, nil)
 		var got []string

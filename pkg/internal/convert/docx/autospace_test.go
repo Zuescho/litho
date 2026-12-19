@@ -47,17 +47,22 @@ func TestRuns_WordAutospace(t *testing.T) {
 				`<w:style w:type="paragraph" w:styleId="P"><w:pPr>` + tc.style + `</w:pPr></w:style></w:styles>`
 			body := `<w:p><w:pPr><w:pStyle w:val="P"/>` + tc.ppr + `</w:pPr><w:r><w:rPr><w:sz w:val="21"/></w:rPr><w:t>中文English混排123数字</w:t></w:r></w:p>`
 			b := build(t, body, map[string]string{"word/settings.xml": settings, "word/styles.xml": styles})
+			// The run's ideographs, set in its East Asian face, are text
+			// apart from its Latin letters and digits: each takes the
+			// paragraph's autospace.
 			texts := find(b.root, func(n *layout.Node) bool { return n.Kind == layout.Text })
-			if len(texts) != 1 {
-				t.Fatalf("%d texts, want 1", len(texts))
+			if len(texts) == 0 {
+				t.Fatal("no text")
 			}
-			st := texts[0].Style
-			if st.TextAutospace != tc.want {
-				t.Fatalf("text-autospace %b, want %b", st.TextAutospace, tc.want)
-			}
-			if tc.want != 0 {
-				if got := st.TextAutospaceSize * st.FontSize; math.Abs(got-2.75) > 1e-9 {
-					t.Errorf("autospace %.4f points at 10.5, want 2.75", got)
+			for _, tn := range texts {
+				st := tn.Style
+				if st.TextAutospace != tc.want {
+					t.Fatalf("%q: text-autospace %b, want %b", tn.Text, st.TextAutospace, tc.want)
+				}
+				if tc.want != 0 {
+					if got := st.TextAutospaceSize * st.FontSize; math.Abs(got-2.75) > 1e-9 {
+						t.Errorf("%q: autospace %.4f points at 10.5, want 2.75", tn.Text, got)
+					}
 				}
 			}
 		})

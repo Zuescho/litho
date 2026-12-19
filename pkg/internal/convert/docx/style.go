@@ -1,7 +1,6 @@
 package docx
 
 import (
-	"cmp"
 	"math"
 	"strings"
 	"unicode"
@@ -624,36 +623,6 @@ func inlineOf(ps *css.Style) css.Style {
 	st.Float, st.Position = css.FloatNone, css.Static
 	st.Columns = css.Columns{}
 	return st
-}
-
-// hinted reports a run whose w:rFonts hints East Asian (ECMA-376 Part 1,
-// 17.3.2.26 hint) and names an East Asian face other than its Latin one:
-// the punctuation the script classes share is set in that face
-// ([hintedEastAsian]).
-func hinted(f fontSpec) bool {
-	ea := strings.TrimSpace(f.eastAsia)
-	return f.hint == "eastAsia" && ea != "" && !strings.EqualFold(ea, strings.TrimSpace(cmp.Or(f.ascii, f.hAnsi)))
-}
-
-// hintedEastAsian reports a character of General Punctuation (U+2010 to
-// U+205E: dashes, quotation marks, bullets, ellipsis, primes) that Word
-// sets in a run's East Asian face when its w:rFonts hints East Asian, and
-// in its high ANSI face otherwise (ECMA-376 Part 1, 17.3.2.26). The
-// spaces and format characters of the block are left in the run's face.
-//
-// # Corpus evidence
-//
-//   - litho/docx para-text-alignment: Word sets the quotation marks “”
-//     of runs of hint eastAsia, eastAsia SimSun and lang zh-CN in SimSun,
-//     1 em wide, 42 glyphs to a line of 11 points; set in the run's
-//     Calibri they leave room for one more glyph a line, and each of
-//     three paragraphs ends a line short.
-//   - litho/docx run-font-slots: Word sets “quotes”, ‘ambiguous’ and the
-//     quotation marks around 引号 of a run of hint eastAsia, ascii
-//     Courier New and eastAsia Noto Sans CJK JP in its East Asian
-//     stand-in, MS Mincho, the run's other punctuation in Courier New.
-func hintedEastAsian(r rune) bool {
-	return r >= 0x2010 && r <= 0x205e && r != 0x2028 && r != 0x2029 && (r < 0x202a || r > 0x202f)
 }
 
 // hasCJK reports whether s holds a Han, Hiragana, Katakana or Hangul

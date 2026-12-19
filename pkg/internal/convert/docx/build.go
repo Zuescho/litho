@@ -1841,9 +1841,11 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 	// spaced is the style of the runs of spaces Word balances
 	// ([document.balancedSpaces]), made at the first.
 	var spaced *css.Style
-	// eaSt is the style of the punctuation a hint sets in the run's East
-	// Asian face ([hintedEastAsian]), made at the first.
-	var eaSt *css.Style
+	// slots are the typefaces of the run's characters ([wordSlot]); hSt
+	// and eaSt the styles of its high ANSI and East Asian text, made at
+	// the first.
+	slots := slotsOf(props)
+	var hSt, eaSt *css.Style
 	forced := boolOf(props.cs) || boolOf(props.rtl)
 	// flushAs makes the text buffered so far text nodes, set by mark.
 	flushAs := func(mark func(tn *layout.Node)) {
@@ -1921,34 +1923,33 @@ func (d *document) run(s *story, rp resolvedPara, ps *css.Style, lineMult float6
 		switch {
 		case c.Is(w, "t"):
 			t := wordText(c)
-			if forced || !hinted(props.fonts) {
+			if forced || !slots.split() {
 				buf.add(t)
 				break
 			}
-			// The punctuation the script classes share is set in the
-			// run's East Asian face ([hintedEastAsian]).
+			// Each character is set in the typeface of its slot.
 			for len(t) > 0 {
-				n := strings.IndexFunc(t, hintedEastAsian)
-				if n != 0 {
-					if n < 0 {
-						n = len(t)
-					}
+				sl, n := slots.span(t)
+				var own *css.Style
+				switch sl {
+				case slotASCII:
 					buf.add(t[:n])
 					t = t[n:]
 					continue
-				}
-				n = strings.IndexFunc(t, func(r rune) bool { return !hintedEastAsian(r) })
-				if n < 0 {
-					n = len(t)
+				case slotHAnsi:
+					if hSt == nil {
+						hSt = d.slotStyle(st, slots.hAnsi)
+					}
+					own = hSt
+				case slotEastAsia:
+					if eaSt == nil {
+						eaSt = d.slotStyle(st, slots.eastAsia)
+					}
+					own = eaSt
 				}
 				flush()
-				if eaSt == nil {
-					own := *st
-					own.FontFamilies = append([]string{props.fonts.eastAsia}, st.FontFamilies...)
-					eaSt = d.share(&own)
-				}
 				runStyle := st
-				st = eaSt
+				st = own
 				buf.add(t[:n])
 				flush()
 				st = runStyle
