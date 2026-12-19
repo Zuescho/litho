@@ -158,8 +158,9 @@ const substituteFamily = "Noto Sans"
 
 // ExcelSubstitute returns the face Excel prints family in when no
 // installed font serves it: Arial for a family named in ASCII, and ""
-// for one named in another script, an East Asian system face that Excel
-// prints in itself and that falls back by script.
+// for one named in another script or for a Korean face of Windows by its
+// English name ([text.OfficeEastAsianFamily]), an East Asian system face
+// that Excel prints in itself and that falls back by script.
 //
 // # Corpus evidence
 //
@@ -178,6 +179,9 @@ func ExcelSubstitute(family string) string {
 		if family[i] >= 0x80 {
 			return ""
 		}
+	}
+	if text.OfficeEastAsianFamily(family) {
+		return ""
 	}
 	return "Arial"
 }

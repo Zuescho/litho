@@ -73,7 +73,9 @@ func TestOptimalHeights_ExcelRules(t *testing.T) {
 // TestFont_Substitute locks the family list a cell font draws with: its
 // families, fontconfig's generic aliases resolved, then Noto Sans, the
 // face LibreOffice substitutes for a family nothing serves, or Arial,
-// Excel's; such a family is not served under either rule.
+// Excel's, but for an East Asian face, named in its script or a Korean
+// face of Windows in English; such a family is not served under either
+// rule.
 func TestFont_Substitute(t *testing.T) {
 	tests := []struct {
 		families []string
@@ -84,6 +86,8 @@ func TestFont_Substitute(t *testing.T) {
 		{[]string{"Calibri", "sans"}, false, []string{"Calibri", "sans-serif", "Noto Sans"}},
 		{[]string{"FreeSans"}, true, []string{"FreeSans", "Arial"}},
 		{[]string{"돋움"}, true, []string{"돋움", "Noto Sans"}},
+		{[]string{"Dotum"}, true, []string{"Dotum", "Noto Sans"}},
+		{[]string{"Malgun Gothic"}, true, []string{"Malgun Gothic", "Noto Sans"}},
 	}
 	for _, tc := range tests {
 		got := font{families: tc.families}.cssFamilies(tc.excel)

@@ -778,3 +778,22 @@ func TestLocalizedNames(t *testing.T) {
 		t.Errorf("a cut header: %q, want nil", got)
 	}
 }
+
+// TestOfficeEastAsianFamily locks the Korean faces of Windows by their
+// English and Korean names, spaces and case aside, and that asking
+// allocates nothing.
+func TestOfficeEastAsianFamily(t *testing.T) {
+	// Not parallel: testing.AllocsPerRun refuses a parallel test.
+	for name, want := range map[string]bool{
+		"Malgun Gothic": true, "MALGUNGOTHIC": true, "맑은 고딕": true, "맑은고딕": true,
+		"Dotum": true, "돋움": true, "Gulim": true, "Batang": true, " 바탕 ": true,
+		"ＭＳ 明朝": false, "MS Mincho": false, "Arial": false, "Malgun": false, "": false,
+	} {
+		if got := OfficeEastAsianFamily(name); got != want {
+			t.Errorf("OfficeEastAsianFamily(%q) = %v, want %v", name, got, want)
+		}
+	}
+	if n := testing.AllocsPerRun(100, func() { OfficeEastAsianFamily("Times New Roman") }); n != 0 {
+		t.Errorf("%v allocations, want none", n)
+	}
+}

@@ -370,3 +370,60 @@ func TestLayout_SpaceThePrimaryLacksAtTheEdgeStays(t *testing.T) {
 		}
 	}
 }
+
+// TestLayout_KoreanFacesFallBackByTheirDesign locks that under
+// fontconfig's rule, the one the Office converters lay out by, a Hangul
+// character of a run of a Korean face of Windows that no installed face
+// answers to takes the Noto CJK face of that face's design and script,
+// whatever the language and the serif family the list ends with; the
+// face named in Korean as in English; and an installed face of the family
+// first. The other rules keep theirs.
+//
+// # Corpus evidence
+//
+//   - litho/docx intl-cjk-layout: Word prints the Hangul of runs of East
+//     Asian font Malgun Gothic in that sans-serif face; poi/xlsx
+//     spreadsheet/1_NoIden.xlsx: Excel prints its cells of 돋움 in Dotum.
+func TestLayout_KoreanFacesFallBackByTheirDesign(t *testing.T) {
+	t.Parallel()
+	const hangul = '한'
+	without := newTestFonts(t,
+		fontFile{name: "a_liberation_serif.ttf", data: familyFace("Liberation Serif", "Regular", 400, false)},
+		fontFile{name: "b_noto_sans.ttf", data: familyFace("Noto Sans", "Regular", 400, false)},
+		fontFile{name: "c_serif_jp.ttf", data: familyFace("Noto Serif CJK JP", "Regular", 400, false, hangul)},
+		fontFile{name: "d_sans_jp.ttf", data: familyFace("Noto Sans CJK JP", "Regular", 400, false, hangul)},
+		fontFile{name: "e_serif_kr.ttf", data: familyFace("Noto Serif CJK KR", "Regular", 400, false, hangul)},
+		fontFile{name: "f_sans_kr.ttf", data: familyFace("Noto Sans CJK KR", "Regular", 400, false, hangul)},
+		fontFile{name: "g_sans_sc.ttf", data: familyFace("Noto Sans CJK SC", "Regular", 400, false, hangul)},
+	)
+	with := newTestFonts(t,
+		fontFile{name: "a_liberation_serif.ttf", data: familyFace("Liberation Serif", "Regular", 400, false)},
+		fontFile{name: "f_sans_kr.ttf", data: familyFace("Noto Sans CJK KR", "Regular", 400, false, hangul)},
+		fontFile{name: "h_dotum.ttf", data: familyFace("Dotum", "Regular", 400, false, hangul)},
+	)
+	for _, tc := range []struct {
+		name     string
+		f        *Fonts
+		fallback Fallback
+		named    []string
+		lang     string
+		want     string
+	}{
+		{"Malgun Gothic", without, FallbackFontconfig, []string{"Malgun Gothic", "Noto Sans"}, "", "f_sans_kr"},
+		{"Malgun Gothic in Korean", without, FallbackFontconfig, []string{"Malgun Gothic", "Noto Sans"}, "ko-KR", "f_sans_kr"},
+		{"맑은 고딕", without, FallbackFontconfig, []string{"맑은 고딕", "Noto Sans"}, "", "f_sans_kr"},
+		{"Gulim in Japanese", without, FallbackFontconfig, []string{"Gulim"}, "ja-JP", "f_sans_kr"},
+		{"Batang", without, FallbackFontconfig, []string{"Batang"}, "", "e_serif_kr"},
+		{"바탕", without, FallbackFontconfig, []string{"바탕"}, "", "e_serif_kr"},
+		{"Dotum installed", with, FallbackFontconfig, []string{"Dotum"}, "", "h_dotum"},
+		{"돋움, Dotum installed", with, FallbackFontconfig, []string{"돋움", "Noto Sans"}, "", "h_dotum"},
+		{"a face the table does not hold", without, FallbackFontconfig, []string{"Imaginary"}, "", "c_serif_jp"},
+		{"a generic family first", without, FallbackFontconfig, []string{"serif", "Malgun Gothic"}, "", "c_serif_jp"},
+		{"LibreOffice", without, LibreOfficeFallback([]string{"Malgun Gothic"}), []string{"Malgun Gothic"}, "", "g_sans_sc"},
+	} {
+		s := Style{Families: BrowserFamilies(tc.named, ""), Fallback: tc.fallback, Lang: tc.lang, Size: 10}
+		if got := drawnBy(t, tc.f, "A"+string(hangul), s); !strings.Contains(got, tc.want) {
+			t.Errorf("%s: drawn with %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

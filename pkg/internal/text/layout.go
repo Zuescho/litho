@@ -763,9 +763,11 @@ func (st *layoutState) fallback(s *styleState, script language.Script, r rune, n
 	if isCJKScript(script) {
 		g = p.cjkGeneric
 	}
-	lists := [...][]string{s.primary.keys, p.fallback, scriptFamilies(script, g, p.region), p.system, fallbackFamilies, nil}
+	lists := [...][]string{s.primary.keys, nil, p.fallback, scriptFamilies(script, g, p.region), p.system, fallbackFamilies, nil}
 	if !isCJKScript(script) {
 		lists[len(lists)-1] = p.languageCJK
+	} else if s.style.Fallback.rule() == FallbackFontconfig {
+		lists[1] = eastAsianFallback(s.style.Families)
 	}
 	emoji := n.pres == presentEmoji || n.pres == presentDefaultEmoji
 	// The colour faces come before the installed fonts' script and
@@ -774,7 +776,7 @@ func (st *layoutState) fallback(s *styleState, script language.Script, r rune, n
 	// before the stand-ins an Office converter lists after a run's font.
 	colourAt := 1
 	if s.style.Fallback.rule() == FallbackChromium {
-		colourAt = 2
+		colourAt = 3
 	}
 	for i, keys := range lists {
 		if i == colourAt && emoji {

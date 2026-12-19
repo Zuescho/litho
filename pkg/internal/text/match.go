@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-text/typesetting/language"
@@ -521,6 +522,95 @@ func buildRequested(families []string, region string, office bool) []string {
 type familyLists struct {
 	requested, match []string
 	source           []sourceFamily
+}
+
+// eastAsianFace is the design of a Windows face Office draws East Asian
+// text in: the generic family of its PANOSE serif style (2 to 10 serif,
+// 11 and up sans-serif), and the Noto CJK variant of its script.
+type eastAsianFace struct {
+	g      generic
+	region string
+}
+
+// officeEastAsianFaces are the Korean faces of Windows a document names
+// for its Korean text, by the key of their English name: a character of a
+// CJK script they do not draw takes the Noto CJK face of their design and
+// script ([eastAsianFallback]).
+//
+// # Corpus evidence
+//
+//   - The font programs the Office references embed: Malgun Gothic (litho/xlsx
+//     intl_cjk, poi/xlsx spreadsheet/1_NoIden.xlsx), Dotum (1_NoIden.xlsx)
+//     and Gulim (intl_cjk) record a PANOSE serif style of 11, sans-serif;
+//     Batang (libreoffice/docx ooxmlexport/em.docx) of 3, serif. Each
+//     covers Hangul and records a family name in Korean (0x0412).
+//   - litho/docx intl-cjk-layout: Word prints the Hangul of its runs of
+//     East Asian font Malgun Gothic in Malgun Gothic, a sans-serif face,
+//     not in a serif one after the serif family the list ends with.
+//     poi/xlsx spreadsheet/1_NoIden.xlsx: Excel prints its cells of 돋움
+//     and 맑은 고딕 in Dotum and Malgun Gothic, Korean sans-serif faces.
+var officeEastAsianFaces = map[string]eastAsianFace{
+	familyKey("Malgun Gothic"): {genericSansSerif, "KR"},
+	familyKey("Dotum"):         {genericSansSerif, "KR"},
+	familyKey("Gulim"):         {genericSansSerif, "KR"},
+	familyKey("Batang"):        {genericSerif, "KR"},
+}
+
+// eastAsianFallback returns the keys a character of a CJK script tries
+// first under fontconfig's rule, after the primary face's family, when
+// families names a face of [officeEastAsianFaces] before any generic
+// family: the families up to that face, each with its aliases, then the
+// Noto CJK families of its design and script, sans-serif second. nil
+// when families names none, which it finds without allocating.
+func eastAsianFallback(families []string) []string {
+	if !slices.ContainsFunc(families, OfficeEastAsianFamily) {
+		return nil
+	}
+	var l familyList
+	for _, name := range families {
+		if genericOf(name) != genericNone {
+			return nil
+		}
+		l.addWithAliases(name)
+		if f, ok := officeEastAsianFaces[englishFamilyKey(familyKey(name))]; ok {
+			l.add(familyKey(cjkFamily(f.g, f.region)))
+			l.add(familyKey(cjkFamily(genericSansSerif, f.region)))
+			return slices.Clip(l.keys)
+		}
+	}
+	return nil
+}
+
+// OfficeEastAsianFamily reports whether name, in English or in its own
+// script ([localizedFamilies]), is a face of [officeEastAsianFaces].
+// Spaces and case do not count. It allocates nothing.
+func OfficeEastAsianFamily(name string) bool {
+	for _, p := range localizedFamilies {
+		if !foldedEqual(name, p[0]) && !foldedEqual(name, p[1]) {
+			continue
+		}
+		_, ok := officeEastAsianFaces[familyKey(p[0])]
+		return ok
+	}
+	return false
+}
+
+// foldedEqual reports whether a and b are the same family name to
+// [familyKey]: equal without regard to case, spaces and tabs. It
+// allocates nothing.
+func foldedEqual(a, b string) bool {
+	for {
+		a, b = strings.TrimLeft(a, " \t"), strings.TrimLeft(b, " \t")
+		if a == "" || b == "" {
+			return a == b
+		}
+		ra, na := utf8.DecodeRuneInString(a)
+		rb, nb := utf8.DecodeRuneInString(b)
+		if ra != rb && unicode.ToLower(ra) != unicode.ToLower(rb) {
+			return false
+		}
+		a, b = a[na:], b[nb:]
+	}
 }
 
 // maxFamilyCache caps the family lists [resolvedFamilies] keeps. Memory
