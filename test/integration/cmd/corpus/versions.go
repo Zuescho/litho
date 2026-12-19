@@ -144,6 +144,13 @@ var localToolPins = map[string]bool{
 	"POPPINS_LICENSE_SHA256":    true,
 	"WORK_SANS_SHA256":          true,
 	"WORK_SANS_LICENSE_SHA256":  true,
+	"BATANG_COMMIT":             true,
+	"BATANG_SHA256":             true,
+	"BATANG_LICENSE_SHA256":     true,
+	"GULIM_COMMIT":              true,
+	"GULIM_SHA256":              true,
+	"DOTUM_SHA256":              true,
+	"GULIM_LICENSE_SHA256":      true,
 
 	// The converter oracles: the web-platform-tests commit `make corpus-fetch CORPUS=wpt`
 	// downloads, the WeasyPrint release `make corpus-update CORPUS=weasyprint`

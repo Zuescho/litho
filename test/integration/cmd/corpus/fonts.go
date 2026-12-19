@@ -166,9 +166,10 @@ func fontReleases(pins map[string]string) ([]fontRelease, error) {
 // order: the free faces that carry the advances of Microsoft faces the
 // Gotenberg image lacks (Gelasio for Georgia, Selawik for Segoe UI, Comic
 // Relief for Comic Sans MS, Wine's Tahoma, IPAMincho for MS Mincho, AR PL
-// UMing for SimSun), and two families a user may install, Poppins and Work
-// Sans. pin reads a pin and records the missing ones; archive builds an
-// archive release.
+// UMing for SimSun), two families a user may install, Poppins and Work
+// Sans, and Batang, Gulim and Dotum, the Korean faces Office draws in,
+// under the SIL Open Font License 1.1. pin reads a pin and records the
+// missing ones; archive builds an archive release.
 func officeEquivalents(pin func(string) string, archive func(dir, key, kind string, members ...string) fontRelease) []fontRelease {
 	files := func(dir string, downloads ...fontDownload) fontRelease {
 		r := pinnedFiles(dir, downloads...)
@@ -180,6 +181,8 @@ func officeEquivalents(pin func(string) string, archive func(dir, key, kind stri
 	gelasio := githubRaw + "SorkinType/Gelasio/" + pin("GELASIO_COMMIT") + "/"
 	wine := githubRaw + "wine-mirror/wine/" + pin("WINE_COMMIT") + "/"
 	googleFonts := githubRaw + "google/fonts/" + pin("GOOGLE_FONTS_COMMIT") + "/ofl/"
+	batang := githubRaw + "googlefonts/batang/" + pin("BATANG_COMMIT") + "/"
+	gulim := githubRaw + "googlefonts/gulim/" + pin("GULIM_COMMIT") + "/"
 	selawik := archive("selawik", "SELAWIK", "zip", "selawk.ttf", "selawkb.ttf", "selawkl.ttf", "selawksb.ttf", "selawksl.ttf")
 	selawik.files = []fontDownload{{pin("SELAWIK_LICENSE_URL"), "SELAWIK_LICENSE_SHA256", "LICENSE.txt"}}
 	selawik.stamp += " " + pin("SELAWIK_LICENSE_SHA256")
@@ -209,6 +212,12 @@ func officeEquivalents(pin func(string) string, archive func(dir, key, kind stri
 		files("work-sans",
 			fontDownload{googleFonts + "worksans/WorkSans%5Bwght%5D.ttf", "WORK_SANS_SHA256", "WorkSans.ttf"},
 			fontDownload{googleFonts + "worksans/OFL.txt", "WORK_SANS_LICENSE_SHA256", "OFL.txt"}),
+		files("batang-gulim",
+			fontDownload{batang + "fonts/ttf/unhinted/batang-Regular.ttf", "BATANG_SHA256", "batang-Regular.ttf"},
+			fontDownload{batang + "OFL.txt", "BATANG_LICENSE_SHA256", "OFL-batang.txt"},
+			fontDownload{gulim + "fonts/ttf/unhinted/gulim-Regular.ttf", "GULIM_SHA256", "gulim-Regular.ttf"},
+			fontDownload{gulim + "fonts/ttf/unhinted/dotum-Regular.ttf", "DOTUM_SHA256", "dotum-Regular.ttf"},
+			fontDownload{gulim + "OFL.txt", "GULIM_LICENSE_SHA256", "OFL-gulim.txt"}),
 	}
 }
 
@@ -216,7 +225,30 @@ func officeEquivalents(pin func(string) string, archive func(dir, key, kind stri
 // the formats Microsoft Office judges are converted with after the core
 // fonts ([sourceFontDirs]): none holds a family the image or the core
 // fonts hold, so their order decides nothing.
-var officeEquivalentDirs = []string{"gelasio", "selawik", "comic-relief", "wine-tahoma", "ipamincho", "arphic-uming", "poppins", "work-sans"}
+//
+// # Corpus evidence
+//
+//   - libreoffice/docx ooxmlexport/em.docx and litho/docx run-effects: Word
+//     draws the circle emphasis mark as Batang's ring above, 312.5/1000 em;
+//     Batang 2.21 of googlefonts/batang sets it at 312.0. Both print
+//     Batang 5.03, whose line (hhea 879, 145 and 152 of 1024) Batang 2.21
+//     records.
+//   - openxmlsdk/docx v2FxTestFiles/wordprocessing/TextRun/test.docx and
+//     litho/xlsx intl_cjk: Gulim 2.21 of googlefonts/gulim sets the 35
+//     characters the prints draw in Gulim 5.03 (Hangul at 1 em, the space,
+//     Latin letters at their own advances, punctuation) within 1/1000 em,
+//     and Dotum 2.21 the 24 poi/xlsx spreadsheet/1_NoIden.xlsx draws in
+//     Dotum 5.03. No other free face does: Baekmuk Gulim, Dotum and
+//     Batang, UnDotum, UnBatang, Nanum Gothic, Barun Gothic and Myeongjo,
+//     Noto Sans KR, Noto Sans and Serif CJK KR, Gothic A1, IBM Plex Sans
+//     KR and Pretendard set their Latin letters 17 to 93/1000 em apart on
+//     average, Gulim 2.21 Dotum's 9 and Dotum 2.21 Gulim's 12; Noto CJK
+//     sets Hangul 80 (sans) or 34 (serif)/1000 em narrower.
+//   - With batang-gulim installed, the three references drawn in Batang
+//     or Gulim alone are judged and pass (scores 0.982, 0.977 and 0.987);
+//     intl_cjk and 1_NoIden.xlsx also draw Malgun Gothic, which no free
+//     face sets at its advances, and stay unscored.
+var officeEquivalentDirs = []string{"gelasio", "selawik", "comic-relief", "wine-tahoma", "ipamincho", "arphic-uming", "poppins", "work-sans", "batang-gulim"}
 
 // coreFontsDir is the directory of the faces of Microsoft's TrueType core
 // fonts for the Web that the formats Microsoft Office judges are converted
