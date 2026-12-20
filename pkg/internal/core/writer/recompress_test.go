@@ -179,7 +179,8 @@ func TestRecompressImagesLeavesAlone(t *testing.T) {
 	}{
 		{"jpeg", imageDict(16, 16, ast.PdfDict{"Filter": ast.PdfName("DCTDecode")}), []byte{0xff, 0xd8, 0xff, 0xd9}, ImageRecompression{}},
 		{"salvaged flate", imageDict(16, 16, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}), damaged, ImageRecompression{}},
-		{"past the image budget", imageDict(16, 16, nil), samples, ImageRecompression{Limits: models.Limits{MaxImagePixels: 255}}},
+		{"salvaged flate past the image budget", imageDict(16, 16, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}), damaged, ImageRecompression{Limits: models.Limits{MaxImagePixels: 255}}},
+		{"plugin claims the filter past the image budget", imageDict(16, 16, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}), best, ImageRecompression{Decoder: claim, Limits: models.Limits{MaxImagePixels: 255}}},
 		{"plugin claims the filter", imageDict(16, 16, ast.PdfDict{"Filter": ast.PdfName("FlateDecode")}), best, ImageRecompression{Decoder: claim}},
 		{"external data", imageDict(16, 16, ast.PdfDict{"F": ast.PdfString("x.bin")}), samples, ImageRecompression{}},
 		{"not an image", ast.PdfDict{"Type": ast.PdfName("XObject"), "Subtype": ast.PdfName("Form")}, samples, ImageRecompression{}},

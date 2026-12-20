@@ -128,22 +128,6 @@ func TestWriter_WithImageRecompression_KeepsPixels(t *testing.T) {
 	}
 }
 
-// TestWriter_WithImageRecompression_HonoursImageBudget lowers the image budget
-// through WithLimits below the image's pixel count, which must leave the
-// image's stored samples as they were.
-func TestWriter_WithImageRecompression_HonoursImageBudget(t *testing.T) {
-	t.Parallel()
-	data, samples := gradientImagePDF()
-	r := openRecompressSource(t, data, WithLimits(models.Limits{MaxImagePixels: 64*48 - 1}))
-	var out bytes.Buffer
-	if err := NewWriter(r).WriteTo(context.Background(), &out, WithFullRewrite(), WithImageRecompression()); err != nil {
-		t.Fatalf("WriteTo: %v", err)
-	}
-	if !bytes.Contains(out.Bytes(), samples) {
-		t.Fatal("an image past the image budget was recompressed")
-	}
-}
-
 // TestWriter_WithImageRecompression_DeclinesEncryptedOutput checks that an
 // encrypted output keeps its images as they were. Encryption's keys and salts
 // are random but its lengths are not, so the option must not change the size.

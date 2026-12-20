@@ -138,7 +138,9 @@ type Limits struct {
 	// larger image a row at a time, to the bytes it converts to under a
 	// larger budget, unless it is a JPEG or a JPEG 2000 image, its soft mask
 	// has a /Matte, or its converted samples pass MaxStreamBytes: it refuses
-	// those. Default 100,000,000, at most 2^30.
+	// those. [github.com/gotenberg/litho/pkg/pdf.WithImageRecompression]
+	// recompresses a larger image a row at a time, and leaves a larger JPEG
+	// as it is. Default 100,000,000, at most 2^30.
 	MaxImagePixels int64 `json:"maxImagePixels"`
 
 	// MaxEmbeddedFileBytes bounds the decoded size of an embedded PDF that

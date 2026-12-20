@@ -23,9 +23,10 @@ type ImageRecompression struct {
 	// consulted only to leave alone an image whose filter one claims, so a nil
 	// Decoder decodes with the built-in filters under the default budgets.
 	Decoder *filter.Decoder
-	// Limits bounds the pass: an image past MaxImagePixels is left as it is,
-	// and MaxStreamBytes bounds both what one decode holds and how many
-	// re-encoded bytes the pass keeps in memory (see [RecompressImages]).
+	// Limits bounds the pass: an image past MaxImagePixels is read a row at
+	// a time (see [planRecompressionByRows]), and MaxStreamBytes bounds both
+	// what one decode holds and how many re-encoded bytes the pass keeps in
+	// memory (see [RecompressImages]).
 	Limits models.Limits
 	// Skip holds object numbers of images the pass leaves as they are:
 	// those [ReduceImages] wrote as JPEG.
@@ -83,10 +84,12 @@ type RecompressStats struct {
 // An image is left as it is, without failing the write, when its dictionary
 // names external data (/F), its filter keys are neither direct nor one
 // reference away, a filter plugin claims one of its filters (litho cannot
-// vouch for what a plugin decodes), its samples exceed the image budget, or
+// vouch for what a plugin decodes), it is a JPEG past the image budget, or
 // decoding meets damaged or salvaged data: re-encoding what litho salvaged
 // would hand every reader litho's reading of a damaged stream as if it were
-// the file's.
+// the file's. Any other image past the image budget is read a row at a time
+// and never held decoded ([planRecompressionByRows]), to the re-encoding it
+// gets under a larger budget, the Indexed form aside.
 //
 // Re-encoded bytes are kept in memory up to the stream budget in total, a
 // cache of what that budget bounds, which derives from it as
@@ -190,6 +193,10 @@ type recompressionPlan struct {
 	// Indexed colour space (see [indexedForm]), nil when its samples are
 	// written as they decode.
 	indexed *indexedPalette
+	// streamed marks an image past the image budget, whose samples are
+	// read through a stream as they are compressed and never held (see
+	// [planRecompressionByRows]).
+	streamed bool
 }
 
 // predictorLayout is the sample layout a PNG predictor is applied under.
@@ -221,8 +228,14 @@ func planRecompression(
 
 	width, okW := pendingInt(pending, s.Dict["Width"])
 	height, okH := pendingInt(pending, s.Dict["Height"])
-	if !okW || !okH || width < 1 || height < 1 || width > lim.MaxImagePixels/height {
+	if !okW || !okH || width < 1 || height < 1 {
 		return recompressionPlan{}, false, nil
+	}
+	if width > lim.MaxImagePixels/height {
+		if jpeg {
+			return recompressionPlan{}, false, nil
+		}
+		return planRecompressionByRows(ctx, pending, s, source, dec, width, height)
 	}
 	if jpeg {
 		return planJPEG(ctx, s, source, dec)
@@ -388,6 +401,21 @@ func (p recompressionPlan) reencoder(
 	dec *filter.Decoder,
 ) func(context.Context) ([]byte, error) {
 	source, dict, layout, palette, want := p.source, p.dict, p.layout, p.indexed, len(p.encoded)
+	if p.streamed {
+		return func(ctx context.Context) ([]byte, error) {
+			encoded, err := encodeByRows(ctx, soundSource(dec, source, raw), layout)
+			if err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return nil, ctxErr
+				}
+				return nil, fmt.Errorf("%w: its source no longer decodes whole: %w", ErrRecompressionDiverged, err)
+			}
+			if len(encoded) != want {
+				return nil, fmt.Errorf("%w: %d bytes where %d were measured", ErrRecompressionDiverged, len(encoded), want)
+			}
+			return encoded, nil
+		}
+	}
 	if p.jpeg {
 		return func(ctx context.Context) ([]byte, error) {
 			data, err := raw(ctx)
@@ -659,7 +687,13 @@ func encodeCandidate(decoded []byte, dict ast.PdfDict, layout *predictorLayout, 
 	if err := zw.Close(); err != nil {
 		return nil, nil, false
 	}
+	return buf.Bytes(), candidateDict(dict, layout), true
+}
 
+// candidateDict returns dict with /Filter and /DecodeParms replaced to
+// describe samples compressed with FlateDecode after PNG prediction under
+// layout when it is not nil, every other entry kept.
+func candidateDict(dict ast.PdfDict, layout *predictorLayout) ast.PdfDict {
 	out := maps.Clone(dict)
 	out["Filter"] = ast.PdfName("FlateDecode")
 	delete(out, "DecodeParms")
@@ -673,7 +707,7 @@ func encodeCandidate(decoded []byte, dict ast.PdfDict, layout *predictorLayout, 
 			"Columns":          ast.PdfInt(layout.columns),
 		}
 	}
-	return buf.Bytes(), out, true
+	return out
 }
 
 // serializedSize returns how many bytes s takes as written, dictionary and

@@ -349,9 +349,15 @@ func WithDedup() WriteOption {
 //
 // Only sequential JPEG qualifies. Progressive JPEG, JPEG 2000, JBIG2 and CCITT
 // images are left alone, and nothing is downsampled or recompressed lossily. An
-// image is also left alone when its samples exceed the image budget of
-// [WithLimits], its data decodes only by salvage, or a filter plugin
-// ([WithFilterPlugin]) claims one of its filters.
+// image is also left alone when its data decodes only by salvage, or a filter
+// plugin ([WithFilterPlugin]) claims one of its filters.
+//
+// An image past [models.Limits.MaxImagePixels] of [WithLimits] is read a row
+// at a time, four times over, and never held decoded where its filter is one
+// FlateDecode, LZWDecode or BrotliDecode without a predictor; another chain
+// is decoded whole within [models.Limits.MaxStreamBytes]. It gets the
+// re-encoding it gets under a larger budget, but for the Indexed form, which
+// it is not weighed as. A JPEG past it is left alone.
 //
 // Like [WithObjectStreams] this applies to the full-rewrite path only, and to
 // an encrypted output too: the pass re-encodes each image before encryption
