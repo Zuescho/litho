@@ -199,19 +199,6 @@ func fixPageAnnotations(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 	return fixes, nil
 }
 
-// maxPageTreeDepth bounds the page-tree walks in this package. Anti-DoS guard,
-// not spec-mandated: ISO 32000-1, 7.7.3.2 makes the page tree a strict tree, so
-// a crafted /Kids chain is the only way to reach any depth, and 100 sits far
-// above the depth real page trees reach.
-//
-// core/document/catalog.go bounds the same descent at 256 and carries the home
-// note for this cap; compliance/check.go uses 100 as here.
-//
-// # Corpus evidence
-//
-//   - All corpora: the deepest page tree is 4.
-const maxPageTreeDepth = 100
-
 // collectPageRefs recursively collects page dicts with their indirect refs,
 // each linked to the /Pages node whose /Kids listed it.
 func collectPageRefs(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, obj ast.PdfObject, pages *[]annotPageEntry, seen map[int]bool) {
@@ -224,7 +211,7 @@ func collectPageRefs(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 // ([writeTreeNode]), into an array with an object number of its own when it
 // has one.
 func collectPageTree(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, obj ast.PdfObject, parent *annotPageEntry, kid int, pages *[]annotPageEntry, seen map[int]bool, depth int) {
-	if ctx.Err() != nil || depth > maxPageTreeDepth {
+	if ctx.Err() != nil || depth > document.MaxPageTreeDepth {
 		return
 	}
 
@@ -278,7 +265,7 @@ func collectPageTree(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 // already holds, marking it. A page tree is a strict tree (ISO 32000-1,
 // 7.7.3.2), so an array reached twice is malformed, and walked anew wherever
 // it is reached, direct nodes that each name it again fan it out 2^depth up to
-// [maxPageTreeDepth]. The reader walks it once too (see
+// [document.MaxPageTreeDepth]. The reader walks it once too (see
 // [document.ResolvePages]).
 func pageTreeKids(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, kidsObj ast.PdfObject, seen map[int]bool) ast.PdfArray {
 	kids := liveArray(ctx, alloc, doc, kidsObj)

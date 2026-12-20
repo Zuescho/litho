@@ -7,18 +7,13 @@ import (
 	"slices"
 
 	"github.com/gotenberg/litho/pkg/internal/core/ast"
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/internal/core/writer"
 	"github.com/gotenberg/litho/pkg/internal/filter"
 	"github.com/gotenberg/litho/pkg/internal/graphics/content"
 	"github.com/gotenberg/litho/pkg/internal/limits"
 	"github.com/gotenberg/litho/pkg/models"
 )
-
-// maxPageTreeDepth caps the recursion through the page tree. Anti-DoS guard,
-// not spec-mandated: ISO 32000-1, 7.7.3.2 makes the page tree a strict tree,
-// and the reader's own cap (document.maxPageTreeDepth) is the same value, so
-// a tree the reader reads whole is walked whole here.
-const maxPageTreeDepth = 256
 
 // minStreamsWalked and streamsWalkedPerObject bound how many times one pass
 // interprets a content stream, once per resource dictionary that reaches it
@@ -159,8 +154,8 @@ func (w *walk) pageTree(n, res node, hasRes, needAppearances bool, depth int, se
 	if w.aborted != "" {
 		return
 	}
-	if depth > maxPageTreeDepth {
-		w.aborted = fmt.Sprintf("a page tree deeper than %d", maxPageTreeDepth)
+	if depth > document.MaxPageTreeDepth {
+		w.aborted = fmt.Sprintf("a page tree deeper than %d", document.MaxPageTreeDepth)
 		return
 	}
 	if seen[n.at] || n.dict() == nil {

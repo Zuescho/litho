@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 
+	"github.com/gotenberg/litho/pkg/internal/core/document"
 	"github.com/gotenberg/litho/pkg/models"
 )
 
@@ -64,8 +65,8 @@ func formUnchecked(depth int) string {
 	return fmt.Sprintf("forms nested deeper than MaxFormDepth (%d) not checked", depth)
 }
 
-// pageTreeUnchecked says that the page tree nodes past [maxPageTreeDepth]
-// were not checked.
+// pageTreeUnchecked says that the page tree nodes past
+// [document.MaxPageTreeDepth], which the reader prunes too, were not checked.
 func pageTreeUnchecked() string {
-	return fmt.Sprintf("pages deeper than %d levels in the page tree not checked", maxPageTreeDepth)
+	return fmt.Sprintf("pages deeper than %d levels in the page tree not checked", document.MaxPageTreeDepth)
 }

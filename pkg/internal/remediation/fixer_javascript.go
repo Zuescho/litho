@@ -492,7 +492,7 @@ func fixForbiddenActionsOnOutlines(ctx context.Context, s *actionSplice, catalog
 // walkOutlineItem recurses into /First and /Next sibling chains, bounded
 // by visited to break cycles in malformed outlines.
 func walkOutlineItem(ctx context.Context, s *actionSplice, obj ast.PdfObject, visited map[int]bool, fixes *[]string, depth int) {
-	if ctx.Err() != nil || depth > maxPageTreeDepth {
+	if ctx.Err() != nil || depth > document.MaxPageTreeDepth {
 		return
 	}
 	ref, isRef := obj.(ast.PdfIndirectRef)

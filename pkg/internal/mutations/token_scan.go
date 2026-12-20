@@ -19,8 +19,7 @@ import (
 // maxScanDepth bounds nesting while walking one object. Anti-DoS guard, not
 // spec-mandated: arrays and dictionaries nest a handful of levels in real
 // files, and a crafted object must not drive the walk into unbounded
-// recursion. It matches maxPageTreeDepth in the compliance walk for the same
-// reason.
+// recursion.
 const maxScanDepth = 100
 
 // maxScanRefDepth bounds how many indirect references an output scan descends

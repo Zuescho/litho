@@ -249,7 +249,7 @@ func cropShowsThrough(ctx context.Context, doc *document.Document, pe annotPageE
 	readsDefault := ownDropped
 	nearest := !ownDropped
 	depth := 0
-	for node := pe.parent; node != nil && depth <= maxPageTreeDepth; node, depth = node.parent, depth+1 {
+	for node := pe.parent; node != nil && depth <= document.MaxPageTreeDepth; node, depth = node.parent, depth+1 {
 		if !hasNonNullEntry(node.dict, "CropBox") {
 			continue
 		}
@@ -277,7 +277,7 @@ func cropShowsThrough(ctx context.Context, doc *document.Document, pe annotPageE
 // [clampBoxesInDict]). A page given none a viewer uses is drawn on US Letter.
 func fixedMediaBox(ctx context.Context, doc *document.Document, pe annotPageEntry, fixed ast.PdfDict, preserveContent bool) ast.PdfArray {
 	holder := fixed
-	for node, depth := pe.parent, 0; !hasNonNullEntry(holder, "MediaBox") && node != nil && depth <= maxPageTreeDepth; node, depth = node.parent, depth+1 {
+	for node, depth := pe.parent, 0; !hasNonNullEntry(holder, "MediaBox") && node != nil && depth <= document.MaxPageTreeDepth; node, depth = node.parent, depth+1 {
 		holder = node.dict
 	}
 	entry := holder["MediaBox"]
@@ -302,7 +302,7 @@ func fixedMediaBox(ctx context.Context, doc *document.Document, pe annotPageEntr
 // inherits one a viewer uses from the nearest node above it stating one (ISO
 // 32000-1, 7.7.3.4).
 func inheritsUsableMediaBox(ctx context.Context, doc *document.Document, pe annotPageEntry) bool {
-	for node, depth := pe.parent, 0; node != nil && depth <= maxPageTreeDepth; node, depth = node.parent, depth+1 {
+	for node, depth := pe.parent, 0; node != nil && depth <= document.MaxPageTreeDepth; node, depth = node.parent, depth+1 {
 		if !hasNonNullEntry(node.dict, "MediaBox") {
 			continue
 		}
@@ -321,7 +321,7 @@ func nearestResources(pe annotPageEntry, page ast.PdfDict) ast.PdfObject {
 	if hasNonNullEntry(page, "Resources") {
 		return page["Resources"]
 	}
-	for node, depth := pe.parent, 0; node != nil && depth <= maxPageTreeDepth; node, depth = node.parent, depth+1 {
+	for node, depth := pe.parent, 0; node != nil && depth <= document.MaxPageTreeDepth; node, depth = node.parent, depth+1 {
 		if hasNonNullEntry(node.dict, "Resources") {
 			return node.dict["Resources"]
 		}
@@ -340,7 +340,7 @@ func clampPageTreeBoxes(ctx context.Context, alloc *writer.ObjAllocator, doc *do
 // pages are skipped: the caller already normalised those. The visited set
 // breaks a /Kids cycle and the depth bound caps a pathological tree.
 func clampPageTreeNode(ctx context.Context, alloc *writer.ObjAllocator, doc *document.Document, node ast.PdfObject, preserveContent bool, replacement ast.PdfArray, visited map[int]bool, depth int) int {
-	if depth > maxPageTreeDepth || ctx.Err() != nil {
+	if depth > document.MaxPageTreeDepth || ctx.Err() != nil {
 		return 0
 	}
 	ref, isRef := node.(ast.PdfIndirectRef)

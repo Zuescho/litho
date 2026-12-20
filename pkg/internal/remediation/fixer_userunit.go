@@ -235,7 +235,7 @@ func rewriteUserUnit(ctx context.Context, alloc *writer.ObjAllocator, doc *docum
 // inheritedEntry returns key as the nearest node above pe states it, nil
 // for none (ISO 32000-1, 7.7.3.4).
 func inheritedEntry(pe annotPageEntry, key ast.PdfName) ast.PdfObject {
-	for node, depth := pe.parent, 0; node != nil && depth <= maxPageTreeDepth; node, depth = node.parent, depth+1 {
+	for node, depth := pe.parent, 0; node != nil && depth <= document.MaxPageTreeDepth; node, depth = node.parent, depth+1 {
 		if hasNonNullEntry(node.dict, key) {
 			return node.dict[key]
 		}

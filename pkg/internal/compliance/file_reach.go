@@ -175,7 +175,7 @@ func (v typedValue) holds(violation error) bool {
 //
 // The walks are bounded: the outline and the structure tree visit each
 // indirect object once, the structure tree and the inheritance of a box stop
-// at [maxStructTreeWalkDepth] and [maxPageTreeDepth], and the name tree walk
+// at [maxStructTreeWalkDepth] and [document.MaxPageTreeDepth], and the name tree walk
 // is bounded as [document.WalkNameTree] states.
 //
 // # Corpus evidence

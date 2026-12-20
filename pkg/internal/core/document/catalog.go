@@ -576,28 +576,19 @@ func ResolvePages(ctx context.Context, doc *Document, catalog *Catalog) ([]*Page
 // exhaust the goroutine stack. Anti-DoS guard, not spec-mandated: ISO
 // 32000-1, 7.7.3.2 makes the page tree a strict tree.
 //
-// This is the home note for the bound. Two other packages cap the same /Kids
-// descent at 100: compliance/check.go (collectPagesRecursive) and
-// remediation/fixer_annotations.go (collectPageRefs and its siblings). They
-// bound THE SAME structure for the same purpose, so the spread is a real
-// inconsistency rather than loose wording: a page tree nested 101 to 256 deep
-// would be traversed here and silently truncated there. Real documents never
-// nest that deep, so the spread is unreachable, which is why the values are
-// documented rather than realigned; changing one would alter behaviour for no
-// measured reason. If they are ever unified, bind by reference rather than
-// copying the number, the way remediation/fixer_lang.go takes
-// compliance.MaxStructTreeWalkDepth.
+// It is the one bound of every walk of the page tree: validation,
+// remediation, font subsetting and the writer's walks take
+// [MaxPageTreeDepth], so each reads the pages the reader reads, and a node
+// deeper than it is one the reader prunes ([ResolvePagesPruned]).
 //
 // # Corpus evidence
 //
 //   - All corpora: 5170 of 5171 files parse, and the deepest page tree is 4.
-//   - All corpora: no file nests deeper than 100, so the gap with the
-//     compliance and remediation caps is never reached.
 const maxPageTreeDepth = 256
 
-// MaxPageTreeDepth is [maxPageTreeDepth], for a writer that walks the page
-// tree the reader walks and has to stop where the reader stops, a node
-// deeper than the bound being one the reader never reaches.
+// MaxPageTreeDepth is [maxPageTreeDepth], for a walk of the page tree outside
+// the reader that has to stop where the reader stops, a node deeper than the
+// bound being one the reader never reaches.
 const MaxPageTreeDepth = maxPageTreeDepth
 
 // traversePageTree walks one page tree node, applying inherited attributes,

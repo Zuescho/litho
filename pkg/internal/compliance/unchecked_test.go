@@ -52,7 +52,7 @@ func TestUncheckedLedger_NamesWhatALimitStopped(t *testing.T) {
 		"<< /Type /XObject /Subtype /Form /BBox [0 0 200 100] /Resources << /XObject << /F1 6 0 R >> >> /Length 7 >>\nstream\n/F1 Do\n\nendstream",
 		"<< /Type /XObject /Subtype /Form /BBox [0 0 200 100] /Resources << >> /Length 22 >>\nstream\n1 0 0 rg 0 0 5 5 re f\n\nendstream",
 	)
-	const depth = maxPageTreeDepth + 2
+	const depth = document.MaxPageTreeDepth + 2
 	deep := []string{"<< /Type /Catalog /Pages 2 0 R >>"}
 	for i := range depth {
 		deep = append(deep, fmt.Sprintf("<< /Type /Pages /Kids [%d 0 R] /Count 1 >>", 3+i))
@@ -65,7 +65,7 @@ func TestUncheckedLedger_NamesWhatALimitStopped(t *testing.T) {
 		wants string
 	}{
 		{"a form past MaxFormDepth", nested, models.Limits{MaxFormDepth: 1}, "forms nested deeper than MaxFormDepth (1) not checked"},
-		{"a page past the page tree depth", cyclePDF(deep...), models.Limits{}, "pages deeper than 100 levels in the page tree not checked"},
+		{"a page past the page tree depth", cyclePDF(deep...), models.Limits{}, "pages deeper than 256 levels in the page tree not checked"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

@@ -16,13 +16,6 @@ import (
 	"github.com/gotenberg/litho/pkg/models"
 )
 
-// maxPlacementPageTreeDepth caps the recursion of [measurePlacements] through
-// the page tree. Anti-DoS guard, not spec-mandated: ISO 32000-1, 7.7.3.2
-// makes the page tree a strict tree, and the reader's own cap
-// (document.maxPageTreeDepth) is the same value, so a tree the reader reads
-// whole is walked whole here.
-const maxPlacementPageTreeDepth = 256
-
 // maxPlacementOperators caps the content-stream operators one
 // [measurePlacements] interprets, over every stream and every time a form,
 // pattern or glyph is drawn again at another size. Anti-DoS guard, not
@@ -353,8 +346,8 @@ func (w *placementWalk) pageTree(ctx context.Context, n, res pnode, hasRes bool,
 	if w.out.aborted != "" || seen[n.at] || n.dict() == nil {
 		return nil
 	}
-	if depth > maxPlacementPageTreeDepth {
-		w.out.aborted = fmt.Sprintf("a page tree deeper than %d", maxPlacementPageTreeDepth)
+	if depth > document.MaxPageTreeDepth {
+		w.out.aborted = fmt.Sprintf("a page tree deeper than %d", document.MaxPageTreeDepth)
 		return nil
 	}
 	seen[n.at] = true

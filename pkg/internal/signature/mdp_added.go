@@ -21,13 +21,6 @@ import (
 // page whose comparison runs out is reported as a change.
 const maxTemplatePageCompare = 1 << 20
 
-// maxTemplateAncestors bounds the /Parent chain [templateMatch.attributes]
-// follows from a template page outside the page tree. It is an anti-DoS
-// guard, not spec-mandated, and matches maxPageTreeDepth, the depth
-// [document.ResolvePages] walks: the chain climbs the same kind of page tree
-// nodes (ISO 32000-1, 7.7.3.4), and a visited set ends a cycle before it.
-const maxTemplateAncestors = 256
-
 // instanceEntries are the entries of a page dictionary that a template
 // instantiation writes anew: /Parent places the page in the page tree, /Annots
 // lists the copies of the template's widgets, which [templateMatch.copies]
@@ -291,7 +284,9 @@ func (m *templateMatch) listedBy(ctx context.Context, t *templatePage) map[int]b
 // them on the first call. A template the signed page tree holds has them as
 // [document.ResolvePages] read them. One outside the tree states them or
 // inherits them through its /Parent chain (ISO 32000-1, 7.7.3.4), the nearest
-// node that states one giving it, up to [maxTemplateAncestors] nodes.
+// node that states one giving it, up to [document.MaxPageTreeDepth] nodes,
+// the depth the reader walks: the chain climbs the same kind of page tree
+// nodes, and a visited set ends a cycle before it.
 func (m *templateMatch) attributes(ctx context.Context, t *templatePage) pageAttributes {
 	if attrs, ok := m.attrs[t]; ok {
 		return attrs
@@ -308,7 +303,7 @@ func (m *templateMatch) attributes(ctx context.Context, t *templatePage) pageAtt
 
 	found := make(map[ast.PdfName]bool, len(inheritedEntries))
 	seen := map[int]bool{t.num: true}
-	for depth, node := 0, t.dict; depth < maxTemplateAncestors; depth++ {
+	for depth, node := 0, t.dict; depth < document.MaxPageTreeDepth; depth++ {
 		for key := range inheritedEntries {
 			value, ok := node[key]
 			if !ok || found[key] {

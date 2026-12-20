@@ -41,7 +41,7 @@ func reachableDeviceN(ctx context.Context, alloc *writer.ObjAllocator, doc *docu
 	seen := make(map[int]bool)
 	var walk func(obj ast.PdfObject, depth int)
 	walk = func(obj ast.PdfObject, depth int) {
-		if depth > maxPageTreeDepth {
+		if depth > document.MaxPageTreeDepth {
 			return
 		}
 		if ref, ok := obj.(ast.PdfIndirectRef); ok {
